@@ -1,0 +1,439 @@
+# algebra
+
+A prototype symbolic algebra system built with C++20 templates and concepts.
+
+Expressions are stored as **trees** whose leaves are exactly two kinds of terms —
+`Number` and `Variable` — and whose internal nodes are **unary** or **binary**
+operator applications or **function calls**.
+
+## Design
+
+| Concept | Model |
+| --- | --- |
+| Numeric constraint | `algebra::Numeric<T>` concept (arithmetic ops, `int`-constructible, default-init) |
+| Numeric types | `int` (default), `algebra::Rational` (exact p/q), `algebra::Real` (= `double`) |
+| Terms | `Number` (a value of type `N`) and `Variable` (a name) — the only two leaf kinds |
+| Unary operators | `Neg` |
+| Binary operators | `Add`, `Sub`, `Mul`, `Div`, `Pow` |
+| Function application | `Apply(name, args...)` — variadic, 1+ arguments |
+| Representation | `algebra::Expr<N>` — move-only tree (`lhs`/`rhs` for binary, `args` vector for `Apply`) |
+| Parser | Recursive descent: `expr → term → unary → power → primary`, supports `+ - * / ^ !`, unary `-`, parens, multi-letter identifiers, function calls `f(a,b,c)`, implicit multiplication |
+| Manipulations | `simplify`, `expand`, `replace`, `canonicalize` |
+| Pattern matching | `match()` with metavariable bindings, `structurally_equal()` |
+| Like-term matching | Canonical sorted key (`"x:1\|y:2"`) for multi-variable monomials |
+| Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers |
+
+The library is generic over `N`, constrained by `Numeric` (checked at compile time).
+
+### Numeric types
+
+| Type | Header | Use case |
+| --- | --- | --- |
+| `int` | — (built-in) | Default; fast, exact integers |
+| `algebra::Rational` | `<algebra/numeric.hpp>` | Exact rational arithmetic (p/q, reduced, q > 0) |
+| `algebra::Real` | `<algebra/numeric.hpp>` | `double`-precision floating point |
+
+`Rational` supports all standard arithmetic (`+`, `-`, `*`, `/`), comparison
+(`<`, `<=`, `>`, `>=`, `==`, `!=`), unary negation, compound assignment,
+construction from `int`/`int64_t`, and implicit conversion to `int`/`int64_t`
+(for use as exponents or degrees). Division by zero throws `std::runtime_error`.
+The class is fully `constexpr` (C++20) — rational arithmetic can run at
+compile time.
+
+```cpp
+#include <algebra/numeric.hpp>
+#include <algebra/expr.hpp>
+#include <algebra/parser.hpp>
+#include <algebra/manipulation.hpp>
+#include <algebra/derivative.hpp>
+using namespace algebra;
+
+Rational r{1, 3} + Rational{1, 6};   // 1/2
+std::cout << r;                       // "1/2"
+
+// Fractional coefficients in the algebra system
+auto e = parse<Rational>("1/2*x + 1/3*x");
+auto s = simplify(std::move(e));
+std::cout << s->print();              // "5/6x"
+
+// Derivatives with Rational
+auto d = derivative(parse<Rational>("x^3 + 1/2*x^2"), "x");
+std::cout << d->print();              // "3 * x^2 + x"
+
+// Real (double) works identically
+auto re = parse<Real>("2.5*x + 1.5*x");
+auto rs = simplify(std::move(re));
+std::cout << rs->print();             // "4x"
+```
+
+## Layout
+
+```
+include/algebra/numeric.hpp        Rational (exact p/q, fully constexpr) and Real (double)
+include/algebra/expr.hpp           Numeric concept, Expr tree, evaluate, print
+include/algebra/parser.hpp         recursive-descent parser (parse<N>)
+include/algebra/rewrite_common.hpp   shared universal rewrite primitives (double negation, identity elimination)
+include/algebra/simplify.hpp         simplify (bottom-up algebraic rewrite driver)
+include/algebra/simplify_detail.hpp  simplify internals (term analysis, flatten, combine strategies)
+include/algebra/expand.hpp           expand (distribute products over sums, then simplify)
+include/algebra/replace.hpp          replace (variable substitution)
+include/algebra/manipulation.hpp     umbrella: simplify + expand + replace
+include/algebra/canonicalize.hpp     canonicalize (AC structural standardization)
+include/algebra/domain_coerce.hpp    exact Expr<N> → Expr<Rational> coercion
+include/algebra/domain_witness.hpp   domain-mismatch witness search
+include/algebra/domain.hpp           domain analysis (original-domain guards)
+include/algebra/polynomial_detail.hpp exact coefficient-map type + overflow-checked arithmetic
+include/algebra/polynomial.hpp       try_to_polynomial + witness search (polynomial tier)
+include/algebra/equality_detail.hpp  context helpers + polynomial tier (internal)
+include/algebra/equality.hpp         equality engine, Phases 1-3 (context/policies, tiers, entry point)
+include/algebra/matching.hpp         structural pattern matching with metavariables
+include/algebra/derivative.hpp       symbolic differentiation (all standard rules)
+include/algebra/solve_detail.hpp     SolveResult + term classification + per-degree solvers (internal)
+include/algebra/solve.hpp            equation solver (linear, quadratic, rational root)
+src/main.cpp                       demo
+tests/expression_tests.cpp         assertion-based tests (CTest)
+tests/equality_tests.cpp           equality engine Phase-1+2+3 acceptance tests (CTest)
+```
+
+## API
+
+```cpp
+#include <algebra/expr.hpp>
+#include <algebra/parser.hpp>
+#include <algebra/manipulation.hpp>
+#include <algebra/matching.hpp>
+using namespace algebra;
+
+// Parse and simplify
+auto e = parse<int>("2+x+x+x*x");
+auto s = simplify(std::move(e));
+std::cout << s->print();   // x^2 + 2x + 2
+
+// Expand and simplify (distribution)
+auto p = parse<int>("(x+1)*(x+1)");
+auto q = expand(std::move(p));
+std::cout << q->print();   // x^2 + 2x + 1
+
+// Multi-variable
+auto m = parse<int>("(x+y)*(x-y)");
+auto r = expand(std::move(m));
+std::cout << r->print();   // x^2 - y^2
+
+// Function calls (variadic)
+auto f = parse<int>("sin(x^2+1)");
+std::cout << f->print();   // sin(x^2 + 1)
+
+auto g = parse<int>("f(g(x+1),h(x+1))");
+std::cout << g->print();   // f(g(x + 1), h(x + 1))
+
+// Factorial (postfix !)
+auto h = parse<int>("5!");
+auto sh = simplify(std::move(h));
+std::cout << sh->print();  // 120
+
+// Sqrt with type preservation
+auto r1 = simplify(parse<int>("sqrt(64)"));
+std::cout << r1->print();  // 8  (int)
+auto r2 = simplify(parse<Rational>("sqrt(1/4)"));
+std::cout << r2->print();  // 1/2  (Rational)
+
+// Pattern matching with metavariables
+auto expr = parse<int>("(x+1)^2");
+auto pat  = parse<int>("a^2");
+auto res  = match(*expr, *pat, {"a"});
+// res.matched == true
+// res.bindings["a"]->print() == "x + 1"
+
+// Substitution and evaluation
+auto v = replace(std::move(q), "x", Expr<int>::number(3));
+std::cout << v->evaluate(); // 19
+```
+
+### simplify
+
+Bottom-up rewrite:
+
+- **Neg**: double negation (`-(-x) → x`), constant fold (`-(-1) → 1`)
+- **Identities**: `x+0`, `x-0`, `0-x`, `x*0`, `1*x`, `x*1`, `-1*x`, `x/1`, `x^0`, `x^1`, `1^x`, `0^x`
+- **Constant folding**: `2+3 → 5`, `2*3 → 6`, `n^n` for integer exponents, `fact(n) → n!`, `sqrt(n) → r` (perfect squares only for `int`/`Rational`; always folds for `Real`)
+- **Power recognition**: `x*x → x^2`
+- **Like terms**: flatten `Add`/`Sub`, group by canonical key (`term_key`), combine coefficients
+- **Multi-variable monomials**: `x*y + y*x → 2*x*y` (sorted key `"x:1|y:1"`)
+- **Canonical order**: sort terms by total degree descending (`x^2 + 2x + 2`)
+- **Apply**: constant-folds `fact(n)` and `sqrt(n)`; other functions recurse into arguments
+
+### expand
+
+Distributes products over sums/differences, then calls `simplify`:
+
+- `Mul(A, Add(B,C)) → Add(Mul(A,B), Mul(A,C))`
+- `Mul(A, Sub(B,C)) → Sub(Mul(A,B), Mul(A,C))`
+- Symmetric (left- and right-side distribution)
+- Recursive: after distributing, re-enters to handle nested cases
+- **Apply**: recurses into arguments
+- Result is always simplified and sorted
+
+Examples:
+
+```
+(2*x)*(4*x)     → 8 * x^2
+5x*(x+1)        → 5 * x^2 + 5x
+(x+1)*(x+1)     → x^2 + 2x + 1
+(x+y)*(x-y)     → x^2 - y^2
+(x+1)*(x+2)     → x^2 + 3x + 2
+```
+
+`expand` distributes **products only**; it does not raise a power to a sum, so
+`(x+y+z)^2` stays factored as `(x + y + z)^2`.
+
+### replace
+
+Structural substitution: `replace(e, "x", v)` clones `v` at every occurrence of variable `x`.
+
+### derivative
+
+Symbolic differentiation: `derivative(e, var)` computes `d/dvar` of the expression, then simplifies.
+
+Rules:
+
+| Pattern | Result |
+| --- | --- |
+| `c` (constant) | `0` |
+| `var` | `1` |
+| `other_var` | `0` |
+| `f + g` | `f' + g'` |
+| `f * g` | `f'g + fg'` |
+| `f / g` | `(f'g − fg') / g²` |
+| `fⁿ` (n constant) | `n·f^(n−1)·f'` |
+| `f^g` (g non-constant) | `f^g·(g'·log(f) + g·f'/f)` |
+| `sin(f)` | `cos(f)·f'` |
+| `cos(f)` | `−sin(f)·f'` |
+| `exp(f)` | `exp(f)·f'` |
+| `log(f)` | `f'/f` |
+| `sqrt(f)` | `f'/(2·sqrt(f))` |
+| `fact(c)` (c constant) | `0` |
+| `fact(f(x))` | throws (requires Gamma function) |
+
+### match
+
+Structural pattern matching with metavariables:
+
+```cpp
+#include <algebra/matching.hpp>
+
+// (x+1)^2 matches a^2
+auto e = parse<int>("(x+1)^2");
+auto p = parse<int>("a^2");
+auto r = match(*e, *p, {"a"});
+// r.matched == true
+// r.bindings["a"]->print() == "x + 1"
+
+// (x+3)(x-4) does NOT match (x+a)*(x-a)
+auto e2 = parse<int>("(x+3)*(x-4)");
+auto p2 = parse<int>("(x+a)*(x-a)");
+auto r2 = match(*e2, *p2, {"a"});
+// r2.matched == false  (a would need to be both 3 and 4)
+
+// Nested function calls: f(g(h(x+1),h(x+1)),g(h(x+1),h(x+1)))
+auto e3 = parse<int>("f(g(h(x+1),h(x+1)),g(h(x+1),h(x+1)))");
+auto p3 = parse<int>("f(g(a,a),g(a,a))");
+auto r3 = match(*e3, *p3, {"a"});
+// r3.matched == true
+// r3.bindings["a"]->print() == "h(x + 1)"
+
+// Variadic: f(x+1,y+2,x+1,y+2,x+1,y+2,x+1,y+2)
+auto e4 = parse<int>("f(x+1,y+2,x+1,y+2,x+1,y+2,x+1,y+2)");
+auto p4 = parse<int>("f(a,b,a,b,a,b,a,b)");
+auto r4 = match(*e4, *p4, {"a", "b"});
+// r4.matched == true
+// r4.bindings["a"]->print() == "x + 1"
+// r4.bindings["b"]->print() == "y + 2"
+```
+
+**How it works:**
+
+- The third argument (`pattern_vars`) specifies which variable names are **metavariables** (wildcards that bind to sub-expressions). All other variables and function names must match literally.
+- Matching is **strictly structural** — same operator tree shape, same argument order.
+- A metavariable can appear multiple times in the pattern; it must bind to **structurally equal** expressions in all occurrences. This is what makes `(x+3)(x-4)` fail against `(x+a)(x-a)`, or `sin(x+1)+cos(1+x)` fail against `sin(a)+cos(a)`.
+- **Commutativity is NOT assumed**: `x+y` ≠ `y+x`, `x*y` ≠ `y*x` at the structural level.
+- **Apply** nodes match by name equality + per-argument structural matching (supports any arity).
+- `structurally_equal(a, b)` is also exported for direct tree comparison.
+
+### Parser features
+
+- Multi-letter identifiers: `sin`, `fooBar`, `x_1` (read as `[a-zA-Z_][a-zA-Z0-9_]*`)
+- Function calls: `name(arg1, arg2, ..., argN)` — 1 or more arguments
+- Postfix factorial: `n!` (highest precedence, binds tighter than `^`)
+- Implicit multiplication: `2x`, `(x+1)(x-1)`, `sin(x+1)cos(x+1)`. A bare
+  `name(` is parsed as a **function call** (so `x(y+1)` → `Apply(x, [y+1])`, not a product)
+- Right-associative `^`: `x^2^3` → `x^(2^3)`
+- Precedence: `!` > `^` > unary `-` > `* /` > `+ -` (so `-x^2 = -(x^2)`, not `(-x)^2`)
+
+### canonicalize
+
+Structural standardization: `canonicalize(e)` rewrites `e` into a deterministic,
+idempotent, semantics-preserving canonical form. It is distinct from
+`simplify`/`expand` — it reorders and removes identities but does **no** algebraic
+combination or expansion:
+
+- **Add / Mul**: flatten nested chains (associativity) and sort operands by a
+  stable structural key (commutativity) → a unique operand order.
+- **Identity elimination** (universal): drop `0` from a sum, `1` from a product.
+- **Double negation** (universal): `-(-x) → x`.
+- **Ordering policy**: variable-bearing operands first, then pure constants; ties
+  broken by an injective structural key.
+
+It does **not** expand `(x+1)*(x+2)`, does **not** combine like terms
+(`x+x` stays `x+x`), does **not** reorder `Apply` arguments (`f(x,y)` ≠ `f(y,x)`),
+and applies **no** conditional rule (`x/x` stays `x/x`; `sqrt(x^2)` stays
+`sqrt(x^2)`) — no domain assumptions are made.
+
+```cpp
+#include <algebra/canonicalize.hpp>
+using namespace algebra;
+
+// Commutativity + associativity → stable form
+auto a = canonicalize(parse<int>("y + x"));      // x + y
+auto b = canonicalize(parse<int>("x+(y+z)"));    // x + y + z  (== C((x+y)+z))
+auto c = canonicalize(parse<int>("z*y*x"));      // x * y * z
+
+// Idempotent: C(C(e)) structurally equals C(e)
+// Not expanded, not combined, no conditional rules:
+auto d = canonicalize(parse<int>("(x+1)*(x+2)")); // (x + 1) * (x + 2)
+auto e = canonicalize(parse<int>("x+x"));         // x + x  (NOT 2*x)
+```
+
+### solve
+
+Equation solver: `solve(expr, var)` finds roots of `expr = 0`.
+
+Uses the system's **matching** infrastructure to classify each term of the
+simplified polynomial (patterns `a*x^n`, `x^n`, `a*x`, `x`, constant), then
+applies the appropriate method by degree:
+
+| Degree | Method |
+| --- | --- |
+| 0 | Trivial (identity or no solution) |
+| 1 | Linear formula: `x = -b/a` |
+| 2 | Quadratic formula (exact `sqrt` check for `int`/`Rational`) |
+| ≥ 3 | Rational root theorem + synthetic division |
+
+```cpp
+#include <algebra/solve.hpp>
+using namespace algebra;
+
+// Quadratic with integer roots
+auto r1 = solve(parse<int>("x*x - 5*x + 6"), "x");
+// r1.roots == {"3", "2"}, r1.method == "quadratic"
+
+// Linear
+auto r2 = solve(parse<int>("2*x + 6"), "x");
+// r2.roots == {"-3"}, r2.method == "linear"
+
+// Cubic with all rational roots
+auto r3 = solve(parse<int>("x*x*x - 6*x*x + 11*x - 6"), "x");
+// r3.roots == {"1", "2", "3"}, r3.method == "rational_root"
+
+// Irrational quadratic
+auto r4 = solve(parse<int>("x*x - 2"), "x");
+// r4.method == "quadratic (irrational)"
+
+// Verify a root by substitution (uses replace + evaluate)
+auto e = simplify(parse<int>("x*x - 5*x + 6"));
+verify_root(*e, "x", 3);  // true
+verify_root(*e, "x", 1);  // false
+```
+
+### equality
+
+Context-aware tri-state equality: `check_equality(a, b, context, options)`
+returns `Equal` / `NotEqual` / `Unknown` with a proof method, domain
+conditions, and — for `NotEqual` — a verified counterexample.
+
+```cpp
+#include <algebra/equality.hpp>
+using namespace algebra;
+
+// Equal: same polynomial (expansion proves it)
+auto r1 = check_equality(parse<int>("(x+1)^2"), parse<int>("x^2+2*x+1"));
+// r1.status == Equal, r1.method == ProofMethod::Polynomial
+
+// NotEqual: the domain differs — verified counterexample at x = 1
+auto r2 = check_equality(parse<int>("(x^2-1)/(x-1)"), parse<int>("x+1"));
+// r2.status == NotEqual, r2.method == ProofMethod::DomainWitness
+// r2.counterexample == {x -> 1}
+```
+
+Proof tiers (upper bounds — capping a tier can turn a provable case into
+`Unknown`, never into a wrong answer):
+
+| Tier | Decides |
+| --- | --- |
+| Structural | Identical trees (any semantics) |
+| Canonical | Structurally equal canonical forms (exact arithmetic only; a mismatch is **not** a disproof) |
+| Domain witness | `NotEqual` via a rational valuation where the original domains differ (`SameDomain` policy, exact evaluation) |
+| Polynomial | Exact coefficient maps: equal maps → `Equal`; distinct maps → verified value witness → `NotEqual` (total domains, no conditions) |
+
+- **Context**: exact arithmetic by default; IEEE 754 (`Real` inputs without an
+  exact-arithmetic context) gates the exact tiers. Supports symbol constraints
+  (e.g. `x > 0`), a function registry, and rich assumptions (e.g. `x != 1`)
+  validated up front (PL-04).
+- **Policy**: `SameDomain` (default) — equality of original-domain expressions;
+  `CommonDomain` — equality on the shared domain, reported with conditions.
+- `Unknown` is honest: rational functions (e.g. `1/x` vs `1` under
+  `CommonDomain`), unregistered function calls, and symbolic exponents are not
+  yet decided (Phases 4–5).
+
+## Benchmark
+
+The test suite includes a **30-case aggressive structural matching benchmark**
+designed to stress the matcher:
+
+| Category | Cases | What it tests |
+| --- | --- | --- |
+| Metavariable consistency | 1–2, 5–8, 13–14, 25–26 | Same var must bind to identical sub-trees everywhere |
+| Commutativity near-misses | 4, 10, 12, 14, 18, 22, 24, 28, 30 | `x+y` vs `y+x`, `x*y` vs `y*x` must FAIL |
+| Nested functions (2–5 levels) | 5–6, 11–12, 19–20, 27–28 | Deep structural agreement through function calls |
+| Variadic functions (8 args) | 15–16 | Arity check + positional arg matching |
+| Late failures | 2, 8, 12, 14, 20, 22, 28, 30 | Inconsistency appears only near the end of traversal |
+| Multi-metavariable independence | 3, 17, 23, 29 | Two vars bind independently, cross-check at shared positions |
+| Self-referential patterns | 7, 13, 29 | `a^a`, `a^2+a^2` — same var as base AND exponent |
+
+All 30 cases + 32 base tests + 50 derivative tests + 13 factorial/sqrt tests + 20 solver tests + 11 expression-tree (ET) tests + 21 canonicalization (CA) tests + 82 equality-engine (EQ/CT/PL) tests pass via `ctest`.
+
+## Build
+
+```
+cmake -B build
+cmake --build build
+./build/algebra_demo
+ctest --test-dir build
+```
+
+The project targets **C++20** (`CMAKE_CXX_STANDARD 20`). Bump it to 23 in
+`CMakeLists.txt` when the toolchain allows (full C++23 library features —
+`std::format`, `std::print`, `std::expected`, `std::to_underlying` — need
+GCC 13+ / Clang 16+). Build the test suite without `-DNDEBUG`: the expression
+tests use `assert()`, which a Release build silently disables.
+
+## Roadmap
+
+- Equality engine (design: `Algebra_Equality_Engine_Design.md`,
+  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–3 done** — tri-state
+  `check_equality` with context validation, structural + canonical tiers,
+  IEEE 754 gating, domain analysis (original-domain guards, rich context
+  assumptions, verified rational **domain witnesses** under SameDomain), and
+  exact polynomial **coefficient maps** (Phase 3): equal maps decide `Equal`
+  (EQ-05/06/07/08/27/28), distinct maps are disproved by verified value
+  witnesses (EQ-09/10), and overflow-safe arithmetic degrades out-of-range
+  inputs to `Unknown`.
+  Remaining phases: rational functions + common-domain conditions (4), guarded
+  rewrite registry + value counterexample search (5), proof traces/budgets (6).
+- `canonicalize` now gives AC structural standardization for `Add`/`Mul`; remaining:
+  AC-*matching* (in the matcher).
+- Disambiguate `name(` as function call vs. implicit product (spec ET-07); needs a
+  known-function set or symbol table.
+- Factor / partial-fraction decomposition.
+- Iterative (non-recursive) transforms for deep trees.
+- More operators (`Abs`, `tan`, `ln`, `floor`, `ceil`) following the node pattern.
+- Gamma function support for `fact(f(x))` derivative.
