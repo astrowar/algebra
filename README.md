@@ -68,32 +68,68 @@ std::cout << rs->print();             // "4x"
 
 ## Layout
 
+Header-only, one concern per header (all ≤ 200 lines). Umbrellas are marked
+**U** — include those; part headers are internal.
+
 ```
-include/algebra/numeric.hpp        Rational (exact p/q, fully constexpr) and Real (double)
-include/algebra/expr.hpp           Numeric concept, Expr tree, evaluate, print
-include/algebra/parser.hpp         recursive-descent parser (parse<N>)
-include/algebra/rewrite_common.hpp   shared universal rewrite primitives (double negation, identity elimination)
-include/algebra/simplify.hpp         simplify (bottom-up algebraic rewrite driver)
-include/algebra/simplify_detail.hpp  simplify internals (term analysis, flatten, combine strategies)
-include/algebra/expand.hpp           expand (distribute products over sums, then simplify)
-include/algebra/replace.hpp          replace (variable substitution)
-include/algebra/manipulation.hpp     umbrella: simplify + expand + replace
-include/algebra/canonicalize.hpp     canonicalize (AC structural standardization)
-include/algebra/domain_coerce.hpp    exact Expr<N> → Expr<Rational> coercion
-include/algebra/domain_witness.hpp   domain-mismatch witness search
-include/algebra/domain.hpp           domain analysis (original-domain guards)
-include/algebra/polynomial_detail.hpp exact coefficient-map type + overflow-checked arithmetic
-include/algebra/polynomial.hpp       try_to_polynomial + witness search (polynomial tier)
-include/algebra/rational.hpp         try_to_rational_form + value witnesses (rational tier)
-include/algebra/equality_detail.hpp  context helpers + polynomial/rational tiers (internal)
-include/algebra/equality.hpp         equality engine, Phases 1-4 (context/policies, tiers, entry point)
-include/algebra/matching.hpp         structural pattern matching with metavariables
-include/algebra/derivative.hpp       symbolic differentiation (all standard rules)
-include/algebra/solve_detail.hpp     SolveResult + term classification + per-degree solvers (internal)
-include/algebra/solve.hpp            equation solver (linear, quadratic, rational root)
-src/main.cpp                       demo
-tests/expression_tests.cpp         assertion-based tests (CTest)
-tests/equality_tests.cpp           equality engine Phase-1+2+3+4 acceptance tests (CTest)
+include/algebra/
+│
+├── Core
+│   ├── numeric.hpp                Rational (exact p/q, fully constexpr), Real
+│   ├── expr.hpp (U)               Numeric concept, Expr<N> tree
+│   │   ├── expr_core              Op enum, node struct, factories
+│   │   ├── expr_eval              evaluate<N>()
+│   │   └── expr_print             print<N>()
+│   ├── parser.hpp (U)             recursive-descent parser (parse<N>)
+│   │   └── parser_detail          grammar bodies
+│   └── manipulation.hpp (U)       simplify + expand + replace
+│       ├── simplify.hpp           bottom-up rewrite driver
+│       │   └── simplify_detail    pass infrastructure
+│       │       ├── simplify_term        term-level passes
+│       │       ├── simplify_combine     like-term combining
+│       │       ├── simplify_elementary  elementary function folding
+│       │       └── simplify_pi          flatten / pi normalization
+│       ├── rewrite_common.hpp     shared rewrite primitives
+│       ├── expand.hpp             distribute products over sums
+│       └── replace.hpp            variable substitution
+│
+├── Structural
+│   ├── canonicalize.hpp (U)       AC canonical form
+│   │   └── canonicalize_detail    passes A–E
+│   ├── matching.hpp (U)           structural pattern matching
+│   └── solve.hpp (U)              equation solver
+│       ├── solve_detail           SolveResult + term classification
+│       └── solve_solvers          linear / quadratic / higher-degree
+│
+├── Domain analysis
+│   ├── domain.hpp (U)             DomainInfo, guards, keys
+│   │   ├── domain_analyze         analyze_domain
+│   │   ├── domain_eval            guard evaluation
+│   │   ├── domain_detail          guard internals
+│   │   ├── domain_coerce          exact Expr<N> → Expr<Rational>
+│   │   └── domain_witness         domain counterexample search
+│   ├── polynomial.hpp (U)         polynomial extraction (Phase 3)
+│   │   ├── polynomial_detail      monomial representation
+│   │   └── polynomial_witness     polynomial counterexample search
+│   └── rational.hpp (U)           rational function form (Phase 4)
+│       ├── rational_extract       numerator/denominator extraction
+│       ├── rational_form          shared form helpers
+│       └── rational_witness       grid counterexample search
+│
+├── Equality engine
+│   ├── equality.hpp (U)           entry point, Phases 1–5
+│   │   ├── equality_types         context, options, result types (§1–§3)
+│   │   ├── equality_detail        context helpers, guard logic (§4)
+│   │   ├── equality_poly_tier     polynomial tier (Phase 3)
+│   │   ├── equality_rational_tier rational tier (Phase 4)
+│   │   └── equality_check         check_equality pipeline (§5)
+│   └── elementary.hpp (U)         elementary functions tier (Phase 5)
+│       ├── elementary_sign        context-aware sign provers (bitmask)
+│       ├── elementary_rules       context rules + bounded normalize
+│       └── elementary_tier        try_elementary_tier
+│
+└── derivative.hpp (U)             symbolic differentiation
+    └── derivative_detail          apply_outer_derivative helper
 ```
 
 ## API
@@ -207,13 +243,25 @@ Rules:
 | `f / g` | `(f'g − fg') / g²` |
 | `fⁿ` (n constant) | `n·f^(n−1)·f'` |
 | `f^g` (g non-constant) | `f^g·(g'·log(f) + g·f'/f)` |
+| `f − g` | `f' − g'` |
 | `sin(f)` | `cos(f)·f'` |
 | `cos(f)` | `−sin(f)·f'` |
+| `tan(f)` | `f' / cos(f)²` |
+| `asin(f)` | `f' / √(1 − f²)` |
+| `acos(f)` | `−f' / √(1 − f²)` |
+| `atan(f)` | `f' / (1 + f²)` |
+| `sinh(f)` | `cosh(f)·f'` |
+| `cosh(f)` | `sinh(f)·f'` |
+| `tanh(f)` | `f' / cosh(f)²` |
 | `exp(f)` | `exp(f)·f'` |
 | `log(f)` | `f'/f` |
 | `sqrt(f)` | `f'/(2·sqrt(f))` |
+| `abs(f)` | `sign(f)·f'` |
+| `floor(f)`, `ceil(f)` | `0` if `f` constant, else throws |
 | `fact(c)` (c constant) | `0` |
 | `fact(f(x))` | throws (requires Gamma function) |
+| math constants (`pi`, `e`) | `0` |
+| unknown / unregistered | throws |
 
 ### match
 
@@ -403,6 +451,7 @@ Proof tiers (upper bounds — capping a tier can turn a provable case into
 | Domain witness | `NotEqual` via a rational valuation where the original domains differ (`SameDomain` policy, exact evaluation) |
 | Polynomial | Exact coefficient maps: equal maps → `Equal`; distinct maps → verified value witness → `NotEqual` (total domains, no conditions) |
 | Rational | Exact (numerator, denominator) polynomial pairs: zero cross product → `Equal` (domain conditions reported under `CommonDomain`); nonzero cross product → verified value witness → `NotEqual`; original-domain guards are always preserved |
+| Rewrite / Elementary (Phase 5) | Sign-justified function rules (`sqrt(u)^2→u` if `u≥0`, `abs(u)→±u`, `log`/`sqrt` product splits when both factors `>0`) applied by a bounded normalizer → `Equal(ElementaryIdentity)`; grid value witness → `NotEqual` |
 
 - **Context**: exact arithmetic by default; IEEE 754 (`Real` inputs without an
   exact-arithmetic context) gates the exact tiers. Supports symbol constraints
@@ -410,9 +459,14 @@ Proof tiers (upper bounds — capping a tier can turn a provable case into
   validated up front (PL-04).
 - **Policy**: `SameDomain` (default) — equality of original-domain expressions;
   `CommonDomain` — equality on the shared domain, reported with conditions.
+- **Phase 5 elementary tier**: sign provers resolve context constraints to a
+  bitmask (`NEG|ZERO|POS`) that justifies each rewrite rule; the normalizer
+  runs to a bounded fixed point (`max_rewrite_steps`, `max_ast_nodes`).
+  `NotEqual` is still only produced by a verified grid witness — never by a
+  rule firing in one direction.
 - `Unknown` is honest: unregistered function calls, symbolic exponents, and
   guard implications the constraint grammar cannot yet express (e.g.
-  `{x ≠ 0, y ≠ 0}` vs `{xy ≠ 0}`, or `x = 1`) remain undecided (Phase 5+).
+  `{x ≠ 0, y ≠ 0}` vs `{xy ≠ 0}`, or `x = 1`) remain undecided.
 
 ## Benchmark
 
@@ -429,7 +483,13 @@ designed to stress the matcher:
 | Multi-metavariable independence | 3, 17, 23, 29 | Two vars bind independently, cross-check at shared positions |
 | Self-referential patterns | 7, 13, 29 | `a^a`, `a^2+a^2` — same var as base AND exponent |
 
-All 30 cases + 32 base tests + 50 derivative tests + 13 factorial/sqrt tests + 20 solver tests + 12 expression-tree (ET) tests + 33 canonicalization (CA/CAN/PROP/DOM) tests + 113 equality-engine (EQ/CT/PL/RF/RP) tests pass via `ctest`.
+The full suite passes via `ctest` — two binaries, organized by concern with
+per-concern section files:
+
+| Binary | Contents |
+| --- | --- |
+| `algebra_tests` (expression) | 17 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM) |
+| `algebra_equality_tests` | 113 checks labeled EQ (engine), CT (context & tier), PL (policy), RF (rational functions), RP (rational proofs) — including Phase 5 elementary-rewrite cases |
 
 ## Build
 
@@ -449,23 +509,25 @@ tests use `assert()`, which a Release build silently disables.
 ## Roadmap
 
 - Equality engine (design: `Algebra_Equality_Engine_Design.md`,
-  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–4 done** — tri-state
+  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–5 done** — tri-state
   `check_equality` with context validation, structural + canonical tiers,
   IEEE 754 gating, domain analysis (original-domain guards, rich context
   assumptions, verified rational **domain witnesses** under SameDomain),
   exact polynomial **coefficient maps** (Phase 3): equal maps decide `Equal`
   (EQ-05/06/07/08/27/28), distinct maps are disproved by verified value
   witnesses (EQ-09/10), and overflow-safe arithmetic degrades out-of-range
-  inputs to `Unknown`; and exact **rational function** comparison (Phase 4,
+  inputs to `Unknown`; exact **rational function** comparison (Phase 4,
   `Phase_4_Rational_Function_Equality.md`): (numerator, denominator) pairs with
   a zero cross product proving value identity, common-domain `Equal` with
   conditions (RF-01/02/03), verified value witnesses for `NotEqual`
   (RF-13/14/16), and spec-labeled `Unknown`s where guard implication is not
-  yet provable (RF-04/16/17).
-  Remaining phases: guarded rewrite registry + value counterexample search (5), proof traces/budgets (6).
+  yet provable (RF-04/16/17); and the **elementary rewrite tier** (Phase 5,
+  `Phase_5_Elementary_Functions_and_Derivatives.md`): context sign provers,
+  sign-justified function rules, a bounded normalizer, and grid value
+  witnesses for elementary `NotEqual`.
+  Remaining phase: proof traces & budgets (6).
 - `canonicalize` now gives AC structural standardization for `Add`/`Mul`; remaining:
   AC-*matching* (in the matcher).
 - Factor / partial-fraction decomposition.
 - Iterative (non-recursive) transforms for deep trees.
-- More operators (`Abs`, `tan`, `ln`, `floor`, `ceil`) following the node pattern.
 - Gamma function support for `fact(f(x))` derivative.
