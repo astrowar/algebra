@@ -1,5 +1,6 @@
 #pragma once
 #include <algebra/expr.hpp>
+#include <algebra/derivative_detail.hpp>
 #include <algebra/manipulation.hpp>
 
 #include <string_view>
@@ -20,9 +21,19 @@ namespace algebra {
 //   f^n (n constant)      → n * f^(n-1) * f'         (power rule)
 //   sin(f)                → cos(f) * f'              (chain rule)
 //   cos(f)                → -sin(f) * f'
+//   tan(f)                → f' / cos(f)^2
+//   asin(f)               → f' / sqrt(1 - f^2)
+//   acos(f)               → -f' / sqrt(1 - f^2)
+//   atan(f)               → f' / (1 + f^2)
+//   sinh(f)               → cosh(f) * f'
+//   cosh(f)               → sinh(f) * f'
+//   tanh(f)               → f' / cosh(f)^2
 //   exp(f)                → exp(f) * f'
 //   log(f)                → f' / f
 //   sqrt(f)               → f' / (2 * sqrt(f))
+//   abs(f)                → sign(f) * f'
+//   floor(f), ceil(f)     → not differentiable (throw for non-constant)
+//   pi, e                 → 0  (reserved mathematical constants)
 
 template <Numeric N>
 auto derivative(std::unique_ptr<Expr<N>> e, std::string_view var) -> std::unique_ptr<Expr<N>> {
@@ -34,6 +45,8 @@ auto derivative(std::unique_ptr<Expr<N>> e, std::string_view var) -> std::unique
                 return E::number(N{0});
 
             case E::Op::Variable:
+                if (is_math_constant(node->name))
+                    return E::number(N{0});
                 return E::number(node->name == var ? N{1} : N{0});
 
             case E::Op::Neg:
@@ -129,38 +142,12 @@ auto derivative(std::unique_ptr<Expr<N>> e, std::string_view var) -> std::unique
                 auto inner_copy = node->args[0]->clone();
                 auto inner_deriv = self(self, std::move(node->args[0]));
 
-                std::unique_ptr<E> outer_deriv;
-                if (node->name == "sin") {
-                    std::vector<std::unique_ptr<E>> a;
-                    a.push_back(std::move(inner_copy));
-                    outer_deriv = E::apply("cos", std::move(a));
-                } else if (node->name == "cos") {
-                    std::vector<std::unique_ptr<E>> a;
-                    a.push_back(std::move(inner_copy));
-                    outer_deriv = E::neg(E::apply("sin", std::move(a)));
-                } else if (node->name == "exp") {
-                    std::vector<std::unique_ptr<E>> a;
-                    a.push_back(std::move(inner_copy));
-                    outer_deriv = E::apply("exp", std::move(a));
-                } else if (node->name == "log") {
-                    outer_deriv = E::div(E::number(N{1}), std::move(inner_copy));
-                } else if (node->name == "sqrt") {
-                    std::vector<std::unique_ptr<E>> a;
-                    a.push_back(std::move(inner_copy));
-                    auto s = E::apply("sqrt", std::move(a));
-                    auto two_s = E::mul(E::number(N{2}), std::move(s));
-                    outer_deriv = E::div(E::number(N{1}), std::move(two_s));
-                } else if (node->name == "fact") {
-                    // d/dx fact(f(x)) requires the Gamma/digamma function.
-                    // If f is constant, the derivative is 0.
-                    if (inner_copy->op == E::Op::Number)
-                        return E::number(N{0});
-                    throw std::runtime_error{"derivative: fact() of non-constant requires Gamma function"};
-                } else {
-                    throw std::runtime_error{"derivative: unknown function '" + node->name + "'"};
-                }
-
-                return E::mul(std::move(outer_deriv), std::move(inner_deriv));
+                // F'(inner); nullopt ⇒ constant application ⇒ derivative 0.
+                auto outer_deriv = detail::apply_outer_derivative<N>(
+                    node->name, std::move(inner_copy));
+                if (!outer_deriv)
+                    return E::number(N{0});
+                return E::mul(std::move(*outer_deriv), std::move(inner_deriv));
             }
 
             default:

@@ -219,7 +219,7 @@ Exhausted budgets must yield `Unknown`, not `NotEqual`.
 ```text
 EqualityOptions
   domain_policy        : SameDomain | CommonDomain
-  proof_tier           : Structural | Canonical | PolynomialRational | Rewrite
+  proof_tier           : Structural | Canonical | Polynomial | Rational | Rewrite
   allow_conditional    : boolean
   enable_counterexample_search : boolean
   resource_limits      : ResourcePolicy

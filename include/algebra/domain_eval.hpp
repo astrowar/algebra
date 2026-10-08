@@ -1,0 +1,110 @@
+#pragma once
+// ── Domain — exact evaluation ─────────────────────────────────────────────────
+// try_eval: exact rational evaluation of a tree at a valuation; the only
+// basis on which guards, witnesses, and the sign prover may decide. Split
+// out of domain.hpp.
+#include <algebra/expr.hpp>
+#include <algebra/numeric.hpp>
+
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <optional>
+#include <string>
+
+namespace algebra {
+
+[[nodiscard]] inline auto try_eval(const Expr<Rational>& e, const Valuation& vals)
+    -> std::optional<Rational> {
+    using E = Expr<Rational>;
+    switch (e.op) {
+        case E::Op::Number:   return e.value;
+        case E::Op::Variable: {
+            auto it = vals.find(e.name);
+            if (it == vals.end()) return std::nullopt;
+            return it->second;
+        }
+        case E::Op::Neg: {
+            auto x = try_eval(*e.lhs, vals);
+            return x ? std::optional{-(*x)} : std::nullopt;
+        }
+        case E::Op::Add: {
+            auto x = try_eval(*e.lhs, vals), y = try_eval(*e.rhs, vals);
+            return x && y ? std::optional{*x + *y} : std::nullopt;
+        }
+        case E::Op::Sub: {
+            auto x = try_eval(*e.lhs, vals), y = try_eval(*e.rhs, vals);
+            return x && y ? std::optional{*x - *y} : std::nullopt;
+        }
+        case E::Op::Mul: {
+            auto x = try_eval(*e.lhs, vals), y = try_eval(*e.rhs, vals);
+            return x && y ? std::optional{*x * *y} : std::nullopt;
+        }
+        case E::Op::Div: {
+            auto x = try_eval(*e.lhs, vals), y = try_eval(*e.rhs, vals);
+            if (!x || !y || *y == Rational{0}) return std::nullopt;
+            return *x / *y;
+        }
+        case E::Op::Pow: {
+            auto ex = try_eval(*e.rhs, vals);
+            if (!ex || ex->denominator() != 1) return std::nullopt;
+            auto k = static_cast<std::int64_t>(*ex);
+            if (k < 0 || k > 32) return std::nullopt;
+            auto b = try_eval(*e.lhs, vals);
+            if (!b) return std::nullopt;
+            Rational r{1};
+            for (std::int64_t i = 0; i < k; ++i) r *= *b;
+            return r;
+        }
+        case E::Op::Apply: {
+            // Exact values only. Generally transcendental arguments have no
+            // exact rational value and yield nullopt (conservative).
+            if (e.args.size() != 1) return std::nullopt;
+            auto a = try_eval(*e.args[0], vals);
+            if (e.name == "abs" && a) return std::optional{(*a) < Rational{0} ? -(*a) : *a};
+            if (e.name == "sign" && a)
+                return std::optional{(*a) < Rational{0} ? Rational{-1}
+                                    : (*a) == Rational{0} ? Rational{0} : Rational{1}};
+            if (a && e.name == "sqrt") {
+                if (*a < Rational{0}) return std::nullopt;
+                auto isqrt = [](std::int64_t x) -> std::optional<std::int64_t> {
+                    if (x < 0) return std::nullopt;
+                    std::int64_t r = static_cast<std::int64_t>(std::sqrt(static_cast<double>(x)));
+                    while (r * r < x) ++r;
+                    while (r > 0 && r * r > x) --r;
+                    if (r * r == x) return r;
+                    return std::nullopt;
+                };
+                auto sn = isqrt(a->numerator()), sd = isqrt(a->denominator());
+                if (sn && sd) return std::optional{Rational{*sn, *sd}};
+                return std::nullopt;
+            }
+            if (!a) return std::nullopt;
+            if (a->denominator() != 1) return std::nullopt;   // non-integer input
+            const Rational v = *a;
+            if (e.name == "fact") {
+                auto n = static_cast<int64_t>(v);
+                if (n < 0 || n > 20) return std::nullopt;
+                Rational r{1};
+                for (int64_t i = 2; i <= n; ++i) r *= Rational{i};
+                return r;
+            }
+            if (e.name == "floor" || e.name == "ceil") return v;  // integer input
+            // Exact special values at 0 / 1.
+            if (e.name == "sin" && v == Rational{0}) return Rational{0};
+            if (e.name == "tan" && v == Rational{0}) return Rational{0};
+            if (e.name == "cos" && v == Rational{0}) return Rational{1};
+            if (e.name == "exp" && v == Rational{0}) return Rational{1};
+            if (e.name == "sinh" && v == Rational{0}) return Rational{0};
+            if (e.name == "cosh" && v == Rational{0}) return Rational{1};
+            if (e.name == "tanh" && v == Rational{0}) return Rational{0};
+            if (e.name == "asin" && v == Rational{0}) return Rational{0};
+            if (e.name == "atan" && v == Rational{0}) return Rational{0};
+            if (e.name == "log" && v == Rational{1}) return Rational{0};
+            return std::nullopt;
+        }
+    }
+    return std::nullopt;
+}
+} // namespace algebra

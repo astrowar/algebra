@@ -27,19 +27,22 @@ rename the old `factor` to `primary` (minus removed from it), make the exponent
 all unchanged. `print()` masks this (both groupings print `-x^2`), so the test
 checks the AST, not the print.
 
-### P2. `x(y+1)` parsed as a function call, not a product — **OPEN** (out of scope)
+### P2. `x(y+1)` parsed as a function call, not a product — **RESOLVED**
 
-**File:** `include/algebra/parser.hpp` (`primary()`)
+**File:** `include/algebra/parser.hpp` (`default_variable_names()`, `primary()`, `parse()`)
 
-A bare `name` immediately followed by `(` is always parsed as `Apply(name, ...)`.
-So `x(y+1)` → `Apply(x, [y+1])`, but spec ET-07 (and the old README) expect
-implicit multiplication `Mul(x, Add(y, 1))`. These conflict: the parser cannot
-tell a variable from a function name without a symbol table / known-function set.
+A bare `name` immediately followed by `(` is now disambiguated by a variable set:
+`name(` is a function call `Apply(name, ...)` only when `name` is **not** in the
+variable set; otherwise it is a variable and the `(` becomes implicit
+multiplication. The default variable set is `x,y,z,w,a,b,c`
+(`default_variable_names()`), so `x(y+1)` → `Mul(x, Add(y,1))` (spec ET-07 met)
+while `f(x)` → `Apply(f, [x])`. The set is an optional `parse()` argument, so
+callers can override it (e.g. excluding `x` makes it a function).
 
-**Not fixed** — resolving it is a design decision beyond the ET-06 precedence
-change. The ET-07 test asserts the *actual* behavior (`Apply`) and documents the
-divergence. See README roadmap ("Disambiguate `name(` as function call vs.
-implicit product").
+**Fix:** add `default_variable_names()` + a `variables` member to `Parser`;
+`primary()` builds `Apply` only when the name is NOT in the set. ET-07 now
+asserts `Mul(x, Add(y,1))`; a new ET-07b asserts the override yields
+`Apply(x, [y+1])`.
 
 ### Note — `canonicalize` added (spec §3)
 

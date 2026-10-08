@@ -11,12 +11,36 @@ target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE -Wall -Wextra)
 
 enable_testing()
-add_executable(algebra_tests tests/expression_tests.cpp)
+
+# Expression engine tests: one file per section, expression_tests.cpp is the
+# driver (main). Shared harness: framework.hpp + expression_framework.hpp.
+add_executable(algebra_tests
+    tests/expression_tests.cpp
+    tests/expression_evaluate_tests.cpp
+    tests/expression_simplify_tests.cpp
+    tests/expression_expand_tests.cpp
+    tests/expression_match_tests.cpp
+    tests/expression_derivative_tests.cpp
+    tests/expression_factorial_tests.cpp
+    tests/expression_numeric_tests.cpp
+    tests/expression_solve_tests.cpp
+    tests/expression_tree_tests.cpp
+    tests/expression_canonicalize_tests.cpp)
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE -Wall -Wextra)
 add_test(NAME algebra_tests COMMAND algebra_tests)
 
-add_executable(algebra_equality_tests tests/equality_tests.cpp)
+# Equality engine tests: one file per tier / policy section,
+# equality_tests.cpp is the driver (main). Shared harness: framework.hpp +
+# equality_framework.hpp.
+add_executable(algebra_equality_tests
+    tests/equality_tests.cpp
+    tests/equality_structural_tests.cpp
+    tests/equality_canonical_tests.cpp
+    tests/equality_polynomial_tests.cpp
+    tests/equality_domain_tests.cpp
+    tests/equality_rational_tests.cpp
+    tests/equality_policy_tests.cpp)
 target_include_directories(algebra_equality_tests PRIVATE include)
 target_compile_options(algebra_equality_tests PRIVATE -Wall -Wextra)
 add_test(NAME algebra_equality_tests COMMAND algebra_equality_tests)

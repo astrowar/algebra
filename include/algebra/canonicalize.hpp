@@ -1,15 +1,4 @@
 #pragma once
-#include <algebra/expr.hpp>
-#include <algebra/rewrite_common.hpp>
-#include <algorithm>
-#include <limits>
-#include <sstream>
-#include <string>
-#include <utility>
-#include <vector>
-
-namespace algebra {
-
 // ── Canonicalization ───────────────────────────────────────────────────────────
 // canonicalize(e) rewrites an expression into a deterministic, idempotent,
 // semantics-preserving canonical form. It is *structural standardization*,
@@ -19,6 +8,10 @@ namespace algebra {
 //     stable key (commutativity) → stable, unique operand order.
 //   - Identity elimination (universal): drop 0 from a sum, 1 from a product.
 //   - Double negation (universal): -(-x) -> x.
+//   - Sign normalization (universal, domain-preserving):
+//       0 - x   -> -x          (a - a -> 0 when a has no division)
+//       (-1) * x -> -x          (a -1 factor is a sign, not a coefficient)
+//     Sub stays a first-class operator; it is NOT rewritten as Add(a, -b).
 //
 // It does NOT:
 //   - expand products over sums            (CA-08: (x+1)*(x+2) stays factored)
@@ -26,109 +19,23 @@ namespace algebra {
 //   - reorder Apply arguments              (CA-10: no function symmetry assumed)
 //   - apply conditional rules              (CA-11 x/x=1, CA-12 sqrt(x^2)=x)
 //     because no domain assumptions are made — such sub-trees are left intact.
+//   - apply exponent rules                 (x^0, 0^x, x*x -> x^2 stay in simplify)
 //
 // Ordering policy: variable-bearing operands first, then pure constants; ties
 // and groups are broken by an injective structural S-expression key.
 
-// Forward declaration: detail::gather (below) calls canonicalize.
-template <Numeric N>
-[[nodiscard]] auto canonicalize(std::unique_ptr<Expr<N>>) -> std::unique_ptr<Expr<N>>;
+// Internal helpers (sort key, operand order, gather/build) live in
+// <algebra/canonicalize_detail.hpp>.
 
-namespace detail {
+#include <algebra/canonicalize_detail.hpp>
+#include <algebra/expr.hpp>
+#include <algebra/rewrite_common.hpp>
 
-// Value -> string, with full round-trip precision for floating point.
-template <Numeric N>
-[[nodiscard]] auto format_number(N v) -> std::string {
-    std::ostringstream os;
-    if constexpr (std::is_floating_point_v<N>)
-        os.precision(std::numeric_limits<N>::max_digits10);
-    os << v;
-    return os.str();
-}
+#include <memory>
+#include <utility>
+#include <vector>
 
-// Injective structural key: two trees share a key iff they are structurally
-// equal. Gives commutative operands a total, deterministic order.
-template <Numeric N>
-[[nodiscard]] auto sort_key(const Expr<N>& e) -> std::string {
-    using E = Expr<N>;
-    switch (e.op) {
-        case E::Op::Number:   return "n:" + format_number(e.value);
-        case E::Op::Variable: return "v:" + e.name;
-        case E::Op::Neg:      return "(neg " + sort_key(*e.lhs) + ")";
-        case E::Op::Add:      return "(add " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Sub:      return "(sub " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Mul:      return "(mul " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Div:      return "(div " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Pow:      return "(pow " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Apply: {
-            std::string s = "(call " + e.name;
-            for (auto& a : e.args) s += " " + sort_key(*a);
-            s += ")";
-            return s;
-        }
-    }
-    return {};
-}
-
-// Does the sub-tree mention any variable?
-template <Numeric N>
-[[nodiscard]] auto has_variable(const Expr<N>& e) -> bool {
-    using E = Expr<N>;
-    switch (e.op) {
-        case E::Op::Variable: return true;
-        case E::Op::Number:   return false;
-        case E::Op::Neg:      return has_variable(*e.lhs);
-        case E::Op::Add:
-        case E::Op::Sub:
-        case E::Op::Mul:
-        case E::Op::Div:
-        case E::Op::Pow:      return has_variable(*e.lhs) || has_variable(*e.rhs);
-        case E::Op::Apply:
-            for (auto& a : e.args)
-                if (has_variable(*a)) return true;
-            return false;
-    }
-    return false;
-}
-
-// (group, key): variable-bearing operands sort before pure constants.
-template <Numeric N>
-[[nodiscard]] auto operand_order(const Expr<N>& e) -> std::pair<int, std::string> {
-    return {has_variable(e) ? 0 : 1, sort_key(e)};
-}
-
-// Destructively collect the operands of an associative chain, canonicalizing
-// each atomic operand. Only nested Add (resp. Mul) are flattened; any other
-// node (including the *other* commutative operator) is an atomic operand that
-// is canonicalized as a whole and kept.
-template <Numeric N>
-auto gather(std::unique_ptr<Expr<N>> node, bool is_add,
-            std::vector<std::unique_ptr<Expr<N>>>& out) -> void {
-    using E = Expr<N>;
-    const auto target = is_add ? E::Op::Add : E::Op::Mul;
-    if (node->op == target) {
-        gather(std::move(node->lhs), is_add, out);
-        gather(std::move(node->rhs), is_add, out);
-    } else {
-        out.push_back(canonicalize(std::move(node)));
-    }
-}
-
-// Rebuild a left-associative chain from a non-empty, ordered operand list.
-template <Numeric N>
-[[nodiscard]] auto build_chain(std::vector<std::unique_ptr<Expr<N>>>& terms,
-                               bool is_add) -> std::unique_ptr<Expr<N>> {
-    using E = Expr<N>;
-    auto acc = std::move(terms.front());
-    for (std::size_t i = 1; i < terms.size(); ++i) {
-        auto next = std::move(terms[i]);
-        if (is_add) acc = E::add(std::move(acc), std::move(next));
-        else        acc = E::mul(std::move(acc), std::move(next));
-    }
-    return acc;
-}
-
-} // namespace detail
+namespace algebra {
 
 // Rewrite an expression into its canonical form (see file header for contract).
 template <Numeric N>
@@ -149,32 +56,66 @@ template <Numeric N>
 
         case E::Op::Add:
         case E::Op::Mul: {
-            const auto op     = node->op;
-            const bool is_add = (op == E::Op::Add);
+            const bool is_add = (node->op == E::Op::Add);
 
             std::vector<std::unique_ptr<E>> terms;
             detail::gather(std::move(node->lhs), is_add, terms);
             detail::gather(std::move(node->rhs), is_add, terms);
 
+            // Identities are dropped; in products a factor of exactly -1 is a
+            // sign, not a coefficient: (-1)*x → -x (CAN-11).
+            bool negative = false;
             std::vector<std::unique_ptr<E>> kept;
             kept.reserve(terms.size());
-            for (auto& t : terms)
-                if (!detail::is_identity(is_add, *t))
-                    kept.push_back(std::move(t));
+            for (auto& t : terms) {
+                if (detail::is_identity(is_add, *t)) continue;
+                if (!is_add && t->op == E::Op::Neg && t->lhs
+                    && t->lhs->op == E::Op::Number && t->lhs->value == N{1}) {
+                    negative = !negative;
+                    continue;
+                }
+                kept.push_back(std::move(t));
+            }
 
-            if (kept.empty()) return E::number(detail::identity_value<N>(is_add));
-            if (kept.size() == 1) return std::move(kept.front());
+            if (kept.empty()) {
+                auto id = E::number(detail::identity_value<N>(is_add));
+                return negative ? E::neg(std::move(id)) : std::move(id);
+            }
 
             std::sort(kept.begin(), kept.end(),
                       [](const auto& a, const auto& b) {
                           return detail::operand_order(*a) < detail::operand_order(*b);
                       });
-            return detail::build_chain(kept, is_add);
+
+            auto result = kept.size() == 1
+                ? std::move(kept.front())
+                : detail::build_chain(kept, is_add);
+
+            if (negative) {
+                // Operands are already canonical, so fold a resulting -(-x).
+                if (result->op == E::Op::Neg) {
+                    auto inner = std::move(result->lhs);
+                    return inner;
+                }
+                return E::neg(std::move(result));
+            }
+            return result;
         }
 
-        case E::Op::Sub:
-            return E::sub(canonicalize(std::move(node->lhs)),
-                          canonicalize(std::move(node->rhs)));
+        case E::Op::Sub: {
+            auto l = canonicalize(std::move(node->lhs));
+            auto r = canonicalize(std::move(node->rhs));
+            // a - a → 0 — universal where defined; restricted to division-free
+            // a so no exclusion is erased ((1/x)-(1/x) stays intact, DOM-02).
+            if (detail::sort_key(*l) == detail::sort_key(*r) && !detail::has_division(*l))
+                return E::number(N{0});
+            // 0 - x → -x (same domain on both sides).
+            if (l->op == E::Op::Number && l->value == N{0}) {
+                if (r->op == E::Op::Neg) return std::move(r->lhs);  // 0 - -x → x
+                return E::neg(std::move(r));
+            }
+            return E::sub(std::move(l), std::move(r));
+        }
         case E::Op::Div:
             return E::div(canonicalize(std::move(node->lhs)),
                           canonicalize(std::move(node->rhs)));

@@ -17,7 +17,7 @@ operator applications or **function calls**.
 | Binary operators | `Add`, `Sub`, `Mul`, `Div`, `Pow` |
 | Function application | `Apply(name, args...)` — variadic, 1+ arguments |
 | Representation | `algebra::Expr<N>` — move-only tree (`lhs`/`rhs` for binary, `args` vector for `Apply`) |
-| Parser | Recursive descent: `expr → term → unary → power → primary`, supports `+ - * / ^ !`, unary `-`, parens, multi-letter identifiers, function calls `f(a,b,c)`, implicit multiplication |
+| Parser | Recursive descent: `expr → term → unary → power → primary`, supports `+ - * / ^ !`, unary `-`, parens, multi-letter identifiers, function calls `f(a,b,c)`, implicit multiplication, range-checked exact integer literals |
 | Manipulations | `simplify`, `expand`, `replace`, `canonicalize` |
 | Pattern matching | `match()` with metavariable bindings, `structurally_equal()` |
 | Like-term matching | Canonical sorted key (`"x:1\|y:2"`) for multi-variable monomials |
@@ -84,15 +84,16 @@ include/algebra/domain_witness.hpp   domain-mismatch witness search
 include/algebra/domain.hpp           domain analysis (original-domain guards)
 include/algebra/polynomial_detail.hpp exact coefficient-map type + overflow-checked arithmetic
 include/algebra/polynomial.hpp       try_to_polynomial + witness search (polynomial tier)
-include/algebra/equality_detail.hpp  context helpers + polynomial tier (internal)
-include/algebra/equality.hpp         equality engine, Phases 1-3 (context/policies, tiers, entry point)
+include/algebra/rational.hpp         try_to_rational_form + value witnesses (rational tier)
+include/algebra/equality_detail.hpp  context helpers + polynomial/rational tiers (internal)
+include/algebra/equality.hpp         equality engine, Phases 1-4 (context/policies, tiers, entry point)
 include/algebra/matching.hpp         structural pattern matching with metavariables
 include/algebra/derivative.hpp       symbolic differentiation (all standard rules)
 include/algebra/solve_detail.hpp     SolveResult + term classification + per-degree solvers (internal)
 include/algebra/solve.hpp            equation solver (linear, quadratic, rational root)
 src/main.cpp                       demo
 tests/expression_tests.cpp         assertion-based tests (CTest)
-tests/equality_tests.cpp           equality engine Phase-1+2+3 acceptance tests (CTest)
+tests/equality_tests.cpp           equality engine Phase-1+2+3+4 acceptance tests (CTest)
 ```
 
 ## API
@@ -264,8 +265,14 @@ auto r4 = match(*e4, *p4, {"a", "b"});
 - Multi-letter identifiers: `sin`, `fooBar`, `x_1` (read as `[a-zA-Z_][a-zA-Z0-9_]*`)
 - Function calls: `name(arg1, arg2, ..., argN)` — 1 or more arguments
 - Postfix factorial: `n!` (highest precedence, binds tighter than `^`)
-- Implicit multiplication: `2x`, `(x+1)(x-1)`, `sin(x+1)cos(x+1)`. A bare
-  `name(` is parsed as a **function call** (so `x(y+1)` → `Apply(x, [y+1])`, not a product)
+- Exact integer literals: a literal must fit `N`'s range (`int`: 32-bit,
+  `Rational`: 64-bit); out-of-range literals are a parse error, never a
+  silent wrap. `Real` accumulates through `double` as before.
+- Implicit multiplication: `2x`, `(x+1)(x-1)`, `sin(x+1)cos(x+1)`, `x(y+1)`.
+  A bare `name(` is a **function call** unless `name` is a known variable
+  (default `x,y,z,w,a,b,c`), in which case it is a product — so `x(y+1)` →
+  `Mul(x, y+1)` while `f(x)` → `Apply(f, [x])`. The variable set is an optional
+  `parse()` argument: `parse(s, {"x","y"})`.
 - Right-associative `^`: `x^2^3` → `x^(2^3)`
 - Precedence: `!` > `^` > unary `-` > `* /` > `+ -` (so `-x^2 = -(x^2)`, not `(-x)^2`)
 
@@ -280,13 +287,35 @@ combination or expansion:
   stable structural key (commutativity) → a unique operand order.
 - **Identity elimination** (universal): drop `0` from a sum, `1` from a product.
 - **Double negation** (universal): `-(-x) → x`.
+- **Sign normalization** (universal, domain-preserving): `0 - x → -x`,
+  `a - a → 0` (when `a` contains no division), `(-1) * x → -x`. `Sub` stays a
+  first-class operator; it is **not** rewritten as `Add(a, -b)`.
 - **Ordering policy**: variable-bearing operands first, then pure constants; ties
   broken by an injective structural key.
 
 It does **not** expand `(x+1)*(x+2)`, does **not** combine like terms
 (`x+x` stays `x+x`), does **not** reorder `Apply` arguments (`f(x,y)` ≠ `f(y,x)`),
-and applies **no** conditional rule (`x/x` stays `x/x`; `sqrt(x^2)` stays
+applies **no** exponent rules (`x^0`, `x*x → x^2` stay in `simplify`), and applies
+**no** conditional rule (`x/x` stays `x/x`; `sqrt(x^2)` stays
 `sqrt(x^2)`) — no domain assumptions are made.
+
+**Frozen semantic decisions (2026-10-08, plan Phases A/D):**
+
+- **Numeric semantics**: `C` is a symbolic/structural operation; numbers are
+  compared exactly with `N`'s `==`. No floating-point value reasoning.
+- **AC family**: only `Add` and `Mul` are associative/commutative. `Sub`, `Div`,
+  `Pow` are non-commutative (children canonicalized in place, operator preserved);
+  `Apply` arguments are positional. Division stays explicit to preserve domain info.
+- **0^0 / exponents**: `C` applies no exponent rule; `x^0`, `0^x` and
+  `x*x → x^2` remain `simplify`'s responsibility (CAS convention `0^0 = 1`).
+- **IEEE 754 (`Real`)**: operand reassociation is *not* floating-point
+  equivalence — after `C`, evaluation of a `Real` expression may differ
+  (DOM-07 test: `1e100 + -1e100 + 1` evaluates to `1`; its canonical form to `0`).
+  Use `C` on `Real` inputs for structure only; the equality engine already gates
+  its exact tiers off non-exact contexts.
+- **Domain preservation**: `C` never erases a singularity — `0*(1/x)` stays
+  `0*(1/x)`, `(x²-1)/(x-1)` stays factored, and `a - a → 0` is restricted to
+  division-free `a` (so `(x/x)-(x/x)` stays intact).
 
 ```cpp
 #include <algebra/canonicalize.hpp>
@@ -373,6 +402,7 @@ Proof tiers (upper bounds — capping a tier can turn a provable case into
 | Canonical | Structurally equal canonical forms (exact arithmetic only; a mismatch is **not** a disproof) |
 | Domain witness | `NotEqual` via a rational valuation where the original domains differ (`SameDomain` policy, exact evaluation) |
 | Polynomial | Exact coefficient maps: equal maps → `Equal`; distinct maps → verified value witness → `NotEqual` (total domains, no conditions) |
+| Rational | Exact (numerator, denominator) polynomial pairs: zero cross product → `Equal` (domain conditions reported under `CommonDomain`); nonzero cross product → verified value witness → `NotEqual`; original-domain guards are always preserved |
 
 - **Context**: exact arithmetic by default; IEEE 754 (`Real` inputs without an
   exact-arithmetic context) gates the exact tiers. Supports symbol constraints
@@ -380,9 +410,9 @@ Proof tiers (upper bounds — capping a tier can turn a provable case into
   validated up front (PL-04).
 - **Policy**: `SameDomain` (default) — equality of original-domain expressions;
   `CommonDomain` — equality on the shared domain, reported with conditions.
-- `Unknown` is honest: rational functions (e.g. `1/x` vs `1` under
-  `CommonDomain`), unregistered function calls, and symbolic exponents are not
-  yet decided (Phases 4–5).
+- `Unknown` is honest: unregistered function calls, symbolic exponents, and
+  guard implications the constraint grammar cannot yet express (e.g.
+  `{x ≠ 0, y ≠ 0}` vs `{xy ≠ 0}`, or `x = 1`) remain undecided (Phase 5+).
 
 ## Benchmark
 
@@ -399,7 +429,7 @@ designed to stress the matcher:
 | Multi-metavariable independence | 3, 17, 23, 29 | Two vars bind independently, cross-check at shared positions |
 | Self-referential patterns | 7, 13, 29 | `a^a`, `a^2+a^2` — same var as base AND exponent |
 
-All 30 cases + 32 base tests + 50 derivative tests + 13 factorial/sqrt tests + 20 solver tests + 11 expression-tree (ET) tests + 21 canonicalization (CA) tests + 82 equality-engine (EQ/CT/PL) tests pass via `ctest`.
+All 30 cases + 32 base tests + 50 derivative tests + 13 factorial/sqrt tests + 20 solver tests + 12 expression-tree (ET) tests + 33 canonicalization (CA/CAN/PROP/DOM) tests + 113 equality-engine (EQ/CT/PL/RF/RP) tests pass via `ctest`.
 
 ## Build
 
@@ -419,20 +449,22 @@ tests use `assert()`, which a Release build silently disables.
 ## Roadmap
 
 - Equality engine (design: `Algebra_Equality_Engine_Design.md`,
-  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–3 done** — tri-state
+  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–4 done** — tri-state
   `check_equality` with context validation, structural + canonical tiers,
   IEEE 754 gating, domain analysis (original-domain guards, rich context
-  assumptions, verified rational **domain witnesses** under SameDomain), and
+  assumptions, verified rational **domain witnesses** under SameDomain),
   exact polynomial **coefficient maps** (Phase 3): equal maps decide `Equal`
   (EQ-05/06/07/08/27/28), distinct maps are disproved by verified value
   witnesses (EQ-09/10), and overflow-safe arithmetic degrades out-of-range
-  inputs to `Unknown`.
-  Remaining phases: rational functions + common-domain conditions (4), guarded
-  rewrite registry + value counterexample search (5), proof traces/budgets (6).
+  inputs to `Unknown`; and exact **rational function** comparison (Phase 4,
+  `Phase_4_Rational_Function_Equality.md`): (numerator, denominator) pairs with
+  a zero cross product proving value identity, common-domain `Equal` with
+  conditions (RF-01/02/03), verified value witnesses for `NotEqual`
+  (RF-13/14/16), and spec-labeled `Unknown`s where guard implication is not
+  yet provable (RF-04/16/17).
+  Remaining phases: guarded rewrite registry + value counterexample search (5), proof traces/budgets (6).
 - `canonicalize` now gives AC structural standardization for `Add`/`Mul`; remaining:
   AC-*matching* (in the matcher).
-- Disambiguate `name(` as function call vs. implicit product (spec ET-07); needs a
-  known-function set or symbol table.
 - Factor / partial-fraction decomposition.
 - Iterative (non-recursive) transforms for deep trees.
 - More operators (`Abs`, `tan`, `ln`, `floor`, `ceil`) following the node pattern.

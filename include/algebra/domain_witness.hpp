@@ -69,9 +69,13 @@ namespace algebra {
         for (std::size_t i = 0; i < order.size(); ++i) v[order[i]] = values[i][idx[i]];
 
         if (universe(v)) {
+            // "Undefined" must be PROVED: a guard counts only when its
+            // argument evaluates exactly and violates the guard. An inexact
+            // argument (e.g. cos(x) at x=1) leaves the guard unproven, which
+            // is not undefinedness.
             const bool off_undefined =
                 off.empty_domain || std::any_of(off.guards.begin(), off.guards.end(),
-                                                [&](const auto& g) { return !g.satisfied_at(v); });
+                                                [&](const auto& g) { return g.decisively_violated_at(v); });
             const bool on_defined =
                 std::all_of(on.guards.begin(), on.guards.end(),
                             [&](const auto& g) { return g.satisfied_at(v); });

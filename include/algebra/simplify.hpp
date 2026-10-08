@@ -10,8 +10,11 @@
 //   - Identities: 0/1 rules for all operators
 //   - Constant folding: both operands numeric
 //   - x * x → x^2  (like-variable combining in Mul)
-//   - Add: flatten, combine like terms, sort by degree (descending)
-//   - Apply: constant-fold fact(n) and sqrt(n)
+//   - Add: flatten, combine like terms, sort by degree (descending),
+//          then the Pythagorean identity sin(u)^2 + cos(u)^2 → 1
+//   - Apply: constant-fold fact(n) and sqrt(n), sqrt(u^2) → abs(u), and the
+//            single-argument elementary rules (zero/±1/pi-multiple values,
+//            log/exp inverses, odd/even symmetry, abs rules)
 
 #include <algebra/expr.hpp>
 #include <algebra/rewrite_common.hpp>
@@ -38,32 +41,43 @@ auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
             return node;
         }
 
-        // Apply: constant-fold fact(n) and sqrt(n), then recurse into args
+        // Apply: single-argument rules (fact/sqrt constant folds,
+        // sqrt(u^2) → abs(u), elementary rules), else recurse into args
         if (node->op == E::Op::Apply) {
-            if (node->name == "fact" && node->args.size() == 1) {
+            if (node->args.size() == 1) {
                 auto& arg = node->args[0];
                 arg = self(self, std::move(arg));
-                if (arg->op == E::Op::Number) {
-                    auto ni = static_cast<int>(arg->value);
-                    if (arg->value == static_cast<N>(ni) && ni >= 0 && ni <= 20) {
-                        N r = N{1};
-                        for (int i = 2; i <= ni; ++i) r = r * static_cast<N>(i);
-                        return E::number(r);
+                if (node->name == "fact") {
+                    if (arg->op == E::Op::Number) {
+                        auto ni = static_cast<int>(arg->value);
+                        if (arg->value == static_cast<N>(ni) && ni >= 0 && ni <= 20) {
+                            N r = N{1};
+                            for (int i = 2; i <= ni; ++i) r = r * static_cast<N>(i);
+                            return E::number(r);
+                        }
                     }
+                    return node;
                 }
-                return node;
-            }
-            if (node->name == "sqrt" && node->args.size() == 1) {
-                auto& arg = node->args[0];
-                arg = self(self, std::move(arg));
-                if (arg->op == E::Op::Number) {
-                    auto folded = detail::sqrt_fold(arg->value);
-                    if (folded) return E::number(*folded);
+                if (node->name == "sqrt") {
+                    if (arg->op == E::Op::Number) {
+                        auto folded = detail::sqrt_fold(arg->value);
+                        if (folded) return E::number(*folded);
+                    }
+                    // sqrt(u^2) → abs(u)   (SF-09; u^2 ≥ 0, defined everywhere)
+                    if (arg->op == E::Op::Pow && arg->rhs->op == E::Op::Number
+                        && arg->rhs->value == N{2}) {
+                        std::vector<std::unique_ptr<E>> a;
+                        a.push_back(std::move(arg->lhs));
+                        return E::apply("abs", std::move(a));
+                    }
+                    return node;
                 }
-                return node;
+                if (auto folded = detail::fold_elementary(*node, *arg))
+                    return std::move(*folded);
+            } else {
+                for (auto& a : node->args)
+                    a = self(self, std::move(a));
             }
-            for (auto& a : node->args)
-                a = self(self, std::move(a));
             return node;
         }
 
@@ -139,9 +153,9 @@ auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
             node = E::add(std::move(node->lhs), E::neg(std::move(node->rhs)));
         }
 
-        // ── Add: flatten, combine, sort ───────────────────────────────────────
+        // ── Add: flatten, combine, sort, Pythagorean identity ───────────────
         if (node->op == E::Op::Add)
-            return detail::combine_add_terms(std::move(node));
+            return detail::pythagorean_fold(detail::combine_add_terms(std::move(node)));
 
         return node;
     };

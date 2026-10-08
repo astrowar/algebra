@@ -7,28 +7,55 @@
 //   term    = unary (('*' | '/') unary | implicit unary)*
 //   unary   = '-' unary | power
 //   power   = primary ('^' unary)?   (right-associative; ^ binds tighter than unary '-')
-//   primary = '(' expr ')' | NUMBER | VAR | call  (+ postfix !)
+//   primary = '(' expr ')' | NUMBER | name  (+ postfix !)
 // Precedence: ! > ^ > unary '-' > * / > + -
 //   i.e. -x^2 parses as -(x^2), not (-x)^2.
+//
+// Call vs. product: a name immediately followed by '(' is a function call
+// Apply(name, ...) UNLESS the name is in the variable set (default x,y,z,w,
+// a,b,c), in which case it is a variable and the '(' starts implicit
+// multiplication — so x(y+1) = x*(y+1). The variable set is an optional
+// argument to parse() (see default_variable_names).
+//
+// Integer literals must fit N's exact range (int: 32-bit, Rational: 64-bit):
+// an out-of-range literal is a parse error, never a silent wrap.
 
 #include <algebra/expr.hpp>
+#include <algebra/parser_detail.hpp>
 
 #include <cctype>
 #include <cmath>
+#include <concepts>
+#include <cstdint>
+#include <limits>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace algebra {
 
+// ── Name disambiguation ───────────────────────────────────────────────────────
+// Names treated as variables when deciding whether `name(` is a function call
+// or implicit multiplication. Any name NOT in this set, when followed by '(',
+// is parsed as a function call.
+[[nodiscard]] inline const std::set<std::string>& default_variable_names() {
+    static const std::set<std::string> v{"x", "y", "z", "w", "a", "b", "c"};
+    return v;
+}
+
 template <Numeric N>
 struct Parser {
-    std::string_view s;
-    std::size_t      pos = 0;
+    std::string_view   s;
+    std::size_t        pos = 0;
+    std::set<std::string> variables;   // names treated as variables (not calls)
 
-    explicit Parser(std::string_view input) : s{input} {}
+    explicit Parser(std::string_view input,
+                    std::set<std::string> vars = default_variable_names())
+        : s{input}, variables{std::move(vars)} {}
 
     [[nodiscard]] auto eof() const -> bool { return pos >= s.size(); }
     [[nodiscard]] auto peek() const -> char { return eof() ? '\0' : s[pos]; }
@@ -38,95 +65,7 @@ struct Parser {
     }
 
     auto primary() -> std::unique_ptr<Expr<N>> {
-        skip_space();
-        if (eof()) throw std::runtime_error{"unexpected end of input"};
-
-        char c = peek();
-
-        std::unique_ptr<Expr<N>> result;
-
-        if (c == '(') {
-            ++pos;
-            auto inner = expr();
-            skip_space();
-            if (eof() || peek() != ')')
-                throw std::runtime_error{"expected ')' at position " + std::to_string(pos)};
-            ++pos;
-            result = std::move(inner);
-        } else if (std::isalpha(static_cast<unsigned char>(c))) {
-            std::string name;
-            while (!eof() && (std::isalnum(static_cast<unsigned char>(peek())) || peek() == '_')) {
-                name.push_back(peek());
-                ++pos;
-            }
-            skip_space();
-            if (peek() == '(') {
-                ++pos;
-                std::vector<std::unique_ptr<Expr<N>>> a;
-                a.push_back(expr());
-                skip_space();
-                while (peek() == ',') {
-                    ++pos;
-                    a.push_back(expr());
-                    skip_space();
-                }
-                if (eof() || peek() != ')')
-                    throw std::runtime_error{"expected ')' in function call at position " + std::to_string(pos)};
-                ++pos;
-                result = Expr<N>::apply(std::move(name), std::move(a));
-            } else {
-                result = Expr<N>::variable(std::move(name));
-            }
-        } else if (std::isdigit(static_cast<unsigned char>(c))) {
-            N val = static_cast<N>(static_cast<int>(c) - '0');
-            ++pos;
-            while (!eof() && std::isdigit(static_cast<unsigned char>(peek()))) {
-                val = val * static_cast<N>(10) + static_cast<N>(static_cast<int>(peek()) - '0');
-                ++pos;
-            }
-            if constexpr (std::is_floating_point_v<N>) {
-                if (!eof() && peek() == '.') {
-                    ++pos;
-                    N frac_scale = N{0.1};
-                    while (!eof() && std::isdigit(static_cast<unsigned char>(peek()))) {
-                        val += static_cast<N>(static_cast<int>(peek()) - '0') * frac_scale;
-                        frac_scale *= N{0.1};
-                        ++pos;
-                    }
-                }
-                if (!eof() && (peek() == 'e' || peek() == 'E')) {
-                    ++pos;
-                    bool neg_exp = false;
-                    if (!eof() && (peek() == '+' || peek() == '-')) {
-                        neg_exp = (peek() == '-');
-                        ++pos;
-                    }
-                    if (eof() || !std::isdigit(static_cast<unsigned char>(peek())))
-                        throw std::runtime_error{"expected digit in exponent at position " + std::to_string(pos)};
-                    int exp_val = 0;
-                    while (!eof() && std::isdigit(static_cast<unsigned char>(peek()))) {
-                        exp_val = exp_val * 10 + (static_cast<int>(peek()) - '0');
-                        ++pos;
-                    }
-                    double mult = std::pow(10.0, neg_exp ? -static_cast<double>(exp_val) : static_cast<double>(exp_val));
-                    val = static_cast<N>(static_cast<double>(val) * mult);
-                }
-            }
-            result = Expr<N>::number(val);
-        } else {
-            throw std::runtime_error{"expected number, variable, or '(' at position " + std::to_string(pos)};
-        }
-
-        // Postfix factorial: n!
-        skip_space();
-        if (peek() == '!') {
-            ++pos;
-            std::vector<std::unique_ptr<Expr<N>>> a;
-            a.push_back(std::move(result));
-            result = Expr<N>::apply("fact", std::move(a));
-        }
-
-        return result;
+        return detail::parse_primary(*this);
     }
 
     auto power() -> std::unique_ptr<Expr<N>> {
@@ -193,8 +132,10 @@ struct Parser {
 // ── Public API ─────────────────────────────────────────────────────────────────
 
 template <Numeric N>
-[[nodiscard]] auto parse(std::string_view s) -> std::unique_ptr<Expr<N>> {
-    Parser<N> p{s};
+[[nodiscard]] auto parse(std::string_view s,
+                         std::set<std::string> variables = default_variable_names())
+    -> std::unique_ptr<Expr<N>> {
+    Parser<N> p{s, std::move(variables)};
     auto result = p.expr();
     p.skip_space();
     if (!p.eof())
