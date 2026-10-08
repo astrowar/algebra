@@ -1,9 +1,16 @@
 #pragma once
-// ── Expression tree — core (concept + constants) ──────────────────────────────
-// The Numeric concept, the reserved mathematical constants, and the Expr
-// forward declaration. Shared by expr.hpp, expr_eval.hpp, and expr_print.hpp
-// (split of the former single expr.hpp).
-#include <concepts>
+// ── Expression tree — core (constants + forward declaration) ─────────────────
+// The reserved mathematical constants and the Expr forward declaration.
+// Shared by expr.hpp, expr_eval.hpp, and expr_print.hpp (split of the former
+// single expr.hpp).
+//
+// Numeric types live on the LEAVES, not the tree: each Number node holds a
+// NumValue (Int / Rational / Real, see <algebra/numeric.hpp>), so a single
+// tree may mix kinds (e.g. 1 + 3.14). The tree itself is not templated.
+
+#include <algebra/numeric.hpp>
+
+#include <sstream>
 #include <string_view>
 
 namespace algebra {
@@ -17,23 +24,13 @@ namespace algebra {
     return n == "pi" || n == "e";
 }
 
-// ── Concept ────────────────────────────────────────────────────────────────────
-
-template <typename T>
-concept Numeric =
-    std::default_initializable<T> &&
-    std::constructible_from<T, int> &&
-    requires(T a, T b) {
-        { -a }  -> std::same_as<T>;
-        { a + b } -> std::same_as<T>;
-        { a - b } -> std::same_as<T>;
-        { a * b } -> std::same_as<T>;
-        { a / b } -> std::same_as<T>;
-        { a < b } -> std::same_as<bool>;
-        { a == b } -> std::same_as<bool>;
-    };
-
-template <Numeric N>
 class Expr;
+
+// Implemented in <algebra/expr_eval.hpp> / <algebra/expr_print.hpp>, which
+// are pulled in at the bottom of <algebra/expr.hpp> (after Expr is complete).
+namespace detail {
+[[nodiscard]] auto evaluate_impl(const Expr&) -> NumValue;
+auto print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec) -> void;
+} // namespace detail
 
 } // namespace algebra

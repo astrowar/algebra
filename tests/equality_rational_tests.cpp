@@ -17,7 +17,7 @@ auto run_rational() -> void {
     // the cancellation hole survives extraction (§3.3).
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        auto r = test::run<int>("(x^2-1)/(x-1)", "x+1", {}, common);
+        auto r = test::run("(x^2-1)/(x-1)", "x+1", {}, common);
         test::check("RF-01 (x^2-1)/(x-1) vs x+1, CommonDomain → Equal (Rational)",
                     r.status == EqualityStatus::Equal && r.method == ProofMethod::Rational,
                     r.diagnostic);
@@ -31,7 +31,7 @@ auto run_rational() -> void {
     // RF-02 (status also checked as PL-08): conditions carry x != 0.
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        auto r = test::run<int>("x/x", "1", {}, common);
+        auto r = test::run("x/x", "1", {}, common);
         test::check("RF-02 x/x vs 1, CommonDomain → Equal (Rational)",
                     r.status == EqualityStatus::Equal && r.method == ProofMethod::Rational,
                     r.diagnostic);
@@ -47,7 +47,7 @@ auto run_rational() -> void {
     {
         EqualityContext ctx{};
         ctx.symbols["x"] = {Constraint::NonZero};
-        test::expect_method<int>("RF-03 x/x vs 1, x!=0 → Equal (Rational)",
+        test::expect_method("RF-03 x/x vs 1, x!=0 → Equal (Rational)",
                                  ProofMethod::Rational, "x/x", "1", ctx);
     }
 
@@ -56,7 +56,7 @@ auto run_rational() -> void {
     // equivalent by the current guard-implication machinery (post-Phase 4
     // domain reasoning, spec §13). Soundness keeps Unknown (RP-08).
     {
-        auto r = test::run<int>("1/x+1/y", "(x+y)/(x*y)");
+        auto r = test::run("1/x+1/y", "(x+y)/(x*y)");
         test::check("RF-04 1/x+1/y vs (x+y)/(x*y) → Unknown (domain equivalence unproven)",
                     r.status == EqualityStatus::Unknown, r.diagnostic);
         test::check("RF-04 diagnostic explains the unresolved domain obligation (RP-08)",
@@ -64,22 +64,22 @@ auto run_rational() -> void {
     }
 
     // RF-05: identical guard sets (both x != 0) → SameDomain Equal.
-    test::expect_method<int>("RF-05 (x+1)/x vs 1+1/x → Equal (Rational)",
+    test::expect_method("RF-05 (x+1)/x vs 1+1/x → Equal (Rational)",
                              ProofMethod::Rational, "(x+1)/x", "1+1/x");
 
     // RF-06: the nested fraction flattens to x/1 — value identity with the
     // original guards (x != 0 and 1/x != 0) as conditions.
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        test::expect_method<int>("RF-06 1/(1/x) vs x, CommonDomain → Equal (Rational)",
+        test::expect_method("RF-06 1/(1/x) vs x, CommonDomain → Equal (Rational)",
                                  ProofMethod::Rational, "1/(1/x)", "x", {}, common);
     }
 
     // RF-07 (status also checked as CT-11): the assumption removes the hole.
     {
         EqualityContext ctx{};
-        ctx.assumptions.emplace_back(GuardKind::NonZero, parse<Rational>("x-1"));
-        test::expect_method<int>("RF-07 (x^2-1)/(x-1) vs x+1, x!=1 → Equal (Rational)",
+        ctx.assumptions.emplace_back(GuardKind::NonZero, parse("x-1"));
+        test::expect_method("RF-07 (x^2-1)/(x-1) vs x+1, x!=1 → Equal (Rational)",
                                  ProofMethod::Rational, "(x^2-1)/(x-1)", "x+1", ctx);
     }
 
@@ -90,7 +90,7 @@ auto run_rational() -> void {
     // RF-10: (x/x)*0 carries the x != 0 exclusion even though its value is
     // zero wherever defined — SameDomain NotEqual at x=0.
     {
-        auto r = test::run<int>("(x/x)*0", "0");
+        auto r = test::run("(x/x)*0", "0");
         test::check("RF-10 (x/x)*0 vs 0 → NotEqual (DomainWitness, x=0)",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::DomainWitness
@@ -100,7 +100,7 @@ auto run_rational() -> void {
 
     // RF-11: 1/(1/x) is undefined at x=0 (both original guards fail there).
     {
-        auto r = test::run<int>("1/(1/x)", "x");
+        auto r = test::run("1/(1/x)", "x");
         test::check("RF-11 1/(1/x) vs x → NotEqual (DomainWitness, x=0)",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::DomainWitness
@@ -110,7 +110,7 @@ auto run_rational() -> void {
 
     // RF-13: distinct rational forms, value witness in the common domain.
     {
-        auto r = test::run<int>("1/x", "2/x");
+        auto r = test::run("1/x", "2/x");
         test::check("RF-13 1/x vs 2/x → NotEqual (Rational value witness)",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::Rational,
@@ -124,7 +124,7 @@ auto run_rational() -> void {
     // is disproved only at a verified point.
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        auto r = test::run<int>("(x+1)/x", "1/x", {}, common);
+        auto r = test::run("(x+1)/x", "1/x", {}, common);
         test::check("RF-14 (x+1)/x vs 1/x, CommonDomain → NotEqual (Rational)",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::Rational,
@@ -138,7 +138,7 @@ auto run_rational() -> void {
     {
         EqualityContext ctx{};
         ctx.symbols["x"] = {Constraint::Positive};
-        test::expect_method<int>("RF-15 x/x vs 1, x>0 → Equal (Rational)",
+        test::expect_method("RF-15 x/x vs 1, x>0 → Equal (Rational)",
                                  ProofMethod::Rational, "x/x", "1", ctx);
     }
 
@@ -146,13 +146,13 @@ auto run_rational() -> void {
     // the closed constraint set (no equality constraint; guards are
     // !=0 / >=0 / >0 only). With the default context the query is decisive
     // (domain witness at x=0); under an expressible x=1 it would be Equal.
-    test::expect<int>("RF-16 1/x vs 1 (default ctx; x=1 inexpressible) → NotEqual",
+    test::expect("RF-16 1/x vs 1 (default ctx; x=1 inexpressible) → NotEqual",
                       EqualityStatus::NotEqual, "1/x", "1");
 
     // RF-18: unregistered f is outside the rational grammar → Unknown.
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        test::expect<int>("RF-18 f(x)/f(x) vs 1, f unregistered → Unknown",
+        test::expect("RF-18 f(x)/f(x) vs 1, f unregistered → Unknown",
                           EqualityStatus::Unknown, "f(x)/f(x)", "1", {}, common);
     }
 
@@ -160,14 +160,14 @@ auto run_rational() -> void {
     // on the common domain (guard x ≥ 0), so the elementary tier proves Equal.
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        test::expect_method<int>("RF-19 sqrt(x)/sqrt(x) vs 1 → Equal (ElementaryIdentity, Phase 5)",
+        test::expect_method("RF-19 sqrt(x)/sqrt(x) vs 1 → Equal (ElementaryIdentity, Phase 5)",
                                  ProofMethod::ElementaryIdentity, "sqrt(x)/sqrt(x)", "1", {}, common);
     }
 
     // RF-20: the degree bound stops extraction before unbounded work.
     {
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
-        test::expect<int>("RF-20 x^100000/x vs x^99999 → Unknown (degree bound)",
+        test::expect("RF-20 x^100000/x vs x^99999 → Unknown (degree bound)",
                           EqualityStatus::Unknown, "x^100000/x", "x^99999", {}, common);
     }
 }

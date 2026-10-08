@@ -98,16 +98,16 @@ using Valuation = std::map<std::string, Rational>;
 
 // Forward declaration: defined in <algebra/domain_eval.hpp> (included at the
 // bottom of this header, after the types it documents).
-[[nodiscard]] auto try_eval(const Expr<Rational>& e, const Valuation& vals)
+[[nodiscard]] auto try_eval(const Expr& e, const Valuation& vals)
     -> std::optional<Rational>;
 
 // A definedness condition over an expression. Deep-copied (owns its tree).
 struct DomainGuard {
     GuardKind kind;
-    std::unique_ptr<Expr<Rational>> arg;
+    std::unique_ptr<Expr> arg;
 
     DomainGuard() = default;
-    DomainGuard(GuardKind k, std::unique_ptr<Expr<Rational>> a)
+    DomainGuard(GuardKind k, std::unique_ptr<Expr> a)
         : kind{k}, arg{std::move(a)} {}
     DomainGuard(const DomainGuard& o) : kind{o.kind}, arg{o.arg ? o.arg->clone() : nullptr} {}
     DomainGuard(DomainGuard&&) noexcept = default;

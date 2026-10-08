@@ -1,44 +1,50 @@
 # algebra
 
-A prototype symbolic algebra system built with C++20 templates and concepts.
+A prototype symbolic algebra system built with C++20.
 
 Expressions are stored as **trees** whose leaves are exactly two kinds of terms —
 `Number` and `Variable` — and whose internal nodes are **unary** or **binary**
-operator applications or **function calls**.
+operator applications or **function calls**. The numeric *type* (int, exact
+rational, or floating-point) is a property of each `Number` **leaf**, not of
+the tree: a single expression may mix kinds (e.g. `1 + 3.14`).
 
 ## Design
 
 | Concept | Model |
 | --- | --- |
-| Numeric constraint | `algebra::Numeric<T>` concept (arithmetic ops, `int`-constructible, default-init) |
-| Numeric types | `int` (default), `algebra::Rational` (exact p/q), `algebra::Real` (= `double`) |
-| Terms | `Number` (a value of type `N`) and `Variable` (a name) — the only two leaf kinds |
+| Numeric types | `algebra::NumValue` — per-leaf value: `Int` (int64), `Rational` (exact p/q), `Real` (= `double`) |
+| Terms | `Number` (holds a `NumValue`) and `Variable` (a name) — the only two leaf kinds |
 | Unary operators | `Neg` |
 | Binary operators | `Add`, `Sub`, `Mul`, `Div`, `Pow` |
 | Function application | `Apply(name, args...)` — variadic, 1+ arguments |
-| Representation | `algebra::Expr<N>` — move-only tree (`lhs`/`rhs` for binary, `args` vector for `Apply`) |
-| Parser | Recursive descent: `expr → term → unary → power → primary`, supports `+ - * / ^ !`, unary `-`, parens, multi-letter identifiers, function calls `f(a,b,c)`, implicit multiplication, range-checked exact integer literals |
+| Representation | `algebra::Expr` — move-only tree (`lhs`/`rhs` for binary, `args` vector for `Apply`); not templated |
+| Parser | Recursive descent: `expr → term → unary → power → primary`, supports `+ - * / ^ !`, unary `-`, parens, multi-letter identifiers, function calls `f(a,b,c)`, implicit multiplication, range-checked int64 integer literals, decimal/scientific literals → Real leaves |
 | Manipulations | `simplify`, `expand`, `replace`, `canonicalize` |
 | Pattern matching | `match()` with metavariable bindings, `structurally_equal()` |
 | Like-term matching | Canonical sorted key (`"x:1\|y:2"`) for multi-variable monomials |
-| Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers |
+| Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers; exact tiers gated off Real leaves (IEEE-754) |
 
-The library is generic over `N`, constrained by `Numeric` (checked at compile time).
+### Numeric types (`NumValue`)
 
-### Numeric types
-
-| Type | Header | Use case |
+| Kind | Representation | Exact? |
 | --- | --- | --- |
-| `int` | — (built-in) | Default; fast, exact integers |
-| `algebra::Rational` | `<algebra/numeric.hpp>` | Exact rational arithmetic (p/q, reduced, q > 0) |
-| `algebra::Real` | `<algebra/numeric.hpp>` | `double`-precision floating point |
+| `Int` | `int64_t` | yes |
+| `Rational` | `p/q` (reduced, q > 0), fully `constexpr` | yes |
+| `Real` | `double` (IEEE-754) | no |
 
-`Rational` supports all standard arithmetic (`+`, `-`, `*`, `/`), comparison
-(`<`, `<=`, `>`, `>=`, `==`, `!=`), unary negation, compound assignment,
-construction from `int`/`int64_t`, and implicit conversion to `int`/`int64_t`
-(for use as exponents or degrees). Division by zero throws `std::runtime_error`.
-The class is fully `constexpr` (C++20) — rational arithmetic can run at
-compile time.
+Arithmetic **promotes** `Int < Rational < Real`; division is exact:
+`Int / Int` stays `Int` when it divides evenly, otherwise becomes `Rational`
+(no silent truncation). Comparison is kind-agnostic (`2 == 2/1 == 2.0`).
+
+The exactness of leaves is what the equality engine's **exact tiers**
+(canonical / polynomial / rational / elementary) require: a query containing a
+`Real` leaf in the exact-arithmetic setting reports `Unknown` with a
+diagnostic — a `double` constant is a machine value, not an exact real.
+`Rational` supports all standard arithmetic (`+`, `-`, `*`, `/`), comparison,
+unary negation, compound assignment, construction from `int`/`int64_t`, and
+implicit conversion to `int`/`int64_t` (for use as exponents or degrees).
+Division by zero throws `std::runtime_error`. The class is fully `constexpr`
+(C++20) — rational arithmetic can run at compile time.
 
 ```cpp
 #include <algebra/numeric.hpp>
@@ -52,18 +58,18 @@ Rational r{1, 3} + Rational{1, 6};   // 1/2
 std::cout << r;                       // "1/2"
 
 // Fractional coefficients in the algebra system
-auto e = parse<Rational>("1/2*x + 1/3*x");
+auto e = parse("1/2*x + 1/3*x");
 auto s = simplify(std::move(e));
 std::cout << s->print();              // "5/6x"
 
-// Derivatives with Rational
-auto d = derivative(parse<Rational>("x^3 + 1/2*x^2"), "x");
+// Derivatives with exact rational constants
+auto d = derivative(parse("x^3 + 1/2*x^2"), "x");
 std::cout << d->print();              // "3 * x^2 + x"
 
-// Real (double) works identically
-auto re = parse<Real>("2.5*x + 1.5*x");
+// Real (double) leaves mix freely with Int leaves in one tree
+auto re = parse("2.5*x + 1.5*x");
 auto rs = simplify(std::move(re));
-std::cout << rs->print();             // "4x"
+std::cout << rs->print();             // "4 * x"
 ```
 
 ## Layout
@@ -75,12 +81,14 @@ Header-only, one concern per header (all ≤ 200 lines). Umbrellas are marked
 include/algebra/
 │
 ├── Core
-│   ├── numeric.hpp                Rational (exact p/q, fully constexpr), Real
-│   ├── expr.hpp (U)               Numeric concept, Expr<N> tree
+│   ├── numeric.hpp (U)            umbrella → rational_number + num_value
+│   ├── rational_number.hpp        Rational (exact p/q, fully constexpr)
+│   ├── num_value.hpp              Real (= double) + NumValue (per-leaf value)
+│   ├── expr.hpp (U)               Expr tree (NumValue Number leaves)
 │   │   ├── expr_core              Op enum, node struct, factories
-│   │   ├── expr_eval              evaluate<N>()
-│   │   └── expr_print             print<N>()
-│   ├── parser.hpp (U)             recursive-descent parser (parse<N>)
+│   │   ├── expr_eval              evaluate() → NumValue
+│   │   └── expr_print             print()
+│   ├── parser.hpp (U)             recursive-descent parser (parse)
 │   │   └── parser_detail          grammar bodies
 │   └── manipulation.hpp (U)       simplify + expand + replace
 │       ├── simplify.hpp           bottom-up rewrite driver
@@ -106,7 +114,7 @@ include/algebra/
 │   │   ├── domain_analyze         analyze_domain
 │   │   ├── domain_eval            guard evaluation
 │   │   ├── domain_detail          guard internals
-│   │   ├── domain_coerce          exact Expr<N> → Expr<Rational>
+│   │   ├── domain_coerce          to_exact (Real-leaf gate for exact tiers)
 │   │   └── domain_witness         domain counterexample search
 │   ├── polynomial.hpp (U)         polynomial extraction (Phase 3)
 │   │   ├── polynomial_detail      monomial representation
@@ -142,47 +150,47 @@ include/algebra/
 using namespace algebra;
 
 // Parse and simplify
-auto e = parse<int>("2+x+x+x*x");
+auto e = parse("2+x+x+x*x");
 auto s = simplify(std::move(e));
 std::cout << s->print();   // x^2 + 2x + 2
 
 // Expand and simplify (distribution)
-auto p = parse<int>("(x+1)*(x+1)");
+auto p = parse("(x+1)*(x+1)");
 auto q = expand(std::move(p));
 std::cout << q->print();   // x^2 + 2x + 1
 
 // Multi-variable
-auto m = parse<int>("(x+y)*(x-y)");
+auto m = parse("(x+y)*(x-y)");
 auto r = expand(std::move(m));
 std::cout << r->print();   // x^2 - y^2
 
 // Function calls (variadic)
-auto f = parse<int>("sin(x^2+1)");
+auto f = parse("sin(x^2+1)");
 std::cout << f->print();   // sin(x^2 + 1)
 
-auto g = parse<int>("f(g(x+1),h(x+1))");
+auto g = parse("f(g(x+1),h(x+1))");
 std::cout << g->print();   // f(g(x + 1), h(x + 1))
 
 // Factorial (postfix !)
-auto h = parse<int>("5!");
+auto h = parse("5!");
 auto sh = simplify(std::move(h));
 std::cout << sh->print();  // 120
 
 // Sqrt with type preservation
-auto r1 = simplify(parse<int>("sqrt(64)"));
+auto r1 = simplify(parse("sqrt(64)"));
 std::cout << r1->print();  // 8  (int)
-auto r2 = simplify(parse<Rational>("sqrt(1/4)"));
+auto r2 = simplify(parse("sqrt(1/4)"));
 std::cout << r2->print();  // 1/2  (Rational)
 
 // Pattern matching with metavariables
-auto expr = parse<int>("(x+1)^2");
-auto pat  = parse<int>("a^2");
+auto expr = parse("(x+1)^2");
+auto pat  = parse("a^2");
 auto res  = match(*expr, *pat, {"a"});
 // res.matched == true
 // res.bindings["a"]->print() == "x + 1"
 
 // Substitution and evaluation
-auto v = replace(std::move(q), "x", Expr<int>::number(3));
+auto v = replace(std::move(q), "x", Expr::number(3));
 std::cout << v->evaluate(); // 19
 ```
 
@@ -271,28 +279,28 @@ Structural pattern matching with metavariables:
 #include <algebra/matching.hpp>
 
 // (x+1)^2 matches a^2
-auto e = parse<int>("(x+1)^2");
-auto p = parse<int>("a^2");
+auto e = parse("(x+1)^2");
+auto p = parse("a^2");
 auto r = match(*e, *p, {"a"});
 // r.matched == true
 // r.bindings["a"]->print() == "x + 1"
 
 // (x+3)(x-4) does NOT match (x+a)*(x-a)
-auto e2 = parse<int>("(x+3)*(x-4)");
-auto p2 = parse<int>("(x+a)*(x-a)");
+auto e2 = parse("(x+3)*(x-4)");
+auto p2 = parse("(x+a)*(x-a)");
 auto r2 = match(*e2, *p2, {"a"});
 // r2.matched == false  (a would need to be both 3 and 4)
 
 // Nested function calls: f(g(h(x+1),h(x+1)),g(h(x+1),h(x+1)))
-auto e3 = parse<int>("f(g(h(x+1),h(x+1)),g(h(x+1),h(x+1)))");
-auto p3 = parse<int>("f(g(a,a),g(a,a))");
+auto e3 = parse("f(g(h(x+1),h(x+1)),g(h(x+1),h(x+1)))");
+auto p3 = parse("f(g(a,a),g(a,a))");
 auto r3 = match(*e3, *p3, {"a"});
 // r3.matched == true
 // r3.bindings["a"]->print() == "h(x + 1)"
 
 // Variadic: f(x+1,y+2,x+1,y+2,x+1,y+2,x+1,y+2)
-auto e4 = parse<int>("f(x+1,y+2,x+1,y+2,x+1,y+2,x+1,y+2)");
-auto p4 = parse<int>("f(a,b,a,b,a,b,a,b)");
+auto e4 = parse("f(x+1,y+2,x+1,y+2,x+1,y+2,x+1,y+2)");
+auto p4 = parse("f(a,b,a,b,a,b,a,b)");
 auto r4 = match(*e4, *p4, {"a", "b"});
 // r4.matched == true
 // r4.bindings["a"]->print() == "x + 1"
@@ -370,14 +378,14 @@ applies **no** exponent rules (`x^0`, `x*x → x^2` stay in `simplify`), and app
 using namespace algebra;
 
 // Commutativity + associativity → stable form
-auto a = canonicalize(parse<int>("y + x"));      // x + y
-auto b = canonicalize(parse<int>("x+(y+z)"));    // x + y + z  (== C((x+y)+z))
-auto c = canonicalize(parse<int>("z*y*x"));      // x * y * z
+auto a = canonicalize(parse("y + x"));      // x + y
+auto b = canonicalize(parse("x+(y+z)"));    // x + y + z  (== C((x+y)+z))
+auto c = canonicalize(parse("z*y*x"));      // x * y * z
 
 // Idempotent: C(C(e)) structurally equals C(e)
 // Not expanded, not combined, no conditional rules:
-auto d = canonicalize(parse<int>("(x+1)*(x+2)")); // (x + 1) * (x + 2)
-auto e = canonicalize(parse<int>("x+x"));         // x + x  (NOT 2*x)
+auto d = canonicalize(parse("(x+1)*(x+2)")); // (x + 1) * (x + 2)
+auto e = canonicalize(parse("x+x"));         // x + x  (NOT 2*x)
 ```
 
 ### solve
@@ -400,23 +408,23 @@ applies the appropriate method by degree:
 using namespace algebra;
 
 // Quadratic with integer roots
-auto r1 = solve(parse<int>("x*x - 5*x + 6"), "x");
+auto r1 = solve(parse("x*x - 5*x + 6"), "x");
 // r1.roots == {"3", "2"}, r1.method == "quadratic"
 
 // Linear
-auto r2 = solve(parse<int>("2*x + 6"), "x");
+auto r2 = solve(parse("2*x + 6"), "x");
 // r2.roots == {"-3"}, r2.method == "linear"
 
 // Cubic with all rational roots
-auto r3 = solve(parse<int>("x*x*x - 6*x*x + 11*x - 6"), "x");
+auto r3 = solve(parse("x*x*x - 6*x*x + 11*x - 6"), "x");
 // r3.roots == {"1", "2", "3"}, r3.method == "rational_root"
 
 // Irrational quadratic
-auto r4 = solve(parse<int>("x*x - 2"), "x");
+auto r4 = solve(parse("x*x - 2"), "x");
 // r4.method == "quadratic (irrational)"
 
 // Verify a root by substitution (uses replace + evaluate)
-auto e = simplify(parse<int>("x*x - 5*x + 6"));
+auto e = simplify(parse("x*x - 5*x + 6"));
 verify_root(*e, "x", 3);  // true
 verify_root(*e, "x", 1);  // false
 ```
@@ -432,11 +440,11 @@ conditions, and — for `NotEqual` — a verified counterexample.
 using namespace algebra;
 
 // Equal: same polynomial (expansion proves it)
-auto r1 = check_equality(parse<int>("(x+1)^2"), parse<int>("x^2+2*x+1"));
+auto r1 = check_equality(parse("(x+1)^2"), parse("x^2+2*x+1"));
 // r1.status == Equal, r1.method == ProofMethod::Polynomial
 
 // NotEqual: the domain differs — verified counterexample at x = 1
-auto r2 = check_equality(parse<int>("(x^2-1)/(x-1)"), parse<int>("x+1"));
+auto r2 = check_equality(parse("(x^2-1)/(x-1)"), parse("x+1"));
 // r2.status == NotEqual, r2.method == ProofMethod::DomainWitness
 // r2.counterexample == {x -> 1}
 ```

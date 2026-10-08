@@ -28,10 +28,9 @@ namespace algebra {
 //
 // The log/sqrt-of-product rules apply to the binary Mul form only (deeper
 // products are handled by repeated passes after the outermost split).
-template <Numeric N>
-auto context_rules_pass(std::unique_ptr<Expr<N>> node, const EqualityContext& ctx)
-    -> std::unique_ptr<Expr<N>> {
-    using E = Expr<N>;
+inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext& ctx)
+    -> std::unique_ptr<Expr> {
+    using E = Expr;
     auto one = [](std::unique_ptr<E> a) {
         std::vector<std::unique_ptr<E>> v;
         v.push_back(std::move(a));
@@ -50,34 +49,36 @@ auto context_rules_pass(std::unique_ptr<Expr<N>> node, const EqualityContext& ct
                            E::apply("cos", one(arg.clone())));
                 return;
             }
-            auto argq = coerce_to_rational(arg);
-            if (n->name == "abs") {
-                if (detail::prove_nonnegative(*argq, ctx)) { n = arg.clone(); return; }
-                if (detail::prove_nonpositive(*argq, ctx)) {
-                    n = E::neg(arg.clone());
-                    return;
-                }
-            } else if (n->name == "log" || n->name == "sqrt") {
-                if (arg.op == E::Op::Mul) {
-                    auto lq = coerce_to_rational(*arg.lhs);
-                    auto rq = coerce_to_rational(*arg.rhs);
-                    if (detail::prove_positive(*lq, ctx)
-                        && detail::prove_positive(*rq, ctx)) {
-                        auto fl = E::apply(n->name, one(arg.lhs->clone()));
-                        auto fr = E::apply(n->name, one(arg.rhs->clone()));
-                        n = (n->name == "log") ? E::add(std::move(fl), std::move(fr))
-                                               : E::mul(std::move(fl), std::move(fr));
+            if (auto argq = to_exact(arg)) {
+                if (n->name == "abs") {
+                    if (detail::prove_nonnegative(**argq, ctx)) { n = arg.clone(); return; }
+                    if (detail::prove_nonpositive(**argq, ctx)) {
+                        n = E::neg(arg.clone());
                         return;
+                    }
+                } else if (n->name == "log" || n->name == "sqrt") {
+                    if (arg.op == E::Op::Mul) {
+                        auto lq = to_exact(*arg.lhs);
+                        auto rq = to_exact(*arg.rhs);
+                        if (lq && rq
+                            && detail::prove_positive(**lq, ctx)
+                            && detail::prove_positive(**rq, ctx)) {
+                            auto fl = E::apply(n->name, one(arg.lhs->clone()));
+                            auto fr = E::apply(n->name, one(arg.rhs->clone()));
+                            n = (n->name == "log") ? E::add(std::move(fl), std::move(fr))
+                                                   : E::mul(std::move(fl), std::move(fr));
+                            return;
+                        }
                     }
                 }
             }
         } else if (n->op == E::Op::Pow
                    && n->rhs && n->rhs->op == E::Op::Number
-                   && n->rhs->value == N{2}
+                   && n->rhs->num == NumValue{std::int64_t{2}}
                    && n->lhs && n->lhs->op == E::Op::Apply
                    && n->lhs->name == "sqrt" && n->lhs->args.size() == 1) {
-            auto uq = coerce_to_rational(*n->lhs->args[0]);
-            if (detail::prove_nonnegative(*uq, ctx))
+            auto uq = to_exact(*n->lhs->args[0]);
+            if (uq && detail::prove_nonnegative(**uq, ctx))
                 n = n->lhs->args[0]->clone();
         }
     };
@@ -89,9 +90,9 @@ auto context_rules_pass(std::unique_ptr<Expr<N>> node, const EqualityContext& ct
 // Bounded fixed point: context-free simplify + context rules, repeated until
 // the canonical sort key stops changing or the budgets are exhausted.
 [[nodiscard]] inline auto elementary_normalize(
-        std::unique_ptr<Expr<Rational>> e, const EqualityContext& ctx,
-        const ResourceLimits& limits) -> std::unique_ptr<Expr<Rational>> {
-    using E = Expr<Rational>;
+        std::unique_ptr<Expr> e, const EqualityContext& ctx,
+        const ResourceLimits& limits) -> std::unique_ptr<Expr> {
+    using E = Expr;
     std::function<int(const E&)> node_count =
         [&](const E& n) -> int {
         int c = 1;

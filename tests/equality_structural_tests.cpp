@@ -9,9 +9,9 @@ auto run_structural() -> void {
     using namespace algebra;
 
     std::cout << "Structural tier:\n";
-    test::expect_method<int>("EQ-29 identical trees → Structural", ProofMethod::Structural,
+    test::expect_method("EQ-29 identical trees → Structural", ProofMethod::Structural,
                              "x^2+1", "x^2+1");
-    test::expect_method<int>("identical call trees → Structural", ProofMethod::Structural,
+    test::expect_method("identical call trees → Structural", ProofMethod::Structural,
                              "f(x+y)", "f(x+y)");
 }
 

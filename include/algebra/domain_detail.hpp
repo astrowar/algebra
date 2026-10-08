@@ -20,7 +20,7 @@ namespace algebra {
 // context: they are mathematical identities over the reals, restricted to
 // what the guard set can express.
 [[nodiscard]] inline auto guard_trivially_true(const DomainGuard& g) -> bool {
-    using E = Expr<Rational>;
+    using E = Expr;
     const auto& a = *g.arg;
     switch (g.kind) {
         case GuardKind::NonNegative:
@@ -77,10 +77,12 @@ inline auto simplify_guards(DomainInfo& info) -> void {
 // e as a·sym + b (single-symbol linear form); nullopt if not linear.
 struct LinearForm { Rational a; Rational b; std::string sym; };
 
-[[nodiscard]] inline auto linear_form(const Expr<Rational>& e) -> std::optional<LinearForm> {
-    using E = Expr<Rational>;
+[[nodiscard]] inline auto linear_form(const Expr& e) -> std::optional<LinearForm> {
+    using E = Expr;
     switch (e.op) {
-        case E::Op::Number:   return LinearForm{Rational{0}, e.value, {}};
+        case E::Op::Number:
+            if (e.num.is_real()) return std::nullopt;
+            return LinearForm{Rational{0}, e.num.to_rational(), {}};
         case E::Op::Variable: return LinearForm{Rational{1}, Rational{0}, e.name};
         case E::Op::Neg: {
             auto f = linear_form(*e.lhs);

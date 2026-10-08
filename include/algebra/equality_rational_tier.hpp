@@ -26,13 +26,12 @@
 namespace algebra {
 // §4d (Phase 5) — defined in <algebra/elementary.hpp>, pulled in by
 // <algebra/equality.hpp> after this header.
-template <Numeric N>
-[[nodiscard]] auto try_elementary_tier(EqualityResult<N>& r, const Expr<N>& a,
-                                       const Expr<N>& b,
-                                       const std::function<bool(const Valuation&)>& universe,
-                                       const EqualityContext& context,
-                                       const EqualityOptions& options)
-    -> EqualityResult<N>;
+[[nodiscard]] inline auto try_elementary_tier(EqualityResult& r, const Expr& a,
+                                              const Expr& b,
+                                              const std::function<bool(const Valuation&)>& universe,
+                                              const EqualityContext& context,
+                                              const EqualityOptions& options)
+    -> EqualityResult;
 // ── 4c. Rational tier (Phase 4) ──────────────────────────────────────────────
 // Reached when at least one side is outside the polynomial grammar. Both
 // sides are coerced to exact rational arithmetic and extracted into bounded
@@ -53,27 +52,31 @@ template <Numeric N>
 // so extraction and cancellation can never erase an exclusion (§3.3).
 // Unsupported syntax (function application, non-integer exponent), zero
 // denominators (undefined everywhere), and resource exhaustion are Unknown.
-template <Numeric N>
-[[nodiscard]] auto try_rational_tier(EqualityResult<N>& r, const Expr<N>& a,
-                                     const Expr<N>& b,
-                                     const std::function<bool(const Valuation&)>& universe,
-                                     const EqualityContext& context,
-                                     const EqualityOptions& options)
-    -> EqualityResult<N> {
-    const auto ea = coerce_to_rational(a);
-    const auto eb = coerce_to_rational(b);
-    const auto da = analyze_domain(*ea, context.functions);
-    const auto db = analyze_domain(*eb, context.functions);
+[[nodiscard]] inline auto try_rational_tier(EqualityResult& r, const Expr& a,
+                                            const Expr& b,
+                                            const std::function<bool(const Valuation&)>& universe,
+                                            const EqualityContext& context,
+                                            const EqualityOptions& options)
+    -> EqualityResult {
+    const auto ea = to_exact(a);
+    const auto eb = to_exact(b);
+    if (!ea || !eb) {
+        r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
+                       "a Real leaf gates them off (IEEE-754)";
+        return r;
+    }
+    const auto da = analyze_domain(**ea, context.functions);
+    const auto db = analyze_domain(**eb, context.functions);
 
     RationalForm fa, fb;
-    if (!try_to_rational_form(*ea, fa, options.limits.max_poly_monomials,
+    if (!try_to_rational_form(**ea, fa, options.limits.max_poly_monomials,
                               options.limits.max_poly_degree) ||
-        !try_to_rational_form(*eb, fb, options.limits.max_poly_monomials,
+        !try_to_rational_form(**eb, fb, options.limits.max_poly_monomials,
                               options.limits.max_poly_degree)) {
         // Phase 5: function applications are not rational — try the
         // elementary tier (context-aware identity rewriting + witnesses).
         if (tier_at_least(options.max_tier, ProofTier::Rewrite)
-            && (has_apply(*ea) || has_apply(*eb)))
+            && (has_apply(**ea) || has_apply(**eb)))
             return try_elementary_tier(r, a, b, universe, context, options);
         r.diagnostic = "rational extraction failed (unsupported syntax or "
                        "exact-arithmetic/resource limits)";
@@ -104,8 +107,8 @@ template <Numeric N>
     }
     // Symbols the witness search may vary: free variables + context symbols.
     std::set<std::string> grid_symbols;
-    for (const auto& s : ea->free_variables()) grid_symbols.insert(s);
-    for (const auto& s : eb->free_variables()) grid_symbols.insert(s);
+    for (const auto& s : (*ea)->free_variables()) grid_symbols.insert(s);
+    for (const auto& s : (*eb)->free_variables()) grid_symbols.insert(s);
     for (const auto& [s, cs] : context.symbols) grid_symbols.insert(s);
 
     if (delta->empty()) {
@@ -143,7 +146,7 @@ template <Numeric N>
     }
 
     // Δ ≠ 0: NotEqual only at a verified point in the common domain.
-    if (const auto w = find_rational_value_witness(*ea, *eb, da, db, universe,
+    if (const auto w = find_rational_value_witness(**ea, **eb, da, db, universe,
                                                    regions, *delta, grid_symbols)) {
         r.status = EqualityStatus::NotEqual;
         r.method = ProofMethod::Rational;

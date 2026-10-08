@@ -52,7 +52,7 @@ namespace algebra {
     for (const auto& a : ctx.assumptions)
         if (a.key() == g.key()) return true;
     // Closed-set constraint on the bare symbol.
-    if (g.arg->op == Expr<Rational>::Op::Variable) {
+    if (g.arg->op == Expr::Op::Variable) {
         auto it = ctx.symbols.find(g.arg->name);
         if (it == ctx.symbols.end()) return false;
         for (auto c : it->second) {
@@ -113,8 +113,8 @@ namespace algebra {
 }
 
 // True when the tree contains a function application.
-[[nodiscard]] inline auto has_apply(const Expr<Rational>& e) -> bool {
-    using E = Expr<Rational>;
+[[nodiscard]] inline auto has_apply(const Expr& e) -> bool {
+    using E = Expr;
     switch (e.op) {
         case E::Op::Apply:  return true;
         case E::Op::Neg:    return has_apply(*e.lhs);

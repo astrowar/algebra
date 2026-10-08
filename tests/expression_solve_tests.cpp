@@ -15,7 +15,7 @@ auto run_solve() -> void {
     auto test_solve = [](const char* input, const char* var,
                          const std::vector<std::string>& expected_roots,
                          const std::string& expected_method_prefix) -> void {
-        auto e = parse<int>(input);
+        auto e = parse(input);
         auto r = solve(std::move(e), var);
         bool ok = r.solved && r.roots.size() == expected_roots.size();
         if (ok) {
@@ -61,7 +61,7 @@ auto run_solve() -> void {
 
     // Quadratic — irrational roots (just check method)
     {
-        auto e = parse<int>("x*x - 2");
+        auto e = parse("x*x - 2");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved && r.method.find("irrational") != std::string::npos;
         if (!ok) {
@@ -72,7 +72,7 @@ auto run_solve() -> void {
         }
     }
     {
-        auto e = parse<int>("x*x + 1");
+        auto e = parse("x*x + 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved && r.roots[0] == "no real roots";
         if (!ok) {
@@ -90,7 +90,7 @@ auto run_solve() -> void {
 
     // Cubic — partial rational roots
     {
-        auto e = parse<int>("x*x*x - 1");
+        auto e = parse("x*x*x - 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved && r.roots.size() == 1 && r.roots[0] == "1";
         if (!ok) {
@@ -103,7 +103,7 @@ auto run_solve() -> void {
 
     // Quartic — partial rational roots
     {
-        auto e = parse<int>("x*x*x*x - 1");
+        auto e = parse("x*x*x*x - 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved && r.roots.size() == 2;
         if (ok) {
@@ -124,7 +124,7 @@ auto run_solve() -> void {
 
     // Verify roots by substitution
     {
-        auto e = parse<int>("x*x - 5*x + 6");
+        auto e = parse("x*x - 5*x + 6");
         auto es = simplify(e->clone());
         bool v1 = verify_root(*es, "x", 2);
         bool v2 = verify_root(*es, "x", 3);

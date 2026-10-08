@@ -1,6 +1,6 @@
 #pragma once
 // ── Rational functions — extraction (Phase 4) ─────────────────────────────────
-// try_to_rational_form: Expr<Rational> → bounded exact (num, den) pair (§4.1).
+// try_to_rational_form: Expr → bounded exact (num, den) pair (§4.1).
 // Split out of rational.hpp.
 #include <algebra/domain.hpp>
 #include <algebra/polynomial.hpp>
@@ -27,11 +27,11 @@ namespace algebra {
 //   (a/b)^k, k>0      a^k/b^k
 //   (a/b)^k, k<0      b^{-k}/a^{-k}  (base-nonzero guard stays in the tree)
 //   Apply             fail           (functions are not rational here)
-[[nodiscard]] inline auto try_to_rational_form(const Expr<Rational>& e,
+[[nodiscard]] inline auto try_to_rational_form(const Expr& e,
                                                RationalForm& out,
                                                int max_monomials = 4096,
                                                int max_degree = 512) -> bool {
-    using E = Expr<Rational>;
+    using E = Expr;
     const auto bounded = [&](const CoefficientMap& m) -> bool {
         return detail::map_within(m, max_monomials, max_degree);
     };
@@ -59,7 +59,9 @@ namespace algebra {
     switch (e.op) {
         case E::Op::Number:
             out = RationalForm{};
-            if (e.value != Rational{0}) out.num = {{Monomial{}, e.value}};
+            if (e.num.is_real()) return false;
+            if (e.num != NumValue{std::int64_t{0}})
+                out.num = {{Monomial{}, e.num.to_rational()}};
             return true;
         case E::Op::Variable:
             out = RationalForm{};

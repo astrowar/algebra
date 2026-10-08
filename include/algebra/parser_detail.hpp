@@ -1,36 +1,32 @@
 #pragma once
 // ── Parser — primary-token parsing (internal) ─────────────────────────────────
-// The primary() body: parentheses, names (variable vs call), exact integer /
-// floating-point literals, and postfix factorial. Split out of parser.hpp so
-// both stay ≤ 200 lines.
+// The primary() body: parentheses, names (variable vs call), Int / Real
+// literals, and postfix factorial. Pulled in at the bottom of <algebra/parser.hpp>,
+// by which time Parser is complete.
 #include <algebra/expr.hpp>
 
 #include <cctype>
-#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 namespace algebra {
 
-template <Numeric N>
 struct Parser;
 
 namespace detail {
 
 // Parse one primary token (see the grammar in <algebra/parser.hpp>).
-template <Numeric N>
-auto parse_primary(Parser<N>& p) -> std::unique_ptr<Expr<N>> {
+[[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr> {
         p.skip_space();
         if (p.eof()) throw std::runtime_error{"unexpected end of input"};
 
         char c = p.peek();
 
-        std::unique_ptr<Expr<N>> result;
+        std::unique_ptr<Expr> result;
 
         if (c == '(') {
             ++p.pos;
@@ -49,7 +45,7 @@ auto parse_primary(Parser<N>& p) -> std::unique_ptr<Expr<N>> {
             p.skip_space();
             if (p.peek() == '(' && p.variables.find(name) == p.variables.end()) {
                 ++p.pos;
-                std::vector<std::unique_ptr<Expr<N>>> a;
+                std::vector<std::unique_ptr<Expr>> a;
                 a.push_back(p.expr());
                 p.skip_space();
                 while (p.peek() == ',') {
@@ -60,19 +56,16 @@ auto parse_primary(Parser<N>& p) -> std::unique_ptr<Expr<N>> {
                 if (p.eof() || p.peek() != ')')
                     throw std::runtime_error{"expected ')' in function call at position " + std::to_string(p.pos)};
                 ++p.pos;
-                result = Expr<N>::apply(std::move(name), std::move(a));
+                result = Expr::apply(std::move(name), std::move(a));
             } else {
-                result = Expr<N>::variable(std::move(name));
+                result = Expr::variable(std::move(name));
             }
         } else if (std::isdigit(static_cast<unsigned char>(c))) {
-            // Integer part. Exact types accumulate in int64 and are
-            // range-checked against N: a literal beyond N's exact range is
-            // an error, never a silent wrap. Floating-point N keeps the
-            // gradual double accumulation.
+            // All-digit literal → Int leaf (int64, range-checked). A literal
+            // with a fractional part or exponent → Real leaf (double).
             const std::size_t start = p.pos;
             std::int64_t digits = 0;
             bool digits_overflow = false;
-            N val{};
             while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) {
                 const int d = static_cast<int>(p.peek()) - '0';
                 if (!digits_overflow) {
@@ -81,48 +74,37 @@ auto parse_primary(Parser<N>& p) -> std::unique_ptr<Expr<N>> {
                     else
                         digits = digits * 10 + d;
                 }
-                if constexpr (std::is_floating_point_v<N>)
-                    val = val * static_cast<N>(10) + static_cast<N>(d);
                 ++p.pos;
             }
-            if constexpr (std::is_floating_point_v<N>) {
-                if (!p.eof() && p.peek() == '.') {
-                    ++p.pos;
-                    N frac_scale = N{0.1};
-                    while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) {
-                        val += static_cast<N>(static_cast<int>(p.peek()) - '0') * frac_scale;
-                        frac_scale *= N{0.1};
-                        ++p.pos;
-                    }
+            bool real_literal = false;
+            if (!p.eof() && p.peek() == '.') {
+                real_literal = true;
+                ++p.pos;
+                while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
+            }
+            if (!p.eof() && (p.peek() == 'e' || p.peek() == 'E')) {
+                real_literal = true;
+                ++p.pos;
+                if (!p.eof() && (p.peek() == '+' || p.peek() == '-')) ++p.pos;
+                if (p.eof() || !std::isdigit(static_cast<unsigned char>(p.peek())))
+                    throw std::runtime_error{"expected digit in exponent at position " + std::to_string(p.pos)};
+                while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
+            }
+            if (real_literal) {
+                const std::string token(p.s.substr(start, p.pos - start));
+                double val = 0.0;
+                try {
+                    val = std::stod(token);
+                } catch (const std::out_of_range&) {
+                    throw std::runtime_error{
+                        "floating-point literal out of range at position " + std::to_string(start)};
                 }
-                if (!p.eof() && (p.peek() == 'e' || p.peek() == 'E')) {
-                    ++p.pos;
-                    bool neg_exp = false;
-                    if (!p.eof() && (p.peek() == '+' || p.peek() == '-')) {
-                        neg_exp = (p.peek() == '-');
-                        ++p.pos;
-                    }
-                    if (p.eof() || !std::isdigit(static_cast<unsigned char>(p.peek())))
-                        throw std::runtime_error{"expected digit in exponent at position " + std::to_string(p.pos)};
-                    int exp_val = 0;
-                    while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) {
-                        exp_val = exp_val * 10 + (static_cast<int>(p.peek()) - '0');
-                        ++p.pos;
-                    }
-                    double mult = std::pow(10.0, neg_exp ? -static_cast<double>(exp_val) : static_cast<double>(exp_val));
-                    val = static_cast<N>(static_cast<double>(val) * mult);
-                }
-                result = Expr<N>::number(val);
+                result = Expr::number_real(val);
             } else {
                 if (digits_overflow)
-                    throw std::runtime_error{"integer literal out of exact range at position " + std::to_string(start)};
-                if constexpr (std::integral<N>) {
-                    if (digits > static_cast<std::int64_t>(std::numeric_limits<N>::max()))
-                        throw std::runtime_error{"integer literal out of range at position " + std::to_string(start)};
-                    result = Expr<N>::number(static_cast<N>(digits));
-                } else {   // Rational
-                    result = Expr<N>::number(Rational(digits));
-                }
+                    throw std::runtime_error{
+                        "integer literal out of range at position " + std::to_string(start)};
+                result = Expr::number_int(digits);
             }
         } else {
             throw std::runtime_error{"expected number, variable, or '(' at position " + std::to_string(p.pos)};
@@ -132,9 +114,9 @@ auto parse_primary(Parser<N>& p) -> std::unique_ptr<Expr<N>> {
         p.skip_space();
         if (p.peek() == '!') {
             ++p.pos;
-            std::vector<std::unique_ptr<Expr<N>>> a;
+            std::vector<std::unique_ptr<Expr>> a;
             a.push_back(std::move(result));
-            result = Expr<N>::apply("fact", std::move(a));
+            result = Expr::apply("fact", std::move(a));
         }
 
         return result;

@@ -37,26 +37,29 @@ namespace algebra {
 // Expressions outside the polynomial grammar (variable denominator, function
 // call, negative/symbolic exponent) fall through to the rational tier
 // (Phase 4) when it is enabled; otherwise Unknown.
-template <Numeric N>
-[[nodiscard]] auto try_rational_tier(EqualityResult<N>& r, const Expr<N>& a,
-                                     const Expr<N>& b,
-                                     const std::function<bool(const Valuation&)>& universe,
-                                     const EqualityContext& context,
-                                     const EqualityOptions& options)
-    -> EqualityResult<N>;
+[[nodiscard]] inline auto try_rational_tier(EqualityResult& r, const Expr& a,
+                                            const Expr& b,
+                                            const std::function<bool(const Valuation&)>& universe,
+                                            const EqualityContext& context,
+                                            const EqualityOptions& options)
+    -> EqualityResult;
 
-template <Numeric N>
-[[nodiscard]] auto try_polynomial_tier(EqualityResult<N>& r, const Expr<N>& a,
-                                       const Expr<N>& b,
-                                       const std::function<bool(const Valuation&)>& universe,
-                                       const EqualityContext& context,
-                                       const EqualityOptions& options)
-    -> EqualityResult<N> {
-    const auto ea = coerce_to_rational(a);
-    const auto eb = coerce_to_rational(b);
+[[nodiscard]] inline auto try_polynomial_tier(EqualityResult& r, const Expr& a,
+                                              const Expr& b,
+                                              const std::function<bool(const Valuation&)>& universe,
+                                              const EqualityContext& context,
+                                              const EqualityOptions& options)
+    -> EqualityResult {
+    const auto ea = to_exact(a);
+    const auto eb = to_exact(b);
+    if (!ea || !eb) {
+        r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
+                       "a Real leaf gates them off (IEEE-754)";
+        return r;
+    }
 
     CoefficientMap pa, pb;
-    if (!try_to_polynomial(*ea, pa) || !try_to_polynomial(*eb, pb)) {
+    if (!try_to_polynomial(**ea, pa) || !try_to_polynomial(**eb, pb)) {
         if (tier_at_least(options.max_tier, ProofTier::Rational))
             return try_rational_tier(r, a, b, universe, context, options);
         r.diagnostic = "not a polynomial over the base domain "
@@ -89,9 +92,9 @@ template <Numeric N>
             if (reg & 4u) return Rational{1};
             return Rational{-1};
         };
-        for (const auto& s : ea->free_variables())
+        for (const auto& s : (*ea)->free_variables())
             if (!v.contains(s)) v[s] = admissible(s);
-        for (const auto& s : eb->free_variables())
+        for (const auto& s : (*eb)->free_variables())
             if (!v.contains(s)) v[s] = admissible(s);
         for (const auto& [s, cs] : context.symbols)
             if (!v.contains(s)) v[s] = admissible(s);
@@ -100,8 +103,8 @@ template <Numeric N>
             r.diagnostic = "polynomial witness violates a context assumption";
             return r;
         }
-        const auto va = try_eval(*ea, v);
-        const auto vb = try_eval(*eb, v);
+        const auto va = try_eval(**ea, v);
+        const auto vb = try_eval(**eb, v);
         if (!va || !vb || *va == *vb) {
             r.diagnostic = "polynomial witness not re-verifiable by exact "
                            "evaluation (expression beyond the evaluator's reach)";

@@ -11,7 +11,7 @@ namespace expr_tests {
 auto run_canonicalize() -> void {
     std::cout << "\n== Canonicalization (CA) ==\n";
     using namespace algebra;
-    using Op = Expr<int>::Op;
+    using Op = Expr::Op;
 
     // Associativity + commutativity → stable canonical form
     test::expect_canon_eq("CA-01", "x+y", "y+x", true);
@@ -28,7 +28,7 @@ auto run_canonicalize() -> void {
 
     // CA-08: canonicalization does not force expansion
     {
-        auto c = canonicalize(parse<int>("(x+1)*(x+2)"));
+        auto c = canonicalize(parse("(x+1)*(x+2)"));
         bool ok = (c->op == Op::Mul);
         test::check_structure("CA-08", ok,
                               std::string("(x+1)*(x+2) stays factored  [") + c->print() + "]");
@@ -70,10 +70,10 @@ auto run_canonicalize() -> void {
     // DOM-07: reassociation of an IEEE 754 sum is not sound — documented
     // hazard, not a bug: C sorts operands, which changes FP evaluation order.
     {
-        auto e  = parse<Real>("1e100 + -1e100 + 1");
-        auto ec = canonicalize(parse<Real>("1e100 + -1e100 + 1"));
-        double v0 = e->evaluate();   // (1e100 - 1e100) + 1 = 1
-        double vc = ec->evaluate();  // C reassociates: (-1e100 + 1) + 1e100 = 0
+        auto e  = parse("1e100 + -1e100 + 1");
+        auto ec = canonicalize(parse("1e100 + -1e100 + 1"));
+        double v0 = e->evaluate().to_real();   // (1e100 - 1e100) + 1 = 1
+        double vc = ec->evaluate().to_real();  // C reassociates: (-1e100 + 1) + 1e100 = 0
         test::check_structure("DOM-07", v0 != vc,
                               std::to_string(v0) + " vs C-eval " + std::to_string(vc)
                                   + "  [FP reassociation hazard — documented]");
@@ -82,14 +82,14 @@ auto run_canonicalize() -> void {
     // ── Next_Stage plan: property tests ──
     // PROP-06: C preserves the value under a sample assignment (exact arithmetic)
     {
-        auto bind3 = [](std::unique_ptr<Expr<int>> e, int x, int y, int z) -> int {
-            e = replace(std::move(e), "x", Expr<int>::number(x));
-            e = replace(std::move(e), "y", Expr<int>::number(y));
-            e = replace(std::move(e), "z", Expr<int>::number(z));
+        auto bind3 = [](std::unique_ptr<Expr> e, int x, int y, int z) -> algebra::NumValue {
+            e = replace(std::move(e), "x", Expr::number(x));
+            e = replace(std::move(e), "y", Expr::number(y));
+            e = replace(std::move(e), "z", Expr::number(z));
             return e->evaluate();
         };
-        auto a = parse<int>("(z+x)*(y+1) - x*y");
-        auto b = canonicalize(parse<int>("(z+x)*(y+1) - x*y"));
+        auto a = parse("(z+x)*(y+1) - x*y");
+        auto b = canonicalize(parse("(z+x)*(y+1) - x*y"));
         test::check_structure("PROP-06",
                               bind3(std::move(a), 2, 3, 5) == bind3(std::move(b), 2, 3, 5),
                               std::string("C preserves value at x=2,y=3,z=5  [") + b->print() + "]");
@@ -97,9 +97,9 @@ auto run_canonicalize() -> void {
 
     // PROP-07: deep nesting — bounded work, still idempotent
     {
-        std::unique_ptr<Expr<int>> e = Expr<int>::variable("x");
+        std::unique_ptr<Expr> e = Expr::variable("x");
         for (int i = 0; i < 500; ++i)
-            e = Expr<int>::add(std::move(e), Expr<int>::number(1));
+            e = Expr::add(std::move(e), Expr::number(1));
         auto c  = canonicalize(std::move(e));
         auto c2 = canonicalize(c->clone());
         test::check_structure("PROP-07", structurally_equal(*c, *c2),
@@ -108,7 +108,7 @@ auto run_canonicalize() -> void {
 
     // PROP-08: repeated subtrees — no aliasing corruption
     {
-        auto c = canonicalize(parse<int>("x*y + x*y"));
+        auto c = canonicalize(parse("x*y + x*y"));
         bool ok = c->op == Op::Add
              && c->lhs->op == Op::Mul && c->lhs->lhs->is_var("x")
              && c->rhs->op == Op::Mul && c->rhs->rhs->is_var("y");
@@ -118,8 +118,8 @@ auto run_canonicalize() -> void {
 
     // PROP-10: parse → C → print → parse → C is stable
     {
-        auto c1 = canonicalize(parse<int>("(y+x)*z + 0"));
-        auto c2 = canonicalize(parse<int>(c1->print()));
+        auto c1 = canonicalize(parse("(y+x)*z + 0"));
+        auto c2 = canonicalize(parse(c1->print()));
         test::check_structure("PROP-10", structurally_equal(*c1, *c2),
                               std::string("C stable across print/parse round-trip  [") + c1->print() + "]");
     }

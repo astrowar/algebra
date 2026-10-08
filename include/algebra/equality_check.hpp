@@ -14,12 +14,11 @@
 namespace algebra {
 // ── 5. Entry point ────────────────────────────────────────────────────────────
 
-template <Numeric N>
-[[nodiscard]] auto check_equality(const Expr<N>& a, const Expr<N>& b,
-                                  const EqualityContext& context,
-                                  EqualityOptions options = {})
-    -> EqualityResult<N> {
-    EqualityResult<N> r;
+[[nodiscard]] inline auto check_equality(const Expr& a, const Expr& b,
+                                         const EqualityContext& context,
+                                         EqualityOptions options = {})
+    -> EqualityResult {
+    EqualityResult r;
     r.used_options = options;
     r.context_id = context.id();
 
@@ -63,12 +62,19 @@ template <Numeric N>
     }
 
     // Canonical + polynomial + rational + elementary tiers — exact
-    // arithmetic only (CT-03 gate).
+    // arithmetic AND exact (Int/Rational) constants only (CT-03 gate):
+    // a Real leaf is an IEEE-754 value, not an exact real.
     if (tier_at_least(options.max_tier, ProofTier::Canonical)) {
         if (context.arithmetic != ArithmeticSemantics::Exact) {
             r.diagnostic = "exact-arithmetic tiers (canonical, polynomial, "
                            "rational, elementary) require exact arithmetic; "
                            "reassociation is not semantics-preserving under IEEE 754";
+            return r;
+        }
+        if (has_real_leaf(a) || has_real_leaf(b)) {
+            r.diagnostic = "exact-arithmetic tiers require exact "
+                           "(Int/Rational) constants; a Real leaf gates them "
+                           "off (IEEE-754)";
             return r;
         }
         auto ca = canonicalize(a.clone());
@@ -130,10 +136,9 @@ template <Numeric N>
 
 // Convenience wrapper: conservative default context (Exact, Reals, no
 // assumptions, builtin function registry, full-tier effort).
-template <Numeric N>
-[[nodiscard]] auto equals(const Expr<N>& a, const Expr<N>& b,
-                          EqualityOptions options = {})
-    -> EqualityResult<N> {
+[[nodiscard]] inline auto equals(const Expr& a, const Expr& b,
+                                 EqualityOptions options = {})
+    -> EqualityResult {
     return check_equality(a, b, EqualityContext{}, options);
 }
 

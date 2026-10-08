@@ -34,17 +34,17 @@ auto run_numeric() -> void {
         assert((f == Rational{5, 1}));
 
         // Algebra with Rational
-        auto e1 = parse<Rational>("1+1");
+        auto e1 = parse("1+1");
         assert(e1->evaluate() == Rational{2});
-        auto e2 = parse<Rational>("2+x+x+x*x");
+        auto e2 = parse("2+x+x+x*x");
         auto s2 = simplify(std::move(e2));
         assert(s2->print() == "x^2 + 2x + 2");
-        auto e3 = parse<Rational>("(2*x)*(4*x)");
+        auto e3 = parse("(2*x)*(4*x)");
         auto s3 = simplify(std::move(e3));
         assert(s3->print() == "8 * x^2");
 
         // Fractional coefficients
-        auto e4 = parse<Rational>("1/2*x+1/3*x");
+        auto e4 = parse("1/2*x+1/3*x");
         auto s4 = simplify(std::move(e4));
         assert(s4->print() == "5/6x");
 
@@ -65,18 +65,18 @@ auto run_numeric() -> void {
         Real b = 1.0 / 3.0;
         assert(std::abs(b - 0.3333333333333333) < 1e-15);
 
-        // Algebra with Real
-        auto e1 = parse<Real>("1+1");
-        assert(std::abs(e1->evaluate() - 2.0) < 1e-15);
-        auto e2 = parse<Real>("2+x+x+x*x");
+        // Algebra with Real leaves
+        auto e1 = parse("1.0+1");
+        assert(std::abs(e1->evaluate().to_real() - 2.0) < 1e-15);
+        auto e2 = parse("2+x+x+x*x");
         auto s2 = simplify(std::move(e2));
         assert(s2->print() == "x^2 + 2x + 2");
-        auto e3 = parse<Real>("(2*x)*(4*x)");
+        auto e3 = parse("(2*x)*(4*x)");
         auto s3 = simplify(std::move(e3));
         assert(s3->print() == "8 * x^2");
 
         // Derivative with Real
-        auto e4 = parse<Real>("x^3+2*x^2");
+        auto e4 = parse("x^3+2*x^2");
         auto d4 = derivative(std::move(e4), "x");
         assert(d4->print() == "3 * x^2 + 4x");
 

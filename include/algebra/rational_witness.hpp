@@ -93,7 +93,7 @@ namespace algebra {
 // (stage-2 retry) and the elementary tier. nullopt: no witness found —
 // incompleteness, never a false disproof.
 [[nodiscard]] inline auto find_grid_value_witness(
-        const Expr<Rational>& ea, const Expr<Rational>& eb,
+        const Expr& ea, const Expr& eb,
         const DomainInfo& da, const DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
@@ -153,7 +153,7 @@ namespace algebra {
 // Stage 1: a certified Δ ≠ 0 point; stage 2: bounded grid retry when the
 // stage-1 point violates a denominator exclusion or the universe.
 [[nodiscard]] inline auto find_rational_value_witness(
-        const Expr<Rational>& ea, const Expr<Rational>& eb,
+        const Expr& ea, const Expr& eb,
         const DomainInfo& da, const DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,

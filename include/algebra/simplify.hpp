@@ -8,7 +8,8 @@
 //
 //   - Neg: double negation, constant fold
 //   - Identities: 0/1 rules for all operators
-//   - Constant folding: both operands numeric
+//   - Constant folding: both operands numeric (kind-promoting: Int/Int → Int
+//     when exact else Rational, anything with a Real operand → Real)
 //   - x * x → x^2  (like-variable combining in Mul)
 //   - Add: flatten, combine like terms, sort by degree (descending),
 //          then the Pythagorean identity sin(u)^2 + cos(u)^2 → 1
@@ -22,9 +23,9 @@
 
 namespace algebra {
 
-template <Numeric N>
-auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
-    using E = Expr<N>;
+inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+    using E = Expr;
+    using NV = NumValue;
 
     // ── Core rewrite (bottom-up, per-operator dispatch) ───────────────────────
     auto rec = [&](auto&& self, std::unique_ptr<E> node) -> std::unique_ptr<E> {
@@ -37,7 +38,7 @@ auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
             if (detail::is_double_neg(*node->lhs))
                 return std::move(node->lhs->lhs);
             if (node->lhs->op == E::Op::Number)
-                return E::number(-node->lhs->value);
+                return E::number(-node->lhs->num);
             return node;
         }
 
@@ -49,10 +50,11 @@ auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
                 arg = self(self, std::move(arg));
                 if (node->name == "fact") {
                     if (arg->op == E::Op::Number) {
-                        auto ni = static_cast<int>(arg->value);
-                        if (arg->value == static_cast<N>(ni) && ni >= 0 && ni <= 20) {
-                            N r = N{1};
-                            for (int i = 2; i <= ni; ++i) r = r * static_cast<N>(i);
+                        auto ni = arg->num.as_int();
+                        if (ni && *ni >= 0 && *ni <= 20) {
+                            NV r{std::int64_t{1}};
+                            for (std::int64_t i = 2; i <= *ni; ++i)
+                                r = r * NV{i};
                             return E::number(r);
                         }
                     }
@@ -60,12 +62,12 @@ auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
                 }
                 if (node->name == "sqrt") {
                     if (arg->op == E::Op::Number) {
-                        auto folded = detail::sqrt_fold(arg->value);
+                        auto folded = detail::sqrt_fold(arg->num);
                         if (folded) return E::number(*folded);
                     }
                     // sqrt(u^2) → abs(u)   (SF-09; u^2 ≥ 0, defined everywhere)
                     if (arg->op == E::Op::Pow && arg->rhs->op == E::Op::Number
-                        && arg->rhs->value == N{2}) {
+                        && arg->rhs->num == NV{std::int64_t{2}}) {
                         std::vector<std::unique_ptr<E>> a;
                         a.push_back(std::move(arg->lhs));
                         return E::apply("abs", std::move(a));
@@ -93,48 +95,60 @@ auto simplify(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
                 if (detail::is_identity(true, *node->rhs)) return std::move(node->lhs);
                 break;
             case E::Op::Sub:
-                if (node->rhs->is_number(N{0})) return std::move(node->lhs);
-                if (node->lhs->is_number(N{0})) return E::neg(std::move(node->rhs));
+                if (node->rhs->is_zero()) return std::move(node->lhs);
+                if (node->lhs->is_zero()) return E::neg(std::move(node->rhs));
                 break;
             case E::Op::Mul:
-                if (node->lhs->is_number(N{0}) || node->rhs->is_number(N{0}))
-                    return E::number(N{0});
+                if (node->lhs->is_zero() || node->rhs->is_zero())
+                    return E::number(NV{std::int64_t{0}});
                 if (detail::is_identity(false, *node->lhs)) return std::move(node->rhs);
                 if (detail::is_identity(false, *node->rhs)) return std::move(node->lhs);
-                if (node->lhs->is_number(N{-1})) return E::neg(std::move(node->rhs));
-                if (node->rhs->is_number(N{-1})) return E::neg(std::move(node->lhs));
+                if (node->lhs->is_neg_one()) return E::neg(std::move(node->rhs));
+                if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
                 break;
             case E::Op::Div:
-                if (node->rhs->is_number(N{1})) return std::move(node->lhs);
+                if (node->rhs->is_one()) return std::move(node->lhs);
                 break;
             case E::Op::Pow:
-                if (node->rhs->is_number(N{0})) return E::number(N{1});
-                if (node->rhs->is_number(N{1})) return std::move(node->lhs);
-                if (node->lhs->is_number(N{1})) return E::number(N{1});
-                if (node->lhs->is_number(N{0})) return E::number(N{0});
+                if (node->rhs->is_zero()) return E::number(NV{std::int64_t{1}});
+                if (node->rhs->is_one()) return std::move(node->lhs);
+                if (node->lhs->is_one()) return E::number(NV{std::int64_t{1}});
+                if (node->lhs->is_zero()) return E::number(NV{std::int64_t{0}});
                 break;
             default: break;
         }
 
         // ── Constant folding ──────────────────────────────────────────────────
         if (node->lhs->op == E::Op::Number && node->rhs && node->rhs->op == E::Op::Number) {
-            auto a = node->lhs->value;
-            auto b = node->rhs->value;
+            auto a = node->lhs->num;
+            auto b = node->rhs->num;
             switch (node->op) {
                 case E::Op::Add: return E::number(a + b);
                 case E::Op::Sub: return E::number(a - b);
                 case E::Op::Mul: return E::number(a * b);
                 case E::Op::Div:
-                    if (b != N{0}) return E::number(a / b);
+                    if (b != NV{std::int64_t{0}}) return E::number(a / b);
                     break;
                 case E::Op::Pow: {
-                    if (b >= N{0}) {
-                        auto bi = static_cast<int>(b);
-                        if (static_cast<N>(bi) == b) {
-                            N r = N{1};
-                            for (int i = 0; i < bi; ++i) r = r * a;
+                    auto bi = b.as_int();
+                    if (bi && *bi >= 0) {
+                        if (a.is_real()) {
+                            double r = 1.0;
+                            for (int i = 0; i < *bi; ++i) r *= a.d;
+                            return E::number(NV{r});
+                        }
+                        if (a.is_rational()) {
+                            NV r{Rational{1}};
+                            for (int i = 0; i < *bi; ++i) r = r * a;
                             return E::number(r);
                         }
+                        NV r{std::int64_t{1}};
+                        for (int i = 0; i < *bi; ++i) {
+                            if (detail::mul_overflow(r.i, a.i))
+                                throw std::runtime_error{"simplify: integer overflow in Pow"};
+                            r = r * a;
+                        }
+                        return E::number(r);
                     }
                     break;
                 }

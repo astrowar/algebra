@@ -27,26 +27,30 @@ namespace algebra {
 // application and the Rewrite tier is enabled. All reasoning is on the
 // coerced exact rational trees; witnesses are verified by exact evaluation
 // (try_eval) against the ORIGINAL trees' domain guards.
-template <Numeric N>
-[[nodiscard]] auto try_elementary_tier(EqualityResult<N>& r, const Expr<N>& a,
-                                       const Expr<N>& b,
-                                       const std::function<bool(const Valuation&)>& universe,
-                                       const EqualityContext& context,
-                                       const EqualityOptions& options)
-    -> EqualityResult<N> {
-    using E = Expr<Rational>;
-    auto ea = coerce_to_rational(a);
-    auto eb = coerce_to_rational(b);
-    const auto da = analyze_domain(*ea, context.functions);
-    const auto db = analyze_domain(*eb, context.functions);
+[[nodiscard]] inline auto try_elementary_tier(EqualityResult& r, const Expr& a,
+                                              const Expr& b,
+                                              const std::function<bool(const Valuation&)>& universe,
+                                              const EqualityContext& context,
+                                              const EqualityOptions& options)
+    -> EqualityResult {
+    using E = Expr;
+    auto ea = to_exact(a);
+    auto eb = to_exact(b);
+    if (!ea || !eb) {
+        r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
+                       "a Real leaf gates them off (IEEE-754)";
+        return r;
+    }
+    const auto da = analyze_domain(**ea, context.functions);
+    const auto db = analyze_domain(**eb, context.functions);
     if (da.unresolved || db.unresolved) {
         r.diagnostic = "elementary tier: domain unresolved: "
             + (da.unresolved ? da.unresolved_reason : db.unresolved_reason);
         return r;
     }
 
-    auto na = elementary_normalize(std::move(ea), context, options.limits);
-    auto nb = elementary_normalize(std::move(eb), context, options.limits);
+    auto na = elementary_normalize(std::move(*ea), context, options.limits);
+    auto nb = elementary_normalize(std::move(*eb), context, options.limits);
 
     bool values_equal = structurally_equal(*na, *nb);
     if (!values_equal) {

@@ -15,11 +15,15 @@
 
 namespace algebra {
 
-[[nodiscard]] inline auto try_eval(const Expr<Rational>& e, const Valuation& vals)
+[[nodiscard]] inline auto try_eval(const Expr& e, const Valuation& vals)
     -> std::optional<Rational> {
-    using E = Expr<Rational>;
+    using E = Expr;
     switch (e.op) {
-        case E::Op::Number:   return e.value;
+        case E::Op::Number: {
+            // Real leaves are inexact (IEEE-754): no exact verdict.
+            if (e.num.is_real()) return std::nullopt;
+            return e.num.to_rational();
+        }
         case E::Op::Variable: {
             auto it = vals.find(e.name);
             if (it == vals.end()) return std::nullopt;

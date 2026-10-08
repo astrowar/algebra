@@ -134,7 +134,6 @@ enum class ProofMethod {
     DomainWitness    // valuation where one side is undefined, the other defined
 };
 
-template <Numeric N>
 struct EqualityResult {
     EqualityStatus status = EqualityStatus::Unknown;
     std::optional<ProofMethod> method;   // set iff status != Unknown
@@ -144,7 +143,8 @@ struct EqualityResult {
     std::vector<DomainGuard> conditions;
     std::string domain_note;             // e.g. "left undefined, right defined at witness"
     // Verified valuation witness (DomainWitness / later Counterexample).
-    // Rational, not N: witnesses are base-domain objects, exact by construction.
+    // Rational, not the leaf type: witnesses are base-domain objects,
+    // exact by construction.
     std::optional<Valuation> counterexample;
 
     // Reproducibility invariant: the result identifies what was used.

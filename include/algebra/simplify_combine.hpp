@@ -21,52 +21,57 @@ namespace detail {
 // Combine like variables in a product: (ca·x^pa) * (cb·x^pb) → (ca*cb)·x^(pa+pb).
 // Returns the combined node when both factors are like monomials (or a pure
 // coefficient times a monomial), nullopt otherwise.
-template <Numeric N>
-std::optional<std::unique_ptr<Expr<N>>> combine_mul_terms(const Expr<N>& lhs, const Expr<N>& rhs) {
-    using E = Expr<N>;
+inline std::optional<std::unique_ptr<Expr>> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
+    using E = Expr;
     // Extract (coeff, var_name, power) from:
     //   Num(n)          → (n, "", 0)
     //   Var(x)          → (1, "x", 1)
     //   Pow(Var, Num)   → (1, "x", n)
     //   Mul(Num, Var)   → (n, "x", 1)
     //   Mul(Num, Pow)   → (n, "x", p)
-    auto extract = [](const E& t, N& coeff, std::string& var, int& power) -> bool {
-        if (t.op == E::Op::Number) { coeff = t.value; var.clear(); power = 0; return true; }
-        if (t.op == E::Op::Variable) { coeff = N{1}; var = t.name; power = 1; return true; }
+    auto extract = [](const E& t, NumValue& coeff, std::string& var, int& power) -> bool {
+        if (t.op == E::Op::Number) { coeff = t.num; var.clear(); power = 0; return true; }
+        if (t.op == E::Op::Variable) { coeff = NumValue{std::int64_t{1}}; var = t.name; power = 1; return true; }
         if (t.op == E::Op::Pow) {
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
-                coeff = N{1}; var = t.lhs->name; power = static_cast<int>(t.rhs->value);
+                auto p = t.rhs->num.as_int();
+                coeff = NumValue{std::int64_t{1}}; var = t.lhs->name;
+                power = p ? static_cast<int>(*p) : 0;
                 return true;
             }
         }
         if (t.op == E::Op::Mul) {
             // Mul(Num, Var) or Mul(Var, Num)
             if (t.lhs->op == E::Op::Number && t.rhs->op == E::Op::Variable) {
-                coeff = t.lhs->value; var = t.rhs->name; power = 1; return true;
+                coeff = t.lhs->num; var = t.rhs->name; power = 1; return true;
             }
             if (t.rhs->op == E::Op::Number && t.lhs->op == E::Op::Variable) {
-                coeff = t.rhs->value; var = t.lhs->name; power = 1; return true;
+                coeff = t.rhs->num; var = t.lhs->name; power = 1; return true;
             }
             // Mul(Num, Pow(Var, n)) or Mul(Pow(Var, n), Num)
             if (t.lhs->op == E::Op::Number && t.rhs->op == E::Op::Pow &&
                 t.rhs->lhs->op == E::Op::Variable && t.rhs->rhs->op == E::Op::Number) {
-                coeff = t.lhs->value; var = t.rhs->lhs->name;
-                power = static_cast<int>(t.rhs->rhs->value); return true;
+                auto p = t.rhs->rhs->num.as_int();
+                coeff = t.lhs->num; var = t.rhs->lhs->name;
+                power = p ? static_cast<int>(*p) : 0; return true;
             }
             if (t.rhs->op == E::Op::Number && t.lhs->op == E::Op::Pow &&
                 t.lhs->lhs->op == E::Op::Variable && t.lhs->rhs->op == E::Op::Number) {
-                coeff = t.rhs->value; var = t.lhs->lhs->name;
-                power = static_cast<int>(t.lhs->rhs->value); return true;
+                auto p = t.lhs->rhs->num.as_int();
+                coeff = t.rhs->num; var = t.lhs->lhs->name;
+                power = p ? static_cast<int>(*p) : 0; return true;
             }
         }
         return false;
     };
 
-    N ca, cb;
+    NumValue ca, cb;
     std::string va, vb;
     int pa = 0, pb = 0;
     if (!extract(lhs, ca, va, pa) || !extract(rhs, cb, vb, pb))
         return std::nullopt;
+
+    const NumValue one{std::int64_t{1}};
 
     // Both have the same variable → combine: (ca*cb) * var^(pa+pb)
     if (!va.empty() && va == vb) {
@@ -74,11 +79,11 @@ std::optional<std::unique_ptr<Expr<N>>> combine_mul_terms(const Expr<N>& lhs, co
         auto new_power = pa + pb;
         auto base = E::variable(va);
         if (new_power == 1) {
-            if (new_coeff == N{1}) return base;
+            if (new_coeff == one) return base;
             return E::mul(E::number(new_coeff), std::move(base));
         }
-        auto pow_node = E::pow(std::move(base), E::number(static_cast<N>(new_power)));
-        if (new_coeff == N{1}) return pow_node;
+        auto pow_node = E::pow(std::move(base), E::number_int(new_power));
+        if (new_coeff == one) return pow_node;
         return E::mul(E::number(new_coeff), std::move(pow_node));
     }
     // One is pure number, other is coeff*var^p → multiply coefficients
@@ -86,22 +91,22 @@ std::optional<std::unique_ptr<Expr<N>>> combine_mul_terms(const Expr<N>& lhs, co
         auto new_coeff = ca * cb;
         auto base = E::variable(vb);
         if (pb == 1) {
-            if (new_coeff == N{1}) return base;
+            if (new_coeff == one) return base;
             return E::mul(E::number(new_coeff), std::move(base));
         }
-        auto pow_node = E::pow(std::move(base), E::number(static_cast<N>(pb)));
-        if (new_coeff == N{1}) return pow_node;
+        auto pow_node = E::pow(std::move(base), E::number_int(pb));
+        if (new_coeff == one) return pow_node;
         return E::mul(E::number(new_coeff), std::move(pow_node));
     }
     if (!va.empty() && vb.empty()) {
         auto new_coeff = ca * cb;
         auto base = E::variable(va);
         if (pa == 1) {
-            if (new_coeff == N{1}) return base;
+            if (new_coeff == one) return base;
             return E::mul(E::number(new_coeff), std::move(base));
         }
-        auto pow_node = E::pow(std::move(base), E::number(static_cast<N>(pa)));
-        if (new_coeff == N{1}) return pow_node;
+        auto pow_node = E::pow(std::move(base), E::number_int(pa));
+        if (new_coeff == one) return pow_node;
         return E::mul(E::number(new_coeff), std::move(pow_node));
     }
     return std::nullopt;
@@ -109,10 +114,9 @@ std::optional<std::unique_ptr<Expr<N>>> combine_mul_terms(const Expr<N>& lhs, co
 
 // Flatten a sum, combine like terms (by key), and rebuild a left-leaning Add
 // tree sorted by degree (descending).
-template <Numeric N>
-std::unique_ptr<Expr<N>> combine_add_terms(std::unique_ptr<Expr<N>> node) {
-    using E = Expr<N>;
-    std::vector<Term<N>> terms;
+inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
+    using E = Expr;
+    std::vector<Term> terms;
     flatten_add(std::move(node), terms);
 
     // Extract shape (term without its numeric coefficient).
@@ -128,21 +132,21 @@ std::unique_ptr<Expr<N>> combine_add_terms(std::unique_ptr<Expr<N>> node) {
     };
 
     // Group by key: accumulate coefficients.
-    struct Entry { N coeff{}; std::unique_ptr<E> shape; };
+    struct Entry { NumValue coeff{}; std::unique_ptr<E> shape; };
     std::vector<Entry> entries;
     std::map<std::string, int> index;
-    N constant = N{0};
+    NumValue constant{};
 
     for (auto& t : terms) {
         auto key = term_key(*t.expr);
         auto coeff = term_coeff(*t.expr);
 
         if (key.empty()) {
-            constant += coeff;
+            constant = constant + coeff;
         } else {
             auto it = index.find(key);
             if (it != index.end()) {
-                entries[it->second].coeff += coeff;
+                entries[it->second].coeff = entries[it->second].coeff + coeff;
             } else {
                 index[key] = static_cast<int>(entries.size());
                 entries.push_back({coeff, shape_of(*t.expr)});
@@ -151,25 +155,25 @@ std::unique_ptr<Expr<N>> combine_add_terms(std::unique_ptr<Expr<N>> node) {
     }
 
     // Build result terms.
-    std::vector<Term<N>> result;
-    if (constant != N{0})
+    std::vector<Term> result;
+    if (constant != NumValue{std::int64_t{0}})
         result.push_back({E::number(constant)});
 
     for (auto& e : entries) {
-        if (e.coeff == N{0}) continue;
-        if (e.coeff == N{1}) {
+        if (e.coeff == NumValue{std::int64_t{0}}) continue;
+        if (e.coeff == NumValue{std::int64_t{1}}) {
             result.push_back({std::move(e.shape)});
-        } else if (e.coeff == N{-1}) {
+        } else if (e.coeff == NumValue{std::int64_t{-1}}) {
             result.push_back({E::neg(std::move(e.shape))});
         } else {
             result.push_back({E::mul(E::number(e.coeff), std::move(e.shape))});
         }
     }
 
-    if (result.empty()) return E::number(N{0});
+    if (result.empty()) return E::number(NumValue{std::int64_t{0}});
 
     std::stable_sort(result.begin(), result.end(),
-        [](const Term<N>& a, const Term<N>& b) {
+        [](const Term& a, const Term& b) {
             return degree_of(*a.expr) > degree_of(*b.expr);
         });
 

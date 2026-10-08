@@ -3,11 +3,15 @@
 // solve_linear / solve_quadratic / solve_higher (rational root theorem +
 // synthetic division). Split out of solve_detail.hpp; requires SolveResult
 // from <algebra/solve_detail.hpp>.
+//
+// Coefficients are NumValue. Exact kinds (Int/Rational) get exact roots
+// (perfect-square discriminant → closed form, else an "irrational" form);
+// a Real coefficient anywhere switches the quadratic to the double path.
+// solve_higher requires integral coefficients for the rational root theorem.
 #include <algebra/expr.hpp>
 #include <algebra/numeric.hpp>
 #include <algebra/solve_detail.hpp>
 
-#include <concepts>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -21,9 +25,8 @@ namespace algebra {
 // ── Solvers by degree ─────────────────────────────────────────────────────────
 namespace detail {
 
-template <Numeric N>
-auto solve_linear(N a, N b) -> SolveResult {
-    if (a == N{0})
+inline auto solve_linear(NumValue a, NumValue b) -> SolveResult {
+    if (a == NumValue{std::int64_t{0}})
         throw std::runtime_error{"solve: degenerate linear equation"};
     auto x = -b / a;
     std::ostringstream os;
@@ -31,65 +34,21 @@ auto solve_linear(N a, N b) -> SolveResult {
     return {true, {os.str()}, "linear"};
 }
 
-template <Numeric N>
-auto solve_quadratic(N a, N b, N c) -> SolveResult {
-    if (a == N{0})
+inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
+    if (a == NumValue{std::int64_t{0}})
         throw std::runtime_error{"solve: degenerate quadratic"};
 
-    auto disc = b * b - N{4} * a * c;
+    const NumValue disc = b * b - NumValue{std::int64_t{4}} * a * c;
 
-    if constexpr (std::same_as<N, int> || std::same_as<N, Rational>) {
-        if (disc < N{0})
-            return {true, {"no real roots"}, "quadratic"};
-
-        // Perfect square check
-        auto isqrt = [](std::int64_t v) -> std::optional<std::int64_t> {
-            if (v < 0) return std::nullopt;
-            std::int64_t r = static_cast<std::int64_t>(std::sqrt(static_cast<double>(v)));
-            while (r * r < v) ++r;
-            while (r > 0 && r * r > v) --r;
-            if (r * r == v) return r;
-            return std::nullopt;
-        };
-
-        std::int64_t d_num, d_den;
-        if constexpr (std::same_as<N, Rational>) {
-            d_num = disc.numerator();
-            d_den = disc.denominator();
-        } else {
-            d_num = static_cast<std::int64_t>(disc);
-            d_den = 1;
-        }
-
-        auto sn = isqrt(d_num);
-        auto sd = isqrt(d_den);
-        if (sn && sd) {
-            auto sqrt_disc = Rational{*sn, *sd};
-            auto x1 = (-b + N{sqrt_disc}) / (N{2} * a);
-            auto x2 = (-b - N{sqrt_disc}) / (N{2} * a);
-            std::ostringstream o1, o2;
-            o1 << x1; o2 << x2;
-            if (x1 == x2)
-                return {true, {o1.str()}, "quadratic"};
-            return {true, {o1.str(), o2.str()}, "quadratic"};
-        }
-
-        // Irrational
-        std::ostringstream os;
-        if constexpr (std::same_as<N, Rational>) {
-            os << "(-" << b << " ± " << disc << "^(1/2)) / (" << N{2} << " * " << a << ")";
-        } else {
-            os << "(-" << b << " ± sqrt(" << disc << ")) / " << (N{2} * a);
-        }
-        return {true, {os.str()}, "quadratic (irrational)"};
-    } else {
-        // Floating point
-        double d = static_cast<double>(disc);
+    // Real coefficients → floating-point path.
+    if (a.is_real() || b.is_real() || c.is_real() || disc.is_real()) {
+        double da = a.to_real(), db = b.to_real(), dc = c.to_real();
+        double d = db * db - 4.0 * da * dc;
         if (d < 0)
             return {true, {"no real roots"}, "quadratic"};
         double sd = std::sqrt(d);
-        double x1 = (static_cast<double>(-b) + sd) / (2.0 * static_cast<double>(a));
-        double x2 = (static_cast<double>(-b) - sd) / (2.0 * static_cast<double>(a));
+        double x1 = (-db + sd) / (2.0 * da);
+        double x2 = (-db - sd) / (2.0 * da);
         std::ostringstream o1, o2;
         o1.precision(12); o1 << x1;
         o2.precision(12); o2 << x2;
@@ -97,37 +56,74 @@ auto solve_quadratic(N a, N b, N c) -> SolveResult {
             return {true, {o1.str()}, "quadratic"};
         return {true, {o1.str(), o2.str()}, "quadratic"};
     }
+
+    // Exact path: discriminant < 0 → no real roots.
+    if (disc < NumValue{std::int64_t{0}})
+        return {true, {"no real roots"}, "quadratic"};
+
+    std::int64_t d_num = disc.is_rational() ? disc.q.numerator() : disc.i;
+    std::int64_t d_den = disc.is_rational() ? disc.q.denominator() : 1;
+
+    // Perfect square → closed-form rational roots.
+    auto sn = isqrt(d_num);
+    auto sd = isqrt(d_den);
+    if (sn && sd) {
+        auto sqrt_disc = NumValue{Rational{*sn, *sd}};
+        auto x1 = (-b + sqrt_disc) / (NumValue{std::int64_t{2}} * a);
+        auto x2 = (-b - sqrt_disc) / (NumValue{std::int64_t{2}} * a);
+        std::ostringstream o1, o2;
+        o1 << x1; o2 << x2;
+        if (x1 == x2)
+            return {true, {o1.str()}, "quadratic"};
+        return {true, {o1.str(), o2.str()}, "quadratic"};
+    }
+
+    // Irrational
+    std::ostringstream os;
+    if (disc.is_rational())
+        os << "(-" << b << " ± " << disc << "^(1/2)) / (" << NumValue{std::int64_t{2}} << " * " << a << ")";
+    else
+        os << "(-" << b << " ± sqrt(" << disc << ")) / " << (NumValue{std::int64_t{2}} * a);
+    return {true, {os.str()}, "quadratic (irrational)"};
 }
 
 // Rational root theorem + synthetic division for degree ≥ 3.
-template <Numeric N>
-auto solve_higher(std::vector<N> coeffs) -> SolveResult {
-    std::vector<std::string> roots;
+// Requires integral coefficients (Int, or Rational/Real with a whole value).
+inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
+    // Reduce to int64 coefficients.
+    std::vector<std::int64_t> ci;
+    ci.reserve(coeffs.size());
+    for (auto& c : coeffs) {
+        auto v = c.as_int();
+        if (!v) return {false, {}, "no rational roots"};
+        ci.push_back(*v);
+    }
 
-    auto eval = [](const std::vector<N>& c, N x) -> N {
-        N r = c.back();
+    auto eval = [](const std::vector<std::int64_t>& c, std::int64_t x) -> std::int64_t {
+        std::int64_t r = c.back();
         for (int i = static_cast<int>(c.size()) - 2; i >= 0; --i)
             r = r * x + c[i];
         return r;
     };
 
-    auto synthetic_div = [](std::vector<N> c, N r) -> std::vector<N> {
+    auto synthetic_div = [](std::vector<std::int64_t> c, std::int64_t r)
+        -> std::vector<std::int64_t> {
         // Coeffs are [a_0, a_1, ..., a_{n-1}] (low to high).
         // Dividing by (x - r): q[n-2] = c[n-1], q[i-1] = c[i] + r*q[i]
         std::size_t n = c.size();
-        std::vector<N> q(n - 1);
+        std::vector<std::int64_t> q(n - 1);
         q[n - 2] = c[n - 1];
         for (std::size_t i = n - 2; i >= 1; --i)
             q[i - 1] = c[i] + r * q[i];
         return q;
     };
 
-    auto divisors = [](N v) -> std::vector<N> {
-        std::vector<N> d;
-        auto av = v < N{0} ? -v : v;
-        if (av == N{0}) return d;
-        for (N i = 1; i * i <= av; ++i) {
-            if (av % i == N{0}) {
+    auto divisors = [](std::int64_t v) -> std::vector<std::int64_t> {
+        std::vector<std::int64_t> d;
+        auto av = v < 0 ? -v : v;
+        if (av == 0) return d;
+        for (std::int64_t i = 1; i * i <= av; ++i) {
+            if (av % i == 0) {
                 d.push_back(i);
                 if (i != av / i) d.push_back(av / i);
             }
@@ -135,30 +131,31 @@ auto solve_higher(std::vector<N> coeffs) -> SolveResult {
         return d;
     };
 
+    std::vector<std::string> roots;
     int attempts = 0;
-    while (coeffs.size() > 1 && attempts < 100) {
+    while (ci.size() > 1 && attempts < 100) {
         // Trim leading zeros
-        while (coeffs.size() > 1 && coeffs.back() == N{0})
-            coeffs.pop_back();
-        if (coeffs.size() <= 1) break;
+        while (ci.size() > 1 && ci.back() == 0)
+            ci.pop_back();
+        if (ci.size() <= 1) break;
 
-        auto& lead = coeffs.back();
-        auto& const_term = coeffs[0];
+        auto& lead = ci.back();
+        auto& const_term = ci[0];
 
         auto p_factors = divisors(const_term);
         auto q_factors = divisors(lead);
         if (p_factors.empty() || q_factors.empty()) break;
 
         bool found = false;
-        for (auto& p : p_factors) {
-            for (auto& q : q_factors) {
-                for (N sign : {N{1}, N{-1}}) {
+        for (auto p : p_factors) {
+            for (auto q : q_factors) {
+                for (std::int64_t sign : {1, -1}) {
                     auto cand = sign * p / q;
-                    if (eval(coeffs, cand) == N{0}) {
+                    if (eval(ci, cand) == 0) {
                         std::ostringstream os;
                         os << cand;
                         roots.push_back(os.str());
-                        coeffs = synthetic_div(std::move(coeffs), cand);
+                        ci = synthetic_div(std::move(ci), cand);
                         found = true;
                         break;
                     }
@@ -175,10 +172,10 @@ auto solve_higher(std::vector<N> coeffs) -> SolveResult {
         return {false, {}, "no rational roots"};
 
     // Check if remaining polynomial is non-trivial
-    if (coeffs.size() > 1) {
+    if (ci.size() > 1) {
         // Remaining factor has no rational roots — note it
         std::ostringstream os;
-        os << "(+" << coeffs.size() - 1 << " remaining degree)";
+        os << "(+" << ci.size() - 1 << " remaining degree)";
         return {true, roots, "rational_root " + os.str()};
     }
 

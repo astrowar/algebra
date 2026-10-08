@@ -8,10 +8,8 @@
 
 namespace algebra {
 
-template <Numeric N>
-auto expand(std::unique_ptr<Expr<N>> e) -> std::unique_ptr<Expr<N>> {
-    using E = Expr<N>;
-
+inline auto expand(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+    using E = Expr;
     auto rec = [&](auto&& self, std::unique_ptr<E> node) -> std::unique_ptr<E> {
         if (node->op == E::Op::Number || node->op == E::Op::Variable)
             return node;

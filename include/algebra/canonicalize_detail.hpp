@@ -15,27 +15,24 @@
 namespace algebra {
 
 // Forward declaration: detail::gather (below) calls canonicalize.
-template <Numeric N>
-[[nodiscard]] auto canonicalize(std::unique_ptr<Expr<N>>) -> std::unique_ptr<Expr<N>>;
+[[nodiscard]] inline auto canonicalize(std::unique_ptr<Expr>) -> std::unique_ptr<Expr>;
 
 namespace detail {
 // Value -> string, with full round-trip precision for floating point.
-template <Numeric N>
-[[nodiscard]] auto format_number(N v) -> std::string {
+[[nodiscard]] inline auto format_number(const NumValue& v) -> std::string {
     std::ostringstream os;
-    if constexpr (std::is_floating_point_v<N>)
-        os.precision(std::numeric_limits<N>::max_digits10);
+    if (v.is_real())
+        os.precision(std::numeric_limits<double>::max_digits10);
     os << v;
     return os.str();
 }
 
 // Injective structural key: two trees share a key iff they are structurally
 // equal. Gives commutative operands a total, deterministic order.
-template <Numeric N>
-[[nodiscard]] auto sort_key(const Expr<N>& e) -> std::string {
-    using E = Expr<N>;
+[[nodiscard]] inline auto sort_key(const Expr& e) -> std::string {
+    using E = Expr;
     switch (e.op) {
-        case E::Op::Number:   return "n:" + format_number(e.value);
+        case E::Op::Number:   return "n:" + format_number(e.num);
         case E::Op::Variable: return "v:" + e.name;
         case E::Op::Neg:      return "(neg " + sort_key(*e.lhs) + ")";
         case E::Op::Add:      return "(add " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
@@ -54,9 +51,8 @@ template <Numeric N>
 }
 
 // Does the sub-tree mention any variable?
-template <Numeric N>
-[[nodiscard]] auto has_variable(const Expr<N>& e) -> bool {
-    using E = Expr<N>;
+[[nodiscard]] inline auto has_variable(const Expr& e) -> bool {
+    using E = Expr;
     switch (e.op) {
         case E::Op::Variable: return true;
         case E::Op::Number:   return false;
@@ -77,9 +73,8 @@ template <Numeric N>
 // Does the sub-tree contain a division? Div is the only singularity producer
 // in this language; the a - a -> 0 rule is restricted to division-free a so
 // it never erases an exclusion (e.g. (1/x) - (1/x) stays intact).
-template <Numeric N>
-[[nodiscard]] auto has_division(const Expr<N>& e) -> bool {
-    using E = Expr<N>;
+[[nodiscard]] inline auto has_division(const Expr& e) -> bool {
+    using E = Expr;
     switch (e.op) {
         case E::Op::Div:  return true;
         case E::Op::Neg:  return has_division(*e.lhs);
@@ -99,8 +94,7 @@ template <Numeric N>
 }
 
 // (group, key): variable-bearing operands sort before pure constants.
-template <Numeric N>
-[[nodiscard]] auto operand_order(const Expr<N>& e) -> std::pair<int, std::string> {
+[[nodiscard]] inline auto operand_order(const Expr& e) -> std::pair<int, std::string> {
     return {has_variable(e) ? 0 : 1, sort_key(e)};
 }
 
@@ -108,10 +102,9 @@ template <Numeric N>
 // each atomic operand. Only nested Add (resp. Mul) are flattened; any other
 // node (including the *other* commutative operator) is an atomic operand that
 // is canonicalized as a whole and kept.
-template <Numeric N>
-auto gather(std::unique_ptr<Expr<N>> node, bool is_add,
-            std::vector<std::unique_ptr<Expr<N>>>& out) -> void {
-    using E = Expr<N>;
+inline auto gather(std::unique_ptr<Expr> node, bool is_add,
+                   std::vector<std::unique_ptr<Expr>>& out) -> void {
+    using E = Expr;
     const auto target = is_add ? E::Op::Add : E::Op::Mul;
     if (node->op == target) {
         gather(std::move(node->lhs), is_add, out);
@@ -122,10 +115,9 @@ auto gather(std::unique_ptr<Expr<N>> node, bool is_add,
 }
 
 // Rebuild a left-associative chain from a non-empty, ordered operand list.
-template <Numeric N>
-[[nodiscard]] auto build_chain(std::vector<std::unique_ptr<Expr<N>>>& terms,
-                               bool is_add) -> std::unique_ptr<Expr<N>> {
-    using E = Expr<N>;
+[[nodiscard]] inline auto build_chain(std::vector<std::unique_ptr<Expr>>& terms,
+                                      bool is_add) -> std::unique_ptr<Expr> {
+    using E = Expr;
     auto acc = std::move(terms.front());
     for (std::size_t i = 1; i < terms.size(); ++i) {
         auto next = std::move(terms[i]);

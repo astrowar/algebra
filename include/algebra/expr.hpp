@@ -1,15 +1,16 @@
 #pragma once
-// ── Expression tree ────────────────────────────────────────────────────────────
-// Expr<N> is a move-only expression tree constrained by the Numeric concept:
-// leaves are Number / Variable; internal nodes are unary Neg, binary
-// Add/Sub/Mul/Div/Pow, or variadic Apply(name, args...).
+// ── Expression tree ───────────────────────────────────────────────────────────
+// Expr is a move-only expression tree. Numeric type is a property of each
+// Number leaf (NumValue: Int / Rational / Real), not of the tree — a single
+// tree may mix kinds (e.g. 1 + 3.14). Leaves are Number / Variable; internal
+// nodes are unary Neg, binary Add/Sub/Mul/Div/Pow, or variadic
+// Apply(name, args...).
 //
 
 #include <algebra/expr_core.hpp>
-#include <algebra/expr_eval.hpp>
-#include <algebra/expr_print.hpp>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -18,14 +19,13 @@
 
 namespace algebra {
 
-template <Numeric N>
 class Expr {
 public:
     enum class Op { Number, Variable, Neg, Add, Sub, Mul, Div, Pow, Apply };
 
-    N           value{};
-    std::string name;
-    Op          op    = Op::Number;
+    NumValue      num{};   // Number leaf
+    std::string   name;    // Variable / Apply
+    Op            op    = Op::Number;
     std::unique_ptr<Expr> lhs;
     std::unique_ptr<Expr> rhs;
     std::vector<std::unique_ptr<Expr>> args; // for Apply: function arguments
@@ -38,11 +38,21 @@ public:
 
     // ── Factories ──────────────────────────────────────────────────────────
 
-    [[nodiscard]] static auto number(N v) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto number(NumValue v) -> std::unique_ptr<Expr> {
         auto e = std::make_unique<Expr>();
-        e->op    = Op::Number;
-        e->value = std::move(v);
+        e->op = Op::Number;
+        e->num = std::move(v);
         return e;
+    }
+
+    [[nodiscard]] static auto number_int(std::int64_t v) -> std::unique_ptr<Expr> {
+        return number(NumValue{v});
+    }
+    [[nodiscard]] static auto number_rational(Rational v) -> std::unique_ptr<Expr> {
+        return number(NumValue{std::move(v)});
+    }
+    [[nodiscard]] static auto number_real(double v) -> std::unique_ptr<Expr> {
+        return number(NumValue{v});
     }
 
     [[nodiscard]] static auto variable(std::string_view n) -> std::unique_ptr<Expr> {
@@ -60,7 +70,7 @@ public:
     }
 
     [[nodiscard]] static auto add(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
-        auto e = std::make_unique<Expr>();
+        auto e     = std::make_unique<Expr>();
         e->op  = Op::Add;
         e->lhs = std::move(l);
         e->rhs = std::move(r);
@@ -68,7 +78,7 @@ public:
     }
 
     [[nodiscard]] static auto sub(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
-        auto e = std::make_unique<Expr>();
+        auto e     = std::make_unique<Expr>();
         e->op  = Op::Sub;
         e->lhs = std::move(l);
         e->rhs = std::move(r);
@@ -76,7 +86,7 @@ public:
     }
 
     [[nodiscard]] static auto mul(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
-        auto e = std::make_unique<Expr>();
+        auto e     = std::make_unique<Expr>();
         e->op  = Op::Mul;
         e->lhs = std::move(l);
         e->rhs = std::move(r);
@@ -84,7 +94,7 @@ public:
     }
 
     [[nodiscard]] static auto div(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
-        auto e = std::make_unique<Expr>();
+        auto e     = std::make_unique<Expr>();
         e->op  = Op::Div;
         e->lhs = std::move(l);
         e->rhs = std::move(r);
@@ -92,7 +102,7 @@ public:
     }
 
     [[nodiscard]] static auto pow(std::unique_ptr<Expr> base, std::unique_ptr<Expr> exp) -> std::unique_ptr<Expr> {
-        auto e = std::make_unique<Expr>();
+        auto e     = std::make_unique<Expr>();
         e->op  = Op::Pow;
         e->lhs = std::move(base);
         e->rhs = std::move(exp);
@@ -111,7 +121,10 @@ public:
 
     // ── Evaluation ─────────────────────────────────────────────────────────
 
-    [[nodiscard]] auto evaluate() const -> N {
+    // Evaluates the tree to a single promoted NumValue. Mathematical
+    // constants (pi, e) evaluate to Real values; transcendentals require a
+    // Real argument. Throws on unbound variables or domain errors.
+    [[nodiscard]] auto evaluate() const -> NumValue {
         return detail::evaluate_impl(*this);
     }
 
@@ -120,7 +133,7 @@ public:
     [[nodiscard]] auto clone() const -> std::unique_ptr<Expr> {
         auto e = std::make_unique<Expr>();
         e->op    = op;
-        e->value = value;
+        e->num   = num;
         e->name  = name;
         if (lhs) e->lhs = lhs->clone();
         if (rhs) e->rhs = rhs->clone();
@@ -136,8 +149,18 @@ public:
 
     // ── Structural helpers ─────────────────────────────────────────────────
 
-    [[nodiscard]] auto is_number(N v) const -> bool {
-        return op == Op::Number && value == v;
+    [[nodiscard]] auto is_number(const NumValue& v) const -> bool {
+        return op == Op::Number && num == v;
+    }
+
+    [[nodiscard]] auto is_zero() const -> bool {
+        return op == Op::Number && num == NumValue{std::int64_t{0}};
+    }
+    [[nodiscard]] auto is_one() const -> bool {
+        return op == Op::Number && num == NumValue{std::int64_t{1}};
+    }
+    [[nodiscard]] auto is_neg_one() const -> bool {
+        return op == Op::Number && num == NumValue{std::int64_t{-1}};
     }
 
     [[nodiscard]] auto is_var(std::string_view n) const -> bool {
@@ -169,3 +192,6 @@ public:
 };
 
 } // namespace algebra
+
+#include <algebra/expr_eval.hpp>
+#include <algebra/expr_print.hpp>

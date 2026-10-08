@@ -13,63 +13,53 @@
 #include <optional>
 #include <sstream>
 #include <string>
-#include <type_traits>
+#include <vector>
 
 namespace algebra {
 namespace detail {
 
-// Exact integer square root (perfect squares only); nullopt otherwise.
-template <Numeric N>
-auto sqrt_fold(N v) -> std::optional<N> {
-    if constexpr (std::same_as<N, int>) {
-        if (v < 0) return std::nullopt;
-        int r = static_cast<int>(std::sqrt(static_cast<double>(v)));
-        while (r * r < v) ++r;
-        while (r > 0 && r * r > v) --r;
-        if (r * r == v) return r;
-        return std::nullopt;
-    } else if constexpr (std::same_as<N, Rational>) {
-        if (v < Rational{0}) return std::nullopt;
-        auto num = v.numerator();
-        auto den = v.denominator();
-        auto isqrt = [](std::int64_t x) -> std::optional<std::int64_t> {
-            if (x < 0) return std::nullopt;
-            std::int64_t r = static_cast<std::int64_t>(std::sqrt(static_cast<double>(x)));
-            while (r * r < x) ++r;
-            while (r > 0 && r * r > x) --r;
-            if (r * r == x) return r;
-            return std::nullopt;
-        };
-        auto sn = isqrt(num);
-        auto sd = isqrt(den);
-        if (sn && sd) return Rational{*sn, *sd};
-        return std::nullopt;
-    } else {
-        if (v < N{0}) return std::nullopt;
-        return static_cast<N>(std::sqrt(static_cast<double>(v)));
+// Exact square-root folding (perfect squares for Int/Rational; std::sqrt for
+// Real); nullopt otherwise.
+[[nodiscard]] inline auto sqrt_fold(const NumValue& v) -> std::optional<NumValue> {
+    if (v.is_real()) {
+        if (v.d < 0) return std::nullopt;
+        return NumValue{std::sqrt(v.d)};
     }
+    if (v.is_rational()) {
+        if (v.q < Rational{0}) return std::nullopt;
+        auto sn = isqrt(v.q.numerator());
+        auto sd = isqrt(v.q.denominator());
+        if (sn && sd) return NumValue{Rational{*sn, *sd}};
+        return std::nullopt;
+    }
+    if (v.i < 0) return std::nullopt;
+    auto r = isqrt(v.i);
+    if (r) return NumValue{*r};
+    return std::nullopt;
 }
 
 // A single term in a flattened sum.
-template <Numeric N>
 struct Term {
-    std::unique_ptr<Expr<N>> expr;
+    std::unique_ptr<Expr> expr;
 };
 
 // ── Term analysis ─────────────────────────────────────────────────────────────
 
 // Degree of a single term (Number → 0, Variable → 1, Pow → exponent,
 // Mul → sum of operand degrees).
-template <Numeric N>
-int degree_of(const Expr<N>& t) {
-    using E = Expr<N>;
+inline int degree_of(const Expr& t) {
+    using E = Expr;
     switch (t.op) {
         case E::Op::Number:   return 0;
         case E::Op::Variable: return 1;
         case E::Op::Neg:      return degree_of(*t.lhs);
-        case E::Op::Pow:
-            if (t.rhs->op == E::Op::Number) return static_cast<int>(t.rhs->value);
+        case E::Op::Pow: {
+            if (t.rhs->op == E::Op::Number) {
+                auto e = t.rhs->num.as_int();
+                if (e) return static_cast<int>(*e);
+            }
             return 0;
+        }
         case E::Op::Mul:
             return degree_of(*t.lhs) + degree_of(*t.rhs);
         default: return 0;
@@ -77,11 +67,10 @@ int degree_of(const Expr<N>& t) {
 }
 
 // Render a number as a string (full precision for floating point).
-template <Numeric N>
-std::string to_key_str(const N& v) {
+inline std::string to_key_str(const NumValue& v) {
     std::ostringstream os;
-    if constexpr (std::is_floating_point_v<N>)
-        os.precision(std::numeric_limits<N>::max_digits10);
+    if (v.is_real())
+        os.precision(std::numeric_limits<double>::max_digits10);
     os << v;
     return os.str();
 }
@@ -90,19 +79,17 @@ std::string to_key_str(const N& v) {
 // "x:1|y:2" for x * y^2. Empty string for pure numbers. Non-monomial terms
 // (functions, powers of non-variables) key by full S-expression, so only
 // structurally identical terms combine.
-template <Numeric N>
-std::string skey(const Expr<N>& t);
+inline std::string skey(const Expr& t);
 
-template <Numeric N>
-std::string term_key(const Expr<N>& t) {
-    using E = Expr<N>;
+inline std::string term_key(const Expr& t) {
+    using E = Expr;
     switch (t.op) {
         case E::Op::Number:   return {};
         case E::Op::Variable: return t.name + ":1";
         case E::Op::Neg:      return term_key(*t.lhs);
         case E::Op::Pow:
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number)
-                return t.lhs->name + ":" + to_key_str(t.rhs->value);
+                return t.lhs->name + ":" + to_key_str(t.rhs->num);
             return "pow:" + skey(t);
         case E::Op::Mul: {
             std::string a = term_key(*t.lhs);
@@ -139,11 +126,10 @@ std::string term_key(const Expr<N>& t) {
 
 // Injective structural key (S-expression) for like-term matching of
 // non-monomial terms: like terms are exactly those with identical keys.
-template <Numeric N>
-std::string skey(const Expr<N>& t) {
-    using E = Expr<N>;
+inline std::string skey(const Expr& t) {
+    using E = Expr;
     switch (t.op) {
-        case E::Op::Number:   return "n" + to_key_str(t.value);
+        case E::Op::Number:   return "n" + to_key_str(t.num);
         case E::Op::Variable: return t.name;
         case E::Op::Neg:      return "-(" + skey(*t.lhs) + ")";
         case E::Op::Add:
@@ -166,19 +152,18 @@ std::string skey(const Expr<N>& t) {
 }
 
 // Extract numeric coefficient from a term (sign-aware).
-template <Numeric N>
-N term_coeff(const Expr<N>& t) {
-    using E = Expr<N>;
+inline NumValue term_coeff(const Expr& t) {
+    using E = Expr;
     switch (t.op) {
-        case E::Op::Number:   return t.value;
-        case E::Op::Variable: return N{1};
+        case E::Op::Number:   return t.num;
+        case E::Op::Variable: return NumValue{std::int64_t{1}};
         case E::Op::Neg:      return -term_coeff(*t.lhs);
-        case E::Op::Pow:      return N{1};
+        case E::Op::Pow:      return NumValue{std::int64_t{1}};
         case E::Op::Mul:
-            if (t.lhs->op == E::Op::Number) return t.lhs->value * term_coeff(*t.rhs);
-            if (t.rhs->op == E::Op::Number) return t.rhs->value * term_coeff(*t.lhs);
+            if (t.lhs->op == E::Op::Number) return t.lhs->num * term_coeff(*t.rhs);
+            if (t.rhs->op == E::Op::Number) return t.rhs->num * term_coeff(*t.lhs);
             return term_coeff(*t.lhs) * term_coeff(*t.rhs);
-        default: return N{1};
+        default: return NumValue{std::int64_t{1}};
     }
 }
 

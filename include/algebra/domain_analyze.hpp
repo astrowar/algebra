@@ -15,9 +15,9 @@
 namespace algebra {
 // ── Domain analysis ───────────────────────────────────────────────────────────
 
-[[nodiscard]] inline auto analyze_domain(const Expr<Rational>& e,
+[[nodiscard]] inline auto analyze_domain(const Expr& e,
                                          const FunctionRegistry& registry) -> DomainInfo {
-    using E = Expr<Rational>;
+    using E = Expr;
     switch (e.op) {
         case E::Op::Number:
         case E::Op::Variable:
@@ -83,11 +83,11 @@ namespace algebra {
                         break;
                     case ArgDomain::CosNonZero: {
                         for (const auto& a : e.args) {
-                            std::vector<std::unique_ptr<Expr<Rational>>> args;
+                            std::vector<std::unique_ptr<Expr>> args;
                             args.push_back(a->clone());
                             info.guards.emplace_back(
                                 GuardKind::NonZero,
-                                Expr<Rational>::apply("cos", std::move(args)));
+                                Expr::apply("cos", std::move(args)));
                         }
                         break;
                     }
@@ -100,9 +100,4 @@ namespace algebra {
     return {};
 }
 
-template <Numeric N>
-[[nodiscard]] auto analyze_domain(const Expr<N>& e,
-                                  const FunctionRegistry& registry) -> DomainInfo {
-    return analyze_domain(*coerce_to_rational(e), registry);
-}
 } // namespace algebra

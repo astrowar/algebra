@@ -1,6 +1,6 @@
 #pragma once
 // ── Equality engine — Phase 1 + 2 + 3 + 4 + 5 ───────────────────────────────
-// Context-aware equality query over Expr<N>.
+// Context-aware equality query over Expr.
 //
 // Implements the interface and the structural / canonical / polynomial /
 // rational / elementary tiers of the layered design

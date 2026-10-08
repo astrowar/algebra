@@ -9,12 +9,11 @@ namespace algebra {
 
 // ── Structural equality ───────────────────────────────────────────────────────
 
-template <Numeric N>
-[[nodiscard]] auto structurally_equal(const Expr<N>& a, const Expr<N>& b) -> bool {
-    using E = Expr<N>;
+[[nodiscard]] inline auto structurally_equal(const Expr& a, const Expr& b) -> bool {
+    using E = Expr;
     if (a.op != b.op) return false;
     switch (a.op) {
-        case E::Op::Number:   return a.value == b.value;
+        case E::Op::Number:   return a.num == b.num;
         case E::Op::Variable: return a.name == b.name;
         case E::Op::Neg:
             return a.lhs && b.lhs && structurally_equal(*a.lhs, *b.lhs);
@@ -48,28 +47,25 @@ template <Numeric N>
 //   pattern_vars = {"a"}
 //   → not matched (a would need to be both 3 and 4)
 
-template <Numeric N>
-using Bindings = std::map<std::string, std::shared_ptr<const Expr<N>>>;
+using Bindings = std::map<std::string, std::shared_ptr<const Expr>>;
 
-template <Numeric N>
 struct MatchResult {
     bool        matched  = false;
-    Bindings<N> bindings;
+    Bindings    bindings;
 };
 
-template <Numeric N>
-[[nodiscard]] auto match(
-    const Expr<N>& expr,
-    const Expr<N>& pattern,
+[[nodiscard]] inline auto match(
+    const Expr& expr,
+    const Expr& pattern,
     const std::set<std::string>& pattern_vars
-) -> MatchResult<N> {
-    using E = Expr<N>;
-    Bindings<N> binds;
+) -> MatchResult {
+    using E = Expr;
+    Bindings binds;
 
     auto rec = [&](auto&& self, const E& e, const E& p) -> bool {
         // Numbers must match exactly
         if (p.op == E::Op::Number)
-            return e.op == E::Op::Number && e.value == p.value;
+            return e.op == E::Op::Number && e.num == p.num;
 
         // Variables: metavariables bind, object variables match literally
         if (p.op == E::Op::Variable) {
@@ -105,7 +101,7 @@ template <Numeric N>
                self(self, *e.rhs, *p.rhs);
     };
 
-    MatchResult<N> result;
+    MatchResult result;
     result.matched = rec(rec, expr, pattern);
     if (result.matched)
         result.bindings = std::move(binds);
@@ -113,10 +109,9 @@ template <Numeric N>
 }
 
 // Convenience: boolean check without extracting bindings.
-template <Numeric N>
-[[nodiscard]] auto matches(
-    const Expr<N>& expr,
-    const Expr<N>& pattern,
+[[nodiscard]] inline auto matches(
+    const Expr& expr,
+    const Expr& pattern,
     const std::set<std::string>& pattern_vars
 ) -> bool {
     return match(expr, pattern, pattern_vars).matched;

@@ -8,34 +8,40 @@ they maintain.
 
 The library has two layers with a strict rule at the boundary:
 
-- **Manipulation layer** — generic over `Numeric N` (`int`, `Rational`,
-  `Real`): parse, simplify, expand, replace, canonicalize, match, derivative,
-  solve. Pure tree rewriting; no proof obligations.
-- **Proof layer** — `Expr<Rational>` only: domain analysis, polynomial/rational
-  extraction, sign provers, witness search, and the equality engine.
+- **Manipulation layer** — works on `Expr` trees with `NumValue` leaves
+  (mixing `Int`, `Rational`, `Real` in one tree): parse, simplify, expand,
+  replace, canonicalize, match, derivative, solve. Pure tree rewriting; no
+  proof obligations.
+- **Proof layer** — exact trees only (no `Real` leaves): domain analysis,
+  polynomial/rational extraction, sign provers, witness search, and the
+  equality engine.
 
 **The rule:** anything that contributes to an `Equal`/`NotEqual` verdict runs
-on exact `Rational` arithmetic. The equality engine coerces `Expr<N>` inputs to
-`Expr<Rational>` (`domain_coerce.hpp`) before any tier runs, and refuses
-entirely (diagnostic + `Unknown`) when the context is IEEE 754 (CT-03 gate) —
-reassociation is not semantics-preserving for floating point, so the exact
-tiers simply do not engage.
+on exact `Rational` arithmetic. The equality engine checks its inputs with
+`to_exact` (`domain_coerce.hpp`) before any exact tier runs and refuses
+entirely (diagnostic + `Unknown`) when the context is IEEE 754 **or** when a
+`Real` leaf is present (CT-03 gate) — reassociation is not
+semantics-preserving for floating point, and a `double` constant is a machine
+value, not an exact real, so the exact tiers simply do not engage.
 
 ## Core data structure
 
-`Expr<N>` (`expr_core.hpp`) is a **move-only** expression tree:
+`Expr` (`expr.hpp`) is a **move-only** expression tree:
 
-- Leaves: `Number` (a value of `N`) and `Variable` (a name).
+- Leaves: `Number` (holds a `NumValue`) and `Variable` (a name).
 - Binary ops: `Add`, `Sub`, `Mul`, `Div`, `Pow` (`lhs`/`rhs`).
 - Unary: `Neg` (`lhs`).
 - `Apply(name, args...)` — variadic function call (1+ args, positional).
 - `Sub` is first-class, never rewritten to `Add(a, Neg(b))` — rewriting it
   would erase the domain information carried by the original tree.
 
-`Numeric` (`expr_core.hpp`) requires: default-init, constructible from `int`,
-and the operators `- + * / < ==`. `Rational` (`numeric.hpp`) is a small
-self-contained `p/q` class (int64, reduced, `q > 0`), fully `constexpr`;
-`Real` is an alias for `double`.
+`NumValue` (`num_value.hpp`) is the per-leaf numeric value: `Int` (int64),
+`Rational` (exact p/q), or `Real` (double). Arithmetic promotes
+`Int < Rational < Real`; `Int / Int` stays `Int` when exact, otherwise
+promotes to `Rational` (no truncation); comparison is kind-agnostic.
+`Rational` (`rational_number.hpp`) is a small self-contained `p/q` class
+(int64, reduced, `q > 0`), fully `constexpr`. The tree is NOT templated on a
+numeric type — that is a leaf property, so `1 + 3.14` is one valid tree.
 
 ## Module map (dependency direction)
 
@@ -254,11 +260,11 @@ Handles function identities the polynomial/rational tiers cannot reach:
 - **Bounded normalizer** (`elementary_normalize`): repeats
   `simplify` + `context_rules_pass` until the canonical sort key is stable or
   the budgets (`max_rewrite_steps`, `max_ast_nodes`) run out.
-- **`try_elementary_tier`**: normalizes both sides (as `Expr<Rational>`);
-  structural equality → `Equal(ElementaryIdentity)`; otherwise the shared
-  grid witness search may still produce `NotEqual`; else `Unknown`.
-  Note the asymmetry that keeps it sound: rules can *prove* equality but
-  only a witness can *disprove* it.
+- **`try_elementary_tier`**: normalizes both sides (as exact trees via
+  `to_exact`); structural equality → `Equal(ElementaryIdentity)`; otherwise
+  the shared grid witness search may still produce `NotEqual`; else
+  `Unknown`. Note the asymmetry that keeps it sound: rules can *prove*
+  equality but only a witness can *disprove* it.
 
 ## Test architecture
 

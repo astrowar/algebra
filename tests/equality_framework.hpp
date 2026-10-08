@@ -15,13 +15,12 @@
 namespace test {
 
 // Parse both sides and run the query; report the result on pass/fail.
-template <algebra::Numeric N>
-auto expect(const char* label, algebra::EqualityStatus want, const char* a,
-            const char* b,
-            const algebra::EqualityContext& ctx = {},
-            const algebra::EqualityOptions& opts = {}) -> void {
-    auto ea = algebra::parse<N>(a);
-    auto eb = algebra::parse<N>(b);
+inline auto expect(const char* label, algebra::EqualityStatus want, const char* a,
+                   const char* b,
+                   const algebra::EqualityContext& ctx = {},
+                   const algebra::EqualityOptions& opts = {}) -> void {
+    auto ea = algebra::parse(a);
+    auto eb = algebra::parse(b);
     auto r = algebra::check_equality(*ea, *eb, ctx, opts);
     auto info = std::string(a) + " vs " + b + " → "
                 + std::string(algebra::to_string(r.status));
@@ -31,13 +30,12 @@ auto expect(const char* label, algebra::EqualityStatus want, const char* a,
 }
 
 // Like expect, but also pins the proof method (only for decisive results).
-template <algebra::Numeric N>
-auto expect_method(const char* label, algebra::ProofMethod want, const char* a,
-                   const char* b,
-                   const algebra::EqualityContext& ctx = {},
-                   const algebra::EqualityOptions& opts = {}) -> void {
-    auto ea = algebra::parse<N>(a);
-    auto eb = algebra::parse<N>(b);
+inline auto expect_method(const char* label, algebra::ProofMethod want,
+                          const char* a, const char* b,
+                          const algebra::EqualityContext& ctx = {},
+                          const algebra::EqualityOptions& opts = {}) -> void {
+    auto ea = algebra::parse(a);
+    auto eb = algebra::parse(b);
     auto r = algebra::check_equality(*ea, *eb, ctx, opts);
     auto info = std::string(a) + " vs " + b + " → "
                 + std::string(algebra::to_string(r.status));
@@ -47,12 +45,11 @@ auto expect_method(const char* label, algebra::ProofMethod want, const char* a,
 }
 
 // Run the query and return the full result (for witness/condition inspection).
-template <algebra::Numeric N>
-auto run(const char* a, const char* b,
-         const algebra::EqualityContext& ctx = {},
-         const algebra::EqualityOptions& opts = {}) -> algebra::EqualityResult<N> {
-    auto ea = algebra::parse<N>(a);
-    auto eb = algebra::parse<N>(b);
+inline auto run(const char* a, const char* b,
+                const algebra::EqualityContext& ctx = {},
+                const algebra::EqualityOptions& opts = {}) -> algebra::EqualityResult {
+    auto ea = algebra::parse(a);
+    auto eb = algebra::parse(b);
     return algebra::check_equality(*ea, *eb, ctx, opts);
 }
 

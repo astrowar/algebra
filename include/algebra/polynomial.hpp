@@ -24,13 +24,15 @@ namespace algebra {
 // Translate an expression into its exact coefficient map. Returns false when
 // the expression is outside the polynomial grammar or the coefficient
 // arithmetic would overflow (both mean: this tier is not applicable).
-[[nodiscard]] inline auto try_to_polynomial(const Expr<Rational>& e,
+[[nodiscard]] inline auto try_to_polynomial(const Expr& e,
                                             CoefficientMap& out) -> bool {
-    using E = Expr<Rational>;
+    using E = Expr;
     switch (e.op) {
         case E::Op::Number:
             out.clear();
-            if (e.value != Rational{0}) out.emplace(Monomial{}, e.value);
+            if (e.num.is_real()) return false;
+            if (e.num != NumValue{std::int64_t{0}})
+                out.emplace(Monomial{}, e.num.to_rational());
             return true;
         case E::Op::Variable:
             out = {{Monomial{{e.name, 1}}, Rational{1}}};

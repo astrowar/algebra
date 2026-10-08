@@ -8,10 +8,8 @@
 #include <algebra/matching.hpp>
 #include <algebra/parser.hpp>
 
-#include <cmath>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -42,17 +40,16 @@ namespace detail {
 //   5. a * var                  → (a, 1)
 //   6. -(a * var^n) / -var^n    → (-a, n)  [Neg wrapper]
 
-template <Numeric N>
 struct TermInfo {
-    N   coeff{};
-    int degree = 0;
+    NumValue coeff{};
+    int      degree = 0;
 };
 
 // Extract the numeric value from a binding that should be a Number node.
-template <Numeric N>
-[[nodiscard]] auto binding_as_number(const std::shared_ptr<const Expr<N>>& e) -> std::optional<N> {
+[[nodiscard]] inline auto binding_as_number(const std::shared_ptr<const Expr>& e)
+    -> std::optional<NumValue> {
     if (!e) return std::nullopt;
-    if (e->op == Expr<N>::Op::Number) return e->value;
+    if (e->op == Expr::Op::Number) return e->num;
     return std::nullopt;
 }
 
@@ -64,10 +61,9 @@ template <Numeric N>
 //   4. x      → degree 1, coeff 1
 //   5. a      → degree 0, coeff a
 
-template <Numeric N>
-[[nodiscard]] auto classify_term(const Expr<N>& term, std::string_view var)
-    -> std::optional<TermInfo<N>> {
-    using E = Expr<N>;
+[[nodiscard]] inline auto classify_term(const Expr& term, std::string_view var)
+    -> std::optional<TermInfo> {
+    using E = Expr;
     const std::string v{var};   // pattern strings below need std::string
 
     // Handle Neg wrapper
@@ -78,59 +74,62 @@ template <Numeric N>
         negated = true;
     }
 
-    auto apply_sign = [&](N c) -> N { return negated ? -c : c; };
+    auto apply_sign = [&](NumValue c) { return negated ? -c : c; };
 
     // Pattern 1: a * x^n  (explicit coefficient + power ≥ 2)
     {
-        auto pat = parse<N>(v + "^n"); // x^n
+        auto pat = parse(v + "^n"); // x^n
         auto pat_mul = E::mul(E::variable("a"), std::move(pat));
         auto res = match(*target, *pat_mul, {"a", "n"});
         if (res.matched) {
-            auto a = binding_as_number<N>(res.bindings["a"]);
-            auto n = binding_as_number<N>(res.bindings["n"]);
-            if (a && n && static_cast<int>(*n) >= 2)
-                return TermInfo<N>{apply_sign(*a), static_cast<int>(*n)};
+            auto a = binding_as_number(res.bindings.at("a"));
+            auto n = binding_as_number(res.bindings.at("n"));
+            if (a && n) {
+                if (auto ni = n->as_int())
+                    if (*ni >= 2) return TermInfo{apply_sign(*a), static_cast<int>(*ni)};
+            }
         }
     }
 
     // Pattern 2: x^n  (implicit coefficient 1, power ≥ 2)
     {
-        auto pat = parse<N>(v + "^n");
+        auto pat = parse(v + "^n");
         auto res = match(*target, *pat, {"n"});
         if (res.matched) {
-            auto n = binding_as_number<N>(res.bindings["n"]);
-            if (n && static_cast<int>(*n) >= 2)
-                return TermInfo<N>{apply_sign(N{1}), static_cast<int>(*n)};
+            auto n = binding_as_number(res.bindings.at("n"));
+            if (n) {
+                if (auto ni = n->as_int())
+                    if (*ni >= 2) return TermInfo{apply_sign(NumValue{std::int64_t{1}}), static_cast<int>(*ni)};
+            }
         }
     }
 
     // Pattern 3: a * x  (linear with explicit coefficient)
     {
-        auto pat = parse<N>("a*" + v);
+        auto pat = parse("a*" + v);
         auto res = match(*target, *pat, {"a"});
         if (res.matched) {
-            auto a = binding_as_number<N>(res.bindings["a"]);
+            auto a = binding_as_number(res.bindings.at("a"));
             if (a)
-                return TermInfo<N>{apply_sign(*a), 1};
+                return TermInfo{apply_sign(*a), 1};
         }
     }
 
     // Pattern 4: x  (bare variable, coeff=1, degree=1)
     if (target->op == E::Op::Variable && target->name == var)
-        return TermInfo<N>{apply_sign(N{1}), 1};
+        return TermInfo{apply_sign(NumValue{std::int64_t{1}}), 1};
 
     // Pattern 5: a  (constant)
     if (target->op == E::Op::Number)
-        return TermInfo<N>{apply_sign(target->value), 0};
+        return TermInfo{apply_sign(target->num), 0};
 
     return std::nullopt;
 }
 
 // Walk the Add tree (any associativity) and extract all (coeff, degree) pairs.
-template <Numeric N>
-auto walk_add_tree(const Expr<N>& node, std::string_view var,
-                   std::vector<TermInfo<N>>& out) -> bool {
-    using E = Expr<N>;
+inline auto walk_add_tree(const Expr& node, std::string_view var,
+                          std::vector<TermInfo>& out) -> bool {
+    using E = Expr;
     if (node.op == E::Op::Add) {
         if (!walk_add_tree(*node.lhs, var, out)) return false;
         if (!walk_add_tree(*node.rhs, var, out)) return false;

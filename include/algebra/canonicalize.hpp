@@ -38,9 +38,9 @@
 namespace algebra {
 
 // Rewrite an expression into its canonical form (see file header for contract).
-template <Numeric N>
-[[nodiscard]] auto canonicalize(std::unique_ptr<Expr<N>> node) -> std::unique_ptr<Expr<N>> {
-    using E = Expr<N>;
+[[nodiscard]] inline auto canonicalize(std::unique_ptr<Expr> node) -> std::unique_ptr<Expr> {
+    using E = Expr;
+    using NV = NumValue;
 
     switch (node->op) {
         case E::Op::Number:
@@ -70,7 +70,7 @@ template <Numeric N>
             for (auto& t : terms) {
                 if (detail::is_identity(is_add, *t)) continue;
                 if (!is_add && t->op == E::Op::Neg && t->lhs
-                    && t->lhs->op == E::Op::Number && t->lhs->value == N{1}) {
+                    && t->lhs->op == E::Op::Number && t->lhs->num == NV{std::int64_t{1}}) {
                     negative = !negative;
                     continue;
                 }
@@ -78,7 +78,7 @@ template <Numeric N>
             }
 
             if (kept.empty()) {
-                auto id = E::number(detail::identity_value<N>(is_add));
+                auto id = E::number(detail::identity_value(is_add));
                 return negative ? E::neg(std::move(id)) : std::move(id);
             }
 
@@ -108,9 +108,9 @@ template <Numeric N>
             // a - a → 0 — universal where defined; restricted to division-free
             // a so no exclusion is erased ((1/x)-(1/x) stays intact, DOM-02).
             if (detail::sort_key(*l) == detail::sort_key(*r) && !detail::has_division(*l))
-                return E::number(N{0});
+                return E::number(NV{std::int64_t{0}});
             // 0 - x → -x (same domain on both sides).
-            if (l->op == E::Op::Number && l->value == N{0}) {
+            if (l->op == E::Op::Number && l->num == NV{std::int64_t{0}}) {
                 if (r->op == E::Op::Neg) return std::move(r->lhs);  // 0 - -x → x
                 return E::neg(std::move(r));
             }

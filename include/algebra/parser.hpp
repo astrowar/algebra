@@ -1,6 +1,6 @@
 #pragma once
 // ── Parser ─────────────────────────────────────────────────────────────────────
-// Recursive-descent parser for Expr<N>.
+// Recursive-descent parser for Expr.
 //
 // Grammar:
 //   expr    = term  (('+' | '-') term)*
@@ -11,21 +11,20 @@
 // Precedence: ! > ^ > unary '-' > * / > + -
 //   i.e. -x^2 parses as -(x^2), not (-x)^2.
 //
+// Numeric literals: an all-digit literal is an Int leaf (int64, range-checked:
+// an out-of-range literal is a parse error, never a silent wrap). A literal
+// with a fractional part or exponent is a Real leaf (double). The tree has no
+// numeric type — both kinds coexist freely (1 + 3.14).
+//
 // Call vs. product: a name immediately followed by '(' is a function call
 // Apply(name, ...) UNLESS the name is in the variable set (default x,y,z,w,
 // a,b,c), in which case it is a variable and the '(' starts implicit
 // multiplication — so x(y+1) = x*(y+1). The variable set is an optional
 // argument to parse() (see default_variable_names).
-//
-// Integer literals must fit N's exact range (int: 32-bit, Rational: 64-bit):
-// an out-of-range literal is a parse error, never a silent wrap.
 
 #include <algebra/expr.hpp>
-#include <algebra/parser_detail.hpp>
 
 #include <cctype>
-#include <cmath>
-#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <memory>
@@ -33,10 +32,17 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <vector>
 
 namespace algebra {
+
+struct Parser;   // defined below; bodies in <algebra/parser_detail.hpp>
+
+namespace detail {
+// One primary token (see the grammar above). Defined in parser_detail.hpp,
+// pulled in at the bottom of this header (after Parser is complete).
+[[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr>;
+} // namespace detail
 
 // ── Name disambiguation ───────────────────────────────────────────────────────
 // Names treated as variables when deciding whether `name(` is a function call
@@ -47,7 +53,6 @@ namespace algebra {
     return v;
 }
 
-template <Numeric N>
 struct Parser {
     std::string_view   s;
     std::size_t        pos = 0;
@@ -64,64 +69,64 @@ struct Parser {
         while (!eof() && s[pos] == ' ') ++pos;
     }
 
-    auto primary() -> std::unique_ptr<Expr<N>> {
+    auto primary() -> std::unique_ptr<Expr> {
         return detail::parse_primary(*this);
     }
 
-    auto power() -> std::unique_ptr<Expr<N>> {
+    auto power() -> std::unique_ptr<Expr> {
         auto base = primary();
         skip_space();
         if (peek() == '^') {
             ++pos;
             auto exp = unary();
-            return Expr<N>::pow(std::move(base), std::move(exp));
+            return Expr::pow(std::move(base), std::move(exp));
         }
         return base;
     }
 
     // Unary minus binds tighter than * / but looser than ^.
-    auto unary() -> std::unique_ptr<Expr<N>> {
+    auto unary() -> std::unique_ptr<Expr> {
         skip_space();
         if (peek() == '-') {
             ++pos;
-            return Expr<N>::neg(unary());
+            return Expr::neg(unary());
         }
         return power();
     }
 
-    auto term() -> std::unique_ptr<Expr<N>> {
+    auto term() -> std::unique_ptr<Expr> {
         auto left = unary();
         while (true) {
             skip_space();
             char c = peek();
             if (c == '*') {
                 ++pos;
-                left = Expr<N>::mul(std::move(left), unary());
+                left = Expr::mul(std::move(left), unary());
             } else if (c == '/') {
                 ++pos;
-                left = Expr<N>::div(std::move(left), unary());
+                left = Expr::div(std::move(left), unary());
             } else if (std::isalpha(static_cast<unsigned char>(c)) ||
                        std::isdigit(static_cast<unsigned char>(c)) ||
                        c == '(') {
                 // Implicit multiplication: 2x, (x+1)(x-1). A bare `name(` is a
                 // function call (handled in primary()), so it never gets here.
-                left = Expr<N>::mul(std::move(left), unary());
+                left = Expr::mul(std::move(left), unary());
             } else {
                 return left;
             }
         }
     }
 
-    [[nodiscard]] auto expr() -> std::unique_ptr<Expr<N>> {
+    [[nodiscard]] auto expr() -> std::unique_ptr<Expr> {
         auto left = term();
         while (true) {
             skip_space();
             if (peek() == '+') {
                 ++pos;
-                left = Expr<N>::add(std::move(left), term());
+                left = Expr::add(std::move(left), term());
             } else if (peek() == '-') {
                 ++pos;
-                left = Expr<N>::sub(std::move(left), term());
+                left = Expr::sub(std::move(left), term());
             } else {
                 return left;
             }
@@ -131,11 +136,10 @@ struct Parser {
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
-template <Numeric N>
-[[nodiscard]] auto parse(std::string_view s,
-                         std::set<std::string> variables = default_variable_names())
-    -> std::unique_ptr<Expr<N>> {
-    Parser<N> p{s, std::move(variables)};
+[[nodiscard]] inline auto parse(std::string_view s,
+                                std::set<std::string> variables = default_variable_names())
+    -> std::unique_ptr<Expr> {
+    Parser p{s, std::move(variables)};
     auto result = p.expr();
     p.skip_space();
     if (!p.eof())
@@ -144,3 +148,5 @@ template <Numeric N>
 }
 
 } // namespace algebra
+
+#include <algebra/parser_detail.hpp>

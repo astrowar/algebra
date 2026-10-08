@@ -38,9 +38,9 @@ namespace detail {
     return true;
 }
 
-inline auto collect_symbols(const Expr<Rational>& e,
+inline auto collect_symbols(const Expr& e,
                             std::set<std::string>& out) -> void {
-    using E = Expr<Rational>;
+    using E = Expr;
     switch (e.op) {
         case E::Op::Number:   break;
         case E::Op::Variable: out.insert(e.name); break;

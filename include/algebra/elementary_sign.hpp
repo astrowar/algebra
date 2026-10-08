@@ -17,11 +17,11 @@ namespace algebra {
 
 namespace detail {
 
-[[nodiscard]] inline auto sign_of(const Expr<Rational>& e,
+[[nodiscard]] inline auto sign_of(const Expr& e,
                                   const EqualityContext& ctx, int depth = 8)
     -> unsigned {
     constexpr unsigned NEG = 1u, ZERO = 2u, POS = 4u, ALL = 7u;
-    using E = Expr<Rational>;
+    using E = Expr;
 
     // 1. Exact constant value.
     if (auto c = try_eval(e, {})) {
@@ -102,18 +102,18 @@ namespace detail {
     }
 }
 
-[[nodiscard]] inline auto prove_positive(const Expr<Rational>& e,
+[[nodiscard]] inline auto prove_positive(const Expr& e,
                                          const EqualityContext& ctx) -> bool {
     return sign_of(e, ctx) == 4u;
 }
 
-[[nodiscard]] inline auto prove_nonnegative(const Expr<Rational>& e,
+[[nodiscard]] inline auto prove_nonnegative(const Expr& e,
                                             const EqualityContext& ctx) -> bool {
     const unsigned s = sign_of(e, ctx);
     return s == 2u || s == 4u || s == 6u;
 }
 
-[[nodiscard]] inline auto prove_nonpositive(const Expr<Rational>& e,
+[[nodiscard]] inline auto prove_nonpositive(const Expr& e,
                                             const EqualityContext& ctx) -> bool {
     const unsigned s = sign_of(e, ctx);
     return s == 2u || s == 1u || s == 3u;

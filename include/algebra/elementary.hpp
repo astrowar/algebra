@@ -6,7 +6,7 @@
 // Rewrite tier is enabled (wired in equality_rational_tier.hpp). Everything
 // runs on the exact rational trees coerced from the original N; the reported
 // data (status, method, domain conditions, rational witness) is N-independent,
-// so no conversion back to Expr<N> is needed.
+// so no conversion back to Expr is needed.
 //
 //   value identity  elementary_normalize (simplify + context rules to a
 //                   bounded fixed point) makes both sides structurally equal

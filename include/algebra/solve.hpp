@@ -5,6 +5,7 @@
 #include <algebra/solve_solvers.hpp>  // per-degree solvers (linear/quadratic/higher)
 
 #include <algorithm>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
@@ -27,7 +28,7 @@ namespace algebra {
 //   5. Solve by degree:
 //        - Degree 0: trivial
 //        - Degree 1: linear formula
-//        - Degree 2: quadratic formula (exact for int/Rational)
+//        - Degree 2: quadratic formula (exact for Int/Rational, double for Real)
 //        - Degree ≥ 3: rational root theorem + synthetic division
 //
 // SolveResult, term-classification and the per-degree solvers live in
@@ -36,30 +37,30 @@ namespace algebra {
 // ── Coefficient vector construction ──────────────────────────────────────────
 
 // Returns [a_0, a_1, ..., a_n] where a_i is the coefficient of x^i.
-template <Numeric N>
-[[nodiscard]] auto polynomial_coefficients(std::unique_ptr<Expr<N>> expr,
-                                            std::string_view var) -> std::vector<N> {
+[[nodiscard]] inline auto polynomial_coefficients(std::unique_ptr<Expr> expr,
+                                                  std::string_view var)
+    -> std::vector<NumValue> {
     auto simplified = simplify(std::move(expr));
 
     // Trivial: single number
-    std::vector<detail::TermInfo<N>> terms;
-    if (simplified->op == Expr<N>::Op::Number) {
-        terms.push_back({simplified->value, 0});
+    std::vector<detail::TermInfo> terms;
+    if (simplified->op == Expr::Op::Number) {
+        terms.push_back({simplified->num, 0});
     } else {
         if (!detail::walk_add_tree(*simplified, var, terms))
             throw std::runtime_error{"solve: cannot parse expression as univariate polynomial"};
     }
 
-    if (terms.empty()) return {N{0}};
+    if (terms.empty()) return {NumValue{std::int64_t{0}}};
 
     int max_deg = 0;
     for (auto& t : terms) max_deg = std::max(max_deg, t.degree);
 
-    std::vector<N> coeffs(max_deg + 1, N{0});
+    std::vector<NumValue> coeffs(max_deg + 1, NumValue{std::int64_t{0}});
     for (auto& t : terms) coeffs[t.degree] += t.coeff;
 
     // Trim leading zeros
-    while (coeffs.size() > 1 && coeffs.back() == N{0})
+    while (coeffs.size() > 1 && coeffs.back() == NumValue{std::int64_t{0}})
         coeffs.pop_back();
     return coeffs;
 }
@@ -67,18 +68,18 @@ template <Numeric N>
 // ── Main entry point ──────────────────────────────────────────────────────────
 
 // Solve expr = 0 for `var`.
-template <Numeric N>
-[[nodiscard]] auto solve(std::unique_ptr<Expr<N>> expr, std::string_view var) -> SolveResult {
+[[nodiscard]] inline auto solve(std::unique_ptr<Expr> expr, std::string_view var)
+    -> SolveResult {
     auto simplified = simplify(std::move(expr));
 
     // Trivial constant
-    if (simplified->op == Expr<N>::Op::Number) {
-        if (simplified->value == N{0})
+    if (simplified->op == Expr::Op::Number) {
+        if (simplified->num == NumValue{std::int64_t{0}})
             return {true, {"all x"}, "identity"};
         return {true, {"no solution"}, "constant"};
     }
 
-    auto coeffs = polynomial_coefficients<N>(simplified->clone(), var);
+    auto coeffs = polynomial_coefficients(simplified->clone(), var);
     int degree = static_cast<int>(coeffs.size()) - 1;
 
     if (degree == 0)
@@ -92,11 +93,11 @@ template <Numeric N>
 
 // ── Verify a root by substitution (uses replace + evaluate) ──────────────────
 
-template <Numeric N>
-[[nodiscard]] auto verify_root(const Expr<N>& expr, std::string_view var, N value) -> bool {
+[[nodiscard]] inline auto verify_root(const Expr& expr, std::string_view var,
+                                      NumValue value) -> bool {
     auto clone = expr.clone();
-    auto substituted = replace(std::move(clone), var, Expr<N>::number(value));
-    return substituted->evaluate() == N{0};
+    auto substituted = replace(std::move(clone), var, Expr::number(value));
+    return substituted->evaluate() == NumValue{std::int64_t{0}};
 }
 
 } // namespace algebra

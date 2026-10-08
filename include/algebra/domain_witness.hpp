@@ -28,9 +28,9 @@ namespace algebra {
 
     // Symbols involved.
     std::set<std::string> syms;
-    std::function<void(const Expr<Rational>&)> collect =
-        [&](const Expr<Rational>& e) {
-        using E = Expr<Rational>;
+    std::function<void(const Expr&)> collect =
+        [&](const Expr& e) {
+        using E = Expr;
         switch (e.op) {
             case E::Op::Variable: syms.insert(e.name); break;
             case E::Op::Neg:      collect(*e.lhs); break;
