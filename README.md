@@ -22,7 +22,7 @@ the tree: a single expression may mix kinds (e.g. `1 + 3.14`).
 | Manipulations | `simplify`, `expand`, `replace`, `canonicalize` |
 | Pattern matching | `match()` with metavariable bindings, `structurally_equal()` |
 | Like-term matching | Canonical sorted key (`"x:1\|y:2"`) for multi-variable monomials |
-| Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers; exact tiers gated off Real leaves (IEEE-754) |
+| Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers; exact tiers gated off Real leaves (IEEE-754). Phase 6: stable `UnknownReason` codes, one shared resource budget per request, human-readable explanations, bounded deterministic traces, replayable certificates, and an independent verifier (`verify_result`) that re-derives every certificate from the original query |
 
 ### Numeric types (`NumValue`)
 
@@ -125,12 +125,16 @@ include/algebra/
 │       └── rational_witness       grid counterexample search
 │
 ├── Equality engine
-│   ├── equality.hpp (U)           entry point, Phases 1–5
-│   │   ├── equality_types         context, options, result types (§1–§3)
+│   ├── equality.hpp (U)           entry point, Phases 1–6
+│   │   ├── equality_types         context, options, result + evidence
+│   │   │                          types (§1–§3, §3b traces/certificates)
 │   │   ├── equality_detail        context helpers, guard logic (§4)
+│   │   ├── resource_budget        shared per-request budget + usage (6A)
 │   │   ├── equality_poly_tier     polynomial tier (Phase 3)
 │   │   ├── equality_rational_tier rational tier (Phase 4)
-│   │   └── equality_check         check_equality pipeline (§5)
+│   │   ├── equality_check         check_equality pipeline (§5)
+│   │   ├── proof_recorder         detailed proof recorder (6C, internal)
+│   │   └── proof_verify           independent certificate checker (6D)
 │   └── elementary.hpp (U)         elementary functions tier (Phase 5)
 │       ├── elementary_sign        context-aware sign provers (bitmask)
 │       ├── elementary_rules       context rules + bounded normalize
@@ -476,6 +480,51 @@ Proof tiers (upper bounds — capping a tier can turn a provable case into
   guard implications the constraint grammar cannot yet express (e.g.
   `{x ≠ 0, y ≠ 0}` vs `{xy ≠ 0}`, or `x = 1`) remain undecided.
 
+### Evidence and verification (Phase 6)
+
+Every result carries a stable machine-readable `UnknownReason` (when
+`Unknown`), always-populated `ResourceUsage` accounting (one **shared**
+budget per request — `max_search_states` is drawn by every witness search,
+`max_rewrite_steps`/`max_ast_nodes` by all normalizations), and a
+human-readable `EqualityExplanation` rendered by `explain()`. Two optional
+evidence artifacts follow the `EvidenceMode`:
+
+| Mode | Carries |
+| --- | --- |
+| `Off` | verdict + explanation only |
+| `Summary` (default) | + a versioned, replayable `Certificate` for decisive verdicts |
+| `Detailed` | + an ordered `Trace` of the pipeline's events (bounded by `max_trace_events`) |
+
+```cpp
+#include <algebra/equality.hpp>
+using namespace algebra;
+
+auto a = parse("(x^2-1)/(x-1)");
+auto b = parse("x+1");
+auto r = check_equality(*a, *b);            // NotEqual, witness {x -> 1}
+std::cout << explain(r);                    // human-readable block
+
+// Independent verification: re-derive the certificate's evidence from the
+// ORIGINAL query, under the context/options that produced the result.
+auto rep = verify_result(r, *a, *b);        // rep.status == VerifyStatus::Verified
+
+// Trace the reasoning (deterministic, budget-bounded, verdict-independent):
+EqualityOptions det;
+det.evidence_mode = EvidenceMode::Detailed;
+auto r2 = check_equality(*a, *b, {}, det);
+std::cout << render_trace(r2.trace);        // numbered steps, [decisive] markers
+```
+
+The verifier (`verify_certificate` / `verify_result`) is an independent
+trust boundary: it re-derives all evidence (structural comparison, the
+canonicalizer, exact re-extraction, exact witness re-evaluation) under the
+caller-supplied context and policy, and never re-runs the decision pipeline.
+Three outcomes, never merged: `Verified` (evidence re-derives and supports
+the claim), `Rejected` (tampered evidence, wrong query, context/policy
+violation, method-tag mismatch), `Unsupported` (unknown schema/semantics
+version, or the evidence kind has no checker yet — elementary rewrites are
+honestly `Unsupported`, never `Verified`).
+
 ## Benchmark
 
 The test suite includes a **30-case aggressive structural matching benchmark**
@@ -497,7 +546,7 @@ per-concern section files:
 | Binary | Contents |
 | --- | --- |
 | `algebra_tests` (expression) | 17 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM) |
-| `algebra_equality_tests` | 113 checks labeled EQ (engine), CT (context & tier), PL (policy), RF (rational functions), RP (rational proofs) — including Phase 5 elementary-rewrite cases |
+| `algebra_equality_tests` | 378 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
 
 ## Build
 
@@ -517,7 +566,7 @@ tests use `assert()`, which a Release build silently disables.
 ## Roadmap
 
 - Equality engine (design: `Algebra_Equality_Engine_Design.md`,
-  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–5 done** — tri-state
+  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–6 done** — tri-state
   `check_equality` with context validation, structural + canonical tiers,
   IEEE 754 gating, domain analysis (original-domain guards, rich context
   assumptions, verified rational **domain witnesses** under SameDomain),
@@ -529,11 +578,17 @@ tests use `assert()`, which a Release build silently disables.
   a zero cross product proving value identity, common-domain `Equal` with
   conditions (RF-01/02/03), verified value witnesses for `NotEqual`
   (RF-13/14/16), and spec-labeled `Unknown`s where guard implication is not
-  yet provable (RF-04/16/17); and the **elementary rewrite tier** (Phase 5,
+  yet provable (RF-04/16/17); the **elementary rewrite tier** (Phase 5,
   `Phase_5_Elementary_Functions_and_Derivatives.md`): context sign provers,
   sign-justified function rules, a bounded normalizer, and grid value
-  witnesses for elementary `NotEqual`.
-  Remaining phase: proof traces & budgets (6).
+  witnesses for elementary `NotEqual`; and **Phase 6**
+  (`Phase_6_Proof_Traces_and_Resource_Budgets.md`,
+  `Phase_6_Adversarial_Proof_Test_Specification.md`): stable `UnknownReason`
+  codes and one shared resource budget per request (6A), human-readable
+  explanations (6B), bounded deterministic traces (6C), replayable certificates
+  plus an independent verifier that re-derives every claim under the
+  caller-supplied context and policy (6D), and resource-robustness guarantees
+  (6E) — accepted by the 165-check adversarial suite.
 - `canonicalize` now gives AC structural standardization for `Add`/`Mul`; remaining:
   AC-*matching* (in the matcher).
 - Factor / partial-fraction decomposition.

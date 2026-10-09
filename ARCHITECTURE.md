@@ -53,6 +53,9 @@ L2  parser ─ matching ─ rewrite_common ─ canonicalize
 L3  simplify ─ expand ─ replace        (manipulation umbrella)
 L4  elementary (sign → rules → tier)   [depends on simplify, canonicalize, domain]
 L5  equality (types → detail → poly/rational/elementary tiers → check)
+    resource_budget (shared per-request budget, 6A) + proof_recorder (6C)
+    feed the witness searches and tiers
+L6  proof_verify (independent certificate checker — 6D)
 ```
 
 Arrows point "depends on". L5 is the only consumer of L4's tier; user code
@@ -168,6 +171,16 @@ The engine is the reason the library exists. Invariants, in priority order:
    the function registry are validated up front (`context.validate()`,
    PL-04); a contradictory context returns `Unknown` immediately — it proves
    nothing, not even structural identity.
+4. **Independent verification.** `proof_verify.hpp` re-derives a
+   certificate's evidence from the *original* query using only a small
+   trusted base (structural comparison, the canonicalizer, exact
+   re-extraction, exact rational re-evaluation) under the caller-supplied
+   context and policy — it never re-runs the decision pipeline. Binding
+   guarantees: the method tag must match the evidence kind; an `Equal` claim
+   is re-checked for domain soundness under the supplied policy (re-derived
+   with the supplied function registry); a domain witness is accepted only
+   under `SameDomain`; and an unknown schema/semantics version is `Unsupported`.
+   Three outcomes, never merged: `Verified` / `Rejected` / `Unsupported`.
 
 ### The pipeline (`equality_check.hpp`, §5)
 
@@ -266,6 +279,36 @@ Handles function identities the polynomial/rational tiers cannot reach:
   `Unknown`. Note the asymmetry that keeps it sound: rules can *prove*
   equality but only a witness can *disprove* it.
 
+### Phase 6 — budgets, evidence, and independent verification
+
+Four additions to the pipeline, each keeping the verdict logic untouched:
+
+- **One shared budget per request** (`resource_budget.hpp`, 6A). A single
+  `ResourceBudget` is constructed at the top of `check_equality` and passed
+  by reference to every witness search and rewrite. All searches draw the
+  same `max_search_states`; all normalizations share
+  `max_rewrite_steps`/`max_ast_nodes`. A refused charge is *incompleteness* —
+  it stops the search and is noted in the diagnostic, never read as a
+  mathematical claim. `max_recursion_depth` is a preflight gate (6E) checked
+  before any recursion, so depth blowups degrade to `Unknown(ResourceLimit)`
+  rather than overflowing the stack.
+- **The evidence recorder** (`proof_recorder.hpp`, 6C, internal). Enabled
+  only in `Detailed` mode (off/summary pay nothing). The explanation is
+  produced at the decision site (6B); detailed `TraceEvents` capture interned
+  printed snapshots of the expressions the pipeline actually touched, bounded
+  by `max_trace_events` (truncation marks the trace, never the verdict).
+  Trace-mode independence (MT-20): recording never changes the verdict.
+- **Certificates + independent checker** (`proof_verify.hpp`, 6D, public). A
+  versioned `Certificate` (`kCertificateSchemaVersion`,
+  `kMathSemanticsVersion`) captures the evidence for a decisive verdict.
+  `verify_certificate` / `verify_result` replay it with the trusted base only
+  (structural comparison, the canonicalizer, exact re-extraction, exact
+  rational re-evaluation) under the caller-supplied context and policy, and
+  never re-runs the pipeline. The three-way `VerifyStatus`
+  (`Verified`/`Rejected`/`Unsupported`) is never merged; an
+  `ElementaryRewrite` certificate has no checker yet and is honestly
+  `Unsupported`, never `Verified`.
+
 ## Test architecture
 
 ```
@@ -277,14 +320,15 @@ tests/
 ├── expression_{tree,evaluate,simplify,expand,match,derivative,factorial,
 │              numeric,solve,canonicalize}_tests.cpp   (10 section files)
 ├── expression_tests.cpp       driver (runs all sections; main)
-├── equality_{structural,canonical,policy,domain,polynomial,rational}_tests.cpp
-│                              (6 section files)
+├── equality_{structural,canonical,polynomial,domain,rational,policy,budget,
+│              explain,trace,certificate,robustness}_tests.cpp   (11 section files)
+├── equality_adversarial_{ps,ct,cw,cp,bg,ns,mt,rm}_tests.cpp     (8 adversarial
+│                              files; shared harness equality_adversarial.hpp)
 └── equality_tests.cpp         driver (main)
 ```
 
-Convention: one file per concern, each exposing a `run_*_tests()` invoked by
-the driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP/SF/DF/EF)
-so failures map back to the design docs at the repo root. Regression
-baselines used during refactors: the expression suite output is a stable
-218-line block (byte-diffed), the equality suite prints exactly 113 `  ok:`
-lines.
+Convention: one file per concern, each exposing a `run_*()` invoked by the
+driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP) so failures
+map back to the design docs at the repo root. Regression baselines used
+during refactors: the expression suite output is a stable 218-line block
+(byte-diffed), the equality suite prints exactly 378 `  ok:` lines.
