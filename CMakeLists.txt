@@ -41,7 +41,19 @@ add_executable(algebra_equality_tests
     tests/equality_domain_tests.cpp
     tests/equality_rational_tests.cpp
     tests/equality_policy_tests.cpp
-    tests/equality_budget_tests.cpp)
+    tests/equality_budget_tests.cpp
+    tests/equality_explain_tests.cpp
+    tests/equality_trace_tests.cpp
+    tests/equality_certificate_tests.cpp
+    tests/equality_robustness_tests.cpp
+    tests/equality_adversarial_ps_tests.cpp
+    tests/equality_adversarial_ct_tests.cpp
+    tests/equality_adversarial_cw_tests.cpp
+    tests/equality_adversarial_cp_tests.cpp
+    tests/equality_adversarial_bg_tests.cpp
+    tests/equality_adversarial_ns_tests.cpp
+    tests/equality_adversarial_mt_tests.cpp
+    tests/equality_adversarial_rm_tests.cpp)
 target_include_directories(algebra_equality_tests PRIVATE include)
 target_compile_options(algebra_equality_tests PRIVATE -Wall -Wextra)
 add_test(NAME algebra_equality_tests COMMAND algebra_equality_tests)

@@ -1,5 +1,5 @@
 #pragma once
-// ── Equality engine — Phase 1 + 2 + 3 + 4 + 5 ───────────────────────────────
+// ── Equality engine — Phase 1 + 2 + 3 + 4 + 5 + 6A + 6B + 6C + 6D + 6E ───────
 // Context-aware equality query over Expr.
 //
 // Implements the interface and the structural / canonical / polynomial /
@@ -47,7 +47,7 @@
 //                             where both originals are defined, the universe
 //                             holds, and the exact values differ.
 //
-// Soundness contract (Phase 1+2+3+4+5):
+// Soundness contract (Phase 1+2+3+4+5+6):
 //   - A value-level NotEqual requires a verified rational witness: either a
 //     domain witness (Phase 2), a point where both polynomials evaluate to
 //     exact, different values (Phase 3), a point where both rational
@@ -72,9 +72,13 @@
 //
 // Split per concern (each header ≤ 200 lines):
 //   equality_types.hpp    §1 context / §2 options / §3 result types
+//                         + §3b evidence types (Trace, Certificate,
+//                         VerificationReport; Phases 6C/6D)
 //   equality_detail.hpp   §4 context helpers (+ polynomial/rational tiers)
 //   elementary.hpp        §4d elementary tier (sign, rules, tier)
 //   equality_check.hpp    §5 check_equality + equals (the query pipeline)
+//   proof_recorder.hpp    §6C detailed proof recorder (internal)
+//   proof_verify.hpp      §6D independent certificate checker
 #include <algebra/canonicalize.hpp>
 #include <algebra/domain.hpp>
 #include <algebra/domain_witness.hpp>
@@ -88,3 +92,7 @@
 #include <algebra/equality_detail.hpp>
 #include <algebra/elementary.hpp>
 #include <algebra/equality_check.hpp>
+
+// §6C/§6D: the recorder is internal (pulled in by the tiers); the
+// certificate checker is public API and needs everything above.
+#include <algebra/proof_verify.hpp>

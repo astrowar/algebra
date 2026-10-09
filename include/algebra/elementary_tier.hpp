@@ -12,6 +12,7 @@
 #include <algebra/elementary_rules.hpp>
 #include <algebra/matching.hpp>
 #include <algebra/numeric.hpp>
+#include <algebra/proof_recorder.hpp>
 #include <algebra/rational.hpp>
 #include <algebra/resource_budget.hpp>
 
@@ -33,7 +34,8 @@ namespace algebra::detail::elementary {
                                               const std::function<bool(const Valuation&)>& universe,
                                               const EqualityContext& context,
                                               const EqualityOptions& options,
-                                              equality::ResourceBudget& budget)
+                                              equality::ResourceBudget& budget,
+                                              detail::proof::ProofRecorder& rec)
     -> EqualityResult {
     using E = Expr;
     auto ea = domain::to_exact(a);
@@ -42,7 +44,8 @@ namespace algebra::detail::elementary {
         r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
                        "a Real leaf gates them off (IEEE-754)";
         r.reason = UnknownReason::UnsupportedSemantics;
-        return r;
+        rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+        return std::move(r);
     }
     const auto da = domain::analyze_domain(**ea, context.functions);
     const auto db = domain::analyze_domain(**eb, context.functions);
@@ -50,26 +53,58 @@ namespace algebra::detail::elementary {
         r.diagnostic = "elementary tier: domain unresolved: "
             + (da.unresolved ? da.unresolved_reason : db.unresolved_reason);
         r.reason = UnknownReason::UnprovenDomain;
-        return r;
+        rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+        return std::move(r);
     }
 
-    auto na_r = elementary_normalize(std::move(*ea), context, budget);
-    auto nb_r = elementary_normalize(std::move(*eb), context, budget);
+    std::vector<std::string> rules_a, rules_b, rules_diff;
+    auto na_r = elementary_normalize(std::move(*ea), context, budget, &rules_a);
+    auto nb_r = elementary_normalize(std::move(*eb), context, budget, &rules_b);
     auto* na = na_r.tree.get();
     auto* nb = nb_r.tree.get();
 
-    bool values_equal = structurally_equal(*na, *nb);
+    const bool direct_match = structurally_equal(*na, *nb);
     NormalizeResult diff_r;
-    if (!values_equal) {
+    if (!direct_match) {
         diff_r = elementary_normalize(E::sub(na->clone(), nb->clone()),
-                                      context, budget);
-        values_equal = diff_r.tree->is_number(Rational{0});
+                                      context, budget, &rules_diff);
     }
+    const bool values_equal =
+        direct_match || (diff_r.tree && diff_r.tree->is_number(Rational{0}));
     // A budget-stopped reduction is not a normal form: the identity might
     // still have been provable with more steps (RB-05).
     const bool rewrite_incomplete =
         !na_r.fixed_point || !nb_r.fixed_point ||
         (!values_equal && !diff_r.fixed_point);
+
+    const auto record_rules = [&](bool decisive) {
+        for (const auto& entry : rules_a)
+            rec.record(TraceStepKind::ElementaryRewrite, "left: " + entry, decisive);
+        for (const auto& entry : rules_b)
+            rec.record(TraceStepKind::ElementaryRewrite, "right: " + entry, decisive);
+        for (const auto& entry : rules_diff)
+            rec.record(TraceStepKind::ElementaryRewrite, "difference: " + entry, decisive);
+    };
+    const auto record_normalization = [&]() {
+        rec.record(TraceStepKind::NormalizationResult,
+                   na_r.fixed_point ? "left: fixed point reached"
+                                    : "left: INCOMPLETE — stopped by budget",
+                   na_r.fixed_point, {na});
+        rec.record(TraceStepKind::NormalizationResult,
+                   nb_r.fixed_point ? "right: fixed point reached"
+                                    : "right: INCOMPLETE — stopped by budget",
+                   nb_r.fixed_point, {nb});
+    };
+    const auto make_elementary_cert = [&]() -> Certificate {
+        Certificate cert = make_certificate(EqualityStatus::Equal,
+                                            ProofMethod::ElementaryIdentity,
+                                            CertStepKind::ElementaryRewrite);
+        for (const auto& entry : rules_a) cert.rewrite_log.push_back("left: " + entry);
+        for (const auto& entry : rules_b) cert.rewrite_log.push_back("right: " + entry);
+        for (const auto& entry : rules_diff)
+            cert.rewrite_log.push_back("difference: " + entry);
+        return cert;
+    };
 
     // Context sign regions and grid symbols (as in the rational tier).
     std::map<std::string, unsigned> regions;
@@ -88,37 +123,83 @@ namespace algebra::detail::elementary {
             if (equality::same_domain_equivalence(da, db, context)) {
                 r.status = EqualityStatus::Equal;
                 r.method = ProofMethod::ElementaryIdentity;
-                return r;
+                r.explanation.summary =
+                    "context-aware normalization yields identical forms; domains "
+                    "are equivalent in this context";
+                r.explanation.left_domain = da.describe();
+                r.explanation.right_domain = db.describe();
+                record_normalization();
+                record_rules(/*decisive=*/true);
+                if (options.evidence_mode != EvidenceMode::Off)
+                    r.certificate = make_elementary_cert();
+                return std::move(r);
             }
             r.diagnostic = "elementary identity proved; same-domain equivalence "
                            "unresolved (guard sets differ and are not implied "
                            "by the context)";
             r.reason = UnknownReason::UnprovenDomain;
-            return r;
+            record_normalization();
+            record_rules(/*decisive=*/false);
+            rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+            return std::move(r);
         }
         if (da.empty_domain || db.empty_domain ||
             !rational::common_domain_nonempty(da, db, universe, regions, budget)) {
             r.diagnostic = "identity proved; empty or unproven nonempty "
                            "common domain";
             r.reason = UnknownReason::UnprovenDomain;
-            return r;
+            record_normalization();
+            record_rules(/*decisive=*/false);
+            rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+            return std::move(r);
         }
         r.status = EqualityStatus::Equal;
         r.method = ProofMethod::ElementaryIdentity;
+        r.explanation.summary =
+            "context-aware normalization yields identical forms; values agree "
+            "on the common domain";
+        r.explanation.left_domain = da.describe();
+        r.explanation.right_domain = db.describe();
         auto [conds, note] = equality::common_domain_conditions(da, db, context);
         r.conditions = std::move(conds);
         r.domain_note = std::move(note);
-        return r;
+        record_normalization();
+        record_rules(/*decisive=*/true);
+        if (options.evidence_mode != EvidenceMode::Off)
+            r.certificate = make_elementary_cert();
+        return std::move(r);
     }
 
     // Not provably equal: NotEqual only at a verified value witness.
+    record_normalization();
+    record_rules(/*decisive=*/false);
     if (const auto w = rational::find_grid_value_witness(
             *na, *nb, da, db, universe, regions, grid_symbols, budget)) {
         r.status = EqualityStatus::NotEqual;
         r.method = ProofMethod::ElementaryIdentity;
+        if (options.evidence_mode != EvidenceMode::Off) {
+            Certificate cert =
+                make_certificate(EqualityStatus::NotEqual,
+                                 ProofMethod::ElementaryIdentity,
+                                 CertStepKind::ValueWitness);
+            cert.witness = *w;
+            cert.left_value = domain::try_eval(a, *w);
+            cert.right_value = domain::try_eval(b, *w);
+            r.certificate = std::move(cert);
+        }
         r.counterexample = std::move(*w);
         r.domain_note = "values differ at witness";
-        return r;
+        r.explanation.summary = "exact values differ at the witness";
+        r.explanation.left_domain = da.describe();
+        r.explanation.right_domain = db.describe();
+        // The originals (a, b) are exact here (to_exact succeeded above), so
+        // evaluating them at the witness is exact; the moved-from ea/eb are
+        // not usable.
+        r.explanation.left_at_witness = domain::try_eval(a, *r.counterexample);
+        r.explanation.right_at_witness = domain::try_eval(b, *r.counterexample);
+        rec.record(TraceStepKind::ValueWitness,
+                   "values differ at the witness (exact re-evaluation)", true, {&a, &b});
+        return std::move(r);
     }
     r.diagnostic = "elementary tier: no identity found and no context-"
                    "admissible value witness within the resource limits";
@@ -126,7 +207,11 @@ namespace algebra::detail::elementary {
                 budget.candidates_count() >= budget.max_search_states)
         ? UnknownReason::ResourceLimit
         : UnknownReason::InsufficientProofMethods;
-    return r;
+    if (rewrite_incomplete)
+        rec.record(TraceStepKind::ResourceStop,
+                   "normalization incomplete: rewrite budget exhausted", true, {&a, &b});
+    rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+    return std::move(r);
 }
 
 }  // namespace algebra::detail::elementary

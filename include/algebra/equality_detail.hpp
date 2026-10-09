@@ -13,6 +13,7 @@
 #include <algebra/polynomial.hpp>
 #include <algebra/rational.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -24,6 +25,17 @@
 
 namespace algebra::detail::equality {
 // ── 4. Context helpers ────────────────────────────────────────────────────────
+
+// Total node depth (leaf = 1). The preflight recursion gate (RB-20): every
+// recursive pass in the pipeline is O(depth), so refusing an over-deep tree
+// up front bounds the work — it is a resource stop, not a mathematical claim.
+[[nodiscard]] inline auto expr_depth(const Expr& e) -> int {
+    int d = 1;
+    if (e.lhs) d = std::max(d, 1 + expr_depth(*e.lhs));
+    if (e.rhs) d = std::max(d, 1 + expr_depth(*e.rhs));
+    for (const auto& c : e.args) d = std::max(d, 1 + expr_depth(*c));
+    return d;
+}
 
 // A valuation satisfies the context universe iff it meets every closed-set
 // symbol constraint and every rich assumption.

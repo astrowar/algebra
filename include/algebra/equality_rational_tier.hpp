@@ -12,6 +12,7 @@
 #include <algebra/expr.hpp>
 #include <algebra/numeric.hpp>
 #include <algebra/polynomial.hpp>
+#include <algebra/proof_recorder.hpp>
 #include <algebra/rational.hpp>
 #include <algebra/resource_budget.hpp>
 
@@ -32,7 +33,8 @@ namespace algebra::detail::elementary {
                                               const std::function<bool(const Valuation&)>& universe,
                                               const EqualityContext& context,
                                               const EqualityOptions& options,
-                                              equality::ResourceBudget& budget)
+                                              equality::ResourceBudget& budget,
+                                              detail::proof::ProofRecorder& rec)
     -> EqualityResult;
 }  // namespace algebra::detail::elementary
 
@@ -62,7 +64,8 @@ namespace algebra::detail::equality {
                                             const std::function<bool(const Valuation&)>& universe,
                                             const EqualityContext& context,
                                             const EqualityOptions& options,
-                                            ResourceBudget& budget)
+                                            ResourceBudget& budget,
+                                            detail::proof::ProofRecorder& rec)
     -> EqualityResult {
     const auto ea = domain::to_exact(a);
     const auto eb = domain::to_exact(b);
@@ -70,22 +73,32 @@ namespace algebra::detail::equality {
         r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
                        "a Real leaf gates them off (IEEE-754)";
         r.reason = UnknownReason::UnsupportedSemantics;
-        return r;
+        rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+        return std::move(r);
     }
     const auto da = domain::analyze_domain(**ea, context.functions);
     const auto db = domain::analyze_domain(**eb, context.functions);
 
     rational::RationalForm fa, fb;
-    if (!rational::try_to_rational_form(**ea, fa, options.limits.max_poly_monomials,
-                                        options.limits.max_poly_degree) ||
-        !rational::try_to_rational_form(**eb, fb, options.limits.max_poly_monomials,
-                                        options.limits.max_poly_degree)) {
+    const auto ok_a = rational::try_to_rational_form(**ea, fa, options.limits.max_poly_monomials,
+                                                     options.limits.max_poly_degree);
+    const auto ok_b = rational::try_to_rational_form(**eb, fb, options.limits.max_poly_monomials,
+                                                     options.limits.max_poly_degree);
+    if (!ok_a || !ok_b) {
+        rec.record(TraceStepKind::Diagnostic,
+                   std::string("rational extraction failed (unsupported syntax "
+                                "or exact-arithmetic/resource limits) — ") +
+                       (tier_at_least(options.max_tier, ProofTier::Rewrite)
+                            && (has_apply(**ea) || has_apply(**eb))
+                           ? "trying the elementary tier"
+                           : "no further tier available"),
+                   true, {&a, &b});
         // Phase 5: function applications are not rational — try the
         // elementary tier (context-aware identity rewriting + witnesses).
         if (tier_at_least(options.max_tier, ProofTier::Rewrite)
             && (has_apply(**ea) || has_apply(**eb)))
-            return elementary::try_elementary_tier(r, a, b, universe, context,
-                                                   options, budget);
+            return elementary::try_elementary_tier(r, a, b, universe, context, options,
+                                                   budget, rec);
         r.diagnostic = "rational extraction failed (unsupported syntax or "
                        "exact-arithmetic/resource limits)";
         // A function application means the grammar itself is the obstacle;
@@ -94,14 +107,17 @@ namespace algebra::detail::equality {
         r.reason = (has_apply(**ea) || has_apply(**eb))
             ? UnknownReason::UnsupportedExpression
             : UnknownReason::ResourceLimit;
-        return r;
+        return std::move(r);
     }
+    rec.record(TraceStepKind::RationalExtract, "left rational form extracted", false, {&a});
+    rec.record(TraceStepKind::RationalExtract, "right rational form extracted", false, {&b});
     // Zero denominator: undefined everywhere — never Equal (§10.1). Under
     // SameDomain the domain witness already decided; here: Unknown.
     if (fa.zero_denominator() || fb.zero_denominator()) {
         r.diagnostic = "expression undefined everywhere (zero denominator)";
         r.reason = UnknownReason::EmptyDomain;
-        return r;
+        rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+        return std::move(r);
     }
 
     auto d1 = polynomial::mul_map(fa.num, fb.den);
@@ -111,7 +127,8 @@ namespace algebra::detail::equality {
     if (!delta) {
         r.diagnostic = "exact rational comparison exceeded limits";
         r.reason = UnknownReason::ArithmeticLimit;
-        return r;
+        rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+        return std::move(r);
     }
 
     // Context sign regions for witness construction (as in Phase 3).
@@ -128,25 +145,41 @@ namespace algebra::detail::equality {
     for (const auto& [s, cs] : context.symbols) grid_symbols.insert(s);
 
     if (delta->empty()) {
+        rec.record(TraceStepKind::CrossMultiply,
+                   "cross product P1·Q2 − P2·Q1 is identically zero", true, {&a, &b});
         // Values agree on the common domain — discharge the domain
         // obligation (§5 + §6).
         if (da.unresolved || db.unresolved) {
             r.diagnostic = "value equality proved; domain unresolved: "
                 + (da.unresolved ? da.unresolved_reason : db.unresolved_reason);
             r.reason = UnknownReason::UnprovenDomain;
-            return r;
+            rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+            return std::move(r);
         }
         if (options.domain_policy == DomainPolicy::SameDomain) {
             if (same_domain_equivalence(da, db, context)) {
                 r.status = EqualityStatus::Equal;
                 r.method = ProofMethod::Rational;
-                return r;
+                r.explanation.summary =
+                    "rational cross product is zero; domains are equivalent in this context";
+                r.explanation.left_domain = da.describe();
+                r.explanation.right_domain = db.describe();
+                if (options.evidence_mode != EvidenceMode::Off) {
+                    Certificate cert =
+                        make_certificate(EqualityStatus::Equal, ProofMethod::Rational,
+                                         CertStepKind::Rational);
+                    cert.left_form = fa;
+                    cert.right_form = fb;
+                    r.certificate = std::move(cert);
+                }
+                return std::move(r);
             }
             r.diagnostic = "value equality proved; same-domain equivalence "
                            "unresolved (guard sets differ and are not implied "
                            "by the context)";
             r.reason = UnknownReason::UnprovenDomain;
-            return r;
+            rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+            return std::move(r);
         }
         // CommonDomain (§3.2): an empty or unproven-nonempty common domain
         // is Unknown, not a vacuous Equal.
@@ -154,14 +187,27 @@ namespace algebra::detail::equality {
             !rational::common_domain_nonempty(da, db, universe, regions, budget)) {
             r.diagnostic = "empty or unproven nonempty common domain";
             r.reason = UnknownReason::UnprovenDomain;
-            return r;
+            rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+            return std::move(r);
         }
         r.status = EqualityStatus::Equal;
         r.method = ProofMethod::Rational;
+        r.explanation.summary =
+            "rational cross product is zero; values agree on the common domain";
+        r.explanation.left_domain = da.describe();
+        r.explanation.right_domain = db.describe();
         auto [conds, note] = common_domain_conditions(da, db, context);
         r.conditions = std::move(conds);
         r.domain_note = std::move(note);
-        return r;
+        if (options.evidence_mode != EvidenceMode::Off) {
+            Certificate cert =
+                make_certificate(EqualityStatus::Equal, ProofMethod::Rational,
+                                 CertStepKind::Rational);
+            cert.left_form = fa;
+            cert.right_form = fb;
+            r.certificate = std::move(cert);
+        }
+        return std::move(r);
     }
 
     // Δ ≠ 0: NotEqual only at a verified point in the common domain.
@@ -170,9 +216,25 @@ namespace algebra::detail::equality {
                                                              grid_symbols, budget)) {
         r.status = EqualityStatus::NotEqual;
         r.method = ProofMethod::Rational;
+        if (options.evidence_mode != EvidenceMode::Off) {
+            Certificate cert =
+                make_certificate(EqualityStatus::NotEqual, ProofMethod::Rational,
+                                 CertStepKind::ValueWitness);
+            cert.witness = *w;
+            cert.left_value = domain::try_eval(**ea, *w);
+            cert.right_value = domain::try_eval(**eb, *w);
+            r.certificate = std::move(cert);
+        }
         r.counterexample = std::move(*w);
         r.domain_note = "values differ at witness";
-        return r;
+        r.explanation.summary = "exact values differ at the witness";
+        r.explanation.left_domain = da.describe();
+        r.explanation.right_domain = db.describe();
+        r.explanation.left_at_witness = domain::try_eval(**ea, *r.counterexample);
+        r.explanation.right_at_witness = domain::try_eval(**eb, *r.counterexample);
+        rec.record(TraceStepKind::ValueWitness,
+                   "values differ at the witness (exact re-evaluation)", true, {&a, &b});
+        return std::move(r);
     }
     r.diagnostic = "distinct rational forms, but no context-admissible value "
                    "witness within the resource limits";
@@ -181,7 +243,8 @@ namespace algebra::detail::equality {
     r.reason = budget.candidates_count() >= budget.max_search_states
         ? UnknownReason::ResourceLimit
         : UnknownReason::InsufficientProofMethods;
-    return r;
+    rec.record(TraceStepKind::Diagnostic, r.diagnostic, true, {&a, &b});
+    return std::move(r);
 }
 
 }  // namespace algebra::detail::equality

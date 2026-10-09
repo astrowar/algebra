@@ -13,6 +13,8 @@
 
 #include <functional>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace algebra::detail::elementary {
 // ── Context-aware normalization ──────────────────────────────────────────────
@@ -30,13 +32,19 @@ namespace algebra::detail::elementary {
 //
 // The log/sqrt-of-product rules apply to the binary Mul form only (deeper
 // products are handled by repeated passes after the outermost split).
-inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext& ctx)
+// `rule_log` (optional) collects a named entry for every rule that fires,
+// so a proof trace can replay the exact rewrite sequence (Phase 6C).
+inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext& ctx,
+                               std::vector<std::string>* rule_log = nullptr)
     -> std::unique_ptr<Expr> {
     using E = Expr;
     auto one = [](std::unique_ptr<E> a) {
         std::vector<std::unique_ptr<E>> v;
         v.push_back(std::move(a));
         return v;
+    };
+    auto log_rule = [rule_log](const std::string& entry) {
+        if (rule_log) rule_log->push_back(std::move(entry));
     };
 
     std::function<void(std::unique_ptr<E>&)> rec = [&](std::unique_ptr<E>& n) {
@@ -47,14 +55,23 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
         if (n->op == E::Op::Apply && n->args.size() == 1) {
             const auto& arg = *n->args[0];
             if (n->name == "tan") {
+                log_rule("tan(" + arg.print() + ") -> sin(" + arg.print() + ")/cos("
+                         + arg.print() + ") [definitional]");
                 n = E::div(E::apply("sin", one(arg.clone())),
                            E::apply("cos", one(arg.clone())));
                 return;
             }
             if (auto argq = domain::to_exact(arg)) {
                 if (n->name == "abs") {
-                    if (prove_nonnegative(**argq, ctx)) { n = arg.clone(); return; }
+                    if (prove_nonnegative(**argq, ctx)) {
+                        log_rule("abs(" + arg.print() + ") -> " + arg.print()
+                                 + " [side: " + arg.print() + " >= 0 proved]");
+                        n = arg.clone();
+                        return;
+                    }
                     if (prove_nonpositive(**argq, ctx)) {
+                        log_rule("abs(" + arg.print() + ") -> -(" + arg.print() + ")"
+                                 + " [side: " + arg.print() + " <= 0 proved]");
                         n = E::neg(arg.clone());
                         return;
                     }
@@ -65,6 +82,13 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                         if (lq && rq
                             && prove_positive(**lq, ctx)
                             && prove_positive(**rq, ctx)) {
+                            log_rule(n->name + "(" + arg.lhs->print() + "*"
+                                     + arg.rhs->print() + ") -> " + n->name + "("
+                                     + arg.lhs->print() + ") "
+                                     + (n->name == "log" ? std::string("+ ") : "* ")
+                                     + n->name + "(" + arg.rhs->print()
+                                     + ") [side: " + arg.lhs->print() + " > 0, "
+                                     + arg.rhs->print() + " > 0 proved]");
                             auto fl = E::apply(n->name, one(arg.lhs->clone()));
                             auto fr = E::apply(n->name, one(arg.rhs->clone()));
                             n = (n->name == "log") ? E::add(std::move(fl), std::move(fr))
@@ -80,8 +104,12 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                    && n->lhs && n->lhs->op == E::Op::Apply
                    && n->lhs->name == "sqrt" && n->lhs->args.size() == 1) {
             auto uq = domain::to_exact(*n->lhs->args[0]);
-            if (uq && prove_nonnegative(**uq, ctx))
+            if (uq && prove_nonnegative(**uq, ctx)) {
+                log_rule("sqrt(" + n->lhs->args[0]->print() + ")^2 -> "
+                         + n->lhs->args[0]->print()
+                         + " [side: " + n->lhs->args[0]->print() + " >= 0 proved]");
                 n = n->lhs->args[0]->clone();
+            }
         }
     };
 
@@ -101,7 +129,8 @@ struct NormalizeResult {
 
 [[nodiscard]] inline auto elementary_normalize(
         std::unique_ptr<Expr> e, const EqualityContext& ctx,
-        equality::ResourceBudget& budget) -> NormalizeResult {
+        equality::ResourceBudget& budget,
+        std::vector<std::string>* rule_log = nullptr) -> NormalizeResult {
     using E = Expr;
     std::function<int(const E&)> node_count =
         [&](const E& n) -> int {
@@ -116,7 +145,7 @@ struct NormalizeResult {
         if (!budget.admit_rewrite_step()) break;
         const std::string before = canonicalize::sort_key(*current);
         current = algebra::simplify(std::move(current));
-        current = context_rules_pass(std::move(current), ctx);
+        current = context_rules_pass(std::move(current), ctx, rule_log);
         if (!budget.admit_ast_nodes(node_count(*current))) break;
         if (canonicalize::sort_key(*current) == before)
             return NormalizeResult{std::move(current), true};

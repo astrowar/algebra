@@ -20,12 +20,25 @@ auto run_context_consistency() -> void;
 auto run_other_numeric() -> void;
 auto run_equals_wrapper() -> void;
 auto run_budget() -> void;
+auto run_explain() -> void;
+auto run_trace() -> void;
+auto run_certificate() -> void;
+auto run_robustness() -> void;
+auto run_adversarial_ps() -> void;
+auto run_adversarial_ct() -> void;
+auto run_adversarial_cw() -> void;
+auto run_adversarial_cp() -> void;
+auto run_adversarial_bg() -> void;
+auto run_adversarial_ns() -> void;
+auto run_adversarial_mt() -> void;
+auto run_adversarial_rm() -> void;
 }  // namespace eq_tests
 
 int main() {
     using namespace eq_tests;
 
-    std::cout << "Equality engine — Phase 1+2+3+4+5+6A\n\n";
+    std::cout << "Equality engine — Phase 1+2+3+4+5+6A+6B+6C+6D+6E "
+                 "+ adversarial suite\n\n";
 
     run_structural();
     run_canonical();
@@ -38,6 +51,18 @@ int main() {
     run_other_numeric();
     run_equals_wrapper();
     run_budget();
+    run_explain();
+    run_trace();
+    run_certificate();
+    run_robustness();
+    run_adversarial_ps();
+    run_adversarial_ct();
+    run_adversarial_cw();
+    run_adversarial_cp();
+    run_adversarial_bg();
+    run_adversarial_ns();
+    run_adversarial_mt();
+    run_adversarial_rm();
 
     std::cout << (test::g_failures == 0 ? "\nAll equality tests passed.\n"
                                         : "\nEQUALITY FAILURES: "

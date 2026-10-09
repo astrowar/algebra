@@ -4,9 +4,9 @@ Public interface of the `algebra` header-only library (C++20). The public API
 lives in `namespace algebra`; the internal machinery lives under
 `namespace algebra::detail`, organized into one sub-namespace per functional area
 (`algebra::detail::domain`, `::polynomial`, `::rational`, `::equality`,
-`::elementary`, and the Part I helpers `::expr`, `::simplify`, `::parser`,
-`::canonicalize`, `::derivative`, `::solve`). You never call the `detail` symbols;
-the equality engine does. The library is header-only: include the **umbrella**
+`::elementary`, `::proof`, and the Part I helpers `::expr`, `::simplify`,
+`::parser`, `::canonicalize`, `::derivative`, `::solve`). You never call the
+`detail` symbols; the equality engine does. The library is header-only: include the **umbrella**
 headers and link nothing — there is no compiled target to add.
 
 > `ARCHITECTURE.md` — how the pieces fit and the invariants they maintain.
@@ -28,8 +28,8 @@ never call `check_equality`, you never touch `EqualityContext` or any of the
 `algebra::detail` machinery (`domain::DomainInfo`, `polynomial::CoefficientMap`,
 `rational::RationalForm`, the witness searchers, the tier drivers). The only Part II
 symbols a user ever names
-are the engine itself — `check_equality` / `equals` — and its context / options /
-result types.
+are the engine itself — `check_equality` / `equals` / `verify_result` — and its
+context / options / result / evidence / verification types.
 
 ## Umbrella headers
 
@@ -53,7 +53,7 @@ result types.
 | `<algebra/domain.hpp>` | `GuardKind`, `to_string`, `Valuation`, `ArgDomain`, `FunctionSemantics`, `FunctionRegistry`, `default_function_registry`, `DomainGuard` |
 | `<algebra/polynomial.hpp>` | — (entirely `algebra::detail::polynomial`) |
 | `<algebra/rational.hpp>` | — (entirely `algebra::detail::rational`) |
-| `<algebra/equality.hpp>` | `check_equality`, `equals`, and the context / options / result types |
+| `<algebra/equality.hpp>` | `check_equality`, `equals`, `verify_certificate`, `verify_result`, and the context / options / result / trace / certificate / verification types |
 | `<algebra/elementary.hpp>` | — (entirely `algebra::detail::elementary`) |
 
 The only symbols you call are the **engine** (`check_equality` / `equals`) and the
@@ -83,8 +83,12 @@ Proving equality (pulls in Part II):
 
 ```cpp
 #include <algebra/equality.hpp>
-auto r = check_equality(parse("(x+1)^2"), parse("x^2+2*x+1"));
+auto a = parse("(x+1)^2");
+auto b = parse("x^2+2*x+1");
+auto r = check_equality(*a, *b);
 // r.status == EqualityStatus::Equal, r.method == ProofMethod::Polynomial
+// r.certificate: the replayable evidence (Summary mode is the default)
+auto rep = verify_result(r, *a, *b);   // rep.status == VerifyStatus::Verified
 ```
 
 ---
@@ -616,7 +620,15 @@ struct ResourceLimits {
     int max_recursion_depth = 256;
     int max_poly_monomials = 4096;
     int max_poly_degree = 512;
+    int max_trace_events = 128;      // Phase 6C: detailed-trace event budget
 };
+
+// Phase 6C/6D: how much evidence the result carries. Off: the mathematical
+// result only. Summary (default): + the explanation and, for decisive
+// verdicts, the replayable certificate. Detailed: + the ordered event trace
+// (bounded by max_trace_events). Tracing never changes the verdict
+// (trace-mode independence).
+enum class EvidenceMode { Off, Summary, Detailed };
 
 struct EqualityOptions {
     DomainPolicy   domain_policy = DomainPolicy::SameDomain;
@@ -624,6 +636,7 @@ struct EqualityOptions {
     bool           allow_conditional = false;              // no-op until conditions can be hidden
     bool           enable_counterexample_search = false;   // Phase 5
     ResourceLimits limits = {};
+    EvidenceMode   evidence_mode = EvidenceMode::Summary;  // Phase 6C/6D
 };
 ```
 
@@ -634,6 +647,10 @@ Phase 6A: the three runtime limits (`max_search_states`, `max_rewrite_steps`,
 `max_ast_nodes`) are enforced by **one shared budget per request** — see the Result
 section. The extraction limits (`max_poly_monomials`, `max_poly_degree`) remain
 per-operation bounds inside the polynomial / rational tiers.
+
+Phase 6E: `max_recursion_depth` is a **preflight gate** — a side deeper than the
+bound (leaf = 1) is refused with `Unknown(ResourceLimit)` before any tier runs. A
+zero limit is a bound, not "unlimited".
 
 ### Result
 
@@ -673,6 +690,17 @@ struct ResourceUsage {
     bool         budget_stop = false;         // some bound stopped a search early
 };
 
+// Phase 6B: a short, human-oriented summary of the decision. Informational
+// only — it explains the verdict, it does not verify it (no field here is
+// evidence; replayable certificates are Phase 6D).
+struct EqualityExplanation {
+    std::string summary;                  // method-specific, one or two sentences
+    std::string left_domain;              // original-domain guards of the left side
+    std::string right_domain;             // original-domain guards of the right side
+    std::optional<Rational> left_at_witness;   // exact value at the witness (nullopt = undefined/not evaluable)
+    std::optional<Rational> right_at_witness;
+};
+
 struct EqualityResult {
     EqualityStatus status = EqualityStatus::Unknown;
     std::optional<ProofMethod> method;          // set iff status != Unknown
@@ -684,12 +712,204 @@ struct EqualityResult {
     std::string diagnostic;                     // why Unknown: budget, tier gap, gating, ...
     UnknownReason reason = UnknownReason::None; // set iff status == Unknown (Phase 6A)
     ResourceUsage usage{};                      // always populated (Phase 6A)
+    EqualityExplanation explanation{};          // always populated (Phase 6B)
+    std::optional<Certificate> certificate;     // decisive verdicts, Summary or Detailed (Phase 6D)
+    Trace trace;                                // populated iff evidence_mode == Detailed (Phase 6C)
     [[nodiscard]] auto is_decisive() const -> bool;   // status != Unknown
 };
+```
 
+**Evidence** (Phase 6C/6D) — the result carries two distinct evidence artifacts
+in addition to the 6B explanation. `certificate` (default Summary mode) is the
+small, versioned, replayable artifact for a decisive verdict; `trace` (Detailed
+mode) is the ordered event log of what the pipeline actually did. Tracing never
+changes the verdict. The recorder itself (`algebra::detail::proof::ProofRecorder`)
+is internal.
+
+### Traces (Phase 6C)
+
+```cpp
+enum class TraceStepKind {
+    Query,               // header: both sides + policy/tier
+    ContextValidation,   // PL-04 gate
+    StructuralComparison,
+    DomainExtract,       // original-domain guards of one side
+    DomainWitness,       // verified domain witness (decisive)
+    CanonicalTransform,  // canonical form of one side
+    CanonicalComparison, // comparison of the two canonical forms
+    PolynomialExtract,   // coefficient-map extraction (one side)
+    PolynomialIdentity,  // exact coefficient-map equality (decisive)
+    RationalExtract,     // (num, den) extraction (one side)
+    CrossMultiply,       // delta = P1·Q2 − P2·Q1
+    ElementaryRewrite,   // one context rule fired (name + side condition)
+    NormalizationResult, // fixed point reached / budget-stopped
+    ValueWitness,        // verified value witness (decisive)
+    ResourceStop,        // a limit blocked progress
+    Diagnostic           // why a tier declined or stopped
+};
+
+struct TraceEvent {
+    int step_id = 0;
+    TraceStepKind kind = TraceStepKind::Diagnostic;
+    std::string note;
+    std::vector<int> expr_refs;   // stable IDs into Trace::expressions
+    bool decisive = false;        // this event supports the verdict
+};
+
+struct Trace {
+    std::vector<std::string> expressions;  // interned snapshots; index = stable ID
+    std::vector<TraceEvent> events;
+    bool truncated = false;   // the event budget cut recording short
+    bool complete = false;    // the decisive argument was fully recorded
+};
+
+[[nodiscard]] inline auto to_string(TraceStepKind k) -> std::string_view;
+[[nodiscard]] inline auto render_trace(const Trace& t) -> std::string;
+```
+
+- Expressions are captured as **interned printed strings** addressed by stable
+  integer IDs — never as `Expr*` into temporary nodes (lifetime-safe by
+  construction).
+- `render_trace` prints numbered steps, labels decisive ones `[decisive]`, and
+  marks truncated traces explicitly. Truncation (the `max_trace_events` budget)
+  affects only the log: `truncated == true`, `complete == false`, the verdict is
+  untouched.
+- `complete` is true only when the trace actually recorded a decisive argument.
+
+### Certificates (Phase 6D)
+
+```cpp
+inline constexpr int kCertificateSchemaVersion = 1;
+inline constexpr std::string_view kMathSemanticsVersion = "exact-v1";
+
+// What a certificate carries. The checker switches on this, not on the method
+// label: a witness found during the elementary tier is checked as a witness.
+enum class CertStepKind {
+    Structural,       // claim: the original trees are structurally equal
+    Canonical,        // claim: the recorded canonical snapshots are identical
+                      //        canonical fixed points
+    Polynomial,       // claim: the recorded coefficient maps are identical
+    Rational,         // claim: the recorded forms' cross product is zero
+    ValueWitness,     // claim: exact values differ at the recorded valuation
+    DomainWitness,    // claim: one side is decisively undefined at the
+                      //        recorded valuation
+    ElementaryRewrite // rewrite argument — no independent checker yet
+                      //        (verify => Unsupported, never Verified)
+};
+
+struct Certificate {
+    int schema_version = 0;
+    std::string math_semantics_version;
+    CertStepKind kind = CertStepKind::Structural;
+    EqualityStatus claimed_status = EqualityStatus::Unknown;
+    ProofMethod claimed_method = ProofMethod::Structural;
+
+    std::unique_ptr<Expr> left_canonical;    // Canonical: owned snapshots
+    std::unique_ptr<Expr> right_canonical;
+    std::optional<detail::polynomial::CoefficientMap> left_poly;  // Polynomial
+    std::optional<detail::polynomial::CoefficientMap> right_poly;
+    std::optional<detail::rational::RationalForm> left_form;      // Rational
+    std::optional<detail::rational::RationalForm> right_form;
+    std::optional<Valuation> witness;        // witness evidence (NotEqual)
+    std::optional<Rational> left_value;      // exact value of the left side there
+    std::optional<Rational> right_value;
+    int witness_side = -1;                   // DomainWitness: 0 = left, 1 = right
+    std::vector<std::string> rewrite_log;    // ElementaryRewrite: rules + side conditions
+};
+
+[[nodiscard]] inline auto to_string(CertStepKind k) -> std::string_view;
+
+// Stamps the current versions and the claim; the tiers fill the evidence.
+[[nodiscard]] inline auto make_certificate(EqualityStatus st, ProofMethod m,
+                                           CertStepKind k) -> Certificate;
+```
+
+- A certificate exists **exactly for decisive results** in `Summary` or
+  `Detailed` mode (nullopt for `Unknown`, and for `Off`). The result never claims
+  verification of its own — that is the checker's job.
+- Because `Certificate` owns expressions, `EqualityResult` is **move-only**:
+  pass results by value (a move) or reference, never copy.
+- `ElementaryRewrite` certificates are honest: their verifier returns
+  `Unsupported`, never `Verified`.
+
+### Independent verification (Phase 6D)
+
+```cpp
+enum class VerifyStatus { Verified, Rejected, Unsupported };
+[[nodiscard]] inline auto to_string(VerifyStatus s) -> std::string_view;
+[[nodiscard]] inline auto to_string(EvidenceMode m) -> std::string_view;
+
+struct VerificationReport {
+    VerifyStatus status = VerifyStatus::Unsupported;
+    std::string detail;
+};
+
+// Re-derive the certificate's evidence from the ORIGINAL query and check the
+// claim. `ctx` and `opts` must be the context and options the query ran under
+// (the limits bound the re-derivation exactly as they did then).
+[[nodiscard]] inline auto verify_certificate(const Certificate& c, const Expr& a,
+                                             const Expr& b, const EqualityContext& ctx,
+                                             const EqualityOptions& opts)
+    -> VerificationReport;
+
+// Convenience: verify a result's own certificate against the original query.
+[[nodiscard]] inline auto verify_result(const EqualityResult& r, const Expr& a,
+                                        const Expr& b,
+                                        const EqualityContext& ctx = {},
+                                        const EqualityOptions& opts = {})
+    -> VerificationReport;
+```
+
+Three distinct outcomes, never merged: **`Verified`** — the recorded evidence
+re-derives and supports the claim; **`Rejected`** — a supported certificate
+fails checking (tampered evidence, wrong query, arithmetic that does not
+re-derive, a witness that violates the context); **`Unsupported`** — the checker
+cannot judge (unknown schema / semantics version, or the evidence kind has no
+checker yet). The checker uses a deliberately small trusted base — structural
+comparison, the canonicalizer, exact re-extraction, exact rational
+re-evaluation — and never re-runs the decision pipeline.
+
+The context and the domain policy are part of every claim, and the checker
+re-validates the binding under the `ctx`/`opts` you supply:
+
+- **Method tag** — the claimed `ProofMethod` must agree with the evidence
+  kind (a flipped tag is a false claim about how the verdict was
+  established → `Rejected`).
+- **Domain soundness of an Equal claim** — under `SameDomain` the original
+  domains must be proven equivalent in the supplied context; under
+  `CommonDomain` the common domain must be nonempty in the supplied
+  context. Both are re-derived with the supplied function registry, so a
+  certificate produced under `x > 0` or a narrower registry no longer
+  validates unrestricted.
+- **Domain witnesses are SameDomain-only** — a `DomainWitness` certificate
+  checked under `CommonDomain` is `Rejected`: on the common domain the
+  sides are compared where both are defined, so one-sided undefinedness
+  is not a disproof there.
+- **Verification budgets** — re-derivation runs under the limits in the
+  supplied `opts`; a certificate that only re-derives under a larger
+  budget is `Rejected` under the tighter one.
+
+### Result rendering
+
+```cpp
 [[nodiscard]] inline auto to_string(EqualityStatus s)    -> std::string_view;
 [[nodiscard]] inline auto to_string(ProofMethod m)       -> std::string_view;
-[[nodiscard]] inline auto to_string(UnknownReason r)     -> std::string;
+[[nodiscard]] inline auto to_string(UnknownReason r)     -> std::string_view;
+[[nodiscard]] inline auto to_string(DomainPolicy p)      -> std::string_view;
+[[nodiscard]] inline auto to_string(ProofTier t)         -> std::string_view;
+
+// Phase 6B: render the result's explanation as a human-readable block —
+// verdict, policy, original-domain guards, exact witness values, carried
+// conditions, and the method-specific summary. Pure over the result
+// (read-only), safe to call at any time:
+//
+//   NotEqual (DomainWitness)
+//     policy: SameDomain, max_tier: Rewrite
+//     left domain:  x !=0
+//     right domain: total
+//     at x=0: left undefined, right 1
+//     left side undefined at the witness, right side defined
+[[nodiscard]] inline auto explain(const EqualityResult& r) -> std::string;
 ```
 
 **Unknown ⇒ reason != None.** Every `Unknown` carries a stable reason code; a
@@ -698,6 +918,15 @@ the diagnostic additionally ends with a machine-checkable note, e.g.
 `" [budget stop: witness_candidates 1000/1000]"`. A budget-stopped search is
 incompleteness — it never produces a mathematical claim (a refused candidate
 search ends as `Unknown(ResourceLimit)`, never as `NotEqual`).
+
+**Explanation, not verification** (Phase 6B): `explanation` is a concise
+summary of the decisive method, populated at the decision site — original-domain
+guards, the exact witness values when a witness exists, and a method-specific
+sentence. It is never evidence: it does not re-derive or re-check the proof —
+that is the job of the Phase 6C `trace` and the Phase 6D `certificate` +
+`verify_result` pair documented below — and `explain()` only renders what the
+result already carries. Every result has a nonempty `summary` (Unknown results
+explain themselves by their final diagnostic).
 
 **One shared budget per request** (Phase 6A): every witness search — domain,
 common-domain, rational, elementary — draws from the *same* `max_search_states`
