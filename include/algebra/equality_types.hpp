@@ -8,6 +8,7 @@
 #include <algebra/expr.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <sstream>
@@ -116,6 +117,37 @@ struct ResourceLimits {
     int max_poly_degree = 512;      // Phase 4: total-degree bound
 };
 
+// Phase 6A: stable machine-readable cause codes for Unknown verdicts (§18).
+// Tests and UIs branch on the code, not on diagnostic substrings. None iff
+// the verdict is decisive (Equal/NotEqual).
+enum class UnknownReason {
+    None,                     // status != Unknown
+    InvalidContext,           // contradictory context (PL-04)
+    UnsupportedSemantics,     // IEEE-754 gate (CT-03) or a Real leaf in an exact tier
+    UnsupportedExpression,    // outside the grammar of the enabled tiers
+    UnprovenDomain,           // domain equivalence / non-emptiness unresolved (PL-10)
+    UnprovenSideCondition,    // reserved (Phase 6B): rewrite side condition unproved
+    EmptyDomain,              // undefined everywhere: no comparison domain exists
+    InsufficientProofMethods, // enabled tiers exhausted without a decision
+    ResourceLimit,            // a budget bound stopped the reasoning
+    ArithmeticLimit           // exact-arithmetic range / overflow bound
+};
+
+// Phase 6A: work performed by one equality request. O(1) counters shared
+// across tiers (§10.3 aggregate accounting) — always populated, no trace
+// storage. `budget_stop` marks that a limit stopped a search or rewrite
+// before it completed; that is incompleteness, never a mathematical claim.
+struct ResourceUsage {
+    std::int64_t witness_candidates = 0;   // valuations tested in every witness search
+    std::int64_t rewrite_steps = 0;        // elementary normalization iterations
+    std::int64_t ast_nodes_peak = 0;       // largest intermediate normalized AST
+    // Per-search breakdown of witness_candidates.
+    std::int64_t domain_witness_candidates = 0;  // same-domain mismatch search
+    std::int64_t common_domain_candidates = 0;   // nonempty-common-domain proof
+    std::int64_t value_witness_candidates = 0;   // rational/elementary value grid
+    bool budget_stop = false;
+};
+
 struct EqualityOptions {
     DomainPolicy domain_policy = DomainPolicy::SameDomain;
     ProofTier max_tier = ProofTier::Rewrite;            // all implemented tiers
@@ -153,6 +185,11 @@ struct EqualityResult {
 
     std::string diagnostic;              // why Unknown: budget, tier gap, gating...
 
+    // Phase 6A: machine-readable cause of an Unknown verdict (None iff the
+    // verdict is decisive) and the shared work counters of this request.
+    UnknownReason reason = UnknownReason::None;
+    ResourceUsage usage{};
+
     [[nodiscard]] auto is_decisive() const -> bool {
         return status != EqualityStatus::Unknown;
     }
@@ -177,6 +214,22 @@ struct EqualityResult {
         case ProofMethod::Rewrite:        return "Rewrite";
         case ProofMethod::Counterexample: return "Counterexample";
         case ProofMethod::DomainWitness:  return "DomainWitness";
+    }
+    return "?";
+}
+
+[[nodiscard]] inline auto to_string(UnknownReason r) -> std::string_view {
+    switch (r) {
+        case UnknownReason::None:                   return "None";
+        case UnknownReason::InvalidContext:         return "InvalidContext";
+        case UnknownReason::UnsupportedSemantics:   return "UnsupportedSemantics";
+        case UnknownReason::UnsupportedExpression:  return "UnsupportedExpression";
+        case UnknownReason::UnprovenDomain:         return "UnprovenDomain";
+        case UnknownReason::UnprovenSideCondition:  return "UnprovenSideCondition";
+        case UnknownReason::EmptyDomain:            return "EmptyDomain";
+        case UnknownReason::InsufficientProofMethods: return "InsufficientProofMethods";
+        case UnknownReason::ResourceLimit:          return "ResourceLimit";
+        case UnknownReason::ArithmeticLimit:        return "ArithmeticLimit";
     }
     return "?";
 }

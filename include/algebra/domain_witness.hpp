@@ -6,6 +6,7 @@
 // absence is only Unknown.
 
 #include <algebra/domain.hpp>
+#include <algebra/resource_budget.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -22,7 +23,8 @@ namespace algebra::detail::domain {
         const DomainInfo& off,          // side claimed undefined at the witness
         const DomainInfo& on,           // side that must be defined there
         const std::function<bool(const Valuation&)>& universe,
-        std::size_t max_symbols = 3, std::size_t max_candidates = 4096)
+        equality::ResourceBudget& budget,
+        std::size_t max_symbols = 3)
     -> std::optional<Valuation> {
     if (off.is_total() || on.unresolved || on.empty_domain) return std::nullopt;
 
@@ -65,7 +67,10 @@ namespace algebra::detail::domain {
 
     Valuation v;
     std::vector<std::size_t> idx(order.size(), 0);
-    for (std::size_t count = 0; count < max_candidates; ++count) {
+    for (;;) {
+        // Shared per-request candidate budget (Phase 6A, §10.3): a refusal
+        // ends the search as incompleteness, never as a claim.
+        if (!budget.admit_candidate(equality::SearchArea::DomainWitness)) break;
         for (std::size_t i = 0; i < order.size(); ++i) v[order[i]] = values[i][idx[i]];
 
         if (universe(v)) {

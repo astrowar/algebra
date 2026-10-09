@@ -8,9 +8,11 @@
 #include <algebra/equality_types.hpp>
 #include <algebra/elementary_sign.hpp>
 #include <algebra/expr.hpp>
+#include <algebra/resource_budget.hpp>
 #include <algebra/simplify.hpp>
 
 #include <functional>
+#include <memory>
 
 namespace algebra::detail::elementary {
 // ── Context-aware normalization ──────────────────────────────────────────────
@@ -89,9 +91,17 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
 
 // Bounded fixed point: context-free simplify + context rules, repeated until
 // the canonical sort key stops changing or the budgets are exhausted.
+// `fixed_point` is false when a budget stopped the loop early — the result
+// is then an INCOMPLETE reduction, not a normal form (the tier must not
+// claim a complete one).
+struct NormalizeResult {
+    std::unique_ptr<Expr> tree;
+    bool fixed_point = false;
+};
+
 [[nodiscard]] inline auto elementary_normalize(
         std::unique_ptr<Expr> e, const EqualityContext& ctx,
-        const ResourceLimits& limits) -> std::unique_ptr<Expr> {
+        equality::ResourceBudget& budget) -> NormalizeResult {
     using E = Expr;
     std::function<int(const E&)> node_count =
         [&](const E& n) -> int {
@@ -102,13 +112,17 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
         return c;
     };
     auto current = std::move(e);
-    for (int step = 0; step < limits.max_rewrite_steps; ++step) {
+    for (int step = 0; step < budget.max_rewrite_steps; ++step) {
+        if (!budget.admit_rewrite_step()) break;
         const std::string before = canonicalize::sort_key(*current);
         current = algebra::simplify(std::move(current));
         current = context_rules_pass(std::move(current), ctx);
-        if (node_count(*current) > limits.max_ast_nodes) break;
-        if (canonicalize::sort_key(*current) == before) break;
+        if (!budget.admit_ast_nodes(node_count(*current))) break;
+        if (canonicalize::sort_key(*current) == before)
+            return NormalizeResult{std::move(current), true};
     }
-    return current;
+    // Steps exhausted (or a zero-step budget) without a stable key.
+    budget.note_stop(equality::BudgetStop::RewriteSteps);
+    return NormalizeResult{std::move(current), false};
 }
 }  // namespace algebra::detail::elementary

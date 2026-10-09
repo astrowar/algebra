@@ -436,7 +436,7 @@ struct DomainInfo {
 [[nodiscard]] inline auto find_domain_witness(
         const DomainInfo& off, const DomainInfo& on,
         const std::function<bool(const Valuation&)>& universe,
-        std::size_t max_symbols = 3, std::size_t max_candidates = 4096)
+        equality::ResourceBudget& budget, std::size_t max_symbols = 3)
     -> std::optional<Valuation>;
 }
 ```
@@ -447,8 +447,10 @@ struct DomainInfo {
   guards, witnesses, and the sign prover may decide. `Real` leaves and inexact
   arguments yield `nullopt` (conservative).
 - `find_domain_witness` — bounded rational grid + linear-root search for a valuation
-  where the `off` side is proved undefined and the `on` side is defined. A returned
-  valuation is exactly re-verified (a proof); absence is only `Unknown`.
+  where the `off` side is proved undefined and the `on` side is defined. Each
+  candidate valuation is admitted by (and charged to) the shared per-request
+  budget. A returned valuation is exactly re-verified (a proof); absence is only
+  `Unknown`.
 
 ## Polynomials
 
@@ -513,19 +515,19 @@ namespace algebra::detail::rational {
 [[nodiscard]] inline auto common_domain_nonempty(const DomainInfo& da, const DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
-        std::size_t max_symbols = 3, std::size_t max_candidates = 1024) -> bool;
+        equality::ResourceBudget& budget, std::size_t max_symbols = 3) -> bool;
 [[nodiscard]] inline auto find_grid_value_witness(const Expr& ea, const Expr& eb,
         const DomainInfo& da, const DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
         const std::set<std::string>& grid_symbols,
-        std::size_t max_candidates = 1024) -> std::optional<Valuation>;
+        equality::ResourceBudget& budget) -> std::optional<Valuation>;
 [[nodiscard]] inline auto find_rational_value_witness(const Expr& ea, const Expr& eb,
         const DomainInfo& da, const DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
         const CoefficientMap& delta, const std::set<std::string>& grid_symbols,
-        std::size_t max_candidates = 1024) -> std::optional<Valuation>;
+        equality::ResourceBudget& budget) -> std::optional<Valuation>;
 }
 ```
 
@@ -628,6 +630,11 @@ struct EqualityOptions {
 `ProofTier` is an **upper bound**, not a set: capping `max_tier` can turn a provable
 case into `Unknown`, never into a wrong answer.
 
+Phase 6A: the three runtime limits (`max_search_states`, `max_rewrite_steps`,
+`max_ast_nodes`) are enforced by **one shared budget per request** — see the Result
+section. The extraction limits (`max_poly_monomials`, `max_poly_degree`) remain
+per-operation bounds inside the polynomial / rational tiers.
+
 ### Result
 
 ```cpp
@@ -639,6 +646,33 @@ enum class ProofMethod {
     DomainWitness
 };
 
+// Why an Unknown was returned (Phase 6A). Stable, machine-readable — tests and
+// callers can branch on this instead of parsing `diagnostic`.
+enum class UnknownReason {
+    None,                     // set iff status != Unknown (decisive results carry no reason)
+    InvalidContext,           // contradictory / invalid EqualityContext (PL-04)
+    UnsupportedSemantics,     // IEEE-754 gate or a Real leaf on an exact tier (CT-03)
+    UnsupportedExpression,    // outside the grammar of the enabled tiers
+    UnprovenDomain,           // domain / guard equivalence not established (PL-10)
+    UnprovenSideCondition,    // reserved (Phase 6B: side conditions)
+    EmptyDomain,              // undefined everywhere — no comparison domain
+    InsufficientProofMethods, // tiers exhausted (or capped by max_tier) without a verdict
+    ResourceLimit,            // a resource budget bound stopped the reasoning
+    ArithmeticLimit           // exact-arithmetic range / overflow bound
+};
+
+// O(1) accounting for one request (Phase 6A). Always populated on the result —
+// a decisive result shows what the proof actually consumed.
+struct ResourceUsage {
+    std::int64_t witness_candidates = 0;      // total candidate valuations tested (shared)
+    std::int64_t rewrite_steps = 0;           // elementary normalization steps taken
+    std::int64_t ast_nodes_peak = 0;          // largest AST seen during normalization
+    std::int64_t domain_witness_candidates = 0;
+    std::int64_t common_domain_candidates = 0;
+    std::int64_t value_witness_candidates = 0;
+    bool         budget_stop = false;         // some bound stopped a search early
+};
+
 struct EqualityResult {
     EqualityStatus status = EqualityStatus::Unknown;
     std::optional<ProofMethod> method;          // set iff status != Unknown
@@ -648,17 +682,33 @@ struct EqualityResult {
     EqualityOptions used_options;               // reproducibility
     std::size_t context_id = 0;
     std::string diagnostic;                     // why Unknown: budget, tier gap, gating, ...
+    UnknownReason reason = UnknownReason::None; // set iff status == Unknown (Phase 6A)
+    ResourceUsage usage{};                      // always populated (Phase 6A)
     [[nodiscard]] auto is_decisive() const -> bool;   // status != Unknown
 };
 
-[[nodiscard]] inline auto to_string(EqualityStatus s) -> std::string_view;
-[[nodiscard]] inline auto to_string(ProofMethod m)   -> std::string_view;
+[[nodiscard]] inline auto to_string(EqualityStatus s)    -> std::string_view;
+[[nodiscard]] inline auto to_string(ProofMethod m)       -> std::string_view;
+[[nodiscard]] inline auto to_string(UnknownReason r)     -> std::string;
 ```
+
+**Unknown ⇒ reason != None.** Every `Unknown` carries a stable reason code; a
+decisive result always carries `None`. When a budget bound stopped the reasoning,
+the diagnostic additionally ends with a machine-checkable note, e.g.
+`" [budget stop: witness_candidates 1000/1000]"`. A budget-stopped search is
+incompleteness — it never produces a mathematical claim (a refused candidate
+search ends as `Unknown(ResourceLimit)`, never as `NotEqual`).
+
+**One shared budget per request** (Phase 6A): every witness search — domain,
+common-domain, rational, elementary — draws from the *same* `max_search_states`
+candidate budget, and all normalizations share `max_rewrite_steps` /
+`max_ast_nodes`. The user limits therefore bound the whole request, not each
+individual search; the per-search counters in `ResourceUsage` show the breakdown.
 
 ### Internal machinery (`algebra::detail::equality`)
 
 The context helpers the engine uses to build the search universe and check domain
-equivalence. Not part of the public surface.
+equivalence, plus the shared per-request budget. Not part of the public surface.
 
 ```cpp
 namespace algebra::detail::equality {
@@ -674,6 +724,23 @@ namespace algebra::detail::equality {
         const EqualityContext& ctx)
     -> std::pair<std::vector<DomainGuard>, std::string>;  // guards to carry as conditions + note
 [[nodiscard]] inline auto has_apply(const Expr& e) -> bool;
+
+// Shared per-request resource budget (Phase 6A): one instance per
+// check_equality call, created from EqualityOptions::limits. Every witness
+// search admits its candidate valuations here (shared max_search_states);
+// elementary normalization admits its rewrite steps and AST size here. A
+// refused admission ends a search as "no witness" (incompleteness) and
+// records a stop note for the Unknown's diagnostic.
+struct ResourceBudget { /* explicit ResourceBudget(const ResourceLimits&) */
+    [[nodiscard]] auto admit_candidate(SearchArea area) -> bool;  // charge one shared candidate
+    [[nodiscard]] auto admit_rewrite_step() -> bool;
+    [[nodiscard]] auto admit_ast_nodes(int n) -> bool;            // records the peak
+    auto note_stop(BudgetStop k) -> void;                         // exhaustion the admits cannot see
+    [[nodiscard]] auto candidates_count() const -> std::int64_t;
+    [[nodiscard]] auto stopped() const -> bool;
+    [[nodiscard]] auto stop_note() const -> std::string;          // "witness_candidates 1000/1000"
+    [[nodiscard]] auto usage() const -> ResourceUsage;            // report into EqualityResult
+};
 }
 ```
 
@@ -687,15 +754,24 @@ Entirely `algebra::detail::elementary` — internal to the engine.
 
 ```cpp
 namespace algebra::detail::elementary {
+// A normalization result plus whether a stable sort key was actually reached.
+// A budget-stopped reduction is not a normal form (RB-05): the tier reports
+// Unknown(ResourceLimit) rather than claiming a completed comparison.
+struct NormalizeResult {
+    std::unique_ptr<Expr> tree;
+    bool fixed_point = false;
+};
+
 [[nodiscard]] inline auto elementary_normalize(std::unique_ptr<Expr> e,
-        const EqualityContext& ctx, const ResourceLimits& limits) -> std::unique_ptr<Expr>;
+        const EqualityContext& ctx, equality::ResourceBudget& budget) -> NormalizeResult;
 
 [[nodiscard]] inline auto context_rules_pass(std::unique_ptr<Expr> node,
         const EqualityContext& ctx) -> std::unique_ptr<Expr>;
 
 [[nodiscard]] inline auto try_elementary_tier(EqualityResult& r, const Expr& a, const Expr& b,
         const std::function<bool(const Valuation&)>& universe,
-        const EqualityContext& context, const EqualityOptions& options)
+        const EqualityContext& context, const EqualityOptions& options,
+        equality::ResourceBudget& budget)
     -> EqualityResult;
 }
 ```
@@ -704,9 +780,12 @@ namespace algebra::detail::elementary {
   proved sign fact: `tan(u) → sin(u)/cos(u)`, `abs(u) → ±u`, `log(u·v) → log u + log v`
   and `sqrt(u·v) → sqrt u · sqrt v` (both factors `> 0`, binary `Mul` only).
 - `elementary_normalize` — repeats `simplify` + `context_rules_pass` until the
-  canonical sort key is stable or the budgets run out.
+  canonical sort key is stable or the shared rewrite / AST budgets run out;
+  reports whether the stable key was reached (`fixed_point`).
 - `try_elementary_tier` — normalizes both sides; structural equality ⇒
-  `Equal(ElementaryIdentity)`, else the grid witness may give `NotEqual`, else `Unknown`.
+  `Equal(ElementaryIdentity)`, else the grid witness may give `NotEqual`, else
+  `Unknown` (with `ResourceLimit` when a normalization stopped short of a fixed
+  point or the candidate budget was exhausted).
 
 **Sign provers** (in `algebra::detail::elementary`; the provable subset of `{−,0,+}`
 as a bitmask `NEG=1 | ZERO=2 | POS=4`, depth-bounded):

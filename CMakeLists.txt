@@ -40,7 +40,8 @@ add_executable(algebra_equality_tests
     tests/equality_polynomial_tests.cpp
     tests/equality_domain_tests.cpp
     tests/equality_rational_tests.cpp
-    tests/equality_policy_tests.cpp)
+    tests/equality_policy_tests.cpp
+    tests/equality_budget_tests.cpp)
 target_include_directories(algebra_equality_tests PRIVATE include)
 target_compile_options(algebra_equality_tests PRIVATE -Wall -Wextra)
 add_test(NAME algebra_equality_tests COMMAND algebra_equality_tests)

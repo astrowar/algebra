@@ -19,12 +19,13 @@ auto run_policy_rp() -> void;
 auto run_context_consistency() -> void;
 auto run_other_numeric() -> void;
 auto run_equals_wrapper() -> void;
+auto run_budget() -> void;
 }  // namespace eq_tests
 
 int main() {
     using namespace eq_tests;
 
-    std::cout << "Equality engine — Phase 1+2+3+4+5\n\n";
+    std::cout << "Equality engine — Phase 1+2+3+4+5+6A\n\n";
 
     run_structural();
     run_canonical();
@@ -36,6 +37,7 @@ int main() {
     run_context_consistency();
     run_other_numeric();
     run_equals_wrapper();
+    run_budget();
 
     std::cout << (test::g_failures == 0 ? "\nAll equality tests passed.\n"
                                         : "\nEQUALITY FAILURES: "

@@ -13,6 +13,7 @@
 #include <algebra/numeric.hpp>
 #include <algebra/polynomial.hpp>
 #include <algebra/rational.hpp>
+#include <algebra/resource_budget.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -30,7 +31,8 @@ namespace algebra::detail::elementary {
                                               const Expr& b,
                                               const std::function<bool(const Valuation&)>& universe,
                                               const EqualityContext& context,
-                                              const EqualityOptions& options)
+                                              const EqualityOptions& options,
+                                              equality::ResourceBudget& budget)
     -> EqualityResult;
 }  // namespace algebra::detail::elementary
 
@@ -59,13 +61,15 @@ namespace algebra::detail::equality {
                                             const Expr& b,
                                             const std::function<bool(const Valuation&)>& universe,
                                             const EqualityContext& context,
-                                            const EqualityOptions& options)
+                                            const EqualityOptions& options,
+                                            ResourceBudget& budget)
     -> EqualityResult {
     const auto ea = domain::to_exact(a);
     const auto eb = domain::to_exact(b);
     if (!ea || !eb) {
         r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
                        "a Real leaf gates them off (IEEE-754)";
+        r.reason = UnknownReason::UnsupportedSemantics;
         return r;
     }
     const auto da = domain::analyze_domain(**ea, context.functions);
@@ -80,15 +84,23 @@ namespace algebra::detail::equality {
         // elementary tier (context-aware identity rewriting + witnesses).
         if (tier_at_least(options.max_tier, ProofTier::Rewrite)
             && (has_apply(**ea) || has_apply(**eb)))
-            return elementary::try_elementary_tier(r, a, b, universe, context, options);
+            return elementary::try_elementary_tier(r, a, b, universe, context,
+                                                   options, budget);
         r.diagnostic = "rational extraction failed (unsupported syntax or "
                        "exact-arithmetic/resource limits)";
+        // A function application means the grammar itself is the obstacle;
+        // an Apply-free exact tree can only fail on overflow or the
+        // monomial/degree bounds.
+        r.reason = (has_apply(**ea) || has_apply(**eb))
+            ? UnknownReason::UnsupportedExpression
+            : UnknownReason::ResourceLimit;
         return r;
     }
     // Zero denominator: undefined everywhere — never Equal (§10.1). Under
     // SameDomain the domain witness already decided; here: Unknown.
     if (fa.zero_denominator() || fb.zero_denominator()) {
         r.diagnostic = "expression undefined everywhere (zero denominator)";
+        r.reason = UnknownReason::EmptyDomain;
         return r;
     }
 
@@ -98,6 +110,7 @@ namespace algebra::detail::equality {
     if (d1 && d2) delta = polynomial::sub_map(*d1, *d2);
     if (!delta) {
         r.diagnostic = "exact rational comparison exceeded limits";
+        r.reason = UnknownReason::ArithmeticLimit;
         return r;
     }
 
@@ -120,6 +133,7 @@ namespace algebra::detail::equality {
         if (da.unresolved || db.unresolved) {
             r.diagnostic = "value equality proved; domain unresolved: "
                 + (da.unresolved ? da.unresolved_reason : db.unresolved_reason);
+            r.reason = UnknownReason::UnprovenDomain;
             return r;
         }
         if (options.domain_policy == DomainPolicy::SameDomain) {
@@ -131,13 +145,15 @@ namespace algebra::detail::equality {
             r.diagnostic = "value equality proved; same-domain equivalence "
                            "unresolved (guard sets differ and are not implied "
                            "by the context)";
+            r.reason = UnknownReason::UnprovenDomain;
             return r;
         }
         // CommonDomain (§3.2): an empty or unproven-nonempty common domain
         // is Unknown, not a vacuous Equal.
         if (da.empty_domain || db.empty_domain ||
-            !rational::common_domain_nonempty(da, db, universe, regions)) {
+            !rational::common_domain_nonempty(da, db, universe, regions, budget)) {
             r.diagnostic = "empty or unproven nonempty common domain";
+            r.reason = UnknownReason::UnprovenDomain;
             return r;
         }
         r.status = EqualityStatus::Equal;
@@ -150,7 +166,8 @@ namespace algebra::detail::equality {
 
     // Δ ≠ 0: NotEqual only at a verified point in the common domain.
     if (const auto w = rational::find_rational_value_witness(**ea, **eb, da, db, universe,
-                                                             regions, *delta, grid_symbols)) {
+                                                             regions, *delta,
+                                                             grid_symbols, budget)) {
         r.status = EqualityStatus::NotEqual;
         r.method = ProofMethod::Rational;
         r.counterexample = std::move(*w);
@@ -159,6 +176,11 @@ namespace algebra::detail::equality {
     }
     r.diagnostic = "distinct rational forms, but no context-admissible value "
                    "witness within the resource limits";
+    // The shared candidate budget was fully consumed (by this search or an
+    // earlier one) → a bounded reasoning effort, not a theory gap.
+    r.reason = budget.candidates_count() >= budget.max_search_states
+        ? UnknownReason::ResourceLimit
+        : UnknownReason::InsufficientProofMethods;
     return r;
 }
 

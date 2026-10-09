@@ -6,6 +6,7 @@
 #include <algebra/domain.hpp>
 #include <algebra/polynomial.hpp>
 #include <algebra/rational_form.hpp>
+#include <algebra/resource_budget.hpp>
 
 #include <cstddef>
 #include <functional>
@@ -39,7 +40,8 @@ namespace algebra::detail::rational {
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
-        std::size_t max_symbols = 3, std::size_t max_candidates = 1024)
+        equality::ResourceBudget& budget,
+        std::size_t max_symbols = 3)
     -> bool {
     std::set<std::string> syms;
     for (const auto& g : da.guards) collect_symbols(*g.arg, syms);
@@ -74,7 +76,8 @@ namespace algebra::detail::rational {
 
     Valuation v;
     std::vector<std::size_t> idx(order.size(), 0);
-    for (std::size_t count = 0; count < max_candidates; ++count) {
+    for (;;) {
+        if (!budget.admit_candidate(equality::SearchArea::CommonDomain)) break;
         for (std::size_t i = 0; i < order.size(); ++i) v[order[i]] = values[i][idx[i]];
         if (universe(v) && all_guards(v)) return true;
         bool done = true;
@@ -98,7 +101,7 @@ namespace algebra::detail::rational {
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
         const std::set<std::string>& grid_symbols,
-        std::size_t max_candidates = 1024)
+        equality::ResourceBudget& budget)
     -> std::optional<Valuation> {
     const auto admissible_at = [&](const Valuation& v) -> bool {
         if (da.empty_domain || db.empty_domain) return false;
@@ -133,7 +136,8 @@ namespace algebra::detail::rational {
 
     Valuation v;
     std::vector<std::size_t> idx(order.size(), 0);
-    for (std::size_t count = 0; count < max_candidates; ++count) {
+    for (;;) {
+        if (!budget.admit_candidate(equality::SearchArea::ValueWitness)) break;
         for (std::size_t i = 0; i < order.size(); ++i) v[order[i]] = values[i][idx[i]];
         if (admissible_at(v)) return v;
         bool done = true;
@@ -159,7 +163,7 @@ namespace algebra::detail::rational {
         const std::map<std::string, unsigned>& symbol_regions,
         const polynomial::CoefficientMap& delta,
         const std::set<std::string>& grid_symbols,
-        std::size_t max_candidates = 1024)
+        equality::ResourceBudget& budget)
     -> std::optional<Valuation> {
     // Stage 1: a certified Δ ≠ 0 point (respects the context sign regions).
     if (auto w = polynomial::find_polynomial_witness(delta, polynomial::CoefficientMap{}, symbol_regions)) {
@@ -180,6 +184,6 @@ namespace algebra::detail::rational {
     // Stage 2: bounded grid retry — the stage-1 point may violate a
     // denominator exclusion (e.g. x = 0 for 1/x) or a rich assumption.
     return find_grid_value_witness(ea, eb, da, db, universe,
-                                   symbol_regions, grid_symbols, max_candidates);
+                                   symbol_regions, grid_symbols, budget);
 }
 }  // namespace algebra::detail::rational

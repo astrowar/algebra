@@ -12,6 +12,7 @@
 #include <algebra/numeric.hpp>
 #include <algebra/polynomial.hpp>
 #include <algebra/rational.hpp>
+#include <algebra/resource_budget.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -41,29 +42,33 @@ namespace algebra::detail::equality {
                                             const Expr& b,
                                             const std::function<bool(const Valuation&)>& universe,
                                             const EqualityContext& context,
-                                            const EqualityOptions& options)
+                                            const EqualityOptions& options,
+                                            ResourceBudget& budget)
     -> EqualityResult;
 
 [[nodiscard]] inline auto try_polynomial_tier(EqualityResult& r, const Expr& a,
                                               const Expr& b,
                                               const std::function<bool(const Valuation&)>& universe,
                                               const EqualityContext& context,
-                                              const EqualityOptions& options)
+                                              const EqualityOptions& options,
+                                              ResourceBudget& budget)
     -> EqualityResult {
     const auto ea = domain::to_exact(a);
     const auto eb = domain::to_exact(b);
     if (!ea || !eb) {
         r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
                        "a Real leaf gates them off (IEEE-754)";
+        r.reason = UnknownReason::UnsupportedSemantics;
         return r;
     }
 
     polynomial::CoefficientMap pa, pb;
     if (!polynomial::try_to_polynomial(**ea, pa) || !polynomial::try_to_polynomial(**eb, pb)) {
         if (tier_at_least(options.max_tier, ProofTier::Rational))
-            return try_rational_tier(r, a, b, universe, context, options);
+            return try_rational_tier(r, a, b, universe, context, options, budget);
         r.diagnostic = "not a polynomial over the base domain "
                        "(raise max_tier to Rational)";
+        r.reason = UnknownReason::UnsupportedExpression;
         return r;
     }
 
@@ -101,6 +106,7 @@ namespace algebra::detail::equality {
 
         if (!universe(v)) {
             r.diagnostic = "polynomial witness violates a context assumption";
+            r.reason = UnknownReason::InsufficientProofMethods;
             return r;
         }
         const auto va = domain::try_eval(**ea, v);
@@ -108,6 +114,7 @@ namespace algebra::detail::equality {
         if (!va || !vb || *va == *vb) {
             r.diagnostic = "polynomial witness not re-verifiable by exact "
                            "evaluation (expression beyond the evaluator's reach)";
+            r.reason = UnknownReason::UnsupportedSemantics;
             return r;
         }
         r.status = EqualityStatus::NotEqual;
@@ -116,8 +123,11 @@ namespace algebra::detail::equality {
         r.domain_note = "values differ at witness";
         return r;
     }
+    // The witness sweep is bounded by the exact-evaluation range (2^62) and
+    // the degree bound — an arithmetic limit, not a candidate budget.
     r.diagnostic = "distinct polynomials, but no context-admissible witness "
                    "within the exact-arithmetic range";
+    r.reason = UnknownReason::ArithmeticLimit;
     return r;
 }
 }  // namespace algebra::detail::equality
