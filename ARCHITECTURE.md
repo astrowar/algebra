@@ -138,7 +138,7 @@ the engine's fast path) and `clone`.
 ### Derivative (`derivative.hpp` + `derivative_detail.hpp`)
 
 Post-order chain-rule walk; each `Apply` delegates the outer rule to
-`detail::apply_outer_derivative`, which returns `nullopt` for constant
+`detail::derivative::apply_outer_derivative`, which returns `nullopt` for constant
 applications (whole derivative `0`) or throws for unknown / non-differentiable
 functions. Result is passed through `simplify`.
 

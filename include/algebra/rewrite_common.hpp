@@ -10,6 +10,7 @@
 
 namespace algebra {
 namespace detail {
+namespace simplify {
 
 // True if `operand` (the argument of a Neg) is itself a Neg — i.e. the
 // enclosing Neg is a double negation that collapses to `operand`'s operand.
@@ -29,5 +30,6 @@ namespace detail {
     return t.op == Expr::Op::Number && t.num == identity_value(is_add);
 }
 
-} // namespace detail
+}  // namespace simplify
+}  // namespace detail
 } // namespace algebra

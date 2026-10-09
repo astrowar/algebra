@@ -36,18 +36,20 @@ namespace algebra {
 
 // ── Coefficient vector construction ──────────────────────────────────────────
 
+namespace detail {
+namespace solve {
 // Returns [a_0, a_1, ..., a_n] where a_i is the coefficient of x^i.
 [[nodiscard]] inline auto polynomial_coefficients(std::unique_ptr<Expr> expr,
                                                   std::string_view var)
     -> std::vector<NumValue> {
-    auto simplified = simplify(std::move(expr));
+    auto simplified = algebra::simplify(std::move(expr));
 
     // Trivial: single number
-    std::vector<detail::TermInfo> terms;
+    std::vector<TermInfo> terms;
     if (simplified->op == Expr::Op::Number) {
         terms.push_back({simplified->num, 0});
     } else {
-        if (!detail::walk_add_tree(*simplified, var, terms))
+        if (!walk_add_tree(*simplified, var, terms))
             throw std::runtime_error{"solve: cannot parse expression as univariate polynomial"};
     }
 
@@ -64,6 +66,8 @@ namespace algebra {
         coeffs.pop_back();
     return coeffs;
 }
+}  // namespace solve
+}  // namespace detail
 
 // ── Main entry point ──────────────────────────────────────────────────────────
 
@@ -79,16 +83,16 @@ namespace algebra {
         return {true, {"no solution"}, "constant"};
     }
 
-    auto coeffs = polynomial_coefficients(simplified->clone(), var);
+    auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
     int degree = static_cast<int>(coeffs.size()) - 1;
 
     if (degree == 0)
         return {true, {"no solution"}, "constant"};
     if (degree == 1)
-        return detail::solve_linear(coeffs[1], coeffs[0]);
+        return detail::solve::solve_linear(coeffs[1], coeffs[0]);
     if (degree == 2)
-        return detail::solve_quadratic(coeffs[2], coeffs[1], coeffs[0]);
-    return detail::solve_higher(std::move(coeffs));
+        return detail::solve::solve_quadratic(coeffs[2], coeffs[1], coeffs[0]);
+    return detail::solve::solve_higher(std::move(coeffs));
 }
 
 // ── Verify a root by substitution (uses replace + evaluate) ──────────────────

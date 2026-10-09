@@ -22,7 +22,7 @@
 #include <string_view>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::equality {
 // ── 4. Context helpers ────────────────────────────────────────────────────────
 
 // A valuation satisfies the context universe iff it meets every closed-set
@@ -74,13 +74,13 @@ namespace algebra {
 [[nodiscard]] inline auto guard_discharged(const DomainGuard& g,
                                            const EqualityContext& ctx)
     -> bool {
-    return guard_trivially_true(g) || guard_implied_by_context(g, ctx);
+    return domain::guard_trivially_true(g) || guard_implied_by_context(g, ctx);
 }
 
 // SameDomain obligation: proven domain equivalence — identical guard sets or
 // every guard of both sides discharged (trivially true or context-implied).
-[[nodiscard]] inline auto same_domain_equivalence(const DomainInfo& da,
-                                                  const DomainInfo& db,
+[[nodiscard]] inline auto same_domain_equivalence(const domain::DomainInfo& da,
+                                                  const domain::DomainInfo& db,
                                                   const EqualityContext& ctx)
     -> bool {
     const bool all_discharged =
@@ -94,8 +94,8 @@ namespace algebra {
 // CommonDomain obligation, part 2: the guards that must be carried as
 // explicit conditions (not discharged, deduplicated by key), plus the domain
 // note when the original domains differ.
-[[nodiscard]] inline auto common_domain_conditions(const DomainInfo& da,
-                                                   const DomainInfo& db,
+[[nodiscard]] inline auto common_domain_conditions(const domain::DomainInfo& da,
+                                                   const domain::DomainInfo& db,
                                                    const EqualityContext& ctx)
     -> std::pair<std::vector<DomainGuard>, std::string> {
     std::vector<DomainGuard> conds;
@@ -130,7 +130,7 @@ namespace algebra {
         }
     }
 }
-}  // namespace algebra
+}  // namespace algebra::detail::equality
 
 #include <algebra/equality_rational_tier.hpp>
 #include <algebra/equality_poly_tier.hpp>

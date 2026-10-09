@@ -12,7 +12,7 @@
 
 #include <functional>
 
-namespace algebra {
+namespace algebra::detail::elementary {
 // ── Context-aware normalization ──────────────────────────────────────────────
 
 // One bottom-up pass of the context rules. Every rule is valid under the
@@ -49,20 +49,20 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                            E::apply("cos", one(arg.clone())));
                 return;
             }
-            if (auto argq = to_exact(arg)) {
+            if (auto argq = domain::to_exact(arg)) {
                 if (n->name == "abs") {
-                    if (detail::prove_nonnegative(**argq, ctx)) { n = arg.clone(); return; }
-                    if (detail::prove_nonpositive(**argq, ctx)) {
+                    if (prove_nonnegative(**argq, ctx)) { n = arg.clone(); return; }
+                    if (prove_nonpositive(**argq, ctx)) {
                         n = E::neg(arg.clone());
                         return;
                     }
                 } else if (n->name == "log" || n->name == "sqrt") {
                     if (arg.op == E::Op::Mul) {
-                        auto lq = to_exact(*arg.lhs);
-                        auto rq = to_exact(*arg.rhs);
+                        auto lq = domain::to_exact(*arg.lhs);
+                        auto rq = domain::to_exact(*arg.rhs);
                         if (lq && rq
-                            && detail::prove_positive(**lq, ctx)
-                            && detail::prove_positive(**rq, ctx)) {
+                            && prove_positive(**lq, ctx)
+                            && prove_positive(**rq, ctx)) {
                             auto fl = E::apply(n->name, one(arg.lhs->clone()));
                             auto fr = E::apply(n->name, one(arg.rhs->clone()));
                             n = (n->name == "log") ? E::add(std::move(fl), std::move(fr))
@@ -77,8 +77,8 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                    && n->rhs->num == NumValue{std::int64_t{2}}
                    && n->lhs && n->lhs->op == E::Op::Apply
                    && n->lhs->name == "sqrt" && n->lhs->args.size() == 1) {
-            auto uq = to_exact(*n->lhs->args[0]);
-            if (uq && detail::prove_nonnegative(**uq, ctx))
+            auto uq = domain::to_exact(*n->lhs->args[0]);
+            if (uq && prove_nonnegative(**uq, ctx))
                 n = n->lhs->args[0]->clone();
         }
     };
@@ -103,12 +103,12 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
     };
     auto current = std::move(e);
     for (int step = 0; step < limits.max_rewrite_steps; ++step) {
-        const std::string before = detail::sort_key(*current);
-        current = simplify(std::move(current));
+        const std::string before = canonicalize::sort_key(*current);
+        current = algebra::simplify(std::move(current));
         current = context_rules_pass(std::move(current), ctx);
         if (node_count(*current) > limits.max_ast_nodes) break;
-        if (detail::sort_key(*current) == before) break;
+        if (canonicalize::sort_key(*current) == before) break;
     }
     return current;
 }
-}  // namespace algebra
+}  // namespace algebra::detail::elementary

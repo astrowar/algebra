@@ -21,15 +21,14 @@
 #include <string>
 
 namespace algebra {
-
+namespace detail {
+namespace polynomial {
 // Monomial: variable name → nonnegative exponent (sorted by name).
 using Monomial = std::map<std::string, std::int64_t>;
 
 // Exact coefficient map: monomial → coefficient. Zero slots are never
 // stored, so an empty map is the zero polynomial.
 using CoefficientMap = std::map<Monomial, Rational>;
-
-namespace detail {
 
 // ── Overflow-checked coefficient arithmetic ───────────────────────────────────
 // Rational multiplies raw int64 factors; the guards below ensure the factors
@@ -159,6 +158,7 @@ namespace detail {
     return out;
 }
 
+}  // namespace polynomial
 }  // namespace detail
 
 }  // namespace algebra

@@ -24,6 +24,7 @@
 
 namespace algebra {
 namespace detail {
+namespace simplify {
 // Single-argument elementary-function rules (Phase 5): unconditional,
 // domain-preserving folds. Context-dependent rules (sign-dependent abs,
 // log/sqrt of products, tan → sin/cos) live in the equality engine's
@@ -140,8 +141,8 @@ inline std::unique_ptr<Expr> pythagorean_fold(std::unique_ptr<Expr> node) {
         flatten_add(node->clone(), terms);
 
         auto args_equal = [&](const E* a, const E* b) -> bool {
-            auto ca = canonicalize(a->clone());
-            auto cb = canonicalize(b->clone());
+            auto ca = algebra::canonicalize(a->clone());
+            auto cb = algebra::canonicalize(b->clone());
             return structurally_equal(*ca, *cb);
         };
         std::optional<std::size_t> isin, icos;
@@ -177,5 +178,6 @@ inline std::unique_ptr<Expr> pythagorean_fold(std::unique_ptr<Expr> node) {
 }
 
 
-} // namespace detail
+}  // namespace simplify
+}  // namespace detail
 } // namespace algebra

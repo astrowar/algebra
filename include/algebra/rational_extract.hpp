@@ -12,7 +12,7 @@
 #include <optional>
 #include <string>
 
-namespace algebra {
+namespace algebra::detail::rational {
 // Convert a supported arithmetic expression into an exact (numerator,
 // denominator) pair (§4.1). Returns false when the expression is outside
 // the rational grammar or the exact arithmetic would overflow / exceed the
@@ -32,23 +32,23 @@ namespace algebra {
                                                int max_monomials = 4096,
                                                int max_degree = 512) -> bool {
     using E = Expr;
-    const auto bounded = [&](const CoefficientMap& m) -> bool {
-        return detail::map_within(m, max_monomials, max_degree);
+    const auto bounded = [&](const polynomial::CoefficientMap& m) -> bool {
+        return map_within(m, max_monomials, max_degree);
     };
     // Bounded binary powering (overflow-checked by mul_map).
-    const auto pow_map = [&](const CoefficientMap& base, std::int64_t k)
-        -> std::optional<CoefficientMap> {
-        CoefficientMap result{{Monomial{}, Rational{1}}};
-        CoefficientMap b = base;
+    const auto pow_map = [&](const polynomial::CoefficientMap& base, std::int64_t k)
+        -> std::optional<polynomial::CoefficientMap> {
+        polynomial::CoefficientMap result{{polynomial::Monomial{}, Rational{1}}};
+        polynomial::CoefficientMap b = base;
         while (k > 0) {
             if (k & 1) {
-                auto p = detail::mul_map(result, b);
+                auto p = polynomial::mul_map(result, b);
                 if (!p || !bounded(*p)) return std::nullopt;
                 result = std::move(*p);
             }
             k >>= 1;
             if (k > 0) {
-                auto p = detail::mul_map(b, b);
+                auto p = polynomial::mul_map(b, b);
                 if (!p || !bounded(*p)) return std::nullopt;
                 b = std::move(*p);
             }
@@ -61,11 +61,11 @@ namespace algebra {
             out = RationalForm{};
             if (e.num.is_real()) return false;
             if (e.num != NumValue{std::int64_t{0}})
-                out.num = {{Monomial{}, e.num.to_rational()}};
+                out.num = {{polynomial::Monomial{}, e.num.to_rational()}};
             return true;
         case E::Op::Variable:
             out = RationalForm{};
-            out.num = {{Monomial{{e.name, 1}}, Rational{1}}};
+            out.num = {{polynomial::Monomial{{e.name, 1}}, Rational{1}}};
             return true;
         case E::Op::Neg: {
             RationalForm inner;
@@ -82,12 +82,12 @@ namespace algebra {
             if (!try_to_rational_form(*e.lhs, l, max_monomials, max_degree) ||
                 !try_to_rational_form(*e.rhs, r, max_monomials, max_degree))
                 return false;
-            auto d1d2 = detail::mul_map(l.den, r.den);
-            auto n1d2 = detail::mul_map(l.num, r.den);
-            auto n2d1 = detail::mul_map(r.num, l.den);
+            auto d1d2 = polynomial::mul_map(l.den, r.den);
+            auto n1d2 = polynomial::mul_map(l.num, r.den);
+            auto n2d1 = polynomial::mul_map(r.num, l.den);
             if (!d1d2 || !n1d2 || !n2d1) return false;
-            auto num = e.op == E::Op::Add ? detail::add_map(*n1d2, *n2d1)
-                                          : detail::sub_map(*n1d2, *n2d1);
+            auto num = e.op == E::Op::Add ? polynomial::add_map(*n1d2, *n2d1)
+                                          : polynomial::sub_map(*n1d2, *n2d1);
             if (!num || !bounded(*num) || !bounded(*d1d2)) return false;
             out = RationalForm{};
             out.num = std::move(*num);
@@ -99,8 +99,8 @@ namespace algebra {
             if (!try_to_rational_form(*e.lhs, l, max_monomials, max_degree) ||
                 !try_to_rational_form(*e.rhs, r, max_monomials, max_degree))
                 return false;
-            auto num = detail::mul_map(l.num, r.num);
-            auto den = detail::mul_map(l.den, r.den);
+            auto num = polynomial::mul_map(l.num, r.num);
+            auto den = polynomial::mul_map(l.den, r.den);
             if (!num || !den || !bounded(*num) || !bounded(*den)) return false;
             out = RationalForm{};
             out.num = std::move(*num);
@@ -112,8 +112,8 @@ namespace algebra {
             if (!try_to_rational_form(*e.lhs, l, max_monomials, max_degree) ||
                 !try_to_rational_form(*e.rhs, r, max_monomials, max_degree))
                 return false;
-            auto num = detail::mul_map(l.num, r.den);
-            auto den = detail::mul_map(l.den, r.num);
+            auto num = polynomial::mul_map(l.num, r.den);
+            auto den = polynomial::mul_map(l.den, r.num);
             if (!num || !den || !bounded(*num) || !bounded(*den)) return false;
             out = RationalForm{};
             out.num = std::move(*num);
@@ -121,7 +121,7 @@ namespace algebra {
             return true;
         }
         case E::Op::Pow: {
-            auto ex = try_eval(*e.rhs, {});
+            auto ex = domain::try_eval(*e.rhs, {});
             if (!ex || ex->denominator() != 1) return false;  // non-integer / symbolic
             const std::int64_t k = static_cast<std::int64_t>(*ex);
             RationalForm base;
@@ -150,4 +150,4 @@ namespace algebra {
     }
     return false;
 }
-}  // namespace algebra
+}  // namespace algebra::detail::rational

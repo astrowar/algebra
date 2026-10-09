@@ -10,6 +10,7 @@
 
 namespace algebra {
 namespace detail {
+namespace expr {
 
 // Operator precedence ranks for parenthesization (lower binds looser).
 inline constexpr int prec_add = 0;
@@ -113,5 +114,6 @@ inline void print_into_impl(std::ostringstream& os, const Expr& n, int parent_pr
         if (need_parens) os << ')';
 }
 
-} // namespace detail
+}  // namespace expr
+}  // namespace detail
 } // namespace algebra

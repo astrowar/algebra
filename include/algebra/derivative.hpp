@@ -144,7 +144,7 @@ namespace algebra {
                 auto inner_deriv = self(self, std::move(node->args[0]));
 
                 // F'(inner); nullopt ⇒ constant application ⇒ derivative 0.
-                auto outer_deriv = detail::apply_outer_derivative(
+                auto outer_deriv = detail::derivative::apply_outer_derivative(
                     node->name, std::move(inner_copy));
                 if (!outer_deriv)
                     return E::number_int(0);

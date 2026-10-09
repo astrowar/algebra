@@ -17,6 +17,7 @@
 
 namespace algebra {
 namespace detail {
+namespace simplify {
 
 // Exact square-root folding (perfect squares for Int/Rational; std::sqrt for
 // Real); nullopt otherwise.
@@ -27,13 +28,13 @@ namespace detail {
     }
     if (v.is_rational()) {
         if (v.q < Rational{0}) return std::nullopt;
-        auto sn = isqrt(v.q.numerator());
-        auto sd = isqrt(v.q.denominator());
+        auto sn = expr::isqrt(v.q.numerator());
+        auto sd = expr::isqrt(v.q.denominator());
         if (sn && sd) return NumValue{Rational{*sn, *sd}};
         return std::nullopt;
     }
     if (v.i < 0) return std::nullopt;
-    auto r = isqrt(v.i);
+    auto r = expr::isqrt(v.i);
     if (r) return NumValue{*r};
     return std::nullopt;
 }
@@ -167,5 +168,6 @@ inline NumValue term_coeff(const Expr& t) {
     }
 }
 
-} // namespace detail
+}  // namespace simplify
+}  // namespace detail
 } // namespace algebra

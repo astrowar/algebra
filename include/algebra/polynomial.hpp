@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::polynomial {
 
 // Translate an expression into its exact coefficient map. Returns false when
 // the expression is outside the polynomial grammar or the coefficient
@@ -48,7 +48,7 @@ namespace algebra {
             CoefficientMap l, r;
             if (!try_to_polynomial(*e.lhs, l) || !try_to_polynomial(*e.rhs, r))
                 return false;
-            auto s = detail::add_map(l, r);
+            auto s = add_map(l, r);
             if (!s) return false;
             out = std::move(*s);
             return true;
@@ -57,7 +57,7 @@ namespace algebra {
             CoefficientMap l, r;
             if (!try_to_polynomial(*e.lhs, l) || !try_to_polynomial(*e.rhs, r))
                 return false;
-            auto s = detail::sub_map(l, r);
+            auto s = sub_map(l, r);
             if (!s) return false;
             out = std::move(*s);
             return true;
@@ -66,7 +66,7 @@ namespace algebra {
             CoefficientMap l, r;
             if (!try_to_polynomial(*e.lhs, l) || !try_to_polynomial(*e.rhs, r))
                 return false;
-            auto p = detail::mul_map(l, r);
+            auto p = mul_map(l, r);
             if (!p) return false;
             out = std::move(*p);
             return true;
@@ -74,13 +74,13 @@ namespace algebra {
         case E::Op::Div: {
             // Denominator must be a nonzero constant. Division by a
             // variable-bearing expression is a rational function (Phase 4).
-            auto d = try_eval(*e.rhs, {});
+            auto d = domain::try_eval(*e.rhs, {});
             if (!d || *d == Rational{0}) return false;
             CoefficientMap n;
             if (!try_to_polynomial(*e.lhs, n)) return false;
             out.clear();
             for (auto& [mon, c] : n) {
-                auto s = detail::safe_mul(c, Rational{1} / *d);
+                auto s = safe_mul(c, Rational{1} / *d);
                 if (!s) return false;
                 out.emplace(mon, *s);
             }
@@ -90,7 +90,7 @@ namespace algebra {
             // Exponent must be a nonnegative integer constant. Negative or
             // fractional exponents are rational functions (Phase 4);
             // symbolic exponents are out of reach.
-            auto ex = try_eval(*e.rhs, {});
+            auto ex = domain::try_eval(*e.rhs, {});
             if (!ex || ex->denominator() != 1) return false;
             std::int64_t k = static_cast<std::int64_t>(*ex);
             if (k < 0) return false;
@@ -101,13 +101,13 @@ namespace algebra {
             CoefficientMap b = base;
             while (k > 0) {
                 if (k & 1) {
-                    auto p = detail::mul_map(result, b);
+                    auto p = mul_map(result, b);
                     if (!p) return false;
                     result = std::move(*p);
                 }
                 k >>= 1;
                 if (k > 0) {
-                    auto p = detail::mul_map(b, b);
+                    auto p = mul_map(b, b);
                     if (!p) return false;
                     b = std::move(*p);
                 }
@@ -120,6 +120,6 @@ namespace algebra {
     }
     return false;
 }
-}  // namespace algebra
+}  // namespace algebra::detail::polynomial
 
 #include <algebra/polynomial_witness.hpp>

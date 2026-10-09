@@ -13,7 +13,7 @@
 #include <memory>
 #include <optional>
 
-namespace algebra {
+namespace algebra::detail::domain {
 
 // Does the subtree contain a Number leaf of Real kind?
 [[nodiscard]] inline auto has_real_leaf(const Expr& e) -> bool {
@@ -41,4 +41,4 @@ namespace algebra {
     return e.clone();
 }
 
-}  // namespace algebra
+}  // namespace algebra::detail::domain

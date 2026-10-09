@@ -12,25 +12,25 @@
 #include <string>
 
 namespace algebra {
+namespace detail {
+namespace rational {
 // An exact quotient of multivariate polynomials. An empty map is the zero
 // polynomial, so `den` empty means "undefined everywhere" (e.g. 1/0).
 struct RationalForm {
-    CoefficientMap num{{Monomial{}, Rational{1}}};
-    CoefficientMap den{{Monomial{}, Rational{1}}};
+    polynomial::CoefficientMap num{{polynomial::Monomial{}, Rational{1}}};
+    polynomial::CoefficientMap den{{polynomial::Monomial{}, Rational{1}}};
 
     [[nodiscard]] auto zero_denominator() const -> bool { return den.empty(); }
 };
 
-namespace detail {
-
-[[nodiscard]] inline auto monomial_degree(const Monomial& m) -> std::int64_t {
+[[nodiscard]] inline auto monomial_degree(const polynomial::Monomial& m) -> std::int64_t {
     std::int64_t d = 0;
     for (const auto& [name, deg] : m) d += deg;
     return d;
 }
 
 // Bounded: fits the resource limits of the rational tier.
-[[nodiscard]] inline auto map_within(const CoefficientMap& m, int max_monomials,
+[[nodiscard]] inline auto map_within(const polynomial::CoefficientMap& m, int max_monomials,
                                      int max_degree) -> bool {
     if (static_cast<int>(m.size()) > max_monomials) return false;
     for (const auto& [mon, c] : m)
@@ -58,5 +58,6 @@ inline auto collect_symbols(const Expr& e,
     }
 }
 
+}  // namespace rational
 }  // namespace detail
 }  // namespace algebra

@@ -36,14 +36,6 @@
 
 namespace algebra {
 
-struct Parser;   // defined below; bodies in <algebra/parser_detail.hpp>
-
-namespace detail {
-// One primary token (see the grammar above). Defined in parser_detail.hpp,
-// pulled in at the bottom of this header (after Parser is complete).
-[[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr>;
-} // namespace detail
-
 // ── Name disambiguation ───────────────────────────────────────────────────────
 // Names treated as variables when deciding whether `name(` is a function call
 // or implicit multiplication. Any name NOT in this set, when followed by '(',
@@ -52,6 +44,14 @@ namespace detail {
     static const std::set<std::string> v{"x", "y", "z", "w", "a", "b", "c"};
     return v;
 }
+
+namespace detail {
+namespace parser {
+struct Parser;   // defined below; bodies in <algebra/parser_detail.hpp>
+
+// One primary token (see the grammar above). Defined in parser_detail.hpp,
+// pulled in at the bottom of this header (after Parser is complete).
+[[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr>;
 
 struct Parser {
     std::string_view   s;
@@ -70,7 +70,7 @@ struct Parser {
     }
 
     auto primary() -> std::unique_ptr<Expr> {
-        return detail::parse_primary(*this);
+        return parse_primary(*this);
     }
 
     auto power() -> std::unique_ptr<Expr> {
@@ -133,13 +133,15 @@ struct Parser {
         }
     }
 };
+}  // namespace parser
+}  // namespace detail
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
 [[nodiscard]] inline auto parse(std::string_view s,
                                 std::set<std::string> variables = default_variable_names())
     -> std::unique_ptr<Expr> {
-    Parser p{s, std::move(variables)};
+    detail::parser::Parser p{s, std::move(variables)};
     auto result = p.expr();
     p.skip_space();
     if (!p.eof())

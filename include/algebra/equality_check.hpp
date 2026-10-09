@@ -38,21 +38,21 @@ namespace algebra {
     }
 
     // 3. Domain analysis (original-domain guards of both sides).
-    const auto da = analyze_domain(a, context.functions);
-    const auto db = analyze_domain(b, context.functions);
-    const auto universe = make_universe_filter(context);
+    const auto da = detail::domain::analyze_domain(a, context.functions);
+    const auto db = detail::domain::analyze_domain(b, context.functions);
+    const auto universe = detail::equality::make_universe_filter(context);
 
     // SameDomain: a verified domain witness proves NotEqual at ANY tier —
     // exact rational valuation, one side undefined, the other defined.
     if (options.domain_policy == DomainPolicy::SameDomain) {
-        if (auto w = find_domain_witness(da, db, universe)) {
+        if (auto w = detail::domain::find_domain_witness(da, db, universe)) {
             r.status = EqualityStatus::NotEqual;
             r.method = ProofMethod::DomainWitness;
             r.counterexample = std::move(*w);
             r.domain_note = "left undefined, right defined at witness";
             return r;
         }
-        if (auto w = find_domain_witness(db, da, universe)) {
+        if (auto w = detail::domain::find_domain_witness(db, da, universe)) {
             r.status = EqualityStatus::NotEqual;
             r.method = ProofMethod::DomainWitness;
             r.counterexample = std::move(*w);
@@ -71,7 +71,7 @@ namespace algebra {
                            "reassociation is not semantics-preserving under IEEE 754";
             return r;
         }
-        if (has_real_leaf(a) || has_real_leaf(b)) {
+        if (detail::domain::has_real_leaf(a) || detail::domain::has_real_leaf(b)) {
             r.diagnostic = "exact-arithmetic tiers require exact "
                            "(Int/Rational) constants; a Real leaf gates them "
                            "off (IEEE-754)";
@@ -92,7 +92,7 @@ namespace algebra {
                 }
                 r.status = EqualityStatus::Equal;
                 r.method = ProofMethod::Canonical;
-                auto [conds, note] = common_domain_conditions(da, db, context);
+                auto [conds, note] = detail::equality::common_domain_conditions(da, db, context);
                 r.conditions = std::move(conds);
                 r.domain_note = std::move(note);
                 return r;
@@ -104,7 +104,7 @@ namespace algebra {
                     + (da.unresolved ? da.unresolved_reason : db.unresolved_reason);
                 return r;
             }
-            if (same_domain_equivalence(da, db, context)) {
+            if (detail::equality::same_domain_equivalence(da, db, context)) {
                 r.status = EqualityStatus::Equal;
                 r.method = ProofMethod::Canonical;
                 return r;
@@ -116,7 +116,7 @@ namespace algebra {
         // Try the polynomial tier (Phase 3); it falls through to the
         // rational tier (Phase 4) when a side is non-polynomial.
         if (tier_at_least(options.max_tier, ProofTier::Polynomial))
-            return try_polynomial_tier(r, a, b, universe, context, options);
+            return detail::equality::try_polynomial_tier(r, a, b, universe, context, options);
 
         if (options.domain_policy == DomainPolicy::CommonDomain) {
             r.diagnostic = (da.unresolved || db.unresolved)

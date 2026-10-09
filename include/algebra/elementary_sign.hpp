@@ -16,6 +16,7 @@ namespace algebra {
 // Sound and deliberately incomplete; recursion is depth-bounded.
 
 namespace detail {
+namespace elementary {
 
 [[nodiscard]] inline auto sign_of(const Expr& e,
                                   const EqualityContext& ctx, int depth = 8)
@@ -24,7 +25,7 @@ namespace detail {
     using E = Expr;
 
     // 1. Exact constant value.
-    if (auto c = try_eval(e, {})) {
+    if (auto c = domain::try_eval(e, {})) {
         if (*c > Rational{0}) return POS;
         if (*c < Rational{0}) return NEG;
         return ZERO;
@@ -82,7 +83,7 @@ namespace detail {
             return sign_product(sign_of(*e.lhs, ctx, depth - 1), inv);
         }
         case E::Op::Pow: {
-            const auto k = try_eval(*e.rhs, {});
+            const auto k = domain::try_eval(*e.rhs, {});
             if (!k || k->denominator() != 1) return ALL;
             const auto kn = k->numerator();
             if (kn == 0)  return POS;                     // u^0 = 1
@@ -119,5 +120,6 @@ namespace detail {
     return s == 2u || s == 1u || s == 3u;
 }
 
+}  // namespace elementary
 }  // namespace detail
 }  // namespace algebra

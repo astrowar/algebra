@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::domain {
 // ── Domain analysis ───────────────────────────────────────────────────────────
 
 [[nodiscard]] inline auto analyze_domain(const Expr& e,
@@ -28,15 +28,15 @@ namespace algebra {
         case E::Op::Sub:
         case E::Op::Mul: {
             auto info = analyze_domain(*e.lhs, registry);
-            detail::merge_domain(info, analyze_domain(*e.rhs, registry));
-            detail::simplify_guards(info);
+            merge_domain(info, analyze_domain(*e.rhs, registry));
+            simplify_guards(info);
             return info;
         }
         case E::Op::Div: {
             auto info = analyze_domain(*e.lhs, registry);
-            detail::merge_domain(info, analyze_domain(*e.rhs, registry));
+            merge_domain(info, analyze_domain(*e.rhs, registry));
             info.guards.emplace_back(GuardKind::NonZero, e.rhs->clone());
-            detail::simplify_guards(info);
+            simplify_guards(info);
             return info;
         }
         case E::Op::Pow: {
@@ -53,13 +53,13 @@ namespace algebra {
                 info.unresolved = true;
                 info.unresolved_reason = "symbolic or non-numeric exponent";
             }
-            detail::simplify_guards(info);
+            simplify_guards(info);
             return info;
         }
         case E::Op::Apply: {
             DomainInfo info;
             for (const auto& a : e.args)
-                detail::merge_domain(info, analyze_domain(*a, registry));
+                merge_domain(info, analyze_domain(*a, registry));
             auto it = registry.find(e.name);
             if (it == registry.end()) {
                 info.unresolved = true;
@@ -93,11 +93,11 @@ namespace algebra {
                     }
                 }
             }
-            detail::simplify_guards(info);
+            simplify_guards(info);
             return info;
         }
     }
     return {};
 }
 
-} // namespace algebra
+}  // namespace algebra::detail::domain

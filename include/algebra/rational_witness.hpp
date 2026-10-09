@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::rational {
 // Give every symbol in `syms` a value in `v` when missing, respecting the
 // context sign region (0 if allowed, else 1, else −1).
 [[nodiscard]] inline auto complete_valuation(
@@ -36,14 +36,14 @@ namespace algebra {
 // the universe and every original-domain guard of both sides (§3.2).
 // Incomplete: no point found means Unknown, never "empty".
 [[nodiscard]] inline auto common_domain_nonempty(
-        const DomainInfo& da, const DomainInfo& db,
+        const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
         std::size_t max_symbols = 3, std::size_t max_candidates = 1024)
     -> bool {
     std::set<std::string> syms;
-    for (const auto& g : da.guards) detail::collect_symbols(*g.arg, syms);
-    for (const auto& g : db.guards) detail::collect_symbols(*g.arg, syms);
+    for (const auto& g : da.guards) collect_symbols(*g.arg, syms);
+    for (const auto& g : db.guards) collect_symbols(*g.arg, syms);
     if (syms.empty()) return universe(Valuation{});
     if (syms.size() > max_symbols) return false;
 
@@ -94,7 +94,7 @@ namespace algebra {
 // incompleteness, never a false disproof.
 [[nodiscard]] inline auto find_grid_value_witness(
         const Expr& ea, const Expr& eb,
-        const DomainInfo& da, const DomainInfo& db,
+        const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
         const std::set<std::string>& grid_symbols,
@@ -107,7 +107,7 @@ namespace algebra {
             if (!g.satisfied_at(v)) return false;
         for (const auto& g : db.guards)
             if (!g.satisfied_at(v)) return false;
-        auto va = try_eval(ea, v), vb = try_eval(eb, v);
+        auto va = domain::try_eval(ea, v), vb = domain::try_eval(eb, v);
         return va && vb && *va != *vb;
     };
 
@@ -154,15 +154,15 @@ namespace algebra {
 // stage-1 point violates a denominator exclusion or the universe.
 [[nodiscard]] inline auto find_rational_value_witness(
         const Expr& ea, const Expr& eb,
-        const DomainInfo& da, const DomainInfo& db,
+        const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
         const std::map<std::string, unsigned>& symbol_regions,
-        const CoefficientMap& delta,
+        const polynomial::CoefficientMap& delta,
         const std::set<std::string>& grid_symbols,
         std::size_t max_candidates = 1024)
     -> std::optional<Valuation> {
     // Stage 1: a certified Δ ≠ 0 point (respects the context sign regions).
-    if (auto w = find_polynomial_witness(delta, CoefficientMap{}, symbol_regions)) {
+    if (auto w = polynomial::find_polynomial_witness(delta, polynomial::CoefficientMap{}, symbol_regions)) {
         Valuation v = complete_valuation(*w, grid_symbols, symbol_regions);
         const auto admissible_at = [&](const Valuation& vv) -> bool {
             if (da.empty_domain || db.empty_domain) return false;
@@ -171,7 +171,7 @@ namespace algebra {
                 if (!g.satisfied_at(vv)) return false;
             for (const auto& g : db.guards)
                 if (!g.satisfied_at(vv)) return false;
-            auto va = try_eval(ea, vv), vb = try_eval(eb, vv);
+            auto va = domain::try_eval(ea, vv), vb = domain::try_eval(eb, vv);
             return va && vb && *va != *vb;
         };
         if (admissible_at(v)) return v;
@@ -182,4 +182,4 @@ namespace algebra {
     return find_grid_value_witness(ea, eb, da, db, universe,
                                    symbol_regions, grid_symbols, max_candidates);
 }
-}  // namespace algebra
+}  // namespace algebra::detail::rational

@@ -98,8 +98,12 @@ using Valuation = std::map<std::string, Rational>;
 
 // Forward declaration: defined in <algebra/domain_eval.hpp> (included at the
 // bottom of this header, after the types it documents).
+namespace detail {
+namespace domain {
 [[nodiscard]] auto try_eval(const Expr& e, const Valuation& vals)
     -> std::optional<Rational>;
+}  // namespace domain
+}  // namespace detail
 
 // A definedness condition over an expression. Deep-copied (owns its tree).
 struct DomainGuard {
@@ -121,7 +125,7 @@ struct DomainGuard {
     // Canonical multiset key: two guards are "the same" iff same kind and
     // structurally equal argument (injective S-expression key).
     [[nodiscard]] auto key() const -> std::string {
-        return std::string(to_string(kind)) + ":" + detail::sort_key(*arg);
+        return std::string(to_string(kind)) + ":" + detail::canonicalize::sort_key(*arg);
     }
 
     [[nodiscard]] auto print() const -> std::string {
@@ -130,7 +134,7 @@ struct DomainGuard {
 
     // The constraint holds at v (exact). Undefined argument ⇒ not satisfied.
     [[nodiscard]] auto satisfied_at(const Valuation& v) const -> bool {
-        auto x = try_eval(*arg, v);
+        auto x = detail::domain::try_eval(*arg, v);
         if (!x) return false;
         switch (kind) {
             case GuardKind::NonZero:     return *x != Rational{0};
@@ -146,7 +150,7 @@ struct DomainGuard {
     // x = 1) yields no verdict, so `!satisfied_at` alone would turn
     // "unproven" into "undefined" (a false NotEqual).
     [[nodiscard]] auto decisively_violated_at(const Valuation& v) const -> bool {
-        auto x = try_eval(*arg, v);
+        auto x = detail::domain::try_eval(*arg, v);
         if (!x) return false;
         switch (kind) {
             case GuardKind::NonZero:     return *x == Rational{0};
@@ -157,6 +161,8 @@ struct DomainGuard {
     }
 };
 
+namespace detail {
+namespace domain {
 // Conjunction of guards plus soundness flags.
 struct DomainInfo {
     std::vector<DomainGuard> guards;
@@ -189,6 +195,8 @@ struct DomainInfo {
         return s;
     }
 };
+}  // namespace domain
+}  // namespace detail
 
 // Core types above; try_eval, the detail helpers, guard_trivially_true,
 // and analyze_domain live in the split headers included below.

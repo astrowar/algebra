@@ -10,6 +10,7 @@
 
 namespace algebra {
 namespace detail {
+namespace simplify {
 // ── Flattening ────────────────────────────────────────────────────────────────
 
 // Flatten an Add/Sub/Neg tree into a flat list of signed terms.
@@ -54,5 +55,6 @@ inline void flatten_add(std::unique_ptr<Expr> node, std::vector<Term>& out) {
     }
 }
 
-} // namespace detail
+}  // namespace simplify
+}  // namespace detail
 } // namespace algebra

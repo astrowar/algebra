@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::polynomial {
 
 // For two distinct coefficient maps, an exact rational valuation at which the
 // polynomials evaluate to different values (nullopt: maps equal, or no
@@ -26,7 +26,7 @@ namespace algebra {
         const std::map<std::string, unsigned>& symbol_regions,
         std::size_t max_degree = 512)
     -> std::optional<Valuation> {
-    auto delta = detail::sub_map(pa, pb);
+    auto delta = sub_map(pa, pb);
     if (!delta || delta->empty()) return std::nullopt;
 
     // Size bounds for the overflow-safe candidate pool: |a(v)| ≤ S_a·k^d_a
@@ -104,7 +104,7 @@ namespace algebra {
 
         bool found = false;
         for (const auto& t : cands) {
-            auto sub = detail::substitute(m, x, t);
+            auto sub = substitute(m, x, t);
             if (!sub || sub->empty()) continue;   // killed or undecidable
             v[x] = t;
             m = std::move(*sub);
@@ -116,4 +116,4 @@ namespace algebra {
     return v;
 }
 
-}  // namespace algebra
+}  // namespace algebra::detail::polynomial

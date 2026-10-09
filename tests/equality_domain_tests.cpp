@@ -168,18 +168,18 @@ auto run_domain() -> void {
         DomainGuard nz_y{GuardKind::NonZero, parse("y")};
         DomainGuard nz_xm1{GuardKind::NonZero, parse("x-1")};
 
-        test::check("implied: NonZero(x) by Positive(x)", guard_implied_by_context(nz_x, ctx));
-        test::check("implied: NonNegative(x) by Positive(x)", guard_implied_by_context(nn_x, ctx));
+        test::check("implied: NonZero(x) by Positive(x)", algebra::detail::equality::guard_implied_by_context(nz_x, ctx));
+        test::check("implied: NonNegative(x) by Positive(x)", algebra::detail::equality::guard_implied_by_context(nn_x, ctx));
 
         EqualityContext ctx_nn{};
         ctx_nn.symbols["x"] = {Constraint::NonNegative};
-        test::check("not implied: Positive(x) by NonNegative(x)", !guard_implied_by_context(p_x, ctx_nn));
-        test::check("not implied: NonZero(y) by Positive(x)", !guard_implied_by_context(nz_y, ctx));
+        test::check("not implied: Positive(x) by NonNegative(x)", !algebra::detail::equality::guard_implied_by_context(p_x, ctx_nn));
+        test::check("not implied: NonZero(y) by Positive(x)", !algebra::detail::equality::guard_implied_by_context(nz_y, ctx));
 
         EqualityContext rich = ctx;
         rich.assumptions.push_back(nz_xm1);
         test::check("implied: NonZero(x-1) by matching rich assumption",
-                    guard_implied_by_context(nz_xm1, rich));
+                    algebra::detail::equality::guard_implied_by_context(nz_xm1, rich));
     }
 }
 

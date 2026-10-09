@@ -28,6 +28,7 @@ struct SolveResult {
 // ── Term classification via matching ──────────────────────────────────────────
 
 namespace detail {
+namespace solve {
 
 // Attempt to match a single term (no Add/Sub at top level) against
 // known polynomial-term shapes. Returns (coefficient, degree) on success.
@@ -142,5 +143,6 @@ inline auto walk_add_tree(const Expr& node, std::string_view var,
     return true;
 }
 
-} // namespace detail
+}  // namespace solve
+}  // namespace detail
 }  // namespace algebra

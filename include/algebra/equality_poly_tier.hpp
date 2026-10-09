@@ -22,7 +22,7 @@
 #include <string_view>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::equality {
 // ── 4b. Polynomial tier (Phase 3) ─────────────────────────────────────────────
 // Reached when the canonical forms differ. Both sides are coerced to exact
 // rational arithmetic and translated into coefficient maps (polynomial.hpp):
@@ -50,16 +50,16 @@ namespace algebra {
                                               const EqualityContext& context,
                                               const EqualityOptions& options)
     -> EqualityResult {
-    const auto ea = to_exact(a);
-    const auto eb = to_exact(b);
+    const auto ea = domain::to_exact(a);
+    const auto eb = domain::to_exact(b);
     if (!ea || !eb) {
         r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
                        "a Real leaf gates them off (IEEE-754)";
         return r;
     }
 
-    CoefficientMap pa, pb;
-    if (!try_to_polynomial(**ea, pa) || !try_to_polynomial(**eb, pb)) {
+    polynomial::CoefficientMap pa, pb;
+    if (!polynomial::try_to_polynomial(**ea, pa) || !polynomial::try_to_polynomial(**eb, pb)) {
         if (tier_at_least(options.max_tier, ProofTier::Rational))
             return try_rational_tier(r, a, b, universe, context, options);
         r.diagnostic = "not a polynomial over the base domain "
@@ -80,7 +80,7 @@ namespace algebra {
         for (auto c : cs) allowed &= EqualityContext::sign_regions(c);
         regions[sym] = allowed;
     }
-    if (const auto w = find_polynomial_witness(pa, pb, regions)) {
+    if (const auto w = polynomial::find_polynomial_witness(pa, pb, regions)) {
         Valuation v = *w;
         // Complete the valuation: every free variable of both sides and
         // every context symbol needs a value for exact evaluation.
@@ -103,8 +103,8 @@ namespace algebra {
             r.diagnostic = "polynomial witness violates a context assumption";
             return r;
         }
-        const auto va = try_eval(**ea, v);
-        const auto vb = try_eval(**eb, v);
+        const auto va = domain::try_eval(**ea, v);
+        const auto vb = domain::try_eval(**eb, v);
         if (!va || !vb || *va == *vb) {
             r.diagnostic = "polynomial witness not re-verifiable by exact "
                            "evaluation (expression beyond the evaluator's reach)";
@@ -120,4 +120,4 @@ namespace algebra {
                    "within the exact-arithmetic range";
     return r;
 }
-}  // namespace algebra
+}  // namespace algebra::detail::equality

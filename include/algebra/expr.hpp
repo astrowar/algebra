@@ -125,7 +125,7 @@ public:
     // constants (pi, e) evaluate to Real values; transcendentals require a
     // Real argument. Throws on unbound variables or domain errors.
     [[nodiscard]] auto evaluate() const -> NumValue {
-        return detail::evaluate_impl(*this);
+        return detail::expr::evaluate_impl(*this);
     }
 
     // ── Tree operations ────────────────────────────────────────────────────
@@ -143,7 +143,7 @@ public:
 
     [[nodiscard]] auto print() const -> std::string {
         std::ostringstream os;
-        detail::print_into_impl(os, *this, 0);
+        detail::expr::print_into_impl(os, *this, 0);
         return os.str();
     }
 

@@ -23,7 +23,7 @@
 #include <string_view>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::elementary {
 // §4d (Phase 5) — defined in <algebra/elementary.hpp>, pulled in by
 // <algebra/equality.hpp> after this header.
 [[nodiscard]] inline auto try_elementary_tier(EqualityResult& r, const Expr& a,
@@ -32,6 +32,9 @@ namespace algebra {
                                               const EqualityContext& context,
                                               const EqualityOptions& options)
     -> EqualityResult;
+}  // namespace algebra::detail::elementary
+
+namespace algebra::detail::equality {
 // ── 4c. Rational tier (Phase 4) ──────────────────────────────────────────────
 // Reached when at least one side is outside the polynomial grammar. Both
 // sides are coerced to exact rational arithmetic and extracted into bounded
@@ -58,26 +61,26 @@ namespace algebra {
                                             const EqualityContext& context,
                                             const EqualityOptions& options)
     -> EqualityResult {
-    const auto ea = to_exact(a);
-    const auto eb = to_exact(b);
+    const auto ea = domain::to_exact(a);
+    const auto eb = domain::to_exact(b);
     if (!ea || !eb) {
         r.diagnostic = "exact tiers require exact (Int/Rational) constants; "
                        "a Real leaf gates them off (IEEE-754)";
         return r;
     }
-    const auto da = analyze_domain(**ea, context.functions);
-    const auto db = analyze_domain(**eb, context.functions);
+    const auto da = domain::analyze_domain(**ea, context.functions);
+    const auto db = domain::analyze_domain(**eb, context.functions);
 
-    RationalForm fa, fb;
-    if (!try_to_rational_form(**ea, fa, options.limits.max_poly_monomials,
-                              options.limits.max_poly_degree) ||
-        !try_to_rational_form(**eb, fb, options.limits.max_poly_monomials,
-                              options.limits.max_poly_degree)) {
+    rational::RationalForm fa, fb;
+    if (!rational::try_to_rational_form(**ea, fa, options.limits.max_poly_monomials,
+                                        options.limits.max_poly_degree) ||
+        !rational::try_to_rational_form(**eb, fb, options.limits.max_poly_monomials,
+                                        options.limits.max_poly_degree)) {
         // Phase 5: function applications are not rational — try the
         // elementary tier (context-aware identity rewriting + witnesses).
         if (tier_at_least(options.max_tier, ProofTier::Rewrite)
             && (has_apply(**ea) || has_apply(**eb)))
-            return try_elementary_tier(r, a, b, universe, context, options);
+            return elementary::try_elementary_tier(r, a, b, universe, context, options);
         r.diagnostic = "rational extraction failed (unsupported syntax or "
                        "exact-arithmetic/resource limits)";
         return r;
@@ -89,10 +92,10 @@ namespace algebra {
         return r;
     }
 
-    auto d1 = detail::mul_map(fa.num, fb.den);
-    auto d2 = detail::mul_map(fb.num, fa.den);
-    std::optional<CoefficientMap> delta;
-    if (d1 && d2) delta = detail::sub_map(*d1, *d2);
+    auto d1 = polynomial::mul_map(fa.num, fb.den);
+    auto d2 = polynomial::mul_map(fb.num, fa.den);
+    std::optional<polynomial::CoefficientMap> delta;
+    if (d1 && d2) delta = polynomial::sub_map(*d1, *d2);
     if (!delta) {
         r.diagnostic = "exact rational comparison exceeded limits";
         return r;
@@ -133,7 +136,7 @@ namespace algebra {
         // CommonDomain (§3.2): an empty or unproven-nonempty common domain
         // is Unknown, not a vacuous Equal.
         if (da.empty_domain || db.empty_domain ||
-            !common_domain_nonempty(da, db, universe, regions)) {
+            !rational::common_domain_nonempty(da, db, universe, regions)) {
             r.diagnostic = "empty or unproven nonempty common domain";
             return r;
         }
@@ -146,8 +149,8 @@ namespace algebra {
     }
 
     // Δ ≠ 0: NotEqual only at a verified point in the common domain.
-    if (const auto w = find_rational_value_witness(**ea, **eb, da, db, universe,
-                                                   regions, *delta, grid_symbols)) {
+    if (const auto w = rational::find_rational_value_witness(**ea, **eb, da, db, universe,
+                                                             regions, *delta, grid_symbols)) {
         r.status = EqualityStatus::NotEqual;
         r.method = ProofMethod::Rational;
         r.counterexample = std::move(*w);
@@ -159,4 +162,4 @@ namespace algebra {
     return r;
 }
 
-}  // namespace algebra
+}  // namespace algebra::detail::equality

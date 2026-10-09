@@ -15,6 +15,8 @@
 #include <vector>
 
 namespace algebra {
+namespace detail {
+namespace domain {
 // A guard that holds at every point of the base domain, independent of any
 // context facts (Phase 5). Such guards discharge domain obligations without
 // context: they are mathematical identities over the reals, restricted to
@@ -43,8 +45,6 @@ namespace algebra {
     }
     return false;
 }
-
-namespace detail {
 
 inline auto merge_domain(DomainInfo& a, DomainInfo b) -> void {
     for (auto& g : b.guards) a.guards.push_back(std::move(g));
@@ -134,5 +134,6 @@ struct LinearForm { Rational a; Rational b; std::string sym; };
     }
     return std::nullopt;
 }
+}  // namespace domain
 }  // namespace detail
 } // namespace algebra

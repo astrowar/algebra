@@ -18,6 +18,7 @@ namespace algebra {
 struct Parser;
 
 namespace detail {
+namespace parser {
 
 // Parse one primary token (see the grammar in <algebra/parser.hpp>).
 [[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr> {
@@ -122,5 +123,6 @@ namespace detail {
         return result;
 }
 
-} // namespace detail
+}  // namespace parser
+}  // namespace detail
 } // namespace algebra

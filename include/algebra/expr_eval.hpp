@@ -15,6 +15,7 @@
 
 namespace algebra {
 namespace detail {
+namespace expr {
 
 // int64 multiply with overflow detection (GCC/Clang __int128).
 [[nodiscard]] inline auto mul_overflow(std::int64_t x, std::int64_t y)
@@ -170,5 +171,6 @@ namespace detail {
     throw std::runtime_error{"cannot evaluate: " + n.print()};
 }
 
-} // namespace detail
+}  // namespace expr
+}  // namespace detail
 } // namespace algebra

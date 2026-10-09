@@ -16,6 +16,7 @@
 
 namespace algebra {
 namespace detail {
+namespace derivative {
 
 [[nodiscard]] inline auto apply_outer_derivative(std::string_view name,
                                                  std::unique_ptr<Expr> inner_copy)
@@ -95,5 +96,6 @@ namespace detail {
     return outer_deriv;
 }
 
+}  // namespace derivative
 }  // namespace detail
 }  // namespace algebra

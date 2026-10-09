@@ -15,6 +15,7 @@
 
 namespace algebra {
 namespace detail {
+namespace simplify {
 
 // Express e in the linear basis {1, pi}, i.e. e = a + b·pi, returning b when
 // a == 0 (a pure multiple k·pi). nullopt when e involves another variable,
@@ -104,5 +105,6 @@ namespace detail {
     return 0;
 }
 
-} // namespace detail
+}  // namespace simplify
+}  // namespace detail
 } // namespace algebra

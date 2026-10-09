@@ -29,8 +29,10 @@ class Expr;
 // Implemented in <algebra/expr_eval.hpp> / <algebra/expr_print.hpp>, which
 // are pulled in at the bottom of <algebra/expr.hpp> (after Expr is complete).
 namespace detail {
+namespace expr {
 [[nodiscard]] auto evaluate_impl(const Expr&) -> NumValue;
 auto print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec) -> void;
-} // namespace detail
+}  // namespace expr
+}  // namespace detail
 
 } // namespace algebra

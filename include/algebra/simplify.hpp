@@ -35,7 +35,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
         // Neg
         if (node->op == E::Op::Neg) {
             node->lhs = self(self, std::move(node->lhs));
-            if (detail::is_double_neg(*node->lhs))
+            if (detail::simplify::is_double_neg(*node->lhs))
                 return std::move(node->lhs->lhs);
             if (node->lhs->op == E::Op::Number)
                 return E::number(-node->lhs->num);
@@ -62,7 +62,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
                 }
                 if (node->name == "sqrt") {
                     if (arg->op == E::Op::Number) {
-                        auto folded = detail::sqrt_fold(arg->num);
+                        auto folded = detail::simplify::sqrt_fold(arg->num);
                         if (folded) return E::number(*folded);
                     }
                     // sqrt(u^2) → abs(u)   (SF-09; u^2 ≥ 0, defined everywhere)
@@ -74,7 +74,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
                     }
                     return node;
                 }
-                if (auto folded = detail::fold_elementary(*node, *arg))
+                if (auto folded = detail::simplify::fold_elementary(*node, *arg))
                     return std::move(*folded);
             } else {
                 for (auto& a : node->args)
@@ -91,8 +91,8 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
         // ── Zero / One identities ─────────────────────────────────────────────
         switch (node->op) {
             case E::Op::Add:
-                if (detail::is_identity(true, *node->lhs)) return std::move(node->rhs);
-                if (detail::is_identity(true, *node->rhs)) return std::move(node->lhs);
+                if (detail::simplify::is_identity(true, *node->lhs)) return std::move(node->rhs);
+                if (detail::simplify::is_identity(true, *node->rhs)) return std::move(node->lhs);
                 break;
             case E::Op::Sub:
                 if (node->rhs->is_zero()) return std::move(node->lhs);
@@ -101,8 +101,8 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
             case E::Op::Mul:
                 if (node->lhs->is_zero() || node->rhs->is_zero())
                     return E::number(NV{std::int64_t{0}});
-                if (detail::is_identity(false, *node->lhs)) return std::move(node->rhs);
-                if (detail::is_identity(false, *node->rhs)) return std::move(node->lhs);
+                if (detail::simplify::is_identity(false, *node->lhs)) return std::move(node->rhs);
+                if (detail::simplify::is_identity(false, *node->rhs)) return std::move(node->lhs);
                 if (node->lhs->is_neg_one()) return E::neg(std::move(node->rhs));
                 if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
                 break;
@@ -144,7 +144,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
                         }
                         NV r{std::int64_t{1}};
                         for (int i = 0; i < *bi; ++i) {
-                            if (detail::mul_overflow(r.i, a.i))
+                            if (detail::expr::mul_overflow(r.i, a.i))
                                 throw std::runtime_error{"simplify: integer overflow in Pow"};
                             r = r * a;
                         }
@@ -158,7 +158,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
 
         // ── Combine like variables in Mul ────────────────────────────────────
         if (node->op == E::Op::Mul) {
-            if (auto combined = detail::combine_mul_terms(*node->lhs, *node->rhs))
+            if (auto combined = detail::simplify::combine_mul_terms(*node->lhs, *node->rhs))
                 return std::move(*combined);
         }
 
@@ -169,7 +169,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
 
         // ── Add: flatten, combine, sort, Pythagorean identity ───────────────
         if (node->op == E::Op::Add)
-            return detail::pythagorean_fold(detail::combine_add_terms(std::move(node)));
+            return detail::simplify::pythagorean_fold(detail::simplify::combine_add_terms(std::move(node)));
 
         return node;
     };

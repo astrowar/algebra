@@ -24,6 +24,7 @@ namespace algebra {
 
 // ── Solvers by degree ─────────────────────────────────────────────────────────
 namespace detail {
+namespace solve {
 
 inline auto solve_linear(NumValue a, NumValue b) -> SolveResult {
     if (a == NumValue{std::int64_t{0}})
@@ -65,8 +66,8 @@ inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
     std::int64_t d_den = disc.is_rational() ? disc.q.denominator() : 1;
 
     // Perfect square → closed-form rational roots.
-    auto sn = isqrt(d_num);
-    auto sd = isqrt(d_den);
+    auto sn = expr::isqrt(d_num);
+    auto sd = expr::isqrt(d_den);
     if (sn && sd) {
         auto sqrt_disc = NumValue{Rational{*sn, *sd}};
         auto x1 = (-b + sqrt_disc) / (NumValue{std::int64_t{2}} * a);
@@ -182,5 +183,6 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
     return {true, roots, "rational_root"};
 }
 
-} // namespace detail
+}  // namespace solve
+}  // namespace detail
 }  // namespace algebra

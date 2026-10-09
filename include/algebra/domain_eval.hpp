@@ -13,7 +13,7 @@
 #include <optional>
 #include <string>
 
-namespace algebra {
+namespace algebra::detail::domain {
 
 [[nodiscard]] inline auto try_eval(const Expr& e, const Valuation& vals)
     -> std::optional<Rational> {
@@ -111,4 +111,4 @@ namespace algebra {
     }
     return std::nullopt;
 }
-} // namespace algebra
+}  // namespace algebra::detail::domain

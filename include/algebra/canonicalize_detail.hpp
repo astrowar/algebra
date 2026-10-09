@@ -18,6 +18,7 @@ namespace algebra {
 [[nodiscard]] inline auto canonicalize(std::unique_ptr<Expr>) -> std::unique_ptr<Expr>;
 
 namespace detail {
+namespace canonicalize {
 // Value -> string, with full round-trip precision for floating point.
 [[nodiscard]] inline auto format_number(const NumValue& v) -> std::string {
     std::ostringstream os;
@@ -110,7 +111,7 @@ inline auto gather(std::unique_ptr<Expr> node, bool is_add,
         gather(std::move(node->lhs), is_add, out);
         gather(std::move(node->rhs), is_add, out);
     } else {
-        out.push_back(canonicalize(std::move(node)));
+        out.push_back(algebra::canonicalize(std::move(node)));
     }
 }
 
@@ -127,5 +128,6 @@ inline auto gather(std::unique_ptr<Expr> node, bool is_add,
     return acc;
 }
 
-} // namespace detail
+}  // namespace canonicalize
+}  // namespace detail
 } // namespace algebra

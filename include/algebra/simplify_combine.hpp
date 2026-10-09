@@ -16,6 +16,7 @@
 
 namespace algebra {
 namespace detail {
+namespace simplify {
 // ── Combine strategies ────────────────────────────────────────────────────────
 
 // Combine like variables in a product: (ca·x^pa) * (cb·x^pb) → (ca*cb)·x^(pa+pb).
@@ -183,5 +184,6 @@ inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
     return acc;
 }
 
-} // namespace detail
+}  // namespace simplify
+}  // namespace detail
 } // namespace algebra

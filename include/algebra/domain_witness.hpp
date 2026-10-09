@@ -16,7 +16,7 @@
 #include <string>
 #include <vector>
 
-namespace algebra {
+namespace algebra::detail::domain {
 
 [[nodiscard]] inline auto find_domain_witness(
         const DomainInfo& off,          // side claimed undefined at the witness
@@ -51,7 +51,7 @@ namespace algebra {
     for (const auto& s : syms)
         pool[s] = {Rational{0}, Rational{1}, Rational{-1}, Rational{2}, Rational{-2}};
     for (const auto& g : off.guards) {
-        if (auto lf = detail::linear_form(*g.arg);
+        if (auto lf = linear_form(*g.arg);
             lf && !lf->sym.empty() && lf->a != Rational{0})
             pool[lf->sym].insert(-lf->b / lf->a);
     }
@@ -92,4 +92,4 @@ namespace algebra {
     return std::nullopt;
 }
 
-}  // namespace algebra
+}  // namespace algebra::detail::domain

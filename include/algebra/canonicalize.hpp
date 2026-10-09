@@ -49,7 +49,7 @@ namespace algebra {
 
         case E::Op::Neg: {
             auto child = canonicalize(std::move(node->lhs));
-            if (detail::is_double_neg(*child))
+            if (detail::simplify::is_double_neg(*child))
                 return std::move(child->lhs);   // -(-x) -> x
             return E::neg(std::move(child));
         }
@@ -59,8 +59,8 @@ namespace algebra {
             const bool is_add = (node->op == E::Op::Add);
 
             std::vector<std::unique_ptr<E>> terms;
-            detail::gather(std::move(node->lhs), is_add, terms);
-            detail::gather(std::move(node->rhs), is_add, terms);
+            detail::canonicalize::gather(std::move(node->lhs), is_add, terms);
+            detail::canonicalize::gather(std::move(node->rhs), is_add, terms);
 
             // Identities are dropped; in products a factor of exactly -1 is a
             // sign, not a coefficient: (-1)*x → -x (CAN-11).
@@ -68,7 +68,7 @@ namespace algebra {
             std::vector<std::unique_ptr<E>> kept;
             kept.reserve(terms.size());
             for (auto& t : terms) {
-                if (detail::is_identity(is_add, *t)) continue;
+                if (detail::simplify::is_identity(is_add, *t)) continue;
                 if (!is_add && t->op == E::Op::Neg && t->lhs
                     && t->lhs->op == E::Op::Number && t->lhs->num == NV{std::int64_t{1}}) {
                     negative = !negative;
@@ -78,18 +78,18 @@ namespace algebra {
             }
 
             if (kept.empty()) {
-                auto id = E::number(detail::identity_value(is_add));
+                auto id = E::number(detail::simplify::identity_value(is_add));
                 return negative ? E::neg(std::move(id)) : std::move(id);
             }
 
             std::sort(kept.begin(), kept.end(),
                       [](const auto& a, const auto& b) {
-                          return detail::operand_order(*a) < detail::operand_order(*b);
+                          return detail::canonicalize::operand_order(*a) < detail::canonicalize::operand_order(*b);
                       });
 
             auto result = kept.size() == 1
                 ? std::move(kept.front())
-                : detail::build_chain(kept, is_add);
+                : detail::canonicalize::build_chain(kept, is_add);
 
             if (negative) {
                 // Operands are already canonical, so fold a resulting -(-x).
@@ -107,7 +107,7 @@ namespace algebra {
             auto r = canonicalize(std::move(node->rhs));
             // a - a → 0 — universal where defined; restricted to division-free
             // a so no exclusion is erased ((1/x)-(1/x) stays intact, DOM-02).
-            if (detail::sort_key(*l) == detail::sort_key(*r) && !detail::has_division(*l))
+            if (detail::canonicalize::sort_key(*l) == detail::canonicalize::sort_key(*r) && !detail::canonicalize::has_division(*l))
                 return E::number(NV{std::int64_t{0}});
             // 0 - x → -x (same domain on both sides).
             if (l->op == E::Op::Number && l->num == NV{std::int64_t{0}}) {
