@@ -121,6 +121,16 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
                 if (node->rhs->is_one()) return std::move(node->lhs);
                 if (node->lhs->is_one()) return E::number(NV{std::int64_t{1}});
                 if (node->lhs->is_zero()) return E::number(NV{std::int64_t{0}});
+                // Pow(Neg(u), n) → Pow(u, n) if n even, Neg(Pow(u, n)) if n odd.
+                if (node->lhs->op == E::Op::Neg && node->rhs->op == E::Op::Number) {
+                    auto ni = node->rhs->num.as_int();
+                    if (ni && *ni > 0) {
+                        auto base = std::move(node->lhs->lhs);
+                        if (*ni % 2 == 0)
+                            return E::pow(std::move(base), std::move(node->rhs));
+                        return E::neg(E::pow(std::move(base), std::move(node->rhs)));
+                    }
+                }
                 break;
             default: break;
         }

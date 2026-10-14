@@ -113,6 +113,16 @@ inline std::optional<std::unique_ptr<Expr>> combine_mul_terms(const Expr& lhs, c
     return std::nullopt;
 }
 
+// Flatten a nested Mul tree into a flat list of non-Number factors.
+inline void mul_non_num_parts(const Expr& t, std::vector<const Expr*>& out) {
+    if (t.op == Expr::Op::Mul) {
+        mul_non_num_parts(*t.lhs, out);
+        mul_non_num_parts(*t.rhs, out);
+    } else if (t.op != Expr::Op::Number) {
+        out.push_back(&t);
+    }
+}
+
 // Flatten a sum, combine like terms (by key), and rebuild a left-leaning Add
 // tree sorted by degree (descending).
 inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
@@ -120,14 +130,21 @@ inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
     std::vector<Term> terms;
     flatten_add(std::move(node), terms);
 
-    // Extract shape (term without its numeric coefficient).
+    // Extract shape (term without its numeric coefficient) — strips ALL
+    // numeric factors from a nested Mul tree.
     auto shape_of = [](const E& t) -> std::unique_ptr<E> {
         const E* inner = &t;
         if (inner->op == E::Op::Neg)
             inner = inner->lhs.get();
         if (inner->op == E::Op::Mul) {
-            if (inner->lhs->op == E::Op::Number) return inner->rhs->clone();
-            if (inner->rhs->op == E::Op::Number) return inner->lhs->clone();
+            std::vector<const E*> parts;
+            mul_non_num_parts(*inner, parts);
+            if (parts.empty())
+                return E::number(NumValue{std::int64_t{1}});
+            std::unique_ptr<E> result = parts.front()->clone();
+            for (std::size_t i = 1; i < parts.size(); ++i)
+                result = E::mul(std::move(result), parts[i]->clone());
+            return result;
         }
         return inner->clone();
     };

@@ -25,6 +25,9 @@ auto run_canonicalize() -> void;
 auto run_systems() -> void;
 auto run_trig() -> void;
 auto run_formula() -> void;
+auto run_simplify_100() -> void;
+auto run_match_200_p0() -> void;
+auto run_match_stress_50() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -46,5 +49,8 @@ int main() {
     run_systems();
     run_trig();
     run_formula();
+    run_simplify_100();
+    run_match_200_p0();
+    run_match_stress_50();
     return test::g_failures == 0 ? 0 : 1;
 }
