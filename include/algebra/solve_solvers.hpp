@@ -32,7 +32,12 @@ inline auto solve_linear(NumValue a, NumValue b) -> SolveResult {
     auto x = -b / a;
     std::ostringstream os;
     os << x;
-    return {true, {os.str()}, "linear"};
+    SolveResult r;
+    r.status = SolveStatus::Finite;
+    r.expr_roots.push_back(Expr::number(x));
+    r.roots.push_back(os.str());
+    r.method = "linear";
+    return r;
 }
 
 inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
@@ -45,22 +50,37 @@ inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
     if (a.is_real() || b.is_real() || c.is_real() || disc.is_real()) {
         double da = a.to_real(), db = b.to_real(), dc = c.to_real();
         double d = db * db - 4.0 * da * dc;
-        if (d < 0)
-            return {true, {"no real roots"}, "quadratic"};
+        SolveResult r;
+        r.method = "quadratic";
+        if (d < 0) {
+            r.status = SolveStatus::None;
+            r.roots.push_back("no real roots");
+            return r;
+        }
         double sd = std::sqrt(d);
         double x1 = (-db + sd) / (2.0 * da);
         double x2 = (-db - sd) / (2.0 * da);
         std::ostringstream o1, o2;
         o1.precision(12); o1 << x1;
         o2.precision(12); o2 << x2;
-        if (std::abs(x1 - x2) < 1e-12)
-            return {true, {o1.str()}, "quadratic"};
-        return {true, {o1.str(), o2.str()}, "quadratic"};
+        r.status = SolveStatus::Finite;
+        r.expr_roots.push_back(Expr::number(NumValue{x1}));
+        r.roots.push_back(o1.str());
+        if (std::abs(x1 - x2) >= 1e-12) {
+            r.expr_roots.push_back(Expr::number(NumValue{x2}));
+            r.roots.push_back(o2.str());
+        }
+        return r;
     }
 
     // Exact path: discriminant < 0 → no real roots.
-    if (disc < NumValue{std::int64_t{0}})
-        return {true, {"no real roots"}, "quadratic"};
+    if (disc < NumValue{std::int64_t{0}}) {
+        SolveResult r;
+        r.status = SolveStatus::None;
+        r.roots.push_back("no real roots");
+        r.method = "quadratic";
+        return r;
+    }
 
     std::int64_t d_num = disc.is_rational() ? disc.q.numerator() : disc.i;
     std::int64_t d_den = disc.is_rational() ? disc.q.denominator() : 1;
@@ -74,9 +94,16 @@ inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
         auto x2 = (-b - sqrt_disc) / (NumValue{std::int64_t{2}} * a);
         std::ostringstream o1, o2;
         o1 << x1; o2 << x2;
-        if (x1 == x2)
-            return {true, {o1.str()}, "quadratic"};
-        return {true, {o1.str(), o2.str()}, "quadratic"};
+        SolveResult r;
+        r.status = SolveStatus::Finite;
+        r.method = "quadratic";
+        r.expr_roots.push_back(Expr::number(x1));
+        r.roots.push_back(o1.str());
+        if (x1 != x2) {
+            r.expr_roots.push_back(Expr::number(x2));
+            r.roots.push_back(o2.str());
+        }
+        return r;
     }
 
     // Irrational
@@ -85,7 +112,11 @@ inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
         os << "(-" << b << " ± " << disc << "^(1/2)) / (" << NumValue{std::int64_t{2}} << " * " << a << ")";
     else
         os << "(-" << b << " ± sqrt(" << disc << ")) / " << (NumValue{std::int64_t{2}} * a);
-    return {true, {os.str()}, "quadratic (irrational)"};
+    SolveResult r;
+    r.status = SolveStatus::Finite;
+    r.roots.push_back(os.str());
+    r.method = "quadratic (irrational)";
+    return r;
 }
 
 // Rational root theorem + synthetic division for degree ≥ 3.
@@ -96,7 +127,12 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
     ci.reserve(coeffs.size());
     for (auto& c : coeffs) {
         auto v = c.as_int();
-        if (!v) return {false, {}, "no rational roots"};
+        if (!v) {
+            SolveResult r;
+            r.status = SolveStatus::Unknown;
+            r.method = "no rational roots";
+            return r;
+        }
         ci.push_back(*v);
     }
 
@@ -169,18 +205,33 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
         ++attempts;
     }
 
-    if (roots.empty())
-        return {false, {}, "no rational roots"};
-
-    // Check if remaining polynomial is non-trivial
-    if (ci.size() > 1) {
-        // Remaining factor has no rational roots — note it
-        std::ostringstream os;
-        os << "(+" << ci.size() - 1 << " remaining degree)";
-        return {true, roots, "rational_root " + os.str()};
+    if (roots.empty()) {
+        SolveResult r;
+        r.status = SolveStatus::Unknown;
+        r.method = "no rational roots";
+        return r;
     }
 
-    return {true, roots, "rational_root"};
+    // Build expr_roots from the found string roots.
+    SolveResult r;
+    for (auto& s : roots) {
+        auto e = parse(s);
+        r.expr_roots.push_back(std::move(e));
+    }
+    r.roots = roots;
+
+    // Check if remaining polynomial is non-trivial.
+    if (ci.size() > 1) {
+        std::ostringstream os;
+        os << "(+" << ci.size() - 1 << " remaining degree)";
+        r.status = SolveStatus::Partial;
+        r.method = "rational_root " + os.str();
+        return r;
+    }
+
+    r.status = SolveStatus::Finite;
+    r.method = "rational_root";
+    return r;
 }
 
 }  // namespace solve

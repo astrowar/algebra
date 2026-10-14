@@ -91,4 +91,45 @@ auto run_sqrt_fold() -> void {
     test::expect_simplify("sqrt((-4)^2)", "4");
 }
 
+auto run_domain_guards() -> void {
+    std::cout << "\n== Simplify (domain guards) ==\n";
+    using namespace algebra;
+
+    // E3-01 variant: (1/x)/(1/x) stays (has_division blocks a/a→1)
+    {
+        auto e = parse("(1/x)/(1/x)");
+        auto r = simplify(std::move(e));
+        bool ok = (r->op == Expr::Op::Div);
+        test::check("E3-01 (1/x)/(1/x) stays (has_division guard)", ok, r->print());
+    }
+    // x/x → 1 is allowed (x is division-free; domain x≠0 tracked by Part II)
+    {
+        auto e = parse("x/x");
+        auto r = simplify(std::move(e));
+        bool ok = (r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{1}});
+        test::check("x/x → 1 (division-free a)", ok, r->print());
+    }
+    // E3-05: 0*(1/x) stays (division in e blocks 0*e→0)
+    {
+        auto e = parse("0*(1/x)");
+        auto r = simplify(std::move(e));
+        bool ok = !(r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{0}});
+        test::check("E3-05 0*(1/x) stays", ok, r->print());
+    }
+    // E4-12: x - x → 0 (no division, safe)
+    {
+        auto e = parse("x - x");
+        auto r = simplify(std::move(e));
+        bool ok = (r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{0}});
+        test::check("E4-12 x-x → 0", ok, r->print());
+    }
+    // x*y - x*y → 0 (no division, safe)
+    {
+        auto e = parse("x*y - x*y");
+        auto r = simplify(std::move(e));
+        bool ok = (r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{0}});
+        test::check("x*y - x*y → 0", ok, r->print());
+    }
+}
+
 }  // namespace expr_tests

@@ -78,21 +78,42 @@ namespace solve {
 
     // Trivial constant
     if (simplified->op == Expr::Op::Number) {
-        if (simplified->num == NumValue{std::int64_t{0}})
-            return {true, {"all x"}, "identity"};
-        return {true, {"no solution"}, "constant"};
+        SolveResult r;
+        if (simplified->num == NumValue{std::int64_t{0}}) {
+            r.status = SolveStatus::All;
+            r.roots.push_back("all x");
+            r.method = "identity";
+        } else {
+            r.status = SolveStatus::None;
+            r.roots.push_back("no solution");
+            r.method = "constant";
+        }
+        return r;
     }
 
-    auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
-    int degree = static_cast<int>(coeffs.size()) - 1;
+    try {
+        auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
+        int degree = static_cast<int>(coeffs.size()) - 1;
 
-    if (degree == 0)
-        return {true, {"no solution"}, "constant"};
-    if (degree == 1)
-        return detail::solve::solve_linear(coeffs[1], coeffs[0]);
-    if (degree == 2)
-        return detail::solve::solve_quadratic(coeffs[2], coeffs[1], coeffs[0]);
-    return detail::solve::solve_higher(std::move(coeffs));
+        if (degree == 0) {
+            SolveResult r;
+            r.status = SolveStatus::None;
+            r.roots.push_back("no solution");
+            r.method = "constant";
+            return r;
+        }
+        if (degree == 1)
+            return detail::solve::solve_linear(coeffs[1], coeffs[0]);
+        if (degree == 2)
+            return detail::solve::solve_quadratic(coeffs[2], coeffs[1], coeffs[0]);
+        return detail::solve::solve_higher(std::move(coeffs));
+    } catch (const std::runtime_error&) {
+        // Non-polynomial input (function calls, division by variable, etc.)
+        SolveResult r;
+        r.status = SolveStatus::Unknown;
+        r.method = "not polynomial";
+        return r;
+    }
 }
 
 // ── Verify a root by substitution (uses replace + evaluate) ──────────────────

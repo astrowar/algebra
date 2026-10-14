@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -85,6 +86,31 @@ private:
         return Kind::Int;
     }
 
+    // ── Overflow-checked Int arithmetic helpers ────────────────────────────────
+    // Uses __int128 (GCC/Clang) for range detection. Throws std::overflow_error
+    // on any operation that would exceed int64 range.
+    static auto check_add(std::int64_t a, std::int64_t b) -> std::int64_t {
+        const __int128 s = static_cast<__int128>(a) + b;
+        if (s > std::numeric_limits<std::int64_t>::max()
+            || s < std::numeric_limits<std::int64_t>::min())
+            throw std::overflow_error{"NumValue: int64 overflow in addition"};
+        return static_cast<std::int64_t>(s);
+    }
+    static auto check_sub(std::int64_t a, std::int64_t b) -> std::int64_t {
+        const __int128 d = static_cast<__int128>(a) - b;
+        if (d > std::numeric_limits<std::int64_t>::max()
+            || d < std::numeric_limits<std::int64_t>::min())
+            throw std::overflow_error{"NumValue: int64 overflow in subtraction"};
+        return static_cast<std::int64_t>(d);
+    }
+    static auto check_mul(std::int64_t a, std::int64_t b) -> std::int64_t {
+        const __int128 p = static_cast<__int128>(a) * b;
+        if (p > std::numeric_limits<std::int64_t>::max()
+            || p < std::numeric_limits<std::int64_t>::min())
+            throw std::overflow_error{"NumValue: int64 overflow in multiplication"};
+        return static_cast<std::int64_t>(p);
+    }
+
 public:
     [[nodiscard]] friend auto operator==(const NumValue& a, const NumValue& b) -> bool {
         if (a.kind == Kind::Real || b.kind == Kind::Real)
@@ -115,7 +141,10 @@ public:
 
     [[nodiscard]] friend auto operator-(const NumValue& a) -> NumValue {
         switch (a.kind) {
-            case Kind::Int:      return NumValue{-a.i};
+            case Kind::Int:
+                if (a.i == std::numeric_limits<std::int64_t>::min())
+                    throw std::overflow_error{"NumValue: negation of INT64_MIN overflows"};
+                return NumValue{-a.i};
             case Kind::Rational: return NumValue{-a.q};
             case Kind::Real:     return NumValue{-a.d};
         }
@@ -126,7 +155,7 @@ public:
         switch (promote(a.kind, b.kind)) {
             case Kind::Real:     return NumValue{a.to_real() + b.to_real()};
             case Kind::Rational: return NumValue{a.to_rational() + b.to_rational()};
-            case Kind::Int:      return NumValue{a.i + b.i};
+            case Kind::Int:      return NumValue{check_add(a.i, b.i)};
         }
         return NumValue{std::int64_t{0}};
     }
@@ -134,7 +163,7 @@ public:
         switch (promote(a.kind, b.kind)) {
             case Kind::Real:     return NumValue{a.to_real() - b.to_real()};
             case Kind::Rational: return NumValue{a.to_rational() - b.to_rational()};
-            case Kind::Int:      return NumValue{a.i - b.i};
+            case Kind::Int:      return NumValue{check_sub(a.i, b.i)};
         }
         return NumValue{std::int64_t{0}};
     }
@@ -142,7 +171,7 @@ public:
         switch (promote(a.kind, b.kind)) {
             case Kind::Real:     return NumValue{a.to_real() * b.to_real()};
             case Kind::Rational: return NumValue{a.to_rational() * b.to_rational()};
-            case Kind::Int:      return NumValue{a.i * b.i};
+            case Kind::Int:      return NumValue{check_mul(a.i, b.i)};
         }
         return NumValue{std::int64_t{0}};
     }
@@ -159,7 +188,12 @@ public:
             case Kind::Real:     return NumValue{a.to_real() / b.to_real()};
             case Kind::Rational: return NumValue{a.to_rational() / b.to_rational()};
             case Kind::Int:
-                if (b.i != 0 && a.i % b.i == 0) return NumValue{a.i / b.i};
+                // INT64_MIN / -1 overflows BEFORE the modulo can be evaluated
+                // (x86 idiv faults on this case). Check first.
+                if (a.i == std::numeric_limits<std::int64_t>::min() && b.i == -1)
+                    throw std::overflow_error{"NumValue: int64 overflow in division"};
+                if (a.i % b.i == 0)
+                    return NumValue{a.i / b.i};
                 return NumValue{Rational{a.i, b.i}};
         }
         return NumValue{std::int64_t{0}};

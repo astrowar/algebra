@@ -142,4 +142,5 @@ namespace algebra::detail::polynomial {
 }
 }  // namespace algebra::detail::polynomial
 
+#include <algebra/polynomial_from.hpp>
 #include <algebra/polynomial_witness.hpp>

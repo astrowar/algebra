@@ -23,6 +23,8 @@ add_executable(algebra_tests
     tests/expression_derivative_tests.cpp
     tests/expression_factorial_tests.cpp
     tests/expression_numeric_tests.cpp
+    tests/expression_overflow_tests.cpp
+    tests/expression_collect_factor_tests.cpp
     tests/expression_solve_tests.cpp
     tests/expression_tree_tests.cpp
     tests/expression_canonicalize_tests.cpp

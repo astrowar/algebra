@@ -1,0 +1,153 @@
+// Expression tests — NumValue Int overflow safety (Phase A).
+// Verifies every Int arithmetic path detects and reports int64 overflow
+// instead of undefined behavior. Maps to plan E2-01..E2-12.
+#include "expression_framework.hpp"
+
+#include <algebra/num_value.hpp>
+
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace expr_tests {
+
+auto run_overflow() -> void {
+    using NV = algebra::NumValue;
+    constexpr std::int64_t MAX = std::numeric_limits<std::int64_t>::max();
+    constexpr std::int64_t MIN = std::numeric_limits<std::int64_t>::min();
+
+    std::cout << "\n== NumValue Int overflow safety ==\n";
+
+    // ── Normal arithmetic (regression: no spurious throws) ──────────────────────
+    {
+        NV a{100}, b{200};
+        assert((a + b) == NV{300});
+        assert((a - b) == NV{-100});
+        assert((NV{300} / NV{3}) == NV{100});
+        assert((NV{6} * NV{7}) == NV{42});
+        assert((NV{1} * NV{0}) == NV{0});
+        assert((NV{-5} + NV{5}) == NV{0});
+        assert((NV{MAX} - NV{0}) == NV{MAX});
+        assert((NV{MIN} + NV{0}) == NV{MIN});
+        test::check("normal int add/sub/mul/div (regression)", true);
+    }
+
+    // ── E2-01: addition overflow ─────────────────────────────────────────────
+    {
+        bool threw = false;
+        try { NV{MAX} + NV{1}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-01 INT64_MAX + 1 throws", threw);
+    }
+    {
+        bool threw = false;
+        try { NV{MIN} + NV{-1}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-01 INT64_MIN + -1 throws", threw);
+    }
+
+    // ── E2-02: subtraction overflow ───────────────────────────────────────────
+    {
+        bool threw = false;
+        try { NV{MIN} - NV{1}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-02 INT64_MIN - 1 throws", threw);
+    }
+    {
+        bool threw = false;
+        try { NV{MAX} - NV{-1}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-02 INT64_MAX - (-1) throws", threw);
+    }
+
+    // ── E2-03: multiplication overflow ────────────────────────────────────────
+    {
+        bool threw = false;
+        try { NV{MAX} * NV{2}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-03 INT64_MAX * 2 throws", threw);
+    }
+    {
+        bool threw = false;
+        try { NV{MIN} * NV{2}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-03 INT64_MIN * 2 throws", threw);
+    }
+    {
+        bool threw = false;
+        try { NV{-2} * NV{MIN}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-03 -2 * INT64_MIN throws", threw);
+    }
+
+    // ── E2-08: negation of INT64_MIN ─────────────────────────────────────────
+    {
+        bool threw = false;
+        try { -NV{MIN}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-08 negation of INT64_MIN throws", threw);
+    }
+    {
+        // Normal negation still works
+        NV r{-NV{123}};
+        assert(r == NV{-123});
+        NV r2{-NV{MIN + 1}};
+        assert(r2 == NV{-MIN - 1});
+        test::check("normal negation (regression)", true);
+    }
+
+    // ── E2-09: division INT64_MIN / -1 ──────────────────────────────────────
+    {
+        bool threw = false;
+        try { NV{MIN} / NV{-1}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("E2-09 INT64_MIN / -1 throws", threw);
+    }
+    {
+        // Normal Int/Int still exact
+        assert((NV{10} / NV{2}) == NV{5});
+        // Int/Int not divisible promotes to Rational
+        assert((NV{1} / NV{3}).is_rational());
+        test::check("normal int division (regression)", true);
+    }
+
+    // ── E2-04: division by zero ─────────────────────────────────────────────
+    {
+        bool threw = false;
+        try { NV{5} / NV{0}; }
+        catch (const std::runtime_error&) { threw = true; }
+        test::check("E2-04 division by zero throws", threw);
+    }
+
+    // ── E2-10: exact/real separation ─────────────────────────────────────────
+    {
+        NV int_v{42};
+        NV real_v{2.5};
+        NV sum = int_v + real_v;   // promotes to Real
+        assert(sum.is_real());
+        NV prod = int_v * real_v;  // promotes to Real
+        assert(prod.is_real());
+        // Exact stays exact
+        NV r1{algebra::Rational{1, 2}};
+        NV r2{algebra::Rational{1, 3}};
+        NV rsum = r1 + r2;
+        assert(rsum.is_rational());
+        assert(!rsum.is_real());
+        test::check("E2-10 exact/real kind separation", true);
+    }
+
+    // ── compound += propagates check ──────────────────────────────────────────
+    {
+        NV a{MAX};
+        bool threw = false;
+        try { a += NV{1}; }
+        catch (const std::overflow_error&) { threw = true; }
+        test::check("operator+= overflow propagates", threw);
+    }
+
+    std::cout << "  overflow checks complete\n";
+}
+
+} // namespace expr_tests

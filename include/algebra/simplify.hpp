@@ -17,6 +17,7 @@
 //            single-argument elementary rules (zero/±1/pi-multiple values,
 //            log/exp inverses, odd/even symmetry, abs rules)
 
+#include <algebra/canonicalize_detail.hpp>
 #include <algebra/expr.hpp>
 #include <algebra/rewrite_common.hpp>
 #include <algebra/simplify_detail.hpp>
@@ -99,8 +100,14 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
                 if (node->lhs->is_zero()) return E::neg(std::move(node->rhs));
                 break;
             case E::Op::Mul:
-                if (node->lhs->is_zero() || node->rhs->is_zero())
-                    return E::number(NV{std::int64_t{0}});
+                if (node->lhs->is_zero() || node->rhs->is_zero()) {
+                    // 0*e → 0 erases the domain of e; only fold when e is
+                    // division-free (E3-05: 0*(1/x) must stay intact).
+                    const auto& nonzero = node->lhs->is_zero()
+                        ? *node->rhs : *node->lhs;
+                    if (!detail::canonicalize::has_division(nonzero))
+                        return E::number(NV{std::int64_t{0}});
+                }
                 if (detail::simplify::is_identity(false, *node->lhs)) return std::move(node->rhs);
                 if (detail::simplify::is_identity(false, *node->rhs)) return std::move(node->lhs);
                 if (node->lhs->is_neg_one()) return E::neg(std::move(node->rhs));
@@ -159,7 +166,8 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
         // ── a / a → 1 (structural match; numeric/numeric folded above) ─────
         if (node->op == E::Op::Div
             && !(node->lhs->op == E::Op::Number && node->rhs->op == E::Op::Number)
-            && detail::simplify::skey(*node->lhs) == detail::simplify::skey(*node->rhs))
+            && detail::simplify::skey(*node->lhs) == detail::simplify::skey(*node->rhs)
+            && !detail::canonicalize::has_division(*node->lhs))
             return E::number(NV{std::int64_t{1}});
 
         // ── Combine like variables in Mul ────────────────────────────────────

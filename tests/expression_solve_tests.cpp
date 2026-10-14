@@ -17,7 +17,7 @@ auto run_solve() -> void {
                          const std::string& expected_method_prefix) -> void {
         auto e = parse(input);
         auto r = solve(std::move(e), var);
-        bool ok = r.solved && r.roots.size() == expected_roots.size();
+        bool ok = r.solved() && r.roots.size() == expected_roots.size();
         if (ok) {
             for (std::size_t i = 0; i < expected_roots.size(); ++i) {
                 if (r.roots[i] != expected_roots[i]) { ok = false; break; }
@@ -63,7 +63,7 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x - 2");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved && r.method.find("irrational") != std::string::npos;
+        bool ok = r.solved() && r.method.find("irrational") != std::string::npos;
         if (!ok) {
             std::cerr << "FAIL solve: x*x-2 should be irrational, got: " << r.method << "\n";
             ++test::g_failures;
@@ -74,7 +74,7 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x + 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved && r.roots[0] == "no real roots";
+        bool ok = r.solved() && r.roots[0] == "no real roots";
         if (!ok) {
             std::cerr << "FAIL solve: x*x+1 should have no real roots\n";
             ++test::g_failures;
@@ -92,7 +92,7 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved && r.roots.size() == 1 && r.roots[0] == "1";
+        bool ok = r.solved() && r.roots.size() == 1 && r.roots[0] == "1";
         if (!ok) {
             std::cerr << "FAIL solve: x^3-1 should find root 1\n";
             ++test::g_failures;
@@ -105,7 +105,7 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved && r.roots.size() == 2;
+        bool ok = r.solved() && r.roots.size() == 2;
         if (ok) {
             bool has_1 = false, has_neg1 = false;
             for (auto& root : r.roots) {
@@ -135,6 +135,52 @@ auto run_solve() -> void {
         } else {
             std::cout << "  verify_root(x^2-5x+6, 2)=true, (…,3)=true, (…,1)=false\n";
         }
+    }
+
+    std::cout << "\n== Solve (Phase E: SolveStatus + expr_roots) ==\n";
+
+    // E9-01: x^2 - 5x + 6 → Finite, expr_roots = [2, 3]
+    {
+        auto e = parse("x*x - 5*x + 6");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Finite && r.expr_roots.size() == 2;
+        if (ok) {
+            auto v1 = r.expr_roots[0]->evaluate();
+            auto v2 = r.expr_roots[1]->evaluate();
+            ok = (v1 == NumValue{std::int64_t{2}} && v2 == NumValue{std::int64_t{3}})
+              || (v1 == NumValue{std::int64_t{3}} && v2 == NumValue{std::int64_t{2}});
+        }
+        test::check("E9-01 x^2-5x+6 → Finite, roots 2 and 3", ok);
+    }
+    // E9-03: x + 1 = 0 → Finite, root = -1
+    {
+        auto e = parse("x + 1");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Finite
+                && r.expr_roots.size() == 1
+                && r.expr_roots[0]->evaluate() == NumValue{std::int64_t{-1}};
+        test::check("E9-03 x+1=0 → Finite, root -1", ok);
+    }
+    // E9-04: 0 = 0 → All
+    {
+        auto e = parse("0");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::All;
+        test::check("E9-04 0=0 → All", ok);
+    }
+    // E9-05: 1 = 0 → None
+    {
+        auto e = parse("1");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::None;
+        test::check("E9-05 1=0 → None", ok);
+    }
+    // E9-06: sin(x) = 0 → Unknown (not polynomial)
+    {
+        auto e = parse("sin(x)");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Unknown;
+        test::check("E9-06 sin(x)=0 → Unknown", ok, r.method);
     }
 
     std::cout << "  all solver tests passed\n";

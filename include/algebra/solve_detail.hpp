@@ -19,10 +19,19 @@ namespace algebra {
 
 // ── Result ────────────────────────────────────────────────────────────────────
 
+enum class SolveStatus { Finite, All, None, Partial, Unknown };
+
 struct SolveResult {
-    bool        solved = false;
-    std::vector<std::string> roots;
+    SolveStatus                        status = SolveStatus::Unknown;
+    std::vector<std::unique_ptr<Expr>> expr_roots;  // symbolic roots (Phase E)
+    std::vector<std::string> roots;                 // legacy string roots
     std::string method;
+
+    // Backward-compat: true when the solver reached a definitive answer
+    // (Finite, All, or None — as opposed to Unknown/Partial).
+    [[nodiscard]] auto solved() const -> bool {
+        return status != SolveStatus::Unknown;
+    }
 };
 
 // ── Term classification via matching ──────────────────────────────────────────
