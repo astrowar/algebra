@@ -21,7 +21,7 @@ operations do **not** depend on the proof machinery:
 
 | Part | What it is | When you need it |
 | --- | --- | --- |
-| **I — Basic algebra** | `Expr`, the numeric types, `parse` / `parse_condition`, `simplify`/`expand`/`replace`, `canonicalize`, `match`, `solve`, `derivative`, `evaluate`, conditions + `solve_systems` (Phase 7) | Building and transforming expressions; solving integer systems |
+| **I — Basic algebra** | `Expr`, the numeric types, `parse` / `parse_condition`, `simplify`/`expand`/`replace`, `trig_expand`/`trig_reduce`, `canonicalize`, `match`, `solve`, `derivative`, `evaluate`, conditions + `solve_systems` (Phase 7) | Building and transforming expressions; solving integer systems |
 | **II — Equality & proof engine** | domain analysis, polynomial / rational forms, sign provers, the tri-state `check_equality` | Only when proving or disproving that two expressions are equal |
 
 **Part I is essentially self-contained**: its basic-algebra headers pull in no
@@ -48,6 +48,7 @@ context / options / result / evidence / verification types.
 | `<algebra/expr.hpp>` | `Expr` tree, factories, `evaluate`, `print`, `clone` |
 | `<algebra/parser.hpp>` | `parse`, `parse_condition`, `default_variable_names` |
 | `<algebra/manipulation.hpp>` | `simplify` (context-free), `expand`, `replace` — plus `simplify(e, assumptions)` in the part header `<algebra/simplify_context.hpp>` |
+| `<algebra/trig.hpp>` | `trig_expand`, `trig_reduce` — one-pass rewrites over the fixed trig relation table |
 | `<algebra/canonicalize.hpp>` | `canonicalize` |
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
 | `<algebra/solve.hpp>` | `solve`, `verify_root`, `SolveResult` |
@@ -376,6 +377,46 @@ simplify(parse("log(x/y)"), "x > 0 && y > 0")              // log(x) - log(y)
 
 Distributes products over sums/differences (both sides), recurses, then calls
 `simplify`. Distributes **products only** — `(x+y+z)^2` stays factored.
+
+### `trig_expand` / `trig_reduce`
+
+```cpp
+[[nodiscard]] auto trig_expand(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr>;
+[[nodiscard]] auto trig_reduce(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr>;
+```
+
+One-pass bottom-up rewrites over a **fixed, pre-defined relation table** —
+the mirror of Wolfram's `TrigExpand` / `TrigReduce` — with no domain
+machinery, budgets, or trailing simplify:
+
+| Relation | `trig_reduce` (compose) | `trig_expand` (split) |
+| --- | --- | --- |
+| `2·tan(u)/(1+tan(u)²)` | `sin(2u)` | |
+| `1/(1+tan(u)²)` | `cos(u)²` | |
+| `sin(u)²+cos(u)²` | `1` | |
+| `cos(u)²−sin(u)²` | `cos(2u)` | |
+| `sin(u)²−cos(u)²` | `−cos(2u)` | |
+| `2·sin(u)·cos(u)` | `sin(2u)` | |
+| `sin(u)·cos(u)` | `sin(2u)/2` | |
+| `tan(u)·cos(u)` | `sin(u)` | |
+| | | `sin(2u) → 2·sin(u)·cos(u)` |
+| | | `cos(2u) → cos(u)²−sin(u)²` |
+| | | `tan(2u) → 2·tan(u)/(1−tan(u)²)` |
+
+Each rule fires only on the exact argument shape — `sin(3x)` is never
+expanded, and `tan(x)` stays `tan(x)` (a lone `tan` never reduces). Every
+rewrite is an identity **on the original tree's domain**: the reduced form
+is valid wherever the original is defined, so the rewrites carry no domain
+obligations of their own (e.g. `tan(u)·cos(u) → sin(u)` is a one-sided
+rewrite). Outputs never re-match a table rule, so a single pass is the
+table's fixed point. The two directions also feed the equality engine:
+the `tan` rows are the same identities the engine applies in its
+elementary tier (`context_rules_pass`).
+
+```cpp
+trig_reduce(parse("2*tan(x)/(1+tan(x)^2)"))->print();  // sin(2*x)
+trig_expand(parse("sin(2*x)"))->print();               // 2 * sin(x) * cos(x)
+```
 
 ### `replace`
 
@@ -1281,9 +1322,14 @@ struct NormalizeResult {
 }
 ```
 
-- `context_rules_pass` — one bottom-up pass where each rewrite fires only under a
-  proved sign fact: `tan(u) → sin(u)/cos(u)`, `abs(u) → ±u`, `log(u·v) → log u + log v`
-  and `sqrt(u·v) → sqrt u · sqrt v` (both factors `> 0`, binary `Mul` only).
+- `context_rules_pass` — one bottom-up pass where each sign-sensitive rewrite
+  fires only under a proved sign fact: `tan(u) → sin(u)/cos(u)`, `abs(u) → ±u`,
+  `log(u·v) → log u + log v` and `sqrt(u·v) → sqrt u · sqrt v` (both factors
+  `> 0`, binary `Mul` only); plus the **unconditional trig identity family**
+  (`elementary_trig.hpp`): `1 + (sin u/cos u)² → 1/cos u²` (Pythagorean),
+  `a/(1/c) → a·c` (reciprocal division), `2·sin(u)·cos(u) → sin(2u)` (double
+  angle), `(a/b)·b^k → a·b^(k-1)` (cancellation) — this is what closes
+  `2·tan(x)/(1+tan(x)²) == sin(2x)`.
 - `elementary_normalize` — repeats `simplify` + `context_rules_pass` until the
   canonical sort key is stable or the shared rewrite / AST budgets run out;
   reports whether the stable key was reached (`fixed_point`).

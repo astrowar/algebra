@@ -571,7 +571,7 @@ honestly `Unsupported`, never `Verified`).
 
 Diophantine solve over the integers. A **condition** is a boolean tree
 (`condition.hpp`) built over the existing expression trees; the full pipeline
-spec is in `Phase_7_Integer_Systems.md`.
+is documented in `API.md` (Integer systems) and `ARCHITECTURE.md`.
 
 ```cpp
 #include <algebra/parser.hpp>     // parse_condition
@@ -631,8 +631,8 @@ per-concern section files:
 
 | Binary | Contents |
 | --- | --- |
-| `algebra_tests` (expression) | 18 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7) |
-| `algebra_equality_tests` | 378 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
+| `algebra_tests` (expression) | 19 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10) |
+| `algebra_equality_tests` | 380 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
 
 ## Build
 

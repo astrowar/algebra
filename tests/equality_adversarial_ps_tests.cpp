@@ -195,6 +195,28 @@ auto run_adversarial_ps() -> void {
                     "counterexample), never a false N",
                     q4.r.status == EqualityStatus::Unknown, q4.r.diagnostic);
     }
+
+    // PS-27..28: trig identity closure — the elementary tier's trig rule
+    // family (Pythagorean, reciprocal division, double angle, cancellation).
+    {
+        EqualityOptions cd;
+        cd.domain_policy = DomainPolicy::CommonDomain;
+        Query q("2*tan(x)/(1+tan(x)^2)", "sin(2*x)", {}, cd);
+        test::check("PS-27 2*tan(x)/(1+tan(x)^2) vs sin(2x), CommonDomain → E "
+                    "(trig identities); conditions carry cos(x) != 0; checker "
+                    "stays honest (Unsupported, never Verified)",
+                    q.r.status == EqualityStatus::Equal
+                        && q.r.method == ProofMethod::ElementaryIdentity
+                        && !q.r.conditions.empty()
+                        && verify_own(q).status == VerifyStatus::Unsupported,
+                    verify_own(q).detail);
+        Query q2("2*tan(x)/(1+tan(x)^2)", "sin(2*x)");
+        test::check("PS-28 same query, SameDomain → U (domains differ: "
+                    "cos(x) holes only on the left), never a false E or N",
+                    q2.r.status == EqualityStatus::Unknown
+                        && q2.r.reason == UnknownReason::UnprovenDomain,
+                    q2.r.diagnostic);
+    }
 }
 
 }  // namespace eq_tests

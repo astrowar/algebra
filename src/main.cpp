@@ -37,6 +37,14 @@ int main() {
     auto e6 = parse("1+pi");
     std::cout << e6->print() << " = " << e6->evaluate() << "\n";
 
+    // Fixed trig relation table: reduce composes, expand splits.
+    auto t1 = trig_reduce(parse("2*tan(x)/(1+tan(x)^2)"));
+    std::cout << "TrigReduce 2*tan(x)/(1+tan(x)^2) = " << t1->print() << "\n";
+    auto t2 = trig_reduce(parse("sin(x)^2 - cos(x)^2"));
+    std::cout << "TrigReduce sin(x)^2 - cos(x)^2  = " << t2->print() << "\n";
+    auto t3 = trig_expand(parse("sin(2*x)"));
+    std::cout << "TrigExpand sin(2x)               = " << t3->print() << "\n";
+
     std::cout << "\n=== Derivatives (d/dx) ===\n";
     auto d1 = derivative(parse("x^2 + 2*x + 5"), "x");
     std::cout << "d/dx  x^2 + 2*x + 5          = " << d1->print() << "\n";

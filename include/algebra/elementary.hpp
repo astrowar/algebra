@@ -10,7 +10,9 @@
 //
 //   value identity  elementary_normalize (simplify + context rules to a
 //                   bounded fixed point) makes both sides structurally equal
-//                   or their difference normalize to 0;
+//                   or their difference normalize to 0; context rules cover
+//                   sign-justified abs/log/sqrt plus the unconditional trig
+//                   identity family (elementary_trig.hpp);
 //   value mismatch  a verified grid witness only (find_grid_value_witness:
 //                   both sides defined, universe holds, exact values differ);
 //   domain          same obligations as the rational tier (guard discharge,

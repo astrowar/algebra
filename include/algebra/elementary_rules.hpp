@@ -5,6 +5,7 @@
 // Split out of elementary.hpp.
 #include <algebra/canonicalize.hpp>
 #include <algebra/domain_coerce.hpp>
+#include <algebra/elementary_trig.hpp>
 #include <algebra/equality_types.hpp>
 #include <algebra/elementary_sign.hpp>
 #include <algebra/expr.hpp>
@@ -33,6 +34,10 @@ namespace algebra::detail::elementary {
 //   tan(u)          → sin(u)/cos(u)     definitional (unconditional; the
 //                                       cos(u) ≠ 0 guard is carried by the
 //                                       original tree's domain)
+//   1 + (sin u/cos u)² → 1/cos u², a/(1/c) → a·c,
+//   2·sin u·cos u → sin 2u, (a/b)·b^k → a·b^(k-1)
+//                                       unconditional trig identities
+//                                       (elementary_trig.hpp)
 //
 // The log/sqrt-of-product and log/sqrt-of-quotient rules apply to the
 // binary Mul/Div forms only (deeper forms are handled by repeated passes
@@ -141,6 +146,19 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                          + " [side: " + n->lhs->args[0]->print() + " >= 0 proved]");
                 n = n->lhs->args[0]->clone();
             }
+        }
+
+        // Trig identity rules (unconditional — elementary_trig.hpp).
+        if (n->op == E::Op::Div) {
+            if (trig::reciprocal_div(n, rule_log)) return;
+        } else if (n->op == E::Op::Add) {
+            if (trig::pythagorean_add(n, rule_log)) return;
+        } else if (n->op == E::Op::Mul) {
+            bool progress = true;
+            while (progress)
+                progress = (trig::double_angle(n, rule_log)
+                            || trig::cancel(n, rule_log));
+            return;
         }
     };
 

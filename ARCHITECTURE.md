@@ -61,7 +61,7 @@ L1  expr (core / eval / print)
 L2  parser (+ parser_condition boolean levels) ─ condition ─ matching
     rewrite_common ─ canonicalize
     domain ─ polynomial ─ rational ─ solve
-L3  simplify ─ expand ─ replace        (manipulation umbrella)
+L3  simplify ─ expand ─ replace ─ trig   (manipulation umbrella)
     simplify_context (assumptions channel — reuses L4 rules + L5 vocabulary)
     systems (normalize → bounds → linear → search; Phase 7 — reuses L2
     polynomial extraction and L2 solvers)
@@ -386,11 +386,16 @@ Handles function identities the polynomial/rational tiers cannot reach:
   `prove_positive` / `prove_nonnegative` / `prove_nonpositive` are the
   one-bit queries the rules use.
 - **Context rules** (`elementary_rules.hpp`): one bottom-up pass where every
-  rewrite fires **only under a proved sign fact**:
+  sign-sensitive rewrite fires **only under a proved sign fact**:
   `Pow(sqrt(u),2) → u` (u ≥ 0), `abs(u) → ±u` (u ≥ 0 / u ≤ 0),
   `log(u·v) → log(u)+log(v)` and `sqrt(u·v) → sqrt(u)·sqrt(v)`
   (both factors > 0, binary Mul only), `tan(u) → sin(u)/cos(u)`
   (unconditional — the `cos ≠ 0` guard is carried by the original domain).
+  Plus the **unconditional trig identity family** (`elementary_trig.hpp`):
+  `1 + (sin u/cos u)² → 1/cos u²` (Pythagorean), `a/(1/c) → a·c`,
+  `2·sin u·cos u → sin(2u)`, `(a/b)·b^k → a·b^(k-1)` — each strictly shrinks
+  the tree, so the fixed point terminates; together they close
+  `2·tan(x)/(1+tan(x)²) == sin(2x)` (CommonDomain).
 - **Bounded normalizer** (`elementary_normalize`): repeats
   `simplify` + `context_rules_pass` until the canonical sort key is stable or
   the budgets (`max_rewrite_steps`, `max_ast_nodes`) run out.
@@ -454,4 +459,4 @@ driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP, S-xx) so
 failures map back to the design docs at the repo root. Regression baselines
 used during refactors: the expression suite output is a stable byte-diffed
 block (its length moves when a section is added), the equality suite
-prints exactly 378 `  ok:` lines.
+prints exactly 380 `  ok:` lines.

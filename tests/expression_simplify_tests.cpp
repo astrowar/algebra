@@ -86,6 +86,9 @@ auto run_sqrt_fold() -> void {
     test::expect_simplify("sqrt(0)", "0");
     test::expect_simplify("sqrt(2)+sqrt(4)", "2 + sqrt(2)");
     test::expect_simplify("sqrt(9)*2", "6");
+    // WL: {Sqrt[4^2], Sqrt[(-4)^2]} -> {4, 4}
+    test::expect_simplify("sqrt(4^2)", "4");
+    test::expect_simplify("sqrt((-4)^2)", "4");
 }
 
 }  // namespace expr_tests

@@ -26,7 +26,8 @@ add_executable(algebra_tests
     tests/expression_solve_tests.cpp
     tests/expression_tree_tests.cpp
     tests/expression_canonicalize_tests.cpp
-    tests/expression_systems_tests.cpp)
+    tests/expression_systems_tests.cpp
+    tests/expression_trig_tests.cpp)
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE -Wall -Wextra)
 add_test(NAME algebra_tests COMMAND algebra_tests)
