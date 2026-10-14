@@ -24,6 +24,7 @@ auto run_tree() -> void;
 auto run_canonicalize() -> void;
 auto run_systems() -> void;
 auto run_trig() -> void;
+auto run_formula() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -44,5 +45,6 @@ int main() {
     run_canonicalize();
     run_systems();
     run_trig();
+    run_formula();
     return test::g_failures == 0 ? 0 : 1;
 }

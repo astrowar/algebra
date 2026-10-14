@@ -1,0 +1,28 @@
+category,id,input,operation,expected,assertion
+Algebra,A01,(x+1)*(x+2),expand,x^2+3*x+2,form
+Algebra,A02,(x+y)^3,expand,x^3+3*x^2*y+3*x*y^2+y^3,form
+Algebra,A03,x^2-1,factor,(x-1)*(x+1),equivalent
+Algebra,A04,6*x^2+9*x,factor_terms,3*x*(2*x+3),equivalent
+Algebra,A05,1/x+1/y,together,(x+y)/(x*y),equivalent-on-original-domain
+Algebra,A06,1/(x*(x+1)),apart,1/x-1/(x+1),equivalent-on-original-domain
+Algebra,A07,(x^2-1)/(x-1),cancel_checked,x+1; x!=1,guard
+Algebra,A08,x^3+2*x^2+3*x+4,horner_form,((x+2)*x+3)*x+4,form
+Simplify,S01,x+x+2*x,simplify,4*x,form
+Simplify,S02,sin(x)^2+cos(x)^2,simplify,1,form
+Simplify,S03,abs(x) with x>0,refine,x,form
+Simplify,S04,sqrt(x^2) with x>=0,refine,x,form
+Simplify,S05,x/x,simplify,guard x!=0,domain
+Trig,T01,sin(x+y),trig_expand,sin(x)*cos(y)+cos(x)*sin(y),form
+Trig,T02,2*sin(x)*cos(x),trig_reduce,sin(2*x),form
+Trig,T03,2*tan(x)/(1+tan(x)^2),full_simplify,sin(2*x); cos(x)!=0,domain
+Trig,T04,2*tan(3*x)/(1+tan(3*x)^2),full_simplify,sin(6*x); cos(3*x)!=0,domain
+Trig,T05,2*tan(x)/(1+tan(y)^2),full_simplify,not sin(2*x),negative
+Polynomial,P01,3*x^2+2*x+1,coefficient degree 2,3,exact
+Polynomial,P02,3*x^2+2*x+1,coefficient_list,"1;2;3",exact
+Polynomial,P03,x^2-1 and x^2-2*x+1,polynomial_gcd,x-1,form
+Polynomial,P04,x^2+1 divided by x+1,polynomial_remainder,2,form
+Polynomial,P05,sin(x)+x,is_polynomial,false,boolean
+Domain,D01,x/x vs 1,check_equality SameDomain,NotEqual by domain witness,domain
+Domain,D02,x/x vs 1,check_equality CommonDomain,Equal,domain
+Domain,D03,log(x*y) vs log(x)+log(y),unrestricted real equality,not unconditionally equal,domain
+Domain,D04,0*(1/x) vs 0,check_equality SameDomain,NotEqual by domain witness,domain

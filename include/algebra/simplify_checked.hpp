@@ -28,7 +28,6 @@ struct SimplifyResult {
     auto original = e->clone();
     auto result = simplify(std::move(e));
     bool changed = !structurally_equal(*original, *result);
-    delete original;
     return {std::move(result), {}, changed};
 }
 

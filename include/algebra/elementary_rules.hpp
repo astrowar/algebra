@@ -131,6 +131,26 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                                                    : E::div(std::move(fl), std::move(fr));
                             return;
                         }
+                    } else if (arg.op == E::Op::Pow
+                               && n->name == "sqrt"
+                               && arg.rhs && arg.rhs->op == E::Op::Number
+                               && arg.rhs->num == NumValue{std::int64_t{2}}) {
+                        // sqrt(u^2) → u if u >= 0; → -u if u <= 0
+                        auto uq = domain::to_exact(*arg.lhs);
+                        if (uq && prove_nonnegative(**uq, ctx)) {
+                            log_rule("sqrt(" + arg.lhs->print() + "^2) -> "
+                                     + arg.lhs->print()
+                                     + " [side: " + arg.lhs->print() + " >= 0 proved]");
+                            n = arg.lhs->clone();
+                            return;
+                        }
+                        if (uq && prove_nonpositive(**uq, ctx)) {
+                            log_rule("sqrt(" + arg.lhs->print() + "^2) -> -("
+                                     + arg.lhs->print() + ")"
+                                     + " [side: " + arg.lhs->print() + " <= 0 proved]");
+                            n = E::neg(arg.lhs->clone());
+                            return;
+                        }
                     }
                 }
             }

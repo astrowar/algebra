@@ -3,7 +3,7 @@
 // NNF normalization (De Morgan + atom flipping), evaluation under a
 // valuation, and printing. Pulled in at the bottom of <algebra/condition.hpp>.
 #include <algebra/condition.hpp>
-#include <algebra/manipulation.hpp>   // replace()
+#include <algebra/replace.hpp>   // replace()
 
 #include <map>
 #include <optional>
