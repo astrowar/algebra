@@ -11,6 +11,7 @@
 #include <algebra/manipulation.hpp>
 #include <algebra/matching.hpp>
 #include <algebra/parser.hpp>
+#include <algebra/simplify_context.hpp>
 
 #include <cstdint>
 #include <set>
@@ -31,6 +32,25 @@ inline auto expect_simplify(const char* input, const char* expected) -> void {
         ++g_failures;
     } else {
         std::cout << "  " << input << " → " << result << "\n";
+    }
+}
+
+// parse → simplify under assumptions → prints exactly as expected
+// (WL parity: Simplify[expr, assumptions]).
+inline auto expect_simplify_assumed(const char* input, const char* assumptions,
+                                   const char* expected) -> void {
+    using namespace algebra;
+    auto e = parse(input);
+    auto s = simplify(std::move(e), assumptions);
+    auto result = s->print();
+    bool ok = (result == expected);
+    if (!ok) {
+        std::cerr << "FAIL assumed: " << input << " {" << assumptions << "} → "
+                  << result << " (expected: " << expected << ")\n";
+        ++g_failures;
+    } else {
+        std::cout << "  " << input << " {" << assumptions << "} → "
+                 << result << "\n";
     }
 }
 

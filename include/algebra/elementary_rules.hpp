@@ -26,12 +26,18 @@ namespace algebra::detail::elementary {
 //   abs(u)          → u              if u ≥ 0 is proved;  → -u if u ≤ 0
 //   log(u·v)        → log(u) + log(v)   if u > 0 and v > 0 are proved
 //   sqrt(u·v)       → sqrt(u)·sqrt(v)   if u > 0 and v > 0 are proved
+//   sqrt(a/b)       → sqrt(a)/sqrt(b)   if a ≥ 0 proved and b > 0 proved
+//                    (covers sqrt(1/u) → 1/sqrt(u); sqrt(1) folds in the
+//                    follow-up context-free simplify)
+//   log(a/b)        → log(a) - log(b)   if a > 0 and b > 0 are proved
 //   tan(u)          → sin(u)/cos(u)     definitional (unconditional; the
 //                                       cos(u) ≠ 0 guard is carried by the
 //                                       original tree's domain)
 //
-// The log/sqrt-of-product rules apply to the binary Mul form only (deeper
-// products are handled by repeated passes after the outermost split).
+// The log/sqrt-of-product and log/sqrt-of-quotient rules apply to the
+// binary Mul/Div forms only (deeper forms are handled by repeated passes
+// after the outermost split). Each rewrite replaces the sqrt/log argument,
+// so no rewritten node re-matches its own rule — passes terminate.
 // `rule_log` (optional) collects a named entry for every rule that fires,
 // so a proof trace can replay the exact rewrite sequence (Phase 6C).
 inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext& ctx,
@@ -93,6 +99,31 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
                             auto fr = E::apply(n->name, one(arg.rhs->clone()));
                             n = (n->name == "log") ? E::add(std::move(fl), std::move(fr))
                                                    : E::mul(std::move(fl), std::move(fr));
+                            return;
+                        }
+                    } else if (arg.op == E::Op::Div) {
+                        auto aq = domain::to_exact(*arg.lhs);
+                        auto bq = domain::to_exact(*arg.rhs);
+                        // sqrt(a/b): a may be zero (sqrt(0/b) = 0); log(a/b):
+                        // both factors must be strictly positive.
+                        if (aq && bq
+                            && (n->name == "log"
+                                ? (prove_positive(**aq, ctx) && prove_positive(**bq, ctx))
+                                : (prove_nonnegative(**aq, ctx)
+                                   && prove_positive(**bq, ctx)))) {
+                            log_rule(n->name + "(" + arg.lhs->print() + "/"
+                                     + arg.rhs->print() + ") -> " + n->name + "("
+                                     + arg.lhs->print() + ") "
+                                     + (n->name == "log" ? std::string("- ") : "/ ")
+                                     + n->name + "(" + arg.rhs->print()
+                                     + ") [side: " + arg.lhs->print()
+                                     + (n->name == "log" ? std::string(" > 0, ")
+                                                         : " >= 0, ")
+                                     + arg.rhs->print() + " > 0 proved]");
+                            auto fl = E::apply(n->name, one(arg.lhs->clone()));
+                            auto fr = E::apply(n->name, one(arg.rhs->clone()));
+                            n = (n->name == "log") ? E::sub(std::move(fl), std::move(fr))
+                                                   : E::div(std::move(fl), std::move(fr));
                             return;
                         }
                     }

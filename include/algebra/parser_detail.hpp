@@ -28,6 +28,7 @@ namespace parser {
         char c = p.peek();
 
         std::unique_ptr<Expr> result;
+        bool name_token = false;   // the name branch runs its own factorial check
 
         if (c == '(') {
             ++p.pos;
@@ -43,6 +44,12 @@ namespace parser {
                 name.push_back(p.peek());
                 ++p.pos;
             }
+            // A name's factorial is decided at the name's own cursor: the
+            // call-check skip_space below would otherwise move the cursor
+            // past a spaced '!' (e.g. the '!' of the '!=' operator) and make
+            // it look adjacent. A spaced '!' is never a factorial.
+            const bool fact = !p.eof() && p.peek() == '!';
+            if (fact) ++p.pos;
             p.skip_space();
             if (p.peek() == '(' && p.variables.find(name) == p.variables.end()) {
                 ++p.pos;
@@ -61,6 +68,12 @@ namespace parser {
             } else {
                 result = Expr::variable(std::move(name));
             }
+            if (fact) {
+                std::vector<std::unique_ptr<Expr>> a;
+                a.push_back(std::move(result));
+                result = Expr::apply("fact", std::move(a));
+            }
+            name_token = true;
         } else if (std::isdigit(static_cast<unsigned char>(c))) {
             // All-digit literal → Int leaf (int64, range-checked). A literal
             // with a fractional part or exponent → Real leaf (double).
@@ -111,9 +124,12 @@ namespace parser {
             throw std::runtime_error{"expected number, variable, or '(' at position " + std::to_string(p.pos)};
         }
 
-        // Postfix factorial: n!
-        p.skip_space();
-        if (p.peek() == '!') {
+        // Postfix factorial for number / parenthesized-group primaries: the
+        // '!' must be ADJACENT (the cursor is right after the token). For a
+        // NAME the decision already ran at the name's own cursor above
+        // (name_token) — the call-check skip_space would make a spaced '!'
+        // (e.g. the '!' of '!=') look adjacent.
+        if (!name_token && p.peek() == '!') {
             ++p.pos;
             std::vector<std::unique_ptr<Expr>> a;
             a.push_back(std::move(result));

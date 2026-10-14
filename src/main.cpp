@@ -3,6 +3,7 @@
 #include <algebra/expr.hpp>
 #include <algebra/manipulation.hpp>
 #include <algebra/parser.hpp>
+#include <algebra/systems.hpp>
 
 #include <iostream>
 
@@ -141,6 +142,23 @@ int main() {
     auto rder = check_equality(*ddx, *twox, plain);
     std::cout << "d/dx(x^2) == 2*x -> " << to_string(rder.status)
               << "  (method: " << to_string(*rder.method) << ")\n";
+
+    std::cout << "\n=== Integer systems (Phase 7) ===\n";
+    // Diophantine solve: the condition is parsed with parse_condition
+    // (WL-style: ==, !=, <, <=, >, >=, &&, ||, !).
+    auto cond = parse_condition("x^2 + 2 y^3 == 3681 && x > 0 && y > 0");
+    auto sys = solve_systems(std::move(cond), {"x", "y"});
+    std::cout << "Solve[x^2 + 2 y^3 == 3681 && x > 0 && y > 0, {x, y}, Integers]\n";
+    std::cout << "  " << sys.print_summary();
+    // A pure-linear system: the Gauss-Jordan rule pins the unique point
+    // (x = 1, y = 1) — no enumeration involved.
+    auto linear = solve_systems(parse_condition("x + y == 2 && x - y == 0"), {"x", "y"});
+    std::cout << "Solve[x + y == 2 && x - y == 0, {x, y}, Integers]\n  "
+              << linear.print_summary();
+    // An unbounded system is reported honestly — never a false "Solved".
+    auto unbounded = solve_systems(parse_condition("x + y == 1"), {"x", "y"});
+    std::cout << "Solve[x + y == 1, {x, y}, Integers]\n  "
+              << unbounded.print_summary();
 
     return 0;
 }

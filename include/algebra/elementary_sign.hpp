@@ -88,7 +88,19 @@ namespace elementary {
             const auto kn = k->numerator();
             if (kn == 0)  return POS;                     // u^0 = 1
             if (kn == 1)  return sign_of(*e.lhs, ctx, depth - 1);
-            if (kn >= 2 && (kn % 2) == 0) return ZERO | POS;   // u^(2n) ≥ 0
+            if (kn >= 2 && (kn % 2) == 0) {
+                // u^(2n) = (u^2)^n: SQUARE the base sign. Unlike Mul, both
+                // factors are the same value, so cross-sign products like
+                // (−)·(+) are impossible — x ∈ {−, +} proves x^2 > 0.
+                // sign_product would treat the factors as independent sets
+                // and keep the (sound but useless) NEG | POS.
+                const unsigned s = sign_of(*e.lhs, ctx, depth - 1);
+                if (s == 0u) return 0u;
+                unsigned out = 0u;
+                if ((s & NEG) || (s & POS)) out |= POS;   // (±)² = +
+                if (s & ZERO) out |= ZERO;                // 0² = 0
+                return out;
+            }
             return ALL;                                   // other exponents: no
         }
         case E::Op::Apply:

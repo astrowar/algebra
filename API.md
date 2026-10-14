@@ -5,9 +5,10 @@ lives in `namespace algebra`; the internal machinery lives under
 `namespace algebra::detail`, organized into one sub-namespace per functional area
 (`algebra::detail::domain`, `::polynomial`, `::rational`, `::equality`,
 `::elementary`, `::proof`, and the Part I helpers `::expr`, `::simplify`,
-`::parser`, `::canonicalize`, `::derivative`, `::solve`). You never call the
-`detail` symbols; the equality engine does. The library is header-only: include the **umbrella**
-headers and link nothing — there is no compiled target to add.
+`::parser`, `::canonicalize`, `::derivative`, `::solve`, `::condition`,
+`::systems`). You never call the `detail` symbols; the engines do. The library is
+header-only: include the **umbrella** headers and link nothing — there is no
+compiled target to add.
 
 > `ARCHITECTURE.md` — how the pieces fit and the invariants they maintain.
 > `README.md` — *what* each transformation does algebraically.
@@ -20,13 +21,19 @@ operations do **not** depend on the proof machinery:
 
 | Part | What it is | When you need it |
 | --- | --- | --- |
-| **I — Basic algebra** | `Expr`, the numeric types, `parse`, `simplify`/`expand`/`replace`, `canonicalize`, `match`, `solve`, `derivative`, `evaluate` | Building and transforming expressions |
+| **I — Basic algebra** | `Expr`, the numeric types, `parse` / `parse_condition`, `simplify`/`expand`/`replace`, `canonicalize`, `match`, `solve`, `derivative`, `evaluate`, conditions + `solve_systems` (Phase 7) | Building and transforming expressions; solving integer systems |
 | **II — Equality & proof engine** | domain analysis, polynomial / rational forms, sign provers, the tri-state `check_equality` | Only when proving or disproving that two expressions are equal |
 
-**Part I is self-contained**: none of its headers pull in a Part II header. If you
-never call `check_equality`, you never touch `EqualityContext` or any of the
-`algebra::detail` machinery (`domain::DomainInfo`, `polynomial::CoefficientMap`,
-`rational::RationalForm`, the witness searchers, the tier drivers). The only Part II
+**Part I is essentially self-contained**: its basic-algebra headers pull in no
+Part II header. Two Phase 7 entry points are the exception, and only in the
+internal machinery they *reuse* — `solve_systems` rides on the engine's
+polynomial extraction (`<algebra/polynomial.hpp>`, entirely `detail`) and the
+assumptions overload of `simplify` rides on the engine's context vocabulary
+(`EqualityContext` / `Constraint`, in `<algebra/equality_types.hpp>`). Neither
+runs the equality pipeline: if you never call `check_equality`, you never name
+`EqualityContext` or any of the `algebra::detail` machinery
+(`domain::DomainInfo`, `polynomial::CoefficientMap`, `rational::RationalForm`,
+the witness searchers, the tier drivers). The only Part II
 symbols a user ever names
 are the engine itself — `check_equality` / `equals` / `verify_result` — and its
 context / options / result / evidence / verification types.
@@ -39,12 +46,14 @@ context / options / result / evidence / verification types.
 | --- | --- |
 | `<algebra/numeric.hpp>` | `Rational`, `NumValue`, `Real` |
 | `<algebra/expr.hpp>` | `Expr` tree, factories, `evaluate`, `print`, `clone` |
-| `<algebra/parser.hpp>` | `parse`, `default_variable_names` |
-| `<algebra/manipulation.hpp>` | `simplify`, `expand`, `replace` |
+| `<algebra/parser.hpp>` | `parse`, `parse_condition`, `default_variable_names` |
+| `<algebra/manipulation.hpp>` | `simplify` (context-free), `expand`, `replace` — plus `simplify(e, assumptions)` in the part header `<algebra/simplify_context.hpp>` |
 | `<algebra/canonicalize.hpp>` | `canonicalize` |
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
 | `<algebra/solve.hpp>` | `solve`, `verify_root`, `SolveResult` |
 | `<algebra/derivative.hpp>` | `derivative` |
+| `<algebra/condition.hpp>` | `Condition` (comparison atoms + `And`/`Or`/`Not`, `True`/`False`), `to_nnf`, `evaluate_condition` |
+| `<algebra/systems.hpp>` | `solve_systems`, `NumberDomain`, `SystemStatus`, `SystemReason`, `SearchLimits`, `Assignment`, `Box`, `SystemResult` |
 
 **Equality & proof engine (Part II):**
 
@@ -64,7 +73,9 @@ searchers, the tier drivers, the sign provers — lives under `algebra::detail::
 (split by functional area) and is documented below for reference, not for direct use.
 
 Part headers (e.g. `expr_core.hpp`, `equality_detail.hpp`, `*_witness.hpp`) are
-internal — include the umbrella, not the parts.
+internal — include the umbrella, not the parts. One exception:
+`<algebra/simplify_context.hpp>` is a part header you may include directly (the
+`manipulation.hpp` umbrella does not pull it in).
 
 ## Quick start
 
@@ -89,6 +100,18 @@ auto r = check_equality(*a, *b);
 // r.status == EqualityStatus::Equal, r.method == ProofMethod::Polynomial
 // r.certificate: the replayable evidence (Summary mode is the default)
 auto rep = verify_result(r, *a, *b);   // rep.status == VerifyStatus::Verified
+```
+
+Integer systems (Phase 7 — Part I vocabulary, WL parity `Solve[..., Integers]`):
+
+```cpp
+#include <algebra/parser.hpp>   // parse_condition
+#include <algebra/systems.hpp>
+using namespace algebra;
+auto r = solve_systems(
+    parse_condition("x^2 + 2 y^3 == 3681 && x > 0 && y > 0"),
+    {"x", "y"});
+// r.status == SystemStatus::Solved — three verified integer solutions
 ```
 
 ---
@@ -246,6 +269,51 @@ Precedence `! > ^ > unary - > * / > + -`, so `-x^2` is `-(x^2)`.
   variable set as the second `parse` argument.
 - Throws `std::runtime_error` on malformed input or trailing characters.
 
+### `parse_condition` (Phase 7)
+
+```cpp
+// Parse a boolean condition: comparisons combined with && / || / !.
+// The arithmetic levels are the same as parse(); the optional variable set
+// has the same call-vs-product meaning.
+[[nodiscard]] auto parse_condition(std::string_view s,
+                                   std::set<std::string> variables = default_variable_names())
+    -> std::unique_ptr<Condition>;
+```
+
+Three levels above the arithmetic grammar (pulled in at the bottom of
+`parser.hpp`; the arithmetic levels are untouched):
+
+```
+boolean      = and-chain ( '||' and-chain )*
+and          = comparison ( '&&' comparison )*
+comparison   = '!' comparison | expr cmp-op expr | True | False
+cmp-op       = '==' | '!=' | '<' | '<=' | '>' | '>='
+```
+
+- WL-compatible precedence: comparisons bind tighter than `&&`, `&&` tighter
+  than `||`; prefix `!` is tighter than `&&` but looser than comparisons —
+  `!a == b && c` parses as `And(Not(Eq(a, b)), c)`. The postfix factorial `!`
+  (primary level) is untouched.
+- `'(' boolean ')'` disambiguation: a `'('` group is read as a nested boolean
+  iff the boolean parse ends exactly at the closing paren; otherwise the
+  cursor is rewound and the arithmetic `primary` handles the group — so
+  `(x + 1) == 2` still parses as an arithmetic atom.
+- `True` / `False` are the boolean constants; a bare arithmetic expression
+  with no comparison operator is valid only as `True` / `False`.
+- Connectives are **flattened**: `a && b && c` is one `And` node with three
+  children — the shape NNF and `solve_systems` consume.
+- `parse()` (arithmetic) is a separate path: a comparison operator there is
+  still trailing characters, so arithmetic input never silently drops a
+  comparison.
+
+```cpp
+auto c1 = parse_condition("x^2 + 2 y^3 == 3681 && x > 0 && y > 0");
+// And(Eq(x^2 + 2 y^3, 3681), Gt(x, 0), Gt(y, 0))
+auto c2 = parse_condition("x > 1 || x < -1");
+auto c3 = parse_condition("!x == 3");      // Not(Eq(x, 3))
+auto c4 = parse_condition("True");
+```
+
 ## Manipulation
 
 Umbrella `<algebra/manipulation.hpp>` pulls in all three.
@@ -261,6 +329,44 @@ for every operator, constant folding, `x*x → x^2`, flattening + combining like
 by canonical monomial key, sorting by total degree descending, the Pythagorean fold
 `sin(u)² + cos(u)² → 1`, and single-arg `Apply` constant folds (`fact(n)`,
 `sqrt(n)`, `sqrt(u²) → abs(u)`, elementary value folds).
+
+### `simplify` with assumptions (Phase 7)
+
+WL parity: `Simplify[expr, x > 0]`. The overload lives in the part header
+`<algebra/simplify_context.hpp>` (the `manipulation.hpp` umbrella does not
+pull it in); it reuses the engine's context vocabulary to express the
+assumptions, but never runs the equality pipeline.
+
+```cpp
+// assumptions: a Phase 7 condition string, e.g. "x > 0 && y > 0".
+// Pipeline: context-free simplify → one context-rules pass (every rule
+// fires only under a proved sign fact) → context-free simplify.
+[[nodiscard]] auto simplify(std::unique_ptr<Expr> e,
+                           std::string_view assumptions)
+    -> std::unique_ptr<Expr>;
+```
+
+Extraction from the NNF condition is **sound and deliberately incomplete**:
+`And`-branches are processed conjunctively; an atom comparing a (possibly
+negated) variable against an exact constant maps to the sign region it
+forces — `x > 0 → Positive`, `x >= 0 → NonNegative`, `x == 0 → Zero`,
+`x != 0 → NonZero`, `x < 0 → Negative`, `x <= 0 → NonPositive` (and the
+constant variants: `x > c` with `c > 0` → `Positive`, `x < c` with
+`c < 0` → `NonZero`, …). `Or` / `Not` / richer predicates prove nothing, and
+a constraint that forces no region (`x < 5`) is skipped. Contradictory
+assumptions throw `std::runtime_error` (PL-04).
+
+A failed sign proof leaves the sub-tree untouched, so the result is always
+valid on the assumption's domain. The context rules this pass applies:
+`sqrt(a/b) → sqrt(a)/sqrt(b)` (a ≥ 0, b > 0), `log(a/b) → log(a) − log(b)`
+(a, b > 0), plus the engine's sign-justified function rules.
+
+```
+simplify(parse("1/sqrt(x) - sqrt(1/x)"), "x > 0")          // 0
+simplify(parse("sqrt(x/y)"), "x >= 0 && y > 0")            // sqrt(x) / sqrt(y)
+simplify(parse("sqrt(1/x^2)"), "x != 0")                   // 1 / abs(x)
+simplify(parse("log(x/y)"), "x > 0 && y > 0")              // log(x) - log(y)
+```
 
 ### `expand`
 
@@ -361,6 +467,176 @@ Post-order chain-rule differentiation, then `simplify`. Supports `+ - * / ^`
 sinh cosh tanh exp log sqrt abs floor ceil`. Constants `pi`/`e` differentiate to
 `0`. Non-constant `floor`/`ceil`, `fact` of a non-constant, and unknown/unregistered
 functions throw `std::runtime_error`.
+
+## Conditions (Phase 7)
+
+Umbrella `<algebra/condition.hpp>`: the logical layer above `Expr` — boolean
+trees produced by `parse_condition` and consumed by `solve_systems`. The
+arithmetic layer is untouched: atoms own `Expr` trees, so the whole Part I
+pipeline (parser, simplify, canonicalize, matching, evaluate) keeps working
+on the atom sides unchanged.
+
+```cpp
+class Condition {
+public:
+    enum class Op { True, False, Not, And, Or, Eq, Ne, Lt, Le, Gt, Ge };
+
+    Op op = Op::True;
+    std::unique_ptr<Expr> lhs;                 // atoms: the compared trees
+    std::unique_ptr<Expr> rhs;
+    std::unique_ptr<Condition> sub;            // Not: the negated sub-condition
+    std::vector<std::unique_ptr<Condition>> children;   // And / Or: 2..n
+    // move-only (copy deleted)
+
+    // Factories (all return std::unique_ptr<Condition>; 'not'/'and'/'or'
+    // are suffixed like true_c/false_c in common compilers):
+    //   true_c(), false_c()
+    //   not_c(sub), and_c(a, b), or_c(a, b)
+    //   connective(Op k, {c1..cn}) — flattens nested same-kind connectives
+    //   atom(cmp, l, r), plus eq / ne / lt / le / gt / ge shorthand
+    [[nodiscard]] auto is_atom() const -> bool;
+    [[nodiscard]] auto clone() const -> std::unique_ptr<Condition>;
+    [[nodiscard]] auto free_variables() const -> std::vector<std::string>;  // sorted, distinct
+    [[nodiscard]] auto print() const -> std::string;   // parens by boolean precedence
+};
+
+// NNF: Not pushed to the atoms (De Morgan, double-negation elimination,
+// atom flipping Eq<->Ne, Lt<->Ge, Le<->Gt; the sides are never swapped).
+// Idempotent; the result contains no Not node.
+[[nodiscard]] auto to_nnf(std::unique_ptr<Condition> c) -> std::unique_ptr<Condition>;
+
+// Truth of the condition under a full integer valuation (variable -> int64);
+// nullopt when an atom still has an unbound variable.
+[[nodiscard]] auto evaluate_condition(const Condition& c,
+    const std::map<std::string, std::int64_t>& val) -> std::optional<bool>;
+```
+
+The internals (`algebra::detail::condition`) — structural negation
+(`negate`, atom `flip_cmp`) and exact atom evaluation under a valuation —
+are driven by `to_nnf` and `evaluate_condition`, not called directly.
+
+## Integer systems (Phase 7)
+
+Umbrella `<algebra/systems.hpp>`: Diophantine solve — find the integer
+solutions of a conjunction of polynomial conditions. WL parity:
+`Solve[cond, {x, y}, Integers]`.
+
+Pipeline (four internal headers, driven by `solve_systems`; every stage is
+sound — boxes only shrink, and no budget ever weakens a verdict):
+
+1. **normalize** (`systems_normalize`) — NNF, atom classification, support validation
+2. **bounds** (`systems_bounds`) — box derivation to a fixpoint (univariate
+   Cauchy bound, dominant-monomial bounds, linear sign / inequality rules)
+3. **linear** (`systems_linear`) — cross-atom rules: Gauss-Jordan point
+   boxes for pure-linear subsystems; disjunctions pinning one variable
+4. **search** (`systems_search`) — DFS over the derived boxes,
+   most-constrained variable first, with candidate reduction; every
+   recorded solution is independently verified against the **original**
+   condition
+
+### Entry point
+
+```cpp
+// Solve the condition over `vars` in the integer domain. Throws
+// std::runtime_error for programming-level errors (a free variable of the
+// condition not in `vars`, an empty variable list); mathematical
+// incompleteness is reported in the result, never thrown.
+[[nodiscard]] auto solve_systems(std::unique_ptr<Condition> cond,
+                                 std::vector<std::string> vars,
+                                 NumberDomain domain = NumberDomain::Integers,
+                                 SearchLimits limits = {}) -> SystemResult;
+```
+
+### Public types
+
+```cpp
+// Value domain of the unknowns. Integers is Phase 7; the others are
+// reserved (rationals / reals need root isolation — out of scope).
+enum class NumberDomain { Integers };
+
+enum class SystemStatus { Solved, NoSolutions, Indeterminate };
+
+// Stable cause codes for Indeterminate — branch on the code, not on
+// diagnostic substrings (the Phase 6A pattern).
+enum class SystemReason {
+    None, UnboundedVariable, UnsupportedExpression, ResourceLimit
+};
+[[nodiscard]] to_string(SystemStatus) / to_string(SystemReason) -> std::string_view;
+
+// Budgets. Hitting a budget can only turn a complete verdict into
+// Indeterminate, never a wrong solution (every recorded solution is
+// independently verified).
+struct SearchLimits {
+    int max_search_states = 100000;   // DFS node visits
+    int max_solutions = 1000;         // recorded-solution cap
+};
+
+using Assignment = std::map<std::string, std::int64_t>;   // variable -> value
+
+// Finite/infinite integer interval [lo, hi]; a nullopt end is ±∞.
+struct Box {
+    std::optional<std::int64_t> lo, hi;
+    [[nodiscard]] auto finite() const -> bool;
+    [[nodiscard]] auto empty() const -> bool;
+    [[nodiscard]] auto size() const -> std::optional<std::int64_t>;
+    void refine(std::optional<std::int64_t> nlo, std::optional<std::int64_t> nhi);
+    [[nodiscard]] auto contains(std::int64_t v) const -> bool;
+    [[nodiscard]] auto print() const -> std::string;
+    [[nodiscard]] friend auto operator==(const Box& a, const Box& b) -> bool;
+};
+
+struct SystemResult {
+    SystemStatus status = SystemStatus::Indeterminate;
+    SystemReason reason = SystemReason::None;
+    std::vector<Assignment> solutions;   // verified, unique, query variable order
+    std::map<std::string, Box> boxes;   // derived box per listed variable
+    std::int64_t search_states = 0;
+    bool budget_stop = false;
+    std::string blocked_detail;          // why an atom was outside the grammar
+    [[nodiscard]] auto print_summary() const -> std::string;
+};
+```
+
+**Honesty contract** (same philosophy as the equality engine's `UnknownReason`):
+
+| Status | Meaning |
+| --- | --- |
+| `Solved` | every listed variable has a finite derived box and the search covered it completely — the solution list is complete |
+| `NoSolutions` | a complete search (or a derived contradiction) found none |
+| `Indeterminate` | the search could not be made complete; `reason` says why — `UnboundedVariable` (no finite box for some listed variable), `UnsupportedExpression` (an atom outside the Diophantine grammar: function call, division by a variable, Real leaf, math constant — `blocked_detail` names which and why), `ResourceLimit` (a budget bound stopped the search; partial solutions are kept and `budget_stop` is set) |
+
+**Supported condition shape**: the NNF form — an And of conjuncts, each
+conjunct a single atom or an Or of atoms. Deeper alternation (an And nested
+under an Or, e.g. `a || (b && c)`) is reported
+`Indeterminate(UnsupportedExpression)` — distribute the condition first.
+The search's candidate reduction reuses Part I's per-degree solvers
+(`<algebra/solve.hpp>`: linear / quadratic / rational-root theorem).
+
+```cpp
+#include <algebra/parser.hpp>    // parse_condition
+#include <algebra/systems.hpp>
+using namespace algebra;
+
+// 3681 = 15^2 + 2·12^3 = 41^2 + 2·10^3 = 57^2 + 2·6^3
+auto c1 = parse_condition("x^2 + 2 y^3 == 3681 && x > 0 && y > 0");
+auto r1 = solve_systems(std::move(c1), {"x", "y"});
+// r1.status == Solved — three solutions:
+//   {x = 15, y = 12}  {x = 41, y = 10}  {x = 57, y = 6}
+
+// Pure-linear: pinned to the unique integer point by Gauss-Jordan
+auto r2 = solve_systems(parse_condition("x + y == 2 && x - y == 0"), {"x", "y"});
+// r2.status == Solved — {x = 1, y = 1}
+
+// Unbounded: never claimed "Solved"
+auto r3 = solve_systems(parse_condition("x + y == 1"), {"x", "y"});
+// r3.status == Indeterminate, r3.reason == UnboundedVariable
+```
+
+The internals (`algebra::detail::systems`) — the `Plan` (conjuncts / atoms /
+disjuncts), the exact overflow-checked `Box` / `Range` interval arithmetic,
+`refine_from_equation` / `refine_from_inequality`, the Gauss-Jordan point
+boxes, and the DFS driver — are driven by `solve_systems`, not called
+directly.
 
 ---
 

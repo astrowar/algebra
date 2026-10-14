@@ -21,6 +21,23 @@ inline constexpr int prec_pow = 2;
 inline void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec) {
         int my_prec = prec_add;
 
+        // Function application is self-delimiting (name(…)) — it never
+        // needs parentheses, whatever the parent operator is.
+        if (n.op == Expr::Op::Apply) {
+            if (n.name == "fact" && n.args.size() == 1) {
+                print_into_impl(os, *n.args[0], prec_pow);
+                os << '!';
+            } else {
+                os << n.name << '(';
+                for (std::size_t i = 0; i < n.args.size(); ++i) {
+                    if (i) os << ", ";
+                    print_into_impl(os, *n.args[i], prec_add);
+                }
+                os << ')';
+            }
+            return;
+        }
+
         switch (n.op) {
             case Expr::Op::Number:   os << n.num; return;
             case Expr::Op::Variable: os << n.name;  return;
@@ -34,6 +51,7 @@ inline void print_into_impl(std::ostringstream& os, const Expr& n, int parent_pr
             case Expr::Op::Sub:
                 my_prec = prec_add; break;
             case Expr::Op::Mul:
+            case Expr::Op::Div:
                 my_prec = prec_mul; break;
             case Expr::Op::Pow:
                 my_prec = prec_pow; break;
@@ -59,7 +77,9 @@ inline void print_into_impl(std::ostringstream& os, const Expr& n, int parent_pr
             case Expr::Op::Sub:
                 print_into_impl(os, *n.lhs, my_prec);
                 os << " - ";
-                print_into_impl(os, *n.rhs, my_prec);
+                // The subtrahend binds looser than '-' for Add/Sub only:
+                // "a - (b + c)" must parenthesize, "a - b*c" must not.
+                print_into_impl(os, *n.rhs, prec_mul);
                 break;
             case Expr::Op::Mul:
                 if (n.lhs->is_one()) {
@@ -78,13 +98,20 @@ inline void print_into_impl(std::ostringstream& os, const Expr& n, int parent_pr
                 } else {
                     print_into_impl(os, *n.lhs, my_prec);
                     os << " * ";
-                    print_into_impl(os, *n.rhs, my_prec);
+                    // "a * b/c" reparses as (a*b)/c: a Div/Mul/Add
+                    // right-hand factor needs parentheses — a left-leaning
+                    // printed Add would be reassociated as
+                    // (a * b) * c, not a * (b * c).
+                    print_into_impl(os, *n.rhs, prec_pow);
                 }
                 break;
             case Expr::Op::Div:
-                print_into_impl(os, *n.lhs, my_prec);
+                // "a + b / c" reparses correctly; "(a + b) / c" needs them.
+                print_into_impl(os, *n.lhs, prec_mul);
                 os << " / ";
-                print_into_impl(os, *n.rhs, my_prec);
+                // "a / b*c" reparses as (a/b)*c: only operands binding
+                // tighter than Div (Pow, atoms) may stay unparenthesized.
+                print_into_impl(os, *n.rhs, prec_pow);
                 break;
             case Expr::Op::Pow:
                 print_into_impl(os, *n.lhs, my_prec + 1);
@@ -93,19 +120,6 @@ inline void print_into_impl(std::ostringstream& os, const Expr& n, int parent_pr
                     os << n.rhs->num;
                 } else {
                     print_into_impl(os, *n.rhs, my_prec + 1);
-                }
-                break;
-            case Expr::Op::Apply:
-                if (n.name == "fact" && n.args.size() == 1) {
-                    print_into_impl(os, *n.args[0], prec_pow);
-                    os << '!';
-                } else {
-                    os << n.name << '(';
-                    for (std::size_t i = 0; i < n.args.size(); ++i) {
-                        if (i) os << ", ";
-                        print_into_impl(os, *n.args[i], prec_add);
-                    }
-                    os << ')';
                 }
                 break;
             default: break;

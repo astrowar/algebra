@@ -77,9 +77,11 @@ inline std::string to_key_str(const NumValue& v) {
 }
 
 // Canonical key for like-term matching (sorted var:power pairs).
-// "x:1|y:2" for x * y^2. Empty string for pure numbers. Non-monomial terms
-// (functions, powers of non-variables) key by full S-expression, so only
-// structurally identical terms combine.
+// "x:1|y:2" for x * y^2. The empty string means "pure number" — ONLY
+// Number leaves key to it. Non-monomial terms (Add, Sub, Div, functions,
+// powers of non-variables, products or negations containing one) key by
+// full S-expression, so only structurally identical terms combine and
+// composites are never pooled with constants.
 inline std::string skey(const Expr& t);
 
 inline std::string term_key(const Expr& t) {
@@ -87,16 +89,22 @@ inline std::string term_key(const Expr& t) {
     switch (t.op) {
         case E::Op::Number:   return {};
         case E::Op::Variable: return t.name + ":1";
-        case E::Op::Neg:      return term_key(*t.lhs);
+        case E::Op::Neg: {
+            auto k = term_key(*t.lhs);
+            if (!k.empty()) return k;
+            break;  // Neg of a non-monomial → structural key below
+        }
         case E::Op::Pow:
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number)
                 return t.lhs->name + ":" + to_key_str(t.rhs->num);
-            return "pow:" + skey(t);
+            break;  // non-variable base → structural key below
         case E::Op::Mul: {
+            // A numeric factor contributes no key of its own.
+            if (t.lhs->op == E::Op::Number) return term_key(*t.rhs);
+            if (t.rhs->op == E::Op::Number) return term_key(*t.lhs);
             std::string a = term_key(*t.lhs);
             std::string b = term_key(*t.rhs);
-            if (a.empty()) return b;
-            if (b.empty()) return a;
+            if (a.empty() || b.empty()) break;  // non-monomial factor → structural
             // Split on '|', merge, sort
             auto split = [](std::string s) -> std::vector<std::string> {
                 std::vector<std::string> parts;
@@ -121,8 +129,12 @@ inline std::string term_key(const Expr& t) {
         }
         case E::Op::Apply:
             return "func:" + skey(t);
-        default: return {};
+        default: break;
     }
+    // Add, Sub, Div and any other non-monomial composite: key by the full
+    // S-expression so distinct composites never combine with each other —
+    // let alone with plain constants.
+    return "s:" + skey(t);
 }
 
 // Injective structural key (S-expression) for like-term matching of

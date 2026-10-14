@@ -23,6 +23,8 @@ the tree: a single expression may mix kinds (e.g. `1 + 3.14`).
 | Pattern matching | `match()` with metavariable bindings, `structurally_equal()` |
 | Like-term matching | Canonical sorted key (`"x:1\|y:2"`) for multi-variable monomials |
 | Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers; exact tiers gated off Real leaves (IEEE-754). Phase 6: stable `UnknownReason` codes, one shared resource budget per request, human-readable explanations, bounded deterministic traces, replayable certificates, and an independent verifier (`verify_result`) that re-derives every certificate from the original query |
+| Condition parser | `parse_condition` — boolean conditions over expressions (Phase 7): `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, prefix `!`, `True`/`False`, WL precedence; a `'(' boolean ')'` group is disambiguated from a `'(' expr ')'` group at the comparison level |
+| Integer systems | `solve_systems` (Phase 7) — Diophantine solve over the integers: NNF + support validation, exact box derivation to a fixpoint (univariate Cauchy bound, dominant-monomial bounds, linear sign/inequality rules, Gauss-Jordan point boxes for pure-linear subsystems, disjunction pins), DFS with candidate reduction and pruning, every solution independently verified against the original condition; honest status (`Solved`/`NoSolutions`/`Indeterminate`) with stable reason codes |
 
 ### Numeric types (`NumValue`)
 
@@ -140,6 +142,17 @@ include/algebra/
 │       ├── elementary_rules       context rules + bounded normalize
 │       └── elementary_tier        try_elementary_tier
 │
+├── Conditions & integer systems (Phase 7)
+│   ├── condition.hpp (U)          Condition tree: atoms + And/Or/Not + True/False
+│   │   └── condition_detail       NNF, negation, evaluation, printing
+│   ├── parser_condition.hpp       boolean levels above the arithmetic grammar
+│   │                              (pulled in by parser.hpp's bottom include)
+│   └── systems.hpp (U)            solve_systems entry point + public types
+│       ├── systems_normalize      NNF → conjuncts/atoms + support validation
+│       ├── systems_bounds         boxes, monomial ranges, per-atom rules
+│       ├── systems_linear         Gauss-Jordan point boxes, disjunct pins
+│       └── systems_search         fixpoint driver + DFS + candidate reduction
+│
 └── derivative.hpp (U)             symbolic differentiation
     └── derivative_detail          apply_outer_derivative helper
 ```
@@ -207,9 +220,38 @@ Bottom-up rewrite:
 - **Constant folding**: `2+3 → 5`, `2*3 → 6`, `n^n` for integer exponents, `fact(n) → n!`, `sqrt(n) → r` (perfect squares only for `int`/`Rational`; always folds for `Real`)
 - **Power recognition**: `x*x → x^2`
 - **Like terms**: flatten `Add`/`Sub`, group by canonical key (`term_key`), combine coefficients
+- **Key discipline**: the empty key means "pure number" — only `Number` leaves key to it; non-monomial terms (`Add`, `Sub`, `Div`, functions, composite products) key by their full S-expression, so composites are never pooled with constants
 - **Multi-variable monomials**: `x*y + y*x → 2*x*y` (sorted key `"x:1|y:1"`)
+- **Fraction merge**: in a sum, `a/d + b/d → (a+b)/d` for identical denominators; the result is re-entered so the fresh numerator gets reduced — `3/(x+3) + x/(x+3) → 1`
+- **Structural identity**: `a/a → 1` (lhs/rhs structurally equal after the bottom-up pass)
 - **Canonical order**: sort terms by total degree descending (`x^2 + 2x + 2`)
 - **Apply**: constant-folds `fact(n)` and `sqrt(n)`; other functions recurse into arguments
+- **Printing**: `print()` parenthesizes by precedence — a `Div` operand that binds looser than `/` gets parens (`3/(x+3)` prints `3 / (x + 3)`); function calls are self-delimiting atoms
+
+### simplify with assumptions
+
+`simplify(expr, assumptions)` — WL parity `Simplify[expr, x > 0]`. The
+assumption string uses the Phase 7 condition grammar; the extractable
+`variable op constant` atoms map to sign constraints (`x > 0` → Positive,
+`x >= 0` → NonNegative, `x != 0` → NonZero, …; `Or` and richer predicates
+prove nothing). It then runs the context rules once and finishes with the
+context-free simplify:
+
+- Every rule fires only under a **proved sign fact** — failure to prove
+  leaves the sub-tree untouched, so the result is always valid on the
+  assumption's domain; contradictory assumptions throw (PL-04)
+- **`sqrt(a/b) → sqrt(a)/sqrt(b)`** when `a ≥ 0` and `b > 0` are proved
+  (covers `sqrt(1/u) → 1/sqrt(u)`)
+- **`log(a/b) → log(a) - log(b)`** when `a > 0` and `b > 0` are proved
+- The sign machinery **squares the base** for even powers: `x ≠ 0` proves
+  `x^2 > 0` (a value cannot be both − and +)
+
+```
+simplify(parse("1/sqrt(x) - sqrt(1/x)"), "x > 0")       // 0
+simplify(parse("sqrt(x/y)"), "x >= 0 && y > 0")         // sqrt(x) / sqrt(y)
+simplify(parse("sqrt(1/x^2)"), "x != 0")               // 1 / abs(x)
+simplify(parse("log(x/y)"), "x > 0 && y > 0")           // log(x) - log(y)
+```
 
 ### expand
 
@@ -525,6 +567,50 @@ violation, method-tag mismatch), `Unsupported` (unknown schema/semantics
 version, or the evidence kind has no checker yet — elementary rewrites are
 honestly `Unsupported`, never `Verified`).
 
+### Integer systems (Phase 7)
+
+Diophantine solve over the integers. A **condition** is a boolean tree
+(`condition.hpp`) built over the existing expression trees; the full pipeline
+spec is in `Phase_7_Integer_Systems.md`.
+
+```cpp
+#include <algebra/parser.hpp>     // parse_condition
+#include <algebra/systems.hpp>
+using namespace algebra;
+
+// The condition grammar is WL-style: ==, !=, <, <=, >, >=, &&, ||, prefix !,
+// True/False. Comparisons bind tighter than &&, && tighter than ||; a bare
+// arithmetic expression is only valid as True/False.
+auto c1 = parse_condition("x^2 + 2 y^3 == 3681 && x > 0 && y > 0");
+auto r1 = solve_systems(std::move(c1), {"x", "y"});
+// r1.status == Solved — three solutions:
+//   {x = 15, y = 12}  {x = 41, y = 10}  {x = 57, y = 6}
+
+// A pure-linear system: pinned by Gauss-Jordan to the unique integer point.
+auto r2 = solve_systems(parse_condition("x + y == 2 && x - y == 0"), {"x", "y"});
+// r2.status == Solved, r2.solutions == {{x = 1, y = 1}}
+
+// An unbounded system is never claimed "Solved":
+auto r3 = solve_systems(parse_condition("x + y == 1"), {"x", "y"});
+// r3.status == Indeterminate, r3.reason == UnboundedVariable
+```
+
+**Honesty contract** (same philosophy as the equality engine's `UnknownReason`):
+
+| Status | Meaning |
+| --- | --- |
+| `Solved` | every listed variable has a finite derived box and the search covered it completely — the list is complete |
+| `NoSolutions` | a complete search (or a derived contradiction) found none |
+| `Indeterminate` | the search could not be made complete; `reason` says why: `UnboundedVariable` (no finite box for some variable), `UnsupportedExpression` (an atom outside the Diophantine grammar — function call, division by a variable, Real leaf), `ResourceLimit` (a budget bound stopped the search; partial solutions are kept) |
+
+Budgets (`SearchLimits`) bound the work, never the truth:
+`max_search_states` (DFS node visits, default 100000) and `max_solutions`
+(recorded-solution cap, default 1000). Programming errors (a free variable of
+the condition not in the query list, an empty variable list) throw
+`std::runtime_error`; mathematical incompleteness is reported, never thrown.
+Every recorded solution is independently verified against the **original**
+pre-normalization condition before it is accepted.
+
 ## Benchmark
 
 The test suite includes a **30-case aggressive structural matching benchmark**
@@ -545,7 +631,7 @@ per-concern section files:
 
 | Binary | Contents |
 | --- | --- |
-| `algebra_tests` (expression) | 17 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM) |
+| `algebra_tests` (expression) | 18 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7) |
 | `algebra_equality_tests` | 378 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
 
 ## Build

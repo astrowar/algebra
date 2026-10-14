@@ -184,6 +184,51 @@ inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
     return acc;
 }
 
+// Merge Div terms of a sum that share an identical denominator:
+//   a/d + b/d → (a + b)/d
+// Takes ownership of `node` and returns the (rebuilt) sum together with a
+// flag set when a merge happened; non-Add nodes pass through unchanged
+// (flag false). When the flag is true the caller should run another
+// bottom-up pass on the result so the fresh numerator (and any a/a it
+// creates) gets reduced.
+inline std::pair<std::unique_ptr<Expr>, bool> merge_fractions(std::unique_ptr<Expr> node) {
+    using E = Expr;
+    if (node->op != E::Op::Add) return {std::move(node), false};
+    std::vector<Term> terms;
+    flatten_add(std::move(node), terms);
+
+    struct Acc { std::unique_ptr<E> denom; std::unique_ptr<E> numer; };
+    std::vector<Acc> groups;
+    std::map<std::string, int> index;
+    std::vector<std::unique_ptr<E>> out;
+    bool changed = false;
+    for (auto& t : terms) {
+        if (t.expr->op == E::Op::Div) {
+            auto dk = skey(*t.expr->rhs);
+            auto it = index.find(dk);
+            if (it == index.end()) {
+                index[dk] = static_cast<int>(groups.size());
+                groups.push_back({std::move(t.expr->rhs), std::move(t.expr->lhs)});
+            } else {
+                groups[it->second].numer =
+                    E::add(std::move(groups[it->second].numer),
+                           std::move(t.expr->lhs));
+                changed = true;
+            }
+            continue;
+        }
+        out.push_back(std::move(t.expr));
+    }
+    for (auto& g : groups)
+        out.push_back(E::div(std::move(g.numer), std::move(g.denom)));
+    if (out.size() == 1)
+        return {std::move(out.front()), changed};
+    std::unique_ptr<E> acc = std::move(out.front());
+    for (std::size_t i = 1; i < out.size(); ++i)
+        acc = E::add(std::move(acc), std::move(out[i]));
+    return {std::move(acc), changed};
+}
+
 }  // namespace simplify
 }  // namespace detail
 } // namespace algebra

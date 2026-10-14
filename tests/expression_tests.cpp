@@ -19,6 +19,7 @@ auto run_numeric() -> void;
 auto run_solve() -> void;
 auto run_tree() -> void;
 auto run_canonicalize() -> void;
+auto run_systems() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -34,5 +35,6 @@ int main() {
     run_solve();
     run_tree();
     run_canonicalize();
+    run_systems();
     return test::g_failures == 0 ? 0 : 1;
 }

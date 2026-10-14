@@ -156,6 +156,12 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
             }
         }
 
+        // ── a / a → 1 (structural match; numeric/numeric folded above) ─────
+        if (node->op == E::Op::Div
+            && !(node->lhs->op == E::Op::Number && node->rhs->op == E::Op::Number)
+            && detail::simplify::skey(*node->lhs) == detail::simplify::skey(*node->rhs))
+            return E::number(NV{std::int64_t{1}});
+
         // ── Combine like variables in Mul ────────────────────────────────────
         if (node->op == E::Op::Mul) {
             if (auto combined = detail::simplify::combine_mul_terms(*node->lhs, *node->rhs))
@@ -167,9 +173,18 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
             node = E::add(std::move(node->lhs), E::neg(std::move(node->rhs)));
         }
 
-        // ── Add: flatten, combine, sort, Pythagorean identity ───────────────
-        if (node->op == E::Op::Add)
-            return detail::simplify::pythagorean_fold(detail::simplify::combine_add_terms(std::move(node)));
+        // ── Add: flatten, combine, sort, Pythagorean identity, fraction
+        //    merge (a/d + b/d → (a+b)/d), then re-enter so the fresh
+        //    numerator (and any a/a it creates) gets its own pass ─────────────
+        if (node->op == E::Op::Add) {
+            node = detail::simplify::pythagorean_fold(
+                detail::simplify::combine_add_terms(std::move(node)));
+            auto [merged, did_merge] =
+                detail::simplify::merge_fractions(std::move(node));
+            if (did_merge)
+                return self(self, std::move(merged));
+            return std::move(merged);
+        }
 
         return node;
     };

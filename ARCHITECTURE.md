@@ -1,16 +1,18 @@
 # Architecture
 
-Internal overview of the symbolic algebra library. The README documents the
-public API; this file documents how the pieces fit together and the invariants
-they maintain.
+Internal overview of the symbolic algebra library. `README.md` documents what
+each transformation does algebraically; `API.md` is the symbol-level reference
+for the public surface; this file documents how the pieces fit together and
+the invariants they maintain.
 
 ## Two layers, one arithmetic rule
 
 The library has two layers with a strict rule at the boundary:
 
 - **Manipulation layer** — works on `Expr` trees with `NumValue` leaves
-  (mixing `Int`, `Rational`, `Real` in one tree): parse, simplify, expand,
-  replace, canonicalize, match, derivative, solve. Pure tree rewriting; no
+  (mixing `Int`, `Rational`, `Real` in one tree): parse, condition parsing,
+  simplify, expand, replace, canonicalize, match, derivative, solve, and the
+  Phase 7 integer systems (`solve_systems`). Pure tree rewriting; no
   proof obligations.
 - **Proof layer** — exact trees only (no `Real` leaves): domain analysis,
   polynomial/rational extraction, sign provers, witness search, and the
@@ -23,6 +25,14 @@ entirely (diagnostic + `Unknown`) when the context is IEEE 754 **or** when a
 `Real` leaf is present (CT-03 gate) — reassociation is not
 semantics-preserving for floating point, and a `double` constant is a machine
 value, not an exact real, so the exact tiers simply do not engage.
+
+Phase 7 reuses proof-layer *machinery* from the manipulation layer without
+running the pipeline: `solve_systems` uses the exact polynomial extraction
+(`polynomial.hpp`) as its atom grammar and the basis of its box arithmetic,
+and the `simplify(e, assumptions)` channel reuses the context vocabulary
+(`EqualityContext` / `Constraint`) plus the elementary context rules. Both
+keep their own honesty contracts (below), and neither can produce an
+equality verdict.
 
 ## Core data structure
 
@@ -48,9 +58,13 @@ numeric type — that is a leaf property, so `1 + 3.14` is one valid tree.
 ```
 L0  numeric
 L1  expr (core / eval / print)
-L2  parser ─ matching ─ rewrite_common ─ canonicalize
+L2  parser (+ parser_condition boolean levels) ─ condition ─ matching
+    rewrite_common ─ canonicalize
     domain ─ polynomial ─ rational ─ solve
 L3  simplify ─ expand ─ replace        (manipulation umbrella)
+    simplify_context (assumptions channel — reuses L4 rules + L5 vocabulary)
+    systems (normalize → bounds → linear → search; Phase 7 — reuses L2
+    polynomial extraction and L2 solvers)
 L4  elementary (sign → rules → tier)   [depends on simplify, canonicalize, domain]
 L5  equality (types → detail → poly/rational/elementary tiers → check)
     resource_budget (shared per-request budget, 6A) + proof_recorder (6C)
@@ -58,10 +72,13 @@ L5  equality (types → detail → poly/rational/elementary tiers → check)
 L6  proof_verify (independent certificate checker — 6D)
 ```
 
-Arrows point "depends on". L5 is the only consumer of L4's tier; user code
-includes umbrellas (`<algebra/equality.hpp>`, `<algebra/domain.hpp>`,
+Arrows point "depends on". L5 is the only *pipeline* consumer of L4's tier
+(the `simplify_context` assumptions channel is the one Part-I reuser of L4
+rules and L5 vocabulary); user code includes umbrellas
+(`<algebra/equality.hpp>`, `<algebra/domain.hpp>`,
 `<algebra/polynomial.hpp>`, `<algebra/rational.hpp>`, `<algebra/solve.hpp>`,
-`<algebra/elementary.hpp>`, `<algebra/expr.hpp>`, `<algebra/parser.hpp>`,
+`<algebra/elementary.hpp>`, `<algebra/condition.hpp>`,
+`<algebra/systems.hpp>`, `<algebra/expr.hpp>`, `<algebra/parser.hpp>`,
 `<algebra/manipulation.hpp>`, `<algebra/canonicalize.hpp>`,
 `<algebra/matching.hpp>`, `<algebra/derivative.hpp>`).
 
@@ -101,6 +118,20 @@ a variable and the `(` starts implicit multiplication: `x(y+1)` →
 `Mul(x, y+1)`, `f(x)` → `Apply(f, [x])`. The set is an optional `parse()`
 argument.
 
+**Boolean levels (Phase 7, `parser_condition.hpp`):** three levels above
+the arithmetic grammar produce `Condition` trees via `parse_condition`:
+`boolean = and-chain ('||' and-chain)*`, `and = comparison ('&&'
+comparison)*`, `comparison = '!' comparison | expr cmp-op expr | True |
+False` — WL precedence (comparisons bind tighter than `&&`, `&&` tighter
+than `||`, prefix `!` tighter than `&&` but looser than comparisons, so
+`!a == b && c` is `And(Not(Eq(a,b)), c)`). A `'(' boolean ')'` group is
+disambiguated from a `'(' expr ')'` group at the comparison level (the
+boolean reading is tried first, the cursor rewound on failure, so
+`(x + 1) == 2` stays arithmetic). Connectives are flattened into 2..n-ary
+`And`/`Or` nodes — the shape NNF and the solver consume. `parse()`
+(arithmetic) is a separate path: a comparison operator there is still
+trailing characters.
+
 ### Simplify (`simplify.hpp` + `simplify_detail/` parts)
 
 Single **bottom-up** pass with per-operator dispatch (the driver in
@@ -114,12 +145,24 @@ Single **bottom-up** pass with per-operator dispatch (the driver in
 4. Zero/One identities for every operator.
 5. Constant folding (both operands numeric).
 6. `Mul`: combine like variables (`x*x → x^2`, via `combine_mul_terms`).
-7. `Sub → Add(a, Neg(b))`, then `Add`: flatten, combine like terms by
-   canonical key (`term_key`, sorted `"x:1|y:2"`), sort by total degree
-   descending, then the Pythagorean fold `sin(u)² + cos(u)² → 1`.
+7. `Add`/`Sub`/`Neg` flatten into a flat list of signed terms
+   (`simplify_flatten.hpp` — `Sub` stays first-class; flattening is an
+   internal representation of the combine pass), then the combine pass
+   (`simplify_combine.hpp`): like terms grouped by canonical key
+   (`term_key`), fractions with identical denominators merged
+   (`a/d + b/d → (a+b)/d`, grouped by denominator S-key), the result
+   re-entered into the pass only when a merge changed the tree (so a fresh
+   numerator — and any `a/a` it creates, folded to `1` — gets reduced), and
+   the Pythagorean fold `sin(u)² + cos(u)² → 1`; the sum is sorted by total
+   degree descending.
 
-Like-term combining (`simplify_combine.hpp`) groups a flattened Add-tree by
-monomial key and sums coefficients exactly.
+The **key discipline** (`simplify_term.hpp`): the *empty* key means "pure
+number" — only `Number` leaves key to it, so constants are never pooled with
+composite terms. Monomial terms key `name:exp` (products merge and sort
+their factors); non-monomial composites (`Add`, `Sub`, `Div`, functions,
+composite products or negations) key by their full S-expression
+(`"s:" + skey`, or `"func:" + skey` for `Apply`) — so distinct composites
+never combine with each other, let alone with plain constants.
 
 ### Canonicalize (`canonicalize.hpp` + `canonicalize_detail.hpp`)
 
@@ -152,6 +195,84 @@ Classifies the simplified expression into terms of the form `a*x^n`
 formula, quadratic formula (exact `sqrt` check for `int`/`Rational`), and
 rational-root theorem + synthetic division for higher degree. Exact `Rational`
 roots; `if constexpr` branches give `Real` the floating-point path.
+
+### Conditions (`condition.hpp` + `condition_detail.hpp`, Phase 7)
+
+The logical layer above `Expr`: boolean atoms (comparisons
+`Eq/Ne/Lt/Le/Gt/Ge` between two owned `Expr` trees) combined with
+`And`/`Or` (2..n, flattened) and `Not`, plus the `True`/`False` constants.
+The arithmetic layer is untouched — atoms own `Expr` trees, so the whole
+manipulation pipeline keeps working on the atom sides.
+
+- **`to_nnf`** — De Morgan + double-negation elimination + atom flipping
+  (`Eq<->Ne`, `Lt<->Ge`, `Le<->Gt`; the sides are never swapped — that
+  would change the inequality's direction). Idempotent; the result
+  contains no `Not` node.
+- **`evaluate_condition`** — exact evaluation under a full integer
+  valuation (`replace` + `evaluate`); `nullopt` while an atom has an
+  unbound variable.
+- **Printing** — precedence-aware (`||` < `&&` < prefix `!` < atoms).
+
+The NNF shape is the contract the solver consumes: an `And` of conjuncts,
+each conjunct one atom or an `Or` of atoms.
+
+### Integer systems (`systems.hpp` + parts, Phase 7)
+
+Diophantine solve over the integers — the WL parity of
+`Solve[cond, vars, Integers]`. Four internal stages, driven by
+`solve_systems`:
+
+1. **`systems_normalize`** — NNF → conjuncts/atoms; every atom validates:
+   no `Real` leaf, no mathematical constant, no free variable outside the
+   query list (a programming error — throws), and both `lhs` and `lhs − rhs`
+   must be exact polynomials (function calls, division by a variable, and
+   overflow fail here). A support gap blocks the plan with a stable reason
+   (`UnsupportedExpression` + human detail).
+2. **`systems_bounds`** — box (interval) derivation to a fixpoint over
+   pure-conjunct atoms only (atoms of a disjunct hold in one branch — using
+   them globally would be unsound). Boxes are only ever *shrunk* by sound
+   rules: the univariate Cauchy bound (`|v| ≤ 1 + max_i |b_i/a|` — a
+   single-variable equation always yields a finite box), the
+   dominant-monomial rule (`a·v^e = −R` where `R`'s range is computed
+   exactly from the other variables' current boxes, and every monomial of
+   `R` must avoid `v`), odd/even-power sign facts, and linear
+   `c·v + d` bounds. All arithmetic is overflow-checked; an uncomputable
+   bound widens to ±∞, never to a wrong value.
+3. **`systems_linear`** — cross-atom rules over exact `Rational`:
+   Gauss-Jordan elimination pins a pure-linear subsystem to point boxes
+   (a non-integer point ⇒ infeasible), and a disjunction of linear atoms
+   pinning one variable confines it to the finite union of integer roots.
+4. **`systems_search`** — DFS over the derived boxes, most-constrained
+   variable first. Candidate reduction collapses a sweep when an equation
+   atom becomes univariate in the current variable (reusing the Part-I
+   per-degree solvers: linear / quadratic / rational-root). Pruning rejects
+   a candidate as soon as any evaluable pure-conjunct atom fails it.
+
+**Invariants:** every recorded solution is independently verified against
+the **original** pre-normalization condition (fresh substitution + exact
+evaluation) before it is accepted — the search's own arithmetic is never
+trusted as proof. The status contract mirrors the equality engine's
+honesty: `Solved` only when every listed variable has a finite box and the
+search covered it completely; `NoSolutions` only after a complete search
+(or a derived contradiction); otherwise `Indeterminate` with a stable
+reason code (`UnboundedVariable` / `UnsupportedExpression` /
+`ResourceLimit`). Budgets (`max_search_states`, `max_solutions`) bound the
+work, never the truth — a budget-stopped search keeps its partial solutions
+and reports `ResourceLimit`.
+
+### Assumptions channel (`simplify_context.hpp`, Phase 7)
+
+The `simplify(e, assumptions)` overload (WL parity `Simplify[expr, x > 0]`):
+the condition string is parsed and NNF'd; `And`-branches are processed
+conjunctively and atoms comparing a (possibly negated) variable against an
+exact constant are extracted into `EqualityContext` sign constraints
+(`x > 0 → Positive`, `x >= 0 → NonNegative`, `x == 0 → Zero`,
+`x != 0 → NonZero`, …; `Or`/`Not`/richer predicates prove nothing; a
+constraint that forces no region is skipped; contradictory assumptions
+throw, PL-04). One `context_rules_pass` (every rule fires only under a
+proved sign fact), then the context-free `simplify`. A failed sign proof
+leaves the sub-tree untouched — the result is always valid on the
+assumption's domain.
 
 ## Equality engine
 
@@ -318,7 +439,8 @@ tests/
 ├── equality_framework.hpp     expect / expect_method / run templates,
 │                              print_witness
 ├── expression_{tree,evaluate,simplify,expand,match,derivative,factorial,
-│              numeric,solve,canonicalize}_tests.cpp   (10 section files)
+│              numeric,solve,canonicalize,systems}_tests.cpp  (11 section
+│                              files; systems = Phase 7, S-01…S-29)
 ├── expression_tests.cpp       driver (runs all sections; main)
 ├── equality_{structural,canonical,polynomial,domain,rational,policy,budget,
 │              explain,trace,certificate,robustness}_tests.cpp   (11 section files)
@@ -328,7 +450,8 @@ tests/
 ```
 
 Convention: one file per concern, each exposing a `run_*()` invoked by the
-driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP) so failures
-map back to the design docs at the repo root. Regression baselines used
-during refactors: the expression suite output is a stable 218-line block
-(byte-diffed), the equality suite prints exactly 378 `  ok:` lines.
+driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP, S-xx) so
+failures map back to the design docs at the repo root. Regression baselines
+used during refactors: the expression suite output is a stable byte-diffed
+block (its length moves when a section is added), the equality suite
+prints exactly 378 `  ok:` lines.

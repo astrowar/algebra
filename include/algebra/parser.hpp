@@ -1,8 +1,8 @@
 #pragma once
 // ── Parser ─────────────────────────────────────────────────────────────────────
-// Recursive-descent parser for Expr.
+// Recursive-descent parser for Expr and for Condition (Phase 7).
 //
-// Grammar:
+// Arithmetic grammar (parse):
 //   expr    = term  (('+' | '-') term)*
 //   term    = unary (('*' | '/') unary | implicit unary)*
 //   unary   = '-' unary | power
@@ -10,6 +10,17 @@
 //   primary = '(' expr ')' | NUMBER | name  (+ postfix !)
 // Precedence: ! > ^ > unary '-' > * / > + -
 //   i.e. -x^2 parses as -(x^2), not (-x)^2.
+//
+// Condition grammar (parse_condition, Phase 7; WL-compatible precedence):
+//   boolean    = and-chain ( '||' and-chain )*
+//   and        = comparison ( '&&' comparison )*
+//   comparison = '!' comparison | expr cmp-op expr | True | False
+//   cmp-op     = '==' | '!=' | '<' | '<=' | '>' | '>='
+// so comparisons bind tighter than '&&', '&&' tighter than '||', and
+// prefix '!' is looser than comparisons but tighter than '&&':
+// `!a == b && c > 0` → And(Not(Eq(a, b)), Gt(c, 0)). The postfix
+// factorial '!' (primary level) is unaffected. A bare arithmetic
+// expression without a comparison operator is only valid as True/False.
 //
 // Numeric literals: an all-digit literal is an Int leaf (int64, range-checked:
 // an out-of-range literal is a parse error, never a silent wrap). A literal
@@ -152,3 +163,4 @@ struct Parser {
 } // namespace algebra
 
 #include <algebra/parser_detail.hpp>
+#include <algebra/parser_condition.hpp>

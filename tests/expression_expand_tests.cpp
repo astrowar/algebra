@@ -13,6 +13,7 @@ auto run_expand() -> void {
     test::expect_expand("(x+y)*(x-y)", "x^2 - y^2");
     test::expect_expand("2*(x+y)", "2x + 2y");
     test::expect_expand("(x+1)*(x+2)", "x^2 + 3x + 2");
+    test::expect_expand("(x-1)*(x+1)*(x^2+1) + 1", "x^4");
 }
 
 }  // namespace expr_tests

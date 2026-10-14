@@ -23,6 +23,22 @@ inline void flatten_add(std::unique_ptr<Expr> node, std::vector<Term>& out) {
         flatten_add(std::move(node->lhs), out);
         if (node->rhs->op == E::Op::Number) {
             out.push_back({E::number(-node->rhs->num)});
+        } else if (node->rhs->op == E::Op::Add) {
+            // -(b + c) → -b, -c
+            if (node->rhs->lhs->op == E::Op::Number)
+                out.push_back({E::number(-node->rhs->lhs->num)});
+            else
+                out.push_back({E::neg(std::move(node->rhs->lhs))});
+            if (node->rhs->rhs->op == E::Op::Number)
+                out.push_back({E::number(-node->rhs->rhs->num)});
+            else
+                out.push_back({E::neg(std::move(node->rhs->rhs))});
+        } else if (node->rhs->op == E::Op::Sub) {
+            // -(b - c) → -b, +c
+            out.push_back({E::neg(std::move(node->rhs->lhs))});
+            out.push_back({std::move(node->rhs->rhs)});
+        } else if (node->rhs->op == E::Op::Neg) {
+            out.push_back({std::move(node->rhs->lhs)});
         } else {
             out.push_back({E::neg(std::move(node->rhs))});
         }

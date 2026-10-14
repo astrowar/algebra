@@ -110,7 +110,7 @@ public:
         return b < a;
     }
     [[nodiscard]] friend auto operator>=(const NumValue& a, const NumValue& b) -> bool {
-        return !(b < a);
+        return !(a < b);
     }
 
     [[nodiscard]] friend auto operator-(const NumValue& a) -> NumValue {
