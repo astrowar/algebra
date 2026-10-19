@@ -36,6 +36,7 @@
 #include <algebra/polynomial_ops.hpp>
 #include <algebra/refine.hpp>
 #include <algebra/replace.hpp>
+#include <algebra/rewrite.hpp>
 #include <algebra/simplify.hpp>
 #include <algebra/simplify_checked.hpp>
 #include <algebra/together.hpp>

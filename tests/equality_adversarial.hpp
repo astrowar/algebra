@@ -33,7 +33,7 @@ inline auto verify_own(const Query& q) -> VerificationReport {
 }
 
 // Verify the query's own certificate under caller-supplied bindings
-// (context / policy change tests — CT-05..09, CP-*).
+// (context / policy change tests — TAM-05..09, CP-*).
 inline auto verify_as(const Query& q, const EqualityContext& ctx,
                       const EqualityOptions& opts) -> VerificationReport {
     return verify_result(q.r, *q.a, *q.b, ctx, opts);

@@ -1,13 +1,10 @@
 #pragma once
 // ── Equation solver — per-degree solvers ─────────────────────────────────────
-// solve_linear / solve_quadratic / solve_higher (rational root theorem +
-// synthetic division). Split out of solve_detail.hpp; requires SolveResult
-// from <algebra/solve_detail.hpp>.
+// solve_linear / solve_quadratic / solve_higher. Coefficients are Expr trees,
+// which allows symbolic (parameter) coefficients. When all coefficients are
+// simple Number leaves, a fast-path uses the existing numeric logic.
+// Internal: include <algebra/solve.hpp>.
 //
-// Coefficients are NumValue. Exact kinds (Int/Rational) get exact roots
-// (perfect-square discriminant → closed form, else an "irrational" form);
-// a Real coefficient anywhere switches the quadratic to the double path.
-// solve_higher requires integral coefficients for the rational root theorem.
 #include <algebra/expr.hpp>
 #include <algebra/numeric.hpp>
 #include <algebra/solve_detail.hpp>
@@ -26,21 +23,74 @@ namespace algebra {
 namespace detail {
 namespace solve {
 
-inline auto solve_linear(NumValue a, NumValue b) -> SolveResult {
-    if (a == NumValue{std::int64_t{0}})
-        throw std::runtime_error{"solve: degenerate linear equation"};
-    auto x = -b / a;
-    std::ostringstream os;
-    os << x;
+// Helper: check if all coefficients are simple Number leaves.
+[[nodiscard]] inline auto all_numeric(const std::vector<std::unique_ptr<Expr>>& coeffs) -> bool {
+    for (const auto& c : coeffs)
+        if (c->op != Expr::Op::Number) return false;
+    return true;
+}
+
+// ── Linear: a*x + b = 0 → x = -b/a ───────────────────────────────────────────
+
+inline auto solve_linear(std::unique_ptr<Expr> a, std::unique_ptr<Expr> b)
+    -> SolveResult {
+    auto x = algebra::simplify(Expr::div(Expr::neg(std::move(b)), std::move(a)));
     SolveResult r;
     r.status = SolveStatus::Finite;
-    r.expr_roots.push_back(Expr::number(x));
-    r.roots.push_back(os.str());
+    r.roots.push_back(x->print());
+    r.expr_roots.push_back(std::move(x));
     r.method = "linear";
     return r;
 }
 
-inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
+// ── Quadratic: a*x² + b*x + c = 0 ────────────────────────────────────────────
+
+// Forward declaration: numeric version (NumValue coefficients).
+inline auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult;
+
+// Symbolic version: works with Expr coefficients.
+inline auto solve_quadratic(std::unique_ptr<Expr> a, std::unique_ptr<Expr> b,
+                             std::unique_ptr<Expr> c) -> SolveResult {
+    // Numeric fast-path: all coefficients are simple Number leaves.
+    if (a->op == Expr::Op::Number && b->op == Expr::Op::Number
+        && c->op == Expr::Op::Number) {
+        return solve_quadratic_numeric(a->num, b->num, c->num);
+    }
+
+    // Symbolic path: x = (-b ± sqrt(b² - 4ac)) / (2a)
+    auto a_clone = a->clone();
+    auto b_clone = b->clone();
+    auto c_clone = c->clone();
+
+    auto b_sq = Expr::mul(std::move(b_clone), b->clone());
+    auto ac = Expr::mul(std::move(a_clone), std::move(c_clone));
+    auto four_ac = Expr::mul(Expr::number_int(4), std::move(ac));
+    auto disc = Expr::sub(std::move(b_sq), std::move(four_ac));
+    std::vector<std::unique_ptr<Expr>> sqrt_args;
+    sqrt_args.push_back(std::move(disc));
+    auto sqrt_disc = Expr::apply("sqrt", std::move(sqrt_args));
+
+    auto neg_b = Expr::neg(b->clone());
+    auto sqrt_disc_clone = sqrt_disc->clone();
+    auto two_a = Expr::mul(Expr::number_int(2), a->clone());
+    auto x1 = Expr::div(Expr::add(std::move(neg_b), std::move(sqrt_disc)), std::move(two_a));
+
+    auto neg_b2 = Expr::neg(b->clone());
+    auto two_a2 = Expr::mul(Expr::number_int(2), a->clone());
+    auto x2 = Expr::div(Expr::sub(std::move(neg_b2), std::move(sqrt_disc_clone)), std::move(two_a2));
+
+    SolveResult r;
+    r.status = SolveStatus::Finite;
+    r.roots.push_back(x1->print());
+    r.roots.push_back(x2->print());
+    r.expr_roots.push_back(algebra::simplify(std::move(x1)));
+    r.expr_roots.push_back(algebra::simplify(std::move(x2)));
+    r.method = "quadratic (symbolic)";
+    return r;
+}
+
+// Numeric quadratic solver (NumValue coefficients).
+inline auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult {
     if (a == NumValue{std::int64_t{0}})
         throw std::runtime_error{"solve: degenerate quadratic"};
 
@@ -119,13 +169,26 @@ inline auto solve_quadratic(NumValue a, NumValue b, NumValue c) -> SolveResult {
     return r;
 }
 
-// Rational root theorem + synthetic division for degree ≥ 3.
-// Requires integral coefficients (Int, or Rational/Real with a whole value).
-inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
+// ── Higher degree: rational root theorem + synthetic division ─────────────────
+
+inline auto solve_higher(std::vector<std::unique_ptr<Expr>> coeffs) -> SolveResult {
+    // Symbolic coefficients → not supported for degree ≥ 3.
+    if (!all_numeric(coeffs)) {
+        SolveResult r;
+        r.status = SolveStatus::Unknown;
+        r.method = "symbolic coefficients not supported for degree >= 3";
+        return r;
+    }
+
+    // Numeric path: extract NumValues.
+    std::vector<NumValue> numeric_coeffs;
+    for (const auto& c : coeffs)
+        numeric_coeffs.push_back(c->num);
+
     // Reduce to int64 coefficients.
     std::vector<std::int64_t> ci;
-    ci.reserve(coeffs.size());
-    for (auto& c : coeffs) {
+    ci.reserve(numeric_coeffs.size());
+    for (auto& c : numeric_coeffs) {
         auto v = c.as_int();
         if (!v) {
             SolveResult r;
@@ -145,8 +208,6 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
 
     auto synthetic_div = [](std::vector<std::int64_t> c, std::int64_t r)
         -> std::vector<std::int64_t> {
-        // Coeffs are [a_0, a_1, ..., a_{n-1}] (low to high).
-        // Dividing by (x - r): q[n-2] = c[n-1], q[i-1] = c[i] + r*q[i]
         std::size_t n = c.size();
         std::vector<std::int64_t> q(n - 1);
         q[n - 2] = c[n - 1];
@@ -171,7 +232,6 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
     std::vector<std::string> roots;
     int attempts = 0;
     while (ci.size() > 1 && attempts < 100) {
-        // Trim leading zeros
         while (ci.size() > 1 && ci.back() == 0)
             ci.pop_back();
         if (ci.size() <= 1) break;
@@ -212,7 +272,6 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
         return r;
     }
 
-    // Build expr_roots from the found string roots.
     SolveResult r;
     for (auto& s : roots) {
         auto e = parse(s);
@@ -220,7 +279,6 @@ inline auto solve_higher(std::vector<NumValue> coeffs) -> SolveResult {
     }
     r.roots = roots;
 
-    // Check if remaining polynomial is non-trivial.
     if (ci.size() > 1) {
         std::ostringstream os;
         os << "(+" << ci.size() - 1 << " remaining degree)";

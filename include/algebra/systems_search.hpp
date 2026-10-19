@@ -137,13 +137,14 @@ namespace systems {
     SolveResult sr;
     try {
         if (deg == 1)
-            sr = detail::solve::solve_linear(nv[1], nv[0]);
+            sr = detail::solve::solve_linear(Expr::number(nv[1]), Expr::number(nv[0]));
         else if (deg == 2)
-            sr = detail::solve::solve_quadratic(nv[2], nv[1], nv[0]);
+            sr = detail::solve::solve_quadratic(Expr::number(nv[2]), Expr::number(nv[1]), Expr::number(nv[0]));
         else {
-            for (auto& c : nv)
-                if (!c.as_int()) return std::nullopt;  // theorem needs integral coeffs
-            sr = detail::solve::solve_higher(nv);
+            std::vector<std::unique_ptr<Expr>> coeffs;
+            coeffs.reserve(nv.size());
+            for (auto& c : nv) coeffs.push_back(Expr::number(c));
+            sr = detail::solve::solve_higher(std::move(coeffs));
         }
     } catch (const std::exception&) {
         return std::nullopt;

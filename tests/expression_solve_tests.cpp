@@ -183,6 +183,64 @@ auto run_solve() -> void {
         test::check("E9-06 sin(x)=0 → Unknown", ok, r.method);
     }
 
+    // ── Symbolic coefficients (Phase E) ──
+    // solve(a*x + b == 0, x) → x = -b/a
+    {
+        auto e = parse("a*x + b");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.solved() && r.roots.size() == 1;
+        test::check("symbolic: a*x + b = 0 → x = -b/a", ok);
+    }
+    // solve(a*x^2 + b*x + c == 0, x) with symbolic coeffs
+    {
+        auto e = parse("a*x*x + b*x + c");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.solved() && r.roots.size() == 2;
+        test::check("symbolic quadratic: 2 roots", ok);
+    }
+
+    // ── solve_system: 2x2 linear system with symbolic coefficients ──
+    // Solve[{x + y == 6a + 3b, y == 9a + 2x}, {x, y}]
+    // → x = -a + b, y = 7a + 2b
+    {
+        auto eq1 = parse("x + y - 6*a - 3*b");
+        auto eq2 = parse("-2*x + y - 9*a");
+        std::vector<std::string> vars;
+        vars.push_back("x");
+        vars.push_back("y");
+        std::vector<std::unique_ptr<Expr>> equations;
+        equations.push_back(std::move(eq1));
+        equations.push_back(std::move(eq2));
+        auto result = solve_system(std::move(equations), vars);
+
+        auto& x_sol = result.at("x");
+        auto& y_sol = result.at("y");
+        bool x_ok = x_sol->print() == "-a + b";
+        bool y_ok = y_sol->print() == "7a + 2b";
+        test::check("solve_system: x = -a + b", x_ok, x_sol->print());
+        test::check("solve_system: y = 7a + 2b", y_ok, y_sol->print());
+    }
+
+    // solve_system with numeric coefficients
+    {
+        auto eq1 = parse("x + y - 5");
+        auto eq2 = parse("x - y - 1");
+        std::vector<std::string> vars;
+        vars.push_back("x");
+        vars.push_back("y");
+        std::vector<std::unique_ptr<Expr>> equations;
+        equations.push_back(std::move(eq1));
+        equations.push_back(std::move(eq2));
+        auto result = solve_system(std::move(equations), vars);
+
+        auto& x_sol = result.at("x");
+        auto& y_sol = result.at("y");
+        bool x_ok = x_sol->print() == "3";
+        bool y_ok = y_sol->print() == "2";
+        test::check("solve_system numeric: x = 3", x_ok, x_sol->print());
+        test::check("solve_system numeric: y = 2", y_ok, y_sol->print());
+    }
+
     std::cout << "  all solver tests passed\n";
 }
 

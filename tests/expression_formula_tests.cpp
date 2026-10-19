@@ -1,5 +1,6 @@
 // Expression tests — Formula manipulation (FORMULA_MANIPULATION_TEST_MATRIX.csv).
-// Covers all 23 test cases across Algebra, Simplify, Trig, Polynomial, Domain.
+// All 27 matrix cases: A01-A08 (Algebra), S01-S05 (Simplify), T01-T05 (Trig),
+// P01-P05 (Polynomial), D01-D04 (Domain) — one check per CSV row.
 #include "expression_framework.hpp"
 
 #include <algebra/formula.hpp>

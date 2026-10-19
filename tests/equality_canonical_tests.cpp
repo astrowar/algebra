@@ -1,5 +1,5 @@
 // Equality tests — Canonical tier section (Exact) and the IEEE 754
-// exact-arithmetic gate (CT-02 vs CT-03).
+// exact-arithmetic gate (CT-01..04: Exact vs IEEE754 for commutativity + associativity).
 #include "equality_framework.hpp"
 
 #include <iostream>
@@ -48,11 +48,11 @@ auto run_canonical() -> void {
 
         test::expect("CT-01 x+y vs y+x (Exact control)", EqualityStatus::Equal,
                           "x+y", "y+x", exact);
-        test::expect("CT-03 x+y vs y+x (IEEE754)", EqualityStatus::Unknown,
+        test::expect("CT-02 x+y vs y+x (IEEE754)", EqualityStatus::Unknown,
                           "x+y", "y+x", ieee);
-        test::expect("CT-02 assoc (Exact control)", EqualityStatus::Equal,
+        test::expect("CT-03 (x+y)+z vs x+(y+z) (Exact control)", EqualityStatus::Equal,
                           "(x+y)+z", "x+(y+z)", exact);
-        test::expect("CT-03 assoc (IEEE754)", EqualityStatus::Unknown,
+        test::expect("CT-04 (x+y)+z vs x+(y+z) (IEEE754)", EqualityStatus::Unknown,
                           "(x+y)+z", "x+(y+z)", ieee);
 
         // Identical trees remain Equal under IEEE 754 (same op order).
