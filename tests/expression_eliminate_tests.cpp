@@ -315,6 +315,57 @@ auto run_eliminate() -> void {
         bool ok = s.find("y") == std::string::npos;
         test::check("F35: y³-y=0, x=y+2, elim y → no y", ok, s);
     }
+
+    // ── G. Resultant elimination (general polynomial pairs) ─────────────────
+
+    // 36. (3,2) pair: x = y³, y² = y + x → eliminant R(x); R(0) = R(-1) = 0
+    {
+        auto c = parse_condition("x == y^3 && y^2 == y + x");
+        auto r = eliminate(std::move(c), {"y"});
+        bool ok = r.complete && r.method == "resultant"
+               && r.condition->print().find("y") == std::string::npos;
+        // The eliminant must vanish at x = 0 and x = -1 (the real solutions
+        // of the system): evaluate the left side of the Eq atom at both.
+        if (ok && r.condition->op == Condition::Op::Eq && r.condition->lhs) {
+            auto at0  = replace(r.condition->lhs->clone(), "x", Expr::number_int(0));
+            auto atm1 = replace(r.condition->lhs->clone(), "x", Expr::number_int(-1));
+            ok = at0->evaluate() == NumValue{std::int64_t{0}}
+              && atm1->evaluate() == NumValue{std::int64_t{0}};
+        }
+        test::check("G36: x=y³, y²=y+x, elim y → resultant in x (R(0)=R(-1)=0)",
+                    ok, r.condition->print());
+    }
+
+    // 37. (3,3) pair with a shared factor: y²·(y-x) and y²·(y-2x)
+    // → resultant identically zero → the pair drops → True
+    {
+        auto c = parse_condition("y^3 - x*y^2 == 0 && y^3 - 2*x*y^2 == 0");
+        auto r = eliminate(std::move(c), {"y"});
+        bool ok = r.complete
+               && r.condition->op == Condition::Op::True
+               && r.method == "resultant";
+        test::check("G37: y³-xy²=0, y³-2xy²=0, elim y → True (identically zero)",
+                    ok, r.condition->print());
+    }
+
+    // 38. (3,3) inconsistent pair: y³=y+1 and y³-y²=0 share no root
+    // → resultant is a non-zero number → False
+    {
+        auto c = parse_condition("y^3 == y + 1 && y^3 - y^2 == 0");
+        auto r = eliminate(std::move(c), {"y"});
+        bool ok = r.condition->op == Condition::Op::False && r.complete;
+        test::check("G38: y³=y+1, y³-y²=0, elim y → False (nonzero resultant)",
+                    ok, r.condition->print());
+    }
+
+    // 39. (4,3) pair: total degree 7 > 6 → out of scope → honest incomplete
+    {
+        auto c = parse_condition("y^4 == x + 1 && y^3 == x - 1");
+        auto r = eliminate(std::move(c), {"y"});
+        bool ok = !r.complete;
+        test::check("G39: y⁴=x+1, y³=x-1, elim y → incomplete (degree > 6)",
+                    ok, r.condition->print());
+    }
 }
 
 }  // namespace expr_tests

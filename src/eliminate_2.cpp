@@ -33,7 +33,8 @@ auto from_equation_list(std::vector<UExpr>& eqs)
 
 auto eliminate_one(
     std::vector<UExpr> eqs,
-    std::string_view var)
+    std::string_view var,
+    bool* via_resultant)
     -> std::vector<UExpr> {
 
     // Try linear isolation.
@@ -75,6 +76,7 @@ auto eliminate_one(
     struct QInfo {
         UExpr lead, mid, c;
         int degree = 0;
+        bool high = false;  // a classified term of degree > 2 in `var`
     };
     std::vector<QInfo> infos;
     for (auto& eq : eqs) {
@@ -95,6 +97,7 @@ auto eliminate_one(
                 else terms["c"] = Expr::add(std::move(terms["c"]), node.clone());
                 return;
             }
+            if (opt->degree > 2) q.high = true;
             auto key = opt->degree == 2 ? "lead" : (opt->degree == 1 ? "mid" : "c");
             if (!terms[key]) terms[key] = std::move(opt->coeff);
             else terms[key] = Expr::add(std::move(terms[key]), std::move(opt->coeff));
@@ -107,9 +110,14 @@ auto eliminate_one(
         infos.push_back(std::move(q));
     }
 
+    // The cross-multiplication combination is only sound when both
+    // equations are genuinely at-most quadratic in `var`; a degree-3+ term
+    // (previously misfiled as a "constant") must route the system to the
+    // general resultant path instead.
     int q1 = -1, q2 = -1;
     for (int i = 0; i < static_cast<int>(infos.size()); ++i)
-        if (infos[i].degree == 2) { if (q1 < 0) q1 = i; else { q2 = i; break; } }
+        if (!infos[i].high && infos[i].degree == 2)
+        { if (q1 < 0) q1 = i; else { q2 = i; break; } }
 
     if (q1 >= 0 && q2 >= 0) {
         auto& A = infos[q1];
@@ -158,6 +166,14 @@ auto eliminate_one(
             survivors.push_back(std::move(eqs[i]));
         }
         return survivors;
+    }
+
+    // Resultant: a pair of polynomial equations in `var` (degrees ≥ 1,
+    // total degree ≤ 6, all other equations free of `var`) collapses to
+    // its Sylvester determinant — the eliminant in the remaining variables.
+    if (auto rp = try_resultant(eqs, var)) {
+        if (via_resultant) *via_resultant = true;
+        return std::move(*rp);
     }
 
     return std::move(eqs);

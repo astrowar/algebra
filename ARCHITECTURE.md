@@ -194,9 +194,11 @@ functions. Result is passed through `simplify`.
 
 Classifies the simplified expression into terms of the form `a*x^n`
 (classification in `solve_detail.hpp`), then dispatches by degree: linear
-formula, quadratic formula (exact `sqrt` check for `int`/`Rational`), and
-rational-root theorem + synthetic division for higher degree. Exact `Rational`
-roots; `if constexpr` branches give `Real` the floating-point path.
+formula, quadratic formula (exact `sqrt` check for `int`/`Rational`), and,
+for degree ≥ 3, the rational-root theorem + synthetic division — a leftover
+quadratic factor is handed to the exact quadratic solver, completing the
+solve. Exact `Rational` roots; `if constexpr` branches give `Real` the
+floating-point path.
 
 ### Conditions (`condition.hpp` + `condition_detail.hpp`, Phase 7)
 

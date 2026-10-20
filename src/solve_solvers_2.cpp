@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -121,6 +122,34 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         r.expr_roots.push_back(std::move(e));
     }
     r.roots = roots;
+
+    // Trailing zeros may remain after the last division — re-trim.
+    while (ci.size() > 1 && ci.back() == 0)
+        ci.pop_back();
+
+    // Quadratic remainder → exact quadratic solver (rational, irrational or
+    // no real roots): completes the solve without a general cubic solver.
+    if (ci.size() == 3) {
+        auto qres = solve_quadratic_numeric(NumValue{ci[2]},
+                                             NumValue{ci[1]},
+                                             NumValue{ci[0]});
+        if (qres.status == SolveStatus::Finite) {
+            r.roots.insert(r.roots.end(), qres.roots.begin(), qres.roots.end());
+            r.expr_roots.insert(r.expr_roots.end(),
+                                 std::make_move_iterator(qres.expr_roots.begin()),
+                                 std::make_move_iterator(qres.expr_roots.end()));
+            r.status = SolveStatus::Finite;
+            r.method = "rational_root (+quadratic factor)";
+            return r;
+        }
+        if (qres.status == SolveStatus::None) {
+            // The quadratic factor has no real roots: every real root was
+            // already found by the rational-root search.
+            r.status = SolveStatus::Finite;
+            r.method = "rational_root (+quadratic factor: no real roots)";
+            return r;
+        }
+    }
 
     if (ci.size() > 1) {
         std::ostringstream os;

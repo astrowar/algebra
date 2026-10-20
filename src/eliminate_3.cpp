@@ -35,17 +35,20 @@ auto eliminate_inner(
     if (!to_equation_list(*system, eqs))
         return {std::move(system), false, "unsupported"};
 
+    std::string method = "substitution";
     for (auto& v : vars) {
-        auto tmp = eliminate_one(std::move(eqs), v);
+        bool via = false;
+        auto tmp = eliminate_one(std::move(eqs), v, &via);
         eqs.swap(tmp);
         // Check if the variable was actually eliminated
         for (auto& eq : eqs) {
             if (has_var(*eq, v))
                 return {from_equation_list(eqs), false, "incomplete"};
         }
+        if (via) method = "resultant";
     }
 
-    return {from_equation_list(eqs), true, "substitution"};
+    return {from_equation_list(eqs), true, method};
 }
 }  // namespace algebra::detail::eliminate
 

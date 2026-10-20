@@ -101,6 +101,21 @@ auto run_solve() -> void {
         }
     }
 
+    // Cubic — one rational root + quadratic factor with rational roots
+    // (x-2)(x^2-3) = x^3 - 2x^2 - 3x + 6 → roots 2, sqrt(3), -sqrt(3)
+    {
+        auto e = parse("x*x*x - 2*x*x - 3*x + 6");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Finite && r.roots.size() == 2
+               && r.roots[0] == "2";
+        if (!ok) {
+            std::cerr << "FAIL solve: x^3-2x^2-3x+6 should give 2 + quadratic factor\n";
+            ++test::g_failures;
+        } else {
+            std::cout << "  x^3 - 2x^2 - 3x + 6 = 0 → {2, …} [rational + quadratic factor]\n";
+        }
+    }
+
     // Quartic — partial rational roots
     {
         auto e = parse("x*x*x*x - 1");

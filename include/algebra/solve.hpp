@@ -30,7 +30,10 @@ namespace algebra {
 //        - Degree 0: trivial
 //        - Degree 1: linear formula  x = -c0/c1
 //        - Degree 2: quadratic formula (symbolic if any coeff is non-Number)
-//        - Degree ≥ 3: rational root theorem (numeric coeffs only; symbolic → Unknown)
+//        - Degree ≥ 3: rational-root theorem + synthetic division (numeric
+//          coeffs only; symbolic → Unknown); a leftover quadratic factor is
+//          then solved by the exact quadratic solver, completing the solve
+//          (all real roots: rational, irrational, or none in the factor).
 //
 // Coefficients are Expr trees, so symbolic parameters work:
 //   solve(a*x + b == 0, x) → x = -b/a

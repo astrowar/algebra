@@ -490,8 +490,9 @@ struct SolveResult {
 
 - `solve` — solves `expr = 0` for `var`. Classifies the simplified expression by
   degree and dispatches: degree 0 (identity / no solution), 1 (linear formula),
-  2 (quadratic, exact `sqrt` check for `Int`/`Rational`), ≥ 3 (rational-root theorem
-  + synthetic division).
+  2 (quadratic, exact `sqrt` check for `Int`/`Rational`), ≥ 3 (rational-root
+  theorem + synthetic division; a leftover quadratic factor is solved by the
+  exact quadratic solver, completing the root set).
 - `verify_root` — substitutes `value` for `var` and checks the result is `0`.
 
 The coefficient-vector extraction (`polynomial_coefficients`) and the per-degree

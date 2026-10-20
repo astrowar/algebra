@@ -36,6 +36,7 @@ add_library(algebra STATIC
     src/eliminate_1.cpp
     src/eliminate_2.cpp
     src/eliminate_3.cpp
+    src/eliminate_resultant.cpp
     src/equality_check_1.cpp
     src/equality_check_2.cpp
     src/equality_detail.cpp

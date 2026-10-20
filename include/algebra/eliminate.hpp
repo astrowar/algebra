@@ -8,7 +8,13 @@
 //      substitute into all others.
 //   2. Quadratic combination: when no equation is linear but two are
 //      quadratic in the target, eliminate by cross-multiplication.
-//   3. Disjunction distribution: eliminate independently through each Or branch.
+//   3. Resultant: when the two most economical equations are polynomial in
+//      the target (degrees ≥ 1, total ≤ 6) and every other equation is free
+//      of it, the Sylvester determinant (resultant) of the pair is the
+//      eliminant; the pair is replaced by that single constraint (or by a
+//      contradiction, or dropped entirely when the resultant is
+//      identically zero).
+//   4. Disjunction distribution: eliminate independently through each Or branch.
 //
 // Example:
 //   eliminate(parse_condition("x + y == 10 && x - y == 4"), {"y"})
@@ -16,6 +22,9 @@
 //
 //   eliminate(parse_condition("x^2 + y^2 == 25 && y == x + 1"), {"y"})
 //   → x^2 + x - 12 == 0
+//
+//   eliminate(parse_condition("x^3 + y^2 == 1 && x*y == x + y"), {"y"})
+//   → resultant in x only (no substitution or quadratic pair applies)
 
 #include <algebra/condition.hpp>
 #include <algebra/expr.hpp>
@@ -78,10 +87,46 @@ struct LinearSplit {
     -> UCond;
 
 // Eliminate one variable from a list of equation sides (moved in/out).
+// When `via_resultant` is non-null it is set to true when the elimination
+// was carried out by the resultant path (Sylvester determinant).
 [[nodiscard]] auto eliminate_one(
     std::vector<UExpr> eqs,
-    std::string_view var)
+    std::string_view var,
+    bool* via_resultant = nullptr)
     -> std::vector<UExpr>;
+
+// Coefficients of E as a univariate polynomial in `var`, ascending powers
+// [c_0, ..., c_n] (Expr trees, possibly symbolic). nullopt when E is not a
+// polynomial in `var` (division by `var`, a var-bearing application, a
+// non-integer exponent of `var`, or a product of two var-bearing factors).
+[[nodiscard]] auto poly_coeffs_in(const Expr& e, std::string_view var)
+    -> std::optional<std::vector<UExpr>>;
+
+// Sylvester matrix of two coefficient vectors (ascending powers) in the
+// eliminated variable; null entries are zero.
+[[nodiscard]] auto sylvester_matrix(const std::vector<UExpr>& a,
+                                    const std::vector<UExpr>& b)
+    -> std::vector<std::vector<UExpr>>;
+
+// Determinant by full permutation expansion (factorial — no division; exact
+// over the coefficient ring).
+[[nodiscard]] auto determinant_of(std::vector<std::vector<UExpr>> m)
+    -> UExpr;
+
+// Resultant of two polynomials (coefficient vectors in the same variable)
+// = ± lc product · ∏ evaluation — the eliminant in the other variables.
+[[nodiscard]] auto resultant_of(const std::vector<UExpr>& a,
+                                const std::vector<UExpr>& b)
+    -> UExpr;
+
+// Resultant path: replace a pair of polynomial equations in `var`
+// (degrees ≥ 1, total ≤ 6, all other equations var-free) by their
+// Sylvester determinant (or a contradiction / nothing). nullopt when the
+// path does not apply.
+[[nodiscard]] auto try_resultant(
+    std::vector<UExpr>& eqs,
+    std::string_view var)
+    -> std::optional<std::vector<UExpr>>;
 
 // Recursive driver.
 [[nodiscard]] auto eliminate_inner(
