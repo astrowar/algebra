@@ -29,6 +29,7 @@ auto run_simplify_100() -> void;
 auto run_match_200_p0() -> void;
 auto run_match_stress_50() -> void;
 auto run_rewrite() -> void;
+auto run_eliminate() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -54,5 +55,6 @@ int main() {
     run_match_200_p0();
     run_match_stress_50();
     run_rewrite();
+    run_eliminate();
     return test::g_failures == 0 ? 0 : 1;
 }

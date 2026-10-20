@@ -187,26 +187,34 @@ namespace algebra {
                 && term->lhs->op == Expr::Op::Mul) {
                 auto inner = std::move(term->lhs);
                 if (inner->lhs->op == Expr::Op::Number) {
+                    auto n = inner->lhs->clone();
+                    auto o = inner->rhs->clone();
                     auto r = try_cancel(std::move(inner->lhs), std::move(inner->rhs));
                     if (r) return Expr::neg(std::move(*r));
+                    return Expr::neg(Expr::div(Expr::mul(std::move(n), std::move(o)),
+                                             den->clone()));
                 } else if (inner->rhs->op == Expr::Op::Number) {
+                    auto n = inner->rhs->clone();
+                    auto o = inner->lhs->clone();
                     auto r = try_cancel(std::move(inner->rhs), std::move(inner->lhs));
                     if (r) return Expr::neg(std::move(*r));
+                    return Expr::neg(Expr::div(Expr::mul(std::move(o), std::move(n)),
+                                             den->clone()));
                 }
                 return Expr::neg(Expr::div(std::move(inner), den->clone()));
             }
             if (term->op == Expr::Op::Mul) {
                 if (term->lhs->op == Expr::Op::Number) {
-                    auto n = std::move(term->lhs);
-                    auto o = std::move(term->rhs);
-                    auto r = try_cancel(std::move(n), std::move(o));
+                    auto n = term->lhs->clone();
+                    auto o = term->rhs->clone();
+                    auto r = try_cancel(std::move(term->lhs), std::move(term->rhs));
                     if (r) return std::move(*r);
                     return Expr::div(Expr::mul(std::move(n), std::move(o)), den->clone());
                 }
                 if (term->rhs->op == Expr::Op::Number) {
-                    auto o = std::move(term->lhs);
-                    auto n = std::move(term->rhs);
-                    auto r = try_cancel(std::move(n), std::move(o));
+                    auto n = term->rhs->clone();
+                    auto o = term->lhs->clone();
+                    auto r = try_cancel(std::move(term->rhs), std::move(term->lhs));
                     if (r) return std::move(*r);
                     return Expr::div(Expr::mul(std::move(o), std::move(n)), den->clone());
                 }

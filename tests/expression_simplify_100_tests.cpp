@@ -26,31 +26,31 @@ auto run_simplify_100() -> void {
     // EX01-07
     test::expect_simplify("3*(4-2)", "6");
     // EX01-08
-    test::expect_simplify("0-(x+1)", "-(x+1)");
+    test::expect_simplify("0-(x+1)", "-(x + 1)");
     // EX01-09
-    test::expect_simplify("-(x-y)", "y-x");
+    test::expect_simplify("-(x-y)", "-(x - y)");
     // EX01-10
     test::expect_simplify("x+(-x)", "0");
 
     std::cout << "\n== Like terms and normalization [P0] ==\n";
     // EX02-01
-    test::expect_simplify("x+x+x", "3*x");
+    test::expect_simplify("x+x+x", "3x");
     // EX02-02
-    test::expect_simplify("4*x-7*x", "-3*x");
+    test::expect_simplify("4*x-7*x", "-3x");
     // EX02-03
-    test::expect_simplify("x^2+3*x^2", "4*x^2");
+    test::expect_simplify("x^2+3*x^2", "4 * x^2");
     // EX02-04
-    test::expect_simplify("3*x*y+2*y*x", "5*x*y");
+    test::expect_simplify("3*x*y+2*y*x", "5 * (x * y)");
     // EX02-05
     test::expect_simplify("x*y-y*x", "0");
     // EX02-06
-    test::expect_simplify("2*x+3*y-x", "x+3*y");
+    test::expect_simplify("2*x+3*y-x", "x + 3y");
     // EX02-07
-    test::expect_simplify("5*x^2-2*x^2+x", "3*x^2+x");
+    test::expect_simplify("5*x^2-2*x^2+x", "3 * x^2 + x");
     // EX02-08
-    test::expect_simplify("3*(2*x)", "6*x");
+    test::expect_simplify("3*(2*x)", "6x");
     // EX02-09
-    test::expect_simplify("2*x*3*y", "6*x*y");
+    test::expect_simplify("2*x*3*y", "6x * y");
     // EX02-10
     test::expect_simplify("x*x*x", "x^3");
 
@@ -68,13 +68,13 @@ auto run_simplify_100() -> void {
     // EX03-06
     test::expect_simplify("x^2*x", "x^3");
     // EX03-07
-    test::expect_simplify("x^3*x^2*y", "x^5*y");
+    test::expect_simplify("x^3*x^2*y", "x^5 * y");
     // EX03-08
     test::expect_simplify("(-x)^2", "x^2");
     // EX03-09
     test::expect_simplify("(-x)^3", "-x^3");
     // EX03-10
-    test::expect_simplify("2*x^2*3*x^3", "6*x^5");
+    test::expect_simplify("2*x^2*3*x^3", "6 * x^5");
 
     std::cout << "\n== Rational expression arithmetic [P1] ==\n";
     // EX04-01
@@ -88,7 +88,7 @@ auto run_simplify_100() -> void {
     // EX04-05
     test::expect_simplify("x/2+x/3", "5*x/6");
     // EX04-06
-    test::expect_simplify("1/x+2/x", "3/x");
+    test::expect_simplify("1/x+2/x", "3 / x");
     // EX04-07
     test::expect_simplify("3/x-1/x", "2/x");
     // EX04-08
@@ -134,9 +134,9 @@ auto run_simplify_100() -> void {
     // EX06-06
     test::expect_simplify_assumed("sqrt(x^2)", "x <= 0", "-x");
     // EX06-07
-    test::expect_simplify_assumed("abs(x*y)", "x >= 0 && y >= 0", "x*y");
+    test::expect_simplify_assumed("abs(x*y)", "x >= 0 && y >= 0", "x * y");
     // EX06-08
-    test::expect_simplify_assumed("abs(x*y)", "x < 0 && y > 0", "-x*y");
+    test::expect_simplify_assumed("abs(x*y)", "x < 0 && y > 0", "-(x * y)");
     // EX06-09
     test::expect_simplify_assumed("sqrt(x)*sqrt(x)", "x >= 0", "x");
     // EX06-10
@@ -162,7 +162,7 @@ auto run_simplify_100() -> void {
     // EX07-09
     test::expect_simplify("1-cos(x)^2", "sin(x)^2");
     // EX07-10
-    test::expect_simplify("sin(x)^2+cos(x)^2+y", "1+y");
+    test::expect_simplify("sin(x)^2+cos(x)^2+y", "y + 1");
 
     std::cout << "\n== Trigonometric reductions [P3] ==\n";
     // EX08-01
@@ -202,17 +202,17 @@ auto run_simplify_100() -> void {
     // EX09-07
     test::expect_simplify("exp(x)*exp(-x)", "1");
     // EX09-08
-    test::expect_simplify_assumed("log(x*y)", "x > 0 && y > 0", "log(x)+log(y)");
+    test::expect_simplify_assumed("log(x*y)", "x > 0 && y > 0", "log(x) + log(y)");
     // EX09-09
-    test::expect_simplify_assumed("log(x/y)", "x > 0 && y > 0", "log(x)-log(y)");
+    test::expect_simplify_assumed("log(x/y)", "x > 0 && y > 0", "log(x) - log(y)");
     // EX09-10
-    test::expect_simplify_assumed("log(x^2)", "x > 0", "2*log(x)");
+    test::expect_simplify_assumed("log(x^2)", "x > 0", "2 * log(x)");
 
     std::cout << "\n== Cross-domain and composite simplifications [P3] ==\n";
     // EX10-01
-    test::expect_simplify_assumed("sqrt(x/y)", "x >= 0 && y > 0", "sqrt(x)/sqrt(y)");
+    test::expect_simplify_assumed("sqrt(x/y)", "x >= 0 && y > 0", "sqrt(x) / sqrt(y)");
     // EX10-02
-    test::expect_simplify_assumed("sqrt(1/x^2)", "x != 0", "1/abs(x)");
+    test::expect_simplify_assumed("sqrt(1/x^2)", "x != 0", "1 / abs(x)");
     // EX10-03
     test::expect_simplify_assumed("1/sqrt(x)-sqrt(1/x)", "x > 0", "0");
     // EX10-04

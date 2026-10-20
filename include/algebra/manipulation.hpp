@@ -28,6 +28,7 @@
 #include <algebra/cancel.hpp>
 #include <algebra/collect.hpp>
 #include <algebra/coefficient.hpp>
+#include <algebra/eliminate.hpp>
 #include <algebra/expand.hpp>
 #include <algebra/factor.hpp>
 #include <algebra/factor_terms.hpp>

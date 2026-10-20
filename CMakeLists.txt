@@ -34,7 +34,8 @@ add_executable(algebra_tests
     tests/expression_simplify_100_tests.cpp
     tests/expression_match_200_tests.cpp
     tests/expression_match_stress_50_tests.cpp
-    tests/expression_rewrite_tests.cpp)
+    tests/expression_rewrite_tests.cpp
+    tests/expression_eliminate_tests.cpp)
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE -Wall -Wextra)
 add_test(NAME algebra_tests COMMAND algebra_tests)
