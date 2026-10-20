@@ -15,118 +15,38 @@
 namespace algebra {
 
 // Forward declaration: detail::gather (below) calls canonicalize.
-[[nodiscard]] inline auto canonicalize(UExpr) -> UExpr;
+[[nodiscard]] auto canonicalize(UExpr) -> UExpr;
 
 namespace detail {
 namespace canonicalize {
 // Value -> string, with full round-trip precision for floating point.
-[[nodiscard]] inline auto format_number(const NumValue& v) -> std::string {
-    std::ostringstream os;
-    if (v.is_real())
-        os.precision(std::numeric_limits<double>::max_digits10);
-    os << v;
-    return os.str();
-}
+[[nodiscard]] auto format_number(const NumValue& v) -> std::string;
 
 // Injective structural key: two trees share a key iff they are structurally
 // equal. Gives commutative operands a total, deterministic order.
-[[nodiscard]] inline auto sort_key(const Expr& e) -> std::string {
-    using E = Expr;
-    switch (e.op) {
-        case E::Op::Number:   return "n:" + format_number(e.num);
-        case E::Op::Variable: return "v:" + e.name;
-        case E::Op::Neg:      return "(neg " + sort_key(*e.lhs) + ")";
-        case E::Op::Add:      return "(add " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Sub:      return "(sub " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Mul:      return "(mul " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Div:      return "(div " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Pow:      return "(pow " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
-        case E::Op::Apply: {
-            std::string s = "(call " + e.name;
-            for (auto& a : e.args) s += " " + sort_key(*a);
-            s += ")";
-            return s;
-        }
-    }
-    return {};
-}
+[[nodiscard]] auto sort_key(const Expr& e) -> std::string;
 
 // Does the sub-tree mention any variable?
-[[nodiscard]] inline auto has_variable(const Expr& e) -> bool {
-    using E = Expr;
-    switch (e.op) {
-        case E::Op::Variable: return true;
-        case E::Op::Number:   return false;
-        case E::Op::Neg:      return has_variable(*e.lhs);
-        case E::Op::Add:
-        case E::Op::Sub:
-        case E::Op::Mul:
-        case E::Op::Div:
-        case E::Op::Pow:      return has_variable(*e.lhs) || has_variable(*e.rhs);
-        case E::Op::Apply:
-            for (auto& a : e.args)
-                if (has_variable(*a)) return true;
-            return false;
-    }
-    return false;
-}
+[[nodiscard]] auto has_variable(const Expr& e) -> bool;
 
 // Does the sub-tree contain a division? Div is the only singularity producer
 // in this language; the a - a -> 0 rule is restricted to division-free a so
 // it never erases an exclusion (e.g. (1/x) - (1/x) stays intact).
-[[nodiscard]] inline auto has_division(const Expr& e) -> bool {
-    using E = Expr;
-    switch (e.op) {
-        case E::Op::Div:  return true;
-        case E::Op::Neg:  return has_division(*e.lhs);
-        case E::Op::Add:
-        case E::Op::Sub:
-        case E::Op::Mul:
-        case E::Op::Pow:  return has_division(*e.lhs) || has_division(*e.rhs);
-        case E::Op::Apply:
-            for (auto& a : e.args)
-                if (has_division(*a)) return true;
-            return false;
-        case E::Op::Number:
-        case E::Op::Variable:
-            return false;
-    }
-    return false;
-}
+[[nodiscard]] auto has_division(const Expr& e) -> bool;
 
 // (group, key): variable-bearing operands sort before pure constants.
-[[nodiscard]] inline auto operand_order(const Expr& e) -> std::pair<int, std::string> {
-    return {has_variable(e) ? 0 : 1, sort_key(e)};
-}
+[[nodiscard]] auto operand_order(const Expr& e) -> std::pair<int, std::string>;
 
 // Destructively collect the operands of an associative chain, canonicalizing
 // each atomic operand. Only nested Add (resp. Mul) are flattened; any other
 // node (including the *other* commutative operator) is an atomic operand that
 // is canonicalized as a whole and kept.
-inline auto gather(UExpr node, bool is_add,
-                   std::vector<UExpr>& out) -> void {
-    using E = Expr;
-    const auto target = is_add ? E::Op::Add : E::Op::Mul;
-    if (node->op == target) {
-        gather(std::move(node->lhs), is_add, out);
-        gather(std::move(node->rhs), is_add, out);
-    } else {
-        out.push_back(algebra::canonicalize(std::move(node)));
-    }
-}
+auto gather(UExpr node, bool is_add,
+            std::vector<UExpr>& out) -> void;
 
 // Rebuild a left-associative chain from a non-empty, ordered operand list.
-[[nodiscard]] inline auto build_chain(std::vector<UExpr>& terms,
-                                      bool is_add) -> UExpr {
-    using E = Expr;
-    auto acc = std::move(terms.front());
-    for (std::size_t i = 1; i < terms.size(); ++i) {
-        auto next = std::move(terms[i]);
-        if (is_add) acc = E::add(std::move(acc), std::move(next));
-        else        acc = E::mul(std::move(acc), std::move(next));
-    }
-    return acc;
-}
+[[nodiscard]] auto build_chain(std::vector<UExpr>& terms,
+                               bool is_add) -> UExpr;
 
 }  // namespace canonicalize
 }  // namespace detail

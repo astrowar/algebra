@@ -29,89 +29,27 @@ using polynomial::Monomial;
 
 // The "leading" monomial in the natural std::map ordering (lex on variable
 // names, then exponents).
-[[nodiscard]] inline auto leading_monomial(const CoefficientMap& m) -> const Monomial& {
-    return m.rbegin()->first;
-}
+[[nodiscard]] auto leading_monomial(const CoefficientMap& m) -> const Monomial&;
 
-[[nodiscard]] inline auto leading_coeff(const CoefficientMap& m) -> const Rational& {
-    return m.rbegin()->second;
-}
+[[nodiscard]] auto leading_coeff(const CoefficientMap& m) -> const Rational&;
 
 // True when every variable in `divisor` appears in `dividend` with ≥ exponent.
-[[nodiscard]] inline auto monomial_divides(const Monomial& divisor,
-                                            const Monomial& dividend) -> bool {
-    for (const auto& [name, deg] : divisor) {
-        auto it = dividend.find(name);
-        if (it == dividend.end() || it->second < deg) return false;
-    }
-    return true;
-}
+[[nodiscard]] auto monomial_divides(const Monomial& divisor,
+                                    const Monomial& dividend) -> bool;
 
 // dividend / divisor as monomials (exponent subtraction; remove zeros).
-[[nodiscard]] inline auto monomial_div(const Monomial& dividend,
-                                        const Monomial& divisor) -> Monomial {
-    Monomial result = dividend;
-    for (const auto& [name, deg] : divisor)
-        result[name] -= deg;
-    for (auto it = result.begin(); it != result.end(); ) {
-        if (it->second == 0) it = result.erase(it);
-        else ++it;
-    }
-    return result;
-}
+[[nodiscard]] auto monomial_div(const Monomial& dividend,
+                                const Monomial& divisor) -> Monomial;
 
 // Polynomial long division: dividend = quotient * divisor + remainder.
 // Requires that the leading term of divisor divides the leading term of
 // dividend at every step (guaranteed for univariate polynomials).
-inline auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
-    -> std::pair<CoefficientMap, CoefficientMap> {
-    CoefficientMap quot;
-    while (!dividend.empty()) {
-        const auto& lt_div = leading_monomial(divisor);
-        const auto& lt_rem = leading_monomial(dividend);
-        if (!monomial_divides(lt_div, lt_rem)) break;
-
-        Monomial term_mon = monomial_div(lt_rem, lt_div);
-        Rational term_coeff = dividend.at(lt_rem) / divisor.at(lt_div);
-
-        polynomial::add_term(quot, term_mon, term_coeff);
-
-        // Subtract term * divisor from remainder.
-        CoefficientMap prod;
-        polynomial::add_term(prod, term_mon, term_coeff);
-        auto p = polynomial::mul_map(prod, divisor);
-        if (p) {
-            auto s = polynomial::sub_map(dividend, *p);
-            if (s) dividend = std::move(*s);
-            else break;
-        } else break;
-    }
-    return {std::move(quot), std::move(dividend)};
-}
+auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
+    -> std::pair<CoefficientMap, CoefficientMap>;
 
 // Euclidean GCD: gcd(a, b) = gcd(b, a mod b); normalize leading coeff to 1.
-[[nodiscard]] inline auto gcd(CoefficientMap a, CoefficientMap b)
-    -> CoefficientMap {
-    while (!b.empty()) {
-        auto [q, r] = divide(std::move(a), b);
-        a = std::move(b);
-        b = std::move(r);
-    }
-    // Normalize: make the leading coefficient positive (monic).
-    if (!a.empty()) {
-        const auto& lc = leading_coeff(a);
-        if (lc != Rational{1}) {
-            for (auto& [mon, c] : a)
-                c = c / lc;
-        }
-        // If the leading coefficient is negative after monic normalization,
-        // flip signs to keep it positive.
-        if (leading_coeff(a) < Rational{0})
-            for (auto& [mon, c] : a)
-                c = -c;
-    }
-    return a;
-}
+[[nodiscard]] auto gcd(CoefficientMap a, CoefficientMap b)
+    -> CoefficientMap;
 
 }  // namespace poly_ops
 }  // namespace detail
@@ -120,48 +58,21 @@ inline auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
 
 // Divide univariate polynomial `a` by `b` (both in `var`).
 // Returns (quotient, remainder) as Expr trees.
-[[nodiscard]] inline auto polynomial_divide(UExpr a,
-                                             UExpr b,
-                                             std::string_view var)
-    -> std::pair<UExpr, UExpr> {
-    (void)var;
-    auto ea = expand(std::move(a));
-    auto eb = expand(std::move(b));
-    detail::polynomial::CoefficientMap ma, mb;
-    if (!detail::polynomial::try_to_polynomial(*ea, ma))
-        return std::make_pair(std::move(ea), std::move(eb));
-    if (!detail::polynomial::try_to_polynomial(*eb, mb))
-        return std::make_pair(std::move(ea), std::move(eb));
-    if (mb.empty())
-        throw std::runtime_error{"polynomial_divide: zero divisor"};
-    auto [q, r] = detail::poly_ops::divide(std::move(ma), mb);
-    return std::make_pair(detail::polynomial::from_polynomial(q),
-                          detail::polynomial::from_polynomial(r));
-}
+[[nodiscard]] auto polynomial_divide(UExpr a,
+                                     UExpr b,
+                                     std::string_view var)
+    -> std::pair<UExpr, UExpr>;
 
 // GCD of two univariate polynomials (monic normalization).
-[[nodiscard]] inline auto polynomial_gcd(UExpr a,
-                                          UExpr b,
-                                          std::string_view var)
-    -> UExpr {
-    (void)var;
-    auto ea = expand(std::move(a));
-    auto eb = expand(std::move(b));
-    detail::polynomial::CoefficientMap ma, mb;
-    if (!detail::polynomial::try_to_polynomial(*ea, ma)) return ea;
-    if (!detail::polynomial::try_to_polynomial(*eb, mb)) return eb;
-    auto g = detail::poly_ops::gcd(std::move(ma), std::move(mb));
-    return detail::polynomial::from_polynomial(g);
-}
+[[nodiscard]] auto polynomial_gcd(UExpr a,
+                                  UExpr b,
+                                  std::string_view var)
+    -> UExpr;
 
 // Remainder of polynomial `a` divided by `b`.
-[[nodiscard]] inline auto polynomial_remainder(UExpr a,
-                                                 UExpr b,
-                                                 std::string_view var)
-    -> UExpr {
-    auto [q, r] = polynomial_divide(std::move(a), std::move(b), var);
-    (void)q;
-    return std::move(r);
-}
+[[nodiscard]] auto polynomial_remainder(UExpr a,
+                                        UExpr b,
+                                        std::string_view var)
+    -> UExpr;
 
 }  // namespace algebra

@@ -1,0 +1,163 @@
+// ── Definitions for <algebra/elementary_trig.hpp> (compiled once, not per TU)─────────
+// The header keeps the types, the constants and the declarations; the
+// bodies below are verbatim: only the leading inline keyword and the
+// parameter defaults (the declaration owns them) were dropped.
+#include <algebra/elementary_trig.hpp>
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace algebra::detail::trig {
+
+auto collect_factors(const Expr& n, std::vector<const Expr*>& out) -> void {
+    if (n.op == Expr::Op::Mul && n.lhs && n.rhs) {
+        collect_factors(*n.lhs, out);
+        collect_factors(*n.rhs, out);
+    } else {
+        out.push_back(&n);
+    }
+}
+
+auto build_mul(std::vector<UExpr> factors) -> UExpr {
+    using E = Expr;
+    if (factors.empty()) return E::number(NumValue{std::int64_t{1}});
+    auto acc = std::move(factors.front());
+    for (size_t i = 1; i < factors.size(); ++i)
+        acc = E::mul(std::move(acc), std::move(factors[i]));
+    return acc;
+}
+
+auto pythagorean_add(UExpr& n,
+                     std::vector<std::string>* log) -> bool {
+    using E = Expr;
+    if (n->op != E::Op::Add || !n->lhs || !n->rhs) return false;
+    const auto is_one = [](const E& e) {
+        return e.op == E::Op::Number && e.num == NumValue{std::int64_t{1}};
+    };
+    const E* pow2 = nullptr;
+    if (is_one(*n->lhs) && n->rhs->op == E::Op::Pow) pow2 = n->rhs.get();
+    else if (is_one(*n->rhs) && n->lhs->op == E::Op::Pow) pow2 = n->lhs.get();
+    if (!pow2 || !pow2->lhs || !pow2->rhs || pow2->rhs->op != E::Op::Number
+        || pow2->rhs->num != NumValue{std::int64_t{2}}) return false;
+    const E& base = *pow2->lhs;
+    if (base.op != E::Op::Div || !base.lhs || !base.rhs) return false;
+    if (base.lhs->op != E::Op::Apply || base.lhs->name != "sin"
+        || base.lhs->args.size() != 1) return false;
+    if (base.rhs->op != E::Op::Apply || base.rhs->name != "cos"
+        || base.rhs->args.size() != 1) return false;
+    if (!structurally_equal(*base.lhs->args[0], *base.rhs->args[0])) return false;
+    if (log)
+        log->push_back("1 + (sin(" + base.lhs->args[0]->print() + ")/cos("
+                       + base.lhs->args[0]->print()
+                       + "))^2 -> 1/cos(" + base.lhs->args[0]->print()
+                       + ")^2 [Pythagorean]");
+    std::vector<UExpr> a;
+    a.push_back(base.rhs->args[0]->clone());
+    n = E::div(E::number(NumValue{std::int64_t{1}}),
+               E::pow(E::apply("cos", std::move(a)),
+                      E::number(NumValue{std::int64_t{2}})));
+    return true;
+}
+
+auto reciprocal_div(UExpr& n,
+                    std::vector<std::string>* log) -> bool {
+    using E = Expr;
+    if (n->op != E::Op::Div || !n->lhs || !n->rhs) return false;
+    if (n->rhs->op != E::Op::Div || !n->rhs->lhs || !n->rhs->rhs) return false;
+    if (n->rhs->lhs->op != E::Op::Number
+        || n->rhs->lhs->num != NumValue{std::int64_t{1}}) return false;
+    const std::string a = n->lhs->print();
+    const std::string c = n->rhs->rhs->print();
+    if (log) log->push_back(a + " / (1/" + c + ") -> " + a + " * " + c
+                       + " [reciprocal division]");
+    n = E::mul(std::move(n->lhs), std::move(n->rhs->rhs));
+    return true;
+}
+
+auto double_angle(UExpr& n,
+                  std::vector<std::string>* log) -> bool {
+    using E = Expr;
+    if (n->op != E::Op::Mul) return false;
+    std::vector<const E*> factors;
+    collect_factors(*n, factors);
+    const E* two = nullptr;
+    const E* u = nullptr;
+    const E* v = nullptr;
+    for (const E* f : factors) {
+        if (f->op == E::Op::Number) {
+            if (f->num == NumValue{std::int64_t{1}}) continue;
+            if (f->num == NumValue{std::int64_t{2}} && !two) { two = f; continue; }
+            return false;
+        }
+        if (f->op == E::Op::Apply && f->args.size() == 1) {
+            if (f->name == "sin" && !u) { u = f->args[0].get(); continue; }
+            if (f->name == "cos" && !v) { v = f->args[0].get(); continue; }
+        }
+        return false;
+    }
+    if (!two || !u || !v || !structurally_equal(*u, *v)) return false;
+    if (log)
+        log->push_back("2*sin(" + u->print() + ")*cos(" + v->print()
+                       + ") -> sin(2*" + u->print() + ") [double angle]");
+    std::vector<UExpr> a;
+    a.push_back(E::mul(E::number(NumValue{std::int64_t{2}}), u->clone()));
+    n = E::apply("sin", std::move(a));
+    return true;
+}
+
+auto cancel(UExpr& n, std::vector<std::string>* log) -> bool {
+    using E = Expr;
+    if (n->op != E::Op::Mul) return false;
+    std::vector<const E*> factors;
+    collect_factors(*n, factors);
+    const E* divf = nullptr;
+    for (const E* f : factors) {
+        if (f->op == E::Op::Div && f->lhs && f->rhs
+            && !(f->rhs->op == E::Op::Number && f->rhs->num == NumValue{std::int64_t{1}})) {
+            if (divf) return false;  // more than one Div factor — out of scope
+            divf = f;
+        }
+    }
+    if (!divf) return false;
+    const E* matched = nullptr;
+    std::int64_t k = 0;
+    for (const E* f : factors) {
+        if (f == divf) continue;
+        if (structurally_equal(*f, *divf->rhs)) { matched = f; k = 1; break; }
+        if (f->op == E::Op::Pow && f->lhs && f->rhs
+            && structurally_equal(*f->lhs, *divf->rhs)
+            && f->rhs->op == E::Op::Number) {
+            if (const auto ke = f->rhs->num.as_int(); ke && *ke >= 1) {
+                matched = f;
+                k = *ke;
+                break;
+            }
+        }
+    }
+    if (!matched) return false;
+    if (log)
+        log->push_back("(a/b)*b^k -> a*b^(k-1) [cancellation]: "
+                       + divf->lhs->print() + "/" + divf->rhs->print() + " * "
+                       + matched->print());
+    std::vector<UExpr> out;
+    for (const E* f : factors) {
+        if (f == divf) {
+            if (!(divf->lhs->op == E::Op::Number
+                 && divf->lhs->num == NumValue{std::int64_t{1}}))
+                out.push_back(divf->lhs->clone());
+            continue;
+        }
+        if (f == matched) {
+            if (k >= 2)
+                out.push_back(E::pow(divf->rhs->clone(),
+                                     E::number(NumValue{k - 1})));
+            continue;
+        }
+        out.push_back(f->clone());
+    }
+    n = build_mul(std::move(out));
+    return true;
+}
+}  // namespace algebra::detail::trig

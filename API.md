@@ -1,14 +1,15 @@
 # API Reference
 
-Public interface of the `algebra` header-only library (C++20). The public API
+Public interface of the `algebra` library (C++20). The public API
 lives in `namespace algebra`; the internal machinery lives under
 `namespace algebra::detail`, organized into one sub-namespace per functional area
 (`algebra::detail::domain`, `::polynomial`, `::rational`, `::equality`,
 `::elementary`, `::proof`, and the Part I helpers `::expr`, `::simplify`,
 `::parser`, `::canonicalize`, `::derivative`, `::solve`, `::condition`,
-`::systems`). You never call the `detail` symbols; the engines do. The library is
-header-only: include the **umbrella** headers and link nothing — there is no
-compiled target to add.
+`::systems`). You never call the `detail` symbols; the engines do. The library
+is hybrid: the headers keep the types, constants and declarations, while the
+(formerly `inline`) function bodies are compiled once in `src/*.cpp` — include
+the **umbrella** headers and link the static `algebra` target.
 
 > `ARCHITECTURE.md` — how the pieces fit and the invariants they maintain.
 > `README.md` — *what* each transformation does algebraically.
@@ -1357,5 +1358,8 @@ Sound and deliberately incomplete — anything unprovable keeps all bits set.
 
 ## Build
 
-The library target is header-only; adding or renaming headers requires no build
-changes. See `README.md` for the CMake + `ctest` workflow.
+The library is a static target: the headers keep the types and declarations,
+and the (formerly `inline`) function bodies live in `src/*.cpp`, listed in
+`CMakeLists.txt`. Adding or renaming headers requires no build changes
+(extracting a new body adds one `.cpp` line). See `README.md` for the CMake +
+`ctest` workflow.

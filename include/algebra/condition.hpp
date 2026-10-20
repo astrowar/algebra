@@ -185,14 +185,14 @@ public:
 // Normalize to negation normal form: Not pushed to the atoms (De Morgan,
 // double-negation elimination, atom flipping Eq<->Ne, Lt<->Ge, Le<->Gt).
 // Idempotent; the result contains no Not node.
-[[nodiscard]] inline auto to_nnf(UCond c)
+[[nodiscard]] auto to_nnf(UCond c)
     -> UCond;
 
 // Evaluate a condition under a full valuation (variable -> integer).
 // nullopt when any atom still has an unbound variable; the result is the
 // condition's truth value when all its atoms evaluate.
-[[nodiscard]] inline auto evaluate_condition(const Condition& c,
-                                             const std::map<std::string, std::int64_t>& val)
+[[nodiscard]] auto evaluate_condition(const Condition& c,
+                                      const std::map<std::string, std::int64_t>& val)
     -> std::optional<bool>;
 
 } // namespace algebra

@@ -23,23 +23,7 @@ struct FullSimplifyResult {
     bool changed = false;
 };
 
-[[nodiscard]] inline auto full_simplify(UExpr e)
-    -> FullSimplifyResult {
-    // Capture domain obligations from the original before any rewriting.
-    auto original = e->clone();
-    auto domain = detail::domain::analyze_domain(*original, default_function_registry());
-
-    // Pipeline: simplify → trig_expand → trig_reduce → simplify
-    auto result = simplify(std::move(e));
-    result = trig_expand(std::move(result));
-    result = trig_reduce(std::move(result));
-    result = simplify(std::move(result));
-
-    bool changed = !structurally_equal(*original, *result);
-    std::vector<DomainGuard> obligations;
-    for (auto& g : domain.guards)
-        obligations.push_back(g);
-    return {std::move(result), std::move(obligations), changed};
-}
+[[nodiscard]] auto full_simplify(UExpr e)
+    -> FullSimplifyResult;
 
 }  // namespace algebra

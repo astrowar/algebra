@@ -16,29 +16,10 @@
 namespace algebra::detail::domain {
 
 // Does the subtree contain a Number leaf of Real kind?
-[[nodiscard]] inline auto has_real_leaf(const Expr& e) -> bool {
-    switch (e.op) {
-        case Expr::Op::Number:   return e.num.is_real();
-        case Expr::Op::Variable: return false;
-        case Expr::Op::Neg:      return has_real_leaf(*e.lhs);
-        case Expr::Op::Add:
-        case Expr::Op::Sub:
-        case Expr::Op::Mul:
-        case Expr::Op::Div:
-        case Expr::Op::Pow:      return has_real_leaf(*e.lhs) || has_real_leaf(*e.rhs);
-        case Expr::Op::Apply:
-            for (const auto& a : e.args)
-                if (has_real_leaf(*a)) return true;
-            return false;
-    }
-    return false;
-}
+[[nodiscard]] auto has_real_leaf(const Expr& e) -> bool;
 
 // The exact (Int/Rational-leaf) view of e, or nullopt when e contains a
 // Real leaf. When e is exact, the result is structurally identical to e.
-[[nodiscard]] inline auto to_exact(const Expr& e) -> std::optional<UExpr> {
-    if (has_real_leaf(e)) return std::nullopt;
-    return e.clone();
-}
+[[nodiscard]] auto to_exact(const Expr& e) -> std::optional<UExpr>;
 
 }  // namespace algebra::detail::domain

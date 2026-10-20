@@ -1,0 +1,119 @@
+// ── Definitions for <algebra/equality_detail.hpp> (compiled once, not per TU)─────────
+// The header keeps the types, the constants and the declarations; the
+// bodies below are verbatim: only the leading inline keyword and the
+// parameter defaults (the declaration owns them) were dropped.
+#include <algebra/equality_detail.hpp>
+
+#include <algorithm>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace algebra::detail::equality {
+
+auto expr_depth(const Expr& e) -> int {
+    int d = 1;
+    if (e.lhs) d = std::max(d, 1 + expr_depth(*e.lhs));
+    if (e.rhs) d = std::max(d, 1 + expr_depth(*e.rhs));
+    for (const auto& c : e.args) d = std::max(d, 1 + expr_depth(*c));
+    return d;
+}
+
+auto make_universe_filter(const EqualityContext& ctx)
+    -> std::function<bool(const Valuation&)> {
+    return [&ctx](const Valuation& v) -> bool {
+        for (const auto& [sym, cs] : ctx.symbols) {
+            auto it = v.find(sym);
+            if (it == v.end()) return false;
+            const unsigned region =
+                it->second < Rational{0} ? 1u : (it->second == Rational{0} ? 2u : 4u);
+            for (auto c : cs)
+                if ((region & EqualityContext::sign_regions(c)) == 0u) return false;
+        }
+        for (const auto& g : ctx.assumptions)
+            if (!g.satisfied_at(v)) return false;
+        return true;
+    };
+}
+
+auto guard_implied_by_context(const DomainGuard& g,
+                              const EqualityContext& ctx)
+    -> bool {
+    // Rich assumption with the same canonical guard.
+    for (const auto& a : ctx.assumptions)
+        if (a.key() == g.key()) return true;
+    // Closed-set constraint on the bare symbol.
+    if (g.arg->op == Expr::Op::Variable) {
+        auto it = ctx.symbols.find(g.arg->name);
+        if (it == ctx.symbols.end()) return false;
+        for (auto c : it->second) {
+            if (g.kind == GuardKind::Positive && c == Constraint::Positive) return true;
+            if (g.kind == GuardKind::NonNegative &&
+                (c == Constraint::Positive || c == Constraint::NonNegative)) return true;
+            if (g.kind == GuardKind::NonZero &&
+                (c == Constraint::Positive || c == Constraint::Negative ||
+                 c == Constraint::NonZero)) return true;
+        }
+    }
+    return false;
+}
+
+auto guard_discharged(const DomainGuard& g,
+                      const EqualityContext& ctx)
+    -> bool {
+    return domain::guard_trivially_true(g) || guard_implied_by_context(g, ctx);
+}
+
+auto same_domain_equivalence(const domain::DomainInfo& da,
+                             const domain::DomainInfo& db,
+                             const EqualityContext& ctx)
+    -> bool {
+    const bool all_discharged =
+        std::all_of(da.guards.begin(), da.guards.end(),
+                    [&](const auto& g) { return guard_discharged(g, ctx); })
+        && std::all_of(db.guards.begin(), db.guards.end(),
+                       [&](const auto& g) { return guard_discharged(g, ctx); });
+    return da.key() == db.key() || all_discharged;
+}
+
+auto common_domain_conditions(const domain::DomainInfo& da,
+                              const domain::DomainInfo& db,
+                              const EqualityContext& ctx)
+    -> std::pair<std::vector<DomainGuard>, std::string> {
+    std::vector<DomainGuard> conds;
+    auto add = [&](const DomainGuard& g) {
+        if (guard_discharged(g, ctx)) return;
+        if (std::none_of(conds.begin(), conds.end(),
+                         [&](const auto& c) { return c.key() == g.key(); }))
+            conds.push_back(g);
+    };
+    for (const auto& g : da.guards) add(g);
+    for (const auto& g : db.guards) add(g);
+    const std::string note = (da.key() != db.key())
+        ? "original domains differ; equality on common domain" : std::string{};
+    return {std::move(conds), std::move(note)};
+}
+
+auto has_apply(const Expr& e) -> bool {
+    using E = Expr;
+    switch (e.op) {
+        case E::Op::Apply:  return true;
+        case E::Op::Neg:    return has_apply(*e.lhs);
+        case E::Op::Add:
+        case E::Op::Sub:
+        case E::Op::Mul:
+        case E::Op::Div:
+        case E::Op::Pow:    return has_apply(*e.lhs) || has_apply(*e.rhs);
+        default: {
+            for (const auto& a : e.args)
+                if (has_apply(*a)) return true;
+            return false;
+        }
+    }
+}
+}  // namespace algebra::detail::equality

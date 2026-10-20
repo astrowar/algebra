@@ -1,0 +1,59 @@
+// ── Definitions for <algebra/eliminate.hpp> (compiled once, not per TU)───────────────
+// The header keeps the types, the constants and the declarations; the
+// bodies below are verbatim: only the leading inline keyword and the
+// parameter defaults (the declaration owns them) were dropped.
+#include <algebra/eliminate.hpp>
+
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace algebra::detail::eliminate {
+
+auto eliminate_inner(
+    UCond system,
+    std::vector<std::string> vars)
+    -> EliminateResult {
+
+    if (system->op == Condition::Op::Or) {
+        std::vector<UCond> results;
+        for (auto& ch : system->children) {
+            auto sub = eliminate_inner(ch->clone(), vars);
+            results.push_back(std::move(sub.condition));
+        }
+        return {Condition::connective(Condition::Op::Or, std::move(results)),
+                true, "disjunction"};
+    }
+
+    std::vector<UExpr> eqs;
+    if (!to_equation_list(*system, eqs))
+        return {std::move(system), false, "unsupported"};
+
+    for (auto& v : vars) {
+        auto tmp = eliminate_one(std::move(eqs), v);
+        eqs.swap(tmp);
+        // Check if the variable was actually eliminated
+        for (auto& eq : eqs) {
+            if (has_var(*eq, v))
+                return {from_equation_list(eqs), false, "incomplete"};
+        }
+    }
+
+    return {from_equation_list(eqs), true, "substitution"};
+}
+}  // namespace algebra::detail::eliminate
+
+namespace algebra {
+
+auto eliminate(UCond system,
+               std::vector<std::string> vars)
+    -> EliminateResult {
+    return detail::eliminate::eliminate_inner(std::move(system), std::move(vars));
+}
+}  // namespace algebra

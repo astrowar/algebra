@@ -23,12 +23,7 @@ struct SimplifyResult {
     bool changed = false;
 };
 
-[[nodiscard]] inline auto simplify_checked(UExpr e)
-    -> SimplifyResult {
-    auto original = e->clone();
-    auto result = simplify(std::move(e));
-    bool changed = !structurally_equal(*original, *result);
-    return {std::move(result), {}, changed};
-}
+[[nodiscard]] auto simplify_checked(UExpr e)
+    -> SimplifyResult;
 
 } // namespace algebra

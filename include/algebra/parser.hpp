@@ -51,10 +51,7 @@ namespace algebra {
 // Names treated as variables when deciding whether `name(` is a function call
 // or implicit multiplication. Any name NOT in this set, when followed by '(',
 // is parsed as a function call.
-[[nodiscard]] inline const std::set<std::string>& default_variable_names() {
-    static const std::set<std::string> v{"x", "y", "z", "w", "a", "b", "c"};
-    return v;
-}
+[[nodiscard]] const std::set<std::string>& default_variable_names();
 
 namespace detail {
 namespace parser {
@@ -62,7 +59,7 @@ struct Parser;   // defined below; bodies in <algebra/parser_detail.hpp>
 
 // One primary token (see the grammar above). Defined in parser_detail.hpp,
 // pulled in at the bottom of this header (after Parser is complete).
-[[nodiscard]] inline auto parse_primary(Parser& p) -> UExpr;
+[[nodiscard]] auto parse_primary(Parser& p) -> UExpr;
 
 struct Parser {
     std::string_view   s;
@@ -149,16 +146,9 @@ struct Parser {
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
-[[nodiscard]] inline auto parse(std::string_view s,
-                                std::set<std::string> variables = default_variable_names())
-    -> UExpr {
-    detail::parser::Parser p{s, std::move(variables)};
-    auto result = p.expr();
-    p.skip_space();
-    if (!p.eof())
-        throw std::runtime_error{"trailing characters at position " + std::to_string(p.pos)};
-    return result;
-}
+[[nodiscard]] auto parse(std::string_view s,
+                         std::set<std::string> variables = default_variable_names())
+    -> UExpr;
 
 } // namespace algebra
 

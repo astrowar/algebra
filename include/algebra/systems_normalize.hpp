@@ -20,22 +20,7 @@ namespace systems {
 
 // A Real (IEEE-754) leaf anywhere in the tree → the exact tiers cannot
 // apply (the equality engine gates the same way).
-[[nodiscard]] inline auto has_real_leaf(const Expr& e) -> bool {
-    switch (e.op) {
-        case Expr::Op::Number:  return e.num.is_real();
-        case Expr::Op::Variable: return false;
-        case Expr::Op::Neg:     return has_real_leaf(*e.lhs);
-        case Expr::Op::Add:
-        case Expr::Op::Sub:
-        case Expr::Op::Mul:
-        case Expr::Op::Div:
-        case Expr::Op::Pow:     return has_real_leaf(*e.lhs) || has_real_leaf(*e.rhs);
-        case Expr::Op::Apply:
-            for (auto& a : e.args) if (has_real_leaf(*a)) return true;
-            return false;
-    }
-    return false;
-}
+[[nodiscard]] auto has_real_leaf(const Expr& e) -> bool;
 
 // One comparison atom of the normalized condition. The sides keep their
 // original Expr trees (owned); the polynomial view is derived on demand.
@@ -64,46 +49,10 @@ struct Atom {
 // Validation of one atom. Returns nullopt on a support gap; the plan then
 // reports Indeterminate(UnsupportedExpression) with `*detail`. A free
 // variable outside the query's variable list is a programming error (throws).
-[[nodiscard]] inline auto validate_atom(const Condition& c,
-                                        const std::vector<std::string>& vars,
-                                        std::string& detail)
-    -> std::optional<Atom> {
-    auto make_detail = [&](const std::string& what, const Expr& e) {
-        detail = what + " in " + e.print();
-    };
-    if (has_real_leaf(*c.lhs) || has_real_leaf(*c.rhs)) {
-        make_detail("Real (IEEE-754) leaf — exact integer reasoning not applicable",
-                    *c.lhs);
-        return std::nullopt;
-    }
-    for (auto& v : c.free_variables()) {
-        if (std::find(vars.begin(), vars.end(), v) == vars.end()) {
-            if (is_math_constant(v)) {
-                make_detail("mathematical constant ('" + v + "') has no integer value",
-                            *c.lhs);
-                return std::nullopt;
-            }
-            throw std::runtime_error{
-                "solve_systems: free variable '" + v + "' not in the variable list"};
-        }
-    }
-    // The single support test: P = lhs - rhs must be an exact polynomial
-    // (function calls, division by a variable, Real leaves, and overflow all
-    // fail here; division by a nonzero constant is fine and stays exact).
-    polynomial::CoefficientMap m;
-    if (!polynomial::try_to_polynomial(*c.lhs, m)
-        || !polynomial::try_to_polynomial(*Expr::sub(c.lhs->clone(), c.rhs->clone()), m)) {
-        make_detail("not a polynomial over the integers (function call or division "
-                   "by a variable)", *c.lhs);
-        return std::nullopt;
-    }
-    Atom a;
-    a.cmp = c.op;
-    a.lhs = c.lhs->clone();
-    a.rhs = c.rhs->clone();
-    a.vars = c.free_variables();
-    return a;
-}
+[[nodiscard]] auto validate_atom(const Condition& c,
+                                 const std::vector<std::string>& vars,
+                                 std::string& detail)
+    -> std::optional<Atom>;
 
 // A conjunct of the NNF condition: a list of disjuncts, each a list of
 // atoms. A conjunct with a single disjunct is "pure" — its atoms hold in
@@ -130,17 +79,9 @@ struct Plan {
 // Deeper alternation (an And nested under an Or, e.g. `a || (b && c)`) is
 // reported unsupported — the caller can distribute the condition.
 
-[[nodiscard]] inline auto validate_atom_or_block(const Condition& c,
-                                                  const std::vector<std::string>& vars,
-                                                  Plan& plan) -> std::optional<Atom> {
-    std::string detail;
-    auto a = validate_atom(c, vars, detail);
-    if (!a) {
-        plan.blocked = SystemReason::UnsupportedExpression;
-        plan.blocked_detail = std::move(detail);
-    }
-    return a;
-}
+[[nodiscard]] auto validate_atom_or_block(const Condition& c,
+                                          const std::vector<std::string>& vars,
+                                          Plan& plan) -> std::optional<Atom>;
 
 // Lift a condition node into the plan. `root_and` distinguishes the top
 // level (whose conjuncts become plan entries) from disjuncts (whose
@@ -195,26 +136,8 @@ struct Adder {
     }
 };
 
-inline auto build_plan(UCond cond,
-                       const std::vector<std::string>& vars) -> Plan {
-    Plan plan;
-    auto nnf = to_nnf(std::move(cond));
-    Adder adder{plan, vars};
-
-    switch (nnf->op) {
-        case Condition::Op::And:
-            for (auto& ch : nnf->children) {
-                if (plan.blocked != SystemReason::None) break;
-                adder.add(*ch);
-            }
-            break;
-        default:   // Or (disjuncts) or a single atom
-            if (plan.blocked != SystemReason::None) break;
-            adder.add(*nnf);
-            break;
-    }
-    return plan;
-}
+auto build_plan(UCond cond,
+                const std::vector<std::string>& vars) -> Plan;
 
 }  // namespace systems
 }  // namespace detail

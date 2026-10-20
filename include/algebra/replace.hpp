@@ -9,13 +9,6 @@
 
 namespace algebra {
 
-inline auto replace(UExpr e, std::string_view name, UExpr replacement) -> UExpr {
-    if (e->is_var(name))
-        return replacement->clone();
-    auto r_copy = replacement->clone();
-    if (e->lhs) e->lhs = replace(std::move(e->lhs), name, std::move(replacement));
-    if (e->rhs) e->rhs = replace(std::move(e->rhs), name, std::move(r_copy));
-    return e;
-}
+auto replace(UExpr e, std::string_view name, UExpr replacement) -> UExpr;
 
 } // namespace algebra

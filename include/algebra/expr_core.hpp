@@ -21,9 +21,7 @@ namespace algebra {
 // them from free variables for evaluation and differentiation. They still
 // appear in free_variables() — callers that bind symbols must treat them as
 // unbindable.
-[[nodiscard]] inline auto is_math_constant(std::string_view n) -> bool {
-    return n == "pi" || n == "e";
-}
+[[nodiscard]] auto is_math_constant(std::string_view n) -> bool;
 
 class Expr;
 

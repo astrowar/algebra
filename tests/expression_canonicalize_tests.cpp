@@ -90,9 +90,12 @@ auto run_canonicalize() -> void {
         };
         auto a = parse("(z+x)*(y+1) - x*y");
         auto b = canonicalize(parse("(z+x)*(y+1) - x*y"));
+        // Print before the bind3(std::move(b)) call below: argument evaluation
+        // order is unspecified, and Clang moves first, leaving b null.
+        auto b_shown = b->print();
         test::check_structure("PROP-06",
                               bind3(std::move(a), 2, 3, 5) == bind3(std::move(b), 2, 3, 5),
-                              std::string("C preserves value at x=2,y=3,z=5  [") + b->print() + "]");
+                              std::string("C preserves value at x=2,y=3,z=5  [") + b_shown + "]");
     }
 
     // PROP-07: deep nesting — bounded work, still idempotent

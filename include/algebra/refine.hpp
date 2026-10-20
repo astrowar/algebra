@@ -24,12 +24,7 @@ struct RefineResult {
     bool changed = false;
 };
 
-[[nodiscard]] inline auto refine(UExpr e, std::string_view assumptions)
-    -> RefineResult {
-    auto original = e->clone();
-    auto result = simplify(std::move(e), assumptions);
-    bool changed = !structurally_equal(*original, *result);
-    return {std::move(result), {}, changed};
-}
+[[nodiscard]] auto refine(UExpr e, std::string_view assumptions)
+    -> RefineResult;
 
 }  // namespace algebra

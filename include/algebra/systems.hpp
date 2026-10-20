@@ -72,23 +72,8 @@ enum class SystemReason {
     ResourceLimit           // budget stopped the search before completion
 };
 
-[[nodiscard]] inline auto to_string(SystemStatus s) -> std::string_view {
-    switch (s) {
-        case SystemStatus::Solved:        return "Solved";
-        case SystemStatus::NoSolutions:   return "NoSolutions";
-        case SystemStatus::Indeterminate: return "Indeterminate";
-    }
-    return "??";
-}
-[[nodiscard]] inline auto to_string(SystemReason r) -> std::string_view {
-    switch (r) {
-        case SystemReason::None:                  return "None";
-        case SystemReason::UnboundedVariable:     return "UnboundedVariable";
-        case SystemReason::UnsupportedExpression:  return "UnsupportedExpression";
-        case SystemReason::ResourceLimit:          return "ResourceLimit";
-    }
-    return "??";
-}
+[[nodiscard]] auto to_string(SystemStatus s) -> std::string_view;
+[[nodiscard]] auto to_string(SystemReason r) -> std::string_view;
 
 // Budgets for the search. Bounding a tier never weakens soundness: hitting a
 // budget can only turn a complete verdict into Indeterminate, never a wrong
@@ -176,10 +161,12 @@ struct SystemResult {
 // Throws std::runtime_error for programming-level errors (a free variable of
 // the condition that is not in `vars`); mathematical incompleteness is
 // reported in the result, never thrown.
-[[nodiscard]] inline auto solve_systems(UCond cond,
-                                        std::vector<std::string> vars,
-                                        NumberDomain domain = NumberDomain::Integers,
-                                        SearchLimits limits = {}) -> SystemResult;
+// Defined in src/systems.cpp: no inline here, or every TU that odr-uses it
+// would have to see a definition.
+[[nodiscard]] auto solve_systems(UCond cond,
+                                 std::vector<std::string> vars,
+                                 NumberDomain domain = NumberDomain::Integers,
+                                 SearchLimits limits = {}) -> SystemResult;
 
 } // namespace algebra
 
@@ -187,78 +174,3 @@ struct SystemResult {
 #include <algebra/systems_bounds.hpp>
 #include <algebra/systems_linear.hpp>
 #include <algebra/systems_search.hpp>
-
-// ── Entry-point implementation ────────────────────────────────────────────────
-
-namespace algebra {
-
-[[nodiscard]] inline auto solve_systems(UCond cond,
-                                        std::vector<std::string> vars,
-                                        NumberDomain domain,
-                                        SearchLimits limits) -> SystemResult {
-    (void)domain;   // Phase 7: Integers is the only implemented domain
-    if (vars.empty())
-        throw std::runtime_error{"solve_systems: empty variable list"};
-    auto original = cond->clone();   // independent verification target
-    auto plan = detail::systems::build_plan(std::move(cond), vars);
-
-    SystemResult r;
-    if (!plan.ok()) {
-        r.status = SystemStatus::Indeterminate;
-        r.reason = plan.blocked;
-        r.blocked_detail = plan.blocked_detail;
-        return r;
-    }
-
-    // Box derivation to a fixpoint; a derived contradiction means no solution.
-    auto [boxes, infeasible] = detail::systems::derive_boxes(plan, vars);
-    r.boxes = boxes;
-    if (infeasible) {
-        r.status = SystemStatus::NoSolutions;
-        return r;
-    }
-    // Completeness needs a finite box for EVERY listed variable.
-    for (auto& v : vars)
-        if (!boxes.at(v).finite()) {
-            r.status = SystemStatus::Indeterminate;
-            r.reason = SystemReason::UnboundedVariable;
-            return r;
-        }
-
-    // Most-constrained-first variable order (smaller box, then name).
-    std::vector<std::string> order = vars;
-    std::sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
-        auto sa = boxes.at(a).size().value_or(std::numeric_limits<std::int64_t>::max());
-        auto sb = boxes.at(b).size().value_or(std::numeric_limits<std::int64_t>::max());
-        if (sa != sb) return sa < sb;
-        return a < b;
-    });
-
-    detail::systems::Search s{plan, limits, order, original, r.boxes, r.solutions, {}, 0, false};
-    // Pruning atoms: every atom of every PURE conjunct.
-    for (auto& cj : plan.conjuncts)
-        if (cj.pure())
-            for (auto& a : cj.disjuncts[0]) s.prune.push_back(&a);
-    Assignment empty;
-    s.dfs(0, empty);
-
-    r.search_states = s.states;
-    r.budget_stop = s.budget_stop;
-    // Deterministic, unique solution list, ordered by the query's variable order.
-    std::sort(r.solutions.begin(), r.solutions.end(), [&](const auto& a, const auto& b) {
-        for (auto& v : vars)
-            if (a.at(v) != b.at(v)) return a.at(v) < b.at(v);
-        return false;
-    });
-    r.solutions.erase(std::unique(r.solutions.begin(), r.solutions.end()),
-                      r.solutions.end());
-    if (s.budget_stop) {
-        r.status = SystemStatus::Indeterminate;
-        r.reason = SystemReason::ResourceLimit;
-        return r;
-    }
-    r.status = r.solutions.empty() ? SystemStatus::NoSolutions : SystemStatus::Solved;
-    return r;
-}
-
-} // namespace algebra

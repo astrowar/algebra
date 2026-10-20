@@ -90,9 +90,11 @@ rules and L5 vocabulary); user code includes umbrellas
   `#include`s the part headers at the bottom (after the namespace close where
   possible). Parts include their dependencies one-directionally.
 - `#pragma once` throughout; include cycles are safe but avoided.
-- **CMake never lists headers** — the library target is header-only
-  (`target_include_directories` only), so adding/renaming headers needs zero
-  build changes.
+- **Hybrid layout:** headers keep the types, constants and declarations; the
+  function bodies that used to be `inline` (recompiled in every TU) live in
+  `src/*.cpp` and are compiled once into the static `algebra` library. CMake
+  lists those `.cpp` files but never headers, so adding or renaming headers
+  needs no build changes (extracting a new body adds one `.cpp` line).
 
 ## Subsystems
 
