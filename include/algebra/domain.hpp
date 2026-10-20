@@ -108,10 +108,10 @@ namespace domain {
 // A definedness condition over an expression. Deep-copied (owns its tree).
 struct DomainGuard {
     GuardKind kind;
-    std::unique_ptr<Expr> arg;
+    UExpr arg;
 
     DomainGuard() = default;
-    DomainGuard(GuardKind k, std::unique_ptr<Expr> a)
+    DomainGuard(GuardKind k, UExpr a)
         : kind{k}, arg{std::move(a)} {}
     DomainGuard(const DomainGuard& o) : kind{o.kind}, arg{o.arg ? o.arg->clone() : nullptr} {}
     DomainGuard(DomainGuard&&) noexcept = default;

@@ -26,9 +26,9 @@ public:
     NumValue      num{};   // Number leaf
     std::string   name;    // Variable / Apply
     Op            op    = Op::Number;
-    std::unique_ptr<Expr> lhs;
-    std::unique_ptr<Expr> rhs;
-    std::vector<std::unique_ptr<Expr>> args; // for Apply: function arguments
+    UExpr lhs;
+    UExpr rhs;
+    std::vector<UExpr> args; // for Apply: function arguments
 
     Expr() = default;
     Expr(Expr&&) noexcept = default;
@@ -38,38 +38,38 @@ public:
 
     // ── Factories ──────────────────────────────────────────────────────────
 
-    [[nodiscard]] static auto number(NumValue v) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto number(NumValue v) -> UExpr {
         auto e = std::make_unique<Expr>();
         e->op = Op::Number;
         e->num = std::move(v);
         return e;
     }
 
-    [[nodiscard]] static auto number_int(std::int64_t v) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto number_int(std::int64_t v) -> UExpr {
         return number(NumValue{v});
     }
-    [[nodiscard]] static auto number_rational(Rational v) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto number_rational(Rational v) -> UExpr {
         return number(NumValue{std::move(v)});
     }
-    [[nodiscard]] static auto number_real(double v) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto number_real(double v) -> UExpr {
         return number(NumValue{v});
     }
 
-    [[nodiscard]] static auto variable(std::string_view n) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto variable(std::string_view n) -> UExpr {
         auto e  = std::make_unique<Expr>();
         e->op   = Op::Variable;
         e->name = n;
         return e;
     }
 
-    [[nodiscard]] static auto neg(std::unique_ptr<Expr> operand) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto neg(UExpr operand) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op  = Op::Neg;
         e->lhs = std::move(operand);
         return e;
     }
 
-    [[nodiscard]] static auto add(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto add(UExpr l, UExpr r) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op  = Op::Add;
         e->lhs = std::move(l);
@@ -77,7 +77,7 @@ public:
         return e;
     }
 
-    [[nodiscard]] static auto sub(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto sub(UExpr l, UExpr r) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op  = Op::Sub;
         e->lhs = std::move(l);
@@ -85,7 +85,7 @@ public:
         return e;
     }
 
-    [[nodiscard]] static auto mul(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto mul(UExpr l, UExpr r) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op  = Op::Mul;
         e->lhs = std::move(l);
@@ -93,7 +93,7 @@ public:
         return e;
     }
 
-    [[nodiscard]] static auto div(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto div(UExpr l, UExpr r) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op  = Op::Div;
         e->lhs = std::move(l);
@@ -101,7 +101,7 @@ public:
         return e;
     }
 
-    [[nodiscard]] static auto pow(std::unique_ptr<Expr> base, std::unique_ptr<Expr> exp) -> std::unique_ptr<Expr> {
+    [[nodiscard]] static auto pow(UExpr base, UExpr exp) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op  = Op::Pow;
         e->lhs = std::move(base);
@@ -111,7 +111,7 @@ public:
 
     // Function application: name(arg1, arg2, ..., argN)
     [[nodiscard]] static auto apply(std::string_view name,
-                                    std::vector<std::unique_ptr<Expr>> a) -> std::unique_ptr<Expr> {
+                                    std::vector<UExpr> a) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op   = Op::Apply;
         e->name = name;
@@ -130,7 +130,7 @@ public:
 
     // ── Tree operations ────────────────────────────────────────────────────
 
-    [[nodiscard]] auto clone() const -> std::unique_ptr<Expr> {
+    [[nodiscard]] auto clone() const -> UExpr {
         auto e = std::make_unique<Expr>();
         e->op    = op;
         e->num   = num;

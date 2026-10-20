@@ -62,7 +62,7 @@ struct Parser;   // defined below; bodies in <algebra/parser_detail.hpp>
 
 // One primary token (see the grammar above). Defined in parser_detail.hpp,
 // pulled in at the bottom of this header (after Parser is complete).
-[[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr>;
+[[nodiscard]] inline auto parse_primary(Parser& p) -> UExpr;
 
 struct Parser {
     std::string_view   s;
@@ -80,11 +80,11 @@ struct Parser {
         while (!eof() && s[pos] == ' ') ++pos;
     }
 
-    auto primary() -> std::unique_ptr<Expr> {
+    auto primary() -> UExpr {
         return parse_primary(*this);
     }
 
-    auto power() -> std::unique_ptr<Expr> {
+    auto power() -> UExpr {
         auto base = primary();
         skip_space();
         if (peek() == '^') {
@@ -96,7 +96,7 @@ struct Parser {
     }
 
     // Unary minus binds tighter than * / but looser than ^.
-    auto unary() -> std::unique_ptr<Expr> {
+    auto unary() -> UExpr {
         skip_space();
         if (peek() == '-') {
             ++pos;
@@ -105,7 +105,7 @@ struct Parser {
         return power();
     }
 
-    auto term() -> std::unique_ptr<Expr> {
+    auto term() -> UExpr {
         auto left = unary();
         while (true) {
             skip_space();
@@ -128,7 +128,7 @@ struct Parser {
         }
     }
 
-    [[nodiscard]] auto expr() -> std::unique_ptr<Expr> {
+    [[nodiscard]] auto expr() -> UExpr {
         auto left = term();
         while (true) {
             skip_space();
@@ -151,7 +151,7 @@ struct Parser {
 
 [[nodiscard]] inline auto parse(std::string_view s,
                                 std::set<std::string> variables = default_variable_names())
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     detail::parser::Parser p{s, std::move(variables)};
     auto result = p.expr();
     p.skip_space();

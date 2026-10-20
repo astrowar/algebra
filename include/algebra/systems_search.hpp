@@ -141,7 +141,7 @@ namespace systems {
         else if (deg == 2)
             sr = detail::solve::solve_quadratic(Expr::number(nv[2]), Expr::number(nv[1]), Expr::number(nv[0]));
         else {
-            std::vector<std::unique_ptr<Expr>> coeffs;
+            std::vector<UExpr> coeffs;
             coeffs.reserve(nv.size());
             for (auto& c : nv) coeffs.push_back(Expr::number(c));
             sr = detail::solve::solve_higher(std::move(coeffs));
@@ -152,7 +152,7 @@ namespace systems {
     std::set<std::int64_t> cands;
     for (auto& s : sr.roots) {
         if (s.rfind("no ", 0) == 0) continue;
-        std::unique_ptr<Expr> e;
+        UExpr e;
         try { e = parse(s); } catch (const std::exception&) { continue; }
         auto n = e->evaluate();
         if (auto ri = n.as_int())
@@ -178,7 +178,7 @@ struct Search {
     const Plan& plan;
     SearchLimits limits;
     std::vector<std::string> order;                  // most-constrained first
-    const std::unique_ptr<Condition>& original;      // verification target
+    const UCond& original;      // verification target
     std::map<std::string, Box>& boxes;
     std::vector<Assignment>& solutions;
     std::vector<const Atom*> prune;                  // pure-conjunct atoms

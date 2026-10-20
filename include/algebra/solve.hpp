@@ -41,7 +41,7 @@ namespace algebra {
 // ── Main entry point ──────────────────────────────────────────────────────────
 
 // Solve expr = 0 for `var`. Coefficients may be symbolic (parameter expressions).
-[[nodiscard]] inline auto solve(std::unique_ptr<Expr> expr, std::string_view var)
+[[nodiscard]] inline auto solve(UExpr expr, std::string_view var)
     -> SolveResult {
     auto simplified = simplify(std::move(expr));
 
@@ -105,9 +105,9 @@ namespace algebra {
 //   solve_system({x + y - 6a - 3b, -2*x + y - 9a}, {"x", "y"})
 //   → x = -a + b, y = 7a + 2b
 //
-[[nodiscard]] inline auto solve_system(std::vector<std::unique_ptr<Expr>> equations,
+[[nodiscard]] inline auto solve_system(std::vector<UExpr> equations,
                                         std::vector<std::string> vars)
-    -> std::map<std::string, std::unique_ptr<Expr>> {
+    -> std::map<std::string, UExpr> {
     if (equations.size() != 2 || vars.size() != 2)
         throw std::runtime_error{"solve_system: only 2x2 linear systems supported"};
 
@@ -117,7 +117,7 @@ namespace algebra {
 
     // Helper: get coefficient of a variable (0 if absent).
     auto get_coeff = [&](const detail::solve::LinearEq& eq, const std::string& v)
-        -> std::unique_ptr<Expr> {
+        -> UExpr {
         auto it = eq.coeffs.find(v);
         if (it == eq.coeffs.end()) return Expr::number_int(0);
         return it->second->clone();
@@ -158,7 +158,7 @@ namespace algebra {
 
     // Reduce Div(tree, Number) by expanding the tree, then canceling
     // each numeric leaf against the denominator.
-    auto reduce_by_number = [](std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+    auto reduce_by_number = [](UExpr e) -> UExpr {
         if (e->op != Expr::Op::Div) return e;
         if (e->rhs->op != Expr::Op::Number || e->rhs->is_one()) return e;
         if (e->lhs->op != Expr::Op::Add && e->lhs->op != Expr::Op::Sub)
@@ -171,8 +171,8 @@ namespace algebra {
         // Expand numerator: distribute Mul(Number, Add/Sub) into flat terms.
         auto num = algebra::expand(std::move(e->lhs));
 
-        auto try_cancel = [&](std::unique_ptr<Expr> num_part, std::unique_ptr<Expr> other)
-            -> std::optional<std::unique_ptr<Expr>> {
+        auto try_cancel = [&](UExpr num_part, UExpr other)
+            -> std::optional<UExpr> {
             if (num_part->op != Expr::Op::Number) return std::nullopt;
             auto ni = num_part->num.as_int();
             if (!ni || *ni % *di != 0) return std::nullopt;
@@ -182,7 +182,7 @@ namespace algebra {
             return std::make_optional(Expr::mul(Expr::number_int(q), std::move(other)));
         };
 
-        auto reduce_leaf = [&](std::unique_ptr<Expr> term) -> std::unique_ptr<Expr> {
+        auto reduce_leaf = [&](UExpr term) -> UExpr {
             if (term->op == Expr::Op::Neg && term->lhs
                 && term->lhs->op == Expr::Op::Mul) {
                 auto inner = std::move(term->lhs);
@@ -226,7 +226,7 @@ namespace algebra {
             return Expr::div(std::move(term), den->clone());
         };
 
-        auto rec = [&](auto&& self, std::unique_ptr<Expr> node) -> std::unique_ptr<Expr> {
+        auto rec = [&](auto&& self, UExpr node) -> UExpr {
             if (node->op == Expr::Op::Add || node->op == Expr::Op::Sub) {
                 auto op = node->op;
                 auto l = self(self, std::move(node->lhs));
@@ -243,7 +243,7 @@ namespace algebra {
     auto x = reduce_by_number(algebra::simplify(Expr::div(std::move(x_num), std::move(det))));
     auto y = reduce_by_number(algebra::simplify(Expr::div(std::move(y_num), std::move(det_clone))));
 
-    std::map<std::string, std::unique_ptr<Expr>> result;
+    std::map<std::string, UExpr> result;
     result[vars[0]] = std::move(x);
     result[vars[1]] = std::move(y);
     return result;

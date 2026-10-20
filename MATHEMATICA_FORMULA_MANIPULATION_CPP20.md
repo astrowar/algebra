@@ -244,7 +244,7 @@ EXPECT_NOT_SAME_DOMAIN(P("2*tan(x)/(1+tan(x)^2)"), P("sin(2*x)"));
 
 ## 9. Proposed public header (declarations)
 
-The full, organized declarations are also provided in `formula_manipulation_proposed.hpp` in the companion bundle. These are API design targets, not drop-in replacements for the existing `unique_ptr<Expr>` interface.
+The full, organized declarations are also provided in `formula_manipulation_proposed.hpp` in the companion bundle. These are API design targets, not drop-in replacements for the existing `UExpr` (`std::unique_ptr<Expr>`) interface.
 
 ```cpp
 #pragma once
@@ -328,4 +328,4 @@ For tests of *specific output forms* (`HornerForm`, `TrigReduce`, `Factor`), use
 | E | Trig functions and `FullSimplify` | Double-angle and domain-guard tests pass |
 | F | `Solve`, `Series`, integration and advanced algebra | Symbolic result and incomplete-result tests pass |
 
-**Compatibility note:** the current documented API uses move-only `std::unique_ptr<Expr>` in several operations. Migrate with adapters rather than replacing all headers at once. Keep old tests and proof certificates working throughout the refactor.
+**Compatibility note:** the current documented API uses move-only `UExpr` (`std::unique_ptr<Expr>`) in several operations. Migrate with adapters rather than replacing all headers at once. Keep old tests and proof certificates working throughout the refactor.

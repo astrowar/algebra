@@ -22,12 +22,12 @@
 namespace algebra {
 
 struct FactorResult {
-    std::unique_ptr<Expr> factored;
+    UExpr factored;
     bool      changed = false;
     std::string method;
 };
 
-[[nodiscard]] inline auto factor(std::unique_ptr<Expr> e) -> FactorResult {
+[[nodiscard]] inline auto factor(UExpr e) -> FactorResult {
     using E = Expr;
     using NV = NumValue;
 
@@ -37,7 +37,7 @@ struct FactorResult {
     if (e->op == E::Op::Sub) {
         // Extract the "base" from a squared term: Pow(x, 2) → x, Number(c)
         // where c is a perfect square → isqrt(c).
-        auto base_of = [](const E& p) -> std::unique_ptr<E> {
+        auto base_of = [](const E& p) -> UExpr {
             if (p.op == E::Op::Pow
                 && p.rhs && p.rhs->op == E::Op::Number
                 && p.rhs->num == NV{std::int64_t{2}})
@@ -111,7 +111,7 @@ struct FactorResult {
     auto r1 = (-c1 + sqrt_disc) / (Rational{2} * c2);
     auto r2 = (-c1 - sqrt_disc) / (Rational{2} * c2);
 
-    auto build_root = [&](Rational r) -> std::unique_ptr<E> {
+    auto build_root = [&](Rational r) -> UExpr {
         auto x = E::variable(var);
         auto rv = E::number(NV{r});
         return E::sub(std::move(x), std::move(rv));

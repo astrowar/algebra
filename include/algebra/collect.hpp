@@ -49,7 +49,7 @@ inline auto degree_in(const Expr& node, std::string_view var) -> int {
 // Factor out var^d from `node`; return the remaining expression.
 // If d==0, returns a clone of node.
 inline auto strip_var(const Expr& node, int d, std::string_view var)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     using E = Expr;
     using NV = NumValue;
     if (d == 0)
@@ -72,7 +72,7 @@ inline auto strip_var(const Expr& node, int d, std::string_view var)
             int dr = degree_in(*node.rhs, var);
             auto rl = strip_var(*node.lhs, dl, var);
             auto rr = strip_var(*node.rhs, dr, var);
-            std::vector<std::unique_ptr<E>> parts;
+            std::vector<UExpr> parts;
             if (rl) parts.push_back(std::move(rl));
             if (rr) parts.push_back(std::move(rr));
             if (parts.empty()) return E::number(NV{std::int64_t{1}});
@@ -93,15 +93,15 @@ inline auto strip_var(const Expr& node, int d, std::string_view var)
 }  // namespace collect
 }  // namespace detail
 
-[[nodiscard]] inline auto collect(std::unique_ptr<Expr> e, std::string_view var)
-    -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto collect(UExpr e, std::string_view var)
+    -> UExpr {
     using E = Expr;
     using NV = NumValue;
 
     auto expanded = expand(std::move(e));
 
     // Group terms by their degree in `var`.
-    std::map<int, std::vector<std::unique_ptr<E>>> by_degree;
+    std::map<int, std::vector<UExpr>> by_degree;
 
     auto walk = [&](auto&& self, const E& node) -> void {
         if (node.op == E::Op::Add) {
@@ -130,9 +130,9 @@ inline auto strip_var(const Expr& node, int d, std::string_view var)
         return expanded;
 
     // Rebuild: c_0 + var * c_1 + var^2 * c_2 + ...
-    std::vector<std::unique_ptr<E>> terms;
+    std::vector<UExpr> terms;
     for (auto& [deg, exprs] : by_degree) {
-        std::unique_ptr<E> sum;
+        UExpr sum;
         for (auto& e2 : exprs) {
             if (!sum)
                 sum = std::move(e2);

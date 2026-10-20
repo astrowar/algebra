@@ -16,8 +16,8 @@ using namespace algebra;
 
 // Owns the parsed query sides plus the result it produced.
 struct Query {
-    std::unique_ptr<Expr> a;
-    std::unique_ptr<Expr> b;
+    UExpr a;
+    UExpr b;
     EqualityContext ctx;
     EqualityOptions opts;
     EqualityResult r;

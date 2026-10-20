@@ -10,7 +10,7 @@ namespace expr_tests {
 auto expect_trig(const char* op, const char* in, const char* out) -> void {
     using namespace algebra;
     auto e = parse(in);
-    std::unique_ptr<Expr> r;
+    UExpr r;
     if (std::string(op) == "reduce")
         r = trig_reduce(std::move(e));
     else

@@ -19,12 +19,12 @@
 namespace algebra {
 
 struct RefineResult {
-    std::unique_ptr<Expr> value;
+    UExpr value;
     std::vector<DomainGuard> conditions;
     bool changed = false;
 };
 
-[[nodiscard]] inline auto refine(std::unique_ptr<Expr> e, std::string_view assumptions)
+[[nodiscard]] inline auto refine(UExpr e, std::string_view assumptions)
     -> RefineResult {
     auto original = e->clone();
     auto result = simplify(std::move(e), assumptions);

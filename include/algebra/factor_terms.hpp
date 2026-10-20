@@ -18,8 +18,8 @@
 
 namespace algebra {
 
-[[nodiscard]] inline auto factor_terms(std::unique_ptr<Expr> e, std::string_view var)
-    -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto factor_terms(UExpr e, std::string_view var)
+    -> UExpr {
     using NV = NumValue;
     auto expanded = expand(std::move(e));
 
@@ -71,7 +71,7 @@ namespace algebra {
         return expanded;
 
     // 3. Build the factored-out prefix: coeff_gcd * var^min_deg
-    std::unique_ptr<Expr> prefix;
+    UExpr prefix;
     if (coeff_gcd != Rational{1}) {
         auto neg = (coeff_gcd < Rational{0});
         auto abs_c = neg ? -coeff_gcd : coeff_gcd;

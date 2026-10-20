@@ -227,7 +227,7 @@ struct FactorInfo {
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
-[[nodiscard]] inline auto apart(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto apart(UExpr e) -> UExpr {
     using CoefficientMap = detail::polynomial::CoefficientMap;
     using Monomial = detail::polynomial::Monomial;
     using detail::polynomial::add_term;
@@ -351,7 +351,7 @@ struct FactorInfo {
         return e;  // singular: cannot decompose
 
     // Build the result.
-    std::unique_ptr<Expr> result;
+    UExpr result;
     for (std::size_t ui = 0; ui < unknowns.size(); ++ui) {
         if ((*x)[ui] == Rational{0}) continue;
         auto& ur = unknowns[ui];

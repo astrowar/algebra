@@ -29,13 +29,13 @@ namespace simplify {
 // domain-preserving folds. Context-dependent rules (sign-dependent abs,
 // log/sqrt of products, tan → sin/cos) live in the equality engine's
 // elementary pass (elementary.hpp).
-inline std::optional<std::unique_ptr<Expr>> fold_elementary(const Expr& node,
+inline std::optional<UExpr> fold_elementary(const Expr& node,
                                                             const Expr& arg) {
     using E = Expr;
     const std::string& name = node.name;
 
-    auto apply1 = [](std::string_view fn, std::unique_ptr<E> a) {
-        std::vector<std::unique_ptr<E>> v;
+    auto apply1 = [](std::string_view fn, UExpr a) {
+        std::vector<UExpr> v;
         v.push_back(std::move(a));
         return E::apply(fn, std::move(v));
     };
@@ -119,7 +119,7 @@ inline std::optional<std::unique_ptr<Expr>> fold_elementary(const Expr& node,
 // sin(u)^2 + cos(u)^2 → 1  (and -sin(u)^2 - cos(u)^2 → -1): the two terms must
 // carry equal unit coefficients and structurally equal arguments (after
 // canonicalize, so sin(x*x)^2 matches sin(x^2)^2). Repeated until stable.
-inline std::unique_ptr<Expr> pythagorean_fold(std::unique_ptr<Expr> node) {
+inline UExpr pythagorean_fold(UExpr node) {
     using E = Expr;
     struct PTerm { int sign; const E* u; };
     auto signed_pow_fn = [](const E& t, const char* fn) -> std::optional<PTerm> {
@@ -164,12 +164,12 @@ inline std::unique_ptr<Expr> pythagorean_fold(std::unique_ptr<Expr> node) {
 
         // Rebuild: drop the pair, add sign·1, recombine.
         const int sgn = signed_pow_fn(*terms[*isin].expr, "sin")->sign;
-        std::vector<std::unique_ptr<E>> rest;
+        std::vector<UExpr> rest;
         rest.reserve(terms.size() - 1);
         for (std::size_t i = 0; i < terms.size(); ++i)
             if (i != *isin && i != *icos) rest.push_back(std::move(terms[i].expr));
         rest.push_back(E::number_int(sgn));
-        std::unique_ptr<E> acc = std::move(rest.front());
+        UExpr acc = std::move(rest.front());
         for (std::size_t i = 1; i < rest.size(); ++i)
             acc = E::add(std::move(acc), std::move(rest[i]));
         node = combine_add_terms(std::move(acc));

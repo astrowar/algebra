@@ -18,12 +18,12 @@
 namespace algebra {
 
 struct FullSimplifyResult {
-    std::unique_ptr<Expr> value;
+    UExpr value;
     std::vector<DomainGuard> domain_obligations;
     bool changed = false;
 };
 
-[[nodiscard]] inline auto full_simplify(std::unique_ptr<Expr> e)
+[[nodiscard]] inline auto full_simplify(UExpr e)
     -> FullSimplifyResult {
     // Capture domain obligations from the original before any rewriting.
     auto original = e->clone();

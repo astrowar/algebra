@@ -45,7 +45,7 @@ context / options / result / evidence / verification types.
 | Header | Provides |
 | --- | --- |
 | `<algebra/numeric.hpp>` | `Rational`, `NumValue`, `Real` |
-| `<algebra/expr.hpp>` | `Expr` tree, factories, `evaluate`, `print`, `clone` |
+| `<algebra/expr.hpp>` | `Expr` tree, `UExpr`, factories, `evaluate`, `print`, `clone` |
 | `<algebra/parser.hpp>` | `parse`, `parse_condition`, `default_variable_names` |
 | `<algebra/manipulation.hpp>` | `simplify` (context-free), `expand`, `replace` — plus `simplify(e, assumptions)` in the part header `<algebra/simplify_context.hpp>` |
 | `<algebra/trig.hpp>` | `trig_expand`, `trig_reduce` — one-pass rewrites over the fixed trig relation table |
@@ -53,7 +53,7 @@ context / options / result / evidence / verification types.
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
 | `<algebra/solve.hpp>` | `solve`, `verify_root`, `SolveResult` |
 | `<algebra/derivative.hpp>` | `derivative` |
-| `<algebra/condition.hpp>` | `Condition` (comparison atoms + `And`/`Or`/`Not`, `True`/`False`), `to_nnf`, `evaluate_condition` |
+| `<algebra/condition.hpp>` | `Condition` (comparison atoms + `And`/`Or`/`Not`, `True`/`False`), `UCond`, `to_nnf`, `evaluate_condition` |
 | `<algebra/systems.hpp>` | `solve_systems`, `NumberDomain`, `SystemStatus`, `SystemReason`, `SearchLimits`, `Assignment`, `Box`, `SystemResult` |
 
 **Equality & proof engine (Part II):**
@@ -194,14 +194,14 @@ public:
     NumValue num;                             // Number leaf
     std::string name;                         // Variable name / Apply function name
     Op op = Op::Number;
-    std::unique_ptr<Expr> lhs;                // binary + Neg
-    std::unique_ptr<Expr> rhs;                // binary
-    std::vector<std::unique_ptr<Expr>> args;  // Apply: 1+ positional arguments
+    UExpr lhs;                // binary + Neg
+    UExpr rhs;                // binary
+    std::vector<UExpr> args;  // Apply: 1+ positional arguments
     // move-only: copy deleted
 };
 ```
 
-**Factories** (each returns `std::unique_ptr<Expr>`):
+**Factories** (each returns `UExpr`):
 
 ```cpp
 static auto number(NumValue v);
@@ -209,20 +209,20 @@ static auto number_int(std::int64_t v);
 static auto number_rational(Rational v);
 static auto number_real(double v);
 static auto variable(std::string_view n);
-static auto neg(std::unique_ptr<Expr> operand);
-static auto add(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r);
-static auto sub(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r);
-static auto mul(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r);
-static auto div(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r);
-static auto pow(std::unique_ptr<Expr> base, std::unique_ptr<Expr> exp);
-static auto apply(std::string_view name, std::vector<std::unique_ptr<Expr>> a);
+static auto neg(UExpr operand);
+static auto add(UExpr l, UExpr r);
+static auto sub(UExpr l, UExpr r);
+static auto mul(UExpr l, UExpr r);
+static auto div(UExpr l, UExpr r);
+static auto pow(UExpr base, UExpr exp);
+static auto apply(std::string_view name, std::vector<UExpr> a);
 ```
 
 **Operations:**
 
 ```cpp
 [[nodiscard]] auto evaluate() const -> NumValue;        // throws on unbound vars / domain errors
-[[nodiscard]] auto clone() const -> std::unique_ptr<Expr>;
+[[nodiscard]] auto clone() const -> UExpr;
 [[nodiscard]] auto print() const -> std::string;
 ```
 
@@ -245,7 +245,7 @@ static auto apply(std::string_view name, std::vector<std::unique_ptr<Expr>> a);
 ```cpp
 [[nodiscard]] auto parse(std::string_view s,
                          std::set<std::string> variables = default_variable_names())
-    -> std::unique_ptr<Expr>;
+    -> UExpr;
 
 [[nodiscard]] inline const std::set<std::string>& default_variable_names();  // {x,y,z,w,a,b,c}
 ```
@@ -278,7 +278,7 @@ Precedence `! > ^ > unary - > * / > + -`, so `-x^2` is `-(x^2)`.
 // has the same call-vs-product meaning.
 [[nodiscard]] auto parse_condition(std::string_view s,
                                    std::set<std::string> variables = default_variable_names())
-    -> std::unique_ptr<Condition>;
+    -> UCond;
 ```
 
 Three levels above the arithmetic grammar (pulled in at the bottom of
@@ -322,7 +322,7 @@ Umbrella `<algebra/manipulation.hpp>` pulls in all three.
 ### `simplify`
 
 ```cpp
-[[nodiscard]] auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr>;
+[[nodiscard]] auto simplify(UExpr e) -> UExpr;
 ```
 
 Single bottom-up pass. Handles negation (double-neg, constant fold), 0/1 identities
@@ -342,9 +342,9 @@ assumptions, but never runs the equality pipeline.
 // assumptions: a Phase 7 condition string, e.g. "x > 0 && y > 0".
 // Pipeline: context-free simplify → one context-rules pass (every rule
 // fires only under a proved sign fact) → context-free simplify.
-[[nodiscard]] auto simplify(std::unique_ptr<Expr> e,
+[[nodiscard]] auto simplify(UExpr e,
                            std::string_view assumptions)
-    -> std::unique_ptr<Expr>;
+    -> UExpr;
 ```
 
 Extraction from the NNF condition is **sound and deliberately incomplete**:
@@ -372,7 +372,7 @@ simplify(parse("log(x/y)"), "x > 0 && y > 0")              // log(x) - log(y)
 ### `expand`
 
 ```cpp
-[[nodiscard]] auto expand(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr>;
+[[nodiscard]] auto expand(UExpr e) -> UExpr;
 ```
 
 Distributes products over sums/differences (both sides), recurses, then calls
@@ -381,8 +381,8 @@ Distributes products over sums/differences (both sides), recurses, then calls
 ### `trig_expand` / `trig_reduce`
 
 ```cpp
-[[nodiscard]] auto trig_expand(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr>;
-[[nodiscard]] auto trig_reduce(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr>;
+[[nodiscard]] auto trig_expand(UExpr e) -> UExpr;
+[[nodiscard]] auto trig_reduce(UExpr e) -> UExpr;
 ```
 
 One-pass bottom-up rewrites over a **fixed, pre-defined relation table** —
@@ -421,8 +421,8 @@ trig_expand(parse("sin(2*x)"))->print();               // 2 * sin(x) * cos(x)
 ### `replace`
 
 ```cpp
-[[nodiscard]] auto replace(std::unique_ptr<Expr> e, std::string_view name,
-                           std::unique_ptr<Expr> replacement) -> std::unique_ptr<Expr>;
+[[nodiscard]] auto replace(UExpr e, std::string_view name,
+                           UExpr replacement) -> UExpr;
 ```
 
 Structural substitution: clones `replacement` at every occurrence of variable `name`.
@@ -430,7 +430,7 @@ Structural substitution: clones `replacement` at every occurrence of variable `n
 ## Canonicalization
 
 ```cpp
-[[nodiscard]] inline auto canonicalize(std::unique_ptr<Expr> node) -> std::unique_ptr<Expr>;
+[[nodiscard]] inline auto canonicalize(UExpr node) -> UExpr;
 ```
 
 Deterministic, idempotent, semantics-preserving structural standardization for
@@ -480,7 +480,7 @@ struct SolveResult {
     std::string            method;      // "identity"/"constant"/"linear"/"quadratic"/...
 };
 
-[[nodiscard]] inline auto solve(std::unique_ptr<Expr> expr, std::string_view var)
+[[nodiscard]] inline auto solve(UExpr expr, std::string_view var)
     -> SolveResult;
 
 [[nodiscard]] inline auto verify_root(const Expr& expr, std::string_view var,
@@ -499,8 +499,8 @@ solvers live in `algebra::detail::solve`; `solve` drives them internally.
 ## Derivative
 
 ```cpp
-[[nodiscard]] inline auto derivative(std::unique_ptr<Expr> e, std::string_view var)
-    -> std::unique_ptr<Expr>;
+[[nodiscard]] inline auto derivative(UExpr e, std::string_view var)
+    -> UExpr;
 ```
 
 Post-order chain-rule differentiation, then `simplify`. Supports `+ - * / ^`
@@ -523,20 +523,20 @@ public:
     enum class Op { True, False, Not, And, Or, Eq, Ne, Lt, Le, Gt, Ge };
 
     Op op = Op::True;
-    std::unique_ptr<Expr> lhs;                 // atoms: the compared trees
-    std::unique_ptr<Expr> rhs;
-    std::unique_ptr<Condition> sub;            // Not: the negated sub-condition
-    std::vector<std::unique_ptr<Condition>> children;   // And / Or: 2..n
+    UExpr lhs;                 // atoms: the compared trees
+    UExpr rhs;
+    UCond sub;            // Not: the negated sub-condition
+    std::vector<UCond> children;   // And / Or: 2..n
     // move-only (copy deleted)
 
-    // Factories (all return std::unique_ptr<Condition>; 'not'/'and'/'or'
+    // Factories (all return UCond; 'not'/'and'/'or'
     // are suffixed like true_c/false_c in common compilers):
     //   true_c(), false_c()
     //   not_c(sub), and_c(a, b), or_c(a, b)
     //   connective(Op k, {c1..cn}) — flattens nested same-kind connectives
     //   atom(cmp, l, r), plus eq / ne / lt / le / gt / ge shorthand
     [[nodiscard]] auto is_atom() const -> bool;
-    [[nodiscard]] auto clone() const -> std::unique_ptr<Condition>;
+    [[nodiscard]] auto clone() const -> UCond;
     [[nodiscard]] auto free_variables() const -> std::vector<std::string>;  // sorted, distinct
     [[nodiscard]] auto print() const -> std::string;   // parens by boolean precedence
 };
@@ -544,7 +544,7 @@ public:
 // NNF: Not pushed to the atoms (De Morgan, double-negation elimination,
 // atom flipping Eq<->Ne, Lt<->Ge, Le<->Gt; the sides are never swapped).
 // Idempotent; the result contains no Not node.
-[[nodiscard]] auto to_nnf(std::unique_ptr<Condition> c) -> std::unique_ptr<Condition>;
+[[nodiscard]] auto to_nnf(UCond c) -> UCond;
 
 // Truth of the condition under a full integer valuation (variable -> int64);
 // nullopt when an atom still has an unbound variable.
@@ -582,7 +582,7 @@ sound — boxes only shrink, and no budget ever weakens a verdict):
 // std::runtime_error for programming-level errors (a free variable of the
 // condition not in `vars`, an empty variable list); mathematical
 // incompleteness is reported in the result, never thrown.
-[[nodiscard]] auto solve_systems(std::unique_ptr<Condition> cond,
+[[nodiscard]] auto solve_systems(UCond cond,
                                  std::vector<std::string> vars,
                                  NumberDomain domain = NumberDomain::Integers,
                                  SearchLimits limits = {}) -> SystemResult;
@@ -718,7 +718,7 @@ using FunctionRegistry = std::map<std::string, FunctionSemantics>;
 
 struct DomainGuard {
     GuardKind kind;
-    std::unique_ptr<Expr> arg;
+    UExpr arg;
     // deep-copied; key() is the canonical "kind:sort_key(arg)" multiset key
     [[nodiscard]] auto key() const -> std::string;
     [[nodiscard]] auto print() const -> std::string;
@@ -751,7 +751,7 @@ struct DomainInfo {
     -> std::optional<Rational>;    // exact rational evaluation; nullopt if not exactly evaluable
 
 [[nodiscard]] inline auto has_real_leaf(const Expr& e) -> bool;
-[[nodiscard]] inline auto to_exact(const Expr& e) -> std::optional<std::unique_ptr<Expr>>;
+[[nodiscard]] inline auto to_exact(const Expr& e) -> std::optional<UExpr>;
 // to_exact: the exact (Int/Rational-leaf) view, or nullopt if a Real leaf is present (CT-03 gate)
 
 [[nodiscard]] inline auto find_domain_witness(
@@ -1121,8 +1121,8 @@ struct Certificate {
     EqualityStatus claimed_status = EqualityStatus::Unknown;
     ProofMethod claimed_method = ProofMethod::Structural;
 
-    std::unique_ptr<Expr> left_canonical;    // Canonical: owned snapshots
-    std::unique_ptr<Expr> right_canonical;
+    UExpr left_canonical;    // Canonical: owned snapshots
+    UExpr right_canonical;
     std::optional<detail::polynomial::CoefficientMap> left_poly;  // Polynomial
     std::optional<detail::polynomial::CoefficientMap> right_poly;
     std::optional<detail::rational::RationalForm> left_form;      // Rational
@@ -1304,15 +1304,15 @@ namespace algebra::detail::elementary {
 // A budget-stopped reduction is not a normal form (RB-05): the tier reports
 // Unknown(ResourceLimit) rather than claiming a completed comparison.
 struct NormalizeResult {
-    std::unique_ptr<Expr> tree;
+    UExpr tree;
     bool fixed_point = false;
 };
 
-[[nodiscard]] inline auto elementary_normalize(std::unique_ptr<Expr> e,
+[[nodiscard]] inline auto elementary_normalize(UExpr e,
         const EqualityContext& ctx, equality::ResourceBudget& budget) -> NormalizeResult;
 
-[[nodiscard]] inline auto context_rules_pass(std::unique_ptr<Expr> node,
-        const EqualityContext& ctx) -> std::unique_ptr<Expr>;
+[[nodiscard]] inline auto context_rules_pass(UExpr node,
+        const EqualityContext& ctx) -> UExpr;
 
 [[nodiscard]] inline auto try_elementary_tier(EqualityResult& r, const Expr& a, const Expr& b,
         const std::function<bool(const Valuation&)>& universe,

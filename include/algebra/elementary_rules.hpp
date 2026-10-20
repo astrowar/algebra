@@ -45,12 +45,12 @@ namespace algebra::detail::elementary {
 // so no rewritten node re-matches its own rule — passes terminate.
 // `rule_log` (optional) collects a named entry for every rule that fires,
 // so a proof trace can replay the exact rewrite sequence (Phase 6C).
-inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext& ctx,
+inline auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                std::vector<std::string>* rule_log = nullptr)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     using E = Expr;
-    auto one = [](std::unique_ptr<E> a) {
-        std::vector<std::unique_ptr<E>> v;
+    auto one = [](UExpr a) {
+        std::vector<UExpr> v;
         v.push_back(std::move(a));
         return v;
     };
@@ -58,7 +58,7 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
         if (rule_log) rule_log->push_back(std::move(entry));
     };
 
-    std::function<void(std::unique_ptr<E>&)> rec = [&](std::unique_ptr<E>& n) {
+    std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
         if (n->rhs) rec(n->rhs);
         for (auto& a : n->args) rec(a);
@@ -192,12 +192,12 @@ inline auto context_rules_pass(std::unique_ptr<Expr> node, const EqualityContext
 // is then an INCOMPLETE reduction, not a normal form (the tier must not
 // claim a complete one).
 struct NormalizeResult {
-    std::unique_ptr<Expr> tree;
+    UExpr tree;
     bool fixed_point = false;
 };
 
 [[nodiscard]] inline auto elementary_normalize(
-        std::unique_ptr<Expr> e, const EqualityContext& ctx,
+        UExpr e, const EqualityContext& ctx,
         equality::ResourceBudget& budget,
         std::vector<std::string>* rule_log = nullptr) -> NormalizeResult {
     using E = Expr;

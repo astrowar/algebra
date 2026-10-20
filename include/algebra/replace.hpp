@@ -9,7 +9,7 @@
 
 namespace algebra {
 
-inline auto replace(std::unique_ptr<Expr> e, std::string_view name, std::unique_ptr<Expr> replacement) -> std::unique_ptr<Expr> {
+inline auto replace(UExpr e, std::string_view name, UExpr replacement) -> UExpr {
     if (e->is_var(name))
         return replacement->clone();
     auto r_copy = replacement->clone();

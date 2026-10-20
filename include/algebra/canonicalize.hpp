@@ -38,7 +38,7 @@
 namespace algebra {
 
 // Rewrite an expression into its canonical form (see file header for contract).
-[[nodiscard]] inline auto canonicalize(std::unique_ptr<Expr> node) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto canonicalize(UExpr node) -> UExpr {
     using E = Expr;
     using NV = NumValue;
 
@@ -58,14 +58,14 @@ namespace algebra {
         case E::Op::Mul: {
             const bool is_add = (node->op == E::Op::Add);
 
-            std::vector<std::unique_ptr<E>> terms;
+            std::vector<UExpr> terms;
             detail::canonicalize::gather(std::move(node->lhs), is_add, terms);
             detail::canonicalize::gather(std::move(node->rhs), is_add, terms);
 
             // Identities are dropped; in products a factor of exactly -1 is a
             // sign, not a coefficient: (-1)*x → -x (CAN-11).
             bool negative = false;
-            std::vector<std::unique_ptr<E>> kept;
+            std::vector<UExpr> kept;
             kept.reserve(terms.size());
             for (auto& t : terms) {
                 if (detail::simplify::is_identity(is_add, *t)) continue;
@@ -124,7 +124,7 @@ namespace algebra {
                           canonicalize(std::move(node->rhs)));
 
         case E::Op::Apply: {
-            std::vector<std::unique_ptr<E>> args;
+            std::vector<UExpr> args;
             args.reserve(node->args.size());
             for (auto& a : node->args)
                 args.push_back(canonicalize(std::move(a)));

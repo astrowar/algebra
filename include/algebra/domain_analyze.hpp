@@ -83,7 +83,7 @@ namespace algebra::detail::domain {
                         break;
                     case ArgDomain::CosNonZero: {
                         for (const auto& a : e.args) {
-                            std::vector<std::unique_ptr<Expr>> args;
+                            std::vector<UExpr> args;
                             args.push_back(a->clone());
                             info.guards.emplace_back(
                                 GuardKind::NonZero,

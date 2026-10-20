@@ -19,32 +19,32 @@ namespace detail {
 namespace derivative {
 
 [[nodiscard]] inline auto apply_outer_derivative(std::string_view name,
-                                                 std::unique_ptr<Expr> inner_copy)
-    -> std::optional<std::unique_ptr<Expr>> {
+                                                 UExpr inner_copy)
+    -> std::optional<UExpr> {
     using E = Expr;
-    std::unique_ptr<E> outer_deriv;
+    UExpr outer_deriv;
     if (name == "sin") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::apply("cos", std::move(a));
     } else if (name == "cos") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::neg(E::apply("sin", std::move(a)));
     } else if (name == "exp") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::apply("exp", std::move(a));
     } else if (name == "log") {
         outer_deriv = E::div(E::number_int(1), std::move(inner_copy));
     } else if (name == "sqrt") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         auto s = E::apply("sqrt", std::move(a));
         auto two_s = E::mul(E::number_int(2), std::move(s));
         outer_deriv = E::div(E::number_int(1), std::move(two_s));
     } else if (name == "tan") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         auto c = E::apply("cos", std::move(a));
         auto c2 = E::pow(std::move(c), E::number_int(2));
@@ -52,7 +52,7 @@ namespace derivative {
     } else if (name == "asin" || name == "acos") {
         auto u2 = E::pow(inner_copy->clone(), E::number_int(2));
         auto one_minus_u2 = E::sub(E::number_int(1), std::move(u2));
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(one_minus_u2));
         outer_deriv = E::div(E::number_int(1), E::apply("sqrt", std::move(a)));
         if (name == "acos")
@@ -62,21 +62,21 @@ namespace derivative {
         auto one_plus_u2 = E::add(E::number_int(1), std::move(u2));
         outer_deriv = E::div(E::number_int(1), std::move(one_plus_u2));
     } else if (name == "sinh") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::apply("cosh", std::move(a));
     } else if (name == "cosh") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::apply("sinh", std::move(a));
     } else if (name == "tanh") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         auto c = E::apply("cosh", std::move(a));
         auto c2 = E::pow(std::move(c), E::number_int(2));
         outer_deriv = E::div(E::number_int(1), std::move(c2));
     } else if (name == "abs") {
-        std::vector<std::unique_ptr<E>> a;
+        std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::apply("sign", std::move(a));
     } else if (name == "floor" || name == "ceil") {

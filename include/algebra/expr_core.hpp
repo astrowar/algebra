@@ -10,6 +10,7 @@
 
 #include <algebra/numeric.hpp>
 
+#include <memory>
 #include <sstream>
 #include <string_view>
 
@@ -25,6 +26,11 @@ namespace algebra {
 }
 
 class Expr;
+
+// Every Expr is heap-owned by exactly one parent node, so this handle appears
+// in nearly every signature in the library. unique_ptr<T> instantiates with T
+// incomplete, so the alias is usable anywhere Expr is merely declared.
+using UExpr = std::unique_ptr<Expr>;
 
 // Implemented in <algebra/expr_eval.hpp> / <algebra/expr_print.hpp>, which
 // are pulled in at the bottom of <algebra/expr.hpp> (after Expr is complete).

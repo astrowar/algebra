@@ -21,13 +21,13 @@ namespace detail {
 namespace parser {
 
 // Parse one primary token (see the grammar in <algebra/parser.hpp>).
-[[nodiscard]] inline auto parse_primary(Parser& p) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto parse_primary(Parser& p) -> UExpr {
         p.skip_space();
         if (p.eof()) throw std::runtime_error{"unexpected end of input"};
 
         char c = p.peek();
 
-        std::unique_ptr<Expr> result;
+        UExpr result;
         bool name_token = false;   // the name branch runs its own factorial check
 
         if (c == '(') {
@@ -53,7 +53,7 @@ namespace parser {
             p.skip_space();
             if (p.peek() == '(' && p.variables.find(name) == p.variables.end()) {
                 ++p.pos;
-                std::vector<std::unique_ptr<Expr>> a;
+                std::vector<UExpr> a;
                 a.push_back(p.expr());
                 p.skip_space();
                 while (p.peek() == ',') {
@@ -69,7 +69,7 @@ namespace parser {
                 result = Expr::variable(std::move(name));
             }
             if (fact) {
-                std::vector<std::unique_ptr<Expr>> a;
+                std::vector<UExpr> a;
                 a.push_back(std::move(result));
                 result = Expr::apply("fact", std::move(a));
             }
@@ -131,7 +131,7 @@ namespace parser {
         // (e.g. the '!' of '!=') look adjacent.
         if (!name_token && p.peek() == '!') {
             ++p.pos;
-            std::vector<std::unique_ptr<Expr>> a;
+            std::vector<UExpr> a;
             a.push_back(std::move(result));
             result = Expr::apply("fact", std::move(a));
         }

@@ -120,10 +120,10 @@ inline auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
 
 // Divide univariate polynomial `a` by `b` (both in `var`).
 // Returns (quotient, remainder) as Expr trees.
-[[nodiscard]] inline auto polynomial_divide(std::unique_ptr<Expr> a,
-                                             std::unique_ptr<Expr> b,
+[[nodiscard]] inline auto polynomial_divide(UExpr a,
+                                             UExpr b,
                                              std::string_view var)
-    -> std::pair<std::unique_ptr<Expr>, std::unique_ptr<Expr>> {
+    -> std::pair<UExpr, UExpr> {
     (void)var;
     auto ea = expand(std::move(a));
     auto eb = expand(std::move(b));
@@ -140,10 +140,10 @@ inline auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
 }
 
 // GCD of two univariate polynomials (monic normalization).
-[[nodiscard]] inline auto polynomial_gcd(std::unique_ptr<Expr> a,
-                                          std::unique_ptr<Expr> b,
+[[nodiscard]] inline auto polynomial_gcd(UExpr a,
+                                          UExpr b,
                                           std::string_view var)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     (void)var;
     auto ea = expand(std::move(a));
     auto eb = expand(std::move(b));
@@ -155,10 +155,10 @@ inline auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
 }
 
 // Remainder of polynomial `a` divided by `b`.
-[[nodiscard]] inline auto polynomial_remainder(std::unique_ptr<Expr> a,
-                                                 std::unique_ptr<Expr> b,
+[[nodiscard]] inline auto polynomial_remainder(UExpr a,
+                                                 UExpr b,
                                                  std::string_view var)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     auto [q, r] = polynomial_divide(std::move(a), std::move(b), var);
     (void)q;
     return std::move(r);

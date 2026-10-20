@@ -29,19 +29,19 @@ namespace condition {
 }
 
 // Negate a condition structurally (may leave Not nodes — see to_nnf).
-[[nodiscard]] inline auto negate(std::unique_ptr<Condition> c)
-    -> std::unique_ptr<Condition> {
+[[nodiscard]] inline auto negate(UCond c)
+    -> UCond {
     switch (c->op) {
         case Condition::Op::True:  return Condition::false_c();
         case Condition::Op::False: return Condition::true_c();
         case Condition::Op::Not:   return std::move(c->sub);
         case Condition::Op::And: {
-            std::vector<std::unique_ptr<Condition>> neg;
+            std::vector<UCond> neg;
             for (auto& ch : c->children) neg.push_back(negate(std::move(ch)));
             return Condition::connective(Condition::Op::Or, std::move(neg));
         }
         case Condition::Op::Or: {
-            std::vector<std::unique_ptr<Condition>> neg;
+            std::vector<UCond> neg;
             for (auto& ch : c->children) neg.push_back(negate(std::move(ch)));
             return Condition::connective(Condition::Op::And, std::move(neg));
         }
@@ -56,7 +56,7 @@ namespace condition {
 [[nodiscard]] inline auto eval_atom(const Condition& c,
                                     const std::map<std::string, std::int64_t>& val)
     -> bool {
-    auto bind = [&](std::unique_ptr<Expr> e) -> NumValue {
+    auto bind = [&](UExpr e) -> NumValue {
         for (const auto& v : e->free_variables()) {
             auto it = val.find(v);
             if (it == val.end()) throw std::runtime_error{"eval_atom: unbound '" + v + "'"};
@@ -102,8 +102,8 @@ inline constexpr int prec_atom = 3;
 
 // ── NNF ───────────────────────────────────────────────────────────────────────
 
-[[nodiscard]] inline auto to_nnf(std::unique_ptr<Condition> c)
-    -> std::unique_ptr<Condition> {
+[[nodiscard]] inline auto to_nnf(UCond c)
+    -> UCond {
     switch (c->op) {
         case Condition::Op::True:
         case Condition::Op::False:
@@ -118,7 +118,7 @@ inline constexpr int prec_atom = 3;
             return detail::condition::negate(to_nnf(std::move(c->sub)));
         case Condition::Op::And:
         case Condition::Op::Or: {
-            std::vector<std::unique_ptr<Condition>> out;
+            std::vector<UCond> out;
             for (auto& ch : c->children)
                 out.push_back(to_nnf(std::move(ch)));
             return Condition::connective(c->op, std::move(out));

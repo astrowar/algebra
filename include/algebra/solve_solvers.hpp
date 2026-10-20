@@ -24,7 +24,7 @@ namespace detail {
 namespace solve {
 
 // Helper: check if all coefficients are simple Number leaves.
-[[nodiscard]] inline auto all_numeric(const std::vector<std::unique_ptr<Expr>>& coeffs) -> bool {
+[[nodiscard]] inline auto all_numeric(const std::vector<UExpr>& coeffs) -> bool {
     for (const auto& c : coeffs)
         if (c->op != Expr::Op::Number) return false;
     return true;
@@ -32,7 +32,7 @@ namespace solve {
 
 // ── Linear: a*x + b = 0 → x = -b/a ───────────────────────────────────────────
 
-inline auto solve_linear(std::unique_ptr<Expr> a, std::unique_ptr<Expr> b)
+inline auto solve_linear(UExpr a, UExpr b)
     -> SolveResult {
     auto x = algebra::simplify(Expr::div(Expr::neg(std::move(b)), std::move(a)));
     SolveResult r;
@@ -49,8 +49,8 @@ inline auto solve_linear(std::unique_ptr<Expr> a, std::unique_ptr<Expr> b)
 inline auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult;
 
 // Symbolic version: works with Expr coefficients.
-inline auto solve_quadratic(std::unique_ptr<Expr> a, std::unique_ptr<Expr> b,
-                             std::unique_ptr<Expr> c) -> SolveResult {
+inline auto solve_quadratic(UExpr a, UExpr b,
+                             UExpr c) -> SolveResult {
     // Numeric fast-path: all coefficients are simple Number leaves.
     if (a->op == Expr::Op::Number && b->op == Expr::Op::Number
         && c->op == Expr::Op::Number) {
@@ -66,7 +66,7 @@ inline auto solve_quadratic(std::unique_ptr<Expr> a, std::unique_ptr<Expr> b,
     auto ac = Expr::mul(std::move(a_clone), std::move(c_clone));
     auto four_ac = Expr::mul(Expr::number_int(4), std::move(ac));
     auto disc = Expr::sub(std::move(b_sq), std::move(four_ac));
-    std::vector<std::unique_ptr<Expr>> sqrt_args;
+    std::vector<UExpr> sqrt_args;
     sqrt_args.push_back(std::move(disc));
     auto sqrt_disc = Expr::apply("sqrt", std::move(sqrt_args));
 
@@ -171,7 +171,7 @@ inline auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> Solve
 
 // ── Higher degree: rational root theorem + synthetic division ─────────────────
 
-inline auto solve_higher(std::vector<std::unique_ptr<Expr>> coeffs) -> SolveResult {
+inline auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     // Symbolic coefficients → not supported for degree ≥ 3.
     if (!all_numeric(coeffs)) {
         SolveResult r;

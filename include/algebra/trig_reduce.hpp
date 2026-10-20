@@ -54,7 +54,7 @@ inline auto is_sq(const Expr& f, const Expr** base) -> bool {
 
 // Build 2·u, folding a numeric prefix: 2·(k·w) → (2k)·w — so the table's
 // sin(2u) target prints sin(6x) for u = 3x (TR-02), not sin(2 * (3x)).
-inline auto two_of(const Expr& u) -> std::unique_ptr<Expr> {
+inline auto two_of(const Expr& u) -> UExpr {
     using E = Expr;
     if (u.op == E::Op::Mul && u.lhs && u.rhs) {
         if (u.lhs->op == E::Op::Number)
@@ -68,7 +68,7 @@ inline auto two_of(const Expr& u) -> std::unique_ptr<Expr> {
 }
 
 // (6) 2·tan(u) / (1 + tan(u)²) → sin(2u)          (TR-01, TR-02, TR-09)
-inline auto reduce_tan_double(std::unique_ptr<Expr>& n) -> bool {
+inline auto reduce_tan_double(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Div || !n->lhs || !n->rhs) return false;
     std::vector<const E*> numf;
@@ -106,14 +106,14 @@ inline auto reduce_tan_double(std::unique_ptr<Expr>& n) -> bool {
     }
     if (!one || !v) return false;
     if (!structurally_equal(*u, *v)) return false;
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(two_of(*u));
     n = E::apply("sin", std::move(a));
     return true;
 }
 
 // (5) 1 / (1 + tan(u)²) → cos(u)²                      (TR-07)
-inline auto reduce_pyth_den(std::unique_ptr<Expr>& n) -> bool {
+inline auto reduce_pyth_den(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Div || !n->lhs || !n->rhs) return false;
     if (!is_number(*n->lhs, 1) || n->rhs->op != E::Op::Add) return false;
@@ -135,14 +135,14 @@ inline auto reduce_pyth_den(std::unique_ptr<Expr>& n) -> bool {
         return false;
     }
     if (!one || !v) return false;
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(v->clone());
     n = E::pow(E::apply("cos", std::move(a)), E::number(NumValue{std::int64_t{2}}));
     return true;
 }
 
 // (7) tan(u)·cos(u) → sin(u)                             (TR-06)
-inline auto reduce_tan_cancel(std::unique_ptr<Expr>& n) -> bool {
+inline auto reduce_tan_cancel(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Mul) return false;
     std::vector<const E*> factors;
@@ -158,14 +158,14 @@ inline auto reduce_tan_cancel(std::unique_ptr<Expr>& n) -> bool {
         return false;
     }
     if (!u || !v || !structurally_equal(*u, *v)) return false;
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(u->clone());
     n = E::apply("sin", std::move(a));
     return true;
 }
 
 // (1) sin(u)² + cos(u)² → 1                               (TR-03)
-inline auto reduce_pyth_add(std::unique_ptr<Expr>& n) -> bool {
+inline auto reduce_pyth_add(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Add) return false;
     std::vector<const E*> factors;
@@ -190,7 +190,7 @@ inline auto reduce_pyth_add(std::unique_ptr<Expr>& n) -> bool {
 
 // (2)/(3) 2·sin(u)·cos(u) → sin(2u);  sin(u)·cos(u) → sin(2u)/2
 //                                                (TR-04, TR-05)
-inline auto reduce_das_mul(std::unique_ptr<Expr>& n) -> bool {
+inline auto reduce_das_mul(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Mul) return false;
     std::vector<const E*> factors;
@@ -208,7 +208,7 @@ inline auto reduce_das_mul(std::unique_ptr<Expr>& n) -> bool {
         return false;
     }
     if (!u || !v || !structurally_equal(*u, *v)) return false;
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(two_of(*u));
     auto das = E::apply("sin", std::move(a));
     if (has_two) {
@@ -220,7 +220,7 @@ inline auto reduce_das_mul(std::unique_ptr<Expr>& n) -> bool {
 }
 
 // (4) cos(u)² − sin(u)² → cos(2u);  sin(u)² − cos(u)² → −cos(2u)   (TR-10)
-inline auto reduce_dad_sub(std::unique_ptr<Expr>& n) -> bool {
+inline auto reduce_dad_sub(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Sub || !n->lhs || !n->rhs) return false;
     auto match_sq = [](const E& f, const char* name, const E** out) -> bool {
@@ -242,7 +242,7 @@ inline auto reduce_dad_sub(std::unique_ptr<Expr>& n) -> bool {
         if (!match_sq(*n->rhs, "cos", &v)) return false;
     }
     if (!structurally_equal(*u, *v)) return false;
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(two_of(*u));
     auto das = E::apply("cos", std::move(a));
     n = lhs_cos ? std::move(das) : E::neg(std::move(das));
@@ -255,10 +255,10 @@ namespace algebra {
 
 // One bottom-up pass of the fixed table (trig.hpp). Outputs never re-match
 // a table rule, so a single pass is a fixed point of the table.
-[[nodiscard]] inline auto trig_reduce(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto trig_reduce(UExpr e) -> UExpr {
     namespace T = detail::trig_rewrite;
-    std::function<void(std::unique_ptr<Expr>&)> rec =
-        [&](std::unique_ptr<Expr>& n) {
+    std::function<void(UExpr&)> rec =
+        [&](UExpr& n) {
             if (n->lhs) rec(n->lhs);
             if (n->rhs) rec(n->rhs);
             for (auto& a : n->args) rec(a);

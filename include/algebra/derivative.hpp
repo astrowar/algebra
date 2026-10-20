@@ -36,11 +36,11 @@ namespace algebra {
 //   floor(f), ceil(f)     → not differentiable (throw for non-constant)
 //   pi, e                 → 0  (reserved mathematical constants)
 
-[[nodiscard]] inline auto derivative(std::unique_ptr<Expr> e, std::string_view var)
-    -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto derivative(UExpr e, std::string_view var)
+    -> UExpr {
     using E = Expr;
 
-    auto rec = [&](auto&& self, std::unique_ptr<E> node) -> std::unique_ptr<E> {
+    auto rec = [&](auto&& self, UExpr node) -> UExpr {
         switch (node->op) {
             case E::Op::Number:
                 return E::number_int(0);
@@ -96,7 +96,7 @@ namespace algebra {
                     const auto& n = node->rhs->num;
                     auto f_for_pow = node->lhs->clone();
                     auto fp = self(self, std::move(node->lhs));
-                    std::unique_ptr<E> pow_part;
+                    UExpr pow_part;
                     if (n == NumValue{std::int64_t{1}}) {
                         pow_part = E::number_int(1);
                     } else {
@@ -117,7 +117,7 @@ namespace algebra {
                 auto gp = self(self, std::move(node->rhs));
 
                 // g' * log(f)
-                std::vector<std::unique_ptr<E>> log_args;
+                std::vector<UExpr> log_args;
                 log_args.push_back(std::move(f_for_log));
                 auto log_f = E::apply("log", std::move(log_args));
                 auto term1 = E::mul(std::move(gp), std::move(log_f));

@@ -23,8 +23,8 @@ namespace parser {
 
 struct Parser;   // defined in <algebra/parser.hpp>, complete at this include point
 
-[[nodiscard]] inline auto parse_boolean(Parser& p) -> std::unique_ptr<Condition>;
-[[nodiscard]] inline auto parse_comparison(Parser& p) -> std::unique_ptr<Condition>;
+[[nodiscard]] inline auto parse_boolean(Parser& p) -> UCond;
+[[nodiscard]] inline auto parse_comparison(Parser& p) -> UCond;
 
 // Consume a comparison operator at the cursor, advancing p.pos past it
 // (two-character operators are matched first, so '==' beats a lone '<'/'>').
@@ -58,7 +58,7 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 // nested boolean and is returned as-is. Otherwise the cursor is rewound
 // and the arithmetic primary handles the '(' group as usual (its expr then
 // continues into the comparison operator that follows).
-[[nodiscard]] inline auto parse_comparison(Parser& p) -> std::unique_ptr<Condition> {
+[[nodiscard]] inline auto parse_comparison(Parser& p) -> UCond {
     p.skip_space();
     if (!p.eof() && p.peek() == '!') {
         ++p.pos;
@@ -101,17 +101,17 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 // consumes. The children vector is built by hand — a vector of unique_ptrs
 // cannot be list-initialized (move-only elements).
 [[nodiscard]] inline auto combine(Condition::Op k,
-                                  std::unique_ptr<Condition> a,
-                                  std::unique_ptr<Condition> b)
-    -> std::unique_ptr<Condition> {
-    std::vector<std::unique_ptr<Condition>> cs;
+                                  UCond a,
+                                  UCond b)
+    -> UCond {
+    std::vector<UCond> cs;
     cs.push_back(std::move(a));
     cs.push_back(std::move(b));
     return Condition::connective(k, std::move(cs));
 }
 
 // and = comparison ('&&' comparison)*
-[[nodiscard]] inline auto parse_and(Parser& p) -> std::unique_ptr<Condition> {
+[[nodiscard]] inline auto parse_and(Parser& p) -> UCond {
     auto left = parse_comparison(p);
     while (true) {
         p.skip_space();
@@ -126,7 +126,7 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 }
 
 // boolean = and ('||' and)* — flattened the same way.
-[[nodiscard]] inline auto parse_boolean(Parser& p) -> std::unique_ptr<Condition> {
+[[nodiscard]] inline auto parse_boolean(Parser& p) -> UCond {
     auto left = parse_and(p);
     while (true) {
         p.skip_space();
@@ -154,7 +154,7 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 //   "True", "False"      → boolean constants
 [[nodiscard]] inline auto parse_condition(std::string_view s,
                                          std::set<std::string> variables = default_variable_names())
-    -> std::unique_ptr<Condition> {
+    -> UCond {
     detail::parser::Parser p{s, std::move(variables)};
     auto result = detail::parser::parse_boolean(p);
     p.skip_space();

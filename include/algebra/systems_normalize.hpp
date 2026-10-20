@@ -41,14 +41,14 @@ namespace systems {
 // original Expr trees (owned); the polynomial view is derived on demand.
 struct Atom {
     Condition::Op cmp = Condition::Op::Eq;
-    std::unique_ptr<Expr> lhs;
-    std::unique_ptr<Expr> rhs;
+    UExpr lhs;
+    UExpr rhs;
     std::vector<std::string> vars;   // sorted free variables
 
     [[nodiscard]] auto is_equation() const -> bool { return cmp == Condition::Op::Eq; }
 
     // P = lhs - rhs (fresh tree).
-    [[nodiscard]] auto side() const -> std::unique_ptr<Expr> {
+    [[nodiscard]] auto side() const -> UExpr {
         return Expr::sub(lhs->clone(), rhs->clone());
     }
 
@@ -195,7 +195,7 @@ struct Adder {
     }
 };
 
-inline auto build_plan(std::unique_ptr<Condition> cond,
+inline auto build_plan(UCond cond,
                        const std::vector<std::string>& vars) -> Plan {
     Plan plan;
     auto nnf = to_nnf(std::move(cond));

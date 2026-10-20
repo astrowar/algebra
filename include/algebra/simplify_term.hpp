@@ -41,7 +41,7 @@ namespace simplify {
 
 // A single term in a flattened sum.
 struct Term {
-    std::unique_ptr<Expr> expr;
+    UExpr expr;
 };
 
 // ── Term analysis ─────────────────────────────────────────────────────────────

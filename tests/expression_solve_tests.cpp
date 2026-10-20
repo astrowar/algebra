@@ -208,7 +208,7 @@ auto run_solve() -> void {
         std::vector<std::string> vars;
         vars.push_back("x");
         vars.push_back("y");
-        std::vector<std::unique_ptr<Expr>> equations;
+        std::vector<UExpr> equations;
         equations.push_back(std::move(eq1));
         equations.push_back(std::move(eq2));
         auto result = solve_system(std::move(equations), vars);
@@ -228,7 +228,7 @@ auto run_solve() -> void {
         std::vector<std::string> vars;
         vars.push_back("x");
         vars.push_back("y");
-        std::vector<std::unique_ptr<Expr>> equations;
+        std::vector<UExpr> equations;
         equations.push_back(std::move(eq1));
         equations.push_back(std::move(eq2));
         auto result = solve_system(std::move(equations), vars);

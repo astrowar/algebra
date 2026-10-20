@@ -36,7 +36,7 @@ namespace algebra::detail::domain {
 
 // The exact (Int/Rational-leaf) view of e, or nullopt when e contains a
 // Real leaf. When e is exact, the result is structurally identical to e.
-[[nodiscard]] inline auto to_exact(const Expr& e) -> std::optional<std::unique_ptr<Expr>> {
+[[nodiscard]] inline auto to_exact(const Expr& e) -> std::optional<UExpr> {
     if (has_real_leaf(e)) return std::nullopt;
     return e.clone();
 }

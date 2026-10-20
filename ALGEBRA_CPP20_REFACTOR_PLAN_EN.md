@@ -53,7 +53,7 @@ The library already exposes parsing, expression trees, integer/rational/real num
 
 ### P01 — Mutable, move-only expression tree (critical / structural)
 
-**Evidence:** The documented `Expr` exposes public `num`, `name`, `op`, `lhs`, `rhs`, and `args`; uses `unique_ptr<Expr>` and `clone()`; `Add` and `Mul` are binary; `Apply` supports argument vectors.
+**Evidence:** The documented `Expr` exposes public `num`, `name`, `op`, `lhs`, `rhs`, and `args`; uses `UExpr` (`std::unique_ptr<Expr>`) and `clone()`; `Add` and `Mul` are binary; `Apply` supports argument vectors.
 
 **Problems:** Repeated subtrees are cloned; clients must use `std::move`; clients can mutate invariants or construct invalid nodes (e.g., `Pow` with no right operand); deep binary chains complicate normalization and matching.
 

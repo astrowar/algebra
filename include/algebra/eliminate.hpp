@@ -37,7 +37,7 @@ namespace algebra {
 // ── Result ──────────────────────────────────────────────────────────────────
 
 struct EliminateResult {
-    std::unique_ptr<Condition> condition;
+    UCond condition;
     bool complete = true;
     std::string method;
 };
@@ -97,8 +97,8 @@ namespace eliminate {
 
 // Split E into (coeff * var + rest). Returns nullopt if var doesn't appear.
 struct LinearSplit {
-    std::unique_ptr<Expr> coeff;
-    std::unique_ptr<Expr> rest;
+    UExpr coeff;
+    UExpr rest;
 };
 
 [[nodiscard]] inline auto split_linear(const Expr& e, std::string_view var)
@@ -122,8 +122,8 @@ struct LinearSplit {
         if (node.op == E::Op::Add) {
             auto a = go(*node.lhs);
             auto b = go(*node.rhs);
-            auto merge = [](std::unique_ptr<E> x, std::unique_ptr<E> y)
-                -> std::unique_ptr<E> {
+            auto merge = [](UExpr x, UExpr y)
+                -> UExpr {
                 if (!x) return y;
                 if (!y) return x;
                 return E::add(std::move(x), std::move(y));
@@ -136,8 +136,8 @@ struct LinearSplit {
             auto b = go(*node.rhs);
             if (b.coeff) b.coeff = E::neg(std::move(b.coeff));
             if (b.rest)  b.rest  = E::neg(std::move(b.rest));
-            auto merge = [](std::unique_ptr<E> x, std::unique_ptr<E> y)
-                -> std::unique_ptr<E> {
+            auto merge = [](UExpr x, UExpr y)
+                -> UExpr {
                 if (!x) return y;
                 if (!y) return x;
                 return E::add(std::move(x), std::move(y));
@@ -172,7 +172,7 @@ struct LinearSplit {
 }
 
 // Equation side: lhs - rhs for an Eq atom.
-[[nodiscard]] inline auto equation_side(const Condition& c) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto equation_side(const Condition& c) -> UExpr {
     return Expr::sub(c.lhs->clone(), c.rhs->clone());
 }
 
@@ -180,7 +180,7 @@ struct LinearSplit {
 // Returns false (and leaves `out` empty) if the condition contains
 // non-equation atoms that cannot be expressed as polynomial sides.
 [[nodiscard]] inline auto to_equation_list(const Condition& c,
-                                            std::vector<std::unique_ptr<Expr>>& out)
+                                            std::vector<UExpr>& out)
     -> bool {
     if (c.op == Condition::Op::True) return true;  // out stays empty
     if (c.op == Condition::Op::False) {
@@ -201,10 +201,10 @@ struct LinearSplit {
 }
 
 // Rebuild a Condition from equation sides.
-[[nodiscard]] inline auto from_equation_list(std::vector<std::unique_ptr<Expr>>& eqs)
-    -> std::unique_ptr<Condition> {
+[[nodiscard]] inline auto from_equation_list(std::vector<UExpr>& eqs)
+    -> UCond {
     if (eqs.empty()) return Condition::true_c();
-    std::vector<std::unique_ptr<Condition>> atoms;
+    std::vector<UCond> atoms;
     for (auto& e : eqs) {
         if (e->is_zero()) continue;
         if (e->op == Expr::Op::Number && !e->is_zero())
@@ -218,9 +218,9 @@ struct LinearSplit {
 
 // Eliminate one variable from a list of equation sides (moved in/out).
 [[nodiscard]] inline auto eliminate_one(
-    std::vector<std::unique_ptr<Expr>> eqs,
+    std::vector<UExpr> eqs,
     std::string_view var)
-    -> std::vector<std::unique_ptr<Expr>> {
+    -> std::vector<UExpr> {
 
     // Try linear isolation.
     int lin_idx = -1;
@@ -239,7 +239,7 @@ struct LinearSplit {
         // var = -rest / coeff
         auto isolation = Expr::div(Expr::neg(std::move(rest)), std::move(coeff));
 
-        std::vector<std::unique_ptr<Expr>> survivors;
+        std::vector<UExpr> survivors;
         for (int i = 0; i < static_cast<int>(eqs.size()); ++i) {
             if (i == lin_idx) continue;
             if (eqs[i]->is_zero()) continue;
@@ -259,14 +259,14 @@ struct LinearSplit {
 
     // Try quadratic combination (both at degree 2 in var).
     struct QInfo {
-        std::unique_ptr<Expr> lead, mid, c;
+        UExpr lead, mid, c;
         int degree = 0;
     };
     std::vector<QInfo> infos;
     for (auto& eq : eqs) {
         if (eq->is_zero()) { infos.push_back({}); continue; }
         QInfo q;
-        std::map<std::string, std::unique_ptr<Expr>> terms;
+        std::map<std::string, UExpr> terms;
         std::function<void(const Expr&)> collect = [&](const Expr& node) {
             if (node.op == Expr::Op::Add) {
                 collect(*node.lhs); collect(*node.rhs); return;
@@ -302,14 +302,14 @@ struct LinearSplit {
         auto& B = infos[q2];
         // Result: (A.lead * B.mid - B.lead * A.mid) * v
         //        + (A.lead * B.c - B.lead * A.c)
-        auto mul_or_null = [](const std::unique_ptr<Expr>& a,
-                              const std::unique_ptr<Expr>& b)
-            -> std::unique_ptr<Expr> {
+        auto mul_or_null = [](const UExpr& a,
+                              const UExpr& b)
+            -> UExpr {
             if (!a || !b) return nullptr;
             return Expr::mul(a->clone(), b->clone());
         };
-        auto sub_expr = [](std::unique_ptr<Expr> a, std::unique_ptr<Expr> b)
-            -> std::unique_ptr<Expr> {
+        auto sub_expr = [](UExpr a, UExpr b)
+            -> UExpr {
             if (!a) return b ? Expr::neg(std::move(b)) : nullptr;
             if (!b) return std::move(a);
             return Expr::sub(std::move(a), std::move(b));
@@ -324,7 +324,7 @@ struct LinearSplit {
         auto con = sub_expr(std::move(con_a), std::move(con_b));
 
         auto v = Expr::variable(var);
-        std::unique_ptr<Expr> result;
+        UExpr result;
         if (lin && con)
             result = Expr::add(Expr::mul(std::move(lin), std::move(v)), std::move(con));
         else if (lin)
@@ -335,7 +335,7 @@ struct LinearSplit {
             result = Expr::number_int(0);
 
         auto s = algebra::simplify(std::move(result));
-        std::vector<std::unique_ptr<Expr>> survivors;
+        std::vector<UExpr> survivors;
         if (!s->is_zero()) survivors.push_back(std::move(s));
         // Keep any non-quadratic equations (linear, constant) untouched.
         for (int i = 0; i < static_cast<int>(eqs.size()); ++i) {
@@ -351,12 +351,12 @@ struct LinearSplit {
 
 // Recursive driver.
 [[nodiscard]] inline auto eliminate_inner(
-    std::unique_ptr<Condition> system,
+    UCond system,
     std::vector<std::string> vars)
     -> EliminateResult {
 
     if (system->op == Condition::Op::Or) {
-        std::vector<std::unique_ptr<Condition>> results;
+        std::vector<UCond> results;
         for (auto& ch : system->children) {
             auto sub = eliminate_inner(ch->clone(), vars);
             results.push_back(std::move(sub.condition));
@@ -365,7 +365,7 @@ struct LinearSplit {
                 true, "disjunction"};
     }
 
-    std::vector<std::unique_ptr<Expr>> eqs;
+    std::vector<UExpr> eqs;
     if (!to_equation_list(*system, eqs))
         return {std::move(system), false, "unsupported"};
 
@@ -387,7 +387,7 @@ struct LinearSplit {
 
 // ── Public entry point ───────────────────────────────────────────────────────
 
-[[nodiscard]] inline auto eliminate(std::unique_ptr<Condition> system,
+[[nodiscard]] inline auto eliminate(UCond system,
                                      std::vector<std::string> vars)
     -> EliminateResult {
     return detail::eliminate::eliminate_inner(std::move(system), std::move(vars));

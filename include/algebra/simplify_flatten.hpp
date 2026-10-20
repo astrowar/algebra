@@ -14,7 +14,7 @@ namespace simplify {
 // ── Flattening ────────────────────────────────────────────────────────────────
 
 // Flatten an Add/Sub/Neg tree into a flat list of signed terms.
-inline void flatten_add(std::unique_ptr<Expr> node, std::vector<Term>& out) {
+inline void flatten_add(UExpr node, std::vector<Term>& out) {
     using E = Expr;
     if (node->op == E::Op::Add) {
         flatten_add(std::move(node->lhs), out);

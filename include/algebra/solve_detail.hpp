@@ -25,7 +25,7 @@ enum class SolveStatus { Finite, All, None, Partial, Unknown };
 
 struct SolveResult {
     SolveStatus                        status = SolveStatus::Unknown;
-    std::vector<std::unique_ptr<Expr>> expr_roots;  // symbolic roots (Phase E)
+    std::vector<UExpr> expr_roots;  // symbolic roots (Phase E)
     std::vector<std::string> roots;                 // legacy string roots
     std::string method;
 
@@ -41,7 +41,7 @@ namespace solve {
 
 // Extract the bound sub-expression as a cloned Expr (symbolic coefficient).
 [[nodiscard]] inline auto binding_as_expr(const Expr& e)
-    -> std::optional<std::unique_ptr<Expr>> {
+    -> std::optional<UExpr> {
     return e.clone();
 }
 
@@ -62,7 +62,7 @@ namespace solve {
 //
 // Handles Mul operands in any order (simplify may reorder them).
 struct TermInfo {
-    std::unique_ptr<Expr> coeff;
+    UExpr coeff;
     int      degree = 0;
 };
 
@@ -223,9 +223,9 @@ inline auto walk_add_tree(const Expr& node, std::string_view var,
 // ── Polynomial coefficient extraction ─────────────────────────────────────────
 
 // Returns [c_0, c_1, ..., c_n] where c_i is the coefficient of x^i as an Expr.
-[[nodiscard]] inline auto polynomial_coefficients(std::unique_ptr<Expr> expr,
+[[nodiscard]] inline auto polynomial_coefficients(UExpr expr,
                                                    std::string_view var)
-    -> std::vector<std::unique_ptr<Expr>> {
+    -> std::vector<UExpr> {
     auto simplified = algebra::simplify(std::move(expr));
 
     std::vector<TermInfo> terms;
@@ -237,7 +237,7 @@ inline auto walk_add_tree(const Expr& node, std::string_view var,
     }
 
     if (terms.empty()) {
-        std::vector<std::unique_ptr<Expr>> result;
+        std::vector<UExpr> result;
         result.push_back(Expr::number_int(0));
         return result;
     }
@@ -245,7 +245,7 @@ inline auto walk_add_tree(const Expr& node, std::string_view var,
     int max_deg = 0;
     for (auto& t : terms) max_deg = std::max(max_deg, t.degree);
 
-    std::vector<std::unique_ptr<Expr>> coeffs;
+    std::vector<UExpr> coeffs;
     coeffs.reserve(max_deg + 1);
     for (int i = 0; i <= max_deg; ++i)
         coeffs.push_back(Expr::number_int(0));
@@ -262,7 +262,7 @@ inline auto walk_add_tree(const Expr& node, std::string_view var,
 // ── Multi-variable linear term classification ─────────────────────────────────
 
 struct LinearTerm {
-    std::unique_ptr<Expr> coeff;
+    UExpr coeff;
     std::string var;  // empty = constant
 };
 
@@ -328,8 +328,8 @@ inline auto walk_linear_add_tree(const Expr& node,
 // ── Linear equation extraction ────────────────────────────────────────────────
 
 struct LinearEq {
-    std::map<std::string, std::unique_ptr<Expr>> coeffs;
-    std::unique_ptr<Expr> constant;
+    std::map<std::string, UExpr> coeffs;
+    UExpr constant;
 };
 
 [[nodiscard]] inline auto extract_linear_eq(const Expr& expr,

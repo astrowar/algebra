@@ -18,12 +18,12 @@
 namespace algebra {
 
 struct SimplifyResult {
-    std::unique_ptr<Expr> value;
+    UExpr value;
     std::vector<DomainGuard> conditions;
     bool changed = false;
 };
 
-[[nodiscard]] inline auto simplify_checked(std::unique_ptr<Expr> e)
+[[nodiscard]] inline auto simplify_checked(UExpr e)
     -> SimplifyResult {
     auto original = e->clone();
     auto result = simplify(std::move(e));

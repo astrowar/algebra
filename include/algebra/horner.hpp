@@ -21,8 +21,8 @@
 
 namespace algebra {
 
-[[nodiscard]] inline auto horner_form(std::unique_ptr<Expr> e, std::string_view var)
-    -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto horner_form(UExpr e, std::string_view var)
+    -> UExpr {
     using NV = NumValue;
     using CoefficientMap = detail::polynomial::CoefficientMap;
     using Monomial = detail::polynomial::Monomial;
@@ -58,7 +58,7 @@ namespace algebra {
     }
 
     // Build nested: start from highest degree.
-    std::unique_ptr<Expr> acc;
+    UExpr acc;
     for (int d = max_deg; d >= 0; --d) {
         auto coeff = detail::polynomial::from_polynomial(by_deg[d]);
         if (!acc) {

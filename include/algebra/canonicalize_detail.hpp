@@ -15,7 +15,7 @@
 namespace algebra {
 
 // Forward declaration: detail::gather (below) calls canonicalize.
-[[nodiscard]] inline auto canonicalize(std::unique_ptr<Expr>) -> std::unique_ptr<Expr>;
+[[nodiscard]] inline auto canonicalize(UExpr) -> UExpr;
 
 namespace detail {
 namespace canonicalize {
@@ -103,8 +103,8 @@ namespace canonicalize {
 // each atomic operand. Only nested Add (resp. Mul) are flattened; any other
 // node (including the *other* commutative operator) is an atomic operand that
 // is canonicalized as a whole and kept.
-inline auto gather(std::unique_ptr<Expr> node, bool is_add,
-                   std::vector<std::unique_ptr<Expr>>& out) -> void {
+inline auto gather(UExpr node, bool is_add,
+                   std::vector<UExpr>& out) -> void {
     using E = Expr;
     const auto target = is_add ? E::Op::Add : E::Op::Mul;
     if (node->op == target) {
@@ -116,8 +116,8 @@ inline auto gather(std::unique_ptr<Expr> node, bool is_add,
 }
 
 // Rebuild a left-associative chain from a non-empty, ordered operand list.
-[[nodiscard]] inline auto build_chain(std::vector<std::unique_ptr<Expr>>& terms,
-                                      bool is_add) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto build_chain(std::vector<UExpr>& terms,
+                                      bool is_add) -> UExpr {
     using E = Expr;
     auto acc = std::move(terms.front());
     for (std::size_t i = 1; i < terms.size(); ++i) {

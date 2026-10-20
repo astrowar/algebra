@@ -11,10 +11,10 @@
 
 namespace algebra {
 
-inline auto expand(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+inline auto expand(UExpr e) -> UExpr {
     using E = Expr;
     using NV = NumValue;
-    auto rec = [&](auto&& self, std::unique_ptr<E> node) -> std::unique_ptr<E> {
+    auto rec = [&](auto&& self, UExpr node) -> UExpr {
         if (node->op == E::Op::Number || node->op == E::Op::Variable)
             return node;
 

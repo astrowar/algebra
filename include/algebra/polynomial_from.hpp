@@ -24,20 +24,20 @@ namespace detail {
 namespace polynomial {
 
 [[nodiscard]] inline auto from_polynomial(const CoefficientMap& m)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     using E = Expr;
     using NV = NumValue;
 
     if (m.empty())
         return E::number(NV{std::int64_t{0}});
 
-    // Collect terms as unique_ptr<Expr>.
-    std::vector<std::unique_ptr<E>> terms;
+    // Collect terms as UExpr.
+    std::vector<UExpr> terms;
     terms.reserve(m.size());
 
     for (auto& [mon, coeff] : m) {
         // Build the variable-part: x^a * y^b * ...
-        std::unique_ptr<E> var_part;
+        UExpr var_part;
         for (const auto& [name, exp] : mon) {
             auto var = E::variable(name);
             auto term = (exp == 1)
@@ -52,7 +52,7 @@ namespace polynomial {
         auto abs_coeff = (coeff < Rational{0}) ? -coeff : coeff;
         bool negative = (coeff < Rational{0});
 
-        std::unique_ptr<E> term;
+        UExpr term;
         if (var_part) {
             // Multiply coefficient into the variable product.
             if (abs_coeff == Rational{1})

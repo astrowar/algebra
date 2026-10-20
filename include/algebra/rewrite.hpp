@@ -58,7 +58,7 @@ struct RewriteRule {
     RewriteCondition condition;    // optional guard: must hold to fire
 
     RewriteRule() = default;
-    RewriteRule(std::string n, std::unique_ptr<Expr> p, std::unique_ptr<Expr> r,
+    RewriteRule(std::string n, UExpr p, UExpr r,
                 std::set<std::string> pv = {},
                 RewriteCondition c = nullptr)
         : name{std::move(n)}, pattern{std::move(*p)}, replacement{std::move(*r)},
@@ -92,9 +92,9 @@ struct RewriteContext {
 // left as-is (a programming error; the result is still well-formed).
 [[nodiscard]] inline auto instantiate(const Expr& replacement,
                                       const MatchResult& bindings)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     using E = Expr;
-    std::function<std::unique_ptr<E>(const E&)> rec = [&](const E& n) {
+    std::function<UExpr(const E&)> rec = [&](const E& n) {
         if (n.op == E::Op::Variable) {
             auto it = bindings.bindings.find(n.name);
             if (it != bindings.bindings.end())
@@ -127,15 +127,14 @@ struct RewriteContext {
 // firings. When either budget is exhausted, the current result is returned
 // as-is — it is a partial reduction, not a normal form. Callers must not
 // claim completeness.
-[[nodiscard]] inline auto apply_rules(std::unique_ptr<Expr> e,
+[[nodiscard]] inline auto apply_rules(UExpr e,
                                        const RuleSet& rule_set,
                                        const RewriteContext& ctx)
-    -> std::pair<std::unique_ptr<Expr>, int> {
-    using E = Expr;
+    -> std::pair<UExpr, int> {
     int total_firings = 0;
 
     // Try all rules at a single node. Returns true if any rule fired.
-    auto try_rule_at = [&](std::unique_ptr<E>& node) -> bool {
+    auto try_rule_at = [&](UExpr& node) -> bool {
         for (const auto& rule : rule_set.rules) {
             if (total_firings >= ctx.max_rule_firings) return false;
             auto m = match(*node, rule.pattern, rule.pattern_vars);
@@ -171,7 +170,7 @@ struct RewriteContext {
     };
 
     // Bottom-up traversal: children first, then try rules at this node.
-    std::function<bool(std::unique_ptr<E>&)> rec = [&](std::unique_ptr<E>& node) -> bool {
+    std::function<bool(UExpr&)> rec = [&](UExpr& node) -> bool {
         bool child_changed = false;
         if (node->lhs) child_changed |= rec(node->lhs);
         if (node->rhs) child_changed |= rec(node->rhs);

@@ -24,12 +24,12 @@
 
 namespace algebra {
 
-inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+inline auto simplify(UExpr e) -> UExpr {
     using E = Expr;
     using NV = NumValue;
 
     // ── Core rewrite (bottom-up, per-operator dispatch) ───────────────────────
-    auto rec = [&](auto&& self, std::unique_ptr<E> node) -> std::unique_ptr<E> {
+    auto rec = [&](auto&& self, UExpr node) -> UExpr {
         if (node->op == E::Op::Number || node->op == E::Op::Variable)
             return node;
 
@@ -69,7 +69,7 @@ inline auto simplify(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
                     // sqrt(u^2) → abs(u)   (SF-09; u^2 ≥ 0, defined everywhere)
                     if (arg->op == E::Op::Pow && arg->rhs->op == E::Op::Number
                         && arg->rhs->num == NV{std::int64_t{2}}) {
-                        std::vector<std::unique_ptr<E>> a;
+                        std::vector<UExpr> a;
                         a.push_back(std::move(arg->lhs));
                         return E::apply("abs", std::move(a));
                     }

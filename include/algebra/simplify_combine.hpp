@@ -22,7 +22,7 @@ namespace simplify {
 // Combine like variables in a product: (ca·x^pa) * (cb·x^pb) → (ca*cb)·x^(pa+pb).
 // Returns the combined node when both factors are like monomials (or a pure
 // coefficient times a monomial), nullopt otherwise.
-inline std::optional<std::unique_ptr<Expr>> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
+inline std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
     using E = Expr;
     // Extract (coeff, var_name, power) from:
     //   Num(n)          → (n, "", 0)
@@ -125,14 +125,14 @@ inline void mul_non_num_parts(const Expr& t, std::vector<const Expr*>& out) {
 
 // Flatten a sum, combine like terms (by key), and rebuild a left-leaning Add
 // tree sorted by degree (descending).
-inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
+inline UExpr combine_add_terms(UExpr node) {
     using E = Expr;
     std::vector<Term> terms;
     flatten_add(std::move(node), terms);
 
     // Extract shape (term without its numeric coefficient) — strips ALL
     // numeric factors from a nested Mul tree.
-    auto shape_of = [](const E& t) -> std::unique_ptr<E> {
+    auto shape_of = [](const E& t) -> UExpr {
         const E* inner = &t;
         if (inner->op == E::Op::Neg)
             inner = inner->lhs.get();
@@ -141,7 +141,7 @@ inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
             mul_non_num_parts(*inner, parts);
             if (parts.empty())
                 return E::number(NumValue{std::int64_t{1}});
-            std::unique_ptr<E> result = parts.front()->clone();
+            UExpr result = parts.front()->clone();
             for (std::size_t i = 1; i < parts.size(); ++i)
                 result = E::mul(std::move(result), parts[i]->clone());
             return result;
@@ -150,7 +150,7 @@ inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
     };
 
     // Group by key: accumulate coefficients.
-    struct Entry { NumValue coeff{}; std::unique_ptr<E> shape; };
+    struct Entry { NumValue coeff{}; UExpr shape; };
     std::vector<Entry> entries;
     std::map<std::string, int> index;
     NumValue constant{};
@@ -208,16 +208,16 @@ inline std::unique_ptr<Expr> combine_add_terms(std::unique_ptr<Expr> node) {
 // (flag false). When the flag is true the caller should run another
 // bottom-up pass on the result so the fresh numerator (and any a/a it
 // creates) gets reduced.
-inline std::pair<std::unique_ptr<Expr>, bool> merge_fractions(std::unique_ptr<Expr> node) {
+inline std::pair<UExpr, bool> merge_fractions(UExpr node) {
     using E = Expr;
     if (node->op != E::Op::Add) return {std::move(node), false};
     std::vector<Term> terms;
     flatten_add(std::move(node), terms);
 
-    struct Acc { std::unique_ptr<E> denom; std::unique_ptr<E> numer; };
+    struct Acc { UExpr denom; UExpr numer; };
     std::vector<Acc> groups;
     std::map<std::string, int> index;
-    std::vector<std::unique_ptr<E>> out;
+    std::vector<UExpr> out;
     bool changed = false;
     for (auto& t : terms) {
         if (t.expr->op == E::Op::Div) {
@@ -240,7 +240,7 @@ inline std::pair<std::unique_ptr<Expr>, bool> merge_fractions(std::unique_ptr<Ex
         out.push_back(E::div(std::move(g.numer), std::move(g.denom)));
     if (out.size() == 1)
         return {std::move(out.front()), changed};
-    std::unique_ptr<E> acc = std::move(out.front());
+    UExpr acc = std::move(out.front());
     for (std::size_t i = 1; i < out.size(); ++i)
         acc = E::add(std::move(acc), std::move(out[i]));
     return {std::move(acc), changed};

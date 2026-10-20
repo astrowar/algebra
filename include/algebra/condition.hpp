@@ -35,18 +35,24 @@
 
 namespace algebra {
 
+class Condition;
+
+// Owned handle for the logical layer, mirroring UExpr for the arithmetic one.
+// Declared before the class so the inline factories below can name it.
+using UCond = std::unique_ptr<Condition>;
+
 class Condition {
 public:
     enum class Op { True, False, Not, And, Or, Eq, Ne, Lt, Le, Gt, Ge };
 
     Op op = Op::True;
     // Atoms (Eq/Ne/Lt/Le/Gt/Ge): the compared Expr trees.
-    std::unique_ptr<Expr> lhs;
-    std::unique_ptr<Expr> rhs;
+    UExpr lhs;
+    UExpr rhs;
     // Not: the negated sub-condition.
-    std::unique_ptr<Condition> sub;
+    UCond sub;
     // And / Or: the disjuncts / conjuncts (2..n).
-    std::vector<std::unique_ptr<Condition>> children;
+    std::vector<UCond> children;
 
     Condition() = default;
     Condition(Condition&&) noexcept = default;
@@ -56,34 +62,34 @@ public:
 
     // ── Factories ──────────────────────────────────────────────────────────
 
-    [[nodiscard]] static auto true_c() -> std::unique_ptr<Condition> {
+    [[nodiscard]] static auto true_c() -> UCond {
         auto c = std::make_unique<Condition>();
         c->op = Op::True;
         return c;
     }
-    [[nodiscard]] static auto false_c() -> std::unique_ptr<Condition> {
+    [[nodiscard]] static auto false_c() -> UCond {
         auto c = std::make_unique<Condition>();
         c->op = Op::False;
         return c;
     }
     // 'not'/'and'/'or' are alternative tokens (keywords) in common compilers,
     // so the negation / connective factories are suffixed like true_c/false_c.
-    [[nodiscard]] static auto not_c(std::unique_ptr<Condition> s) -> std::unique_ptr<Condition> {
+    [[nodiscard]] static auto not_c(UCond s) -> UCond {
         auto c = std::make_unique<Condition>();
         c->op  = Op::Not;
         c->sub = std::move(s);
         return c;
     }
-    [[nodiscard]] static auto and_c(std::unique_ptr<Condition> a,
-                                   std::unique_ptr<Condition> b) -> std::unique_ptr<Condition> {
+    [[nodiscard]] static auto and_c(UCond a,
+                                   UCond b) -> UCond {
         auto c = std::make_unique<Condition>();
         c->op = Op::And;
         c->children.push_back(std::move(a));
         c->children.push_back(std::move(b));
         return c;
     }
-    [[nodiscard]] static auto or_c(std::unique_ptr<Condition> a,
-                                  std::unique_ptr<Condition> b) -> std::unique_ptr<Condition> {
+    [[nodiscard]] static auto or_c(UCond a,
+                                  UCond b) -> UCond {
         auto c = std::make_unique<Condition>();
         c->op = Op::Or;
         c->children.push_back(std::move(a));
@@ -92,8 +98,8 @@ public:
     }
     // Variadic connective; nested same-kind connectives are flattened.
     [[nodiscard]] static auto connective(Op k,
-                                         std::vector<std::unique_ptr<Condition>> cs)
-        -> std::unique_ptr<Condition> {
+                                         std::vector<UCond> cs)
+        -> UCond {
         auto c = std::make_unique<Condition>();
         c->op = k;
         for (auto& child : cs) {
@@ -105,26 +111,26 @@ public:
         return c;
     }
     // Comparison atom: cmp(lhs, rhs).
-    [[nodiscard]] static auto atom(Op cmp, std::unique_ptr<Expr> l,
-                                   std::unique_ptr<Expr> r) -> std::unique_ptr<Condition> {
+    [[nodiscard]] static auto atom(Op cmp, UExpr l,
+                                   UExpr r) -> UCond {
         auto c = std::make_unique<Condition>();
         c->op  = cmp;
         c->lhs = std::move(l);
         c->rhs = std::move(r);
         return c;
     }
-    [[nodiscard]] static auto eq(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        -> std::unique_ptr<Condition> { return atom(Op::Eq, std::move(l), std::move(r)); }
-    [[nodiscard]] static auto ne(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        -> std::unique_ptr<Condition> { return atom(Op::Ne, std::move(l), std::move(r)); }
-    [[nodiscard]] static auto lt(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        -> std::unique_ptr<Condition> { return atom(Op::Lt, std::move(l), std::move(r)); }
-    [[nodiscard]] static auto le(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        -> std::unique_ptr<Condition> { return atom(Op::Le, std::move(l), std::move(r)); }
-    [[nodiscard]] static auto gt(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        -> std::unique_ptr<Condition> { return atom(Op::Gt, std::move(l), std::move(r)); }
-    [[nodiscard]] static auto ge(std::unique_ptr<Expr> l, std::unique_ptr<Expr> r)
-        -> std::unique_ptr<Condition> { return atom(Op::Ge, std::move(l), std::move(r)); }
+    [[nodiscard]] static auto eq(UExpr l, UExpr r)
+        -> UCond { return atom(Op::Eq, std::move(l), std::move(r)); }
+    [[nodiscard]] static auto ne(UExpr l, UExpr r)
+        -> UCond { return atom(Op::Ne, std::move(l), std::move(r)); }
+    [[nodiscard]] static auto lt(UExpr l, UExpr r)
+        -> UCond { return atom(Op::Lt, std::move(l), std::move(r)); }
+    [[nodiscard]] static auto le(UExpr l, UExpr r)
+        -> UCond { return atom(Op::Le, std::move(l), std::move(r)); }
+    [[nodiscard]] static auto gt(UExpr l, UExpr r)
+        -> UCond { return atom(Op::Gt, std::move(l), std::move(r)); }
+    [[nodiscard]] static auto ge(UExpr l, UExpr r)
+        -> UCond { return atom(Op::Ge, std::move(l), std::move(r)); }
 
     // ── Structural helpers ─────────────────────────────────────────────────
 
@@ -136,7 +142,7 @@ public:
         }
     }
 
-    [[nodiscard]] auto clone() const -> std::unique_ptr<Condition> {
+    [[nodiscard]] auto clone() const -> UCond {
         auto c = std::make_unique<Condition>();
         c->op = op;
         if (lhs) c->lhs = lhs->clone();
@@ -179,8 +185,8 @@ public:
 // Normalize to negation normal form: Not pushed to the atoms (De Morgan,
 // double-negation elimination, atom flipping Eq<->Ne, Lt<->Ge, Le<->Gt).
 // Idempotent; the result contains no Not node.
-[[nodiscard]] inline auto to_nnf(std::unique_ptr<Condition> c)
-    -> std::unique_ptr<Condition>;
+[[nodiscard]] inline auto to_nnf(UCond c)
+    -> UCond;
 
 // Evaluate a condition under a full valuation (variable -> integer).
 // nullopt when any atom still has an unbound variable; the result is the

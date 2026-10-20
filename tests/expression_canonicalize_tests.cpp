@@ -82,7 +82,7 @@ auto run_canonicalize() -> void {
     // ── Next_Stage plan: property tests ──
     // PROP-06: C preserves the value under a sample assignment (exact arithmetic)
     {
-        auto bind3 = [](std::unique_ptr<Expr> e, int x, int y, int z) -> algebra::NumValue {
+        auto bind3 = [](UExpr e, int x, int y, int z) -> algebra::NumValue {
             e = replace(std::move(e), "x", Expr::number(x));
             e = replace(std::move(e), "y", Expr::number(y));
             e = replace(std::move(e), "z", Expr::number(z));
@@ -97,7 +97,7 @@ auto run_canonicalize() -> void {
 
     // PROP-07: deep nesting — bounded work, still idempotent
     {
-        std::unique_ptr<Expr> e = Expr::variable("x");
+        UExpr e = Expr::variable("x");
         for (int i = 0; i < 500; ++i)
             e = Expr::add(std::move(e), Expr::number(1));
         auto c  = canonicalize(std::move(e));

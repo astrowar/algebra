@@ -58,16 +58,16 @@ inline auto is_two_times(const Expr& arg, const Expr** u) -> bool {
 namespace algebra {
 
 // One bottom-up pass of the fixed table (trig.hpp).
-[[nodiscard]] inline auto trig_expand(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto trig_expand(UExpr e) -> UExpr {
     namespace T = detail::trig_rewrite;
     using E = Expr;
-    auto one = [](std::unique_ptr<E> a) {
-        std::vector<std::unique_ptr<E>> v;
+    auto one = [](UExpr a) {
+        std::vector<UExpr> v;
         v.push_back(std::move(a));
         return v;
     };
-    std::function<void(std::unique_ptr<E>&)> rec =
-        [&](std::unique_ptr<E>& n) {
+    std::function<void(UExpr&)> rec =
+        [&](UExpr& n) {
             if (n->lhs) rec(n->lhs);
             if (n->rhs) rec(n->rhs);
             for (auto& a : n->args) rec(a);

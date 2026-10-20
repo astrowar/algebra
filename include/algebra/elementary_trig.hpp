@@ -36,7 +36,7 @@ inline auto collect_factors(const Expr& n, std::vector<const Expr*>& out) -> voi
 }
 
 // Rebuild a (left-nested) Mul from a factor list; empty list → 1.
-inline auto build_mul(std::vector<std::unique_ptr<Expr>> factors) -> std::unique_ptr<Expr> {
+inline auto build_mul(std::vector<UExpr> factors) -> UExpr {
     using E = Expr;
     if (factors.empty()) return E::number(NumValue{std::int64_t{1}});
     auto acc = std::move(factors.front());
@@ -46,7 +46,7 @@ inline auto build_mul(std::vector<std::unique_ptr<Expr>> factors) -> std::unique
 }
 
 // 1 + (sin(u)/cos(u))² → 1/cos(u)²   [Pythagorean; both operand orders]
-inline auto pythagorean_add(std::unique_ptr<Expr>& n,
+inline auto pythagorean_add(UExpr& n,
                             std::vector<std::string>* log) -> bool {
     using E = Expr;
     if (n->op != E::Op::Add || !n->lhs || !n->rhs) return false;
@@ -70,7 +70,7 @@ inline auto pythagorean_add(std::unique_ptr<Expr>& n,
                        + base.lhs->args[0]->print()
                        + "))^2 -> 1/cos(" + base.lhs->args[0]->print()
                        + ")^2 [Pythagorean]");
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(base.rhs->args[0]->clone());
     n = E::div(E::number(NumValue{std::int64_t{1}}),
                E::pow(E::apply("cos", std::move(a)),
@@ -79,7 +79,7 @@ inline auto pythagorean_add(std::unique_ptr<Expr>& n,
 }
 
 // a/(1/c) → a·c   [reciprocal division]
-inline auto reciprocal_div(std::unique_ptr<Expr>& n,
+inline auto reciprocal_div(UExpr& n,
                            std::vector<std::string>* log) -> bool {
     using E = Expr;
     if (n->op != E::Op::Div || !n->lhs || !n->rhs) return false;
@@ -95,7 +95,7 @@ inline auto reciprocal_div(std::unique_ptr<Expr>& n,
 }
 
 // 2·sin(u)·cos(u) → sin(2u)   [double angle; factor order irrelevant]
-inline auto double_angle(std::unique_ptr<Expr>& n,
+inline auto double_angle(UExpr& n,
                          std::vector<std::string>* log) -> bool {
     using E = Expr;
     if (n->op != E::Op::Mul) return false;
@@ -120,14 +120,14 @@ inline auto double_angle(std::unique_ptr<Expr>& n,
     if (log)
         log->push_back("2*sin(" + u->print() + ")*cos(" + v->print()
                        + ") -> sin(2*" + u->print() + ") [double angle]");
-    std::vector<std::unique_ptr<E>> a;
+    std::vector<UExpr> a;
     a.push_back(E::mul(E::number(NumValue{std::int64_t{2}}), u->clone()));
     n = E::apply("sin", std::move(a));
     return true;
 }
 
 // (a/b)·b^k → a·b^(k-1)   [cancellation; k an int ≥ 1; one Div factor only]
-inline auto cancel(std::unique_ptr<Expr>& n, std::vector<std::string>* log) -> bool {
+inline auto cancel(UExpr& n, std::vector<std::string>* log) -> bool {
     using E = Expr;
     if (n->op != E::Op::Mul) return false;
     std::vector<const E*> factors;
@@ -161,7 +161,7 @@ inline auto cancel(std::unique_ptr<Expr>& n, std::vector<std::string>* log) -> b
         log->push_back("(a/b)*b^k -> a*b^(k-1) [cancellation]: "
                        + divf->lhs->print() + "/" + divf->rhs->print() + " * "
                        + matched->print());
-    std::vector<std::unique_ptr<E>> out;
+    std::vector<UExpr> out;
     for (const E* f : factors) {
         if (f == divf) {
             if (!(divf->lhs->op == E::Op::Number

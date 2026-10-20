@@ -138,7 +138,7 @@ auto run_adversarial_bg() -> void {
         auto chain = [](int depth) {
             auto e = parse("x");
             for (int i = 0; i < depth; ++i) {
-                std::vector<std::unique_ptr<Expr>> args;
+                std::vector<UExpr> args;
                 args.push_back(std::move(e));
                 e = Expr::apply("f", std::move(args));
             }

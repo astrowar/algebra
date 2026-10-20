@@ -153,9 +153,9 @@ namespace algebra {
 // → context-free simplify. One context pass: the rules replace the
 // sqrt/log argument, so no rewritten node re-matches (termination is
 // trivial and the result is independent of pass order).
-[[nodiscard]] inline auto simplify(std::unique_ptr<Expr> e,
+[[nodiscard]] inline auto simplify(UExpr e,
                                    std::string_view assumptions)
-    -> std::unique_ptr<Expr> {
+    -> UExpr {
     if (assumptions.empty()) return simplify(std::move(e));
     auto ctx = detail::simplify::assumptions::extract_context(
         *to_nnf(parse_condition(assumptions)));

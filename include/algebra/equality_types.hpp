@@ -324,8 +324,8 @@ struct Certificate {
     ProofMethod claimed_method = ProofMethod::Structural;
 
     // Canonical: owned snapshots of the claimed canonical forms.
-    std::unique_ptr<Expr> left_canonical;
-    std::unique_ptr<Expr> right_canonical;
+    UExpr left_canonical;
+    UExpr right_canonical;
     // Polynomial: the coefficient maps as recorded at the decision site.
     std::optional<detail::polynomial::CoefficientMap> left_poly;
     std::optional<detail::polynomial::CoefficientMap> right_poly;

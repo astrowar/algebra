@@ -22,13 +22,13 @@
 namespace algebra {
 
 struct CancelResult {
-    std::unique_ptr<Expr> value;
+    UExpr value;
     std::vector<DomainGuard> guards;
     bool changed = false;
     std::string method;
 };
 
-[[nodiscard]] inline auto cancel_checked(std::unique_ptr<Expr> e) -> CancelResult {
+[[nodiscard]] inline auto cancel_checked(UExpr e) -> CancelResult {
     using CoefficientMap = detail::polynomial::CoefficientMap;
     using Monomial = detail::polynomial::Monomial;
 
@@ -68,7 +68,7 @@ struct CancelResult {
     }
 
     // Build the result value.
-    std::unique_ptr<Expr> value;
+    UExpr value;
     if (den_q.empty()) {
         // Denominator became zero (shouldn't happen with valid GCD)
         value = detail::polynomial::from_polynomial(num_q);

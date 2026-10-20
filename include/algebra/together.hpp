@@ -17,7 +17,7 @@ namespace algebra {
 
 // Put a rational expression over a common denominator.
 // Returns the input unchanged if it cannot be expressed as a rational function.
-[[nodiscard]] inline auto together(std::unique_ptr<Expr> e) -> std::unique_ptr<Expr> {
+[[nodiscard]] inline auto together(UExpr e) -> UExpr {
     using NV = NumValue;
     detail::rational::RationalForm rf;
     if (!detail::rational::try_to_rational_form(*e, rf))

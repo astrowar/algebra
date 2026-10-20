@@ -176,7 +176,7 @@ struct SystemResult {
 // Throws std::runtime_error for programming-level errors (a free variable of
 // the condition that is not in `vars`); mathematical incompleteness is
 // reported in the result, never thrown.
-[[nodiscard]] inline auto solve_systems(std::unique_ptr<Condition> cond,
+[[nodiscard]] inline auto solve_systems(UCond cond,
                                         std::vector<std::string> vars,
                                         NumberDomain domain = NumberDomain::Integers,
                                         SearchLimits limits = {}) -> SystemResult;
@@ -192,7 +192,7 @@ struct SystemResult {
 
 namespace algebra {
 
-[[nodiscard]] inline auto solve_systems(std::unique_ptr<Condition> cond,
+[[nodiscard]] inline auto solve_systems(UCond cond,
                                         std::vector<std::string> vars,
                                         NumberDomain domain,
                                         SearchLimits limits) -> SystemResult {
