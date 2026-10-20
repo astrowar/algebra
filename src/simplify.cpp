@@ -96,6 +96,8 @@ auto simplify(UExpr e) -> UExpr {
                 if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
                 break;
             case E::Op::Div:
+                if (node->lhs->is_zero() && !detail::canonicalize::has_division(*node->rhs))
+                    return E::number(NV{std::int64_t{0}});
                 if (node->rhs->is_one()) return std::move(node->lhs);
                 break;
             case E::Op::Pow:
@@ -162,6 +164,14 @@ auto simplify(UExpr e) -> UExpr {
             && !detail::canonicalize::has_division(*node->lhs))
             return E::number(NV{std::int64_t{1}});
 
+        // ── Div: cancel common factors (2x/(3x) → 2/3; 2x/(2y) → x/y) ──────
+        if (node->op == E::Op::Div
+            && !(node->lhs->op == E::Op::Number && node->rhs->op == E::Op::Number)) {
+            auto cancelled = detail::simplify::cancel_division_factors(*node);
+            if (cancelled)
+                return self(self, std::move(*cancelled));
+        }
+
         // ── Combine like variables in Mul ────────────────────────────────────
         if (node->op == E::Op::Mul) {
             if (auto combined = detail::simplify::combine_mul_terms(*node->lhs, *node->rhs))
@@ -173,17 +183,24 @@ auto simplify(UExpr e) -> UExpr {
             node = E::add(std::move(node->lhs), E::neg(std::move(node->rhs)));
         }
 
-        // ── Add: flatten, combine, sort, Pythagorean identity, fraction
-        //    merge (a/d + b/d → (a+b)/d), then re-enter so the fresh
-        //    numerator (and any a/a it creates) gets its own pass ─────────────
+        // ── Add: fraction merge first (a/d + b/d → (a+b)/d — before the
+        //    combining step, so identical fractions merge instead of folding
+        //    into coeff·(a/d)), then flatten, combine, sort, Pythagorean
+        //    identity, then gather over a common denominator
+        //    (x/2 + x/3 → 5x/6); a change re-enters so the fresh numerator
+        //    (and any a/a it creates) gets its own pass ─────────────────────
         if (node->op == E::Op::Add) {
-            node = detail::simplify::pythagorean_fold(
-                detail::simplify::combine_add_terms(std::move(node)));
             auto [merged, did_merge] =
                 detail::simplify::merge_fractions(std::move(node));
+            node = detail::simplify::pythagorean_fold(
+                detail::simplify::combine_add_terms(std::move(merged)));
             if (did_merge)
-                return self(self, std::move(merged));
-            return std::move(merged);
+                return self(self, std::move(node));
+            // gather_fractions only reads its argument (clones internally),
+            // so `node` stays live for the no-change fallthrough below.
+            if (auto gathered = detail::simplify::gather_fractions(node))
+                return self(self, std::move(*gathered));
+            return node;
         }
 
         return node;

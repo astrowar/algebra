@@ -187,9 +187,12 @@ auto run_adversarial_ps() -> void {
                         && verify_own(q2).status == VerifyStatus::Verified,
                     q2.r.diagnostic);
         Query q3("sin(x)^2", "1-cos(x)^2");
-        test::check("PS-25 sin(x)^2 vs 1-cos(x)^2 → U (identity not in the "
-                    "supported rule set), never a false N",
-                    q3.r.status == EqualityStatus::Unknown, q3.r.diagnostic);
+        test::check("PS-25 sin(x)^2 vs 1-cos(x)^2 → E (elementary Pythagorean "
+                    "identity; read U before the fraction-simplify wave of 2026-10-20 "
+                    "closed it in the normalization loop; never a false N",
+                    q3.r.status == EqualityStatus::Equal
+                        && q3.r.method == ProofMethod::ElementaryIdentity,
+                    q3.r.diagnostic);
         Query q4("sin(2*x)*cos(2*x)", "sin(x)/2");
         test::check("PS-26 sin(2x)cos(2x) vs sin(x)/2 → U (no rational "
                     "counterexample), never a false N",

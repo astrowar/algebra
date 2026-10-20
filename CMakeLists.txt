@@ -78,6 +78,7 @@ add_library(algebra STATIC
     src/simplify_context.cpp
     src/simplify_elementary.cpp
     src/simplify_flatten.cpp
+    src/simplify_fractions.cpp
     src/simplify_pi.cpp
     src/simplify_term.cpp
     src/solve_1.cpp

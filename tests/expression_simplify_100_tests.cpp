@@ -86,13 +86,13 @@ auto run_simplify_100() -> void {
     // EX04-04
     test::expect_simplify("(2/3)/(4/5)", "5/6");
     // EX04-05
-    test::expect_simplify("x/2+x/3", "5*x/6");
+    test::expect_simplify("x/2+x/3", "5x / 6");
     // EX04-06
     test::expect_simplify("1/x+2/x", "3 / x");
     // EX04-07
-    test::expect_simplify("3/x-1/x", "2/x");
+    test::expect_simplify("3/x-1/x", "2 / x");
     // EX04-08
-    test::expect_simplify("x/(2*y)+x/(2*y)", "x/y");
+    test::expect_simplify("x/(2*y)+x/(2*y)", "x / y");
     // EX04-09 (domain-sensitive: equivalence on original domain)
     test::expect_simplify("2*x/(3*x)", "2/3");
     // EX04-10 (domain-sensitive: equivalence on original domain)

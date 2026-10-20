@@ -11,8 +11,12 @@
 //   - Constant folding: both operands numeric (kind-promoting: Int/Int → Int
 //     when exact else Rational, anything with a Real operand → Real)
 //   - x * x → x^2  (like-variable combining in Mul)
-//   - Add: flatten, combine like terms, sort by degree (descending),
-//          then the Pythagorean identity sin(u)^2 + cos(u)^2 → 1
+//   - a / a → 1; Div common-factor cancel (2x/(3x) → 2/3, 2x/(2y) → x/y)
+//   - Add: fraction merge (a/d + b/d → (a+b)/d), flatten, combine like
+//          terms, sort by degree (descending), Pythagorean identity
+//          sin(u)^2 + cos(u)^2 → 1, then common-denominator gather for sums
+//          of fractions over numeric denominators (x/2 + x/3 → 5x/6); any
+//          change re-enters the driver so fresh sub-trees get reduced
 //   - Apply: constant-fold fact(n) and sqrt(n), sqrt(u^2) → abs(u), and the
 //            single-argument elementary rules (zero/±1/pi-multiple values,
 //            log/exp inverses, odd/even symmetry, abs rules)

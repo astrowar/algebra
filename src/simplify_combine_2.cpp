@@ -100,6 +100,10 @@ std::pair<UExpr, bool> merge_fractions(UExpr node) {
     std::vector<UExpr> out;
     bool changed = false;
     for (auto& t : terms) {
+        // -(a/d) merges with a/d just like a/d with numerator -a.
+        if (t.expr->op == E::Op::Neg && t.expr->lhs->op == E::Op::Div)
+            t.expr = E::div(E::neg(std::move(t.expr->lhs->lhs)),
+                              std::move(t.expr->lhs->rhs));
         if (t.expr->op == E::Op::Div) {
             auto dk = skey(*t.expr->rhs);
             auto it = index.find(dk);

@@ -40,6 +40,23 @@ UExpr combine_add_terms(UExpr node);
 // creates) gets reduced.
 std::pair<UExpr, bool> merge_fractions(UExpr node);
 
+// Gather a sum of fractions over numeric denominators onto one common
+// denominator: x/2 + x/3 → 5x/6. Every term (after unwrapping one level of
+// Neg) must be a Div whose denominator is a Number — anything else returns
+// nullopt and the sum is left alone. The collection is exact (the
+// rational-tier polynomial machinery), so the result is a single Div of
+// polynomials. Takes the sum by const reference: the input is only read
+// (cloned for flattening), never consumed.
+std::optional<UExpr> gather_fractions(const UExpr& node);
+
+// Cancel common factors between the numerator and denominator of a
+// scalar-times-monomial quotient: 2x/(3x) → 2/3, 2x/(2y) → x/y.
+// Both sides must be Number / Variable / Pow(Variable, Number) / Mul
+// thereof (a scalar times a monomial); anything richer (e.g. (x+1)/(x-1))
+// returns nullopt and the quotient is left alone. Returns the rebuilt
+// (structurally different) quotient, or nullopt when nothing cancels.
+std::optional<UExpr> cancel_division_factors(const Expr& div);
+
 }  // namespace simplify
 }  // namespace detail
 } // namespace algebra
