@@ -54,9 +54,30 @@ auto sign_of(const Expr& e,
         }
         case E::Op::Neg:
             return sign_negate(sign_of(*e.lhs, ctx, depth - 1));
-        case E::Op::Add:
+        case E::Op::Add: {
+            // Shifted linear fact: (variable + constant) constrained via
+            // ctx.shifted (e.g. x >= -1 proves x + 1 ≥ 0).
+            const Expr* var  = nullptr;
+            const Expr* cnum = nullptr;
+            if (e.lhs->op == E::Op::Variable && e.rhs->op == E::Op::Number) {
+                var  = e.lhs.get();
+                cnum = e.rhs.get();
+            } else if (e.rhs->op == E::Op::Variable && e.lhs->op == E::Op::Number) {
+                var  = e.rhs.get();
+                cnum = e.lhs.get();
+            }
+            if (var) {
+                auto it = ctx.shifted.find(var->name);
+                if (it != ctx.shifted.end()) {
+                    if (auto k = cnum->num.as_int())
+                        for (auto& f : it->second)
+                            if (f.offset == *k)
+                                return EqualityContext::sign_regions(f.sign);
+                }
+            }
             return sign_sum(sign_of(*e.lhs, ctx, depth - 1),
                             sign_of(*e.rhs, ctx, depth - 1));
+        }
         case E::Op::Sub:
             return sign_sum(sign_of(*e.lhs, ctx, depth - 1),
                             sign_negate(sign_of(*e.rhs, ctx, depth - 1)));

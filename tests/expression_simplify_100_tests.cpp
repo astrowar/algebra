@@ -140,7 +140,7 @@ auto run_simplify_100() -> void {
     // EX06-09
     test::expect_simplify_assumed("sqrt(x)*sqrt(x)", "x >= 0", "x");
     // EX06-10
-    test::expect_simplify_assumed("sqrt(x^2+2*x+1)", "x >= -1", "x+1");
+    test::expect_simplify_assumed("sqrt(x^2+2*x+1)", "x >= -1", "x + 1");
 
     std::cout << "\n== Trigonometric elementary identities [P2] ==\n";
     // EX07-01
@@ -224,7 +224,7 @@ auto run_simplify_100() -> void {
     // EX10-07
     test::expect_simplify_assumed("sqrt(x^2)/x", "x < 0", "-1");
     // EX10-08
-    test::expect_simplify_assumed("log(x)-log(y)", "x > 0 && y > 0", "log(x/y)");
+    test::expect_simplify_assumed("log(x)-log(y)", "x > 0 && y > 0", "log(x / y)");
     // EX10-09 (domain-sensitive)
     test::expect_simplify("tan(x)*cos(x)", "sin(x)");
     // EX10-10 (domain-sensitive)

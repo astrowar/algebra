@@ -45,6 +45,12 @@ struct EqualityContext {
     FunctionRegistry functions = default_function_registry();  // builtin functions (Phase 5)
     std::vector<DomainGuard> assumptions;             // rich universe predicates (e.g. x != 1)
 
+    // Linear bound facts not captured by symbols(): a sign constraint on
+    // (variable + offset) — x >= -1 stores {+1, NonNegative} so that
+    // sign_of can prove x + 1 ≥ 0 on shifted sums.
+    struct ShiftedFact { std::int64_t offset; Constraint sign; };
+    std::map<std::string, std::vector<ShiftedFact>> shifted;
+
     // Sign regions a constraint permits: bit0 = x<0, bit1 = x=0, bit2 = x>0.
     [[nodiscard]] static constexpr auto sign_regions(Constraint c) -> unsigned {
         constexpr unsigned NEG = 1u, ZERO = 2u, POS = 4u;

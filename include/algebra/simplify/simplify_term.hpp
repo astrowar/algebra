@@ -23,6 +23,11 @@ namespace simplify {
 // Real); nullopt otherwise.
 [[nodiscard]] auto sqrt_fold(const NumValue& v) -> std::optional<NumValue>;
 
+// Square-factor extraction for Int/Rational sqrt arguments: 8 → 2·sqrt(2),
+// 18 → 3·sqrt(2); perfect squares fold to the number. nullopt when nothing
+// improves (Real arguments are folded numerically by sqrt_fold instead).
+[[nodiscard]] auto sqrt_extract(const NumValue& v) -> std::optional<UExpr>;
+
 // A single term in a flattened sum.
 struct Term {
     UExpr expr;

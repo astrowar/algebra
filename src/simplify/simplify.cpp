@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify.hpp>
+#include <algebra/elementary/elementary_trig.hpp>
 
 namespace algebra {
 
@@ -11,13 +12,13 @@ auto simplify(UExpr e) -> UExpr {
     using NV = NumValue;
 
     // ── Core rewrite (bottom-up, per-operator dispatch) ───────────────────────
-    auto rec = [&](auto&& self, UExpr node) -> UExpr {
+    auto rec = [&](auto&& self, UExpr node, bool root = true) -> UExpr {
         if (node->op == E::Op::Number || node->op == E::Op::Variable)
             return node;
 
         // Neg
         if (node->op == E::Op::Neg) {
-            node->lhs = self(self, std::move(node->lhs));
+            node->lhs = self(self, std::move(node->lhs), false);
             if (detail::simplify::is_double_neg(*node->lhs))
                 return std::move(node->lhs->lhs);
             if (node->lhs->op == E::Op::Number)
@@ -30,7 +31,7 @@ auto simplify(UExpr e) -> UExpr {
         if (node->op == E::Op::Apply) {
             if (node->args.size() == 1) {
                 auto& arg = node->args[0];
-                arg = self(self, std::move(arg));
+                arg = self(self, std::move(arg), false);
                 if (node->name == "fact") {
                     if (arg->op == E::Op::Number) {
                         auto ni = arg->num.as_int();
@@ -47,6 +48,9 @@ auto simplify(UExpr e) -> UExpr {
                     if (arg->op == E::Op::Number) {
                         auto folded = detail::simplify::sqrt_fold(arg->num);
                         if (folded) return E::number(*folded);
+                        // Square-factor extraction: sqrt(8) → 2·sqrt(2).
+                        if (auto ext = detail::simplify::sqrt_extract(arg->num))
+                            return std::move(*ext);
                     }
                     // sqrt(u^2) → abs(u)   (SF-09; u^2 ≥ 0, defined everywhere)
                     if (arg->op == E::Op::Pow && arg->rhs->op == E::Op::Number
@@ -61,15 +65,15 @@ auto simplify(UExpr e) -> UExpr {
                     return std::move(*folded);
             } else {
                 for (auto& a : node->args)
-                    a = self(self, std::move(a));
+                    a = self(self, std::move(a), false);
             }
             return node;
         }
 
         // Recurse into children
-        node->lhs = self(self, std::move(node->lhs));
+        node->lhs = self(self, std::move(node->lhs), false);
         if (node->rhs)
-            node->rhs = self(self, std::move(node->rhs));
+            node->rhs = self(self, std::move(node->rhs), false);
 
         // ── Zero / One identities ─────────────────────────────────────────────
         switch (node->op) {
@@ -111,8 +115,8 @@ auto simplify(UExpr e) -> UExpr {
                     if (ni && *ni > 0) {
                         auto base = std::move(node->lhs->lhs);
                         if (*ni % 2 == 0)
-                            return self(self, E::pow(std::move(base), std::move(node->rhs)));
-                        return E::neg(self(self, E::pow(std::move(base), std::move(node->rhs))));
+                            return self(self, E::pow(std::move(base), std::move(node->rhs)), root);
+                        return E::neg(self(self, E::pow(std::move(base), std::move(node->rhs)), root));
                     }
                 }
                 // Pow(Pow(u, a), b) → Pow(u, a * b) when a and b are numbers
@@ -125,6 +129,16 @@ auto simplify(UExpr e) -> UExpr {
                         return self(self, E::pow(std::move(base), E::number(new_exp)));
                     }
                 }
+                // Pow(sqrt(u), 2) → u   ((sqrt u)² = u on its domain u ≥ 0)
+                if (node->lhs->op == E::Op::Apply && node->lhs->name == "sqrt"
+                    && node->lhs->args.size() == 1 && node->rhs->op == E::Op::Number
+                    && node->rhs->num == NV{std::int64_t{2}})
+                    return std::move(node->lhs->args[0]);
+                // Pow(abs(u), 2) → Pow(u, 2)   ((abs u)² = u², valid everywhere)
+                if (node->lhs->op == E::Op::Apply && node->lhs->name == "abs"
+                    && node->lhs->args.size() == 1 && node->rhs->op == E::Op::Number
+                    && node->rhs->num == NV{std::int64_t{2}})
+                    return E::pow(node->lhs->args[0]->clone(), std::move(node->rhs));
                 break;
             default: break;
         }
@@ -179,13 +193,56 @@ auto simplify(UExpr e) -> UExpr {
             && !(node->lhs->op == E::Op::Number && node->rhs->op == E::Op::Number)) {
             auto cancelled = detail::simplify::cancel_division_factors(*node);
             if (cancelled)
-                return self(self, std::move(*cancelled));
+                return self(self, std::move(*cancelled), root);
+        }
+
+        // ── Div: trig identities (unconditional — see the trig module) ──────
+        if (node->op == E::Op::Div) {
+            if (detail::trig::tan_double_angle(node, nullptr)
+                || detail::trig::tan_sec_div(node, nullptr))
+                return self(self, std::move(node), root);
+        }
+
+        // ── sqrt(a)·sqrt(b) → sqrt(a·b) when a, b are numeric ≥ 0 ───────────
+        // (both square roots are real values, so the merge is sound)
+        if (node->op == E::Op::Mul
+            && node->lhs->op == E::Op::Apply && node->lhs->name == "sqrt"
+            && node->lhs->args.size() == 1 && node->lhs->args[0]->op == E::Op::Number
+            && node->rhs->op == E::Op::Apply && node->rhs->name == "sqrt"
+            && node->rhs->args.size() == 1 && node->rhs->args[0]->op == E::Op::Number
+            && node->lhs->args[0]->num >= NV{std::int64_t{0}}
+            && node->rhs->args[0]->num >= NV{std::int64_t{0}}) {
+            std::vector<UExpr> a;
+            a.push_back(E::mul(node->lhs->args[0]->clone(),
+                              node->rhs->args[0]->clone()));
+            return self(self, E::apply("sqrt", std::move(a)));
         }
 
         // ── Combine like variables in Mul ────────────────────────────────────
         if (node->op == E::Op::Mul) {
             if (auto combined = detail::simplify::combine_mul_terms(*node->lhs, *node->rhs))
                 return std::move(*combined);
+            // exp(u)·exp(v) → exp(u+v)   (value-level identity; root only,
+            // like the trig products, so nested factors can still merge up).
+            if (root && node->lhs->op == E::Op::Apply && node->lhs->name == "exp"
+                && node->lhs->args.size() == 1
+                && node->rhs->op == E::Op::Apply && node->rhs->name == "exp"
+                && node->rhs->args.size() == 1) {
+                std::vector<UExpr> a;
+                a.push_back(E::add(node->lhs->args[0]->clone(),
+                                  node->rhs->args[0]->clone()));
+                return self(self, E::apply("exp", std::move(a)), root);
+            }
+            // Trig products (root node only): 2·sin(u)·cos(u) → sin(2u);
+            // sin(u)·cos(u) → sin(2u)/2;  tan(u)·cos(u) → sin(u).
+            // A NESTED sin(u)·cos(u) factor may be part of a like-term
+            // structure the parent Add can still merge (e.g.
+            // (2·sin(u)·cos(u))·sin(u) + sin(u)²·cos(u) → 3·sin(u)²·cos(u));
+            // folding the factor first would destroy that merge.
+            if (root && (detail::trig::double_angle(node, nullptr)
+                         || detail::trig::half_double_angle(node, nullptr)
+                         || detail::trig::tan_cos_cancel(node, nullptr)))
+                return self(self, std::move(node), root);
         }
 
         // ── Convert Sub to Add(Neg) for uniform flattening ────────────────────
@@ -204,18 +261,22 @@ auto simplify(UExpr e) -> UExpr {
                 detail::simplify::merge_fractions(std::move(node));
             node = detail::simplify::pythagorean_fold(
                 detail::simplify::combine_add_terms(std::move(merged)));
+            // Trig: Pythagorean differences (1−sin²(u) etc.) and sum-to-product.
+            if (detail::trig::pythagorean_diff(node, nullptr)
+                || detail::trig::sum_to_product(node, nullptr))
+                return self(self, std::move(node), root);
             if (did_merge)
-                return self(self, std::move(node));
+                return self(self, std::move(node), root);
             // gather_fractions only reads its argument (clones internally),
             // so `node` stays live for the no-change fallthrough below.
             if (auto gathered = detail::simplify::gather_fractions(node))
-                return self(self, std::move(*gathered));
+                return self(self, std::move(*gathered), root);
             return node;
         }
 
         return node;
     };
 
-    return rec(rec, std::move(e));
+    return rec(rec, std::move(e), true);
 }
 }  // namespace algebra

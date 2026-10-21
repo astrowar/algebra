@@ -361,8 +361,9 @@ Umbrella `<algebra/manipulation.hpp>` pulls in all three.
 Single bottom-up pass. Handles negation (double-neg, constant fold), 0/1 identities
 for every operator, constant folding, `x*x → x^2`, flattening + combining like terms
 by canonical monomial key, sorting by total degree descending, the Pythagorean fold
-`sin(u)² + cos(u)² → 1`, and single-arg `Apply` constant folds (`fact(n)`,
-`sqrt(n)`, `sqrt(u²) → abs(u)`, elementary value folds).
+`sin(u)² + cos(u)² → 1`, the unconditional trig identities and the
+`exp(u)·exp(v) → exp(u+v)` merge (`elementary_trig.hpp`), and single-arg `Apply`
+constant folds (`fact(n)`, `sqrt(n)`, `sqrt(u²) → abs(u)`, elementary value folds).
 
 ### `simplify` with assumptions (Phase 7)
 
@@ -393,7 +394,10 @@ assumptions throw `std::runtime_error` (PL-04).
 A failed sign proof leaves the sub-tree untouched, so the result is always
 valid on the assumption's domain. The context rules this pass applies:
 `sqrt(a/b) → sqrt(a)/sqrt(b)` (a ≥ 0, b > 0), `log(a/b) → log(a) − log(b)`
-(a, b > 0), plus the engine's sign-justified function rules.
+(a, b > 0), `log(u^k) → k·log(u)` (u > 0, integer k ≥ 1),
+`log(a) − log(b) → log(a/b)` (a, b > 0), the perfect-square trinomial
+`sqrt(u² ± 2uv + v²) → u ± v` (sign of u ± v proved), plus the engine's
+sign-justified function rules.
 
 ```
 simplify(parse("1/sqrt(x) - sqrt(1/x)"), "x > 0")          // 0
@@ -1359,11 +1363,15 @@ struct NormalizeResult {
 - `context_rules_pass` — one bottom-up pass where each sign-sensitive rewrite
   fires only under a proved sign fact: `tan(u) → sin(u)/cos(u)`, `abs(u) → ±u`,
   `log(u·v) → log u + log v` and `sqrt(u·v) → sqrt u · sqrt v` (both factors
-  `> 0`, binary `Mul` only); plus the **unconditional trig identity family**
-  (`elementary_trig.hpp`): `1 + (sin u/cos u)² → 1/cos u²` (Pythagorean),
-  `a/(1/c) → a·c` (reciprocal division), `2·sin(u)·cos(u) → sin(2u)` (double
-  angle), `(a/b)·b^k → a·b^(k-1)` (cancellation) — this is what closes
-  `2·tan(x)/(1+tan(x)²) == sin(2x)`.
+  `> 0`, binary `Mul` only), `log(u^k) → k·log(u)` (u > 0, k an int ≥ 1),
+  `log(u) − log(v) → log(u/v)` (u, v > 0), the perfect-square trinomial
+  `sqrt(u² ± 2uv + v²) → u ± v` (sign proved); plus the **unconditional trig
+  identity family** (`elementary_trig.hpp`): `1 + (sin u/cos u)² → 1/cos u²`
+  (Pythagorean), `a/(1/c) → a·c` (reciprocal division), `2·sin(u)·cos(u) →
+  sin(2u)`, `(a/b)·b^k → a·b^(k-1)` (cancellation), `sin(u)·cos(u) →
+  sin(2u)/2`, `tan(u)·cos(u) → sin(u)`, `2·tan(u)/(1+tan(u)²) → sin(2u)`,
+  `a/(1+tan(u)²) → a·cos(u)²`, the Pythagorean differences and the
+  sum-to-product pair — this is what closes `2·tan(x)/(1+tan(x)²) == sin(2x)`.
 - `elementary_normalize` — repeats `simplify` + `context_rules_pass` until the
   canonical sort key is stable or the shared rewrite / AST budgets run out;
   reports whether the stable key was reached (`fixed_point`).

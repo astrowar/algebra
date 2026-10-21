@@ -109,6 +109,24 @@ auto extract_context(const Condition& cond) -> EqualityContext {
                 const unsigned r = atom_region(k, true, cc);
                 if (r != 7u && r != 0u)
                     ctx.symbols[vs.first].push_back(region_constraint(r));
+                // Linear bound on (var + offset): x >= -1 ⇒ x + 1 is
+                // NonNegative. Registered for every var-vs-const atom so
+                // sign_of can use it on shifted sums.
+                if (auto ci = cc.as_int()) {
+                    Constraint sf = Constraint::Real;
+                    switch (k) {
+                        case Condition::Op::Gt: sf = Constraint::Positive; break;
+                        case Condition::Op::Ge: sf = Constraint::NonNegative; break;
+                        case Condition::Op::Lt: sf = Constraint::Negative; break;
+                        case Condition::Op::Le: sf = Constraint::NonPositive; break;
+                        case Condition::Op::Eq: sf = Constraint::Zero; break;
+                        case Condition::Op::Ne: sf = Constraint::NonZero; break;
+                        default: break;
+                    }
+                    if (sf != Constraint::Real)
+                        ctx.shifted[vs.first]
+                            .push_back(EqualityContext::ShiftedFact{-*ci, sf});
+                }
                 break;
             }
         }

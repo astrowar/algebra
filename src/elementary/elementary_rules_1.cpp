@@ -97,6 +97,26 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                                    : E::div(std::move(fl), std::move(fr));
                             return;
                         }
+                    } else if (arg.op == E::Op::Pow && n->name == "log"
+                               && arg.rhs && arg.rhs->op == E::Op::Number) {
+                        // log(u^k) → k·log(u)   (u > 0 proved; k an int ≥ 1)
+                        auto uq = domain::to_exact(*arg.lhs);
+                        if (uq && prove_positive(**uq, ctx)) {
+                            auto ki = arg.rhs->num.as_int();
+                            if (ki && *ki >= 1) {
+                                log_rule("log(" + arg.lhs->print() + "^"
+                                         + std::to_string(*ki) + ") -> "
+                                         + std::to_string(*ki) + "*log("
+                                         + arg.lhs->print() + ")"
+                                         + " [side: " + arg.lhs->print()
+                                         + " > 0 proved]");
+                                std::vector<UExpr> la;
+                                la.push_back(arg.lhs->clone());
+                                n = E::mul(E::number(NumValue{*ki}),
+                                           E::apply("log", std::move(la)));
+                                return;
+                            }
+                        }
                     } else if (arg.op == E::Op::Pow
                                && n->name == "sqrt"
                                && arg.rhs && arg.rhs->op == E::Op::Number
@@ -117,6 +137,80 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                             n = E::neg(arg.lhs->clone());
                             return;
                         }
+                    } else if (arg.op == E::Op::Add && n->name == "sqrt") {
+                        // Perfect-square trinomial u² ± 2uv + v² (v numeric,
+                        // any term order): sqrt → u + v (→ -(u + v)) when
+                        // the sign of u + v is proved.
+                        std::vector<const Expr*> terms;
+                        std::function<void(const Expr&)> flat =
+                            [&](const Expr& t) {
+                                if (t.op == E::Op::Add) {
+                                    flat(*t.lhs);
+                                    flat(*t.rhs);
+                                } else {
+                                    terms.push_back(&t);
+                                }
+                            };
+                        flat(arg);
+                        if (terms.size() == 3) {
+                            const Expr* u2 = nullptr;
+                            for (auto t : terms)
+                                if (t->op == E::Op::Pow && t->rhs->op == E::Op::Number
+                                    && t->rhs->num == NumValue{std::int64_t{2}}
+                                    && t->lhs->op != E::Op::Number)
+                                    u2 = t;
+                            if (u2) {
+                                const Expr& u = *u2->lhs;
+                                for (auto t : terms) {
+                                    if (t == u2) continue;
+                                    // Cross term ±2·v·u (v numeric).
+                                    const Expr* core = t;
+                                    if (core->op == E::Op::Neg && core->lhs)
+                                        core = core->lhs.get();
+                                    const Expr* cv   = nullptr;
+                                    const Expr* rest = nullptr;
+                                    if (core->op == E::Op::Mul) {
+                                        if (core->lhs->op == E::Op::Number) {
+                                            cv   = core->lhs.get();
+                                            rest = core->rhs.get();
+                                        } else if (core->rhs->op == E::Op::Number) {
+                                            cv   = core->rhs.get();
+                                            rest = core->lhs.get();
+                                        }
+                                    }
+                                    if (!cv || !structurally_equal(*rest, u))
+                                        continue;
+                                    auto vi = (cv->num / NumValue{std::int64_t{2}}).as_int();
+                                    if (!vi) continue;  // v must be integral
+                                    const Expr* sq = nullptr;
+                                    for (auto t2 : terms)
+                                        if (t2 != u2 && t2 != t) sq = t2;
+                                    if (!sq) continue;
+                                    auto sqv = domain::try_eval(*sq, {});
+                                    if (!sqv || *sqv != NumValue{*vi} * NumValue{*vi})
+                                        continue;
+                                    UExpr vt = *vi >= 0 ? E::number(NumValue{*vi})
+                                                        : E::neg(E::number(NumValue{-*vi}));
+                                    UExpr target = E::add(u.clone(), std::move(vt));
+                                    if (prove_nonnegative(*target, ctx)) {
+                                        log_rule("sqrt(" + arg.print() + ") -> "
+                                                 + target->print()
+                                                 + " [side: " + target->print()
+                                                 + " >= 0 proved]");
+                                        n = std::move(target);
+                                        return;
+                                    }
+                                    if (prove_nonpositive(*target, ctx)) {
+                                        log_rule("sqrt(" + arg.print() + ") -> -("
+                                                 + target->print() + ")"
+                                                 + " [side: " + target->print()
+                                                 + " <= 0 proved]");
+                                        n = E::neg(std::move(target));
+                                        return;
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -134,11 +228,78 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
             }
         }
 
+        // sqrt(u)·sqrt(u) → u when u ≥ 0 is proved. (The equal-argument form
+        // only: unequal arguments keep the product so no sign information is
+        // lost by rewriting.)
+        if (n->op == E::Op::Mul
+            && n->lhs->op == E::Op::Apply && n->lhs->name == "sqrt"
+            && n->lhs->args.size() == 1
+            && n->rhs->op == E::Op::Apply && n->rhs->name == "sqrt"
+            && n->rhs->args.size() == 1
+            && structurally_equal(*n->lhs->args[0], *n->rhs->args[0])) {
+            if (auto uq = domain::to_exact(*n->lhs->args[0])) {
+                if (prove_nonnegative(**uq, ctx)) {
+                    auto p = (*uq)->print();
+                    log_rule("sqrt(" + p + ")*sqrt(" + p + ") -> " + p
+                             + " [side: " + p + " >= 0 proved]");
+                    n = std::move(*uq);
+                    return;
+                }
+            }
+        }
+
         // Trig identity rules (unconditional — elementary_trig.hpp).
         if (n->op == E::Op::Div) {
             if (trig::reciprocal_div(n, rule_log)) return;
         } else if (n->op == E::Op::Add) {
             if (trig::pythagorean_add(n, rule_log)) return;
+            // log(a) − log(b) → log(a/b)   (a > 0 and b > 0 proved; the
+            // Add form is what the context-free pass leaves behind).
+            {
+                std::vector<const Expr*> terms;
+                std::function<void(const Expr&)> flat = [&](const Expr& t) {
+                    if (t.op == E::Op::Add && t.lhs && t.rhs) {
+                        flat(*t.lhs);
+                        flat(*t.rhs);
+                    } else {
+                        terms.push_back(&t);
+                    }
+                };
+                flat(*n);
+                auto side = [](const Expr& t, bool& neg, const Expr** a) -> bool {
+                    neg = false;
+                    const Expr* p = &t;
+                    if (p->op == E::Op::Neg && p->lhs) { neg = true; p = p->lhs.get(); }
+                    if (p->op != E::Op::Apply || p->name != "log" || p->args.size() != 1)
+                        return false;
+                    *a = p->args[0].get();
+                    return true;
+                };
+                if (terms.size() == 2) {
+                    bool n1 = false, n2 = false;
+                    const Expr* a1 = nullptr;
+                    const Expr* a2 = nullptr;
+                    if (side(*terms[0], n1, &a1) && side(*terms[1], n2, &a2)
+                        && n1 != n2) {
+                        const Expr* pos  = n1 ? a2 : a1;
+                        const Expr* negd = n1 ? a1 : a2;
+                        auto pq = domain::to_exact(*pos);
+                        auto nq = domain::to_exact(*negd);
+                        if (pq && nq && prove_positive(**pq, ctx)
+                            && prove_positive(**nq, ctx)) {
+                            log_rule("log(" + pos->print() + ") - log("
+                                     + negd->print() + ") -> log(" + pos->print()
+                                     + "/" + negd->print() + ")"
+                                     + " [side: " + pos->print() + " > 0, "
+                                     + negd->print() + " > 0 proved]");
+                            std::vector<UExpr> a;
+                            a.push_back(E::div(pos->clone(), negd->clone()));
+                            n = E::apply("log", std::move(a));
+                            return;
+                        }
+                    }
+                }
+            }
         } else if (n->op == E::Op::Mul) {
             bool progress = true;
             while (progress)

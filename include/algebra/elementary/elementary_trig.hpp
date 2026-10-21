@@ -9,7 +9,16 @@
 //   1 + (sin(u)/cos(u))²  → 1/cos(u)²       [Pythagorean: sin² + cos² = 1]
 //   a/(1/c)               → a·c             [reciprocal division]
 //   2·sin(u)·cos(u)       → sin(2u)          [double angle]
+//   sin(u)·cos(u)         → sin(2u)/2        [double angle, half coefficient]
 //   (a/b)·b^k            → a·b^(k-1)        [cancellation, k an int ≥ 1]
+//   tan(u)·cos(u)        → sin(u)           [definition of tan]
+//   2·tan(u)/(1+tan(u)²) → sin(2u)          [tan double angle]
+//   a/(1+tan(u)²)        → a·cos(u)²        [Pythagorean: 1+tan² = 1/cos²]
+//   1−sin²(u) → cos(u)²;  1−cos²(u) → sin(u)²;
+//   cos²(u)−sin²(u) → cos(2u);  sin²(u)−cos²(u) → −cos(2u);
+//   2cos²(u)−1 → cos(2u);  1−2sin²(u) → cos(2u)   [Pythagorean differences]
+//   sin(x±y)+sin(x∓y) → 2·sin(x)·cos(y);  cos pair → 2·cos(x)·cos(y)
+//                                                             [sum-to-product]
 //
 // Each rewrite strictly shrinks the tree (removes a Div/Add/Pow node), so the
 // bounded fixed point of elementary_normalize terminates. `log` (optional)
@@ -45,5 +54,25 @@ auto double_angle(UExpr& n,
 
 // (a/b)·b^k → a·b^(k-1)   [cancellation; k an int ≥ 1; one Div factor only]
 auto cancel(UExpr& n, std::vector<std::string>* log) -> bool;
+
+// sin(u)·cos(u) → sin(2u)/2   [half double angle; exactly two factors]
+auto half_double_angle(UExpr& n, std::vector<std::string>* log) -> bool;
+
+// tan(u)·cos(u) → sin(u)   [definition of tan; exactly two factors]
+auto tan_cos_cancel(UExpr& n, std::vector<std::string>* log) -> bool;
+
+// 2·tan(u)/(1+tan(u)²) → sin(2u)   [tan double angle; both Add orders]
+auto tan_double_angle(UExpr& n, std::vector<std::string>* log) -> bool;
+
+// a/(1+tan(u)²) → a·cos(u)²   [Pythagorean: 1+tan(u)² = 1/cos(u)²]
+auto tan_sec_div(UExpr& n, std::vector<std::string>* log) -> bool;
+
+// Two-term Pythagorean differences (either term order):
+//   1−sin²(u) → cos(u)²;  1−cos²(u) → sin(u)²;  cos²(u)−sin²(u) → cos(2u);
+//   sin²(u)−cos²(u) → −cos(2u);  2cos²(u)−1 → cos(2u);  1−2sin²(u) → cos(2u)
+auto pythagorean_diff(UExpr& n, std::vector<std::string>* log) -> bool;
+
+// sin(x+y)±sin(x∓y) → 2·sin(x)·cos(y);  cos(x+y)±cos(x∓y) → 2·cos(x)·cos(y)
+auto sum_to_product(UExpr& n, std::vector<std::string>* log) -> bool;
 
 }  // namespace algebra::detail::trig

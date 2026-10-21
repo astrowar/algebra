@@ -183,6 +183,13 @@ Single **bottom-up** pass with per-operator dispatch (the driver in
    numerator — and any `a/a` it creates, folded to `1` — gets reduced), and
    the Pythagorean fold `sin(u)² + cos(u)² → 1`; the sum is sorted by total
    degree descending.
+8. Unconditional trig identities (`elementary_trig.hpp`) fire per operator:
+   on `Mul` the double-angle products (`2·sin(u)·cos(u) → sin(2u)`,
+   `sin(u)·cos(u) → sin(2u)/2`), `tan(u)·cos(u) → sin(u)` and the
+   `exp(u)·exp(v) → exp(u+v)` merge — on the **root node only** (a nested
+   `sin(u)·cos(u)` factor may still merge with its siblings up the tree);
+   on `Add` the Pythagorean differences and the sum-to-product pair;
+   on `Div` `2·tan(u)/(1+tan(u)²) → sin(2u)` and `a/(1+tan(u)²) → a·cos(u)²`.
 
 The **key discipline** (`simplify_term.hpp`): the *empty* key means "pure
 number" — only `Number` leaves key to it, so constants are never pooled with
@@ -419,11 +426,17 @@ Handles function identities the polynomial/rational tiers cannot reach:
   sign-sensitive rewrite fires **only under a proved sign fact**:
   `Pow(sqrt(u),2) → u` (u ≥ 0), `abs(u) → ±u` (u ≥ 0 / u ≤ 0),
   `log(u·v) → log(u)+log(v)` and `sqrt(u·v) → sqrt(u)·sqrt(v)`
-  (both factors > 0, binary Mul only), `tan(u) → sin(u)/cos(u)`
+  (both factors > 0, binary Mul only), `log(u^k) → k·log(u)` (u > 0,
+  integer k ≥ 1), `log(u) − log(v) → log(u/v)` (u, v > 0), the
+  perfect-square trinomial `sqrt(u² ± 2uv + v²) → u ± v`,
+  `tan(u) → sin(u)/cos(u)`
   (unconditional — the `cos ≠ 0` guard is carried by the original domain).
   Plus the **unconditional trig identity family** (`elementary_trig.hpp`):
   `1 + (sin u/cos u)² → 1/cos u²` (Pythagorean), `a/(1/c) → a·c`,
-  `2·sin u·cos u → sin(2u)`, `(a/b)·b^k → a·b^(k-1)` — each strictly shrinks
+  `2·sin u·cos u → sin(2u)`, `(a/b)·b^k → a·b^(k-1)`,
+  `sin u·cos u → sin(2u)/2`, `tan(u)·cos(u) → sin(u)`,
+  `2·tan(u)/(1+tan(u)²) → sin(2u)`, `a/(1+tan(u)²) → a·cos(u)²`, the
+  Pythagorean differences and the sum-to-product pair — each strictly shrinks
   the tree, so the fixed point terminates; together they close
   `2·tan(x)/(1+tan(x)²) == sin(2x)` (CommonDomain).
 - **Bounded normalizer** (`elementary_normalize`): repeats

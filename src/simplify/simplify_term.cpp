@@ -33,6 +33,44 @@ auto sqrt_fold(const NumValue& v) -> std::optional<NumValue> {
     return std::nullopt;
 }
 
+auto sqrt_extract(const NumValue& v) -> std::optional<UExpr> {
+    using E = Expr;
+    using NV = NumValue;
+    // n = c²·r with r square-free (trial division).
+    auto pull = [](std::int64_t n) -> std::pair<std::int64_t, std::int64_t> {
+        std::int64_t c = 1, r = n;
+        for (std::int64_t p = 2; p * p <= r; ++p) {
+            int e = 0;
+            while (r % p == 0) { r /= p; ++e; }
+            if (e == 0) continue;
+            for (int i = 0; i < e / 2; ++i) c *= p;
+            if (e % 2) r *= p;
+        }
+        return {c, r};
+    };
+    if (v.is_rational()) {
+        auto n = v.q.numerator();
+        auto d = v.q.denominator();
+        if (d < 0) return std::nullopt;
+        // sqrt(n/d) = sqrt(n·d)/d
+        auto [c, r] = pull(n * d);
+        if (r == 1) return E::number(NV{Rational{c, d}});
+        if (c == 1) return std::nullopt;
+        std::vector<UExpr> a;
+        a.push_back(E::number(NV{r}));
+        return E::div(E::mul(E::number(NV{c}), E::apply("sqrt", std::move(a))),
+                       E::number(NV{d}));
+    }
+    if (v.is_real()) return std::nullopt;  // already folded numerically
+    if (v.i < 0) return std::nullopt;
+    auto [c, r] = pull(v.i);
+    if (r == 1) return E::number(NV{c});
+    if (c == 1) return std::nullopt;
+    std::vector<UExpr> a;
+    a.push_back(E::number(NV{r}));
+    return E::mul(E::number(NV{c}), E::apply("sqrt", std::move(a)));
+}
+
 int degree_of(const Expr& t) {
     using E = Expr;
     switch (t.op) {
