@@ -11,7 +11,8 @@
 //   2·sin(u)·cos(u)       → sin(2u)          [double angle]
 //   sin(u)·cos(u)         → sin(2u)/2        [double angle, half coefficient]
 //   (a/b)·b^k            → a·b^(k-1)        [cancellation, k an int ≥ 1]
-//   tan(u)·cos(u)        → sin(u)           [definition of tan]
+//   F·tan(u)·F'·cos(u)  → F·sin(u)·F'    [definition of tan; commutative;
+//    the match also sees through Neg wraps: -(tan(u)·a)·cos(u) → -(sin(u)·a)]
 //   2·tan(u)/(1+tan(u)²) → sin(2u)          [tan double angle]
 //   a/(1+tan(u)²)        → a·cos(u)²        [Pythagorean: 1+tan² = 1/cos²]
 //   1−sin²(u) → cos(u)²;  1−cos²(u) → sin(u)²;
@@ -58,7 +59,9 @@ auto cancel(UExpr& n, std::vector<std::string>* log) -> bool;
 // sin(u)·cos(u) → sin(2u)/2   [half double angle; exactly two factors]
 auto half_double_angle(UExpr& n, std::vector<std::string>* log) -> bool;
 
-// tan(u)·cos(u) → sin(u)   [definition of tan; exactly two factors]
+// F·tan(u)·F'·cos(u) → F·sin(u)·F'   [definition of tan; arbitrary
+// interleaved factors — the pair match is commutativity-aware and sees
+// through Neg wraps]
 auto tan_cos_cancel(UExpr& n, std::vector<std::string>* log) -> bool;
 
 // 2·tan(u)/(1+tan(u)²) → sin(2u)   [tan double angle; both Add orders]

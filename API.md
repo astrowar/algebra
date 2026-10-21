@@ -506,6 +506,54 @@ struct MatchResult {
 - `structurally_equal` — deep structural tree comparison (also the engine's fast
   path in Part II).
 
+### AC matching (200-case plan P2)
+
+`<algebra/matching/matching_ac.hpp>` — separate entry point for
+commutative+associative matching of `Add`/`Mul` roots; AC is never exposed
+through the structural `match()`:
+
+```cpp
+enum class MatchNormalize { None, Expand };
+struct AcMatchOptions { MatchNormalize normalize = None; size_t max_nodes = 4096; };
+struct AcMatchHit { UExpr subtree; Bindings bindings; };
+
+[[nodiscard]] auto match_ac(const Expr& expr, const Expr& pattern,
+                            const std::set<std::string>& pattern_vars,
+                            const AcMatchOptions& opts = {}) -> MatchResult;
+[[nodiscard]] auto find_matches_ac(const Expr& expr, const Expr& pattern,
+                                   const std::set<std::string>& pattern_vars,
+                                   const AcMatchOptions& opts = {}) -> std::vector<AcMatchHit>;
+[[nodiscard]] auto ac_equivalent(const Expr& a, const Expr& b) -> bool;
+[[nodiscard]] auto instantiate_bindings(const Expr& pattern, const Bindings& binds) -> UExpr;
+```
+
+- `match_ac` — full-expression AC matching: Add/Mul are operand
+  multisets at ANY nesting depth (root or nested — the base of
+  `(3+2*x)^5 ~ (a*x+b)^n`), with finite backtracking; each pattern
+  operand consumes a disjoint NONEMPTY group of target operands (no
+  invented empty captures: `x+y ~ x+a+b` fails); the whole bag must be
+  covered (`(x+y)+z ~ a+z` binds `a = x+y`); a compound literal operand
+  `(w+z)` may consume a group of target elements. Same non-AC roots (Sub,
+  Div, Pow, Apply) use the AC-aware structural matcher (binding
+  consistency is AC-aware: `sin(x+1)/cos(1+x) ~ sin(u)/cos(u)` with
+  u = x+1); different roots NEVER match (no implicit 0/1 operands, no
+  distribution, no exponent arithmetic: `x*x*y ~ a*a+b` NO,
+  `x+x*y ~ a*b` NO, `x-y ~ y-x` NO) — those fall back to the strict
+  structural matcher.
+- `find_matches_ac` — all-subtree search of the (optionally normalized)
+  target, one hit per matched position, root first. With `normalize =
+  Expand` the target is first distributed (limited: products over sums; sum
+  powers untouched) and the match aborts when the result exceeds `max_nodes`
+  — it never reports a truncated hit. This is what lets pattern `a*b` be
+  found inside `x*(1+y)` (expands to `x + x*y`).
+- `ac_equivalent` / `instantiate_bindings` — the witness pair: EVERY
+  positive match re-instantiates the pattern to an AC-equivalent copy of
+  the matched tree (recursive equivalence: order-insensitive Add/Mul at
+  any depth, strictly positional otherwise); no hit is exempt.
+- The integration-table acceptance suite (IT-001..080 raw shapes,
+  IG-01..16 parameter guards, IS-01..14 subtree search + witnesses)
+  lives in `tests/expression_match_integration_tests.cpp`.
+
 ## Solving
 
 Umbrella `<algebra/solve.hpp>`.

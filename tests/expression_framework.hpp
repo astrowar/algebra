@@ -10,6 +10,7 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/manipulation.hpp>
 #include <algebra/matching/matching.hpp>
+#include <algebra/matching/matching_ac.hpp>
 #include <algebra/parser/parser.hpp>
 #include <algebra/simplify/simplify_context.hpp>
 
@@ -115,6 +116,37 @@ inline auto expect_match(const char* input, const char* pattern,
         std::cout << "\n";
     } else {
         std::cout << "  " << input << " ~ " << pattern << " → no match\n";
+    }
+}
+
+// parse both sides; AC root match (200-case plan P2). A positive case is
+// validated with the plan §3.2 witness: re-instantiate the pattern with the
+// returned bindings and require AC-equivalence with the target — ambiguous
+// AC solutions are accepted, no unique binding is required.
+inline auto expect_match_ac(const char* input, const char* pattern,
+                            const std::set<std::string>& pvars, bool expect) -> void {
+    using namespace algebra;
+    auto e = parse(input);
+    auto p = parse(pattern);
+    auto r = match_ac(*e, *p, pvars);
+    bool ok = (r.matched == expect);
+    if (ok && expect) {
+        // Witness (§3.2), unconditional: every positive match
+        // re-instantiates the pattern to an AC-equivalent copy of the full
+        // target (recursive ac_equivalent). Cross-operator roots are never
+        // a positive match, so no hit is exempt from the witness.
+        auto inst = instantiate_bindings(*p, r.bindings);
+        ok = ac_equivalent(*e, *inst);
+    }
+    if (!ok) {
+        std::cerr << "FAIL ac: " << input << " ~ " << pattern
+                  << " (expected " << (expect ? "AC MATCH" : "no match")
+                  << ", got " << (r.matched ? "AC MATCH" : "no match")
+                  << (ok ? "" : " — witness failed") << ")\n";
+        ++g_failures;
+    } else {
+        std::cout << "  " << input << " ~ " << pattern << " → "
+                 << (expect ? "AC MATCH" : "no match") << "\n";
     }
 }
 

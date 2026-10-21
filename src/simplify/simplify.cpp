@@ -234,14 +234,19 @@ auto simplify(UExpr e) -> UExpr {
                 return self(self, E::apply("exp", std::move(a)), root);
             }
             // Trig products (root node only): 2·sin(u)·cos(u) → sin(2u);
-            // sin(u)·cos(u) → sin(2u)/2;  tan(u)·cos(u) → sin(u).
-            // A NESTED sin(u)·cos(u) factor may be part of a like-term
-            // structure the parent Add can still merge (e.g.
-            // (2·sin(u)·cos(u))·sin(u) + sin(u)²·cos(u) → 3·sin(u)²·cos(u));
-            // folding the factor first would destroy that merge.
+            // sin(u)·cos(u) → sin(2u)/2. A NESTED sin(u)·cos(u) factor may
+            // be part of a like-term structure the parent Add can still
+            // merge (e.g. (2·sin(u)·cos(u))·sin(u) + sin(u)·sin(u)·cos(u)
+            // → 3·sin(u)·sin(u)·cos(u)); folding the factor first would
+            // destroy that merge.
             if (root && (detail::trig::double_angle(node, nullptr)
-                         || detail::trig::half_double_angle(node, nullptr)
-                         || detail::trig::tan_cos_cancel(node, nullptr)))
+                         || detail::trig::half_double_angle(node, nullptr)))
+                return self(self, std::move(node), root);
+            // F·tan(u)·F'·cos(u) → F·sin(u)·F'  (commutativity-aware pair
+            // match that also sees through Neg wraps; fires at any depth:
+            // the rewrite is local and deterministic, so it can only create
+            // parent-Add merges, never break one).
+            if (detail::trig::tan_cos_cancel(node, nullptr))
                 return self(self, std::move(node), root);
         }
 

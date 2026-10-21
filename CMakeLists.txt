@@ -60,6 +60,7 @@ add_library(algebra STATIC
     src/manipulation/replace.cpp
     src/manipulation/together.cpp
     src/matching/matching.cpp
+    src/matching/matching_ac.cpp
     src/parser/parser.cpp
     src/parser/parser_condition.cpp
     src/parser/parser_detail.cpp
@@ -134,8 +135,11 @@ add_executable(algebra_tests
     tests/expression_trig_tests.cpp
     tests/expression_formula_tests.cpp
     tests/expression_simplify_100_tests.cpp
+    tests/expression_trig_nested_tests.cpp
     tests/expression_match_200_tests.cpp
     tests/expression_match_stress_50_tests.cpp
+    tests/expression_match_ac_tests.cpp
+    tests/expression_match_integration_tests.cpp
     tests/expression_rewrite_tests.cpp
     tests/expression_rewrite_rules_tests.cpp
     tests/expression_eliminate_tests.cpp

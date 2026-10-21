@@ -219,22 +219,115 @@ auto tan_cos_cancel(UExpr& n,
     if (n->op != E::Op::Mul) return false;
     std::vector<const E*> factors;
     collect_factors(*n, factors);
-    const E* tu = nullptr;
-    const E* cu = nullptr;
+    // The pair match is commutativity-aware (arbitrary interleaved factors,
+    // any order) and sees through a Neg wrap: the parser nests a
+    // parenthesized sub-product under the sign (-(tan(u)·a)·cos(u): tan
+    // lives inside the Neg group, cos is a plain factor). `owner` is the
+    // top-level factor containing the Apply node; `negated` says whether it
+    // sits behind a Neg.
+    struct V { const E* node; const E* owner; bool negated; };
+    std::vector<V> vis;
     for (const E* f : factors) {
-        if (f->op == E::Op::Apply && f->args.size() == 1) {
-            if (f->name == "tan") { if (tu) return false; tu = f->args[0].get(); continue; }
-            if (f->name == "cos") { if (cu) return false; cu = f->args[0].get(); continue; }
+        const E* g = f;
+        bool neg = false;
+        if (f->op == E::Op::Neg && f->lhs) { neg = true; g = f->lhs.get(); }
+        if (g->op == E::Op::Apply && g->args.size() == 1) {
+            vis.push_back(V{g, f, neg});
+        } else if (g->op == E::Op::Mul && g->lhs && g->rhs) {
+            std::vector<const E*> sub;
+            collect_factors(*g, sub);
+            for (const E* h : sub) vis.push_back(V{h, f, neg});
         }
-        return false;
     }
-    if (!tu || !cu || !structurally_equal(*tu, *cu)) return false;
+    const V* tv = nullptr;
+    const V* cv = nullptr;
+    for (const V& v : vis) {
+        if (v.node->op != E::Op::Apply || v.node->args.size() != 1) continue;
+        if (v.node->name == "tan") { if (tv) return false; tv = &v; continue; }
+        if (v.node->name == "cos") { if (cv) return false; cv = &v; continue; }
+    }
+    if (!tv || !cv) return false;
+    const E* tu = tv->node->args[0].get();
+    const E* cu = cv->node->args[0].get();
+    if (!structurally_equal(*tu, *cu)) return false;
+
+    const std::string src = n->print();
+    auto make_sin = [&] {
+        std::vector<UExpr> a;
+        a.push_back(tu->clone());
+        return E::apply("sin", std::move(a));
+    };
+    auto interior = [](const E& g) {
+        std::vector<const E*> sub;
+        collect_factors(g, sub);
+        return sub;
+    };
+    // Sign bookkeeping for the two-owner case (two separate groups). If
+    // both pair members sit in the SAME group, that group's own sign simply
+    // stays in place (the pair itself is sign-neutral).
+    const bool same_owner = (tv->owner == cv->owner);
+    bool cos_remainder = false;
+    if (!same_owner && cv->negated) {
+        for (const E* h : interior(*cv->owner->lhs))
+            if (h != cv->node) { cos_remainder = true; break; }
+    }
+    const bool tan_keep_neg = !same_owner && tv->negated && !cv->negated;
+    const bool sign_moves   = !same_owner && !tv->negated && cv->negated
+                              && !cos_remainder;
+    const bool cos_keep_neg = !same_owner && cv->negated && !tv->negated
+                              && cos_remainder;
+    std::vector<UExpr> out;
+    for (const E* f : factors) {
+        const bool tan_side = (f == tv->owner);
+        const bool cos_side = (f == cv->owner);
+        if (!tan_side && !cos_side) { out.push_back(f->clone()); continue; }
+        if (tan_side && cos_side) {
+            // Pair inside one Neg-wrapped group: the group sign stays.
+            if (!f->lhs) return false;
+            std::vector<UExpr> inner;
+            for (const E* h : interior(*f->lhs)) {
+                if (h == tv->node) { inner.push_back(make_sin()); continue; }
+                if (h == cv->node) continue;
+                inner.push_back(h->clone());
+            }
+            out.push_back(E::neg(build_mul(std::move(inner))));
+            continue;
+        }
+        if (tan_side) {
+            std::vector<UExpr> inner;
+            if (tv->negated) {
+                for (const E* h : interior(*f->lhs)) {
+                    if (h == tv->node) inner.push_back(make_sin());
+                    else inner.push_back(h->clone());
+                }
+            } else {
+                inner.push_back(make_sin());
+            }
+            UExpr g = build_mul(std::move(inner));
+            out.push_back((tan_keep_neg || sign_moves)
+                             ? E::neg(std::move(g))
+                             : std::move(g));
+            continue;
+        }
+        // cos side only: drop the cos factor, keep any group remainder.
+        if (cv->negated) {
+            std::vector<UExpr> rest;
+            for (const E* h : interior(*f->lhs))
+                if (h != cv->node) rest.push_back(h->clone());
+            if (!rest.empty()) {
+                UExpr g = build_mul(std::move(rest));
+                out.push_back(cos_keep_neg ? E::neg(std::move(g))
+                                          : std::move(g));
+                continue;
+            }
+            // group has no remainder — the factor vanishes (its sign, if
+            // any, already routed to the sin side above)
+        }
+        // a bare cos factor vanishes
+    }
+    n = build_mul(std::move(out));
     if (log)
-        log->push_back("tan(" + tu->print() + ")*cos(" + cu->print()
-                       + ") -> sin(" + tu->print() + ") [tan = sin/cos]");
-    std::vector<UExpr> a;
-    a.push_back(tu->clone());
-    n = E::apply("sin", std::move(a));
+        log->push_back(src + " -> " + n->print() + " [tan = sin/cos]");
     return true;
 }
 
