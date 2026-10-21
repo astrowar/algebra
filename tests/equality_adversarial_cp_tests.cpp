@@ -4,7 +4,7 @@
 // exactly as the claim's meaning changes — never silently validate.
 #include "equality_adversarial.hpp"
 
-#include <algebra/elementary_sign.hpp>
+#include <algebra/elementary/elementary_sign.hpp>
 
 namespace eq_tests {
 

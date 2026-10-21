@@ -2,7 +2,7 @@
 // idempotence, ordering policy, domain safety, and property tests.
 #include "expression_framework.hpp"
 
-#include <algebra/manipulation.hpp>
+#include <algebra/manipulation/manipulation.hpp>
 
 #include <iostream>
 

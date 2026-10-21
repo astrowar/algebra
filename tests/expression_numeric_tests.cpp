@@ -1,9 +1,9 @@
 // Expression tests — numeric sections (Rational exact arithmetic, Real).
 #include "expression_framework.hpp"
 
-#include <algebra/derivative.hpp>
-#include <algebra/numeric.hpp>
-#include <algebra/parser.hpp>
+#include <algebra/derivative/derivative.hpp>
+#include <algebra/numeric/numeric.hpp>
+#include <algebra/parser/parser.hpp>
 
 #include <cassert>
 #include <cmath>

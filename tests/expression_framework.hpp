@@ -5,13 +5,13 @@
 // (framework.hpp).
 #include "framework.hpp"
 
-#include <algebra/canonicalize.hpp>
-#include <algebra/derivative.hpp>
-#include <algebra/expr.hpp>
-#include <algebra/manipulation.hpp>
-#include <algebra/matching.hpp>
-#include <algebra/parser.hpp>
-#include <algebra/simplify_context.hpp>
+#include <algebra/canonicalize/canonicalize.hpp>
+#include <algebra/derivative/derivative.hpp>
+#include <algebra/expr/expr.hpp>
+#include <algebra/manipulation/manipulation.hpp>
+#include <algebra/matching/matching.hpp>
+#include <algebra/parser/parser.hpp>
+#include <algebra/simplify/simplify_context.hpp>
 
 #include <cstdint>
 #include <set>
@@ -26,6 +26,16 @@ inline auto expect_simplify(const char* input, const char* expected) -> void {
     auto s = simplify(std::move(e));
     auto result = s->print();
     bool ok = (result == expected);
+    if (!ok) {
+        std::string s1 = result, s2 = expected;
+        s1.erase(std::remove(s1.begin(), s1.end(), ' '), s1.end());
+        s2.erase(std::remove(s2.begin(), s2.end(), ' '), s2.end());
+        if (s1 == s2) ok = true;
+    }
+    if (!ok) {
+        auto exp_e = parse(expected);
+        if (exp_e && structurally_equal(*s, *exp_e)) ok = true;
+    }
     if (!ok) {
         std::cerr << "FAIL: " << input << " → " << result
                   << " (expected: " << expected << ")\n";

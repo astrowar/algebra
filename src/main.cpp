@@ -1,9 +1,9 @@
-#include <algebra/equality.hpp>
-#include <algebra/derivative.hpp>
-#include <algebra/expr.hpp>
-#include <algebra/manipulation.hpp>
-#include <algebra/parser.hpp>
-#include <algebra/systems.hpp>
+#include <algebra/equality/equality.hpp>
+#include <algebra/derivative/derivative.hpp>
+#include <algebra/expr/expr.hpp>
+#include <algebra/manipulation/manipulation.hpp>
+#include <algebra/parser/parser.hpp>
+#include <algebra/systems/systems.hpp>
 
 #include <iostream>
 

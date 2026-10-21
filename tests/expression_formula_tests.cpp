@@ -3,8 +3,8 @@
 // P01-P05 (Polynomial), D01-D04 (Domain) — one check per CSV row.
 #include "expression_framework.hpp"
 
-#include <algebra/formula.hpp>
-#include <algebra/equality.hpp>
+#include <algebra/manipulation/formula.hpp>
+#include <algebra/equality/equality.hpp>
 
 #include <iostream>
 #include <string>

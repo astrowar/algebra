@@ -43,6 +43,39 @@ auto run_simplify() -> void {
     test::expect_simplify("2*x*x", "2 * x^2");
     test::expect_simplify("5*(2*x)", "10x");
 
+    std::cout << "\n== Nested powers and multivariate monomials ==\n";
+    // Power of power
+    test::expect_simplify("(x^2)^3", "x^6");
+    test::expect_simplify("((x^2)^3)^2", "x^12");
+    test::expect_simplify("(x^3)^3", "x^9");
+    test::expect_simplify("(x^4)^0", "1");
+    test::expect_simplify("(x^0)^5", "1");
+    test::expect_simplify("(x^5)^1", "x^5");
+    test::expect_simplify("(x^1)^4", "x^4");
+    test::expect_simplify("(y^3)^2", "y^6");
+    test::expect_simplify("((-x)^2)^3", "x^6");
+    test::expect_simplify("((-x)^3)^2", "x^6");
+
+    // Multivariate monomial grouping and reordering
+    test::expect_simplify("x*y*x", "x^2 * y");
+    test::expect_simplify("y*x*y", "x * y^2");
+    test::expect_simplify("x^2*y*x", "x^3 * y");
+    test::expect_simplify("x*y*x^2", "x^3 * y");
+    test::expect_simplify("x^3*y^2*x^2", "x^5 * y^2");
+    test::expect_simplify("x*y*z*x*y*z", "x^2 * y^2 * z^2");
+    test::expect_simplify("a*b*c*a*b*c", "a^2 * b^2 * c^2");
+    test::expect_simplify("x^2*y*z*x^3*y^4", "x^5 * y^5 * z");
+    test::expect_simplify("z*y*x*z*y*x", "x^2 * y^2 * z^2");
+    test::expect_simplify("2*x*3*y*4*x", "24 * x^2 * y");
+    test::expect_simplify("5*a*2*b*a^2", "10 * a^3 * b");
+    test::expect_simplify("3*x^2*2*y^3*4*x^3", "24 * x^5 * y^3");
+
+    // Interaction between nested powers and monomial products
+    test::expect_simplify("(x^2)^3 * x^4", "x^10");
+    test::expect_simplify("(x^3)^2 * y * x", "x^7 * y");
+    test::expect_simplify("(x^2)^2 * (y^3)^2 * x", "x^5 * y^6");
+    test::expect_simplify("2 * (x^2)^3 * 3 * x^2", "6 * x^8");
+
     std::cout << "\n== Fractions (common denominator, a/a) ==\n";
     test::expect_simplify("3/(x+3)", "3 / (x + 3)");
     test::expect_simplify("x/(x+3)", "x / (x + 3)");

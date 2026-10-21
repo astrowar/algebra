@@ -3,9 +3,9 @@
 // disjunction, higher-degree.
 #include "expression_framework.hpp"
 
-#include <algebra/condition.hpp>
-#include <algebra/eliminate.hpp>
-#include <algebra/parser.hpp>
+#include <algebra/condition/condition.hpp>
+#include <algebra/eliminate/eliminate.hpp>
+#include <algebra/parser/parser.hpp>
 
 #include <iostream>
 #include <string>

@@ -82,8 +82,34 @@ rules and L5 vocabulary); user code includes umbrellas
 `<algebra/manipulation.hpp>`, `<algebra/canonicalize.hpp>`,
 `<algebra/matching.hpp>`, `<algebra/derivative.hpp>`).
 
-## Header organization conventions
+## Directory and header organization conventions
 
+- **Organization by namespace / functional area:**
+  Both `include/algebra/` and `src/` are organized into 20 matching subfolders
+  corresponding to the C++ namespaces and architectural areas:
+  - `canonicalize/` (`algebra::detail::canonicalize`)
+  - `condition/` (`algebra::detail::condition`)
+  - `derivative/` (`algebra::detail::derivative`)
+  - `domain/` (`algebra::detail::domain`)
+  - `elementary/` (`algebra::detail::elementary`)
+  - `eliminate/` (`algebra::detail::eliminate`)
+  - `equality/` (`algebra::detail::equality`)
+  - `expr/` (`algebra::detail::expr`)
+  - `manipulation/` (formula manipulation: `apart`, `cancel`, `collect`, `expand`, `factor`, `horner`, `refine`, etc.)
+  - `matching/` (structural pattern matching)
+  - `numeric/` (`NumValue`, `RationalNumber`)
+  - `parser/` (`algebra::detail::parser`)
+  - `polynomial/` (`algebra::detail::polynomial`, `algebra::detail::poly_ops`)
+  - `proof/` (`algebra::detail::proof`)
+  - `rational/` (`algebra::detail::rational`)
+  - `rewrite/` (rule-based term rewrite engine)
+  - `simplify/` (`algebra::detail::simplify`)
+  - `solve/` (`algebra::detail::solve`)
+  - `systems/` (`algebra::detail::systems`)
+  - `trig/` (`algebra::detail::trig_rewrite`)
+- **Forwarding headers:** Root headers in `include/algebra/*.hpp` forward to
+  their respective subfolder header `<algebra/<area>/...>` via `#pragma once`,
+  ensuring full backwards compatibility for public API clients and documentation.
 - **One concern per header, ≤ 200 lines.** Oversized headers are split into
   an umbrella (core definitions) + part headers (bodies).
 - **Umbrella + bottom include:** the umbrella defines its core, then
@@ -91,10 +117,10 @@ rules and L5 vocabulary); user code includes umbrellas
   possible). Parts include their dependencies one-directionally.
 - `#pragma once` throughout; include cycles are safe but avoided.
 - **Hybrid layout:** headers keep the types, constants and declarations; the
-  function bodies that used to be `inline` (recompiled in every TU) live in
-  `src/*.cpp` and are compiled once into the static `algebra` library. CMake
-  lists those `.cpp` files but never headers, so adding or renaming headers
-  needs no build changes (extracting a new body adds one `.cpp` line).
+  function bodies live in `src/<area>/*.cpp` and are compiled once into the
+  static `algebra` library. CMake lists those `.cpp` files under their subfolder
+  paths (e.g. `src/domain/domain.cpp`). Adding or renaming headers needs no build
+  changes.
 
 ## Subsystems
 

@@ -1,8 +1,8 @@
 // Expression tests — collect + factor (Phase C).
 #include "expression_framework.hpp"
 
-#include <algebra/collect.hpp>
-#include <algebra/factor.hpp>
+#include <algebra/manipulation/collect.hpp>
+#include <algebra/manipulation/factor.hpp>
 
 #include <cassert>
 #include <iostream>

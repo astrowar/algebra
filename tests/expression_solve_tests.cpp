@@ -1,7 +1,7 @@
 // Expression tests — Equation solver section.
 #include "expression_framework.hpp"
 
-#include <algebra/solve.hpp>
+#include <algebra/solve/solve.hpp>
 
 #include <iostream>
 #include <vector>
@@ -254,6 +254,26 @@ auto run_solve() -> void {
         bool y_ok = y_sol->print() == "2";
         test::check("solve_system numeric: x = 3", x_ok, x_sol->print());
         test::check("solve_system numeric: y = 2", y_ok, y_sol->print());
+    }
+
+    // solve_system with symbolic determinant (2a + b)
+    {
+        auto eq1 = parse("(2*a + b)*x + y - (4*a + 2*b)");
+        auto eq2 = parse("y");
+        std::vector<std::string> vars;
+        vars.push_back("x");
+        vars.push_back("y");
+        std::vector<UExpr> equations;
+        equations.push_back(std::move(eq1));
+        equations.push_back(std::move(eq2));
+        auto result = solve_system(std::move(equations), vars);
+
+        auto& x_sol = result.at("x");
+        auto& y_sol = result.at("y");
+        bool x_ok = x_sol->print() == "2";
+        bool y_ok = y_sol->print() == "0";
+        test::check("solve_system symbolic det: x = 2", x_ok, x_sol->print());
+        test::check("solve_system symbolic det: y = 0", y_ok, y_sol->print());
     }
 
     std::cout << "  all solver tests passed\n";

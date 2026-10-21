@@ -4,9 +4,9 @@
 // counter (framework.hpp).
 #include "framework.hpp"
 
-#include <algebra/equality.hpp>
-#include <algebra/numeric.hpp>
-#include <algebra/parser.hpp>
+#include <algebra/equality/equality.hpp>
+#include <algebra/numeric/numeric.hpp>
+#include <algebra/parser/parser.hpp>
 
 #include <optional>
 #include <sstream>

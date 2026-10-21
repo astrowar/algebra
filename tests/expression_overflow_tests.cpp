@@ -3,7 +3,7 @@
 // instead of undefined behavior. Maps to plan E2-01..E2-12.
 #include "expression_framework.hpp"
 
-#include <algebra/num_value.hpp>
+#include <algebra/numeric/num_value.hpp>
 
 #include <cassert>
 #include <cstdint>

@@ -5,10 +5,10 @@
 // (silent or certified) conclusion.
 #include "equality_framework.hpp"
 
-#include <algebra/equality.hpp>
-#include <algebra/expr.hpp>
-#include <algebra/numeric.hpp>
-#include <algebra/parser.hpp>
+#include <algebra/equality/equality.hpp>
+#include <algebra/expr/expr.hpp>
+#include <algebra/numeric/numeric.hpp>
+#include <algebra/parser/parser.hpp>
 
 #include <chrono>
 #include <cstdint>

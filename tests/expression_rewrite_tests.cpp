@@ -4,7 +4,7 @@
 // rules, cascading rewrites, and budget-enforced termination.
 #include "expression_framework.hpp"
 
-#include <algebra/rewrite.hpp>
+#include <algebra/rewrite/rewrite.hpp>
 
 #include <iostream>
 #include <set>

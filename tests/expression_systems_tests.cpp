@@ -2,9 +2,9 @@
 #include "expression_framework.hpp"
 #include "framework.hpp"
 
-#include <algebra/condition.hpp>
-#include <algebra/parser.hpp>
-#include <algebra/systems.hpp>
+#include <algebra/condition/condition.hpp>
+#include <algebra/parser/parser.hpp>
+#include <algebra/systems/systems.hpp>
 
 #include <iostream>
 #include <map>
