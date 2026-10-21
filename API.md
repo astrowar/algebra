@@ -2,14 +2,17 @@
 
 Public interface of the `algebra` library (C++20). The public API
 lives in `namespace algebra`; the internal machinery lives under
-`namespace algebra::detail`, organized into one sub-namespace per functional area
+`namespace algebra::detail`, organized into sub-namespaces per functional area
 (`algebra::detail::domain`, `::polynomial`, `::rational`, `::equality`,
 `::elementary`, `::proof`, and the Part I helpers `::expr`, `::simplify`,
 `::parser`, `::canonicalize`, `::derivative`, `::solve`, `::condition`,
-`::systems`). You never call the `detail` symbols; the engines do. The library
-is hybrid: the headers keep the types, constants and declarations, while the
-(formerly `inline`) function bodies are compiled once in `src/*.cpp` — include
-the **umbrella** headers and link the static `algebra` target.
+`::systems`). Both headers (`include/algebra/<area>/`) and source files
+(`src/<area>/`) are organized into 20 subdirectories matching these areas.
+Public umbrella and component headers are accessible directly as `<algebra/*.hpp>`
+via forwarding headers, or canonically via `<algebra/<area>/*.hpp>`.
+The library is hybrid: headers keep the types, constants and declarations, while
+the function bodies are compiled in `src/<area>/*.cpp` into the static `algebra`
+target.
 
 > `ARCHITECTURE.md` — how the pieces fit and the invariants they maintain.
 > `README.md` — *what* each transformation does algebraically.
@@ -225,6 +228,7 @@ static auto apply(std::string_view name, std::vector<UExpr> a);
 [[nodiscard]] auto evaluate() const -> NumValue;        // throws on unbound vars / domain errors
 [[nodiscard]] auto clone() const -> UExpr;
 [[nodiscard]] auto print() const -> std::string;
+[[nodiscard]] auto short_print(int max_depth = 2) const -> std::string; // truncates deep branches with "..."
 ```
 
 **Structural helpers:**
@@ -236,6 +240,34 @@ static auto apply(std::string_view name, std::vector<UExpr> a);
 [[nodiscard]] auto is_neg_one() const -> bool;
 [[nodiscard]] auto is_var(std::string_view n) const -> bool;
 [[nodiscard]] auto free_variables() const -> std::vector<std::string>;  // sorted, distinct
+```
+
+### AST Inspection and Extraction
+
+Umbrella header `<algebra/parts.hpp>`. Structural traversal and component extraction without canonicalization or arithmetic modification.
+
+```cpp
+#include <algebra/parts.hpp>
+
+// Structural access to an expression's operands.
+// Applies to Apply, Add, Sub, Mul, Div, Pow, Neg.
+// Throws std::out_of_range if `n` is beyond the number of operands.
+[[nodiscard]] auto part(const Expr& e, std::size_t n) -> UExpr;
+
+// Returns the structural numerator.
+// Rejects negative Pow exponents and Div operations appropriately.
+[[nodiscard]] auto numerator(const Expr& e) -> UExpr;
+
+// Returns the structural denominator.
+[[nodiscard]] auto denominator(const Expr& e) -> UExpr;
+```
+
+Extract the maximum numeric exponent of a variable in `<algebra/manipulation/coefficient.hpp>`:
+
+```cpp
+// Retrieves the maximum numeric exponent of `var` acting as a base.
+// First tries exact multivariate polynomial extraction, falling back to AST traversal.
+[[nodiscard]] auto exponent(const Expr& e, std::string_view var) -> int;
 ```
 
 `evaluate()` folds the tree to a single promoted `NumValue`. Mathematical constants
@@ -1359,8 +1391,9 @@ Sound and deliberately incomplete — anything unprovable keeps all bits set.
 
 ## Build
 
-The library is a static target: the headers keep the types and declarations,
-and the (formerly `inline`) function bodies live in `src/*.cpp`, listed in
-`CMakeLists.txt`. Adding or renaming headers requires no build changes
-(extracting a new body adds one `.cpp` line). See `README.md` for the CMake +
-`ctest` workflow.
+The library is a static target: headers keep the types and declarations,
+and function bodies live in `src/<area>/*.cpp`, listed in `CMakeLists.txt`
+organized by subfolder. Headers live in `include/algebra/<area>/*.hpp` with
+forwarding headers in `include/algebra/*.hpp`. Adding or renaming headers
+requires no build changes (extracting a new body adds one `.cpp` line to
+`CMakeLists.txt`). See `README.md` for the CMake + `ctest` workflow.
