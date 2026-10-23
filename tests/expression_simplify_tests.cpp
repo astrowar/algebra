@@ -43,6 +43,45 @@ auto run_simplify() -> void {
     test::expect_simplify("2*x*x", "2 * x^2");
     test::expect_simplify("5*(2*x)", "10x");
 
+    std::cout << "\n== Neg factors inside a product (R27) ==\n";
+    // A Neg inside a product is a -1 factor. term_coeff already counted it as
+    // one while shape_of left it inside the term, so combine_add_terms re-applied
+    // a sign it had already taken: `x^2 * -(2x) + x * -(2x)` evaluated to +144 at
+    // x = 3 where the input is -72 (ISSUES.md 2026-10-23 R27). These expectations
+    // are pinned values, not shapes: every one keeps the value of its input.
+    test::expect_simplify("x^2 * -(2x)", "-2 * x^3");
+    test::expect_simplify("-(2x) * x^2", "-2 * x^3");
+    test::expect_simplify("x^2 * -(2x) * -(3x)", "6 * x^4");
+    test::expect_simplify("-x * -x", "x^2");
+    test::expect_simplify("x^2 * -(2x) + x * -(2x)", "-2 * x^3 + -2 * x^2");
+    test::expect_simplify("x^3 * -(2x) + x^3 * -(2x)", "-4 * x^4");
+    test::expect_simplify("x*-(2y) + y*-(2x)", "-4 * (x * y)");
+    test::expect_simplify("-(x) * -(y) + x*y", "2 * (x * y)");
+    // The nested factor may be a quotient or a sum — the sign must leave it too.
+    test::expect_simplify("x*-(x+1) + 2*x*-(x+1)", "-3 * (x * (x + 1))");
+    test::expect_simplify("x*-(a/b) + 2*x*-(a/b)", "-3 * (x * (a / b))");
+
+    std::cout << "\n== A minus over a nested sum (R29) ==\n";
+    // The minus used to be distributed over the two children of the top Add/Sub
+    // only, so a sum nested deeper survived as one opaque term — and a term that
+    // carries a leading Neg of its own is read twice, once by the coefficient
+    // reader and once by the shape reader. `a - (b - (c - d))` came out as
+    // `a - b - c - d`, a different number at every point (ISSUES.md 2026-10-23
+    // R29). The same corpus is value-checked structurally in the VP-2 gate; the
+    // single-variable text oracle in that file never evaluated a form in four
+    // variables, which is how this stayed hidden.
+    test::expect_simplify("a - (b - (c - d))", "a - b + c - d");
+    test::expect_simplify("a - ((b - c) - d)", "a - b + c + d");
+    test::expect_simplify("a - (b - c - d)", "a - b + c + d");
+    test::expect_simplify("-(a - (b - c))", "-(a - b + c)");
+    test::expect_simplify("-(x + (y + z))", "-(x + y + z)");
+    test::expect_simplify("1 - (x + (y + z))", "-x - y - z + 1");
+    test::expect_simplify("x - (y - (z - w))", "x - y + z - w");
+    test::expect_simplify("2 - (1 - (1 - (1 - x)))", "x + 1");
+    test::expect_simplify("x + -(b + c)", "x - b - c");
+    test::expect_simplify("x + -(b - c)", "x - b + c");
+    test::expect_simplify("3 - (x - 1) - (x - 1)", "-2x + 5");
+
     std::cout << "\n== Nested powers and multivariate monomials ==\n";
     // Power of power
     test::expect_simplify("(x^2)^3", "x^6");

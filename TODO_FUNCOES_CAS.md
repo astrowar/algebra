@@ -13,9 +13,18 @@ Baseado no mapeamento do documento `@Funcoes_Algebricas_CAS.md`. Este arquivo ra
 > solve_system, derivative, simplify, check_equality) foram movidas para
 > `TODO_CAPACIDAD.md`.
 
+> Passagem estrutural nova, 2026-10-23: **`simplify_low`** (`include/algebra/simplify_low.hpp`)
+> — a metade não semântica do `simplify`, exposta para ser usada dentro de outras
+> transformações (`expand` chama-a antes do `simplify` final). Não é uma função do CAS da
+> lista abaixo: não cancela, não reescreve funções, não dobra constantes. Ver `API.md`.
+
 ## 1. Conversões Formais e Trigonométricas
 Estes exigem regras novas de reescrita que escapam das rotinas estritamente reais ou polinomiais:
-- [ ] **`ExpandAll(expr)`**: Versão profunda do `expand()`.
+- [ ] **`ExpandAll(expr)`**: Versão profunda do `expand()`. A normalização estrutural que
+  ela vai querer já existe como API — `simplify_low` (`<algebra/simplify_low.hpp>`,
+  2026-10-23): somas planas com um sinal por termo, fatores e potências fundidos, termos
+  semelhantes unidos. O que falta ao `ExpandAll` é a *distribuição sob `Pow`* e a repetição
+  até ponto fixo, não a arrumação do resultado.
 - [ ] **`TrigFactor(expr)`**: Fatoração orientada a identidades trigonométricas, diferente do fatorador polinomial padrão.
 - [ ] **`TrigToExp(expr)`**: Reescrita de seno/cosseno hiperbólico e circular na forma exponencial imaginária de Euler.
 - [ ] **`ExpToTrig(expr)`**: Oposto ao TrigToExp.

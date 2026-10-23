@@ -194,12 +194,28 @@ estruturais. O que ficou aberto está no fim desta seção, com o motivo.
   `new`/`delete` cru de objetos do motor e um `RationalForm()` defaultável. Roda em todo
   push porque não precisa de sanitizer nem de build. Falsificado: um arquivo contendo
   `*p = std::move(*p.release())` faz o gate falhar apontando a linha.
-- [x] **Barreiras A/B/C/D expandidas**: a tabela de contratos agora é `DEF-01..08` (211
-  checagens: `DEF-04` alargado para os racionais que o motor constrói — R21 — e `DEF-08` para
-  expoentes que estouram o `int` — R24), e o gate de valor voltou a incluir `apart` — 436
-  comparações numéricas em ~15 ms, limiar anti-vacuidade elevado de 250 para 400.
+- [x] **Barreiras A/B/C/D expandidas**: a tabela de contratos agora é `DEF-01..09` (222
+  checagens: `DEF-04` alargado para os racionais que o motor constrói — R21 — e para as somas
+  com sinal cujo impresso não round-tripa — R28; `DEF-08` para expoentes que estouram o `int`
+  — R24; `DEF-09` para grau lido como `int` — R25), e o gate de valor voltou a incluir `apart`
+  — limiar anti-vacuidade elevado de 250 para 400 comparações por oráculo.
 
-**Custo medido:** o gate de valores custa ~15 ms e derrubou R10, R12, R13 e R14; as
+- [x] **Oráculo de valor estrutural, multi-variável (`VP-2`, 2026-10-23).** O oráculo antigo
+  substituía a variável no *texto impresso* e re-parseava: serve para uma variável, e para
+  `a - (b - (c - d))` simplesmente descartava o caso. `VP-2` substitui nós `Variable` na árvore
+  (`replace`) e avalia a constante — corpus de formas com sinal aninhado × 7 transformações ×
+  3 pontos, ≥ 400 comparações. Medido com o *diff probe* (72 entradas × 9 transformações):
+  **156 de 1497 comparações de valor corrompidas na biblioteca antes do lote, 0 depois**
+  (`horner_form` 39, `collect` 36, `factor_terms` 33, `expand` 33, `simplify` 15). Foi
+  falsificado em duas metades: distribuir o menos só um nível (R29) derruba mais de 50
+  checagens; devolver o `nullptr` que engolia o sinal em `strip_var` (R30) derruba 26.
+- [x] **Round-trip de impressão como propriedade, não como string (DEF-04, R28).** Uma forma
+  que o parser nunca escreve — `Add(x, Neg(Add(b,c)))`, que é o que `x + -(b+c)` produz — era
+  impressa `x - b + c`, outro valor ao re-parsear. O `DEF-04` agora imprime, re-parseia e
+  compara o *valor* num ponto, em vez de comparar strings; falsificado devolvendo a
+  precedência antiga: 5 checagens `DEF-04`, todas com valor trocado.
+
+**Custo medido:** o gate de valores custa ~15 ms (agora dous oráculos, ~680 + ~400 comparações) e derrubou R10, R12, R13, R14, R27, R29 e R30; as
 barreiras A/B compilam 83 TUs geradas e derrubaram R15 no primeiro uso; `clang-tidy`,
 quando encontra o libstdc++, roda em segundos sobre os 71 TUs e achou R18, três
 estreitamentos reais e 11 `std::move` que não moviam nada; o gate de posse roda em <1 s. Antes delas, 656
@@ -217,8 +233,21 @@ asserções somadas não tinham visto nenhum dos quatro defeitos de valor.
   um commit isolado de formatação (~21,5 mil linhas de diff em 326 arquivos medidos com a
   versão 23) e só depois o `format-check` bloqueante.
 - [ ] **Transformações recursivas ainda são recursivas** (`simplify`, `expand`,
-  `canonicalize`, `together`, `derivative`, fatoração/cancelamento): hoje a defesa é recusar
-  acima de `kMaxTransformDepth`; suportar profundidade real pede worklists explícitas.
+  `canonicalize`, `together`, `derivative`, `simplify_low`, fatoração/cancelamento): hoje a
+  defesa é recusar acima de `kMaxTransformDepth`; suportar profundidade real pede worklists
+  explícitas. `simplify_low` entra sabendo — é uma passada única, então uma versão iterativa
+  é o caminho mais barato da família.
+- [ ] **Os dois oráculos do gate de valor coexistem.** O textual (uma variável, rápido, lê o
+  que o usuário vê) e o estrutural (várias variáveis, não depende do impressor). O textual já
+  não é confiável como oráculo — escondeu R29 e já teve de trocar de substituição por causa
+  do `2x` (R27); a razão para mantê-lo é que exercita o impressor. Ou se unifica num só
+  (estrutural, com checagem de round-trip separada), ou se escreve no cabeçalho do arquivo
+  qual é o papel de cada um.
+- [ ] **A precedência do impressor é mantida à mão.** `expr_print.cpp` decide quadro a quadro
+  quando parentetiza; R13, R21 e R28 são três decisões erradas dessa tabela. Um corpus gerado
+  de árvores que o motor constrói (produto de `Neg`, `Div` de `Neg`, `Pow` de `Neg`, somas com
+  `Neg` aninhado), com round-trip verificado por valor, é o que falta para a tabela falhar
+  sozinha em vez de depender de quem revisa.
 - [ ] **Duplicação e helpers internos** (`TODO_DUPRICAO_E_HELPERS.md`, medido 2026-10-23):
   quinze sítios escrevendo o próprio guard de expoente/grau (a forma onde o R24 morava —
   sobrou uma cópia com o defeito em `simplify_term.cpp:83`), duas implementações byte a byte

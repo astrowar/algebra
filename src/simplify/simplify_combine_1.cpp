@@ -46,6 +46,14 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
             self(self, *t.rhs, coeff, num_count, var_powers, other_factors, did_combine, add);
             return;
         }
+        // Neg is a -1 factor, exactly as `term_coeff`/`mul_non_num_parts` treat
+        // it. Without this the product keeps a nested sign (x^2 * -(2x)) that
+        // the parent Add then double-counts (R27).
+        if (t.op == E::Op::Neg) {
+            coeff = coeff * NumValue{std::int64_t{-1}};
+            self(self, *t.lhs, coeff, num_count, var_powers, other_factors, did_combine, add);
+            return;
+        }
         if (t.op == E::Op::Variable) {
             auto it = var_powers.find(t.name);
             if (it != var_powers.end()) {
@@ -132,7 +140,17 @@ void mul_non_num_parts(const Expr& t, std::vector<const Expr*>& out) {
     if (t.op == Expr::Op::Mul) {
         mul_non_num_parts(*t.lhs, out);
         mul_non_num_parts(*t.rhs, out);
-    } else if (t.op != Expr::Op::Number) {
+        return;
+    }
+    // A Neg is a -1 factor: `term_coeff` counts it into the coefficient, so
+    // the shape (the term *without* its coefficient) has to give it up too.
+    // Leaving it in the shape makes combine_add_terms multiply the term by a
+    // sign it never stripped — `x*-(2y) + y*-(2x)` used to become +8xy (R27).
+    if (t.op == Expr::Op::Neg) {
+        mul_non_num_parts(*t.lhs, out);
+        return;
+    }
+    if (t.op != Expr::Op::Number) {
         out.push_back(&t);
     }
 }

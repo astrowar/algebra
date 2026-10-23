@@ -44,8 +44,13 @@ auto run_derivative() -> void {
     // A Neg factor is printed parenthesized ( (-sin(x)) ): the old bare rendering
     // "-sin(x)" was only unambiguous by parser accident, and the same rule on a Pow
     // base printed (-2)^2 as -2^2, which re-parses to -4. See ISSUES.md 2026-10-22 R13.
-    test::expect_derivative("sin(x)*cos(x)", "x", "cos(x) * cos(x) - sin(x) * (-sin(x))");
-    test::expect_derivative("exp(x)*sin(x)*cos(x)", "x", "(exp(x) * sin(x) + exp(x) * cos(x)) * cos(x) - exp(x) * sin(x) * (-sin(x))");
+    // The two expectations below changed on 2026-10-23 (ISSUES.md R27): the product
+    // rule built sin(x)·Neg(sin(x)) and simplify re-applied the sign it had already
+    // counted, so the pinned strings were not just a different shape — they denoted
+    // cos²x + sin²x, i.e. d/dx(sin x·cos x) = 1. Both strings here are pinned to
+    // values verified against a central-difference derivative.
+    test::expect_derivative("sin(x)*cos(x)", "x", "cos(x) * cos(x) - sin(x) * sin(x)");
+    test::expect_derivative("exp(x)*sin(x)*cos(x)", "x", "(exp(x) * sin(x) + exp(x) * cos(x)) * cos(x) - exp(x) * sin(x) * sin(x)");
     test::expect_derivative("sin(x^2)*exp(x^3)", "x", "3 * (sin(x^2) * exp(x^3) * x^2) + 2 * (cos(x^2) * x * exp(x^3))");
     test::expect_derivative("log(sin(x))", "x", "1 / sin(x) * cos(x)");
     test::expect_derivative("log(sin(exp(x)))", "x", "1 / sin(exp(x)) * (cos(exp(x)) * exp(x))");
@@ -62,7 +67,7 @@ auto run_derivative() -> void {
     test::expect_derivative("log(log(log(x)))", "x", "1 / log(log(x)) * (1 / log(x) * (1 / x))");
     test::expect_derivative("sqrt(sqrt(sqrt(x)))", "x", "1 / (2 * sqrt(sqrt(sqrt(x)))) * (1 / (2 * sqrt(sqrt(x))) * (1 / (2 * sqrt(x))))");
     test::expect_derivative("sin(exp(sqrt(log(x^2+1))))", "x", "cos(exp(sqrt(log(x^2 + 1)))) * (exp(sqrt(log(x^2 + 1))) * (1 / (2 * sqrt(log(x^2 + 1))) * (1 / (x^2 + 1) * (2x))))");
-    test::expect_derivative("(sin(x^2)+cos(x^3))/(exp(x)+1)", "x", "((-3 * (-sin(x^3) * x^2) + 2 * (cos(x^2) * x)) * (1 + exp(x)) - (sin(x^2) + cos(x^3)) * exp(x)) / (1 + exp(x))^2");
+    test::expect_derivative("(sin(x^2)+cos(x^3))/(exp(x)+1)", "x", "((-3 * (sin(x^3) * x^2) + 2 * (cos(x^2) * x)) * (1 + exp(x)) - (sin(x^2) + cos(x^3)) * exp(x)) / (1 + exp(x))^2");
     test::expect_derivative("sin(x)*sin(x)*sin(x)", "x", "3 * (cos(x) * sin(x) * sin(x))");
     test::expect_derivative("(x^2+1)*(x^3+1)*(x^4+1)", "x", "4 * ((x^2 + 1) * (x^3 + 1) * x^3) + (3 * ((x^2 + 1) * x^2) + 2 * (x * (x^3 + 1))) * (x^4 + 1)");
     test::expect_derivative("exp(sin(cos(log(x^2+1))))", "x", "exp(sin(cos(log(x^2 + 1)))) * (cos(cos(log(x^2 + 1))) * (-sin(log(x^2 + 1)) * (1 / (x^2 + 1) * (2x))))");
@@ -72,7 +77,10 @@ auto run_derivative() -> void {
     test::expect_derivative("x^x", "x", "x^x * (x * (1 / x) + log(x))");
     test::expect_derivative("(x+1)^x", "x", "(x + 1)^x * (x * (1 / (x + 1)) + log(x + 1))");
     test::expect_derivative("x^(x^2)", "x", "x^(x^2) * (x^2 * (1 / x) + 2 * (x * log(x)))");
-    test::expect_derivative("(sin(x))^(cos(x))", "x", "sin(x)^cos(x) * (-(-sin(x) * log(sin(x))) + cos(x) * (cos(x) / sin(x)))");
+    // R27 (2026-10-23): the inner Neg used to survive with its sign counted twice,
+    // which flipped the first term to +sin(x)·log(sin(x)). Value verified against a
+    // central-difference derivative.
+    test::expect_derivative("(sin(x))^(cos(x))", "x", "sin(x)^cos(x) * (-(sin(x) * log(sin(x))) + cos(x) * (cos(x) / sin(x)))");
 }
 
 }  // namespace expr_tests

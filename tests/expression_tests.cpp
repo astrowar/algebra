@@ -13,6 +13,7 @@ auto run_simplify() -> void;
 auto run_sqrt_fold() -> void;
 auto run_domain_guards() -> void;
 auto run_expand() -> void;
+auto run_simplify_low() -> void;
 auto run_match() -> void;
 auto run_derivative() -> void;
 auto run_factorial() -> void;
@@ -46,6 +47,7 @@ int main() {
     run_simplify();
     run_domain_guards();
     run_expand();
+    run_simplify_low();
     run_match();
     run_derivative();
     run_factorial();

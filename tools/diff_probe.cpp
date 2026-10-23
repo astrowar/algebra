@@ -71,6 +71,37 @@ const std::vector<std::string> corpus = {
     "(x^5 - 1)/(x - 1)",
     "x^2*y + x*y^2 + x*y",
     "(x^2 y + x y^2)/(x y)",
+    // R27 (2026-10-23): products whose distributed terms carry a nested Neg. The
+    // like-term pass counted the sign into the coefficient and left it inside the
+    // term as well, so these inputs printed terms no polynomial denotes. They are
+    // in the corpus because expand() reaches them without any exotic input.
+    "(x+1)^2*(x-1)^2",
+    "(x+1)^2*(x-1)^3",
+    "(x+1)^3*(x-1)^2",
+    "(x+2)^2*(x-2)^2",
+    "(2*x+1)^2*(x-1)^2",
+    "x^2 * -(2x)",
+    "x^2 * -(2x) + x * -(2x)",
+    "x*-(2y) + y*-(2x)",
+    "-x * -x",
+    "sin(x)*cos(x)",
+    // R29 (2026-10-23): a minus over a sum nested deeper than the top one. The
+    // distribution reached only the two children of the top Add/Sub, so the inner
+    // chunk survived as one term and its own sign was applied twice — every one of
+    // these changed value through simplify/expand/collect/factor_terms.
+    "a - (b - (c - d))",
+    "a - ((b - c) - d)",
+    "-(a - (b - c))",
+    "1 - (x + (y + z))",
+    "x - (y - (z - w))",
+    "2 - (1 - (1 - (1 - x)))",
+    // R30 (2026-10-23): collect() stripped the powers of `var` out of a term and
+    // dropped the term's sign with them.
+    "-(x^2+1)",
+    "-(x^3+x)",
+    "-(x+1)*(x-1)",
+    "x + -(b + c)",           // R28: printed as `x - b + c`, which re-parses elsewhere
+    "-(x^2) + -(2*x^3 + 4*x^2)",
 };
 
 auto line(const char* tag, const algebra::UExpr& e) -> void {
@@ -97,6 +128,10 @@ int main() {
         line("  simplify", simplify(p->clone()));
         line("  full_simplify", full_simplify(p->clone()).value);
         line("  expand", expand(p->clone()));
+#ifndef PROBE_LEGACY
+        // The pass expand() runs before simplify(); cheap enough to diff directly.
+        line("  simplify_low", simplify_low(p->clone()));
+#endif
         line("  canonicalize", canonicalize(p->clone()));
         line("  together", together(p->clone()));
         line("  apart", apart(p->clone()));

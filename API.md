@@ -54,6 +54,7 @@ context / options / result / evidence / verification types.
 | `<algebra/manipulation.hpp>` | `simplify` (context-free), `expand`, `replace`, `together`, `apart`, `cancel_checked`, `factor`, `factor_terms`, `collect`, `horner_form`, `coefficient`/`coefficient_list`/`exponent`, `numerator`/`denominator`/`part`/`exponent_of`, `full_simplify`, `refine` — plus `simplify(e, assumptions)` in the part header `<algebra/simplify_context.hpp>` |
 | `<algebra/trig.hpp>` | `trig_expand`, `trig_reduce` — one-pass rewrites over the fixed trig relation table |
 | `<algebra/canonicalize.hpp>` | `canonicalize` |
+| `<algebra/simplify_low.hpp>` | `simplify_low` — the cheap structural pass: signs moved out, factors and powers merged, like terms joined; no cancellation, no function rewrites |
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
 | `<algebra/solve.hpp>` | `solve`, `verify_root`, `SolveResult` |
 | `<algebra/derivative.hpp>` | `derivative` |
@@ -420,6 +421,37 @@ simplify(parse("sqrt(1/x^2)"), "x != 0")                   // 1 / abs(x)
 simplify(parse("log(x/y)"), "x > 0 && y > 0")              // log(x) - log(y)
 ```
 
+### `simplify_low`
+
+```cpp
+[[nodiscard]] auto simplify_low(UExpr e) -> UExpr;
+```
+
+The structural half of `simplify` on its own: one bottom-up pass that
+
+- turns `a - b` into `a + -b` and moves a minus out of a product, out of a power
+  with a positive integer exponent, and over a nested sum — every sum it emits is
+  flat, every term carries one sign;
+- merges factors inside products and collects repeated bases into powers
+  (`x * x^2 * -(2y)` → `-2 * (x * x^2) * y`, `x^2` twice → `x^4`);
+- joins like additive terms and orders them by descending degree in the first
+  variable that splits them.
+
+It does **not** cancel across a division (`(x+1)/(x+1)` stays, `exp(x)*exp(-x)`
+stays), does not rewrite a function call, does not fold trig identities, and does
+not use sign assumptions. That is what makes it cheap and reviewable, and it is
+the shape `expand` wants before its trailing `simplify`: without it the
+ distributed sum reaches `simplify` in signed chunks and like powers stay apart.
+Refuses (returns the input unchanged) when the tree is deeper than
+`kMaxTransformDepth`.
+
+```cpp
+simplify_low(parse("x * -(2x)"))->print();                 // -2 * x^2
+simplify_low(parse("-(a - (b - c))"))->print();            // -a + b - c
+simplify_low(parse("2x + 3 - x - 3"))->print();            // x
+simplify_low(parse("(x+1)/(x+1)"))->print();               // (x + 1) / (x + 1)
+```
+
 ### `expand`
 
 ```cpp
@@ -427,7 +459,10 @@ simplify(parse("log(x/y)"), "x > 0 && y > 0")              // log(x) - log(y)
 ```
 
 Distributes products over sums/differences (both sides), recurses, then calls
-`simplify`. Distributes **products only** — `(x+y+z)^2` stays factored.
+`simplify_low` and `simplify`. Distributes **products only** — `(x+y+z)^2` stays
+factored. A minus on a factor is pulled out of the product before distribution,
+so `-(x+1)*(x-1)` expands to `-x^2 + 1` instead of leaving a half-distributed
+term.
 
 ### `trig_expand` / `trig_reduce`
 

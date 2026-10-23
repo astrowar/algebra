@@ -13,10 +13,11 @@
 
 #include <algebra/algebra.hpp>
 
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <map>
 #include <memory>
-#include <regex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -28,11 +29,63 @@ namespace {
 // Oracle: the value of a tree at x = value, computed without simplify/canonicalize/
 // polynomial code — the substitution happens in the printed text and the result is a
 // constant. Returns false when the point is not usable (pole, non-finite, unbound).
+//
+// The substitution walks the text instead of regexing `\bvar\b`: printing renders an
+// implicit product as `2x`, and between `2` and `x` there is no word boundary, so a
+// `\b` pattern leaves that `x` in the text and the case is then silently skipped (the
+// evaluation throws). R27's `(x+1)^2*(x-1)^2` escaped the numeric gate exactly that
+// way, so the walk treats a variable occurrence as a token: it may follow a digit
+// (implicit multiplication) but never a letter, and never continues into one.
+auto substitute_in_text(const std::string& text, const std::string& var,
+                        const std::string& value) -> std::string {
+    const auto is_id_char = [](char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    };
+    const auto is_id_start = [](char c) {
+        return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+    };
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool token_here =
+            text.compare(i, var.size(), var) == 0
+            && (i == 0 || !is_id_start(text[i - 1]))
+            && !(i + var.size() < text.size() && is_id_char(text[i + var.size()]));
+        if (token_here) {
+            out += "(" + value + ")";
+            i += var.size() - 1;
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 auto value_of(const algebra::Expr& e, const std::string& var, double value, double& out) -> bool {
-    const std::string text = std::regex_replace(
-        e.print(), std::regex("\\b" + var + "\\b"), "(" + std::to_string(value) + ")");
+    const std::string text = substitute_in_text(e.print(), var, std::to_string(value));
     try {
         const double v = algebra::parse(text)->evaluate().to_real();
+        if (!std::isfinite(v)) return false;
+        out = v;
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+// Second oracle, for inputs in more than one variable: substitute in the TREE
+// (a Variable node) and evaluate the constant. The text oracle above cannot do
+// this job — it replaces one variable at a time in the printed form, and the
+// printer glues `2 * x` into `2x`, so an occurrence that slips through leaves an
+// unbound variable and the case is silently dropped. R29 (a minus over a nested
+// sum) survived exactly that way: `a - (b - (c - d))` in four variables never
+// reached a numeric comparison, while its simplified form had a different value.
+auto value_at(const algebra::UExpr& e, const std::map<std::string, int>& env, double& out)
+    -> bool {
+    auto tree = e->clone();
+    for (const auto& [name, v] : env)
+        tree = algebra::replace(std::move(tree), name, algebra::parse(std::to_string(v)));
+    try {
+        const double v = tree->evaluate().to_real();
         if (!std::isfinite(v)) return false;
         out = v;
         return true;
@@ -54,6 +107,14 @@ auto run_value_preservation() -> void {
         "-x/y", "-(x^2+1)", "(-x)^2", "(-2)^2", "(x^2-1)/(x-1)", "(x+1)^2", "x^2-1",
         "1/x+1/y", "2/x+3/x^2", "(x^2-1)/(x^2-1)", "sqrt(x^2)", "(x*y)^2", "-(-x)",
         "(x+1)/(x+1)", "x^2/x", "(2*x)/4", "x-(x-y)", "1/(1/x)", "(x+2)/(x+2)^2",
+        // R27 (ISSUES.md 2026-10-23): a Neg factor nested inside a Mul. The
+        // combining pass put the sign into the coefficient and left it in the
+        // term as well, so the value came back with the sign squared. These
+        // shapes are what the corpus was missing — (x+1)^2*(x-1)^2 reached expand
+        // as a polynomial no printed term denotes.
+        "x^2 * -(2x)", "-(2x) * x^2", "x^2 * -(2x) + x * -(2x)",
+        "x^2 * -(2x) * -(3x)", "x*-(x+1) + 2*x*-(x+1)",
+        "(x+1)^2*(x-1)^2", "(x+1)^2*(x-1)^3", "(x+2)^2*(x-2)^2",
     };
     struct Transform { const char* name; UExpr (*fn)(UExpr); };
     const std::vector<Transform> transforms = {
@@ -89,7 +150,7 @@ auto run_value_preservation() -> void {
         }
     }
     // The gate must not be vacuous: if the oracle stops comparing, that is a failure.
-    test::check("VP the oracle actually compared the corpus", compared >= 400,   // 31 inputs x 5 transforms x 4 points, minus poles
+    test::check("VP the oracle actually compared the corpus", compared >= 400,   // 39 inputs x 5 transforms x 4 points, minus poles
                 "compared=" + std::to_string(compared) + " mismatches=" + std::to_string(mismatches));
     if (mismatches == 0)
         test::check("VP no transform changed a value", true,
@@ -146,6 +207,60 @@ auto run_value_preservation() -> void {
             continue;
         }
     }
+
+    // ── VP-2: signs and nested sums, several variables, structural oracle ─────
+    // The shapes below are where a minus is moved around: a minus over a nested
+    // sum (R29 — the pass flipped the signs of the outer chunk and left the inner
+    // one alone), a minus in front of a factor whose powers were consumed by
+    // collect (R30), and a minus nested inside a product (R27). All three changed
+    // the value and none was visible in the single-variable corpus above.
+    const std::vector<std::string> sign_corpus = {
+        "a - (b - (c - d))", "a - ((b - c) - d)", "a - (b - c - d)", "-(a - (b - c))",
+        "-(x + (y + z))", "1 - (x + (y + z))", "x - (y - (z - w))",
+        "2 - (1 - (1 - (1 - x)))", "x + -(b + c)", "x + -(b - (c - d))",
+        "x*-(x+1) + 2*x*-(x+1)", "-(x^2+1)", "-(x^2+1)*2", "-(x^3+x)", "-(x+y)",
+        "-(x+1)*(x-1)", "-(x+1)^2", "x*-(2y) + y*-(2x)", "x^2 * -(2x)",
+        "(x+1)*(x-1)*(x+2)*(x-2)", "x - (b + c + d)",
+    };
+    const std::vector<Transform> sign_transforms = {
+        {"simplify", simplify},        {"canonicalize", canonicalize},
+        {"expand", expand},            {"together", together},
+        {"collect", [](UExpr e) { return collect(std::move(e), "x"); }},
+        {"factor_terms", [](UExpr e) { return factor_terms(std::move(e), "x"); }},
+        {"horner_form", [](UExpr e) { return horner_form(std::move(e), "x"); }},
+    };
+    const std::vector<std::map<std::string, int>> sign_points = {
+        {{"x", 2}, {"y", 3}, {"z", 5}, {"w", 7}, {"a", 11}, {"b", 13}, {"c", 17}, {"d", 19}},
+        {{"x", -3}, {"y", 4}, {"z", -1}, {"w", 6}, {"a", -5}, {"b", 2}, {"c", -8}, {"d", 3}},
+        {{"x", 7}, {"y", -2}, {"z", 6}, {"w", -4}, {"a", 1}, {"b", -9}, {"c", 4}, {"d", -6}},
+    };
+    int struct_compared = 0, struct_bad = 0;
+    for (const auto& src : sign_corpus) {
+        for (const auto& t : sign_transforms) {
+            UExpr in, out;
+            try {
+                in = parse(src);
+                out = t.fn(in->clone());
+            } catch (...) {
+                continue;   // a refused transform never reaches the comparison
+            }
+            for (const auto& point : sign_points) {
+                double a = 0.0, b = 0.0;
+                if (!value_at(in, point, a) || !value_at(out, point, b)) continue;
+                ++struct_compared;
+                if (std::fabs(a - b) <= 1e-9 * std::max(1.0, std::fabs(a))) continue;
+                ++struct_bad;
+                const std::string label = std::string("VP-2 ") + t.name + " preserves value of " + src;
+                test::check(label.c_str(), false,
+                            src + " -> " + out->print() + ": " + std::to_string(a) + " vs " + std::to_string(b));
+            }
+        }
+    }
+    test::check("VP-2 the structural oracle actually compared the corpus", struct_compared >= 400,
+                "compared=" + std::to_string(struct_compared) + " mismatches=" + std::to_string(struct_bad));
+    if (struct_bad == 0)
+        test::check("VP-2 no transform changed a value", true,
+                    std::to_string(struct_compared) + " structural point comparisons");
 }
 
 }  // namespace expr_tests

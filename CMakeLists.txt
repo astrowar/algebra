@@ -116,6 +116,7 @@ add_library(algebra STATIC
     src/simplify/simplify_elementary.cpp
     src/simplify/simplify_flatten.cpp
     src/simplify/simplify_fractions.cpp
+    src/simplify/simplify_low.cpp
     src/simplify/simplify_pi.cpp
     src/simplify/simplify_term.cpp
     src/solve/solve_1.cpp
@@ -161,6 +162,7 @@ add_executable(algebra_tests
     tests/expression_evaluate_tests.cpp
     tests/expression_simplify_tests.cpp
     tests/expression_expand_tests.cpp
+    tests/expression_simplify_low_tests.cpp
     tests/expression_match_tests.cpp
     tests/expression_derivative_tests.cpp
     tests/expression_factorial_tests.cpp

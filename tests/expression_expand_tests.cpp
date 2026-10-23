@@ -55,6 +55,42 @@ auto run_expand() -> void {
         test::check("E6-11 (x+1)^20 expands without overflow", ok,
                     r->print().substr(0, 80));
     }
+
+    std::cout << "\n== Expand (products of powers, R27) ==\n";
+    // The power backend builds negative coefficients as Neg(Mul(c, x)); the old
+    // combine re-applied that sign when the distributed product was gathered, so
+    // these inputs came back denoting a different polynomial — (x+1)^2*(x-1)^2 used
+    // to print "x^4 + -8 * (x^2 * (-(2x))) + ...", which is x^4 + 18x^3 - 62x^2 + 1:
+    // worth -87 at x = 2 where the input is 9 (ISSUES.md 2026-10-23 R27). Each
+    // expectation below is the value-correct expansion.
+    test::expect_expand("(x+1)^2*(x-1)^2", "x^4 + -2 * x^2 + 1");
+    test::expect_expand("(x+2)^2*(x-2)^2", "x^4 + -8 * x^2 + 16");
+    test::expect_expand("(x+1)^2*(x-1)^3", "x^5 - x^4 + -2 * x^3 + 2 * x^2 + x - 1");
+    test::expect_expand("(x+1)^3*(x-1)^2", "x^5 + x^4 + -2 * x^3 + -2 * x^2 + x + 1");
+    test::expect_expand("(x+1)^2*(x-1)^2*(x+2)", "x^5 + 2 * x^4 + -2 * x^3 + -4 * x^2 + x + 2");
+    test::expect_expand("(2*x+1)^2*(x-1)^2", "4 * x^4 + -4 * x^3 + -3 * x^2 + 2x + 1");
+
+    std::cout << "\n== Expand (signs moved out, like terms merged, R29) ==\n";
+    // Two defects used to show in these printed forms. A minus over a sum nested
+    // deeper than the top one survived as a single term, whose own leading sign
+    // was then applied twice (R29): `a - (b - (c - d))` expanded to
+    // `a - b - c - d`. And the distributed sum was handed to `simplify` in signed
+    // chunks, so like powers stayed apart — (x+1)*(x-1)*(x+2)*(x-2) printed as
+    // `x^4 + 2 * x^3 - x^2 + 4 - 2 * x^3 + 4 * x^2`, which does not even re-parse
+    // to the same value (R28 is the printing half of that). `expand` now runs
+    // `simplify_low` before `simplify`: flat sums, one sign per term, powers
+    // merged, degree-ordered.
+    test::expect_expand("a - (b - (c - d))", "a - b + c - d");
+    test::expect_expand("1 - (x + (y + z))", "-x - y - z + 1");
+    test::expect_expand("x - (y - (z - w))", "x - y + z - w");
+    test::expect_expand("-(x^2+1)", "-x^2 - 1");
+    test::expect_expand("-(x+1)*(x-1)", "-x^2 + 1");
+    test::expect_expand("-(x+1)*(x+2)", "-x^2 + -3x - 2");
+    test::expect_expand("-(2x+1)*(x-1)", "-2 * x^2 + x + 1");
+    test::expect_expand("-(x+y)^2", "-2 * (x * y) - x^2 - y^2");
+    test::expect_expand("x*-(x+1) + 2*x*-(x+1)", "-3 * x^2 + -3x");
+    test::expect_expand("(x+1)*(x-1)*(x+2)*(x-2)", "x^4 + -5 * x^2 + 4");
+    test::expect_expand("(x^2+x+1)*(x^2-x+1)", "x^4 + x^2 + 1");
 }
 
 }  // namespace expr_tests

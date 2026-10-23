@@ -96,7 +96,13 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
                     else { os << " - "; print_num(os, pos, prec_mul); }
                 } else if (n.rhs->op == Expr::Op::Neg) {
                     os << " - ";
-                    print_into_impl(os, *n.rhs->lhs, my_prec, depth + 1, max_depth);
+                    // The Neg is folded into the " - ", so what follows is read
+                    // under a leading minus: only things binding tighter than the
+                    // minus may print flat. An Add/Sub operand would be swallowed —
+                    // `A - (b + c)` printed as `A - b + c` re-parses to A-b+c, and
+                    // an engine-built sum does reach this shape (`Add(x, Neg(Add(…)))`
+                    // from combine_add_terms/flatten_add). See ISSUES.md R28.
+                    print_into_impl(os, *n.rhs->lhs, prec_mul, depth + 1, max_depth);
                 } else {
                     os << " + ";
                     print_into_impl(os, *n.rhs, my_prec, depth + 1, max_depth);

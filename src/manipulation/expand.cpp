@@ -5,6 +5,7 @@
 #include <algebra/manipulation/expand.hpp>
 
 #include <algebra/core/limits.hpp>
+#include <algebra/simplify/simplify_low.hpp>
 
 #include <cstdint>
 
@@ -57,6 +58,18 @@ auto expand(UExpr e) -> UExpr {
         // Distribute: Mul(A, Add) → Add(Mul(A, lhs), Mul(A, rhs))
         if (node->op == E::Op::Mul && steps < kMaxExpandSteps) {
             ++steps;
+            // A minus in front of a factor hides the sum from the rules below:
+            // `-(x+1)*(x-1)` reaches this frame as Mul(Neg(Add(x,1)), Sub(x,1))
+            // and nothing fires, so the product stays half-expanded. Move the
+            // sign outside the product (simplify_low's rule) and retry.
+            if (node->lhs->op == E::Op::Neg) {
+                auto inner = E::mul(std::move(node->lhs->lhs), std::move(node->rhs));
+                return self(self, E::neg(std::move(inner)));
+            }
+            if (node->rhs->op == E::Op::Neg) {
+                auto inner = E::mul(std::move(node->lhs), std::move(node->rhs->lhs));
+                return self(self, E::neg(std::move(inner)));
+            }
             if (node->rhs->op == E::Op::Add) {
                 auto a1 = node->lhs->clone();
                 auto a2 = node->lhs->clone();
@@ -87,6 +100,11 @@ auto expand(UExpr e) -> UExpr {
     };
 
     auto expanded = rec(rec, std::move(e));
-    return simplify(std::move(expanded));
+    // simplify_low first: it turns the distributed tree into flat sums with one
+    // sign per term and merged powers, which is the shape `simplify`'s Add pass
+    // needs to join like terms. Without it, terms of the same power can stay in
+    // separate signed chunks (`x^4 + 2x^3 - x^2 + 4 - 2x^3 + 4x^2`), because the
+    // chunk — not its terms — is what that pass groups (ISSUES.md R29).
+    return simplify(simplify_low(std::move(expanded)));
 }
 }  // namespace algebra

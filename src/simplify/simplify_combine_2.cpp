@@ -18,10 +18,13 @@ UExpr combine_add_terms(UExpr node) {
     flatten_add(std::move(node), terms);
 
     // Extract shape (term without its numeric coefficient) — strips ALL
-    // numeric factors from a nested Mul tree.
+    // numeric factors from a nested Mul tree, and every Neg: `term_coeff`
+    // counts each Neg as a -1 factor, so none of them may stay in the shape
+    // (the R27 invariant; flatten_add can hand this a `Neg(Neg(c))`, and
+    // stripping one level made the term come back as -c — R29).
     auto shape_of = [](const E& t) -> UExpr {
         const E* inner = &t;
-        if (inner->op == E::Op::Neg)
+        while (inner->op == E::Op::Neg)
             inner = inner->lhs.get();
         if (inner->op == E::Op::Mul) {
             std::vector<const E*> parts;
@@ -82,10 +85,7 @@ UExpr combine_add_terms(UExpr node) {
             return degree_of(*a.expr) > degree_of(*b.expr);
         });
 
-    auto acc = std::move(result.front().expr);
-    for (std::size_t i = 1; i < result.size(); ++i)
-        acc = E::add(std::move(acc), std::move(result[i].expr));
-    return acc;
+    return build_sum(std::move(result));
 }
 
 std::pair<UExpr, bool> merge_fractions(UExpr node) {

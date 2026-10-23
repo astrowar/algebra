@@ -670,14 +670,17 @@ defeito volta (a motivação e as provas estão em `ISSUES.md`, seção 2026-10-
 | --- | --- | --- |
 | uma TU com **todos** os headers públicos | alvo `algebra_api_gate`, gerado pelo CMake | colisão ODR / redefinition entre subsistemas |
 | uma TU **por** header documentado | mesmo alvo; isenções em `tests/api_isolation.allow.txt` | header que só compila "na ordem certa" |
-| gate de preservação de valor | `tests/expression_value_preservation_tests.cpp` | transformação que muda o valor da expressão |
-| tabela de contratos (`DEF-01..08`, 211 checagens) | `tests/expression_defensive_tests.cpp` | falta de recusa por profundidade, exceção em entrada degenerada, extração desonesta, `print` que não round-tripa (R13 e R21: um `Rational` impresso colado voltava como outra árvore), churn de alocador para o LeakSanitizer, off-by-one no teto de profundidade, teto de polinômio passado como `int` posicional, expoente somado em `int` (R24: `x^2147483647*x` virava `x^-2147483648`) |
+| gate de preservação de valor | `tests/expression_value_preservation_tests.cpp` | transformação que muda o valor da expressão — dois oráculos: um substitui a variável no texto impresso (uma variável), o outro (VP-2) substitui `Variable` na árvore, para entradas com várias variáveis que o primeiro descartava em silêncio |
+| tabela de contratos (`DEF-01..09`, 222 checagens) | `tests/expression_defensive_tests.cpp` | falta de recusa por profundidade, exceção em entrada degenerada, extração desonesta, `print` que não round-tripa (R13 e R21: um `Rational` impresso colado voltava como outra árvore; R28: `Add(x, Neg(Add(b,c)))` impresso como `x - b + c`), churn de alocador para o LeakSanitizer, off-by-one no teto de profundidade, teto de polinômio passado como `int` posicional, expoente somado em `int` (R24: `x^2147483647*x` virava `x^-2147483648`), grau lido como `int` fora de intervalo (R25) |
 | análise estática | `.clang-tidy`, job `static-analysis` na CI | as famílias `bugprone-*` que o compilador não vê (declaração antecipada em namespace errado, estreitamento sem guarda) |
 | padrões de posse de memória | `sh tests/check_ownership.sh`, job `hygiene` na CI | `std::move(*p.release())` (o vazamento R2), `new`/`delete` cru, `RationalForm()` defaultável |
 | `-Wshadow` no conjunto de avisos | `CMakeLists.txt` (GCC) | enumerador sombreando alias público — 334 avisos saíram de duas declarações |
 
 Cada uma foi falsificada de propósito: reintroduzir o bug da negação derruba 28 checagens,
-deletar a guarda `too_deep()` de `simplify` derruba DEF-01 e aborta o binário, reintroduzir
+volver imprimir achatada uma soma precedida de menos (R28) derruba 5 checagens do DEF-04 com o
+valor trocado, devolver o `nullptr` que engolia o sinal em `collect` (R30) derruba 26,
+distribuir o menos só um nível (R29) derruba mais de 50 entre simplify, expand, collect e os
+dois gates de valor, deletar a guarda `too_deep()` de `simplify` derruba DEF-01 e aborta o binário, reintroduzir
 o alias `RewriteContext` faz o build falhar com `conflicting declaration`, devolver o
 `struct Parser;` no namespace errado faz o `clang-tidy` reclamar, e pôr `monomials = 0` no
 `PolyLimits` derruba DEF-07, voltar a imprimir racionais colados (`x^1/2`, `2/3^x`) derruba
@@ -728,6 +731,27 @@ configuration — the older `assert()`-based checks were compiled out of Release
 - Factor and partial-fraction decomposition are shipped: `factor`, `factor_terms`,
   `collect`, `together`, `apart`, `cancel_checked`, `horner_form`, `coefficient`
   (`API.md` § Manipulation, `FORMULA_MANIPULATION_TEST_MATRIX.csv`).
+- A `Neg` é o fator `-1` para **todos** os leitores de um termo — coeficiente, forma,
+  combinação de produtos, o `strip_var` de `collect`. Se um leitor conta o sinal e o outro o
+  deixa dentro do termo, o sinal é aplicado duas vezes, e isso não é um formato feio: é um
+  número diferente. A mesma assimetria apareceu três vezes (`ISSUES.md` R27, R29, R30):
+  `expand((x+1)^2*(x-1)^2)` denotava x⁴+18x³−62x²+1, `simplify(a-(b-(c-d)))` virava
+  `a-b-c-d`, `collect(-(x^2+1),x)` virava `x^2-1`. Medido com `tools/diff_probe.cpp` sobre 72
+  entradas × 9 transformações que produzem valor: a biblioteca antes do lote corrompia **156
+  de 1497** comparações de valor (`horner_form` 39, `collect` 36, `factor_terms` 33, `expand`
+  33, `simplify` 15); agora, 0. O gate de valor ganhou um segundo oráculo (VP-2) que substitui
+  `Variable`s na árvore — com apenas um `x` textual, uma entrada de quatro variáveis nunca
+  chegava a ser comparada. Quatro strings de derivada que estavam *pinadas* com o sinal
+  trocado (`d/dx sin x·cos x` = `1`) foram re-pinadas contra diferença central.
+- `simplify_low` é a parte estrutural de `simplify` como API própria: somas planas com um sinal
+  por termo, fatores e potências fundidos, termos semelhantes unidos e ordenados por grau
+  decrescente. Não cancela sobre `Div`, não reescreve `Apply`, não dobra constantes nem
+  trigonometria, não usa hipóteses — por isso é barato e cabe dentro de outra transformação.
+  `expand` agora faz `simplify(simplify_low(expandido))`, que é o que separa
+  `x^4 + 2x^3 - x^2 + 4 - 2x^3 + 4x^2` de `x^4 + -5 * x^2 + 4`. Reusa `flatten_negated` /
+  `build_sum` / `combine_mul_terms` / `combine_add_terms` em vez de acrescentar uma sexta
+  caminhada sobre o termo — as três correções acima são o argumento para fechar o Lote 5 de
+  `TODO_DUPRICAO_E_HELPERS.md`.
 - Remaining backlog, split by concern and kept current:
   - `TODO_POLYNOMIAL.md` — multivariate GCD / division, work limits, ignored `[[nodiscard]]` overflow guards.
   - `TODO_CAPACIDAD.md` — what the existing public functions still cannot do (`factor` on `x^4-1`, cubic `solve`, `n×n` `solve_system`, `fact(f(x))` derivative, transcendent cancellation in `simplify`, guard implication in `check_equality`), each with measured evidence.

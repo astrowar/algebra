@@ -9,7 +9,8 @@
 //           or a report, never an exception escaping the library;
 //   DEF-03  rational-form extraction is structurally honest (the default
 //           `num = 1` that produced `together(0) -> 1` and `-e -> 1 - e`);
-//   DEF-04  print/parse is a round trip ((-2)^2 printed as -2^2 re-parses to -4);
+//   DEF-04  print/parse is a round trip ((-2)^2 printed as -2^2 re-parses to -4;
+//           `x + -(b + c)` printed as `x - b + c` re-parses with flipped signs, R28);
 //   DEF-05  allocation churn for LeakSanitizer in the sanitizer preset;
 //   DEF-06  the depth ceiling itself has no off-by-one drift;
 //   DEF-07  the polynomial ceilings are named, and a tight one refuses;
@@ -268,6 +269,36 @@ auto run_defensive() -> void {
             const std::string vlabel = std::string("DEF-04 engine-built rationals keep their value for ") + f;
             test::check(vlabel.c_str(), both_unevaluated || a == b,
                         once + ": " + std::to_string(a) + " vs " + std::to_string(b));
+        }
+        // A sum whose right operand is a minus over a sum — `Add(x, Neg(Add(b, c)))`.
+        // The parser writes that shape for `x + -(b + c)` and flatten_add /
+        // combine_add_terms build it while normalizing `x - (b + c)`. Folding the Neg
+        // into " - " and then printing its operand flat wrote `x - b + c`, which
+        // re-parses with the inner signs flipped: printing was not a round trip, and
+        // every assertion the suite makes on a printed form was reading a different
+        // expression (ISSUES.md R28).
+        const char* signed_sums[] = {"x + -(b+c)", "x + -(b - c)", "a + -(b - (c - d))",
+                                     "-(x^2) + -(2*x^3 + 4*x^2)", "x + -(y + z) + -(w + v)",
+                                     "x - (b + c + d)"};
+        auto tree_value = [](const UExpr& t, const std::map<std::string, int>& env) {
+            auto e = t->clone();
+            for (const auto& [name, v] : env)
+                e = replace(std::move(e), name, parse(std::to_string(v)));
+            try { return e->evaluate().to_real(); }
+            catch (...) { return std::numeric_limits<double>::quiet_NaN(); }
+        };
+        const std::map<std::string, int> point = {
+            {"x", 2}, {"y", 3}, {"z", 5}, {"w", 7}, {"v", 11}, {"a", 13}, {"b", 17}, {"c", 19}, {"d", 23}};
+        for (const char* f : signed_sums) {
+            const auto tree = parse(f);
+            const std::string printed = tree->print();
+            const auto back = parse(printed);
+            const std::string label = std::string("DEF-04 a signed sum prints back to itself: ") + f;
+            // Compared by value, not by string: what matters is that the text denotes
+            // the tree, not that it looks like the source.
+            const double a = tree_value(tree, point), b = back ? tree_value(back, point) : 0.0;
+            test::check(label.c_str(), back != nullptr && a == b,
+                        printed + ": " + std::to_string(a) + " vs " + std::to_string(b));
         }
     }
 

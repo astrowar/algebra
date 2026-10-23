@@ -9,6 +9,41 @@
 
 namespace algebra::detail::simplify {
 
+// Give a flattened term the opposite sign, keeping exactly one sign at the top
+// of it: `-c` for a Number, the operand for an already-negated term, a single
+// `Neg` otherwise (see <algebra/simplify/simplify_flatten.hpp>).
+void negate_term(Term& t) {
+    using E = Expr;
+    if (t.expr->op == E::Op::Number) {
+        t.expr = E::number(-t.expr->num);
+        return;
+    }
+    if (t.expr->op == E::Op::Neg) {
+        t.expr = std::move(t.expr->lhs);
+        return;
+    }
+    t.expr = E::neg(std::move(t.expr));
+}
+
+// Flatten `node` and flip every term it produces: -(a + b - c) → -a, -b, +c.
+// Recursing (instead of flipping only the two children of the top Add/Sub) is
+// what keeps a nested sum from surviving as one opaque term.
+void flatten_negated(UExpr node, std::vector<Term>& out) {
+    std::vector<Term> inner;
+    flatten_add(std::move(node), inner);
+    for (auto& t : inner) negate_term(t);
+    for (auto& t : inner) out.push_back(std::move(t));
+}
+
+auto build_sum(std::vector<Term> terms) -> UExpr {
+    using E = Expr;
+    if (terms.empty()) return E::number(NumValue{std::int64_t{0}});
+    auto acc = std::move(terms.front().expr);
+    for (std::size_t i = 1; i < terms.size(); ++i)
+        acc = E::add(std::move(acc), std::move(terms[i].expr));
+    return acc;
+}
+
 void flatten_add(UExpr node, std::vector<Term>& out) {
     using E = Expr;
     if (node->op == E::Op::Add) {
@@ -16,51 +51,9 @@ void flatten_add(UExpr node, std::vector<Term>& out) {
         flatten_add(std::move(node->rhs), out);
     } else if (node->op == E::Op::Sub) {
         flatten_add(std::move(node->lhs), out);
-        if (node->rhs->op == E::Op::Number) {
-            out.push_back({E::number(-node->rhs->num)});
-        } else if (node->rhs->op == E::Op::Add) {
-            // -(b + c) → -b, -c
-            if (node->rhs->lhs->op == E::Op::Number)
-                out.push_back({E::number(-node->rhs->lhs->num)});
-            else
-                out.push_back({E::neg(std::move(node->rhs->lhs))});
-            if (node->rhs->rhs->op == E::Op::Number)
-                out.push_back({E::number(-node->rhs->rhs->num)});
-            else
-                out.push_back({E::neg(std::move(node->rhs->rhs))});
-        } else if (node->rhs->op == E::Op::Sub) {
-            // -(b - c) → -b, +c
-            out.push_back({E::neg(std::move(node->rhs->lhs))});
-            out.push_back({std::move(node->rhs->rhs)});
-        } else if (node->rhs->op == E::Op::Neg) {
-            out.push_back({std::move(node->rhs->lhs)});
-        } else {
-            out.push_back({E::neg(std::move(node->rhs))});
-        }
+        flatten_negated(std::move(node->rhs), out);
     } else if (node->op == E::Op::Neg) {
-        // Distribute negation: -(a+b) → -a, -b
-        if (node->lhs->op == E::Op::Add) {
-            if (node->lhs->lhs->op == E::Op::Number)
-                out.push_back({E::number(-node->lhs->lhs->num)});
-            else
-                out.push_back({E::neg(std::move(node->lhs->lhs))});
-            if (node->lhs->rhs->op == E::Op::Number)
-                out.push_back({E::number(-node->lhs->rhs->num)});
-            else
-                out.push_back({E::neg(std::move(node->lhs->rhs))});
-        } else if (node->lhs->op == E::Op::Sub) {
-            if (node->lhs->lhs->op == E::Op::Number)
-                out.push_back({E::number(-node->lhs->lhs->num)});
-            else
-                out.push_back({E::neg(std::move(node->lhs->lhs))});
-            out.push_back({std::move(node->lhs->rhs)});
-        } else if (node->lhs->op == E::Op::Neg) {
-            out.push_back({std::move(node->lhs->lhs)});
-        } else if (node->lhs->op == E::Op::Number) {
-            out.push_back({E::number(-node->lhs->num)});
-        } else {
-            out.push_back({std::move(node)});
-        }
+        flatten_negated(std::move(node->lhs), out);
     } else {
         out.push_back({std::move(node)});
     }

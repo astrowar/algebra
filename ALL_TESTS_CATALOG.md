@@ -10,9 +10,9 @@ Every test in the repo, file by file, for two purposes:
 > 180-row breakdown of the pattern-matching suites (#1–#30, PM-001–100,
 > S01–S50). This file covers *everything else* and cross-references it.
 
-**Scope:** 2 test binaries, 49 `.cpp` files (plus the API-gate TUs CMake generates), 3 shared harness headers.
+**Scope:** 2 test binaries, 50 `.cpp` files (plus the API-gate TUs CMake generates), 3 shared harness headers.
 `expression_tests.cpp` and `equality_tests.cpp` are drivers (`main`), not
-tests. All 47 real test files are wired into `CMakeLists.txt`.
+tests. All 48 real test files are wired into `CMakeLists.txt`.
 
 ---
 
@@ -24,14 +24,15 @@ tests. All 47 real test files are wired into `CMakeLists.txt`.
 |---|---|---|---|---|
 | `expression_tests.cpp` | (driver) | — | 0 | main only |
 | `expression_evaluate_tests.cpp` | run_evaluate | — | 4 | |
-| `expression_simplify_tests.cpp` | run_simplify, run_sqrt_fold, run_domain_guards | (unlabeled) | ~53 | |
-| `expression_expand_tests.cpp` | run_expand | E6-03/06/11 | 13 | |
+| `expression_simplify_tests.cpp` | run_simplify, run_sqrt_fold, run_domain_guards | (unlabeled) | ~74 | R27 + R29 groups added (2026-10-23) |
+| `expression_simplify_low_tests.cpp` | run_simplify_low | SL | 47 | new 2026-10-23: the structural pass, R29 |
+| `expression_expand_tests.cpp` | run_expand | E6-03/06/11 | 30 | R27 + R29 groups added (2026-10-23) |
 | `expression_match_tests.cpp` | run_match | #1–#30 | 30 | see MATCHING_CATALOG A |
 | `expression_derivative_tests.cpp` | run_derivative | (unlabeled) | ~57 | |
 | `expression_factorial_tests.cpp` | run_factorial | (unlabeled) | 14 | |
 | `expression_numeric_tests.cpp` | run_numeric | (unlabeled) | 16 | `TEST_ASSERT` (live under `NDEBUG`) |
 | `expression_overflow_tests.cpp` | run_overflow | E2-01..E2-10 | ~14 | |
-| `expression_collect_factor_tests.cpp` | run_collect_factor | E6-07/08/09/12 | 7 | |
+| `expression_collect_factor_tests.cpp` | run_collect_factor | E6-07/08/09/12 | 18 | R30 group added (2026-10-23) |
 | `expression_solve_tests.cpp` | run_solve | E9-01..E9-06 | ~25 | |
 | `expression_tree_tests.cpp` | run_tree | ET-01..07, 07b, ET-pre | 12 | |
 | `expression_canonicalize_tests.cpp` | run_canonicalize | CA/CAN/DOM/PROP | ~28 | |
@@ -42,8 +43,8 @@ tests. All 47 real test files are wired into `CMakeLists.txt`.
 | `expression_match_200_tests.cpp` | run_match_200_p0 | PM-001..PM-100 | 100 | see MATCHING_CATALOG B–F |
 | `expression_match_stress_50_tests.cpp` | run_match_stress_50 | S01–S50 | 50 | see MATCHING_CATALOG G–K |
 | `expression_robustness_tests.cpp` | run_robustness | ROB-01..08 | 50 | new 2026-10-22 |
-| `expression_value_preservation_tests.cpp` | run_value_preservation | VP, AP | 18 | property gate; AP pins the R14 fix (2026-10-23) |
-| `expression_defensive_tests.cpp` | run_defensive | DEF-01..09 | 214 | new 2026-10-22; DEF-07 (PolyLimits) e DEF-04 (R21) added 2026-10-23; DEF-08 (R24) and DEF-09 (R25) added 2026-10-23 |
+| `expression_value_preservation_tests.cpp` | run_value_preservation | VP, VP-2, AP | 20 | property gate; AP pins the R14 fix, VP-2 the R29/R30 class (2026-10-23) |
+| `expression_defensive_tests.cpp` | run_defensive | DEF-01..09 | 222 | new 2026-10-22; DEF-07 (PolyLimits) e DEF-04 (R21) added 2026-10-23; DEF-08 (R24) and DEF-09 (R25) added 2026-10-23; DEF-04 gained the R28 signed-sum round trips |
 
 ### 1b. `algebra_equality_tests` — equality engine (22 files)
 
@@ -75,10 +76,14 @@ tests. All 47 real test files are wired into `CMakeLists.txt`.
 (+ `equality_adversarial.hpp` for the Phase 6 adversarial `Query`/verify
 helpers). Not counted as tests.
 
-**Grand total (measured 2026-10-23):** **892 reported assertions** — `algebra_tests` prints 512,
+**Grand total (measured 2026-10-23):** **915 reported assertions** — `algebra_tests` prints 535,
 `algebra_equality_tests` prints 380 — grouped under the IDs in the table above. The
 per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
-(pattern-matching alone = 180 of them).
+(pattern-matching alone = 180 of them). Re-measured after the R27/R29/R30 commit: the
+tables that report through failure counters (`expect_simplify` / `expect_expand` /
+`expect_derivative` / `expect_low`) do not emit an `ok:` line each — they still fail the
+suite when they break, and the `ok:` line count above includes the 11 R30 `collect`
+pins and the 6 new DEF-04 round trips, which do emit one.
 
 ---
 
@@ -93,7 +98,7 @@ per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
 | 3 | `-(-(-1))` | `-1` |
 | 4 | `2--1` | `3` |
 
-### `expression_simplify_tests.cpp` — Simplify + sqrt + domain guards (~53)
+### `expression_simplify_tests.cpp` — Simplify + sqrt + domain guards (~74)
 
 **Zero/One identities (14):** `x+0→x`, `0+x→x`, `x-0→x`, `0-x→-x`,
 `0*x→0`, `x*0→0`, `1*x→x`, `x*1→x`, `-1*x→-x`, `x*-1→-x`,
@@ -107,6 +112,20 @@ per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
 
 **Mul combining (4):** `(2x)(4x)→8x^2`, `3x*x→3x^2`, `2x*x→2x^2`,
 `5*(2x)→10x`.
+
+**Neg factors inside a product — R27 (10):** `x^2*-(2x)→-2x^3`, `-(2x)*x^2→-2x^3`,
+`x^2*-(2x)*-(3x)→6x^4`, `-x*-x→x^2`, `x^2*-(2x)+x*-(2x)→-2x^3-2x^2`,
+`x^3*-(2x)+x^3*-(2x)→-4x^4`, `x*-(2y)+y*-(2x)→-4xy`, `-x*-y+x*y→2xy`,
+`x*-(x+1)+2x*-(x+1)→-3·x(x+1)`, `x*-(a/b)+2x*-(a/b)→-3·x(a/b)`.
+These are pinned *values*, not shapes: `term_coeff` and `shape_of` used to disagree
+about the nested `Neg`, so the same sign was applied twice (`ISSUES.md` R27).
+
+**A minus over a nested sum — R29 (11):** `a-(b-(c-d))→a-b+c-d`, `a-((b-c)-d)→a-b+c+d`,
+`a-(b-c-d)→a-b+c+d`, `-(a-(b-c))→-(a-b+c)`, `-(x+(y+z))→-(x+y+z)`, `1-(x+(y+z))→-x-y-z+1`,
+`x-(y-(z-w))→x-y+z-w`, `2-(1-(1-(1-x)))→x+1`, `x+-(b+c)→x-b-c`, `x+-(b-c)→x-b+c`,
+`3-(x-1)-(x-1)→-2x+5`. The same double-sign rule as R27, reached with nothing but
+variables and minus signs: the flattening distributed the minus one level down and left
+the inner sum opaque with its own `Neg` inside (`ISSUES.md` R29).
 
 **Fractions / a→a (5):** `3/(x+3)→3/(x+3)`, `x/(x+3)→x/(x+3)`,
 `(x+3)/(x+3)→1`, `3/(x+3)+x/(x+3)→1`, `1/(x+3)+2/(x+3)→3/(x+3)`.
@@ -128,7 +147,7 @@ per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
 **Domain guards (5):** `E3-01 (1/x)/(1/x)` stays Div; `x/x→1`;
 `E3-05 0*(1/x)` stays; `E4-12 x-x→0`; `x*y-x*y→0`.
 
-### `expression_expand_tests.cpp` — Expand (13)
+### `expression_expand_tests.cpp` — Expand (30)
 
 Distribution (7): `(2x)(4x)→8x^2`, `5x(x+1)→5x^2+5x`, `(x+1)^2`,
 `(x+y)(x-y)→x^2-y^2`, `2(x+y)→2x+2y`, `(x+1)(x+2)`,
@@ -136,8 +155,46 @@ Distribution (7): `(2x)(4x)→8x^2`, `5x(x+1)→5x^2+5x`, `(x+1)^2`,
 Integer powers: `(x+1)^2`, `(x+y)^3`, `(x+1)^0→1`, `(x+1)^1`.
 Structural: **E6-03** `(x+y+z)^2` all 6 monomials; **E6-06** `(x+1)^-1`
 unchanged; **E6-11** `(x+1)^20` expands without overflow.
+Products of powers — **R27** (6): `(x+1)^2(x-1)^2→x^4-2x^2+1`, `(x+2)^2(x-2)^2→x^4-8x^2+16`,
+`(x+1)^2(x-1)^3`, `(x+1)^3(x-1)^2`, `(x+1)^2(x-1)^2(x+2)`, `(2x+1)^2(x-1)^2` — each
+pinned to the value-correct expansion; before the fix the same inputs denoted a different
+polynomial (`(x+1)^2(x-1)^2` came out as x⁴+18x³−62x²+1, `ISSUES.md` R27).
+Signs out, like terms merged — **R29** (11): `a-(b-(c-d))→a-b+c-d`, `1-(x+(y+z))→-x-y-z+1`,
+`x-(y-(z-w))→x-y+z-w`, `-(x^2+1)→-x^2-1`, `-(x+1)(x-1)→-x^2+1`, `-(x+1)(x+2)→-x^2-3x-2`,
+`-(2x+1)(x-1)→-2x^2+x+1`, `-(x+y)^2→-2xy-x^2-y^2`, `x*-(x+1)+2x*-(x+1)→-3x^2-3x`,
+`(x+1)(x-1)(x+2)(x-2)→x^4-5x^2+4`, `(x^2+x+1)(x^2-x+1)→x^4+x^2+1`. Before the fix the last
+one printed `x^4 + 2x^3 - x^2 + 4 - 2x^3 + 4x^2`: like powers in separate signed chunks,
+a sum that does not re-parse to its own value (`ISSUES.md` R28/R29).
+
+### `expression_simplify_low_tests.cpp` — simplify_low, the structural pass (46, new 2026-10-23)
+
+The structural half of `simplify` as an API of its own — flat sums, one sign per term,
+factors and powers merged, like terms joined — pinned by shape and by value.
+
+- **a minus moves out of a product (11):** `x*-(2x)→-2x^2`, `-(2x)*x^2→-2x^3`,
+  `-(x)*-(-3)→-3x`, `-(-x)*y→x*y`, `2a*(-3b)·(-4c)→24abc`, `x*-(-y)→xy`,
+  `(-x)^2·(-y)→-x^2y` (a power keeps its own sign), `x·-(a/b)→-((a/b)·x)`.
+- **a minus over a nested sum — R29 (7):** `-(a-(b-c))→-a+b-c`, `-(2+(3-x))→x-5`,
+  `a-((b-c)-d)→a-b+c+d`, `a+(-b-(-c-d))→a-b+c+d`, `x-(b+(c-d))→x-b-c+d`,
+  `x+-(y+z)→x-(y+z)`.
+- **factors and like terms merge (11):** `x*x^2→x^3`, `x^2*(2x)*3x→6x^4`, `x*-(2y)+y*-(2x)→-4xy`,
+  `x^2*-(2x)→-2x^3`, `2x+3-x-3→x`, `x^4+2x^3-x^2+4-2x^3+4x^2→x^4+3x^2+4`,
+  `(x+1)*(x-1)*(x+2)*(x-2)` untouched (distribution is `expand`'s job), `x*y*2*x→2x^2y`,
+  `3x+3-3x→3`, `(x+1)*(x-1)` kept as a product.
+- **it stops where a simplifier would start (13):** `sin^2+cos^2`, `tan·cos`,
+  `(x+1)/(x+1)`, `exp(x)·exp(-x)`, `x/x`, `sqrt(x^2)`, `2+3`, `-(-x)`, `x^0`, `x·(x+1)/(x+1)`,
+  `(-x)^2` — every one comes back unchanged.
+- **value preservation, idempotence, depth refusal (4 measured checks):** the whole corpus
+  evaluated at four points before and after the pass (structural substitution, so a form
+  like `2x` cannot be skipped as it was under the regex oracle in R27); `low(low(e)) ==
+  low(e)` printed; an over-`kMaxTransformDepth` tree is refused.
 
 ### `expression_derivative_tests.cpp` — Derivative (~57)
+
+Four strings were re-pinned on 2026-10-23: `sin(x)cos(x)`, `exp·sin·cos`,
+`(sin(x²)+cos(x³))/(exp(x)+1)` and `(sin x)^cos x` had been pinned to outputs whose sign
+was applied twice — `d/dx(sin x·cos x)` = 1 rather than cos 2x. Each new string was checked
+against a central-difference derivative before pinning (`ISSUES.md` R27).
 
 - **Basic (20):** d/dx of `x,5,y,x^2,x^3,3x^2,x^2+2x+1,x^3+2x^2-5x+7`,
   product `x*x, x*y, y∂x*y`, quotient `1/x`, trig/exp/log
@@ -180,12 +237,19 @@ negate-MIN + normal neg (×2), **E2-09** MIN/-1 + normal div (×2),
 **E2-04** div-by-zero (1), **E2-10** exact/real separation (1),
 compound `+=` overflow (1).
 
-### `expression_collect_factor_tests.cpp` — Collect + Factor (7)
+### `expression_collect_factor_tests.cpp` — Collect + Factor (18)
 
 Collect: **E6-07** `x*y+x*z→x*(y+z)`, `x*y+w`. Factor: **E6-08**
 `x^2-1→(x-1)(x+1)` diff-of-squares, **E6-09** `sin(x)` unchanged,
 quadratic `x^2-5x+6→(x-2)(x-3)`, **E6-12** round-trip
 `expand(factor(x^2-1))→x^2-1`, `x^2-2` unchanged (irrational).
+
+**A minus in front of a term — R30 (11):** `-(x^2+1)→-x^2-1`, `-(x+1)→-x-1`,
+`-(x^2+x+1)→-x^2-x-1`, `1-(x^2+1)→-x^2`, `-(x^3+x)→-x^3-x`, `-(x+y)→-y-x`,
+`-(x+1)(x-1)→-x^2+1`, `-(x+1)^2→-x^2-2x-1`, `-(x^2+1)*2→-2x^2-2`, `-2(x^2+1)→-2x^2-2`,
+`-(x^2+1)/2` refused with its value kept. `strip_var` reported "no leftover" as `nullptr`
+and callers read that as `1`, so a term's `Neg` disappeared once its powers were consumed
+(`ISSUES.md` R30); `horner_form` and `factor_terms` inherit the pass and had the same loss.
 
 ### `expression_solve_tests.cpp` — Equation solver (~25)
 
@@ -591,6 +655,7 @@ dedicated test) · 🔴 no test references it.
 |---|---|---|
 | `parse` / condition | `parser.hpp`, `parser_condition.hpp`, `parser_detail.hpp` | every file; `S-01..S-08` |
 | `simplify` (+assumed) | `simplify.hpp` | simplify_tests, formula, simplify_100 |
+| `simplify_low` | `simplify_low.hpp`, `simplify/simplify_low.hpp` | expression_simplify_low_tests (46, new 2026-10-23) |
 | `canonicalize` | `canonicalize.hpp` | expression_canonicalize_tests |
 | `expand` | `expand.hpp` | expand_tests, formula A01 |
 | `factor` / `factor_terms` | `factor.hpp`, `factor_terms.hpp` | collect_factor, formula A03/A04 |
@@ -617,7 +682,10 @@ dedicated test) · 🔴 no test references it.
 `simplify_detail.hpp`, `simplify_context.hpp`, `simplify_elementary.hpp`,
 `rewrite_common.hpp`, `elementary.hpp`, `elementary_tier.hpp`,
 `elementary_rules.hpp`, `elementary_trig.hpp` — reached through
-`simplify()`/the equality elementary tier.
+`simplify()`/the equality elementary tier; `simplify_flatten.hpp`
+(`flatten_negated`, `negate_term`, `build_sum`) and `simplify_combine.hpp`
+(`combine_mul_terms`, `combine_add_terms`) are also the machinery under
+`simplify_low()`.
 `polynomial.hpp`, `polynomial_from.hpp`, `polynomial_detail.hpp`,
 `polynomial_witness.hpp`, `equality_poly_tier.hpp` — through the polynomial
 tier. `rational.hpp`, `rational_number.hpp`, `rational_form.hpp`,
@@ -674,26 +742,39 @@ headers in `tests/`; 81 module headers in `include/algebra/`;
 `CMakeLists.txt`; existing `MATCHING_TESTS_CATALOG.md`.*
 
 
-### `expression_value_preservation_tests.cpp` — VP / VP-DEFECT (7)
+### `expression_value_preservation_tests.cpp` — VP / VP-2 / VP-DEFECT (20)
 
 A property gate, not an example table: for every transform × every input in a
 degenerate-heavy corpus, the printed input (variable replaced by a literal) and the
 printed output are evaluated by an oracle that calls **no** engine pass, and must agree
 numerically at x ∈ {0.5, 1.37, 2.11, −1.7}.
 
-- **VP** the corpus really was compared (≥ 250 point comparisons — the gate cannot go
+- **VP** the corpus really was compared (≥ 400 point comparisons — the gate cannot go
   vacuous silently), and no transform moved a value.
+- **VP-2 … (R29, R30)** a second oracle for inputs in **several variables**: it substitutes
+  `Variable` nodes in the tree and evaluates the constant, because the text oracle above
+  replaces one variable at a time in the *printed* form and a multi-variable case is
+  silently dropped. Corpus of nested-sign shapes (`a-(b-(c-d))`, `-(x+(y+z))`, `-(x^2+1)`,
+  `-(x+1)(x-1)`, `x+-(b+c)`, …) × 7 transforms (`simplify`, `canonicalize`, `expand`,
+  `together`, `collect`, `factor_terms`, `horner_form`) × 3 points, ≥ 400 comparisons.
+  Against the pre-fix library this oracle reports **156 corrupted values out of 1497**
+  (`horner_form` 39, `collect` 36, `factor_terms` 33, `expand` 33, `simplify` 15); against
+  the fixed library, 0 (`ISSUES.md` R29, R30).
 - **VP-DEFECT … (R14)** characterization tests pinning `apart`'s current wrong outputs —
   they fail when the defect is fixed, and must be deleted in that commit.
 - **VP round trip** printed forms survive print→parse (`(-2)^2`, `(-x)^2`, `-(x+1)`,
   `-x^2`), and for constant forms the value is preserved too.
 
-296 numeric comparisons in ~12 ms; this gate found `together(-3) -> 1`,
+680 numeric comparisons in ~12 ms; this gate found `together(-3) -> 1`,
 `cancel_checked(-x) -> 1 - x` and the `(-2)^2 → -2^2` printer defect that 656 existing
-assertions had missed (`ISSUES.md` R12, R13, R14).
+assertions had missed (`ISSUES.md` R12, R13, R14). On 2026-10-23 the corpus gained the
+nested-`Neg` and power-product shapes (31 → 39 inputs) and the substitution stopped
+regexing `\bvar\b`: an implicit product prints as `2x`, where `\b` does not match between
+the digit and the letter, so those cases were silently *skipped* — `expand((x+1)^2*(x-1)^2)`
+corrupted values straight through the gate (`ISSUES.md` R27).
 
 
-### `expression_defensive_tests.cpp` — DEF-01..08 (211)
+### `expression_defensive_tests.cpp` — DEF-01..09 (222)
 
 Contract gates rather than examples: each block guards a class of defect the audit found.
 
@@ -716,7 +797,11 @@ Contract gates rather than examples: each block guards a class of defect the aud
   checked for print stability and for value, the value oracle substituting structurally
   (`replace`) rather than by regex. Printing rationals glued was not round-trip safe: `x^1/2`
   re-parsed as `x/2` and `2/3^x` as `2/(3^x)` (R21). Falsified by printing them glued again:
-  **7 `FAIL: DEF-04`**, two of them value-changing.
+  **7 `FAIL: DEF-04`**, two of them value-changing. On 2026-10-23 it gained the **R28**
+  signed sums: `x + -(b+c)`, `x + -(b-c)`, `a + -(b-(c-d))`, `-(x^2) + -(2x^3 + 4x^2)`,
+  `x + -(y+z) + -(w+v)`, `x - (b+c+d)` must survive print→re-parse with their value — the
+  tree `Add(x, Neg(Add(b,c)))` used to print `x - b + c`. Falsified by printing the operand
+  of a folded minus at sum precedence again: **5 `FAIL: DEF-04`**, all value-changing.
 - **DEF-05** allocation churn (parse/clone/simplify/derivative/cancel/factor/equality/deep
   trees × 400) for LeakSanitizer in the sanitizer preset.
 - **DEF-06** the ceiling has no off-by-one drift: at the ceiling → processed; past it →

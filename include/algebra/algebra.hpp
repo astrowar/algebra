@@ -44,6 +44,7 @@
 #include <algebra/simplify.hpp>
 #include <algebra/simplify_checked.hpp>
 #include <algebra/simplify_context.hpp>
+#include <algebra/simplify_low.hpp>
 #include <algebra/solve.hpp>
 #include <algebra/systems.hpp>
 #include <algebra/together.hpp>

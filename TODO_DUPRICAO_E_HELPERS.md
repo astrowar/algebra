@@ -210,12 +210,39 @@ Related: ISSUES.md R24 (the defect this family produced),
 - `ISSUES.md R26` — `factor_terms` re-sementava o GCD de coeficientes sempre que ele chegava a
   1, fatorando polinômios primitivos (`3x²+5x+7` → `3*(x²+5/3x+7/3)`). Gate `A04b` (2 checagens).
 - Gate novo de não-regressão: `tools/diff_probe.cpp` — uma fonte, duas bibliotecas (pré e pós
-  refactor via `git worktree`), corpus de 48 expressões × ~30 APIs. Sobre o corpus compartilhado,
+  refactor via `git worktree`), corpus de 61 expressões × ~30 APIs. Sobre o corpus compartilhado,
   a **única** diferença de comportamento é a correção de `R26`; as duas entradas que derrubavam a
   biblioteca pré-refactor estão sob `#ifndef PROBE_LEGACY` para a comparação fechar inteira.
+- `ISSUES.md R27` (2026-10-23) — o mesmo par de leitores divergente apareceu em `simplify`:
+  `term_coeff` contava o `Neg` aninhado dentro de um `Mul` como coeficiente e `shape_of`/`mul_non_num_parts`
+  deixavam-no dentro do termo, então o sinal era reaplicado ao recombinar. `expand((x+1)^2*(x-1)^2)`
+  voltou `x⁴+18x³−62x²+1` (valor −87 em x=2 onde a entrada é 9) e quatro strings de `derivative`
+  estavam pinando o resultado errado (`d/dx sin x·cos x` = 1). O corpus do probe ganhou 10 dessas
+  formas: 122 linhas de 1706 diferem entre HEAD e a correção (`expand`, `collect`, `horner_form`,
+  `factor_terms`, quatro `derivative`), cada uma conferida por diferença finita.
 
 **Resta.** Lote 3: `try_to_poly` triplicado (`coefficient.cpp`, `collect.cpp`, `horner_form.cpp`),
 `build_coefficients` ≡ `map_to_sorted_coeffs`, `coefficient_list` ≈ `to_coefficient_list`. É o
 único lote com mudança de comportamento plausível (o teto de 512 monomiais embutido em dois dos
 três `try_to_poly`), por isso entra com o diff probe já montado. Lote 4 (esqueleto de Gauss
 `AP`/`EL`) segue atrás.
+
+Lote 5 (aberto por `R27`, fechado em classe por `R29` e `R30`, 2026-10-23): **cinco**
+leitores independentes da mesma travessia de monômio — `detail::simplify::term_coeff`
+(coeficiente), `shape_of` (lambda dentro de `combine_add_terms`), `mul_non_num_parts` (o termo
+sem coeficiente), `term_key` (chave de agrupamento) e `strip_var` em
+`src/manipulation/collect.cpp` (o resto do termo depois de consumir as potências de `var`) —
+cada um descendo `Mul`/`Neg`/`Pow` por conta própria. `R27` foi justamente a
+divergência entre o primeiro e o segundo: os dois precisam concordar sobre onde mora um `Neg`
+aninhado, e nada no código diz que precisam. Unificar em uma travessia só
+(`split_term(const Expr&) -> { NumValue coeff; std::vector<const Expr*> rest; std::string key; }`)
+fecha a classe; é lote com mudança de comportamento plausível, então entra com o diff probe
+rodando antes e depois. A classe não é hipótese: os três defeitos do lote de 2026-10-23 são a
+mesma divergência alcançada por caminhos distintos — `R27` (`term_coeff` conta o `Neg`,
+`shape_of` o deixa dentro), `R29` (`flatten_add` distribui o menos um nível e o termo opaco
+volvia a ser lido pelos mesmos dois leitores) e `R30` (`strip_var` devolvia `nullptr` para o
+`Neg` consumido e o chamador lia `1`). Medido: 156 de 1497 comparações de valor corrompidas no
+corpus do diff probe antes do lote, 0 depois. `simplify_low` (`src/simplify/simplify_low.cpp`)
+foi escrito de propósito sobre os leitores que já existem — `flatten_negated`, `build_sum`,
+`combine_mul_terms`, `combine_add_terms` — para não acrescentar um sexto. `build_sum` também
+substituiu a dobra `Add`/`Sub` que estava inlinhada em `combine_add_terms`: agora há uma só.

@@ -57,10 +57,14 @@ auto strip_var(const Expr& node, int d, std::string_view var)
                 ? nullptr  // caller handles: this factor was consumed
                 : node.clone();
         case E::Op::Neg: {
+            // The sign is a -1 factor of the term: it survives even when every
+            // power of `var` was consumed. Returning null here ("nothing left")
+            // dropped it, and collect() turned `-(x^2+1)` into `x^2 - 1`
+            // (ISSUES.md R30).
             auto rest = strip_var(*node.lhs, d, var);
-            if (!rest) return nullptr;
+            if (!rest) return E::number(NV{std::int64_t{-1}});
             if (rest->op == E::Op::Number && rest->num == NV{std::int64_t{1}})
-                return nullptr;
+                return E::number(NV{std::int64_t{-1}});
             return E::neg(std::move(rest));
         }
         case E::Op::Mul: {

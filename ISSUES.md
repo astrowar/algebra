@@ -94,6 +94,10 @@ item below was reproduced on `HEAD` before being fixed; the regression tests are
 | `R24` | `simplify` | **resolvido** | powers were combined with `int` exponents: `simplify(x^2147483647*x)` → `x^-2147483648` |
 | `R25` | `solve` | **resolvido** | a term's degree was read as `int` and used to index a dense coefficient vector — `solve(x^2147483648)` segfaulted |
 | `R26` | `factor_terms` | **resolvido** | the coefficient GCD restarted whenever it reached 1: `factor_terms(3x²+5x+7)` pulled a factor out of a primitive polynomial |
+| `R27` | `simplify` | **resolvido** | a `Neg` inside a product had its sign counted twice: `expand((x+1)²(x-1)²)` denoted x⁴+18x³−62x²+1 |
+| `R28` | `expr_print.cpp` | **resolvido** | a sum printed after a folded minus was printed flat: `Add(x, Neg(Add(b,c)))` → `x - b + c`, which re-parses elsewhere |
+| `R29` | `simplify` / `flatten_add` | **resolvido** | a minus over a *nested* sum left an opaque signed chunk whose sign was applied again: `a-(b-(c-d))` → `a-b-c-d`; 156 of 1497 probe comparisons were wrong |
+| `R30` | `collect` | **resolvido** | `strip_var` dropped a term's `Neg` once its powers were consumed: `collect(-(x²+1), x)` → `x²-1` |
 
 
 ### R1. Two different `struct ResourceUsage` in `namespace algebra` — **RESOLVED**
@@ -609,6 +613,253 @@ Falsified by construction: reverting to the `coeff_gcd == 1` test turns `A04b` r
 cases, and the differential probe shows `factor_terms x = 3 * (x^2 + 5 / 3 * x + 7 / 3)` on the
 pre-refactor side and `3 * x^2 + 5x + 7` on the post-refactor side — the single behavioral
 difference over the whole corpus.
+
+### R27. A `Neg` inside a product had its sign counted twice — **RESOLVED (2026-10-23)**
+
+**Files:** `src/simplify/simplify_combine_1.cpp` (`collect_factors`, `mul_non_num_parts`);
+gate: `tests/expression_value_preservation_tests.cpp`
+
+Adding like terms reads a term as *coefficient × shape*. The two readers disagreed about
+where a `Neg` factor belongs:
+
+```cpp
+// term_coeff: recursion goes through Neg at any depth
+NumValue term_coeff(const Expr& t) {
+    case E::Op::Neg: return -term_coeff(*t.lhs);          // the sign IS the coefficient
+    case E::Op::Mul: return term_coeff(*t.lhs) * term_coeff(*t.rhs);
+}
+
+// shape_of (combine_add_terms): only a LEADING Neg is stripped
+if (inner->op == E::Op::Neg) inner = inner->lhs.get();
+if (inner->op == E::Op::Mul) mul_non_num_parts(*inner, parts);   // Neg stays inside
+
+// combine_mul_terms::collect_factors: Neg is not a factor it looks at
+if (t.op == E::Op::Mul) { … }
+```
+
+So for `x² · Neg(2x)`, `term_coeff` returned −2 *and* `shape_of` returned
+`x^2 * (-(2x))`; the rebuilt term was `−2 * (x^2 * (-(2x)))` — the sign applied twice.
+`term_key` still matched the two summands, so the corruption looked like a successful
+combination:
+
+```
+simplify(x^2 * -(2x) + x * -(2x))  ->  -2 * (x^2 * (-(2x))) + -2 * (x * (-(2x)))
+        input = -72 at x = 3        output = +144
+simplify(x*-(2y) + y*-(2x))        ->  -4 * (x * (-(2y)))        +8xy instead of -4xy
+```
+
+It is not reachable only through odd input. `expand` builds negative polynomial
+coefficients as `Neg(Mul(c, x))`, so any product of two distributed powers feeds this
+shape straight into the Add pass:
+
+```
+expand((x+1)^2*(x-1)^2) -> x^4 + -8 * (x^2 * (-(2x))) + 2x^3 + 2x^2 + 32 * (x * (-(2x))) + 1
+        worth -87 at x = 2, where (x+1)^2(x-1)^2 is 9
+```
+
+The corrupted sum is a well-formed tree — it just denotes a different polynomial: its
+value is x⁴ + 18x³ − 62x² + 1 (`collect x` reported exactly that), where the input is
+x⁴ − 2x² + 1. `(x+1)^2*(x-1)^{2,3}`, `(x+1)^3*(x-1)^2`,
+`(x+2)^2*(x-2)^2`, `(x+1)^2*(x-1)^2*(x+2)` and `(2x+1)^2*(x-1)^2` all came out that way.
+
+The same sign reached the derivative table, where it had been *pinned as expected*:
+`d/dx(sin x·cos x)` printed `cos(x) * cos(x) - sin(x) * (-sin(x))`, i.e. cos²x + sin²x =
+**1**. Four pinned strings (`sin·cos`, `exp·sin·cos`, the quotient over `exp(x)+1`, and
+`(sin x)^cos x`) were re-pinned after checking each one against a central-difference
+derivative — the old values fail at every sample point, the new ones agree to 1e-4.
+
+Nothing about the defect was local to `simplify`. Any pass that gathers terms hits it, and
+the differential harness (`tools/diff_probe.cpp`, whose corpus now carries the shapes
+above) shows the blast radius on the same HEAD library versus the fixed one — 122
+differing lines out of 1706:
+
+```
+collect x ((x+1)^2(x-1)^2)        x^4 + 18x^3 - 62x^2 + 1   ->  x^4 - 2x^2 + 1
+horner_form ((x+1)^2(x-1)^2)      ((x + 18) * x - 62) * x * x + 1  ->  (x^2 - 2) * x * x + 1
+factor_terms x ((x+1)^2(x-1)^2)   the corrupted sum         ->  x^4 - 2x^2 + 1
+d/dx tan(x)                       … - tan(x) * (-sin(x))    ->  … - tan(x) * sin(x)
+d/dx sin(x)/cos(x)                (cos²x - sin²x)/cos²x     ->  (cos²x + sin²x)/cos²x
+d/dx 2 sin(x) cos(x)              2                         ->  2cos(2x)
+```
+
+Every one of those was checked numerically against a central-difference derivative: the
+new forms agree at every sample point, the old ones do not. The `collect`/`horner_form`/
+`factor_terms` rows are faithful to the corrupted tree — they are what its wrong value
+looks like once read as a polynomial.
+
+**Fix:** both readers treat `Neg` as the `-1` factor that `term_coeff` already counts.
+`collect_factors` folds it into the coefficient (so `x^2 * -(2x)` and `-(2x) * x^2` now
+fold to `-2 * x^3`, `-x * -x` to `x^2`, `x^2 * -(2x) * -(3x)` to `6 * x^4`) and
+`mul_non_num_parts` gives it up. What `term_coeff` counts is now exactly what the shape
+loses — that is the invariant the pair has to satisfy.
+
+**The gate had a blind spot too.** `value_of` substituted the variable by regexing
+`\bx\b` in the printed text; printing renders an implicit product as `2x`, and between
+`2` and `x` there is no word boundary, so the `x` survived, evaluation threw, and the
+case was *silently skipped*. That is how `(x+1)^2*(x-1)^2` — whose corrupted print is
+full of `-(2x)` — escaped the numeric gate while `(x+1)^2*(x-1)^3` was caught. The
+substitution now walks the text token by token (a variable may follow a digit, never a
+letter, and never continue into an identifier character): over the same 31-input corpus
+that compares 520 points instead of 436, and the corpus then gained the nested-`Neg` and
+power-product shapes (39 inputs, 680 points).
+
+Falsified by construction: deleting the two `Neg` clauses turns red 10 `simplify`
+expectations, 6 `expand` expectations, 4 derivative expectations and 28 numeric point
+comparisons (7 (input, transform) pairs).
+
+### R29. A minus over a nested sum was distributed one level, then applied twice — **RESOLVED (2026-10-23)**
+
+**Files:** `src/simplify/simplify_flatten.cpp` (`flatten_add`, new `flatten_negated`,
+`negate_term`, `build_sum`), `src/simplify/simplify_low.cpp` (new);
+gates: `tests/expression_value_preservation_tests.cpp` (VP-2),
+`tests/expression_simplify_low_tests.cpp`
+
+R27 was two readers of one term disagreeing about where a sign lives. The same defect,
+reached from plain text with nothing but variables and minus signs:
+
+```
+simplify(a - (b - (c - d)))   ->  a - b - c - d      (input a-b+c-d)
+simplify(x - (y - (z - w)))   ->  x - y - z - w
+simplify(a - ((b - c) - d))   ->  a - b - c + d      (input a-b+c+d)
+expand (x+1)(x-1)(x+2)(x-2)   ->  x^4 + 2x^3 - x^2 + 4 - 2x^3 + 4x^2
+```
+
+`flatten_add` pulled the minus over the *two children of the top* `Add`/`Sub` and
+stopped: the sum nested inside `-(c - d)` came back as one opaque term. A term that
+carries its own leading `Neg` is then read exactly the way R27's products were —
+`term_coeff` walks into the `Neg` and counts `-1`, while the shape keeps the `Neg`
+inside — so the rebuilt sum had the sign twice. And the last line above is the same
+thing from the other side: the distributed product reached `simplify` as signed chunks,
+so like powers never met, and the printed sum does not re-parse to its own value (that
+half is `R28`).
+
+**Fix.** `flatten_add` now walks the whole nest of `Add`/`Sub`/`Neg` through
+`flatten_negated`, and every term it emits carries exactly one sign, placed by
+`negate_term` (a number is negated, an existing `Neg` is unwrapped, anything else gets
+one wrapper). Rebuilding a sum from those terms is `build_sum`, which folds negative
+coefficients back into `Sub` chains — it replaces the copy of that fold that was
+inlined in `combine_add_terms`. `simplify_low` (below) hoists a `Neg` out of a product
+before distributing it over a sum, which is what lets `expand` finish `-(x+1)*(x-1)`.
+
+```
+simplify(a - (b - (c - d)))   ->  a - b + c - d
+simplify(-(a - (b - c)))      ->  -(a - b + c)
+expand (x+1)(x-1)(x+2)(x-2)   ->  x^4 + -5 * x^2 + 4
+collect(-(x²+1) … )           ->  see R30, the same shape in another pass
+```
+
+**Why the gate had not seen it.** `expression_value_preservation_tests.cpp` evaluates a
+transform's output by substituting `x` into the *printed text* and re-parsing. For
+`a - (b - (c - d))` there are four variables: the input parsed, the transform ran, and
+the case was dropped without ever being compared. The gate now has a second oracle —
+**VP-2** — that substitutes `Variable` nodes in the tree and evaluates the constant, over
+a corpus of nested-sign shapes × 7 transforms (`simplify`, `canonicalize`, `expand`,
+`together`, `collect`, `factor_terms`, `horner_form`) × 3 points.
+
+**Blast radius**, measured with `tools/diff_probe.cpp` (its corpus now carries these
+shapes; 72 inputs) over the 9 value-producing transforms above, HEAD library vs fixed:
+
+```
+HEAD    156 corrupted values out of 1497 point comparisons
+          horner_form 39   collect 36   factor_terms 33   expand 33   simplify 15
+fixed      0 corrupted values out of 1497
+290 of 1922 printed probe lines change (output shape, not only value)
+```
+
+`together`, `apart`, `canonicalize` and `cancel_checked` had no violation on that corpus.
+`horner_form` and `factor_terms` inherit everything, since they normalize through
+`simplify`.
+
+**Falsified in two halves.** Replacing `flatten_negated` with the old one-level
+distribution fails 50+ checks across simplify, expand, collect, together and both value
+gates. Restoring it and reverting only the printer (R28) fails the DEF-04 round trips.
+
+### R28. Printing was not a round trip when a minus was folded into a sum — **RESOLVED (2026-10-23)**
+
+**File:** `src/expr/expr_print.cpp`; gate: `tests/expression_defensive_tests.cpp` (DEF-04)
+
+The tree `Add(x, Neg(Add(b, c)))` — what `x + -(b + c)` parses to, and what the
+flattening pass builds for `x - (b + c)` — printed as
+
+```
+x - b + c          value of the tree: x - b - c
+```
+
+The printer folds `Add(lhs, Neg(rhs))` into "`lhs - rhs`", which is right; it then printed
+`rhs` with the precedence of the surrounding sum. A unary minus applies to the next
+*term*, not to the rest of a sum, so a sum operand needs parentheses. The sibling branch
+was right for the opposite reason: `Add(lhs, Sub(...))` is parenthesized because
+`a - (b - c)` is not `a - b - c`, while a quotient, product, power or variable may follow a
+minus flat. Over the probe corpus, 4 of 210 print→re-parse round trips came back with a
+different value at HEAD:
+
+```
+-(x^2) + -(2*x^3 + 4*x^2)   printed  -x^2 - 2 * x^3 + 4 * x^2
+x + -(y + z) + -(w + v)     printed  x - y + z - w + v
+```
+
+**Fix:** print the operand of a folded minus at multiplication precedence. `x + -(b + c)`
+now prints `x - (b + c)`; `x - y`, `x - 2 * y`, `x - a / b` are unchanged.
+
+This is the defect that made *assertions* untrustworthy rather than values: every check
+in the suite that compares a printed form reads the text, and a printed form that
+denotes another expression makes a green assertion meaningless. DEF-04 now checks
+signed sums by round trip — print, re-parse, compare the value at a point — rather than
+by pinning a string.
+
+### R30. `collect()` dropped the sign of a term whose powers were consumed — **RESOLVED (2026-10-23)**
+
+**File:** `src/manipulation/collect.cpp` (`strip_var`); gate:
+`tests/expression_collect_factor_tests.cpp`, VP-2
+
+```
+collect(-(x^2+1), x)     ->  x^2 - 1          (input -x^2-1)
+collect(-(x^3+x),  x)    ->  x^3 + x
+collect(-(x+1)(x-1), x)  ->  (x + 2) * x + 1  (input 1 - x^2)
+```
+
+`strip_var` reports "no leftover factor" as `nullptr`, and every caller turns `nullptr`
+into `1`. For a term of the shape `Neg(x^2)` the `Neg` *is* the leftover once the power is
+unwrapped, so unwrapping returned `nullptr` and the `-1` disappeared instead of being
+rebuilt. (`Neg` of a term that is *entirely* `var^d` already returned `-1`, which is why
+only sums of terms of different degrees were wrong — and why `-x^2` on its own, which
+`parse` builds as `Neg(Pow)`, looked fine: `simplify` runs first and folds it into
+`Mul(-1, x^2)`.) `horner_form` and `factor_terms` share the pass and inherited the same
+sign loss.
+
+**Fix:** a consumed `Neg` returns `number(-1)`; a leftover other than `1` is re-wrapped in
+`Neg`. `-(x^2+1)` → `-x^2 - 1`, `-(x+1)^2` → `-x^2 + -2x - 1`, and a form that is not a
+polynomial in `x` (`-(x^2+1)/2`) is refused with its value intact.
+
+### New public API: `simplify_low` (2026-10-23)
+
+**Files:** `include/algebra/simplify/simplify_low.hpp`, `src/simplify/simplify_low.cpp`,
+`include/algebra/simplify_low.hpp`; tests: `tests/expression_simplify_low_tests.cpp`
+
+The structural half of `simplify`, as a pass of its own: flat sums with one sign per
+term, factors and powers merged, like terms joined and degree-ordered. It does not cancel
+across a division, does not rewrite a function call, does not fold constants or trig, and
+does not use assumptions — which is what makes it cheap enough to run inside another pass
+and small enough to review:
+
+```
+simplify_low(x * -(2x))        ->  -2 * x^2
+simplify_low(-(a - (b - c)))   ->  -a + b - c
+simplify_low(2x + 3 - x - 3)   ->  x
+simplify_low((x+1)/(x+1))      ->  (x + 1) / (x + 1)      unchanged, on purpose
+```
+
+`expand` runs it before its trailing `simplify`: `simplify(simplify_low(expanded))`. That
+is the difference between `x^4 + 2x^3 - x^2 + 4 - 2x^3 + 4x^2` and `x^4 + -5 * x^2 + 4`
+— the distributed sum arrives as one flat sum of signed terms, so the like powers meet.
+It reuses `flatten_negated`, `build_sum`, `combine_mul_terms` and `combine_add_terms`
+rather than adding a sixth walk over a term.
+
+**What it confirms about the design.** R27, R29 and R30 are one defect reported three
+times: `term_coeff`, `term_key`, `shape_of`, `mul_non_num_parts` and `strip_var` are five
+walks over one term, each deciding on its own where a `Neg` belongs. `simplify_low`
+deliberately does not add another one. That consolidation is Lote 5 of
+`TODO_DUPRICAO_E_HELPERS.md`, and these three fixes are the argument for doing it.
 
 ### The defensive gates (what a new commit has to pass now)
 
