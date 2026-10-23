@@ -9,6 +9,14 @@ ausentes — essas estão em `TODO_FUNCOES_CAS.md`; dívida do subsistema polino
 Todos os sintomas abaixo foram **medidos em `HEAD` (2026-10-21)** compilando um programa
 contra `build/libalgebra.a`; a seção final tem o reproduitor.
 
+> **Atualização 2026-10-23 (R31):** a *ordem* dos monómios da camada polinomial era
+> lexicográfica e, por isso, não translacionalmente invariante — o primeiro bloqueio de todo
+> cancel/GCD multivariado. `ISSUES.md` R31 a trocou por grevlex, o que já faz
+> `cancel_checked((x^2-y^2)/(x-y))` dar `x + y` com guarda `x - y`. O que continua a fechar
+> as lacunas deste arquivo **não é mais a ordem, é o loop** do GCD multivariado
+> (`TODO_POLYNOMIAL.md` §1b): a partir de agora um `polynomial_gcd` de `1` significa "nada
+> encontrado em comum", nunca "coprimo".
+
 ---
 
 ## 1. `factor()` — cobre só diferença de quadrados e quadrática módica
@@ -106,6 +114,27 @@ eliminate({sin(y)+x==0, y^2==x}, {y})  -> complete=no [incomplete]
 - [ ] Subir (ou remover documentadamente) o teto de grau total 6 do determinantal de Sylvester (`src/eliminate/eliminate_resultant.cpp`), com budget explícito.
 - [ ] Eliminação com uma equação transcendente + uma polinomial: ou regra dedicada, ou `complete=no` com diagnóstico acionável.
 - [ ] Projeção real (caso B13: `x^2+y^2=1` isolado → discriminante ≥ 0) — hoje depende de maquinaria de domínio real inexistente.
+
+## 8. `cancel_checked()` — cancela pelo GCD; o alcance é o do loop, não da ordem
+
+**Sintomas (2026-10-23, após R31):** o cancelamento multivariado passou a funcionar para
+divisor de fator único, e reporta o fator cancelado como guarda `NonZero`:
+```
+cancel_checked((x^2-y^2)/(x-y))        -> x + y      guarda x - y      (antes: changed=false)
+cancel_checked((x^2+2xy+y^2)/(x+y))    -> x + y      guarda x + y
+cancel_checked((x^4-1)/(x^2-1))        -> x^2 + 1    guarda x^2 - 1
+cancel_checked((x^2*y+x*y^2)/(x*y))    -> x + y      guarda x * y
+cancel_checked((x^2+1)/(x+1))          -> (x^2 + 1) / (x + 1)   (coprime: inalterado)
+```
+O que ainda **não** cancela é o mesmo conjunto que o GCD não alcança (item 1b de
+`TODO_POLYNOMIAL.md`) — a ordem já não é o limite:
+```
+cancel_checked((x^4-y^4)/(x^3-y^3))       -> inalterado   (fator real: x + y)
+cancel_checked((x^2-y^2)/(x^2+2xy+y^2))  -> inalterado   (fator real: x + y)
+```
+**Ação:**
+- [ ] Fechar com o GCD multivariado completo (item 1b) — até lá, `changed=false` aqui quer dizer "nada encontrado", nunca "coprimo".
+
 
 ---
 

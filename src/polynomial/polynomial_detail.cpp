@@ -14,6 +14,44 @@
 
 namespace algebra::detail::polynomial {
 
+auto MonomialLess::operator()(const Monomial& a, const Monomial& b) const
+    -> bool {
+    // graded: total degree first.
+    const std::int64_t deg_a = monomial_degree(a);
+    const std::int64_t deg_b = monomial_degree(b);
+    if (deg_a != deg_b) return deg_a < deg_b;
+
+    // reverse lexicographic: walk the variables from the least preferred
+    // (alphabetically last) upwards; at the first exponent that differs, the
+    // monomial with the smaller exponent there is the greater one. Both maps
+    // are walked in descending name order, so the larger current name is the
+    // next variable in that walk.
+    auto ia = a.rbegin();
+    auto ib = b.rbegin();
+    while (ia != a.rend() && ib != b.rend()) {
+        if (ia->first == ib->first) {
+            if (ia->second != ib->second) return ia->second > ib->second;
+            ++ia;
+            ++ib;
+        } else if (ia->first > ib->first) {
+            if (ia->second != 0) return true;   // a has it, b does not
+            ++ia;
+        } else {
+            if (ib->second != 0) return false;  // b has it, a does not
+            ++ib;
+        }
+    }
+    while (ia != a.rend()) {
+        if (ia->second != 0) return true;
+        ++ia;
+    }
+    while (ib != b.rend()) {
+        if (ib->second != 0) return false;
+        ++ib;
+    }
+    return false;
+}
+
 auto degree_of_var(const Monomial& m, std::string_view var) -> std::int64_t {
     for (const auto& [name, exp] : m)
         if (name == var) return exp;

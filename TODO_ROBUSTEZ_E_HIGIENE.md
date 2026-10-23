@@ -200,6 +200,15 @@ estruturais. O que ficou aberto está no fim desta seção, com o motivo.
   — R24; `DEF-09` para grau lido como `int` — R25), e o gate de valor voltou a incluir `apart`
   — limiar anti-vacuidade elevado de 250 para 400 comparações por oráculo.
 
+- [x] **Pin exato das respostas da camada polinomial (`PV`, 2026-10-23, R31).** A ordem
+  lexicográfica dos monómios não é translacionalmente invariante, então a divisão parava num
+  resto nulo-falso para um divisor que divide — e `gcd`/`cancel` liam a parada como
+  "coprimo". A classe **não** cai num oráculo de valor: o valor é igual antes e depois, só
+  muda *qual fator é encontrado*. Por isso o conjunto PV em
+  `tests/expression_formula_tests.cpp` fixa `q`, `r` e `gcd` exatos (12 pares + a identidade
+  `a = q·b + r` a 3 pontos cada + a soidão do `gcd`), e não apenas o valor — reverto só o
+  comparador (mantendo a apresentação descendente) derruba 24 checagens. Falsificado.
+
 - [x] **Oráculo de valor estrutural, multi-variável (`VP-2`, 2026-10-23).** O oráculo antigo
   substituía a variável no *texto impresso* e re-parseava: serve para uma variável, e para
   `a - (b - (c - d))` simplesmente descartava o caso. `VP-2` substitui nós `Variable` na árvore
@@ -243,6 +252,12 @@ asserções somadas não tinham visto nenhum dos quatro defeitos de valor.
   do `2x` (R27); a razão para mantê-lo é que exercita o impressor. Ou se unifica num só
   (estrutural, com checagem de round-trip separada), ou se escreve no cabeçalho do arquivo
   qual é o papel de cada um.
+- [ ] **Uma barreira de resposta, não de valor, é a que pega a classe R31.** Um oráculo de
+  valor (textual ou estrutural) é surdo a um defeito que muda *qual* fator é encontrado mas
+  não o valor — a ordem grevlex era invisível para os dois oráculos. A resposta a isso é uma
+  barreira que fixa as respostas do *algoritmo* (o PV: `q`/`r`/`gcd` exatos), e o mesmo
+  princípio vale para qualquer futuro defeito "o algoritmo é sadio mas incompleto" (o loop
+  de GCD multivariado de `TODO_POLYNOMIAL.md` §1b é o próximo).
 - [ ] **A precedência do impressor é mantida à mão.** `expr_print.cpp` decide quadro a quadro
   quando parentetiza; R13, R21 e R28 são três decisões erradas dessa tabela. Um corpus gerado
   de árvores que o motor constrói (produto de `Neg`, `Div` de `Neg`, `Pow` de `Neg`, somas com

@@ -230,7 +230,7 @@ auto run_robustness() -> void {
         // Real division still works next to the refusal path.
         auto q = polynomial_divide(parse("x^2-1"), parse("x-1"), "x");
         test::check("ROB-06 ordinary division still divides",
-                    q.first->print() == "1 + x" && q.second->print() == "0",
+                    q.first->print() == "x + 1" && q.second->print() == "0",
                     q.first->print() + " | " + q.second->print());
         auto r = polynomial_remainder(parse("x^2+1"), parse("x+1"), "x");
         test::check("ROB-06 remainder of x^2+1 by x+1 is 2", r->print() == "2", r->print());

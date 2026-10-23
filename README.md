@@ -673,6 +673,7 @@ defeito volta (a motivação e as provas estão em `ISSUES.md`, seção 2026-10-
 | gate de preservação de valor | `tests/expression_value_preservation_tests.cpp` | transformação que muda o valor da expressão — dois oráculos: um substitui a variável no texto impresso (uma variável), o outro (VP-2) substitui `Variable` na árvore, para entradas com várias variáveis que o primeiro descartava em silêncio |
 | tabela de contratos (`DEF-01..09`, 222 checagens) | `tests/expression_defensive_tests.cpp` | falta de recusa por profundidade, exceção em entrada degenerada, extração desonesta, `print` que não round-tripa (R13 e R21: um `Rational` impresso colado voltava como outra árvore; R28: `Add(x, Neg(Add(b,c)))` impresso como `x - b + c`), churn de alocador para o LeakSanitizer, off-by-one no teto de profundidade, teto de polinômio passado como `int` posicional, expoente somado em `int` (R24: `x^2147483647*x` virava `x^-2147483648`), grau lido como `int` fora de intervalo (R25) |
 | análise estática | `.clang-tidy`, job `static-analysis` na CI | as famílias `bugprone-*` que o compilador não vê (declaração antecipada em namespace errado, estreitamento sem guarda) |
+| pin exato das respostas da camada polinomial (`PV`, R31) | `tests/expression_formula_tests.cpp` | `gcd`/`divide`/`cancel` multivariable que devolve `1` para um divisor que divide (a ordem lexicográfica parava a divisão num resto nulo-falso); o valor fica igual, então o oráculo de valor não vê — o que falha é o *resposta* fixado |
 | padrões de posse de memória | `sh tests/check_ownership.sh`, job `hygiene` na CI | `std::move(*p.release())` (o vazamento R2), `new`/`delete` cru, `RationalForm()` defaultável |
 | `-Wshadow` no conjunto de avisos | `CMakeLists.txt` (GCC) | enumerador sombreando alias público — 334 avisos saíram de duas declarações |
 
@@ -752,8 +753,30 @@ configuration — the older `assert()`-based checks were compiled out of Release
   `build_sum` / `combine_mul_terms` / `combine_add_terms` em vez de acrescentar uma sexta
   caminhada sobre o termo — as três correções acima são o argumento para fechar o Lote 5 de
   `TODO_DUPRICAO_E_HELPERS.md`.
+- A ordem dos monómios da camada polinomial é **grevlex** (`MonomialLess`: grau total
+  primeiro; a paridade resolvida na última variável em ordem alfabética — nome maior primeiro
+  entre os expoentes, e o menor expoente ali é o maior monómio), com o nome alfabético como
+  prioridade (`x ≻ y ≻ z`). Não era estética: o `std::less` default comparava os mapas de
+  expoentes lexicograficamente, que **não é translacionalmente invariante** (`{y:2} > {x:2}`
+  mas `{x:1,y:2} < {x:3}`); cada passo da divisão multiplica por um monómio, então um orden
+  que vira com a multiplicação faz o "termo líder" não ter sentido, e dividir `(x+y)^2` por
+  `x+y` parava num resto nulo-falso para um divisor que divide exatamente. Conseqüência
+  (`ISSUES.md` R31): `polynomial_gcd(x^2+2xy+y^2, x+y)` devolvia `1` e `cancel_checked`
+  não cancelava nenhum fracionário multivariable. Com grevlex, um único divisor é uma base
+  de Gröbner do ideal que gera, então o resto fica vazio **exatamente** quando a divisão é
+  exata — o que `gcd`/`cancel`/`factor` testam. O que não muda é o valor: o oráculo
+  estrutural (1497 comparações) dá `bad=0` antes e depois; o defeito só é visível nas
+  *respostas*, que é por isso que o conjunto PV em `tests/expression_formula_tests.cpp` fixa
+  `q`, `r` e `gcd` exatos e não apenas a identidade `a = q·b + r` (essa passa nos dois
+  ordenamentos). O output reconstruído de um mapa agora apresenta o monómio mais alto
+  primeiro (`together(1/x+1/y)` → `(x + y) / (x * y)`), na mesma direção em que
+  `combine_add_terms` ordena — quatro strings pinadas mudaram (dois em `expand`, ROB-06,
+  DEF-03) e a busca por substrings do P03 virou pin exato.
 - Remaining backlog, split by concern and kept current:
-  - `TODO_POLYNOMIAL.md` — multivariate GCD / division, work limits, ignored `[[nodiscard]]` overflow guards.
+  - `TODO_POLYNOMIAL.md` — a ordem (R31) está fechada; o que falta é o loop de GCD ser um
+    algoritmo de GCD sobre `ℚ[x,y]` (o loop de Euclides para divisão multivariada é sadio
+    mas não completo — `gcd(x^2y+xy^2, x^2-y^2)` é `x+y` e ainda devolve `1`), limites de
+    trabalho e as guardas `[[nodiscard]]` de overflow ignoradas.
   - `TODO_CAPACIDAD.md` — what the existing public functions still cannot do (`factor` on `x^4-1`, cubic `solve`, `n×n` `solve_system`, `fact(f(x))` derivative, transcendent cancellation in `simplify`, guard implication in `check_equality`), each with measured evidence.
   - `TODO_FUNCOES_CAS.md` — public operations that do not exist yet (`ExpandAll`, `TrigToExp`/`ExpToTrig`, `TrigFactor`, `PowerExpand`, `FunctionExpand`, `ComplexExpand`, `Element`, `integrate`, `ReplaceRepeated`).
   - `TODO_ROBUSTEZ_E_HIGIENE.md` — robustness, contracts and repo hygiene. Partly closed:

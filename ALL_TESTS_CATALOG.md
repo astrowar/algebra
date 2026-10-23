@@ -38,7 +38,7 @@ tests. All 48 real test files are wired into `CMakeLists.txt`.
 | `expression_canonicalize_tests.cpp` | run_canonicalize | CA/CAN/DOM/PROP | ~28 | |
 | `expression_systems_tests.cpp` | run_systems | S-01..S-29 | 29 | |
 | `expression_trig_tests.cpp` | run_trig | TR-01..TR-10 | 16 | |
-| `expression_formula_tests.cpp` | run_formula | A/S/T/P/D (27) | 29 | matches 27-row CSV; A04b (R26) added 2026-10-23 |
+| `expression_formula_tests.cpp` | run_formula | A/S/T/P/D (27) + **PV** (R31) | 100 | matches 27-row CSV; A04b (R26) and the PV multivariate-division suite (R31) added 2026-10-23 |
 | `expression_simplify_100_tests.cpp` | run_simplify_100 | EX01-01..EX10-10 | 100 | 47/100 pass (2026-10-14) |
 | `expression_match_200_tests.cpp` | run_match_200_p0 | PM-001..PM-100 | 100 | see MATCHING_CATALOG B–F |
 | `expression_match_stress_50_tests.cpp` | run_match_stress_50 | S01–S50 | 50 | see MATCHING_CATALOG G–K |
@@ -76,8 +76,9 @@ tests. All 48 real test files are wired into `CMakeLists.txt`.
 (+ `equality_adversarial.hpp` for the Phase 6 adversarial `Query`/verify
 helpers). Not counted as tests.
 
-**Grand total (measured 2026-10-23):** **915 reported assertions** — `algebra_tests` prints 535,
-`algebra_equality_tests` prints 380 — grouped under the IDs in the table above. The
+**Grand total (measured 2026-10-23):** **986 reported assertions** — `algebra_tests` prints 606,
+`algebra_equality_tests` prints 380 — grouped under the IDs in the table above. The +71 over
+the R27/R29/R30 measurement is the PV suite (R31, multivariate division and GCD). The
 per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
 (pattern-matching alone = 180 of them). Re-measured after the R27/R29/R30 commit: the
 tables that report through failure counters (`expect_simplify` / `expect_expand` /
@@ -305,9 +306,10 @@ solution-cap, **S-29** `!x==3` → x≠3.
 **Expand (5):** `sin(2x)`, `cos(2x)`, `tan(2x)`, `tan`, `sin`.
 **Round-trip (1):** expand then reduce recovers `sin(2x)`.
 
-### `expression_formula_tests.cpp` — Formula manipulation (27)
+### `expression_formula_tests.cpp` — Formula manipulation (100 emitted: 27 CSV + 71 PV)
 
-*(A01-A08, S01-S05, T01-T05, P01-P05, D01-D04 = 27, matching the 27-row CSV.)*
+*(A01-A08, S01-S05, T01-T05, P01-P05, D01-D04 = 27, matching the 27-row CSV; + A04b = 29;
++ the PV multivariate-division suite = 100 emitted, see below.)*
 **Algebra A01-A08:** expand, expand, factor, factor_terms, together,
 apart, cancel_checked (guard), horner_form. A04b (2 checks, R26): a
 primitive polynomial keeps no rational coefficient after factor_terms.
@@ -317,7 +319,24 @@ refine(sqrt(x^2), x≥0), x/x.
 full_simplify(2tan/(1+tan^2)→sin2x+guard), full_simplify(2tan(3x)→sin6x),
 neg (different args ≠ sin2x).
 **Polynomial P01-P05:** coefficient, coefficient_list, polynomial_gcd,
-polynomial_remainder, is_polynomial.
+polynomial_remainder, is_polynomial. P03 stopped being a substring search once the
+presentation order became deterministic (R31): it pins `x - 1`.
+
+**Polynomial layer PV (71 checks, R31, 2026-10-23)** — the suite that pins the *answers*
+of the multivariate layer, because a value oracle cannot see this defect:
+- 12 pairs × quotient+remainder pin (12) and gcd pin (12). Ten divide exactly
+  (`x^2+2xy+y^2 / x+y → q = x+y, r = 0, gcd = x+y`, `(x+y)^3 / x+y`, `x^4-1 / x^2-1`,
+  `x^2*y+x*y^2 / x*y`, `x^2-y^2+x-y / x-y`, `x^2*y+x^2-y-1 / x^2-1`, `x^3+y^3 / x+y`,
+  `x+y / y+x`, …); the two coprime rows keep `gcd = 1` with a real nonzero remainder, so
+  the suite fails if the layer starts claiming factors that are not there.
+- the identity `a = q·b + r`, evaluated by structural substitution at 3 points per row (36)
+  — passes under the broken order too, which is exactly why the pins above exist;
+- the counter that the identity really compared the table (1, threshold 12×3);
+- `PV the gcd divides both sides` (1): the returned gcd is a common divisor, checked by
+  taking remainders — soundness for the case where the loop stalls halfway;
+- `cancel_checked` on 5 multivariate fractions (5) plus the `NonZero` guard naming the
+  cancelled factor (4): `(x^2-y^2)/(x-y) → x+y` guard `x-y`, `(x^4-1)/(x^2-1) → x^2+1`
+  guard `x^2-1`, `(x^2y+xy^2)/(xy) → x+y` guard `x*y`, and `(x^2+1)/(x+1)` untouched.
 **Domain D01-D04:** x/x vs 1 SameDomain→NotEqual, vs 1 CommonDomain→Equal,
 log(xy) vs log x+log y ≠Equal, 0*(1/x) vs 0→NotEqual.
 
@@ -665,12 +684,13 @@ dedicated test) · 🔴 no test references it.
 | `solve_systems` / condition | `systems.hpp`, `condition.hpp` | systems_tests |
 | `trig_expand` / `trig_reduce` | `trig_expand.hpp`, `trig_reduce.hpp`, `trig.hpp` | trig_tests, formula T01-02 |
 | `together` / `apart` | `together.hpp`, `apart.hpp` | formula A05/A06 |
-| `cancel_checked` | `cancel.hpp` | formula A07 |
+| `cancel_checked` | `cancel.hpp` | formula A07, PV (R31 multivariate) |
 | `horner_form` | `horner.hpp` | formula A08 |
 | `refine` | `refine.hpp` | formula S03/S04 |
 | `full_simplify` | `full_simplify.hpp` | formula T03/T04/T05 |
 | `coefficient` / `_list` | `coefficient.hpp` | formula P01/P02 |
-| polynomial ops (gcd/rem/is_poly) | `polynomial_ops.hpp` | formula P03-P05 |
+| polynomial ops (gcd/rem/divide) | `polynomial_ops.hpp` | formula P03-P05, **PV (R31)** |
+| `MonomialLess` (grevlex order) | `polynomial_detail.hpp` | PV (R31) — pins the leading-term order through `from_polynomial` + gcd/divide answers |
 | `check_equality` / `equals` / tiers | `equality.hpp`, `equality_check.hpp`, `equality_types.hpp` | all equality files |
 | proof `verify_result`/`verify_certificate` | `proof_verify.hpp` | certificate, adversarial |
 | `replace` | `replace.hpp` | canonicalize PROP-06 |
@@ -686,9 +706,11 @@ dedicated test) · 🔴 no test references it.
 (`flatten_negated`, `negate_term`, `build_sum`) and `simplify_combine.hpp`
 (`combine_mul_terms`, `combine_add_terms`) are also the machinery under
 `simplify_low()`.
-`polynomial.hpp`, `polynomial_from.hpp`, `polynomial_detail.hpp`,
-`polynomial_witness.hpp`, `equality_poly_tier.hpp` — through the polynomial
-tier. `rational.hpp`, `rational_number.hpp`, `rational_form.hpp`,
+`polynomial.hpp`, `polynomial_from.hpp`, `polynomial_witness.hpp`,
+`equality_poly_tier.hpp` — through the polynomial tier.
+`polynomial_detail.hpp`'s `MonomialLess` (the grevlex comparator, R31) is now directly
+pinned by the PV suite (via `from_polynomial` presentation + the gcd/divide answers), though
+its `add_term`/overflow machinery is still reached only through the tier. `rational.hpp`, `rational_number.hpp`, `rational_form.hpp`,
 `rational_extract.hpp`, `rational_witness.hpp`, `equality_rational_tier.hpp`
 — through the rational tier. `domain.hpp`, `domain_analyze.hpp`,
 `domain_detail.hpp`, `domain_eval.hpp`, `domain_witness.hpp`,
@@ -733,7 +755,9 @@ through solve/solve_systems.
 - **Formula count — no longer a discrepancy:** `expression_formula_tests.cpp`
   has **27** checks and `FORMULA_MANIPULATION_TEST_MATRIX.csv` has **27**
   rows (A01-08, S01-05, T01-05, P01-05, D01-04) — they agree; the old "23"
-  figure was a stale comment, now fixed in the test header.
+  figure was a stale comment, now fixed in the test header. As of 2026-10-23
+  (R31) the file also carries the 71-check **PV** multivariate-division suite, so it
+  emits 100 checks in total.
 - **Untested module:** `simplify_pi.hpp` (and internal tier helpers are
   black-box-only).
 

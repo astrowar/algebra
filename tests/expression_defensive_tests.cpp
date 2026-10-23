@@ -188,7 +188,7 @@ auto run_defensive() -> void {
             {"-3",     "-3", "1", false},   // R12: used to extract as (1-3)/1
             {"-x",     "-x", "1", false},
             {"-(-x)",  "x",  "1", false},
-            {"x-1",    "-1 + x", "1", false},   // canonical order
+            {"x-1",    "x - 1", "1", false},   // highest monomial first (R31 order)
             {"1/0",    "1",  "0", true},    // undefined: reported, never rebuilt
             {"0/0",    "0",  "0", true},
             {"x/2",    "x", "2", false},      // the 1/2 lives in the denominator

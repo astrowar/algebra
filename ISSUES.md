@@ -98,6 +98,7 @@ item below was reproduced on `HEAD` before being fixed; the regression tests are
 | `R28` | `expr_print.cpp` | **resolvido** | a sum printed after a folded minus was printed flat: `Add(x, Neg(Add(b,c)))` → `x - b + c`, which re-parses elsewhere |
 | `R29` | `simplify` / `flatten_add` | **resolvido** | a minus over a *nested* sum left an opaque signed chunk whose sign was applied again: `a-(b-(c-d))` → `a-b-c-d`; 156 of 1497 probe comparisons were wrong |
 | `R30` | `collect` | **resolvido** | `strip_var` dropped a term's `Neg` once its powers were consumed: `collect(-(x²+1), x)` → `x²-1` |
+| `R31` | `polynomial` | **resolvido** | the monomial order was not a monomial order, so division stopped on divisors that divide: `polynomial_gcd(x²+2xy+y², x+y)` → `1`, no multivariate fraction cancelled |
 
 
 ### R1. Two different `struct ResourceUsage` in `namespace algebra` — **RESOLVED**
@@ -860,6 +861,70 @@ times: `term_coeff`, `term_key`, `shape_of`, `mul_non_num_parts` and `strip_var`
 walks over one term, each deciding on its own where a `Neg` belongs. `simplify_low`
 deliberately does not add another one. That consolidation is Lote 5 of
 `TODO_DUPRICAO_E_HELPERS.md`, and these three fixes are the argument for doing it.
+
+### R31. The monomial order was not a monomial order, so multivariate division stopped on divisors that divide — **RESOLVED (2026-10-23)**
+
+**Files:** `include/algebra/polynomial/polynomial_detail.hpp`, `src/polynomial/polynomial_detail.cpp`, `src/polynomial/polynomial_from.cpp`; gates: `tests/expression_formula_tests.cpp` (PV), `tools/diff_probe.cpp`
+
+```
+polynomial_gcd(x^2+2xy+y^2, x+y)     ->  1        both sides carry x+y
+polynomial_gcd(x^2-y^2, x-y)         ->  1
+polynomial_divide(x^2+2xy+y^2, x+y)  q = y, r = x^2 + xy     nonzero r for an exact divisor
+cancel((x^2-y^2)/(x-y))              ->  unchanged
+```
+
+`CoefficientMap` was a `std::map<Monomial, Rational>` with the default `std::less`, and
+`leading_monomial` was `rbegin()`. Lexicographic comparison of exponent maps is not
+translation invariant: `{y:2} > {x:2}`, but multiplying both by `x` gives
+`{x:1,y:2} < {x:3}`. Long division is "divide the leading term of the remainder by the
+leading term of the divisor", so an order that flips under multiplication makes "leading
+term" meaningless. Dividing `(x+y)²` by `x+y` takes LT `y²`, subtracts `y·(x+y)`, lands on
+`x² + xy` whose leading term `x²` is not divisible by `y`, and stops. The identity
+`f = q·g + r` still holds — which is why no value oracle said a word — but `q` is not the
+quotient, and the Euclid loop reads the stalled step as "nothing in common" and returns 1.
+`cancel`, `factor` and the rational tier all read that 1.
+
+**Fix:** `MonomialLess` — graded reverse lexicographic, with the alphabetical order of the
+names as the variable priority (`x ≻ y ≻ z`: total degree first; among equal degrees the
+monomial with the *smaller* exponent at the alphabetically-last differing variable is the
+larger). grevlex is a well order and is translation invariant, so a single divisor is a
+Gröbner basis of the ideal it generates: the remainder comes back empty exactly when the
+division is exact, which is precisely what `gcd`, `cancel` and `factor` test.
+
+**Measured** (`tools/diff_probe.cpp`, HEAD vs now — 72 corpus inputs, 10 new
+divide/gcd/remainder pairs, 1870 comparable printed lines): 91 lines change, and the
+semantic part is that **8 of the 10 pairs go from `gcd = 1` to the factor both sides
+carry** (`x + y`, `x - y`, `x^2 - 1`, `x * y`), while the 2 genuinely coprime pairs stay
+`1`. `cancel_checked` now reports: `(x²-y²)/(x-y) → x + y`, `(x²+2xy+y²)/(x+y) → x + y`,
+`(x⁴-1)/(x²-1) → x² + 1`, `(x²y+xy²)/(xy) → x + y` — each with the `NonZero` guard naming
+the factor it cancelled — and `(x²+1)/(x+1)` stays untouched.
+
+Presentation moved with it: `from_polynomial` now walks the map backwards, highest monomial
+first, so polynomial-shaped output agrees with the direction `combine_add_terms` sorts in —
+`together(1/x + 1/y)` → `(x + y) / (x * y)`, `(x+y)^3` → `x^3 + 3 * (x^2 * y) + 3 * (x * y^2) + y^3`.
+Four pinned strings followed (two in `expand`, ROB-06, DEF-03) and P03's substring search
+became an exact pin.
+
+**Falsification:** reverting only the comparator, with the descending presentation kept,
+fails 24 checks: `PV gcd …` answers 1 for `(x+y)²`, `x²-y²`, `(x+y)³`, `2x²+2xy`, and
+`PV divide …` returns `q = y` with a nonzero remainder. What does **not** fail is the
+identity check `a = q·b + r` evaluated at three points per row — that passes under both
+orders. A value oracle cannot see this defect: the arithmetic is correct, the algorithm is
+blind. That is the reason the PV suite pins the *answers*, not just the identities.
+
+**Still open, measured with the same probe:** the Euclid loop over multivariate division is
+sound but not a GCD algorithm for `ℚ[x,y]` — whatever it returns does divide both sides
+(pinned by `PV the gcd divides both sides`), but it misses a factor as soon as one step's
+leading term is not divisible:
+
+```
+gcd(x^2*y + x*y^2, x^2 - y^2)  ->  1     true answer  x + y
+gcd(x^4 - y^4,      x^3 - y^3) ->  1     true answer  x + y
+gcd(x^2 - y^2,      x^2+2xy+y^2) -> 1    true answer  x + y
+```
+
+Reading the ring recursively — `(ℚ[y,…])[x]` with pseudo-division and content / primitive
+parts — is the first item of `TODO_POLYNOMIAL.md`.
 
 ### The defensive gates (what a new commit has to pass now)
 

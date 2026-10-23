@@ -26,7 +26,14 @@ auto from_polynomial(const CoefficientMap& m)
     std::vector<UExpr> terms;
     terms.reserve(m.size());
 
-    for (auto& [mon, coeff] : m) {
+    // Highest monomial first: the map is ordered grevlex, so walking it
+    // backwards presents x^3 + 3x^2y + 3xy^2 + y^3 rather than starting from
+    // the constant/y-power end. This is the same direction `combine_add_terms`
+    // sorts additive terms in, so a polynomial looks the same whether it came
+    // out of expand(), together() or simplify().
+    for (auto it = m.rbegin(); it != m.rend(); ++it) {
+        const auto& mon = it->first;
+        const auto& coeff = it->second;
         // Build the variable-part: x^a * y^b * ...
         UExpr var_part;
         for (const auto& [name, exp] : mon) {

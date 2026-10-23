@@ -4,9 +4,13 @@
 #include "expression_framework.hpp"
 
 #include <algebra/manipulation/formula.hpp>
+#include <algebra/manipulation/cancel.hpp>
 #include <algebra/equality/equality.hpp>
+#include <algebra/replace.hpp>
 
+#include <cmath>
 #include <iostream>
+#include <map>
 #include <string>
 
 namespace expr_tests {
@@ -245,10 +249,9 @@ auto run_formula() -> void {
         auto eb = parse("x^2 - 2*x + 1");
         auto g = polynomial_gcd(std::move(ea), std::move(eb), "x");
         auto s = g->print();
-        // GCD is x-1; CoefficientMap iteration may print as "-1 + x"
-        bool ok = (s.find("x") != std::string::npos
-                  && s.find("1") != std::string::npos);
-        test::check("P03 polynomial_gcd(x^2-1, x^2-2x+1) = x-1", ok, s);
+        // Presentation is deterministic: highest monomial first (ISSUES.md R31),
+        // so the pin is the exact string, not a substring search.
+        test::check("P03 polynomial_gcd(x^2-1, x^2-2x+1) = x-1", s == "x - 1", s);
     }
     // P04: (x^2+1) divided by (x+1) polynomial_remainder → 2
     {
@@ -307,6 +310,109 @@ auto run_formula() -> void {
         bool ok = (r.status == EqualityStatus::NotEqual);
         test::check("D04 check_equality(0*(1/x), 0, SameDomain) = NotEqual", ok,
                    std::string(to_string(r.status)));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    std::cout << "\n== Polynomial layer: multivariate division (PV, R31) ==\n";
+    // ═══════════════════════════════════════════════════════════════════════════
+    // The coefficient map used to be ordered by std::less on the exponent map,
+    // which is not a monomial order: it flips under multiplication
+    // ({y:2} > {x:2} but {x:1,y:2} < {x:3}), and long division is defined by
+    // "divide the leading term by the leading term". Each pair below divides
+    // exactly, yet the old order stopped at a nonzero remainder and gcd answered
+    // 1 — "no common factor" — for a factor both sides carry (ISSUES.md R31).
+    {
+        struct Case { const char* a; const char* b; const char* q; const char* r;
+                      const char* g; };
+        const Case cases[] = {
+            {"x^2+2*x*y+y^2", "x+y",   "x + y",                   "0",  "x + y"},
+            {"x^2-y^2",       "x-y",   "x + y",                   "0",  "x - y"},
+            {"(x+y)^3",       "x+y",   "x^2 + 2 * (x * y) + y^2", "0",  "x + y"},
+            {"x^4-1",         "x^2-1", "x^2 + 1",                 "0",  "x^2 - 1"},
+            {"x^2*y+x*y^2",   "x*y",   "x + y",                   "0",  "x * y"},
+            {"2*x^2+2*x*y",   "x+y",   "2x",                      "0",  "x + y"},
+            {"x^2-y^2+x-y",   "x-y",   "x + y + 1",               "0",  "x - y"},
+            {"x^2*y+x^2-y-1", "x^2-1", "y + 1",                   "0",  "x^2 - 1"},
+            {"x^3+y^3",       "x+y",   "x^2 - x * y + y^2",       "0",  "x + y"},
+            {"x+y",           "y+x",   "1",                       "0",  "x + y"},
+            // Genuinely coprime: 1 stays the answer, and r != 0 is a real
+            // remainder here, not the division giving up.
+            {"x^3+x+1",       "x+1",   "x^2 - x + 2",             "-1", "1"},
+            {"x^2+1",         "x+1",   "x - 1",                   "2",  "1"},
+        };
+
+        // Value by structural substitution (one variable at a time in the tree),
+        // so the table is checked as an identity, not only as four strings.
+        auto value_at = [](const UExpr& e, const std::map<std::string, int>& env)
+            -> double {
+            auto t = e->clone();
+            for (const auto& [n, v] : env)
+                t = replace(std::move(t), n, parse(std::to_string(v)));
+            return t->evaluate().to_real();
+        };
+        const std::map<std::string, int> pts[] = {
+            {{"x", 2}, {"y", 3}}, {{"x", -3}, {"y", 5}}, {{"x", 7}, {"y", -2}}};
+
+        int compared = 0;
+        for (const auto& c : cases) {
+            auto q = polynomial_divide(parse(c.a), parse(c.b), "x");
+            const std::string qs = q.first->print();
+            const std::string rs = q.second->print();
+            test::check((std::string("PV divide ") + c.a + " / " + c.b).c_str(),
+                        qs == c.q && rs == c.r, qs + " | " + rs);
+            auto g = polynomial_gcd(parse(c.a), parse(c.b), "x");
+            test::check((std::string("PV gcd ") + c.a + ", " + c.b).c_str(),
+                        g->print() == c.g, g->print());
+            int point = 0;
+            for (const auto& env : pts) {
+                const double lhs = value_at(parse(c.a), env);
+                const double rhs = value_at(q.first, env) * value_at(parse(c.b), env)
+                                 + value_at(q.second, env);
+                ++compared;
+                test::check((std::string("PV a = q*b + r for ") + c.a + " / " + c.b
+                             + " (point " + std::to_string(++point) + ")").c_str(),
+                            std::abs(lhs - rhs) <= 1e-9 * (1.0 + std::abs(lhs)),
+                            std::to_string(lhs) + " vs " + std::to_string(rhs));
+            }
+        }
+        test::check("PV the identity actually compared the whole table",
+                    compared == 12 * 3, std::to_string(compared));
+
+        // A gcd that is not a common divisor would be worse than none.
+        {
+            auto g = polynomial_gcd(parse("x^2-y^2+x-y"), parse("x-y"), "x");
+            auto da = polynomial_remainder(parse("x^2-y^2+x-y"), g->clone(), "x");
+            auto db = polynomial_remainder(parse("x-y"), g->clone(), "x");
+            test::check("PV the gcd divides both sides",
+                        da->print() == "0" && db->print() == "0",
+                        da->print() + " | " + db->print());
+        }
+
+        // cancel reads that gcd, so a multivariate fraction now cancels — and
+        // names the factor it cancelled as a NonZero guard.
+        struct CancelCase { const char* in; const char* out; const char* guard; };
+        const CancelCase cs[] = {
+            {"(x^2-y^2)/(x-y)",        "x + y",        "x - y"},
+            {"(x^2+2*x*y+y^2)/(x+y)",  "x + y",        "x + y"},
+            {"(x^4-1)/(x^2-1)",        "x^2 + 1",      "x^2 - 1"},
+            {"(x^2*y+x*y^2)/(x*y)",    "x + y",        "x * y"},
+            {"(x^2+1)/(x+1)",          "(x^2 + 1) / (x + 1)", ""},  // coprime: untouched
+        };
+        for (const auto& c : cs) {
+            auto cr = cancel_checked(parse(c.in));
+            test::check((std::string("PV cancel ") + c.in).c_str(),
+                        cr.value->print() == c.out &&
+                            cr.changed == (c.guard[0] != '\0'),
+                        cr.value->print() + " changed=" + std::to_string(cr.changed));
+            if (c.guard[0] == '\0') continue;
+            bool guarded = false;
+            for (const auto& gd : cr.guards)
+                if (gd.kind == GuardKind::NonZero && gd.arg &&
+                    gd.arg->print() == c.guard)
+                    guarded = true;
+            test::check((std::string("PV cancel ") + c.in + " guards the cancelled factor").c_str(),
+                        guarded);
+        }
     }
 
     std::cout << "\n  all formula manipulation tests complete\n";

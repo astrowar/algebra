@@ -541,6 +541,20 @@ arithmetic would overflow. Those refusals are capability gaps tracked in `TODO_C
 §10; the wrong-value behaviour that used to sit there is ISSUES R14 and is pinned by exact
 regression tests (`AP apart(...) keeps its value`) plus the numeric property gate.
 
+`cancel_checked` divides numerator and denominator by the polynomial GCD and reports the
+factor it cancelled as a `DomainGuard{NonZero, gcd}` — cancelling `(x²-y²)/(x-y)` down to
+`x + y` is only valid where `x - y ≠ 0`, and the guard is how that is kept honest:
+
+```cpp
+cancel_checked(parse("(x^2-y^2)/(x-y)")).value->print();   // x + y   guard: x - y
+cancel_checked(parse("(x^2+2xy+y^2)/(x+y)")).value->print(); // x + y  guard: x + y
+cancel_checked(parse("(x^2+1)/(x+1)")).changed;             // false — nothing found
+```
+
+This works multivariately since R31 fixed the monomial order. It is bounded by the same
+bound as `polynomial_gcd`: when the GCD loop stalls the fraction comes back unchanged
+(`changed = false`), which means "found nothing common", never "coprime".
+
 ## Canonicalization
 
 ```cpp
@@ -983,6 +997,8 @@ symbols outside `detail::`):
     -> std::pair<UExpr, UExpr>;          // (quotient, remainder)
 [[nodiscard]] auto polynomial_remainder(UExpr a, UExpr b, std::string_view var)
     -> UExpr;
+[[nodiscard]] auto polynomial_gcd(UExpr a, UExpr b, std::string_view var)
+    -> UExpr;                            // constant 1 when nothing common was found
 ```
 
 Both expand their arguments, and **a refused operation is reported, not thrown**: when a
@@ -990,6 +1006,20 @@ side is not a polynomial in `var`, when coefficient arithmetic overflows, or whe
 expands to the zero polynomial, `polynomial_divide` returns the two expanded inputs
 unchanged and `polynomial_remainder` returns the (expanded) dividend. The `var` argument
 is documentation — the representation is multivariate.
+
+**The monomial order, and what it buys.** The coefficient map is ordered graded reverse
+lexicographic (`MonomialLess`, alphabetical order of the names as the variable priority:
+`x ≻ y ≻ z`). Long division is defined by leading terms, so the order has to survive
+multiplication; the lexicographic comparison of exponent maps that was there before did not
+(`{y:2} > {x:2}`, but `{x:1,y:2} < {x:3}`), and division stalled with a nonzero remainder on
+divisors that divide exactly — `polynomial_gcd(x^2+2xy+y^2, x+y)` reported `1`
+(ISSUES.md R31). Under grevlex a single divisor is a Gröbner basis of the ideal it
+generates, so the remainder comes back empty exactly when the division is exact. Two
+consequences to keep in mind: a non-constant `polynomial_gcd` answer really does divide both
+sides, but the loop is not a GCD algorithm over `ℚ[x,y]`, so **`1` means "found nothing",
+not "coprime"** — `gcd(x²y + xy², x²-y²)` is `x+y` and still comes back `1`. And output
+rebuilt from a map is presented highest monomial first: `together(1/x + 1/y)` is
+`(x + y) / (x * y)`, `expand((x+y)^3)` is `x^3 + 3 * (x^2 * y) + 3 * (x * y^2) + y^3`.
 
 ## Rational functions
 

@@ -199,6 +199,32 @@ int main() {
                   << static_cast<int>(equals(*p, *parse("0")).status) << "\n";
     }
 
+    // ── the polynomial layer's own operations ────────────────────────────────
+    // A pair list, because divide/gcd/remainder take two polynomials. The
+    // multivariate pairs below all have a nontrivial common factor, so a broken
+    // monomial order shows up here as "no common factor found" (gcd = 1) rather
+    // than as a wrong value — the failure mode ISSUES.md R31 documents.
+    const std::vector<std::pair<std::string, std::string>> poly_pairs = {
+        {"x^2+2*x*y+y^2", "x+y"},
+        {"x^2-y^2", "x-y"},
+        {"(x+y)^3", "x+y"},
+        {"x^4-1", "x^2-1"},
+        {"x^2*y+x*y^2", "x*y"},
+        {"2*x^2+2*x*y", "x+y"},
+        {"x^2-y^2+x-y", "x-y"},
+        {"x^2*y+x^2-y-1", "x^2-1"},
+        {"x^3+x+1", "x+1"},      // genuinely coprime: gcd = 1 is the answer
+        {"x^2+1", "x+1"},        // coprime over Q
+    };
+    for (const auto& [a, b] : poly_pairs) {
+        std::cout << "\n### " << a << "  div/gcd  " << b << "\n";
+        auto qr = polynomial_divide(parse(a), parse(b), "x");
+        line("  divide q", qr.first);
+        line("  divide r", qr.second);
+        line("  gcd", polynomial_gcd(parse(a), parse(b), "x"));
+        line("  remainder", polynomial_remainder(parse(a), parse(b), "x"));
+    }
+
     for (const char* sys : {"x+y-2 == 0 && x-y == 0", "x^2+y^2-1 == 0 && x+y == 0",
                             "x+y-1 == 0 && x+y-2 == 0", "x^2+y-1 == 0 && y^2+x-1 == 0"}) {
         auto r = eliminate(parse_condition(sys), {"x"});
