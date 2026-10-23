@@ -132,6 +132,7 @@ different widths. They now exist once, in `detail::` headers that no umbrella re
 | `numeric::gcd_exact`, `numeric::rational_gcd` | `numeric/numeric_detail.hpp` | GCDs that **refuse** instead of wrapping (`nullopt`, and `Rational{1}` = "found nothing common") | `cancel` (`simplify_fractions`), `factor_terms`; the public `Rational::gcd` stays `constexpr` and cannot use them |
 | `polynomial::degree_of_var`, `monomial_degree`, `max_total_degree`, `degree_in_var` | `polynomial/polynomial_detail.hpp` | degrees at `int64` width | `simplify_term`, `factor_terms`, `apart_2/3`, `rational_form` |
 | `polynomial::pow_map` | `polynomial/polynomial_detail.hpp` | `map^k` through `mul_map` | `apart_3` (the hand-written repeated-`mul_map` loops are gone) |
+| `polynomial::MonomialLess` | `polynomial/polynomial_detail.hpp` | the **total order** every `CoefficientMap` is keyed on — graded reverse lexicographic (`x ≻ y ≻ z`), a well order and translation invariant (R31). It is a *type* member of the map, so division, gcd, `from_polynomial` presentation and the equality poly tier all agree on the leading term for free | `CoefficientMap` itself, `divide`/`gcd`/`remainder`, `from_polynomial`, `equality_poly_tier` |
 
 Two rules the set encodes:
 

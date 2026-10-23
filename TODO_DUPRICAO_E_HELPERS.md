@@ -76,6 +76,7 @@ apart in three different functions.
     -> std::int64_t;
 [[nodiscard]] auto monomial_degree(const Monomial& m) -> std::int64_t;
 [[nodiscard]] auto max_total_degree(const CoefficientMap& m) -> std::int64_t;
+struct  MonomialLess { auto operator()(const Monomial&, const Monomial&) const -> bool; };
 ```
 
 Why this is the first lot: it deletes the *shape* the R24 defect lived in. One

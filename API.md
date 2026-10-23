@@ -958,7 +958,8 @@ polynomial tier. Entirely `algebra::detail::polynomial` — internal to the engi
 ```cpp
 namespace algebra::detail::polynomial {
 using Monomial       = std::map<std::string, std::int64_t>;   // variable -> nonneg exponent (sorted)
-using CoefficientMap = std::map<Monomial, Rational>;          // monomial -> exact coefficient (no zero slots)
+struct  MonomialLess { /* graded reverse lexicographic, x ≻ y ≻ z (R31) */ };
+using CoefficientMap = std::map<Monomial, Rational, MonomialLess>;  // monomial -> coeff (no zero slots)
 
 [[nodiscard]] auto try_to_polynomial(const Expr& e, CoefficientMap& out,
                                      PolyLimits limits = PolyLimits::defaults()) -> bool;
