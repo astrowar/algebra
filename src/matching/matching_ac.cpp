@@ -86,7 +86,9 @@ auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
         flatten_ac(b, b.op, fb);
         if (fa.size() != fb.size()) return false;
         std::vector<bool> used(fb.size(), false);
-        auto rec = [&](auto&& self, size_t i) -> bool {
+        // The recursion carries its own copies; naming them the same as the
+    // enclosing function's parameters hid which one a line referred to.
+    auto rec = [&](auto&& self, size_t i) -> bool {
             if (i == fa.size()) return true;
             for (size_t j = 0; j < fb.size(); ++j) {
                 if (used[j] || !ac_aware_equal(*fa[i], *fb[j])) continue;
@@ -111,16 +113,16 @@ auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
 // identical.
 auto ac_aware_match(const Expr& e, const Expr& p,
                     const std::set<std::string>& pvars,
-                    Bindings& binds) -> bool {
+                    Bindings& binds_in) -> bool {
     using E = Expr;
     if (p.op == E::Op::Number)
         return e.op == E::Op::Number && e.num == p.num;
     if (p.op == E::Op::Variable) {
         if (pvars.count(p.name)) {
-            auto it = binds.find(p.name);
-            if (it != binds.end())
+            auto it = binds_in.find(p.name);
+            if (it != binds_in.end())
                 return ac_aware_equal(e, *it->second);
-            binds[p.name] = std::shared_ptr<const E>(e.clone().release());
+            binds_in[p.name] = std::shared_ptr<const E>(e.clone().release());
             return true;
         }
         return e.op == E::Op::Variable && e.name == p.name;
@@ -130,22 +132,22 @@ auto ac_aware_match(const Expr& e, const Expr& p,
         std::vector<const E*> po, to;
         flatten_ac(p, e.op, po);
         flatten_ac(e, e.op, to);
-        return ac_bag_match(po, to, e.op, pvars, binds);
+        return ac_bag_match(po, to, e.op, pvars, binds_in);
     }
     if (e.op == E::Op::Neg)
         return e.lhs && p.lhs &&
-               ac_aware_match(*e.lhs, *p.lhs, pvars, binds);
+               ac_aware_match(*e.lhs, *p.lhs, pvars, binds_in);
     if (e.op == E::Op::Apply) {
         if (e.name != p.name) return false;
         if (e.args.size() != p.args.size()) return false;
         for (std::size_t i = 0; i < p.args.size(); ++i)
-            if (!ac_aware_match(*e.args[i], *p.args[i], pvars, binds))
+            if (!ac_aware_match(*e.args[i], *p.args[i], pvars, binds_in))
                 return false;
         return true;
     }
     return e.lhs && p.lhs && e.rhs && p.rhs &&
-           ac_aware_match(*e.lhs, *p.lhs, pvars, binds) &&
-           ac_aware_match(*e.rhs, *p.rhs, pvars, binds);
+           ac_aware_match(*e.lhs, *p.lhs, pvars, binds_in) &&
+           ac_aware_match(*e.rhs, *p.rhs, pvars, binds_in);
 }
 
 // One operand vs one pattern operand: same AC op → recursive multiset
@@ -154,15 +156,15 @@ auto ac_aware_match(const Expr& e, const Expr& p,
 // structural with shared bindings (covers the u in sin(u)/cos(u)).
 auto operand_match(const Expr& t, const Expr& p,
                    const std::set<std::string>& pvars,
-                   Bindings& binds) -> bool {
+                   Bindings& binds_in) -> bool {
     using E = Expr;
     if (t.op == p.op && is_ac_op(t.op)) {
         std::vector<const E*> fp, ft;
         flatten_ac(p, p.op, fp);
         flatten_ac(t, t.op, ft);
-        return ac_bag_match(fp, ft, t.op, pvars, binds);
+        return ac_bag_match(fp, ft, t.op, pvars, binds_in);
     }
-    return ac_aware_match(t, p, pvars, binds);
+    return ac_aware_match(t, p, pvars, binds_in);
 }
 
 // Finite backtracking over the target-operand partition. Each pattern
@@ -177,50 +179,52 @@ auto ac_bag_match(const std::vector<const Expr*>& pats,
                   Expr::Op op,
                   const std::set<std::string>& pvars,
                   Bindings& binds) -> bool {
+    // The recursion carries its own copies; naming them the same as the
+    // enclosing function's parameters hid which one a line referred to.
     auto rec = [&](auto&& self,
-                   std::vector<const Expr*> pats,
-                   std::vector<const Expr*> targets,
-                   Bindings& binds) -> bool {
-        if (pats.empty()) return targets.empty();
+                   std::vector<const Expr*> pats_in,
+                   std::vector<const Expr*> targets_in,
+                   Bindings& binds_in) -> bool {
+        if (pats_in.empty()) return targets_in.empty();
         std::vector<const Expr*> pats_rest;
-        pats_rest.insert(pats_rest.begin(), pats.begin() + 1, pats.end());
-        const Expr* p = pats.front();
+        pats_rest.insert(pats_rest.begin(), pats_in.begin() + 1, pats_in.end());
+        const Expr* p = pats_in.front();
         if (p->op == Expr::Op::Variable && pvars.count(p->name)) {
-            const uint32_t n = static_cast<uint32_t>(targets.size());
+            const uint32_t n = static_cast<uint32_t>(targets_in.size());
             if (n > 30) return false;  // finite: mask enumeration is bounded
             const std::string m = p->name;
-            auto bound = binds.find(m);
+            auto bound = binds_in.find(m);
             for (uint32_t mask = 1; mask < (1u << n); ++mask) {
                 std::vector<const Expr*> grp;
                 for (uint32_t i = 0; i < n; ++i)
-                    if (mask & (1u << i)) grp.push_back(targets[i]);
+                    if (mask & (1u << i)) grp.push_back(targets_in[i]);
                 auto v = group_value(grp, op);
-                if (bound != binds.end() && !ac_aware_equal(*v, *bound->second))
+                if (bound != binds_in.end() && !ac_aware_equal(*v, *bound->second))
                     continue;
-                Bindings b2 = binds;
-                if (bound == binds.end())
+                Bindings b2 = binds_in;
+                if (bound == binds_in.end())
                     b2[m] = std::shared_ptr<const Expr>(v.release());
                 std::vector<const Expr*> rest_t;
                 for (uint32_t i = 0; i < n; ++i)
-                    if (!(mask & (1u << i))) rest_t.push_back(targets[i]);
+                    if (!(mask & (1u << i))) rest_t.push_back(targets_in[i]);
                 if (self(self, pats_rest, std::move(rest_t), b2)) {
-                    binds = std::move(b2);
+                    binds_in = std::move(b2);
                     return true;
                 }
             }
             return false;
         }
-        for (size_t i = 0; i < targets.size(); ++i) {
-            if (!operand_match(*targets[i], *p, pvars, binds)) continue;
+        for (size_t i = 0; i < targets_in.size(); ++i) {
+            if (!operand_match(*targets_in[i], *p, pvars, binds_in)) continue;
             // operand_match may have bound metavariables inside the pattern
             // operand (the u in cos(u)); snapshot and roll back if the
             // remainder of the partition fails.
-            Bindings saved = binds;
+            Bindings saved = binds_in;
             std::vector<const Expr*> rest_t;
-            for (size_t j = 0; j < targets.size(); ++j)
-                if (j != i) rest_t.push_back(targets[j]);
-            if (self(self, pats_rest, std::move(rest_t), binds)) return true;
-            binds = std::move(saved);
+            for (size_t j = 0; j < targets_in.size(); ++j)
+                if (j != i) rest_t.push_back(targets_in[j]);
+            if (self(self, pats_rest, std::move(rest_t), binds_in)) return true;
+            binds_in = std::move(saved);
         }
         return false;
     };

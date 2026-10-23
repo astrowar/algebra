@@ -16,47 +16,93 @@ auto apart(UExpr e) -> UExpr {
     using CoefficientMap = detail::polynomial::CoefficientMap;
     using Monomial = detail::polynomial::Monomial;
     using detail::polynomial::add_term;
-    using detail::polynomial::mul_map;
+    using detail::polynomial::from_polynomial;
     using detail::poly_ops::divide;
-    using detail::poly_ops::leading_coeff;
-    (void)leading_coeff;
+
+    // Is this coefficient map a polynomial in `var` alone (constants allowed)?
+    auto univariate_in = [](const CoefficientMap& m, const std::string& var) {
+        for (const auto& [mon, c] : m) {
+            (void)c;
+            for (const auto& [name, deg] : mon) {
+                (void)deg;
+                if (name != var) return false;
+            }
+        }
+        return true;
+    };
+
+    // A constant-1 map, used to decide whether a denominator is worth printing.
+    auto is_one = [](const CoefficientMap& m) {
+        return m.size() == 1 && m.begin()->first.empty()
+                   && m.begin()->second == Rational{1};
+    };
+
+    // Rebuild `whole + num/den` without decomposing anything. This is the shape
+    // every refusal path returns to: an equivalent expression, never a dropped
+    // denominator (dropping it is what turned apart(x/2) into x — ISSUES R14).
+    auto as_fraction = [&](const CoefficientMap& num, const CoefficientMap& den,
+                           const CoefficientMap& whole) -> UExpr {
+        UExpr frac = from_polynomial(num);
+        if (!is_one(den))
+            frac = Expr::div(std::move(frac), from_polynomial(den));
+        if (!whole.empty())
+            frac = Expr::add(from_polynomial(whole), std::move(frac));
+        return simplify(std::move(frac));
+    };
 
     // Extract (num, den).
-    detail::rational::RationalForm rf;
+    // No default form: a pair has to be named before it is filled (R10/R12 — a
+    // default of 1/1 is what turned together(0) into 1).
+    detail::rational::RationalForm rf = detail::rational::RationalForm::zero();
     if (!detail::rational::try_to_rational_form(*e, rf))
         return e;
+    if (rf.zero_denominator()) return e;   // undefined: never decomposed into a value
 
-    // If den is 1, no partial fractions needed.
-    if (rf.den.size() == 1
-        && rf.den.begin()->first.empty()
-        && rf.den.begin()->second == Rational{1})
-        return simplify(detail::polynomial::from_polynomial(rf.num));
+    // den is 1: the fraction is a polynomial already.
+    if (is_one(rf.den))
+        return simplify(from_polynomial(rf.num));
 
-    // Find the main variable (first variable appearing in den).
+    // Decompose with respect to the first variable appearing in the denominator.
     std::string var;
     for (const auto& [mon, c] : rf.den) {
         (void)c;
         if (!mon.empty()) { var = mon.begin()->first; break; }
     }
     if (var.empty())
-        return simplify(detail::polynomial::from_polynomial(rf.num));
+        return as_fraction(rf.num, rf.den, {});   // den is a constant ≠ 1: keep it
 
-    // Check den is univariate in `var`.
-    for (const auto& [mon, c] : rf.den) {
-        (void)c;
-        if (mon.size() > 1)
-            return e;  // multivariate: return unchanged
-        for (const auto& [name, d] : mon)
-            if (name != var)
-                return e;
-    }
+    // The decomposition below is over Q, so both sides must be polynomials in
+    // `var` alone. A numerator carrying other variables has polynomial
+    // coefficients, and those are exactly what the old version quietly dropped
+    // (apart(x/2/y) gave 1/(2y), losing x). Refusing is honest; guessing is not.
+    if (!univariate_in(rf.den, var) || !univariate_in(rf.num, var))
+        return e;
 
-    // Factor the denominator.
+    // Improper fraction: split off the whole part first, so that the remaining
+    // numerator has degree below the denominator's. Without this step the
+    // high-degree terms were silently indexed out of range and vanished
+    // (apart(x^2/x) returned x^2; apart((x^2-1)/(x-1)) returned -1/(x-1)).
+    auto [whole, rem] = divide(rf.num, rf.den);
+    if (rem.empty())
+        return simplify(from_polynomial(whole));
+
+    // Factor the denominator, then merge repeated factors into one entry with a
+    // multiplicity (the root loop finds x+1 twice for (x+1)^2, and two identical
+    // columns make the linear system singular).
     auto factors = detail::apart::factor_univariate(rf.den, var);
+    for (auto it = factors.begin(); it != factors.end(); ++it) {
+        for (auto jt = std::next(it); jt != factors.end(); ++jt) {
+            if (it->poly == jt->poly) {
+                it->multiplicity += jt->multiplicity;
+                factors.erase(jt);
+                --jt;
+            }
+        }
+    }
     if (factors.empty())
-        return simplify(detail::polynomial::from_polynomial(rf.num));
+        return as_fraction(rem, rf.den, whole);   // unfactored constant content only
 
-    // Count total number of unknowns.
+    // Count unknowns: A_{j,p,m} for each factor j, power p, coefficient of var^m.
     int total_unknowns = 0;
     int total_degree = 0;
     for (const auto& f : factors) {
@@ -68,9 +114,8 @@ auto apart(UExpr e) -> UExpr {
 
     int num_eqs = total_degree + 1;
     if (num_eqs <= 0 || total_unknowns <= 0)
-        return simplify(detail::polynomial::from_polynomial(rf.num));
+        return as_fraction(rem, rf.den, whole);
 
-    // Enumerate unknowns.
     struct UnknownRef {
         int factor_idx;
         int power;
@@ -87,40 +132,43 @@ auto apart(UExpr e) -> UExpr {
 
     int n_unknowns = static_cast<int>(unknowns.size());
     if (n_unknowns != total_unknowns)
-        return e;
+        return as_fraction(rem, rf.den, whole);
 
-    // Build the linear system: after cross-multiplying by den,
-    // num = sum_j (A_j * (den / f_j^power))
-    // Equate coefficients of x^0, ..., x^total_degree.
-    std::vector<std::vector<Rational>> A(num_eqs, std::vector<Rational>(n_unknowns, Rational{0}));
-    std::vector<Rational> b(num_eqs, Rational{0});
-
-    // RHS: coefficients of num.
-    for (const auto& [mon, c] : rf.num) {
+    // deg(remainder) < deg(den) = total_degree after the split above; anything
+    // else means the factors do not multiply back to den, in which case the
+    // system would be built on a lie.
+    for (const auto& [mon, c] : rem) {
+        (void)c;
         auto it = mon.find(var);
         int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
-        if (deg < num_eqs)
-            b[deg] = c;
+        if (deg >= num_eqs)
+            return as_fraction(rem, rf.den, whole);
     }
 
-    // LHS: for each unknown, compute its contribution to each degree.
-    for (int ui = 0; ui < n_unknowns; ++ui) {
-        auto& ur = unknowns[ui];
-        auto& f = factors[ur.factor_idx];
+    // Cross-multiply by den:  rem = sum_j A_j * (den / f_j^power).
+    std::vector<std::vector<Rational>> A(num_eqs, std::vector<Rational>(n_unknowns, Rational{0}));
+    std::vector<Rational> b(num_eqs, Rational{0});
+    for (const auto& [mon, c] : rem) {
+        auto it = mon.find(var);
+        int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
+        b[deg] = c;
+    }
 
-        // Compute f^power.
+    for (int ui = 0; ui < n_unknowns; ++ui) {
+        const auto& ur = unknowns[ui];
+        const auto& f = factors[ur.factor_idx];
+
         CoefficientMap fp = f.poly;
         for (std::int64_t i = 1; i < ur.power; ++i) {
             auto prod = detail::polynomial::mul_map(fp, f.poly);
             if (prod) fp = std::move(*prod);
+            else return as_fraction(rem, rf.den, whole);   // coefficient overflow
         }
 
-        // den / f^power (should be exact for valid factors).
-        auto [qp, rem] = detail::poly_ops::divide(rf.den, fp);
-        if (!rem.empty())
-            return e;  // not actually a factor
+        auto [qp, qrem] = divide(rf.den, fp);
+        if (!qrem.empty())
+            return as_fraction(rem, rf.den, whole);   // not actually a factor
 
-        // Unknown at coefficient m contributes x^m * qp to the numerator.
         for (const auto& [mon, c] : qp) {
             auto it = mon.find(var);
             int deg_qp = (it != mon.end()) ? static_cast<int>(it->second) : 0;
@@ -130,40 +178,36 @@ auto apart(UExpr e) -> UExpr {
         }
     }
 
-    // Solve.
     auto x = detail::apart::solve_linear_system(std::move(A), std::move(b));
     if (!x)
-        return e;  // singular: cannot decompose
+        return as_fraction(rem, rf.den, whole);   // singular: leave the fraction alone
 
-    // Build the result.
+    // Assemble whole + sum_j A_j / f_j^power.
     UExpr result;
     for (std::size_t ui = 0; ui < unknowns.size(); ++ui) {
         if ((*x)[ui] == Rational{0}) continue;
-        auto& ur = unknowns[ui];
-        auto& f = factors[ur.factor_idx];
+        const auto& ur = unknowns[ui];
+        const auto& f = factors[ur.factor_idx];
 
-        // Build numerator: single term x^coeff_deg * c.
         CoefficientMap num_poly;
-        detail::polynomial::add_term(num_poly, Monomial{{var, ur.coeff_deg}}, (*x)[ui]);
+        if (!add_term(num_poly, Monomial{{var, ur.coeff_deg}}, (*x)[ui]))
+            return as_fraction(rem, rf.den, whole);   // overflow: report by refusing
 
-        // Build f^power.
         CoefficientMap fp = f.poly;
         for (std::int64_t i = 1; i < ur.power; ++i) {
             auto prod = detail::polynomial::mul_map(fp, f.poly);
             if (prod) fp = std::move(*prod);
+            else return as_fraction(rem, rf.den, whole);
         }
 
-        auto num_expr = detail::polynomial::from_polynomial(num_poly);
-        auto den_expr = detail::polynomial::from_polynomial(fp);
-        auto term = Expr::div(std::move(num_expr), std::move(den_expr));
-        if (!result)
-            result = std::move(term);
-        else
-            result = Expr::add(std::move(result), std::move(term));
+        auto term = Expr::div(from_polynomial(num_poly), from_polynomial(fp));
+        result = result ? Expr::add(std::move(result), std::move(term)) : std::move(term);
     }
 
     if (!result)
-        return simplify(detail::polynomial::from_polynomial(rf.num));
+        return as_fraction(rem, rf.den, whole);
+    if (!whole.empty())
+        result = Expr::add(from_polynomial(whole), std::move(result));
     return simplify(std::move(result));
 }
 }  // namespace algebra

@@ -48,8 +48,6 @@ std::string to_key_str(const NumValue& v);
 // powers of non-variables, products or negations containing one) key by
 // full S-expression, so only structurally identical terms combine and
 // composites are never pooled with constants.
-inline std::string skey(const Expr& t);
-
 std::string term_key(const Expr& t);
 
 // Injective structural key (S-expression) for like-term matching of

@@ -23,6 +23,8 @@ the tree: a single expression may mix kinds (e.g. `1 + 3.14`).
 | Pattern matching | `match()` with metavariable bindings, `structurally_equal()` |
 | Like-term matching | Canonical sorted key (`"x:1\|y:2"`) for multi-variable monomials |
 | Equality engine | Tri-state `check_equality` (`Equal`/`NotEqual`/`Unknown`) under a mathematical context, domain policy, and proof tiers; exact tiers gated off Real leaves (IEEE-754). Phase 6: stable `UnknownReason` codes, one shared resource budget per request, human-readable explanations, bounded deterministic traces, replayable certificates, and an independent verifier (`verify_result`) that re-derives every certificate from the original query |
+| Resource ceilings | Every unbounded-looking operation has a library ceiling, not a caller courtesy (`<algebra/limits.hpp>`): polynomial extraction 4096 monomials / degree, `expand()` 1024 monomials per power + 100 000 distribution steps, parser nesting 2000 levels. Exhausting a ceiling leaves an **equivalent** expression (an un-distributed power or product) or reports refusal — it never fabricates a conclusion. Refusals that are mathematical, not use errors, are reported, not thrown (e.g. a divisor that simplifies to zero) |
+| Deep expressions | `Expr`'s destructor, `clone()`, `free_variables()` and `depth()` are iterative, so a 100 000-level tree can be built, cloned, walked and destroyed; the parser rejects over-nesting as an input error; and every value-producing entry point checks `Expr::too_deep()` (`kMaxTransformDepth` 4096) and returns the input unchanged instead of running the stack out — the passes themselves are still recursive, so depth is refused rather than supported (`TODO_ROBUSTEZ_E_HIGIENE.md` §3) |
 | Condition parser | `parse_condition` — boolean conditions over expressions (Phase 7): `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, prefix `!`, `True`/`False`, WL precedence; a `'(' boolean ')'` group is disambiguated from a `'(' expr ')'` group at the comparison level |
 | Integer systems | `solve_systems` (Phase 7) — Diophantine solve over the integers: NNF + support validation, exact box derivation to a fixpoint (univariate Cauchy bound, dominant-monomial bounds, linear sign/inequality rules, Gauss-Jordan point boxes for pure-linear subsystems, disjunction pins), DFS with candidate reduction and pruning, every solution independently verified against the original condition; honest status (`Solved`/`NoSolutions`/`Indeterminate`) with stable reason codes |
 
@@ -76,8 +78,13 @@ std::cout << rs->print();             // "4 * x"
 
 ## Layout
 
-Header-only, one concern per header (all ≤ 200 lines). Umbrellas are marked
-**U** — include those; part headers are internal.
+One concern per header (178 headers, largest 389 lines), compiled into a static
+library from `src/` (95 `.cpp` files) plus the public headers. `<algebra/algebra.hpp>`
+pulls in the whole public API; per-concern umbrellas are marked **U**. Part headers next
+to an umbrella are installed as well — they are split for compile time and include-order
+clarity, not hidden — but the convention (also in `API.md`) is to include the umbrella,
+not the parts. The tree below names headers by concern; on disk each
+concern is a directory (`include/algebra/<concern>/<header>.hpp`).
 
 ```
 include/algebra/
@@ -637,17 +644,57 @@ per-concern section files:
 ## Build
 
 ```
-cmake -B build
+cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-./build/algebra_demo
-ctest --test-dir build
+ctest --test-dir build          # algebra_tests + algebra_equality_tests
+cmake --install build --prefix /tmp/algebra-install   # static library + headers
 ```
+
+Options: `-DALGEBRA_BUILD_TESTS=ON` (default) and `-DALGEBRA_WERROR=ON`
+(`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`, promoted to errors). The tree builds
+**warning-free** with GCC 14 and Clang 16, and CI also runs an ASan+UBSan configuration
+(`.github/workflows/ci.yml`) — this engine's failure modes are lifetime and depth
+failures, so sanitizers are part of the contract, not an extra.
+
+```
+cmake -B build-san -DCMAKE_BUILD_TYPE=Debug       -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"       -DALGEBRA_WERROR=ON
+cmake --build build-san && ctest --test-dir build-san
+```
+
+### Gates defensivos
+
+Além dos testes de exemplo, o build carrega barreiras que falham quando uma *classe* de
+defeito volta (a motivação e as provas estão em `ISSUES.md`, seção 2026-10-22):
+
+| Barreira | Onde | O que impede |
+| --- | --- | --- |
+| uma TU com **todos** os headers públicos | alvo `algebra_api_gate`, gerado pelo CMake | colisão ODR / redefinition entre subsistemas |
+| uma TU **por** header documentado | mesmo alvo; isenções em `tests/api_isolation.allow.txt` | header que só compila "na ordem certa" |
+| gate de preservação de valor | `tests/expression_value_preservation_tests.cpp` | transformação que muda o valor da expressão |
+| tabela de contratos (`DEF-01..08`, 211 checagens) | `tests/expression_defensive_tests.cpp` | falta de recusa por profundidade, exceção em entrada degenerada, extração desonesta, `print` que não round-tripa (R13 e R21: um `Rational` impresso colado voltava como outra árvore), churn de alocador para o LeakSanitizer, off-by-one no teto de profundidade, teto de polinômio passado como `int` posicional, expoente somado em `int` (R24: `x^2147483647*x` virava `x^-2147483648`) |
+| análise estática | `.clang-tidy`, job `static-analysis` na CI | as famílias `bugprone-*` que o compilador não vê (declaração antecipada em namespace errado, estreitamento sem guarda) |
+| padrões de posse de memória | `sh tests/check_ownership.sh`, job `hygiene` na CI | `std::move(*p.release())` (o vazamento R2), `new`/`delete` cru, `RationalForm()` defaultável |
+| `-Wshadow` no conjunto de avisos | `CMakeLists.txt` (GCC) | enumerador sombreando alias público — 334 avisos saíram de duas declarações |
+
+Cada uma foi falsificada de propósito: reintroduzir o bug da negação derruba 28 checagens,
+deletar a guarda `too_deep()` de `simplify` derruba DEF-01 e aborta o binário, reintroduzir
+o alias `RewriteContext` faz o build falhar com `conflicting declaration`, devolver o
+`struct Parser;` no namespace errado faz o `clang-tidy` reclamar, e pôr `monomials = 0` no
+`PolyLimits` derruba DEF-07, voltar a imprimir racionais colados (`x^1/2`, `2/3^x`) derruba
+7 checagens do DEF-04 — duas delas com o valor trocado — e voltar a somar expoentes em `int`
+derruba DEF-08 com `x^-2147483648` no output. As duas últimas barreiras (análise estática e
+posse) não precisam de sanitizer nem de harness próprio — rodam no toolchain puro, por isso
+rodam em todo push. A barreira de análise estática já foi verde por erro: sem as paths de
+include do compilador, o `clang-tidy` não encontrava `<cstdint>`, não analisava nada e
+reportava silêncio (R23). Contar achados faz parte do gate.
 
 The project targets **C++20** (`CMAKE_CXX_STANDARD 20`). Bump it to 23 in
 `CMakeLists.txt` when the toolchain allows (full C++23 library features —
 `std::format`, `std::print`, `std::expected`, `std::to_underlying` — need
-GCC 13+ / Clang 16+). Build the test suite without `-DNDEBUG`: the expression
-tests use `assert()`, which a Release build silently disables.
+GCC 13+ / Clang 16+). The test harness uses `TEST_ASSERT`, which stays live in every
+configuration — the older `assert()`-based checks were compiled out of Release builds.
+`cmake --build build --target format` reformats with the checked-in `.clang-format`
+(the tree is not bulk-reformatted yet; that is an isolated commit).
 
 ## Roadmap
 
@@ -675,8 +722,21 @@ tests use `assert()`, which a Release build silently disables.
   plus an independent verifier that re-derives every claim under the
   caller-supplied context and policy (6D), and resource-robustness guarantees
   (6E) — accepted by the 165-check adversarial suite.
-- `canonicalize` now gives AC structural standardization for `Add`/`Mul`; remaining:
-  AC-*matching* (in the matcher).
-- Factor / partial-fraction decomposition.
-- Iterative (non-recursive) transforms for deep trees.
-- Gamma function support for `fact(f(x))` derivative.
+- `canonicalize` (AC structural standardization for `Add`/`Mul`) **and** AC *matching*
+  are both complete — the full-expression matcher does recursive AC at any depth with an
+  AC-aware structural fallback (accepted by the P2 / integration-table suites).
+- Factor and partial-fraction decomposition are shipped: `factor`, `factor_terms`,
+  `collect`, `together`, `apart`, `cancel_checked`, `horner_form`, `coefficient`
+  (`API.md` § Manipulation, `FORMULA_MANIPULATION_TEST_MATRIX.csv`).
+- Remaining backlog, split by concern and kept current:
+  - `TODO_POLYNOMIAL.md` — multivariate GCD / division, work limits, ignored `[[nodiscard]]` overflow guards.
+  - `TODO_CAPACIDAD.md` — what the existing public functions still cannot do (`factor` on `x^4-1`, cubic `solve`, `n×n` `solve_system`, `fact(f(x))` derivative, transcendent cancellation in `simplify`, guard implication in `check_equality`), each with measured evidence.
+  - `TODO_FUNCOES_CAS.md` — public operations that do not exist yet (`ExpandAll`, `TrigToExp`/`ExpToTrig`, `TrigFactor`, `PowerExpand`, `FunctionExpand`, `ComplexExpand`, `Element`, `integrate`, `ReplaceRepeated`).
+  - `TODO_ROBUSTEZ_E_HIGIENE.md` — robustness, contracts and repo hygiene. Partly closed:
+    library-wide work ceilings, non-throwing division refusals, parser depth limit,
+    iterative `Expr` lifetime (`~Expr`, `clone`, `free_variables`, `depth`), zero build
+    warnings + `-Werror` + CI with ASan/UBSan (which found a real leak in `Pattern`
+    construction), an `install` rule, `.clang-format`, and the ODR collision between two
+    different `ResourceUsage` structs. Still open: iterative `simplify`/`canonicalize`/
+    `expand`/`derivative`, the remaining `throw` sites (`derivative`, `solve_system`),
+    `-Wshadow`, doc references to retired spec files.

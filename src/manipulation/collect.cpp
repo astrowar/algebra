@@ -5,6 +5,7 @@
 #include <algebra/manipulation/collect.hpp>
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <memory>
 #include <string_view>
@@ -21,13 +22,23 @@ auto degree_in(const Expr& node, std::string_view var) -> int {
             return 0;
         case E::Op::Neg:
             return degree_in(*node.lhs, var);
-        case E::Op::Mul:
-            return degree_in(*node.lhs, var) + degree_in(*node.rhs, var);
+        case E::Op::Mul: {
+            int dl = degree_in(*node.lhs, var);
+            if (dl < 0) return -1;
+            int dr = degree_in(*node.rhs, var);
+            if (dr < 0) return -1;
+            return dl + dr;
+        }
         case E::Op::Pow:
             if (node.lhs->op == E::Op::Variable && node.lhs->name == var
                 && node.rhs->op == E::Op::Number) {
                 auto k = node.rhs->num.as_int();
-                return k ? *k : 0;
+                // The exponent is an int64 and the degree index is an int: a
+                // value that does not fit is reported as not indexable (-1).
+                // Narrowing it silently made collect() treat x^4294967297 as
+                // degree 1.
+                if (!k || *k < 0 || *k > std::numeric_limits<int>::max()) return -1;
+                return static_cast<int>(*k);
             }
             return 0;
         default:
@@ -57,6 +68,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
         case E::Op::Mul: {
             int dl = degree_in(*node.lhs, var);
             int dr = degree_in(*node.rhs, var);
+            if (dl < 0 || dr < 0) return node.clone();   // not indexable: keep it whole
             auto rl = strip_var(*node.lhs, dl, var);
             auto rr = strip_var(*node.rhs, dr, var);
             std::vector<UExpr> parts;
@@ -66,7 +78,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
             auto acc = std::move(parts.front());
             for (std::size_t i = 1; i < parts.size(); ++i)
                 acc = E::mul(std::move(acc), std::move(parts[i]));
-            return std::move(acc);
+            return acc;   // local: returning it by value keeps elision
         }
         case E::Op::Pow:
             if (node.lhs->op == E::Op::Variable && node.lhs->name == var)
@@ -82,6 +94,9 @@ namespace algebra {
 
 auto collect(UExpr e, std::string_view var)
     -> UExpr {
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return e;
     using E = Expr;
     using NV = NumValue;
 
@@ -89,8 +104,10 @@ auto collect(UExpr e, std::string_view var)
 
     // Group terms by their degree in `var`.
     std::map<int, std::vector<UExpr>> by_degree;
+    bool indexable = true;   // false when some term's exponent is not a degree index
 
     auto walk = [&](auto&& self, const E& node) -> void {
+        if (!indexable) return;
         if (node.op == E::Op::Add) {
             self(self, *node.lhs);
             self(self, *node.rhs);
@@ -103,6 +120,7 @@ auto collect(UExpr e, std::string_view var)
             return;
         }
         int deg = detail::collect::degree_in(node, var);
+        if (deg < 0) { indexable = false; return; }   // refuse the whole grouping
         if (deg == 0) {
             by_degree[0].push_back(node.clone());
         } else {
@@ -113,7 +131,7 @@ auto collect(UExpr e, std::string_view var)
     };
     walk(walk, *expanded);
 
-    if (by_degree.empty())
+    if (by_degree.empty() || !indexable)
         return expanded;
 
     // Rebuild: c_0 + var * c_1 + var^2 * c_2 + ...

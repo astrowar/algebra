@@ -74,8 +74,10 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 //   "x > 1 || x < -1"
 //   "!x == 3"            → Not(Eq(x, 3))
 //   "True", "False"      → boolean constants
+// Nesting is bounded by the same kMaxParseDepth guard as parse().
 [[nodiscard]] auto parse_condition(std::string_view s,
-                                         std::set<std::string> variables = default_variable_names())
+                                         std::set<std::string> variables = default_variable_names(),
+                                         int max_nesting = kMaxParseDepth)
     -> UCond;
 
 } // namespace algebra

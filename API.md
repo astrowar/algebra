@@ -51,7 +51,7 @@ context / options / result / evidence / verification types.
 | `<algebra/numeric.hpp>` | `Rational`, `NumValue`, `Real` |
 | `<algebra/expr.hpp>` | `Expr` tree, `UExpr`, factories, `evaluate`, `print`, `clone` |
 | `<algebra/parser.hpp>` | `parse`, `parse_condition`, `default_variable_names` |
-| `<algebra/manipulation.hpp>` | `simplify` (context-free), `expand`, `replace` — plus `simplify(e, assumptions)` in the part header `<algebra/simplify_context.hpp>` |
+| `<algebra/manipulation.hpp>` | `simplify` (context-free), `expand`, `replace`, `together`, `apart`, `cancel_checked`, `factor`, `factor_terms`, `collect`, `horner_form`, `coefficient`/`coefficient_list`/`exponent`, `numerator`/`denominator`/`part`/`exponent_of`, `full_simplify`, `refine` — plus `simplify(e, assumptions)` in the part header `<algebra/simplify_context.hpp>` |
 | `<algebra/trig.hpp>` | `trig_expand`, `trig_reduce` — one-pass rewrites over the fixed trig relation table |
 | `<algebra/canonicalize.hpp>` | `canonicalize` |
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
@@ -59,13 +59,15 @@ context / options / result / evidence / verification types.
 | `<algebra/derivative.hpp>` | `derivative` |
 | `<algebra/condition.hpp>` | `Condition` (comparison atoms + `And`/`Or`/`Not`, `True`/`False`), `UCond`, `to_nnf`, `evaluate_condition` |
 | `<algebra/systems.hpp>` | `solve_systems`, `NumberDomain`, `SystemStatus`, `SystemReason`, `SearchLimits`, `Assignment`, `Box`, `SystemResult` |
+| `<algebra/limits.hpp>` | the library's resource ceilings: `kDefaultMaxMonomials`, `kDefaultMaxPolyDegree`, `kMaxExpandMonomials`, `kMaxExpandSteps`, `kMaxParseDepth`, `kMaxReportedDepth`, `kMaxTransformDepth`, and the named `PolyLimits{monomials, degree}` pair the polynomial/rational extractors take |
+| `<algebra/algebra.hpp>` | everything above — the whole public API in one include (Part I and Part II) |
 
 **Equality & proof engine (Part II):**
 
 | Header | Public symbols (`algebra::`) |
 | --- | --- |
 | `<algebra/domain.hpp>` | `GuardKind`, `to_string`, `Valuation`, `ArgDomain`, `FunctionSemantics`, `FunctionRegistry`, `default_function_registry`, `DomainGuard` |
-| `<algebra/polynomial.hpp>` | — (entirely `algebra::detail::polynomial`) |
+| `<algebra/polynomial.hpp>` | `polynomial_divide`, `polynomial_remainder`; the rest is `algebra::detail::polynomial` |
 | `<algebra/rational.hpp>` | — (entirely `algebra::detail::rational`) |
 | `<algebra/equality.hpp>` | `check_equality`, `equals`, `verify_certificate`, `verify_result`, and the context / options / result / trace / certificate / verification types |
 | `<algebra/elementary.hpp>` | — (entirely `algebra::detail::elementary`) |
@@ -231,6 +233,12 @@ static auto apply(std::string_view name, std::vector<UExpr> a);
 [[nodiscard]] auto short_print(int max_depth = 2) const -> std::string; // truncates deep branches with "..."
 ```
 
+`print()` is part of the value contract: `parse(e->print())` must give back an expression with
+the same value, and `print(parse(print(e))) == print(e)`. That holds for the forms the parser
+cannot produce either — a `Rational` coefficient is emitted as a mul-precedence expression, so
+`x^(1/2)` prints as `x^(1 / 2)` (glued, `x^1/2` would re-parse as `x/2`) and `Mul(1/3, x)` as
+`1 / 3 * x`. The gate is `DEF-04`; the defects were R13 (`(-2)^2` → `-2^2`) and R21.
+
 **Structural helpers:**
 
 ```cpp
@@ -277,7 +285,8 @@ Extract the maximum numeric exponent of a variable in `<algebra/manipulation/coe
 
 ```cpp
 [[nodiscard]] auto parse(std::string_view s,
-                         std::set<std::string> variables = default_variable_names())
+                         std::set<std::string> variables = default_variable_names(),
+                         int max_nesting = kMaxParseDepth)
     -> UExpr;
 
 [[nodiscard]] inline const std::set<std::string>& default_variable_names();  // {x,y,z,w,a,b,c}
@@ -295,6 +304,11 @@ primary = '(' expr ')' | NUMBER | name  (+ postfix '!')
 
 Precedence `! > ^ > unary - > * / > + -`, so `-x^2` is `-(x^2)`.
 
+- **Nesting limit**: the parser is recursive-descent, so `parse` caps nesting at
+  `kMaxParseDepth` (2000 by default, overridable per call). Over-nested input is an
+  **input error** — a parse error like any other, not a crash. `Expr` itself is not
+  stack-bounded: `~Expr`, `clone()`, `free_variables()` and `depth()` are iterative, so a
+  100 000-level tree can be built, copied, walked and released.
 - **Literals**: all-digit → `Int` leaf (int64, range-checked; out-of-range is a parse
   error, never a wrap). A fractional or scientific literal → `Real` leaf.
 - **`name(` disambiguation**: a bare `name(` is a *function call* unless `name` is in
@@ -463,6 +477,34 @@ trig_expand(parse("sin(2*x)"))->print();               // 2 * sin(x) * cos(x)
 ```
 
 Structural substitution: clones `replacement` at every occurrence of variable `name`.
+
+### `together`, `apart`, `cancel_checked`, `factor`
+
+```cpp
+[[nodiscard]] auto together(UExpr e) -> UExpr;
+[[nodiscard]] auto apart(UExpr e) -> UExpr;                       // partial fractions in x
+[[nodiscard]] auto cancel_checked(UExpr e) -> CancelResult;       // value + changed + method
+[[nodiscard]] auto factor(UExpr e) -> FactorResult;               // value + changed + method
+```
+
+`apart` decomposes a **univariate** rational function over the exact rational factors of the
+denominator: the whole part from polynomial division is kept, a numeric denominator is kept as
+an outer division, and repeated factors are merged (`1/(x·(x+1)²)` → simple terms for `x` and
+for both powers of `x+1`).
+
+```cpp
+apart(parse("x/2"))->print();                 // x / 2
+apart(parse("(x^2-1)/(x-1)"))->print();       // x + 1
+apart(parse("1/(x*(x+1))"))->print();         // 1 / x + -1 / (x + 1)
+```
+
+It **refuses** (returns the input unchanged) rather than producing a plausible wrong value
+when: the expression is not a single-variable fraction (`x/2/y` keeps `x/2/y` as a nested
+division), a denominator factor has degree ≥ 4 (closed-form roots), a quadratic factor has no
+rational root and no real root, the coefficient linear system is singular, or coefficient
+arithmetic would overflow. Those refusals are capability gaps tracked in `TODO_CAPACIDAD.md`
+§10; the wrong-value behaviour that used to sit there is ISSUES R14 and is pinned by exact
+regression tests (`AP apart(...) keeps its value`) plus the numeric property gate.
 
 ## Canonicalization
 
@@ -869,9 +911,10 @@ namespace algebra::detail::polynomial {
 using Monomial       = std::map<std::string, std::int64_t>;   // variable -> nonneg exponent (sorted)
 using CoefficientMap = std::map<Monomial, Rational>;          // monomial -> exact coefficient (no zero slots)
 
-[[nodiscard]] inline auto try_to_polynomial(const Expr& e, CoefficientMap& out) -> bool;
+[[nodiscard]] auto try_to_polynomial(const Expr& e, CoefficientMap& out,
+                                     PolyLimits limits = PolyLimits::defaults()) -> bool;
 
-[[nodiscard]] inline auto find_polynomial_witness(
+[[nodiscard]] auto find_polynomial_witness(
         const CoefficientMap& pa, const CoefficientMap& pb,
         const std::map<std::string, unsigned>& symbol_regions,
         std::size_t max_degree = 512)
@@ -881,14 +924,37 @@ using CoefficientMap = std::map<Monomial, Rational>;          // monomial -> exa
 
 - `try_to_polynomial` — translates an expression into its exact coefficient map.
   Returns `false` when outside the polynomial grammar (a function call, a
-  variable-bearing divisor, a negative/symbolic exponent) or when coefficient
-  arithmetic would overflow — both mean *this tier is not applicable*.
+  variable-bearing divisor, a negative/symbolic exponent), when coefficient arithmetic
+  would overflow, or when the map would exceed the ceilings — all of which mean *this
+  tier is not applicable*. `PolyLimits{monomials, degree}` (from `<algebra/limits.hpp>`) is
+  a named pair on purpose: two positional `int`s made `(512, 4096)` vs `(4096, 512)` a legal
+  call that only changes when the tier gives up. A non-positive field means **the library
+  ceiling** (`kDefaultMaxMonomials` / `kDefaultMaxPolyDegree`), never "no bound"; the
+  equality tiers pass their own bound from `ResourceLimits`, and `PolyLimits::rational_tier()`
+  names the pair the rational tier uses. The ceiling is checked at every step of `Pow`
+  extraction, not only at the end.
 - `find_polynomial_witness` — for two distinct maps, an exact rational valuation at
   which they differ; `nullopt` when the maps are equal or no in-range,
   context-admissible witness is found (incompleteness, never a false proof).
 
 All coefficient arithmetic is overflow-checked; a step that would leave the int64
 range degrades to `Unknown`.
+
+**Univariate division in the `algebra` namespace** (public, and the only polynomial
+symbols outside `detail::`):
+
+```cpp
+[[nodiscard]] auto polynomial_divide(UExpr a, UExpr b, std::string_view var)
+    -> std::pair<UExpr, UExpr>;          // (quotient, remainder)
+[[nodiscard]] auto polynomial_remainder(UExpr a, UExpr b, std::string_view var)
+    -> UExpr;
+```
+
+Both expand their arguments, and **a refused operation is reported, not thrown**: when a
+side is not a polynomial in `var`, when coefficient arithmetic overflows, or when `b`
+expands to the zero polynomial, `polynomial_divide` returns the two expanded inputs
+unchanged and `polynomial_remainder` returns the (expanded) dividend. The `var` argument
+is documentation — the representation is multivariate.
 
 ## Rational functions
 
@@ -899,15 +965,22 @@ the engine.
 
 ```cpp
 namespace algebra::detail::rational {
-struct RationalForm {
-    CoefficientMap num{{Monomial{}, Rational{1}}};
-    CoefficientMap den{{Monomial{}, Rational{1}}};
+class RationalForm {          // not default-constructible: see the note below
+public:
+    [[nodiscard]] static auto zero() -> RationalForm;              // num = 0 polynomial
+    [[nodiscard]] static auto one() -> RationalForm;               // 1 / 1
+    [[nodiscard]] static auto constant(const Rational& c) -> RationalForm;
+    [[nodiscard]] static auto from(CoefficientMap num, CoefficientMap den) -> RationalForm;
+
     [[nodiscard]] auto zero_denominator() const -> bool;  // den empty == undefined everywhere
+    [[nodiscard]] auto invariant() const -> bool;         // maps hold no zero-valued slots
+
+    CoefficientMap num;   // empty map == the zero polynomial
+    CoefficientMap den;
 };
 
-[[nodiscard]] inline auto try_to_rational_form(const Expr& e, RationalForm& out,
-                                               int max_monomials = 4096,
-                                               int max_degree = 512) -> bool;
+[[nodiscard]] auto try_to_rational_form(const Expr& e, RationalForm& out,
+                                        PolyLimits limits = PolyLimits::rational_tier()) -> bool;
 }
 ```
 
@@ -937,6 +1010,15 @@ namespace algebra::detail::rational {
         equality::ResourceBudget& budget) -> std::optional<Valuation>;
 }
 ```
+
+**Why there is no default constructor.** A `RationalForm{}` used to mean `1/1`, because an
+empty `CoefficientMap` is the *zero* polynomial and the members were initialized to a constant
+`1`. Zero then extracted as `1/1` (`together(0) -> 1`, `together(1/0) -> 1`) and a negation
+accumulated onto the default numerator (`together(-x) -> 1 - x`). The type now has no default
+constructor and no default member initializers: `zero()`, `one()`, `constant()` and `from()`
+are the only ways in, each field is named at the call site, and `invariant()` (no zero-valued
+slots; `num == 0` implies `den == 0`) is asserted at the extraction boundary in debug builds.
+`DEF-03` keeps it pinned, including a `static_assert` that the type is not default-constructible.
 
 - `try_to_rational_form` — Expr → bounded exact `(num, den)` pair. Returns `false`
   outside the rational grammar (function calls) or when the exact arithmetic exceeds

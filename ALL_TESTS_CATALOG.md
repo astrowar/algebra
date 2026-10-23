@@ -10,15 +10,15 @@ Every test in the repo, file by file, for two purposes:
 > 180-row breakdown of the pattern-matching suites (#1–#30, PM-001–100,
 > S01–S50). This file covers *everything else* and cross-references it.
 
-**Scope:** 2 test binaries, 40 `.cpp` files, 3 shared harness headers.
+**Scope:** 2 test binaries, 49 `.cpp` files (plus the API-gate TUs CMake generates), 3 shared harness headers.
 `expression_tests.cpp` and `equality_tests.cpp` are drivers (`main`), not
-tests. All 38 real test files are wired into `CMakeLists.txt`.
+tests. All 47 real test files are wired into `CMakeLists.txt`.
 
 ---
 
 ## 1. Module inventory
 
-### 1a. `algebra_tests` — expression engine (18 files)
+### 1a. `algebra_tests` — expression engine (19 files)
 
 | File | run_*() | IDs / ranges | # checks | Status |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ tests. All 38 real test files are wired into `CMakeLists.txt`.
 | `expression_match_tests.cpp` | run_match | #1–#30 | 30 | see MATCHING_CATALOG A |
 | `expression_derivative_tests.cpp` | run_derivative | (unlabeled) | ~57 | |
 | `expression_factorial_tests.cpp` | run_factorial | (unlabeled) | 14 | |
-| `expression_numeric_tests.cpp` | run_numeric | (assert) | 16 | `assert()`, not `test::check` |
+| `expression_numeric_tests.cpp` | run_numeric | (unlabeled) | 16 | `TEST_ASSERT` (live under `NDEBUG`) |
 | `expression_overflow_tests.cpp` | run_overflow | E2-01..E2-10 | ~14 | |
 | `expression_collect_factor_tests.cpp` | run_collect_factor | E6-07/08/09/12 | 7 | |
 | `expression_solve_tests.cpp` | run_solve | E9-01..E9-06 | ~25 | |
@@ -41,6 +41,9 @@ tests. All 38 real test files are wired into `CMakeLists.txt`.
 | `expression_simplify_100_tests.cpp` | run_simplify_100 | EX01-01..EX10-10 | 100 | 47/100 pass (2026-10-14) |
 | `expression_match_200_tests.cpp` | run_match_200_p0 | PM-001..PM-100 | 100 | see MATCHING_CATALOG B–F |
 | `expression_match_stress_50_tests.cpp` | run_match_stress_50 | S01–S50 | 50 | see MATCHING_CATALOG G–K |
+| `expression_robustness_tests.cpp` | run_robustness | ROB-01..08 | 50 | new 2026-10-22 |
+| `expression_value_preservation_tests.cpp` | run_value_preservation | VP, AP | 18 | property gate; AP pins the R14 fix (2026-10-23) |
+| `expression_defensive_tests.cpp` | run_defensive | DEF-01..08 | 211 | new 2026-10-22; DEF-07 (PolyLimits) e DEF-04 (R21) added 2026-10-23; DEF-08 (R24) added 2026-10-23 |
 
 ### 1b. `algebra_equality_tests` — equality engine (22 files)
 
@@ -72,7 +75,9 @@ tests. All 38 real test files are wired into `CMakeLists.txt`.
 (+ `equality_adversarial.hpp` for the Phase 6 adversarial `Query`/verify
 helpers). Not counted as tests.
 
-**Grand total:** ~ **400 discrete checks** across 38 test files
+**Grand total (measured 2026-10-23):** **885 reported assertions** — `algebra_tests` prints 505,
+`algebra_equality_tests` prints 380 — grouped under the IDs in the table above. The
+per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
 (pattern-matching alone = 180 of them).
 
 ---
@@ -290,6 +295,39 @@ Here only the ID maps:
   S5 PM-061..080, S6 PM-081..100. (S4 = reserved PM-061..080 range.)
 - `match_stress_50` = A S01..010, B S11..020, C S21..030, D S31..040,
   E S41..050.
+
+### `expression_robustness_tests.cpp` — ROB-01..08 (50)
+
+Not math: checks that the engine **degrades instead of exploding or lying** — the
+counterpart of `TODO_ROBUSTEZ_E_HIGIENE.md`. Deterministic ceilings, no wall-clock
+assertions (they fail on ASan/Debug runners).
+
+- **ROB-01** polynomial extraction ceiling: `(x+y+z+w)^30` (5456 monomials) is refused by
+  the default `kDefaultMaxMonomials` (4096), accepted when the caller asks for 1M, and
+  `(x+y+z+w)^20` (1771) still fits.
+- **ROB-02** `expand()` stays inside its ceiling: `(x+1)^500`, `(x+y+z+w)^50`,
+  `x*(x+1)^300` come back quickly with a `Pow` node still standing, output < 40 000 chars;
+  `(x+1)^100` (101 terms) still expands.
+- **ROB-03** distribution budget: a product of 20 copies of `(x+y+z+w)` stays under
+  200 000 chars and still holds an undistributed product (full expansion would be 2²⁵ terms).
+- **ROB-04** parser nesting: 50 000 nested parens are a **reported parse error** (both
+  `parse` and `parse_condition`), 5 000 nested terms parse fine.
+- **ROB-05** deep-tree lifetime: `depth()` of a 100 000-level tree is exact
+  (`kMaxReportedDepth`-capped), `free_variables()` and `clone()` are iterative, and the
+  copy is destroyed without recursing.
+- **ROB-06** refusals are reported, not thrown: divisor `x-x` → inputs unchanged, remainder
+  = dividend; normal division/remainder unchanged.
+- **ROB-07** the ceilings in `<algebra/limits.hpp>` are positive and consistently ordered,
+  and stay below the parser's own nesting cap.
+- **ROB-08** (24 checks) zero and undefined shapes keep their value: `together` /
+  `cancel_checked` / `apart` on `0`, `2*0`, `0*x`, `x+0`, `1/0`, `0/0`, `x/(x-x)` must
+  return the right value and never invent one; `simplify(0/0)` stays `0/0` while
+  `simplify(0/y)` still folds to `0`; a zero denominator reports `changed = false`.
+  This is the regression guard for `ISSUES.md` 2026-10-22 R10 — `together(0)` used to
+  return `1`.
+
+Runs clean under ASan+UBSan (`ci.yml` sanitizer job) — that is what caught the
+`Pattern`/`Replacement` leak (`ISSUES.md` 2026-10-22, R2).
 
 ### `equality_structural_tests.cpp` (2)
 
@@ -633,3 +671,84 @@ through solve/solve_systems.
 *Generated 2026-10-14. Sources: all 38 test `.cpp` files + 3 harness
 headers in `tests/`; 81 module headers in `include/algebra/`;
 `CMakeLists.txt`; existing `MATCHING_TESTS_CATALOG.md`.*
+
+
+### `expression_value_preservation_tests.cpp` — VP / VP-DEFECT (7)
+
+A property gate, not an example table: for every transform × every input in a
+degenerate-heavy corpus, the printed input (variable replaced by a literal) and the
+printed output are evaluated by an oracle that calls **no** engine pass, and must agree
+numerically at x ∈ {0.5, 1.37, 2.11, −1.7}.
+
+- **VP** the corpus really was compared (≥ 250 point comparisons — the gate cannot go
+  vacuous silently), and no transform moved a value.
+- **VP-DEFECT … (R14)** characterization tests pinning `apart`'s current wrong outputs —
+  they fail when the defect is fixed, and must be deleted in that commit.
+- **VP round trip** printed forms survive print→parse (`(-2)^2`, `(-x)^2`, `-(x+1)`,
+  `-x^2`), and for constant forms the value is preserved too.
+
+296 numeric comparisons in ~12 ms; this gate found `together(-3) -> 1`,
+`cancel_checked(-x) -> 1 - x` and the `(-2)^2 → -2^2` printer defect that 656 existing
+assertions had missed (`ISSUES.md` R12, R13, R14).
+
+
+### `expression_defensive_tests.cpp` — DEF-01..08 (211)
+
+Contract gates rather than examples: each block guards a class of defect the audit found.
+
+- **DEF-01** an over-deep tree (`kMaxTransformDepth + 200`) is refused at *every* public
+  entry point: `simplify`, `expand`, `canonicalize`, `together`, `collect`, `horner_form`,
+  `replace` return it unchanged; `factor` / `cancel_checked` report `"depth limit"`;
+  `full_simplify` reports no change; `coefficient` reports not-found; `derivative` names the
+  ceiling in its exception instead of running the stack out.
+- **DEF-02** 117 calls over a degenerate matrix (`0`, `1`, `-1`, `x-x`, `1/0`, `0/0`, `-x`,
+  `x^0`, `0^0`, `x/2`, `-x/y`, `x^2/x` × 9 transforms): no exception ever escapes the library.
+- **DEF-03** rational-form extraction is checked on the **coefficient maps**, not their
+  printing: `0` → num empty / den 1; `-3` → -3 (no phantom +1); `-x` → exactly one monomial
+  with coefficient -1 and no constant term; `1/0`, `0/0` → `zero_denominator()`. The block
+  also `static_assert`s that `RationalForm` is **not default-constructible** (the default of
+  `1/1` was the structural cause of R10/R12), checks the `zero()/one()/constant()/from()`
+  factories, and calls `invariant()` on every extraction (12 checks).
+- **DEF-04** print/parse round trip: `print(parse(print(e))) == print(e)` over 16 forms, printed
+  constants re-parse to the same value, and a corpus of forms the **engine** builds (Rational
+  `Number` nodes the parser never produces: `x^(1/2)`, `(2/3)^x`, `sqrt(1/4)`, `1/(x^3-1)`) is
+  checked for print stability and for value, the value oracle substituting structurally
+  (`replace`) rather than by regex. Printing rationals glued was not round-trip safe: `x^1/2`
+  re-parsed as `x/2` and `2/3^x` as `2/(3^x)` (R21). Falsified by printing them glued again:
+  **7 `FAIL: DEF-04`**, two of them value-changing.
+- **DEF-05** allocation churn (parse/clone/simplify/derivative/cancel/factor/equality/deep
+  trees × 400) for LeakSanitizer in the sanitizer preset.
+- **DEF-06** the ceiling has no off-by-one drift: at the ceiling → processed; past it →
+  refused; wide-but-shallow (`kMaxTransformDepth / 4`) → processed. Fixtures are written
+  relative to the ceiling because it is build-dependent (ASan: 1500, optimized: 4096).
+- **DEF-07** the polynomial ceilings are a named type: `PolyLimits{}` equals the library
+  ceilings, a zero field normalizes to the ceiling (never to unbounded, R5), the rational
+  tier's pair is named, and a tight ceiling refuses `(x+y+z+w)^30` instead of expanding it.
+  Falsified by setting the default to `0`: the first DEF-07 check fails.
+  (R21's print fix also moved one numeric-suite expectation, `5/6x` → `5 / 6 * x` —
+  the expected kind of churn when the printer stops lying.)
+- **DEF-08** exponent arithmetic never wraps: `simplify`/`expand` keep `x^2147483647 * x` at
+  `x^2147483648`, an exponent that cannot fit is refused (`x^INT64_MAX * x` stays a product),
+  `collect` refuses to index an out-of-range exponent but still collects within range, and a
+  large exponent round-trips through the printer. R24: the power combiner used `int`, so the
+  addition overflowed into `x^-2147483648`. Falsified by restoring the narrowing add: three
+  `FAIL: DEF-08` with the wrapped exponent in the message.
+
+### Toolchain gates (no harness, no sanitizer)
+
+- `sh tests/check_ownership.sh` — greps the patterns that caused real defects: a
+  move/copy from `unique_ptr::release()` (R2 leaked one `Expr` per `Pattern` this way), raw
+  `new`/`delete` of engine objects, and a defaulted `RationalForm()` (R10/R12). Blocking CI
+  job `hygiene`. Falsified: adding `*p = std::move(*p.release())` fails the gate on that line.
+- `.clang-tidy` (CI job `static-analysis`) — `bugprone-*` + `performance-*` plus three
+  modernize/readability checks, with the two noisy exclusions justified in the file. Measured
+  clean over all 71 library TUs and the tests with clang-tidy 14; on its first run it found
+  R18 (a `struct Parser;` forward declaration in the wrong namespace) and four unannotated
+  `__int128 → int64` narrowings, now annotated in place.
+
+### Compile-time API gates (target `algebra_api_gate`, generated by CMake)
+
+83 generated translation units: one that includes **every** public header (ODR /
+redefinition class) and one per documented header (must be includable alone, with
+`tests/api_isolation.allow.txt` recording the five deliberate parent-first sub-headers and
+the reason for each). A new header is covered automatically on the next configure.

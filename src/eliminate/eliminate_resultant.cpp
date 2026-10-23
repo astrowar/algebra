@@ -36,6 +36,10 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
     using E = Expr;
     std::map<int, UExpr> terms;  // degree → accumulated coefficient
 
+    // Bound for a single var^k factor. The Sylvester path is documented for
+    // total degree ≤ 6; anything beyond this is out of its range and refused.
+    constexpr std::int64_t kMaxResultantVarDegree = 32;
+
     // Fold one factor into (coeff, degree). `sign` is ±1.
     // The target signature must mirror the lambda's parameters exactly
     // (incl. references): GCC rejects the lambda→std::function conversion
@@ -75,11 +79,17 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
             if (n.lhs->is_var(var)) {
                 // var^n: the power is the variable part — the coefficient
                 // gains only the sign (the base contributes degree, not value).
+                //
+                // `*ni` is an int64 exponent while `deg` indexes the Sylvester
+                // matrix (documented ≤ 6×6). An exponent past that bound is
+                // refused: narrowing it made x^4294967297 look like degree 1 and
+                // the eliminant came out of the wrong matrix.
+                if (*ni > kMaxResultantVarDegree) return false;
                 if (sign < 0)
                     coeff = E::neg(coeff ? std::move(coeff) : E::number_int(1));
                 else if (!coeff)
                     coeff = E::number_int(1);
-                deg += *ni;
+                deg += static_cast<int>(*ni);
                 return true;
             }
             // A power of something other than `var`: a degree-0 atom
@@ -225,7 +235,7 @@ auto resultant_of(const std::vector<UExpr>& a, const std::vector<UExpr>& b)
     -> UExpr {
     auto raw = determinant_of(sylvester_matrix(a, b));
     detail::polynomial::CoefficientMap cm;
-    if (detail::polynomial::try_to_polynomial(*raw, cm, 4096, 512))
+    if (detail::polynomial::try_to_polynomial(*raw, cm, PolyLimits::rational_tier()))
         return detail::polynomial::from_polynomial(cm);
     return algebra::simplify(std::move(raw));
 }

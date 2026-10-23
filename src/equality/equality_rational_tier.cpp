@@ -42,11 +42,12 @@ auto try_rational_tier(EqualityResult& r, const Expr& a,
     const auto da = domain::analyze_domain(**ea, context.functions);
     const auto db = domain::analyze_domain(**eb, context.functions);
 
-    rational::RationalForm fa, fb;
-    const auto ok_a = rational::try_to_rational_form(**ea, fa, options.limits.max_poly_monomials,
-                                                     options.limits.max_poly_degree);
-    const auto ok_b = rational::try_to_rational_form(**eb, fb, options.limits.max_poly_monomials,
-                                                     options.limits.max_poly_degree);
+    // No default form: extraction has to say which pair it is building (R10/R12).
+    rational::RationalForm fa = rational::RationalForm::zero(),
+                             fb = rational::RationalForm::zero();
+    const PolyLimits lim{options.limits.max_poly_monomials, options.limits.max_poly_degree};
+    const auto ok_a = rational::try_to_rational_form(**ea, fa, lim);
+    const auto ok_b = rational::try_to_rational_form(**eb, fb, lim);
     if (!ok_a || !ok_b) {
         rec.record(TraceStepKind::Diagnostic,
                    std::string("rational extraction failed (unsupported syntax "
@@ -188,7 +189,7 @@ auto try_rational_tier(EqualityResult& r, const Expr& a,
             cert.right_value = domain::try_eval(**eb, *w);
             r.certificate = std::move(cert);
         }
-        r.counterexample = std::move(*w);
+        r.counterexample = *w;   // `*w` is const: copied
         r.domain_note = "values differ at witness";
         r.explanation.summary = "exact values differ at the witness";
         r.explanation.left_domain = da.describe();

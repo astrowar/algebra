@@ -82,6 +82,7 @@ auto factor_terms(UExpr e, std::string_view var)
 
     // 4. Build the remaining polynomial (each monomial shifted down by min_deg).
     detail::polynomial::CoefficientMap rest;
+    bool overflow = false;
     for (auto& [mon, c] : m) {
         detail::polynomial::Monomial new_mon = mon;
         if (min_deg > 0) {
@@ -91,8 +92,12 @@ auto factor_terms(UExpr e, std::string_view var)
                 if (it->second == 0) new_mon.erase(it);
             }
         }
-        detail::polynomial::add_term(rest, new_mon, c / coeff_gcd);
+        if (!detail::polynomial::add_term(rest, new_mon, c / coeff_gcd)) {
+            overflow = true;   // Rational overflow: no honest factorisation
+            break;
+        }
     }
+    if (overflow) return expanded;
 
     auto inner = detail::polynomial::from_polynomial(rest);
     if (!prefix)

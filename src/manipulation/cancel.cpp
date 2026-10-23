@@ -11,13 +11,19 @@
 namespace algebra {
 
 auto cancel_checked(UExpr e) -> CancelResult {
-    using CoefficientMap = detail::polynomial::CoefficientMap;
-    using Monomial = detail::polynomial::Monomial;
-
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return {std::move(e), {}, false, "depth limit"};
     auto original = e->clone();
-    detail::rational::RationalForm rf;
+    // No default form: a pair has to be named before it is filled (R10/R12 — a
+    // default of 1/1 is what turned together(0) into 1).
+    detail::rational::RationalForm rf = detail::rational::RationalForm::zero();
     if (!detail::rational::try_to_rational_form(*e, rf))
         return {std::move(e), {}, false, {}};
+    // A zero denominator is reported, never cancelled away: 1/0 is undefined, not
+    // equal to its numerator.
+    if (rf.zero_denominator())
+        return {std::move(original), {}, false, "zero denominator"};
 
     // If den is 1, nothing to cancel.
     if (rf.den.size() == 1

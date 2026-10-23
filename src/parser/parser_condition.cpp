@@ -95,6 +95,7 @@ auto parse_and(Parser& p) -> UCond {
 }
 
 auto parse_boolean(Parser& p) -> UCond {
+    Parser::DepthGuard guard{p};
     auto left = parse_and(p);
     while (true) {
         p.skip_space();
@@ -112,9 +113,10 @@ auto parse_boolean(Parser& p) -> UCond {
 namespace algebra {
 
 auto parse_condition(std::string_view s,
-                                         std::set<std::string> variables )
+                                         std::set<std::string> variables ,
+                                         int max_nesting )
     -> UCond {
-    detail::parser::Parser p{s, std::move(variables)};
+    detail::parser::Parser p{s, std::move(variables), max_nesting};
     auto result = detail::parser::parse_boolean(p);
     p.skip_space();
     if (!p.eof())

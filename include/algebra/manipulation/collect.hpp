@@ -23,6 +23,9 @@ namespace detail {
 namespace collect {
 
 // Count occurrences of `var` as a multiplicative factor in `node`.
+// Returns -1 when the node has an exponent that cannot serve as a degree index
+// (huge or negative): callers then leave the expression alone instead of
+// grouping it by a narrowed, implementation-defined degree.
 auto degree_in(const Expr& node, std::string_view var) -> int;
 
 // Factor out var^d from `node`; return the remaining expression.

@@ -9,10 +9,18 @@
 namespace algebra {
 
 auto together(UExpr e) -> UExpr {
-    using NV = NumValue;
-    detail::rational::RationalForm rf;
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return e;
+    // No default form: a pair has to be named before it is filled (R10/R12 — a
+    // default of 1/1 is what turned together(0) into 1).
+    detail::rational::RationalForm rf = detail::rational::RationalForm::zero();
     if (!detail::rational::try_to_rational_form(*e, rf))
         return e;
+    // A denominator that extracted to the zero polynomial (1/0, x/(x-x)) is not a
+    // rational function. Rebuilding one would rewrite 1/0 into its numerator —
+    // a value the engine cannot justify — so the input is left alone.
+    if (rf.zero_denominator()) return e;
 
     // If denominator is 1, the expression is already a polynomial.
     if (rf.den.size() == 1

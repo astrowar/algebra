@@ -44,6 +44,9 @@ using polynomial::Monomial;
 // Polynomial long division: dividend = quotient * divisor + remainder.
 // Requires that the leading term of divisor divides the leading term of
 // dividend at every step (guaranteed for univariate polynomials).
+// On coefficient overflow the quotient comes back empty and the dividend is
+// returned as the remainder: an aborted expansion is "nothing proved", and the
+// GCD loop reads the empty quotient as "stop".
 auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
     -> std::pair<CoefficientMap, CoefficientMap>;
 
@@ -58,6 +61,9 @@ auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
 
 // Divide univariate polynomial `a` by `b` (both in `var`).
 // Returns (quotient, remainder) as Expr trees.
+// Refusal contract (never an exception): if a side is not a polynomial, the
+// arithmetic overflows, or `b` simplifies to the zero polynomial, no division
+// is performed and the two expanded inputs come back unchanged.
 [[nodiscard]] auto polynomial_divide(UExpr a,
                                      UExpr b,
                                      std::string_view var)
@@ -69,7 +75,9 @@ auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
                                   std::string_view var)
     -> UExpr;
 
-// Remainder of polynomial `a` divided by `b`.
+// Remainder of polynomial `a` divided by `b`. On the same refusals as
+// polynomial_divide the dividend is returned unchanged (no remainder was
+// computed) — again reported, not thrown.
 [[nodiscard]] auto polynomial_remainder(UExpr a,
                                         UExpr b,
                                         std::string_view var)

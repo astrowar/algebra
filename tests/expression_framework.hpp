@@ -20,6 +20,23 @@
 
 namespace test {
 
+// ── Assertions that survive -DNDEBUG ─────────────────────────────────────────
+// CMake's Release/RelWithDebInfo configurations add -DNDEBUG, which turns every
+// plain assert() in the suite into a no-op: those checks would run (and cost)
+// nothing in CI while looking like coverage. TEST_ASSERT is always live and
+// reports through the same failure counter as check().
+inline auto require_true(bool cond, const char* text, const char* file, int line)
+    -> void {
+    if (!cond) {
+        std::cerr << "FAIL: assertion `" << text << "` at " << file << ':' << line
+                  << '\n';
+        ++g_failures;
+    }
+}
+
+#define TEST_ASSERT(cond) \
+    ::test::require_true(static_cast<bool>(cond), #cond, __FILE__, __LINE__)
+
 // parse → simplify → prints exactly as expected.
 inline auto expect_simplify(const char* input, const char* expected) -> void {
     using namespace algebra;

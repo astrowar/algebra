@@ -32,7 +32,12 @@ enum class RewriteStop {
     Unsupported     // a guard/condition could not be evaluated
 };
 
-struct ResourceUsage {
+// Work done by one rewrite pass. NOTE the name: `ResourceUsage` (the equality
+// engine's accounting struct, <algebra/equality/equality_types.hpp>) is a
+// different type with different fields — including both headers in one TU used
+// to be a redefinition, and a program that mixed them across TUs was an ODR
+// violation with no diagnostic. Keep the two names apart.
+struct RewriteUsage {
     long long rules_tried = 0;
     long long rules_fired = 0;
 };
@@ -41,7 +46,7 @@ struct RewriteResult {
     UExpr         expression;  // owned result (intact copy when !changed)
     bool          changed     = false;
     RewriteStop   stop        = RewriteStop::SinglePass;
-    ResourceUsage usage{};
+    RewriteUsage  usage{};
 };
 
 struct ReplaceOptions {

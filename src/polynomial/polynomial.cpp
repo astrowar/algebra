@@ -16,19 +16,28 @@
 namespace algebra::detail::polynomial {
 
 auto try_to_polynomial(const Expr& e, CoefficientMap& out,
-                       int max_monomials , int max_degree )
+                       PolyLimits limits)
     -> bool {
     using E = Expr;
+    // A non-positive bound means "library default", never "no bound": an
+    // untrusted input must degrade to "not a polynomial" instead of running
+    // the thread out of memory (see <algebra/core/limits.hpp>).
+    const PolyLimits lim = limits.normalized();
+    const std::size_t cap_monomials = static_cast<std::size_t>(lim.monomials);
+    const std::int64_t cap_degree = lim.degree;
     const auto within = [&](const CoefficientMap& m) -> bool {
-        if (max_monomials > 0 && m.size() > static_cast<std::size_t>(max_monomials))
+        if (m.size() > cap_monomials)
             return false;
-        if (max_degree > 0)
-            for (const auto& [mon, c] : m) {
-                (void)c;
-                std::int64_t d = 0;
-                for (const auto& [name, exp] : mon) d += exp;
-                if (d > max_degree) return false;
+        for (const auto& [mon, c] : m) {
+            (void)c;
+            std::int64_t d = 0;
+            for (const auto& [name, exp] : mon) {
+                (void)name;
+                if (d > cap_degree - exp) return false;   // overflow-safe sum
+                d += exp;
             }
+            if (d > cap_degree) return false;
+        }
         return true;
     };
     switch (e.op) {
@@ -43,15 +52,15 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
             return within(out);
         case E::Op::Neg: {
             CoefficientMap m;
-            if (!try_to_polynomial(*e.lhs, m, max_monomials, max_degree)) return false;
+            if (!try_to_polynomial(*e.lhs, m, lim)) return false;
             out.clear();
             for (auto& [mon, c] : m) out.emplace(mon, -c);
             return within(out);
         }
         case E::Op::Add: {
             CoefficientMap l, r;
-            if (!try_to_polynomial(*e.lhs, l, max_monomials, max_degree)
-                || !try_to_polynomial(*e.rhs, r, max_monomials, max_degree))
+            if (!try_to_polynomial(*e.lhs, l, lim)
+                || !try_to_polynomial(*e.rhs, r, lim))
                 return false;
             auto s = add_map(l, r);
             if (!s) return false;
@@ -60,8 +69,8 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
         }
         case E::Op::Sub: {
             CoefficientMap l, r;
-            if (!try_to_polynomial(*e.lhs, l, max_monomials, max_degree)
-                || !try_to_polynomial(*e.rhs, r, max_monomials, max_degree))
+            if (!try_to_polynomial(*e.lhs, l, lim)
+                || !try_to_polynomial(*e.rhs, r, lim))
                 return false;
             auto s = sub_map(l, r);
             if (!s) return false;
@@ -70,8 +79,8 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
         }
         case E::Op::Mul: {
             CoefficientMap l, r;
-            if (!try_to_polynomial(*e.lhs, l, max_monomials, max_degree)
-                || !try_to_polynomial(*e.rhs, r, max_monomials, max_degree))
+            if (!try_to_polynomial(*e.lhs, l, lim)
+                || !try_to_polynomial(*e.rhs, r, lim))
                 return false;
             auto p = mul_map(l, r);
             if (!p) return false;
@@ -84,7 +93,7 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
             auto d = domain::try_eval(*e.rhs, {});
             if (!d || *d == Rational{0}) return false;
             CoefficientMap n;
-            if (!try_to_polynomial(*e.lhs, n, max_monomials, max_degree)) return false;
+            if (!try_to_polynomial(*e.lhs, n, lim)) return false;
             out.clear();
             for (auto& [mon, c] : n) {
                 auto s = safe_mul(c, Rational{1} / *d);
@@ -102,7 +111,7 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
             std::int64_t k = static_cast<std::int64_t>(*ex);
             if (k < 0) return false;
             CoefficientMap base;
-            if (!try_to_polynomial(*e.lhs, base, max_monomials, max_degree)) return false;
+            if (!try_to_polynomial(*e.lhs, base, lim)) return false;
             // Binary exponentiation (bounds checked at every step, so a
             // rejected expansion stops instead of growing).
             CoefficientMap result{{Monomial{}, Rational{1}}};

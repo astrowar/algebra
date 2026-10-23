@@ -39,10 +39,9 @@ auto try_polynomial_tier(EqualityResult& r, const Expr& a,
     }
 
     polynomial::CoefficientMap pa, pb;
-    const auto ok_a = polynomial::try_to_polynomial(**ea, pa, options.limits.max_poly_monomials,
-                                                    options.limits.max_poly_degree);
-    const auto ok_b = polynomial::try_to_polynomial(**eb, pb, options.limits.max_poly_monomials,
-                                                    options.limits.max_poly_degree);
+    const PolyLimits lim{options.limits.max_poly_monomials, options.limits.max_poly_degree};
+    const auto ok_a = polynomial::try_to_polynomial(**ea, pa, lim);
+    const auto ok_b = polynomial::try_to_polynomial(**eb, pb, lim);
     if (!ok_a || !ok_b) {
         rec.record(TraceStepKind::Diagnostic,
                    "not a polynomial within the monomial/degree bounds "

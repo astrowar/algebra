@@ -123,10 +123,10 @@ auto reduce_candidates(const Atom& a, const std::string& v,
         else if (deg == 2)
             sr = detail::solve::solve_quadratic(Expr::number(nv[2]), Expr::number(nv[1]), Expr::number(nv[0]));
         else {
-            std::vector<UExpr> coeffs;
-            coeffs.reserve(nv.size());
-            for (auto& c : nv) coeffs.push_back(Expr::number(c));
-            sr = detail::solve::solve_higher(std::move(coeffs));
+            std::vector<UExpr> poly_coeffs;          // not the Rational `coeffs` above
+            poly_coeffs.reserve(nv.size());
+            for (auto& c : nv) poly_coeffs.push_back(Expr::number(c));
+            sr = detail::solve::solve_higher(std::move(poly_coeffs));
         }
     } catch (const std::exception&) {
         return std::nullopt;

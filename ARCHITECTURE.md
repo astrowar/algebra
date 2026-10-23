@@ -53,6 +53,87 @@ promotes to `Rational` (no truncation); comparison is kind-agnostic.
 (int64, reduced, `q > 0`), fully `constexpr`. The tree is NOT templated on a
 numeric type — that is a leaf property, so `1 + 3.14` is one valid tree.
 
+Two things the representation guarantees, because both were bugs:
+
+- **Exponents are int64 end to end.** Anything that accumulates or indexes a
+  degree (`Mul` power combining, polynomial degrees, `collect`, the Sylvester
+  matrix) either keeps the int64 width or refuses; narrowing one to `int`
+  overflowed and produced `x^-2147483648` out of `x^2147483647 * x`.
+- **Tree lifetime is iterative.** `~Expr`, `clone`, `free_variables` and `depth`
+  walk with an explicit worklist, so a 100k-deep tree cannot overflow the stack
+  while being built, copied or destroyed.
+
+## Limits, refusals, and honesty invariants
+
+The engine may stop, refuse, or hand back the input unchanged. What it may not do
+is draw a conclusion it did not compute, crash, or change a value while rewriting
+it. The three ways a computation ends are kept distinct:
+
+| situation | who reports it | how |
+|---|---|---|
+| malformed or over-nested **input** | the parser | `std::runtime_error` parse error, bounded by `kMaxParseDepth` |
+| a pass cannot finish or does not apply | the transform | refusal: input returned unchanged, `changed = false`, `std::nullopt`, or `Unknown` — never an exception for a value-producing transform |
+| a ceiling would be crossed | the ceiling check, before the work | refusal rather than OOM or stack exhaustion |
+
+### Ceilings (`core/limits.hpp`, exposed as `<algebra/limits.hpp>`)
+
+| constant | value | bounds |
+|---|---|---|
+| `kDefaultMaxMonomials` | 4096 | monomials in an extracted polynomial |
+| `kDefaultMaxPolyDegree` | 4096 | total degree of an extracted polynomial |
+| `kMaxExpandMonomials` | 1024 | expansion through the polynomial backend |
+| `kMaxExpandSteps` | 100000 | distribution steps in `expand` |
+| `kMaxParseDepth` | 2000 | parser nesting |
+| `kMaxReportedDepth` | 1<<20 | what `Expr::depth()` is allowed to report |
+| `kMaxTransformDepth` | 4096 (1500 under ASan/TSan) | nesting a recursive pass may walk |
+
+`kMaxTransformDepth` is build-dependent because sanitizer frames are ~2–3×
+larger: a ceiling calibrated for an optimized build crashes the sanitizer build
+it was supposed to protect (that was ISSUES R16). `PolyLimits` is a named struct,
+not two positional `int`s, and a non-positive field means "use the library
+ceiling" — never "unbounded", so untrusted input degrades to "not a polynomial"
+instead of exhausting memory.
+
+### Refusal points that exist for a reason
+
+- `try_to_polynomial` / `try_to_rational_form` → `false` past their ceilings.
+- every value-producing entry point calls `Expr::too_deep()` and returns the
+  input unchanged past `kMaxTransformDepth` (`factor`/`cancel_checked`/
+  `full_simplify` report `changed = false` and a method string; `coefficient`
+  returns `nullopt`; `derivative` throws — it has no "not computed" channel).
+- `RationalForm::zero_denominator()` → `together`/`cancel_checked`/`apart`
+  refuse instead of rebuilding a numerator as if `1/0` were its numerator.
+- `detail::collect::degree_in` returns `-1` for an exponent that cannot index a
+  degree bucket; `collect` then leaves the sum alone.
+- `combine_mul_terms` refuses the power merge when the int64 exponent sum
+  overflows, leaving `x^9223372036854775807 * x` as a product.
+
+### Invariants the types enforce
+
+- `RationalForm` has **no default constructor**: a default of `1/1` silently
+  turned `0` into `1` and `-x` into `1 - x`. Construction goes through
+  `zero() / one() / constant() / from(num, den)`, the empty numerator map *is*
+  the zero polynomial, an empty denominator map *is* undefined, and `invariant()`
+  is asserted at the extraction boundary in debug builds.
+- One `ResourceUsage` (equality) and one `RewriteUsage` (rewrite); one `Parser`
+  in `algebra::detail::parser`, which the condition parser derives from.
+  Duplicate names in one namespace used to make "include two headers" a
+  compile error — the API gate (`algebra_api_gate`, 83 generated TUs) is what
+  keeps that from coming back.
+
+### Value contracts
+
+- **`print()` is part of the value contract.** `parse(print(e))` must give back
+  an expression of the same value, and printing must be stable under reparse.
+  `Neg` participates in precedence (R13) and an engine-built `Rational` prints as
+  a multiplicative expression, not glued text (R21: `x^1/2` re-parsed as `x/2`).
+- **Unconditional transforms preserve value**: `simplify`, `expand`, `together`,
+  `canonicalize`, `apart` are checked numerically against an oracle that uses no
+  engine pass (`tests/expression_value_preservation_tests.cpp`).
+- **Conditional rules carry obligations** (`Condition`s in `ProofCertificate`);
+  a hypothesis the engine assumed is visible and checkable, not hidden in a heuristic.
+
+
 ## Module map (dependency direction)
 
 ```
@@ -480,26 +561,50 @@ Four additions to the pipeline, each keeping the verdict logic untouched:
 
 ## Test architecture
 
+49 `.cpp` files under `tests/`, wired into two binaries (`algebra_tests`,
+`algebra_equality_tests`), plus generated API-gate TUs and two shell/toolchain
+gates. Convention: one file per concern, each exposing a `run_*()` invoked by the
+driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP, S-xx, AC/FA/TR,
+ROB/VP/AP/DEF) so failures map back to the design docs at the repo root.
+
 ```
 tests/
 ├── framework.hpp              test::check, global failure counter
-├── expression_framework.hpp   9 expect_* helpers (parse+compare, evaluate…)
-├── equality_framework.hpp     expect / expect_method / run templates,
-│                              print_witness
+├── expression_framework.hpp   expect_* helpers + TEST_ASSERT (always live)
+├── equality_framework.hpp     expect / expect_method / run templates, print_witness
 ├── expression_{tree,evaluate,simplify,expand,match,derivative,factorial,
-│              numeric,solve,canonicalize,systems}_tests.cpp  (11 section
-│                              files; systems = Phase 7, S-01…S-29)
+│              numeric,solve,canonicalize,systems,collect_factor}_tests.cpp
+├── expression_{formula,rewrite,rewrite_rules,trig,trig_nested,eliminate,
+│              elementary,factorial}_tests.cpp        (CAS sections: FL/RW/TR/EL/FA)
+├── expression_{match_200,match_stress_50,match_ac,match_integration,
+│              simplify_100}_tests.cpp                (bulk suites)
 ├── expression_tests.cpp       driver (runs all sections; main)
 ├── equality_{structural,canonical,polynomial,domain,rational,policy,budget,
-│              explain,trace,certificate,robustness}_tests.cpp   (11 section files)
-├── equality_adversarial_{ps,ct,cw,cp,bg,ns,mt,rm}_tests.cpp     (8 adversarial
-│                              files; shared harness equality_adversarial.hpp)
-└── equality_tests.cpp         driver (main)
+│              explain,trace,certificate,robustness}_tests.cpp
+├── equality_adversarial_{ps,ct,cw,cp,bg,ns,mt,rm}_tests.cpp
+├── equality_tests.cpp         driver (main)
+├── expression_robustness_tests.cpp          ROB-01..08  ceilings, refusals, depth
+├── expression_value_preservation_tests.cpp  VP + AP     property gate (numeric oracle)
+├── expression_defensive_tests.cpp           DEF-01..08  the classes the audit violated
+├── api_isolation.allow.txt                  documented parent-first headers for gate B
+└── check_ownership.sh                       grep gate for the R2 ownership pattern
 ```
 
-Convention: one file per concern, each exposing a `run_*()` invoked by the
-driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP, S-xx) so
-failures map back to the design docs at the repo root. Regression baselines
-used during refactors: the expression suite output is a stable byte-diffed
-block (its length moves when a section is added), the equality suite
-prints exactly 380 `  ok:` lines.
+The gates that are not test binaries:
+
+- **`algebra_api_gate`** (CMake): one TU including every public header, plus one
+  isolation TU per top-level public header (83 generated TUs; 5 parent-first
+  headers allowlisted with a reason). Catches ODR/name collisions (R1, R7, R15)
+  and headers that are not self-contained.
+- **`tests/check_ownership.sh`**: rejects `std::move(*p.release())`, raw
+  `new`/`delete` of engine objects, and a defaultable `RationalForm` — no
+  toolchain needed, so it runs on every push.
+- **`clang-tidy`** (CI job `static-analysis`, config `.clang-tidy`): the bugprone
+  families the compiler cannot see. A `clang-diagnostic-error` in its output means
+  the gate parsed nothing and must be treated as a failure, not as silence (R23).
+- **ASan/UBSan** preset (`sanitize`) in CI: lifetime and UB class (it is what
+  proved the R2 leak and the R16 depth-ceiling miscalibration).
+
+Regression baselines used during refactors: the expression suite output is a
+stable byte-diffed block (its length moves when a section is added) — currently
+505 `  ok:` lines — and the equality suite prints exactly 380.

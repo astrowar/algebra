@@ -60,7 +60,7 @@ auto region_constraint(unsigned r) -> Constraint {
         case ZERO | POS:   return Constraint::NonNegative;
         case NEG | ZERO:   return Constraint::NonPositive;
         case NEG | POS:    return Constraint::NonZero;
-        default:           return Constraint::Real;
+        default:           return Constraint::RealValued;
     }
 }
 
@@ -113,7 +113,7 @@ auto extract_context(const Condition& cond) -> EqualityContext {
                 // NonNegative. Registered for every var-vs-const atom so
                 // sign_of can use it on shifted sums.
                 if (auto ci = cc.as_int()) {
-                    Constraint sf = Constraint::Real;
+                    Constraint sf = Constraint::RealValued;
                     switch (k) {
                         case Condition::Op::Gt: sf = Constraint::Positive; break;
                         case Condition::Op::Ge: sf = Constraint::NonNegative; break;
@@ -123,7 +123,7 @@ auto extract_context(const Condition& cond) -> EqualityContext {
                         case Condition::Op::Ne: sf = Constraint::NonZero; break;
                         default: break;
                     }
-                    if (sf != Constraint::Real)
+                    if (sf != Constraint::RealValued)
                         ctx.shifted[vs.first]
                             .push_back(EqualityContext::ShiftedFact{-*ci, sf});
                 }

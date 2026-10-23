@@ -29,6 +29,6 @@ namespace algebra::detail::rational {
 //   Apply             fail           (functions are not rational here)
 [[nodiscard]] auto try_to_rational_form(const Expr& e,
                                         RationalForm& out,
-                                        int max_monomials = 4096,
-                                        int max_degree = 512) -> bool;
+                                        PolyLimits limits = PolyLimits::rational_tier())
+    -> bool;
 }  // namespace algebra::detail::rational

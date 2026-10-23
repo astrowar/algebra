@@ -116,10 +116,9 @@ auto verify_certificate(const Certificate& c, const Expr& a,
                 return {VerifyStatus::Rejected,
                         "a side is not exact; a polynomial certificate is impossible"};
             detail::polynomial::CoefficientMap pa, pb;
-            if (!detail::polynomial::try_to_polynomial(
-                    **ea, pa, opts.limits.max_poly_monomials, opts.limits.max_poly_degree)
-                || !detail::polynomial::try_to_polynomial(
-                    **eb, pb, opts.limits.max_poly_monomials, opts.limits.max_poly_degree))
+            const PolyLimits lim{opts.limits.max_poly_monomials, opts.limits.max_poly_degree};
+            if (!detail::polynomial::try_to_polynomial(**ea, pa, lim)
+                || !detail::polynomial::try_to_polynomial(**eb, pb, lim))
                 return {VerifyStatus::Rejected,
                         "coefficient maps do not re-derive from the original query"};
             if (pa != *c.left_poly || pb != *c.right_poly)
@@ -142,11 +141,11 @@ auto verify_certificate(const Certificate& c, const Expr& a,
             if (!ea || !eb)
                 return {VerifyStatus::Rejected,
                         "a side is not exact; a rational certificate is impossible"};
-            detail::rational::RationalForm fa, fb;
-            if (!detail::rational::try_to_rational_form(
-                    **ea, fa, opts.limits.max_poly_monomials, opts.limits.max_poly_degree)
-                || !detail::rational::try_to_rational_form(
-                    **eb, fb, opts.limits.max_poly_monomials, opts.limits.max_poly_degree))
+            detail::rational::RationalForm fa = detail::rational::RationalForm::zero(),
+                                          fb = detail::rational::RationalForm::zero();
+            const PolyLimits vlim{opts.limits.max_poly_monomials, opts.limits.max_poly_degree};
+            if (!detail::rational::try_to_rational_form(**ea, fa, vlim)
+                || !detail::rational::try_to_rational_form(**eb, fb, vlim))
                 return {VerifyStatus::Rejected,
                         "rational forms do not re-derive from the original query"};
             if (fa.num != c.left_form->num || fa.den != c.left_form->den

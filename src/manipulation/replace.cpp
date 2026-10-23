@@ -10,6 +10,9 @@
 namespace algebra {
 
 auto replace(UExpr e, std::string_view name, UExpr replacement) -> UExpr {
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return e;
     if (e->is_var(name))
         return replacement->clone();
     auto r_copy = replacement->clone();

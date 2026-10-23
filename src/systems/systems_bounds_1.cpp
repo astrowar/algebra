@@ -60,18 +60,23 @@ auto iroot_ceil(std::int64_t n, std::int64_t e)
     return *f + 1;
 }
 
+// The __int128 intermediates only exist so `1 - num` / `num + den - 1` cannot
+// overflow. Rational stores int64 numerator and denominator, and the `den == 1`
+// case returns early, so every quotient below is bounded by the numerator and
+// the narrowing to int64 is safe — the cast is annotated rather than silencing
+// the check globally, so a future widening of Rational's storage trips tidy.
 auto rfloor(const Rational& n) -> std::int64_t {
     if (n.denominator() == 1) return n.numerator();
     __int128 num = n.numerator(), den = n.denominator();
-    if (num >= 0) return static_cast<std::int64_t>(num / den);
-    return static_cast<std::int64_t>(-( (1 - num) / den ));
+    if (num >= 0) return static_cast<std::int64_t>(num / den);   // NOLINT(bugprone-narrowing-conversions)
+    return static_cast<std::int64_t>(-((1 - num) / den));        // NOLINT(bugprone-narrowing-conversions)
 }
 
 auto rceil(const Rational& n) -> std::int64_t {
     if (n.denominator() == 1) return n.numerator();
     __int128 num = n.numerator(), den = n.denominator();
-    if (num <= 0) return static_cast<std::int64_t>(num / den);
-    return static_cast<std::int64_t>((num + den - 1) / den);
+    if (num <= 0) return static_cast<std::int64_t>(num / den);   // NOLINT(bugprone-narrowing-conversions)
+    return static_cast<std::int64_t>((num + den - 1) / den);     // NOLINT(bugprone-narrowing-conversions)
 }
 
 auto floor_root(const Rational& n, std::int64_t e)

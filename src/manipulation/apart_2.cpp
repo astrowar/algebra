@@ -55,12 +55,17 @@ auto solve_linear_system(std::vector<std::vector<Rational>> A,
 
 auto factor_degree(const CoefficientMap& f, const std::string& var)
     -> int {
+    // The MAXIMUM exponent of `var`, not the first one found: a map is sorted by
+    // monomial, so "first positive" reported x^2+x+1 as degree 1, which made the
+    // partial-fraction system too small and therefore singular — `apart` refused
+    // 1/(x^3-1) even though it factors over Q.
+    int best = 0;
     for (const auto& [mon, c] : f) {
         (void)c;
         auto it = mon.find(var);
-        if (it != mon.end() && it->second > 0)
-            return static_cast<int>(it->second);
+        if (it != mon.end() && it->second > best)
+            best = static_cast<int>(it->second);
     }
-    return 0;
+    return best;
 }
 }  // namespace algebra::detail::apart

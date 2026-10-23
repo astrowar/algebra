@@ -4,11 +4,22 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/expand.hpp>
 
+#include <algebra/core/limits.hpp>
+
+#include <cstdint>
+
 namespace algebra {
 
 auto expand(UExpr e) -> UExpr {
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return e;
     using E = Expr;
     using NV = NumValue;
+    // Distribution budget: expanding is optional (the un-expanded product is an
+    // equivalent expression), so running out of steps stops the expansion
+    // instead of costing the request an unbounded tree.
+    std::int64_t steps = 0;
     auto rec = [&](auto&& self, UExpr node) -> UExpr {
         if (node->op == E::Op::Number || node->op == E::Op::Variable)
             return node;
@@ -34,8 +45,12 @@ auto expand(UExpr e) -> UExpr {
                     if (*k == 1)
                         return std::move(node->lhs);
                     if (*k >= 0) {
+                        // Bounded expansion: a Pow whose polynomial form would
+                        // exceed kMaxExpandMonomials is left as a power (the
+                        // caller sees an unevaluated shape, not a 10 s stall).
                         detail::polynomial::CoefficientMap m;
-                        if (detail::polynomial::try_to_polynomial(*node, m))
+                        if (detail::polynomial::try_to_polynomial(
+                                *node, m, PolyLimits{kMaxExpandMonomials, kDefaultMaxPolyDegree}))
                             return detail::polynomial::from_polynomial(m);
                     }
                 }
@@ -43,7 +58,8 @@ auto expand(UExpr e) -> UExpr {
         }
 
         // Distribute: Mul(A, Add) → Add(Mul(A, lhs), Mul(A, rhs))
-        if (node->op == E::Op::Mul) {
+        if (node->op == E::Op::Mul && steps < kMaxExpandSteps) {
+            ++steps;
             if (node->rhs->op == E::Op::Add) {
                 auto a1 = node->lhs->clone();
                 auto a2 = node->lhs->clone();

@@ -22,9 +22,10 @@ const std::set<std::string>& default_variable_names() {
 }
 
 auto parse(std::string_view s,
-           std::set<std::string> variables )
+           std::set<std::string> variables ,
+           int max_nesting )
     -> UExpr {
-    detail::parser::Parser p{s, std::move(variables)};
+    detail::parser::Parser p{s, std::move(variables), max_nesting};
     auto result = p.expr();
     p.skip_space();
     if (!p.eof())

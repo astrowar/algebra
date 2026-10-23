@@ -74,7 +74,10 @@ Pattern::Pattern(UExpr tree, std::set<std::string> metas) {
         internal_.insert(cand);
     }
     auto compiled = rename_tree(*tree, rename);
-    tree_ = std::move(*compiled.release());
+    // Move the node's contents into the by-value member and let the unique_ptr
+    // free the now-empty root. `compiled.release()` here leaked that root object
+    // on every Pattern built (found by the ASan CI job).
+    tree_ = std::move(*compiled);
 }
 
 auto Pattern::user_name(const std::string& internal_name) const -> std::string {
@@ -106,7 +109,7 @@ Replacement::Replacement(UExpr template_tree, std::set<std::string> metas,
                 "template metavariable not declared in the pattern: " + m);
     }
     auto compiled = rename_tree(*template_tree, rename);
-    tree_ = std::move(*compiled.release());
+    tree_ = std::move(*compiled);   // same ownership rule as Pattern
 }
 
 auto Replacement::instantiate(const MatchResult& m) const -> UExpr {

@@ -4,21 +4,23 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/rational/rational_extract.hpp>
 
+#include <cassert>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace algebra::detail::rational {
+namespace {
 
-auto try_to_rational_form(const Expr& e,
-                          RationalForm& out,
-                          int max_monomials ,
-                          int max_degree ) -> bool {
+auto extract_into(const Expr& e,
+                  RationalForm& out,
+                  PolyLimits limits) -> bool {
     using E = Expr;
     const auto bounded = [&](const polynomial::CoefficientMap& m) -> bool {
-        return map_within(m, max_monomials, max_degree);
+        return map_within(m, limits.monomials, limits.degree);
     };
     // Bounded binary powering (overflow-checked by mul_map).
     const auto pow_map = [&](const polynomial::CoefficientMap& base, std::int64_t k)
@@ -43,29 +45,33 @@ auto try_to_rational_form(const Expr& e,
 
     switch (e.op) {
         case E::Op::Number:
-            out = RationalForm{};
             if (e.num.is_real()) return false;
-            if (e.num != NumValue{std::int64_t{0}})
-                out.num = {{polynomial::Monomial{}, e.num.to_rational()}};
+            // A literal is its own numerator; zero is the empty map, never the
+            // default {1} (R10).
+            out = (e.num == NumValue{std::int64_t{0}})
+                      ? RationalForm::zero()
+                      : RationalForm::constant(e.num.to_rational());
             return true;
         case E::Op::Variable:
-            out = RationalForm{};
-            out.num = {{polynomial::Monomial{{e.name, 1}}, Rational{1}}};
+            out = RationalForm::from({{polynomial::Monomial{{e.name, 1}}, Rational{1}}},
+                                     {{polynomial::Monomial{}, Rational{1}}});
             return true;
         case E::Op::Neg: {
-            RationalForm inner;
-            if (!try_to_rational_form(*e.lhs, inner, max_monomials, max_degree))
+            RationalForm inner = RationalForm::zero();
+            if (!extract_into(*e.lhs, inner, limits))
                 return false;
-            out = RationalForm{};
-            for (const auto& [mon, c] : inner.num) out.num.emplace(mon, -c);
-            out.den = std::move(inner.den);
+            // Negate into a fresh map: there is no pre-populated numerator left to
+            // emplace onto, which is what made -e come out as 1 - e (R12).
+            polynomial::CoefficientMap negated;
+            for (const auto& [mon, c] : inner.num) negated.emplace(mon, -c);
+            out = RationalForm::from(std::move(negated), std::move(inner.den));
             return true;
         }
         case E::Op::Add:
         case E::Op::Sub: {
-            RationalForm l, r;
-            if (!try_to_rational_form(*e.lhs, l, max_monomials, max_degree) ||
-                !try_to_rational_form(*e.rhs, r, max_monomials, max_degree))
+            RationalForm l = RationalForm::zero(), r = RationalForm::zero();
+            if (!extract_into(*e.lhs, l, limits) ||
+                !extract_into(*e.rhs, r, limits))
                 return false;
             auto d1d2 = polynomial::mul_map(l.den, r.den);
             auto n1d2 = polynomial::mul_map(l.num, r.den);
@@ -74,65 +80,72 @@ auto try_to_rational_form(const Expr& e,
             auto num = e.op == E::Op::Add ? polynomial::add_map(*n1d2, *n2d1)
                                           : polynomial::sub_map(*n1d2, *n2d1);
             if (!num || !bounded(*num) || !bounded(*d1d2)) return false;
-            out = RationalForm{};
-            out.num = std::move(*num);
-            out.den = std::move(*d1d2);
+            out = RationalForm::from(std::move(*num), std::move(*d1d2));
             return true;
         }
         case E::Op::Mul: {
-            RationalForm l, r;
-            if (!try_to_rational_form(*e.lhs, l, max_monomials, max_degree) ||
-                !try_to_rational_form(*e.rhs, r, max_monomials, max_degree))
+            RationalForm l = RationalForm::zero(), r = RationalForm::zero();
+            if (!extract_into(*e.lhs, l, limits) ||
+                !extract_into(*e.rhs, r, limits))
                 return false;
             auto num = polynomial::mul_map(l.num, r.num);
             auto den = polynomial::mul_map(l.den, r.den);
             if (!num || !den || !bounded(*num) || !bounded(*den)) return false;
-            out = RationalForm{};
-            out.num = std::move(*num);
-            out.den = std::move(*den);
+            out = RationalForm::from(std::move(*num), std::move(*den));
             return true;
         }
         case E::Op::Div: {
-            RationalForm l, r;
-            if (!try_to_rational_form(*e.lhs, l, max_monomials, max_degree) ||
-                !try_to_rational_form(*e.rhs, r, max_monomials, max_degree))
+            RationalForm l = RationalForm::zero(), r = RationalForm::zero();
+            if (!extract_into(*e.lhs, l, limits) ||
+                !extract_into(*e.rhs, r, limits))
                 return false;
             auto num = polynomial::mul_map(l.num, r.den);
             auto den = polynomial::mul_map(l.den, r.num);
             if (!num || !den || !bounded(*num) || !bounded(*den)) return false;
-            out = RationalForm{};
-            out.num = std::move(*num);
-            out.den = std::move(*den);
+            // A zero divisor lands here as an empty denominator map: that is a
+            // legal form (1/0 is a form, not a value) and every consumer must
+            // check zero_denominator() before using it.
+            out = RationalForm::from(std::move(*num), std::move(*den));
             return true;
         }
         case E::Op::Pow: {
             auto ex = domain::try_eval(*e.rhs, {});
             if (!ex || ex->denominator() != 1) return false;  // non-integer / symbolic
             const std::int64_t k = static_cast<std::int64_t>(*ex);
-            RationalForm base;
-            if (!try_to_rational_form(*e.lhs, base, max_monomials, max_degree))
+            RationalForm base = RationalForm::zero();
+            if (!extract_into(*e.lhs, base, limits))
                 return false;
             if (k >= 0) {
                 auto n = pow_map(base.num, k);
                 auto d = pow_map(base.den, k);
                 if (!n || !d) return false;
-                out = RationalForm{};
-                out.num = std::move(*n);
-                out.den = std::move(*d);
+                out = RationalForm::from(std::move(*n), std::move(*d));
                 return true;
             }
             const std::int64_t m = -k;
             auto d = pow_map(base.den, m);
             auto n = pow_map(base.num, m);
             if (!d || !n) return false;
-            out = RationalForm{};
-            out.num = std::move(*d);
-            out.den = std::move(*n);
+            out = RationalForm::from(std::move(*d), std::move(*n));
             return true;
         }
         case E::Op::Apply:
             return false;   // function calls are not rational (§4.1)
     }
     return false;
+}
+
+}  // namespace
+
+auto try_to_rational_form(const Expr& e,
+                          RationalForm& out,
+                          PolyLimits limits) -> bool {
+    if (!extract_into(e, out, limits))
+        return false;
+    // A malformed pair (a zero coefficient parked in a map) is a bug in this
+    // function, not a fact about the input: catch it where it is produced. Debug
+    // builds only; the release path stays as fast as it was.
+    assert(out.invariant());
+    return true;
 }
 }  // namespace algebra::detail::rational

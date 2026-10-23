@@ -39,7 +39,7 @@ public:
         for (int i = 0; i < static_cast<int>(exprs_.size()); ++i)
             if (exprs_[i] == s) return i;
         const int id = static_cast<int>(exprs_.size());
-        exprs_.push_back(std::move(s));
+        exprs_.push_back(s);   // `s` is const: the move never happens
         return id;
     }
 

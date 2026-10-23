@@ -8,6 +8,11 @@
 namespace algebra {
 
 auto simplify(UExpr e) -> UExpr {
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return e;
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
     using E = Expr;
     using NV = NumValue;
 
@@ -100,7 +105,11 @@ auto simplify(UExpr e) -> UExpr {
                 if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
                 break;
             case E::Op::Div:
-                if (node->lhs->is_zero() && !detail::canonicalize::has_division(*node->rhs))
+                // 0/x -> 0, but only when x is neither a division (its domain
+                // excludes 0) nor zero itself: 0/0 has no value, and folding it
+                // to 0 would be a conclusion the engine cannot justify.
+                if (node->lhs->is_zero() && !node->rhs->is_zero()
+                    && !detail::canonicalize::has_division(*node->rhs))
                     return E::number(NV{std::int64_t{0}});
                 if (node->rhs->is_one()) return std::move(node->lhs);
                 break;

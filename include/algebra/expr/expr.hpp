@@ -7,6 +7,7 @@
 // Apply(name, args...).
 //
 
+#include <algebra/core/limits.hpp>
 #include <algebra/expr/expr_core.hpp>
 
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace algebra {
@@ -36,12 +38,33 @@ public:
     Expr(const Expr&) = delete;
     Expr& operator=(const Expr&) = delete;
 
+    // Destruction is iterative on purpose. The implicit member-wise destructor
+    // would chain one frame per level through unique_ptr<Expr>, so releasing a
+    // deep tree (a 20 000-level expression parsed from an untrusted string)
+    // overflows the stack while freeing it. Here the children are detached into
+    // a worklist and each node is destroyed with its child pointers already
+    // null, so the recursion never goes deeper than one frame.
+    ~Expr() {
+        std::vector<UExpr> pending;
+        pending.push_back(std::move(lhs));
+        pending.push_back(std::move(rhs));
+        for (auto& a : args) pending.push_back(std::move(a));
+        while (!pending.empty()) {
+            UExpr top = std::move(pending.back());
+            pending.pop_back();
+            if (!top) continue;
+            pending.push_back(std::move(top->lhs));
+            pending.push_back(std::move(top->rhs));
+            for (auto& a : top->args) pending.push_back(std::move(a));
+        }
+    }
+
     // ── Factories ──────────────────────────────────────────────────────────
 
     [[nodiscard]] static auto number(NumValue v) -> UExpr {
         auto e = std::make_unique<Expr>();
         e->op = Op::Number;
-        e->num = std::move(v);
+        e->num = v;   // NumValue is trivially copyable: no move to be had
         return e;
     }
 
@@ -49,7 +72,7 @@ public:
         return number(NumValue{v});
     }
     [[nodiscard]] static auto number_rational(Rational v) -> UExpr {
-        return number(NumValue{std::move(v)});
+        return number(NumValue{v});   // Rational is trivially copyable
     }
     [[nodiscard]] static auto number_real(double v) -> UExpr {
         return number(NumValue{v});
@@ -130,15 +153,31 @@ public:
 
     // ── Tree operations ────────────────────────────────────────────────────
 
+    // Iterative (stack-safe) deep copy: same reason as the destructor.
     [[nodiscard]] auto clone() const -> UExpr {
-        auto e = std::make_unique<Expr>();
-        e->op    = op;
-        e->num   = num;
-        e->name  = name;
-        if (lhs) e->lhs = lhs->clone();
-        if (rhs) e->rhs = rhs->clone();
-        for (auto& a : args) e->args.push_back(a->clone());
-        return e;
+        auto root = std::make_unique<Expr>();
+        std::vector<std::pair<const Expr*, Expr*>> work;
+        work.emplace_back(this, root.get());
+        while (!work.empty()) {
+            const auto [src, dst] = work.back();
+            work.pop_back();
+            dst->op   = src->op;
+            dst->num  = src->num;
+            dst->name = src->name;
+            if (src->lhs) {
+                dst->lhs = std::make_unique<Expr>();
+                work.emplace_back(src->lhs.get(), dst->lhs.get());
+            }
+            if (src->rhs) {
+                dst->rhs = std::make_unique<Expr>();
+                work.emplace_back(src->rhs.get(), dst->rhs.get());
+            }
+            for (const auto& a : src->args) {
+                dst->args.push_back(std::make_unique<Expr>());
+                work.emplace_back(a.get(), dst->args.back().get());
+            }
+        }
+        return root;
     }
 
     [[nodiscard]] auto print() const -> std::string {
@@ -174,25 +213,100 @@ public:
     }
 
     // Sorted list of distinct variable names occurring in the tree.
+    // Iterative walk (stack-safe on deep trees).
     [[nodiscard]] auto free_variables() const -> std::vector<std::string> {
         std::vector<std::string> out;
-        std::function<void(const Expr&)> walk = [&](const Expr& e) {
-            switch (e.op) {
-                case Op::Variable: out.push_back(e.name); break;
-                case Op::Neg:      walk(*e.lhs); break;
+        std::vector<const Expr*> stack;
+        stack.push_back(this);
+        while (!stack.empty()) {
+            const Expr* e = stack.back();
+            stack.pop_back();
+            switch (e->op) {
+                case Op::Variable: out.push_back(e->name); break;
+                case Op::Neg:      stack.push_back(e->lhs.get()); break;
                 case Op::Add:
                 case Op::Sub:
                 case Op::Mul:
                 case Op::Div:
-                case Op::Pow:      walk(*e.lhs); walk(*e.rhs); break;
-                case Op::Apply:    for (auto& a : e.args) walk(*a); break;
+                case Op::Pow:
+                    stack.push_back(e->lhs.get());
+                    stack.push_back(e->rhs.get());
+                    break;
+                case Op::Apply:    for (const auto& a : e->args) stack.push_back(a.get()); break;
                 case Op::Number:   break;
             }
-        };
-        walk(*this);
+        }
         std::sort(out.begin(), out.end());
         out.erase(std::unique(out.begin(), out.end()), out.end());
         return out;
+    }
+
+    // True when the tree is deeper than the recursive passes can safely walk.
+    // Every value-producing transform recurses one frame per level, so the entry
+    // points ask this once and refuse (input returned unchanged / refusal reported)
+    // instead of running the stack out. The walk stops as soon as the ceiling is
+    // exceeded, so the check itself is O(cap + nodes visited).
+    [[nodiscard]] auto too_deep(int cap = kMaxTransformDepth) const -> bool {
+        if (cap <= 0) return true;
+        std::vector<std::pair<const Expr*, int>> stack;
+        stack.emplace_back(this, 1);
+        while (!stack.empty()) {
+            const auto [e, d] = stack.back();
+            stack.pop_back();
+            if (d > cap) return true;
+            const int nd = d + 1;
+            switch (e->op) {
+                case Op::Neg:
+                    stack.emplace_back(e->lhs.get(), nd);
+                    break;
+                case Op::Add:
+                case Op::Sub:
+                case Op::Mul:
+                case Op::Div:
+                case Op::Pow:
+                    stack.emplace_back(e->lhs.get(), nd);
+                    stack.emplace_back(e->rhs.get(), nd);
+                    break;
+                case Op::Apply:
+                    for (const auto& a : e->args) stack.emplace_back(a.get(), nd);
+                    break;
+                case Op::Number:
+                case Op::Variable:
+                    break;
+            }
+        }
+        return false;
+    }
+
+    // Longest root-to-leaf path (1 for a leaf). Iterative, and capped at
+    // kMaxReportedDepth so a pathological tree still answers in bounded work.
+    // Callers use it to decide whether a recursive transform is safe to run.
+    [[nodiscard]] auto depth() const -> int {
+        int best = 0;
+        std::vector<std::pair<const Expr*, int>> stack;
+        stack.emplace_back(this, 1);
+        while (!stack.empty()) {
+            const auto [e, d] = stack.back();
+            stack.pop_back();
+            if (d > best) best = d;
+            if (d >= kMaxReportedDepth) continue;   // capped, not truncated silently: best is the cap
+            const int nd = d + 1;
+            switch (e->op) {
+                case Op::Neg:      stack.emplace_back(e->lhs.get(), nd); break;
+                case Op::Add:
+                case Op::Sub:
+                case Op::Mul:
+                case Op::Div:
+                case Op::Pow:
+                    stack.emplace_back(e->lhs.get(), nd);
+                    stack.emplace_back(e->rhs.get(), nd);
+                    break;
+                case Op::Apply:    for (const auto& a : e->args) stack.emplace_back(a.get(), nd); break;
+                case Op::Number:
+                case Op::Variable: break;
+            }
+        }
+        return best;
     }
 
 };

@@ -1,0 +1,96 @@
+#pragma once
+// ── Library-wide work limits (value-producing pipelines) ──────────────────────
+// The equality engine already carries a per-request budget
+// (EqualityOptions::limits → detail::equality::ResourceBudget). The
+// *value-producing* pipelines (expand, simplify, factor, cancel, polynomial
+// extraction, the parser) had no shared bound: `try_to_polynomial` treated
+// `max_monomials == 0` as "unbounded", and `expand` distributed until the AST
+// exploded. These constants give those pipelines one honest ceiling so that an
+// untrusted input degrades to "not a polynomial" / "left unchanged" instead of
+// hanging the thread or exhausting memory.
+//
+// Policy: exceeding a limit is never a mathematical claim. A bounded pipeline
+// must preserve its input (or report failure), exactly like an exhausted
+// equality tier returns Unknown.
+
+#include <cstdint>
+
+namespace algebra {
+
+// CoefficientMap size ceiling used by `try_to_polynomial` when the caller asks
+// for "unbounded" (0 / negative). Mirrors ResourceLimits::max_poly_monomials so
+// the two layers agree on what "too big" means.
+inline constexpr int kDefaultMaxMonomials = 4096;
+
+// Total-degree ceiling for the same default path. Above it a polynomial is
+// reported as "not extractable" rather than expanded.
+inline constexpr std::int64_t kDefaultMaxPolyDegree = 4096;
+
+// A named pair of polynomial ceilings.
+//
+// These two bounds used to be two positional `int`s at every call site, where
+// `try_to_polynomial(e, out, 512, 4096)` is a perfectly plausible-looking typo
+// that silently swaps monomials for degree (and `4096, 512` vs `512, 4096` both
+// look "like limits"). A named type makes the transpose a type error and makes a
+// call site readable. A non-positive field means "library default", never
+// "unbounded".
+struct PolyLimits {
+    int monomials = kDefaultMaxMonomials;
+    std::int64_t degree = kDefaultMaxPolyDegree;
+
+    [[nodiscard]] static constexpr auto defaults() -> PolyLimits {
+        return {kDefaultMaxMonomials, kDefaultMaxPolyDegree};
+    }
+    // The rational tier (try_to_rational_form) has always used a tighter degree
+    // bound than raw extraction; this names that pair instead of writing 4096, 512.
+    [[nodiscard]] static constexpr auto rational_tier() -> PolyLimits {
+        return {kDefaultMaxMonomials, 512};
+    }
+    [[nodiscard]] constexpr auto normalized() const -> PolyLimits {
+        return {monomials > 0 ? monomials : kDefaultMaxMonomials,
+                degree > 0 ? degree : kDefaultMaxPolyDegree};
+    }
+};
+
+// `expand()` is stricter than extraction: it also pays for the Add/Mul tree it
+// builds and for the `simplify` pass that follows, so a Pow is only expanded
+// through the polynomial backend when the result stays small.
+inline constexpr int kMaxExpandMonomials = 1024;
+
+// Distribution steps (Mul over Add/Sub) allowed in one `expand()` call. When
+// exhausted, expansion stops where it is: the shape is left un-distributed.
+inline constexpr std::int64_t kMaxExpandSteps = 100000;
+
+// Ceiling for a *recursive* pass: simplify / expand / canonicalize / factor /
+// together / cancel / apart / horner / collect / replace / derivative walk the tree
+// with one stack frame per level, so an input deeper than this is refused (input
+// returned unchanged, or the refusal reported) instead of running the stack out.
+// It is not a limit on expression size: a 20 000-term *sum* is a few levels deep and
+// walks fine, while a 20 000-level left-nested chain is refused. Raise it together
+// with the thread stack.
+inline // Ceiling for the recursive passes (simplify/expand/canonicalize/…). Beyond it a
+// public entry point refuses the input instead of recursing until the stack dies.
+//
+// It is deliberately build-dependent: a pass frame is ~2-3x larger under
+// -fsanitize=address, and a tree that is comfortably inside the ceiling of an
+// optimized build overflows the stack in a sanitizer build (measured: a 3000-node
+// chain crashed in src/simplify/simplify.cpp under ASan while passing the 4096
+// ceiling — ISSUES.md 2026-10-22 R16). A sanitizer build must therefore refuse
+// earlier, not crash later.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+constexpr int kMaxTransformDepth = 1500;
+#else
+constexpr int kMaxTransformDepth = 4096;
+#endif
+
+// Parser nesting ceiling. Each nesting level costs about five recursive frames
+// (expr → term → unary → power → primary), so 2000 levels stay inside the
+// default 8 MiB stack with a wide margin. Exceeding it is an *input* error and
+// is reported as a parse error, like any other malformed input.
+inline constexpr int kMaxParseDepth = 2000;
+
+// Public helper depth() ceiling: the iterative walk itself is stack-safe, this
+// only bounds the returned value for pathological inputs.
+inline constexpr int kMaxReportedDepth = 1 << 20;
+
+}  // namespace algebra

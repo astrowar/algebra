@@ -102,7 +102,7 @@ auto evaluate_impl(const Expr& n) -> NumValue {
                     switch (a.kind) {
                         case NV::Kind::Int:      return NV{v};
                         case NV::Kind::Rational: return NV{Rational{v}};
-                        case NV::Kind::Real:     return NV{static_cast<double>(v)};
+                        case NV::Kind::RealValue:     return NV{static_cast<double>(v)};
                     }
                     return NV{v};
                 };

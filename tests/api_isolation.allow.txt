@@ -1,0 +1,16 @@
+# Headers exempt from Gate B ("a documented header must compile on its own").
+#
+# These are not standalone by design: each one continues a parent header whose
+# declarations it assumes — the project's deliberate "parent-first" convention
+# (compare the note at the top of include/algebra/parser/parser_condition.hpp:
+# "Pulled in at the bottom of <algebra/parser.hpp>, by which time Parser is
+# complete"). Users reach them through the parent umbrella, which does compile
+# on its own.
+#
+# Anything added here is a visible decision that belongs in a commit message.
+# Blank lines and lines starting with '#' are ignored; paths are relative to include/.
+algebra/domain_analyze.hpp        # continues algebra/domain.hpp (Valuation, DomainGuard)
+algebra/domain_detail.hpp         # continues algebra/domain.hpp
+algebra/domain_eval.hpp           # continues algebra/domain.hpp
+algebra/parser_condition.hpp      # continues algebra/parser.hpp (Parser must be complete)
+algebra/systems_normalize.hpp     # continues algebra/systems.hpp (SystemReason)

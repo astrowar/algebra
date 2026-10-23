@@ -19,7 +19,7 @@ auto monomial_degree(const polynomial::Monomial& m) -> std::int64_t {
 }
 
 auto map_within(const polynomial::CoefficientMap& m, int max_monomials,
-                int max_degree) -> bool {
+                std::int64_t max_degree) -> bool {
     if (static_cast<int>(m.size()) > max_monomials) return false;
     for (const auto& [mon, c] : m)
         if (monomial_degree(mon) > max_degree) return false;

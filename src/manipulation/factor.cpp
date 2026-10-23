@@ -11,6 +11,9 @@
 namespace algebra {
 
 auto factor(UExpr e) -> FactorResult {
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return {std::move(e), false, "depth limit"};
     using E = Expr;
     using NV = NumValue;
 

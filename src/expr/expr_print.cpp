@@ -13,6 +13,21 @@
 
 namespace algebra::detail::expr {
 
+// A Rational leaf is not an atom: `x^1/2` reparses as (x^1)/2 and `1/2^x` as
+// 1/(2^x), so printing the value `1/2` glued together loses the tree (same
+// family as R13 — the printer is part of the value contract). Emit it the way the
+// parser builds it — `p / q`, a mul-precedence expression — and parenthesize it
+// wherever a tighter operator would swallow part of it.
+void print_num(std::ostringstream& os, const NumValue& v, int parent_prec) {
+    if (auto iv = v.as_int()) { os << *iv; return; }        // integers, and x/1
+    if (!v.is_exact()) { os << v; return; }                 // Real leaves as before
+    const Rational q = v.to_rational();
+    const bool need_parens = parent_prec > prec_mul;
+    if (need_parens) os << '(';
+    os << q.numerator() << " / " << q.denominator();
+    if (need_parens) os << ')';
+}
+
 void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int depth, int max_depth) {
         if (max_depth >= 0 && depth > max_depth) {
             os << "...";
@@ -39,13 +54,11 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
         }
 
         switch (n.op) {
-            case Expr::Op::Number:   os << n.num; return;
+            case Expr::Op::Number:   print_num(os, n.num, parent_prec); return;
             case Expr::Op::Variable: os << n.name;  return;
 
             case Expr::Op::Neg:
-                os << '-';
-                print_into_impl(os, *n.lhs, prec_pow, depth + 1, max_depth);
-                return;
+                my_prec = prec_neg; break;
 
             case Expr::Op::Add:
             case Expr::Op::Sub:
@@ -62,10 +75,16 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
         if (need_parens) os << '(';
 
         switch (n.op) {
+            case Expr::Op::Neg:
+                os << '-';
+                print_into_impl(os, *n.lhs, prec_pow, depth + 1, max_depth);
+                break;
             case Expr::Op::Add:
                 print_into_impl(os, *n.lhs, my_prec, depth + 1, max_depth);
                 if (n.rhs->op == Expr::Op::Number && n.rhs->num < NumValue{std::int64_t{0}}) {
-                    os << " - " << -n.rhs->num;
+                    auto pos = -n.rhs->num;               // the Add carried "- c"
+                    if (auto iv = pos.as_int()) os << " - " << *iv;
+                    else { os << " - "; print_num(os, pos, prec_mul); }
                 } else if (n.rhs->op == Expr::Op::Neg) {
                     os << " - ";
                     print_into_impl(os, *n.rhs->lhs, my_prec, depth + 1, max_depth);
@@ -84,10 +103,14 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
             case Expr::Op::Mul:
                 if (n.lhs->is_one()) {
                     print_into_impl(os, *n.rhs, my_prec, depth + 1, max_depth);
-                } else if (n.lhs->op == Expr::Op::Number && n.rhs->op == Expr::Op::Variable) {
-                    os << n.lhs->num << n.rhs->name;
-                } else if (n.rhs->op == Expr::Op::Number && n.lhs->op == Expr::Op::Variable) {
-                    os << n.rhs->num << n.lhs->name;
+                } else if (n.lhs->op == Expr::Op::Number && n.lhs->num.as_int()
+                           && n.rhs->op == Expr::Op::Variable) {
+                    // juxtaposition is only safe for an integer coefficient:
+                    // "1/3x" would reparse as a division chain, not as (1/3)*x
+                    os << *n.lhs->num.as_int() << n.rhs->name;
+                } else if (n.rhs->op == Expr::Op::Number && n.rhs->num.as_int()
+                           && n.lhs->op == Expr::Op::Variable) {
+                    os << *n.rhs->num.as_int() << n.lhs->name;
                 } else if (n.lhs->op == Expr::Op::Variable && n.rhs->op == Expr::Op::Variable) {
                     // Print variables in alphabetical order
                     if (n.lhs->name > n.rhs->name) {
@@ -116,11 +139,10 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
             case Expr::Op::Pow:
                 print_into_impl(os, *n.lhs, my_prec + 1, depth + 1, max_depth);
                 os << '^';
-                if (n.rhs->op == Expr::Op::Number) {
-                    os << n.rhs->num;
-                } else {
-                    print_into_impl(os, *n.rhs, my_prec + 1, depth + 1, max_depth);
-                }
+                // The exponent goes through the normal precedence machinery: a
+                // Rational exponent has to come out parenthesized, or `x^1/2`
+                // reparses as `x/2`.
+                print_into_impl(os, *n.rhs, my_prec + 1, depth + 1, max_depth);
                 break;
             default: break;
         }

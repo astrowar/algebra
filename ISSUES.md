@@ -56,3 +56,537 @@ products), and double-negation removal. Deliberately **not** expansion (CA-08),
 `Apply`-arg reordering (CA-10), and **no** conditional rules (CA-11/12: `x/x`,
 `sqrt(x^2)` left intact). Acceptance tests CA-01..12 + ordering/idempotence
 checks are in `tests/expression_tests.cpp`.
+
+---
+
+## 2026-10-22 — Robustness and hygiene audit (limits, refusals, lifetime, warnings, CI)
+
+No new mathematics. This pass looked for ways the engine can **crash, hang, leak, report a
+conclusion it did not prove, or silently stop checking**, and fixed what it found. Every
+item below was reproduced on `HEAD` before being fixed; the regression tests are
+`ROB-01`…`ROB-07` in `tests/expression_robustness_tests.cpp`.
+
+| # | subsistema | estado | o que estava errado |
+|---|---|---|---|
+| `R1` | `rewrite` + `equality` | **resolvido** | two `struct ResourceUsage` in `namespace algebra` |
+| `R2` | `rewrite/rule.cpp` | **resolvido** | `std::move(*p.release())` leaked one `Expr` per `Pattern` |
+| `R3` | `polynomial`, manipulation | **resolvido** | `add_term` overflow guards ignored (`[[nodiscard]]` warnings) |
+| `R4` | `polynomial_ops.cpp` | **resolvido** | a zero divisor threw `std::runtime_error` |
+| `R5` | `polynomial.hpp` | **resolvido** | `max_monomials = 0` meant *no bound*; only some callers bounded |
+| `R6` | `parser`, `expr` | **resolvido** | 50 000 nested parens overflowed the stack (parse and destruction) |
+| `R7` | `parser_condition.hpp` | **resolvido** | a second `class Parser` in the same namespace |
+| `R8` | `tests` | **resolvido** | expression tests used `assert()`: 28 of 40 files were compiled no-ops |
+| `R9` | build | **resolvido** | 35 warnings, no CI, no install rule, no umbrella, orphan duplicate file |
+| `R10` | `rational_extract.cpp` | **resolvido** | `together(0)` returned `1`; `together(1/0)` returned `1`; `simplify(0/0)` returned `0` |
+| `R11` | `simplify`/`expand`/`factor` | **mitigado** | recursive passes overflowed the stack on deep input; they now refuse first |
+| `R12` | `rational_extract.cpp` | **resolvido** | `together(-3)` returned `1`, `together(-x)` returned `1 - x` |
+| `R13` | `expr_print.cpp` | **resolvido** | `(-2)^2` printed as `-2^2`, which re-parses to `-4` |
+| `R14` | `apart` | **resolvido** | `apart(x/2)` returned `x`: a numeric denominator and the whole part were dropped |
+| `R15` | `elementary_types.hpp` | **resolvido** | `RewriteContext` was a struct in one header and an alias in another |
+| `R16` | `limits.hpp` | **resolvido** | the depth ceiling was calibrated for optimized builds; ASan frames overflowed inside it |
+| `R17` | `polynomial.hpp` | **resolvido** | two positional `int` ceilings, swapped at the call site and silently wrong |
+| `R18` | `parser_detail.hpp` | **resolvido** | `struct Parser;` forward-declared in the wrong namespace |
+| `R19` | `num_value.hpp` | **resolvido** | the `Real` enumerator shadowed the `Real` alias — 334 `-Wshadow` warnings |
+| `R20` | CI | **adicionado** | grep gate for the ownership patterns that only LeakSanitizer used to see |
+| `R21` | `expr_print.cpp` | **resolvido** | a `Rational` leaf printed glued: `x^1/2` re-parsed as `x/2`, `2/3^x` as `2/(3^x)` |
+| `R22` | CI / toolchain | **ativo** | `format-check` and clang's `-Wshadow` are not blocking jobs yet |
+| `R23` | CI / toolchain | **resolvido** | the `static-analysis` job was green because clang-tidy parsed nothing |
+| `R24` | `simplify` | **resolvido** | powers were combined with `int` exponents: `simplify(x^2147483647*x)` → `x^-2147483648` |
+
+
+### R1. Two different `struct ResourceUsage` in `namespace algebra` — **RESOLVED**
+
+**Files:** `include/algebra/equality/equality_types.hpp`, `include/algebra/rewrite/replace.hpp`
+
+The equality engine's `ResourceUsage { steps, nodes, depth }` and the rewrite engine's
+`ResourceUsage { matches, rewrites, rules_tried, passes }` were distinct types with the
+same name in the same namespace. Any TU that included both — which is exactly what a
+convenience umbrella header does — failed to compile with a redefinition error. The
+rewrite-engine one is now `RewriteUsage` (`RewriteResult::usage` likewise). Found by
+adding `<algebra/algebra.hpp>`, which the README had promised since the reorganization.
+
+### R2. `Pattern` / `Replacement` leaked one `Expr` per construction — **RESOLVED**
+
+**File:** `src/rewrite/rule.cpp` (`Pattern::Pattern`, `Replacement::Replacement`)
+
+```cpp
+auto compiled = rename_tree(*tree, rename);
+tree_ = std::move(*compiled.release());   // contents moved, root object never freed
+```
+
+`release()` discarded the only handle to the compiled root node, leaking `sizeof(Expr)`
+per rule built (the children were moved out correctly, so the leak looked small: 58
+allocations across the rewrite suite, and every rule built at startup kept leaking).
+Now `tree_ = std::move(*compiled);`. Found by the ASan/UBSan CI job added in this pass —
+the leak was invisible to every previous test because nothing tracked allocations.
+
+### R3. Overflow guards whose verdict was thrown away — **RESOLVED**
+
+**Files:** `src/polynomial/polynomial_ops.cpp`, `src/manipulation/apart_1.cpp`,
+`apart_3.cpp`, `factor_terms.cpp`, `horner.cpp`, `tests/expression_overflow_tests.cpp`
+
+`polynomial::add_term` returns `false` when a coefficient overflowed — it *is* the
+overflow guard — and **19 call sites ignored the return value** (`[[nodiscard]]` produced
+19 warnings that had been living in the build log). Ignoring it does not crash anything:
+it leaves a partially built map that downstream code reads as a polynomial. Each site now
+handles the refusal with the contract its caller expects: `poly_ops::divide` clears the
+quotient and returns the remaining dividend (an aborted expansion means "nothing proved",
+and the GCD loop reads the empty quotient as "stop"), `apart_1` refuses the decomposition,
+`apart_3` leaves the fraction undecomposed, `factor_terms` leaves the sum expanded,
+`horner_form` abandons the nesting. The contract is now written in
+`include/algebra/polynomial/polynomial_ops.hpp`.
+
+### R4. `polynomial_divide` threw on a zero divisor — **RESOLVED**
+
+**Files:** `src/polynomial/polynomial_ops.cpp`, `include/algebra/polynomial/polynomial_ops.hpp`
+
+`polynomial_divide(parse("x"), parse("x-x"), "x")` aborted the caller with
+`polynomial_divide: zero divisor`. A divisor that simplifies to zero is a *mathematical*
+refusal, and the engine's stated contract is that incompleteness is reported, never thrown
+(only use errors throw). `divide_maps` now returns `std::nullopt` for every refusal —
+non-polynomial side, coefficient overflow, zero divisor — `polynomial_divide` returns the
+expanded inputs unchanged, and `polynomial_remainder` returns the dividend unchanged.
+ROB-06. The remaining `throw` sites that should be statuses (`derivative` of `fact(f(x))`,
+`solve_system` beyond 2×2) are tracked in `TODO_CAPACIDAD.md`.
+
+### R5. `max_monomials = 0` meant "no bound", and only some callers passed a bound — **RESOLVED**
+
+**Files:** `include/algebra/core/limits.hpp` (new, aliased as `<algebra/limits.hpp>`),
+`src/polynomial/polynomial.cpp`, `src/manipulation/expand.cpp`
+
+The polynomial ceiling existed but was opt-in: `try_to_polynomial(e, out)` defaulted to
+`0`, and the guard was `if (max_monomials > 0 && …)`. Consequences measured on `HEAD`:
+
+```
+expand((w+x+y+z)^20)    9.8 s, 58 909 chars of output
+expand((x+y+z+w)^100)   returned un-expanded after 347 ms of wasted work
+```
+
+Now the bound is a property of the library (`kDefaultMaxMonomials` 4096,
+`kDefaultMaxPolyDegree` 4096), the `Pow` extraction checks the ceilings **at every step of
+binary exponentiation** instead of paying for the full map first, and `expand()` uses a
+stricter ceiling (`kMaxExpandMonomials` 1024) plus a distribution budget
+(`kMaxExpandSteps` 100 000). Stopping is always safe: what comes back is an un-distributed
+power or product, i.e. an **equivalent** expression, never a wrong one. Explicit limits
+(the equality tiers, via `ResourceLimits`) are unchanged, so no equality behaviour moved:
+the suite is 167/167 as before. Callers must not be able to request unbounded work —
+including via `try_to_polynomial(e, out, 0, 0)`, which is why the sentinel is "use the
+default" rather than "no bound". The equality tiers keep passing their explicit
+`ResourceLimits` and their suite is unchanged (all checks pass, same as before this
+change). ROB-01/02/03.
+
+### R6. Deep expressions killed the process — **RESOLVED (parser + lifetime)**
+
+**Files:** `include/algebra/parser/parser.hpp`, `src/parser/parser.cpp`,
+`include/algebra/parser/parser_condition.hpp`, `src/parser/parser_condition.cpp`,
+`include/algebra/expr/expr.hpp`
+
+`((((x+1)+1)…)`) worked at `n = 5000` and segfaulted at `n = 20000`, inside the parser.
+Two independent causes:
+- **Parser:** unbounded recursion, no nesting limit. Added a counted `DepthGuard`
+  (`kMaxParseDepth` 2000 ≈ 5 frames/level, the same budget as the existing 10 000-term
+  token cap) and an optional `max_nesting` argument on `parse` and `parse_condition`.
+  Over-nesting is an **input error** and is reported as a parse error, like every other
+  malformed input.
+- **Lifetime:** `Expr`'s implicitly generated destructor recursed one frame per level, so
+  *freeing* a deep tree crashed even when building it succeeded. `~Expr`, `clone()`,
+  `free_variables()` and the new public `depth()` are now iterative (worklist), and
+  `depth()` is capped by `kMaxReportedDepth`. A 100 000-level tree can now be cloned,
+  walked and destroyed, and the whole suite passes under ASan. ROB-04/05.
+
+**Still open:** the transforms (`simplify`, `canonicalize`, `expand`, `derivative`) are
+recursively shaped and remain stack-bounded; tracked in `TODO_ROBUSTEZ_E_HIGIENE.md` §3.
+
+### R7. A third `Parser` class in `algebra::detail::parser`, in a different header — **RESOLVED**
+
+**Files:** `include/algebra/parser/parser.hpp` (the expression parser),
+`include/algebra/parser/parser_condition.hpp` (the condition parser)
+
+Both headers defined `class Parser` in `algebra::detail::parser`, and
+`parser_condition.hpp` *includes* `parser.hpp`. Any TU that included both got a
+redefinition error — the same latent trap as R1, invisible because nothing included both.
+The condition parser now derives from the expression parser (`Base` alias) and reuses its
+`peek`/`expect`/`skip`/`match_name` helpers instead of re-declaring them; the duplicated
+`skip_if_name` was removed.
+
+### R8. Expression tests were `assert()`-based — silence is not passing — **RESOLVED**
+
+**Files:** `tests/expression_framework.hpp`, `tests/expression_overflow_tests.cpp`,
+`tests/expression_numeric_tests.cpp`
+
+The expression suite checked its results with `assert()`, which `-DNDEBUG` compiles out —
+and `Release`/`RelWithDebInfo` define it. The README instructions and CI both build
+`Release`, so in exactly the configurations meant to gate a change, part of the expression
+suite was checking nothing at all; the
+5 `-Wunused-but-set-variable` warnings in `expression_overflow_tests.cpp` were the
+symptom (the variables were only ever *read* by an `assert`). The harness gained
+`TEST_ASSERT`, which stays live in every configuration and reports through `test::check`
+instead of aborting. Also fixed the UB in the overflow block itself: it computed
+`NV{-MIN - 1}` (negating `INT64_MIN`), now written `NV{-(MIN + 1)}`.
+
+### R9. Build hygiene: 35 warnings, no CI, no install rule, no umbrella — **RESOLVED**
+
+**Files:** `CMakeLists.txt`, `.github/workflows/ci.yml` (new), `.clang-format` (new),
+`include/algebra/algebra.hpp` (new), `pattern_matching_stress_50.cpp` (deleted)
+
+`cmake --build build` emitted 35 warnings (19 × `-Wunused-result`, 5 ×
+`-Wunused-but-set-variable`, 4 × `-Wunused-local-typedefs`, 3 × `-Wredundant-move`,
+1 × `-Wpessimizing-move`, 2 × "`skey` used but never defined"). All are gone; the project
+now carries `ALGEBRA_WARNINGS` (`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`) and an
+`ALGEBRA_WERROR` option, and CI builds GCC 13 + Clang 16 in Release and Debug with
+`-Werror`, runs `ctest`, and runs an ASan+UBSan configuration. Added: an `install` rule
+(library + headers, the README already documented consuming the engine from another
+project), `<algebra/algebra.hpp>`, and `.clang-format` (the tree is *not* bulk-reformatted
+— that stays an isolated commit, so `format-check` is not in the gate yet). Deleted
+`pattern_matching_stress_50.cpp` from the repository root: a byte-identical duplicate of
+`tests/expression_match_stress_50_tests.cpp` that no build referenced.
+
+**Not enabled yet:** `-Wshadow` (193 pre-existing shadowings — `Real`, `var`, `e`) and
+`-Wpedantic` (the `__int128` intermediate in `check_add`/`check_mul` is deliberate and
+`#if defined(__SIZEOF_INT128__)`-guarded with a `__builtin_*_overflow` fallback).
+
+### R10. `together(0)` returned `1` — a value-producing pass rewrote zero into one — **RESOLVED**
+
+**Files:** `src/rational/rational_extract.cpp`, `src/manipulation/together.cpp`,
+`src/manipulation/cancel.cpp`, `src/manipulation/apart_3.cpp`, `src/simplify/simplify.cpp`
+
+Found by feeding the public API boring inputs after the refusal work:
+
+```
+together(0)          -> 1          cancel_checked(2*0) -> 2      apart(0*x)  -> x
+together(x+0)        -> x + 1      together(1/0)       -> 1      cancel(1/0) -> 1
+simplify(0/0)        -> 0
+```
+
+`RationalForm` defaults to `num = 1, den = 1`, and the `Number` case of
+`try_to_rational_form` overwrote `num` **only when the value was non-zero** — so a
+literal `0` extracted as the rational form \(1/1\). Every literal zero inside an
+expression became a one in `together`, `cancel_checked` and `apart`: not a crash, not a
+refusal, a **wrong value** returned with a straight face. An empty denominator map (the
+zero polynomial, e.g. `1/0`) was then rebuilt as the numerator, and `simplify`'s `0/x → 0`
+rule fired on `0/0`.
+
+**Fix:** the zero case extracts to the empty map (the zero polynomial) as the
+representation already requires; `together` / `cancel_checked` / `apart` refuse when
+`RationalForm::zero_denominator()` (input unchanged, `changed = false`,
+`method = "zero denominator"`); and `simplify`'s `0/x → 0` rule no longer fires when the
+denominator is zero — `0/0` stays `0/0` (the equality engine already answered `NotEqual`
+for both pairs, which is why the suite never saw this).
+
+**The deeper lesson:** 40 test files never called `together("0")`. The suites are dense
+where the mathematics is hard and thin where it looks trivial — adversarial *and*
+degenerate inputs belong in the gate (ROB-08 now pins all of the above).
+
+### R11. The recursive transforms still crashed on deep input — **MITIGATED (refusal)**
+
+**Files:** `include/algebra/expr/expr.hpp` (`Expr::too_deep`), `include/algebra/core/limits.hpp`
+(`kMaxTransformDepth = 4096`), and the entry points of `simplify`, `expand`,
+`canonicalize`, `together`, `cancel_checked`, `full_simplify`, `factor`, `collect`,
+`horner_form`, `replace`, `coefficient`, `derivative`
+
+R6 removed the crashes in the parser and in tree lifetime, but a probe of 20 000 chained
+`+` terms still died in `simplify` (`src/simplify/simplify.cpp:74`, one frame per level —
+ASan: `stack-overflow`). The passes themselves are still recursive, and converting them is
+a real project.
+
+### R12. `together(-3)` returned `1` — negation accumulated into the same default — **RESOLVED**
+
+**File:** `src/rational/rational_extract.cpp` (the `Neg` case)
+
+R10 was not the whole story. `together(-x) → -x + 1`, `cancel_checked(-x) → 1 - x`,
+`apart(-(x^2+1)) → -x^2 + 1`: the `Neg` case did `out = RationalForm{}` (whose default
+`num` is the constant 1) and then **emplaced the negated monomials into it**, extracting
+\(-e\) as \(1-e\). One assignment (`out.num = {}`) fixes it.
+
+How it was found: not by reading, but by a 12 ms property probe that compares input and
+output numerically (details in R14). The default-value trap fired twice in one function;
+`RationalForm` should arguably have no default at all and be built through
+`zero()/one()/from(num, den)` factories.
+
+### R13. `print()` was not round-trip safe: `(-2)^2` printed as `-2^2` — **RESOLVED**
+
+**Files:** `include/algebra/expr/expr_print.hpp`, `src/expr/expr_print.cpp`
+
+`Expr::print` returned early for `Neg` without ever consulting `parent_prec`, so a
+negated base of a `Pow` lost its parentheses: `parse("(-2)^2")` printed `-2^2`, and
+re-parsing that string gives `-4` — a value changed by the display surface. This matters
+beyond cosmetics: the whole suite asserts against printed strings, and any
+print→parse→transform pipeline (or user copy-paste) silently changed meaning.
+
+**Fix:** `Neg` now has a precedence rank (`prec_neg`, tighter than `*`/`÷`, looser than
+`^`) and participates in the parenthesization decision. Two derivative-test expectations
+were updated from `... * -sin(x)` to `... * (-sin(x))` — the new rendering is the
+round-trip-safe one.
+
+### R14. `apart` rewrites values on ordinary inputs — **RESOLVED (2026-10-23)**
+
+**Files:** `src/manipulation/apart_3.cpp` (rewritten), `src/manipulation/apart_1.cpp` (unused)
+
+```
+antes                          depois
+apart(x/2)              -> x              x / 2
+apart((x^2+1)/3)        -> x^2 + 1        (x^2 + 1) / 3
+apart(x^2/x)            -> x^2            x
+apart(x/2/y)            -> 1 / (2y)       x / 2 / y
+apart((x^2-1)/(x-1))    -> -1 / (x - 1)   x + 1
+```
+
+A numeric denominator and the whole part of the division are dropped. Previously recorded
+only as a capability gap (`apart(1/(x^2 y^2))` returns the input); it is in fact a wrong
+value, which is the more serious category.
+
+**Fix.** `apart` now works on the *fraction* rather than on a list of monomials: `as_fraction`
+refuses multivariate input (the algorithm is univariate by construction — it used to silently
+drop a denominator that was not in the chosen variable), the whole part from polynomial
+division is transported into the result (the previous code *computed* the division and threw
+the quotient away), the denominator's factor powers are merged before building the system
+(`{x, x-1, x-1}` → `{x^1, (x-1)^2}`, since `{x, x-1}` are distinct keys of the same factor),
+and the linear-system matrix is built by substituting `var := other_factor` in the basis
+polynomials instead of reading positional coefficients of an expression that may not be a
+canonical polynomial in `var` (`(2x+1)/(x(x-1))` used to yield a singular matrix).
+
+A bug living inside the fix, found while falsifying the printer gate (`R21`):
+`factor_degree` walked the monomial map and returned the **first** positive exponent of
+`var` — but the map is sorted by monomial, so `x^2 + x + 1` answered degree **1**. The
+partial-fraction system was then too small, hence singular, and `apart` *refused* a
+denominator that factors over Q. Returning the maximum exponent instead:
+
+```
+apart(1/(x^3-1))     ->  1/3 / (x - 1) + (-1/3x - 2/3) / (x^2 + x + 1)
+apart(1/(x^3+1))     ->  1/3 / (x + 1) + (-1/3x + 2/3) / (x^2 - x + 1)
+apart(1/(2x^2+5x+2)) ->  -1/3 / (x + 2) + 1/3 / (x + 1/2)
+```
+
+Refusals (never a wrong value): multivariate input, unfactorable denominator, degree ≥ 4
+factors (closed-form roots need Cardano/Ferrari), non-real root, singular system, coefficient
+overflow, and a numeric denominator with no factors. The characterization tests were deleted
+in this commit and replaced by exact expectations (`AP apart(...) keeps its value`); `apart`
+is back inside the numeric property loop, and the anti-vacuity threshold rose from 250 to 400
+comparisons.
+
+**Residual (tracked in `TODO_CAPACIDAD.md` §10):** factors of degree ≥ 4 stay un-decomposed,
+and multivariate input is refused instead of decomposed in several variables — both are now
+*visible* refusals rather than wrong values.
+
+### R15. `RewriteContext` was both a struct and an alias — **RESOLVED (by the new gate)**
+
+**File:** `include/algebra/elementary/elementary_types.hpp`
+
+R1 and R7 were not the whole class: a *third* collision was waiting, undetected, because
+nothing in the build ever compiled the public headers together.
+`rewrite/rewrite.hpp` declares `struct RewriteContext { name; max_steps; max_rule_firings; }`
+(used by `apply_rules` and seven test sites), while `elementary/elementary_types.hpp` had
+`using RewriteContext = EqualityContext;` — a stale placeholder no code used. Any TU that
+reached both was ill-formed; `together`+`apart`+`derivative` in one file is a perfectly
+ordinary thing for a user to write.
+
+**Fix:** the alias is gone. **Found by:** the generated all-public-headers TU (Gate A), on
+its first run.
+
+### R16. The depth ceiling was calibrated for optimized builds only — **RESOLVED**
+
+**Files:** `include/algebra/core/limits.hpp`, `tests/expression_defensive_tests.cpp`
+
+`kMaxTransformDepth = 4096` was chosen from an optimized build. Under
+`-fsanitize=address` a pass frame is ~2-3x larger, so a 3000-node chain — comfortably
+inside the ceiling — died anyway: `AddressSanitizer: stack-overflow … src/simplify/simplify.cpp:18`.
+A guard whose bound is wrong for the build it runs in is not a guard.
+
+**Fix:** the ceiling is now build-dependent (`1500` under ASan/TSan, `4096` otherwise), and
+the test fixtures are expressed *relative to* it (`kMaxTransformDepth / 4` wide, `+200`
+over the ceiling) so the same assertions are meaningful in every configuration.
+
+### R21. A `Rational` leaf printed itself as something the parser reads differently — **RESOLVED**
+
+**File:** `src/expr/expr_print.cpp`
+
+R13 established that printing is part of the value contract, and its gate (`DEF-04`) went
+green. The hole that remained was the `Number` leaf: a `NumValue` holding a `Rational` was
+printed **glued**, and re-reading it did not give the tree back.
+
+```
+print(x^(1/2))     ->  x^1/2     -> re-parsed:  x^1 / 2      ->  x/2         ✗ value
+print((2/3)^x)     ->  2/3^x     -> re-parsed:  2 / 3^x      ->  2/(3^x)     ✗ value
+print(sqrt(1/4))   ->  1/2       -> re-parsed:  1 / 2                        ✗ text
+print(1/2*x+1/3*x) ->  5/6x      -> re-parsed:  5 / 6 * x                   ✗ text
+```
+
+Values changing on the way through the display surface is the R13 class again — and the R14
+fix started producing these nodes in bulk, since numerators are now rebuilt from coefficient
+maps with rational coefficients. `print_into_impl` now emits a `Rational` the way the parser
+builds one — `p / q`, a mul-precedence expression — and parenthesizes it wherever a tighter
+operator would swallow part of it:
+
+```
+x^(1 / 2)   (2 / 3)^x   1 / 2   5 / 6 * x   (1 / 2)^(-x)
+```
+
+The gate: `DEF-04` gained a corpus of forms **built by the engine** (not by the parser),
+checked both for `print → parse → print` stability and for value, with the value oracle
+substituting structurally (`replace`), not by regex — the printer writes `2x / 3`, and
+`2(3/4)` is not something the parser accepts. Falsified by putting the glued form back:
+**7 `FAIL: DEF-04`**, two of them value-changing. One numeric-suite expectation moved with
+the fix (`5/6x` → `5 / 6 * x`), which is the expected kind of churn.
+
+The value-preservation gate (`VP`/`AP`) did **not** catch this: its corpus has no rational
+exponents. Recorded in the backlog: widen the `VP` corpus with rational powers, products and
+`Apply`.
+
+### R23. The static-analysis gate was green because it analyzed nothing — **RESOLVED**
+
+**File:** `.clang-tidy`, `.github/workflows/ci.yml`
+
+The job was wired, `.clang-tidy` was written, and the local run reported no findings. It was
+also parsing nothing: the compile database is generated by GCC, and clang-tidy could not find
+libstdc++, so every TU died on `'cstdint' file not found`. A gate that cannot parse is
+indistinguishable from a clean gate unless you count findings.
+
+With the compiler's include paths passed explicitly (`--extra-arg=-isystem/...`, the exact
+command is in `.clang-tidy`), the same run reported **105 findings**:
+
+| family | count | what was done |
+|---|---|---|
+| `bugprone-narrowing-conversions` | 3 | **fixed by changing types** — see R24; the Sylvester builder and `collect` now refuse an exponent that does not fit its index instead of narrowing one |
+| `bugprone-use-after-move` | 1 | false positive in `eliminate_3.cpp` (`eqs.swap(tmp)` repopulates the moved-from vector); `NOLINT` with the reason |
+| `performance-move-const-arg` | 11 | `std::move` on a trivially copyable or const value — no move happened; removed |
+| `clang-analyzer-*` (leaks, divide-by-zero) | ~40 | off with a reason: the analyzer cannot see the `Rational` invariant or the `unique_ptr` handoffs; LeakSanitizer is the gate for that class, and it is not vacuous — it caught R2 |
+| `performance-faster-string-find` / `-inefficient-string-concatenation` / `-unnecessary-value-param` / `-inefficient-vector-operation` | 74 | off as a batch, with reasons: hot-path tuning, not a defect class; tracked for a measured change |
+| `bugprone-easily-swappable-parameters` / `bugprone-branch-clone` | 104 | already off with reasons (R17 removed the pair that mattered) |
+
+The lesson is about gates, not about clang-tidy: **a gate must be able to report a failure in
+front of you before it is trusted to report silence.**
+
+### R24. `simplify` combined powers in an `int` and overflowed into a negative exponent — **RESOLVED**
+
+**File:** `src/simplify/simplify_combine_1.cpp`
+
+Exponents in the tree are `int64`. The power combiner kept them in a
+`std::map<std::string, int>`:
+
+```cpp
+it->second += static_cast<int>(*p);          // int64 → int, then int + int
+```
+
+so the exponent addition was signed overflow — UB, and on this toolchain a wrapped result:
+
+```
+simplify(x^2147483647 * x)  ->  x^-2147483648     ✗ negative exponent from positive input
+simplify(x^2147483648 * x)  ->  x^-2147483647
+expand(x^2147483647 * x)    ->  x^-2147483648     (expand ends in simplify)
+collect(x^2147483648*x + x^2, x) -> x^2 + x^-2147483647
+```
+
+This sat under `DEF-01/DEF-02`: the inputs are two factors, no exception, no crash — only the
+value moved. Found by following the `bugprone-narrowing-conversions` family that clang-tidy
+flagged in the Sylvester builder (`eliminate_resultant.cpp` had the same `deg += *ni` shape,
+where a wrapped degree would have built the wrong matrix).
+
+Fixed in the three places that index or accumulate exponents:
+* the power combiner uses `int64` and a checked add — on overflow the **combine is refused**
+  and the product is left alone: `simplify(x^9223372036854775807 * x)` stays
+  `x^9223372036854775807 * x`;
+* `detail::collect::degree_in` returns **-1** ("not indexable") for an exponent that does not
+  fit its degree index, and `collect` then leaves the expanded sum alone instead of grouping
+  terms under a negative degree;
+* the Sylvester path refuses a `var^k` factor past its matrix bound rather than narrowing it.
+
+The gate: `DEF-08` (6 checks) pins exponents across `simplify`, `expand`, `collect` and the
+printer. Falsified by putting the narrowing add back:
+
+```
+FAIL: DEF-08 simplify keeps an exponent past INT32_MAX exact — x^-2147483648
+FAIL: DEF-08 collect refuses to index an out-of-range exponent — x^2 + x^-2147483647
+```
+
+### The defensive gates (what a new commit has to pass now)
+
+Four generated/registered gates, each falsified on purpose to prove it fails when the
+defect returns:
+
+### R17. Two positional `int` ceilings, interchangeable and silently wrong — **RESOLVED**
+
+**Files:** `include/algebra/polynomial/polynomial.hpp`, `include/algebra/rational/rational_extract.hpp`
+
+`try_to_polynomial(e, out, int max_monomials = 0, int max_degree = 0)` — and the same pair in
+`try_to_rational_form` — meant R5 (`0` = unbounded) *and* made `(512, 4096)` vs `(4096, 512)`
+a legal call. Both numbers look like limits; a transpose at a call site is invisible in review
+and changes only "when the tier gives up". The library also had a literal `4096, 512` pair
+duplicated in `eliminate_resultant.cpp` and in the rational-tier defaults.
+
+**Fix (by construction).** `algebra::PolyLimits { int monomials; std::int64_t degree; }` in
+`<algebra/core/limits.hpp>`, with `PolyLimits::defaults()`, `PolyLimits::rational_tier()` (the
+named pair the rational tier always meant) and `normalized()`, which is where "non-positive
+means the library ceiling, never unbounded" is encoded once. Every call site now names its
+bounds; the compiler rejected all seven positional call sites the moment the type landed,
+which is the point.
+
+### R18. A `Parser` forward declaration in the wrong namespace — **RESOLVED**
+
+**File:** `include/algebra/parser/parser_detail.hpp`
+
+clang-tidy (`bugprone-forward-declaration-namespace`) found a third member of the R1/R7/R15
+family: `parser_detail.hpp` declared `struct Parser;` at `namespace algebra` scope while the
+real type is `algebra::detail::parser::Parser`. The declaration was never referenced as
+itself: `parse_primary(Parser& p)` inside `detail::parser` resolved to it only through
+enclosing-namespace lookup, so the header declared a function taking a *different* type than
+the one the definition takes. It compiled because `parser.hpp` declares the correct one too.
+The declaration now sits in the namespace that defines `Parser`.
+
+### R19. `Real` as an enumerator shadowed `Real` as a public alias — **RESOLVED**
+
+**Files:** `include/algebra/numeric/num_value.hpp`, `include/algebra/equality/equality_types.hpp`
+
+`-Wshadow` reported **338 warnings** and had been left off for that reason. 334 of them came
+from two single declarations: `NumValue::Kind::Real` and `Constraint::Real`, both shadowing
+`using Real = double;` a few lines above them in `namespace algebra`. One renamed enumerator
+(`Kind::RealValue`, `Constraint::RealValued`) removed 334 warnings; the remaining four were a
+lambda re-declaring its enclosing function's parameters (`matching_ac.cpp`) and two different
+locals called `coeffs` in one function (`systems_search.cpp`). `-Wshadow` is now part of the
+warning set for GCC (measured 0 across the library, the tests and the API-gate TUs); Clang's
+`-Wshadow` is a different, stricter set and is tracked in `TODO_ROBUSTEZ_E_HIGIENE.md`.
+
+### R20. Gates that need no toolchain: the ownership patterns — **ADDED**
+
+**File:** `tests/check_ownership.sh` (blocking CI job)
+
+R2 (a leaked `Expr` per `Pattern`) was visible only under LeakSanitizer, in one preset, after
+a build most people don't run. The *pattern* is grep-visible: `x = std::move(*p.release())`
+moves the contents out of an owned node and discards the node. The script also rejects raw
+`new`/`delete` of engine objects and a defaulted `RationalForm()` (R10/R12's root).
+Falsified: adding a file containing `*p = std::move(*p.release())` makes the gate fail with the
+offending line; removing it returns it to `ok`.
+
+| Gate | Where | Class it kills | Falsification result |
+|---|---|---|---|
+| A — one TU with **all** public headers | generated in `CMakeLists.txt`, target `algebra_api_gate` | ODR / redefinition (R1, R7, R15) | re-adding the alias → `error: conflicting declaration ‘using RewriteContext = …’`, build fails |
+| B — one TU per documented header | same target; exemptions in `tests/api_isolation.allow.txt` | include-order dependence (5 exemptions, each with a reason) | a new header using an undeclared type → build fails |
+| C — value-preservation property (`VP`) | `tests/expression_value_preservation_tests.cpp` | transforms that change values (R10, R12, R14) | re-adding the `Neg` default bug → **28 failing checks** |
+| D — contract tables (`DEF-01..08`, 211 checks) | `tests/expression_defensive_tests.cpp` | missing depth refusal, exceptions on degenerate input, dishonest extraction, broken print round trip (R13 and R21), allocator churn, positional ceilings, wrapped exponent arithmetic (R24) | deleting `simplify`'s `too_deep()` guard → DEF-01 fails and the binary aborts; printing rationals glued again → 7 `DEF-04` failures |
+| E — static analysis (`clang-tidy`) | `.clang-tidy`, CI job `static-analysis` | the bugprone families the compiler cannot see | after the gate was made non-vacuous (R23): 3 real narrowings, 1 use-after-move, 11 no-op `std::move`s; a `clang-diagnostic-error` must be treated as a gate failure, not as silence |
+| F — ownership patterns (`sh tests/check_ownership.sh`) | `tests/check_ownership.sh`, CI job `hygiene` | R2's `std::move(*p.release())`, raw `new`/`delete`, a defaulted `RationalForm()` | adding a file with `*p = std::move(*p.release())` → gate fails on that line |
+
+Gate D also pins the representation of the rational tier directly
+(`DEF-03` asserts the coefficient maps, not their printing, and `static_assert` that
+`RationalForm` is not default-constructible), churns every owning path for LeakSanitizer
+(`DEF-05`), checks the ceiling itself for off-by-one drift (`DEF-06`) and keeps the polynomial
+ceilings a named type (`DEF-07`). Gates E and F need no sanitizer and no custom harness —
+they run on the plain toolchain, which is why they are cheap enough to run on every push.
+### How these were found: a property gate, not more assertions
+
+**File:** `tests/expression_value_preservation_tests.cpp` (new)
+
+656 assertions across 40 files had missed R10, R12 and R13. What caught them is one
+invariant the design already promises — *a value-producing transform must not change a
+value* — checked numerically against an oracle that uses no engine pass at all (re-print,
+replace the variable by a literal, re-parse, evaluate): 436 point comparisons (31 inputs,
+5 transforms, 4 generic points, minus poles) over a degenerate-heavy corpus in ~15 ms.
+R14 came out of the same probe, and after its fix `apart` is one of the transforms checked.
+
+**Now:** each public entry point asks `e->too_deep()` once and **refuses** —
+the expression comes back unchanged, `FactorResult/CancelResult/FullSimplifyResult`
+report `changed = false` (with `"depth limit"` as the method), `coefficient` reports "not
+found", and `derivative` — which has no "not computed" channel — reports it as an
+exception rather than returning a wrong derivative. An over-deep input can no longer take
+the process down, and nothing is concluded from an un-run pass. The guard is O(depth of
+the ceiling), not O(tree), and it fires only on inputs a human would call pathological:
+a 20 000-term **sum** is a few levels deep and still simplifies normally.

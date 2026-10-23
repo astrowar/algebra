@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -52,11 +53,19 @@ auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
         Monomial term_mon = monomial_div(lt_rem, lt_div);
         Rational term_coeff = dividend.at(lt_rem) / divisor.at(lt_div);
 
-        polynomial::add_term(quot, term_mon, term_coeff);
+        // add_term is the overflow guard: when it refuses, the partial
+        // quotient is meaningless. Bail out with an empty quotient and the
+        // remaining dividend — the caller reads "nothing was proved", never a
+        // wrong result.
+        if (!polynomial::add_term(quot, term_mon, term_coeff))
+            return {CoefficientMap{}, std::move(dividend)};
 
         // Subtract term * divisor from remainder.
         CoefficientMap prod;
-        polynomial::add_term(prod, term_mon, term_coeff);
+        if (!polynomial::add_term(prod, term_mon, term_coeff)) {
+            quot.clear();
+            return {std::move(quot), std::move(dividend)};
+        }
         auto p = polynomial::mul_map(prod, divisor);
         if (p) {
             auto s = polynomial::sub_map(dividend, *p);
@@ -98,6 +107,24 @@ auto gcd(CoefficientMap a, CoefficientMap b)
 
 namespace algebra {
 
+namespace {
+// Shared extraction + division. std::nullopt means "the operation does not
+// apply": a side is outside the polynomial grammar, the arithmetic overflows,
+// or the divisor simplifies to the zero polynomial. That last case used to
+// throw; the contract of this layer is that a refused *mathematical* operation
+// is reported, not thrown (README: "mathematical incompleteness is reported,
+// never thrown"). Only malformed input (a parser error) throws.
+auto divide_maps(const Expr& ea, const Expr& eb)
+    -> std::optional<std::pair<detail::polynomial::CoefficientMap,
+                               detail::polynomial::CoefficientMap>> {
+    detail::polynomial::CoefficientMap ma, mb;
+    if (!detail::polynomial::try_to_polynomial(ea, ma)) return std::nullopt;
+    if (!detail::polynomial::try_to_polynomial(eb, mb)) return std::nullopt;
+    if (mb.empty()) return std::nullopt;          // zero divisor
+    return detail::poly_ops::divide(ma, mb);   // divide() takes const refs: no move happens
+}
+}  // namespace
+
 auto polynomial_divide(UExpr a,
                        UExpr b,
                        std::string_view var)
@@ -105,16 +132,11 @@ auto polynomial_divide(UExpr a,
     (void)var;
     auto ea = expand(std::move(a));
     auto eb = expand(std::move(b));
-    detail::polynomial::CoefficientMap ma, mb;
-    if (!detail::polynomial::try_to_polynomial(*ea, ma))
-        return std::make_pair(std::move(ea), std::move(eb));
-    if (!detail::polynomial::try_to_polynomial(*eb, mb))
-        return std::make_pair(std::move(ea), std::move(eb));
-    if (mb.empty())
-        throw std::runtime_error{"polynomial_divide: zero divisor"};
-    auto [q, r] = detail::poly_ops::divide(std::move(ma), mb);
-    return std::make_pair(detail::polynomial::from_polynomial(q),
-                          detail::polynomial::from_polynomial(r));
+    if (auto qr = divide_maps(*ea, *eb))
+        return std::make_pair(detail::polynomial::from_polynomial(qr->first),
+                              detail::polynomial::from_polynomial(qr->second));
+    // Refusal: the two (expanded) inputs come back unchanged.
+    return std::make_pair(std::move(ea), std::move(eb));
 }
 
 auto polynomial_gcd(UExpr a,
@@ -135,8 +157,13 @@ auto polynomial_remainder(UExpr a,
                           UExpr b,
                           std::string_view var)
     -> UExpr {
-    auto [q, r] = polynomial_divide(std::move(a), std::move(b), var);
-    (void)q;
-    return std::move(r);
+    (void)var;
+    auto ea = expand(std::move(a));
+    auto eb = expand(std::move(b));
+    if (auto qr = divide_maps(*ea, *eb))
+        return detail::polynomial::from_polynomial(qr->second);
+    // Refusal (non-polynomial side, overflow, or zero divisor): the dividend is
+    // returned unchanged — no remainder was computed.
+    return ea;
 }
 }  // namespace algebra

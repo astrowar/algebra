@@ -171,7 +171,7 @@ auto try_elementary_tier(EqualityResult& r, const Expr& a,
             cert.right_value = domain::try_eval(b, *w);
             r.certificate = std::move(cert);
         }
-        r.counterexample = std::move(*w);
+        r.counterexample = *w;   // `*w` is const: copied
         r.domain_note = "values differ at witness";
         r.explanation.summary = "exact values differ at the witness";
         r.explanation.left_domain = da.describe();

@@ -11,6 +11,12 @@ namespace algebra {
 
 auto derivative(UExpr e, std::string_view var)
     -> UExpr {
+    // The pass recurses per level; a deeper input is an unusable request, and
+    // derivative has no "not computed" channel other than reporting it.
+    if (e->too_deep())
+        throw std::runtime_error{
+            "derivative: expression nesting exceeds the transform depth limit (" +
+            std::to_string(kMaxTransformDepth) + ")"};
     using E = Expr;
 
     auto rec = [&](auto&& self, UExpr node) -> UExpr {

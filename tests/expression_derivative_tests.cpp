@@ -41,8 +41,11 @@ auto run_derivative() -> void {
     test::expect_derivative("sqrt(sin(x^2)+1)", "x", "1 / (2 * sqrt(1 + sin(x^2))) * (cos(x^2) * (2x))");
     test::expect_derivative("(x^2+1)*(x^3-2*x)", "x", "2 * (x * (x^3 + -2x)) + (x^2 + 1) * (3 * x^2 - 2)");
     test::expect_derivative("(x^2+1)/(x^3+1)", "x", "(-3 * ((x^2 + 1) * x^2) + 2 * (x * (x^3 + 1))) / (x^3 + 1)^2");
-    test::expect_derivative("sin(x)*cos(x)", "x", "cos(x) * cos(x) - sin(x) * -sin(x)");
-    test::expect_derivative("exp(x)*sin(x)*cos(x)", "x", "(exp(x) * sin(x) + exp(x) * cos(x)) * cos(x) - exp(x) * sin(x) * -sin(x)");
+    // A Neg factor is printed parenthesized ( (-sin(x)) ): the old bare rendering
+    // "-sin(x)" was only unambiguous by parser accident, and the same rule on a Pow
+    // base printed (-2)^2 as -2^2, which re-parses to -4. See ISSUES.md 2026-10-22 R13.
+    test::expect_derivative("sin(x)*cos(x)", "x", "cos(x) * cos(x) - sin(x) * (-sin(x))");
+    test::expect_derivative("exp(x)*sin(x)*cos(x)", "x", "(exp(x) * sin(x) + exp(x) * cos(x)) * cos(x) - exp(x) * sin(x) * (-sin(x))");
     test::expect_derivative("sin(x^2)*exp(x^3)", "x", "3 * (sin(x^2) * exp(x^3) * x^2) + 2 * (cos(x^2) * x * exp(x^3))");
     test::expect_derivative("log(sin(x))", "x", "1 / sin(x) * cos(x)");
     test::expect_derivative("log(sin(exp(x)))", "x", "1 / sin(exp(x)) * (cos(exp(x)) * exp(x))");

@@ -46,7 +46,7 @@ auto eliminate_one(
 
     if (lin_idx >= 0) {
         auto split = split_linear(*eqs[lin_idx], var);
-        if (!split) return std::move(eqs);
+        if (!split) return eqs;
         auto coeff = std::move(split->coeff);
         auto rest = std::move(split->rest);
         if (!rest) rest = Expr::number_int(0);
@@ -133,7 +133,7 @@ auto eliminate_one(
         auto sub_expr = [](UExpr a, UExpr b)
             -> UExpr {
             if (!a) return b ? Expr::neg(std::move(b)) : nullptr;
-            if (!b) return std::move(a);
+            if (!b) return a;
             return Expr::sub(std::move(a), std::move(b));
         };
 
@@ -176,6 +176,6 @@ auto eliminate_one(
         return std::move(*rp);
     }
 
-    return std::move(eqs);
+    return eqs;
 }
 }  // namespace algebra::detail::eliminate

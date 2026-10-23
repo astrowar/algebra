@@ -4,6 +4,9 @@
 #include <algebra/simplify/simplify_combine.hpp>
 
 #include <algorithm>
+#include <cstdint>
+#include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -15,24 +18,38 @@ namespace algebra::detail::simplify {
 std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
     using E = Expr;
 
+    // Exponents are int64 in the tree. Adding them in `int` overflowed
+    // (signed, UB): simplify(x^2147483647 * x) used to return x^-2147483648.
+    // The addition is checked; on overflow the combine is refused and the
+    // product is left alone.
+    auto add_exp = [](std::int64_t a, std::int64_t b, bool& overflow) -> std::int64_t {
+        if ((b > 0 && a > std::numeric_limits<std::int64_t>::max() - b) ||
+            (b < 0 && a < std::numeric_limits<std::int64_t>::min() - b)) {
+            overflow = true;
+            return a;
+        }
+        return a + b;
+    };
+
     auto collect_factors = [](auto& self, const Expr& t, NumValue& coeff, int& num_count,
-                              std::map<std::string, int>& var_powers,
+                              std::map<std::string, std::int64_t>& var_powers,
                               std::vector<UExpr>& other_factors,
-                              bool& did_combine) -> void {
+                              bool& did_combine,
+                              const std::function<std::int64_t(std::int64_t, std::int64_t)>& add) -> void {
         if (t.op == E::Op::Number) {
             coeff = coeff * t.num;
             ++num_count;
             return;
         }
         if (t.op == E::Op::Mul) {
-            self(self, *t.lhs, coeff, num_count, var_powers, other_factors, did_combine);
-            self(self, *t.rhs, coeff, num_count, var_powers, other_factors, did_combine);
+            self(self, *t.lhs, coeff, num_count, var_powers, other_factors, did_combine, add);
+            self(self, *t.rhs, coeff, num_count, var_powers, other_factors, did_combine, add);
             return;
         }
         if (t.op == E::Op::Variable) {
             auto it = var_powers.find(t.name);
             if (it != var_powers.end()) {
-                it->second += 1;
+                it->second = add(it->second, 1);
                 did_combine = true;
             } else {
                 var_powers[t.name] = 1;
@@ -44,10 +61,10 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
             if (p) {
                 auto it = var_powers.find(t.lhs->name);
                 if (it != var_powers.end()) {
-                    it->second += static_cast<int>(*p);
+                    it->second = add(it->second, *p);
                     did_combine = true;
                 } else {
-                    var_powers[t.lhs->name] = static_cast<int>(*p);
+                    var_powers[t.lhs->name] = *p;
                 }
                 return;
             }
@@ -57,12 +74,21 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
 
     NumValue coeff{std::int64_t{1}};
     int num_count = 0;
-    std::map<std::string, int> var_powers;
+    std::map<std::string, std::int64_t> var_powers;
     std::vector<UExpr> other_factors;
     bool did_combine = false;
+    bool exp_overflow = false;
+    std::function<std::int64_t(std::int64_t, std::int64_t)> add =
+        [&](std::int64_t a, std::int64_t b) { return add_exp(a, b, exp_overflow); };
 
-    collect_factors(collect_factors, lhs, coeff, num_count, var_powers, other_factors, did_combine);
-    collect_factors(collect_factors, rhs, coeff, num_count, var_powers, other_factors, did_combine);
+    collect_factors(collect_factors, lhs, coeff, num_count, var_powers, other_factors,
+                    did_combine, add);
+    collect_factors(collect_factors, rhs, coeff, num_count, var_powers, other_factors,
+                    did_combine, add);
+
+    // Exponent overflow: refuse to combine rather than rebuild the product
+    // with a wrapped exponent (which changed the value, and its sign).
+    if (exp_overflow) return std::nullopt;
 
     bool should_combine = (did_combine || num_count > 1) && other_factors.empty();
     if (!should_combine)

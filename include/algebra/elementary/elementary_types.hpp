@@ -39,6 +39,7 @@ struct SimplificationResult {
     std::vector<std::string> rule_log;
 };
 
-using RewriteContext = EqualityContext;
+// (no `RewriteContext` here: the rewrite engine owns that name — an alias to
+//  EqualityContext here made any TU including both headers ill-formed, ISSUES R15)
 
 }  // namespace algebra

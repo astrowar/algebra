@@ -1,0 +1,104 @@
+name: build-and-test
+
+# The engine's contract is "never crash, never claim from an aborted run".
+# That contract is only worth what the CI enforces, so this workflow is the
+# gate: warnings are errors (the hygiene class of bugs — ignored [[nodiscard]]
+# overflow guards, stale declarations, ODR collisions — shows up as a build
+# failure), on both supported compilers, and every section of the suite runs.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # Cheap, toolchain-free gates: the ownership patterns that caused real defects
+  # (a leaked Expr node per Pattern built, a default-constructible rational form
+  # whose empty state meant 1/1). See tests/check_ownership.sh.
+  hygiene:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ownership gates
+        run: sh tests/check_ownership.sh
+
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04]
+        cc: [gcc-13, clang-16]
+        build: [Release, Debug]
+    runs-on: ${{ matrix.os }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cc }}++
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ${{ matrix.cc }} cmake
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.build }}
+          -DALGEBRA_WERROR=ON
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  # The suite is small enough that a sanitizer pass is affordable, and it is the
+  # only way to catch the class of bugs this project keeps hitting: stack
+  # overflow on deep trees and unbounded allocation during expansion.
+  sanitizers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (ASan + UBSan)
+        run: >
+          cmake -S . -B build-san
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+          -DALGEBRA_WERROR=ON
+
+      - name: Build
+        run: cmake --build build-san -j"$(nproc)"
+
+      - name: Test
+        run: ctest --test-dir build-san --output-on-failure
+
+  # Static analysis over the whole library. Measured clean on 2026-10-23 with the
+  # repository .clang-tidy (the two excluded checks carry their reason in that
+  # file; the four narrowing findings were triaged by hand and annotated in
+  # place). If a newer clang-tidy reports a new finding, triage it — that is the
+  # point of the gate, so it is not marked continue-on-error.
+  static-analysis:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-16 clang-tidy-16 cmake
+
+      - name: Configure (compile database)
+        run: >
+          cmake -S . -B build-tidy
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: clang-tidy (library)
+        run: |
+          find src -name '*.cpp' -print0 | xargs -0 clang-tidy-16 -p build-tidy --quiet
+
+      - name: clang-tidy (tests)
+        run: |
+          find tests -name '*.cpp' -print0 | xargs -0 clang-tidy-16 -p build-tidy --quiet

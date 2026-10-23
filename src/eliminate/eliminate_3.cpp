@@ -39,7 +39,9 @@ auto eliminate_inner(
     for (auto& v : vars) {
         bool via = false;
         auto tmp = eliminate_one(std::move(eqs), v, &via);
-        eqs.swap(tmp);
+        // Reusing the moved-from vector as the destination of a swap is the
+        // intended pattern: `eqs` is fully repopulated here, not read.
+        eqs.swap(tmp);   // NOLINT(bugprone-use-after-move)
         // Check if the variable was actually eliminated
         for (auto& eq : eqs) {
             if (has_var(*eq, v))

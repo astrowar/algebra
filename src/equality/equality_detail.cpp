@@ -96,7 +96,7 @@ auto common_domain_conditions(const domain::DomainInfo& da,
     for (const auto& g : db.guards) add(g);
     const std::string note = (da.key() != db.key())
         ? "original domains differ; equality on common domain" : std::string{};
-    return {std::move(conds), std::move(note)};
+    return {std::move(conds), note};   // `note` is const: copied
 }
 
 auto has_apply(const Expr& e) -> bool {

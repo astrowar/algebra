@@ -14,7 +14,9 @@ namespace algebra {
 
 auto horner_form(UExpr e, std::string_view var)
     -> UExpr {
-    using NV = NumValue;
+    // Refusal, not a crash: the pass below recurses one frame per level, so a
+    // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
+    if (e->too_deep()) return e;
     using CoefficientMap = detail::polynomial::CoefficientMap;
     using Monomial = detail::polynomial::Monomial;
 
@@ -45,7 +47,8 @@ auto horner_form(UExpr e, std::string_view var)
             if (name == v) deg = static_cast<int>(d);
             else rest.emplace(name, d);
         }
-        detail::polynomial::add_term(by_deg[deg], rest, c);
+        if (!detail::polynomial::add_term(by_deg[deg], rest, c))
+            return expanded;   // coefficient overflow: leave the sum as it is
     }
 
     // Build nested: start from highest degree.

@@ -21,7 +21,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
         return v;
     };
     auto log_rule = [rule_log](const std::string& entry) {
-        if (rule_log) rule_log->push_back(std::move(entry));
+        if (rule_log) rule_log->push_back(entry);   // `entry` is const: no move to be had
     };
 
     std::function<void(UExpr&)> rec = [&](UExpr& n) {

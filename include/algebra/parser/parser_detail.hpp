@@ -15,10 +15,15 @@
 
 namespace algebra {
 
-struct Parser;
-
 namespace detail {
 namespace parser {
+
+// Forward declaration in the namespace that actually defines Parser. It used to
+// sit at `namespace algebra` scope, where it declared a *different* type with the
+// same name (algebra::Parser) and `parse_primary(Parser&)` was found only by
+// enclosing-namespace lookup — the R7/R15 mistake, now flagged by
+// bugprone-forward-declaration-namespace.
+struct Parser;
 
 // Parse one primary token (see the grammar in <algebra/parser.hpp>).
 [[nodiscard]] auto parse_primary(Parser& p) -> UExpr;

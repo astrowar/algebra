@@ -33,6 +33,7 @@
 // multiplication — so x(y+1) = x*(y+1). The variable set is an optional
 // argument to parse() (see default_variable_names).
 
+#include <algebra/core/limits.hpp>
 #include <algebra/expr/expr.hpp>
 
 #include <cctype>
@@ -65,10 +66,33 @@ struct Parser {
     std::string_view   s;
     std::size_t        pos = 0;
     std::set<std::string> variables;   // names treated as variables (not calls)
+    // Nesting guard. The parser is recursive-descent, so a pathological input
+    // such as "((((…))))" would run the stack out before the token stream ran
+    // out. Exceeding the depth is an input error, reported exactly like any
+    // other malformed input.
+    int depth = 0;
+    int max_depth = kMaxParseDepth;
 
     explicit Parser(std::string_view input,
-                    std::set<std::string> vars = default_variable_names())
-        : s{input}, variables{std::move(vars)} {}
+                    std::set<std::string> vars = default_variable_names(),
+                    int max_nesting = kMaxParseDepth)
+        : s{input}, variables{std::move(vars)}, max_depth{max_nesting} {}
+
+    // RAII recursion counter: one level per expr()/unary() descent.
+    struct DepthGuard {
+        explicit DepthGuard(Parser& pp) : p(pp) {
+            if (p.depth >= p.max_depth)
+                throw std::runtime_error{
+                    "parse: expression nesting exceeds depth limit ("
+                    + std::to_string(p.max_depth) + ") at position "
+                    + std::to_string(p.pos)};
+            ++p.depth;
+        }
+        ~DepthGuard() { --p.depth; }
+        DepthGuard(const DepthGuard&) = delete;
+        DepthGuard& operator=(const DepthGuard&) = delete;
+        Parser& p;
+    };
 
     [[nodiscard]] auto eof() const -> bool { return pos >= s.size(); }
     [[nodiscard]] auto peek() const -> char { return eof() ? '\0' : s[pos]; }
@@ -94,6 +118,7 @@ struct Parser {
 
     // Unary minus binds tighter than * / but looser than ^.
     auto unary() -> UExpr {
+        DepthGuard guard{*this};
         skip_space();
         if (peek() == '-') {
             ++pos;
@@ -126,6 +151,7 @@ struct Parser {
     }
 
     [[nodiscard]] auto expr() -> UExpr {
+        DepthGuard guard{*this};
         auto left = term();
         while (true) {
             skip_space();
@@ -147,7 +173,8 @@ struct Parser {
 // ── Public API ─────────────────────────────────────────────────────────────────
 
 [[nodiscard]] auto parse(std::string_view s,
-                         std::set<std::string> variables = default_variable_names())
+                         std::set<std::string> variables = default_variable_names(),
+                         int max_nesting = kMaxParseDepth)
     -> UExpr;
 
 } // namespace algebra

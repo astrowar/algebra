@@ -33,7 +33,9 @@ enum class BaseDomain { Integers, Rationals, Reals /*, Complex — reserved */ }
 // Closed constraint set — small enough for a sound consistency check with a
 // sign-region intersection; richer predicates go in `assumptions`.
 enum class Constraint {
-    Real, Integer,          // domain-of-value facts (no sign restriction)
+    // `RealValued`, not `Real`: the enumerator spelled `Real` shadowed the public
+    // `algebra::Real` alias sitting above it in the same namespace (-Wshadow).
+    RealValued, Integer,    // domain-of-value facts (no sign restriction)
     Positive, Negative, Zero,
     NonNegative, NonPositive, NonZero
 };
@@ -61,7 +63,7 @@ struct EqualityContext {
             case Constraint::NonNegative: return ZERO | POS;
             case Constraint::NonPositive: return ZERO | NEG;
             case Constraint::NonZero:     return NEG | POS;
-            case Constraint::Real:
+            case Constraint::RealValued:
             case Constraint::Integer:     return NEG | ZERO | POS;
         }
         return NEG | ZERO | POS;

@@ -87,8 +87,9 @@ auto divide_by_linear(CoefficientMap poly,
                       Rational r, const std::string& var)
     -> CoefficientMap {
     CoefficientMap divisor;
-    polynomial::add_term(divisor, Monomial{{var, 1}}, Rational{1});
-    polynomial::add_term(divisor, Monomial{}, -r);
+    if (!polynomial::add_term(divisor, Monomial{{var, 1}}, Rational{1}) ||
+        !polynomial::add_term(divisor, Monomial{}, -r))
+        return {};  // coefficient overflow: report "not a factor"
 
     auto [q, rem] = poly_ops::divide(poly, divisor);
     if (!rem.empty())
@@ -108,10 +109,11 @@ auto factor_univariate(CoefficientMap poly, const std::string& var)
         for (auto& r : roots) {
             auto q = divide_by_linear(rest, r, var);
             if (!q.empty()) {
-                FactorInfo fi;
                 CoefficientMap factor;
-                polynomial::add_term(factor, Monomial{{var, 1}}, Rational{1});
-                polynomial::add_term(factor, Monomial{}, -r);
+                if (!polynomial::add_term(factor, Monomial{{var, 1}}, Rational{1}) ||
+                    !polynomial::add_term(factor, Monomial{}, -r))
+                    break;   // overflow: stop factoring, `rest` stays unfactored
+                FactorInfo fi;
                 fi.poly = std::move(factor);
                 fi.multiplicity = 1;
                 fi.lead_coeff = Rational{1};

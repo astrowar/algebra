@@ -29,7 +29,7 @@ auto one(UExpr a) -> std::vector<UExpr> {
 }
 
 auto has_real_leaf(const Expr& e) -> bool {
-    if (e.op == E::Op::Number && e.num.kind == NumValue::Kind::Real) return true;
+    if (e.op == E::Op::Number && e.num.kind == NumValue::Kind::RealValue) return true;
     if (e.lhs && has_real_leaf(*e.lhs)) return true;
     if (e.rhs && has_real_leaf(*e.rhs)) return true;
     for (const auto& a : e.args) {

@@ -16,6 +16,10 @@ namespace expr {
 inline constexpr int prec_add = 0;
 inline constexpr int prec_mul = 1;
 inline constexpr int prec_pow = 2;
+// Unary minus binds tighter than */÷ but looser than ^: -x^2 is -(x^2), and a
+// Neg that stands as the base of a Pow must be parenthesized to survive a
+// print/parse round trip ((-2)^2 == 4, whereas -2^2 == -4).
+inline constexpr int prec_neg = 1;
 
 // Print with parenthesization relative to parent_prec (see Expr::print).
 void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int depth = 0, int max_depth = -1);
