@@ -32,8 +32,9 @@ auto is_number(const Expr& e, std::int64_t v) -> bool {
 }
 
 auto is_apply(const Expr& f, const char* name, const Expr** arg) -> bool {
-    if (f.op != Expr::Op::Apply || f.name != name || f.args.size() != 1) return false;
-    *arg = f.args[0].get();
+    auto a = detail::expr::as_apply(f, name);
+    if (!a) return false;
+    *arg = a;
     return true;
 }
 
@@ -67,9 +68,9 @@ auto reduce_tan_double(UExpr& n) -> bool {
     for (const E* f : numf) {
         if (is_number(*f, 1)) continue;
         if (is_number(*f, 2)) { if (two) return false; two = f; continue; }
-        if (f->op == E::Op::Apply && f->name == "tan" && f->args.size() == 1) {
+        if (const Expr* a = detail::expr::as_apply(*f, "tan")) {
             if (u) return false;
-            u = f->args[0].get();
+            u = a;
             continue;
         }
         return false;
@@ -84,11 +85,12 @@ auto reduce_tan_double(UExpr& n) -> bool {
         if (is_number(*f, 1)) { if (one) return false; one = f; continue; }
         if (f->op == E::Op::Pow && f->lhs && f->rhs) {
             const E* base = nullptr;
-            if (is_sq(*f, &base) && base->op == E::Op::Apply
-                && base->name == "tan" && base->args.size() == 1) {
-                if (v) return false;
-                v = base->args[0].get();
-                continue;
+            if (is_sq(*f, &base)) {
+                if (const E* a = detail::expr::as_apply(*base, "tan")) {
+                    if (v) return false;
+                    v = a;
+                    continue;
+                }
             }
         }
         return false;
@@ -113,11 +115,12 @@ auto reduce_pyth_den(UExpr& n) -> bool {
         if (is_number(*f, 1)) { if (one) return false; one = f; continue; }
         if (f->op == E::Op::Pow && f->lhs && f->rhs) {
             const E* base = nullptr;
-            if (is_sq(*f, &base) && base->op == E::Op::Apply
-                && base->name == "tan" && base->args.size() == 1) {
-                if (v) return false;
-                v = base->args[0].get();
-                continue;
+            if (is_sq(*f, &base)) {
+                if (const E* a = detail::expr::as_apply(*base, "tan")) {
+                    if (v) return false;
+                    v = a;
+                    continue;
+                }
             }
         }
         return false;
@@ -138,10 +141,8 @@ auto reduce_tan_cancel(UExpr& n) -> bool {
     const E* v = nullptr;
     for (const E* f : factors) {
         if (is_number(*f, 1)) continue;
-        if (f->op == E::Op::Apply && f->args.size() == 1) {
-            if (f->name == "tan") { if (u) return false; u = f->args[0].get(); continue; }
-            if (f->name == "cos") { if (v) return false; v = f->args[0].get(); continue; }
-        }
+        if (const E* a = detail::expr::as_apply(*f, "tan")) { if (u) return false; u = a; continue; }
+        if (const E* a = detail::expr::as_apply(*f, "cos")) { if (v) return false; v = a; continue; }
         return false;
     }
     if (!u || !v || !structurally_equal(*u, *v)) return false;

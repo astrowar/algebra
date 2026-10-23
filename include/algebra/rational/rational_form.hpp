@@ -80,7 +80,8 @@ private:
         : num(std::move(n)), den(std::move(d)) {}
 };
 
-[[nodiscard]] auto monomial_degree(const polynomial::Monomial& m) -> std::int64_t;
+// Total monomial degree lives with the map itself:
+// detail::polynomial::monomial_degree / max_total_degree.
 
 // Bounded: fits the resource limits of the rational tier.
 // `max_degree` is int64 because PolyLimits::degree is: a narrowing here would

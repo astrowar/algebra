@@ -30,14 +30,12 @@ auto degree_in(const Expr& node, std::string_view var) -> int {
             return dl + dr;
         }
         case E::Op::Pow:
-            if (node.lhs->op == E::Op::Variable && node.lhs->name == var
-                && node.rhs->op == E::Op::Number) {
-                auto k = node.rhs->num.as_int();
+            if (auto k = detail::expr::as_var_power(node, var)) {
                 // The exponent is an int64 and the degree index is an int: a
                 // value that does not fit is reported as not indexable (-1).
                 // Narrowing it silently made collect() treat x^4294967297 as
-                // degree 1.
-                if (!k || *k < 0 || *k > std::numeric_limits<int>::max()) return -1;
+                // degree 1 (ISSUES.md R24).
+                if (*k < 0 || *k > std::numeric_limits<int>::max()) return -1;
                 return static_cast<int>(*k);
             }
             return 0;

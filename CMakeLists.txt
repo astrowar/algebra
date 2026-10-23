@@ -72,6 +72,7 @@ add_library(algebra STATIC
     src/expr/expr_eval_1.cpp
     src/expr/expr_eval_2.cpp
     src/expr/expr_print.cpp
+    src/expr/expr_shape.cpp
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
     src/manipulation/apart_3.cpp
@@ -89,6 +90,7 @@ add_library(algebra STATIC
     src/manipulation/together.cpp
     src/matching/matching.cpp
     src/matching/matching_ac.cpp
+    src/numeric/numeric_detail.cpp
     src/parser/parser.cpp
     src/parser/parser_condition.cpp
     src/parser/parser_detail.cpp
@@ -140,6 +142,15 @@ add_executable(algebra_demo src/main.cpp)
 target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_demo PRIVATE algebra)
+
+# The differential harness used for the R24/R25/R26 refactor: one source, two
+# libraries (the pre-refactor one built from a worktree, the current one). CI
+# cannot link the pre-refactor library, but it can keep this file compiling — a
+# probe that no longer builds is a gate that silently stopped running.
+add_executable(algebra_diff_probe tools/diff_probe.cpp)
+target_include_directories(algebra_diff_probe PRIVATE include)
+target_compile_options(algebra_diff_probe PRIVATE ${ALGEBRA_WARNINGS})
+target_link_libraries(algebra_diff_probe PRIVATE algebra)
 
 enable_testing()
 

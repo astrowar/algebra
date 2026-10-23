@@ -19,8 +19,7 @@ namespace algebra {
 
 namespace detail {
 namespace canonicalize {
-// Value -> string, with full round-trip precision for floating point.
-[[nodiscard]] auto format_number(const NumValue& v) -> std::string;
+// The numeric part of a key comes from one place: detail::expr::num_key.
 
 // Injective structural key: two trees share a key iff they are structurally
 // equal. Gives commutative operands a total, deterministic order.

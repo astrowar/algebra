@@ -12,17 +12,11 @@
 
 namespace algebra::detail::rational {
 
-auto monomial_degree(const polynomial::Monomial& m) -> std::int64_t {
-    std::int64_t d = 0;
-    for (const auto& [name, deg] : m) d += deg;
-    return d;
-}
-
 auto map_within(const polynomial::CoefficientMap& m, int max_monomials,
                 std::int64_t max_degree) -> bool {
     if (static_cast<int>(m.size()) > max_monomials) return false;
     for (const auto& [mon, c] : m)
-        if (monomial_degree(mon) > max_degree) return false;
+        if (polynomial::monomial_degree(mon) > max_degree) return false;
     return true;
 }
 

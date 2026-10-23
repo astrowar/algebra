@@ -347,10 +347,10 @@ auto transform_pass(UExpr& n,
         }
 
         // 2.2 tan(u) / sin(u) -> 1 / cos(u) (SE-12)
-        if (n->lhs->op == E::Op::Apply && n->lhs->name == "tan" && n->lhs->args.size() == 1
-            && n->rhs->op == E::Op::Apply && n->rhs->name == "sin" && n->rhs->args.size() == 1
-            && args_match(*n->lhs->args[0], *n->rhs->args[0])) {
-            const auto& arg = *n->lhs->args[0];
+        if (const E* tan_u = detail::expr::as_apply(*n->lhs, "tan");
+            tan_u && detail::expr::as_apply(*n->rhs, "sin")
+            && args_match(*tan_u, *n->rhs->args[0])) {
+            const auto& arg = *tan_u;
             auto cos_u = E::apply("cos", one(arg.clone()));
             auto sin_u = E::apply("sin", one(arg.clone()));
             bool ok = (opts.domain_mode == SimplifyDomainMode::OnOriginalDomain) ||

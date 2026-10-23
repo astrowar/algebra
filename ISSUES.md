@@ -92,6 +92,8 @@ item below was reproduced on `HEAD` before being fixed; the regression tests are
 | `R22` | CI / toolchain | **ativo** | `format-check` and clang's `-Wshadow` are not blocking jobs yet |
 | `R23` | CI / toolchain | **resolvido** | the `static-analysis` job was green because clang-tidy parsed nothing |
 | `R24` | `simplify` | **resolvido** | powers were combined with `int` exponents: `simplify(x^2147483647*x)` → `x^-2147483648` |
+| `R25` | `solve` | **resolvido** | a term's degree was read as `int` and used to index a dense coefficient vector — `solve(x^2147483648)` segfaulted |
+| `R26` | `factor_terms` | **resolvido** | the coefficient GCD restarted whenever it reached 1: `factor_terms(3x²+5x+7)` pulled a factor out of a primitive polynomial |
 
 
 ### R1. Two different `struct ResourceUsage` in `namespace algebra` — **RESOLVED**
@@ -498,6 +500,116 @@ FAIL: DEF-08 simplify keeps an exponent past INT32_MAX exact — x^-2147483648
 FAIL: DEF-08 collect refuses to index an out-of-range exponent — x^2 + x^-2147483647
 ```
 
+**Residual (not a value defect, tracked in `TODO_DUPRICAO_E_HELPERS.md` §1):** the same
+shape still exists at `src/simplify/simplify_term.cpp:83`, where `degree_of` returns
+`static_cast<int>(*e)` with no range check. Effect measured is ordering only —
+`collect(x^2147483648*x + x^2, "x")` prints `x^2 + x^2147483649`, the largest-degree term
+sorted last. The fix belongs with the helper extraction, because the point is to stop
+writing that guard fifteen times.
+
+*Residual closed 2026-10-23 with the extraction:* `degree_of` (`simplify_term.cpp`) is
+`int64` and saturates, so an exponent past the ceiling orders correctly instead of wrapping;
+`collect`'s and `coefficient`'s readers take the shared `detail::expr::as_var_power` /
+`detail::polynomial::degree_of_var` readers rather than each writing the range test; and the
+public `exponent(e, var)` — which returns `int` — now reports `-1` for an exponent it cannot
+represent, the same "not indexable" sentinel `degree_in` uses. `DEF-08` grew to 9 checks to
+pin both. See also `R25` and `R26`, the two defects that the differential harness built for
+the extraction exposed.
+
+### R25. `solve` indexed a coefficient vector with a wrapped degree — **RESOLVED**
+
+**Files:** `src/solve/solve_detail_1.cpp`, `src/solve/solve_detail_2.cpp`, `include/algebra/solve/solve_detail.hpp`
+
+Found while building the differential harness for the duplication pass (`tools/diff_probe.cpp`):
+the pre-refactor binary died on the corpus entry `1073741824 * x^2147483648`, and `gdb` put it
+inside `detail::solve::polynomial_coefficients`. Nothing about the input was malformed —
+`parse` builds it, `simplify` and `expand` handle it, the tree is two nodes.
+
+`classify_term` read a term's exponent at the tree's width and stored it in a narrower field:
+
+```cpp
+struct TermInfo { UExpr coeff; int degree; };        // int, not int64
+...
+auto ni_int = ni->as_int();                          // int64, correct
+if (ni_int && *ni_int >= 2) { r.degree = static_cast<int>(*ni_int); }
+```
+
+`x^2147483648` therefore came back with `degree == INT_MIN`. The caller sized its dense
+coefficient vector from the maximum degree, which ignored the negative value, and then wrote
+to the index anyway:
+
+```cpp
+int max_deg = 0;
+for (auto& t : terms) max_deg = std::max(max_deg, t.degree);   // INT_MIN loses to 0
+coeffs.reserve(max_deg + 1);                                  // one entry
+for (auto& t : terms) coeffs[t.degree] = ...;                 // coeffs[INT_MIN] — SIGSEGV
+```
+
+`solve(x^2147483647, "x")` did the other half of the same mistake without a guard: a legal
+`int` degree, so `reserve(2147483648)` asks for ~17 GB of `unique_ptr`s. `solve` had no degree
+ceiling at all — the `kMaxArraySize`/`kMaxPolyDegree` guards that `R17` left in the elimination
+and interpolation paths never reached here.
+
+Fixed by reading the degree at the width the tree stores it (`TermInfo::degree` is `int64`, the
+three `static_cast<int>` are gone) and stating the ceiling once, where the vector is sized:
+
+```cpp
+inline constexpr std::int64_t kMaxSolveDegree = 4096;   // solve_detail.hpp
+...
+if (max_deg > kMaxSolveDegree)
+    throw std::runtime_error{"solve: polynomial degree above the coefficient-vector ceiling"};
+```
+
+The throw is the honest degrade path: `solve`'s own `catch (const std::runtime_error&)` turns it
+into `Unknown / "not polynomial"` — the same report it gives for a non-polynomial input, which
+is what "I will not build that vector" means here. Measured before/after: `x^5-1`, `x^101-1`
+and `x^4096` are unaffected (same status and method), `x^2147483647` and
+`1073741824 * x^2147483648` go from crash to `Unknown`.
+
+The gate: `DEF-09` (3 checks) — refuse past the ceiling, still solve inside it, and keep the
+ceiling reachable from a real input. Falsified by putting the narrowing add back
+(`r.degree = static_cast<int>(*ni_int)`): the suite stops with `1 - algebra_tests (SEGFAULT)`.
+
+### R26. `factor_terms` restarted its coefficient GCD and factored a primitive polynomial — **RESOLVED**
+
+**File:** `src/manipulation/factor_terms.cpp`
+
+The GCD of the coefficients was accumulated with a sentinel-in-the-loop test:
+
+```cpp
+Rational coeff_gcd{1};
+for (const auto& [mon, c] : m) {
+    if (c == Rational{0}) continue;
+    if (coeff_gcd == Rational{1}) { coeff_gcd = c; }      // "seed", but also "re-seed"
+    else { /* gcd */ }
+}
+```
+
+`coeff_gcd == 1` means two different things: "not seeded yet" and "the GCD is already 1, the
+fixed point". Once the running GCD reached 1 — which is the correct answer for any primitive
+polynomial — the next coefficient seen replaced it. With the map's ordering, `3x² + 5x + 7`
+seeded 3, hit `gcd(3,5) = 1`, then adopted nothing useful and pulled **3** out:
+
+```
+factor_terms(3x² + 5x + 7)  ->  3 * (x² + 5/3 x + 7/3)      ✗ rationals out of nothing
+factor_terms(6x² + 10x + 15) ->  same family (gcd is 1; the loop disagrees)
+```
+
+Nothing crashed and the result is still algebraically equal to the input — which is why no
+existing test noticed: the suite only had `6x²+9x`, where the GCD never reaches 1. A GCD is a
+lower bound over all the coefficients, never a re-read.
+
+Fixed with an explicit "seeded" flag (the first non-zero coefficient seeds it and keeps its
+sign, which is what lets a negative common factor be pulled out) and by routing the
+accumulation through `detail::numeric::rational_gcd` — the one rational GCD that refuses when
+the result would leave `int64`, previously private to `cancel`. `A04b` (2 checks) pins that a
+primitive polynomial comes back with no rational coefficient anywhere.
+
+Falsified by construction: reverting to the `coeff_gcd == 1` test turns `A04b` red on both
+cases, and the differential probe shows `factor_terms x = 3 * (x^2 + 5 / 3 * x + 7 / 3)` on the
+pre-refactor side and `3 * x^2 + 5x + 7` on the post-refactor side — the single behavioral
+difference over the whole corpus.
+
 ### The defensive gates (what a new commit has to pass now)
 
 Four generated/registered gates, each falsified on purpose to prove it fails when the
@@ -561,7 +673,7 @@ offending line; removing it returns it to `ok`.
 | A — one TU with **all** public headers | generated in `CMakeLists.txt`, target `algebra_api_gate` | ODR / redefinition (R1, R7, R15) | re-adding the alias → `error: conflicting declaration ‘using RewriteContext = …’`, build fails |
 | B — one TU per documented header | same target; exemptions in `tests/api_isolation.allow.txt` | include-order dependence (5 exemptions, each with a reason) | a new header using an undeclared type → build fails |
 | C — value-preservation property (`VP`) | `tests/expression_value_preservation_tests.cpp` | transforms that change values (R10, R12, R14) | re-adding the `Neg` default bug → **28 failing checks** |
-| D — contract tables (`DEF-01..08`, 211 checks) | `tests/expression_defensive_tests.cpp` | missing depth refusal, exceptions on degenerate input, dishonest extraction, broken print round trip (R13 and R21), allocator churn, positional ceilings, wrapped exponent arithmetic (R24) | deleting `simplify`'s `too_deep()` guard → DEF-01 fails and the binary aborts; printing rationals glued again → 7 `DEF-04` failures |
+| D — contract tables (`DEF-01..09`, 214 checks) | `tests/expression_defensive_tests.cpp` | missing depth refusal, exceptions on degenerate input, dishonest extraction, broken print round trip (R13 and R21), allocator churn, positional ceilings, wrapped exponent arithmetic (R24), a wrapped degree indexing an allocation (R25) | deleting `simplify`'s `too_deep()` guard → DEF-01 fails and the binary aborts; printing rationals glued again → 7 `DEF-04` failures; `r.degree = static_cast<int>(*ni_int)` back in `classify_term` → `algebra_tests (SEGFAULT)` |
 | E — static analysis (`clang-tidy`) | `.clang-tidy`, CI job `static-analysis` | the bugprone families the compiler cannot see | after the gate was made non-vacuous (R23): 3 real narrowings, 1 use-after-move, 11 no-op `std::move`s; a `clang-diagnostic-error` must be treated as a gate failure, not as silence |
 | F — ownership patterns (`sh tests/check_ownership.sh`) | `tests/check_ownership.sh`, CI job `hygiene` | R2's `std::move(*p.release())`, raw `new`/`delete`, a defaulted `RationalForm()` | adding a file with `*p = std::move(*p.release())` → gate fails on that line |
 

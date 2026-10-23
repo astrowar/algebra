@@ -58,8 +58,18 @@ namespace solve {
 // Handles Mul operands in any order (simplify may reorder them).
 struct TermInfo {
     UExpr coeff;
-    int      degree = 0;
+    // int64, the width the tree stores exponents at. This field indexes the
+    // dense coefficient vector built below; read as an `int` it wrapped (an
+    // exponent of 2^31 came back negative) and the vector was indexed out of
+    // range — a segfault reachable from solve(x^2147483648).
+    std::int64_t degree = 0;
 };
+
+// Ceiling on the degree solve() will accept, stated once. solve() represents a
+// polynomial as a dense coefficient vector [c_0 .. c_n], so its ceiling is a
+// memory bound rather than a mathematical one; above it the input is refused
+// (reported as "not polynomial") instead of allocated.
+inline constexpr std::int64_t kMaxSolveDegree = 4096;
 
 [[nodiscard]] auto classify_term(const Expr& term, std::string_view var)
     -> std::optional<TermInfo>;

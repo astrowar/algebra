@@ -4,7 +4,11 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/factor_terms.hpp>
 
+#include <algebra/numeric/numeric_detail.hpp>
+#include <algebra/polynomial/polynomial_detail.hpp>
+
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <string_view>
 
@@ -24,36 +28,32 @@ auto factor_terms(UExpr e, std::string_view var)
 
     const std::string v{var};
 
-    // 1. GCD of all coefficients.
-    Rational coeff_gcd{1};
+    // 1. GCD of all coefficients, through the one int-safe rational GCD
+    //    (detail::numeric::rational_gcd — it refuses rather than wrapping).
+    //    The first non-zero coefficient seeds the GCD and keeps its sign, which
+    //    is what lets a negative common factor be pulled out. The loop used to
+    //    re-seed whenever the running GCD reached 1, so gcd(3,5,7) came back as
+    //    whichever coefficient the map order put last, and a factor of that size
+    //    was pulled out of a primitive polynomial (3x² + 5x + 7 → 3·(x² + 5/3·x
+    //    + 7/3)). A GCD is a lower bound over all coefficients, never a re-read.
+    Rational coeff_gcd{0};
+    bool seeded = false;
     for (const auto& [mon, c] : m) {
         if (c == Rational{0}) continue;
-        if (coeff_gcd == Rational{1}) {
-            coeff_gcd = c;
-        } else {
-            // Rational GCD: gcd(n1,n2) / lcm(d1,d2)
-            auto gcd_int = [](std::int64_t a, std::int64_t b) -> std::int64_t {
-                if (a < 0) a = -a;
-                if (b < 0) b = -b;
-                while (b != 0) { auto t = b; b = a % b; a = t; }
-                return a;
-            };
-            auto n1 = coeff_gcd.numerator(), n2 = c.numerator();
-            auto d1 = coeff_gcd.denominator(), d2 = c.denominator();
-            auto gn = gcd_int(n1, n2);
-            auto ld = (d1 == 0 || d2 == 0) ? 0 : d1 / gcd_int(d1, d2) * d2;
-            if (ld == 0) ld = 1;
-            coeff_gcd = Rational{gn, ld};
-        }
+        coeff_gcd = seeded ? detail::numeric::rational_gcd(coeff_gcd, c) : c;
+        seeded = true;
     }
+    if (!seeded) return expanded;   // no non-zero coefficient to factor
 
-    // 2. Minimum exponent of `var` across all monomials.
-    int min_deg = 0;
+    // 2. Minimum exponent of `var` across all monomials, read at int64 width:
+    //    the value indexes nothing, it becomes a tree exponent and a shift of the
+    //    map, so narrowing it to `int` would wrap an exponent that the tree can
+    //    hold (see R24).
+    std::int64_t min_deg = 0;
     bool first = true;
     for (const auto& [mon, c] : m) {
         (void)c;
-        auto it = mon.find(v);
-        int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
+        const std::int64_t deg = detail::polynomial::degree_of_var(mon, v);
         if (first) { min_deg = deg; first = false; }
         else min_deg = std::min(min_deg, deg);
     }

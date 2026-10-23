@@ -107,6 +107,39 @@ instead of exhausting memory.
   degree bucket; `collect` then leaves the sum alone.
 - `combine_mul_terms` refuses the power merge when the int64 exponent sum
   overflows, leaving `x^9223372036854775807 * x` as a product.
+- `detail::solve::polynomial_coefficients` refuses a degree past
+  `detail::solve::kMaxSolveDegree` (4096) instead of sizing a dense coefficient
+  vector from it; `solve` reports the same `Unknown / "not polynomial"` it uses
+  for a non-polynomial input (`R25`: a degree read as `int` indexed that vector
+  out of range and segfaulted on `solve(x^2147483648)`).
+- `detail::polynomial::pow_map` has no degree ceiling of its own — `mul_map`
+  already refuses what it cannot represent, and a second number in front of it
+  would be a second ceiling to drift.
+
+### Shared internal readers — one place per shape
+
+The manipulation layer asks the same questions of an `Expr` over and over — *is this
+`number^n`, is this `var^n`, is this `f(x)`, what is this coefficient map's degree?* — and
+hand-written answers to those questions are separate chances to read the same field at two
+different widths. They now exist once, in `detail::` headers that no umbrella re-exports:
+
+| Helper | Header | Answers | Callers |
+|---|---|---|---|
+| `expr::as_int_power` | `expr/expr_shape.hpp` | `Pow(number, number)` → `optional<int64_t>` | `to_polynomial_form`, `simplify_term`, `apart_1`, `eliminate_resultant`, `rational_tier` |
+| `expr::as_var_power` | `expr/expr_shape.hpp` | `Pow(Var, number)` → `optional<VarPower{var, exponent}>`; single-variable overload → `optional<int64_t>` | `collect`, `coefficient`, `expand`, `parts`, `horner_form`, `factor_terms`, `simplify_term`, `apart_2/3`, `eliminate_1`, `equality_poly_tier` |
+| `expr::as_apply` | `expr/expr_shape.hpp` | unary `Apply(name, arg)` → `const Expr*` (name matched or ignored) | `trig_reduce_1`, `elementary_trig`, `simplify_elementary` — it recognizes the *shape*; whether e.g. `tan(sin(x))` is usable stays the caller's decision |
+| `expr::num_key` | `expr/expr_print.hpp` | one exact round-trip key for a `NumValue` — key form, never display form | `canonicalize_detail` (structural keys), `simplify_term` (like-term keys), `apart_2` |
+| `numeric::gcd_exact`, `numeric::rational_gcd` | `numeric/numeric_detail.hpp` | GCDs that **refuse** instead of wrapping (`nullopt`, and `Rational{1}` = "found nothing common") | `cancel` (`simplify_fractions`), `factor_terms`; the public `Rational::gcd` stays `constexpr` and cannot use them |
+| `polynomial::degree_of_var`, `monomial_degree`, `max_total_degree`, `degree_in_var` | `polynomial/polynomial_detail.hpp` | degrees at `int64` width | `simplify_term`, `factor_terms`, `apart_2/3`, `rational_form` |
+| `polynomial::pow_map` | `polynomial/polynomial_detail.hpp` | `map^k` through `mul_map` | `apart_3` (the hand-written repeated-`mul_map` loops are gone) |
+
+Two rules the set encodes:
+
+- **A shape reader reports the width the tree stores.** Exponents are `int64` in the AST, so a
+  reader hands back `int64`; whoever needs an `int` — an array index, a vector size, a printed
+  degree — owns the ceiling and refuses past it. Where that ceiling was missing (`R24` in
+  `simplify`, `R25` in `solve`) the narrowing itself was the defect.
+- **A ceiling belongs next to the allocation it bounds**, not repeated at each caller.
 
 ### Invariants the types enforce
 
@@ -202,6 +235,11 @@ rules and L5 vocabulary); user code includes umbrellas
   static `algebra` library. CMake lists those `.cpp` files under their subfolder
   paths (e.g. `src/domain/domain.cpp`). Adding or renaming headers needs no build
   changes.
+- **Internal helpers live in the domain subfolder and are not re-exported.**
+  `expr/expr_shape.hpp`, `numeric/numeric_detail.hpp` and
+  `polynomial/polynomial_detail.hpp` are `detail::` headers included by the
+  modules that need them; the umbrella headers stay the public surface, so a
+  shared reader cannot become an API by accident.
 
 ## Subsystems
 

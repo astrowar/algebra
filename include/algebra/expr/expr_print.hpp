@@ -5,6 +5,7 @@
 // is complete.
 #include <algebra/expr/expr_core.hpp>
 
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -23,6 +24,16 @@ inline constexpr int prec_neg = 1;
 
 // Print with parenthesization relative to parent_prec (see Expr::print).
 void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int depth = 0, int max_depth = -1);
+
+// The key form of a numeric leaf: full round-trip precision for a Real, exact
+// digits for Int/Rational. Two NumValues share a num_key iff they are the same
+// number, which is what makes it safe to feed term ordering (simplify's like-term
+// keys) and structural keys (canonicalize's sort_key) from one function. There
+// used to be two byte-identical copies of this body under two names; independent
+// oracles of "same number" drift silently, and a drift moves terms or combines
+// terms that are not equal. Not the *display* form — print_num renders a
+// Rational as `p / q` so a printed tree reparses; a key never has to.
+[[nodiscard]] auto num_key(const NumValue& v) -> std::string;
 
 }  // namespace expr
 }  // namespace detail

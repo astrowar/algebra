@@ -736,7 +736,18 @@ configuration — the older `assert()`-based checks were compiled out of Release
     library-wide work ceilings, non-throwing division refusals, parser depth limit,
     iterative `Expr` lifetime (`~Expr`, `clone`, `free_variables`, `depth`), zero build
     warnings + `-Werror` + CI with ASan/UBSan (which found a real leak in `Pattern`
-    construction), an `install` rule, `.clang-format`, and the ODR collision between two
-    different `ResourceUsage` structs. Still open: iterative `simplify`/`canonicalize`/
-    `expand`/`derivative`, the remaining `throw` sites (`derivative`, `solve_system`),
-    `-Wshadow`, doc references to retired spec files.
+    construction), an `install` rule, `.clang-format`, GCC `-Wshadow`, `clang-tidy` as a
+    blocking job, and the ODR collision between two different `ResourceUsage` structs.
+    Still open: iterative `simplify`/`canonicalize`/`expand`/`derivative`, the remaining
+    `throw` sites (`derivative`, `solve_system`), Clang's stricter `-Wshadow`, a pinned
+    `clang-format` version, doc references to retired spec files.
+  - `TODO_DUPRICAO_E_HELPERS.md` — measured duplication: code that reimplements an
+    existing helper, and the fifteen hand-written copies of the exponent/degree guard
+    that the R24 defect lived in. Lots 1–2 landed (2026-10-23): the shared shape and
+    degree readers (`detail::expr::as_int_power` / `as_var_power` / `as_apply`,
+    `detail::polynomial::degree_of_var` / `pow_map`), one numeric key (`num_key`), one
+    refusing GCD (`detail::numeric::rational_gcd`). Extracting them exposed two more
+    defects — `R25` (a degree read as `int` indexed `solve`'s coefficient vector out of
+    range: `solve(x^2147483648)` segfaulted) and `R26` (`factor_terms` re-seeded its
+    coefficient GCD and factored primitive polynomials) — both gated (`DEF-09`, `A04b`)
+    and kept honest by the differential harness `tools/diff_probe.cpp`.

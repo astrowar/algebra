@@ -4,11 +4,23 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/coefficient.hpp>
 
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
 
 namespace algebra {
+namespace {
+
+// A degree the public int-returning readers can hand back. An exponent that does
+// not fit an `int` is reported as -1 ("no usable degree") instead of narrowed —
+// the same sentinel detail::collect::degree_in uses (ISSUES.md R24).
+auto degree_for_index(std::int64_t d) -> int {
+    if (d > static_cast<std::int64_t>(std::numeric_limits<int>::max())) return -1;
+    return static_cast<int>(d);
+}
+
+}  // namespace
 
 auto is_polynomial(const Expr& e) -> bool {
     detail::polynomial::CoefficientMap m;
@@ -34,54 +46,46 @@ auto coefficient_list(const Expr& e, std::string_view var)
     if (!detail::polynomial::try_to_polynomial(e, m))
         return {};
     const std::string v{var};
-    // Find max degree in `var`.
-    int max_deg = 0;
     for (const auto& [mon, c] : m) {
         (void)c;
-        auto it = mon.find(v);
-        if (it != mon.end())
-            max_deg = std::max(max_deg, static_cast<int>(it->second));
         // If the monomial involves other variables, it's not univariate.
         for (const auto& [name, d] : mon)
             if (name != v)
                 return {};
     }
-    std::vector<NumValue> result(max_deg + 1, NumValue{std::int64_t{0}});
-    for (const auto& [mon, c] : m) {
-        auto it = mon.find(v);
-        int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
-        result[deg] = NumValue{c};
-    }
+    // The list is indexed by degree, so this is where an int64 degree has to
+    // stop being an index. Under the ceiling try_to_polynomial applies here
+    // (kDefaultMaxPolyDegree) the guard cannot trigger; it is here so raising
+    // that ceiling elsewhere cannot turn a huge exponent into a huge allocation.
+    const auto max_deg = detail::polynomial::degree_in_var(m, var);
+    if (max_deg > kDefaultMaxPolyDegree) return {};
+
+    std::vector<NumValue> result(static_cast<std::size_t>(max_deg) + 1,
+                                 NumValue{std::int64_t{0}});
+    for (const auto& [mon, c] : m)
+        result[static_cast<std::size_t>(detail::polynomial::degree_of_var(mon, var))]
+            = NumValue{c};
     return result;
 }
 auto exponent(const Expr& e, std::string_view var) -> int {
     using E = Expr;
     detail::polynomial::CoefficientMap m;
-    if (detail::polynomial::try_to_polynomial(e, m)) {
-        int max_e = 0;
-        for (const auto& [mon, c] : m) {
-            auto it = mon.find(std::string(var));
-            if (it != mon.end() && it->second > max_e) {
-                max_e = static_cast<int>(it->second);
-            }
-        }
-        return max_e;
-    }
+    if (detail::polynomial::try_to_polynomial(e, m))
+        return degree_for_index(detail::polynomial::degree_in_var(m, var));
 
-    int max_e = 0;
+    std::int64_t max_e = 0;
     auto rec = [&](auto&& self, const Expr& n) -> void {
         if (n.op == E::Op::Variable && n.name == var) {
-            max_e = std::max(max_e, 1);
-        } else if (n.op == E::Op::Pow && n.lhs->op == E::Op::Variable && n.lhs->name == var && n.rhs->op == E::Op::Number) {
-            auto p = n.rhs->num.as_int();
-            if (p) max_e = std::max(max_e, static_cast<int>(*p));
+            if (max_e < 1) max_e = 1;
+        } else if (auto p = detail::expr::as_var_power(n, var)) {
+            if (*p > max_e) max_e = *p;
         }
         if (n.lhs) self(self, *n.lhs);
         if (n.rhs) self(self, *n.rhs);
         for (auto& a : n.args) if (a) self(self, *a);
     };
     rec(rec, e);
-    return max_e;
+    return degree_for_index(max_e);
 }
 
 }  // namespace algebra

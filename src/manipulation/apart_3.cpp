@@ -107,7 +107,9 @@ auto apart(UExpr e) -> UExpr {
     int total_degree = 0;
     for (const auto& f : factors) {
         int d = detail::apart::factor_degree(f.poly, var);
-        if (d < 1) d = 1;
+        if (d < 1) d = 1;   // a constant factor, or a degree past the int ceiling:
+                            // one unknown for it, and the remainder guard below
+                            // refuses if that undercounts
         total_unknowns += static_cast<int>(f.multiplicity) * d;
         total_degree += static_cast<int>(f.multiplicity) * d;
     }
@@ -136,12 +138,12 @@ auto apart(UExpr e) -> UExpr {
 
     // deg(remainder) < deg(den) = total_degree after the split above; anything
     // else means the factors do not multiply back to den, in which case the
-    // system would be built on a lie.
+    // system would be built on a lie. The comparison is done in int64: the
+    // exponent in the map is int64, and narrowing it to the row index is what
+    // this loop exists to reject.
     for (const auto& [mon, c] : rem) {
         (void)c;
-        auto it = mon.find(var);
-        int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
-        if (deg >= num_eqs)
+        if (detail::polynomial::degree_of_var(mon, var) >= num_eqs)
             return as_fraction(rem, rf.den, whole);
     }
 
@@ -149,32 +151,27 @@ auto apart(UExpr e) -> UExpr {
     std::vector<std::vector<Rational>> A(num_eqs, std::vector<Rational>(n_unknowns, Rational{0}));
     std::vector<Rational> b(num_eqs, Rational{0});
     for (const auto& [mon, c] : rem) {
-        auto it = mon.find(var);
-        int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
-        b[deg] = c;
+        // Safe index: the refusal loop above rejected every degree >= num_eqs.
+        const auto deg = detail::polynomial::degree_of_var(mon, var);
+        b[static_cast<std::size_t>(deg)] = c;
     }
 
     for (int ui = 0; ui < n_unknowns; ++ui) {
         const auto& ur = unknowns[ui];
         const auto& f = factors[ur.factor_idx];
 
-        CoefficientMap fp = f.poly;
-        for (std::int64_t i = 1; i < ur.power; ++i) {
-            auto prod = detail::polynomial::mul_map(fp, f.poly);
-            if (prod) fp = std::move(*prod);
-            else return as_fraction(rem, rf.den, whole);   // coefficient overflow
-        }
+        auto fp = detail::polynomial::pow_map(f.poly, ur.power);
+        if (!fp) return as_fraction(rem, rf.den, whole);   // coefficient overflow
 
-        auto [qp, qrem] = divide(rf.den, fp);
+        auto [qp, qrem] = divide(rf.den, *fp);
         if (!qrem.empty())
             return as_fraction(rem, rf.den, whole);   // not actually a factor
 
         for (const auto& [mon, c] : qp) {
-            auto it = mon.find(var);
-            int deg_qp = (it != mon.end()) ? static_cast<int>(it->second) : 0;
-            int target = deg_qp + ur.coeff_deg;
+            const auto deg_qp = detail::polynomial::degree_of_var(mon, var);
+            const std::int64_t target = deg_qp + ur.coeff_deg;
             if (target < num_eqs)
-                A[target][ui] += c;
+                A[static_cast<std::size_t>(target)][ui] += c;
         }
     }
 
@@ -193,14 +190,10 @@ auto apart(UExpr e) -> UExpr {
         if (!add_term(num_poly, Monomial{{var, ur.coeff_deg}}, (*x)[ui]))
             return as_fraction(rem, rf.den, whole);   // overflow: report by refusing
 
-        CoefficientMap fp = f.poly;
-        for (std::int64_t i = 1; i < ur.power; ++i) {
-            auto prod = detail::polynomial::mul_map(fp, f.poly);
-            if (prod) fp = std::move(*prod);
-            else return as_fraction(rem, rf.den, whole);
-        }
+        auto fp = detail::polynomial::pow_map(f.poly, ur.power);
+        if (!fp) return as_fraction(rem, rf.den, whole);
 
-        auto term = Expr::div(from_polynomial(num_poly), from_polynomial(fp));
+        auto term = Expr::div(from_polynomial(num_poly), from_polynomial(*fp));
         result = result ? Expr::add(std::move(result), std::move(term)) : std::move(term);
     }
 

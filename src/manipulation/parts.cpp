@@ -1,5 +1,8 @@
 // ── Definitions for <algebra/manipulation/parts.hpp> (compiled once) ────────
 #include <algebra/manipulation/parts.hpp>
+
+#include <cstdint>
+#include <limits>
 #include <stdexcept>
 
 namespace algebra {
@@ -9,10 +12,7 @@ auto numerator(const Expr& e) -> UExpr {
     if (e.op == E::Op::Div) {
         return numerator(*e.lhs);
     }
-    if (e.op == E::Op::Pow && e.rhs->op == E::Op::Number) {
-        auto p = e.rhs->num.as_int();
-        if (p && *p < 0) return E::number_int(1);
-    }
+    if (auto p = detail::expr::as_int_power(e); p && *p < 0) return E::number_int(1);
     if (e.op == E::Op::Mul) {
         auto l = numerator(*e.lhs);
         auto r = numerator(*e.rhs);
@@ -38,12 +38,12 @@ auto denominator(const Expr& e) -> UExpr {
         }
         return E::mul(std::move(l_den), e.rhs->clone());
     }
-    if (e.op == E::Op::Pow && e.rhs->op == E::Op::Number) {
-        auto p = e.rhs->num.as_int();
-        if (p && *p < 0) {
-            if (*p == -1) return e.lhs->clone();
-            return E::pow(e.lhs->clone(), E::number_int(-*p));
-        }
+    if (auto p = detail::expr::as_int_power(e); p && *p < 0) {
+        // x^INT64_MIN has no positive exponent to move down: negating it would
+        // overflow. The whole node is the denominator, which is also the answer.
+        if (*p == std::numeric_limits<std::int64_t>::min()) return e.clone();
+        if (*p == -1) return e.lhs->clone();
+        return E::pow(e.lhs->clone(), E::number_int(-*p));
     }
     if (e.op == E::Op::Mul) {
         auto l = denominator(*e.lhs);

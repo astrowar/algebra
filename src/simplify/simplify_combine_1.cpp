@@ -56,18 +56,16 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
             }
             return;
         }
-        if (t.op == E::Op::Pow && t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
-            auto p = t.rhs->num.as_int();
-            if (p) {
-                auto it = var_powers.find(t.lhs->name);
-                if (it != var_powers.end()) {
-                    it->second = add(it->second, *p);
-                    did_combine = true;
-                } else {
-                    var_powers[t.lhs->name] = *p;
-                }
-                return;
+        if (auto vp = detail::expr::as_var_power(t)) {
+            const std::string base{vp->var};
+            auto it = var_powers.find(base);
+            if (it != var_powers.end()) {
+                it->second = add(it->second, vp->exponent);
+                did_combine = true;
+            } else {
+                var_powers[base] = vp->exponent;
             }
+            return;
         }
         other_factors.push_back(t.clone());
     };

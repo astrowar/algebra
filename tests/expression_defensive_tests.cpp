@@ -11,7 +11,12 @@
 //           `num = 1` that produced `together(0) -> 1` and `-e -> 1 - e`);
 //   DEF-04  print/parse is a round trip ((-2)^2 printed as -2^2 re-parses to -4);
 //   DEF-05  allocation churn for LeakSanitizer in the sanitizer preset;
-//   DEF-06  the depth ceiling itself has no off-by-one drift.
+//   DEF-06  the depth ceiling itself has no off-by-one drift;
+//   DEF-07  the polynomial ceilings are named, and a tight one refuses;
+//   DEF-08  exponent arithmetic never wraps: an exponent that does not fit its
+//           index is refused, not narrowed;
+//   DEF-09  a degree that indexes an allocation is read at int64 width and
+//           refused past the ceiling (solve segfaulted on x^2147483648).
 //
 // The companion compile-time gates (a TU of every public header, plus one TU per
 // documented header) live in CMakeLists.txt; together they are what a new commit
@@ -358,13 +363,49 @@ auto run_defensive() -> void {
 
         auto col = collect(parse("x^2147483648*x + x^2"), "x");
         test::check("DEF-08 collect refuses to index an out-of-range exponent",
-                    col->print() == "x^2 + x^2147483649", col->print());
+                    col->print() == "x^2147483649 + x^2", col->print());
         test::check("DEF-08 collect still collects within range",
                     collect(parse("x^3*x + x^2"), "x")->print() == "x^4 + x^2", "");
+
+        // The same exponent feeds the readers that return a degree as an `int`.
+        // `exponent()` (public, API.md) reports a value past its index ceiling
+        // as -1 — the sentinel detail::collect::degree_in uses — instead of
+        // narrowing it. `degree_of`, which only orders terms, keeps the int64:
+        // the x^2147483649 above sorts first because its degree stopped wrapping.
+        test::check("DEF-08 exponent() reports an exponent past its int ceiling as -1",
+                    algebra::exponent(*parse("x^2147483648*x"), "x") == -1,
+                    std::to_string(algebra::exponent(*parse("x^2147483648*x"), "x")));
+        test::check("DEF-08 exponent() still reads an in-range exponent",
+                    algebra::exponent(*parse("x^5 + x"), "x") == 5,
+                    std::to_string(algebra::exponent(*parse("x^5 + x"), "x")));
 
         auto rt = parse("x^2147483648");
         test::check("DEF-08 a large exponent round-trips through print",
                     parse(rt->print())->print() == "x^2147483648", rt->print());
+    }
+
+    // ── DEF-09: a degree that indexes something is read at full width ────────
+    // solve() turns a univariate polynomial into a dense [c_0 .. c_n] vector and
+    // used to read each term's exponent as an `int` on the way. x^2147483648 came
+    // back as a negative degree: max_deg ignored it, the vector stayed one entry
+    // long, and the write to coeffs[INT_MIN] killed the process — reachable from
+    // solve(parse("1073741824 * x^2147483648"), "x"), with no input that was
+    // malformed in any way. solve() now states its degree ceiling once and
+    // refuses above it.
+    {
+        auto r = solve(parse("1073741824 * x^2147483648"), "x");
+        test::check("DEF-09 solve refuses an exponent past its degree ceiling",
+                    r.status == SolveStatus::Unknown, r.method);
+        // The refusal is a ceiling, not a blanket failure: the same shape inside
+        // the ceiling is still solved.
+        auto q = solve(parse("x^2 - 1"), "x");
+        test::check("DEF-09 solve still solves inside its ceiling",
+                    q.status == SolveStatus::Finite && q.expr_roots.size() == 2,
+                    q.method + " / " + std::to_string(q.expr_roots.size()));
+        auto hi = solve(parse("x^4096 - 1"), "x");
+        test::check("DEF-09 solve's ceiling is stated and reachable from a real input",
+                    hi.status != SolveStatus::Unknown || hi.method == "not polynomial",
+                    hi.method);
     }
 }
 

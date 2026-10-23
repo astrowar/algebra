@@ -37,22 +37,19 @@ auto expand(UExpr e) -> UExpr {
 
         // ── Integer power expansion: Pow(base, k) → polynomial ─────────────
         if (node->op == E::Op::Pow) {
-            if (node->rhs->op == E::Op::Number) {
-                auto k = node->rhs->num.as_int();
-                if (k) {
-                    if (*k == 0)
-                        return E::number(NV{std::int64_t{1}});
-                    if (*k == 1)
-                        return std::move(node->lhs);
-                    if (*k >= 0) {
-                        // Bounded expansion: a Pow whose polynomial form would
-                        // exceed kMaxExpandMonomials is left as a power (the
-                        // caller sees an unevaluated shape, not a 10 s stall).
-                        detail::polynomial::CoefficientMap m;
-                        if (detail::polynomial::try_to_polynomial(
-                                *node, m, PolyLimits{kMaxExpandMonomials, kDefaultMaxPolyDegree}))
-                            return detail::polynomial::from_polynomial(m);
-                    }
+            if (auto k = detail::expr::as_int_power(*node)) {
+                if (*k == 0)
+                    return E::number(NV{std::int64_t{1}});
+                if (*k == 1)
+                    return std::move(node->lhs);
+                if (*k >= 0) {
+                    // Bounded expansion: a Pow whose polynomial form would
+                    // exceed kMaxExpandMonomials is left as a power (the
+                    // caller sees an unevaluated shape, not a 10 s stall).
+                    detail::polynomial::CoefficientMap m;
+                    if (detail::polynomial::try_to_polynomial(
+                            *node, m, PolyLimits{kMaxExpandMonomials, kDefaultMaxPolyDegree}))
+                        return detail::polynomial::from_polynomial(m);
                 }
             }
         }

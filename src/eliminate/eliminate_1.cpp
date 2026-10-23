@@ -50,11 +50,10 @@ auto is_linear_in(const Expr& e, std::string_view var) -> bool {
         return false;
     }
     if (e.op == Expr::Op::Pow) {
-        if (e.lhs->is_var(var)) {
-            auto ex = e.rhs->num.as_int();
-            return ex && *ex <= 1;
-        }
-        return false;
+        // Pow(var, k) with an integral k is linear when k <= 1; a symbolic
+        // exponent (x^y) is not a power of `var` the isolator can use.
+        auto ex = detail::expr::as_var_power(e, var);
+        return ex && *ex <= 1;
     }
     if (e.op == Expr::Op::Div)
         return !has_var(*e.rhs, var) && is_linear_in(*e.lhs, var);

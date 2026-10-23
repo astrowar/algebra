@@ -36,11 +36,12 @@ struct Term {
 // ── Term analysis ─────────────────────────────────────────────────────────────
 
 // Degree of a single term (Number → 0, Variable → 1, Pow → exponent,
-// Mul → sum of operand degrees).
-int degree_of(const Expr& t);
-
-// Render a number as a string (full precision for floating point).
-std::string to_key_str(const NumValue& v);
+// Mul → sum of operand degrees). int64: the exponent in the tree is int64, and
+// keeping it in an `int` here wrapped x^2147483649 into a negative degree, which
+// sorted the largest term last (the R24 shape — see ISSUES.md R24 and
+// <algebra/expr/expr_shape.hpp>). Saturates rather than wraps: this value orders
+// terms, it is never an index.
+std::int64_t degree_of(const Expr& t);
 
 // Canonical key for like-term matching (sorted var:power pairs).
 // "x:1|y:2" for x * y^2. The empty string means "pure number" — ONLY

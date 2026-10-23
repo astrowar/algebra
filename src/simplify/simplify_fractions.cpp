@@ -3,6 +3,7 @@
 // from the simplify driver (src/simplify.cpp). Compiled once, not per TU.
 #include <algebra/simplify/simplify_combine.hpp>
 
+#include <algebra/numeric/numeric_detail.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 
 #include <algorithm>
@@ -36,14 +37,11 @@ bool extract_monomial(const Expr& t, Rational& coeff,
             vars.emplace(t.name, 1);
             return true;
         case E::Op::Pow:
-            if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
-                auto e = t.rhs->num.as_int();
-                if (e && *e >= 0) {
-                    coeff = Rational{1};
-                    vars.clear();
-                    if (*e > 0) vars.emplace(t.lhs->name, *e);
-                    return true;
-                }
+            if (auto vp = detail::expr::as_var_power(t); vp && vp->exponent >= 0) {
+                coeff = Rational{1};
+                vars.clear();
+                if (vp->exponent > 0) vars.emplace(std::string(vp->var), vp->exponent);
+                return true;
             }
             return false;
         case E::Op::Neg: {
@@ -68,30 +66,9 @@ bool extract_monomial(const Expr& t, Rational& coeff,
     }
 }
 
-// GCD of two exact rationals (possibly signed), 128-bit guarded:
-// gcd(p1/q1, p2/q2) = gcd(p1*q2, p2*q1) / (q1*q2).
-// Returns 1 when the result would leave int64 (the caller then cancels
-// nothing rather than guess).
-auto gcd_of_two(const Rational& a, const Rational& b) -> Rational {
-    const __int128 na = a.numerator();
-    const __int128 da = a.denominator();
-    const __int128 nb = b.numerator();
-    const __int128 db = b.denominator();
-    __int128 x = na * db;
-    if (x < 0) x = -x;
-    __int128 y = nb * da;
-    if (y < 0) y = -y;
-    while (y) {
-        const __int128 t = y;
-        y = x % y;
-        x = t;
-    }
-    const __int128 d = da * db;
-    if (x > std::numeric_limits<std::int64_t>::max()
-        || d > std::numeric_limits<std::int64_t>::max())
-        return Rational{1};
-    return Rational{static_cast<std::int64_t>(x), static_cast<std::int64_t>(d)};
-}
+// GCD of two exact rationals lives in <algebra/numeric_detail.hpp>
+// (detail::numeric::rational_gcd): it is the one that refuses when the result
+// would leave int64, and `cancel` is not the only path that needs it.
 
 // Rebuild c * v1^e1 * v2^e2 * ... as an Expr tree (empty result -> Number(1)).
 auto build_term(const Rational& c, const std::map<std::string, std::int64_t>& vars)
@@ -148,7 +125,7 @@ std::optional<UExpr> cancel_division_factors(const Expr& div) {
         it = (it->second == 0) ? vd.erase(it) : std::next(it);
 
     // 2) Scalar part: divide out the common rational gcd (2x/(2y) -> x/y).
-    const Rational g = gcd_of_two(cn, cd);
+    const Rational g = detail::numeric::rational_gcd(cn, cd);
     const bool scalars_changed = (g != Rational{1});
     if (scalars_changed) {
         cn = cn / g;

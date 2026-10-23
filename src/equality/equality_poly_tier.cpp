@@ -63,13 +63,7 @@ auto try_polynomial_tier(EqualityResult& r, const Expr& a,
     if (pa == pb) {
         r.status = EqualityStatus::Equal;
         r.method = ProofMethod::Polynomial;
-        std::int64_t degree = 0;
-        for (const auto& [mon, c] : pa) {
-            (void)c;
-            std::int64_t deg = 0;
-            for (const auto& [sym, exp] : mon) deg += exp;
-            if (deg > degree) degree = deg;
-        }
+        std::int64_t degree = polynomial::max_total_degree(pa);
         r.explanation.summary = "identical exact polynomials ("
             + std::to_string(pa.size()) + " monomials, total degree "
             + std::to_string(degree) + ")";

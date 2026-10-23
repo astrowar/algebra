@@ -35,7 +35,8 @@ auto solve(UExpr expr, std::string_view var)
 
     try {
         auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
-        int degree = static_cast<int>(coeffs.size()) - 1;
+        // coeffs.size() is bounded by detail::solve::kMaxSolveDegree + 1.
+        const std::size_t degree = coeffs.size() - 1;
 
         if (degree == 0) {
             SolveResult r;

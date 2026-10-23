@@ -57,6 +57,19 @@ auto run_formula() -> void {
                 && s.find("2x + 3") != std::string::npos;
         test::check("A04 factor_terms(6x^2+9x)", ok, s);
     }
+    // A04b: a primitive polynomial keeps no numeric factor. The coefficient GCD
+    // used to restart from the next coefficient whenever the running GCD reached
+    // 1, so gcd(3,5,7) came back as whichever coefficient the map order put last
+    // and factor_terms pulled that number out of a polynomial with nothing
+    // common: 3x² + 5x + 7 → 3 * (x² + 5/3 x + 7/3). A GCD is a lower bound over
+    // all the coefficients, never a re-read.
+    for (const char* prim : {"3*x^2 + 5*x + 7", "6*x^2 + 10*x + 15"}) {
+        auto r = factor_terms(parse(prim), "x");
+        auto s = r->print();
+        const std::string label =
+            std::string("A04b factor_terms leaves a primitive polynomial alone: ") + prim;
+        test::check(label.c_str(), s.find('/') == std::string::npos, s);
+    }
     // A05: 1/x+1/y together → (x+y)/(x*y) [equivalent-on-original-domain]
     {
         auto e = parse("1/x + 1/y");

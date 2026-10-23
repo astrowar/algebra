@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <vector>
@@ -59,13 +60,11 @@ auto factor_degree(const CoefficientMap& f, const std::string& var)
     // monomial, so "first positive" reported x^2+x+1 as degree 1, which made the
     // partial-fraction system too small and therefore singular — `apart` refused
     // 1/(x^3-1) even though it factors over Q.
-    int best = 0;
-    for (const auto& [mon, c] : f) {
-        (void)c;
-        auto it = mon.find(var);
-        if (it != mon.end() && it->second > best)
-            best = static_cast<int>(it->second);
-    }
-    return best;
+    //
+    // The degree is int64 in the map and an `int` here: a value past the index
+    // ceiling comes back as -1 ("not a usable degree") instead of narrowing.
+    const auto d = detail::polynomial::degree_in_var(f, var);
+    if (d > static_cast<std::int64_t>(std::numeric_limits<int>::max())) return -1;
+    return static_cast<int>(d);
 }
 }  // namespace algebra::detail::apart

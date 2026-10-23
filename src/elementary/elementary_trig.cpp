@@ -242,9 +242,8 @@ auto tan_cos_cancel(UExpr& n,
     const V* tv = nullptr;
     const V* cv = nullptr;
     for (const V& v : vis) {
-        if (v.node->op != E::Op::Apply || v.node->args.size() != 1) continue;
-        if (v.node->name == "tan") { if (tv) return false; tv = &v; continue; }
-        if (v.node->name == "cos") { if (cv) return false; cv = &v; continue; }
+        if (detail::expr::as_apply(*v.node, "tan")) { if (tv) return false; tv = &v; continue; }
+        if (detail::expr::as_apply(*v.node, "cos")) { if (cv) return false; cv = &v; continue; }
     }
     if (!tv || !cv) return false;
     const E* tu = tv->node->args[0].get();
@@ -344,9 +343,9 @@ auto tan_double_angle(UExpr& n,
             if (f->num == NumValue{std::int64_t{2}}) { has_two = true; continue; }
             return false;
         }
-        if (f->op == E::Op::Apply && f->name == "tan" && f->args.size() == 1) {
+        if (const E* a = detail::expr::as_apply(*f, "tan")) {
             if (u) return false;
-            u = f->args[0].get();
+            u = a;
             continue;
         }
         return false;

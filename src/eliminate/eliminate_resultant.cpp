@@ -73,8 +73,7 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
             return true;
         }
         if (n.op == E::Op::Pow) {
-            auto ni = n.rhs->op == E::Op::Number ? n.rhs->num.as_int()
-                                                  : std::optional<std::int64_t>{};
+            auto ni = detail::expr::as_int_power(n);
             if (!ni || *ni < 1) return false;
             if (n.lhs->is_var(var)) {
                 // var^n: the power is the variable part — the coefficient

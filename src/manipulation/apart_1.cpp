@@ -17,19 +17,17 @@ auto rational_roots(const CoefficientMap& poly,
     -> std::vector<Rational> {
     // Extract coefficient vector [a_0, ..., a_n] (univariate check).
     std::vector<Rational> coeffs;
-    int max_deg = 0;
     for (const auto& [mon, c] : poly) {
         (void)c;
         if (mon.size() > 1) return {};  // multivariate
-        auto it = mon.find(var);
-        if (it != mon.end()) max_deg = std::max(max_deg, static_cast<int>(it->second));
     }
-    coeffs.resize(max_deg + 1, Rational{0});
-    for (const auto& [mon, c] : poly) {
-        auto it = mon.find(var);
-        int deg = (it != mon.end()) ? static_cast<int>(it->second) : 0;
-        coeffs[deg] = c;
-    }
+    // The coefficient vector is indexed by degree, so the int64 degree gets its
+    // ceiling decided here, next to the resize it guards.
+    const std::int64_t max_deg = detail::polynomial::degree_in_var(poly, var);
+    if (max_deg > kDefaultMaxPolyDegree) return {};
+    coeffs.resize(static_cast<std::size_t>(max_deg) + 1, Rational{0});
+    for (const auto& [mon, c] : poly)
+        coeffs[static_cast<std::size_t>(detail::polynomial::degree_of_var(mon, var))] = c;
     if (coeffs.empty() || coeffs.back() == Rational{0})
         return {};
 

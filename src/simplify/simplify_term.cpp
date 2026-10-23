@@ -4,6 +4,8 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify_term.hpp>
 
+#include <algebra/polynomial/polynomial_detail.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -71,31 +73,32 @@ auto sqrt_extract(const NumValue& v) -> std::optional<UExpr> {
     return E::mul(E::number(NV{c}), E::apply("sqrt", std::move(a)));
 }
 
-int degree_of(const Expr& t) {
+std::int64_t degree_of(const Expr& t) {
     using E = Expr;
     switch (t.op) {
         case E::Op::Number:   return 0;
         case E::Op::Variable: return 1;
         case E::Op::Neg:      return degree_of(*t.lhs);
         case E::Op::Pow: {
-            if (t.rhs->op == E::Op::Number) {
-                auto e = t.rhs->num.as_int();
-                if (e) return static_cast<int>(*e);
-            }
+            // The exponent as the int64 the tree stores; a non-integral
+            // exponent (x^(1/2)) is not a degree. It used to come back through
+            // static_cast<int>, which wrapped x^2147483649 into a negative
+            // degree and sorted the largest term last (R24 shape).
+            if (auto e = detail::expr::as_int_power(t)) return *e;
             return 0;
         }
-        case E::Op::Mul:
-            return degree_of(*t.lhs) + degree_of(*t.rhs);
+        case E::Op::Mul: {
+            const auto dl = degree_of(*t.lhs);
+            const auto dr = degree_of(*t.rhs);
+            // Saturates instead of wrapping: this value orders terms, it is
+            // never an index, so a ceiling is the honest refusal here.
+            if (!detail::polynomial::fits_add(dl, dr))
+                return dr > 0 ? std::numeric_limits<std::int64_t>::max()
+                              : std::numeric_limits<std::int64_t>::min();
+            return dl + dr;
+        }
         default: return 0;
     }
-}
-
-std::string to_key_str(const NumValue& v) {
-    std::ostringstream os;
-    if (v.is_real())
-        os.precision(std::numeric_limits<double>::max_digits10);
-    os << v;
-    return os.str();
 }
 
 std::string term_key(const Expr& t) {
@@ -110,7 +113,7 @@ std::string term_key(const Expr& t) {
         }
         case E::Op::Pow:
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number)
-                return t.lhs->name + ":" + to_key_str(t.rhs->num);
+                return t.lhs->name + ":" + detail::expr::num_key(t.rhs->num);
             break;  // non-variable base → structural key below
         case E::Op::Mul: {
             // A numeric factor contributes no key of its own.
@@ -154,7 +157,7 @@ std::string term_key(const Expr& t) {
 std::string skey(const Expr& t) {
     using E = Expr;
     switch (t.op) {
-        case E::Op::Number:   return "n" + to_key_str(t.num);
+        case E::Op::Number:   return "n" + detail::expr::num_key(t.num);
         case E::Op::Variable: return t.name;
         case E::Op::Neg:      return "-(" + skey(*t.lhs) + ")";
         case E::Op::Add:

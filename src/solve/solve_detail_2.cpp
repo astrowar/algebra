@@ -51,15 +51,25 @@ auto polynomial_coefficients(UExpr expr,
         return result;
     }
 
-    int max_deg = 0;
+    std::int64_t max_deg = 0;
     for (auto& t : terms) max_deg = std::max(max_deg, t.degree);
 
+    // The one place solve's degree ceiling is stated. Without it the vector
+    // below is sized by an exponent the caller never agreed to pay for — and
+    // before TermInfo::degree was int64, a wrapped degree indexed it out of
+    // range. Refusing is honest: solve reports "not polynomial".
+    if (max_deg > kMaxSolveDegree)
+        throw std::runtime_error{"solve: polynomial degree above the coefficient-vector ceiling"};
+
     std::vector<UExpr> coeffs;
-    coeffs.reserve(max_deg + 1);
-    for (int i = 0; i <= max_deg; ++i)
+    coeffs.reserve(static_cast<std::size_t>(max_deg) + 1);
+    for (std::int64_t i = 0; i <= max_deg; ++i)
         coeffs.push_back(Expr::number_int(0));
     for (auto& t : terms) {
-        coeffs[t.degree] = algebra::simplify(Expr::add(std::move(coeffs[t.degree]), std::move(t.coeff)));
+        // classify_term only accepts degrees in [0, kMaxSolveDegree] (checked
+        // above), so this index is in range.
+        const auto idx = static_cast<std::size_t>(t.degree);
+        coeffs[idx] = algebra::simplify(Expr::add(std::move(coeffs[idx]), std::move(t.coeff)));
     }
 
     // Trim leading zeros

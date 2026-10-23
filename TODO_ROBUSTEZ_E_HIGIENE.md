@@ -219,6 +219,13 @@ asserções somadas não tinham visto nenhum dos quatro defeitos de valor.
 - [ ] **Transformações recursivas ainda são recursivas** (`simplify`, `expand`,
   `canonicalize`, `together`, `derivative`, fatoração/cancelamento): hoje a defesa é recusar
   acima de `kMaxTransformDepth`; suportar profundidade real pede worklists explícitas.
+- [ ] **Duplicação e helpers internos** (`TODO_DUPRICAO_E_HELPERS.md`, medido 2026-10-23):
+  quinze sítios escrevendo o próprio guard de expoente/grau (a forma onde o R24 morava —
+  sobrou uma cópia com o defeito em `simplify_term.cpp:83`), duas implementações byte a byte
+  iguais da chave de texto de um `NumValue` (`canonicalize_detail.cpp:16` e
+  `simplify_term.cpp:93`), três mdc de racional, três gates "exact tiers" com a mesma string
+  de diagnóstico visível ao usuário. Saldo estimado: ~140 linhas a menos e a classe do R24
+  fechada por construção. Lote 1 = `as_var_power` + `degree_of_var`/`monomial_degree`.
 - [ ] **Auditoria dos `throw std::runtime_error`** (44 sítios em `src/`): separar erro de
   entrada (parser) de recusa matemática (deve ser status reportado, como já feito em
   `polynomial_divide`, `factor`, `cancel_checked`, `full_simplify`).

@@ -8,10 +8,19 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/expr/expr_print.hpp>
 
+#include <limits>
 #include <sstream>
 #include <string>
 
 namespace algebra::detail::expr {
+
+auto num_key(const NumValue& v) -> std::string {
+    std::ostringstream os;
+    if (v.is_real())
+        os.precision(std::numeric_limits<double>::max_digits10);
+    os << v;
+    return os.str();
+}
 
 // A Rational leaf is not an atom: `x^1/2` reparses as (x^1)/2 and `1/2^x` as
 // 1/(2^x), so printing the value `1/2` glued together loses the tree (same

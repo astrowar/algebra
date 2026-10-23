@@ -10,8 +10,41 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace algebra::detail::polynomial {
+
+auto degree_of_var(const Monomial& m, std::string_view var) -> std::int64_t {
+    for (const auto& [name, exp] : m)
+        if (name == var) return exp;
+    return 0;
+}
+
+auto monomial_degree(const Monomial& m) -> std::int64_t {
+    std::int64_t d = 0;
+    for (const auto& [name, exp] : m) d += exp;
+    return d;
+}
+
+auto max_total_degree(const CoefficientMap& m) -> std::int64_t {
+    std::int64_t best = 0;
+    for (const auto& [mon, c] : m) {
+        (void)c;
+        const auto d = monomial_degree(mon);
+        if (d > best) best = d;
+    }
+    return best;
+}
+
+auto degree_in_var(const CoefficientMap& m, std::string_view var) -> std::int64_t {
+    std::int64_t best = 0;
+    for (const auto& [mon, c] : m) {
+        (void)c;
+        const auto d = degree_of_var(mon, var);
+        if (d > best) best = d;
+    }
+    return best;
+}
 
 auto fits_mul(std::int64_t a, std::int64_t b) -> bool {
     if (a == 0 || b == 0) return true;
@@ -96,6 +129,19 @@ auto mul_map(const CoefficientMap& a, const CoefficientMap& b)
             if (!c) return std::nullopt;
             if (!add_term(out, mon, *c)) return std::nullopt;
         }
+    return out;
+}
+
+auto pow_map(const CoefficientMap& base, std::int64_t k)
+    -> std::optional<CoefficientMap> {
+    if (k < 0) return std::nullopt;      // negative multiplicity: not a power of a map
+    CoefficientMap out;
+    if (!add_term(out, Monomial{}, Rational{1})) return std::nullopt;  // 1
+    for (std::int64_t i = 0; i < k; ++i) {
+        auto next = mul_map(out, base);
+        if (!next) return std::nullopt;   // coefficients or exponents out of range
+        out = std::move(*next);
+    }
     return out;
 }
 

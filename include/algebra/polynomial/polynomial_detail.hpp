@@ -19,6 +19,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace algebra {
 namespace detail {
@@ -29,6 +30,30 @@ using Monomial = std::map<std::string, std::int64_t>;
 // Exact coefficient map: monomial → coefficient. Zero slots are never
 // stored, so an empty map is the zero polynomial.
 using CoefficientMap = std::map<Monomial, Rational>;
+
+// ── Degree readers ───────────────────────────────────────────────────────────
+// Exponents are int64, so every degree the map reports is int64. Callers that
+// index an array by degree decide their own ceiling and refuse above it —
+// narrowing a degree into `int` is what made `collect` treat x^4294967297 as
+// degree 1 (ISSUES.md R24), and four separate walkers used to recompute these
+// sums by hand.
+
+// Exponent of `var` in the monomial (0 when it does not mention `var`).
+[[nodiscard]] auto degree_of_var(const Monomial& m, std::string_view var)
+    -> std::int64_t;
+
+// Total degree of the monomial: the sum of its exponents.
+[[nodiscard]] auto monomial_degree(const Monomial& m) -> std::int64_t;
+
+// Largest total degree in the map (0 for the zero polynomial).
+[[nodiscard]] auto max_total_degree(const CoefficientMap& m) -> std::int64_t;
+
+// Degree of the polynomial in one variable: the largest exponent of `var` over
+// its monomials (0 for the zero polynomial). NOT the first one found — a map is
+// sorted by monomial, so "first positive" reported x^2+x+1 as degree 1 and made
+// the partial-fraction system singular.
+[[nodiscard]] auto degree_in_var(const CoefficientMap& m, std::string_view var)
+    -> std::int64_t;
 
 // ── Overflow-checked coefficient arithmetic ───────────────────────────────────
 // Rational multiplies raw int64 factors; the guards below ensure the factors
@@ -61,6 +86,17 @@ using CoefficientMap = std::map<Monomial, Rational>;
     -> std::optional<CoefficientMap>;
 
 [[nodiscard]] auto mul_map(const CoefficientMap& a, const CoefficientMap& b)
+    -> std::optional<CoefficientMap>;
+
+// m^k for k ≥ 0, by repeated mul_map. Coefficients stay exact: an intermediate
+// product that would overflow int64 gives nullopt, so the caller refuses instead
+// of rebuilding from a truncated map (this used to be hand-written at both of
+// `apart`'s sites, with an arbitrary 2^31-1 ceiling on the exponent). k == 0 is
+// the constant 1; the zero map to a positive power is the zero map (empty).
+// The exponent is int64 and has no ceiling of its own — it is a factor
+// multiplicity, and the map (which mul_map guards) runs out of range long before
+// a legitimate k does.
+[[nodiscard]] auto pow_map(const CoefficientMap& base, std::int64_t k)
     -> std::optional<CoefficientMap>;
 
 // t^i for integer-valued t; nullopt when intermediates would overflow.

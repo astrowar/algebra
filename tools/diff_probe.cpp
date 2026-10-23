@@ -1,0 +1,190 @@
+// Differential probe for the duplication/internal-helper refactor (TODO_DUPRICAO):
+// one corpus of expressions through every API the touched paths lead to, printed
+// verbatim. Build against the pre-refactor and post-refactor libraries, run both,
+// diff. Behavior that changes by design is listed in the refactor's issue entry
+// (ISSUES.md R24/R25); everything else in the diff is an unintended change.
+//
+//   g++ -std=c++20 -I<inc> tools/diff_probe.cpp -o probe -L<build> -lalgebra
+#include <algebra/algebra.hpp>
+
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+const std::vector<std::string> corpus = {
+    "x^2 + 2x + 1",
+    "(x+1)^2 - (x-1)^2",
+    "1/x + 1/y",
+    "(x^2 - 1)/(x^2 - 3x + 2)",
+    "1/(x^2-1)",
+    "1/((x+1)^3*(x-1))",
+    "(3*x+5)/(x^2+4*x+3)",
+    "x/(x+1)^2",
+    "1/(x+1)^40",
+    "(2x)/(2y)",
+    "6*x^2 + 9*x",
+    "3*x^2 + 5*x + 7",
+    "6*x^2 + 10*x + 15",
+    "-4*x - 6",
+    "9*x^2 + 15*x",
+    "x^3 + x^2 + x",
+    "sin(x)^2 + cos(x)^2",
+    "2*tan(x)/(1+tan(x)^2)",
+    "1/(1+tan(x)^2)",
+    "tan(x)*cos(x)",
+    "2*sin(x)*cos(x)",
+    "sin(3x)/sin(x) - 4cos(x)^2 + 1",
+    "sin(x)/cos(x)",
+    "tan(x)/sin(x)",
+    "sqrt(x^2)",
+    "abs(-3)",
+    "x^2 * x^3",
+    "(x^2)^3",
+    "x^0 + x^1",
+    "(a+b)*(a-b)/(a^2-b^2)",
+    // These two crash the pre-refactor library (a wrapped degree indexes solve's
+    // coefficient vector out of range — ISSUES.md R25), so the pre-refactor run
+    // skips them and the comparison stays complete; the post-refactor run covers
+    // them.
+#ifndef PROBE_LEGACY
+    "1073741824 * x^2147483648",
+    "x^2147483647 * x",
+#endif
+    "1/2 + 1/3",
+    "0.1 + 0.2",
+    "(1/2)x^2 + (3/4)x",
+    "(x^2+1)/(x^2+1)",
+    "log(exp(x))",
+    "exp(log(x))",
+    "2^10",
+    "(-8)^(1/3)",
+    "x + y + z",
+    "x*y*z/(x*z)",
+    "(x^2+2x+1)/(x+1)",
+    "1/(x*(x+1)*(x+2))",
+    "x^4 - 1",
+    "(x^2+x+1)/(x^2-1)",
+    "(x+y)^3",
+    "1/(x^3+1)",
+    "(x^5 - 1)/(x - 1)",
+    "x^2*y + x*y^2 + x*y",
+    "(x^2 y + x y^2)/(x y)",
+};
+
+auto line(const char* tag, const algebra::UExpr& e) -> void {
+    std::cout << tag << " = " << (e ? e->print() : std::string("<null>")) << "\n";
+}
+
+auto parse_map(const char* s) -> std::optional<algebra::detail::polynomial::CoefficientMap> {
+    algebra::detail::polynomial::CoefficientMap m;
+    auto e = algebra::parse(s);
+    if (!e || !algebra::detail::polynomial::try_to_polynomial(*e, m)) return std::nullopt;
+    return m;
+}
+
+}  // namespace
+
+int main() {
+    using namespace algebra;
+
+    for (const auto& s : corpus) {
+        std::cout << "\n### " << s << "\n";
+        UExpr p = parse(s);
+        if (!p) { std::cout << "  parse failed\n"; continue; }
+        std::cout << "  print: " << p->print() << "\n";
+        line("  simplify", simplify(p->clone()));
+        line("  full_simplify", full_simplify(p->clone()).value);
+        line("  expand", expand(p->clone()));
+        line("  canonicalize", canonicalize(p->clone()));
+        line("  together", together(p->clone()));
+        line("  apart", apart(p->clone()));
+        line("  trig_reduce", trig_reduce(p->clone()));
+        line("  trig_expand", trig_expand(p->clone()));
+        line("  derivative", derivative(p->clone(), "x"));
+        line("  numerator", numerator(*p));
+        line("  denominator", denominator(*p));
+        line("  part(0)", part(*p, 0));
+        line("  horner_form", horner_form(p->clone(), "x"));
+        line("  collect x", collect(p->clone(), "x"));
+        line("  collect y", collect(p->clone(), "y"));
+        line("  factor_terms x", factor_terms(p->clone(), "x"));
+        auto fr = factor(p->clone());
+        std::cout << "  factor[" << fr.method << "] = " << fr.factored->print()
+                  << " changed=" << fr.changed << "\n";
+        auto cr = cancel_checked(p->clone());
+        std::cout << "  cancel[" << cr.method << "] = "
+                  << (cr.value ? cr.value->print() : std::string("<null>"))
+                  << " changed=" << cr.changed;
+        for (const auto& g : cr.guards) std::cout << " guard=" << static_cast<int>(g.kind);
+        std::cout << "\n";
+        auto rf = refine(p->clone(), "x > 0 && y > 0");
+        std::cout << "  refine = " << rf.value->print() << " changed=" << rf.changed << "\n";
+        if (auto c = coefficient(*p, "x", 2)) std::cout << "  coefficient(x,2) = " << *c;
+        else std::cout << "  coefficient(x,2) = <absent>";
+        std::cout << "  exponent(x) = " << exponent(*p, "x") << "\n";
+        detail::polynomial::CoefficientMap m;
+        if (detail::polynomial::try_to_polynomial(*p, m)) {
+            std::cout << "  poly map: ";
+            for (const auto& [mon, c] : m) {
+                std::cout << "{";
+                for (const auto& [n, e] : mon) std::cout << n << "^" << e << " ";
+                std::cout << "}*(" << c.numerator() << "/" << c.denominator() << ") ";
+            }
+            line("  from_polynomial", detail::polynomial::from_polynomial(m));
+            // Helpers the refactor introduced; skipped when probing the
+            // pre-refactor library (compile with -DPROBE_LEGACY there).
+#ifndef PROBE_LEGACY
+            for (const auto v : {"x", "y"})
+                std::cout << "  degree_in_var(" << v << ") = "
+                          << detail::polynomial::degree_in_var(m, v)
+                          << " max_total_degree = "
+                          << detail::polynomial::max_total_degree(m) << "\n";
+#endif
+            auto sq = detail::polynomial::mul_map(m, m);
+            std::cout << "  mul_map: "
+                      << (sq ? detail::polynomial::from_polynomial(*sq)->print()
+                             : std::string("<refused>")) << "\n";
+#ifndef PROBE_LEGACY
+            auto p3 = detail::polynomial::pow_map(m, 3);
+            std::cout << "  pow_map(3): "
+                      << (p3 ? detail::polynomial::from_polynomial(*p3)->print()
+                             : std::string("<refused>")) << "\n";
+#endif
+        } else {
+            std::cout << "  poly map: <not a polynomial>\n";
+        }
+        auto sl = solve(p->clone(), "x");
+        std::cout << "  solve x: status=" << static_cast<int>(sl.status)
+                  << " method=" << sl.method << " :";
+        for (const auto& e : sl.expr_roots) std::cout << " " << e->print();
+        for (const auto& r : sl.roots) std::cout << " " << r;
+        std::cout << "\n  equals(0): status="
+                  << static_cast<int>(equals(*p, *parse("0")).status) << "\n";
+    }
+
+    for (const char* sys : {"x+y-2 == 0 && x-y == 0", "x^2+y^2-1 == 0 && x+y == 0",
+                            "x+y-1 == 0 && x+y-2 == 0", "x^2+y-1 == 0 && y^2+x-1 == 0"}) {
+        auto r = eliminate(parse_condition(sys), {"x"});
+        std::cout << "\n### eliminate(" << sys << ") complete=" << r.complete
+                  << " : " << (r.condition ? r.condition->print() : std::string("<none>"))
+                  << "\n";
+    }
+    line("add_map/sub_map",
+         detail::polynomial::from_polynomial(
+             *detail::polynomial::sub_map(
+                 *detail::polynomial::mul_map(
+                     *parse_map("x^2-1"), *parse_map("x+1")),
+                 *parse_map("x"))));
+    // The free constructors: an int64 exponent enters the tree at its own width
+    // (2^31 is past the int ceiling the old readers used).
+    line("x^2147483648 (built, not parsed)",
+         Expr::pow(Expr::variable("x"),
+                   Expr::number(NumValue{std::int64_t{2147483648}})));
+    line("Expr::number(3/4)", Expr::number(Rational{3, 4}));
+    line("Expr::neg/div/mul", Expr::mul(Expr::neg(Expr::variable("a")),
+                                        Expr::div(Expr::variable("b"),
+                                                  Expr::number(NumValue{2}))));
+    return 0;
+}

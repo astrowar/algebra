@@ -37,13 +37,13 @@ tests. All 47 real test files are wired into `CMakeLists.txt`.
 | `expression_canonicalize_tests.cpp` | run_canonicalize | CA/CAN/DOM/PROP | ~28 | |
 | `expression_systems_tests.cpp` | run_systems | S-01..S-29 | 29 | |
 | `expression_trig_tests.cpp` | run_trig | TR-01..TR-10 | 16 | |
-| `expression_formula_tests.cpp` | run_formula | A/S/T/P/D (27) | 27 | matches 27-row CSV |
+| `expression_formula_tests.cpp` | run_formula | A/S/T/P/D (27) | 29 | matches 27-row CSV; A04b (R26) added 2026-10-23 |
 | `expression_simplify_100_tests.cpp` | run_simplify_100 | EX01-01..EX10-10 | 100 | 47/100 pass (2026-10-14) |
 | `expression_match_200_tests.cpp` | run_match_200_p0 | PM-001..PM-100 | 100 | see MATCHING_CATALOG B–F |
 | `expression_match_stress_50_tests.cpp` | run_match_stress_50 | S01–S50 | 50 | see MATCHING_CATALOG G–K |
 | `expression_robustness_tests.cpp` | run_robustness | ROB-01..08 | 50 | new 2026-10-22 |
 | `expression_value_preservation_tests.cpp` | run_value_preservation | VP, AP | 18 | property gate; AP pins the R14 fix (2026-10-23) |
-| `expression_defensive_tests.cpp` | run_defensive | DEF-01..08 | 211 | new 2026-10-22; DEF-07 (PolyLimits) e DEF-04 (R21) added 2026-10-23; DEF-08 (R24) added 2026-10-23 |
+| `expression_defensive_tests.cpp` | run_defensive | DEF-01..09 | 214 | new 2026-10-22; DEF-07 (PolyLimits) e DEF-04 (R21) added 2026-10-23; DEF-08 (R24) and DEF-09 (R25) added 2026-10-23 |
 
 ### 1b. `algebra_equality_tests` — equality engine (22 files)
 
@@ -75,7 +75,7 @@ tests. All 47 real test files are wired into `CMakeLists.txt`.
 (+ `equality_adversarial.hpp` for the Phase 6 adversarial `Query`/verify
 helpers). Not counted as tests.
 
-**Grand total (measured 2026-10-23):** **885 reported assertions** — `algebra_tests` prints 505,
+**Grand total (measured 2026-10-23):** **892 reported assertions** — `algebra_tests` prints 512,
 `algebra_equality_tests` prints 380 — grouped under the IDs in the table above. The
 per-file numbers count IDs/rounds, so they sum lower than the emitted lines.
 (pattern-matching alone = 180 of them).
@@ -245,7 +245,8 @@ solution-cap, **S-29** `!x==3` → x≠3.
 
 *(A01-A08, S01-S05, T01-T05, P01-P05, D01-D04 = 27, matching the 27-row CSV.)*
 **Algebra A01-A08:** expand, expand, factor, factor_terms, together,
-apart, cancel_checked (guard), horner_form.
+apart, cancel_checked (guard), horner_form. A04b (2 checks, R26): a
+primitive polynomial keeps no rational coefficient after factor_terms.
 **Simplify S01-S05:** like-terms, sin^2+cos^2, refine(abs, x>0),
 refine(sqrt(x^2), x≥0), x/x.
 **Trig T01-T05:** trig_expand(sin(x+y)), trig_reduce(2sin cos),

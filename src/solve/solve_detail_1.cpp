@@ -54,7 +54,7 @@ auto classify_term(const Expr& term, std::string_view var)
                     if (ni_int && *ni_int >= 2) {
                         TermInfo r;
                         r.coeff = negated ? Expr::neg(Expr::number_int(1)) : Expr::number_int(1);
-                        r.degree = static_cast<int>(*ni_int);
+                        r.degree = *ni_int;   // int64: the degree indexes a vector, never an int wrapper
                         return r;
                     }
                 }
@@ -78,7 +78,7 @@ auto classify_term(const Expr& term, std::string_view var)
                         TermInfo r;
                         if (negated) r.coeff = Expr::neg(target->lhs->clone());
                         else r.coeff = target->lhs->clone();
-                        r.degree = static_cast<int>(*ni_int);
+                        r.degree = *ni_int;   // int64: the degree indexes a vector, never an int wrapper
                         return r;
                     }
                 }
@@ -95,7 +95,7 @@ auto classify_term(const Expr& term, std::string_view var)
                         TermInfo r;
                         if (negated) r.coeff = Expr::neg(target->rhs->clone());
                         else r.coeff = target->rhs->clone();
-                        r.degree = static_cast<int>(*ni_int);
+                        r.degree = *ni_int;   // int64: the degree indexes a vector, never an int wrapper
                         return r;
                     }
                 }

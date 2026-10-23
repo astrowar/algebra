@@ -13,18 +13,10 @@
 
 namespace algebra::detail::canonicalize {
 
-auto format_number(const NumValue& v) -> std::string {
-    std::ostringstream os;
-    if (v.is_real())
-        os.precision(std::numeric_limits<double>::max_digits10);
-    os << v;
-    return os.str();
-}
-
 auto sort_key(const Expr& e) -> std::string {
     using E = Expr;
     switch (e.op) {
-        case E::Op::Number:   return "n:" + format_number(e.num);
+        case E::Op::Number:   return "n:" + detail::expr::num_key(e.num);
         case E::Op::Variable: return "v:" + e.name;
         case E::Op::Neg:      return "(neg " + sort_key(*e.lhs) + ")";
         case E::Op::Add:      return "(add " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
