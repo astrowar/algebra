@@ -39,6 +39,7 @@ auto run_rewrite() -> void;
 auto run_rewrite_rules() -> void;
 auto run_eliminate() -> void;
 auto run_elementary() -> void;
+auto run_formal() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -74,5 +75,6 @@ int main() {
     run_rewrite_rules();
     run_eliminate();
     run_elementary();
+    run_formal();
     return test::g_failures == 0 ? 0 : 1;
 }

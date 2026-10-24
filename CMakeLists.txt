@@ -82,6 +82,7 @@ add_library(algebra STATIC
     src/manipulation/expand.cpp
     src/manipulation/factor.cpp
     src/manipulation/factor_terms.cpp
+    src/formal/formal.cpp
     src/manipulation/full_simplify.cpp
     src/manipulation/horner.cpp
     src/manipulation/parts.cpp
@@ -189,6 +190,7 @@ add_executable(algebra_tests
     tests/expression_rewrite_rules_tests.cpp
     tests/expression_eliminate_tests.cpp
     tests/expression_elementary_tests.cpp
+    tests/expression_formal_tests.cpp
     )
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})

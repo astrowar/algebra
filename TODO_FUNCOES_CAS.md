@@ -20,15 +20,27 @@ Baseado no mapeamento do documento `@Funcoes_Algebricas_CAS.md`. Este arquivo ra
 
 ## 1. Conversões Formais e Trigonométricas
 Estes exigem regras novas de reescrita que escapam das rotinas estritamente reais ou polinomiais:
-- [ ] **`ExpandAll(expr)`**: Versão profunda do `expand()`. A normalização estrutural que
-  ela vai querer já existe como API — `simplify_low` (`<algebra/simplify_low.hpp>`,
-  2026-10-23): somas planas com um sinal por termo, fatores e potências fundidos, termos
-  semelhantes unidos. O que falta ao `ExpandAll` é a *distribuição sob `Pow`* e a repetição
-  até ponto fixo, não a arrumação do resultado.
-- [ ] **`TrigFactor(expr)`**: Fatoração orientada a identidades trigonométricas, diferente do fatorador polinomial padrão.
-- [ ] **`TrigToExp(expr)`**: Reescrita de seno/cosseno hiperbólico e circular na forma exponencial imaginária de Euler.
-- [ ] **`ExpToTrig(expr)`**: Oposto ao TrigToExp.
-- [ ] **`PowerExpand(expr)`**: Canal de simplificação relaxada para $\log(a^b) \to b\log(a)$ e $(ab)^c \to a^cb^c$ desconsiderando ramificações multivariadas. Exige ser exposto à parte do `simplify_elementary` para não envenenar a camada de igualdade rigorosa.
+- [x] **`ExpandAll(expr)`**: Versão profunda do `expand()`, levada a ponto fixo. Feita 2026-10-23
+  em `include/algebra/formal/formal.hpp`: `expand()` num loop delimitado até a forma canônica
+  parar de mudar + `simplify_low` final. Pinned em `tests/expression_formal_tests.cpp`.
+- [ ] **`TrigFactor(expr)`**: Fatoração orientada a identidades trigonométricas, diferente do
+  fatorador polinomial padrão. (Ainda aberta: precisaria de um caminho de fatoração sobre a
+  forma exponencial/`TrigToExp` que já existe; ver tarefa mapeada abaixo.)
+- [x] **`TrigToExp(expr)`**: Reescrita de seno/cosseno (e hiperbólico) na forma exponencial
+  imaginária de Euler. Feita 2026-10-23: `sin(u)→(e^{iu}−e^{−iu})/(2i)`, `cos(u)→(e^{iu}+e^{−iu})/2`,
+  `sinh/cosh` em `e^u`. O unitário imaginário é o símbolo `i` (domínio Complex ainda *reserved*
+  em `equality_types.hpp`), coerente com a natureza *formal* da conversão.
+- [x] **`ExpToTrig(expr)`**: Oposto ao TrigToExp. Feita 2026-10-23: reconhece as formas de Euler
+  e dobra de volta em `sin(u)`/`cos(u)`; nó que não é uma forma de Euler exata fica intacto.
+- [x] **`PowerExpand(expr)`**: Canal de simplificação relaxada: `log(a^b)→b·log(a)`,
+  `(ab)^c→a^c·b^c`, `(a^b)^c→a^(bc)`. Feita 2026-10-23. Função autônoma (não envenena a camada
+  de igualdade rigorosa), exatamente como pedido.
+
+**Tarefa mapeada — `TrigFactor` (o que falta do §1):**
+- [ ] Fatorar um produto/soma de funções trig via a forma exponencial: converter com `TrigToExp`,
+  factorizar o numerador/denominador (o `factor()` polinomial já cobre a parte em `e^{iu}`),
+  e converter de volta com `ExpToTrig`. Pré-requisitos (`TrigToExp`/`ExpToTrig`/`factor`) já existem;
+  falta costurar o pipeline e decidir a normalização do unitário `i`.
 
 ## 2. Extensões Funcionais e Domínios
 Requerem suporte algorítmico profundo e expansão do motor semântico (EqualityContext / Domain Analysis):
