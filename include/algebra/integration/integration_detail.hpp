@@ -80,6 +80,10 @@ auto try_generalized_sub(const Expr& e, std::string_view var) -> TermOutcome;
 // the linear / quadratic primitive rules (Gate 3).
 auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 
+// Finite parts families (Gate 4): polynomial * exp/sin/cos, polynomial *
+// log/atan (+ negative-monomial log), powers of log, cyclic exp * trig.
+auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
+
 // ── Trig ────────────────────────────────────────────────────────────────────
 auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
 

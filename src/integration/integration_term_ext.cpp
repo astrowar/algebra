@@ -54,6 +54,12 @@ auto integrate_term_ext(const E& e, std::string_view var)
         auto rs = integrate_rational(e, var);
         if (rs.fired) { o = std::move(rs); return o; }
     }
+    {
+        // Finite parts families (Gate 4): polynomial * exp/sin/cos, polynomial
+        // * log/atan (parts -> rational remainder), powers of log, cyclic exp*trig.
+        auto ps = try_parts(e, var);
+        if (ps.fired) { o = std::move(ps); return o; }
+    }
 
     if (e.op == E::Op::Apply && e.args.size() == 1
         && e.args[0]->op == E::Op::Pow && e.args[0]->lhs
