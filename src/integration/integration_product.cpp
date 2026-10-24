@@ -32,7 +32,7 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
 
         for (const E* g : candidates) {
             auto dg = algebra::derivative(UExpr(g->clone()), var);
-            auto c = constant_ratio(deriv_side, *dg);
+            auto c = exact_proportional(deriv_side, *dg, PolyLimits::defaults());
             if (!c || *c == Rational{0}) continue;
             auto gc = UExpr(g->clone());
 

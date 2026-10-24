@@ -7,6 +7,7 @@
 #include <algebra/integration/integration_types.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/numeric/numeric.hpp>
+#include <algebra/polynomial/polynomial.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -50,7 +51,18 @@ auto apply1(std::string_view name, UExpr a) -> UExpr;
 
 auto as_affine(const Expr& e, std::string_view var,
                Rational& a, Rational& b) -> bool;
+// AC-canonical structural key for an opaque subexpression (shared by the
+// proportionality core and the substitution candidate deduplication).
+auto opaque_key(const Expr& e) -> std::string;
 auto constant_ratio(const Expr& A, const Expr& B)
+    -> std::optional<Rational>;
+
+// Is A an exact rational multiple c*B (c independent of every variable)?
+// Atomizes the shared functional subexpressions and tests, in the polynomial
+// layer, that the ratio A/B is a rational constant. Strictly stronger than a
+// simplify(A/B) numeric test; the substitution path's proportionality core.
+auto exact_proportional(const Expr& A, const Expr& B,
+                        PolyLimits lim)
     -> std::optional<Rational>;
 
 // ── Substitution ─────────────────────────────────────────────────────────────
@@ -59,6 +71,8 @@ auto collect_inner_candidates(const Expr& e, std::string_view var,
                               std::vector<const Expr*>& out) -> void;
 auto try_quotient_sub(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_product_sub(const Expr& e, std::string_view var) -> TermOutcome;
+// Generalized derivative substitution: f ?= c * g' * K(g) for a kernel K.
+auto try_generalized_sub(const Expr& e, std::string_view var) -> TermOutcome;
 
 // ── Trig ────────────────────────────────────────────────────────────────────
 auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;

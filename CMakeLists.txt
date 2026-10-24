@@ -82,6 +82,8 @@ add_library(algebra STATIC
     src/integration/integration_trig.cpp
     src/integration/integration_term.cpp
     src/integration/integration_term_ext.cpp
+    src/integration/integration_subst.cpp
+    src/integration/integration_subst_kernels.cpp
     src/integration/integrate.cpp
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
