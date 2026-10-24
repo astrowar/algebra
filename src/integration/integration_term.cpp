@@ -17,11 +17,23 @@ namespace integration {
 
 using E = Expr;
 
+// A (flattened) product containing a literal-0 factor is identically zero.
+// Cheap structural check: walk Mul nodes, flag if any direct factor is 0.
+auto mul_has_zero_factor(const E& e) -> bool {
+    std::function<bool(const E&)> rec = [&](const E& n) -> bool {
+        if (n.op == E::Op::Number) return n.num == NumValue{std::int64_t{0}};
+        if (n.op == E::Op::Mul && n.lhs && n.rhs)
+            return rec(*n.lhs) || rec(*n.rhs);
+        return false;
+    };
+    return rec(e);
+}
+
 auto integrate_term(const E& e, std::string_view var) -> TermOutcome {
     using C = IntegrationCompletion;
     TermOutcome o;
 
-    if (e.is_zero()) {
+    if (e.is_zero() || mul_has_zero_factor(e)) {
         o.primitive = number_zero();
         o.completion = C::Complete;
         o.coverage = IntegrationCoverage::OriginalDomainCovered;

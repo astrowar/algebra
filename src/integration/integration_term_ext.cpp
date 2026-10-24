@@ -48,6 +48,12 @@ auto integrate_term_ext(const E& e, std::string_view var)
         auto gs = try_generalized_sub(e, var);
         if (gs.fired) { o = std::move(gs); return o; }
     }
+    {
+        // Rational functions over Q(x): polynomial division + factorization +
+        // partial fractions + linear/quadratic primitive rules (Gate 3).
+        auto rs = integrate_rational(e, var);
+        if (rs.fired) { o = std::move(rs); return o; }
+    }
 
     if (e.op == E::Op::Apply && e.args.size() == 1
         && e.args[0]->op == E::Op::Pow && e.args[0]->lhs

@@ -37,17 +37,22 @@ struct Kernel {
     std::string        cond; // empty for all-real coverage
 };
 
-auto kernel_table() -> std::vector<Kernel> {
+auto kernel_table() -> const std::vector<Kernel>& {
     using F = std::function<UExpr(const E&)>;
-    std::vector<Kernel> k;
-    auto one = [] { return E::number_int(1); };
-    auto two = [] { return E::number_int(2); };
-    auto add = [&](const char* name, F kb, F jb, bool all_real, std::string cond) {
-        Kernel kn;
-        kn.name = name; kn.kbuild = std::move(kb); kn.jbuild = std::move(jb);
-        kn.all_real = all_real; kn.cond = std::move(cond);
-        k.push_back(std::move(kn));
-    };
+    // Function-lifetime table: built once, never freed. Returning a const
+    // reference (instead of a by-value vector of std::function) avoids a
+    // use-after-free when a caller holds a reference past this vector's life,
+    // and avoids reallocating the closure objects on every substitution call.
+    static const std::vector<Kernel> k = [] {
+        std::vector<Kernel> b;
+        auto one = [] { return E::number_int(1); };
+        auto two = [] { return E::number_int(2); };
+        auto add = [&](const char* name, F kb, F jb, bool all_real, std::string cond) {
+            Kernel kn;
+            kn.name = name; kn.kbuild = std::move(kb); kn.jbuild = std::move(jb);
+            kn.all_real = all_real; kn.cond = std::move(cond);
+            b.push_back(std::move(kn));
+        };
     // exp(t): self.
     add("exp",
         [](const E& g) { return apply1("exp", UExpr(g.clone())); },
@@ -123,6 +128,8 @@ auto kernel_table() -> std::vector<Kernel> {
             return apply1("sqrt", add2(number_int(1), pow2(UExpr(g.clone()), number_int(2))));
         },
         true, "");
+    return b;
+    }();
     return k;
 }
 
@@ -198,7 +205,7 @@ auto try_generalized_sub(const E& f, std::string_view var)
         if (cand.size() >= 64) break;
     }
 
-    auto kernels = kernel_table();
+    const auto& kernels = kernel_table();
     auto lim = PolyLimits::defaults();
 
     for (const E* g : cand) {

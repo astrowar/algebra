@@ -37,6 +37,9 @@ auto has_real_leaf(const Expr& e) -> bool;
 auto has_free_var(const Expr& e, std::string_view var) -> bool;
 auto is_int_number(const Expr& e) -> std::optional<std::int64_t>;
 auto is_rational_number(const Expr& e) -> std::optional<Rational>;
+// True if the tree is a (flattened) product with a literal-0 factor; such a
+// term is identically zero and integrates to 0 without any rule.
+auto mul_has_zero_factor(const Expr& e) -> bool;
 
 auto number_zero() -> UExpr;
 auto number_int(std::int64_t v) -> UExpr;
@@ -73,6 +76,9 @@ auto try_quotient_sub(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_product_sub(const Expr& e, std::string_view var) -> TermOutcome;
 // Generalized derivative substitution: f ?= c * g' * K(g) for a kernel K.
 auto try_generalized_sub(const Expr& e, std::string_view var) -> TermOutcome;
+// Rational functions over Q(x): division + factorization + partial fractions +
+// the linear / quadratic primitive rules (Gate 3).
+auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 
 // ── Trig ────────────────────────────────────────────────────────────────────
 auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
