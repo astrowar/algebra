@@ -9,7 +9,7 @@
 namespace expr_tests {
 
 auto run_solve() -> void {
-    std::cout << "\n== Equation Solver ==\n";
+    test::section("Equation Solver");
     using namespace algebra;
 
     auto test_solve = [](const char* input, const char* var,
@@ -19,29 +19,16 @@ auto run_solve() -> void {
         auto r = solve(std::move(e), var);
         bool ok = r.solved() && r.roots.size() == expected_roots.size();
         if (ok) {
-            for (std::size_t i = 0; i < expected_roots.size(); ++i) {
+            for (std::size_t i = 0; i < expected_roots.size(); ++i)
                 if (r.roots[i] != expected_roots[i]) { ok = false; break; }
-            }
         }
         if (ok && !expected_method_prefix.empty()
             && r.method.substr(0, expected_method_prefix.size()) != expected_method_prefix)
             ok = false;
-        if (!ok) {
-            std::cerr << "FAIL solve: " << input << " = 0 → {";
-            for (auto& root : r.roots) std::cerr << root << ", ";
-            std::cerr << "} method=" << r.method
-                      << " (expected: {";
-            for (auto& root : expected_roots) std::cerr << root << ", ";
-            std::cerr << "} method~" << expected_method_prefix << ")\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  " << input << " = 0 → {";
-            for (std::size_t i = 0; i < r.roots.size(); ++i) {
-                if (i) std::cout << ", ";
-                std::cout << r.roots[i];
-            }
-            std::cout << "} [" << r.method << "]\n";
-        }
+        std::string info = "{";
+        for (auto& root : r.roots) info += (info.size() > 1 ? ", " : "") + root;
+        info += "} method=" + r.method;
+        test::check(std::string(input) + " = 0", ok, info);
     };
 
     // Linear
@@ -64,23 +51,13 @@ auto run_solve() -> void {
         auto e = parse("x*x - 2");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved() && r.method.find("irrational") != std::string::npos;
-        if (!ok) {
-            std::cerr << "FAIL solve: x*x-2 should be irrational, got: " << r.method << "\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  x*x - 2 = 0 → " << r.roots[0] << " [irrational]\n";
-        }
+        test::check("x*x - 2 = 0 → irrational", ok, r.method);
     }
     {
         auto e = parse("x*x + 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved() && r.roots[0] == "no real roots";
-        if (!ok) {
-            std::cerr << "FAIL solve: x*x+1 should have no real roots\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  x*x + 1 = 0 → no real roots\n";
-        }
+        test::check("x*x + 1 = 0 → no real roots", ok);
     }
 
     // Cubic — all rational roots
@@ -93,12 +70,7 @@ auto run_solve() -> void {
         auto e = parse("x*x*x - 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.solved() && r.roots.size() == 1 && r.roots[0] == "1";
-        if (!ok) {
-            std::cerr << "FAIL solve: x^3-1 should find root 1\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  x*x*x - 1 = 0 → {1} [+quadratic factor]\n";
-        }
+        test::check("x^3 - 1 = 0 → {1} [+quadratic factor]", ok);
     }
 
     // Cubic — one rational root + quadratic factor with rational roots
@@ -108,12 +80,7 @@ auto run_solve() -> void {
         auto r = solve(std::move(e), "x");
         bool ok = r.status == SolveStatus::Finite && r.roots.size() == 2
                && r.roots[0] == "2";
-        if (!ok) {
-            std::cerr << "FAIL solve: x^3-2x^2-3x+6 should give 2 + quadratic factor\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  x^3 - 2x^2 - 3x + 6 = 0 → {2, …} [rational + quadratic factor]\n";
-        }
+        test::check("x^3 - 2x^2 - 3x + 6 = 0 → {2, …} [rational + quadratic factor]", ok);
     }
 
     // Quartic — partial rational roots
@@ -129,12 +96,7 @@ auto run_solve() -> void {
             }
             ok = has_1 && has_neg1;
         }
-        if (!ok) {
-            std::cerr << "FAIL solve: x^4-1 should find roots 1,-1\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  x*x*x*x - 1 = 0 → {1, -1} [+quadratic factor]\n";
-        }
+        test::check("x^4 - 1 = 0 → {1, -1} [+quadratic factor]", ok);
     }
 
     // Verify roots by substitution
@@ -144,15 +106,10 @@ auto run_solve() -> void {
         bool v1 = verify_root(*es, "x", 2);
         bool v2 = verify_root(*es, "x", 3);
         bool v3 = verify_root(*es, "x", 1);
-        if (!v1 || !v2 || v3) {
-            std::cerr << "FAIL verify_root: x^2-5x+6 roots 2,3 should verify, 1 should not\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  verify_root(x^2-5x+6, 2)=true, (…,3)=true, (…,1)=false\n";
-        }
+        test::check("verify_root(x^2-5x+6): 2,3 verify; 1 does not", v1 && v2 && !v3);
     }
 
-    std::cout << "\n== Solve (Phase E: SolveStatus + expr_roots) ==\n";
+    test::section("Solve (Phase E: SolveStatus + expr_roots)");
 
     // E9-01: x^2 - 5x + 6 → Finite, expr_roots = [2, 3]
     {

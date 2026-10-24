@@ -6,28 +6,9 @@
 
 namespace expr_tests {
 
-// parse → trig_reduce / trig_expand → must print exactly.
-auto expect_trig(const char* op, const char* in, const char* out) -> void {
-    using namespace algebra;
-    auto e = parse(in);
-    UExpr r;
-    if (std::string(op) == "reduce")
-        r = trig_reduce(std::move(e));
-    else
-        r = trig_expand(std::move(e));
-    auto got = r->print();
-    bool ok = (got == out);
-    if (!ok) {
-        std::cerr << "FAIL trig " << op << ": " << in << " → " << got
-                  << " (expected: " << out << ")\n";
-        ++test::g_failures;
-    } else {
-        std::cout << "  " << op << "(" << in << ") → " << got << "\n";
-    }
-}
-
 auto run_trig() -> void {
-    std::cout << "\n== Trig rewrite (fixed relation table) ==\n";
+    using test::expect_trig;
+    test::section("Trig rewrite (fixed relation table)");
 
     // ── TrigReduce — the acceptance table ──
     expect_trig("reduce", "2*tan(x)/(1+tan(x)^2)", "sin(2x)");  // TR-01
@@ -56,15 +37,8 @@ auto run_trig() -> void {
         using namespace algebra;
         auto e = trig_expand(parse("sin(2*x)"));
         auto back = trig_reduce(std::move(e));
-        bool ok = (back->print() == "sin(2x)");
-        if (!ok) {
-            std::cerr << "FAIL trig round trip: sin(2x) expand reduce → "
-                     << back->print() << " (expected: sin(2x))\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  reduce(expand(sin(2x))) → " << back->print()
-                     << " (round trip)\n";
-        }
+        test::check("reduce(expand(sin(2x))) → sin(2x)  (round trip)",
+                    back->print() == "sin(2x)", back->print());
     }
 }
 

@@ -45,10 +45,8 @@ static auto mk_rule(std::string_view name, UExpr p, std::set<std::string> pm,
                    UExpr t, std::set<std::string> tm) -> Rule {
     auto r = make_rule(std::move(p), std::move(pm), std::move(t), std::move(tm),
                        std::string(name));
-    if (!r) {
-        std::cerr << "FAIL: rule '" << name << "' rejected at creation\n";
-        ++g_failures;
-    }
+    if (!r)
+        fail("rule '" + std::string(name) + "'", "rejected at creation");
     if (!r) return Rule{};
     return std::move(*r);
 }
@@ -81,7 +79,7 @@ static auto expect_result(const char* id, Op op, const Expr& input,
 }
 
 static auto expect_deferred(const char* id, const std::string& reason) -> void {
-    std::cout << "  DEFERRED " << id << ": " << reason << "\n";
+    defer(id, reason);
 }
 
 // MT suite ────────────────────────────────────────────────────────────────────
@@ -296,8 +294,8 @@ static auto tr_suite() -> void {
 namespace expr_tests {
 
 auto run_rewrite_rules() -> void {
-    std::cout << "\n== Rule contracts: MT (matching/instantiation) + "
-                 "TR (traversal/priority) ==\n";
+    test::section("Rule contracts: MT (matching/instantiation) + "
+                 "TR (traversal/priority)");
     test::mt_suite();
     test::tr_suite();
 }

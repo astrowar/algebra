@@ -13,7 +13,7 @@
 namespace expr_tests {
 
 auto run_systems() -> void {
-    std::cout << "\n== Integer Systems (Phase 7) ==\n";
+    test::section("Integer Systems (Phase 7)");
     using namespace algebra;
 
     // ── Parser: condition grammar ──────────────────────────────────────────
@@ -146,15 +146,8 @@ auto run_systems() -> void {
             for (std::size_t i = 0; i < expected.size(); ++i)
                 if (r.solutions[i] != expected[i]) { ok = false; break; }
         }
-        if (!ok) {
-            std::cerr << "FAIL " << label << ": " << input << " →\n"
-                      << r.print_summary() << "  (expected " << expected.size()
-                      << " solutions)\n";
-            ++test::g_failures;
-        } else {
-            std::cout << "  " << label << ": " << input << " → "
-                      << r.solutions.size() << " solution(s)\n";
-        }
+        test::check(label, ok, r.print_summary() + "  (expected "
+                    + std::to_string(expected.size()) + " solutions)");
         return r;
     };
 

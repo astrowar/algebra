@@ -1,22 +1,98 @@
 #pragma once
-// Shared test harness: one failure counter and a uniform check reporter.
-// Each test binary links its own copy (inline).
+// ── The shared test harness ─────────────────────────────────────────────────
+// The single reporting layer for the whole suite (both the `algebra_tests`
+// and equality binaries include this). Every test in the tree reports through
+// exactly one of the primitives below, so there is exactly one place that
+// emits a failure line and exactly one counter it increments:
+//
+//   check(label, ok, info)   a pass/fail gate — the workhorse
+//   fail(label, info)        the single failure choke point check() funnels to
+//   defer(label, reason)     a known-unsupported case: reported, never counted
+//   expect_print(...)        the "parse → run op → compare printed form" helper
+//   TEST_ASSERT(cond)        an always-live assertion (survives -DNDEBUG)
+//
+// The per-domain `expect_*` helpers (expression_framework.hpp,
+// equality_framework.hpp) are thin layers on top of these; they run their
+// operation and then report through the same primitives, so a failing check
+// always looks the same no matter which file it comes from.
+#include <algorithm>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 namespace test {
 
+// One failure counter; both test mains exit non-zero iff this is nonzero.
+// (DEFERRED cases are tracked separately and do NOT count as failures.)
 inline int g_failures = 0;
+inline int g_deferred = 0;
 
-// "  ok: label" on success; "FAIL: label — info" (counted) on failure.
-inline auto check(const char* label, bool ok,
-                  const std::string& info = "") -> void {
-    if (!ok) {
-        std::cerr << "FAIL: " << label << (info.empty() ? "" : " — " + info) << "\n";
-        ++g_failures;
-    } else {
+// The single failure choke point. One format, one counter:
+//   FAIL: label — info
+inline auto fail(std::string_view label, const std::string& info = "") -> void {
+    std::cerr << "FAIL: " << label << (info.empty() ? "" : " — " + info) << "\n";
+    ++g_failures;
+}
+
+// A pass/fail gate. Pass:  "  ok: label".  Fail: routes through fail().
+inline auto check(std::string_view label, bool ok,
+                 const std::string& info = "") -> void {
+    if (!ok)
+        fail(label, info);
+    else
         std::cout << "  ok: " << label << "\n";
-    }
+}
+
+// A known-unsupported case. Reported so it is visible, but never counted as a
+// failure:  "  DEFERRED: label — reason".
+inline auto defer(std::string_view label,
+                 const std::string& reason = "") -> void {
+    std::cout << "  DEFERRED: " << label << (reason.empty() ? "" : " — " + reason)
+              << "\n";
+    ++g_deferred;
+}
+
+// The uniform section banner:  "== Name =="
+inline auto section(std::string_view name) -> void {
+    std::cout << "\n== " << name << " ==\n";
+}
+
+// Whitespace-insensitive comparison of two printed forms (the printer's spaces
+// carry no meaning). Public so the domain helpers can share one notion.
+inline auto squash(std::string s) -> std::string {
+    s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
+    return s;
+}
+inline auto forms_equal(const std::string& a, const std::string& b) -> bool {
+    return squash(a) == squash(b);
+}
+
+// The "parse → run op → compare the printed form" workhorse. Compares two
+// printed forms, whitespace-insensitively; on a match it prints
+//   ok: label → actual
+// and otherwise funnels the mismatch through fail(). Returns whether the two
+// forms matched, so a caller can still apply a looser (structural) fallback.
+inline auto expect_print(std::string_view label, std::string actual,
+                         std::string expected) -> bool {
+    bool ok = forms_equal(actual, expected);
+    if (ok)
+        std::cout << "  ok: " << label << " → " << actual << "\n";
+    else
+        fail(label, actual + " (expected " + expected + ")");
+    return ok;
+}
+
+// An assertion that stays live under -DNDEBUG (Release / RelWithDebInfo add
+// -DNDEBUG, which would silence a plain assert() in CI while it still costs
+// nothing to run). Reports through the same counter as check().
+inline auto require_true(bool cond, const char* text, const char* file,
+                         int line) -> void {
+    if (!cond)
+        fail(std::string("assertion `") + text + "` at " + file + ":" +
+             std::to_string(line));
 }
 
 }  // namespace test
+
+#define TEST_ASSERT(cond) \
+    ::test::require_true(static_cast<bool>(cond), #cond, __FILE__, __LINE__)

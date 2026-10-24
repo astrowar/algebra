@@ -22,22 +22,6 @@ namespace expr_tests {
 
 namespace {
 
-// Shape assertion: prints exactly `expected`, ignoring the spaces the printer
-// inserts (same leniency as expect_simplify/expect_expand).
-auto expect_low(const char* input, const char* expected) -> void {
-    using namespace algebra;
-    auto squash = [](std::string s) {
-        s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
-        return s;
-    };
-    const std::string out = simplify_low(parse(input))->print();
-    if (squash(out) != squash(expected)) {
-        std::cerr << "FAIL: low(" << input << ") = " << out
-                  << " (expected: " << expected << ")\n";
-        ++test::g_failures;
-    }
-}
-
 // Oracle: substitute the variables structurally (a Variable node, never a text
 // edit — printing renders `2 * x` as `2x`, and an edit that misses one `x`
 // quietly evaluates a different expression) and evaluate the constant.
@@ -60,7 +44,8 @@ auto value_at(const algebra::UExpr& e, const std::map<std::string, int>& env,
 
 auto run_simplify_low() -> void {
     using namespace algebra;
-    std::cout << "\n== simplify_low (a minus moves out of a product) ==\n";
+    using test::expect_low;
+    test::section("simplify_low (a minus moves out of a product)");
     expect_low("x * -(2x)", "-2 * x^2");
     expect_low("-(2x) * x^2", "-2 * x^3");
     expect_low("x*-(2y) + y*-(2x)", "-4 * (x * y)");
@@ -75,7 +60,7 @@ auto run_simplify_low() -> void {
     expect_low("-(a+b)*(c+d)", "-((a + b) * (c + d))");
     expect_low("x*(-(y)) * (-z)", "x * y * z");
 
-    std::cout << "\n== simplify_low (a minus over a nested sum, R29) ==\n";
+    test::section("simplify_low (a minus over a nested sum, R29)");
     // Each of these used to leave a chunk of the sum intact (or hand it to the
     // like-term pass with two signs on one term), which changed the value.
     expect_low("-(a - (b - c))", "-a + b - c");
@@ -86,7 +71,7 @@ auto run_simplify_low() -> void {
     expect_low("3 - (x - 1) - (x - 1)", "-2x + 5");
     expect_low("1 - (x + (y + z))", "-x - y - z + 1");
 
-    std::cout << "\n== simplify_low (factors and like terms merge) ==\n";
+    test::section("simplify_low (factors and like terms merge)");
     expect_low("x * x^2", "x^3");
     expect_low("x * x * x^2", "x^4");
     expect_low("2 * x * 3 * x^2", "6 * x^3");
@@ -103,7 +88,7 @@ auto run_simplify_low() -> void {
     // What the pass is for, end to end, is pinned in the expand section
     // (expression_expand_tests.cpp, "signs moved out, like terms merged").
 
-    std::cout << "\n== simplify_low (it stops where a simplifier would start) ==\n";
+    test::section("simplify_low (it stops where a simplifier would start)");
     // Not a simplifier: no cancellation across a Div, no rewrite of a function,
     // no identity/constant folding outside a sum, no assumption used. These
     // are the shapes `simplify` (or `full_simplify`) owns; here they must come
@@ -122,7 +107,7 @@ auto run_simplify_low() -> void {
     expect_low("0 * (1/x)", "0 * (1 / x)");
     expect_low("(x+1)^2 - (x-1)^2", "(x + 1)^2 - (x - 1)^2");
 
-    std::cout << "\n== simplify_low (value preservation and idempotence) ==\n";
+    test::section("simplify_low (value preservation and idempotence)");
     // Generic points, one per variable, plus a negative point: the corpus above
     // plus a few shapes that only differ in where a sign sits.
     const char* corpus[] = {
@@ -147,7 +132,7 @@ auto run_simplify_low() -> void {
             ++compared;
             if (std::abs(lhs - rhs) > 1e-9 * (1.0 + std::abs(lhs))) {
                 ++mismatches;
-                std::cerr << "FAIL: low changes the value of " << text << ": " << lhs
+                std::cerr << "  low value mismatch: " << text << ": " << lhs
                           << " -> " << rhs << '\n';
             }
         }
@@ -166,7 +151,7 @@ auto run_simplify_low() -> void {
         const auto twice = simplify_low(parse(once))->print();
         if (once != twice) {
             ++unstable;
-            std::cerr << "FAIL: low is not idempotent on " << text << ": " << once
+            std::cerr << "  low not idempotent: " << text << ": " << once
                       << " -> " << twice << '\n';
         }
     }
