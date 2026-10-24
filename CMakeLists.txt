@@ -193,6 +193,7 @@ add_executable(algebra_tests
     tests/expression_elementary_tests.cpp
     tests/expression_formal_tests.cpp
     tests/integration_tests.cpp
+    tests/integration_100_tests.cpp
     )
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
