@@ -3,7 +3,6 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/polynomial/polynomial_detail.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -11,16 +10,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
-
 namespace algebra::detail::polynomial {
-
 auto MonomialLess::operator()(const Monomial& a, const Monomial& b) const
     -> bool {
     // graded: total degree first.
     const std::int64_t deg_a = monomial_degree(a);
     const std::int64_t deg_b = monomial_degree(b);
     if (deg_a != deg_b) return deg_a < deg_b;
-
     // reverse lexicographic: walk the variables from the least preferred
     // (alphabetically last) upwards; at the first exponent that differs, the
     // monomial with the smaller exponent there is the greater one. Both maps
@@ -51,19 +47,16 @@ auto MonomialLess::operator()(const Monomial& a, const Monomial& b) const
     }
     return false;
 }
-
 auto degree_of_var(const Monomial& m, std::string_view var) -> std::int64_t {
     for (const auto& [name, exp] : m)
         if (name == var) return exp;
     return 0;
 }
-
 auto monomial_degree(const Monomial& m) -> std::int64_t {
     std::int64_t d = 0;
     for (const auto& [name, exp] : m) d += exp;
     return d;
 }
-
 auto max_total_degree(const CoefficientMap& m) -> std::int64_t {
     std::int64_t best = 0;
     for (const auto& [mon, c] : m) {
@@ -73,7 +66,6 @@ auto max_total_degree(const CoefficientMap& m) -> std::int64_t {
     }
     return best;
 }
-
 auto degree_in_var(const CoefficientMap& m, std::string_view var) -> std::int64_t {
     std::int64_t best = 0;
     for (const auto& [mon, c] : m) {
@@ -83,20 +75,17 @@ auto degree_in_var(const CoefficientMap& m, std::string_view var) -> std::int64_
     }
     return best;
 }
-
 auto fits_mul(std::int64_t a, std::int64_t b) -> bool {
     if (a == 0 || b == 0) return true;
     const std::uint64_t ua = a < 0 ? std::uint64_t(-(a + 1)) + 1u : std::uint64_t(a);
     const std::uint64_t ub = b < 0 ? std::uint64_t(-(b + 1)) + 1u : std::uint64_t(b);
     return ua <= std::uint64_t(std::numeric_limits<std::int64_t>::max()) / ub;
 }
-
 auto fits_add(std::int64_t a, std::int64_t b) -> bool {
     if (b > 0 && a > std::numeric_limits<std::int64_t>::max() - b) return false;
     if (b < 0 && a < std::numeric_limits<std::int64_t>::min() - b) return false;
     return true;
 }
-
 auto safe_mul(const Rational& a, const Rational& b)
     -> std::optional<Rational> {
     if (!fits_mul(a.numerator(), b.numerator()) ||
@@ -104,7 +93,6 @@ auto safe_mul(const Rational& a, const Rational& b)
         return std::nullopt;
     return a * b;
 }
-
 auto safe_add(const Rational& a, const Rational& b)
     -> std::optional<Rational> {
     if (!fits_mul(a.numerator(), b.denominator()) ||
@@ -115,12 +103,10 @@ auto safe_add(const Rational& a, const Rational& b)
         return std::nullopt;
     return a + b;
 }
-
 auto safe_sub(const Rational& a, const Rational& b)
     -> std::optional<Rational> {
     return safe_add(a, -b);
 }
-
 auto add_term(CoefficientMap& m, const Monomial& mon,
               const Rational& c) -> bool {
     auto it = m.find(mon);
@@ -134,7 +120,6 @@ auto add_term(CoefficientMap& m, const Monomial& mon,
     if (it->second == Rational{0}) m.erase(it);
     return true;
 }
-
 auto add_map(const CoefficientMap& a, const CoefficientMap& b)
     -> std::optional<CoefficientMap> {
     CoefficientMap out = a;
@@ -142,7 +127,6 @@ auto add_map(const CoefficientMap& a, const CoefficientMap& b)
         if (!add_term(out, mon, c)) return std::nullopt;
     return out;
 }
-
 auto sub_map(const CoefficientMap& a, const CoefficientMap& b)
     -> std::optional<CoefficientMap> {
     CoefficientMap out = a;
@@ -150,7 +134,6 @@ auto sub_map(const CoefficientMap& a, const CoefficientMap& b)
         if (!add_term(out, mon, -c)) return std::nullopt;
     return out;
 }
-
 auto mul_map(const CoefficientMap& a, const CoefficientMap& b)
     -> std::optional<CoefficientMap> {
     if (a.empty() || b.empty()) return CoefficientMap{};
@@ -169,7 +152,6 @@ auto mul_map(const CoefficientMap& a, const CoefficientMap& b)
         }
     return out;
 }
-
 auto pow_map(const CoefficientMap& base, std::int64_t k)
     -> std::optional<CoefficientMap> {
     if (k < 0) return std::nullopt;      // negative multiplicity: not a power of a map
@@ -182,7 +164,6 @@ auto pow_map(const CoefficientMap& base, std::int64_t k)
     }
     return out;
 }
-
 auto safe_pow_int(const Rational& t, std::int64_t i)
     -> std::optional<Rational> {
     Rational acc{1};
@@ -194,7 +175,6 @@ auto safe_pow_int(const Rational& t, std::int64_t i)
     }
     return acc;
 }
-
 auto substitute(const CoefficientMap& m, const std::string& x,
                 const Rational& t) -> std::optional<CoefficientMap> {
     CoefficientMap out;

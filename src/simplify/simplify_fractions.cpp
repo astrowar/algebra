@@ -2,10 +2,8 @@
 // gather_fractions and cancel_division_factors: the fraction rules invoked
 // from the simplify driver (src/simplify.cpp). Compiled once, not per TU.
 #include <algebra/simplify/simplify_combine.hpp>
-
 #include <algebra/numeric/numeric_detail.hpp>
 #include <algebra/polynomial/polynomial.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <limits>
@@ -14,11 +12,8 @@
 #include <optional>
 #include <string>
 #include <vector>
-
 namespace algebra::detail::simplify {
-
 namespace {
-
 // (scalar coefficient, variable -> exponent) when `t` is a Number, Variable,
 // Pow(Variable, Number) or a Neg/Mul of those (scalar times monomial);
 // false otherwise.
@@ -65,11 +60,9 @@ bool extract_monomial(const Expr& t, Rational& coeff,
             return false;
     }
 }
-
 // GCD of two exact rationals lives in <algebra/numeric_detail.hpp>
 // (detail::numeric::rational_gcd): it is the one that refuses when the result
 // would leave int64, and `cancel` is not the only path that needs it.
-
 // Rebuild c * v1^e1 * v2^e2 * ... as an Expr tree (empty result -> Number(1)).
 auto build_term(const Rational& c, const std::map<std::string, std::int64_t>& vars)
     -> UExpr {
@@ -91,22 +84,18 @@ auto build_term(const Rational& c, const std::map<std::string, std::int64_t>& va
         acc = E::mul(std::move(acc), std::move(parts[i]));
     return acc;
 }
-
 }  // namespace
-
 std::optional<UExpr> cancel_division_factors(const Expr& div) {
     using E = Expr;
     // Number/Number is constant-folded before this rule runs; the one
     // survivor (a/0) would do no work anyway.
     if (div.lhs->op == E::Op::Number && div.rhs->op == E::Op::Number)
         return std::nullopt;
-
     Rational cn{1}, cd{1};
     std::map<std::string, std::int64_t> vn, vd;
     if (!extract_monomial(*div.lhs, cn, vn)
         || !extract_monomial(*div.rhs, cd, vd))
         return std::nullopt;
-
     // 1) Variable part: subtract each shared variable's minimum exponent
     //    from both sides (2x/(3x) -> 2/3).
     bool vars_changed = false;
@@ -123,7 +112,6 @@ std::optional<UExpr> cancel_division_factors(const Expr& div) {
         it = (it->second == 0) ? vn.erase(it) : std::next(it);
     for (auto it = vd.begin(); it != vd.end();)
         it = (it->second == 0) ? vd.erase(it) : std::next(it);
-
     // 2) Scalar part: divide out the common rational gcd (2x/(2y) -> x/y).
     const Rational g = detail::numeric::rational_gcd(cn, cd);
     const bool scalars_changed = (g != Rational{1});
@@ -131,18 +119,15 @@ std::optional<UExpr> cancel_division_factors(const Expr& div) {
         cn = cn / g;
         cd = cd / g;
     }
-
     if (!vars_changed && !scalars_changed)
         return std::nullopt;
     return E::div(build_term(cn, vn), build_term(cd, vd));
 }
-
 std::optional<UExpr> gather_fractions(const UExpr& node) {
     using E = Expr;
     namespace P = detail::polynomial;
     if (node->op != E::Op::Add)
         return std::nullopt;
-
     // Gate: every term (after unwrapping one level of Neg) must be a Div
     // with an integral-Number denominator and a scalar-times-monomial
     // numerator. Anything else returns nullopt and the sum stays as is.
@@ -167,7 +152,6 @@ std::optional<UExpr> gather_fractions(const UExpr& node) {
             return std::nullopt;
         parts.push_back({c, std::move(v), d.to_rational()});
     }
-
     // Common denominator: D = product of the (integral) denominators.
     // n_i/d_i = n_i * (D/d_i) / D — integer arithmetic end to end, so the
     // collected numerator has no coefficient reduction the reconstruction
@@ -180,7 +164,6 @@ std::optional<UExpr> gather_fractions(const UExpr& node) {
             return std::nullopt;
         D = static_cast<std::int64_t>(prod);
     }
-
     P::CoefficientMap num;
     for (const auto& p : parts) {
         Rational scale{D};
@@ -198,5 +181,4 @@ std::optional<UExpr> gather_fractions(const UExpr& node) {
         return numE;
     return E::div(std::move(numE), E::number(NumValue{std::int64_t{D}}));
 }
-
 }  // namespace algebra::detail::simplify

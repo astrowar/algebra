@@ -6,7 +6,6 @@
 #include <algebra/manipulation/cancel.hpp>
 #include <algebra/manipulation/expand.hpp>
 #include <algebra/simplify/simplify.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <map>
@@ -14,19 +13,15 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
-
 namespace algebra {
-
 auto solve_system(std::vector<UExpr> equations,
                   std::vector<std::string> vars)
     -> std::map<std::string, UExpr> {
     if (equations.size() != 2 || vars.size() != 2)
         throw std::runtime_error{"solve_system: only 2x2 linear systems supported"};
-
     // Extract linear coefficients from each equation.
     auto eq1 = detail::solve::extract_linear_eq(*equations[0], vars);
     auto eq2 = detail::solve::extract_linear_eq(*equations[1], vars);
-
     // Helper: get coefficient of a variable (0 if absent).
     auto get_coeff = [&](const detail::solve::LinearEq& eq, const std::string& v)
         -> UExpr {
@@ -34,7 +29,6 @@ auto solve_system(std::vector<UExpr> equations,
         if (it == eq.coeffs.end()) return Expr::number_int(0);
         return it->second->clone();
     };
-
     auto negate_linear_combo = [](UExpr node) -> UExpr {
         using E = Expr;
         auto rec = [](auto&& self, UExpr n) -> UExpr {
@@ -59,16 +53,13 @@ auto solve_system(std::vector<UExpr> equations,
         };
         return algebra::simplify(rec(rec, std::move(node)));
     };
-
     // Equation i: a_i1*x + a_i2*y = b_i  where b_i = -constant_i
     auto a11 = get_coeff(eq1, vars[0]);
     auto a12 = get_coeff(eq1, vars[1]);
     auto b1 = negate_linear_combo(eq1.constant->clone());
-
     auto a21 = get_coeff(eq2, vars[0]);
     auto a22 = get_coeff(eq2, vars[1]);
     auto b2 = negate_linear_combo(eq2.constant->clone());
-
     // Cramer's rule:
     //   det = a11*a22 - a21*a12
     //   x   = (b1*a22 - b2*a12) / det
@@ -79,16 +70,13 @@ auto solve_system(std::vector<UExpr> equations,
     auto a22_x  = a22->clone(); // x_num
     auto b1_y   = b1->clone();  // y_num
     auto b2_x   = b2->clone();  // x_num
-
     auto det = algebra::simplify(Expr::sub(Expr::mul(std::move(a11), std::move(a22)),
                                          Expr::mul(std::move(a21), std::move(a12))));
     auto det_clone = det->clone();
-
     auto x_num = algebra::simplify(algebra::expand(Expr::sub(Expr::mul(std::move(b1), std::move(a22_x)),
                                                             Expr::mul(std::move(b2_x), std::move(a12_x)))));
     auto y_num = algebra::simplify(algebra::expand(Expr::sub(Expr::mul(std::move(a11_y), std::move(b2)),
                                                             Expr::mul(std::move(a21_y), std::move(b1_y)))));
-
     // Reduce Div(tree, Number) by expanding the tree, then canceling
     // each numeric leaf against the denominator.
     auto reduce_by_number = [](UExpr e) -> UExpr {
@@ -96,14 +84,11 @@ auto solve_system(std::vector<UExpr> equations,
         if (e->rhs->op != Expr::Op::Number || e->rhs->is_one()) return e;
         if (e->lhs->op != Expr::Op::Add && e->lhs->op != Expr::Op::Sub)
             return algebra::simplify(std::move(e));
-
         auto di = e->rhs->num.as_int();
         if (!di || *di == 0) return algebra::simplify(std::move(e));
         auto den = e->rhs->clone();
-
         // Expand numerator: distribute Mul(Number, Add/Sub) into flat terms.
         auto num = algebra::expand(std::move(e->lhs));
-
         auto try_cancel = [&](UExpr num_part, UExpr other)
             -> std::optional<UExpr> {
             if (num_part->op != Expr::Op::Number) return std::nullopt;
@@ -114,7 +99,6 @@ auto solve_system(std::vector<UExpr> equations,
             if (q == -1) return std::make_optional(Expr::neg(std::move(other)));
             return std::make_optional(Expr::mul(Expr::number_int(q), std::move(other)));
         };
-
         auto reduce_leaf = [&](UExpr term) -> UExpr {
             if (term->op == Expr::Op::Neg && term->lhs
                 && term->lhs->op == Expr::Op::Mul) {
@@ -158,7 +142,6 @@ auto solve_system(std::vector<UExpr> equations,
             }
             return Expr::div(std::move(term), den->clone());
         };
-
         auto rec = [&](auto&& self, UExpr node) -> UExpr {
             if (node->op == Expr::Op::Add || node->op == Expr::Op::Sub) {
                 auto op = node->op;
@@ -172,28 +155,22 @@ auto solve_system(std::vector<UExpr> equations,
         };
         return algebra::simplify(rec(rec, std::move(num)));
     };
-
     auto reduce_fraction = [&](UExpr e) -> UExpr {
         if (e->op != Expr::Op::Div) return e;
         if (e->rhs->is_one()) return std::move(e->lhs);
         if (e->lhs->is_zero()) return Expr::number_int(0);
-
         auto cr = algebra::cancel_checked(e->clone());
         if (cr.changed && cr.value) {
             e = std::move(cr.value);
             if (e->op != Expr::Op::Div) return algebra::simplify(std::move(e));
         }
-
         if (e->rhs->op == Expr::Op::Number) {
             return reduce_by_number(std::move(e));
         }
-
         return algebra::simplify(std::move(e));
     };
-
     auto x = reduce_fraction(Expr::div(std::move(x_num), std::move(det)));
     auto y = reduce_fraction(Expr::div(std::move(y_num), std::move(det_clone)));
-
     std::map<std::string, UExpr> result;
     result[vars[0]] = std::move(x);
     result[vars[1]] = std::move(y);
