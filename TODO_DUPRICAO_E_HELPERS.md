@@ -2,8 +2,12 @@
 
 Code-hygiene backlog: places where the engine reimplements something it already
 has, and repeated guards that deserve one internal helper instead of fifteen
-hand-written copies. Nothing here is implemented yet; every line reference below
-was read, not remembered.
+hand-written copies. Every line reference below was read, not remembered.
+
+> **Resolution is tracked in §6 (Progresso).** Lotes 1, 2 e 5 estão **feitos**
+> (2026-10-23); §1–§4 below are the *analysis* that motivated them — read as the
+> before-state, with the now-fixed rows annotated. Lote 3 is obsolete (its target
+> no longer exists); Lote 4 (Gaussian skeleton) is the only one still genuinely open.
 
 **Method.** A clone detector over `src/` and `include/`: 6-line normalized
 windows, dropped when they were mostly `#include` / `namespace` / braces, kept
@@ -31,7 +35,7 @@ guard, and the guards disagree. This is the family that produced ISSUES **R24**
 | file:line | how it reads the exponent |
 |---|---|
 | `src/simplify/simplify_combine_1.cpp:60` | `auto p = t.rhs->num.as_int();` then **checked** int64 add (fixed in R24) |
-| `src/simplify/simplify_term.cpp:82` | `if (e) return static_cast<int>(*e);` — **no range check: still narrows** |
+| `src/simplify/simplify_term.cpp:82` | was `static_cast<int>(*e)` (no range check) — **closed by Lote 1 (§6): now `detail::expr::as_int_power` (int64)** |
 | `src/simplify/simplify_fractions.cpp:40` | int64 map, ok |
 | `src/manipulation/coefficient.cpp:76` | int64, compared against 0/1 |
 | `src/elementary/elementary_sign.cpp:72` | int64, parity test |
@@ -41,11 +45,11 @@ guard, and the guards disagree. This is the family that produced ISSUES **R24**
 | `src/eliminate/eliminate_1.cpp:54` | int64 |
 | `src/solve/solve_2.cpp:100` | int64 |
 
-**Still open:** `src/simplify/simplify_term.cpp:83`. `degree_of` keeps the
-exponent in an `int` with no guard. Effect measured: ordering, not value —
-`collect(x^2147483648*x + x^2, "x")` prints `x^2 + x^2147483649`, i.e. the term
-with the largest degree sorts last, because its degree wrapped. A wrong value is
-one code change away from that line.
+**Closed by Lote 1 (§6):** `src/simplify/simplify_term.cpp:83`. `degree_of` read the
+exponent through `static_cast<int>` with no guard — the R24 shape. It now calls
+`detail::expr::as_int_power(t)` (the shared int64 reader), so a too-large exponent
+is refused instead of wrapped; `collect(x^2147483648*x + x^2)` no longer sorts the
+largest-degree term last.
 
 ### 1b. Monomial degree — four walkers, no shared helper
 

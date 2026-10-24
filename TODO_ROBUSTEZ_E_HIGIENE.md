@@ -223,6 +223,15 @@ estruturais. O que ficou aberto está no fim desta seção, com o motivo.
   impressa `x - b + c`, outro valor ao re-parsear. O `DEF-04` agora imprime, re-parseia e
   compara o *valor* num ponto, em vez de comparar strings; falsificado devolvendo a
   precedência antiga: 5 checagens `DEF-04`, todas com valor trocado.
+- [x] **Um único harness de teste (2026-10-23, `f58e570`).** Os suítes de expressão e de
+  igualdade cada um rolava o próprio reporte de falha: seis arquivos faziam
+  `cerr << "FAIL"` + `++g_failures` direto e quatro headers "framework" guardavam cópias
+  sobrepostas dos mesmos helpers. Agora `tests/framework.hpp` é a camada única
+  (`check`/`fail`/`defer`/`section`/`expect_print`/`squash`/`TEST_ASSERT`) e
+  `tests/expression_framework.hpp` carrega os `expect_*` do domínio — toda falha passa pelo
+  *um* choke-point (`fail`) e o *um* contador. Migrados os seis arquivos que contornavam a
+  API (trig, solve, simplify_low, systems, rewrite_rules + os dois `main`); saldo −70 linhas.
+  Ambos os binários seguem verdes e warning-clean.
 
 **Custo medido:** o gate de valores custa ~15 ms (agora dous oráculos, ~680 + ~400 comparações) e derrubou R10, R12, R13, R14, R27, R29 e R30; as
 barreiras A/B compilam 83 TUs geradas e derrubaram R15 no primeiro uso; `clang-tidy`,
