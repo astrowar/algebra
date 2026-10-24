@@ -84,6 +84,12 @@ auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 // log/atan (+ negative-monomial log), powers of log, cyclic exp * trig.
 auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 
+// Real radical kernels (Gate 5): the narrow 8.1 lookup (asin / log / acos /
+// sqrt(1-x^2) shapes) matched on their exact tree form.
+auto try_radical(const Expr& e, std::string_view var) -> TermOutcome;
+// The sqrt(x) variable change of section 8.2 (for 054/055), exact on x>0.
+auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
+
 // ── Trig ────────────────────────────────────────────────────────────────────
 auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
 

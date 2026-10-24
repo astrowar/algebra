@@ -60,6 +60,16 @@ auto integrate_term_ext(const E& e, std::string_view var)
         auto ps = try_parts(e, var);
         if (ps.fired) { o = std::move(ps); return o; }
     }
+    {
+        // Real radical kernels (Gate 5): the narrow 8.1 lookup.
+        auto rads = try_radical(e, var);
+        if (rads.fired) { o = std::move(rads); return o; }
+    }
+    {
+        // The sqrt(x) variable change (section 8.2), exact on x>0.
+        auto ss = try_sqrt_sub(e, var);
+        if (ss.fired) { o = std::move(ss); return o; }
+    }
 
     if (e.op == E::Op::Apply && e.args.size() == 1
         && e.args[0]->op == E::Op::Pow && e.args[0]->lhs
