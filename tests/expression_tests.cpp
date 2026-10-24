@@ -10,6 +10,7 @@
 namespace expr_tests {
 auto run_evaluate() -> void;
 auto run_simplify() -> void;
+auto run_reciprocal_cancellation() -> void;
 auto run_sqrt_fold() -> void;
 auto run_domain_guards() -> void;
 auto run_expand() -> void;
@@ -48,6 +49,7 @@ int main() {
     using namespace expr_tests;
     run_evaluate();
     run_simplify();
+    run_reciprocal_cancellation();
     run_domain_guards();
     run_expand();
     run_simplify_low();

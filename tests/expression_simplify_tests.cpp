@@ -151,6 +151,26 @@ auto run_simplify() -> void {
                           "x > 0 && x < 0 throws");
 }
 
+auto run_reciprocal_cancellation() -> void {
+    using namespace algebra;
+    std::cout << "\n== Reciprocal cancellation: u * (v / u) -> v ==\n";
+    // A factor cancels against the reciprocal that has it exactly as denominator.
+    test::expect_simplify("x*(1/x)", "1");
+    test::expect_simplify("(1/x)*x", "1");
+    test::expect_simplify("1/x*x", "1");
+    test::expect_simplify("x*(y/x)", "y");
+    test::expect_simplify("(y/x)*x", "y");
+    // Must NOT cancel when no factor is structurally the denominator.
+    {
+        auto r = simplify(parse("x*(1/(x+1))"));
+        test::check("RC-01 x*(1/(x+1)) stays", !structurally_equal(*r, *parse("1")), r->print());
+    }
+    {
+        auto r = simplify(parse("(x+1)*(1/x)"));
+        test::check("RC-02 (x+1)*(1/x) stays", !structurally_equal(*r, *parse("x+1")), r->print());
+    }
+}
+
 auto run_sqrt_fold() -> void {
     std::cout << "\n== Sqrt (constant folding) ==\n";
     test::expect_simplify("sqrt(64)", "8");

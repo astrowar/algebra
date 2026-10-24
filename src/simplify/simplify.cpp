@@ -4,6 +4,9 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify.hpp>
 #include <algebra/elementary/elementary_trig.hpp>
+#include <algebra/matching/matching.hpp>
+
+#include <optional>
 
 namespace algebra {
 
@@ -103,6 +106,22 @@ auto simplify(UExpr e) -> UExpr {
                 if (detail::simplify::is_identity(false, *node->rhs)) return std::move(node->lhs);
                 if (node->lhs->is_neg_one()) return E::neg(std::move(node->rhs));
                 if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
+                {
+                // Reciprocal cancellation: u · (v / u) → v  (and its mirror).
+                // Domain-preserving: the product is only defined where the
+                // reciprocal is, so folding never enlarges a domain — the same
+                // policy as the existing x/x → 1. (0·(1/x) is already left intact
+                // above, so this cannot resurrect a 0 that was hidden.)
+                auto recip = [&](const Expr& a, const Expr& b) -> std::optional<UExpr> {
+                    if (b.op == E::Op::Div && b.lhs && b.rhs && structurally_equal(*b.rhs, a))
+                        return std::optional<UExpr>(b.lhs->clone());
+                    if (a.op == E::Op::Div && a.lhs && a.rhs && structurally_equal(*a.rhs, b))
+                        return std::optional<UExpr>(a.lhs->clone());
+                    return std::nullopt;
+                };
+                if (auto r = recip(*node->lhs, *node->rhs)) return self(self, std::move(*r), root);
+                if (auto r = recip(*node->rhs, *node->lhs)) return self(self, std::move(*r), root);
+                }
                 break;
             case E::Op::Div:
                 // 0/x -> 0, but only when x is neither a division (its domain

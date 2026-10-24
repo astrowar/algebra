@@ -81,11 +81,11 @@ solve(a*x^3 + b*x + c, x)       -> Unknown | "symbolic coefficients not supporte
 **Sintomas:**
 ```
 d/dx fact(x)      -> THROW: "derivative: fact() of non-constant requires Gamma function"
-d/dx x^x          -> x^x * (x * (1 / x) + log(x))     (não simplificado: x*(1/x) → 1)
+d/dx x^x          -> x^x * (1 + log(x))               (RESOLVIDO 2026-10-29: x*(1/x)→1 no simplify)
 ```
 **Ação:**
 - [ ] `Gamma`/`digamma` (ou `Unknown` reportado em vez de `throw`, ver `TODO_ROBUSTEZ_E_HIGIENE.md` §1) para `fact(f(x))`.
-- [ ] Passar a saída por `simplify` (ou por um normalizador barato) antes de devolver, para que `x*(1/x)`, `1*u`, `u+0` desapareçam.
+- [x] **RESOLVIDO (2026-10-29)**: a normalização da saída vem do `simplify`, que agora faz cancelamento de recíprocos `u·(v/u)→v` no case `Mul` (`src/simplify/simplify.cpp`), preservando domínio (mesma política de `x/x→1`). `d/dx x^x → x^x*(1+log(x))`; `d/dx sin(exp(log x)) → cos(x)`. Testes: suite `run_reciprocal_cancellation` (RC-01/02) em `tests/expression_simplify_tests.cpp` + regressão em `tests/expression_derivative_tests.cpp`.
 - [ ] Auditar `abs` → `sign`: o nó `sign` precisa de regras próprias de simplificação e de igualdade.
 
 ## 5. `simplify()` / camada elementar — cancelamento transcendente e regras condicionais
@@ -97,6 +97,7 @@ simplify(sin(2x)/(2*sin(x)))  -> sin(2*x) / (2 * sin(x))   esperado cos(x) com g
 simplify(exp(log(x)))         -> x                         ok
 ```
 **Ação:**
+- [x] **RESOLVIDO (2026-10-29)**: cancelamento **algebrico** de recíprocos `u·(v/u)→v` no `simplify` (case `Mul`). Distinto dos itens transcendentes abaixo, que seguem abertos.
 - [ ] Cancelamento de fatores comuns transcendentes (2·sin x com sin 2x = 2 sin x cos x) — precisa do GCD multivariado sobre monômios que contêm `Apply`.
 - [ ] `log(x^2) → 2 log|x|` só via `PowerExpand`/`refine` com condição explícita, nunca no `simplify` irrestrito (ver `D03` da matriz de fórmulas).
 - [ ] Ligar o canal `refine` (condições `x>0`) ao `simplify` composto para liberar as regras de ramificação.

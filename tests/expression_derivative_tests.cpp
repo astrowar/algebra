@@ -57,7 +57,7 @@ auto run_derivative() -> void {
     test::expect_derivative("sqrt(exp(sin(x^2)))", "x", "1 / (2 * sqrt(exp(sin(x^2)))) * (exp(sin(x^2)) * (cos(x^2) * (2x)))");
     test::expect_derivative("sin(x^2+sin(x))", "x", "cos(x^2 + sin(x)) * (2x + cos(x))");
     test::expect_derivative("exp(x^2*sin(x))", "x", "exp(x^2 * sin(x)) * (x^2 * cos(x) + 2 * (x * sin(x)))");
-    test::expect_derivative("sin(exp(log(x)))", "x", "cos(x) * (x * (1 / x))");
+    test::expect_derivative("sin(exp(log(x)))", "x", "cos(x)");
     test::expect_derivative("(sin(x)+cos(x))^4", "x", "4 * ((sin(x) + cos(x))^3 * (cos(x) - sin(x)))");
     test::expect_derivative("(x^2+sin(x))^5", "x", "5 * ((x^2 + sin(x))^4 * (2x + cos(x)))");
     test::expect_derivative("(sin(x^2)+exp(x))^3", "x", "3 * ((sin(x^2) + exp(x))^2 * (2 * (cos(x^2) * x) + exp(x)))");
@@ -74,7 +74,7 @@ auto run_derivative() -> void {
     test::expect_derivative("sin(exp(x^2))*log(sqrt(x^3+1))", "x", "3 * (sin(exp(x^2)) * (1 / sqrt(x^3 + 1)) * (1 / (2 * sqrt(x^3 + 1))) * x^2) + 2 * (cos(exp(x^2)) * exp(x^2) * x * log(sqrt(x^3 + 1)))");
 
     std::cout << "\n== Derivative (general power rule) ==\n";
-    test::expect_derivative("x^x", "x", "x^x * (x * (1 / x) + log(x))");
+    test::expect_derivative("x^x", "x", "x^x * (1 + log(x))");
     test::expect_derivative("(x+1)^x", "x", "(x + 1)^x * (x * (1 / (x + 1)) + log(x + 1))");
     test::expect_derivative("x^(x^2)", "x", "x^(x^2) * (x^2 * (1 / x) + 2 * (x * log(x)))");
     // R27 (2026-10-23): the inner Neg used to survive with its sign counted twice,
