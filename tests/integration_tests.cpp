@@ -28,8 +28,12 @@ using namespace algebra;
 static auto deriv_status(const Expr& candidate, const Expr& integrand,
                         std::string_view var) -> EqualityStatus {
     auto df = derivative(UExpr(candidate.clone()), var);
-    if (structurally_equal(*df, integrand)) return EqualityStatus::Equal;
-    return equals(*df, integrand).status;
+    auto sd = simplify(std::move(df));
+    auto si = simplify(UExpr(integrand.clone()));
+    if (structurally_equal(*sd, *si)) return EqualityStatus::Equal;
+    EqualityOptions opts;
+    opts.domain_policy = DomainPolicy::CommonDomain;
+    return equals(*sd, *si, opts).status;
 }
 
 static auto integ(const std::string& s, std::string_view var,

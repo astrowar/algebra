@@ -159,6 +159,19 @@ auto try_elementary_tier(EqualityResult& r, const Expr& a,
     record_rules(/*decisive=*/false);
     if (const auto w = rational::find_grid_value_witness(
             *na, *nb, da, db, universe, regions, grid_symbols, budget)) {
+        // Final verification: the witness was found on normalized forms, but
+        // normalization may have introduced unsound rewrites (e.g. abs→id).
+        // Verify on the ORIGINAL expressions before declaring NotEqual.
+        auto la = domain::try_eval(a, *w);
+        auto lb = domain::try_eval(b, *w);
+        if (la && lb && *la == *lb) {
+            // Originals agree at the witness: the normalized mismatch is
+            // an artefact of the rewrite — do NOT claim NotEqual.
+            r.diagnostic = "elementary tier: normalized witness refuted by "
+                           "original-expression evaluation";
+            r.reason = UnknownReason::InsufficientProofMethods;
+            return std::move(r);
+        }
         r.status = EqualityStatus::NotEqual;
         r.method = ProofMethod::ElementaryIdentity;
         if (options.evidence_mode != EvidenceMode::Off) {

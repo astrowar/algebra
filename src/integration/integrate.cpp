@@ -25,9 +25,15 @@ auto validate(const E& primitive, const E& integrand,
               std::string_view var, IntegrationValidation start)
     -> IntegrationValidation {
     auto df = algebra::derivative(UExpr(primitive.clone()), var);
-    auto eq = algebra::equals(*df, integrand);
+    auto sd = algebra::simplify(std::move(df));
+    auto si = algebra::simplify(UExpr(integrand.clone()));
+    EqualityOptions opts;
+    opts.domain_policy = DomainPolicy::CommonDomain;
+    auto eq = algebra::equals(*sd, *si, opts);
     if (eq.status == EqualityStatus::Equal)
         return IntegrationValidation::DerivativeChecked;
+    if (eq.status == EqualityStatus::NotEqual)
+        return start;
     return start;
 }
 

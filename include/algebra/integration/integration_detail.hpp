@@ -66,9 +66,19 @@ auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
 // ── Driver helpers (inline: small, single-use) ─────────────────────────────
 inline auto as_cvar_pow(const Expr& e, std::string_view var,
                          Rational& c, std::int64_t& n) -> bool {
+    auto read_exp = [](const Expr& rhs) -> std::optional<std::int64_t> {
+        if (rhs.op == Expr::Op::Number)
+            return rhs.num.as_int();
+        if (rhs.op == Expr::Op::Neg && rhs.lhs
+            && rhs.lhs->op == Expr::Op::Number) {
+            if (auto k = rhs.lhs->num.as_int())
+                return -(*k);
+        }
+        return std::nullopt;
+    };
     if (e.op == Expr::Op::Pow && e.lhs && e.rhs
         && e.lhs->is_var(var)) {
-        if (auto k = e.rhs->num.as_int())
+        if (auto k = read_exp(*e.rhs))
             { c = 1; n = *k; return true; }
         return false;
     }
@@ -78,7 +88,7 @@ inline auto as_cvar_pow(const Expr& e, std::string_view var,
             if (pw.op != Expr::Op::Pow || !pw.lhs || !pw.rhs)
                 return false;
             if (!pw.lhs->is_var(var)) return false;
-            auto k = pw.rhs->num.as_int();
+            auto k = read_exp(*pw.rhs);
             if (!k) return false;
             c = num.num.to_rational(); n = *k; return true;
         };

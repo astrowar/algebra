@@ -105,36 +105,56 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
         auto try_prod = [&](const E& f1, const E& f2)
             -> std::optional<TermOutcome> {
             for (int k : {1, 2, 3}) {
+                auto lo = 1 - k, hi = 1 + k;
+                // sin(x)*cos(kx) = [sin((1+k)x) - sin((1-k)x)]/2
+                // integral = cos((1-k)x)/(2(1-k)) - cos((1+k)x)/(2(1+k))
                 if (is_trig_kv(f1, "sin", 1)
                     && is_trig_kv(f2, "cos", k)) {
                     TermOutcome r;
                     r.completion = C::Complete; r.fired = true;
                     r.coverage =
                         IntegrationCoverage::OriginalDomainCovered;
-                    auto lo = 1 - k, hi = 1 + k;
                     auto cl = apply1("cos",
                         E::mul(var_node(var), number_int(lo)));
                     auto ch = apply1("cos",
                         E::mul(var_node(var), number_int(hi)));
                     r.primitive = sub2(
-                        div2(std::move(cl), number_int(2)),
+                        div2(std::move(cl), number_int(2 * lo)),
                         div2(std::move(ch), number_int(2 * hi)));
                     return r;
                 }
+                // cos(x)*cos(kx) = [cos((1-k)x) + cos((1+k)x)]/2
+                // integral = sin((1-k)x)/(2(1-k)) + sin((1+k)x)/(2(1+k))
                 if (is_trig_kv(f1, "cos", 1)
                     && is_trig_kv(f2, "cos", k)) {
                     TermOutcome r;
                     r.completion = C::Complete; r.fired = true;
                     r.coverage =
                         IntegrationCoverage::OriginalDomainCovered;
-                    auto lo = 1 - k, hi = 1 + k;
-                    auto cl = apply1("cos",
+                    auto sl = apply1("sin",
                         E::mul(var_node(var), number_int(lo)));
-                    auto ch = apply1("cos",
+                    auto sh = apply1("sin",
                         E::mul(var_node(var), number_int(hi)));
                     r.primitive = add2(
-                        div2(std::move(cl), number_int(2)),
-                        div2(std::move(ch), number_int(2 * hi)));
+                        div2(std::move(sl), number_int(2 * lo)),
+                        div2(std::move(sh), number_int(2 * hi)));
+                    return r;
+                }
+                // sin(x)*sin(kx) = [cos((1-k)x) - cos((1+k)x)]/2
+                // integral = sin((1-k)x)/(2(1-k)) - sin((1+k)x)/(2(1+k))
+                if (is_trig_kv(f1, "sin", 1)
+                    && is_trig_kv(f2, "sin", k)) {
+                    TermOutcome r;
+                    r.completion = C::Complete; r.fired = true;
+                    r.coverage =
+                        IntegrationCoverage::OriginalDomainCovered;
+                    auto sl = apply1("sin",
+                        E::mul(var_node(var), number_int(lo)));
+                    auto sh = apply1("sin",
+                        E::mul(var_node(var), number_int(hi)));
+                    r.primitive = sub2(
+                        div2(std::move(sl), number_int(2 * lo)),
+                        div2(std::move(sh), number_int(2 * hi)));
                     return r;
                 }
             }
