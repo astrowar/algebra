@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,6 +61,20 @@ auto primitive(const M& m, const Rational& c) -> M {
     for (const auto& [mon, cc] : m)
         if (!detail::polynomial::add_term(out, mon, cc / c)) return M{};
     return out;
+}
+
+// Smallest positive rational d with d·m integral: the lcm of the coefficient
+// denominators (1 for an already-integral map). Pushing this d out of a factor
+// and into the surrounding scalar is what makes a factor primitive — the move
+// behind 2·(x+1/2) → 2x+1.
+auto clear_denoms(const M& m) -> Rational {
+    std::int64_t d = 1;
+    for (const auto& [mon, c] : m) {
+        (void)mon;
+        auto dd = c.denominator() < 0 ? -c.denominator() : c.denominator();
+        if (dd > 1) d = (d / std::gcd(d, dd)) * dd;
+    }
+    return Rational{d};
 }
 
 // Is c·mon the square of a rational times a monomial? i.e. c·mon =
@@ -382,20 +397,33 @@ auto factor(UExpr e) -> FactorResult {
     }
     if (!split) return {std::move(e), false, {}};
 
-    // Build the factored tree: content · ∏ (from_polynomial p_i)^e_i.
+    // Build the factored tree. The decomposition is exact up to a rational
+    // scalar — `content` when present, plus the leading-coefficient constant the
+    // rational-root branch emits. Reabsorb that scalar into the factors to make
+    // them primitive with integer coefficients: 2·(x+1/2)(x+3) → (2x+1)(x+3),
+    // the same "content × primitive part" normal form factor_terms uses.
+    Rational scalar = has_content ? content : Rational{1};
     UExpr inner;
-    for (auto& f : factors) {
+    for (const auto& fin : factors) {
+        auto f = fin;   // local copy: we may clear denominators in place
+        if (detail::polynomial::max_total_degree(f.map) == 0) {
+            scalar *= f.map.begin()->second;   // pure constant → absorb into scalar
+            continue;
+        }
+        auto d = clear_denoms(f.map);
+        if (d != Rational{1}) {
+            for (auto& [mon, c] : f.map) c = c * d;   // factor → integral
+            scalar = scalar / d;
+        }
         auto t = detail::polynomial::from_polynomial(f.map);
         if (!t) return {std::move(e), false, {}};
         if (f.mult > 1) t = E::pow(std::move(t), E::number(NV{f.mult}));
         if (inner) inner = E::mul(std::move(inner), std::move(t));
         else inner = std::move(t);
     }
-    if (has_content) {
-        auto neg = content < Rational{0};
-        auto ac = neg ? -content : content;
-        auto cf = E::number(NV{ac});
-        if (neg) cf = E::neg(std::move(cf));
+    if (!inner) return {std::move(e), false, {}};   // nothing factorable left
+    if (scalar != Rational{1}) {
+        auto cf = E::number(NV{scalar});   // NumValue keeps the sign
         inner = E::mul(std::move(cf), std::move(inner));
     }
 

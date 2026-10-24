@@ -109,6 +109,40 @@ auto run_collect_factor() -> void {
         bool ok = !r.changed;
         test::check("factor(x^2-2) unchanged (irrational roots)", ok);
     }
+    // R32-prim: the leading coefficient is pushed into the linear factors, so
+    // the factors come out primitive with integer coefficients — never a
+    // "2·(x+1/2)" that leaves a fraction inside a factor.
+    {
+        auto e = parse("2x^2 + 7x + 3");
+        auto r = factor(std::move(e));
+        auto s = r.factored ? r.factored->print() : std::string{};
+        bool no_frac = s.find("/ ") == std::string::npos;
+        bool ok = r.changed && no_frac
+                && s.find("(2x + 1)") != std::string::npos
+                && s.find("(x + 3)") != std::string::npos;
+        test::check("factor(2x^2+7x+3) → (2x+1)(x+3), primitive", ok, s);
+    }
+    {
+        auto e = parse("6x^2 + 7x + 2");
+        auto r = factor(std::move(e));
+        auto s = r.factored ? r.factored->print() : std::string{};
+        bool no_frac = s.find("/ ") == std::string::npos;
+        bool ok = r.changed && no_frac
+                && s.find("(2x + 1)") != std::string::npos
+                && s.find("(3x + 2)") != std::string::npos;
+        test::check("factor(6x^2+7x+2) → (2x+1)(3x+2), primitive", ok, s);
+    }
+    // A leftover integer content stays out front as a plain scalar (not a
+    // fraction): 4x^2+6x = 2·x·(2x+3).
+    {
+        auto e = parse("4x^2 + 6x");
+        auto r = factor(std::move(e));
+        auto s = r.factored ? r.factored->print() : std::string{};
+        bool ok = r.changed
+                && s.find("(2x + 3)") != std::string::npos
+                && s.find("x^2") == std::string::npos;   // not the unfolded form
+        test::check("factor(4x^2+6x) → 2·x·(2x+3)", ok, s);
+    }
 }
 
 } // namespace expr_tests
