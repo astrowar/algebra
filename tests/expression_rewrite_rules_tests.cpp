@@ -4,9 +4,11 @@
 //                  simultaneous single-pass instantiation, rule creation)
 //   TR-01..TR-14  — traversal, simultaneity and priority (Replace at the
 //                  root; ReplaceAll top-down, first approved rule per
-//                  position, no cascade, no parent re-test in the same pass)
-// TR-05 and TR-10 require ReplaceRepeated (FixedPoint looping) and are
-// reported as DEFERRED here; they are covered by the ReplaceRepeated step.
+//                  position, no cascade, no parent re-test in the same pass).
+//                  TR-05 and TR-10 are ReplaceRepeated (FixedPoint looping).
+//   RR-01..RR-04  — ReplaceRepeated terminal conditions: FixedPoint,
+//                  CycleDetected and ResourceLimit are distinct; a pass
+//                  truncated by the shared budget is discarded.
 //
 // ASTs are built directly (no parser) so the tests exercise the rule
 // machinery, not string parsing.
@@ -78,8 +80,30 @@ static auto expect_result(const char* id, Op op, const Expr& input,
                             (r.changed ? " (changed)" : " (unchanged)"));
 }
 
-static auto expect_deferred(const char* id, const std::string& reason) -> void {
-    defer(id, reason);
+static auto stop_name(RewriteStop s) -> std::string {
+    switch (s) {
+        case RewriteStop::SinglePass:    return "SinglePass";
+        case RewriteStop::FixedPoint:    return "FixedPoint";
+        case RewriteStop::CycleDetected: return "CycleDetected";
+        case RewriteStop::ResourceLimit: return "ResourceLimit";
+        case RewriteStop::Unsupported:   return "Unsupported";
+    }
+    return "?";
+}
+
+// ReplaceRepeated expectation: run replace_repeated on a copy of `input` and
+// check the result tree, the stop status, and that the input is untouched.
+static auto expect_repeated(const char* id, const Expr& input,
+                            const std::vector<Rule>& rules, const Expr& expected,
+                            RewriteStop expect_stop,
+                            RepeatedOptions opts = {}) -> void {
+    auto before = input.clone();
+    RewriteResult r = replace_repeated(UExpr(input.clone()), rules, opts);
+    bool ok = (r.stop == expect_stop) &&
+              structurally_equal(*r.expression, expected) &&
+              structurally_equal(input, *before);
+    check(id, ok, "stop=" + stop_name(r.stop) + " (want " +
+              stop_name(expect_stop) + "), got " + r.expression->print());
 }
 
 // MT suite ────────────────────────────────────────────────────────────────────
@@ -217,9 +241,13 @@ static auto tr_suite() -> void {
         auto input = V("x");
         expect_result("TR-04", Op::All, *input, rules, *V("y"), true);
     }
-    // TR-05  RR(x, [x->y, y->z])               ⇒  z, FixedPoint — ReplaceRepeated
-    expect_deferred("TR-05", "requires ReplaceRepeated (FixedPoint looping), "
-                            "covered by the ReplaceRepeated step");
+    // TR-05  RR(x, [x->y, y->z])                 ⇒  z, FixedPoint (ReplaceRepeated)
+    {
+        auto rules = mk_rules(mk_rule("TR-05a", V("x"), {}, V("y"), {}),
+                              mk_rule("TR-05b", V("y"), {}, V("z"), {}));
+        expect_repeated("TR-05", *V("x"), rules, *V("z"),
+                        RewriteStop::FixedPoint);
+    }
     // TR-06  RA(pair[x,y], [x->y, y->x])       ⇒  pair[y,x], no cascade
     {
         auto rules = mk_rules(mk_rule("TR-06a", V("x"), {}, V("y"), {}),
@@ -252,9 +280,13 @@ static auto tr_suite() -> void {
         auto input = A("f", V("x"));
         expect_result("TR-09", Op::All, *input, rules, *A("f", V("y")), true);
     }
-    // TR-10  RR(f[x], [x->y, f[y]->z])         ⇒  z — ReplaceRepeated
-    expect_deferred("TR-10", "requires ReplaceRepeated (FixedPoint looping), "
-                            "covered by the ReplaceRepeated step");
+    // TR-10  RR(f[x], [x->y, f[y]->z])         ⇒  z, FixedPoint (ReplaceRepeated)
+    {
+        auto rules = mk_rules(mk_rule("TR-10a", V("x"), {}, V("y"), {}),
+                              mk_rule("TR-10b", A("f", V("y")), {}, V("z"), {}));
+        expect_repeated("TR-10", *A("f", V("x")), rules, *V("z"),
+                        RewriteStop::FixedPoint);
+    }
     // TR-11  Replace(f[x], [f[$u]->a, f[x]->b])  ⇒  a  (explicit list order)
     {
         auto rules = mk_rules(
@@ -289,15 +321,63 @@ static auto tr_suite() -> void {
     }
 }
 
+// RR suite — ReplaceRepeated: the three terminal conditions are distinct and
+// never collapsed into a fixed point (spec §4, BG-03/BG-04).
+static auto rr_suite() -> void {
+    test::section("ReplaceRepeated: FixedPoint / CycleDetected / ResourceLimit");
+    // RR-01 (BG-03): a three-state cycle is a cycle, not a fixed point.
+    {
+        auto rules = mk_rules(mk_rule("RR01a", V("x"), {}, V("y"), {}),
+                              mk_rule("RR01b", V("y"), {}, V("z"), {}),
+                              mk_rule("RR01c", V("z"), {}, V("x"), {}));
+        expect_repeated("RR-01 three-cycle -> CycleDetected", *V("x"), rules,
+                        *V("x"), RewriteStop::CycleDetected);
+    }
+    // RR-02 (BG-04): monotone growth hits the budget, never a cycle.
+    {
+        auto rules = mk_rules(
+            mk_rule("RR02", V("x"), {}, ADD(V("x"), N(1)), {}));
+        RepeatedOptions opts{.max_passes = 4, .max_total_firings = 100000};
+        auto r = replace_repeated(UExpr(V("x")), rules, opts);
+        bool ok = r.stop == RewriteStop::ResourceLimit;
+        check("RR-02 monotone growth -> ResourceLimit (not a cycle)", ok,
+              "stop=" + stop_name(r.stop));
+    }
+    // RR-03: a pass truncated by the shared budget is discarded; the last
+    // committed state (the input, since no full pass ran) is returned.
+    {
+        auto rules = mk_rules(mk_rule("RR03", V("x"), {}, ADD(V("x"), N(1)), {}));
+        auto input = ADD(V("x"), V("y"));
+        RepeatedOptions opts{.max_passes = 10, .max_total_firings = 1};
+        auto r = replace_repeated(input->clone(), rules, opts);
+        bool ok = r.stop == RewriteStop::ResourceLimit &&
+                  structurally_equal(*r.expression, *input);
+        check("RR-03 truncated pass discarded, last committed state kept", ok,
+              "stop=" + stop_name(r.stop) + ", got " + r.expression->print());
+    }
+    // RR-04: a rule that no longer matches its own output is a fixed point
+    // (distinct from a cycle and from a budget limit).
+    {
+        auto rules = mk_rules(
+            mk_rule("RR04", A("f", V("u")), {"u"}, A("g", V("u")), {"u"}));
+        auto r = replace_repeated(A("f", V("x")), rules);
+        bool ok = r.stop == RewriteStop::FixedPoint &&
+                  structurally_equal(*r.expression, *A("g", V("x")));
+        check("RR-04 rule that stops matching its output is a FixedPoint", ok,
+              "stop=" + stop_name(r.stop) + ", got " + r.expression->print());
+    }
+}
+
 } // namespace test
 
 namespace expr_tests {
 
 auto run_rewrite_rules() -> void {
     test::section("Rule contracts: MT (matching/instantiation) + "
-                 "TR (traversal/priority)");
+                 "TR (traversal/priority) + RR (ReplaceRepeated)");
     test::mt_suite();
     test::tr_suite();
+    test::rr_suite();
 }
 
 } // namespace expr_tests

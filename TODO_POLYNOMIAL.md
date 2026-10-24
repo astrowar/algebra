@@ -56,6 +56,17 @@ high-degree / high-variable input; a step that leaves `int64` is refused and deg
 working map that crosses `kMaxGcdWorkMonomials` (limits.hpp) makes the gcd degrade to `1`
 at a known cost instead of paying for the whole expansion.
 
+> **2026-10-24 (checked GCD):** that `1` is now *distinguishable* from a genuine coprime.
+> `gcd_multivariate_checked` (and the public `polynomial_gcd_checked`) returns a status —
+> `Coprime`, `Common`, `ResourceLimit`, `Overflow`, `VerificationFailed` — alongside the
+> value, so a budget/overflow degradation is no longer read as a coprimality proof. The
+> value-only `gcd_multivariate`/`polynomial_gcd` remain as compatibility adapters (they
+> collapse the two, which is exactly the ambiguity the checked form resolves). Maximality
+> of a *completed* gcd is guaranteed by the field-Euclid + Gauss construction, not by the
+> "divides both" verification gate (see `polynomial_gcd.hpp`). Pinned by the `G*` suite in
+> `tests/expression_formula_tests.cpp` (coprime completes as `Coprime`; an over-budget gcd
+> refuses as `ResourceLimit` and both still print `1`, so a value oracle stays blind).
+
 **Action Items (what remains after R32):**
 - [x] Keep the fraction-field coefficient swell under an explicit budget — done 2026-10-23:
       `kMaxGcdWorkMonomials` (limits.hpp) is checked on the field-gcd denominator, the
@@ -172,6 +183,8 @@ including an ASan/UBSan configuration.
 **Was:** the elementary simplification engine (Phase 5) leans on quotient cancellations. Item 1a (the ordering) is fixed, so single-factor divisors cancel; but the multivariate GCD (Item 1b) was still the Euclidean *loop* — sound yet incomplete — so full multivariate reduction (e.g. `(x^2 + 2xy + y^2)/(x+y) -> x + y` and the substitutions that ride on it in Cramer's Rule or inverse-trig chains) stayed opaque: `cancel_checked((4a+2b)/(2a+b)) -> 2` worked by scalar extraction, while a genuine common factor the loop could only reach by a lucky leading-term alignment was missed.
 
 **Now:** with the real multivariate GCD (Item 1b, ISSUES.md R32) in place, that opacity is closed. Re-ran the integration suites post-1b (`build-gcc/algebra_tests`): `solve_systems` S-01..S-29 and the trig rewrite TR-01..TR-14 are all green — **606 `ok:` checks, 0 `FAIL`, 2 `DEFERRED`** (TR-05/TR-10, by design, awaiting `ReplaceRepeated`). `cancel_checked((x^2 + 2xy + y^2)/(x+y)) -> x + y` and the Cramer's-Rule fractions resolve through the same gcd path, so the engine no longer bypasses deep multivariate factoring.
+
+> **Atualização 2026-10-24:** `ReplaceRepeated` foi implementado (`replace_repeated`), então TR-05/TR-10 deixaram de ser *deferred* e passam com `FixedPoint`; os 2 `DEFERRED` desta seção fecham. O motor *bottom-up* `apply_rules` permanece como estratégia separada; o percurso top-down é `replace_all`.
 
 **Action Items:**
 - [x] Re-run the integration tests of `solve_system` (Cramer's Rule fractions) and advanced trigonometric simplifications post-Item 1b (Multivariate GCD) resolution to verify the engine handles deep multivariate factoring properly. — done 2026-10-23, all green.

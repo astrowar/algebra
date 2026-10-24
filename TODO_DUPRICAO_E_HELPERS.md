@@ -99,7 +99,7 @@ by `simplify`, `expand` and `collect`, not a parallel implementation.
 |---|---|---|
 | text key for a `NumValue` (`ostringstream`, `max_digits10` for reals) — byte-identical bodies, different names, and both feed **term ordering and equality keys** | `src/canonicalize/canonicalize_detail.cpp:16` (`format_number`), `src/simplify/simplify_term.cpp:93` (`to_key_str`) | one `detail::expr::num_key(NumValue)`. Two independent oracles of "same number" that can drift silently is a defect risk, not style |
 | rational gcd, three versions | `src/simplify/simplify_fractions.cpp:75` (`gcd_of_two`, `__int128`-guarded, refuses when the result leaves int64), `src/manipulation/factor_terms.cpp:35` (local `gcd_int` lambda), `include/algebra/numeric/rational_number.hpp:17` (`Rational::gcd`) | keep the `gcd_of_two` semantics (it is the only one that refuses instead of overflowing) as `detail::numeric::gcd_exact`, point the others at it |
-| `f^k` as a manual `mul_map` loop with overflow handled in the caller | `src/manipulation/apart_3.cpp:163` and `:198` | `detail::polynomial::pow_map(const CoefficientMap&, std::int64_t)` (does not exist) with the refusal inside |
+| ~~`f^k` as a manual `mul_map` loop with overflow handled in the caller~~ **RESOLVED (2026-10-24)** — the manual loop is gone; `apart_3` now calls the shared helper with the coefficient-overflow refusal inside | `src/manipulation/apart_3.cpp:163,193` | `detail::polynomial::pow_map(const CoefficientMap&, std::int64_t)` now exists in `include/algebra/polynomial/polynomial_detail.hpp` |
 | `tan(u)` recognition, written twice | `src/trig/trig_reduce_1.cpp:70`, `src/elementary/elementary_trig.cpp:347` | one recognizer in `detail::trig_rewrite`; the two copies already differ in how they treat nested `tan` |
 
 ---
@@ -175,7 +175,7 @@ the include args documented in `.clang-tidy`, and `sh tests/check_ownership.sh`.
 
 Related: ISSUES.md R24 (the defect this family produced),
 `TODO_ROBUSTEZ_E_HIGIENE.md` §6b (defense by construction),
-`ALL_TESTS_CATALOG.md` (DEF/VP/ROB counts to re-measure after each lot).
+and the per-suite case banners in `tests/` (DEF/VP/ROB counts re-measured after each lot).
 
 ---
 

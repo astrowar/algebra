@@ -552,8 +552,12 @@ cancel_checked(parse("(x^2+1)/(x+1)")).changed;             // false — nothing
 ```
 
 This works multivariately since R31 fixed the monomial order. It is bounded by the same
-bound as `polynomial_gcd`: when the GCD loop stalls the fraction comes back unchanged
-(`changed = false`), which means "found nothing common", never "coprime".
+bound as `polynomial_gcd`: when a GCD step refuses (budget / overflow) the fraction comes
+back unchanged (`changed = false`). That "unchanged" is now reported honestly through
+`CancelResult::gcd_complete` — **true** means the GCD ran to completion, so
+`changed == false` genuinely means the fraction is coprime/reduced; **false** means a step
+refused and nothing was proved. (Before this field, an unchanged fraction could not tell
+the two apart; see `GcdStatus` / `polynomial_gcd_checked` below.)
 
 ## Canonicalization
 
@@ -644,6 +648,69 @@ struct AcMatchHit { UExpr subtree; Bindings bindings; };
 - The integration-table acceptance suite (IT-001..080 raw shapes,
   IG-01..16 parameter guards, IS-01..14 subtree search + witnesses)
   lives in `tests/expression_match_integration_tests.cpp`.
+
+## Rewrite rules
+
+Umbrella `<algebra/rewrite.hpp>` — typed pattern → replacement rules applied
+by strategy, built on the structural matcher. `rule.hpp`/`replace.hpp` hold
+the rule/operation contracts; `rewrite.hpp`/`rewrite.cpp` hold the *bottom-up*
+`apply_rules` engine. The two traversal strategies are distinct on purpose:
+
+- **bottom-up** — `apply_rules(UExpr, const RuleSet&, const RewriteContext&)`: children
+  before parents, a replacement is re-checked against the rules in the same visit
+  (cascading), iterated over passes until stable. Bounded by `max_steps` / `max_rule_firings`.
+- **top-down** — `replace_all`: at each node the rules are tried in list order and the
+  first approved one replaces the node (the original children are *not* visited and the
+  replacement is *not* re-tested in that pass); with no hit the children are visited in
+  structural order and the rebuilt parent is not re-tested. One pass only.
+
+```cpp
+struct Rule { std::string name; Pattern pattern; Replacement replacement; };
+[[nodiscard]] auto make_rule(UExpr pattern_tree, std::set<std::string> pattern_metas,
+                             UExpr template_tree, std::set<std::string> template_metas,
+                             std::string name = "") -> std::optional<Rule>;   // rejects MT-10
+
+struct RewriteResult { UExpr expression; bool changed; RewriteStop stop; RewriteUsage usage; };
+enum class RewriteStop { SinglePass, FixedPoint, CycleDetected, ResourceLimit, Unsupported };
+
+[[nodiscard]] auto replace(UExpr e, const Rule&) -> RewriteResult;            // root only
+[[nodiscard]] auto replace(UExpr e, const std::vector<Rule>&) -> RewriteResult;
+[[nodiscard]] auto replace_all(UExpr e, const Rule& / const std::vector<Rule>&,
+                               const ReplaceOptions& = {}) -> RewriteResult;  // one top-down pass
+```
+
+`Rule` captures are private internal names compiled against the pattern, so a
+metavariable can never collide with a literal symbol; a template that names a
+metavariable the pattern never declared is refused at `make_rule` (MT-10), and
+instantiation is a single simultaneous pass (a captured tree is never re-scanned).
+
+**`replace_repeated` — FixedPoint looping** (step 5 of the transformation-rule
+plan; `RepeatedOptions{max_passes, max_total_firings}`): runs `replace_all` in
+successive top-down passes until one of three terminal conditions — kept
+distinct, never collapsed into a fixed point:
+
+- **`FixedPoint`** — the new state is structurally equal to the previous one
+  (a pass that changed nothing, or that changed to an equal tree, registers
+  without consuming further passes);
+- **`CycleDetected`** — the new state equals a state seen earlier in the run;
+- **`ResourceLimit`** — the *single shared* firing budget (or the hard pass bound)
+  is exhausted. The in-progress pass is discarded and the **last committed**
+  state is returned; the discarded work is charged to the budget.
+
+States are indexed by their printed form and confirmed by structural equality, so
+a hash collision can only cost a redundant comparison, never a false cycle. A
+budget or a cycle is never presented as a fixed point.
+
+```
+[[nodiscard]] auto replace_repeated(UExpr e, const Rule&) -> RewriteResult;
+[[nodiscard]] auto replace_repeated(UExpr e, const std::vector<Rule>&,
+                                   const RepeatedOptions& = {}) -> RewriteResult;
+
+// TR-05  RR(x, [x->y, y->z])       -> z    stop = FixedPoint
+// TR-10  RR(f[x], [x->y, f[y]->z])  -> z    stop = FixedPoint
+// RR-01  RR(x, [x->y, y->z, z->x])        stop = CycleDetected
+// RR-02  RR(x, x->x+1)                     stop = ResourceLimit (not a cycle)
+```
 
 ## Solving
 
@@ -999,7 +1066,9 @@ symbols outside `detail::`):
 [[nodiscard]] auto polynomial_remainder(UExpr a, UExpr b, std::string_view var)
     -> UExpr;
 [[nodiscard]] auto polynomial_gcd(UExpr a, UExpr b, std::string_view var)
-    -> UExpr;                            // constant 1 when nothing common was found
+    -> UExpr;                            // constant 1 on a true coprime OR a refused step
+[[nodiscard]] auto polynomial_gcd_checked(UExpr a, UExpr b, std::string_view var)
+    -> PolynomialGcdResult;             // { GcdStatus, value, polynomial_input }
 ```
 
 Both expand their arguments, and **a refused operation is reported, not thrown**: when a
@@ -1014,13 +1083,21 @@ lexicographic (`MonomialLess`, alphabetical order of the names as the variable p
 multiplication; the lexicographic comparison of exponent maps that was there before did not
 (`{y:2} > {x:2}`, but `{x:1,y:2} < {x:3}`), and division stalled with a nonzero remainder on
 divisors that divide exactly — `polynomial_gcd(x^2+2xy+y^2, x+y)` reported `1`
-(ISSUES.md R31). Under grevlex a single divisor is a Gröbner basis of the ideal it
-generates, so the remainder comes back empty exactly when the division is exact. Two
-consequences to keep in mind: a non-constant `polynomial_gcd` answer really does divide both
-sides, but the loop is not a GCD algorithm over `ℚ[x,y]`, so **`1` means "found nothing",
-not "coprime"** — `gcd(x²y + xy², x²-y²)` is `x+y` and still comes back `1`. And output
-rebuilt from a map is presented highest monomial first: `together(1/x + 1/y)` is
+(ISSUES.md R31). Under grevlex a single divisor is a Gröbner basis of the ideal it generates, so the
+remainder comes back empty exactly when the division is exact. The GCD is now the full
+R32 algorithm (content × primitive-part gcd over the fraction field), so a non-constant
+`polynomial_gcd` answer really does divide both sides *and* is the greatest such divisor.
+Output rebuilt from a map is presented highest monomial first: `together(1/x + 1/y)` is
 `(x + y) / (x * y)`, `expand((x+y)^3)` is `x^3 + 3 * (x^2 * y) + 3 * (x * y^2) + y^3`.
+
+**Completion vs. refusal.** `polynomial_gcd` is a value-only *adapter*: it returns the
+constant `1` both when the inputs are genuinely coprime and when a GCD step was *refused*
+(budget / overflow / verification), so it cannot tell the two apart. `polynomial_gcd_checked`
+can: its `status` is `Coprime`, `Common`, `ResourceLimit`, `Overflow`, or
+`VerificationFailed`, and `completed()` is true only for the first two. The value is the
+monic gcd on completion and the neutral `1` on a refusal — a refusal is never a coprimality
+proof. Maximality of a *completed* gcd is guaranteed by the field-Euclid + Gauss
+construction (see `polynomial_gcd.hpp`), not by the "divides both" verification gate.
 
 ## Rational functions
 
@@ -1082,9 +1159,14 @@ empty `CoefficientMap` is the *zero* polynomial and the members were initialized
 `1`. Zero then extracted as `1/1` (`together(0) -> 1`, `together(1/0) -> 1`) and a negation
 accumulated onto the default numerator (`together(-x) -> 1 - x`). The type now has no default
 constructor and no default member initializers: `zero()`, `one()`, `constant()` and `from()`
-are the only ways in, each field is named at the call site, and `invariant()` (no zero-valued
-slots; `num == 0` implies `den == 0`) is asserted at the extraction boundary in debug builds.
-`DEF-03` keeps it pinned, including a `static_assert` that the type is not default-constructible.
+are the only ways in, each field is named at the call site. The representation is defined
+by what an *empty* map means, and the two axes are independent: an empty `num` is the
+*zero polynomial* (the numerator is 0, e.g. a defined zero has `num` empty and `den = {1}`),
+and an empty `den` means *undefined everywhere* (the `1/0` form, e.g. an undefined
+expression has `den` empty regardless of `num`). `invariant()` asserts the sparse-representation
+invariant — no zero-valued coefficient in either map — at the extraction boundary in debug
+builds. `DEF-03` keeps it pinned, including a `static_assert` that the type is not
+default-constructible.
 
 - `try_to_rational_form` — Expr → bounded exact `(num, den)` pair. Returns `false`
   outside the rational grammar (function calls) or when the exact arithmetic exceeds
@@ -1592,6 +1674,65 @@ namespace algebra::detail::elementary {
 Sound and deliberately incomplete — anything unprovable keeps all bits set.
 
 ---
+
+## Integration
+
+Umbrella `<algebra/integration.hpp>` — one-variable indefinite integration over exact
+real expressions (first stage; the full plan is `Plano_Integracao_Simbolica.md`).
+
+```cpp
+[[nodiscard]] auto integrate(const Expr& integrand, std::string_view variable,
+                            const IntegrationContext& context,
+                            const IntegrationOptions& options = {})
+    -> IntegrationResult;
+```
+
+The integrand is borrowed, never mutated; every returned expression is owned by the
+result. Other free variables are treated as parameters constant in `variable`. The
+result's axes are deliberately **separate** so a partial or failed run can't be read as
+a proof:
+
+```cpp
+enum class IntegrationCompletion { Complete, Partial, Unevaluated };
+enum class IntegrationStopReason { Finished, UnsupportedExpression, UnsupportedSemantics,
+                                  ResourceLimit, ArithmeticOverflow, InvalidContext,
+                                  ValidationInconclusive };
+enum class IntegrationValidation { RuleChecked, DerivativeChecked, Unverified };
+enum class IntegrationCoverage   { OriginalDomainCovered, ConditionalRegion, Unresolved };
+
+struct IntegrationResult {
+    UExpr primitive;                    // empty when no primitive component
+    std::vector<ResidualTerm> residual_terms;   // f = dP/dx + Σ rᵢ on the region
+    std::vector<std::string> validity_conditions;
+    IntegrationCoverage   coverage;
+    IntegrationCompletion completion;
+    IntegrationStopReason stop_reason;
+    IntegrationValidation validation;
+    IntegrationUsage usage; std::string diagnostic;
+};
+```
+
+- **Completion** — `Complete` means `d(primitive)/dx == integrand` on the declared region;
+  `Partial` means a primitive `P` plus unresolved residuals (the integrand is
+  `dP/dx + Σ rᵢ`); `Unevaluated` means no primitive was produced and the integrand is
+  preserved. **A search failure is `Unevaluated` with a reason — never a claim that no
+  elementary primitive exists.**
+- **Validation** — `RuleChecked` (an audited rule with explicit preconditions fired) is
+  distinct from `DerivativeChecked` (the candidate's derivative was proved equal to the
+  integrand through the equality engine). An `Unknown` from that engine **never refutes** a
+  `RuleChecked` result; `Unverified` means no independent route confirmed it.
+- **Coverage** — how much of the original domain the primitive covers; a condition (e.g.
+  `x ≠ 0`) marks `ConditionalRegion` rather than a false `OriginalDomainCovered`.
+
+**First-stage scope:** preflight (a `Real` leaf → `UnsupportedSemantics`, no implicit
+rationalization; a contradictory context → `InvalidContext`, never a vacuous `Complete`;
+zero budget → `ResourceLimit` with the query preserved), the polynomial MVP
+(constants, linear decomposition, `c·xⁿ`, affine powers — IN-01…IN-07), and the elementary
+affine table (`1/x → log|x|`, `1/(a·x+b)`, `exp/sin/cos(a·x+b)`, `1/(1+x²) → atan`,
+`log(x)` — IN-08…IN-15). Out-of-fragment inputs (`exp(x²)`, unknown `f(x)`, non-affine
+arguments) come back `Unevaluated` / `UnsupportedExpression`. Inner-derivative substitution,
+integration by parts, and the rational backend are later stages (plan §13). Tests:
+`tests/integration_tests.cpp`.
 
 ## Build
 

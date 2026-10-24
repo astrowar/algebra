@@ -65,8 +65,68 @@ using Univariate = std::map<std::int64_t, polynomial::CoefficientMap>;
 // gcd of two polynomials over ℚ in *any* number of variables. Sound: the
 // result always divides both inputs (verified), or is 1 when nothing common
 // was found or a step was refused. Monic-normalized.
+//
+// NOTE: this value-only adapter CANNOT tell a genuinely-coprime pair (the true
+// gcd is 1) from a step that *refused* on a resource limit / overflow (which also
+// degrades to 1). Callers that must distinguish the two should use
+// `gcd_multivariate_checked` below.
 [[nodiscard]] auto gcd_multivariate(polynomial::CoefficientMap a,
                                      polynomial::CoefficientMap b)
     -> polynomial::CoefficientMap;
+
+// ── Checked GCD: completion is distinguishable from refusal ─────────────────
+//
+// A value-only gcd returning `1` is ambiguous: it is either the *completed*
+// answer (the inputs are genuinely coprime over ℚ[V]) or a *refusal* (the
+// fraction-field swell crossed the budget, or a coefficient left int64, so the
+// algorithm degraded rather than proving anything). This type separates the two.
+enum class GcdStatus {
+    // Completed: the inputs share no nonconstant factor; the gcd is the constant 1.
+    Coprime,
+    // Completed: a nonconstant common divisor was found (the value is the gcd).
+    Common,
+    // Incomplete: an intermediate working map crossed kMaxGcdWorkMonomials.
+    ResourceLimit,
+    // Incomplete: exact-arithmetic overflow (a coefficient left int64).
+    Overflow,
+    // Incomplete: the candidate did not divide both inputs at the verification gate.
+    VerificationFailed,
+};
+
+struct GcdResult {
+    GcdStatus status = GcdStatus::Coprime;
+    // The computed common divisor. For the two *completed* statuses this is the
+    // (monic) gcd; for a refusal it is the neutral 1 — but the status, not the
+    // value, carries the meaning. A refused result must never be read as "coprime".
+    polynomial::CoefficientMap value;
+
+    // True only when the algorithm ran to completion (Coprime or Common). A refusal
+    // (ResourceLimit / Overflow / VerificationFailed) is `false`: the 1 in `value`
+    // is a degradation, not a coprimality proof.
+    [[nodiscard]] auto completed() const -> bool
+        { return status == GcdStatus::Coprime || status == GcdStatus::Common; }
+    [[nodiscard]] auto coprime() const -> bool { return status == GcdStatus::Coprime; }
+    [[nodiscard]] auto common() const -> bool { return status == GcdStatus::Common; }
+};
+
+// The checked multivariate gcd. Maximality of a *completed* result is guaranteed
+// by the algorithm's construction, not by the verification gate:
+//   * the primitive-part gcd is the Euclidean algorithm over the fraction field
+//     Frac(ℚ[rest])[x], which is *complete* over a field — it returns the
+//     generator of the ideal (a, b), unique up to a unit, i.e. the greatest
+//     common divisor over the field;
+//   * Gauss's lemma lifts that to a gcd over the ring ℚ[rest][x] (recovered by
+//     clearing denominators and dividing out the recursive content), and the
+//     monic normalization fixes the unit.
+// The final "divides both inputs" gate is a *soundness* filter only: it proves
+// the candidate is a *common* divisor, and a common-divisor check alone does not
+// prove it is the *greatest* one (any proper factor of the gcd also divides both).
+// Maximality therefore rests on the field-Euclid + Gauss construction above.
+// A *refusal* (ResourceLimit / Overflow / VerificationFailed) carries none of
+// this: its value is the neutral 1, a degradation — not a gcd and not a
+// coprimality proof.
+[[nodiscard]] auto gcd_multivariate_checked(polynomial::CoefficientMap a,
+                                             polynomial::CoefficientMap b)
+    -> GcdResult;
 
 }  // namespace algebra::detail::poly_ops

@@ -73,6 +73,7 @@ add_library(algebra STATIC
     src/expr/expr_eval_2.cpp
     src/expr/expr_print.cpp
     src/expr/expr_shape.cpp
+    src/integration/integration.cpp
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
     src/manipulation/apart_3.cpp
@@ -191,6 +192,7 @@ add_executable(algebra_tests
     tests/expression_eliminate_tests.cpp
     tests/expression_elementary_tests.cpp
     tests/expression_formal_tests.cpp
+    tests/integration_tests.cpp
     )
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})

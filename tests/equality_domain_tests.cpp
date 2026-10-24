@@ -180,7 +180,106 @@ auto run_domain() -> void {
         rich.assumptions.push_back(nz_xm1);
         test::check("implied: NonZero(x-1) by matching rich assumption",
                     algebra::detail::equality::guard_implied_by_context(nz_xm1, rich));
+
+        // A *stronger* sign fact on the same (rich) expression implies the guard.
+        {
+            auto pos_fx = parse("cos(x)");
+            EqualityContext c2{};
+            c2.assumptions.emplace_back(GuardKind::Positive, std::move(pos_fx));
+            DomainGuard nz_fx{GuardKind::NonZero, parse("cos(x)")};
+            DomainGuard nn_fx{GuardKind::NonNegative, parse("cos(x)")};
+            DomainGuard p_fx{GuardKind::Positive, parse("cos(x)")};
+            test::check("implied: NonZero(cos(x)) by Positive(cos(x))",
+                        algebra::detail::equality::guard_implied_by_context(nz_fx, c2));
+            test::check("implied: NonNegative(cos(x)) by Positive(cos(x))",
+                        algebra::detail::equality::guard_implied_by_context(nn_fx, c2));
+            // The reverse is NOT a valid implication: NonZero does not imply Positive.
+            EqualityContext c3{};
+            c3.assumptions.emplace_back(GuardKind::NonZero, parse("cos(x)"));
+            test::check("not implied: Positive(cos(x)) by NonZero(cos(x))",
+                        !algebra::detail::equality::guard_implied_by_context(p_fx, c3));
+        }
     }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// Domain contract regressions: an *unresolved* domain obligation must stay
+// unresolved; it must not be read as Equal just because the normalized forms
+// match. These pin the SameDomain/CommonDomain behaviour of the elementary
+// (tan/sec/...) and rational tiers so a future guard-implication change cannot
+// silently turn an `Unknown` into an `Equal`.
+// ═══════════════════════════════════════════════════════════════════════════════
+auto run_domain_contract() -> void {
+    using namespace algebra;
+    std::cout << "\nDomain contract (checked SameDomain / context / cancellation):\n";
+
+    // DC-1: tan(x)cos(x) = sin(x) is a proved elementary identity, but the two
+    // sides have different domains (the left needs cos(x) != 0). With an empty
+    // context under SameDomain this MUST stay Unknown — never collapse to Equal
+    // on the strength of the normalized forms matching.
+    {
+        auto r = test::run("tan(x)*cos(x)", "sin(x)");   // default: SameDomain, empty ctx
+        test::check("DC-1 tan(x)cos(x) vs sin(x), SameDomain empty ctx -> Unknown",
+                    r.status == EqualityStatus::Unknown, r.diagnostic);
+        test::check("DC-1 the Unknown is a domain obligation, not a budget gap",
+                    r.reason == UnknownReason::UnprovenDomain,
+                    std::string(to_string(r.reason)));
+    }
+    // DC-2: the SAME query is Equal once the context proves cos(x) != 0 — the
+    // guard that keeps the domains from matching is discharged by the context.
+    {
+        EqualityContext ctx{};
+        ctx.assumptions.emplace_back(GuardKind::NonZero, parse("cos(x)"));
+        auto r = test::run("tan(x)*cos(x)", "sin(x)", ctx);
+        test::check("DC-2 with cos(x)!=0 in context -> Equal",
+                    r.status == EqualityStatus::Equal, r.diagnostic);
+    }
+    // DC-3: and it is Equal under CommonDomain with the empty context, because
+    // the common domain (where cos(x) != 0) is provably nonempty.
+    {
+        EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
+        auto r = test::run("tan(x)*cos(x)", "sin(x)", {}, common);
+        test::check("DC-3 CommonDomain empty ctx -> Equal",
+                    r.status == EqualityStatus::Equal, r.diagnostic);
+    }
+    // DC-4: cancellation that removes an original singularity. (x^2-1)/(x-1) is
+    // undefined at x = 1; x+1 is not. SameDomain -> NotEqual (a domain witness
+    // at x = 1); CommonDomain -> Equal (they agree where x != 1). The cancellation
+    // must not turn the SameDomain case into an Equal.
+    {
+        auto same = test::run("(x^2-1)/(x-1)", "x+1");   // SameDomain default
+        test::check("DC-4a cancellation, SameDomain -> NotEqual (witness x=1)",
+                    same.status == EqualityStatus::NotEqual
+                        && same.counterexample
+                        && same.counterexample->at("x") == Rational{1},
+                    test::print_witness(&same.counterexample));
+        EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
+        auto common_r = test::run("(x^2-1)/(x-1)", "x+1", {}, common);
+        test::check("DC-4b cancellation, CommonDomain -> Equal",
+                    common_r.status == EqualityStatus::Equal, common_r.diagnostic);
+    }
+
+    // DC-5: a domain witness is verified exactly — if the bounded search cannot
+    // exhibit one, the verdict must remain Unknown, not flip to Equal. Here the
+    // *only* thing tightened is the witness-search budget: with 1 state the search
+    // cannot run out a witness for x/x vs 1 (common domain x != 0), so it must stay
+    // Unknown; with a normal budget it finds one and is Equal.
+    {
+        EqualityOptions tight{};
+        tight.domain_policy = DomainPolicy::CommonDomain;
+        tight.limits.max_search_states = 1;   // all other limits stay at defaults
+        auto unknown = test::run("x/x", "1", {}, tight);
+        test::check("DC-5 exhausted witness search stays Unknown (never Equal)",
+                    unknown.status != EqualityStatus::Equal, unknown.diagnostic);
+
+        EqualityOptions roomy{};
+        roomy.domain_policy = DomainPolicy::CommonDomain;   // default (large) budget
+        auto equal = test::run("x/x", "1", {}, roomy);
+        test::check("DC-5 a normal search budget proves the same pair Equal",
+                    equal.status == EqualityStatus::Equal, equal.diagnostic);
+    }
+
+    std::cout << "  domain contract section complete\n";
 }
 
 }  // namespace eq_tests

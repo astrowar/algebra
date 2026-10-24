@@ -142,18 +142,34 @@ auto polynomial_divide(UExpr a,
     return std::make_pair(std::move(ea), std::move(eb));
 }
 
-auto polynomial_gcd(UExpr a,
-                    UExpr b,
-                    std::string_view var)
-    -> UExpr {
+// GCD of two polynomials over the exact rationals, in any number of variables.
+// Returns the checked outcome: a refusal (non-polynomial side / budget / overflow /
+// verification) is reported in `status`, never read as "coprime".
+auto polynomial_gcd_checked(UExpr a,
+                            UExpr b,
+                            std::string_view var)
+    -> PolynomialGcdResult {
     (void)var;
     auto ea = expand(std::move(a));
     auto eb = expand(std::move(b));
     detail::polynomial::CoefficientMap ma, mb;
-    if (!detail::polynomial::try_to_polynomial(*ea, ma)) return ea;
-    if (!detail::polynomial::try_to_polynomial(*eb, mb)) return eb;
-    auto g = detail::poly_ops::gcd_multivariate(std::move(ma), std::move(mb));
-    return detail::polynomial::from_polynomial(g);
+    // A side outside the polynomial grammar is a domain refusal: it comes back
+    // unchanged (never the constant 1), and `completed()` is false.
+    if (!detail::polynomial::try_to_polynomial(*ea, ma))
+        return {detail::poly_ops::GcdStatus::Overflow, std::move(ea), false};
+    if (!detail::polynomial::try_to_polynomial(*eb, mb))
+        return {detail::poly_ops::GcdStatus::Overflow, std::move(eb), false};
+    auto r = detail::poly_ops::gcd_multivariate_checked(std::move(ma), std::move(mb));
+    return {r.status, detail::polynomial::from_polynomial(std::move(r.value)), true};
+}
+
+// Value-only compatibility adapter: the gcd's value (the constant 1 on BOTH a true
+// coprime and a refusal — which is why polynomial_gcd_checked exists).
+auto polynomial_gcd(UExpr a,
+                    UExpr b,
+                    std::string_view var)
+    -> UExpr {
+    return polynomial_gcd_checked(std::move(a), std::move(b), var).value;
 }
 
 auto polynomial_remainder(UExpr a,

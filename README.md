@@ -638,7 +638,7 @@ per-concern section files:
 
 | Binary | Contents |
 | --- | --- |
-| `algebra_tests` (expression) | 19 sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10) |
+| `algebra_tests` (expression) | the expression-engine sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10), rule contracts (MT / TR / RR — incl. `ReplaceRepeated`), symbolic integration (IN-01…IN-15, first stage) |
 | `algebra_equality_tests` | 380 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
 
 ## Build
@@ -778,7 +778,7 @@ configuration — the older `assert()`-based checks were compiled out of Release
     mas não completo — `gcd(x^2y+xy^2, x^2-y^2)` é `x+y` e ainda devolve `1`), limites de
     trabalho e as guardas `[[nodiscard]]` de overflow ignoradas.
   - `TODO_CAPACIDAD.md` — what the existing public functions still cannot do (`factor` on `x^4-1`, cubic `solve`, `n×n` `solve_system`, `fact(f(x))` derivative, transcendent cancellation in `simplify`, guard implication in `check_equality`), each with measured evidence.
-  - `TODO_FUNCOES_CAS.md` — public operations that do not exist yet (`ExpandAll`, `TrigToExp`/`ExpToTrig`, `TrigFactor`, `PowerExpand`, `FunctionExpand`, `ComplexExpand`, `Element`, `integrate`, `ReplaceRepeated`).
+  - `TODO_FUNCOES_CAS.md` — public operations that do not exist yet (`ExpandAll`, `TrigToExp`/`ExpToTrig`, `TrigFactor`, `PowerExpand`, `FunctionExpand`, `ComplexExpand`, `Element`). `integrate` (first stage: polynomial MVP + elementary table, IN-01…IN-15) and `ReplaceRepeated` (top-down traversal + FixedPoint/CycleDetected/ResourceLimit) are implemented.
   - `TODO_ROBUSTEZ_E_HIGIENE.md` — robustness, contracts and repo hygiene. Partly closed:
     library-wide work ceilings, non-throwing division refusals, parser depth limit,
     iterative `Expr` lifetime (`~Expr`, `clone`, `free_variables`, `depth`), zero build

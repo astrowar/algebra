@@ -2,7 +2,14 @@
 
 ## 1. Objetivo e escopo
 
-Proposta baseada no README e na arquitetura fornecidos. Este documento é uma especificação de implementação e aceitação; o código do repositório não foi inspecionado e os testes abaixo ainda não foram executados. Nomes de APIs novas e helpers de teste são ilustrativos.
+Proposta baseada no README e na arquitetura fornecidos; este documento é a
+especificação original de implementação e aceção.
+
+> **Status (2026-10-24) — implementado.** A simplificação elementar que este plano descreve está no
+> código: `simplify_elementary` + a tier elementar (`src/elementary/`, com provadores de sinal e
+> regras trigonométricas como `tan·cos → sin`) e os casos de aceção rodam em
+> `tests/expression_elementary_tests.cpp` (SE-01…); a referência atual é a seção
+> *Elementary tier (Phase 5)* em `API.md`. Retido como registro de projeto.
 
 O objetivo é simplificar expressões que exigem uma transformação intermediária, como:
 

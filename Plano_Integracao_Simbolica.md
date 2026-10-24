@@ -2,7 +2,7 @@
 
 ## 1. Base e objetivo
 
-Planejamento baseado nos arquivos API.md e ARCHITECTURE.md fornecidos em 21/10/2026. O código-fonte não foi inspecionado; capacidades descritas nos documentos não equivalem a testes executados. Tipos e assinaturas novos neste plano são propostas.
+Planejamento baseado nos arquivos API.md e ARCHITECTURE.md fornecidos em 21/10/2026; escrito antes de qualquer código existir. As etapas 1–3 estão hoje implementadas e testadas (ver o status em §13); o que aqui é proposto como novo pode já ter código — conferir `API.md`.
 
 Implementar primeiro integração indefinida univariada sobre expressões reais exatas. Outras variáveis são parâmetros constantes em relação à variável de integração. O resultado representa uma primitiva local em intervalos abertos onde as condições declaradas valem. Não prometer uma primitiva global através de singularidades.
 
@@ -211,6 +211,24 @@ Testes metamórficos: linearidade com condições; multiplicação por constante
 9. Extensões: potências racionais mais gerais, funções especiais e algoritmos de maior cobertura.
 
 Cada etapa termina com testes executados, documentação da API e fronteira explícita de suporte. Não exigir todos os 48 casos no MVP: a matriz indica entregas por fase.
+
+> **Status (2026-10-24):** as etapas 1–3 estão implementadas e testadas.
+> O driver `integrate()` (`src/integration/integration.cpp`, tipos em
+> `include/algebra/integration/integration_types.hpp`) entrega: preflight
+> (Real leaf → `UnsupportedSemantics`; contexto contraditório → `InvalidContext`,
+> nunca `Complete` por vacuidade; orçamento zero → `ResourceLimit` com a consulta
+> preservada), o MVP polinomial (IN-01…IN-07, incluindo `c*x^n` e decomposição
+> linear) e a tabela elementar afim (IN-08…IN-15). Os eixos do resultado
+> (Completion / StopReason / Validation / Coverage) são independentes; uma
+> falha de busca é `Unevaluated` com motivo (`UnsupportedExpression`), nunca
+> `NonElementary`. A validação diferencia `RuleChecked` (regra auditada com
+> pré-condições explícitas) de `DerivativeChecked` (`dF/dx` provado igual ao
+> integrando via `equals`): `Unknown` nunca refuta a regra. Testes:
+> `tests/integration_tests.cpp` (IN-01…IN-15, IN-30…IN-36, IN-44, IN-45).
+> Abertas: etapa 4 (substituição por derivada interna, IN-16…IN-18), etapa 5
+> (por partes e trigonometria, IN-19…IN-21), etapa 6 (backend racional,
+> IN-22…IN-24), etapa 7 (parâmetros/condições avançadas, IN-26…IN-29, IN-34),
+> etapas 8–9.
 
 ## 14. Integrais definidas: projeto posterior
 

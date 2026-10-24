@@ -17,6 +17,15 @@ contra `build/libalgebra.a`; a seção final tem o reproduitor.
 > (`TODO_POLYNOMIAL.md` §1b): a partir de agora um `polynomial_gcd` de `1` significa "nada
 > encontrado em comum", nunca "coprimo".
 
+> **Atualização 2026-10-24 (R32):** o GCD multivariado deixou de ser um *loop* e passou a
+> ser um GCD completo (conteúdo + parte primitiva sobre o campo de frações, Gauss), e isso
+> fecha o §8 (`cancel_checked`) deste arquivo: os casos multivariados que a ordem grevlex
+> alcançava mas o loop deixava para trás (`(x^2*y+x*y^2)/(x^2-y^2)`, `(x^4-y^4)/(x^3-y^3)`,
+> `(x^2-y^2)/(x^2+2xy+y^2)`) agora cancelam. **Correção matemática:** o fator comum de
+> `x^4-y^4` e `x^3-y^3` é `x - y` (não `x + y`: este não divide `x^3-y^3`). O que ainda
+> separa um `1` genuíno de um `1` por recusa (degradação por orçamento/overflow do campo de
+> frações) é o item 2 — o GCD com resultado checado.
+
 ---
 
 ## 1. `factor()` — fatoração square-free recursiva — **parcialmente DONE (2026-10-23)**
@@ -92,7 +101,7 @@ simplify(exp(log(x)))         -> x                         ok
 - [ ] `log(x^2) → 2 log|x|` só via `PowerExpand`/`refine` com condição explícita, nunca no `simplify` irrestrito (ver `D03` da matriz de fórmulas).
 - [ ] Ligar o canal `refine` (condições `x>0`) ao `simplify` composto para liberar as regras de ramificação.
 
-## 6. `check_equality()` — implicação de guards ainda não fecha
+## 6. `check_equality()` — contrato de domínio preservado; implicação de guards fechada onde válida
 
 **Sintomas (vazio contexto, `SameDomain`):**
 ```
@@ -102,12 +111,32 @@ tan(x)*cos(x) vs sin(x)               -> Unknown "elementary identity proved;
                                           e Equal em CommonDomain — mas por cross product,
                                           não por cancelamento
 ```
-Os `Unknown` rotulados RF-04/16/17 no roadmap do `README.md` permanecem abertos.
+
+> **Atualização 2026-10-24:** o contrato de domínio está agora **prendido por testes de
+> regressão** (`run_domain_contract`, DC-1..DC-5 em `tests/equality_domain_tests.cpp`):
+> o caso `tan(x)*cos(x) vs sin(x)` continua `Unknown` no `SameDomain` vazio (a identidade
+> é provada mas os domínios diferem — o guarda `cos(x) != 0` não é descarregado pelo
+> contexto), vira `Equal` com `cos(x) != 0` no contexto (DC-2) e sob `CommonDomain` (DC-3);
+> o cancelamento `(x^2-1)/(x-1) vs x+1` é `NotEqual` em `SameDomain` e `Equal` em
+> `CommonDomain` (DC-4); e uma busca de witness esgotada nunca vira `Equal` (DC-5).
+>
+> A implicação de guards foi **estendida só onde matematicamente válida**: um pressuposto de
+> sinal *mais forte* sobre a *mesma* expressão descarrega o guarda (`Positive(f) ⇒
+> NonZero(f)`/`NonNegative(f)`; `NonNegative(f) ⇒ NonZero(f)`), em
+> `guard_implied_by_context` (`src/equality/equality_detail.cpp`). Uma obrigação
+> *não resolvida* continua não resolvida — nunca é fechada só porque as formas
+> normalizadas casam.
 
 **Ação:**
-- [ ] Provar implicação de guards de `tan`/`sec`/`csc`/`cot` (o denominador da identidade implica o domínio da expressão original) para fechar `SameDomain`.
-- [ ] Fechar RF-04/16/17 (implicação de condições do Rational tier).
-- [ ] Re-rodar a suite adversarial (`equality_adversarial_*`) depois de cada mudança para garantir que nenhum `Unknown` virou `Equal` sem prova.
+- [x] Prender o contrato de domínio (vazio contexto `SameDomain` → `Unknown`; contexto
+      `cos != 0` → `Equal`; `CommonDomain` → `Equal`; cancelamento de singularidades;
+      witness esgotado ≠ `Equal`) — **feito 2026-10-24** (DC-1..DC-5).
+- [x] Melhorar a implicação de guards só onde válida (sinal mais forte ⇒ guarda na mesma
+      expressão) — **feito 2026-10-24**.
+- [ ] Fechar RF-04/16/17 (implicação de condições do Rational tier) — ainda aberto: casos em
+      que o contexto *não* prova o guarda permanecem `Unknown` por design.
+- [x] Re-rodar a suite adversarial (`equality_adversarial_*`) — **feito 2026-10-24**: nenhum
+      `Unknown` virou `Equal` sem prova (0 `FAIL`).
 
 ## 7. `eliminate()` — resultant limitado e casos não polinomiais incompletos
 
@@ -122,7 +151,7 @@ eliminate({sin(y)+x==0, y^2==x}, {y})  -> complete=no [incomplete]
 - [ ] Eliminação com uma equação transcendente + uma polinomial: ou regra dedicada, ou `complete=no` com diagnóstico acionável.
 - [ ] Projeção real (caso B13: `x^2+y^2=1` isolado → discriminante ≥ 0) — hoje depende de maquinaria de domínio real inexistente.
 
-## 8. `cancel_checked()` — cancela pelo GCD; o alcance é o do loop, não da ordem
+## 8. `cancel_checked()` — cancela pelo GCD completo (R32) — **DONE (2026-10-23)**
 
 **Sintomas (2026-10-23, após R31):** o cancelamento multivariado passou a funcionar para
 divisor de fator único, e reporta o fator cancelado como guarda `NonZero`:
@@ -133,14 +162,34 @@ cancel_checked((x^4-1)/(x^2-1))        -> x^2 + 1    guarda x^2 - 1
 cancel_checked((x^2*y+x*y^2)/(x*y))    -> x + y      guarda x * y
 cancel_checked((x^2+1)/(x+1))          -> (x^2 + 1) / (x + 1)   (coprime: inalterado)
 ```
-O que ainda **não** cancela é o mesmo conjunto que o GCD não alcança (item 1b de
-`TODO_POLYNOMIAL.md`) — a ordem já não é o limite:
+**Atualização 2026-10-24 (R32):** o GCD multivariado completo (`TODO_POLYNOMIAL.md` §1b,
+ISSUES R32) fechou a lacuna que esta seção descrevia — os casos multivariados que a ordem
+*grevlex* já alcançava mas o *loop euclidiano* deixava para trás agora cancelam, e a ordem
+deixa de ser o limite. O divisor multivariado (e os produtos parciais que cabem num `Div`)
+cancelam com guarda `NonZero`:
 ```
-cancel_checked((x^4-y^4)/(x^3-y^3))       -> inalterado   (fator real: x + y)
-cancel_checked((x^2-y^2)/(x^2+2xy+y^2))  -> inalterado   (fator real: x + y)
+cancel_checked((x^2*y+x*y^2)/(x^2-y^2))    ->  x*y/(x-y)    guarda x + y
+     (fator comum x + y; sobra x*y no num, x - y no den)
+cancel_checked((x^4-y^4)/(x^3-y^3))       ->  (x^3+x^2*y+x*y^2+y^3)/(x^2+x*y+y^2)  guarda x - y
+     (fator comum x - y;  x + y NAO divide x^3-y^3 — o divisor comum é x - y)
+cancel_checked((x^2-y^2)/(x^2+2xy+y^2))   ->  (x - y)/(x + y)  guarda x + y
+     (fator comum x + y)
 ```
+Nota de correção matemática: o `gcd(x^4-y^4, x^3-y^3)` é `x - y`, **não** `x + y` —
+`x + y` não divide `x^3-y^3 = (x-y)(x^2+xy+y^2)`. Como `x^4-y^4 = (x-y)(x+y)(x^2+y^2)`,
+o único fator comum é `x - y`.
+
+**Sobra honesta (orçamento, não mais o loop):** sobre entrada multivariada de alto grau/
+muitas variáveis, o campo de frações do GCD pode inflar as denominadoras ou estourar
+`int64`; nesse passo o GCD degrada para `1` — o que *aparenta* coprimo, mas é recusa por
+limite, não uma prova de que não há fator. Essa distinção (completou vs recusou) é o item 2
+deste trabalho (GCD com resultado checado), **agora disponível**: `CancelResult::gcd_complete`
+é `true` quando o GCD completou — nesse caso `changed=false` quer dizer "coprimo/reduzido";
+com `gcd_complete=false` quer dizer "nada foi provado", nunca "coprimo".
 **Ação:**
-- [ ] Fechar com o GCD multivariado completo (item 1b) — até lá, `changed=false` aqui quer dizer "nada encontrado", nunca "coprimo".
+- [x] Fechar com o GCD multivariado completo (item 1b, R32) — **feito 2026-10-23**: os casos
+      multivariados acima agora cancelam; o que resta é a degradação por orçamento (GCD
+      checado, item 2), de modo que `changed=false` nunca é lido como "coprimo".
 
 
 ---

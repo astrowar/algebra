@@ -2,11 +2,25 @@
 
 ## 1. Escopo e referências
 
-Especificação para ampliar o CAS C++20 documentado nos arquivos API.md e ARCHITECTURE.md fornecidos. O código-fonte não foi inspecionado e os testes abaixo não foram executados. Assinaturas, status e helpers novos são propostas, não APIs existentes.
+Especificação para ampliar o CAS C++20 documentado nos arquivos API.md e ARCHITECTURE.md fornecidos. Foi escrita antes do motor de reescrita; desde então as etapas de travessia e `ReplaceRepeated` foram implementadas (status abaixo), então parte do que aqui era proposta já é código — conferir `API.md` e o status. Assinaturas/helpers que ainda apareçam como proposta podem ter sido implementadas.
 
 Referência principal: [Transformation Rules and Definitions — Wolfram Language](https://reference.wolfram.com/language/tutorial/TransformationRulesAndDefinitions.html).
 
 O objetivo é implementar um núcleo de reescrita reutilizável por simplificação e integração, sem exigir uma linguagem de programação equivalente à Wolfram Language. Separar operações estruturais de regras matemáticas justificadas. Nem toda substituição estrutural preserva valores ou domínio.
+
+> **Status (2026-10-24):** as etapas 1–3 do §8 estão implementadas
+> (`replace`/`replace_all` em `src/rewrite/replace.cpp`, `Rule`/`make_rule` em
+> `src/rewrite/rule.cpp`, e o motor *bottom-up* com cascata `apply_rules` em
+> `src/rewrite/rewrite.cpp` preservado como estratégia separada). A etapa 5
+> (`ReplaceRepeated`) foi implementada: `replace_repeated` executa
+> `replace_all` em passes até `FixedPoint` (estados consecutivos estruturalmente
+> iguais), `CycleDetected` (estado igual a um anterior) ou `ResourceLimit`
+> (orçamento único compartilhado; um passe truncado é descartado e o último
+> estado commitado é devolvido). Hashes servem só de índice; a igualdade é
+> confirmada estruturalmente. TR-05 e TR-10 deixaram de ser *deferred* e passam
+> com `FixedPoint`; RR-01..RR-04 cobrem a distinção terminação/ciclo/limite.
+> Guardas tipados (etapa 4) e `ReplaceList`/`ReplacePart` (etapa 6) seguem
+> abertos.
 
 ## 2. Base existente
 
@@ -337,4 +351,4 @@ Headers e fontes devem seguir a organização híbrida do projeto, com tipos/dec
 - Limites e ciclos nunca são apresentados como ponto fixo ou prova matemática.
 - Regras de usuário arbitrárias não ganham autoridade de identidade algébrica.
 - Os 90 testes do núcleo são implementados nas fases correspondentes; os 10 opcionais só passam a ser exigidos com o ambiente de sessão.
-- Suites anteriores continuam passando, com mudanças intencionais documentadas; resultados deste plano ainda não foram executados.
+- Suites anteriores continuam passando, com mudanças intencionais documentadas; as etapas de travessia (TR) e `ReplaceRepeated` (RR) já estão implementadas e passam (2026-10-24) e o restante do plano segue prospectivo.

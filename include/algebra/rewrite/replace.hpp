@@ -56,6 +56,18 @@ struct ReplaceOptions {
     int max_rule_firings = 1000;
 };
 
+// ── ReplaceRepeated options ────────────────────────────────────────────────
+// Bounded FixedPoint looping on top of replace_all. A single shared budget
+// (max_total_firings) covers matching/guards/builders/size across *all* passes;
+// max_passes is a hard termination bound (a safety net, not the primary
+// budget). A pass truncated by the budget is discarded and the last committed
+// state is returned, with stop = ResourceLimit (the discarded work is charged
+// to the shared budget).
+struct RepeatedOptions {
+    int max_passes = 100;            // hard cap on replace_all passes
+    int max_total_firings = 10000;   // shared firing budget across all passes
+};
+
 // ── Root application ────────────────────────────────────────────────────────
 [[nodiscard]] auto replace(UExpr e, const Rule& rule) -> RewriteResult;
 [[nodiscard]] auto replace(UExpr e, const std::vector<Rule>& rules) -> RewriteResult;
@@ -64,5 +76,23 @@ struct ReplaceOptions {
 [[nodiscard]] auto replace_all(UExpr e, const Rule& rule) -> RewriteResult;
 [[nodiscard]] auto replace_all(UExpr e, const std::vector<Rule>& rules,
                               const ReplaceOptions& opts = {}) -> RewriteResult;
+
+// ── ReplaceRepeated ─────────────────────────────────────────────────────────
+// Runs replace_all in successive top-down passes until one of:
+//   FixedPoint     — the new state is structurally equal to the previous one
+//                    (a pass that changed nothing, or that changed to an equal
+//                    tree, registers without consuming further passes);
+//   CycleDetected  — the new state equals a state seen earlier in the run
+//                    (hashes are only an index; equality is confirmed
+//                    structurally);
+//   ResourceLimit  — the shared budget or the pass bound is exhausted. The
+//                    in-progress pass is discarded and the last committed
+//                    state is returned.
+// One shared request budget bounds matching, guards and generated size;
+// cycles and limits are never reported as a fixed point.
+[[nodiscard]] auto replace_repeated(UExpr e, Rule rule,
+                                   const RepeatedOptions& opts = {}) -> RewriteResult;
+[[nodiscard]] auto replace_repeated(UExpr e, const std::vector<Rule>& rules,
+                                   const RepeatedOptions& opts = {}) -> RewriteResult;
 
 } // namespace algebra

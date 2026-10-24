@@ -26,6 +26,11 @@ struct CancelResult {
     std::vector<DomainGuard> guards;
     bool changed = false;
     std::string method;
+    // The numerator/denominator GCD ran to completion. When false, `changed == false`
+    // means "nothing was proved" (a GCD step refused on a resource limit or
+    // overflow) and must NOT be read as "the fraction is already fully reduced /
+    // coprime". When true, `changed == false` genuinely means coprime.
+    bool gcd_complete = true;
 };
 
 [[nodiscard]] auto cancel_checked(UExpr e) -> CancelResult;

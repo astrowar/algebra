@@ -39,11 +39,37 @@ auto within_budget(const CoefficientMap& m) -> bool {
     return static_cast<int>(m.size()) <= kMaxGcdWorkMonomials;
 }
 
+// Why a recursive gcd step stopped short of a completed gcd. A refusal is a
+// *degradation to 1*, not a coprimality proof — the public GcdStatus surfaces it.
+enum class Refusal { None, Overflow, ResourceLimit, Verification };
+
+// The outcome of one recursive gcd computation, carrying both the value and
+// whether it is a *completed* gcd or a refusal. `value` is the (monic) gcd when
+// complete and the neutral 1 when a step was refused.
+struct GcdOut {
+    bool complete = false;
+    CoefficientMap value;
+    Refusal reason = Refusal::Overflow;
+};
+
+GcdOut make_coprime() { return GcdOut{true, CoefficientMap{{{}, Rational{1}}}, Refusal::None}; }
+GcdOut make_common(CoefficientMap v) { return GcdOut{true, std::move(v), Refusal::None}; }
+GcdOut make_refusal(Refusal r) { return GcdOut{false, CoefficientMap{{{}, Rational{1}}}, r}; }
+
+// The deeper (overflow) refusal wins when several steps are refused at once.
+// A completed step (None) carries no reason, so it never masks a refusal.
+auto worse_reason(Refusal a, Refusal b) -> Refusal {
+    if (a == Refusal::None) return b;
+    if (b == Refusal::None) return a;
+    auto rank = [](Refusal r) { return static_cast<int>(r); };  // Overflow<ResourceLimit<Verification
+    return rank(a) >= rank(b) ? a : b;
+}
+
 // Forward declarations for the helpers defined further down.
 auto divide_by_content(const Univariate& u, const CoefficientMap& d)
     -> std::optional<Univariate>;
-auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
-    -> std::optional<CoefficientMap>;
+auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut;
+auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut;
 
 // ── Univariate-in-x helpers ──────────────────────────────────────────────────
 
@@ -266,14 +292,21 @@ auto make_monic(CoefficientMap m) -> CoefficientMap {
     return m;
 }
 
-// gcd of the x-coefficients of `u` (its content) — recurses over the ring.
-auto content(const Univariate& u) -> CoefficientMap {
-    CoefficientMap g;
+// gcd of the x-coefficients of `u` (its content) — recurses over the ring and
+// reports a refusal when any coefficient-gcd is itself refused.
+auto content_checked(const Univariate& u) -> GcdOut {
+    GcdOut g{true, CoefficientMap{}, Refusal::None};   // start at the zero polynomial
     for (const auto& [exp, c] : u) {
         (void)exp;
-        g = gcd_multivariate(c, g);   // recurse: strictly fewer variables
+        auto step = gcd_checked_impl(c, g.value);      // recurse: strictly fewer variables
+        if (!step.complete) return make_refusal(step.reason);
+        g.value = std::move(step.value);
     }
     return g;
+}
+// Value-only adapter (see the header): the content's value regardless of refusals.
+auto content(const Univariate& u) -> CoefficientMap {
+    return content_checked(u).value;
 }
 
 // Divide every x-coefficient of `u` by the ring element `d` (exact when `d`
@@ -321,8 +354,9 @@ auto pseudo_remainder(const Univariate& f, const Univariate& g)
 
 // Field Euclidean gcd over Frac(R)[x], then clear denominators and reduce to
 // the primitive part over R (Gauss: the ring gcd of the primitive inputs).
-auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
-    -> std::optional<CoefficientMap> {
+// Returns a refusal (with the reason) rather than a value when a step overflows
+// or crosses the named budget.
+auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut {
     auto to_funi = [&x](const CoefficientMap& m) -> FUni {
         FUni u;
         CoefficientMap one{{{}, Rational{1}}};
@@ -340,11 +374,11 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
         return u;
     };
     FUni fa = to_funi(a), fb = to_funi(b);
-    if (fa.empty()) return b;
-    if (fb.empty()) return a;
+    if (fa.empty()) return make_common(std::move(b));
+    if (fb.empty()) return make_common(std::move(a));
     while (!fb.empty()) {
         auto qr = field_divide(fa, fb);   // fa = q·fb + r, deg r < deg fb (by value)
-        if (!qr) return std::nullopt;
+        if (!qr) return make_refusal(Refusal::Overflow);
         fa = std::move(fb);                // fa ← fb;  fb ← r   (degree strictly falls)
         fb = std::move(qr->second);
     }
@@ -354,28 +388,28 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
     for (const auto& [e, fr] : fa) {
         (void)e;
         auto d = polynomial::mul_map(D, fr.den);
-        if (!d) return std::nullopt;
+        if (!d) return make_refusal(Refusal::Overflow);
         D = std::move(*d);
     }
-    if (!within_budget(D)) return std::nullopt;   // denominator swell: degrade to 1
+    if (!within_budget(D)) return make_refusal(Refusal::ResourceLimit);   // denominator swell
     CoefficientMap out;
     for (const auto& [e, fr] : fa) {
         auto [qdiv, rdiv] = divide(D, fr.den);   // D / den_i, exact
-        if (!rdiv.empty()) return std::nullopt;
+        if (!rdiv.empty()) return make_refusal(Refusal::Verification);
         auto term = polynomial::mul_map(qdiv, fr.num);
-        if (!term) return std::nullopt;
+        if (!term) return make_refusal(Refusal::Overflow);
         for (const auto& [mon, cc] : *term) {
             Monomial mm = mon;
             if (e > 0) {
                 if (e > std::numeric_limits<std::int64_t>::max() - mm[std::string(x)])
-                    return std::nullopt;
+                    return make_refusal(Refusal::Overflow);
                 mm[std::string(x)] += e;
             }
-            if (!polynomial::add_term(out, mm, cc)) return std::nullopt;
+            if (!polynomial::add_term(out, mm, cc)) return make_refusal(Refusal::Overflow);
         }
     }
     // Make it primitive over R, then monic.
-    if (!within_budget(out)) return std::nullopt;   // numerator swell: degrade to 1
+    if (!within_budget(out)) return make_refusal(Refusal::ResourceLimit);   // numerator swell
     auto u = to_univariate(out, x);
     if (u) {
         CoefficientMap ct = content(*u);
@@ -384,16 +418,35 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
             if (pr) out = from_univariate(*pr, x);
         }
     }
-    return make_monic(out);
+    return make_common(make_monic(std::move(out)));
 }
 
 // ── Top level ────────────────────────────────────────────────────────────────
 
-auto gcd_multivariate(CoefficientMap a, CoefficientMap b)
-    -> CoefficientMap {
-    CoefficientMap one{{{}, Rational{1}}};
-    if (a.empty()) return make_monic(b);
-    if (b.empty()) return make_monic(a);
+// Turn an internal GcdOut into the public GcdResult. A *completed* gcd classifies
+// by its value: a nonzero-constant (unit) gcd is Coprime, a nonconstant gcd is
+// Common. A refusal maps its Refusal reason to the matching incomplete status, and
+// its `value` is the neutral 1 (a degradation, NOT a coprimality proof).
+auto to_public(GcdOut g) -> GcdResult {
+    if (g.complete) {
+        bool unit = g.value.size() == 1 && g.value.begin()->first.empty();
+        return {unit ? GcdStatus::Coprime : GcdStatus::Common, std::move(g.value)};
+    }
+    GcdStatus st = g.reason == Refusal::Overflow ? GcdStatus::Overflow
+                 : g.reason == Refusal::ResourceLimit ? GcdStatus::ResourceLimit
+                 : GcdStatus::VerificationFailed;
+    return {st, std::move(g.value)};
+}
+
+// The checked multivariate gcd. The value math is the R31/R32 content ×
+// primitive-part (fraction-field) gcd; what is added is *completion tracking* so
+// a step that degrades to 1 is labelled (Overflow / ResourceLimit / Verification)
+// instead of masquerading as a coprime answer. This also fixes a latent defect:
+// the old code did `*field_gcd(...)` on the multivariate path, dereferencing an
+// optional it never checked — a refused field-gcd was undefined behaviour there.
+auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
+    if (a.empty()) return make_common(make_monic(std::move(b)));   // gcd(0, b) = b
+    if (b.empty()) return make_common(make_monic(std::move(a)));   // gcd(a, 0) = a
 
     std::vector<std::string> vars;
     for (const auto& [mon, c] : a) {
@@ -417,43 +470,66 @@ auto gcd_multivariate(CoefficientMap a, CoefficientMap b)
     // Zero or one variable: the "ring" is ℚ itself, a field — one field gcd.
     if (vars.size() <= 1) {
         auto g = field_gcd(a, b, vars.empty() ? "" : vars.back());
-        if (!g) return one;
-        CoefficientMap gg = std::move(*g);
-        // Soundness: keep it only if it truly divides both.
-        if (!divide(a, gg).second.empty() || !divide(b, gg).second.empty())
-            return one;
-        return gg;
+        if (!g.complete) return g;   // overflow / budget refusal propagates up
+        g.value = make_monic(std::move(g.value));
+        if (!divide(a, g.value).second.empty() || !divide(b, g.value).second.empty())
+            return make_refusal(Refusal::Verification);
+        return g;
     }
 
     const std::string x = vars.back();   // main variable (largest name, grevlex)
     auto ua = to_univariate(a, x);
     auto ub = to_univariate(b, x);
-    if (!ua || !ub) return one;
+    if (!ua || !ub) return make_refusal(Refusal::Overflow);
 
     // The content recursion is the second swell point: bound its arguments so a
     // deep multivariate input stops recursing at a known cost instead of paying
     // for the whole sub-gcd.
-    auto ca = content(*ua);
-    auto cb = content(*ub);
-    if (!within_budget(ca) || !within_budget(cb)) return one;
-    CoefficientMap g_content = gcd_multivariate(ca, cb);
+    auto ca = content_checked(*ua);
+    auto cb = content_checked(*ub);
+    if (!ca.complete || !cb.complete)
+        return make_refusal(worse_reason(ca.complete ? Refusal::None : ca.reason,
+                                          cb.complete ? Refusal::None : cb.reason));
+    if (!within_budget(ca.value) || !within_budget(cb.value))
+        return make_refusal(Refusal::ResourceLimit);
+    // The gcd of the two contents is a strictly smaller problem (it recurses);
+    // bound its arguments first, then compute it as a checked gcd in its own
+    // right.
+    auto gcont = gcd_checked_impl(ca.value, cb.value);
+    if (!gcont.complete) return make_refusal(gcont.reason);
+    if (!within_budget(gcont.value)) return make_refusal(Refusal::ResourceLimit);
+    CoefficientMap g_content = gcont.value;
     auto da = divide_by_content(*ua, g_content);
     auto db = divide_by_content(*ub, g_content);
-    if (!da || !db) return one;   // content bookkeeping refused: report nothing
+    if (!da || !db) return make_refusal(Refusal::Overflow);   // content bookkeeping refused
 
-    CoefficientMap g_prim = *field_gcd(from_univariate(*da, x),
-                                       from_univariate(*db, x), x);
-    CoefficientMap g = g_prim;
+    auto g_prim = field_gcd(from_univariate(*da, x), from_univariate(*db, x), x);
+    if (!g_prim.complete) return make_refusal(g_prim.reason);
+    CoefficientMap g = std::move(g_prim.value);
     if (!g_content.empty()) {
-        auto gc = polynomial::mul_map(g_content, g_prim);
-        if (gc) g = std::move(*gc);
+        auto gc = polynomial::mul_map(g_content, g);
+        if (!gc) return make_refusal(Refusal::Overflow);
+        g = std::move(*gc);
     }
     g = make_monic(std::move(g));
 
     // Soundness gate: keep `g` only if it genuinely divides both inputs.
     if (!divide(a, g).second.empty() || !divide(b, g).second.empty())
-        return one;
-    return g;
+        return make_refusal(Refusal::Verification);
+    return GcdOut{true, std::move(g), Refusal::None};
+}
+
+// Public, value-only adapter (the pre-existing signature). A refusal and a true
+// coprime both surface as 1 here — that ambiguity is exactly what
+// gcd_multivariate_checked exists to resolve.
+auto gcd_multivariate(CoefficientMap a, CoefficientMap b) -> CoefficientMap {
+    return gcd_checked_impl(std::move(a), std::move(b)).value;
+}
+
+// Public, checked adapter (see the header): distinguishes a completed gcd from a
+// budget/overflow/verification refusal.
+auto gcd_multivariate_checked(CoefficientMap a, CoefficientMap b) -> GcdResult {
+    return to_public(gcd_checked_impl(std::move(a), std::move(b)));
 }
 
 }  // namespace algebra::detail::poly_ops

@@ -5,6 +5,8 @@
 **Scope:** Strengthen **Part I — Basic Algebra** without compromising **Part II — Equality & Proof Engine**.  
 **Status:** Architectural proposal, **not** a confirmed source-code bug audit. The assessment is based on API documentation rather than compiled project headers.
 
+> **Status (2026-10-24) — historical design record.** The Part I strengthening this plan proposed is now **implemented** rather than merely proposed: the checked GCD (`GcdStatus`/`polynomial_gcd_checked`), the domain-contract equality engine, the shared resource budgets, the Phase 6A–6E proof tiers (budgets, explanations, traces, certificates, independent verification), and the bottom-up rewrite engine are all in the tree, each with its own living status doc (`TODO_*`) and reference entry in `API.md`. This file is retained as the rationale for *why* the architecture is shaped as it is — not as a live checklist. Where its sketches diverged from what was built (e.g. §6's copyable `Expr` handle vs. the actual move-only `UExpr`), the current `API.md` is authoritative.
+
 > **Guiding principle:** Reject an unsafe transformation rather than return a shorter but mathematically incorrect expression. `Unknown` is a legitimate and necessary proof result.
 
 ## 0. Executive summary
@@ -575,7 +577,11 @@ The exact CMake options may need adaptation to the actual repository.
 
 ---
 
-## 6. Proposed public API (target contract; not yet implemented)
+## 6. Proposed public API (historical target contract)
+
+> As of 2026-10-24 this is a *historical* target, not the live signature: the built
+> public API uses a move-only `UExpr` (not the copyable `Expr` handle sketched here) and
+> `simplify` (not a `simplify_checked` wrapper). See `API.md` for what actually ships.
 
 ```cpp
 #include <algebra/algebra.hpp>

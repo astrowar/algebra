@@ -14,6 +14,7 @@ auto run_canonical() -> void;
 auto run_polynomial() -> void;
 auto run_tier_boundary() -> void;
 auto run_domain() -> void;
+auto run_domain_contract() -> void;
 auto run_rational() -> void;
 auto run_policy_rp() -> void;
 auto run_context_consistency() -> void;
@@ -45,6 +46,7 @@ int main() {
     run_polynomial();
     run_tier_boundary();
     run_domain();
+    run_domain_contract();
     run_rational();
     run_policy_rp();
     run_context_consistency();

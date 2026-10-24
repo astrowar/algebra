@@ -29,6 +29,7 @@ auto run_canonicalize() -> void;
 auto run_systems() -> void;
 auto run_trig() -> void;
 auto run_formula() -> void;
+auto run_gcd_checked() -> void;
 auto run_simplify_100() -> void;
 auto run_trig_nested() -> void;
 auto run_match_200_p0() -> void;
@@ -40,6 +41,7 @@ auto run_rewrite_rules() -> void;
 auto run_eliminate() -> void;
 auto run_elementary() -> void;
 auto run_formal() -> void;
+auto run_integration() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -65,6 +67,7 @@ int main() {
     run_systems();
     run_trig();
     run_formula();
+    run_gcd_checked();
     run_simplify_100();
     run_trig_nested();
     run_match_200_p0();
@@ -76,5 +79,6 @@ int main() {
     run_eliminate();
     run_elementary();
     run_formal();
+    run_integration();
     return test::g_failures == 0 ? 0 : 1;
 }

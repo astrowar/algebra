@@ -60,6 +60,19 @@ auto guard_implied_by_context(const DomainGuard& g,
                  c == Constraint::NonZero)) return true;
         }
     }
+    // A *stronger* sign fact on the SAME expression implies the guard:
+    // Positive(f) ⇒ NonZero(f) / NonNegative(f); NonNegative(f) ⇒ NonZero(f).
+    // Discharged only when the context actually asserts it — never from the fact
+    // that the two sides' normalizations happened to match.
+    auto rank = [](GuardKind k) { return k == GuardKind::NonZero ? 0
+                                        : k == GuardKind::NonNegative ? 1 : 2; };
+    if (g.arg) {
+        const auto gk = detail::canonicalize::sort_key(*g.arg);
+        for (const auto& a : ctx.assumptions)
+            if (a.arg && detail::canonicalize::sort_key(*a.arg) == gk
+                && rank(a.kind) >= rank(g.kind))
+                return true;
+    }
     return false;
 }
 

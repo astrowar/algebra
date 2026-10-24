@@ -142,10 +142,13 @@ estruturais. O que ficou aberto está no fim desta seção, com o motivo.
 **Fechado por construção (o defeito deixa de ser expressável):**
 
 - [x] **`RationalForm` sem construtor padrão** (ISSUES R10/R12). Fábricas `zero()`,
-  `one()`, `constant(c)`, `from(num, den)`; invariantes *por definição*: `num` vazio é o
-  polinômio zero, `den` vazio é a forma indefinida (`1/0`), e `num == 0 ⇒ den == 0`.
-  `invariant()` (nenhum coeficiente zero nos mapas) é verificado com `assert` na fronteira
-  de extração sob `#ifndef NDEBUG`. Os oito `RationalForm{}` que existiam foram reescritos.
+  `one()`, `constant(c)`, `from(num, den)`; invariantes *por definição*, e os dois eixos
+  de mapa vazio são **independentes**: `num` vazio é o polinômio zero (o zero *definido*
+  tem `num` vazio e `den = {1}`, **não** `den` vazio), enquanto `den` vazio é a forma
+  indefinida (`1/0`) — e vale qualquer que seja o `num`. Ou seja, `num == 0` **não**
+  implica `den == 0`. `invariant()` (nenhum coeficiente zero nos mapas) é verificado com
+  `assert` na fronteira de extração sob `#ifndef NDEBUG`. Os oito `RationalForm{}` que
+  existiam foram reescritos.
   Barreiras: `static_assert(!is_default_constructible)` no `DEF-03`, `grep` no
   `tests/check_ownership.sh`, e o compilador recusando qualquer `RationalForm x;`.
 - [x] **`PolyLimits`** (ISSUES R17) no lugar de `int max_monomials, int max_degree`:

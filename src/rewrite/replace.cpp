@@ -115,4 +115,72 @@ auto replace_all(UExpr e, const std::vector<Rule>& rules,
     return out;
 }
 
+// ── ReplaceRepeated ───────────────────────────────────────────────────────────
+// FixedPoint looping over replace_all. The shared budget (max_total_firings)
+// bounds the cumulative work; a pass truncated by it is discarded and the last
+// committed state returned as ResourceLimit. Equality between consecutive states
+// is FixedPoint; equality with an earlier state is CycleDetected. States are
+// indexed by their printed form and confirmed by structural equality.
+auto replace_repeated(UExpr e, const std::vector<Rule>& rules,
+                     const RepeatedOptions& opts) -> RewriteResult {
+    RewriteResult res;
+    res.expression = std::move(e);
+    res.stop = RewriteStop::SinglePass;
+    if (opts.max_passes <= 0 || opts.max_total_firings <= 0)
+        return res;   // degenerate budget: nothing may run
+
+    // Committed states, in run order. seen[i] is the state at the start of
+    // pass i; seen.back() is the immediate predecessor of the next pass.
+    std::vector<UExpr> seen;
+    seen.push_back(res.expression->clone());
+
+    long long used = 0;
+    for (int pass = 0; pass < opts.max_passes; ++pass) {
+        int remaining = opts.max_total_firings - static_cast<int>(used);
+        if (remaining <= 0) break;   // shared budget exhausted
+        ReplaceOptions po{};
+        po.max_rule_firings = remaining;
+        auto step = replace_all(res.expression->clone(), rules, po);
+        used += step.usage.rules_fired;   // charge the pass, even if discarded
+
+        // A pass truncated by the budget is incomplete: discard it and return
+        // the last committed state. This is a ResourceLimit, never a fixed point.
+        if (step.stop == RewriteStop::ResourceLimit &&
+            used >= opts.max_total_firings) {
+            res.stop = RewriteStop::ResourceLimit;
+            return res;   // res.expression is still the last committed state
+        }
+
+        auto new_state = std::move(step.expression);
+        // Fixed point: the new state equals the immediate predecessor. Covers
+        // both "no rule fired" and "a rule fired but produced an equal tree",
+        // which must not consume further passes.
+        if (structurally_equal(*new_state, *seen.back())) {
+            res.expression = std::move(new_state);
+            res.stop = RewriteStop::FixedPoint;
+            return res;
+        }
+        // Cycle: the new state equals a strictly earlier committed state.
+        for (size_t i = 0; i + 1 < seen.size(); ++i)
+            if (structurally_equal(*new_state, *seen[i])) {
+                res.expression = std::move(new_state);
+                res.stop = RewriteStop::CycleDetected;
+                return res;
+            }
+        // A genuinely new state: commit it and continue.
+        res.expression = std::move(new_state);
+        seen.push_back(res.expression->clone());
+    }
+    // The pass bound was exhausted without a fixed point or cycle.
+    res.stop = RewriteStop::ResourceLimit;
+    return res;
+}
+
+auto replace_repeated(UExpr e, Rule rule,
+                     const RepeatedOptions& opts) -> RewriteResult {
+    std::vector<Rule> rules;
+    rules.push_back(std::move(rule));
+    return replace_repeated(std::move(e), rules, opts);
+}
+
 } // namespace algebra

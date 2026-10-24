@@ -443,4 +443,108 @@ auto run_formula() -> void {
     std::cout << "\n  all formula manipulation tests complete\n";
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// Checked GCD (R32 completion): a returned 1 is a *completed* coprime or a
+// *refusal* — never the same thing. Value-only polynomial_gcd collapses the
+// two; these tests pin the distinction on the checked API.
+// ═══════════════════════════════════════════════════════════════════════════
+auto run_gcd_checked() -> void {
+    using namespace algebra;
+    using S = detail::poly_ops::GcdStatus;
+    std::cout << "\n== GCD: completion vs refusal (checked) ==\n";
+
+    // G1: a genuinely-coprime pair COMPLETES as Coprime (value 1, but completed).
+    {
+        auto r = polynomial_gcd_checked(parse("x^2+1"), parse("x+1"), "x");
+        test::check("G1 coprime completes as Coprime",
+                    r.status == S::Coprime && r.completed() && r.polynomial_input,
+                    r.value->print());
+        test::check("G1 coprime value is the constant 1", r.value->print() == "1",
+                    r.value->print());
+    }
+
+    // G2: a common factor COMPLETES as Common and reports the factor.
+    {
+        auto r = polynomial_gcd_checked(parse("2*x^2+2*x*y"), parse("x+y"), "x");
+        test::check("G2 common completes as Common",
+                    r.status == S::Common && r.completed(), r.value->print());
+        test::check("G2 common factor is x + y", r.value->print() == "x + y",
+                    r.value->print());
+    }
+
+    // G3: THE distinction. Two inputs both return the constant 1 from the value-only
+    // gcd, but one COMPLETED (coprime) and one REFUSED (non-polynomial side). The
+    // value is identical; only the checked status tells them apart.
+    {
+        auto done = polynomial_gcd_checked(parse("x^2+1"), parse("x+1"), "x");
+        auto refused = polynomial_gcd_checked(parse("sin(x)"), parse("x"), "x");
+        // Both look like 1 / unchanged-ish; the value-only API cannot separate them:
+        test::check("G3 value-only view is identical (both non-common)",
+                    done.value->print() == "1" && !refused.completed(),
+                    done.value->print() + " | " + refused.value->print());
+        // The checked API separates them:
+        test::check("G3 coprime pair is completed; refusal is not",
+                    done.completed() && !refused.completed()
+                        && !refused.polynomial_input
+                        && done.status != refused.status,
+                    ("done=" + std::to_string((int)done.status)
+                     + " refused=" + std::to_string((int)refused.status)).c_str());
+    }
+
+    // G4: an internal *resource-limited* refusal (a working map crosses
+    // kMaxGcdWorkMonomials) must NOT be read as Coprime, and a value oracle is
+    // blind to it — the value-only gcd also returns 1. The refusal is built at the
+    // CoefficientMap level so it is exact and deterministic: a = b = x*C with C's
+    // content over the budget and x the main variable, so the *content* of the
+    // gcd is what crosses the budget (the one over-budget check that fires before
+    // the expensive field gcd runs).
+    {
+        using M = detail::polynomial::CoefficientMap;
+        using Mo = detail::polynomial::Monomial;
+        auto grid2 = [](int N) { M m;
+            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) {
+                Mo mm; mm["b"] = i; mm["c"] = j; m[mm] = Rational{1};
+            }
+            return m; };
+        auto small = grid2(2);   // 4 monomials, within budget
+        auto big = grid2(91);   // 8281 monomials > 8192 budget (vars b,c < x)
+        M x1{{Mo{{"x", 1}}, Rational{1}}};
+        M asmall = *detail::polynomial::mul_map(small, x1);
+        M abig = *detail::polynomial::mul_map(big, x1);
+
+        auto rc = detail::poly_ops::gcd_multivariate_checked(asmall, asmall);
+        test::check("G4 within-budget identical gcd completes as Common",
+                    rc.completed() && rc.status == S::Common,
+                    ("status=" + std::to_string((int)rc.status)
+                     + " valsize=" + std::to_string(rc.value.size())).c_str());
+
+        // The refusal: over-budget content degrades to 1 with a refusal status.
+        auto rr = detail::poly_ops::gcd_multivariate_checked(abig, abig);
+        test::check("G4 over-budget gcd refuses, not Coprime",
+                    !rr.completed() && rr.status != S::Coprime
+                        && rr.value.size() == 1 && rr.value.begin()->second == Rational{1},
+                    ("status=" + std::to_string((int)rr.status)).c_str());
+        test::check("G4 refusal reason is a resource/overflow limit",
+                    rr.status == S::ResourceLimit || rr.status == S::Overflow,
+                    ("status=" + std::to_string((int)rr.status)).c_str());
+
+        // The point: the value-only adapter returns the SAME 1 for the refusal, so
+        // a value oracle cannot tell this from a genuine coprime.
+        auto only = detail::poly_ops::gcd_multivariate(abig, abig);
+        test::check("G4 value-only gcd returns 1 (indistinguishable from coprime)",
+                    only.size() == 1 && only.begin()->second == Rational{1}
+                        && only.begin()->first.empty());
+    }
+
+    // G5: cancel_checked carries the completion flag; a coprime cancel is a
+    // *completed* "no change", distinct from a refusal that the field exposes.
+    {
+        auto cr = cancel_checked(parse("(x^2+1)/(x+1)"));
+        test::check("G5 coprime cancel: unchanged and gcd_complete",
+                    !cr.changed && cr.gcd_complete, cr.value->print());
+    }
+
+    std::cout << "  gcd_checked section complete\n";
+}
+
 }  // namespace expr_tests
