@@ -1287,3 +1287,79 @@ Report these quantities separately:
 Do not claim 100 successful integrations when 10 are deliberate scope controls. Do not claim C++ execution from the preparation-time symbolic checks.
 
 The preparation check differentiated the 90 supplied elementary formulas and reduced all residuals to zero. Production acceptance still requires running the C++ implementation, checking its own returned primitives and verifying its domain/coverage metadata.
+
+---
+
+## 7. Current implementation status (commit 38c29b0)
+
+### 7.1. Summary
+
+| Category | Count | Notes |
+|----------|-------|-------|
+| **Completed (pass)** | **25/90** | Elementary cases that return a verified primitive |
+| **Deferred (honest Unevaluated)** | **65/90** | Capability gaps; no false positives |
+| **Scope controls (safe)** | **10/10** | INT-091…INT-100 correctly rejected |
+| **Test failures** | **0** | All assertions pass cleanly |
+
+### 7.2. Completed cases (25)
+
+| ID | Integrand | Rule used |
+|----|-----------|-----------|
+| INT-001 | `(6*x+2)/(3*x^2+2*x+5)` | Quotient substitution (g'/g) |
+| INT-002 | `x/(1+x^4)` | Quotient substitution (half-power) |
+| INT-003 | `(3*x^2-1)*cos(x^3-x)` | Product substitution (g'·H(g)) |
+| INT-004 | `(2*x+1)/(x^2+x+1)^3` | Quotient substitution (half-power) |
+| INT-007 | `(3*x^2+2)/(x^3+2*x+7)` | Quotient substitution (g'/g) |
+| INT-008 | `(2*x+1)/sqrt(x^2+x+1)` | Quotient substitution (half-power) |
+| INT-009 | `x^3/sqrt(1+x^4)` | Quotient substitution (half-power) |
+| INT-015 | `(2*x+3)/(x^2+3*x+2)` | Quotient substitution (g'/g) |
+| INT-031 | `sin(x)^2` | Trig power reduction |
+| INT-032 | `cos(x)^2` | Trig power reduction |
+| INT-033 | `sin(x)^3` | Trig power reduction |
+| INT-034 | `cos(x)^3` | Trig power reduction |
+| INT-035 | `sin(x)*cos(2*x)` | Product-to-sum + table |
+| INT-036 | `cos(x)*cos(2*x)` | Product-to-sum + table |
+| INT-037 | `1/cos(x)^2` | Table (→ tan) |
+| INT-038 | `tan(x)` | Table (→ −log\|cos\|) |
+| INT-040 | `cos(x)/(2+sin(x))` | Quotient substitution |
+| INT-046 | `exp(x)/(1+exp(x))` | Quotient substitution (g'/g) |
+| INT-049 | `cos(x)*exp(sin(x))` | Product substitution |
+| INT-052 | `x/sqrt(4-x^2)` | Quotient substitution (half-power) |
+| INT-062 | `cos(x)/(1+sin(x)^2)` | Quotient substitution (trig) |
+| INT-066 | `exp(x)*cos(exp(x))` | Product substitution |
+| INT-084 | `log(x)-log(x)` | Constant (zero) rule |
+| INT-089 | `1/x` | Affine table (log) |
+| INT-090 | `1/x` (conditional) | Affine table (log) |
+
+### 7.3. Deferred cases and the missing subsystem
+
+All 65 deferred cases return honest `Unevaluated` — no incorrect primitive is ever produced.
+
+| Missing subsystem | Cases blocked | Count |
+|-------------------|---------------|-------|
+| Integration by parts (xⁿ·e^x, xⁿ·sin/cos, x·log, x·atan, …) | INT-021…INT-030 | 10 |
+| Rational function backend (partial fractions, repeated roots) | INT-005, 006, 010, 011…014, 016 | 12 |
+| Multi-factor substitution (3-factor products) | INT-017…INT-020, 041…045, 047, 048, 050, 067…070 | 18 |
+| Specific radical / inverse-trig patterns | INT-039, 051, 053…061, 063…065 | 15 |
+| Parameterized formulas (a, b, n as free symbols) | INT-071…INT-080 | 10 |
+| Domain-preservation rewrites | INT-081…083, 085, 086, 087, 088 | 6 |
+
+### 7.4. Known bugs found and fixed
+
+| Bug | Root cause | Fix | Commit |
+|-----|-----------|-----|--------|
+| INT-036 returned `cos(x)/2 + cos(3x)/6` (the product-to-sum, not the integral) | `try_trig` returned the sum decomposition instead of its integral. Fixed to return `sin`-based terms with correct denominators. | `integration_trig.cpp` | 38c29b0 |
+| IN-09 / `x^(-2)`: integrator returned `x` instead of `−1/x` | Parser stores `−2` as `Neg(Number(2))`, not `Number(−2)`. `as_cvar_pow` read `rhs->num.as_int()` which returned 0 for a Neg node. | Added `read_exp` lambda handling Neg nodes. | 38c29b0 |
+| INT-007: `equals()` returned NotEqual for correct primitive `log(\|f\|)` | Elementary tier's normalizer unsoundly rewrote `abs(f)→f` (via a `sign_sum` over-approximation), then the grid witness found a spurious mismatch. Fixed by verifying original expressions at the witness point before declaring NotEqual. | `elementary_tier.cpp` | 38c29b0 |
+| INT-084: `equals(0, log(x)−log(x))` returned NotEqual | SameDomain policy: `0` has domain ℝ while `log(x)−log(x)` has domain x>0. At x=−2 the left is defined but the right is not. Fixed by using CommonDomain policy + simplification in the test's derivative checker. | `integration_100_tests.cpp`, `integration_tests.cpp` | 38c29b0 |
+
+### 7.5. Remaining known issues (not yet fixed)
+
+| Issue | Affected | Severity | Description |
+|-------|----------|----------|-------------|
+| `sign_sum(ALL, POS)` over-approximates | `elementary_sign.cpp` | Medium | Returns ZERO\|POS instead of ALL when one operand has fully unknown sign. Currently masked: the sqrt perfect-square test passes via a different path. Fixing this requires also fixing the context extraction (`shifted` constraints not populated). |
+| Context `shifted` constraints not extracted | `simplify_context.cpp` | Medium | `extract_context` produces an empty `shifted` map for assumptions like `x >= −1`, preventing the `sign_of` shifted-linear-fact lookup from working. The sqrt(x²+2x+1) test passes through a fallback path, masking this. |
+| No integration-by-parts rule family | INT-021…030 | High (capability) | Would unlock 10 cases. Requires a recursive IBP strategy with polynomial/exponential/trig/log priority. |
+| No rational function backend | INT-011…014, 016 | High (capability) | Requires polynomial long division + partial fraction decomposition. |
+| No parameterized-formula support | INT-071…080 | High (capability) | Current rules hardcode coefficient 1; need symbolic a, b, n tracking. |
+
