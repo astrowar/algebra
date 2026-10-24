@@ -98,6 +98,7 @@ add_library(algebra STATIC
     src/polynomial/polynomial_detail.cpp
     src/polynomial/polynomial_from.cpp
     src/polynomial/polynomial_ops.cpp
+    src/polynomial/polynomial_gcd.cpp
     src/polynomial/polynomial_witness.cpp
     src/proof/proof_verify_1.cpp
     src/proof/proof_verify_2.cpp

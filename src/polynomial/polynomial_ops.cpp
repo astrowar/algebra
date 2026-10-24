@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/polynomial/polynomial_ops.hpp>
+#include <algebra/polynomial/polynomial_gcd.hpp>
 
 #include <algorithm>
 #include <memory>
@@ -44,6 +45,8 @@ auto monomial_div(const Monomial& dividend,
 
 auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
     -> std::pair<CoefficientMap, CoefficientMap> {
+    if (dividend.empty()) return {CoefficientMap{}, std::move(dividend)};   // 0 / b = 0
+    if (divisor.empty()) return {CoefficientMap{}, std::move(dividend)};   // a / 0: refuse
     CoefficientMap quot;
     while (!dividend.empty()) {
         const auto& lt_div = leading_monomial(divisor);
@@ -149,7 +152,7 @@ auto polynomial_gcd(UExpr a,
     detail::polynomial::CoefficientMap ma, mb;
     if (!detail::polynomial::try_to_polynomial(*ea, ma)) return ea;
     if (!detail::polynomial::try_to_polynomial(*eb, mb)) return eb;
-    auto g = detail::poly_ops::gcd(std::move(ma), std::move(mb));
+    auto g = detail::poly_ops::gcd_multivariate(std::move(ma), std::move(mb));
     return detail::polynomial::from_polynomial(g);
 }
 

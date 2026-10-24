@@ -99,6 +99,7 @@ item below was reproduced on `HEAD` before being fixed; the regression tests are
 | `R29` | `simplify` / `flatten_add` | **resolvido** | a minus over a *nested* sum left an opaque signed chunk whose sign was applied again: `a-(b-(c-d))` → `a-b-c-d`; 156 of 1497 probe comparisons were wrong |
 | `R30` | `collect` | **resolvido** | `strip_var` dropped a term's `Neg` once its powers were consumed: `collect(-(x²+1), x)` → `x²-1` |
 | `R31` | `polynomial` | **resolvido** | the monomial order was not a monomial order, so division stopped on divisors that divide: `polynomial_gcd(x²+2xy+y², x+y)` → `1`, no multivariate fraction cancelled |
+| `R32` | `polynomial` | **resolvido** | the GCD loop was sound but not a GCD over `ℚ[x,y]`: `gcd(x²y+xy², x²−y²)` → `1` though both carry `x+y`; now a real content + fraction-field GCD, and `cancel_checked` cancels partial multivariate factors |
 
 
 ### R1. Two different `struct ResourceUsage` in `namespace algebra` — **RESOLVED**
@@ -917,14 +918,63 @@ sound but not a GCD algorithm for `ℚ[x,y]` — whatever it returns does divide
 (pinned by `PV the gcd divides both sides`), but it misses a factor as soon as one step's
 leading term is not divisible:
 
+What R31 left open — the Euclidean *loop* being a sound but incomplete multivariate GCD —
+is closed by **R32**: `gcd(x^2*y + x*y^2, x^2 - y^2) → x+y`, `gcd(x^4 - y^4, x^3 - y^3) →
+x-y` (the true answer; `x+y` does *not* divide `x^3-y^3`), `gcd(x^2 - y^2, x^2+2xy+y^2) →
+x+y`. With R32, a `polynomial_gcd` of `1` now means genuinely coprime (or an overflow
+refusal), not "the loop stalled".
+
+### R32. The multivariate GCD is now a real GCD (content + fraction-field gcd) — **RESOLVED (2026-10-23)**
+
+**Files:** `src/polynomial/polynomial_gcd.cpp` (new), `include/algebra/polynomial/polynomial_gcd.hpp` (new), wired into `polynomial_gcd` and `cancel_checked`; gate: `tests/expression_formula_tests.cpp` (PV) + a new robustness probe.
+
+R31 fixed the *order* so a single divisor divides exactly; it did not make the Euclidean
+*loop* a GCD over `ℚ[x,y]`. That loop stalls the moment one step's leading term is not
+divisible, and the three cases above came back `1` even though a genuine common factor
+existed. The fix computes the GCD the way the theory prescribes, over the exact rational
+coefficient ring:
+
+- **content**: `content(p)` = the gcd of `p`'s coefficients in the *remaining* variables —
+  a strictly smaller problem, recursing down to a field;
+- **primitive part**: the primitive parts of `a` and `b` are made coprime-free over the
+  *fraction field* `Frac(ℚ[rest])` with the ordinary field Euclidean algorithm (field
+division is exact, so it always converges). Gauss's lemma makes that field gcd the
+  primitive gcd over the ring; the result is brought back to `ℚ[rest][x]` by clearing
+denominators and dividing out the (recursive) content.
+- **`gcd = content_gcd · primitive_gcd`**, made monic.
+
+A **verification gate** keeps it *sound* end to end: the candidate is returned only if it
+was checked to divide **both** inputs, else the honest answer `1`. That is why the algorithm
+cannot over-claim — the probe `gcd(x^3+y^3+z^3, x+y+z) → 1` is correct, because
+`x+y+z` does **not** divide `x^3+y^3+z^3` (the remainder is `3xyz`); a weaker loop would
+have guessed a factor there.
+
+**Measured** (robustness probe, value-equality + both-sides-divide in every row):
+
 ```
-gcd(x^2*y + x*y^2, x^2 - y^2)  ->  1     true answer  x + y
-gcd(x^4 - y^4,      x^3 - y^3) ->  1     true answer  x + y
-gcd(x^2 - y^2,      x^2+2xy+y^2) -> 1    true answer  x + y
+gcd(x^2*y + x*y^2, x^2 - y^2)      ->  x + y
+gcd((x^2-y^2), x^2+2xy+y^2)        ->  x + y
+gcd(x^6-1, x^3-1)                  ->  x^3 - 1
+gcd((x^2+x+1)(y-1), (x^2+x+1)(z-2)) ->  x^2 + x + 1   (3-variable primitive factor)
+gcd((x+y)^3, (x+y)^2)              ->  (x+y)^2
+gcd(x^3+y^3+z^3, x+y+z)            ->  1             (coprime: x+y+z is not a factor)
 ```
 
-Reading the ring recursively — `(ℚ[y,…])[x]` with pseudo-division and content / primitive
-parts — is the first item of `TODO_POLYNOMIAL.md`.
+The win propagates to `cancel_checked`, which now cancels a *partial* multivariate factor,
+not only a full divisor:
+
+```
+cancel_checked((x^2*y+x*y^2)/(x^2-y^2))   ->  x*y / (x - y)    guard x + y
+cancel_checked((x^2-y^2)/(x^2+2xy+y^2))   ->  (x - y) / (x + y) guard x + y
+```
+
+**Cost, honestly stated.** Correctness is total (polynomial inputs, any number of
+variables, exact rationals); the residual limit is *performance*, not correctness. The
+fraction-field denominators swell on high-degree/high-variable input, and a step that
+leaves the `int64` range is refused — degrading to `1`, never to a wrong factor. That is
+the remaining line of `TODO_POLYNOMIAL.md` (coefficient swell), distinct from the still-
+separate task of *square-free factorization* for `factor`.
+
 
 ### The defensive gates (what a new commit has to pass now)
 

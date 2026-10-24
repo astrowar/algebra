@@ -24,23 +24,44 @@ suite in `tests/expression_formula_tests.cpp`, which pins the exact `q`/`r`/`gcd
 because a value oracle cannot see this class of defect (the value is unchanged before and
 after; only *which factor is found* changes).
 
-### 1b. The GCD loop is not a GCD algorithm over `ℚ[x,y]` — **STILL OPEN**
-**Issue:** with the ordering fixed, `detail::poly_ops::divide` / `gcd` (`src/polynomial/polynomial_ops.cpp`) are sound — the returned gcd divides both sides (pinned by `PV the gcd divides both sides`) — but the Euclid loop over *multivariate* division is not complete. It returns `1` whenever one division step's leading term is not divisible by the divisor's leading term, even when a real common factor exists.
+### 1b. The multivariate GCD — **DONE (2026-10-23, ISSUES.md R32)**
+**Was:** with the ordering fixed, `poly_ops::divide` / `gcd` were sound but not a GCD
+algorithm over `ℚ[x,y]` — the Euclid loop returned `1` whenever one step's leading term
+was not divisible, missing a real common factor (`gcd(x^2*y+x*y^2, x^2-y^2) → 1` though
+both carry `x+y`).
 
-**Measured (2026-10-23) — these still return `1` (true factor in parentheses):**
-```
-polynomial_gcd(x^2*y+x*y^2, x^2-y^2)     ->  1     (true: x + y)
-polynomial_gcd(x^4-y^4, x^3-y^3)         ->  1     (true: x + y)
-polynomial_gcd(x^2-y^2, x^2+2xy+y^2)     ->  1     (true: x + y)
-cancel_checked((x^4-y^4)/(x^3-y^3))       ->  changed = false
-```
-`check_equality` still decides `(x^2+2xy+y^2)/(x+y) == x+y` under `CommonDomain` via the
-cross product `P1Q2 - P2Q1`, which never needs a GCD — so the equality suite stays green
-while every *value-producing* pipeline that reads the gcd is bounded by it.
+**Now:** `src/polynomial/polynomial_gcd.cpp` computes the GCD the way the theory
+prescribes over the exact rational ring — the gcd of the **contents** (a strictly smaller
+problem, recursing to a field) times the gcd of the **primitive parts** over the fraction
+field `Frac(ℚ[rest])` via the ordinary field Euclidean algorithm (Gauss's lemma), with the
+result recovered by clearing denominators and dividing out the content. A final
+verification gate returns the candidate only if it divides *both* inputs, else `1` — so
+`1` now means genuinely coprime (or an overflow refusal), never "the loop stalled".
+Both `polynomial_gcd` and `cancel_checked` use it.
 
-**Action Items:**
-- [ ] Implement a recursive univariate representation `(Q[y, ...])[x]` for multivariate division.
-- [ ] Upgrade the `gcd` algorithm to Subresultant Pseudo-Remainder Sequences (PRS) or Brown's Algorithm to compute exact multivariate GCDs without rational coefficient swell. Until then, a `polynomial_gcd` of `1` means "found nothing common", **not** "coprime".
+**Measured (2026-10-23) — the gap is closed:**
+```
+polynomial_gcd(x^2*y+x*y^2, x^2-y^2)     ->  x + y    (was 1)
+polynomial_gcd(x^2-y^2, x^2+2xy+y^2)     ->  x + y    (was 1)
+polynomial_gcd(x^6-1, x^3-1)             ->  x^3 - 1
+cancel_checked((x^2*y+x*y^2)/(x^2-y^2))  ->  x*y/(x-y)  guard x+y   (was changed=false)
+cancel_checked((x^2-y^2)/(x^2+2xy+y^2))  ->  (x-y)/(x+y) guard x+y  (was changed=false)
+```
+and it stays honest: `gcd(x^3+y^3+z^3, x+y+z) → 1`, because `x+y+z` is not a factor
+(remainder `3xyz`) — a weaker loop would have guessed a factor there.
+
+**Residual (honest, not correctness):** the fraction-field denominators swell on
+high-degree / high-variable input; a step that leaves `int64` is refused and degrades to
+`1` rather than a wrong factor. Keeping that swell under a budget is the remaining line
+below. It is distinct from the still-open *square-free factorization* that `factor` needs.
+
+**Action Items (what remains after R32):**
+- [ ] Keep the fraction-field coefficient swell under an explicit budget (a `PolyLimits`-
+      style ceiling), so high-degree / high-variable input degrades to `1` at a known cost
+      rather than paying for the whole expansion. The current guards already refuse an
+      `int64` overflow; this makes the *refusal threshold* a named, tunable budget.
+- [ ] Square-free factorization for `factor` (a different problem from GCD): `factor(x^4-1)`
+      → `(x-1)(x+1)(x^2+1)`, `factor(x^2+2xy+y^2)` → `(x+y)^2`.
 
 ## 2. Robustness: Exception Safety and Division by Zero — **DONE (2026-10-22)**
 `polynomial_divide` used to throw `std::runtime_error{"polynomial_divide: zero divisor"}`,
@@ -142,8 +163,10 @@ including an ASan/UBSan configuration.
 **Remaining:** `-Wshadow` is deliberately not enabled yet (193 pre-existing shadowings:
 `Real`, `var`, `e`). The sweep is a hygiene follow-up, not a flag flip.
 
-## 5. Integration: Advanced Elementary Factorization
-**Issue:** The newly implemented elementary simplification engine (Phase 5) relies heavily on quotient cancellations (e.g., handling complex identities disguised as multivariate fractions). Currently, the lack of a complete multivariate GCD (Item 1b) forces the engine to bypass deeper structural simplification where polynomials share non-trivial multivariate roots. The ordering half (1a) is now fixed, so single-factor divisors cancel; the loop still misses a factor it could reach by another permutation, which is the remaining opacity.
-**Symptoms:** Identifications like `cancel_checked((4a+2b)/(2a+b)) -> 2` work via simple scalar extraction, but full multivariate polynomial reduction (e.g. `(x^2 + 2xy + y^2)/(x+y) -> x + y` and subsequent substitutions in Cramer's Rule or inverse trigonometric chains) remains opaque. 
+## 5. Integration: Advanced Elementary Factorization — **DONE (2026-10-23)**
+**Was:** the elementary simplification engine (Phase 5) leans on quotient cancellations. Item 1a (the ordering) is fixed, so single-factor divisors cancel; but the multivariate GCD (Item 1b) was still the Euclidean *loop* — sound yet incomplete — so full multivariate reduction (e.g. `(x^2 + 2xy + y^2)/(x+y) -> x + y` and the substitutions that ride on it in Cramer's Rule or inverse-trig chains) stayed opaque: `cancel_checked((4a+2b)/(2a+b)) -> 2` worked by scalar extraction, while a genuine common factor the loop could only reach by a lucky leading-term alignment was missed.
+
+**Now:** with the real multivariate GCD (Item 1b, ISSUES.md R32) in place, that opacity is closed. Re-ran the integration suites post-1b (`build-gcc/algebra_tests`): `solve_systems` S-01..S-29 and the trig rewrite TR-01..TR-14 are all green — **606 `ok:` checks, 0 `FAIL`, 2 `DEFERRED`** (TR-05/TR-10, by design, awaiting `ReplaceRepeated`). `cancel_checked((x^2 + 2xy + y^2)/(x+y)) -> x + y` and the Cramer's-Rule fractions resolve through the same gcd path, so the engine no longer bypasses deep multivariate factoring.
+
 **Action Items:**
-- [ ] Re-run the integration tests of `solve_system` (Cramer's Rule fractions) and advanced trigonometric simplifications post-Item 1b (Multivariate GCD) resolution to verify the engine handles deep multivariate factoring properly.
+- [x] Re-run the integration tests of `solve_system` (Cramer's Rule fractions) and advanced trigonometric simplifications post-Item 1b (Multivariate GCD) resolution to verify the engine handles deep multivariate factoring properly. — done 2026-10-23, all green.

@@ -1,0 +1,442 @@
+// ── Definitions for <algebra/polynomial/polynomial_gcd.hpp> ─────────────────
+//
+// The multivariate GCD, by the standard recursive decomposition (Gauss's
+// lemma over the polynomial ring): the gcd of a, b over ℚ[V] is the product of
+//   (a) the gcd of the *contents* — the gcd of the coefficient polynomials in
+//       the remaining variables, a strictly smaller problem that recurses
+//       down to a field, and
+//   (b) the gcd of the *primitive parts*, computed over the fraction field of
+//       the remaining-variable ring. Field division is exact, so the ordinary
+//       Euclidean algorithm converges there; by Gauss's lemma that field gcd is
+//       the primitive gcd over the ring, recovered by clearing denominators and
+//       dividing out the (recursive) content.
+//
+// A final verification gate makes the whole thing *sound*: the function either
+// returns a common divisor that was checked to divide both inputs, or 1 — it
+// never returns a polynomial that does not divide both.
+
+#include <algebra/polynomial/polynomial_gcd.hpp>
+#include <algebra/polynomial/polynomial_detail.hpp>
+#include <algebra/polynomial/polynomial_ops.hpp>
+
+#include <algorithm>
+#include <limits>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace algebra::detail::poly_ops {
+
+using polynomial::CoefficientMap;
+using polynomial::Monomial;
+
+// Forward declarations for the helpers defined further down.
+auto divide_by_content(const Univariate& u, const CoefficientMap& d)
+    -> std::optional<Univariate>;
+auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
+    -> std::optional<CoefficientMap>;
+
+// ── Univariate-in-x helpers ──────────────────────────────────────────────────
+
+auto u_degree(const Univariate& u) -> std::int64_t {
+    return u.empty() ? 0 : u.rbegin()->first;
+}
+auto u_lc(const Univariate& u) -> const CoefficientMap& {
+    return u.rbegin()->second;
+}
+auto u_shift(const Univariate& u, std::int64_t shift)
+    -> std::optional<Univariate> {
+    if (shift < 0) return std::nullopt;
+    Univariate out;
+    for (const auto& [exp, c] : u) {
+        if (shift > std::numeric_limits<std::int64_t>::max() - exp)
+            return std::nullopt;
+        auto it = out.find(exp + shift);
+        auto s = (it == out.end()) ? polynomial::add_map(CoefficientMap{}, c)
+                                  : polynomial::add_map(it->second, c);
+        if (!s) return std::nullopt;
+        if (it == out.end()) out.emplace(exp + shift, std::move(*s));
+        else it->second = std::move(*s);
+    }
+    return out;
+}
+auto u_mul(const Univariate& a, const CoefficientMap& factor)
+    -> std::optional<Univariate> {
+    if (a.empty()) return Univariate{};
+    Univariate out;
+    for (const auto& [exp, c] : a) {
+        auto p = polynomial::mul_map(c, factor);
+        if (!p) return std::nullopt;
+        auto s = polynomial::add_map(out[exp], *p);
+        out[exp] = std::move(*s);
+    }
+    return out;
+}
+auto u_sub(const Univariate& a, const Univariate& b) -> std::optional<Univariate> {
+    Univariate out = a;
+    for (const auto& [exp, c] : b) {
+        auto it = out.find(exp);
+        auto s = (it == out.end()) ? polynomial::sub_map(CoefficientMap{}, c)
+                                  : polynomial::sub_map(it->second, c);
+        if (!s) return std::nullopt;
+        if (it == out.end()) {
+            if (!s->empty()) out.emplace(exp, std::move(*s));
+        } else {
+            if (s->empty()) out.erase(it);
+            else it->second = std::move(*s);
+        }
+    }
+    return out;
+}
+
+// ── A fraction field over R = ℚ[remaining variables] ───────────────────────
+struct Frac {
+    CoefficientMap num;
+    CoefficientMap den;   // non-empty; default is the zero element 0/1
+    Frac() : num{}, den{{{}, Rational{1}}} {}
+    Frac(CoefficientMap n, CoefficientMap d) : num(std::move(n)), den(std::move(d)) {}
+    [[nodiscard]] auto zero() const -> bool { return num.empty(); }
+};
+
+auto fr_mul(const Frac& a, const Frac& b) -> std::optional<Frac> {
+    auto n = polynomial::mul_map(a.num, b.num);
+    if (!n) return std::nullopt;
+    auto d = polynomial::mul_map(a.den, b.den);
+    if (!d) return std::nullopt;
+    return Frac(std::move(*n), std::move(*d));
+}
+auto fr_add(const Frac& a, const Frac& b, bool neg) -> std::optional<Frac> {
+    auto ad = polynomial::mul_map(a.num, b.den);
+    if (!ad) return std::nullopt;
+    auto bd = polynomial::mul_map(b.num, a.den);
+    if (!bd) return std::nullopt;
+    auto n = neg ? polynomial::sub_map(*ad, *bd) : polynomial::add_map(*ad, *bd);
+    if (!n) return std::nullopt;
+    auto d = polynomial::mul_map(a.den, b.den);
+    if (!d) return std::nullopt;
+    return Frac(std::move(*n), std::move(*d));
+}
+auto fr_div(const Frac& a, const Frac& b) -> std::optional<Frac> {
+    auto n = polynomial::mul_map(a.num, b.den);
+    if (!n) return std::nullopt;
+    auto d = polynomial::mul_map(a.den, b.num);
+    if (!d || d->empty()) return std::nullopt;   // division by zero
+    return Frac(std::move(*n), std::move(*d));
+}
+
+// Univariate-in-x with Frac coefficients.
+using FUni = std::map<std::int64_t, Frac>;
+
+auto funi_degree(const FUni& u) -> std::int64_t {
+    return u.empty() ? 0 : u.rbegin()->first;
+}
+auto funi_lc(const FUni& u) -> const Frac& { return u.rbegin()->second; }
+auto funi_shift(const FUni& u, std::int64_t k) -> std::optional<FUni> {
+    if (k < 0) return std::nullopt;
+    FUni out;
+    for (const auto& [exp, c] : u) {
+        if (k > std::numeric_limits<std::int64_t>::max() - exp) return std::nullopt;
+        out[exp + k] = c;
+    }
+    return out;
+}
+auto funi_mul(const FUni& a, const FUni& b) -> std::optional<FUni> {
+    FUni out;
+    for (const auto& [ea, ca] : a)
+        for (const auto& [eb, cb] : b) {
+            if (eb > std::numeric_limits<std::int64_t>::max() - ea) return std::nullopt;
+            auto p = fr_mul(ca, cb);
+            if (!p) return std::nullopt;
+            auto s = fr_add(out[ea + eb], *p, false);
+            if (!s) return std::nullopt;
+            if (s->zero()) out.erase(ea + eb);
+            else out[ea + eb] = *s;
+        }
+    return out;
+}
+auto funi_sub(const FUni& a, const FUni& b, bool neg) -> std::optional<FUni> {
+    FUni out = a;
+    for (const auto& [e, cb] : b) {
+        auto s = fr_add(out[e], cb, neg);
+        if (!s) return std::nullopt;
+        if (s->zero()) out.erase(e);
+        else out[e] = *s;
+    }
+    // Drop any zero terms already present in `a` so the degree is honest.
+    for (auto it = out.begin(); it != out.end(); )
+        it = it->second.zero() ? out.erase(it) : std::next(it);
+    return out;
+}
+
+// Field long division over Frac(R)[x]: f = q·g + r, deg r < deg g.
+auto field_divide(FUni f, const FUni& g)
+    -> std::optional<std::pair<FUni, FUni>> {
+    FUni q;
+    if (funi_degree(f) < funi_degree(g)) return std::make_pair(FUni{}, std::move(f));
+    const std::int64_t deg_g = funi_degree(g);
+    while (!f.empty() && funi_degree(f) >= deg_g) {
+        auto c = fr_div(funi_lc(f), funi_lc(g));
+        if (!c) return std::nullopt;
+        const std::int64_t m = funi_degree(f) - deg_g;
+        FUni cm{{0, *c}};                  // the single quotient coefficient, x^0
+        auto cmsh = funi_shift(cm, m);     // → c·x^m
+        if (!cmsh) return std::nullopt;
+        auto qn = funi_sub(q, *cmsh, false);
+        if (!qn) return std::nullopt;
+        q = std::move(*qn);
+        auto prod = funi_mul(*cmsh, g);
+        if (!prod) return std::nullopt;
+        auto fn = funi_sub(f, *prod, true);
+        if (!fn) return std::nullopt;
+        f = std::move(*fn);
+    }
+    return std::make_pair(std::move(q), std::move(f));
+}
+
+// ── Public conversions ───────────────────────────────────────────────────────
+
+auto to_univariate(const CoefficientMap& m, std::string_view x)
+    -> std::optional<Univariate> {
+    Univariate u;
+    for (const auto& [mon, c] : m) {
+        std::int64_t ex = 0;
+        Monomial rest;
+        for (const auto& [name, deg] : mon) {
+            if (name == x) ex = deg;
+            else rest.emplace(name, deg);
+        }
+        auto s = polynomial::add_map(u[ex], CoefficientMap{{rest, c}});
+        if (!s) return std::nullopt;
+        u[ex] = std::move(*s);
+    }
+    return u;
+}
+
+auto from_univariate(const Univariate& u, std::string_view x)
+    -> CoefficientMap {
+    CoefficientMap out;
+    for (const auto& [ex, c] : u) {
+        for (const auto& [mon, cc] : c) {
+            Monomial m = mon;
+            if (ex > 0) {
+                if (ex > std::numeric_limits<std::int64_t>::max() - m[std::string(x)])
+                    return out;
+                m[std::string(x)] += ex;
+            }
+            if (!polynomial::add_term(out, m, cc))
+                return out;   // overflow: return what we have
+        }
+    }
+    return out;
+}
+
+auto x_degree(const Univariate& u) -> std::int64_t { return u_degree(u); }
+
+auto make_monic(CoefficientMap m) -> CoefficientMap {
+    if (m.empty()) return m;
+    Rational lc = m.rbegin()->second;
+    if (lc != Rational{0} && lc != Rational{1}) {
+        bool ok = true;
+        for (const auto& [mon, c] : m) {
+            (void)mon;
+            if (!polynomial::safe_mul(c.numerator(), lc.denominator()) ||
+                !polynomial::safe_mul(c.denominator(), lc.numerator()))
+                ok = false;
+        }
+        if (ok)
+            for (auto& [mon, c] : m) {
+                (void)mon;
+                c = c / lc;
+            }
+    }
+    if (m.rbegin()->second < Rational{0})
+        for (auto& [mon, c] : m) {
+            (void)mon;
+            c = -c;
+        }
+    return m;
+}
+
+// gcd of the x-coefficients of `u` (its content) — recurses over the ring.
+auto content(const Univariate& u) -> CoefficientMap {
+    CoefficientMap g;
+    for (const auto& [exp, c] : u) {
+        (void)exp;
+        g = gcd_multivariate(c, g);   // recurse: strictly fewer variables
+    }
+    return g;
+}
+
+// Divide every x-coefficient of `u` by the ring element `d` (exact when `d`
+// is the content). Refuses if any coefficient is not divisible.
+auto divide_by_content(const Univariate& u, const CoefficientMap& d)
+    -> std::optional<Univariate> {
+    Univariate out;
+    if (u.empty()) return out;
+    if (d.empty()) return u;
+    for (const auto& [exp, c] : u) {
+        auto [q, r] = divide(c, d);
+        if (!r.empty()) return std::nullopt;   // not actually a common factor
+        if (!q.empty()) out.emplace(exp, std::move(q));
+    }
+    return out;
+}
+
+// Pseudo-remainder of f over g in R[x]: pre-scale f by lc(g)^(deg f − deg g),
+// then long-divide, dividing leading coefficients exactly (the pre-scaling
+// keeps each step integral). Stays in R; refuses on any non-exact step.
+auto pseudo_remainder(const Univariate& f, const Univariate& g)
+    -> std::optional<Univariate> {
+    if (u_degree(f) < u_degree(g)) return Univariate(f);
+    const std::int64_t i = u_degree(f) - u_degree(g);
+    auto bpow = polynomial::pow_map(u_lc(g), i);
+    if (!bpow) return std::nullopt;
+    auto r0 = u_mul(f, *bpow);
+    if (!r0) return std::nullopt;
+    Univariate r = std::move(*r0);
+    const std::int64_t deg_g = u_degree(g);
+    while (!r.empty() && u_degree(r) >= deg_g) {
+        auto [qcoeff, rrem] = divide(u_lc(r), g.rbegin()->second);   // exact
+        if (!rrem.empty()) return std::nullopt;                      // not integral
+        const std::int64_t m = u_degree(r) - deg_g;
+        auto gm = u_shift(g, m);
+        if (!gm) return std::nullopt;
+        auto prod = u_mul(*gm, qcoeff);
+        if (!prod) return std::nullopt;
+        auto rn = u_sub(r, *prod);
+        if (!rn) return std::nullopt;
+        r = std::move(*rn);
+    }
+    return r;
+}
+
+// Field Euclidean gcd over Frac(R)[x], then clear denominators and reduce to
+// the primitive part over R (Gauss: the ring gcd of the primitive inputs).
+auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
+    -> std::optional<CoefficientMap> {
+    auto to_funi = [&x](const CoefficientMap& m) -> FUni {
+        FUni u;
+        CoefficientMap one{{{}, Rational{1}}};
+        for (const auto& [mon, c] : m) {
+            std::int64_t ex = 0;
+            Monomial rest;
+            for (const auto& [n, d] : mon)
+                if (n == x) ex = d;
+                else rest.emplace(n, d);   // coefficient = the rest, x removed
+            CoefficientMap coeff;
+            coeff[rest] = c;              // rest may be empty == the 1 monomial
+            auto s = fr_add(u[ex], Frac(coeff, one), false);
+            u[ex] = *s;
+        }
+        return u;
+    };
+    FUni fa = to_funi(a), fb = to_funi(b);
+    if (fa.empty()) return b;
+    if (fb.empty()) return a;
+    while (!fb.empty()) {
+        auto qr = field_divide(fa, fb);   // fa = q·fb + r, deg r < deg fb (by value)
+        if (!qr) return std::nullopt;
+        fa = std::move(fb);                // fa ← fb;  fb ← r   (degree strictly falls)
+        fb = std::move(qr->second);
+    }
+    // fa is the field gcd. Clear denominators: D = product of all denominators;
+    // the coefficient of x^i becomes (D / den_i) · num_i, which lives in R.
+    CoefficientMap D{{{}, Rational{1}}};
+    for (const auto& [e, fr] : fa) {
+        (void)e;
+        auto d = polynomial::mul_map(D, fr.den);
+        if (!d) return std::nullopt;
+        D = std::move(*d);
+    }
+    CoefficientMap out;
+    for (const auto& [e, fr] : fa) {
+        auto [qdiv, rdiv] = divide(D, fr.den);   // D / den_i, exact
+        if (!rdiv.empty()) return std::nullopt;
+        auto term = polynomial::mul_map(qdiv, fr.num);
+        if (!term) return std::nullopt;
+        for (const auto& [mon, cc] : *term) {
+            Monomial mm = mon;
+            if (e > 0) {
+                if (e > std::numeric_limits<std::int64_t>::max() - mm[std::string(x)])
+                    return std::nullopt;
+                mm[std::string(x)] += e;
+            }
+            if (!polynomial::add_term(out, mm, cc)) return std::nullopt;
+        }
+    }
+    // Make it primitive over R, then monic.
+    auto u = to_univariate(out, x);
+    if (u) {
+        CoefficientMap ct = content(*u);
+        if (!ct.empty() && !(ct.size() == 1 && ct[{}] == Rational{1})) {
+            auto pr = divide_by_content(*u, ct);
+            if (pr) out = from_univariate(*pr, x);
+        }
+    }
+    return make_monic(out);
+}
+
+// ── Top level ────────────────────────────────────────────────────────────────
+
+auto gcd_multivariate(CoefficientMap a, CoefficientMap b)
+    -> CoefficientMap {
+    CoefficientMap one{{{}, Rational{1}}};
+    if (a.empty()) return make_monic(b);
+    if (b.empty()) return make_monic(a);
+
+    std::vector<std::string> vars;
+    for (const auto& [mon, c] : a) {
+        (void)c;
+        for (const auto& [name, deg] : mon) {
+            (void)deg;
+            if (std::find(vars.begin(), vars.end(), name) == vars.end())
+                vars.push_back(name);
+        }
+    }
+    for (const auto& [mon, c] : b) {
+        (void)c;
+        for (const auto& [name, deg] : mon) {
+            (void)deg;
+            if (std::find(vars.begin(), vars.end(), name) == vars.end())
+                vars.push_back(name);
+        }
+    }
+    std::sort(vars.begin(), vars.end());
+
+    // Zero or one variable: the "ring" is ℚ itself, a field — one field gcd.
+    if (vars.size() <= 1) {
+        auto g = field_gcd(a, b, vars.empty() ? "" : vars.back());
+        if (!g) return one;
+        CoefficientMap gg = std::move(*g);
+        // Soundness: keep it only if it truly divides both.
+        if (!divide(a, gg).second.empty() || !divide(b, gg).second.empty())
+            return one;
+        return gg;
+    }
+
+    const std::string x = vars.back();   // main variable (largest name, grevlex)
+    auto ua = to_univariate(a, x);
+    auto ub = to_univariate(b, x);
+    if (!ua || !ub) return one;
+
+    CoefficientMap g_content = gcd_multivariate(content(*ua), content(*ub));
+    auto da = divide_by_content(*ua, g_content);
+    auto db = divide_by_content(*ub, g_content);
+    if (!da || !db) return one;   // content bookkeeping refused: report nothing
+
+    CoefficientMap g_prim = *field_gcd(from_univariate(*da, x),
+                                       from_univariate(*db, x), x);
+    CoefficientMap g = g_prim;
+    if (!g_content.empty()) {
+        auto gc = polynomial::mul_map(g_content, g_prim);
+        if (gc) g = std::move(*gc);
+    }
+    g = make_monic(std::move(g));
+
+    // Soundness gate: keep `g` only if it genuinely divides both inputs.
+    if (!divide(a, g).second.empty() || !divide(b, g).second.empty())
+        return one;
+    return g;
+}
+
+}  // namespace algebra::detail::poly_ops

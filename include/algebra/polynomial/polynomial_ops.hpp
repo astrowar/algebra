@@ -27,8 +27,9 @@ namespace poly_ops {
 using polynomial::CoefficientMap;
 using polynomial::Monomial;
 
-// The "leading" monomial in the natural std::map ordering (lex on variable
-// names, then exponents).
+// The "leading" monomial under the layer's monomial order: `MonomialLess`
+// (graded reverse lexicographic, `polynomial_detail.hpp`, R31) is the
+// comparator the `CoefficientMap` is keyed on, so `rbegin()` is the max.
 [[nodiscard]] auto leading_monomial(const CoefficientMap& m) -> const Monomial&;
 
 [[nodiscard]] auto leading_coeff(const CoefficientMap& m) -> const Rational&;
@@ -50,7 +51,11 @@ using polynomial::Monomial;
 auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
     -> std::pair<CoefficientMap, CoefficientMap>;
 
-// Euclidean GCD: gcd(a, b) = gcd(b, a mod b); normalize leading coeff to 1.
+// Euclidean GCD on the *global* monomial order: gcd(a, b) = gcd(b, a mod b);
+// normalize leading coeff to 1. Correct for univariate inputs and whenever
+// one side is a genuine multiple of the other; it is *not* a complete
+// multivariate GCD — for that see `gcd_multivariate` (polynomial_gcd.hpp),
+// which the public `polynomial_gcd` now uses.
 [[nodiscard]] auto gcd(CoefficientMap a, CoefficientMap b)
     -> CoefficientMap;
 

@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/cancel.hpp>
+#include <algebra/polynomial/polynomial_gcd.hpp>
 
 #include <memory>
 #include <string>
@@ -31,8 +32,10 @@ auto cancel_checked(UExpr e) -> CancelResult {
         && rf.den.begin()->second == Rational{1})
         return {detail::polynomial::from_polynomial(rf.num), {}, false, {}};
 
-    // GCD of num and den.
-    auto g = detail::poly_ops::gcd(rf.num, rf.den);
+    // GCD of num and den — the multivariate gcd (content + primitive parts),
+    // not the leading-term Euclidean loop: it finds a common factor even when
+    // neither polynomial is a multiple of the other (ISSUES.md R31).
+    auto g = detail::poly_ops::gcd_multivariate(rf.num, rf.den);
 
     // If GCD is 1 (trivial), no cancellation possible.
     if (g.size() == 1 && g.begin()->first.empty()
