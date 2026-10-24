@@ -1,0 +1,114 @@
+#pragma once
+// ── Symbolic integration: internal detail (split TU declarations) ─────────────
+// The public API is in <algebra/integration/integration.hpp>. This header
+// declares the internal helpers shared across the integration_*.cpp split.
+// Functions live in algebra::detail::integration; no external code should
+// include this header.
+#include <algebra/integration/integration_types.hpp>
+#include <algebra/expr/expr.hpp>
+#include <algebra/numeric/numeric.hpp>
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace algebra {
+namespace detail {
+namespace integration {
+
+// ── TermOutcome ─────────────────────────────────────────────────────────────
+struct TermOutcome {
+    UExpr                       primitive;
+    IntegrationCompletion        completion = IntegrationCompletion::Unevaluated;
+    IntegrationStopReason        stop_reason = IntegrationStopReason::Finished;
+    IntegrationCoverage         coverage    = IntegrationCoverage::Unresolved;
+    std::vector<std::string>    conditions;
+    std::string                 diagnostic;
+    bool                        fired       = false;
+};
+
+// ── Tree / number helpers ────────────────────────────────────────────────────
+auto tree_size(const Expr& e) -> long long;
+auto tree_depth(const Expr& e) -> int;
+auto has_real_leaf(const Expr& e) -> bool;
+auto has_free_var(const Expr& e, std::string_view var) -> bool;
+auto is_int_number(const Expr& e) -> std::optional<std::int64_t>;
+auto is_rational_number(const Expr& e) -> std::optional<Rational>;
+
+auto number_zero() -> UExpr;
+auto number_int(std::int64_t v) -> UExpr;
+auto number_rat(const Rational& r) -> UExpr;
+auto var_node(std::string_view v) -> UExpr;
+auto add2(UExpr l, UExpr r) -> UExpr;
+auto sub2(UExpr l, UExpr r) -> UExpr;
+auto mul2(UExpr l, UExpr r) -> UExpr;
+auto div2(UExpr l, UExpr r) -> UExpr;
+auto pow2(UExpr b, UExpr e) -> UExpr;
+auto apply1(std::string_view name, UExpr a) -> UExpr;
+
+auto as_affine(const Expr& e, std::string_view var,
+               Rational& a, Rational& b) -> bool;
+auto constant_ratio(const Expr& A, const Expr& B)
+    -> std::optional<Rational>;
+
+// ── Substitution ─────────────────────────────────────────────────────────────
+auto try_half_power(const Expr& pw) -> std::optional<UExpr>;
+auto collect_inner_candidates(const Expr& e, std::string_view var,
+                              std::vector<const Expr*>& out) -> void;
+auto try_quotient_sub(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_product_sub(const Expr& e, std::string_view var) -> TermOutcome;
+
+// ── Trig ────────────────────────────────────────────────────────────────────
+auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
+
+// ── Driver helpers (inline: small, single-use) ─────────────────────────────
+inline auto as_cvar_pow(const Expr& e, std::string_view var,
+                         Rational& c, std::int64_t& n) -> bool {
+    if (e.op == Expr::Op::Pow && e.lhs && e.rhs
+        && e.lhs->is_var(var)) {
+        if (auto k = e.rhs->num.as_int())
+            { c = 1; n = *k; return true; }
+        return false;
+    }
+    if (e.op == Expr::Op::Mul && e.lhs && e.rhs) {
+        auto one_side = [&](const Expr& num, const Expr& pw) -> bool {
+            if (num.op != Expr::Op::Number) return false;
+            if (pw.op != Expr::Op::Pow || !pw.lhs || !pw.rhs)
+                return false;
+            if (!pw.lhs->is_var(var)) return false;
+            auto k = pw.rhs->num.as_int();
+            if (!k) return false;
+            c = num.num.to_rational(); n = *k; return true;
+        };
+        if (one_side(*e.lhs, *e.rhs)) return true;
+        if (one_side(*e.rhs, *e.lhs)) return true;
+    }
+    return false;
+}
+
+inline auto is_one_plus_var_sq(const Expr& e, std::string_view var) -> bool {
+    if (e.op != Expr::Op::Add || !e.lhs || !e.rhs) return false;
+    auto is_one  = [](const Expr& s) {
+        return s.op == Expr::Op::Number && s.num.as_int() == 1;
+    };
+    auto is_vsq  = [&](const Expr& s) {
+        return s.op == Expr::Op::Pow && s.lhs && s.rhs
+            && s.lhs->is_var(var)
+            && s.rhs->num.as_int() == 2;
+    };
+    return (is_one(*e.lhs) && is_vsq(*e.rhs))
+        || (is_vsq(*e.lhs) && is_one(*e.rhs));
+}
+
+// ── Driver ──────────────────────────────────────────────────────────────────
+auto integrate_term(const Expr& e, std::string_view var) -> TermOutcome;
+auto integrate_term_ext(const Expr& e, std::string_view var) -> TermOutcome;
+auto validate(const Expr& primitive, const Expr& integrand,
+              std::string_view var, IntegrationValidation start)
+    -> IntegrationValidation;
+
+} // namespace integration
+} // namespace detail
+} // namespace algebra

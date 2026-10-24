@@ -74,6 +74,12 @@ add_library(algebra STATIC
     src/expr/expr_print.cpp
     src/expr/expr_shape.cpp
     src/integration/integration.cpp
+    src/integration/integration_quotient.cpp
+    src/integration/integration_product.cpp
+    src/integration/integration_trig.cpp
+    src/integration/integration_term.cpp
+    src/integration/integration_term_ext.cpp
+    src/integration/integrate.cpp
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
     src/manipulation/apart_3.cpp
