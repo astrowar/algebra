@@ -61,6 +61,15 @@ inline constexpr int kMaxExpandMonomials = 1024;
 // exhausted, expansion stops where it is: the shape is left un-distributed.
 inline constexpr std::int64_t kMaxExpandSteps = 100000;
 
+// Coefficient-map size budget for the multivariate GCD (ISSUES.md R32).
+// The fraction-field denominators and the content recursion swell on
+// high-degree / high-variable input; once an intermediate working map crosses
+// this many monomials the gcd degrades to the honest answer `1` at a *known*
+// cost instead of paying for the whole expansion. It bounds the GCD's own
+// working maps, not the inputs, so it is deliberately distinct from the
+// extraction ceiling `kDefaultMaxMonomials`. (TODO_POLYNOMIAL.md §1b residual.)
+inline constexpr int kMaxGcdWorkMonomials = 8192;
+
 // Ceiling for a *recursive* pass: simplify / expand / canonicalize / factor /
 // together / cancel / apart / horner / collect / replace / derivative walk the tree
 // with one stack frame per level, so an input deeper than this is refused (input

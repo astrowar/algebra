@@ -18,6 +18,7 @@
 #include <algebra/polynomial/polynomial_gcd.hpp>
 #include <algebra/polynomial/polynomial_detail.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
+#include <algebra/core/limits.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -29,6 +30,14 @@ namespace algebra::detail::poly_ops {
 
 using polynomial::CoefficientMap;
 using polynomial::Monomial;
+
+// A working map that crossed the named budget (kMaxGcdWorkMonomials) stops
+// being worth the cost; the caller degrades to the honest answer 1. This is
+// the *performance* bound R32 defers to TODO_POLYNOMIAL.md: correctness is
+// total, the swell is what is refused.
+auto within_budget(const CoefficientMap& m) -> bool {
+    return static_cast<int>(m.size()) <= kMaxGcdWorkMonomials;
+}
 
 // Forward declarations for the helpers defined further down.
 auto divide_by_content(const Univariate& u, const CoefficientMap& d)
@@ -348,6 +357,7 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
         if (!d) return std::nullopt;
         D = std::move(*d);
     }
+    if (!within_budget(D)) return std::nullopt;   // denominator swell: degrade to 1
     CoefficientMap out;
     for (const auto& [e, fr] : fa) {
         auto [qdiv, rdiv] = divide(D, fr.den);   // D / den_i, exact
@@ -365,6 +375,7 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x)
         }
     }
     // Make it primitive over R, then monic.
+    if (!within_budget(out)) return std::nullopt;   // numerator swell: degrade to 1
     auto u = to_univariate(out, x);
     if (u) {
         CoefficientMap ct = content(*u);
@@ -419,7 +430,13 @@ auto gcd_multivariate(CoefficientMap a, CoefficientMap b)
     auto ub = to_univariate(b, x);
     if (!ua || !ub) return one;
 
-    CoefficientMap g_content = gcd_multivariate(content(*ua), content(*ub));
+    // The content recursion is the second swell point: bound its arguments so a
+    // deep multivariate input stops recursing at a known cost instead of paying
+    // for the whole sub-gcd.
+    auto ca = content(*ua);
+    auto cb = content(*ub);
+    if (!within_budget(ca) || !within_budget(cb)) return one;
+    CoefficientMap g_content = gcd_multivariate(ca, cb);
     auto da = divide_by_content(*ua, g_content);
     auto db = divide_by_content(*ub, g_content);
     if (!da || !db) return one;   // content bookkeeping refused: report nothing

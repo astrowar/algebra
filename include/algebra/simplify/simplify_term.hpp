@@ -58,6 +58,22 @@ std::string skey(const Expr& t);
 // Extract numeric coefficient from a term (sign-aware).
 NumValue term_coeff(const Expr& t);
 
+// One descent over a term that yields the three things the combine strategies
+// each used to read with their own walker (TODO_DUPRICAO §1 lot 5): the numeric
+// coefficient (every number factor and every Neg), the non-numeric parts in
+// tree order, and the monomial grouping key. A single traversal forces them to
+// agree about where a nested Neg lives — the R27/R29/R30 defects were exactly
+// those walkers disagreeing on that: a Neg is a coefficient factor and never
+// survives into `rest` or `key`. `term_coeff` / `term_key` / `mul_non_num_parts`
+// are thin projections of this one result.
+struct TermSplit {
+    NumValue coeff{NumValue{std::int64_t{1}}};
+    std::vector<const Expr*> rest;
+    std::string key;   // sorted monomial pieces joined by '|', or "" for a number
+};
+
+[[nodiscard]] auto split_term(const Expr& t) -> TermSplit;
+
 }  // namespace simplify
 }  // namespace detail
 } // namespace algebra

@@ -74,6 +74,31 @@ auto run_formula() -> void {
             std::string("A04b factor_terms leaves a primitive polynomial alone: ") + prim;
         test::check(label.c_str(), s.find('/') == std::string::npos, s);
     }
+    // A03b: the recursive square-free engine reaches the cases the old
+    // single-level difference-of-squares could not (ISSUES R32 / TODO §1b).
+    // Each is gated by an exact re-expansion: the factored product must multiply
+    // back to the input, so an over-claim is impossible.
+    struct FactorCase { const char* in; const char* want; };
+    for (const auto& fc : {
+        FactorCase{"x^4 - 1", "(x - 1) * (x + 1) * (x^2 + 1)"},      // recursive DoS
+        FactorCase{"x^2 + 2*x*y + y^2", "(x + y)^2"},               // perfect square
+        FactorCase{"2*x^2 + 7*x + 3", "2 * (x + 1 / 2) * (x + 3)"}, // content + roots
+        FactorCase{"(x+1)^3", "(x + 1)^3"},                         // folded cube
+        FactorCase{"x^3 + 3*x^2 + 3*x + 1", "(x + 1)^3"},            // expanded cube
+    }) {
+        auto orig = parse(fc.in);
+        auto r = factor(parse(fc.in));
+        bool ok = r.changed;
+        auto eq = check_equality(*r.factored, *orig, EqualityContext{}, EqualityOptions{});
+        ok = ok && eq.status == EqualityStatus::Equal;
+        test::check((std::string("A03b factor(") + fc.in + ")").c_str(), ok, fc.want);
+    }
+    // A03c: genuinely irreducible over the rationals stays untouched.
+    for (const char* irr : {"x^2 + 1", "x^3 + x + 1", "x^2 - 2"}) {
+        auto r = factor(parse(irr));
+        test::check((std::string("A03c factor leaves ") + irr + " alone").c_str(),
+                    !r.changed, irr);
+    }
     // A05: 1/x+1/y together → (x+y)/(x*y) [equivalent-on-original-domain]
     {
         auto e = parse("1/x + 1/y");

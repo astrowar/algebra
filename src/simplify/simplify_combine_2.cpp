@@ -17,26 +17,18 @@ UExpr combine_add_terms(UExpr node) {
     std::vector<Term> terms;
     flatten_add(std::move(node), terms);
 
-    // Extract shape (term without its numeric coefficient) — strips ALL
-    // numeric factors from a nested Mul tree, and every Neg: `term_coeff`
-    // counts each Neg as a -1 factor, so none of them may stay in the shape
-    // (the R27 invariant; flatten_add can hand this a `Neg(Neg(c))`, and
-    // stripping one level made the term come back as -c — R29).
+    // Extract shape (term without its numeric coefficient) — the one traversal
+    // (split_term) already stripped every numeric factor and every Neg into the
+    // coefficient, so the shape is just the remaining non-numeric parts (the
+    // R27/R29 invariant: a nested Neg never survives into the shape).
     auto shape_of = [](const E& t) -> UExpr {
-        const E* inner = &t;
-        while (inner->op == E::Op::Neg)
-            inner = inner->lhs.get();
-        if (inner->op == E::Op::Mul) {
-            std::vector<const E*> parts;
-            mul_non_num_parts(*inner, parts);
-            if (parts.empty())
-                return E::number(NumValue{std::int64_t{1}});
-            UExpr result = parts.front()->clone();
-            for (std::size_t i = 1; i < parts.size(); ++i)
-                result = E::mul(std::move(result), parts[i]->clone());
-            return result;
-        }
-        return inner->clone();
+        auto sp = split_term(t);
+        if (sp.rest.empty())
+            return E::number(NumValue{std::int64_t{1}});
+        UExpr result = sp.rest.front()->clone();
+        for (std::size_t i = 1; i < sp.rest.size(); ++i)
+            result = E::mul(std::move(result), sp.rest[i]->clone());
+        return result;
     };
 
     // Group by key: accumulate coefficients.

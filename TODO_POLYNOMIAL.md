@@ -52,16 +52,21 @@ and it stays honest: `gcd(x^3+y^3+z^3, x+y+z) → 1`, because `x+y+z` is not a f
 
 **Residual (honest, not correctness):** the fraction-field denominators swell on
 high-degree / high-variable input; a step that leaves `int64` is refused and degrades to
-`1` rather than a wrong factor. Keeping that swell under a budget is the remaining line
-below. It is distinct from the still-open *square-free factorization* that `factor` needs.
+`1` rather than a wrong factor. A named budget now bounds that swell: an intermediate
+working map that crosses `kMaxGcdWorkMonomials` (limits.hpp) makes the gcd degrade to `1`
+at a known cost instead of paying for the whole expansion.
 
 **Action Items (what remains after R32):**
-- [ ] Keep the fraction-field coefficient swell under an explicit budget (a `PolyLimits`-
-      style ceiling), so high-degree / high-variable input degrades to `1` at a known cost
-      rather than paying for the whole expansion. The current guards already refuse an
-      `int64` overflow; this makes the *refusal threshold* a named, tunable budget.
-- [ ] Square-free factorization for `factor` (a different problem from GCD): `factor(x^4-1)`
-      → `(x-1)(x+1)(x^2+1)`, `factor(x^2+2xy+y^2)` → `(x+y)^2`.
+- [x] Keep the fraction-field coefficient swell under an explicit budget — done 2026-10-23:
+      `kMaxGcdWorkMonomials` (limits.hpp) is checked on the field-gcd denominator, the
+      recovered numerator, and the content-recursion arguments; a step that crosses it
+      degrades to `1` (never a wrong factor). Distinct from the *extraction* ceiling.
+- [x] Square-free factorization for `factor` — done 2026-10-23 (`src/manipulation/factor.cpp`):
+      a verified `c · ∏ p_i^e_i` decomposition (difference of squares, perfect square,
+      univariate rational roots with multiplicity, leading-coefficient content), each branch
+      gated so the factored product re-expands to the input — `factor(x^4-1) → (x-1)(x+1)(x^2+1)`,
+      `factor(x^2+2xy+y^2) → (x+y)^2`, `factor(2x^2+7x+3) → 2(x+1/2)(x+3)`, `(x+1)^3` folded;
+      genuinely irreducible inputs (`x^2+1`, `x^2-2`) stay untouched. Pinned by A03b/A03c.
 
 ## 2. Robustness: Exception Safety and Division by Zero — **DONE (2026-10-22)**
 `polynomial_divide` used to throw `std::runtime_error{"polynomial_divide: zero divisor"}`,

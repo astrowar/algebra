@@ -101,59 +101,6 @@ std::int64_t degree_of(const Expr& t) {
     }
 }
 
-std::string term_key(const Expr& t) {
-    using E = Expr;
-    switch (t.op) {
-        case E::Op::Number:   return {};
-        case E::Op::Variable: return t.name + ":1";
-        case E::Op::Neg: {
-            auto k = term_key(*t.lhs);
-            if (!k.empty()) return k;
-            break;  // Neg of a non-monomial → structural key below
-        }
-        case E::Op::Pow:
-            if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number)
-                return t.lhs->name + ":" + detail::expr::num_key(t.rhs->num);
-            break;  // non-variable base → structural key below
-        case E::Op::Mul: {
-            // A numeric factor contributes no key of its own.
-            if (t.lhs->op == E::Op::Number) return term_key(*t.rhs);
-            if (t.rhs->op == E::Op::Number) return term_key(*t.lhs);
-            std::string a = term_key(*t.lhs);
-            std::string b = term_key(*t.rhs);
-            if (a.empty() || b.empty()) break;  // non-monomial factor → structural
-            // Split on '|', merge, sort
-            auto split = [](std::string s) -> std::vector<std::string> {
-                std::vector<std::string> parts;
-                std::size_t start = 0;
-                while (true) {
-                    auto pos = s.find('|', start);
-                    if (pos == std::string::npos) { parts.push_back(s.substr(start)); break; }
-                    parts.push_back(s.substr(start, pos - start));
-                    start = pos + 1;
-                }
-                return parts;
-            };
-            auto merged = split(a);
-            for (auto& p : split(b)) merged.push_back(std::move(p));
-            std::sort(merged.begin(), merged.end());
-            std::string key;
-            for (std::size_t i = 0; i < merged.size(); ++i) {
-                if (i) key += '|';
-                key += merged[i];
-            }
-            return key;
-        }
-        case E::Op::Apply:
-            return "func:" + skey(t);
-        default: break;
-    }
-    // Add, Sub, Div and any other non-monomial composite: key by the full
-    // S-expression so distinct composites never combine with each other —
-    // let alone with plain constants.
-    return "s:" + skey(t);
-}
-
 std::string skey(const Expr& t) {
     using E = Expr;
     switch (t.op) {
@@ -179,18 +126,71 @@ std::string skey(const Expr& t) {
     return "?";
 }
 
-NumValue term_coeff(const Expr& t) {
+namespace {
+// Fold one node into the running split. A Number scales the coefficient and
+// contributes nothing else; a Neg negates the coefficient and contributes
+// nothing else (the sign lives in the coefficient, never in `rest` or `key`);
+// a Variable or Pow(variable, number) adds its monomial key piece and itself as
+// a part; any other node is opaque — one part and a structural key piece, so it
+// can never pool with a plain monomial. This single descent is where a nested
+// Neg is decided: once into `coeff`, the other two projections can't re-see it.
+void fold(const Expr& t, TermSplit& acc, std::vector<std::string>& key_parts) {
     using E = Expr;
     switch (t.op) {
-        case E::Op::Number:   return t.num;
-        case E::Op::Variable: return NumValue{std::int64_t{1}};
-        case E::Op::Neg:      return -term_coeff(*t.lhs);
-        case E::Op::Pow:      return NumValue{std::int64_t{1}};
+        case E::Op::Number:
+            acc.coeff = acc.coeff * t.num;
+            break;
+        case E::Op::Neg:
+            acc.coeff = -acc.coeff;
+            fold(*t.lhs, acc, key_parts);
+            break;
         case E::Op::Mul:
-            if (t.lhs->op == E::Op::Number) return t.lhs->num * term_coeff(*t.rhs);
-            if (t.rhs->op == E::Op::Number) return t.rhs->num * term_coeff(*t.lhs);
-            return term_coeff(*t.lhs) * term_coeff(*t.rhs);
-        default: return NumValue{std::int64_t{1}};
+            fold(*t.lhs, acc, key_parts);
+            fold(*t.rhs, acc, key_parts);
+            break;
+        case E::Op::Variable:
+            key_parts.push_back(t.name + ":1");
+            acc.rest.push_back(&t);
+            break;
+        case E::Op::Pow:
+            if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
+                key_parts.push_back(t.lhs->name + ":" + detail::expr::num_key(t.rhs->num));
+                acc.rest.push_back(&t);
+                break;
+            }
+            key_parts.push_back("s:" + skey(t));
+            acc.rest.push_back(&t);
+            break;
+        case E::Op::Apply:
+            key_parts.push_back("func:" + skey(t));
+            acc.rest.push_back(&t);
+            break;
+        default:
+            key_parts.push_back("s:" + skey(t));
+            acc.rest.push_back(&t);
+            break;
     }
 }
+}  // namespace
+
+auto split_term(const Expr& t) -> TermSplit {
+    TermSplit acc;
+    std::vector<std::string> key_parts;
+    fold(t, acc, key_parts);
+    std::sort(key_parts.begin(), key_parts.end());
+    std::string key;
+    for (std::size_t i = 0; i < key_parts.size(); ++i) {
+        if (i) key += '|';
+        key += key_parts[i];
+    }
+    acc.key = std::move(key);
+    return acc;
+}
+
+// Thin projections of the one traversal above (TODO_DUPRICAO §1 lot 5): the
+// three used to be three independent walkers, and R27/R29/R30 were them
+// disagreeing about a nested Neg. Now there is one, and each reads its part.
+std::string term_key(const Expr& t) { return split_term(t).key; }
+
+NumValue term_coeff(const Expr& t) { return split_term(t).coeff; }
 }  // namespace algebra::detail::simplify

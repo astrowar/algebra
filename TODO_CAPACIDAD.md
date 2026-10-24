@@ -19,23 +19,30 @@ contra `build/libalgebra.a`; a seção final tem o reproduitor.
 
 ---
 
-## 1. `factor()` — cobre só diferença de quadrados e quadrática módica
+## 1. `factor()` — fatoração square-free recursiva — **parcialmente DONE (2026-10-23)**
 
-**Sintomas:**
+**Feito:** o motor recursivo (`src/manipulation/factor.cpp`) agora entrega `c · ∏ p_i^e_i`*
+verificada — cada branch se multiplica de volta à entrada, então nunca sobe um fator
+errado. Cobre diferença de quadrados recursiva, quadrado perfeito e raízes racionais
+univariadas (com multiplicidade e conteúdo).
+
+**Sintomas (após 2026-10-23):**
 ```
-factor(x^2 - 1)              -> (x - 1) * (x + 1)      ok
-factor(x^2 - y^2)            -> (x - y) * (y + x)      ok
-factor(x^2 + 2x + 1)         -> (x + 1) * (x + 1)      ok
-factor(x^4 - 1)              -> <unchanged>            esperado (x-1)(x+1)(x^2+1)
-factor(x^3 + 3x^2 + 3x + 1)  -> <unchanged>            esperado (x+1)^3
-factor(x^2 + 2xy + y^2)      -> <unchanged>            esperado (x+y)^2
-factor(2x^2 + 7x + 3)        -> 2 * ((x + 1/2) * (x + 3))   preferível (2x+1)(x+3)
+factor(x^2 - 1)              -> (x - 1) * (x + 1)         ok
+factor(x^2 - y^2)            -> (x - y) * (x + y)         ok
+factor(x^2 + 2x + 1)         -> (x + 1)^2                 ok (dobro de raiz, dobrado)
+factor(x^4 - 1)              -> (x - 1)(x + 1)(x^2 + 1)    ok (recursivo; antes <unchanged>)
+factor(x^3 + 3x^2 + 3x + 1)   -> (x + 1)^3                 ok (antes <unchanged>)
+factor(x^2 + 2xy + y^2)      -> (x + y)^2                 ok (antes <unchanged>)
+factor(2x^2 + 7x + 3)        -> 2 * (x + 1/2) * (x + 3)    ok
+factor(x^2 + 1) / (x^2 - 2)  -> <unchanged>               ok (irredutível em ℚ)
 ```
-**Ação:**
-- [ ] Fatoração recursiva: após extrair um fator, reentrar no cofator (`x^4-1` deve produzir três fatores).
-- [ ] Reconhecimento de potências de polinômios (trinômio cubo, `x^2+2x+1` como `(x+1)^2` em vez de dois fatores iguais).
-- [ ] Fatoração multivariada (depende do GCD multivariado, item 1 de `TODO_POLYNOMIAL.md`).
-- [ ] Reabsorver o conteúdo racional nos fatores para produzir inteiros primitivos (`2*(x+1/2)` → `(2x+1)`).
+**Ação (o que ainda falta):**
+- [x] Fatoração recursiva (`x^4-1` produz três fatores) — **feito**.
+- [x] Reconhecimento de potências (`x^2+2x+1` → `(x+1)^2`, não dois fatores iguais) — **feito** (fold de raízes iguais).
+- [x] Fatoração multivariada de quadrado perfeito (`x^2+2xy+y^2` → `(x+y)^2`) — **feito**.
+- [ ] Reabsorver o conteúdo racional nos fatores para produzir inteiros primitivos (`2*(x+1/2)` → `(2x+1)`) — a forma ainda carrega a fração no fator linear.
+- [ ] Fatoração *irredutível* geral (grau ≥ 4, multivariada): hoje só os padrões acima; um quadrático/cúbico sem raiz racional em ℚ volta inalterado (correto, mas não decompõe).
 
 ## 2. `solve()` — grau ≥ 3 sem raiz racional fica em `Unknown`
 

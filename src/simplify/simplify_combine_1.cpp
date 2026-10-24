@@ -137,21 +137,9 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
 }
 
 void mul_non_num_parts(const Expr& t, std::vector<const Expr*>& out) {
-    if (t.op == Expr::Op::Mul) {
-        mul_non_num_parts(*t.lhs, out);
-        mul_non_num_parts(*t.rhs, out);
-        return;
-    }
-    // A Neg is a -1 factor: `term_coeff` counts it into the coefficient, so
-    // the shape (the term *without* its coefficient) has to give it up too.
-    // Leaving it in the shape makes combine_add_terms multiply the term by a
-    // sign it never stripped — `x*-(2y) + y*-(2x)` used to become +8xy (R27).
-    if (t.op == Expr::Op::Neg) {
-        mul_non_num_parts(*t.lhs, out);
-        return;
-    }
-    if (t.op != Expr::Op::Number) {
-        out.push_back(&t);
-    }
+    // One traversal (split_term) yields the non-numeric parts in tree order; a
+    // nested Neg is a coefficient factor, so it never lands here (R27).
+    auto sp = split_term(t);
+    for (auto p : sp.rest) out.push_back(p);
 }
 }  // namespace algebra::detail::simplify
