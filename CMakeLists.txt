@@ -56,7 +56,10 @@ add_library(algebra STATIC
     src/elementary/elementary_sign.cpp
     src/elementary/elementary_tier.cpp
     src/elementary/elementary_trig.cpp
-    src/elementary/simplify_elementary.cpp
+    src/elementary/simplify_elementary_1.cpp
+    src/elementary/simplify_elementary_2.cpp
+    src/elementary/simplify_elementary_3.cpp
+    src/elementary/simplify_elementary_4.cpp
     src/eliminate/eliminate_1.cpp
     src/eliminate/eliminate_2.cpp
     src/eliminate/eliminate_3.cpp
