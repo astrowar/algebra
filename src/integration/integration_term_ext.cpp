@@ -87,6 +87,14 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (ss.fired) { o = std::move(ss); return o; }
     }
     {
+        auto ra = try_radical_affine(e, var);
+        if (ra.fired) { o = std::move(ra); return o; }
+    }
+    {
+        auto rq = try_radical_quad(e, var);
+        if (rq.fired) { o = std::move(rq); return o; }
+    }
+    {
         auto ds = try_domain(e, var);
         if (ds.fired) { o = std::move(ds); return o; }
     }
@@ -124,56 +132,23 @@ auto integrate_term_ext(const E& e, std::string_view var)
             if (e.op == E::Op::Pow && e.rhs) {
                 if (auto n = is_int_number(*e.rhs)) {
                     if (*n != -1) {
-                        o.primitive = div2(
-                            pow2(UExpr(base->clone()),
-                                 number_int(*n + 1)),
-                            number_rat(a * Rational(*n + 1)));
-                        o.conditions =
-                            {std::string(var) + " != 0"};
-                        o.coverage =
-                            IntegrationCoverage::ConditionalRegion;
-                        o.completion = C::Complete; o.fired = true;
-                        return o;
+                        auto prim = div2(pow2(UExpr(base->clone()), number_int(*n + 1)),
+                                         number_rat(a * Rational(*n + 1)));
+                        return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                            {std::string(var) + " != 0"});
                     }
                 }
             } else if (e.op == E::Op::Div) {
-                o.primitive = div2(
-                    apply1("log",
-                          apply1("abs", UExpr(base->clone()))),
-                    number_rat(a));
-                o.conditions = {std::string(var) + " != 0"};
-                o.coverage =
-                    IntegrationCoverage::ConditionalRegion;
-                o.completion = C::Complete; o.fired = true;
-                return o;
+                auto prim = div2(apply1("log", apply1("abs", UExpr(base->clone()))), number_rat(a));
+                return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                    {std::string(var) + " != 0"});
             } else if (e.op == E::Op::Apply) {
-                if (e.name() == "exp") {
-                    o.primitive = div2(
-                        apply1("exp", UExpr(base->clone())),
-                        number_rat(a));
-                    o.coverage =
-                        IntegrationCoverage::OriginalDomainCovered;
-                    o.completion = C::Complete; o.fired = true;
-                    return o;
-                }
-                if (e.name() == "sin") {
-                    o.primitive = div2(
-                        apply1("cos", UExpr(base->clone())),
-                        number_rat(-a));
-                    o.coverage =
-                        IntegrationCoverage::OriginalDomainCovered;
-                    o.completion = C::Complete; o.fired = true;
-                    return o;
-                }
-                if (e.name() == "cos") {
-                    o.primitive = div2(
-                        apply1("sin", UExpr(base->clone())),
-                        number_rat(a));
-                    o.coverage =
-                        IntegrationCoverage::OriginalDomainCovered;
-                    o.completion = C::Complete; o.fired = true;
-                    return o;
-                }
+                if (e.name() == "exp")
+                    return make_outcome(div2(apply1("exp", UExpr(base->clone())), number_rat(a)));
+                if (e.name() == "sin")
+                    return make_outcome(div2(apply1("cos", UExpr(base->clone())), number_rat(-a)));
+                if (e.name() == "cos")
+                    return make_outcome(div2(apply1("sin", UExpr(base->clone())), number_rat(a)));
             }
         }
     }

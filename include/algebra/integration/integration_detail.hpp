@@ -87,6 +87,8 @@ auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical(const Expr& e, std::string_view var) -> TermOutcome;
 auto sqrt_arg(const Expr& e) -> std::optional<UExpr>;
 auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_radical_affine(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_radical_quad(const Expr& e, std::string_view var) -> TermOutcome;
 // Parameterized affine & quad families (Gate 6)
 auto try_param_affine(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_param_quad(const Expr& e, std::string_view var) -> TermOutcome;
