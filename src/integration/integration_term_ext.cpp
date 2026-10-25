@@ -59,6 +59,10 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (rs.fired) { o = std::move(rs); return o; }
     }
     {
+        auto ls = try_poly_log(e, var);
+        if (ls.fired) { o = std::move(ls); return o; }
+    }
+    {
         // Finite parts families (Gate 4): polynomial * exp/sin/cos, polynomial
         // * log/atan (parts -> rational remainder), powers of log, cyclic exp*trig.
         auto ps = try_parts(e, var);

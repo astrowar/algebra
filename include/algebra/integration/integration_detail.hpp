@@ -104,6 +104,9 @@ auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
 // ── Hyperbolic ──────────────────────────────────────────────────────────────
 auto try_hyperbolic(const Expr& e, std::string_view var) -> TermOutcome;
 
+// ── Log Quadratic / Polynomial by parts ─────────────────────────────────────
+auto try_poly_log(const Expr& f, std::string_view var) -> TermOutcome;
+
 // ── Driver helpers (inline: small, single-use) ─────────────────────────────
 inline auto as_cvar_pow(const Expr& e, std::string_view var,
                          Rational& c, std::int64_t& n) -> bool {

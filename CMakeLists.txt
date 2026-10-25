@@ -81,6 +81,7 @@ add_library(algebra STATIC
     src/integration/integration_product.cpp
     src/integration/integration_trig.cpp
     src/integration/integration_hyperbolic.cpp
+    src/integration/integration_log.cpp
     src/integration/integration_term.cpp
     src/integration/integration_term_ext.cpp
     src/integration/integration_subst.cpp
@@ -160,7 +161,7 @@ target_compile_options(algebra PRIVATE ${ALGEBRA_WARNINGS})
 option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool" OFF)
 set(ALGEBRA_POOL_SIZE "${ALGEBRA_POOL_SIZE}" CACHE STRING "Pool size in bytes for ALGEBRA_POOL_ALLOC")
 if (NOT ALGEBRA_POOL_SIZE OR ALGEBRA_POOL_SIZE STREQUAL "")
-    set(ALGEBRA_POOL_SIZE 2097152)
+    set(ALGEBRA_POOL_SIZE 134217728)
 endif()
 
 if (ALGEBRA_POOL_ALLOC)
