@@ -16,7 +16,7 @@ auto count_nodes(const Expr& n) -> size_t {
     size_t c = 1;
     if (n.lhs) c += count_nodes(*n.lhs);
     if (n.rhs) c += count_nodes(*n.rhs);
-    for (auto& a : n.args) c += count_nodes(*a);
+    for (auto& a : n.args()) c += count_nodes(*a);
     return c;
 }
 
@@ -70,12 +70,12 @@ auto operand_match(const Expr& t, const Expr& p,
 auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
     using E = Expr;
     if (a.op != b.op) return false;
-    if (a.op == E::Op::Number) return a.num == b.num;
-    if (a.op == E::Op::Variable) return a.name == b.name;
+    if (a.op == E::Op::Number) return a.num() == b.num();
+    if (a.op == E::Op::Variable) return a.name() == b.name();
     if (a.op == E::Op::Apply) {
-        if (a.name != b.name || a.args.size() != b.args.size()) return false;
-        for (std::size_t i = 0; i < a.args.size(); ++i)
-            if (!ac_aware_equal(*a.args[i], *b.args[i])) return false;
+        if (a.name() != b.name() || a.args().size() != b.args().size()) return false;
+        for (std::size_t i = 0; i < a.args().size(); ++i)
+            if (!ac_aware_equal(*a.args()[i], *b.args()[i])) return false;
         return true;
     }
     if (a.op == E::Op::Neg)
@@ -116,16 +116,16 @@ auto ac_aware_match(const Expr& e, const Expr& p,
                     Bindings& binds_in) -> bool {
     using E = Expr;
     if (p.op == E::Op::Number)
-        return e.op == E::Op::Number && e.num == p.num;
+        return e.op == E::Op::Number && e.num() == p.num();
     if (p.op == E::Op::Variable) {
-        if (pvars.count(p.name)) {
-            auto it = binds_in.find(p.name);
+        if (pvars.count(p.name())) {
+            auto it = binds_in.find(p.name());
             if (it != binds_in.end())
                 return ac_aware_equal(e, *it->second);
-            binds_in[p.name] = std::shared_ptr<const E>(e.clone().release());
+            binds_in[p.name()] = std::shared_ptr<const E>(e.clone().release());
             return true;
         }
-        return e.op == E::Op::Variable && e.name == p.name;
+        return e.op == E::Op::Variable && e.name() == p.name();
     }
     if (e.op != p.op) return false;
     if (is_ac_op(e.op)) {
@@ -138,10 +138,10 @@ auto ac_aware_match(const Expr& e, const Expr& p,
         return e.lhs && p.lhs &&
                ac_aware_match(*e.lhs, *p.lhs, pvars, binds_in);
     if (e.op == E::Op::Apply) {
-        if (e.name != p.name) return false;
-        if (e.args.size() != p.args.size()) return false;
-        for (std::size_t i = 0; i < p.args.size(); ++i)
-            if (!ac_aware_match(*e.args[i], *p.args[i], pvars, binds_in))
+        if (e.name() != p.name()) return false;
+        if (e.args().size() != p.args().size()) return false;
+        for (std::size_t i = 0; i < p.args().size(); ++i)
+            if (!ac_aware_match(*e.args()[i], *p.args()[i], pvars, binds_in))
                 return false;
         return true;
     }
@@ -189,10 +189,10 @@ auto ac_bag_match(const std::vector<const Expr*>& pats,
         std::vector<const Expr*> pats_rest;
         pats_rest.insert(pats_rest.begin(), pats_in.begin() + 1, pats_in.end());
         const Expr* p = pats_in.front();
-        if (p->op == Expr::Op::Variable && pvars.count(p->name)) {
+        if (p->op == Expr::Op::Variable && pvars.count(p->name())) {
             const uint32_t n = static_cast<uint32_t>(targets_in.size());
             if (n > 30) return false;  // finite: mask enumeration is bounded
-            const std::string m = p->name;
+            const std::string m = p->name();
             auto bound = binds_in.find(m);
             for (uint32_t mask = 1; mask < (1u << n); ++mask) {
                 std::vector<const Expr*> grp;
@@ -294,7 +294,7 @@ auto find_matches_ac(const Expr& expr, const Expr& pattern,
             hits.push_back(AcMatchHit{UExpr{n.clone()}, std::move(r.bindings)});
         if (n.lhs) walk(*n.lhs);
         if (n.rhs) walk(*n.rhs);
-        for (auto& a : n.args) walk(*a);
+        for (auto& a : n.args()) walk(*a);
     };
     walk(*target);
     return hits;
@@ -308,11 +308,11 @@ auto instantiate_bindings(const Expr& n, const Bindings& binds) -> UExpr {
     using E = Expr;
     switch (n.op) {
         case E::Op::Number:
-            return E::number(n.num);
+            return E::number(n.num());
         case E::Op::Variable: {
-            auto it = binds.find(n.name);
+            auto it = binds.find(n.name());
             if (it != binds.end()) return (*it->second).clone();
-            return E::variable(n.name);
+            return E::variable(n.name());
         }
         case E::Op::Neg:
             return E::neg(instantiate_bindings(*n.lhs, binds));
@@ -333,9 +333,9 @@ auto instantiate_bindings(const Expr& n, const Bindings& binds) -> UExpr {
                           instantiate_bindings(*n.rhs, binds));
         case E::Op::Apply: {
             std::vector<UExpr> args;
-            for (auto& a : n.args)
+            for (auto& a : n.args())
                 args.push_back(instantiate_bindings(*a, binds));
-            return E::apply(n.name, std::move(args));
+            return E::apply(n.name(), std::move(args));
         }
     }
     return n.clone();

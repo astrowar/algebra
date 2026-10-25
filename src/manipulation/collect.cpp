@@ -17,7 +17,7 @@ auto degree_in(const Expr& node, std::string_view var) -> int {
     using E = Expr;
     switch (node.op) {
         case E::Op::Variable:
-            return (node.name == var) ? 1 : 0;
+            return (node.name() == var) ? 1 : 0;
         case E::Op::Number:
             return 0;
         case E::Op::Neg:
@@ -53,7 +53,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
     switch (node.op) {
         case E::Op::Variable:
             // Either it's our var (consumed) or a different var (kept).
-            return (node.name == var)
+            return (node.name() == var)
                 ? nullptr  // caller handles: this factor was consumed
                 : node.clone();
         case E::Op::Neg: {
@@ -63,7 +63,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
             // (ISSUES.md R30).
             auto rest = strip_var(*node.lhs, d, var);
             if (!rest) return E::number(NV{std::int64_t{-1}});
-            if (rest->op == E::Op::Number && rest->num == NV{std::int64_t{1}})
+            if (rest->op == E::Op::Number && rest->num() == NV{std::int64_t{1}})
                 return E::number(NV{std::int64_t{-1}});
             return E::neg(std::move(rest));
         }
@@ -83,7 +83,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
             return acc;   // local: returning it by value keeps elision
         }
         case E::Op::Pow:
-            if (node.lhs->op == E::Op::Variable && node.lhs->name == var)
+            if (node.lhs->op == E::Op::Variable && node.lhs->name() == var)
                 return nullptr;  // fully consumed
             return node.clone();
         default:

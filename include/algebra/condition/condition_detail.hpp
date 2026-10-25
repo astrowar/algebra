@@ -22,12 +22,13 @@ namespace condition {
 [[nodiscard]] auto negate(UCond c)
     -> UCond;
 
-// Evaluate one comparison atom under a full valuation. The caller ensures
-// every free variable of both sides is bound (evaluation is exact: the
-// sides keep their leaf kinds, NumValue comparison is kind-agnostic).
+// Evaluate one comparison atom under a full valuation. Returns nullopt when
+// any free variable of either side is unbound (the no-exceptions stand-in for
+// the old throw); otherwise the exact truth value (leaf kinds preserved,
+// NumValue comparison is kind-agnostic).
 [[nodiscard]] auto eval_atom(const Condition& c,
                              const std::map<std::string, std::int64_t>& val)
-    -> bool;
+    -> std::optional<bool>;
 
 // Printing lives in the detail block below (it must be defined there for
 // mutual recursion with the factories above).

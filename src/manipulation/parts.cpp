@@ -3,7 +3,7 @@
 
 #include <cstdint>
 #include <limits>
-#include <stdexcept>
+#include <string>
 
 namespace algebra {
 
@@ -16,8 +16,8 @@ auto numerator(const Expr& e) -> UExpr {
     if (e.op == E::Op::Mul) {
         auto l = numerator(*e.lhs);
         auto r = numerator(*e.rhs);
-        bool l_one = l->op == E::Op::Number && l->num == NumValue{std::int64_t{1}};
-        bool r_one = r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{1}};
+        bool l_one = l->op == E::Op::Number && l->num() == NumValue{std::int64_t{1}};
+        bool r_one = r->op == Expr::Op::Number && r->num() == NumValue{std::int64_t{1}};
         if (l_one && r_one) return E::number_int(1);
         if (l_one) return r;
         if (r_one) return l;
@@ -33,7 +33,7 @@ auto denominator(const Expr& e) -> UExpr {
     using E = Expr;
     if (e.op == E::Op::Div) {
         auto l_den = denominator(*e.lhs);
-        if (l_den->op == E::Op::Number && l_den->num == NumValue{std::int64_t{1}}) {
+        if (l_den->op == E::Op::Number && l_den->num() == NumValue{std::int64_t{1}}) {
             return e.rhs->clone();
         }
         return E::mul(std::move(l_den), e.rhs->clone());
@@ -48,8 +48,8 @@ auto denominator(const Expr& e) -> UExpr {
     if (e.op == E::Op::Mul) {
         auto l = denominator(*e.lhs);
         auto r = denominator(*e.rhs);
-        bool l_one = l->op == E::Op::Number && l->num == NumValue{std::int64_t{1}};
-        bool r_one = r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{1}};
+        bool l_one = l->op == E::Op::Number && l->num() == NumValue{std::int64_t{1}};
+        bool r_one = r->op == Expr::Op::Number && r->num() == NumValue{std::int64_t{1}};
         if (l_one && r_one) return E::number_int(1);
         if (l_one) return r;
         if (r_one) return l;
@@ -61,23 +61,27 @@ auto denominator(const Expr& e) -> UExpr {
     return E::number_int(1);
 }
 
-auto part(const Expr& e, std::size_t n) -> UExpr {
+auto part(const Expr& e, std::size_t n, std::string* err) -> UExpr {
     using E = Expr;
     if (e.op == E::Op::Apply) {
-        if (n < e.args.size()) return e.args[n]->clone();
-        throw std::out_of_range("Part index out of range for Apply");
+        if (n < e.args().size()) return e.args()[n]->clone();
+        if (err) *err = "part: index out of range for Apply";
+        return nullptr;
     }
     if (e.op == E::Op::Neg) {
         if (n == 0 && e.lhs) return e.lhs->clone();
-        throw std::out_of_range("Part index out of range for Neg");
+        if (err) *err = "part: index out of range for Neg";
+        return nullptr;
     }
     if (e.op == E::Op::Number || e.op == E::Op::Variable) {
-        throw std::out_of_range("Part index out of range for leaf node");
+        if (err) *err = "part: leaf node has no parts";
+        return nullptr;
     }
     // Binary ops
     if (n == 0 && e.lhs) return e.lhs->clone();
     if (n == 1 && e.rhs) return e.rhs->clone();
-    throw std::out_of_range("Part index out of range for binary operator");
+    if (err) *err = "part: index out of range for binary operator";
+    return nullptr;
 }
 
 }  // namespace algebra

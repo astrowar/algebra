@@ -273,15 +273,15 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
 
     // 7.3: (log(affine))^k, k a positive integer.
     if (f.op == E::Op::Pow && f.lhs && f.rhs
-        && f.lhs->op == E::Op::Apply && f.lhs->name == "log"
-        && f.lhs->args.size() == 1) {
+        && f.lhs->op == E::Op::Apply && f.lhs->name() == "log"
+        && f.lhs->args().size() == 1) {
         if (auto k = is_int_number(*f.rhs)) {
             if (*k >= 1) {
                 Rational aa, bb;
-                if (as_affine(*f.lhs->args[0], var, aa, bb))
+                if (as_affine(*f.lhs->args()[0], var, aa, bb))
                     return log_power_parts(UExpr(f.lhs->clone()),
                                            *k, var,
-                                           f.lhs->args[0]->print() + " > 0");
+                                           f.lhs->args()[0]->print() + " > 0");
             }
         }
     }
@@ -289,11 +289,11 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
     // 7.2b over a monomial denominator: log(affine) / x^m  (m > 0).
     if (f.op == E::Op::Div && f.lhs && f.rhs
         && f.lhs->op == E::Op::Apply
-        && (f.lhs->name == "log" || f.lhs->name == "atan")
-        && f.lhs->args.size() == 1) {
-        int kind = f.lhs->name == "log" ? 4 : 5;
+        && (f.lhs->name() == "log" || f.lhs->name() == "atan")
+        && f.lhs->args().size() == 1) {
+        int kind = f.lhs->name() == "log" ? 4 : 5;
         Rational aa, bb;
-        if (as_affine(*f.lhs->args[0], var, aa, bb)) {
+        if (as_affine(*f.lhs->args()[0], var, aa, bb)) {
             const E& rhs = *f.rhs;
             std::int64_t m = 0; bool mono = false;
             if (rhs.op == E::Op::Pow && rhs.lhs && rhs.lhs->is_var(var)
@@ -324,15 +324,15 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
     std::pair<Rational, Rational> aff[6] = {};
     UExpr poly;
     for (const E* g : factors) {
-        if (g->op == E::Op::Apply && g->args.size() == 1) {
+        if (g->op == E::Op::Apply && g->args().size() == 1) {
             Rational a, b;
             int kind = 0;
-            if (g->name == "exp") kind = 1;
-            else if (g->name == "sin") kind = 2;
-            else if (g->name == "cos") kind = 3;
-            else if (g->name == "log") kind = 4;
-            else if (g->name == "atan") kind = 5;
-            if (kind && as_affine(*g->args[0], var, a, b)) {
+            if (g->name() == "exp") kind = 1;
+            else if (g->name() == "sin") kind = 2;
+            else if (g->name() == "cos") kind = 3;
+            else if (g->name() == "log") kind = 4;
+            else if (g->name() == "atan") kind = 5;
+            if (kind && as_affine(*g->args()[0], var, a, b)) {
                 kinds[kind]++; aff[kind] = {a, b}; continue;
             }
         }

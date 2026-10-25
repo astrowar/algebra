@@ -42,11 +42,11 @@ auto run_tree() -> void {
     // ET-04: f(x,y,z) → Apply f, 3 ordered args
     {
         auto e = parse("f(x,y,z)");
-        bool ok = e->op == Op::Apply && e->name == "f"
-               && e->args.size() == 3
-               && e->args[0]->is_var("x")
-               && e->args[1]->is_var("y")
-               && e->args[2]->is_var("z");
+        bool ok = e->op == Op::Apply && e->name() == "f"
+               && e->args().size() == 3
+               && e->args()[0]->is_var("x")
+               && e->args()[1]->is_var("y")
+               && e->args()[2]->is_var("z");
         test::check_structure("ET-04", ok, "f(x,y,z) = Apply(f, [x,y,z])");
     }
     // ET-05: x+y and y+x are NOT structurally equal (no commutativity)
@@ -81,11 +81,11 @@ auto run_tree() -> void {
     // set, x(y+1) becomes a function call Apply(x, [y+1]).
     {
         auto e = parse("x(y+1)", std::set<std::string>{"y"});
-        bool ok = e->op == Op::Apply && e->name == "x"
-               && e->args.size() == 1
-               && e->args[0]->op == Op::Add
-               && e->args[0]->lhs->is_var("y")
-               && e->args[0]->rhs->is_number(1);
+        bool ok = e->op == Op::Apply && e->name() == "x"
+               && e->args().size() == 1
+               && e->args()[0]->op == Op::Add
+               && e->args()[0]->lhs->is_var("y")
+               && e->args()[0]->rhs->is_number(1);
         test::check_structure("ET-07b", ok, "x(y+1) = Apply(x, [y+1])  [x not a variable]");
     }
     // Precedence regression guards for the unary-minus fix

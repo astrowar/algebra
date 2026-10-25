@@ -219,7 +219,7 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         auto r = simplify_elementary(parse("0*(1/x)"), {}, opts);
-        bool ok = (r.expression->op != Expr::Op::Number || r.expression->num != NumValue{std::int64_t{0}});
+        bool ok = (r.expression->op != Expr::Op::Number || r.expression->num() != NumValue{std::int64_t{0}});
         test::check("SD-08 0*(1/x) PreserveDomain unproven", ok);
     }
 
@@ -235,7 +235,7 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         auto r = simplify_elementary(parse("log(x)-log(x)"), {}, opts);
-        bool ok = !(r.expression->op == Expr::Op::Number && r.expression->num == NumValue{std::int64_t{0}});
+        bool ok = !(r.expression->op == Expr::Op::Number && r.expression->num() == NumValue{std::int64_t{0}});
         test::check("SD-10 log(x)-log(x) PreserveDomain", ok);
     }
 

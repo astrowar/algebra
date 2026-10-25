@@ -48,14 +48,14 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
         // Function application is self-delimiting (name(…)) — it never
         // needs parentheses, whatever the parent operator is.
         if (n.op == Expr::Op::Apply) {
-            if (n.name == "fact" && n.args.size() == 1) {
-                print_into_impl(os, *n.args[0], prec_pow, depth + 1, max_depth);
+            if (n.name() == "fact" && n.args().size() == 1) {
+                print_into_impl(os, *n.args()[0], prec_pow, depth + 1, max_depth);
                 os << '!';
             } else {
-                os << n.name << '(';
-                for (std::size_t i = 0; i < n.args.size(); ++i) {
+                os << n.name() << '(';
+                for (std::size_t i = 0; i < n.args().size(); ++i) {
                     if (i) os << ", ";
-                    print_into_impl(os, *n.args[i], prec_add, depth + 1, max_depth);
+                    print_into_impl(os, *n.args()[i], prec_add, depth + 1, max_depth);
                 }
                 os << ')';
             }
@@ -63,8 +63,8 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
         }
 
         switch (n.op) {
-            case Expr::Op::Number:   print_num(os, n.num, parent_prec); return;
-            case Expr::Op::Variable: os << n.name;  return;
+            case Expr::Op::Number:   print_num(os, n.num(), parent_prec); return;
+            case Expr::Op::Variable: os << n.name();  return;
 
             case Expr::Op::Neg:
                 my_prec = prec_neg; break;
@@ -90,8 +90,8 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
                 break;
             case Expr::Op::Add:
                 print_into_impl(os, *n.lhs, my_prec, depth + 1, max_depth);
-                if (n.rhs->op == Expr::Op::Number && n.rhs->num < NumValue{std::int64_t{0}}) {
-                    auto pos = -n.rhs->num;               // the Add carried "- c"
+                if (n.rhs->op == Expr::Op::Number && n.rhs->num() < NumValue{std::int64_t{0}}) {
+                    auto pos = -n.rhs->num();               // the Add carried "- c"
                     if (auto iv = pos.as_int()) os << " - " << *iv;
                     else { os << " - "; print_num(os, pos, prec_mul); }
                 } else if (n.rhs->op == Expr::Op::Neg) {
@@ -118,20 +118,20 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int
             case Expr::Op::Mul:
                 if (n.lhs->is_one()) {
                     print_into_impl(os, *n.rhs, my_prec, depth + 1, max_depth);
-                } else if (n.lhs->op == Expr::Op::Number && n.lhs->num.as_int()
+                } else if (n.lhs->op == Expr::Op::Number && n.lhs->num().as_int()
                            && n.rhs->op == Expr::Op::Variable) {
                     // juxtaposition is only safe for an integer coefficient:
                     // "1/3x" would reparse as a division chain, not as (1/3)*x
-                    os << *n.lhs->num.as_int() << n.rhs->name;
-                } else if (n.rhs->op == Expr::Op::Number && n.rhs->num.as_int()
+                    os << *n.lhs->num().as_int() << n.rhs->name();
+                } else if (n.rhs->op == Expr::Op::Number && n.rhs->num().as_int()
                            && n.lhs->op == Expr::Op::Variable) {
-                    os << *n.rhs->num.as_int() << n.lhs->name;
+                    os << *n.rhs->num().as_int() << n.lhs->name();
                 } else if (n.lhs->op == Expr::Op::Variable && n.rhs->op == Expr::Op::Variable) {
                     // Print variables in alphabetical order
-                    if (n.lhs->name > n.rhs->name) {
-                        os << n.rhs->name << " * " << n.lhs->name;
+                    if (n.lhs->name() > n.rhs->name()) {
+                        os << n.rhs->name() << " * " << n.lhs->name();
                     } else {
-                        os << n.lhs->name << " * " << n.rhs->name;
+                        os << n.lhs->name() << " * " << n.rhs->name();
                     }
                 } else {
                     print_into_impl(os, *n.lhs, my_prec, depth + 1, max_depth);

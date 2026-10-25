@@ -14,7 +14,6 @@
 #include <memory>
 #include <optional>
 #include <set>
-#include <stdexcept>
 #include <string>
 
 namespace algebra {
@@ -23,8 +22,8 @@ namespace parser {
 
 struct Parser;   // defined in <algebra/parser.hpp>, complete at this include point
 
-[[nodiscard]] inline auto parse_boolean(Parser& p) -> UCond;
-[[nodiscard]] inline auto parse_comparison(Parser& p) -> UCond;
+[[nodiscard]] inline auto parse_boolean(Parser& p) -> std::optional<UCond>;
+[[nodiscard]] inline auto parse_comparison(Parser& p) -> std::optional<UCond>;
 
 // Consume a comparison operator at the cursor, advancing p.pos past it
 // (two-character operators are matched first, so '==' beats a lone '<'/'>').
@@ -45,7 +44,7 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 // nested boolean and is returned as-is. Otherwise the cursor is rewound
 // and the arithmetic primary handles the '(' group as usual (its expr then
 // continues into the comparison operator that follows).
-[[nodiscard]] auto parse_comparison(Parser& p) -> UCond;
+[[nodiscard]] auto parse_comparison(Parser& p) -> std::optional<UCond>;
 
 // Flatten two connectives of kind k into one (a && b && c → ONE And node
 // with three children, no nesting), matching the NNF shape the solver
@@ -57,10 +56,10 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
     -> UCond;
 
 // and = comparison ('&&' comparison)*
-[[nodiscard]] auto parse_and(Parser& p) -> UCond;
+[[nodiscard]] auto parse_and(Parser& p) -> std::optional<UCond>;
 
 // boolean = and ('||' and)* — flattened the same way.
-[[nodiscard]] auto parse_boolean(Parser& p) -> UCond;
+[[nodiscard]] auto parse_boolean(Parser& p) -> std::optional<UCond>;
 
 }  // namespace parser
 }  // namespace detail
@@ -74,10 +73,12 @@ struct Parser;   // defined in <algebra/parser.hpp>, complete at this include po
 //   "x > 1 || x < -1"
 //   "!x == 3"            → Not(Eq(x, 3))
 //   "True", "False"      → boolean constants
-// Nesting is bounded by the same kMaxParseDepth guard as parse().
+// Nesting is bounded by the same kMaxParseDepth guard as parse(). On failure
+// returns nullptr and sets *err (never throws).
 [[nodiscard]] auto parse_condition(std::string_view s,
                                          std::set<std::string> variables = default_variable_names(),
-                                         int max_nesting = kMaxParseDepth)
+                                         int max_nesting = kMaxParseDepth,
+                                         std::string* err = nullptr)
     -> UCond;
 
 } // namespace algebra

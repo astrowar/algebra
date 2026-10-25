@@ -29,14 +29,14 @@ auto guard_trivially_true(const DomainGuard& g) -> bool {
                         && static_cast<std::int64_t>(*ex) % 2 == 0)
                         return true;
             }
-            if (a.op == E::Op::Apply && a.args.size() == 1
-                && (a.name == "sqrt" || a.name == "abs"))
+            if (a.op == E::Op::Apply && a.args().size() == 1
+                && (a.name() == "sqrt" || a.name() == "abs"))
                 return true;
             return false;
         case GuardKind::Positive:
         case GuardKind::NonZero:
             // exp is strictly positive (hence nonzero) everywhere.
-            return a.op == E::Op::Apply && a.args.size() == 1 && a.name == "exp";
+            return a.op == E::Op::Apply && a.args().size() == 1 && a.name() == "exp";
     }
     return false;
 }
@@ -71,9 +71,9 @@ auto linear_form(const Expr& e) -> std::optional<LinearForm> {
     using E = Expr;
     switch (e.op) {
         case E::Op::Number:
-            if (e.num.is_real()) return std::nullopt;
-            return LinearForm{Rational{0}, e.num.to_rational(), {}};
-        case E::Op::Variable: return LinearForm{Rational{1}, Rational{0}, e.name};
+            if (e.num().is_real()) return std::nullopt;
+            return LinearForm{Rational{0}, e.num().to_rational(), {}};
+        case E::Op::Variable: return LinearForm{Rational{1}, Rational{0}, e.name()};
         case E::Op::Neg: {
             auto f = linear_form(*e.lhs);
             if (!f) return std::nullopt;

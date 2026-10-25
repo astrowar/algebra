@@ -28,7 +28,7 @@ auto audited_local_reduce(UExpr n,
 
     if (n->lhs) n->lhs = audited_local_reduce(std::move(n->lhs), out_restrictions, ctx, opts);
     if (n->rhs) n->rhs = audited_local_reduce(std::move(n->rhs), out_restrictions, ctx, opts);
-    for (auto& a : n->args) {
+    for (auto& a : n->args()) {
         if (a) a = audited_local_reduce(std::move(a), out_restrictions, ctx, opts);
     }
 
@@ -38,14 +38,14 @@ auto audited_local_reduce(UExpr n,
             return std::move(n->lhs->lhs); // -(-x) -> x
         }
         if (n->lhs->op == E::Op::Number) {
-            return E::number(-n->lhs->num);
+            return E::number(-n->lhs->num());
         }
     }
 
     // Constant folding between numbers
     if (n->lhs && n->rhs && n->lhs->op == E::Op::Number && n->rhs->op == E::Op::Number) {
-        const auto& l = n->lhs->num;
-        const auto& r = n->rhs->num;
+        const auto& l = n->lhs->num();
+        const auto& r = n->rhs->num();
         if (n->op == E::Op::Add) return E::number(l + r);
         if (n->op == E::Op::Sub) return E::number(l - r);
         if (n->op == E::Op::Mul) return E::number(l * r);
@@ -62,15 +62,15 @@ auto audited_local_reduce(UExpr n,
 
     // Add identities
     if (n->op == E::Op::Add && n->lhs && n->rhs) {
-        if (n->lhs->op == E::Op::Number && n->lhs->num == NumValue{std::int64_t{0}})
+        if (n->lhs->op == E::Op::Number && n->lhs->num() == NumValue{std::int64_t{0}})
             return std::move(n->rhs);
-        if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{0}})
+        if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{0}})
             return std::move(n->lhs);
     }
 
     // Sub identities (keeping Sub as operator!)
     if (n->op == E::Op::Sub && n->lhs && n->rhs) {
-        if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{0}})
+        if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{0}})
             return std::move(n->lhs);
 
         // a - a -> 0
@@ -95,17 +95,17 @@ auto audited_local_reduce(UExpr n,
 
     // Mul identities
     if (n->op == E::Op::Mul && n->lhs && n->rhs) {
-        if (n->lhs->op == E::Op::Number && n->lhs->num == NumValue{std::int64_t{1}})
+        if (n->lhs->op == E::Op::Number && n->lhs->num() == NumValue{std::int64_t{1}})
             return std::move(n->rhs);
-        if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{1}})
+        if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{1}})
             return std::move(n->lhs);
 
         // 0 * a -> 0 (with domain checks!)
         const Expr* zero_side = nullptr;
         const Expr* other_side = nullptr;
-        if (n->lhs->op == E::Op::Number && n->lhs->num == NumValue{std::int64_t{0}}) {
+        if (n->lhs->op == E::Op::Number && n->lhs->num() == NumValue{std::int64_t{0}}) {
             zero_side = n->lhs.get(); other_side = n->rhs.get();
-        } else if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{0}}) {
+        } else if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{0}}) {
             zero_side = n->rhs.get(); other_side = n->lhs.get();
         }
         if (zero_side && other_side) {
@@ -130,7 +130,7 @@ auto audited_local_reduce(UExpr n,
 
     // Div identities
     if (n->op == E::Op::Div && n->lhs && n->rhs) {
-        if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{1}})
+        if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{1}})
             return std::move(n->lhs);
 
         // x / x -> 1
@@ -146,9 +146,9 @@ auto audited_local_reduce(UExpr n,
 
     // Pow identities
     if (n->op == E::Op::Pow && n->lhs && n->rhs) {
-        if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{1}})
+        if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{1}})
             return std::move(n->lhs);
-        if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{0}}) {
+        if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{0}}) {
             bool ok = (opts.domain_mode == SimplifyDomainMode::OnOriginalDomain) ||
                       detail::elementary::is_provably_nonzero(*n->lhs, ctx);
             if (ok) {

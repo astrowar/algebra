@@ -24,7 +24,7 @@ auto binding_as_expr(const Expr& e)
 }
 
 auto expr_as_num(const Expr& e) -> std::optional<NumValue> {
-    if (e.op == Expr::Op::Number) return e.num;
+    if (e.op == Expr::Op::Number) return e.num();
     return std::nullopt;
 }
 
@@ -45,7 +45,7 @@ auto classify_term(const Expr& term, std::string_view var)
 
     // Pow(var, n)  → coeff = 1, degree = n  (n >= 2)
     if (target->op == E::Op::Pow) {
-        if (target->lhs->op == E::Op::Variable && target->lhs->name == var) {
+        if (target->lhs->op == E::Op::Variable && target->lhs->name() == var) {
             auto n = binding_as_expr(*target->rhs);
             if (n) {
                 auto ni = expr_as_num(**n);
@@ -68,7 +68,7 @@ auto classify_term(const Expr& term, std::string_view var)
         auto rhs = target->rhs.get();
 
         // a * x^n
-        if (rhs->op == E::Op::Pow && rhs->lhs->op == E::Op::Variable && rhs->lhs->name == var) {
+        if (rhs->op == E::Op::Pow && rhs->lhs->op == E::Op::Variable && rhs->lhs->name() == var) {
             auto n = binding_as_expr(*rhs->rhs);
             if (n) {
                 auto ni = expr_as_num(**n);
@@ -85,7 +85,7 @@ auto classify_term(const Expr& term, std::string_view var)
             }
         }
         // x^n * a
-        if (lhs->op == E::Op::Pow && lhs->lhs->op == E::Op::Variable && lhs->lhs->name == var) {
+        if (lhs->op == E::Op::Pow && lhs->lhs->op == E::Op::Variable && lhs->lhs->name() == var) {
             auto n = binding_as_expr(*lhs->rhs);
             if (n) {
                 auto ni = expr_as_num(**n);
@@ -103,9 +103,9 @@ auto classify_term(const Expr& term, std::string_view var)
         }
 
         // a * x * x  (left-assoc: Mul(Mul(a, x), x))  → coeff = a, degree = 2
-        if (lhs->op == E::Op::Mul && lhs->lhs->op == E::Op::Variable && lhs->lhs->name != var
-            && lhs->rhs->op == E::Op::Variable && lhs->rhs->name == var
-            && rhs->op == E::Op::Variable && rhs->name == var) {
+        if (lhs->op == E::Op::Mul && lhs->lhs->op == E::Op::Variable && lhs->lhs->name() != var
+            && lhs->rhs->op == E::Op::Variable && lhs->rhs->name() == var
+            && rhs->op == E::Op::Variable && rhs->name() == var) {
             TermInfo r;
             if (negated) r.coeff = Expr::neg(lhs->lhs->clone());
             else r.coeff = lhs->lhs->clone();
@@ -113,9 +113,9 @@ auto classify_term(const Expr& term, std::string_view var)
             return r;
         }
         // a * x * x  (right-assoc: Mul(a, Mul(x, x)))  → coeff = a, degree = 2
-        if (rhs->op == E::Op::Mul && rhs->lhs->op == E::Op::Variable && rhs->lhs->name == var
-            && rhs->rhs->op == E::Op::Variable && rhs->rhs->name == var
-            && !(lhs->op == E::Op::Variable && lhs->name == var)) {
+        if (rhs->op == E::Op::Mul && rhs->lhs->op == E::Op::Variable && rhs->lhs->name() == var
+            && rhs->rhs->op == E::Op::Variable && rhs->rhs->name() == var
+            && !(lhs->op == E::Op::Variable && lhs->name() == var)) {
             TermInfo r;
             if (negated) r.coeff = Expr::neg(lhs->clone());
             else r.coeff = lhs->clone();
@@ -124,14 +124,14 @@ auto classify_term(const Expr& term, std::string_view var)
         }
 
         // a * x  or  x * a  (linear, degree = 1)
-        if (lhs->op == E::Op::Variable && lhs->name == var) {
+        if (lhs->op == E::Op::Variable && lhs->name() == var) {
             TermInfo r;
             if (negated) r.coeff = Expr::neg(target->rhs->clone());
             else r.coeff = target->rhs->clone();
             r.degree = 1;
             return r;
         }
-        if (rhs->op == E::Op::Variable && rhs->name == var) {
+        if (rhs->op == E::Op::Variable && rhs->name() == var) {
             TermInfo r;
             if (negated) r.coeff = Expr::neg(target->lhs->clone());
             else r.coeff = target->lhs->clone();
@@ -141,7 +141,7 @@ auto classify_term(const Expr& term, std::string_view var)
     }
 
     // x  (bare variable, coeff=1, degree=1)
-    if (target->op == E::Op::Variable && target->name == var) {
+    if (target->op == E::Op::Variable && target->name() == var) {
         TermInfo r;
         r.coeff = negated ? Expr::neg(Expr::number_int(1)) : Expr::number_int(1);
         r.degree = 1;

@@ -45,15 +45,15 @@ auto extract_into(const Expr& e,
 
     switch (e.op) {
         case E::Op::Number:
-            if (e.num.is_real()) return false;
+            if (e.num().is_real()) return false;
             // A literal is its own numerator; zero is the empty map, never the
             // default {1} (R10).
-            out = (e.num == NumValue{std::int64_t{0}})
+            out = (e.num() == NumValue{std::int64_t{0}})
                       ? RationalForm::zero()
-                      : RationalForm::constant(e.num.to_rational());
+                      : RationalForm::constant(e.num().to_rational());
             return true;
         case E::Op::Variable:
-            out = RationalForm::from({{polynomial::Monomial{{e.name, 1}}, Rational{1}}},
+            out = RationalForm::from({{polynomial::Monomial{{e.name(), 1}}, Rational{1}}},
                                      {{polynomial::Monomial{}, Rational{1}}});
             return true;
         case E::Op::Neg: {

@@ -21,9 +21,9 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
         if (e.op != E::Op::Pow || !e.lhs || !e.rhs) return std::nullopt;
         if (is_int_number(*e.rhs) != n) return std::nullopt;
         auto& base = *e.lhs;
-        if (base.op != E::Op::Apply || base.name != fn
-            || base.args.size() != 1) return std::nullopt;
-        auto& arg = *base.args[0];
+        if (base.op != E::Op::Apply || base.name() != fn
+            || base.args().size() != 1) return std::nullopt;
+        auto& arg = *base.args()[0];
         if (!arg.is_var(var)) return std::nullopt;
 
         TermOutcome r;
@@ -64,8 +64,8 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
         && e.rhs->op == E::Op::Pow && e.rhs->lhs && e.rhs->rhs) {
         auto& cb = *e.rhs->lhs;
         auto cn = is_int_number(*e.rhs->rhs);
-        if (cn && *cn == 2 && cb.op == E::Op::Apply && cb.name == "cos"
-            && cb.args.size() == 1 && cb.args[0]->is_var(var)) {
+        if (cn && *cn == 2 && cb.op == E::Op::Apply && cb.name() == "cos"
+            && cb.args().size() == 1 && cb.args()[0]->is_var(var)) {
             o.primitive = apply1("tan", var_node(var));
             o.completion = C::Complete; o.fired = true;
             o.coverage = IntegrationCoverage::ConditionalRegion;
@@ -74,8 +74,8 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
         }
     }
 
-    if (e.op == E::Op::Apply && e.name == "tan" && e.args.size() == 1
-        && e.args[0]->is_var(var)) {
+    if (e.op == E::Op::Apply && e.name() == "tan" && e.args().size() == 1
+        && e.args()[0]->is_var(var)) {
         o.primitive = E::neg(apply1("log",
             apply1("abs", apply1("cos", var_node(var)))));
         o.completion = C::Complete; o.fired = true;
@@ -86,9 +86,9 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
 
     if (e.op == E::Op::Mul && e.lhs && e.rhs) {
         auto is_trig_kv = [&](const E& t, const char* fn, int k) -> bool {
-            if (t.op != E::Op::Apply || t.name != fn
-                || t.args.size() != 1) return false;
-            auto& a = *t.args[0];
+            if (t.op != E::Op::Apply || t.name() != fn
+                || t.args().size() != 1) return false;
+            auto& a = *t.args()[0];
             if (a.is_var(var)) return k == 1;
             if (a.op == E::Op::Mul && a.lhs && a.rhs) {
                 if (a.rhs->is_var(var)) {

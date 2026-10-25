@@ -58,31 +58,31 @@ auto analyze_domain(const Expr& e,
         }
         case E::Op::Apply: {
             DomainInfo info;
-            for (const auto& a : e.args)
+            for (const auto& a : e.args())
                 merge_domain(info, analyze_domain(*a, registry));
-            auto it = registry.find(e.name);
+            auto it = registry.find(e.name());
             if (it == registry.end()) {
                 info.unresolved = true;
                 info.unresolved_reason =
-                    "function '" + e.name + "' has no registered domain semantics";
+                    "function '" + e.name() + "' has no registered domain semantics";
             } else if (it->second.uncharacterizable) {
                 info.unresolved = true;
                 info.unresolved_reason =
-                    "domain of '" + e.name + "' requires interval predicates "
+                    "domain of '" + e.name() + "' requires interval predicates "
                     "(not yet expressible)";
             } else {
                 switch (it->second.arg_requirement) {
                     case ArgDomain::Any: break;
                     case ArgDomain::Positive:
-                        for (const auto& a : e.args)
+                        for (const auto& a : e.args())
                             info.guards.emplace_back(GuardKind::Positive, a->clone());
                         break;
                     case ArgDomain::NonNegative:
-                        for (const auto& a : e.args)
+                        for (const auto& a : e.args())
                             info.guards.emplace_back(GuardKind::NonNegative, a->clone());
                         break;
                     case ArgDomain::CosNonZero: {
-                        for (const auto& a : e.args) {
+                        for (const auto& a : e.args()) {
                             std::vector<UExpr> args;
                             args.push_back(a->clone());
                             info.guards.emplace_back(

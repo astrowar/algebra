@@ -27,11 +27,11 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
         if (n->rhs) rec(n->rhs);
-        for (auto& a : n->args) rec(a);
+        for (auto& a : n->args()) rec(a);
 
-        if (n->op == E::Op::Apply && n->args.size() == 1) {
-            const auto& arg = *n->args[0];
-            if (n->name == "tan") {
+        if (n->op == E::Op::Apply && n->args().size() == 1) {
+            const auto& arg = *n->args()[0];
+            if (n->name() == "tan") {
                 log_rule("tan(" + arg.print() + ") -> sin(" + arg.print() + ")/cos("
                          + arg.print() + ") [definitional]");
                 n = E::div(E::apply("sin", one(arg.clone())),
@@ -39,7 +39,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                 return;
             }
             if (auto argq = domain::to_exact(arg)) {
-                if (n->name == "abs") {
+                if (n->name() == "abs") {
                     if (prove_nonnegative(**argq, ctx)) {
                         log_rule("abs(" + arg.print() + ") -> " + arg.print()
                                  + " [side: " + arg.print() + " >= 0 proved]");
@@ -52,23 +52,23 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         n = E::neg(arg.clone());
                         return;
                     }
-                } else if (n->name == "log" || n->name == "sqrt") {
+                } else if (n->name() == "log" || n->name() == "sqrt") {
                     if (arg.op == E::Op::Mul) {
                         auto lq = domain::to_exact(*arg.lhs);
                         auto rq = domain::to_exact(*arg.rhs);
                         if (lq && rq
                             && prove_positive(**lq, ctx)
                             && prove_positive(**rq, ctx)) {
-                            log_rule(n->name + "(" + arg.lhs->print() + "*"
-                                     + arg.rhs->print() + ") -> " + n->name + "("
+                            log_rule(n->name() + "(" + arg.lhs->print() + "*"
+                                     + arg.rhs->print() + ") -> " + n->name() + "("
                                      + arg.lhs->print() + ") "
-                                     + (n->name == "log" ? std::string("+ ") : "* ")
-                                     + n->name + "(" + arg.rhs->print()
+                                     + (n->name() == "log" ? std::string("+ ") : "* ")
+                                     + n->name() + "(" + arg.rhs->print()
                                      + ") [side: " + arg.lhs->print() + " > 0, "
                                      + arg.rhs->print() + " > 0 proved]");
-                            auto fl = E::apply(n->name, one(arg.lhs->clone()));
-                            auto fr = E::apply(n->name, one(arg.rhs->clone()));
-                            n = (n->name == "log") ? E::add(std::move(fl), std::move(fr))
+                            auto fl = E::apply(n->name(), one(arg.lhs->clone()));
+                            auto fr = E::apply(n->name(), one(arg.rhs->clone()));
+                            n = (n->name() == "log") ? E::add(std::move(fl), std::move(fr))
                                                    : E::mul(std::move(fl), std::move(fr));
                             return;
                         }
@@ -78,31 +78,31 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         // sqrt(a/b): a may be zero (sqrt(0/b) = 0); log(a/b):
                         // both factors must be strictly positive.
                         if (aq && bq
-                            && (n->name == "log"
+                            && (n->name() == "log"
                                 ? (prove_positive(**aq, ctx) && prove_positive(**bq, ctx))
                                 : (prove_nonnegative(**aq, ctx)
                                    && prove_positive(**bq, ctx)))) {
-                            log_rule(n->name + "(" + arg.lhs->print() + "/"
-                                     + arg.rhs->print() + ") -> " + n->name + "("
+                            log_rule(n->name() + "(" + arg.lhs->print() + "/"
+                                     + arg.rhs->print() + ") -> " + n->name() + "("
                                      + arg.lhs->print() + ") "
-                                     + (n->name == "log" ? std::string("- ") : "/ ")
-                                     + n->name + "(" + arg.rhs->print()
+                                     + (n->name() == "log" ? std::string("- ") : "/ ")
+                                     + n->name() + "(" + arg.rhs->print()
                                      + ") [side: " + arg.lhs->print()
-                                     + (n->name == "log" ? std::string(" > 0, ")
+                                     + (n->name() == "log" ? std::string(" > 0, ")
                                                          : " >= 0, ")
                                      + arg.rhs->print() + " > 0 proved]");
-                            auto fl = E::apply(n->name, one(arg.lhs->clone()));
-                            auto fr = E::apply(n->name, one(arg.rhs->clone()));
-                            n = (n->name == "log") ? E::sub(std::move(fl), std::move(fr))
+                            auto fl = E::apply(n->name(), one(arg.lhs->clone()));
+                            auto fr = E::apply(n->name(), one(arg.rhs->clone()));
+                            n = (n->name() == "log") ? E::sub(std::move(fl), std::move(fr))
                                                    : E::div(std::move(fl), std::move(fr));
                             return;
                         }
-                    } else if (arg.op == E::Op::Pow && n->name == "log"
+                    } else if (arg.op == E::Op::Pow && n->name() == "log"
                                && arg.rhs && arg.rhs->op == E::Op::Number) {
                         // log(u^k) → k·log(u)   (u > 0 proved; k an int ≥ 1)
                         auto uq = domain::to_exact(*arg.lhs);
                         if (uq && prove_positive(**uq, ctx)) {
-                            auto ki = arg.rhs->num.as_int();
+                            auto ki = arg.rhs->num().as_int();
                             if (ki && *ki >= 1) {
                                 log_rule("log(" + arg.lhs->print() + "^"
                                          + std::to_string(*ki) + ") -> "
@@ -118,9 +118,9 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                             }
                         }
                     } else if (arg.op == E::Op::Pow
-                               && n->name == "sqrt"
+                               && n->name() == "sqrt"
                                && arg.rhs && arg.rhs->op == E::Op::Number
-                               && arg.rhs->num == NumValue{std::int64_t{2}}) {
+                               && arg.rhs->num() == NumValue{std::int64_t{2}}) {
                         // sqrt(u^2) → u if u >= 0; → -u if u <= 0
                         auto uq = domain::to_exact(*arg.lhs);
                         if (uq && prove_nonnegative(**uq, ctx)) {
@@ -137,7 +137,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                             n = E::neg(arg.lhs->clone());
                             return;
                         }
-                    } else if (arg.op == E::Op::Add && n->name == "sqrt") {
+                    } else if (arg.op == E::Op::Add && n->name() == "sqrt") {
                         // Perfect-square trinomial u² ± 2uv + v² (v numeric,
                         // any term order): sqrt → u + v (→ -(u + v)) when
                         // the sign of u + v is proved.
@@ -156,7 +156,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                             const Expr* u2 = nullptr;
                             for (auto t : terms)
                                 if (t->op == E::Op::Pow && t->rhs->op == E::Op::Number
-                                    && t->rhs->num == NumValue{std::int64_t{2}}
+                                    && t->rhs->num() == NumValue{std::int64_t{2}}
                                     && t->lhs->op != E::Op::Number)
                                     u2 = t;
                             if (u2) {
@@ -180,7 +180,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                     }
                                     if (!cv || !structurally_equal(*rest, u))
                                         continue;
-                                    auto vi = (cv->num / NumValue{std::int64_t{2}}).as_int();
+                                    auto vi = (cv->num() / NumValue{std::int64_t{2}}).as_int();
                                     if (!vi) continue;  // v must be integral
                                     const Expr* sq = nullptr;
                                     for (auto t2 : terms)
@@ -216,15 +216,15 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
             }
         } else if (n->op == E::Op::Pow
                    && n->rhs && n->rhs->op == E::Op::Number
-                   && n->rhs->num == NumValue{std::int64_t{2}}
+                   && n->rhs->num() == NumValue{std::int64_t{2}}
                    && n->lhs && n->lhs->op == E::Op::Apply
-                   && n->lhs->name == "sqrt" && n->lhs->args.size() == 1) {
-            auto uq = domain::to_exact(*n->lhs->args[0]);
+                   && n->lhs->name() == "sqrt" && n->lhs->args().size() == 1) {
+            auto uq = domain::to_exact(*n->lhs->args()[0]);
             if (uq && prove_nonnegative(**uq, ctx)) {
-                log_rule("sqrt(" + n->lhs->args[0]->print() + ")^2 -> "
-                         + n->lhs->args[0]->print()
-                         + " [side: " + n->lhs->args[0]->print() + " >= 0 proved]");
-                n = n->lhs->args[0]->clone();
+                log_rule("sqrt(" + n->lhs->args()[0]->print() + ")^2 -> "
+                         + n->lhs->args()[0]->print()
+                         + " [side: " + n->lhs->args()[0]->print() + " >= 0 proved]");
+                n = n->lhs->args()[0]->clone();
             }
         }
 
@@ -232,12 +232,12 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
         // only: unequal arguments keep the product so no sign information is
         // lost by rewriting.)
         if (n->op == E::Op::Mul
-            && n->lhs->op == E::Op::Apply && n->lhs->name == "sqrt"
-            && n->lhs->args.size() == 1
-            && n->rhs->op == E::Op::Apply && n->rhs->name == "sqrt"
-            && n->rhs->args.size() == 1
-            && structurally_equal(*n->lhs->args[0], *n->rhs->args[0])) {
-            if (auto uq = domain::to_exact(*n->lhs->args[0])) {
+            && n->lhs->op == E::Op::Apply && n->lhs->name() == "sqrt"
+            && n->lhs->args().size() == 1
+            && n->rhs->op == E::Op::Apply && n->rhs->name() == "sqrt"
+            && n->rhs->args().size() == 1
+            && structurally_equal(*n->lhs->args()[0], *n->rhs->args()[0])) {
+            if (auto uq = domain::to_exact(*n->lhs->args()[0])) {
                 if (prove_nonnegative(**uq, ctx)) {
                     auto p = (*uq)->print();
                     log_rule("sqrt(" + p + ")*sqrt(" + p + ") -> " + p
@@ -270,9 +270,9 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                     neg = false;
                     const Expr* p = &t;
                     if (p->op == E::Op::Neg && p->lhs) { neg = true; p = p->lhs.get(); }
-                    if (p->op != E::Op::Apply || p->name != "log" || p->args.size() != 1)
+                    if (p->op != E::Op::Apply || p->name() != "log" || p->args().size() != 1)
                         return false;
-                    *a = p->args[0].get();
+                    *a = p->args()[0].get();
                     return true;
                 };
                 if (terms.size() == 2) {

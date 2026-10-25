@@ -40,8 +40,8 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -60,7 +60,8 @@ struct Parser;   // defined below; bodies in <algebra/parser_detail.hpp>
 
 // One primary token (see the grammar above). Defined in parser_detail.hpp,
 // pulled in at the bottom of this header (after Parser is complete).
-[[nodiscard]] auto parse_primary(Parser& p) -> UExpr;
+// Returns nullopt and records p.error on malformed input (never throws).
+[[nodiscard]] auto parse_primary(Parser& p) -> std::optional<UExpr>;
 
 struct Parser {
     std::string_view   s;
@@ -72,20 +73,25 @@ struct Parser {
     // other malformed input.
     int depth = 0;
     int max_depth = kMaxParseDepth;
+    // No-exceptions error channel: a failed step sets failed + error; the
+    // recursive helpers propagate nullopt up to parse(), which reports it.
+    bool failed = false;
+    std::string error;
+    void fail(std::string m) { if (!failed) { error = std::move(m); failed = true; } }
 
     explicit Parser(std::string_view input,
                     std::set<std::string> vars = default_variable_names(),
                     int max_nesting = kMaxParseDepth)
         : s{input}, variables{std::move(vars)}, max_depth{max_nesting} {}
 
-    // RAII recursion counter: one level per expr()/unary() descent.
+    // RAII recursion counter: one level per expr()/unary() descent. Exceeding
+    // the depth records a failure (never throws) and the parse bails.
     struct DepthGuard {
         explicit DepthGuard(Parser& pp) : p(pp) {
             if (p.depth >= p.max_depth)
-                throw std::runtime_error{
-                    "parse: expression nesting exceeds depth limit ("
+                p.fail("parse: expression nesting exceeds depth limit ("
                     + std::to_string(p.max_depth) + ") at position "
-                    + std::to_string(p.pos)};
+                    + std::to_string(p.pos));
             ++p.depth;
         }
         ~DepthGuard() { --p.depth; }
@@ -101,66 +107,82 @@ struct Parser {
         while (!eof() && s[pos] == ' ') ++pos;
     }
 
-    auto primary() -> UExpr {
+    auto primary() -> std::optional<UExpr> {
         return parse_primary(*this);
     }
 
-    auto power() -> UExpr {
+    auto power() -> std::optional<UExpr> {
         auto base = primary();
+        if (!base) return std::nullopt;
         skip_space();
         if (peek() == '^') {
             ++pos;
             auto exp = unary();
-            return Expr::pow(std::move(base), std::move(exp));
+            if (!exp) return std::nullopt;
+            return Expr::pow(std::move(*base), std::move(*exp));
         }
         return base;
     }
 
     // Unary minus binds tighter than * / but looser than ^.
-    auto unary() -> UExpr {
+    auto unary() -> std::optional<UExpr> {
         DepthGuard guard{*this};
         skip_space();
         if (peek() == '-') {
             ++pos;
-            return Expr::neg(unary());
+            auto sub = unary();
+            if (!sub) return std::nullopt;
+            return Expr::neg(std::move(*sub));
         }
         return power();
     }
 
-    auto term() -> UExpr {
+    auto term() -> std::optional<UExpr> {
         auto left = unary();
+        if (!left) return std::nullopt;
         while (true) {
             skip_space();
             char c = peek();
             if (c == '*') {
                 ++pos;
-                left = Expr::mul(std::move(left), unary());
+                auto r = unary();
+                if (!r) return std::nullopt;
+                left = Expr::mul(std::move(*left), std::move(*r));
             } else if (c == '/') {
                 ++pos;
-                left = Expr::div(std::move(left), unary());
+                auto r = unary();
+                if (!r) return std::nullopt;
+                left = Expr::div(std::move(*left), std::move(*r));
             } else if (std::isalpha(static_cast<unsigned char>(c)) ||
                        std::isdigit(static_cast<unsigned char>(c)) ||
                        c == '(') {
                 // Implicit multiplication: 2x, (x+1)(x-1). A bare `name(` is a
                 // function call (handled in primary()), so it never gets here.
-                left = Expr::mul(std::move(left), unary());
+                auto r = unary();
+                if (!r) return std::nullopt;
+                left = Expr::mul(std::move(*left), std::move(*r));
             } else {
                 return left;
             }
         }
     }
 
-    [[nodiscard]] auto expr() -> UExpr {
+    [[nodiscard]] auto expr() -> std::optional<UExpr> {
         DepthGuard guard{*this};
         auto left = term();
+        if (!left) return std::nullopt;
         while (true) {
             skip_space();
             if (peek() == '+') {
                 ++pos;
-                left = Expr::add(std::move(left), term());
+                auto r = term();
+                if (!r) return std::nullopt;
+                left = Expr::add(std::move(*left), std::move(*r));
             } else if (peek() == '-') {
                 ++pos;
-                left = Expr::sub(std::move(left), term());
+                auto r = term();
+                if (!r) return std::nullopt;
+                left = Expr::sub(std::move(*left), std::move(*r));
             } else {
                 return left;
             }
@@ -172,9 +194,12 @@ struct Parser {
 
 // ── Public API ─────────────────────────────────────────────────────────────────
 
+// parse() returns nullptr and sets *err (when non-null) on malformed input;
+// with exceptions enabled it used to throw -- the result is the same.
 [[nodiscard]] auto parse(std::string_view s,
                          std::set<std::string> variables = default_variable_names(),
-                         int max_nesting = kMaxParseDepth)
+                         int max_nesting = kMaxParseDepth,
+                         std::string* err = nullptr)
     -> UExpr;
 
 } // namespace algebra

@@ -25,7 +25,7 @@ auto tree_size(const E& e) -> long long {
     long long n = 1;
     if (e.lhs) n += tree_size(*e.lhs);
     if (e.rhs) n += tree_size(*e.rhs);
-    for (const auto& a : e.args) n += tree_size(*a);
+    for (const auto& a : e.args()) n += tree_size(*a);
     return n;
 }
 
@@ -33,15 +33,15 @@ auto tree_depth(const E& e) -> int {
     int d = 1;
     if (e.lhs) d = std::max(d, 1 + tree_depth(*e.lhs));
     if (e.rhs) d = std::max(d, 1 + tree_depth(*e.rhs));
-    for (const auto& a : e.args) d = std::max(d, 1 + tree_depth(*a));
+    for (const auto& a : e.args()) d = std::max(d, 1 + tree_depth(*a));
     return d;
 }
 
 auto has_real_leaf(const E& e) -> bool {
-    if (e.op == E::Op::Number) return e.num.is_real();
+    if (e.op == E::Op::Number) return e.num().is_real();
     if (e.lhs && has_real_leaf(*e.lhs)) return true;
     if (e.rhs && has_real_leaf(*e.rhs)) return true;
-    for (const auto& a : e.args)
+    for (const auto& a : e.args())
         if (has_real_leaf(*a)) return true;
     return false;
 }
@@ -55,15 +55,15 @@ auto has_free_var(const E& e, std::string_view var) -> bool {
 // ── Exact-number / rational helpers ──────────────────────────────────────────
 
 auto is_int_number(const E& e) -> std::optional<std::int64_t> {
-    if (e.op == E::Op::Number) return e.num.as_int();
+    if (e.op == E::Op::Number) return e.num().as_int();
     if (e.op == E::Op::Neg && e.lhs && e.lhs->op == E::Op::Number)
-        if (auto k = e.lhs->num.as_int()) return -*k;
+        if (auto k = e.lhs->num().as_int()) return -*k;
     return std::nullopt;
 }
 
 auto is_rational_number(const E& e) -> std::optional<Rational> {
     if (e.op != E::Op::Number) return std::nullopt;
-    return std::optional<Rational>{e.num.to_rational()};
+    return std::optional<Rational>{e.num().to_rational()};
 }
 
 auto number_zero() -> UExpr { return E::number_int(0); }
@@ -88,9 +88,9 @@ auto as_affine(const E& e, std::string_view var, Rational& a, Rational& b)
     -> bool {
     switch (e.op) {
         case E::Op::Number:
-            a = 0; b = e.num.to_rational(); return true;
+            a = 0; b = e.num().to_rational(); return true;
         case E::Op::Variable:
-            if (e.name == var) { a = 1; b = 0; return true; }
+            if (e.name() == var) { a = 1; b = 0; return true; }
             return false;
         case E::Op::Neg: {
             Rational aa, bb;
@@ -101,13 +101,13 @@ auto as_affine(const E& e, std::string_view var, Rational& a, Rational& b)
             if (e.lhs && is_rational_number(*e.lhs)) {
                 Rational aa, bb;
                 if (!as_affine(*e.rhs, var, aa, bb)) return false;
-                Rational c = e.lhs->num.to_rational();
+                Rational c = e.lhs->num().to_rational();
                 a = c * aa; b = c * bb; return true;
             }
             if (e.rhs && is_rational_number(*e.rhs)) {
                 Rational aa, bb;
                 if (!as_affine(*e.lhs, var, aa, bb)) return false;
-                Rational c = e.rhs->num.to_rational();
+                Rational c = e.rhs->num().to_rational();
                 a = c * aa; b = c * bb; return true;
             }
             return false;

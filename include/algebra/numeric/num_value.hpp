@@ -35,17 +35,27 @@ struct NumValue {
     std::int64_t i    = 0;
     Rational     q;
     double       d    = 0.0;
+    bool         bad  = false;   // poison: an operation overflowed or hit /0
 
     NumValue() = default;
     NumValue(int v)            : kind{Kind::Int}, i{v} {}
     NumValue(std::int64_t v)   : kind{Kind::Int}, i{v} {}
-    NumValue(Rational v)       : kind{Kind::Rational}, q{v} {}
+    NumValue(Rational v)       : kind{Kind::Rational}, q{v}, bad{!v.ok()} {}
     NumValue(double v)         : kind{Kind::RealValue}, d{v} {}
+
+    // A poison value: the no-exceptions stand-in for an evaluation/overflow
+    // error. Callers that care test ok(); comparisons with it are false and
+    // arithmetic through it stays poison.
+    [[nodiscard]] static auto invalid() -> NumValue { NumValue v; v.bad = true; return v; }
 
     [[nodiscard]] auto is_int() const      -> bool { return kind == Kind::Int; }
     [[nodiscard]] auto is_rational() const -> bool { return kind == Kind::Rational; }
     [[nodiscard]] auto is_real() const     -> bool { return kind == Kind::RealValue; }
     [[nodiscard]] auto is_exact() const    -> bool { return kind != Kind::RealValue; }
+
+    // Valid iff no operation overflowed or divided by zero. Poison is the
+    // no-exceptions stand-in for the overflow/division faults that used to throw.
+    [[nodiscard]] auto ok() const -> bool { return !bad; }
 
     // The exact integer value when the value is integral (Int: always;
     // Rational: denominator 1; Real: integral double within int64 range).
@@ -75,11 +85,12 @@ struct NumValue {
         return 0.0;
     }
 
-    // Exact value only — throws for Real leaves.
+    // Exact value only. A Real leaf has no exact rational form: with exceptions
+    // disabled we return a poison Rational (denominator 0) instead of throwing.
     [[nodiscard]] auto to_rational() const -> Rational {
         if (kind == Kind::Int)      return Rational{i};
         if (kind == Kind::Rational) return q;
-        throw std::runtime_error{"NumValue::to_rational: not an exact value"};
+        return Rational{std::int64_t{1}, std::int64_t{0}};   // poison
     }
 
 private:
@@ -102,51 +113,50 @@ private:
 #if defined(__SIZEOF_INT128__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
-    static auto check_add(std::int64_t a, std::int64_t b) -> std::int64_t {
+    static auto check_add(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
         const __int128 s = static_cast<__int128>(a) + b;
         if (s > std::numeric_limits<std::int64_t>::max()
             || s < std::numeric_limits<std::int64_t>::min())
-            throw std::overflow_error{"NumValue: int64 overflow in addition"};
+            return std::nullopt;
         return static_cast<std::int64_t>(s);   // NOLINT(bugprone-narrowing-conversions) range-checked above
     }
-    static auto check_sub(std::int64_t a, std::int64_t b) -> std::int64_t {
+    static auto check_sub(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
         const __int128 d = static_cast<__int128>(a) - b;
         if (d > std::numeric_limits<std::int64_t>::max()
             || d < std::numeric_limits<std::int64_t>::min())
-            throw std::overflow_error{"NumValue: int64 overflow in subtraction"};
+            return std::nullopt;
         return static_cast<std::int64_t>(d);   // NOLINT(bugprone-narrowing-conversions) range-checked above
     }
-    static auto check_mul(std::int64_t a, std::int64_t b) -> std::int64_t {
+    static auto check_mul(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
         const __int128 p = static_cast<__int128>(a) * b;
         if (p > std::numeric_limits<std::int64_t>::max()
             || p < std::numeric_limits<std::int64_t>::min())
-            throw std::overflow_error{"NumValue: int64 overflow in multiplication"};
+            return std::nullopt;
         return static_cast<std::int64_t>(p);   // NOLINT(bugprone-narrowing-conversions) range-checked above
     }
 #pragma GCC diagnostic pop
 #else
-    static auto check_add(std::int64_t a, std::int64_t b) -> std::int64_t {
+    static auto check_add(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
         std::int64_t r = 0;
-        if (__builtin_add_overflow(a, b, &r))
-            throw std::overflow_error{"NumValue: int64 overflow in addition"};
+        if (__builtin_add_overflow(a, b, &r)) return std::nullopt;
         return r;
     }
-    static auto check_sub(std::int64_t a, std::int64_t b) -> std::int64_t {
+    static auto check_sub(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
         std::int64_t r = 0;
-        if (__builtin_sub_overflow(a, b, &r))
-            throw std::overflow_error{"NumValue: int64 overflow in subtraction"};
+        if (__builtin_sub_overflow(a, b, &r)) return std::nullopt;
         return r;
     }
-    static auto check_mul(std::int64_t a, std::int64_t b) -> std::int64_t {
+    static auto check_mul(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
         std::int64_t r = 0;
-        if (__builtin_mul_overflow(a, b, &r))
-            throw std::overflow_error{"NumValue: int64 overflow in multiplication"};
+        if (__builtin_mul_overflow(a, b, &r)) return std::nullopt;
         return r;
     }
 #endif
 
 public:
+    // A poison operand makes every comparison a defined false (no throw).
     [[nodiscard]] friend auto operator==(const NumValue& a, const NumValue& b) -> bool {
+        if (a.bad || b.bad) return false;
         if (a.kind == Kind::RealValue || b.kind == Kind::RealValue)
             return a.to_real() == b.to_real();
         if (a.kind == Kind::Rational || b.kind == Kind::Rational)
@@ -157,6 +167,7 @@ public:
         return !(a == b);
     }
     [[nodiscard]] friend auto operator<(const NumValue& a, const NumValue& b) -> bool {
+        if (a.bad || b.bad) return false;
         if (a.kind == Kind::RealValue || b.kind == Kind::RealValue)
             return a.to_real() < b.to_real();
         if (a.kind == Kind::Rational || b.kind == Kind::Rational)
@@ -174,38 +185,43 @@ public:
     }
 
     [[nodiscard]] friend auto operator-(const NumValue& a) -> NumValue {
+        if (a.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
         switch (a.kind) {
             case Kind::Int:
-                if (a.i == std::numeric_limits<std::int64_t>::min())
-                    throw std::overflow_error{"NumValue: negation of INT64_MIN overflows"};
+                if (a.i == std::numeric_limits<std::int64_t>::min()) {
+                    NumValue r{std::int64_t{0}}; r.bad = true; return r;
+                }
                 return NumValue{-a.i};
-            case Kind::Rational: return NumValue{-a.q};
+            case Kind::Rational: { NumValue r{NumValue{-a.q}}; r.bad = !r.q.ok(); return r; }
             case Kind::RealValue:     return NumValue{-a.d};
         }
         return NumValue{std::int64_t{0}};
     }
 
     [[nodiscard]] friend auto operator+(NumValue a, NumValue b) -> NumValue {
+        if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
         switch (promote(a.kind, b.kind)) {
             case Kind::RealValue:     return NumValue{a.to_real() + b.to_real()};
-            case Kind::Rational: return NumValue{a.to_rational() + b.to_rational()};
-            case Kind::Int:      return NumValue{check_add(a.i, b.i)};
+            case Kind::Rational: { NumValue r{a.to_rational() + b.to_rational()}; r.bad = !r.q.ok(); return r; }
+            case Kind::Int: { auto s = check_add(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
         }
         return NumValue{std::int64_t{0}};
     }
     [[nodiscard]] friend auto operator-(NumValue a, NumValue b) -> NumValue {
+        if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
         switch (promote(a.kind, b.kind)) {
             case Kind::RealValue:     return NumValue{a.to_real() - b.to_real()};
-            case Kind::Rational: return NumValue{a.to_rational() - b.to_rational()};
-            case Kind::Int:      return NumValue{check_sub(a.i, b.i)};
+            case Kind::Rational: { NumValue r{a.to_rational() - b.to_rational()}; r.bad = !r.q.ok(); return r; }
+            case Kind::Int: { auto s = check_sub(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
         }
         return NumValue{std::int64_t{0}};
     }
     [[nodiscard]] friend auto operator*(NumValue a, NumValue b) -> NumValue {
+        if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
         switch (promote(a.kind, b.kind)) {
             case Kind::RealValue:     return NumValue{a.to_real() * b.to_real()};
-            case Kind::Rational: return NumValue{a.to_rational() * b.to_rational()};
-            case Kind::Int:      return NumValue{check_mul(a.i, b.i)};
+            case Kind::Rational: { NumValue r{a.to_rational() * b.to_rational()}; r.bad = !r.q.ok(); return r; }
+            case Kind::Int: { auto s = check_mul(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
         }
         return NumValue{std::int64_t{0}};
     }
@@ -216,16 +232,18 @@ public:
     // Division: Int/Int is exact — stays Int when it divides evenly,
     // otherwise promotes to Rational (no silent truncation).
     [[nodiscard]] friend auto operator/(NumValue a, NumValue b) -> NumValue {
-        if (b == NumValue{std::int64_t{0}})
-            throw std::runtime_error{"NumValue: division by zero"};
+        if (a.bad || b.bad || b == NumValue{std::int64_t{0}}) {
+            NumValue r{std::int64_t{0}}; r.bad = true; return r;
+        }
         switch (promote(a.kind, b.kind)) {
             case Kind::RealValue:     return NumValue{a.to_real() / b.to_real()};
-            case Kind::Rational: return NumValue{a.to_rational() / b.to_rational()};
+            case Kind::Rational: { NumValue r{a.to_rational() / b.to_rational()}; r.bad = !r.q.ok(); return r; }
             case Kind::Int:
                 // INT64_MIN / -1 overflows BEFORE the modulo can be evaluated
                 // (x86 idiv faults on this case). Check first.
-                if (a.i == std::numeric_limits<std::int64_t>::min() && b.i == -1)
-                    throw std::overflow_error{"NumValue: int64 overflow in division"};
+                if (a.i == std::numeric_limits<std::int64_t>::min() && b.i == -1) {
+                    NumValue r{std::int64_t{0}}; r.bad = true; return r;
+                }
                 if (a.i % b.i == 0)
                     return NumValue{a.i / b.i};
                 return NumValue{Rational{a.i, b.i}};

@@ -28,9 +28,9 @@ auto apply1(const char* name, UExpr a) -> UExpr {
 // f is Apply(name, [arg])? Captures the single argument in `arg` when given.
 auto is_apply(const Expr& f, const char* name, const Expr** arg = nullptr)
     -> bool {
-    if (f.op != E::Op::Apply || f.args.size() != 1) return false;
-    if (f.name != name) return false;
-    if (arg) *arg = f.args[0].get();
+    if (f.op != E::Op::Apply || f.args().size() != 1) return false;
+    if (f.name() != name) return false;
+    if (arg) *arg = f.args()[0].get();
     return true;
 }
 
@@ -41,7 +41,7 @@ auto PowerExpand(UExpr e) -> UExpr {
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
         if (n->rhs) rec(n->rhs);
-        for (auto& a : n->args) rec(a);
+        for (auto& a : n->args()) rec(a);
         if (!n) return;
         if (n->op == E::Op::Pow && n->lhs && n->rhs) {
             // (a^b)^c -> a^(b·c)
@@ -53,7 +53,7 @@ auto PowerExpand(UExpr e) -> UExpr {
             // (a·b)^c -> a^c · b^c  (c a inteiro)
             if (n->rhs->op == E::Op::Number && n->lhs->op == E::Op::Mul &&
                 n->lhs->lhs && n->lhs->rhs) {
-                const NumValue cv = n->rhs->num;   // value, read before any move
+                const NumValue cv = n->rhs->num();   // value, read before any move
                 auto a = std::move(n->lhs->lhs);
                 auto b = std::move(n->lhs->rhs);
                 auto c = std::move(n->rhs);
@@ -63,10 +63,10 @@ auto PowerExpand(UExpr e) -> UExpr {
         }
         // log(a^b) -> b · log(a)
         if (is_apply(*n, "log")) {
-            auto& x = *n->args[0];
+            auto& x = *n->args()[0];
             if (x.op == E::Op::Pow && x.lhs && x.rhs) {
-                auto b = std::move(n->args[0]->rhs);
-                auto base = std::move(n->args[0]->lhs);
+                auto b = std::move(n->args()[0]->rhs);
+                auto base = std::move(n->args()[0]->lhs);
                 n = E::mul(std::move(b), apply1("log", std::move(base)));
                 return;
             }
@@ -91,9 +91,9 @@ auto exp_ieu(const Expr& f, const Expr** u, int* sign) -> bool {
     if (m->op == E::Op::Neg && m->lhs) { *sign = -1; m = m->lhs.get(); }
     else *sign = +1;
     if (m->op != E::Op::Mul || !m->lhs || !m->rhs) return false;
-    const Expr* ii = (m->lhs->op == E::Op::Variable && m->lhs->name == "i")
+    const Expr* ii = (m->lhs->op == E::Op::Variable && m->lhs->name() == "i")
                         ? m->lhs.get()
-                        : (m->rhs->op == E::Op::Variable && m->rhs->name == "i" ? m->rhs.get()
+                        : (m->rhs->op == E::Op::Variable && m->rhs->name() == "i" ? m->rhs.get()
                                                                                : nullptr);
     if (!ii) return false;
     *u = (ii == m->lhs.get()) ? m->rhs.get() : m->lhs.get();
@@ -102,9 +102,9 @@ auto exp_ieu(const Expr& f, const Expr** u, int* sign) -> bool {
 
 auto is_2i(const Expr& d) -> bool {
     if (d.op != E::Op::Mul || !d.lhs || !d.rhs) return false;
-    auto is_i = [](const Expr* x) { return x && x->op == E::Op::Variable && x->name == "i"; };
+    auto is_i = [](const Expr* x) { return x && x->op == E::Op::Variable && x->name() == "i"; };
     auto is_2 = [](const Expr* x) {
-        return x && x->op == E::Op::Number && x->num == NumValue{std::int64_t{2}};
+        return x && x->op == E::Op::Number && x->num() == NumValue{std::int64_t{2}};
     };
     return (is_2(d.lhs.get()) && is_i(d.rhs.get())) || (is_2(d.rhs.get()) && is_i(d.lhs.get()));
 }
@@ -119,7 +119,7 @@ auto TrigToExp(UExpr e) -> UExpr {
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
         if (n->rhs) rec(n->rhs);
-        for (auto& a : n->args) rec(a);
+        for (auto& a : n->args()) rec(a);
         if (!n) return;
         const Expr* u = nullptr;
         if (is_apply(*n, "sin", &u)) {
@@ -150,7 +150,7 @@ auto ExpToTrig(UExpr e) -> UExpr {
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
         if (n->rhs) rec(n->rhs);
-        for (auto& a : n->args) rec(a);
+        for (auto& a : n->args()) rec(a);
         if (!n || n->op != E::Op::Div || !n->lhs || !n->rhs) return;
         const Expr* num = n->lhs.get();
         if (num->op != E::Op::Add && num->op != E::Op::Sub) return;
@@ -166,7 +166,7 @@ auto ExpToTrig(UExpr e) -> UExpr {
             return E::apply(name, std::move(v));
         };
         if (num->op == E::Op::Add) {
-            if (n->rhs->op == E::Op::Number && n->rhs->num == NumValue{std::int64_t{2}})
+            if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{2}})
                 n = mk("cos");
         } else {
             if (is_2i(*n->rhs)) n = mk("sin");

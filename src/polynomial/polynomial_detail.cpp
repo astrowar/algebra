@@ -129,6 +129,8 @@ auto add_map(const CoefficientMap& a, const CoefficientMap& b)
 }
 auto sub_map(const CoefficientMap& a, const CoefficientMap& b)
     -> std::optional<CoefficientMap> {
+    // Fast path: a - a = 0; one map comparison instead of the full subtraction.
+    if (a.size() == b.size() && a == b) return CoefficientMap{};
     CoefficientMap out = a;
     for (const auto& [mon, c] : b)
         if (!add_term(out, mon, -c)) return std::nullopt;
@@ -137,6 +139,9 @@ auto sub_map(const CoefficientMap& a, const CoefficientMap& b)
 auto mul_map(const CoefficientMap& a, const CoefficientMap& b)
     -> std::optional<CoefficientMap> {
     if (a.empty() || b.empty()) return CoefficientMap{};
+    // Fast path: a unit (the constant 1) times anything is that thing.
+    if (is_one(a)) return b;
+    if (is_one(b)) return a;
     CoefficientMap out;
     for (const auto& [ma, ca] : a)
         for (const auto& [mb, cb] : b) {
@@ -155,6 +160,14 @@ auto mul_map(const CoefficientMap& a, const CoefficientMap& b)
 auto pow_map(const CoefficientMap& base, std::int64_t k)
     -> std::optional<CoefficientMap> {
     if (k < 0) return std::nullopt;      // negative multiplicity: not a power of a map
+    // Fast paths: 1^k = 1 for any k, and 0^k = 0 for k > 0 -- both skip the
+    // k-fold multiplication entirely.
+    if (k == 0 || is_one(base)) {
+        CoefficientMap out;
+        if (!add_term(out, Monomial{}, Rational{1})) return std::nullopt;  // 1
+        return out;
+    }
+    if (base.empty()) return CoefficientMap{};   // 0^k = 0 (k > 0)
     CoefficientMap out;
     if (!add_term(out, Monomial{}, Rational{1})) return std::nullopt;  // 1
     for (std::int64_t i = 0; i < k; ++i) {

@@ -61,7 +61,7 @@ auto contains_power(const algebra::Expr& e) -> bool {
         if (n->op == Op::Pow) return true;
         if (n->lhs) stack.push_back(n->lhs.get());
         if (n->rhs) stack.push_back(n->rhs.get());
-        for (const auto& a : n->args) stack.push_back(a.get());
+        for (const auto& a : n->args()) stack.push_back(a.get());
     }
     return false;
 }
@@ -159,16 +159,12 @@ auto run_robustness() -> void {
         auto shallow = parse(paren_wrapped(500));
         test::check("ROB-04 ordinary nesting parses", shallow->print() == "x");
 
-        bool threw = false;
-        try {
-            (void)parse(paren_wrapped(kMaxParseDepth + 500));
-        } catch (const std::runtime_error& ex) {
-            threw = true;
-            test::check("ROB-04 the refusal names the depth limit",
-                        std::string(ex.what()).find("depth") != std::string::npos,
-                        ex.what());
-        }
-        test::check("ROB-04 over-nested input is a parse error", threw);
+        std::string perr;
+        auto deepres = parse(paren_wrapped(kMaxParseDepth + 500),
+                             default_variable_names(), kMaxParseDepth, &perr);
+        test::check("ROB-04 the refusal names the depth limit",
+                    deepres == nullptr && perr.find("depth") != std::string::npos, perr);
+        test::check("ROB-04 over-nested input is a parse error", deepres == nullptr);
 
         // The 20 000-term chain that used to die in the parser: the tree is
         // wide, not deep in the parser, so it parses.
@@ -180,13 +176,10 @@ auto run_robustness() -> void {
                     "depth=" + std::to_string(wide->depth()));
 
         // Conditions share the same guard.
-        bool cthrew = false;
-        try {
-            (void)parse_condition(paren_wrapped(kMaxParseDepth + 500) + " == 1");
-        } catch (const std::runtime_error&) {
-            cthrew = true;
-        }
-        test::check("ROB-04 the condition parser honours the same ceiling", cthrew);
+        std::string cerr;
+        auto cres = parse_condition(paren_wrapped(kMaxParseDepth + 500) + " == 1",
+                                   default_variable_names(), kMaxParseDepth, &cerr);
+        test::check("ROB-04 the condition parser honours the same ceiling", cres == nullptr);
     }
 
     // ── ROB-05: deep trees are cloned, walked and freed without crashing ──────
@@ -208,24 +201,16 @@ auto run_robustness() -> void {
 
     // ── ROB-06: refused operations are reported, not thrown ──────────────────
     {
-        bool threw = false;
         UExpr rem;
         std::pair<UExpr, UExpr> qr{nullptr, nullptr};
-        try {
-            qr = polynomial_divide(parse("x"), parse("x-x"), "x");
-            rem = polynomial_remainder(parse("x^2"), parse("x-x"), "x");
-        } catch (const std::exception& ex) {
-            threw = true;
-            test::check("ROB-06 zero divisor does not throw", false, ex.what());
-        }
-        if (!threw) {
-            test::check("ROB-06 zero divisor is reported, not thrown", true);
-            test::check("ROB-06 remainder returns the dividend unchanged",
-                        rem && rem->print() == "x^2", rem ? rem->print() : "<null>");
-            test::check("ROB-06 divide returns the untouched pair",
-                        qr.first && qr.first->print() == "x",
-                        qr.first ? qr.first->print() : "<null>");
-        }
+        qr = polynomial_divide(parse("x"), parse("x-x"), "x");
+        rem = polynomial_remainder(parse("x^2"), parse("x-x"), "x");
+        test::check("ROB-06 zero divisor is reported, not thrown", true);
+        test::check("ROB-06 remainder returns the dividend unchanged",
+                    rem && rem->print() == "x^2", rem ? rem->print() : "<null>");
+        test::check("ROB-06 divide returns the untouched pair",
+                    qr.first && qr.first->print() == "x",
+                    qr.first ? qr.first->print() : "<null>");
 
         // Real division still works next to the refusal path.
         auto q = polynomial_divide(parse("x^2-1"), parse("x-1"), "x");

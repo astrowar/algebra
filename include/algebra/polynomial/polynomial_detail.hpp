@@ -95,6 +95,18 @@ using CoefficientMap = std::map<Monomial, Rational, MonomialLess>;
 
 // ── Map operations (all overflow-checked) ─────────────────────────────────────
 
+// Fast-path predicates shared by the map ops and the gcd fast paths: a nonzero
+// constant is the multiplicative unit, the constant 1 the identity. Inlined (a
+// one-line test each) so every caller gets them without a shared TU.
+[[nodiscard]] inline auto is_unit(const CoefficientMap& m) -> bool {
+    return m.size() == 1 && m.begin()->first.empty()
+        && m.begin()->second != Rational{0};
+}
+[[nodiscard]] inline auto is_one(const CoefficientMap& m) -> bool {
+    return m.size() == 1 && m.begin()->first.empty()
+        && m.begin()->second == Rational{1};
+}
+
 // Add the term mon·c to the map; false on overflow.
 [[nodiscard]] auto add_term(CoefficientMap& m, const Monomial& mon,
                             const Rational& c) -> bool;

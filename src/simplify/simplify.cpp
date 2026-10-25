@@ -30,19 +30,19 @@ auto simplify(UExpr e) -> UExpr {
             if (detail::simplify::is_double_neg(*node->lhs))
                 return std::move(node->lhs->lhs);
             if (node->lhs->op == E::Op::Number)
-                return E::number(-node->lhs->num);
+                return E::number(-node->lhs->num());
             return node;
         }
 
         // Apply: single-argument rules (fact/sqrt constant folds,
         // sqrt(u^2) → abs(u), elementary rules), else recurse into args
         if (node->op == E::Op::Apply) {
-            if (node->args.size() == 1) {
-                auto& arg = node->args[0];
+            if (node->args().size() == 1) {
+                auto& arg = node->args()[0];
                 arg = self(self, std::move(arg), false);
-                if (node->name == "fact") {
+                if (node->name() == "fact") {
                     if (arg->op == E::Op::Number) {
-                        auto ni = arg->num.as_int();
+                        auto ni = arg->num().as_int();
                         if (ni && *ni >= 0 && *ni <= 20) {
                             NV r{std::int64_t{1}};
                             for (std::int64_t i = 2; i <= *ni; ++i)
@@ -52,17 +52,17 @@ auto simplify(UExpr e) -> UExpr {
                     }
                     return node;
                 }
-                if (node->name == "sqrt") {
+                if (node->name() == "sqrt") {
                     if (arg->op == E::Op::Number) {
-                        auto folded = detail::simplify::sqrt_fold(arg->num);
+                        auto folded = detail::simplify::sqrt_fold(arg->num());
                         if (folded) return E::number(*folded);
                         // Square-factor extraction: sqrt(8) → 2·sqrt(2).
-                        if (auto ext = detail::simplify::sqrt_extract(arg->num))
+                        if (auto ext = detail::simplify::sqrt_extract(arg->num()))
                             return std::move(*ext);
                     }
                     // sqrt(u^2) → abs(u)   (SF-09; u^2 ≥ 0, defined everywhere)
                     if (arg->op == E::Op::Pow && arg->rhs->op == E::Op::Number
-                        && arg->rhs->num == NV{std::int64_t{2}}) {
+                        && arg->rhs->num() == NV{std::int64_t{2}}) {
                         std::vector<UExpr> a;
                         a.push_back(std::move(arg->lhs));
                         return E::apply("abs", std::move(a));
@@ -72,7 +72,7 @@ auto simplify(UExpr e) -> UExpr {
                 if (auto folded = detail::simplify::fold_elementary(*node, *arg))
                     return std::move(*folded);
             } else {
-                for (auto& a : node->args)
+                for (auto& a : node->args())
                     a = self(self, std::move(a), false);
             }
             return node;
@@ -149,31 +149,31 @@ auto simplify(UExpr e) -> UExpr {
                 // Pow(Pow(u, a), b) → Pow(u, a * b) when a and b are numbers
                 if (node->lhs->op == E::Op::Pow && node->lhs->rhs) {
                     if (node->rhs->op == E::Op::Number && node->lhs->rhs->op == E::Op::Number) {
-                        auto a = node->lhs->rhs->num;
-                        auto b = node->rhs->num;
+                        auto a = node->lhs->rhs->num();
+                        auto b = node->rhs->num();
                         auto new_exp = a * b;
                         auto base = std::move(node->lhs->lhs);
                         return self(self, E::pow(std::move(base), E::number(new_exp)));
                     }
                 }
                 // Pow(sqrt(u), 2) → u   ((sqrt u)² = u on its domain u ≥ 0)
-                if (node->lhs->op == E::Op::Apply && node->lhs->name == "sqrt"
-                    && node->lhs->args.size() == 1 && node->rhs->op == E::Op::Number
-                    && node->rhs->num == NV{std::int64_t{2}})
-                    return std::move(node->lhs->args[0]);
+                if (node->lhs->op == E::Op::Apply && node->lhs->name() == "sqrt"
+                    && node->lhs->args().size() == 1 && node->rhs->op == E::Op::Number
+                    && node->rhs->num() == NV{std::int64_t{2}})
+                    return std::move(node->lhs->args()[0]);
                 // Pow(abs(u), 2) → Pow(u, 2)   ((abs u)² = u², valid everywhere)
-                if (node->lhs->op == E::Op::Apply && node->lhs->name == "abs"
-                    && node->lhs->args.size() == 1 && node->rhs->op == E::Op::Number
-                    && node->rhs->num == NV{std::int64_t{2}})
-                    return E::pow(node->lhs->args[0]->clone(), std::move(node->rhs));
+                if (node->lhs->op == E::Op::Apply && node->lhs->name() == "abs"
+                    && node->lhs->args().size() == 1 && node->rhs->op == E::Op::Number
+                    && node->rhs->num() == NV{std::int64_t{2}})
+                    return E::pow(node->lhs->args()[0]->clone(), std::move(node->rhs));
                 break;
             default: break;
         }
 
         // ── Constant folding ──────────────────────────────────────────────────
         if (node->lhs->op == E::Op::Number && node->rhs && node->rhs->op == E::Op::Number) {
-            auto a = node->lhs->num;
-            auto b = node->rhs->num;
+            auto a = node->lhs->num();
+            auto b = node->rhs->num();
             switch (node->op) {
                 case E::Op::Add: return E::number(a + b);
                 case E::Op::Sub: return E::number(a - b);
@@ -195,12 +195,14 @@ auto simplify(UExpr e) -> UExpr {
                             return E::number(r);
                         }
                         NV r{std::int64_t{1}};
+                        bool foldable = true;
                         for (int i = 0; i < *bi; ++i) {
-                            if (detail::expr::mul_overflow(r.i, a.i))
-                                throw std::runtime_error{"simplify: integer overflow in Pow"};
+                            if (detail::expr::mul_overflow(r.i, a.i)) { foldable = false; break; }
                             r = r * a;
                         }
-                        return E::number(r);
+                        // Overflow: can't fold exactly, so leave the power as-is
+                        // (no-exceptions stand-in for the old throw).
+                        if (foldable) return E::number(r);
                     }
                     break;
                 }
@@ -233,15 +235,15 @@ auto simplify(UExpr e) -> UExpr {
         // ── sqrt(a)·sqrt(b) → sqrt(a·b) when a, b are numeric ≥ 0 ───────────
         // (both square roots are real values, so the merge is sound)
         if (node->op == E::Op::Mul
-            && node->lhs->op == E::Op::Apply && node->lhs->name == "sqrt"
-            && node->lhs->args.size() == 1 && node->lhs->args[0]->op == E::Op::Number
-            && node->rhs->op == E::Op::Apply && node->rhs->name == "sqrt"
-            && node->rhs->args.size() == 1 && node->rhs->args[0]->op == E::Op::Number
-            && node->lhs->args[0]->num >= NV{std::int64_t{0}}
-            && node->rhs->args[0]->num >= NV{std::int64_t{0}}) {
+            && node->lhs->op == E::Op::Apply && node->lhs->name() == "sqrt"
+            && node->lhs->args().size() == 1 && node->lhs->args()[0]->op == E::Op::Number
+            && node->rhs->op == E::Op::Apply && node->rhs->name() == "sqrt"
+            && node->rhs->args().size() == 1 && node->rhs->args()[0]->op == E::Op::Number
+            && node->lhs->args()[0]->num() >= NV{std::int64_t{0}}
+            && node->rhs->args()[0]->num() >= NV{std::int64_t{0}}) {
             std::vector<UExpr> a;
-            a.push_back(E::mul(node->lhs->args[0]->clone(),
-                              node->rhs->args[0]->clone()));
+            a.push_back(E::mul(node->lhs->args()[0]->clone(),
+                              node->rhs->args()[0]->clone()));
             return self(self, E::apply("sqrt", std::move(a)));
         }
 
@@ -251,13 +253,13 @@ auto simplify(UExpr e) -> UExpr {
                 return std::move(*combined);
             // exp(u)·exp(v) → exp(u+v)   (value-level identity; root only,
             // like the trig products, so nested factors can still merge up).
-            if (root && node->lhs->op == E::Op::Apply && node->lhs->name == "exp"
-                && node->lhs->args.size() == 1
-                && node->rhs->op == E::Op::Apply && node->rhs->name == "exp"
-                && node->rhs->args.size() == 1) {
+            if (root && node->lhs->op == E::Op::Apply && node->lhs->name() == "exp"
+                && node->lhs->args().size() == 1
+                && node->rhs->op == E::Op::Apply && node->rhs->name() == "exp"
+                && node->rhs->args().size() == 1) {
                 std::vector<UExpr> a;
-                a.push_back(E::add(node->lhs->args[0]->clone(),
-                                  node->rhs->args[0]->clone()));
+                a.push_back(E::add(node->lhs->args()[0]->clone(),
+                                  node->rhs->args()[0]->clone()));
                 return self(self, E::apply("exp", std::move(a)), root);
             }
             // Trig products (root node only): 2·sin(u)·cos(u) → sin(2u);

@@ -56,9 +56,9 @@ auto opaque_key(const E& e) -> std::string {
     auto key = [](const auto& self, const E& n) -> std::string {
         std::string out;
         switch (n.op) {
-            case E::Op::Number:   out += "#"; out += std::to_string(n.num.to_rational().numerator());
-                                         out += '/'; out += std::to_string(n.num.to_rational().denominator()); break;
-            case E::Op::Variable: out += "v"; out += n.name; break;
+            case E::Op::Number:   out += "#"; out += std::to_string(n.num().to_rational().numerator());
+                                         out += '/'; out += std::to_string(n.num().to_rational().denominator()); break;
+            case E::Op::Variable: out += "v"; out += n.name(); break;
             case E::Op::Neg:      out += "N"; out += self(self, *n.lhs); break;
             case E::Op::Add: {
                 // Flatten nested Adds into a multiset of term keys, sorted.
@@ -91,8 +91,8 @@ auto opaque_key(const E& e) -> std::string {
                                          out += " "; out += self(self, *n.rhs); out += ")"; break;
             case E::Op::Pow:      out += "P("; out += self(self, *n.lhs);
                                          out += " "; out += self(self, *n.rhs); out += ")"; break;
-            case E::Op::Apply:    out += "@"; out += n.name; out += "[";
-                                         for (const auto& a : n.args) {
+            case E::Op::Apply:    out += "@"; out += n.name(); out += "[";
+                                         for (const auto& a : n.args()) {
                                              out += self(self, *a); out += ";";
                                          }
                                          out += "]"; break;
@@ -128,8 +128,8 @@ auto atomize_tree(const E& e, std::map<std::string, std::string>& reg,
         return E::variable(it->second);
     }
     switch (e.op) {
-        case E::Op::Number:   return E::number(e.num);
-        case E::Op::Variable: return E::variable(e.name);
+        case E::Op::Number:   return E::number(e.num());
+        case E::Op::Variable: return E::variable(e.name());
         case E::Op::Neg:
             return E::neg(atomize_tree(*e.lhs, reg, taken));
         case E::Op::Add:
@@ -147,7 +147,7 @@ auto atomize_tree(const E& e, std::map<std::string, std::string>& reg,
         case E::Op::Pow:
             return E::pow(atomize_tree(*e.lhs, reg, taken),
                            atomize_tree(*e.rhs, reg, taken));
-        case E::Op::Apply: return E::variable(e.name); // unreachable; guarded above
+        case E::Op::Apply: return E::variable(e.name()); // unreachable; guarded above
     }
     return E::number_int(0);
 }
@@ -169,10 +169,10 @@ auto exact_proportional(const E& A, const E& B,
         auto collect = [](const auto& self, const E& n)
             -> std::set<std::string> {
             std::set<std::string> s;
-            if (n.op == E::Op::Variable) s.insert(n.name);
+            if (n.op == E::Op::Variable) s.insert(n.name());
             if (n.lhs) for (auto& v : self(self, *n.lhs)) s.insert(v);
             if (n.rhs) for (auto& v : self(self, *n.rhs)) s.insert(v);
-            for (const auto& a : n.args)
+            for (const auto& a : n.args())
                 for (auto& v : self(self, *a)) s.insert(v);
             return s;
         };

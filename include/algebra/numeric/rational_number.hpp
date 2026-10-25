@@ -34,12 +34,19 @@ public:
     constexpr Rational() = default;
     constexpr Rational(std::int64_t n) : num_{n}, den_{1} {}
     constexpr Rational(std::int64_t n, std::int64_t d) : num_{n}, den_{d} {
-        if (den_ == 0) throw std::runtime_error{"Rational: division by zero"};
+        // No-exceptions: a zero denominator is a poison value (den == 0), not a
+        // fault. 0/0 collapses to 0; otherwise the value is marked invalid and
+        // stays invalid through arithmetic. Callers that care check ok().
+        if (den_ == 0) { if (num_ == 0) den_ = 1; return; }
         reduce();
     }
 
     [[nodiscard]] constexpr auto numerator() const -> std::int64_t { return num_; }
     [[nodiscard]] constexpr auto denominator() const -> std::int64_t { return den_; }
+
+    // Valid iff the denominator is non-zero. A poison value (denominator 0)
+    // is the no-exceptions stand-in for the division-by-zero that used to throw.
+    [[nodiscard]] constexpr auto ok() const -> bool { return den_ != 0; }
 
     // Conversion (assumes integer value; used for exponents/degrees)
     [[nodiscard]] constexpr operator std::int64_t() const { return num_ / den_; }
@@ -68,7 +75,7 @@ public:
         return *this;
     }
     constexpr auto operator/=(const Rational& o) -> Rational& {
-        if (o.num_ == 0) throw std::runtime_error{"Rational: division by zero"};
+        if (o.num_ == 0 || den_ == 0) { den_ = 0; if (num_ == 0) den_ = 1; return *this; }
         num_ *= o.den_;
         den_ *= o.num_;
         reduce();

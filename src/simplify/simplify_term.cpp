@@ -104,8 +104,8 @@ std::int64_t degree_of(const Expr& t) {
 std::string skey(const Expr& t) {
     using E = Expr;
     switch (t.op) {
-        case E::Op::Number:   return "n" + detail::expr::num_key(t.num);
-        case E::Op::Variable: return t.name;
+        case E::Op::Number:   return "n" + detail::expr::num_key(t.num());
+        case E::Op::Variable: return t.name();
         case E::Op::Neg:      return "-(" + skey(*t.lhs) + ")";
         case E::Op::Add:
             return "+(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
@@ -118,8 +118,8 @@ std::string skey(const Expr& t) {
         case E::Op::Pow:
             return "^(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
         case E::Op::Apply: {
-            std::string s = "f" + t.name;
-            for (const auto& a : t.args) s += skey(*a);
+            std::string s = "f" + t.name();
+            for (const auto& a : t.args()) s += skey(*a);
             return s;
         }
     }
@@ -138,7 +138,7 @@ void fold(const Expr& t, TermSplit& acc, std::vector<std::string>& key_parts) {
     using E = Expr;
     switch (t.op) {
         case E::Op::Number:
-            acc.coeff = acc.coeff * t.num;
+            acc.coeff = acc.coeff * t.num();
             break;
         case E::Op::Neg:
             acc.coeff = -acc.coeff;
@@ -149,12 +149,12 @@ void fold(const Expr& t, TermSplit& acc, std::vector<std::string>& key_parts) {
             fold(*t.rhs, acc, key_parts);
             break;
         case E::Op::Variable:
-            key_parts.push_back(t.name + ":1");
+            key_parts.push_back(t.name() + ":1");
             acc.rest.push_back(&t);
             break;
         case E::Op::Pow:
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
-                key_parts.push_back(t.lhs->name + ":" + detail::expr::num_key(t.rhs->num));
+                key_parts.push_back(t.lhs->name() + ":" + detail::expr::num_key(t.rhs->num()));
                 acc.rest.push_back(&t);
                 break;
             }

@@ -11,7 +11,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,7 +33,7 @@ auto walk_add_tree(const Expr& node, std::string_view var,
 
 auto polynomial_coefficients(UExpr expr,
                              std::string_view var)
-    -> std::vector<UExpr> {
+    -> std::optional<std::vector<UExpr>> {
     auto simplified = algebra::simplify(std::move(expr));
 
     std::vector<TermInfo> terms;
@@ -42,7 +41,7 @@ auto polynomial_coefficients(UExpr expr,
         terms.push_back({simplified->clone(), 0});
     } else {
         if (!walk_add_tree(*simplified, var, terms))
-            throw std::runtime_error{"solve: cannot parse expression as univariate polynomial"};
+            return std::nullopt;   // not a univariate polynomial in `var`
     }
 
     if (terms.empty()) {
@@ -59,7 +58,7 @@ auto polynomial_coefficients(UExpr expr,
     // before TermInfo::degree was int64, a wrapped degree indexed it out of
     // range. Refusing is honest: solve reports "not polynomial".
     if (max_deg > kMaxSolveDegree)
-        throw std::runtime_error{"solve: polynomial degree above the coefficient-vector ceiling"};
+        return std::nullopt;   // over the coefficient-vector ceiling
 
     std::vector<UExpr> coeffs;
     coeffs.reserve(static_cast<std::size_t>(max_deg) + 1);
@@ -90,7 +89,7 @@ auto classify_linear_term(const Expr& term,
     // Variable: bare variable
     if (term.op == E::Op::Variable) {
         for (const auto& v : vars) {
-            if (term.name == v)
+            if (term.name() == v)
                 return LinearTerm{Expr::number_int(1), v};
         }
         return LinearTerm{term.clone(), ""};
@@ -107,13 +106,13 @@ auto classify_linear_term(const Expr& term,
     if (term.op == E::Op::Mul) {
         if (term.lhs->op == E::Op::Variable) {
             for (const auto& v : vars) {
-                if (term.lhs->name == v)
+                if (term.lhs->name() == v)
                     return LinearTerm{term.rhs->clone(), v};
             }
         }
         if (term.rhs->op == E::Op::Variable) {
             for (const auto& v : vars) {
-                if (term.rhs->name == v)
+                if (term.rhs->name() == v)
                     return LinearTerm{term.lhs->clone(), v};
             }
         }

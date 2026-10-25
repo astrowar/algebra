@@ -28,9 +28,9 @@ using E = Expr;
 
 // e is Apply("sqrt", single-argument); return the argument as a fresh tree.
 auto sqrt_arg(const E& e) -> std::optional<UExpr> {
-    if (e.op != E::Op::Apply || e.name != "sqrt" || e.args.size() != 1)
+    if (e.op != E::Op::Apply || e.name() != "sqrt" || e.args().size() != 1)
         return std::nullopt;
-    return UExpr(e.args[0]->clone());
+    return UExpr(e.args()[0]->clone());
 }
 auto is_var_sq(const E& e, const std::string& var) -> bool {
     auto k = is_int_number(e);
@@ -45,7 +45,7 @@ auto is_var_sq_node(const E& e, const std::string& var) -> bool {
 // e is a positive integer/constant leaf; return its value.
 auto const_val(const E& e) -> std::optional<Rational> {
     if (e.op != E::Op::Number) return std::nullopt;
-    auto iv = e.num.as_int();
+    auto iv = e.num().as_int();
     if (iv && *iv > 0) return Rational{*iv};
     return std::nullopt;
 }
@@ -103,10 +103,10 @@ auto try_radical(const E& f, std::string_view var_sv) -> TermOutcome {
         && f.rhs->op == E::Op::Mul && f.rhs->lhs && f.rhs->rhs) {
         const E* xnode = nullptr; UExpr sqarg;
         auto scan = [&](const E& a, const E& b) {
-            if (a.is_var(var) && b.op == E::Op::Apply && b.name == "sqrt"
-                && b.args.size() == 1) { xnode = &a; sqarg = UExpr(b.args[0]->clone()); }
-            else if (b.is_var(var) && a.op == E::Op::Apply && a.name == "sqrt"
-                     && a.args.size() == 1) { xnode = &b; sqarg = UExpr(a.args[0]->clone()); }
+            if (a.is_var(var) && b.op == E::Op::Apply && b.name() == "sqrt"
+                && b.args().size() == 1) { xnode = &a; sqarg = UExpr(b.args()[0]->clone()); }
+            else if (b.is_var(var) && a.op == E::Op::Apply && a.name() == "sqrt"
+                     && a.args().size() == 1) { xnode = &b; sqarg = UExpr(a.args()[0]->clone()); }
         };
         scan(*f.rhs->lhs, *f.rhs->rhs);
         if (xnode && sqarg) {
@@ -177,8 +177,8 @@ auto try_sqrt_sub(const E& f, std::string_view var_sv) -> TermOutcome {
 
     // 054: sqrt(x)/(1+x)  --  numerator is sqrt(x), denom (1 + x).
     if (f.op == E::Op::Div && f.lhs && f.rhs
-        && f.lhs->op == E::Op::Apply && f.lhs->name == "sqrt"
-        && f.lhs->args.size() == 1 && f.lhs->args[0]->is_var(var)
+        && f.lhs->op == E::Op::Apply && f.lhs->name() == "sqrt"
+        && f.lhs->args().size() == 1 && f.lhs->args()[0]->is_var(var)
         && denom_is_one_plus_x(*f.rhs)) {
         // 2u^2/(1+u^2)  ->  2u - 2atan(u)
         auto num = sub2(mul2(number_int(2), std::move(u2)),
@@ -195,10 +195,10 @@ auto try_sqrt_sub(const E& f, std::string_view var_sv) -> TermOutcome {
         && f.rhs->op == E::Op::Mul && f.rhs->lhs && f.rhs->rhs) {
         const E* sq = nullptr; const E* den = nullptr;
         auto scan = [&](const E& a, const E& b) {
-            bool a_is_sqrt_x = a.op == E::Op::Apply && a.name == "sqrt"
-                && a.args.size() == 1 && a.args[0]->is_var(var);
-            bool b_is_sqrt_x = b.op == E::Op::Apply && b.name == "sqrt"
-                && b.args.size() == 1 && b.args[0]->is_var(var);
+            bool a_is_sqrt_x = a.op == E::Op::Apply && a.name() == "sqrt"
+                && a.args().size() == 1 && a.args()[0]->is_var(var);
+            bool b_is_sqrt_x = b.op == E::Op::Apply && b.name() == "sqrt"
+                && b.args().size() == 1 && b.args()[0]->is_var(var);
             if (a_is_sqrt_x && denom_is_one_plus_x(b)) { sq = &a; den = &b; }
             else if (b_is_sqrt_x && denom_is_one_plus_x(a)) { sq = &b; den = &a; }
         };

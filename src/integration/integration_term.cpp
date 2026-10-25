@@ -21,7 +21,7 @@ using E = Expr;
 // Cheap structural check: walk Mul nodes, flag if any direct factor is 0.
 auto mul_has_zero_factor(const E& e) -> bool {
     std::function<bool(const E&)> rec = [&](const E& n) -> bool {
-        if (n.op == E::Op::Number) return n.num == NumValue{std::int64_t{0}};
+        if (n.op == E::Op::Number) return n.num() == NumValue{std::int64_t{0}};
         if (n.op == E::Op::Mul && n.lhs && n.rhs)
             return rec(*n.lhs) || rec(*n.rhs);
         return false;
@@ -46,11 +46,11 @@ auto integrate_term(const E& e, std::string_view var) -> TermOutcome {
         bool has_param = false;
         std::function<void(const E&)> scan = [&](const E& n) {
             if (n.op == E::Op::Variable
-                && !is_math_constant(n.name))
+                && !is_math_constant(n.name()))
                 { has_param = true; return; }
             if (n.lhs) scan(*n.lhs);
             if (n.rhs) scan(*n.rhs);
-            for (const auto& a : n.args) scan(*a);
+            for (const auto& a : n.args()) scan(*a);
         };
         scan(e);
         if (has_param) {
@@ -106,12 +106,12 @@ auto integrate_term(const E& e, std::string_view var) -> TermOutcome {
         return o;
     }
 
-    if (e.op == E::Op::Apply && e.name == "log"
-        && e.args.size() == 1 && e.args[0]->is_var(var)) {
+    if (e.op == E::Op::Apply && e.name() == "log"
+        && e.args().size() == 1 && e.args()[0]->is_var(var)) {
         o.primitive = sub2(
-            mul2(e.args[0]->clone(),
-                 apply1("log", e.args[0]->clone())),
-            e.args[0]->clone());
+            mul2(e.args()[0]->clone(),
+                 apply1("log", e.args()[0]->clone())),
+            e.args()[0]->clone());
         o.conditions = {std::string(var) + " > 0"};
         o.coverage = IntegrationCoverage::ConditionalRegion;
         o.completion = C::Complete; o.fired = true;

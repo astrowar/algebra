@@ -271,7 +271,7 @@ auto run_rewrite() -> void {
             if (it == bindings.bindings.end()) return false;
             const auto& bound = *it->second;
             if (bound.op != Expr::Op::Number) return false;
-            return bound.num != NumValue{std::int64_t{0}};
+            return bound.num() != NumValue{std::int64_t{0}};
         }
     });
 

@@ -55,9 +55,11 @@ namespace algebra {
 // Pipeline: context-free simplify → context rules (proved sign facts only)
 // → context-free simplify. One context pass: the rules replace the
 // sqrt/log argument, so no rewritten node re-matches (termination is
-// trivial and the result is independent of pass order).
+// trivial and the result is independent of pass order). A malformed
+// assumption context returns nullptr and sets *err (never throws).
 [[nodiscard]] auto simplify(UExpr e,
-                            std::string_view assumptions)
+                            std::string_view assumptions,
+                            std::string* err = nullptr)
     -> UExpr;
 
 }  // namespace algebra

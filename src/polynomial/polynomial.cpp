@@ -43,12 +43,12 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
     switch (e.op) {
         case E::Op::Number:
             out.clear();
-            if (e.num.is_real()) return false;
-            if (e.num != NumValue{std::int64_t{0}})
-                out.emplace(Monomial{}, e.num.to_rational());
+            if (e.num().is_real()) return false;
+            if (e.num() != NumValue{std::int64_t{0}})
+                out.emplace(Monomial{}, e.num().to_rational());
             return true;
         case E::Op::Variable:
-            out = {{Monomial{{e.name, 1}}, Rational{1}}};
+            out = {{Monomial{{e.name(), 1}}, Rational{1}}};
             return within(out);
         case E::Op::Neg: {
             CoefficientMap m;

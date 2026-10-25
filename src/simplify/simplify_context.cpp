@@ -7,7 +7,6 @@
 #include <functional>
 #include <map>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -81,10 +80,10 @@ auto extract_context(const Condition& cond) -> EqualityContext {
                 auto side_of = [](const Expr& s)
                     -> std::optional<std::pair<std::string, bool>> {
                     if (s.op == Expr::Op::Variable)
-                        return std::pair{s.name, false};
+                        return std::pair{s.name(), false};
                     if (s.op == Expr::Op::Neg && s.lhs
                         && s.lhs->op == Expr::Op::Variable)
-                        return std::pair{s.lhs->name, true};
+                        return std::pair{s.lhs->name(), true};
                     return std::nullopt;
                 };
                 auto a = side_of(*c.lhs);
@@ -94,7 +93,7 @@ auto extract_context(const Condition& cond) -> EqualityContext {
                 const auto& vs = var_first ? *a : *b;      // (name, negated)
                 const Expr& kside = var_first ? *c.rhs : *c.lhs;
                 if (kside.op != Expr::Op::Number) break;   // only var-vs-const
-                NumValue cc = kside.num;
+                NumValue cc = kside.num();
                 auto k = c.op;
                 if (vs.second) {                          // -var: flip both sides
                     switch (k) {
@@ -139,13 +138,19 @@ auto extract_context(const Condition& cond) -> EqualityContext {
 namespace algebra {
 
 auto simplify(UExpr e,
-              std::string_view assumptions)
+              std::string_view assumptions,
+              std::string* err)
     -> UExpr {
     if (assumptions.empty()) return simplify(std::move(e));
+    auto cond = parse_condition(assumptions, default_variable_names(),
+                                 kMaxParseDepth, err);
+    if (!cond) return nullptr;   // malformed assumption context
     auto ctx = detail::simplify::assumptions::extract_context(
-        *to_nnf(parse_condition(assumptions)));
-    if (std::string err = ctx.validate(); !err.empty())
-        throw std::runtime_error{"simplify: " + err};
+        *to_nnf(std::move(cond)));
+    if (std::string verr = ctx.validate(); !verr.empty()) {
+        if (err) *err = "simplify: " + verr;
+        return nullptr;
+    }
     auto t = simplify(std::move(e));
     t = detail::elementary::context_rules_pass(std::move(t), ctx);
     return simplify(std::move(t));

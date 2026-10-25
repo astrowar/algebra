@@ -21,7 +21,7 @@ auto solve(UExpr expr, std::string_view var)
     // Trivial constant
     if (simplified->op == Expr::Op::Number) {
         SolveResult r;
-        if (simplified->num == NumValue{std::int64_t{0}}) {
+        if (simplified->num() == NumValue{std::int64_t{0}}) {
             r.status = SolveStatus::All;
             r.roots.push_back("all x");
             r.method = "identity";
@@ -33,32 +33,32 @@ auto solve(UExpr expr, std::string_view var)
         return r;
     }
 
-    try {
-        auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
-        // coeffs.size() is bounded by detail::solve::kMaxSolveDegree + 1.
-        const std::size_t degree = coeffs.size() - 1;
-
-        if (degree == 0) {
-            SolveResult r;
-            r.status = SolveStatus::None;
-            r.roots.push_back("no solution");
-            r.method = "constant";
-            return r;
-        }
-        if (degree == 1)
-            return detail::solve::solve_linear(std::move(coeffs[1]), std::move(coeffs[0]));
-        if (degree == 2)
-            return detail::solve::solve_quadratic(std::move(coeffs[2]),
-                                                   std::move(coeffs[1]),
-                                                   std::move(coeffs[0]));
-        return detail::solve::solve_higher(std::move(coeffs));
-    } catch (const std::runtime_error&) {
-        // Non-polynomial input (function calls, division by variable, etc.)
+    // Non-polynomial input (function calls, division by variable, etc.) is
+    // reported, not thrown: polynomial_coefficients returns nullopt.
+    auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
+    if (!coeffs) {
         SolveResult r;
         r.status = SolveStatus::Unknown;
         r.method = "not polynomial";
         return r;
     }
+    // coeffs.size() is bounded by detail::solve::kMaxSolveDegree + 1.
+    const std::size_t degree = coeffs->size() - 1;
+
+    if (degree == 0) {
+        SolveResult r;
+        r.status = SolveStatus::None;
+        r.roots.push_back("no solution");
+        r.method = "constant";
+        return r;
+    }
+    if (degree == 1)
+        return detail::solve::solve_linear(std::move((*coeffs)[1]), std::move((*coeffs)[0]));
+    if (degree == 2)
+        return detail::solve::solve_quadratic(std::move((*coeffs)[2]),
+                                             std::move((*coeffs)[1]),
+                                             std::move((*coeffs)[0]));
+    return detail::solve::solve_higher(std::move(*coeffs));
 }
 
 auto verify_root(const Expr& expr, std::string_view var,

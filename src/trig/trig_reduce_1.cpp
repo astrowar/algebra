@@ -28,7 +28,7 @@ auto collect_add_factors(const Expr& n, std::vector<const Expr*>& out) -> void {
 }
 
 auto is_number(const Expr& e, std::int64_t v) -> bool {
-    return e.op == Expr::Op::Number && e.num == NumValue{v};
+    return e.op == Expr::Op::Number && e.num() == NumValue{v};
 }
 
 auto is_apply(const Expr& f, const char* name, const Expr** arg) -> bool {
@@ -49,11 +49,11 @@ auto two_of(const Expr& u) -> UExpr {
     using E = Expr;
     if (u.op == E::Op::Mul && u.lhs && u.rhs) {
         if (u.lhs->op == E::Op::Number)
-            return E::mul(E::number(u.lhs->num * NumValue{std::int64_t{2}}),
+            return E::mul(E::number(u.lhs->num() * NumValue{std::int64_t{2}}),
                           u.rhs->clone());
         if (u.rhs->op == E::Op::Number)
             return E::mul(u.lhs->clone(),
-                          E::number(u.rhs->num * NumValue{std::int64_t{2}}));
+                          E::number(u.rhs->num() * NumValue{std::int64_t{2}}));
     }
     return E::mul(E::number(NumValue{std::int64_t{2}}), u.clone());
 }

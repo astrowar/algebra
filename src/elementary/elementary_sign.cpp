@@ -46,7 +46,7 @@ auto sign_of(const Expr& e,
 
     switch (e.op) {
         case E::Op::Variable: {
-            auto it = ctx.symbols.find(e.name);
+            auto it = ctx.symbols.find(e.name());
             if (it == ctx.symbols.end()) return ALL;
             unsigned r = ALL;
             for (auto c : it->second) r &= EqualityContext::sign_regions(c);
@@ -67,9 +67,9 @@ auto sign_of(const Expr& e,
                 cnum = e.lhs.get();
             }
             if (var) {
-                auto it = ctx.shifted.find(var->name);
+                auto it = ctx.shifted.find(var->name());
                 if (it != ctx.shifted.end()) {
-                    if (auto k = cnum->num.as_int())
+                    if (auto k = cnum->num().as_int())
                         for (auto& f : it->second)
                             if (f.offset == *k)
                                 return EqualityContext::sign_regions(f.sign);
@@ -113,10 +113,10 @@ auto sign_of(const Expr& e,
             return ALL;                                   // other exponents: no
         }
         case E::Op::Apply:
-            if (e.args.size() != 1) return ALL;
-            if (e.name == "exp")  return POS;             // exp(u) > 0
-            if (e.name == "cosh") return POS;             // cosh(u) ≥ 1
-            if (e.name == "abs" || e.name == "sqrt")
+            if (e.args().size() != 1) return ALL;
+            if (e.name() == "exp")  return POS;             // exp(u) > 0
+            if (e.name() == "cosh") return POS;             // cosh(u) ≥ 1
+            if (e.name() == "abs" || e.name() == "sqrt")
                 return ZERO | POS;                        // ≥ 0
             return ALL;
         default:

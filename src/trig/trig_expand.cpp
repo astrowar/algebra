@@ -21,7 +21,7 @@ auto collect_mul_factors_x(const Expr& n, std::vector<const Expr*>& out)
 }
 
 auto is_number_x(const Expr& e, std::int64_t v) -> bool {
-    return e.op == Expr::Op::Number && e.num == NumValue{v};
+    return e.op == Expr::Op::Number && e.num() == NumValue{v};
 }
 
 auto is_two_times(const Expr& arg, const Expr** u) -> bool {
@@ -57,22 +57,22 @@ auto trig_expand(UExpr e) -> UExpr {
         [&](UExpr& n) {
             if (n->lhs) rec(n->lhs);
             if (n->rhs) rec(n->rhs);
-            for (auto& a : n->args) rec(a);
-            if (n->op != E::Op::Apply || n->args.size() != 1) return;
-            const auto& arg = *n->args[0];
+            for (auto& a : n->args()) rec(a);
+            if (n->op != E::Op::Apply || n->args().size() != 1) return;
+            const auto& arg = *n->args()[0];
 
             // Angle addition: sin(a+b) → sin(a)*cos(b) + cos(a)*sin(b)
-            if ((n->name == "sin" || n->name == "cos" || n->name == "tan")
+            if ((n->name() == "sin" || n->name() == "cos" || n->name() == "tan")
                 && arg.op == E::Op::Add) {
                 auto a1 = arg.lhs->clone();
                 auto a2 = arg.rhs->clone();
-                if (n->name == "sin") {
+                if (n->name() == "sin") {
                     auto t1 = E::mul(E::apply("sin", one(a1->clone())),
                                      E::apply("cos", one(a2->clone())));
                     auto t2 = E::mul(E::apply("cos", one(std::move(a1))),
                                      E::apply("sin", one(std::move(a2))));
                     n = E::add(std::move(t1), std::move(t2));
-                } else if (n->name == "cos") {
+                } else if (n->name() == "cos") {
                     auto t1 = E::mul(E::apply("cos", one(a1->clone())),
                                      E::apply("cos", one(a2->clone())));
                     auto t2 = E::mul(E::apply("sin", one(std::move(a1))),
@@ -92,18 +92,18 @@ auto trig_expand(UExpr e) -> UExpr {
             // Double-angle: sin(2u) → 2*sin(u)*cos(u), etc.
             const E* u = nullptr;
             if (!T::is_two_times(arg, &u)) return;
-            if (n->name == "sin") {
+            if (n->name() == "sin") {
                 // Left-leaning so the printer emits "2 * sin(x) * cos(x)"
                 // (a composite right-hand factor would get parentheses).
                 n = E::mul(E::mul(E::number(NumValue{std::int64_t{2}}),
                                   E::apply("sin", one(u->clone()))),
                           E::apply("cos", one(u->clone())));
-            } else if (n->name == "cos") {
+            } else if (n->name() == "cos") {
                 n = E::sub(E::pow(E::apply("cos", one(u->clone())),
                                  E::number(NumValue{std::int64_t{2}})),
                           E::pow(E::apply("sin", one(u->clone())),
                                  E::number(NumValue{std::int64_t{2}})));
-            } else if (n->name == "tan") {
+            } else if (n->name() == "tan") {
                 n = E::div(E::mul(E::number(NumValue{std::int64_t{2}}),
                                  E::apply("tan", one(u->clone()))),
                           E::sub(E::number(NumValue{std::int64_t{1}}),

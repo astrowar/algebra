@@ -23,14 +23,30 @@ namespace algebra {
 
 class Expr {
 public:
-    enum class Op { Number, Variable, Neg, Add, Sub, Mul, Div, Pow, Apply };
 
-    NumValue      num{};   // Number leaf
-    std::string   name;    // Variable / Apply
+    enum class Op : uint8_t { Number, Variable, Neg, Add, Sub, Mul, Div, Pow, Apply };
+
     Op            op    = Op::Number;
     UExpr lhs;
     UExpr rhs;
-    std::vector<UExpr> args; // for Apply: function arguments
+
+    struct Extra {
+        NumValue num;
+        std::string name;
+        std::vector<UExpr> args;
+        Extra() = default;
+    };
+    std::unique_ptr<Extra> extra;
+
+
+    NumValue& num() { if (!extra) extra = std::make_unique<Extra>(); return extra->num; }
+    const NumValue& num() const { static const NumValue empty_num{}; return extra ? extra->num : empty_num; }
+    std::string& name() { if (!extra) extra = std::make_unique<Extra>(); return extra->name; }
+    const std::string& name() const { static const std::string empty_name; return extra ? extra->name : empty_name; }
+    std::vector<UExpr>& args() { if (!extra) extra = std::make_unique<Extra>(); return extra->args; }
+    const std::vector<UExpr>& args() const { static const std::vector<UExpr> empty_args; return extra ? extra->args : empty_args; }
+
+
 
     Expr() = default;
     Expr(Expr&&) noexcept = default;
@@ -48,14 +64,14 @@ public:
         std::vector<UExpr> pending;
         pending.push_back(std::move(lhs));
         pending.push_back(std::move(rhs));
-        for (auto& a : args) pending.push_back(std::move(a));
+        if (extra) for (auto& a : extra->args) pending.push_back(std::move(a));
         while (!pending.empty()) {
             UExpr top = std::move(pending.back());
             pending.pop_back();
             if (!top) continue;
             pending.push_back(std::move(top->lhs));
             pending.push_back(std::move(top->rhs));
-            for (auto& a : top->args) pending.push_back(std::move(a));
+            if (top->extra) for (auto& a : top->extra->args) pending.push_back(std::move(a));
         }
     }
 
@@ -64,7 +80,8 @@ public:
     [[nodiscard]] static auto number(NumValue v) -> UExpr {
         auto e = std::make_unique<Expr>();
         e->op = Op::Number;
-        e->num = v;   // NumValue is trivially copyable: no move to be had
+        e->extra = std::make_unique<Extra>();
+        e->num() = v;   // NumValue is trivially copyable: no move to be had
         return e;
     }
 
@@ -81,7 +98,8 @@ public:
     [[nodiscard]] static auto variable(std::string_view n) -> UExpr {
         auto e  = std::make_unique<Expr>();
         e->op   = Op::Variable;
-        e->name = n;
+        e->extra = std::make_unique<Extra>();
+        e->name() = n;
         return e;
     }
 
@@ -137,8 +155,9 @@ public:
                                     std::vector<UExpr> a) -> UExpr {
         auto e     = std::make_unique<Expr>();
         e->op   = Op::Apply;
-        e->name = name;
-        e->args = std::move(a);
+        e->extra = std::make_unique<Extra>();
+        e->name() = name;
+        e->args() = std::move(a);
         return e;
     }
 
@@ -148,7 +167,7 @@ public:
     // constants (pi, e) evaluate to Real values; transcendentals require a
     // Real argument. Throws on unbound variables or domain errors.
     [[nodiscard]] auto evaluate() const -> NumValue {
-        return detail::expr::evaluate_impl(*this);
+        return detail::expr::evaluate_impl(*this, nullptr);
     }
 
     // ── Tree operations ────────────────────────────────────────────────────
@@ -161,9 +180,17 @@ public:
         while (!work.empty()) {
             const auto [src, dst] = work.back();
             work.pop_back();
-            dst->op   = src->op;
-            dst->num  = src->num;
-            dst->name = src->name;
+
+            dst->op = src->op;
+            if (src->extra) {
+                dst->extra = std::make_unique<Extra>();
+                dst->num() = src->num();
+                dst->name() = src->name();
+                for (const auto& a : src->args()) {
+                    dst->args().push_back(std::make_unique<Expr>());
+                    work.emplace_back(a.get(), dst->args().back().get());
+                }
+            }
             if (src->lhs) {
                 dst->lhs = std::make_unique<Expr>();
                 work.emplace_back(src->lhs.get(), dst->lhs.get());
@@ -172,10 +199,7 @@ public:
                 dst->rhs = std::make_unique<Expr>();
                 work.emplace_back(src->rhs.get(), dst->rhs.get());
             }
-            for (const auto& a : src->args) {
-                dst->args.push_back(std::make_unique<Expr>());
-                work.emplace_back(a.get(), dst->args.back().get());
-            }
+
         }
         return root;
     }
@@ -195,21 +219,21 @@ public:
     // ── Structural helpers ─────────────────────────────────────────────────
 
     [[nodiscard]] auto is_number(const NumValue& v) const -> bool {
-        return op == Op::Number && num == v;
+        return op == Op::Number && num() == v;
     }
 
     [[nodiscard]] auto is_zero() const -> bool {
-        return op == Op::Number && num == NumValue{std::int64_t{0}};
+        return op == Op::Number && num() == NumValue{std::int64_t{0}};
     }
     [[nodiscard]] auto is_one() const -> bool {
-        return op == Op::Number && num == NumValue{std::int64_t{1}};
+        return op == Op::Number && num() == NumValue{std::int64_t{1}};
     }
     [[nodiscard]] auto is_neg_one() const -> bool {
-        return op == Op::Number && num == NumValue{std::int64_t{-1}};
+        return op == Op::Number && num() == NumValue{std::int64_t{-1}};
     }
 
     [[nodiscard]] auto is_var(std::string_view n) const -> bool {
-        return op == Op::Variable && name == n;
+        return op == Op::Variable && name() == n;
     }
 
     // Sorted list of distinct variable names occurring in the tree.
@@ -222,7 +246,7 @@ public:
             const Expr* e = stack.back();
             stack.pop_back();
             switch (e->op) {
-                case Op::Variable: out.push_back(e->name); break;
+                case Op::Variable: out.push_back(e->name()); break;
                 case Op::Neg:      stack.push_back(e->lhs.get()); break;
                 case Op::Add:
                 case Op::Sub:
@@ -232,7 +256,7 @@ public:
                     stack.push_back(e->lhs.get());
                     stack.push_back(e->rhs.get());
                     break;
-                case Op::Apply:    for (const auto& a : e->args) stack.push_back(a.get()); break;
+                case Op::Apply:    for (const auto& a : e->args()) stack.push_back(a.get()); break;
                 case Op::Number:   break;
             }
         }
@@ -268,7 +292,7 @@ public:
                     stack.emplace_back(e->rhs.get(), nd);
                     break;
                 case Op::Apply:
-                    for (const auto& a : e->args) stack.emplace_back(a.get(), nd);
+                    for (const auto& a : e->args()) stack.emplace_back(a.get(), nd);
                     break;
                 case Op::Number:
                 case Op::Variable:
@@ -301,7 +325,7 @@ public:
                     stack.emplace_back(e->lhs.get(), nd);
                     stack.emplace_back(e->rhs.get(), nd);
                     break;
-                case Op::Apply:    for (const auto& a : e->args) stack.emplace_back(a.get(), nd); break;
+                case Op::Apply:    for (const auto& a : e->args()) stack.emplace_back(a.get(), nd); break;
                 case Op::Number:
                 case Op::Variable: break;
             }

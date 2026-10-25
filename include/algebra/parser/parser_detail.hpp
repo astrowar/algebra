@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
-#include <stdexcept>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,7 +26,7 @@ namespace parser {
 struct Parser;
 
 // Parse one primary token (see the grammar in <algebra/parser.hpp>).
-[[nodiscard]] auto parse_primary(Parser& p) -> UExpr;
+[[nodiscard]] auto parse_primary(Parser& p) -> std::optional<UExpr>;
 
 }  // namespace parser
 }  // namespace detail

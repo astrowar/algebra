@@ -6,7 +6,6 @@
 #include <map>
 #include <memory>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -18,14 +17,14 @@ auto collect_variables(const Expr& n) -> std::set<std::string> {
     std::set<std::string> out;
     std::function<void(const Expr&)> walk = [&](const Expr& e) {
         switch (e.op) {
-            case Expr::Op::Variable: out.insert(e.name); break;
+            case Expr::Op::Variable: out.insert(e.name()); break;
             case Expr::Op::Neg:      walk(*e.lhs); break;
             case Expr::Op::Add:
             case Expr::Op::Sub:
             case Expr::Op::Mul:
             case Expr::Op::Div:
             case Expr::Op::Pow:      walk(*e.lhs); walk(*e.rhs); break;
-            case Expr::Op::Apply:   for (auto& a : e.args) walk(*a); break;
+            case Expr::Op::Apply:   for (auto& a : e.args()) walk(*a); break;
             case Expr::Op::Number:  break;
         }
     };
@@ -38,16 +37,16 @@ auto collect_variables(const Expr& n) -> std::set<std::string> {
 auto rename_tree(const Expr& n, const std::map<std::string, std::string>& rename)
     -> UExpr {
     if (n.op == Expr::Op::Variable) {
-        auto it = rename.find(n.name);
-        return Expr::variable(it == rename.end() ? n.name : it->second);
+        auto it = rename.find(n.name());
+        return Expr::variable(it == rename.end() ? n.name() : it->second);
     }
     auto e = std::make_unique<Expr>();
     e->op   = n.op;
-    e->num  = n.num;
-    e->name = n.name;
+    e->num()  = n.num();
+    e->name() = n.name();
     if (n.lhs) e->lhs = rename_tree(*n.lhs, rename);
     if (n.rhs) e->rhs = rename_tree(*n.rhs, rename);
-    for (const auto& a : n.args) e->args.push_back(rename_tree(*a, rename));
+    for (const auto& a : n.args()) e->args().push_back(rename_tree(*a, rename));
     return e;
 }
 
@@ -105,8 +104,7 @@ Replacement::Replacement(UExpr template_tree, std::set<std::string> metas,
                 break;
             }
         if (!known)
-            throw std::invalid_argument(
-                "template metavariable not declared in the pattern: " + m);
+            ok_ = false;   // undeclared meta: degraded, not fatal (no-exceptions)
     }
     auto compiled = rename_tree(*template_tree, rename);
     tree_ = std::move(*compiled);   // same ownership rule as Pattern
@@ -115,21 +113,21 @@ Replacement::Replacement(UExpr template_tree, std::set<std::string> metas,
 auto Replacement::instantiate(const MatchResult& m) const -> UExpr {
     std::function<UExpr(const Expr&)> rec = [&](const Expr& n) -> UExpr {
         if (n.op == Expr::Op::Variable) {
-            auto it = m.bindings.find(n.name);
+            auto it = m.bindings.find(n.name());
             if (it != m.bindings.end())
                 return it->second->clone();
-            auto tu = to_user_.find(n.name);
+            auto tu = to_user_.find(n.name());
             if (tu != to_user_.end())
                 return Expr::variable(tu->second); // unbound capture fallback
             return n.clone();
         }
         auto e = std::make_unique<Expr>();
         e->op   = n.op;
-        e->num  = n.num;
-        e->name = n.name;
+        e->num()  = n.num();
+        e->name() = n.name();
         if (n.lhs) e->lhs = rec(*n.lhs);
         if (n.rhs) e->rhs = rec(*n.rhs);
-        for (const auto& a : n.args) e->args.push_back(rec(*a));
+        for (const auto& a : n.args()) e->args().push_back(rec(*a));
         return e;
     };
     return rec(tree_);

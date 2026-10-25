@@ -87,8 +87,16 @@ auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 // Real radical kernels (Gate 5): the narrow 8.1 lookup (asin / log / acos /
 // sqrt(1-x^2) shapes) matched on their exact tree form.
 auto try_radical(const Expr& e, std::string_view var) -> TermOutcome;
+// The argument of an Apply("sqrt", single-arg) node, as a fresh tree.
+auto sqrt_arg(const Expr& e) -> std::optional<UExpr>;
 // The sqrt(x) variable change of section 8.2 (for 054/055), exact on x>0.
 auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
+// Parameterized affine families (Gate 6): a*x+b (and the 076/077 quadratic
+// constants) with symbolic x-independent coefficients a, b.
+auto try_param_affine(const Expr& e, std::string_view var) -> TermOutcome;
+// Domain-preserving reductions (Gate 7): justified trig cancellations and the
+// sign-sensitive sqrt(x^2)=|x| branch.
+auto try_domain(const Expr& e, std::string_view var) -> TermOutcome;
 
 // ── Trig ────────────────────────────────────────────────────────────────────
 auto try_trig(const Expr& e, std::string_view var) -> TermOutcome;
@@ -98,10 +106,10 @@ inline auto as_cvar_pow(const Expr& e, std::string_view var,
                          Rational& c, std::int64_t& n) -> bool {
     auto read_exp = [](const Expr& rhs) -> std::optional<std::int64_t> {
         if (rhs.op == Expr::Op::Number)
-            return rhs.num.as_int();
+            return rhs.num().as_int();
         if (rhs.op == Expr::Op::Neg && rhs.lhs
             && rhs.lhs->op == Expr::Op::Number) {
-            if (auto k = rhs.lhs->num.as_int())
+            if (auto k = rhs.lhs->num().as_int())
                 return -(*k);
         }
         return std::nullopt;
@@ -120,7 +128,7 @@ inline auto as_cvar_pow(const Expr& e, std::string_view var,
             if (!pw.lhs->is_var(var)) return false;
             auto k = read_exp(*pw.rhs);
             if (!k) return false;
-            c = num.num.to_rational(); n = *k; return true;
+            c = num.num().to_rational(); n = *k; return true;
         };
         if (one_side(*e.lhs, *e.rhs)) return true;
         if (one_side(*e.rhs, *e.lhs)) return true;
@@ -131,12 +139,12 @@ inline auto as_cvar_pow(const Expr& e, std::string_view var,
 inline auto is_one_plus_var_sq(const Expr& e, std::string_view var) -> bool {
     if (e.op != Expr::Op::Add || !e.lhs || !e.rhs) return false;
     auto is_one  = [](const Expr& s) {
-        return s.op == Expr::Op::Number && s.num.as_int() == 1;
+        return s.op == Expr::Op::Number && s.num().as_int() == 1;
     };
     auto is_vsq  = [&](const Expr& s) {
         return s.op == Expr::Op::Pow && s.lhs && s.rhs
             && s.lhs->is_var(var)
-            && s.rhs->num.as_int() == 2;
+            && s.rhs->num().as_int() == 2;
     };
     return (is_one(*e.lhs) && is_vsq(*e.rhs))
         || (is_vsq(*e.lhs) && is_one(*e.rhs));

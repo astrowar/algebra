@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -25,7 +24,7 @@ namespace expr {
 [[nodiscard]] auto isqrt(std::int64_t x)
     -> std::optional<std::int64_t>;
 
-[[nodiscard]] auto evaluate_impl(const Expr& n) -> NumValue;
+[[nodiscard]] auto evaluate_impl(const Expr& n, std::string* err = nullptr) -> NumValue;
 
 }  // namespace expr
 }  // namespace detail

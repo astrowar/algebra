@@ -140,15 +140,10 @@ auto run_simplify() -> void {
     test::expect_simplify_assumed("log(x/y)", "x > 0 && y > 0",
                                   "log(x) - log(y)");
     // Contradictory assumptions are rejected (PL-04).
-    bool threw = false;
-    try {
-        auto r = algebra::simplify(algebra::parse("x"), "x > 0 && x < 0");
-        (void) r;
-    } catch (const std::runtime_error&) {
-        threw = true;
-    }
-    test::check_structure("contradictory assumptions", threw,
-                          "x > 0 && x < 0 throws");
+    std::string serr;
+    auto r = algebra::simplify(algebra::parse("x"), "x > 0 && x < 0", &serr);
+    test::check_structure("contradictory assumptions", r == nullptr,
+                          "x > 0 && x < 0: " + serr);
 }
 
 auto run_reciprocal_cancellation() -> void {
@@ -198,28 +193,28 @@ auto run_domain_guards() -> void {
     {
         auto e = parse("x/x");
         auto r = simplify(std::move(e));
-        bool ok = (r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{1}});
+        bool ok = (r->op == Expr::Op::Number && r->num() == NumValue{std::int64_t{1}});
         test::check("x/x → 1 (division-free a)", ok, r->print());
     }
     // E3-05: 0*(1/x) stays (division in e blocks 0*e→0)
     {
         auto e = parse("0*(1/x)");
         auto r = simplify(std::move(e));
-        bool ok = !(r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{0}});
+        bool ok = !(r->op == Expr::Op::Number && r->num() == NumValue{std::int64_t{0}});
         test::check("E3-05 0*(1/x) stays", ok, r->print());
     }
     // E4-12: x - x → 0 (no division, safe)
     {
         auto e = parse("x - x");
         auto r = simplify(std::move(e));
-        bool ok = (r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{0}});
+        bool ok = (r->op == Expr::Op::Number && r->num() == NumValue{std::int64_t{0}});
         test::check("E4-12 x-x → 0", ok, r->print());
     }
     // x*y - x*y → 0 (no division, safe)
     {
         auto e = parse("x*y - x*y");
         auto r = simplify(std::move(e));
-        bool ok = (r->op == Expr::Op::Number && r->num == NumValue{std::int64_t{0}});
+        bool ok = (r->op == Expr::Op::Number && r->num() == NumValue{std::int64_t{0}});
         test::check("x*y - x*y → 0", ok, r->print());
     }
 }

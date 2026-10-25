@@ -35,27 +35,27 @@ auto pythagorean_add(UExpr& n,
     using E = Expr;
     if (n->op != E::Op::Add || !n->lhs || !n->rhs) return false;
     const auto is_one = [](const E& e) {
-        return e.op == E::Op::Number && e.num == NumValue{std::int64_t{1}};
+        return e.op == E::Op::Number && e.num() == NumValue{std::int64_t{1}};
     };
     const E* pow2 = nullptr;
     if (is_one(*n->lhs) && n->rhs->op == E::Op::Pow) pow2 = n->rhs.get();
     else if (is_one(*n->rhs) && n->lhs->op == E::Op::Pow) pow2 = n->lhs.get();
     if (!pow2 || !pow2->lhs || !pow2->rhs || pow2->rhs->op != E::Op::Number
-        || pow2->rhs->num != NumValue{std::int64_t{2}}) return false;
+        || pow2->rhs->num() != NumValue{std::int64_t{2}}) return false;
     const E& base = *pow2->lhs;
     if (base.op != E::Op::Div || !base.lhs || !base.rhs) return false;
-    if (base.lhs->op != E::Op::Apply || base.lhs->name != "sin"
-        || base.lhs->args.size() != 1) return false;
-    if (base.rhs->op != E::Op::Apply || base.rhs->name != "cos"
-        || base.rhs->args.size() != 1) return false;
-    if (!structurally_equal(*base.lhs->args[0], *base.rhs->args[0])) return false;
+    if (base.lhs->op != E::Op::Apply || base.lhs->name() != "sin"
+        || base.lhs->args().size() != 1) return false;
+    if (base.rhs->op != E::Op::Apply || base.rhs->name() != "cos"
+        || base.rhs->args().size() != 1) return false;
+    if (!structurally_equal(*base.lhs->args()[0], *base.rhs->args()[0])) return false;
     if (log)
-        log->push_back("1 + (sin(" + base.lhs->args[0]->print() + ")/cos("
-                       + base.lhs->args[0]->print()
-                       + "))^2 -> 1/cos(" + base.lhs->args[0]->print()
+        log->push_back("1 + (sin(" + base.lhs->args()[0]->print() + ")/cos("
+                       + base.lhs->args()[0]->print()
+                       + "))^2 -> 1/cos(" + base.lhs->args()[0]->print()
                        + ")^2 [Pythagorean]");
     std::vector<UExpr> a;
-    a.push_back(base.rhs->args[0]->clone());
+    a.push_back(base.rhs->args()[0]->clone());
     n = E::div(E::number(NumValue{std::int64_t{1}}),
                E::pow(E::apply("cos", std::move(a)),
                       E::number(NumValue{std::int64_t{2}})));
@@ -68,7 +68,7 @@ auto reciprocal_div(UExpr& n,
     if (n->op != E::Op::Div || !n->lhs || !n->rhs) return false;
     if (n->rhs->op != E::Op::Div || !n->rhs->lhs || !n->rhs->rhs) return false;
     if (n->rhs->lhs->op != E::Op::Number
-        || n->rhs->lhs->num != NumValue{std::int64_t{1}}) return false;
+        || n->rhs->lhs->num() != NumValue{std::int64_t{1}}) return false;
     const std::string a = n->lhs->print();
     const std::string c = n->rhs->rhs->print();
     if (log) log->push_back(a + " / (1/" + c + ") -> " + a + " * " + c
@@ -88,13 +88,13 @@ auto double_angle(UExpr& n,
     const E* v = nullptr;
     for (const E* f : factors) {
         if (f->op == E::Op::Number) {
-            if (f->num == NumValue{std::int64_t{1}}) continue;
-            if (f->num == NumValue{std::int64_t{2}} && !two) { two = f; continue; }
+            if (f->num() == NumValue{std::int64_t{1}}) continue;
+            if (f->num() == NumValue{std::int64_t{2}} && !two) { two = f; continue; }
             return false;
         }
-        if (f->op == E::Op::Apply && f->args.size() == 1) {
-            if (f->name == "sin" && !u) { u = f->args[0].get(); continue; }
-            if (f->name == "cos" && !v) { v = f->args[0].get(); continue; }
+        if (f->op == E::Op::Apply && f->args().size() == 1) {
+            if (f->name() == "sin" && !u) { u = f->args()[0].get(); continue; }
+            if (f->name() == "cos" && !v) { v = f->args()[0].get(); continue; }
         }
         return false;
     }
@@ -116,7 +116,7 @@ auto cancel(UExpr& n, std::vector<std::string>* log) -> bool {
     const E* divf = nullptr;
     for (const E* f : factors) {
         if (f->op == E::Op::Div && f->lhs && f->rhs
-            && !(f->rhs->op == E::Op::Number && f->rhs->num == NumValue{std::int64_t{1}})) {
+            && !(f->rhs->op == E::Op::Number && f->rhs->num() == NumValue{std::int64_t{1}})) {
             if (divf) return false;  // more than one Div factor — out of scope
             divf = f;
         }
@@ -130,7 +130,7 @@ auto cancel(UExpr& n, std::vector<std::string>* log) -> bool {
         if (f->op == E::Op::Pow && f->lhs && f->rhs
             && structurally_equal(*f->lhs, *divf->rhs)
             && f->rhs->op == E::Op::Number) {
-            if (const auto ke = f->rhs->num.as_int(); ke && *ke >= 1) {
+            if (const auto ke = f->rhs->num().as_int(); ke && *ke >= 1) {
                 matched = f;
                 k = *ke;
                 break;
@@ -146,7 +146,7 @@ auto cancel(UExpr& n, std::vector<std::string>* log) -> bool {
     for (const E* f : factors) {
         if (f == divf) {
             if (!(divf->lhs->op == E::Op::Number
-                 && divf->lhs->num == NumValue{std::int64_t{1}}))
+                 && divf->lhs->num() == NumValue{std::int64_t{1}}))
                 out.push_back(divf->lhs->clone());
             continue;
         }
@@ -169,19 +169,19 @@ auto one_plus_tan_sq(const Expr& n, const Expr** u) -> bool {
     using E = Expr;
     if (n.op != E::Op::Add || !n.lhs || !n.rhs) return false;
     auto is_one = [](const E& e) {
-        return e.op == E::Op::Number && e.num == NumValue{std::int64_t{1}};
+        return e.op == E::Op::Number && e.num() == NumValue{std::int64_t{1}};
     };
     const E* pow_side = nullptr;
     if (is_one(*n.lhs) && n.rhs->op == E::Op::Pow) pow_side = n.rhs.get();
     else if (is_one(*n.rhs) && n.lhs->op == E::Op::Pow) pow_side = n.lhs.get();
     if (!pow_side || !pow_side->lhs || !pow_side->rhs
         || pow_side->rhs->op != E::Op::Number
-        || pow_side->rhs->num != NumValue{std::int64_t{2}})
+        || pow_side->rhs->num() != NumValue{std::int64_t{2}})
         return false;
-    if (pow_side->lhs->op != E::Op::Apply || pow_side->lhs->name != "tan"
-        || pow_side->lhs->args.size() != 1)
+    if (pow_side->lhs->op != E::Op::Apply || pow_side->lhs->name() != "tan"
+        || pow_side->lhs->args().size() != 1)
         return false;
-    *u = pow_side->lhs->args[0].get();
+    *u = pow_side->lhs->args()[0].get();
     return true;
 }
 
@@ -197,9 +197,9 @@ auto half_double_angle(UExpr& n,
     const E* v = nullptr;
     for (const E* f : factors) {
         if (f->op == E::Op::Number) return false;  // explicit coefficient: out of scope
-        if (f->op == E::Op::Apply && f->args.size() == 1) {
-            if (f->name == "sin" && !u) { u = f->args[0].get(); continue; }
-            if (f->name == "cos" && !v) { v = f->args[0].get(); continue; }
+        if (f->op == E::Op::Apply && f->args().size() == 1) {
+            if (f->name() == "sin" && !u) { u = f->args()[0].get(); continue; }
+            if (f->name() == "cos" && !v) { v = f->args()[0].get(); continue; }
         }
         return false;
     }
@@ -231,7 +231,7 @@ auto tan_cos_cancel(UExpr& n,
         const E* g = f;
         bool neg = false;
         if (f->op == E::Op::Neg && f->lhs) { neg = true; g = f->lhs.get(); }
-        if (g->op == E::Op::Apply && g->args.size() == 1) {
+        if (g->op == E::Op::Apply && g->args().size() == 1) {
             vis.push_back(V{g, f, neg});
         } else if (g->op == E::Op::Mul && g->lhs && g->rhs) {
             std::vector<const E*> sub;
@@ -246,8 +246,8 @@ auto tan_cos_cancel(UExpr& n,
         if (detail::expr::as_apply(*v.node, "cos")) { if (cv) return false; cv = &v; continue; }
     }
     if (!tv || !cv) return false;
-    const E* tu = tv->node->args[0].get();
-    const E* cu = cv->node->args[0].get();
+    const E* tu = tv->node->args()[0].get();
+    const E* cu = cv->node->args()[0].get();
     if (!structurally_equal(*tu, *cu)) return false;
 
     const std::string src = n->print();
@@ -340,7 +340,7 @@ auto tan_double_angle(UExpr& n,
     const E* u = nullptr;
     for (const E* f : factors) {
         if (f->op == E::Op::Number) {
-            if (f->num == NumValue{std::int64_t{2}}) { has_two = true; continue; }
+            if (f->num() == NumValue{std::int64_t{2}}) { has_two = true; continue; }
             return false;
         }
         if (const E* a = detail::expr::as_apply(*f, "tan")) {
@@ -380,7 +380,7 @@ auto tan_sec_div(UExpr& n,
     ca.push_back(u->clone());
     UExpr c2 = E::pow(E::apply("cos", std::move(ca)),
                       E::number(NumValue{std::int64_t{2}}));
-    if (n->lhs->op == E::Op::Number && n->lhs->num == NumValue{std::int64_t{1}})
+    if (n->lhs->op == E::Op::Number && n->lhs->num() == NumValue{std::int64_t{1}})
         n = std::move(c2);
     else
         n = E::mul(std::move(n->lhs), std::move(c2));
@@ -410,12 +410,12 @@ auto pythagorean_diff(UExpr& n,
         if (p->op == E::Op::Neg && p->lhs) { k = -1; p = p->lhs.get(); }
         if (p->op == E::Op::Mul) {
             if (p->lhs->op == E::Op::Number && p->rhs->op != E::Op::Number) {
-                auto ci = p->lhs->num.as_int();
+                auto ci = p->lhs->num().as_int();
                 if (!ci) return false;
                 k *= *ci;
                 p = p->rhs.get();
             } else if (p->rhs->op == E::Op::Number && p->lhs->op != E::Op::Number) {
-                auto ci = p->rhs->num.as_int();
+                auto ci = p->rhs->num().as_int();
                 if (!ci) return false;
                 k *= *ci;
                 p = p->lhs.get();
@@ -424,16 +424,16 @@ auto pythagorean_diff(UExpr& n,
             }
         }
         if (p->op == E::Op::Number) {
-            auto ci = p->num.as_int();
+            auto ci = p->num().as_int();
             if (!ci) return false;
             out = P{k * *ci, 0, nullptr};
             return true;
         }
         if (p->op == E::Op::Pow && p->rhs && p->rhs->op == E::Op::Number
-            && p->rhs->num == NumValue{std::int64_t{2}}
-            && p->lhs && p->lhs->op == E::Op::Apply && p->lhs->args.size() == 1) {
-            if (p->lhs->name == "sin") { out = P{k, 1, p->lhs->args[0].get()}; return true; }
-            if (p->lhs->name == "cos") { out = P{k, 2, p->lhs->args[0].get()}; return true; }
+            && p->rhs->num() == NumValue{std::int64_t{2}}
+            && p->lhs && p->lhs->op == E::Op::Apply && p->lhs->args().size() == 1) {
+            if (p->lhs->name() == "sin") { out = P{k, 1, p->lhs->args()[0].get()}; return true; }
+            if (p->lhs->name() == "cos") { out = P{k, 2, p->lhs->args()[0].get()}; return true; }
         }
         return false;
     };
@@ -485,15 +485,15 @@ auto sum_to_product(UExpr& n,
     using E = Expr;
     if (n->op != E::Op::Add || !n->lhs || !n->rhs) return false;
     if (n->lhs->op != E::Op::Apply || n->rhs->op != E::Op::Apply
-        || n->lhs->name != n->rhs->name
-        || (n->lhs->name != "sin" && n->lhs->name != "cos"))
+        || n->lhs->name() != n->rhs->name()
+        || (n->lhs->name() != "sin" && n->lhs->name() != "cos"))
         return false;
-    if (n->lhs->args.size() != 1 || n->rhs->args.size() != 1) return false;
+    if (n->lhs->args().size() != 1 || n->rhs->args().size() != 1) return false;
     // Each side: f(x ± y) — one part shared (same sign), one cross
     // (opposite signs).  Number parts are rejected.
     struct Part { const E* base; bool neg; };
     auto parts = [](const E& t, Part& p1, Part& p2) -> bool {
-        const E& g = *t.args[0];
+        const E& g = *t.args()[0];
         if (g.op != E::Op::Add || !g.lhs || !g.rhs) return false;
         auto prt = [](const E& x) -> Part {
             if (x.op == E::Op::Number) return Part{nullptr, false};
@@ -519,7 +519,7 @@ auto sum_to_product(UExpr& n,
     } else {
         return false;
     }
-    const std::string fn = n->lhs->name;
+    const std::string fn = n->lhs->name();
     if (log)
         log->push_back(n->print() + " -> 2*" + fn + "(" + common->base->print()
                        + ")*cos(" + cross->base->print()

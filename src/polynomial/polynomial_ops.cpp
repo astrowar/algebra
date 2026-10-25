@@ -4,6 +4,7 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/polynomial/polynomial_gcd.hpp>
+#include <algebra/polynomial/polynomial_detail.hpp>
 
 #include <algorithm>
 #include <memory>
@@ -81,6 +82,13 @@ auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
 
 auto gcd(CoefficientMap a, CoefficientMap b)
     -> CoefficientMap {
+    // Fast path: a nonzero constant is a unit, so gcd(unit, p) is the monic
+    // unit 1 for any p -- one size check instead of a divide iteration.
+    if (polynomial::is_unit(a) || polynomial::is_unit(b)) {
+        CoefficientMap one;
+        one[{}] = Rational{1};
+        return one;
+    }
     while (!b.empty()) {
         auto [q, r] = divide(std::move(a), b);
         if (q.empty()) {

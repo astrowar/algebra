@@ -20,7 +20,26 @@
 #include <string>
 #include <string_view>
 
+#if defined(ALGEBRA_POOL_ALLOC)
+#include <algebra/memory/pool_alloc.hpp>
+#endif
+
 namespace test {
+
+// RAM measurement (opt-in via ALGEBRA_RAM_MEASURE, pool builds only): the
+// allocator tracks a high-water mark of live bytes since the last reset. We
+// reset after every report, so the mark read here is the peak of the single
+// operation that just ran — attributed to that operation's label.
+#if defined(ALGEBRA_RAM_MEASURE) && defined(ALGEBRA_POOL_ALLOC)
+#include <cstdio>
+inline auto ram_note(const char* label) -> void {
+    long long pk = algebra::algebra_peak_heap();
+    std::fprintf(stderr, "RAMTEST %lld %s\n", pk / 1024, label);
+    algebra::algebra_pool_reset();
+}
+#else
+inline auto ram_note(const char*) -> void {}
+#endif
 
 // One failure counter; both test mains exit non-zero iff this is nonzero.
 // (DEFERRED cases are tracked separately and do NOT count as failures.)
@@ -30,6 +49,7 @@ inline int g_deferred = 0;
 // The single failure choke point. One format, one counter:
 //   FAIL: label — info
 inline auto fail(std::string_view label, const std::string& info = "") -> void {
+    ram_note(label.data());
     std::cerr << "FAIL: " << label << (info.empty() ? "" : " — " + info) << "\n";
     ++g_failures;
 }
@@ -39,8 +59,10 @@ inline auto check(std::string_view label, bool ok,
                  const std::string& info = "") -> void {
     if (!ok)
         fail(label, info);
-    else
+    else {
+        ram_note(label.data());
         std::cout << "  ok: " << label << "\n";
+    }
 }
 
 // A known-unsupported case. Reported so it is visible, but never counted as a

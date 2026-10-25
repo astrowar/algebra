@@ -30,7 +30,7 @@ auto rebuild_mul(std::vector<UExpr> factors) -> UExpr {
     if (factors.size() > 1) {
         std::vector<UExpr> non_ones;
         for (auto& f : factors) {
-            if (f && f->op == E::Op::Number && f->num == NumValue{std::int64_t{1}})
+            if (f && f->op == E::Op::Number && f->num() == NumValue{std::int64_t{1}})
                 continue;
             non_ones.push_back(std::move(f));
         }
@@ -60,10 +60,10 @@ static auto args_match(const Expr& a, const Expr& b) -> bool {
 
 auto is_provably_nonzero(const Expr& e, const EqualityContext& ctx) -> bool {
     if (e.op == Expr::Op::Number) {
-        return e.num != NumValue{std::int64_t{0}};
+        return e.num() != NumValue{std::int64_t{0}};
     }
     if (e.op == Expr::Op::Variable) {
-        auto it = ctx.symbols.find(e.name);
+        auto it = ctx.symbols.find(e.name());
         if (it != ctx.symbols.end()) {
             for (auto c : it->second) {
                 if (c == Constraint::NonZero || c == Constraint::Positive || c == Constraint::Negative)
@@ -116,15 +116,15 @@ struct TrigPow {
 };
 
 static auto extract_trig_pow(const Expr& e, const std::string& func) -> std::optional<TrigPow> {
-    if (e.op == Expr::Op::Apply && e.name == func && e.args.size() == 1) {
-        return TrigPow{&e, e.args[0].get(), 1};
+    if (e.op == Expr::Op::Apply && e.name() == func && e.args().size() == 1) {
+        return TrigPow{&e, e.args()[0].get(), 1};
     }
     if (e.op == Expr::Op::Pow && e.lhs && e.rhs) {
-        if (e.lhs->op == Expr::Op::Apply && e.lhs->name == func && e.lhs->args.size() == 1) {
-            if (e.rhs->op == Expr::Op::Number && e.rhs->num.kind == NumValue::Kind::Int) {
-                auto val = e.rhs->num.as_int();
+        if (e.lhs->op == Expr::Op::Apply && e.lhs->name() == func && e.lhs->args().size() == 1) {
+            if (e.rhs->op == Expr::Op::Number && e.rhs->num().kind == NumValue::Kind::Int) {
+                auto val = e.rhs->num().as_int();
                 if (val && *val > 0) {
-                    return TrigPow{e.lhs.get(), e.lhs->args[0].get(), *val};
+                    return TrigPow{e.lhs.get(), e.lhs->args()[0].get(), *val};
                 }
             }
         }
@@ -219,8 +219,8 @@ auto simplify_factors(std::vector<UExpr>& factors,
 
             if (factors[j]->op == E::Op::Pow && factors[j]->rhs
                 && factors[j]->rhs->op == E::Op::Number
-                && factors[j]->rhs->num.kind == NumValue::Kind::Int) {
-                auto val = factors[j]->rhs->num.as_int();
+                && factors[j]->rhs->num().kind == NumValue::Kind::Int) {
+                auto val = factors[j]->rhs->num().as_int();
                 k = (val ? *val : 1);
                 base = factors[j]->lhs.get();
             } else {

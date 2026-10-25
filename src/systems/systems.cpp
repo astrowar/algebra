@@ -11,7 +11,6 @@
 #include <memory>
 #include <optional>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,8 +41,13 @@ auto solve_systems(UCond cond,
                    NumberDomain domain,
                    SearchLimits limits) -> SystemResult {
     (void)domain;   // Phase 7: Integers is the only implemented domain
-    if (vars.empty())
-        throw std::runtime_error{"solve_systems: empty variable list"};
+    if (vars.empty()) {
+        SystemResult r;
+        r.status = SystemStatus::Indeterminate;
+        r.reason = SystemReason::UnsupportedExpression;
+        r.blocked_detail = "solve_systems: empty variable list";
+        return r;
+    }
     auto original = cond->clone();   // independent verification target
     auto plan = detail::systems::build_plan(std::move(cond), vars);
 

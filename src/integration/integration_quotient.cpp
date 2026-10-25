@@ -20,7 +20,7 @@ auto collect_inner_candidates(const E& e, std::string_view var,
             out.push_back(&n);
         if (n.lhs) rec(*n.lhs);
         if (n.rhs) rec(*n.rhs);
-        for (const auto& a : n.args) rec(*a);
+        for (const auto& a : n.args()) rec(*a);
     };
     rec(e);
 }
@@ -78,15 +78,15 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
                 }
             }
         }
-        if (B.op == E::Op::Apply && B.name == "sqrt" && B.args.size() == 1
-            && algebra::structurally_equal(*B.args[0], g)) {
+        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1
+            && algebra::structurally_equal(*B.args()[0], g)) {
             auto r = mk(apply1("sqrt", std::move(gc)));
             r.primitive = mul2(number_rat(Rational{2}), std::move(r.primitive));
             r.coverage = IntegrationCoverage::OriginalDomainCovered;
             return r;
         }
-        if (B.op == E::Op::Apply && B.name == "sqrt" && B.args.size() == 1) {
-            auto& arg = *B.args[0];
+        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
+            auto& arg = *B.args()[0];
             if (arg.op == E::Op::Add && arg.lhs && arg.rhs) {
                 auto is_one = [](const E& s) { return s.is_one(); };
                 auto is_g_sq = [&](const E& s) -> bool {
@@ -108,8 +108,8 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
                 }
             }
         }
-        if (B.op == E::Op::Apply && B.name == "sqrt" && B.args.size() == 1) {
-            auto& arg = *B.args[0];
+        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
+            auto& arg = *B.args()[0];
             if (arg.op == E::Op::Sub && arg.lhs && arg.rhs) {
                 auto is_one = [](const E& s) { return s.is_one(); };
                 auto is_g_sq = [&](const E& s) -> bool {
@@ -171,9 +171,9 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
         if (!o.fired && is_num(*B.rhs) && has_free_var(*B.lhs, var))
             try_direct(*B.lhs);
     }
-    if (!o.fired && B.op == E::Op::Apply && B.name == "sqrt"
-        && B.args.size() == 1) {
-        auto& arg = *B.args[0];
+    if (!o.fired && B.op == E::Op::Apply && B.name() == "sqrt"
+        && B.args().size() == 1) {
+        auto& arg = *B.args()[0];
         try_direct(arg);
         if (!o.fired && arg.op == E::Op::Add && arg.lhs && arg.rhs) {
             auto is_one = [](const E& s) { return s.is_one(); };

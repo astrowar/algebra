@@ -15,7 +15,7 @@ auto as_int_power(const Expr& e) -> std::optional<std::int64_t> {
     using E = Expr;
     if (e.op != E::Op::Pow || !e.rhs || e.rhs->op != E::Op::Number)
         return std::nullopt;
-    return e.rhs->num.as_int();   // nullopt for a non-integral exponent
+    return e.rhs->num().as_int();   // nullopt for a non-integral exponent
 }
 
 auto as_var_power(const Expr& e) -> std::optional<VarPower> {
@@ -24,7 +24,7 @@ auto as_var_power(const Expr& e) -> std::optional<VarPower> {
         return std::nullopt;
     auto k = as_int_power(e);
     if (!k) return std::nullopt;
-    return VarPower{std::string_view{e.lhs->name}, *k};
+    return VarPower{std::string_view{e.lhs->name()}, *k};
 }
 
 auto as_var_power(const Expr& e, std::string_view var) -> std::optional<std::int64_t> {
@@ -34,9 +34,9 @@ auto as_var_power(const Expr& e, std::string_view var) -> std::optional<std::int
 }
 
 auto as_apply(const Expr& e, std::string_view name) -> const Expr* {
-    if (e.op != Expr::Op::Apply || e.name != name || e.args.size() != 1)
+    if (e.op != Expr::Op::Apply || e.name() != name || e.args().size() != 1)
         return nullptr;
-    return e.args[0].get();
+    return e.args()[0].get();
 }
 
 }  // namespace algebra::detail::expr

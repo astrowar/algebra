@@ -20,7 +20,7 @@ auto expr_depth(const Expr& e) -> int {
     int d = 1;
     if (e.lhs) d = std::max(d, 1 + expr_depth(*e.lhs));
     if (e.rhs) d = std::max(d, 1 + expr_depth(*e.rhs));
-    for (const auto& c : e.args) d = std::max(d, 1 + expr_depth(*c));
+    for (const auto& c : e.args()) d = std::max(d, 1 + expr_depth(*c));
     return d;
 }
 
@@ -49,7 +49,7 @@ auto guard_implied_by_context(const DomainGuard& g,
         if (a.key() == g.key()) return true;
     // Closed-set constraint on the bare symbol.
     if (g.arg->op == Expr::Op::Variable) {
-        auto it = ctx.symbols.find(g.arg->name);
+        auto it = ctx.symbols.find(g.arg->name());
         if (it == ctx.symbols.end()) return false;
         for (auto c : it->second) {
             if (g.kind == GuardKind::Positive && c == Constraint::Positive) return true;
@@ -123,7 +123,7 @@ auto has_apply(const Expr& e) -> bool {
         case E::Op::Div:
         case E::Op::Pow:    return has_apply(*e.lhs) || has_apply(*e.rhs);
         default: {
-            for (const auto& a : e.args)
+            for (const auto& a : e.args())
                 if (has_apply(*a)) return true;
             return false;
         }

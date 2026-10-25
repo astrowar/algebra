@@ -62,14 +62,14 @@ auto substitute_in_text(const std::string& text, const std::string& var,
 
 auto value_of(const algebra::Expr& e, const std::string& var, double value, double& out) -> bool {
     const std::string text = substitute_in_text(e.print(), var, std::to_string(value));
-    try {
-        const double v = algebra::parse(text)->evaluate().to_real();
-        if (!std::isfinite(v)) return false;
-        out = v;
-        return true;
-    } catch (...) {
-        return false;
-    }
+    auto t = algebra::parse(text);
+    if (!t) return false;
+    auto n = t->evaluate();
+    if (!n.ok()) return false;   // pole, or a function outside its domain
+    const double v = n.to_real();
+    if (!std::isfinite(v)) return false;
+    out = v;
+    return true;
 }
 
 // Second oracle, for inputs in more than one variable: substitute in the TREE
@@ -84,14 +84,12 @@ auto value_at(const algebra::UExpr& e, const std::map<std::string, int>& env, do
     auto tree = e->clone();
     for (const auto& [name, v] : env)
         tree = algebra::replace(std::move(tree), name, algebra::parse(std::to_string(v)));
-    try {
-        const double v = tree->evaluate().to_real();
-        if (!std::isfinite(v)) return false;
-        out = v;
-        return true;
-    } catch (...) {
-        return false;
-    }
+    auto n = tree->evaluate();
+    if (!n.ok()) return false;
+    const double v = n.to_real();
+    if (!std::isfinite(v)) return false;
+    out = v;
+    return true;
 }
 
 }  // namespace
@@ -130,12 +128,10 @@ auto run_value_preservation() -> void {
     for (const auto& src : corpus) {
         for (const auto& t : transforms) {
             UExpr in, out;
-            try {
-                in = parse(src);
-                out = t.fn(in->clone());
-            } catch (...) {
-                continue;  // a refused transform never reaches the comparison
-            }
+            in = parse(src);
+            if (!in) continue;   // a non-parsing source is not compared
+            out = t.fn(in->clone());
+            if (!out) continue;  // a refused transform never reaches the comparison
             for (double x : points) {
                 double a = 0.0, b = 0.0;
                 if (!value_of(*in, "x", x, a) || !value_of(*out, "x", x, b)) continue;
@@ -197,14 +193,18 @@ auto run_value_preservation() -> void {
         test::check(label_rt.c_str(), got == f.printed, got);
         // Numeric agreement where the form is a constant; the symbolic forms are
         // covered by the printed string above.
-        try {
-            const double original = parse(f.src)->evaluate().to_real();
-            const double reparsed = parse(got)->evaluate().to_real();
-            const std::string label = std::string("VP print preserves the value of ") + f.src;
-            test::check(label.c_str(), std::fabs(original - reparsed) <= 1e-12,
-                        got + ": " + std::to_string(original) + " vs " + std::to_string(reparsed));
-        } catch (const std::exception&) {
-            continue;
+        auto po = parse(f.src);
+        auto pr = parse(got);
+        if (po && pr) {
+            auto no = po->evaluate();
+            auto nr = pr->evaluate();
+            if (no.ok() && nr.ok()) {
+                const double original = no.to_real();
+                const double reparsed = nr.to_real();
+                const std::string label = std::string("VP print preserves the value of ") + f.src;
+                test::check(label.c_str(), std::fabs(original - reparsed) <= 1e-12,
+                            got + ": " + std::to_string(original) + " vs " + std::to_string(reparsed));
+            }
         }
     }
 
@@ -238,12 +238,10 @@ auto run_value_preservation() -> void {
     for (const auto& src : sign_corpus) {
         for (const auto& t : sign_transforms) {
             UExpr in, out;
-            try {
-                in = parse(src);
-                out = t.fn(in->clone());
-            } catch (...) {
-                continue;   // a refused transform never reaches the comparison
-            }
+            in = parse(src);
+            if (!in) continue;   // a non-parsing source is not compared
+            out = t.fn(in->clone());
+            if (!out) continue;  // a refused transform never reaches the comparison
             for (const auto& point : sign_points) {
                 double a = 0.0, b = 0.0;
                 if (!value_at(in, point, a) || !value_at(out, point, b)) continue;

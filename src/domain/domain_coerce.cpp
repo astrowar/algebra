@@ -11,7 +11,7 @@ namespace algebra::detail::domain {
 
 auto has_real_leaf(const Expr& e) -> bool {
     switch (e.op) {
-        case Expr::Op::Number:   return e.num.is_real();
+        case Expr::Op::Number:   return e.num().is_real();
         case Expr::Op::Variable: return false;
         case Expr::Op::Neg:      return has_real_leaf(*e.lhs);
         case Expr::Op::Add:
@@ -20,7 +20,7 @@ auto has_real_leaf(const Expr& e) -> bool {
         case Expr::Op::Div:
         case Expr::Op::Pow:      return has_real_leaf(*e.lhs) || has_real_leaf(*e.rhs);
         case Expr::Op::Apply:
-            for (const auto& a : e.args)
+            for (const auto& a : e.args())
                 if (has_real_leaf(*a)) return true;
             return false;
     }

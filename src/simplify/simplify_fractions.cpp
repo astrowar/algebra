@@ -22,14 +22,14 @@ bool extract_monomial(const Expr& t, Rational& coeff,
     using E = Expr;
     switch (t.op) {
         case E::Op::Number:
-            if (t.num.is_real()) return false;  // exact cancel needs an exact scalar
-            coeff = t.num.to_rational();
+            if (t.num().is_real()) return false;  // exact cancel needs an exact scalar
+            coeff = t.num().to_rational();
             vars.clear();
             return true;
         case E::Op::Variable:
             coeff = Rational{1};
             vars.clear();
-            vars.emplace(t.name, 1);
+            vars.emplace(t.name(), 1);
             return true;
         case E::Op::Pow:
             if (auto vp = detail::expr::as_var_power(t); vp && vp->exponent >= 0) {
@@ -143,7 +143,7 @@ std::optional<UExpr> gather_fractions(const UExpr& node) {
             e = e->lhs.get();
         if (e->op != E::Op::Div || e->rhs->op != E::Op::Number)
             return std::nullopt;
-        const auto& d = e->rhs->num;
+        const auto& d = e->rhs->num();
         if (!d.is_int() || d == NumValue{std::int64_t{0}})
             return std::nullopt;
         Rational c{1};

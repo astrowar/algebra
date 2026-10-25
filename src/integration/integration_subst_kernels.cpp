@@ -144,10 +144,10 @@ auto kernel_table() -> const std::vector<Kernel>& {
 // common representation (doc §5.5). Only the pattern exp(2*u) is touched.
 auto normalize_exp_double(UExpr e) -> UExpr {
     auto rec = [](const auto& self, UExpr n) -> UExpr {
-        if (n->op == E::Op::Apply && n->name == "exp" && n->args.size() == 1) {
-            auto& a = *n->args[0];
+        if (n->op == E::Op::Apply && n->name() == "exp" && n->args().size() == 1) {
+            auto& a = *n->args()[0];
             auto is_two = [](const E& t) {
-                return t.op == E::Op::Number && t.num.as_int() == 2;
+                return t.op == E::Op::Number && t.num().as_int() == 2;
             };
             if (a.op == E::Op::Mul && a.lhs && a.rhs) {
                 const E* u = nullptr;
@@ -163,7 +163,7 @@ auto normalize_exp_double(UExpr e) -> UExpr {
         }
         if (n->lhs) n->lhs = self(self, std::move(n->lhs));
         if (n->rhs) n->rhs = self(self, std::move(n->rhs));
-        for (auto& a : n->args) a = self(self, std::move(a));
+        for (auto& a : n->args()) a = self(self, std::move(a));
         return n;
     };
     return rec(rec, std::move(e));
@@ -185,10 +185,10 @@ auto try_generalized_sub(const E& f, std::string_view var)
                 || nm == "atan" || nm == "sinh" || nm == "cosh" || nm == "tanh"
                 || nm == "abs";
         };
-        if (n.op == E::Op::Apply && !supported(n.name)) return false;
+        if (n.op == E::Op::Apply && !supported(n.name())) return false;
         if (n.lhs && !self(self, *n.lhs)) return false;
         if (n.rhs && !self(self, *n.rhs)) return false;
-        for (const auto& a : n.args)
+        for (const auto& a : n.args())
             if (!self(self, *a)) return false;
         return true;
     };

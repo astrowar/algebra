@@ -27,7 +27,7 @@ auto expand(UExpr e) -> UExpr {
 
         // Apply: recurse into args
         if (node->op == E::Op::Apply) {
-            for (auto& a : node->args)
+            for (auto& a : node->args())
                 a = self(self, std::move(a));
             return node;
         }

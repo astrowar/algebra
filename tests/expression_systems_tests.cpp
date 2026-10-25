@@ -80,9 +80,9 @@ auto run_systems() -> void {
     }
     // S-08: arithmetic is unchanged — parse() still rejects conditions
     {
-        bool threw = false;
-        try { (void)parse("x == 3"); } catch (const std::exception&) { threw = true; }
-        test::check("S-08: parse() rejects conditions", threw);
+        std::string s8err;
+        auto p8 = parse("x == 3", default_variable_names(), kMaxParseDepth, &s8err);
+        test::check("S-08: parse() rejects conditions", p8 == nullptr);
     }
 
     // ── Solver: the worked example ─────────────────────────────────────────
@@ -213,10 +213,10 @@ auto run_systems() -> void {
     }
     // S-25: free variable outside the query list is a programming error
     {
-        bool threw = false;
-        try { (void)solve_systems(parse_condition("z > 0"), {"x", "y"}); }
-        catch (const std::exception&) { threw = true; }
-        test::check("S-25: unlisted free variable throws", threw);
+        auto r = solve_systems(parse_condition("z > 0"), {"x", "y"});
+        test::check("S-25: unlisted free variable is Indeterminate",
+                    r.status == SystemStatus::Indeterminate,
+                    r.print_summary());
     }
     // S-26: division by a variable → unsupported (rational function)
     {

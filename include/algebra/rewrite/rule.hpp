@@ -80,8 +80,9 @@ class Replacement {
 public:
     Replacement() = default;
     // `metas` names the captures used in the template; they must all be
-    // declared by `pattern` (make_rule enforces this; a direct violation
-    // here throws std::invalid_argument).
+    // declared by `pattern` (make_rule enforces this). A direct violation is
+    // reported through ok() (never thrown); the offending capture is simply
+    // left un-renamed so the compiled tree stays well-formed.
     Replacement(UExpr template_tree, std::set<std::string> metas,
                const Pattern& pattern);
 
@@ -91,8 +92,12 @@ public:
     // (a programming error; the result stays well-formed).
     [[nodiscard]] auto instantiate(const MatchResult& m) const -> UExpr;
 
+    // False when a declared meta was missing from the pattern (degraded rename).
+    [[nodiscard]] auto ok() const -> bool { return ok_; }
+
 private:
     Expr tree_{};
+    bool ok_ = true;
     std::map<std::string, std::string> to_user_{}; // compiled name → user name
 };
 

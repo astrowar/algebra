@@ -20,9 +20,9 @@ auto reduce_pyth_add(UExpr& n) -> bool {
         if (f->op == E::Op::Pow && f->lhs && f->rhs) {
             const E* base = nullptr;
             if (is_sq(*f, &base) && base->op == E::Op::Apply
-                && base->args.size() == 1) {
-                if (base->name == "sin") { if (u) return false; u = base->args[0].get(); continue; }
-                if (base->name == "cos") { if (v) return false; v = base->args[0].get(); continue; }
+                && base->args().size() == 1) {
+                if (base->name() == "sin") { if (u) return false; u = base->args()[0].get(); continue; }
+                if (base->name() == "cos") { if (v) return false; v = base->args()[0].get(); continue; }
             }
         }
         return false;
@@ -43,9 +43,9 @@ auto reduce_das_mul(UExpr& n) -> bool {
     for (const E* f : factors) {
         if (is_number(*f, 1)) continue;
         if (is_number(*f, 2)) { if (has_two) return false; has_two = true; continue; }
-        if (f->op == E::Op::Apply && f->args.size() == 1) {
-            if (f->name == "sin") { if (u) return false; u = f->args[0].get(); continue; }
-            if (f->name == "cos") { if (v) return false; v = f->args[0].get(); continue; }
+        if (f->op == E::Op::Apply && f->args().size() == 1) {
+            if (f->name() == "sin") { if (u) return false; u = f->args()[0].get(); continue; }
+            if (f->name() == "cos") { if (v) return false; v = f->args()[0].get(); continue; }
         }
         return false;
     }
@@ -67,9 +67,9 @@ auto reduce_dad_sub(UExpr& n) -> bool {
     auto match_sq = [](const E& f, const char* name, const E** out) -> bool {
         const E* base = nullptr;
         if (!is_sq(f, &base)) return false;
-        if (base->op != E::Op::Apply || base->name != name || base->args.size() != 1)
+        if (base->op != E::Op::Apply || base->name() != name || base->args().size() != 1)
             return false;
-        *out = base->args[0].get();
+        *out = base->args()[0].get();
         return true;
     };
     const E* u = nullptr;
@@ -99,7 +99,7 @@ namespace algebra {
         [&](UExpr& n) {
             if (n->lhs) rec(n->lhs);
             if (n->rhs) rec(n->rhs);
-            for (auto& a : n->args) rec(a);
+            for (auto& a : n->args()) rec(a);
             if (n->op == Expr::Op::Div) {
                 if (T::reduce_tan_double(n) || T::reduce_pyth_den(n)) return;
             }

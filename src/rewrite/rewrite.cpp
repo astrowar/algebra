@@ -20,18 +20,18 @@ auto instantiate(const Expr& replacement,
     using E = Expr;
     std::function<UExpr(const E&)> rec = [&](const E& n) {
         if (n.op == E::Op::Variable) {
-            auto it = bindings.bindings.find(n.name);
+            auto it = bindings.bindings.find(n.name());
             if (it != bindings.bindings.end())
                 return it->second->clone();
             return n.clone();
         }
         auto e = std::make_unique<E>();
         e->op = n.op;
-        e->num = n.num;
-        e->name = n.name;
+        e->num() = n.num();
+        e->name() = n.name();
         if (n.lhs) e->lhs = rec(*n.lhs);
         if (n.rhs) e->rhs = rec(*n.rhs);
-        for (const auto& a : n.args) e->args.push_back(rec(*a));
+        for (const auto& a : n.args()) e->args().push_back(rec(*a));
         return e;
     };
     return rec(replacement);
@@ -84,7 +84,7 @@ auto apply_rules(UExpr e,
         bool child_changed = false;
         if (node->lhs) child_changed |= rec(node->lhs);
         if (node->rhs) child_changed |= rec(node->rhs);
-        for (auto& a : node->args) child_changed |= rec(a);
+        for (auto& a : node->args()) child_changed |= rec(a);
         return child_changed || try_rule_at(node);
     };
 

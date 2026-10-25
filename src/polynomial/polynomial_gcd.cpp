@@ -448,6 +448,39 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
     if (a.empty()) return make_common(make_monic(std::move(b)));   // gcd(0, b) = b
     if (b.empty()) return make_common(make_monic(std::move(a)));   // gcd(a, 0) = a
 
+    // Fast paths (each returns the very answer the general path would compute,
+    // so no result ever changes -- only the work of getting there is skipped).
+    // (1) a nonzero constant is a unit: gcd(unit, p) is the monic unit 1.
+    if (polynomial::is_unit(a) || polynomial::is_unit(b)) return make_coprime();
+    // (2) both single-term: the gcd is the term-wise minimum monomial (monic),
+    //     or a unit when the two share no variable.
+    if (a.size() == 1 && b.size() == 1) {
+        const Monomial& ma = a.begin()->first;
+        const Monomial& mb = b.begin()->first;
+        Monomial g;
+        for (const auto& [name, ea] : ma)   // only shared variables survive
+            if (auto it = mb.find(name); it != mb.end())
+                g[name] = std::min(ea, it->second);
+        if (g.empty()) return make_coprime();
+        return make_common(make_monic(CoefficientMap{{g, Rational{1}}}));
+    }
+    // (3) identical inputs: gcd(a, a) is a itself, made monic. Guarded by the
+    //     working budget so an over-budget identical pair still falls through
+    //     to the general path and is refused exactly as before; within budget
+    //     the (a == b) comparison is the only cost.
+    if (within_budget(a) && a.size() == b.size() && a == b)
+        return make_common(make_monic(std::move(a)));
+
+    // (4) over-budget input: refuse up front. The working set for a polynomial
+    //     this large already exceeds the budget, and the general path would
+    //     build a decomposition (univariate split + content recursion + the
+    //     pseudo-remainder sequence) that peaks several times the input itself
+    //     before any internal budget check can fire. Refusing at the top means
+    //     the peak is the input's own size, not the swell — the honest
+    //     ResourceLimit answer the budget exists to give.
+    if (!within_budget(a) || !within_budget(b))
+        return make_refusal(Refusal::ResourceLimit);
+
     std::vector<std::string> vars;
     for (const auto& [mon, c] : a) {
         (void)c;
@@ -522,14 +555,23 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
 // Public, value-only adapter (the pre-existing signature). A refusal and a true
 // coprime both surface as 1 here — that ambiguity is exactly what
 // gcd_multivariate_checked exists to resolve.
-auto gcd_multivariate(CoefficientMap a, CoefficientMap b) -> CoefficientMap {
-    return gcd_checked_impl(std::move(a), std::move(b)).value;
+auto gcd_multivariate(const CoefficientMap& a, const CoefficientMap& b)
+    -> CoefficientMap {
+    // Over-budget inputs are refused before any copy is made: the working set
+    // for such a polynomial exceeds the budget, so building it (or the two
+    // by-value copies the checked core needs) would peak far above the input.
+    if (!within_budget(a) || !within_budget(b))
+        return CoefficientMap{{{}, Rational{1}}};
+    return gcd_checked_impl(a, b).value;
 }
 
 // Public, checked adapter (see the header): distinguishes a completed gcd from a
 // budget/overflow/verification refusal.
-auto gcd_multivariate_checked(CoefficientMap a, CoefficientMap b) -> GcdResult {
-    return to_public(gcd_checked_impl(std::move(a), std::move(b)));
+auto gcd_multivariate_checked(const CoefficientMap& a, const CoefficientMap& b)
+    -> GcdResult {
+    if (!within_budget(a) || !within_budget(b))
+        return to_public(make_refusal(Refusal::ResourceLimit));
+    return to_public(gcd_checked_impl(a, b));
 }
 
 }  // namespace algebra::detail::poly_ops

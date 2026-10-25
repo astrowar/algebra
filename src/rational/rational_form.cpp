@@ -25,7 +25,7 @@ auto collect_symbols(const Expr& e,
     using E = Expr;
     switch (e.op) {
         case E::Op::Number:   break;
-        case E::Op::Variable: out.insert(e.name); break;
+        case E::Op::Variable: out.insert(e.name()); break;
         case E::Op::Neg:      collect_symbols(*e.lhs, out); break;
         case E::Op::Add:
         case E::Op::Sub:
@@ -35,7 +35,7 @@ auto collect_symbols(const Expr& e,
                               collect_symbols(*e.rhs, out);
                               break;
         case E::Op::Apply:
-            for (const auto& a : e.args) collect_symbols(*a, out);
+            for (const auto& a : e.args()) collect_symbols(*a, out);
             break;
     }
 }

@@ -52,12 +52,12 @@ auto independent(const Bindings& bindings, const char* name,
 // This helper is not a general exact constant evaluator.
 auto integer_literal(const Expr& e) -> std::optional<std::int64_t> {
     if (e.op == Expr::Op::Number) {
-        if (!e.num.is_exact()) return std::nullopt;
-        return e.num.as_int();
+        if (!e.num().is_exact()) return std::nullopt;
+        return e.num().as_int();
     }
     if (e.op == Expr::Op::Neg && e.lhs
-        && e.lhs->op == Expr::Op::Number && e.lhs->num.is_exact()) {
-        const auto n = e.lhs->num.as_int();
+        && e.lhs->op == Expr::Op::Number && e.lhs->num().is_exact()) {
+        const auto n = e.lhs->num().as_int();
         if (!n || *n == std::numeric_limits<std::int64_t>::min())
             return std::nullopt;
         return -*n;

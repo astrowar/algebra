@@ -3,7 +3,7 @@
 #include <algebra/derivative/derivative_detail.hpp>
 #include <algebra/manipulation/manipulation.hpp>
 
-#include <stdexcept>
+#include <string>
 #include <string_view>
 
 namespace algebra {
@@ -36,7 +36,8 @@ namespace algebra {
 //   floor(f), ceil(f)     → not differentiable (throw for non-constant)
 //   pi, e                 → 0  (reserved mathematical constants)
 
-[[nodiscard]] auto derivative(UExpr e, std::string_view var)
+[[nodiscard]] auto derivative(UExpr e, std::string_view var,
+                            std::string* err = nullptr)
     -> UExpr;
 
 } // namespace algebra

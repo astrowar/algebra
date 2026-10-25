@@ -15,6 +15,6 @@ auto identity_value(bool is_add) -> NumValue {
 }
 
 auto is_identity(bool is_add, const Expr& t) -> bool {
-    return t.op == Expr::Op::Number && t.num == identity_value(is_add);
+    return t.op == Expr::Op::Number && t.num() == identity_value(is_add);
 }
 }  // namespace algebra::detail::simplify

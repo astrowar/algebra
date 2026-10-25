@@ -31,13 +31,10 @@ auto value_at(const algebra::UExpr& e, const std::map<std::string, int>& env,
     auto tree = e->clone();
     for (const auto& [name, v] : env)
         tree = replace(std::move(tree), name, parse(std::to_string(v)));
-    try {
-        const auto n = tree->evaluate();
-        out = n.to_real();
-        return std::isfinite(out);
-    } catch (const std::exception&) {
-        return false;   // pole, or a function outside its domain: skip the point
-    }
+    const auto n = tree->evaluate();
+    if (!n.ok()) return false;   // pole, or a function outside its domain: skip the point
+    out = n.to_real();
+    return std::isfinite(out);
 }
 
 }  // namespace

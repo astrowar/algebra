@@ -70,8 +70,8 @@ using Univariate = std::map<std::int64_t, polynomial::CoefficientMap>;
 // gcd is 1) from a step that *refused* on a resource limit / overflow (which also
 // degrades to 1). Callers that must distinguish the two should use
 // `gcd_multivariate_checked` below.
-[[nodiscard]] auto gcd_multivariate(polynomial::CoefficientMap a,
-                                     polynomial::CoefficientMap b)
+[[nodiscard]] auto gcd_multivariate(const polynomial::CoefficientMap& a,
+                                     const polynomial::CoefficientMap& b)
     -> polynomial::CoefficientMap;
 
 // ── Checked GCD: completion is distinguishable from refusal ─────────────────
@@ -125,8 +125,8 @@ struct GcdResult {
 // A *refusal* (ResourceLimit / Overflow / VerificationFailed) carries none of
 // this: its value is the neutral 1, a degradation — not a gcd and not a
 // coprimality proof.
-[[nodiscard]] auto gcd_multivariate_checked(polynomial::CoefficientMap a,
-                                             polynomial::CoefficientMap b)
+[[nodiscard]] auto gcd_multivariate_checked(const polynomial::CoefficientMap& a,
+                                             const polynomial::CoefficientMap& b)
     -> GcdResult;
 
 }  // namespace algebra::detail::poly_ops

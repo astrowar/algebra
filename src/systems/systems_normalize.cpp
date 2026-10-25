@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -19,7 +18,7 @@ namespace algebra::detail::systems {
 
 auto has_real_leaf(const Expr& e) -> bool {
     switch (e.op) {
-        case Expr::Op::Number:  return e.num.is_real();
+        case Expr::Op::Number:  return e.num().is_real();
         case Expr::Op::Variable: return false;
         case Expr::Op::Neg:     return has_real_leaf(*e.lhs);
         case Expr::Op::Add:
@@ -28,7 +27,7 @@ auto has_real_leaf(const Expr& e) -> bool {
         case Expr::Op::Div:
         case Expr::Op::Pow:     return has_real_leaf(*e.lhs) || has_real_leaf(*e.rhs);
         case Expr::Op::Apply:
-            for (auto& a : e.args) if (has_real_leaf(*a)) return true;
+            for (auto& a : e.args()) if (has_real_leaf(*a)) return true;
             return false;
     }
     return false;
@@ -53,8 +52,8 @@ auto validate_atom(const Condition& c,
                             *c.lhs);
                 return std::nullopt;
             }
-            throw std::runtime_error{
-                "solve_systems: free variable '" + v + "' not in the variable list"};
+            make_detail("free variable '" + v + "' not in the variable list", *c.lhs);
+            return std::nullopt;
         }
     }
     // The single support test: P = lhs - rhs must be an exact polynomial

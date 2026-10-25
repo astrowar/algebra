@@ -80,10 +80,13 @@ auto walk_add_tree(const Expr& node, std::string_view var,
 
 // ── Polynomial coefficient extraction ─────────────────────────────────────────
 
-// Returns [c_0, c_1, ..., c_n] where c_i is the coefficient of x^i as an Expr.
+// Returns [c_0, c_1, ..., c_n] where c_i is the coefficient of x^i as an
+// Expr. Returns nullopt when the input is not a univariate polynomial in `var`
+// or its degree exceeds kMaxSolveDegree (the no-exceptions stand-in for the
+// old throw; callers report "not polynomial").
 [[nodiscard]] auto polynomial_coefficients(UExpr expr,
                                            std::string_view var)
-    -> std::vector<UExpr>;
+    -> std::optional<std::vector<UExpr>>;
 
 // ── Multi-variable linear term classification ─────────────────────────────────
 

@@ -7,10 +7,11 @@
 //   Apply(f, a, b): part 0 = a, part 1 = b (0-indexed arguments)
 //   Add/Sub/Mul/Div/Pow(a, b): part 0 = a, part 1 = b
 //   Neg(a): part 0 = a
-// Throws std::out_of_range if n is out of bounds.
+// Out of bounds: returns nullptr and sets *err (never throws).
 
 #include <algebra/expr/expr.hpp>
 #include <cstddef>
+#include <string>
 
 namespace algebra {
 
@@ -18,6 +19,6 @@ namespace algebra {
 
 [[nodiscard]] auto denominator(const Expr& e) -> UExpr;
 
-[[nodiscard]] auto part(const Expr& e, std::size_t n) -> UExpr;
+[[nodiscard]] auto part(const Expr& e, std::size_t n, std::string* err = nullptr) -> UExpr;
 
 }  // namespace algebra

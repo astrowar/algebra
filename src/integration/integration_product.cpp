@@ -36,9 +36,9 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
             if (!c || *c == Rational{0}) continue;
             auto gc = UExpr(g->clone());
 
-            if (h_side.op == E::Op::Apply && h_side.name == "exp"
-                && h_side.args.size() == 1
-                && algebra::structurally_equal(*h_side.args[0], *g)) {
+            if (h_side.op == E::Op::Apply && h_side.name() == "exp"
+                && h_side.args().size() == 1
+                && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
                     ? apply1("exp", std::move(gc))
                     : mul2(number_rat(*c), apply1("exp", std::move(gc)));
@@ -46,9 +46,9 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name == "sin"
-                && h_side.args.size() == 1
-                && algebra::structurally_equal(*h_side.args[0], *g)) {
+            if (h_side.op == E::Op::Apply && h_side.name() == "sin"
+                && h_side.args().size() == 1
+                && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
                     ? E::neg(apply1("cos", std::move(gc)))
                     : E::neg(mul2(number_rat(*c),
@@ -57,9 +57,9 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name == "cos"
-                && h_side.args.size() == 1
-                && algebra::structurally_equal(*h_side.args[0], *g)) {
+            if (h_side.op == E::Op::Apply && h_side.name() == "cos"
+                && h_side.args().size() == 1
+                && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
                     ? apply1("sin", std::move(gc))
                     : mul2(number_rat(*c),
@@ -80,9 +80,9 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.conditions = {g->print() + " != 0"};
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name == "atan"
-                && h_side.args.size() == 1
-                && algebra::structurally_equal(*h_side.args[0], *g)) {
+            if (h_side.op == E::Op::Apply && h_side.name() == "atan"
+                && h_side.args().size() == 1
+                && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
                     ? apply1("atan", std::move(gc))
                     : mul2(number_rat(*c),
@@ -91,9 +91,9 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name == "asin"
-                && h_side.args.size() == 1
-                && algebra::structurally_equal(*h_side.args[0], *g)) {
+            if (h_side.op == E::Op::Apply && h_side.name() == "asin"
+                && h_side.args().size() == 1
+                && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
                     ? apply1("asin", std::move(gc))
                     : mul2(number_rat(*c),

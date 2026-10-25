@@ -10,15 +10,18 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 namespace algebra {
 auto solve_system(std::vector<UExpr> equations,
-                  std::vector<std::string> vars)
+                  std::vector<std::string> vars,
+                  std::string* err)
     -> std::map<std::string, UExpr> {
-    if (equations.size() != 2 || vars.size() != 2)
-        throw std::runtime_error{"solve_system: only 2x2 linear systems supported"};
+    if (equations.size() != 2 || vars.size() != 2) {
+        if (err) *err = "solve_system: only 2x2 linear systems supported";
+        return {};
+    }
     // Extract linear coefficients from each equation.
     auto eq1 = detail::solve::extract_linear_eq(*equations[0], vars);
     auto eq2 = detail::solve::extract_linear_eq(*equations[1], vars);
@@ -47,7 +50,7 @@ auto solve_system(std::vector<UExpr> equations,
                 return std::move(n->lhs);
             }
             if (n->op == E::Op::Number) {
-                return E::number(-n->num);
+                return E::number(-n->num());
             }
             return E::neg(std::move(n));
         };
@@ -84,7 +87,7 @@ auto solve_system(std::vector<UExpr> equations,
         if (e->rhs->op != Expr::Op::Number || e->rhs->is_one()) return e;
         if (e->lhs->op != Expr::Op::Add && e->lhs->op != Expr::Op::Sub)
             return algebra::simplify(std::move(e));
-        auto di = e->rhs->num.as_int();
+        auto di = e->rhs->num().as_int();
         if (!di || *di == 0) return algebra::simplify(std::move(e));
         auto den = e->rhs->clone();
         // Expand numerator: distribute Mul(Number, Add/Sub) into flat terms.
@@ -92,7 +95,7 @@ auto solve_system(std::vector<UExpr> equations,
         auto try_cancel = [&](UExpr num_part, UExpr other)
             -> std::optional<UExpr> {
             if (num_part->op != Expr::Op::Number) return std::nullopt;
-            auto ni = num_part->num.as_int();
+            auto ni = num_part->num().as_int();
             if (!ni || *ni % *di != 0) return std::nullopt;
             auto q = *ni / *di;
             if (q == 1) return std::make_optional(std::move(other));
@@ -137,7 +140,7 @@ auto solve_system(std::vector<UExpr> equations,
                 }
             }
             if (term->op == Expr::Op::Number) {
-                auto ti = term->num.as_int();
+                auto ti = term->num().as_int();
                 if (ti && *ti % *di == 0) return Expr::number_int(*ti / *di);
             }
             return Expr::div(std::move(term), den->clone());

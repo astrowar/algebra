@@ -49,12 +49,12 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
         if (n.op == E::Op::Neg)
             return factor(*n.lhs, -sign, coeff, deg);
         if (n.op == E::Op::Number) {
-            if (sign < 0) coeff = E::number(-n.num);
-            else coeff = E::number(n.num);
+            if (sign < 0) coeff = E::number(-n.num());
+            else coeff = E::number(n.num());
             return true;
         }
         if (n.op == E::Op::Variable) {
-            if (n.name == var) {
+            if (n.name() == var) {
                 // A bare `var`: the variable part is the degree — the
                 // coefficient gains only the sign (mirrors classify_term:
                 // a bare var is coeff 1 at degree 1).
@@ -116,7 +116,7 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
             return true;
         }
         if (n.op == E::Op::Apply) {
-            for (auto& a : n.args)
+            for (auto& a : n.args())
                 if (a && has_var(*a, var)) return false;
             auto c = n.clone();
             if (sign < 0) c = E::neg(std::move(c));

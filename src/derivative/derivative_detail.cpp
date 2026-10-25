@@ -6,7 +6,6 @@
 
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,7 +13,8 @@
 namespace algebra::detail::derivative {
 
 auto apply_outer_derivative(std::string_view name,
-                            UExpr inner_copy)
+                            UExpr inner_copy,
+                            std::string* err)
     -> std::optional<UExpr> {
     using E = Expr;
     UExpr outer_deriv;
@@ -76,17 +76,20 @@ auto apply_outer_derivative(std::string_view name,
         outer_deriv = E::apply("sign", std::move(a));
     } else if (name == "floor" || name == "ceil") {
         if (inner_copy->op == E::Op::Number)
-            return std::nullopt;
-        throw std::runtime_error{"derivative: " + std::string{name} +
-                                 "() is not differentiable at integers"};
+            return std::nullopt;   // constant ⇒ derivative 0
+        if (err) *err = "derivative: " + std::string{name} +
+                        "() is not differentiable at integers";
+        return std::nullopt;
     } else if (name == "fact") {
         // d/dx fact(f(x)) requires the Gamma/digamma function.
         // If f is constant, the derivative is 0.
         if (inner_copy->op == E::Op::Number)
-            return std::nullopt;
-        throw std::runtime_error{"derivative: fact() of non-constant requires Gamma function"};
+            return std::nullopt;   // constant ⇒ derivative 0
+        if (err) *err = "derivative: fact() of non-constant requires Gamma function";
+        return std::nullopt;
     } else {
-        throw std::runtime_error{"derivative: unknown function '" + std::string{name} + "'"};
+        if (err) *err = "derivative: unknown function '" + std::string{name} + "'";
+        return std::nullopt;
     }
     return outer_deriv;
 }

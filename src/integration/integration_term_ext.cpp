@@ -71,12 +71,12 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (ss.fired) { o = std::move(ss); return o; }
     }
 
-    if (e.op == E::Op::Apply && e.args.size() == 1
-        && e.args[0]->op == E::Op::Pow && e.args[0]->lhs
-        && e.args[0]->lhs->is_var(var)) {
+    if (e.op == E::Op::Apply && e.args().size() == 1
+        && e.args()[0]->op == E::Op::Pow && e.args()[0]->lhs
+        && e.args()[0]->lhs->is_var(var)) {
         o.completion = C::Unevaluated;
         o.stop_reason = S::UnsupportedExpression;
-        o.diagnostic = "non-affine argument of " + e.name;
+        o.diagnostic = "non-affine argument of " + e.name();
         return o;
     }
 
@@ -88,8 +88,8 @@ auto integrate_term_ext(const E& e, std::string_view var)
         else if (e.op == E::Op::Div && e.lhs && e.lhs->is_one()
                  && e.rhs)
             base = e.rhs.get();
-        else if (e.op == E::Op::Apply && e.args.size() == 1)
-            base = e.args[0].get();
+        else if (e.op == E::Op::Apply && e.args().size() == 1)
+            base = e.args()[0].get();
         if (base && as_affine(*base, var, aa, ab)
             && aa != Rational{0}) {
             a = aa;
@@ -119,7 +119,7 @@ auto integrate_term_ext(const E& e, std::string_view var)
                 o.completion = C::Complete; o.fired = true;
                 return o;
             } else if (e.op == E::Op::Apply) {
-                if (e.name == "exp") {
+                if (e.name() == "exp") {
                     o.primitive = div2(
                         apply1("exp", UExpr(base->clone())),
                         number_rat(a));
@@ -128,7 +128,7 @@ auto integrate_term_ext(const E& e, std::string_view var)
                     o.completion = C::Complete; o.fired = true;
                     return o;
                 }
-                if (e.name == "sin") {
+                if (e.name() == "sin") {
                     o.primitive = div2(
                         apply1("cos", UExpr(base->clone())),
                         number_rat(-a));
@@ -137,7 +137,7 @@ auto integrate_term_ext(const E& e, std::string_view var)
                     o.completion = C::Complete; o.fired = true;
                     return o;
                 }
-                if (e.name == "cos") {
+                if (e.name() == "cos") {
                     o.primitive = div2(
                         apply1("sin", UExpr(base->clone())),
                         number_rat(a));

@@ -28,7 +28,7 @@ auto simplify_low(UExpr e) -> UExpr {
     // combiner refuses and the sign stays where it is, on the outside.
     auto apply_minus = [](UExpr u) -> UExpr {
         if (u->op == E::Op::Number)
-            return E::number(-u->num);
+            return E::number(-u->num());
         if (auto folded = detail::simplify::combine_mul_terms(
                 *E::number(NV{std::int64_t{-1}}), *u))
             return std::move(*folded);
@@ -52,7 +52,7 @@ auto simplify_low(UExpr e) -> UExpr {
         // Functions are opaque here: their arguments are normalized, the call
         // itself is never rewritten (that is `simplify`'s / `elementary`'s work).
         if (node->op == E::Op::Apply) {
-            for (auto& a : node->args)
+            for (auto& a : node->args())
                 a = self(self, std::move(a));
             return node;
         }
@@ -64,7 +64,7 @@ auto simplify_low(UExpr e) -> UExpr {
         switch (node->op) {
             case E::Op::Neg:
                 if (node->lhs->op == E::Op::Number)
-                    return E::number(-node->lhs->num);
+                    return E::number(-node->lhs->num());
                 if (node->lhs->op == E::Op::Neg)
                     return std::move(node->lhs->lhs);       // -(-u) → u
                 if (node->lhs->op == E::Op::Mul)

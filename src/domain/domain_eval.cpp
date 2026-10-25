@@ -23,11 +23,11 @@ auto try_eval(const Expr& e, const Valuation& vals)
     switch (e.op) {
         case E::Op::Number: {
             // Real leaves are inexact (IEEE-754): no exact verdict.
-            if (e.num.is_real()) return std::nullopt;
-            return e.num.to_rational();
+            if (e.num().is_real()) return std::nullopt;
+            return e.num().to_rational();
         }
         case E::Op::Variable: {
-            auto it = vals.find(e.name);
+            auto it = vals.find(e.name());
             if (it == vals.end()) return std::nullopt;
             return it->second;
         }
@@ -66,13 +66,13 @@ auto try_eval(const Expr& e, const Valuation& vals)
         case E::Op::Apply: {
             // Exact values only. Generally transcendental arguments have no
             // exact rational value and yield nullopt (conservative).
-            if (e.args.size() != 1) return std::nullopt;
-            auto a = try_eval(*e.args[0], vals);
-            if (e.name == "abs" && a) return std::optional{(*a) < Rational{0} ? -(*a) : *a};
-            if (e.name == "sign" && a)
+            if (e.args().size() != 1) return std::nullopt;
+            auto a = try_eval(*e.args()[0], vals);
+            if (e.name() == "abs" && a) return std::optional{(*a) < Rational{0} ? -(*a) : *a};
+            if (e.name() == "sign" && a)
                 return std::optional{(*a) < Rational{0} ? Rational{-1}
                                     : (*a) == Rational{0} ? Rational{0} : Rational{1}};
-            if (a && e.name == "sqrt") {
+            if (a && e.name() == "sqrt") {
                 if (*a < Rational{0}) return std::nullopt;
                 auto isqrt = [](std::int64_t x) -> std::optional<std::int64_t> {
                     if (x < 0) return std::nullopt;
@@ -89,25 +89,25 @@ auto try_eval(const Expr& e, const Valuation& vals)
             if (!a) return std::nullopt;
             if (a->denominator() != 1) return std::nullopt;   // non-integer input
             const Rational v = *a;
-            if (e.name == "fact") {
+            if (e.name() == "fact") {
                 auto n = static_cast<int64_t>(v);
                 if (n < 0 || n > 20) return std::nullopt;
                 Rational r{1};
                 for (int64_t i = 2; i <= n; ++i) r *= Rational{i};
                 return r;
             }
-            if (e.name == "floor" || e.name == "ceil") return v;  // integer input
+            if (e.name() == "floor" || e.name() == "ceil") return v;  // integer input
             // Exact special values at 0 / 1.
-            if (e.name == "sin" && v == Rational{0}) return Rational{0};
-            if (e.name == "tan" && v == Rational{0}) return Rational{0};
-            if (e.name == "cos" && v == Rational{0}) return Rational{1};
-            if (e.name == "exp" && v == Rational{0}) return Rational{1};
-            if (e.name == "sinh" && v == Rational{0}) return Rational{0};
-            if (e.name == "cosh" && v == Rational{0}) return Rational{1};
-            if (e.name == "tanh" && v == Rational{0}) return Rational{0};
-            if (e.name == "asin" && v == Rational{0}) return Rational{0};
-            if (e.name == "atan" && v == Rational{0}) return Rational{0};
-            if (e.name == "log" && v == Rational{1}) return Rational{0};
+            if (e.name() == "sin" && v == Rational{0}) return Rational{0};
+            if (e.name() == "tan" && v == Rational{0}) return Rational{0};
+            if (e.name() == "cos" && v == Rational{0}) return Rational{1};
+            if (e.name() == "exp" && v == Rational{0}) return Rational{1};
+            if (e.name() == "sinh" && v == Rational{0}) return Rational{0};
+            if (e.name() == "cosh" && v == Rational{0}) return Rational{1};
+            if (e.name() == "tanh" && v == Rational{0}) return Rational{0};
+            if (e.name() == "asin" && v == Rational{0}) return Rational{0};
+            if (e.name() == "atan" && v == Rational{0}) return Rational{0};
+            if (e.name() == "log" && v == Rational{1}) return Rational{0};
             return std::nullopt;
         }
     }

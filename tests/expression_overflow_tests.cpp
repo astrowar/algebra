@@ -1,6 +1,8 @@
 // Expression tests — NumValue Int overflow safety (Phase A).
 // Verifies every Int arithmetic path detects and reports int64 overflow
-// instead of undefined behavior. Maps to plan E2-01..E2-12.
+// instead of undefined behavior. With exceptions disabled the report is a
+// poison value (check .ok()); the same paths throw in an exceptions-enabled
+// build. Maps to plan E2-01..E2-12.
 #include "expression_framework.hpp"
 
 #include <algebra/numeric/num_value.hpp>
@@ -9,7 +11,6 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
-#include <stdexcept>
 
 namespace expr_tests {
 
@@ -18,13 +19,13 @@ auto run_overflow() -> void {
     constexpr std::int64_t MAX = std::numeric_limits<std::int64_t>::max();
     constexpr std::int64_t MIN = std::numeric_limits<std::int64_t>::min();
 
-    // The arithmetic operators are [[nodiscard]] on purpose; these blocks assert
-    // on the *throw*, not on the value, so the computed value goes to a sink.
-    auto sink = [](const NV&) -> void {};
+    // An overflowed operation yields a poison value: .ok() is false. These
+    // blocks assert on that flag, not on the (meaningless) computed value.
+    auto poison = [](const NV& v) -> bool { return !v.ok(); };
 
     std::cout << "\n== NumValue Int overflow safety ==\n";
 
-    // ── Normal arithmetic (regression: no spurious throws) ──────────────────────
+    // ── Normal arithmetic (regression: no spurious poison) ──────────────────────
     {
         NV a{100}, b{200};
         TEST_ASSERT((a + b) == NV{300});
@@ -40,78 +41,39 @@ auto run_overflow() -> void {
 
     // ── E2-01: addition overflow ─────────────────────────────────────────────
     {
-        bool threw = false;
-        try { sink(NV{MAX} + NV{1}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-01 INT64_MAX + 1 throws", threw);
-    }
-    {
-        bool threw = false;
-        try { sink(NV{MIN} + NV{-1}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-01 INT64_MIN + -1 throws", threw);
+        test::check("E2-01 INT64_MAX + 1 is poison", poison(NV{MAX} + NV{1}));
+        test::check("E2-01 INT64_MIN + -1 is poison", poison(NV{MIN} + NV{-1}));
     }
 
     // ── E2-02: subtraction overflow ───────────────────────────────────────────
     {
-        bool threw = false;
-        try { sink(NV{MIN} - NV{1}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-02 INT64_MIN - 1 throws", threw);
-    }
-    {
-        bool threw = false;
-        try { sink(NV{MAX} - NV{-1}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-02 INT64_MAX - (-1) throws", threw);
+        test::check("E2-02 INT64_MIN - 1 is poison", poison(NV{MIN} - NV{1}));
+        test::check("E2-02 INT64_MAX - (-1) is poison", poison(NV{MAX} - NV{-1}));
     }
 
     // ── E2-03: multiplication overflow ────────────────────────────────────────
     {
-        bool threw = false;
-        try { sink(NV{MAX} * NV{2}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-03 INT64_MAX * 2 throws", threw);
-    }
-    {
-        bool threw = false;
-        try { sink(NV{MIN} * NV{2}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-03 INT64_MIN * 2 throws", threw);
-    }
-    {
-        bool threw = false;
-        try { sink(NV{-2} * NV{MIN}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-03 -2 * INT64_MIN throws", threw);
+        test::check("E2-03 INT64_MAX * 2 is poison", poison(NV{MAX} * NV{2}));
+        test::check("E2-03 INT64_MIN * 2 is poison", poison(NV{MIN} * NV{2}));
+        test::check("E2-03 -2 * INT64_MIN is poison", poison(NV{-2} * NV{MIN}));
     }
 
     // ── E2-08: negation of INT64_MIN ─────────────────────────────────────────
     {
-        bool threw = false;
-        try { sink(-NV{MIN}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-08 negation of INT64_MIN throws", threw);
-    }
-    {
+        test::check("E2-08 negation of INT64_MIN is poison", poison(-NV{MIN}));
         // Normal negation still works
         NV r{-NV{123}};
         TEST_ASSERT(r == NV{-123});
         NV r2{-NV{MIN + 1}};
         // -(MIN+1), not -MIN: negating INT64_MIN is exactly the overflow
-        // this file is about, and would be UB in the test itself.
+        // this file is about.
         TEST_ASSERT(r2 == NV{-(MIN + 1)});
         test::check("normal negation (regression)", true);
     }
 
     // ── E2-09: division INT64_MIN / -1 ──────────────────────────────────────
     {
-        bool threw = false;
-        try { sink(NV{MIN} / NV{-1}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("E2-09 INT64_MIN / -1 throws", threw);
-    }
-    {
+        test::check("E2-09 INT64_MIN / -1 is poison", poison(NV{MIN} / NV{-1}));
         // Normal Int/Int still exact
         TEST_ASSERT((NV{10} / NV{2}) == NV{5});
         // Int/Int not divisible promotes to Rational
@@ -121,10 +83,7 @@ auto run_overflow() -> void {
 
     // ── E2-04: division by zero ─────────────────────────────────────────────
     {
-        bool threw = false;
-        try { sink(NV{5} / NV{0}); }
-        catch (const std::runtime_error&) { threw = true; }
-        test::check("E2-04 division by zero throws", threw);
+        test::check("E2-04 division by zero is poison", poison(NV{5} / NV{0}));
     }
 
     // ── E2-10: exact/real separation ─────────────────────────────────────────
@@ -144,13 +103,11 @@ auto run_overflow() -> void {
         test::check("E2-10 exact/real kind separation", true);
     }
 
-    // ── compound += propagates check ──────────────────────────────────────────
+    // ── compound += propagates the check ──────────────────────────────────────
     {
         NV a{MAX};
-        bool threw = false;
-        try { sink(a += NV{1}); }
-        catch (const std::overflow_error&) { threw = true; }
-        test::check("operator+= overflow propagates", threw);
+        a += NV{1};
+        test::check("operator+= overflow yields poison", poison(a));
     }
 
     std::cout << "  overflow checks complete\n";

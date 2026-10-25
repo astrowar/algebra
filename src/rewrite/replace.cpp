@@ -39,11 +39,11 @@ auto rebuild(const Expr& n, std::function<UExpr(const Expr&)> rec) -> UExpr {
         return n.clone();
     auto e = std::make_unique<Expr>();
     e->op   = n.op;
-    e->num  = n.num;
-    e->name = n.name;
+    e->num()  = n.num();
+    e->name() = n.name();
     if (n.lhs) e->lhs = rec(*n.lhs);
     if (n.rhs) e->rhs = rec(*n.rhs);
-    for (const auto& a : n.args) e->args.push_back(rec(*a));
+    for (const auto& a : n.args()) e->args().push_back(rec(*a));
     return e;
 }
 

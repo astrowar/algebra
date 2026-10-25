@@ -75,14 +75,14 @@ auto exponent(const Expr& e, std::string_view var) -> int {
 
     std::int64_t max_e = 0;
     auto rec = [&](auto&& self, const Expr& n) -> void {
-        if (n.op == E::Op::Variable && n.name == var) {
+        if (n.op == E::Op::Variable && n.name() == var) {
             if (max_e < 1) max_e = 1;
         } else if (auto p = detail::expr::as_var_power(n, var)) {
             if (*p > max_e) max_e = *p;
         }
         if (n.lhs) self(self, *n.lhs);
         if (n.rhs) self(self, *n.rhs);
-        for (auto& a : n.args) if (a) self(self, *a);
+        for (auto& a : n.args()) if (a) self(self, *a);
     };
     rec(rec, e);
     return degree_for_index(max_e);

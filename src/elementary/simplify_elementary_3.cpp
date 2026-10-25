@@ -37,7 +37,7 @@ auto transform_pass(UExpr& n,
         if (transform_pass(n->rhs, out_restrictions, ctx, opts, rule_log))
             changed = true;
     }
-    for (auto& a : n->args) {
+    for (auto& a : n->args()) {
         if (a && transform_pass(a, out_restrictions, ctx, opts, rule_log))
             changed = true;
     }
@@ -60,15 +60,15 @@ auto transform_pass(UExpr& n,
             size_t two_idx = f.size(), sin_idx = f.size(), cos_idx = f.size();
             for (size_t i = 0; i < f.size(); ++i) {
                 if (!f[i]) continue;
-                if (f[i]->op == E::Op::Number && f[i]->num == NumValue{std::int64_t{2}} && two_idx == f.size()) {
+                if (f[i]->op == E::Op::Number && f[i]->num() == NumValue{std::int64_t{2}} && two_idx == f.size()) {
                     two_idx = i;
-                } else if (f[i]->op == E::Op::Apply && f[i]->args.size() == 1) {
-                    if (f[i]->name == "sin" && sin_idx == f.size()) {
+                } else if (f[i]->op == E::Op::Apply && f[i]->args().size() == 1) {
+                    if (f[i]->name() == "sin" && sin_idx == f.size()) {
                         sin_idx = i;
-                        u = f[i]->args[0].get();
-                    } else if (f[i]->name == "cos" && cos_idx == f.size()) {
+                        u = f[i]->args()[0].get();
+                    } else if (f[i]->name() == "cos" && cos_idx == f.size()) {
                         cos_idx = i;
-                        v = f[i]->args[0].get();
+                        v = f[i]->args()[0].get();
                     }
                 }
             }
@@ -105,7 +105,7 @@ auto transform_pass(UExpr& n,
         // 2.2 tan(u) / sin(u) -> 1 / cos(u) (SE-12)
         if (const E* tan_u = detail::expr::as_apply(*n->lhs, "tan");
             tan_u && detail::expr::as_apply(*n->rhs, "sin")
-            && args_match(*tan_u, *n->rhs->args[0])) {
+            && args_match(*tan_u, *n->rhs->args()[0])) {
             const auto& arg = *tan_u;
             auto cos_u = E::apply("cos", one(arg.clone()));
             auto sin_u = E::apply("sin", one(arg.clone()));
@@ -122,7 +122,7 @@ auto transform_pass(UExpr& n,
 
         // 2.3 a / (1 / c) -> a * c (SN-06)
         if (n->rhs->op == E::Op::Div && n->rhs->lhs && n->rhs->rhs
-            && n->rhs->lhs->op == E::Op::Number && n->rhs->lhs->num == NumValue{std::int64_t{1}}) {
+            && n->rhs->lhs->op == E::Op::Number && n->rhs->lhs->num() == NumValue{std::int64_t{1}}) {
             const auto& c = *n->rhs->rhs;
             bool ok = (opts.domain_mode == SimplifyDomainMode::OnOriginalDomain) ||
                       detail::elementary::is_provably_nonzero(c, ctx);
@@ -135,18 +135,18 @@ auto transform_pass(UExpr& n,
     }
 
     // 3. Apply transformations: log, sqrt, abs
-    if (n->op == E::Op::Apply && n->args.size() == 1) {
-        const auto& arg = *n->args[0];
+    if (n->op == E::Op::Apply && n->args().size() == 1) {
+        const auto& arg = *n->args()[0];
 
         // sqrt(x^2) -> abs(x) (SD-15)
-        if (n->name == "sqrt" && arg.op == E::Op::Pow && arg.rhs
-            && arg.rhs->op == E::Op::Number && arg.rhs->num == NumValue{std::int64_t{2}}) {
+        if (n->name() == "sqrt" && arg.op == E::Op::Pow && arg.rhs
+            && arg.rhs->op == E::Op::Number && arg.rhs->num() == NumValue{std::int64_t{2}}) {
             n = E::apply("abs", one(arg.lhs->clone()));
             return true;
         }
 
         // abs(u) -> u if u >= 0, -> -u if u < 0
-        if (n->name == "abs") {
+        if (n->name() == "abs") {
             if (detail::elementary::is_provably_nonnegative(arg, ctx)) {
                 n = arg.clone();
                 return true;
@@ -160,7 +160,7 @@ auto transform_pass(UExpr& n,
         }
 
         // log(a / b) -> log(a) - log(b) if a > 0 && b > 0 (SD-11, SD-12)
-        if (n->name == "log" && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
+        if (n->name() == "log" && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
             if (detail::elementary::is_provably_positive(*arg.lhs, ctx)
                 && detail::elementary::is_provably_positive(*arg.rhs, ctx)) {
                 n = E::sub(E::apply("log", one(arg.lhs->clone())),
@@ -170,7 +170,7 @@ auto transform_pass(UExpr& n,
         }
 
         // sqrt(a / b) -> sqrt(a) / sqrt(b) if a >= 0 && b > 0 (SD-13, SD-14)
-        if (n->name == "sqrt" && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
+        if (n->name() == "sqrt" && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
             if (detail::elementary::is_provably_nonnegative(*arg.lhs, ctx)
                 && detail::elementary::is_provably_positive(*arg.rhs, ctx)) {
                 n = E::div(E::apply("sqrt", one(arg.lhs->clone())),

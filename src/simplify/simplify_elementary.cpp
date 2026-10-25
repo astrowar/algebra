@@ -18,7 +18,7 @@ namespace algebra::detail::simplify {
 std::optional<UExpr> fold_elementary(const Expr& node,
                                      const Expr& arg) {
     using E = Expr;
-    const std::string& name = node.name;
+    const std::string& name = node.name();
 
     auto apply1 = [](std::string_view fn, UExpr a) {
         std::vector<UExpr> v;
@@ -50,20 +50,20 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     if (name == "log" && arg.is_var("e")) return E::number_int(1);
     // abs / sign / floor / ceil on exact numbers.
     if (name == "abs" && arg.op == E::Op::Number)
-        return E::number(arg.num < NumValue{std::int64_t{0}} ? -arg.num : arg.num);
+        return E::number(arg.num() < NumValue{std::int64_t{0}} ? -arg.num() : arg.num());
     if (name == "sign" && arg.op == E::Op::Number)
-        return E::number(arg.num < NumValue{std::int64_t{0}} ? NumValue{std::int64_t{-1}}
-                            : (arg.num == NumValue{std::int64_t{0}}
+        return E::number(arg.num() < NumValue{std::int64_t{0}} ? NumValue{std::int64_t{-1}}
+                            : (arg.num() == NumValue{std::int64_t{0}}
                                    ? NumValue{std::int64_t{0}}
                                    : NumValue{std::int64_t{1}}));
     if ((name == "floor" || name == "ceil") && arg.op == E::Op::Number) {
-        if (arg.num.is_real()) {
-            double d = arg.num.d;
-            if (d == std::floor(d)) return E::number(arg.num);
-        } else if (arg.num.is_rational()) {
-            if (arg.num.q.denominator() == 1) return E::number(arg.num);
+        if (arg.num().is_real()) {
+            double d = arg.num().d;
+            if (d == std::floor(d)) return E::number(arg.num());
+        } else if (arg.num().is_rational()) {
+            if (arg.num().q.denominator() == 1) return E::number(arg.num());
         } else {
-            return E::number(arg.num);
+            return E::number(arg.num());
         }
     }
     // Exact pi multiples (SF-14): sin(pi/2) → 1, cos(pi) → -1, tan(pi) → 0.
@@ -81,9 +81,9 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     }
     // log/exp inverses (SF-07/08). exp(log u) → u is a value-level rule;
     // the u > 0 restriction is carried by the original tree's domain.
-    if (arg.op == E::Op::Apply && arg.args.size() == 1) {
-        if (name == "log" && arg.name == "exp") return arg.args[0]->clone();
-        if (name == "exp" && arg.name == "log") return arg.args[0]->clone();
+    if (arg.op == E::Op::Apply && arg.args().size() == 1) {
+        if (name == "log" && arg.name() == "exp") return arg.args()[0]->clone();
+        if (name == "exp" && arg.name() == "log") return arg.args()[0]->clone();
     }
     // Odd / even symmetry (SF-01..03 and hyperbolic analogues).
     if (arg.op == E::Op::Neg) {
@@ -96,8 +96,8 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     if (name == "abs") {
         if (arg.op == E::Op::Neg)
             return apply1("abs", arg.lhs->clone());
-        if (arg.op == E::Op::Apply && arg.name == "abs" && arg.args.size() == 1)
-            return apply1("abs", arg.args[0]->clone());
+        if (arg.op == E::Op::Apply && arg.name() == "abs" && arg.args().size() == 1)
+            return apply1("abs", arg.args()[0]->clone());
     }
     return std::nullopt;
 }
@@ -110,12 +110,12 @@ UExpr pythagorean_fold(UExpr node) {
         const E* p = &t;
         if (p->op == E::Op::Neg) { sign = -1; p = p->lhs.get(); }
         if (p->op != E::Op::Pow || p->rhs->op != E::Op::Number
-            || p->rhs->num != NumValue{std::int64_t{2}})
+            || p->rhs->num() != NumValue{std::int64_t{2}})
             return std::nullopt;
-        if (p->lhs->op != E::Op::Apply || p->lhs->name != fn
-            || p->lhs->args.size() != 1)
+        if (p->lhs->op != E::Op::Apply || p->lhs->name() != fn
+            || p->lhs->args().size() != 1)
             return std::nullopt;
-        return PTerm{sign, p->lhs->args[0].get()};
+        return PTerm{sign, p->lhs->args()[0].get()};
     };
 
     for (int guard = 0; guard < 64; ++guard) {

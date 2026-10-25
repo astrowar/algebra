@@ -36,7 +36,7 @@ auto solve_quadratic(UExpr a, UExpr b,
     // Numeric fast-path: all coefficients are simple Number leaves.
     if (a->op == Expr::Op::Number && b->op == Expr::Op::Number
         && c->op == Expr::Op::Number) {
-        return solve_quadratic_numeric(a->num, b->num, c->num);
+        return solve_quadratic_numeric(a->num(), b->num(), c->num());
     }
 
     // Symbolic path: x = (-b ± sqrt(b² - 4ac)) / (2a)
@@ -72,8 +72,13 @@ auto solve_quadratic(UExpr a, UExpr b,
 }
 
 auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult {
-    if (a == NumValue{std::int64_t{0}})
-        throw std::runtime_error{"solve: degenerate quadratic"};
+    if (a == NumValue{std::int64_t{0}}) {
+        // Degenerate (a == 0): not a quadratic. Reported, not thrown.
+        SolveResult r;
+        r.status = SolveStatus::Unknown;
+        r.method = "degenerate quadratic (a = 0)";
+        return r;
+    }
 
     const NumValue disc = b * b - NumValue{std::int64_t{4}} * a * c;
 

@@ -117,25 +117,22 @@ auto reduce_candidates(const Atom& a, const std::string& v,
     nv.reserve(coeffs.size());
     for (auto& c : coeffs) nv.push_back(c);
     SolveResult sr;
-    try {
-        if (deg == 1)
-            sr = detail::solve::solve_linear(Expr::number(nv[1]), Expr::number(nv[0]));
-        else if (deg == 2)
-            sr = detail::solve::solve_quadratic(Expr::number(nv[2]), Expr::number(nv[1]), Expr::number(nv[0]));
-        else {
-            std::vector<UExpr> poly_coeffs;          // not the Rational `coeffs` above
-            poly_coeffs.reserve(nv.size());
-            for (auto& c : nv) poly_coeffs.push_back(Expr::number(c));
-            sr = detail::solve::solve_higher(std::move(poly_coeffs));
-        }
-    } catch (const std::exception&) {
-        return std::nullopt;
+    if (deg == 1)
+        sr = detail::solve::solve_linear(Expr::number(nv[1]), Expr::number(nv[0]));
+    else if (deg == 2)
+        sr = detail::solve::solve_quadratic(Expr::number(nv[2]), Expr::number(nv[1]), Expr::number(nv[0]));
+    else {
+        std::vector<UExpr> poly_coeffs;          // not the Rational `coeffs` above
+        poly_coeffs.reserve(nv.size());
+        for (auto& c : nv) poly_coeffs.push_back(Expr::number(c));
+        sr = detail::solve::solve_higher(std::move(poly_coeffs));
     }
     std::set<std::int64_t> cands;
     for (auto& s : sr.roots) {
         if (s.rfind("no ", 0) == 0) continue;
         UExpr e;
-        try { e = parse(s); } catch (const std::exception&) { continue; }
+        e = parse(s);
+        if (!e) continue;
         auto n = e->evaluate();
         if (auto ri = n.as_int())
             if (box.contains(*ri)) cands.insert(*ri);

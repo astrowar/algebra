@@ -9,32 +9,36 @@
 #include <algebra/parser/parser_detail.hpp>
 
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <memory>
-#include <stdexcept>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace algebra::detail::parser {
 
-auto parse_primary(Parser& p) -> UExpr {
+auto parse_primary(Parser& p) -> std::optional<UExpr> {
         p.skip_space();
-        if (p.eof()) throw std::runtime_error{"unexpected end of input"};
+        if (p.eof()) { p.fail("unexpected end of input"); return std::nullopt; }
 
         char c = p.peek();
 
-        UExpr result;
+        std::optional<UExpr> result;
         bool name_token = false;   // the name branch runs its own factorial check
 
         if (c == '(') {
             ++p.pos;
             auto inner = p.expr();
             p.skip_space();
-            if (p.eof() || p.peek() != ')')
-                throw std::runtime_error{"expected ')' at position " + std::to_string(p.pos)};
+            if (!inner || p.eof() || p.peek() != ')') {
+                p.fail("expected ')' at position " + std::to_string(p.pos));
+                return std::nullopt;
+            }
             ++p.pos;
-            result = std::move(inner);
+            result = std::move(*inner);
         } else if (std::isalpha(static_cast<unsigned char>(c))) {
             std::string name;
             while (!p.eof() && (std::isalnum(static_cast<unsigned char>(p.peek())) || p.peek() == '_')) {
@@ -51,15 +55,21 @@ auto parse_primary(Parser& p) -> UExpr {
             if (p.peek() == '(' && p.variables.find(name) == p.variables.end()) {
                 ++p.pos;
                 std::vector<UExpr> a;
-                a.push_back(p.expr());
+                auto e0 = p.expr();
+                if (!e0) { p.fail("expected expression in function call at position " + std::to_string(p.pos)); return std::nullopt; }
+                a.push_back(std::move(*e0));
                 p.skip_space();
                 while (p.peek() == ',') {
                     ++p.pos;
-                    a.push_back(p.expr());
+                    auto ei = p.expr();
+                    if (!ei) { p.fail("expected expression in function call at position " + std::to_string(p.pos)); return std::nullopt; }
+                    a.push_back(std::move(*ei));
                     p.skip_space();
                 }
-                if (p.eof() || p.peek() != ')')
-                    throw std::runtime_error{"expected ')' in function call at position " + std::to_string(p.pos)};
+                if (p.eof() || p.peek() != ')') {
+                    p.fail("expected ')' in function call at position " + std::to_string(p.pos));
+                    return std::nullopt;
+                }
                 ++p.pos;
                 result = Expr::apply(std::move(name), std::move(a));
             } else {
@@ -67,7 +77,7 @@ auto parse_primary(Parser& p) -> UExpr {
             }
             if (fact) {
                 std::vector<UExpr> a;
-                a.push_back(std::move(result));
+                a.push_back(std::move(*result));
                 result = Expr::apply("fact", std::move(a));
             }
             name_token = true;
@@ -97,28 +107,33 @@ auto parse_primary(Parser& p) -> UExpr {
                 real_literal = true;
                 ++p.pos;
                 if (!p.eof() && (p.peek() == '+' || p.peek() == '-')) ++p.pos;
-                if (p.eof() || !std::isdigit(static_cast<unsigned char>(p.peek())))
-                    throw std::runtime_error{"expected digit in exponent at position " + std::to_string(p.pos)};
+                if (p.eof() || !std::isdigit(static_cast<unsigned char>(p.peek()))) {
+                    p.fail("expected digit in exponent at position " + std::to_string(p.pos));
+                    return std::nullopt;
+                }
                 while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
             }
             if (real_literal) {
                 const std::string token(p.s.substr(start, p.pos - start));
-                double val = 0.0;
-                try {
-                    val = std::stod(token);
-                } catch (const std::out_of_range&) {
-                    throw std::runtime_error{
-                        "floating-point literal out of range at position " + std::to_string(start)};
+                // No-exceptions: strtod + errno instead of the stod throw.
+                errno = 0;
+                char* end = nullptr;
+                const double val = std::strtod(token.c_str(), &end);
+                if (errno == ERANGE) {
+                    p.fail("floating-point literal out of range at position " + std::to_string(start));
+                    return std::nullopt;
                 }
                 result = Expr::number_real(val);
             } else {
-                if (digits_overflow)
-                    throw std::runtime_error{
-                        "integer literal out of range at position " + std::to_string(start)};
+                if (digits_overflow) {
+                    p.fail("integer literal out of range at position " + std::to_string(start));
+                    return std::nullopt;
+                }
                 result = Expr::number_int(digits);
             }
         } else {
-            throw std::runtime_error{"expected number, variable, or '(' at position " + std::to_string(p.pos)};
+            p.fail("expected number, variable, or '(' at position " + std::to_string(p.pos));
+            return std::nullopt;
         }
 
         // Postfix factorial for number / parenthesized-group primaries: the
@@ -129,7 +144,7 @@ auto parse_primary(Parser& p) -> UExpr {
         if (!name_token && p.peek() == '!') {
             ++p.pos;
             std::vector<UExpr> a;
-            a.push_back(std::move(result));
+            a.push_back(std::move(*result));
             result = Expr::apply("fact", std::move(a));
         }
 

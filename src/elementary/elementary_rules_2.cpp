@@ -21,7 +21,7 @@ auto elementary_normalize(
         int c = 1;
         if (n.lhs) c += node_count(*n.lhs);
         if (n.rhs) c += node_count(*n.rhs);
-        for (const auto& a : n.args) c += node_count(*a);
+        for (const auto& a : n.args()) c += node_count(*a);
         return c;
     };
     auto current = std::move(e);

@@ -18,10 +18,10 @@ auto match_pi_multiple(const Expr& e) -> std::optional<NumValue> {
     std::function<bool(const E&)> ev = [&](const E& t) -> bool {
         switch (t.op) {
             case E::Op::Number:
-                lin = Lin{t.num, NumValue{std::int64_t{0}}};
+                lin = Lin{t.num(), NumValue{std::int64_t{0}}};
                 return true;
             case E::Op::Variable:
-                if (t.name == "pi") {
+                if (t.name() == "pi") {
                     lin = Lin{NumValue{std::int64_t{0}}, NumValue{std::int64_t{1}}};
                     return true;
                 }

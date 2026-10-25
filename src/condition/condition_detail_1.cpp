@@ -22,7 +22,9 @@ auto flip_cmp(Condition::Op cmp) -> Condition::Op {
         case Condition::Op::Ge: return Condition::Op::Lt;
         case Condition::Op::Le: return Condition::Op::Gt;
         case Condition::Op::Gt: return Condition::Op::Le;
-        default:               throw std::runtime_error{"flip_cmp: not a comparison atom"};
+        // Non-comparison nodes never reach here (invariant-backed); a benign
+        // value keeps the no-exceptions build total.
+        default:               return Condition::Op::Eq;
     }
 }
 
@@ -49,25 +51,26 @@ auto negate(UCond c)
 
 auto eval_atom(const Condition& c,
                const std::map<std::string, std::int64_t>& val)
-    -> bool {
-    auto bind = [&](UExpr e) -> NumValue {
+    -> std::optional<bool> {
+    auto bind = [&](UExpr e) -> std::optional<NumValue> {
         for (const auto& v : e->free_variables()) {
             auto it = val.find(v);
-            if (it == val.end()) throw std::runtime_error{"eval_atom: unbound '" + v + "'"};
+            if (it == val.end()) return std::nullopt;   // unbound: no value
             e = replace(std::move(e), v, Expr::number_int(it->second));
         }
         return e->evaluate();
     };
-    const NumValue l = bind(c.lhs->clone());
-    const NumValue r = bind(c.rhs->clone());
+    auto l = bind(c.lhs->clone());
+    auto r = bind(c.rhs->clone());
+    if (!l || !r) return std::nullopt;
     switch (c.op) {
-        case Condition::Op::Eq: return l == r;
-        case Condition::Op::Ne: return l != r;
-        case Condition::Op::Lt: return l < r;
-        case Condition::Op::Le: return l <= r;
-        case Condition::Op::Gt: return l > r;
-        case Condition::Op::Ge: return l >= r;
-        default: throw std::runtime_error{"eval_atom: not a comparison atom"};
+        case Condition::Op::Eq: return *l == *r;
+        case Condition::Op::Ne: return *l != *r;
+        case Condition::Op::Lt: return *l < *r;
+        case Condition::Op::Le: return *l <= *r;
+        case Condition::Op::Gt: return *l > *r;
+        case Condition::Op::Ge: return *l >= *r;
+        default: return std::nullopt;   // not a comparison atom (invariant)
     }
 }
 
@@ -79,7 +82,7 @@ auto cmp_symbol(Condition::Op cmp) -> std::string_view {
         case Condition::Op::Le: return "<=";
         case Condition::Op::Gt: return ">";
         case Condition::Op::Ge: return ">=";
-        default: throw std::runtime_error{"cmp_symbol: not a comparison atom"};
+        default: return "";   // not a comparison atom (invariant)
     }
 }
 

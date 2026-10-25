@@ -100,19 +100,14 @@ auto run_defensive() -> void {
         test::check("DEF-01 coefficient reports not-found",
                     !coefficient(*deep, "x", 1).has_value(), "depth " + std::to_string(over));
 
-        bool threw = false;
         std::string what;
-        try {
-            auto d = derivative(deep->clone(), "x");
-            (void)d;
-        } catch (const std::exception& ex) {
-            threw = true;
-            what = ex.what();
-        }
-        // derivative has no "not computed" channel, so it must report by exception —
-        // and the message must name the ceiling (not a stack overflow).
-        test::check("DEF-01 derivative reports the depth ceiling", threw && what.find("depth limit") != std::string::npos,
-                    threw ? what : "returned without refusal");
+        auto d = derivative(deep->clone(), "x", &what);
+        // derivative has no "not computed" channel other than a null result
+        // plus the error string, and the message must name the ceiling (not a
+        // stack overflow).
+        test::check("DEF-01 derivative reports the depth ceiling",
+                    d == nullptr && what.find("depth limit") != std::string::npos,
+                    d ? "returned a value" : what);
     }
 
     // ── DEF-02: degenerate input is never an exception ───────────────────────
@@ -131,22 +126,18 @@ auto run_defensive() -> void {
         for (const char* in : inputs) {
             for (const auto& t : transforms) {
                 ++calls;
-                const std::string label = std::string("DEF-02 ") + t.name + " does not throw on " + in;
-                try {
-                    const auto out = t.fn(parse(in));
-                    test::check(label.c_str(), out != nullptr, std::string(in) + " -> " + out->print());
-                } catch (const std::exception& ex) {
-                    test::check(label.c_str(), false, std::string(in) + " threw: " + ex.what());
-                }
+                const std::string label = std::string("DEF-02 ") + t.name + " is total on " + in;
+                auto pin = parse(in);
+                if (!pin) { test::check(label.c_str(), false, std::string(in) + " would not parse"); continue; }
+                const auto out = t.fn(std::move(pin));
+                test::check(label.c_str(), out != nullptr, out ? out->print() : "<null>");
             }
             ++calls;
-            const std::string ld = "DEF-02 derivative does not throw on " + std::string(in);
-            try {
-                const auto out = derivative(parse(in), "x");
-                test::check(ld.c_str(), out != nullptr, out->print());
-            } catch (const std::exception& ex) {
-                test::check(ld.c_str(), false, std::string(in) + " threw: " + ex.what());
-            }
+            const std::string ld = "DEF-02 derivative is total on " + std::string(in);
+            auto pin2 = parse(in);
+            if (!pin2) { test::check(ld.c_str(), false, std::string(in) + " would not parse"); continue; }
+            const auto out2 = derivative(std::move(pin2), "x");
+            test::check(ld.c_str(), out2 != nullptr, out2 ? out2->print() : "<null>");
         }
         test::check("DEF-02 the degenerate matrix was exercised", calls >= 100,
                     "calls=" + std::to_string(calls));
@@ -252,8 +243,11 @@ auto run_defensive() -> void {
             // independent of the display surface it is testing.
             auto e = replace(parse(text), "x", parse("3/4"));
             e = replace(std::move(e), "y", parse("5/6"));
-            try { return simplify(std::move(e))->evaluate().to_real(); }
-            catch (...) { return std::numeric_limits<double>::quiet_NaN(); }
+            auto ee = simplify(std::move(e));
+            if (!ee) return std::numeric_limits<double>::quiet_NaN();
+            auto n = ee->evaluate();
+            if (!n.ok()) return std::numeric_limits<double>::quiet_NaN();
+            return n.to_real();
         };
         for (const char* f : built) {
             const auto once = simplify(parse(f))->print();
@@ -284,8 +278,9 @@ auto run_defensive() -> void {
             auto e = t->clone();
             for (const auto& [name, v] : env)
                 e = replace(std::move(e), name, parse(std::to_string(v)));
-            try { return e->evaluate().to_real(); }
-            catch (...) { return std::numeric_limits<double>::quiet_NaN(); }
+            auto n = e->evaluate();
+            if (!n.ok()) return std::numeric_limits<double>::quiet_NaN();
+            return n.to_real();
         };
         const std::map<std::string, int> point = {
             {"x", 2}, {"y", 3}, {"z", 5}, {"w", 7}, {"v", 11}, {"a", 13}, {"b", 17}, {"c", 19}, {"d", 23}};

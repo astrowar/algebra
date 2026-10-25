@@ -188,16 +188,16 @@ static auto mt_suite() -> void {
         auto before = input->clone();
         auto res = replace(UExpr(input->clone()), rules);
         auto& g = *res.expression;
-        bool ok = res.changed && g.op == Expr::Op::Apply && g.name == "g" &&
-                 g.args.size() == 2 && structurally_equal(*g.args[0], *V("x")) &&
-                 structurally_equal(*g.args[1], *V("x")) &&
+        bool ok = res.changed && g.op == Expr::Op::Apply && g.name() == "g" &&
+                 g.args().size() == 2 && structurally_equal(*g.args()[0], *V("x")) &&
+                 structurally_equal(*g.args()[1], *V("x")) &&
                  structurally_equal(*input, *before);
         if (ok) {
             // Independent ownership: mutating one captured copy leaves the
             // other (and the input) intact.
-            g.args[0] = N(42);
-            ok = structurally_equal(*g.args[1], *V("x")) &&
-                 !structurally_equal(*g.args[1], *N(42)) &&
+            g.args()[0] = N(42);
+            ok = structurally_equal(*g.args()[1], *V("x")) &&
+                 !structurally_equal(*g.args()[1], *N(42)) &&
                  structurally_equal(*input, *before);
         }
         check("MT-11", ok,

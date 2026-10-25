@@ -30,12 +30,12 @@ auto find_domain_witness(
         [&](const Expr& e) {
         using E = Expr;
         switch (e.op) {
-            case E::Op::Variable: syms.insert(e.name); break;
+            case E::Op::Variable: syms.insert(e.name()); break;
             case E::Op::Neg:      collect(*e.lhs); break;
             case E::Op::Add: case E::Op::Sub: case E::Op::Mul: case E::Op::Div:
             case E::Op::Pow:      collect(*e.lhs); collect(*e.rhs); break;
             case E::Op::Apply:
-                for (const auto& a : e.args) collect(*a);
+                for (const auto& a : e.args()) collect(*a);
                 break;
             case E::Op::Number: break;
         }

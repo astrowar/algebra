@@ -15,7 +15,7 @@ namespace algebra::detail::simplify {
 void negate_term(Term& t) {
     using E = Expr;
     if (t.expr->op == E::Op::Number) {
-        t.expr = E::number(-t.expr->num);
+        t.expr = E::number(-t.expr->num());
         return;
     }
     if (t.expr->op == E::Op::Neg) {

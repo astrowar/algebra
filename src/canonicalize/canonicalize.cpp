@@ -45,7 +45,7 @@ auto canonicalize(UExpr node) -> UExpr {
             for (auto& t : terms) {
                 if (detail::simplify::is_identity(is_add, *t)) continue;
                 if (!is_add && t->op == E::Op::Neg && t->lhs
-                    && t->lhs->op == E::Op::Number && t->lhs->num == NV{std::int64_t{1}}) {
+                    && t->lhs->op == E::Op::Number && t->lhs->num() == NV{std::int64_t{1}}) {
                     negative = !negative;
                     continue;
                 }
@@ -85,7 +85,7 @@ auto canonicalize(UExpr node) -> UExpr {
             if (detail::canonicalize::sort_key(*l) == detail::canonicalize::sort_key(*r) && !detail::canonicalize::has_division(*l))
                 return E::number(NV{std::int64_t{0}});
             // 0 - x → -x (same domain on both sides).
-            if (l->op == E::Op::Number && l->num == NV{std::int64_t{0}}) {
+            if (l->op == E::Op::Number && l->num() == NV{std::int64_t{0}}) {
                 if (r->op == E::Op::Neg) return std::move(r->lhs);  // 0 - -x → x
                 return E::neg(std::move(r));
             }
@@ -100,10 +100,10 @@ auto canonicalize(UExpr node) -> UExpr {
 
         case E::Op::Apply: {
             std::vector<UExpr> args;
-            args.reserve(node->args.size());
-            for (auto& a : node->args)
+            args.reserve(node->args().size());
+            for (auto& a : node->args())
                 args.push_back(canonicalize(std::move(a)));
-            return E::apply(std::move(node->name), std::move(args));
+            return E::apply(std::move(node->name()), std::move(args));
         }
     }
     return node;

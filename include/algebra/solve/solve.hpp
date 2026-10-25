@@ -62,7 +62,8 @@ namespace algebra {
 //   → x = -a + b, y = 7a + 2b
 //
 [[nodiscard]] auto solve_system(std::vector<UExpr> equations,
-                                std::vector<std::string> vars)
+                                std::vector<std::string> vars,
+                                std::string* err = nullptr)
     -> std::map<std::string, UExpr>;
 
 } // namespace algebra

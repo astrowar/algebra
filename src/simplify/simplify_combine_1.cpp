@@ -37,7 +37,7 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
                               bool& did_combine,
                               const std::function<std::int64_t(std::int64_t, std::int64_t)>& add) -> void {
         if (t.op == E::Op::Number) {
-            coeff = coeff * t.num;
+            coeff = coeff * t.num();
             ++num_count;
             return;
         }
@@ -55,12 +55,12 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
             return;
         }
         if (t.op == E::Op::Variable) {
-            auto it = var_powers.find(t.name);
+            auto it = var_powers.find(t.name());
             if (it != var_powers.end()) {
                 it->second = add(it->second, 1);
                 did_combine = true;
             } else {
-                var_powers[t.name] = 1;
+                var_powers[t.name()] = 1;
             }
             return;
         }

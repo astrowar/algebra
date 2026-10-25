@@ -27,7 +27,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     // Numeric path: extract NumValues.
     std::vector<NumValue> numeric_coeffs;
     for (const auto& c : coeffs)
-        numeric_coeffs.push_back(c->num);
+        numeric_coeffs.push_back(c->num());
 
     // Reduce to int64 coefficients.
     std::vector<std::int64_t> ci;
