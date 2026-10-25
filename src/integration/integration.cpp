@@ -62,8 +62,10 @@ auto is_int_number(const E& e) -> std::optional<std::int64_t> {
 }
 
 auto is_rational_number(const E& e) -> std::optional<Rational> {
-    if (e.op != E::Op::Number) return std::nullopt;
-    return std::optional<Rational>{e.num().to_rational()};
+    if (e.op == E::Op::Number) return e.num().to_rational();
+    if (e.op == E::Op::Neg && e.lhs && e.lhs->op == E::Op::Number)
+        return -e.lhs->num().to_rational();
+    return std::nullopt;
 }
 
 auto number_zero() -> UExpr { return E::number_int(0); }
@@ -98,17 +100,19 @@ auto as_affine(const E& e, std::string_view var, Rational& a, Rational& b)
             a = -aa; b = -bb; return true;
         }
         case E::Op::Mul: {
-            if (e.lhs && is_rational_number(*e.lhs)) {
-                Rational aa, bb;
-                if (!as_affine(*e.rhs, var, aa, bb)) return false;
-                Rational c = e.lhs->num().to_rational();
-                a = c * aa; b = c * bb; return true;
+            if (e.lhs) {
+                if (auto c = is_rational_number(*e.lhs)) {
+                    Rational aa, bb;
+                    if (!as_affine(*e.rhs, var, aa, bb)) return false;
+                    a = *c * aa; b = *c * bb; return true;
+                }
             }
-            if (e.rhs && is_rational_number(*e.rhs)) {
-                Rational aa, bb;
-                if (!as_affine(*e.lhs, var, aa, bb)) return false;
-                Rational c = e.rhs->num().to_rational();
-                a = c * aa; b = c * bb; return true;
+            if (e.rhs) {
+                if (auto c = is_rational_number(*e.rhs)) {
+                    Rational aa, bb;
+                    if (!as_affine(*e.lhs, var, aa, bb)) return false;
+                    a = *c * aa; b = *c * bb; return true;
+                }
             }
             return false;
         }
