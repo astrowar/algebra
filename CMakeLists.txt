@@ -83,6 +83,8 @@ add_library(algebra STATIC
     src/integration/integration_hyperbolic.cpp
     src/integration/integration_log.cpp
     src/integration/integration_reduction.cpp
+    src/integration/integration_trig_product.cpp
+    src/integration/integration_poly_exp_trig.cpp
     src/integration/integration_domain.cpp
     src/integration/integration_param_affine.cpp
     src/integration/integration_param_quad.cpp

@@ -83,19 +83,14 @@ auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 // Finite parts families (Gate 4): poly * exp/sin/cos, poly * log/atan, powers of log, cyclic exp * trig.
 auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 
-// Real radical kernels (Gate 5): the narrow 8.1 lookup (asin / log / acos /
-// sqrt(1-x^2) shapes) matched on their exact tree form.
+// Real radical kernels (Gate 5)
 auto try_radical(const Expr& e, std::string_view var) -> TermOutcome;
-// The argument of an Apply("sqrt", single-arg) node, as a fresh tree.
 auto sqrt_arg(const Expr& e) -> std::optional<UExpr>;
-// The sqrt(x) variable change of section 8.2 (for 054/055), exact on x>0.
 auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
-// Parameterized affine families (Gate 6): a*x+b (and the 076/077 quadratic
-// constants) with symbolic x-independent coefficients a, b.
+// Parameterized affine & quad families (Gate 6)
 auto try_param_affine(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_param_quad(const Expr& e, std::string_view var) -> TermOutcome;
-// Domain-preserving reductions (Gate 7): justified trig cancellations and the
-// sign-sensitive sqrt(x^2)=|x| branch.
+// Domain-preserving reductions (Gate 7)
 auto try_domain(const Expr& e, std::string_view var) -> TermOutcome;
 
 // ── Trig ────────────────────────────────────────────────────────────────────
@@ -107,8 +102,10 @@ auto try_hyperbolic(const Expr& e, std::string_view var) -> TermOutcome;
 // ── Log Quadratic / Polynomial by parts ─────────────────────────────────────
 auto try_poly_log(const Expr& f, std::string_view var) -> TermOutcome;
 
-// ── Classical Reduction Formulas ───────────────────────────────────────────
+// ── Classical Reduction & Extended Products ────────────────────────────────
 auto try_reduction(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_trig_product(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_poly_exp_trig(const Expr& e, std::string_view var) -> TermOutcome;
 
 // ── Shared outcome and pattern matching helpers ────────────────────────────
 inline auto make_outcome(UExpr prim,

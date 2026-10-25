@@ -14,13 +14,9 @@
 #include <utility>
 #include <vector>
 
-namespace algebra {
-namespace detail {
-namespace integration {
+namespace algebra::detail::integration {
 
 using E = Expr;
-
-
 
 auto integrate_term_ext(const E& e, std::string_view var)
     -> TermOutcome {
@@ -50,6 +46,10 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (rd.fired) { o = std::move(rd); return o; }
     }
     {
+        auto tp = try_trig_product(e, var);
+        if (tp.fired) { o = std::move(tp); return o; }
+    }
+    {
         // Generalized derivative substitution: catches the complete expected
         // differential c * g' * K(g) for the reusable kernel table (composed
         // kernels included), which the single-shape quotient/product paths miss.
@@ -71,6 +71,10 @@ auto integrate_term_ext(const E& e, std::string_view var)
         // * log/atan (parts -> rational remainder), powers of log, cyclic exp*trig.
         auto ps = try_parts(e, var);
         if (ps.fired) { o = std::move(ps); return o; }
+    }
+    {
+        auto pet = try_poly_exp_trig(e, var);
+        if (pet.fired) { o = std::move(pet); return o; }
     }
     {
         // Real radical kernels (Gate 5): the narrow 8.1 lookup.
@@ -191,6 +195,4 @@ auto integrate_term_ext(const E& e, std::string_view var)
     return o;
 }
 
-} // namespace integration
-} // namespace detail
-} // namespace algebra
+} // namespace algebra::detail::integration
