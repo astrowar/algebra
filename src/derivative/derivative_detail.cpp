@@ -70,6 +70,22 @@ auto apply_outer_derivative(std::string_view name,
         auto c = E::apply("cosh", std::move(a));
         auto c2 = E::pow(std::move(c), E::number_int(2));
         outer_deriv = E::div(E::number_int(1), std::move(c2));
+    } else if (name == "asinh") {
+        auto u2 = E::pow(std::move(inner_copy), E::number_int(2));
+        auto one_plus_u2 = E::add(E::number_int(1), std::move(u2));
+        std::vector<UExpr> a;
+        a.push_back(std::move(one_plus_u2));
+        outer_deriv = E::div(E::number_int(1), E::apply("sqrt", std::move(a)));
+    } else if (name == "acosh") {
+        auto u2 = E::pow(std::move(inner_copy), E::number_int(2));
+        auto u2_minus_one = E::sub(std::move(u2), E::number_int(1));
+        std::vector<UExpr> a;
+        a.push_back(std::move(u2_minus_one));
+        outer_deriv = E::div(E::number_int(1), E::apply("sqrt", std::move(a)));
+    } else if (name == "atanh") {
+        auto u2 = E::pow(std::move(inner_copy), E::number_int(2));
+        auto one_minus_u2 = E::sub(E::number_int(1), std::move(u2));
+        outer_deriv = E::div(E::number_int(1), std::move(one_minus_u2));
     } else if (name == "abs") {
         std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));

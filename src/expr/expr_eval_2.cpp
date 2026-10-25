@@ -144,6 +144,15 @@ auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
                 if (n.name() == "sinh") return NV{std::sinh(x)};
                 if (n.name() == "cosh") return NV{std::cosh(x)};
                 if (n.name() == "tanh") return NV{std::tanh(x)};
+                if (n.name() == "asinh") return NV{std::asinh(x)};
+                if (n.name() == "acosh") {
+                    if (x < 1) return bad("evaluate: acosh out of domain (x >= 1)");
+                    return NV{std::acosh(x)};
+                }
+                if (n.name() == "atanh") {
+                    if (x <= -1 || x >= 1) return bad("evaluate: atanh out of domain (-1 < x < 1)");
+                    return NV{std::atanh(x)};
+                }
             }
             return bad("evaluate: unknown function '" + n.name() + "'"
                        + (a.is_real() ? "" : " (not exactly representable)"));

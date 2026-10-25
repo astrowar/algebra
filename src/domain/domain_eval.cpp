@@ -107,6 +107,9 @@ auto try_eval(const Expr& e, const Valuation& vals)
             if (e.name() == "tanh" && v == Rational{0}) return Rational{0};
             if (e.name() == "asin" && v == Rational{0}) return Rational{0};
             if (e.name() == "atan" && v == Rational{0}) return Rational{0};
+            if (e.name() == "asinh" && v == Rational{0}) return Rational{0};
+            if (e.name() == "acosh" && v == Rational{1}) return Rational{0};
+            if (e.name() == "atanh" && v == Rational{0}) return Rational{0};
             if (e.name() == "log" && v == Rational{1}) return Rational{0};
             return std::nullopt;
         }

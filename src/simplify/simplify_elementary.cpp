@@ -30,7 +30,7 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     // Exact values at 0.
     if (arg.is_zero()) {
         if (name == "sin" || name == "tan" || name == "sinh" || name == "tanh"
-            || name == "asin" || name == "atan")
+            || name == "asin" || name == "atan" || name == "asinh" || name == "atanh")
             return E::number_int(0);
         if (name == "cos" || name == "cosh" || name == "exp")
             return E::number_int(1);
@@ -38,7 +38,7 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     }
     // Exact values at ±1.
     if (arg.is_one()) {
-        if (name == "log")  return E::number_int(0);
+        if (name == "log" || name == "acosh") return E::number_int(0);
         if (name == "acos") return E::number_int(0);
         if (name == "asin") return half_pi();
     }
@@ -87,7 +87,8 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     }
     // Odd / even symmetry (SF-01..03 and hyperbolic analogues).
     if (arg.op == E::Op::Neg) {
-        if (name == "sin" || name == "tan" || name == "sinh" || name == "tanh")
+        if (name == "sin" || name == "tan" || name == "sinh" || name == "tanh"
+            || name == "asinh" || name == "atanh")
             return E::neg(apply1(name, arg.lhs->clone()));
         if (name == "cos" || name == "cosh")
             return apply1(name, arg.lhs->clone());
@@ -129,6 +130,7 @@ UExpr pythagorean_fold(UExpr node) {
             return structurally_equal(*ca, *cb);
         };
         std::optional<std::size_t> isin, icos;
+        int sgn = 1;
         for (std::size_t i = 0; i < terms.size() && !isin; ++i) {
             for (std::size_t j = i + 1; j < terms.size(); ++j) {
                 auto si = signed_pow_fn(*terms[i].expr, "sin");
@@ -136,17 +138,26 @@ UExpr pythagorean_fold(UExpr node) {
                 auto ci = signed_pow_fn(*terms[i].expr, "cos");
                 auto sj = signed_pow_fn(*terms[j].expr, "sin");
                 if (si && cj && si->sign == cj->sign && args_equal(si->u, cj->u)) {
-                    isin = i; icos = j; break;
+                    isin = i; icos = j; sgn = si->sign; break;
                 }
                 if (ci && sj && ci->sign == sj->sign && args_equal(ci->u, sj->u)) {
-                    isin = j; icos = i; break;
+                    isin = j; icos = i; sgn = ci->sign; break;
+                }
+                auto ch_i = signed_pow_fn(*terms[i].expr, "cosh");
+                auto sh_j = signed_pow_fn(*terms[j].expr, "sinh");
+                if (ch_i && sh_j && ch_i->sign == -sh_j->sign && args_equal(ch_i->u, sh_j->u)) {
+                    isin = i; icos = j; sgn = ch_i->sign; break;
+                }
+                auto sh_i = signed_pow_fn(*terms[i].expr, "sinh");
+                auto ch_j = signed_pow_fn(*terms[j].expr, "cosh");
+                if (sh_i && ch_j && ch_j->sign == -sh_i->sign && args_equal(sh_i->u, ch_j->u)) {
+                    isin = j; icos = i; sgn = ch_j->sign; break;
                 }
             }
         }
         if (!isin) return node;
 
-        // Rebuild: drop the pair, add sign·1, recombine.
-        const int sgn = signed_pow_fn(*terms[*isin].expr, "sin")->sign;
+        // Rebuild: drop the pair, add sgn·1, recombine.
         std::vector<UExpr> rest;
         rest.reserve(terms.size() - 1);
         for (std::size_t i = 0; i < terms.size(); ++i)
