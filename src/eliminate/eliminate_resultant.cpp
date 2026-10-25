@@ -196,8 +196,126 @@ auto sylvester_matrix(const std::vector<UExpr>& a,
 
 // Full permutation expansion: Σ sign(p) · ∏ m[i][p[i]]. No division —
 // exact over any integral domain of the entries.
+// Uses dense polynomial arithmetic (DensePoly) when entries are univariate
+// or numeric, and CoefficientMap when multivariate, preventing intermediate
+// AST expression swell from allocating hundreds of permutation trees.
 auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
     std::size_t n = m.size();
+    if (n == 0) return Expr::number_int(1);
+    if (n == 1) return m[0][0] ? m[0][0]->clone() : Expr::number_int(0);
+
+    // 1. Fast path: DensePoly (univariate or pure numeric)
+    std::set<std::string> vars;
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            if (m[i][j]) {
+                for (const auto& v : m[i][j]->free_variables())
+                    vars.insert(v);
+            }
+        }
+    }
+
+    if (vars.size() <= 1) {
+        std::string target_var = vars.empty() ? "" : *vars.begin();
+        bool all_dense = true;
+        std::vector<std::vector<detail::polynomial::DensePoly>> dm(
+            n, std::vector<detail::polynomial::DensePoly>(n));
+        for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+                if (!m[i][j] || m[i][j]->is_zero()) {
+                    dm[i][j] = detail::polynomial::DensePoly(target_var, Rational{0});
+                } else {
+                    auto dp = detail::polynomial::DensePoly::from_expr(*m[i][j], target_var);
+                    if (!dp) { all_dense = false; break; }
+                    dm[i][j] = std::move(*dp);
+                }
+            }
+            if (!all_dense) break;
+        }
+
+        if (all_dense) {
+            std::vector<std::size_t> p(n);
+            for (std::size_t i = 0; i < n; ++i) p[i] = i;
+            detail::polynomial::DensePoly sum(target_var, Rational{0});
+
+            auto sign_of = [&p]() {
+                std::int64_t s = 1;
+                for (std::size_t i = 0; i < p.size(); ++i)
+                    for (std::size_t j = 0; j < i; ++j)
+                        if (p[j] > p[i]) s = -s;
+                return s;
+            };
+
+            do {
+                detail::polynomial::DensePoly prod(target_var, Rational{1});
+                bool zero = false;
+                for (std::size_t i = 0; i < n; ++i) {
+                    if (dm[i][p[i]].is_zero()) { zero = true; break; }
+                    prod = prod * dm[i][p[i]];
+                }
+                if (zero || prod.is_zero()) continue;
+                if (sign_of() < 0) prod = -prod;
+                sum += prod;
+            } while (std::next_permutation(p.begin(), p.end()));
+
+            return sum.to_expr();
+        }
+    }
+
+    // 2. Medium path: Multivariate CoefficientMap
+    bool all_cm = true;
+    std::vector<std::vector<detail::polynomial::CoefficientMap>> cmm(
+        n, std::vector<detail::polynomial::CoefficientMap>(n));
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            if (!m[i][j] || m[i][j]->is_zero()) {
+                // empty map is 0
+            } else {
+                if (!detail::polynomial::try_to_polynomial(
+                        *m[i][j], cmm[i][j], PolyLimits::rational_tier())) {
+                    all_cm = false;
+                    break;
+                }
+            }
+        }
+        if (!all_cm) break;
+    }
+
+    if (all_cm) {
+        std::vector<std::size_t> p(n);
+        for (std::size_t i = 0; i < n; ++i) p[i] = i;
+        detail::polynomial::CoefficientMap sum;
+
+        auto sign_of = [&p]() {
+            std::int64_t s = 1;
+            for (std::size_t i = 0; i < p.size(); ++i)
+                for (std::size_t j = 0; j < i; ++j)
+                    if (p[j] > p[i]) s = -s;
+            return s;
+        };
+
+        do {
+            detail::polynomial::CoefficientMap prod;
+            prod[{}] = Rational{1};
+            bool zero = false;
+            for (std::size_t i = 0; i < n; ++i) {
+                if (cmm[i][p[i]].empty()) { zero = true; break; }
+                auto next = detail::polynomial::mul_map(prod, cmm[i][p[i]]);
+                if (!next || next->empty()) { zero = true; break; }
+                prod = std::move(*next);
+            }
+            if (zero || prod.empty()) continue;
+            if (sign_of() < 0) {
+                for (auto& [mon, c] : prod) c = -c;
+            }
+            auto next_sum = detail::polynomial::add_map(sum, prod);
+            if (next_sum) sum = std::move(*next_sum);
+        } while (std::next_permutation(p.begin(), p.end()));
+
+        return detail::polynomial::from_polynomial(sum);
+    }
+
+    // 3. Fallback: Raw AST permutation expansion (only for non-polynomial entries)
     std::vector<std::size_t> p(n);
     for (std::size_t i = 0; i < n; ++i) p[i] = i;
     UExpr sum = Expr::number_int(0);

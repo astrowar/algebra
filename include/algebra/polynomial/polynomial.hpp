@@ -36,5 +36,6 @@ namespace algebra::detail::polynomial {
     -> bool;
 }  // namespace algebra::detail::polynomial
 
+#include <algebra/polynomial/dense_poly.hpp>
 #include <algebra/polynomial/polynomial_from.hpp>
 #include <algebra/polynomial/polynomial_witness.hpp>

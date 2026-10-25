@@ -156,10 +156,26 @@ add_library(algebra STATIC
 target_include_directories(algebra PUBLIC include)
 target_compile_options(algebra PRIVATE ${ALGEBRA_WARNINGS})
 
+option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool" OFF)
+set(ALGEBRA_POOL_SIZE "${ALGEBRA_POOL_SIZE}" CACHE STRING "Pool size in bytes for ALGEBRA_POOL_ALLOC")
+if (NOT ALGEBRA_POOL_SIZE OR ALGEBRA_POOL_SIZE STREQUAL "")
+    set(ALGEBRA_POOL_SIZE 393216)
+endif()
+
+if (ALGEBRA_POOL_ALLOC)
+    target_compile_definitions(algebra PUBLIC ALGEBRA_POOL_ALLOC=1 ALGEBRA_POOL_SIZE=${ALGEBRA_POOL_SIZE})
+    target_sources(algebra PRIVATE src/memory/pool_alloc.cpp)
+endif()
+
 add_executable(algebra_demo src/main.cpp)
 target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_demo PRIVATE algebra)
+
+add_executable(algebra_cli tools/algebra_cli.cpp)
+target_include_directories(algebra_cli PRIVATE include)
+target_compile_options(algebra_cli PRIVATE ${ALGEBRA_WARNINGS})
+target_link_libraries(algebra_cli PRIVATE algebra)
 
 # The differential harness used for the R24/R25/R26 refactor: one source, two
 # libraries (the pre-refactor one built from a worktree, the current one). CI
