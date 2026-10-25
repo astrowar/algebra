@@ -1,35 +1,7 @@
 // ── Static pool allocator ─────────────────────────────────────────────────────
-// Serves every operator new/delete in the linked program from one fixed-size
-// static buffer, giving a device build a hard, bounded, known RAM footprint.
-//
-// Design (free-list allocator):
-//   * the arena is a single free block at startup;
-//   * the FREE LIST is kept sorted by block address; a free block's first two
-//     words are {size, next-free}, a used block's first two words are its size.
-//     Because the list is address-ordered, a freed block's physical neighbours
-//     (when free) are exactly its list predecessor and successor, so coalescing
-//     is two local adjacency checks — no cross-block size bookkeeping;
-//   * allocation is first-fit; a leftover that can hold another block is split
-//     off and re-listed;
-//   * every block is a multiple of the alignment unit and the arena is aligned,
-//     so every payload is aligned for std::max_align_t with no per-alloc
-//     padding arithmetic.
-//
-// Difference from a heap-backed reference: the arena is a fixed static array
-// sized by ALGEBRA_POOL_SIZE, so RAM is bounded by construction and there is no
-// growth path. A request no free block can satisfy fails cleanly (overflow →
-// null); in the no-exceptions device build a caller that exhausts the pool sees
-// null and degrades gracefully instead of corrupting memory.
-//
-// The library has two function-local `static` heap objects (the parser's
-// default variable-name set and the integration kernel table) that live for the
-// whole program. Because this is a reusing allocator (never a wipe-reset), those
-// blocks are simply kept; algebra_pool_reset() only re-baselines the statistics.
-//
-// Compiled into the library only when ALGEBRA_POOL_ALLOC is defined (CMake
-// option ALGEBRA_POOL_ALLOC). Default builds leave this file out and keep
-// glibc's malloc, so the ordinary desktop test suite is untouched.
-
+// Serves operator new/delete from one fixed-size static buffer (ALGEBRA_POOL_SIZE),
+// giving a device build a hard, bounded RAM footprint. Free list is address-sorted
+// with O(1) in-place splits and coalescing of physical neighbours.
 #include <algebra/memory/pool_alloc.hpp>
 
 #include <cstddef>
