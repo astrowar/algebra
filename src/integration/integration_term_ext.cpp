@@ -95,6 +95,10 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (rq.fired) { o = std::move(rq); return o; }
     }
     {
+        auto rs = try_radical_special(e, var);
+        if (rs.fired) { o = std::move(rs); return o; }
+    }
+    {
         auto ds = try_domain(e, var);
         if (ds.fired) { o = std::move(ds); return o; }
     }

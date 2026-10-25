@@ -97,6 +97,7 @@ add_library(algebra STATIC
     src/integration/integration_radical.cpp
     src/integration/integration_radical_affine.cpp
     src/integration/integration_radical_quad.cpp
+    src/integration/integration_radical_special.cpp
     src/integration/integrate.cpp
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp

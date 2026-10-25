@@ -76,8 +76,7 @@ auto try_quotient_sub(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_product_sub(const Expr& e, std::string_view var) -> TermOutcome;
 // Generalized derivative substitution: f ?= c * g' * K(g) for a kernel K.
 auto try_generalized_sub(const Expr& e, std::string_view var) -> TermOutcome;
-// Rational functions over Q(x): division + factorization + partial fractions +
-// the linear / quadratic primitive rules (Gate 3).
+// Rational functions over Q(x) (Gate 3)
 auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 
 // Finite parts families (Gate 4): poly * exp/sin/cos, poly * log/atan, powers of log, cyclic exp * trig.
@@ -89,6 +88,7 @@ auto sqrt_arg(const Expr& e) -> std::optional<UExpr>;
 auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical_affine(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical_quad(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_radical_special(const Expr& e, std::string_view var) -> TermOutcome;
 // Parameterized affine & quad families (Gate 6)
 auto try_param_affine(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_param_quad(const Expr& e, std::string_view var) -> TermOutcome;
