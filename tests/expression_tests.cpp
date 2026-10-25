@@ -45,6 +45,7 @@ auto run_formal() -> void;
 auto run_integration() -> void;
 auto run_integration_100() -> void;
 auto run_integration_table_coverage() -> void;
+auto run_integration_adversarial() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -86,5 +87,6 @@ int main() {
     run_integration();
     run_integration_100();
     run_integration_table_coverage();
+    run_integration_adversarial();
     return test::g_failures == 0 ? 0 : 1;
 }

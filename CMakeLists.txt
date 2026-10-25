@@ -235,6 +235,7 @@ add_executable(algebra_tests
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp
+    tests/integration_adversarial_tests.cpp
     )
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
