@@ -159,7 +159,7 @@ target_compile_options(algebra PRIVATE ${ALGEBRA_WARNINGS})
 option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool" OFF)
 set(ALGEBRA_POOL_SIZE "${ALGEBRA_POOL_SIZE}" CACHE STRING "Pool size in bytes for ALGEBRA_POOL_ALLOC")
 if (NOT ALGEBRA_POOL_SIZE OR ALGEBRA_POOL_SIZE STREQUAL "")
-    set(ALGEBRA_POOL_SIZE 393216)
+    set(ALGEBRA_POOL_SIZE 2097152)
 endif()
 
 if (ALGEBRA_POOL_ALLOC)
@@ -224,6 +224,7 @@ add_executable(algebra_tests
     tests/expression_formal_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
+    tests/integration_table_coverage_tests.cpp
     )
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
