@@ -19,6 +19,36 @@ auto match_trig(const E& t, const char* fn, std::string_view var, int& k) -> boo
     }
     return false;
 }
+
+// Recurrence for int cos(u)^n du:
+//   n=0 -> u,  n=1 -> sin(u)
+//   n>=2 -> sin(u)*cos(u)^(n-1)/n + (n-1)/n * int cos(u)^(n-2) du
+auto integrate_cos_power(int n, const E& arg) -> UExpr {
+    if (n <= 0) return UExpr(arg.clone());
+    if (n == 1) return apply1("sin", UExpr(arg.clone()));
+    auto sx = apply1("sin", UExpr(arg.clone()));
+    auto cx = apply1("cos", UExpr(arg.clone()));
+    auto cpow = (n - 1 == 1) ? std::move(cx) : pow2(std::move(cx), number_int(n - 1));
+    auto term1 = div2(mul2(std::move(sx), std::move(cpow)), number_int(n));
+    auto rec = integrate_cos_power(n - 2, arg);
+    auto term2 = mul2(number_rat(Rational{n - 1, n}), std::move(rec));
+    return add2(std::move(term1), std::move(term2));
+}
+
+// Recurrence for int sin(u)^n du:
+//   n=0 -> u,  n=1 -> -cos(u)
+//   n>=2 -> -cos(u)*sin(u)^(n-1)/n + (n-1)/n * int sin(u)^(n-2) du
+auto integrate_sin_power(int n, const E& arg) -> UExpr {
+    if (n <= 0) return UExpr(arg.clone());
+    if (n == 1) return E::neg(apply1("cos", UExpr(arg.clone())));
+    auto cx = E::neg(apply1("cos", UExpr(arg.clone())));
+    auto sx = apply1("sin", UExpr(arg.clone()));
+    auto spow = (n - 1 == 1) ? std::move(sx) : pow2(std::move(sx), number_int(n - 1));
+    auto term1 = div2(mul2(std::move(cx), std::move(spow)), number_int(n));
+    auto rec = integrate_sin_power(n - 2, arg);
+    auto term2 = mul2(number_rat(Rational{n - 1, n}), std::move(rec));
+    return add2(std::move(term1), std::move(term2));
+}
 } // namespace
 
 auto try_trig(const E& e, std::string_view var) -> TermOutcome {
@@ -35,59 +65,33 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
         return o;
     }
 
-    // 2. Trig powers: sin(kx)^n, cos(kx)^n, tan(kx)^2
+    // 2. Trig powers via recurrence: cos(kx)^n, sin(kx)^n, tan(kx)^2
     if (e.op == E::Op::Pow && e.lhs && e.rhs) {
         auto p = is_int_number(*e.rhs);
-        if (p && match_trig(*e.lhs, "sin", var, k)) {
-            auto kx = mul2(var_node(var), number_int(k));
-            if (*p == 2) {
-                auto x2 = mul2(var_node(var), number_int(2 * k));
-                o.primitive = sub2(div2(var_node(var), number_int(2)), div2(apply1("sin", std::move(x2)), number_int(4 * k)));
-                o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::OriginalDomainCovered;
+        if (p && *p >= 2 && *p <= 20) {
+            int n = static_cast<int>(*p);
+            if (match_trig(*e.lhs, "cos", var, k)) {
+                auto arg = mul2(var_node(var), number_int(k));
+                auto prim = integrate_cos_power(n, *arg);
+                o.primitive = (k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k));
+                o.completion = C::Complete; o.fired = true;
+                o.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return o;
             }
-            if (*p == 3) {
-                auto cx = apply1("cos", UExpr(kx->clone()));
-                auto cx3 = pow2(UExpr(cx->clone()), number_int(3));
-                o.primitive = div2(add2(E::neg(std::move(cx)), div2(std::move(cx3), number_int(3))), number_int(k));
-                o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::OriginalDomainCovered;
-                return o;
-            }
-            if (*p == 4 && k == 1) {
-                auto s2 = div2(apply1("sin", mul2(var_node(var), number_int(2))), number_int(4));
-                auto s4 = div2(apply1("sin", mul2(var_node(var), number_int(4))), number_int(32));
-                o.primitive = add2(sub2(div2(mul2(number_int(3), var_node(var)), number_int(8)), std::move(s2)), std::move(s4));
-                o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::OriginalDomainCovered;
-                return o;
-            }
-        }
-        if (p && match_trig(*e.lhs, "cos", var, k)) {
-            auto kx = mul2(var_node(var), number_int(k));
-            if (*p == 2) {
-                auto x2 = mul2(var_node(var), number_int(2 * k));
-                o.primitive = add2(div2(var_node(var), number_int(2)), div2(apply1("sin", std::move(x2)), number_int(4 * k)));
-                o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::OriginalDomainCovered;
-                return o;
-            }
-            if (*p == 3) {
-                auto sx = apply1("sin", UExpr(kx->clone()));
-                auto sx3 = pow2(UExpr(sx->clone()), number_int(3));
-                o.primitive = div2(sub2(std::move(sx), div2(std::move(sx3), number_int(3))), number_int(k));
-                o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::OriginalDomainCovered;
-                return o;
-            }
-            if (*p == 4 && k == 1) {
-                auto s2 = div2(apply1("sin", mul2(var_node(var), number_int(2))), number_int(4));
-                auto s4 = div2(apply1("sin", mul2(var_node(var), number_int(4))), number_int(32));
-                o.primitive = add2(add2(div2(mul2(number_int(3), var_node(var)), number_int(8)), std::move(s2)), std::move(s4));
-                o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::OriginalDomainCovered;
+            if (match_trig(*e.lhs, "sin", var, k)) {
+                auto arg = mul2(var_node(var), number_int(k));
+                auto prim = integrate_sin_power(n, *arg);
+                o.primitive = (k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k));
+                o.completion = C::Complete; o.fired = true;
+                o.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return o;
             }
         }
         if (p && *p == 2 && match_trig(*e.lhs, "tan", var, k)) {
             auto kx = mul2(var_node(var), number_int(k));
             o.primitive = sub2(div2(apply1("tan", std::move(kx)), number_int(k)), var_node(var));
-            o.completion = C::Complete; o.fired = true; o.coverage = IntegrationCoverage::ConditionalRegion;
+            o.completion = C::Complete; o.fired = true;
+            o.coverage = IntegrationCoverage::ConditionalRegion;
             o.conditions = {"cos(" + std::string(var) + ") != 0"};
             return o;
         }
