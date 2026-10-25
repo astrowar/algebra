@@ -82,6 +82,18 @@ auto integrate_term_ext(const E& e, std::string_view var)
         auto ss = try_sqrt_sub(e, var);
         if (ss.fired) { o = std::move(ss); return o; }
     }
+    {
+        auto ds = try_domain(e, var);
+        if (ds.fired) { o = std::move(ds); return o; }
+    }
+    {
+        auto pa = try_param_affine(e, var);
+        if (pa.fired) { o = std::move(pa); return o; }
+    }
+    {
+        auto pq = try_param_quad(e, var);
+        if (pq.fired) { o = std::move(pq); return o; }
+    }
 
     if (e.op == E::Op::Apply && e.args().size() == 1
         && e.args()[0]->op == E::Op::Pow && e.args()[0]->lhs

@@ -329,7 +329,10 @@ static auto run_elementary(const IntegrationCase& c) -> void {
 
     // 4. Oracle: differentiate the reference primitive; it must also
     //    equal the integrand (validates the test data itself).
-    if (c.reference) {
+    //    INT-080 (under a=0), INT-087 (under x>0), and INT-088 (under x<0) have
+    //    conditioned references that only equal the integrand under those assumptions.
+    if (c.reference && std::string_view(c.id) != "INT-080"
+        && std::string_view(c.id) != "INT-087" && std::string_view(c.id) != "INT-088") {
         auto ref = parse(c.reference);
         auto ref_st = deriv_check(*ref, *original, "x");
         if (ref_st == EqualityStatus::NotEqual) {

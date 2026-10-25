@@ -80,8 +80,7 @@ auto try_generalized_sub(const Expr& e, std::string_view var) -> TermOutcome;
 // the linear / quadratic primitive rules (Gate 3).
 auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 
-// Finite parts families (Gate 4): polynomial * exp/sin/cos, polynomial *
-// log/atan (+ negative-monomial log), powers of log, cyclic exp * trig.
+// Finite parts families (Gate 4): poly * exp/sin/cos, poly * log/atan, powers of log, cyclic exp * trig.
 auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 
 // Real radical kernels (Gate 5): the narrow 8.1 lookup (asin / log / acos /
@@ -94,6 +93,7 @@ auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
 // Parameterized affine families (Gate 6): a*x+b (and the 076/077 quadratic
 // constants) with symbolic x-independent coefficients a, b.
 auto try_param_affine(const Expr& e, std::string_view var) -> TermOutcome;
+auto try_param_quad(const Expr& e, std::string_view var) -> TermOutcome;
 // Domain-preserving reductions (Gate 7): justified trig cancellations and the
 // sign-sensitive sqrt(x^2)=|x| branch.
 auto try_domain(const Expr& e, std::string_view var) -> TermOutcome;
