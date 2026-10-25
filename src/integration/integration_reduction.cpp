@@ -15,18 +15,6 @@ namespace algebra::detail::integration {
 using E = Expr;
 
 namespace {
-
-auto match_trig_fn(const E& t, const char* fn, std::string_view var, int& k) -> bool {
-    if (t.op != E::Op::Apply || t.name() != fn || t.args().size() != 1) return false;
-    auto& a = *t.args()[0];
-    if (a.is_var(var)) { k = 1; return true; }
-    if (a.op == E::Op::Mul && a.lhs && a.rhs) {
-        if (a.rhs->is_var(var)) { if (auto kn = is_int_number(*a.lhs)) { k = *kn; return k > 0; } }
-        if (a.lhs->is_var(var)) { if (auto kn = is_int_number(*a.rhs)) { k = *kn; return k > 0; } }
-    }
-    return false;
-}
-
 // T_n = tan^(n-1)(u)/(n-1) - T_{n-2}
 auto integrate_tan_power(int n, const E& arg) -> UExpr {
     if (n <= 0) return UExpr(arg.clone());
@@ -90,25 +78,20 @@ auto integrate_log_power(int n, const E& x_node) -> UExpr {
     auto term2 = mul2(number_int(n), std::move(rec));
     return sub2(std::move(term1), std::move(term2));
 }
-
 } // namespace
 
 auto try_reduction(const E& e, std::string_view var) -> TermOutcome {
-    using C = IntegrationCompletion;
-    TermOutcome o;
     int k = 0;
 
     // 1. tan(kx)^n for n >= 3
-    if (e.op == E::Op::Pow && e.lhs && e.rhs && match_trig_fn(*e.lhs, "tan", var, k)) {
+    if (e.op == E::Op::Pow && e.lhs && e.rhs && match_scaled_fn(*e.lhs, "tan", var, k)) {
         if (auto p = is_int_number(*e.rhs)) {
             if (*p >= 3 && *p <= 10) {
                 auto arg = mul2(var_node(var), number_int(k));
                 auto prim = integrate_tan_power(static_cast<int>(*p), *arg);
-                o.primitive = (k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k));
-                o.completion = C::Complete; o.fired = true;
-                o.coverage = IntegrationCoverage::ConditionalRegion;
-                o.conditions = {"cos(" + std::string(var) + ") != 0"};
-                return o;
+                return make_outcome((k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k)),
+                                    IntegrationCoverage::ConditionalRegion,
+                                    {"cos(" + std::string(var) + ") != 0"});
             }
         }
     }
@@ -119,23 +102,19 @@ auto try_reduction(const E& e, std::string_view var) -> TermOutcome {
             if (auto p = is_int_number(*e.rhs->rhs)) {
                 if (*p >= 3 && *p <= 10) {
                     int n = static_cast<int>(*p);
-                    if (match_trig_fn(*e.rhs->lhs, "cos", var, k)) {
+                    if (match_scaled_fn(*e.rhs->lhs, "cos", var, k)) {
                         auto arg = mul2(var_node(var), number_int(k));
                         auto prim = integrate_sec_power(n, *arg);
-                        o.primitive = (k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k));
-                        o.completion = C::Complete; o.fired = true;
-                        o.coverage = IntegrationCoverage::ConditionalRegion;
-                        o.conditions = {"cos(" + std::string(var) + ") != 0"};
-                        return o;
+                        return make_outcome((k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k)),
+                                            IntegrationCoverage::ConditionalRegion,
+                                            {"cos(" + std::string(var) + ") != 0"});
                     }
-                    if (match_trig_fn(*e.rhs->lhs, "sin", var, k)) {
+                    if (match_scaled_fn(*e.rhs->lhs, "sin", var, k)) {
                         auto arg = mul2(var_node(var), number_int(k));
                         auto prim = integrate_csc_power(n, *arg);
-                        o.primitive = (k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k));
-                        o.completion = C::Complete; o.fired = true;
-                        o.coverage = IntegrationCoverage::ConditionalRegion;
-                        o.conditions = {"sin(" + std::string(var) + ") != 0"};
-                        return o;
+                        return make_outcome((k == 1) ? std::move(prim) : div2(std::move(prim), number_int(k)),
+                                            IntegrationCoverage::ConditionalRegion,
+                                            {"sin(" + std::string(var) + ") != 0"});
                     }
                 }
             }
@@ -148,23 +127,19 @@ auto try_reduction(const E& e, std::string_view var) -> TermOutcome {
             if (*p >= 2 && *p <= 10) {
                 int n = static_cast<int>(*p);
                 int k1 = 0, k2 = 0;
-                if (match_trig_fn(*e.lhs, "sin", var, k1) && match_trig_fn(*e.rhs->lhs, "cos", var, k2) && k1 == k2) {
+                if (match_scaled_fn(*e.lhs, "sin", var, k1) && match_scaled_fn(*e.rhs->lhs, "cos", var, k2) && k1 == k2) {
                     auto cu = apply1("cos", mul2(var_node(var), number_int(k1)));
                     auto cpow = (n - 1 == 1) ? std::move(cu) : pow2(std::move(cu), number_int(n - 1));
-                    o.primitive = div2(number_int(1), mul2(number_int(k1 * (n - 1)), std::move(cpow)));
-                    o.completion = C::Complete; o.fired = true;
-                    o.coverage = IntegrationCoverage::ConditionalRegion;
-                    o.conditions = {"cos(" + std::string(var) + ") != 0"};
-                    return o;
+                    auto prim = div2(number_int(1), mul2(number_int(k1 * (n - 1)), std::move(cpow)));
+                    return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                        {"cos(" + std::string(var) + ") != 0"});
                 }
-                if (match_trig_fn(*e.lhs, "cos", var, k1) && match_trig_fn(*e.rhs->lhs, "sin", var, k2) && k1 == k2) {
+                if (match_scaled_fn(*e.lhs, "cos", var, k1) && match_scaled_fn(*e.rhs->lhs, "sin", var, k2) && k1 == k2) {
                     auto su = apply1("sin", mul2(var_node(var), number_int(k1)));
                     auto spow = (n - 1 == 1) ? std::move(su) : pow2(std::move(su), number_int(n - 1));
-                    o.primitive = div2(number_int(-1), mul2(number_int(k1 * (n - 1)), std::move(spow)));
-                    o.completion = C::Complete; o.fired = true;
-                    o.coverage = IntegrationCoverage::ConditionalRegion;
-                    o.conditions = {"sin(" + std::string(var) + ") != 0"};
-                    return o;
+                    auto prim = div2(number_int(-1), mul2(number_int(k1 * (n - 1)), std::move(spow)));
+                    return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                        {"sin(" + std::string(var) + ") != 0"});
                 }
             }
         }
@@ -175,16 +150,14 @@ auto try_reduction(const E& e, std::string_view var) -> TermOutcome {
         && e.lhs->args().size() == 1 && e.lhs->args()[0]->is_var(var)) {
         if (auto p = is_int_number(*e.rhs)) {
             if (*p >= 3 && *p <= 10) {
-                o.primitive = integrate_log_power(static_cast<int>(*p), *e.lhs->args()[0]);
-                o.completion = C::Complete; o.fired = true;
-                o.coverage = IntegrationCoverage::ConditionalRegion;
-                o.conditions = {std::string(var) + " > 0"};
-                return o;
+                auto prim = integrate_log_power(static_cast<int>(*p), *e.lhs->args()[0]);
+                return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                    {std::string(var) + " > 0"});
             }
         }
     }
 
-    return o;
+    return TermOutcome{};
 }
 
 } // namespace algebra::detail::integration

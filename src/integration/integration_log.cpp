@@ -79,13 +79,10 @@ auto try_poly_log(const E& f, std::string_view var) -> TermOutcome {
     if (!rs.fired || rs.completion != C::Complete || !rs.primitive) return o;
 
     auto uv = mul2(std::move(v_clone), UExpr(log_node->clone()));
-    o.primitive = sub2(std::move(uv), std::move(rs.primitive));
-    o.completion = C::Complete; o.fired = true;
-    o.coverage = IntegrationCoverage::ConditionalRegion;
-    o.conditions.push_back(Q->print() + " > 0");
-    for (auto& c : rs.conditions) o.conditions.push_back(std::move(c));
-
-    return o;
+    auto prim = sub2(std::move(uv), std::move(rs.primitive));
+    std::vector<std::string> conds = {Q->print() + " > 0"};
+    for (auto& c : rs.conditions) conds.push_back(std::move(c));
+    return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion, std::move(conds));
 }
 
 } // namespace algebra::detail::integration

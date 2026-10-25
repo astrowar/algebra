@@ -110,6 +110,35 @@ auto try_poly_log(const Expr& f, std::string_view var) -> TermOutcome;
 // ── Classical Reduction Formulas ───────────────────────────────────────────
 auto try_reduction(const Expr& e, std::string_view var) -> TermOutcome;
 
+// ── Shared outcome and pattern matching helpers ────────────────────────────
+inline auto make_outcome(UExpr prim,
+                         IntegrationCoverage cov = IntegrationCoverage::OriginalDomainCovered,
+                         std::vector<std::string> conds = {}) -> TermOutcome {
+    TermOutcome r;
+    r.primitive = std::move(prim);
+    r.completion = IntegrationCompletion::Complete;
+    r.fired = true;
+    r.coverage = cov;
+    r.conditions = std::move(conds);
+    return r;
+}
+
+inline auto match_scaled_fn(const Expr& t, std::string_view fn,
+                            std::string_view var, int& k) -> bool {
+    if (t.op != Expr::Op::Apply || t.name() != fn || t.args().size() != 1) return false;
+    const auto& a = *t.args()[0];
+    if (a.is_var(var)) { k = 1; return true; }
+    if (a.op == Expr::Op::Mul && a.lhs && a.rhs) {
+        if (a.rhs->is_var(var) && a.lhs->op == Expr::Op::Number) {
+            if (auto kn = a.lhs->num().as_int()) { k = static_cast<int>(*kn); return k > 0; }
+        }
+        if (a.lhs->is_var(var) && a.rhs->op == Expr::Op::Number) {
+            if (auto kn = a.rhs->num().as_int()) { k = static_cast<int>(*kn); return k > 0; }
+        }
+    }
+    return false;
+}
+
 // ── Driver helpers (inline: small, single-use) ─────────────────────────────
 inline auto as_cvar_pow(const Expr& e, std::string_view var,
                          Rational& c, std::int64_t& n) -> bool {
