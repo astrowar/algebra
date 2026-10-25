@@ -46,6 +46,10 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (hs.fired) { o = std::move(hs); return o; }
     }
     {
+        auto rd = try_reduction(e, var);
+        if (rd.fired) { o = std::move(rd); return o; }
+    }
+    {
         // Generalized derivative substitution: catches the complete expected
         // differential c * g' * K(g) for the reusable kernel table (composed
         // kernels included), which the single-shape quotient/product paths miss.

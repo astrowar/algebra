@@ -82,6 +82,7 @@ add_library(algebra STATIC
     src/integration/integration_trig.cpp
     src/integration/integration_hyperbolic.cpp
     src/integration/integration_log.cpp
+    src/integration/integration_reduction.cpp
     src/integration/integration_term.cpp
     src/integration/integration_term_ext.cpp
     src/integration/integration_subst.cpp
