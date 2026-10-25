@@ -42,6 +42,10 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (ts.fired) { o = std::move(ts); return o; }
     }
     {
+        auto hs = try_hyperbolic(e, var);
+        if (hs.fired) { o = std::move(hs); return o; }
+    }
+    {
         // Generalized derivative substitution: catches the complete expected
         // differential c * g' * K(g) for the reusable kernel table (composed
         // kernels included), which the single-shape quotient/product paths miss.

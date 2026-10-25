@@ -80,6 +80,7 @@ add_library(algebra STATIC
     src/integration/integration_quotient.cpp
     src/integration/integration_product.cpp
     src/integration/integration_trig.cpp
+    src/integration/integration_hyperbolic.cpp
     src/integration/integration_term.cpp
     src/integration/integration_term_ext.cpp
     src/integration/integration_subst.cpp
