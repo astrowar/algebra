@@ -154,14 +154,22 @@ auto try_radical_quad(const E& f, std::string_view var) -> TermOutcome {
         }
     }
 
-    // 4. x^2 / sqrt(Q) (TBL-036)
+    // 4. x^2 / sqrt(Q) (TBL-036) and x^3 / sqrt(Q) (IX-058)
     if (f.op == E::Op::Div && f.lhs && f.rhs && f.lhs->op == E::Op::Pow && f.lhs->lhs && f.lhs->rhs
-        && f.lhs->lhs->is_var(var) && is_int_number(*f.lhs->rhs) == 2 && f.rhs->op == E::Op::Apply && f.rhs->name() == "sqrt" && f.rhs->args().size() == 1) {
-        if (match_quadratic(*f.rhs->args()[0], var, A, B, C)) {
-            if (auto J = build_kernel_J(A, B, C, var, *f.rhs->args()[0])) {
-                auto t1 = div2(mul2(var_node(var), apply1("sqrt", UExpr(f.rhs->args()[0]->clone()))), number_int(2));
-                auto t2 = mul2(number_rat(C / Rational{2}), std::move(*J));
-                return make_outcome(sub2(std::move(t1), std::move(t2)));
+        && f.lhs->lhs->is_var(var) && f.rhs->op == E::Op::Apply && f.rhs->name() == "sqrt" && f.rhs->args().size() == 1) {
+        if (auto p = is_int_number(*f.lhs->rhs)) {
+            if (*p == 2 && match_quadratic(*f.rhs->args()[0], var, A, B, C)) {
+                if (auto J = build_kernel_J(A, B, C, var, *f.rhs->args()[0])) {
+                    auto t1 = div2(mul2(var_node(var), apply1("sqrt", UExpr(f.rhs->args()[0]->clone()))), number_int(2));
+                    auto t2 = mul2(number_rat(C / Rational{2}), std::move(*J));
+                    return make_outcome(sub2(std::move(t1), std::move(t2)));
+                }
+            }
+            if (*p == 3 && match_quadratic(*f.rhs->args()[0], var, A, B, C) && A == Rational{1} && B == Rational{0}) {
+                auto rad = apply1("sqrt", UExpr(f.rhs->args()[0]->clone()));
+                auto cube = div2(mul2(UExpr(f.rhs->args()[0]->clone()), apply1("sqrt", UExpr(f.rhs->args()[0]->clone()))), number_int(3));
+                auto t2 = (C == Rational{1}) ? std::move(rad) : mul2(number_rat(C), std::move(rad));
+                return make_outcome(sub2(std::move(cube), std::move(t2)));
             }
         }
     }

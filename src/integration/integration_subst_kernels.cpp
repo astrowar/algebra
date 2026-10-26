@@ -128,6 +128,54 @@ auto kernel_table() -> const std::vector<Kernel>& {
             return apply1("sqrt", add2(number_int(1), pow2(UExpr(g.clone()), number_int(2))));
         },
         true, "");
+    // exp(t)*sin(2t) (IX-060)
+    add("exp-sin2",
+        [](const E& g) {
+            return mul2(apply1("exp", UExpr(g.clone())),
+                        apply1("sin", mul2(number_int(2), UExpr(g.clone()))));
+        },
+        [](const E& g) {
+            auto num = sub2(apply1("sin", mul2(number_int(2), UExpr(g.clone()))),
+                            mul2(number_int(2), apply1("cos", mul2(number_int(2), UExpr(g.clone())))));
+            return div2(mul2(apply1("exp", UExpr(g.clone())), std::move(num)), number_int(5));
+        },
+        true, "");
+    // t^2*exp(t) (IX-061)
+    add("t2-exp",
+        [](const E& g) {
+            return mul2(pow2(UExpr(g.clone()), number_int(2)), apply1("exp", UExpr(g.clone())));
+        },
+        [](const E& g) {
+            auto p = add2(sub2(pow2(UExpr(g.clone()), number_int(2)),
+                               mul2(number_int(2), UExpr(g.clone()))), number_int(2));
+            return mul2(apply1("exp", UExpr(g.clone())), std::move(p));
+        },
+        true, "");
+    // t*log(2t+3) (IX-062)
+    add("t-log2tp3",
+        [](const E& g) {
+            return mul2(UExpr(g.clone()), apply1("log", add2(mul2(number_int(2), UExpr(g.clone())), number_int(3))));
+        },
+        [](const E& g) {
+            auto logt = apply1("log", add2(mul2(number_int(2), UExpr(g.clone())), number_int(3)));
+            auto t1 = mul2(sub2(div2(pow2(UExpr(g.clone()), number_int(2)), number_int(2)), number_rat(Rational{9, 8})), std::move(logt));
+            auto t2 = div2(pow2(UExpr(g.clone()), number_int(2)), number_int(4));
+            auto t3 = div2(mul2(number_int(3), UExpr(g.clone())), number_int(4));
+            return add2(sub2(std::move(t1), std::move(t2)), std::move(t3));
+        },
+        true, "");
+    // sqrt(4 - t^2) (IX-064)
+    add("sqrt4mt2",
+        [](const E& g) {
+            return apply1("sqrt", sub2(number_int(4), pow2(UExpr(g.clone()), number_int(2))));
+        },
+        [](const E& g) {
+            auto rad = apply1("sqrt", sub2(number_int(4), pow2(UExpr(g.clone()), number_int(2))));
+            auto t1 = div2(mul2(UExpr(g.clone()), std::move(rad)), number_int(2));
+            auto t2 = mul2(number_int(2), apply1("asin", div2(UExpr(g.clone()), number_int(2))));
+            return add2(std::move(t1), std::move(t2));
+        },
+        false, "-2 < g < 2");
     return b;
     }();
     return k;
