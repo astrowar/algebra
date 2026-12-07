@@ -198,6 +198,36 @@ static auto in_suite() -> void {
       (void)r;
       test::check("IN-45 integrand intact after integrate",
                   structurally_equal(*p, *before), p->print()); }
+
+    // ── IN-46: unregistered kernels must not crash the substitution rules ────
+    // derivative() returns nullptr for unknown functions (sec/csc/…); the
+    // substitution matchers dereferenced it unchecked and segfaulted on
+    // integrate("sec(x)*tan(x)"). The honest outcome is Unevaluated with a
+    // reason — never a fault, never a fabricated primitive.
+    {
+      bool crashed = false;
+      IntegrationResult r;
+      try {
+        r = integ("sec(x)*tan(x)", "x");
+      } catch (...) { crashed = true; }
+      test::check("IN-46 sec(x)*tan(x) -> honest outcome, no fault",
+                  !crashed &&
+                  r.completion == IntegrationCompletion::Unevaluated &&
+                  !r.primitive && !r.diagnostic.empty(),
+                  crashed ? "threw" : r.diagnostic);
+    }
+    { auto r = integ("csc(x)", "x");     // same family, single kernel
+      test::check("IN-46b csc(x) -> Unevaluated, no fault",
+                  r.completion == IntegrationCompletion::Unevaluated &&
+                  !r.primitive, r.diagnostic); }
+    { auto r = integ("x*sec(x)", "x");   // product shape with unknown kernel
+      test::check("IN-46c x*sec(x) -> Unevaluated, no fault",
+                  r.completion == IntegrationCompletion::Unevaluated &&
+                  !r.primitive, r.diagnostic); }
+    { auto r = integ("1/sec(x)", "x");   // quotient shape with unknown kernel
+      test::check("IN-46d 1/sec(x) -> Unevaluated, no fault",
+                  r.completion == IntegrationCompletion::Unevaluated &&
+                  !r.primitive, r.diagnostic); }
 }
 
 auto run_integration() -> void { in_suite(); }

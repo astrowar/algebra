@@ -25,6 +25,7 @@ auto validate(const E& primitive, const E& integrand,
               std::string_view var, IntegrationValidation start)
     -> IntegrationValidation {
     auto df = algebra::derivative(UExpr(primitive.clone()), var);
+    if (!df) return start;   // derivative refused (unknown kernel): never refute
     auto sd = algebra::simplify(std::move(df));
     auto si = algebra::simplify(UExpr(integrand.clone()));
     EqualityOptions opts;

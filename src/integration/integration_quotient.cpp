@@ -32,6 +32,7 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
     const E& B = *e.rhs;
     auto try_candidate = [&](const E& g) -> std::optional<TermOutcome> {
         auto dg = algebra::derivative(UExpr(g.clone()), var);
+        if (!dg) return std::nullopt;   // unknown kernel: skip (IN-46)
         auto c = exact_proportional(A, *dg, PolyLimits::defaults());
         if (!c || *c == Rational{0}) return std::nullopt;
         auto mk = [&](UExpr&& core) -> TermOutcome {
