@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <limits>
+#include <numeric>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -16,11 +18,14 @@
 namespace algebra::detail::solve {
 
 auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
-    // Symbolic coefficients → not supported for degree ≥ 3.
+    // Symbolic coefficients → no parametric formula for degree ≥ 3. Report a
+    // Partial with an explicit reason (TODO_CAPACIDAD.md §2: never a silent
+    // Unknown).
     if (!all_numeric(coeffs)) {
         SolveResult r;
-        r.status = SolveStatus::Unknown;
-        r.method = "symbolic coefficients not supported for degree >= 3";
+        r.status = SolveStatus::Partial;
+        r.method = "symbolic coefficients: no parametric formula for degree >= 3 "
+                   "(rational-root search requires numeric coefficients)";
         return r;
     }
 
@@ -29,18 +34,88 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     for (const auto& c : coeffs)
         numeric_coeffs.push_back(c->num());
 
-    // Reduce to int64 coefficients.
+    const std::size_t degree = numeric_coeffs.size() - 1;
+
+    // Closed-form dispatch by coefficient count (shared by the exact and
+    // real paths): 4 coefficients = cubic, 5 = quartic.
+    auto closed_form = [&](std::vector<std::int64_t> ci) -> SolveResult {
+        if (ci.size() == 4) {
+            return solve_cubic_numeric(NumValue{ci[3]}, NumValue{ci[2]},
+                                       NumValue{ci[1]}, NumValue{ci[0]});
+        }
+        if (ci.size() == 5) {
+            return solve_quartic_numeric(NumValue{ci[4]}, NumValue{ci[3]},
+                                         NumValue{ci[2]}, NumValue{ci[1]},
+                                         NumValue{ci[0]});
+        }
+        SolveResult r;
+        r.status = SolveStatus::Partial;
+        std::ostringstream os;
+        os << "no rational roots (+" << ci.size() - 1 << " remaining degree)";
+        r.method = os.str();
+        return r;
+    };
+
+    // Real (floating) coefficients: the rational-root theorem does not apply;
+    // go straight to Cardano/Ferrari.
+    bool any_real = false;
+    for (const auto& c : numeric_coeffs)
+        any_real = any_real || c.is_real();
+    if (any_real) {
+        if (degree == 3)
+            return solve_cubic_numeric(numeric_coeffs[3], numeric_coeffs[2],
+                                       numeric_coeffs[1], numeric_coeffs[0]);
+        if (degree == 4)
+            return solve_quartic_numeric(numeric_coeffs[4], numeric_coeffs[3],
+                                         numeric_coeffs[2], numeric_coeffs[1],
+                                         numeric_coeffs[0]);
+        SolveResult r;
+        r.status = SolveStatus::Partial;
+        std::ostringstream os;
+        os << "real coefficients: degree " << degree
+           << " beyond Cardano/Ferrari";
+        r.method = os.str();
+        return r;
+    }
+
+    // Exact path: scale rational coefficients to int64 (LCM of denominators),
+    // guarded against overflow.
     std::vector<std::int64_t> ci;
-    ci.reserve(numeric_coeffs.size());
-    for (auto& c : numeric_coeffs) {
-        auto v = c.as_int();
-        if (!v) {
+    {
+        std::int64_t lcm = 1;
+        for (const auto& c : numeric_coeffs) {
+            if (!c.ok()) {
+                SolveResult r;
+                r.status = SolveStatus::Unknown;
+                r.method = "coefficient overflow";
+                return r;
+            }
+            if (c.is_rational()) {
+                auto d = c.to_rational().denominator();
+                std::int64_t g = std::gcd(lcm, d);
+                lcm = lcm / g * d;
+            }
+        }
+        // Overflow guard: numerator * lcm must fit int64 (128-bit check).
+        bool fits = true;
+        ci.reserve(numeric_coeffs.size());
+        for (const auto& c : numeric_coeffs) {
+            auto rat = c.to_rational();
+            auto prod = static_cast<__int128>(rat.numerator()) * lcm;
+            auto scaled = prod / rat.denominator();
+            if (scaled > std::numeric_limits<std::int64_t>::max()
+                || scaled < std::numeric_limits<std::int64_t>::min()) {
+                fits = false;
+                break;
+            }
+            ci.push_back(static_cast<std::int64_t>(scaled));
+        }
+        if (!fits || lcm <= 0) {
             SolveResult r;
             r.status = SolveStatus::Unknown;
-            r.method = "no rational roots";
+            r.method = "coefficient overflow (cannot scale to int64)";
             return r;
         }
-        ci.push_back(*v);
     }
 
     auto eval = [](const std::vector<std::int64_t>& c, std::int64_t x) -> std::int64_t {
@@ -109,14 +184,19 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         ++attempts;
     }
 
-    if (roots.empty()) {
-        SolveResult r;
-        r.status = SolveStatus::Unknown;
-        r.method = "no rational roots";
-        return r;
-    }
-
     SolveResult r;
+    // Repeated rational roots arrive once per extraction (e.g. (x-1)^3 finds
+    // "1" three times): keep the first occurrence only.
+    {
+        std::vector<std::string> seen;
+        std::vector<std::string> uniq;
+        for (auto& s : roots)
+            if (std::find(seen.begin(), seen.end(), s) == seen.end()) {
+                seen.push_back(s);
+                uniq.push_back(std::move(s));
+            }
+        roots = std::move(uniq);
+    }
     for (auto& s : roots) {
         auto e = parse(s);
         r.expr_roots.push_back(std::move(e));
@@ -128,7 +208,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         ci.pop_back();
 
     // Quadratic remainder → exact quadratic solver (rational, irrational or
-    // no real roots): completes the solve without a general cubic solver.
+    // no real roots): completes the solve.
     if (ci.size() == 3) {
         auto qres = solve_quadratic_numeric(NumValue{ci[2]},
                                              NumValue{ci[1]},
@@ -139,14 +219,43 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                  std::make_move_iterator(qres.expr_roots.begin()),
                                  std::make_move_iterator(qres.expr_roots.end()));
             r.status = SolveStatus::Finite;
-            r.method = "rational_root (+quadratic factor)";
+            r.method = roots.empty() ? qres.method
+                                     : "rational_root (+quadratic factor)";
             return r;
         }
         if (qres.status == SolveStatus::None) {
             // The quadratic factor has no real roots: every real root was
             // already found by the rational-root search.
             r.status = SolveStatus::Finite;
-            r.method = "rational_root (+quadratic factor: no real roots)";
+            r.method = roots.empty()
+                ? qres.method
+                : "rational_root (+quadratic factor: no real roots)";
+            return r;
+        }
+    }
+
+    // Cubic / quartic remainder → Cardano / Ferrari (TODO_CAPACIDAD.md §2).
+    if (ci.size() == 4 || ci.size() == 5) {
+        auto cres = closed_form(ci);
+        if (cres.status == SolveStatus::Finite) {
+            r.roots.insert(r.roots.end(), cres.roots.begin(), cres.roots.end());
+            r.expr_roots.insert(r.expr_roots.end(),
+                                 std::make_move_iterator(cres.expr_roots.begin()),
+                                 std::make_move_iterator(cres.expr_roots.end()));
+            r.status = SolveStatus::Finite;
+            r.method = roots.empty()
+                ? cres.method
+                : std::string("rational_root (+") + (ci.size() == 4 ? "cubic" : "quartic")
+                    + " factor)";
+            return r;
+        }
+        if (cres.status == SolveStatus::None) {
+            // Irreducible cubic/quartic with no real roots: the rational
+            // roots found are all of them.
+            r.status = SolveStatus::Finite;
+            r.method = roots.empty()
+                ? "no real roots"
+                : "rational_root (no real roots in the remaining factor)";
             return r;
         }
     }
@@ -155,7 +264,8 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         std::ostringstream os;
         os << "(+" << ci.size() - 1 << " remaining degree)";
         r.status = SolveStatus::Partial;
-        r.method = "rational_root " + os.str();
+        r.method = (roots.empty() ? std::string("no rational roots ")
+                                  : std::string("rational_root ")) + os.str();
         return r;
     }
 

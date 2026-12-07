@@ -153,6 +153,7 @@ add_library(algebra STATIC
     src/solve/solve_detail_2.cpp
     src/solve/solve_solvers_1.cpp
     src/solve/solve_solvers_2.cpp
+    src/solve/solve_solvers_3.cpp
     src/systems/systems.cpp
     src/systems/systems_bounds_1.cpp
     src/systems/systems_bounds_2.cpp

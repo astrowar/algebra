@@ -44,6 +44,18 @@ auto solve_quadratic(UExpr a, UExpr b,
 // Numeric quadratic solver (NumValue coefficients).
 auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult;
 
+// ── Cubic (Cardano) and quartic (Ferrari) numeric solvers ─────────────────
+// Real roots of a*c^3 + b*c^2 + d*c + e = 0 / a*c^3 + b*c^2 + d*c + e = 0
+// (NumValue coefficients; exact rational/integer coefficients produce exact
+// roots when they snap to integers, otherwise 12-digit real roots).
+// Status: Finite when at least one real root, None when there are none.
+
+auto solve_cubic_numeric(NumValue a, NumValue b, NumValue c, NumValue d)
+    -> SolveResult;
+
+auto solve_quartic_numeric(NumValue a, NumValue b, NumValue c, NumValue d,
+                           NumValue e) -> SolveResult;
+
 // ── Higher degree: rational root theorem + synthetic division ─────────────────
 
 auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult;

@@ -3,6 +3,8 @@
 
 #include <algebra/solve/solve.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <vector>
 
@@ -231,6 +233,215 @@ auto run_solve() -> void {
         bool y_ok = y_sol->print() == "0";
         test::check("solve_system symbolic det: x = 2", x_ok, x_sol->print());
         test::check("solve_system symbolic det: y = 0", y_ok, y_sol->print());
+    }
+
+    test::section("Solve: cubic Cardano / quartic Ferrari (TODO_CAPACIDAD §2)");
+
+    // Helper: solve a univariate polynomial in x; collect numeric roots and
+    // expose status/method. Roots that are Number leaves are read as doubles.
+    auto solve_real_roots = [](const char* poly, SolveStatus* status,
+                               std::string* method) -> std::vector<double> {
+        auto e = parse(poly);
+        auto r = solve(std::move(e), "x");
+        if (status) *status = r.status;
+        if (method) *method = r.method;
+        std::vector<double> out;
+        for (auto& root : r.expr_roots)
+            if (root->op == Expr::Op::Number)
+                out.push_back(root->num().to_real());
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+
+    // Helper: worst |p(root)| residual over the given roots.
+    auto max_residual = [](const char* poly,
+                           const std::vector<double>& roots) -> double {
+        auto e0 = parse(poly);
+        double worst = 0.0;
+        for (double x : roots) {
+            auto sub = algebra::replace(e0->clone(), "x",
+                                        Expr::number(NumValue{x}));
+            worst = std::max(worst, std::abs(sub->evaluate().to_real()));
+        }
+        return worst;
+    };
+
+    // C1: irreducible cubic, one real root (Cardano, disc > 0)
+    {
+        std::string method;
+        auto roots = solve_real_roots("x*x*x + x + 1", nullptr, &method);
+        bool ok = roots.size() == 1 && max_residual("x*x*x + x + 1", roots) < 1e-8
+               && std::abs(roots[0] - (-0.6823278038280156)) < 1e-9;
+        test::check("cardano: x^3 + x + 1 → 1 real root ≈ -0.6823278",
+                    ok, "roots=" + std::to_string(roots.size()) + " method=" + method);
+    }
+
+    // C2: x^3 - 2 → cube root of 2
+    {
+        auto roots = solve_real_roots("x*x*x - 2", nullptr, nullptr);
+        bool ok = roots.size() == 1
+               && std::abs(roots[0] - 1.2599210498948732) < 1e-9
+               && max_residual("x*x*x - 2", roots) < 1e-8;
+        test::check("cardano: x^3 - 2 → cbrt(2) ≈ 1.2599210", ok);
+    }
+
+    // C3: casus irreducibilis — three real roots (trigonometric path)
+    {
+        auto roots = solve_real_roots("x*x*x - 3*x + 1", nullptr, nullptr);
+        bool ok = roots.size() == 3
+               && max_residual("x*x*x - 3*x + 1", roots) < 1e-8
+               && std::abs(roots[0] - (-1.8793852415718172)) < 1e-8
+               && std::abs(roots[1] - 0.3472963553338607) < 1e-8
+               && std::abs(roots[2] - 1.5320888862379563) < 1e-8;
+        test::check("cardano: x^3 - 3x + 1 → 3 real roots (trigonometric)", ok,
+                    "n=" + std::to_string(roots.size()));
+    }
+
+    // C4: perfect cube — triple rational root snaps to "1"
+    {
+        auto e = parse("x*x*x - 3*x*x + 3*x - 1");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Finite && r.roots.size() == 1
+               && r.roots[0] == "1";
+        test::check("cardano: (x-1)^3 → root 1 (snap to exact)", ok,
+                    "n=" + std::to_string(r.roots.size()));
+    }
+
+    // C5: rational root + irrational quadratic factor
+    // 2x^3 - x^2 - 3x - 1 = (2x + 1)(x^2 - x - 1)
+    //   → {-1/2, (1-√5)/2, (1+√5)/2}
+    {
+        auto roots = solve_real_roots("2*x*x*x - x*x - 3*x - 1", nullptr, nullptr);
+        bool ok = roots.size() == 3
+               && max_residual("2*x*x*x - x*x - 3*x - 1", roots) < 1e-9
+               && std::abs(roots[0] - (1.0 - std::sqrt(5.0)) / 2.0) < 1e-9
+               && std::abs(roots[1] + 0.5) < 1e-9
+               && std::abs(roots[2] - (1.0 + std::sqrt(5.0)) / 2.0) < 1e-9;
+        test::check("cardano+rational: 2x^3-x^2-3x-1 → {-1/2, (1±√5)/2}", ok,
+                    "n=" + std::to_string(roots.size()));
+    }
+
+    // C6: irreducible quartic, two real roots (Ferrari)
+    {
+        std::string method;
+        auto roots = solve_real_roots("x*x*x*x - x - 1", nullptr, &method);
+        bool ok = roots.size() == 2 && max_residual("x*x*x*x - x - 1", roots) < 1e-8
+               && method.find("quartic") != std::string::npos;
+        test::check("ferrari: x^4 - x - 1 → 2 real roots", ok,
+                    "n=" + std::to_string(roots.size()) + " method=" + method);
+    }
+
+    // C7: x^4 - 4 → ±sqrt(2)
+    {
+        auto roots = solve_real_roots("x*x*x*x - 4", nullptr, nullptr);
+        bool ok = roots.size() == 2
+               && std::abs(roots[0] - (-1.4142135623730951)) < 1e-9
+               && std::abs(roots[1] - 1.4142135623730951) < 1e-9
+               && max_residual("x*x*x*x - 4", roots) < 1e-8;
+        test::check("ferrari: x^4 - 4 → ±sqrt(2)", ok);
+    }
+
+    // C8: biquadratic quartic x^4 + x^2 - 4 (q = 0 path)
+    {
+        auto roots = solve_real_roots("x*x*x*x + x*x - 4", nullptr, nullptr);
+        // t = x² solves t² + t - 4 = 0 → t = (√17 - 1)/2 → x = ±√t ≈ ±1.2496210677
+        bool ok = roots.size() == 2
+               && std::abs(roots[1] - 1.2496210676876531) < 1e-9
+               && std::abs(roots[0] + 1.2496210676876531) < 1e-9
+               && max_residual("x*x*x*x + x*x - 4", roots) < 1e-8;
+        test::check("ferrari: x^4 + x^2 - 4 → ±1.2496211 (biquadratic)", ok,
+                    "n=" + std::to_string(roots.size()));
+    }
+
+    // C9: degree 5 with no rational roots → honest Partial (not Unknown)
+    {
+        std::string method;
+        solve_real_roots("x*x*x*x*x - x - 1", nullptr, &method);
+        auto e = parse("x*x*x*x*x - x - 1");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Partial
+               && !r.method.empty();
+        test::check("degree 5 no rational root → Partial (honest)", ok, r.method);
+    }
+
+    // C10: symbolic coefficients, degree >= 3 → Partial with explicit reason,
+    // never a silent Unknown (TODO_CAPACIDAD §2 item 2).
+    {
+        auto e = parse("a*x*x*x + b");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Partial
+               && r.method.find("symbolic") != std::string::npos;
+        test::check("symbolic cubic → Partial with explicit reason", ok, r.method);
+    }
+
+    test::section("solve_system: Gauss n×n (TODO_CAPACIDAD §3)");
+
+    auto run_system = [](const std::vector<const char*>& eqs,
+                         const std::vector<std::string>& vs)
+        -> std::pair<std::map<std::string, std::string>, std::string> {
+        std::vector<UExpr> equations;
+        for (auto* eq : eqs) equations.push_back(parse(eq));
+        std::string err;
+        auto result = algebra::solve_system(std::move(equations), vs, &err);
+        std::map<std::string, std::string> out;
+        for (auto& [k, v] : result) out[k] = v->print();
+        return {out, err};
+    };
+
+    // S1: 3×3 (the exact example from TODO_CAPACIDAD §3)
+    {
+        auto [sol, err] = run_system(
+            {"x + y + z - 6", "x - y - 1", "y - z - 1"}, {"x", "y", "z"});
+        bool ok = sol.size() == 3 && sol.at("x") == "3"
+               && sol.at("y") == "2" && sol.at("z") == "1";
+        test::check("gauss 3x3: {3, 2, 1}", ok,
+                    err.empty() ? "" : "err=" + err);
+    }
+
+    // S2: 4×4 with solution (1, 2, -1, 3)
+    {
+        auto [sol, err] = run_system(
+            {"x + y + z + w - 5", "2*x - y + z - w + 4",
+             "x + 3*y - 2*z + w - 12", "3*x + y + z - 2*w + 2"},
+            {"x", "y", "z", "w"});
+        bool ok = sol.size() == 4 && sol.at("x") == "1"
+               && sol.at("y") == "2" && sol.at("z") == "-1"
+               && sol.at("w") == "3";
+        test::check("gauss 4x4: {1, 2, -1, 3}", ok, err.empty() ? "" : "err=" + err);
+    }
+
+    // S3: fractions stay reduced: x + y = 1, x - y = 0 → {1/2, 1/2}
+    {
+        auto [sol, err] = run_system({"x + y - 1", "x - y"}, {"x", "y"});
+        // Rational leaves print as `p / q` (the reparse-safety contract).
+        bool ok = sol.size() == 2 && sol.at("x") == "1 / 2"
+               && sol.at("y") == "1 / 2";
+        test::check("gauss 2x2 fractions: x = y = 1/2", ok,
+                    err.empty() ? "" : "err=" + err);
+    }
+
+    // S4: inconsistent system → reported, not thrown, not a fake solution
+    {
+        auto [sol, err] = run_system({"x + y - 1", "2*x + 2*y - 3"},
+                                     {"x", "y"});
+        bool ok = sol.empty() && !err.empty();
+        test::check("gauss: inconsistent → empty + err", ok, err);
+    }
+
+    // S5: singular / underdetermined → reported, not thrown
+    {
+        auto [sol, err] = run_system({"x + y - z", "2*x + 2*y - 2*z"},
+                                     {"x", "y", "z"});
+        bool ok = sol.empty() && !err.empty();
+        test::check("gauss: singular → empty + err", ok, err);
+    }
+
+    // S6: mismatched counts are refused with a message, not an exception
+    {
+        auto [sol, err] = run_system({"x + y + z", "x - y"},
+                                     {"x", "y", "z"});
+        bool ok = sol.empty() && !err.empty();
+        test::check("gauss: #eq != #vars → refused with err", ok, err);
     }
 
     std::cout << "  all solver tests passed\n";

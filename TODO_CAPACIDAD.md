@@ -53,7 +53,7 @@ factor(x^2 + 1) / (x^2 - 2)  -> <unchanged>               ok (irredutível em �
 - [x] Reabsorver o conteúdo racional nos fatores para produzir inteiros primitivos (`2*(x+1/2)` → `(2x+1)`) — **feito (2026-10-29)**: a constante de conteúdo/coeficiente líder é empurrada nos fatores (via `clear_denoms`), então `2·(x+1/2)(x+3) → (2x+1)(x+3)`.
 - [ ] Fatoração *irredutível* geral (grau ≥ 4, multivariada): hoje só os padrões acima; um quadrático/cúbico sem raiz racional em ℚ volta inalterado (correto, mas não decompõe).
 
-## 2. `solve()` — grau ≥ 3 sem raiz racional fica em `Unknown`
+## 2. `solve()` — grau ≥ 3 sem raiz racional fica em `Unknown` — **DONE (2026-06-11, TDD)**
 
 **Sintomas:**
 ```
@@ -62,19 +62,23 @@ solve(x^3 + x + 1, x)           -> Unknown | "no rational roots"
 solve(a*x^3 + b*x + c, x)       -> Unknown | "symbolic coefficients not supported for degree >= 3"
 ```
 **Ação:**
-- [ ] Completar o grau ≥ 3 irredutível: fórmula de Cardano (ou `RootOf` simbólico explícito) para cúbicas/quárticas numéricas — hoje o "quadratic-factor completion" (commit `69cab12`) só fecha quando sobra um fator quadrático.
-- [ ] Coeficientes simbólicos em grau ≥ 3: decidir entre a fórmula paramétrica e `Partial` com motivo explícito, nunca `Unknown` silencioso (`src/solve/solve_solvers_2.cpp:19-23`).
+- [x] Completar o grau ≥ 3 irredutível: Cardano (cúbico: discriminante, cbrt / forma trigonométrica / raízes repetidas) e Ferrari (quártico: depressão + cúbica resolvente + Newton de refino) em `src/solve/solve_solvers_3.cpp`; `solve_higher` despacha o fator residual grau 3/4.
+- [x] Coeficientes simbólicos em grau ≥ 3: `Partial` com motivo explícito ("symbolic coefficients: no parametric formula…"), nunca `Unknown` silencioso.
 - [ ] Reaplicar o GCD multivariado para fatorar o polinômio antes do caçador de raízes.
 
-## 3. `solve_system()` — só sistemas 2×2
+**Notas:** raízes reais saem em double (12 dígitos) com snap para inteiros exatos; grau ≥ 5 sem raiz racional → `Partial` honesto (Abel-Ruffini). Frações escaladas para int64 com guarda de overflow via `__int128`. 16 testes novos em `tests/expression_solve_tests.cpp` (C1–C10, S1–S6) com verificação de resíduo |p(r)| < 1e-8.
+
+## 3. `solve_system()` — só sistemas 2×2 — **DONE (2026-06-11, TDD)**
 
 **Sintomas:** `solve_system({x+y+z-6, x-y-1, y-z-1}, {"x","y","z"})` lança
 `solve_system: only 2x2 linear systems supported`.
 
 **Ação:**
-- [ ] Eliminação de Gauss para `n×n` linear (com os mesmos guards de domínio usados em Cramer 2×2).
-- [ ] Detectar sistema singular / infinito (retornar `Partial`/condição, não exceção).
-- [ ] Manter as frações de Cramer/Gauss reduzidas — depende do item 1 de `TODO_POLYNOMIAL.md`.
+- [x] Eliminação de Gauss para `n×n` linear: pivoteamento em Racionais exatos (frações sempre reduzidas), em `src/solve/solve_2.cpp` (`try_gauss`); extração estrita de linearidade rejeita estrutura não-linear em vez de tratá-la como constante.
+- [x] Detectar sistema singular / infinito / inconsistente: `err` preenchido + mapa vazio, nunca exceção ("inconsistent system", "singular system", "requires #equations == #variables").
+- [x] Frações reduzidas: garantido pelo `Rational` exato (o item 1 de `TODO_POLYNOMIAL.md` não é dependência).
+
+**Notas:** Cramer 2×2 com coeficientes simbólicos preservado como fallback. Testes S1–S6 (3×3, 4×4, frações, inconsistente, singular, #eq≠#vars).
 
 ## 4. `derivative()` — Gamma ausente e saída não normalizada
 
