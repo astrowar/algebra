@@ -284,6 +284,59 @@ static auto in_suite() -> void {
                   r.primitive ? r.primitive->print() : r.diagnostic);
       assert_not_refuted("IN-48b derivative check", r, "acos(x)", "x");
     }
+    // ── IN-49: Euler-style rationalizing substitution for sqrt(x) kernels ────
+    // ∫R(x, sqrt(x)) dx with x = u², sqrt(x) = u, dx = 2u du becomes a
+    // rational integral in u (integrate_rational), then u = sqrt(x) back.
+    {
+      auto r = integ("1/(sqrt(x)+1)", "x");
+      test::check("IN-49 1/(sqrt(x)+1) -> Complete",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-49 derivative check", r, "1/(sqrt(x)+1)", "x");
+    }
+    {
+      // (sqrt(x)+1)/sqrt(x) = 1 + 1/sqrt(x)  ->  x + 2*sqrt(x)
+      auto r = integ("(sqrt(x)+1)/sqrt(x)", "x");
+      test::check("IN-49b (sqrt(x)+1)/sqrt(x) -> Complete",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-49b derivative check", r,
+                         "(sqrt(x)+1)/sqrt(x)", "x");
+    }
+    {
+      // Honest boundary: sqrt(x+1) is NOT sqrt(x) — the rule must decline
+      // (never fabricate). A future rule may solve it; then only the
+      // not-refuted derivative matters.
+      auto r = integ("1/(sqrt(x+1)+1)", "x");
+      bool ok = true;
+      if (r.completion != IntegrationCompletion::Complete) {
+        ok = !r.diagnostic.empty();          // honest Unevaluated carries a reason
+      } else if (r.primitive) {
+        auto f = parse("1/(sqrt(x+1)+1)");
+        ok = deriv_status(*r.primitive, *f, "x") != EqualityStatus::NotEqual;
+      } else {
+        ok = false;                          // Complete without a primitive
+      }
+      test::check("IN-49c sqrt(x+1) kernel -> no fabrication",
+                  ok, r.primitive ? r.primitive->print() : r.diagnostic);
+    }
+    {
+      // Parameters are out of scope for the univariate rational backend:
+      // the rule must decline, never mix y into the u-integral.
+      auto r = integ("1/(y*sqrt(x)+1)", "x");
+      bool ok = true;
+      if (r.completion == IntegrationCompletion::Complete && r.primitive) {
+        auto f = parse("1/(y*sqrt(x)+1)");
+        ok = deriv_status(*r.primitive, *f, "x") != EqualityStatus::NotEqual;
+      } else {
+        ok = !r.diagnostic.empty();
+      }
+      test::check("IN-49d parameter y -> decline or verified, never mixed",
+                  ok, r.primitive ? r.primitive->print() : r.diagnostic);
+    }
+
 }
 
 auto run_integration() -> void { in_suite(); }

@@ -87,6 +87,12 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (ss.fired) { o = std::move(ss); return o; }
     }
     {
+        // Stage 9 (IN-49): the general Euler-style rationalizing
+        // substitution for integrands rational in x and sqrt(x).
+        auto es = try_euler_sub(e, var);
+        if (es.fired) { o = std::move(es); return o; }
+    }
+    {
         auto ra = try_radical_affine(e, var);
         if (ra.fired) { o = std::move(ra); return o; }
     }

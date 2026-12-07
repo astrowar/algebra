@@ -243,8 +243,14 @@ Cada etapa termina com testes executados, documentação da API e fronteira expl
 >   as primitivas `asin(x)`/`acos(x)` por partes fechadas
 >   (`∫asin = x·asin(x) + √(1−x²)`). Testes: derivada (5 casos) e IN-47…IN-48b
 >   com validação por não-refutação da derivada. **Ainda abertas:**
->   `1/(x⁴+1)` (denominador quártico irredutível em ℚ), `1/(√x+1)`
->   (substituição de Euler), `x³·e^(x²)` (substituição + partes aninhadas),
+>   A substituição de Euler (`1/(√x+1)`) foi fechada em 2026-06-11:
+>   `try_euler_sub()` em `src/integration/integration_radical.cpp` —
+>   integrais racionais em `x` e `√x` viram racionais em `u` via
+>   `x = u²`, `√x = u`, `dx = 2u·du` (`integrate_rational` termina), e
+>   `u = √x` volta; condições de polo reescritas para `√x`, região
+>   `x > 0` (IN-49/49b/49c/49d). **Ainda abertas:** `1/(x⁴+1)`
+>   (denominador quártico irredutível em ℚ), `x³·e^(x²)` (substituição +
+>   partes aninhadas),
 >   `abs(x)` (IN-29, adiado por design), caso `a=0` em `exp(a*x)` (IN-26).
 >   Todas retornam `Unevaluated` com motivo — nunca falha nem primitiva
 >   fabricada. A regressão do segfault de kernel não registrado (IN-46)

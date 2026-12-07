@@ -86,6 +86,10 @@ auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical(const Expr& e, std::string_view var) -> TermOutcome;
 auto sqrt_arg(const Expr& e) -> std::optional<UExpr>;
 auto try_sqrt_sub(const Expr& e, std::string_view var) -> TermOutcome;
+// Euler-style rationalizing substitution (stage 9): integrands rational in
+// x and sqrt(x) become rational in u via x = u^2, sqrt(x) = u, dx = 2u du;
+// integrate_rational finishes them and u = sqrt(x) goes back (IN-49).
+auto try_euler_sub(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical_affine(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical_quad(const Expr& e, std::string_view var) -> TermOutcome;
 auto try_radical_special(const Expr& e, std::string_view var) -> TermOutcome;
