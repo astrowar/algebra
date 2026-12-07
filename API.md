@@ -717,28 +717,45 @@ budget or a cycle is never presented as a fixed point.
 Umbrella `<algebra/solve.hpp>`.
 
 ```cpp
+enum class SolveStatus { Finite, All, None, Partial, Unknown };
+
 struct SolveResult {
-    bool                   solved = false;
-    std::vector<std::string> roots;
-    std::string            method;      // "identity"/"constant"/"linear"/"quadratic"/...
+    SolveStatus               status;
+    std::vector<UExpr>        expr_roots;  // exact symbolic roots (Expr trees)
+    std::vector<std::string>  roots;       // string representation
+    std::string               method;      // "identity"/"linear"/"quadratic"/
+                                           // "rational_root"/"cubic (cardano)"/...
 };
 
-[[nodiscard]] inline auto solve(UExpr expr, std::string_view var)
-    -> SolveResult;
+[[nodiscard]] auto solve(UExpr expr, std::string_view var) -> SolveResult;
 
-[[nodiscard]] inline auto verify_root(const Expr& expr, std::string_view var,
-                                      NumValue value) -> bool;
+[[nodiscard]] auto verify_root(const Expr& expr, std::string_view var,
+                                NumValue value) -> bool;
+
+// Linear systems: exact rational Gauss for any n×n numeric system;
+// Cramer 2×2 for symbolic coefficients. Failures (inconsistent, singular,
+// #eq != #vars, overflow, nonlinear) are reported via `err` — never thrown.
+[[nodiscard]] auto solve_system(std::vector<UExpr> equations,
+                                 std::vector<std::string> vars,
+                                 std::string* err = nullptr)
+    -> std::map<std::string, UExpr>;
 ```
 
 - `solve` — solves `expr = 0` for `var`. Classifies the simplified expression by
   degree and dispatches: degree 0 (identity / no solution), 1 (linear formula),
-  2 (quadratic, exact `sqrt` check for `Int`/`Rational`), ≥ 3 (rational-root
-  theorem + synthetic division; a leftover quadratic factor is solved by the
-  exact quadratic solver, completing the root set).
+  2 (quadratic, exact `sqrt` check for `Int`/`Rational`), ≥ 3 (content-GCD
+  factoring for symbolic coefficients → rational-root theorem + synthetic
+  division → Cardano for irreducible numeric cubics, Ferrari for quartics;
+  a leftover quadratic factor is solved by the exact quadratic solver).
+  Degree ≥ 5 without rational roots, and symbolic coefficients with no common
+  content, return honest `Partial` results with a stated reason (Abel–Ruffini;
+  no general parametric formula). Real roots print with 12 digits and snap to
+  exact integers within tolerance. Full contract: `Solve.md`.
 - `verify_root` — substitutes `value` for `var` and checks the result is `0`.
 
-The coefficient-vector extraction (`polynomial_coefficients`) and the per-degree
-solvers live in `algebra::detail::solve`; `solve` drives them internally.
+The coefficient-vector extraction (`polynomial_coefficients`), the
+content-GCD divider (`divide_content`), and the per-degree solvers live in
+`algebra::detail::solve`; `solve` drives them internally.
 
 ## Derivative
 

@@ -114,9 +114,9 @@ include/algebra/
 │   ├── canonicalize.hpp (U)       AC canonical form
 │   │   └── canonicalize_detail    passes A–E
 │   ├── matching.hpp (U)           structural pattern matching
-│   └── solve.hpp (U)              equation solver
+│   └── solve.hpp (U)              equation solver + solve_system (Gauss n×n)
 │       ├── solve_detail           SolveResult + term classification
-│       └── solve_solvers          linear / quadratic / higher-degree
+│       └── solve_solvers          linear / quadratic / Cardano / Ferrari
 │
 ├── Domain analysis
 │   ├── domain.hpp (U)             DomainInfo, guards, keys
@@ -446,15 +446,22 @@ auto e = canonicalize(parse("x+x"));         // x + x  (NOT 2*x)
 Equation solver: `solve(expr, var)` finds roots of `expr = 0`.
 
 Uses the system's **matching** infrastructure to classify each term of the
-simplified polynomial (patterns `a*x^n`, `x^n`, `a*x`, `x`, constant), then
-applies the appropriate method by degree:
+simplified polynomial (patterns `a*x^n`, `x^n`, `a*x`, `x`, constant, plus
+nested products like `2*(a*x^3)`), then applies the appropriate method by
+degree:
 
 | Degree | Method |
 | --- | --- |
 | 0 | Trivial (identity or no solution) |
 | 1 | Linear formula: `x = -b/a` |
 | 2 | Quadratic formula (exact `sqrt` check for `int`/`Rational`) |
-| ≥ 3 | Rational root theorem + synthetic division |
+| ≥ 3 | Content-GCD factoring (symbolic) → rational root theorem + synthetic division → Cardano (cubic) / Ferrari (quartic) for irreducible numeric factors |
+
+Honest limits: degree ≥ 5 without rational roots returns `Partial` with a
+reason (Abel–Ruffini — no general radical formula); symbolic coefficients with
+no common content return `Partial` with an explicit reason, never a silent
+`Unknown`. Real roots print with 12 digits and snap to exact integers within
+tolerance. See `Solve.md` for the full contract.
 
 ```cpp
 #include <algebra/solve.hpp>
@@ -471,6 +478,14 @@ auto r2 = solve(parse("2*x + 6"), "x");
 // Cubic with all rational roots
 auto r3 = solve(parse("x*x*x - 6*x*x + 11*x - 6"), "x");
 // r3.roots == {"1", "2", "3"}, r3.method == "rational_root"
+
+// Irreducible cubic — Cardano (one real root, verified by residual)
+auto r5 = solve(parse("x*x*x + x + 1"), "x");
+// r5.method == "cubic (cardano)", r5.roots[0] ≈ "-0.682327803828"
+
+// Symbolic content factored out before the root finder
+auto r6 = solve(parse("a*x*x*x + a*x"), "x");
+// r6.method starts with "content-gcd(a) divided out" → root 0
 
 // Irrational quadratic
 auto r4 = solve(parse("x*x - 2"), "x");

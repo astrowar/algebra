@@ -35,7 +35,7 @@ intactas; `polynomial_remainder` devolve o dividendo intacto (contrato escrito e
 
 **Ação:**
 - [x] Trocar o `throw` do divisor zero por caminho gracioso (item 2 de `TODO_POLYNOMIAL.md`).
-- [ ] Auditar todos os `throw std::runtime_error` de `src/` e separar: erro de uso da API (exceção) vs. limitação matemática (status/`Unknown`/expressão preservada). Pendentes: `derivative` (`fact(f(x))`), `solve_system` (só 2×2), `full_simplify`.
+- [ ] Auditar todos os `throw std::runtime_error` de `src/` e separar: erro de uso da API (exceção) vs. limitação matemática (status/`Unknown`/expressão preservada). Pendentes: `derivative` (`fact(f(x))`), `full_simplify`. (`solve_system` saiu da lista em 2026-06-11: agora reporta via `err` — inconsistente/singular/#eq≠#vars/overflow — e nunca lança; testes S1–S6.)
 - [ ] Adicionar teste que percorre a matriz de casos adversariais exigindo "nunca lança".
 
 ## 2. Limites de trabalho inconsistentes — **feito**
@@ -89,6 +89,9 @@ parser.
   `kMaxReportedDepth`).
 - Soma de 20 000 termos agora parseia; árvore de 100 000 níveis é clonada, percorrida e
   liberada sem crash (ROB-04, ROB-05). Rodando sob ASan/UBSan o suite inteiro passa.
+  *(2026-06-11: de fato voltava a falhar sob sanitize — o `DepthGuard` registrava a
+  falha mas não interrompia a descida, e sob ASan o stack estourava antes do unwind;
+  corrigido com bail imediato em `expr()`/`unary()` + teste de regressão ROB-04.)*
 
 **Ação:**
 - [x] Limite de profundidade no parser, reportando erro de entrada.
