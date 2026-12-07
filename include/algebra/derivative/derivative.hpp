@@ -23,6 +23,9 @@ namespace algebra {
 //   sin(f)                → cos(f) * f'              (chain rule)
 //   cos(f)                → -sin(f) * f'
 //   tan(f)                → f' / cos(f)^2
+//   sec(f)                → sec(f) * tan(f) * f'
+//   csc(f)                → -csc(f) * cot(f) * f'
+//   cot(f)                → -f' / sin(f)^2
 //   asin(f)               → f' / sqrt(1 - f^2)
 //   acos(f)               → -f' / sqrt(1 - f^2)
 //   atan(f)               → f' / (1 + f^2)
@@ -33,7 +36,7 @@ namespace algebra {
 //   log(f)                → f' / f
 //   sqrt(f)               → f' / (2 * sqrt(f))
 //   abs(f)                → sign(f) * f'
-//   floor(f), ceil(f)     → not differentiable (throw for non-constant)
+//   floor(f), ceil(f)     → not differentiable (reported via *err)
 //   pi, e                 → 0  (reserved mathematical constants)
 
 [[nodiscard]] auto derivative(UExpr e, std::string_view var,

@@ -44,6 +44,29 @@ auto apply_outer_derivative(std::string_view name,
         auto c = E::apply("cos", std::move(a));
         auto c2 = E::pow(std::move(c), E::number_int(2));
         outer_deriv = E::div(E::number_int(1), std::move(c2));
+    } else if (name == "sec") {
+        // d/dx sec(u) = sec(u)*tan(u)*u'  (stage-9 kernel registration)
+        std::vector<UExpr> a1;
+        a1.push_back(inner_copy->clone());
+        std::vector<UExpr> a2;
+        a2.push_back(std::move(inner_copy));
+        outer_deriv = E::mul(E::apply("sec", std::move(a1)),
+                             E::apply("tan", std::move(a2)));
+    } else if (name == "csc") {
+        // d/dx csc(u) = -csc(u)*cot(u)*u'
+        std::vector<UExpr> a1;
+        a1.push_back(inner_copy->clone());
+        std::vector<UExpr> a2;
+        a2.push_back(std::move(inner_copy));
+        outer_deriv = E::neg(E::mul(E::apply("csc", std::move(a1)),
+                                    E::apply("cot", std::move(a2))));
+    } else if (name == "cot") {
+        // d/dx cot(u) = -u'/sin(u)^2  (mirrors tan -> 1/cos(u)^2)
+        std::vector<UExpr> a;
+        a.push_back(std::move(inner_copy));
+        auto s = E::apply("sin", std::move(a));
+        auto s2 = E::pow(std::move(s), E::number_int(2));
+        outer_deriv = E::neg(E::div(E::number_int(1), std::move(s2)));
     } else if (name == "asin" || name == "acos") {
         auto u2 = E::pow(inner_copy->clone(), E::number_int(2));
         auto one_minus_u2 = E::sub(E::number_int(1), std::move(u2));

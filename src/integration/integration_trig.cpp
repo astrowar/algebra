@@ -1,8 +1,10 @@
 // ── Symbolic integration: trig power reduction + product-to-sum ───────────────
 #include <algebra/integration/integration_detail.hpp>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace algebra::detail::integration {
 
@@ -66,6 +68,21 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
             auto prim = sub2(div2(apply1("tan", std::move(kx)), number_int(k)), var_node(var));
             return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
                                 {"cos(" + std::string(var) + ") != 0"});
+        }
+        // Stage 9: sec^2(kx) -> tan(kx)/k ; csc^2(kx) -> -cot(kx)/k
+        if (p && *p == 2) {
+            if (match_scaled_fn(*e.lhs, "sec", var, k)) {
+                auto prim = div2(apply1("tan", mul2(var_node(var), number_int(k))),
+                                 number_int(k));
+                return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                    {"cos(" + std::string(var) + ") != 0"});
+            }
+            if (match_scaled_fn(*e.lhs, "csc", var, k)) {
+                auto prim = E::neg(div2(apply1("cot", mul2(var_node(var), number_int(k))),
+                                        number_int(k)));
+                return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                    {"sin(" + std::string(var) + ") != 0"});
+            }
         }
     }
 
@@ -140,6 +157,55 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
         };
         if (auto r = try_prod(*e.lhs, *e.rhs)) return std::move(*r);
         if (auto r = try_prod(*e.rhs, *e.lhs)) return std::move(*r);
+
+        // Stage 9: sec(kx)*tan(kx) -> sec(kx)/k ; csc(kx)*cot(kx) -> -csc(kx)/k
+        auto try_csc_pair = [&](const E& f1, const E& f2) -> std::optional<TermOutcome> {
+            int k1 = 0, k2 = 0;
+            if (match_scaled_fn(f1, "sec", var, k1)
+                && match_scaled_fn(f2, "tan", var, k2) && k1 == k2) {
+                return make_outcome(
+                    div2(apply1("sec", mul2(var_node(var), number_int(k1))),
+                         number_int(k1)),
+                    IntegrationCoverage::ConditionalRegion,
+                    {"cos(" + std::string(var) + ") != 0"});
+            }
+            if (match_scaled_fn(f1, "csc", var, k1)
+                && match_scaled_fn(f2, "cot", var, k2) && k1 == k2) {
+                return make_outcome(
+                    E::neg(div2(apply1("csc", mul2(var_node(var), number_int(k1))),
+                                number_int(k1))),
+                    IntegrationCoverage::ConditionalRegion,
+                    {"sin(" + std::string(var) + ") != 0"});
+            }
+            return std::nullopt;
+        };
+        if (auto r = try_csc_pair(*e.lhs, *e.rhs)) return std::move(*r);
+        if (auto r = try_csc_pair(*e.rhs, *e.lhs)) return std::move(*r);
+    }
+
+    // 5. Stage 9: inverse-trig primitives (integration by parts, closed form):
+    //    ∫asin(kx) dx = x*asin(kx) + sqrt(1-k^2 x^2)/k
+    //    ∫acos(kx) dx = x*acos(kx) - sqrt(1-k^2 x^2)/k
+    if (e.op == E::Op::Apply && e.args().size() == 1) {
+        int kk = 0;
+        if (match_scaled_fn(e, "asin", var, kk) || match_scaled_fn(e, "acos", var, kk)) {
+            bool is_asin = e.name() == "asin";
+            auto kx = mul2(var_node(var), number_int(kk));
+            std::vector<UExpr> arg;
+            arg.push_back(UExpr(kx->clone()));
+            auto first = mul2(var_node(var), E::apply(e.name(), std::move(arg)));
+            auto inner = sub2(number_int(1),
+                              pow2(UExpr(kx->clone()), number_int(2)));
+            std::vector<UExpr> root_arg;
+            root_arg.push_back(std::move(inner));
+            auto root = E::apply("sqrt", std::move(root_arg));
+            auto second = div2(std::move(root), number_int(kk));
+            auto prim = is_asin ? add2(std::move(first), std::move(second))
+                                : sub2(std::move(first), std::move(second));
+            std::string cond = "-1 < " + kx->print() + " < 1";
+            return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
+                                {std::move(cond)});
+        }
     }
     return TermOutcome{};
 }

@@ -58,6 +58,17 @@ auto run_derivative() -> void {
     test::expect_derivative("sin(x^2+sin(x))", "x", "cos(x^2 + sin(x)) * (2x + cos(x))");
     test::expect_derivative("exp(x^2*sin(x))", "x", "exp(x^2 * sin(x)) * (x^2 * cos(x) + 2 * (x * sin(x)))");
     test::expect_derivative("sin(exp(log(x)))", "x", "cos(x)");
+
+    // ── sec / csc / cot (stage-9 kernel registration; IN-47) ─────────────
+    // d/dx sec = sec*tan, d/dx csc = -csc*cot, d/dx cot = -1/sin^2 (the
+    // cot form mirrors tan -> 1/cos^2). These also unlock the integration
+    // rules below and the DerivativeChecked validation for them.
+    // The Neg printer wraps products/quotients in -(…) (R13 reparse safety).
+    test::expect_derivative("sec(x)", "x", "sec(x) * tan(x)");
+    test::expect_derivative("csc(x)", "x", "-(csc(x) * cot(x))");
+    test::expect_derivative("cot(x)", "x", "-(1 / sin(x)^2)");
+    test::expect_derivative("sec(x^2)", "x", "sec(x^2) * tan(x^2) * (2x)");
+    test::expect_derivative("cot(3*x)", "x", "-(1 / sin(3x)^2) * 3");
     test::expect_derivative("(sin(x)+cos(x))^4", "x", "4 * ((sin(x) + cos(x))^3 * (cos(x) - sin(x)))");
     test::expect_derivative("(x^2+sin(x))^5", "x", "5 * ((x^2 + sin(x))^4 * (2x + cos(x)))");
     test::expect_derivative("(sin(x^2)+exp(x))^3", "x", "3 * ((sin(x^2) + exp(x))^2 * (2 * (cos(x^2) * x) + exp(x)))");

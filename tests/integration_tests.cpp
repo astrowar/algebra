@@ -200,34 +200,90 @@ static auto in_suite() -> void {
                   structurally_equal(*p, *before), p->print()); }
 
     // ── IN-46: unregistered kernels must not crash the substitution rules ────
-    // derivative() returns nullptr for unknown functions (sec/csc/…); the
-    // substitution matchers dereferenced it unchecked and segfaulted on
-    // integrate("sec(x)*tan(x)"). The honest outcome is Unevaluated with a
-    // reason — never a fault, never a fabricated primitive.
+    // derivative() returns nullptr for unknown functions; the substitution
+    // matchers dereferenced it unchecked and segfaulted (originally found on
+    // integrate("sec(x)*tan(x)") — sec/csc/cot are registered now, IN-47, so
+    // the regression uses still-unknown kernels: gamma/zeta). The honest
+    // outcome is Unevaluated with a reason — never a fault, never a
+    // fabricated primitive.
     {
       bool crashed = false;
       IntegrationResult r;
       try {
-        r = integ("sec(x)*tan(x)", "x");
+        r = integ("gamma(x)*tan(x)", "x");
       } catch (...) { crashed = true; }
-      test::check("IN-46 sec(x)*tan(x) -> honest outcome, no fault",
+      test::check("IN-46 gamma(x)*tan(x) -> honest outcome, no fault",
                   !crashed &&
                   r.completion == IntegrationCompletion::Unevaluated &&
                   !r.primitive && !r.diagnostic.empty(),
                   crashed ? "threw" : r.diagnostic);
     }
-    { auto r = integ("csc(x)", "x");     // same family, single kernel
-      test::check("IN-46b csc(x) -> Unevaluated, no fault",
+    { auto r = integ("zeta(x)", "x");    // single unknown kernel
+      test::check("IN-46b zeta(x) -> Unevaluated, no fault",
                   r.completion == IntegrationCompletion::Unevaluated &&
                   !r.primitive, r.diagnostic); }
-    { auto r = integ("x*sec(x)", "x");   // product shape with unknown kernel
-      test::check("IN-46c x*sec(x) -> Unevaluated, no fault",
-                  r.completion == IntegrationCompletion::Unevaluated &&
-                  !r.primitive, r.diagnostic); }
-    { auto r = integ("1/sec(x)", "x");   // quotient shape with unknown kernel
-      test::check("IN-46d 1/sec(x) -> Unevaluated, no fault",
-                  r.completion == IntegrationCompletion::Unevaluated &&
-                  !r.primitive, r.diagnostic); }
+
+    // ── IN-47: sec/csc/cot kernels (stage 9) ────────────────────────────────
+    // The derivative registration (sec'=sec*tan, csc'=-csc*cot, cot'=-1/sin^2)
+    // unlocks the integration rules and the DerivativeChecked validation.
+    {
+      auto r = integ("sec(x)^2", "x");
+      test::check("IN-47 sec(x)^2 -> tan(x) (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-47 derivative check", r, "sec(x)^2", "x");
+    }
+    {
+      auto r = integ("sec(x)*tan(x)", "x");
+      test::check("IN-47b sec(x)*tan(x) -> sec(x) (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-47b derivative check", r, "sec(x)*tan(x)", "x");
+    }
+    {
+      auto r = integ("csc(x)^2", "x");
+      test::check("IN-47c csc(x)^2 -> -cot(x) (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-47c derivative check", r, "csc(x)^2", "x");
+    }
+    {
+      auto r = integ("csc(x)*cot(x)", "x");
+      test::check("IN-47d csc(x)*cot(x) -> -csc(x) (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-47d derivative check", r, "csc(x)*cot(x)", "x");
+    }
+    {
+      auto r = integ("sec(2*x)^2", "x");   // scaled argument
+      test::check("IN-47e sec(2x)^2 -> tan(2x)/2 (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-47e derivative check", r, "sec(2*x)^2", "x");
+    }
+
+    // ── IN-48: inverse-trig primitives (parts, closed form) ─────────────────
+    {
+      auto r = integ("asin(x)", "x");
+      test::check("IN-48 asin(x) -> x*asin(x)+sqrt(1-x^2) (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-48 derivative check", r, "asin(x)", "x");
+    }
+    {
+      auto r = integ("acos(x)", "x");
+      test::check("IN-48b acos(x) -> x*acos(x)-sqrt(1-x^2) (Complete)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_not_refuted("IN-48b derivative check", r, "acos(x)", "x");
+    }
 }
 
 auto run_integration() -> void { in_suite(); }

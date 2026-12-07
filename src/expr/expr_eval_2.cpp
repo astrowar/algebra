@@ -124,6 +124,24 @@ auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
                 if (n.name() == "sin")  return NV{std::sin(x)};
                 if (n.name() == "cos")  return NV{std::cos(x)};
                 if (n.name() == "tan")  return NV{std::tan(x)};
+                if (n.name() == "sec") {
+                    auto c = std::cos(x);
+                    if (c == 0.0)
+                        return bad("evaluate: sec undefined (cos = 0)");
+                    return NV{1.0 / c};
+                }
+                if (n.name() == "csc") {
+                    auto s = std::sin(x);
+                    if (s == 0.0)
+                        return bad("evaluate: csc undefined (sin = 0)");
+                    return NV{1.0 / s};
+                }
+                if (n.name() == "cot") {
+                    auto s = std::sin(x);
+                    if (s == 0.0)
+                        return bad("evaluate: cot undefined (sin = 0)");
+                    return NV{std::cos(x) / s};
+                }
                 if (n.name() == "exp")  return NV{std::exp(x)};
                 if (n.name() == "log") {
                     if (x <= 0)

@@ -236,12 +236,19 @@ Cada etapa termina com testes executados, documentação da API e fronteira expl
 >   100-casos; ASan/UBSan verdes (IN-46 corrigiu um segfault em kernels
 >   não registrados: `sec`/`csc`/`cot` — `derivative()` devolve `nullptr`
 >   e os matchers agora degradam para `Unevaluated` honesto).
-> - **Etapa 9 (aberta / lacunas sondadas):** `asin(x)`, `acos(x)` (exige
->   partes com H trig-inversa), `sec²/csc/cot` (exige registrar `sec/csc/cot`
->   na derivada), `1/(x⁴+1)` (denominador quártico irredutível em ℚ),
->   `1/(√x+1)` (substituição de Euler), `x³·e^(x²)` (substituição + partes
->   aninhadas). Todas retornam `Unevaluated` com motivo — nunca falha nem
->   primitiva fabricada.
+> - **Etapa 9 (parcial — 2026-06-11):** registradas `sec`/`csc`/`cot` na
+>   derivada (`sec' = sec·tan`, `csc' = −csc·cot`, `cot' = −1/sin²`) e na
+>   avaliação numérica (com guardas de domínio), o que destrava as integrais
+>   `sec²`, `sec·tan`, `csc²`, `csc·cot` (argumento escalado `kx` incluso) e
+>   as primitivas `asin(x)`/`acos(x)` por partes fechadas
+>   (`∫asin = x·asin(x) + √(1−x²)`). Testes: derivada (5 casos) e IN-47…IN-48b
+>   com validação por não-refutação da derivada. **Ainda abertas:**
+>   `1/(x⁴+1)` (denominador quártico irredutível em ℚ), `1/(√x+1)`
+>   (substituição de Euler), `x³·e^(x²)` (substituição + partes aninhadas),
+>   `abs(x)` (IN-29, adiado por design), caso `a=0` em `exp(a*x)` (IN-26).
+>   Todas retornam `Unevaluated` com motivo — nunca falha nem primitiva
+>   fabricada. A regressão do segfault de kernel não registrado (IN-46)
+>   agora usa `gamma`/`zeta`.
 >
 > Os eixos do resultado (Completion / StopReason / Validation / Coverage)
 > são independentes; uma falha de busca é `Unevaluated` com motivo

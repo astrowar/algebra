@@ -765,10 +765,11 @@ content-GCD divider (`divide_content`), and the per-degree solvers live in
 ```
 
 Post-order chain-rule differentiation, then `simplify`. Supports `+ - * / ^`
-(constant and general exponent), and the functions `sin cos tan asin acos atan
-sinh cosh tanh exp log sqrt abs floor ceil`. Constants `pi`/`e` differentiate to
-`0`. Non-constant `floor`/`ceil`, `fact` of a non-constant, and unknown/unregistered
-functions throw `std::runtime_error`.
+(constant and general exponent), and the functions `sin cos tan sec csc cot
+asin acos atan sinh cosh tanh exp log sqrt abs floor ceil`. Constants `pi`/`e`
+differentiate to `0`. Non-constant `floor`/`ceil`, `fact` of a non-constant,
+and unknown/unregistered functions are reported through `*err` (returns
+`nullptr` — never throws, never fabricates).
 
 ## Conditions (Phase 7)
 
