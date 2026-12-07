@@ -28,6 +28,38 @@ auto expr_as_num(const Expr& e) -> std::optional<NumValue> {
     return std::nullopt;
 }
 
+// General product classifier: walks an arbitrarily-nested Mul/Pow chain and
+// returns (coefficient, degree), where the coefficient is the product of all
+// leaves that are not `var` powers. Handles what simplify actually emits for
+// products with several non-numeric factors, e.g. `2 * (a * x^3)` — the
+// hand-rolled patterns in classify_term only see two-factor products.
+auto split_mul_chain(const Expr& node, std::string_view var)
+    -> std::optional<std::pair<UExpr, std::int64_t>> {
+    using E = Expr;
+    if (node.op == E::Op::Variable && node.name() == var)
+        return std::make_pair(Expr::number_int(1), std::int64_t{1});
+    if (node.op == E::Op::Pow && node.lhs->op == E::Op::Variable
+        && node.lhs->name() == var) {
+        auto n = binding_as_expr(*node.rhs);
+        if (!n) return std::nullopt;
+        auto ni = expr_as_num(**n);
+        if (!ni) return std::nullopt;
+        auto ni_int = ni->as_int();
+        if (!ni_int || *ni_int < 1) return std::nullopt;
+        return std::make_pair(Expr::number_int(1), *ni_int);
+    }
+    if (node.op == E::Op::Mul) {
+        auto l = split_mul_chain(*node.lhs, var);
+        auto r = split_mul_chain(*node.rhs, var);
+        if (!l || !r) return std::nullopt;
+        return std::make_pair(Expr::mul(std::move(l->first), std::move(r->first)),
+                              l->second + r->second);
+    }
+    // Any other leaf (number, another variable, a function call…) is a
+    // coefficient factor — same looseness the two-factor patterns already have.
+    return std::make_pair(node.clone(), std::int64_t{0});
+}
+
 auto classify_term(const Expr& term, std::string_view var)
     -> std::optional<TermInfo> {
     using E = Expr;
@@ -137,6 +169,18 @@ auto classify_term(const Expr& term, std::string_view var)
             else r.coeff = target->lhs->clone();
             r.degree = 1;
             return r;
+        }
+
+        // General nested product (e.g. simplify's `2 * (a * x^3)`):
+        // classify the whole chain, coefficient = product of non-var leaves.
+        if (auto cd = split_mul_chain(*target, var)) {
+            if (cd->second >= 1) {
+                TermInfo r;
+                r.coeff = negated ? Expr::neg(std::move(cd->first))
+                                  : std::move(cd->first);
+                r.degree = cd->second;
+                return r;
+            }
         }
     }
 

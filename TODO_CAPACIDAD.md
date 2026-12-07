@@ -64,7 +64,7 @@ solve(a*x^3 + b*x + c, x)       -> Unknown | "symbolic coefficients not supporte
 **Ação:**
 - [x] Completar o grau ≥ 3 irredutível: Cardano (cúbico: discriminante, cbrt / forma trigonométrica / raízes repetidas) e Ferrari (quártico: depressão + cúbica resolvente + Newton de refino) em `src/solve/solve_solvers_3.cpp`; `solve_higher` despacha o fator residual grau 3/4.
 - [x] Coeficientes simbólicos em grau ≥ 3: `Partial` com motivo explícito ("symbolic coefficients: no parametric formula…"), nunca `Unknown` silencioso.
-- [ ] Reaplicar o GCD multivariado para fatorar o polinômio antes do caçador de raízes.
+- [x] Reaplicar o GCD multivariado para fatorar o polinômio antes do caçador de raízes — **resolvido (2026-06-11)**: `divide_content()` em `src/solve/solve_solvers_2.cpp` dobra o `gcd_multivariate_checked` sobre os coeficientes não-nulos; quando o conteúdo é não-constante, divide todos os coeficientes (divisão exata verificada) e resolve o polinômio reduzido, com o método declarando "roots assume content != 0". Recusa do GCD (overflow/resource limit) nunca é lida como "coprime". Bônus: `split_mul_chain()` em `solve_detail_1.cpp` classifica produtos nemados que o `simplify` emite (`2 * (a * x^3)`), antes recusados como "not polynomial". Testes C11–C14.
 
 **Notas:** raízes reais saem em double (12 dígitos) com snap para inteiros exatos; grau ≥ 5 sem raiz racional → `Partial` honesto (Abel-Ruffini). Frações escaladas para int64 com guarda de overflow via `__int128`. 16 testes novos em `tests/expression_solve_tests.cpp` (C1–C10, S1–S6) com verificação de resíduo |p(r)| < 1e-8.
 

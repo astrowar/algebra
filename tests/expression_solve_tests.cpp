@@ -374,6 +374,53 @@ auto run_solve() -> void {
         test::check("symbolic cubic → Partial with explicit reason", ok, r.method);
     }
 
+    // ── C11–C14: content-GCD factoring before the root finder
+    // (TODO_CAPACIDAD §2 item 3). A common symbolic factor of all coefficients
+    // is divided out via the multivariate GCD; what remains may be numeric and
+    // solvable (Cardano), or still symbolic (honest Partial either way).
+
+    // C11: a*x^3 + a*x = a*(x^3 + x) → content a divides out → numeric cubic,
+    // one real root x = 0.
+    {
+        auto roots = solve_real_roots("a*x*x*x + a*x", nullptr, nullptr);
+        bool ok = roots.size() == 1 && std::abs(roots[0]) < 1e-9;
+        test::check("content-gcd: a*x^3 + a*x → a*(x^3+x) → root 0", ok,
+                    "n=" + std::to_string(roots.size()));
+    }
+
+    // C12: 2*a*x^3 + 2*a*x^2 - 4*a*x = 2a*(x^3 + x^2 - 2x) → roots {0, 1, -2}.
+    {
+        auto roots = solve_real_roots("2*a*x*x*x + 2*a*x*x - 4*a*x", nullptr, nullptr);
+        std::sort(roots.begin(), roots.end());
+        bool ok = roots.size() == 3
+               && std::abs(roots[0] + 2.0) < 1e-9
+               && std::abs(roots[1]) < 1e-9
+               && std::abs(roots[2] - 1.0) < 1e-9;
+        test::check("content-gcd: 2a*(x^3+x^2-2x) → {0, 1, -2}", ok,
+                    "n=" + std::to_string(roots.size()));
+    }
+
+    // C13: content is a genuine multivariate GCD: gcd(a*b, a*b*c) = a*b →
+    // x^3 + c*x has roots {0, ±sqrt(-c)} only for c < 0; for symbolic c the
+    // residual stays symbolic → honest Partial (never a silent wrong answer).
+    {
+        auto e = parse("a*b*x*x*x + a*b*c*x");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Partial && !r.method.empty();
+        test::check("content-gcd: a*b*x^3 + a*b*c*x → Partial (c symbolic)", ok,
+                    r.method);
+    }
+
+    // C14: no common content → unchanged behavior (Partial, symbolic reason).
+    {
+        auto e = parse("a*x*x*x + b*x + c");
+        auto r = solve(std::move(e), "x");
+        bool ok = r.status == SolveStatus::Partial
+               && r.method.find("symbolic") != std::string::npos;
+        test::check("content-gcd: coprime coefficients → still Partial", ok,
+                    r.method);
+    }
+
     test::section("solve_system: Gauss n×n (TODO_CAPACIDAD §3)");
 
     auto run_system = [](const std::vector<const char*>& eqs,

@@ -4,6 +4,11 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/solve/solve_solvers.hpp>
 
+#include <algebra/polynomial/polynomial.hpp>
+#include <algebra/polynomial/polynomial_from.hpp>
+#include <algebra/polynomial/polynomial_gcd.hpp>
+#include <algebra/polynomial/polynomial_ops.hpp>
+
 #include <cmath>
 #include <cstdint>
 #include <iterator>
@@ -16,12 +21,74 @@
 #include <vector>
 
 namespace algebra::detail::solve {
+namespace {
+
+// A coefficient map that is empty or entirely zero represents the polynomial 0.
+auto is_zero_map(const polynomial::CoefficientMap& m) -> bool {
+    for (const auto& [mon, v] : m)
+        if (v != Rational{0}) return false;
+    return true;
+}
+
+// Content-GCD factoring (TODO_CAPACIDAD.md §2 item 3): fold the checked
+// multivariate GCD over the non-zero coefficients; when it is non-constant,
+// divide every coefficient by it. Returns false when the coefficients are not
+// polynomials in the remaining variables, when the GCD refuses (overflow /
+// resource limit — a refusal is never read as "coprime"), or when the GCD is a
+// unit (nothing to divide out). `gcd_str` receives the printed GCD on success.
+auto divide_content(std::vector<UExpr>& coeffs, std::string& gcd_str) -> bool {
+    std::optional<polynomial::CoefficientMap> g;
+    for (const auto& c : coeffs) {
+        polynomial::CoefficientMap m;
+        if (!polynomial::try_to_polynomial(*c, m)) return false;
+        if (is_zero_map(m)) continue;
+        if (!g) { g = std::move(m); continue; }
+        auto res = poly_ops::gcd_multivariate_checked(*g, m);
+        if (!res.completed()) return false;
+        g = std::move(res.value);
+    }
+    if (!g || is_zero_map(*g) || polynomial::is_unit(*g)) return false;
+
+    std::vector<UExpr> reduced;
+    reduced.reserve(coeffs.size());
+    for (const auto& c : coeffs) {
+        polynomial::CoefficientMap m;
+        if (!polynomial::try_to_polynomial(*c, m) || is_zero_map(m)) {
+            reduced.push_back(Expr::number_int(0));
+            continue;
+        }
+        auto [q, r] = poly_ops::divide(m, *g);
+        if (!is_zero_map(r)) return false;   // GCD must divide exactly
+        // from_polynomial emits Neg(Number) for negative constants; fold them
+        // back to plain Number leaves so the reduced vector stays all-numeric
+        // when the content division landed on numeric coefficients.
+        reduced.push_back(algebra::simplify(polynomial::from_polynomial(std::move(q))));
+    }
+    gcd_str = polynomial::from_polynomial(*g)->print();
+    coeffs = std::move(reduced);
+    return true;
+}
+
+}  // namespace
 
 auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     // Symbolic coefficients → no parametric formula for degree ≥ 3. Report a
     // Partial with an explicit reason (TODO_CAPACIDAD.md §2: never a silent
     // Unknown).
     if (!all_numeric(coeffs)) {
+        // Divide out a non-constant content GCD of the coefficients first:
+        // a*(x^3 + x) becomes the numeric x^3 + x. The roots are those of the
+        // reduced polynomial under the assumption content ≠ 0 (content = 0
+        // makes the whole polynomial identically zero); the method says so.
+        std::string gcd_str;
+        if (divide_content(coeffs, gcd_str)) {
+            auto r = solve_higher(std::move(coeffs));
+            r.method = "content-gcd(" + gcd_str
+                     + ") divided out, roots assume content != 0"
+                     + (r.method.empty() ? std::string()
+                                         : "; " + r.method);
+            return r;
+        }
         SolveResult r;
         r.status = SolveStatus::Partial;
         r.method = "symbolic coefficients: no parametric formula for degree >= 3 "
