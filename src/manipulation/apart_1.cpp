@@ -95,6 +95,72 @@ auto divide_by_linear(CoefficientMap poly,
     return q;
 }
 
+namespace {
+
+// Partial derivative of a CoefficientMap with respect to `var`.
+// Returns an empty map on overflow (callers treat it as "cannot split").
+auto poly_derivative(CoefficientMap p, const std::string& var)
+    -> CoefficientMap {
+    CoefficientMap d;
+    for (auto& [mon, c] : p) {
+        auto it = mon.find(var);
+        if (it == mon.end() || it->second == 0) continue;   // constant in var
+        const std::int64_t e = it->second;
+        Monomial m2 = mon;
+        auto it2 = m2.find(var);
+        it2->second = e - 1;
+        if (it2->second == 0) m2.erase(it2);
+        if (!polynomial::add_term(d, m2, c * Rational{e}))
+            return {};   // overflow: give up splitting
+    }
+    return d;
+}
+
+// Split `rest` into pairwise-coprime bases with multiplicities:
+// returns [(c_k, k)] with rest = ∏ c_k^k, obtained by the repeated
+// gcd-with-derivative iteration (s_k = ∏_{e_i ≥ k} p_i, c_k = s_k/s_{k+1}).
+// The bases need not be irreducible: apart's ansatz stays valid (and the
+// linear system stays non-singular) as long as the bases are pairwise
+// coprime, which the construction guarantees. This is what peels repeated
+// *irreducible* factors like (x^2+1)^2 apart — the rational-root loop above
+// cannot see them (TODO_CAPACIDAD.md §10).
+// Returns nullopt when a division is not exact (should not happen; callers
+// fall back to the old single-factor behaviour).
+auto square_free_split(const CoefficientMap& rest, const std::string& var)
+    -> std::optional<std::vector<std::pair<CoefficientMap, std::int64_t>>> {
+    std::vector<CoefficientMap> s;   // s[k-1] = ∏_{e_i ≥ k} p_i
+    CoefficientMap r = rest;
+    for (int round = 0; round < 64; ++round) {
+        if (r.empty() || polynomial::is_unit(r)) break;
+        auto d = poly_derivative(r, var);
+        if (d.empty()) { s.push_back(std::move(r)); break; }  // constant-ish: stop
+        auto g = poly_ops::gcd(r, d);
+        if (polynomial::is_unit(g)) { s.push_back(std::move(r)); break; }  // square-free
+        auto [q, rem] = poly_ops::divide(r, g);
+        if (!rem.empty()) return std::nullopt;   // gcd must divide exactly
+        s.push_back(std::move(q));
+        r = std::move(g);
+    }
+    if (s.empty()) return std::nullopt;
+    std::vector<std::pair<CoefficientMap, std::int64_t>> out;
+    for (std::size_t k = 0; k < s.size(); ++k) {
+        CoefficientMap c;
+        if (k + 1 < s.size()) {
+            auto [q, rem] = poly_ops::divide(s[k], s[k + 1]);
+            if (!rem.empty()) return std::nullopt;
+            c = std::move(q);
+        } else {
+            c = s[k];
+        }
+        if (polynomial::is_unit(c)) continue;   // no prime has exponent exactly k+1
+        out.emplace_back(std::move(c), static_cast<std::int64_t>(k + 1));
+    }
+    if (out.empty()) return std::nullopt;
+    return out;
+}
+
+}  // namespace
+
 auto factor_univariate(CoefficientMap poly, const std::string& var)
     -> std::vector<FactorInfo> {
     std::vector<FactorInfo> factors;
@@ -124,16 +190,30 @@ auto factor_univariate(CoefficientMap poly, const std::string& var)
         if (!found) break;
     }
 
-    // Remaining polynomial (irreducible quadratic or higher).
-    // Skip non-zero constants (unit factors don't contribute to partial fractions).
+    // Remaining polynomial: no more rational roots, but it may still hold
+    // repeated *irreducible* factors such as (x^2+1)^2. Split those into
+    // coprime bases with multiplicities (TODO_CAPACIDAD.md §10); when the
+    // split is unavailable (overflow, unexpected remainder) keep the old
+    // behaviour: one factor holding the whole rest.
     if (!rest.empty()) {
         bool is_unit = (rest.size() == 1 && rest.begin()->first.empty());
         if (!is_unit) {
-            FactorInfo fi;
-            fi.poly = std::move(rest);
-            fi.multiplicity = 1;
-            fi.lead_coeff = poly_ops::leading_coeff(fi.poly);
-            factors.push_back(std::move(fi));
+            auto parts = square_free_split(rest, var);
+            if (parts) {
+                for (auto& [base, mult] : *parts) {
+                    FactorInfo fi;
+                    fi.poly = std::move(base);
+                    fi.multiplicity = mult;
+                    fi.lead_coeff = poly_ops::leading_coeff(fi.poly);
+                    factors.push_back(std::move(fi));
+                }
+            } else {
+                FactorInfo fi;
+                fi.poly = std::move(rest);
+                fi.multiplicity = 1;
+                fi.lead_coeff = poly_ops::leading_coeff(fi.poly);
+                factors.push_back(std::move(fi));
+            }
         }
     }
     return factors;

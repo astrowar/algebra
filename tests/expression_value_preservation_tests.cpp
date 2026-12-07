@@ -167,6 +167,11 @@ auto run_value_preservation() -> void {
         {"(x^3+1)/(x+1)",       "x^2 - x + 1"},
         {"1/(x*(x+1))",         "1 / x + -1 / (x + 1)"},
         {"(3*x^2+2*x+1)/(x^2-1)", "3 + -1 / (x + 1) + 3 / (x - 1)"},
+        // Repeated *irreducible* factors (TODO_CAPACIDAD §10): (x^2+1)^2 has no
+        // rational roots, so it used to stay as one degree-4 block. The powers
+        // must now be peeled apart via gcd(f, f'):
+        // x^2+x+2 = 1·(x^2+1) + (x+1)  →  1/(x^2+1) + (x+1)/(x^2+1)^2.
+        {"(x^2+x+2)/(x^2+1)^2", "1 / (x^2 + 1) + (x + 1) / (x^4 + 2 * x^2 + 1)"},
         {"(2*x+2)/(x+1)",       "2"},
         {"x/2/y",               "x / 2 / y"},                  // refused, value kept
         {"1/(x-y)",             "1 / (x - y)"},                // multivariate: refused
