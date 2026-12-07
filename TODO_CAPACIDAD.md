@@ -252,8 +252,8 @@ exatas (`AP apart(...) keeps its value`); `apart` voltou ao laço numérico do g
 propriedade, e o limiar anti-vacuidade subiu de 250 para 400 comparações.
 
 **Sobra de capacidade (não é mais valor errado, é recusa visível):**
-- [ ] fatores de grau ≥ 4 ficam sem decompor (Cardano/Ferrari ou `RootOf`);
-- [ ] entrada multivariada é recusada em vez de decomposta em várias variáveis;
+- [x] fatores de grau ≥ 4 ficam sem decompor — **resolvido (2026-06-11)**: não precisa de Cardano/Ferrari; `square_free_split()` em `src/manipulation/apart_1.cpp` (iteração gcd-com-derivada) separa potências de fatores irredutíveis repetidos, ex. `(x^3+x+1)/(x^2*(x^2+1)^2)` decompõe em potências de `x^2+1`. Fatores irredutíveis *não repetidos* de grau ≥ 3 (ex. `x^3-x-1`) seguem como bloco único — correto sobre ℚ, pois a decomposição canônica não exige fatoração completa;
+- [ ] entrada multivariada é recusada em vez de decomposta em várias variáveis (recusa honesta mantida por ora);
 - [ ] raízes não reais de fatores quadráticos são recusadas (decompõe em fator quadrático
       irredutível em vez de linear com raiz real).
 
