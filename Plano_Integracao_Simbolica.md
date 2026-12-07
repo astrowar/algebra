@@ -212,23 +212,42 @@ Testes metamórficos: linearidade com condições; multiplicação por constante
 
 Cada etapa termina com testes executados, documentação da API e fronteira explícita de suporte. Não exigir todos os 48 casos no MVP: a matriz indica entregas por fase.
 
-> **Status (2026-10-24):** as etapas 1–3 estão implementadas e testadas.
-> O driver `integrate()` (`src/integration/integration.cpp`, tipos em
-> `include/algebra/integration/integration_types.hpp`) entrega: preflight
-> (Real leaf → `UnsupportedSemantics`; contexto contraditório → `InvalidContext`,
-> nunca `Complete` por vacuidade; orçamento zero → `ResourceLimit` com a consulta
-> preservada), o MVP polinomial (IN-01…IN-07, incluindo `c*x^n` e decomposição
-> linear) e a tabela elementar afim (IN-08…IN-15). Os eixos do resultado
-> (Completion / StopReason / Validation / Coverage) são independentes; uma
-> falha de busca é `Unevaluated` com motivo (`UnsupportedExpression`), nunca
-> `NonElementary`. A validação diferencia `RuleChecked` (regra auditada com
-> pré-condições explícitas) de `DerivativeChecked` (`dF/dx` provado igual ao
-> integrando via `equals`): `Unknown` nunca refuta a regra. Testes:
-> `tests/integration_tests.cpp` (IN-01…IN-15, IN-30…IN-36, IN-44, IN-45).
-> Abertas: etapa 4 (substituição por derivada interna, IN-16…IN-18), etapa 5
-> (por partes e trigonometria, IN-19…IN-21), etapa 6 (backend racional,
-> IN-22…IN-24), etapa 7 (parâmetros/condições avançadas, IN-26…IN-29, IN-34),
-> etapas 8–9.
+> **Status (2026-06-11, sondagem + IN-46):** as etapas 1–8 estão
+> implementadas; a etapa 9 (extensões) segue aberta. O driver
+> `integrate()` está em `src/integration/integrate.cpp` (demais passos em
+> `src/integration/integration_*.cpp`, tipos em
+> `include/algebra/integration/integration_types.hpp`).
+>
+> - **Etapa 4 (substituição):** `integration_subst*.cpp` — IN-16
+>   (`2x·cos(x²)`), IN-17 (`3x²·exp(x³)`), IN-18 (`2x/(1+x²)`) verificados;
+>   `try_quotient_sub` / `try_product_sub` / `try_generalized_sub`.
+> - **Etapa 5 (por partes + trig):** `integration_parts.cpp` (famílias P 7.1–7.4),
+>   `integration_trig*.cpp` — IN-19 (`x·eˣ`), IN-20 (`x·sin x`), IN-21
+>   (`sin²x`) verificados; família trig 100% (commit 96a0053).
+> - **Etapa 6 (racional):** `integration_rational.cpp` (Gate 3, frações
+>   parciais) — IN-22/23/24 verificados; tabela padrão 113/116 (97,4%).
+> - **Etapa 7 (parâmetros):** `integration_param_affine/quad.cpp` (Gate 6) —
+>   IN-25 (`1/y` em `x`), IN-27 (`x^n` com condições `n != -1`), IN-28
+>   (`sqrt(x)`) verificados; IN-26 parcial (sem caso `a = 0` explícito);
+>   IN-29 (`abs(x)`) adiado conforme o plano.
+> - **Etapa 8 (verificação/regressões):** toda primitiva `Complete` é
+>   re-derivada e confrontada com o integrando via motor de igualdade
+>   (`DerivativeChecked`); suites adversariais 64/64 (Grupos A–H) e
+>   100-casos; ASan/UBSan verdes (IN-46 corrigiu um segfault em kernels
+>   não registrados: `sec`/`csc`/`cot` — `derivative()` devolve `nullptr`
+>   e os matchers agora degradam para `Unevaluated` honesto).
+> - **Etapa 9 (aberta / lacunas sondadas):** `asin(x)`, `acos(x)` (exige
+>   partes com H trig-inversa), `sec²/csc/cot` (exige registrar `sec/csc/cot`
+>   na derivada), `1/(x⁴+1)` (denominador quártico irredutível em ℚ),
+>   `1/(√x+1)` (substituição de Euler), `x³·e^(x²)` (substituição + partes
+>   aninhadas). Todas retornam `Unevaluated` com motivo — nunca falha nem
+>   primitiva fabricada.
+>
+> Os eixos do resultado (Completion / StopReason / Validation / Coverage)
+> são independentes; uma falha de busca é `Unevaluated` com motivo
+> (`UnsupportedExpression`), nunca `NonElementary`. A validação diferencia
+> `RuleChecked` de `DerivativeChecked`: `Unknown` nunca refuta a regra.
+> Testes: `tests/integration_tests.cpp` (IN-01…IN-15, IN-30…IN-36, IN-44…IN-46).
 
 ## 14. Integrais definidas: projeto posterior
 
