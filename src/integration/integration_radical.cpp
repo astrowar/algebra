@@ -1,12 +1,19 @@
 // ── Symbolic integration: real radical kernels (Gate 5) ───────────────────────
-// K-family (051, 053, 056-058). A narrow lookup of the real radical-kernel
-// shapes of the doc's table 8.1, each matched on its exact tree form and
-// dispatched to its closed primitive with the correct region condition:
+// K-family (051, 053, 056-058) plus the x^2-c^2 order (IN-50). A narrow lookup
+// of the real radical-kernel shapes of the doc's table 8.1, each matched on its
+// exact tree form and dispatched to its closed primitive with the correct
+// region condition. The operand ORDER of a Sub selects the primitive — this is
+// what classify_quad reports, and collapsing the two Sub orders was the
+// fabrication bug IN-50 pins (asin sent to x^2-c^2, whose domain is disjoint):
 //   1/sqrt(c^2 - x^2)         -> asin(x/c)                 |x|<c
 //   1/sqrt(x^2 + c^2)         -> log(x + sqrt(x^2+c^2))   all real
+//   1/sqrt(x^2 - c^2)         -> acosh(x/c)                x>c      (IN-50)
 //   1/(x*sqrt(x^2-1))         -> acos(1/x)                 x>1
 //   sqrt(1 - x^2)            -> (x*sqrt(1-x^2)+asin(x))/2 |x|<1
+//   sqrt(x^2 - 1)            -> (x*sqrt(x^2-1)-acosh(x))/2 x>1      (IN-50c)
 //   x^2/sqrt(1 - x^2)         -> (asin(x)-x*sqrt(1-x^2))/2 |x|<1
+//   x^2/sqrt(x^2 - 1)         -> (x*sqrt(x^2-1)+acosh(x))/2 x>1     (IN-50d)
+// The 1-x^2 order of 1/(x*sqrt(.)) declines honestly (acos(1/x) is wrong there).
 // The sqrt(x) substitution for 054/055 is a dedicated variable change handled
 // by try_sqrt_sub (below).
 #include <algebra/integration/integration_detail.hpp>
@@ -52,13 +59,32 @@ auto const_val(const E& e) -> std::optional<Rational> {
     if (iv && *iv > 0) return Rational{*iv};
     return std::nullopt;
 }
-// A binary Add/Sub that is exactly {positive constant, var^2} in either order.
-auto const_and_varsq(const E& s, const std::string& var)
-    -> std::optional<Rational> {
-    if ((s.op != E::Op::Add && s.op != E::Op::Sub) || !s.lhs || !s.rhs)
-        return std::nullopt;
-    if (is_var_sq_node(*s.rhs, var)) { auto c = const_val(*s.lhs); if (c) return c; }
-    if (is_var_sq_node(*s.lhs, var)) { auto c = const_val(*s.rhs); if (c) return c; }
+// How a sqrt argument's quadratic decomposes. The operand ORDER of a Sub is
+// what separates the first two shapes: c - x^2 integrates to asin, x^2 - c to
+// acosh/log. The old const_and_varsq matched {const, x^2} in either order and
+// collapsed them, sending x^2 - c down the asin branch — the fabrication bug
+// pinned by IN-50 (asin(x/2) for 1/sqrt(x^2-4): disjoint domains).
+enum class QuadForm { None, ConstMinusSq, SqMinusConst, SqPlusConst };
+
+// Classify s as exactly c - x^2, x^2 - c, or x^2 + c (c > 0 an integer
+// constant), reporting which form and the constant. nullopt for any other shape.
+auto classify_quad(const E& s, const std::string& var)
+    -> std::optional<std::pair<QuadForm, Rational>> {
+    if (!s.lhs || !s.rhs) return std::nullopt;
+    if (s.op == E::Op::Add) {
+        if (is_var_sq_node(*s.rhs, var)) {
+            if (auto c = const_val(*s.lhs)) return std::make_pair(QuadForm::SqPlusConst, *c);
+        } else if (is_var_sq_node(*s.lhs, var)) {
+            if (auto c = const_val(*s.rhs)) return std::make_pair(QuadForm::SqPlusConst, *c);
+        }
+    } else if (s.op == E::Op::Sub) {
+        if (is_var_sq_node(*s.rhs, var)) {                    // c - x^2
+            if (auto c = const_val(*s.lhs)) return std::make_pair(QuadForm::ConstMinusSq, *c);
+        }
+        if (is_var_sq_node(*s.lhs, var)) {                    // x^2 - c
+            if (auto c = const_val(*s.rhs)) return std::make_pair(QuadForm::SqMinusConst, *c);
+        }
+    }
     return std::nullopt;
 }
 auto cnode(const Rational& c2) -> UExpr {
@@ -75,26 +101,38 @@ auto try_radical(const E& f, std::string_view var_sv) -> TermOutcome {
         o.conditions.push_back(std::move(c));
     };
 
-    // 1/sqrt(quadratic)  ->  asin(x/c)  or  log(x + sqrt(x^2 + c^2)).
+    // 1/sqrt(quadratic): three distinct primitives, chosen by operand order.
+    //   c - x^2  ->  asin(x/sqrt(c))          |x| < sqrt(c)
+    //   x^2 + c  ->  log(x + sqrt(x^2 + c))   all real
+    //   x^2 - c  ->  acosh(x/sqrt(c))         x > sqrt(c)   (IN-50)
     if (f.op == E::Op::Div && f.lhs && f.lhs->is_one() && f.rhs) {
         if (auto arg = sqrt_arg(*f.rhs)) {
-            if (auto c2 = const_and_varsq(**arg, var)) {
-                if ((*arg)->op == E::Op::Sub) {
-                    auto cn = cnode(*c2);
+            if (auto q = classify_quad(**arg, var)) {
+                auto [form, c2] = *q;
+                if (form == QuadForm::ConstMinusSq) {
                     o.primitive = apply1("asin",
-                        div2(var_node(var), UExpr(cn->clone())));
+                        div2(var_node(var), cnode(c2)));
                     o.completion = C::Complete; o.fired = true;
                     o.coverage = IntegrationCoverage::ConditionalRegion;
                     o.conditions.push_back((*arg)->print() + " > 0   [-c < " +
                                           var + " < c]");
                     return o;
                 }
-                if ((*arg)->op == E::Op::Add) {
+                if (form == QuadForm::SqPlusConst) {
                     auto sq = apply1("sqrt", std::move(*arg));
                     o.primitive = apply1("log",
                         add2(var_node(var), std::move(sq)));
                     o.completion = C::Complete; o.fired = true;
                     o.coverage = IntegrationCoverage::OriginalDomainCovered;
+                    return o;
+                }
+                if (form == QuadForm::SqMinusConst) {
+                    o.primitive = apply1("acosh",
+                        div2(var_node(var), cnode(c2)));
+                    o.completion = C::Complete; o.fired = true;
+                    o.coverage = IntegrationCoverage::ConditionalRegion;
+                    o.conditions.push_back((*arg)->print() + " > 0   and   " +
+                                          var + " > 0   [acosh branch]");
                     return o;
                 }
             }
@@ -113,8 +151,11 @@ auto try_radical(const E& f, std::string_view var_sv) -> TermOutcome {
         };
         scan(*f.rhs->lhs, *f.rhs->rhs);
         if (xnode && sqarg) {
-            if (auto c2 = const_and_varsq(*sqarg, var)) {
-                if (*c2 == Rational{1} && sqarg->op == E::Op::Sub) {
+            if (auto q = classify_quad(*sqarg, var)) {
+                auto [form, c2] = *q;
+                // Only the x^2-1 order has acos(1/x) as its primitive; the
+                // 1-x^2 order declines honestly instead of fabricating (IN-50e).
+                if (form == QuadForm::SqMinusConst && c2 == Rational{1}) {
                     o.primitive = apply1("acos",
                         div2(number_int(1), var_node(var)));
                     finish_cond(var + " > 1");
@@ -124,31 +165,55 @@ auto try_radical(const E& f, std::string_view var_sv) -> TermOutcome {
         }
     }
 
-    // sqrt(1 - x^2)  ->  (x*sqrt(1-x^2) + asin(x))/2.
+    // sqrt(1 - x^2)  ->  (x*sqrt(1-x^2) + asin(x))/2,   |x| < 1.
+    // sqrt(x^2 - 1)  ->  (x*sqrt(x^2-1) - acosh(x))/2,   x > 1.   (IN-50c)
     if (auto arg = sqrt_arg(f)) {
-        if (auto c2 = const_and_varsq(**arg, var)) {
-            if (*c2 == Rational{1} && (*arg)->op == E::Op::Sub) {
-                auto s = apply1("sqrt", std::move(*arg));
-                auto num = add2(mul2(var_node(var), std::move(s)),
-                                apply1("asin", var_node(var)));
-                o.primitive = div2(std::move(num), number_int(2));
-                finish_cond("-1 < " + var + " < 1");
-                return o;
+        if (auto q = classify_quad(**arg, var)) {
+            auto [form, c2] = *q;
+            if (c2 == Rational{1}) {
+                if (form == QuadForm::ConstMinusSq) {
+                    auto s = apply1("sqrt", std::move(*arg));
+                    auto num = add2(mul2(var_node(var), std::move(s)),
+                                    apply1("asin", var_node(var)));
+                    o.primitive = div2(std::move(num), number_int(2));
+                    finish_cond("-1 < " + var + " < 1");
+                    return o;
+                }
+                if (form == QuadForm::SqMinusConst) {
+                    auto s = apply1("sqrt", std::move(*arg));
+                    auto num = sub2(mul2(var_node(var), std::move(s)),
+                                    apply1("acosh", var_node(var)));
+                    o.primitive = div2(std::move(num), number_int(2));
+                    finish_cond(var + " > 1");
+                    return o;
+                }
             }
         }
     }
 
-    // x^2/sqrt(1 - x^2)  ->  (asin(x) - x*sqrt(1-x^2))/2.
+    // x^2/sqrt(1 - x^2)  ->  (asin(x) - x*sqrt(1-x^2))/2,   |x| < 1.
+    // x^2/sqrt(x^2 - 1)  ->  (x*sqrt(x^2-1) + acosh(x))/2,   x > 1.   (IN-50d)
     if (f.op == E::Op::Div && f.lhs && f.rhs && is_var_sq_node(*f.lhs, var)) {
         if (auto arg = sqrt_arg(*f.rhs)) {
-            if (auto c2 = const_and_varsq(**arg, var)) {
-                if (*c2 == Rational{1} && (*arg)->op == E::Op::Sub) {
-                    auto s = apply1("sqrt", std::move(*arg));
-                    auto num = sub2(apply1("asin", var_node(var)),
-                                    mul2(var_node(var), std::move(s)));
-                    o.primitive = div2(std::move(num), number_int(2));
-                    finish_cond("-1 < " + var + " < 1");
-                    return o;
+            if (auto q = classify_quad(**arg, var)) {
+                auto [form, c2] = *q;
+                if (c2 == Rational{1}) {
+                    if (form == QuadForm::ConstMinusSq) {
+                        auto s = apply1("sqrt", std::move(*arg));
+                        auto num = sub2(apply1("asin", var_node(var)),
+                                        mul2(var_node(var), std::move(s)));
+                        o.primitive = div2(std::move(num), number_int(2));
+                        finish_cond("-1 < " + var + " < 1");
+                        return o;
+                    }
+                    if (form == QuadForm::SqMinusConst) {
+                        auto s = apply1("sqrt", std::move(*arg));
+                        auto num = add2(mul2(var_node(var), std::move(s)),
+                                        apply1("acosh", var_node(var)));
+                        o.primitive = div2(std::move(num), number_int(2));
+                        finish_cond(var + " > 1");
+                        return o;
+                    }
                 }
             }
         }

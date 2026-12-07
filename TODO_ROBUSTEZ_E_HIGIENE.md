@@ -290,3 +290,16 @@ asserções somadas não tinham visto nenhum dos quatro defeitos de valor.
   `polynomial_divide`, `factor`, `cancel_checked`, `full_simplify`).
 - [ ] **Orçamento próprio do `full_simplify`** e **benchmarks das transformações que produzem
   valor** (hoje só *pattern matching* é cronometrado).
+- [ ] **`NotEqual` do motor de igualdade amostra pontos onde a derivada é
+  indefinida.** Descoberto ao corrigir a fabricação IN-50: para a primitiva
+  correta `(x·√(x²−1)−acosh(x))/2` de `√(x²−1)`, `SameDomain` devolve
+  **NotEqual falso** — o motor amostra `x=±1`, onde a derivada tem `1/√0`
+  (veneno) e o integrando vale `0`, e trata isso como contraexemplo, embora a
+  identidade `dF/dx = f` só devesse ser cobrada onde `F` é diferenciável
+  (domínio aberto). E `CommonDomain` devolve `Unknown` quando os domínios são
+  disjuntos (mascara primitiva fabricada de domínio errado). Consequência: os
+  testes de integração de kernels radicais (IN-50…50g) usam um oráculo
+  **numérico** (deriva a primitiva e compara com o integrando num ponto seguro
+  do domínio) em vez do motor. Vale investigar se o tier de amostragem do
+  `check_equality` deveria pular pontos não-finitos/fora do domínio comum ao
+  montar um contraexemplo `NotEqual`.

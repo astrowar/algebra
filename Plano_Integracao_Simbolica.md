@@ -242,19 +242,34 @@ Cada etapa termina com testes executados, documentação da API e fronteira expl
 >   `sec²`, `sec·tan`, `csc²`, `csc·cot` (argumento escalado `kx` incluso) e
 >   as primitivas `asin(x)`/`acos(x)` por partes fechadas
 >   (`∫asin = x·asin(x) + √(1−x²)`). Testes: derivada (5 casos) e IN-47…IN-48b
->   com validação por não-refutação da derivada. **Ainda abertas:**
+>   com validação por não-refutação da derivada.
 >   A substituição de Euler (`1/(√x+1)`) foi fechada em 2026-06-11:
 >   `try_euler_sub()` em `src/integration/integration_radical.cpp` —
 >   integrais racionais em `x` e `√x` viram racionais em `u` via
 >   `x = u²`, `√x = u`, `dx = 2u·du` (`integrate_rational` termina), e
 >   `u = √x` volta; condições de polo reescritas para `√x`, região
->   `x > 0` (IN-49/49b/49c/49d). **Ainda abertas:** `1/(x⁴+1)`
+>   `x > 0` (IN-49/49b/49c/49d).
+> - **Correção de fabricação IN-50 (2026-06-11):** a família radical
+>   (`try_radical`) casava `{const, x²}` em qualquer ordem e mandava tanto
+>   `c²−x²` (asin) quanto `x²−c²` para o ramo asin — fabricava
+>   `asin(x/2)` para `1/(x²−4)` (domínios disjuntos; a derivada é
+>   `1/√(4−x²)`, **NotEqual**). Novo `classify_quad()` distingue
+>   `c²−x²` / `x²−c²` / `x²+c²` pela **ordem dos operandos** do Sub:
+>   `1/√(x²−c²) → acosh(x/c)`, `√(x²−1) → (x·√(x²−1)−acosh(x))/2`,
+>   `x²/√(x²−1) → (x·√(x²−1)+acosh(x))/2`; a ordem `1−x²` em
+>   `1/(x·√(·))` passa a recusar honestamente (o `acos(1/x)` era inválido
+>   lá). Testes IN-50…IN-50g. **Achado de oráculo:** o motor de igualdade é
+>   inespecífico nessas identidades radiciais — `CommonDomain` devolve
+>   `Unknown` quando os domínios são disjuntos (mascara a fabricação) e
+>   `SameDomain` dá **NotEqual falso** na primitiva correta (amostra
+>   `x=±1`, onde a derivada tem `1/√0`). Por isso os IN-50 usam um oráculo
+>   **numérico** (deriva a primitiva e compara com o integrando num ponto
+>   seguro do domínio), independente do motor. **Ainda abertas:** `1/(x⁴+1)`
 >   (denominador quártico irredutível em ℚ), `x³·e^(x²)` (substituição +
->   partes aninhadas),
->   `abs(x)` (IN-29, adiado por design), caso `a=0` em `exp(a*x)` (IN-26).
->   Todas retornam `Unevaluated` com motivo — nunca falha nem primitiva
->   fabricada. A regressão do segfault de kernel não registrado (IN-46)
->   agora usa `gamma`/`zeta`.
+>   partes aninhadas), `abs(x)` (IN-29, adiado por design), caso `a=0` em
+>   `exp(a*x)` (IN-26). Todas retornam `Unevaluated` com motivo — nunca
+>   falha nem primitiva fabricada. A regressão do segfault de kernel não
+>   registrado (IN-46) agora usa `gamma`/`zeta`.
 >
 > Os eixos do resultado (Completion / StopReason / Validation / Coverage)
 > são independentes; uma falha de busca é `Unevaluated` com motivo

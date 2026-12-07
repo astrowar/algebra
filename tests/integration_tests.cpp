@@ -58,6 +58,100 @@ static auto assert_not_refuted(const char* id, const IntegrationResult& r,
               std::to_string((int)st) + "): " + r.primitive->print());
 }
 
+// Full substitution of a variable (descends into Apply args, which
+// algebra::replace does not). Functional: builds a fresh tree.
+static auto subst_var(const Expr& n, std::string_view v, const UExpr& rep)
+    -> UExpr {
+    using Op = Expr::Op;
+    if (n.op == Op::Variable && n.name() == v) return rep->clone();
+    switch (n.op) {
+        case Op::Number:   return Expr::number(n.num());
+        case Op::Variable: return Expr::variable(n.name());
+        case Op::Neg:
+            return n.lhs ? Expr::neg(subst_var(*n.lhs, v, rep))
+                         : UExpr(n.clone());
+        case Op::Add: case Op::Sub: case Op::Mul: case Op::Div: case Op::Pow:
+            if (n.lhs && n.rhs) {
+                auto l = subst_var(*n.lhs, v, rep);
+                auto r = subst_var(*n.rhs, v, rep);
+                switch (n.op) {
+                    case Op::Add: return Expr::add(std::move(l), std::move(r));
+                    case Op::Sub: return Expr::sub(std::move(l), std::move(r));
+                    case Op::Mul: return Expr::mul(std::move(l), std::move(r));
+                    case Op::Div: return Expr::div(std::move(l), std::move(r));
+                    default:      return Expr::pow(std::move(l), std::move(r));
+                }
+            }
+            return UExpr(n.clone());
+        case Op::Apply: {
+            std::vector<UExpr> a;
+            a.reserve(n.args().size());
+            for (const auto& arg : n.args()) a.push_back(subst_var(*arg, v, rep));
+            return Expr::apply(n.name(), std::move(a));
+        }
+    }
+    return UExpr(n.clone());
+}
+
+// Gold-standard oracle for the x^2-c^2 fabrication fix, independent of the
+// equality engine. The engine is unreliable on these radical identities:
+// CommonDomain reports Unknown when the domains are disjoint (masking the
+// fabricated asin), and SameDomain returns a FALSE NotEqual for the correct
+// acosh primitive (it samples boundary points x=+-1 where the derivative has
+// 1/sqrt(0)). So we evaluate instead: differentiate the primitive, then check
+// that d/dx(primitive) and the integrand agree numerically at a sample point
+// safely inside the integrand's domain. A fabricated primitive's derivative
+// is a domain error (poison) at that point, or a different value.
+static auto assert_deriv_matches_at(const char* id,
+                                    const IntegrationResult& r,
+                                    const std::string& integrand,
+                                    double x0) -> void {
+    if (!r.primitive) {
+        test::check(id, true, "declined (no primitive)");
+        return;
+    }
+    std::string derr;
+    auto d = derivative(UExpr(r.primitive->clone()), "x", &derr);
+    if (!d) {
+        test::check(id, false, "derivative of primitive failed: " + derr);
+        return;
+    }
+    auto f = parse(integrand);
+    auto rep = Expr::number_real(x0);
+    auto dv = subst_var(*d, "x", rep)->evaluate();
+    auto fv = subst_var(*f, "x", rep)->evaluate();
+    bool ok = dv.ok() && fv.ok()
+        && std::abs(dv.to_real() - fv.to_real())
+           <= 1e-7 * (1.0 + std::abs(fv.to_real()));
+    test::check(id, ok,
+        "d/dx prim at x=" + std::to_string(x0) + " = " +
+        (dv.ok() ? std::to_string(dv.to_real()) : std::string("undefined")) +
+        ", integrand = " +
+        (fv.ok() ? std::to_string(fv.to_real()) : std::string("undefined")) +
+        " | prim: " + r.primitive->print());
+}
+
+// Direct fabrication check, independent of the equality engine: for an
+// x^2 - c^2 kernel the correct primitive is acosh/log based, NEVER asin/acos
+// (those belong to c^2 - x^2). Some fabricated primitives (e.g.
+// (asin(x)-x*sqrt(x^2-1))/2) carry a derivative with sqrt(1-x^2), which is
+// imaginary on the integrand's domain, so SameDomain equality stays Unknown
+// instead of NotEqual — this check catches them anyway. The "(" guard keeps
+// acosh/asinh from matching the asin/acos prefixes.
+static auto assert_no_fabricated_trig(const char* id,
+                                      const IntegrationResult& r) -> void {
+    if (!r.primitive) {
+        test::check(id, true, "declined (no primitive)");
+        return;
+    }
+    auto s = r.primitive->print();
+    bool fabricated = s.find("asin(") != std::string::npos
+                   || s.find("acos(") != std::string::npos;
+    test::check(id, !fabricated,
+          fabricated ? "fabricated asin/acos for an x^2-c^2 kernel: " + s
+                     : "clean: " + s);
+}
+
 static auto in_suite() -> void {
     test::section("Symbolic integration: polynomial MVP + elementary table "
                  "(IN-01..IN-15) and honest failures");
@@ -335,6 +429,92 @@ static auto in_suite() -> void {
       }
       test::check("IN-49d parameter y -> decline or verified, never mixed",
                   ok, r.primitive ? r.primitive->print() : r.diagnostic);
+    }
+
+    // ── IN-50: x^2 - c^2 radical kernels must NOT fabricate asin/acos ────────
+    // The K-family lookup used to match {const, x^2} in either order and sent
+    // both `c^2 - x^2` (asin) and `x^2 - c^2` (acosh/log) to the asin branch.
+    // These cases pin the corrected, order-aware behaviour: a Complete result
+    // must carry a primitive whose derivative is NOT refuted, and the wrong
+    // asin/acos forms must be gone.
+    {
+      // 1/sqrt(x^2-4) = 1/sqrt(x^2 - 2^2)  ->  acosh(x/2),  x > 2.
+      // (was fabricated as asin(x/2), whose derivative 1/sqrt(4-x^2) is
+      //  NotEqual — disjoint domains.)
+      auto r = integ("1/sqrt(x^2-4)", "x");
+      test::check("IN-50 1/sqrt(x^2-4) -> Complete (not asin)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-50 derivative @ x=3", r, "1/sqrt(x^2-4)", 3.0);
+      assert_no_fabricated_trig("IN-50 no fabricated asin/acos", r);
+    }
+    {
+      // 1/sqrt(x^2-1)  ->  acosh(x),  x > 1.   (was asin(x).)
+      auto r = integ("1/sqrt(x^2-1)", "x");
+      test::check("IN-50b 1/sqrt(x^2-1) -> Complete (not asin)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-50b derivative @ x=2", r, "1/sqrt(x^2-1)", 2.0);
+      assert_no_fabricated_trig("IN-50b no fabricated asin/acos", r);
+    }
+    {
+      // sqrt(x^2-1)  ->  (x*sqrt(x^2-1) - acosh(x))/2,  x > 1.
+      // (was (x*sqrt(x^2-1)+asin(x))/2.)
+      auto r = integ("sqrt(x^2-1)", "x");
+      test::check("IN-50c sqrt(x^2-1) -> Complete (not asin)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-50c derivative @ x=2", r, "sqrt(x^2-1)", 2.0);
+      assert_no_fabricated_trig("IN-50c no fabricated asin/acos", r);
+    }
+    {
+      // x^2/sqrt(x^2-1)  ->  (x*sqrt(x^2-1) + acosh(x))/2,  x > 1.
+      // (was (asin(x)-x*sqrt(x^2-1))/2.)
+      auto r = integ("x^2/sqrt(x^2-1)", "x");
+      test::check("IN-50d x^2/sqrt(x^2-1) -> Complete (not asin)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-50d derivative @ x=2", r, "x^2/sqrt(x^2-1)", 2.0);
+      assert_no_fabricated_trig("IN-50d no fabricated asin/acos", r);
+    }
+    {
+      // 1/(x*sqrt(1-x^2)): the acos(1/x) form is only valid for x^2-1, so this
+      // ConstMinusSq order must decline honestly OR return a verified primitive
+      // (-atanh(sqrt(1-x^2))). Never the fabricated acos(1/x).
+      auto r = integ("1/(x*sqrt(1-x^2))", "x");
+      if (r.completion == IntegrationCompletion::Complete && r.primitive) {
+        // Numerical oracle at x=0.5 (inside 0<|x|<1). The fabricated
+        // acos(1/x) has a derivative that is a domain error here (sqrt(-3)),
+        // so it fails; a correct primitive (-atanh(sqrt(1-x^2))) matches.
+        assert_deriv_matches_at("IN-50e derivative @ x=0.5", r,
+                                "1/(x*sqrt(1-x^2))", 0.5);
+      } else {
+        test::check("IN-50e honest decline", !r.diagnostic.empty(),
+                    r.diagnostic);
+      }
+      // Belt-and-braces: check the fabricated kernel directly.
+      assert_no_fabricated_trig("IN-50e no fabricated acos", r);
+    }
+    // Regressions: the already-correct orders must keep working.
+    {
+      auto r = integ("1/sqrt(4-x^2)", "x");
+      test::check("IN-50f 1/sqrt(4-x^2) still asin(x/2)",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-50f derivative @ x=1", r, "1/sqrt(4-x^2)", 1.0);
+    }
+    {
+      auto r = integ("1/sqrt(x^2+4)", "x");
+      test::check("IN-50g 1/sqrt(x^2+4) still log form",
+                  r.completion == IntegrationCompletion::Complete &&
+                  r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-50g derivative @ x=1", r, "1/sqrt(x^2+4)", 1.0);
     }
 
 }
