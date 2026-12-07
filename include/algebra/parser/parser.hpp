@@ -86,15 +86,23 @@ struct Parser {
 
     // RAII recursion counter: one level per expr()/unary() descent. Exceeding
     // the depth records a failure (never throws) and the parse bails.
+    // `over` lets the caller unwind immediately instead of continuing to
+    // descend with a recorded failure — without that, a pathological input
+    // keeps recursing (past the stack's reach under ASan) until the token
+    // stream runs out (robustness ROB-04 / sanitize stack-overflow).
     struct DepthGuard {
+        bool over = false;
         explicit DepthGuard(Parser& pp) : p(pp) {
-            if (p.depth >= p.max_depth)
+            if (p.depth >= p.max_depth) {
                 p.fail("parse: expression nesting exceeds depth limit ("
                     + std::to_string(p.max_depth) + ") at position "
                     + std::to_string(p.pos));
+                over = true;
+                return;
+            }
             ++p.depth;
         }
-        ~DepthGuard() { --p.depth; }
+        ~DepthGuard() { if (!over) --p.depth; }
         DepthGuard(const DepthGuard&) = delete;
         DepthGuard& operator=(const DepthGuard&) = delete;
         Parser& p;
@@ -127,6 +135,7 @@ struct Parser {
     // Unary minus binds tighter than * / but looser than ^.
     auto unary() -> std::optional<UExpr> {
         DepthGuard guard{*this};
+        if (guard.over) return std::nullopt;  // bail: unwinding, not descending
         skip_space();
         if (peek() == '-') {
             ++pos;
@@ -169,6 +178,7 @@ struct Parser {
 
     [[nodiscard]] auto expr() -> std::optional<UExpr> {
         DepthGuard guard{*this};
+        if (guard.over) return std::nullopt;  // bail: unwinding, not descending
         auto left = term();
         if (!left) return std::nullopt;
         while (true) {

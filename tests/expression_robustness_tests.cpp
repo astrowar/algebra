@@ -166,6 +166,15 @@ auto run_robustness() -> void {
                     deepres == nullptr && perr.find("depth") != std::string::npos, perr);
         test::check("ROB-04 over-nested input is a parse error", deepres == nullptr);
 
+        // The refusal must BAIL at the limit, not keep descending until the
+        // input runs out: 2× the limit used to recurse ~5000 levels deep
+        // before unwinding (stack-overflow under ASan, ROB-04/sanitize).
+        std::string perr2;
+        auto vdeep = parse(paren_wrapped(kMaxParseDepth * 2),
+                           default_variable_names(), kMaxParseDepth, &perr2);
+        test::check("ROB-04 over-deep parse bails at the depth limit",
+                    vdeep == nullptr && perr2.find("depth") != std::string::npos, perr2);
+
         // The 20 000-term chain that used to die in the parser: the tree is
         // wide, not deep in the parser, so it parses.
         std::string many = "x";
