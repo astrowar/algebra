@@ -52,6 +52,7 @@ option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" 
 # ALGEBRA_NO_INTEGRATION), the integration test sections, and the CLI target
 # that links against it. Everything else builds and tests normally.
 option(ALGEBRA_WITH_INTEGRATION "Symbolic integration module (disable for minimal ESP32 builds)" ON)
+option(ALGEBRA_WITH_INTEGRATION_ENGINE "Integration Engine v2 (size-optimised strategy/callback engine, Integration_v2.md)" ON)
 
 # Header-only except for the definitions moved out of the headers: they were
 # inline, so every TU recompiled them. Adding a moved-out definition means
@@ -83,6 +84,16 @@ set(ALGEBRA_INTEGRATION_SRCS
 )
 if(NOT ALGEBRA_WITH_INTEGRATION)
     set(ALGEBRA_INTEGRATION_SRCS "")
+endif()
+
+# Integration Engine v2 (Integration_v2.md): a compact, strategy/callback-driven
+# engine. Its own leaf module and gate — independent of the legacy integration
+# sources above (it only needs the core derivative/matching/expand modules).
+set(ALGEBRA_INTEGRATION_ENGINE_SRCS
+    src/integration_engine/engine.cpp
+)
+if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
+    set(ALGEBRA_INTEGRATION_ENGINE_SRCS "")
 endif()
 
 add_library(algebra STATIC
@@ -126,6 +137,7 @@ add_library(algebra STATIC
     src/expr/expr_print.cpp
     src/expr/expr_shape.cpp
     ${ALGEBRA_INTEGRATION_SRCS}
+    ${ALGEBRA_INTEGRATION_ENGINE_SRCS}
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
     src/manipulation/apart_3.cpp
@@ -200,6 +212,9 @@ if (ALGEBRA_EMBEDDED)
 endif()
 if (NOT ALGEBRA_WITH_INTEGRATION)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION)
+endif()
+if (NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
+    target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION_ENGINE)
 endif()
 
 option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool" OFF)
@@ -277,6 +292,7 @@ set(ALGEBRA_TEST_SRCS
     tests/integration_table_coverage_tests.cpp
     tests/integration_adversarial_tests.cpp
     tests/integration_adversarial_80_tests.cpp
+    tests/integration_engine_tests.cpp
     tests/expression_expr_cons_tests.cpp
     tests/expression_sort_tests.cpp
     tests/expression_complex_tests.cpp
@@ -288,6 +304,9 @@ if(NOT ALGEBRA_WITH_INTEGRATION)
         tests/integration_table_coverage_tests.cpp
         tests/integration_adversarial_tests.cpp
         tests/integration_adversarial_80_tests.cpp)
+endif()
+if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
+    list(REMOVE_ITEM ALGEBRA_TEST_SRCS tests/integration_engine_tests.cpp)
 endif()
 add_executable(algebra_tests ${ALGEBRA_TEST_SRCS})
 target_include_directories(algebra_tests PRIVATE include)

@@ -1,0 +1,174 @@
+// ── Integration Engine v2 (Integration_v2.md): acceptance ─────────────────────
+// The engine is a callback table — each strategy is a plain function pointer —
+// folded by the first_of combinator, with recursive linear strategies that call
+// back into the engine for their parts. Correctness is checked by differentiating
+// the candidate and comparing to the integrand (the same oracle the legacy
+// integration tests use), never by printed form. Honest refusals are checked too:
+// an out-of-fragment integrand must come back Unevaluated, never a fabricated
+// primitive and never a "non-elementary" claim.
+#include "framework.hpp"
+
+#include <algebra/integration_engine/engine.hpp>
+#include <algebra/derivative/derivative.hpp>
+#include <algebra/equality/equality_check.hpp>
+#include <algebra/matching/matching.hpp>
+#include <algebra/parser/parser.hpp>
+#include <algebra/simplify/simplify.hpp>
+
+#include <string>
+#include <string_view>
+
+namespace expr_tests {
+
+using namespace algebra;
+
+// Independent oracle: differentiate the candidate, simplify both sides and
+// compare. Equal/Unknown is acceptable for a rule-built primitive; NotEqual
+// would mean the engine produced a wrong antiderivative.
+static auto deriv_ok(const UExpr& candidate, const Expr& integrand,
+                     std::string_view var) -> bool {
+    if (!candidate) return false;
+    auto df = derivative(UExpr(candidate->clone()), var);
+    if (!df) return false;
+    auto sd = simplify(std::move(df));
+    auto si = simplify(UExpr(integrand.clone()));
+    if (structurally_equal(*sd, *si)) return true;
+    EqualityOptions opts;
+    opts.domain_policy = DomainPolicy::CommonDomain;
+    return equals(*sd, *si, opts).status != EqualityStatus::NotEqual;
+}
+
+auto run_integration_engine() -> void {
+    test::section("Integration Engine v2 (IE)");
+
+    // Integrate `src` w.r.t. x and require Status::Success with a derivative
+    // that checks out against the integrand.
+    auto check_ok = [&](const char* id, const char* src) {
+        auto e = parse(src);
+        if (!e) { test::check(id, false, std::string("parse failed: ") + src); return; }
+        auto r = engine::integrate(*e, "x");
+        const bool success = (r.status == engine::Status::Success);
+        const bool correct = success && deriv_ok(r.antiderivative, *e, "x");
+        test::check(id, success && correct,
+                    std::string(src) + " -> "
+                        + (r.antiderivative ? r.antiderivative->print() : std::string("(none)")));
+    };
+    // Require an honest Unevaluated (no primitive, nothing fabricated).
+    auto check_refuse = [&](const char* id, const char* src) {
+        auto e = parse(src);
+        if (!e) { test::check(id, false, std::string("parse failed: ") + src); return; }
+        auto r = engine::integrate(*e, "x");
+        test::check(id, r.status == engine::Status::Unevaluated && !r.antiderivative,
+                    std::string(src) + " -> refused honestly");
+    };
+
+    // ── direct rules ──
+    check_ok("IE-01 power rule x^2", "x^2");
+    check_ok("IE-02 power rule x (n=1)", "x");
+    check_ok("IE-03 constant rule", "5");
+    check_ok("IE-04 exp rule", "exp(x)");
+    check_ok("IE-05 sin rule", "sin(x)");
+    check_ok("IE-06 cos rule", "cos(x)");
+
+    // ── recursive (linear) strategies: families, not isolated monomials ──
+    check_ok("IE-07 linearity sum", "x+1");
+    check_ok("IE-08 linearity sub", "x-1");
+    check_ok("IE-09 linearity scale", "3*x^2");
+    check_ok("IE-10 nested linearity (polynomial)", "x^2+3*x+1");
+    check_ok("IE-11 scaled trig", "2*cos(x)");
+    check_ok("IE-12 polynomial + exp", "exp(x)+x");
+
+    // ── honest refusals: the engine never fabricates ──
+    check_refuse("IE-13 sin(x^2) is out of fragment", "sin(x^2)");
+    check_refuse("IE-14 exp(x^2) is non-elementary", "exp(x^2)");
+    check_refuse("IE-15 x^x is out of fragment", "x^x");
+
+    // ── verification flag (§14): a correct primitive is confirmed ──
+    {
+        auto e = parse("x^2+3*x+1");
+        auto r = engine::integrate(*e, "x");
+        test::check("IE-16 verified flag set on a correct primitive",
+                    r.status == engine::Status::Success && r.verified,
+                    "verified=" + std::to_string((int)r.verified));
+    }
+
+    // ── budget safeguard (§12): a tiny budget yields ResourceLimit, and that
+    //    is NOT reported as a failure-to-integrate claim ──
+    {
+        auto e = parse("x^2+3*x+1");
+        auto r = engine::integrate(*e, "x", /*budget=*/2);
+        test::check("IE-17 exhausted budget is ResourceLimit",
+                    r.status == engine::Status::ResourceLimit && !r.antiderivative,
+                    "status=" + std::to_string((int)r.status));
+    }
+
+    // ── firings accounting is populated ──
+    {
+        auto e = parse("x^2");
+        auto r = engine::integrate(*e, "x");
+        test::check("IE-18 firings counter populated", r.firings > 0,
+                    "firings=" + std::to_string(r.firings));
+    }
+
+    // ── affine substitution (inner = a·x + b): the chain-rule reversal ──
+    check_ok("IE-19 log rule 1/x", "1/x");
+    check_ok("IE-20 affine log 1/(2x+1)", "1/(2*x+1)");
+    check_ok("IE-21 scaled log 3/x", "3/x");
+    check_ok("IE-22 affine exp e^(2x)", "exp(2*x)");
+    check_ok("IE-23 affine exp e^(x+1) (a=1, no division)", "exp(x+1)");
+    check_ok("IE-24 affine sin sin(2x)", "sin(2*x)");
+    check_ok("IE-25 affine cos cos(3x)", "cos(3*x)");
+    check_ok("IE-26 affine power (2x+1)^3", "(2*x+1)^3");
+
+    // ── inverse trig ──
+    check_ok("IE-27 atan 1/(1+x^2)", "1/(1+x^2)");
+    check_ok("IE-28 atan 1/(x^2+1) (addend order)", "1/(x^2+1)");
+    check_ok("IE-29 asin 1/sqrt(1-x^2)", "1/sqrt(1-x^2)");
+
+    // ── hyperbolic ──
+    check_ok("IE-30 sinh -> cosh", "sinh(x)");
+    check_ok("IE-31 cosh -> sinh", "cosh(x)");
+    check_ok("IE-32 tanh -> log(cosh)", "tanh(x)");
+
+    // ── integration by parts (§3): polynomial x transcendental ──
+    check_ok("IE-33 by parts x*e^x", "x*exp(x)");
+    check_ok("IE-34 by parts x*sin(x) (residual hits a Neg)", "x*sin(x)");
+    check_ok("IE-35 by parts x*cos(x)", "x*cos(x)");
+    check_ok("IE-36 by parts recursive x^2*e^x", "x^2*exp(x)");
+    check_ok("IE-37 neg rule -(x^2)", "-(x^2)");
+    check_ok("IE-38 by parts reversed order e^x*x", "exp(x)*x");
+
+    // ── single-factor transcendental antiderivatives ──
+    check_ok("IE-39 log(x)", "log(x)");
+    check_ok("IE-40 atan(x)", "atan(x)");
+    check_ok("IE-41 asin(x)", "asin(x)");
+    check_ok("IE-42 acos(x)", "acos(x)");
+    check_ok("IE-43 tan(x)", "tan(x)");
+
+    // ── composition: linear recursion over the new families ──
+    check_ok("IE-44 composed log(x)+x", "log(x)+x");
+    check_ok("IE-45 composed 2*atan(x)", "2*atan(x)");
+
+    // ── the rest of the trig table ──
+    check_ok("IE-46 cot(x) -> log(sin(x))", "cot(x)");
+    check_ok("IE-47 sec(x)^2 -> tan(x)", "sec(x)^2");
+    check_ok("IE-48 csc(x)^2 -> -cot(x)", "csc(x)^2");
+    check_ok("IE-49 sec(x)*tan(x) -> sec(x)", "sec(x)*tan(x)");
+    check_ok("IE-50 csc(x)*cot(x) -> -csc(x)", "csc(x)*cot(x)");
+
+    // ── the power family, complete: rational / negative / reciprocal / sqrt ──
+    check_ok("IE-51 reciprocal power 1/x^2", "1/x^2");
+    check_ok("IE-52 sqrt(x) = x^(1/2)", "sqrt(x)");
+    check_ok("IE-53 rational exponent x^(1/2)", "x^(1/2)");
+    check_ok("IE-54 negative exponent x^(-2)", "x^(-2)");
+    check_ok("IE-55 x^(-1) -> log(x)", "x^(-1)");
+
+    // ── trig identities (half-angle power reduction & product) ──
+    check_ok("IE-56 sin^2 (half-angle)", "sin(x)^2");
+    check_ok("IE-57 cos^2 (half-angle)", "cos(x)^2");
+    check_ok("IE-58 sin*cos -> sin^2/2", "sin(x)*cos(x)");
+    check_ok("IE-59 composed sin^2+cos^2", "sin(x)^2+cos(x)^2");
+    check_ok("IE-60 composed 2*sin^2", "2*sin(x)^2");
+}
+
+}  // namespace expr_tests

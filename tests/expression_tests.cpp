@@ -49,6 +49,9 @@ auto run_integration_table_coverage() -> void;
 auto run_integration_adversarial() -> void;
 auto run_integration_adversarial_80() -> void;
 #endif
+#ifndef ALGEBRA_NO_INTEGRATION_ENGINE
+auto run_integration_engine() -> void;
+#endif
 auto run_expr_cons() -> void;
 auto run_sort() -> void;
 auto run_numeric_N() -> void;
@@ -101,6 +104,9 @@ int main() {
     run_integration_table_coverage();
     run_integration_adversarial();
     run_integration_adversarial_80();
+#endif
+#ifndef ALGEBRA_NO_INTEGRATION_ENGINE
+    run_integration_engine();
 #endif
     run_expr_cons();
     run_sort();
