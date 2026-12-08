@@ -86,6 +86,29 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
             r.coverage = IntegrationCoverage::OriginalDomainCovered;
             return r;
         }
+        // sqrt(base^n): the denominator is base^(n/2), so the integrand is
+        // A * base^(-n/2) with A = c*base'. This is the power rule with
+        // p = -n/2 (the branch above is p = -1/2, i.e. n = 1):
+        //   primitive = c * base^(1-n/2) / (1-n/2)      (n != 2).
+        // n = 2 would divide by zero here and is the log|base| case handled
+        // by the B == g branch. Domain: base > 0 (odd n needs base^n >= 0;
+        // the result keeps base under a radical / in a denominator).
+        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
+            auto& arg = *B.args()[0];
+            if (arg.op == E::Op::Pow && arg.lhs
+                && algebra::structurally_equal(*arg.lhs, g)) {
+                if (auto n = is_int_number(*arg.rhs)) {
+                    if (*n >= 1 && *n != 2) {
+                        Rational p1 = Rational{2 - *n, 2};   // 1 - n/2
+                        auto gp = pow2(UExpr(g.clone()), number_rat(p1));
+                        auto r = mk(div2(std::move(gp), number_rat(p1)));
+                        r.coverage = IntegrationCoverage::ConditionalRegion;
+                        r.conditions = {g.print() + " > 0"};
+                        return r;
+                    }
+                }
+            }
+        }
         if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
             auto& arg = *B.args()[0];
             if (arg.op == E::Op::Add && arg.lhs && arg.rhs) {
@@ -176,6 +199,12 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
         && B.args().size() == 1) {
         auto& arg = *B.args()[0];
         try_direct(arg);
+        // sqrt(base^n): the useful inner function is the BASE, not base^n
+        // (d/dx base^n carries an extra (base^n)' factor that breaks the
+        // proportionality). Offer the base as a candidate too.
+        if (!o.fired && arg.op == E::Op::Pow && arg.lhs
+            && has_free_var(*arg.lhs, var))
+            try_direct(*arg.lhs);
         if (!o.fired && arg.op == E::Op::Add && arg.lhs && arg.rhs) {
             auto is_one = [](const E& s) { return s.is_one(); };
             auto try_sq2 = [&](const E& sq) {

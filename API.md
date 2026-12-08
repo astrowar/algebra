@@ -241,7 +241,14 @@ This is the **only** place floating point enters on purpose. Until `N()` (or
 engine can never produce `sqrt(2)/sqrt(2) = 1.000001`: simplified, it is
 exactly `1`, and `N` of that is exactly `1`. `evaluate()` keeps its exact-only
 contract (irrational `sqrt` and non-Real transcendental arguments still
-refuse); `N` is the explicit relaxation.
+refuse); `N` is the explicit relaxation. A **rational power**
+`Pow(positive base, p/q)` follows the same rule: an exact Int/Rational base
+that is a perfect q-th power stays exact (`4^(1/2) = 2`, `(9/4)^(1/2) = 3/2`,
+`8^(1/3) = 2`); any other exact base promotes to Real under `N`
+(`2^(1/2) = 1.414…`) and refuses under `evaluate()`; a Real base is a
+floating-point power; a negative or complex base refuses in both modes (no
+branch-cut selection). This is what makes the integration power rule's
+outputs (`g^(-1/2)` and the like) evaluable and independently checkable.
 
 ### `Expr`
 

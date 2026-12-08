@@ -217,6 +217,120 @@ auto normalize_exp_double(UExpr e) -> UExpr {
     return rec(rec, std::move(e));
 }
 
+// The rational value of a numeric exponent expression. The parser writes a
+// fractional exponent as Div(int,int) (3/2, -3/2 as Div(Neg 3, 2)), not as a
+// Rational literal, so is_rational_number alone misses them: fold the integer
+// Div and a leading Neg as well. Number literals go through is_rational_number.
+auto exponent_rational(const E& e) -> std::optional<Rational> {
+    if (auto q = is_rational_number(e)) return q;
+    if (e.op == E::Op::Div && e.lhs && e.rhs) {
+        const auto a = is_int_number(*e.lhs);
+        const auto b = is_int_number(*e.rhs);
+        if (a && b && *b != 0) return Rational{*a, *b};
+        return std::nullopt;
+    }
+    if (e.op == E::Op::Neg && e.lhs) {
+        if (auto q = exponent_rational(*e.lhs))
+            return Rational{-q->numerator(), q->denominator()};
+    }
+    return std::nullopt;
+}
+
+// ── General power rule (u-substitution in full generality) ───────────────────
+// Recognise f = A * g^p where A = c * g' (c an exact rational constant) and p
+// is ANY rational exponent READ from f's power structure — not enumerated. The
+// product is decomposed into factors; every factor that is g, g^q, sqrt(g) or
+// sqrt(g^q) contributes its (signed) exponent to p, the rest forms A. A firing
+// yields c * g^(p+1)/(p+1). p = -1 (the log case) and sums are left to the
+// dedicated rules. This subsumes the integer power-kernel fast path below it.
+auto try_power_rule(const E& g, const E& dg, const E& f, PolyLimits lim)
+    -> std::optional<TermOutcome> {
+    using C = IntegrationCompletion;
+    Rational p{0};
+    bool found_g = false;
+    bool abort = false;
+    std::vector<UExpr> num_f, den_f;
+
+    // Exponent of g in the factor t (t a power of g, possibly via sqrt sugar),
+    // or nullopt when t is not a power of g.
+    auto power_exponent = [&](const E& t) -> std::optional<Rational> {
+        if (algebra::structurally_equal(t, g)) return Rational{1};
+        if (t.op == E::Op::Pow && t.lhs
+            && algebra::structurally_equal(*t.lhs, g))
+            return exponent_rational(*t.rhs);
+        // sqrt(g) — the root of g ITSELF (not of a power of g). The integrand's
+        // domain already requires g >= 0, so sqrt(g) = g^(1/2) there and no
+        // absolute value is introduced (even when g is itself a square: with
+        // g = x^2 the result g^(3/2) = |x|^3 differentiates back correctly).
+        // sqrt(g^n) for n != 1 is deliberately NOT recognised: sqrt(g^2) = |g|,
+        // and reading it as g^(n/2) would fabricate a primitive wrong off the
+        // g > 0 region (IX-031 sqrt((2x-3)^2)). Those belong to the
+        // radical/quotient rules, which carry the domain/abs semantics.
+        if (t.op == E::Op::Apply && t.name() == "sqrt" && t.args().size() == 1
+            && algebra::structurally_equal(*t.args()[0], g))
+            return Rational{1, 2};
+        return std::nullopt;
+    };
+
+    std::function<void(const E&, int)> decompose = [&](const E& t, int sign) {
+        if (abort) return;
+        if (t.op == E::Op::Mul && t.lhs && t.rhs) {
+            decompose(*t.lhs, sign);
+            decompose(*t.rhs, sign);
+            return;
+        }
+        if (t.op == E::Op::Div && t.lhs && t.rhs) {
+            decompose(*t.lhs, sign);
+            decompose(*t.rhs, -sign);
+            return;
+        }
+        if (t.op == E::Op::Neg && t.lhs) { decompose(*t.lhs, sign); return; }
+        if (t.op == E::Op::Add || t.op == E::Op::Sub) { abort = true; return; }
+        if (auto q = power_exponent(t)) {
+            p = sign > 0 ? p + *q : p - *q;
+            found_g = true;
+            return;
+        }
+        (sign > 0 ? num_f : den_f).push_back(UExpr(t.clone()));
+    };
+    decompose(f, 1);
+    if (abort || !found_g || p == Rational{0}) return std::nullopt;
+
+    // A = (product of numerator factors) / (product of denominator factors).
+    auto prod = [](std::vector<UExpr> v) -> UExpr {
+        if (v.empty()) return number_int(1);
+        UExpr a = std::move(v.front());
+        for (size_t i = 1; i < v.size(); ++i)
+            a = mul2(std::move(a), std::move(v[i]));
+        return a;
+    };
+    UExpr A = den_f.empty()
+        ? prod(std::move(num_f))
+        : (num_f.empty() ? div2(number_int(1), prod(std::move(den_f)))
+                         : div2(prod(std::move(num_f)), prod(std::move(den_f))));
+
+    auto c = exact_proportional(*A, dg, lim);
+    if (!c || *c == Rational{0}) return std::nullopt;
+    const Rational p1 = p + Rational{1};
+    if (p1 == Rational{0}) return std::nullopt;   // p = -1: the log case
+
+    UExpr gp1 = pow2(UExpr(g.clone()), number_rat(p1));
+    UExpr result = div2(std::move(gp1), number_rat(p1));
+    UExpr F = (*c == Rational{1}) ? std::move(result)
+                                  : mul2(number_rat(*c), std::move(result));
+    TermOutcome o;
+    o.primitive = algebra::simplify(std::move(F));
+    o.completion = C::Complete;
+    o.fired = true;
+    if (p1.denominator() == 1) {
+        o.coverage = IntegrationCoverage::OriginalDomainCovered;
+    } else {
+        o.coverage = IntegrationCoverage::ConditionalRegion;
+        o.conditions.push_back(g.print() + " > 0");
+    }
+    return o;
+}
+
 auto try_generalized_sub(const E& f, std::string_view var)
     -> TermOutcome {
     using C = IntegrationCompletion;
@@ -298,6 +412,9 @@ auto try_generalized_sub(const E& f, std::string_view var)
             o.coverage = IntegrationCoverage::OriginalDomainCovered;
             return o;
         }
+        // General power rule: any rational exponent, read from f's power
+        // structure (the integer loop above is the p-integer fast path).
+        if (auto pr = try_power_rule(*g, *dg, ff, lim)) return std::move(*pr);
     }
     return o;
 }

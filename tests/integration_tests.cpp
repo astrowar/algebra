@@ -517,6 +517,66 @@ static auto in_suite() -> void {
       assert_deriv_matches_at("IN-50g derivative @ x=1", r, "1/sqrt(x^2+4)", 1.0);
     }
 
+    // ── IN-51: sqrt(base^n) quotient substitution (the x/sqrt((1-x^2)^3)
+    // piece of the asin integration-by-parts integral). denominator
+    // sqrt((1-x^2)^3) = (1-x^2)^(3/2); with g = 1-x^2, g' = -2x, the
+    // integrand x*g^(-3/2) = c*g'*g^(-3/2) (c = -1/2) is the power rule
+    // p = -n/2, primitive c*g^(1-n/2)/(1-n/2) = g^(-1/2) = 1/sqrt(1-x^2).
+    // Oracle: differentiate the primitive and compare to the integrand at a
+    // point inside |x| < 1 (the domain where 1-x^2 > 0).
+    {
+      auto r = integ("x/sqrt((1-x^2)^3)", "x");
+      test::check("IN-51 x/sqrt((1-x^2)^3) -> Complete",
+                  r.completion == IntegrationCompletion::Complete && r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-51 derivative @ x=0.5", r,
+                              "x/sqrt((1-x^2)^3)", 0.5);
+    }
+    // IN-51b: the formula generalises — n = 5 gives (1/3)*(1-x^2)^(-3/2).
+    {
+      auto r = integ("x/sqrt((1-x^2)^5)", "x");
+      test::check("IN-51b x/sqrt((1-x^2)^5) -> Complete",
+                  r.completion == IntegrationCompletion::Complete && r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-51b derivative @ x=0.5", r,
+                              "x/sqrt((1-x^2)^5)", 0.5);
+    }
+
+    // ── IN-52: the GENERAL power rule (try_power_rule). It reads the rational
+    // exponent p of an inner g straight from the integrand's power structure
+    // (f = A * g^p, A = c * g') instead of enumerating exponents, so any
+    // rational p works — not just the integer fast path. The Mul form with an
+    // explicit fractional exponent is the case the old integer kernel missed.
+    {
+      auto r = integ("x*(1-x^2)^(-3/2)", "x");
+      test::check("IN-52 x*(1-x^2)^(-3/2) -> Complete (general power rule)",
+                  r.completion == IntegrationCompletion::Complete && r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-52 derivative @ x=0.5", r,
+                              "x*(1-x^2)^(-3/2)", 0.5);
+    }
+    // IN-52b: sqrt(g) with a coefficient — the radical rules were
+    // coefficient-sensitive (2*x*sqrt(1-x^2) used to decline); the power rule
+    // recognises sqrt(g) = g^(1/2) on its natural domain g >= 0 and fires for
+    // any constant. (sqrt(g^n), n != 1, is deliberately left to the radical
+    // rules: sqrt(g^2) = |g| and the power rule must not fabricate it.)
+    {
+      auto r = integ("2*x*sqrt(1-x^2)", "x");
+      test::check("IN-52b 2*x*sqrt(1-x^2) -> Complete (sqrt(g) any coefficient)",
+                  r.completion == IntegrationCompletion::Complete && r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-52b derivative @ x=0.5", r,
+                              "2*x*sqrt(1-x^2)", 0.5);
+    }
+    // IN-52c: honest decline — (1-x^2)^(-3/2) alone has no g' factor (A = 1 is
+    // not proportional to g' = -2x), so the power rule must NOT fire.
+    {
+      auto r = integ("(1-x^2)^(-3/2)", "x");
+      test::check("IN-52c (1-x^2)^(-3/2) declines (no g' factor)",
+                  r.completion != IntegrationCompletion::Complete,
+                  r.primitive ? r.primitive->print() : "declined as expected");
+    }
+
 }
 
 auto run_integration() -> void { in_suite(); }

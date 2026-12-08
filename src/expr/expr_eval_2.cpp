@@ -17,6 +17,81 @@
 
 namespace algebra::detail::expr {
 
+// Exact integer q-th root (checked) or nullopt. q >= 1, x >= 0. q == 2 reuses
+// isqrt; larger q verifies an estimate and its neighbours, so a false positive
+// is impossible and mul_overflow keeps the trial power bounded.
+auto iroot(std::int64_t x, std::int64_t q) -> std::optional<std::int64_t> {
+    if (x < 0) return std::nullopt;
+    if (q <= 1) return x;
+    if (x <= 1) return x;                 // 0^q = 0, 1^q = 1
+    if (q == 2) return isqrt(x);
+    const double est =
+        std::pow(static_cast<double>(x), 1.0 / static_cast<double>(q));
+    const std::int64_t lo =
+        std::max<std::int64_t>(1, static_cast<std::int64_t>(est) - 2);
+    const std::int64_t hi = static_cast<std::int64_t>(est) + 2;
+    for (std::int64_t r = lo; r <= hi; ++r) {
+        std::int64_t pw = 1;
+        bool over = false;
+        for (std::int64_t k = 0; k < q; ++k) {
+            if (mul_overflow(pw, r)) { over = true; break; }
+            pw *= r;
+            if (pw > x) { over = true; break; }
+        }
+        if (!over && pw == x) return r;
+    }
+    return std::nullopt;
+}
+
+// b^(p/q) for a positive base and a reduced rational exponent p/q (q > 0).
+// Follows the sqrt contract (the Apply/sqrt case below): an exact Int/Rational
+// base that is a perfect q-th power stays exact; any other exact base is a Real
+// approximation under N() and a poison under evaluate(); a Real base is a
+// floating-point power. A non-positive or complex base is refused — bounded on
+// purpose: no branch-cut selection, never a fabricated value.
+auto pow_rational(const NumValue& b, const Rational& ex, bool numeric_mode,
+                  std::string* err) -> NumValue {
+    auto bad = [&](std::string m) -> NumValue {
+        if (err) *err = std::move(m);
+        return NumValue::invalid();
+    };
+    const std::int64_t p = ex.numerator();
+    const std::int64_t q = ex.denominator();          // > 0, reduced
+    if (b.is_complex())
+        return bad("evaluate: rational power of a complex base");
+    const double bd = b.to_real();
+    if (!(bd > 0.0) || !std::isfinite(bd))
+        return bad("evaluate: rational power requires a positive finite base");
+    // Exact path for Int/Rational bases that are perfect q-th powers (bounded
+    // exponent: a huge p would make root^p overflow the exact representation).
+    if (b.is_exact() && p <= 64 && p >= -64) {
+        const Rational base = b.to_rational();
+        const auto rn = iroot(base.numerator(), q);
+        const auto rd = iroot(base.denominator(), q);
+        if (rn && rd && *rd != 0) {
+            const Rational root{*rn, *rd};
+            NumValue r{1};
+            const std::int64_t e = p < 0 ? -p : p;
+            for (std::int64_t k = 0; k < e; ++k) r = r * NumValue{root};
+            if (p < 0) r = NumValue{1} / r;
+            if (r.ok()) return r;
+        }
+        // Not a perfect power (or the power poisoned): N() promotes to a Real
+        // approximation, evaluate() refuses — exactly like a non-square sqrt.
+        if (numeric_mode)
+            return NumValue{std::pow(bd,
+                                     static_cast<double>(p) /
+                                     static_cast<double>(q))};
+        return bad("evaluate: rational power of a non-perfect-power exact base");
+    }
+    // Real base (or an exact base with a huge exponent): floating-point power.
+    const double res =
+        std::pow(bd, static_cast<double>(p) / static_cast<double>(q));
+    if (!std::isfinite(res))
+        return bad("evaluate: rational power overflow");
+    return NumValue{res};
+}
+
 auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumValue {
     using E = Expr;
     using NV = NumValue;
@@ -45,8 +120,14 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             auto b = evaluate_impl(*n.lhs, err, numeric_mode);
             auto e = evaluate_impl(*n.rhs, err, numeric_mode);
             auto ei = e.as_int();
-            if (!ei)
-                return bad("exponent must be an integer");
+            if (!ei) {
+                // Non-integer exponent: only an exact Rational is supported, and
+                // only for a positive base (no branch-cut selection). Real and
+                // complex exponents stay refused.
+                if (!e.is_rational())
+                    return bad("exponent must be an integer or rational");
+                return pow_rational(b, e.q, numeric_mode, err);
+            }
             std::int64_t n = *ei;
             // i has period 4: reduce the exponent of the exact imaginary unit
             // BEFORE the range check, so i^1000000000 folds instantly and
