@@ -82,6 +82,11 @@ auto integrate_rational(const Expr& e, std::string_view var) -> TermOutcome;
 // Finite parts families (Gate 4): poly * exp/sin/cos, poly * log/atan, powers of log, cyclic exp * trig.
 auto try_parts(const Expr& e, std::string_view var) -> TermOutcome;
 
+// Transcendental × algebraic parts: ∫T·A = T·V − ∫V·T′ with T an inverse-trig
+// factor (asin/acos/atan) and V = ∫A by validated recursion. Declines unless
+// both the cofactor and the residual integrate (never fabricates).
+auto try_trans_parts(const Expr& e, std::string_view var) -> TermOutcome;
+
 // Real radical kernels (Gate 5)
 auto try_radical(const Expr& e, std::string_view var) -> TermOutcome;
 auto sqrt_arg(const Expr& e) -> std::optional<UExpr>;

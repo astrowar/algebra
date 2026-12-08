@@ -577,6 +577,43 @@ static auto in_suite() -> void {
                   r.primitive ? r.primitive->print() : "declined as expected");
     }
 
+    // ── IN-53: transcendental × algebraic parts (try_trans_parts). The
+    // canonical case: ∫x·asin(x)/(1-x²)^(3/2)dx. By parts with T = asin(x),
+    // dv = x·(1-x²)^(-3/2)dx, V = ∫dv = (1-x²)^(-1/2) (the power rule), the
+    // residual ∫V·T′ = ∫1/(1-x²)dx is rational → log form. Result
+    // asin(x)/sqrt(1-x²) − ½log|x+1| + ½log|x−1| ≡ asin(x)/sqrt(1-x²)
+    // − atanh(x) ≡ asin(x)/sqrt(1-x²) − ½log|(1+x)/(1−x)|.
+    {
+      auto r = integ("x*asin(x)/(1-x^2)^(3/2)", "x");
+      test::check("IN-53 x*asin(x)/(1-x^2)^(3/2) -> Complete (trans parts)",
+                  r.completion == IntegrationCompletion::Complete && r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-53 derivative @ x=0.5", r,
+                              "x*asin(x)/(1-x^2)^(3/2)", 0.5);
+    }
+    // IN-53b: the sibling ∫x·asin(x)/sqrt(1-x²)dx = x − asin(x)·sqrt(1-x²)
+    // (V = ∫x/sqrt(1-x²)dx = −sqrt(1-x²); residual ∫(−sqrt(1-x²))·
+    // (1/sqrt(1-x²))dx = ∫−1 dx = −x).
+    {
+      auto r = integ("x*asin(x)/sqrt(1-x^2)", "x");
+      test::check("IN-53b x*asin(x)/sqrt(1-x^2) -> Complete",
+                  r.completion == IntegrationCompletion::Complete && r.primitive,
+                  r.primitive ? r.primitive->print() : r.diagnostic);
+      assert_deriv_matches_at("IN-53b derivative @ x=0.5", r,
+                              "x*asin(x)/sqrt(1-x^2)", 0.5);
+    }
+    // IN-53c: honest decline — ∫atan(x)/(1+x²)^(3/2)dx needs V = ∫(1+x²)^(-3/2)dx
+    // (a QR12-family reduction the engine does not have yet), so the parts
+    // strategy must decline rather than fabricate. (Documented in
+    // SQRT_INTEGRALS_VALIDATION.md; the corrected primitive is
+    // (x·atan(x)+1)/sqrt(1+x²).)
+    {
+      auto r = integ("atan(x)/(1+x^2)^(3/2)", "x");
+      test::check("IN-53c atan(x)/(1+x^2)^(3/2) declines (V not integrable)",
+                  r.completion != IntegrationCompletion::Complete,
+                  r.primitive ? r.primitive->print() : "declined as expected");
+    }
+
 }
 
 auto run_integration() -> void { in_suite(); }

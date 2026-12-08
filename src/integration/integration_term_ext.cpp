@@ -73,6 +73,15 @@ auto integrate_term_ext(const E& e, std::string_view var)
         if (ps.fired) { o = std::move(ps); return o; }
     }
     {
+        // Transcendental × algebraic parts: ∫T·A with T = asin/acos/atan and
+        // A algebraic (e.g. x·asin(x)/(1-x²)^(3/2)). Recurses into the public
+        // pipeline for V = ∫A and the residual ∫V·T′; declines unless both
+        // integrate. Placed after the poly-parts families so the narrow Gate-4
+        // shapes keep priority.
+        auto tp = try_trans_parts(e, var);
+        if (tp.fired) { o = std::move(tp); return o; }
+    }
+    {
         auto pet = try_poly_exp_trig(e, var);
         if (pet.fired) { o = std::move(pet); return o; }
     }

@@ -10,6 +10,9 @@
 // above, so a non-matching integrand falls through to the later rules.
 #include <algebra/integration/integration_detail.hpp>
 
+#include <algebra/integration/integration.hpp>  // public integrate() for the
+                                                 // validated recursive sub-integrals
+#include <algebra/simplify/simplify.hpp>
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
@@ -396,6 +399,174 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
         if (special == 4)
             return monomial_log_parts(PM, H, var, std::move(cond));
     }
+    return o;
+}
+
+// ── Transcendental × algebraic parts (T·A) ───────────────────────────────
+// ∫T·A dx = T·V − ∫V·T′ dx with V = ∫A and T a single inverse-trig factor
+// (asin/acos/atan). V and the residual are integrated by RECURSING into the
+// public pipeline (preflight + differentiate-back validation included). The
+// recursion is structurally bounded: A and V·T′ carry no transcendental
+// factor, so this rule never re-fires on them (depth ≤ 2). If the residual
+// does not integrate, the strategy DECLINES (TermOutcome cannot carry a
+// custom residual), leaving an honest Unevaluated — never a fabricated
+// primitive. This is the family behind ∫x·asin(x)/(1-x²)^(3/2)dx.
+
+auto is_invtrig_factor(const E& n) -> bool {
+    return n.op == E::Op::Apply && n.args().size() == 1
+        && (n.name() == "asin" || n.name() == "acos" || n.name() == "atan");
+}
+
+// Rational value of a numeric exponent expression: the parser writes a
+// fractional exponent as Div(int,int) (3/2) or Neg(Div(...)), not a Rational
+// literal, so is_rational_number alone misses those.
+auto exp_rat(const E& e) -> std::optional<Rational> {
+    if (auto q = is_rational_number(e)) return q;
+    if (e.op == E::Op::Div && e.lhs && e.rhs) {
+        const auto a = is_int_number(*e.lhs);
+        const auto b = is_int_number(*e.rhs);
+        if (a && b && *b != 0) return Rational{*a, *b};
+        return std::nullopt;
+    }
+    if (e.op == E::Op::Neg && e.lhs)
+        if (auto q = exp_rat(*e.lhs))
+            return Rational{-q->numerator(), q->denominator()};
+    return std::nullopt;
+}
+
+// Normalize a product into coeff · Π base_i^e_i · (num_others/den_others):
+// fold sqrt(w) into w^(1/2), turn Div into negative exponents, and merge
+// powers of STRUCTURALLY EQUAL bases. This is what lets the residual V·T′
+// (mixing the power rule's Pow form with the derivative engine's sqrt form)
+// reach a shape the recursive integrator recognises — e.g.
+// (1-x²)^(-1/2)·(1/sqrt(1-x²)) -> (1-x²)^(-1). A sum operand aborts (a sum
+// is not a power product); the caller then best-effort simplifies the raw
+// product and lets the recursive integrator's signed-term split handle it.
+auto normalize_power_product(UExpr e) -> UExpr {
+    Rational coeff{1};
+    std::vector<UExpr> num_o, den_o;
+    std::vector<std::pair<UExpr, Rational>> powers;   // (base, exp), unmerged
+    bool abort = false;
+
+    std::function<void(const E&, int)> walk = [&](const E& n, int sign) {
+        if (abort) return;
+        if (n.op == E::Op::Mul && n.lhs && n.rhs) {
+            walk(*n.lhs, sign); walk(*n.rhs, sign); return;
+        }
+        if (n.op == E::Op::Div && n.lhs && n.rhs) {
+            walk(*n.lhs, sign); walk(*n.rhs, -sign); return;
+        }
+        if (n.op == E::Op::Neg && n.lhs) {           // a factor of -1
+            coeff = -coeff; walk(*n.lhs, sign); return;
+        }
+        if (n.op == E::Op::Add || n.op == E::Op::Sub) { abort = true; return; }
+        if (auto q = is_rational_number(n)) {        // numeric coefficient
+            coeff = coeff * Rational{q->numerator(), q->denominator()};
+            return;
+        }
+        if (n.op == E::Op::Apply && n.name() == "sqrt" && n.args().size() == 1) {
+            powers.emplace_back(UExpr(n.args()[0]->clone()),
+                                Rational{sign < 0 ? -1 : 1, 2});
+            return;
+        }
+        if (n.op == E::Op::Pow && n.lhs && n.rhs) {
+            if (auto q = exp_rat(*n.rhs)) {
+                Rational ex = *q;
+                if (sign < 0) ex = -ex;
+                powers.emplace_back(UExpr(n.lhs->clone()), ex);
+                return;
+            }
+        }
+        (sign > 0 ? num_o : den_o).push_back(UExpr(n.clone()));
+    };
+    walk(*e, 1);
+    if (abort) return algebra::simplify(std::move(e));   // best effort
+
+    // Merge powers of structurally equal bases.
+    std::vector<std::pair<UExpr, Rational>> merged;
+    for (auto& [b, ex] : powers) {
+        bool found = false;
+        for (auto& [mb, me] : merged)
+            if (algebra::structurally_equal(*mb, *b)) { me = me + ex; found = true; break; }
+        if (!found) merged.emplace_back(std::move(b), ex);
+    }
+
+    UExpr acc = number_rat(coeff);
+    for (auto& [b, ex] : merged) {
+        if (ex == Rational{0}) continue;             // w^0 = 1
+        acc = mul2(std::move(acc), pow2(UExpr(b->clone()), number_rat(ex)));
+    }
+    for (auto& o : num_o) acc = mul2(std::move(acc), std::move(o));
+    for (auto& o : den_o) acc = div2(std::move(acc), std::move(o));
+    return algebra::simplify(std::move(acc));
+}
+
+auto try_trans_parts(const E& f, std::string_view var) -> TermOutcome {
+    using C = IntegrationCompletion;
+    // 1. Decompose f; require exactly one inverse-trig factor T.
+    std::vector<UExpr> num_f, den_f;
+    const E* T = nullptr;
+    bool abort = false;
+    std::function<void(const E&, int)> collect = [&](const E& n, int sign) {
+        if (abort) return;
+        if (n.op == E::Op::Mul && n.lhs && n.rhs) {
+            collect(*n.lhs, sign); collect(*n.rhs, sign); return;
+        }
+        if (n.op == E::Op::Div && n.lhs && n.rhs) {
+            collect(*n.lhs, sign); collect(*n.rhs, -sign); return;
+        }
+        if (n.op == E::Op::Neg && n.lhs) { collect(*n.lhs, sign); return; }
+        if (n.op == E::Op::Add || n.op == E::Op::Sub) { abort = true; return; }
+        if (is_invtrig_factor(n)) {
+            if (T) { abort = true; return; }        // >1 transcendental: decline
+            T = &n;
+            return;
+        }
+        (sign > 0 ? num_f : den_f).push_back(UExpr(n.clone()));
+    };
+    collect(f, 1);
+    if (abort || !T) return {};
+
+    auto prod = [](std::vector<UExpr> v) -> UExpr {
+        if (v.empty()) return number_int(1);
+        UExpr a = std::move(v.front());
+        for (size_t i = 1; i < v.size(); ++i)
+            a = mul2(std::move(a), std::move(v[i]));
+        return a;
+    };
+    UExpr A = den_f.empty()
+        ? prod(std::move(num_f))
+        : (num_f.empty() ? div2(number_int(1), prod(std::move(den_f)))
+                         : div2(prod(std::move(num_f)), prod(std::move(den_f))));
+
+    // 2. V = ∫A (recursive, validated). Require Complete — never fabricate.
+    auto Vres = ::algebra::integrate(*A, var, IntegrationContext{},
+                                     IntegrationOptions{});
+    if (Vres.completion != C::Complete || !Vres.primitive) return {};
+
+    // 3. T′ = derivative(T).
+    auto Tp = algebra::derivative(UExpr(T->clone()), var);
+    if (!Tp || Tp->is_zero()) return {};
+
+    // 4. Residual = normalize(V · T′); integrate it recursively.
+    UExpr VT = Expr::mul(UExpr(Vres.primitive->clone()), UExpr(Tp->clone()));
+    UExpr res_expr = normalize_power_product(std::move(VT));
+    auto Rres = ::algebra::integrate(*res_expr, var, IntegrationContext{},
+                                     IntegrationOptions{});
+    if (Rres.completion != C::Complete || !Rres.primitive) return {};  // decline
+
+    // 5. Result = T·V − R (Complete). Merge the sub-results' conditions.
+    TermOutcome o;
+    UExpr TV = Expr::mul(UExpr(T->clone()), UExpr(Vres.primitive->clone()));
+    o.primitive = algebra::simplify(
+        Expr::sub(UExpr(TV->clone()), UExpr(Rres.primitive->clone())));
+    o.completion = C::Complete;
+    o.fired = true;
+    for (auto& c : Vres.validity_conditions) o.conditions.push_back(c);
+    for (auto& c : Rres.validity_conditions) o.conditions.push_back(c);
+    o.coverage = o.conditions.empty()
+        ? IntegrationCoverage::OriginalDomainCovered
+        : IntegrationCoverage::ConditionalRegion;
     return o;
 }
 
