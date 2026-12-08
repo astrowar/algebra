@@ -69,6 +69,21 @@ auto simplify(UExpr e) -> UExpr {
                     }
                     return node;
                 }
+                // conj/re/im of a folded constant (e.g. conj(i^2) after the
+                // Pow(i, n) fold above): exact parts stay exact.
+                if ((node->name() == "conj" || node->name() == "re"
+                     || node->name() == "im") && arg->op == E::Op::Number) {
+                    const NV v = arg->num();
+                    if (node->name() == "conj") {
+                        if (v.is_complex())
+                            return E::number(make_complex(v.re_value(), -v.im_value()));
+                        return std::move(arg);   // a real scalar is its own conjugate
+                    }
+                    if (node->name() == "re")
+                        return v.is_complex() ? E::number(v.re_value()) : std::move(arg);
+                    return v.is_complex() ? E::number(v.im_value())
+                                          : E::number(NV{std::int64_t{0}});
+                }
                 if (auto folded = detail::simplify::fold_elementary(*node, *arg))
                     return std::move(*folded);
             } else {
@@ -166,6 +181,22 @@ auto simplify(UExpr e) -> UExpr {
                     && node->lhs->args().size() == 1 && node->rhs->op == E::Op::Number
                     && node->rhs->num() == NV{std::int64_t{2}})
                     return E::pow(node->lhs->args()[0]->clone(), std::move(node->rhs));
+                // Pow(i, n) → the exact complex constant i^(n mod 4): the
+                // reserved imaginary unit folds like a number (i^2 = -1,
+                // i^3 = -i, i^4 = 1; negative n by period 4, i^-1 = -i).
+                if (node->lhs->op == E::Op::Variable && node->lhs->name() == "i"
+                    && node->rhs->op == E::Op::Number) {
+                    if (const auto ni = detail::expr::as_int_power(*node)) {
+                        switch (((*ni % 4) + 4) % 4) {
+                            case 0:  return E::number(NV{std::int64_t{1}});
+                            case 1:  return E::number(NumValue(NumValue{std::int64_t{0}},
+                                                               NumValue{std::int64_t{1}}));
+                            case 2:  return E::number(NV{std::int64_t{-1}});
+                            default: return E::number(NumValue(NumValue{std::int64_t{0}},
+                                                               NumValue{std::int64_t{-1}}));
+                        }
+                    }
+                }
                 break;
             default: break;
         }
@@ -249,8 +280,22 @@ auto simplify(UExpr e) -> UExpr {
 
         // ── Combine like variables in Mul ────────────────────────────────────
         if (node->op == E::Op::Mul) {
-            if (auto combined = detail::simplify::combine_mul_terms(*node->lhs, *node->rhs))
+            if (auto combined = detail::simplify::combine_mul_terms(*node->lhs, *node->rhs)) {
+                // A combined i-power folds like a number (i·i → i² → −1).
+                // Re-enter only when the combined node actually carries one,
+                // so no other combine result changes behaviour.
+                auto has_i_power = [](const Expr& n) {
+                    return n.op == E::Op::Pow && n.lhs
+                        && n.lhs->op == E::Op::Variable && n.lhs->name() == "i"
+                        && n.rhs && n.rhs->op == E::Op::Number;
+                };
+                const auto& cn = *combined;   // the combined UExpr
+                if (has_i_power(*cn)
+                    || (cn->lhs && has_i_power(*cn->lhs))
+                    || (cn->rhs && has_i_power(*cn->rhs)))
+                    return self(self, std::move(*combined), root);
                 return std::move(*combined);
+            }
             // exp(u)·exp(v) → exp(u+v)   (value-level identity; root only,
             // like the trig products, so nested factors can still merge up).
             if (root && node->lhs->op == E::Op::Apply && node->lhs->name() == "exp"

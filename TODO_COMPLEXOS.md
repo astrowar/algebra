@@ -27,9 +27,15 @@ Dois níveis posibles, em camadas — recomendação: **A primeiro, B depois**.
   constante `i` reservada e exata, `conj/re/im`, raiz principal exata
   quando |z| e (|z|±Re)/2 são quadrados perfeitos — `sqrt(3+4i)=2+i` —
   e aproximação Real honesta senão).
+- Nível B (2º incremento): simplificação estrutural de potências de `i`
+  (`i*i → -1`, `i^3 → -i`, `2*i*i → -2`, `x*i^2 → -x`, `i^-2 → -1` —
+  período 4 com expoentes negativos; o combine que cria `i^2` é
+  re-despachado apenas quando carrega uma potência de `i`, então nenhum
+  outro resultado de combine muda de comportamento). `conj/re/im` dobram
+  sobre constantes já dobradas. Testes CB-07..09.
 - Nível B restante: transcendentais de complexo, `sign/floor/ceil`,
-  simplificação estrutural (`i^2 → -1` em árvore não avaliada),
-  factorização sobre ℂ (`x^2+1 → (x-i)(x+i)`).
+  factorização sobre ℂ (`x^2+1 → (x-i)(x+i)`), distribuição de `conj`
+  sobre somas/produtos simbólicos.
 - Custos registrados: `NumValue` cresceu (~48 → ~112 B) pelas duas `Part`;
   otimização futura (union/variant) só com profiling do alvo.
 

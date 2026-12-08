@@ -215,10 +215,14 @@ inputs and Real leaves make a part approximate.
   **`conj`/`re`/`im`** work on complex values (exact parts stay exact), and
   **`sqrt` of a complex** gives the principal root — exact when `|z|` and
   `(|z|±Re)/2` are perfect-square rationals (`sqrt(3+4i) = 2+i`), an honest
-  Real approximation otherwise. `abs` works: `|3+4i| = 5`. Still deferred
-  (honest refusals): transcendentals of complex arguments, `sign`/`floor`/
-  `ceil` of complex, structural simplification (`i^2 → -1` inside an
-  unevaluated tree), factorization over ℂ.
+  Real approximation otherwise. `abs` works: `|3+4i| = 5`. **Structural
+  simplification folds i-powers inside an unevaluated tree**: `i*i → -1`,
+  `i^3 → -i`, `2*i*i → -2`, `x*i^2 → -x`, `i^-2 → -1` (period 4, negative
+  exponents included); `conj`/`re`/`im` fold when their argument is a folded
+  constant (`conj(i^2) → -1`, `im(i^3) → -1`). An unevaluated sum under
+  `conj` stays structural — no distribution without a rule for it. Still
+  deferred (honest refusals): transcendentals of complex arguments,
+  `sign`/`floor`/`ceil` of complex, factorization over ℂ.
 - Plan and design: `COMPLEX_NUMBERS_TEST_PLAN.md`, `TODO_COMPLEXOS.md`;
   tests: sections CX and CB.
 

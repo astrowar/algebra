@@ -287,6 +287,46 @@ auto run_complex_b() -> void {
         test::check("CB-06 sqrt(1+i): Real approximation, squares back to 1+i",
                     ok, "honest approximation");
     }
+
+    // CB-07..10: structural simplification — i-powers fold inside an
+    // unevaluated tree (no evaluate() involved).
+    {
+        auto simp = [](const char* src) {
+            return simplify(parse(src))->print();
+        };
+        bool ok = simp("i^2") == "-1" &&
+                  simp("i^3") == "-i" &&
+                  simp("i^4") == "1" &&
+                  simp("i^10") == "-1" &&
+                  simp("i*i") == "-1" &&          // combine makes i^2, then folds
+                  simp("2*i*i") == "-2" &&
+                  simp("x*i^2") == "-x" &&        // coefficient absorbs the fold
+                  simp("i^-2") == "-1" &&         // negative n by period 4
+                  simp("i^4 + i") == "i + 1";
+        test::check("CB-07 structural i-power folding", ok,
+                    "i^2=-1, i^3=-i, i^4=1, i*i=-1, 2*i*i=-2, x*i^2=-x, i^-2=-1");
+    }
+
+    // CB-08: conj/re/im fold when their argument is a folded constant.
+    {
+        auto simp = [](const char* src) {
+            return simplify(parse(src))->print();
+        };
+        bool ok = simp("conj(i^2)") == "-1" &&      // conj(-1) = -1 (real scalar)
+                  simp("re(i^3)") == "0" &&         // re(-i) = 0
+                  simp("im(i^3)") == "-1";          // im(-i) = -1
+        test::check("CB-08 conj/re/im of folded constants", ok,
+                    "conj(i^2)=-1, re(i^3)=0, im(i^3)=-1");
+    }
+
+    // CB-09: an unfolded constant expression stays structural — honest, no
+    // fabrication (conj of an unevaluated sum does not distribute).
+    {
+        auto e = simplify(parse("conj(3 + 4*i)"));
+        test::check("CB-09 conj of an unevaluated sum stays structural",
+                    e->print().find("conj") != std::string::npos,
+                    "no distribution without a rule for it");
+    }
 }
 
 } // namespace expr_tests
