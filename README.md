@@ -1,5 +1,7 @@
 # algebra
 
+[![build-and-test](https://github.com/astrowar/algebra/actions/workflows/ci.yml/badge.svg)](https://github.com/astrowar/algebra/actions/workflows/ci.yml)
+
 A prototype symbolic algebra system built with C++20.
 
 Expressions are stored as **trees** whose leaves are exactly two kinds of terms —
