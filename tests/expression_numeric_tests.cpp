@@ -94,3 +94,99 @@ auto run_numeric() -> void {
 }
 
 }  // namespace expr_tests
+
+namespace expr_tests {
+
+// N() — the numeric version of a closed expression (expr.hpp): the closest
+// NumValue, exact when exactly representable, Real only when the value is
+// irrational. The contract under test: floating point enters ONLY through N,
+// so the engine can never produce sqrt(2)/sqrt(2) = 1.000001 — the tree keeps
+// its exact representation until N is invoked.
+auto run_numeric_N() -> void {
+    test::section("N() numeric conversion (NX)");
+    using namespace algebra;
+
+    auto near = [](double got, double want, double tol = 1e-12) {
+        return std::abs(got - want) <= tol;
+    };
+
+    // NX-01: pi promotes to its Real approximation.
+    {
+        auto v = N(*parse("pi"));
+        test::check("NX-01 N(pi) is Real ~ 3.14159...",
+                    v.is_real() && near(v.to_real(), 3.141592653589793),
+                    "pi -> Real");
+    }
+
+    // NX-02: irrational sqrt promotes to Real (evaluate() still refuses).
+    {
+        auto v = N(*parse("sqrt(5)"));
+        test::check("NX-02 N(sqrt(5)) is Real ~ 2.23607",
+                    v.is_real() && near(v.to_real(), 2.23606797749979),
+                    "sqrt(5) -> Real");
+        auto ev = parse("sqrt(5)")->evaluate();
+        test::check("NX-02b evaluate(sqrt(5)) still refuses (exact-only)",
+                    !ev.ok(), "evaluate unchanged");
+    }
+
+    // NX-03: mixed exact + irrational stays Real through the promotion.
+    {
+        auto v = N(*parse("1 + sqrt(2)"));
+        test::check("NX-03 N(1+sqrt(2)) ~ 2.41421",
+                    v.is_real() && near(v.to_real(), 2.414213562373095),
+                    "1+sqrt(2) -> Real");
+    }
+
+    // NX-04: exactness is kept — N never degrades an exactly representable
+    // value to floating point.
+    {
+        auto a = N(*parse("sqrt(4)"));
+        auto b = N(*parse("1/3 + 1/6"));
+        test::check("NX-04 N(sqrt(4)) == 2 exactly (Int)",
+                    a.ok() && a == NumValue{std::int64_t{2}}, "perfect square stays Int");
+        test::check("NX-04b N(1/3+1/6) == 1/2 exactly (Rational)",
+                    b.ok() && b == NumValue{Rational{1, 2}}, "exact sum stays Rational");
+    }
+
+    // NX-05: the user's fear case. The ENGINE keeps sqrt(2)/sqrt(2) exact —
+    // simplified it is exactly 1, and N of it is exactly 1. Feeding N the
+    // UNSIMPLIFIED tree is the honest numeric answer (1.414.../1.414... is
+    // not exactly 1 in double), which is exactly why N is opt-in.
+    {
+        auto s = simplify(parse("sqrt(2)/sqrt(2)"));
+        auto v = N(*s);
+        test::check("NX-05 N(simplify(sqrt(2)/sqrt(2))) == 1 exactly",
+                    v.ok() && v == NumValue{std::int64_t{1}},
+                    "simplified first -> exact 1, got " + to_string(v));
+        auto raw = N(*parse("sqrt(2)/sqrt(2)"));
+        test::check("NX-05b N of the raw tree is Real near 1 (honest, not exact)",
+                    raw.is_real() && near(raw.to_real(), 1.0, 1e-9),
+                    "unsimplified -> Real approximation only");
+    }
+
+    // NX-06: unbound variables refuse — N never fabricates a number.
+    {
+        auto v = N(*parse("x + 1"));
+        test::check("NX-06 N(x+1) is poison (unbound)", !v.ok(), "no fabrication");
+    }
+
+    // NX-07: transcendentals of exact arguments promote in N mode
+    // (evaluate() still requires Real arguments).
+    {
+        auto v = N(*parse("sin(1)"));
+        test::check("NX-07 N(sin(1)) ~ 0.84147 (Real promotion)",
+                    v.is_real() && near(v.to_real(), 0.8414709848078965),
+                    "sin(1) -> Real");
+        auto ev = parse("sin(1)")->evaluate();
+        test::check("NX-07b evaluate(sin(1)) still refuses", !ev.ok(),
+                    "evaluate unchanged");
+    }
+
+    // NX-08: domain errors still refuse through N.
+    {
+        auto v = N(*parse("log(0)"));
+        test::check("NX-08 N(log(0)) is poison", !v.ok(), "domain error -> poison");
+    }
+}
+
+} // namespace expr_tests

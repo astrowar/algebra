@@ -34,7 +34,9 @@ using UExpr = std::unique_ptr<Expr>;
 // are pulled in at the bottom of <algebra/expr.hpp> (after Expr is complete).
 namespace detail {
 namespace expr {
-[[nodiscard]] auto evaluate_impl(const Expr&, std::string*) -> NumValue;
+// No defaults here: <algebra/expr_eval.hpp> owns them (a parameter may carry
+// a default argument in exactly one declaration).
+[[nodiscard]] auto evaluate_impl(const Expr&, std::string*, bool /*numeric_mode*/) -> NumValue;
 auto print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int depth, int max_depth) -> void;
 }  // namespace expr
 }  // namespace detail

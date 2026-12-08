@@ -17,7 +17,7 @@
 
 namespace algebra::detail::expr {
 
-auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
+auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumValue {
     using E = Expr;
     using NV = NumValue;
     // No-exceptions: a domain error records *err (when given) and yields a
@@ -33,14 +33,14 @@ auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
                                          : std::numbers::e_v<double>};
             }
             return bad("cannot evaluate: " + n.print());
-        case E::Op::Neg:      return -n.lhs->evaluate();
-        case E::Op::Add:      return n.lhs->evaluate() + n.rhs->evaluate();
-        case E::Op::Sub:      return n.lhs->evaluate() - n.rhs->evaluate();
-        case E::Op::Mul:      return n.lhs->evaluate() * n.rhs->evaluate();
-        case E::Op::Div:      return n.lhs->evaluate() / n.rhs->evaluate();
+        case E::Op::Neg:      return -evaluate_impl(*n.lhs, err, numeric_mode);
+        case E::Op::Add:      return evaluate_impl(*n.lhs, err, numeric_mode) + evaluate_impl(*n.rhs, err, numeric_mode);
+        case E::Op::Sub:      return evaluate_impl(*n.lhs, err, numeric_mode) - evaluate_impl(*n.rhs, err, numeric_mode);
+        case E::Op::Mul:      return evaluate_impl(*n.lhs, err, numeric_mode) * evaluate_impl(*n.rhs, err, numeric_mode);
+        case E::Op::Div:      return evaluate_impl(*n.lhs, err, numeric_mode) / evaluate_impl(*n.rhs, err, numeric_mode);
         case E::Op::Pow: {
-            auto b = n.lhs->evaluate();
-            auto e = n.rhs->evaluate();
+            auto b = evaluate_impl(*n.lhs, err, numeric_mode);
+            auto e = evaluate_impl(*n.rhs, err, numeric_mode);
             auto ei = e.as_int();
             if (!ei || *ei < 0 || *ei > 100)
                 return bad("exponent must be a non-negative integer");
@@ -62,7 +62,7 @@ auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
         case E::Op::Apply: {
             if (n.args().size() != 1)
                 return bad("evaluate: unsupported arity for " + n.name());
-            const NV a = n.args()[0]->evaluate();
+            const NV a = evaluate_impl(*n.args()[0], err, numeric_mode);
 
             if (n.name() == "fact") {
                 auto ni = a.as_int();
@@ -85,16 +85,22 @@ auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
                         return bad("evaluate: sqrt of negative");
                     auto sn = isqrt(a.q.numerator());
                     auto sd = isqrt(a.q.denominator());
-                    if (!sn || !sd)
-                        return bad("evaluate: sqrt of non-perfect-square Rational");
-                    return NV{Rational{*sn, *sd}};
+                    if (sn && sd)
+                        return NV{Rational{*sn, *sd}};
+                    // N() contract: an irrational sqrt is a Real approximation,
+                    // never a refusal. evaluate() keeps refusing (exact-only).
+                    if (numeric_mode)
+                        return NV{std::sqrt(a.to_real())};
+                    return bad("evaluate: sqrt of non-perfect-square Rational");
                 }
                 if (a.i < 0)
                     return bad("evaluate: sqrt of negative");
                 auto r = isqrt(a.i);
-                if (!r)
-                    return bad("evaluate: sqrt of non-perfect-square int");
-                return NV{*r};
+                if (r)
+                    return NV{*r};
+                if (numeric_mode)
+                    return NV{std::sqrt(a.to_real())};
+                return bad("evaluate: sqrt of non-perfect-square int");
             }
             if (n.name() == "abs") return a < NV{std::int64_t{0}} ? -a : a;
             if (n.name() == "sign") {
@@ -118,9 +124,13 @@ auto evaluate_impl(const Expr& n, std::string* err) -> NumValue {
                 }
                 return a;   // Int: integral by construction
             }
-            // Transcendentals evaluate only for Real arguments.
-            if (a.is_real()) {
-                const double x = a.d;
+            // Transcendentals evaluate only for Real arguments — except in
+            // N() mode, where an exact argument promotes to its Real value
+            // (the closest representation; sin(1) is irrational, 0.841... is
+            // its NumValue).
+            const bool transcend_ok = a.is_real() || numeric_mode;
+            if (transcend_ok) {
+                const double x = a.is_real() ? a.d : a.to_real();
                 if (n.name() == "sin")  return NV{std::sin(x)};
                 if (n.name() == "cos")  return NV{std::cos(x)};
                 if (n.name() == "tan")  return NV{std::tan(x)};

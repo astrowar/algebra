@@ -24,7 +24,12 @@ namespace expr {
 [[nodiscard]] auto isqrt(std::int64_t x)
     -> std::optional<std::int64_t>;
 
-[[nodiscard]] auto evaluate_impl(const Expr& n, std::string* err = nullptr) -> NumValue;
+// `numeric_mode` is the N() contract (see <algebra/numeric/numeric.hpp>):
+// the closest representation, never an error where a value exists —
+// irrational sqrt and transcendentals of exact arguments promote to Real
+// instead of refusing. Default false keeps evaluate()'s exact-only contract.
+[[nodiscard]] auto evaluate_impl(const Expr& n, std::string* err = nullptr,
+                                 bool numeric_mode = false) -> NumValue;
 
 }  // namespace expr
 }  // namespace detail

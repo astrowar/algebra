@@ -51,6 +51,7 @@ auto run_integration_adversarial_80() -> void;
 #endif
 auto run_expr_cons() -> void;
 auto run_sort() -> void;
+auto run_numeric_N() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -98,5 +99,6 @@ int main() {
 #endif
     run_expr_cons();
     run_sort();
+    run_numeric_N();
     return test::g_failures == 0 ? 0 : 1;
 }

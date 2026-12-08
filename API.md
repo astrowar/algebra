@@ -193,6 +193,23 @@ numeric headers carry no stream operators and the core never touches a terminal
 Integral values of any kind print as an integer, non-integral rationals as
 `n/d`, reals in defaultfloat (`%g`, 6 significant digits).
 
+### `N()` — the numeric version of an expression
+
+`algebra::N(const Expr&) -> NumValue` (in `<algebra/expr.hpp>`) converts a
+closed expression to its **closest** numeric value: anything exactly
+representable stays exact (`N(sqrt(4)) = 2`, `N(1/3+1/6) = 1/2`), irrational
+values promote to Real (`N(pi) = 3.14159…`, `N(sqrt(5)) = 2.236…`,
+`N(1+sqrt(2)) = 2.414…`, and in N-mode transcendentals of exact arguments
+promote too: `N(sin(1)) = 0.841…`). Unbound variables and domain errors yield
+poison (`ok() == false`) — never a fabricated number.
+
+This is the **only** place floating point enters on purpose. Until `N()` (or
+`evaluate()`) is invoked, the tree keeps its closest representation, so the
+engine can never produce `sqrt(2)/sqrt(2) = 1.000001`: simplified, it is
+exactly `1`, and `N` of that is exactly `1`. `evaluate()` keeps its exact-only
+contract (irrational `sqrt` and non-Real transcendental arguments still
+refuse); `N` is the explicit relaxation.
+
 ### `Expr`
 
 A **move-only** expression tree. The numeric type is a leaf property (`NumValue`),

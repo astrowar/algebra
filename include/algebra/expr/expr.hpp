@@ -167,7 +167,7 @@ public:
     // constants (pi, e) evaluate to Real values; transcendentals require a
     // Real argument. Throws on unbound variables or domain errors.
     [[nodiscard]] auto evaluate() const -> NumValue {
-        return detail::expr::evaluate_impl(*this, nullptr);
+        return detail::expr::evaluate_impl(*this, nullptr, /*numeric_mode=*/false);
     }
 
     // ── Tree operations ────────────────────────────────────────────────────
@@ -334,6 +334,19 @@ public:
     }
 
 };
+
+// ── N(): the numeric version of a closed expression ─────────────────────────
+// The closest NumValue, never an error where a value exists: pi/e and
+// irrational square roots promote to Real (N(sqrt(5)) = 2.236...), while
+// anything exactly representable stays exact (N(sqrt(4)) = 2, N(1/3+1/6) =
+// 1/2). This is the ONLY place floating point enters on purpose — until N()
+// (or evaluate()) is invoked, the tree keeps its closest representation and
+// sqrt(2)/sqrt(2) is exactly 1, never 1.000001. Unbound variables and domain
+// errors yield a poison value (ok() == false), never a fabricated number.
+// The single-letter name is the mathematical notation, on purpose: N(e).
+[[nodiscard]] inline auto N(const Expr& e) -> NumValue {
+    return detail::expr::evaluate_impl(e, nullptr, /*numeric_mode=*/true);
+}
 
 } // namespace algebra
 
