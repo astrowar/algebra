@@ -211,10 +211,16 @@ inputs and Real leaves make a part approximate.
 - Poison propagates (a complex or poison part poisons the whole value);
   `to_real()` is NaN and `to_rational()` poisons — a complex has no real or
   rational form.
-- Level B (deferred, honest refusals): transcendentals of complex arguments,
-  `sqrt` of complex, `sign`/`floor`/`ceil` of complex. `abs` works: `|3+4i| = 5`.
+- Level B (partial): **`i` is a reserved constant** (exact, `i^2 = -1`),
+  **`conj`/`re`/`im`** work on complex values (exact parts stay exact), and
+  **`sqrt` of a complex** gives the principal root — exact when `|z|` and
+  `(|z|±Re)/2` are perfect-square rationals (`sqrt(3+4i) = 2+i`), an honest
+  Real approximation otherwise. `abs` works: `|3+4i| = 5`. Still deferred
+  (honest refusals): transcendentals of complex arguments, `sign`/`floor`/
+  `ceil` of complex, structural simplification (`i^2 → -1` inside an
+  unevaluated tree), factorization over ℂ.
 - Plan and design: `COMPLEX_NUMBERS_TEST_PLAN.md`, `TODO_COMPLEXOS.md`;
-  tests: section CX.
+  tests: sections CX and CB.
 
 ### `N()` — the numeric version of an expression
 

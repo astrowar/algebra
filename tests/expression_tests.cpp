@@ -53,6 +53,7 @@ auto run_expr_cons() -> void;
 auto run_sort() -> void;
 auto run_numeric_N() -> void;
 auto run_complex() -> void;
+auto run_complex_b() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -102,5 +103,6 @@ int main() {
     run_sort();
     run_numeric_N();
     run_complex();
+    run_complex_b();
     return test::g_failures == 0 ? 0 : 1;
 }

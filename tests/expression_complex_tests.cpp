@@ -203,15 +203,15 @@ auto run_complex() -> void {
     }
 
     // CX-13: evaluate() keeps its exact-only contract — complex arises from N
-    // only. Level-B refusals are honest poisons, never fabrications.
+    // only. Remaining level-B refusals are honest poisons, never fabrications.
+    // (sqrt of complex became a feature: principal root, see CB-04..06.)
     {
         const auto ev = parse("sqrt(-1)")->evaluate();
         const auto n = N(*parse("sin(sqrt(-1))"));     // transcendental of complex
         const auto fl = N(*parse("floor(sqrt(-4))"));  // floor of complex
-        const auto sq = N(*parse("sqrt(1+sqrt(-1))")); // sqrt of complex
         test::check("CX-13 evaluate unchanged; level-B refusals honest",
-                    !ev.ok() && !n.ok() && !fl.ok() && !sq.ok(),
-                    "all four are poison, none fabricates");
+                    !ev.ok() && !n.ok() && !fl.ok(),
+                    "poison, none fabricates");
     }
 
     // CX-14: |3+4i| = 5 — the modulus is a Real result even for exact parts.
@@ -221,6 +221,71 @@ auto run_complex() -> void {
         auto m = (Expr::apply("abs", std::move(args)))->evaluate();
         test::check("CX-14 |3+4i| = 5", m.ok() && m == NumValue{std::int64_t{5}},
                     "modulus via N/evaluate");
+    }
+}
+
+// ── Level B: the imaginary-unit constant, conj/re/im, principal roots ──────
+auto run_complex_b() -> void {
+    test::section("Complex numbers, level B (CB)");
+    using namespace algebra;
+
+    // CB-01: i is a reserved constant — exact, from parse and from N.
+    {
+        const NumValue i = N(*parse("i"));
+        const auto i2 = N(*parse("i^2"));
+        const auto i10 = N(*parse("i^10"));
+        bool ok = is_z(i, 0, 1) && is_z(i2, -1, 0) && is_z(i10, -1, 0);
+        test::check("CB-01 i is the exact imaginary unit; i^2=-1, i^10=-1", ok,
+                    "parse(i), i^2, i^10");
+    }
+
+    // CB-02: conj — exact for exact parts; a real scalar is its own conjugate.
+    {
+        const auto c = N(*parse("conj(3 + 4*i)"));
+        const auto c5 = N(*parse("conj(5)"));
+        test::check("CB-02 conj(3+4i) = 3-4i exact; conj(5) = 5",
+                    is_z(c, 3, -4) && c5.ok() && c5 == NumValue{std::int64_t{5}},
+                    "conjugation");
+    }
+
+    // CB-03: re/im extract the parts, kinds intact.
+    {
+        const auto re = N(*parse("re(3 + 4*i)"));
+        const auto im = N(*parse("im(3 + 4*i)"));
+        const auto im5 = N(*parse("im(5)"));
+        test::check("CB-03 re(3+4i)=3, im(3+4i)=4, im(5)=0",
+                    re.ok() && re == NumValue{std::int64_t{3}} &&
+                    im.ok() && im == NumValue{std::int64_t{4}} &&
+                    im5.ok() && im5 == NumValue{std::int64_t{0}},
+                    "part extraction");
+    }
+
+    // CB-04/05: principal square roots — EXACT when |z| and (|z|±Re)/2 are
+    // perfect-square rationals: sqrt(3+4i) = 2+i and sqrt(3-4i) = 2-i.
+    {
+        const auto r1 = N(*parse("sqrt(3 + 4*i)"));
+        const auto r2 = N(*parse("sqrt(3 - 4*i)"));
+        test::check("CB-04 sqrt(3+4i) = 2+i exactly", is_z(r1, 2, 1),
+                    "principal root, exact");
+        test::check("CB-05 sqrt(3-4i) = 2-i exactly", is_z(r2, 2, -1),
+                    "sign of the imaginary part follows Im(z)");
+    }
+
+    // CB-06: a non-exact principal root is an honest Real approximation —
+    // verified by squaring back (z*z ~= 1+i), never a fabricated exact form.
+    {
+        const auto z = N(*parse("sqrt(1 + 1*i)"));
+        bool ok = z.ok() && z.is_complex();
+        if (ok) {
+            const auto back = Expr::mul(num(z), num(z))->evaluate();
+            const auto near = [](double a, double b) {
+                return std::abs(a - b) <= 1e-12;
+            };
+            ok = near(back.re_value().to_real(), 1.0) &&
+                 near(back.im_value().to_real(), 1.0);
+        }
+        test::check("CB-06 sqrt(1+i): Real approximation, squares back to 1+i",
+                    ok, "honest approximation");
     }
 }
 

@@ -11,6 +11,8 @@
 namespace algebra {
 
 auto is_math_constant(std::string_view n) -> bool {
-    return n == "pi" || n == "e";
+    // "i" is the imaginary unit (level B): formal.cpp already built exp(i·u)
+    // with variable("i"), and no test uses i as a generic variable.
+    return n == "pi" || n == "e" || n == "i";
 }
 }  // namespace algebra

@@ -23,7 +23,13 @@ Dois níveis posibles, em camadas — recomendação: **A primeiro, B depois**.
   complexo. `abs` → módulo (Real).
 - `ExprCons`: hash consistente com `==` (2 == 2+0i intera junto; CX-12).
 - Print: `"3 + 2i"`, `"3/4 + 1/2i"` — sem round-trip (parser sem literal).
-- Testes: seção CX (14 checagens, plano §2/§3/§7-raízes/§10).
+- Testes: seções CX (14 checagens) e CB (6 checagens, nível B parcial:
+  constante `i` reservada e exata, `conj/re/im`, raiz principal exata
+  quando |z| e (|z|±Re)/2 são quadrados perfeitos — `sqrt(3+4i)=2+i` —
+  e aproximação Real honesta senão).
+- Nível B restante: transcendentais de complexo, `sign/floor/ceil`,
+  simplificação estrutural (`i^2 → -1` em árvore não avaliada),
+  factorização sobre ℂ (`x^2+1 → (x-i)(x+i)`).
 - Custos registrados: `NumValue` cresceu (~48 → ~112 B) pelas duas `Part`;
   otimização futura (union/variant) só com profiling do alvo.
 

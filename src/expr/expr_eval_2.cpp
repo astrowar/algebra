@@ -28,7 +28,10 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
         case E::Op::Number:   return n.num();
         case E::Op::Variable:
             if (is_math_constant(n.name())) {
-                // pi / e evaluate to their (Real) double approximations.
+                // i is the imaginary unit — exact (Int parts), not an
+                // approximation. pi / e evaluate to their (Real) doubles.
+                if (n.name() == "i")
+                    return make_complex(NV{std::int64_t{0}}, NV{std::int64_t{1}});
                 return NV{n.name() == "pi" ? std::numbers::pi_v<double>
                                          : std::numbers::e_v<double>};
             }
@@ -81,9 +84,39 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 for (std::int64_t k = 2; k <= *ni; ++k) r = r * NV{k};
                 return r;
             }
+            // sqrt of a Rational, exact when both parts are perfect squares.
+            const auto sqrt_rat = [](const Rational& x) -> std::optional<Rational> {
+                if (x < Rational{0}) return std::nullopt;
+                auto sn = isqrt(x.numerator());
+                auto sd = isqrt(x.denominator());
+                if (!sn || !sd) return std::nullopt;
+                return Rational{*sn, *sd};
+            };
             if (n.name() == "sqrt") {
-                if (a.is_complex())
-                    return bad("evaluate: sqrt of a complex argument (level B)");
+                if (a.is_complex()) {
+                    // Principal square root. Exact when |z| and (|z|±Re)/2 are
+                    // perfect-square rationals (sqrt(3+4i) = 2+i exactly);
+                    // otherwise the Real approximation (honest: the parts are
+                    // Real, never a fabricated exact form).
+                    const NV re = a.re_value(), im = a.im_value();
+                    const NV r2 = re * re + im * im;
+                    if (r2.ok() && r2.is_exact()) {
+                        if (const auto rr = sqrt_rat(r2.to_rational())) {
+                            const NV r{*rr};
+                            const auto u = sqrt_rat(((r + re) / NV{std::int64_t{2}}).to_rational());
+                            const auto v = sqrt_rat(((r - re) / NV{std::int64_t{2}}).to_rational());
+                            if (u && v) {
+                                const NV sv{*v};
+                                return make_complex(NV{*u}, im < NV{std::int64_t{0}} ? -sv : sv);
+                            }
+                        }
+                    }
+                    const double rr = std::sqrt(re.to_real() * re.to_real() +
+                                                im.to_real() * im.to_real());
+                    const double u = std::sqrt(std::max(0.0, (rr + re.to_real()) / 2.0));
+                    const double v = std::sqrt(std::max(0.0, (rr - re.to_real()) / 2.0));
+                    return make_complex(NV{u}, im.to_real() < 0.0 ? NV{-v} : NV{v});
+                }
                 if (a.is_real()) {
                     if (a.d < 0) {
                         // N() contract: sqrt(-x) is the pure imaginary
@@ -164,6 +197,15 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             // N() mode, where an exact argument promotes to its Real value
             // (the closest representation; sin(1) is irrational, 0.841... is
             // its NumValue).
+            // Level B: conjugate and part extraction. conj of a real/rational
+            // is itself; re/im of a scalar are the scalar and 0.
+            if (n.name() == "conj") {
+                if (a.is_complex()) return make_complex(a.re_value(), -a.im_value());
+                return a;
+            }
+            if (n.name() == "re") return a.is_complex() ? a.re_value() : a;
+            if (n.name() == "im")
+                return a.is_complex() ? a.im_value() : NV{std::int64_t{0}};
             if (a.is_complex())
                 return bad("evaluate: transcendental of a complex argument (level B)");
             const bool transcend_ok = a.is_real() || numeric_mode;
