@@ -65,22 +65,21 @@ auto run_complex() -> void {
                     "4-2i, 2+6i, 11-10i, -5/17+14/17 i, -3-2i, 5+12i");
     }
 
-    // CX-02: powers of the imaginary unit — exact (i^2=-1, i^3=-i, i^4=1,
-    // i^10=-1), built from exact Int parts.
+    // CX-02: powers of the imaginary unit — exact (i^2=-1, i^3=-i, i^4=1),
+    // built from exact Int parts. (i^10 is the i^2 period class — pinned by
+    // CB-07 structurally and CP01-10 with huge exponents; not repeated here.)
     {
         const NumValue i = cx(0, 1);
         const auto i2 = Expr::mul(num(i), num(i))->evaluate();
         const auto i3 = (Expr::pow(num(i), Expr::number_int(3)))->evaluate();
         const auto i4 = (Expr::pow(num(i), Expr::number_int(4)))->evaluate();
-        const auto i10 = (Expr::pow(num(i), Expr::number_int(10)))->evaluate();
         // Real results compare kind-agnostically (i^4 == 1 may come back as
         // the exact scalar, not a complex with a zero part); only -i is
         // genuinely complex.
         bool ok = i2 == NumValue{std::int64_t{-1}} && is_z(i3, 0, -1) &&
-                  i4 == NumValue{std::int64_t{1}} &&
-                  i10 == NumValue{std::int64_t{-1}};
+                  i4 == NumValue{std::int64_t{1}};
         test::check("CX-02 powers of i are exact", ok,
-                    "i^2=-1, i^3=-i, i^4=1, i^10=-1");
+                    "i^2=-1, i^3=-i, i^4=1");
     }
 
     // CX-03: N() produces complex from negative square roots (plan §7).
@@ -92,17 +91,15 @@ auto run_complex() -> void {
                     "pure imaginary promotion");
     }
 
-    // CX-04/CX-05: reciprocals (plan §10 edge cases): 1/i = -i and
-    // 1/(1+i) = (1-i)/2.
+    // CX-05: reciprocal of a complex with Real parts: 1/(1+i) = (1-i)/2.
+    // (1/i = -i is pinned by CA09, and sqrt(-1) = i by CX-03 — no repeat.)
     {
-        const auto inv_i = N(*parse("1/sqrt(-1)"));
         const auto inv_1pi = N(*parse("1/(1+sqrt(-1))"));
-        bool ok = is_z(inv_i, 0, -1) &&
-                  inv_1pi.ok() && inv_1pi.is_complex() &&
+        bool ok = inv_1pi.ok() && inv_1pi.is_complex() &&
                   inv_1pi.re_value() == NumValue{0.5} &&
                   inv_1pi.im_value() == NumValue{-0.5};
-        test::check("CX-04/05 1/i = -i and 1/(1+i) = 0.5 - 0.5i", ok,
-                    "reciprocal arithmetic");
+        test::check("CX-05 1/(1+i) = 0.5 - 0.5i", ok,
+                    "reciprocal arithmetic, Real parts");
     }
 
     // CX-06: exact rational complex — the reason parts are NumValue and not
@@ -234,13 +231,13 @@ auto run_complex_b() -> void {
     using namespace algebra;
 
     // CB-01: i is a reserved constant — exact, from parse and from N.
+    // (i^10 is the i^2 period class — pinned by CB-07/CP01; not repeated.)
     {
         const NumValue i = N(*parse("i"));
         const auto i2 = N(*parse("i^2"));
-        const auto i10 = N(*parse("i^10"));
-        bool ok = is_z(i, 0, 1) && is_z(i2, -1, 0) && is_z(i10, -1, 0);
-        test::check("CB-01 i is the exact imaginary unit; i^2=-1, i^10=-1", ok,
-                    "parse(i), i^2, i^10");
+        bool ok = is_z(i, 0, 1) && is_z(i2, -1, 0);
+        test::check("CB-01 i is the exact imaginary unit; i^2=-1", ok,
+                    "parse(i), i^2");
     }
 
     // CB-02: conj — exact for exact parts; a real scalar is its own conjugate.
@@ -292,7 +289,7 @@ auto run_complex_b() -> void {
                     ok, "honest approximation");
     }
 
-    // CB-07..10: structural simplification — i-powers fold inside an
+    // CB-07..09: structural simplification — i-powers fold inside an
     // unevaluated tree (no evaluate() involved).
     {
         auto simp = [](const char* src) {
@@ -301,7 +298,6 @@ auto run_complex_b() -> void {
         bool ok = simp("i^2") == "-1" &&
                   simp("i^3") == "-i" &&
                   simp("i^4") == "1" &&
-                  simp("i^10") == "-1" &&
                   simp("i*i") == "-1" &&          // combine makes i^2, then folds
                   simp("2*i*i") == "-2" &&
                   simp("x*i^2") == "-x" &&        // coefficient absorbs the fold
@@ -338,35 +334,37 @@ auto run_complex_b() -> void {
 // verified independently (std::complex<double> reference) before codification;
 // five plan typos were corrected and are documented in the plan's
 // reconciliation header (CP05, CP07, CP10, CS01, CS02).
+//
+// Deduplicated 2026-12: each mathematical class is pinned exactly once on
+// its canonical path. Plan cases that re-tested classes already fixed by
+// CX/CB were dropped (the check info strings say where): CA10 (z·z̄ real —
+// CM02), CA11/CA12 (kind-agnostic == — CX-08), CA13 (additive inverse —
+// CX-07), CD04 (mirror of CD03), CD05 (exact division — CX-01), CR07
+// (approx squared back — CB-06), CR08 (perfect-square pure imaginary —
+// CX-03), CR04/(√z)² exact (implied by CB-04 + exact mult), EA i^1000001
+// (CP01-03 + CB-07). Kept: the one structural-folding-with-huge-exponent
+// case (EA simp6) and CD07/08 extremes.
 auto run_complex_plan() -> void {
     test::section("Complex plan suite (CA/CD/CP/CR/CM/CS/INT/EA/DR)");
     using namespace algebra;
 
-    // CA07..CA13 (CA01..06 are pinned by CX-01).
+    // CA07 + CA09. (CA01..06 are pinned by CX-01; CA10 z·z̄ real by CM02;
+    // CA11/CA12 kind-agnostic == by CX-08; CA13 additive inverse by CX-07.)
     {
         const auto i_plus_i = N(*parse("i+i"));
         const auto inv_i = N(*parse("1/i"));
-        const auto prod = N(*parse("(1+i)*(1-i)"));
-        const NumValue five0(NumValue{std::int64_t{5}}, NumValue{std::int64_t{0}});
-        const NumValue zero0(NumValue{std::int64_t{0}}, NumValue{std::int64_t{0}});
-        const auto sum0 = Expr::add(num(cx(2, 3)), num(cx(-2, -3)))->evaluate();
         bool ok = is_z(i_plus_i, 0, 2) &&      // CA07
-                  is_z(inv_i, 0, -1) &&        // CA09
-                  prod == NumValue{std::int64_t{2}} &&               // CA10
-                  five0 == NumValue{std::int64_t{5}} &&              // CA11
-                  zero0 == NumValue{std::int64_t{0}} &&              // CA12
-                  sum0 == NumValue{std::int64_t{0}};                 // CA13
-        test::check("CA07-13 basic arithmetic extras", ok,
-                    "i+i=2i, 1/i=-i, (1+i)(1-i)=2, 5+0i=5, 0+0i=0, (2+3i)+(-2-3i)=0");
+                  is_z(inv_i, 0, -1);          // CA09
+        test::check("CA07/CA09 i+i=2i and 1/i=-i", ok,
+                    "like-term combine; reciprocal of the reserved unit");
     }
 
-    // CD03..CD08: division. CD05 is EXACT (-7/25 + 24/25 i, rational parts).
-    // CD07/CD08: stability at the extremes — the results are near the known
-    // limits (1 ± 2e-20 i and -1 + 2e-20 i), verified with a tight tolerance.
+    // CD03 + CD07/CD08: division. (CD04 mirrors CD03; CD05 exact division is
+    // the CX-01 class — both dropped as duplicates.) CD07/CD08: stability at
+    // the extremes — the results are near the known limits (1 ± 2e-20 i and
+    // -1 + 2e-20 i), verified with a tight tolerance.
     {
         const auto d3 = N(*parse("(1+i)/(1-i)"));
-        const auto d4 = N(*parse("(1-i)/(1+i)"));
-        const auto d5 = N(*parse("(3+4*i)/(3-4*i)"));
         const NumValue big(1e20), small(1e-20);
         auto zbig = Expr::div(Expr::add(num(NumValue(big)), parse("i")->clone()),
                               Expr::sub(num(NumValue(big)), parse("i")->clone()))
@@ -377,17 +375,15 @@ auto run_complex_plan() -> void {
         const auto near = [](double a, double b, double t) {
             return std::abs(a - b) <= t;
         };
-        bool ok = is_z(d3, 0, 1) && is_z(d4, 0, -1) &&
-                  d5.re_value() == NumValue{Rational{-7, 25}} &&
-                  d5.im_value() == NumValue{Rational{24, 25}} &&
+        bool ok = is_z(d3, 0, 1) &&
                   zbig.is_complex() &&
                   near(zbig.re_value().to_real(), 1.0, 1e-12) &&
                   near(zbig.im_value().to_real(), 2e-20, 1e-15) &&
                   zsmall.is_complex() &&
                   near(zsmall.re_value().to_real(), -1.0, 1e-12) &&
                   near(zsmall.im_value().to_real(), 2e-20, 1e-15);
-        test::check("CD03-08 division (exact CD05, stable CD07/08)", ok,
-                    "(1+i)/(1-i)=i; (3+4i)/(3-4i)=-7/25+24/25 i exact; extremes stable");
+        test::check("CD03/CD07/CD08 division (exact + stable extremes)", ok,
+                    "(1+i)/(1-i)=i; extremes 1e±20 stable; exact division pinned by CX-01");
     }
 
     // CP01..CP10 (integer exponents; corrected values CP05/CP07/CP10).
@@ -413,26 +409,16 @@ auto run_complex_plan() -> void {
                     "period-4 huge exponents; exact rational -i/32; corrected values");
     }
 
-    // CR06..CR08 + (sqrt z)^2 = z.
+    // CR06: exact principal root with NEGATIVE real part (3-5i) — the branch
+    // combination CB-04/05 (positive real part) do not reach.
+    // (CR07 approx-squared-back is the CB-06 class; CR08 perfect-square pure
+    // imaginary is the CX-03 class; (√z)²=z exact is implied by CB-04 + exact
+    // multiplication — all dropped as duplicates.)
     {
         const auto r6 = N(*parse("sqrt(-16-30*i)"));
-        const auto r7 = N(*parse("sqrt(100*i)"));
-        const auto r8 = N(*parse("sqrt(-100)"));
-        const auto r4 = N(*parse("sqrt(3+4*i)"));
-        const auto sq4 = Expr::mul(num(r4), num(r4))->evaluate();
-        const auto near = [](double a, double b, double t) {
-            return std::abs(a - b) <= t;
-        };
-        bool ok = is_z(r6, 3, -5) &&                       // exact: 34^2 = 1156
-                  r8.is_complex() && r8.re_value() == NumValue{std::int64_t{0}} &&
-                  r8.im_value() == NumValue{std::int64_t{10}} &&
-                  r7.is_complex() &&                       // Real approx (50 not square)
-                  near(Expr::mul(num(r7), num(r7))->evaluate().re_value().to_real(), 0.0, 1e-9) &&
-                  near(Expr::mul(num(r7), num(r7))->evaluate().im_value().to_real(), 100.0, 1e-6) &&
-                  sq4.re_value() == NumValue{Rational{3}} &&
-                  sq4.im_value() == NumValue{Rational{4}}; // (2+i)^2 = 3+4i exact
-        test::check("CR06-08 roots (exact 3-5i, 10i; approx squared back; (√z)²=z)", ok,
-                    "principal roots");
+        bool ok = is_z(r6, 3, -5);                        // exact: 34^2 = 1156
+        test::check("CR06 root of negative-real-part (sqrt(-16-30i) = 3-5i)", ok,
+                    "principal root, exact, Re(z) < 0 branch");
     }
 
     // CM02: z·z̄ = |z|² for 3+4i → 25.
@@ -505,7 +491,8 @@ auto run_complex_plan() -> void {
         const auto ea04 = N(*parse("(1+i)^100"));
         const auto ea07 = N(*parse("(1+i)^(-100)"));
         const auto hi = N(*parse("(10^20)^2"));   // 10^20 overflows int64 → poison
-        const auto simp5 = simplify(parse("i^1000001"))->print();
+        // The one structural-folding-with-huge-exponent case (the eval path's
+        // huge exponents are CP01-03; CB-07 covers structural small ones).
         const auto simp6 = simplify(parse("i^1000000000"))->print();
         const std::int64_t two50 = std::int64_t{1} << 50;
         bool ok = ea04.re_value() == NumValue{-two50} &&          // -2^50 exact
@@ -514,9 +501,9 @@ auto run_complex_plan() -> void {
                   ea07.im_value() == NumValue{std::int64_t{0}} &&
                   !hi.ok() &&                                      // honest overflow
                   to_string(hi) == "poison" &&                     // never "0"
-                  simp5 == "i" && simp6 == "1";                    // period-4 folds
+                  simp6 == "1";                                    // period-4 fold
         test::check("EA04-07 + HI boundary: exact ±2^50, honest overflow", ok,
-                    "(1+i)^100=-2^50; (1+i)^-100=-1/2^50; (10^20)² poison; i^10^6=i");
+                    "(1+i)^100=-2^50; (1+i)^-100=-1/2^50; (10^20)² poison; i^(10^9)=1");
     }
 
     // DR (reduced sizes): deep conjugation chains — simplify completes without
