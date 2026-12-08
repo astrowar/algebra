@@ -1,436 +1,203 @@
-# Complex Numbers Implementation — Test Plan
+# Complex Numbers — Comprehensive Test & Stress Test Suite
 
 > **Reconciliação com o estado atual do repo (2026-12)** — ver também
-> `TODO_COMPLEXOS.md`. Resumo:
-> - §2, §3, §7 (raízes principais), §10: **Nível A** (NumValue complexo na
->   avaliação numérica) — seção CX nos testes.
-> - §4–§6, §8, §9, §11: **Nível B** (constante `I`, `conj/re/im/abs`,
->   regras de simplify, factorização sobre ℂ) — depois de A sólido.
-> - Limits e Series (§9): **não existem no repo** — fora de escopo até
->   esses módulos existirem.
-> - §13: o repo não mede line/branch coverage; a métrica praticada é a
->   **semântica** (oráculos de valor, DEF/VP, gates) — que é exatamente o
->   que §13 chama de "semantic coverage".
+> `TODO_COMPLEXOS.md`.
+>
+> **Correções matemáticas verificadas independentemente** (antes de codar
+> qualquer teste; valores confirmados contra `std::complex<double>` e contra
+> a biblioteca):
+> - CP05: `(1+i)^10 = 32i`, **não** `-16i` ((1+i)^8 = 16, ×(1+i)² = ×2i)
+> - CP07: `(1+i)^-10 = -i/32`, **não** `i/32` (1/(32i) = -i/32)
+> - CP10: `(2+3i)^5 = 122 - 597i`, **não** `-597 - 122i` (componentes trocadas)
+> - CS01: `i²+i⁴+i⁶+i⁸ = 0`, **não** `-1` (-1+1-1+1)
+> - CS02: `(1+i)² - 2i = 0`, **não** `1` (2i - 2i)
+>
+> **Status por seção:**
+> - §2 CA, §3, §4 CD, §5 CP (inteiros), §6 CR, §7 CM (parcial), §11 CS,
+>   §13 INT (parcial), §14 EA (exato), boundary de §20: **implementados**
+>   (seção de testes `run_complex_plan`, IDs do plano nos labels).
+> - §8 CT, §9 HF, §10 CE (transcendentais de complexo): **adiados** —
+>   recusa honesta hoje ("transcendental of a complex argument (level B)").
+> - §5 CP08/CP09 (expoentes fracionários), §7 CM08-10 (`arg`), §11 CS03/04/
+>   08-10 (símblicos com conj), §12 (alguns), §13 INT02/05/06/07/08
+>   (factorization over ℂ, integration/solve com constantes complexas,
+>   limits): **adiados** — exige features ainda não construídas.
+> - §15 EM, §17 EX, §18 NP, §19 TR, §21 PS: estress — o repo já tem tetos
+>   honestos (limits.hpp, too_deep, budgets); os testes do plano usam
+>   versões pequenas e determinísticas (§16 DR reduzido).
+> - §20 HI (bigint 10^500): **fora de escopo** — NumValue é int64/Rational/
+>   double; o teste pinado é a degradação honesta (overflow → poison).
+> - §22 resource limits: o repo já os tem (core/limits.hpp + RewriteStop +
+>   Equal budget) — não há "ComplexityLimitExceeded" novo a criar.
 
 ## 1. Objectives
 
-This document defines a comprehensive test suite to validate the implementation of complex numbers in the Computer Algebra System (CAS).
+This test suite validates the complex number implementation in a Computer Algebra System (CAS).
 
-The tests aim to verify three main aspects:
+The objectives are to verify:
 
-1. **Mathematical correctness:** Ensure that complex number operations produce mathematically correct results.
-2. **Integration:** Ensure that existing mathematical functions correctly support complex numbers whenever applicable.
-3. **Robustness:** Verify edge cases, symbolic simplification, error handling, and combinations of complex expressions.
+1. Mathematical correctness.
+2. Integration with existing mathematical functions.
+3. Symbolic simplification.
+4. Numerical precision and stability.
+5. Expression tree management.
+6. Memory consumption.
+7. Handling of pathological expressions.
+8. Protection against excessive computational complexity.
+
+**Testing constraints:**
+
+- No randomized tests.
+- No long-running benchmarks.
+- No tests requiring millions of operations.
+- Every test must be deterministic and reproducible.
+- Resource-intensive tests must have configurable limits and execution timeouts.
 
 ---
+
+# PART I — FUNCTIONAL TESTS
 
 ## 2. Basic Complex Arithmetic
 
-Consider the following complex numbers:
-
-$$
-z_1 = 3 + 2i
-$$
-
-$$
-z_2 = 1 - 4i
-$$
-
-| Operation | Expression | Expected Result |
+| ID | Expression | Expected Result |
 | --- | --- | --- |
-| Addition | $z_1 + z_2$ | $4 - 2i$ |
-| Subtraction | $z_1 - z_2$ | $2 + 6i$ |
-| Multiplication | $z_1 \cdot z_2$ | $11 - 10i$ |
-| Division | $z_1 / z_2$ | $-5/17 + 14i/17$ |
-| Negation | $-z_1$ | $-3 - 2i$ |
-| Power | $z_1^2$ | $5 + 12i$ |
+| CA01 | $(3+2i)+(1-4i)$ | $4-2i$ |
+| CA02 | $(3+2i)-(1-4i)$ | $2+6i$ |
+| CA03 | $(3+2i)(1-4i)$ | $11-10i$ |
+| CA04 | $(3+2i)/(1-4i)$ | $-5/17+14i/17$ |
+| CA05 | $-(3+2i)$ | $-3-2i$ |
+| CA06 | $(3+2i)^2$ | $5+12i$ |
+| CA07 | $i+i$ | $2i$ |
+| CA08 | $i^2$ | $-1$ |
+| CA09 | $1/i$ | $-i$ |
+| CA10 | $(1+i)(1-i)$ | $2$ |
+| CA11 | $5+0i$ | $5$ |
+| CA12 | $0+0i$ | $0$ |
+| CA13 | $(2+3i)+(-2-3i)$ | $0$ |
 
-### Additional Arithmetic Tests
-
-- $i^2 = -1$
-- $i^3 = -i$
-- $i^4 = 1$
-- $i^{10} = -1$
-- $0 + i = i$
-- $5 + 0i = 5$
-- $0 + 0i = 0$
-- $(2 + 3i) + (-2 - 3i) = 0$
-
----
+(CA01–CA06 are pinned by section CX-01; the plan suite adds CA07 onward.)
 
 ## 3. Algebraic Properties
 
-These tests verify whether complex arithmetic follows the expected algebraic properties.
+Verify the following identities using symbolic complex expressions:
 
-For arbitrary complex numbers $a$, $b$, and $c$:
+$$a+b=b+a,\ ab=ba,\ (a+b)+c=a+(b+c),\ (ab)c=a(bc),\ a(b+c)=ab+ac,$$
+$$a+0=a,\ a\cdot1=a,\ a+(-a)=0,\ a(1/a)=1\ (a\neq0).$$
 
-| Property | Test |
-| --- | --- |
-| Addition commutativity | $a + b = b + a$ |
-| Multiplication commutativity | $ab = ba$ |
-| Addition associativity | $(a+b)+c = a+(b+c)$ |
-| Multiplication associativity | $(ab)c = a(bc)$ |
-| Distributivity | $a(b+c) = ab+ac$ |
-| Additive identity | $a+0=a$ |
-| Multiplicative identity | $a\cdot1=a$ |
-| Additive inverse | $a+(-a)=0$ |
-| Multiplicative inverse | $a(1/a)=1,\ a\neq0$ |
+(Pinned by section CX-07 on fixed values; property-based/randomized variants
+are excluded by the testing constraints above.)
 
-These properties should also be tested with randomly generated complex numbers using property-based testing.
+## 4. Complex Multiplication and Division
 
----
-
-## 4. Trigonometric Functions
-
-**Fundamental tests:**
-
-| Expression | Expected Result |
-| --- | --- |
-| $\sin(i)$ | $i\sinh(1)$ |
-| $\cos(i)$ | $\cosh(1)$ |
-| $\tan(i)$ | $i\tanh(1)$ |
-| $\sin(\pi+i)$ | $-i\sinh(1)$ |
-| $\cos(\pi+i)$ | $-\cosh(1)$ |
-| $\sin(2i)$ | $i\sinh(2)$ |
-
-### Additional Tests
-
-- Verify trigonometric identities with complex arguments.
-- Verify that trigonometric functions accept symbolic complex expressions.
-- Verify simplification of expressions involving complex trigonometric functions.
-- Verify behavior near singularities.
-
----
-
-## 5. Hyperbolic Functions
-
-| Expression | Expected Result |
-| --- | --- |
-| $\sinh(i)$ | $i\sin(1)$ |
-| $\cosh(i)$ | $\cos(1)$ |
-| $\tanh(i)$ | $i\tan(1)$ |
-| $\sinh(0)$ | $0$ |
-| $\cosh(0)$ | $1$ |
-
-Verify the following identity:
-
-$$
-\cosh^2(z)-\sinh^2(z)=1
-$$
-
----
-
-## 6. Exponential and Logarithmic Functions
-
-| Expression | Expected Result |
-| --- | --- |
-| $e^i$ | $\cos(1)+i\sin(1)$ |
-| $e^{i\pi}$ | $-1$ |
-| $e^{2i\pi}$ | $1$ |
-| $\ln(i)$ | $i\pi/2$ |
-| $\ln(-1)$ | $i\pi$ |
-| $\ln(-i)$ | $-i\pi/2$ |
-| $e^{2+3i}$ | $e^2(\cos(3)+i\sin(3))$ |
-
-**Important:** Logarithms of complex numbers are multivalued. The expected results above assume the principal branch of the complex logarithm.
-
-### Additional Tests
-
-- Verify $e^{z+w}=e^ze^w$.
-- Verify $e^ze^{-z}=1$.
-- Verify that logarithms support complex arguments.
-- Verify branch-cut behavior.
-- Verify symbolic simplification involving exponential and logarithmic expressions.
-
----
-
-## 7. Complex Powers and Roots
-
-These tests are particularly important because complex exponentiation and square roots often introduce implementation edge cases.
-
-| Expression | Expected Result |
-| --- | --- |
-| $\sqrt{-1}$ | $i$ |
-| $\sqrt{-4}$ | $2i$ |
-| $\sqrt{-9}$ | $3i$ |
-| $\sqrt{3+4i}$ | $2+i$ |
-| $\sqrt{3-4i}$ | $2-i$ |
-| $(-1)^{1/2}$ | $i$ |
-| $i^{1/2}$ | $(1+i)/\sqrt{2}$ |
-| $(1+i)^2$ | $2i$ |
-
-### Additional Tests
-
-- Complex numbers raised to integer powers.
-- Complex numbers raised to rational powers.
-- Complex numbers raised to symbolic powers.
-- Negative integer exponents.
-- Principal square roots.
-- Multiple roots of complex numbers.
-- Consistency between power and root operations.
-
-**Important:** Distinguish between principal roots and the complete set of mathematically valid roots.
-
----
-
-## 8. Modulus, Conjugate, and Argument
-
-Consider:
-
-$$
-z=3+4i
-$$
-
-| Operation | Expected Result |
-| --- | --- |
-| Real part | $\operatorname{Re}(z)=3$ |
-| Imaginary part | $\operatorname{Im}(z)=4$ |
-| Conjugate | $\overline z=3-4i$ |
-| Modulus | $\|z\|=5$ |
-| Conjugate product | $z\overline z=25$ |
-| Argument | $\arg(z)=\arctan(4/3)$ |
-| Reciprocal | $1/z=(3-4i)/25$ |
-
-### Additional Properties
-
-- $\overline{z+w}=\overline z+\overline w$
-- $\overline{zw}=\overline z\overline w$
-- $|zw|=|z||w|$
-- $|z|^2=z\overline z$
-- $\arg(zw)=\arg(z)+\arg(w)\pmod{2\pi}$
-
-Also test argument behavior in all four quadrants and on the real and imaginary axes.
-
----
-
-## 9. Integration with Existing CAS Functions
-
-This section is essential to ensure that complex number support is not isolated from the rest of the CAS.
-
-| Functionality | Test | Expected Result |
+| ID | Expression | Expected Result |
 | --- | --- | --- |
-| Simplification | $i+i$ | $2i$ |
-| Simplification | $i\cdot i$ | $-1$ |
-| Expansion | $(2+i)(3+2i)$ | $4+7i$ |
-| Factorization | $x^2+1$ | $(x-i)(x+i)$ |
-| Substitution | $x^2+1,\ x=2i$ | $-3$ |
-| Differentiation | $\frac{d}{dx}(ix^2)$ | $2ix$ |
-| Integration | $\int ix\,dx$ | $ix^2/2+C$ |
-| Limits | $\lim_{x\to0}(1+i)x$ | $0$ |
-| Equation solving | $x^2+1=0$ | $x=\pm i$ |
-| Polynomial roots | $x^2+2x+5$ | $-1\pm2i$ |
+| CD01 | $(a+bi)(c+di)$ | $(ac-bd)+(ad+bc)i$ |
+| CD02 | $(a+bi)/(c+di)$ | Correct rationalized result |
+| CD03 | $(1+i)/(1-i)$ | $i$ |
+| CD04 | $(1-i)/(1+i)$ | $-i$ |
+| CD05 | $(3+4i)/(3-4i)$ | $(-7+24i)/25$ |
+| CD06 | $(a+bi)/(a-bi)$ | Correct symbolic result |
+| CD07 | $(10^{20}+i)/(10^{20}-i)$ | Numerically stable result |
+| CD08 | $(10^{-20}+i)/(10^{-20}-i)$ | Numerically stable result |
 
-### Additional Integration Tests
+Test division by zero separately and verify the CAS's documented error semantics.
 
-- Complex coefficients in polynomial expressions.
-- Symbolic expressions containing complex constants.
-- Substitution of complex values into symbolic expressions.
-- Simplification of nested complex expressions.
-- Expansion and factorization involving complex coefficients.
-- Differentiation and integration of expressions with complex constants.
-- Solving polynomial equations with complex roots.
-- Evaluation of limits involving complex constants.
+## 5. Complex Powers
 
-### Series Support (If Available)
-
-- Taylor expansion of $e^{ix}$.
-- Taylor expansion of $\sin(ix)$.
-- Series with complex coefficients.
-- Simplification of complex power series.
-- Convergence tests for complex series.
-
----
-
-## 10. Edge Cases and Error Handling
-
-The implementation should also be tested against invalid inputs and special values.
-
-| Input | Expected Behavior |
-| --- | --- |
-| $1/0$ | Error or infinity, according to CAS semantics |
-| $0/0$ | Undefined or indeterminate |
-| $1/i$ | $-i$ |
-| $\sqrt{-0}$ | $0$ |
-| $\ln(0)$ | Undefined |
-| $1/(1+i)$ | $(1-i)/2$ |
-| $i/\infty$ | According to infinity support |
-| $i+i\cdot0$ | $i$ |
-
-### Additional Edge Cases
-
-- Complex numbers with rational real and imaginary components.
-- Complex numbers with symbolic coefficients.
-- Very large complex values.
-- Very small complex values.
-- Arbitrary-precision complex arithmetic.
-- Conversion between exact and approximate representations.
-- Negative zero handling.
-- NaN and infinity propagation, if supported.
-
----
-
-## 11. Advanced Symbolic Tests
-
-These tests verify whether the CAS can manipulate complex expressions symbolically.
-
-### Euler's Identity
-
-$$
-e^{ix}=\cos(x)+i\sin(x)
-$$
-
-### Complex Trigonometric Identity
-
-$$
-\sin^2(z)+\cos^2(z)=1
-$$
-
-### Exponential Identity
-
-$$
-e^ze^{-z}=1
-$$
-
-### Conjugate Identity
-
-$$
-z+\overline z=2\operatorname{Re}(z)
-$$
-
-### Hyperbolic Identity
-
-$$
-\cosh^2(z)-\sinh^2(z)=1
-$$
-
-### Polynomial Equation
-
-$$
-x^4+1=0
-$$
-
-The CAS should find all four complex roots.
-
-### Additional Symbolic Tests
-
-- Simplification of expressions involving $i^n$.
-- Reduction of powers of the imaginary unit.
-- Simplification of nested complex fractions.
-- Symbolic conjugation.
-- Symbolic modulus expressions.
-- Complex polynomial factorization.
-- Equivalence checking between different complex expressions.
-
----
-
-## 12. Suggested Automated Test Structure
-
-A possible test directory organization:
-
-```text
-tests/
-├── complex/
-│   ├── complex_arithmetic
-│   ├── complex_comparison
-│   ├── complex_simplification
-│   ├── complex_power
-│   ├── complex_roots
-│   ├── complex_conjugate
-│   ├── complex_modulus
-│   ├── complex_argument
-│   └── complex_polar
-│
-├── complex_integration/
-│   ├── complex_trigonometry
-│   ├── complex_hyperbolic
-│   ├── complex_exponential
-│   ├── complex_logarithm
-│   ├── complex_derivative
-│   ├── complex_integral
-│   ├── complex_limits
-│   ├── complex_polynomials
-│   ├── complex_substitution
-│   └── complex_simplification_integration
-│
-└── complex_edge_cases/
-    ├── complex_zero
-    ├── complex_infinity
-    ├── complex_precision
-    ├── complex_rational
-    └── complex_symbolic
-```
-
----
-
-## 13. Coverage Goals
-
-The following matrix can be used to track implementation completeness.
-
-| Area | Priority | Target |
+| ID | Expression | Expected Result |
 | --- | --- | --- |
-| Arithmetic | Critical | 100% |
-| Powers and roots | Critical | 100% |
-| Simplification | Critical | 100% |
-| Trigonometry | High | 100% |
-| Exponential and logarithmic functions | High | 100% |
-| Conjugate and modulus | High | 100% |
-| Differentiation | High | 100% |
-| Integration | High | 100% |
-| Polynomials | High | 100% |
-| Limits | Medium | 100% |
-| Series | Medium | 100% |
+| CP01 | $i^{1000}$ | $1$ |
+| CP02 | $i^{1001}$ | $i$ |
+| CP03 | $i^{1002}$ | $-1$ |
+| CP04 | $i^{1003}$ | $-i$ |
+| CP05 | $(1+i)^{10}$ | $32i$ *(plano original dizia -16i; corrigido)* |
+| CP06 | $(1+i)^{20}$ | $-1024$ |
+| CP07 | $(1+i)^{-10}$ | $-i/32$ *(plano original dizia i/32; corrigido)* |
+| CP08 | $(-1)^{1/2}$ | $i$, principal value *(adiado: expoente fracionário)* |
+| CP09 | $i^{1/2}$ | $(1+i)/\sqrt{2}$ *(adiado: expoente fracionário)* |
+| CP10 | $(2+3i)^5$ | $122-597i$ *(plano original dizia -597-122i; corrigido)* |
 
-These targets refer to the defined test cases, not complete execution-path coverage.
+Additional cases: positive/negative integer exponents (implemented; fractional
+exponents deferred), negative real bases, zero powers.
 
-### Recommended Coverage Metrics
+## 6. Complex Roots
 
-Track three different metrics:
+| ID | Expression | Expected Result |
+| --- | --- | --- |
+| CR01 | $\sqrt{-1}$ | $i$ |
+| CR02 | $\sqrt{-4}$ | $2i$ |
+| CR03 | $\sqrt{-9}$ | $3i$ |
+| CR04 | $\sqrt{3+4i}$ | $2+i$ |
+| CR05 | $\sqrt{3-4i}$ | $2-i$ |
+| CR06 | $\sqrt{-16-30i}$ | $3-5i$ |
+| CR07 | $\sqrt{100i}$ | $\sqrt{50}(1+i)$ *(Real approximation: 50 is not a perfect square)* |
+| CR08 | $\sqrt{-100}$ | $10i$ |
 
-1. **Line Coverage:** Percentage of source code lines executed during testing.
-2. **Branch Coverage:** Percentage of conditional branches executed.
-3. **Semantic Coverage:** Percentage of defined mathematical behaviors and edge cases covered by tests.
+Verify $(\sqrt z)^2=z$ and principal-root conventions.
 
-Semantic coverage is particularly important for a Computer Algebra System.
+## 7. Conjugate, Modulus and Argument
 
----
+| ID | Test | Expected Behavior |
+| --- | --- | --- |
+| CM01 | $\overline{\overline z}$ | $z$ *(symbolic: adiado; numérico: implementado)* |
+| CM02 | $z\overline z$ | $a^2+b^2$ |
+| CM04 | $\overline{z+w}$ | $\overline z+\overline w$ *(symbolic: adiado)* |
+| CM05 | $\overline{zw}$ | $\overline z\overline w$ *(symbolic: adiado)* |
+| CM08 | $\arg(1+i)$ | $\pi/4$ *(adiado: sem função arg)* |
+| CM09 | $\arg(-1+i)$ | $3\pi/4$ *(adiado)* |
+| CM10 | $\arg(-1-i)$ | $-3\pi/4$ *(adiado)* |
 
-## 14. Final Validation Checklist
+Modulus works (|3+4i| = 5, CX-14); argument deferred (no function).
 
-Use the following checklist before considering complex number support complete.
+## 8. Complex Trigonometric Functions — DEFERRED (level B): honest refusal today.
 
-- [ ] Basic complex arithmetic works correctly.
-- [ ] Algebraic properties hold.
-- [ ] Complex powers and roots work correctly.
-- [ ] Modulus and conjugate operations work.
-- [ ] Argument calculation works in all quadrants.
-- [ ] Trigonometric functions accept complex arguments.
-- [ ] Hyperbolic functions accept complex arguments.
-- [ ] Exponential functions accept complex arguments.
-- [ ] Logarithms handle complex arguments and branch cuts.
-- [ ] Symbolic simplification supports complex expressions.
-- [ ] Polynomial factorization supports complex roots.
-- [ ] Substitution works with complex values.
-- [ ] Differentiation supports complex coefficients.
-- [ ] Integration supports complex coefficients.
-- [ ] Limits handle expressions containing complex values.
-- [ ] Exact and approximate representations work.
-- [ ] Edge cases and invalid operations are handled correctly.
-- [ ] Existing real-number functionality has no regressions.
-- [ ] Property-based tests pass.
-- [ ] Line and branch coverage targets are achieved.
+## 9. Hyperbolic Functions — DEFERRED (level B): honest refusal today.
+
+## 10. Complex Exponential and Logarithm — DEFERRED (level B): honest refusal today.
 
 ---
 
-## 15. Final Recommendation
+# PART II — SYMBOLIC INTEGRATION
 
-The most important aspect of this implementation is not simply making complex arithmetic work. It is ensuring that complex numbers are treated as first-class mathematical objects throughout the entire CAS.
+## 11. Complex Symbolic Simplification
 
-Pay particular attention to:
+| ID | Expression | Expected Result |
+| --- | --- | --- |
+| CS01 | $i^2+i^4+i^6+i^8$ | $0$ *(plano original dizia -1; corrigido)* |
+| CS02 | $(1+i)^2-2i$ | $0$ *(plano original dizia 1; corrigido)* |
+| CS05 | $(x+i)(x-i)$ | $x^2+1$ |
+| CS06 | $(x+i)^2$ | $x^2+2ix-1$ |
+| CS03/04/07/08/09/10 | symbolic conj/Re/Im | adiado (sem regras estruturais de conj) |
 
-1. **Expression evaluation:** Every relevant operator should correctly handle complex operands.
-2. **Simplification:** Complex expressions should simplify consistently and preserve mathematical equivalence.
-3. **Function compatibility:** Existing functions should support complex inputs where mathematically defined.
-4. **Symbolic manipulation:** Complex constants should work with differentiation, integration, factorization, substitution, and equation solving.
-5. **Regression testing:** Existing real-number operations must continue working exactly as before.
+## 12–21. Nested/Stress/Precision/Bigint/Pathological
 
-A complex number implementation should only be considered complete when it works consistently across the entire symbolic and numerical computation pipeline, rather than only in isolated arithmetic operations.
+Executed at reduced, deterministic sizes where feasible (see
+`run_complex_plan`); bigint (§20 HI) is out of scope (int64/Rational/double —
+the pinned behaviour is the honest overflow refusal). The repo's existing
+ceilings (core/limits.hpp, too_deep, rewrite budgets) are the §22 protection.
+
+## 13. Integration with Other CAS Functions
+
+| ID | Functionality | Status |
+| --- | --- | --- |
+| INT01 | Expansion $(2+i)(3+2i)$ | implemented (CX/plan) |
+| INT03 | Substitution $x=2i$ into $x^2+1$ → $-3$ | implemented (plan) |
+| INT04 | $\frac{d}{dx}(ix^2) = 2ix$ | implemented (plan, numeric check) |
+| INT09 | $\frac{d}{dx}e^{ix} = ie^{ix}$ | implemented (plan, structural) |
+| INT10 | $\frac{d}{dx}\ln(x+i) = 1/(x+i)$ | implemented (plan, structural) |
+| INT02/05/06/07/08 | factorization over ℂ, complex integration, limits, complex solving | deferred |
+
+---
+
+# PARTS III–V (stress, resource protection, validation)
+
+O repo já implementa a proteção de recursos (§22): tetos em
+`core/limits.hpp` (nós, grau, profundidade, termos de expansão), `too_deep()`
+nos entry points, budgets de rewrite com `RewriteStop` honesto e budgets do
+equality engine. Os testes do plano usam versões pequenas e determinísticas;
+não há benchmarks de longa duração nem testes randomizados (§1 constraints).
+
+A checklist de regressão (§23) e os critérios de aceitação (§25) mapeiam para:
+suítes CX/CB/plan (matemática), DEF/VP (preservação de valor e round-trip),
+gates de posse/higiene (contratos), ASan/UBSan na CI (memória), e a suite
+completa sem regressão em real (rodada a cada incremento).

@@ -45,28 +45,41 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             auto b = evaluate_impl(*n.lhs, err, numeric_mode);
             auto e = evaluate_impl(*n.rhs, err, numeric_mode);
             auto ei = e.as_int();
-            if (!ei || *ei < 0 || *ei > 100)
-                return bad("exponent must be a non-negative integer");
+            if (!ei)
+                return bad("exponent must be an integer");
+            std::int64_t n = *ei;
+            // i has period 4: reduce the exponent of the exact imaginary unit
+            // BEFORE the range check, so i^1000000000 folds instantly and
+            // exactly (simplify folds structurally; this is the eval path).
+            if (b.is_complex() && b.complex_re() == NV{std::int64_t{0}} &&
+                b.complex_im() == NV{std::int64_t{1}})
+                n = ((n % 4) + 4) % 4;
+            if (n > 100 || n < -100)
+                return bad("exponent must be an integer within [-100, 100]");
+            // z^-n = 1/(z^n): power FIRST (intermediates stay bounded by the
+            // result's magnitude), then ONE reciprocal. The naive divide-loop
+            // overflows intermediate rationals even when the result is small
+            // ((1+i)^-100 poisoned at step 64 while -1/2^50 is exact).
+            const bool neg = n < 0;
+            const std::int64_t mag = neg ? -n : n;
+            NV r{std::int64_t{1}};
             if (b.is_complex()) {
                 // Integer power by repeated component-wise multiplication:
                 // exact parts stay exact (i^10 == -1 exactly).
-                NV r{std::int64_t{1}};   // 1 + 0i
-                for (int k = 0; k < *ei; ++k) r = r * b;
-                return r;
+                for (std::int64_t k = 0; k < mag; ++k) r = r * b;
+            } else if (b.is_real()) {
+                r = NV{std::pow(b.to_real(), static_cast<double>(mag))};
+            } else if (b.is_rational()) {
+                for (std::int64_t k = 0; k < mag; ++k) r = r * b;
+            } else {
+                for (std::int64_t k = 0; k < mag; ++k) {   // Int: overflow-checked
+                    if (mul_overflow(r.i, b.i))
+                        return bad("evaluate: integer overflow in Pow");
+                    r = r * b;
+                }
             }
-            if (b.is_real())
-                return NV{std::pow(b.to_real(), static_cast<double>(*ei))};
-            if (b.is_rational()) {
-                NV r{Rational{1}};
-                for (int k = 0; k < *ei; ++k) r = r * b;
-                return r;
-            }
-            NV r{std::int64_t{1}};   // Int base: overflow-checked loop
-            for (int k = 0; k < *ei; ++k) {
-                if (mul_overflow(r.i, b.i))
-                    return bad("evaluate: integer overflow in Pow");
-                r = r * b;
-            }
+            if (!r.ok()) return r;                    // poison propagates (0^n etc.)
+            if (neg) return NV{std::int64_t{1}} / r;  // 0^negative poisons via the guard
             return r;
         }
         case E::Op::Apply: {

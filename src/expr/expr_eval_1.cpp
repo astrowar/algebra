@@ -27,6 +27,11 @@ auto mul_overflow(std::int64_t x, std::int64_t y)
 
 auto isqrt(std::int64_t x)
     -> std::optional<std::int64_t> {
+    // Negative inputs have no integer square root. Refusing here also keeps
+    // every caller honest: sqrt(double(negative)) is NaN, and casting NaN to
+    // int64 is undefined behavior (UBSan caught it via a negative
+    // discriminant reaching the quadratic solver).
+    if (x < 0) return std::nullopt;
     std::int64_t r = static_cast<std::int64_t>(std::sqrt(static_cast<double>(x)));
     while (static_cast<__int128>(r) * r < x) ++r;
     while (r > 0 && static_cast<__int128>(r) * r > x) --r;

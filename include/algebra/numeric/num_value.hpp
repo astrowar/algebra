@@ -347,6 +347,11 @@ public:
             case Kind::ComplexValue: {
                 // b == 0 was poisoned by the guard above (== is component-wise).
                 const NumValue c = b.complex_re(), dd = b.complex_im();
+                if (dd == NumValue{std::int64_t{0}}) {
+                    // Real divisor: component-wise. The general formula would
+                    // square c — 1/(-2^50 + 0i) must not compute 2^100.
+                    return make_complex(a.complex_re() / c, a.complex_im() / c);
+                }
                 const NumValue den = c * c + dd * dd;
                 if (den == NumValue{std::int64_t{0}}) {
                     NumValue bad{std::int64_t{0}}; bad.bad = true; return bad;
@@ -394,6 +399,9 @@ inline auto make_complex(const NumValue& re, const NumValue& im) -> NumValue {
 // produced: integral values of any kind as an integer, non-integral rationals
 // as "p/q", reals in defaultfloat (%g, 6 significant digits).
 [[nodiscard]] inline auto to_string(const NumValue& v) -> std::string {
+    // Poison is the stand-in for an error — printing it as a number would
+    // fabricate a value (it used to print "0").
+    if (!v.ok()) return "poison";
     if (v.kind == NumValue::Kind::ComplexValue) {
         // "3 + 2i", "3 - 2i", "2" (zero imaginary), "i", "-i", and — because
         // the parts keep their kind — exact text for exact parts:

@@ -14,6 +14,8 @@
 #include "expression_framework.hpp"
 
 #include <algebra/expr/expr_cons.hpp>
+#include <algebra/rewrite/replace.hpp>
+#include <algebra/rewrite/rule.hpp>
 
 #include <string>
 #include <utility>
@@ -71,10 +73,12 @@ auto run_complex() -> void {
         const auto i3 = (Expr::pow(num(i), Expr::number_int(3)))->evaluate();
         const auto i4 = (Expr::pow(num(i), Expr::number_int(4)))->evaluate();
         const auto i10 = (Expr::pow(num(i), Expr::number_int(10)))->evaluate();
-        bool ok = is_z(i2, -1, 0) && is_z(i3, 0, -1) && is_z(i4, 1, 0) &&
-                  is_z(i10, -1, 0);
-        // and == against the scalar equivalents (component-wise, kind-agnostic)
-        ok = ok && i2 == NumValue{std::int64_t{-1}} && i4 == NumValue{std::int64_t{1}};
+        // Real results compare kind-agnostically (i^4 == 1 may come back as
+        // the exact scalar, not a complex with a zero part); only -i is
+        // genuinely complex.
+        bool ok = i2 == NumValue{std::int64_t{-1}} && is_z(i3, 0, -1) &&
+                  i4 == NumValue{std::int64_t{1}} &&
+                  i10 == NumValue{std::int64_t{-1}};
         test::check("CX-02 powers of i are exact", ok,
                     "i^2=-1, i^3=-i, i^4=1, i^10=-1");
     }
@@ -326,6 +330,223 @@ auto run_complex_b() -> void {
         test::check("CB-09 conj of an unevaluated sum stays structural",
                     e->print().find("conj") != std::string::npos,
                     "no distribution without a rule for it");
+    }
+}
+
+// ── Plan suite: COMPLEX_NUMBERS_TEST_PLAN.md (revised, deterministic) ────────
+// Labels carry the plan IDs (CA/CD/CP/CR/CM/CS/INT/EA/DR/HI). Values were
+// verified independently (std::complex<double> reference) before codification;
+// five plan typos were corrected and are documented in the plan's
+// reconciliation header (CP05, CP07, CP10, CS01, CS02).
+auto run_complex_plan() -> void {
+    test::section("Complex plan suite (CA/CD/CP/CR/CM/CS/INT/EA/DR)");
+    using namespace algebra;
+
+    // CA07..CA13 (CA01..06 are pinned by CX-01).
+    {
+        const auto i_plus_i = N(*parse("i+i"));
+        const auto inv_i = N(*parse("1/i"));
+        const auto prod = N(*parse("(1+i)*(1-i)"));
+        const NumValue five0(NumValue{std::int64_t{5}}, NumValue{std::int64_t{0}});
+        const NumValue zero0(NumValue{std::int64_t{0}}, NumValue{std::int64_t{0}});
+        const auto sum0 = Expr::add(num(cx(2, 3)), num(cx(-2, -3)))->evaluate();
+        bool ok = is_z(i_plus_i, 0, 2) &&      // CA07
+                  is_z(inv_i, 0, -1) &&        // CA09
+                  prod == NumValue{std::int64_t{2}} &&               // CA10
+                  five0 == NumValue{std::int64_t{5}} &&              // CA11
+                  zero0 == NumValue{std::int64_t{0}} &&              // CA12
+                  sum0 == NumValue{std::int64_t{0}};                 // CA13
+        test::check("CA07-13 basic arithmetic extras", ok,
+                    "i+i=2i, 1/i=-i, (1+i)(1-i)=2, 5+0i=5, 0+0i=0, (2+3i)+(-2-3i)=0");
+    }
+
+    // CD03..CD08: division. CD05 is EXACT (-7/25 + 24/25 i, rational parts).
+    // CD07/CD08: stability at the extremes — the results are near the known
+    // limits (1 ± 2e-20 i and -1 + 2e-20 i), verified with a tight tolerance.
+    {
+        const auto d3 = N(*parse("(1+i)/(1-i)"));
+        const auto d4 = N(*parse("(1-i)/(1+i)"));
+        const auto d5 = N(*parse("(3+4*i)/(3-4*i)"));
+        const NumValue big(1e20), small(1e-20);
+        auto zbig = Expr::div(Expr::add(num(NumValue(big)), parse("i")->clone()),
+                              Expr::sub(num(NumValue(big)), parse("i")->clone()))
+                        ->evaluate();
+        auto zsmall = Expr::div(Expr::add(num(NumValue(small)), parse("i")->clone()),
+                                Expr::sub(num(NumValue(small)), parse("i")->clone()))
+                          ->evaluate();
+        const auto near = [](double a, double b, double t) {
+            return std::abs(a - b) <= t;
+        };
+        bool ok = is_z(d3, 0, 1) && is_z(d4, 0, -1) &&
+                  d5.re_value() == NumValue{Rational{-7, 25}} &&
+                  d5.im_value() == NumValue{Rational{24, 25}} &&
+                  zbig.is_complex() &&
+                  near(zbig.re_value().to_real(), 1.0, 1e-12) &&
+                  near(zbig.im_value().to_real(), 2e-20, 1e-15) &&
+                  zsmall.is_complex() &&
+                  near(zsmall.re_value().to_real(), -1.0, 1e-12) &&
+                  near(zsmall.im_value().to_real(), 2e-20, 1e-15);
+        test::check("CD03-08 division (exact CD05, stable CD07/08)", ok,
+                    "(1+i)/(1-i)=i; (3+4i)/(3-4i)=-7/25+24/25 i exact; extremes stable");
+    }
+
+    // CP01..CP10 (integer exponents; corrected values CP05/CP07/CP10).
+    {
+        const auto p1 = N(*parse("i^1000"));
+        const auto p2 = N(*parse("i^1001"));
+        const auto p3 = N(*parse("i^1002"));
+        const auto p4 = N(*parse("i^1003"));
+        const auto p5 = N(*parse("(1+i)^10"));
+        const auto p6 = N(*parse("(1+i)^20"));
+        const auto p7 = N(*parse("(1+i)^(-10)"));
+        const auto p10 = N(*parse("(2+3*i)^5"));
+        bool ok = p1 == NumValue{std::int64_t{1}} &&
+                  is_z(p2, 0, 1) &&
+                  p3 == NumValue{std::int64_t{-1}} &&
+                  is_z(p4, 0, -1) &&
+                  is_z(p5, 0, 32) &&
+                  p6 == NumValue{std::int64_t{-1024}} &&
+                  p7.re_value() == NumValue{std::int64_t{0}} &&
+                  p7.im_value() == NumValue{Rational{-1, 32}} &&   // -i/32, exact
+                  is_z(p10, 122, -597);
+        test::check("CP01-10 powers (i^1000..i^1003, (1+i)^±10/20, (2+3i)^5)", ok,
+                    "period-4 huge exponents; exact rational -i/32; corrected values");
+    }
+
+    // CR06..CR08 + (sqrt z)^2 = z.
+    {
+        const auto r6 = N(*parse("sqrt(-16-30*i)"));
+        const auto r7 = N(*parse("sqrt(100*i)"));
+        const auto r8 = N(*parse("sqrt(-100)"));
+        const auto r4 = N(*parse("sqrt(3+4*i)"));
+        const auto sq4 = Expr::mul(num(r4), num(r4))->evaluate();
+        const auto near = [](double a, double b, double t) {
+            return std::abs(a - b) <= t;
+        };
+        bool ok = is_z(r6, 3, -5) &&                       // exact: 34^2 = 1156
+                  r8.is_complex() && r8.re_value() == NumValue{std::int64_t{0}} &&
+                  r8.im_value() == NumValue{std::int64_t{10}} &&
+                  r7.is_complex() &&                       // Real approx (50 not square)
+                  near(Expr::mul(num(r7), num(r7))->evaluate().re_value().to_real(), 0.0, 1e-9) &&
+                  near(Expr::mul(num(r7), num(r7))->evaluate().im_value().to_real(), 100.0, 1e-6) &&
+                  sq4.re_value() == NumValue{Rational{3}} &&
+                  sq4.im_value() == NumValue{Rational{4}}; // (2+i)^2 = 3+4i exact
+        test::check("CR06-08 roots (exact 3-5i, 10i; approx squared back; (√z)²=z)", ok,
+                    "principal roots");
+    }
+
+    // CM02: z·z̄ = |z|² for 3+4i → 25.
+    {
+        const auto v = N(*parse("conj(3+4*i)*(3+4*i)"));
+        test::check("CM02 z*conj(z) = 25", v == NumValue{std::int64_t{25}},
+                    "|3+4i|² = 25");
+    }
+
+    // CS01/CS02 (corrected) + CS05/CS06 structural.
+    {
+        auto simp = [](const char* src) {
+            return simplify(parse(src))->print();
+        };
+        auto exp_simp = [](const char* src) {
+            return simplify(expand(parse(src)))->print();
+        };
+        const auto cs02 = N(*parse("(1+i)^2 - 2*i"));
+        bool ok = simp("i^2+i^4+i^6+i^8") == "0" &&          // CS01 (corrected)
+                  cs02 == NumValue{std::int64_t{0}} &&       // CS02 (corrected)
+                  exp_simp("(x+i)*(x-i)") == "x^2 + 1" &&    // CS05
+                  exp_simp("(x+i)^2") == "2 * (i * x) + x^2 - 1";  // CS06
+        test::check("CS01/02/05/06 structural simplification (corrected values)", ok,
+                    "i²+i⁴+i⁶+i⁸=0; (1+i)²-2i=0; (x+i)(x-i)=x²+1; (x+i)²=x²+2ix-1");
+    }
+
+    // INT03/INT04/INT09/INT10: integration with the CAS functions.
+    {
+        // INT03: substitute x = 2i into x²+1 → -3.
+        // Substitution uses a LITERAL pattern (no metas): a metavariable
+        // pattern matches ANY expression, which is matching, not substitution.
+        auto rule = make_rule(parse("x"), {}, parse("2*i"), {}, "int03");
+        UExpr result;
+        if (rule) {
+            auto rr = replace_all(parse("x^2+1"), *rule);
+            result = std::move(rr.expression);
+        }
+        const auto v03 = result ? result->evaluate() : NumValue::invalid();
+
+        // INT04: d/dx(i·x²) = 2ix — checked numerically at x=2 (4i both ways).
+        auto d = derivative(parse("i*x^2"), "x");
+        auto sub2 = make_rule(parse("x"), {}, parse("2"), {}, "x2");
+        UExpr dl, dr;
+        if (sub2) {
+            auto rl = replace_all(std::move(d), *sub2);
+            auto rrr = replace_all(parse("2*i*x"), *sub2);
+            dl = std::move(rl.expression);
+            dr = std::move(rrr.expression);
+        }
+        const bool int04 = dl && dr &&
+                           dl->evaluate() == dr->evaluate();
+
+        // INT09/INT10: structural derivative forms.
+        const auto d9 = simplify(derivative(parse("exp(i*x)"), "x"))->print();
+        const auto d10 = simplify(derivative(parse("log(x+i)"), "x"))->print();
+        const bool int09 = d9.find("exp") != std::string::npos &&
+                           d9.find("i") != std::string::npos;
+        const bool int10 = d10 == "1 / (x + i)";
+
+        test::check("INT03 substitute x=2i: (2i)²+1 = -3",
+                    v03 == NumValue{std::int64_t{-3}},
+                    "got " + to_string(v03));
+        test::check("INT04 d/dx(i·x²) = 2ix (numeric at x=2)", int04, "4i both ways");
+        test::check("INT09 d/dx e^(ix) keeps the i factor", int09, d9);
+        test::check("INT10 d/dx ln(x+i) = 1/(x+i)", int10, d10);
+    }
+
+    // EA04..EA07 + HI boundary: exact big-ish results and honest overflow.
+    {
+        const auto ea04 = N(*parse("(1+i)^100"));
+        const auto ea07 = N(*parse("(1+i)^(-100)"));
+        const auto hi = N(*parse("(10^20)^2"));   // 10^20 overflows int64 → poison
+        const auto simp5 = simplify(parse("i^1000001"))->print();
+        const auto simp6 = simplify(parse("i^1000000000"))->print();
+        const std::int64_t two50 = std::int64_t{1} << 50;
+        bool ok = ea04.re_value() == NumValue{-two50} &&          // -2^50 exact
+                  ea04.im_value() == NumValue{std::int64_t{0}} &&
+                  ea07.re_value() == NumValue{Rational{-1, two50}} &&  // -1/2^50 exact
+                  ea07.im_value() == NumValue{std::int64_t{0}} &&
+                  !hi.ok() &&                                      // honest overflow
+                  to_string(hi) == "poison" &&                     // never "0"
+                  simp5 == "i" && simp6 == "1";                    // period-4 folds
+        test::check("EA04-07 + HI boundary: exact ±2^50, honest overflow", ok,
+                    "(1+i)^100=-2^50; (1+i)^-100=-1/2^50; (10^20)² poison; i^10^6=i");
+    }
+
+    // DR (reduced sizes): deep conjugation chains — simplify completes without
+    // crashing; beyond the depth ceiling the refusal is honest (unchanged).
+    {
+        auto chain = [](int depth) {
+            auto e = Expr::variable("x");
+            for (int k = 0; k < depth; ++k) {
+                std::vector<UExpr> a;
+                a.push_back(std::move(e));
+                e = Expr::apply("conj", std::move(a));
+            }
+            return e;
+        };
+        // 200 stays under the sanitize ceiling (kMaxTransformDepth), so the
+        // chain is genuinely processed; the 3000 chain exercises the refusal.
+        // Compare structurally, NOT by print(): the recursive printer has
+        // its own sanitizer-build boundary (~150-200 levels under ASan, far
+        // below the transform ceiling) — printing a deep chain here would
+        // overflow before the test's own subject matter does. Iterative
+        // printing is tracked in TODO_ROBUSTEZ_E_HIGIENE.md.
+        auto deep200 = chain(200);
+        auto after = simplify(deep200->clone());
+        const bool intact = structurally_equal(*after, *deep200);
+        auto deep3000 = chain(3000);
+        auto after2 = simplify(deep3000->clone());
+        const bool refused = structurally_equal(*after2, *deep3000);
+        test::check("DR03 (reduced) deep conj chains: no crash, honest refusal",
+                    intact && refused,
+                    "200 deep simplifies intact; 3000 deep refuses (too_deep)");
     }
 }
 

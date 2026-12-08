@@ -105,6 +105,11 @@ auto parse_and(Parser& p) -> std::optional<UCond> {
 
 auto parse_boolean(Parser& p) -> std::optional<UCond> {
     Parser::DepthGuard guard{p};
+    // Bail when the ceiling is hit — like the expression parser's unary()/expr()
+    // guards. Without this the '(' probe keeps recursing past the limit (3
+    // frames per paren level) and overflows the stack under ASan before the
+    // counter itself reaches max_depth (ROB-04 condition ceiling).
+    if (guard.over) return std::nullopt;
     auto left = parse_and(p);
     if (!left) return std::nullopt;
     while (true) {

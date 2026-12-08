@@ -86,8 +86,22 @@ inline // Ceiling for the recursive passes (simplify/expand/canonicalize/…). B
 // chain crashed in src/simplify/simplify.cpp under ASan while passing the 4096
 // ceiling — ISSUES.md 2026-10-22 R16). A sanitizer build must therefore refuse
 // earlier, not crash later.
-#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
-constexpr int kMaxTransformDepth = 1500;
+// Re-measured 2026-12 after the complex-number Part fields grew NumValue
+// (48B -> 112B): every frame carrying NumValue locals grew ~40%, and the
+// sanitize boundary moved from ~450 to ~325 (binary search, macOS ASan;
+// the full suite has less headroom than a scratch binary). 250 keeps a
+// margin on both the scratch and the suite measurement, and on Linux CI
+// (frames there are equal or smaller). The non-sanitize branch re-verified
+// at 8192 without incident — 4096 keeps its margin.
+// Portable sanitizer detection: clang does NOT define __SANITIZE_ADDRESS__
+// (it uses __has_feature), so the old guard was dead code on clang — the
+// ceiling stayed 4096 and the wide-tree test at ceiling/4 overflowed under
+// ASan. Both checks are kept: __has_feature for clang, the macros for any
+// toolchain that defines them.
+#if (defined(__has_feature) \
+     && (__has_feature(address_sanitizer) || __has_feature(thread_sanitizer))) \
+    || defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+constexpr int kMaxTransformDepth = 250;
 #else
 constexpr int kMaxTransformDepth = 4096;
 #endif
