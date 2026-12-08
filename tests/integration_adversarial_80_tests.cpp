@@ -194,6 +194,7 @@ auto run_integration_adversarial_80() -> void {
     std::cout << "  Adversarial 80 Cases Breakdown:\n";
     std::cout << "  ─────────────────────────────────────────────────────────────\n";
     std::cout << "  * Total Positive Cases     : " << total_positive << "\n";
+    std::cout << "  * Returned Complete        : " << completed_positive << " / " << total_positive << "\n";
     std::cout << "  * Solved & Derivative-OK   : " << verified_positive << " / " << total_positive
               << " (" << (100.0 * verified_positive / total_positive) << "%)\n";
     std::cout << "  * Safe Refusals (Deferred) : " << deferred_positive << " / " << total_positive << "\n";
