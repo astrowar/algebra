@@ -23,7 +23,11 @@ Gaps, em ordem de valor:
       recusa de budget ou mismatch degrada para `structurally_equal`, nunca
       enfraquece o veredito. Regressão: RR-05)
 - [ ] Ligar o tier estrutural do equality engine a `intern` (igualdade O(1))
-- Testes: `tests/expression_expr_cons_tests.cpp` (seção CONS)
+- Testes: `tests/expression_expr_cons_tests.cpp` (seção CONS), RR-05 em
+  `expression_rewrite_rules_tests.cpp`, e CX-12 em
+  `expression_complex_tests.cpp` — desde os complexos (nível A, e54c001) a
+  consistência hash↔`==` cobre `2 == 2+0i` interning junto (kind-agnostic
+  estendido a ComplexValue)
 
 ## 2. DefSlot (`~!x`, curinga com default) — não implementado
 
