@@ -169,6 +169,24 @@ auto run_integration_engine() -> void {
     check_ok("IE-58 sin*cos -> sin^2/2", "sin(x)*cos(x)");
     check_ok("IE-59 composed sin^2+cos^2", "sin(x)^2+cos(x)^2");
     check_ok("IE-60 composed 2*sin^2", "2*sin(x)^2");
+
+    // ── u-substitution (§3.3): chain-rule reversal  C·g'(x)·f(g(x)) = C·F(g) ──
+    // The candidate u = g comes from a composite / power node of the integrand;
+    // the engine checks the remaining product factor is C·g' (the quotient
+    // gfac/g' must simplify to a constant) and builds F(g) directly. Both C=1 and
+    // C!=1 are covered; a non-constant ratio is refused honestly, never guessed.
+    check_ok("IE-61 u-sub 2x*sqrt(x^2+1) (C=1)", "2*x*sqrt(x^2+1)");
+    check_ok("IE-62 u-sub x*sqrt(x^2+1) (C=1/2)", "x*sqrt(x^2+1)");
+    check_ok("IE-63 u-sub 3x*sqrt(x^2+1) (C=3/2)", "3*x*sqrt(x^2+1)");
+    check_ok("IE-64 u-sub power 2x*(x^2+1)^3", "2*x*(x^2+1)^3");
+    check_ok("IE-65 u-sub power x*(x^2+1)^5 (C=1/2)", "x*(x^2+1)^5");
+    check_ok("IE-66 u-sub exp 2x*exp(x^2)", "2*x*exp(x^2)");
+    check_ok("IE-67 u-sub exp x*exp(x^2) (C=1/2)", "x*exp(x^2)");
+    check_ok("IE-68 u-sub sin 2x*sin(x^2)", "2*x*sin(x^2)");
+    check_ok("IE-69 u-sub sin x*sin(x^2) (C=1/2)", "x*sin(x^2)");
+    check_ok("IE-70 u-sub cos 2x*cos(x^2)", "2*x*cos(x^2)");
+    // A product whose non-g' factor is NOT a constant multiple of g' is refused.
+    check_refuse("IE-71 u-sub refusal: x*sqrt(x^2+1)*cos(x)", "x*sqrt(x^2+1)*cos(x)");
 }
 
 }  // namespace expr_tests

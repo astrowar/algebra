@@ -537,13 +537,83 @@ auto by_parts(const Expr& e, Context& ctx) -> UExpr {
     return Expr::sub(std::move(u_v), std::move(residual));
 }
 
-// ── the first_of combinator: a recursive fold over the callback table ─────────
+// ── u-substitution (sketch): a SEARCH over candidate inner functions ─────────
+// Recognizes  integral C·g'(x)·f(g(x)) dx = C·F(g(x))  (F' = f) — the
+// chain-rule reversal, with a constant factor C. Candidates come from the
+// composite / power nodes of a product integrand; each is tested by checking
+// the other factor is C·g' for some constant C (the quotient gfac/g' must
+// simplify to a Number), and F(g) is built directly for the families we can
+// antidifferentiate. Try/fail/next over the candidates, bounded by the budget —
+// "ate esgotar as opcoes de u". Generalizing (deeper candidate scans, arbitrary
+// f via substitute+re-integrate) is future work.
+
+// F(g) for a recognized family f, or null when the family is not (yet) handled.
+auto anti_in_u(std::string_view fam, const Expr& g, const NumValue* n) -> UExpr {
+    if (fam == "exp") return app1("exp", g);
+    if (fam == "sin") return Expr::neg(app1("cos", g));
+    if (fam == "cos") return app1("sin", g);
+    NumValue e;
+    if (fam == "sqrt")     e = NumValue{std::int64_t{1}} / NumValue{std::int64_t{2}};
+    else if (fam == "pow") e = *n;
+    else return nullptr;
+    const NumValue e1 = e + NumValue{std::int64_t{1}};
+    if (e1 == NumValue{std::int64_t{0}}) return nullptr;   // n = -1 -> log (future)
+    return Expr::div(Expr::pow(g.clone(), Expr::number(e1)), Expr::number(e1));
+}
+
+auto u_subst(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Mul || !e.lhs || !e.rhs) return nullptr;
+    // Search: try each factor as the composite f(g); the other must be g'.
+    for (int side = 0; side < 2; ++side) {
+        const Expr& fnode = side == 0 ? *e.rhs : *e.lhs;   // candidate f(g)
+        const Expr& gfac  = side == 0 ? *e.lhs : *e.rhs;   // must be C·g'
+        std::string_view fam;
+        const Expr* g = nullptr;
+        NumValue n;
+        bool is_pow = false;
+        if (fnode.op == Expr::Op::Apply) {
+            const auto& a = fnode.args();
+            if (a.size() != 1 || !a[0]) continue;
+            fam = fnode.name();
+            g = a[0].get();
+        } else if (fnode.op == Expr::Op::Pow && fnode.lhs && fnode.rhs
+                   && fnode.rhs->op == Expr::Op::Number) {
+            fam = "pow"; is_pow = true;
+            g = fnode.lhs.get();
+            n = fnode.rhs->num();
+        } else {
+            continue;
+        }
+        if (fam != "sqrt" && fam != "exp" && fam != "sin" && fam != "cos" && !is_pow)
+            continue;
+        auto gp = derivative(UExpr(g->clone()), ctx.var);   // g'
+        if (!gp) continue;
+        // The other factor must be a constant multiple of g': gfac = C·g'.
+        NumValue C{std::int64_t{1}};
+        if (!structurally_equal(*gp, gfac)) {
+            auto q = simplify(Expr::div(UExpr(gfac.clone()), std::move(gp)));
+            if (!q || q->op != Expr::Op::Number) continue;   // not a constant ratio
+            C = q->num();
+        }
+        auto F = anti_in_u(fam, *g, is_pow ? &n : nullptr);
+        if (!F) continue;
+        if (C == NumValue{std::int64_t{1}}) return F;
+        return Expr::mul(Expr::number(C), std::move(F));
+    }
+    return nullptr;
+}
+
+// ── the first_of combinator: a fold over the callback table ──────────────────
 auto solve(const Expr& e, Context& ctx) -> UExpr {
     static const Strategy table[] = {
         &const_rule,
         &neg_rule,
         &linearity_sum,
         &linearity_scale,
+        // u_subst before by_parts: a product that is exactly g'(x)·f(g(x)) is the
+        // chain-rule reversal, handled directly here; by_parts would only fail on
+        // it (the transcendental factor alone is not integrable) and waste firings.
+        &u_subst,
         // by_parts sits right after the linear strategies: it is the only rule
         // that fires on a polynomial x transcendental product (linearity already
         // took Mul(Number, f)), and putting it early keeps the recursive

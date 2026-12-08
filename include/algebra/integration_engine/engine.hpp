@@ -8,9 +8,10 @@
 // vtable"): no per-class vtable, no RTTI, no std::function (type-erasure would
 // add ~32 B per callback and code bloat). canApply is folded into apply — a
 // strategy returns nullptr when it does not match — so each strategy is ONE
-// callback. The engine is then a recursive fold over a compact strategy table
-// (the first_of combinator, §13.2), and recursive strategies (linearity, by
-// parts) call back into the engine for their sub-integrals.
+// callback. The engine is then an iterative first-success fold over a compact
+// strategy table (the first_of combinator, §13.2); the recursion lives in the
+// strategies themselves (linearity, by parts), which call back into the engine
+// for their sub-integrals.
 //
 // Size discipline: function pointers (not virtual/std::function), small reused
 // combinators, no std::map/std::set, no exceptions on the hot path, exact
