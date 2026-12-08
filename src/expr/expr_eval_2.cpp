@@ -300,8 +300,58 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             if (n.name() == "re") return a.is_complex() ? a.re_value() : a;
             if (n.name() == "im")
                 return a.is_complex() ? a.im_value() : NV{std::int64_t{0}};
-            if (a.is_complex())
-                return bad("evaluate: transcendental of a complex argument (level B)");
+            if (a.is_complex()) {
+                // Complex transcendentals under N() (numeric_mode) only: the
+                // principal-branch formulas over the Real parts, giving a Real
+                // approximation (honest — never a fabricated exact form).
+                // evaluate() (exact-only) keeps refusing: a complex transcendental
+                // is generally irrational. log is the keystone for the complex
+                // inverse-trig family (asin(z) = -i*log(iz+sqrt(1-z^2))).
+                if (!numeric_mode)
+                    return bad("evaluate: transcendental of a complex argument "
+                               "(exact-only; use N())");
+                const double ar = a.re_value().to_real();
+                const double ai = a.im_value().to_real();
+                const auto nm = n.name();
+                if (nm == "exp") {           // e^(a+bi) = e^a (cos b + i sin b)
+                    const double ea = std::exp(ar);
+                    return make_complex(NV{ea * std::cos(ai)},
+                                        NV{ea * std::sin(ai)});
+                }
+                if (nm == "log") {           // ln|z| + i·arg(z), principal arg
+                    const double mod = std::sqrt(ar * ar + ai * ai);
+                    if (mod == 0.0) return bad("evaluate: log(0)");
+                    return make_complex(NV{std::log(mod)}, NV{std::atan2(ai, ar)});
+                }
+                if (nm == "sin")             // sin a cosh b + i cos a sinh b
+                    return make_complex(NV{std::sin(ar) * std::cosh(ai)},
+                                        NV{std::cos(ar) * std::sinh(ai)});
+                if (nm == "cos")             // cos a cosh b - i sin a sinh b
+                    return make_complex(NV{std::cos(ar) * std::cosh(ai)},
+                                        NV{-std::sin(ar) * std::sinh(ai)});
+                if (nm == "tan") {           // sin/cos via NV complex division
+                    const NV sn = make_complex(NV{std::sin(ar) * std::cosh(ai)},
+                                               NV{std::cos(ar) * std::sinh(ai)});
+                    const NV cs = make_complex(NV{std::cos(ar) * std::cosh(ai)},
+                                               NV{-std::sin(ar) * std::sinh(ai)});
+                    return sn / cs;
+                }
+                if (nm == "sinh")            // sinh a cos b + i cosh a sin b
+                    return make_complex(NV{std::sinh(ar) * std::cos(ai)},
+                                        NV{std::cosh(ar) * std::sin(ai)});
+                if (nm == "cosh")            // cosh a cos b + i sinh a sin b
+                    return make_complex(NV{std::cosh(ar) * std::cos(ai)},
+                                        NV{std::sinh(ar) * std::sin(ai)});
+                if (nm == "tanh") {          // sinh/cosh via NV complex division
+                    const NV sh = make_complex(NV{std::sinh(ar) * std::cos(ai)},
+                                               NV{std::cosh(ar) * std::sin(ai)});
+                    const NV ch = make_complex(NV{std::cosh(ar) * std::cos(ai)},
+                                               NV{std::sinh(ar) * std::sin(ai)});
+                    return sh / ch;
+                }
+                return bad("evaluate: " + std::string(nm) +
+                           " of a complex argument (not supported in N())");
+            }
             const bool transcend_ok = a.is_real() || numeric_mode;
             if (transcend_ok) {
                 const double x = a.is_real() ? a.d : a.to_real();
@@ -328,8 +378,18 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 }
                 if (n.name() == "exp")  return NV{std::exp(x)};
                 if (n.name() == "log") {
-                    if (x <= 0)
-                        return bad("evaluate: log of non-positive");
+                    if (x < 0) {
+                        // N() contract: log of a negative promotes to the
+                        // principal complex log (log|x| + i·pi), mirroring
+                        // sqrt(-x) -> i·sqrt(x). evaluate() (exact-only) keeps
+                        // refusing — the result is not a Real.
+                        if (numeric_mode)
+                            return make_complex(NV{std::log(-x)},
+                                                NV{std::numbers::pi_v<double>});
+                        return bad("evaluate: log of non-positive (exact-only; use N())");
+                    }
+                    if (x == 0)
+                        return bad("evaluate: log(0)");
                     return NV{std::log(x)};
                 }
                 if (n.name() == "asin") {

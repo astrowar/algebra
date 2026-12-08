@@ -20,6 +20,80 @@
 
 namespace algebra::detail::parser {
 
+// A numeric or complex literal: digits with an optional fraction/exponent,
+// optionally followed by a STANDALONE 'i' (2i, 3.5i -> cx(0, number)). Split
+// out of parse_primary so the NumValue locals stay out of the parser's hot
+// frame: deeply nested input (e.g. thousands of '(') recurses through
+// parse_primary, and under sanitizers (large frames + redzones) extra stack
+// slots per frame would overflow before the depth guard can refuse it.
+auto parse_numeric_literal(Parser& p) -> std::optional<UExpr> {
+    const std::size_t start = p.pos;
+    std::int64_t digits = 0;
+    bool digits_overflow = false;
+    while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) {
+        const int d = static_cast<int>(p.peek()) - '0';
+        if (!digits_overflow) {
+            if (digits > (std::numeric_limits<std::int64_t>::max() - d) / 10)
+                digits_overflow = true;
+            else
+                digits = digits * 10 + d;
+        }
+        ++p.pos;
+    }
+    bool real_literal = false;
+    if (!p.eof() && p.peek() == '.') {
+        real_literal = true;
+        ++p.pos;
+        while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
+    }
+    if (!p.eof() && (p.peek() == 'e' || p.peek() == 'E')) {
+        real_literal = true;
+        ++p.pos;
+        if (!p.eof() && (p.peek() == '+' || p.peek() == '-')) ++p.pos;
+        if (p.eof() || !std::isdigit(static_cast<unsigned char>(p.peek()))) {
+            p.fail("expected digit in exponent at position " + std::to_string(p.pos));
+            return std::nullopt;
+        }
+        while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
+    }
+    NumValue num_val;
+    if (real_literal) {
+        const std::string token(p.s.substr(start, p.pos - start));
+        // No-exceptions: strtod + errno instead of the stod throw.
+        errno = 0;
+        char* end = nullptr;
+        const double val = std::strtod(token.c_str(), &end);
+        if (errno == ERANGE) {
+            p.fail("floating-point literal out of range at position " + std::to_string(start));
+            return std::nullopt;
+        }
+        num_val = NumValue{val};
+    } else {
+        if (digits_overflow) {
+            p.fail("integer literal out of range at position " + std::to_string(start));
+            return std::nullopt;
+        }
+        num_val = NumValue{digits};
+    }
+    // Complex literal: a number juxtaposed with the imaginary unit becomes the
+    // exact complex leaf cx(0, number). Only a STANDALONE 'i' counts (not
+    // followed by alnum/underscore), so 2ix is never read as 2*i*x. The
+    // printer normalises the tree back to "3 + 2i", so to_string/parse
+    // round-trips stably.
+    if (!p.eof() && p.peek() == 'i') {
+        const std::size_t after = p.pos + 1;
+        const bool standalone = after >= p.s.size()
+            || !(std::isalnum(static_cast<unsigned char>(p.s[after]))
+                 || p.s[after] == '_');
+        if (standalone) {
+            ++p.pos;   // consume the 'i'
+            return Expr::number(NumValue(NumValue{std::int64_t{0}},
+                                         std::move(num_val)));
+        }
+    }
+    return Expr::number(std::move(num_val));
+}
+
 auto parse_primary(Parser& p) -> std::optional<UExpr> {
         p.skip_space();
         if (p.eof()) { p.fail("unexpected end of input"); return std::nullopt; }
@@ -82,55 +156,11 @@ auto parse_primary(Parser& p) -> std::optional<UExpr> {
             }
             name_token = true;
         } else if (std::isdigit(static_cast<unsigned char>(c))) {
-            // All-digit literal → Int leaf (int64, range-checked). A literal
-            // with a fractional part or exponent → Real leaf (double).
-            const std::size_t start = p.pos;
-            std::int64_t digits = 0;
-            bool digits_overflow = false;
-            while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) {
-                const int d = static_cast<int>(p.peek()) - '0';
-                if (!digits_overflow) {
-                    if (digits > (std::numeric_limits<std::int64_t>::max() - d) / 10)
-                        digits_overflow = true;
-                    else
-                        digits = digits * 10 + d;
-                }
-                ++p.pos;
-            }
-            bool real_literal = false;
-            if (!p.eof() && p.peek() == '.') {
-                real_literal = true;
-                ++p.pos;
-                while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
-            }
-            if (!p.eof() && (p.peek() == 'e' || p.peek() == 'E')) {
-                real_literal = true;
-                ++p.pos;
-                if (!p.eof() && (p.peek() == '+' || p.peek() == '-')) ++p.pos;
-                if (p.eof() || !std::isdigit(static_cast<unsigned char>(p.peek()))) {
-                    p.fail("expected digit in exponent at position " + std::to_string(p.pos));
-                    return std::nullopt;
-                }
-                while (!p.eof() && std::isdigit(static_cast<unsigned char>(p.peek()))) ++p.pos;
-            }
-            if (real_literal) {
-                const std::string token(p.s.substr(start, p.pos - start));
-                // No-exceptions: strtod + errno instead of the stod throw.
-                errno = 0;
-                char* end = nullptr;
-                const double val = std::strtod(token.c_str(), &end);
-                if (errno == ERANGE) {
-                    p.fail("floating-point literal out of range at position " + std::to_string(start));
-                    return std::nullopt;
-                }
-                result = Expr::number_real(val);
-            } else {
-                if (digits_overflow) {
-                    p.fail("integer literal out of range at position " + std::to_string(start));
-                    return std::nullopt;
-                }
-                result = Expr::number_int(digits);
-            }
+            // Numeric / complex literal — parsed by a helper so its NumValue
+            // locals stay out of this function's (deep-recursion) frame.
+            auto lit = parse_numeric_literal(p);
+            if (!lit) return std::nullopt;
+            result = std::move(*lit);
         } else {
             p.fail("expected number, variable, or '(' at position " + std::to_string(p.pos));
             return std::nullopt;

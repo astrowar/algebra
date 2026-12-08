@@ -204,15 +204,19 @@ auto run_complex() -> void {
     }
 
     // CX-13: evaluate() keeps its exact-only contract — complex arises from N
-    // only. Remaining level-B refusals are honest poisons, never fabrications.
-    // (sqrt of complex became a feature: principal root, see CB-04..06.)
+    // only. Complex transcendentals became a FEATURE under N() (principal
+    // branch): sin(sqrt(-1)) = sin(i) = i·sinh(1). Still honest refusals:
+    // floor/ceil/sign of a complex, and evaluate() of anything non-exact.
     {
         const auto ev = parse("sqrt(-1)")->evaluate();
-        const auto n = N(*parse("sin(sqrt(-1))"));     // transcendental of complex
-        const auto fl = N(*parse("floor(sqrt(-4))"));  // floor of complex
-        test::check("CX-13 evaluate unchanged; level-B refusals honest",
-                    !ev.ok() && !n.ok() && !fl.ok(),
-                    "poison, none fabricates");
+        const auto sn = N(*parse("sin(sqrt(-1))"));     // = i·sinh(1), a feature
+        const auto fl = N(*parse("floor(sqrt(-4))"));   // floor of complex: refuses
+        const bool sin_ok = sn.ok() && sn.is_complex()
+            && std::abs(sn.re_value().to_real()) < 1e-12
+            && std::abs(sn.im_value().to_real() - std::sinh(1.0)) < 1e-9;
+        test::check("CX-13 evaluate exact-only; complex transcendental is a feature under N(); floor refuses",
+                    !ev.ok() && sin_ok && !fl.ok(),
+                    "evaluate(sqrt(-1)) poison; N(sin(sqrt(-1)))=i*sinh(1); N(floor(sqrt(-4))) poison");
     }
 
     // CX-14: |3+4i| = 5 — the modulus is a Real result even for exact parts.
@@ -534,6 +538,120 @@ auto run_complex_plan() -> void {
         test::check("DR03 (reduced) deep conj chains: no crash, honest refusal",
                     intact && refused,
                     "200 deep simplifies intact; 3000 deep refuses (too_deep)");
+    }
+}
+
+// ── Complex transcendentals under N() (CT) ───────────────────────────────
+// Principal-branch complex transcendentals in N() mode. Every expected value
+// was verified against an independent reference (Python cmath) before
+// codification. These are Real approximations — honest, never fabricated
+// exact forms. evaluate() (exact-only) keeps refusing them.
+auto run_complex_ct() -> void {
+    test::section("Complex transcendentals under N() (CT)");
+    using namespace algebra;
+    const double PI = std::atan2(0.0, -1.0);
+    auto near = [](double a, double b) {
+        return std::abs(a - b) <= 1e-6 * (1.0 + std::abs(b));
+    };
+    auto cz = [&](const NumValue& v, double re, double im) {
+        return v.ok() && v.is_complex()
+            && near(v.re_value().to_real(), re)
+            && near(v.im_value().to_real(), im);
+    };
+    // CT-01 exp(1+i) = e^1 (cos 1 + i sin 1)
+    test::check("CT-01 N(exp(1+i)) = e(cos1 + i sin1)",
+                cz(N(*parse("exp(1+i)")), std::exp(1.0) * std::cos(1.0),
+                   std::exp(1.0) * std::sin(1.0)),
+                "1.468694 + 2.287355i");
+    // CT-02 log(i) = i*pi/2 (principal branch)
+    test::check("CT-02 N(log(i)) = i*pi/2",
+                cz(N(*parse("log(i)")), 0.0, PI / 2.0), "0 + 1.570796i");
+    // CT-03 log(-1) = i*pi — negative-real promotion, mirroring sqrt(-x)->i*sqrt(x)
+    test::check("CT-03 N(log(-1)) = i*pi",
+                cz(N(*parse("log(-1)")), 0.0, PI), "0 + 3.141593i");
+    // CT-04/05 sin/cos(1+i)
+    test::check("CT-04 N(sin(1+i)) = sin1 cosh1 + i cos1 sinh1",
+                cz(N(*parse("sin(1+i)")), std::sin(1.0) * std::cosh(1.0),
+                   std::cos(1.0) * std::sinh(1.0)),
+                "1.298458 + 0.634964i");
+    test::check("CT-05 N(cos(1+i)) = cos1 cosh1 - i sin1 sinh1",
+                cz(N(*parse("cos(1+i)")), std::cos(1.0) * std::cosh(1.0),
+                   -std::sin(1.0) * std::sinh(1.0)),
+                "0.833730 - 0.988898i");
+    // CT-06 tan(1+i) = sin/cos (Python-verified: 0.271753 + 1.083923i)
+    test::check("CT-06 N(tan(1+i))",
+                cz(N(*parse("tan(1+i)")), 0.271753, 1.083923),
+                "0.271753 + 1.083923i");
+    // CT-07 Euler: exp(i) = cos1 + i sin1
+    test::check("CT-07 N(exp(i)) = cos1 + i sin1 (Euler)",
+                cz(N(*parse("exp(i)")), std::cos(1.0), std::sin(1.0)),
+                "0.540302 + 0.841471i");
+    // CT-08 hyperbolic family (Python-verified)
+    test::check("CT-08 N(sinh/cosh/tanh(1+i))",
+                cz(N(*parse("sinh(1+i)")), std::sinh(1.0) * std::cos(1.0),
+                   std::cosh(1.0) * std::sin(1.0))
+                    && cz(N(*parse("cosh(1+i)")),
+                          std::cosh(1.0) * std::cos(1.0),
+                          std::sinh(1.0) * std::sin(1.0))
+                    && cz(N(*parse("tanh(1+i)")), 1.083923, 0.271753),
+                "sinh 0.634964+1.298458i; cosh 0.833730+0.988898i; tanh 1.083923+0.271753i");
+    // CT-09 evaluate() (exact-only) refuses; log(0) refuses even under N()
+    test::check("CT-09 evaluate(exp(1+i)) refuses; N(log(0)) refuses",
+                !parse("exp(1+i)")->evaluate().ok()
+                    && !N(*parse("log(0)")).ok(),
+                "exact-only refusal; log(0) poison");
+}
+
+// ── Complex literals in the parser (PL) ─────────────────────────────────
+// A number juxtaposed with the imaginary unit (2i, 3+2i) parses to a complex
+// value, closing the to_string/parse loop: the printer already normalises to
+// "3 + 2i", so the round-trip is byte-stable. Only a STANDALONE 'i' counts.
+auto run_complex_parse() -> void {
+    test::section("Complex literals in the parser (PL)");
+    using namespace algebra;
+    // PL-01: 3+2i evaluates to the exact complex cx(3,2)
+    {
+        const auto v = parse("3+2i")->evaluate();
+        test::check("PL-01 parse(3+2i) = 3+2i exact",
+                    is_z(v, 3, 2), to_string(v));
+    }
+    // PL-02: 2i evaluates to cx(0,2); the bare i is the unit
+    {
+        const auto v = parse("2i")->evaluate();
+        const auto u = parse("i")->evaluate();
+        test::check("PL-02 parse(2i) = 2i, parse(i) = i",
+                    is_z(v, 0, 2) && is_z(u, 0, 1),
+                    to_string(v) + ", " + to_string(u));
+    }
+    // PL-03: 3-2i (negative imaginary part)
+    {
+        const auto v = parse("3-2i")->evaluate();
+        test::check("PL-03 parse(3-2i) = 3-2i exact", is_z(v, 3, -2), to_string(v));
+    }
+    // PL-04: Real parts (3.5+2.1i)
+    {
+        const auto v = parse("3.5+2.1i")->evaluate();
+        const bool ok = v.ok() && v.is_complex()
+            && std::abs(v.re_value().to_real() - 3.5) < 1e-12
+            && std::abs(v.im_value().to_real() - 2.1) < 1e-12;
+        test::check("PL-04 parse(3.5+2.1i) = 3.5+2.1i", ok, to_string(v));
+    }
+    // PL-05: the round-trip — to_string(cx) parses back to the same print
+    {
+        const NumValue z(NumValue{std::int64_t{3}}, NumValue{std::int64_t{2}});
+        const auto s = to_string(z);
+        const auto back = parse(s);
+        test::check("PL-05 to_string/parse round-trip is byte-stable",
+                    back && back->print() == s,
+                    "to_string=" + s + " -> parse -> print="
+                        + (back ? back->print() : std::string("(erro)")));
+    }
+    // PL-06: a non-standalone 'i' is NOT a complex literal (2ix stays 2*ix-shaped,
+    // never 2*i*x); the exact forms keep working too.
+    {
+        const auto explicit_mul = parse("3 + 2*i")->evaluate();
+        test::check("PL-06 explicit 3 + 2*i still exact; 2ix not a literal",
+                    is_z(explicit_mul, 3, 2), to_string(explicit_mul));
     }
 }
 

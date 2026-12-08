@@ -55,6 +55,8 @@ auto run_numeric_N() -> void;
 auto run_complex() -> void;
 auto run_complex_b() -> void;
 auto run_complex_plan() -> void;
+auto run_complex_ct() -> void;
+auto run_complex_parse() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -106,5 +108,7 @@ int main() {
     run_complex();
     run_complex_b();
     run_complex_plan();
+    run_complex_ct();
+    run_complex_parse();
     return test::g_failures == 0 ? 0 : 1;
 }
