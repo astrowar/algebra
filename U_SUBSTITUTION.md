@@ -195,7 +195,8 @@ same discipline already used for the strategy table.
 
 ## 7. Current git state
 
-Uncommitted on top of `96685a5` (Integration Engine v2):
+Committed as `db44e4b` and pushed to `origin/main`; developed on top of
+`96685a5`. The changed files were:
 
 ```
  M include/algebra/integration_engine/engine.hpp   (comment correction)
@@ -203,5 +204,147 @@ Uncommitted on top of `96685a5` (Integration Engine v2):
  M tests/integration_engine_tests.cpp              (IE-61..IE-71)
 ```
 
-Phase 1 (quotients + inverse-trig/log families) is **not yet started**; the
-hardcoding decision (§6) should be settled first.
+Phase 1 (quotients + inverse-trig/log families, §5) is **not yet started**; the
+hardcoding decision (§6) should be settled first. Sections 8–10 below add a
+further test group (U057–U068) and the candidate-ranking direction — **not yet
+implemented**.
+
+---
+
+## 8. Costly and Misleading U-Substitution Choices (U057–U068)
+
+A further test group (suite §14) targeting an important CAS problem: picking a
+substitution that is mathematically valid but computationally **poor** — one that
+inflates the expression, adds nesting, or leaves another substitution to do.
+Every integral here is still solvable by u-substitution alone. The goal is to
+check that the engine **prioritises the best `u`**, not merely the first one it
+finds.
+
+A poor choice of `u` may grow the tree, introduce nested functions, produce
+complicated inverse expressions, enlarge intermediate expressions, require extra
+simplification, or create excessive recursive transformations.
+
+### 8.1 The tests
+
+| ID | Integral | Preferred `u` | Expected result | Costly alternative |
+|----|----------|---------------|-----------------|--------------------|
+| U057 | `2x(x^2+1)^7` | `x^2+1` | `(x^2+1)^8/8` | `x^2` → `(u+1)^7` |
+| U058 | `6x^2(2x^3+5)^9` | `2x^3+5` | `(2x^3+5)^10/10` | `x^3` |
+| U059 | `2x·exp(x^2)·exp(exp(x^2))` | `exp(x^2)` | `exp(exp(x^2))` | `x^2` (needs another subst.) |
+| U060 | `4x·exp(2x^2+1)·(exp(2x^2+1)+3)^8` | `exp(2x^2+1)+3` | `(exp(2x^2+1)+3)^9/9` | `2x^2+1` |
+| U061 | `2x/((x^2+1)·log(x^2+1))` | `log(x^2+1)` | `log(abs(log(x^2+1)))` | `x^2+1` |
+| U062 | `12x^2/((2x^3+1)·log(2x^3+1))` | `log(2x^3+1)` | `2·log(abs(log(2x^3+1)))` | `2x^3+1` |
+| U063 | `6x^2·sqrt(2x^3+5)` | `2x^3+5` | `(2/3)(2x^3+5)^(3/2)` | `sqrt(2x^3+5)` |
+| U064 | `8x^3/(x^4+1)^(3/2)` | `x^4+1` | `-4/sqrt(x^4+1)` | `1/sqrt(x^4+1)` |
+| U065 | `6x^2·cos(2x^3+1)` | `2x^3+1` | `sin(2x^3+1)` | via `sin(2x^3+1)` (inverse route) |
+| U066 | `6x^2/(1+(2x^3+1)^2)` | `2x^3+1` | `(1/2)·atan(2x^3+1)` | `atan(2x^3+1)` |
+| U067 | `2z·exp(z^2)·exp(exp(z^2))` | `exp(z^2)` | `exp(exp(z^2))` | `z^2` |
+| U068 | `2z/(z^2+1)·(log(z^2+1))^7` | `log(z^2+1)` | `(log(z^2+1))^8/8` | `z^2+1` |
+
+U067/U068 use the complex variable `z`; U068 is local on a domain avoiding the
+branch cut and singularities.
+
+### 8.2 Baseline (current engine, before ranking exists)
+
+```
+PASS = 4 / 12    UNEVAL = 8    wrong answers = 0    ResourceLimit = 0
+```
+
+Passing: **U057, U058, U063, U065.** Here the engine already prefers the complete
+inner expression — candidate generation draws `g` straight from the `Pow`/`Apply`
+node (its base/argument), which *is* the good choice, so the costly alternatives
+are never even tried.
+
+Refused (8): U059, U060, U061, U062, U064, U066, U067, U068 — blocked by the
+same gaps as §4, **not** by a bad `u` choice:
+
+- **U059 / U060 / U067** (nested exponentials): the `g'` check needs the
+  derivative of a nested composite to match structurally; it does not yet.
+- **U061 / U062 / U064 / U066 / U068** (division + log/atan): the integrand is a
+  `Div`, which `u_subst` does not match yet (Phase 1).
+
+### 8.3 Notes
+
+- **No explicit candidate ranking yet.** The engine tries candidates and takes the
+  first that succeeds. For U057–U065 it happens to pick the good `u` because
+  candidate generation produces the complete inner function; the ranking / cost
+  function (§9) is what would make this *deliberate* and let the engine penalise a
+  valid-but-costly `u` when both are genuine candidates.
+- **Suite expected-value typos.** As with U002 (§4), a few printed expected values
+  disagree with the integrand as written — e.g. U058 shows `(2x^3+5)^10/20` but
+  `integral 6x^2(2x^3+5)^9 dx = (2x^3+5)^10/10`; U063 shows `(1/3)(2x^3+5)^(3/2)`
+  but the integral is `(2/3)(2x^3+5)^(3/2)`. Validation is oracle-based (`F'=f`),
+  so these do not affect correctness; the engine returns the right result for the
+  integrand as written. The expected column should be reconciled.
+
+---
+
+## 9. Substitution Candidate Ranking
+
+The engine should evaluate several candidate substitutions before committing to
+one (suite §15). Criteria:
+
+| Criterion | Description |
+|-----------|-------------|
+| Derivative match | How closely `g'(x)` matches the remaining integrand |
+| Expression size | Size of the transformed expression tree |
+| Nesting depth | Does the substitution remove nested functions? |
+| Operation count | Does it reduce expensive operations? |
+| Simplification cost | How hard the resulting normalization is |
+| Remaining substitutions | Does it require another substitution? |
+| Branch complexity | Does it introduce branch-sensitive functions? |
+
+A possible cost function:
+
+```
+C(u) = w1·N + w2·D + w3·O + w4·M + w5·R
+```
+
+`N` transformed node count, `D` nesting depth, `O` operation count, `M` estimated
+simplification cost, `R` remaining recognisable substitutions. Lower is preferred.
+
+### 9.1 The key ranking rule
+
+Prefer a candidate that yields an **immediate elementary integral** over one that
+yields **another nested substitution**. For `integral 2x·exp(x^2)·exp(exp(x^2)) dx`:
+
+- **A:** `u = exp(x^2)` → `integral exp(u) du` (a direct rule). **Prefer.**
+- **B:** `u = x^2` → `integral exp(u)·exp(exp(u)) du` (still needs a substitution).
+
+A reduces the problem to a direct rule; B does not.
+
+---
+
+## 10. Additional Assertions & Benchmarking
+
+For U057–U068, beyond `F'(x) = f(x)`, the engine should:
+
+- generate multiple substitution candidates and deduplicate equivalent ones;
+- identify the simplest useful inner function;
+- consider complete composite expressions;
+- avoid unnecessary inverse functions and radical transformations;
+- penalise nested substitutions when a direct one exists;
+- keep candidate ranking **deterministic**;
+- respect resource limits.
+
+### 10.1 Distinction
+
+A costly substitution is **not** necessarily incorrect. The objective is to verify
+the engine picks an efficient path when a better candidate exists; correctness
+remains `F'(x) = f(x)`. The optimisation goal is to minimise computational cost,
+not merely the transformation count.
+
+### 10.2 Benchmarking recommendation (future work)
+
+Record, per test, not only the result but also:
+
+- **nodes generated** (intermediate expression growth);
+- **candidates explored** (the engine's `firings` is the current proxy);
+- **simplifications performed**.
+
+This detects performance regressions even when the mathematical result stays
+correct. The engine currently exposes only `firings` (callback invocations);
+node-count and simplification-count metrics are **not yet instrumented**.
+
+**Acceptance criterion:** all of U057–U068 solved by u-substitution alone, with
+the selected substitution avoiding unnecessary intermediate complexity.
