@@ -44,6 +44,13 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             auto ei = e.as_int();
             if (!ei || *ei < 0 || *ei > 100)
                 return bad("exponent must be a non-negative integer");
+            if (b.is_complex()) {
+                // Integer power by repeated component-wise multiplication:
+                // exact parts stay exact (i^10 == -1 exactly).
+                NV r{std::int64_t{1}};   // 1 + 0i
+                for (int k = 0; k < *ei; ++k) r = r * b;
+                return r;
+            }
             if (b.is_real())
                 return NV{std::pow(b.to_real(), static_cast<double>(*ei))};
             if (b.is_rational()) {
@@ -75,14 +82,26 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 return r;
             }
             if (n.name() == "sqrt") {
+                if (a.is_complex())
+                    return bad("evaluate: sqrt of a complex argument (level B)");
                 if (a.is_real()) {
-                    if (a.d < 0)
+                    if (a.d < 0) {
+                        // N() contract: sqrt(-x) is the pure imaginary
+                        // 0 + sqrt(x) i. evaluate() keeps refusing.
+                        if (numeric_mode)
+                            return make_complex(NV{std::int64_t{0}},
+                                                NV{std::sqrt(-a.d)});
                         return bad("evaluate: sqrt of negative");
+                    }
                     return NV{std::sqrt(a.d)};
                 }
                 if (a.is_rational()) {
-                    if (a.q < Rational{0})
+                    if (a.q < Rational{0}) {
+                        if (numeric_mode)
+                            return make_complex(NV{std::int64_t{0}},
+                                                NV{std::sqrt(-a.to_real())});
                         return bad("evaluate: sqrt of negative");
+                    }
                     auto sn = isqrt(a.q.numerator());
                     auto sd = isqrt(a.q.denominator());
                     if (sn && sd)
@@ -93,8 +112,12 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                         return NV{std::sqrt(a.to_real())};
                     return bad("evaluate: sqrt of non-perfect-square Rational");
                 }
-                if (a.i < 0)
+                if (a.i < 0) {
+                    if (numeric_mode)
+                        return make_complex(NV{std::int64_t{0}},
+                                            NV{std::sqrt(-static_cast<double>(a.i))});
                     return bad("evaluate: sqrt of negative");
+                }
                 auto r = isqrt(a.i);
                 if (r)
                     return NV{*r};
@@ -102,13 +125,26 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                     return NV{std::sqrt(a.to_real())};
                 return bad("evaluate: sqrt of non-perfect-square int");
             }
-            if (n.name() == "abs") return a < NV{std::int64_t{0}} ? -a : a;
+            if (n.name() == "abs") {
+                if (a.is_complex()) {
+                    // |z| = sqrt(re^2 + im^2) — a Real result (the modulus is
+                    // generally irrational even for exact parts).
+                    const NV re = a.re_value(), im = a.im_value();
+                    return NV{std::sqrt(re.to_real() * re.to_real() +
+                                        im.to_real() * im.to_real())};
+                }
+                return a < NV{std::int64_t{0}} ? -a : a;
+            }
+            if (a.is_complex() &&
+                (n.name() == "sign" || n.name() == "floor" || n.name() == "ceil"))
+                return bad("evaluate: " + n.name() + " of a complex argument (level B)");
             if (n.name() == "sign") {
                 auto mk = [&](std::int64_t v) -> NV {
                     switch (a.kind) {
                         case NV::Kind::Int:      return NV{v};
                         case NV::Kind::Rational: return NV{Rational{v}};
                         case NV::Kind::RealValue:     return NV{static_cast<double>(v)};
+                        case NV::Kind::ComplexValue: break;   // refused above; exhaustive switch
                     }
                     return NV{v};
                 };
@@ -128,6 +164,8 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             // N() mode, where an exact argument promotes to its Real value
             // (the closest representation; sin(1) is irrational, 0.841... is
             // its NumValue).
+            if (a.is_complex())
+                return bad("evaluate: transcendental of a complex argument (level B)");
             const bool transcend_ok = a.is_real() || numeric_mode;
             if (transcend_ok) {
                 const double x = a.is_real() ? a.d : a.to_real();

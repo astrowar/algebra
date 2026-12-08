@@ -279,6 +279,7 @@ set(ALGEBRA_TEST_SRCS
     tests/integration_adversarial_80_tests.cpp
     tests/expression_expr_cons_tests.cpp
     tests/expression_sort_tests.cpp
+    tests/expression_complex_tests.cpp
     )
 if(NOT ALGEBRA_WITH_INTEGRATION)
     list(REMOVE_ITEM ALGEBRA_TEST_SRCS

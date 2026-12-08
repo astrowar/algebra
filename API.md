@@ -193,6 +193,29 @@ numeric headers carry no stream operators and the core never touches a terminal
 Integral values of any kind print as an integer, non-integral rationals as
 `n/d`, reals in defaultfloat (`%g`, 6 significant digits).
 
+### Complex numbers (level A)
+
+`NumValue` has a fourth kind, `ComplexValue`: the algebra's own two-part
+number — **Re and Im, each a scalar `NumValue`** (Int/Rational/Real). It has
+nothing to do with `std::complex`, and the parts keep their kind: exact
+rational complex stays exact (`(1/2 + 3/4 i) + (1/4 − 1/4 i)` = `3/4 + 1/2 i`,
+and `z1/z2 = −5/17 + 14/17 i` with no floating point anywhere). Only `N()`
+inputs and Real leaves make a part approximate.
+
+- Complex arises from `N()`/evaluation only (`N(sqrt(-4))` = `2i`); the parser
+  has no complex literal, so the printed form (`"3 + 2i"`, `"3/4 + 1/2i"`)
+  does not round-trip.
+- `==` is component-wise and kind-agnostic (`2 == 2+0i == 2.0+0i`).
+- Complex numbers are **not ordered**: every `<`/`<=`/`>`/`>=` with one is the
+  defined `false`.
+- Poison propagates (a complex or poison part poisons the whole value);
+  `to_real()` is NaN and `to_rational()` poisons — a complex has no real or
+  rational form.
+- Level B (deferred, honest refusals): transcendentals of complex arguments,
+  `sqrt` of complex, `sign`/`floor`/`ceil` of complex. `abs` works: `|3+4i| = 5`.
+- Plan and design: `COMPLEX_NUMBERS_TEST_PLAN.md`, `TODO_COMPLEXOS.md`;
+  tests: section CX.
+
 ### `N()` — the numeric version of an expression
 
 `algebra::N(const Expr&) -> NumValue` (in `<algebra/expr.hpp>`) converts a

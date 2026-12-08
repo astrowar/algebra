@@ -10,6 +10,23 @@ Dois níveis posibles, em camadas — recomendação: **A primeiro, B depois**.
   como `Apply`, regras de simplificação (`I*I → -1`, `conj(a+b) → conj(a)+conj(b)`).
   Toca parser, simplify, printing, equality. Só depois de A estar sólido.
 
+## 0. Status (2026-12): Nível A implementado — decisões tomadas
+
+- **Partes como `NumValue` escalar** (Int/Rational/Real), storage flat (`Part`:
+  Rational exato OU double Real por parte) — uma classe não pode conter membro
+  do próprio tipo. Nada de `std::complex`: o Complex do algebra é (Re, Im) com
+  kinds próprios. Exatidão preservada: `z1/z2 = -5/17 + 14/17 i` sem float.
+- `==` component-wise e kind-agnostic; ordenação é `false` definido em todos
+  os operadores; poison propaga (parte complexa ou veneno → valor veneno).
+- `N(sqrt(-x))` → complexo puro; `evaluate()` mantém contrato exact-only.
+- Level B recusado honestamente: transcendental/sqrt/sign/floor/ceil de
+  complexo. `abs` → módulo (Real).
+- `ExprCons`: hash consistente com `==` (2 == 2+0i intera junto; CX-12).
+- Print: `"3 + 2i"`, `"3/4 + 1/2i"` — sem round-trip (parser sem literal).
+- Testes: seção CX (14 checagens, plano §2/§3/§7-raízes/§10).
+- Custos registrados: `NumValue` cresceu (~48 → ~112 B) pelas duas `Part`;
+  otimização futura (union/variant) só com profiling do alvo.
+
 ## 1. `numeric/num_value.hpp` — o núcleo da mudança
 
 | O quê | Decisão proposta |

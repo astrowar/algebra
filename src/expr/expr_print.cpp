@@ -15,6 +15,10 @@
 namespace algebra::detail::expr {
 
 auto num_key(const NumValue& v) -> std::string {
+    // A complex leaf keys on its full text: to_real() is NaN for complex, and
+    // every complex value would collapse onto "nan" — grouping distinct
+    // constants as like terms.
+    if (v.is_complex()) return to_string(v);
     std::ostringstream os;
     if (v.is_real())
         os.precision(std::numeric_limits<double>::max_digits10);
@@ -38,6 +42,7 @@ auto num_key(const NumValue& v) -> std::string {
 // parser builds it — `p / q`, a mul-precedence expression — and parenthesize it
 // wherever a tighter operator would swallow part of it.
 void print_num(std::ostringstream& os, const NumValue& v, int parent_prec) {
+    if (v.is_complex()) { os << to_string(v); return; }    // level A: best-effort text
     if (auto iv = v.as_int()) { os << *iv; return; }        // integers, and x/1
     if (!v.is_exact()) { os << v.to_real(); return; }       // Real leaves as before
     const Rational q = v.to_rational();

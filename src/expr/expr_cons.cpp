@@ -27,6 +27,9 @@ constexpr std::size_t kTagReal   = std::size_t{2} << 62;
 // Poison (bad) values are never equal to anything — including themselves —
 // so they need no consistency; one tag keeps them out of the valid region.
 constexpr std::size_t kTagPoison = std::size_t{3} << 62;
+// Any constant distinct from the other tags works — mix() scrambles it with
+// the value; the tags are labels, not bit regions.
+constexpr std::size_t kTagComplex = 0xDEADBEEFCAFEBABEULL;
 
 // Hash of a numeric leaf, consistent with NumValue::operator==:
 //   - integral values (any kind) hash by their exact integer, so
@@ -38,6 +41,16 @@ constexpr std::size_t kTagPoison = std::size_t{3} << 62;
 // opportunity, never fabricates one — verification is structurally_equal.
 auto num_hash(const NumValue& n) -> std::size_t {
     if (!n.ok()) return kTagPoison;
+    if (n.kind == NumValue::Kind::ComplexValue) {
+        // Consistency with the component-wise ==: a zero imaginary part means
+        // the value equals its real part (2 == 2+0i), so it must hash like
+        // it. Otherwise: tag + each part's own hash (the part hashes are
+        // already ==-consistent: 1/2 and 0.5 hash alike).
+        const NumValue re = n.re_value(), im = n.im_value();
+        if (im == NumValue{std::int64_t{0}}) return num_hash(re);
+        if (!re.ok() || !im.ok()) return kTagPoison;
+        return mix(kTagComplex, mix(num_hash(re), num_hash(im)));
+    }
     if (const auto iv = n.as_int())
         return mix(kTagInt, static_cast<std::size_t>(*iv));
     double d = n.to_real();
