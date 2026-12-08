@@ -3,12 +3,21 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/canonicalize/canonicalize.hpp>
+#include <algebra/core/sort.hpp>
 
 #include <memory>
 #include <utility>
 #include <vector>
 
 namespace algebra {
+namespace {
+
+// Erased comparator for the shared sort body (core/sort.hpp).
+bool operand_order_less(const UExpr& a, const UExpr& b, void*) {
+    return detail::canonicalize::operand_order(*a) < detail::canonicalize::operand_order(*b);
+}
+
+} // namespace
 
 auto canonicalize(UExpr node) -> UExpr {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
@@ -57,10 +66,10 @@ auto canonicalize(UExpr node) -> UExpr {
                 return negative ? E::neg(std::move(id)) : std::move(id);
             }
 
-            std::sort(kept.begin(), kept.end(),
-                      [](const auto& a, const auto& b) {
-                          return detail::canonicalize::operand_order(*a) < detail::canonicalize::operand_order(*b);
-                      });
+            // Shared library sort body (core/sort.hpp): one instantiation for
+            // the whole tree instead of a private std::sort copy.
+            detail::sort_fn(&operand_order_less, nullptr,
+                            kept.data(), kept.data() + kept.size());
 
             auto result = kept.size() == 1
                 ? std::move(kept.front())

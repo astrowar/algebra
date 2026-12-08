@@ -366,6 +366,23 @@ static auto rr_suite() -> void {
         check("RR-04 rule that stops matching its output is a FixedPoint", ok,
               "stop=" + stop_name(r.stop) + ", got " + r.expression->print());
     }
+    // RR-05: the ExprCons fast path for state identity must not change the
+    // verdict on deep states — a three-cycle over a deep tree is still a
+    // cycle (interning decides identity; structural equality confirms).
+    {
+        auto deep = V("x");
+        for (int i = 0; i < 2000; ++i)
+            deep = ADD(std::move(deep), N(1));
+        // A swap rule cycles f(a,b) -> f(b,a) -> f(a,b) forever: two distinct
+        // deep states alternating, so the cycle check must fire.
+        auto swap_rule = mk_rule("RR05x", A("f", V("u"), V("v")), {"u", "v"},
+                                 A("f", V("v"), V("u")), {"u", "v"});
+        auto start = A("f", deep->clone(), N(7));
+        auto r = replace_repeated(std::move(start), mk_rules(std::move(swap_rule)));
+        check("RR-05 deep swap cycle -> CycleDetected via interning",
+              r.stop == RewriteStop::CycleDetected,
+              "stop=" + stop_name(r.stop));
+    }
 }
 
 } // namespace test

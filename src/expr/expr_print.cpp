@@ -18,7 +18,17 @@ auto num_key(const NumValue& v) -> std::string {
     std::ostringstream os;
     if (v.is_real())
         os.precision(std::numeric_limits<double>::max_digits10);
-    os << v;
+    // Explicit per-kind formatting (the numeric headers carry no stream
+    // operators). Same text as the old `os << v`: integral values of any
+    // kind print as their integer, non-integral rationals as p/q, reals as
+    // the promoted double at max_digits10.
+    if (const auto iv = v.as_int())
+        os << *iv;
+    else if (v.is_rational()) {
+        const Rational q = v.to_rational();
+        os << q.numerator() << "/" << q.denominator();
+    } else
+        os << v.to_real();
     return os.str();
 }
 
@@ -29,7 +39,7 @@ auto num_key(const NumValue& v) -> std::string {
 // wherever a tighter operator would swallow part of it.
 void print_num(std::ostringstream& os, const NumValue& v, int parent_prec) {
     if (auto iv = v.as_int()) { os << *iv; return; }        // integers, and x/1
-    if (!v.is_exact()) { os << v; return; }                 // Real leaves as before
+    if (!v.is_exact()) { os << v.to_real(); return; }       // Real leaves as before
     const Rational q = v.to_rational();
     const bool need_parens = parent_prec > prec_mul;
     if (need_parens) os << '(';

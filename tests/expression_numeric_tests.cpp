@@ -50,10 +50,15 @@ auto run_numeric() -> void {
         // reparses as 5 / 6 * x. The printer now emits the stable form (R21).
         TEST_ASSERT(s4->print() == "5 / 6 * x");
 
-        std::cout << "  1/3 + 1/6 = " << a << "\n";
-        std::cout << "  1/2 - 1/3 = " << b << "\n";
-        std::cout << "  2/3 * 3/4 = " << c << "\n";
-        std::cout << "  1/2 / 1/3 = " << d << "\n";
+        // Rational has no stream operator (core-I/O rule); "n" or "n/d".
+        const auto rt = [](const Rational& q) {
+            return std::to_string(q.numerator()) +
+                   (q.denominator() != 1 ? "/" + std::to_string(q.denominator()) : std::string{});
+        };
+        std::cout << "  1/3 + 1/6 = " << rt(a) << "\n";
+        std::cout << "  1/2 - 1/3 = " << rt(b) << "\n";
+        std::cout << "  2/3 * 3/4 = " << rt(c) << "\n";
+        std::cout << "  1/2 / 1/3 = " << rt(d) << "\n";
         std::cout << "  1/2*x + 1/3*x → " << s4->print() << "\n";
         std::cout << "  all rational assertions passed\n";
     }

@@ -13,7 +13,7 @@ int main() {
     std::cout << "=== Manipulation layer ===\n";
 
     auto e1 = parse("1+1");
-    std::cout << e1->print() << " = " << e1->evaluate() << "\n";
+    std::cout << e1->print() << " = " << algebra::to_string(e1->evaluate()) << "\n";
 
     auto e2 = parse("2+x+x+x*x");
     std::cout << e2->print() << "\n";
@@ -26,7 +26,7 @@ int main() {
 
     // Mixed numeric kinds in one tree: Int + Real leaves (1 + 3.14).
     auto e4 = parse("1+3.14");
-    std::cout << e4->print() << " = " << e4->evaluate() << "\n";
+    std::cout << e4->print() << " = " << algebra::to_string(e4->evaluate()) << "\n";
 
     // Exact rational arithmetic — 1/3 is stored exactly, so three of them
     // sum to exactly 1 (a double would give 0.999999...).
@@ -35,7 +35,7 @@ int main() {
 
     // pi is a reserved constant (Variable) that evaluates to a Real.
     auto e6 = parse("1+pi");
-    std::cout << e6->print() << " = " << e6->evaluate() << "\n";
+    std::cout << e6->print() << " = " << algebra::to_string(e6->evaluate()) << "\n";
 
     // Fixed trig relation table: reduce composes, expand splits.
     auto t1 = trig_reduce(parse("2*tan(x)/(1+tan(x)^2)"));

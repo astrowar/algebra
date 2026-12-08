@@ -42,11 +42,15 @@ auto run_rewrite_rules() -> void;
 auto run_eliminate() -> void;
 auto run_elementary() -> void;
 auto run_formal() -> void;
+#ifndef ALGEBRA_NO_INTEGRATION
 auto run_integration() -> void;
 auto run_integration_100() -> void;
 auto run_integration_table_coverage() -> void;
 auto run_integration_adversarial() -> void;
 auto run_integration_adversarial_80() -> void;
+#endif
+auto run_expr_cons() -> void;
+auto run_sort() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -85,10 +89,14 @@ int main() {
     run_eliminate();
     run_elementary();
     run_formal();
+#ifndef ALGEBRA_NO_INTEGRATION
     run_integration();
     run_integration_100();
     run_integration_table_coverage();
     run_integration_adversarial();
     run_integration_adversarial_80();
+#endif
+    run_expr_cons();
+    run_sort();
     return test::g_failures == 0 ? 0 : 1;
 }

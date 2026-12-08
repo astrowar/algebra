@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)  # matches CMakePresets.json cmakeMinimumRequired
 project(algebra CXX)
 
 # Full C++23 (std::format, std::print, std::expected) needs GCC 13+ / Clang 16+.
@@ -34,9 +34,57 @@ if (ALGEBRA_WERROR)
     list(APPEND ALGEBRA_WARNINGS -Werror)
 endif()
 
+# ESP32 / bare-target size policy (library target only):
+#   -Os                   size over speed (measured ~20% text on the library)
+#   -ffunction-sections   lets the linker drop unused functions
+#   -fdata-sections        idem for data
+#   -fno-exceptions       the library never throws by contract (only the
+#                         opt-in pool build does, and it is OFF here); tests
+#                         keep exceptions, they are not shipped
+#   -fno-rtti             no dynamic_cast/typeid anywhere in the tree
+# The consumer's link step should add --gc-sections (ELF) and may enable LTO;
+# both are toolchain decisions, not this project's.
+option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" OFF)
+
+# Module gating (ESP32 size): integration is ~25% of the library's text and a
+# perfect leaf — no other module calls integrate() and no other public header
+# includes it. OFF drops the module's sources, the public declaration (via
+# ALGEBRA_NO_INTEGRATION), the integration test sections, and the CLI target
+# that links against it. Everything else builds and tests normally.
+option(ALGEBRA_WITH_INTEGRATION "Symbolic integration module (disable for minimal ESP32 builds)" ON)
+
 # Header-only except for the definitions moved out of the headers: they were
 # inline, so every TU recompiled them. Adding a moved-out definition means
 # listing its .cpp here.
+set(ALGEBRA_INTEGRATION_SRCS
+    src/integration/integration.cpp
+    src/integration/integration_quotient.cpp
+    src/integration/integration_product.cpp
+    src/integration/integration_trig.cpp
+    src/integration/integration_hyperbolic.cpp
+    src/integration/integration_log.cpp
+    src/integration/integration_reduction.cpp
+    src/integration/integration_trig_product.cpp
+    src/integration/integration_poly_exp_trig.cpp
+    src/integration/integration_domain.cpp
+    src/integration/integration_param_affine.cpp
+    src/integration/integration_param_quad.cpp
+    src/integration/integration_term.cpp
+    src/integration/integration_term_ext.cpp
+    src/integration/integration_subst.cpp
+    src/integration/integration_subst_kernels.cpp
+    src/integration/integration_rational.cpp
+    src/integration/integration_parts.cpp
+    src/integration/integration_radical.cpp
+    src/integration/integration_radical_affine.cpp
+    src/integration/integration_radical_quad.cpp
+    src/integration/integration_radical_special.cpp
+    src/integration/integrate.cpp
+)
+if(NOT ALGEBRA_WITH_INTEGRATION)
+    set(ALGEBRA_INTEGRATION_SRCS "")
+endif()
+
 add_library(algebra STATIC
     src/canonicalize/canonicalize.cpp
     src/canonicalize/canonicalize_detail.cpp
@@ -71,34 +119,13 @@ add_library(algebra STATIC
     src/equality/equality_rational_tier.cpp
     src/equality/equality_types_1.cpp
     src/equality/equality_types_2.cpp
+    src/expr/expr_cons.cpp
     src/expr/expr_core.cpp
     src/expr/expr_eval_1.cpp
     src/expr/expr_eval_2.cpp
     src/expr/expr_print.cpp
     src/expr/expr_shape.cpp
-    src/integration/integration.cpp
-    src/integration/integration_quotient.cpp
-    src/integration/integration_product.cpp
-    src/integration/integration_trig.cpp
-    src/integration/integration_hyperbolic.cpp
-    src/integration/integration_log.cpp
-    src/integration/integration_reduction.cpp
-    src/integration/integration_trig_product.cpp
-    src/integration/integration_poly_exp_trig.cpp
-    src/integration/integration_domain.cpp
-    src/integration/integration_param_affine.cpp
-    src/integration/integration_param_quad.cpp
-    src/integration/integration_term.cpp
-    src/integration/integration_term_ext.cpp
-    src/integration/integration_subst.cpp
-    src/integration/integration_subst_kernels.cpp
-    src/integration/integration_rational.cpp
-    src/integration/integration_parts.cpp
-    src/integration/integration_radical.cpp
-    src/integration/integration_radical_affine.cpp
-    src/integration/integration_radical_quad.cpp
-    src/integration/integration_radical_special.cpp
-    src/integration/integrate.cpp
+    ${ALGEBRA_INTEGRATION_SRCS}
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
     src/manipulation/apart_3.cpp
@@ -167,6 +194,13 @@ add_library(algebra STATIC
 )
 target_include_directories(algebra PUBLIC include)
 target_compile_options(algebra PRIVATE ${ALGEBRA_WARNINGS})
+if (ALGEBRA_EMBEDDED)
+    target_compile_options(algebra PRIVATE
+        -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti)
+endif()
+if (NOT ALGEBRA_WITH_INTEGRATION)
+    target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION)
+endif()
 
 option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool" OFF)
 set(ALGEBRA_POOL_SIZE "${ALGEBRA_POOL_SIZE}" CACHE STRING "Pool size in bytes for ALGEBRA_POOL_ALLOC")
@@ -184,10 +218,14 @@ target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_demo PRIVATE algebra)
 
-add_executable(algebra_cli tools/algebra_cli.cpp)
-target_include_directories(algebra_cli PRIVATE include)
-target_compile_options(algebra_cli PRIVATE ${ALGEBRA_WARNINGS})
-target_link_libraries(algebra_cli PRIVATE algebra)
+if (ALGEBRA_WITH_INTEGRATION)
+    # The CLI is the integration-heavy frontend; without the module it has
+    # nothing left to do.
+    add_executable(algebra_cli tools/algebra_cli.cpp)
+    target_include_directories(algebra_cli PRIVATE include)
+    target_compile_options(algebra_cli PRIVATE ${ALGEBRA_WARNINGS})
+    target_link_libraries(algebra_cli PRIVATE algebra)
+endif()
 
 # The differential harness used for the R24/R25/R26 refactor: one source, two
 # libraries (the pre-refactor one built from a worktree, the current one). CI
@@ -202,7 +240,7 @@ enable_testing()
 
 # Expression engine tests: one file per section, expression_tests.cpp is the
 # driver (main). Shared harness: framework.hpp + expression_framework.hpp.
-add_executable(algebra_tests
+set(ALGEBRA_TEST_SRCS
     tests/expression_tests.cpp
     tests/expression_evaluate_tests.cpp
     tests/expression_simplify_tests.cpp
@@ -239,7 +277,18 @@ add_executable(algebra_tests
     tests/integration_table_coverage_tests.cpp
     tests/integration_adversarial_tests.cpp
     tests/integration_adversarial_80_tests.cpp
+    tests/expression_expr_cons_tests.cpp
+    tests/expression_sort_tests.cpp
     )
+if(NOT ALGEBRA_WITH_INTEGRATION)
+    list(REMOVE_ITEM ALGEBRA_TEST_SRCS
+        tests/integration_tests.cpp
+        tests/integration_100_tests.cpp
+        tests/integration_table_coverage_tests.cpp
+        tests/integration_adversarial_tests.cpp
+        tests/integration_adversarial_80_tests.cpp)
+endif()
+add_executable(algebra_tests ${ALGEBRA_TEST_SRCS})
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_tests PRIVATE algebra)

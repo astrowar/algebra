@@ -9,7 +9,6 @@
       "binaryDir": "${sourceDir}/build-${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "ALGEBRA_BUILD_TESTS": "ON",
         "ALGEBRA_WERROR": "ON",
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }

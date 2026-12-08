@@ -156,7 +156,7 @@ int main() {
         std::cout << "\n";
         auto rf = refine(p->clone(), "x > 0 && y > 0");
         std::cout << "  refine = " << rf.value->print() << " changed=" << rf.changed << "\n";
-        if (auto c = coefficient(*p, "x", 2)) std::cout << "  coefficient(x,2) = " << *c;
+        if (auto c = coefficient(*p, "x", 2)) std::cout << "  coefficient(x,2) = " << algebra::to_string(*c);
         else std::cout << "  coefficient(x,2) = <absent>";
         std::cout << "  exponent(x) = " << exponent(*p, "x") << "\n";
         detail::polynomial::CoefficientMap m;

@@ -5,8 +5,8 @@
 // Split out of numeric.hpp.
 
 #include <cstdint>
-#include <iostream>
 #include <stdexcept>
+// No stream dependency: see num_value.hpp for the core-I/O rule.
 
 namespace algebra {
 
@@ -108,15 +108,6 @@ public:
         return !(a == b);
     }
 
-    // Output
-    friend auto operator<<(std::ostream& os, const Rational& r) -> std::ostream& {
-        if (r.den_ == 1) {
-            os << r.num_;
-        } else {
-            os << r.num_ << '/' << r.den_;
-        }
-        return os;
-    }
 };
 
 } // namespace algebra

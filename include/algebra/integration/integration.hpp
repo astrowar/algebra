@@ -22,6 +22,13 @@
 
 namespace algebra {
 
+// Module gating (ESP32 size): the integration module is ~25% of the library
+// and is a leaf — nothing else in the tree calls integrate(). Building with
+// -DALGEBRA_WITH_INTEGRATION=OFF drops the module's sources and this
+// declaration; ALGEBRA_NO_INTEGRATION is the visible marker (propagated
+// PUBLIC by CMake, so drivers and tests can #ifndef it too).
+#ifndef ALGEBRA_NO_INTEGRATION
+
 // Integrate `integrand` with respect to `variable`. Other free variables are
 // treated as parameters constant in `variable`. `context.assumptions` may
 // carry symbolic conditions on those parameters; `context.contradictory`
@@ -30,5 +37,7 @@ namespace algebra {
                             const IntegrationContext& context,
                             const IntegrationOptions& options = {})
     -> IntegrationResult;
+
+#endif  // ALGEBRA_NO_INTEGRATION
 
 } // namespace algebra

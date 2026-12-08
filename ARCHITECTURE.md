@@ -167,12 +167,32 @@ Two rules the set encodes:
 - **Conditional rules carry obligations** (`Condition`s in `ProofCertificate`);
   a hypothesis the engine assumed is visible and checkable, not hidden in a heuristic.
 
+### Bare-target contract (ESP32)
+
+The library targets bare environments and enforces three rules by gate
+(`tests/check_ownership.sh`), not by comment:
+
+1. **Lock-free, one independent context per call** (§4): no mutex, atomic,
+   thread or `thread_local` in `src/`/`include/`; no mutable global state.
+   Every call owns its contexts — budgets, `ExprCons` tables, options.
+2. **The core never touches a terminal** (§5): no `<iostream>` in library
+   code (the demo `src/main.cpp` is the exempt frontend). Numeric types have
+   no stream operators; the only number→text path is
+   `algebra::to_string(NumValue)`, and printing returns strings
+   (`Expr::print`, `<sstream>` is in-memory).
+3. **Size is a feature** (`ALGEBRA_EMBEDDED`, `ALGEBRA_WITH_INTEGRATION`):
+   `-Os` + sections + no exceptions/RTTI for the library target (−26% text),
+   and the integration module (~25% of the text, a perfect leaf) is
+   gateable. One shared sort body (`core/sort.hpp`, type-erased comparator)
+   replaced three `std::sort` instantiations (sort-related text −72%).
+   Measured totals on host: −45% library text with both switches.
+
 
 ## Module map (dependency direction)
 
 ```
 L0  numeric
-L1  expr (core / eval / print)
+L1  expr (core / eval / print / cons — ExprCons hash-consing, L1+matching)
 L2  parser (+ parser_condition boolean levels) ─ condition ─ matching
     rewrite_common ─ canonicalize
     domain ─ polynomial ─ rational ─ solve

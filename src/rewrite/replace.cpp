@@ -2,6 +2,8 @@
 // Root application (replace) and top-down tree application (replace_all).
 #include <algebra/rewrite/replace.hpp>
 
+#include <algebra/expr/expr_cons.hpp>
+
 #include <functional>
 #include <memory>
 #include <optional>
@@ -119,8 +121,16 @@ auto replace_all(UExpr e, const std::vector<Rule>& rules,
 // FixedPoint looping over replace_all. The shared budget (max_total_firings)
 // bounds the cumulative work; a pass truncated by it is discarded and the last
 // committed state returned as ResourceLimit. Equality between consecutive states
-// is FixedPoint; equality with an earlier state is CycleDetected. States are
-// indexed by their printed form and confirmed by structural equality.
+// is FixedPoint; equality with an earlier state is CycleDetected.
+//
+// State identity is decided by an ExprCons interning table: a state that
+// interns to a committed state's canonical pointer is equal by construction
+// (interning verifies with structurally_equal at insert time), so the
+// fixed-point and cycle checks are pointer comparisons — O(1) per committed
+// state instead of O(n) structural equality per state per pass. A hash
+// refusal (nullptr, over the node budget) or a pointer mismatch degrades to
+// the structural-equality confirmation: the verdict is never weakened, only
+// the fast path is lost.
 auto replace_repeated(UExpr e, const std::vector<Rule>& rules,
                      const RepeatedOptions& opts) -> RewriteResult {
     RewriteResult res;
@@ -131,8 +141,13 @@ auto replace_repeated(UExpr e, const std::vector<Rule>& rules,
 
     // Committed states, in run order. seen[i] is the state at the start of
     // pass i; seen.back() is the immediate predecessor of the next pass.
+    // canon[i] is its canonical ExprCons pointer, or nullptr when interning
+    // refused (over budget) — those states fall back to structural equality.
+    ExprCons cons;
     std::vector<UExpr> seen;
+    std::vector<const Expr*> canon;
     seen.push_back(res.expression->clone());
+    canon.push_back(cons.intern(*seen.back()));
 
     long long used = 0;
     for (int pass = 0; pass < opts.max_passes; ++pass) {
@@ -152,17 +167,20 @@ auto replace_repeated(UExpr e, const std::vector<Rule>& rules,
         }
 
         auto new_state = std::move(step.expression);
+        const Expr* np = cons.intern(*new_state);
         // Fixed point: the new state equals the immediate predecessor. Covers
         // both "no rule fired" and "a rule fired but produced an equal tree",
         // which must not consume further passes.
-        if (structurally_equal(*new_state, *seen.back())) {
+        if ((np && np == canon.back()) ||
+            structurally_equal(*new_state, *seen.back())) {
             res.expression = std::move(new_state);
             res.stop = RewriteStop::FixedPoint;
             return res;
         }
         // Cycle: the new state equals a strictly earlier committed state.
         for (size_t i = 0; i + 1 < seen.size(); ++i)
-            if (structurally_equal(*new_state, *seen[i])) {
+            if ((np && np == canon[i]) ||
+                structurally_equal(*new_state, *seen[i])) {
                 res.expression = std::move(new_state);
                 res.stop = RewriteStop::CycleDetected;
                 return res;
@@ -170,6 +188,7 @@ auto replace_repeated(UExpr e, const std::vector<Rule>& rules,
         // A genuinely new state: commit it and continue.
         res.expression = std::move(new_state);
         seen.push_back(res.expression->clone());
+        canon.push_back(np);
     }
     // The pass bound was exhausted without a fixed point or cycle.
     res.stop = RewriteStop::ResourceLimit;

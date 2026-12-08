@@ -15,8 +15,14 @@
 
 #include <cmath>
 #include <cstdint>
-#include <iostream>
+#include <cstdio>   // snprintf only: to_string's decimal form, no stream deps
 #include <limits>
+#include <string>
+// No stream dependency at all: the numeric headers carry no operator<< and
+// never touch <iostream>/<ostream>. Text formatting lives where a stream is
+// already at hand (detail::expr::num_key / print_num build the print form;
+// the frontend prints through Expr::print). Bare-target rule: see
+// TODO_TAMANHO_ESP32.md and check_ownership.sh §5.
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -251,15 +257,28 @@ public:
         return NumValue{std::int64_t{0}};
     }
 
-    // Output: Int and Real print in decimal, Rational prints p/q (or n).
-    friend auto operator<<(std::ostream& os, const NumValue& v) -> std::ostream& {
-        switch (v.kind) {
-            case Kind::Int:      os << v.i; break;
-            case Kind::Rational: os << v.q; break;
-            case Kind::RealValue:     os << v.d; break;
-        }
-        return os;
-    }
 };
+
+// Text form of a numeric leaf — the core's only number->text path (no stream
+// operators on the numeric types: the core never touches a terminal, and the
+// frontend prints what this returns). Same text the removed operator<<
+// produced: integral values of any kind as an integer, non-integral rationals
+// as "p/q", reals in defaultfloat (%g, 6 significant digits).
+[[nodiscard]] inline auto to_string(const NumValue& v) -> std::string {
+    if (const auto iv = v.as_int())
+        return std::to_string(*iv);
+    if (v.is_rational()) {
+        const Rational q = v.to_rational();
+        std::string s = std::to_string(q.numerator());
+        if (q.denominator() != 1) {
+            s += '/';
+            s += std::to_string(q.denominator());
+        }
+        return s;
+    }
+    char buf[40];
+    std::snprintf(buf, sizeof(buf), "%g", v.to_real());
+    return buf;
+}
 
 } // namespace algebra

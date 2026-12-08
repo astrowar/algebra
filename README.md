@@ -80,8 +80,8 @@ std::cout << rs->print();             // "4 * x"
 
 ## Layout
 
-One concern per header (178 headers, largest 389 lines), compiled into a static
-library from `src/` (95 `.cpp` files) plus the public headers. `<algebra/algebra.hpp>`
+One concern per header (194 headers), compiled into a static
+library from `src/` (129 `.cpp` files) plus the public headers. `<algebra/algebra.hpp>`
 pulls in the whole public API; per-concern umbrellas are marked **U**. Part headers next
 to an umbrella are installed as well — they are split for compile time and include-order
 clarity, not hidden — but the convention (also in `API.md`) is to include the umbrella,
@@ -98,7 +98,9 @@ include/algebra/
 │   ├── expr.hpp (U)               Expr tree (NumValue Number leaves)
 │   │   ├── expr_core              Op enum, node struct, factories
 │   │   ├── expr_eval              evaluate() → NumValue
-│   │   └── expr_print             print()
+│   │   ├── expr_print             print()
+│   │   └── expr_cons              ExprCons hash-consing (O(1) state identity)
+│   ├── sort.hpp                   one sort body for the library (type-erased comparator)
 │   ├── parser.hpp (U)             recursive-descent parser (parse)
 │   │   └── parser_detail          grammar bodies
 │   └── manipulation.hpp (U)       simplify + expand + replace
@@ -667,11 +669,25 @@ ctest --test-dir build          # algebra_tests + algebra_equality_tests
 cmake --install build --prefix /tmp/algebra-install   # static library + headers
 ```
 
-Options: `-DALGEBRA_BUILD_TESTS=ON` (default) and `-DALGEBRA_WERROR=ON`
-(`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`, promoted to errors). The tree builds
+Options: `-DALGEBRA_WERROR=ON` (`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`,
+promoted to errors), `-DALGEBRA_POOL_ALLOC=ON -DALGEBRA_POOL_SIZE=<bytes>`
+(routes `operator new/delete` through a static pool), and
+`-DALGEBRA_EMBEDDED=ON` (size-optimized library for bare targets — ESP32:
+`-Os`, function/data sections, no exceptions/RTTI in the library), and
+`-DALGEBRA_WITH_INTEGRATION=OFF` (drops the integration module — ~25% of
+the library's text, a perfect leaf: nothing else calls `integrate()`).
+Measured on host: −26% with EMBEDDED, and **−45% total** with both (1.93 MB
+→ 1.04 MB library text). Tests adjust automatically.
+The tree builds
 **warning-free** with GCC 14 and Clang 16, and CI also runs an ASan+UBSan configuration
 (`.github/workflows/ci.yml`) — this engine's failure modes are lifetime and depth
 failures, so sanitizers are part of the contract, not an extra.
+
+The library targets bare environments (ESP32): it is **lock-free and
+context-independent** — no mutexes, atomics or threads in `src/`/`include/`,
+no mutable global state; every call owns its contexts (budgets, tables,
+options). `tests/check_ownership.sh` §4 fails the build if a synchronization
+primitive ever lands in library code.
 
 ```
 cmake -B build-san -DCMAKE_BUILD_TYPE=Debug       -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"       -DALGEBRA_WERROR=ON
@@ -692,6 +708,8 @@ defeito volta (a motivação e as provas estão em `ISSUES.md`, seção 2026-10-
 | análise estática | `.clang-tidy`, job `static-analysis` na CI | as famílias `bugprone-*` que o compilador não vê (declaração antecipada em namespace errado, estreitamento sem guarda) |
 | pin exato das respostas da camada polinomial (`PV`, R31) | `tests/expression_formula_tests.cpp` | `gcd`/`divide`/`cancel` multivariable que devolve `1` para um divisor que divide (a ordem lexicográfica parava a divisão num resto nulo-falso); o valor fica igual, então o oráculo de valor não vê — o que falha é o *resposta* fixado |
 | padrões de posse de memória | `sh tests/check_ownership.sh`, job `hygiene` na CI | `std::move(*p.release())` (o vazamento R2), `new`/`delete` cru, `RationalForm()` defaultável |
+| biblioteca lock-free (alvo ESP32) | `check_ownership.sh` §4 | mutex/atomic/thread/thread_local em `src`/`include` — cada contexto é independente, sem sincronização |
+| núcleo sem terminal | `check_ownership.sh` §5 | `<iostream>` em código de biblioteca — a saída de texto é do frontend (`main.cpp`, `tools/`); o núcleo só constrói strings (`<sstream>`/`<ostream>`) |
 | `-Wshadow` no conjunto de avisos | `CMakeLists.txt` (GCC) | enumerador sombreando alias público — 334 avisos saíram de duas declarações |
 
 Cada uma foi falsificada de propósito: reintroduzir o bug da negação derruba 28 checagens,

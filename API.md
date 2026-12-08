@@ -148,7 +148,8 @@ constexpr Rational(std::int64_t n, std::int64_t d);
 
 Supports `+ - * /` (free operators), unary `-`, compound assignment `+= -= *= /=`,
 and the full comparison set `< <= > >= == !=` (cross-multiplied, exact).
-`operator<<` prints `n` when the denominator is 1, else `n/d`.
+No stream operators (core-I/O rule): the text form is `numerator()`/`denominator()`
+as `n` (denominator 1) or `n/d`, built by the caller — see `to_string(NumValue)`.
 
 ### `NumValue`
 
@@ -184,8 +185,13 @@ struct NumValue {
 - Division: `Int / Int` stays `Int` when it divides evenly, otherwise promotes to
   `Rational` (no silent truncation). Division by zero throws.
 
-Supports `+ - * /`, unary `-`, and the full comparison set. `operator<<` prints
-Int/Real in decimal, Rational as `n` or `n/d`.
+Supports `+ - * /`, unary `-`, and the full comparison set.
+
+Text form goes through **`algebra::to_string(NumValue) -> std::string`** — the
+numeric headers carry no stream operators and the core never touches a terminal
+(ESP32 rule, `check_ownership.sh` §5); the frontend prints what this returns.
+Integral values of any kind print as an integer, non-integral rationals as
+`n/d`, reals in defaultfloat (`%g`, 6 significant digits).
 
 ### `Expr`
 
@@ -697,9 +703,14 @@ distinct, never collapsed into a fixed point:
   is exhausted. The in-progress pass is discarded and the **last committed**
   state is returned; the discarded work is charged to the budget.
 
-States are indexed by their printed form and confirmed by structural equality, so
-a hash collision can only cost a redundant comparison, never a false cycle. A
-budget or a cycle is never presented as a fixed point.
+State identity is decided by an **`ExprCons` interning table** (see
+[Hash-consing](#hash-consing-exprcons)): a state that interns to a committed
+state's canonical pointer is equal *by construction* (interning verifies with
+`structurally_equal` at insert), so the checks are pointer comparisons instead
+of O(n) structural equality per state per pass. A hash refusal (over budget)
+or a pointer mismatch degrades to structural equality — the verdict is never
+weakened, only the fast path is lost. A budget or a cycle is never presented
+as a fixed point.
 
 ```
 [[nodiscard]] auto replace_repeated(UExpr e, const Rule&) -> RewriteResult;
@@ -710,6 +721,37 @@ budget or a cycle is never presented as a fixed point.
 // TR-10  RR(f[x], [x->y, f[y]->z])  -> z    stop = FixedPoint
 // RR-01  RR(x, [x->y, y->z, z->x])        stop = CycleDetected
 // RR-02  RR(x, x->x+1)                     stop = ResourceLimit (not a cycle)
+```
+
+## Hash-consing (`ExprCons`)
+
+Umbrella-less header `<algebra/expr/expr_cons.hpp>`: structural interning of
+`Expr` trees — the foundation for O(1) state identity (used by
+`replace_repeated`) and the roadmap item for an O(1) structural equality tier.
+
+- **`structural_hash(const Expr&, ConsOptions)`** — iterative (stack-safe like
+  the `Expr` destructor, for the 20 000-level trees the suite exercises),
+  consistent with `NumValue::operator==` across numeric kinds (`2`, `2/1` and
+  `2.0` hash together; poison values are tagged and never merge). Refuses
+  (`nullopt`) above `ConsOptions::max_nodes` — an honest refusal, never a
+  claim about the input.
+- **`ExprCons::intern(const Expr&)`** — the canonical pointer of the tree's
+  structural equivalence class, owned by the table. Two trees intern to the
+  same pointer **iff** they are `structurally_equal`; every hash-bucket
+  candidate is verified with `structurally_equal`, so a collision can never
+  fabricate equality. Single-context by design: no internal synchronization
+  (ESP32 rule — give each context its own table).
+
+```cpp
+struct ConsOptions { long long max_nodes = 1000000; };
+
+class ExprCons {
+public:
+    [[nodiscard]] auto intern(const Expr& e, const ConsOptions& opts = {})
+        -> const Expr*;                      // nullptr over budget
+    [[nodiscard]] auto size() const -> std::size_t;
+    auto clear() -> void;
+};
 ```
 
 ## Solving

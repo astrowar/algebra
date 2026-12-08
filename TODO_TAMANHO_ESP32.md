@@ -1,0 +1,83 @@
+# TODO — Tamanho do executável para ESP32
+
+Auditoria 2026-12-08: medições + duplicidades remanescentes, com foco em
+reduzir o tamanho do binário para o alvo bare-metal.
+
+## Medições (host arm64, proxyrazoável para o alvo)
+
+| Build | biblioteca (text+data) | `algebra_demo` __TEXT | Δ |
+|---|---|---|---|
+| Release `-O3` (padrão) | 1.926 KB* | 606 KB | — |
+| `ALGEBRA_EMBEDDED=ON` (`-Os` + sections + sem exceções/RTTI) | 1.427 KB* | — | **−26%** |
+| + LTO (medido à parte) | — | 459 KB | −24% |
+
+\* KB = 1024 B. No ESP32 (Xtensa/RISC-V + newlib) o ganho tende a ser MAIOR:
+`--gc-sections` desliga seções por função e o iostream/locale do esp-idf é
+caro — ver item 3 abaixo.
+
+## 1. Feito nesta auditoria
+
+- **Opção `ALGEBRA_EMBEDDED=ON`** no CMake (só no alvo `algebra`; os testes
+  mantêm exceções porque um `catch(...)` existe em `integration_tests.cpp`):
+  `-Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti`.
+  Seguro por construção: a biblioteca não lança por contrato (único `throw`
+  é o pool build, OFF por padrão) e não há `dynamic_cast`/`typeid` na árvore.
+- Testes passam com a opção ligada + `-Werror` (2/2, 0 warnings).
+
+## 1b. Gating por módulo — implementado (`ALGEBRA_WITH_INTEGRATION`)
+
+Medição por módulo mostrou `integration` = 25% da biblioteca e folha perfeita
+(nada em `src/` chama `integrate()`; nenhum outro header público o inclui).
+
+- `-DALGEBRA_WITH_INTEGRATION=OFF`: remove as 23 fontes do módulo, a declaração
+  pública (guard `ALGEBRA_NO_INTEGRATION`, propagado PUBLIC pelo CMake), as 5
+  seções de teste de integração e o alvo `algebra_cli` (frontend que o usa).
+- `api_gate` continua compilando o header completo (gate inalterado).
+- Medido: biblioteca text+data 1.428 KB → 1.067 KB (−25% sobre o embedded;
+  **−45% sobre o Release -O3 original**). Testes 2/2 nas duas configs.
+- Próximo candidato se precisar de mais: `equality` (106 KB) e `systems`
+  (90 KB) — mas verificam dependências antes (equality é usado pelos gates
+  de teste; systems pode ser chamado por solve).
+
+## 2. Duplicidades — estado atual (revisão da TODO_DUPRICAO_E_HELPERS.md)
+
+| item do TODO_DUPRICAO | estado hoje |
+|---|---|
+| Lote 1 (leitores int64 de expoente) | ✅ feito (`as_var_power` etc., 32 call sites) |
+| Lote 2 (`num_key`, `gcd_exact`, `pow_map`, `tan`) | ✅ feito |
+| Lote 3 (gate exact-leaf, odometer) | ✅ obsoleto/fecho — odometer não existe mais |
+| **Lote 4 (esqueleto gaussiano)** | **parcial**: `solve_linear_system` já é compartilhado (`apart_2` → `apart_3`, `integration_rational`); resta só `determinant_of` em `eliminate_resultant.cpp:202` (33 linhas, opera sobre `UExpr` — domínio diferente, unificar tem risco maior que ganho; deixar) |
+| gate exact-leaf | restam 2 cópias (`equality_check_1.cpp:178,185`, `equality_rational_tier.cpp:36`) com texto ligeiramente diferente — cosmético, não vale helper |
+
+Conclusão: a duplicação real já foi consumida pelos lotes 1/2/3/5. O que
+resta não move o ponteiro do tamanho.
+
+## 3. O que ainda pesa no alvo (por ordem de impacto no ESP32)
+
+1. ~~**`iostream` em headers públicos**~~ — **RESOLTO (2026-12-08)**:
+   `num_value.hpp` e `rational_number.hpp` agora incluem só `<ostream>`
+   (o `operator<<` permanece; `<iostream>` puxava istream + locale para
+   toda TU). Gate `check_ownership.sh` §5: `<iostream>` em `src`/`include`
+   falha o build (exceção documentada: `src/main.cpp` é frontend). O que
+   ainda pesa e é decisão de API: `<sstream>` nos headers de impressão
+   (`Expr::print` retorna string) — trocar por string-builder próprio só
+   com o alvo na bancada.
+2. **`--gc-sections` + LTO no link final** — decisão do toolchain do
+   consumidor (esp-idf já vem com `-ffunction-sections -Wl,--gc-sections`
+   no default). Medido à parte: LTO tira mais ~4% sobre o `-Os`.
+3. **`std::function`** (5+ sítios: `RewriteCondition`, universos de tier)
+   — type-erasure com alocação; custo de tamanho pequeno, custo de heap em
+   runtime. Trocar por template só se o profiler do alvo reclamar.
+4. **Portabilidade já resolvida**: `__int128` tem fallback
+   (`#if defined(__SIZEOF_INT128__)` em `num_value.hpp:113`) — Xtensa/RISC-V
+   não têm `__int128` e o build não quebra.
+
+## 4. Não-fazer (registrado para não reabrir)
+
+- Fundir `determinant_of` com `solve_linear_system`: domínios diferentes
+  (`UExpr` vs `Rational`), o TODO_DUPRICAO já marcava "ganho menor, risco
+  maior".
+- Helper para as 2 cópias do gate exact-leaf: texto de diagnóstico diverge
+  de propósito (contextos diferentes); unificar é perda, não ganho.
+- `std::map`/`std::string` em vez de containers mais leves: é custo de heap
+  (runtime), não de flash; só mexer com profiling do alvo.

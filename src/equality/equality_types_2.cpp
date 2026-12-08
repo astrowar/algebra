@@ -17,11 +17,18 @@
 namespace algebra {
 
 auto explain(const EqualityResult& r) -> std::string {
-    const auto value = [](const std::optional<Rational>& v) -> std::string {
-        if (!v) return "undefined";
+    // Rational text form, local to this TU: the numeric headers carry no
+    // stream operators (core-I/O rule). Same text as the old `os << r`:
+    // "n" when the denominator is 1, else "n/d".
+    const auto rat_text = [](const Rational& q) -> std::string {
         std::ostringstream os;
-        os << *v;
+        os << q.numerator();
+        if (q.denominator() != 1) os << '/' << q.denominator();
         return os.str();
+    };
+    const auto value = [&rat_text](const std::optional<Rational>& v) -> std::string {
+        if (!v) return "undefined";
+        return rat_text(*v);
     };
     std::ostringstream os;
     os << to_string(r.status) << " (";
@@ -38,7 +45,7 @@ auto explain(const EqualityResult& r) -> std::string {
         for (const auto& [sym, v] : *r.counterexample) {
             if (!vals.empty()) vals += ", ";
             std::ostringstream vs;
-            vs << sym << "=" << v;
+            vs << sym << "=" << rat_text(v);
             vals += vs.str();
         }
         os << "  at " << vals << ": left " << value(r.explanation.left_at_witness)

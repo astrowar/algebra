@@ -121,6 +121,21 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
     std::int64_t d_num = disc.is_rational() ? disc.q.numerator() : disc.i;
     std::int64_t d_den = disc.is_rational() ? disc.q.denominator() : 1;
 
+    // NumValue text form, local to this TU (the numeric headers carry no
+    // stream operators): integral -> integer, else p/q, else the double.
+    const auto num_text = [](const NumValue& v) -> std::string {
+        std::ostringstream os;
+        if (const auto iv = v.as_int())
+            os << *iv;
+        else if (v.is_rational()) {
+            const Rational q = v.to_rational();
+            os << q.numerator();
+            if (q.denominator() != 1) os << '/' << q.denominator();
+        } else
+            os << v.to_real();
+        return os.str();
+    };
+
     // Perfect square → closed-form rational roots.
     auto sn = expr::isqrt(d_num);
     auto sd = expr::isqrt(d_den);
@@ -129,7 +144,7 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         auto x1 = (-b + sqrt_disc) / (NumValue{std::int64_t{2}} * a);
         auto x2 = (-b - sqrt_disc) / (NumValue{std::int64_t{2}} * a);
         std::ostringstream o1, o2;
-        o1 << x1; o2 << x2;
+        o1 << num_text(x1); o2 << num_text(x2);
         SolveResult r;
         r.status = SolveStatus::Finite;
         r.method = "quadratic";
@@ -145,9 +160,12 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
     // Irrational
     std::ostringstream os;
     if (disc.is_rational())
-        os << "(-" << b << " ± " << disc << "^(1/2)) / (" << NumValue{std::int64_t{2}} << " * " << a << ")";
+        os << "(-" << num_text(b) << " ± " << num_text(disc)
+           << "^(1/2)) / (" << num_text(NumValue{std::int64_t{2}})
+           << " * " << num_text(a) << ")";
     else
-        os << "(-" << b << " ± sqrt(" << disc << ")) / " << (NumValue{std::int64_t{2}} * a);
+        os << "(-" << num_text(b) << " ± sqrt(" << num_text(disc)
+           << ")) / " << num_text(NumValue{std::int64_t{2}} * a);
     SolveResult r;
     r.status = SolveStatus::Finite;
     r.roots.push_back(os.str());

@@ -104,9 +104,7 @@ inline auto expect_eval(const char* input, std::int64_t expected) -> void {
     using namespace algebra;
     auto e = parse(input);
     auto val = e->evaluate();
-    std::ostringstream os;
-    os << val;
-    check(input, val == NumValue{expected}, "evaluated to " + os.str());
+    check(input, val == NumValue{expected}, "evaluated to " + to_string(val));
 }
 
 // parse both sides; structural match of `input` against `pattern` with the

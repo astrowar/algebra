@@ -58,9 +58,12 @@ inline auto print_witness(const std::optional<algebra::Valuation>* w) -> std::st
     if (!w || !*w) return "(none)";
     std::string s = "{";
     for (const auto& [k, v] : w->value()) {
-        std::ostringstream os;
-        os << v;
-        s += (s.size() > 1 ? ", " : "") + k + " = " + os.str();
+        // Local formatting: the numeric headers carry no stream operators.
+        // Same text as the old `os << v`: "n" when the denominator is 1,
+        // else "n/d".
+        s += (s.size() > 1 ? ", " : "") + k + " = " + std::to_string(v.numerator());
+        if (v.denominator() != 1)
+            s += "/" + std::to_string(v.denominator());
     }
     return s + "}";
 }

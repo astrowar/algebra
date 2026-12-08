@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/systems/systems.hpp>
+#include <algebra/core/sort.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -16,6 +17,28 @@
 #include <vector>
 
 namespace algebra {
+namespace {
+
+// Erased comparators for the shared sort body (core/sort.hpp): a function
+// pointer plus a void* context replaces the capturing lambda, so the sort
+// algorithm itself is instantiated once per element type, not per call site.
+bool order_less_by_box(const std::string& a, const std::string& b, void* ctx) {
+    const auto* boxes = static_cast<const std::map<std::string, Box>*>(ctx);
+    auto sa = boxes->at(a).size().value_or(std::numeric_limits<std::int64_t>::max());
+    auto sb = boxes->at(b).size().value_or(std::numeric_limits<std::int64_t>::max());
+    if (sa != sb) return sa < sb;
+    return a < b;
+}
+
+bool solution_order_less(const Assignment& a, const Assignment& b, void* ctx) {
+    const auto* vars = static_cast<const std::vector<std::string>*>(ctx);
+    for (const auto& v : *vars)
+        if (a.at(v) != b.at(v)) return a.at(v) < b.at(v);
+    return false;
+}
+
+} // namespace
+
 
 auto to_string(SystemStatus s) -> std::string_view {
     switch (s) {
@@ -75,16 +98,12 @@ auto solve_systems(UCond cond,
         }
 
     // Most-constrained-first variable order (smaller box, then name).
-    // Named alias: Clang (<=14) refuses to capture a structured binding
-    // implicitly in a lambda, so the comparator reads through this instead.
-    const auto& box = boxes;
+    // Erased-comparator shared sort body (core/sort.hpp): the context carries
+    // the boxes instead of a capturing lambda, so no per-call-site
+    // instantiation of the sort algorithm.
     std::vector<std::string> order = vars;
-    std::sort(order.begin(), order.end(), [&](const auto& a, const auto& b) {
-        auto sa = box.at(a).size().value_or(std::numeric_limits<std::int64_t>::max());
-        auto sb = box.at(b).size().value_or(std::numeric_limits<std::int64_t>::max());
-        if (sa != sb) return sa < sb;
-        return a < b;
-    });
+    detail::sort_fn(&order_less_by_box, &boxes,
+                    order.data(), order.data() + order.size());
 
     detail::systems::Search s{plan, limits, order, original, r.boxes, r.solutions, {}, 0, false};
     // Pruning atoms: every atom of every PURE conjunct.
@@ -97,11 +116,8 @@ auto solve_systems(UCond cond,
     r.search_states = s.states;
     r.budget_stop = s.budget_stop;
     // Deterministic, unique solution list, ordered by the query's variable order.
-    std::sort(r.solutions.begin(), r.solutions.end(), [&](const auto& a, const auto& b) {
-        for (auto& v : vars)
-            if (a.at(v) != b.at(v)) return a.at(v) < b.at(v);
-        return false;
-    });
+    detail::sort_fn(&solution_order_less, &vars,
+                    r.solutions.data(), r.solutions.data() + r.solutions.size());
     r.solutions.erase(std::unique(r.solutions.begin(), r.solutions.end()),
                       r.solutions.end());
     if (s.budget_stop) {
