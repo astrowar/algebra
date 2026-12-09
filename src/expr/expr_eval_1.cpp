@@ -5,6 +5,7 @@
 // Include the parent first: <expr.hpp> pulls this child header in at
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
+#include <algebra/numeric/int128.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/expr/expr_eval.hpp>
 
@@ -20,7 +21,7 @@ namespace algebra::detail::expr {
 
 auto mul_overflow(std::int64_t x, std::int64_t y)
     -> bool {
-    const __int128 p = static_cast<__int128>(x) * y;
+    const Int128 p = static_cast<Int128>(x) * y;
     return p > std::numeric_limits<std::int64_t>::max()
         || p < std::numeric_limits<std::int64_t>::min();
 }
@@ -33,9 +34,9 @@ auto isqrt(std::int64_t x)
     // discriminant reaching the quadratic solver).
     if (x < 0) return std::nullopt;
     std::int64_t r = static_cast<std::int64_t>(std::sqrt(static_cast<double>(x)));
-    while (static_cast<__int128>(r) * r < x) ++r;
-    while (r > 0 && static_cast<__int128>(r) * r > x) --r;
-    if (static_cast<__int128>(r) * r == x) return r;
+    while (static_cast<Int128>(r) * r < x) ++r;
+    while (r > 0 && static_cast<Int128>(r) * r > x) --r;
+    if (static_cast<Int128>(r) * r == x) return r;
     return std::nullopt;
 }
 }  // namespace algebra::detail::expr

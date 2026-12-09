@@ -19,7 +19,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #diagnostics are silenced where the extension appears.
 #ALGEBRA_WERROR turns warnings into build failures — CI uses it, ordinary
 #development does not.
-set(ALGEBRA_WARNINGS -Wall -Wextra -Wvla -Wformat=2 -Wcast-qual)
+if (MSVC)
+    # The GCC/Clang flag set below is invalid for cl; MSVC builds stay quiet
+    # until a /W-sweep of the tree decides what to enable.
+    set(ALGEBRA_WARNINGS "")
+else()
+    set(ALGEBRA_WARNINGS -Wall -Wextra -Wvla -Wformat=2 -Wcast-qual)
+endif()
 
 #- Wshadow is on for GCC, where the tree is clean(measured 0 warnings over the
 #library, the tests and the API - gate TUs; the last 338 came from two enum
@@ -30,7 +36,7 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     list(APPEND ALGEBRA_WARNINGS -Wshadow)
 endif()
 option(ALGEBRA_WERROR "Treat compiler warnings as errors" OFF)
-if (ALGEBRA_WERROR)
+if (ALGEBRA_WERROR AND NOT MSVC)
     list(APPEND ALGEBRA_WARNINGS -Werror)
 endif()
 
@@ -41,10 +47,12 @@ endif()
 #Without an explicit reservation the suite stack - overflows inside its own
 #recursion - bound tests when built with MinGW - w64(measured : SEGV in the
 #complex - plan section at-- stack defaults).GNU / Clang linkers spell it
-#- Wl, -- stack; MSVC would need / STACK, but MSVC cannot compile this tree
-#anyway(__int128 guards in num_value.hpp rely on GCC / Clang extensions).
+#- Wl, -- stack; MSVC spells it /STACK (the tree compiles on MSVC too since the
+#Int128 shim landed: <algebra/numeric/int128.hpp>).
 if (WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_link_options("-Wl,--stack=8388608")
+elseif (WIN32 AND MSVC)
+    add_link_options("/STACK:8388608")
 endif()
 
 #ESP32 / bare - target size policy(library target only):
@@ -229,6 +237,9 @@ target_compile_options(algebra PRIVATE ${ALGEBRA_WARNINGS})
 if (ALGEBRA_EMBEDDED)
     target_compile_options(algebra PRIVATE
         -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti)
+    # Bounded-RAM contract: the pool must NOT spill to malloc here (see
+    # src/memory/pool_alloc.cpp); overflow stays a hard failure.
+    target_compile_definitions(algebra PRIVATE ALGEBRA_POOL_STRICT=1)
 endif()
 if (NOT ALGEBRA_WITH_INTEGRATION)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION)

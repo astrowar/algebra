@@ -11,6 +11,7 @@
 // Comparison is kind-agnostic (2 == 2/1 == 2.0).
 // Split out of numeric.hpp.
 
+#include <algebra/numeric/int128.hpp>
 #include <algebra/numeric/rational_number.hpp>
 
 #include <cmath>
@@ -187,53 +188,30 @@ private:
     // (wrapping would silently corrupt a mathematical result). Throws
     // std::overflow_error when the exact result leaves the int64 range.
     //
-    // __int128 is a compiler extension (GCC/Clang, README: the project builds
-    // with GCC 13+ / Clang 16+). It is used deliberately, so the pedantic
-    // diagnostic is silenced for these three helpers rather than dropping
-    // -Wpedantic from the whole build; a compiler without it gets the
-    // equivalent compiler builtins.
-#if defined(__SIZEOF_INT128__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
+    // The 128-bit scratch width comes from <algebra/numeric/int128.hpp>:
+    // __int128 on GCC/Clang (the project builds with GCC 13+ / Clang 16+,
+    // README), and a same-semantics struct on MSVC. One code path everywhere.
     static auto check_add(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-        const __int128 s = static_cast<__int128>(a) + b;
+        const Int128 s = static_cast<Int128>(a) + b;
         if (s > std::numeric_limits<std::int64_t>::max()
             || s < std::numeric_limits<std::int64_t>::min())
             return std::nullopt;
         return static_cast<std::int64_t>(s);   // NOLINT(bugprone-narrowing-conversions) range-checked above
     }
     static auto check_sub(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-        const __int128 d = static_cast<__int128>(a) - b;
+        const Int128 d = static_cast<Int128>(a) - b;
         if (d > std::numeric_limits<std::int64_t>::max()
             || d < std::numeric_limits<std::int64_t>::min())
             return std::nullopt;
         return static_cast<std::int64_t>(d);   // NOLINT(bugprone-narrowing-conversions) range-checked above
     }
     static auto check_mul(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-        const __int128 p = static_cast<__int128>(a) * b;
+        const Int128 p = static_cast<Int128>(a) * b;
         if (p > std::numeric_limits<std::int64_t>::max()
             || p < std::numeric_limits<std::int64_t>::min())
             return std::nullopt;
         return static_cast<std::int64_t>(p);   // NOLINT(bugprone-narrowing-conversions) range-checked above
     }
-#pragma GCC diagnostic pop
-#else
-    static auto check_add(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-        std::int64_t r = 0;
-        if (__builtin_add_overflow(a, b, &r)) return std::nullopt;
-        return r;
-    }
-    static auto check_sub(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-        std::int64_t r = 0;
-        if (__builtin_sub_overflow(a, b, &r)) return std::nullopt;
-        return r;
-    }
-    static auto check_mul(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-        std::int64_t r = 0;
-        if (__builtin_mul_overflow(a, b, &r)) return std::nullopt;
-        return r;
-    }
-#endif
 
 public:
     // A poison operand makes every comparison a defined false (no throw).

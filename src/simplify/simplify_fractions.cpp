@@ -1,6 +1,7 @@
 // ── Definitions for <algebra/simplify_combine.hpp> (fraction rules) ──────────
 // gather_fractions and cancel_division_factors: the fraction rules invoked
 // from the simplify driver (src/simplify.cpp). Compiled once, not per TU.
+#include <algebra/numeric/int128.hpp>
 #include <algebra/simplify/simplify_combine.hpp>
 #include <algebra/numeric/numeric_detail.hpp>
 #include <algebra/polynomial/polynomial.hpp>
@@ -158,7 +159,7 @@ std::optional<UExpr> gather_fractions(const UExpr& node) {
     // would lose.
     std::int64_t D = 1;
     for (const auto& p : parts) {
-        const __int128 prod = __int128{D} * p.den.numerator();
+        const Int128 prod = Int128{D} * p.den.numerator();
         if (prod > std::numeric_limits<std::int64_t>::max()
             || prod < std::numeric_limits<std::int64_t>::min())
             return std::nullopt;

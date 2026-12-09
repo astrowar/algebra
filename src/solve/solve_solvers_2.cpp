@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include <algebra/numeric/int128.hpp>
 #include <algebra/solve/solve_solvers.hpp>
 
 #include <algebra/polynomial/polynomial.hpp>
@@ -168,7 +169,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         ci.reserve(numeric_coeffs.size());
         for (const auto& c : numeric_coeffs) {
             auto rat = c.to_rational();
-            auto prod = static_cast<__int128>(rat.numerator()) * lcm;
+            auto prod = static_cast<Int128>(rat.numerator()) * lcm;
             auto scaled = prod / rat.denominator();
             if (scaled > std::numeric_limits<std::int64_t>::max()
                 || scaled < std::numeric_limits<std::int64_t>::min()) {
