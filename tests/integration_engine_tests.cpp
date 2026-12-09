@@ -25,14 +25,16 @@ using namespace algebra;
 // Independent oracle: differentiate the candidate, simplify both sides and
 // compare. Equal/Unknown is acceptable for a rule-built primitive; NotEqual
 // would mean the engine produced a wrong antiderivative.
-static auto deriv_ok(const UExpr& candidate, const Expr& integrand,
-                     std::string_view var) -> bool {
-    if (!candidate) return false;
+static auto deriv_ok(const UExpr& candidate, const Expr& integrand, std::string_view var) -> bool {
+    if (!candidate)
+        return false;
     auto df = derivative(UExpr(candidate->clone()), var);
-    if (!df) return false;
+    if (!df)
+        return false;
     auto sd = simplify(std::move(df));
     auto si = simplify(UExpr(integrand.clone()));
-    if (structurally_equal(*sd, *si)) return true;
+    if (structurally_equal(*sd, *si))
+        return true;
     EqualityOptions opts;
     opts.domain_policy = DomainPolicy::CommonDomain;
     return equals(*sd, *si, opts).status != EqualityStatus::NotEqual;
@@ -45,7 +47,10 @@ auto run_integration_engine() -> void {
     // that checks out against the integrand.
     auto check_ok = [&](const char* id, const char* src) {
         auto e = parse(src);
-        if (!e) { test::check(id, false, std::string("parse failed: ") + src); return; }
+        if (!e) {
+            test::check(id, false, std::string("parse failed: ") + src);
+            return;
+        }
         auto r = engine::integrate(*e, "x");
         const bool success = (r.status == engine::Status::Success);
         const bool correct = success && deriv_ok(r.antiderivative, *e, "x");
@@ -56,7 +61,10 @@ auto run_integration_engine() -> void {
     // Require an honest Unevaluated (no primitive, nothing fabricated).
     auto check_refuse = [&](const char* id, const char* src) {
         auto e = parse(src);
-        if (!e) { test::check(id, false, std::string("parse failed: ") + src); return; }
+        if (!e) {
+            test::check(id, false, std::string("parse failed: ") + src);
+            return;
+        }
         auto r = engine::integrate(*e, "x");
         test::check(id, r.status == engine::Status::Unevaluated && !r.antiderivative,
                     std::string(src) + " -> refused honestly");
@@ -206,10 +214,8 @@ auto run_integration_engine() -> void {
 
     // ── Phase 2: product denominators and power denominators in u_quotient ──
     // A·g denominators: num/A plays the numerator role against g'.
-    check_ok("IE-81 product denom 2x/((x^2+1)*log(x^2+1))",
-             "2*x/((x^2+1)*log(x^2+1))");
-    check_ok("IE-82 product denom 12x^2/((2x^3+1)*log(2x^3+1))",
-             "12*x^2/((2*x^3+1)*log(2*x^3+1))");
+    check_ok("IE-81 product denom 2x/((x^2+1)*log(x^2+1))", "2*x/((x^2+1)*log(x^2+1))");
+    check_ok("IE-82 product denom 12x^2/((2x^3+1)*log(2x^3+1))", "12*x^2/((2*x^3+1)*log(2*x^3+1))");
     // g^r denominators: the power rule on the exponent.
     check_ok("IE-83 power denom 8x^3/(x^4+1)^(3/2)", "8*x^3/(x^4+1)^(3/2)");
     // The effective numerator is not a constant multiple of g': refused.
@@ -219,8 +225,7 @@ auto run_integration_engine() -> void {
     // ── nested composites (§5 step 5): u taken from INSIDE a composite ───────
     // u = exp(x²): the factor multiset (2x·e^(x²)) equals g' up to factor order,
     // which same_up_to_factors accepts without any simplification.
-    check_ok("IE-85 nested exp 2x*exp(x^2)*exp(exp(x^2))",
-             "2*x*exp(x^2)*exp(exp(x^2))");
+    check_ok("IE-85 nested exp 2x*exp(x^2)*exp(exp(x^2))", "2*x*exp(x^2)*exp(exp(x^2))");
     check_ok("IE-86 nested exp power 4x*e^(2x^2+1)*(e^(2x^2+1)+3)^8",
              "4*x*exp(2*x^2+1)*(exp(2*x^2+1)+3)^8");
 
@@ -243,6 +248,30 @@ auto run_integration_engine() -> void {
     check_ok("IE-94 trig reduction cos(x)^5", "cos(x)^5");
     // Generic reciprocal root C·g'/√g = 2C·√g (SEARCH05 shape).
     check_ok("IE-95 quotient sqrt-denom x/sqrt(1-x^2)", "x/sqrt(1-x^2)");
+
+    // ── grouped u-substitution (hub tier 3): the canonical pair is NOT a direct
+    // side of the binary Mul — cos(x^2)*2*x parses as (cos(x^2)·2)·x, so only
+    // the product_pairs enumeration exposes (f(g), C·g') = (cos(x²), 2x). The
+    // direct kernel declines; the fallback closes it.
+    check_ok("IE-96 grouped u-sub cos(x^2)*2*x (constant buried under the Mul)", "cos(x^2)*2*x");
+
+    // Three factors: (x·exp(x²))·cos(exp(x²)) needs g = exp(x²) whose g' spans
+    // TWO factors with the constant scattered inside a nested product — the
+    // scale_match multiset comparison recognises x·exp(x²) = ½·g'.
+    check_ok("IE-97 grouped u-sub across three factors x*e^(x^2)*cos(e^(x^2))",
+             "x*exp(x^2)*cos(exp(x^2))");
+
+    // Same recognition through the OTHER formation: 2x·e^(x²) IS the
+    // chain-rule reversal with u = x² (F = e^(x²)) — integrable, unlike bare
+    // e^(x²) which IE-14 pins as non-elementary. Grouping must keep BOTH
+    // formations working and never confuse the two.
+    check_ok("IE-98 u-sub 2x*e^(x^2) closes as e^(x^2) (bare e^(x^2) stays IE-14)",
+             "exp(x^2)*2*x");
+
+    // Honest refusals survive the fallback: e·cos has no constant-ratio pair,
+    // both factors decline by-parts, and grouping fabricates nothing.
+    check_refuse("IE-99 grouped u-sub refusal exp(x)*cos(x) stays honest",
+                 "exp(x)*cos(x)");
 }
 
-}  // namespace expr_tests
+} // namespace expr_tests
