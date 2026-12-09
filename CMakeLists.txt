@@ -51,7 +51,12 @@ option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" 
 # includes it. OFF drops the module's sources, the public declaration (via
 # ALGEBRA_NO_INTEGRATION), the integration test sections, and the CLI target
 # that links against it. Everything else builds and tests normally.
-option(ALGEBRA_WITH_INTEGRATION "Symbolic integration module (disable for minimal ESP32 builds)" ON)
+# Legacy integration module: OFF by default since 2026-12-08. Integration Engine
+# v2 (ALGEBRA_WITH_INTEGRATION_ENGINE, below) supersedes it, and the legacy
+# sources are ~391 KB (~24%) of the EMBEDDED library — the biggest remaining
+# lever toward fitting ESP32 app partitions (TODO_TAMANHO_ESP32.md §3). Turn it
+# back ON only when you need the legacy tables/coverage or its CLI frontend.
+option(ALGEBRA_WITH_INTEGRATION "Legacy symbolic integration module (superseded by Engine v2; enable for the legacy tables and algebra_cli)" OFF)
 option(ALGEBRA_WITH_INTEGRATION_ENGINE "Integration Engine v2 (size-optimised strategy/callback engine, Integration_v2.md)" ON)
 
 # Header-only except for the definitions moved out of the headers: they were

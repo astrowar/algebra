@@ -98,9 +98,14 @@ inline // Ceiling for the recursive passes (simplify/expand/canonicalize/…). B
 // ceiling stayed 4096 and the wide-tree test at ceiling/4 overflowed under
 // ASan. Both checks are kept: __has_feature for clang, the macros for any
 // toolchain that defines them.
+// Unoptimised builds get the same low ceiling: with -O0 a recursion frame can
+// be several KB (no tail-merge, no register spilling discipline), so depth
+// 4096 overflows an 8 MiB stack — reachable in a plain no-build-type configure,
+// and right at the edge even optimised when argv/env shift the stack base.
 #if (defined(__has_feature) \
      && (__has_feature(address_sanitizer) || __has_feature(thread_sanitizer))) \
-    || defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    || defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) \
+    || !defined(__OPTIMIZE__)
 constexpr int kMaxTransformDepth = 250;
 #else
 constexpr int kMaxTransformDepth = 4096;
