@@ -98,14 +98,35 @@ inline // Ceiling for the recursive passes (simplify/expand/canonicalize/…). B
 // ceiling stayed 4096 and the wide-tree test at ceiling/4 overflowed under
 // ASan. Both checks are kept: __has_feature for clang, the macros for any
 // toolchain that defines them.
-// Unoptimised builds get the same low ceiling: with -O0 a recursion frame can
-// be several KB (no tail-merge, no register spilling discipline), so depth
-// 4096 overflows an 8 MiB stack — reachable in a plain no-build-type configure,
-// and right at the edge even optimised when argv/env shift the stack base.
-#if (defined(__has_feature) \
-     && (__has_feature(address_sanitizer) || __has_feature(thread_sanitizer))) \
-    || defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__) \
-    || !defined(__OPTIMIZE__)
+// NOTE: the __has_feature probe must live in its own #if block. A single
+// combined expression like `defined(__has_feature) && __has_feature(x)` does
+// NOT work: the preprocessor substitutes every undefined identifier with 0
+// *before* evaluating, so on GCC `__has_feature(x)` becomes `0(x)` and fails
+// to parse ("missing binary operator before token") regardless of the
+// short-circuiting `&&`.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    // Toolchains that define these macros directly (GCC + -fsanitize=...).
+#  define ALGEBRA_TRANSFORM_LOW_CEILING 1
+#else
+#  if defined(__has_feature)
+    // Clang probes: must be probed here, in its own directive, or compilers
+    // without __has_feature cannot even parse the expression (see above).
+#    if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer)
+#      define ALGEBRA_TRANSFORM_LOW_CEILING 1
+#    endif
+#  endif
+#endif
+
+#if !defined(ALGEBRA_TRANSFORM_LOW_CEILING) && !defined(__OPTIMIZE__)
+    // Unoptimised builds get the same low ceiling: with -O0 a recursion frame
+    // can be several KB (no tail-merge, no register spilling discipline), so
+    // depth 4096 overflows an 8 MiB stack — reachable in a plain no-build-type
+    // configure, and right at the edge even optimised when argv/env shift the
+    // stack base.
+#  define ALGEBRA_TRANSFORM_LOW_CEILING 1
+#endif
+
+#ifdef ALGEBRA_TRANSFORM_LOW_CEILING
 constexpr int kMaxTransformDepth = 250;
 #else
 constexpr int kMaxTransformDepth = 4096;

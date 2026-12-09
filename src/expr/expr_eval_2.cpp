@@ -128,21 +128,21 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                     return bad("exponent must be an integer or rational");
                 return pow_rational(b, e.q, numeric_mode, err);
             }
-            std::int64_t n = *ei;
+            std::int64_t pw = *ei;
             // i has period 4: reduce the exponent of the exact imaginary unit
             // BEFORE the range check, so i^1000000000 folds instantly and
             // exactly (simplify folds structurally; this is the eval path).
             if (b.is_complex() && b.complex_re() == NV{std::int64_t{0}} &&
                 b.complex_im() == NV{std::int64_t{1}})
-                n = ((n % 4) + 4) % 4;
-            if (n > 100 || n < -100)
+                pw = ((pw % 4) + 4) % 4;
+            if (pw > 100 || pw < -100)
                 return bad("exponent must be an integer within [-100, 100]");
             // z^-n = 1/(z^n): power FIRST (intermediates stay bounded by the
             // result's magnitude), then ONE reciprocal. The naive divide-loop
             // overflows intermediate rationals even when the result is small
             // ((1+i)^-100 poisoned at step 64 while -1/2^50 is exact).
-            const bool neg = n < 0;
-            const std::int64_t mag = neg ? -n : n;
+            const bool neg = pw < 0;
+            const std::int64_t mag = neg ? -pw : pw;
             NV r{std::int64_t{1}};
             if (b.is_complex()) {
                 // Integer power by repeated component-wise multiplication:

@@ -34,6 +34,19 @@ if (ALGEBRA_WERROR)
     list(APPEND ALGEBRA_WARNINGS -Werror)
 endif()
 
+# Windows thread stacks default to 1 MiB, but every recursion ceiling in this
+# tree (kMaxParseDepth = 2000, kMaxTransformDepth = 4096 unoptimised/sanitizer
+# 250) was sized against the 8 MiB main-thread stack that Linux CI and macOS
+# give every process (include/algebra/core/limits.hpp says so explicitly).
+# Without an explicit reservation the suite stack-overflows inside its own
+# recursion-bound tests when built with MinGW-w64 (measured: SEGV in the
+# complex-plan section at --stack defaults). GNU/Clang linkers spell it
+# -Wl,--stack; MSVC would need /STACK, but MSVC cannot compile this tree
+# anyway (__int128 guards in num_value.hpp rely on GCC/Clang extensions).
+if (WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_link_options("-Wl,--stack=8388608")
+endif()
+
 # ESP32 / bare-target size policy (library target only):
 #   -Os                   size over speed (measured ~20% text on the library)
 #   -ffunction-sections   lets the linker drop unused functions
