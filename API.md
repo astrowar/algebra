@@ -1827,6 +1827,10 @@ Sound and deliberately incomplete — anything unprovable keeps all bits set.
 
 Umbrella `<algebra/integration.hpp>` — one-variable indefinite integration over exact
 real expressions (first stage; the full plan is `Plano_Integracao_Simbolica.md`).
+The engine v2 technique hub (`<algebra/integration_engine/engine.hpp>`, callback table
+ordered simplest → most complex) supersedes it for strategy work: §2.02 general-formula
+coverage, the grouped u-sub fallback and the recognisers are mapped, with their measured
+matrix and honest limits, in `GENERAL_FORMULAS_INTEGRATION.md`.
 
 ```cpp
 [[nodiscard]] auto integrate(const Expr& integrand, std::string_view variable,

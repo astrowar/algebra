@@ -777,6 +777,16 @@ configuration — the older `assert()`-based checks were compiled out of Release
   — `sin(x)*cos(x)` casa (f = sin), enquanto `sec(x)*tan(x)` e `2*x*cos(x²)` corretamente **não**
   casam (são as fórmulas #4 e u-subst, padrões distintos mantidos distintos). Modelo, política de
   redundância, tabela medida e limitações: `PRODUCT_PAIR_DECOMPOSITION.md`.
+- As fórmulas gerais §2.02 estão mapeadas no hub do engine v2 (tiers da mais simples à mais
+  complexa): linearidade e by-parts já cobriam a maior parte; entraram os reconhecedores de
+  diferença exata (#11 quotient-reverso → f/φ, com candidato negado e recusa honesta na variante
+  de sinal trocado), #12 ln(f/φ) sobre pares fatorados do denominador, #15 via ponte de frações
+  parciais (`apart` + linearidade — fecha também o IE-79 antes recusado), #17 geral com p,q
+  racionais EXATOS (escala irracional recusa), e a tática identity-retry no topo final para
+  integrandos que só se resolvem após uma relação dobrar (`cosh²−sinh²`). A família hiperbólica
+  ganhou paridade completa: linhas diretas de `acosh`/`atanh` no registry, derivada de `acot`,
+  relações (`cosh²−sinh²→1`) integráveis via tier 10. Mapa fórmula→estratégia com matriz
+  verificada e limites honestos: `GENERAL_FORMULAS_INTEGRATION.md`.
 - A `Neg` é o fator `-1` para **todos** os leitores de um termo — coeficiente, forma,
   combinação de produtos, o `strip_var` de `collect`. Se um leitor conta o sinal e o outro o
   deixa dentro do termo, o sinal é aplicado duas vezes, e isso não é um formato feio: é um
