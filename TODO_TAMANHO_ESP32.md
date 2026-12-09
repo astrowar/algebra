@@ -11,6 +11,22 @@ reduzir o tamanho do binário para o alvo bare-metal.
 | `ALGEBRA_EMBEDDED=ON` (`-Os` + sections + sem exceções/RTTI) | 1.427 KB* | — | **−26%** |
 | + LTO (medido à parte) | — | 459 KB | −24% |
 
+**Re-medição 2026-12-08 (pós engine v2 / u-subst Phases 1–5 / funclib):**
+
+| Config | biblioteca (text+data) |
+|---|---|
+| `EMBEDDED=ON` completo (integration + engine + funclib) | **1.611 KB** (Δ **+13%** sobre a auditoria: +184 KB de código novo) |
+| `EMBEDDED=ON`, `WITH_INTEGRATION_ENGINE=OFF` | 1.575 KB (engine = 35 KB isolado) |
+| `EMBEDDED=ON`, `WITH_INTEGRATION=OFF` (legado + engine fora) | **1.220 KB** (legado integration仍是 a alavanca: ~391 KB, ~24%) |
+
+Componentes novos desde a auditoria: `engine.cpp.o` 35.4 KB (text),
+`funclib.cpp.o` 18.3 KB (text — registro sempre ligado; se precisar, vira
+opção). Proxy host do `algebra_demo` linkeado: __TEXT 913 KB sem
+`--gc-sections`/LTO (o toolchain do esp-idf aplica os dois no default).
+Leitura para o alvo: numa partição mínima de app (~1.3 MB) o build
+completo **não cabe**; `WITH_INTEGRATION=OFF` (1.220 KB) cabe e mantém
+parse/simplify/derivative/equality. Próximas alavancas já listadas em §3.
+
 \* KB = 1024 B. No ESP32 (Xtensa/RISC-V + newlib) o ganho tende a ser MAIOR:
 `--gc-sections` desliga seções por função e o iostream/locale do esp-idf é
 caro — ver item 3 abaixo.
