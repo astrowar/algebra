@@ -72,12 +72,20 @@ UExpr combine_add_terms(UExpr node) {
 
     if (result.empty()) return E::number(NumValue{std::int64_t{0}});
 
-    std::stable_sort(result.begin(), result.end(),
-        [](const Term& a, const Term& b) {
-            return degree_of(*a.expr) > degree_of(*b.expr);
-        });
+    // Degrees up front: the sort comparator ran degree_of per comparison
+    // (O(n log n) tree walks); each degree is computed once here instead.
+    std::vector<std::int64_t> degs;
+    degs.reserve(result.size());
+    for (const auto& t : result) degs.push_back(degree_of(*t.expr));
+    std::vector<std::size_t> order(result.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) { return degs[a] > degs[b]; });
+    std::vector<Term> sorted;
+    sorted.reserve(result.size());
+    for (auto i : order) sorted.push_back(std::move(result[i]));
 
-    return build_sum(std::move(result));
+    return build_sum(std::move(sorted));
 }
 
 std::pair<UExpr, bool> merge_fractions(UExpr node) {

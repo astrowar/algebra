@@ -19,20 +19,23 @@ auto num_key(const NumValue& v) -> std::string {
     // every complex value would collapse onto "nan" — grouping distinct
     // constants as like terms.
     if (v.is_complex()) return to_string(v);
-    std::ostringstream os;
-    if (v.is_real())
-        os.precision(std::numeric_limits<double>::max_digits10);
     // Explicit per-kind formatting (the numeric headers carry no stream
     // operators). Same text as the old `os << v`: integral values of any
     // kind print as their integer, non-integral rationals as p/q, reals as
-    // the promoted double at max_digits10.
+    // the promoted double at max_digits10. int/rational go through std::to_string
+    // (a plain buffer append); ostringstream stays only for the real path, where
+    // the max_digits10 precision matters and the locale-independent round trip
+    // through the stream is what the key has always produced.
     if (const auto iv = v.as_int())
-        os << *iv;
-    else if (v.is_rational()) {
+        return std::to_string(*iv);
+    if (v.is_rational()) {
         const Rational q = v.to_rational();
-        os << q.numerator() << "/" << q.denominator();
-    } else
-        os << v.to_real();
+        return std::to_string(q.numerator()) + "/" + std::to_string(q.denominator());
+    }
+    std::ostringstream os;
+    if (v.is_real())
+        os.precision(std::numeric_limits<double>::max_digits10);
+    os << v.to_real();
     return os.str();
 }
 

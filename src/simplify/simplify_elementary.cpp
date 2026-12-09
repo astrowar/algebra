@@ -118,6 +118,22 @@ UExpr pythagorean_fold(UExpr node) {
             return std::nullopt;
         return PTerm{sign, p->lhs->args()[0].get()};
     };
+    // Canonicalize-with-cache: repeated pairs across the O(n²) scan (and across
+    // guard iterations) ask about the same argument subtree again; skey is an
+    // injective structural key, so a hit means the trees are identical.
+    std::map<std::string, UExpr> canon_cache;
+    auto canon_of = [&](const E* e) -> const UExpr& {
+        auto key = skey(*e);
+        auto it = canon_cache.find(key);
+        if (it != canon_cache.end()) return it->second;
+        return canon_cache.emplace(std::move(key), algebra::canonicalize(e->clone())).first->second;
+    };
+    // Per-term classification computed once per pass: the pair scan below then
+    // compares precomputed tags instead of re-deriving name()/arity four times
+    // per (i,j) pair.
+    struct Classified {
+        std::optional<PTerm> sin, cos, sinh, cosh;
+    };
 
     for (int guard = 0; guard < 64; ++guard) {
         if (node->op != E::Op::Add && node->op != E::Op::Sub) return node;
@@ -125,31 +141,38 @@ UExpr pythagorean_fold(UExpr node) {
         flatten_add(node->clone(), terms);
 
         auto args_equal = [&](const E* a, const E* b) -> bool {
-            auto ca = algebra::canonicalize(a->clone());
-            auto cb = algebra::canonicalize(b->clone());
+            if (a == b) return true;   // shared node: no canonicalisation needed
+            const UExpr& ca = canon_of(a);
+            const UExpr& cb = canon_of(b);
             return structurally_equal(*ca, *cb);
         };
+        std::vector<Classified> cls(terms.size());
+        for (std::size_t i = 0; i < terms.size(); ++i)
+            cls[i] = Classified{signed_pow_fn(*terms[i].expr, "sin"),
+                                signed_pow_fn(*terms[i].expr, "cos"),
+                                signed_pow_fn(*terms[i].expr, "sinh"),
+                                signed_pow_fn(*terms[i].expr, "cosh")};
         std::optional<std::size_t> isin, icos;
         int sgn = 1;
         for (std::size_t i = 0; i < terms.size() && !isin; ++i) {
             for (std::size_t j = i + 1; j < terms.size(); ++j) {
-                auto si = signed_pow_fn(*terms[i].expr, "sin");
-                auto cj = signed_pow_fn(*terms[j].expr, "cos");
-                auto ci = signed_pow_fn(*terms[i].expr, "cos");
-                auto sj = signed_pow_fn(*terms[j].expr, "sin");
+                const auto& si = cls[i].sin;
+                const auto& cj = cls[j].cos;
                 if (si && cj && si->sign == cj->sign && args_equal(si->u, cj->u)) {
                     isin = i; icos = j; sgn = si->sign; break;
                 }
+                const auto& ci = cls[i].cos;
+                const auto& sj = cls[j].sin;
                 if (ci && sj && ci->sign == sj->sign && args_equal(ci->u, sj->u)) {
                     isin = j; icos = i; sgn = ci->sign; break;
                 }
-                auto ch_i = signed_pow_fn(*terms[i].expr, "cosh");
-                auto sh_j = signed_pow_fn(*terms[j].expr, "sinh");
+                const auto& ch_i = cls[i].cosh;
+                const auto& sh_j = cls[j].sinh;
                 if (ch_i && sh_j && ch_i->sign == -sh_j->sign && args_equal(ch_i->u, sh_j->u)) {
                     isin = i; icos = j; sgn = ch_i->sign; break;
                 }
-                auto sh_i = signed_pow_fn(*terms[i].expr, "sinh");
-                auto ch_j = signed_pow_fn(*terms[j].expr, "cosh");
+                const auto& sh_i = cls[i].sinh;
+                const auto& ch_j = cls[j].cosh;
                 if (sh_i && ch_j && ch_j->sign == -sh_i->sign && args_equal(sh_i->u, ch_j->u)) {
                     isin = j; icos = i; sgn = ch_j->sign; break;
                 }
