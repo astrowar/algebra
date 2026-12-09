@@ -203,6 +203,18 @@ auto run_integration_engine() -> void {
 
     // ── registry-driven direct rule (funclib row for asinh) ──
     check_ok("IE-80 direct asinh(x)", "asinh(x)");
+
+    // ── Phase 2: product denominators and power denominators in u_quotient ──
+    // A·g denominators: num/A plays the numerator role against g'.
+    check_ok("IE-81 product denom 2x/((x^2+1)*log(x^2+1))",
+             "2*x/((x^2+1)*log(x^2+1))");
+    check_ok("IE-82 product denom 12x^2/((2x^3+1)*log(2x^3+1))",
+             "12*x^2/((2*x^3+1)*log(2*x^3+1))");
+    // g^r denominators: the power rule on the exponent.
+    check_ok("IE-83 power denom 8x^3/(x^4+1)^(3/2)", "8*x^3/(x^4+1)^(3/2)");
+    // The effective numerator is not a constant multiple of g': refused.
+    check_refuse("IE-84 product denom refusal: x^2/((x^2+1)*log(x^2+1))",
+                 "x^2/((x^2+1)*log(x^2+1))");
 }
 
 }  // namespace expr_tests

@@ -22,6 +22,8 @@
 #include <algebra/funclib/funclib.hpp>
 #include <algebra/matching/matching.hpp>
 #include <algebra/simplify/simplify.hpp>
+#include <algebra/together.hpp>
+#include <algebra/cancel.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -88,6 +90,31 @@ auto affine_slope(const Expr& g, std::string_view var) -> std::optional<NumValue
 auto div_slope(UExpr r, const NumValue& a) -> UExpr {
     if (a == num1()) return r;
     return Expr::div(std::move(r), Expr::number(a));
+}
+
+// Constant-ratio probe: is `eff` == C·gp for some exact rational C? Returns
+// nullopt when the ratio is not a constant (an honest refusal input). Both sides
+// are folded with `together` first — the chain rule emits g' unfurled
+// (1/(x²+1)·(2x)), which only matches once normalized — and when simplify stalls
+// on a nested quotient, cancel_checked runs the polynomial GCD. The value is a
+// PROBE only: whatever primitive gets built still goes through confirmed()'s
+// derivative check, so an honest refusal stays intact.
+auto constant_ratio(UExpr eff, UExpr gp, std::string_view var)
+    -> std::optional<NumValue> {
+    (void)var;
+    auto eff_t = together(std::move(eff));
+    auto gp_t  = together(std::move(gp));
+    if (!eff_t || !gp_t) return std::nullopt;
+    if (structurally_equal(*gp_t, *eff_t)) return NumValue{std::int64_t{1}};
+    UExpr ratio = Expr::div(UExpr(eff_t->clone()), UExpr(gp_t->clone()));
+    if (auto q = simplify(UExpr(ratio->clone()));
+        q && q->op == Expr::Op::Number && q->num().ok() && q->num().is_exact())
+        return q->num();
+    if (auto cc = cancel_checked(UExpr(ratio->clone()));
+        cc.value && cc.value->op == Expr::Op::Number
+        && cc.value->num().ok() && cc.value->num().is_exact())
+        return cc.value->num();
+    return std::nullopt;
 }
 
 // Build a single-argument application node (UExpr is move-only, so no
@@ -506,12 +533,9 @@ auto u_subst(const Expr& e, Context& ctx) -> UExpr {
         auto gp = derivative(UExpr(g->clone()), ctx.var);   // g'
         if (!gp) continue;
         // The other factor must be a constant multiple of g': gfac = C·g'.
-        NumValue C{std::int64_t{1}};
-        if (!structurally_equal(*gp, gfac)) {
-            auto q = simplify(Expr::div(UExpr(gfac.clone()), std::move(gp)));
-            if (!q || q->op != Expr::Op::Number) continue;   // not a constant ratio
-            C = q->num();
-        }
+        auto C_opt = constant_ratio(UExpr(gfac.clone()), std::move(gp), ctx.var);
+        if (!C_opt) continue;                               // not a constant ratio
+        const NumValue C = *C_opt;
         UExpr F;
         if (is_pow) {
             const NumValue e1 = n + num1();
@@ -534,19 +558,22 @@ auto u_subst(const Expr& e, Context& ctx) -> UExpr {
     return nullptr;
 }
 
-// ── u-substitution over quotients (Phase 1: division + inverse-trig/log) ─────
+// ── u-substitution over quotients (Phases 1+2: division, products, powers) ───
 // integral C·g'(x)/d(g(x)) dx = C·G(g(x)), where d is one of the denominator
 // shapes we can antidifferentiate directly:
 //
-//   g            -> log(g)        (d(u) = u)
-//   1 + g²       -> atan(g)
-//   sqrt(1−g²)   -> asin(g)
-//   sqrt(1+g²)   -> asinh(g)
+//   g              -> log(g)      (d(u) = u; the whole denominator IS g)
+//   A·g            -> log(g)      with num/A playing the role of the numerator
+//                                  (e.g. 2x/((x²+1)·log(x²+1)): A = x²+1 and
+//                                   2x/(x²+1) is exactly (log(x²+1))')
+//   1 + g²         -> atan(g)
+//   sqrt(1−g²)     -> asin(g)
+//   sqrt(1+g²)     -> asinh(g)
+//   g^r  (r≠1)     -> g^(1−r)/(1−r)·C   (power rule on the exponent, e.g.
+//                                   8x³/(x⁴+1)^(3/2) → −4/sqrt(x⁴+1))
 //
-// The numerator must be a constant multiple of g' (the same quotient test
-// u_subst uses on products); a non-constant ratio is an honest refusal. The
-// whole denominator is also tried as g itself, so e.g. 3x²/(1+x³) → log(1+x³)
-// needs no shape pattern at all.
+// The effective numerator must be a constant multiple of g' (the same quotient
+// test u_subst uses on products); a non-constant ratio is an honest refusal.
 auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Div || !e.lhs || !e.rhs) return nullptr;
     const Expr& num = *e.lhs;
@@ -571,14 +598,24 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
         return fl::lookup(fn);
     };
 
-    // Candidates: {registry row, inner g} — the row's own name builds the node.
-    std::vector<std::pair<const fl::Entry*, const Expr*>> cands;
-    if (auto ent = cand_for("log")) cands.emplace_back(ent, &den);
+    // One candidate substitution: antiderivative family (ent), inner function g,
+    // and — for the product-denominator mode — the OTHER factor A of the
+    // denominator (the effective numerator is then num/A). Mode 5 (power) ignores
+    // ent and integrates g^r by the power rule instead.
+    struct QCand {
+        const fl::Entry* ent;
+        const Expr* g;
+        const Expr* rest;       // null unless the denominator is a product A·g
+        bool power;             // denominator is g^r; integrate by the power rule
+        NumValue r;             // the exponent (power mode only)
+    };
+    std::vector<QCand> cands;
+    cands.push_back({cand_for("log"), &den, nullptr, false, NumValue{}});
     if (den.op == Expr::Op::Add && den.lhs && den.rhs) {
         if (is_one(*den.lhs)) if (auto b = square_base(*den.rhs))
-            if (auto ent = cand_for("atan")) cands.emplace_back(ent, b);
+            if (auto ent = cand_for("atan")) cands.push_back({ent, b, nullptr, false, {}});
         if (is_one(*den.rhs)) if (auto b = square_base(*den.lhs))
-            if (auto ent = cand_for("atan")) cands.emplace_back(ent, b);
+            if (auto ent = cand_for("atan")) cands.push_back({ent, b, nullptr, false, {}});
     }
     if (den.op == Expr::Op::Apply
         && fl::kind_of(den.name()) == fl::Kind::Sqrt
@@ -586,26 +623,56 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
         const Expr& h = *den.args()[0];
         if (h.op == Expr::Op::Sub && h.lhs && h.rhs && is_one(*h.lhs))
             if (auto b = square_base(*h.rhs))
-                if (auto ent = cand_for("asin")) cands.emplace_back(ent, b);  // sqrt(1−g²)
+                if (auto ent = cand_for("asin"))
+                    cands.push_back({ent, b, nullptr, false, {}});          // sqrt(1−g²)
         if (h.op == Expr::Op::Add && h.lhs && h.rhs && is_one(*h.lhs))
             if (auto b = square_base(*h.rhs))
-                if (auto ent = cand_for("asinh")) cands.emplace_back(ent, b); // sqrt(1+g²)
+                if (auto ent = cand_for("asinh"))
+                    cands.push_back({ent, b, nullptr, false, {}});          // sqrt(1+g²)
+    }
+    // Product denominator A·g: try each side as g, the other as A. The effective
+    // numerator becomes num/A; if that is C·g', the answer is C·log(g).
+    if (auto* log_ent = cand_for("log"); den.op == Expr::Op::Mul
+        && den.lhs && den.rhs) {
+        cands.push_back({log_ent, den.rhs.get(), den.lhs.get(), false, {}});
+        cands.push_back({log_ent, den.lhs.get(), den.rhs.get(), false, {}});
+    }
+    // Power denominator g^r: the power rule applies to the exponent.
+    if (den.op == Expr::Op::Pow && den.lhs && den.rhs) {
+        if (auto r_opt = exponent_num(*den.rhs); r_opt && r_opt->ok()) {
+            const NumValue one_minus_r = num1() - *r_opt;
+            if (one_minus_r != num0())   // r = 1 declines here; LogWhole handles it
+                cands.push_back({nullptr, den.lhs.get(), nullptr, true, *r_opt});
+        }
     }
 
-    for (const auto& [ent, g] : cands) {
-        auto gp = derivative(UExpr(g->clone()), ctx.var);   // g'
+    for (const auto& c : cands) {
+        auto gp = derivative(UExpr(c.g->clone()), ctx.var);   // g'
         if (!gp) continue;
         if (gp->op == Expr::Op::Number && gp->num() == num0()) continue;   // g constant
-        NumValue C{std::int64_t{1}};
-        if (!structurally_equal(*gp, num)) {
-            auto q = simplify(Expr::div(UExpr(num.clone()), std::move(gp)));
-            if (!q || q->op != Expr::Op::Number || !q->num().is_exact())
-                continue;                                   // not a constant ratio
-            C = q->num();
+        // Effective numerator: num itself, or num/A for the product denominator.
+        UExpr eff = c.rest ? Expr::div(UExpr(num.clone()), UExpr(c.rest->clone()))
+                           : UExpr(num.clone());
+        // Fold both sides into one fraction BEFORE comparing: the chain rule can
+        // emit g' as an unfurled product of fractions (log(x²+1)' prints as
+        // 1/(x²+1)·(2x)), which only matches the numerator once normalized —
+        // and only `together` collapses nested quotients like (2x/(x²+1))/(…).
+        // The effective numerator must be a constant multiple of g'.
+        auto C_opt = constant_ratio(std::move(eff), std::move(gp), ctx.var);
+        if (!C_opt) continue;                          // not a constant ratio
+        const NumValue C = *C_opt;
+        UExpr prim;
+        if (c.power) {
+            const NumValue e1 = num1() - c.r;               // ∫ g^-r · g' = g^(1-r)/(1-r)
+            if (e1 == num0()) continue;
+            prim = Expr::div(Expr::pow(c.g->clone(), Expr::number(e1)),
+                             Expr::number(e1));
+        } else {
+            if (!c.ent) continue;   // defensive: family row must exist
+            std::vector<UExpr> arg;
+            arg.push_back(c.g->clone());
+            prim = Expr::apply(c.ent->name, std::move(arg));
         }
-        std::vector<UExpr> arg;
-        arg.push_back(g->clone());
-        UExpr prim = Expr::apply(ent->name, std::move(arg));
         if (C == NumValue{std::int64_t{1}}) return prim;
         return Expr::mul(Expr::number(C), std::move(prim));
     }

@@ -267,24 +267,36 @@ simplification, or create excessive recursive transformations.
 U067/U068 use the complex variable `z`; U068 is local on a domain avoiding the
 branch cut and singularities.
 
-### 8.2 Baseline (current engine, before ranking exists)
+### 8.2 Baseline (before Phase 1/2; re-measured after)
 
 ```
-PASS = 4 / 12    UNEVAL = 8    wrong answers = 0    ResourceLimit = 0
+baseline:  PASS = 4 / 12    UNEVAL = 8    wrong answers = 0    ResourceLimit = 0
+re-measured (post Phase 1+2, tools/usub_probe.cpp):
+           PASS = 9 / 12    UNEVAL = 3    wrong answers = 0    ResourceLimit = 0
 ```
 
-Passing: **U057, U058, U063, U065.** Here the engine already prefers the complete
-inner expression — candidate generation draws `g` straight from the `Pow`/`Apply`
-node (its base/argument), which *is* the good choice, so the costly alternatives
-are never even tried.
+Passing: **U057, U058, U063, U065** at baseline — the engine already prefers the
+complete inner expression, so the costly alternatives are never even tried.
 
-Refused (8): U059, U060, U061, U062, U064, U066, U067, U068 — blocked by the
-same gaps as §4, **not** by a bad `u` choice:
+Phase 1+2 unlocked five more, all oracle-confirmed:
 
-- **U059 / U060 / U067** (nested exponentials): the `g'` check needs the
-  derivative of a nested composite to match structurally; it does not yet.
-- **U061 / U062 / U064 / U066 / U068** (division + log/atan): the integrand is a
-  `Div`, which `u_subst` does not match yet (Phase 1).
+| Test | Integral | Now returns |
+|---|---|---|
+| U061 | `2x/((x²+1)·log(x²+1))` | `log(log(x²+1))` — product denominator A·g |
+| U062 | `12x²/((2x³+1)·log(2x³+1))` | `2·log(log(2x³+1))` — same, C=2 via GCD cancel |
+| U064 | `8x³/(x⁴+1)^(3/2)` | power rule on the exponent → `-4/√(x⁴+1)` form |
+| U066 | `6x²/(1+(2x³+1)²)` | `atan(2x³+1)` — Phase 1 shape |
+| U068 | `2z/(z²+1)·(log(z²+1))⁷` | `(log(z²+1))⁸/8` — shared ratio probe |
+
+Refused (3): U059, U060, U067 (nested exponentials) — blocked by §5 step 5,
+**not** by a bad `u` choice: the `g'` check needs the derivative of a nested
+composite to match structurally; it does not yet.
+
+The ratio probe is now shared (`constant_ratio` in `engine.cpp`): fold both sides
+with `together` (the chain rule emits `g'` unfurled as `1/(x²+1)·(2x)`), compare
+structurally, then simplify, then `cancel_checked`'s polynomial GCD when the
+quotient stays nested (`(24x⁵+12x²)/(12x⁵+6x²) → 2`). Acceptance tests:
+IE-81…IE-84 (product/power denominators + honest refusal).
 
 ### 8.3 Notes
 
