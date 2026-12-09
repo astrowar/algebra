@@ -47,3 +47,38 @@ ciclo clone→usa→destrói domina junto com o allocator.
 
 Nada aqui é regressão das mudanças recentes (u_subst/funclib): o perfil mostra o
 custo estrutural conhecido de árvores movíveis sem pool/hash-consing.
+---
+
+## 2026-12-09 — Harness A/B formal + veredito LTO + estado do pool
+
+**`tools/perf_ab.py` (+ wrapper `.cmd`):** harness de temporização com corridas
+intercaladas entre variantes (A,B,A,B,...) — necessário porque a máquina deriva (o
+mesmo binário marcou 6.0 s e depois 8.5 s numa sessão). Reporta mediana/faixa/spread
+por variante (spread >15% = aviso de janela ruidosa) e **hasheia stdout+stderr de
+cada corrida como portão de comportamento**: hash idêntico prova que a mudança não
+alterou nada observável; divergência sai com código 2. Uso:
+
+    python tools/perf_ab.py A.exe B.exe --pairs 4 [--appargs "..."] [--env NOME=VAL]
+
+Sanidade cruzada de graça: `algebra_tests` produz saída byte-idêntica (sha
+`1edc1cb0...`) sob MinGW e MSVC Release — a suíte é determinística entre
+toolchains, então o gate compara maçãs com maçãs.
+
+**LTO (`ALGEBRA_LTO=ON`; medido com o harness, 4 pares, gate PASS nos dois):**
+
+| Toolchain | Flags | delta em `algebra_tests` | tamanho do exe |
+|---|---|---|---|
+| MSVC 18 (Release) | `/GL` + `/LTCG` | **−4.3%** (mais rápido, sweep limpo 4/4) | −2.8% |
+| MinGW gcc 16.2 | `-flto` | **+4.3%** (mais lento, sweep limpo 4/4) | −37% |
+
+Veredito: resultado depende do compilador — sem almoço grátis. Default fica OFF;
+no MSVC, ligar explicitamente (`-DALGEBRA_LTO=ON`). Embedded ignora LTO (política
+de tamanho vence, o CMake avisa).
+
+**Pool allocator (`src/memory/pool_alloc.cpp`):** corrupção e corrida corrigidas
+(ISSUES.md 2026-12-09 — free list com mutex, `-static-libstdc++` automático no
+MinGW, DLLs de runtime implantadas ao lado de cada exe). Continua lento em escala
+de suíte (~2–3x mais lento que malloc aqui) por causa da varredura linear na free
+list sobre arena grande espalhada no cache; o custo por-op é bom (6.2 vs 42.5 ns no
+microbench padrão-reuso). Default permanece OFF; o redesign por classes de tamanho
+(slabs O(1)) é o caminho para virar a chave — medir com o perf_ab antes e depois.

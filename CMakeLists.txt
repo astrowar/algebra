@@ -67,6 +67,23 @@ endif()
 #both are toolchain decisions, not this project's.
 option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" OFF)
 
+# Whole-program optimization: compile every TU with the toolchain's IPO flag
+# (/GL on MSVC, -flto on GNU/Clang) so the link step sees call graphs across
+# file-scope barriers inside the single static archive (num_key helpers,
+# monomial comparators, safe_* arithmetic...). Must be set before any target
+# exists -- CMake snapshots this variable per target at creation time.
+# Measured 2026-12-09 with tools/perf_ab.py (interleaved pairs, output-hash
+# behavior gate PASS on both): MSVC /GL+/LTCG = 4.3% FASTER on algebra_tests;
+# MinGW -flto = 4.3% SLOWER (and that is a 4/4-pair sweep, not noise). Hence
+# the toolchain-dependent result keeps the default OFF -- enabling it is a
+# deliberate MSVC-side choice: -DALGEBRA_LTO=ON.
+option(ALGEBRA_LTO "Whole-program optimization (/GL+/LTCG on MSVC, -flto on GNU/Clang; measured +4.3% on MSVC, -4.3% on MinGW)" OFF)
+if (ALGEBRA_LTO AND NOT ALGEBRA_EMBEDDED)
+    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+elseif (ALGEBRA_LTO AND ALGEBRA_EMBEDDED)
+    message(WARNING "ALGEBRA_LTO ignored for embedded builds: size policy wins over cross-TU inlining")
+endif()
+
 #Module gating(ESP32 size) : integration is ~25 % of the library's text and a
 #perfect leaf — no other module calls integrate() and no other public header
 #includes it.OFF drops the module's sources, the public declaration (via
