@@ -85,10 +85,18 @@ also tried as `g` itself, so e.g. `3x²/(1+x³) → log(1+x³)` needs no shape p
 ### 1.4 Where the code lives
 
 - `src/integration_engine/engine.cpp` — `anti_in_u`, `u_subst`, the strategy
-  table (`u_subst` sits **before** `by_parts`: an exact `g'·f(g)` product is the
+  hub (`u_subst` sits **before** `by_parts`: an exact `g'·f(g)` product is the
   chain-rule reversal handled directly; `by_parts` would only fail on it).
+  The hub is a tiered ladder, simplest → most complex (identities/linearity →
+  direct kernels → grouped u-sub via `product_pairs` + reversed-quotient
+  recognisers → by-parts → shape rules → registry rows → reductions → trig →
+  partial-fraction bridge → identity retry); every recursion re-enters the same
+  hub, so no deeper technique outranks a shallower one inside residuals. Full
+  map: `GENERAL_FORMULAS_INTEGRATION.md`.
 - `include/algebra/integration_engine/engine.hpp` — public API + design note.
-- `tests/integration_engine_tests.cpp` — acceptance tests.
+- `tests/integration_engine_tests.cpp` — acceptance tests (IE-01…99, GF);
+  `tests/hyperbolic_inverse_trig_tests.cpp` — the family-parity matrix
+  (HB/HR/HX/RG/IP/ID).
 
 ---
 

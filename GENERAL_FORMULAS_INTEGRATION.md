@@ -121,3 +121,9 @@ exhaustion reports ResourceLimit, never a non-elementary claim.
 - `atan_general_rule` demands EXACT rational p, q (perfect squares up to 10¹²);
   an irrational scale declines rather than smuggling a Real coefficient into an
   exact pipeline.
+- Affine inner hyperbolics (`sinh(3x)`, `cosh(3x)`) have no row yet — the affine
+  kernels cover exp and trig only; pinned as refusals by HB-03/HB-04.
+- `acot` has a derivative row but no integration row; pinned as refusal IP-06.
+- Candidate recognisers (#11/#12) demand decisive evidence (structural,
+  algebraic zero-difference, or engine `Equal`) — a match the equality engine
+  can only answer Unknown for stays a refusal, by design (§2).

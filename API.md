@@ -57,6 +57,7 @@ context / options / result / evidence / verification types.
 | `<algebra/simplify_low.hpp>` | `simplify_low` — the cheap structural pass: signs moved out, factors and powers merged, like terms joined; no cancellation, no function rewrites |
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
 | `<algebra/product_pairs.hpp>` | `product_pairs`, `only_product_pair`, `ProductPair`, `kMaxPairs` — structural decompositions f = g·h (fraction-aware, redundancy-filtered); see `PRODUCT_PAIR_DECOMPOSITION.md` |
+| `<algebra/funclib/funclib.hpp>` | `lookup`, `kind_of`, `name_of`, `known`, `Entry{anti_composed, integrate_self}`, `Kind` — the function registry (canonical path; there is no root forwarding header): one row per known function name, carrying its chain-reversal and direct-integration rule hooks |
 | `<algebra/solve.hpp>` | `solve`, `verify_root`, `SolveResult` |
 | `<algebra/derivative.hpp>` | `derivative` |
 | `<algebra/condition.hpp>` | `Condition` (comparison atoms + `And`/`Or`/`Not`, `True`/`False`), `UCond`, `to_nnf`, `evaluate_condition` |
@@ -1873,6 +1874,38 @@ struct IntegrationResult {
   distinct from `DerivativeChecked` (the candidate's derivative was proved equal to the
   integrand through the equality engine). An `Unknown` from that engine **never refutes** a
   `RuleChecked` result; `Unverified` means no independent route confirmed it.
+
+### Engine v2 (`<algebra/integration_engine/engine.hpp>`, namespace `algebra::engine`)
+
+The strategy hub: a callback table folded by first-match, ordered simplest → most complex
+(identities/linearity → direct chain-reversal kernels → grouped u-sub + exact-differential
+recognisers → by-parts → shape rules → registry rows → reductions → trig → partial-fraction
+bridge → identity retry). Symbol level:
+
+```cpp
+enum class Status : unsigned char {
+    Success,        // an antiderivative was produced
+    Unevaluated,    // no strategy applied; the integrand is preserved
+    Unsupported,    // a subexpression is outside the supported fragment
+    ResourceLimit,  // the firing budget was exhausted (NOT a non-elementary claim)
+};
+
+struct Result {
+    Status status = Status::Unevaluated;
+    UExpr  antiderivative;    // owned; null unless Success
+    bool   verified = false;  // dF/dx checked against the integrand (§14)
+    int    firings = 0;       // strategy callbacks invoked (budget accounting)
+};
+
+[[nodiscard]] auto integrate(const Expr& integrand, std::string_view variable,
+                             int budget = 256) -> Result;
+```
+
+The four axes stay separate so a failed run can't be read as a proof: `ResourceLimit`
+is budget exhaustion, never a "non-elementary" claim; `verified` reports whether the
+derivative oracle confirmed the primitive (Unknown from that engine never refutes).
+The shared firing budget bounds every tier including nested recursion. Formula coverage,
+tier ladder, recogniser mechanics and honest limits: `GENERAL_FORMULAS_INTEGRATION.md`.
 - **Coverage** — how much of the original domain the primitive covers; a condition (e.g.
   `x ≠ 0`) marks `ConditionalRegion` rather than a false `OriginalDomainCovered`.
 

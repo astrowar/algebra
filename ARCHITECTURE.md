@@ -152,7 +152,7 @@ Two rules the set encodes:
 - One `ResourceUsage` (equality) and one `RewriteUsage` (rewrite); one `Parser`
   in `algebra::detail::parser`, which the condition parser derives from.
   Duplicate names in one namespace used to make "include two headers" a
-  compile error — the API gate (`algebra_api_gate`, 83 generated TUs) is what
+  compile error — the API gate (`algebra_api_gate`, 87 generated TUs) is what
   keeps that from coming back.
 
 ### Value contracts
@@ -620,11 +620,12 @@ Four additions to the pipeline, each keeping the verdict logic untouched:
 
 ## Test architecture
 
-49 `.cpp` files under `tests/`, wired into two binaries (`algebra_tests`,
+63 `.cpp` files under `tests/`, wired into two binaries (`algebra_tests`,
 `algebra_equality_tests`), plus generated API-gate TUs and two shell/toolchain
 gates. Convention: one file per concern, each exposing a `run_*()` invoked by the
 driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP, S-xx, AC/FA/TR,
-ROB/VP/AP/DEF) so failures map back to the design docs at the repo root.
+ROB/VP/AP/DEF, plus the integration families IE/GF and the decomposition/family
+matrix PP/HB/HR/HX/RG/IP/ID) so failures map back to the design docs at the repo root.
 
 ```
 tests/
@@ -645,6 +646,9 @@ tests/
 ├── expression_robustness_tests.cpp          ROB-01..08  ceilings, refusals, depth
 ├── expression_value_preservation_tests.cpp  VP + AP     property gate (numeric oracle)
 ├── expression_defensive_tests.cpp           DEF-01..08  the classes the audit violated
+├── integration_engine_tests.cpp             IE-01..99 + GF (technique hub, §2.02 formulas)
+├── product_pairs_tests.cpp                  PP-01..07   structural f = g·h decomposition
+├── hyperbolic_inverse_trig_tests.cpp        HB/HR/HX/RG/IP/ID  family-parity matrix
 ├── api_isolation.allow.txt                  documented parent-first headers for gate B
 └── check_ownership.sh                       grep gate for the R2 ownership pattern
 ```
@@ -652,7 +656,7 @@ tests/
 The gates that are not test binaries:
 
 - **`algebra_api_gate`** (CMake): one TU including every public header, plus one
-  isolation TU per top-level public header (83 generated TUs; 5 parent-first
+  isolation TU per top-level public header (87 generated TUs; 5 parent-first
   headers allowlisted with a reason). Catches ODR/name collisions (R1, R7, R15)
   and headers that are not self-contained.
 - **`tests/check_ownership.sh`**: rejects `std::move(*p.release())`, raw
@@ -666,4 +670,4 @@ The gates that are not test binaries:
 
 Regression baselines used during refactors: the expression suite output is a
 stable byte-diffed block (its length moves when a section is added) — currently
-505 `  ok:` lines — and the equality suite prints exactly 380.
+1784 `  ok:` lines — and the equality suite prints exactly 391.
