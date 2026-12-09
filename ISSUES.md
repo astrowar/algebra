@@ -1144,3 +1144,42 @@ linear free-list scan across a 134 MB cache-scattered arena at real workload sca
 Default therefore stays **OFF**; embedded builds still enable it explicitly for
 bounded RAM + strict mode. The structural answer (interned symbol ids, contiguous
 monomial vectors — see PROFILING.md) may change the calculus later.
+
+## 2026-12-09 — Polynomial GCD: coefficient swell refuses dense inputs from degree ~3
+
+**Tooling:** `tools/gcd_bench.cpp` (target `algebra_gcd_bench`) — the mandatory
+regression table from the polynomial-GCD guide (§13, currently 9/9 PASS against
+the library) plus a known-answer performance grid: degrees 10–200 × coefficient
+magnitude (small ±9 / medium ~1e9 products) × common-factor structure, built as
+A=G·U, B=G·V with fixed seed 20261209, verifying both divisibility and the exact
+expected monic gcd. Comparison canonicalizes `{"x",0}` vs `{}` keys (same
+polynomial, different storage). Refusals are labelled even when the degraded
+value coincidentally equals the true answer (coprime pairs → 1 == 1).
+
+**Finding (guide §3 diagnosis).** EVERY grid cell ends in a `GcdStatus::Overflow`
+refusal — including degree-10 coprime pairs with |c|≤9. Temporary stderr traces
+at each refusal site (removed afterwards; library source untouched by this entry)
+pinpointed guarded `safe_mul` failures inside `fr_mul`/`fr_div` during the
+classical field-Euclid loop, with operands like `3147222933429026816 × 34688`
+and `966031481250000 / 1331000`. Mechanism: Euclid over Frac(ℚ)[x] with NO
+intermediate content normalization suffers textbook exponential coefficient
+growth within a handful of steps; the int64 guard trips and the checked API
+honestly refuses — degrading to the neutral 1.
+
+**Impact.** Every caller of `gcd_multivariate*` (cancel, factor, factor_terms,
+product_pairs, apart, solve solvers, integration-engine verification) silently
+receives gcd=1 on dense inputs of degree ≥3 whose remainder sequence swells.
+The result stays SOUND (never a non-divisor) but useless — cancellation stops
+cancelling. The 1891-check suite stays green because its gcd cases are
+structured/low-degree, where swell never engages. Baseline timings live in
+build-gcc/tmp/gcd_baseline.txt (refusals are fast-fail: 0.1–2.7 ms).
+
+**Fix path (guide §14 order).** Step 1 (profile + baseline) done here. Next:
+finite-field arithmetic + §8 modular coprimality fast path (certifies COPRIME
+instantly for most refused cells — a proof, not a heuristic); §6 primitive PRS
+(integer contents, prem) as the reliable exact kernel for the univariate-in-x
+branch, replacing plain field Euclid; §7 subresultant recurrence after that;
+§9 CRT modular GCD with degree certification for large shared factors; §12
+dispatcher keyed on degree/bit-length/density instead of size alone. The current
+Euclid stays as the small-input oracle. Every stage measured with perf_ab.py +
+gcd_bench before/after.

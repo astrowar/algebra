@@ -570,3 +570,11 @@ if (WIN32 AND NOT ALGEBRA_EMBEDDED AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"
         endforeach()
     endif()
 endif()
+
+# Diagnosis bench for the polynomial GCD guide (§13): regression table + known-answer
+# performance grid over the univariate-over-Q path. Not part of the test gate; run it
+# manually or through tools/perf_ab.py when comparing GCD changes.
+add_executable(algebra_gcd_bench tools/gcd_bench.cpp)
+target_include_directories(algebra_gcd_bench PRIVATE include)
+target_compile_options(algebra_gcd_bench PRIVATE ${ALGEBRA_WARNINGS})
+target_link_libraries(algebra_gcd_bench PRIVATE algebra)
