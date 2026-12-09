@@ -42,6 +42,8 @@ auto solve(const Expr& e, Context& ctx) -> UExpr;
 
 auto num1() -> NumValue { return NumValue{std::int64_t{1}}; }
 auto num0() -> NumValue { return NumValue{std::int64_t{0}}; }
+auto num2() -> NumValue { return NumValue{std::int64_t{2}}; }
+auto num3() -> NumValue { return NumValue{std::int64_t{3}}; }
 
 // The slope `a` of an affine inner function g = a·var + b, or nullopt when g is
 // not affine in var (x^2, sin(x), a product of two variables, …). Written once
@@ -296,6 +298,17 @@ auto linearity_scale(const Expr& e, Context& ctx) -> UExpr {
     return Expr::mul(Expr::number(num_leaf->num()), std::move(F));
 }
 
+// ∫ f/c dx = (∫ f dx)/c — the quotient twin of linearity_scale. Together folds
+// by-parts residuals into the Div(var, number) shape (x/2), which no other rule
+// matches; without this the recursion stalls one node short of closing.
+auto scale_div(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs) return nullptr;
+    if (e.rhs->op != Expr::Op::Number) return nullptr;
+    auto F = solve(*e.lhs, ctx);
+    if (!F) return nullptr;
+    return Expr::div(std::move(F), UExpr(e.rhs->clone()));
+}
+
 // ── affine-substitution strategies (inner == a·x + b, a ≠ 0) ──────────────────
 // ∫ f(a·x+b) dx = F(a·x+b)/a — the chain-rule reversal, shared decomposition.
 
@@ -468,6 +481,97 @@ auto trig_sin_cos(const Expr& e, Context& ctx) -> UExpr {
     return Expr::div(std::move(sq), Expr::number(NumValue{std::int64_t{2}}));
 }
 
+// ── reduction formulas (§10): families reducing to themselves at n−1 ─────────
+
+// Is `e` the square of var? (the x² inside the 1+x² shapes)
+auto is_var_square(const Expr& e, std::string_view var) -> bool {
+    return e.op == Expr::Op::Pow && e.lhs && e.lhs->op == Expr::Op::Variable
+        && std::string_view(e.lhs->name()) == var && e.rhs
+        && e.rhs->op == Expr::Op::Number && e.rhs->num() == num2();
+}
+
+// ∫ dx/(1+x²)^n for integer n ≥ 2, via the recursion of §10.2:
+//   I_n = x/(2(n−1)·(1+x²)^{n−1}) + (2n−3)/(2n−2)·I_{n−1}
+// The base arrives intact: n = 2 recurses on the PLAIN 1/(1+x²), which is
+// atan_rule's input — the recursion bottoms out there honestly, never looping.
+auto recip_sq_reduction(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs) return nullptr;
+    if (!(e.lhs->op == Expr::Op::Number && e.lhs->num() == num1())) return nullptr;
+    if (e.rhs->op != Expr::Op::Pow || !e.rhs->lhs || !e.rhs->rhs) return nullptr;
+    auto ni = e.rhs->rhs->num().as_int();
+    if (!ni || *ni < 2) return nullptr;                     // n ≥ 2 (n=1 is atan_rule)
+    const int n = static_cast<int>(*ni);
+    const Expr& base = *e.rhs->lhs;                         // must be 1 + x² (both orders)
+    if (base.op != Expr::Op::Add || !base.lhs || !base.rhs) return nullptr;
+    auto is_one = [](const Expr& p) { return p.op == Expr::Op::Number && p.num() == num1(); };
+    if (!((is_var_square(*base.lhs, ctx.var) && is_one(*base.rhs))
+          || (is_one(*base.lhs) && is_var_square(*base.rhs, ctx.var))))
+        return nullptr;
+
+    const NumValue n1_expr = num1();
+    // I_{n−1}: n = 2 recurses on plain 1/(1+x²); higher n on the (n−1)-power.
+    UExpr sub_den = (n == 2)
+        ? UExpr(base.clone())
+        : Expr::pow(base.clone(), Expr::number(num2() * (e.rhs->rhs->num() - n1_expr) / num2()));
+    auto sub_integrand = Expr::div(Expr::number(num1()), std::move(sub_den));
+    auto inner = solve(*sub_integrand, ctx);
+    if (!inner) return nullptr;
+    // x / (2(n−1)·(1+x²)^{n−1})
+    const NumValue two_n_m1 = num2() * (e.rhs->rhs->num() - n1_expr);
+    UExpr denpow = (n == 2)
+        ? UExpr(base.clone())
+        : Expr::pow(base.clone(), Expr::number(two_n_m1 / num2()));
+    auto t1 = Expr::div(Expr::variable(ctx.var),
+                        Expr::mul(Expr::number(two_n_m1), std::move(denpow)));
+    // (2n−3)/(2n−2) · I_{n−1}
+    const NumValue two_n = num2() * e.rhs->rhs->num();
+    auto coef = Expr::number((two_n - num3()) / (two_n - num2()));
+    return Expr::add(std::move(t1), Expr::mul(std::move(coef), std::move(inner)));
+}
+
+// ── trigonometric power reduction (§2.3) ─────────────────────────────────────
+//   I_n = ∫ sin^n = −sin^{n−1}(x)·cos(x)/n + (n−1)/n·I_{n−2}
+//   J_n = ∫ cos^n =  cos^{n−1}(x)·sin(x)/n + (n−1)/n·J_{n−2}
+// Bottoms out honestly: I_0/J_0 recurse on the number 1 (const_rule), I_1/J_1
+// on the bare application (direct rules). n = 2 works here too and agrees with
+// the half-angle identities below.
+auto trig_pow_reduce(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Pow || !e.lhs || !e.rhs) return nullptr;
+    if (e.rhs->op != Expr::Op::Number) return nullptr;
+    auto ni = e.rhs->num().as_int();
+    if (!ni || *ni < 2) return nullptr;                     // n ≥ 2
+    const bool is_sin = is_app_kind(*e.lhs, fl::Kind::Sin, ctx.var);
+    if (!is_sin && !is_app_kind(*e.lhs, fl::Kind::Cos, ctx.var)) return nullptr;
+
+    const NumValue n = e.rhs->num();
+    const NumValue nm1 = n - num1();
+    auto x = Expr::variable(ctx.var);
+    auto app_x = [&](fl::Kind k) { return app1(fl::name_of(k), *x); };
+    // sin^{n−1}(x) · (the other function)
+    auto high = [&](fl::Kind k) {
+        return Expr::mul(Expr::pow(app_x(k), Expr::number(nm1)), app_x(is_sin ? fl::Kind::Cos
+                                                                              : fl::Kind::Sin));
+    };
+    // I_n = −sin^{n−1}·cos/n + (n−1)/n·I_{n−2} ; J_n = +cos^{n−1}·sin/n + …
+    // The MINUS applies to the WHOLE sum for sin, not to its first term only.
+    auto t1 = Expr::div(high(is_sin ? fl::Kind::Sin : fl::Kind::Cos), Expr::number(n));
+    if (is_sin) t1 = Expr::neg(std::move(t1));
+    // I_{n−2}, emitted so the base cases HIT existing rules instead of needing
+    // new ones: n = 2 recurses on the number 1 (const_rule), n = 3 on the BARE
+    // application (direct rules — a Pow(f,1) node would match nothing), and only
+    // higher powers get a Pow node (n−2 ≥ 2 reaches half-angle/reduction).
+    const auto kind = is_sin ? fl::Kind::Sin : fl::Kind::Cos;
+    UExpr sub;
+    if (nm1 == num1())                    sub = UExpr(Expr::number(num1()));
+    else if (nm1 - num1() == num1())      sub = app_x(kind);
+    else                                 sub = Expr::pow(app_x(kind), Expr::number(nm1 - num1()));
+    auto inner = solve(*sub, ctx);
+    if (!inner) return nullptr;
+    auto scaled = Expr::mul(Expr::number(nm1 / n), std::move(inner));
+    // t1 carries the sign for sin; both families then simply ADD the scaled tail.
+    return Expr::add(std::move(t1), std::move(scaled));
+}
+
 // ── integration by parts (§3) ───────────────────────────────────────────────
 
 // Is `e` a polynomial in var (built from var, numbers, +, -, *, and non-negative
@@ -504,12 +608,24 @@ auto is_polynomial(const Expr& e, std::string_view var) -> bool {
 // through solve(), bounded by the budget; a failure anywhere declines honestly.
 auto by_parts(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Mul || !e.lhs || !e.rhs) return nullptr;
-    const Expr *u = nullptr, *vp = nullptr;
     const bool lp = is_polynomial(*e.lhs, ctx.var);
     const bool rp = is_polynomial(*e.rhs, ctx.var);
-    if (lp && !rp)      { u = e.lhs.get(); vp = e.rhs.get(); }
-    else if (rp && !lp) { u = e.rhs.get(); vp = e.lhs.get(); }
-    else return nullptr;
+    if (lp == rp) return nullptr;                        // both or neither: decline
+    const Expr* poly = lp ? e.lhs.get() : e.rhs.get();
+    const Expr* tran = lp ? e.rhs.get() : e.lhs.get();
+    // LIATE (doc §3.2) decides WHICH factor is u. Log and inverse-trig outrank
+    // the algebraic factor: their derivative rationalises (log' = 1/x,
+    // atan' = 1/(1+x²)), so the residual simplifies AND — decisively — the
+    // polynomial keeps growing as v instead of vanishing as u'. Keeping the
+    // polynomial as u when u' degenerates to a constant maps I onto an expression
+    // containing I itself (∫x·log recursed forever until the budget caught it).
+    // sin/cos/exp keep poly-as-u: their derivatives do not simplify, and
+    // LIATE ranks them BELOW the algebraic factor anyway.
+    auto k = fl::kind_of(tran->op == Expr::Op::Apply ? tran->name() : std::string_view{});
+    const bool swap = (k == fl::Kind::Log || k == fl::Kind::Atan
+                       || k == fl::Kind::Asin || k == fl::Kind::Acos);
+    const Expr* u  = swap ? tran : poly;
+    const Expr* vp = swap ? poly : tran;
 
     auto v = solve(*vp, ctx);                       // v = ∫ v'
     if (!v) return nullptr;
@@ -517,7 +633,16 @@ auto by_parts(const Expr& e, Context& ctx) -> UExpr {
     if (!up) return nullptr;
 
     auto prod = Expr::mul(std::move(up), v->clone());   // u' · v
-    auto residual = solve(*prod, ctx);                  // ∫ u'·v
+    // Normalise the residual BEFORE re-integrating: after a LIATE swap the
+    // product is (x²/2)·(1/x) — unsimplified, no strategy matches it; folded,
+    // it is x/2 and the power rule closes the recursion. Same discipline the
+    // textbook reduction assumes ("then integrate the simpler integral").
+    // `together` first: it is the pass that folds (x²/2)·(1/x) into x/2;
+    // simplify/full_simplify leave that shape alone. Together passes through
+    // non-rational expressions unchanged, so transcendental residuals are safe.
+    auto prod_n = simplify(together(std::move(prod)));
+    if (!prod_n) return nullptr;
+    auto residual = solve(*prod_n, ctx);                // ∫ u'·v
     if (!residual) return nullptr;
 
     auto u_v = Expr::mul(UExpr(u->clone()), std::move(v));   // u · v
@@ -672,6 +797,14 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
         cands.push_back({log_ent, den.rhs.get(), den.lhs.get(), false, {}});
         cands.push_back({log_ent, den.lhs.get(), den.rhs.get(), false, {}});
     }
+    // Generic reciprocal root: den = sqrt(g) for ANY g — integral C·g'/√g is
+    // 2C·√g (the power rule at r = 1/2). Tried LAST: the structured asin/asinh
+    // shapes above are the more specific answers and keep precedence.
+    if (den.op == Expr::Op::Apply && fl::kind_of(den.name()) == fl::Kind::Sqrt
+        && den.args().size() == 1 && den.args()[0]) {
+        cands.push_back({nullptr, den.args()[0].get(), nullptr, true,
+                         NumValue{std::int64_t{1}} / num2()});
+    }
     // Power denominator g^r: the power rule applies to the exponent.
     if (den.op == Expr::Op::Pow && den.lhs && den.rhs) {
         if (auto r_opt = exponent_num(*den.rhs); r_opt && r_opt->ok()) {
@@ -721,6 +854,7 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         &neg_rule,
         &linearity_sum,
         &linearity_scale,
+        &scale_div,
         // u_subst before by_parts: a product that is exactly g'(x)·f(g(x)) is the
         // chain-rule reversal, handled directly here; by_parts would only fail on
         // it (the transcendental factor alone is not integrable) and waste firings.
@@ -743,8 +877,10 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         &affine_pow,
         &atan_rule,
         &asin_rule,
+        &recip_sq_reduction,
         &trig_sq,
         &trig_prod,
+        &trig_pow_reduce,
         &trig_half_angle,
         &trig_sin_cos,
     };

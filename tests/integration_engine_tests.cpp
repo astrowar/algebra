@@ -223,6 +223,26 @@ auto run_integration_engine() -> void {
              "2*x*exp(x^2)*exp(exp(x^2))");
     check_ok("IE-86 nested exp power 4x*e^(2x^2+1)*(e^(2x^2+1)+3)^8",
              "4*x*exp(2*x^2+1)*(exp(2*x^2+1)+3)^8");
+
+    // ── reductions & LIATE by-parts (§2.3, §3.2, §10.2 of Integration_v2.md) ──
+    // LIATE swap: log/atan outrank the algebraic factor as u — without it the
+    // by-parts on x·log recursed onto itself until the budget caught it.
+    check_ok("IE-87 by-parts LIATE log(x)*x", "log(x)*x");
+    check_ok("IE-88 by-parts LIATE x^2*log(x) (doc REC03)", "x^2*log(x)");
+    // Recursive by-parts inside the DEFAULT budget (regression guard: it needed
+    // ~65 firings when the default was 64, aborting textbook cases).
+    check_ok("IE-89 recursive by-parts within default budget x^3*cos(x)", "x^3*cos(x)");
+    // Honest refusal: x·atan swaps cleanly but its residual needs polynomial
+    // long division (x²/(2(1+x²))), which the engine does not do yet.
+    check_refuse("IE-90 by-parts gap: x*atan(x) needs poly division", "x*atan(x)");
+    // Reduction formula 1/(1+x²)^n (§10.2), bottoming out on atan_rule.
+    check_ok("IE-91 reduction 1/(x^2+1)^2", "1/(x^2+1)^2");
+    check_ok("IE-92 reduction 1/(x^2+1)^3", "1/(x^2+1)^3");
+    // Trig power reduction (§2.3): sin^n / cos^n integer n ≥ 2.
+    check_ok("IE-93 trig reduction sin(x)^4", "sin(x)^4");
+    check_ok("IE-94 trig reduction cos(x)^5", "cos(x)^5");
+    // Generic reciprocal root C·g'/√g = 2C·√g (SEARCH05 shape).
+    check_ok("IE-95 quotient sqrt-denom x/sqrt(1-x^2)", "x/sqrt(1-x^2)");
 }
 
 }  // namespace expr_tests

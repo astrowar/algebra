@@ -42,7 +42,12 @@ struct Result {
 // ── Shared engine state (§12 safeguards) ──────────────────────────────────────
 struct Context {
     std::string_view var;     // the integration variable
-    int  budget = 64;         // remaining strategy firings (bounds the search)
+    int  budget = 256;        // remaining strategy firings (bounds the search). Measured: a
+                              // recursive by-parts like ∫x³cos(x) needs ~100+ (each rejected
+                              // strategy still pays one), so 64 aborted textbook cases with
+                              // ResourceLimit — an honest-but-wrong refusal. Callers may still
+                              // pass a smaller budget explicitly (IE-17 does); the ceiling only
+                              // bounds runaway searches (§12), it is not a correctness knob.
     bool ran_out = false;     // set when the budget hit zero during the run
 };
 
@@ -57,6 +62,6 @@ using Strategy = UExpr (*)(const Expr& integrand, Context& ctx);
 // over the strategy table, verifies by differentiation (§14), returns a Result.
 // `budget` bounds the strategy firings (combinatorial-explosion safeguard).
 [[nodiscard]] auto integrate(const Expr& integrand, std::string_view variable,
-                             int budget = 64) -> Result;
+                             int budget = 256) -> Result;
 
 } // namespace algebra::engine

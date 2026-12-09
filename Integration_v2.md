@@ -1707,3 +1707,22 @@ A strong architecture combines:
 8. Branch-aware symbolic verification.
 
 **The central principle is to treat integration as a structured algorithmic search over mathematically valid transformations, rather than as an unrestricted sequence of symbolic rewriting rules.**
+---
+
+## Implementation status — 2026-12-08 (engine v2 em `src/integration_engine/engine.cpp`)
+
+Progresso medido com a tabela de benchmark deste documento (§15), validação por
+oráculo de derivação (§14): **16/20 ok** (era 9). Testes de aceitação IE-01…IE-95.
+
+| Capacidade | Status |
+|---|---|
+| Regras diretas + afins (§Phase 1) | ✅ |
+| Linearity / recursão / by-parts com LIATE (§3.2) | ✅ — log/inverse-trig agora são o `u`; antes, u=poly com u' degenerante recursava sobre si mesmo até o budget |
+| Budget padrão | 256 (medições: by-parts recursivo precisa ~65+; 64 abortava casos textbook com ResourceLimit) |
+| Redução trigonométrica sinⁿ/cosⁿ (§2.3, REC02/REC05) | ✅ base cases casam regras existentes (n−2 = 1 emite aplicação nua, não Pow(·,1)) |
+| Redução 1/(1+x²)ⁿ (§10.2, HER01/HER04) | ✅ casa em atan_rule na base |
+| Resíduos normalizados (`together` + simplify antes de recursar) | ✅ — `(x²/2)·(1/x)` → `x/2` |
+| ∫ f/c como Div(var,número) (`scale_div`) | ✅ — forma que o together produz |
+| Quocientes + famílias log/atan/asin/asinh (§U_SUBSTITUTION Phase 1+) | ✅ ver U_SUBSTITUTION.md |
+| Recusas honestas restantes | CHEB03/04/05 (reconhecimento Chebyshev exige rewrite de substituição + re-integração); SEARCH04 `x·atan(x)` (resíduo pede divisão polinomial de x²/(1+x²)) |
+| Ranking de candidatos (§9) | ⏸ ainda first-success deliberado; geração de candidatos já produz o bom u nos casos conhecidos |
