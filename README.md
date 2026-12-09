@@ -767,6 +767,16 @@ configuration — the older `assert()`-based checks were compiled out of Release
 - Factor and partial-fraction decomposition are shipped: `factor`, `factor_terms`,
   `collect`, `together`, `apart`, `cancel_checked`, `horner_form`, `coefficient`
   (`API.md` § Manipulation, `FORMULA_MANIPULATION_TEST_MATRIX.csv`).
+- A decomposição em pares de produto está disponível: `product_pairs(f)` enumera todas as
+  formas estruturais f = g·h que a própria expressão sugere — frações incluídas (o denominador
+  fica sob a barra, nunca vira wrap recíproco `g·(1/h)`, e lado-unitário ou reciprocó puro são
+  descartados como redundantes), potências atravessando a linha da fração (`x²/y → x·(x/y)`)
+  e extração de monômio comum (`x³+x → x·(x²+1)`). Quando há exatamente uma decomposição,
+  `only_product_pair` devolve o par direto como resposta. Sobre ela assenta o check rápido de
+  padrão f(x)·f′(x): derivar um lado de cada par e comparar com o outro pelo oráculo de igualdade
+  — `sin(x)*cos(x)` casa (f = sin), enquanto `sec(x)*tan(x)` e `2*x*cos(x²)` corretamente **não**
+  casam (são as fórmulas #4 e u-subst, padrões distintos mantidos distintos). Modelo, política de
+  redundância, tabela medida e limitações: `PRODUCT_PAIR_DECOMPOSITION.md`.
 - A `Neg` é o fator `-1` para **todos** os leitores de um termo — coeficiente, forma,
   combinação de produtos, o `strip_var` de `collect`. Se um leitor conta o sinal e o outro o
   deixa dentro do termo, o sinal é aplicado duas vezes, e isso não é um formato feio: é um

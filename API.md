@@ -56,6 +56,7 @@ context / options / result / evidence / verification types.
 | `<algebra/canonicalize.hpp>` | `canonicalize` |
 | `<algebra/simplify_low.hpp>` | `simplify_low` — the cheap structural pass: signs moved out, factors and powers merged, like terms joined; no cancellation, no function rewrites |
 | `<algebra/matching.hpp>` | `match`, `matches`, `structurally_equal`, `MatchResult` |
+| `<algebra/product_pairs.hpp>` | `product_pairs`, `only_product_pair`, `ProductPair`, `kMaxPairs` — structural decompositions f = g·h (fraction-aware, redundancy-filtered); see `PRODUCT_PAIR_DECOMPOSITION.md` |
 | `<algebra/solve.hpp>` | `solve`, `verify_root`, `SolveResult` |
 | `<algebra/derivative.hpp>` | `derivative` |
 | `<algebra/condition.hpp>` | `Condition` (comparison atoms + `And`/`Or`/`Not`, `True`/`False`), `UCond`, `to_nnf`, `evaluate_condition` |
@@ -621,6 +622,36 @@ back unchanged (`changed = false`). That "unchanged" is now reported honestly th
 `changed == false` genuinely means the fraction is coprime/reduced; **false** means a step
 refused and nothing was proved. (Before this field, an unchanged fraction could not tell
 the two apart; see `GcdStatus` / `polynomial_gcd_checked` below.)
+
+### Product-pair decomposition (`product_pairs`, `only_product_pair`)
+
+```cpp
+struct ProductPair { UExpr g; UExpr h; bool verified = false; };
+
+[[nodiscard]] auto product_pairs(const Expr& f) -> std::vector<ProductPair>;
+[[nodiscard]] auto only_product_pair(const Expr& f) -> std::optional<ProductPair>;
+```
+
+Enumerates the decompositions `f = g*h` suggested by the expression's own structure: a bag of
+distinct factors with integer multiplicities and **fraction-line positions** (`Div(n,d)` places
+`d`'s factors below the bar; negative powers flip position), split into two non-empty sides.
+Each side is rebuilt as a fraction — `x/(x²+1)`, never the redundant wrap `x·(1/(x²+1))` — so
+powers split across the bar (`x²/y → x · x/y`). Passes: structural bag, then `factor(f)`, then
+`factor_terms` per free variable (`x³+x → x·(x²+1)`); dedup by unordered printed keys,
+capped at `kMaxPairs`, empty list above `kMaxTransformDepth`.
+
+Redundancy policy: pairs with a unit side or a bare-reciprocal side are never reported (`1*f`
+asserts nothing; `h·(1/k)` restates f). An irreducible fraction or an atomic factor yields an
+empty list. `verified` means `together(simplify(g*h))` matches `together(simplify(f))` in
+printed form — normalisation comparison, not a certificate. When exactly one pair survives,
+`only_product_pair` returns it directly; zero and ≥2 are both `nullopt` (emptiness and
+ambiguity are facts, not errors).
+
+The intended use beyond display is pattern recognition on top of the enumeration — e.g. the
+f·f′ check (`sin(x)*cos(x)` and `(x²+1)*2*x` match with their f recovered; `sec(x)*tan(x)`
+and `2*x*cos(x²)` correctly do **not**: they are formula #4 and u-sub shapes respectively).
+Full recipe, measured table and limitations: `PRODUCT_PAIR_DECOMPOSITION.md`. CLI:
+`algebra_pairs ["expr" ...]` prints every pair for eyeballing.
 
 ## Canonicalization
 
