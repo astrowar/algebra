@@ -215,6 +215,14 @@ auto run_integration_engine() -> void {
     // The effective numerator is not a constant multiple of g': refused.
     check_refuse("IE-84 product denom refusal: x^2/((x^2+1)*log(x^2+1))",
                  "x^2/((x^2+1)*log(x^2+1))");
+
+    // ── nested composites (§5 step 5): u taken from INSIDE a composite ───────
+    // u = exp(x²): the factor multiset (2x·e^(x²)) equals g' up to factor order,
+    // which same_up_to_factors accepts without any simplification.
+    check_ok("IE-85 nested exp 2x*exp(x^2)*exp(exp(x^2))",
+             "2*x*exp(x^2)*exp(exp(x^2))");
+    check_ok("IE-86 nested exp power 4x*e^(2x^2+1)*(e^(2x^2+1)+3)^8",
+             "4*x*exp(2*x^2+1)*(exp(2*x^2+1)+3)^8");
 }
 
 }  // namespace expr_tests

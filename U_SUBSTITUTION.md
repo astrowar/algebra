@@ -271,8 +271,8 @@ branch cut and singularities.
 
 ```
 baseline:  PASS = 4 / 12    UNEVAL = 8    wrong answers = 0    ResourceLimit = 0
-re-measured (post Phase 1+2, tools/usub_probe.cpp):
-           PASS = 9 / 12    UNEVAL = 3    wrong answers = 0    ResourceLimit = 0
+re-measured (post Phase 1+2+3, tools/usub_probe.cpp):
+           PASS = 12 / 12   UNEVAL = 0    wrong answers = 0    ResourceLimit = 0
 ```
 
 Passing: **U057, U058, U063, U065** at baseline — the engine already prefers the
@@ -288,9 +288,14 @@ Phase 1+2 unlocked five more, all oracle-confirmed:
 | U066 | `6x²/(1+(2x³+1)²)` | `atan(2x³+1)` — Phase 1 shape |
 | U068 | `2z/(z²+1)·(log(z²+1))⁷` | `(log(z²+1))⁸/8` — shared ratio probe |
 
-Refused (3): U059, U060, U067 (nested exponentials) — blocked by §5 step 5,
-**not** by a bad `u` choice: the `g'` check needs the derivative of a nested
-composite to match structurally; it does not yet.
+Step 5 (nested composites) closed the rest — **U059/U060/U067 now pass** with the
+preferred `u` from §8.1 (`exp(x²)`, `exp(2x²+1)+3`, `exp(z²)`). The blocker was
+not candidate generation but ORDER: the chain rule emits `g'` with its factors
+permuted (`e^(x²)·(2x)` vs the integrand's `2x·e^(x²)`), so the structural
+comparison refused what is the same product. Fix: `same_up_to_factors` in
+`engine.cpp` — flatten both sides' `Mul` chains and compare factor multisets
+(exactly the commutative identity; no simplification, deterministic, O(n²) over
+a handful of factors). Acceptance tests IE-85/IE-86.
 
 The ratio probe is now shared (`constant_ratio` in `engine.cpp`): fold both sides
 with `together` (the chain rule emits `g'` unfurled as `1/(x²+1)·(2x)`), compare

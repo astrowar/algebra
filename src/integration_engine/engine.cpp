@@ -92,6 +92,40 @@ auto div_slope(UExpr r, const NumValue& a) -> UExpr {
     return Expr::div(std::move(r), Expr::number(a));
 }
 
+// ── equality up to factor order ───────────────────────────────────────────────
+// The chain rule emits products with their factors in whatever order the
+// differentiation rules fired (2x·e^(x²) vs e^(x²)·(2x)). Comparing the FLATTENED
+// factor multisets accepts exactly the commutative identity — no simplification,
+// no cost model, O(n²) over a handful of factors.
+auto flatten_mul(const Expr& e, std::vector<const Expr*>& out) -> void {
+    if (e.op == Expr::Op::Mul && e.lhs && e.rhs) {
+        flatten_mul(*e.lhs, out);
+        flatten_mul(*e.rhs, out);
+    } else {
+        out.push_back(&e);
+    }
+}
+
+auto same_up_to_factors(const Expr& a, const Expr& b) -> bool {
+    std::vector<const Expr*> fa, fb;
+    flatten_mul(a, fa);
+    flatten_mul(b, fb);
+    if (fa.size() != fb.size()) return false;
+    std::vector<bool> used(fb.size(), false);
+    for (const Expr* x : fa) {
+        bool found = false;
+        for (std::size_t i = 0; i < fb.size(); ++i) {
+            if (!used[i] && structurally_equal(*x, *fb[i])) {
+                used[i] = true;
+                found = true;
+                break;
+            }
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
 // Constant-ratio probe: is `eff` == C·gp for some exact rational C? Returns
 // nullopt when the ratio is not a constant (an honest refusal input). Both sides
 // are folded with `together` first — the chain rule emits g' unfurled
@@ -105,7 +139,8 @@ auto constant_ratio(UExpr eff, UExpr gp, std::string_view var)
     auto eff_t = together(std::move(eff));
     auto gp_t  = together(std::move(gp));
     if (!eff_t || !gp_t) return std::nullopt;
-    if (structurally_equal(*gp_t, *eff_t)) return NumValue{std::int64_t{1}};
+    if (structurally_equal(*gp_t, *eff_t) || same_up_to_factors(*gp_t, *eff_t))
+        return NumValue{std::int64_t{1}};
     UExpr ratio = Expr::div(UExpr(eff_t->clone()), UExpr(gp_t->clone()));
     if (auto q = simplify(UExpr(ratio->clone()));
         q && q->op == Expr::Op::Number && q->num().ok() && q->num().is_exact())
