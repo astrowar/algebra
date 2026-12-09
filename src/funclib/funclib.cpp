@@ -1,0 +1,165 @@
+// ── Function registry — the table (U_SUBSTITUTION.md §6) ──────────────────────
+// Every function name known to the library lives here, once. The rule hooks are
+// plain builders mirroring the integration engine's combinators; each antiderivative
+// they produce is confirmed by the derivative oracle in the test suites (never by
+// printed form). Adding a function = one row (+ a hook when it has a rule).
+#include <algebra/funclib/funclib.hpp>
+
+#include <cstdint>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace algebra::funclib {
+namespace {
+
+auto num1() -> NumValue { return NumValue{std::int64_t{1}}; }
+auto num2() -> NumValue { return NumValue{std::int64_t{2}}; }
+
+// f applied to a node already held by the caller (cloned into the argument).
+auto app1(std::string_view fn, const Expr& arg) -> UExpr {
+    std::vector<UExpr> a;
+    a.push_back(arg.clone());
+    return Expr::apply(fn, std::move(a));
+}
+
+// Same, for an argument node we already own (moved in, not cloned).
+auto app1_own(std::string_view fn, UExpr arg) -> UExpr {
+    std::vector<UExpr> a;
+    a.push_back(std::move(arg));
+    return Expr::apply(fn, std::move(a));
+}
+
+// x² (a fresh square of the given node).
+auto sq(const Expr& x) -> UExpr {
+    return Expr::pow(x.clone(), Expr::number(num2()));
+}
+
+// 1 + x² and √(1−x²), shared by the inverse-trig direct rules.
+auto one_plus_sq(const Expr& x) -> UExpr {
+    return Expr::add(Expr::number(num1()), sq(x));
+}
+auto sqrt_one_minus_sq(const Expr& x) -> UExpr {
+    return app1_own("sqrt", Expr::sub(Expr::number(num1()), sq(x)));
+}
+
+// √(1+x²), for the asinh direct rule.
+auto sqrt_one_plus_sq(const Expr& x) -> UExpr {
+    return app1_own("sqrt", Expr::add(sq(x), Expr::number(num1())));
+}
+
+// ── anti_composed hooks: F(g) for ∫ f(g(x))·g'(x) dx (chain-rule reversal) ───
+
+auto exp_ac(const Expr& g) -> UExpr { return app1("exp", g); }
+auto sin_ac(const Expr& g) -> UExpr { return Expr::neg(app1("cos", g)); }
+auto cos_ac(const Expr& g) -> UExpr { return app1("sin", g); }
+auto sinh_ac(const Expr& g) -> UExpr { return app1("cosh", g); }
+auto cosh_ac(const Expr& g) -> UExpr { return app1("sinh", g); }
+
+auto tanh_ac(const Expr& g) -> UExpr {
+    // log(cosh(g)): move-only arguments are built with push_back.
+    std::vector<UExpr> a;
+    a.push_back(app1("cosh", g));
+    return Expr::apply("log", std::move(a));
+}
+
+// ∫ log(g)·g' = g·log(g) − g   (the substitution u = g on ∫ln(u)du)
+auto log_ac(const Expr& g) -> UExpr {
+    return Expr::sub(Expr::mul(g.clone(), app1("log", g)), g.clone());
+}
+
+// sqrt(g) = g^(1/2):  ∫ g^(1/2)·g' = g^(3/2)/(3/2).
+auto sqrt_ac(const Expr& g) -> UExpr {
+    auto e32 = NumValue{std::int64_t{3}} / NumValue{std::int64_t{2}};
+    return Expr::div(Expr::pow(g.clone(), Expr::number(e32)), Expr::number(e32));
+}
+
+// ── integrate_self hooks: ∫ f(x) dx for inner == x ────────────────────────────
+
+auto exp_is(const Expr& x) -> UExpr { return app1("exp", x); }
+auto sin_is(const Expr& x) -> UExpr { return Expr::neg(app1("cos", x)); }
+auto cos_is(const Expr& x) -> UExpr { return app1("sin", x); }
+auto sinh_is(const Expr& x) -> UExpr { return app1("cosh", x); }
+auto cosh_is(const Expr& x) -> UExpr { return app1("sinh", x); }
+auto tanh_is(const Expr& x) -> UExpr { return tanh_ac(x); }
+
+// ∫ tan(x) = −log(cos(x)) ;  ∫ cot(x) = log(sin(x))
+auto tan_is(const Expr& x) -> UExpr {
+    auto cos_x = app1("cos", x);
+    return Expr::neg(app1_own("log", std::move(cos_x)));
+}
+auto cot_is(const Expr& x) -> UExpr {
+    auto sin_x = app1("sin", x);
+    return app1_own("log", std::move(sin_x));
+}
+
+// ∫ log(x) = x·log(x) − x
+auto log_is(const Expr& x) -> UExpr { return log_ac(x); }
+
+// ∫ atan(x) = x·atan(x) − log(1+x²)/2
+auto atan_is(const Expr& x) -> UExpr {
+    auto log_term = app1_own("log", one_plus_sq(x));
+    auto half = Expr::div(std::move(log_term), Expr::number(num2()));
+    return Expr::sub(Expr::mul(x.clone(), app1("atan", x)), std::move(half));
+}
+
+// ∫ asin(x) = x·asin(x) + √(1−x²) ;  ∫ acos(x) = x·acos(x) − √(1−x²)
+auto asin_is(const Expr& x) -> UExpr {
+    return Expr::add(Expr::mul(x.clone(), app1("asin", x)), sqrt_one_minus_sq(x));
+}
+auto acos_is(const Expr& x) -> UExpr {
+    return Expr::sub(Expr::mul(x.clone(), app1("acos", x)), sqrt_one_minus_sq(x));
+}
+
+// ∫ asinh(x) = x·asinh(x) − √(1+x²)
+auto asinh_is(const Expr& x) -> UExpr {
+    return Expr::sub(Expr::mul(x.clone(), app1("asinh", x)), sqrt_one_plus_sq(x));
+}
+
+} // namespace
+
+// ── the table: one row per known function ────────────────────────────────────
+namespace {
+
+constexpr Entry table[] = {
+    {"exp",   Kind::Exp,   &exp_ac,  &exp_is },
+    {"log",   Kind::Log,   &log_ac,  &log_is },
+    {"sin",   Kind::Sin,   &sin_ac,  &sin_is },
+    {"cos",   Kind::Cos,   &cos_ac,  &cos_is },
+    {"tan",   Kind::Tan,   nullptr,  &tan_is },
+    {"cot",   Kind::Cot,   nullptr,  &cot_is },
+    {"sec",   Kind::Sec,   nullptr,  nullptr },
+    {"csc",   Kind::Csc,   nullptr,  nullptr },
+    {"atan",  Kind::Atan,  nullptr,  &atan_is},
+    {"asin",  Kind::Asin,  nullptr,  &asin_is},
+    {"acos",  Kind::Acos,  nullptr,  &acos_is},
+    {"sinh",  Kind::Sinh,  &sinh_ac, &sinh_is},
+    {"cosh",  Kind::Cosh,  &cosh_ac, &cosh_is},
+    {"tanh",  Kind::Tanh,  &tanh_ac, &tanh_is},
+    {"sqrt",  Kind::Sqrt,  &sqrt_ac, nullptr },
+    {"asinh", Kind::Asinh, nullptr,  &asinh_is},
+};
+
+} // namespace
+
+auto lookup(std::string_view name) -> const Entry* {
+    for (const auto& e : table)
+        if (e.name == name) return &e;
+    return nullptr;
+}
+
+auto kind_of(std::string_view name) -> Kind {
+    if (const auto* e = lookup(name)) return e->kind;
+    return Kind::Unknown;
+}
+
+auto name_of(Kind k) -> std::string_view {
+    if (k == Kind::Unknown) return {};
+    for (const auto& e : table)
+        if (e.kind == k) return e.name;
+    return {};
+}
+
+auto known(std::string_view name) -> bool { return lookup(name) != nullptr; }
+
+} // namespace algebra::funclib

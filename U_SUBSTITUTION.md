@@ -184,33 +184,35 @@ U044, U046, U049–U056.
 
 ---
 
-## 6. Architectural note: avoid hardcoded function names
+## 6. Architectural note: avoid hardcoded function names — **DONE**
 
-Function names (`sin`, `cos`, `tan`, `sqrt`, …) are currently hardcoded as string
-literals in many places, which makes adding or changing a function a scattered,
-error-prone edit. Measured occurrences across `src/`:
+The registry exists: **`algebra/funclib`** (`include/algebra/funclib/funclib.hpp`,
+`src/funclib/funclib.cpp`). One table, one row per known function:
 
 ```
-sin 141   cos 140   sqrt  99   log   83   exp   63   tan   47   abs   41
-cosh  37   sinh  35   asin  25   atan  24   acos  12   tanh  13
-sec    9   csc    9   cot    8
+Entry { name, Kind, anti_composed(g), integrate_self(x) }
 ```
 
-Files with the most literals: the legacy `src/integration/*` modules, then
-`src/integration_engine/engine.cpp` (47), `src/derivative/derivative_detail.cpp`
-(31), `src/simplify/simplify_elementary.cpp` (25), `src/trig/trig_expand.cpp` (24).
+- `anti_composed(g)` — the chain-rule reversal F(g) used by u-substitution;
+- `integrate_self(x)` — the direct rule ∫f(x)dx for inner == x.
 
-**Direction (decision pending):** introduce a central **function registry** —
-one table describing each known function (name → derivative rule, antiderivative
-rule, composition/chain behaviour) — that the engine and derivative modules
-consult, so that adding a function is (mostly) a single table row rather than
-edits scattered across strategies. This directly serves Phase 1 (which adds
-atan/asin/asinh) and should be decided **before** adding more hardcoded families.
+Plain rows with function pointers (no virtuals/RTTI/`std::function`) — the same
+size discipline as the strategy table. The integration engine now consults it:
+six of its strategies (exp/sin/cos, hyperbolic, log-self, inverse-trig-self, tan,
+cot) collapsed into ONE registry-driven `self_rule`; the trig pair facts
+(sec·tan, csc²…) are keyed by `Kind`; `u_subst` builds F(g) from each row's hook;
+`u_quotient` maps denominator shapes to registry entries. Remaining string literals
+in `engine.cpp` are only the four shape→function lookup KEYS (log/atan/asin/asinh)
+— the knowledge of what each function *is* lives in funclib alone.
 
-**Trade-off to weigh:** the registry adds indirection and some size (name strings
-+ table), in tension with the engine's size-optimisation goal. A raw table of
-function pointers (no `std::function`, no RTTI, no virtuals) keeps it small — the
-same discipline already used for the strategy table.
+Adding a function = one row (+ hooks when it has rules). Rows that honestly lack a
+rule (sec, csc, atan/asin/acos composition) stay null — declining is the contract.
+Tests: FL-01…FL-05 (`tests/funclib_tests.cpp`) + IE-80 (registry-driven ∫asinh(x)).
+The new `asinh` row also unlocked ∫asinh(x)dx = x·asinh(x) − √(1+x²).
+
+**Still open:** migrating the LEGACY modules (`src/integration/*`,
+`derivative_detail.cpp`, `simplify_elementary.cpp`, `trig_expand.cpp`) off their
+own literals — mechanical, do it opportunistically as those files are touched.
 
 ---
 

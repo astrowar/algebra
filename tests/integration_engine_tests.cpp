@@ -200,6 +200,9 @@ auto run_integration_engine() -> void {
     check_ok("IE-78 quotient asinh 6x^2/sqrt(1+(2x^3+1)^2)", "6*x^2/sqrt(1+(2*x^3+1)^2)");
     // The numerator is not a constant multiple of g': refused, never guessed.
     check_refuse("IE-79 quotient refusal: x^2/(x^2+1)", "x^2/(x^2+1)");
+
+    // ── registry-driven direct rule (funclib row for asinh) ──
+    check_ok("IE-80 direct asinh(x)", "asinh(x)");
 }
 
 }  // namespace expr_tests

@@ -101,6 +101,7 @@ add_library(algebra STATIC
     src/canonicalize/canonicalize_detail.cpp
     src/condition/condition_detail_1.cpp
     src/condition/condition_detail_2.cpp
+    src/funclib/funclib.cpp
     src/derivative/derivative.cpp
     src/derivative/derivative_detail.cpp
     src/domain/domain.cpp
@@ -293,6 +294,7 @@ set(ALGEBRA_TEST_SRCS
     tests/integration_adversarial_tests.cpp
     tests/integration_adversarial_80_tests.cpp
     tests/integration_engine_tests.cpp
+    tests/funclib_tests.cpp
     tests/expression_expr_cons_tests.cpp
     tests/expression_sort_tests.cpp
     tests/expression_complex_tests.cpp

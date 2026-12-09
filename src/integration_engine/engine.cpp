@@ -19,6 +19,7 @@
 
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/equality/equality_check.hpp>
+#include <algebra/funclib/funclib.hpp>
 #include <algebra/matching/matching.hpp>
 #include <algebra/simplify/simplify.hpp>
 
@@ -29,6 +30,7 @@
 #include <vector>
 
 namespace algebra::engine {
+namespace fl = algebra::funclib;   // the function registry (U_SUBSTITUTION.md §6)
 namespace {
 
 // Forward declaration: the recursive strategies call back into the engine.
@@ -143,7 +145,8 @@ auto power_rule(const Expr& e, Context& ctx) -> UExpr {
         n_opt = exponent_num(*e.rhs);
     } else if (e.op == Expr::Op::Variable && std::string_view(e.name()) == ctx.var) {
         n_opt = num1();
-    } else if (e.op == Expr::Op::Apply && e.name() == "sqrt" && e.args().size() == 1
+    } else if (e.op == Expr::Op::Apply && fl::kind_of(e.name()) == fl::Kind::Sqrt
+               && e.args().size() == 1
                && e.args()[0] && e.args()[0]->op == Expr::Op::Variable
                && std::string_view(e.args()[0]->name()) == ctx.var) {
         n_opt = NumValue{std::int64_t{1}} / NumValue{std::int64_t{2}};   // sqrt = x^(1/2)
@@ -177,18 +180,22 @@ auto reciprocal_power(const Expr& e, Context& ctx) -> UExpr {
     return Expr::mul(Expr::number(e.lhs->num()), std::move(pw));
 }
 
-// ∫ e^x dx = e^x ;  ∫ sin(x) dx = -cos(x) ;  ∫ cos(x) dx = sin(x)
-auto exp_rule(const Expr& e, Context& ctx) -> UExpr {
+// ── direct-family rules (inner == the variable) — REGISTRY-DRIVEN ───────────
+// One callback over the funclib table replaces what used to be six separate
+// strategies (exp/sin/cos, sinh/cosh/tanh, log, atan/asin/acos, tan, cot): each
+// function's row carries its own direct antiderivative hook. Adding a function
+// with a direct rule is one row in the registry, not a new strategy here.
+// Known functions without a hook decline honestly.
+auto self_rule(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Apply) return nullptr;
     const auto& args = e.args();
     if (args.size() != 1 || !args[0]) return nullptr;
     const Expr& f = *args[0];
     if (f.op != Expr::Op::Variable || std::string_view(f.name()) != ctx.var)
         return nullptr;
-    if (e.name() == "exp") return app1("exp", f);
-    if (e.name() == "sin") return Expr::neg(app1("cos", f));
-    if (e.name() == "cos") return app1("sin", f);
-    return nullptr;
+    const auto* ent = fl::lookup(e.name());
+    if (!ent || !ent->integrate_self) return nullptr;
+    return ent->integrate_self(f);
 }
 
 // ── recursive (linear) strategies — family expansion ──────────────────────────
@@ -236,7 +243,7 @@ auto inv_affine(const Expr& e, Context& ctx) -> UExpr {
     if (e.lhs->op != Expr::Op::Number) return nullptr;       // numeric numerator only
     auto a = affine_slope(*e.rhs, ctx.var);
     if (!a || *a == num0()) return nullptr;
-    auto log_g = app1("log", *e.rhs);
+    auto log_g = app1(fl::name_of(fl::Kind::Log), *e.rhs);
     UExpr num_log = (e.lhs->num() == num1())
         ? std::move(log_g)
         : Expr::mul(Expr::number(e.lhs->num()), std::move(log_g));
@@ -245,27 +252,27 @@ auto inv_affine(const Expr& e, Context& ctx) -> UExpr {
 
 // ∫ e^(a·x+b) dx = e^(a·x+b)/a
 auto affine_exp(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply || e.name() != "exp") return nullptr;
+    if (fl::kind_of(e.name()) != fl::Kind::Exp) return nullptr;
     const auto& args = e.args();
     if (args.size() != 1 || !args[0]) return nullptr;
     auto a = affine_slope(*args[0], ctx.var);
     if (!a || *a == num0()) return nullptr;
-    return div_slope(app1("exp", *args[0]), *a);
+    return div_slope(app1(fl::name_of(fl::Kind::Exp), *args[0]), *a);
 }
 
 // ∫ sin(a·x+b) dx = -cos(a·x+b)/a ;  ∫ cos(a·x+b) dx = sin(a·x+b)/a
+// The primitive comes from the SAME function's registry row — its chain-reversal
+// hook IS ∫sin(u)du = −cos(u) / ∫cos(u)du = sin(u) applied to the inner.
 auto affine_trig(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply) return nullptr;
-    const bool is_sin = e.name() == "sin";
-    const bool is_cos = e.name() == "cos";
-    if (!is_sin && !is_cos) return nullptr;
+    const auto k = fl::kind_of(e.name());
+    if (k != fl::Kind::Sin && k != fl::Kind::Cos) return nullptr;
     const auto& args = e.args();
     if (args.size() != 1 || !args[0]) return nullptr;
     auto a = affine_slope(*args[0], ctx.var);
     if (!a || *a == num0()) return nullptr;
-    auto prim = app1(is_sin ? "cos" : "sin", *args[0]);
-    if (is_sin) prim = Expr::neg(std::move(prim));
-    return div_slope(std::move(prim), *a);
+    const auto* ent = fl::lookup(e.name());
+    if (!ent || !ent->anti_composed) return nullptr;
+    return div_slope(ent->anti_composed(*args[0]), *a);
 }
 
 // ∫ (a·x+b)^n dx = (a·x+b)^(n+1) / (a·(n+1))   (n exact, n ≠ -1)
@@ -306,7 +313,8 @@ auto asin_rule(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Div || !e.lhs || !e.rhs) return nullptr;
     if (e.lhs->op != Expr::Op::Number || e.lhs->num() != num1()) return nullptr;
     const Expr& s = *e.rhs;
-    if (s.op != Expr::Op::Apply || s.name() != "sqrt") return nullptr;
+    if (s.op != Expr::Op::Apply || fl::kind_of(s.name()) != fl::Kind::Sqrt)
+        return nullptr;
     const auto& sargs = s.args();
     if (sargs.size() != 1 || !sargs[0]) return nullptr;
     const Expr& h = *sargs[0];
@@ -320,105 +328,17 @@ auto asin_rule(const Expr& e, Context& ctx) -> UExpr {
     return app_var("asin", ctx.var);
 }
 
-// ── hyperbolic rules (inner == x) ─────────────────────────────────────────────
-// ∫ sinh(x) = cosh(x) ;  ∫ cosh(x) = sinh(x) ;  ∫ tanh(x) = log(cosh(x))
-auto hyperbolic_rule(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply) return nullptr;
-    const auto& args = e.args();
-    if (args.size() != 1 || !args[0]) return nullptr;
-    const Expr& f = *args[0];
-    if (f.op != Expr::Op::Variable || std::string_view(f.name()) != ctx.var)
-        return nullptr;
-    if (e.name() == "sinh") return app1("cosh", f);
-    if (e.name() == "cosh") return app1("sinh", f);
-    if (e.name() == "tanh") {
-        // log(cosh(x)): the inner application yields a UExpr, so build the outer
-        // node by moving it into the argument vector (UExpr is move-only).
-        std::vector<UExpr> a;
-        a.push_back(app1("cosh", f));
-        return Expr::apply("log", std::move(a));
-    }
-    return nullptr;
-}
+// ── single-factor transcendental identities ─────────────────────────────────
+// The direct rules for exp/sin/cos/sinh/cosh/tanh/log/atan/asin/acos/tan/cot
+// are registry-driven (self_rule above — one row per function in funclib). What
+// remains here is the PAIR facts: identities relating two functions at once that
+// no per-function row can carry.
 
-// ── single-factor transcendental antiderivatives (inner == x) ────────────────
-// These are by-parts with u = f(x), v' = 1 (integral f = x·f − integral x·f'),
-// but the residual x·f' is a fixed standard form, so each is written out directly
-// and confirmed by the derivative oracle.
-
-// ∫ log(x) dx = x·log(x) − x
-auto log_self(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply || e.name() != "log") return nullptr;
-    const auto& args = e.args();
-    if (args.size() != 1 || !args[0]) return nullptr;
-    const Expr& f = *args[0];
-    if (f.op != Expr::Op::Variable || std::string_view(f.name()) != ctx.var)
-        return nullptr;
-    auto x_log_x = Expr::mul(Expr::variable(ctx.var), app1("log", f));
-    return Expr::sub(std::move(x_log_x), Expr::variable(ctx.var));
-}
-
-// ∫ atan(x) = x·atan(x) − log(1+x²)/2
-// ∫ asin(x) = x·asin(x) + sqrt(1−x²)
-// ∫ acos(x) = x·acos(x) − sqrt(1−x²)
-auto inverse_trig_self(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply) return nullptr;
-    const bool is_atan = e.name() == "atan";
-    const bool is_asin = e.name() == "asin";
-    const bool is_acos = e.name() == "acos";
-    if (!is_atan && !is_asin && !is_acos) return nullptr;
-    const auto& args = e.args();
-    if (args.size() != 1 || !args[0]) return nullptr;
-    const Expr& f = *args[0];
-    if (f.op != Expr::Op::Variable || std::string_view(f.name()) != ctx.var)
-        return nullptr;
-    auto x_f = Expr::mul(Expr::variable(ctx.var), app1(e.name(), f));   // x·f(x)
-    if (is_atan) {
-        auto x2       = Expr::pow(Expr::variable(ctx.var),
-                                  Expr::number(NumValue{std::int64_t{2}}));
-        auto one_plus = Expr::add(Expr::number(num1()), std::move(x2));  // 1+x²
-        auto half     = Expr::div(app1("log", *one_plus),
-                                  Expr::number(NumValue{std::int64_t{2}}));
-        return Expr::sub(std::move(x_f), std::move(half));
-    }
-    auto x2       = Expr::pow(Expr::variable(ctx.var),
-                              Expr::number(NumValue{std::int64_t{2}}));
-    auto one_minus = Expr::sub(Expr::number(num1()), std::move(x2));     // 1−x²
-    auto sqrt_term = app1("sqrt", *one_minus);
-    return is_asin ? Expr::add(std::move(x_f), std::move(sqrt_term))     // asin: +
-                   : Expr::sub(std::move(x_f), std::move(sqrt_term));    // acos: −
-}
-
-// ∫ tan(x) dx = −log(cos(x))
-auto tan_self(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply || e.name() != "tan") return nullptr;
-    const auto& args = e.args();
-    if (args.size() != 1 || !args[0]) return nullptr;
-    const Expr& f = *args[0];
-    if (f.op != Expr::Op::Variable || std::string_view(f.name()) != ctx.var)
-        return nullptr;
-    std::vector<UExpr> a;
-    a.push_back(app1("cos", f));                 // cos(x)
-    return Expr::neg(Expr::apply("log", std::move(a)));   // −log(cos(x))
-}
-
-// ∫ cot(x) dx = log(sin(x))
-auto cot_self(const Expr& e, Context& ctx) -> UExpr {
-    if (e.op != Expr::Op::Apply || e.name() != "cot") return nullptr;
-    const auto& args = e.args();
-    if (args.size() != 1 || !args[0]) return nullptr;
-    const Expr& f = *args[0];
-    if (f.op != Expr::Op::Variable || std::string_view(f.name()) != ctx.var)
-        return nullptr;
-    std::vector<UExpr> a;
-    a.push_back(app1("sin", f));
-    return Expr::apply("log", std::move(a));
-}
-
-// Is `e` the application name(var)? (var is the integration variable)
-auto is_app_var(const Expr& e, std::string_view name, std::string_view var) -> bool {
-    return e.op == Expr::Op::Apply && e.name() == name && e.args().size() == 1
-        && e.args()[0] && e.args()[0]->op == Expr::Op::Variable
+// Is `e` the application kind(var)? (var is the integration variable)
+auto is_app_kind(const Expr& e, fl::Kind k, std::string_view var) -> bool {
+    return e.op == Expr::Op::Apply && fl::kind_of(e.name()) == k
+        && e.args().size() == 1 && e.args()[0]
+        && e.args()[0]->op == Expr::Op::Variable
         && std::string_view(e.args()[0]->name()) == var;
 }
 
@@ -427,8 +347,10 @@ auto trig_sq(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Pow || !e.lhs || !e.rhs) return nullptr;
     if (e.rhs->op != Expr::Op::Number || e.rhs->num() != NumValue{std::int64_t{2}})
         return nullptr;
-    if (is_app_var(*e.lhs, "sec", ctx.var)) return app_var("tan", ctx.var);
-    if (is_app_var(*e.lhs, "csc", ctx.var)) return Expr::neg(app_var("cot", ctx.var));
+    if (is_app_kind(*e.lhs, fl::Kind::Sec, ctx.var))
+        return app_var(fl::name_of(fl::Kind::Tan), ctx.var);
+    if (is_app_kind(*e.lhs, fl::Kind::Csc, ctx.var))
+        return Expr::neg(app_var(fl::name_of(fl::Kind::Cot), ctx.var));
     return nullptr;
 }
 
@@ -437,12 +359,14 @@ auto trig_prod(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Mul || !e.lhs || !e.rhs) return nullptr;
     const Expr& a = *e.lhs;
     const Expr& b = *e.rhs;
-    auto both = [&](std::string_view n1, std::string_view n2) {
-        return (is_app_var(a, n1, ctx.var) && is_app_var(b, n2, ctx.var))
-            || (is_app_var(a, n2, ctx.var) && is_app_var(b, n1, ctx.var));
+    auto both = [&](fl::Kind k1, fl::Kind k2) {
+        return (is_app_kind(a, k1, ctx.var) && is_app_kind(b, k2, ctx.var))
+            || (is_app_kind(a, k2, ctx.var) && is_app_kind(b, k1, ctx.var));
     };
-    if (both("sec", "tan")) return app_var("sec", ctx.var);
-    if (both("csc", "cot")) return Expr::neg(app_var("csc", ctx.var));
+    if (both(fl::Kind::Sec, fl::Kind::Tan))
+        return app_var(fl::name_of(fl::Kind::Sec), ctx.var);
+    if (both(fl::Kind::Csc, fl::Kind::Cot))
+        return Expr::neg(app_var(fl::name_of(fl::Kind::Csc), ctx.var));
     return nullptr;
 }
 
@@ -455,11 +379,12 @@ auto trig_half_angle(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Pow || !e.lhs || !e.rhs) return nullptr;
     if (e.rhs->op != Expr::Op::Number || e.rhs->num() != NumValue{std::int64_t{2}})
         return nullptr;
-    const bool is_sin = is_app_var(*e.lhs, "sin", ctx.var);
-    if (!is_sin && !is_app_var(*e.lhs, "cos", ctx.var)) return nullptr;
+    const bool is_sin = is_app_kind(*e.lhs, fl::Kind::Sin, ctx.var);
+    if (!is_sin && !is_app_kind(*e.lhs, fl::Kind::Cos, ctx.var)) return nullptr;
     auto two_x = Expr::mul(Expr::number(NumValue{std::int64_t{2}}),
                            Expr::variable(ctx.var));                          // 2x
-    auto sin2x_over4 = Expr::div(app1("sin", *two_x),
+    auto sin_term = app1(fl::name_of(fl::Kind::Sin), *two_x);                 // sin(2x)
+    auto sin2x_over4 = Expr::div(std::move(sin_term),
                                  Expr::number(NumValue{std::int64_t{4}}));    // sin(2x)/4
     auto x_over2 = Expr::div(Expr::variable(ctx.var),
                              Expr::number(NumValue{std::int64_t{2}}));        // x/2
@@ -472,11 +397,11 @@ auto trig_sin_cos(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Mul || !e.lhs || !e.rhs) return nullptr;
     const Expr& a = *e.lhs;
     const Expr& b = *e.rhs;
-    if (!((is_app_var(a, "sin", ctx.var) && is_app_var(b, "cos", ctx.var)) ||
-          (is_app_var(a, "cos", ctx.var) && is_app_var(b, "sin", ctx.var))))
+    if (!((is_app_kind(a, fl::Kind::Sin, ctx.var) && is_app_kind(b, fl::Kind::Cos, ctx.var)) ||
+          (is_app_kind(a, fl::Kind::Cos, ctx.var) && is_app_kind(b, fl::Kind::Sin, ctx.var))))
         return nullptr;
     auto xv    = Expr::variable(ctx.var);
-    auto sin_x = app1("sin", *xv);
+    auto sin_x = app1(fl::name_of(fl::Kind::Sin), *xv);
     auto sq    = Expr::pow(std::move(sin_x), Expr::number(NumValue{std::int64_t{2}}));
     return Expr::div(std::move(sq), Expr::number(NumValue{std::int64_t{2}}));
 }
@@ -547,49 +472,37 @@ auto by_parts(const Expr& e, Context& ctx) -> UExpr {
 // "ate esgotar as opcoes de u". Generalizing (deeper candidate scans, arbitrary
 // f via substitute+re-integrate) is future work.
 
-// F(g) for a recognized family f, or null when the family is not (yet) handled.
-auto anti_in_u(std::string_view fam, const Expr& g, const NumValue* n) -> UExpr {
-    if (fam == "exp") return app1("exp", g);
-    if (fam == "sin") return Expr::neg(app1("cos", g));
-    if (fam == "cos") return app1("sin", g);
-    NumValue e;
-    if (fam == "sqrt")     e = NumValue{std::int64_t{1}} / NumValue{std::int64_t{2}};
-    else if (fam == "pow") e = *n;
-    else return nullptr;
-    const NumValue e1 = e + NumValue{std::int64_t{1}};
-    if (e1 == NumValue{std::int64_t{0}}) return app1("log", g);   // n = -1 → log(g)
-    return Expr::div(Expr::pow(g.clone(), Expr::number(e1)), Expr::number(e1));
-}
-
 auto u_subst(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Mul || !e.lhs || !e.rhs) return nullptr;
     // Search: try each factor as the composite f(g); the other must be g'.
+    // For a known function f, F(g) comes from its registry row (anti_composed);
+    // for a power, the power rule applies to the exponent (n = -1 delegates to
+    // the registry's log row).
     for (int side = 0; side < 2; ++side) {
         const Expr& fnode = side == 0 ? *e.rhs : *e.lhs;   // candidate f(g)
         const Expr& gfac  = side == 0 ? *e.lhs : *e.rhs;   // must be C·g'
-        std::string_view fam;
         const Expr* g = nullptr;
-        NumValue n;
+        const fl::Entry* ent = nullptr;                    // registry row when f(g) is a function
+        NumValue n;                                       // exponent when f(g) is a power
         bool is_pow = false;
         if (fnode.op == Expr::Op::Apply) {
             const auto& a = fnode.args();
             if (a.size() != 1 || !a[0]) continue;
-            fam = fnode.name();
+            ent = fl::lookup(fnode.name());
+            if (!ent || !ent->anti_composed) continue;    // unknown or no chain-reversal rule
             g = a[0].get();
         } else if (fnode.op == Expr::Op::Pow && fnode.lhs && fnode.rhs) {
             // exponent_num folds the parser's unfolded forms (Neg, Number/Number
             // Div), so x^(-1) and x^(3/2) are readable too — the -1 case feeds
-            // anti_in_u's log family.
+            // the log family below.
             auto nv = exponent_num(*fnode.rhs);
             if (!nv || !nv->ok() || !nv->is_exact()) continue;
-            fam = "pow"; is_pow = true;
+            is_pow = true;
             g = fnode.lhs.get();
             n = *nv;
         } else {
             continue;
         }
-        if (fam != "sqrt" && fam != "exp" && fam != "sin" && fam != "cos" && !is_pow)
-            continue;
         auto gp = derivative(UExpr(g->clone()), ctx.var);   // g'
         if (!gp) continue;
         // The other factor must be a constant multiple of g': gfac = C·g'.
@@ -599,7 +512,21 @@ auto u_subst(const Expr& e, Context& ctx) -> UExpr {
             if (!q || q->op != Expr::Op::Number) continue;   // not a constant ratio
             C = q->num();
         }
-        auto F = anti_in_u(fam, *g, is_pow ? &n : nullptr);
+        UExpr F;
+        if (is_pow) {
+            const NumValue e1 = n + num1();
+            if (e1 == num0()) {
+                // n = -1 → log(g): the registry's log row supplies the rule.
+                const auto* log_ent = fl::lookup("log");
+                if (!log_ent || !log_ent->anti_composed) continue;
+                F = log_ent->anti_composed(*g);
+            } else {
+                F = Expr::div(Expr::pow(g->clone(), Expr::number(e1)),
+                              Expr::number(e1));
+            }
+        } else {
+            F = ent->anti_composed(*g);
+        }
         if (!F) continue;
         if (C == NumValue{std::int64_t{1}}) return F;
         return Expr::mul(Expr::number(C), std::move(F));
@@ -637,23 +564,35 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
         return nullptr;
     };
 
-    // Candidates: {family id, inner g}. Kind 0 = log with g being the
-    // denominator itself; kinds 1–3 pull g out of the structured denominator.
-    std::vector<std::pair<int, const Expr*>> cands{{0, &den}};
+    // The shape-to-function mapping: which registry row answers each denominator
+    // shape. These lookup KEYS are the only function names this module holds —
+    // the knowledge of what each function IS lives in funclib.
+    auto cand_for = [](std::string_view fn) {
+        return fl::lookup(fn);
+    };
+
+    // Candidates: {registry row, inner g} — the row's own name builds the node.
+    std::vector<std::pair<const fl::Entry*, const Expr*>> cands;
+    if (auto ent = cand_for("log")) cands.emplace_back(ent, &den);
     if (den.op == Expr::Op::Add && den.lhs && den.rhs) {
-        if (is_one(*den.lhs)) if (auto b = square_base(*den.rhs)) cands.emplace_back(1, b);
-        if (is_one(*den.rhs)) if (auto b = square_base(*den.lhs)) cands.emplace_back(1, b);
+        if (is_one(*den.lhs)) if (auto b = square_base(*den.rhs))
+            if (auto ent = cand_for("atan")) cands.emplace_back(ent, b);
+        if (is_one(*den.rhs)) if (auto b = square_base(*den.lhs))
+            if (auto ent = cand_for("atan")) cands.emplace_back(ent, b);
     }
-    if (den.op == Expr::Op::Apply && den.name() == "sqrt"
+    if (den.op == Expr::Op::Apply
+        && fl::kind_of(den.name()) == fl::Kind::Sqrt
         && den.args().size() == 1 && den.args()[0]) {
         const Expr& h = *den.args()[0];
         if (h.op == Expr::Op::Sub && h.lhs && h.rhs && is_one(*h.lhs))
-            if (auto b = square_base(*h.rhs)) cands.emplace_back(2, b);   // sqrt(1−g²)
+            if (auto b = square_base(*h.rhs))
+                if (auto ent = cand_for("asin")) cands.emplace_back(ent, b);  // sqrt(1−g²)
         if (h.op == Expr::Op::Add && h.lhs && h.rhs && is_one(*h.lhs))
-            if (auto b = square_base(*h.rhs)) cands.emplace_back(3, b);   // sqrt(1+g²)
+            if (auto b = square_base(*h.rhs))
+                if (auto ent = cand_for("asinh")) cands.emplace_back(ent, b); // sqrt(1+g²)
     }
 
-    for (const auto& [kind, g] : cands) {
+    for (const auto& [ent, g] : cands) {
         auto gp = derivative(UExpr(g->clone()), ctx.var);   // g'
         if (!gp) continue;
         if (gp->op == Expr::Op::Number && gp->num() == num0()) continue;   // g constant
@@ -664,11 +603,9 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
                 continue;                                   // not a constant ratio
             C = q->num();
         }
-        std::string_view fn = kind == 0 ? "log" : kind == 1 ? "atan"
-                             : kind == 2 ? "asin" : "asinh";
         std::vector<UExpr> arg;
         arg.push_back(g->clone());
-        UExpr prim = Expr::apply(fn, std::move(arg));
+        UExpr prim = Expr::apply(ent->name, std::move(arg));
         if (C == NumValue{std::int64_t{1}}) return prim;
         return Expr::mul(Expr::number(C), std::move(prim));
     }
@@ -693,7 +630,10 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         // by-parts firing count low instead of paying the whole table per level.
         &by_parts,
         &power_rule,
-        &exp_rule,
+        // Registry-driven direct rules (one callback per known function with a
+        // direct-antiderivative row; replaces the old exp/hyperbolic/log/
+        // inverse-trig/tan/cot strategies).
+        &self_rule,
         &inv_affine,
         &reciprocal_power,
         &affine_exp,
@@ -701,11 +641,6 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         &affine_pow,
         &atan_rule,
         &asin_rule,
-        &hyperbolic_rule,
-        &log_self,
-        &inverse_trig_self,
-        &tan_self,
-        &cot_self,
         &trig_sq,
         &trig_prod,
         &trig_half_angle,
