@@ -520,7 +520,9 @@ if (WIN32 AND NOT ALGEBRA_EMBEDDED AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"
     # path there -- so probe the driver's own directory and ../lib as fallbacks.
     get_filename_component(_alg_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
     set(_alg_runtime_dlls "")
-    foreach(_alg_dll IN ITEMS libwinpthread-1.dll libstdc++-6.dll libgcc_s_seh-1.dll libatomic-1.dll libiconv-2.dll)
+    # dw2/seh variants: 64-bit toolchains ship libgcc_s_seh-1.dll, 32-bit
+    # SJLJ ones libgcc_s_dw2-1.dll -- probing both costs nothing (EXISTS guard).
+    foreach(_alg_dll IN ITEMS libwinpthread-1.dll libstdc++-6.dll libgcc_s_seh-1.dll libgcc_s_dw2-1.dll libatomic-1.dll libiconv-2.dll)
         execute_process(
             COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=${_alg_dll}
             OUTPUT_VARIABLE _alg_probe
