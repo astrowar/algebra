@@ -9,6 +9,15 @@
 #include <cstdlib>
 #include <new>
 
+// Host builds spill to malloc when the arena is exhausted, so enabling the pool
+// never changes the observable failure mode: bad_alloc still means "the system
+// cannot give memory", not "the arena filled up". Embedded builds keep the hard
+// bounded-RAM contract (ALGEBRA_POOL_STRICT=1, set by CMake): no spill,
+// overflow is a real failure — that is the whole point of the arena there.
+#ifndef ALGEBRA_POOL_STRICT
+#define ALGEBRA_POOL_STRICT 0
+#endif
+
 namespace {
 
 using std::size_t;
@@ -87,6 +96,9 @@ void algebra_dealloc(void* p) {
     
     // Basic safety against rogue pointers
     if (reinterpret_cast<char*>(b) < arena || reinterpret_cast<char*>(b) >= arena + ALGEBRA_POOL_SIZE) {
+        // Not ours: a block handed out by the malloc fallback (host builds).
+        // Silently dropping it here would leak every spilled allocation.
+        if constexpr (!ALGEBRA_POOL_STRICT) std::free(p);
         return;
     }
     
@@ -125,32 +137,37 @@ void algebra_dealloc(void* p) {
 
 // ── global operator new/delete overrides (compiled only in a pool build) ─────
 
-void* operator new(size_t n) {
+namespace {
+[[nodiscard]] void* pool_or_spill(size_t n) {
     void* p = algebra_alloc(n);
-    if (!p) {
+    if (p) return p;
+    if constexpr (ALGEBRA_POOL_STRICT) {
 #ifdef __cpp_exceptions
         throw std::bad_alloc();
 #else
         std::abort();
 #endif
     }
-    return p;
+    return std::malloc(n ? n : 1);
 }
+}  // namespace
 
-void* operator new[](size_t n) {
+void* operator new(size_t n) { return pool_or_spill(n); }
+
+void* operator new[](size_t n) { return pool_or_spill(n); }
+
+void* operator new(size_t n, const std::nothrow_t&) noexcept {
     void* p = algebra_alloc(n);
-    if (!p) {
-#ifdef __cpp_exceptions
-        throw std::bad_alloc();
-#else
-        std::abort();
-#endif
-    }
-    return p;
+    if (p) return p;
+    if constexpr (ALGEBRA_POOL_STRICT) return nullptr;
+    return std::malloc(n ? n : 1);
 }
-
-void* operator new(size_t n, const std::nothrow_t&) noexcept { return algebra_alloc(n); }
-void* operator new[](size_t n, const std::nothrow_t&) noexcept { return algebra_alloc(n); }
+void* operator new[](size_t n, const std::nothrow_t&) noexcept {
+    void* p = algebra_alloc(n);
+    if (p) return p;
+    if constexpr (ALGEBRA_POOL_STRICT) return nullptr;
+    return std::malloc(n ? n : 1);
+}
 
 void  operator delete(void* p) noexcept       { algebra_dealloc(p); }
 void  operator delete[](void* p) noexcept      { algebra_dealloc(p); }
