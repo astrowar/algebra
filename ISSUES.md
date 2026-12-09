@@ -1183,3 +1183,24 @@ branch, replacing plain field Euclid; §7 subresultant recurrence after that;
 dispatcher keyed on degree/bit-length/density instead of size alone. The current
 Euclid stays as the small-input oracle. Every stage measured with perf_ab.py +
 gcd_bench before/after.
+
+**Update (same day — phases §6+§8 landed).** The univariate-over-Q branch now runs
+an integer kernel (`polynomial_gcd.cpp`): dense rational view + independent
+denominator clearing + content extraction; the §8 modular-coprimality certificate
+over 26 probe primes (machine-word F_p[x] Euclid — a good prime whose modular gcd
+has degree 0 PROVES coprimality, positive degree proves nothing and falls through);
+and the §6 primitive PRS (pseudo-remainder with per-step content division; the final
+b^remaining factor omitted per the guide's primitive-only variant) replaces field
+Euclid as the exact path. Honesty contract preserved: every step guarded, anything
+past ±2^62 refuses as Overflow exactly like before, and the divides-both gate still
+runs. Exotic shapes (astronomical/negative exponents) keep the old field_gcd
+fallback. Validated: regression table 9/9; property sweep 120/120 completed with
+zero failures (divisibility, symmetry, scalar invariance, idempotence, known answer
+via disjoint-root U/V construction, cofactor coprimality); MinGW suite 1891/1891 and
+equality 391/391. Coprime cells went from "Overflow refused" to proven-Coprime in
+0.01–0.7 ms; small-coefficient shared-factor cells now COMPLETE (deg 10: 0.09 ms
+where the old code refused). Remaining gap: medium-magnitude shared-factor cells
+still refuse — primitive PRS growth needs the §7 subresultant recurrence (next
+phase). One real bug caught by the suite during landing: the kernel's result map
+initially kept interior zeros from the dense vector ({x,1}:0 terms changed
+print()/equality shapes downstream) — now skipped, PV checks green again.

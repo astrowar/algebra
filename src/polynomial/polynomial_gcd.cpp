@@ -19,12 +19,14 @@
 #include <algebra/polynomial/polynomial_detail.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/core/limits.hpp>
+#include <algebra/numeric/int128.hpp>
 
 #include <algorithm>
 #include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace algebra::detail::poly_ops {
 
@@ -395,6 +397,299 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut
 
 // ── Top level ────────────────────────────────────────────────────────────────
 
+// ── Integer univariate kernel (polynomial-GCD guide §6 + §8) ─────────────────
+//
+// Why this exists: the field Euclid above is textbook-correct but pays the
+// classic coefficient swell -- the measured baseline (ISSUES.md 2026-12-09)
+// refuses with Overflow from degree ~3 onward on dense |c|<=9 inputs, silently
+// degrading every caller's gcd to the neutral 1. This kernel implements the
+// guide's fix for the UNIVARIATE-OVER-Q branch only; the multivariate recursion
+// keeps field Euclid because symbolic coefficients must not flow through
+// integer machinery (guide §1 scope rule).
+//
+//   §8  modular coprimality: a good prime (dividing neither leading coeff)
+//       whose F_p[x] gcd has degree 0 PROVES coprimality over Q -- a
+//       certificate, not a heuristic. Positive modular degree proves nothing
+//       (reduction can manufacture factors) and falls through to the exact path.
+//   §6  primitive PRS: integer pseudo-remainders with content extraction after
+//       every step -- controlled growth instead of exponential swell. The final
+//       b^(remaining) factor of the classic prem is omitted: the guide allows
+//       it whenever the result is immediately primitive-normalized, and the
+//       scalar only shifts content/sign, both irrelevant up to units for a gcd.
+//
+// Honesty contract preserved: every integer step runs through guarded helpers;
+// anything leaving [-2^62, 2^62] refuses (Refusal::Overflow) exactly like the
+// old path, and the final verification gate still proves the result divides.
+namespace {
+
+using IntPoly = std::vector<std::int64_t>;  // ascending; zero = empty vector;
+                                            // nonzero => last coeff != 0 (guide §4)
+
+constexpr std::int64_t kKernelBound = std::int64_t{1} << 62;
+constexpr std::int64_t kKernelMaxExp = 1 << 20;  // dense-array sanity cap per exponent
+
+// Guarded integer ops on the PUBLIC Int128 shim (NumValue::check_* is private
+// API): compute in 128 bits, range-check explicitly, convert back. Same idiom
+// num_value.hpp uses, so MSVC and GCC share one code path.
+auto gsub(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
+    const Int128 s = static_cast<Int128>(a) - static_cast<Int128>(b);
+    if (s > Int128(kKernelBound) || s < Int128(-kKernelBound)) return std::nullopt;
+    return static_cast<std::int64_t>(s);
+}
+auto gmul(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
+    const Int128 s = static_cast<Int128>(a) * static_cast<Int128>(b);
+    if (s > Int128(kKernelBound) || s < Int128(-kKernelBound)) return std::nullopt;
+    return static_cast<std::int64_t>(s);
+}
+
+auto trim_tail(IntPoly& p) -> void {
+    while (!p.empty() && p.back() == 0) p.pop_back();
+}
+
+// Nonnegative Euclid gcd; inputs are bound-limited so abs/neg/mod are safe.
+auto igcd(std::int64_t a, std::int64_t b) -> std::int64_t {
+    auto absv = [](std::int64_t v) { return v < 0 ? -v : v; };
+    std::int64_t x = absv(a), y = absv(b);
+    while (y != 0) { std::int64_t r = x % y; x = y; y = r; }
+    return x;
+}
+
+auto content_of(const IntPoly& p) -> std::int64_t {
+    std::int64_t g = 0;
+    for (std::int64_t c : p) {
+        g = igcd(g, c);
+        if (g == 1) return 1;   // early stop once the content collapses (guide §6)
+    }
+    return g;
+}
+
+// Divide through by the content (exact by construction); trailing zeros vanish.
+auto primitive_part(IntPoly& p) -> bool {
+    if (p.empty()) return true;
+    const std::int64_t g = content_of(p);
+    if (g <= 1) return true;
+    for (auto& c : p) {
+        if (c % g != 0) return false;   // cannot happen; defense in depth
+        c /= g;
+    }
+    trim_tail(p);
+    return true;
+}
+
+// Why a CoefficientMap skips the dense kernel: astronomical exponents (the old
+// sparse-map Euclid completes there without allocating), negative exponents
+// (Laurent -- outside the kernel's contract) or foreign symbols. All of these
+// route to the field_gcd fallback instead of failing silently.
+enum class DenseStatus { Ok, SparseFallback };
+
+// Dense ascending rational view wrt `x`. Single-symbol keys only (guaranteed
+// by the caller's variable collection, checked here anyway).
+auto dense_rationals(const CoefficientMap& m, const std::string& x,
+                     std::vector<Rational>& out) -> DenseStatus {
+    out.clear();
+    if (m.empty()) return DenseStatus::Ok;
+    std::int64_t max_exp = 0;
+    for (const auto& [mon, c] : m) {
+        (void)c;
+        for (const auto& [name, deg] : mon) {
+            if (name != x) return DenseStatus::SparseFallback;
+            if (deg < 0 || deg > kKernelMaxExp) return DenseStatus::SparseFallback;
+            if (deg > max_exp) max_exp = deg;
+        }
+    }
+    out.assign(static_cast<std::size_t>(max_exp) + 1, Rational{0});
+    for (const auto& [mon, c] : m) {
+        std::int64_t e = 0;
+        for (const auto& [name, deg] : mon) {
+            if (name == x) e = deg;
+        }
+        out[static_cast<std::size_t>(e)] = c;
+    }
+    while (out.size() > 1 && out.back() == Rational{0}) out.pop_back();
+    return DenseStatus::Ok;
+}
+
+// Clear denominators independently per input (guide §2, Q[x]), extract the
+// integer content, return the PRIMITIVE part. Refuses past the kernel bound.
+auto clear_and_primalize(const std::vector<Rational>& q, IntPoly& out) -> bool {
+    out.clear();
+    if (q.empty()) return true;
+    std::int64_t lcm = 1;
+    for (const auto& r : q) {
+        std::int64_t num = r.numerator(), den = r.denominator();
+        if (num == std::numeric_limits<std::int64_t>::min()) return false;
+        if (den < 0) { num = -num; den = -den; }
+        if (den == 0) return false;
+        const std::int64_t g = igcd(lcm, den);
+        auto grown = gmul(lcm / g, den);
+        if (!grown) return false;
+        lcm = *grown;
+    }
+    out.resize(q.size());
+    for (std::size_t i = 0; i < q.size(); ++i) {
+        std::int64_t num = q[i].numerator(), den = q[i].denominator();
+        if (num == std::numeric_limits<std::int64_t>::min()) return false;
+        if (den < 0) { num = -num; den = -den; }
+        auto scaled = gmul(num, lcm / den);   // den | lcm by construction: exact
+        if (!scaled) return false;
+        out[i] = *scaled;
+    }
+    const std::int64_t g = content_of(out);
+    if (g > 1)
+        for (auto& c : out) {
+            if (c % g != 0) return false;
+            c /= g;
+        }
+    trim_tail(out);
+    return !out.empty();   // a nonzero input map cannot vanish; false = anomaly
+}
+
+// ── F_p[x]: machine-word modular arithmetic (guide §8) ───────────────────────
+// Probe primes stay far below 2^31, so residues and their products fit int64
+// without any 128-bit scratch (p^2 < 2^62 for p < 2^31).
+
+auto fpnorm(std::int64_t v, std::int64_t p) -> std::int64_t {
+    std::int64_t r = v % p;
+    return r < 0 ? r + p : r;
+}
+auto fpmul(std::int64_t a, std::int64_t b, std::int64_t p) -> std::int64_t { return (a * b) % p; }
+
+auto fpinv(std::int64_t a, std::int64_t p) -> std::int64_t {
+    // Extended Euclid: a*x = 1 (mod p) for prime p and a mod p != 0.
+    std::int64_t old_r = fpnorm(a, p), r = p;
+    std::int64_t old_s = 1, s = 0;
+    while (r != 0) {
+        const std::int64_t q = old_r / r;
+        const std::int64_t nr = old_r - q * r;   // magnitudes <= p < 2^31: plain ops safe
+        old_r = r; r = nr;
+        const std::int64_t ns = old_s - q * s;   // |s| <= p keeps q*s < 2^62
+        old_s = s; s = ns;
+    }
+    return fpnorm(old_s, p);
+}
+
+auto reduce_mod(const IntPoly& src, std::int64_t p) -> IntPoly {
+    IntPoly r;
+    r.reserve(src.size());
+    for (std::int64_t c : src) r.push_back(fpnorm(c, p));
+    trim_tail(r);
+    return r;
+}
+
+// Division with a monic-normalized divisor over F_p; fills quotient + remainder.
+auto fp_divrem(const IntPoly& f_in, const IntPoly& g_in, std::int64_t p,
+               IntPoly& q_out, IntPoly& r_out) -> bool {
+    IntPoly f = reduce_mod(f_in, p);
+    IntPoly g = reduce_mod(g_in, p);
+    if (g.empty()) return false;                 // zero divisor
+    q_out.clear();
+    r_out = std::move(f);
+    const std::int64_t glc_inv = fpinv(g.back(), p);
+    for (auto& c : g) c = fpmul(c, glc_inv, p);  // scale the divisor monic once
+    trim_tail(g);
+    const std::size_t gd = g.size() - 1;
+    while (!r_out.empty() && r_out.size() - 1 >= gd) {
+        const std::size_t k = r_out.size() - 1 - gd;
+        const std::int64_t coeff = r_out.back();   // g monic => quotient coeff
+        if (q_out.size() < k + 1) q_out.resize(k + 1, 0);
+        q_out[k] = fpnorm(q_out[k] + coeff, p);
+        for (std::size_t j = 0; j < g.size(); ++j) {
+            std::int64_t nv = r_out[j + k] - fpmul(coeff, g[j], p);
+            nv %= p;
+            if (nv < 0) nv += p;
+            r_out[j + k] = nv;
+        }
+        trim_tail(r_out);
+    }
+    trim_tail(q_out);
+    return true;
+}
+
+// Euclid in F_p[x]; only the DEGREE of the result matters for the certificate.
+auto fp_gcd(const IntPoly& a_in, const IntPoly& b_in, std::int64_t p) -> IntPoly {
+    IntPoly a = reduce_mod(a_in, p), b = reduce_mod(b_in, p);
+    while (!b.empty()) {
+        IntPoly q, r;
+        if (!fp_divrem(a, b, p, q, r)) return IntPoly{};
+        a = std::move(b);
+        b = std::move(r);
+    }
+    return a;
+}
+
+constexpr std::int64_t kProbePrimes[] = {
+    2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53,
+    59, 61, 67, 71, 73, 79, 83, 89, 97, 101,
+};
+
+// Guide §8: PROVE coprimality over Q when some good prime yields a degree-0
+// modular gcd. A positive degree is inconclusive and falls through.
+auto certify_coprime_modular(const IntPoly& ia, const IntPoly& ib) -> bool {
+    for (std::int64_t p : kProbePrimes) {
+        if (ia.back() % p == 0 || ib.back() % p == 0) continue;   // bad prime
+        const IntPoly ra = reduce_mod(ia, p), rb = reduce_mod(ib, p);
+        if (ra.empty() || rb.empty()) continue;                   // defense in depth
+        const IntPoly g = fp_gcd(ra, rb, p);
+        if (g.size() <= 1) return true;                           // COPRIME proven
+    }
+    return false;                                                 // inconclusive
+}
+
+// ── §6 primitive pseudo-remainder sequence ───────────────────────────────────
+
+// Pseudo-remainder with NO final b^remaining factor (allowed variant: callers
+// primitive-normalize immediately; the omitted scalar is content/sign only).
+auto prem_primitive(const IntPoly& A, const IntPoly& B) -> std::optional<IntPoly> {
+    if (A.empty()) return IntPoly{};
+    if (B.empty()) return std::nullopt;            // division by zero: caller error
+    if (A.size() < B.size()) return A;             // guide: remainder is A itself
+    const std::int64_t blc = B.back();
+    const std::size_t gd = B.size() - 1;
+    IntPoly R = A;
+    while (!R.empty() && R.size() - 1 >= gd) {
+        const std::size_t k = R.size() - 1 - gd;
+        const std::int64_t t = R.back();           // lc(R)
+        IntPoly out(std::max(R.size(), k + B.size()), 0);
+        for (std::size_t i = 0; i < R.size(); ++i) {
+            auto s = gmul(blc, R[i]);
+            if (!s) return std::nullopt;
+            out[i] = *s;
+        }
+        for (std::size_t j = 0; j < B.size(); ++j) {
+            auto pr = gmul(t, B[j]);
+            if (!pr) return std::nullopt;
+            auto d = gsub(out[j + k], *pr);
+            if (!d) return std::nullopt;
+            out[j + k] = *d;
+        }
+        R.swap(out);
+        trim_tail(R);                              // cancellations shrink R honestly
+    }
+    return R;
+}
+
+// §6 gcd_primitive over PRIMITIVE integer inputs: positive-lc primitive gcd,
+// nullopt on guard refusal. A constant remainder of primitive inputs is ±1,
+// so size<=1 surfaces as the unit case (caller maps it to coprime).
+auto gcd_prim_int(const IntPoly& Ain, const IntPoly& Bin) -> std::optional<IntPoly> {
+    IntPoly a = Ain, b = Bin;
+    if (a.empty() || b.empty()) return std::nullopt;   // caller handles zeros
+    if (a.size() < b.size()) std::swap(a, b);          // deg A >= deg B
+    while (!b.empty()) {
+        if (b.size() == 1) return IntPoly{1};          // unit remainder (guide §6)
+        auto r = prem_primitive(a, b);
+        if (!r) return std::nullopt;
+        if (!primitive_part(*r)) return std::nullopt;
+        a = std::move(b);
+        b = std::move(*r);
+    }
+    if (a.back() < 0)
+        for (auto& c : a) c = -c;                      // bound excludes INT64_MIN
+    return a;
+}
+
+}  // namespace
+
 // Turn an internal GcdOut into the public GcdResult. A *completed* gcd classifies
 // by its value: a nonzero-constant (unit) gcd is Coprime, a nonconstant gcd is
 // Common. A refusal maps its Refusal reason to the matching incomplete status, and
@@ -472,14 +767,52 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
     }
     std::sort(vars.begin(), vars.end());
 
-    // Zero or one variable: the "ring" is ℚ itself, a field — one field gcd.
+    // Zero or one variable: the "ring" is ℚ itself. The integer kernel takes
+    // over here (polynomial-GCD guide §6/§8): densify -> clear denominators
+    // independently -> certify coprimality modularly when a good prime allows
+    // -> otherwise run the primitive PRS. Astronomical/negative exponents keep
+    // the sparse-map field Euclid (field_gcd) as fallback for those shapes.
     if (vars.size() <= 1) {
-        auto g = field_gcd(a, b, vars.empty() ? "" : vars.back());
-        if (!g.complete) return g;   // overflow / budget refusal propagates up
-        g.value = make_monic(std::move(g.value));
-        if (!divide(a, g.value).second.empty() || !divide(b, g.value).second.empty())
+        const std::string x = vars.empty() ? std::string() : vars.back();
+        // Integer kernel path (guide §6/§8): densify, clear denominators,
+        // certify coprimality modularly when possible, else primitive PRS.
+        std::vector<Rational> qa, qb;
+        const DenseStatus dsa = dense_rationals(a, x, qa);
+        const DenseStatus dsb = dense_rationals(b, x, qb);
+        if (dsa == DenseStatus::SparseFallback || dsb == DenseStatus::SparseFallback) {
+            // Exotic shapes (astronomical/Laurent exponents, foreign symbols)
+            // keep the old sparse-map Euclid, which completes there without
+            // allocating a dense array.
+            auto g = field_gcd(a, b, x);
+            if (!g.complete) return g;
+            g.value = make_monic(std::move(g.value));
+            if (!divide(a, g.value).second.empty() || !divide(b, g.value).second.empty())
+                return make_refusal(Refusal::Verification);
+            return g;
+        }
+        IntPoly ia, ib;
+        if (!clear_and_primalize(qa, ia) || !clear_and_primalize(qb, ib))
+            return make_refusal(Refusal::Overflow);
+        if (ia.size() <= 1 || ib.size() <= 1)
+            return make_coprime();          // nonzero constant = unit over Q (guide §2)
+        if (certify_coprime_modular(ia, ib))
+            return make_coprime();          // §8 certificate: proven, not assumed
+        auto gi = gcd_prim_int(ia, ib);
+        if (!gi) return make_refusal(Refusal::Overflow);
+        if (gi->size() <= 1) return make_coprime();
+        CoefficientMap out;
+        for (std::size_t i = 0; i < gi->size(); ++i) {
+            // The dense vector keeps interior zeros; the coefficient map must
+            // NOT (the legacy path rebuilt through add_term, which erases them --
+            // a stray {x,1}:0 term changed print()/equality shapes downstream).
+            if ((*gi)[i] == 0) continue;
+            Monomial key = (i == 0) ? Monomial{} : Monomial{{x, static_cast<std::int64_t>(i)}};
+            out[key] = Rational((*gi)[i]);
+        }
+        auto g = make_monic(std::move(out));
+        if (!divide(a, g).second.empty() || !divide(b, g).second.empty())
             return make_refusal(Refusal::Verification);
-        return g;
+        return make_common(g);
     }
 
     const std::string x = vars.back();   // main variable (largest name, grevlex)

@@ -9,6 +9,7 @@
 // Fixed seed, deterministic; every cell reports wall time, status and the
 // resulting degree so intermediate swell stays visible. ASCII-only output.
 #include <algebra/core/limits.hpp>
+#include <algebra/numeric/int128.hpp>
 #include <algebra/numeric/rational_number.hpp>
 #include <algebra/polynomial/polynomial_detail.hpp>
 #include <algebra/polynomial/polynomial_gcd.hpp>
@@ -24,6 +25,7 @@
 #include <vector>
 
 using algebra::Rational;
+using algebra::Int128;
 using algebra::detail::polynomial::CoefficientMap;
 using algebra::detail::polynomial::Monomial;
 using algebra::detail::poly_ops::gcd_multivariate_checked;
@@ -60,15 +62,15 @@ auto poly_from_ratios(const std::vector<Rational>& rs) -> CoefficientMap {
     return m;
 }
 
-// Integer convolution with an exact __int128 accumulator; false if any product
-// term leaves the int64 input bound (caller regenerates smaller coefficients).
+// Integer convolution through the PUBLIC Int128 shim (raw __int128 does not
+// exist on MSVC); exact range check against the input guard.
 auto int_mul(const std::vector<std::int64_t>& a, const std::vector<std::int64_t>& b,
              std::vector<std::int64_t>& out) -> bool {
     out.assign(a.size() + b.size() - 1, 0);
     for (std::size_t i = 0; i < a.size(); ++i) {
         for (std::size_t j = 0; j < b.size(); ++j) {
-            __int128 acc = static_cast<__int128>(out[i + j]) +
-                           static_cast<__int128>(a[i]) * static_cast<__int128>(b[j]);
+            const Int128 acc = static_cast<Int128>(out[i + j])
+                             + static_cast<Int128>(a[i]) * static_cast<Int128>(b[j]);
             if (acc > kBound || acc < -kBound) return false;
             out[i + j] = static_cast<std::int64_t>(acc);
         }
@@ -211,6 +213,136 @@ auto run_grid(std::mt19937_64& rng) -> void {
     }
 }
 
+// Mirror of the library's monic normalization (divide by lc, then sign-flip).
+auto monic_copy(CoefficientMap m) -> CoefficientMap {
+    if (m.empty()) return m;
+    const Rational lc = m.rbegin()->second;
+    if (lc == Rational{0}) return m;
+    for (auto& [mon, c] : m) c = c / lc;
+    if (m.rbegin()->second < Rational{0})
+        for (auto& [mon, c] : m) c = -c;
+    return m;
+}
+
+auto scale_map(const CoefficientMap& m, std::int64_t k) -> CoefficientMap {
+    CoefficientMap out;
+    for (const auto& [mon, c] : m) out[mon] = c * Rational{k};
+    return out;
+}
+
+// Convolve ascending integer polys (guide-style known-answer builder).
+auto convolve_small(const std::vector<std::int64_t>& a, const std::vector<std::int64_t>& b,
+                    std::vector<std::int64_t>& out) -> bool {
+    return int_mul(a, b, out);
+}
+
+// Roots-of-product builders: U = prod(x - r_i), V = prod(x - s_j) with the root
+// sets DISJOINT => U,V share no linear factor => coprime over Q by rigour
+// (both split completely over Z, and a common factor would force a shared root).
+auto linear_factors(const std::vector<std::int64_t>& roots, std::vector<std::int64_t>& out) -> bool {
+    out = {1};   // ascending: the constant 1
+    for (const std::int64_t r : roots) {
+        std::vector<std::int64_t> step{-r, 1};   // x - r ascending
+        std::vector<std::int64_t> next;
+        if (!convolve_small(out, step, next)) return false;
+        out.swap(next);
+    }
+    return true;
+}
+
+// §13 property battery + known-answer family. Returns failure count.
+auto run_property_sweep(std::mt19937_64& rng) -> int {
+    int failures = 0, completed = 0, refused = 0, cofactor_skips = 0;
+    std::vector<std::string> problems;
+    const auto note = [&](const std::string& s) {
+        ++failures;
+        if (problems.size() < 6) problems.push_back(s);
+    };
+
+    for (int trial = 0; trial < 120; ++trial) {
+        const bool constructed = (trial % 2 == 0);
+        CoefficientMap ma, mb, expect;
+        std::vector<std::int64_t> gvec;
+        if (constructed) {
+            const std::size_t gdeg = 1 + (trial / 2) % 6;          // 1..6
+            const std::size_t fdeg = 4 + (trial / 2) % 15;         // 4..18 factors
+            std::vector<std::int64_t> pool;
+            for (std::int64_t v = -4; v <= 4; ++v) pool.push_back(v);
+            std::shuffle(pool.begin(), pool.end(), rng);
+            const std::size_t half = pool.size() / 2;
+            std::vector<std::int64_t> ur(pool.begin(), pool.begin() + half);
+            std::vector<std::int64_t> vr(pool.begin() + std::min(half + 1, pool.size()), pool.end());
+            ur.resize(std::min(fdeg, ur.size()));
+            vr.resize(std::min(fdeg, vr.size()));
+            std::vector<std::int64_t> u, v, a, b;
+            gvec = random_poly(rng, gdeg, 3);
+            if (!linear_factors(ur, u) || !linear_factors(vr, v)
+                || !convolve_small(gvec, u, a) || !convolve_small(gvec, v, b)) {
+                continue;   // construction overflowed the guard: skip deterministically
+            }
+            trim_leading_zeros(a);
+            trim_leading_zeros(b);
+            ma = dense_x_poly(a);
+            mb = dense_x_poly(b);
+            std::vector<Rational> er(gvec.size());
+            const std::int64_t lc = gvec.back();
+            for (std::size_t i = 0; i < gvec.size(); ++i) er[i] = Rational(gvec[i], lc);
+            expect = canonical(poly_from_ratios(er));
+        } else {
+            const std::size_t deg = 3 + (trial / 2) % 40;
+            const std::int64_t mag = (trial % 4 == 1) ? 9 : 100000;
+            std::vector<std::int64_t> va = random_poly(rng, deg, mag);
+            std::vector<std::int64_t> vb = random_poly(rng, deg, mag);
+            ma = dense_x_poly(va);
+            mb = dense_x_poly(vb);
+        }
+
+        GcdResult r = gcd_multivariate_checked(ma, mb);
+        if (!r.completed()) {
+            ++refused;
+            if (constructed)
+                note("constructed pair refused (status=" + std::string(status_name(r.status)) + ")");
+            continue;
+        }
+        ++completed;
+        const CoefficientMap cv = canonical(r.value);
+
+        // P1 divisibility of both inputs
+        if (!divides_into(ma, r.value) || !divides_into(mb, r.value))
+            note("P1 divisibility failed");
+        // P2 symmetry
+        GcdResult rs = gcd_multivariate_checked(mb, ma);
+        if (!rs.completed() || canonical(rs.value) != cv)
+            note("P2 symmetry failed");
+        // P3 scalar invariance (unit scaling cannot change the monic gcd)
+        GcdResult rk = gcd_multivariate_checked(scale_map(ma, 3), scale_map(mb, 3));
+        if (!rk.completed() || canonical(rk.value) != cv)
+            note("P3 scalar-invariance failed");
+        // P4 idempotence: gcd(a,a) = monic(a)
+        GcdResult ri = gcd_multivariate_checked(ma, ma);
+        if (!ri.completed() || canonical(ri.value) != canonical(monic_copy(ma)))
+            note("P4 idempotence failed");
+        // P5 known answer on the constructed family
+        if (constructed && cv != expect)
+            note("P5 known-answer mismatch");
+        // P6 cofactors coprime (recursion-tolerant: refusals counted, not failures)
+        auto qa = algebra::detail::poly_ops::divide(ma, r.value).first;
+        auto qb = algebra::detail::poly_ops::divide(mb, r.value).first;
+        GcdResult rc = gcd_multivariate_checked(qa, qb);
+        if (rc.completed()) {
+            if (!rc.coprime()) note("P6 cofactors not coprime");
+        } else {
+            ++cofactor_skips;
+        }
+    }
+
+    std::printf("\n== property sweep (§13): %d trials ==\n", 120);
+    std::printf("completed=%d refused=%d cofactor-recursion-skipped=%d failures=%d\n",
+                completed, refused, cofactor_skips, failures);
+    for (const auto& p : problems) std::printf("  PROBLEM: %s\n", p.c_str());
+    return failures;
+}
+
 }  // namespace
 
 int main() {
@@ -219,6 +351,7 @@ int main() {
     std::mt19937_64 rng(20261209);
     int failures = run_regression_table();
     run_grid(rng);
-    std::printf("\nregression failures: %d\n", failures);
+    failures += run_property_sweep(rng);
+    std::printf("\nregression+property failures: %d\n", failures);
     return failures == 0 ? 0 : 1;
 }
