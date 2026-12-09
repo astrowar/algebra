@@ -1,31 +1,31 @@
 cmake_minimum_required(VERSION 3.20)  # matches CMakePresets.json cmakeMinimumRequired
 project(algebra CXX)
 
-# Full C++23 (std::format, std::print, std::expected) needs GCC 13+ / Clang 16+.
-# Bump CMAKE_CXX_STANDARD to 23 when the toolchain allows it.
+#Full C++ 23(std::format, std::print, std::expected)needs GCC 13 + / Clang 16 +.
+#Bump CMAKE_CXX_STANDARD to 23 when the toolchain allows it.
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Warning policy: the tree builds warning-clean, so warnings are the first line
-# of defence against the hygiene class of bugs (ignored [[nodiscard]] overflow
-# guards, stale declarations, pessimizing moves).
-#   -Wvla     stack-allocated arrays (the overflow vector this project keeps hitting)
-#   -Wformat=2, -Wcast-qual  diagnostics with no cost on this tree
-# -Wshadow is listed in TODO_ROBUSTEZ_E_HIGIENE.md as the next hygiene step:
-# it currently reports 193 pre-existing shadowings (mostly `Real`, `var`,
+#Warning policy : the tree builds warning - clean, so warnings are the first line
+#of defence against the hygiene class of bugs(ignored [[nodiscard]] overflow
+#guards, stale declarations, pessimizing moves).
+#- Wvla stack - allocated arrays(the overflow vector this project keeps hitting)
+#- Wformat = 2, - Wcast - qual diagnostics with no cost on this tree
+#- Wshadow is listed in TODO_ROBUSTEZ_E_HIGIENE.md as the next hygiene step:
+#it currently reports 193 pre - existing shadowings(mostly `Real`, `var`,
 # `e`), which need a deliberate sweep rather than a flag flip.
-# -Wpedantic is deliberately NOT here: the codebase uses __int128 on purpose
-# (overflow detection without wrapping, README: GCC 13+ / Clang 16+), and the
-# diagnostics are silenced where the extension appears.
-# ALGEBRA_WERROR turns warnings into build failures — CI uses it, ordinary
-# development does not.
+#- Wpedantic is deliberately NOT here : the codebase uses __int128 on purpose
+#(overflow detection without wrapping, README : GCC 13 + / Clang 16 +), and the
+#diagnostics are silenced where the extension appears.
+#ALGEBRA_WERROR turns warnings into build failures — CI uses it, ordinary
+#development does not.
 set(ALGEBRA_WARNINGS -Wall -Wextra -Wvla -Wformat=2 -Wcast-qual)
 
-# -Wshadow is on for GCC, where the tree is clean (measured 0 warnings over the
-# library, the tests and the API-gate TUs; the last 338 came from two enum
-# members named `Real` next to the public `algebra::Real` alias — fixed).
-# Clang's -Wshadow is a different, stricter set; sweeping it is tracked in
-# TODO_ROBUSTEZ_E_HIGIENE.md rather than silently turning the flag off everywhere.
+#- Wshadow is on for GCC, where the tree is clean(measured 0 warnings over the
+#library, the tests and the API - gate TUs; the last 338 came from two enum
+#members named `Real` next to the public `algebra::Real` alias — fixed).
+#Clang's -Wshadow is a different, stricter set; sweeping it is tracked in
+#TODO_ROBUSTEZ_E_HIGIENE.md rather than silently turning the flag off everywhere.
 if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
     list(APPEND ALGEBRA_WARNINGS -Wshadow)
 endif()
@@ -34,47 +34,47 @@ if (ALGEBRA_WERROR)
     list(APPEND ALGEBRA_WARNINGS -Werror)
 endif()
 
-# Windows thread stacks default to 1 MiB, but every recursion ceiling in this
-# tree (kMaxParseDepth = 2000, kMaxTransformDepth = 4096 unoptimised/sanitizer
-# 250) was sized against the 8 MiB main-thread stack that Linux CI and macOS
-# give every process (include/algebra/core/limits.hpp says so explicitly).
-# Without an explicit reservation the suite stack-overflows inside its own
-# recursion-bound tests when built with MinGW-w64 (measured: SEGV in the
-# complex-plan section at --stack defaults). GNU/Clang linkers spell it
-# -Wl,--stack; MSVC would need /STACK, but MSVC cannot compile this tree
-# anyway (__int128 guards in num_value.hpp rely on GCC/Clang extensions).
+#Windows thread stacks default to 1 MiB, but every recursion ceiling in this
+#tree(kMaxParseDepth = 2000, kMaxTransformDepth = 4096 unoptimised / sanitizer
+# 250) was sized against the 8 MiB main - thread stack that Linux CI and macOS
+#give every process(include / algebra / core / limits.hpp says so explicitly).
+#Without an explicit reservation the suite stack - overflows inside its own
+#recursion - bound tests when built with MinGW - w64(measured : SEGV in the
+#complex - plan section at-- stack defaults).GNU / Clang linkers spell it
+#- Wl, -- stack; MSVC would need / STACK, but MSVC cannot compile this tree
+#anyway(__int128 guards in num_value.hpp rely on GCC / Clang extensions).
 if (WIN32 AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_link_options("-Wl,--stack=8388608")
 endif()
 
-# ESP32 / bare-target size policy (library target only):
-#   -Os                   size over speed (measured ~20% text on the library)
-#   -ffunction-sections   lets the linker drop unused functions
-#   -fdata-sections        idem for data
-#   -fno-exceptions       the library never throws by contract (only the
-#                         opt-in pool build does, and it is OFF here); tests
-#                         keep exceptions, they are not shipped
-#   -fno-rtti             no dynamic_cast/typeid anywhere in the tree
-# The consumer's link step should add --gc-sections (ELF) and may enable LTO;
-# both are toolchain decisions, not this project's.
+#ESP32 / bare - target size policy(library target only):
+#- Os size over speed(measured ~20 % text on the library)
+#- ffunction - sections lets the linker drop unused functions
+#- fdata - sections idem for data
+#- fno - exceptions the library never throws by contract(only the
+#opt - in pool build does, and it is OFF here); tests
+#keep exceptions, they are not shipped
+#- fno - rtti no dynamic_cast / typeid anywhere in the tree
+#The consumer's link step should add --gc-sections (ELF) and may enable LTO;
+#both are toolchain decisions, not this project's.
 option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" OFF)
 
-# Module gating (ESP32 size): integration is ~25% of the library's text and a
-# perfect leaf — no other module calls integrate() and no other public header
-# includes it. OFF drops the module's sources, the public declaration (via
-# ALGEBRA_NO_INTEGRATION), the integration test sections, and the CLI target
-# that links against it. Everything else builds and tests normally.
-# Legacy integration module: OFF by default since 2026-12-08. Integration Engine
-# v2 (ALGEBRA_WITH_INTEGRATION_ENGINE, below) supersedes it, and the legacy
-# sources are ~391 KB (~24%) of the EMBEDDED library — the biggest remaining
-# lever toward fitting ESP32 app partitions (TODO_TAMANHO_ESP32.md §3). Turn it
-# back ON only when you need the legacy tables/coverage or its CLI frontend.
+#Module gating(ESP32 size) : integration is ~25 % of the library's text and a
+#perfect leaf — no other module calls integrate() and no other public header
+#includes it.OFF drops the module's sources, the public declaration (via
+#ALGEBRA_NO_INTEGRATION), the integration test sections, and the CLI target
+#that links against it.Everything else builds and tests normally.
+#Legacy integration module : OFF by default since 2026 - 12 - 08. Integration Engine
+#v2(ALGEBRA_WITH_INTEGRATION_ENGINE, below) supersedes it, and the legacy
+#sources are ~391 KB(~24 %) of the EMBEDDED library — the biggest remaining
+#lever toward fitting ESP32 app partitions(TODO_TAMANHO_ESP32.md §3).Turn it
+#back ON only when you need the legacy tables / coverage or its CLI frontend.
 option(ALGEBRA_WITH_INTEGRATION "Legacy symbolic integration module (superseded by Engine v2; enable for the legacy tables and algebra_cli)" OFF)
 option(ALGEBRA_WITH_INTEGRATION_ENGINE "Integration Engine v2 (size-optimised strategy/callback engine, Integration_v2.md)" ON)
 
-# Header-only except for the definitions moved out of the headers: they were
-# inline, so every TU recompiled them. Adding a moved-out definition means
-# listing its .cpp here.
+#Header - only except for the definitions moved out of the headers : they were
+#inline, so every TU recompiled them.Adding a moved - out definition means
+#listing its.cpp here.
 set(ALGEBRA_INTEGRATION_SRCS
     src/integration/integration.cpp
     src/integration/integration_quotient.cpp
@@ -104,9 +104,9 @@ if(NOT ALGEBRA_WITH_INTEGRATION)
     set(ALGEBRA_INTEGRATION_SRCS "")
 endif()
 
-# Integration Engine v2 (Integration_v2.md): a compact, strategy/callback-driven
-# engine. Its own leaf module and gate — independent of the legacy integration
-# sources above (it only needs the core derivative/matching/expand modules).
+#Integration Engine v2(Integration_v2.md) : a compact, strategy / callback - driven
+#engine.Its own leaf module and gate — independent of the legacy integration
+#sources above(it only needs the core derivative / matching / expand modules).
 set(ALGEBRA_INTEGRATION_ENGINE_SRCS
     src/integration_engine/engine.cpp
 )
@@ -165,6 +165,7 @@ add_library(algebra STATIC
     src/manipulation/collect.cpp
     src/manipulation/expand.cpp
     src/manipulation/factor.cpp
+    src/manipulation/product_pairs.cpp
     src/manipulation/factor_terms.cpp
     src/formal/formal.cpp
     src/manipulation/full_simplify.cpp
@@ -253,27 +254,35 @@ target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_demo PRIVATE algebra)
 
 if (ALGEBRA_WITH_INTEGRATION)
-    # The CLI is the integration-heavy frontend; without the module it has
-    # nothing left to do.
+#The CLI is the integration - heavy frontend; without the module it has
+#nothing left to do.
     add_executable(algebra_cli tools/algebra_cli.cpp)
     target_include_directories(algebra_cli PRIVATE include)
     target_compile_options(algebra_cli PRIVATE ${ALGEBRA_WARNINGS})
     target_link_libraries(algebra_cli PRIVATE algebra)
 endif()
 
-# The differential harness used for the R24/R25/R26 refactor: one source, two
-# libraries (the pre-refactor one built from a worktree, the current one). CI
-# cannot link the pre-refactor library, but it can keep this file compiling — a
-# probe that no longer builds is a gate that silently stopped running.
+#The differential harness used for the R24 / R25 / R26 refactor : one source, two
+#libraries(the pre - refactor one built from a worktree, the current one).CI
+#cannot link the pre - refactor library, but it can keep this file compiling — a
+#probe that no longer builds is a gate that silently stopped running.
 add_executable(algebra_diff_probe tools/diff_probe.cpp)
 target_include_directories(algebra_diff_probe PRIVATE include)
 target_compile_options(algebra_diff_probe PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_diff_probe PRIVATE algebra)
 
+#Product - pair decomposition demo : prints every structural f = g * h pair of the
+#given expressions(default showcase list).Evaluation tool, no gating — the
+#module is core manipulation, not integration.
+add_executable(algebra_pairs tools/product_pairs_demo.cpp)
+target_include_directories(algebra_pairs PRIVATE include)
+target_compile_options(algebra_pairs PRIVATE ${ALGEBRA_WARNINGS})
+target_link_libraries(algebra_pairs PRIVATE algebra)
+
 enable_testing()
 
-# Expression engine tests: one file per section, expression_tests.cpp is the
-# driver (main). Shared harness: framework.hpp + expression_framework.hpp.
+#Expression engine tests : one file per section, expression_tests.cpp is the
+#driver(main).Shared harness : framework.hpp + expression_framework.hpp.
 set(ALGEBRA_TEST_SRCS
     tests/expression_tests.cpp
     tests/expression_evaluate_tests.cpp
@@ -313,6 +322,7 @@ set(ALGEBRA_TEST_SRCS
     tests/integration_adversarial_80_tests.cpp
     tests/integration_engine_tests.cpp
     tests/funclib_tests.cpp
+    tests/product_pairs_tests.cpp
     tests/expression_expr_cons_tests.cpp
     tests/expression_sort_tests.cpp
     tests/expression_complex_tests.cpp
@@ -334,11 +344,11 @@ target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_tests PRIVATE algebra)
 add_test(NAME algebra_tests COMMAND algebra_tests)
 
-# ── Public-surface compile gates ─────────────────────────────────────────────
-# Three separate defects (ISSUES.md 2026-10-22 R1, R7, R15) were only reachable when
-# two subsystem headers met in one translation unit — and nothing in the build ever
-# compiled the headers together. Both gates below are generated from the tree, so a
-# new header is covered by the same commit that adds it.
+# ── Public - surface compile gates ─────────────────────────────────────────────
+#Three separate defects(ISSUES.md 2026 - 10 - 22 R1, R7, R15) were only reachable when
+#two subsystem headers met in one translation unit — and nothing in the build ever
+#compiled the headers together.Both gates below are generated from the tree, so a
+#new header is covered by the same commit that adds it.
 
 file(GLOB_RECURSE ALGEBRA_PUBLIC_HEADERS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/include
      CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/include/algebra/*.hpp)

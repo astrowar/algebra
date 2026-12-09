@@ -61,6 +61,7 @@ auto run_complex_plan() -> void;
 auto run_complex_ct() -> void;
 auto run_complex_parse() -> void;
 auto run_funclib() -> void;
+auto run_product_pairs() -> void;
 }  // namespace expr_tests
 
 int main() {
@@ -118,5 +119,6 @@ int main() {
     run_complex_ct();
     run_complex_parse();
     run_funclib();   // ungated: the function registry is core, not integration
+    run_product_pairs();   // structural product-pair decomposition (core)
     return test::g_failures == 0 ? 0 : 1;
 }
