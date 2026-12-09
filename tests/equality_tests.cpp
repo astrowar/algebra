@@ -36,6 +36,8 @@ auto run_adversarial_rm() -> void;
 }  // namespace eq_tests
 
 int main() {
+    // See expression_tests.cpp: unitbuf keeps section-timing tools honest.
+    std::cout.setf(std::ios::unitbuf);
     using namespace eq_tests;
 
     std::cout << "Equality engine — Phase 1+2+3+4+5+6A+6B+6C+6D+6E "

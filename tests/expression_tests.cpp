@@ -68,6 +68,10 @@ auto run_product_pairs() -> void;
 } // namespace expr_tests
 
 int main() {
+    // Line-buffered output: section wall-clock attribution (tools/sectime.py and
+    // friends) relies on seeing each "== section ==" header the moment it is
+    // printed; a block-buffered pipe batches them and mis-attributes seconds.
+    std::cout.setf(std::ios::unitbuf);
     using namespace expr_tests;
     run_evaluate();
     run_simplify();
