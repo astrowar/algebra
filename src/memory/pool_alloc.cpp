@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <new>
 
 // Host builds spill to malloc when the arena is exhausted, so enabling the pool
@@ -40,8 +41,27 @@ bool   usable = false;
 
 size_t live = 0, peak = 0, total = 0, overflows = 0, nalloc = 0;
 
+// The free list is global mutable state and the suite legitimately runs worker
+// threads that allocate concurrently (equality_adversarial_bg / _robustness spawn
+// std::thread and hit operator new from them). Every list operation therefore
+// takes this lock.
+// Construction trap that cost a hang: `static std::mutex* m = new std::mutex()`
+// routes its `new` through OUR operator new override -> algebra_alloc -> tries
+// to lock this same not-yet-constructed mutex -> self-deadlock on the first
+// allocation ever. Placement-new into static storage with call_once allocates
+// nothing, is thread-safe, and never registers a destructor (late CRT frees
+// after static destruction stay harmless).
+inline std::mutex& pool_mutex() {
+    alignas(std::mutex) static unsigned char storage[sizeof(std::mutex)];
+    static std::once_flag once;
+    std::call_once(once, [] { new (storage) std::mutex(); });
+    return *reinterpret_cast<std::mutex*>(storage);
+}
+
 inline size_t roundup(size_t n) { return (n + ALIGN - 1) & ~(size_t)(ALIGN - 1); }
 
+// NOTE: callers hold pool_mutex (algebra_alloc / reset) — never lock here,
+// the non-recursive mutex would self-deadlock.
 void pool_init() {
     if (usable) return;
     size_t capacity = ALGEBRA_POOL_SIZE & ~(size_t)(ALIGN - 1); // fix: round down to avoid buffer overflow
@@ -56,6 +76,7 @@ void pool_init() {
 
 void* algebra_alloc(size_t n) {
     if (n == 0) n = 1;
+    std::lock_guard<std::mutex> guard(pool_mutex());   // caller-visible entry: take it here
     if (!usable) pool_init();
     if (!usable) { ++overflows; return nullptr; }
     
@@ -93,15 +114,17 @@ void* algebra_alloc(size_t n) {
 void algebra_dealloc(void* p) {
     if (!p) return;
     Block* b = reinterpret_cast<Block*>(reinterpret_cast<char*>(p) - HDR);
-    
+
     // Basic safety against rogue pointers
     if (reinterpret_cast<char*>(b) < arena || reinterpret_cast<char*>(b) >= arena + ALGEBRA_POOL_SIZE) {
         // Not ours: a block handed out by the malloc fallback (host builds).
         // Silently dropping it here would leak every spilled allocation.
+        // Outside the lock: CRT free never touches the list.
         if constexpr (!ALGEBRA_POOL_STRICT) std::free(p);
         return;
     }
-    
+
+    std::lock_guard<std::mutex> guard(pool_mutex());
     size_t sz = b->size;
     Block** link = &head;
     Block* prev = nullptr;
@@ -181,19 +204,21 @@ namespace algebra {
 // per-command memory to it, and long-lived statics still own their blocks), so
 // no live memory is wiped — only the statistics are re-baselined.
 void algebra_pool_reset() {
+    std::lock_guard<std::mutex> guard(pool_mutex());
     if (!usable) pool_init();
     peak = live;
     total = overflows = nalloc = 0;
 }
-long long algebra_peak_heap()      { return static_cast<long long>(peak); }
-long long algebra_heap_used()      { return static_cast<long long>(live); }
-long long algebra_heap_allocated() { return static_cast<long long>(total); }
-long long algebra_heap_overflow()  { return static_cast<long long>(overflows); }
-long long algebra_alloc_count()    { return static_cast<long long>(nalloc); }
+long long algebra_peak_heap()      { std::lock_guard<std::mutex> g(pool_mutex()); return static_cast<long long>(peak); }
+long long algebra_heap_used()      { std::lock_guard<std::mutex> g(pool_mutex()); return static_cast<long long>(live); }
+long long algebra_heap_allocated() { std::lock_guard<std::mutex> g(pool_mutex()); return static_cast<long long>(total); }
+long long algebra_heap_overflow()  { std::lock_guard<std::mutex> g(pool_mutex()); return static_cast<long long>(overflows); }
+long long algebra_alloc_count()    { std::lock_guard<std::mutex> g(pool_mutex()); return static_cast<long long>(nalloc); }
 
 // Validate the free list: address-ordered, in-bounds, non-overlapping, with
 // well-formed sizes. Returns true when the arena is a clean partition.
 bool algebra_pool_verify() {
+    std::lock_guard<std::mutex> guard(pool_mutex());
     if (!usable) return false;
     size_t prev = 0;
     size_t capacity = ALGEBRA_POOL_SIZE & ~(size_t)(ALIGN - 1);

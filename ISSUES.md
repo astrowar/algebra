@@ -1099,3 +1099,44 @@ exception rather than returning a wrong derivative. An over-deep input can no lo
 the process down, and nothing is concluded from an un-run pass. The guard is O(depth of
 the ceiling), not O(tree), and it fires only on inputs a human would call pathological:
 a 20 000-term **sum** is a few levels deep and still simplifies normally.
+
+## 2026-12-09 — Memory pool: heap corruption, thread race, and two traps found on the way
+
+**Symptom.** With `-DALGEBRA_POOL_ALLOC=ON`, the MinGW suite died deterministically
+at check ~36 with `STATUS_HEAP_CORRUPTION` (0xC0000374); MSVC passed. The crash moved
+when unrelated code moved — classic heap abuse, not a logic bug.
+
+**Root cause 1 — cross-module allocator mismatch.** The pool overrides global
+`operator new/delete` inside the executable. MinGW links `libstdc++` as a DLL, whose
+out-of-line `std::string` helpers allocate through the import path but **free through
+the CRT**: `RtlFreeHeap <- ucrtbase!_free_base <- libstdc++-6.dll <- std::string
+operator+` (gdb backtrace, `elementary_rules_1.cpp` lambda). A pointer born in the
+arena died in `free()`. MSVC is immune because its STL is header-only — alloc and
+free resolve in the same module either way. **Fix:** CMake now adds
+`-static-libstdc++ -static-libgcc` automatically when the pool is enabled on
+Windows host builds with GNU/Clang, leaving exactly one allocator pair per binary.
+
+**Root cause 2 — the free list had no synchronization.** `algebra_equality_tests`
+spawns worker threads (`equality_adversarial_bg`, `equality_robustness`) that hit
+`operator new` concurrently; with the pool active that is a data race on every
+toolchain. Every list operation now takes a mutex. Construction uses placement-new
+into aligned static storage guarded by `call_once`: the naive
+`static std::mutex* m = new std::mutex()` **self-deadlocks**, because its `new`
+routes through our own override, which tries to lock the not-yet-constructed mutex
+(first allocation ever hangs the process — observed as "tests take minutes").
+
+**Trap 3 — environment, not code.** After the fix, the equality suite still died with
+`STATUS_ENTRYPOINT_NOT_FOUND` (0xC0000139) when launched directly, but passed under
+gdb. Cause: this machine has two MinGW installs and `/mingw64/bin` (Jul-2024,
+60 KB `libwinpthread-1.dll`) precedes `C:\dev\mingw64\bin` (Oct-2024, 72 KB) in PATH.
+The exe links the new import library, lazily resolves thread entrypoints against the
+old DLL, and dies on first `std::thread`. Run test binaries with the toolchain bin
+first in PATH (or ship the DLL beside the exe).
+
+**Perf verdict.** Correct ≠ fast: interleaved A/B on MinGW shows the full suite
+~2–3x slower with the pool on (off ≈ 4.9 s, pool ≈ 10–15 s), while a reuse-friendly
+microbench reports 6.2 ns/op pooled vs 42.5 ns/op for `malloc`. The loss is the
+linear free-list scan across a 134 MB cache-scattered arena at real workload scale.
+Default therefore stays **OFF**; embedded builds still enable it explicitly for
+bounded RAM + strict mode. The structural answer (interned symbol ids, contiguous
+monomial vectors — see PROFILING.md) may change the calculus later.

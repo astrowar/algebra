@@ -253,7 +253,16 @@ if (NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION_ENGINE)
 endif()
 
-option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool" OFF)
+# Default stays OFF for host builds even though the pool machinery is now
+# correct (heap-corruption fix + thread-safe free list, see ISSUES.md):
+# interleaved A/B on MinGW shows the suite ~2-3x SLOWER with the pool on --
+# per-op cost is fine (6ns vs 42ns malloc in a reuse-friendly microbench), the
+# loss comes from the linear free-list scan over a huge, cache-scattered arena.
+# Structural fix (contiguous monomial vectors / interned symbol ids, see
+# PROFILING.md) may change the calculus; embedded builds should still enable it
+# explicitly (bounded RAM + strict mode). Sanitizer builds must NOT enable it:
+# ASan intercepts operator new itself and a custom override fights its accounting.
+option(ALGEBRA_POOL_ALLOC "Route operator new/delete through a static pool (host builds spill to malloc on exhaustion; embedded stays strict)" OFF)
 set(ALGEBRA_POOL_SIZE "${ALGEBRA_POOL_SIZE}" CACHE STRING "Pool size in bytes for ALGEBRA_POOL_ALLOC")
 if (NOT ALGEBRA_POOL_SIZE OR ALGEBRA_POOL_SIZE STREQUAL "")
     set(ALGEBRA_POOL_SIZE 134217728)
@@ -262,6 +271,18 @@ endif()
 if (ALGEBRA_POOL_ALLOC)
     target_compile_definitions(algebra PUBLIC ALGEBRA_POOL_ALLOC=1 ALGEBRA_POOL_SIZE=${ALGEBRA_POOL_SIZE})
     target_sources(algebra PRIVATE src/memory/pool_alloc.cpp)
+    if (WIN32 AND NOT ALGEBRA_EMBEDDED AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        # The pool replaces global operator new/delete process-wide. With a
+        # DYNAMIC libstdc++ (MinGW's default) the out-of-line std::string/vector
+        # helpers live inside libstdc++-6.dll and free() through the CRT memory
+        # the exe allocated from the arena -> STATUS_HEAP_CORRUPTION. Caught
+        # red-handed 2026-12-09 via gdb: RtlFreeHeap <- _free_base <-
+        # libstdc++-6.dll <- std::string operator+ (elementary_rules lambda).
+        # Static-linking the C++ runtime leaves exactly ONE allocator pair per
+        # binary. MSVC needs nothing: its STL is header-only, alloc and free
+        # resolve in the same module either way.
+        target_link_options(algebra PUBLIC -static-libstdc++ -static-libgcc)
+    endif()
 endif()
 
 add_executable(algebra_demo src/main.cpp)
