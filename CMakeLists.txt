@@ -232,6 +232,11 @@ if (ALGEBRA_EMBEDDED)
 endif()
 if (NOT ALGEBRA_WITH_INTEGRATION)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION)
+else()
+    # Legacy module opt-in: its headers now #error unless this is defined,
+    # so only an explicit -DALGEBRA_WITH_INTEGRATION=ON can build them.
+    message(WARNING "ALGEBRA_WITH_INTEGRATION=ON builds the OBSOLETE legacy integration module; use Integration Engine v2 (algebra::engine::integrate) instead.")
+    target_compile_definitions(algebra PUBLIC ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
 endif()
 if (NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION_ENGINE)
@@ -321,6 +326,7 @@ set(ALGEBRA_TEST_SRCS
     tests/integration_adversarial_tests.cpp
     tests/integration_adversarial_80_tests.cpp
     tests/integration_engine_tests.cpp
+    tests/integration_formula_matrix_tests.cpp
     tests/funclib_tests.cpp
     tests/product_pairs_tests.cpp
     tests/hyperbolic_inverse_trig_tests.cpp
@@ -339,6 +345,7 @@ endif()
 if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     list(REMOVE_ITEM ALGEBRA_TEST_SRCS
         tests/integration_engine_tests.cpp
+        tests/integration_formula_matrix_tests.cpp
         tests/hyperbolic_inverse_trig_tests.cpp)
 endif()
 add_executable(algebra_tests ${ALGEBRA_TEST_SRCS})
@@ -346,6 +353,11 @@ target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_tests PRIVATE algebra)
 add_test(NAME algebra_tests COMMAND algebra_tests)
+# Heavy tier runs separately: the quick suite stays fast, and the stress rows are
+# still exercised (by CI, by anyone who asks for them) rather than being dropped.
+add_test(NAME algebra_tests_stress COMMAND algebra_tests)
+set_tests_properties(algebra_tests_stress PROPERTIES
+    ENVIRONMENT "ALGEBRA_STRESS=1")
 
 # ── Public - surface compile gates ─────────────────────────────────────────────
 #Three separate defects(ISSUES.md 2026 - 10 - 22 R1, R7, R15) were only reachable when
@@ -397,6 +409,9 @@ add_library(algebra_api_gate STATIC
     ${_api_iso})
 target_include_directories(algebra_api_gate PRIVATE include)
 target_compile_options(algebra_api_gate PRIVATE ${ALGEBRA_WARNINGS})
+# The gate compiles every public header, including the retired legacy integration
+# ones; accept the obsolete marker so its #error guard stays in force for everyone else.
+target_compile_definitions(algebra_api_gate PRIVATE ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
 
 # Equality engine tests: one file per tier / policy section,
 # equality_tests.cpp is the driver (main). Shared harness: framework.hpp +

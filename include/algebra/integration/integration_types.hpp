@@ -1,5 +1,10 @@
 #pragma once
-// ── Symbolic integration: result types ──────────────────────────────────────
+// ── OBSOLETE: legacy symbolic integration (superseded by Integration Engine v2) ─
+// Use <algebra/integration_engine/engine.hpp>; see the note in integration.hpp.
+#if !defined(ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
+#error "algebra/integration/* is obsolete: use <algebra/integration_engine/engine.hpp> (algebra::engine::integrate)."
+#endif
+// ── Symbolic integration: result types ───────────────────────────────────────
 // One-variable indefinite integration over exact real expressions (first
 // stage, see Plano_Integracao_Simbolica.md). `integrate()` returns an
 // IntegrationResult whose axes are kept deliberately separate:

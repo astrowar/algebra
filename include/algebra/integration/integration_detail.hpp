@@ -1,4 +1,9 @@
 #pragma once
+// ── OBSOLETE: legacy symbolic integration (superseded by Integration Engine v2) ─
+// Use <algebra/integration_engine/engine.hpp>; see the note in integration.hpp.
+#if !defined(ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
+#error "algebra/integration/* is obsolete: use <algebra/integration_engine/engine.hpp> (algebra::engine::integrate)."
+#endif
 // ── Symbolic integration: internal detail (split TU declarations) ─────────────
 // The public API is in <algebra/integration/integration.hpp>. This header
 // declares the internal helpers shared across the integration_*.cpp split.

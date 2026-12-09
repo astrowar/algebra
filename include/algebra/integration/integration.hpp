@@ -1,4 +1,13 @@
 #pragma once
+// ── OBSOLETE: legacy symbolic integration (superseded by Integration Engine v2) ─
+// The legacy algebra::integrate() module is retired. Use the Engine v2 entry
+// point instead: <algebra/integration_engine/engine.hpp> → algebra::engine::integrate().
+// This header only still compiles when ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION is
+// defined (CMake does that automatically if you opt back in with
+// -DALGEBRA_WITH_INTEGRATION=ON).
+#if !defined(ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
+#error "algebra/integration/* is obsolete: use <algebra/integration_engine/engine.hpp> (algebra::engine::integrate). Define ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION only to build the retired legacy module explicitly (CMake option ALGEBRA_WITH_INTEGRATION=ON)."
+#endif
 // ── Symbolic integration (public umbrella) ──────────────────────────────────
 // One-variable indefinite integration over exact real expressions.
 //
