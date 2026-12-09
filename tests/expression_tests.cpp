@@ -51,6 +51,7 @@ auto run_integration_adversarial_80() -> void;
 #endif
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
 auto run_integration_engine() -> void;
+auto run_hyper_derivatives() -> void;
 #endif
 auto run_expr_cons() -> void;
 auto run_sort() -> void;
@@ -62,7 +63,7 @@ auto run_complex_ct() -> void;
 auto run_complex_parse() -> void;
 auto run_funclib() -> void;
 auto run_product_pairs() -> void;
-}  // namespace expr_tests
+} // namespace expr_tests
 
 int main() {
     using namespace expr_tests;
@@ -109,6 +110,7 @@ int main() {
 #endif
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
     run_integration_engine();
+    run_hyper_derivatives();
 #endif
     run_expr_cons();
     run_sort();
@@ -118,7 +120,7 @@ int main() {
     run_complex_plan();
     run_complex_ct();
     run_complex_parse();
-    run_funclib();   // ungated: the function registry is core, not integration
-    run_product_pairs();   // structural product-pair decomposition (core)
+    run_funclib();       // ungated: the function registry is core, not integration
+    run_product_pairs(); // structural product-pair decomposition (core)
     return test::g_failures == 0 ? 0 : 1;
 }

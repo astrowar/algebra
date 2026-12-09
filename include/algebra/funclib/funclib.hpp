@@ -25,11 +25,24 @@ namespace algebra::funclib {
 
 enum class Kind : unsigned char {
     Unknown,
-    Exp, Log,
-    Sin, Cos, Tan, Cot, Sec, Csc,
-    Atan, Asin, Acos,
-    Sinh, Cosh, Tanh,
-    Sqrt, Asinh,
+    Exp,
+    Log,
+    Sin,
+    Cos,
+    Tan,
+    Cot,
+    Sec,
+    Csc,
+    Atan,
+    Asin,
+    Acos,
+    Sinh,
+    Cosh,
+    Tanh,
+    Sqrt,
+    Asinh,
+    Acosh,
+    Atanh,
 };
 
 struct Entry {

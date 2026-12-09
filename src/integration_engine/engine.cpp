@@ -24,6 +24,8 @@
 #include <algebra/simplify/simplify.hpp>
 #include <algebra/together.hpp>
 #include <algebra/cancel.hpp>
+#include <algebra/apart.hpp>
+#include <algebra/manipulation/expand.hpp>
 #include <algebra/manipulation/product_pairs.hpp>
 
 #include <cstdint>
@@ -38,6 +40,9 @@ namespace {
 
 // Forward declaration: the recursive strategies call back into the engine.
 auto solve(const Expr& e, Context& ctx) -> UExpr;
+// Forward declaration: recognisers gate their candidates through it (defined
+// below with the public entry point).
+auto confirmed(const UExpr& F, const Expr& integrand, std::string_view var) -> bool;
 
 // ── small helpers ─────────────────────────────────────────────────────────────
 
@@ -1026,18 +1031,271 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
     return nullptr;
 }
 
+// ── §2.02 general formulas: exact-differential quotient recognisers ─────────
+// Formula #11: ∫ (f'φ − φ'f)/φ² dx = f/φ        — the reversed QUOTIENT rule
+// Formula #12: ∫ (f'φ − φ'f)/(fφ) dx = ln(f/φ)  — the reversed LOG-quotient
+// Both are recognised by an exact differential condition, searched over the
+// expression's own structure; whatever candidate is found still goes through
+// confirmed(), so a false positive can never ship a wrong primitive.
+
+// Same-expression probe for CANDIDATE SELECTION — deliberately STRICTER than
+// the suite's deriv_ok oracle: only DECISIVE verdicts pass, never bare Unknown.
+// Rationale measured on (x·cos x ± sin x)/x²: the equality engine answers
+// Unknown on inequalities this plain (it cannot refute them), so "!= NotEqual"
+// admits WRONG candidates whose built primitive then rides Unknown past
+// confirmed() as well. Missing a genuine match is an honest refusal; shipping
+// a fabricated primitive is not. Three decisive gates, cheapest first:
+//   1. structural equality;
+//   2. algebraic zero difference — simplify(expand(a-b)) folds to the number 0
+//      (recovers genuinely-equal conditions needing distribution,
+//      e^x·x − e^x ≟ (x−1)·e^x, while the wrong variant stays -2·sin(x));
+//   3. the engine's decisive Equal.
+auto same_expr(const Expr& a, const Expr& b) -> bool {
+    if (structurally_equal(a, b))
+        return true;
+    auto diff = Expr::sub(UExpr(a.clone()), UExpr(b.clone()));
+    auto folded = simplify(expand(std::move(diff)));
+    if (folded && folded->op == Expr::Op::Number && folded->num().ok()
+        && folded->num() == NumValue{std::int64_t{0}})
+        return true;
+    EqualityOptions opts;
+    opts.domain_policy = DomainPolicy::CommonDomain;
+    auto ea = UExpr(a.clone());
+    auto eb = UExpr(b.clone());
+    return equals(*ea, *eb, opts).status == EqualityStatus::Equal;
+}
+
+// Borrowed pointers of every Variable/Apply node under root (capped).
+auto collect_f_candidates(const Expr& root, std::vector<const Expr*>& out) -> void {
+    std::vector<const Expr*> stack{&root};
+    while (!stack.empty()) {
+        const Expr* p = stack.back();
+        stack.pop_back();
+        if ((p->op == Expr::Op::Apply || p->op == Expr::Op::Variable) && out.size() < 64)
+            out.push_back(p);
+        if (p->lhs)
+            stack.push_back(p->lhs.get());
+        if (p->rhs)
+            stack.push_back(p->rhs.get());
+        for (const auto& a : p->args())
+            if (a)
+                stack.push_back(a.get());
+    }
+}
+
+// Candidate set = collected nodes plus their negations (the sign flip matters:
+// (sin x − x·cos x)/x² has f = −sin(x)). Negations are stored first, then the
+// pointer list is assembled, so no .get() ever dangles across a reallocation.
+auto f_candidate_set(const Expr& num, std::vector<UExpr>& storage) -> std::vector<const Expr*> {
+    std::vector<const Expr*> borrowed;
+    collect_f_candidates(num, borrowed);
+    storage.reserve(storage.size() + borrowed.size());
+    for (const Expr* b : borrowed)
+        storage.push_back(Expr::neg(UExpr(b->clone())));
+    std::vector<const Expr*> out = borrowed;
+    for (const auto& s : storage)
+        out.push_back(s.get());
+    return out;
+}
+
+auto quotient_rule(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs)
+        return nullptr;
+    // The denominator must present itself as φ² — φ is read straight off the base.
+    if (e.rhs->op != Expr::Op::Pow || !e.rhs->lhs || !e.rhs->rhs)
+        return nullptr;
+    auto two = exponent_num(*e.rhs->rhs);
+    if (!two || *two != num2())
+        return nullptr;
+    const Expr* phi = e.rhs->lhs.get();
+    auto phip = derivative(UExpr(phi->clone()), ctx.var);
+    if (!phip)
+        return nullptr;
+
+    std::vector<UExpr> storage;
+    for (const Expr* fc : f_candidate_set(*e.lhs, storage)) {
+        auto fp = derivative(UExpr(fc->clone()), ctx.var);
+        if (!fp)
+            continue;
+        // Exact differential condition: f'·φ − φ'·f ≟ numerator.
+        auto t1 = Expr::mul(std::move(fp), UExpr(phi->clone()));
+        auto t2 = Expr::mul(UExpr(fc->clone()), UExpr(phip->clone()));
+        auto cond = Expr::sub(std::move(t1), std::move(t2));
+        if (!same_expr(*cond, *e.lhs))
+            continue;
+        auto F = Expr::div(UExpr(fc->clone()), UExpr(phi->clone()));
+        if (confirmed(F, e, ctx.var))
+            return F;
+    }
+    return nullptr;
+}
+
+auto log_quotient_rule(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs)
+        return nullptr;
+    // Every structural pair (A,B) of the denominator is a candidate factorisation
+    // f·φ; both orientations feed the condition A'B − A'B ... see formula #12:
+    // d/dx ln(A/B) = (A'B − AB')/(AB), so the numerator must BE that difference.
+    for (const auto& p : product_pairs(*e.rhs)) {
+        for (int flip = 0; flip < 2; ++flip) {
+            const Expr* A = flip ? p.h.get() : p.g.get();
+            const Expr* B = flip ? p.g.get() : p.h.get();
+            auto Ap = derivative(UExpr(A->clone()), ctx.var);
+            auto Bp = derivative(UExpr(B->clone()), ctx.var);
+            if (!Ap || !Bp)
+                continue;
+            auto t1 = Expr::mul(std::move(Ap), UExpr(B->clone()));
+            auto t2 = Expr::mul(UExpr(A->clone()), std::move(Bp));
+            auto cond = Expr::sub(std::move(t1), std::move(t2));
+            if (!same_expr(*cond, *e.lhs))
+                continue;
+            std::vector<UExpr> arg;
+            arg.push_back(Expr::div(UExpr(A->clone()), UExpr(B->clone())));
+            auto F = Expr::apply("log", std::move(arg));
+            if (confirmed(F, e, ctx.var))
+                return F;
+        }
+    }
+    return nullptr;
+}
+
+// ── §2.02 formula #17, general coefficients ────────────────────────────────
+// ∫ f'/(p² + q²f²) dx = (1/pq)·arctan(qf/p).  The unit case (1/(1+x²)) already
+// lives in atan_rule; this generalises to exact rational p, q with integrand
+// C·f': den = p² + k·f², num = C·f'. p and q are demanded EXACT (perfect-square
+// rationals up to 10¹²); an irrational scale declines honestly rather than
+// smuggling a Real coefficient into an exact pipeline.
+
+// Exact rational square root, bounded trial search; nullopt when not a perfect
+// square within the bound or when negative.
+auto exact_rational_sqrt(Rational r) -> std::optional<Rational> {
+    auto n = r.numerator();
+    auto d = r.denominator();
+    if (n < 0 || d <= 0)
+        return std::nullopt;
+    auto isqrt_bounded = [](std::int64_t v, std::optional<std::int64_t>& out) -> bool {
+        if (v > 1'000'000'000'000LL)
+            return false; // beyond the search bound: honest refusal
+        std::int64_t a = static_cast<std::int64_t>(std::sqrt(static_cast<double>(v)));
+        while (a > 0 && a * a > v)
+            --a;
+        while ((a + 1) * (a + 1) <= v && (a + 1) <= 1'000'000)
+            ++a;
+        if (a * a == v) {
+            out = a;
+            return true;
+        }
+        return false;
+    };
+    std::optional<std::int64_t> sn, sd;
+    if (!isqrt_bounded(n, sn) || !isqrt_bounded(d, sd))
+        return std::nullopt;
+    return Rational{*sn, *sd};
+}
+
+auto atan_general_rule(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs)
+        return nullptr;
+    const Expr& den = *e.rhs;
+    if (den.op != Expr::Op::Add || !den.lhs || !den.rhs)
+        return nullptr;
+    // den = p² + k·f² — one side constant, the other a scaled square (either order).
+    const Expr* konst = nullptr;
+    const Expr* sq = nullptr;
+    if (den.lhs->op == Expr::Op::Number) {
+        konst = den.lhs.get();
+        sq = den.rhs.get();
+    } else if (den.rhs->op == Expr::Op::Number) {
+        konst = den.rhs.get();
+        sq = den.lhs.get();
+    } else {
+        return nullptr;
+    }
+    NumValue k{std::int64_t{1}};
+    const Expr* fnode = sq;
+    if (sq->op == Expr::Op::Mul && sq->lhs && sq->rhs && sq->lhs->op == Expr::Op::Number
+        && sq->lhs->num().ok()) {
+        k = sq->lhs->num();
+        fnode = sq->rhs.get();
+    } else if (sq->op == Expr::Op::Mul && sq->lhs && sq->rhs && sq->rhs->op == Expr::Op::Number
+               && sq->rhs->num().ok()) {
+        k = sq->rhs->num();
+        fnode = sq->lhs.get();
+    }
+    if (fnode->op != Expr::Op::Pow || !fnode->lhs || !fnode->rhs)
+        return nullptr;
+    if (!(fnode->rhs->op == Expr::Op::Number && fnode->rhs->num() == num2()))
+        return nullptr;
+    if (!konst->num().ok() || !konst->num().is_exact())
+        return nullptr;
+    const Expr& f = *fnode->lhs;
+    auto fp = derivative(UExpr(f.clone()), ctx.var);
+    if (!fp)
+        return nullptr;
+    auto r_opt = constant_ratio(UExpr(e.lhs->clone()), std::move(fp), ctx.var);
+    if (!r_opt)
+        return nullptr;
+    auto p = exact_rational_sqrt(konst->num().to_rational());
+    auto q = exact_rational_sqrt(k.to_rational());
+    if (!p || !q)
+        return nullptr; // irrational p or q: decline honestly
+    // F = r/(p·q) · atan((q/p)·f)
+    const NumValue pq{static_cast<Rational>(*p * *q)};
+    const NumValue qp{static_cast<Rational>(*q / *p)};
+    auto arg = Expr::mul(Expr::number(qp), UExpr(f.clone()));
+    std::vector<UExpr> a;
+    a.push_back(std::move(arg));
+    return Expr::mul(Expr::number(*r_opt / pq), Expr::apply("atan", std::move(a)));
+}
+
+// ── §2.02 formula #15 (and the #13 splitting family): the partial-fraction bridge ──
+// ∫ f/((f+a)(f+b)) reduces through apart(): the library already decomposes a
+// univariate rational function into simple terms; integrating each term is then
+// linearity + the reciprocal/log rows this hub already holds. This rule ONLY
+// bridges — it fires when apart changes the shape into a Sum, and recursion on
+// each simple term declines immediately (apart leaves those unchanged), so the
+// round trip terminates; the budget bounds anything unforeseen.
+auto rational_split_rule(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs)
+        return nullptr;
+    auto ap = apart(UExpr(e.clone()));
+    if (!ap || ap->op != Expr::Op::Add)
+        return nullptr; // nothing split: single fraction stays
+    if (structurally_equal(*ap, e))
+        return nullptr;     // apart refused: unchanged
+    return solve(*ap, ctx); // linearity closes each simple term
+}
+
+// ── tier 10: identity retry — recognise AFTER the relation folds ────────────
+// Some integrands are integrable only once a relation fires: cosh²(u)−sinh²(u)
+// IS the constant 1, but no rule reads the unfolded difference. This last-resort
+// tactic re-enters the hub on simplify(e) — and ONLY when that changes the tree,
+// so an unchanged shape cannot loop (the budget bounds anything unforeseen).
+// It sits at the END of the hub: every specialised technique keeps its turn
+// first; this one merely gives the relations a second audience.
+auto simplified_retry(const Expr& e, Context& ctx) -> UExpr {
+    auto s = simplify(UExpr(e.clone()));
+    if (!s || structurally_equal(*s, e))
+        return nullptr;
+    return solve(*s, ctx);
+}
+
 // ── the first_of combinator: a fold over the callback table ──────────────────
 // THE TECHNIQUE HUB — ordered simplest → most complex (hub discipline):
 // every tier may decline, and each recursive call re-enters this SAME hub, so
 // no deeper technique can outrank a shallower one inside sub-integrals either.
 //   Tier 1  identities & linearity — algebraic, zero search
 //   Tier 2  direct chain-reversal kernels — O(tree), registry-backed, exact
-//   Tier 3  grouped u-sub — structural enumeration fallback (product_pairs)
+//   Tier 3  grouped u-sub + exact-differential quotients — enumeration fallback
+//            (product_pairs) and reversed quotient rules (§2.02 #11/#12)
 //   Tier 4  by-parts — LIATE-guided recursion (the only polynomial×transcendental rule)
 //   Tier 5  shape rules — powers, reciprocals, affine composites
 //   Tier 6  registry direct rows — per-function primitives
 //   Tier 7  reduction formulas — families reducing to themselves at n−1
 //   Tier 8  trigonometric machinery — identities, squares, power reductions
+//   Tier 9  rational decomposition bridge — apart() feeding linearity (§2.02 #15)
+//   Tier 10 identity retry — re-enter the hub on simplify(e), for integrands
+//            whose shape only exists after a relation folds (cosh²−sinh²)
 // The shared budget bounds every tier (including all nested recursion); an
 // exhausted budget is ResourceLimit, never a non-elementary claim (§12).
 auto solve(const Expr& e, Context& ctx) -> UExpr {
@@ -1059,6 +1317,11 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         // no direct side). After the kernels, before by_parts: enumeration is
         // more expensive than any kernel but cheaper than by-parts recursion.
         &u_subst_groups,
+        // Tier 3b — reversed quotient recognisers (§2.02 formulas #11/#12):
+        // exact-differential conditions over structural candidates, gated by
+        // confirmed() so no false positive can ship.
+        &quotient_rule,
+        &log_quotient_rule,
         // Tier 4 — by_parts sits right after the u-sub family: putting it early
         // keeps the recursive by-parts firing count low instead of paying the
         // whole table per level.
@@ -1076,6 +1339,8 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         &affine_pow,
         &atan_rule,
         &asin_rule,
+        // §2.02 #17 with general exact-rational coefficients (unit case above).
+        &atan_general_rule,
         // Tier 7 — reduction formulas (§10): families reducing to themselves.
         &recip_sq_reduction,
         // Tier 8 — trigonometric machinery (§2.3).
@@ -1084,6 +1349,12 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         &trig_pow_reduce,
         &trig_half_angle,
         &trig_sin_cos,
+        // Tier 9 — partial-fraction bridge: last, because it hands work back to
+        // the shallow tiers (linearity + reciprocal rows) rather than solving it.
+        &rational_split_rule,
+        // Tier 10 — identity retry: recognising integrands that only become
+        // visible after the relation folds (cosh²−sinh² → const).
+        &simplified_retry,
     };
     for (Strategy s : table) {
         if (ctx.budget <= 0) {

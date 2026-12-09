@@ -13,8 +13,12 @@
 namespace algebra::funclib {
 namespace {
 
-auto num1() -> NumValue { return NumValue{std::int64_t{1}}; }
-auto num2() -> NumValue { return NumValue{std::int64_t{2}}; }
+auto num1() -> NumValue {
+    return NumValue{std::int64_t{1}};
+}
+auto num2() -> NumValue {
+    return NumValue{std::int64_t{2}};
+}
 
 // f applied to a node already held by the caller (cloned into the argument).
 auto app1(std::string_view fn, const Expr& arg) -> UExpr {
@@ -50,11 +54,21 @@ auto sqrt_one_plus_sq(const Expr& x) -> UExpr {
 
 // ── anti_composed hooks: F(g) for ∫ f(g(x))·g'(x) dx (chain-rule reversal) ───
 
-auto exp_ac(const Expr& g) -> UExpr { return app1("exp", g); }
-auto sin_ac(const Expr& g) -> UExpr { return Expr::neg(app1("cos", g)); }
-auto cos_ac(const Expr& g) -> UExpr { return app1("sin", g); }
-auto sinh_ac(const Expr& g) -> UExpr { return app1("cosh", g); }
-auto cosh_ac(const Expr& g) -> UExpr { return app1("sinh", g); }
+auto exp_ac(const Expr& g) -> UExpr {
+    return app1("exp", g);
+}
+auto sin_ac(const Expr& g) -> UExpr {
+    return Expr::neg(app1("cos", g));
+}
+auto cos_ac(const Expr& g) -> UExpr {
+    return app1("sin", g);
+}
+auto sinh_ac(const Expr& g) -> UExpr {
+    return app1("cosh", g);
+}
+auto cosh_ac(const Expr& g) -> UExpr {
+    return app1("sinh", g);
+}
 
 auto tanh_ac(const Expr& g) -> UExpr {
     // log(cosh(g)): move-only arguments are built with push_back.
@@ -76,12 +90,24 @@ auto sqrt_ac(const Expr& g) -> UExpr {
 
 // ── integrate_self hooks: ∫ f(x) dx for inner == x ────────────────────────────
 
-auto exp_is(const Expr& x) -> UExpr { return app1("exp", x); }
-auto sin_is(const Expr& x) -> UExpr { return Expr::neg(app1("cos", x)); }
-auto cos_is(const Expr& x) -> UExpr { return app1("sin", x); }
-auto sinh_is(const Expr& x) -> UExpr { return app1("cosh", x); }
-auto cosh_is(const Expr& x) -> UExpr { return app1("sinh", x); }
-auto tanh_is(const Expr& x) -> UExpr { return tanh_ac(x); }
+auto exp_is(const Expr& x) -> UExpr {
+    return app1("exp", x);
+}
+auto sin_is(const Expr& x) -> UExpr {
+    return Expr::neg(app1("cos", x));
+}
+auto cos_is(const Expr& x) -> UExpr {
+    return app1("sin", x);
+}
+auto sinh_is(const Expr& x) -> UExpr {
+    return app1("cosh", x);
+}
+auto cosh_is(const Expr& x) -> UExpr {
+    return app1("sinh", x);
+}
+auto tanh_is(const Expr& x) -> UExpr {
+    return tanh_ac(x);
+}
 
 // ∫ tan(x) = −log(cos(x)) ;  ∫ cot(x) = log(sin(x))
 auto tan_is(const Expr& x) -> UExpr {
@@ -94,7 +120,9 @@ auto cot_is(const Expr& x) -> UExpr {
 }
 
 // ∫ log(x) = x·log(x) − x
-auto log_is(const Expr& x) -> UExpr { return log_ac(x); }
+auto log_is(const Expr& x) -> UExpr {
+    return log_ac(x);
+}
 
 // ∫ atan(x) = x·atan(x) − log(1+x²)/2
 auto atan_is(const Expr& x) -> UExpr {
@@ -116,50 +144,63 @@ auto asinh_is(const Expr& x) -> UExpr {
     return Expr::sub(Expr::mul(x.clone(), app1("asinh", x)), sqrt_one_plus_sq(x));
 }
 
+// Hyperbolic parity (same shape as the inverse-trig rows above):
+//   ∫ acosh(x) = x·acosh(x) − √(x²−1)
+//   ∫ atanh(x) = x·atanh(x) + log(1−x²)/2      (|x| < 1)
+auto acosh_is(const Expr& x) -> UExpr {
+    auto sq_minus_one = app1_own("sqrt", Expr::sub(sq(x), Expr::number(num1())));
+    return Expr::sub(Expr::mul(x.clone(), app1("acosh", x)), std::move(sq_minus_one));
+}
+auto atanh_is(const Expr& x) -> UExpr {
+    // mirror of atan_is with the sign pattern flipped by d/dx atanh = 1/(1−x²)
+    auto log_term = app1_own("log", Expr::sub(Expr::number(num1()), sq(x)));
+    auto half = Expr::div(std::move(log_term), Expr::number(num2()));
+    return Expr::add(Expr::mul(x.clone(), app1("atanh", x)), std::move(half));
+}
+
 } // namespace
 
 // ── the table: one row per known function ────────────────────────────────────
 namespace {
 
 constexpr Entry table[] = {
-    {"exp",   Kind::Exp,   &exp_ac,  &exp_is },
-    {"log",   Kind::Log,   &log_ac,  &log_is },
-    {"sin",   Kind::Sin,   &sin_ac,  &sin_is },
-    {"cos",   Kind::Cos,   &cos_ac,  &cos_is },
-    {"tan",   Kind::Tan,   nullptr,  &tan_is },
-    {"cot",   Kind::Cot,   nullptr,  &cot_is },
-    {"sec",   Kind::Sec,   nullptr,  nullptr },
-    {"csc",   Kind::Csc,   nullptr,  nullptr },
-    {"atan",  Kind::Atan,  nullptr,  &atan_is},
-    {"asin",  Kind::Asin,  nullptr,  &asin_is},
-    {"acos",  Kind::Acos,  nullptr,  &acos_is},
-    {"sinh",  Kind::Sinh,  &sinh_ac, &sinh_is},
-    {"cosh",  Kind::Cosh,  &cosh_ac, &cosh_is},
-    {"tanh",  Kind::Tanh,  &tanh_ac, &tanh_is},
-    {"sqrt",  Kind::Sqrt,  &sqrt_ac, nullptr },
-    {"asinh", Kind::Asinh, nullptr,  &asinh_is},
+    {"exp", Kind::Exp, &exp_ac, &exp_is},       {"log", Kind::Log, &log_ac, &log_is},
+    {"sin", Kind::Sin, &sin_ac, &sin_is},       {"cos", Kind::Cos, &cos_ac, &cos_is},
+    {"tan", Kind::Tan, nullptr, &tan_is},       {"cot", Kind::Cot, nullptr, &cot_is},
+    {"sec", Kind::Sec, nullptr, nullptr},       {"csc", Kind::Csc, nullptr, nullptr},
+    {"atan", Kind::Atan, nullptr, &atan_is},    {"asin", Kind::Asin, nullptr, &asin_is},
+    {"acos", Kind::Acos, nullptr, &acos_is},    {"sinh", Kind::Sinh, &sinh_ac, &sinh_is},
+    {"cosh", Kind::Cosh, &cosh_ac, &cosh_is},   {"tanh", Kind::Tanh, &tanh_ac, &tanh_is},
+    {"sqrt", Kind::Sqrt, &sqrt_ac, nullptr},    {"asinh", Kind::Asinh, nullptr, &asinh_is},
+    {"acosh", Kind::Acosh, nullptr, &acosh_is}, {"atanh", Kind::Atanh, nullptr, &atanh_is},
 };
 
 } // namespace
 
 auto lookup(std::string_view name) -> const Entry* {
     for (const auto& e : table)
-        if (e.name == name) return &e;
+        if (e.name == name)
+            return &e;
     return nullptr;
 }
 
 auto kind_of(std::string_view name) -> Kind {
-    if (const auto* e = lookup(name)) return e->kind;
+    if (const auto* e = lookup(name))
+        return e->kind;
     return Kind::Unknown;
 }
 
 auto name_of(Kind k) -> std::string_view {
-    if (k == Kind::Unknown) return {};
+    if (k == Kind::Unknown)
+        return {};
     for (const auto& e : table)
-        if (e.kind == k) return e.name;
+        if (e.kind == k)
+            return e.name;
     return {};
 }
 
-auto known(std::string_view name) -> bool { return lookup(name) != nullptr; }
+auto known(std::string_view name) -> bool {
+    return lookup(name) != nullptr;
+}
 
 } // namespace algebra::funclib

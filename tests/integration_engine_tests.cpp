@@ -11,6 +11,7 @@
 #include <algebra/integration_engine/engine.hpp>
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/equality/equality_check.hpp>
+#include <algebra/manipulation/expand.hpp>
 #include <algebra/matching/matching.hpp>
 #include <algebra/parser/parser.hpp>
 #include <algebra/simplify/simplify.hpp>
@@ -206,8 +207,11 @@ auto run_integration_engine() -> void {
     check_ok("IE-76 quotient atan 6x^2/(1+(2x^3+1)^2)", "6*x^2/(1+(2*x^3+1)^2)");
     check_ok("IE-77 quotient asin 6x^2/sqrt(1-(2x^3+1)^2)", "6*x^2/sqrt(1-(2*x^3+1)^2)");
     check_ok("IE-78 quotient asinh 6x^2/sqrt(1+(2x^3+1)^2)", "6*x^2/sqrt(1+(2*x^3+1)^2)");
-    // The numerator is not a constant multiple of g': refused, never guessed.
-    check_refuse("IE-79 quotient refusal: x^2/(x^2+1)", "x^2/(x^2+1)");
+    // Was a refusal ("the numerator is not a constant multiple of g'"); the
+    // tier-9 partial-fraction bridge now CLOSES it legitimately: apart splits
+    // the improper fraction (whole part x, remainder -1/(x²+1)), linearity and
+    // the atan row finish — derivative-verified (see run_product_pairs era note).
+    check_ok("IE-79 improper quotient x^2/(x^2+1) closes via apart+linearity", "x^2/(x^2+1)");
 
     // ── registry-driven direct rule (funclib row for asinh) ──
     check_ok("IE-80 direct asinh(x)", "asinh(x)");
@@ -265,13 +269,94 @@ auto run_integration_engine() -> void {
     // chain-rule reversal with u = x² (F = e^(x²)) — integrable, unlike bare
     // e^(x²) which IE-14 pins as non-elementary. Grouping must keep BOTH
     // formations working and never confuse the two.
-    check_ok("IE-98 u-sub 2x*e^(x^2) closes as e^(x^2) (bare e^(x^2) stays IE-14)",
-             "exp(x^2)*2*x");
+    check_ok("IE-98 u-sub 2x*e^(x^2) closes as e^(x^2) (bare e^(x^2) stays IE-14)", "exp(x^2)*2*x");
 
     // Honest refusals survive the fallback: e·cos has no constant-ratio pair,
     // both factors decline by-parts, and grouping fabricates nothing.
-    check_refuse("IE-99 grouped u-sub refusal exp(x)*cos(x) stays honest",
-                 "exp(x)*cos(x)");
+    check_refuse("IE-99 grouped u-sub refusal exp(x)*cos(x) stays honest", "exp(x)*cos(x)");
+
+    // ── §2.02 general formulas (GF): one representative input per formula ────
+    // Every acceptance runs through the SAME derivative oracle as IE-01..07 —
+    // formula #3 (d/dx ∫f = f) is pinned implicitly by every check_ok below.
+    check_ok("GF-01 #1 scale: int 3*x^2", "3*x^2");
+    check_ok("GF-02 #2 linearity over a sum", "2*x + 3*x^2");
+    check_ok("GF-03 #4 int of an exact derivative: sec*tan = d/dx sec", "sec(x)*tan(x)");
+    check_ok("GF-04 #5 by parts once: x*e^x", "x*exp(x)");
+    check_ok("GF-05 #6 repeated by parts: x^2*e^x", "x^2*exp(x)");
+    check_ok("GF-06 #7 change of variable: 2x*cos(x^2)", "2*x*cos(x^2)");
+    check_ok("GF-07 #8 power chain n!=−1: sqrt(x^2+1)*x", "(x^2+1)^(1/2)*x");
+    check_ok("GF-08 #8 log form n=−1: 2x/(x^2+1)", "2*x/(x^2+1)");
+    check_ok("GF-09 #9 affine inner power", "3*(3*x+1)^2");
+    check_ok("GF-10 #10 f'/sqrt(af+b), a!=1", "2/sqrt(3*x+1)");
+    check_ok("GF-10b #10 f'/sqrt(f+b), a=1", "1/sqrt(x+1)");
+    // #11 reversed quotient rule: numerator IS d/dx-sin · x − 1 · sin.
+    check_ok("GF-11 #11 reversed quotient: (x cos x - sin x)/x^2 = sin x / x",
+             "(x*cos(x)-sin(x))/x^2");
+    // The negated candidate exercises the sign-flipped f = −sin(x).
+    check_ok("GF-11b #11 negated f: (sin x - x cos x)/x^2 = -sin x / x", "(sin(x)-x*cos(x))/x^2");
+    // Wrong-sign variant: no f satisfies the exact-differential condition —
+    // the recognisers must refuse, never pattern-match approximately.
+    check_refuse("GF-11c #11 wrong-sign variant stays refused", "(x*cos(x)+sin(x))/x^2");
+    // #12 log-of-quotient: e^x·x − e^x ≟ (x−1)·e^x needs distribution — the
+    // zero-difference gate proves it where the engine alone answers Unknown.
+    check_ok("GF-12 #12 ln(f/phi): (x-1)e^x/(e^x x) = ln(e^x/x)", "(x-1)*exp(x)/(exp(x)*x)");
+    check_ok("GF-12b #12 denominator order swapped", "(x-1)*exp(x)/(x*exp(x))");
+    check_ok("GF-13 #14 f/sqrt(f^2+a): x/sqrt(x^2+1)", "x/sqrt(x^2+1)");
+    check_ok("GF-14 #15 partial split a!=b: x/((x+1)(x+2))", "x/((x+1)*(x+2))");
+    check_ok("GF-14b #15 proper fraction, distinct roots", "(x+2)/((x+1)*(x+3))");
+    check_ok("GF-15 #17 arctan general p,q: 3/(4+9x^2)", "3/(4+9*x^2)");
+    check_ok("GF-15b #17 unit coefficient variant", "1/(4+9*x^2)");
+    // Honest limits stay honest: an irrational p or q declines rather than
+    // smuggling a Real into the exact pipeline.
+    check_refuse("GF-15c #17 irrational scale declines", "1/(2+3*x^2)");
+
+    // ── Hyperbolic parity (HY): registry rows, primitives, derivatives, relations ──
+    check_ok("HY-01 primitive int acosh(x) = x*acosh(x) - sqrt(x^2-1)", "acosh(x)");
+    check_ok("HY-02 primitive int atanh(x) = x*atanh(x) + log(1-x^2)/2", "atanh(x)");
+    check_ok("HY-03 primitive int asinh(x) intact", "asinh(x)");
+    check_ok("HY-04 direct sinh/cosh swap intact", "cosh(x)");
+    check_ok("HY-05 relation fold as integrand: cosh^2 - sinh^2 = int 1 dx", "cosh(x)^2-sinh(x)^2");
+    check_refuse("HY-06 bare sinh(x^2) stays out of fragment", "sinh(x^2)");
+}
+
+// Derivative checks (the parity counterpart of the integration oracle above):
+// d/dx of each family member against its closed form, proven by a zero
+// difference after expand+simplify — never by printed form.
+static auto zero_diff(const Expr& a, const Expr& b) -> bool {
+    auto diff = Expr::sub(UExpr(a.clone()), UExpr(b.clone()));
+    auto folded = simplify(expand(std::move(diff)));
+    return folded && folded->op == Expr::Op::Number && folded->num().ok()
+           && folded->num() == NumValue{std::int64_t{0}};
+}
+
+auto run_hyper_derivatives() -> void {
+    test::section("Hyperbolic & inverse-trig derivatives (HD)");
+    struct D {
+        const char* id;
+        const char* f;
+        const char* expected;
+    };
+    const D cases[] = {
+        {"HD-01", "sinh(x)", "cosh(x)"},
+        {"HD-02", "cosh(x)", "sinh(x)"},
+        {"HD-03", "tanh(x)", "1/cosh(x)^2"},
+        {"HD-04", "acosh(3*x)", "3 * (1 / sqrt((3*x)^2 - 1))"},
+        {"HD-05", "atanh(x)", "1/(1-x^2)"},
+        {"HD-06", "acot(x)", "-1/(x^2+1)"},
+        {"HD-07", "asinh(x)", "1/sqrt(1+x^2)"},
+        {"HD-08", "acos(x)", "-1/sqrt(1-x^2)"},
+    };
+    for (const auto& c : cases) {
+        auto e = parse(c.f);
+        if (!e) {
+            test::check(c.id, false, std::string("parse failed: ") + c.f);
+            continue;
+        }
+        auto d = derivative(UExpr(e->clone()), "x");
+        auto expected = parse(c.expected);
+        test::check(c.id, d && expected && zero_diff(*d, *expected),
+                    std::string(c.f) + "' vs " + c.expected);
+    }
 }
 
 } // namespace expr_tests
