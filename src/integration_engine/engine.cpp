@@ -156,7 +156,7 @@ auto power_rule(const Expr& e, Context& ctx) -> UExpr {
     if (!n_opt || !n_opt->ok() || !n_opt->is_exact()) return nullptr;
     const NumValue n = *n_opt;
     const NumValue n1 = n + num1();
-    if (n1 == num0()) return app_var("log", ctx.var);   // n = -1 → log(x)
+    if (n1 == num0()) return app_var(fl::name_of(fl::Kind::Log), ctx.var);  // n = -1 → log(x)
     return Expr::div(Expr::pow(Expr::variable(ctx.var), Expr::number(n1)),
                      Expr::number(n1));
 }
@@ -305,7 +305,7 @@ auto atan_rule(const Expr& e, Context& ctx) -> UExpr {
     auto is_one = [&](const Expr& p) { return p.op == Expr::Op::Number && p.num() == num1(); };
     if (!((is_sq(*h.lhs) && is_one(*h.rhs)) || (is_one(*h.lhs) && is_sq(*h.rhs))))
         return nullptr;
-    return app_var("atan", ctx.var);
+    return app_var(fl::name_of(fl::Kind::Atan), ctx.var);
 }
 
 // ∫ 1/sqrt(1-x²) dx = asin(x)
@@ -325,7 +325,7 @@ auto asin_rule(const Expr& e, Context& ctx) -> UExpr {
         && std::string_view(h.rhs->lhs->name()) == ctx.var && h.rhs->rhs
         && h.rhs->rhs->op == Expr::Op::Number && h.rhs->rhs->num() == NumValue{std::int64_t{2}};
     if (!one_minus) return nullptr;
-    return app_var("asin", ctx.var);
+    return app_var(fl::name_of(fl::Kind::Asin), ctx.var);
 }
 
 // ── single-factor transcendental identities ─────────────────────────────────
