@@ -323,6 +323,7 @@ set(ALGEBRA_TEST_SRCS
     tests/integration_engine_tests.cpp
     tests/funclib_tests.cpp
     tests/product_pairs_tests.cpp
+    tests/hyperbolic_inverse_trig_tests.cpp
     tests/expression_expr_cons_tests.cpp
     tests/expression_sort_tests.cpp
     tests/expression_complex_tests.cpp
@@ -336,7 +337,9 @@ if(NOT ALGEBRA_WITH_INTEGRATION)
         tests/integration_adversarial_80_tests.cpp)
 endif()
 if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
-    list(REMOVE_ITEM ALGEBRA_TEST_SRCS tests/integration_engine_tests.cpp)
+    list(REMOVE_ITEM ALGEBRA_TEST_SRCS
+        tests/integration_engine_tests.cpp
+        tests/hyperbolic_inverse_trig_tests.cpp)
 endif()
 add_executable(algebra_tests ${ALGEBRA_TEST_SRCS})
 target_include_directories(algebra_tests PRIVATE include)

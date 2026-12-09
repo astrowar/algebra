@@ -5,9 +5,10 @@ Engine v2 technique hub, what has been measured, and where the honest limits are
 
 > Hub design: `src/integration_engine/engine.cpp` (tier banner above `solve()`).
 > Decomposition substrate: `PRODUCT_PAIR_DECOMPOSITION.md`.
-> Acceptance tests: `tests/integration_engine_tests.cpp` sections **IE**, **GF**,
-> **HY**, **HD**. Every acceptance runs through the derivative oracle — never by
-> printed form.
+> Acceptance tests: `tests/integration_engine_tests.cpp` sections **IE**, **GF**;
+> `tests/hyperbolic_inverse_trig_tests.cpp` sections **HB/HR/HX/RG/IP/ID**
+> (the family-parity matrix below); every acceptance runs through the
+> derivative oracle — never by printed form.
 
 ---
 

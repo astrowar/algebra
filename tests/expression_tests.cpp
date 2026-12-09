@@ -52,6 +52,7 @@ auto run_integration_adversarial_80() -> void;
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
 auto run_integration_engine() -> void;
 auto run_hyper_derivatives() -> void;
+auto run_hyperbolic_inverse_trig() -> void;
 #endif
 auto run_expr_cons() -> void;
 auto run_sort() -> void;
@@ -111,6 +112,7 @@ int main() {
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
     run_integration_engine();
     run_hyper_derivatives();
+    run_hyperbolic_inverse_trig();
 #endif
     run_expr_cons();
     run_sort();
