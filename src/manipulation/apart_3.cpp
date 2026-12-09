@@ -79,11 +79,17 @@ auto apart(UExpr e) -> UExpr {
     // columns make the linear system singular).
     auto factors = detail::apart::factor_univariate(rf.den, var);
     for (auto it = factors.begin(); it != factors.end(); ++it) {
-        for (auto jt = std::next(it); jt != factors.end(); ++jt) {
+        // erase() RETURNS the iterator of the element that shifted into the
+        // erased slot; the old `erase(jt); --jt;` decremented an INVALIDATED
+        // iterator -- UB that Release silently tolerated but every Debug STL
+        // build aborts on ("can't decrement invalidated vector iterator",
+        // caught 2026-12-09 by the first plain-Debug suite run).
+        for (auto jt = std::next(it); jt != factors.end();) {
             if (it->poly == jt->poly) {
                 it->multiplicity += jt->multiplicity;
-                factors.erase(jt);
-                --jt;
+                jt = factors.erase(jt);
+            } else {
+                ++jt;
             }
         }
     }

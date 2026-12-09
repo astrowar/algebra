@@ -1234,3 +1234,42 @@ perf_ab x4 pairs: +1.1% median delta (inside the noise band, spreads <=4.7%) wit
 behavior gate PASSING — output byte-identical (hash 1edc1cb0...), proving the conversion
 preserves observable semantics exactly. Integration probe: small u-sub gains; reject-shaped
 inputs unchanged by theory (their consumers drain the whole stream regardless).
+
+## 2026-12-09 — Sanitizer campaign: first-ever Debug run caught an iterator-invalidation bug in apart (fixed)
+
+**Tooling reality.** The local MinGW toolchain ships NO sanitizer runtimes (`-fsanitize=*`
+fails at link: `ld.exe: cannot find` libasan/libubsan — only plugin headers exist), and no
+clang is installed, so the `sanitize` preset (GNU-make + g++ flags) cannot run here. Added
+`tools/sanitize_msvc.cmd`: MSVC `/fsanitize=address`, deploys the VS 18 runtime
+(`clang_rt.asan*x86_64*.dll` — NOT the old `asan.dll` name) beside the exes, honors the
+CMake fsanitize gate that keeps ALGEBRA_POOL_ALLOC off (ASan intercepts operator new).
+
+**The hunt.** Under Debug+ASan the suite died silently right after the "Value preservation"
+header: exit 3 / SIGABRT, NO AddressSanitizer report, no catchable exception, and the
+library's own invariant assert (`rational_extract`) never fired despite temporary
+instrumentation proving it was compiled in. A purpose-built probe (stage markers flushed
+unbuffered + `_CrtSetReportMode` making CRT reports visible + set_terminate/SIGABRT
+handlers) plus a PLAIN-Debug control run (no sanitizer — proving ASan innocent) localized
+the death to `factor_univariate`'s caller region, where the MSVC STL asserted:
+**"can't decrement invalidated vector iterator"**.
+
+**Root cause** (`apart_3.cpp`, present since f633dbc): the duplicate-factor merge loop did
+`factors.erase(jt); --jt;` — erase INVALIDATES jt; the legal pattern is consuming erase's
+RETURN value (`jt = factors.erase(jt)`). Release strips the _ITERATOR_DEBUG_LEVEL asserts
+and the idiom happened to work by accident (scan resumed on the shifted element anyway), so
+every prior suite run passed; it aborts deterministically in Debug builds whenever a
+denominator has REPEATED factors (x^3 emits three identical [x] factors; corpus item #20
+"2/x+3/x^2" was the trigger). Silent UB otherwise — exactly what Debug gates exist to catch.
+
+**Validation (all gates green):** MinGW Release 1891/1891 with BYTE-IDENTICAL output hash
+(1edc1cb0... — the fix changes no observable result); MSVC plain Debug suite 1891/1891 +
+equality 391/391 (FIRST EVER full-Debug run in this repo — asserts live everywhere);
+MSVC Debug+ASan via tools/sanitize_msvc.cmd: suite 1891/1891 + equality 391/391, zero
+sanitizer reports; PV reproduction probe completes (PROBE-COMPLETE through corpus item 38).
+Every other `.erase(` site in src/tests was scanned for the same anti-pattern: clean.
+
+**Lesson.** The suite had never been run in a Debug configuration; STL/CRT assertions were
+dead weight until today, and one latent lifetime bug survived every Release-only gate since
+October. Recommendation: keep a plain-Debug run (build-dbg-msvc + the script pattern in
+tools/) as a periodic gate — it is cheap (~5 min) and catches iterator-lifetime bugs that
+Release structurally cannot see.
