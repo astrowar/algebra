@@ -49,6 +49,14 @@ auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
     if (dividend.empty()) return {CoefficientMap{}, std::move(dividend)};   // 0 / b = 0
     if (divisor.empty()) return {CoefficientMap{}, std::move(dividend)};   // a / 0: refuse
     CoefficientMap quot;
+    // An ABORTED step (the coefficient arithmetic refused) must report "nothing
+    // was proved": empty quotient, dividend untouched. Returning the partial
+    // quotient instead made Euclid's algorithm spin forever — the remainder came
+    // back unchanged, so its degree never dropped and gcd() looped (observed on
+    // x^4 + 86x^3 + x^2 + x + 1 vs its derivative, where the huge rational
+    // coefficients overflow sub_map). Legitimate termination (`monomial_divides`
+    // false once the remainder is shorter) is NOT an abort.
+    bool aborted = false;
     while (!dividend.empty()) {
         const auto& lt_div = leading_monomial(divisor);
         const auto& lt_rem = leading_monomial(dividend);
@@ -67,16 +75,23 @@ auto divide(CoefficientMap dividend, const CoefficientMap& divisor)
         // Subtract term * divisor from remainder.
         CoefficientMap prod;
         if (!polynomial::add_term(prod, term_mon, term_coeff)) {
-            quot.clear();
-            return {std::move(quot), std::move(dividend)};
+            aborted = true;
+            break;
         }
         auto p = polynomial::mul_map(prod, divisor);
-        if (p) {
-            auto s = polynomial::sub_map(dividend, *p);
-            if (s) dividend = std::move(*s);
-            else break;
-        } else break;
+        if (!p) {
+            aborted = true;
+            break;
+        }
+        auto s = polynomial::sub_map(dividend, *p);
+        if (!s) {
+            aborted = true;
+            break;
+        }
+        dividend = std::move(*s);
     }
+    if (aborted)
+        return {CoefficientMap{}, std::move(dividend)};
     return {std::move(quot), std::move(dividend)};
 }
 
@@ -89,7 +104,11 @@ auto gcd(CoefficientMap a, CoefficientMap b)
         one[{}] = Rational{1};
         return one;
     }
-    while (!b.empty()) {
+    // Hard cap on the number of Euclid steps: a correct run needs O(deg) of them,
+    // so anything past this is either an aborted division or a pathological input.
+    // Bounding it keeps "no strategy hangs the engine" a structural guarantee (§12).
+    int steps = 0;
+    while (!b.empty() && ++steps <= 512) {
         auto [q, r] = divide(std::move(a), b);
         if (q.empty()) {
             CoefficientMap one;

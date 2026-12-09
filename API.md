@@ -1226,6 +1226,16 @@ expands to the zero polynomial, `polynomial_divide` returns the two expanded inp
 unchanged and `polynomial_remainder` returns the (expanded) dividend. The `var` argument
 is documentation — the representation is multivariate.
 
+**The same contract holds one level down**, in `detail::poly_ops::divide`: any step that
+refuses (the coefficient arithmetic bails out on `add_term`/`mul_map`/`sub_map`) yields an
+EMPTY quotient with the dividend untouched — never a partial quotient beside an
+unreduced remainder. That distinction is load-bearing for Euclid's algorithm: reading a
+partial quotient as progress made `poly_ops::gcd` loop forever on denominators whose
+rational coefficients overflow mid-division (`x^4 + 86x^3 + x^2 + x + 1` against its
+derivative), which hung every `apart()` call built on such a denominator. `gcd` also
+carries a hard step cap (§12 discipline): a correct run needs O(deg) steps, so anything
+past the cap is a refusal, not a search.
+
 **The monomial order, and what it buys.** The coefficient map is ordered graded reverse
 lexicographic (`MonomialLess`, alphabetical order of the names as the variable priority:
 `x ≻ y ≻ z`). Long division is defined by leading terms, so the order has to survive

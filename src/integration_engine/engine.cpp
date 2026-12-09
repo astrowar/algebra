@@ -27,6 +27,8 @@
 #include <algebra/apart.hpp>
 #include <algebra/manipulation/expand.hpp>
 #include <algebra/manipulation/product_pairs.hpp>
+#include <algebra/polynomial/polynomial.hpp>
+#include <algebra/polynomial/polynomial_from.hpp>
 
 #include <cstdint>
 #include <optional>
@@ -129,6 +131,14 @@ auto flatten_mul(const Expr& e, std::vector<const Expr*>& out) -> void {
     }
 }
 
+// Multiply borrowed factors into one owned expression (the unit when empty).
+auto fold_factors(std::vector<const Expr*> factors) -> UExpr {
+    UExpr acc = Expr::number(NumValue{std::int64_t{1}});
+    for (const Expr* f : factors)
+        acc = Expr::mul(std::move(acc), UExpr(f->clone()));
+    return acc;
+}
+
 auto same_up_to_factors(const Expr& a, const Expr& b) -> bool {
     std::vector<const Expr*> fa, fb;
     flatten_mul(a, fa);
@@ -223,6 +233,32 @@ auto constant_ratio(UExpr eff, UExpr gp, std::string_view var) -> std::optional<
         && cc.value->num().is_exact())
         return cc.value->num();
     return std::nullopt;
+}
+
+
+// Fold every exp() factor of a product into ONE exponential: exp(a)·exp(b) =
+// exp(a+b). Returns nullopt when fewer than two exponentials are present.
+// Without it a hand-expanded integrand such as
+//   -4*(12x^2+11)*exp(-10)*exp(-11x)*exp(-4x^3)/11
+// presents three exponentials where the chain reversal needs exactly one.
+auto merge_exp_argument(const std::vector<const Expr*>& factors) -> std::optional<UExpr> {
+    UExpr acc;
+    int count = 0;
+    for (const Expr* f : factors) {
+        if (fl::kind_of(f->name()) != fl::Kind::Exp || f->args().size() != 1 || !f->args()[0])
+            continue;
+        UExpr arg = UExpr(f->args()[0]->clone());
+        acc = acc ? Expr::add(std::move(acc), std::move(arg)) : std::move(arg);
+        ++count;
+    }
+    if (count < 2 || !acc)
+        return std::nullopt;
+    auto e = std::make_unique<Expr>();
+    e->op = Expr::Op::Apply;
+    e->extra = std::make_unique<Expr::Extra>();
+    e->name() = fl::name_of(fl::Kind::Exp);
+    e->args().push_back(std::move(acc));
+    return e;
 }
 
 // Build a single-argument application node (UExpr is move-only, so no
@@ -1130,6 +1166,272 @@ auto quotient_rule(const Expr& e, Context& ctx) -> UExpr {
     return nullptr;
 }
 
+// ── §2.02 formula #11 by undetermined coefficients ───────────────────────────
+// quotient_rule above only tries f taken VERBATIM out of the numerator tree, so
+// it sees nothing when the antiderivative is (x²+1)/(x+1): x²+1 appears nowhere
+// in (−x² + 2x(x+1) − 1). The condition itself is linear in the unknown f, so
+// write f = Σ cᵢxⁱ and solve
+//     f'·φ − φ'·f ≟ P          (P = numerator, denominator = φ²)
+// as a rational linear system — no candidate guessing, no search. Every solution
+// still passes confirmed(), so a mis-fit cannot ship.
+namespace {
+
+using CoefficientMap = detail::polynomial::CoefficientMap;
+using Monomial = detail::polynomial::Monomial;
+
+auto poly_degree(const CoefficientMap& p, std::string_view var) -> int {
+    int best = -1;
+    for (const auto& [mon, c] : p) {
+        (void)c;
+        const auto d = static_cast<int>(detail::polynomial::degree_of_var(mon, var));
+        if (d > best)
+            best = d;
+    }
+    return best;
+}
+
+// Coefficient of var^r in a univariate map (0 when absent).
+auto coeff_at(const CoefficientMap& p, int r, std::string_view var) -> Rational {
+    for (const auto& [mon, c] : p) {
+        if (static_cast<int>(detail::polynomial::degree_of_var(mon, var)) == r
+            && mon.size() == (r == 0 ? 0u : 1u))
+            return c;
+    }
+    return Rational{0};
+}
+
+// The monomial var^e — the CONSTANT is the empty map, never {var:0}: a map keyed
+// {x:0} has degree 0 but size 1, so every coefficient lookup keyed on size misses
+// it and the column silently comes back all-zero.
+auto mono_pow(std::string_view var, std::int64_t e) -> Monomial {
+    return (e == 0) ? Monomial{} : Monomial{{std::string(var), e}};
+}
+
+// Rank-revealing Gauss-Jordan returning ONE solution of A·x = b (free columns stay
+// zero), or nullopt on inconsistency. The #11 condition is singular BY CONSTRUCTION:
+// f = c·φ is always in the kernel (f'φ − φ'f = 0 there), because adding c·φ to any
+// solution only shifts F = f/φ by a constant — an antiderivative ambiguity, not an
+// error. A plain "refuse when singular" solver therefore rejects every true case.
+auto solve_particular(std::vector<std::vector<Rational>> A, std::vector<Rational> b)
+    -> std::optional<std::vector<Rational>> {
+    if (A.empty() || A.size() != b.size())
+        return std::nullopt;
+    const auto cols = A[0].size();
+    if (cols == 0)
+        return std::nullopt;
+    for (const auto& row : A)
+        if (row.size() != cols)
+            return std::nullopt;
+
+    std::vector<int> pivot_of(A.size(), -1);
+    int pivot_row = 0;
+    for (std::size_t col = 0; col < cols && pivot_row < static_cast<int>(A.size()); ++col) {
+        int pick = -1;
+        for (int r = pivot_row; r < static_cast<int>(A.size()); ++r)
+            if (A[static_cast<std::size_t>(r)][col] != Rational{0}) {
+                pick = r;
+                break;
+            }
+        if (pick < 0)
+            continue;                                   // this column is free
+        std::swap(A[static_cast<std::size_t>(pick)], A[static_cast<std::size_t>(pivot_row)]);
+        std::swap(b[static_cast<std::size_t>(pick)], b[static_cast<std::size_t>(pivot_row)]);
+        auto& pr = A[static_cast<std::size_t>(pivot_row)];
+        const auto inv = Rational{1} / pr[col];
+        for (std::size_t j = col; j < cols; ++j)
+            pr[j] = pr[j] * inv;
+        b[static_cast<std::size_t>(pivot_row)] = b[static_cast<std::size_t>(pivot_row)] * inv;
+        for (std::size_t r = 0; r < A.size(); ++r) {
+            if (static_cast<int>(r) == pivot_row)
+                continue;
+            const auto factor = A[r][col];
+            if (factor == Rational{0})
+                continue;
+            for (std::size_t j = col; j < cols; ++j)
+                A[r][j] = A[r][j] - factor * pr[j];
+            b[r] = b[r] - factor * b[static_cast<std::size_t>(pivot_row)];
+        }
+        pivot_of[static_cast<std::size_t>(pivot_row)] = static_cast<int>(col);
+        ++pivot_row;
+    }
+    // Every eliminated-away row must read 0 = 0; anything else is inconsistent.
+    for (int r = pivot_row; r < static_cast<int>(A.size()); ++r)
+        if (b[static_cast<std::size_t>(r)] != Rational{0})
+            return std::nullopt;
+    std::vector<Rational> x(cols, Rational{0});
+    for (int r = 0; r < pivot_row; ++r)
+        x[static_cast<std::size_t>(pivot_of[static_cast<std::size_t>(r)])]
+            = b[static_cast<std::size_t>(r)];
+    // Residual check: elimination can only be trusted if the chosen particular
+    // solution actually satisfies A·x = b. Free columns were set to zero by fiat,
+    // so this is what turns "some solution" into "THE equation holds".
+    for (std::size_t r = 0; r < A.size(); ++r) {
+        Rational acc{0};
+        for (std::size_t c = 0; c < cols; ++c)
+            acc = acc + A[r][c] * x[c];
+        if (acc != b[r])
+            return std::nullopt;
+    }
+    return x;
+}
+
+} // namespace
+
+// Formula #17's helper, declared here so the square-root detector below can use
+// it (same anonymous namespace, defined further down).
+auto exact_rational_sqrt(Rational r) -> std::optional<Rational>;
+
+// Exact polynomial square root: φ with φ² = Q, or nullopt when Q is not a perfect
+// square over ℚ (odd degree, non-square leading coefficient, or a non-exact step).
+// Written out because the recognisers need φ itself, not just its existence.
+auto poly_square_root(const CoefficientMap& q, std::string_view var) -> std::optional<CoefficientMap> {
+    const int deg = poly_degree(q, var);
+    if (deg < 0 || (deg % 2) != 0)
+        return std::nullopt;
+    const int half = deg / 2;
+    // Leading coefficient of φ: an exact rational square root of q's leading one.
+    Rational lead{0};
+    for (const auto& [mon, c] : q) {
+        if (static_cast<int>(detail::polynomial::degree_of_var(mon, var)) == deg)
+            lead = c;
+    }
+    const auto sl = exact_rational_sqrt(lead);
+    if (!sl || *sl == Rational{0})
+        return std::nullopt;
+
+    CoefficientMap phi;
+    if (!detail::polynomial::add_term(phi, mono_pow(var, half), *sl))
+        return std::nullopt;
+    // Match coefficients from the top down: q_{half+k} = 2·φ_half·φ_k + (known terms).
+    for (int k = half - 1; k >= 0; --k) {
+        Rational target{0};
+        for (const auto& [mon, c] : q) {
+            if (static_cast<int>(detail::polynomial::degree_of_var(mon, var)) == half + k)
+                target = c;
+        }
+        Rational acc{0};
+        for (int i = k + 1; i < half; ++i) {
+            Rational ci{0}, cj{0};
+            for (const auto& [mon, c] : phi)
+                if (static_cast<int>(detail::polynomial::degree_of_var(mon, var)) == i)
+                    ci = c;
+            for (const auto& [mon, c] : phi)
+                if (static_cast<int>(detail::polynomial::degree_of_var(mon, var)) == half + k - i)
+                    cj = c;
+            acc = acc + ci * cj;
+        }
+        const auto ck = (target - acc) / (Rational{2} * (*sl));
+        if (!detail::polynomial::add_term(phi, mono_pow(var, k), ck))
+            return std::nullopt;
+    }
+    // Verify by multiplication: a wrong φ must never reach confirmed().
+    auto sq = detail::polynomial::mul_map(phi, phi);
+    if (!sq || *sq != q)
+        return std::nullopt;
+    return phi;
+}
+
+auto quotient_coeff_rule(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs)
+        return nullptr;
+    CoefficientMap P;
+    if (!detail::polynomial::try_to_polynomial(*e.lhs, P))
+        return nullptr;                     // numerator outside the polynomial grammar
+    if (P.empty())
+        return nullptr;
+
+    // φ comes either straight off the denominator (…/φ²) or as the exact square
+    // root of an already-expanded denominator — the matrix rows are generated in
+    // expanded form, and that shape is just as valid (§2.02 #11).
+    std::unique_ptr<Expr> phi_own;
+    const Expr* phi = nullptr;
+    CoefficientMap Q;
+    if (e.rhs->op == Expr::Op::Pow && e.rhs->lhs && e.rhs->rhs) {
+        const auto two = exponent_num(*e.rhs->rhs);
+        if (two && *two == num2()) {
+            phi = e.rhs->lhs.get();
+            if (!detail::polynomial::try_to_polynomial(*phi, Q))
+                return nullptr;
+        }
+    }
+    if (!phi) {
+        if (!detail::polynomial::try_to_polynomial(*e.rhs, Q))
+            return nullptr;
+        auto rt = poly_square_root(Q, ctx.var);
+        if (!rt)
+            return nullptr;
+        phi_own = detail::polynomial::from_polynomial(*rt);
+        phi = phi_own.get();
+    }
+    if (!phi || Q.empty())
+        return nullptr;
+
+    auto phip_e = derivative(UExpr(phi->clone()), ctx.var);
+    if (!phip_e)
+        return nullptr;
+    CoefficientMap Qp;
+    if (!detail::polynomial::try_to_polynomial(*phip_e, Qp))
+        return nullptr;
+
+    const int deg_p = poly_degree(P, ctx.var);
+    if (deg_p < 0)
+        return nullptr;
+    // deg(f'φ − φ'f) ≤ deg f + deg φ − 1 must cover deg P, and anything past this
+    // bound is search, not algebra (§12 keeps the size fixed, not open-ended).
+    const int k_max = std::min(deg_p, 24);
+    // The system must be the polynomial IDENTITY f'φ − φ'f = P, so every degree the
+    // left side can reach has to be an equation: stopping at deg P silently drops
+    // the top constraints and lets a spurious solution through (observed on
+    // (77x⁴+…)/(49x⁴+…), where a 5th-degree residual went unchecked).
+    const int deg_phi = poly_degree(Q, ctx.var);
+    const int rows = std::max(deg_p, (k_max < 0 ? 0 : k_max) + std::max(deg_phi, 0) - 1) + 1;
+    if (rows > 64)
+        return nullptr;                     // keep the linear algebra bounded (§12)
+    std::vector<std::vector<Rational>> A(static_cast<std::size_t>(rows),
+                                         std::vector<Rational>(static_cast<std::size_t>(k_max + 1),
+                                                              Rational{0}));
+    for (int i = 0; i <= k_max; ++i) {
+        CoefficientMap x_i;
+        if (!detail::polynomial::add_term(x_i, mono_pow(ctx.var, i), Rational{1}))
+            return nullptr;
+        CoefficientMap dx_i;
+        if (i > 0 && !detail::polynomial::add_term(dx_i, mono_pow(ctx.var, i - 1), Rational{i}))
+            return nullptr;
+        auto t1 = detail::polynomial::mul_map(dx_i, Q);
+        auto t2 = detail::polynomial::mul_map(Qp, x_i);
+        if (!t1 || !t2)
+            return nullptr;
+        for (int r = 0; r < rows; ++r)
+            A[static_cast<std::size_t>(r)][static_cast<std::size_t>(i)]
+                = coeff_at(*t1, r, ctx.var) - coeff_at(*t2, r, ctx.var);
+    }
+    std::vector<Rational> b(static_cast<std::size_t>(rows), Rational{0});
+    for (const auto& [mon, c] : P) {
+        const auto r = static_cast<int>(detail::polynomial::degree_of_var(mon, ctx.var));
+        if (r >= 0 && r < rows)
+            b[static_cast<std::size_t>(r)] = b[static_cast<std::size_t>(r)] + c;
+    }
+    auto sol = solve_particular(std::move(A), std::move(b));
+    if (!sol)
+        return nullptr;
+    CoefficientMap f;
+    bool any = false;
+    for (std::size_t i = 0; i < sol->size(); ++i) {
+        if ((*sol)[i] == Rational{0})
+            continue;
+        if (!detail::polynomial::add_term(
+                f, mono_pow(ctx.var, static_cast<std::int64_t>(i)), (*sol)[i]))
+            return nullptr;
+        any = true;
+    }
+    if (!any)
+        return nullptr;
+    auto F = Expr::div(detail::polynomial::from_polynomial(f), UExpr(phi->clone()));
+    if (confirmed(F, e, ctx.var))
+        return F;
+    return nullptr;
+}
+
 auto log_quotient_rule(const Expr& e, Context& ctx) -> UExpr {
     if (e.op != Expr::Op::Div || !e.lhs || !e.rhs)
         return nullptr;
@@ -1280,6 +1582,152 @@ auto simplified_retry(const Expr& e, Context& ctx) -> UExpr {
     return solve(*s, ctx);
 }
 
+// ── §2.02 extra kernels: affine log, poly×exp chain, constant-scaled chain ─────
+// Three families the hub declined although the formula table covers them. Each
+// builds its candidate and hands it to confirmed(), so none of them can ship a
+// primitive that does not differentiate back.
+
+// ∫ log(a·x + b) dx = ((a·x + b)/a)·log(a·x + b) − x        (§2.02 #5 by parts)
+auto log_affine_rule(const Expr& e, Context& ctx) -> UExpr {
+    if (fl::kind_of(e.name()) != fl::Kind::Log)
+        return nullptr;
+    const auto& args = e.args();
+    if (args.size() != 1 || !args[0])
+        return nullptr;
+    const auto a = affine_slope(*args[0], ctx.var);
+    if (!a || *a == num0())
+        return nullptr;
+    auto inner = div_slope(UExpr(args[0]->clone()), *a);      // (a·x+b)/a
+    auto term = Expr::mul(std::move(inner), app1("log", *args[0]));
+    auto F = Expr::sub(std::move(term), Expr::variable(ctx.var));
+    if (confirmed(F, e, ctx.var))
+        return F;
+    return nullptr;
+}
+
+// ∫ P(x)·e^(a·x+b) dx = Q(x)·e^(a·x+b) with Q by undetermined coefficients:
+// d/dx[Q·e^u] = (Q' + a·Q)·e^u, so the coefficient of x^r in Q' + aQ is
+// (r+1)·q_{r+1} + a·q_r — a triangular rational system, no recursion, no search.
+auto poly_exp_rule(const Expr& e, Context& ctx) -> UExpr {
+    using detail::polynomial::CoefficientMap;
+    std::vector<const Expr*> factors;
+    flatten_mul(e, factors);
+    const Expr* exp_node = nullptr;
+    std::vector<const Expr*> rest;
+    for (const Expr* f : factors) {
+        if (!exp_node && fl::kind_of(f->name()) == fl::Kind::Exp && f->args().size() == 1
+            && f->args()[0]) {
+            exp_node = f;
+            continue;
+        }
+        rest.push_back(f);
+    }
+    if (!exp_node)
+        return nullptr;
+    const auto a = affine_slope(*exp_node->args()[0], ctx.var);
+    if (!a || *a == num0())
+        return nullptr;                       // plain e^x is self_rule's job
+    auto p_expr = fold_factors(std::move(rest));
+    if (!p_expr)
+        return nullptr;
+    CoefficientMap P;
+    if (!detail::polynomial::try_to_polynomial(*p_expr, P))
+        return nullptr;
+    const int deg_p = poly_degree(P, ctx.var);
+    if (deg_p < 0 || deg_p > 24)
+        return nullptr;
+
+    // Unknowns q_0..q_n; row r reads (r+1)·q_{r+1} + a·q_r = p_r.
+    const int n = deg_p;
+    std::vector<std::vector<Rational>> A(static_cast<std::size_t>(n + 1),
+                                         std::vector<Rational>(static_cast<std::size_t>(n + 1),
+                                                              Rational{0}));
+    for (int r = 0; r <= n; ++r) {
+        if (r + 1 <= n)
+            A[static_cast<std::size_t>(r)][static_cast<std::size_t>(r + 1)]
+                = Rational{static_cast<std::int64_t>(r + 1)};
+        A[static_cast<std::size_t>(r)][static_cast<std::size_t>(r)]
+            = A[static_cast<std::size_t>(r)][static_cast<std::size_t>(r)]
+                  + a->to_rational();
+    }
+    std::vector<Rational> b(static_cast<std::size_t>(n + 1), Rational{0});
+    for (const auto& [mon, c] : P) {
+        const auto r = static_cast<int>(detail::polynomial::degree_of_var(mon, ctx.var));
+        if (r >= 0 && r <= n)
+            b[static_cast<std::size_t>(r)] = b[static_cast<std::size_t>(r)] + c;
+    }
+    auto sol = solve_particular(std::move(A), std::move(b));
+    if (!sol)
+        return nullptr;
+    CoefficientMap q;
+    bool any = false;
+    for (std::size_t i = 0; i < sol->size(); ++i) {
+        if ((*sol)[i] == Rational{0})
+            continue;
+        if (!detail::polynomial::add_term(q, mono_pow(ctx.var, static_cast<std::int64_t>(i)),
+                                          (*sol)[i]))
+            return nullptr;
+        any = true;
+    }
+    if (!any)
+        return nullptr;
+    auto F = Expr::mul(detail::polynomial::from_polynomial(q), UExpr(exp_node->clone()));
+    if (confirmed(F, e, ctx.var))
+        return F;
+    return nullptr;
+}
+
+// ∫ c·u'·g(u) dx = c·G(u): the chain reversal whose derivative factor arrives only
+// up to a CONSTANT multiple, and expanded — the matrix rows hand over
+// (121x/5 + 11)·cos(11x²+10x+6), where u' = 22x+10 is nowhere visible.
+auto scaled_chain_rule(const Expr& e, Context& ctx) -> UExpr {
+    UExpr scratch;                      // keeps a merged exponential alive
+    std::vector<const Expr*> factors;
+    flatten_mul(e, factors);
+    // Extra exponentials fold into ONE exponential first: exp(a)*exp(b) = exp(a+b),
+    // and the chain reversal needs to see exactly one outer function.
+    if (auto merged = merge_exp_argument(factors)) {
+        std::vector<const Expr*> kept;
+        for (const Expr* f : factors) {
+            const bool is_exp = fl::kind_of(f->name()) == fl::Kind::Exp && f->args().size() == 1
+                                && f->args()[0];
+            if (!is_exp)
+                kept.push_back(f);
+        }
+        kept.push_back(merged->get());   // owned by `merged`, alive for this scope
+        factors = std::move(kept);
+        scratch = std::move(*merged);
+    }
+    const Expr* gnode = nullptr;
+    std::vector<const Expr*> rest;
+    for (const Expr* f : factors) {
+        if (!gnode && f->op == Expr::Op::Apply && f->args().size() == 1 && f->args()[0]
+            && fl::lookup(f->name())) {
+            gnode = f;
+            continue;
+        }
+        rest.push_back(f);
+    }
+    if (!gnode)
+        return nullptr;
+    const auto* ent = fl::lookup(gnode->name());
+    if (!ent || !ent->anti_composed)
+        return nullptr;
+    auto up = derivative(UExpr(gnode->args()[0]->clone()), ctx.var);
+    if (!up)
+        return nullptr;
+    auto eff = fold_factors(std::move(rest));
+    if (!eff)
+        return nullptr;
+    const auto c = constant_ratio(UExpr(eff->clone()), UExpr(up->clone()), ctx.var);
+    if (!c || *c == num0())
+        return nullptr;
+    auto F = Expr::mul(Expr::number(*c), ent->anti_composed(*gnode->args()[0]));
+    if (confirmed(F, e, ctx.var))
+        return F;
+    return nullptr;
+}
+
 // ── the first_of combinator: a fold over the callback table ──────────────────
 // THE TECHNIQUE HUB — ordered simplest → most complex (hub discipline):
 // every tier may decline, and each recursive call re-enters this SAME hub, so
@@ -1321,7 +1769,13 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         // exact-differential conditions over structural candidates, gated by
         // confirmed() so no false positive can ship.
         &quotient_rule,
+        &quotient_coeff_rule,
         &log_quotient_rule,
+        // §2.02 #6 kernel: ∫P(x)e^(ax+b) by undetermined coefficients. Ahead of
+        // by_parts on purpose — the recursive tabular route spends the entire
+        // firing budget on these and never returns, so the cheap triangular
+        // system has to be offered first.
+        &poly_exp_rule,
         // Tier 4 — by_parts sits right after the u-sub family: putting it early
         // keeps the recursive by-parts firing count low instead of paying the
         // whole table per level.
@@ -1341,6 +1795,10 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         &asin_rule,
         // §2.02 #17 with general exact-rational coefficients (unit case above).
         &atan_general_rule,
+        // §2.02 extra kernels: affine log and constant-scaled chain reversal
+        // (both gated by confirmed()).
+        &log_affine_rule,
+        &scaled_chain_rule,
         // Tier 7 — reduction formulas (§10): families reducing to themselves.
         &recip_sq_reduction,
         // Tier 8 — trigonometric machinery (§2.3).

@@ -9,6 +9,8 @@ Engine v2 technique hub, what has been measured, and where the honest limits are
 > `tests/hyperbolic_inverse_trig_tests.cpp` sections **HB/HR/HX/RG/IP/ID**
 > (the family-parity matrix below); every acceptance runs through the
 > derivative oracle — never by printed form.
+> The whole table is also executable as a data file: see §6
+> (`tests/data/formulas_gerais_2_02.tsv` + `tools/gen_formula_matrix.py`).
 
 ---
 
@@ -98,9 +100,14 @@ Tier 1   identities & linearity            algebraic, zero search
 Tier 2   direct chain-reversal kernels     O(tree), registry-backed
 Tier 3   grouped u-sub + reversed quotients product_pairs enumeration,
                                            #11/#12 recognisers (strict oracle)
-Tier 4   by_parts                         LIATE-guided recursion
+        + quotient_coeff_rule              #11 by undetermined coefficients (§8)
+Tier 4   poly_exp_rule                     P(x)·e^(ax+b) by triangular system (§8),
+                                           ahead of by_parts on purpose
+        by_parts                          LIATE-guided recursion
 Tier 5   shape rules                      powers, reciprocals, affine composites
 Tier 6   registry direct rows             per-function primitives
+        + log_affine_rule                 ∫log(ax+b) (§8)
+        + scaled_chain_rule               c·u′·g(u) with exp() folding (§8)
 Tier 7   reductions                       families at n−1
 Tier 8   trigonometric machinery          identities, squares, power reductions
 Tier 9   rational decomposition bridge    apart() feeding linearity (#15)
@@ -121,9 +128,162 @@ exhaustion reports ResourceLimit, never a non-elementary claim.
 - `atan_general_rule` demands EXACT rational p, q (perfect squares up to 10¹²);
   an irrational scale declines rather than smuggling a Real coefficient into an
   exact pipeline.
-- Affine inner hyperbolics (`sinh(3x)`, `cosh(3x)`) have no row yet — the affine
-  kernels cover exp and trig only; pinned as refusals by HB-03/HB-04.
+- ~~Affine inner hyperbolics~~ — **closed**: `scaled_chain_rule` integrates
+  `sinh(3x)`/`cosh(3x)` through the registry's `anti_composed` row; HB-03/HB-04
+  flipped from refusal to integration (§8).
+- Radical normalisation of nested roots (#10 factored / rational_combined rows)
+  and log-quotient pairs whose denominator arrives fully expanded (#12) still
+  decline — measured in §6, listed again in §9.
 - `acot` has a derivative row but no integration row; pinned as refusal IP-06.
 - Candidate recognisers (#11/#12) demand decisive evidence (structural,
   algebraic zero-difference, or engine `Equal`) — a match the equality engine
   can only answer Unknown for stays a refusal, by design (§2).
+## 6. The §2.02 acceptance matrix (data-driven)
+
+The formula table is now executable. One row per case lives in
+`tests/data/formulas_gerais_2_02.tsv` — repo expression syntax (`^` for powers,
+exact rationals, no SymPy AST notation) — and the C++ suite is generated from it:
+
+```
+python tools/gen_formula_matrix.py tests/data/formulas_gerais_2_02.tsv \
+    tests/integration_formula_matrix_tests.cpp      # regenerates the test file
+./build-gcc/tmp/iprobe tools/integ_matrix_probe.cpp # see below for the probe build
+```
+
+| artefact | papel |
+| --- | --- |
+| `tests/data/formulas_gerais_2_02.tsv` | source of truth: 431 rows (386 `integrate`, 15 `reject_binding`, 30 `formal_reference`) |
+| `tools/gen_formula_matrix.py` | TSV → `tests/integration_formula_matrix_tests.cpp` (never hand-edit the generated file) |
+| `tests/integration_formula_matrix_tests.cpp` | the acceptance run (`run_formula_matrix`, section *FG matrix*) |
+| `tools/integ_matrix_probe.cpp` | offline probe: status + primitive + oracle per row, optional `ALGEBRA_PROFILE=1` stage timings, `ALGEBRA_SKIP=<ids>` to hop over a known-bad row |
+
+Gate per kind — the criterion is always the derivative oracle, never printed form:
+
+- `integrate`: `Status::Success` **and** d/dx(F) re-checks against the integrand;
+  the matrix's own expected form is checked by the same oracle, so a broken row is
+  reported as a row, not as an engine bug.
+- `reject_binding`: the mis-bound formula must not ship a primitive that fails the
+  oracle (an honest refusal counts).
+- `formal_reference`: stated for arbitrary f/φ with unevaluated `Integral()`/
+  `Derivative()` nodes. This grammar has no such node, so the rows are reported
+  through `defer()` — visible, counted, never silently dropped.
+
+### Measured state (gcc/MinGW release, seed 20261209 corpus)
+
+`solved=313 declined=88 formal_deferred=30 wrong=0`
+(73 declined are `integrate` rows the hub honestly refuses; 15 are the
+`reject_binding` rows behaving as specified; **no fabricated primitive anywhere**).
+
+| §2.02 # | solved | declined | total |
+| --- | --- | --- | --- |
+| 1 | 22 | 6 | 28 |
+| 2 | 14 | 14 | 28 |
+| 3 | 22 | 6 | 28 |
+| 4 | 24 | 6 | 30 |
+| 5 | 29 | 0 | 29 |
+| 6 | 29 | 1 | 30 |
+| 7 | 22 | 6 | 28 |
+| 8 | 24 | 4 | 28 |
+| 9 | 24 | 4 | 28 |
+| 10 | 21 | 6 | 27 |
+| 11 | 22 | 6 | 28 |
+| 12 | 22 | 6 | 28 |
+| 13 | 26 | 0 | 26 |
+| 14 | 2 | 4 | 6 |
+| 15 | 4 | 0 | 4 |
+| 16 | 2 | 2 | 4 |
+| 17 | 4 | 2 | 6 |
+| **total** | **313** | **73** | **386** |
+
+Profile (per-stage wall clock over all 386 rows): integrate ≈ 1.5 s total
+(mean ≈ 4 ms/row), engine oracle ≈ 0.14 s, expected-row oracle ≈ 0.35 s. No row
+exceeds ~150 ms after the fixes below; nothing hangs.
+
+## 7. Engine bugs this matrix exposed (and their fixes)
+
+1. **Infinite loop in polynomial GCD** — `poly_ops::divide` returned a *partial*
+   quotient together with an unreduced dividend when the coefficient arithmetic
+   refused mid-step (`sub_map`/`mul_map` overflow). Euclid's algorithm read the
+   non-empty quotient as progress, the remainder never lost degree, and
+   `gcd()` spun forever. Reproduced on `x^4 + 86x^3 + x^2 + x + 1` vs its
+   derivative, where huge rational coefficients overflow; every `apart()` call on
+   such a denominator hung (the four cases R07-024, R12-008/024/028 and friends).
+   Fix: an aborted step now reports "nothing proved" — empty quotient, dividend
+   untouched — exactly as the header already promised for `add_term` overflow;
+   `gcd()` additionally carries a hard step cap (§12 discipline). Polynomial
+   integrals stayed cheap throughout: the hang was never search, it was a loop.
+2. **Constant monomial key** — `{var:0}` is not the constant monomial; the empty
+   map is. A map keyed `{x:0}` has degree 0 but size 1, so coefficient lookups
+   keyed on size missed it and the whole column came back zero (silent wrong
+   algebra rather than a crash). Helper `mono_pow(var, e)` owns the convention.
+
+## 8. New kernels added for the matrix
+
+| kernel | formula | idea |
+| --- | --- | --- |
+| `quotient_coeff_rule` | #11 | `f'·φ − φ'·f ≟ P` is LINEAR in f: write f = Σcᵢxⁱ and solve the rational system — no candidate guessing. Denominator may be `φ²` or an expanded perfect square (`poly_square_root`, verified by multiplication). The system is singular by construction (f = c·φ is the kernel: it only shifts F by a constant), so `solve_particular` does rank-revealing elimination and verifies the residual before returning. |
+| `log_affine_rule` | #5 | ∫log(ax+b)dx = ((ax+b)/a)·log(ax+b) − x |
+| `poly_exp_rule` | #6 | ∫P(x)e^(ax+b)dx = Q(x)e^(ax+b) with (r+1)q_{r+1} + a·q_r = p_r — a triangular system instead of deep by-parts recursion. Placed BEFORE `by_parts`: the recursive tabular route burns the entire firing budget on these and never returns. |
+| `scaled_chain_rule` | #8/#9/#14 shapes | ∫c·u′·g(u)dx = c·G(u), with the cofactor ratio probed by `constant_ratio`; exponentials in a product fold into one first (`exp(a)·exp(b) = exp(a+b)`), which is what the hand-expanded rows need. |
+
+Behavior change worth naming: `sinh(3x)` and `cosh(3x)` were pinned as honest
+refusals (HB-03/HB-04, "affine inner hyperbolics have no row"). The scaled-chain
+kernel closes them correctly (∫sinh(3x) = cosh(3x)/3), so those two rows are now
+`check_integrates`. The gap is gone; the tests say so.
+
+## 9. What still declines (honest, unchanged in spirit)
+
+- Symbolic parameters (`n`, `a`, `b`, `p`, `q` as free symbols): #8-004, #9-004,
+  #17-005 and similar stay refusals — the pipeline is exact-rational only.
+- Radical normalisation of nested roots (#10 factored/rational_combined rows).
+- Log-quotient pairs whose denominator arrives fully expanded (#12: the factor
+  pairs are not visible structurally).
+- Atan families whose denominator is `(f)² + a` expanded out (#7/#17 stress rows).
+- Domain-restricted inverse-hyperbolic branches (#14 rows needing asinh/acosh).
+
+## 10. Stress tier vs quick run
+
+Heavy rows are no longer paid for on every run:
+
+| modo | comando | suíte | matriz §2.02 |
+| --- | --- | --- | --- |
+| rápido (padrão) | `ctest` → `algebra_tests` | ~7.5 s | 142 resolvidos, 46 recusados, **213 pesados adiados** |
+| com stress | `ALGEBRA_STRESS=1` (ctest target `algebra_tests_stress`) | ~10 s | 313 resolvidos, 88 recusados |
+
+- `test::level_enabled(level)` (`tests/framework.hpp`) decide: os níveis `stress`
+  e `combined` só rodam sob `ALGEBRA_STRESS=1`; fora disso a linha passa por
+  `defer()` — visível e contada, nunca some em silêncio.
+- Mesma porta vale para as suítes de stress existentes
+  (`run_match_stress_50`, `run_integration_adversarial_80`), agora chamadas
+  condicionalmente em `tests/expression_tests.cpp`.
+- Um teste ctest separado (`algebra_tests_stress`, com `ENVIRONMENT ALGEBRA_STRESS=1`)
+  garante que o nível pesado continua sendo exercitado por CI.
+
+## 11. Perfil de CPU (como medir, e o que apareceu)
+
+`gprof` existe no toolchain MinGW mas **não atribui amostras** aqui (perfil plano
+vazio, "no time propagated"), e ASan/UBSan não têm runtime instalado
+(`cannot find -lasan`/`-lubsan`). Então a medição foi feita de duas outras formas:
+
+1. **`tools/api_bench.cpp`** — custo por operação nas APIs centrais (Release, -O2):
+
+   | operação | entrada representativa | ms/op |
+   | --- | --- | --- |
+   | `derivative`+`simplify` | `x^x`, `(sin x)^(cos x)`, `exp(x²)` | 0.01 – 0.13 |
+   | `parse` | produto/quociente aninhado grande | ~0.016 |
+   | `apart` | denominador quártico irreducível | 0.23 – 0.57 |
+   | `engine::integrate` | `(35x⁴+5)·cos(7x⁵+5x+8)` | 0.36 |
+   | `engine::integrate` | `x⁸·e^{11x}` | ~10.4 |
+   | `engine::integrate` | quociente racional grau 4/4 expandido | ~9.0 |
+
+2. **`tools/integ_matrix_probe.cpp` com `ALGEBRA_PROFILE=1`** — soma sobre as 386
+   linhas da matriz: integrate ≈ 1.47 s total (~3.8 ms/linha), oráculo do motor
+   ≈ 0.14 s, oráculo das linhas esperadas ≈ 0.35 s. Depois das correções do §7,
+   nenhuma linha passa de ~150 ms e nada trava.
+
+Leitura honesta: o custo está concentrado em duas famíliass —integrais com
+expoente/expansão de grau alto (`x^n·e^{kx}`, quocientes de grau 4+) — e nos
+auxiliares que elas usam (`apart`, `confirmed()` via `simplify`/`equals`). A
+medição por seção de stdout **não é confiável** nesse binário (stdout é
+block-buffered, então o tempo cai na fronteira de flush); para atribuição por
+seção seria preciso `unitbuf` ou temporização interna.

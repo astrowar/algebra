@@ -51,6 +51,7 @@ auto run_integration_adversarial_80() -> void;
 #endif
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
 auto run_integration_engine() -> void;
+auto run_formula_matrix() -> void;
 auto run_hyper_derivatives() -> void;
 auto run_hyperbolic_inverse_trig() -> void;
 #endif
@@ -94,7 +95,11 @@ int main() {
     run_simplify_100();
     run_trig_nested();
     run_match_200_p0();
-    run_match_stress_50();
+    // Stress tier: heavy by construction (deep nesting, interacting metavariables).
+    if (test::stress_mode())
+        run_match_stress_50();
+    else
+        test::defer("match stress matrix (S-block)", "ALGEBRA_STRESS=1 runs it");
     run_match_ac();
     run_match_integration();
     run_rewrite();
@@ -107,10 +112,14 @@ int main() {
     run_integration_100();
     run_integration_table_coverage();
     run_integration_adversarial();
-    run_integration_adversarial_80();
+    if (test::stress_mode())
+        run_integration_adversarial_80();
+    else
+        test::defer("integration adversarial 80", "ALGEBRA_STRESS=1 runs it");
 #endif
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
     run_integration_engine();
+    run_formula_matrix(); // §2.02 general-formula matrix (data-driven acceptance)
     run_hyper_derivatives();
     run_hyperbolic_inverse_trig();
 #endif

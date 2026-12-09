@@ -660,14 +660,31 @@ per-concern section files:
 | `algebra_tests` (expression) | the expression-engine sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10), rule contracts (MT / TR / RR — incl. `ReplaceRepeated`), symbolic integration (IN-01…IN-15, first stage), Integration Engine v2 (IE-01…IE-99 — hub tiers, grouped u-sub, recognisers), §2.02 general formulas (GF-01…GF-15c), product-pair decomposition (PP-01…PP-07), and the hyperbolic / inverse-trig family-parity matrix (HB/HR/HX/RG/IP/ID) |
 | `algebra_equality_tests` | 391 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
 
+`ctest` registers **three** entries: `algebra_tests`, `algebra_tests_stress` (same
+binary with `ALGEBRA_STRESS=1`) and `algebra_equality_tests`. The split exists
+because a handful of rows are heavy by construction (degree-29 expansions,
+nine-fold by-parts, multi-family combinations): quick run ≈ 7.5 s, stress run ≈ 10 s.
+Skipped heavy rows report through `defer()` — visible and counted, never silent.
+
 ## Build
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build          # algebra_tests + algebra_equality_tests
+ctest --test-dir build          # algebra_tests + algebra_tests_stress + algebra_equality_tests
+ALGEBRA_STRESS=1 ./build/algebra_tests   # the heavy tier on its own
 cmake --install build --prefix /tmp/algebra-install   # static library + headers
 ```
+
+Helpers that live beside the tests (`tools/`, not part of the library):
+
+| tool | o que faz |
+| --- | --- |
+| `gen_formula_matrix.py` | TSV da matriz §2.02 → `tests/integration_formula_matrix_tests.cpp` |
+| `integ_matrix_probe.cpp` | roda a matriz fora do runner: status, primitivo, oráculo; `ALGEBRA_PROFILE=1` dá os tempos por estágio e `ALGEBRA_SKIP=<ids>` pula casos conhecidos |
+| `api_bench.cpp` | microbenchmark por API (parse/derivative/simplify/apart/integrate) |
+| `stage_profile.cpp` | cronômetro por estágio de uma expressão única |
+| `diff_probe.cpp` | harness diferencial usado nas auditorias de simplificação |
 
 Options: `-DALGEBRA_WERROR=ON` (`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`,
 promoted to errors), `-DALGEBRA_POOL_ALLOC=ON -DALGEBRA_POOL_SIZE=<bytes>`

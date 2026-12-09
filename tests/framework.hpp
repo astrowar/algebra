@@ -16,6 +16,7 @@
 // operation and then report through the same primitives, so a failing check
 // always looks the same no matter which file it comes from.
 #include <algorithm>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -79,12 +80,33 @@ inline auto section(std::string_view name) -> void {
     std::cout << "\n== " << name << " ==\n";
 }
 
+// ── stress gating ────────────────────────────────────────────────────────────────
+// Some rows are expensive by construction (degree-29 expansions, nine-fold by-parts
+// recursions, multi-family combinations). They belong in the suite — a slow path
+// that silently stops running is how regressions ship — but not in every quick run.
+// Set ALGEBRA_STRESS=1 to execute them; otherwise they report through defer() so
+// the omission stays visible and counted instead of quietly vanishing.
+inline auto stress_mode() -> bool {
+    static const bool on = [] {
+        const char* v = std::getenv("ALGEBRA_STRESS");
+        return v && v[0] && v[0] != '0';
+    }();
+    return on;
+}
+
+// True when a row tagged with `level` should run now: only "stress" and
+// "combined" are the heavy tier, everything else runs unconditionally.
+inline auto level_enabled(std::string_view level) -> bool {
+    return stress_mode() || (level != "stress" && level != "combined");
+}
+
 // Whitespace-insensitive comparison of two printed forms (the printer's spaces
 // carry no meaning). Public so the domain helpers can share one notion.
 inline auto squash(std::string s) -> std::string {
     s.erase(std::remove(s.begin(), s.end(), ' '), s.end());
     return s;
 }
+
 inline auto forms_equal(const std::string& a, const std::string& b) -> bool {
     return squash(a) == squash(b);
 }

@@ -110,10 +110,11 @@ auto run_hyperbolic_inverse_trig() -> void {
     check_integrates("HB-01 int cosh(x^2)*2*x = sinh(x^2)", "cosh(x^2)*2*x");
     // Direct rows scale through linearity before self_rule fires.
     check_integrates("HB-02 scaled primitive 2*acosh(x)", "acosh(x)*2");
-    // Honest gap: affine inner functions of the hyperbolics have no row yet
-    // (affine_exp/affine_trig cover exp and trig only) — refusal, not a guess.
-    check_refuses("HB-03 affine hyperbolic sinh(3x) stays refused", "sinh(3*x)");
-    check_refuses("HB-04 affine hyperbolic cosh(3x) stays refused", "cosh(3*x)");
+    // Was an honest gap ("affine inner functions of the hyperbolics have no row");
+    // closed by the §2.02 constant-scaled chain kernel (∫c·u'·g(u) = c·G(u), with
+    // u = 3x, g = sinh/cosh and the registry's anti_composed row supplying G).
+    check_integrates("HB-03 affine hyperbolic int sinh(3x) = cosh(3x)/3", "sinh(3*x)");
+    check_integrates("HB-04 affine hyperbolic int cosh(3x) = sinh(3x)/3", "cosh(3*x)");
     // Bare composite of a hyperbolic stays out of fragment (u = x² has no
     // anti_composed row to reverse through the composite's OWN derivative).
     check_refuses("HB-05 bare sinh(x^2) stays out of fragment", "sinh(x^2)");

@@ -620,12 +620,23 @@ Four additions to the pipeline, each keeping the verdict logic untouched:
 
 ## Test architecture
 
-63 `.cpp` files under `tests/`, wired into two binaries (`algebra_tests`,
-`algebra_equality_tests`), plus generated API-gate TUs and two shell/toolchain
-gates. Convention: one file per concern, each exposing a `run_*()` invoked by the
-driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/RF/RP, S-xx, AC/FA/TR,
-ROB/VP/AP/DEF, plus the integration families IE/GF and the decomposition/family
-matrix PP/HB/HR/HX/RG/IP/ID) so failures map back to the design docs at the repo root.
+63+ `.cpp` files under `tests/`, wired into two binaries (`algebra_tests`,
+`algebra_equality_tests`) and three ctest entries (the third runs the same binary
+with `ALGEBRA_STRESS=1` — the heavy tier, see below), plus generated API-gate TUs
+and two shell/toolchain gates. Convention: one file per concern, each exposing a
+`run_*()` invoked by the driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/
+RF/RP, S-xx, AC/FA/TR, ROB/VP/AP/DEF, plus the integration families IE/GF and the
+decomposition/family matrix PP/HB/HR/HX/RG/IP/ID) so failures map back to the
+design docs at the repo root.
+
+The §2.02 acceptance matrix is **data-driven**: `tests/data/formulas_gerais_2_02.tsv`
+is the source of truth and `tools/gen_formula_matrix.py` regenerates
+`tests/integration_formula_matrix_tests.cpp` from it (the generated file is never
+hand-edited). Rows tagged `stress`/`combined` run only under `ALGEBRA_STRESS=1`
+(`test::level_enabled()` in `framework.hpp`); outside that they report through
+`defer()`, so an expensive case is skipped visibly instead of silently. Details,
+measured coverage and the profiling method live in `GENERAL_FORMULAS_INTEGRATION.md`
+§6–§11.
 
 ```
 tests/
@@ -647,6 +658,8 @@ tests/
 ├── expression_value_preservation_tests.cpp  VP + AP     property gate (numeric oracle)
 ├── expression_defensive_tests.cpp           DEF-01..08  the classes the audit violated
 ├── integration_engine_tests.cpp             IE-01..99 + GF (technique hub, §2.02 formulas)
+├── integration_formula_matrix_tests.cpp     FG  (GENERATED from data/*.tsv — do not edit)
+├── data/formulas_gerais_2_02.tsv           §2.02 case matrix: source of truth (431 rows)
 ├── product_pairs_tests.cpp                  PP-01..07   structural f = g·h decomposition
 ├── hyperbolic_inverse_trig_tests.cpp        HB/HR/HX/RG/IP/ID  family-parity matrix
 ├── api_isolation.allow.txt                  documented parent-first headers for gate B

@@ -981,6 +981,37 @@ separate task of *square-free factorization* for `factor`.
 Four generated/registered gates, each falsified on purpose to prove it fails when the
 defect returns:
 
+### R33. Euclid's GCD looped forever when a division step was refused mid-way — **RESOLVED (2026-12-09)**
+
+**Files:** `src/polynomial/polynomial_ops.cpp`; found by the §2.02 acceptance matrix
+(`tests/data/formulas_gerais_2_02.tsv`, cases R07-024 / R12-008 / R12-024 / R12-028).
+
+`detail::poly_ops::divide` had two exit paths with *opposite* meanings that looked alike:
+
+- legitimate termination — the remainder got shorter than the divisor (`monomial_divides`
+  fails): quotient complete, remainder returned;
+- **aborted** step — the coefficient arithmetic refused (`mul_map`/`sub_map` overflow) after
+  some terms were already accumulated: it returned the PARTIAL quotient together with the
+  still-unreduced dividend.
+
+`gcd` reads "empty quotient" as nothing-proved and "non-empty quotient" as progress, so the
+second path made the Euclidean cycle never lose degree: `a_{n+1} = b_n`, `b_{n+1} = a_n`,
+forever. Reproduced on `x^4 + 86x^3 + x^2 + x + 1` against its derivative, where the rational
+coefficients overflow mid-division (`q = 48370452512/775549325369115`, remainder identical to
+the dividend). Every `apart()` built on such a denominator hung — which is how four integration
+cases turned into "the engine is slow" instead of "the engine hangs".
+
+Fix, in the contract's own words: an aborted step reports **nothing proved** — empty quotient,
+dividend untouched — exactly as `add_term` overflow already did. `gcd` additionally carries a
+hard step cap (§12): a correct run needs O(deg) steps, so the cap bounds a pathological input
+instead of turning it into an infinite loop. Measured after the fix: those four cases return in
+2–3 ms each (honest refusal or primitive), the whole 386-row matrix finishes with no hang.
+
+Second bug from the same work: the constant monomial. `{var:0}` is NOT the constant — the
+empty map is. A map keyed `{x:0}` has degree 0 but size 1, so a coefficient lookup keyed on
+map size missed it and a whole column of the #11 linear system came back zero: silent wrong
+algebra rather than a crash. The convention now lives in one helper (`mono_pow(var, e)`).
+
 ### R17. Two positional `int` ceilings, interchangeable and silently wrong — **RESOLVED**
 
 **Files:** `include/algebra/polynomial/polynomial.hpp`, `include/algebra/rational/rational_extract.hpp`
