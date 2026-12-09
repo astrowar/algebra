@@ -557,7 +557,7 @@ auto anti_in_u(std::string_view fam, const Expr& g, const NumValue* n) -> UExpr 
     else if (fam == "pow") e = *n;
     else return nullptr;
     const NumValue e1 = e + NumValue{std::int64_t{1}};
-    if (e1 == NumValue{std::int64_t{0}}) return nullptr;   // n = -1 -> log (future)
+    if (e1 == NumValue{std::int64_t{0}}) return app1("log", g);   // n = -1 → log(g)
     return Expr::div(Expr::pow(g.clone(), Expr::number(e1)), Expr::number(e1));
 }
 
@@ -576,11 +576,15 @@ auto u_subst(const Expr& e, Context& ctx) -> UExpr {
             if (a.size() != 1 || !a[0]) continue;
             fam = fnode.name();
             g = a[0].get();
-        } else if (fnode.op == Expr::Op::Pow && fnode.lhs && fnode.rhs
-                   && fnode.rhs->op == Expr::Op::Number) {
+        } else if (fnode.op == Expr::Op::Pow && fnode.lhs && fnode.rhs) {
+            // exponent_num folds the parser's unfolded forms (Neg, Number/Number
+            // Div), so x^(-1) and x^(3/2) are readable too — the -1 case feeds
+            // anti_in_u's log family.
+            auto nv = exponent_num(*fnode.rhs);
+            if (!nv || !nv->ok() || !nv->is_exact()) continue;
             fam = "pow"; is_pow = true;
             g = fnode.lhs.get();
-            n = fnode.rhs->num();
+            n = *nv;
         } else {
             continue;
         }
@@ -603,6 +607,74 @@ auto u_subst(const Expr& e, Context& ctx) -> UExpr {
     return nullptr;
 }
 
+// ── u-substitution over quotients (Phase 1: division + inverse-trig/log) ─────
+// integral C·g'(x)/d(g(x)) dx = C·G(g(x)), where d is one of the denominator
+// shapes we can antidifferentiate directly:
+//
+//   g            -> log(g)        (d(u) = u)
+//   1 + g²       -> atan(g)
+//   sqrt(1−g²)   -> asin(g)
+//   sqrt(1+g²)   -> asinh(g)
+//
+// The numerator must be a constant multiple of g' (the same quotient test
+// u_subst uses on products); a non-constant ratio is an honest refusal. The
+// whole denominator is also tried as g itself, so e.g. 3x²/(1+x³) → log(1+x³)
+// needs no shape pattern at all.
+auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
+    if (e.op != Expr::Op::Div || !e.lhs || !e.rhs) return nullptr;
+    const Expr& num = *e.lhs;
+    const Expr& den = *e.rhs;
+
+    auto is_one = [](const Expr& p) {
+        return p.op == Expr::Op::Number && p.num() == num1();
+    };
+    // A Pow(p, 2) node contributes its base as the inner function g.
+    auto square_base = [](const Expr& p) -> const Expr* {
+        if (p.op == Expr::Op::Pow && p.lhs && p.rhs
+            && p.rhs->op == Expr::Op::Number
+            && p.rhs->num() == NumValue{std::int64_t{2}})
+            return p.lhs.get();
+        return nullptr;
+    };
+
+    // Candidates: {family id, inner g}. Kind 0 = log with g being the
+    // denominator itself; kinds 1–3 pull g out of the structured denominator.
+    std::vector<std::pair<int, const Expr*>> cands{{0, &den}};
+    if (den.op == Expr::Op::Add && den.lhs && den.rhs) {
+        if (is_one(*den.lhs)) if (auto b = square_base(*den.rhs)) cands.emplace_back(1, b);
+        if (is_one(*den.rhs)) if (auto b = square_base(*den.lhs)) cands.emplace_back(1, b);
+    }
+    if (den.op == Expr::Op::Apply && den.name() == "sqrt"
+        && den.args().size() == 1 && den.args()[0]) {
+        const Expr& h = *den.args()[0];
+        if (h.op == Expr::Op::Sub && h.lhs && h.rhs && is_one(*h.lhs))
+            if (auto b = square_base(*h.rhs)) cands.emplace_back(2, b);   // sqrt(1−g²)
+        if (h.op == Expr::Op::Add && h.lhs && h.rhs && is_one(*h.lhs))
+            if (auto b = square_base(*h.rhs)) cands.emplace_back(3, b);   // sqrt(1+g²)
+    }
+
+    for (const auto& [kind, g] : cands) {
+        auto gp = derivative(UExpr(g->clone()), ctx.var);   // g'
+        if (!gp) continue;
+        if (gp->op == Expr::Op::Number && gp->num() == num0()) continue;   // g constant
+        NumValue C{std::int64_t{1}};
+        if (!structurally_equal(*gp, num)) {
+            auto q = simplify(Expr::div(UExpr(num.clone()), std::move(gp)));
+            if (!q || q->op != Expr::Op::Number || !q->num().is_exact())
+                continue;                                   // not a constant ratio
+            C = q->num();
+        }
+        std::string_view fn = kind == 0 ? "log" : kind == 1 ? "atan"
+                             : kind == 2 ? "asin" : "asinh";
+        std::vector<UExpr> arg;
+        arg.push_back(g->clone());
+        UExpr prim = Expr::apply(fn, std::move(arg));
+        if (C == NumValue{std::int64_t{1}}) return prim;
+        return Expr::mul(Expr::number(C), std::move(prim));
+    }
+    return nullptr;
+}
+
 // ── the first_of combinator: a fold over the callback table ──────────────────
 auto solve(const Expr& e, Context& ctx) -> UExpr {
     static const Strategy table[] = {
@@ -614,6 +686,7 @@ auto solve(const Expr& e, Context& ctx) -> UExpr {
         // chain-rule reversal, handled directly here; by_parts would only fail on
         // it (the transcendental factor alone is not integrable) and waste firings.
         &u_subst,
+        &u_quotient,
         // by_parts sits right after the linear strategies: it is the only rule
         // that fires on a polynomial x transcendental product (linearity already
         // took Mul(Number, f)), and putting it early keeps the recursive

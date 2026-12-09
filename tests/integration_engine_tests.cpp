@@ -187,6 +187,19 @@ auto run_integration_engine() -> void {
     check_ok("IE-70 u-sub cos 2x*cos(x^2)", "2*x*cos(x^2)");
     // A product whose non-g' factor is NOT a constant multiple of g' is refused.
     check_refuse("IE-71 u-sub refusal: x*sqrt(x^2+1)*cos(x)", "x*sqrt(x^2+1)*cos(x)");
+
+    // ── Phase 1: quotients (Div integrands) + log/atan/asin/asinh families ──
+    // integral C·g'(x)/d(g(x)) dx — the denominator is d, the numerator must be
+    // C·g' (constant ratio or honest refusal), and G is a direct family.
+    check_ok("IE-72 quotient log 2x/(x^2+1)", "2*x/(x^2+1)");
+    check_ok("IE-73 quotient log 3/(2x+1) (C=3/2)", "3/(2*x+1)");
+    check_ok("IE-74 quotient log whole-denominator g", "3*x^2/(1+x^3)");
+    check_ok("IE-75 n=-1 power via Mul 2x*(x^2+1)^(-1)", "2*x*(x^2+1)^(-1)");
+    check_ok("IE-76 quotient atan 6x^2/(1+(2x^3+1)^2)", "6*x^2/(1+(2*x^3+1)^2)");
+    check_ok("IE-77 quotient asin 6x^2/sqrt(1-(2x^3+1)^2)", "6*x^2/sqrt(1-(2*x^3+1)^2)");
+    check_ok("IE-78 quotient asinh 6x^2/sqrt(1+(2x^3+1)^2)", "6*x^2/sqrt(1+(2*x^3+1)^2)");
+    // The numerator is not a constant multiple of g': refused, never guessed.
+    check_refuse("IE-79 quotient refusal: x^2/(x^2+1)", "x^2/(x^2+1)");
 }
 
 }  // namespace expr_tests

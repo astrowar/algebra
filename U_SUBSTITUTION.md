@@ -62,7 +62,25 @@ A non-constant ratio is an honest refusal; `C` is never guessed.
 | `sqrt(g)` = `g^(1/2)`     | `g^(3/2) / (3/2)`   |
 | `g^n`                     | `g^(n+1) / (n+1)`   |
 
-`n = -1` (→ `log`) is **not yet** handled (returns null) — planned for Phase 1.
+`n = -1` (→ `log`) **is handled** (returns `log(g)`); the `Pow` branch reads its
+exponent via `exponent_num`, so the parser's unfolded forms (`Neg`, `Number/Number`
+`Div`) work too.
+
+### 1.3b Quotients — `u_quotient` (Phase 1)
+
+`Div` integrands are recognised as `integral C·g'(x)/d(g(x)) dx = C·G(g(x))`
+for the denominator shapes we can antidifferentiate directly:
+
+| denominator `d(g)`    | `G(g)`      |
+|------------------------|-------------|
+| `g`                    | `log(g)`    |
+| `1 + g²`               | `atan(g)`   |
+| `sqrt(1−g²)`           | `asin(g)`   |
+| `sqrt(1+g²)`           | `asinh(g)`  |
+
+The numerator must be a constant multiple of `g'` (the same quotient test as on
+products); a non-constant ratio is an honest refusal. The whole denominator is
+also tried as `g` itself, so e.g. `3x²/(1+x³) → log(1+x³)` needs no shape pattern.
 
 ### 1.4 Where the code lives
 
@@ -76,7 +94,10 @@ A non-constant ratio is an honest refusal; `C` is never guessed.
 
 ## 2. Tests added
 
-`IE-61 … IE-71` in `tests/integration_engine_tests.cpp`:
+`IE-61 … IE-71` in `tests/integration_engine_tests.cpp` (u-substitution over
+products), plus `IE-72 … IE-79` (Phase 1 — quotients): log/atan/asin/asinh
+quotients, the `n=-1` power case, and an honest quotient refusal
+(`x²/(x²+1)` — non-constant ratio). Suite status: **79 IE checks, 0 failures**;
 
 - **C = 1:** `2x·sqrt(x^2+1)`, `2x·(x^2+1)^3`, `2x·exp(x^2)`, `2x·sin(x^2)`, `2x·cos(x^2)`.
 - **C ≠ 1:** `x·sqrt(x^2+1)`, `3x·sqrt(x^2+1)`, `x·(x^2+1)^5`, `x·exp(x^2)`, `x·sin(x^2)`.
@@ -153,7 +174,7 @@ U044, U046, U049–U056.
 
 1. **Quotients + inverse-trig/log families** → unlocks ~20 tests (biggest win).
    Handle `Div` integrands; add `1/u→log`, `1/(1+u²)→atan`, `1/√(1−u²)→asin`,
-   `1/√(1+u²)→asinh`.
+   `1/√(1+u²)→asinh`. *(DONE — `u_quotient`, IE-72…IE-79.)*
 2. **Fractional/negative exponents** — use `exponent_num` in the `Pow` branch
    (U032, and helps the radical cases U029–U031, U033).
 3. **Log family + nested log** — U034, U035, U038, U052, U055.
