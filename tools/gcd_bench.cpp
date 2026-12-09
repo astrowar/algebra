@@ -275,7 +275,9 @@ auto run_property_sweep(std::mt19937_64& rng) -> int {
             ur.resize(std::min(fdeg, ur.size()));
             vr.resize(std::min(fdeg, vr.size()));
             std::vector<std::int64_t> u, v, a, b;
-            gvec = random_poly(rng, gdeg, 3);
+            // Large G magnitudes keep construction well inside the guard while
+            // pushing PRS intermediates past it -- known-answer stress for §9.
+            gvec = random_poly(rng, gdeg, 10000);
             if (!linear_factors(ur, u) || !linear_factors(vr, v)
                 || !convolve_small(gvec, u, a) || !convolve_small(gvec, v, b)) {
                 continue;   // construction overflowed the guard: skip deterministically
@@ -290,7 +292,11 @@ auto run_property_sweep(std::mt19937_64& rng) -> int {
             expect = canonical(poly_from_ratios(er));
         } else {
             const std::size_t deg = 3 + (trial / 2) % 40;
-            const std::int64_t mag = (trial % 4 == 1) ? 9 : 100000;
+            // Three magnitude tiers cycling: small / medium / LARGE. The large
+            // tier pushes PRS intermediates past the int64 guard on purpose so
+            // the §9 modular-CRT rung gets exercised on real sweeps.
+            const std::int64_t mag =
+                (trial % 3 == 0) ? 9 : ((trial % 3 == 1) ? 100000 : 1000000000LL);
             std::vector<std::int64_t> va = random_poly(rng, deg, mag);
             std::vector<std::int64_t> vb = random_poly(rng, deg, mag);
             ma = dense_x_poly(va);

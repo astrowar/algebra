@@ -1273,3 +1273,44 @@ dead weight until today, and one latent lifetime bug survived every Release-only
 October. Recommendation: keep a plain-Debug run (build-dbg-msvc + the script pattern in
 tools/) as a periodic gate — it is cheap (~5 min) and catches iterator-lifetime bugs that
 Release structurally cannot see.
+
+## 2026-12-09 — GCD guide integration finished: §9 modular-CRT rung + square-free consumer on the full kernel
+
+**Dispatcher (univariate-over-Q) now runs the guide's ladder end to end:**
+§8 modular coprimality certificate → §6 primitive PRS → **§9 CRT reconstruction
+with §9.5 certification** (smallest observed modular degree bounds the true
+degree; a candidate matching that degree AND dividing both inputs is proven) →
+honest refusal otherwise. New `kCrtPrimes`: six adoption-checked primes spanning
+2^17..2^21 — four layers cover the whole int64 coefficient range through
+centered residues (M ~ 2^76 > 2·2^63); accumulators live in Int128 under a 2^100
+width-ceiling guard that refuses rather than wraps; γ = gcd(lc A, lc B) scaling
+per §9.2; unlucky-prime filtering restarts the CRT when a good prime shows a
+lower degree per §9.3; bad primes skip each lc tested separately (§9.3).
+
+**Bound lift:** kernel guards moved from ±2^62 to the full int64 range with
+INT64_MIN edges handled explicitly (igcd walks absolute values in Int128; the
+final sign flip refuses instead of negating INT64_MIN). The lift alone flips
+nothing (PRS intermediates run ~deg·C² ≈ 4e20 at the medium tier — past ANY
+int64), which is precisely why §9 was the missing rung: the true gcd stays
+small while intermediates explode, and machine-word F_p[x] gcds never swell.
+
+**Consumer integration (§14):** `square_free_split` (apart_1.cpp — the guide's
+gcd(P,P') item) upgraded from the legacy leading-term Euclid, whose silent
+degradation to 1 masqueraded as "square-free", to `gcd_multivariate_checked`
+with honest nullopt → documented single-factor fallback. cancel.cpp and
+solve_solvers_2.cpp already used the checked variant; audit found no other
+value-only callers in hot paths.
+
+**Measured effect (known-answer bench; BOTH toolchains agree cell-for-cell on
+the same seed):** deg-20/50/100 medium shared-factor cells went from Overflow
+refused to Common-ok at 0.58–8.4 ms; the property sweep gained a 1e9 magnitude
+tier that deliberately pushes PRS intermediates past the guard so the §9 rung
+runs on real trials: 120/120 completed, zero refusals, zero failures (plus the
+regression table 9/9).
+
+**Validation matrix:** MinGW Release suite 1891/1891 with byte-identical output
+hash (1edc1cb0...); MSVC Release, plain Debug (asserts live) and Debug+ASan all
+1891/1891 + equality 391/391; probes clean. Remaining guide items are opt-in by
+measurement: §10 heuristic GCD and §11 half-GCD stay dormant until benchmarks
+justify them (degrees here rarely exceed a few hundred; half-GCD overhead would
+dominate below ~1000).

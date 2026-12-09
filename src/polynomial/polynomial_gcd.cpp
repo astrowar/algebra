@@ -418,14 +418,20 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut
 //       scalar only shifts content/sign, both irrelevant up to units for a gcd.
 //
 // Honesty contract preserved: every integer step runs through guarded helpers;
-// anything leaving [-2^62, 2^62] refuses (Refusal::Overflow) exactly like the
+// anything leaving the int64 range refuses (Refusal::Overflow) exactly like the
 // old path, and the final verification gate still proves the result divides.
 namespace {
 
 using IntPoly = std::vector<std::int64_t>;  // ascending; zero = empty vector;
                                             // nonzero => last coeff != 0 (guide §4)
 
-constexpr std::int64_t kKernelBound = std::int64_t{1} << 62;
+// Full int64 range (was +-2^62): the library-wide guard allows anything
+// representable, and the extra 2x headroom flips medium-magnitude PRS cases
+// that used to refuse (measured 2026-12-09). INT64_MIN edges are handled
+// explicitly: igcd walks in Int128, and the final sign flip refuses rather
+// than negating INT64_MIN.
+constexpr std::int64_t kKernelBound = std::numeric_limits<std::int64_t>::max();
+constexpr std::int64_t kKernelMinBound = std::numeric_limits<std::int64_t>::min();
 constexpr std::int64_t kKernelMaxExp = 1 << 20;  // dense-array sanity cap per exponent
 
 // Guarded integer ops on the PUBLIC Int128 shim (NumValue::check_* is private
@@ -433,12 +439,12 @@ constexpr std::int64_t kKernelMaxExp = 1 << 20;  // dense-array sanity cap per e
 // num_value.hpp uses, so MSVC and GCC share one code path.
 auto gsub(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
     const Int128 s = static_cast<Int128>(a) - static_cast<Int128>(b);
-    if (s > Int128(kKernelBound) || s < Int128(-kKernelBound)) return std::nullopt;
+    if (s > Int128(kKernelBound) || s < Int128(kKernelMinBound)) return std::nullopt;
     return static_cast<std::int64_t>(s);
 }
 auto gmul(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
     const Int128 s = static_cast<Int128>(a) * static_cast<Int128>(b);
-    if (s > Int128(kKernelBound) || s < Int128(-kKernelBound)) return std::nullopt;
+    if (s > Int128(kKernelBound) || s < Int128(kKernelMinBound)) return std::nullopt;
     return static_cast<std::int64_t>(s);
 }
 
@@ -446,12 +452,19 @@ auto trim_tail(IntPoly& p) -> void {
     while (!p.empty() && p.back() == 0) p.pop_back();
 }
 
-// Nonnegative Euclid gcd; inputs are bound-limited so abs/neg/mod are safe.
+// Nonnegative Euclid gcd. INT64_MIN-safe: absolute values live in Int128
+// (negating INT64_MIN is fine there), so the walk never relies on undefined
+// behaviour even at the full-range bounds.
 auto igcd(std::int64_t a, std::int64_t b) -> std::int64_t {
-    auto absv = [](std::int64_t v) { return v < 0 ? -v : v; };
-    std::int64_t x = absv(a), y = absv(b);
-    while (y != 0) { std::int64_t r = x % y; x = y; y = r; }
-    return x;
+    const Int128 ax = a < 0 ? -static_cast<Int128>(a) : static_cast<Int128>(a);
+    const Int128 by = b < 0 ? -static_cast<Int128>(b) : static_cast<Int128>(b);
+    Int128 x = ax, y = by;
+    while (y != Int128{0}) {
+        const Int128 r = x % y;
+        x = y;
+        y = r;
+    }
+    return static_cast<std::int64_t>(x);   // |x| <= INT64_MAX by construction
 }
 
 auto content_of(const IntPoly& p) -> std::int64_t {
@@ -683,9 +696,125 @@ auto gcd_prim_int(const IntPoly& Ain, const IntPoly& Bin) -> std::optional<IntPo
         a = std::move(b);
         b = std::move(*r);
     }
-    if (a.back() < 0)
-        for (auto& c : a) c = -c;                      // bound excludes INT64_MIN
+    if (a.back() < 0) {
+        // Negating INT64_MIN is undefined -- refuse honestly instead.
+        for (std::int64_t c : a)
+            if (c == std::numeric_limits<std::int64_t>::min()) return std::nullopt;
+        for (auto& c : a) c = -c;
+    }
     return a;
+}
+
+// ── §9 Modular GCD via CRT reconstruction (guide §9.2-9.5) ─────────────────
+// When the integer PRS swells past the guard, the TRUE gcd often stays small
+// (the bench grids construct answers with tiny coefficients while
+// intermediates explode ~deg*C^2). Small-prime F_p[x] gcds run in machine
+// words with zero swell; CRT folds them coefficientwise into an exact integer
+// candidate. Maximality per §9.5: the SMALLEST degree observed across good
+// primes bounds the true degree from above, so a candidate whose degree
+// matches it and which divides both inputs is proven. Width discipline:
+// residues live in [0,M), updates form M*t with M <= 2^100 and t < p < 2^21
+// -> < 2^121, inside Int128; the layer guard refuses growth past 2^100
+// rather than wrap silently.
+
+// Six certified primes spanning 2^17..2^21 (primality checked at adoption):
+// four layers cover the whole int64 coefficient range through centering
+// (M ~ 2^76 > 2*2^63 with margin); early termination usually needs fewer.
+constexpr std::int64_t kCrtPrimes[] = {
+    131101, 352441, 586627, 827851, 1075303, 1325761,
+};
+
+auto crt_layer(std::vector<Int128>& acc, Int128& mod, const IntPoly& h_scaled,
+               std::int64_t p) -> bool {
+    const Int128 next_mod = mod * Int128{p};
+    const Int128 base = Int128{1LL << 50};
+    if (next_mod > base * base) return false;             // 2^100 width ceiling
+    const std::int64_t mmod = static_cast<std::int64_t>(mod % Int128{p});
+    if (mmod == 0) return false;                 // distinct primes: unreachable
+    const std::int64_t minv = fpinv(mmod, p);
+    for (std::size_t i = 0; i < acc.size(); ++i) {
+        const std::int64_t ci = static_cast<std::int64_t>(acc[i] % Int128{p});
+        const std::int64_t hi = i < h_scaled.size() ? h_scaled[i] : 0;
+        std::int64_t diff = (hi - ci) % p;
+        if (diff < 0) diff += p;
+        const std::int64_t t = (diff * minv) % p;          // < p^2 < 2^42
+        acc[i] = acc[i] + mod * Int128{t};                 // guarded above
+    }
+    mod = next_mod;
+    return true;
+}
+
+auto fp_make_monic(IntPoly g, std::int64_t p) -> IntPoly {
+    trim_tail(g);
+    if (g.empty()) return g;
+    const std::int64_t inv = fpinv(g.back(), p);
+    for (auto& c : g) c = fpmul(c, inv, p);
+    trim_tail(g);
+    return g;
+}
+
+// Centered-residue reconstruction + primitive part + the §9.5 proof: the
+// degree must equal the smallest observed modular degree AND the candidate
+// must divide both original inputs (map-level exact division).
+auto try_modular_candidate(const std::vector<Int128>& acc, const Int128& mod,
+                           std::size_t best_deg, const std::string& x,
+                           const CoefficientMap& orig_a, const CoefficientMap& orig_b)
+    -> std::optional<IntPoly> {
+    if (acc.empty() || acc.size() - 1 != best_deg) return std::nullopt;
+    IntPoly cand(acc.size());
+    for (std::size_t i = 0; i < acc.size(); ++i) {
+        Int128 v = acc[i];
+        if (v + v > mod) v = v - mod;                 // center into (-M/2, M/2]
+        if (v > Int128(kKernelBound) || v < Int128(kKernelMinBound))
+            return std::nullopt;                      // outside the int64 backend
+        cand[i] = static_cast<std::int64_t>(v);
+    }
+    trim_tail(cand);
+    if (cand.empty() || cand.size() - 1 != best_deg) return std::nullopt;
+    if (!primitive_part(cand)) return std::nullopt;
+    CoefficientMap cm;
+    for (std::size_t i = 0; i < cand.size(); ++i) {
+        if (cand[i] == 0) continue;              // sparse-map contract: no zero slots
+        Monomial key = (i == 0) ? Monomial{} : Monomial{{x, static_cast<std::int64_t>(i)}};
+        cm[key] = Rational(cand[i]);
+    }
+    if (!divide(orig_a, cm).second.empty()) return std::nullopt;
+    if (!divide(orig_b, cm).second.empty()) return std::nullopt;
+    return cand;                                // PROVEN maximal common divisor
+}
+
+auto gcd_modular_certified(const IntPoly& ia, const IntPoly& ib, const std::string& x,
+                           const CoefficientMap& orig_a, const CoefficientMap& orig_b)
+    -> std::optional<IntPoly> {
+    const std::int64_t gamma = igcd(ia.back(), ib.back());   // §9.2 lc-gcd scale
+    std::optional<std::size_t> best_deg;
+    std::vector<Int128> acc;
+    Int128 mod{1};
+    for (std::int64_t p : kCrtPrimes) {
+        if (ia.back() % p == 0 || ib.back() % p == 0) continue;   // bad prime (§9.3)
+        IntPoly g = fp_gcd(reduce_mod(ia, p), reduce_mod(ib, p), p);
+        trim_tail(g);
+        if (g.empty()) continue;                               // defense in depth
+        g = fp_make_monic(std::move(g), p);
+        const std::size_t d = g.size() - 1;
+        if (d == 0) return IntPoly{1};                         // coprime surfaces here too
+        if (best_deg && d > *best_deg) continue;               // unlucky: inflated degree
+        if (!best_deg || d < *best_deg) {                      // lower bound: restart CRT
+            best_deg = d;
+            acc.assign(d + 1, Int128{0});
+            mod = Int128{1};
+        }
+        IntPoly hs(d + 1, 0);
+        const std::int64_t gm = gamma % p;
+        for (std::size_t i = 0; i <= d; ++i) hs[i] = fpmul(gm, g[i], p);
+        if (!crt_layer(acc, mod, hs, p)) break;                // ceiling: use what we have
+        if (auto cand = try_modular_candidate(acc, mod, *best_deg, x, orig_a, orig_b))
+            return cand;
+    }
+    if (best_deg && !acc.empty())
+        if (auto cand = try_modular_candidate(acc, mod, *best_deg, x, orig_a, orig_b))
+            return cand;
+    return std::nullopt;   // no verified candidate: honest refusal downstream
 }
 
 }  // namespace
@@ -798,7 +927,14 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
         if (certify_coprime_modular(ia, ib))
             return make_coprime();          // §8 certificate: proven, not assumed
         auto gi = gcd_prim_int(ia, ib);
-        if (!gi) return make_refusal(Refusal::Overflow);
+        if (!gi) {
+            // §9 dispatcher rung: the integer sequence swelled past the guard
+            // while the true gcd may still be small -- reconstruct from
+            // machine-word F_p[x] gcds; maximality proven by smallest-degree
+            // + exact division (try_modular_candidate), never guessed.
+            gi = gcd_modular_certified(ia, ib, x, a, b);
+            if (!gi) return make_refusal(Refusal::Overflow);
+        }
         if (gi->size() <= 1) return make_coprime();
         CoefficientMap out;
         for (std::size_t i = 0; i < gi->size(); ++i) {

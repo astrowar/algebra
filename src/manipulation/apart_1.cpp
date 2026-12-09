@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/apart.hpp>
+#include <algebra/polynomial/polynomial_gcd.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -134,7 +135,14 @@ auto square_free_split(const CoefficientMap& rest, const std::string& var)
         if (r.empty() || polynomial::is_unit(r)) break;
         auto d = poly_derivative(r, var);
         if (d.empty()) { s.push_back(std::move(r)); break; }  // constant-ish: stop
-        auto g = poly_ops::gcd(r, d);
+        // Full kernel instead of the legacy leading-term Euclid (guide §14
+        // integration): the old path degraded to 1 on swell-prone pairs, which
+        // masqueraded as "square-free"; the checked variant separates a
+        // completed coprimality proof from an honest refusal, and callers
+        // already document nullopt -> single-factor fallback behaviour.
+        auto gr = poly_ops::gcd_multivariate_checked(r, d);
+        if (!gr.completed()) return std::nullopt;   // refusal: fall back honestly
+        auto g = gr.value;                          // monic-normalized gcd
         if (polynomial::is_unit(g)) { s.push_back(std::move(r)); break; }  // square-free
         auto [q, rem] = poly_ops::divide(r, g);
         if (!rem.empty()) return std::nullopt;   // gcd must divide exactly
