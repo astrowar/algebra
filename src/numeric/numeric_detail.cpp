@@ -7,17 +7,6 @@
 
 namespace algebra::detail::numeric {
 
-auto gcd_exact(std::int64_t a, std::int64_t b) -> std::optional<std::int64_t> {
-    using Lim = std::numeric_limits<std::int64_t>;
-    // |INT64_MIN| is not an int64, and `-INT64_MIN` is signed overflow (UB):
-    // refuse instead of wrapping the operand the Euclid step would use.
-    if (a == Lim::min() || b == Lim::min()) return std::nullopt;
-    if (a < 0) a = -a;
-    if (b < 0) b = -b;
-    while (b) { const std::int64_t t = b; b = a % b; a = t; }
-    return a;
-}
-
 auto rational_gcd(const Rational& a, const Rational& b) -> Rational {
     const __int128 na = a.numerator();
     const __int128 da = a.denominator();

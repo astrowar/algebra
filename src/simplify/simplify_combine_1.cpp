@@ -46,8 +46,7 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
             self(self, *t.rhs, coeff, num_count, var_powers, other_factors, did_combine, add);
             return;
         }
-        // Neg is a -1 factor, exactly as `term_coeff`/`mul_non_num_parts` treat
-        // it. Without this the product keeps a nested sign (x^2 * -(2x)) that
+        // Neg is a -1 factor, exactly as `term_coeff` treats it. Without this the product keeps a nested sign (x^2 * -(2x)) that
         // the parent Add then double-counts (R27).
         if (t.op == E::Op::Neg) {
             coeff = coeff * NumValue{std::int64_t{-1}};
@@ -134,12 +133,5 @@ std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs) {
     for (std::size_t i = 1; i < terms.size(); ++i)
         acc = E::mul(std::move(acc), std::move(terms[i]));
     return acc;
-}
-
-void mul_non_num_parts(const Expr& t, std::vector<const Expr*>& out) {
-    // One traversal (split_term) yields the non-numeric parts in tree order; a
-    // nested Neg is a coefficient factor, so it never lands here (R27).
-    auto sp = split_term(t);
-    for (auto p : sp.rest) out.push_back(p);
 }
 }  // namespace algebra::detail::simplify

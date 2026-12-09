@@ -24,9 +24,6 @@ namespace simplify {
 // coefficient times a monomial), nullopt otherwise.
 std::optional<UExpr> combine_mul_terms(const Expr& lhs, const Expr& rhs);
 
-// Flatten a nested Mul tree into a flat list of non-Number factors.
-void mul_non_num_parts(const Expr& t, std::vector<const Expr*>& out);
-
 // Flatten a sum, combine like terms (by key), and rebuild a left-leaning Add
 // tree sorted by degree (descending).
 UExpr combine_add_terms(UExpr node);

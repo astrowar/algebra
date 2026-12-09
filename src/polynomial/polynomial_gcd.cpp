@@ -324,34 +324,6 @@ auto divide_by_content(const Univariate& u, const CoefficientMap& d)
     return out;
 }
 
-// Pseudo-remainder of f over g in R[x]: pre-scale f by lc(g)^(deg f − deg g),
-// then long-divide, dividing leading coefficients exactly (the pre-scaling
-// keeps each step integral). Stays in R; refuses on any non-exact step.
-auto pseudo_remainder(const Univariate& f, const Univariate& g)
-    -> std::optional<Univariate> {
-    if (u_degree(f) < u_degree(g)) return Univariate(f);
-    const std::int64_t i = u_degree(f) - u_degree(g);
-    auto bpow = polynomial::pow_map(u_lc(g), i);
-    if (!bpow) return std::nullopt;
-    auto r0 = u_mul(f, *bpow);
-    if (!r0) return std::nullopt;
-    Univariate r = std::move(*r0);
-    const std::int64_t deg_g = u_degree(g);
-    while (!r.empty() && u_degree(r) >= deg_g) {
-        auto [qcoeff, rrem] = divide(u_lc(r), g.rbegin()->second);   // exact
-        if (!rrem.empty()) return std::nullopt;                      // not integral
-        const std::int64_t m = u_degree(r) - deg_g;
-        auto gm = u_shift(g, m);
-        if (!gm) return std::nullopt;
-        auto prod = u_mul(*gm, qcoeff);
-        if (!prod) return std::nullopt;
-        auto rn = u_sub(r, *prod);
-        if (!rn) return std::nullopt;
-        r = std::move(*rn);
-    }
-    return r;
-}
-
 // Field Euclidean gcd over Frac(R)[x], then clear denominators and reduce to
 // the primitive part over R (Gauss: the ring gcd of the primitive inputs).
 // Returns a refusal (with the reason) rather than a value when a step overflows

@@ -46,12 +46,6 @@ using Univariate = std::map<std::int64_t, polynomial::CoefficientMap>;
 // Highest power of x actually present (0 for the zero polynomial).
 [[nodiscard]] auto x_degree(const Univariate& u) -> std::int64_t;
 
-// Pseudo-remainder of `f` over `g` in R[x]: the unique remainder of degree in
-// x below `g`, staying in R (no fraction coefficients) — the plain prem the
-// subresultant sequence is built from. Refuses (nullopt) on overflow.
-[[nodiscard]] auto pseudo_remainder(const Univariate& f, const Univariate& g)
-    -> std::optional<Univariate>;
-
 // The gcd of the R-coefficients of `u` (its content), as a CoefficientMap in
 // the remaining variables — the recursion that makes a multivariate gcd work.
 // A zero polynomial contributes an empty content (the neutral 1).

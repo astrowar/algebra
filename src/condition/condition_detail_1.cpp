@@ -85,10 +85,6 @@ auto cmp_symbol(Condition::Op cmp) -> std::string_view {
         default: return "";   // not a comparison atom (invariant)
     }
 }
-
-auto cmp_symbol_view(Condition::Op cmp) -> std::string_view {
-    return cmp_symbol(cmp);
-}
 }  // namespace algebra::detail::condition
 
 namespace algebra {

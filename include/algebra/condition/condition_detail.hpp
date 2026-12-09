@@ -59,8 +59,6 @@ inline constexpr int prec_atom = 3;
 namespace detail {
 namespace condition {
 
-[[nodiscard]] auto cmp_symbol_view(Condition::Op cmp) -> std::string_view;
-
 void print_into_impl(std::ostringstream& os, const Condition& c,
                      int parent_prec);
 

@@ -19,12 +19,6 @@ namespace algebra {
 namespace detail {
 namespace numeric {
 
-// gcd(|a|, |b|), Euclid in int64. nullopt when an operand's absolute value is
-// not representable (INT64_MIN): the caller refuses rather than working from a
-// wrapped operand.
-[[nodiscard]] auto gcd_exact(std::int64_t a, std::int64_t b)
-    -> std::optional<std::int64_t>;
-
 // GCD of two exact rationals: gcd(p1*q2, p2*q1) / (q1*q2), with the
 // cross-products taken in 128 bits so they cannot wrap. When the result would
 // leave int64 it comes back as 1 — "found nothing common", which makes the
