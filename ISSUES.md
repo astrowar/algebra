@@ -1130,8 +1130,12 @@ routes through our own override, which tries to lock the not-yet-constructed mut
 gdb. Cause: this machine has two MinGW installs and `/mingw64/bin` (Jul-2024,
 60 KB `libwinpthread-1.dll`) precedes `C:\dev\mingw64\bin` (Oct-2024, 72 KB) in PATH.
 The exe links the new import library, lazily resolves thread entrypoints against the
-old DLL, and dies on first `std::thread`. Run test binaries with the toolchain bin
-first in PATH (or ship the DLL beside the exe).
+old DLL, and dies on first `std::thread`. **Prevention is now automated:** on
+Windows+GNU/Clang, CMake probes the compiler driver's directory for the runtime
+DLLs (`libwinpthread-1.dll`, `libstdc++-6.dll`, `libgcc_s_seh-1.dll`, …) and copies
+them beside every executable POST_BUILD — Windows searches the exe's own directory
+first, so PATH order can no longer matter. Verified by running both suites under
+the polluted PATH (stale `/mingw64/bin` first): 391/391 and 1891/1891 green.
 
 **Perf verdict.** Correct ≠ fast: interleaved A/B on MinGW shows the full suite
 ~2–3x slower with the pool on (off ≈ 4.9 s, pool ≈ 10–15 s), while a reuse-friendly

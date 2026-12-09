@@ -503,3 +503,51 @@ install(TARGETS algebra
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(DIRECTORY include/algebra
         DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+
+# ── Ship the matching MinGW runtime DLLs beside every executable ──────────────
+# Windows resolves dependent DLLs from the executable's OWN directory first and
+# only then falls back to PATH. This machine carries two MinGW installs and the
+# older one precedes the toolchain in PATH, so thread-spawning binaries lazily
+# resolved __gthread_* entrypoints against a stale libwinpthread-1.dll and died
+# with STATUS_ENTRYPOINT_NOT_FOUND (0xC0000139) although the code was correct
+# (ISSUES.md, 2026-12-09). Copying the exact DLLs the compiler links against --
+# probed next to the compiler driver, so they always match this toolchain --
+# makes PATH order irrelevant. Silent no-op elsewhere: MSVC/clang-cl need none
+# of these (the probes find nothing), embedded cross builds never hit WIN32.
+if (WIN32 AND NOT ALGEBRA_EMBEDDED AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    # Portable toolchain installs keep the runtime DLLs next to the compiler
+    # driver, and -print-file-name can echo the bare name back instead of a
+    # path there -- so probe the driver's own directory and ../lib as fallbacks.
+    get_filename_component(_alg_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    set(_alg_runtime_dlls "")
+    foreach(_alg_dll IN ITEMS libwinpthread-1.dll libstdc++-6.dll libgcc_s_seh-1.dll libatomic-1.dll libiconv-2.dll)
+        execute_process(
+            COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=${_alg_dll}
+            OUTPUT_VARIABLE _alg_probe
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+        set(_alg_dll_path "")
+        if(_alg_probe AND NOT _alg_probe STREQUAL _alg_dll AND EXISTS "${_alg_probe}")
+            set(_alg_dll_path "${_alg_probe}")
+        elseif(EXISTS "${_alg_bin_dir}/${_alg_dll}")
+            set(_alg_dll_path "${_alg_bin_dir}/${_alg_dll}")
+        elseif(EXISTS "${_alg_bin_dir}/../lib/${_alg_dll}")
+            set(_alg_dll_path "${_alg_bin_dir}/../lib/${_alg_dll}")
+        endif()
+        if(_alg_dll_path)
+            list(APPEND _alg_runtime_dlls "${_alg_dll_path}")
+        endif()
+    endforeach()
+    if(_alg_runtime_dlls)
+        get_property(_alg_all_targets DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY BUILDSYSTEM_TARGETS)
+        foreach(_alg_tgt IN LISTS _alg_all_targets)
+            get_property(_alg_tgt_type TARGET ${_alg_tgt} PROPERTY TYPE)
+            if(_alg_tgt_type STREQUAL "EXECUTABLE")
+                foreach(_alg_dll IN LISTS _alg_runtime_dlls)
+                    add_custom_command(TARGET ${_alg_tgt} POST_BUILD
+                        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_alg_dll}" "$<TARGET_FILE_DIR:${_alg_tgt}>/")
+                endforeach()
+            endif()
+        endforeach()
+    endif()
+endif()
