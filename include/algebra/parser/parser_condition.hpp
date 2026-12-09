@@ -22,8 +22,8 @@ namespace parser {
 
 struct Parser;   // defined in <algebra/parser.hpp>, complete at this include point
 
-[[nodiscard]] inline auto parse_boolean(Parser& p) -> std::optional<UCond>;
-[[nodiscard]] inline auto parse_comparison(Parser& p) -> std::optional<UCond>;
+[[nodiscard]] auto parse_boolean(Parser& p) -> std::optional<UCond>;
+[[nodiscard]] auto parse_comparison(Parser& p) -> std::optional<UCond>;
 
 // Consume a comparison operator at the cursor, advancing p.pos past it
 // (two-character operators are matched first, so '==' beats a lone '<'/'>').

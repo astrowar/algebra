@@ -354,62 +354,16 @@ public:
 
 };
 
-inline auto make_complex(const NumValue& re, const NumValue& im) -> NumValue {
-    NumValue r;
-    r.kind = NumValue::Kind::ComplexValue;
-    const auto fill = [](NumValue::Part& p, const NumValue& c) {
-        if (c.bad || c.kind == NumValue::Kind::ComplexValue) { p.bad = true; return; }
-        if (c.is_exact()) { p.exact = true; p.q = c.to_rational(); }   // Int normalizes to Rational
-        else               { p.exact = false; p.d = c.to_real(); }
-    };
-    fill(r.re_part, re);
-    fill(r.im_part, im);
-    if (re.bad || im.bad ||
-        re.kind == NumValue::Kind::ComplexValue ||
-        im.kind == NumValue::Kind::ComplexValue)
-        r.bad = true;
-    return r;
-}
+// Defined out-of-line in src/numeric/numeric_detail.cpp -- house style keeps bodies
+// in TUs; per-call-site inline copies bloat every executable (audit 2026-12-09).
+auto make_complex(const NumValue& re, const NumValue& im) -> NumValue;
 
 // Text form of a numeric leaf — the core's only number->text path (no stream
 // operators on the numeric types: the core never touches a terminal, and the
 // frontend prints what this returns). Same text the removed operator<<
 // produced: integral values of any kind as an integer, non-integral rationals
 // as "p/q", reals in defaultfloat (%g, 6 significant digits).
-[[nodiscard]] inline auto to_string(const NumValue& v) -> std::string {
-    // Poison is the stand-in for an error — printing it as a number would
-    // fabricate a value (it used to print "0").
-    if (!v.ok()) return "poison";
-    if (v.kind == NumValue::Kind::ComplexValue) {
-        // "3 + 2i", "3 - 2i", "2" (zero imaginary), "i", "-i", and — because
-        // the parts keep their kind — exact text for exact parts:
-        // "3/4 + 1/2 i". Best-effort overall: the parser has no complex
-        // literal (level A), so this form does not round-trip through parse().
-        const NumValue re = v.re_value(), im = v.im_value();
-        if (im == NumValue{std::int64_t{0}}) return to_string(re);
-        if (re == NumValue{std::int64_t{0}}) {
-            if (im == NumValue{std::int64_t{1}})  return "i";
-            if (im == NumValue{std::int64_t{-1}}) return "-i";
-            return to_string(im) + "i";
-        }
-        if (im < NumValue{std::int64_t{0}})
-            return to_string(re) + " - " + to_string(-im) + "i";
-        return to_string(re) + " + " + to_string(im) + "i";
-    }
-    if (const auto iv = v.as_int())
-        return std::to_string(*iv);
-    if (v.is_rational()) {
-        const Rational q = v.to_rational();
-        std::string s = std::to_string(q.numerator());
-        if (q.denominator() != 1) {
-            s += '/';
-            s += std::to_string(q.denominator());
-        }
-        return s;
-    }
-    char buf[40];
-    std::snprintf(buf, sizeof(buf), "%g", v.to_real());
-    return buf;
-}
+// Defined out-of-line in src/numeric/numeric_detail.cpp (inline audit 2026-12-09).
+[[nodiscard]] auto to_string(const NumValue& v) -> std::string;
 
 } // namespace algebra
