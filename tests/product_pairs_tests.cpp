@@ -41,7 +41,7 @@ auto pairs_of(const char* src) -> std::vector<ProductPair> {
     auto e = parse(src);
     if (!e)
         return {};
-    return product_pairs(*e);
+    return collect_product_pairs(*e);
 }
 
 } // namespace

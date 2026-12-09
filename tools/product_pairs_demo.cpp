@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
             std::printf("  (parse failed)\n\n");
             continue;
         }
-        const auto pairs = algebra::product_pairs(*e);
+        const auto pairs = algebra::collect_product_pairs(*e);
         std::printf("  %zu pair(s):%s\n", pairs.size(),
                     pairs.size() == 1 ? "  <- unique: this IS the answer" : "");
         for (const auto& p : pairs) {

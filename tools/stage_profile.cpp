@@ -26,7 +26,7 @@ auto main(int argc, char** argv) -> int {
     if (!p) { std::cout << "PARSE-FAIL\n"; return 1; }
 
     auto t = clk::now();
-    auto pairs = algebra::product_pairs(*p);
+    auto pairs = algebra::collect_product_pairs(*p);
     std::cout << "product_pairs        " << ms(t) << " ms  (" << pairs.size() << ")\n";
 
     t = clk::now();

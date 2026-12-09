@@ -1204,3 +1204,33 @@ still refuse — primitive PRS growth needs the §7 subresultant recurrence (nex
 phase). One real bug caught by the suite during landing: the kernel's result map
 initially kept interior zeros from the dense vector ({x,1}:0 terms changed
 print()/equality shapes downstream) — now skipped, PV checks green again.
+
+## 2026-12-09 — Lazy evaluation: product_pairs now streams via coroutine generator
+
+Directive: functions that hand back multiple answers should return generators, so consumers
+pay only for the answers they read. New `algebra::lazy::generator<T>`
+(include/algebra/core/generator.hpp): minimal C++20 coroutine generator — forward iterator
+over the promise value slot (mutable refs so producers forward with std::move), move-only
+handle destroyed exactly once, no exception path (abort, matching the guarded-degradation
+contract and staying valid under embedded -fno-exceptions), template header = zero cost in
+TUs that never name it.
+
+`product_pairs(f)` now returns `lazy::generator<ProductPair>`. Enumeration internals
+(`enumerate_gen`, `pass_pairs`) stream each verified pair as it survives; cross-pass dedup
+moved to YIELD TIME with identical first-wins ordering; per-pass kMaxPairs cap preserved
+(the old internal `truncated` flag never crossed the public boundary). Structural win:
+passes 2–3 (factor(), factor_terms-per-variable — the expensive ones) execute ONLY while
+the consumer keeps iterating, so an early break skips the remaining combos AND every later
+pass. `only_product_pair` stops at the second pair — answering "exactly one?" is now O(2)
+instead of enumerating and verifying ALL pairs. Engine call sites needed ZERO code change
+(their range-for loops inherit laziness and early exit); `collect_product_pairs()` drains
+to a vector for tests/tools/demo. The SolveResult dual-vector finding stays deferred: its
+roots are cheap closed forms; the lever there is lazy stringification, a separate decision
+requiring consumer migration.
+
+Validation: MinGW suite 1891/1891 with the PP section 7/7; MSVC compiles the coroutines
+clean (/std:c++20) — suite 1891/1891, equality 391/391, pairs demo rc=0; suite-level
+perf_ab x4 pairs: +1.1% median delta (inside the noise band, spreads <=4.7%) with the
+behavior gate PASSING — output byte-identical (hash 1edc1cb0...), proving the conversion
+preserves observable semantics exactly. Integration probe: small u-sub gains; reject-shaped
+inputs unchanged by theory (their consumers drain the whole stream regardless).

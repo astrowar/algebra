@@ -171,18 +171,15 @@ auto verifies(const UExpr& g, const UExpr& h, const std::string& target,
     return norm && squash(norm->print()) == target;
 }
 
-struct EnumResult {
-    std::vector<ProductPair> pairs;
-    bool truncated = false;
-};
-
-// All splits of the bag into two non-empty sides, each rebuilt as a fraction
-// and verified by re-multiplying. Unit sides and bare reciprocals never surface.
-EnumResult enumerate(const Bag& bag, const std::string& target, const std::string& target_key,
-                     std::set<std::string>& seen) {
-    EnumResult out;
+// Coroutine form of the enumeration: same order, same per-pass cap, same
+// seen-set dedup -- but every verified pair is yielded the moment it survives,
+// so a consumer that stops early never pays for the combos after it. (The old
+// internal `truncated` flag never crossed the public boundary, so the stream
+// simply ends at the cap like any other exhaustion.)
+auto enumerate_gen(const Bag& bag, const std::string& target, const std::string& target_key,
+                   std::set<std::string>& seen) -> lazy::generator<ProductPair> {
     if (bag.empty())
-        return out;
+        co_return;
 
     const size_t n = bag.size();
     long long combos = 1;
@@ -190,14 +187,13 @@ EnumResult enumerate(const Bag& bag, const std::string& target, const std::strin
         combos *= (fct.count + 1);
     combos -= 2; // exclude all-zero and all-max (empty sides)
     if (combos <= 0)
-        return out; // single atomic factor: nothing to split
+        co_return; // single atomic factor: nothing to split
 
     std::vector<int> sel(n, 0);
+    int produced = 0;
     for (long long code = 0; code < combos; ++code) {
-        if (static_cast<int>(out.pairs.size()) >= kMaxPairs) {
-            out.truncated = true;
-            break;
-        }
+        if (produced >= kMaxPairs)
+            co_return;   // per-pass cap: only earlier pairs survive
 
         long long rest = code;
         bool empty_g = true, empty_h = true;
@@ -232,45 +228,59 @@ EnumResult enumerate(const Bag& bag, const std::string& target, const std::strin
         // seen-slot stays consumed so no later pass can re-emit the duplicate.
         if (!verifies(g, h, target, target_key))
             continue;
-        out.pairs.push_back(ProductPair{std::move(g), std::move(h), true});
+        co_yield ProductPair{std::move(g), std::move(h), true};
+        ++produced;
     }
-    return out;
+}
+
+// One pass as its own coroutine: collect the multiplicative bag, then stream
+// the enumerated pairs. Passing the source BY VALUE keeps ownership honest
+// across suspension points.
+auto pass_pairs(UExpr source, const std::string& target, const std::string& target_key,
+                std::set<std::string>& seen) -> lazy::generator<ProductPair> {
+    if (!source)
+        co_return;
+    Bag bag;
+    collect(*source, bag, /*neg=*/false);
+    for (auto&& p : enumerate_gen(bag, target, target_key, seen))
+        co_yield std::move(p);
 }
 
 } // namespace
 
-auto product_pairs(const Expr& f) -> std::vector<ProductPair> {
-    std::vector<ProductPair> out;
-
+auto product_pairs(const Expr& f) -> lazy::generator<ProductPair> {
     // Honest depth guard: too deep means no structural pass at all, not a crash.
-    // Empty result rather than fabricated pairs.
+    // Empty stream rather than fabricated pairs.
     if (f.too_deep())
-        return out;
+        co_return;
 
     std::set<std::string> seen;
     // One simplified/normalised target per run; every candidate is re-multiplied
     // and compared against it.
     const auto target = squash(together(simplify(UExpr(f.clone())))->print());
     const auto target_key = flat_mul_key(f);
+    std::set<std::string> final_seen;   // first occurrence per printed key wins
 
-    const auto run_pass = [&](UExpr source) {
-        if (!source)
-            return;
-        Bag bag;
-        collect(*source, bag, /*neg=*/false);
-        for (auto& p : enumerate(bag, target, target_key, seen).pairs)
-            out.push_back(std::move(p));
-    };
+    // Cross-pass dedup happens AT YIELD TIME: first occurrence wins with the
+    // same order the old collect-all-then-dedup produced, but the consumer sees
+    // pairs before later passes run -- and skips those passes entirely when it
+    // stops early. No trivial pairs and no reciprocal wraps ever surface:
+    // 1*f and h*(1/k) assert nothing; an expression with no non-trivial split
+    // legitimately yields an empty stream.
 
     // Pass 1: f's own multiplicative structure.
-    run_pass(f.clone());
+    for (auto&& p : pass_pairs(UExpr(f.clone()), target, target_key, seen))
+        if (final_seen.insert(pair_key(p.g, p.h)).second)
+            co_yield std::move(p);
 
     // Pass 2: algebraic factoring can expose splits the raw shape hides
     // (x^2-1 -> (x-1)(x+1)), when factor() changes the tree.
     {
         FactorResult fr = factor(UExpr(f.clone()));
         if (fr.changed && fr.factored)
-            run_pass(std::move(fr.factored));
+            for (auto&& p : pass_pairs(std::move(fr.factored), target, target_key, seen))
+                if (final_seen.insert(pair_key(p.g, p.h)).second)
+                    co_yield std::move(p);
     }
 
     // Pass 3: common-monomial extraction per free variable (x^3+x -> x*(x^2+1)).
@@ -278,27 +288,29 @@ auto product_pairs(const Expr& f) -> std::vector<ProductPair> {
     for (const auto& var : f.free_variables()) {
         auto ft = factor_terms(UExpr(f.clone()), var);
         if (ft && squash(ft->print()) != target)
-            run_pass(std::move(ft));
+            for (auto&& p : pass_pairs(std::move(ft), target, target_key, seen))
+                if (final_seen.insert(pair_key(p.g, p.h)).second)
+                    co_yield std::move(p);
     }
+}
 
-    // Final dedup by unordered printed keys. No trivial pairs and no reciprocal
-    // wraps close the list: 1*f and h*(1/k) assert nothing; an expression with
-    // no non-trivial split legitimately yields an empty list.
-    std::set<std::string> final_seen;
-    std::vector<ProductPair> deduped;
-    for (auto& p : out) {
-        if (final_seen.insert(pair_key(p.g, p.h)).second)
-            deduped.push_back(std::move(p));
-    }
-    return deduped;
+auto collect_product_pairs(const Expr& f) -> std::vector<ProductPair> {
+    std::vector<ProductPair> out;
+    for (auto&& p : product_pairs(f))
+        out.push_back(std::move(p));
+    return out;
 }
 
 auto only_product_pair(const Expr& f) -> std::optional<ProductPair> {
-    const auto pairs = product_pairs(f);
-    if (pairs.size() != 1)
-        return std::nullopt; // zero: nothing to decompose; many: real ambiguity
-    ProductPair answer{pairs[0].g->clone(), pairs[0].h->clone(), true};
-    return answer;
+    std::optional<ProductPair> first;
+    for (auto&& p : product_pairs(f)) {
+        if (!first) {
+            first = ProductPair{p.g->clone(), p.h->clone(), true};
+            continue;
+        }
+        return std::nullopt; // second pair surfaced: genuine ambiguity -- stop here
+    }
+    return first; // zero pairs (nothing to decompose) or exactly one
 }
 
 } // namespace algebra
