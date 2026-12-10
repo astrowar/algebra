@@ -134,7 +134,7 @@ modo de saída separado. Baixa prioridade (não linkam na lib).
 ## Status
 
 - [ ] Lote 0 — gate + allowlist
-- [ ] Lote 1 — engine.cpp, polynomial_gcd.cpp
+- [x] Lote 1 — engine.cpp (16 TUs, aa6b5ce), polynomial_gcd.cpp (9 TUs)
 - [ ] Lote 2 — headers (num_value, expr, equality_types)
 - [ ] Lote 3 — src >300 (12 arquivos)
 - [ ] Lote 4 — testes >300 (~20 arquivos)

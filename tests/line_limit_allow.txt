@@ -20,7 +20,6 @@ src/manipulation/product_pairs.cpp
 src/manipulation/radical_forms.cpp
 src/matching/matching_ac.cpp
 src/polynomial/polynomial_detail.cpp
-src/polynomial/polynomial_gcd.cpp
 src/polynomial/polynomial_ops.cpp
 src/proof/proof_verify_1.cpp
 src/rewrite/replace.cpp

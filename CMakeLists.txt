@@ -225,7 +225,15 @@ add_library(algebra STATIC
     src/polynomial/polynomial_detail.cpp
     src/polynomial/polynomial_from.cpp
     src/polynomial/polynomial_ops.cpp
-    src/polynomial/polynomial_gcd.cpp
+    src/polynomial/gcd_univariate.cpp
+    src/polynomial/gcd_frac_field.cpp
+    src/polynomial/gcd_field_gcd.cpp
+    src/polynomial/gcd_int_kernel.cpp
+    src/polynomial/gcd_mod_p.cpp
+    src/polynomial/gcd_prem.cpp
+    src/polynomial/gcd_crt.cpp
+    src/polynomial/gcd_checked.cpp
+    src/polynomial/gcd_top.cpp
     src/polynomial/polynomial_witness.cpp
     src/proof/proof_verify_1.cpp
     src/proof/proof_verify_2.cpp
