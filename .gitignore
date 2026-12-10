@@ -1,3 +1,4 @@
 build*/
 .qwen/
 compile_commands.json
+testes_saida.txt
