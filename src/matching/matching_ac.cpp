@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace algebra {
@@ -247,29 +248,35 @@ auto ac_root_match(const Expr& e, const Expr& p,
         std::vector<const Expr*> po, to;
         flatten_ac(p, e.op, po);
         flatten_ac(e, e.op, to);
-        if (ac_bag_match(po, to, e.op, pvars, r.bindings))
+        if (ac_bag_match(po, to, e.op, pvars, r.bindings)) {
             r.matched = true;
+            r.outcome = MatchOutcome::Matched;
+        }
     } else if (e.op == p.op) {
         Bindings binds;
         if (ac_aware_match(e, p, pvars, binds)) {
             r.matched = true;
+            r.outcome = MatchOutcome::Matched;
             r.bindings = std::move(binds);
         }
     } else {
-        r = match(e, p, pvars);
+        r = match(e, p, pvars);   // cross-root: the structural verdict carries its own outcome
     }
     return r;
 }
 
 // Optional limited normalization: expand the target (product distribution),
-// then enforce the node budget — exceeding it aborts with no match rather
-// than reporting a truncated hit.
-auto normalize_target(const Expr& expr, const AcMatchOptions& opts) -> UExpr {
+// then enforce the node budget. `ok` distinguishes "within budget" from
+// "exceeded" — match_ac turns an exceeded budget into MatchOutcome::LimitExceeded,
+// never into a silent negative.
+auto normalize_target(const Expr& expr, const AcMatchOptions& opts,
+                      bool& ok) -> UExpr {
     UExpr target = expr.clone();
     if (opts.normalize == MatchNormalize::Expand) {
         target = expand(std::move(target));
-        if (count_nodes(*target) > opts.max_nodes) return nullptr;
+        if (count_nodes(*target) > opts.max_nodes) { ok = false; return nullptr; }
     }
+    ok = true;
     return target;
 }
 
@@ -278,15 +285,23 @@ auto normalize_target(const Expr& expr, const AcMatchOptions& opts) -> UExpr {
 auto match_ac(const Expr& expr, const Expr& pattern,
               const std::set<std::string>& pattern_vars,
               const AcMatchOptions& opts) -> MatchResult {
-    auto target = normalize_target(expr, opts);
-    if (!target) return MatchResult{};
+    bool within_budget = false;
+    auto target = normalize_target(expr, opts, within_budget);
+    if (!target) {
+        // The budget ran out — INCONCLUSIVE, never a definitive NO_MATCH (§2.1).
+        MatchResult r;
+        r.outcome = MatchOutcome::LimitExceeded;
+        r.reason  = "expansion exceeded max_nodes=" + std::to_string(opts.max_nodes);
+        return r;
+    }
     return ac_root_match(*target, pattern, pattern_vars);
 }
 
 auto find_matches_ac(const Expr& expr, const Expr& pattern,
                      const std::set<std::string>& pattern_vars,
                      const AcMatchOptions& opts) -> std::vector<AcMatchHit> {
-    auto target = normalize_target(expr, opts);
+    bool within_budget = false;
+    auto target = normalize_target(expr, opts, within_budget);
     if (!target) return {};
     std::vector<AcMatchHit> hits;
     std::function<void(const Expr&)> walk = [&](const Expr& n) {
@@ -298,6 +313,31 @@ auto find_matches_ac(const Expr& expr, const Expr& pattern,
     };
     walk(*target);
     return hits;
+}
+
+auto find_matches_ac_checked(const Expr& expr, const Expr& pattern,
+                             const std::set<std::string>& pattern_vars,
+                             const AcMatchOptions& opts) -> AcSearchResult {
+    AcSearchResult res;
+    bool within_budget = false;
+    auto target = normalize_target(expr, opts, within_budget);
+    if (!target) {
+        res.outcome = MatchOutcome::LimitExceeded;
+        res.reason  = "expansion exceeded max_nodes=" + std::to_string(opts.max_nodes);
+        return res;
+    }
+    // The root-position verdict of match_ac rides in `outcome`; `hits` lists
+    // EVERY position (root included). A decisive negative here is exhaustive.
+    res.outcome = ac_root_match(*target, pattern, pattern_vars).outcome;
+    std::function<void(const Expr&)> walk = [&](const Expr& n) {
+        if (auto r = ac_root_match(n, pattern, pattern_vars); r.matched)
+            res.hits.push_back(AcMatchHit{UExpr{n.clone()}, std::move(r.bindings)});
+        if (n.lhs) walk(*n.lhs);
+        if (n.rhs) walk(*n.rhs);
+        for (auto& a : n.args()) walk(*a);
+    };
+    walk(*target);
+    return res;
 }
 
 auto ac_equivalent(const Expr& a, const Expr& b) -> bool {

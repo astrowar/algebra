@@ -406,6 +406,7 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_axioms_tests.cpp
     tests/expression_axiom_eval_tests.cpp
     tests/expression_axiom_edge_tests.cpp
+    tests/expression_match_status_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp

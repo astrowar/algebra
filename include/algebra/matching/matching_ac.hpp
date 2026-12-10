@@ -64,6 +64,17 @@ struct AcMatchHit {
     Bindings bindings;
 };
 
+// ── Honest search results (spec externa §2.1; TODO M1) ────────────────────────
+// find_matches_ac alone CANNOT tell "nothing matched" from "the expansion
+// budget ran out" — both return an empty vector. The checked entry point keeps
+// the two answers apart: a LimitExceeded outcome is inconclusive BY CONTRACT
+// and must never be read as a definitive negative.
+struct AcSearchResult {
+    std::vector<AcMatchHit> hits;
+    MatchOutcome            outcome = MatchOutcome::NoMatch;
+    std::string             reason;   // honest report for LimitExceeded
+};
+
 // AC match at the root. Non-AC roots delegate to the structural matcher.
 [[nodiscard]] auto match_ac(
     const Expr& expr,
@@ -72,13 +83,25 @@ struct AcMatchHit {
     const AcMatchOptions& opts = {}) -> MatchResult;
 
 // Search every subtree of the target; one hit per matched position, in
-// pre-order (root first). Empty result: no position matched (or the
-// expansion budget was exceeded).
+// pre-order (root first).
+// COMPATIBILITY ENTRY: an empty result means "no position matched" OR "the
+// expansion budget was exceeded" — the two are indistinguishable here by
+// design (legacy signature). Code that must not confuse a limit with a
+// definitive negative uses find_matches_ac_checked below.
 [[nodiscard]] auto find_matches_ac(
     const Expr& expr,
     const Expr& pattern,
     const std::set<std::string>& pattern_vars,
     const AcMatchOptions& opts = {}) -> std::vector<AcMatchHit>;
+
+// The honest entry point: same search, but an exhausted expansion budget is
+// reported as MatchOutcome::LimitExceeded with a reason — never folded into
+// the empty-hits definitive negative.
+[[nodiscard]] auto find_matches_ac_checked(
+    const Expr& expr,
+    const Expr& pattern,
+    const std::set<std::string>& pattern_vars,
+    const AcMatchOptions& opts = {}) -> AcSearchResult;
 
 // AC equivalence: same AC root → flattened operand multisets equal
 // (order-insensitive); anything else → strict structural equality.

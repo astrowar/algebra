@@ -81,8 +81,12 @@ auto match(
 
     MatchResult result;
     result.matched = rec(rec, expr, pattern);
-    if (result.matched)
+    if (result.matched) {
         result.bindings = std::move(binds);
+        result.outcome  = MatchOutcome::Matched;
+    }
+    // The structural matcher has no budget: a negative here is exhaustive —
+    // NoMatch, never LimitExceeded.
     return result;
 }
 

@@ -66,6 +66,7 @@ auto run_complex_parse() -> void;
 auto run_funclib() -> void;
 auto run_user_functions() -> void;
 auto run_axioms() -> void;
+auto run_match_status() -> void;
 auto run_axiom_eval() -> void;
 auto run_axiom_edge() -> void;
 auto run_product_pairs() -> void;
@@ -110,6 +111,7 @@ int main() {
     else
         test::defer("match stress matrix (S-block)", "ALGEBRA_STRESS=1 runs it");
     run_match_ac();
+    run_match_status();
     run_match_integration();
     run_rewrite();
     run_rewrite_rules();

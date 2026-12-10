@@ -30,9 +30,23 @@ namespace algebra {
 
 using Bindings = std::map<std::string, std::shared_ptr<const Expr>>;
 
+// ── Result honesty (spec externa §2.1; TODO_PATTERN_MATCHING_AVANCADO M1) ─────
+// A negative verdict and an exhausted budget are DIFFERENT answers: a limit is
+// never a mathematically established NO_MATCH. `matched` keeps its historical
+// meaning (a witness exists); `outcome` says WHY a non-match is a non-match.
+enum class MatchOutcome {
+    NoMatch,        // exhaustive search in the selected fragment found nothing
+    Matched,        // at least one valid substitution was found
+    LimitExceeded,  // node/iteration budget ran out — inconclusive by contract
+};
+
 struct MatchResult {
     bool        matched  = false;
     Bindings    bindings;
+    // Defaults to NoMatch so every legacy construction site stays well-formed;
+    // each engine sets the honest outcome on its way out.
+    MatchOutcome outcome = MatchOutcome::NoMatch;
+    std::string reason;   // honest report for LimitExceeded (and anything else)
 };
 
 [[nodiscard]] auto match(
