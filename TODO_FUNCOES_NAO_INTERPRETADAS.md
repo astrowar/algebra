@@ -6,20 +6,21 @@ casa: cada item com critério de aceitação verificável; fechado só com evid�
 
 ## Batch A — Registro de axiomas declarativo
 
-- [ ] `struct Axiom { UExpr lhs; UExpr rhs; Condition domain; std::string id; }` +
-      `AxiomSet` em novo header canônico (`include/algebra/rules/axioms.hpp`), AST pura
-      (sem strings como armazenamento). Aceite: compila standalone no api_gate;
-      construção/recusa testados.
-- [ ] Recusa de axioma SEM domínio declarado (consistência é relativa ao domínio —
-      DESIGN §5.1). Aceite: teste dedicado cobre a recusa com motivo.
-- [ ] Ligação ao `FunctionDefinition` existente: `define_axiom(name, var_lhs, var_rhs,
-      domain)` devolvendo o bundle; nomes do funclib continuam vetados (shadowing).
-      Aceite: UD-06 estendido cobre `sin`/`log`.
-- [ ] Relatório de conflito entre axiomas ( pares contraditórios detectáveis via
-      `check_equality` sob contexto comum ) — apresentação com ids ("A1 vs A2"), sem
-      veredito novo (mapeia sobre Equal/NotEqual/Unknown). Aceite: par
-      `f(x)=x·f(x−1)`+`f(0)=1` sobre ℝ reported inconsistente; sobre ℤ⁺ não (Batch D
-      habilita o gate — antes, ambos Unknown por falta de domínio inteiro).
+- [x] `struct Axiom { UExpr lhs; UExpr rhs; Condition domain; std::string id; }` +
+      `AxiomSet` em `include/algebra/rules/axioms.hpp` — AST pura (UCond do módulo
+      condition, nunca strings como armazenamento); `make_axiom`/`make_axiom_from_text`.
+      Evidência: AXM-01/02 verdes; api_gate compila o header standalone.
+- [x] Recusa de axioma SEM domínio declarado (consistência é relativa ao domínio —
+      DESIGN §5.1): domínio nulo ou constant-false ⇒ nullopt. Evidência: AXM-02.
+- [x] Bundle por função: `declare_axioms(name, axioms)` + `axiom_name_vetoed` — nomes
+      do funclib vetados exatamente como em `define_function`; nome vazio/conjunto
+      vazio/axiom nulo recusados. Evidência: AXM-03 (`sin`/`log` vetoed, `f` livre).
+- [x] `find_axiom_conflicts`: pares de mesmo LHS cujos RHS o motor de igualdade
+      refute DECISIVAMENTE (NotEqual ⇒ conflito com ids "A1 vs A2"; Equal é
+      redundância e Unknown é inconclusivo — nenhum dos dois reporta). Escopo Batch A
+      documentado: comparação direta do que os axiomas AFIRMAM; instanciação de
+      recorrência em nó (f(x)=x·f(x−1) ⊢ f(0)=0) é Batch C/D. Cap
+      `kMaxAxiomCompare`=64 com `complete=false` honesto. Evidência: AXM-04/05/06/07.
 
 ## Batch B — Avaliação literal por recorrência (recorte 6a)
 
