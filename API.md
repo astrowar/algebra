@@ -654,6 +654,34 @@ and `2*x*cos(x²)` correctly do **not**: they are formula #4 and u-sub shapes re
 Full recipe, measured table and limitations: `PRODUCT_PAIR_DECOMPOSITION.md`. CLI:
 `algebra_pairs ["expr" ...]` prints every pair for eyeballing.
 
+### Radical forms (`denest_sqrt`, `rationalize_denominator`)
+
+```cpp
+[[nodiscard]] auto denest_sqrt(const Expr& e) -> lazy::generator<UExpr>;
+[[nodiscard]] inline auto denest_sqrt_first(const Expr& e) -> std::optional<UExpr>;
+[[nodiscard]] auto rationalize_denominator(const Expr& e, std::string* err = nullptr) -> UExpr;
+```
+
+The public counterparts of SymPy's `sqrtdenest` and `radsimp`, restricted to the exact-rational
+class where both identities close by construction — nothing is sampled, nothing is fabricated.
+
+`denest_sqrt` accepts `sqrt(a ± c·sqrt(n))` with a, c, n exact rationals (c signed, n ≥ 0; the
+constant term may be absent). Denesting exists exactly when `p+q = a`, `4pq = c²·n` have
+non-negative rational roots — i.e. `a² − c²·n` is a perfect rational square r² — and the answer
+is `sqrt((a+r)/2) ± sign(c)·sqrt((a−r)/2)`, whose square returns the input by identity. Perfect
+square pieces fold (`sqrt(7 − 4·sqrt(3)) → 2 − sqrt(3)`); symbolic content, negative or
+non-square discriminants yield an **empty stream** (honest "no denest in this class"). The
+result is a generator because multi-branch answers are the general concept — keep the input
+alive during iteration (the coroutine reads it lazily, like `product_pairs`);
+`denest_sqrt_first` takes the principal candidate and stops at the first answer. Tests RF-01…RF-06, RF-11.
+
+`rationalize_denominator` multiplies top and bottom by the conjugate of a surd denominator using
+the norm identity `(a + c√n)(a − c√n) = a² − c²·n` in exact Rational arithmetic:
+`m/(a + c·sqrt(n)) → (m·a − c·m·sqrt(n))/(a² − c²·n)`, and `m/(c·sqrt(n)) → m·sqrt(n)/(c·n)`.
+The surd stays in the numerator (that is the point); pipe the result through `simplify()`/`together()`
+for a canonical form. Non-fractions, denominators without a recognised surd, and zero-norm
+denominators return the input unchanged with the reason in `err`. Tests RF-07…RF-10.
+
 ## Canonicalization
 
 ```cpp

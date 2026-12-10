@@ -24,6 +24,8 @@
 //   trig_reduce()      — reduce to compound form
 //   replace()          — variable substitution
 //   derivative()       — symbolic differentiation
+//   denest_sqrt()      — sqrtdenest: sqrt(a ± c·sqrt(n)) -> sum/diff of roots
+//   rationalize_denominator() — radsimp: conjugate multiplication over surds
 
 #include <algebra/manipulation/apart.hpp>
 #include <algebra/manipulation/cancel.hpp>
@@ -36,6 +38,7 @@
 #include <algebra/manipulation/horner.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/manipulation/refine.hpp>
+#include <algebra/manipulation/radical_forms.hpp>
 #include <algebra/simplify/simplify.hpp>
 #include <algebra/simplify/simplify_checked.hpp>
 #include <algebra/manipulation/together.hpp>

@@ -35,6 +35,7 @@
 #include <algebra/factor.hpp>
 #include <algebra/factor_terms.hpp>
 #include <algebra/formal/formal.hpp>
+#include <algebra/manipulation/radical_forms.hpp>
 #include <algebra/formula.hpp>
 #include <algebra/full_simplify.hpp>
 #include <algebra/horner.hpp>

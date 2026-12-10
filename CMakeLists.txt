@@ -191,6 +191,7 @@ add_library(algebra STATIC
     src/manipulation/expand.cpp
     src/manipulation/factor.cpp
     src/manipulation/product_pairs.cpp
+    src/manipulation/radical_forms.cpp
     src/manipulation/factor_terms.cpp
     src/formal/formal.cpp
     src/manipulation/full_simplify.cpp
@@ -369,6 +370,7 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_eliminate_tests.cpp
     tests/expression_elementary_tests.cpp
     tests/expression_formal_tests.cpp
+    tests/expression_radical_forms_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp
