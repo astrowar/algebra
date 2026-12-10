@@ -231,7 +231,7 @@ per-concern section files:
 | Binary | Contents |
 | --- | --- |
 | `algebra_tests` (expression) | the expression-engine sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10), rule contracts (MT / TR / RR — incl. `ReplaceRepeated`), symbolic integration (IN-01…IN-15, first stage), Integration Engine v2 (IE-01…IE-99 — hub tiers, grouped u-sub, recognisers), §2.02 general formulas (GF-01…GF-15c), product-pair decomposition (PP-01…PP-07), and the hyperbolic / inverse-trig family-parity matrix (HB/HR/HX/RG/IP/ID) |
-| `algebra_equality_tests` | 391 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix) per `Phase_6_Adversarial_Proof_Test_Specification.md` |
+| `algebra_equality_tests` | 391 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix)  |
 
 `ctest` registers **three** entries: `algebra_tests`, `algebra_tests_stress` (same
 binary with `ALGEBRA_STRESS=1`) and `algebra_equality_tests`. The split exists
@@ -346,8 +346,8 @@ executável com critérios de aceitação — fecham juntos, com evidência.
 
 ## Roadmap
 
-- Equality engine (design: `Algebra_Equality_Engine_Design.md`,
-  `Algebra_Equality_Context_and_Policies.md`): **Phases 1–6 done** — tri-state
+- Equality engine (contratos vivos: `ARCHITECTURE.md` §"Equality engine" + `API.md`
+  Part II; as specs de design por fase foram aposentadas em df037c0) —
   `check_equality` with context validation, structural + canonical tiers,
   IEEE 754 gating, domain analysis (original-domain guards, rich context
   assumptions, verified rational **domain witnesses** under SameDomain),
@@ -355,16 +355,17 @@ executável com critérios de aceitação — fecham juntos, com evidência.
   (EQ-05/06/07/08/27/28), distinct maps are disproved by verified value
   witnesses (EQ-09/10), and overflow-safe arithmetic degrades out-of-range
   inputs to `Unknown`; exact **rational function** comparison (Phase 4,
-  `Phase_4_Rational_Function_Equality.md`): (numerator, denominator) pairs with
+  `API.md` Part II — Rational functions): (numerator, denominator) pairs with
   a zero cross product proving value identity, common-domain `Equal` with
   conditions (RF-01/02/03), verified value witnesses for `NotEqual`
   (RF-13/14/16), and spec-labeled `Unknown`s where guard implication is not
   yet provable (RF-04/16/17); the **elementary rewrite tier** (Phase 5,
-  `Phase_5_Elementary_Functions_and_Derivatives.md`): context sign provers,
+  `API.md` Part II — Elementary identities): context sign provers,
   sign-justified function rules, a bounded normalizer, and grid value
   witnesses for elementary `NotEqual`; and **Phase 6**
-  (`Phase_6_Proof_Traces_and_Resource_Budgets.md`,
-  `Phase_6_Adversarial_Proof_Test_Specification.md`): stable `UnknownReason`
+  (`ARCHITECTURE.md` §"Equality engine";
+  acceptance matrix now lives in the suites themselves — e.g.
+  `tests/equality_adversarial_*`): stable `UnknownReason`
   codes and one shared resource budget per request (6A), human-readable
   explanations (6B), bounded deterministic traces (6C), replayable certificates
   plus an independent verifier that re-derives every claim under the

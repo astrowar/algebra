@@ -4,7 +4,7 @@
 //
 // The driver (rec) below handles dispatch per operator. The heavier pieces —
 // term analysis (degree/key/coefficient), Add-tree flattening, and the two
-// "combine like terms" strategies — live in <algebra/simplify_detail.hpp>.
+// "combine like terms" strategies — live in <algebra/simplify/simplify_detail.hpp>.
 //
 //   - Neg: double negation, constant fold
 //   - Identities: 0/1 rules for all operators

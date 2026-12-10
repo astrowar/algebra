@@ -3,9 +3,9 @@
 // Context-aware equality query over Expr.
 //
 // Implements the interface and the structural / canonical / polynomial /
-// rational / elementary tiers of the layered design
-// (Algebra_Equality_Engine_Design.md) under the
-// context/policy model of Algebra_Equality_Context_and_Policies.md:
+// rational / elementary tiers of the layered design (see ARCHITECTURE.md
+// §"Equality engine" — invariants in priority order) under its
+// context/policy model:
 //
 //   1. Context validation  — contradictory assumptions ⇒ Unknown (PL-04).
 //   2. Structural tier     — valid under ANY arithmetic semantics (identical

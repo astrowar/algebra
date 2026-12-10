@@ -1,8 +1,9 @@
 #pragma once
 // ── Exact multivariate polynomials — internal arithmetic (Phase 3) ────────────
 // Coefficient-map representation and its overflow-checked exact arithmetic,
-// behind the equality engine's polynomial tier (Algebra_Equality_Engine_Design.md
-// §7.1, Phase 3). Internal: included by <algebra/polynomial.hpp>.
+// behind the equality engine's polynomial tier (ARCHITECTURE.md §"Equality
+// engine"; API.md Part II — Polynomials). Internal: included by
+// <algebra/polynomial.hpp>.
 //
 //   Monomial        variable name → nonnegative exponent (sorted by name).
 //   CoefficientMap  monomial → exact coefficient (zero slots never stored).

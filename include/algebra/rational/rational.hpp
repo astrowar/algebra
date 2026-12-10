@@ -1,7 +1,8 @@
 #pragma once
 // ── Rational functions — Phase 4 (umbrella) ───────────────────────────────────
 // Exact (numerator, denominator) polynomial pairs behind the equality
-// engine's rational tier (Phase_4_Rational_Function_Equality.md). Split per
+// engine's rational tier (ARCHITECTURE.md §"Equality engine"; API.md
+// Part II — Rational functions). Split per
 // concern (each header ≤ 200 lines):
 //   rational_form.hpp      RationalForm + internal helpers
 //   rational_extract.hpp   try_to_rational_form (§4.1 extraction)
