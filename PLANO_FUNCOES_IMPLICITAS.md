@@ -109,9 +109,9 @@ em vez de fabricar, e "paridade é conhecimento, licença vem da regra".
       limitada, símbolo nunca some), `derive_shift_quotient` (regra f(t+1)/f(t)→q
       com guarda NonZero derivada); testes AXM-08…21 verdes (negativos,
       funclib-interaction e parser inclusos; GCC -Werror + MSVC + ASan limpos).
-- [x] Batch C NÚCLEO — axiomas no EqualityContext: campo `axioms` (clone profundo,
-      contexto segue value type), passo 1b dobra f(knot) literal antes dos tiers,
-      trace AxiomPremiss com ids; AXM-C01…04 verdes. Falta: migração da tabela §8
-      + mecânicos de família para o lado simbólico
+- [x] Batch C CONCLUÍDO — axiomas no EqualityContext: campo `axioms` (clone
+      profundo, contexto value type), passo 1b dobra f(knot) literal antes dos
+      tiers, trace AxiomPremiss com ids; tabela de aceitação migrada
+      (AXM-B01…15, defer-com-motivo onde ℕ/ℤ pedir). Falta só mecânica de família.
 - [ ] Batch D — membership ℕ/ℤ na condition language
 - [ ] 6b — indução simbólica (future work, registrado)

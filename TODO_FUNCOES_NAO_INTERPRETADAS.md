@@ -90,14 +90,17 @@ Pendência registrada: integração no check_equality (Batch C).
       (AXM-C03 pinna `f(x)` vs `x*f(x−1)` — DESIGN §5.2, nada reescreve).
       Falta a linha da aditividade (§5.3): exige os mecânicos de família
       (lhs não-unário f(x+y)), registrados em Future Work.
-- [ ] Suite de aceitação do blueprint migrada para `tests/expression_axiom_tests.cpp`
-      (IDs AXM-xx): as ~19 linhas da tabela §8 do blueprint externo, cada uma com o
-      veredito mapeado (PROVED→Equal etc.) ou marcada como Batch D/futuro quando o
-      domínio pedir ℕ/ℤ completo.
+- [x] Suite de aceitação do blueprint migrada (AXM-B01…B15 em
+      `tests/expression_axiom_blueprint_tests.cpp`): cada linha com o veredito
+      mapeado (PROVED→Equal B01–B03, DISPROVED→NotEqual B04, UNKNOWN B05–B07,
+      fronteira de descida B08, RESOURCE_LIMIT→ResourceLimit B09) ou DEFERRED com
+      motivo quando o domínio pedir ℕ/ℤ completo/mecânica de família (B10–B15 —
+      nunca silenciosamente descartadas, jamais rebaixadas para passar).
 
-**Batch C núcleo concluído:** canal de premissas literal + Equal/NotEqual/Unknown
-honestos + regressão zero sem bundle (AXM-C01…04). Pendências: migração da tabela
-§8 e os mecânicos de família (aditividade/periodicidade) para o lado simbólico.
+**Batch C concluído:** canal de premissas literal + Equal/NotEqual/Unknown honestos
++ regressão zero sem bundle (AXM-C01…04) + tabela de aceitação migrada (AXM-B01…15).
+Pendências registradas como Future Work: mecânicos de família (aditividade/
+paridade/periodicidade, lhs não-unário) e a prova ∀n∈ℕ₀ (Batch D + 6b).
 
 ## Batch D — Domínios de quantificador ℕ/ℤ na condition language
 
