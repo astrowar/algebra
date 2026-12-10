@@ -1344,3 +1344,26 @@ entre posições irmãs — trail/snapshot global por match (estilo CSP: undo lo
 bindings + grupos consumidos), ou equivalently candidatar as partições dos sacos
 com propagação de constraints dos irmãos antes do commit. O orçamento de
 partição já existente limita a busca; nenhuma métrica nova é necessária.
+
+### Resolution — M2-fix landed (2026-12-10): trail + continuations close the crossing
+
+The fix went through TWO iterations; both failures are recorded because the first
+one is the instructive one:
+
+1. **Continuations alone over-matched**: `ac_bag_match` kept its copy-per-candidate
+   design (`b2`) and committed into the shared map only AFTER the chain closed —
+   downstream obligations (the siblings) observed a map WITHOUT the pending
+   candidate, so `f(x+y,z) ~ f(a+b,a)` matched with `a` invisibly bound
+   (PM-206 flipped to a false positive). Root cause: a copy-based trial cannot be
+   observed by obligations living outside the copy's frame.
+2. **Trail + continuation (landed)**: ONE shared binding map plus an undo log of
+   added keys (captures only ever ADD or verify-without-touch, so the log is a
+   complete rollback). Every choice point marks, retries on failure, and keeps
+   the trail intact only when the whole chain below succeeded. Apply args and
+   binary nodes became obligation chains; a bag's base case runs `after`, so a
+   later sibling's failure re-enters the mask loop with the next partition.
+
+Evidence: PM tables 48/48 green (PM-205/207/209/211/272 flip to MATCH with the
+spec witnesses; every negative stays negative); expression suite 1997/0; equality
+binary green; ctest 3/3. The witness discipline (re-instantiate → ac_equivalent)
+is verified per positive row in the suite itself.

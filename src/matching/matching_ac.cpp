@@ -50,17 +50,45 @@ auto group_value(const std::vector<const Expr*>& members, Expr::Op op) -> UExpr 
     return acc;
 }
 
-// The mutually-recursive core (bag ⇄ operand ⇄ structure): each recursion
-// step either descends one level of the tree or consumes a pattern
-// operand, so termination follows the finite tree size.
+// ── Trail: one shared binding map with an undo log (M2-fix) ──────────────────
+// The copy-per-candidate design could not work with continuations: downstream
+// obligations observe the SHARED map while a candidate lives in a pending copy
+// (over-match), and committing only after the chain closes hid earlier choices
+// from later failures (under-match). Captures either ADD a key or verify an
+// existing one without touching it, so an undo log of added keys is a complete
+// rollback — every choice point marks, retries on failure, and leaves the trail
+// intact only when the whole chain below succeeded.
+struct Trail {
+    Bindings& w;
+    std::vector<std::string> added;
+    explicit Trail(Bindings& m) : w(m) {}
+    [[nodiscard]] auto mark() const -> std::size_t { return added.size(); }
+    void rollback(std::size_t to) {
+        while (added.size() > to) {
+            w.erase(added.back());
+            added.pop_back();
+        }
+    }
+};
+
+// Continuation-passing core: every matcher receives `after` — the pending
+// obligations OUTSIDE the current node (remaining siblings of an Apply/Pow,
+// …ultimately "done"). A bag whose later sibling constraint fails retries its
+// next partition instead of committing the first that closed its own bag: that
+// was PM-205/207/209/211/272 (`f(a+b,a)` shapes, ISSUES.md §2026-12-10).
+using Cont = const std::function<bool()>&;
+
 auto ac_aware_equal(const Expr& a, const Expr& b) -> bool;
 auto ac_aware_match(const Expr& e, const Expr& p,
-                    const std::set<std::string>& pvars, Bindings& binds) -> bool;
+                    const std::set<std::string>& pvars, Trail& tr,
+                    Cont after) -> bool;
 auto ac_bag_match(const std::vector<const Expr*>& pats,
                   std::vector<const Expr*> targets, Expr::Op op,
-                  const std::set<std::string>& pvars, Bindings& binds) -> bool;
+                  const std::set<std::string>& pvars, Trail& tr,
+                  Cont after) -> bool;
 auto operand_match(const Expr& t, const Expr& p,
-                   const std::set<std::string>& pvars, Bindings& binds) -> bool;
+                   const std::set<std::string>& pvars, Trail& tr,
+                   Cont after) -> bool;
 
 // AC-aware equality (public as ac_equivalent): Add/Mul at ANY nesting
 // depth compare as operand multisets (order-insensitive, elements compared
@@ -106,133 +134,149 @@ auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
            ac_aware_equal(*a.lhs, *b.lhs) && ac_aware_equal(*a.rhs, *b.rhs);
 }
 
+
 // AC-aware structural matcher with a SHARED binding table: same AC op on
-// both sides → bag matching (flatten both); same non-AC op → pairwise
-// recursion; different ops → no match. Metavariables bind to a CLONE of
-// the subtree; a re-occurrence must be AC-EQUIVALENT to the existing
-// binding (u = x+1 stays consistent with 1+x), never structurally
-// identical.
+// both sides → bag matching (flatten both); same non-AC op → positional chain
+// (each child's continuation is its siblings, then what follows); different
+// ops → no match. Metavariables bind to a CLONE of the subtree; re-occurrences
+// must be AC-EQUIVALENT to the existing binding (x+1 ≡ 1+x).
 auto ac_aware_match(const Expr& e, const Expr& p,
-                    const std::set<std::string>& pvars,
-                    Bindings& binds_in) -> bool {
+                    const std::set<std::string>& pvars, Trail& tr,
+                    Cont after) -> bool {
     using E = Expr;
     if (p.op == E::Op::Number)
-        return e.op == E::Op::Number && e.num() == p.num();
+        return e.op == E::Op::Number && e.num() == p.num() && after();
     if (p.op == E::Op::Variable) {
         if (pvars.count(p.name())) {
-            auto it = binds_in.find(p.name());
-            if (it != binds_in.end())
-                return ac_aware_equal(e, *it->second);
-            binds_in[p.name()] = std::shared_ptr<const E>(e.clone().release());
-            return true;
+            auto it = tr.w.find(p.name());
+            if (it != tr.w.end())
+                return ac_aware_equal(e, *it->second) && after();
+            tr.w[p.name()] = std::shared_ptr<const E>(e.clone().release());
+            tr.added.push_back(p.name());
+            return after();
         }
-        return e.op == E::Op::Variable && e.name() == p.name();
+        return e.op == E::Op::Variable && e.name() == p.name() && after();
     }
     if (e.op != p.op) return false;
     if (is_ac_op(e.op)) {
         std::vector<const E*> po, to;
         flatten_ac(p, e.op, po);
         flatten_ac(e, e.op, to);
-        return ac_bag_match(po, to, e.op, pvars, binds_in);
+        return ac_bag_match(po, to, e.op, pvars, tr, after);
     }
     if (e.op == E::Op::Neg)
         return e.lhs && p.lhs &&
-               ac_aware_match(*e.lhs, *p.lhs, pvars, binds_in);
+               ac_aware_match(*e.lhs, *p.lhs, pvars, tr, after);
     if (e.op == E::Op::Apply) {
         if (e.name() != p.name()) return false;
         if (e.args().size() != p.args().size()) return false;
-        for (std::size_t i = 0; i < p.args().size(); ++i)
-            if (!ac_aware_match(*e.args()[i], *p.args()[i], pvars, binds_in))
-                return false;
-        return true;
+        // Positional args become a CHAIN of obligations: arg i's continuation
+        // is "arg i+1, then whatever came after this Apply" — a failure in any
+        // later argument rolls the earlier bags back to their next partition.
+        std::function<bool()> chain = after;
+        for (std::size_t i = e.args().size(); i-- > 0;) {
+            const std::size_t k = i;
+            std::function<bool()> next = std::move(chain);
+            chain = [&, k, next]() -> bool {
+                return ac_aware_match(*e.args()[k], *p.args()[k], pvars, tr,
+                                      next);
+            };
+        }
+        return chain();
     }
-    return e.lhs && p.lhs && e.rhs && p.rhs &&
-           ac_aware_match(*e.lhs, *p.lhs, pvars, binds_in) &&
-           ac_aware_match(*e.rhs, *p.rhs, pvars, binds_in);
+    if (!e.lhs || !p.lhs || !e.rhs || !p.rhs) return false;
+    // Binary non-AC (Sub/Div/Pow): the lhs obligation carries "then rhs, then
+    // after" — the same sibling crossing as Apply, one level down.
+    std::function<bool()> rhs_then = after;
+    std::function<bool()> lhs_then =
+        [&e, &p, &pvars, &tr, rhs_then]() -> bool {
+            return ac_aware_match(*e.lhs, *p.lhs, pvars, tr, rhs_then);
+        };
+    if (!lhs_then()) return false;
+    return ac_aware_match(*e.rhs, *p.rhs, pvars, tr, after);
 }
 
-// One operand vs one pattern operand: same AC op → recursive multiset
-// match (both operands flatten; a compound literal operand (w+z) may
-// consume a GROUP of target elements, PM-114/120); otherwise → AC-aware
-// structural with shared bindings (covers the u in sin(u)/cos(u)).
+// One operand vs one pattern operand: same AC op → recursive multiset match;
+// otherwise → the AC-aware structural chain (covers the u in sin(u)/cos(u)).
 auto operand_match(const Expr& t, const Expr& p,
-                   const std::set<std::string>& pvars,
-                   Bindings& binds_in) -> bool {
+                   const std::set<std::string>& pvars, Trail& tr,
+                   Cont after) -> bool {
     using E = Expr;
     if (t.op == p.op && is_ac_op(t.op)) {
         std::vector<const E*> fp, ft;
         flatten_ac(p, p.op, fp);
         flatten_ac(t, t.op, ft);
-        return ac_bag_match(fp, ft, t.op, pvars, binds_in);
+        return ac_bag_match(fp, ft, t.op, pvars, tr, after);
     }
-    return ac_aware_match(t, p, pvars, binds_in);
+    return ac_aware_match(t, p, pvars, tr, after);
 }
 
-// Finite backtracking over the target-operand partition. Each pattern
-// operand consumes a disjoint NONEMPTY group (no invented empty captures);
-// the whole target bag must be covered. Metavariable operands bind to the
-// group value; a re-occurrence must agree with the existing binding
-// AC-aware (a+a vs x+y fails). Non-metavariable operands use operand_match
-// and the binding snapshot is rolled back when the partition fails,
-// keeping one consistent solution.
+// Finite backtracking over the target-operand partition with TRAIL + CONTINUATION:
+// each pattern operand consumes a disjoint NONEMPTY group (no invented empty
+// captures); the whole target bag must be covered; when coverage completes,
+// `after` runs the obligations outside this bag and THEIR failure gives this
+// level its next candidate (the M2-fix crossing). Metavariable operands bind
+// the group value; a re-occurrence must agree AC-aware with the existing
+// binding. Every trial marks the trail and rolls back on failure.
 auto ac_bag_match(const std::vector<const Expr*>& pats,
-                  std::vector<const Expr*> targets,
-                  Expr::Op op,
-                  const std::set<std::string>& pvars,
-                  Bindings& binds) -> bool {
-    // The recursion carries its own copies; naming them the same as the
-    // enclosing function's parameters hid which one a line referred to.
+                  std::vector<const Expr*> targets, Expr::Op op,
+                  const std::set<std::string>& pvars, Trail& tr,
+                  Cont after) -> bool {
     auto rec = [&](auto&& self,
                    std::vector<const Expr*> pats_in,
-                   std::vector<const Expr*> targets_in,
-                   Bindings& binds_in) -> bool {
-        if (pats_in.empty()) return targets_in.empty();
+                   std::vector<const Expr*> targets_in) -> bool {
+        if (pats_in.empty())
+            // Covered? Hand control to the obligations OUTSIDE this bag; their
+            // failure returns false HERE so the candidates below get their turn.
+            return targets_in.empty() ? after() : false;
         std::vector<const Expr*> pats_rest;
         pats_rest.insert(pats_rest.begin(), pats_in.begin() + 1, pats_in.end());
         const Expr* p = pats_in.front();
         if (p->op == Expr::Op::Variable && pvars.count(p->name())) {
             const uint32_t n = static_cast<uint32_t>(targets_in.size());
-            if (n > 30) return false;  // finite: mask enumeration is bounded
+            if (n > 30) return false;   // finite: mask enumeration is bounded
             const std::string m = p->name();
-            auto bound = binds_in.find(m);
             for (uint32_t mask = 1; mask < (1u << n); ++mask) {
+                const std::size_t mk = tr.mark();
                 std::vector<const Expr*> grp;
                 for (uint32_t i = 0; i < n; ++i)
                     if (mask & (1u << i)) grp.push_back(targets_in[i]);
                 auto v = group_value(grp, op);
-                if (bound != binds_in.end() && !ac_aware_equal(*v, *bound->second))
-                    continue;
-                Bindings b2 = binds_in;
-                if (bound == binds_in.end())
-                    b2[m] = std::shared_ptr<const Expr>(v.release());
+                auto bound = tr.w.find(m);
+                if (bound != tr.w.end()) {
+                    if (!ac_aware_equal(*v, *bound->second)) {
+                        tr.rollback(mk);
+                        continue;
+                    }
+                    // Existing binding agrees: consume the remainder unbound.
+                } else {
+                    tr.w[m] = std::shared_ptr<const Expr>(v.release());
+                    tr.added.push_back(m);
+                }
                 std::vector<const Expr*> rest_t;
                 for (uint32_t i = 0; i < n; ++i)
                     if (!(mask & (1u << i))) rest_t.push_back(targets_in[i]);
-                if (self(self, pats_rest, std::move(rest_t), b2)) {
-                    binds_in = std::move(b2);
-                    return true;
-                }
+                if (self(self, pats_rest, std::move(rest_t))) return true;
+                tr.rollback(mk);
             }
             return false;
         }
         for (size_t i = 0; i < targets_in.size(); ++i) {
-            if (!operand_match(*targets_in[i], *p, pvars, binds_in)) continue;
-            // operand_match may have bound metavariables inside the pattern
-            // operand (the u in cos(u)); snapshot and roll back if the
-            // remainder of the partition fails.
-            Bindings saved = binds_in;
+            const std::size_t mk = tr.mark();
             std::vector<const Expr*> rest_t;
             for (size_t j = 0; j < targets_in.size(); ++j)
                 if (j != i) rest_t.push_back(targets_in[j]);
-            if (self(self, pats_rest, std::move(rest_t), binds_in)) return true;
-            binds_in = std::move(saved);
+            auto cont = [&]() -> bool {
+                return self(self, pats_rest, rest_t);
+            };
+            if (operand_match(*targets_in[i], *p, pvars, tr, cont))
+                return true;
+            tr.rollback(mk);
         }
         return false;
     };
-    return rec(rec, pats, targets, binds);
-}
-
-// Root dispatch:
+    return rec(rec, pats, targets);
+}// Root dispatch:
 //  - same AC op on both sides → bag matching over the flat operand
 //    multisets;
 //  - same non-AC root (Sub, Div, Pow, Apply, Neg) → the AC-aware structural
@@ -244,20 +288,22 @@ auto ac_bag_match(const std::vector<const Expr*>& pats,
 auto ac_root_match(const Expr& e, const Expr& p,
                    const std::set<std::string>& pvars) -> MatchResult {
     MatchResult r;
+    // Top of every chain: once the tree is consumed, the match succeeds; the
+    // trail commits into r.bindings exactly as the matcher's shared map does.
+    const std::function<bool()> done = [] { return true; };
+    Trail tr{r.bindings};
     if (e.op == p.op && is_ac_op(e.op)) {
         std::vector<const Expr*> po, to;
         flatten_ac(p, e.op, po);
         flatten_ac(e, e.op, to);
-        if (ac_bag_match(po, to, e.op, pvars, r.bindings)) {
+        if (ac_bag_match(po, to, e.op, pvars, tr, done)) {
             r.matched = true;
             r.outcome = MatchOutcome::Matched;
         }
     } else if (e.op == p.op) {
-        Bindings binds;
-        if (ac_aware_match(e, p, pvars, binds)) {
+        if (ac_aware_match(e, p, pvars, tr, done)) {
             r.matched = true;
             r.outcome = MatchOutcome::Matched;
-            r.bindings = std::move(binds);
         }
     } else {
         r = match(e, p, pvars);   // cross-root: the structural verdict carries its own outcome

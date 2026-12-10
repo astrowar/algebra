@@ -36,12 +36,12 @@ existente (S1–S6 em `expression_match_200_tests.cpp`).
   reconstruction invariant (`ac_equivalent`+`instantiate_bindings`) aplicado a
   todo hit positivo, como já é contrato da casa.
 
-**M2 concluído:** 48 linhas portadas; **43 pinna-verdes** com witness de
-reconstrução verificado por linha. As 5 positivas restantes (PM-205/207/209/
-211/272 — `f(<AC>,<sub>)` com capture atravessando posições irmãs) ficaram
-DEFERRED com causa raiz lida no código + escopo do conserto em
-`ISSUES.md` §2026-12-10 (backtracking confinado ao nó AC; falta trail entre
-posições). Regra da casa honrada: expectativa da spec jamais rebaixada.
+**M2 concluído (com M2-fix):** 48 linhas portadas; **48 pinna-verdes** com witness de
+reconstrução verificado por linha. As 5 gap rows (PM-205/207/209/211/272) foram
+fechadas pelo M2-fix: trail de bindings + continuações entre posições irmãs
+(ISSUES.md §2026-12-10 — duas iterações registradas; a primeira documenta o
+over-match que o trail eliminou). Regra da casa honrada: expectativa da spec
+jamais rebaixada.
 
 ## Batch M3 — Matching condicional S11 (P0)
 
