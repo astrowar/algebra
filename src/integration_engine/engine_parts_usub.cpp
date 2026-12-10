@@ -133,7 +133,7 @@ auto chain_reversal(const Expr& fnode, const Expr& gfac, Context& ctx) -> UExpr 
         const NumValue e1 = n + num1();
         if (e1 == num0()) {
             // n = -1 → log(g): the registry's log row supplies the rule.
-            const auto* log_ent = fl::lookup("log");
+            const auto* log_ent = fl::lookup(fl::name_of(fl::Kind::Log));
             if (!log_ent || !log_ent->anti_composed)
                 return nullptr;
             F = log_ent->anti_composed(*g);

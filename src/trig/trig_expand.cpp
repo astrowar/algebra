@@ -7,8 +7,11 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::trig_rewrite {
+namespace fl = algebra::funclib;
+
 
 auto collect_mul_factors_x(const Expr& n, std::vector<const Expr*>& out)
     -> void {
@@ -45,6 +48,8 @@ auto is_two_times(const Expr& arg, const Expr** u) -> bool {
 
 namespace algebra {
 
+namespace fl = algebra::funclib;
+
 auto trig_expand(UExpr e) -> UExpr {
     namespace T = detail::trig_rewrite;
     using E = Expr;
@@ -62,28 +67,28 @@ auto trig_expand(UExpr e) -> UExpr {
             const auto& arg = *n->args()[0];
 
             // Angle addition: sin(a+b) → sin(a)*cos(b) + cos(a)*sin(b)
-            if ((n->name() == "sin" || n->name() == "cos" || n->name() == "tan")
+            if ((fl::kind_of(n->name()) == fl::Kind::Sin || fl::kind_of(n->name()) == fl::Kind::Cos || fl::kind_of(n->name()) == fl::Kind::Tan)
                 && arg.op == E::Op::Add) {
                 auto a1 = arg.lhs->clone();
                 auto a2 = arg.rhs->clone();
-                if (n->name() == "sin") {
-                    auto t1 = E::mul(E::apply("sin", one(a1->clone())),
-                                     E::apply("cos", one(a2->clone())));
-                    auto t2 = E::mul(E::apply("cos", one(std::move(a1))),
-                                     E::apply("sin", one(std::move(a2))));
+                if (fl::kind_of(n->name()) == fl::Kind::Sin) {
+                    auto t1 = E::mul(E::apply(fl::name_of(fl::Kind::Sin), one(a1->clone())),
+                                     E::apply(fl::name_of(fl::Kind::Cos), one(a2->clone())));
+                    auto t2 = E::mul(E::apply(fl::name_of(fl::Kind::Cos), one(std::move(a1))),
+                                     E::apply(fl::name_of(fl::Kind::Sin), one(std::move(a2))));
                     n = E::add(std::move(t1), std::move(t2));
-                } else if (n->name() == "cos") {
-                    auto t1 = E::mul(E::apply("cos", one(a1->clone())),
-                                     E::apply("cos", one(a2->clone())));
-                    auto t2 = E::mul(E::apply("sin", one(std::move(a1))),
-                                     E::apply("sin", one(std::move(a2))));
+                } else if (fl::kind_of(n->name()) == fl::Kind::Cos) {
+                    auto t1 = E::mul(E::apply(fl::name_of(fl::Kind::Cos), one(a1->clone())),
+                                     E::apply(fl::name_of(fl::Kind::Cos), one(a2->clone())));
+                    auto t2 = E::mul(E::apply(fl::name_of(fl::Kind::Sin), one(std::move(a1))),
+                                     E::apply(fl::name_of(fl::Kind::Sin), one(std::move(a2))));
                     n = E::sub(std::move(t1), std::move(t2));
                 } else {  // tan
-                    auto num = E::add(E::apply("tan", one(a1->clone())),
-                                       E::apply("tan", one(a2->clone())));
+                    auto num = E::add(E::apply(fl::name_of(fl::Kind::Tan), one(a1->clone())),
+                                       E::apply(fl::name_of(fl::Kind::Tan), one(a2->clone())));
                     auto den = E::sub(E::number(NumValue{std::int64_t{1}}),
-                                     E::mul(E::apply("tan", one(std::move(a1))),
-                                           E::apply("tan", one(std::move(a2)))));
+                                     E::mul(E::apply(fl::name_of(fl::Kind::Tan), one(std::move(a1))),
+                                           E::apply(fl::name_of(fl::Kind::Tan), one(std::move(a2)))));
                     n = E::div(std::move(num), std::move(den));
                 }
                 return;
@@ -92,22 +97,22 @@ auto trig_expand(UExpr e) -> UExpr {
             // Double-angle: sin(2u) → 2*sin(u)*cos(u), etc.
             const E* u = nullptr;
             if (!T::is_two_times(arg, &u)) return;
-            if (n->name() == "sin") {
+            if (fl::kind_of(n->name()) == fl::Kind::Sin) {
                 // Left-leaning so the printer emits "2 * sin(x) * cos(x)"
                 // (a composite right-hand factor would get parentheses).
                 n = E::mul(E::mul(E::number(NumValue{std::int64_t{2}}),
-                                  E::apply("sin", one(u->clone()))),
-                          E::apply("cos", one(u->clone())));
-            } else if (n->name() == "cos") {
-                n = E::sub(E::pow(E::apply("cos", one(u->clone())),
+                                  E::apply(fl::name_of(fl::Kind::Sin), one(u->clone()))),
+                          E::apply(fl::name_of(fl::Kind::Cos), one(u->clone())));
+            } else if (fl::kind_of(n->name()) == fl::Kind::Cos) {
+                n = E::sub(E::pow(E::apply(fl::name_of(fl::Kind::Cos), one(u->clone())),
                                  E::number(NumValue{std::int64_t{2}})),
-                          E::pow(E::apply("sin", one(u->clone())),
+                          E::pow(E::apply(fl::name_of(fl::Kind::Sin), one(u->clone())),
                                  E::number(NumValue{std::int64_t{2}})));
-            } else if (n->name() == "tan") {
+            } else if (fl::kind_of(n->name()) == fl::Kind::Tan) {
                 n = E::div(E::mul(E::number(NumValue{std::int64_t{2}}),
-                                 E::apply("tan", one(u->clone()))),
+                                 E::apply(fl::name_of(fl::Kind::Tan), one(u->clone()))),
                           E::sub(E::number(NumValue{std::int64_t{1}}),
-                                 E::pow(E::apply("tan", one(u->clone())),
+                                 E::pow(E::apply(fl::name_of(fl::Kind::Tan), one(u->clone())),
                                        E::number(NumValue{std::int64_t{2}}))));
             }
         };

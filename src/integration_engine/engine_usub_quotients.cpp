@@ -74,15 +74,15 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
         NumValue r;       // the exponent (power mode only)
     };
     std::vector<QCand> cands;
-    cands.push_back({cand_for("log"), &den, nullptr, false, NumValue{}});
+    cands.push_back({cand_for(fl::name_of(fl::Kind::Log)), &den, nullptr, false, NumValue{}});
     if (den.op == Expr::Op::Add && den.lhs && den.rhs) {
         if (is_one(*den.lhs))
             if (auto b = square_base(*den.rhs))
-                if (auto ent = cand_for("atan"))
+                if (auto ent = cand_for(fl::name_of(fl::Kind::Atan)))
                     cands.push_back({ent, b, nullptr, false, {}});
         if (is_one(*den.rhs))
             if (auto b = square_base(*den.lhs))
-                if (auto ent = cand_for("atan"))
+                if (auto ent = cand_for(fl::name_of(fl::Kind::Atan)))
                     cands.push_back({ent, b, nullptr, false, {}});
     }
     if (den.op == Expr::Op::Apply && fl::kind_of(den.name()) == fl::Kind::Sqrt
@@ -90,16 +90,16 @@ auto u_quotient(const Expr& e, Context& ctx) -> UExpr {
         const Expr& h = *den.args()[0];
         if (h.op == Expr::Op::Sub && h.lhs && h.rhs && is_one(*h.lhs))
             if (auto b = square_base(*h.rhs))
-                if (auto ent = cand_for("asin"))
+                if (auto ent = cand_for(fl::name_of(fl::Kind::Asin)))
                     cands.push_back({ent, b, nullptr, false, {}}); // sqrt(1−g²)
         if (h.op == Expr::Op::Add && h.lhs && h.rhs && is_one(*h.lhs))
             if (auto b = square_base(*h.rhs))
-                if (auto ent = cand_for("asinh"))
+                if (auto ent = cand_for(fl::name_of(fl::Kind::Asinh)))
                     cands.push_back({ent, b, nullptr, false, {}}); // sqrt(1+g²)
     }
     // Product denominator A·g: try each side as g, the other as A. The effective
     // numerator becomes num/A; if that is C·g', the answer is C·log(g).
-    if (auto* log_ent = cand_for("log"); den.op == Expr::Op::Mul && den.lhs && den.rhs) {
+    if (auto* log_ent = cand_for(fl::name_of(fl::Kind::Log)); den.op == Expr::Op::Mul && den.lhs && den.rhs) {
         cands.push_back({log_ent, den.rhs.get(), den.lhs.get(), false, {}});
         cands.push_back({log_ent, den.lhs.get(), den.rhs.get(), false, {}});
     }

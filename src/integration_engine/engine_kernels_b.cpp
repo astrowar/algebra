@@ -42,7 +42,7 @@ auto log_affine_rule(const Expr& e, Context& ctx) -> UExpr {
     if (!a || *a == num0())
         return nullptr;
     auto inner = div_slope(UExpr(args[0]->clone()), *a);      // (a·x+b)/a
-    auto term = Expr::mul(std::move(inner), app1("log", *args[0]));
+    auto term = Expr::mul(std::move(inner), app1(fl::name_of(fl::Kind::Log), *args[0]));
     auto F = Expr::sub(std::move(term), Expr::variable(ctx.var));
     if (confirmed(F, e, ctx.var))
         return F;

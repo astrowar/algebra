@@ -12,8 +12,11 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::domain {
+namespace fl = algebra::funclib;
+
 
 auto analyze_domain(const Expr& e,
                     const FunctionRegistry& registry) -> DomainInfo {
@@ -87,7 +90,7 @@ auto analyze_domain(const Expr& e,
                             args.push_back(a->clone());
                             info.guards.emplace_back(
                                 GuardKind::NonZero,
-                                Expr::apply("cos", std::move(args)));
+                                Expr::apply(fl::name_of(fl::Kind::Cos), std::move(args)));
                         }
                         break;
                     }

@@ -58,3 +58,4 @@ tests/integration_formula_matrix_tests.cpp
 tools/diff_probe.cpp
 tools/gcd_bench.cpp
 tools/integ_matrix_probe.cpp
+src/memory/pool_alloc.cpp

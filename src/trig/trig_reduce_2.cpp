@@ -6,8 +6,11 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::trig_rewrite {
+namespace fl = algebra::funclib;
+
 
 auto reduce_pyth_add(UExpr& n) -> bool {
     using E = Expr;
@@ -21,8 +24,8 @@ auto reduce_pyth_add(UExpr& n) -> bool {
             const E* base = nullptr;
             if (is_sq(*f, &base) && base->op == E::Op::Apply
                 && base->args().size() == 1) {
-                if (base->name() == "sin") { if (u) return false; u = base->args()[0].get(); continue; }
-                if (base->name() == "cos") { if (v) return false; v = base->args()[0].get(); continue; }
+                if (fl::kind_of(base->name()) == fl::Kind::Sin) { if (u) return false; u = base->args()[0].get(); continue; }
+                if (fl::kind_of(base->name()) == fl::Kind::Cos) { if (v) return false; v = base->args()[0].get(); continue; }
             }
         }
         return false;
@@ -44,15 +47,15 @@ auto reduce_das_mul(UExpr& n) -> bool {
         if (is_number(*f, 1)) continue;
         if (is_number(*f, 2)) { if (has_two) return false; has_two = true; continue; }
         if (f->op == E::Op::Apply && f->args().size() == 1) {
-            if (f->name() == "sin") { if (u) return false; u = f->args()[0].get(); continue; }
-            if (f->name() == "cos") { if (v) return false; v = f->args()[0].get(); continue; }
+            if (fl::kind_of(f->name()) == fl::Kind::Sin) { if (u) return false; u = f->args()[0].get(); continue; }
+            if (fl::kind_of(f->name()) == fl::Kind::Cos) { if (v) return false; v = f->args()[0].get(); continue; }
         }
         return false;
     }
     if (!u || !v || !structurally_equal(*u, *v)) return false;
     std::vector<UExpr> a;
     a.push_back(two_of(*u));
-    auto das = E::apply("sin", std::move(a));
+    auto das = E::apply(fl::name_of(fl::Kind::Sin), std::move(a));
     if (has_two) {
         n = std::move(das);
     } else {
@@ -64,7 +67,7 @@ auto reduce_das_mul(UExpr& n) -> bool {
 auto reduce_dad_sub(UExpr& n) -> bool {
     using E = Expr;
     if (n->op != E::Op::Sub || !n->lhs || !n->rhs) return false;
-    auto match_sq = [](const E& f, const char* name, const E** out) -> bool {
+    auto match_sq = [](const E& f, std::string_view name, const E** out) -> bool {
         const E* base = nullptr;
         if (!is_sq(f, &base)) return false;
         if (base->op != E::Op::Apply || base->name() != name || base->args().size() != 1)
@@ -74,18 +77,18 @@ auto reduce_dad_sub(UExpr& n) -> bool {
     };
     const E* u = nullptr;
     const E* v = nullptr;
-    bool lhs_cos = match_sq(*n->lhs, "cos", &u);
-    bool lhs_sin = match_sq(*n->lhs, "sin", &u);
+    bool lhs_cos = match_sq(*n->lhs, fl::name_of(fl::Kind::Cos), &u);
+    bool lhs_sin = match_sq(*n->lhs, fl::name_of(fl::Kind::Sin), &u);
     if (!lhs_cos && !lhs_sin) return false;
     if (lhs_cos) {
-        if (!match_sq(*n->rhs, "sin", &v)) return false;
+        if (!match_sq(*n->rhs, fl::name_of(fl::Kind::Sin), &v)) return false;
     } else {
-        if (!match_sq(*n->rhs, "cos", &v)) return false;
+        if (!match_sq(*n->rhs, fl::name_of(fl::Kind::Cos), &v)) return false;
     }
     if (!structurally_equal(*u, *v)) return false;
     std::vector<UExpr> a;
     a.push_back(two_of(*u));
-    auto das = E::apply("cos", std::move(a));
+    auto das = E::apply(fl::name_of(fl::Kind::Cos), std::move(a));
     n = lhs_cos ? std::move(das) : E::neg(std::move(das));
     return true;
 }

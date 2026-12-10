@@ -14,8 +14,11 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::domain {
+namespace fl = algebra::funclib;
+
 
 auto try_eval(const Expr& e, const Valuation& vals)
     -> std::optional<Rational> {
@@ -72,7 +75,7 @@ auto try_eval(const Expr& e, const Valuation& vals)
             if (e.name() == "sign" && a)
                 return std::optional{(*a) < Rational{0} ? Rational{-1}
                                     : (*a) == Rational{0} ? Rational{0} : Rational{1}};
-            if (a && e.name() == "sqrt") {
+            if (a && fl::kind_of(e.name()) == fl::Kind::Sqrt) {
                 if (*a < Rational{0}) return std::nullopt;
                 auto isqrt = [](std::int64_t x) -> std::optional<std::int64_t> {
                     if (x < 0) return std::nullopt;
@@ -98,19 +101,19 @@ auto try_eval(const Expr& e, const Valuation& vals)
             }
             if (e.name() == "floor" || e.name() == "ceil") return v;  // integer input
             // Exact special values at 0 / 1.
-            if (e.name() == "sin" && v == Rational{0}) return Rational{0};
-            if (e.name() == "tan" && v == Rational{0}) return Rational{0};
-            if (e.name() == "cos" && v == Rational{0}) return Rational{1};
-            if (e.name() == "exp" && v == Rational{0}) return Rational{1};
-            if (e.name() == "sinh" && v == Rational{0}) return Rational{0};
-            if (e.name() == "cosh" && v == Rational{0}) return Rational{1};
-            if (e.name() == "tanh" && v == Rational{0}) return Rational{0};
-            if (e.name() == "asin" && v == Rational{0}) return Rational{0};
-            if (e.name() == "atan" && v == Rational{0}) return Rational{0};
-            if (e.name() == "asinh" && v == Rational{0}) return Rational{0};
-            if (e.name() == "acosh" && v == Rational{1}) return Rational{0};
-            if (e.name() == "atanh" && v == Rational{0}) return Rational{0};
-            if (e.name() == "log" && v == Rational{1}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Sin && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Tan && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Cos && v == Rational{0}) return Rational{1};
+            if (fl::kind_of(e.name()) == fl::Kind::Exp && v == Rational{0}) return Rational{1};
+            if (fl::kind_of(e.name()) == fl::Kind::Sinh && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Cosh && v == Rational{0}) return Rational{1};
+            if (fl::kind_of(e.name()) == fl::Kind::Tanh && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Asin && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Atan && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Asinh && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Acosh && v == Rational{1}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Atanh && v == Rational{0}) return Rational{0};
+            if (fl::kind_of(e.name()) == fl::Kind::Log && v == Rational{1}) return Rational{0};
             return std::nullopt;
         }
     }

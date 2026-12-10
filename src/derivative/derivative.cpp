@@ -7,8 +7,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra {
+namespace fl = algebra::funclib;
+
 
 auto derivative(UExpr e, std::string_view var,
                std::string* err)
@@ -119,7 +122,7 @@ auto derivative(UExpr e, std::string_view var,
                 // g' * log(f)
                 std::vector<UExpr> log_args;
                 log_args.push_back(std::move(f_for_log));
-                auto log_f = E::apply("log", std::move(log_args));
+                auto log_f = E::apply(fl::name_of(fl::Kind::Log), std::move(log_args));
                 auto term1 = E::mul(std::move(*gp), std::move(log_f));
 
                 // g * f'/f

@@ -13,8 +13,11 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::domain {
+namespace fl = algebra::funclib;
+
 
 auto guard_trivially_true(const DomainGuard& g) -> bool {
     using E = Expr;
@@ -30,13 +33,13 @@ auto guard_trivially_true(const DomainGuard& g) -> bool {
                         return true;
             }
             if (a.op == E::Op::Apply && a.args().size() == 1
-                && (a.name() == "sqrt" || a.name() == "abs"))
+                && (fl::kind_of(a.name()) == fl::Kind::Sqrt || a.name() == "abs"))
                 return true;
             return false;
         case GuardKind::Positive:
         case GuardKind::NonZero:
             // exp is strictly positive (hence nonzero) everywhere.
-            return a.op == E::Op::Apply && a.args().size() == 1 && a.name() == "exp";
+            return a.op == E::Op::Apply && a.args().size() == 1 && fl::kind_of(a.name()) == fl::Kind::Exp;
     }
     return false;
 }

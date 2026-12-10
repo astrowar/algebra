@@ -6,6 +6,17 @@ Itens de segurança de execução e de manutenção que **não** são lacunas ma
 **Status (2026-10-23):** as causas estruturais do §6b foram fechadas (`RationalForm` sem
 default, `PolyLimits`, `clang-tidy` na CI, `-Wshadow` no GCC, gate de posse). O §6b lista o
 que continua aberto e por quê.
+**Status (2026-12, complementando):** o contrato do `funclib.hpp` ("consumers pass
+around Kind / Entry*, construction strings live HERE only") agora vale para a árvore
+ATIVA inteira: a varredura final zerou os literais de nome de função em
+`derivative`, `expr_eval_2`, `trig` (expand/reduce), `domain` (inclusive as chaves do
+`default_function_registry`, via `name_of`), `formal` e nas chaves de lookup do engine —
+restando apenas a prosa do próprio header e o legado `src/integration/` (excluído por
+design, candidate to removal). Predicados estruturais (`abs`/`sign`/`floor`/`ceil`) e
+símbolos reservados (`i`/`pi`/`e`) permanecem como literais comentados onde vivem.
+Also: `src/memory/pool_alloc.cpp` (237) foi restaurado na allow-list do gate de linhas
+— o bootstrap de `check_line_limits.sh` a havia pulado.
+
 **Status (2026-12):** auditoria de throw encerrada — `src/` tem **zero**
 `throw std::runtime_error` (único resto: `bad_alloc` guardado do pool build) e o contrato
 exceptions/RTTI-free virou gate automático (`tests/check_ownership.sh` §6, ver

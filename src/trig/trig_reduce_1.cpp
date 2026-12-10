@@ -6,8 +6,11 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::trig_rewrite {
+namespace fl = algebra::funclib;
+
 
 auto collect_mul_factors(const Expr& n, std::vector<const Expr*>& out) -> void {
     if (n.op == Expr::Op::Mul && n.lhs && n.rhs) {
@@ -68,7 +71,7 @@ auto reduce_tan_double(UExpr& n) -> bool {
     for (const E* f : numf) {
         if (is_number(*f, 1)) continue;
         if (is_number(*f, 2)) { if (two) return false; two = f; continue; }
-        if (const Expr* a = detail::expr::as_apply(*f, "tan")) {
+        if (const Expr* a = detail::expr::as_apply(*f, fl::name_of(fl::Kind::Tan))) {
             if (u) return false;
             u = a;
             continue;
@@ -86,7 +89,7 @@ auto reduce_tan_double(UExpr& n) -> bool {
         if (f->op == E::Op::Pow && f->lhs && f->rhs) {
             const E* base = nullptr;
             if (is_sq(*f, &base)) {
-                if (const E* a = detail::expr::as_apply(*base, "tan")) {
+                if (const E* a = detail::expr::as_apply(*base, fl::name_of(fl::Kind::Tan))) {
                     if (v) return false;
                     v = a;
                     continue;
@@ -99,7 +102,7 @@ auto reduce_tan_double(UExpr& n) -> bool {
     if (!structurally_equal(*u, *v)) return false;
     std::vector<UExpr> a;
     a.push_back(two_of(*u));
-    n = E::apply("sin", std::move(a));
+    n = E::apply(fl::name_of(fl::Kind::Sin), std::move(a));
     return true;
 }
 
@@ -116,7 +119,7 @@ auto reduce_pyth_den(UExpr& n) -> bool {
         if (f->op == E::Op::Pow && f->lhs && f->rhs) {
             const E* base = nullptr;
             if (is_sq(*f, &base)) {
-                if (const E* a = detail::expr::as_apply(*base, "tan")) {
+                if (const E* a = detail::expr::as_apply(*base, fl::name_of(fl::Kind::Tan))) {
                     if (v) return false;
                     v = a;
                     continue;
@@ -128,7 +131,7 @@ auto reduce_pyth_den(UExpr& n) -> bool {
     if (!one || !v) return false;
     std::vector<UExpr> a;
     a.push_back(v->clone());
-    n = E::pow(E::apply("cos", std::move(a)), E::number(NumValue{std::int64_t{2}}));
+    n = E::pow(E::apply(fl::name_of(fl::Kind::Cos), std::move(a)), E::number(NumValue{std::int64_t{2}}));
     return true;
 }
 
@@ -141,14 +144,14 @@ auto reduce_tan_cancel(UExpr& n) -> bool {
     const E* v = nullptr;
     for (const E* f : factors) {
         if (is_number(*f, 1)) continue;
-        if (const E* a = detail::expr::as_apply(*f, "tan")) { if (u) return false; u = a; continue; }
-        if (const E* a = detail::expr::as_apply(*f, "cos")) { if (v) return false; v = a; continue; }
+        if (const E* a = detail::expr::as_apply(*f, fl::name_of(fl::Kind::Tan))) { if (u) return false; u = a; continue; }
+        if (const E* a = detail::expr::as_apply(*f, fl::name_of(fl::Kind::Cos))) { if (v) return false; v = a; continue; }
         return false;
     }
     if (!u || !v || !structurally_equal(*u, *v)) return false;
     std::vector<UExpr> a;
     a.push_back(u->clone());
-    n = E::apply("sin", std::move(a));
+    n = E::apply(fl::name_of(fl::Kind::Sin), std::move(a));
     return true;
 }
 }  // namespace algebra::detail::trig_rewrite

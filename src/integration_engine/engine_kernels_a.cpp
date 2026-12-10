@@ -47,7 +47,7 @@ auto log_quotient_rule(const Expr& e, Context& ctx) -> UExpr {
                 continue;
             std::vector<UExpr> arg;
             arg.push_back(Expr::div(UExpr(A->clone()), UExpr(B->clone())));
-            auto F = Expr::apply("log", std::move(arg));
+            auto F = Expr::apply(fl::name_of(fl::Kind::Log), std::move(arg));
             if (confirmed(F, e, ctx.var))
                 return F;
         }
@@ -107,7 +107,7 @@ auto atan_general_rule(const Expr& e, Context& ctx) -> UExpr {
     auto arg = Expr::mul(Expr::number(qp), UExpr(f.clone()));
     std::vector<UExpr> a;
     a.push_back(std::move(arg));
-    return Expr::mul(Expr::number(*r_opt / pq), Expr::apply("atan", std::move(a)));
+    return Expr::mul(Expr::number(*r_opt / pq), Expr::apply(fl::name_of(fl::Kind::Atan), std::move(a)));
 }
 
 // ── §2.02 formula #15 (and the #13 splitting family): the partial-fraction bridge ──

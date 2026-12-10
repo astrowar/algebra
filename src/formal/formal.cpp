@@ -12,21 +12,24 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra {
+namespace fl = algebra::funclib;
+
 
 namespace {
 
 using E = Expr;
 
-auto apply1(const char* name, UExpr a) -> UExpr {
+auto apply1(std::string_view name, UExpr a) -> UExpr {
     std::vector<UExpr> v;
     v.push_back(std::move(a));
     return E::apply(name, std::move(v));
 }
 
 // f is Apply(name, [arg])? Captures the single argument in `arg` when given.
-auto is_apply(const Expr& f, const char* name, const Expr** arg = nullptr)
+auto is_apply(const Expr& f, std::string_view name, const Expr** arg = nullptr)
     -> bool {
     if (f.op != E::Op::Apply || f.args().size() != 1) return false;
     if (f.name() != name) return false;
@@ -62,12 +65,12 @@ auto PowerExpand(UExpr e) -> UExpr {
             }
         }
         // log(a^b) -> b · log(a)
-        if (is_apply(*n, "log")) {
+        if (is_apply(*n, fl::name_of(fl::Kind::Log))) {
             auto& x = *n->args()[0];
             if (x.op == E::Op::Pow && x.lhs && x.rhs) {
                 auto b = std::move(n->args()[0]->rhs);
                 auto base = std::move(n->args()[0]->lhs);
-                n = E::mul(std::move(b), apply1("log", std::move(base)));
+                n = E::mul(std::move(b), apply1(fl::name_of(fl::Kind::Log), std::move(base)));
                 return;
             }
         }
@@ -80,13 +83,13 @@ auto PowerExpand(UExpr e) -> UExpr {
 namespace {
 
 auto expi_of(const Expr* u) -> UExpr {
-    return apply1("exp", E::mul(E::variable("i"), u->clone()));
+    return apply1(fl::name_of(fl::Kind::Exp), E::mul(E::variable("i"), u->clone()));
 }
 
 // Recognise exp(±i·u): returns u and the sign (+1 for +i·u, -1 for -i·u).
 auto exp_ieu(const Expr& f, const Expr** u, int* sign) -> bool {
     const Expr* a = nullptr;
-    if (!is_apply(f, "exp", &a)) return false;
+    if (!is_apply(f, fl::name_of(fl::Kind::Exp), &a)) return false;
     const Expr* m = a;
     if (m->op == E::Op::Neg && m->lhs) { *sign = -1; m = m->lhs.get(); }
     else *sign = +1;
@@ -114,7 +117,7 @@ auto is_2i(const Expr& d) -> bool {
 auto TrigToExp(UExpr e) -> UExpr {
     auto expi = [](const Expr* u) -> UExpr { return expi_of(u); };
     auto expminusi = [](const Expr* u) -> UExpr {
-        return apply1("exp", E::neg(E::mul(E::variable("i"), u->clone())));
+        return apply1(fl::name_of(fl::Kind::Exp), E::neg(E::mul(E::variable("i"), u->clone())));
     };
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
@@ -122,22 +125,22 @@ auto TrigToExp(UExpr e) -> UExpr {
         for (auto& a : n->args()) rec(a);
         if (!n) return;
         const Expr* u = nullptr;
-        if (is_apply(*n, "sin", &u)) {
+        if (is_apply(*n, fl::name_of(fl::Kind::Sin), &u)) {
             n = E::div(E::sub(expi(u), expminusi(u)),
                        E::mul(E::number(NumValue{std::int64_t{2}}), E::variable("i")));
             return;
         }
-        if (is_apply(*n, "cos", &u)) {
+        if (is_apply(*n, fl::name_of(fl::Kind::Cos), &u)) {
             n = E::div(E::add(expi(u), expminusi(u)), E::number(NumValue{std::int64_t{2}}));
             return;
         }
-        if (is_apply(*n, "sinh", &u)) {
-            n = E::div(E::sub(apply1("exp", u->clone()), apply1("exp", E::neg(u->clone()))),
+        if (is_apply(*n, fl::name_of(fl::Kind::Sinh), &u)) {
+            n = E::div(E::sub(apply1(fl::name_of(fl::Kind::Exp), u->clone()), apply1(fl::name_of(fl::Kind::Exp), E::neg(u->clone()))),
                        E::number(NumValue{std::int64_t{2}}));
             return;
         }
-        if (is_apply(*n, "cosh", &u)) {
-            n = E::div(E::add(apply1("exp", u->clone()), apply1("exp", E::neg(u->clone()))),
+        if (is_apply(*n, fl::name_of(fl::Kind::Cosh), &u)) {
+            n = E::div(E::add(apply1(fl::name_of(fl::Kind::Exp), u->clone()), apply1(fl::name_of(fl::Kind::Exp), E::neg(u->clone()))),
                        E::number(NumValue{std::int64_t{2}}));
             return;
         }
@@ -160,16 +163,16 @@ auto ExpToTrig(UExpr e) -> UExpr {
         if (!exp_ieu(*num->lhs, &u1, &s1) || !exp_ieu(*num->rhs, &u2, &s2)) return;
         if (s1 != +1 || s2 != -1) return;                 // need exp(iu) and exp(-iu)
         if (!structurally_equal(*u1, *u2)) return;
-        auto mk = [&](const char* name) -> UExpr {
+        auto mk = [&](std::string_view name) -> UExpr {
             std::vector<UExpr> v;
             v.push_back(u1->clone());
             return E::apply(name, std::move(v));
         };
         if (num->op == E::Op::Add) {
             if (n->rhs->op == E::Op::Number && n->rhs->num() == NumValue{std::int64_t{2}})
-                n = mk("cos");
+                n = mk(fl::name_of(fl::Kind::Cos));
         } else {
-            if (is_2i(*n->rhs)) n = mk("sin");
+            if (is_2i(*n->rhs)) n = mk(fl::name_of(fl::Kind::Sin));
         }
     };
     rec(e);

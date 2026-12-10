@@ -14,8 +14,11 @@
 #include <numbers>
 #include <string>
 #include <string_view>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::expr {
+namespace fl = algebra::funclib;
+
 
 // Exact integer q-th root (checked) or nullopt. q >= 1, x >= 0. q == 2 reuses
 // isqrt; larger q verifies an estimate and its neighbours, so a false positive
@@ -186,7 +189,7 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 if (!sn || !sd) return std::nullopt;
                 return Rational{*sn, *sd};
             };
-            if (n.name() == "sqrt") {
+            if (fl::kind_of(n.name()) == fl::Kind::Sqrt) {
                 if (a.is_complex()) {
                     // Principal square root. Exact when |z| and (|z|±Re)/2 are
                     // perfect-square rationals (sqrt(3+4i) = 2+i exactly);
@@ -313,36 +316,36 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 const double ar = a.re_value().to_real();
                 const double ai = a.im_value().to_real();
                 const auto nm = n.name();
-                if (nm == "exp") {           // e^(a+bi) = e^a (cos b + i sin b)
+                if (fl::kind_of(nm) == fl::Kind::Exp) {           // e^(a+bi) = e^a (cos b + i sin b)
                     const double ea = std::exp(ar);
                     return make_complex(NV{ea * std::cos(ai)},
                                         NV{ea * std::sin(ai)});
                 }
-                if (nm == "log") {           // ln|z| + i·arg(z), principal arg
+                if (fl::kind_of(nm) == fl::Kind::Log) {           // ln|z| + i·arg(z), principal arg
                     const double mod = std::sqrt(ar * ar + ai * ai);
                     if (mod == 0.0) return bad("evaluate: log(0)");
                     return make_complex(NV{std::log(mod)}, NV{std::atan2(ai, ar)});
                 }
-                if (nm == "sin")             // sin a cosh b + i cos a sinh b
+                if (fl::kind_of(nm) == fl::Kind::Sin)             // sin a cosh b + i cos a sinh b
                     return make_complex(NV{std::sin(ar) * std::cosh(ai)},
                                         NV{std::cos(ar) * std::sinh(ai)});
-                if (nm == "cos")             // cos a cosh b - i sin a sinh b
+                if (fl::kind_of(nm) == fl::Kind::Cos)             // cos a cosh b - i sin a sinh b
                     return make_complex(NV{std::cos(ar) * std::cosh(ai)},
                                         NV{-std::sin(ar) * std::sinh(ai)});
-                if (nm == "tan") {           // sin/cos via NV complex division
+                if (fl::kind_of(nm) == fl::Kind::Tan) {           // sin/cos via NV complex division
                     const NV sn = make_complex(NV{std::sin(ar) * std::cosh(ai)},
                                                NV{std::cos(ar) * std::sinh(ai)});
                     const NV cs = make_complex(NV{std::cos(ar) * std::cosh(ai)},
                                                NV{-std::sin(ar) * std::sinh(ai)});
                     return sn / cs;
                 }
-                if (nm == "sinh")            // sinh a cos b + i cosh a sin b
+                if (fl::kind_of(nm) == fl::Kind::Sinh)            // sinh a cos b + i cosh a sin b
                     return make_complex(NV{std::sinh(ar) * std::cos(ai)},
                                         NV{std::cosh(ar) * std::sin(ai)});
-                if (nm == "cosh")            // cosh a cos b + i sinh a sin b
+                if (fl::kind_of(nm) == fl::Kind::Cosh)            // cosh a cos b + i sinh a sin b
                     return make_complex(NV{std::cosh(ar) * std::cos(ai)},
                                         NV{std::sinh(ar) * std::sin(ai)});
-                if (nm == "tanh") {          // sinh/cosh via NV complex division
+                if (fl::kind_of(nm) == fl::Kind::Tanh) {          // sinh/cosh via NV complex division
                     const NV sh = make_complex(NV{std::sinh(ar) * std::cos(ai)},
                                                NV{std::cosh(ar) * std::sin(ai)});
                     const NV ch = make_complex(NV{std::cosh(ar) * std::cos(ai)},
@@ -355,29 +358,29 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             const bool transcend_ok = a.is_real() || numeric_mode;
             if (transcend_ok) {
                 const double x = a.is_real() ? a.d : a.to_real();
-                if (n.name() == "sin")  return NV{std::sin(x)};
-                if (n.name() == "cos")  return NV{std::cos(x)};
-                if (n.name() == "tan")  return NV{std::tan(x)};
-                if (n.name() == "sec") {
+                if (fl::kind_of(n.name()) == fl::Kind::Sin)  return NV{std::sin(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Cos)  return NV{std::cos(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Tan)  return NV{std::tan(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Sec) {
                     auto c = std::cos(x);
                     if (c == 0.0)
                         return bad("evaluate: sec undefined (cos = 0)");
                     return NV{1.0 / c};
                 }
-                if (n.name() == "csc") {
+                if (fl::kind_of(n.name()) == fl::Kind::Csc) {
                     auto s = std::sin(x);
                     if (s == 0.0)
                         return bad("evaluate: csc undefined (sin = 0)");
                     return NV{1.0 / s};
                 }
-                if (n.name() == "cot") {
+                if (fl::kind_of(n.name()) == fl::Kind::Cot) {
                     auto s = std::sin(x);
                     if (s == 0.0)
                         return bad("evaluate: cot undefined (sin = 0)");
                     return NV{std::cos(x) / s};
                 }
-                if (n.name() == "exp")  return NV{std::exp(x)};
-                if (n.name() == "log") {
+                if (fl::kind_of(n.name()) == fl::Kind::Exp)  return NV{std::exp(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Log) {
                     if (x < 0) {
                         // N() contract: log of a negative promotes to the
                         // principal complex log (log|x| + i·pi), mirroring
@@ -392,26 +395,26 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                         return bad("evaluate: log(0)");
                     return NV{std::log(x)};
                 }
-                if (n.name() == "asin") {
+                if (fl::kind_of(n.name()) == fl::Kind::Asin) {
                     if (x < -1 || x > 1)
                         return bad("evaluate: asin out of domain");
                     return NV{std::asin(x)};
                 }
-                if (n.name() == "acos") {
+                if (fl::kind_of(n.name()) == fl::Kind::Acos) {
                     if (x < -1 || x > 1)
                         return bad("evaluate: acos out of domain");
                     return NV{std::acos(x)};
                 }
-                if (n.name() == "atan") return NV{std::atan(x)};
-                if (n.name() == "sinh") return NV{std::sinh(x)};
-                if (n.name() == "cosh") return NV{std::cosh(x)};
-                if (n.name() == "tanh") return NV{std::tanh(x)};
-                if (n.name() == "asinh") return NV{std::asinh(x)};
-                if (n.name() == "acosh") {
+                if (fl::kind_of(n.name()) == fl::Kind::Atan) return NV{std::atan(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Sinh) return NV{std::sinh(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Cosh) return NV{std::cosh(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Tanh) return NV{std::tanh(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Asinh) return NV{std::asinh(x)};
+                if (fl::kind_of(n.name()) == fl::Kind::Acosh) {
                     if (x < 1) return bad("evaluate: acosh out of domain (x >= 1)");
                     return NV{std::acosh(x)};
                 }
-                if (n.name() == "atanh") {
+                if (fl::kind_of(n.name()) == fl::Kind::Atanh) {
                     if (x <= -1 || x >= 1) return bad("evaluate: atanh out of domain (-1 < x < 1)");
                     return NV{std::atanh(x)};
                 }

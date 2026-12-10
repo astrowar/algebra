@@ -11,23 +11,30 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra {
+namespace fl = algebra::funclib;
+
 
 auto default_function_registry() -> FunctionRegistry {
     FunctionRegistry r;
     // Pure and total on the reals.
-    for (const char* n : {"sin", "cos", "exp", "sinh", "cosh", "tanh",
-                          "atan", "abs", "sign", "floor", "ceil"})
+    // Registered functions name themselves through the registry; abs/sign/
+    // floor/ceil are structural predicates with no Kind row (by design).
+    for (auto k : {fl::Kind::Sin, fl::Kind::Cos, fl::Kind::Exp, fl::Kind::Sinh,
+                   fl::Kind::Cosh, fl::Kind::Tanh, fl::Kind::Atan})
+        r[std::string(fl::name_of(k))] = FunctionSemantics{};
+    for (const char* n : {"abs", "sign", "floor", "ceil"})
         r[n] = FunctionSemantics{};
-    r["sqrt"] = FunctionSemantics{true, ArgDomain::NonNegative};
-    r["log"]  = FunctionSemantics{true, ArgDomain::Positive};
-    r["tan"]  = FunctionSemantics{true, ArgDomain::CosNonZero};
+    r[std::string(fl::name_of(fl::Kind::Sqrt))] = FunctionSemantics{true, ArgDomain::NonNegative};
+    r[std::string(fl::name_of(fl::Kind::Log))]  = FunctionSemantics{true, ArgDomain::Positive};
+    r[std::string(fl::name_of(fl::Kind::Tan))]  = FunctionSemantics{true, ArgDomain::CosNonZero};
     // Interval domains not expressible with the current guard set:
     // characterizing them is deferred (spec §5), and deferring means
     // unresolved — never silently total.
-    r["asin"] = FunctionSemantics{true, ArgDomain::Any, true};
-    r["acos"] = FunctionSemantics{true, ArgDomain::Any, true};
+    r[std::string(fl::name_of(fl::Kind::Asin))] = FunctionSemantics{true, ArgDomain::Any, true};
+    r[std::string(fl::name_of(fl::Kind::Acos))] = FunctionSemantics{true, ArgDomain::Any, true};
     return r;
 }
 

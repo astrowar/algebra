@@ -11,8 +11,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::solve {
+namespace fl = algebra::funclib;
+
 
 auto all_numeric(const std::vector<UExpr>& coeffs) -> bool {
     for (const auto& c : coeffs)
@@ -50,7 +53,7 @@ auto solve_quadratic(UExpr a, UExpr b,
     auto disc = Expr::sub(std::move(b_sq), std::move(four_ac));
     std::vector<UExpr> sqrt_args;
     sqrt_args.push_back(std::move(disc));
-    auto sqrt_disc = Expr::apply("sqrt", std::move(sqrt_args));
+    auto sqrt_disc = Expr::apply(fl::name_of(fl::Kind::Sqrt), std::move(sqrt_args));
 
     auto neg_b = Expr::neg(b->clone());
     auto sqrt_disc_clone = sqrt_disc->clone();
