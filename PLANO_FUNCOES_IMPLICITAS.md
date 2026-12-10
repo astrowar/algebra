@@ -100,7 +100,10 @@ em vez de fabricar, e "paridade é conhecimento, licença vem da regra".
 
 ## Status
 
-- [ ] Batch A — registro de axiomas (AST + condition, ligado a FunctionDefinition)
+- [x] Batch A — registro de axiomas (AST + condition): `rules/axioms.hpp` + bundle
+      `declare_axioms` + `find_axiom_conflicts` via o motor de igualdade existente;
+      testes AXM-01…07 (commit 8b71caf). Re-verificação sob ASan pendente — a run
+      em background foi compilada antes da migração final de literais (c3056a9).
 - [ ] Batch B — avaliação literal por recorrência (6a) com budget
 - [ ] Batch C — axiomas no EqualityContext (provedoras Equal/Unknown)
 - [ ] Batch D — membership ℕ/ℤ na condition language

@@ -22,6 +22,10 @@ casa: cada item com critério de aceitação verificável; fechado só com evid�
       recorrência em nó (f(x)=x·f(x−1) ⊢ f(0)=0) é Batch C/D. Cap
       `kMaxAxiomCompare`=64 com `complete=false` honesto. Evidência: AXM-04/05/06/07.
 
+**Batch A concluído (commit 8b71caf):** registry declarativo + veto de shadowing +
+relatório de conflito mesmo-LHS; AXM-01…07 verdes. Pendência de verificação: rerun
+sob ASan com a árvore atual (a run em background precede c3056a9).
+
 ## Batch B — Avaliação literal por recorrência (recorte 6a)
 
 - [ ] Avaliador dirigido por nó: `f(k)` para k Int ≥ 0 desdobra via axioma funcional
