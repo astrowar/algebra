@@ -30,6 +30,7 @@ auto to_string(TraceStepKind k) -> std::string_view {
         case TraceStepKind::RationalExtract:      return "rational_extract";
         case TraceStepKind::CrossMultiply:        return "cross_multiply";
         case TraceStepKind::ElementaryRewrite:    return "elementary_rewrite";
+        case TraceStepKind::AxiomPremiss:         return "axiom_premiss";
         case TraceStepKind::NormalizationResult:  return "normalization_result";
         case TraceStepKind::ValueWitness:         return "value_witness";
         case TraceStepKind::ResourceStop:         return "resource_stop";

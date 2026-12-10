@@ -64,6 +64,15 @@ struct FunctionAxioms {
 // built-in knowledge; a shadowing axiom would fork it).
 [[nodiscard]] auto axiom_name_vetoed(const std::string& name) -> bool;
 
+// Deep clone helpers (Expr/Condition are move-only): value semantics for
+// consumers that must COPY bundles — e.g. EqualityContext carries axioms while
+// staying a value type. nullopt only on null parts (validated input never hits
+// it); the failure degrades to "dropped premiss", which weakens provability,
+// never soundness.
+[[nodiscard]] auto clone_axiom(const Axiom& a) -> std::optional<Axiom>;
+[[nodiscard]] auto clone_axiom_bundle(const FunctionAxioms& fa)
+    -> std::optional<FunctionAxioms>;
+
 // Builds the bundle. Refused (nullopt) on: an empty/vetoed name, an empty set,
 // or any null axiom inside. The set order is preserved for report stability.
 [[nodiscard]] auto declare_axioms(const std::string& name, std::vector<Axiom> axs)

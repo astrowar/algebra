@@ -8,6 +8,7 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/rational/rational_form.hpp>
+#include <algebra/rules/axioms.hpp>
 
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +47,42 @@ struct EqualityContext {
     std::map<std::string, std::vector<Constraint>> symbols;
     FunctionRegistry functions = default_function_registry();  // builtin functions (Phase 5)
     std::vector<DomainGuard> assumptions;             // rich universe predicates (e.g. x != 1)
+
+    // Batch C of TODO_FUNCOES_NAO_INTERPRETADAS: per-function axiom bundles the
+    // engine may use as PREMISSSES. The pipeline folds literal calls f(knot)
+    // through them before the tiers run (trace records the fired ids); symbolic
+    // calls stay untouched — an honest Unknown downstream is the correct answer
+    // there. Empty by default: zero behaviour change for every existing caller.
+    std::vector<FunctionAxioms> axioms;
+
+    // Axiom bundles are move-only data (UExpr trees), but the context stays a
+    // VALUE type like every existing caller assumes: copies deep-clone the
+    // bundles. Refused clones (impossible from validated input) degrade to an
+    // empty bundle rather than throwing — the house has no exceptions, and a
+    // dropped premiss only weakens provability, never soundness.
+    EqualityContext() = default;
+    EqualityContext(const EqualityContext& o)
+        : arithmetic{o.arithmetic}, base_domain{o.base_domain}, symbols{o.symbols},
+          functions{o.functions}, assumptions{o.assumptions}, shifted{o.shifted} {
+        for (const auto& fa : o.axioms)
+            if (auto c = clone_axiom_bundle(fa))
+                axioms.push_back(std::move(*c));
+    }
+    EqualityContext& operator=(const EqualityContext& o) {
+        if (this != &o) {
+            arithmetic  = o.arithmetic;
+            base_domain = o.base_domain;
+            symbols     = o.symbols;
+            functions   = o.functions;
+            assumptions = o.assumptions;
+            shifted     = o.shifted;
+            axioms.clear();
+            for (const auto& fa : o.axioms)
+                if (auto c = clone_axiom_bundle(fa))
+                    axioms.push_back(std::move(*c));
+        }
+        return *this;
+    }
 
     // Linear bound facts not captured by symbols(): a sign constraint on
     // (variable + offset) — x >= -1 stores {+1, NonNegative} so that
@@ -222,6 +259,8 @@ enum class TraceStepKind {
     RationalExtract,     // (num, den) extraction (one side)
     CrossMultiply,       // delta = P1·Q2 − P2·Q1
     ElementaryRewrite,   // one context rule fired (name + side condition)
+    AxiomPremiss,        // literal recurrence folded via declared axioms (Batch C;
+                         // the note names the fired ids and the folded call)
     NormalizationResult, // fixed point reached / budget-stopped
     ValueWitness,        // verified value witness (decisive)
     ResourceStop,        // a limit blocked progress

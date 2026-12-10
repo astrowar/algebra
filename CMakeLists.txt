@@ -189,6 +189,7 @@ add_library(algebra STATIC
     src/equality/equality_rational_tier.cpp
     src/equality/equality_types_1.cpp
     src/equality/equality_types_2.cpp
+    src/equality/equality_axiom_premiss.cpp
     src/expr/expr_cons.cpp
     src/expr/expr_core.cpp
     src/expr/expr_eval_1.cpp
@@ -407,6 +408,7 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_axiom_eval_tests.cpp
     tests/expression_axiom_edge_tests.cpp
     tests/expression_match_status_tests.cpp
+    tests/expression_axiom_eq_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp

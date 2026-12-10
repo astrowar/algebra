@@ -19,6 +19,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace algebra {
 namespace detail {
@@ -48,6 +49,7 @@ struct EvalCtx {
     const FunctionAxioms* fa = nullptr;
     AxiomEvalBudget       budget;
     int                   fires = 0;
+    std::vector<std::string> fired_ids;   // provenance of every firing so far
 };
 
 // One unfolding step on an f-call node (defined in axiom_eval_literal.cpp).

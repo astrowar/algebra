@@ -55,6 +55,29 @@ auto axiom_name_vetoed(const std::string& name) -> bool {
     return funclib::known(name);
 }
 
+auto clone_axiom(const Axiom& a) -> std::optional<Axiom> {
+    if (!a.lhs || !a.rhs || !a.domain)
+        return std::nullopt;
+    Axiom c;
+    c.id     = a.id;
+    c.lhs    = a.lhs->clone();
+    c.rhs    = a.rhs->clone();
+    c.domain = a.domain->clone();
+    return c;
+}
+
+auto clone_axiom_bundle(const FunctionAxioms& fa) -> std::optional<FunctionAxioms> {
+    FunctionAxioms out;
+    out.name = fa.name;
+    for (const auto& a : fa.axioms) {
+        auto c = clone_axiom(a);
+        if (!c)
+            return std::nullopt;
+        out.axioms.push_back(std::move(*c));
+    }
+    return out;
+}
+
 auto declare_axioms(const std::string& name, std::vector<Axiom> axs)
     -> std::optional<FunctionAxioms> {
     if (name.empty() || axiom_name_vetoed(name) || axs.empty())

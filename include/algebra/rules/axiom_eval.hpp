@@ -36,6 +36,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace algebra {
 
@@ -67,6 +68,9 @@ struct AxiomEvalResult {
     UExpr           value;        // owned number leaf, only when status == Value
     std::string     reason;       // honest report for every non-Value outcome
     int             fires    = 0; // budget consumed (reported, not assumed free)
+    // Ids of the axioms that fired during this evaluation (provenance for
+    // consumers like the equality engine's premiss trace — Batch C).
+    std::vector<std::string> used;
 };
 
 // Evaluates f(k): the argument must be a LITERAL Int ≥ 0 (the 6a recorte — plan

@@ -81,6 +81,45 @@ auto check_equality(const Expr& a, const Expr& b,
     }
     rec.record(TraceStepKind::ContextValidation, "context consistent", false);
 
+    // 1b. Axiom premisses (Batch C of TODO_FUNCOES_NAO_INTERPRETADAS): literal
+    //     f(knot) calls fold through the context's declared bundles BEFORE any
+    //     tier runs; the fired ids ride in the trace. The recursive pass uses a
+    //     bundle-free copy of the context (premisses consumed — no re-entry
+    //     loop), and its verdict/trace are returned with our events merged.
+    //     Nothing applicable? Trees fall through untouched: symbolic calls keep
+    //     answering an honest Unknown downstream.
+    if (!context.axioms.empty()) {
+        auto prem = detail::equality::apply_axiom_premisses(a, b, context);
+        if (prem.changed) {
+            // The premiss-free re-entry context: every copyable field carried
+            // over, axioms deliberately NOT (premisses consumed — no loop). A
+            // plain copy is impossible anyway: FunctionAxioms is move-only.
+            EqualityContext bare;
+            bare.arithmetic   = context.arithmetic;
+            bare.base_domain  = context.base_domain;
+            bare.symbols      = context.symbols;
+            bare.functions    = context.functions;
+            bare.assumptions  = context.assumptions;
+            bare.shifted      = context.shifted;
+            auto inner = check_equality(*prem.left, *prem.right, bare, options);
+            int next_id = 1;
+            for (const auto& ev : inner.trace.events)
+                next_id = std::max(next_id, ev.step_id + 1);
+            TraceEvent ax_ev;
+            ax_ev.step_id  = next_id;
+            ax_ev.kind     = TraceStepKind::AxiomPremiss;
+            ax_ev.note     = "literal recurrence folded via declared axioms: "
+                           + prem.note;
+            ax_ev.decisive = true;
+            inner.trace.events.push_back(std::move(ax_ev));
+            const std::string provenance = "; axiom premisses: " + prem.note;
+            if (!inner.explanation.summary.empty())
+                inner.explanation.summary += provenance;
+            inner.diagnostic += provenance;
+            return inner;
+        }
+    }
+
     // 2. Domain analysis (original-domain guards of both sides) — before the
     //    fast paths so every decision can report them (Phase 6B).
     const auto da = detail::domain::analyze_domain(a, context.functions);

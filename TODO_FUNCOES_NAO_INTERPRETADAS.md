@@ -75,19 +75,29 @@ Pendência registrada: integração no check_equality (Batch C).
 
 ## Batch C — Axiomas no motor de igualdade
 
-- [ ] `EqualityContext.functions` (ou campo irmão) carrega o `AxiomSet` por função; o
-      tier estrutural/racional usa axiomas como premissas com registro no trace
-      (`TraceStepKind` ganha categoria? — decidir lendo proof_recorder.hpp antes).
-      Aceite: `check_equality(f(10), 0, ctx)==Equal` com certificado referenciando A1/A2.
-- [ ] DISPROVED path: `check_equality(f(2), 1, ctx)==NotEqual` via refutação direta pelo
-      nó+axioma (witness trivial). Aceite: teste dedicado.
-- [ ]UNKNOWN garantido onde o blueprint exige: `f(x)=γ(x+1)` → Unknown (DESIGN §5.2);
-      aditividade ⊬ linearidade sem continuidade (§5.3). Aceite: testes pinna Unknown
-      com motivo, nunca Equal silencioso.
+- [x] `EqualityContext.axioms` carrega o `AxiomSet` por função (valor-copiável:
+      clone profundo via `clone_axiom_bundle`; o contexto permanece um tipo de
+      valor para todos os callers existentes). O passo 1b do pipeline dobra
+      chamadas LITERAIS f(knot) antes dos tiers, com eventos
+      `TraceStepKind::AxiomPremiss` nomeando os ids disparados + nota de
+      proveniência no summary/diagnostic. Aceite:
+      `check_equality(f(10), 0, ctx)==Equal` com certificado referenciando A1/A2.
+      Evidência: AXM-C01/C02 verdes (`expression_axiom_eq_tests.cpp`).
+- [x] DISPROVED path: `check_equality(f(2), 1, ctx)==NotEqual` via refutação
+      direta pelo nó+axioma (o valor dobrado chega à maquinaria de witness
+      verificado como qualquer constante). Evidência: AXM-C02.
+- [~] UNKNOWN garantido onde o blueprint exige: simbólico permanece Unknown
+      (AXM-C03 pinna `f(x)` vs `x*f(x−1)` — DESIGN §5.2, nada reescreve).
+      Falta a linha da aditividade (§5.3): exige os mecânicos de família
+      (lhs não-unário f(x+y)), registrados em Future Work.
 - [ ] Suite de aceitação do blueprint migrada para `tests/expression_axiom_tests.cpp`
       (IDs AXM-xx): as ~19 linhas da tabela §8 do blueprint externo, cada uma com o
       veredito mapeado (PROVED→Equal etc.) ou marcada como Batch D/futuro quando o
       domínio pedir ℕ/ℤ completo.
+
+**Batch C núcleo concluído:** canal de premissas literal + Equal/NotEqual/Unknown
+honestos + regressão zero sem bundle (AXM-C01…04). Pendências: migração da tabela
+§8 e os mecânicos de família (aditividade/periodicidade) para o lado simbólico.
 
 ## Batch D — Domínios de quantificador ℕ/ℤ na condition language
 

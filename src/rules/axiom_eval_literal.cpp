@@ -91,6 +91,7 @@ auto eval_call(EvalCtx& ctx, const Expr& call, int depth) -> AxiomEvalResult {
             continue;
         }
         ++ctx.fires;
+        ctx.fired_ids.push_back(a.id);
         candidate = Replacement(a.rhs->clone(), metas, pat).instantiate(m);
         break;
     }
@@ -143,6 +144,7 @@ auto eval_recurrence(const FunctionAxioms& fa, const Expr& arg,
     auto call = app1(fa.name, arg.clone());
     auto res  = eval_call(ctx, *call, 0);
     res.fires = ctx.fires;
+    res.used  = ctx.fired_ids;   // provenance for premiss consumers (Batch C)
     return res;
 }
 

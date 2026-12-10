@@ -26,6 +26,20 @@
 namespace algebra::detail::equality {
 // ── 4. Context helpers ────────────────────────────────────────────────────────
 
+// Batch C axiom premisses: fold every LITERAL f(knot) call of both sides
+// through the context's declared bundles (rules/axiom_eval.hpp). Trees that do
+// not change are returned unchanged and `changed` stays false — symbolic calls
+// never rewrite, so the pipeline answers them honestly downstream.
+struct AxiomPremissResult {
+    UExpr left;
+    UExpr right;
+    bool        changed = false;
+    std::string note;        // provenance: which calls folded via which ids
+};
+[[nodiscard]] auto apply_axiom_premisses(const Expr& a, const Expr& b,
+                                         const EqualityContext& ctx)
+    -> AxiomPremissResult;
+
 // Total node depth (leaf = 1). The preflight recursion gate (RB-20): every
 // recursive pass in the pipeline is O(depth), so refusing an over-deep tree
 // up front bounds the work — it is a resource stop, not a mathematical claim.
