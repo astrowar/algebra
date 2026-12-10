@@ -71,6 +71,7 @@ auto run_axiom_equality() -> void;
 auto run_axiom_blueprint() -> void;
 auto run_match_pm() -> void;
 auto run_match_guard() -> void;
+auto run_print_depth() -> void;
 auto run_axiom_eval() -> void;
 auto run_axiom_edge() -> void;
 auto run_product_pairs() -> void;
@@ -155,6 +156,7 @@ int main() {
     run_axiom_blueprint(); // blueprint acceptance table migrated (Batch C close)
     run_match_pm();      // PM tables S7/S8/S10 (M2 of the matching plan)
     run_match_guard();    // guarded AC matching (M3 of the matching plan)
+    run_print_depth();     // iterative printer depth contract (PRN)
     run_product_pairs(); // structural product-pair decomposition (core)
     run_radical_forms(); // sqrtdenest / radsimp equivalents (core)
     return test::suite_summary("expression suite");

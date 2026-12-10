@@ -117,7 +117,14 @@ parser.
 - [x] Destrutor de `Expr` não recursivo; `clone()`/`free_variables()`/`depth()` iterativos.
 - [x] Guarda de profundidade nas transformações: `Expr::too_deep()` (`kMaxTransformDepth` 4096) é checada na entrada de `simplify`, `expand`, `canonicalize`, `together`, `cancel_checked`, `full_simplify`, `factor`, `collect`, `horner_form`, `replace`, `coefficient` e `derivative`. Uma árvore funda demais volta **intacta** (ou é reportada) em vez de derrubar o processo. Evidência: a cadeia de 20 000 `(x+1)+` dava `stack-overflow` em `src/simplify/simplify.cpp:74`; agora recusa.
 - [ ] Converter as transformações mais quentes (`simplify`, `canonicalize`, `expand`, `derivative`) para forma iterativa com pilha explícita — a recusa protege o processo, mas **profundidade acima de 4096 continua não suportada**, só tratada como entrada recusada. Item "Iterative (non-recursive) transforms for deep trees" do roadmap do `README.md`.
-- [ ] **Printer iterativo**: `print_into_impl` é recursivo e tem fronteira própria sob sanitize (~150–200 níveis com ASan+UBSan+Debug, medida 2026-12) — bem abaixo do teto de transformações. Imprimir cadeia de 200 níveis estoura antes do subject matter. Mesma classe do item acima.
+- [x] **Printer iterativo**: `print_into_impl` era recursivo com fronteira própria
+      sob sanitize (~150–200 níveis com ASan+UBSan+Debug, medida 2026-12) — bem
+      abaixo do teto de transformações. **Feito (2026-12)**: walk por pilha de
+      tarefas explícita (`src/expr/expr_print_walk.cpp`); profundidade custa heap,
+      não quadros de pilha. Evidência: PRN-01…03 (cadeia de 100 000 níveis imprime;
+      quirks de precedência round-trip em profundidade; `short_print` inalterado)
+      + toda a frota `expect_print` verde byte-a-byte — saída idêntica.
+      O item irmão (transformações quentes iterativas) continua aberto.
 - [x] **(2026-12) Guard de detecção de sanitizer era dead code no clang**: `__SANITIZE_ADDRESS__` não é definido pelo clang (usa `__has_feature(address_sanitizer)`), então `kMaxTransformDepth` sanitário (1500) nunca valeu e o teto ficava 4096 — a cadeia `ceiling/4` de DEF-06 estourava sob ASan. Guard corrigido (`__has_feature` + macros) e teto re-medido: **250 sob sanitize** (fronteira ~325 após o `NumValue` complexo 48→112 B inflar os quadros; binário de busca, macOS), 4096 re-verificado sem sanitize até 8192.
 - [x] **(2026-12) `parse_boolean` não checava `guard.over`**: o probe `(` do parser de condições recursionava além do teto (3 quadros/nível) e estourava sob ASan antes do contador alcançar `max_depth` (ROB-04 condition ceiling). Bail imediato adicionado, igual `expr()`/`unary()`.
 - [x] **(2026-12) `isqrt` de negativo era UB**: `sqrt(double(negativo))` = NaN e cast NaN→int64 é UB (UBSan apanhou via discriminante negativo no solver quadrático). Recusa honesta (`nullopt`) na função.

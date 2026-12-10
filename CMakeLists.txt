@@ -195,6 +195,7 @@ add_library(algebra STATIC
     src/expr/expr_eval_1.cpp
     src/expr/expr_eval_2.cpp
     src/expr/expr_print.cpp
+    src/expr/expr_print_walk.cpp
     src/expr/expr_shape.cpp
     ${ALGEBRA_INTEGRATION_SRCS}
     ${ALGEBRA_INTEGRATION_ENGINE_SRCS}
@@ -412,6 +413,7 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_axiom_blueprint_tests.cpp
     tests/expression_match_pm_tests.cpp
     tests/expression_match_guard_tests.cpp
+    tests/expression_print_depth_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp
