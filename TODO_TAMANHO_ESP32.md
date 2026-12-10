@@ -148,3 +148,45 @@ fora, seções de teste fora):
 4. Toolchain do consumidor: `--gc-sections`+LTO já vêm no esp-idf default; LTO
    medido historically tira mais ~4% sobre o `-Os` (§3 item 2) — permanece
    decisão do link final, não da biblioteca.
+
+## Estudo obj × linhas (2026-12-10) — o que explica os 1,3 MB
+
+Método: `.text` por objeto (`size`, build EMBEDDED) cruzado com LOC dos
+fontes correspondentes (`wc -l src/<arquivo>.cpp`). Biblioteca: 141 objetos,
+1.298 KB .text; fontes do lib ≈ 20K LOC compiladas nesse build → densidade
+média **~66 B/linha**.
+
+### Densidade por módulo (B/linha, ordenada)
+
+rules 95 · derivative 82 · funclib 78 · simplify 76 · trig 74 · equality 74 ·
+integration_engine 67 · eliminate 67 · systems 65 · manipulation 63 ·
+elementary 63 · solve 62 · expr 57 · rewrite 58 · domain 54 · canonicalize 54 ·
+proof 51 · polynomial 48 · numeric 56 · matching 47.
+
+### Extremos por ARQUIVO (top text)
+
+| Arquivo | text | LOC | B/linha | caráter |
+|---|---:|---:|---:|---|
+| equality/equality_poly_tier | 18,0K | 160 | **116** | kernel aritmética exata (coef maps checados) |
+| solve/solve_solvers_1 | 19,5K | 178 | **112** | Cardano/Ferrari: temporários NumValue/Rational checados |
+| elementary/elementary_tier | 20,7K | 213 | **100** | despacho + regras elementares |
+| equality/equality_rational_tier | 18,9K | 213 | 91 | cross-product exato |
+| elementary/elementary_rules_1 | 27,9K | 318 | 90 | contexto-regras |
+| manipulation/factor | 30,4K | 448 | 69 | fatoração |
+| matching/matching_ac | 20,4K | 495 | **42** | sacos/trail (densa em lógica, rala em aritmética) |
+
+### Conclusão (honesta)
+
+1. **Não há bloat escondido**: densidade uniforme 42–116 B/linha, média ~66 —
+   o tamanho escala com LARGURA DE FUNCIONALIDADES × o custo da aritmética
+   exata, não com código gerado/inchado. O `-Os` já faz sua parte
+   (arquivo normal 3,83 MB → EMBEDDED 1,30 MB, −66%).
+2. **Os outliers (~90–116 B/linha) são todos kernels de aritmética verificada**
+   (equality tiers, solvers, elementary): cada linha de operação NumValue/Rational
+   vira vários instrutos — promoção de kinds, checagens de overflow, guards.
+   É o PREÇO DO CONTRATO DE HONESTIDADE (sem UB, sem wrap silencioso). Reduzir
+   bytes aí significa negociar somsoundness — registro como NÃO-AÇÃO no espírito
+   do §4: só mexe se a bancada do alvo reclamar com profiling.
+3. **As alavancas continuam estruturais**: opções de módulo (eliminate 55K,
+   systems 61K, engine 150K — registrados acima) e gc-sections+LTO do toolchain
+   do consumidor. Micro-otimização por arquivo não muda a ordem de grandeza.
