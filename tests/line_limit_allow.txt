@@ -14,7 +14,6 @@ src/equality/equality_check_1.cpp
 src/equality/equality_rational_tier.cpp
 src/expr/expr_eval_2.cpp
 src/funclib/funclib.cpp
-src/integration_engine/engine.cpp
 src/manipulation/apart_1.cpp
 src/manipulation/factor.cpp
 src/manipulation/product_pairs.cpp

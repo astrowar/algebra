@@ -133,7 +133,22 @@ endif()
 #engine.Its own leaf module and gate — independent of the legacy integration
 #sources above(it only needs the core derivative / matching / expand modules).
 set(ALGEBRA_INTEGRATION_ENGINE_SRCS
-    src/integration_engine/engine.cpp
+    src/integration_engine/engine_core.cpp
+    src/integration_engine/engine_small.cpp
+    src/integration_engine/engine_match.cpp
+    src/integration_engine/engine_rules_basic.cpp
+    src/integration_engine/engine_affine.cpp
+    src/integration_engine/engine_trig_inverse.cpp
+    src/integration_engine/engine_trig_power.cpp
+    src/integration_engine/engine_parts_usub.cpp
+    src/integration_engine/engine_usub_quotients.cpp
+    src/integration_engine/engine_formulas_202.cpp
+    src/integration_engine/engine_lincoef.cpp
+    src/integration_engine/engine_poly_sqrt.cpp
+    src/integration_engine/engine_quotient_coeff.cpp
+    src/integration_engine/engine_kernels_a.cpp
+    src/integration_engine/engine_kernels_b.cpp
+    src/integration_engine/engine_kernels_c.cpp
 )
 if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     set(ALGEBRA_INTEGRATION_ENGINE_SRCS "")
