@@ -7,12 +7,15 @@
 
 #include <algebra/manipulation/radical_forms.hpp>
 
+#include <algebra/funclib/funclib.hpp>
+
 #include <algebra/expr/expr_eval.hpp>  // detail::expr::isqrt
 #include <algebra/numeric/num_value.hpp>
 
 #include <utility>
 
 namespace algebra {
+namespace fl = algebra::funclib;
 namespace {
 
 using E = Expr;
@@ -53,7 +56,7 @@ auto surd_term(const Expr& t) -> std::optional<Split> {
     const Expr* radicand = nullptr;
     const Expr* coeff    = nullptr;
     const auto is_surd = [](const Expr& u) {
-        return u.op == E::Op::Apply && u.name() == "sqrt" && u.args().size() == 1;
+        return u.op == E::Op::Apply && fl::kind_of(u.name()) == fl::Kind::Sqrt && u.args().size() == 1;
     };
     if (is_surd(t)) {
         radicand = t.args()[0].get();
@@ -136,14 +139,15 @@ auto mk_root(Rational r) -> UExpr {
     if (auto s = rat_sqrt(r)) return E::number_rational(*s);
     std::vector<UExpr> a;
     a.push_back(E::number_rational(r));
-    return E::apply("sqrt", std::move(a));
+    return E::apply(fl::name_of(fl::Kind::Sqrt), std::move(a));
 }
 
 } // namespace
 
 auto denest_sqrt(const Expr& e) -> lazy::generator<UExpr> {
     if (e.too_deep()) co_return;                                 // house depth contract
-    if (e.op != E::Op::Apply || e.name() != "sqrt" || e.args().size() != 1) co_return;
+    if (e.op != E::Op::Apply || fl::kind_of(e.name()) != fl::Kind::Sqrt || e.args().size() != 1)
+        co_return;
     auto sp = split_const_plus_surd(*e.args()[0]);
     if (!sp || sp->c == Rational{0}) co_return;
     // sqrt(a ± sqrt(B)) = sqrt(p) ± sqrt(q)  iff  p+q = a, 4pq = B  have
@@ -185,7 +189,7 @@ auto rationalize_denominator(const Expr& e, std::string* err) -> UExpr {
     const auto& m       = *e.lhs;
     std::vector<UExpr> rad_args;
     rad_args.push_back(E::number_rational(sp->n));
-    auto sqrt_n = E::apply("sqrt", std::move(rad_args));
+    auto sqrt_n = E::apply(fl::name_of(fl::Kind::Sqrt), std::move(rad_args));
 
     if (sp->a == Rational{0}) {
         // Pure surd denominator c·sqrt(n): multiply through by sqrt(n) itself.

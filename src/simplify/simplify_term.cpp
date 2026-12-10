@@ -14,8 +14,11 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::simplify {
+namespace fl = algebra::funclib;
+
 
 auto sqrt_fold(const NumValue& v) -> std::optional<NumValue> {
     if (v.is_real()) {
@@ -60,7 +63,7 @@ auto sqrt_extract(const NumValue& v) -> std::optional<UExpr> {
         if (c == 1) return std::nullopt;
         std::vector<UExpr> a;
         a.push_back(E::number(NV{r}));
-        return E::div(E::mul(E::number(NV{c}), E::apply("sqrt", std::move(a))),
+        return E::div(E::mul(E::number(NV{c}), E::apply(fl::name_of(fl::Kind::Sqrt), std::move(a))),
                        E::number(NV{d}));
     }
     if (v.is_real()) return std::nullopt;  // already folded numerically
@@ -70,7 +73,7 @@ auto sqrt_extract(const NumValue& v) -> std::optional<UExpr> {
     if (c == 1) return std::nullopt;
     std::vector<UExpr> a;
     a.push_back(E::number(NV{r}));
-    return E::mul(E::number(NV{c}), E::apply("sqrt", std::move(a)));
+    return E::mul(E::number(NV{c}), E::apply(fl::name_of(fl::Kind::Sqrt), std::move(a)));
 }
 
 std::int64_t degree_of(const Expr& t) {

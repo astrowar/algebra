@@ -16,9 +16,12 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 
 namespace algebra::detail::elementary::simplify {
+namespace fl = algebra::funclib;
+
 using E = Expr;
 auto transform_pass(UExpr& n,
                     std::vector<DomainGuard>& out_restrictions,
@@ -63,10 +66,10 @@ auto transform_pass(UExpr& n,
                 if (f[i]->op == E::Op::Number && f[i]->num() == NumValue{std::int64_t{2}} && two_idx == f.size()) {
                     two_idx = i;
                 } else if (f[i]->op == E::Op::Apply && f[i]->args().size() == 1) {
-                    if (f[i]->name() == "sin" && sin_idx == f.size()) {
+                    if (fl::kind_of(f[i]->name()) == fl::Kind::Sin && sin_idx == f.size()) {
                         sin_idx = i;
                         u = f[i]->args()[0].get();
-                    } else if (f[i]->name() == "cos" && cos_idx == f.size()) {
+                    } else if (fl::kind_of(f[i]->name()) == fl::Kind::Cos && cos_idx == f.size()) {
                         cos_idx = i;
                         v = f[i]->args()[0].get();
                     }
@@ -74,7 +77,7 @@ auto transform_pass(UExpr& n,
             }
             if (two_idx < f.size() && sin_idx < f.size() && cos_idx < f.size() && u && v && args_match(*u, *v)) {
                 auto double_arg = E::mul(E::number(NumValue{std::int64_t{2}}), u->clone());
-                auto sin_2u = E::apply("sin", one(algebra::canonicalize(std::move(double_arg))));
+                auto sin_2u = E::apply(fl::name_of(fl::Kind::Sin), one(algebra::canonicalize(std::move(double_arg))));
                 f[two_idx] = std::move(sin_2u);
                 f[sin_idx] = nullptr;
                 f[cos_idx] = nullptr;
@@ -91,24 +94,24 @@ auto transform_pass(UExpr& n,
     if (n->op == E::Op::Div && n->lhs && n->rhs) {
         // 2.1 tan(u) / (1 + tan(u)^2) -> sin(2u)
         if (auto u = match_tan_double_angle(*n->lhs, *n->rhs)) {
-            auto cos_u = E::apply("cos", one(u->clone()));
+            auto cos_u = E::apply(fl::name_of(fl::Kind::Cos), one(u->clone()));
             bool ok = (opts.domain_mode == SimplifyDomainMode::OnOriginalDomain) ||
                       detail::elementary::is_provably_nonzero(*cos_u, ctx);
             if (ok) {
                 out_restrictions.push_back(DomainGuard{GuardKind::NonZero, cos_u->clone()});
                 auto double_arg = E::mul(E::number(NumValue{std::int64_t{2}}), u->clone());
-                n = E::apply("sin", one(algebra::canonicalize(std::move(double_arg))));
+                n = E::apply(fl::name_of(fl::Kind::Sin), one(algebra::canonicalize(std::move(double_arg))));
                 return true;
             }
         }
 
         // 2.2 tan(u) / sin(u) -> 1 / cos(u) (SE-12)
-        if (const E* tan_u = detail::expr::as_apply(*n->lhs, "tan");
-            tan_u && detail::expr::as_apply(*n->rhs, "sin")
+        if (const E* tan_u = detail::expr::as_apply(*n->lhs, fl::name_of(fl::Kind::Tan));
+            tan_u && detail::expr::as_apply(*n->rhs, fl::name_of(fl::Kind::Sin))
             && args_match(*tan_u, *n->rhs->args()[0])) {
             const auto& arg = *tan_u;
-            auto cos_u = E::apply("cos", one(arg.clone()));
-            auto sin_u = E::apply("sin", one(arg.clone()));
+            auto cos_u = E::apply(fl::name_of(fl::Kind::Cos), one(arg.clone()));
+            auto sin_u = E::apply(fl::name_of(fl::Kind::Sin), one(arg.clone()));
             bool ok = (opts.domain_mode == SimplifyDomainMode::OnOriginalDomain) ||
                       (detail::elementary::is_provably_nonzero(*cos_u, ctx)
                        && detail::elementary::is_provably_nonzero(*sin_u, ctx));
@@ -139,7 +142,7 @@ auto transform_pass(UExpr& n,
         const auto& arg = *n->args()[0];
 
         // sqrt(x^2) -> abs(x) (SD-15)
-        if (n->name() == "sqrt" && arg.op == E::Op::Pow && arg.rhs
+        if (fl::kind_of(n->name()) == fl::Kind::Sqrt && arg.op == E::Op::Pow && arg.rhs
             && arg.rhs->op == E::Op::Number && arg.rhs->num() == NumValue{std::int64_t{2}}) {
             n = E::apply("abs", one(arg.lhs->clone()));
             return true;
@@ -160,21 +163,21 @@ auto transform_pass(UExpr& n,
         }
 
         // log(a / b) -> log(a) - log(b) if a > 0 && b > 0 (SD-11, SD-12)
-        if (n->name() == "log" && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
+        if (fl::kind_of(n->name()) == fl::Kind::Log && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
             if (detail::elementary::is_provably_positive(*arg.lhs, ctx)
                 && detail::elementary::is_provably_positive(*arg.rhs, ctx)) {
-                n = E::sub(E::apply("log", one(arg.lhs->clone())),
-                           E::apply("log", one(arg.rhs->clone())));
+                n = E::sub(E::apply(fl::name_of(fl::Kind::Log), one(arg.lhs->clone())),
+                           E::apply(fl::name_of(fl::Kind::Log), one(arg.rhs->clone())));
                 return true;
             }
         }
 
         // sqrt(a / b) -> sqrt(a) / sqrt(b) if a >= 0 && b > 0 (SD-13, SD-14)
-        if (n->name() == "sqrt" && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
+        if (fl::kind_of(n->name()) == fl::Kind::Sqrt && arg.op == E::Op::Div && arg.lhs && arg.rhs) {
             if (detail::elementary::is_provably_nonnegative(*arg.lhs, ctx)
                 && detail::elementary::is_provably_positive(*arg.rhs, ctx)) {
-                n = E::div(E::apply("sqrt", one(arg.lhs->clone())),
-                           E::apply("sqrt", one(arg.rhs->clone())));
+                n = E::div(E::apply(fl::name_of(fl::Kind::Sqrt), one(arg.lhs->clone())),
+                           E::apply(fl::name_of(fl::Kind::Sqrt), one(arg.rhs->clone())));
                 return true;
             }
         }

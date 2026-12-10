@@ -10,8 +10,11 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::elementary {
+namespace fl = algebra::funclib;
+
 
 void flatten_mul(UExpr e, std::vector<UExpr>& out) {
     if (!e) return;
@@ -115,7 +118,7 @@ struct TrigPow {
     std::int64_t exp = 1;
 };
 
-static auto extract_trig_pow(const Expr& e, const std::string& func) -> std::optional<TrigPow> {
+static auto extract_trig_pow(const Expr& e, std::string_view func) -> std::optional<TrigPow> {
     if (e.op == Expr::Op::Apply && e.name() == func && e.args().size() == 1) {
         return TrigPow{&e, e.args()[0].get(), 1};
     }
@@ -143,18 +146,18 @@ auto simplify_factors(std::vector<UExpr>& factors,
     // Pass 1: tan(u)^n * cos(u)^m → sin(u)^k * ...
     for (size_t i = 0; i < factors.size(); ++i) {
         if (!factors[i]) continue;
-        auto tan_info = extract_trig_pow(*factors[i], "tan");
+        auto tan_info = extract_trig_pow(*factors[i], fl::name_of(fl::Kind::Tan));
         if (!tan_info) continue;
 
         for (size_t j = 0; j < factors.size(); ++j) {
             if (i == j || !factors[j]) continue;
-            auto cos_info = extract_trig_pow(*factors[j], "cos");
+            auto cos_info = extract_trig_pow(*factors[j], fl::name_of(fl::Kind::Cos));
             if (!cos_info) continue;
 
             if (!args_match(*tan_info->arg, *cos_info->arg)) continue;
 
             // In PreserveDomain, we must prove cos(u) != 0
-            auto cos_expr = E::apply("cos", one(tan_info->arg->clone()));
+            auto cos_expr = E::apply(fl::name_of(fl::Kind::Cos), one(tan_info->arg->clone()));
             if (mode == SimplifyDomainMode::PreserveDomain) {
                 if (!is_provably_nonzero(*cos_expr, ctx)) {
                     continue;  // cannot apply
@@ -172,19 +175,19 @@ auto simplify_factors(std::vector<UExpr>& factors,
                                     + " [cos != 0]");
             }
 
-            auto make_pow = [](const std::string& f, UExpr arg, std::int64_t power) -> UExpr {
+            auto make_pow = [](std::string_view f, UExpr arg, std::int64_t power) -> UExpr {
                 auto app = E::apply(f, one(std::move(arg)));
                 if (power == 1) return app;
                 return E::pow(std::move(app), E::number(NumValue{power}));
             };
 
-            auto sin_term = make_pow("sin", tan_info->arg->clone(), k);
+            auto sin_term = make_pow(fl::name_of(fl::Kind::Sin), tan_info->arg->clone(), k);
 
             // Update factor i (tan)
             if (tan_info->exp == k) {
                 factors[i] = std::move(sin_term);
             } else {
-                factors[i] = make_pow("tan", tan_info->arg->clone(), tan_info->exp - k);
+                factors[i] = make_pow(fl::name_of(fl::Kind::Tan), tan_info->arg->clone(), tan_info->exp - k);
                 factors.push_back(std::move(sin_term));
             }
 
@@ -192,7 +195,7 @@ auto simplify_factors(std::vector<UExpr>& factors,
             if (cos_info->exp == k) {
                 factors[j] = nullptr;
             } else {
-                factors[j] = make_pow("cos", cos_info->arg->clone(), cos_info->exp - k);
+                factors[j] = make_pow(fl::name_of(fl::Kind::Cos), cos_info->arg->clone(), cos_info->exp - k);
             }
 
             changed = true;

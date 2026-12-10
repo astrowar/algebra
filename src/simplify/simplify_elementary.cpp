@@ -4,6 +4,8 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify_elementary.hpp>
 
+#include <algebra/funclib/funclib.hpp>
+
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -18,7 +20,9 @@ namespace algebra::detail::simplify {
 std::optional<UExpr> fold_elementary(const Expr& node,
                                      const Expr& arg) {
     using E = Expr;
+    namespace fl = algebra::funclib;
     const std::string& name = node.name();
+    const auto k = fl::kind_of(name);
 
     auto apply1 = [](std::string_view fn, UExpr a) {
         std::vector<UExpr> v;
@@ -27,28 +31,40 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     };
     auto half_pi = [] { return E::div(E::variable("pi"), E::number_int(2)); };
 
-    // Exact values at 0.
+    // Exact values at 0. The zero set is the ODD registry kinds minus the poles
+    // (cot/csc blow up at 0): enumerated explicitly, never derived from parity —
+    // parity is knowledge, licence comes from the rule.
     if (arg.is_zero()) {
-        if (name == "sin" || name == "tan" || name == "sinh" || name == "tanh"
-            || name == "asin" || name == "atan" || name == "asinh" || name == "atanh")
+        switch (k) {
+        case fl::Kind::Sin: case fl::Kind::Tan: case fl::Kind::Sinh: case fl::Kind::Tanh:
+        case fl::Kind::Asin: case fl::Kind::Atan: case fl::Kind::Asinh: case fl::Kind::Atanh:
             return E::number_int(0);
-        if (name == "cos" || name == "cosh" || name == "exp")
+        case fl::Kind::Cos: case fl::Kind::Cosh: case fl::Kind::Exp:
             return E::number_int(1);
-        if (name == "acos") return half_pi();
+        case fl::Kind::Acos: return half_pi();
+        default: break;
+        }
     }
     // Exact values at ±1.
     if (arg.is_one()) {
-        if (name == "log" || name == "acosh") return E::number_int(0);
-        if (name == "acos") return E::number_int(0);
-        if (name == "asin") return half_pi();
+        switch (k) {
+        case fl::Kind::Log: case fl::Kind::Acosh: case fl::Kind::Acos:
+            return E::number_int(0);
+        case fl::Kind::Asin: return half_pi();
+        default: break;
+        }
     }
     if (arg.is_neg_one()) {
-        if (name == "acos") return E::variable("pi");
-        if (name == "asin") return E::neg(half_pi());
+        switch (k) {
+        case fl::Kind::Acos: return E::variable("pi");
+        case fl::Kind::Asin: return E::neg(half_pi());
+        default: break;
+        }
     }
     // log(e) → 1 (e is the reserved constant Variable).
-    if (name == "log" && arg.is_var("e")) return E::number_int(1);
-    // abs / sign / floor / ceil on exact numbers.
+    if (k == fl::Kind::Log && arg.is_var("e")) return E::number_int(1);
+    // abs / sign / floor / ceil on exact numbers. These four are NOT in the
+    // function registry (no Kind row): structural predicates, not CAS functions.
     if (name == "abs" && arg.op == E::Op::Number)
         return E::number(arg.num() < NumValue{std::int64_t{0}} ? -arg.num() : arg.num());
     if (name == "sign" && arg.op == E::Op::Number)
@@ -67,31 +83,36 @@ std::optional<UExpr> fold_elementary(const Expr& node,
         }
     }
     // Exact pi multiples (SF-14): sin(pi/2) → 1, cos(pi) → -1, tan(pi) → 0.
-    if (name == "sin" || name == "cos" || name == "tan") {
-        if (auto k = match_pi_multiple(arg)) {
-            if (name == "sin") {
-                if (auto v = sin_pi_multiple(*k)) return E::number_int(*v);
-            } else if (name == "cos") {
-                if (auto v = cos_pi_multiple(*k)) return E::number_int(*v);
-            } else {
-                if (auto v = tan_pi_multiple(*k)) return E::number_int(*v);
-            }
+    if (k == fl::Kind::Sin || k == fl::Kind::Cos || k == fl::Kind::Tan) {
+        if (auto m = match_pi_multiple(arg)) {
+            std::optional<std::int64_t> v;
+            if (k == fl::Kind::Sin)      v = sin_pi_multiple(*m);
+            else if (k == fl::Kind::Cos) v = cos_pi_multiple(*m);
+            else                         v = tan_pi_multiple(*m);
+            if (v) return E::number_int(*v);
             return std::nullopt;   // k·pi outside the table: keep as-is
         }
     }
     // log/exp inverses (SF-07/08). exp(log u) → u is a value-level rule;
     // the u > 0 restriction is carried by the original tree's domain.
     if (arg.op == E::Op::Apply && arg.args().size() == 1) {
-        if (name == "log" && arg.name() == "exp") return arg.args()[0]->clone();
-        if (name == "exp" && arg.name() == "log") return arg.args()[0]->clone();
+        const auto inner_k = fl::kind_of(arg.name());
+        if (k == fl::Kind::Log && inner_k == fl::Kind::Exp) return arg.args()[0]->clone();
+        if (k == fl::Kind::Exp && inner_k == fl::Kind::Log) return arg.args()[0]->clone();
     }
-    // Odd / even symmetry (SF-01..03 and hyperbolic analogues).
+    // Odd / even symmetry (SF-01..03 and hyperbolic analogues). The odd set is
+    // deliberately the registry parity MINUS asin/atan: their reflection rules
+    // are domain-restricted and pinned unchanged by the suite — subsets win.
     if (arg.op == E::Op::Neg) {
-        if (name == "sin" || name == "tan" || name == "sinh" || name == "tanh"
-            || name == "asinh" || name == "atanh")
+        switch (k) {
+        case fl::Kind::Sin: case fl::Kind::Tan:
+        case fl::Kind::Sinh: case fl::Kind::Tanh:
+        case fl::Kind::Asinh: case fl::Kind::Atanh:
             return E::neg(apply1(name, arg.lhs->clone()));
-        if (name == "cos" || name == "cosh")
+        case fl::Kind::Cos: case fl::Kind::Cosh:
             return apply1(name, arg.lhs->clone());
+        default: break;
+        }
     }
     // abs rules (SF-11): abs(-u) → abs(u), abs(abs(u)) → abs(u).
     if (name == "abs") {
@@ -105,15 +126,16 @@ std::optional<UExpr> fold_elementary(const Expr& node,
 
 UExpr pythagorean_fold(UExpr node) {
     using E = Expr;
+    namespace fl = algebra::funclib;
     struct PTerm { int sign; const E* u; };
-    auto signed_pow_fn = [](const E& t, const char* fn) -> std::optional<PTerm> {
+    auto signed_pow_fn = [](const E& t, fl::Kind fn) -> std::optional<PTerm> {
         int sign = 1;
         const E* p = &t;
         if (p->op == E::Op::Neg) { sign = -1; p = p->lhs.get(); }
         if (p->op != E::Op::Pow || p->rhs->op != E::Op::Number
             || p->rhs->num() != NumValue{std::int64_t{2}})
             return std::nullopt;
-        if (p->lhs->op != E::Op::Apply || p->lhs->name() != fn
+        if (p->lhs->op != E::Op::Apply || fl::kind_of(p->lhs->name()) != fn
             || p->lhs->args().size() != 1)
             return std::nullopt;
         return PTerm{sign, p->lhs->args()[0].get()};
@@ -148,10 +170,10 @@ UExpr pythagorean_fold(UExpr node) {
         };
         std::vector<Classified> cls(terms.size());
         for (std::size_t i = 0; i < terms.size(); ++i)
-            cls[i] = Classified{signed_pow_fn(*terms[i].expr, "sin"),
-                                signed_pow_fn(*terms[i].expr, "cos"),
-                                signed_pow_fn(*terms[i].expr, "sinh"),
-                                signed_pow_fn(*terms[i].expr, "cosh")};
+            cls[i] = Classified{signed_pow_fn(*terms[i].expr, fl::Kind::Sin),
+                                signed_pow_fn(*terms[i].expr, fl::Kind::Cos),
+                                signed_pow_fn(*terms[i].expr, fl::Kind::Sinh),
+                                signed_pow_fn(*terms[i].expr, fl::Kind::Cosh)};
         std::optional<std::size_t> isin, icos;
         int sgn = 1;
         for (std::size_t i = 0; i < terms.size() && !isin; ++i) {

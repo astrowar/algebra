@@ -15,9 +15,12 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include <algebra/funclib/funclib.hpp>
 
 
 namespace algebra::detail::elementary::simplify {
+namespace fl = algebra::funclib;
+
 using E = Expr;
 
 
@@ -100,7 +103,7 @@ auto match_tan_double_angle(const Expr& num, const Expr& den) -> const Expr* {
     } else if (num.rhs->op == E::Op::Number && num.rhs->num() == NumValue{std::int64_t{2}}) {
         tan_node = num.lhs.get();
     }
-    if (!tan_node || tan_node->op != E::Op::Apply || tan_node->name() != "tan" || tan_node->args().size() != 1)
+    if (!tan_node || tan_node->op != E::Op::Apply || fl::kind_of(tan_node->name()) != fl::Kind::Tan || tan_node->args().size() != 1)
         return nullptr;
 
     if (den.op != E::Op::Add || !den.lhs || !den.rhs) return nullptr;
@@ -114,7 +117,7 @@ auto match_tan_double_angle(const Expr& num, const Expr& den) -> const Expr* {
     if (pow_node->rhs->op != E::Op::Number || pow_node->rhs->num() != NumValue{std::int64_t{2}}) return nullptr;
 
     const auto& base = *pow_node->lhs;
-    if (base.op != E::Op::Apply || base.name() != "tan" || base.args().size() != 1) return nullptr;
+    if (base.op != E::Op::Apply || fl::kind_of(base.name()) != fl::Kind::Tan || base.args().size() != 1) return nullptr;
     if (!args_match(*tan_node->args()[0], *base.args()[0])) return nullptr;
 
     return tan_node->args()[0].get();

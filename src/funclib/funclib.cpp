@@ -164,15 +164,21 @@ auto atanh_is(const Expr& x) -> UExpr {
 namespace {
 
 constexpr Entry table[] = {
+    // name, kind, anti_composed, integrate_self, parity — one row per function;
+    // adding an ODD/EVEN function is filling this column, not a tree scan.
     {"exp", Kind::Exp, &exp_ac, &exp_is},       {"log", Kind::Log, &log_ac, &log_is},
-    {"sin", Kind::Sin, &sin_ac, &sin_is},       {"cos", Kind::Cos, &cos_ac, &cos_is},
-    {"tan", Kind::Tan, nullptr, &tan_is},       {"cot", Kind::Cot, nullptr, &cot_is},
-    {"sec", Kind::Sec, nullptr, nullptr},       {"csc", Kind::Csc, nullptr, nullptr},
-    {"atan", Kind::Atan, nullptr, &atan_is},    {"asin", Kind::Asin, nullptr, &asin_is},
-    {"acos", Kind::Acos, nullptr, &acos_is},    {"sinh", Kind::Sinh, &sinh_ac, &sinh_is},
-    {"cosh", Kind::Cosh, &cosh_ac, &cosh_is},   {"tanh", Kind::Tanh, &tanh_ac, &tanh_is},
-    {"sqrt", Kind::Sqrt, &sqrt_ac, nullptr},    {"asinh", Kind::Asinh, nullptr, &asinh_is},
-    {"acosh", Kind::Acosh, nullptr, &acosh_is}, {"atanh", Kind::Atanh, nullptr, &atanh_is},
+    {"sin", Kind::Sin, &sin_ac, &sin_is, Parity::Odd},
+    {"cos", Kind::Cos, &cos_ac, &cos_is, Parity::Even},
+    {"tan", Kind::Tan, nullptr, &tan_is, Parity::Odd},
+    {"cot", Kind::Cot, nullptr, &cot_is, Parity::Odd},
+    {"sec", Kind::Sec, nullptr, nullptr, Parity::Even},
+    {"csc", Kind::Csc, nullptr, nullptr, Parity::Odd},
+    {"atan", Kind::Atan, nullptr, &atan_is, Parity::Odd},
+    {"asin", Kind::Asin, nullptr, &asin_is, Parity::Odd},
+    {"acos", Kind::Acos, nullptr, &acos_is},    {"sinh", Kind::Sinh, &sinh_ac, &sinh_is, Parity::Odd},
+    {"cosh", Kind::Cosh, &cosh_ac, &cosh_is, Parity::Even},   {"tanh", Kind::Tanh, &tanh_ac, &tanh_is, Parity::Odd},
+    {"sqrt", Kind::Sqrt, &sqrt_ac, nullptr},    {"asinh", Kind::Asinh, nullptr, &asinh_is, Parity::Odd},
+    {"acosh", Kind::Acosh, nullptr, &acosh_is}, {"atanh", Kind::Atanh, nullptr, &atanh_is, Parity::Odd},
 };
 
 } // namespace
@@ -188,6 +194,15 @@ auto kind_of(std::string_view name) -> Kind {
     if (const auto* e = lookup(name))
         return e->kind;
     return Kind::Unknown;
+}
+
+auto parity_of(Kind k) -> Parity {
+    const auto n = name_of(k);
+    if (n.empty())
+        return Parity::None;
+    if (const auto* e = lookup(n))
+        return e->parity;
+    return Parity::None;
 }
 
 auto name_of(Kind k) -> std::string_view {

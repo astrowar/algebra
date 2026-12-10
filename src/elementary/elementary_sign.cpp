@@ -3,8 +3,11 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/elementary/elementary_sign.hpp>
+#include <algebra/funclib/funclib.hpp>
 
 namespace algebra::detail::elementary {
+namespace fl = algebra::funclib;
+
 
 auto sign_of(const Expr& e,
              const EqualityContext& ctx, int depth )
@@ -114,9 +117,9 @@ auto sign_of(const Expr& e,
         }
         case E::Op::Apply:
             if (e.args().size() != 1) return ALL;
-            if (e.name() == "exp")  return POS;             // exp(u) > 0
-            if (e.name() == "cosh") return POS;             // cosh(u) ≥ 1
-            if (e.name() == "abs" || e.name() == "sqrt")
+            if (fl::kind_of(e.name()) == fl::Kind::Exp)  return POS;   // exp(u) > 0
+            if (fl::kind_of(e.name()) == fl::Kind::Cosh) return POS;   // cosh(u) ≥ 1
+            if (e.name() == "abs" || fl::kind_of(e.name()) == fl::Kind::Sqrt)
                 return ZERO | POS;                        // ≥ 0
             return ALL;
         default:

@@ -4,11 +4,21 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify.hpp>
 #include <algebra/elementary/elementary_trig.hpp>
+#include <algebra/funclib/funclib.hpp>
 #include <algebra/matching/matching.hpp>
 
 #include <optional>
 
 namespace algebra {
+namespace fl = algebra::funclib;
+namespace {
+// Apply-node kind probe: the registry owns the name knowledge (funclib.hpp),
+// this module only asks "is this node a Sqrt/Exp/…?".
+[[nodiscard]] auto is_kind(const Expr& n, fl::Kind k) -> bool {
+    return n.op == Expr::Op::Apply && fl::kind_of(n.name()) == k;
+}
+} // namespace
+
 
 auto simplify(UExpr e) -> UExpr {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
@@ -40,6 +50,8 @@ auto simplify(UExpr e) -> UExpr {
             if (node->args().size() == 1) {
                 auto& arg = node->args()[0];
                 arg = self(self, std::move(arg), false);
+                // "fact"/"abs"/"i"/"pi" are structural predicates and reserved
+                // symbols, not CAS functions — they have no registry row by design.
                 if (node->name() == "fact") {
                     if (arg->op == E::Op::Number) {
                         auto ni = arg->num().as_int();
@@ -52,7 +64,7 @@ auto simplify(UExpr e) -> UExpr {
                     }
                     return node;
                 }
-                if (node->name() == "sqrt") {
+                if (fl::kind_of(node->name()) == fl::Kind::Sqrt) {
                     if (arg->op == E::Op::Number) {
                         auto folded = detail::simplify::sqrt_fold(arg->num());
                         if (folded) return E::number(*folded);
@@ -172,7 +184,7 @@ auto simplify(UExpr e) -> UExpr {
                     }
                 }
                 // Pow(sqrt(u), 2) → u   ((sqrt u)² = u on its domain u ≥ 0)
-                if (node->lhs->op == E::Op::Apply && node->lhs->name() == "sqrt"
+                if (is_kind(*node->lhs, fl::Kind::Sqrt)
                     && node->lhs->args().size() == 1 && node->rhs->op == E::Op::Number
                     && node->rhs->num() == NV{std::int64_t{2}})
                     return std::move(node->lhs->args()[0]);
@@ -266,16 +278,16 @@ auto simplify(UExpr e) -> UExpr {
         // ── sqrt(a)·sqrt(b) → sqrt(a·b) when a, b are numeric ≥ 0 ───────────
         // (both square roots are real values, so the merge is sound)
         if (node->op == E::Op::Mul
-            && node->lhs->op == E::Op::Apply && node->lhs->name() == "sqrt"
+            && is_kind(*node->lhs, fl::Kind::Sqrt)
             && node->lhs->args().size() == 1 && node->lhs->args()[0]->op == E::Op::Number
-            && node->rhs->op == E::Op::Apply && node->rhs->name() == "sqrt"
+            && is_kind(*node->rhs, fl::Kind::Sqrt)
             && node->rhs->args().size() == 1 && node->rhs->args()[0]->op == E::Op::Number
             && node->lhs->args()[0]->num() >= NV{std::int64_t{0}}
             && node->rhs->args()[0]->num() >= NV{std::int64_t{0}}) {
             std::vector<UExpr> a;
             a.push_back(E::mul(node->lhs->args()[0]->clone(),
                               node->rhs->args()[0]->clone()));
-            return self(self, E::apply("sqrt", std::move(a)));
+            return self(self, E::apply(fl::name_of(fl::Kind::Sqrt), std::move(a)));
         }
 
         // ── Combine like variables in Mul ────────────────────────────────────
@@ -298,14 +310,14 @@ auto simplify(UExpr e) -> UExpr {
             }
             // exp(u)·exp(v) → exp(u+v)   (value-level identity; root only,
             // like the trig products, so nested factors can still merge up).
-            if (root && node->lhs->op == E::Op::Apply && node->lhs->name() == "exp"
+            if (root && is_kind(*node->lhs, fl::Kind::Exp)
                 && node->lhs->args().size() == 1
-                && node->rhs->op == E::Op::Apply && node->rhs->name() == "exp"
+                && is_kind(*node->rhs, fl::Kind::Exp)
                 && node->rhs->args().size() == 1) {
                 std::vector<UExpr> a;
                 a.push_back(E::add(node->lhs->args()[0]->clone(),
                                   node->rhs->args()[0]->clone()));
-                return self(self, E::apply("exp", std::move(a)), root);
+                return self(self, E::apply(fl::name_of(fl::Kind::Exp), std::move(a)), root);
             }
             // Trig products (root node only): 2·sin(u)·cos(u) → sin(2u);
             // sin(u)·cos(u) → sin(2u)/2. A NESTED sin(u)·cos(u) factor may
