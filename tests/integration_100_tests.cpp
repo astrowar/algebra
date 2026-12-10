@@ -1,5 +1,5 @@
 // ── Integration Core: 100-challenging-case acceptance suite ──────────────────
-// Spec: Integration_Core_100_Challenging_Tests.md
+// Spec: docs/archive/Integration_Core_100_Challenging_Tests.md
 //
 // INT-001..INT-090  elementary primitives with explicit validity regions
 // INT-091..INT-100 scope-control: honest Unevaluated, never a fabricated

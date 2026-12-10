@@ -752,6 +752,25 @@ configuration — the older `assert()`-based checks were compiled out of Release
 `cmake --build build --target format` reformats with the checked-in `.clang-format`
 (the tree is not bulk-reformatted yet; that is an isolated commit).
 
+## Documentation map
+
+Os documentos da raiz são os VIVOS; o histórico fechado mora em
+`docs/archive/` (índice lá, nomes preservados para citações antigas).
+
+| Documento | Papel |
+|---|---|
+| `README.md` · `ARCHITECTURE.md` · `API.md` | entrada, arquitetura, superfície pública |
+| `ISSUES.md` · `PROFILING.md` | registro de defeitos/resoluções; guia de medição |
+| `PLANO_DIVISAO_ARQUIVOS.md` | contrato dos 200 linhas por arquivo (gate: `tests/check_line_limits.sh`) |
+| `PLANO_FUNCOES_IMPLICITAS.md` + `DESIGN_FUNCOES_NAO_INTERPRETADAS.md` + `TODO_FUNCOES_NAO_INTERPRETADAS.md` | funções não interpretadas — trios contrato/plano/executável (Batch A/B feitos) |
+| `PLANO_PATTERN_MATCHING_AVANCADO.md` + `TODO_PATTERN_MATCHING_AVANCADO.md` | pattern matching avançado (M1 feito; M2–M7 abertos) |
+| `TODO_*.md` restantes | trackers vivos por domínio (CAPACIDAD, ROBUSTEZ_E_HIGIENE, FUNCOES_CAS, REWRITING, TAMANHO_ESP32, COMPLEXOS…) |
+| `*_VALIDATION.md`, `U_SUBSTITUTION.md`, `Solve.md`, `Integration_v2.md`, `GENERAL_FORMULAS_INTEGRATION.md`, `PRODUCT_PAIR_DECOMPOSITION.md`, `Plano_Simplificacao_Elementar.md`, `Regras_Transformacao_Funcoes_e_Testes.md`, `PLANO_DIVISAO_ARQUIVOS.md` | contratos e relatórios de validação com trabalho/pendências registradas |
+
+Convenção dos trios: `DESIGN_*` guarda contratos/fronteiras matemáticas,
+`PLANO_*` a análise crítica mapeada no estado da árvore, `TODO_*` o checklist
+executável com critérios de aceitação — fecham juntos, com evidência.
+
 ## Roadmap
 
 - Equality engine (design: `Algebra_Equality_Engine_Design.md`,

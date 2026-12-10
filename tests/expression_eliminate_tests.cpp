@@ -1,4 +1,4 @@
-// Expression tests — Variable Elimination (elimination_examples.md).
+// Expression tests — Variable Elimination (docs/archive/elimination_examples.md).
 // 35 cases across categories A-F: linear, polynomial, rational, edge,
 // disjunction, higher-degree.
 #include "expression_framework.hpp"
