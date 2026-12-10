@@ -1340,7 +1340,7 @@ fronteira entre irmãs. A classe cobre também captures compartilhados entre
 posições diferentes (PM-211/272).
 
 **Escopo do conserto (registrado como follow-up M2-fix)**: trilhar as escolhas
-entre posiçõesirmãs — trail/snapshot global por match (estilo CSP: undo log com
+entre posições irmãs — trail/snapshot global por match (estilo CSP: undo log com
 bindings + grupos consumidos), ou equivalently candidatar as partições dos sacos
 com propagação de constraints dos irmãos antes do commit. O orçamento de
 partição já existente limita a busca; nenhuma métrica nova é necessária.
