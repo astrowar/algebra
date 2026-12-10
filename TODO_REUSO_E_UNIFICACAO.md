@@ -138,3 +138,55 @@ por kind seria cosmético; manter.
 **Auditado e LIMPO:** ranks de precedência (fonte única em expr_print.hpp),
 caps numéricos (limits.hpp centralizado; AcMatchOptions tem default local
 documentado), `is_math_constant` (fonte única), Valuation/witness (§3 acima).
+
+## §M — Interseção manipulation × simplify (auditoria 2026-12-10)
+
+Pergunta: os dois módulos compartilham funcionalidades repetidas? Verificado
+par a par, com código lido (não presumido):
+
+| Par | Veredito | Evidência |
+|---|---|---|
+| **Camadas** | LIMPO | `src/simplify` não inclui NENHUM header de manipulation (zero dependência reversa); manipulation→simplify é composição legítima (`expand` usa `simplify_low` como pré/pós-passo; `full_simplify` compõe). Sem ciclo, sem duplicação estrutural. |
+| **Distribuição** | FALSA PRIMA | Só `expand.cpp` distribui Mul-over-Add; o `distribute_minus` do `simplify_low` achata NEGS (outra coisa). Não unificar. |
+| **Dobra de constantes** | FONTE ÚNICA | Both passam pelas operações NumValue checadas; nenhum fold paralelo. |
+| **Achatação de sacos** | Já registrado (U1) | `flatten_add` (simplify) vs `flatten_mul` (elementary/manipulation-consumers) vs `flatten_ac` (matching). |
+| **Cancelamento** | CAMADAS INTENCIONAIS — ver abaixo | Dois sistemas com contratos distintos. |
+| **Extração variável×grau** | CANDIDATO REAL (U6) — ver abaixo | Quatro representações coexistem. |
+
+### Cancelamento: dois sistemas, fronteira registrada (NÃO unificar às cegas)
+
+- `detail::simplify::cancel_division_factors` (simplify_fractions): subtração
+  LOCAL de exposientes em mapas de monômio para Div de UM termo — rápido, roda
+  no driver quente do simplify, sem guards de domínio.
+- `cancel_checked` (manipulation): forma racional completa + GCD polinomial
+  checado + DomainGuard reportado — para frações gerais ((x²−1)/(x−1)).
+
+Sobrepostos só no caso monômio simples. Unificar o caminho rápido no machinery
+chequeado traria extração racional+pólio ao driver QUENTE — decisão dePerformance
+no espírito da política LTO/pool: **medição A/B antes, nunca silêncio**. Se um
+dia a bancada pedir, o candidato é roteirizar cancel_division_factors pelo
+RationalForm com cache de shapes já vistos.
+
+### U6 — núcleo único de extração variável×grau (MÉDIO, registrado)
+
+Quatro representações do mesmo conceito "variáveis e expoentes desta árvore":
+1. `collect::degree_in` (walk recursivo por UMA variável — manipulation)
+2. `detail::simplify::extract_monomial` (coeff + map<string,int64> — fast path)
+3. `try_to_polynomial` / `try_to_rational_form` (extração COMPLETA com caps e
+   recusas honestas — polynomial/rational)
+4. análise de Term do simplify_term (grau/chave/coeficiente internos)
+
+Proposta: um núcleo compartilhado de walking em `polynomial/detail` com adaptadores
+finos (map simplificado p/ collect, Monomial p/ cancel_fast), mantendo as
+SEMÂNTICAS de recusa/cap de cada caller intactas (elas diferem de propósito:
+fast-path não tem teto, complete-path tem). Migração incremental, cada passo
+com suíte verde. Risco: médio — os caps/recusas são contrato; adapter por caller,
+não substituição big-bang. Impacto estimado: ~80–120 linhas fora + uma só classe
+de defeito ("quatro extraem divergem em algum canto").
+
+### Nota sobre "engine carregada por demanda"
+
+Em biblioteca estática sem dependências, "por demanda" = opção de LINK
+(`ALGEBRA_WITH_INTEGRATION_ENGINE=OFF`, já existente e medido: −150K). Runtime
+loading (dlopen/plugin) contraria a política ROM da casa (§6 do PLANO de funções
+não interpretadas) — registrado para não reabrir.
