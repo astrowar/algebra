@@ -3,6 +3,8 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/core/text_sink.hpp>
+#include <algebra/simplify/simplify.hpp>
+#include <algebra/expr/expr_eval.hpp>
 #include <algebra/solve/solve_solvers.hpp>
 
 #include <cmath>

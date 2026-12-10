@@ -7,10 +7,6 @@
 //   equality_poly_tier.hpp      §4b try_polynomial_tier (Phase 3)
 // The §1–§3 types come from <algebra/equality_types.hpp>.
 #include <algebra/domain/domain.hpp>
-#include <algebra/equality/equality_types.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
-#include <algebra/polynomial/polynomial.hpp>
 #include <algebra/rational/rational.hpp>
 
 #include <algorithm>
@@ -81,6 +77,4 @@ struct AxiomPremissResult {
 // True when the tree contains a function application.
 [[nodiscard]] auto has_apply(const Expr& e) -> bool;
 }  // namespace algebra::detail::equality
-
-#include <algebra/equality/equality_rational_tier.hpp>
 #include <algebra/equality/equality_poly_tier.hpp>

@@ -358,7 +358,4 @@ public:
 }
 
 } // namespace algebra
-
-#include <algebra/expr/expr_eval.hpp>
 #include <algebra/expr/expr_print.hpp>
-#include <algebra/expr/expr_shape.hpp>

@@ -3,7 +3,7 @@
 // acosh/atanh. Moved verbatim from fold_elementary at the family split — the
 // hyperbolics carry no branch cuts, so unlike the inverse-trig pair they reflect
 // everywhere their definitions hold.
-#include <algebra/rules/rules.hpp>
+#include "rules/rules.hpp"
 
 #include <algebra/funclib/funclib.hpp>
 

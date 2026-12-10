@@ -7,9 +7,9 @@
 // solve the exact partial-fraction system; integrate each term with the linear
 // and quadratic rules (the quadratic one uses the checked J_m recurrence).
 // The original denominator's poles are retained as conditions.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
-#include <algebra/apart.hpp>
+#include <algebra/manipulation/apart.hpp>
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/polynomial/polynomial_from.hpp>

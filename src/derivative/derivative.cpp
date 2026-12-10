@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/derivative/derivative.hpp>
+#include <algebra/simplify/simplify.hpp>
 
 #include <optional>
 #include <string>

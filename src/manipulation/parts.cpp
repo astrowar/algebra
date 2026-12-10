@@ -1,5 +1,6 @@
 // ── Definitions for <algebra/manipulation/parts.hpp> (compiled once) ────────
 #include <algebra/manipulation/parts.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <cstdint>
 #include <limits>

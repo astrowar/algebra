@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the bodies
 // below are verbatim, only the leading inline keyword was dropped.
 #include <algebra/simplify/simplify_combine.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <algorithm>
 #include <cstdint>

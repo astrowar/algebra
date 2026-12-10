@@ -1,6 +1,4 @@
 #pragma once
-
-#include <algebra/numeric/numeric.hpp>
 #include <algebra/expr/expr.hpp>
 
 #include <algorithm>

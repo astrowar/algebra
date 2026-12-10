@@ -3,6 +3,8 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/elementary/elementary_rules.hpp>
+#include <algebra/elementary/elementary_sign.hpp>
+#include <algebra/domain/domain_coerce.hpp>
 
 #include <functional>
 #include <memory>

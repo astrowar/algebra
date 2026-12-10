@@ -3,7 +3,7 @@
 // the value-level folds log(exp u)=u / exp(log u)=u (SF-07/08). Moved verbatim
 // from fold_elementary at the family split — the u>0 restriction of exp(log u)
 // travels with the original tree's domain, this rule is value-level.
-#include <algebra/rules/rules.hpp>
+#include "rules/rules.hpp"
 
 #include <algebra/funclib/funclib.hpp>
 

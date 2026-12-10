@@ -3,6 +3,10 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/elementary/elementary_tier.hpp>
+#include <algebra/elementary/elementary_rules.hpp>
+#include <algebra/equality/equality_detail.hpp>
+#include <algebra/domain/domain_coerce.hpp>
+#include "domain/domain_analyze.hpp"
 
 #include <cstddef>
 #include <functional>

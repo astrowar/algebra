@@ -1,7 +1,7 @@
 // ── Symbolic integration: polynomial * log(polynomial) by parts ───────────────
 // Evaluates int P(x) * log(Q(x)) dx = v(x) * log(Q(x)) - int (v(x) * Q'(x)) / Q(x) dx
 // by routing the secondary integral into the complete rational function integrator.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/simplify/simplify.hpp>
 

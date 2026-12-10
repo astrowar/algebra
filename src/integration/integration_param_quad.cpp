@@ -1,6 +1,6 @@
 // ── Symbolic integration: parameterized quadratic / parts (Gate 6, Part 2) ───
 // INT-076: 1/(x^2+a^2), INT-077: 1/(a^2-x^2), INT-078: x*log(ax+b), INT-079: exp(ax)*sin(bx)
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <algebra/simplify/simplify.hpp>
 #include <string>
 #include <string_view>

@@ -1,5 +1,5 @@
 // ── Symbolic integration: trig power reduction + product-to-sum ───────────────
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <optional>
 #include <string>
 #include <string_view>

@@ -1,13 +1,14 @@
 // ── Elementary simplification engine (Plano_Simplificacao_Elementar.md) ──────
 #include <algebra/elementary/simplify_elementary.hpp>
+#include "expr/expr_shape.hpp"
 #include <algebra/canonicalize/canonicalize.hpp>
 #include <algebra/canonicalize/canonicalize_detail.hpp>
-#include <algebra/domain/domain_analyze.hpp>
+#include "domain/domain_analyze.hpp"
 #include <algebra/domain/domain_coerce.hpp>
-#include <algebra/elementary/elementary_factors.hpp>
+#include "elementary/elementary_factors.hpp"
 #include <algebra/elementary/elementary_sign.hpp>
 #include <algebra/matching/matching.hpp>
-#include <algebra/elementary/simplify_elementary_detail.hpp>
+#include "elementary/simplify_elementary_detail.hpp"
 
 #include <algorithm>
 #include <cstdint>

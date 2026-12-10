@@ -5,7 +5,7 @@
 //   3. Quotients sin(kx)/cos(kx)^n and cos(kx)/sin(kx)^n
 //   4. Products sin(kx)^m * cos(kx)^n (J_{m,n})
 //   5. Powers of log (L_n)
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <string>
 #include <string_view>
 #include <utility>

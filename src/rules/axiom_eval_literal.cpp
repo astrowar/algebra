@@ -4,7 +4,7 @@
 // domain, instantiates the rhs and descends into nested calls under one budget.
 // Every non-Value outcome is an honest report with a reason; exceeding a limit
 // is never a mathematical claim (same policy as every bounded pipeline).
-#include <algebra/rules/axiom_eval_detail.hpp>
+#include "rules/axiom_eval_detail.hpp"
 
 #include <algebra/simplify/simplify.hpp>   // only for short_print-free reasons? no — N() fold instead
 #include <algorithm>

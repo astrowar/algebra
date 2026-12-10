@@ -3,7 +3,7 @@
 // heart: an axiom fires only when its quantifier domain HOLDS for the argument;
 // False and Unknown BOTH refuse (an unverifiable membership is not a licence),
 // following the NonZero/Positive guard precedent of the condition layer.
-#include <algebra/rules/axiom_eval_detail.hpp>
+#include "rules/axiom_eval_detail.hpp"
 
 #include <set>
 

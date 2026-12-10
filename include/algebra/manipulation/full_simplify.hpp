@@ -9,10 +9,6 @@
 
 #include <algebra/domain/domain.hpp>
 #include <algebra/expr/expr.hpp>
-#include <algebra/simplify/simplify.hpp>
-#include <algebra/trig/trig.hpp>
-
-#include <memory>
 #include <vector>
 
 namespace algebra {

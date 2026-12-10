@@ -2,7 +2,7 @@
 // integrate_term, validate, and the top-level integrate() driver.
 // Part of the integration_*.cpp split (see integration_detail.hpp).
 #include <algebra/integration/integration.hpp>
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/equality/equality_check.hpp>
 #include <algebra/derivative/derivative.hpp>

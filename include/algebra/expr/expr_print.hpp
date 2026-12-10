@@ -3,7 +3,6 @@
 // The body of Expr::print_into(), split out of expr.hpp so both stay ≤ 200
 // lines. Pulled in at the bottom of <algebra/expr.hpp>, by which time Expr
 // is complete.
-#include <algebra/core/text_sink.hpp>
 #include <algebra/expr/expr_core.hpp>
 
 #include <limits>

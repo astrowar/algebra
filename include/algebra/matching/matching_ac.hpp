@@ -37,7 +37,6 @@
 // (order-insensitive Add/Mul at any depth, strictly positional otherwise).
 // No hit is exempt because its root operator differs. `ac_equivalent` +
 // `instantiate_bindings` are the public witnesses for that check.
-#include <algebra/expr/expr.hpp>
 #include <algebra/matching/matching.hpp>
 
 #include <set>

@@ -4,6 +4,13 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/horner.hpp>
 
+// The header declares horner_form(UExpr, string_view) and nothing else; the nested-
+// multiplication layout below needs the polynomial machinery, so this file names it.
+#include <algebra/manipulation/expand.hpp>
+#include <algebra/polynomial/polynomial.hpp>
+#include <algebra/polynomial/polynomial_from.hpp>
+#include <algebra/simplify/simplify.hpp>
+
 #include <algorithm>
 #include <map>
 #include <memory>

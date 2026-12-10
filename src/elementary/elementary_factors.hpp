@@ -1,9 +1,6 @@
 #pragma once
 // ── Temporary factor view and factor-level simplifications (Plano §6, §7.1) ──
-#include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/domain/domain.hpp>
 #include <algebra/elementary/elementary_types.hpp>
-#include <algebra/expr/expr.hpp>
 
 #include <cstdint>
 #include <memory>

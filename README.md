@@ -249,6 +249,25 @@ ALGEBRA_STRESS=1 ./build/algebra_tests   # the heavy tier on its own
 cmake --install build --prefix /tmp/algebra-install   # static library + headers
 ```
 
+Or through the presets, which pin generator and flags in one place:
+`cmake --preset gcc && cmake --build --preset gcc`.
+
+**Build tooling.** Presets use **Ninja**, and a compile cache (ccache/sccache) is picked
+up automatically when present (`ALGEBRA_USE_CCACHE=OFF` to opt out). Both ship with the
+MinGW-w64 install, next to `g++`. Measured on this tree:
+
+| scenario | before | after |
+| --- | --- | --- |
+| edit one file, rebuild | ~30 s | **3 s** |
+| wipe objects, rebuild all | 301 s | **12 s** (cache warm) |
+
+* `--preset gcc-dev` builds only what `ctest` runs (~193 of 305 targets): it skips the
+  header-isolation gate and the probe/demo executables, which matter in CI but not while
+  iterating.
+* A pre-existing build directory configured with *MinGW Makefiles* refuses to reconfigure
+  under the new preset ("generator does not match") — delete it once.
+* A cold build (empty cache) is break-even; the win is everything after it.
+
 Helpers that live beside the tests (`tools/`, not part of the library):
 
 | tool | o que faz |

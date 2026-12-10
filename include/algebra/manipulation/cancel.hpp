@@ -4,16 +4,8 @@
 //
 // Cancels the GCD of numerator and denominator in a rational expression,
 // recording a DomainGuard for each cancelled factor.
-
-#include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/domain/domain.hpp>
-#include <algebra/manipulation/expand.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/polynomial/polynomial.hpp>
-#include <algebra/polynomial/polynomial_from.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/rational/rational_extract.hpp>
-#include <algebra/simplify/simplify.hpp>
 
 #include <memory>
 #include <string>

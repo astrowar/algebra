@@ -1,6 +1,6 @@
 // Per-API microbenchmark: parse / derivative / simplify / expand / apart / equals /
 // engine::integrate, timed over N repetitions on representative inputs.
-#include <algebra/apart.hpp>
+#include <algebra/manipulation/apart.hpp>
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/equality/equality_check.hpp>
 #include <algebra/integration_engine/engine.hpp>

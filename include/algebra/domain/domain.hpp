@@ -25,7 +25,6 @@
 //   domain_detail.hpp    guard_trivially_true + detail helpers (merge/simplify/linear)
 //   domain_analyze.hpp   analyze_domain — original-domain guard collection
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/domain/domain_coerce.hpp>
 
 #include <algorithm>
 #include <map>
@@ -179,7 +178,3 @@ struct DomainInfo {
 // Core types above; try_eval, the detail helpers, guard_trivially_true,
 // and analyze_domain live in the split headers included below.
 } // namespace algebra
-
-#include <algebra/domain/domain_eval.hpp>
-#include <algebra/domain/domain_detail.hpp>
-#include <algebra/domain/domain_analyze.hpp>

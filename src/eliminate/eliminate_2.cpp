@@ -3,6 +3,9 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/eliminate/eliminate.hpp>
+#include <algebra/solve/solve.hpp>
+#include <algebra/simplify/simplify.hpp>
+#include <algebra/rewrite/replace.hpp>
 
 #include <algorithm>
 #include <functional>

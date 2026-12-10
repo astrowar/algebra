@@ -6,7 +6,9 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/equality/equality_detail.hpp>
-#include <algebra/equality/equality_rational_tier.hpp>
+#include <algebra/domain/domain_coerce.hpp>
+#include "domain/domain_analyze.hpp"
+#include "equality/equality_rational_tier.hpp"
 // Pulled after the target header: its bodies need it and the header
 // itself cannot include it without a cycle back onto equality_rational_tier.hpp.
 #include <algebra/elementary/elementary_tier.hpp>

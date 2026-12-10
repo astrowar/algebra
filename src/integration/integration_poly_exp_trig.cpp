@@ -1,6 +1,6 @@
 // ── Symbolic integration: polynomial-exponential-trigonometric products ──────
 // TBL-103, TBL-104, IX-041..IX-048, ADV-31, ADV-32 via descending coefficients.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <vector>
 #include <string>
 #include <string_view>

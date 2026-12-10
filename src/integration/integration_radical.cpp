@@ -16,7 +16,7 @@
 // The 1-x^2 order of 1/(x*sqrt(.)) declines honestly (acos(1/x) is wrong there).
 // The sqrt(x) substitution for 054/055 is a dedicated variable change handled
 // by try_sqrt_sub (below).
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/rational/rational_extract.hpp>
 #include <algebra/simplify/simplify.hpp>

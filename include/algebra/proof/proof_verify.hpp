@@ -19,12 +19,8 @@
 // verified under the same resource contract that produced it.
 
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/domain/domain.hpp>
 #include <algebra/equality/equality_detail.hpp>
-#include <algebra/equality/equality_types.hpp>
 #include <algebra/matching/matching.hpp>
-#include <algebra/polynomial/polynomial.hpp>
-#include <algebra/rational/rational.hpp>
 
 #include <algorithm>
 #include <string>

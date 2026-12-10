@@ -1,6 +1,6 @@
 // ── Symbolic integration: quadratic radical engine (Gate 5, Part 2) ───────────
 // Group D: IX-025 to IX-030 + TBL-027, 029, 030, 036, 037, 038, 039, 040.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <cmath>
 #include <string>
 #include <string_view>

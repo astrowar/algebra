@@ -3,9 +3,7 @@
 // Product combining (like monomials) and sum combining (group by term key,
 // sort by degree). Part of the split of the former simplify_detail.hpp.
 #include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
 #include <algebra/simplify/simplify_flatten.hpp>
-#include <algebra/simplify/simplify_term.hpp>
 
 #include <algorithm>
 #include <map>

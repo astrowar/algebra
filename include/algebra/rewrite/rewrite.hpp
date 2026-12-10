@@ -22,7 +22,6 @@
 // expressed through the condition, which the caller implements using whatever
 // domain information is available.
 //
-#include <algebra/expr/expr.hpp>
 #include <algebra/matching/matching.hpp>
 
 #include <functional>

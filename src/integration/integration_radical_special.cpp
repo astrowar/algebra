@@ -1,7 +1,7 @@
 // ── Symbolic integration: special and quotient radical shapes ────────────────
 // TBL-024: sqrt(x/(2-x)), TBL-025: sqrt(x/(x+2)), TBL-028: sqrt(x^3*(2*x+1))
 // IX-031: sqrt((ax+b)^2) = |ax+b|, IX-032: 1/sqrt((ax+b)^2)
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <string>
 #include <string_view>
 #include <utility>

@@ -1,7 +1,7 @@
 // ── Symbolic integration: substitution rules ─────────────────────────────────
 // Quotient and product substitution (g'/g, g'*H(g) patterns).
 // Part of the integration_*.cpp split (see integration_detail.hpp).
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/matching/matching.hpp>

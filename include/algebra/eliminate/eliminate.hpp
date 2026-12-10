@@ -25,10 +25,10 @@
 //
 //   eliminate(parse_condition("x^3 + y^2 == 1 && x*y == x + y"), {"y"})
 //   → resultant in x only (no substitution or quadratic pair applies)
-
-#include <algebra/condition/condition.hpp>
-#include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/manipulation.hpp>
+// Needed by the declarations below: they speak in Condition terms (UCond), and this is
+// where those come from. Removing it looked safe under a bare -fsyntax-only probe and was
+// not -- the real build defines ALGEBRA_NO_INTEGRATION, which changes what resolves.
 #include <algebra/solve/solve_detail.hpp>
 
 #include <algorithm>

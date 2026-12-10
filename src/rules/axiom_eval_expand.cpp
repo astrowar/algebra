@@ -5,7 +5,7 @@
 // and derive_shift_quotient compiles the unit quotient f(t+1)/f(t) → q(t) from
 // a recurrence-shaped axiom WITH its derived NonZero guard reported to the
 // consumer (cancel_checked style — a premise, never silently assumed).
-#include <algebra/rules/axiom_eval_detail.hpp>
+#include "rules/axiom_eval_detail.hpp"
 
 #include <algebra/simplify/simplify.hpp>
 #include <algorithm>

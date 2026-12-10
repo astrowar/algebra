@@ -5,9 +5,13 @@
 // and have no registry row by design. pythagorean_fold stays in this TU because
 // its identity spans two families (sin²+cos² AND cosh²−sinh²).
 #include <algebra/simplify/simplify_elementary.hpp>
+#include <algebra/simplify/simplify_flatten.hpp>
+#include <algebra/simplify/simplify_combine.hpp>
+#include <algebra/matching/matching.hpp>
+#include <algebra/canonicalize/canonicalize.hpp>
 
 #include <algebra/funclib/funclib.hpp>
-#include <algebra/rules/rules.hpp>
+#include "rules/rules.hpp"
 
 #include <cmath>
 #include <cstdint>

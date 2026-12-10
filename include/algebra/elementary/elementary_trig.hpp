@@ -25,7 +25,6 @@
 // bounded fixed point of elementary_normalize terminates. `log` (optional)
 // collects one named entry per firing rule so a proof trace can replay the
 // exact rewrite sequence (Phase 6C).
-#include <algebra/expr/expr.hpp>
 #include <algebra/matching/matching.hpp>
 
 #include <cstdint>

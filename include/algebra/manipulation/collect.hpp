@@ -9,7 +9,6 @@
 
 #include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/expand.hpp>
-#include <algebra/simplify/simplify.hpp>
 
 #include <algorithm>
 #include <map>

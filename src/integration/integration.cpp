@@ -1,6 +1,6 @@
 // ── Symbolic integration: tree/number helpers + recognition ──────────────────
 // Part of the integration_*.cpp split (see integration_detail.hpp).
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/matching/matching.hpp>
 #include <algebra/simplify/simplify.hpp>

@@ -1,7 +1,7 @@
 // ── Symbolic integration: integrate_term (early rules) ───────────────────────
 // Handles zero, constants, polynomials, 1/(1+x^2), log(x).
 // Falls through to integrate_term_ext for substitution/trig/affine rules.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/simplify/simplify.hpp>
 

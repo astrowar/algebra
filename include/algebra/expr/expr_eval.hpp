@@ -3,7 +3,6 @@
 // The body of Expr::evaluate(), split out of expr.hpp. Evaluates a mixed-kind
 // tree to a single promoted NumValue (Int < Rational < Real).
 #include <algebra/expr/expr_core.hpp>
-#include <algebra/numeric/numeric.hpp>
 
 #include <cmath>
 #include <cstdint>

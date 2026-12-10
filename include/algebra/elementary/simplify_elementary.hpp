@@ -4,9 +4,7 @@
 // with explicit domain contract:
 //   - PreserveDomain: only domain-preserving transformations under context
 //   - OnOriginalDomain: returns simpler expression + necessary domain restrictions
-#include <algebra/domain/domain.hpp>
 #include <algebra/elementary/elementary_types.hpp>
-#include <algebra/expr/expr.hpp>
 
 namespace algebra {
 

@@ -10,13 +10,13 @@
 //     reported through the return value, not thrown.
 #include "expression_framework.hpp"
 
-#include <algebra/apart.hpp>
-#include <algebra/cancel.hpp>
+#include <algebra/manipulation/apart.hpp>
+#include <algebra/manipulation/cancel.hpp>
 #include <algebra/core/limits.hpp>
 #include <algebra/manipulation/together.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
-#include <algebra/simplify.hpp>
+#include <algebra/simplify/simplify.hpp>
 
 #include <cstdint>
 #include <memory>

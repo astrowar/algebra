@@ -4,12 +4,7 @@
 //
 // Uses the internal try_to_rational_form machinery to combine all terms over
 // a common denominator, then converts back to Expr form.
-
-#include <algebra/expr/expr.hpp>
-#include <algebra/polynomial/polynomial.hpp>
-#include <algebra/polynomial/polynomial_from.hpp>
 #include <algebra/rational/rational_extract.hpp>
-#include <algebra/simplify/simplify.hpp>
 
 #include <memory>
 

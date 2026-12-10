@@ -1,6 +1,6 @@
 // ── Symbolic integration: distinct-frequency trigonometric products ───────────
 // TBL-067, TBL-069, TBL-071, TBL-072 + IX-033..IX-040.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <algebra/matching/matching.hpp>
 #include <algebra/simplify/simplify.hpp>
 #include <cstdlib>

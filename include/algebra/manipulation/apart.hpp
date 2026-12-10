@@ -8,14 +8,8 @@
 //   3. Set up partial fraction ansatz terms for each factor's powers.
 //   4. Solve the resulting linear system over Q (Gaussian elimination).
 //   5. Build the result as a sum of (numerator_poly / factor^power) terms.
-
-#include <algebra/manipulation/expand.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/polynomial/polynomial.hpp>
-#include <algebra/polynomial/polynomial_from.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/rational/rational_extract.hpp>
-#include <algebra/simplify/simplify.hpp>
 
 #include <algorithm>
 #include <cstdint>

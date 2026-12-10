@@ -26,10 +26,7 @@
 // What this module deliberately does NOT do: symbolic induction ∀n∈ℕ₀ (batch
 // 6b, registered future work) and premiss-aware equality proving (Batch C —
 // check_equality under an EqualityContext carrying these axioms).
-
-#include <algebra/core/limits.hpp>
 #include <algebra/domain/domain.hpp>
-#include <algebra/expr/expr.hpp>
 #include <algebra/rewrite/rule.hpp>
 #include <algebra/rules/axioms.hpp>
 

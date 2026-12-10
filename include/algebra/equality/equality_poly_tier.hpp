@@ -5,14 +5,7 @@
 // through to the rational tier when a side is non-polynomial and Rational is
 // enabled. Split out of equality_detail.hpp; the §4 helpers come from
 // <algebra/equality_detail.hpp>.
-#include <algebra/domain/domain.hpp>
-#include <algebra/equality/equality_detail.hpp>
-#include <algebra/equality/equality_types.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
-#include <algebra/polynomial/polynomial.hpp>
 #include <algebra/proof/proof_recorder.hpp>
-#include <algebra/rational/rational.hpp>
 #include <algebra/equality/resource_budget.hpp>
 
 #include <algorithm>

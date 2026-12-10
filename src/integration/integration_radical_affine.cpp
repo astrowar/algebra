@@ -1,6 +1,6 @@
 // ── Symbolic integration: affine radicals P(x)*(ax+b)^r (Gate 5, Part 1) ───────
 // Group C: IX-017 to IX-024 + TBL-017, TBL-020, TBL-021, TBL-022, TBL-023, TBL-026.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <string>
 #include <string_view>
 #include <utility>

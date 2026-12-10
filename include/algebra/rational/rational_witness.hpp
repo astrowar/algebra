@@ -3,9 +3,6 @@
 // common_domain_nonempty, find_grid_value_witness, find_rational_value_witness:
 // bounded exact witness searches for the rational tier. Split out of
 // rational.hpp.
-#include <algebra/domain/domain.hpp>
-#include <algebra/polynomial/polynomial.hpp>
-#include <algebra/rational/rational_form.hpp>
 #include <algebra/equality/resource_budget.hpp>
 
 #include <cstddef>

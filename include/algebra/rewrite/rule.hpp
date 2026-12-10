@@ -18,7 +18,6 @@
 // make_rule() validates the pair and refuses a template that names a
 // metavariable the pattern never declared (MT-10).
 //
-#include <algebra/expr/expr.hpp>
 #include <algebra/matching/matching.hpp>
 
 #include <map>

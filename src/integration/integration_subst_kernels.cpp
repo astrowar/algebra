@@ -4,7 +4,9 @@
 // kernel K (with primitive J); a firing c yields the primitive c * J(g).
 // The reusable proportionality core (exact_proportional) is in
 // integration_subst.cpp.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
+#include <algebra/simplify/simplify.hpp>
+#include <algebra/matching/matching.hpp>
 
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/polynomial/polynomial.hpp>

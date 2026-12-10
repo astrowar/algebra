@@ -1,6 +1,6 @@
 // ── Symbolic integration: parameterized affine families (Gate 6, Part 1) ─────
 // INT-071..INT-075, INT-080, IX-001..IX-008.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <algebra/simplify/simplify.hpp>
 #include <string>
 #include <string_view>

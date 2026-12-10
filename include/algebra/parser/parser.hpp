@@ -32,8 +32,6 @@
 // a,b,c), in which case it is a variable and the '(' starts implicit
 // multiplication — so x(y+1) = x*(y+1). The variable set is an optional
 // argument to parse() (see default_variable_names).
-
-#include <algebra/core/limits.hpp>
 #include <algebra/expr/expr.hpp>
 
 #include <cctype>
@@ -213,6 +211,4 @@ struct Parser {
     -> UExpr;
 
 } // namespace algebra
-
-#include <algebra/parser/parser_detail.hpp>
 #include <algebra/parser/parser_condition.hpp>

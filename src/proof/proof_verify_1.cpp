@@ -3,6 +3,10 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/proof/proof_verify.hpp>
+#include <algebra/matching/matching.hpp>
+#include <algebra/equality/equality_detail.hpp>
+#include "domain/domain_analyze.hpp"
+#include <algebra/domain/domain_coerce.hpp>
 
 #include <algorithm>
 #include <string>

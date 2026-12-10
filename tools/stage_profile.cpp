@@ -1,7 +1,7 @@
 // Stage profiler for a single integrand: which library stage burns the time.
 //   g++ -std=c++20 -Iinclude tools/stage_profile.cpp -o sprof -Lbuild-gcc -lalgebra
 //   ./sprof "(-76*x^2 - 88*x - 16)/(9*x^4 + 86*x^3 + 91*x^2 + 34*x + 5)"
-#include <algebra/apart.hpp>
+#include <algebra/manipulation/apart.hpp>
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/integration_engine/engine.hpp>
 #include <algebra/manipulation/expand.hpp>

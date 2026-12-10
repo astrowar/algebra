@@ -3,6 +3,14 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/full_simplify.hpp>
+#include "domain/domain_analyze.hpp"
+
+// The header declares the result type and the entry point; the pipeline it documents
+// lives here, so this file names the pieces it actually calls instead of inheriting
+// them through the header.
+#include <algebra/simplify/simplify.hpp>
+#include <algebra/trig/trig_expand.hpp>
+#include <algebra/trig/trig_reduce.hpp>
 
 #include <memory>
 #include <vector>

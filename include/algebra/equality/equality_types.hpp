@@ -4,10 +4,6 @@
 // proof tier, resource limits), and the typed result. Split out of
 // equality.hpp; the tier internals include this directly instead of relying
 // on include order.
-#include <algebra/core/text_sink.hpp>
-#include <algebra/domain/domain.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/polynomial/polynomial.hpp>
 #include <algebra/rational/rational_form.hpp>
 #include <algebra/rules/axioms.hpp>
 

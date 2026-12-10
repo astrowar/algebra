@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/elementary/elementary_rules.hpp>
+#include <algebra/simplify/simplify.hpp>
 
 #include <functional>
 #include <memory>

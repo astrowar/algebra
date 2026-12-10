@@ -1,11 +1,15 @@
 {
   "version": 3,
-  "cmakeMinimumRequired": { "major": 3, "minor": 20, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 20,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
       "hidden": true,
-      "generator": "Unix Makefiles",
+      "generator": "Ninja",
       "binaryDir": "${sourceDir}/build-${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -18,21 +22,28 @@
       "inherits": "base",
       "displayName": "GCC, Release, -Werror",
       "description": "Primary development configuration",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "g++" }
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++"
+      }
     },
     {
       "name": "clang",
       "inherits": "base",
       "displayName": "Clang, Release, -Werror",
       "description": "Second compiler: CI runs this, and the tree has historically drifted GCC-only",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++" }
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
     },
     {
       "name": "debug",
       "inherits": "base",
       "displayName": "GCC, Debug",
       "description": "Assertions and -g; TEST_ASSERT is live in every configuration anyway",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "CMAKE_CXX_COMPILER": "g++" }
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_COMPILER": "g++"
+      }
     },
     {
       "name": "sanitize",
@@ -47,31 +58,61 @@
     }
   ],
   "buildPresets": [
-    { "name": "gcc", "configurePreset": "gcc" },
-    { "name": "clang", "configurePreset": "clang" },
-    { "name": "debug", "configurePreset": "debug" },
-    { "name": "sanitize", "configurePreset": "sanitize" }
+    {
+      "name": "gcc",
+      "configurePreset": "gcc"
+    },
+    {
+      "name": "clang",
+      "configurePreset": "clang"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "sanitize",
+      "configurePreset": "sanitize"
+    },
+    {
+      "name": "gcc-dev",
+      "configurePreset": "gcc",
+      "displayName": "GCC, only what the test gate needs",
+      "targets": [
+        "algebra_tests",
+        "algebra_equality_tests"
+      ],
+      "description": "Skips the header-isolation gate and the probe/demo executables: ~193 of 323 targets"
+    }
   ],
   "testPresets": [
     {
       "name": "gcc",
       "configurePreset": "gcc",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     },
     {
       "name": "clang",
       "configurePreset": "clang",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     },
     {
       "name": "debug",
       "configurePreset": "debug",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     },
     {
       "name": "sanitize",
       "configurePreset": "sanitize",
-      "output": { "outputOnFailure": true }
+      "output": {
+        "outputOnFailure": true
+      }
     }
   ]
 }

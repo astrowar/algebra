@@ -3,7 +3,7 @@
 // Each pair is marked ✓ when simplify(g*h) matches simplify(f); ✗ pairs are
 // reported but flagged — the consumer decides. This is an evaluation tool for
 // the decomposition, not a claim of completeness over arbitrary real scalings.
-#include <algebra/product_pairs.hpp>
+#include <algebra/manipulation/product_pairs.hpp>
 #include <algebra/parser/parser.hpp>
 
 #include <cstdio>

@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/elementary/elementary_trig.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <cstdint>
 #include <functional>

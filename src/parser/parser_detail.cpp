@@ -6,7 +6,7 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/parser/parser.hpp>
-#include <algebra/parser/parser_detail.hpp>
+#include "parser/parser_detail.hpp"
 
 #include <cctype>
 #include <cerrno>

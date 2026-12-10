@@ -1,7 +1,7 @@
 // ── Definitions for <algebra/expr_shape.hpp> (compiled once, not per TU) ──────
 // The header keeps the contract (what each reader accepts, and the promise that
 // the exponent comes back as the int64 the tree stores); the bodies are here.
-#include <algebra/expr/expr_shape.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <algebra/expr/expr.hpp>
 

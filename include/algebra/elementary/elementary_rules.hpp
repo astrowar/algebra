@@ -3,12 +3,7 @@
 // context_rules_pass (sign-justified abs/log/sqrt/tan rules) and
 // elementary_normalize (bounded fixed point: simplify + context rules).
 // Split out of elementary.hpp.
-#include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/domain/domain_coerce.hpp>
 #include <algebra/elementary/elementary_trig.hpp>
-#include <algebra/equality/equality_types.hpp>
-#include <algebra/elementary/elementary_sign.hpp>
-#include <algebra/expr/expr.hpp>
 #include <algebra/equality/resource_budget.hpp>
 #include <algebra/simplify/simplify.hpp>
 

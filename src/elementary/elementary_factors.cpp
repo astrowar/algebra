@@ -1,5 +1,5 @@
 // ── Factor view and factor simplifications (Plano_Simplificacao_Elementar.md)
-#include <algebra/elementary/elementary_factors.hpp>
+#include "elementary/elementary_factors.hpp"
 #include <algebra/canonicalize/canonicalize.hpp>
 #include <algebra/domain/domain_coerce.hpp>
 #include <algebra/elementary/elementary_sign.hpp>

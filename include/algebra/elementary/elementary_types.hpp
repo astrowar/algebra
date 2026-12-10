@@ -1,8 +1,6 @@
 #pragma once
 // ── Elementary simplification types (Plano_Simplificacao_Elementar.md §4) ────
-#include <algebra/domain/domain.hpp>
 #include <algebra/equality/equality_types.hpp>
-#include <algebra/expr/expr.hpp>
 
 #include <cstdint>
 #include <memory>

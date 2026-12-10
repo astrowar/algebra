@@ -8,7 +8,6 @@
 // diagnostic instead of guessing.
 
 #include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
 
 #include <memory>
 #include <optional>

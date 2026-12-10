@@ -6,7 +6,7 @@
 // listed here carries verified == true (simplify(g*h) matches simplify(f)).
 #include "framework.hpp"
 
-#include <algebra/product_pairs.hpp>
+#include <algebra/manipulation/product_pairs.hpp>
 #include <algebra/parser/parser.hpp>
 
 #include <string>

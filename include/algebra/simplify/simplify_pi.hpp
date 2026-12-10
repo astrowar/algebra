@@ -6,7 +6,6 @@
 // Rational) while every coefficient is exact, promoting to Real when a
 // floating-point literal appears — so halves (pi/2) always survive.
 #include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
 
 #include <cmath>
 #include <cstdint>

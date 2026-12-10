@@ -18,7 +18,6 @@
 // Unknown inconclusiveness both report nothing).
 
 #include <algebra/condition/condition.hpp>
-#include <algebra/expr/expr.hpp>
 
 #include <memory>
 #include <optional>

@@ -4,10 +4,7 @@
 // zero, 4 = can be positive): the smaller the set, the stronger the proof.
 // Sound and deliberately incomplete; recursion is depth-bounded.
 // Split out of elementary.hpp.
-#include <algebra/domain/domain.hpp>
 #include <algebra/equality/equality_types.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
 
 namespace algebra {
 // ── 4d. Sign provers ─────────────────────────────────────────────────────────

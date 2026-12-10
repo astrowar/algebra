@@ -1,4 +1,5 @@
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
+#include <algebra/matching/matching.hpp>
 
 #include <algebra/derivative/derivative.hpp>
 namespace algebra {

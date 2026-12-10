@@ -28,8 +28,6 @@
 // <algebra/canonicalize_detail.hpp>.
 
 #include <algebra/canonicalize/canonicalize_detail.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/rewrite/rewrite_common.hpp>
 
 #include <memory>
 #include <utility>

@@ -2,7 +2,6 @@
 // ── Canonicalization — internal machinery ─────────────────────────────────────
 // Injective sort key, operand ordering, and chain gather/build used by
 // canonicalize. Part of the split of the former single canonicalize.hpp.
-#include <algebra/expr/expr.hpp>
 #include <algebra/rewrite/rewrite_common.hpp>
 
 #include <algorithm>

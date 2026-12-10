@@ -9,7 +9,6 @@
 // variant (rewrite + record) will arrive with the Phase F rewrite engine.
 
 #include <algebra/domain/domain.hpp>
-#include <algebra/expr/expr.hpp>
 #include <algebra/simplify/simplify.hpp>
 
 #include <memory>

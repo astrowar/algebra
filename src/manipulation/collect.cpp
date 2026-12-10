@@ -3,6 +3,9 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/collect.hpp>
+#include <algebra/manipulation/expand.hpp>
+#include <algebra/parser/parser.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <algorithm>
 #include <limits>

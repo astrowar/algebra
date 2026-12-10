@@ -6,8 +6,6 @@
 //   coefficient_list(e, var) → vector<NumValue> [a_0, ..., a_n]
 
 #include <algebra/manipulation/expand.hpp>
-#include <algebra/expr/expr.hpp>
-#include <algebra/polynomial/polynomial.hpp>
 
 #include <optional>
 #include <string_view>

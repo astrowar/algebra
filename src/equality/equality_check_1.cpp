@@ -3,6 +3,11 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/equality/equality_check.hpp>
+#include <algebra/equality/equality_poly_tier.hpp>
+#include <algebra/equality/equality_detail.hpp>
+#include <algebra/domain/domain_coerce.hpp>
+#include <algebra/domain/domain_witness.hpp>
+#include "domain/domain_analyze.hpp"
 
 #include <algorithm>
 

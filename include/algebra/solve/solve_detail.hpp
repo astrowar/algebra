@@ -4,8 +4,6 @@
 // concern (each header ≤ 200 lines); the per-degree solvers live in
 // <algebra/solve_solvers.hpp>. Internal: include <algebra/solve.hpp>.
 //
-#include <algebra/expr/expr.hpp>
-#include <algebra/matching/matching.hpp>
 #include <algebra/parser/parser.hpp>
 
 #include <functional>

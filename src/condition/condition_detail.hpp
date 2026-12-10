@@ -2,7 +2,6 @@
 // ── Condition trees — internal machinery (Phase 7) ────────────────────────────
 // NNF normalization (De Morgan + atom flipping), evaluation under a
 // valuation, and printing. Pulled in at the bottom of <algebra/condition.hpp>.
-#include <algebra/core/text_sink.hpp>
 #include <algebra/condition/condition.hpp>
 #include <algebra/manipulation/replace.hpp>   // replace()
 

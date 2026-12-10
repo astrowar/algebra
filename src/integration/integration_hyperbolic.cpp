@@ -1,7 +1,7 @@
 // ── Symbolic integration: hyperbolic functions (sinh, cosh, tanh) ─────────────
 // Covers affine rules, powers, hyperbolic products, exponential-hyperbolic
 // and mixed trigonometric-hyperbolic families (Table of Integrals Eq. 105–116).
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <string>
 #include <string_view>
 #include <utility>

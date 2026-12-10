@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/domain/domain_witness.hpp>
+#include <algebra/domain/domain_detail.hpp>
 
 #include <algorithm>
 #include <cstddef>

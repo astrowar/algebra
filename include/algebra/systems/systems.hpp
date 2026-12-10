@@ -36,8 +36,6 @@
 //   systems_bounds.hpp        boxes, monomial ranges, per-atom rules
 //   systems_linear.hpp        cross-atom rules: linear points, disjunct pins
 //   systems_search.hpp        fixpoint driver + DFS + candidate reduction
-
-#include <algebra/core/text_sink.hpp>
 #include <algebra/condition/condition.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/manipulation.hpp>   // replace() (verification)
@@ -154,6 +152,3 @@ struct SystemResult {
 } // namespace algebra
 
 #include <algebra/systems/systems_normalize.hpp>
-#include <algebra/systems/systems_bounds.hpp>
-#include <algebra/systems/systems_linear.hpp>
-#include <algebra/systems/systems_search.hpp>

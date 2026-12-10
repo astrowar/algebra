@@ -19,6 +19,7 @@
 //   expect_canon_idem   C(C(e)) == C(e)
 //   expect_canon_print  C(a) prints exactly as expected (locks ordering)
 #include "framework.hpp"
+#include <algebra/condition/condition.hpp>
 
 #include <algebra/canonicalize/canonicalize.hpp>
 #include <algebra/derivative/derivative.hpp>

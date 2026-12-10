@@ -2,7 +2,6 @@
 // ── Rational functions — form + internal helpers (Phase 4) ───────────────────
 // RationalForm (exact (num, den) polynomial pair) and the detail helpers
 // (degree/bounds checks, symbol collection). Split out of rational.hpp.
-#include <algebra/domain/domain.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 
 #include <cstddef>

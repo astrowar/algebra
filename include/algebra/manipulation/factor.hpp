@@ -8,12 +8,7 @@
 //   3. Fallback: return unchanged.
 //
 // For non-polynomial inputs the expression is returned unchanged.
-
-#include <algebra/expr/expr.hpp>
 #include <algebra/expr/expr_eval.hpp>
-#include <algebra/manipulation/expand.hpp>
-#include <algebra/polynomial/polynomial.hpp>
-#include <algebra/simplify/simplify.hpp>
 
 #include <map>
 #include <memory>

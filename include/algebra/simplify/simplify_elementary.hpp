@@ -5,13 +5,8 @@
 // Pythagorean identity sin(u)^2 + cos(u)^2 → 1. Part of the split of the
 // former simplify_detail.hpp.
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/expr/expr.hpp>
 #include <algebra/matching/matching.hpp>
-#include <algebra/numeric/numeric.hpp>
 #include <algebra/simplify/simplify_combine.hpp>
-#include <algebra/simplify/simplify_flatten.hpp>
-#include <algebra/simplify/simplify_pi.hpp>
-#include <algebra/simplify/simplify_term.hpp>
 
 #include <cmath>
 #include <cstdint>

@@ -196,5 +196,3 @@ public:
     -> std::optional<bool>;
 
 } // namespace algebra
-
-#include <algebra/condition/condition_detail.hpp>

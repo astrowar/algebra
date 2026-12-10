@@ -6,7 +6,7 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/condition/condition.hpp>
-#include <algebra/condition/condition_detail.hpp>
+#include "condition/condition_detail.hpp"
 
 #include <map>
 #include <optional>

@@ -2,8 +2,11 @@
 // gather_fractions and cancel_division_factors: the fraction rules invoked
 // from the simplify driver (src/simplify.cpp). Compiled once, not per TU.
 #include <algebra/numeric/int128.hpp>
+#include <algebra/simplify/simplify_flatten.hpp>
+#include <algebra/parser/parser.hpp>
+#include "expr/expr_shape.hpp"
 #include <algebra/simplify/simplify_combine.hpp>
-#include <algebra/numeric/numeric_detail.hpp>
+#include "numeric/numeric_detail.hpp"
 #include <algebra/polynomial/polynomial.hpp>
 #include <algorithm>
 #include <cstdint>

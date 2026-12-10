@@ -1,7 +1,5 @@
 #pragma once
 // ── Internal declarations for simplify_elementary split ───────────────────────
-#include <algebra/expr/expr.hpp>
-#include <algebra/domain/domain.hpp>
 #include <algebra/elementary/elementary_types.hpp>
 #include <memory>
 #include <string>

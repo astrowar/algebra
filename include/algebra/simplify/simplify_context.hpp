@@ -21,11 +21,8 @@
 //     x > c (c > 0) → Positive, x < c (c < 0) → NonZero, etc.;
 //   - Or / Not / richer predicates prove nothing (no unsound extraction);
 //   - a constraint that forces no region (e.g. x < 5) is skipped.
-#include <algebra/condition/condition.hpp>
-#include <algebra/equality/equality_types.hpp>
 #include <algebra/elementary/elementary_rules.hpp>
 #include <algebra/parser/parser.hpp>
-#include <algebra/simplify/simplify.hpp>
 
 #include <functional>
 #include <map>

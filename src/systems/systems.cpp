@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/systems/systems.hpp>
+#include <algebra/systems/systems_search.hpp>
 #include <algebra/core/sort.hpp>
 
 #include <algorithm>

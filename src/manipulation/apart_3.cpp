@@ -3,6 +3,8 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/apart.hpp>
+#include <algebra/simplify/simplify.hpp>
+#include <algebra/polynomial/polynomial_ops.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <memory>

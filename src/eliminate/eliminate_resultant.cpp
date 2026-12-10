@@ -10,6 +10,10 @@
 // expansion (factorial, no division — exact over the coefficient ring).
 //
 #include <algebra/eliminate/eliminate.hpp>
+#include <algebra/polynomial/polynomial_from.hpp>
+#include <algebra/polynomial/dense_poly.hpp>
+#include "expr/expr_shape.hpp"
+#include <algebra/simplify/simplify.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 
 #include <algorithm>

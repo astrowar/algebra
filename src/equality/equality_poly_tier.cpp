@@ -6,6 +6,7 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/equality/equality_detail.hpp>
+#include <algebra/domain/domain_coerce.hpp>
 #include <algebra/equality/equality_poly_tier.hpp>
 
 #include <algorithm>

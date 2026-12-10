@@ -6,7 +6,7 @@
 #include <algebra/manipulation/formula.hpp>
 #include <algebra/manipulation/cancel.hpp>
 #include <algebra/equality/equality.hpp>
-#include <algebra/replace.hpp>
+#include <algebra/manipulation/replace.hpp>
 
 #include <cmath>
 #include <iostream>

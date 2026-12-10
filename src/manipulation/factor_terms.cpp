@@ -3,8 +3,10 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/factor_terms.hpp>
+#include <algebra/polynomial/polynomial.hpp>
+#include <algebra/manipulation/expand.hpp>
 
-#include <algebra/numeric/numeric_detail.hpp>
+#include "numeric/numeric_detail.hpp"
 #include <algebra/polynomial/polynomial_detail.hpp>
 
 #include <algorithm>

@@ -1,16 +1,26 @@
 # Headers exempt from Gate B ("a documented header must compile on its own").
 #
-# These are not standalone by design: each one continues a parent header whose
-# declarations it assumes — the project's deliberate "parent-first" convention
-# (compare the note at the top of include/algebra/parser/parser_condition.hpp:
-# "Pulled in at the bottom of <algebra/parser.hpp>, by which time Parser is
-# complete"). Users reach them through the parent umbrella, which does compile
+# These continue a parent header whose declarations they assume -- the project's deliberate
+# "parent-first" convention. Users reach them through the parent umbrella, which does compile
 # on its own.
 #
 # Anything added here is a visible decision that belongs in a commit message.
 # Blank lines and lines starting with '#' are ignored; paths are relative to include/.
-algebra/domain_analyze.hpp        # continues algebra/domain.hpp (Valuation, DomainGuard)
-algebra/domain_detail.hpp         # continues algebra/domain.hpp
-algebra/domain_eval.hpp           # continues algebra/domain.hpp
-algebra/parser_condition.hpp      # continues algebra/parser.hpp (Parser must be complete)
-algebra/systems_normalize.hpp     # continues algebra/systems.hpp (SystemReason)
+#
+# 2026-12-10 — corrected after the flat forwarder layer was removed:
+#
+#   1. These used to be written as pre-split paths (algebra/domain_detail.hpp). Gate B globbed
+#      only the top level of include/, so it compiled the shims instead of the real headers and
+#      matched nothing here: the list was dead weight while self-containment of the real surface
+#      went unchecked. Gate B now walks include/algebra recursively (104 translation units, one
+#      per public header) and the paths below are the real locations.
+#
+#   2. algebra/domain/domain_analyze.hpp is no longer listed at all: stage 2 moved it under src/
+#      as a private header, so it left the public surface this gate checks.
+#
+# Each entry below is the current, verified reason for exemption -- re-check by removing the line
+# and running `ninja algebra_api_gate`; if it builds, the exemption should go away.
+algebra/domain/domain_detail.hpp          # continues domain/domain.hpp: DomainGuard, DomainInfo
+algebra/domain/domain_eval.hpp            # continues domain/domain.hpp: detail::domain::try_eval
+algebra/parser/parser_condition.hpp       # continues parser/parser.hpp: needs Parser complete (default arg uses default_variable_names)
+algebra/systems/systems_normalize.hpp     # continues systems/systems.hpp: SystemReason

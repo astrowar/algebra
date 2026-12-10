@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <algebra/polynomial/gcd_detail.hpp>
+#include "polynomial/gcd_detail.hpp"
 
 namespace algebra::detail::poly_ops {
 

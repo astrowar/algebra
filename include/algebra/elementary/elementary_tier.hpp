@@ -6,15 +6,8 @@
 // evaluation (try_eval) against the ORIGINAL trees' domain guards.
 // Split out of elementary.hpp.
 #include <algebra/domain/domain.hpp>
-#include <algebra/domain/domain_coerce.hpp>
 #include <algebra/equality/equality_detail.hpp>
-#include <algebra/equality/equality_types.hpp>
 #include <algebra/elementary/elementary_rules.hpp>
-#include <algebra/matching/matching.hpp>
-#include <algebra/numeric/numeric.hpp>
-#include <algebra/proof/proof_recorder.hpp>
-#include <algebra/rational/rational.hpp>
-#include <algebra/equality/resource_budget.hpp>
 
 #include <cstddef>
 #include <functional>

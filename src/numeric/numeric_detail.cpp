@@ -2,7 +2,7 @@
 #include <algebra/core/text_sink.hpp>
 #include <algebra/numeric/int128.hpp>
 #include <algebra/numeric/num_value.hpp>
-#include <algebra/numeric/numeric_detail.hpp>
+#include "numeric/numeric_detail.hpp"
 
 #include <cstdint>
 #include <limits>

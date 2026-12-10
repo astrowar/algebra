@@ -3,6 +3,8 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify_context.hpp>
+#include <algebra/parser/parser_condition.hpp>
+#include <algebra/parser/parser.hpp>
 
 #include <functional>
 #include <map>

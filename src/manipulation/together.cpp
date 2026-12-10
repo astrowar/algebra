@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/together.hpp>
+#include <algebra/manipulation/apart.hpp>
 
 #include <memory>
 

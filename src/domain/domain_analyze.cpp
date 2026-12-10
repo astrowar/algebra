@@ -6,7 +6,7 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/domain/domain.hpp>
-#include <algebra/domain/domain_analyze.hpp>
+#include "domain/domain_analyze.hpp"
 
 #include <map>
 #include <memory>

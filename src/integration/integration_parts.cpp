@@ -8,7 +8,7 @@
 //   7.4  cyclic exp * trig                   (finite closed form)
 // The recognition is deliberately narrow: it fires only on the exact shapes
 // above, so a non-matching integrand falls through to the later rules.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/integration/integration.hpp>  // public integrate() for the
                                                  // validated recursive sub-integrals

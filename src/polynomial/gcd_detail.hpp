@@ -4,9 +4,7 @@
 // helpers inline e declaracoes compartilhadas entre os TUs do GCD multivariado.
 // Nao e API publica — a superficie permanece <algebra/polynomial/polynomial_gcd.hpp>.
 #include <algebra/polynomial/polynomial_gcd.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
 #include <algebra/core/limits.hpp>
-#include <algebra/numeric/int128.hpp>
 #include <algorithm>
 #include <cstdint>
 #include <limits>

@@ -9,8 +9,11 @@
 // returns a factorization that was checked to multiply back to the input, or it
 // reports that nothing factorable was found. It never returns a wrong factorization.
 #include <algebra/manipulation/factor.hpp>
+#include <algebra/simplify/simplify.hpp>
+#include <algebra/polynomial/polynomial.hpp>
+#include <algebra/expr/expr_eval.hpp>
 
-#include <algebra/numeric/numeric_detail.hpp>
+#include "numeric/numeric_detail.hpp"
 #include <algebra/polynomial/polynomial_detail.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
 

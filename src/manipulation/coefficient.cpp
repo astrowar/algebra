@@ -3,6 +3,9 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/coefficient.hpp>
+#include <algebra/polynomial/polynomial.hpp>
+#include <algebra/polynomial/polynomial_detail.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <limits>
 #include <optional>

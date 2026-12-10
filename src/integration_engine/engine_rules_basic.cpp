@@ -2,16 +2,16 @@
 // Split de engine.cpp (PLANO_DIVISAO_ARQUIVOS.md lote 1): movimento puro — corpos
 // originais; namespace anônimo -> algebra::engine::detail (engine_detail.hpp).
 #include <algebra/integration_engine/engine.hpp>
-#include <algebra/integration_engine/engine_detail.hpp>
+#include "integration_engine/engine_detail.hpp"
 
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/equality/equality_check.hpp>
 #include <algebra/funclib/funclib.hpp>
 #include <algebra/matching/matching.hpp>
 #include <algebra/simplify/simplify.hpp>
-#include <algebra/together.hpp>
-#include <algebra/cancel.hpp>
-#include <algebra/apart.hpp>
+#include <algebra/manipulation/together.hpp>
+#include <algebra/manipulation/cancel.hpp>
+#include <algebra/manipulation/apart.hpp>
 #include <algebra/manipulation/expand.hpp>
 #include <algebra/manipulation/product_pairs.hpp>
 #include <algebra/polynomial/polynomial.hpp>

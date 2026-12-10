@@ -11,10 +11,6 @@
 //   axiom_eval_domain.cpp   app1 / num_of / eval_tri (the domain gate)
 //   axiom_eval_literal.cpp  eval_call / unfold_calls / eval_recurrence
 //   axiom_eval_expand.cpp   expand_recurrence / derive_shift_quotient
-
-#include <algebra/expr/expr.hpp>
-#include <algebra/matching/matching.hpp>
-#include <algebra/numeric/num_value.hpp>
 #include <algebra/rules/axiom_eval.hpp>
 
 #include <optional>

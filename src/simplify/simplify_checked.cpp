@@ -3,6 +3,8 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify_checked.hpp>
+#include <algebra/matching/matching.hpp>
+#include <algebra/simplify/simplify.hpp>
 
 #include <memory>
 #include <vector>

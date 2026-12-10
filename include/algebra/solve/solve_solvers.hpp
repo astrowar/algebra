@@ -6,7 +6,6 @@
 // Internal: include <algebra/solve.hpp>.
 //
 #include <algebra/expr/expr.hpp>
-#include <algebra/numeric/numeric.hpp>
 #include <algebra/simplify/simplify.hpp>
 #include <algebra/solve/solve_detail.hpp>
 

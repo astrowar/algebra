@@ -1,6 +1,6 @@
 // ── Symbolic integration: domain-preserving reductions (Gate 7) ───────────────
 // D-family (085-088) + IX-016, IX-050..IX-054.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 #include <algebra/matching/matching.hpp>
 #include <string>
 #include <string_view>

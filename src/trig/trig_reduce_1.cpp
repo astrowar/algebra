@@ -2,6 +2,8 @@
 // The header keeps the types, the constants and the declarations; the bodies
 // below are verbatim, only the leading inline keyword was dropped.
 #include <algebra/trig/trig_reduce.hpp>
+#include <algebra/matching/matching.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <functional>
 #include <memory>

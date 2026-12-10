@@ -2,6 +2,7 @@
 // 35 cases across categories A-F: linear, polynomial, rational, edge,
 // disjunction, higher-degree.
 #include "expression_framework.hpp"
+#include <algebra/parser/parser_condition.hpp>
 
 #include <algebra/condition/condition.hpp>
 #include <algebra/eliminate/eliminate.hpp>

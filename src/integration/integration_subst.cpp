@@ -12,7 +12,7 @@
 //
 // The generalized substitution driver and its kernel table live in
 // integration_subst_kernels.cpp.
-#include <algebra/integration/integration_detail.hpp>
+#include "integration/integration_detail.hpp"
 
 #include <algebra/matching/matching.hpp>
 #include <algebra/polynomial/polynomial.hpp>

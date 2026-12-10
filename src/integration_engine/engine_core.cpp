@@ -3,7 +3,7 @@
 // (solve + tabela de tiers) e a verificação (§14) vivem em detail; integrate() é
 // a entrada pública do módulo e permanece em algebra::engine.
 #include <algebra/integration_engine/engine.hpp>
-#include <algebra/integration_engine/engine_detail.hpp>
+#include "integration_engine/engine_detail.hpp"
 
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/equality/equality_check.hpp>

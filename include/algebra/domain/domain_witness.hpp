@@ -4,8 +4,6 @@
 // proofs: try explicit rational valuations (base grid + linear roots of the
 // violated guard). A returned valuation is verified exactly, so it is a proof;
 // absence is only Unknown.
-
-#include <algebra/domain/domain.hpp>
 #include <algebra/equality/resource_budget.hpp>
 
 #include <algorithm>

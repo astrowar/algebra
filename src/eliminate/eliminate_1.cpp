@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/eliminate/eliminate.hpp>
+#include "expr/expr_shape.hpp"
 
 #include <algorithm>
 #include <functional>

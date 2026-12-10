@@ -1,7 +1,5 @@
 #pragma once
-#include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/manipulation.hpp>
-#include <algebra/solve/solve_detail.hpp>   // SolveResult + term-classification
 #include <algebra/solve/solve_solvers.hpp>  // per-degree solvers (linear/quadratic/higher)
 
 #include <algorithm>

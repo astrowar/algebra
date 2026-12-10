@@ -1,10 +1,11 @@
 // ── Elementary simplification engine (Plano_Simplificacao_Elementar.md) ──────
 #include <algebra/elementary/simplify_elementary.hpp>
+#include "elementary/simplify_elementary_detail.hpp"
 #include <algebra/canonicalize/canonicalize.hpp>
 #include <algebra/canonicalize/canonicalize_detail.hpp>
-#include <algebra/domain/domain_analyze.hpp>
+#include "domain/domain_analyze.hpp"
 #include <algebra/domain/domain_coerce.hpp>
-#include <algebra/elementary/elementary_factors.hpp>
+#include "elementary/elementary_factors.hpp"
 #include <algebra/elementary/elementary_sign.hpp>
 #include <algebra/matching/matching.hpp>
 
@@ -70,18 +71,6 @@ auto count_divs(const Expr& e) -> int {
     }
     return c;
 }
-
-struct Cost {
-    int nodes = 0;
-    int divs = 0;
-    int depth = 0;
-
-    auto operator<(const Cost& o) const -> bool {
-        if (nodes != o.nodes) return nodes < o.nodes;
-        if (divs != o.divs) return divs < o.divs;
-        return depth < o.depth;
-    }
-};
 
 auto compute_cost(const Expr& e) -> Cost {
     return Cost{count_nodes(e), count_divs(e), tree_depth(e)};

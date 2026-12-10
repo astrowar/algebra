@@ -2,7 +2,7 @@
 // Knot values, π-multiple folds (SF-14) and the domain-safe reflection subset
 // for sin/cos/tan/cot/sec/csc/asin/acos/atan. The bodies below are the ones
 // fold_elementary carried before the family split — moved, not rewritten.
-#include <algebra/rules/rules.hpp>
+#include "rules/rules.hpp"
 
 #include <algebra/funclib/funclib.hpp>
 #include <algebra/simplify/simplify_pi.hpp>
