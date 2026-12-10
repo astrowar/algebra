@@ -9,8 +9,8 @@
 #include <algebra/domain/domain_eval.hpp>
 
 #include <cmath>
-#include <cstdint>
 #include <limits>
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -71,8 +71,9 @@ auto try_eval(const Expr& e, const Valuation& vals)
             // exact rational value and yield nullopt (conservative).
             if (e.args().size() != 1) return std::nullopt;
             auto a = try_eval(*e.args()[0], vals);
-            if (e.name() == "abs" && a) return std::optional{(*a) < Rational{0} ? -(*a) : *a};
-            if (e.name() == "sign" && a)
+            if (fl::kind_of(e.name()) == fl::Kind::Abs && a)
+                return std::optional{(*a) < Rational{0} ? -(*a) : *a};
+            if (fl::kind_of(e.name()) == fl::Kind::Sign && a)
                 return std::optional{(*a) < Rational{0} ? Rational{-1}
                                     : (*a) == Rational{0} ? Rational{0} : Rational{1}};
             if (a && fl::kind_of(e.name()) == fl::Kind::Sqrt) {
@@ -92,14 +93,23 @@ auto try_eval(const Expr& e, const Valuation& vals)
             if (!a) return std::nullopt;
             if (a->denominator() != 1) return std::nullopt;   // non-integer input
             const Rational v = *a;
-            if (e.name() == "fact") {
+            if (fl::kind_of(e.name()) == fl::Kind::Fact) {
                 auto n = static_cast<int64_t>(v);
-                if (n < 0 || n > 20) return std::nullopt;
+                if (n < 0) return std::nullopt;
                 Rational r{1};
-                for (int64_t i = 2; i <= n; ++i) r *= Rational{i};
+                for (int64_t i = 2; i <= n; ++i) {
+                    // Cap DERIVED from the int64 range (H2): Rational multiplication
+                    // is unchecked, so the bound comes from the arithmetic itself,
+                    // not from a hardcoded 20.
+                    const auto lim = std::numeric_limits<std::int64_t>::max();
+                    if (r.numerator() > lim / i) return std::nullopt;
+                    r *= Rational{i};
+                }
                 return r;
             }
-            if (e.name() == "floor" || e.name() == "ceil") return v;  // integer input
+            if (const auto fk = fl::kind_of(e.name());
+                fk == fl::Kind::Floor || fk == fl::Kind::Ceil)
+                return v;  // integer input
             // Exact special values at 0 / 1.
             if (fl::kind_of(e.name()) == fl::Kind::Sin && v == Rational{0}) return Rational{0};
             if (fl::kind_of(e.name()) == fl::Kind::Tan && v == Rational{0}) return Rational{0};

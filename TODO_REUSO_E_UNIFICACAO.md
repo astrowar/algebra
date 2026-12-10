@@ -105,3 +105,36 @@ Top funções por tamanho (.text, GCC/MinGW proxy):
 Total medido: 1136 KB em 4599 funções; 22 funções ≥ 4 KB concentram 147 KB.
 
 **Leitura:** os hubs de dispatch dominam (evaluate_impl, simplify driver, context_rules_pass) — são máquinas de estado, não código morto; o corte de ROM neles é o item já registrado (transformações quentes iterativas + LTO do consumidor). A família flatten_* (U1) NÃO está entre as grandes — o ganho dela é manutenção, não bytes. `print_into_impl` iterativo mediu 5,8 KB (o walk por pilha custa heap em runtime, quadros zero na pilha — o contrato PRN intacto).
+
+## §H — Conhecimento hardcoded deduzido do registry (2026-12-10, FEITO)
+
+Auditoria pedida: "otimize o que está hardcoded e poderia ser deduzido por
+outros módulos". O dono de name→kind já existe (`funclib::Kind`/`kind_of`) mas
+só cobria transcendentes+sqrt; cinco sítios comparavam LITERAIS de nome por
+toda a árvore (18 ocorrências em expr_eval/domain/elementary/derivative).
+
+**Implementado (suíte 2018/0 verde):**
+- H1: `Kind` estendido com Fact/Abs/Sign/Floor/Ceil (+ linhas na tabela do
+  funclib; `family_of` cai no fall-through `Other` — nenhum probe roda,
+  comportamento idêntico, propriedade mais clara). Sítios convertidos para
+  kind-dispatch: `expr_eval_2` (fact/abs/sign/floor/ceil), `domain_detail`,
+  `domain_eval` (abs/sign/fact/floor/ceil), `elementary_sign`,
+  `derivative_detail`, `domain.cpp` (registry default usa `name_of(Kind)`).
+- H2: caps mágicos do fatorial DERIVADOS da aritmética: `expr_eval_2` solta o
+  `> 20` hardcode (multiplicação checked já envenena — `N(fact(21))` = poison,
+  `fact(20)` = 20! exato); `domain_eval` troca `n > 20` por bound derivado do
+  range int64 (Rational multiplication é unchecked — o bound vem da própria
+  aritmética).
+- Efeito colateral CORRETO registrado: `funclib::known("abs"/"fact"/...)` passa
+  a true ⇒ `define_function`/`declare_axioms` vetam esses nomes como built-ins
+  (era possível "definir" abs antes — shadowing silencioso fechado).
+
+**Cauda residual registrada (não convertida — conhecimento comportamental, não
+dispatch):** `expr_print_walk` (pós-fixo `!` é forma de IMPRESSÃO),
+`simplify.cpp:55/192`, `elementary_rules_1:45`, `simplify_elementary_3:152`
+(regras específicas de fact/abs — o literal ali É o conteúdo da regra). Converter
+por kind seria cosmético; manter.
+
+**Auditado e LIMPO:** ranks de precedência (fonte única em expr_print.hpp),
+caps numéricos (limits.hpp centralizado; AcMatchOptions tem default local
+documentado), `is_math_constant` (fonte única), Valuation/witness (§3 acima).

@@ -25,8 +25,9 @@ auto default_function_registry() -> FunctionRegistry {
     for (auto k : {fl::Kind::Sin, fl::Kind::Cos, fl::Kind::Exp, fl::Kind::Sinh,
                    fl::Kind::Cosh, fl::Kind::Tanh, fl::Kind::Atan})
         r[std::string(fl::name_of(k))] = FunctionSemantics{};
-    for (const char* n : {"abs", "sign", "floor", "ceil"})
-        r[n] = FunctionSemantics{};
+    // Primitives via the registry's own names (H1): no string literals here.
+    for (auto k : {fl::Kind::Abs, fl::Kind::Sign, fl::Kind::Floor, fl::Kind::Ceil})
+        r[std::string(fl::name_of(k))] = FunctionSemantics{};
     r[std::string(fl::name_of(fl::Kind::Sqrt))] = FunctionSemantics{true, ArgDomain::NonNegative};
     r[std::string(fl::name_of(fl::Kind::Log))]  = FunctionSemantics{true, ArgDomain::Positive};
     r[std::string(fl::name_of(fl::Kind::Tan))]  = FunctionSemantics{true, ArgDomain::CosNonZero};

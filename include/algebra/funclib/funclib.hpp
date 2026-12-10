@@ -43,6 +43,16 @@ enum class Kind : unsigned char {
     Asinh,
     Acosh,
     Atanh,
+    // Primitive unaries the modules already knew by name — promoted HERE so
+    // the registry stays the single owner of name→kind (H1 audit, 2026-12):
+    // dispatch sites compare KINDS, never string literals. They carry no
+    // anti-derivative/integration hooks and no parity row yet; family_of maps
+    // them to Other (no probe runs — behaviour identical, ownership clearer).
+    Fact,
+    Abs,
+    Sign,
+    Floor,
+    Ceil,
 };
 
 // Mathematical symmetry metadata: the parity of a known function. Consumers

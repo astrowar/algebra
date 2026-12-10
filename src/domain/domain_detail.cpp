@@ -33,7 +33,8 @@ auto guard_trivially_true(const DomainGuard& g) -> bool {
                         return true;
             }
             if (a.op == E::Op::Apply && a.args().size() == 1
-                && (fl::kind_of(a.name()) == fl::Kind::Sqrt || a.name() == "abs"))
+                && (fl::kind_of(a.name()) == fl::Kind::Sqrt
+                    || fl::kind_of(a.name()) == fl::Kind::Abs))
                 return true;
             return false;
         case GuardKind::Positive:

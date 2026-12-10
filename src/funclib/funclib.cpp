@@ -179,6 +179,11 @@ constexpr Entry table[] = {
     {"cosh", Kind::Cosh, &cosh_ac, &cosh_is, Parity::Even},   {"tanh", Kind::Tanh, &tanh_ac, &tanh_is, Parity::Odd},
     {"sqrt", Kind::Sqrt, &sqrt_ac, nullptr},    {"asinh", Kind::Asinh, nullptr, &asinh_is, Parity::Odd},
     {"acosh", Kind::Acosh, nullptr, &acosh_is}, {"atanh", Kind::Atanh, nullptr, &atanh_is, Parity::Odd},
+    // Primitives promoted from scattered name comparisons (H1): registry-owned
+    // knowledge, no integration hooks, Family::Other via the fall-through.
+    {"fact", Kind::Fact, nullptr, nullptr},     {"abs",   Kind::Abs,   nullptr, nullptr},
+    {"sign", Kind::Sign, nullptr, nullptr},     {"floor", Kind::Floor, nullptr, nullptr},
+    {"ceil", Kind::Ceil, nullptr, nullptr},
 };
 
 } // namespace

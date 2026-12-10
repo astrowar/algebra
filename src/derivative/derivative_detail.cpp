@@ -114,17 +114,18 @@ auto apply_outer_derivative(std::string_view name, UExpr inner_copy, std::string
         auto u2 = E::pow(std::move(inner_copy), E::number_int(2));
         auto one_minus_u2 = E::sub(E::number_int(1), std::move(u2));
         outer_deriv = E::div(E::number_int(1), std::move(one_minus_u2));
-    } else if (name == "abs") {
+    } else if (fl::kind_of(name) == fl::Kind::Abs) {
         std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
         outer_deriv = E::apply("sign", std::move(a));
-    } else if (name == "floor" || name == "ceil") {
+    } else if (const auto k = fl::kind_of(name);
+               k == fl::Kind::Floor || k == fl::Kind::Ceil) {
         if (inner_copy->op == E::Op::Number)
             return std::nullopt; // constant ⇒ derivative 0
         if (err)
             *err = "derivative: " + std::string{name} + "() is not differentiable at integers";
         return std::nullopt;
-    } else if (name == "fact") {
+    } else if (fl::kind_of(name) == fl::Kind::Fact) {
         // d/dx fact(f(x)) requires the Gamma/digamma function.
         // If f is constant, the derivative is 0.
         if (inner_copy->op == E::Op::Number)

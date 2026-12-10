@@ -119,7 +119,7 @@ auto sign_of(const Expr& e,
             if (e.args().size() != 1) return ALL;
             if (fl::kind_of(e.name()) == fl::Kind::Exp)  return POS;   // exp(u) > 0
             if (fl::kind_of(e.name()) == fl::Kind::Cosh) return POS;   // cosh(u) ≥ 1
-            if (e.name() == "abs" || fl::kind_of(e.name()) == fl::Kind::Sqrt)
+            if (fl::kind_of(e.name()) == fl::Kind::Abs || fl::kind_of(e.name()) == fl::Kind::Sqrt)
                 return ZERO | POS;                        // ≥ 0
             return ALL;
         default:

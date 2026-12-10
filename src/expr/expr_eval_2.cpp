@@ -171,12 +171,14 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 return bad("evaluate: unsupported arity for " + n.name());
             const NV a = evaluate_impl(*n.args()[0], err, numeric_mode);
 
-            if (n.name() == "fact") {
+            // kind-dispatch (H1): the registry owns name→kind; no string
+            // literals in this evaluator. The factorial cap is DERIVED from the
+            // checked Int64 arithmetic below — overflow poisons honestly,
+            // replacing the hardcoded `> 20` magic.
+            if (fl::kind_of(n.name()) == fl::Kind::Fact) {
                 auto ni = a.as_int();
                 if (!ni || *ni < 0)
                     return bad("evaluate: factorial requires non-negative integer");
-                if (*ni > 20)
-                    return bad("evaluate: factorial too large");
                 NV r{std::int64_t{1}};
                 for (std::int64_t k = 2; k <= *ni; ++k) r = r * NV{k};
                 return r;
@@ -255,7 +257,7 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                     return NV{std::sqrt(a.to_real())};
                 return bad("evaluate: sqrt of non-perfect-square int");
             }
-            if (n.name() == "abs") {
+            if (fl::kind_of(n.name()) == fl::Kind::Abs) {
                 if (a.is_complex()) {
                     // |z| = sqrt(re^2 + im^2) — a Real result (the modulus is
                     // generally irrational even for exact parts).
@@ -266,9 +268,11 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 return a < NV{std::int64_t{0}} ? -a : a;
             }
             if (a.is_complex() &&
-                (n.name() == "sign" || n.name() == "floor" || n.name() == "ceil"))
+                (fl::kind_of(n.name()) == fl::Kind::Sign ||
+                 fl::kind_of(n.name()) == fl::Kind::Floor ||
+                 fl::kind_of(n.name()) == fl::Kind::Ceil))
                 return bad("evaluate: " + n.name() + " of a complex argument (level B)");
-            if (n.name() == "sign") {
+            if (fl::kind_of(n.name()) == fl::Kind::Sign) {
                 auto mk = [&](std::int64_t v) -> NV {
                     switch (a.kind) {
                         case NV::Kind::Int:      return NV{v};
@@ -280,9 +284,10 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 };
                 return a < NV{std::int64_t{0}} ? mk(-1) : (a == NV{std::int64_t{0}} ? mk(0) : mk(1));
             }
-            if (n.name() == "floor" || n.name() == "ceil") {
+            if (const auto fk = fl::kind_of(n.name());
+                fk == fl::Kind::Floor || fk == fl::Kind::Ceil) {
                 if (a.is_real())
-                    return NV{n.name() == "floor" ? std::floor(a.d) : std::ceil(a.d)};
+                    return NV{fk == fl::Kind::Floor ? std::floor(a.d) : std::ceil(a.d)};
                 if (a.is_rational()) {
                     if (a.q.denominator() != 1)
                         return bad("evaluate: " + n.name() + " of non-integer");
