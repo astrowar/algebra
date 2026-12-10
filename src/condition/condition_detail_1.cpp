@@ -10,7 +10,6 @@
 
 #include <map>
 #include <optional>
-#include <sstream>
 
 namespace algebra::detail::condition {
 

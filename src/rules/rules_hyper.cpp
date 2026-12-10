@@ -16,11 +16,6 @@ namespace {
 using E = Expr;
 namespace fl = algebra::funclib;
 
-auto apply1(std::string_view fn, UExpr a) -> UExpr {
-    std::vector<UExpr> v;
-    v.push_back(std::move(a));
-    return E::apply(fn, std::move(v));
-}
 } // namespace
 
 auto hyper_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
@@ -45,9 +40,9 @@ auto hyper_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
         switch (k) {
         case fl::Kind::Sinh: case fl::Kind::Tanh:
         case fl::Kind::Asinh: case fl::Kind::Atanh:
-            return E::neg(apply1(node.name(), arg.lhs->clone()));
+            return E::neg(E::app1(node.name(), arg.lhs->clone()));
         case fl::Kind::Cosh:
-            return apply1(node.name(), arg.lhs->clone());
+            return E::app1(node.name(), arg.lhs->clone());
         default: break;
         }
     }

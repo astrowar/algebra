@@ -154,6 +154,22 @@ if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     set(ALGEBRA_INTEGRATION_ENGINE_SRCS "")
 endif()
 
+# Report layer (presentation only): explain/render_trace/the frontend-only enum
+# labels/Box::print/SystemResult::print_summary. The core never calls them, so an
+# embedded consumer that renders its own messages can drop the whole layer
+# (ALGEBRA_NO_REPORT makes the headers fall back to empty stubs, so nothing fails
+# to link). Precedent: ALGEBRA_WITH_INTEGRATION. Diagnostic fields that are RESULT
+# DATA stay in core; see TODO_TAMANHO_ESP32.md §U. NOTE: the test suite asserts on
+# report TEXT, so run it with this ON.
+option(ALGEBRA_WITH_REPORT "Human-readable report layer (explain/render_trace/print_summary)" ON)
+set(ALGEBRA_REPORT_SRCS
+    src/report/report_equality.cpp
+    src/report/report_systems.cpp
+)
+if(NOT ALGEBRA_WITH_REPORT)
+    set(ALGEBRA_REPORT_SRCS "")
+endif()
+
 add_library(algebra STATIC
     src/canonicalize/canonicalize.cpp
     src/canonicalize/canonicalize_detail.cpp
@@ -189,6 +205,7 @@ add_library(algebra STATIC
     src/equality/equality_rational_tier.cpp
     src/equality/equality_types_1.cpp
     src/equality/equality_types_2.cpp
+    ${ALGEBRA_REPORT_SRCS}
     src/equality/equality_axiom_premiss.cpp
     src/expr/expr_cons.cpp
     src/expr/expr_core.cpp
@@ -303,6 +320,9 @@ endif()
 if (NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION_ENGINE)
 endif()
+if (NOT ALGEBRA_WITH_REPORT)
+    target_compile_definitions(algebra PUBLIC ALGEBRA_NO_REPORT)
+endif()
 
 # Default stays OFF for host builds even though the pool machinery is now
 # correct (heap-corruption fix + thread-safe free list, see ISSUES.md):
@@ -366,6 +386,15 @@ add_executable(algebra_pairs tools/product_pairs_demo.cpp)
 target_include_directories(algebra_pairs PRIVATE include)
 target_compile_options(algebra_pairs PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_pairs PRIVATE algebra)
+
+#RAM / time probe for the DEFAULT path(evidence off):counts pool bytes and wall
+#time over repeated equality checks.Measurement frontend — see tools/ram_probe.cpp
+#and TODO_TAMANHO_ESP32.md §S(the diagnostic text that nobody reads used to be
+#built anyway).
+add_executable(algebra_ram_probe tools/ram_probe.cpp)
+target_include_directories(algebra_ram_probe PRIVATE include)
+target_compile_options(algebra_ram_probe PRIVATE ${ALGEBRA_WARNINGS})
+target_link_libraries(algebra_ram_probe PRIVATE algebra)
 
 enable_testing()
 
@@ -446,6 +475,13 @@ add_executable(algebra_tests ${ALGEBRA_TEST_SRCS})
 target_include_directories(algebra_tests PRIVATE include)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_tests PRIVATE algebra)
+if(NOT ALGEBRA_WITH_REPORT)
+    # The suite asserts on report TEXT (render/explain/trace labels). With the
+    # report layer compiled out those assertions have nothing to check, so this
+    # configuration is a CONSUMER build, not a test build — same rule as
+    # ALGEBRA_WITH_INTEGRATION. Enable it to run ctest.
+    message(STATUS "ALGEBRA_WITH_REPORT=OFF: ctest not registered (suite needs report text)")
+else()
 add_test(NAME algebra_tests COMMAND algebra_tests)
 # Heavy tier runs separately: the quick suite stays fast, and the stress rows are
 # still exercised (by CI, by anyone who asks for them) rather than being dropped.
@@ -535,6 +571,7 @@ target_include_directories(algebra_equality_tests PRIVATE include)
 target_compile_options(algebra_equality_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_equality_tests PRIVATE algebra)
 add_test(NAME algebra_equality_tests COMMAND algebra_equality_tests)
+endif()
 
 # ── Formatting ─────────────────────────────────────────────────────────────────────
 # .clang-format pins the conventions the tree already follows. The tree is not

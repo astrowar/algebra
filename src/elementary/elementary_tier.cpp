@@ -41,9 +41,19 @@ auto try_elementary_tier(EqualityResult& r, const Expr& a,
         return std::move(r);
     }
 
+    // The rule logs feed EVIDENCE, not just the trace: Certificate::rewrite_log is
+    // built from them below, and a certificate exists whenever evidence_mode != Off
+    // — including Summary, where the recorder itself is off. Gating on
+    // rec.enabled() therefore emptied rewrite_log in the default mode (caught by
+    // the Debug assertion in TAM-21, invisible in Release). What decides whether
+    // the work is wasted is evidence_mode == Off: no trace AND no certificate.
     std::vector<std::string> rules_a, rules_b, rules_diff;
-    auto na_r = elementary_normalize(std::move(*ea), context, budget, &rules_a);
-    auto nb_r = elementary_normalize(std::move(*eb), context, budget, &rules_b);
+    const bool want_logs = options.evidence_mode != EvidenceMode::Off;
+    std::vector<std::string>* const log_a = want_logs ? &rules_a : nullptr;
+    std::vector<std::string>* const log_b = want_logs ? &rules_b : nullptr;
+    std::vector<std::string>* const log_diff = want_logs ? &rules_diff : nullptr;
+    auto na_r = elementary_normalize(std::move(*ea), context, budget, log_a);
+    auto nb_r = elementary_normalize(std::move(*eb), context, budget, log_b);
     auto* na = na_r.tree.get();
     auto* nb = nb_r.tree.get();
 
@@ -51,7 +61,7 @@ auto try_elementary_tier(EqualityResult& r, const Expr& a,
     NormalizeResult diff_r;
     if (!direct_match) {
         diff_r = elementary_normalize(E::sub(na->clone(), nb->clone()),
-                                      context, budget, &rules_diff);
+                                      context, budget, log_diff);
     }
     const bool values_equal =
         direct_match || (diff_r.tree && diff_r.tree->is_number(Rational{0}));

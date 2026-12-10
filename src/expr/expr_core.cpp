@@ -5,7 +5,6 @@
 #include <algebra/expr/expr_core.hpp>
 
 #include <memory>
-#include <sstream>
 #include <string_view>
 
 namespace algebra {

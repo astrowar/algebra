@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/numeric/int128.hpp>
 #include <algebra/solve/solve_solvers.hpp>
 
@@ -16,8 +17,6 @@
 #include <limits>
 #include <numeric>
 #include <optional>
-#include <sstream>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -118,8 +117,10 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         }
         SolveResult r;
         r.status = SolveStatus::Partial;
-        std::ostringstream os;
-        os << "no rational roots (+" << ci.size() - 1 << " remaining degree)";
+        detail::text::Sink os;
+        os.put("no rational roots (+");
+        os.put_size(ci.size() - 1);
+        os.put(" remaining degree)");
         r.method = os.str();
         return r;
     };
@@ -139,9 +140,10 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                          numeric_coeffs[0]);
         SolveResult r;
         r.status = SolveStatus::Partial;
-        std::ostringstream os;
-        os << "real coefficients: degree " << degree
-           << " beyond Cardano/Ferrari";
+        detail::text::Sink os;
+        os.put("real coefficients: degree ");
+        os.put_int(degree);
+        os.put(" beyond Cardano/Ferrari");
         r.method = os.str();
         return r;
     }
@@ -236,9 +238,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                 for (std::int64_t sign : {1, -1}) {
                     auto cand = sign * p / q;
                     if (eval(ci, cand) == 0) {
-                        std::ostringstream os;
-                        os << cand;
-                        roots.push_back(os.str());
+                        roots.push_back(std::to_string(cand));
                         ci = synthetic_div(std::move(ci), cand);
                         found = true;
                         break;
@@ -329,8 +329,10 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     }
 
     if (ci.size() > 1) {
-        std::ostringstream os;
-        os << "(+" << ci.size() - 1 << " remaining degree)";
+        detail::text::Sink os;
+        os.put("(+");
+        os.put_size(ci.size() - 1);
+        os.put(" remaining degree)");
         r.status = SolveStatus::Partial;
         r.method = (roots.empty() ? std::string("no rational roots ")
                                   : std::string("rational_root ")) + os.str();

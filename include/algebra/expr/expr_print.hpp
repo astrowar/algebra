@@ -3,10 +3,10 @@
 // The body of Expr::print_into(), split out of expr.hpp so both stay ≤ 200
 // lines. Pulled in at the bottom of <algebra/expr.hpp>, by which time Expr
 // is complete.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/expr/expr_core.hpp>
 
 #include <limits>
-#include <sstream>
 #include <string>
 
 namespace algebra {
@@ -23,7 +23,9 @@ inline constexpr int prec_pow = 2;
 inline constexpr int prec_neg = 1;
 
 // Print with parenthesization relative to parent_prec (see Expr::print).
-void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int depth = 0, int max_depth = -1);
+// Text backend is detail::text::Sink, not a stream: the core appends, it does
+// not drag ios/locale into every TU (TODO_TAMANHO_ESP32.md §S).
+void print_into_impl(text::Sink& os, const Expr& n, int parent_prec, int depth = 0, int max_depth = -1);
 
 // The key form of a numeric leaf: full round-trip precision for a Real, exact
 // digits for Int/Rational. Two NumValues share a num_key iff they are the same

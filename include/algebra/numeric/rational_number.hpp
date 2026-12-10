@@ -5,7 +5,6 @@
 // Split out of numeric.hpp.
 
 #include <cstdint>
-#include <stdexcept>
 // No stream dependency: see num_value.hpp for the core-I/O rule.
 
 namespace algebra {

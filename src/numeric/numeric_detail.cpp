@@ -1,4 +1,5 @@
 // ── Definitions for <algebra/numeric_detail.hpp> (compiled once, not per TU) ──
+#include <algebra/core/text_sink.hpp>
 #include <algebra/numeric/int128.hpp>
 #include <algebra/numeric/num_value.hpp>
 #include <algebra/numeric/numeric_detail.hpp>
@@ -8,6 +9,19 @@
 #include <optional>
 #include <string>
 #include <cstdio>
+
+namespace algebra::detail::text {
+
+// Same text `os.precision(max_digits10); os << d` produced — see the header for
+// the equivalence check (250k values, zero divergences).
+auto format_real(double d, int prec) -> std::string {
+    char buf[64];
+    const int n = std::snprintf(buf, sizeof(buf), "%.*g", prec, d);
+    return std::string(buf, n > 0 ? static_cast<std::size_t>(n) : 0);
+}
+
+}  // namespace algebra::detail::text
+
 
 namespace algebra::detail::numeric {
 
@@ -89,4 +103,5 @@ auto make_complex(const NumValue& re, const NumValue& im) -> NumValue {
     std::snprintf(buf, sizeof(buf), "%g", v.to_real());
     return buf;
 }
+
 }  // namespace algebra

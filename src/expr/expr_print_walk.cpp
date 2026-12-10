@@ -8,14 +8,13 @@
 // travel with their cases): the value contract of the printer never changes.
 #include <algebra/expr/expr.hpp>
 
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace algebra::detail::expr {
 
-void print_num(std::ostringstream& os, const NumValue& v, int parent_prec);
+void print_num(text::Sink& os, const NumValue& v, int parent_prec);
 
 namespace {
 
@@ -51,7 +50,7 @@ auto make_node(const Expr& e, int prec, int depth) -> PrintTask {
 
 } // namespace
 
-void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec,
+void print_into_impl(text::Sink& os, const Expr& n, int parent_prec,
                      int depth, int max_depth) {
     using E = Expr;
     std::vector<PrintTask> st;
@@ -65,11 +64,11 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec,
     while (!st.empty()) {
         PrintTask t = std::move(st.back());
         st.pop_back();
-        if (t.kind == PrintTask::Kind::Literal) { os << t.text; continue; }
-        if (t.kind == PrintTask::Kind::CloseParen) { os << ')'; continue; }
+        if (t.kind == PrintTask::Kind::Literal) { os.put(t.text); continue; }
+        if (t.kind == PrintTask::Kind::CloseParen) { os.put(")"); continue; }
         const E& e = *t.e;
         const int d = t.depth + 1;
-        if (max_depth >= 0 && t.depth > max_depth) { os << "..."; continue; }
+        if (max_depth >= 0 && t.depth > max_depth) { os.put("..."); continue; }
 
         // Function application is self-delimiting (name(…)) — never parenthesized.
         if (e.op == E::Op::Apply) {
@@ -88,7 +87,7 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec,
             continue;
         }
         if (e.op == E::Op::Number) { print_num(os, e.num(), t.prec); continue; }
-        if (e.op == E::Op::Variable) { os << e.name(); continue; }
+        if (e.op == E::Op::Variable) { os.put(e.name()); continue; }
 
         int my_prec = prec_add;
         switch (e.op) {
@@ -115,7 +114,7 @@ void print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec,
                     if (auto iv = pos.as_int())
                         seq.push_back(make_literal(" - " + std::to_string(*iv)));
                     else {
-                        std::ostringstream tmp;
+                        text::Sink tmp;
                         print_num(tmp, pos, prec_mul);
                         seq.push_back(make_literal(" - " + tmp.str()));
                     }

@@ -9,7 +9,6 @@
 #include <algebra/expr/expr_print.hpp>
 
 #include <limits>
-#include <sstream>
 #include <string>
 
 namespace algebra::detail::expr {
@@ -19,24 +18,18 @@ auto num_key(const NumValue& v) -> std::string {
     // every complex value would collapse onto "nan" — grouping distinct
     // constants as like terms.
     if (v.is_complex()) return to_string(v);
-    // Explicit per-kind formatting (the numeric headers carry no stream
-    // operators). Same text as the old `os << v`: integral values of any
-    // kind print as their integer, non-integral rationals as p/q, reals as
-    // the promoted double at max_digits10. int/rational go through std::to_string
-    // (a plain buffer append); ostringstream stays only for the real path, where
-    // the max_digits10 precision matters and the locale-independent round trip
-    // through the stream is what the key has always produced.
+    // Explicit per-kind formatting: integral values of any kind print as their
+    // integer, non-integral rationals as p/q, reals as the promoted double at
+    // max_digits10. Every branch is a plain append (text::Sink / format_real);
+    // the real path keeps the exact text the stream used to produce — see
+    // detail::text::format_real for the equivalence check.
     if (const auto iv = v.as_int())
         return std::to_string(*iv);
     if (v.is_rational()) {
         const Rational q = v.to_rational();
         return std::to_string(q.numerator()) + "/" + std::to_string(q.denominator());
     }
-    std::ostringstream os;
-    if (v.is_real())
-        os.precision(std::numeric_limits<double>::max_digits10);
-    os << v.to_real();
-    return os.str();
+    return text::format_real(v.to_real());
 }
 
 // A Rational leaf is not an atom: `x^1/2` reparses as (x^1)/2 and `1/2^x` as
@@ -44,15 +37,17 @@ auto num_key(const NumValue& v) -> std::string {
 // family as R13 — the printer is part of the value contract). Emit it the way the
 // parser builds it — `p / q`, a mul-precedence expression — and parenthesize it
 // wherever a tighter operator would swallow part of it.
-void print_num(std::ostringstream& os, const NumValue& v, int parent_prec) {
-    if (v.is_complex()) { os << to_string(v); return; }    // level A: best-effort text
-    if (auto iv = v.as_int()) { os << *iv; return; }        // integers, and x/1
-    if (!v.is_exact()) { os << v.to_real(); return; }       // Real leaves as before
+void print_num(text::Sink& os, const NumValue& v, int parent_prec) {
+    if (v.is_complex()) { os.put(to_string(v)); return; }   // level A: best-effort text
+    if (auto iv = v.as_int()) { os.put_int(*iv); return; }   // integers, and x/1
+    if (!v.is_exact()) { os.put(text::format_real(v.to_real())); return; }
     const Rational q = v.to_rational();
     const bool need_parens = parent_prec > prec_mul;
-    if (need_parens) os << '(';
-    os << q.numerator() << " / " << q.denominator();
-    if (need_parens) os << ')';
+    if (need_parens) os.put("(");
+    os.put_int(q.numerator());
+    os.put(" / ");
+    os.put_int(q.denominator());
+    if (need_parens) os.put(")");
 }
 
 // print_into_impl moved to <src/expr/expr_print_walk.cpp>: the ITERATIVE

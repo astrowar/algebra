@@ -2,12 +2,12 @@
 // ── Condition trees — internal machinery (Phase 7) ────────────────────────────
 // NNF normalization (De Morgan + atom flipping), evaluation under a
 // valuation, and printing. Pulled in at the bottom of <algebra/condition.hpp>.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/condition/condition.hpp>
 #include <algebra/manipulation/replace.hpp>   // replace()
 
 #include <map>
 #include <optional>
-#include <sstream>
 
 namespace algebra {
 
@@ -59,7 +59,7 @@ inline constexpr int prec_atom = 3;
 namespace detail {
 namespace condition {
 
-void print_into_impl(std::ostringstream& os, const Condition& c,
+void print_into_impl(text::Sink& os, const Condition& c,
                      int parent_prec);
 
 }  // namespace condition

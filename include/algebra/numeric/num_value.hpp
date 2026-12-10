@@ -25,7 +25,6 @@
 // the frontend prints through Expr::print). Bare-target rule: see
 // TODO_TAMANHO_ESP32.md and check_ownership.sh §5.
 #include <optional>
-#include <stdexcept>
 #include <utility>
 
 namespace algebra {

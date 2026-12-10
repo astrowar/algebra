@@ -37,6 +37,7 @@
 //   systems_linear.hpp        cross-atom rules: linear points, disjunct pins
 //   systems_search.hpp        fixpoint driver + DFS + candidate reduction
 
+#include <algebra/core/text_sink.hpp>
 #include <algebra/condition/condition.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/manipulation.hpp>   // replace() (verification)
@@ -47,8 +48,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <sstream>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -106,13 +105,14 @@ struct Box {
         if (hi && v > *hi) return false;
         return true;
     }
-    [[nodiscard]] auto print() const -> std::string {
-        std::ostringstream os;
-        if (lo) os << '[' << *lo; else os << "-inf";
-        os << ", ";
-        if (hi) os << *hi << ']'; else os << "+inf";
-        return os.str();
-    }
+    // Body lives in src/report/report_systems.cpp: presentation is a separate TU
+    // so ALGEBRA_WITH_REPORT=OFF can drop it (inline here meant every TU that
+    // included this header carried its own copy).
+#ifdef ALGEBRA_NO_REPORT
+    [[nodiscard]] auto print() const -> std::string { return {}; }
+#else
+    [[nodiscard]] auto print() const -> std::string;
+#endif
     [[nodiscard]] friend auto operator==(const Box& a, const Box& b) -> bool {
         return a.lo == b.lo && a.hi == b.hi;
     }
@@ -131,28 +131,11 @@ struct SystemResult {
     // Human-readable cause for the blocked plan (Indeterminate +
     // UnsupportedExpression): which atom was outside the grammar, why.
     std::string blocked_detail;
-    [[nodiscard]] auto print_summary() const -> std::string {
-        std::ostringstream os;
-        os << to_string(status);
-        if (reason != SystemReason::None)
-            os << " (" << to_string(reason) << ")";
-        if (!blocked_detail.empty()) os << ": " << blocked_detail;
-        os << " — " << solutions.size() << " solution(s), "
-           << search_states << " search states";
-        if (budget_stop) os << " [budget stopped the search]";
-        os << "\n";
-        for (auto& a : solutions) {
-            os << "  {";
-            bool first = true;
-            for (auto& [v, c] : a) {
-                if (!first) os << ", ";
-                first = false;
-                os << v << " = " << c;
-            }
-            os << "}\n";
-        }
-        return os.str();
-    }
+#ifdef ALGEBRA_NO_REPORT
+    [[nodiscard]] auto print_summary() const -> std::string { return {}; }
+#else
+    [[nodiscard]] auto print_summary() const -> std::string;
+#endif
 };
 
 // ── Entry point ───────────────────────────────────────────────────────────────

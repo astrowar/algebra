@@ -61,15 +61,20 @@ if [ -n "$hits" ]; then
     fail=1
 fi
 
-# 5) Core-I/O rule: the library never writes text to a terminal. <iostream>
-#    belongs to the frontend (src/main.cpp, tools/) and the host test harness
-#    only; core headers may use <ostream>/<sstream> for in-memory printing
-#    (Expr::print returns a string), never the terminal stream header.
+# 5) Core-I/O rule: the library never writes text to a terminal AND it does not
+#    pull the stream machinery at all. Text production in core is
+#    detail::text::Sink (include/algebra/core/text_sink.hpp) + format_real; a
+#    single std::ostringstream anywhere links ios_base + locale facets +
+#    codecvt/collate/moneypunct/time_get into EVERY binary that consumes the
+#    library (measured 2026-12-10: ~628 KB on the host proxy for a program that
+#    only parses and simplifies — TODO_TAMANHO_ESP32.md §S). <iostream> stays
+#    banned outright; <sstream>/<fstream>/<cstdio-as-stream> are banned because
+#    they are the actual cost, not because of etiquette.
 # src/main.cpp is exempt: it is the demo FRONTEND (an executable), and the
 # rule is about the library. tools/ is frontend too and is not scanned.
-hits=$( { grep -rln 'include <iostream>' src include 2>/dev/null || true; } | { grep -v '^src/main.cpp$' || true; })
+hits=$( { grep -rln '#include <iostream>\|#include <sstream>\|#include <fstream>\|#include <strstream>\|#include <iomanip>' src include 2>/dev/null || true; } | { grep -v '^src/main.cpp$' || true; })
 if [ -n "$hits" ]; then
-    echo "FAIL: <iostream> in library code (the core must not touch the terminal; frontend only):"
+    echo "FAIL: stream headers in library code (use detail::text::Sink; the core must not link iostream/locale — see TODO_TAMANHO_ESP32.md §S):"
     echo "$hits"
     fail=1
 fi

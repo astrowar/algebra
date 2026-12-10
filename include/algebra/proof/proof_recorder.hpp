@@ -18,6 +18,7 @@
 
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -45,7 +46,14 @@ public:
 
     // Record one event. `decisive` marks evidence that actually supports the
     // verdict (§12.4); everything else is exploration or a diagnostic.
-    auto record(TraceStepKind kind, std::string note, bool decisive = false,
+    //
+    // The note is a VIEW, not a value: most call sites pass a literal, and a
+    // std::string parameter used to construct (and free) one string per call even
+    // with max_events = 0 — i.e. RB-23's "zero cost when disabled" was true for
+    // this function but false at its call sites. Views make it true end to end;
+    // a COMPOSED note (one that prints subexpressions) goes through record_built
+    // below instead, so the formatting itself stays behind the enabled() test.
+    auto record(TraceStepKind kind, std::string_view note, bool decisive = false,
                 std::initializer_list<const Expr*> exprs = {}) -> void {
         if (!enabled()) return;
         if (static_cast<int>(events_.size()) >= max_events_) {
@@ -55,7 +63,7 @@ public:
         TraceEvent ev;
         ev.step_id = next_id_++;
         ev.kind = kind;
-        ev.note = std::move(note);
+        ev.note.assign(note.data(), note.size());
         ev.decisive = decisive;
         for (const auto* e : exprs)
             if (e) {
@@ -63,6 +71,15 @@ public:
                 if (id >= 0) ev.expr_refs.push_back(id);
             }
         events_.push_back(std::move(ev));
+    }
+
+    // Composed note: build it ONLY when recording is on. Use this wherever the
+    // note would print a tree or concatenate diagnostics (the expensive kind).
+    template <class NoteBuilder>
+    auto record_built(TraceStepKind kind, bool decisive, NoteBuilder&& build,
+                      std::initializer_list<const Expr*> exprs = {}) -> void {
+        if (!enabled()) return;
+        record(kind, build(), decisive, exprs);
     }
 
     // Seal the recording. `complete` (from the caller) means a decisive

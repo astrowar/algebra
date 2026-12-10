@@ -10,8 +10,8 @@
 
 #include <algebra/numeric/numeric.hpp>
 
+#include <algebra/core/text_sink.hpp>
 #include <memory>
-#include <sstream>
 #include <string_view>
 
 namespace algebra {
@@ -37,7 +37,7 @@ namespace expr {
 // No defaults here: <algebra/expr_eval.hpp> owns them (a parameter may carry
 // a default argument in exactly one declaration).
 [[nodiscard]] auto evaluate_impl(const Expr&, std::string*, bool /*numeric_mode*/) -> NumValue;
-auto print_into_impl(std::ostringstream& os, const Expr& n, int parent_prec, int depth, int max_depth) -> void;
+auto print_into_impl(text::Sink& os, const Expr& n, int parent_prec, int depth, int max_depth) -> void;
 }  // namespace expr
 }  // namespace detail
 

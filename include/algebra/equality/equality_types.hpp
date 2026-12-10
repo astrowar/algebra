@@ -4,6 +4,7 @@
 // proof tier, resource limits), and the typed result. Split out of
 // equality.hpp; the tier internals include this directly instead of relying
 // on include order.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/domain/domain.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/polynomial/polynomial.hpp>
@@ -15,7 +16,6 @@
 #include <map>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -123,16 +123,28 @@ struct EqualityContext {
     // within a process (Phase 1); a named-context registry is the upgrade
     // path for cross-run identity.
     [[nodiscard]] auto id() const -> std::size_t {
-        std::ostringstream os;
-        os << static_cast<int>(arithmetic) << '/' << static_cast<int>(base_domain);
+        detail::text::Sink os;
+        os.put_int(static_cast<int>(arithmetic));
+        os.put("/");
+        os.put_int(static_cast<int>(base_domain));
         for (const auto& [sym, cs] : symbols) {
-            os << '|' << sym;
-            for (auto c : cs) os << ':' << static_cast<int>(c);
+            os.put("|");
+            os.put(sym);
+            for (auto c : cs) {
+                os.put(":");
+                os.put_int(static_cast<int>(c));
+            }
         }
-        for (const auto& [name, sem] : functions)
-            os << '#' << name << (sem.pure ? 'p' : 'i')
-               << static_cast<int>(sem.arg_requirement);
-        for (const auto& g : assumptions) os << '@' << g.key();
+        for (const auto& [name, sem] : functions) {
+            os.put("#");
+            os.put(name);
+            os.put(sem.pure ? 'p' : 'i');
+            os.put_int(static_cast<int>(sem.arg_requirement));
+        }
+        for (const auto& g : assumptions) {
+            os.put("@");
+            os.put(g.key());
+        }
         return std::hash<std::string>{}(os.str());
     }
 };
@@ -267,7 +279,11 @@ enum class TraceStepKind {
     Diagnostic           // why a tier declined or stopped
 };
 
+#ifdef ALGEBRA_NO_REPORT
+inline auto to_string(TraceStepKind) -> std::string_view { return {}; }
+#else
 [[nodiscard]] auto to_string(TraceStepKind k) -> std::string_view;
+#endif
 
 // One recorded event. `expr_refs` are stable IDs into Trace::expressions;
 // `decisive` marks evidence that actually supports the verdict, in contrast
@@ -290,7 +306,11 @@ struct Trace {
 
 // §16 presentation: readable numbered steps, decisive vs explored,
 // truncation labeled explicitly.
+#ifdef ALGEBRA_NO_REPORT
+inline auto render_trace(const Trace&) -> std::string { return {}; }
+#else
 [[nodiscard]] auto render_trace(const Trace& t) -> std::string;
+#endif
 
 // The evidence kind a certificate carries. The checker switches on this, not
 // on the method label: a witness found during the elementary tier is checked
@@ -308,7 +328,11 @@ enum class CertStepKind {
                       //        (verify => Unsupported, never Verified)
 };
 
+#ifdef ALGEBRA_NO_REPORT
+inline auto to_string(CertStepKind) -> std::string_view { return {}; }
+#else
 [[nodiscard]] auto to_string(CertStepKind k) -> std::string_view;
+#endif
 
 struct Certificate {
     int schema_version = 0;
@@ -346,9 +370,14 @@ struct Certificate {
 // set yet), never "the certificate is wrong".
 enum class VerifyStatus { Verified, Rejected, Unsupported };
 
+#ifdef ALGEBRA_NO_REPORT
+inline auto to_string(VerifyStatus) -> std::string_view { return {}; }
+inline auto to_string(EvidenceMode) -> std::string_view { return {}; }
+#else
 [[nodiscard]] auto to_string(VerifyStatus s) -> std::string_view;
 
 [[nodiscard]] auto to_string(EvidenceMode m) -> std::string_view;
+#endif
 
 struct VerificationReport {
     VerifyStatus status = VerifyStatus::Unsupported;
@@ -426,5 +455,9 @@ struct EqualityResult {
 // time. Prints the verdict, the policy, the original-domain guards, the
 // exact witness values when a witness exists, the conditions, and the
 // method-specific summary.
+#ifdef ALGEBRA_NO_REPORT
+inline auto explain(const EqualityResult&) -> std::string { return {}; }
+#else
 [[nodiscard]] auto explain(const EqualityResult& r) -> std::string;
+#endif
 }  // namespace algebra

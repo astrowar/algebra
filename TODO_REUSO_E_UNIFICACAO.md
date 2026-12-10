@@ -204,3 +204,55 @@ Em biblioteca estática sem dependências, "por demanda" = opção de LINK
 (`ALGEBRA_WITH_INTEGRATION_ENGINE=OFF`, já existente e medido: −150K). Runtime
 loading (dlopen/plugin) contraria a política ROM da casa (§6 do PLANO de funções
 não interpretadas) — registrado para não reabrir.
+
+## §I — Inventario de duplicacao varrido por ferramenta (2026-12-10)
+
+Metodo (ferramentas novas, reproduciveis): `tools/clone_scan.py` (blocos
+identicos normalizados), `tools/fuzzy_scan.py` (similaridade Jaccard de corpo de
+funcao), `tools/helper_scan.py` (nomes de helper local por modulo),
+`tools/dup_symbols.py` (duplicacao no binario). Sem integracao/engine (fora de
+escopo a pedido do dono — ja sao opcao de link).
+
+**Numero honesto primeiro:** clonagem VERBATIM e 78 linhas de 26 380 (**0.3%**).
+A hipotese "muito codigo duplicado" não se confirma em texto; o que existe é
+duplicacao de IDIOMA (mesimo padrao reescrito por modulo) e ela esta listada
+abaixo com volume real.
+
+### Candidatos novos (nao cobertos por U1-U6)
+
+| id | Familia | Sitos | Volume | Acao |
+|---|---|---:|---|---|
+| **U7** | `apply1(name, UExpr)` local | 3 na arvore fora de integracao (`formal.cpp:25`, `rules/rules_hyper.cpp:19`, `rules/rules_trig.cpp:21`) + 1 no legado | ~4 linhas × 3 + ~10 call sites | **Sobra da migracao U4/U5**: `Expr::app1` (expr.hpp:168) eh a fonte canonica; estes 3 modulos nunca foram repontados. Trocar e apagar. |
+| **U8** | Walker bottom-up `std::function<void(UExpr&)> rec` | 6 (`formal.cpp` ×3 — PowerExpand/ExpToTrig/TrigToExp; `trig_expand.cpp`; `trig_reduce_2.cpp`; `elementary_rules_1.cpp:17`) | ~8 linhas de esqueleto × 6 | Extrair `detail::expr::transform_bottom_up(UExpr&, fn)` (lar natural: `expr_shape.hpp`, onde U6 já morou). Fecha tambem um defeito lido: em `formal.cpp` o `if (!n) return;` vem DEPOIS de dereferenciar `n` (checagem morta — copia-colada entre as tres passes). |
+| **U9** | `has_real_leaf` | 3: `domain/domain_coerce.cpp:12`, `systems/systems_normalize.cpp:19` (gêmeas, switch por op), `elementary/simplify_elementary_1.cpp:33` (recursiva generica) | ~15 linhas × 3 | Promover para a familia de shape-readers (`expr_shape.hpp`). As duas do switch sao textualmente identicas exceto espacos. |
+| **U10** | `count_nodes` | 2: `elementary/simplify_elementary_1.cpp:43` (int), `matching/matching_ac.cpp:16` (size_t) | ~8 × 2 | Um walker com tipo de retorno do caller (adapter fino), como U6 fez. |
+| **U11** | `is_apply(f, name, &arg)` | 2 definicoes (`formal.cpp:32`, `trig/trig_reduce_1.cpp:37`) + declaracao publica em `trig_reduce.hpp:25` | ~6 × 2 | Helper de forma em `expr_shape.hpp`; a declaracao publica de trig pode ficar como alias. |
+| **U12** | `print_into_impl` para Expr × Condition | 2 implementacoes gêmeas (`expr/expr_print_walk.cpp:54`, `condition/condition_detail_2.cpp:17`) | ~60 linhas cada | Mesma familia do U-S1 (backend de impressao): ao trocar o backend, as duas camadas de precendencia podem compartilhar um writer. |
+
+### Falsas primas registradas (nao unificar — motivo)
+
+- **`to_string(Enum)`** (12 overload em domain/equality/systems): cada enum precisa
+  dos SEUS nomes; nao ha algoritmo compartilhado. Nao e duplicacao.
+- **Pipeline de GCD em 9 arquivos** (`polynomial/gcd_*.cpp`, ~55K text): sao
+  etapas distintas de UM algoritmo certificado (kernel int → F_p[x] → CRT →
+  Euclid de campo → campo de fracoes), divididas por `PLANO_DIVISAO_ARQUIVOS`.
+  Unificar seria regressao de legibilidade.
+- **Representacoes paralelas** `Univariate`/`FUni`/`IntPoly` com familias `u_*` /
+  `funi_*`: lido par a par (`u_shift` mergeia coeficientes via `add_map`;
+  `funi_shift` so reposiciona) — semantica differente, contratos de recusa
+  diferentes. Nao templatear as cegas.
+- **Numericos checados**: guard de overflow vive em 5 TUs mas cada um cobre um
+  dominio proprio (parser/polynomial/simplify-combine); ja registrado na §NÃO-AÇÃO.
+
+### Estado dos candidatos antigos
+
+- **U1** (flatten_*): continua pendente; fora de integracao restam 2 copias
+  (`matching_ac.cpp` + `elementary`/`simplify_flatten`), nao 3.
+- **U2** (tri-state): pendente, inalterado.
+- **U3** (walk de substituicao): confirmado e MAIOR do que o doc dizia — ha 4
+  walkers de substituicao/reconstrucao: `rewrite/rule.cpp` (`rename_tree` +
+  `Replacement::instantiate`), `rewrite/rewrite.cpp:17 instantiate`,
+  `rewrite/replace.cpp:38 rebuild`, `manipulation/replace.cpp:12 replace`.
+- Declassificado: a duplicacao de `try_elementary_tier` em dois headers
+  (`elementary/elementary_tier.hpp:32` e `equality/equality_rational_tier.hpp:31`)
+  eh uma REDECLARACAO proposital (quebra de ciclo de inclusao), nao codigo duplicado.

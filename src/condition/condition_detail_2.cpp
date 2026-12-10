@@ -10,11 +10,10 @@
 
 #include <map>
 #include <optional>
-#include <sstream>
 
 namespace algebra::detail::condition {
 
-void print_into_impl(std::ostringstream& os, const Condition& c,
+void print_into_impl(text::Sink& os, const Condition& c,
                      int parent_prec) {
     using Op = Condition::Op;
     int my_prec = prec_atom;
@@ -25,17 +24,17 @@ void print_into_impl(std::ostringstream& os, const Condition& c,
         default: break;
     }
     const bool parens = my_prec < parent_prec;
-    if (parens) os << '(';
+    if (parens) os.put('(');
     switch (c.op) {
-        case Op::True:  os << "True"; break;
-        case Op::False: os << "False"; break;
+        case Op::True:  os.put("True"); break;
+        case Op::False: os.put("False"); break;
         case Op::Not:
-            os << '!';
+            os.put("!");
             print_into_impl(os, *c.sub, prec_not + 1);
             break;
         case Op::And: {
             for (std::size_t i = 0; i < c.children.size(); ++i) {
-                if (i) os << " && ";
+                if (i) os.put(" && ");
                 auto& ch = *c.children[i];
                 // A Or nested in an And needs parens: (a || b) && c
                 const int child_prec =
@@ -46,7 +45,7 @@ void print_into_impl(std::ostringstream& os, const Condition& c,
         }
         case Op::Or: {
             for (std::size_t i = 0; i < c.children.size(); ++i) {
-                if (i) os << " || ";
+                if (i) os.put(" || ");
                 auto& ch = *c.children[i];
                 // An And nested in an Or needs parens: (a && b) || c
                 const int child_prec =
@@ -56,17 +55,21 @@ void print_into_impl(std::ostringstream& os, const Condition& c,
             break;
         }
         default:   // comparison atom: sides are pure arithmetic (no parens needed)
-            os << c.lhs->print() << ' ' << cmp_symbol(c.op) << ' ' << c.rhs->print();
+            os.put(c.lhs->print());
+            os.put(' ');
+            os.put(cmp_symbol(c.op));
+            os.put(' ');
+            os.put(c.rhs->print());
             break;
     }
-    if (parens) os << ')';
+    if (parens) os.put(')');
 }
 }  // namespace algebra::detail::condition
 
 namespace algebra {
 
 auto Condition::print() const -> std::string {
-    std::ostringstream os;
+    detail::text::Sink os;
     detail::condition::print_into_impl(os, *this, 0);
     return os.str();
 }

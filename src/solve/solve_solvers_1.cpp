@@ -2,13 +2,12 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/solve/solve_solvers.hpp>
 
 #include <cmath>
 #include <cstdint>
 #include <optional>
-#include <sstream>
-#include <stdexcept>
 #include <string>
 #include <vector>
 #include <algebra/funclib/funclib.hpp>
@@ -99,15 +98,14 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         double sd = std::sqrt(d);
         double x1 = (-db + sd) / (2.0 * da);
         double x2 = (-db - sd) / (2.0 * da);
-        std::ostringstream o1, o2;
-        o1.precision(12); o1 << x1;
-        o2.precision(12); o2 << x2;
+        const std::string t1 = detail::text::format_real(x1, 12);
+        const std::string t2 = detail::text::format_real(x2, 12);
         r.status = SolveStatus::Finite;
         r.expr_roots.push_back(Expr::number(NumValue{x1}));
-        r.roots.push_back(o1.str());
+        r.roots.push_back(t1);
         if (std::abs(x1 - x2) >= 1e-12) {
             r.expr_roots.push_back(Expr::number(NumValue{x2}));
-            r.roots.push_back(o2.str());
+            r.roots.push_back(t2);
         }
         return r;
     }
@@ -127,15 +125,18 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
     // NumValue text form, local to this TU (the numeric headers carry no
     // stream operators): integral -> integer, else p/q, else the double.
     const auto num_text = [](const NumValue& v) -> std::string {
-        std::ostringstream os;
+        detail::text::Sink os;
         if (const auto iv = v.as_int())
-            os << *iv;
+            os.put_int(*iv);
         else if (v.is_rational()) {
             const Rational q = v.to_rational();
-            os << q.numerator();
-            if (q.denominator() != 1) os << '/' << q.denominator();
+            os.put_int(q.numerator());
+            if (q.denominator() != 1) {
+                os.put("/");
+                os.put_int(q.denominator());
+            }
         } else
-            os << v.to_real();
+            os.put(detail::text::format_real(v.to_real()));
         return os.str();
     };
 
@@ -146,29 +147,38 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         auto sqrt_disc = NumValue{Rational{*sn, *sd}};
         auto x1 = (-b + sqrt_disc) / (NumValue{std::int64_t{2}} * a);
         auto x2 = (-b - sqrt_disc) / (NumValue{std::int64_t{2}} * a);
-        std::ostringstream o1, o2;
-        o1 << num_text(x1); o2 << num_text(x2);
+        const std::string t1 = num_text(x1);
+        const std::string t2 = num_text(x2);
         SolveResult r;
         r.status = SolveStatus::Finite;
         r.method = "quadratic";
         r.expr_roots.push_back(Expr::number(x1));
-        r.roots.push_back(o1.str());
+        r.roots.push_back(t1);
         if (x1 != x2) {
             r.expr_roots.push_back(Expr::number(x2));
-            r.roots.push_back(o2.str());
+            r.roots.push_back(t2);
         }
         return r;
     }
 
     // Irrational
-    std::ostringstream os;
-    if (disc.is_rational())
-        os << "(-" << num_text(b) << " ± " << num_text(disc)
-           << "^(1/2)) / (" << num_text(NumValue{std::int64_t{2}})
-           << " * " << num_text(a) << ")";
-    else
-        os << "(-" << num_text(b) << " ± sqrt(" << num_text(disc)
-           << ")) / " << num_text(NumValue{std::int64_t{2}} * a);
+    detail::text::Sink os;
+    os.put("(-");
+    os.put(num_text(b));
+    os.put(" ± ");
+    if (disc.is_rational()) {
+        os.put(num_text(disc));
+        os.put("^(1/2)) / (");
+        os.put(num_text(NumValue{std::int64_t{2}}));
+        os.put(" * ");
+        os.put(num_text(a));
+        os.put(")");
+    } else {
+        os.put("sqrt(");
+        os.put(num_text(disc));
+        os.put(")) / ");
+        os.put(num_text(NumValue{std::int64_t{2}} * a));
+    }
     SolveResult r;
     r.status = SolveStatus::Finite;
     r.roots.push_back(os.str());

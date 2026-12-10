@@ -23,8 +23,12 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
         v.push_back(std::move(a));
         return v;
     };
-    auto log_rule = [rule_log](const std::string& entry) {
-        if (rule_log) rule_log->push_back(entry);   // `entry` is const: no move to be had
+    // Lazy entry: the text PRINTS subexpressions, so building it is the expensive
+    // part — and every caller used to pay that even when nobody was listening
+    // (rule_log is null on the default path). RB-23's "zero cost when disabled"
+    // has to cover ARGUMENTS too, not just the push_back.
+    auto log_rule = [rule_log](auto&& make_entry) {
+        if (rule_log) rule_log->push_back(make_entry());
     };
 
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
@@ -35,8 +39,8 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
         if (n->op == E::Op::Apply && n->args().size() == 1) {
             const auto& arg = *n->args()[0];
             if (fl::kind_of(n->name()) == fl::Kind::Tan) {
-                log_rule("tan(" + arg.print() + ") -> sin(" + arg.print() + ")/cos("
-                         + arg.print() + ") [definitional]");
+                log_rule([&] { return std::string("tan(") + arg.print() + ") -> sin(" + arg.print()
+                         + ")/cos(" + arg.print() + ") [definitional]"; });
                 n = E::div(E::apply(fl::name_of(fl::Kind::Sin), one(arg.clone())),
                            E::apply(fl::name_of(fl::Kind::Cos), one(arg.clone())));
                 return;
@@ -44,14 +48,14 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
             if (auto argq = domain::to_exact(arg)) {
                 if (n->name() == "abs") {
                     if (prove_nonnegative(**argq, ctx)) {
-                        log_rule("abs(" + arg.print() + ") -> " + arg.print()
-                                 + " [side: " + arg.print() + " >= 0 proved]");
+                        log_rule([&] { return std::string("abs(") + arg.print() + ") -> " + arg.print()
+                                 + " [side: " + arg.print() + " >= 0 proved]"; });
                         n = arg.clone();
                         return;
                     }
                     if (prove_nonpositive(**argq, ctx)) {
-                        log_rule("abs(" + arg.print() + ") -> -(" + arg.print() + ")"
-                                 + " [side: " + arg.print() + " <= 0 proved]");
+                        log_rule([&] { return std::string("abs(") + arg.print() + ") -> -(" + arg.print() + ")"
+                                 + " [side: " + arg.print() + " <= 0 proved]"; });
                         n = E::neg(arg.clone());
                         return;
                     }
@@ -62,13 +66,13 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         if (lq && rq
                             && prove_positive(**lq, ctx)
                             && prove_positive(**rq, ctx)) {
-                            log_rule(n->name() + "(" + arg.lhs->print() + "*"
+                            log_rule([&] { return n->name() + "(" + arg.lhs->print() + "*"
                                      + arg.rhs->print() + ") -> " + n->name() + "("
                                      + arg.lhs->print() + ") "
                                      + (fl::kind_of(n->name()) == fl::Kind::Log ? std::string("+ ") : "* ")
                                      + n->name() + "(" + arg.rhs->print()
                                      + ") [side: " + arg.lhs->print() + " > 0, "
-                                     + arg.rhs->print() + " > 0 proved]");
+                                     + arg.rhs->print() + " > 0 proved]"; });
                             auto fl = E::apply(n->name(), one(arg.lhs->clone()));
                             auto fr = E::apply(n->name(), one(arg.rhs->clone()));
                             n = (fl::kind_of(n->name()) == fl::Kind::Log) ? E::add(std::move(fl), std::move(fr))
@@ -85,7 +89,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                 ? (prove_positive(**aq, ctx) && prove_positive(**bq, ctx))
                                 : (prove_nonnegative(**aq, ctx)
                                    && prove_positive(**bq, ctx)))) {
-                            log_rule(n->name() + "(" + arg.lhs->print() + "/"
+                            log_rule([&] { return n->name() + "(" + arg.lhs->print() + "/"
                                      + arg.rhs->print() + ") -> " + n->name() + "("
                                      + arg.lhs->print() + ") "
                                      + (fl::kind_of(n->name()) == fl::Kind::Log ? std::string("- ") : "/ ")
@@ -93,7 +97,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                      + ") [side: " + arg.lhs->print()
                                      + (fl::kind_of(n->name()) == fl::Kind::Log ? std::string(" > 0, ")
                                                          : " >= 0, ")
-                                     + arg.rhs->print() + " > 0 proved]");
+                                     + arg.rhs->print() + " > 0 proved]"; });
                             auto fl = E::apply(n->name(), one(arg.lhs->clone()));
                             auto fr = E::apply(n->name(), one(arg.rhs->clone()));
                             n = (fl::kind_of(n->name()) == fl::Kind::Log) ? E::sub(std::move(fl), std::move(fr))
@@ -107,12 +111,12 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         if (uq && prove_positive(**uq, ctx)) {
                             auto ki = arg.rhs->num().as_int();
                             if (ki && *ki >= 1) {
-                                log_rule("log(" + arg.lhs->print() + "^"
+                                log_rule([&] { return std::string("log(") + arg.lhs->print() + "^"
                                          + std::to_string(*ki) + ") -> "
                                          + std::to_string(*ki) + "*log("
                                          + arg.lhs->print() + ")"
                                          + " [side: " + arg.lhs->print()
-                                         + " > 0 proved]");
+                                         + " > 0 proved]"; });
                                 std::vector<UExpr> la;
                                 la.push_back(arg.lhs->clone());
                                 n = E::mul(E::number(NumValue{*ki}),
@@ -127,16 +131,16 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         // sqrt(u^2) → u if u >= 0; → -u if u <= 0
                         auto uq = domain::to_exact(*arg.lhs);
                         if (uq && prove_nonnegative(**uq, ctx)) {
-                            log_rule("sqrt(" + arg.lhs->print() + "^2) -> "
+                            log_rule([&] { return std::string("sqrt(") + arg.lhs->print() + "^2) -> "
                                      + arg.lhs->print()
-                                     + " [side: " + arg.lhs->print() + " >= 0 proved]");
+                                     + " [side: " + arg.lhs->print() + " >= 0 proved]"; });
                             n = arg.lhs->clone();
                             return;
                         }
                         if (uq && prove_nonpositive(**uq, ctx)) {
-                            log_rule("sqrt(" + arg.lhs->print() + "^2) -> -("
+                            log_rule([&] { return std::string("sqrt(") + arg.lhs->print() + "^2) -> -("
                                      + arg.lhs->print() + ")"
-                                     + " [side: " + arg.lhs->print() + " <= 0 proved]");
+                                     + " [side: " + arg.lhs->print() + " <= 0 proved]"; });
                             n = E::neg(arg.lhs->clone());
                             return;
                         }
@@ -196,18 +200,18 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                                         : E::neg(E::number(NumValue{-*vi}));
                                     UExpr target = E::add(u.clone(), std::move(vt));
                                     if (prove_nonnegative(*target, ctx)) {
-                                        log_rule("sqrt(" + arg.print() + ") -> "
+                                        log_rule([&] { return std::string("sqrt(") + arg.print() + ") -> "
                                                  + target->print()
                                                  + " [side: " + target->print()
-                                                 + " >= 0 proved]");
+                                                 + " >= 0 proved]"; });
                                         n = std::move(target);
                                         return;
                                     }
                                     if (prove_nonpositive(*target, ctx)) {
-                                        log_rule("sqrt(" + arg.print() + ") -> -("
+                                        log_rule([&] { return std::string("sqrt(") + arg.print() + ") -> -("
                                                  + target->print() + ")"
                                                  + " [side: " + target->print()
-                                                 + " <= 0 proved]");
+                                                 + " <= 0 proved]"; });
                                         n = E::neg(std::move(target));
                                         return;
                                     }
@@ -224,9 +228,9 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                    && fl::kind_of(n->lhs->name()) == fl::Kind::Sqrt && n->lhs->args().size() == 1) {
             auto uq = domain::to_exact(*n->lhs->args()[0]);
             if (uq && prove_nonnegative(**uq, ctx)) {
-                log_rule("sqrt(" + n->lhs->args()[0]->print() + ")^2 -> "
+                log_rule([&] { return std::string("sqrt(") + n->lhs->args()[0]->print() + ")^2 -> "
                          + n->lhs->args()[0]->print()
-                         + " [side: " + n->lhs->args()[0]->print() + " >= 0 proved]");
+                         + " [side: " + n->lhs->args()[0]->print() + " >= 0 proved]"; });
                 n = n->lhs->args()[0]->clone();
             }
         }
@@ -243,8 +247,8 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
             if (auto uq = domain::to_exact(*n->lhs->args()[0])) {
                 if (prove_nonnegative(**uq, ctx)) {
                     auto p = (*uq)->print();
-                    log_rule("sqrt(" + p + ")*sqrt(" + p + ") -> " + p
-                             + " [side: " + p + " >= 0 proved]");
+                    log_rule([&] { return std::string("sqrt(") + p + ")*sqrt(" + p + ") -> " + p
+                             + " [side: " + p + " >= 0 proved]"; });
                     n = std::move(*uq);
                     return;
                 }
@@ -290,11 +294,11 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         auto nq = domain::to_exact(*negd);
                         if (pq && nq && prove_positive(**pq, ctx)
                             && prove_positive(**nq, ctx)) {
-                            log_rule("log(" + pos->print() + ") - log("
+                            log_rule([&] { return std::string("log(") + pos->print() + ") - log("
                                      + negd->print() + ") -> log(" + pos->print()
                                      + "/" + negd->print() + ")"
                                      + " [side: " + pos->print() + " > 0, "
-                                     + negd->print() + " > 0 proved]");
+                                     + negd->print() + " > 0 proved]"; });
                             std::vector<UExpr> a;
                             a.push_back(E::div(pos->clone(), negd->clone()));
                             n = E::apply(fl::name_of(fl::Kind::Log), std::move(a));

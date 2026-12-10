@@ -13,7 +13,6 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -215,13 +214,13 @@ public:
     }
 
     [[nodiscard]] auto print() const -> std::string {
-        std::ostringstream os;
+        detail::text::Sink os;
         detail::expr::print_into_impl(os, *this, 0, 0, -1);
         return os.str();
     }
 
     [[nodiscard]] auto short_print(int max_depth = 2) const -> std::string {
-        std::ostringstream os;
+        detail::text::Sink os;
         detail::expr::print_into_impl(os, *this, 0, 0, max_depth);
         return os.str();
     }

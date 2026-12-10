@@ -15,13 +15,13 @@
 // Roots are computed in double precision (the library's Real leaf), then
 // snapped to exact integers when they land on one within tolerance — the same
 // contract as solve_quadratic_numeric for exact inputs.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/solve/solve_solvers.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -157,10 +157,7 @@ auto append_root(SolveResult& r, double x) -> void {
         r.expr_roots.push_back(Expr::number(NumValue{std::int64_t{static_cast<std::int64_t>(near)}}));
         r.roots.push_back(std::to_string(static_cast<std::int64_t>(near)));
     } else {
-        std::ostringstream os;
-        os.precision(12);
-        os << x;
-        r.roots.push_back(os.str());
+        r.roots.push_back(detail::text::format_real(x, 12));
         r.expr_roots.push_back(Expr::number(NumValue{x}));
     }
 }

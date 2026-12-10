@@ -18,11 +18,6 @@ using E = Expr;
 namespace fl = algebra::funclib;
 namespace sp = algebra::detail::simplify;
 
-auto apply1(std::string_view fn, UExpr a) -> UExpr {
-    std::vector<UExpr> v;
-    v.push_back(std::move(a));
-    return E::apply(fn, std::move(v));
-}
 auto half_pi() -> UExpr { return E::div(E::variable("pi"), E::number_int(2)); }
 } // namespace
 
@@ -76,9 +71,9 @@ auto trig_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
     if (arg.op == E::Op::Neg) {
         switch (k) {
         case fl::Kind::Sin: case fl::Kind::Tan:
-            return E::neg(apply1(node.name(), arg.lhs->clone()));
+            return E::neg(E::app1(node.name(), arg.lhs->clone()));
         case fl::Kind::Cos:
-            return apply1(node.name(), arg.lhs->clone());
+            return E::app1(node.name(), arg.lhs->clone());
         default: break;
         }
     }

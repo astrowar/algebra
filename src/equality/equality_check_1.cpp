@@ -50,10 +50,10 @@ auto check_equality(const Expr& a, const Expr& b,
         return std::move(res);
     };
 
-    rec.record(TraceStepKind::Query,
-               "policy " + std::string(to_string(options.domain_policy)) +
-                   ", max_tier " + std::string(to_string(options.max_tier)),
-               false, {&a, &b});
+    rec.record_built(TraceStepKind::Query, false,
+                     [&] { return std::string("policy ") + std::string(to_string(options.domain_policy))
+                                    + ", max_tier " + std::string(to_string(options.max_tier)); },
+                     {&a, &b});
 
     // 0. Preflight recursion gate (RB-20): every recursive pass in the
     //    pipeline is O(depth), so an over-deep tree is refused up front —
@@ -75,8 +75,8 @@ auto check_equality(const Expr& a, const Expr& b,
     if (auto diag = context.validate(); !diag.empty()) {
         r.diagnostic = "inconsistent context: " + diag;
         r.reason = UnknownReason::InvalidContext;
-        rec.record(TraceStepKind::ContextValidation, "REJECTED: " + diag, true,
-                   {&a, &b});
+        rec.record_built(TraceStepKind::ContextValidation, true,
+                         [&] { return std::string("REJECTED: ") + diag; }, {&a, &b});
         return finish(std::move(r));
     }
     rec.record(TraceStepKind::ContextValidation, "context consistent", false);
@@ -125,10 +125,12 @@ auto check_equality(const Expr& a, const Expr& b,
     const auto da = detail::domain::analyze_domain(a, context.functions);
     const auto db = detail::domain::analyze_domain(b, context.functions);
     const auto universe = detail::equality::make_universe_filter(context);
-    rec.record(TraceStepKind::DomainExtract, "left domain: " + da.describe(), false,
-               {&a});
-    rec.record(TraceStepKind::DomainExtract, "right domain: " + db.describe(), false,
-               {&b});
+    // describe() BUILDS text (the expensive kind): only pay for it when the trace
+    // is being recorded.
+    rec.record_built(TraceStepKind::DomainExtract, false,
+                     [&] { return std::string("left domain: ") + da.describe(); }, {&a});
+    rec.record_built(TraceStepKind::DomainExtract, false,
+                     [&] { return std::string("right domain: ") + db.describe(); }, {&b});
 
     // 3. Structural fast path — sound under any arithmetic semantics
     //    (identical trees share meaning and domain under any interpretation).

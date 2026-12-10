@@ -22,12 +22,6 @@ namespace {
 
 using E = Expr;
 
-auto apply1(std::string_view name, UExpr a) -> UExpr {
-    std::vector<UExpr> v;
-    v.push_back(std::move(a));
-    return E::apply(name, std::move(v));
-}
-
 // f is Apply(name, [arg])? Captures the single argument in `arg` when given.
 auto is_apply(const Expr& f, std::string_view name, const Expr** arg = nullptr)
     -> bool {
@@ -70,7 +64,7 @@ auto PowerExpand(UExpr e) -> UExpr {
             if (x.op == E::Op::Pow && x.lhs && x.rhs) {
                 auto b = std::move(n->args()[0]->rhs);
                 auto base = std::move(n->args()[0]->lhs);
-                n = E::mul(std::move(b), apply1(fl::name_of(fl::Kind::Log), std::move(base)));
+                n = E::mul(std::move(b), E::app1(fl::name_of(fl::Kind::Log), std::move(base)));
                 return;
             }
         }
@@ -83,7 +77,7 @@ auto PowerExpand(UExpr e) -> UExpr {
 namespace {
 
 auto expi_of(const Expr* u) -> UExpr {
-    return apply1(fl::name_of(fl::Kind::Exp), E::mul(E::variable("i"), u->clone()));
+    return E::app1(fl::name_of(fl::Kind::Exp), E::mul(E::variable("i"), u->clone()));
 }
 
 // Recognise exp(±i·u): returns u and the sign (+1 for +i·u, -1 for -i·u).
@@ -117,7 +111,7 @@ auto is_2i(const Expr& d) -> bool {
 auto TrigToExp(UExpr e) -> UExpr {
     auto expi = [](const Expr* u) -> UExpr { return expi_of(u); };
     auto expminusi = [](const Expr* u) -> UExpr {
-        return apply1(fl::name_of(fl::Kind::Exp), E::neg(E::mul(E::variable("i"), u->clone())));
+        return E::app1(fl::name_of(fl::Kind::Exp), E::neg(E::mul(E::variable("i"), u->clone())));
     };
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
@@ -135,12 +129,12 @@ auto TrigToExp(UExpr e) -> UExpr {
             return;
         }
         if (is_apply(*n, fl::name_of(fl::Kind::Sinh), &u)) {
-            n = E::div(E::sub(apply1(fl::name_of(fl::Kind::Exp), u->clone()), apply1(fl::name_of(fl::Kind::Exp), E::neg(u->clone()))),
+            n = E::div(E::sub(E::app1(fl::name_of(fl::Kind::Exp), u->clone()), E::app1(fl::name_of(fl::Kind::Exp), E::neg(u->clone()))),
                        E::number(NumValue{std::int64_t{2}}));
             return;
         }
         if (is_apply(*n, fl::name_of(fl::Kind::Cosh), &u)) {
-            n = E::div(E::add(apply1(fl::name_of(fl::Kind::Exp), u->clone()), apply1(fl::name_of(fl::Kind::Exp), E::neg(u->clone()))),
+            n = E::div(E::add(E::app1(fl::name_of(fl::Kind::Exp), u->clone()), E::app1(fl::name_of(fl::Kind::Exp), E::neg(u->clone()))),
                        E::number(NumValue{std::int64_t{2}}));
             return;
         }
