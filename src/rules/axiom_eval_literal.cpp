@@ -77,10 +77,8 @@ auto eval_call(EvalCtx& ctx, const Expr& call, int depth) -> AxiomEvalResult {
     UExpr candidate;
     std::string refuse_reason;
     for (const auto& a : ctx.fa->axioms) {
-        auto fv  = a.lhs->free_variables();   // ONE vector: begin/end must pair
-        std::set<std::string> metas(fv.begin(), fv.end());
-        Pattern pat(a.lhs->clone(), metas);
-        auto m = match(*target, pat.compiled_tree(), pat.internal_names());
+        auto pat = compile_lhs(a);
+        auto m   = match(*target, pat.compiled_tree(), pat.internal_names());
         if (!m.matched) continue;
         saw_match = true;
         if (eval_tri(*a.domain, pat.user_bindings(m)) != Tri::True) {
@@ -92,7 +90,7 @@ auto eval_call(EvalCtx& ctx, const Expr& call, int depth) -> AxiomEvalResult {
         }
         ++ctx.fires;
         ctx.fired_ids.push_back(a.id);
-        candidate = Replacement(a.rhs->clone(), metas, pat).instantiate(m);
+        candidate = instantiate_rhs(a, pat, m);
         break;
     }
     res.fires = ctx.fires;

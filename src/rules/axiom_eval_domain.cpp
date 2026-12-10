@@ -5,14 +5,27 @@
 // following the NonZero/Positive guard precedent of the condition layer.
 #include <algebra/rules/axiom_eval_detail.hpp>
 
+#include <set>
+
 namespace algebra {
 namespace detail {
 namespace axeval {
 
 auto app1(const std::string& fn, UExpr a) -> UExpr {
-    std::vector<UExpr> v;
-    v.push_back(std::move(a));
-    return Expr::apply(fn, std::move(v));
+    return Expr::app1(fn, std::move(a));   // core builder (auditoria U4)
+}
+
+auto compile_lhs(const Axiom& a) -> Pattern {
+    auto fv = a.lhs->free_variables();   // ONE vector: begin/end must pair
+    return Pattern(a.lhs->clone(), std::set<std::string>(fv.begin(), fv.end()));
+}
+
+auto instantiate_rhs(const Axiom& a, const Pattern& pat,
+                     const MatchResult& m) -> UExpr {
+    std::set<std::string> metas;
+    for (const auto& v : pat.variables())
+        metas.insert(v.name);
+    return Replacement(a.rhs->clone(), std::move(metas), pat).instantiate(m);
 }
 
 auto num_of(const Expr& e) -> std::optional<NumValue> {

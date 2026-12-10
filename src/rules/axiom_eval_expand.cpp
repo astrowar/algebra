@@ -22,12 +22,10 @@ auto expand_once(const FunctionAxioms& fa, UExpr& node) -> bool {
     if (node->op == Expr::Op::Apply && node->name() == fa.name
         && node->args().size() == 1) {
         for (const auto& a : fa.axioms) {
-            auto fv  = a.lhs->free_variables();   // ONE vector: begin/end must pair
-            std::set<std::string> metas(fv.begin(), fv.end());
-            auto pat = Pattern(a.lhs->clone(), metas);
+            auto pat = detail::axeval::compile_lhs(a);
             auto m   = match(*node, pat.compiled_tree(), pat.internal_names());
             if (!m.matched) continue;
-            node = simplify(Replacement(a.rhs->clone(), metas, pat).instantiate(m));
+            node = simplify(detail::axeval::instantiate_rhs(a, pat, m));
             return true;
         }
         return false;

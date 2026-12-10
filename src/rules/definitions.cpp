@@ -12,11 +12,7 @@
 namespace algebra {
 namespace {
 
-auto apply1(const std::string& fn, UExpr a) -> UExpr {
-    std::vector<UExpr> v;
-    v.push_back(std::move(a));
-    return Expr::apply(fn, std::move(v));
-}
+// apply1 unificado no builder do core: Expr::app1 (auditoria U4).
 
 } // namespace
 
@@ -34,7 +30,7 @@ auto define_function(const std::string& name, const std::string& var,
     def.props = props;
 
     // Expansion: f(t) := body — one binding, single simultaneous pass.
-    auto expand = make_rule(apply1(name, Expr::variable(var)), {var},
+    auto expand = make_rule(Expr::app1(name, Expr::variable(var)), {var},
                             std::move(body), {var}, "def:" + name);
     if (!expand)
         return std::nullopt;
@@ -44,11 +40,11 @@ auto define_function(const std::string& name, const std::string& var,
     // the family folds in rules_trig/hyper): odd reflects with a minus, even
     // does not change the value.
     if (props.parity == funclib::Parity::Odd || props.parity == funclib::Parity::Even) {
-        auto neg_pattern = apply1(name, Expr::neg(Expr::variable(var)));
+        auto neg_pattern = Expr::app1(name, Expr::neg(Expr::variable(var)));
         auto pos         = Expr::variable(var);
         UExpr replacement = (props.parity == funclib::Parity::Odd)
-                                ? Expr::neg(apply1(name, UExpr(pos->clone())))
-                                : apply1(name, std::move(pos));
+                                ? Expr::neg(Expr::app1(name, UExpr(pos->clone())))
+                                : Expr::app1(name, std::move(pos));
         auto sym = make_rule(std::move(neg_pattern), {var},
                              std::move(replacement), {var}, "sym:" + name);
         if (!sym)

@@ -161,6 +161,16 @@ public:
         return e;
     }
 
+    // Single-argument application — the shape most of the tree builds (every
+    // unary fold, every axiom call). An initializer_list would COPY the UExpr
+    // (move-only), so each module grew its own vector+push_back lambda; this
+    // is the ONE builder they now share.
+    [[nodiscard]] static auto app1(std::string_view name, UExpr a) -> UExpr {
+        std::vector<UExpr> v;
+        v.push_back(std::move(a));
+        return apply(name, std::move(v));
+    }
+
     // ── Evaluation ─────────────────────────────────────────────────────────
 
     // Evaluates the tree to a single promoted NumValue. Mathematical

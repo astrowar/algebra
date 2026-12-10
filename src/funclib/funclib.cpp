@@ -22,16 +22,12 @@ auto num2() -> NumValue {
 
 // f applied to a node already held by the caller (cloned into the argument).
 auto app1(std::string_view fn, const Expr& arg) -> UExpr {
-    std::vector<UExpr> a;
-    a.push_back(arg.clone());
-    return Expr::apply(fn, std::move(a));
+    return Expr::app1(fn, arg.clone());   // core builder (U4 audit)
 }
 
 // Same, for an argument node we already own (moved in, not cloned).
 auto app1_own(std::string_view fn, UExpr arg) -> UExpr {
-    std::vector<UExpr> a;
-    a.push_back(std::move(arg));
-    return Expr::apply(fn, std::move(a));
+    return Expr::app1(fn, std::move(arg));   // core builder (U4 audit)
 }
 
 // x² (a fresh square of the given node).

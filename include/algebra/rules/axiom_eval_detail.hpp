@@ -52,6 +52,18 @@ struct EvalCtx {
     std::vector<std::string> fired_ids;   // provenance of every firing so far
 };
 
+// Compiles one axiom's lhs into a matchable Pattern whose captures are exactly
+// its free variables — the idiom every derivation site used to spell out (and
+// once got WRONG by calling free_variables() twice: two temporaries, iterators
+// that never meet). ONE vector, ONE set, ONE pattern.
+[[nodiscard]] auto compile_lhs(const Axiom& a) -> Pattern;
+
+// Instantiates one axiom's rhs against a successful match: captures are exactly
+// the pattern's declared variables (lhs free vars); any other symbol stays
+// literal — universally quantified over the domain, never bound by accident.
+[[nodiscard]] auto instantiate_rhs(const Axiom& a, const Pattern& pat,
+                                   const MatchResult& m) -> UExpr;
+
 // One unfolding step on an f-call node (defined in axiom_eval_literal.cpp).
 [[nodiscard]] auto eval_call(EvalCtx& ctx, const Expr& call, int depth)
     -> AxiomEvalResult;
