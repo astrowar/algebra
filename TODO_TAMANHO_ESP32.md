@@ -112,11 +112,12 @@ resta não move o ponteiro do tamanho.
 | Release normal (`build-gcc`) | ~3.83 MB em todos os TUs do arquivo | — |
 | `algebra_demo.exe` (Release, só objetos linkados) | **1.76 MB text** | — |
 | `EMBEDDED=ON` (integration legado OFF por padrão) | **1.297 KB×10³ text + 17 KB data ≈ 1,31 MB** | −18% vs a linha de 1.611 acima |
-| `EMBEDDED=ON` + engine v2 OFF | **1,148 MB→1.148…=1.148×10³? ver nota** = **1,148 KB×10³** | −29% vs 1.611 |
+| `EMBEDDED=ON` + engine v2 OFF | **1.148 KB×10³ text** (1 175 532 B) | −29% vs 1.611 |
 
-Nota da linha do engine: `size -t` reportou 1 175 532 B (≈1.148 KiB… arredondado
-para cima pela tabela: 1.148). Leitura para a partição mínima (~1,3 MB): o build
-EMBEDDED completo fica NA BORDA; sem o engine cabe com folga mantendo
+Nota: os totais acima são .text do arquivo estático (`size -t`, todos os TUs);
+um executável real só existe com o toolchain esp-idf (bloqueador de proxy no
+host registrado abaixo). Leitura para a partição mínima (~1,3 MB): o EMBEDDED
+completo fica NA BORDA; sem o engine cabe com folga mantendo
 parse/simplify/derivative/equality/matching.
 
 Mapa por módulo sob EMBEDDED (top, .text): integration_engine 149K,
