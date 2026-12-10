@@ -105,3 +105,45 @@ resta não move o ponteiro do tamanho.
   de propósito (contextos diferentes); unificar é perda, não ganho.
 - `std::map`/`std::string` em vez de containers mais leves: é custo de heap
   (runtime), não de flash; só mexer com profiling do alvo.
+## Re-medição 2026-12-10 (pós M2-fix/M3/printer/Batch C) — GCC/MinGW proxy host
+
+| Config | biblioteca (.text arquivo) | Δ |
+|---|---|---|
+| Release normal (`build-gcc`) | ~3.83 MB em todos os TUs do arquivo | — |
+| `algebra_demo.exe` (Release, só objetos linkados) | **1.76 MB text** | — |
+| `EMBEDDED=ON` (integration legado OFF por padrão) | **1.297 KB×10³ text + 17 KB data ≈ 1,31 MB** | −18% vs a linha de 1.611 acima |
+| `EMBEDDED=ON` + engine v2 OFF | **1,148 MB→1.148…=1.148×10³? ver nota** = **1,148 KB×10³** | −29% vs 1.611 |
+
+Nota da linha do engine: `size -t` reportou 1 175 532 B (≈1.148 KiB… arredondado
+para cima pela tabela: 1.148). Leitura para a partição mínima (~1,3 MB): o build
+EMBEDDED completo fica NA BORDA; sem o engine cabe com folga mantendo
+parse/simplify/derivative/equality/matching.
+
+Mapa por módulo sob EMBEDDED (top, .text): integration_engine 149K,
+manipulation 141K, elementary 134K, simplify 123K, solve 93K, polynomial 87K,
+equality 84K, rules 65K, systems 61K, eliminate 55K, expr 52K. Não há dominador
+único — o corte estrutural passa por OPÇÕES de módulo, não por um alvo só.
+
+### Bloqueador de proxy no host (registrado)
+
+O link de QUALQUER executável contra a lib EMBEDDED em MinGW/GCC 16 falha com
+`undefined reference` ao move-ctor de `std::basic_string` sob `-fno-exceptions`
+(referenciado fora-de-linha por objetos otimizados; o esp-idf compila seu próprio
+libstdc++ com os flags do alvo, então NÃO afeta o alvo real — só a proxies de
+host). Consequência: números de executável embarcado exigem toolchain esp-idf;
+aqui valem os totais de arquivo/arquivo.
+
+### Alavancas estruturais medidas (decisão do dono — não agendadas)
+
+Seguem o precedent de `ALGEBRA_WITH_INTEGRATION` (gate `*_NO_*` visível, fontes
+fora, seções de teste fora):
+1. `ALGEBRA_WITH_ELIMINATE=OFF` → **−55K** — VERIFICADO folha: consumers reais
+   são só o include-umbrella (`manipulation.hpp`, `solve_2.cpp` — sem chamada) e
+   menções em comentário/string do engine; guards triviais.
+2. `ALGEBRA_WITH_SYSTEMS=OFF` → **−61K** — consumer interno único: `src/main.cpp`
+   (frontend demo, já excepcionado no ownership gate).
+3. Família elementar/funclib (134K+18K) — o doc já registra a posição: registro
+   sempre ligado; vira opção só se a bancada reclamar.
+4. Toolchain do consumidor: `--gc-sections`+LTO já vêm no esp-idf default; LTO
+   medido historically tira mais ~4% sobre o `-Os` (§3 item 2) — permanece
+   decisão do link final, não da biblioteca.
