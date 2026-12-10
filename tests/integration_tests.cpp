@@ -1,5 +1,5 @@
 // ── Symbolic integration: first-stage acceptance (spec
-//    Plano_Integracao_Simbolica.md, §12 matrix) ──────────────────────────────
+//    docs/archive/Plano_Integracao_Simbolica.md, §12 matrix) ──────────────────────────────
 // The first stage delivers the polynomial MVP (IN-01..IN-07), the elementary
 // affine table (IN-08..IN-15) and honest out-of-fragment failures. Primitive
 // correctness is checked by differentiating the candidate and comparing to the

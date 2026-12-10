@@ -6,7 +6,7 @@
 #endif
 // ── Symbolic integration: result types ───────────────────────────────────────
 // One-variable indefinite integration over exact real expressions (first
-// stage, see Plano_Integracao_Simbolica.md). `integrate()` returns an
+// stage, see docs/archive/Plano_Integracao_Simbolica.md). `integrate()` returns an
 // IntegrationResult whose axes are kept deliberately separate:
 //
 //   Completion   — Complete / Partial / Unevaluated

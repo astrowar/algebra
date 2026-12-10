@@ -19,7 +19,7 @@
 // is an Unevaluated result with an explicit reason, never a claim that no
 // elementary primitive exists.
 //
-// First-stage scope (Plano_Integracao_Simbolica.md): exact leaves only (Real
+// First-stage scope (docs/archive/Plano_Integracao_Simbolica.md): exact leaves only (Real
 // leaves are refused), the polynomial MVP (IN-01..IN-07) and the elementary
 // affine table (IN-08..IN-15), plus honest out-of-fragment failures. The
 // rational backend, inner-derivative substitution, and integration by parts

@@ -227,7 +227,7 @@ inputs and Real leaves make a part approximate.
   `conj` stays structural — no distribution without a rule for it. Still
   deferred (honest refusals): transcendentals of complex arguments,
   `sign`/`floor`/`ceil` of complex, factorization over ℂ.
-- Plan and design: `COMPLEX_NUMBERS_TEST_PLAN.md`, `TODO_COMPLEXOS.md`;
+- Plan and design: `COMPLEX_VALIDATION.md (unificado, formerly COMPLEX_NUMBERS_TEST_PLAN)`, `TODO_COMPLEXOS.md`;
   tests: sections CX and CB.
 
 ### `N()` — the numeric version of an expression
@@ -1867,7 +1867,7 @@ Sound and deliberately incomplete — anything unprovable keeps all bits set.
 ## Integration
 
 Umbrella `<algebra/integration.hpp>` — one-variable indefinite integration over exact
-real expressions (first stage; the full plan is `Plano_Integracao_Simbolica.md`).
+real expressions (first stage; the full plan is `docs/archive/Plano_Integracao_Simbolica.md`).
 The engine v2 technique hub (`<algebra/integration_engine/engine.hpp>`, callback table
 ordered simplest → most complex) supersedes it for strategy work: §2.02 general-formula
 coverage, the grouped u-sub fallback and the recognisers are mapped, with their measured

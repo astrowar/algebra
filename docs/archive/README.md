@@ -23,3 +23,4 @@ para o substituto ativo, quando houver.
 | ANALISE_CONSUMO_MEMORIA.md | retrato de medição de memória; PROFILING.md é o guia vivo |
 | TODO_POLYNOMIAL.md | tracker fechado (todos os action items done; ver rodapé do próprio arquivo) |
 | TODO_DUPRICAO_E_HELPERS.md | lotes 1, 2 e 5 feitos (§6 Progresso do próprio arquivo); análise histórica |
+| Plano_Integracao_Simbolica.md | plano pré-código superado por `Integration_v2.md` + `GENERAL_FORMULAS_INTEGRATION.md` (estado medido); §14 (integrais definidas — projeto futuro) registrado em `TODO_CAPACIDAD.md` §11 para não ficar enterrado |

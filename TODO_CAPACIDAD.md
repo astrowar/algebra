@@ -257,3 +257,15 @@ propriedade, e o limiar anti-vacuidade subiu de 250 para 400 comparações.
 - [ ] raízes não reais de fatores quadráticos são recusadas (decompõe em fator quadrático
       irredutível em vez de linear com raiz real).
 
+
+## 11. Integrais definidas — projeto futuro registrado (2026-12)
+
+Retirado de `docs/archive/Plano_Integracao_Simbolica.md` §14 ao arquivar o plano
+(superado por `Integration_v2.md`), para não enterrar trabalho registrado:
+
+- [ ] Não implementar apenas F(b)−F(a): exigir análise do intervalo inteiro,
+      continuidade/hipóteses adequadas, singularidades internas, limites laterais
+      nas impróprias e convergência; separar integral usual, imprópria e valor
+      principal. Casos de referência: ∫₀¹x dx = 1/2; ∫₋₁¹1/x dx não existe como
+      imprópria usual (valor principal 0); ∫₋₁¹1/x² dx diverge; ∫₀¹1/√x dx = 2
+      via limite. Uma primitiva local não decide esses casos sozinha.

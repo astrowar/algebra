@@ -1,6 +1,6 @@
 // Expression tests — Complex numbers, level A (CX): NumValue with two scalar
 // parts (Re, Im), each Int/Rational/Real — the algebra's own complex, with
-// NOTHING to do with std::complex. Plan: COMPLEX_NUMBERS_TEST_PLAN.md §2/§3/
+// NOTHING to do with std::complex. Plan: COMPLEX_VALIDATION.md §2/§3/
 // §7(principal roots)/§10; design: TODO_COMPLEXOS.md.
 //
 // The level-A contract under test:
@@ -333,7 +333,7 @@ auto run_complex_b() -> void {
     }
 }
 
-// ── Plan suite: COMPLEX_NUMBERS_TEST_PLAN.md (revised, deterministic) ────────
+// ── Plan suite: COMPLEX_VALIDATION.md (revised, deterministic) ────────────────
 // Labels carry the plan IDs (CA/CD/CP/CR/CM/CS/INT/EA/DR/HI). Values were
 // verified independently (std::complex<double> reference) before codification;
 // five plan typos were corrected and are documented in the plan's
