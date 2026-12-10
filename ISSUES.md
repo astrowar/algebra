@@ -1367,3 +1367,9 @@ Evidence: PM tables 48/48 green (PM-205/207/209/211/272 flip to MATCH with the
 spec witnesses; every negative stays negative); expression suite 1997/0; equality
 binary green; ctest 3/3. The witness discipline (re-instantiate → ac_equivalent)
 is verified per positive row in the suite itself.
+
+**Nota ao M3**: a primeira forma da cadeia binária do M2-fix rodava a continuação
+externa logo após o lhs — ANTES de matching o rhs (guardas viam candidatos com
+capturas do rhs por bind). Corrigido para uma cadeia única lhs→rhs→after; as
+suítes pré-guarda não o detectavam porque verificações rígidas cobriam o defeito
+quando não há guardas — foi exatamente o portão condicional (S11) que expôs.

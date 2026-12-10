@@ -113,4 +113,33 @@ struct AcSearchResult {
     const Expr& pattern,
     const Bindings& binds) -> UExpr;
 
+// ── Guarded AC matching (S11 of the external spec; TODO M3) ─────────────────
+// A predicate over the CANDIDATE bindings gates every completion: a rejected
+// candidate does not end the search — it re-enters the backtracking and the
+// next partition gets its turn (PM-295 is the critical row: an UNKNOWN on one
+// branch must never hide a proven match on another). Tri-state verdicts follow
+// spec §2.1 mapped onto this tree: True accepts, False refutes THIS candidate,
+// Unknown refuses to accept but is remembered for the honest report.
+enum class GuardVerdict { True, False, Unknown };
+using MatchGuard = std::function<GuardVerdict(const Bindings&)>;
+
+struct GuardedMatchResult {
+    bool        matched       = false;   // a fully valid candidate was found
+    Bindings    bindings;                // set only when matched
+    bool        saw_undecided = false;   // some branch's guard stayed Unknown
+    bool        limit_exceeded = false;  // expansion budget ran out (§2.1)
+    int         candidates    = 0;       // complete candidates the guard saw
+    std::string reason;                  // honest report for non-matches
+};
+
+// Guarded AC match at the root (same expansion options as match_ac). The
+// guard runs ONLY on complete candidates — mid-search structural checks stay
+// cheap-first by design; expensive semantic predicates may defer freely.
+[[nodiscard]] auto match_ac_guarded(
+    const Expr& expr,
+    const Expr& pattern,
+    const std::set<std::string>& pattern_vars,
+    const MatchGuard& guard,
+    const AcMatchOptions& opts = {}) -> GuardedMatchResult;
+
 }  // namespace algebra

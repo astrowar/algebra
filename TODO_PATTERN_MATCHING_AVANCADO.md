@@ -45,13 +45,26 @@ jamais rebaixada.
 
 ## Batch M3 — Matching condicional S11 (P0)
 
-- [ ] Predicados tri-state sobre bindings no matcher: reuse do precedent
-      `Tri` (rules/axiom_eval_detail.hpp) + condition language existente;
-      predicados baratos estruturais primeiro (free_of/contains), caros depois.
-- [ ] Semântica §2.1: MATCH se existe candidato plenamente válido; UNKNOWN se
-      resta candidato indecidível; NO_MATCH só com refutação conclusiva de todos.
-- [ ] Candidato rejeitado não aborta a busca (PM-295 é o teste crítico).
-- Aceite: PM-281…298 pinna-verdes; UNKNOWN nunca masqueradeia veredito.
+- [x] Predicados tri-state sobre bindings no matcher: `GuardVerdict{True,False,
+      Unknown}` + `MatchGuard` + `match_ac_guarded()` em matching_ac.hpp; a guarda
+      roda só em candidatos COMPLETOS e a rejeição reentra o backtracking (o trail
+      do M2-fix é quem dá o próximo candidato). Predicados estruturais baratos
+      primeiro por contrato; caros podem adiar.
+- [x] Semântica §2.1: MATCH quando existe candidato plenamente válido (`matched`);
+      UNKNOWN transportado em `saw_undecided` (ramal indecidível visto, nunca
+      aceito); NO_MATCH/negativo honesto com `reason` distinguindo "nenhum
+      candidato estrutural" de "N candidatos, todos refutados"; limite continua
+      limite (`limit_exceeded`, herança do M1).
+- [x] Candidato rejeitado não aborta a busca — PM-295 pinna: o Unknown do ramo x
+      NÃO esconde o match provado que vem depois (flag coexiste com MATCH;
+      §2.1 deixa MATCH vencer).
+- Aceite: PM-281…298 pinna-verdes em `tests/expression_match_guard_tests.cpp`
+  (18 linhas MG, witness de reconstrução verificado em cada matched); Unknown
+  nunca masqueradeia veredito. Evidência: suíte 2015/0, ctest 3/3.
+
+Nota: o portão condicional expôs um bug da cadeia binária introduzida pelo
+M2-fix (continuação externa corria antes do rhs — ISSUES.md §2026-12-10); as
+suítes rígidas não o viam porque sem guardas as verificações cobriam o defeito.
 
 ## Batch M4 — Oráculo diferencial S19 + contagens S9 (P0/P1)
 

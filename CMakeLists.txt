@@ -411,6 +411,7 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_axiom_eq_tests.cpp
     tests/expression_axiom_blueprint_tests.cpp
     tests/expression_match_pm_tests.cpp
+    tests/expression_match_guard_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp

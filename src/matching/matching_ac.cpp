@@ -185,15 +185,15 @@ auto ac_aware_match(const Expr& e, const Expr& p,
         return chain();
     }
     if (!e.lhs || !p.lhs || !e.rhs || !p.rhs) return false;
-    // Binary non-AC (Sub/Div/Pow): the lhs obligation carries "then rhs, then
-    // after" — the same sibling crossing as Apply, one level down.
-    std::function<bool()> rhs_then = after;
-    std::function<bool()> lhs_then =
-        [&e, &p, &pvars, &tr, rhs_then]() -> bool {
-            return ac_aware_match(*e.lhs, *p.lhs, pvars, tr, rhs_then);
+    // Binary non-AC (Sub/Div/Pow): ONE obligation chain — the lhs completes
+    // into "match the rhs, then whatever follows". (The earlier two-step form
+    // ran the outer continuation right after the lhs, BEFORE the rhs was even
+    // matched: guards saw candidates with unbound rhs captures.)
+    std::function<bool()> rhs_chain =
+        [&e, &p, &pvars, &tr, after]() -> bool {
+            return ac_aware_match(*e.rhs, *p.rhs, pvars, tr, after);
         };
-    if (!lhs_then()) return false;
-    return ac_aware_match(*e.rhs, *p.rhs, pvars, tr, after);
+    return ac_aware_match(*e.lhs, *p.lhs, pvars, tr, rhs_chain);
 }
 
 // One operand vs one pattern operand: same AC op → recursive multiset match;
@@ -383,6 +383,71 @@ auto find_matches_ac_checked(const Expr& expr, const Expr& pattern,
         for (auto& a : n.args()) walk(*a);
     };
     walk(*target);
+    return res;
+}
+
+// Guarded AC match (S11/§2.1): the guard runs ONLY on complete candidates, and
+// a rejection re-enters the backtracking — the next partition gets its turn.
+// An UNKNOWN branch is remembered (`saw_undecided`) but never accepted; a
+// budget stop stays a limit, never a negative (§2.1 carried from M1).
+auto match_ac_guarded(const Expr& expr, const Expr& pattern,
+                      const std::set<std::string>& pattern_vars,
+                      const MatchGuard& guard,
+                      const AcMatchOptions& opts) -> GuardedMatchResult {
+    GuardedMatchResult res;
+    bool within_budget = false;
+    auto target = normalize_target(expr, opts, within_budget);
+    if (!target) {
+        res.limit_exceeded = true;
+        res.reason = "expansion exceeded max_nodes=" + std::to_string(opts.max_nodes);
+        return res;
+    }
+    Bindings final_bindings;
+    Trail tr{final_bindings};
+    bool saw_undecided = false;
+    const std::function<bool()> done = [&]() -> bool {
+        ++res.candidates;
+        const auto v = guard(final_bindings);
+        if (v == GuardVerdict::True) return true;
+        if (v == GuardVerdict::Unknown) saw_undecided = true;
+        return false;   // reject → the search continues with the next candidate
+    };
+    bool hit = false;
+    if (target->op == pattern.op && is_ac_op(target->op)) {
+        std::vector<const Expr*> po, to;
+        flatten_ac(pattern, target->op, po);
+        flatten_ac(*target, target->op, to);
+        hit = ac_bag_match(po, to, target->op, pattern_vars, tr, done);
+    } else if (target->op == pattern.op) {
+        hit = ac_aware_match(*target, pattern, pattern_vars, tr, done);
+    } else {
+        // Cross-root: the structural matcher has no trail of its own yet (the
+        // guarded enumeration rides the AC core); one candidate, honestly gated.
+        auto sm = match(*target, pattern, pattern_vars);
+        if (sm.matched) {
+            const auto v = guard(sm.bindings);
+            res.matched       = v == GuardVerdict::True;
+            res.saw_undecided = v == GuardVerdict::Unknown;
+            res.candidates    = 1;
+            res.bindings      = std::move(sm.bindings);
+            if (!res.matched)
+                res.reason = res.saw_undecided ? "candidate left the guard Unknown"
+                                               : "candidate refuted by the guard";
+        }
+        return res;
+    }
+    res.saw_undecided = saw_undecided;
+    if (hit) {
+        res.matched  = true;
+        res.bindings = std::move(final_bindings);
+    } else {
+        res.reason = res.candidates == 0
+            ? "no candidate matched structurally"
+            : (saw_undecided ? std::to_string(res.candidates) +
+                               " candidate(s) evaluated; some branches stayed Unknown"
+                             : std::to_string(res.candidates) +
+                               " candidate(s) evaluated; all refuted");
+    }
     return res;
 }
 
