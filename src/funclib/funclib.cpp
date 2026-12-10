@@ -205,6 +205,22 @@ auto parity_of(Kind k) -> Parity {
     return Parity::None;
 }
 
+auto family_of(Kind k) -> Family {
+    switch (k) {
+    case Kind::Sin: case Kind::Cos: case Kind::Tan: case Kind::Cot:
+    case Kind::Sec: case Kind::Csc:
+    case Kind::Asin: case Kind::Acos: case Kind::Atan:
+        return Family::Trig;
+    case Kind::Sinh: case Kind::Cosh: case Kind::Tanh:
+    case Kind::Asinh: case Kind::Acosh: case Kind::Atanh:
+        return Family::Hyper;
+    case Kind::Exp: case Kind::Log:
+        return Family::ExpLog;
+    default:
+        return Family::Other;
+    }
+}
+
 auto name_of(Kind k) -> std::string_view {
     if (k == Kind::Unknown)
         return {};

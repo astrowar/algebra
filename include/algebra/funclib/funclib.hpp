@@ -45,13 +45,28 @@ enum class Kind : unsigned char {
     Atanh,
 };
 
-// Symmetry metadata: the mathematical parity of a known function. Consumers
+// Mathematical symmetry metadata: the parity of a known function. Consumers
 // that need a STRICTER subset than parity (e.g. domain-restricted folds such
 // as asin(-x)) enumerate kinds explicitly — parity is knowledge, not licence.
 enum class Parity : unsigned char {
     None,
     Odd,   // f(-x) = -f(x) wherever defined
     Even,  // f(-x) =  f(x) wherever defined
+};
+
+// Rule families: the mathematical neighbourhood a known function belongs to.
+// This is the extension point for rule organization — each family's rewrite
+// knowledge lives in its own rules/ TU (trig, hyperbolic, exp/log, …) and the
+// simplify dispatch consults it by family, so every module that walks Apply
+// nodes reaches the same rules. Adding a family (e.g. special functions such
+// as Gamma/factorial with knots like f(1) and recurrences like f(x)=x·f(x-1))
+// is ONE enum value + ONE rules file + ONE dispatch line — see
+// <algebra/rules/rules.hpp> for the recipe.
+enum class Family : unsigned char {
+    Other,     // unknown, or no family knowledge yet (sqrt falls here today)
+    Trig,      // sin cos tan cot sec csc asin acos atan
+    Hyper,     // sinh cosh tanh asinh acosh atanh
+    ExpLog,    // exp log — the inverse pair and their knots
 };
 
 struct Entry {
@@ -71,6 +86,9 @@ struct Entry {
 // Mathematical parity of a kind (Parity::None for Unknown and for functions
 // with no symmetry: exp, log, sqrt, acos, acosh).
 [[nodiscard]] auto parity_of(Kind k) -> Parity;
+
+// The rule family of a kind (Family::Other for Unknown and kindless nodes).
+[[nodiscard]] auto family_of(Kind k) -> Family;
 
 // The canonical name of a known kind ("" for Kind::Unknown), so consumers can
 // build result nodes without holding string literals of their own.

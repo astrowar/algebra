@@ -43,6 +43,14 @@ Estes exigem regras novas de reescrita que escapam das rotinas estritamente reai
   falta costurar o pipeline e decidir a normalização do unitário `i`.
 
 ## 2. Extensões Funcionais e Domínios
+
+> **Mecanismo pronto para funções especiais (2026-12):** as regras de fold por família
+> vivem em `src/rules/` (trig/hyper/explog) atrás de `funclib::family_of`; a receita de
+> extensão está em `include/algebra/rules/rules.hpp`. Adicionar uma família (ex.: Γ/fatorial
+> com nós como f(1) e recorrência f(x)=x·f(x−1)) é um valor de enum + um arquivo em
+> `src/rules/` + uma linha no dispatch de `fold_elementary` — os consumidores alcançam as
+> regras novas pelo mesmo despacho. A ligadura dos hooks (`Gamma`/`digamma` na derivada,
+> ver `TODO_CAPACIDAD.md` §4) continua sendo o trabalho de capacidade em si.
 Requerem suporte algorítmico profundo e expansão do motor semântico (EqualityContext / Domain Analysis):
 - [ ] **`FunctionExpand(expr)`**: Expansão de funções matemáticas especiais usando identidades.
 - [ ] **`ComplexExpand(expr)`**: Operar assumindo bases complexas. Atualmente, o sistema rejeita semântica não real estrita.

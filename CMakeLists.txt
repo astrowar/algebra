@@ -250,6 +250,9 @@ add_library(algebra STATIC
     src/simplify/simplify_combine_2.cpp
     src/simplify/simplify_context.cpp
     src/simplify/simplify_elementary.cpp
+    src/rules/rules_trig.cpp
+    src/rules/rules_hyper.cpp
+    src/rules/rules_explog.cpp
     src/simplify/simplify_flatten.cpp
     src/simplify/simplify_fractions.cpp
     src/simplify/simplify_low.cpp

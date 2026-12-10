@@ -1,10 +1,13 @@
-// ── Definitions for <algebra/simplify_elementary.hpp> (compiled once, not per TU)─────
-// The header keeps the types, the constants and the declarations; the
-// bodies below are verbatim: only the leading inline keyword and the
-// parameter defaults (the declaration owns them) were dropped.
+// ── Definitions for <algebra/simplify_elementary.hpp> ─────────────────────────
+// fold_elementary is now a DISPATCHER: funclib::family_of(kind) picks the rule
+// family file (src/rules/rules_trig|hyper|explog.cpp), and what remains here are
+// the STRUCTURAL predicates — abs/sign/floor/ceil, which are not CAS functions
+// and have no registry row by design. pythagorean_fold stays in this TU because
+// its identity spans two families (sin²+cos² AND cosh²−sinh²).
 #include <algebra/simplify/simplify_elementary.hpp>
 
 #include <algebra/funclib/funclib.hpp>
+#include <algebra/rules/rules.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -24,45 +27,28 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     const std::string& name = node.name();
     const auto k = fl::kind_of(name);
 
+    // Family dispatch: each family's knowledge lives in exactly one rules/ TU
+    // and every consumer of this dispatch reaches it (see rules.hpp recipe).
+    switch (fl::family_of(k)) {
+    case fl::Family::Trig:
+        if (auto r = rules::trig_fold(node, arg)) return r;
+        break;
+    case fl::Family::Hyper:
+        if (auto r = rules::hyper_fold(node, arg)) return r;
+        break;
+    case fl::Family::ExpLog:
+        if (auto r = rules::explog_fold(node, arg)) return r;
+        break;
+    case fl::Family::Other:
+        break;
+    }
+
     auto apply1 = [](std::string_view fn, UExpr a) {
         std::vector<UExpr> v;
         v.push_back(std::move(a));
         return E::apply(fn, std::move(v));
     };
-    auto half_pi = [] { return E::div(E::variable("pi"), E::number_int(2)); };
 
-    // Exact values at 0. The zero set is the ODD registry kinds minus the poles
-    // (cot/csc blow up at 0): enumerated explicitly, never derived from parity —
-    // parity is knowledge, licence comes from the rule.
-    if (arg.is_zero()) {
-        switch (k) {
-        case fl::Kind::Sin: case fl::Kind::Tan: case fl::Kind::Sinh: case fl::Kind::Tanh:
-        case fl::Kind::Asin: case fl::Kind::Atan: case fl::Kind::Asinh: case fl::Kind::Atanh:
-            return E::number_int(0);
-        case fl::Kind::Cos: case fl::Kind::Cosh: case fl::Kind::Exp:
-            return E::number_int(1);
-        case fl::Kind::Acos: return half_pi();
-        default: break;
-        }
-    }
-    // Exact values at ±1.
-    if (arg.is_one()) {
-        switch (k) {
-        case fl::Kind::Log: case fl::Kind::Acosh: case fl::Kind::Acos:
-            return E::number_int(0);
-        case fl::Kind::Asin: return half_pi();
-        default: break;
-        }
-    }
-    if (arg.is_neg_one()) {
-        switch (k) {
-        case fl::Kind::Acos: return E::variable("pi");
-        case fl::Kind::Asin: return E::neg(half_pi());
-        default: break;
-        }
-    }
-    // log(e) → 1 (e is the reserved constant Variable).
-    if (k == fl::Kind::Log && arg.is_var("e")) return E::number_int(1);
     // abs / sign / floor / ceil on exact numbers. These four are NOT in the
     // function registry (no Kind row): structural predicates, not CAS functions.
     if (name == "abs" && arg.op == E::Op::Number)
@@ -80,38 +66,6 @@ std::optional<UExpr> fold_elementary(const Expr& node,
             if (arg.num().q.denominator() == 1) return E::number(arg.num());
         } else {
             return E::number(arg.num());
-        }
-    }
-    // Exact pi multiples (SF-14): sin(pi/2) → 1, cos(pi) → -1, tan(pi) → 0.
-    if (k == fl::Kind::Sin || k == fl::Kind::Cos || k == fl::Kind::Tan) {
-        if (auto m = match_pi_multiple(arg)) {
-            std::optional<std::int64_t> v;
-            if (k == fl::Kind::Sin)      v = sin_pi_multiple(*m);
-            else if (k == fl::Kind::Cos) v = cos_pi_multiple(*m);
-            else                         v = tan_pi_multiple(*m);
-            if (v) return E::number_int(*v);
-            return std::nullopt;   // k·pi outside the table: keep as-is
-        }
-    }
-    // log/exp inverses (SF-07/08). exp(log u) → u is a value-level rule;
-    // the u > 0 restriction is carried by the original tree's domain.
-    if (arg.op == E::Op::Apply && arg.args().size() == 1) {
-        const auto inner_k = fl::kind_of(arg.name());
-        if (k == fl::Kind::Log && inner_k == fl::Kind::Exp) return arg.args()[0]->clone();
-        if (k == fl::Kind::Exp && inner_k == fl::Kind::Log) return arg.args()[0]->clone();
-    }
-    // Odd / even symmetry (SF-01..03 and hyperbolic analogues). The odd set is
-    // deliberately the registry parity MINUS asin/atan: their reflection rules
-    // are domain-restricted and pinned unchanged by the suite — subsets win.
-    if (arg.op == E::Op::Neg) {
-        switch (k) {
-        case fl::Kind::Sin: case fl::Kind::Tan:
-        case fl::Kind::Sinh: case fl::Kind::Tanh:
-        case fl::Kind::Asinh: case fl::Kind::Atanh:
-            return E::neg(apply1(name, arg.lhs->clone()));
-        case fl::Kind::Cos: case fl::Kind::Cosh:
-            return apply1(name, arg.lhs->clone());
-        default: break;
         }
     }
     // abs rules (SF-11): abs(-u) → abs(u), abs(abs(u)) → abs(u).
