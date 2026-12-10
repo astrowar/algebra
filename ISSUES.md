@@ -1314,3 +1314,33 @@ hash (1edc1cb0...); MSVC Release, plain Debug (asserts live) and Debug+ASan all
 measurement: §10 heuristic GCD and §11 half-GCD stay dormant until benchmarks
 justify them (degrees here rarely exceed a few hundred; half-GCD overhead would
 dominate below ~1000).
+
+## 2026-12-10 — M2 portou as tabelas PM e encontrou o limite do backtracking entre posições
+
+A suíte `tests/expression_match_pm_tests.cpp` (M2 de
+`TODO_PATTERN_MATCHING_AVANCADO.md`) portou 48 linhas fixas da spec externa
+(S7/S8/S10). **43 pinna-verdes**; as 5 positivas abaixo ficam DEFERRED com o gap
+exato — expectativa NUNCA rebaixada:
+
+| ID | Sujeito ~ padrão | Esperado | Engine |
+| --- | --- | --- | --- |
+| PM-205 | `f(x+y,y)` ~ `f(a+b,a)` | MATCH (a=y,b=x) | NO_MATCH |
+| PM-207 | `f(x+y+z,x+z)` ~ `f(a+b,a)` | MATCH (a=x+z,b=y) | NO_MATCH |
+| PM-209 | `f(x*y*z,x*z)` ~ `f(a*b,a)` | MATCH (a=x*z,b=y) | NO_MATCH |
+| PM-211 | `f(x+y+z,y+z,x)` ~ `f(a+b,a,b)` | MATCH (a=y+z,b=x) | NO_MATCH |
+| PM-272 | `f(x+y+z,z+y,x)` ~ `f(a+b,a,b)` | MATCH (a=y+z,b=x) | NO_MATCH |
+
+**Causa raiz (lida no código, não presumida)**: o backtracking finito existe E
+funciona dentro de cada nó AC (`ac_bag_match`, snapshot/rollback por partição),
+mas ele está **confinado ao próprio nó**. Em `f(<AC>, <sub>)` a recursão posicional
+de `ac_aware_match` (ramo Apply: argumentos par a par) commita as escolhas do
+primeiro argumento antes de ver o segundo: em PM-205, `a` casa `{x}` no primeiro
+saco, o segundo argumento `y` contradiz `a=x`, e NÃO há rollback atravessando a
+fronteira entre irmãs. A classe cobre também captures compartilhados entre
+posições diferentes (PM-211/272).
+
+**Escopo do conserto (registrado como follow-up M2-fix)**: trilhar as escolhas
+entre posiçõesirmãs — trail/snapshot global por match (estilo CSP: undo log com
+bindings + grupos consumidos), ou equivalently candidatar as partições dos sacos
+com propagação de constraints dos irmãos antes do commit. O orçamento de
+partição já existente limita a busca; nenhuma métrica nova é necessária.

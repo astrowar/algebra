@@ -22,18 +22,26 @@ existente (S1–S6 em `expression_match_200_tests.cpp`).
       `AcSearchResult{hits, outcome, reason}` — código que não pode confundir
       limite com negativo definitivo usa o checked. Aceite: ctest completo verde.
 
-## Batch M2 — Tabelas fixas S7/S8/S10 (P0)
+## Batch M2 — Tabelas fixas S7+S8+S10 (P0)
 
-- [ ] Portar PM-201…216 (backtracking dependente) como testes em
-      `tests/expression_match_pm_s7_tests.cpp` (ou extensão do match_ac suite);
-      cada linha com veredito esperado da spec ou issue registrada quando a árvore
-      discorda (expectativa NUNCA rebaixada para fazer passar — PLANO §3).
-- [ ] Portar PM-221…236 (multiplicidade/nonlinear AC) — fixture raw AST onde o
-      parser/simplifier combinaria operandos repetidos (spec §2).
-- [ ] Portar PM-261…276 (AC aninhado e bindings compartilhados).
+- [x] Portar PM-201…216 (backtracking dependente) como testes em
+      `tests/expression_match_pm_tests.cpp`; cada linha com veredito esperado da
+      spec ou issue registrada quando a árvore discorda (expectativa NUNCA
+      rebaixada para fazer passar — PLANO §3).
+- [x] Portar PM-221…236 (multiplicidade/nonlinear AC) — fixture raw AST onde o
+      parser/simplifier combinaria operandos repetidos (spec §2; o parser nunca
+      combineia leaves, regra verificada na própria suíte).
+- [x] Portar PM-261…276 (AC aninhado e bindings compartilhados).
 - Aceite geral: todos os IDs pinna-verdes ou documentados como gap com escopo;
   reconstruction invariant (`ac_equivalent`+`instantiate_bindings`) aplicado a
   todo hit positivo, como já é contrato da casa.
+
+**M2 concluído:** 48 linhas portadas; **43 pinna-verdes** com witness de
+reconstrução verificado por linha. As 5 positivas restantes (PM-205/207/209/
+211/272 — `f(<AC>,<sub>)` com capture atravessando posições irmãs) ficaram
+DEFERRED com causa raiz lida no código + escopo do conserto em
+`ISSUES.md` §2026-12-10 (backtracking confinado ao nó AC; falta trail entre
+posições). Regra da casa honrada: expectativa da spec jamais rebaixada.
 
 ## Batch M3 — Matching condicional S11 (P0)
 

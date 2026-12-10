@@ -112,7 +112,8 @@ matematicamente estabelecido".
 ## Status
 
 - [x] M1 — status honesty (MS-01…06, commit 7addd6f)
-- [ ] M2 — tabelas fixas S7/S8/S10
+- [x] M2 — tabelas fixas S7/S8/S10 (43/48 verdes; 5 gaps documentados
+      em ISSUES.md §2026-12-10 com escopo do conserto — follow-up M2-fix)
 - [ ] M3 — matching condicional S11
 - [ ] M4 — oráculo S19 + S9
 - [ ] M5 — propriedades S18
