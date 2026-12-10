@@ -254,6 +254,7 @@ add_library(algebra STATIC
     src/rules/rules_hyper.cpp
     src/rules/rules_explog.cpp
     src/rules/definitions.cpp
+    src/variational/euler_lagrange.cpp
     src/simplify/simplify_flatten.cpp
     src/simplify/simplify_fractions.cpp
     src/simplify/simplify_low.cpp
@@ -399,6 +400,7 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_formal_tests.cpp
     tests/expression_radical_forms_tests.cpp
     tests/expression_user_functions_tests.cpp
+    tests/expression_variational_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp
