@@ -9,7 +9,7 @@ namespace eq_tests {
 auto run_canonical() -> void {
     using namespace algebra;
 
-    std::cout << "\nCanonical tier (Exact):\n";
+    test::section("Canonical tier (Exact)");
     test::expect_method("EQ-01 x+y vs y+x", ProofMethod::Canonical, "x+y", "y+x");
     test::expect("EQ-02 (x+y)+z vs x+(z+y)", EqualityStatus::Equal, "(x+y)+z", "x+(z+y)");
     test::expect("EQ-03 x+0 vs x", EqualityStatus::Equal, "x+0", "x");
@@ -40,7 +40,7 @@ auto run_canonical() -> void {
                         && r1.context_id == r2.context_id);
     }
 
-    std::cout << "\nIEEE 754 canonical-tier gate:\n";
+    test::section("IEEE 754 canonical-tier gate");
     {
         EqualityContext exact{};
         EqualityContext ieee;

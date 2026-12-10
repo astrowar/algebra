@@ -37,7 +37,7 @@ auto contains(const std::string& s, const std::string& sub) -> bool {
 auto run_trace() -> void {
     using namespace algebra;
 
-    std::cout << "\nPhase 6C — detailed proof traces:\n";
+    test::section("Phase 6C — detailed proof traces");
 
     // Evidence modes: Off/Summary carry no trace; Detailed does. Tracing
     // never changes the verdict (§20.1).

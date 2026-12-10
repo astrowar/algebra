@@ -8,7 +8,7 @@ namespace eq_tests {
 auto run_adversarial_ns() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial NS — numerical soundness:\n";
+    test::section("Adversarial NS — numerical soundness");
 
     // NS-01: IEEE754 gates the whole query.
     {

@@ -11,7 +11,7 @@ namespace eq_tests {
 auto run_adversarial_rm() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial RM — regression matrix per method:\n";
+    test::section("Adversarial RM — regression matrix per method");
 
     // ── Structural ─────────────────────────────────────────────────────────
     {

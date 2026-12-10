@@ -14,7 +14,7 @@ namespace eq_tests {
 auto run_adversarial_bg() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial BG — resource robustness:\n";
+    test::section("Adversarial BG — resource robustness");
 
     // BG-01: zero search states — no unsound verdict is possible; a witness
     // that IS found within budget must carry verified evidence.

@@ -12,7 +12,7 @@ namespace eq_tests {
 auto run_adversarial_mt() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial MT — mutation invariants:\n";
+    test::section("Adversarial MT — mutation invariants");
 
     // Deterministic xorshift32, fixed seed — every iteration is reproducible.
     std::uint32_t rng = 0x2545F491u;

@@ -68,8 +68,5 @@ int main() {
     run_adversarial_mt();
     run_adversarial_rm();
 
-    std::cout << (test::g_failures == 0 ? "\nAll equality tests passed.\n"
-                                        : "\nEQUALITY FAILURES: "
-                                          + std::to_string(test::g_failures) + "\n");
-    return test::g_failures == 0 ? 0 : 1;
+    return test::suite_summary("equality suite");
 }

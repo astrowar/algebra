@@ -10,7 +10,7 @@ auto run_polynomial() -> void {
     using namespace algebra;
     using ProofTier = algebra::ProofTier;
 
-    std::cout << "\nPolynomial tier (Phase 3):\n";
+    test::section("Polynomial tier (Phase 3)");
 
     // Equal: distinct syntactic forms, identical exact coefficient maps.
     test::expect_method("EQ-05 x*x vs x^2", ProofMethod::Polynomial, "x*x", "x^2");

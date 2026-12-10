@@ -109,8 +109,6 @@ auto run_overflow() -> void {
         a += NV{1};
         test::check("operator+= overflow yields poison", poison(a));
     }
-
-    std::cout << "  overflow checks complete\n";
 }
 
 } // namespace expr_tests

@@ -10,7 +10,7 @@ namespace eq_tests {
 auto run_rational() -> void {
     using namespace algebra;
 
-    std::cout << "\nRational tier (Phase 4):\n";
+    test::section("Rational tier (Phase 4)");
 
     // RF-01 (status also checked as CT-10): value identity + verified
     // nonempty common domain; conditions carry the ORIGINAL guard x-1 != 0 —

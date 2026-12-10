@@ -127,7 +127,7 @@ auto run_canonicalize() -> void {
                               std::string("C stable across print/parse round-trip  [") + c1->print() + "]");
     }
 
-    std::cout << "  all canonicalization tests passed\n";
+    
 }
 
 }  // namespace expr_tests

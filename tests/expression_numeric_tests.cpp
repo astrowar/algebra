@@ -60,7 +60,7 @@ auto run_numeric() -> void {
         std::cout << "  2/3 * 3/4 = " << rt(c) << "\n";
         std::cout << "  1/2 / 1/3 = " << rt(d) << "\n";
         std::cout << "  1/2*x + 1/3*x → " << s4->print() << "\n";
-        std::cout << "  all rational assertions passed\n";
+        
     }
 
     std::cout << "\n== Real ==\n";
@@ -89,7 +89,7 @@ auto run_numeric() -> void {
 
         std::cout << "  0.5 + 0.25 = " << a << "\n";
         std::cout << "  x^3+2x^2 → " << d4->print() << "\n";
-        std::cout << "  all real assertions passed\n";
+        
     }
 }
 

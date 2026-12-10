@@ -115,7 +115,7 @@ auto run_tree() -> void {
                && e->lhs->lhs->is_var("x");
         test::check_structure("ET-pre", ok, "--x = Neg(Neg(x))");
     }
-    std::cout << "  all expression-tree tests passed\n";
+    
 }
 
 }  // namespace expr_tests

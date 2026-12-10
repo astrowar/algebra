@@ -40,7 +40,7 @@ auto verified(const Certificate& c, const Query& q) -> VerificationReport {
 auto run_certificate() -> void {
     using namespace algebra;
 
-    std::cout << "\nPhase 6D — replayable certificates:\n";
+    test::section("Phase 6D — replayable certificates");
 
     // Certificates exist exactly for decisive results, except in Off mode.
     {

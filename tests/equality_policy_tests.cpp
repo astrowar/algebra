@@ -11,7 +11,7 @@ namespace eq_tests {
 auto run_tier_boundary() -> void {
     using namespace algebra;
 
-    std::cout << "\nTier boundary (honest Unknown):\n";
+    test::section("Tier boundary (honest Unknown)");
     test::expect("EQ-24 f(x) vs g(x) — uninterpreted, distinct",
                       EqualityStatus::Unknown, "f(x)", "g(x)");
     {
@@ -55,7 +55,7 @@ auto run_tier_boundary() -> void {
 auto run_policy_rp() -> void {
     using namespace algebra;
 
-    std::cout << "\nPhase 4 policy checks (RP):\n";
+    test::section("Phase 4 policy checks (RP)");
 
     // RP-01 / RP-02: max_tier stays an upper bound — the value identity of
     // RF-01 requires the Rational tier; stopping at Polynomial is Unknown.
@@ -119,7 +119,7 @@ auto run_policy_rp() -> void {
 auto run_context_consistency() -> void {
     using namespace algebra;
 
-    std::cout << "\nContext consistency (PL-04):\n";
+    test::section("Context consistency (PL-04)");
     {
         EqualityContext pos_neg{};
         pos_neg.symbols["x"] = {Constraint::Positive, Constraint::Negative};
@@ -172,7 +172,7 @@ auto run_context_consistency() -> void {
 auto run_other_numeric() -> void {
     using namespace algebra;
 
-    std::cout << "\nOther numeric kinds:\n";
+    test::section("Other numeric kinds");
     test::expect("Rational AC: (1/2)*x vs x*(1/2)", EqualityStatus::Equal,
                            "(1/2)*x", "x*(1/2)");
     test::expect("Real AC (Exact) → Unknown (Real leaves gated off)",
@@ -189,7 +189,7 @@ auto run_other_numeric() -> void {
 auto run_equals_wrapper() -> void {
     using namespace algebra;
 
-    std::cout << "\nequals() wrapper:\n";
+    test::section("equals() wrapper");
     {
         auto ea = parse("x+y");
         auto eb = parse("y+x");

@@ -17,7 +17,7 @@ namespace {
 auto run_explain() -> void {
     using namespace algebra;
 
-    std::cout << "\nPhase 6B — explanations (PT-01..PT-12):\n";
+    test::section("Phase 6B — explanations (PT-01..PT-12)");
 
     // PT-01: structural identity is explained as structural identity.
     {

@@ -9,7 +9,7 @@ namespace eq_tests {
 auto run_adversarial_cw() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial CW — witness soundness:\n";
+    test::section("Adversarial CW — witness soundness");
 
     // CW-01..03: value-witness relocation on x^2+1 vs x^2+2 (N).
     {

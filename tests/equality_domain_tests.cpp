@@ -10,7 +10,7 @@ namespace eq_tests {
 auto run_domain() -> void {
     using namespace algebra;
 
-    std::cout << "\nDomain analysis (Phase 2):\n";
+    test::section("Domain analysis (Phase 2)");
 
     // CT-09: the cancellation hole at x=1 is a SameDomain disproof.
     {
@@ -211,7 +211,7 @@ auto run_domain() -> void {
 // ═══════════════════════════════════════════════════════════════════════════════
 auto run_domain_contract() -> void {
     using namespace algebra;
-    std::cout << "\nDomain contract (checked SameDomain / context / cancellation):\n";
+    test::section("Domain contract (checked SameDomain / context / cancellation)");
 
     // DC-1: tan(x)cos(x) = sin(x) is a proved elementary identity, but the two
     // sides have different domains (the left needs cos(x) != 0). With an empty
@@ -279,7 +279,7 @@ auto run_domain_contract() -> void {
                     equal.status == EqualityStatus::Equal, equal.diagnostic);
     }
 
-    std::cout << "  domain contract section complete\n";
+    
 }
 
 }  // namespace eq_tests

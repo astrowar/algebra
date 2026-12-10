@@ -32,7 +32,7 @@ auto detailed_opts() -> EqualityOptions {
 auto run_robustness() -> void {
     using namespace algebra;
 
-    std::cout << "\nPhase 6E — resource robustness:\n";
+    test::section("Phase 6E — resource robustness");
 
     // RB-03: bounded polynomial expansion. A large expansion that would blow
     // the monomial/degree bounds stops (Unknown), never a NotEqual from an

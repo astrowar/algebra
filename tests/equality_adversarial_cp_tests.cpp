@@ -11,7 +11,7 @@ namespace eq_tests {
 auto run_adversarial_cp() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial CP — context & policy binding:\n";
+    test::section("Adversarial CP — context & policy binding");
 
     // CP-01: a conditional rewrite cannot validate under a weaker context.
     {

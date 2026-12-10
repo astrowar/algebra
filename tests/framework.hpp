@@ -46,6 +46,9 @@ inline auto ram_note(const char*) -> void {}
 // (DEFERRED cases are tracked separately and do NOT count as failures.)
 inline int g_failures = 0;
 inline int g_deferred = 0;
+// Pass counter — mirrors the failure one so every verdict line emitted by the
+// harness (ok:/FAIL:/DEFERRED:) is accounted for in the final summary below.
+inline int g_passes = 0;
 
 // The single failure choke point. One format, one counter:
 //   FAIL: label — info
@@ -62,6 +65,7 @@ inline auto check(std::string_view label, bool ok,
         fail(label, info);
     else {
         ram_note(label.data());
+        ++g_passes;
         std::cout << "  ok: " << label << "\n";
     }
 }
@@ -119,11 +123,23 @@ inline auto forms_equal(const std::string& a, const std::string& b) -> bool {
 inline auto expect_print(std::string_view label, std::string actual,
                          std::string expected) -> bool {
     bool ok = forms_equal(actual, expected);
-    if (ok)
+    if (ok) {
+        ++g_passes;
         std::cout << "  ok: " << label << " → " << actual << "\n";
-    else
+    } else
         fail(label, actual + " (expected " + expected + ")");
     return ok;
+}
+
+// The uniform suite finale: one banner, three counters, one exit code. Every
+// main ends here so a run always closes with the same shape of summary —
+// no section may invent its own "all … passed" farewell line.
+[[nodiscard]] inline auto suite_summary(std::string_view name) -> int {
+    std::cout << "\n== Suite summary: " << name << " ==\n"
+              << "  passed:   " << g_passes << "\n"
+              << "  failed:   " << g_failures << "\n"
+              << "  deferred: " << g_deferred << "\n";
+    return g_failures == 0 ? 0 : 1;
 }
 
 // An assertion that stays live under -DNDEBUG (Release / RelWithDebInfo add

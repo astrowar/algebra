@@ -464,8 +464,6 @@ auto run_rewrite() -> void {
         bool ok2 = (s2 == "0");
         test::check("rewrite: first-match-wins (0+x → 0 via rule 2)", ok2, s2);
     }
-
-    std::cout << "\n  all rewrite engine tests complete\n";
 }
 
 }  // namespace expr_tests

@@ -147,5 +147,5 @@ int main() {
     run_axiom_edge();     // Batch B edges: negatives, funclib, parser
     run_product_pairs(); // structural product-pair decomposition (core)
     run_radical_forms(); // sqrtdenest / radsimp equivalents (core)
-    return test::g_failures == 0 ? 0 : 1;
+    return test::suite_summary("expression suite");
 }

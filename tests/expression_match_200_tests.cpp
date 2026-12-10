@@ -134,8 +134,6 @@ auto run_match_200_p0() -> void {
     test::expect_match("f(g(x,y),g(y,x))", "f(a,a)", {"a"}, false);              // PM-098
     test::expect_match("sin(x)+sin(x)", "a+a", {"a"}, true);                     // PM-099
     test::expect_match("sin(x)+cos(x)", "a+a", {"a"}, false);                    // PM-100
-
-    std::cout << "\n  S1-S6 (PM-001..PM-100) complete\n";
 }
 
 }  // namespace expr_tests

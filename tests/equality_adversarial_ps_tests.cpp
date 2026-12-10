@@ -8,7 +8,7 @@ namespace eq_tests {
 auto run_adversarial_ps() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial PS — core proof soundness:\n";
+    test::section("Adversarial PS — core proof soundness");
 
     // PS-01..06: decisive Equals with independently verified certificates.
     {

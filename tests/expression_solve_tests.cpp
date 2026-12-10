@@ -491,7 +491,7 @@ auto run_solve() -> void {
         test::check("gauss: #eq != #vars → refused with err", ok, err);
     }
 
-    std::cout << "  all solver tests passed\n";
+    
 }
 
 }  // namespace expr_tests

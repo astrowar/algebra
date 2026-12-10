@@ -10,7 +10,7 @@ namespace eq_tests {
 auto run_budget() -> void {
     using namespace algebra;
 
-    std::cout << "\nPhase 6A — reasons, budgets, usage:\n";
+    test::section("Phase 6A — reasons, budgets, usage");
 
     // Decisive results carry no reason; usage is always populated.
     {

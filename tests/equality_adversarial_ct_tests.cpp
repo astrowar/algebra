@@ -10,7 +10,7 @@ namespace eq_tests {
 auto run_adversarial_ct() -> void {
     using namespace adv;
 
-    std::cout << "\nAdversarial TAM — certificate tampering:\n";
+    test::section("Adversarial TAM — certificate tampering");
 
     // Seed: PS-03 polynomial Equal.
     {

@@ -439,8 +439,6 @@ auto run_formula() -> void {
                         guarded);
         }
     }
-
-    std::cout << "\n  all formula manipulation tests complete\n";
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -544,7 +542,7 @@ auto run_gcd_checked() -> void {
                     !cr.changed && cr.gcd_complete, cr.value->print());
     }
 
-    std::cout << "  gcd_checked section complete\n";
+    
 }
 
 }  // namespace expr_tests

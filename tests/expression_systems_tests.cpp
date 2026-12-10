@@ -258,7 +258,6 @@ auto run_systems() -> void {
     expect_solved("S-29", "!x == 3 && x > 0 && x < 5", {"x"},
                   { {{"x", 1}}, {{"x", 2}}, {{"x", 4}} });
 
-    std::cout << "  systems section done\n";
 }
 
 }  // namespace expr_tests
