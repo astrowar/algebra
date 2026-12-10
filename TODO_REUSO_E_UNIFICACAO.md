@@ -69,3 +69,39 @@ verdes. Impacto: ~40 linhas fora + um só lugar para futuras correções de clon
 3. U3 por último (toca o contract das Rules — mais eyes).
 
 Cada item fecha só com evidência (suíte verde + contagem de definições antes/depois).
+
+### Medição por objeto (EMBEDDED, `objdump -h`, seções .text$)
+
+Top funções por tamanho (.text, GCC/MinGW proxy):
+
+| KB | módulo | função |
+|---:|---|---|
+| 14.8 | expr | `algebra::detail::expr::evaluate_impl` |
+| 14.4 | elementary | `algebra::detail::elementary::context_rules_pass` |
+| 10.0 | solve | `algebra::detail::solve::solve_higher` |
+| 9.6 | equality | `algebra::check_equality` |
+| 9.0 | simplify | `std::unique_ptr<algebra::Expr, std::default_delete<algebra::Expr> > algebra::simplify` |
+| 7.8 | derivative | `algebra::detail::derivative::apply_outer_derivative` |
+| 7.5 | manipulation | `algebra::` |
+| 5.9 | elementary | `algebra::detail::elementary::simplify::transform_pass` |
+| 5.9 | polynomial | `algebra::detail::poly_ops::gcd_checked_impl` |
+| 5.8 | expr | `algebra::detail::expr::print_into_impl` |
+| 5.4 | trig | `algebra::trig_expand` |
+| 5.4 | solve | `algebra::solve_system` |
+| 5.2 | derivative | `std::optional<std::unique_ptr<algebra::Expr, std::default_delete<algebra::Expr> > > algebra::derivative` |
+| 4.8 | rational | `algebra::detail::rational::` |
+| 4.7 | integration_engine | `algebra::engine::detail::u_quotient` |
+| 4.7 | solve | `algebra::detail::solve::solve_quadratic_numeric` |
+| 4.5 | equality | `algebra::detail::equality::try_rational_tier` |
+| 4.5 | elementary | `algebra::detail::elementary::simplify::audited_local_reduce` |
+| 4.5 | elementary | `algebra::detail::elementary::try_elementary_tier` |
+| 4.4 | eliminate | `algebra::detail::eliminate::determinant_of` |
+| 4.4 | manipulation | `algebra::apart` |
+| 4.0 | polynomial | `algebra::detail::polynomial::try_to_polynomial` |
+| 3.9 | equality | `algebra::detail::equality::try_polynomial_tier` |
+| 3.8 | rules | `algebra::derive_shift_quotient` |
+| 3.7 | eliminate | `algebra::detail::eliminate::eliminate_one` |
+
+Total medido: 1136 KB em 4599 funções; 22 funções ≥ 4 KB concentram 147 KB.
+
+**Leitura:** os hubs de dispatch dominam (evaluate_impl, simplify driver, context_rules_pass) — são máquinas de estado, não código morto; o corte de ROM neles é o item já registrado (transformações quentes iterativas + LTO do consumidor). A família flatten_* (U1) NÃO está entre as grandes — o ganho dela é manutenção, não bytes. `print_into_impl` iterativo mediu 5,8 KB (o walk por pilha custa heap em runtime, quadros zero na pilha — o contrato PRN intacto).
