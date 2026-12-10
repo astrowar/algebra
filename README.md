@@ -845,24 +845,27 @@ configuration — the older `assert()`-based checks were compiled out of Release
   `combine_add_terms` ordena — quatro strings pinadas mudaram (dois em `expand`, ROB-06,
   DEF-03) e a busca por substrings do P03 virou pin exato.
 - Remaining backlog, split by concern and kept current:
-  - `TODO_POLYNOMIAL.md` — a ordem (R31) está fechada; o que falta é o loop de GCD ser um
-    algoritmo de GCD sobre `ℚ[x,y]` (o loop de Euclides para divisão multivariada é sadio
-    mas não completo — `gcd(x^2y+xy^2, x^2-y^2)` é `x+y` e ainda devolve `1`), limites de
-    trabalho e as guardas `[[nodiscard]]` de overflow ignoradas.
-  - `TODO_CAPACIDAD.md` — what the existing public functions still cannot do (`factor` on `x^4-1`, cubic `solve`, `n×n` `solve_system`, `fact(f(x))` derivative, transcendent cancellation in `simplify`, guard implication in `check_equality`), each with measured evidence.
-  - `TODO_FUNCOES_CAS.md` — public operations that do not exist yet (`ExpandAll`, `TrigToExp`/`ExpToTrig`, `TrigFactor`, `PowerExpand`, `FunctionExpand`, `ComplexExpand`, `Element`). `integrate` (first stage: polynomial MVP + elementary table, IN-01…IN-15) and `ReplaceRepeated` (top-down traversal + FixedPoint/CycleDetected/ResourceLimit) are implemented.
-  - `TODO_ROBUSTEZ_E_HIGIENE.md` — robustness, contracts and repo hygiene. Partly closed:
-    library-wide work ceilings, non-throwing division refusals, parser depth limit,
-    iterative `Expr` lifetime (`~Expr`, `clone`, `free_variables`, `depth`), zero build
-    warnings + `-Werror` + CI with ASan/UBSan (which found a real leak in `Pattern`
-    construction), an `install` rule, `.clang-format`, GCC `-Wshadow`, `clang-tidy` as a
-    blocking job, and the ODR collision between two different `ResourceUsage` structs.
-    Still open: iterative `simplify`/`canonicalize`/`expand`/`derivative`, the remaining
-    `throw` sites (`derivative`, `solve_system`), Clang's stricter `-Wshadow`, a pinned
-    `clang-format` version, doc references to retired spec files.
-  - `TODO_DUPRICAO_E_HELPERS.md` — measured duplication: code that reimplements an
-    existing helper, and the fifteen hand-written copies of the exponent/degree guard
-    that the R24 defect lived in. Lots 1–2 landed (2026-10-23): the shared shape and
+  - `TODO_POLYNOMIAL.md` — fechado: a ordem grevlex (R31), o GCD completo sobre `ℚ[x,y]`
+    (R32: conteúdo + parte primitiva no campo de frações, com kernel inteiro e CRT modular) e
+    as guardas `[[nodiscard]]` de overflow; resta só o swelling honesto de denominadores sob
+    orçamento explícito (`kMaxGcdWorkMonomials`), documentado como recusa, nunca valor errado.
+  - `TODO_CAPACIDAD.md` — what the existing public functions still cannot do: general irreducible factorization (degree ≥ 4 / multivariate without rational roots), `Gamma`/`digamma` for `fact(f(x))`, transcendent common-factor cancellation and the conditional branch rules (`log(x^2)`, `refine`) in `simplify`, the Sylvester resultant degree ceiling, real projection, and multivariate `apart`. Closed since the last revision: recursive square-free `factor` (`x^4-1` decomposes), Cardano/Ferrari `solve`, `n×n` Gauss `solve_system`, guard implication in `check_equality`, and multivariate `cancel_checked` (full GCD, R32).
+  - `TODO_FUNCOES_CAS.md` — public operations that do not exist yet (`TrigFactor`, `FunctionExpand`, `ComplexExpand`, `Element`). Landed since the last revision: `ExpandAll`, `TrigToExp`/`ExpToTrig`, `PowerExpand` (`include/algebra/formal/formal.hpp`, 2026-10-23). `integrate` went far past its first stage (polynomial MVP, affine table, u-sub, parts/trig, rational backend, parameters, independent verification, generalized power rule, transcentental cofactor parts; remaining gaps return `Unevaluated` honestly) and `ReplaceRepeated` (top-down traversal + FixedPoint/CycleDetected/ResourceLimit) is implemented.
+  - `TODO_ROBUSTEZ_E_HIGIENE.md` — robustness, contracts and repo hygiene. Largely closed:
+    library-wide work ceilings, non-throwing refusals everywhere (the tree-wide
+    `throw std::runtime_error` audit ended in 2026-12 with **zero** sites left, and the
+    exceptions/RTTI-free contract is now gated automatically by `check_ownership.sh` §6 for
+    the ESP32 target — see `TODO_TAMANHO_ESP32.md`), parser depth limit, iterative `Expr`
+    lifetime (`~Expr`, `clone`, `free_variables`, `depth`), zero build warnings + `-Werror`,
+    CMake presets (gcc/clang/debug/sanitize), an `install` rule, `.clang-format`, GCC
+    `-Wshadow`, `clang-tidy` config, and the ODR collision between two different
+    `ResourceUsage` structs. Note: the GitHub Actions workflow was deliberately disabled
+    (`8d7f161`); every gate runs locally. Still open: iterative
+    `simplify`/`canonicalize`/`expand`/`derivative` and the printer, Clang's stricter
+    `-Wshadow`, a pinned `clang-format` version, doc references to retired spec files.
+  - `TODO_DUPRICAO_E_HELPERS.md` — resolved (see the file's own §6 Progresso): the
+    duplication batches were consumed and what remains is registered as won't-do.
+    History — lots 1–2 landed (2026-10-23): the shared shape and
     degree readers (`detail::expr::as_int_power` / `as_var_power` / `as_apply`,
     `detail::polynomial::degree_of_var` / `pow_map`), one numeric key (`num_key`), one
     refusing GCD (`detail::numeric::rational_gcd`). Extracting them exposed two more

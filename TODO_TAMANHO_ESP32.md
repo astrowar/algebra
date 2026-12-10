@@ -38,6 +38,14 @@ caro — ver item 3 abaixo.
   `-Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti`.
   Seguro por construção: a biblioteca não lança por contrato (único `throw`
   é o pool build, OFF por padrão) e não há `dynamic_cast`/`typeid` na árvore.
+- **Contrato exceptions/RTTI-free cobrado por gate (`check_ownership.sh` §6):**
+  `throw`, `dynamic_cast`, `typeid`, `catch (` e `std::exception` falham o gate
+  em `src/`+`include/`. Única exceção sancionada: o `throw std::bad_alloc()` do
+  caminho `operator new` do pool (`pool_alloc.cpp`), já protegido por
+  `#ifdef __cpp_exceptions` (cai em `abort()` sem exceções). Note que o próprio
+  `pool_alloc.cpp` usa `std::mutex` (commit b404484) — camada opt-in de heap,
+  isenta do gate lock-free (§4) com justificativa no script; o alvo bare-metal
+  reconstrói essa camada single-threaded.
 - Testes passam com a opção ligada + `-Werror` (2/2, 0 warnings).
 
 ## 1b. Gating por módulo — implementado (`ALGEBRA_WITH_INTEGRATION`)

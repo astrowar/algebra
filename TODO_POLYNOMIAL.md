@@ -100,9 +100,10 @@ polynomial_remainder(x^2+1, x+1)   -> 2                unchanged behaviour
 ```
 Covered by ROB-06 in `tests/expression_robustness_tests.cpp`.
 
-**Remaining:** the same audit for the other `throw std::runtime_error` sites
-(`src/derivative/derivative.cpp:128` for `fact(f(x))`, `solve_system` for n×n) belongs to
-`TODO_CAPACIDAD.md`; `TODO_ROBUSTEZ_E_HIGIENE.md` §1 tracks the audit.
+**Closed (2026-12):** the tree-wide `throw std::runtime_error` audit finished — zero sites
+remain in `src/`; `derivative` of `fact(f(x))` reports through `*err` and `solve_system`
+reports through `err`. `TODO_ROBUSTEZ_E_HIGIENE.md` §1 records the evidence; the class is
+enforced by `tests/check_ownership.sh` gate §6 (no `throw`/RTTI may re-enter `src/`).
 
 ## 3. Robustness: Unbounded Exponentiation — **DONE (2026-10-22)**
 

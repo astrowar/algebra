@@ -6,6 +6,14 @@ Itens de segurança de execução e de manutenção que **não** são lacunas ma
 **Status (2026-10-23):** as causas estruturais do §6b foram fechadas (`RationalForm` sem
 default, `PolyLimits`, `clang-tidy` na CI, `-Wshadow` no GCC, gate de posse). O §6b lista o
 que continua aberto e por quê.
+**Status (2026-12):** auditoria de throw encerrada — `src/` tem **zero**
+`throw std::runtime_error` (único resto: `bad_alloc` guardado do pool build) e o contrato
+exceptions/RTTI-free virou gate automático (`tests/check_ownership.sh` §6, ver
+`TODO_TAMANHO_ESP32.md` §1). Presets `gcc`/`clang`/`debug`/`sanitize` existem em
+`CMakePresets.json`. **Nota:** o workflow de CI foi desativado de propósito
+(`8d7f161`: "CI gate is costing more than it saves for now") — as suítes rodam localmente;
+as menções a "CI" abaixo descrevem gates que existem como scripts/configuração, não como
+pipeline ativo no GitHub.
 Build `gcc -Wall -Wextra -Wvla -Wformat=2 -Wcast-qual -Wshadow` → **0 warnings**; com
 `-DALGEBRA_WERROR=ON` e também com ASan+UBSan, `ctest --test-dir build` → **2/2 verde**;
 `clang-tidy` (config `.clang-tidy`) → **0 achados** nos 71 TUs da biblioteca e nos testes
@@ -14,7 +22,7 @@ Build `gcc -Wall -Wextra -Wvla -Wformat=2 -Wcast-qual -Wshadow` → **0 warnings
 
 ---
 
-## 1. Exceções onde o contrato pede status — **parcialmente feito**
+## 1. Exceções onde o contrato pede status — **feito (2026-12)**
 
 O `README.md` afirma "*mathematical incompleteness is reported, never thrown*". Dos dois
 caminhos que abortavam:
@@ -35,8 +43,8 @@ intactas; `polynomial_remainder` devolve o dividendo intacto (contrato escrito e
 
 **Ação:**
 - [x] Trocar o `throw` do divisor zero por caminho gracioso (item 2 de `TODO_POLYNOMIAL.md`).
-- [ ] Auditar todos os `throw std::runtime_error` de `src/` e separar: erro de uso da API (exceção) vs. limitação matemática (status/`Unknown`/expressão preservada). Pendentes: `derivative` (`fact(f(x))`), `full_simplify`. (`solve_system` saiu da lista em 2026-06-11: agora reporta via `err` — inconsistente/singular/#eq≠#vars/overflow — e nunca lança; testes S1–S6.)
-- [ ] Adicionar teste que percorre a matriz de casos adversariais exigindo "nunca lança".
+- [x] Auditar todos os `throw std::runtime_error` de `src/` e separar: erro de uso da API (exceção) vs. limitação matemática (status/`Unknown`/expressão preservada). **Encerrado (2026-12):** `grep` sobre `src/` retorna **zero** `std::runtime_error` — os dois pendentes convergiram: `derivative` de `fact(f(x))` reporta via `*err` (`src/derivative/derivative_detail.cpp:130`) e `full_simplify` não lança mais. Único `throw` remanescente na árvore: o `std::bad_alloc()` do caminho `operator new` do pool (`src/memory/pool_alloc.cpp:169`), protegido por `#ifdef __cpp_exceptions` (cai em `abort()` sem exceções). `solve_system` saiu da lista em 2026-06-11 (reporta via `err`; testes S1–S6).
+- [x] Adicionar teste que percorre a matriz de casos adversariais exigindo "nunca lança". **Feito:** `tests/expression_robustness_tests.cpp` codifica a política (tetos degradam para "inalterado", recusas saem pelo valor de retorno — ROB-06) e as suítes `equality_adversarial_*` rodam sob ASan/UBSan. A classe também está fechada na origem pelo gate §6 de `check_ownership.sh` (nenhum `throw`/RTTI novo entra em `src/`+`include/`).
 
 ## 2. Limites de trabalho inconsistentes — **feito**
 
@@ -72,7 +80,7 @@ Testes: ROB-01, ROB-02, ROB-03.
 - [x] Teto duro interno (independente do `0` do chamador) em `try_to_polynomial`.
 - [x] Orçamento de passos no `expand()`.
 - [ ] Padronizar a mesma ordem de grandeza em `simplify`/`full_simplify` (hoje só herdado do teto polinomial; `full_simplify` não tem orçamento de busca próprio).
-- [ ] Medir e registrar tempo/nós/memória no benchmark do README (hoje só há o benchmark de matching de 30 casos).
+- [ ] Medir e registrar tempo/nós/memória no benchmark do README. **Parcial (2026-12):** tempo por operação já existe em `tools/api_bench.cpp` (parse/derivative/simplify/apart/integrate, intercalado via `tools/perf_ab.py`) e o perfil está gravado em `PROFILING.md`; falta o eixo nós/memória por transformação.
 
 ## 3. Recursão: árvores profundas derrubam o processo — **parcialmente feito**
 
@@ -118,8 +126,8 @@ overflow, não como ruído: ver `TODO_POLYNOMIAL.md` §4.
 
 **Ação:**
 - [x] Zerar os warnings; `-Werror` disponível e usado na CI.
-- [x] CI (GitHub Actions) com GCC + Clang, `ctest`, sanitizador ASan/UBSan.
-- [ ] Ligar `-Wshadow` depois de varrer os 193 sombreamentos pré-existentes (`Real`, `var`, `e`).
+- [x] CI (GitHub Actions) com GCC + Clang, `ctest`, sanitizador ASan/UBSan. *(2026-12: o workflow foi renomeado para `ci.yml.disabled` de propósito — `8d7f161`; os gates seguem válidos como scripts locais.)*
+- [x] Ligar `-Wshadow` depois de varrer os sombreamentos pré-existentes — **feito (2026-10-23)**: ver §6b (eram 2 declarações, renomeadas; flag ligada no GCC com a árvore limpa). O lado Clang permanece aberto (§6b).
 - [ ] Rodar `cmake --build build --target format` (config `.clang-format` já existe; o reformat em massa é commit isolado, por isso `format-check` ainda não está no gate).
 - [ ] Decidir e publicar `LICENSE` (o repositório não tem — é decisão do dono, não um item técnico).
 
@@ -138,8 +146,8 @@ overflow, não como ruído: ver `TODO_POLYNOMIAL.md` §4.
   checagens simplesmente **não existiam**. Os 5 `-Wunused-but-set-variable` eram o sintoma.
 - [x] Alvo `install` para a biblioteca estática + headers (`install(TARGETS algebra …)`).
 - [ ] Subir para C++23 (`std::format`, `std::print`, `std::expected`) quando a toolchain alvo for GCC 13+ / Clang 16+ — decisão registrada no próprio `CMakeLists.txt`.
-- [ ] `CMakePresets.json` (`gcc-release`, `clang-release`, `sanitize`) para que a compatibilidade Clang seja verificada de fato localmente (o diretório `build-clang/` só tem cache).
-- [ ] `clang-tidy` (config + job não-consolidador) para a classe de bugs que os warnings não pegam (movimentos redundantes profundos, complexidade cognitiva nas transforms).
+- [x] `CMakePresets.json` (`gcc`, `clang`, `debug`, `sanitize`) — **existe**: os quatro presets estão no arquivo, então a compatibilidade Clang é verificável localmente.
+- [x] `clang-tidy` (config `.clang-tidy` + comando documentado no topo do arquivo) — **existe**; o job CI correspondente mora dentro do `ci.yml.disabled` (desativado de propósito, `8d7f161`). A triagem dos 105 achados está registrada no §6b.
 
 ## 6b. Defesas contra a *classe* do defeito — estado (2026-10-23)
 
@@ -271,27 +279,27 @@ asserções somadas não tinham visto nenhum dos quatro defeitos de valor.
   do `2x` (R27); a razão para mantê-lo é que exercita o impressor. Ou se unifica num só
   (estrutural, com checagem de round-trip separada), ou se escreve no cabeçalho do arquivo
   qual é o papel de cada um.
-- [ ] **Uma barreira de resposta, não de valor, é a que pega a classe R31.** Um oráculo de
-  valor (textual ou estrutural) é surdo a um defeito que muda *qual* fator é encontrado mas
-  não o valor — a ordem grevlex era invisível para os dois oráculos. A resposta a isso é uma
-  barreira que fixa as respostas do *algoritmo* (o PV: `q`/`r`/`gcd` exatos), e o mesmo
-  princípio vale para qualquer futuro defeito "o algoritmo é sadio mas incompleto" (o loop
-  de GCD multivariado de `TODO_POLYNOMIAL.md` §1b é o próximo).
+- [x] **Uma barreira de resposta, não de valor, é a que pega a classe R31.** **Fechada:**
+  o PV (pin exato das respostas da camada polinomial, 2026-10-23) é exatamente essa barreira
+  — fixa `q`/`r`/`gcd` exatos, algo que nenhum oráculo de valor enxerga. O candidato
+  natural citado aqui (o loop de GCD multivariado de `TODO_POLYNOMIAL.md` §1b) foi
+  encerrado pelo R32 (GCD completo + kernel inteiro com CRT modular). O princípio
+  permanece como método para futuros defeitos "sadio mas incompleto".
 - [ ] **A precedência do impressor é mantida à mão.** `expr_print.cpp` decide quadro a quadro
   quando parentetiza; R13, R21 e R28 são três decisões erradas dessa tabela. Um corpus gerado
   de árvores que o motor constrói (produto de `Neg`, `Div` de `Neg`, `Pow` de `Neg`, somas com
   `Neg` aninhado), com round-trip verificado por valor, é o que falta para a tabela falhar
   sozinha em vez de depender de quem revisa.
-- [ ] **Duplicação e helpers internos** (`TODO_DUPRICAO_E_HELPERS.md`, medido 2026-10-23):
-  quinze sítios escrevendo o próprio guard de expoente/grau (a forma onde o R24 morava —
-  sobrou uma cópia com o defeito em `simplify_term.cpp:83`), duas implementações byte a byte
-  iguais da chave de texto de um `NumValue` (`canonicalize_detail.cpp:16` e
-  `simplify_term.cpp:93`), três mdc de racional, três gates "exact tiers" com a mesma string
-  de diagnóstico visível ao usuário. Saldo estimado: ~140 linhas a menos e a classe do R24
-  fechada por construção. Lote 1 = `as_var_power` + `degree_of_var`/`monomial_degree`.
-- [ ] **Auditoria dos `throw std::runtime_error`** (44 sítios em `src/`): separar erro de
-  entrada (parser) de recusa matemática (deve ser status reportado, como já feito em
-  `polynomial_divide`, `factor`, `cancel_checked`, `full_simplify`).
+- [x] **Duplicação e helpers internos** (`TODO_DUPRICAO_E_HELPERS.md`, medido 2026-10-23):
+  **consumido** — lotes 1 (`as_var_power`, `degree_of_var`/`monomial_degree`), 2
+  (`num_key`, `gcd_exact`, `pow_map`, `tan`) e 5 feitos (rastreado na §6 Progresso
+  daquele arquivo); o lote 4 virou decisão registrada de não-fazer (`determinant_of`
+  opera sobre `UExpr`, domínio diferente); as 2 cópias restantes do gate exact-leaf
+  divergem de propósito. Confirmação independente: `TODO_TAMANHO_ESP32.md` §2 revisou o
+  saldo — nada do que resta move o ponteiro de tamanho no alvo.
+- [x] **Auditoria dos `throw std::runtime_error`**: **encerrada (2026-12)** — zero sítios
+  remanescentes em `src/`; evidência no §1 acima, enforcement pelo gate §6 de
+  `check_ownership.sh` (contrato exceptions/RTTI-free do alvo embedded).
 - [ ] **Orçamento próprio do `full_simplify`** e **benchmarks das transformações que produzem
   valor** (hoje só *pattern matching* é cronometrado).
 - [ ] **`NotEqual` do motor de igualdade amostra pontos onde a derivada é
