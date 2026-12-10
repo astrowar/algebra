@@ -111,7 +111,7 @@ matematicamente estabelecido".
 
 ## Status
 
-- [ ] M1 — status honesty
+- [x] M1 — status honesty (MS-01…06, commit 7addd6f)
 - [ ] M2 — tabelas fixas S7/S8/S10
 - [ ] M3 — matching condicional S11
 - [ ] M4 — oráculo S19 + S9

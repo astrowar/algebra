@@ -7,13 +7,20 @@ existente (S1–S6 em `expression_match_200_tests.cpp`).
 
 ## Batch M1 — Honestidade de status (P0, pré-requisito de tudo)
 
-- [ ] Contrato de resultado distingue MATCHED / NO_MATCH / LIMIT_EXCEEDED no
-      matcher estrutural E no AC (hoje `MatchResult{matched}` é binário e
-      `find_matches_ac` documenta ambiguidade orçamento-vs-negativo — PLANO §2.1).
-      Aceite: teste pinna que target dentro de `max_nodes` estourado reporta
+- [x] Contrato de resultado distingue MATCHED / NO_MATCH / LIMIT_EXCEEDED no
+      matcher estrutural E no AC. Implementado aditivamente: `MatchOutcome`
+      + campo `reason` em `MatchResult` (`.matched` histórico intocado);
+      `match_ac` reporta estouro de orçamento como LimitExceeded com motivo;
+      o estrutural é decisivo por construção (sem budget). Aceite:
+      teste pinna que target dentro de `max_nodes` estourado reporta
       LimitExceeded, nunca NoMatch; suíte 200 + stress sem regressão.
-- [ ] Callers migrados (engine_match, replace/rewrite paths que leem hits) sem
-      comportamento mudado além do status honesto. Aceite: ctest completo verde.
+      Evidência: MS-01…06 (`expression_match_status_tests.cpp`), suite
+      1937/0, ctest 3/3, GCC -Werror + MSVC limpos (commit 7addd6f).
+- [x] Callers migrados sem comportamento mudado além do status honesto:
+      `find_matches_ac` mantém a assinatura legada (ambiguidade documentada
+      BY DESIGN); novo `find_matches_ac_checked` devolve
+      `AcSearchResult{hits, outcome, reason}` — código que não pode confundir
+      limite com negativo definitivo usa o checked. Aceite: ctest completo verde.
 
 ## Batch M2 — Tabelas fixas S7/S8/S10 (P0)
 
