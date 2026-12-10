@@ -66,6 +66,8 @@ auto run_complex_parse() -> void;
 auto run_funclib() -> void;
 auto run_user_functions() -> void;
 auto run_axioms() -> void;
+auto run_axiom_eval() -> void;
+auto run_axiom_edge() -> void;
 auto run_product_pairs() -> void;
 auto run_radical_forms() -> void;
 } // namespace expr_tests
@@ -141,6 +143,8 @@ int main() {
     run_funclib();       // ungated: the function registry is core, not integration
     run_user_functions(); // runtime user-defined functions (rules/definitions)
     run_axioms();         // declarative axiom registry (Batch A)
+    run_axiom_eval();     // literal evaluation by recurrence (Batch B)
+    run_axiom_edge();     // Batch B edges: negatives, funclib, parser
     run_product_pairs(); // structural product-pair decomposition (core)
     run_radical_forms(); // sqrtdenest / radsimp equivalents (core)
     return test::g_failures == 0 ? 0 : 1;

@@ -23,23 +23,55 @@ casa: cada item com critério de aceitação verificável; fechado só com evid�
       `kMaxAxiomCompare`=64 com `complete=false` honesto. Evidência: AXM-04/05/06/07.
 
 **Batch A concluído (commit 8b71caf):** registry declarativo + veto de shadowing +
-relatório de conflito mesmo-LHS; AXM-01…07 verdes. Pendência de verificação: rerun
-sob ASan com a árvore atual (a run em background precede c3056a9).
+relatório de conflito mesmo-LHS; AXM-01…07 verdes. Re-verificação sob ASan feita
+(arvore atual, MSVC /fsanitize=address): suíte completa limpa, exit 0.
 
 ## Batch B — Avaliação literal por recorrência (recorte 6a)
 
-- [ ] Avaliador dirigido por nó: `f(k)` para k Int ≥ 0 desdobra via axioma funcional
-      até hitting o nó de contorno (`f(0)`), sob o orçamento de firing existente.
+- [x] Avaliador dirigido por nó: `eval_recurrence(fa, arg)` para k Int ≥ 0 desdobra
+      via axioma funcional até hitting o nó de contorno, sob orçamento de firing
+      (`AxiomEvalBudget{max_fires,max_depth}`, campos ≤ 0 = default da casa).
       Aceite: `f(5)`→ valor exato; `f(100)` resolve sem estourar (budget coberto por
-      teste de ResourceLimit forçado).
-- [ ] Fora do domínio do nó/axioma → recusa honesta: `f(-1)`, `f(0.5)`, `f(x)` simbólico
-      permanecem como estão (nada de "simplificação" fabricada). Aceite: tabela do
-      blueprint lado UNKNOWN reproduzida em testes.
-- [ ] Expansão dirigida limitada: `expand(f(x), 2)` → `x·(x−1)·f(x−2)` (parametro de
-      profundidade explícito, default 1 passo; símbolo nunca some). Aceite: teste pinna
-      a forma expandida E a permanência de f.
-- [ ] `f(x+1)/f(x) → x+1` quando f≠0 decorre do axioma (guarda NonZero derivada, não
-      assumida). Aceite: check_equality com o guard reportado, estilo cancel_checked.
+      teste de ResourceLimit forçado). Evidência: AXM-08 (f(5)=120 exato) e AXM-11
+      (g(100)=100 em 101 firings; budget{10} ⇒ ResourceLimit honesto, nunca valor).
+- [x] Fora do domínio do nó/axioma → recusa honesta: `f(-1)`, `f(0.5)`, `f(x)` simbólico
+      permanecem como estão (nada de "simplificação" fabricada); toda recusa carrega
+      `reason`. Domínio NÃO verificável também não dispara (precedente NonZero/Positive).
+      Aceite: tabela do blueprint lado UNKNOWN reproduzida em testes. Evidência:
+      AXM-09 (as três recusas com motivo, value nulo) + AXM-10 (domínio x>2 dispara
+      dentro, recusa abaixo — gate de disparo por domínio).
+- [x] Expansão dirigida limitada: `expand_recurrence(e, fa, steps)` (parâmetro de
+      profundidade explícito, clamp [1, kMaxAxiomExpandSteps]; símbolo nunca some).
+      Aceite: teste pinna a forma expandida E a permanência de f. Evidência: AXM-12
+      (`expand(f(x),2)` = `x·(x−1)·f(x−2)` pinna por printed form; depth 1 deixa um
+      descascado). Nota registrada: `equals()` responde Unknown para f não interpretada
+      até o Batch C levar os axiomas como premissas — o pin usa a forma impressa.
+- [x] `f(x+1)/f(x) → x+1` quando f≠0 decorre do axioma (guarda NonZero derivada, não
+      assumida). Evidência: AXM-13 — `derive_shift_quotient` compila a regra via
+      make_rule e devolve `DomainGuard{NonZero, f(t)}` + provenance id, estilo
+      cancel_checked; aplicação pinna `x+1`. Integração no check_equality é Batch C
+      (aceite total lá: guard reportado pelo motor).
+
+**Batch B concluído:** `rules/axiom_eval.hpp` (+ `axiom_eval_detail.hpp` interno)
+e três TUs dentro do contrato de 200 linhas (`axiom_eval_domain.cpp` 82,
+`axiom_eval_literal.cpp` 148, `axiom_eval_expand.cpp` 101) — avaliador literal com
+budget, recusas honestas com motivo, expansão dirigida limitada e quociente
+derivado com guarda NonZero.
+
+Evidência: AXM-08…13 (`expression_axiom_eval_tests.cpp`) + AXM-14…21
+(`expression_axiom_edge_tests.cpp`: Overflow int64 sem wrap, NoAxiom, cap de
+profundidade, domínio não verificável recusa, knot-only/non-recurrence refusals,
+recorrência via built-in `fact` fold exato (34560 = produto dos fatoriais),
+sqrt→Real honesto, fronteiras do parser). Bundle compartilhado em
+`expression_axiom_bundle.hpp`. Suíte completa verde sob GCC -Werror (Release),
+MSVC e **ASan** (MSVC /fsanitize=address, exit 0); ctest 3/3; clang++ ausente
+nesta máquina (preset `clang` fica para CI).
+
+Achismo de parser registrado (AXM-21): `default_variable_names()` = {x,y,z,w,a,b,c}
+e o parser lê `<var>(expr)` como produto implícito (`w(x)` = w·x) e `fact(5)`
+como `5!` — nomes de funções axiomáticas precisam ficar fora desse conjunto.
+
+Pendência registrada: integração no check_equality (Batch C).
 
 ## Batch C — Axiomas no motor de igualdade
 

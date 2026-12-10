@@ -37,6 +37,7 @@
 #include <algebra/formal/formal.hpp>
 #include <algebra/manipulation/radical_forms.hpp>
 #include <algebra/rules/axioms.hpp>
+#include <algebra/rules/axiom_eval.hpp>
 #include <algebra/rules/definitions.hpp>
 #include <algebra/formula.hpp>
 #include <algebra/full_simplify.hpp>

@@ -102,9 +102,13 @@ em vez de fabricar, e "paridade é conhecimento, licença vem da regra".
 
 - [x] Batch A — registro de axiomas (AST + condition): `rules/axioms.hpp` + bundle
       `declare_axioms` + `find_axiom_conflicts` via o motor de igualdade existente;
-      testes AXM-01…07 (commit 8b71caf). Re-verificação sob ASan pendente — a run
-      em background foi compilada antes da migração final de literais (c3056a9).
-- [ ] Batch B — avaliação literal por recorrência (6a) com budget
+      testes AXM-01…07 (commit 8b71caf). Re-verificação sob ASan feita e limpa.
+- [x] Batch B — avaliação literal por recorrência (6a) com budget:
+      `rules/axiom_eval.hpp/.cpp` — `eval_recurrence` (Int ≥ 0, budget de firings/
+      profundidade, domínios como gate), `expand_recurrence` (expansão simbólica
+      limitada, símbolo nunca some), `derive_shift_quotient` (regra f(t+1)/f(t)→q
+      com guarda NonZero derivada); testes AXM-08…21 verdes (negativos,
+      funclib-interaction e parser inclusos; GCC -Werror + MSVC + ASan limpos).
 - [ ] Batch C — axiomas no EqualityContext (provedoras Equal/Unknown)
 - [ ] Batch D — membership ℕ/ℤ na condition language
 - [ ] 6b — indução simbólica (future work, registrado)
