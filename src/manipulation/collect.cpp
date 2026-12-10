@@ -13,35 +13,20 @@
 
 namespace algebra::detail::collect {
 
+// U6 adapter over the shared walker (detail::expr::scalar_powers): degree-style
+// tolerance — unknown subtrees contribute nothing, siblings still count. The
+// R24 narrowing history stays HERE (the index ceiling is this caller's decision,
+// as expr_shape.hpp documents): int64 exponent that does not fit an int is
+// reported as not indexable (-1), never silently narrowed.
 auto degree_in(const Expr& node, std::string_view var) -> int {
-    using E = Expr;
-    switch (node.op) {
-        case E::Op::Variable:
-            return (node.name() == var) ? 1 : 0;
-        case E::Op::Number:
-            return 0;
-        case E::Op::Neg:
-            return degree_in(*node.lhs, var);
-        case E::Op::Mul: {
-            int dl = degree_in(*node.lhs, var);
-            if (dl < 0) return -1;
-            int dr = degree_in(*node.rhs, var);
-            if (dr < 0) return -1;
-            return dl + dr;
-        }
-        case E::Op::Pow:
-            if (auto k = detail::expr::as_var_power(node, var)) {
-                // The exponent is an int64 and the degree index is an int: a
-                // value that does not fit is reported as not indexable (-1).
-                // Narrowing it silently made collect() treat x^4294967297 as
-                // degree 1 (ISSUES.md R24).
-                if (*k < 0 || *k > std::numeric_limits<int>::max()) return -1;
-                return static_cast<int>(*k);
-            }
-            return 0;
-        default:
-            return 0;
-    }
+    const auto sp = detail::expr::scalar_powers(node, detail::expr::UnknownPolicy::Ignore);
+    using S = detail::expr::ScalarPowers;
+    if (sp.status == S::Status::BadExponent) return -1;
+    const auto it = sp.powers.find(std::string(var));
+    if (it == sp.powers.end()) return 0;
+    const std::int64_t k = it->second;
+    if (k < 0 || k > std::numeric_limits<int>::max()) return -1;
+    return static_cast<int>(k);
 }
 
 auto strip_var(const Expr& node, int d, std::string_view var)

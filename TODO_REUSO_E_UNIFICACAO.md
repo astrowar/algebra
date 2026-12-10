@@ -167,7 +167,7 @@ no espírito da política LTO/pool: **medição A/B antes, nunca silêncio**. Se
 dia a bancada pedir, o candidato é roteirizar cancel_division_factors pelo
 RationalForm com cache de shapes já vistos.
 
-### U6 — núcleo único de extração variável×grau (MÉDIO, registrado)
+### U6 — núcleo único de extração variável×grau — CONCLUÍDO (2026-12-10)
 
 Quatro representações do mesmo conceito "variáveis e expoentes desta árvore":
 1. `collect::degree_in` (walk recursivo por UMA variável — manipulation)
@@ -176,13 +176,27 @@ Quatro representações do mesmo conceito "variáveis e expoentes desta árvore"
    recusas honestas — polynomial/rational)
 4. análise de Term do simplify_term (grau/chave/coeficiente internos)
 
-Proposta: um núcleo compartilhado de walking em `polynomial/detail` com adaptadores
-finos (map simplificado p/ collect, Monomial p/ cancel_fast), mantendo as
-SEMÂNTICAS de recusa/cap de cada caller intactas (elas diferem de propósito:
-fast-path não tem teto, complete-path tem). Migração incremental, cada passo
-com suíte verde. Risco: médio — os caps/recusas são contrato; adapter por caller,
-não substituição big-bang. Impacto estimado: ~80–120 linhas fora + uma só classe
-de defeito ("quatro extraem divergem em algum canto").
+**Implementado**: `detail::expr::scalar_powers(e, policy)` em
+`expr_shape.hpp/.cpp` (o lar natural — o cabeçalho dos "shape readers" já conta
+a história dessa família, R24 inclusa). DUAS políticas tornam os contratos
+distintos adapters finos sobre UM walker: `Reject` (caminhos estritos) e
+`Ignore` (tolerância estilo-grau: subárvores desconhecidas contribuem nada,
+irmãos contam). Adaptadores migrados:
+- `collect::degree_in` → Ignore + narrowing int64→int fica NO adapter (o teto do
+  índice é decisão do caller — como expr_shape documenta); R24/R30 pinados.
+- `extract_monomial` (cancel rápido) → Reject + a regra "exact cancel needs an
+  exact scalar" fica NO adapter (é contrato DESSE caminho, não do walker).
+
+Evidência: suíte 2018/0 sem UMA linha de teste mudada (zero mudança de
+comportamento provada pela frota existente — S-series do collect, cancel/formula,
+regressões R24/R30); equality binary + ctest verdes; gates de linhas limpos
+(collect 155←, simplify_fractions 158←, walker 143). Detalhe honesto: o novo
+adapter REJEITA escalares complexos no cancel rápido (antes caíam em
+`to_rational()`) — recusa mais correta, coberta pela mesma frota.
+
+As outras duas representações (try_to_polynomial/rational_form COMPLETAS, análise
+de Term interna) mantém-se deliberadamente separadas: contratos de cap/recusa
+diferem por design (§M tabela). U1 (família flatten_*) segue como próximo.
 
 ### Nota sobre "engine carregada por demanda"
 

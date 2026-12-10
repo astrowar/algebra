@@ -16,7 +16,9 @@
 #include <algebra/expr/expr_core.hpp>
 
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace algebra {
@@ -45,6 +47,28 @@ struct VarPower {
 // the base names a different symbol.
 [[nodiscard]] auto as_var_power(const Expr& e, std::string_view var)
     -> std::optional<std::int64_t>;
+
+// ── Scalar × variable-powers decomposition (U6 audit, 2026-12) ───────────────
+// ONE walk for "what scalar multiplies which variables to which powers":
+// Number / Variable / Pow(Variable, int64) under Neg/Mul chains. Three modules
+// used to hand-roll their own version of this descent with subtly different
+// tolerance rules (collect counted degrees ignoring foreign subtrees; the fast
+// cancel path demanded exact monomials); the policies below make BOTH contracts
+// thin adapters over one walker.
+struct ScalarPowers {
+    NumValue coeff{};                            // accumulated scalar factor
+    std::map<std::string, std::int64_t> powers;  // variable -> exponent (sign kept)
+    enum class Status { Monomial, NotMonomial, BadExponent } status = Status::NotMonomial;
+};
+
+enum class UnknownPolicy {
+    Reject,  // any unrecognized subtree → NotMonomial (strict paths)
+    Ignore,  // unrecognized subtrees contribute nothing, siblings still count
+             // (degree-style paths keep their historical tolerance)
+};
+
+[[nodiscard]] auto scalar_powers(const Expr& e, UnknownPolicy policy)
+    -> ScalarPowers;
 
 // Apply(name, [single argument]) — a one-argument call of a named function
 // (`tan(x)`, `sin(3*x)`). Returns the argument node, which `e` owns: the

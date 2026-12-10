@@ -18,48 +18,21 @@ namespace {
 // (scalar coefficient, variable -> exponent) when `t` is a Number, Variable,
 // Pow(Variable, Number) or a Neg/Mul of those (scalar times monomial);
 // false otherwise.
+// U6 adapter over the shared walker (detail::expr::scalar_powers): strict mode
+// — any unrecognized subtree rejects. The exactness rule stays HERE: cancel is
+// not the only consumer of scalars, and "exact cancel needs an exact scalar" is
+// THIS path's contract, not the walker's.
 bool extract_monomial(const Expr& t, Rational& coeff,
                       std::map<std::string, std::int64_t>& vars) {
-    using E = Expr;
-    switch (t.op) {
-        case E::Op::Number:
-            if (t.num().is_real()) return false;  // exact cancel needs an exact scalar
-            coeff = t.num().to_rational();
-            vars.clear();
-            return true;
-        case E::Op::Variable:
-            coeff = Rational{1};
-            vars.clear();
-            vars.emplace(t.name(), 1);
-            return true;
-        case E::Op::Pow:
-            if (auto vp = detail::expr::as_var_power(t); vp && vp->exponent >= 0) {
-                coeff = Rational{1};
-                vars.clear();
-                if (vp->exponent > 0) vars.emplace(std::string(vp->var), vp->exponent);
-                return true;
-            }
-            return false;
-        case E::Op::Neg: {
-            std::map<std::string, std::int64_t> inner;
-            if (!extract_monomial(*t.lhs, coeff, inner)) return false;
-            coeff = -coeff;
-            vars = std::move(inner);
-            return true;
-        }
-        case E::Op::Mul: {
-            Rational ca{1}, cb{1};
-            std::map<std::string, std::int64_t> va, vb;
-            if (!extract_monomial(*t.lhs, ca, va) || !extract_monomial(*t.rhs, cb, vb))
-                return false;
-            coeff = ca * cb;
-            for (auto& [name, e] : va) vars[name] += e;
-            for (auto& [name, e] : vb) vars[name] += e;
-            return true;
-        }
-        default:
-            return false;
-    }
+    const auto sp = detail::expr::scalar_powers(t, detail::expr::UnknownPolicy::Reject);
+    using S = detail::expr::ScalarPowers;
+    if (sp.status != S::Status::Monomial) return false;
+    if (!sp.coeff.is_exact()) return false;
+    coeff = sp.coeff.to_rational();
+    vars.clear();
+    for (const auto& [name, e] : sp.powers)
+        if (e > 0) vars.emplace(name, e);
+    return true;
 }
 // GCD of two exact rationals lives in <algebra/numeric_detail.hpp>
 // (detail::numeric::rational_gcd): it is the one that refuses when the result
