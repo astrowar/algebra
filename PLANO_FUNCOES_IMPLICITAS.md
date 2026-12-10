@@ -1,7 +1,12 @@
 # Plano — Funções não interpretadas: axiomas, relações funcionais e deduções
 
 Análise crítica de um blueprint externo (CTRS/indução/equality saturation) contra o
-estado REAL da árvore (2026-12). Princípios da casa governam tudo: biblioteca estática
+estado REAL da árvore (2026-12).
+
+**Companion docs:** `DESIGN_FUNCOES_NAO_INTERPRETADAS.md` (contratos, semântica dos
+vereditos mapeada sobre o motor de igualdade, fronteiras matemáticas) e
+`TODO_FUNCOES_NAO_INTERPRETADAS.md` (checklist executável por batch, com critérios de
+aceitação). Princípios da casa governam tudo: biblioteca estática
 sem dependências, `-fno-exceptions -fno-rtti`, alvo ESP32 (ROM limitada), recusa honesta
 em vez de fabricar, e "paridade é conhecimento, licença vem da regra".
 

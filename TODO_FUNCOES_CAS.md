@@ -12,6 +12,11 @@ Baseado no mapeamento do documento `@Funcoes_Algebricas_CAS.md`. Este arquivo ra
 > Lacunas de capacidade das funções que **já existem** (factor, solve,
 > solve_system, derivative, simplify, check_equality) foram movidas para
 > `TODO_CAPACIDAD.md`.
+>
+> Funções NÃO interpretadas (axiomas funcionais do usuário, recorrências como
+> `f(x)=x·f(x−1)`, deduções com domínio quantificado): rastreadas em
+> `TODO_FUNCOES_NAO_INTERPRETADAS.md` (+ design em
+> `DESIGN_FUNCOES_NAO_INTERPRETADAS.md`).
 
 > Passagem estrutural nova, 2026-10-23: **`simplify_low`** (`include/algebra/simplify_low.hpp`)
 > — a metade não semântica do `simplify`, exposta para ser usada dentro de outras

@@ -863,6 +863,7 @@ configuration — the older `assert()`-based checks were compiled out of Release
     (`8d7f161`); every gate runs locally. Still open: iterative
     `simplify`/`canonicalize`/`expand`/`derivative` and the printer, Clang's stricter
     `-Wshadow`, a pinned `clang-format` version, doc references to retired spec files.
+  - `TODO_FUNCOES_NAO_INTERPRETADAS.md` — user functions WITHOUT closed forms: declarative axioms (`f(x)=x·f(x−1)` + knot `f(0)`), literal recurrence evaluation under the existing rewrite budget, axiom-aware equality context, Nat/Int membership gates. Design contracts and the mathematical boundaries (domain-relative consistency, Gamma stays Unknown, symbolic induction is future research) live in `DESIGN_FUNCOES_NAO_INTERPRETADAS.md`; SMT/e-graphs are registered as permanent non-goals (dependency + ROM discipline).
   - `TODO_DUPRICAO_E_HELPERS.md` — resolved (see the file's own §6 Progresso): the
     duplication batches were consumed and what remains is registered as won't-do.
     History — lots 1–2 landed (2026-10-23): the shared shape and
