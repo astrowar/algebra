@@ -74,7 +74,11 @@ public:
         return *this;
     }
     constexpr auto operator/=(const Rational& o) -> Rational& {
-        if (o.num_ == 0 || den_ == 0) { den_ = 0; if (num_ == 0) den_ = 1; return *this; }
+        // Guard order matters: a poison divisor (den == 0, num != 0) has a
+        // non-zero numerator, so checking only o.num_ lets 1/2 /= poison fall
+        // through and come back as a silent 0 — arithmetic must stay poison
+        // (the contract the constructor documents).
+        if (o.num_ == 0 || !o.ok() || den_ == 0) { den_ = 0; if (num_ == 0) den_ = 1; return *this; }
         num_ *= o.den_;
         den_ *= o.num_;
         reduce();
