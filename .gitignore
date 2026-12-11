@@ -4,3 +4,5 @@ compile_commands.json
 testes_saida.txt
 # Windows: a redirect meant for the null device lands here as a real file.
 /NUL
+*.pyc/
+__pycache__/

@@ -1,0 +1,41 @@
+# hygiene.header_bodies — divida congelada (ver tests/check_header_bodies.sh).
+# Cada linha = um header público que AINDA define função inline. Sair da lista é o trabalho:
+# declarar no header e definir numa TU (precedente: core/key_list.cpp, num_value_ops.cpp).
+#
+# Nota honesta sobre a lista: many entradas são triviais (accessor de uma linha, construtor
+# default) e não custam nada por TU — o gate congela ARQUIVOS, não conta bytes, então ela
+# barra ADIÇÃO sem pretender medir peso. Para peso medido use tools/code_by_module.py e
+# tools/bin_code_hogs.py; os maiores corpos inline hoje estão em numeric/int128.hpp,
+# polynomial/dense_poly.hpp e numeric/rational_number.hpp.
+
+condition/condition.hpp
+core/euclidean.hpp
+core/generator.hpp
+core/key_list.hpp
+core/limits.hpp
+core/sort.hpp
+core/status.hpp
+core/text_sink.hpp
+domain/domain.hpp
+equality/equality_types.hpp
+equality/resource_budget.hpp
+expr/symbol_store.hpp
+integration_engine/engine.hpp
+manipulation/radical_forms.hpp
+numeric/int128.hpp
+numeric/int128_euclidean.hpp
+numeric/num_value.hpp
+numeric/rational_number.hpp
+parser/parser.hpp
+polynomial/dense_poly.hpp
+polynomial/polynomial_ops.hpp
+proof/proof_recorder.hpp
+rational/rational_form.hpp
+rewrite/rewrite.hpp
+rewrite/rule.hpp
+solve/root_store.hpp
+solve/solve_result.hpp
+systems/systems.hpp
+systems/systems_bounds.hpp
+systems/systems_normalize.hpp
+systems/systems_search.hpp

@@ -264,6 +264,7 @@ add_library(algebra_core STATIC
     src/core/matching/matching.cpp
     src/core/matching/matching_ac.cpp
     src/core/numeric/numeric_detail.cpp
+    src/core/numeric/num_value_ops.cpp   # operadores NumValue: UM corpo, não um por TU
 
 
 
@@ -587,7 +588,7 @@ endif()
 find_program(ALGEBRA_SH_EXECUTABLE NAMES sh bash)
 if(ALGEBRA_SH_EXECUTABLE)
     foreach(_gate ownership line_limits contract core_strings core_stl core_text
-                  core_identity core_messages layer)
+                  core_identity core_messages header_bodies layer)
         add_test(NAME hygiene.${_gate}
                  COMMAND ${ALGEBRA_SH_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_${_gate}.sh)
         set_tests_properties(hygiene.${_gate} PROPERTIES
@@ -769,7 +770,9 @@ if (ALGEBRA_COVERAGE)
     set(ALGEBRA_COVERAGE_FLAGS --coverage -g -O0)
 endif()
 
-add_library(algebra_numeric STATIC src/core/numeric/numeric_detail.cpp)
+add_library(algebra_numeric STATIC
+    src/core/numeric/numeric_detail.cpp
+    src/core/numeric/num_value_ops.cpp)
 if (ALGEBRA_COVERAGE)
     target_compile_options(algebra_numeric PRIVATE ${ALGEBRA_COVERAGE_FLAGS})
     target_link_options(algebra_numeric PUBLIC ${ALGEBRA_COVERAGE_FLAGS})

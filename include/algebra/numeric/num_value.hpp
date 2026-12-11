@@ -226,144 +226,29 @@ private:
     }
 
 public:
+    // ── Operators: DECLARED here, DEFINED ONCE in src/core/numeric/num_value_ops.cpp ──
+    // Inline-in-class meant one copy per TU (measured: operator- 20 copies across 8
+    // modules, operator* 19/7, operator/ 13/6 — 513 KB of redundant bodies in the
+    // Release archive, and every caller dragging Int+Rational+Real+Complex together).
+    // Semantics live in exactly one place now; see that file for the measurement and
+    // the precedent (core/key_list.hpp). Nothing here changed mathematically.
+
     // A poison operand makes every comparison a defined false (no throw).
-    [[nodiscard]] friend auto operator==(const NumValue& a, const NumValue& b) -> bool {
-        if (a.bad || b.bad) return false;
-        // Kind-agnostic, exactly like the Real-vs-Rational rule below, and
-        // component-wise: 2 == 2.0 == 2+0i; 1/2+3/4 i == 0.5+0.75 i (the part
-        // comparison degrades Rational-vs-Real to doubles, as everywhere).
-        // A NaN part makes the comparison false (never equal to itself).
-        if (a.kind == Kind::ComplexValue || b.kind == Kind::ComplexValue)
-            return a.complex_re() == b.complex_re() &&
-                   a.complex_im() == b.complex_im();
-        if (a.kind == Kind::RealValue || b.kind == Kind::RealValue)
-            return a.to_real() == b.to_real();
-        if (a.kind == Kind::Rational || b.kind == Kind::Rational)
-            return a.to_rational() == b.to_rational();
-        return a.i == b.i;
-    }
-    [[nodiscard]] friend auto operator!=(const NumValue& a, const NumValue& b) -> bool {
-        return !(a == b);
-    }
-    [[nodiscard]] friend auto operator<(const NumValue& a, const NumValue& b) -> bool {
-        if (a.bad || b.bad) return false;
-        // Complex numbers are NOT ordered: every comparison with one is the
-        // defined false (neither a<b nor b<a), never a silent garbage order.
-        if (a.kind == Kind::ComplexValue || b.kind == Kind::ComplexValue)
-            return false;
-        if (a.kind == Kind::RealValue || b.kind == Kind::RealValue)
-            return a.to_real() < b.to_real();
-        if (a.kind == Kind::Rational || b.kind == Kind::Rational)
-            return a.to_rational() < b.to_rational();
-        return a.i < b.i;
-    }
-    [[nodiscard]] friend auto operator<=(const NumValue& a, const NumValue& b) -> bool {
-        if (a.kind == Kind::ComplexValue || b.kind == Kind::ComplexValue) return false;
-        return !(b < a);
-    }
-    [[nodiscard]] friend auto operator>(const NumValue& a, const NumValue& b) -> bool {
-        return b < a;
-    }
-    [[nodiscard]] friend auto operator>=(const NumValue& a, const NumValue& b) -> bool {
-        if (a.kind == Kind::ComplexValue || b.kind == Kind::ComplexValue) return false;
-        return !(a < b);
-    }
-
-    [[nodiscard]] friend auto operator-(const NumValue& a) -> NumValue {
-        if (a.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
-        switch (a.kind) {
-            case Kind::Int:
-                if (a.i == std::numeric_limits<std::int64_t>::min()) {
-                    NumValue r{std::int64_t{0}}; r.bad = true; return r;
-                }
-                return NumValue{-a.i};
-            case Kind::Rational: { NumValue r{NumValue{-a.q}}; r.bad = !r.q.ok(); return r; }
-            case Kind::RealValue:     return NumValue{-a.d};
-            case Kind::ComplexValue:
-                return make_complex(-a.re_value(), -a.im_value());
-        }
-        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
-    }
-
-    [[nodiscard]] friend auto operator+(NumValue a, NumValue b) -> NumValue {
-        if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
-        switch (promote(a.kind, b.kind)) {
-            case Kind::ComplexValue:
-                return make_complex(a.complex_re() + b.complex_re(),
-                                    a.complex_im() + b.complex_im());
-            case Kind::RealValue:     return NumValue{a.to_real() + b.to_real()};
-            case Kind::Rational: { NumValue r{a.to_rational() + b.to_rational()}; r.bad = !r.q.ok(); return r; }
-            case Kind::Int: { auto s = check_add(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
-        }
-        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
-    }
-    [[nodiscard]] friend auto operator-(NumValue a, NumValue b) -> NumValue {
-        if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
-        switch (promote(a.kind, b.kind)) {
-            case Kind::ComplexValue:
-                return make_complex(a.complex_re() - b.complex_re(),
-                                    a.complex_im() - b.complex_im());
-            case Kind::RealValue:     return NumValue{a.to_real() - b.to_real()};
-            case Kind::Rational: { NumValue r{a.to_rational() - b.to_rational()}; r.bad = !r.q.ok(); return r; }
-            case Kind::Int: { auto s = check_sub(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
-        }
-        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
-    }
-    [[nodiscard]] friend auto operator*(NumValue a, NumValue b) -> NumValue {
-        if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
-        switch (promote(a.kind, b.kind)) {
-            case Kind::ComplexValue:
-                // (ar + ai i)(br + bi i) = (ar·br − ai·bi) + (ar·bi + ai·br) i
-                return make_complex(
-                    a.complex_re() * b.complex_re() - a.complex_im() * b.complex_im(),
-                    a.complex_re() * b.complex_im() + a.complex_im() * b.complex_re());
-            case Kind::RealValue:     return NumValue{a.to_real() * b.to_real()};
-            case Kind::Rational: { NumValue r{a.to_rational() * b.to_rational()}; r.bad = !r.q.ok(); return r; }
-            case Kind::Int: { auto s = check_mul(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
-        }
-        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
-    }
-    friend auto operator+=(NumValue& a, NumValue b) -> NumValue& {
-        a = a + b;
-        return a;
-    }
-    // Division: Int/Int is exact — stays Int when it divides evenly,
-    // otherwise promotes to Rational (no silent truncation).
-    [[nodiscard]] friend auto operator/(NumValue a, NumValue b) -> NumValue {
-        if (a.bad || b.bad || b == NumValue{std::int64_t{0}}) {
-            NumValue r{std::int64_t{0}}; r.bad = true; return r;
-        }
-        switch (promote(a.kind, b.kind)) {
-            case Kind::ComplexValue: {
-                // b == 0 was poisoned by the guard above (== is component-wise).
-                const NumValue c = b.complex_re(), dd = b.complex_im();
-                if (dd == NumValue{std::int64_t{0}}) {
-                    // Real divisor: component-wise. The general formula would
-                    // square c — 1/(-2^50 + 0i) must not compute 2^100.
-                    return make_complex(a.complex_re() / c, a.complex_im() / c);
-                }
-                // No den==0 guard needed: dd != 0 was established above (the
-                // real-divisor branch took the zero-im case), so c^2+dd^2 cannot
-                // vanish; an overflowing product comes back POISON, which compares
-                // false against everything and stays poison through the quotient.
-                const NumValue den = c * c + dd * dd;
-                return make_complex((a.complex_re() * c + a.complex_im() * dd) / den,
-                                    (a.complex_im() * c - a.complex_re() * dd) / den);
-            }
-            case Kind::RealValue:     return NumValue{a.to_real() / b.to_real()};
-            case Kind::Rational: { NumValue r{a.to_rational() / b.to_rational()}; r.bad = !r.q.ok(); return r; }
-            case Kind::Int:
-                // INT64_MIN / -1 overflows BEFORE the modulo can be evaluated
-                // (x86 idiv faults on this case). Check first.
-                if (a.i == std::numeric_limits<std::int64_t>::min() && b.i == -1) {
-                    NumValue r{std::int64_t{0}}; r.bad = true; return r;
-                }
-                if (a.i % b.i == 0)
-                    return NumValue{a.i / b.i};
-                return NumValue{Rational{a.i, b.i}};
-        }
-        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
-    }
+    friend auto operator==(const NumValue& a, const NumValue& b) -> bool;
+    friend auto operator!=(const NumValue& a, const NumValue& b) -> bool;
+    friend auto operator<(const NumValue& a, const NumValue& b) -> bool;
+    friend auto operator<=(const NumValue& a, const NumValue& b) -> bool;
+    friend auto operator>(const NumValue& a, const NumValue& b) -> bool;
+    friend auto operator>=(const NumValue& a, const NumValue& b) -> bool;
+    friend auto operator-(const NumValue& a) -> NumValue;
+    friend auto operator+(NumValue a, NumValue b) -> NumValue;
+    friend auto operator-(NumValue a, NumValue b) -> NumValue;
+    friend auto operator*(NumValue a, NumValue b) -> NumValue;
+    friend auto operator+=(NumValue& a, NumValue b) -> NumValue&;
+    // Division: Int/Int is exact — stays Int when it divides evenly, otherwise
+    // promotes to Rational (no silent truncation). Complex division keeps the
+    // real-divisor fast path so 1/(-2^50 + 0i) never squares the divisor.
+    friend auto operator/(NumValue a, NumValue b) -> NumValue;
 
 };
 

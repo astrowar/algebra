@@ -508,6 +508,29 @@ stack protector, também verde.
    gcd_bench dentro do ruído (4,51 → 4,38 ms); budget core_text 103/407 → 88/357.
    Restam POR DECISÃO (não por esquecimento): `Assignment`/boxes de systems,
    `DensePoly::var`, `ScalarPowers::powers`, aliases de rewrite.
+2b. **CÓPIAS REDUNDANTES — primeira leva FEITA (2026-12-11).** Os operadores `NumValue`
+    eram definidos DENTRO da classe: uma cópia por TU que os usava. Medido antes/depois
+    (`tools/code_by_module.py`, build Release):
+
+    | grandeza | antes | depois |
+    |---|---|---|
+    | archive .text dos alvos de lib | 2 718,7 KB | **2 163,3 KB** (−555 KB) |
+    | corpos redundantes cross-TU | 698,8 KB | **219,1 KB** |
+    | `.text` do exe linkado (soma dos módulos) | ~1 462 KB | ~1 390 KB (−72 KB) |
+    | core/expr+numeric no exe | 375,3 KB | **328,0 KB** |
+    | simplify no exe | 95,6 KB | **72,8 KB** |
+    | gcd_bench deg100 / deg50 | 4,38 / 1,35 ms | **4,04 / 1,17 ms** |
+
+    Mecanismo: declarar em `num_value.hpp` e definir UMA vez em
+    `src/core/numeric/num_value_ops.cpp` (precedente: `core/key_list.hpp` →
+    `src/core/key_list.cpp`). Corpos movidos verbatim; só `promote`/`Kind`/`check_*`
+    passaram a ser qualificados (escopo, não semântica). Barreira nova:
+    **`hygiene.header_bodies`** (31 headers / 183 definições inline congeladas).
+
+    Restante medido: `.text.unlikely` ×142 em 25 módulos (~71 KB), `Parser::term()`
+    9,5 KB ×6 dentro do próprio parser, membros especiais de
+    `Condition`/`EqualityResult`/`EqualityContext` (vector/map/string gerados por TU)
+    e `sort_detail::range<std::string>` 18 KB — este último morre com as chaves-de-texto.
 3. **`hygiene.core_text`: queimar o orçamento → menor** (hoje 88 arquivos / 357 linhas, após
    os itens 1–2) — ordem sugerida dentro dele: containers com chave-de-texto restantes
    (elementary 22, systems 21+headers 21) e chaves inteiras na canonicalização
