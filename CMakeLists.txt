@@ -269,6 +269,7 @@ add_library(algebra_core STATIC
 
 
     src/core/polynomial/polynomial.cpp
+    src/core/polynomial/dense_poly.cpp        # corpos de DensePoly fora do header (ROM)
     src/core/polynomial/polynomial_detail.cpp
     src/core/polynomial/polynomial_from.cpp
     src/core/polynomial/polynomial_ops.cpp

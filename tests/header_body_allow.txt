@@ -27,7 +27,6 @@ numeric/int128_euclidean.hpp
 numeric/num_value.hpp
 numeric/rational_number.hpp
 parser/parser.hpp
-polynomial/dense_poly.hpp
 polynomial/polynomial_ops.hpp
 proof/proof_recorder.hpp
 rational/rational_form.hpp

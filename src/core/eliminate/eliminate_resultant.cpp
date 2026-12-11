@@ -225,16 +225,18 @@ auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
     }
 
     if (vars.size() <= 1) {
-        std::string target_var = vars.empty() ? "" : *vars.begin();
+        // A variável-alvo nasce como texto e morre como IDENTIDADE: DensePoly é dado por
+        // SymbolId. Vazio ("alvo ainda não fixado") vira Var inválido — o mesmo papel.
+        const Var target = vars.empty() ? Var{} : find_var(*vars.begin());
         bool all_dense = true;
         std::vector<std::vector<detail::polynomial::DensePoly>> dm(
             n, std::vector<detail::polynomial::DensePoly>(n));
         for (std::size_t i = 0; i < n; ++i) {
             for (std::size_t j = 0; j < n; ++j) {
                 if (!m[i][j] || m[i][j]->is_zero()) {
-                    dm[i][j] = detail::polynomial::DensePoly(target_var, Rational{0});
+                    dm[i][j] = detail::polynomial::DensePoly{target.id(), {Rational{0}}};
                 } else {
-                    auto dp = detail::polynomial::DensePoly::from_expr(*m[i][j], target_var);
+                    auto dp = detail::polynomial::dense_from_expr_id(*m[i][j], target);
                     if (!dp) { all_dense = false; break; }
                     dm[i][j] = std::move(*dp);
                 }
@@ -245,7 +247,7 @@ auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
         if (all_dense) {
             std::vector<std::size_t> p(n);
             for (std::size_t i = 0; i < n; ++i) p[i] = i;
-            detail::polynomial::DensePoly sum(target_var, Rational{0});
+            detail::polynomial::DensePoly sum{target.id(), {Rational{0}}};
 
             auto sign_of = [&p]() {
                 std::int64_t s = 1;
@@ -256,18 +258,18 @@ auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
             };
 
             do {
-                detail::polynomial::DensePoly prod(target_var, Rational{1});
+                detail::polynomial::DensePoly prod{target.id(), {Rational{1}}};
                 bool zero = false;
                 for (std::size_t i = 0; i < n; ++i) {
-                    if (dm[i][p[i]].is_zero()) { zero = true; break; }
-                    prod = prod * dm[i][p[i]];
+                    if (detail::polynomial::dense_is_zero(dm[i][p[i]])) { zero = true; break; }
+                    prod = detail::polynomial::dense_mul(prod, dm[i][p[i]]);
                 }
-                if (zero || prod.is_zero()) continue;
-                if (sign_of() < 0) prod = -prod;
-                sum += prod;
+                if (zero || detail::polynomial::dense_is_zero(prod)) continue;
+                if (sign_of() < 0) prod = detail::polynomial::dense_neg(std::move(prod));
+                sum = detail::polynomial::dense_add(sum, prod);
             } while (std::next_permutation(p.begin(), p.end()));
 
-            return sum.to_expr();
+            return detail::polynomial::dense_to_expr(sum);
         }
     }
 
