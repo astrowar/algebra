@@ -111,6 +111,12 @@ limpeza.
 
 ## 7. Ordem de ataque sugerida
 
+> **Status 2026-12-11:** passos **1** e **2** executados — os literais residuais viraram
+> `fl::name_of(Kind)` / `const_name(MathConst)` (resta UM literal no core e ele é o dono,
+> `funclib.cpp`) e o gate `hygiene.core_text` existe com ratchet sobre estes números
+> (107 arquivos / 431 linhas congeladas; violação nova falha, entrada obsoleta falha). Os
+> passos 3–5 continuam abertos e estão na fila de `TODO_PRIORITARIO.md` §Próximo incremento.
+
 1. **5 literais residuais** (§3) — mecânico, sem decisão.
 2. **Gate `hygiene.core_text`** com ratchet por categoria sobre os números deste documento
    (violação nova falha; entrada obsoleta falha) — transforma este inventário em barreira.

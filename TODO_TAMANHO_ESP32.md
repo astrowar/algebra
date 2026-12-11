@@ -3,6 +3,23 @@
 Auditoria 2026-12-08: medições + duplicidades remanescentes, com foco em
 reduzir o tamanho do binário para o alvo bare-metal.
 
+> **Estado 2026-12-11 — o que continua valendo e o que morreu:**
+>
+> * **Morreu como decisão:** o módulo de integração legado (`src/integration/`, opção
+>   `ALGEBRA_WITH_INTEGRATION`, ~391 KB) foi DELETADO da árvore. As tabelas abaixo que o
+>   listam como "alavanca" são históricas — hoje só existe o Engine v2, gateável por
+>   `ALGEBRA_WITH_INTEGRATION_ENGINE`.
+> * **Novo alavanca medida:** LTO no host tira **−58,7%** do `algebra_demo.exe`
+>   (3 102 862 → 1 280 825 B) e faz o registry sair da IMAGEM (`.data` −99,9%). O `-Os`
+>   sozinho corta `.text` do archive de 2 692 KB para 863 KB (−68%) — mas não linka no host
+>   por bug do toolchain (§"Bloqueador de proxy").
+> * **Registry:** orçamento simbólico disponível (`-DALGEBRA_TINY_REGISTRY=ON`, teto 64):
+>   `.data` 1 075,78 KB → 7,59 KB; exe −35,3%; suíte verde. Falta fixar o teto para o alvo.
+> * **Camadas:** desde 2026-12-11 há `algebra_core` separável — um exe só-core mede
+>   `.text` 1,00 Mi contra 1,49 Mi do demo cheio (parser+report ≈ 33%). Para ESP32 a pergunta
+>   certa passou a ser "quanto do core eu preciso", não "quais módulos desligo".
+> * Relatos completos com comandos reproduzíveis: `SIZE_PROFILER_BLOATY.md`.
+
 ## Medições (host arm64, proxyrazoável para o alvo)
 
 | Build | biblioteca (text+data) | `algebra_demo` __TEXT | Δ |

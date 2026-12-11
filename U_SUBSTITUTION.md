@@ -1,5 +1,14 @@
 # U-Substitution — Implementation, Validation & Plan
 
+> **Estado 2026-12-11 (ler antes de usar este documento como guia):** a árvore mudou desde
+> que ele foi escrito — módulos moram em `src/core/<módulo>/` e a fronteira (parser, APIs que
+> aceitam texto, report) em `src/frontend/<módulo>/`; o build produz `algebra_core` +
+> `algebra_frontend`. O módulo de integração legado (`src/integration/`, opção
+> `ALGEBRA_WITH_INTEGRATION`) foi DELETADO: só existe o Engine v2
+> (`algebra::engine::integrate`). Referências antigas a esses caminhos/opção são históricas.
+> Visão corrente: `README.md`, `ARCHITECTURE.md`, `TODO_PRIORITARIO.md`,
+> `CORE_TEXT_INVENTORY.md`, `SIZE_PROFILER_BLOATY.md`.
+
 Status of the u-substitution work on **Integration Engine v2** (`algebra::engine`,
 `src/integration_engine/engine.cpp`), the 56-test acceptance suite, the current
 baseline, the plan to close the gaps, and an architectural note on hardcoded

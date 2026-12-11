@@ -1,5 +1,14 @@
 # TODO: Robustez, contratos e higiene de repositório
 
+> **Estado 2026-12-11 (ler antes de usar este documento como guia):** a árvore mudou desde
+> que ele foi escrito — módulos moram em `src/core/<módulo>/` e a fronteira (parser, APIs que
+> aceitam texto, report) em `src/frontend/<módulo>/`; o build produz `algebra_core` +
+> `algebra_frontend`. O módulo de integração legado (`src/integration/`, opção
+> `ALGEBRA_WITH_INTEGRATION`) foi DELETADO: só existe o Engine v2
+> (`algebra::engine::integrate`). Referências antigas a esses caminhos/opção são históricas.
+> Visão corrente: `README.md`, `ARCHITECTURE.md`, `TODO_PRIORITARIO.md`,
+> `CORE_TEXT_INVENTORY.md`, `SIZE_PROFILER_BLOATY.md`.
+
 Itens de segurança de execução e de manutenção que **não** são lacunas matemáticas.
 
 **Status (2026-10-22):** itens 1 (parcial), 2, 3 (parcial), 4 e parte do 5/6 implementados.

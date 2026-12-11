@@ -1,5 +1,14 @@
 # Plano — Pattern matching avançado: análise da especificação externa (PM-2xx…)
 
+> **Estado 2026-12-11 (ler antes de usar este documento como guia):** a árvore mudou desde
+> que ele foi escrito — módulos moram em `src/core/<módulo>/` e a fronteira (parser, APIs que
+> aceitam texto, report) em `src/frontend/<módulo>/`; o build produz `algebra_core` +
+> `algebra_frontend`. O módulo de integração legado (`src/integration/`, opção
+> `ALGEBRA_WITH_INTEGRATION`) foi DELETADO: só existe o Engine v2
+> (`algebra::engine::integrate`). Referências antigas a esses caminhos/opção são históricas.
+> Visão corrente: `README.md`, `ARCHITECTURE.md`, `TODO_PRIORITARIO.md`,
+> `CORE_TEXT_INVENTORY.md`, `SIZE_PROFILER_BLOATY.md`.
+
 Análise crítica da especificação externa "Advanced Pattern Matching Engine"
 (suítes S7–S20, IDs PM-201…PM-482) contra o estado REAL da árvore. Companion
 executável: `TODO_PATTERN_MATCHING_AVANCADO.md`. Princípios da casa governam:

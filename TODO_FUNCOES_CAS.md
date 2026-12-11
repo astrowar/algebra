@@ -1,5 +1,14 @@
 # TODO: Funções Algébricas do CAS
 
+> **Estado 2026-12-11 (ler antes de usar este documento como guia):** a árvore mudou desde
+> que ele foi escrito — módulos moram em `src/core/<módulo>/` e a fronteira (parser, APIs que
+> aceitam texto, report) em `src/frontend/<módulo>/`; o build produz `algebra_core` +
+> `algebra_frontend`. O módulo de integração legado (`src/integration/`, opção
+> `ALGEBRA_WITH_INTEGRATION`) foi DELETADO: só existe o Engine v2
+> (`algebra::engine::integrate`). Referências antigas a esses caminhos/opção são históricas.
+> Visão corrente: `README.md`, `ARCHITECTURE.md`, `TODO_PRIORITARIO.md`,
+> `CORE_TEXT_INVENTORY.md`, `SIZE_PROFILER_BLOATY.md`.
+
 Baseado no mapeamento do documento `@Funcoes_Algebricas_CAS.md`. Este arquivo rastreia as interfaces matemáticas públicas que ainda estão pendentes de implementação no motor do projeto. O núcleo algébrico fundamental (Simplify, Factor, Expand, Cancel, TrigReduce, etc.) já está finalizado, restando componentes avançados.
 
 > A seção antiga de **Inspeção de Árvore e Extração** (`Exponent`, `Numerator`,
