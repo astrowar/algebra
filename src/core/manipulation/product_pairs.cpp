@@ -252,7 +252,7 @@ auto pass_pairs(UExpr source, const std::string& target, const std::string& targ
 auto product_pairs(const Expr& f) -> lazy::generator<ProductPair> {
     // Honest depth guard: too deep means no structural pass at all, not a crash.
     // Empty stream rather than fabricated pairs.
-    if (f.too_deep())
+    if (expr_too_deep(f))
         co_return;
 
     std::set<std::string> seen;

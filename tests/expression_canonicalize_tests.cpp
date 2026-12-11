@@ -113,8 +113,8 @@ auto run_canonicalize() -> void {
     {
         auto c = canonicalize(parse("x*y + x*y"));
         bool ok = c->op == Op::Add
-             && c->lhs->op == Op::Mul && c->lhs->lhs->is_var("x")
-             && c->rhs->op == Op::Mul && c->rhs->rhs->is_var("y");
+             && c->lhs->op == Op::Mul && expr_is_var(c->lhs->lhs, "x")
+             && c->rhs->op == Op::Mul && expr_is_var(c->rhs->rhs, "y");
         test::check_structure("PROP-08", ok,
                               std::string("repeated subtrees stay distinct  [") + c->print() + "]");
     }

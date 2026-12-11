@@ -46,7 +46,7 @@ auto distribute_minus(UExpr sum) -> UExpr {
 auto simplify_low(UExpr e) -> UExpr {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
     // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
-    if (e->too_deep()) return e;
+    if (expr_too_deep(e)) return e;
     using E = Expr;
 
     // apply_minus / distribute_minus live at file scope above: both are pure.

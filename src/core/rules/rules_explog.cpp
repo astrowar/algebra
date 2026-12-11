@@ -16,14 +16,14 @@ namespace fl = algebra::funclib;
 auto explog_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
     const auto k = fl::kind_of(node.sym_id());
 
-    if (arg.is_zero()) {
+    if (expr_is_zero(arg)) {
         if (k == fl::Kind::Exp) return E::number_int(1);
     }
-    if (arg.is_one()) {
+    if (expr_is_one(arg)) {
         if (k == fl::Kind::Log) return E::number_int(0);
     }
     // log(e) → 1 (e is the reserved constant Variable).
-    if (k == fl::Kind::Log && arg.is_var("e")) return E::number_int(1);
+    if (k == fl::Kind::Log && expr_is_var(arg, "e")) return E::number_int(1);
     // Inverse folds (SF-07/08).
     if (arg.op == E::Op::Apply && arg.args().size() == 1) {
         const auto inner_k = fl::kind_of(arg.sym_id());

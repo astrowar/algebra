@@ -372,7 +372,7 @@ Baseline do bloco abaixo: **.text 1636.8 KB**. Depois da campanha de sort
 
 ★ Conclusão honesta: migrar para o corpo próprio NÃO collapsed as instanciações —
 GCC/MinGW emite uma cópia por TU e o linker não funde os clones (`[clone .isra.N]`).
-Ganho líquido veio só das cópias STL que saíram. Para colher o resto é preciso
+Ganho líquido veio só das cópias STL que saíram. Para colher o restantes é preciso
 **um corpo só de verdade**: entrada não-template com dispatch por tipo
 (`sort_asc_generic(base, count, elem_size, cmp)` numa TU) ou instânciação explícita
 única por tipo de elemento. Estimativa do resíduo: ~50 KB (~3% do .text).
@@ -397,7 +397,7 @@ honesto; o archive de 10 MB infla por cópias por-TU):
     (systems/equality/rewrite...). Cada container rekeyado por SymbolId colapsa
     N instanciações em 1: a campanha name→id É otimização de tamanho;
   - 11,6% free functions/API; 7,1% polynomial; 6,6% simplify; 6,5% equality;
-    5,4% elementary; resto <4% cada.
+    5,4% elementary; restantes <4% cada.
 - **Funções individuais quentes:**
   - `detail::expr::evaluate_impl` — 35 KB, maior função sozinha: separar cold
     paths (Complex/poison/overflow) do hot path Int/Rational (`noinline`);
@@ -537,6 +537,42 @@ stack protector, também verde.
    (`sort_key`/`num_key` montam `"v:" + nome`), que además é o dominador de runtime de
    `PROFILING.md`. Critério: cada TU migrado sai da lista (entrada obsoleta já falha o gate,
    então a queda é forçada).
+2c. **EXPR: de OOP para DADOS + FUNÇÕES — FASE 1 FEITA, PLANO DAS DEMAIS (2026-12-11).**
+
+    `Expr` era o último tipo com comportamento relevante: op/filhos/payload já são dados
+    públicos, mas os predicados e consultas eram MÉTODOS. Fase 1 executada nesta sessão:
+
+    | feito | evidência |
+    |---|---|
+    | predicados viraram funções livres | `expr_is_zero/is_one/is_neg_one/is_number/is_var/as_var/too_deep` em `include/algebra/expr/expr_predicates.hpp`; corpos em `src/core/expr/expr_accessors.cpp` e `expr_ops_walks.cpp` |
+    | call sites reescritos por ferramenta, não à mão | **98 substituições** via `tools/rewrite_member_calls.py` (reconhece o receptor; RECUSA em vez de adivinhar) |
+    | adaptador de posse declarado UMA vez | sobrecargas `(const UExpr&)`: a árvore vive num unique_ptr; transformar cada sítio em `*e` só espalharia ruído |
+    | limite de linhas cobrou na hora | os predicados saíram do `expr.hpp` para header próprio (voltou a <200 linhas) |
+    | arquivo fora do padrão consertado | `expr_cons_table.cpp` estava em latin-1 → UTF-8 |
+
+    Estado medido (`tools/member_scan.py`): restam **7 métodos declarados** em `Expr`, todos os
+    quais exigem estado privado ou são apresentação:
+
+    ```
+    evaluate() print() short_print() clone() free_variables() depth()   ← fases 2–5 abaixo
+    adopt_children()  (private) — O FUNIL DE MOVIMENTO dos filhos (P3): a troca de backend é
+                        um ponto só; vira função livre quando o pool de nós existir
+    ```
+
+    Plano das fases seguintes, com custo MEDIDO de call sites (grep, não estimativa):
+
+    | fase | alvos | call sites | risco | critério de aceite |
+    |---|---|---|---|---|
+    | 2 | `depth()` → `expr_depth(e)` | 20 | baixo | suíte idêntica; nenhum método de consulta restante |
+    | 3 | `free_variables()` → `expr_free_variables(e)` | 18 | baixo (devolve texto: borda de apresentação — ver §G do inventário) | idem |
+    | 4 | `evaluate()` → `expr_evaluate(e)` | 63 | médio (caminho quente; fazer junto o split quente/frio de `bin_code_hogs.py`) | medição de .text antes/depois |
+    | 5 | `print()/short_print()` → impressão em buffer do chamador | 443 + 2 | ALTO (apresentação: candidato natural à fronteira, como report/) | frontend renderiza; core devolve buffer/código |
+    | 6 | `clone()` → `expr_clone(e)` | 503 | ALTO em volume, mecânico | ferramenta + suíte verde |
+    | — | FACTORIES (`Expr::add/mul/variable/…`) | 578 sítios | — | **FICAM**: são construtores de dado, não comportamento OOP. Renomear é cosmético. |
+
+    Regra firmada: **nenhum método novo em `Expr`**. O que precisar de `adopt_children`/`extra`
+    fica documentado como machinery de representação (funil P3), não como API de objeto.
+
 3. **Códigos em vez de frases no core** — número corrigido: **22 arquivos / 239 linhas**
    (gate `hygiene.core_messages`); concentração: `proof_verify_1` 44, `equality_check_1` 42,
    `expr_eval_2` 31, `elementary_tier` 24. `core/status.hpp` + `UnknownReason`/`SystemReason`

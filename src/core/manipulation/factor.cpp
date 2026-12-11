@@ -374,7 +374,7 @@ auto decompose(const M& p) -> std::vector<Factor> {
 auto factor(UExpr e) -> FactorResult {
     // Refusal, not a crash: the recursion below is one frame per factor level,
     // so a tree deeper than kMaxTransformDepth is left alone (Expr::too_deep).
-    if (e->too_deep()) return {std::move(e), false, "depth limit"};
+    if (expr_too_deep(e)) return {std::move(e), false, "depth limit"};
 
     auto pm = to_map(*e);
     if (!pm || pm->empty()) return {std::move(e), false, {}};

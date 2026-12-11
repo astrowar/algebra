@@ -27,7 +27,7 @@ auto trig_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
     // Exact values at 0. The zero set is the ODD registry kinds minus the poles
     // (cot/csc blow up at 0): enumerated explicitly, never derived from parity —
     // parity is knowledge, licence comes from the rule.
-    if (arg.is_zero()) {
+    if (expr_is_zero(arg)) {
         switch (k) {
         case fl::Kind::Sin: case fl::Kind::Tan:
         case fl::Kind::Asin: case fl::Kind::Atan:
@@ -39,7 +39,7 @@ auto trig_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
         }
     }
     // Exact values at ±1.
-    if (arg.is_one()) {
+    if (expr_is_one(arg)) {
         switch (k) {
         case fl::Kind::Acos:
             return E::number_int(0);
@@ -47,7 +47,7 @@ auto trig_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
         default: break;
         }
     }
-    if (arg.is_neg_one()) {
+    if (expr_is_neg_one(arg)) {
         switch (k) {
         case fl::Kind::Acos: return E::variable(const_name(MathConst::Pi));
         case fl::Kind::Asin: return E::neg(half_pi());

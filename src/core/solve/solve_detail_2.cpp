@@ -72,7 +72,7 @@ auto polynomial_coefficients(UExpr expr,
     }
 
     // Trim leading zeros
-    while (coeffs.size() > 1 && coeffs.back()->is_zero())
+    while (coeffs.size() > 1 && expr_is_zero(coeffs.back()))
         coeffs.pop_back();
     return coeffs;
 }

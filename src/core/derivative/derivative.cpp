@@ -20,7 +20,7 @@ auto derivative(UExpr e, std::string_view var,
     -> UExpr {
     // The pass recurses per level; a deeper input is an unusable request, and
     // derivative reports it through *err (never throws) instead of a fault.
-    if (e->too_deep()) {
+    if (expr_too_deep(e)) {
         if (err) *err = "derivative: expression nesting exceeds the transform depth limit ("
             + std::to_string(kMaxTransformDepth) + ")";
         return nullptr;

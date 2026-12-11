@@ -77,32 +77,32 @@ auto Expr::free_variables() const -> std::vector<std::string> {
 // points ask this once and refuse (input returned unchanged / refusal reported)
 // instead of running the stack out. The walk stops as soon as the ceiling is
 // exceeded, so the check itself is O(cap + nodes visited).
-auto Expr::too_deep(int cap) const -> bool {
+auto expr_too_deep(const Expr& root, int cap) -> bool {
     if (cap <= 0) return true;
     std::vector<std::pair<const Expr*, int>> stack;
-    stack.emplace_back(this, 1);
+    stack.emplace_back(&root, 1);
     while (!stack.empty()) {
         const auto [e, d] = stack.back();
         stack.pop_back();
         if (d > cap) return true;
         const int nd = d + 1;
         switch (e->op) {
-            case Op::Neg:
+            case Expr::Op::Neg:
                 stack.emplace_back(e->lhs.get(), nd);
                 break;
-            case Op::Add:
-            case Op::Sub:
-            case Op::Mul:
-            case Op::Div:
-            case Op::Pow:
+            case Expr::Op::Add:
+            case Expr::Op::Sub:
+            case Expr::Op::Mul:
+            case Expr::Op::Div:
+            case Expr::Op::Pow:
                 stack.emplace_back(e->lhs.get(), nd);
                 stack.emplace_back(e->rhs.get(), nd);
                 break;
-            case Op::Apply:
+            case Expr::Op::Apply:
                 for (const auto& a : e->args()) stack.emplace_back(a.get(), nd);
                 break;
-            case Op::Number:
-            case Op::Variable:
+            case Expr::Op::Number:
+            case Expr::Op::Variable:
                 break;
         }
     }
@@ -138,4 +138,8 @@ auto Expr::depth() const -> int {
     }
     return best;
 }
+auto expr_too_deep(const UExpr& e, int cap) -> bool {
+    return e && expr_too_deep(*e, cap);
+}
+
 }  // namespace algebra

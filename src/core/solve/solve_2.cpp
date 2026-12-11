@@ -265,7 +265,7 @@ auto solve_system(std::vector<UExpr> equations,
     // each numeric leaf against the denominator.
     auto reduce_by_number = [](UExpr e) -> UExpr {
         if (e->op != Expr::Op::Div) return e;
-        if (e->rhs->op != Expr::Op::Number || e->rhs->is_one()) return e;
+        if (e->rhs->op != Expr::Op::Number || expr_is_one(e->rhs)) return e;
         if (e->lhs->op != Expr::Op::Add && e->lhs->op != Expr::Op::Sub)
             return algebra::simplify(std::move(e));
         auto di = e->rhs->num().as_int();
@@ -341,8 +341,8 @@ auto solve_system(std::vector<UExpr> equations,
     };
     auto reduce_fraction = [&](UExpr e) -> UExpr {
         if (e->op != Expr::Op::Div) return e;
-        if (e->rhs->is_one()) return std::move(e->lhs);
-        if (e->lhs->is_zero()) return Expr::number_int(0);
+        if (expr_is_one(e->rhs)) return std::move(e->lhs);
+        if (expr_is_zero(e->lhs)) return Expr::number_int(0);
         auto cr = algebra::cancel_checked(e->clone());
         if (cr.changed && cr.value) {
             e = std::move(cr.value);

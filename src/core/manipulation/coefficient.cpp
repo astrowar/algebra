@@ -32,7 +32,7 @@ auto is_polynomial(const Expr& e) -> bool {
 
 auto coefficient(const Expr& e, std::string_view var,
                  int n) -> std::optional<NumValue> {
-    if (e.too_deep()) return std::nullopt;   // refusal, not a crash
+    if (expr_too_deep(e)) return std::nullopt;   // refusal, not a crash
     detail::polynomial::CoefficientMap m;
     if (!detail::polynomial::try_to_polynomial(e, m))
         return std::nullopt;

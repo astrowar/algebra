@@ -139,7 +139,7 @@ void print_into_impl(text::Sink& os, const Expr& n, int parent_prec,
                 seq.push_back(make_node(*e.rhs, prec_mul, d));
                 break;
             case E::Op::Mul:
-                if (e.lhs->is_one()) {
+                if (expr_is_one(e.lhs)) {
                     seq.push_back(make_node(*e.rhs, my_prec, d));
                 } else if (e.lhs->op == E::Op::Number && e.lhs->num().as_int()
                            && e.rhs->op == E::Op::Variable) {

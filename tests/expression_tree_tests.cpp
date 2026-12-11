@@ -16,9 +16,9 @@ auto run_tree() -> void {
         auto e = parse("2*x + 3");
         bool ok = e->op == Op::Add
                && e->lhs->op == Op::Mul
-               && e->lhs->lhs->is_number(2)
-               && e->lhs->rhs->is_var("x")
-               && e->rhs->is_number(3);
+               && expr_is_number(e->lhs->lhs, 2)
+               && expr_is_var(e->lhs->rhs, "x")
+               && expr_is_number(e->rhs, 3);
         test::check_structure("ET-01", ok, "2*x + 3 = Add(Mul(2,x), 3)");
     }
     // ET-02: (x+2)*y → Mul(Add(x,2), y)
@@ -26,17 +26,17 @@ auto run_tree() -> void {
         auto e = parse("(x + 2)*y");
         bool ok = e->op == Op::Mul
                && e->lhs->op == Op::Add
-               && e->lhs->lhs->is_var("x")
-               && e->lhs->rhs->is_number(2)
-               && e->rhs->is_var("y");
+               && expr_is_var(e->lhs->lhs, "x")
+               && expr_is_number(e->lhs->rhs, 2)
+               && expr_is_var(e->rhs, "y");
         test::check_structure("ET-02", ok, "(x+2)*y = Mul(Add(x,2), y)");
     }
     // ET-03: x^2^3 → Pow(x, Pow(2,3)) (right-associative)
     {
         auto e = parse("x^2^3");
-        bool ok = e->op == Op::Pow && e->lhs->is_var("x")
-               && e->rhs->op == Op::Pow && e->rhs->lhs->is_number(2)
-               && e->rhs->rhs->is_number(3);
+        bool ok = e->op == Op::Pow && expr_is_var(e->lhs, "x")
+               && e->rhs->op == Op::Pow && expr_is_number(e->rhs->lhs, 2)
+               && expr_is_number(e->rhs->rhs, 3);
         test::check_structure("ET-03", ok, "x^2^3 = Pow(x, Pow(2, 3))");
     }
     // ET-04: f(x,y,z) → Apply f, 3 ordered args
@@ -44,9 +44,9 @@ auto run_tree() -> void {
         auto e = parse("f(x,y,z)");
         bool ok = e->op == Op::Apply && e->name() == "f"
                && e->args().size() == 3
-               && e->args()[0]->is_var("x")
-               && e->args()[1]->is_var("y")
-               && e->args()[2]->is_var("z");
+               && expr_is_var(e->args()[0], "x")
+               && expr_is_var(e->args()[1], "y")
+               && expr_is_var(e->args()[2], "z");
         test::check_structure("ET-04", ok, "f(x,y,z) = Apply(f, [x,y,z])");
     }
     // ET-05: x+y and y+x are NOT structurally equal (no commutativity)
@@ -61,8 +61,8 @@ auto run_tree() -> void {
         auto e = parse("-x^2");
         bool ok = e->op == Op::Neg
                && e->lhs->op == Op::Pow
-               && e->lhs->lhs->is_var("x")
-               && e->lhs->rhs->is_number(2);
+               && expr_is_var(e->lhs->lhs, "x")
+               && expr_is_number(e->lhs->rhs, 2);
         test::check_structure("ET-06", ok, "-x^2 = Neg(Pow(x, 2))");
     }
     // ET-07 (spec): x(y+1) = Mul(x, Add(y,1)) via implicit multiplication.
@@ -71,10 +71,10 @@ auto run_tree() -> void {
     {
         auto e = parse("x(y+1)");
         bool ok = e->op == Op::Mul
-               && e->lhs->is_var("x")
+               && expr_is_var(e->lhs, "x")
                && e->rhs->op == Op::Add
-               && e->rhs->lhs->is_var("y")
-               && e->rhs->rhs->is_number(1);
+               && expr_is_var(e->rhs->lhs, "y")
+               && expr_is_number(e->rhs->rhs, 1);
         test::check_structure("ET-07", ok, "x(y+1) = Mul(x, Add(y,1))  [x is a variable]");
     }
     // ET-07b: disambiguation override — with x removed from the variable
@@ -84,21 +84,21 @@ auto run_tree() -> void {
         bool ok = e->op == Op::Apply && e->name() == "x"
                && e->args().size() == 1
                && e->args()[0]->op == Op::Add
-               && e->args()[0]->lhs->is_var("y")
-               && e->args()[0]->rhs->is_number(1);
+               && expr_is_var(e->args()[0]->lhs, "y")
+               && expr_is_number(e->args()[0]->rhs, 1);
         test::check_structure("ET-07b", ok, "x(y+1) = Apply(x, [y+1])  [x not a variable]");
     }
     // Precedence regression guards for the unary-minus fix
     {
         auto e = parse("x^-2");
-        bool ok = e->op == Op::Pow && e->lhs->is_var("x")
-               && e->rhs->op == Op::Neg && e->rhs->lhs->is_number(2);
+        bool ok = e->op == Op::Pow && expr_is_var(e->lhs, "x")
+               && e->rhs->op == Op::Neg && expr_is_number(e->rhs->lhs, 2);
         test::check_structure("ET-pre", ok, "x^-2 = Pow(x, Neg(2))");
     }
     {
         auto e = parse("2^-3");
-        bool ok = e->op == Op::Pow && e->lhs->is_number(2)
-               && e->rhs->op == Op::Neg && e->rhs->lhs->is_number(3);
+        bool ok = e->op == Op::Pow && expr_is_number(e->lhs, 2)
+               && e->rhs->op == Op::Neg && expr_is_number(e->rhs->lhs, 3);
         test::check_structure("ET-pre", ok, "2^-3 = Pow(2, Neg(3))");
     }
     {
@@ -106,13 +106,13 @@ auto run_tree() -> void {
         bool ok = e->op == Op::Mul
                && e->lhs->op == Op::Neg
                && e->lhs->lhs->op == Op::Pow
-               && e->rhs->is_var("y");
+               && expr_is_var(e->rhs, "y");
         test::check_structure("ET-pre", ok, "-x^2*y = Mul(Neg(Pow(x,2)), y)");
     }
     {
         auto e = parse("--x");
         bool ok = e->op == Op::Neg && e->lhs->op == Op::Neg
-               && e->lhs->lhs->is_var("x");
+               && expr_is_var(e->lhs->lhs, "x");
         test::check_structure("ET-pre", ok, "--x = Neg(Neg(x))");
     }
     

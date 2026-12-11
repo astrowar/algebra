@@ -68,7 +68,7 @@ auto try_elementary_tier(EqualityResult& r, const Expr& a,
                                       context, budget, log_diff);
     }
     const bool values_equal =
-        direct_match || (diff_r.tree && diff_r.tree->is_number(Rational{0}));
+        direct_match || (diff_r.tree && expr_is_number(diff_r.tree, Rational{0}));
     // A budget-stopped reduction is not a normal form: the identity might
     // still have been provable with more steps (RB-05).
     const bool rewrite_incomplete =

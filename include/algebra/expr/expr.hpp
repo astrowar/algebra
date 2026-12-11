@@ -125,17 +125,6 @@ public:
 
     // ── Structural helpers ─────────────────────────────────────────────────
 
-    [[nodiscard]] auto is_number(const NumValue& v) const -> bool;
-    [[nodiscard]] auto is_zero() const -> bool;
-    [[nodiscard]] auto is_one() const -> bool;
-    [[nodiscard]] auto is_neg_one() const -> bool;
-    [[nodiscard]] auto is_var(std::string_view n) const -> bool;
-    // Opaque handle to this node's identity when it IS a Variable, else an
-    // invalid Var. External code should steer its logic through Var/SameVar —
-    // decoded names are presentation (see symbol_store.hpp for the indexed-
-    // variable roadmap: X[i,j] keeps the same handle semantics).
-    [[nodiscard]] auto as_var() const -> Var;
-
     // Sorted list of distinct variable names occurring in the tree (iterative,
     // stack-safe on deep trees).
     [[nodiscard]] auto free_variables() const -> std::vector<std::string>;
@@ -143,12 +132,10 @@ public:
     // Iterative (stack-safe) deep copy — same reason as the destructor.
     [[nodiscard]] auto clone() const -> UExpr;
 
-    // True when the tree is deeper than the recursive passes can safely walk;
-    // entry points ask this once and refuse instead of running the stack out.
-    [[nodiscard]] auto too_deep(int cap = kMaxTransformDepth) const -> bool;
-
     // Longest root-to-leaf path (1 for a leaf), capped at kMaxReportedDepth.
     [[nodiscard]] auto depth() const -> int;
+
+    //深度 guard vive fora do tipo: ver expr_too_deep() abaixo.
 
 private:
     // ── INTERNAL plumbing (not API — free to change) ───────────────────────
@@ -182,3 +169,4 @@ private:
 
 } // namespace algebra
 #include <algebra/expr/expr_print.hpp>
+#include <algebra/expr/expr_predicates.hpp>

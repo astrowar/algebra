@@ -145,7 +145,7 @@ auto mk_root(Rational r) -> UExpr {
 } // namespace
 
 auto denest_sqrt(const Expr& e) -> lazy::generator<UExpr> {
-    if (e.too_deep()) co_return;                                 // house depth contract
+    if (expr_too_deep(e)) co_return;                                 // house depth contract
     if (e.op != E::Op::Apply || fl::kind_of(e.sym_id()) != fl::Kind::Sqrt || e.args().size() != 1)
         co_return;
     auto sp = split_const_plus_surd(*e.args()[0]);
@@ -178,7 +178,7 @@ auto rationalize_denominator(const Expr& e, std::string* err) -> UExpr {
         if (err) *err = why;
         return e.clone();
     };
-    if (e.too_deep()) return refuse("depth limit");
+    if (expr_too_deep(e)) return refuse("depth limit");
     if (e.op != E::Op::Div || !e.lhs || !e.rhs)
         return refuse("rationalize_denominator: input is not a fraction");
 

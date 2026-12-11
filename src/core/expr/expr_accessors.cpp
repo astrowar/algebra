@@ -14,29 +14,42 @@ namespace algebra {
 
 // ── Structural predicates ─────────────────────────────────────────────────────
 
-auto Expr::is_number(const NumValue& v) const -> bool {
-    return op == Op::Number && num() == v;
+// PREDICADOS SOBRE O DADO ("Dados != Função", 2026-12-11): quem pergunta sobre uma árvore é
+// função solta, não método. Um corpo por função — em header público cada TU emittingia cópia,
+// e o alvo do core é flash limitado (ver tools/inline_body_weight.py).
+auto expr_is_number(const Expr& e, const NumValue& v) -> bool {
+    return e.op == Expr::Op::Number && e.num() == v;
 }
 
-auto Expr::is_zero() const -> bool {
-    return op == Op::Number && num() == NumValue{std::int64_t{0}};
+auto expr_is_zero(const Expr& e) -> bool {
+    return e.op == Expr::Op::Number && e.num() == NumValue{std::int64_t{0}};
 }
 
-auto Expr::is_one() const -> bool {
-    return op == Op::Number && num() == NumValue{std::int64_t{1}};
+auto expr_is_one(const Expr& e) -> bool {
+    return e.op == Expr::Op::Number && e.num() == NumValue{std::int64_t{1}};
 }
 
-auto Expr::is_neg_one() const -> bool {
-    return op == Op::Number && num() == NumValue{std::int64_t{-1}};
+auto expr_is_neg_one(const Expr& e) -> bool {
+    return e.op == Expr::Op::Number && e.num() == NumValue{std::int64_t{-1}};
 }
 
-auto Expr::is_var(std::string_view n) const -> bool {
-    return op == Op::Variable && name() == n;
+auto expr_is_var(const Expr& e, std::string_view n) -> bool {
+    return e.op == Expr::Op::Variable && e.name() == n;
 }
 
-auto Expr::as_var() const -> Var {
-    return op == Op::Variable ? Var(sym_id()) : Var();
+auto expr_as_var(const Expr& e) -> Var {
+    return e.op == Expr::Op::Variable ? Var(e.sym_id()) : Var();
 }
+
+
+// Adaptadores de posse: a árvore normalmente é um UExpr; entregar a referência certa aqui
+// (uma vez) evita espalhar `*e` pelos call sites.
+auto expr_is_number(const UExpr& e, const NumValue& v) -> bool { return e && expr_is_number(*e, v); }
+auto expr_is_zero(const UExpr& e) -> bool { return e && expr_is_zero(*e); }
+auto expr_is_one(const UExpr& e) -> bool { return e && expr_is_one(*e); }
+auto expr_is_neg_one(const UExpr& e) -> bool { return e && expr_is_neg_one(*e); }
+auto expr_is_var(const UExpr& e, std::string_view n) -> bool { return e && expr_is_var(*e, n); }
+auto expr_as_var(const UExpr& e) -> Var { return e ? expr_as_var(*e) : Var(); }
 
 auto SameVar(const Expr& a, const Expr& b) -> bool {
     return a.op == Expr::Op::Variable && b.op == Expr::Op::Variable

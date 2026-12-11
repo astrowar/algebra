@@ -21,7 +21,7 @@ namespace fl = algebra::funclib;
 auto hyper_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
     const auto k = fl::kind_of(node.sym_id());
 
-    if (arg.is_zero()) {
+    if (expr_is_zero(arg)) {
         switch (k) {
         case fl::Kind::Sinh: case fl::Kind::Tanh:
         case fl::Kind::Asinh: case fl::Kind::Atanh:
@@ -31,7 +31,7 @@ auto hyper_fold(const Expr& node, const Expr& arg) -> std::optional<UExpr> {
         default: break;
         }
     }
-    if (arg.is_one()) {
+    if (expr_is_one(arg)) {
         if (k == fl::Kind::Acosh) return E::number_int(0);
     }
     // Odd/even reflection (SF-01..03 hyperbolic analogues): sinh/tanh/asinh/

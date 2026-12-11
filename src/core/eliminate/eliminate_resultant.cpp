@@ -84,7 +84,7 @@ auto poly_coeffs_in(const Expr& e, Var target)
         if (n.op == E::Op::Pow) {
             auto ni = detail::expr::as_int_power(n);
             if (!ni || *ni < 1) return false;
-            if (n.lhs->is_var(var)) {
+            if (expr_is_var(n.lhs, var)) {
                 // var^n: the power is the variable part — the coefficient
                 // gains only the sign (the base contributes degree, not value).
                 //
@@ -177,7 +177,7 @@ auto poly_coeffs_in(const Expr& e, Var target)
             out.push_back(E::number_int(0));
     }
     // Trim trailing zeros (simplify may fold the top coefficient to 0).
-    while (out.size() > 1 && out.back()->is_zero())
+    while (out.size() > 1 && expr_is_zero(out.back()))
         out.pop_back();
     return out;
 };
@@ -233,7 +233,7 @@ auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
             n, std::vector<detail::polynomial::DensePoly>(n));
         for (std::size_t i = 0; i < n; ++i) {
             for (std::size_t j = 0; j < n; ++j) {
-                if (!m[i][j] || m[i][j]->is_zero()) {
+                if (!m[i][j] || expr_is_zero(m[i][j])) {
                     dm[i][j] = detail::polynomial::DensePoly{target.id(), {Rational{0}}};
                 } else {
                     auto dp = detail::polynomial::dense_from_expr_id(*m[i][j], target);
@@ -279,7 +279,7 @@ auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
         n, std::vector<detail::polynomial::CoefficientMap>(n));
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = 0; j < n; ++j) {
-            if (!m[i][j] || m[i][j]->is_zero()) {
+            if (!m[i][j] || expr_is_zero(m[i][j])) {
                 // empty map is 0
             } else {
                 if (!detail::polynomial::try_to_polynomial(
@@ -382,7 +382,7 @@ auto try_resultant(std::vector<UExpr>& eqs,
     std::vector<std::optional<std::vector<UExpr>>> coeffs;
     std::vector<int> deg;
     for (auto& e : eqs) {
-        if (e->is_zero()) { coeffs.push_back({}); deg.push_back(0); continue; }
+        if (expr_is_zero(e)) { coeffs.push_back({}); deg.push_back(0); continue; }
         auto c = poly_coeffs_in(*e, target);
         if (!c) { coeffs.push_back(std::nullopt); deg.push_back(-1); continue; }
         coeffs.push_back(std::move(*c));
@@ -411,7 +411,7 @@ auto try_resultant(std::vector<UExpr>& eqs,
         if (i == static_cast<std::size_t>(best_i)
             || i == static_cast<std::size_t>(best_j))
             continue;
-        if (eqs[i]->is_zero()) continue;
+        if (expr_is_zero(eqs[i])) continue;
         if (has_var(*eqs[i], target)) return std::nullopt;
     }
 
@@ -428,7 +428,7 @@ auto try_resultant(std::vector<UExpr>& eqs,
     };
 
     std::vector<UExpr> survivors;
-    if (R->is_zero()) {
+    if (expr_is_zero(R)) {
         // A and B share a factor in `var` for every value of the other
         // variables: no constraint survives from the pair.
     } else if (is_num(*R)) {
@@ -440,7 +440,7 @@ auto try_resultant(std::vector<UExpr>& eqs,
         if (i == static_cast<std::size_t>(best_i)
             || i == static_cast<std::size_t>(best_j))
             continue;
-        if (eqs[i]->is_zero()) continue;
+        if (expr_is_zero(eqs[i])) continue;
         survivors.push_back(std::move(eqs[i]));
     }
     return survivors;

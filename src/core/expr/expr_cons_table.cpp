@@ -1,4 +1,4 @@
-// ── Definitions for <algebra/expr/expr_cons.hpp> — the TABLE half ────────────
+// ââ Definitions for <algebra/expr/expr_cons.hpp> â the TABLE half ââââââââââââ
 // Open-addressed slot table + append-only node chunks. No STL containers: every
 // byte is either lazily heap-allocated within a configured ceiling or refused.
 //
@@ -7,7 +7,7 @@
 //   * that pair was TWO template instantiations dragged into every TU touching
 //     hash-consing (the cost class measured in TODO_PRIORITARIO P7);
 //   * linear probing with a STORED hash keeps collision verification exactly what
-//     the bucket list did before — structurally_equal still decides;
+//     the bucket list did before â structurally_equal still decides;
 //   * append-only chunks are what makes intern()'s returned addresses stable: a
 //     clone never moves once interned. Growing the slot table rewrites SLOTS,
 //     never nodes.
@@ -32,7 +32,7 @@ constexpr std::size_t kLoadDen = 4;
 auto ExprCons::ensure_slots(std::size_t want) -> bool {
     if (want > config::kConsMaxSlots) return false;         // ceiling: refusal
     // nothrow: the pool build routes this through algebra_alloc and hands back
-    // nullptr when the arena is exhausted � a refusal, never an exception (the
+    // nullptr when the arena is exhausted  a refusal, never an exception (the
     // core is built -fno-exceptions under ALGEBRA_EMBEDDED, see hygiene.ownership).
     Slot* fresh = new (std::nothrow) Slot[want];          // value-init: node=null
     if (fresh == nullptr) return false;                   // allocation refused

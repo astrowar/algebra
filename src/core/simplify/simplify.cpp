@@ -54,7 +54,7 @@ namespace {
 auto simplify(UExpr e) -> UExpr {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
     // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
-    if (e->too_deep()) return e;
+    if (expr_too_deep(e)) return e;
     // Refusal, not a crash: the pass below recurses one frame per level, so a
     // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
     using E = Expr;
@@ -148,22 +148,22 @@ auto simplify(UExpr e) -> UExpr {
                 if (detail::simplify::is_identity(true, *node->rhs)) return std::move(node->lhs);
                 break;
             case E::Op::Sub:
-                if (node->rhs->is_zero()) return std::move(node->lhs);
-                if (node->lhs->is_zero()) return E::neg(std::move(node->rhs));
+                if (expr_is_zero(node->rhs)) return std::move(node->lhs);
+                if (expr_is_zero(node->lhs)) return E::neg(std::move(node->rhs));
                 break;
             case E::Op::Mul:
-                if (node->lhs->is_zero() || node->rhs->is_zero()) {
+                if (expr_is_zero(node->lhs) || expr_is_zero(node->rhs)) {
                     // 0*e → 0 erases the domain of e; only fold when e is
                     // division-free (E3-05: 0*(1/x) must stay intact).
-                    const auto& nonzero = node->lhs->is_zero()
+                    const auto& nonzero = expr_is_zero(node->lhs)
                         ? *node->rhs : *node->lhs;
                     if (!detail::canonicalize::has_division(nonzero))
                         return E::number(NV{std::int64_t{0}});
                 }
                 if (detail::simplify::is_identity(false, *node->lhs)) return std::move(node->rhs);
                 if (detail::simplify::is_identity(false, *node->rhs)) return std::move(node->lhs);
-                if (node->lhs->is_neg_one()) return E::neg(std::move(node->rhs));
-                if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
+                if (expr_is_neg_one(node->lhs)) return E::neg(std::move(node->rhs));
+                if (expr_is_neg_one(node->rhs)) return E::neg(std::move(node->lhs));
                 {
                 // Reciprocal cancellation: u · (v / u) → v  (and its mirror);
                 // the domain argument lives with reciprocal_pair above.
@@ -177,16 +177,16 @@ auto simplify(UExpr e) -> UExpr {
                 // 0/x -> 0, but only when x is neither a division (its domain
                 // excludes 0) nor zero itself: 0/0 has no value, and folding it
                 // to 0 would be a conclusion the engine cannot justify.
-                if (node->lhs->is_zero() && !node->rhs->is_zero()
+                if (expr_is_zero(node->lhs) && !expr_is_zero(node->rhs)
                     && !detail::canonicalize::has_division(*node->rhs))
                     return E::number(NV{std::int64_t{0}});
-                if (node->rhs->is_one()) return std::move(node->lhs);
+                if (expr_is_one(node->rhs)) return std::move(node->lhs);
                 break;
             case E::Op::Pow:
-                if (node->rhs->is_zero()) return E::number(NV{std::int64_t{1}});
-                if (node->rhs->is_one()) return std::move(node->lhs);
-                if (node->lhs->is_one()) return E::number(NV{std::int64_t{1}});
-                if (node->lhs->is_zero()) return E::number(NV{std::int64_t{0}});
+                if (expr_is_zero(node->rhs)) return E::number(NV{std::int64_t{1}});
+                if (expr_is_one(node->rhs)) return std::move(node->lhs);
+                if (expr_is_one(node->lhs)) return E::number(NV{std::int64_t{1}});
+                if (expr_is_zero(node->lhs)) return E::number(NV{std::int64_t{0}});
                 // Pow(Neg(u), n) → Pow(u, n) if n even, Neg(Pow(u, n)) if n odd.
                 if (node->lhs->op == E::Op::Neg) {
                     if (auto ni = detail::expr::as_int_power(*node); ni && *ni > 0) {

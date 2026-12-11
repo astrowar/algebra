@@ -72,7 +72,7 @@ auto run_defensive() -> void {
         // Compared by shape, not printed: print() is recursive, so asking it to walk a
         // tree this deep would be testing the printer's stack instead of the refusal.
         const int depth0 = deep->depth();
-        test::check("DEF-01 the fixture really is over the ceiling", deep->too_deep(),
+        test::check("DEF-01 the fixture really is over the ceiling", expr_too_deep(deep),
                     "depth=" + std::to_string(deep->depth()));
 
         const UExpr unchanged[] = {
@@ -323,15 +323,15 @@ auto run_defensive() -> void {
     {
         const auto at = nest_chain(kMaxTransformDepth - 2);
         const auto past = nest_chain(kMaxTransformDepth + 200);
-        test::check("DEF-06 input at the ceiling is still processed", !at->too_deep(),
+        test::check("DEF-06 input at the ceiling is still processed", !expr_too_deep(at),
                     "depth=" + std::to_string(at->depth()));
-        test::check("DEF-06 input past the ceiling is refused", past->too_deep(),
+        test::check("DEF-06 input past the ceiling is refused", expr_too_deep(past),
                     "depth=" + std::to_string(past->depth()));
         test::check("DEF-06 reported depth is capped, not overflowing",
                     past->depth() <= kMaxReportedDepth, "depth=" + std::to_string(past->depth()));
         const int wide_n = kMaxTransformDepth / 4;   // wide but shallow: must NOT be refused
         const auto wide = add_chain(wide_n);
-        test::check("DEF-06 a wide but shallow tree is not refused", !wide->too_deep(),
+        test::check("DEF-06 a wide but shallow tree is not refused", !expr_too_deep(wide),
                     "nodes=3001 depth=" + std::to_string(wide->depth()));
         // The simplified chain folds its constants into one term: the count must show up.
         const std::string wide_out = simplify(wide->clone())->print();
@@ -489,7 +489,7 @@ auto run_defensive() -> void {
             const auto ya = parse("y");
             test::check("DEF-11 SameVar is id equality, not name decoding",
                     SameVar(*xa, *xb) && !SameVar(*xa, *ya)
-                        && xa->as_var() == xb->as_var() && xa->as_var() != ya->as_var());
+                        && expr_as_var(xa) == expr_as_var(xb) && expr_as_var(xa) != expr_as_var(ya));
 
             // Interning dedups by content and decodes back to the same text.
             const algebra::SymbolId id = algebra::intern_name("zz_round_trip");

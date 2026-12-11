@@ -80,7 +80,7 @@ DensePoly dense_mul(const DensePoly& a, const DensePoly& b) {
 
 // ── Árvore → polinômio (identidade entra; este módulo nunca vê texto) ───────────────
 std::optional<DensePoly> dense_from_expr_id(const Expr& e, Var target) {
-    if (e.is_zero()) return DensePoly{target.id(), {Rational{0}}};
+    if (expr_is_zero(e)) return DensePoly{target.id(), {Rational{0}}};
     if (e.op == Expr::Op::Number) {
         if (!e.num().is_rational()) return std::nullopt;
         return DensePoly{target.id(), {e.num().to_rational()}};

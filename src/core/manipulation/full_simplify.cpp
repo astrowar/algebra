@@ -21,7 +21,7 @@ auto full_simplify(UExpr e)
     -> FullSimplifyResult {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
     // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
-    if (e->too_deep()) return {std::move(e), {}, false};
+    if (expr_too_deep(e)) return {std::move(e), {}, false};
     // Capture domain obligations from the original before any rewriting.
     auto original = e->clone();
     auto domain = detail::domain::analyze_domain(*original, default_function_registry());

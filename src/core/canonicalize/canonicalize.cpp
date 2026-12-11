@@ -24,7 +24,7 @@ bool operand_order_less(const UExpr& a, const UExpr& b, void*) {
 auto canonicalize(UExpr node) -> UExpr {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
     // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
-    if (node->too_deep()) return node;
+    if (expr_too_deep(node)) return node;
     using E = Expr;
     using NV = NumValue;
 

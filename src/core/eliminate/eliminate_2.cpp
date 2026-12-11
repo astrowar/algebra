@@ -24,8 +24,8 @@ auto from_equation_list(std::vector<UExpr>& eqs)
     if (eqs.empty()) return Condition::true_c();
     std::vector<UCond> atoms;
     for (auto& e : eqs) {
-        if (e->is_zero()) continue;
-        if (e->op == Expr::Op::Number && !e->is_zero())
+        if (expr_is_zero(e)) continue;
+        if (e->op == Expr::Op::Number && !expr_is_zero(e))
             return Condition::false_c();
         atoms.push_back(Condition::eq(std::move(e), Expr::number_int(0)));
     }
@@ -48,7 +48,7 @@ auto eliminate_one(
     // Try linear isolation.
     int lin_idx = -1;
     for (int i = 0; i < static_cast<int>(eqs.size()); ++i) {
-        if (eqs[i]->is_zero()) continue;
+        if (expr_is_zero(eqs[i])) continue;
         if (is_linear_in(*eqs[i], target)) { lin_idx = i; break; }
     }
 
@@ -65,11 +65,11 @@ auto eliminate_one(
         std::vector<UExpr> survivors;
         for (int i = 0; i < static_cast<int>(eqs.size()); ++i) {
             if (i == lin_idx) continue;
-            if (eqs[i]->is_zero()) continue;
+            if (expr_is_zero(eqs[i])) continue;
             auto sub = algebra::replace(std::move(eqs[i]), var, isolation->clone());
             auto s = algebra::simplify(std::move(sub));
-            if (s->is_zero()) continue;
-            if (s->op == Expr::Op::Number && !s->is_zero()) {
+            if (expr_is_zero(s)) continue;
+            if (s->op == Expr::Op::Number && !expr_is_zero(s)) {
                 // Contradiction: return a single "1" (= 0 means False).
                 survivors.clear();
                 survivors.push_back(Expr::number_int(1));
@@ -88,7 +88,7 @@ auto eliminate_one(
     };
     std::vector<QInfo> infos;
     for (auto& eq : eqs) {
-        if (eq->is_zero()) { infos.push_back({}); continue; }
+        if (expr_is_zero(eq)) { infos.push_back({}); continue; }
         QInfo q;
         std::map<std::string, UExpr> terms;
         std::function<void(const Expr&)> collect = [&](const Expr& node) {
@@ -166,11 +166,11 @@ auto eliminate_one(
 
         auto s = algebra::simplify(std::move(result));
         std::vector<UExpr> survivors;
-        if (!s->is_zero()) survivors.push_back(std::move(s));
+        if (!expr_is_zero(s)) survivors.push_back(std::move(s));
         // Keep any non-quadratic equations (linear, constant) untouched.
         for (int i = 0; i < static_cast<int>(eqs.size()); ++i) {
             if (i == q1 || i == q2) continue;
-            if (eqs[i]->is_zero()) continue;
+            if (expr_is_zero(eqs[i])) continue;
             survivors.push_back(std::move(eqs[i]));
         }
         return survivors;
