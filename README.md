@@ -303,6 +303,11 @@ Helpers that live beside the tests (`tools/`, not part of the library):
 | `check_section_registration.cmake` | portão `<suíte>.sections_listed`: compara o `--list` do binário com a lista que o CTest registou (drift falha) |
 | `module_bytes.py` | para onde vai o `.text` de um módulo: lógica própria × cópias de símbolos compartilhados × closures × STL, por arquivo (`objdump -h`, artefato real) |
 
+Targets: `algebra` (everything), `algebra_core` (library only — no parser, no report,
+no stdio), `algebra_frontend` (text in/out). For a bare target link `algebra_core` and
+include `<algebra/core.hpp>`; stdin/stdout/UART/I2C belong to the APPLICATION or to
+`algebra_frontend`, never to the core (gate `hygiene.layer`).
+
 Options: `-DALGEBRA_WERROR=ON` (`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`,
 promoted to errors), `-DALGEBRA_POOL_ALLOC=ON -DALGEBRA_POOL_SIZE=<bytes>`
 (routes `operator new/delete` through a static pool), and

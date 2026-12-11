@@ -1,0 +1,8 @@
+# Regra: um caminho repo-relative por linha (comentarios e linhas vazias sao
+# ignorados). Entrada obsoleta (arquivo ja limpo) tambem falha o gate -- mesma
+# politica de line_limit_allow.txt / string_budget_allow.txt.
+#
+# Unico resto da camada desde 2026-12-11: o UMBRELLA publico, que por definicao
+# agrega core + fronteira para quem inclui <algebra/algebra.hpp>. Quem quer o core
+# puro inclui <algebra/core.hpp> e linka apenas libalgebra_core.a.
+include/algebra/algebra.hpp

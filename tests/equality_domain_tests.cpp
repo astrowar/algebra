@@ -1,7 +1,7 @@
 // Equality tests — Domain analysis section (Phase 2): original-domain
 // guards, verified domain witnesses, context implications, and the
 // guard_implied_by_context helper.
-#include "equality/equality_detail.hpp"
+#include "core/equality/equality_detail.hpp"
 #include "equality_framework.hpp"
 
 #include <iostream>

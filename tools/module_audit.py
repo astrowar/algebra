@@ -57,10 +57,19 @@ print('-' * 72)
 print('TOTAL violações hpp->privado:', viol_total)
 
 # bônus: módulos sem diretório em src/ (só header?) e detail ainda em include/
-orphan_src = [m for m in modules if not os.path.isdir(os.path.join(src_root, m))]
+# A arvore se divide em camadas desde 2026-12-11: src/core/<modulo>/ e
+# src/frontend/<modulo>/ (parser + report). Um modulo pode morar em qualquer camada.
+def _has_src(m):
+    return any(os.path.isdir(os.path.join(src_root, layer, m))
+               for layer in ('core', 'frontend'))
+
+# Excecao explicita: o modulo `core` mora NA raiz da camada (src/core/key_list.cpp e o
+# TU que detem KeyList); aqui o nome de camada e de modulo coincide por construcao.
+orphan_src = [m for m in modules if m != 'core' and not _has_src(m)]
 if orphan_src:
     print('módulos sem src/:', orphan_src)
-src_mods = set(os.listdir(src_root))
+src_mods = set(d for layer in ('core', 'frontend')
+               for d in os.listdir(os.path.join(src_root, layer)))
 extra_src = sorted(m for m in src_mods if os.path.isdir(os.path.join(src_root, m))
                    and m not in modules and m not in ('expr', 'frontend'))
 if extra_src:

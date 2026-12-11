@@ -20,7 +20,7 @@
 // exists to stop out-of-tree consumers reaching into other modules' internals; a
 // module's own test is inside the boundary, so rational_gcd/format_real are fair game
 // — they are the two functions whose policy this module owns.
-#include "numeric/numeric_detail.hpp"
+#include "core/numeric/numeric_detail.hpp"
 
 #include <cstdint>
 #include <iostream>

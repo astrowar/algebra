@@ -22,7 +22,6 @@
 //   - Or / Not / richer predicates prove nothing (no unsound extraction);
 //   - a constraint that forces no region (e.g. x < 5) is skipped.
 #include <algebra/elementary/elementary_rules.hpp>
-#include <algebra/parser/parser.hpp>
 
 #include <string>
 #include <string_view>

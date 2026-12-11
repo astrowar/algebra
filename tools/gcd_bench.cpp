@@ -11,7 +11,7 @@
 #include <algebra/core/limits.hpp>
 #include <algebra/numeric/int128.hpp>
 #include <algebra/numeric/rational_number.hpp>
-#include "polynomial/polynomial_detail.hpp"
+#include "core/polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial_gcd.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>
 

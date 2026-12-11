@@ -10,7 +10,9 @@ for dp, _, fs in os.walk(os.path.join(ROOT, 'src')):
         if not f.endswith('.cpp'):
             continue
         rel = os.path.relpath(dp + '/' + f, ROOT).replace(os.sep, '/')
-        module = rel.split('/')[1] if rel.startswith('src/') else rel
+        # src/<camada>/<modulo>/arquivo.cpp -> o MODULO (a camada nao é módulo)
+        parts = rel.split('/')
+        module = parts[2] if len(parts) > 3 and parts[1] in ('core', 'frontend') else rel
         names = set()
         try:
             src = open(os.path.join(dp, f), encoding='utf-8', errors='replace').read()

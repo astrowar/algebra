@@ -20,7 +20,9 @@ for dp, _, fs in os.walk(os.path.join(ROOT, 'src')):
     for f in fs:
         if f.endswith('.cpp'):
             rel = os.path.relpath(dp, ROOT).replace(os.sep, '/')
-            srcmap[f + '.obj'] = '.' if rel == 'src' else rel
+            # Camadas em src/ (core|frontend) saem do nome; o modulo e o segmento seguinte.
+            seg = rel.split('/')
+            srcmap[f + '.obj'] = '/'.join(seg[2:]) if len(seg) > 2 and seg[1] in ('core', 'frontend') else ('.' if rel == 'src' else rel)
 
 # tamanho por simbolo via cabecalho de secoes
 sizes = collections.defaultdict(dict)   # symbol -> {obj: bytes}

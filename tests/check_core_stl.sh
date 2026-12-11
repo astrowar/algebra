@@ -19,7 +19,7 @@
 #
 # Scope is the CONTRACT SURFACE, i.e. every header a consumer may reach:
 #   include/algebra/**  (parser/ exempt — it is the input boundary, by definition;
-#                        same for its private src/parser/ headers)
+#                        same for its private src/frontend/parser/ headers)
 #   src/**/*.hpp        (private headers are compiled by consumers too)
 # src/frontend/ and src/*.cpp bodies are out of scope on purpose: the frontend is
 # presentation, and implementation files were measured at 164/191 violating —
@@ -39,7 +39,7 @@ STL_RE='vector|deque|list|array|map|set|unordered_map|unordered_set|multimap|mul
 
 scan() {
     find "$@" -name '*.hpp' ! -path 'include/algebra/parser/*' \
-              ! -path 'src/parser/*' ! -path 'src/frontend/*' -print0 2>/dev/null \
+              ! -path 'src/frontend/parser/*' ! -path 'src/frontend/*' -print0 2>/dev/null \
         | xargs -0 awk -v re="#include *(<)($STL_RE)>" \
             '{ gsub(/[ \t]/, "", $0); sub(/\/\/.*/, ""); if ($0 ~ re) print FILENAME }' \
         | sort -u
