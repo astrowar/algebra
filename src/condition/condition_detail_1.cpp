@@ -138,7 +138,7 @@ auto evaluate_condition(const Condition& c,
             {
                 // All variables bound? (evaluation throws otherwise)
                 for (const auto& v : c.free_variables())
-                    if (val.find(v) == val.end()) return std::nullopt;
+                    if (val.find(std::string(v)) == val.end()) return std::nullopt;
                 return detail::condition::eval_atom(c, val);
             }
     }

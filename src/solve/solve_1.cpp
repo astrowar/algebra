@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "solve/solve_detail.hpp"
 #include <algebra/solve/solve.hpp>
 #include <algebra/solve/solve_solvers.hpp>
 

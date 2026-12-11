@@ -19,7 +19,6 @@
 
 #include <algebra/condition/condition.hpp>
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <utility>

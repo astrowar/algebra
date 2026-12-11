@@ -6,12 +6,7 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/numeric/numeric.hpp>
 
-#include <cmath>
-#include <cstdint>
-#include <limits>
-#include <map>
 #include <optional>
-#include <string>
 
 namespace algebra::detail::domain {
 

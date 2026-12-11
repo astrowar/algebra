@@ -63,15 +63,15 @@ auto analyze_domain(const Expr& e,
             DomainInfo info;
             for (const auto& a : e.args())
                 merge_domain(info, analyze_domain(*a, registry));
-            auto it = registry.find(e.name());
+            auto it = registry.find(std::string(e.name()));
             if (it == registry.end()) {
                 info.unresolved = true;
                 info.unresolved_reason =
-                    "function '" + e.name() + "' has no registered domain semantics";
+                    "function '" + std::string(e.name()) + "' has no registered domain semantics";
             } else if (it->second.uncharacterizable) {
                 info.unresolved = true;
                 info.unresolved_reason =
-                    "domain of '" + e.name() + "' requires interval predicates "
+                    "domain of '" + std::string(e.name()) + "' requires interval predicates "
                     "(not yet expressible)";
             } else {
                 switch (it->second.arg_requirement) {

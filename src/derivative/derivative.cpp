@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "derivative/derivative_detail.hpp"
 #include <algebra/derivative/derivative.hpp>
 #include <algebra/simplify/simplify.hpp>
 
@@ -38,7 +39,7 @@ auto derivative(UExpr e, std::string_view var,
             case E::Op::Variable:
                 if (is_math_constant(node->name()))
                     return E::number_int(0);
-                return E::number_int(node->name() == var ? 1 : 0);
+                return E::number_int(name_eq(node->name(), var) ? 1 : 0);
 
             case E::Op::Neg: {
                 auto l = self(self, std::move(node->lhs));

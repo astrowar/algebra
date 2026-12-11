@@ -53,25 +53,10 @@ public:
     // this function but false at its call sites. Views make it true end to end;
     // a COMPOSED note (one that prints subexpressions) goes through record_built
     // below instead, so the formatting itself stays behind the enabled() test.
+    // Body in src/proof/proof_recorder.cpp: the non-template overload lands ONCE
+    // instead of tripling into every tier TU (dedupe, TODO_PRIORITARIO.md P4).
     auto record(TraceStepKind kind, std::string_view note, bool decisive = false,
-                std::initializer_list<const Expr*> exprs = {}) -> void {
-        if (!enabled()) return;
-        if (static_cast<int>(events_.size()) >= max_events_) {
-            truncated_ = true;   // keep recording nothing; mark once
-            return;
-        }
-        TraceEvent ev;
-        ev.step_id = next_id_++;
-        ev.kind = kind;
-        ev.note.assign(note.data(), note.size());
-        ev.decisive = decisive;
-        for (const auto* e : exprs)
-            if (e) {
-                const int id = intern(*e);
-                if (id >= 0) ev.expr_refs.push_back(id);
-            }
-        events_.push_back(std::move(ev));
-    }
+                std::initializer_list<const Expr*> exprs = {}) -> void;
 
     // Composed note: build it ONLY when recording is on. Use this wherever the
     // note would print a tree or concatenate diagnostics (the expensive kind).

@@ -4,7 +4,7 @@
 // completeness — a controlled, formal transformation.
 #include <algebra/formal/formal.hpp>
 
-#include <algebra/canonicalize/canonicalize_detail.hpp>
+#include "canonicalize/canonicalize_detail.hpp"
 #include <algebra/matching/matching.hpp>
 #include <algebra/manipulation/expand.hpp>
 #include <algebra/simplify/simplify_low.hpp>
@@ -26,7 +26,7 @@ using E = Expr;
 auto is_apply(const Expr& f, std::string_view name, const Expr** arg = nullptr)
     -> bool {
     if (f.op != E::Op::Apply || f.args().size() != 1) return false;
-    if (f.name() != name) return false;
+    if (!name_eq(f.name(), name)) return false;
     if (arg) *arg = f.args()[0].get();
     return true;
 }
@@ -88,10 +88,11 @@ auto exp_ieu(const Expr& f, const Expr** u, int* sign) -> bool {
     if (m->op == E::Op::Neg && m->lhs) { *sign = -1; m = m->lhs.get(); }
     else *sign = +1;
     if (m->op != E::Op::Mul || !m->lhs || !m->rhs) return false;
-    const Expr* ii = (m->lhs->op == E::Op::Variable && m->lhs->name() == "i")
-                        ? m->lhs.get()
-                        : (m->rhs->op == E::Op::Variable && m->rhs->name() == "i" ? m->rhs.get()
-                                                                               : nullptr);
+    // "i" reached by IDENTITY (MathConst::I), never by repeating the name here.
+    const auto is_i = [](const Expr* x) {
+        return x && x->op == E::Op::Variable && math_const_of(x->sym_id()) == MathConst::I;
+    };
+    const Expr* ii = is_i(m->lhs.get()) ? m->lhs.get() : (is_i(m->rhs.get()) ? m->rhs.get() : nullptr);
     if (!ii) return false;
     *u = (ii == m->lhs.get()) ? m->rhs.get() : m->lhs.get();
     return true;
@@ -99,7 +100,7 @@ auto exp_ieu(const Expr& f, const Expr** u, int* sign) -> bool {
 
 auto is_2i(const Expr& d) -> bool {
     if (d.op != E::Op::Mul || !d.lhs || !d.rhs) return false;
-    auto is_i = [](const Expr* x) { return x && x->op == E::Op::Variable && x->name() == "i"; };
+    auto is_i = [](const Expr* x) { return x && x->op == E::Op::Variable && math_const_of(x->sym_id()) == MathConst::I; };
     auto is_2 = [](const Expr* x) {
         return x && x->op == E::Op::Number && x->num() == NumValue{std::int64_t{2}};
     };

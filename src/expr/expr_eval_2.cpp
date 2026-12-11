@@ -105,13 +105,17 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
     switch (n.op) {
         case E::Op::Number:   return n.num();
         case E::Op::Variable:
-            if (is_math_constant(n.name())) {
-                // i is the imaginary unit — exact (Int parts), not an
-                // approximation. pi / e evaluate to their (Real) doubles.
-                if (n.name() == "i")
-                    return make_complex(NV{std::int64_t{0}}, NV{std::int64_t{1}});
-                return NV{n.name() == "pi" ? std::numbers::pi_v<double>
-                                         : std::numbers::e_v<double>};
+            // Reserved constants by IDENTITY: this TU never repeats their names.
+            switch (math_const_of(n.sym_id())) {
+            case MathConst::I:
+                // i is the imaginary unit — exact (Int parts), not an approximation.
+                return make_complex(NV{std::int64_t{0}}, NV{std::int64_t{1}});
+            case MathConst::Pi:
+                return NV{std::numbers::pi_v<double>};
+            case MathConst::E:
+                return NV{std::numbers::e_v<double>};
+            default:
+                break;
             }
             return bad("cannot evaluate: " + n.print());
         case E::Op::Neg:      return -evaluate_impl(*n.lhs, err, numeric_mode);
@@ -168,7 +172,7 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
         }
         case E::Op::Apply: {
             if (n.args().size() != 1)
-                return bad("evaluate: unsupported arity for " + n.name());
+                return bad("evaluate: unsupported arity for " + std::string(n.name()));
             const NV a = evaluate_impl(*n.args()[0], err, numeric_mode);
 
             // kind-dispatch (H1): the registry owns name→kind; no string
@@ -271,7 +275,7 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                 (fl::kind_of(n.name()) == fl::Kind::Sign ||
                  fl::kind_of(n.name()) == fl::Kind::Floor ||
                  fl::kind_of(n.name()) == fl::Kind::Ceil))
-                return bad("evaluate: " + n.name() + " of a complex argument (level B)");
+                return bad("evaluate: " + std::string(n.name()) + " of a complex argument (level B)");
             if (fl::kind_of(n.name()) == fl::Kind::Sign) {
                 auto mk = [&](std::int64_t v) -> NV {
                     switch (a.kind) {
@@ -290,7 +294,7 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                     return NV{fk == fl::Kind::Floor ? std::floor(a.d) : std::ceil(a.d)};
                 if (a.is_rational()) {
                     if (a.q.denominator() != 1)
-                        return bad("evaluate: " + n.name() + " of non-integer");
+                        return bad("evaluate: " + std::string(n.name()) + " of non-integer");
                     return a;
                 }
                 return a;   // Int: integral by construction
@@ -300,13 +304,14 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
             // (the closest representation; sin(1) is irrational, 0.841... is
             // its NumValue).
             // Level B: conjugate and part extraction. conj of a real/rational
-            // is itself; re/im of a scalar are the scalar and 0.
-            if (n.name() == "conj") {
+            // is itself; re/im of a scalar are the scalar and 0. Operator identity.
+            const auto cop = core_op_of(n.sym_id());
+            if (cop == CoreOp::Conj) {
                 if (a.is_complex()) return make_complex(a.re_value(), -a.im_value());
                 return a;
             }
-            if (n.name() == "re") return a.is_complex() ? a.re_value() : a;
-            if (n.name() == "im")
+            if (cop == CoreOp::Re) return a.is_complex() ? a.re_value() : a;
+            if (cop == CoreOp::Im)
                 return a.is_complex() ? a.im_value() : NV{std::int64_t{0}};
             if (a.is_complex()) {
                 // Complex transcendentals under N() (numeric_mode) only: the
@@ -424,7 +429,7 @@ auto evaluate_impl(const Expr& n, std::string* err, bool numeric_mode) -> NumVal
                     return NV{std::atanh(x)};
                 }
             }
-            return bad("evaluate: unknown function '" + n.name() + "'"
+            return bad("evaluate: unknown function '" + std::string(n.name()) + "'"
                        + (a.is_real() ? "" : " (not exactly representable)"));
         }
     }

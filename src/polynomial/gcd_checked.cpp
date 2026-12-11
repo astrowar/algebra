@@ -2,7 +2,8 @@
 // Split de polynomial_gcd.cpp (PLANO_DIVISAO_ARQUIVOS.md lote 1b): movimento
 // puro; tipos e helpers compartilhados vivem em gcd_detail.hpp (interno).
 #include <algebra/polynomial/polynomial_gcd.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include <algebra/core/key_list.hpp>   // um corpo de sort para a biblioteca inteira
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/core/limits.hpp>
 #include <algebra/numeric/int128.hpp>
@@ -61,24 +62,22 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
     if (!within_budget(a) || !within_budget(b))
         return make_refusal(Refusal::ResourceLimit);
 
-    std::vector<std::string> vars;
+    detail::KeyList vars;   // um corpo de sort para a biblioteca inteira
     for (const auto& [mon, c] : a) {
         (void)c;
         for (const auto& [name, deg] : mon) {
             (void)deg;
-            if (std::find(vars.begin(), vars.end(), name) == vars.end())
-                vars.push_back(name);
+            if (!vars.contains(name)) vars.add(name);
         }
     }
     for (const auto& [mon, c] : b) {
         (void)c;
         for (const auto& [name, deg] : mon) {
             (void)deg;
-            if (std::find(vars.begin(), vars.end(), name) == vars.end())
-                vars.push_back(name);
+            if (!vars.contains(name)) vars.add(name);
         }
     }
-    std::sort(vars.begin(), vars.end());
+    vars.sort_asc();
 
     // Zero or one variable: the "ring" is ℚ itself. The integer kernel takes
     // over here (polynomial-GCD guide §6/§8): densify -> clear denominators
@@ -86,7 +85,7 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
     // -> otherwise run the primitive PRS. Astronomical/negative exponents keep
     // the sparse-map field Euclid (field_gcd) as fallback for those shapes.
     if (vars.size() <= 1) {
-        const std::string x = vars.empty() ? std::string() : vars.back();
+        const std::string x = vars.empty() ? std::string() : std::string(vars.back());
         // Integer kernel path (guide §6/§8): densify, clear denominators,
         // certify coprimality modularly when possible, else primitive PRS.
         std::vector<Rational> qa, qb;
@@ -135,7 +134,7 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
         return make_common(g);
     }
 
-    const std::string x = vars.back();   // main variable (largest name, grevlex)
+    const std::string x{vars.back()};     // main variable (largest name, grevlex)
     auto ua = to_univariate(a, x);
     auto ub = to_univariate(b, x);
     if (!ua || !ub) return make_refusal(Refusal::Overflow);

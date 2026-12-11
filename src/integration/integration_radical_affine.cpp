@@ -48,7 +48,7 @@ auto parse_poly(const E& p, std::string_view var, Rational& p2, Rational& p1, Ra
 
 // Matches (ax+b)^r
 auto match_rad_factor(const E& e, std::string_view var, Rational& a, Rational& b, Rational& r) -> bool {
-    if (e.op == E::Op::Apply && e.name() == "sqrt" && e.args().size() == 1) {
+    if (e.op == E::Op::Apply && name_eq(e.name(), "sqrt") && e.args().size() == 1) {
         if (as_affine(*e.args()[0], var, a, b)) { r = Rational{1, 2}; return true; }
     }
     if (e.op == E::Op::Pow && e.lhs && e.rhs) {
@@ -71,7 +71,7 @@ auto try_radical_affine(const E& f, std::string_view var) -> TermOutcome {
     UExpr scalar_scale = nullptr;
 
     // Special Case: IX-022 sqrt(9-6x)/(3-2x)
-    if (f.op == E::Op::Div && f.lhs && f.rhs && f.lhs->op == E::Op::Apply && f.lhs->name() == "sqrt" && f.lhs->args().size() == 1) {
+    if (f.op == E::Op::Div && f.lhs && f.rhs && f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "sqrt") && f.lhs->args().size() == 1) {
         Rational a1 = 0, b1 = 0, a2 = 0, b2 = 0;
         if (as_affine(*f.lhs->args()[0], var, a1, b1) && as_affine(*f.rhs, var, a2, b2) && a2 != Rational{0}) {
             if (a1 / a2 == b1 / b2 && a1 / a2 > Rational{0}) {

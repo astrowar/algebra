@@ -6,14 +6,9 @@
 // absence is only Unknown.
 #include <algebra/equality/resource_budget.hpp>
 
-#include <algorithm>
 #include <cstddef>
 #include <functional>
-#include <map>
 #include <optional>
-#include <set>
-#include <string>
-#include <vector>
 
 namespace algebra::detail::domain {
 

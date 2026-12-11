@@ -4,7 +4,7 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/manipulation/coefficient.hpp>
 #include <algebra/polynomial/polynomial.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 #include "expr/expr_shape.hpp"
 
 #include <limits>
@@ -78,7 +78,7 @@ auto exponent(const Expr& e, std::string_view var) -> int {
 
     std::int64_t max_e = 0;
     auto rec = [&](auto&& self, const Expr& n) -> void {
-        if (n.op == E::Op::Variable && n.name() == var) {
+        if (n.op == E::Op::Variable && name_eq(n.name(), var)) {
             if (max_e < 1) max_e = 1;
         } else if (auto p = detail::expr::as_var_power(n, var)) {
             if (*p > max_e) max_e = *p;

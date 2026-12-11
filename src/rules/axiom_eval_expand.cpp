@@ -19,11 +19,11 @@ namespace {
 // scanning root-before-children, so expand(f(x), steps) peels the outer layers.
 auto expand_once(const FunctionAxioms& fa, UExpr& node) -> bool {
     if (!node) return false;
-    if (node->op == Expr::Op::Apply && node->name() == fa.name
+    if (node->op == Expr::Op::Apply && name_eq(node->name(), fa.name)
         && node->args().size() == 1) {
         for (const auto& a : fa.axioms) {
             auto pat = detail::axeval::compile_lhs(a);
-            auto m   = match(*node, pat.compiled_tree(), pat.internal_names());
+            auto m   = match(*node, pat.compiled_tree(), pat.pattern_var_ids());
             if (!m.matched) continue;
             node = simplify(detail::axeval::instantiate_rhs(a, pat, m));
             return true;
@@ -55,7 +55,7 @@ auto derive_shift_quotient(const FunctionAxioms& fa) -> std::optional<ShiftQuoti
     const Axiom* src = nullptr;
     std::string v;
     for (const auto& a : fa.axioms) {
-        if (!a.lhs || a.lhs->op != Expr::Op::Apply || a.lhs->name() != fa.name
+        if (!a.lhs || a.lhs->op != Expr::Op::Apply || !name_eq(a.lhs->name(), fa.name)
             || a.lhs->args().size() != 1
             || a.lhs->args()[0]->op != Expr::Op::Variable)
             continue;
@@ -74,7 +74,7 @@ auto derive_shift_quotient(const FunctionAxioms& fa) -> std::optional<ShiftQuoti
     // Shift the axiom: instantiate it at v := t+1 and reduce.
     std::set<std::string> metas{v};
     auto pat = Pattern(src->lhs->clone(), metas);
-    auto m   = match(*call_v1(), pat.compiled_tree(), pat.internal_names());
+    auto m   = match(*call_v1(), pat.compiled_tree(), pat.pattern_var_ids());
     if (!m.matched) return std::nullopt;
     auto shifted = simplify(Replacement(src->rhs->clone(), metas, pat).instantiate(m));
     // The shift must yield q·f(t): the SAME call f(t) carried as a factor.

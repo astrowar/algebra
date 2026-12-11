@@ -74,12 +74,12 @@ auto collect_factors(const Expr& t, FactorState& st) -> void {
         return;
     }
     if (t.op == E::Op::Variable) {
-        auto it = st.var_powers.find(t.name());
+        auto it = st.var_powers.find(std::string(t.name()));
         if (it != st.var_powers.end()) {
             it->second = checked_exp_add(it->second, 1, st.exp_overflow);
             st.did_combine = true;
         } else {
-            st.var_powers[t.name()] = 1;
+            st.var_powers[std::string(t.name())] = 1;
         }
         return;
     }

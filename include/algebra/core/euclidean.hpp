@@ -23,9 +23,7 @@
 // bytes and compile time, NOT flash. What it buys is one place where the gcd policy
 // is written; see TODO_TAMANHO_ESP32.md §T for the size accounting.
 #include <concepts>
-#include <cstdint>
 #include <optional>
-#include <utility>
 
 namespace algebra {
 

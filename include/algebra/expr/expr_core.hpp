@@ -9,12 +9,21 @@
 // tree may mix kinds (e.g. 1 + 3.14). The tree itself is not templated.
 
 #include <algebra/numeric/numeric.hpp>
+#include <algebra/expr/symbol_store.hpp>
 
-#include <algebra/core/text_sink.hpp>
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace algebra {
+
+namespace detail {
+namespace text {
+class Sink;   // defined in core/text_sink.hpp; the printer signatures below only
+              // need the name, so every expr.hpp consumer stops paying for the
+              // text backend's header (TODO_PRIORITARIO.md P1: thin surface).
+}  // namespace text
+}  // namespace detail
 
 // Reserved mathematical constants (Phase 5, spec §4): the parser reads them
 // as ordinary Variable nodes by convention; this predicate distinguishes
@@ -22,6 +31,24 @@ namespace algebra {
 // appear in free_variables() — callers that bind symbols must treat them as
 // unbindable.
 [[nodiscard]] auto is_math_constant(std::string_view n) -> bool;
+
+// Identity dispatch for the same three names: inside the tree a constant IS its
+// SymbolId, so core paths compare integers instead of decoding text and running
+// memcmp chains (this header's string form stays for callers that only have a name —
+// the boundary side). THIS file owns the literals; consumers never repeat them.
+//   const_id(c)     -> interned id, kNoSymbol when the registry refuses it
+//   math_const_of() -> which constant an id is (None for anything else)
+enum class MathConst : unsigned char { None, Pi, E, I };
+[[nodiscard]] auto const_id(MathConst c) -> SymbolId;
+[[nodiscard]] auto math_const_of(SymbolId id) -> MathConst;
+
+// Same story for the three OPERATOR-shaped names the evaluator folds (conj/re/im).
+// They are deliberately NOT funclib rows: `funclib::known()` feeds the rule/axiom
+// machinery, and marking them "known functions" would change rewriting behaviour.
+// They are unary operators, so they get their own identity table here instead.
+enum class CoreOp : unsigned char { None, Conj, Re, Im };
+[[nodiscard]] auto core_op_id(CoreOp c) -> SymbolId;
+[[nodiscard]] auto core_op_of(SymbolId id) -> CoreOp;
 
 class Expr;
 

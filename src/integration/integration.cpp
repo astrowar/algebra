@@ -92,7 +92,7 @@ auto as_affine(const E& e, std::string_view var, Rational& a, Rational& b)
         case E::Op::Number:
             a = 0; b = e.num().to_rational(); return true;
         case E::Op::Variable:
-            if (e.name() == var) { a = 1; b = 0; return true; }
+            if (name_eq(e.name(), var)) { a = 1; b = 0; return true; }
             return false;
         case E::Op::Neg: {
             Rational aa, bb;

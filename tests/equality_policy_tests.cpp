@@ -25,7 +25,7 @@ auto run_tier_boundary() -> void {
                     r.status == EqualityStatus::NotEqual && r.method == ProofMethod::Rational,
                     test::print_witness(&r.counterexample));
         test::check("1/x vs 1 witness respects the denominator exclusion (x != 0)",
-                    r.counterexample && r.counterexample->at("x") != Rational{0},
+                    r.counterexample && r.counterexample->at(intern_name("x")) != Rational{0},
                     test::print_witness(&r.counterexample));
     }
     test::expect("functions: x*sqrt(x) vs x^(3/2) → Unknown (Phase 5 — function semantics)",
@@ -81,7 +81,7 @@ auto run_policy_rp() -> void {
     // RP-04: an inconsistent context is rejected before any proof.
     {
         EqualityContext pos_neg{};
-        pos_neg.symbols["x"] = {Constraint::Positive, Constraint::Negative};
+        pos_neg.symbols.set("x", {Constraint::Positive, Constraint::Negative});
         test::expect("RP-04 RF-01 under contradictory context → Unknown",
                           EqualityStatus::Unknown, "(x^2-1)/(x-1)", "x+1", pos_neg);
     }
@@ -122,17 +122,17 @@ auto run_context_consistency() -> void {
     test::section("Context consistency (PL-04)");
     {
         EqualityContext pos_neg{};
-        pos_neg.symbols["x"] = {Constraint::Positive, Constraint::Negative};
+        pos_neg.symbols.set("x", {Constraint::Positive, Constraint::Negative});
         test::expect("x: Positive∧Negative → rejected",
                           EqualityStatus::Unknown, "x+y", "y+x", pos_neg);
 
         EqualityContext nn_neg{};
-        nn_neg.symbols["x"] = {Constraint::NonNegative, Constraint::Negative};
+        nn_neg.symbols.set("x", {Constraint::NonNegative, Constraint::Negative});
         test::expect("x: NonNegative∧Negative → rejected",
                           EqualityStatus::Unknown, "x+y", "y+x", nn_neg);
 
         EqualityContext nz_zero{};
-        nz_zero.symbols["x"] = {Constraint::NonZero, Constraint::Zero};
+        nz_zero.symbols.set("x", {Constraint::NonZero, Constraint::Zero});
         test::expect("x: NonZero∧Zero → rejected",
                           EqualityStatus::Unknown, "x+y", "y+x", nz_zero);
 
@@ -142,8 +142,8 @@ auto run_context_consistency() -> void {
 
         // Redundant (implied) constraints are consistent, not contradictory.
         EqualityContext redundant{};
-        redundant.symbols["x"] = {Constraint::Positive, Constraint::NonNegative,
-                                  Constraint::NonZero};
+        redundant.symbols.set("x", {Constraint::Positive, Constraint::NonNegative,
+                                  Constraint::NonZero});
         test::expect("Positive∧NonNegative∧NonZero is consistent",
                           EqualityStatus::Equal, "x+y", "y+x", redundant);
     }
@@ -153,7 +153,7 @@ auto run_context_consistency() -> void {
         test::check("validate: empty context consistent", EqualityContext{}.validate().empty());
 
         EqualityContext bad{};
-        bad.symbols["x"] = {Constraint::Positive, Constraint::Negative};
+        bad.symbols.set("x", {Constraint::Positive, Constraint::Negative});
         auto msg = bad.validate();
         test::check("validate: names the offending symbol",
                     !msg.empty() && msg.find("x") != std::string::npos, msg);
@@ -162,7 +162,7 @@ auto run_context_consistency() -> void {
         EqualityContext c1{};
         EqualityContext c2 = c1;
         test::check("context_id: deterministic", c1.id() == c2.id());
-        c2.symbols["x"] = {Constraint::Positive};
+        c2.symbols.set("x", {Constraint::Positive});
         test::check("context_id: changes with assumptions", c1.id() != c2.id());
     }
 }

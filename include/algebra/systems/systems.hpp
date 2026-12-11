@@ -37,14 +37,12 @@
 //   systems_linear.hpp        cross-atom rules: linear points, disjunct pins
 //   systems_search.hpp        fixpoint driver + DFS + candidate reduction
 #include <algebra/condition/condition.hpp>
+#include <algebra/core/status.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/manipulation.hpp>   // replace() (verification)
 
-#include <algorithm>
 #include <cstdint>
-#include <limits>
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -71,6 +69,18 @@ enum class SystemReason {
 
 [[nodiscard]] auto to_string(SystemStatus s) -> std::string_view;
 [[nodiscard]] auto to_string(SystemReason r) -> std::string_view;
+
+// TODO_PRIORITARIO.md P5: SystemReason down to the cross-module interchange
+// code (core/status.hpp); mapping is total (-Wswitch guards future values).
+[[nodiscard]] inline auto to_error_code(SystemReason r) -> ErrorCode {
+    switch (r) {
+        case SystemReason::None: return ErrorCode::Ok;
+        case SystemReason::UnboundedVariable: return ErrorCode::Unbounded;
+        case SystemReason::UnsupportedExpression: return ErrorCode::UnsupportedExpression;
+        case SystemReason::ResourceLimit: return ErrorCode::ResourceLimit;
+    }
+    return ErrorCode::InternalError;
+}
 
 // Budgets for the search. Bounding a tier never weakens soundness: hitting a
 // budget can only turn a complete verdict into Indeterminate, never a wrong
@@ -103,7 +113,7 @@ struct Box {
         if (hi && v > *hi) return false;
         return true;
     }
-    // Body lives in src/report/report_systems.cpp: presentation is a separate TU
+    // Body lives in src/frontend/report_systems.cpp: presentation is a separate TU
     // so ALGEBRA_WITH_REPORT=OFF can drop it (inline here meant every TU that
     // included this header carried its own copy).
 #ifdef ALGEBRA_NO_REPORT

@@ -61,7 +61,10 @@ inline auto print_witness(const std::optional<algebra::Valuation>* w) -> std::st
         // Local formatting: the numeric headers carry no stream operators.
         // Same text as the old `os << v`: "n" when the denominator is 1,
         // else "n/d".
-        s += (s.size() > 1 ? ", " : "") + k + " = " + std::to_string(v.numerator());
+        // A key is now a SYMBOL IDENTITY; the test reports it by NAME — decoding
+        // is presentation work and belongs here, not in the map.
+        s += (s.size() > 1 ? ", " : "") + std::string(algebra::name_of(k))
+             + " = " + std::to_string(v.numerator());
         if (v.denominator() != 1)
             s += "/" + std::to_string(v.denominator());
     }

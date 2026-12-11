@@ -2,6 +2,13 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include <algebra/simplify/simplify_combine.hpp>
+#include <algebra/simplify/simplify_elementary.hpp>
+#include "simplify/simplify_detail.hpp"
+#include <algebra/simplify/simplify_combine.hpp>
+#include <algebra/simplify/simplify_elementary.hpp>
+#include "simplify/simplify_detail.hpp"
+#include "canonicalize/canonicalize_detail.hpp"
 #include <algebra/simplify/simplify.hpp>
 #include <algebra/expr/expr_eval.hpp>
 #include "expr/expr_shape.hpp"
@@ -16,8 +23,10 @@ namespace fl = algebra::funclib;
 namespace {
 // Apply-node kind probe: the registry owns the name knowledge (funclib.hpp),
 // this module only asks "is this node a Sqrt/Exp/…?".
+// Function identity is a SymbolId, not text: one integer compare instead of
+// decode + memcmp chain (and instead of funclib's 28-row string scan).
 [[nodiscard]] auto is_kind(const Expr& n, fl::Kind k) -> bool {
-    return n.op == Expr::Op::Apply && fl::kind_of(n.name()) == k;
+    return fl::is_call(n, k);
 }
 
 // Does this node carry an i-power (i^k with integer k)? Kept out of the walker:
@@ -25,7 +34,7 @@ namespace {
 // predicate at indentation level 12 and re-created its closure type per pass.
 [[nodiscard]] auto has_i_power(const Expr& n) -> bool {
     return n.op == Expr::Op::Pow && n.lhs
-        && n.lhs->op == Expr::Op::Variable && n.lhs->name() == "i"
+        && n.lhs->op == Expr::Op::Variable && math_const_of(n.lhs->sym_id()) == MathConst::I
         && n.rhs && n.rhs->op == Expr::Op::Number;
 }
 
@@ -72,9 +81,9 @@ auto simplify(UExpr e) -> UExpr {
             if (node->args().size() == 1) {
                 auto& arg = node->args()[0];
                 arg = self(self, std::move(arg), false);
-                // "fact"/"abs"/"i"/"pi" are structural predicates and reserved
-                // symbols, not CAS functions — they have no registry row by design.
-                if (node->name() == "fact") {
+                // "fact"/"abs" are registry kinds; "i"/"pi" are reserved symbols --
+                // both reached by IDENTITY here, never by repeating their names.
+                if (fl::is_call(*node, fl::Kind::Fact)) {
                     if (arg->op == E::Op::Number) {
                         auto ni = arg->num().as_int();
                         if (ni && *ni >= 0 && *ni <= 20) {
@@ -104,16 +113,16 @@ auto simplify(UExpr e) -> UExpr {
                     return node;
                 }
                 // conj/re/im of a folded constant (e.g. conj(i^2) after the
-                // Pow(i, n) fold above): exact parts stay exact.
-                if ((node->name() == "conj" || node->name() == "re"
-                     || node->name() == "im") && arg->op == E::Op::Number) {
+                // Pow(i, n) fold above): exact parts stay exact. Operator identity.
+                const auto cop = core_op_of(node->sym_id());
+                if (cop != CoreOp::None && arg->op == E::Op::Number) {
                     const NV v = arg->num();
-                    if (node->name() == "conj") {
+                    if (cop == CoreOp::Conj) {
                         if (v.is_complex())
                             return E::number(make_complex(v.re_value(), -v.im_value()));
                         return std::move(arg);   // a real scalar is its own conjugate
                     }
-                    if (node->name() == "re")
+                    if (cop == CoreOp::Re)
                         return v.is_complex() ? E::number(v.re_value()) : std::move(arg);
                     return v.is_complex() ? E::number(v.im_value())
                                           : E::number(NV{std::int64_t{0}});
@@ -203,14 +212,14 @@ auto simplify(UExpr e) -> UExpr {
                     && node->rhs->num() == NV{std::int64_t{2}})
                     return std::move(node->lhs->args()[0]);
                 // Pow(abs(u), 2) → Pow(u, 2)   ((abs u)² = u², valid everywhere)
-                if (node->lhs->op == E::Op::Apply && node->lhs->name() == "abs"
+                if (fl::is_call(*node->lhs, fl::Kind::Abs)
                     && node->lhs->args().size() == 1 && node->rhs->op == E::Op::Number
                     && node->rhs->num() == NV{std::int64_t{2}})
                     return E::pow(node->lhs->args()[0]->clone(), std::move(node->rhs));
                 // Pow(i, n) → the exact complex constant i^(n mod 4): the
                 // reserved imaginary unit folds like a number (i^2 = -1,
                 // i^3 = -i, i^4 = 1; negative n by period 4, i^-1 = -i).
-                if (node->lhs->op == E::Op::Variable && node->lhs->name() == "i"
+                if (node->lhs->op == E::Op::Variable && math_const_of(node->lhs->sym_id()) == MathConst::I
                     && node->rhs->op == E::Op::Number) {
                     if (const auto ni = detail::expr::as_int_power(*node)) {
                         switch (((*ni % 4) + 4) % 4) {

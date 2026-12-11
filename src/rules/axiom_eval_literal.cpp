@@ -22,7 +22,7 @@ auto unfold_calls(EvalCtx& ctx, UExpr& node, int depth) -> AxiomEvalResult {
     AxiomEvalResult done;
     done.status = AxiomEvalStatus::Value;
     if (!node) return done;
-    if (node->op == Expr::Op::Apply && node->name() == ctx.fa->name
+    if (node->op == Expr::Op::Apply && name_eq(node->name(), ctx.fa->name)
         && node->args().size() == 1) {
         auto sub = eval_call(ctx, *node, depth);
         if (sub.status != AxiomEvalStatus::Value) return sub;
@@ -78,7 +78,7 @@ auto eval_call(EvalCtx& ctx, const Expr& call, int depth) -> AxiomEvalResult {
     std::string refuse_reason;
     for (const auto& a : ctx.fa->axioms) {
         auto pat = compile_lhs(a);
-        auto m   = match(*target, pat.compiled_tree(), pat.internal_names());
+        auto m   = match(*target, pat.compiled_tree(), pat.pattern_var_ids());
         if (!m.matched) continue;
         saw_match = true;
         if (eval_tri(*a.domain, pat.user_bindings(m)) != Tri::True) {

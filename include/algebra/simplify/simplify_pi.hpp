@@ -7,9 +7,7 @@
 // floating-point literal appears — so halves (pi/2) always survive.
 #include <algebra/expr/expr.hpp>
 
-#include <cmath>
 #include <cstdint>
-#include <functional>
 #include <optional>
 
 namespace algebra {

@@ -12,8 +12,6 @@
 // other node is untouched, so tan(x) → tan(x) and sin(x) → sin(x).
 #include <algebra/expr/expr.hpp>
 
-#include <functional>
-#include <memory>
 #include <vector>
 
 namespace algebra::detail::trig_rewrite {

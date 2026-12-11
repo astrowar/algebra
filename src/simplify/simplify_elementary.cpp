@@ -58,8 +58,9 @@ std::optional<UExpr> fold_elementary(const Expr& node,
                                      const Expr& arg) {
     using E = Expr;
     namespace fl = algebra::funclib;
-    const std::string& name = node.name();
-    const auto k = fl::kind_of(name);
+    // Identity dispatch: the node carries a SymbolId, so the kind comes from an
+    // integer compare — no std::string of the name, no decode, no memcmp chain.
+    const auto k = fl::kind_of(node.sym_id());
 
     // Family dispatch: each family's knowledge lives in exactly one rules/ TU
     // and every consumer of this dispatch reaches it (see rules.hpp recipe).
@@ -78,16 +79,16 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     }
 
 
-    // abs / sign / floor / ceil on exact numbers. These four are NOT in the
-    // function registry (no Kind row): structural predicates, not CAS functions.
-    if (name == "abs" && arg.op == E::Op::Number)
+    // abs / sign / floor / ceil on exact numbers: registry kinds (H1 promoted them),
+    // reached by identity like every other function.
+    if (k == fl::Kind::Abs && arg.op == E::Op::Number)
         return E::number(arg.num() < NumValue{std::int64_t{0}} ? -arg.num() : arg.num());
-    if (name == "sign" && arg.op == E::Op::Number)
+    if (k == fl::Kind::Sign && arg.op == E::Op::Number)
         return E::number(arg.num() < NumValue{std::int64_t{0}} ? NumValue{std::int64_t{-1}}
                             : (arg.num() == NumValue{std::int64_t{0}}
                                    ? NumValue{std::int64_t{0}}
                                    : NumValue{std::int64_t{1}}));
-    if ((name == "floor" || name == "ceil") && arg.op == E::Op::Number) {
+    if ((k == fl::Kind::Floor || k == fl::Kind::Ceil) && arg.op == E::Op::Number) {
         if (arg.num().is_real()) {
             double d = arg.num().d;
             if (d == std::floor(d)) return E::number(arg.num());
@@ -98,11 +99,11 @@ std::optional<UExpr> fold_elementary(const Expr& node,
         }
     }
     // abs rules (SF-11): abs(-u) → abs(u), abs(abs(u)) → abs(u).
-    if (name == "abs") {
+    if (k == fl::Kind::Abs) {
         if (arg.op == E::Op::Neg)
-            return E::app1("abs", arg.lhs->clone());
-        if (arg.op == E::Op::Apply && arg.name() == "abs" && arg.args().size() == 1)
-            return E::app1("abs", arg.args()[0]->clone());
+            return E::app1(fl::name_of(fl::Kind::Abs), arg.lhs->clone());
+        if (fl::is_call(arg, fl::Kind::Abs) && arg.args().size() == 1)
+            return E::app1(fl::name_of(fl::Kind::Abs), arg.args()[0]->clone());
     }
     return std::nullopt;
 }

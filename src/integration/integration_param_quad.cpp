@@ -62,8 +62,8 @@ auto try_param_quad(const E& f, std::string_view var) -> TermOutcome {
 
     // 3. INT-078: x*log(a*x+b) -> (x^2 - b^2/a^2)*log(a*x+b)/2 - x^2/4 + b*x/(2a)
     if (f.op == E::Op::Mul && f.lhs && f.rhs
-        && ((f.lhs->is_var(var) && f.rhs->op == E::Op::Apply && f.rhs->name() == "log")
-            || (f.rhs->is_var(var) && f.lhs->op == E::Op::Apply && f.lhs->name() == "log"))) {
+        && ((f.lhs->is_var(var) && f.rhs->op == E::Op::Apply && name_eq(f.rhs->name(), "log"))
+            || (f.rhs->is_var(var) && f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "log")))) {
         const E* lognode = (f.lhs->is_var(var)) ? &*f.rhs : &*f.lhs;
         UExpr a, b;
         if (lognode->args().size() == 1 && as_sym_affine(*lognode->args()[0], var, a, b)) {
@@ -88,7 +88,7 @@ auto try_param_quad(const E& f, std::string_view var) -> TermOutcome {
     if (f.op == E::Op::Mul && f.lhs && f.rhs) {
         const E* exparg = nullptr; const E* sinarg = nullptr;
         auto get_apply_arg = [](const E& e, const char* name) -> const E* {
-            if (e.op == E::Op::Apply && e.name() == name && e.args().size() == 1)
+            if (e.op == E::Op::Apply && name_eq(e.name(), name) && e.args().size() == 1)
                 return e.args()[0].get();
             return nullptr;
         };

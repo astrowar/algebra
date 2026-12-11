@@ -2,8 +2,6 @@
 // ── Elementary simplification types (Plano_Simplificacao_Elementar.md §4) ────
 #include <algebra/equality/equality_types.hpp>
 
-#include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 

@@ -71,7 +71,7 @@ auto eval_tri(const Condition& c, const Bindings& bound) -> Tri {
     // compare as closed numerics. Anything that will not evaluate stays Unknown.
     auto side = [&](const Expr& e) -> std::optional<NumValue> {
         if (e.op == Expr::Op::Variable) {
-            auto it = bound.find(e.name());
+            auto it = bound.find(e.sym_id());
             if (it == bound.end() || !it->second) return std::nullopt;
             return num_of(*it->second);
         }

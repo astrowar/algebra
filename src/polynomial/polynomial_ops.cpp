@@ -4,7 +4,7 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/polynomial/polynomial_gcd.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 
 #include <algorithm>
 #include <memory>

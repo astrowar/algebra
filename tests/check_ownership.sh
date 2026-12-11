@@ -70,9 +70,9 @@ fi
 #    only parses and simplifies — TODO_TAMANHO_ESP32.md §S). <iostream> stays
 #    banned outright; <sstream>/<fstream>/<cstdio-as-stream> are banned because
 #    they are the actual cost, not because of etiquette.
-# src/main.cpp is exempt: it is the demo FRONTEND (an executable), and the
+# src/frontend/ is exempt: it is the demo FRONTEND (an executable), and the
 # rule is about the library. tools/ is frontend too and is not scanned.
-hits=$( { grep -rln '#include <iostream>\|#include <sstream>\|#include <fstream>\|#include <strstream>\|#include <iomanip>' src include 2>/dev/null || true; } | { grep -v '^src/main.cpp$' || true; })
+hits=$( { grep -rln '#include <iostream>\|#include <sstream>\|#include <fstream>\|#include <strstream>\|#include <iomanip>' src include 2>/dev/null || true; } | { grep -v '^src/frontend/' || true; })
 if [ -n "$hits" ]; then
     echo "FAIL: stream headers in library code (use detail::text::Sink; the core must not link iostream/locale — see TODO_TAMANHO_ESP32.md §S):"
     echo "$hits"

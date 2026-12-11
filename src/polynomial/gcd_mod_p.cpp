@@ -3,7 +3,7 @@
 // puro; o antigo namespace anônimo do kernel é agora poly_ops::poly_kernel
 // (declarações em gcd_detail.hpp).
 #include <algebra/polynomial/polynomial_gcd.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/core/limits.hpp>
 #include <algebra/numeric/int128.hpp>

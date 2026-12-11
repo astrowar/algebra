@@ -4,13 +4,15 @@
 // proof tier, resource limits), and the typed result. Split out of
 // equality.hpp; the tier internals include this directly instead of relying
 // on include order.
+#include <algebra/core/status.hpp>
+#include <algebra/equality/constraint_map.hpp>
+#include <algebra/core/text_sink.hpp>
 #include <algebra/rational/rational_form.hpp>
 #include <algebra/rules/axioms.hpp>
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,10 +39,19 @@ enum class Constraint {
     NonNegative, NonPositive, NonZero
 };
 
+// Probe width for reading one symbol's constraint list through the opaque handle:
+// the enum has fewer values than this, so a read is never truncated.
+inline constexpr std::size_t kMaxConstraintProbe = 8;
+
 struct EqualityContext {
     ArithmeticSemantics arithmetic = ArithmeticSemantics::Exact;
     BaseDomain base_domain = BaseDomain::Reals;
-    std::map<std::string, std::vector<Constraint>> symbols;
+    // Symbol -> constraint facts. OPAQUE HANDLE (equality/constraint_map.hpp): the
+    // map/vector instantiations live in ONE translation unit instead of every TU
+    // that touches the context — measured family cost 402.6 KB across 462 linked
+    // symbols. Reads go through find()/name_at(); writes through set_symbol()/
+    // add_constraint(). Iteration order is lexicographic, as std::map gave.
+    detail::ConstraintMap symbols;
     FunctionRegistry functions = default_function_registry();  // builtin functions (Phase 5)
     std::vector<DomainGuard> assumptions;             // rich universe predicates (e.g. x != 1)
 
@@ -106,43 +117,24 @@ struct EqualityContext {
     // first symbol whose assumptions admit no valuation.
     [[nodiscard]] auto validate() const -> std::string {
         constexpr unsigned ALL = 1u | 2u | 4u;
-        for (const auto& [sym, constraints] : symbols) {
+        for (std::size_t i = 0; i < symbols.size(); ++i) {   // handle opaco: index-based
             unsigned allowed = ALL;
-            for (auto c : constraints) allowed &= sign_regions(c);
+            unsigned cs[kMaxConstraintProbe] = {};
+            const std::size_t n = symbols.constraints_at(i, cs, kMaxConstraintProbe);
+            for (std::size_t k = 0; k < n && k < kMaxConstraintProbe; ++k)
+                allowed &= sign_regions(static_cast<Constraint>(cs[k]));
             if (allowed == 0u)
-                return "symbol '" + sym + "' has contradictory assumptions";
+                return "symbol '" + std::string(symbols.name_at(i))
+                       + "' has contradictory assumptions";
         }
         return {};
     }
 
     // Reproducibility: results record which context produced them. Stable
     // within a process (Phase 1); a named-context registry is the upgrade
-    // path for cross-run identity.
-    [[nodiscard]] auto id() const -> std::size_t {
-        detail::text::Sink os;
-        os.put_int(static_cast<int>(arithmetic));
-        os.put("/");
-        os.put_int(static_cast<int>(base_domain));
-        for (const auto& [sym, cs] : symbols) {
-            os.put("|");
-            os.put(sym);
-            for (auto c : cs) {
-                os.put(":");
-                os.put_int(static_cast<int>(c));
-            }
-        }
-        for (const auto& [name, sem] : functions) {
-            os.put("#");
-            os.put(name);
-            os.put(sem.pure ? 'p' : 'i');
-            os.put_int(static_cast<int>(sem.arg_requirement));
-        }
-        for (const auto& g : assumptions) {
-            os.put("@");
-            os.put(g.key());
-        }
-        return std::hash<std::string>{}(os.str());
-    }
+    // path for cross-run identity. Body in equality_types_1.cpp (one TU, not
+    // per includer) and STRING-FREE: hashes the Sink's raw bytes.
+    [[nodiscard]] auto id() const -> std::size_t;
 };
 
 // ── 2. Options: query behavior ────────────────────────────────────────────────
@@ -436,15 +428,45 @@ struct EqualityResult {
     }
 };
 
-[[nodiscard]] auto to_string(EqualityStatus s) -> std::string_view;
+// Core rule (TODO_PRIORITARIO.md P4): no std::string — the name table is a
+// STATIC LITERAL POINTER; composition/rendering belongs to the frontend.
+[[nodiscard]] auto to_string(EqualityStatus s) -> const char*;
 
-[[nodiscard]] auto to_string(ProofMethod m) -> std::string_view;
+// Core rule (TODO_PRIORITARIO.md P4): no std::string — the name table is a
+// STATIC LITERAL POINTER; composition/rendering belongs to the frontend.
+[[nodiscard]] auto to_string(ProofMethod m) -> const char*;
 
-[[nodiscard]] auto to_string(UnknownReason r) -> std::string_view;
+// Core rule (TODO_PRIORITARIO.md P4): no std::string — the name table is a
+// STATIC LITERAL POINTER; composition/rendering belongs to the frontend.
+[[nodiscard]] auto to_string(UnknownReason r) -> const char*;
 
-[[nodiscard]] auto to_string(DomainPolicy p) -> std::string_view;
+// TODO_PRIORITARIO.md P5: map the engine's stable cause codes down to the
+// cross-module interchange code (core/status.hpp). The frontend renders text;
+// hosts branch on this enum. Mapping is total — -Wswitch enforces that a new
+// UnknownReason cannot slip through unmapped.
+[[nodiscard]] inline auto to_error_code(UnknownReason r) -> ErrorCode {
+    switch (r) {
+        case UnknownReason::None: return ErrorCode::Ok;
+        case UnknownReason::InvalidContext: return ErrorCode::InvalidContext;
+        case UnknownReason::UnsupportedSemantics: return ErrorCode::UnsupportedSemantics;
+        case UnknownReason::UnsupportedExpression: return ErrorCode::UnsupportedExpression;
+        case UnknownReason::UnprovenDomain: return ErrorCode::UnprovenDomain;
+        case UnknownReason::UnprovenSideCondition: return ErrorCode::UnprovenSideCondition;
+        case UnknownReason::EmptyDomain: return ErrorCode::EmptyDomain;
+        case UnknownReason::InsufficientProofMethods: return ErrorCode::UnsupportedExpression;
+        case UnknownReason::ResourceLimit: return ErrorCode::ResourceLimit;
+        case UnknownReason::ArithmeticLimit: return ErrorCode::ArithmeticLimit;
+    }
+    return ErrorCode::InternalError;
+}
 
-[[nodiscard]] auto to_string(ProofTier t) -> std::string_view;
+// Core rule (TODO_PRIORITARIO.md P4): no std::string — the name table is a
+// STATIC LITERAL POINTER; composition/rendering belongs to the frontend.
+[[nodiscard]] auto to_string(DomainPolicy p) -> const char*;
+
+// Core rule (TODO_PRIORITARIO.md P4): no std::string — the name table is a
+// STATIC LITERAL POINTER; composition/rendering belongs to the frontend.
+[[nodiscard]] auto to_string(ProofTier t) -> const char*;
 
 // Phase 6B: render the result's explanation as a human-readable block
 // (Phase 6 §16). Pure over the result — read-only, safe to call at any

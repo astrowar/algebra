@@ -4,8 +4,6 @@
 // canonicalize. Part of the split of the former single canonicalize.hpp.
 #include <algebra/rewrite/rewrite_common.hpp>
 
-#include <algorithm>
-#include <limits>
 #include <string>
 #include <utility>
 #include <vector>

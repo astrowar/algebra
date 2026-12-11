@@ -34,7 +34,7 @@ auto as_var_power(const Expr& e, std::string_view var) -> std::optional<std::int
 }
 
 auto as_apply(const Expr& e, std::string_view name) -> const Expr* {
-    if (e.op != Expr::Op::Apply || e.name() != name || e.args().size() != 1)
+    if (e.op != Expr::Op::Apply || !name_eq(e.name(), name) || e.args().size() != 1)
         return nullptr;
     return e.args()[0].get();
 }
@@ -69,7 +69,7 @@ auto scalar_powers(const Expr& e, UnknownPolicy policy) -> ScalarPowers {
             return sp;
         case E::Op::Variable:
             sp.coeff             = NumValue{std::int64_t{1}};
-            sp.powers[e.name()]  = 1;
+            sp.powers[std::string(e.name())] = 1;
             sp.status            = ScalarPowers::Status::Monomial;
             return sp;
         case E::Op::Pow: {

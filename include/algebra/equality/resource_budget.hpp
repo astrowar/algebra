@@ -87,21 +87,9 @@ struct ResourceBudget {
 
     [[nodiscard]] auto candidates_count() const -> std::int64_t { return candidates; }
     [[nodiscard]] auto stopped() const -> bool { return stop_kind != BudgetStop::None; }
-    [[nodiscard]] auto stop_note() const -> std::string {
-        switch (stop_kind) {
-            case BudgetStop::WitnessCandidates:
-                return "witness_candidates " + std::to_string(candidates) + "/"
-                       + std::to_string(max_search_states);
-            case BudgetStop::RewriteSteps:
-                return "rewrite_steps " + std::to_string(rewrite_steps) + "/"
-                       + std::to_string(max_rewrite_steps);
-            case BudgetStop::AstNodes:
-                return "ast_nodes " + std::to_string(ast_nodes_peak) + "/"
-                       + std::to_string(max_ast_nodes);
-            case BudgetStop::None: break;
-        }
-        return {};
-    }
+    // Body in src/equality/resource_budget.cpp (one TU, not per includer —
+    // the inline form instantiated string+to_string machinery in every tier).
+    [[nodiscard]] auto stop_note() const -> std::string;
 
     // Report into EqualityResult (totals + per-search breakdown).
     [[nodiscard]] auto usage() const -> ResourceUsage {

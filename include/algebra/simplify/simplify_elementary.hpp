@@ -8,14 +8,7 @@
 #include <algebra/matching/matching.hpp>
 #include <algebra/simplify/simplify_combine.hpp>
 
-#include <cmath>
-#include <cstdint>
-#include <functional>
-#include <map>
-#include <memory>
 #include <optional>
-#include <string>
-#include <vector>
 
 namespace algebra {
 namespace detail {

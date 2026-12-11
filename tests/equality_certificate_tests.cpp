@@ -93,7 +93,7 @@ auto run_certificate() -> void {
         Query q1("x^2+1", "x^2+2");
         {
             auto c = std::move(*q1.r.certificate);
-            c.witness->at("x") = Rational{5};   // the recorded witness is x=0
+            c.witness->at(intern_name("x")) = Rational{5};   // the recorded witness is x=0
             test::check("6D tampered witness point → Rejected",
                         verified(c, q1).status == VerifyStatus::Rejected,
                         verified(c, q1).detail);
@@ -175,7 +175,7 @@ auto run_certificate() -> void {
     // Unsupported: the checker cannot judge — never conflated with Rejected.
     {
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         Query q("abs(x)", "x", ctx);
         test::check("6D elementary Equal certificate → Unsupported (honest)",
                     q.r.certificate

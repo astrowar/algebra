@@ -136,7 +136,7 @@ auto run_trace() -> void {
     // for the Unknown outcome.
     {
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         EqualityOptions opts = detailed();
         opts.limits.max_rewrite_steps = 0;
         opts.limits.max_search_states = 0;
@@ -179,7 +179,7 @@ auto run_trace() -> void {
     // Elementary tier: named rules with their side conditions, decisive.
     {
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         auto r = test::run("abs(x)", "x", ctx, detailed());
         test::check("6C abs(x) vs x (x>0) → ElementaryIdentity with decisive "
                     "ElementaryRewrite",

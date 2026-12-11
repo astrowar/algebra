@@ -127,7 +127,7 @@ auto run_axiom_eval() -> void {
         if (ok) {
             auto expr = parse("f(x + 1)/f(x)");
             auto m = match(*expr, sq->rule.pattern.compiled_tree(),
-                           sq->rule.pattern.internal_names());
+                           sq->rule.pattern.pattern_var_ids());
             auto applied = m.matched ? sq->rule.replacement.instantiate(m) : nullptr;
             auto want = parse("x + 1");
             ok = m.matched && applied && want

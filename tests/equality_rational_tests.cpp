@@ -46,7 +46,7 @@ auto run_rational() -> void {
     // context constraint, so SameDomain equivalence is discharged.
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::NonZero};
+        ctx.symbols.set("x", {Constraint::NonZero});
         test::expect_method("RF-03 x/x vs 1, x!=0 → Equal (Rational)",
                                  ProofMethod::Rational, "x/x", "1", ctx);
     }
@@ -94,7 +94,7 @@ auto run_rational() -> void {
         test::check("RF-10 (x/x)*0 vs 0 → NotEqual (DomainWitness, x=0)",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::DomainWitness
-                        && r.counterexample && r.counterexample->at("x") == Rational{0},
+                        && r.counterexample && r.counterexample->at(intern_name("x")) == Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
@@ -104,7 +104,7 @@ auto run_rational() -> void {
         test::check("RF-11 1/(1/x) vs x → NotEqual (DomainWitness, x=0)",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::DomainWitness
-                        && r.counterexample && r.counterexample->at("x") == Rational{0},
+                        && r.counterexample && r.counterexample->at(intern_name("x")) == Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
@@ -116,7 +116,7 @@ auto run_rational() -> void {
                         && r.method == ProofMethod::Rational,
                     test::print_witness(&r.counterexample));
         test::check("RF-13 witness is in the common domain (x != 0)",
-                    r.counterexample && r.counterexample->at("x") != Rational{0},
+                    r.counterexample && r.counterexample->at(intern_name("x")) != Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
@@ -130,14 +130,14 @@ auto run_rational() -> void {
                         && r.method == ProofMethod::Rational,
                     test::print_witness(&r.counterexample));
         test::check("RF-14 witness is in the common domain (x != 0)",
-                    r.counterexample && r.counterexample->at("x") != Rational{0},
+                    r.counterexample && r.counterexample->at(intern_name("x")) != Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
     // RF-15: x > 0 implies the x != 0 guard → SameDomain Equal.
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         test::expect_method("RF-15 x/x vs 1, x>0 → Equal (Rational)",
                                  ProofMethod::Rational, "x/x", "1", ctx);
     }

@@ -24,7 +24,6 @@
 // generator simply iterates zero times.
 
 #include <coroutine>
-#include <cstddef>
 #include <cstdlib>
 #include <iterator>
 #include <utility>

@@ -24,7 +24,6 @@
 #include <algebra/funclib/funclib.hpp>
 #include <algebra/rewrite/rule.hpp>
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>

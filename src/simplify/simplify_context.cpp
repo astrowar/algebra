@@ -31,9 +31,9 @@ auto flipped(Condition::Op k) -> Condition::Op {
 // One side of a relational atom read as (variable name, negated?). Stateless.
 auto side_of(const Expr& s) -> std::optional<std::pair<std::string, bool>> {
     if (s.op == Expr::Op::Variable)
-        return std::pair{s.name(), false};
+        return std::pair{std::string(s.name()), false};
     if (s.op == Expr::Op::Neg && s.lhs && s.lhs->op == Expr::Op::Variable)
-        return std::pair{s.lhs->name(), true};
+        return std::pair{std::string(s.lhs->name()), true};
     return std::nullopt;
 }
 
@@ -119,7 +119,8 @@ auto walk_condition(const Condition& c, EqualityContext& ctx) -> void {
             }
             const unsigned r = atom_region(k, true, cc);
             if (r != 7u && r != 0u)
-                ctx.symbols[vs.first].push_back(region_constraint(r));
+                ctx.symbols.add_constraint(vs.first,
+                                           static_cast<unsigned>(region_constraint(r)));
             // Linear bound on (var + offset): x >= -1 ⇒ x + 1 is
             // NonNegative. Registered for every var-vs-const atom so
             // sign_of can use it on shifted sums.

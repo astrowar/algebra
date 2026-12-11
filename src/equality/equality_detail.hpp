@@ -9,14 +9,8 @@
 #include <algebra/domain/domain.hpp>
 #include <algebra/rational/rational.hpp>
 
-#include <algorithm>
-#include <cstdint>
 #include <functional>
-#include <map>
-#include <optional>
-#include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace algebra::detail::equality {

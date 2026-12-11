@@ -15,7 +15,7 @@ auto run_adversarial_cw() -> void {
     {
         Query q("x^2+1", "x^2+2");
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{0};
+        c.witness->at(intern_name("x")) = Rational{0};
         c.left_value = Rational{0};
         c.right_value = Rational{0};
         test::check("CW-01 witness moved to a point where the recorded values "
@@ -26,7 +26,7 @@ auto run_adversarial_cw() -> void {
     {
         Query q("x^2+1", "x^2+2");
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{1};
+        c.witness->at(intern_name("x")) = Rational{1};
         c.left_value = Rational{1};
         c.right_value = Rational{1};
         test::check("CW-02 recorded values faked to coincide → R",
@@ -36,7 +36,7 @@ auto run_adversarial_cw() -> void {
     {
         Query q("x^2+1", "x^2+2");
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{2};   // genuinely different values: 5 vs 6
+        c.witness->at(intern_name("x")) = Rational{2};   // genuinely different values: 5 vs 6
         c.left_value = Rational{5};
         c.right_value = Rational{6};
         test::check("CW-03 a genuinely different valid witness → Verified",
@@ -47,7 +47,7 @@ auto run_adversarial_cw() -> void {
     {
         Query q("1/x", "1/x+1");
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{0};
+        c.witness->at(intern_name("x")) = Rational{0};
         test::check("CW-04 witness at a pole (both sides undefined) → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -77,7 +77,7 @@ auto run_adversarial_cw() -> void {
         auto c = make_certificate(EqualityStatus::NotEqual,
                                   ProofMethod::Rational,
                                   CertStepKind::ValueWitness);
-        c.witness = Valuation{{"x", Rational{1}}};
+        c.witness = Valuation{{intern_name(""), Rational{1}}};
         c.left_value = Rational{0};
         c.right_value = Rational{2};
         auto rep = verify_certificate(c, *a, *b, {}, {});
@@ -96,7 +96,7 @@ auto run_adversarial_cw() -> void {
     {
         Query q("x+y", "x+z");
         auto c = take_cert(q);
-        c.witness->erase("z");
+        c.witness->erase(intern_name("z"));
         test::check("CW-09 partial valuation (z dropped) → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -108,10 +108,10 @@ auto run_adversarial_cw() -> void {
     // CW-11: a witness violating the context.
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q("x^2", "x", pos);
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{-1};
+        c.witness->at(intern_name("x")) = Rational{-1};
         test::check("CW-11 witness violating x>0 → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -120,7 +120,7 @@ auto run_adversarial_cw() -> void {
     {
         Query q("log(x)", "log(x)+1");   // N: witness x=1 (0 vs 1)
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{0};   // log(0) undefined
+        c.witness->at(intern_name("x")) = Rational{0};   // log(0) undefined
         test::check("CW-12 witness at log(0) (undefined) → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -132,7 +132,7 @@ auto run_adversarial_cw() -> void {
         auto c = make_certificate(EqualityStatus::NotEqual,
                                   ProofMethod::Polynomial,
                                   CertStepKind::ValueWitness);
-        c.witness = Valuation{{"x", Rational{1}}, {"y", Rational{2}}};
+        c.witness = Valuation{{intern_name(""), Rational{1}}, {intern_name("y"), Rational{2}}};
         c.left_value = Rational{3};
         c.right_value = Rational{5};   // true value is 3
         auto rep = verify_certificate(c, *a, *b, {}, {});

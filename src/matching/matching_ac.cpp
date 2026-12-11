@@ -60,7 +60,7 @@ auto group_value(const std::vector<const Expr*>& members, Expr::Op op) -> UExpr 
 // intact only when the whole chain below succeeded.
 struct Trail {
     Bindings& w;
-    std::vector<std::string> added;
+    std::vector<SymbolId> added;
     explicit Trail(Bindings& m) : w(m) {}
     [[nodiscard]] auto mark() const -> std::size_t { return added.size(); }
     void rollback(std::size_t to) {
@@ -80,14 +80,14 @@ using Cont = const std::function<bool()>&;
 
 auto ac_aware_equal(const Expr& a, const Expr& b) -> bool;
 auto ac_aware_match(const Expr& e, const Expr& p,
-                    const std::set<std::string>& pvars, Trail& tr,
+                    const std::set<SymbolId>& pvars, Trail& tr,
                     Cont after) -> bool;
 auto ac_bag_match(const std::vector<const Expr*>& pats,
                   std::vector<const Expr*> targets, Expr::Op op,
-                  const std::set<std::string>& pvars, Trail& tr,
+                  const std::set<SymbolId>& pvars, Trail& tr,
                   Cont after) -> bool;
 auto operand_match(const Expr& t, const Expr& p,
-                   const std::set<std::string>& pvars, Trail& tr,
+                   const std::set<SymbolId>& pvars, Trail& tr,
                    Cont after) -> bool;
 
 // AC-aware equality (public as ac_equivalent): Add/Mul at ANY nesting
@@ -100,9 +100,9 @@ auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
     using E = Expr;
     if (a.op != b.op) return false;
     if (a.op == E::Op::Number) return a.num() == b.num();
-    if (a.op == E::Op::Variable) return a.name() == b.name();
+    if (a.op == E::Op::Variable) return name_eq(a.name(), b.name());
     if (a.op == E::Op::Apply) {
-        if (a.name() != b.name() || a.args().size() != b.args().size()) return false;
+        if (!name_eq(a.name(), b.name()) || a.args().size() != b.args().size()) return false;
         for (std::size_t i = 0; i < a.args().size(); ++i)
             if (!ac_aware_equal(*a.args()[i], *b.args()[i])) return false;
         return true;
@@ -141,21 +141,21 @@ auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
 // ops → no match. Metavariables bind to a CLONE of the subtree; re-occurrences
 // must be AC-EQUIVALENT to the existing binding (x+1 ≡ 1+x).
 auto ac_aware_match(const Expr& e, const Expr& p,
-                    const std::set<std::string>& pvars, Trail& tr,
+                    const std::set<SymbolId>& pvars, Trail& tr,
                     Cont after) -> bool {
     using E = Expr;
     if (p.op == E::Op::Number)
         return e.op == E::Op::Number && e.num() == p.num() && after();
     if (p.op == E::Op::Variable) {
-        if (pvars.count(p.name())) {
-            auto it = tr.w.find(p.name());
+        if (pvars.count(p.sym_id())) {
+            auto it = tr.w.find(p.sym_id());
             if (it != tr.w.end())
                 return ac_aware_equal(e, *it->second) && after();
-            tr.w[p.name()] = std::shared_ptr<const E>(e.clone().release());
-            tr.added.push_back(p.name());
+            tr.w[p.sym_id()] = std::shared_ptr<const E>(e.clone().release());
+            tr.added.push_back(p.sym_id());
             return after();
         }
-        return e.op == E::Op::Variable && e.name() == p.name() && after();
+        return e.op == E::Op::Variable && name_eq(e.name(), p.name()) && after();
     }
     if (e.op != p.op) return false;
     if (is_ac_op(e.op)) {
@@ -168,7 +168,7 @@ auto ac_aware_match(const Expr& e, const Expr& p,
         return e.lhs && p.lhs &&
                ac_aware_match(*e.lhs, *p.lhs, pvars, tr, after);
     if (e.op == E::Op::Apply) {
-        if (e.name() != p.name()) return false;
+        if (!name_eq(e.name(), p.name())) return false;
         if (e.args().size() != p.args().size()) return false;
         // Positional args become a CHAIN of obligations: arg i's continuation
         // is "arg i+1, then whatever came after this Apply" — a failure in any
@@ -199,7 +199,7 @@ auto ac_aware_match(const Expr& e, const Expr& p,
 // One operand vs one pattern operand: same AC op → recursive multiset match;
 // otherwise → the AC-aware structural chain (covers the u in sin(u)/cos(u)).
 auto operand_match(const Expr& t, const Expr& p,
-                   const std::set<std::string>& pvars, Trail& tr,
+                   const std::set<SymbolId>& pvars, Trail& tr,
                    Cont after) -> bool {
     using E = Expr;
     if (t.op == p.op && is_ac_op(t.op)) {
@@ -220,7 +220,7 @@ auto operand_match(const Expr& t, const Expr& p,
 // binding. Every trial marks the trail and rolls back on failure.
 auto ac_bag_match(const std::vector<const Expr*>& pats,
                   std::vector<const Expr*> targets, Expr::Op op,
-                  const std::set<std::string>& pvars, Trail& tr,
+                  const std::set<SymbolId>& pvars, Trail& tr,
                   Cont after) -> bool {
     auto rec = [&](auto&& self,
                    std::vector<const Expr*> pats_in,
@@ -232,10 +232,10 @@ auto ac_bag_match(const std::vector<const Expr*>& pats,
         std::vector<const Expr*> pats_rest;
         pats_rest.insert(pats_rest.begin(), pats_in.begin() + 1, pats_in.end());
         const Expr* p = pats_in.front();
-        if (p->op == Expr::Op::Variable && pvars.count(p->name())) {
+        if (p->op == Expr::Op::Variable && pvars.count(p->sym_id())) {
             const uint32_t n = static_cast<uint32_t>(targets_in.size());
             if (n > 30) return false;   // finite: mask enumeration is bounded
-            const std::string m = p->name();
+            const SymbolId m = p->sym_id();
             for (uint32_t mask = 1; mask < (1u << n); ++mask) {
                 const std::size_t mk = tr.mark();
                 std::vector<const Expr*> grp;
@@ -286,7 +286,7 @@ auto ac_bag_match(const std::vector<const Expr*>& pats,
 //    NEVER match (no implicit operands, no distribution, no exponent
 //    arithmetic): x*x*y ~ a*a+b is NO, x+x*y ~ a*b is NO.
 auto ac_root_match(const Expr& e, const Expr& p,
-                   const std::set<std::string>& pvars) -> MatchResult {
+                   const std::set<SymbolId>& pvars) -> MatchResult {
     MatchResult r;
     // Top of every chain: once the tree is consumed, the match succeeds; the
     // trail commits into r.bindings exactly as the matcher's shared map does.
@@ -329,7 +329,7 @@ auto normalize_target(const Expr& expr, const AcMatchOptions& opts,
 }  // namespace
 
 auto match_ac(const Expr& expr, const Expr& pattern,
-              const std::set<std::string>& pattern_vars,
+              const std::set<SymbolId>& pattern_vars,
               const AcMatchOptions& opts) -> MatchResult {
     bool within_budget = false;
     auto target = normalize_target(expr, opts, within_budget);
@@ -337,14 +337,15 @@ auto match_ac(const Expr& expr, const Expr& pattern,
         // The budget ran out — INCONCLUSIVE, never a definitive NO_MATCH (§2.1).
         MatchResult r;
         r.outcome = MatchOutcome::LimitExceeded;
-        r.reason  = "expansion exceeded max_nodes=" + std::to_string(opts.max_nodes);
+        r.stop    = MatchStop::ExpansionLimit;
+        r.limit   = opts.max_nodes;
         return r;
     }
     return ac_root_match(*target, pattern, pattern_vars);
 }
 
 auto find_matches_ac(const Expr& expr, const Expr& pattern,
-                     const std::set<std::string>& pattern_vars,
+                     const std::set<SymbolId>& pattern_vars,
                      const AcMatchOptions& opts) -> std::vector<AcMatchHit> {
     bool within_budget = false;
     auto target = normalize_target(expr, opts, within_budget);
@@ -362,14 +363,15 @@ auto find_matches_ac(const Expr& expr, const Expr& pattern,
 }
 
 auto find_matches_ac_checked(const Expr& expr, const Expr& pattern,
-                             const std::set<std::string>& pattern_vars,
+                             const std::set<SymbolId>& pattern_vars,
                              const AcMatchOptions& opts) -> AcSearchResult {
     AcSearchResult res;
     bool within_budget = false;
     auto target = normalize_target(expr, opts, within_budget);
     if (!target) {
         res.outcome = MatchOutcome::LimitExceeded;
-        res.reason  = "expansion exceeded max_nodes=" + std::to_string(opts.max_nodes);
+        res.stop    = MatchStop::ExpansionLimit;
+        res.limit   = opts.max_nodes;
         return res;
     }
     // The root-position verdict of match_ac rides in `outcome`; `hits` lists
@@ -391,7 +393,7 @@ auto find_matches_ac_checked(const Expr& expr, const Expr& pattern,
 // An UNKNOWN branch is remembered (`saw_undecided`) but never accepted; a
 // budget stop stays a limit, never a negative (§2.1 carried from M1).
 auto match_ac_guarded(const Expr& expr, const Expr& pattern,
-                      const std::set<std::string>& pattern_vars,
+                      const std::set<SymbolId>& pattern_vars,
                       const MatchGuard& guard,
                       const AcMatchOptions& opts) -> GuardedMatchResult {
     GuardedMatchResult res;
@@ -399,7 +401,8 @@ auto match_ac_guarded(const Expr& expr, const Expr& pattern,
     auto target = normalize_target(expr, opts, within_budget);
     if (!target) {
         res.limit_exceeded = true;
-        res.reason = "expansion exceeded max_nodes=" + std::to_string(opts.max_nodes);
+        res.stop    = MatchStop::ExpansionLimit;
+        res.limit   = opts.max_nodes;
         return res;
     }
     Bindings final_bindings;
@@ -431,8 +434,8 @@ auto match_ac_guarded(const Expr& expr, const Expr& pattern,
             res.candidates    = 1;
             res.bindings      = std::move(sm.bindings);
             if (!res.matched)
-                res.reason = res.saw_undecided ? "candidate left the guard Unknown"
-                                               : "candidate refuted by the guard";
+                res.stop = res.saw_undecided ? MatchStop::GuardUnknownBranch
+                                             : MatchStop::GuardRefuted;
         }
         return res;
     }
@@ -441,12 +444,10 @@ auto match_ac_guarded(const Expr& expr, const Expr& pattern,
         res.matched  = true;
         res.bindings = std::move(final_bindings);
     } else {
-        res.reason = res.candidates == 0
-            ? "no candidate matched structurally"
-            : (saw_undecided ? std::to_string(res.candidates) +
-                               " candidate(s) evaluated; some branches stayed Unknown"
-                             : std::to_string(res.candidates) +
-                               " candidate(s) evaluated; all refuted");
+        res.stop = res.candidates == 0
+            ? MatchStop::NoStructuralCandidate
+            : (saw_undecided ? MatchStop::CandidatesSomeUnknown
+                             : MatchStop::CandidatesAllRefuted);
     }
     return res;
 }
@@ -461,7 +462,7 @@ auto instantiate_bindings(const Expr& n, const Bindings& binds) -> UExpr {
         case E::Op::Number:
             return E::number(n.num());
         case E::Op::Variable: {
-            auto it = binds.find(n.name());
+            auto it = binds.find(n.sym_id());
             if (it != binds.end()) return (*it->second).clone();
             return E::variable(n.name());
         }

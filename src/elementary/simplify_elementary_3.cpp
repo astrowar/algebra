@@ -2,7 +2,7 @@
 #include <algebra/elementary/simplify_elementary.hpp>
 #include "expr/expr_shape.hpp"
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/canonicalize/canonicalize_detail.hpp>
+#include "canonicalize/canonicalize_detail.hpp"
 #include "domain/domain_analyze.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 #include "elementary/elementary_factors.hpp"
@@ -149,8 +149,8 @@ auto transform_pass(UExpr& n,
             return true;
         }
 
-        // abs(u) -> u if u >= 0, -> -u if u < 0
-        if (n->name() == "abs") {
+        // abs(u) -> u if u >= 0, -> -u if u < 0   (identity dispatch: Kind::Abs)
+        if (fl::is_call(*n, fl::Kind::Abs)) {
             if (detail::elementary::is_provably_nonnegative(arg, ctx)) {
                 n = arg.clone();
                 return true;

@@ -25,7 +25,7 @@ auto try_rules(const Expr& node, const std::vector<Rule>& rules,
             return std::nullopt;
         }
         auto m = match(node, rule.pattern.compiled_tree(),
-                       rule.pattern.internal_names());
+                       rule.pattern.pattern_var_ids());
         if (!m.matched) continue;
         ++out.usage.rules_fired;
         out.changed = true;
@@ -39,10 +39,7 @@ auto rebuild(const Expr& n, std::function<UExpr(const Expr&)> rec) -> UExpr {
     // Leaves clone verbatim.
     if (n.op == Expr::Op::Number || n.op == Expr::Op::Variable)
         return n.clone();
-    auto e = std::make_unique<Expr>();
-    e->op   = n.op;
-    e->num()  = n.num();
-    e->name() = n.name();
+    auto e = Expr::shell(n);   // shape copied inside the expr module
     if (n.lhs) e->lhs = rec(*n.lhs);
     if (n.rhs) e->rhs = rec(*n.rhs);
     for (const auto& a : n.args()) e->args().push_back(rec(*a));
@@ -56,7 +53,7 @@ auto replace(UExpr e, const Rule& rule) -> RewriteResult {
     out.expression = std::move(e);
     ++out.usage.rules_tried;
     auto m = match(*out.expression, rule.pattern.compiled_tree(),
-                   rule.pattern.internal_names());
+                   rule.pattern.pattern_var_ids());
     if (m.matched) {
         ++out.usage.rules_fired;
         out.changed = true;
@@ -80,7 +77,7 @@ auto replace_all(UExpr e, const Rule& rule) -> RewriteResult {
         ++out.usage.rules_tried;
         if (out.usage.rules_fired < ReplaceOptions{}.max_rule_firings) {
             auto m = match(n, rule.pattern.compiled_tree(),
-                           rule.pattern.internal_names());
+                           rule.pattern.pattern_var_ids());
             if (m.matched) {
                 ++out.usage.rules_fired;
                 out.changed = true;

@@ -74,6 +74,30 @@ auto run_funclib() -> void {
                 funclib::lookup("sec")->integrate_self == nullptr
                     && funclib::lookup("csc")->anti_composed == nullptr,
                 "no direct rule claimed where none exists");
+
+    // FL-06: identity dispatch. The CORE compares SymbolIds, never text, so the
+    // id path must agree with the name path for every kind — and a kNoSymbol node
+    // (intern refusal) must match NOTHING rather than alias onto itself.
+    bool id_ok = true;
+    for (const auto& [name, k] : known_names) {
+        const auto id = funclib::id_of(k);
+        id_ok &= id != kNoSymbol && funclib::kind_of(id) == k;
+    }
+    id_ok &= funclib::kind_of(kNoSymbol) == funclib::Kind::Unknown;
+    test::check("FL-06 id dispatch agrees with name dispatch", id_ok,
+                "id_of/kind_of round-trip; kNoSymbol is not an identity");
+
+    // FL-07: is_call on parsed trees equals the text check it replaces.
+    bool call_ok = true;
+    for (const auto& [name, k] : known_names) {
+        auto f = parse(std::string(name) + "(x)");
+        call_ok &= f && funclib::is_call(*f, k);
+        if (f) call_ok &= !funclib::is_call(*f, funclib::Kind::Sin) || k == funclib::Kind::Sin;
+    }
+    auto bare = parse("x");   // a Variable is never a call
+    call_ok &= bare && !funclib::is_call(*bare, funclib::Kind::Exp);
+    test::check("FL-07 is_call matches parsed nodes", call_ok,
+                "Apply(k)(x) recognized by id; Variable never matches");
 }
 
 }  // namespace expr_tests

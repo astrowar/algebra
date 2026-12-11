@@ -4,12 +4,9 @@
 // tree to a single promoted NumValue (Int < Rational < Real).
 #include <algebra/expr/expr_core.hpp>
 
-#include <cmath>
 #include <cstdint>
-#include <limits>
 #include <numbers>
 #include <string>
-#include <string_view>
 
 namespace algebra {
 namespace detail {

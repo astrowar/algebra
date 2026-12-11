@@ -35,14 +35,10 @@
 #include <algebra/expr/expr.hpp>
 
 #include <cctype>
-#include <cstdint>
-#include <limits>
-#include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace algebra {
 

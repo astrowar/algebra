@@ -7,8 +7,6 @@
 #include <algebra/equality/resource_budget.hpp>
 #include <algebra/simplify/simplify.hpp>
 
-#include <functional>
-#include <memory>
 #include <string>
 #include <vector>
 

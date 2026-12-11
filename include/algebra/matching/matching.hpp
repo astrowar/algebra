@@ -28,7 +28,9 @@ namespace algebra {
 //   pattern_vars = {"a"}
 //   → not matched (a would need to be both 3 and 4)
 
-using Bindings = std::map<std::string, std::shared_ptr<const Expr>>;
+// Metavariable bindings keyed by SYMBOL ID (TODO_PRIORITARIO.md P4):
+// identity is an integer, not a decoded name — no strings cross this API.
+using Bindings = std::map<SymbolId, std::shared_ptr<const Expr>>;
 
 // ── Result honesty (spec externa §2.1; TODO_PATTERN_MATCHING_AVANCADO M1) ─────
 // A negative verdict and an exhausted budget are DIFFERENT answers: a limit is
@@ -40,26 +42,39 @@ enum class MatchOutcome {
     LimitExceeded,  // node/iteration budget ran out — inconclusive by contract
 };
 
+// Stable cause codes for non-decisive outcomes — the core reports a CODE, the
+// frontend renders text (TODO_PRIORITARIO.md P4: no std::string in core).
+enum class MatchStop {
+    None,                  // decisive verdict; no stop
+    ExpansionLimit,        // node/iteration budget ran out (limit holds the cap)
+    NoStructuralCandidate, // nothing matched even structurally
+    GuardRefuted,          // the candidate was refuted by the guard
+    GuardUnknownBranch,    // a branch's guard stayed Unknown
+    CandidatesSomeUnknown, // some evaluated candidates stayed Unknown
+    CandidatesAllRefuted,  // all evaluated candidates were refuted
+};
+
 struct MatchResult {
     bool        matched  = false;
     Bindings    bindings;
     // Defaults to NoMatch so every legacy construction site stays well-formed;
     // each engine sets the honest outcome on its way out.
     MatchOutcome outcome = MatchOutcome::NoMatch;
-    std::string reason;   // honest report for LimitExceeded (and anything else)
+    MatchStop   stop     = MatchStop::None;   // stable code; see MatchStop
+    std::int64_t limit   = 0;                 // meaningful when stop == ExpansionLimit
 };
 
 [[nodiscard]] auto match(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars
+    const std::set<SymbolId>& pattern_vars
 ) -> MatchResult;
 
 // Convenience: boolean check without extracting bindings.
 [[nodiscard]] auto matches(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars
+    const std::set<SymbolId>& pattern_vars
 ) -> bool;
 
 } // namespace algebra

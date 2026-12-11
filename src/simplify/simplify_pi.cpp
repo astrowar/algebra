@@ -26,7 +26,7 @@ auto eval_linear(const Expr& t, std::optional<PiLin>& lin) -> bool {
             lin = PiLin{t.num(), NumValue{std::int64_t{0}}};
             return true;
         case E::Op::Variable:
-            if (t.name() == "pi") {
+            if (math_const_of(t.sym_id()) == MathConst::Pi) {
                 lin = PiLin{NumValue{std::int64_t{0}}, NumValue{std::int64_t{1}}};
                 return true;
             }

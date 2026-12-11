@@ -55,8 +55,8 @@ auto run_polynomial() -> void {
                     test::print_witness(&r.counterexample));
         test::check("EQ-10 witness is not a root of the difference (x^2 - x)",
                     r.counterexample
-                        && r.counterexample->at("x") != Rational{0}
-                        && r.counterexample->at("x") != Rational{1},
+                        && r.counterexample->at(intern_name("x")) != Rational{0}
+                        && r.counterexample->at(intern_name("x")) != Rational{1},
                     test::print_witness(&r.counterexample));
     }
     test::expect("distinct free variables: x+y vs x+z → NotEqual",
@@ -65,11 +65,11 @@ auto run_polynomial() -> void {
                       EqualityStatus::NotEqual, "x^2*y", "x*y^2");
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         auto r = test::run("x^2", "x", ctx);
         test::check("EQ-10 under x>0: witness respects the context (x > 0)",
                     r.status == EqualityStatus::NotEqual && r.counterexample
-                        && r.counterexample->at("x") > Rational{0},
+                        && r.counterexample->at(intern_name("x")) > Rational{0},
                     test::print_witness(&r.counterexample));
     }
 

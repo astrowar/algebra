@@ -5,11 +5,7 @@
 // polynomial.hpp.
 #include <algebra/polynomial/polynomial.hpp>
 
-#include <functional>
-#include <memory>
-#include <set>
 #include <string>
-#include <vector>
 
 namespace algebra::detail::polynomial {
 
@@ -23,7 +19,7 @@ namespace algebra::detail::polynomial {
 // unrestricted.
 [[nodiscard]] auto find_polynomial_witness(
         const CoefficientMap& pa, const CoefficientMap& pb,
-        const std::map<std::string, unsigned>& symbol_regions,
+        const std::map<SymbolId, unsigned>& symbol_regions,
         std::size_t max_degree = 512)
     -> std::optional<Valuation>;
 

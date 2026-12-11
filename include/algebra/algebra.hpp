@@ -7,6 +7,7 @@
 //
 // Layer 0: values and the tree
 #include <algebra/core/limits.hpp>
+#include <algebra/core/status.hpp>
 #include <algebra/numeric/num_value.hpp>
 #include <algebra/numeric/rational_number.hpp>
 #include <algebra/expr/expr.hpp>

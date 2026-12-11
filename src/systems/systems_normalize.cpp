@@ -45,14 +45,15 @@ auto validate_atom(const Condition& c,
                     *c.lhs);
         return std::nullopt;
     }
-    for (auto& v : c.free_variables()) {
-        if (std::find(vars.begin(), vars.end(), v) == vars.end()) {
-            if (is_math_constant(v)) {
-                make_detail("mathematical constant ('" + v + "') has no integer value",
+    for (auto v : c.free_variables()) {                 // v is a string_view now
+        const std::string name{v};
+        if (std::find(vars.begin(), vars.end(), name) == vars.end()) {
+            if (is_math_constant(name)) {
+                make_detail("mathematical constant ('" + name + "') has no integer value",
                             *c.lhs);
                 return std::nullopt;
             }
-            make_detail("free variable '" + v + "' not in the variable list", *c.lhs);
+            make_detail("free variable '" + name + "' not in the variable list", *c.lhs);
             return std::nullopt;
         }
     }
@@ -70,7 +71,7 @@ auto validate_atom(const Condition& c,
     a.cmp = c.op;
     a.lhs = c.lhs->clone();
     a.rhs = c.rhs->clone();
-    a.vars = c.free_variables();
+    for (auto v : c.free_variables()) a.vars.emplace_back(v);   // borda: view -> text
     return a;
 }
 

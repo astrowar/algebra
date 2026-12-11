@@ -14,12 +14,9 @@
 #include <algebra/systems/systems.hpp>
 
 #include <algorithm>
-#include <functional>
 #include <iterator>   // std::back_inserter (MSVC does not get it for free)
-#include <limits>
 #include <map>
 #include <optional>
-#include <set>
 #include <vector>
 
 namespace algebra {

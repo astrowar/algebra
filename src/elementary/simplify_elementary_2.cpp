@@ -1,7 +1,7 @@
 // ── Elementary simplification engine (Plano_Simplificacao_Elementar.md) ──────
 #include <algebra/elementary/simplify_elementary.hpp>
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/canonicalize/canonicalize_detail.hpp>
+#include "canonicalize/canonicalize_detail.hpp"
 #include "domain/domain_analyze.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 #include "elementary/elementary_factors.hpp"

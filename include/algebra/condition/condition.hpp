@@ -22,6 +22,7 @@
 //   condition.hpp         this file: type + factories + free_variables
 //   condition_detail.hpp  NNF, negation, evaluation, printing
 
+#include <algebra/core/key_list.hpp>
 #include <algebra/expr/expr.hpp>
 
 #include <algorithm>
@@ -30,7 +31,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace algebra {
@@ -152,29 +152,10 @@ public:
         return c;
     }
 
-    // Sorted list of distinct variable names occurring in the condition.
-    [[nodiscard]] auto free_variables() const -> std::vector<std::string> {
-        std::vector<std::string> out;
-        std::function<void(const Condition&)> walk = [&](const Condition& c) {
-            switch (c.op) {
-                case Condition::Op::True:
-                case Condition::Op::False: break;
-                case Condition::Op::Not: walk(*c.sub); break;
-                case Condition::Op::And:
-                case Condition::Op::Or:
-                    for (auto& ch : c.children) walk(*ch);
-                    break;
-                default:
-                    for (auto& v : c.lhs->free_variables())
-                        if (std::find(out.begin(), out.end(), v) == out.end()) out.push_back(v);
-                    for (auto& v : c.rhs->free_variables())
-                        if (std::find(out.begin(), out.end(), v) == out.end()) out.push_back(v);
-            }
-        };
-        walk(*this);
-        std::sort(out.begin(), out.end());
-        return out;
-    }
+    // Sorted list of distinct variable names occurring in the condition. Body in
+    // src/condition/: it returns the library's ONE key store (core/key_list.hpp),
+    // so no sort instantiation lands in every TU that includes this header.
+    [[nodiscard]] auto free_variables() const -> detail::KeyList;
 
     // Implemented in <algebra/condition_detail.hpp>.
     [[nodiscard]] auto print() const -> std::string;

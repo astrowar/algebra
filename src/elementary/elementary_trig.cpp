@@ -489,7 +489,7 @@ auto sum_to_product(UExpr& n,
     using E = Expr;
     if (n->op != E::Op::Add || !n->lhs || !n->rhs) return false;
     if (n->lhs->op != E::Op::Apply || n->rhs->op != E::Op::Apply
-        || n->lhs->name() != n->rhs->name()
+        || !name_eq(n->lhs->name(), n->rhs->name())
         || (fl::kind_of(n->lhs->name()) != fl::Kind::Sin && fl::kind_of(n->lhs->name()) != fl::Kind::Cos))
         return false;
     if (n->lhs->args().size() != 1 || n->rhs->args().size() != 1) return false;
@@ -523,7 +523,7 @@ auto sum_to_product(UExpr& n,
     } else {
         return false;
     }
-    const std::string fn = n->lhs->name();
+    const std::string fn{n->lhs->name()};
     if (log)
         log->push_back(n->print() + " -> 2*" + fn + "(" + common->base->print()
                        + ")*cos(" + cross->base->print()

@@ -5,14 +5,11 @@
 // simple Number leaves, a fast-path uses the existing numeric logic.
 // Internal: include <algebra/solve.hpp>.
 //
+#include <algebra/solve/solve_result.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/simplify/simplify.hpp>
-#include <algebra/solve/solve_detail.hpp>
 
-#include <cmath>
-#include <cstdint>
-#include <optional>
-#include <string>
+
 #include <vector>
 
 namespace algebra {

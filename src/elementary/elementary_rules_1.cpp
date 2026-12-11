@@ -48,7 +48,7 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                 return;
             }
             if (auto argq = domain::to_exact(arg)) {
-                if (n->name() == "abs") {
+                if (fl::is_call(*n, fl::Kind::Abs)) {
                     if (prove_nonnegative(**argq, ctx)) {
                         log_rule([&] { return std::string("abs(") + arg.print() + ") -> " + arg.print()
                                  + " [side: " + arg.print() + " >= 0 proved]"; });
@@ -68,11 +68,11 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                         if (lq && rq
                             && prove_positive(**lq, ctx)
                             && prove_positive(**rq, ctx)) {
-                            log_rule([&] { return n->name() + "(" + arg.lhs->print() + "*"
-                                     + arg.rhs->print() + ") -> " + n->name() + "("
+                            log_rule([&] { return std::string(n->name()) + "(" + arg.lhs->print() + "*"
+                                     + arg.rhs->print() + ") -> " + std::string(n->name()) + "(" 
                                      + arg.lhs->print() + ") "
                                      + (fl::kind_of(n->name()) == fl::Kind::Log ? std::string("+ ") : "* ")
-                                     + n->name() + "(" + arg.rhs->print()
+                                     + std::string(n->name()) + "(" + arg.rhs->print()
                                      + ") [side: " + arg.lhs->print() + " > 0, "
                                      + arg.rhs->print() + " > 0 proved]"; });
                             auto fl = E::apply(n->name(), one(arg.lhs->clone()));
@@ -91,11 +91,11 @@ auto context_rules_pass(UExpr node, const EqualityContext& ctx,
                                 ? (prove_positive(**aq, ctx) && prove_positive(**bq, ctx))
                                 : (prove_nonnegative(**aq, ctx)
                                    && prove_positive(**bq, ctx)))) {
-                            log_rule([&] { return n->name() + "(" + arg.lhs->print() + "/"
-                                     + arg.rhs->print() + ") -> " + n->name() + "("
+                            log_rule([&] { return std::string(n->name()) + "(" + arg.lhs->print() + "/"
+                                     + arg.rhs->print() + ") -> " + std::string(n->name()) + "(" 
                                      + arg.lhs->print() + ") "
                                      + (fl::kind_of(n->name()) == fl::Kind::Log ? std::string("- ") : "/ ")
-                                     + n->name() + "(" + arg.rhs->print()
+                                     + std::string(n->name()) + "(" + arg.rhs->print()
                                      + ") [side: " + arg.lhs->print()
                                      + (fl::kind_of(n->name()) == fl::Kind::Log ? std::string(" > 0, ")
                                                          : " >= 0, ")

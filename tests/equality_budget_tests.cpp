@@ -82,7 +82,7 @@ auto run_budget() -> void {
     }
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::Positive, Constraint::Negative};
+        ctx.symbols.set("x", {Constraint::Positive, Constraint::Negative});
         auto r = test::run("x+1", "x+1", ctx);
         test::check("6A contradictory context precedes structural identity (PT-20)",
                     r.status == EqualityStatus::Unknown
@@ -136,7 +136,7 @@ auto run_budget() -> void {
     }
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         // Full budget: the sign-justified rule proves the identity.
         auto full = test::run("abs(x)", "x", ctx);
         test::check("6A abs(x) vs x (x>0), full budget → Equal(ElementaryIdentity)",

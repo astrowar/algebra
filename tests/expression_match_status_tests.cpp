@@ -12,16 +12,24 @@
 
 namespace expr_tests {
 
+// Metavariable names cross the API as SYMBOL IDS since the P4 migration.
+inline auto ids(std::initializer_list<const char*> names) -> std::set<algebra::SymbolId> {
+    std::set<algebra::SymbolId> out;
+    for (const char* n : names) out.insert(algebra::intern_name(n));
+    return out;
+}
+
+
 auto run_match_status() -> void {
     using namespace algebra;
     std::cout << "\n== Matcher status honesty (MS) ==\n";
 
     // MS-01: a structural MATCH carries outcome=Matched alongside the witness.
     {
-        auto r = match(*parse("x+y"), *parse("u+v"), {"u", "v"});
+        auto r = match(*parse("x+y"), *parse("u+v"), ids({"u", "v"}));
         test::check("MS-01 structural match reports Matched + bindings",
                     r.matched && r.outcome == MatchOutcome::Matched
-                    && r.bindings.size() == 2 && r.reason.empty());
+                    && r.bindings.size() == 2 && r.stop == algebra::MatchStop::None);
     }
 
     // MS-02: a structural NEGATIVE is exhaustive — NoMatch, never LimitExceeded
@@ -30,7 +38,7 @@ auto run_match_status() -> void {
         auto r = match(*parse("x+y"), *parse("x*y"), {});
         test::check("MS-02 structural negative is decisive NoMatch",
                     !r.matched && r.outcome == MatchOutcome::NoMatch
-                    && r.reason.empty());
+                    && r.stop == algebra::MatchStop::None);
     }
 
     // Shared fixture: a product whose Expand form outgrows a tiny node budget.
@@ -42,10 +50,12 @@ auto run_match_status() -> void {
         AcMatchOptions opts;
         opts.normalize = MatchNormalize::Expand;
         opts.max_nodes = 8;
-        auto r = match_ac(*big(), *parse("u+v"), {"u", "v"}, opts);
-        test::check("MS-03 exceeded expansion budget -> LimitExceeded + reason",
+        auto r = match_ac(*big(), *parse("u+v"), ids({"u", "v"}), opts);
+        test::check("MS-03 exceeded expansion budget -> LimitExceeded + ExpansionLimit code",
                     !r.matched && r.outcome == MatchOutcome::LimitExceeded
-                    && !r.reason.empty(), r.reason);
+                    && r.stop == algebra::MatchStop::ExpansionLimit
+                    && r.limit > 0,
+                    "stop=" + std::to_string(static_cast<int>(r.stop)));
     }
 
     // MS-04: the SAME query under a sufficient budget is decisive — either a
@@ -53,7 +63,7 @@ auto run_match_status() -> void {
     {
         AcMatchOptions opts;
         opts.normalize = MatchNormalize::Expand;   // max_nodes stays generous
-        auto r = match_ac(*big(), *parse("u*v"), {"u", "v"}, opts);
+        auto r = match_ac(*big(), *parse("u*v"), ids({"u", "v"}), opts);
         test::check("MS-04 same query within budget -> decisive verdict",
                     r.outcome != MatchOutcome::LimitExceeded);
     }
@@ -64,29 +74,29 @@ auto run_match_status() -> void {
         AcMatchOptions opts;
         opts.normalize = MatchNormalize::Expand;
         opts.max_nodes = 8;
-        auto over = find_matches_ac_checked(*big(), *parse("u+v"), {"u", "v"}, opts);
+        auto over = find_matches_ac_checked(*big(), *parse("u+v"), ids({"u", "v"}), opts);
         bool ok_over = over.hits.empty()
                     && over.outcome == MatchOutcome::LimitExceeded
-                    && !over.reason.empty();
+                    && over.stop == algebra::MatchStop::ExpansionLimit;
 
         AcMatchOptions roomy;
         roomy.normalize = MatchNormalize::Expand;
         auto none = find_matches_ac_checked(*big(), *parse("sin(u)+sin(v)"),
-                                            {"u", "v"}, roomy);
+                                            ids({"u", "v"}), roomy);
         bool ok_none = none.hits.empty()
                     && none.outcome == MatchOutcome::NoMatch;
 
-        auto hit = find_matches_ac_checked(*big(), *parse("u+w"), {"u", "w"}, roomy);
+        auto hit = find_matches_ac_checked(*big(), *parse("u+w"), ids({"u", "w"}), roomy);
         // Root-position verdict rides in outcome (here the bag DOES match at
         // the root); witnesses list every position including the root.
         bool ok_hit = !hit.hits.empty() && hit.outcome == MatchOutcome::Matched;
         test::check("MS-05a checked search: exceeded budget reports LimitExceeded",
-                    ok_over, over.reason);
+                    ok_over, "stop=" + std::to_string(static_cast<int>(over.stop)));
         test::check("MS-05b checked search: exhaustive negative stays NoMatch", ok_none);
         test::check("MS-05c checked search: witnesses + root outcome", ok_hit);
 
-        auto legacy_over = find_matches_ac(*big(), *parse("u+v"), {"u", "v"}, opts);
-        auto legacy_ok   = find_matches_ac(*big(), *parse("u*w"), {"u", "w"}, roomy);
+        auto legacy_over = find_matches_ac(*big(), *parse("u+v"), ids({"u", "v"}), opts);
+        auto legacy_ok   = find_matches_ac(*big(), *parse("u*w"), ids({"u", "w"}), roomy);
         test::check("MS-06 legacy entry unchanged (compat): empty on limit, hits otherwise",
                     legacy_over.empty() && !legacy_ok.empty());
     }

@@ -146,7 +146,7 @@ auto try_reduction(const E& e, std::string_view var) -> TermOutcome {
     }
 
     // 4. log(x)^n for n >= 3
-    if (e.op == E::Op::Pow && e.lhs && e.rhs && e.lhs->op == E::Op::Apply && e.lhs->name() == "log"
+    if (e.op == E::Op::Pow && e.lhs && e.rhs && e.lhs->op == E::Op::Apply && name_eq(e.lhs->name(), "log")
         && e.lhs->args().size() == 1 && e.lhs->args()[0]->is_var(var)) {
         if (auto p = is_int_number(*e.rhs)) {
             if (*p >= 3 && *p <= 10) {

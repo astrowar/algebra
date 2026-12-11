@@ -18,12 +18,11 @@
 // The checker's own extraction uses the QUERY's limits: a certificate is
 // verified under the same resource contract that produced it.
 
+#include <algebra/equality/equality_types.hpp>
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/equality/equality_detail.hpp>
+
 #include <algebra/matching/matching.hpp>
 
-#include <algorithm>
-#include <string>
 
 namespace algebra {
 // Re-derive the certificate's evidence from the original query and check

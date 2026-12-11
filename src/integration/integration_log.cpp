@@ -46,14 +46,14 @@ auto try_poly_log(const E& f, std::string_view var) -> TermOutcome {
     const E* p_node = nullptr;
     const E* log_node = nullptr;
 
-    if (f.op == E::Op::Apply && f.name() == "log" && f.args().size() == 1) {
+    if (f.op == E::Op::Apply && name_eq(f.name(), "log") && f.args().size() == 1) {
         p_node = nullptr; // implies P = 1
         log_node = &f;
     } else if (f.op == E::Op::Mul && f.lhs && f.rhs) {
-        if (f.rhs->op == E::Op::Apply && f.rhs->name() == "log" && f.rhs->args().size() == 1) {
+        if (f.rhs->op == E::Op::Apply && name_eq(f.rhs->name(), "log") && f.rhs->args().size() == 1) {
             p_node = f.lhs.get();
             log_node = f.rhs.get();
-        } else if (f.lhs->op == E::Op::Apply && f.lhs->name() == "log" && f.lhs->args().size() == 1) {
+        } else if (f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "log") && f.lhs->args().size() == 1) {
             p_node = f.rhs.get();
             log_node = f.lhs.get();
         }

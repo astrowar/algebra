@@ -436,6 +436,80 @@ auto run_defensive() -> void {
                         || hi.method == SolveMethod::NotPolynomial,
                     std::string(algebra::to_string(hi.method)));
     }
+
+    // ── DEF-10: structured error contract (TODO_PRIORITARIO.md P4/P5) ────────
+    // The core reports refusals as stable enum codes, never as text; Result<T>
+    // carries a value-or-reason without exceptions and supports move-only
+    // payloads (Expr). Each module's reason enums map down to ErrorCode total.
+    {
+        using algebra::ErrorCode;
+        using algebra::Result;
+
+        // Value-less refusal and success carry the right codes.
+        auto bad = Result<UExpr>::failure(ErrorCode::ResourceLimit);
+        test::check("DEF-10 failure() reports its code and holds no value",
+                    !bad.has_value() && bad.code() == ErrorCode::ResourceLimit
+                        && !algebra::ok(bad.code()));
+
+        // Move-only payload: Expr lives in the Result and moves out intact;
+        // an empty Result hands nothing over.
+        auto good = Result<UExpr>::emplace_success(parse("x + 1"));
+        test::check("DEF-10 success() engages the value",
+                    good.has_value() && good.ok()
+                        && algebra::structurally_equal(**good, *parse("x + 1")),
+                    "code=" + std::to_string(static_cast<int>(good.code())));
+        Result<UExpr> moved_out = std::move(good);
+        UExpr carried = std::move(moved_out.value());
+        test::check("DEF-10 move transfers engagement without touching the tree",
+                    !moved_out.has_value() && carried != nullptr
+                        && carried->print() == "x + 1",
+                    carried ? carried->print() : std::string("null"));
+
+        // Total mappings: every existing reason code lands on an interchange code.
+        test::check("DEF-10 UnknownReason maps onto ErrorCode",
+                    algebra::to_error_code(UnknownReason::ResourceLimit)
+                            == ErrorCode::ResourceLimit
+                        && algebra::to_error_code(UnknownReason::None) == ErrorCode::Ok
+                        && algebra::to_error_code(UnknownReason::EmptyDomain)
+                                == ErrorCode::EmptyDomain);
+        test::check("DEF-10 SystemReason maps onto ErrorCode",
+                    algebra::to_error_code(SystemReason::UnboundedVariable)
+                            == ErrorCode::Unbounded
+                        && algebra::to_error_code(SystemReason::ResourceLimit)
+                                == ErrorCode::ResourceLimit
+                        && algebra::to_error_code(SystemReason::None) == ErrorCode::Ok);
+
+        // DEF-11: opaque symbol identities (symbol_store.hpp). Leaves carry a
+        // 32-bit id into the registry — no names, no pointers, no dangling;
+        // identity compares are integer compares. Over-long names are refused,
+        // never truncated; decode round-trips through the registry.
+        {
+            const auto xa = parse("x");
+            const auto xb = parse("x");
+            const auto ya = parse("y");
+            test::check("DEF-11 SameVar is id equality, not name decoding",
+                    SameVar(*xa, *xb) && !SameVar(*xa, *ya)
+                        && xa->as_var() == xb->as_var() && xa->as_var() != ya->as_var());
+
+            // Interning dedups by content and decodes back to the same text.
+            const algebra::SymbolId id = algebra::intern_name("zz_round_trip");
+            test::check("DEF-11 intern/decode round trip",
+                    id != algebra::kNoSymbol
+                        && algebra::name_of(id) == "zz_round_trip"
+                        && algebra::intern_name("zz_round_trip") == id);
+
+            // Refusal, not truncation: an over-long identifier fails at parse…
+            std::string err;
+            const auto long_name = std::string(40, 'q');
+            const auto bad_parse = parse(long_name, {}, 2000, &err);
+            test::check("DEF-11 parser refuses identifiers past kMaxSymbolLen",
+                    bad_parse == nullptr && !err.empty(), err);
+            // …and the factories refuse too (null UExpr, never a mangled name).
+            test::check("DEF-11 variable() refuses over-long names as null",
+                    Expr::variable(long_name) == nullptr
+                        && make_var(long_name).valid() == false);
+        }
+    }
 }
 
 }  // namespace expr_tests

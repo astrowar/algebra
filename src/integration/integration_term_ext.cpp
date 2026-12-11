@@ -162,11 +162,11 @@ auto integrate_term_ext(const E& e, std::string_view var)
                 return make_outcome(std::move(prim), IntegrationCoverage::ConditionalRegion,
                                     {std::string(var) + " != 0"});
             } else if (e.op == E::Op::Apply) {
-                if (e.name() == "exp")
+                if (name_eq(e.name(), "exp"))
                     return make_outcome(div2(apply1("exp", UExpr(base->clone())), number_rat(a)));
-                if (e.name() == "sin")
+                if (name_eq(e.name(), "sin"))
                     return make_outcome(div2(apply1("cos", UExpr(base->clone())), number_rat(-a)));
-                if (e.name() == "cos")
+                if (name_eq(e.name(), "cos"))
                     return make_outcome(div2(apply1("sin", UExpr(base->clone())), number_rat(a)));
             }
         }

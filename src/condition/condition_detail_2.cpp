@@ -6,6 +6,9 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/condition/condition.hpp>
+#include <algebra/core/key_list.hpp>
+#include <functional>
+#include <algebra/core/text_sink.hpp>
 #include "condition/condition_detail.hpp"
 
 #include <map>
@@ -64,6 +67,7 @@ void print_into_impl(text::Sink& os, const Condition& c,
     }
     if (parens) os.put(')');
 }
+
 }  // namespace algebra::detail::condition
 
 namespace algebra {
@@ -73,4 +77,29 @@ auto Condition::print() const -> std::string {
     detail::condition::print_into_impl(os, *this, 0);
     return os.str();
 }
+
+// Free variables of a condition: gathered through the library's single key store
+// (core/key_list.hpp) — one sort body for the whole tree, not one per includer.
+auto Condition::free_variables() const -> detail::KeyList {
+    detail::KeyList out;
+    std::function<void(const Condition&)> walk = [&](const Condition& c) {
+        switch (c.op) {
+            case Condition::Op::True:
+            case Condition::Op::False: break;
+            case Condition::Op::Not: walk(*c.sub); break;
+            case Condition::Op::And:
+            case Condition::Op::Or:
+                for (auto& ch : c.children) walk(*ch);
+                break;
+            default:
+                for (auto v : c.lhs->free_variables()) out.add(v);
+                for (auto v : c.rhs->free_variables()) out.add(v);
+        }
+    };
+    walk(*this);
+    out.sort_asc();
+    out.dedup_sorted();
+    return out;
+}
+
 }  // namespace algebra

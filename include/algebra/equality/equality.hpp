@@ -89,7 +89,7 @@
 
 // §4 (context helpers, tiers) and §4d (elementary tier) are pulled in after
 // the §1–§3 types above; §5 (the entry point) last.
-#include <algebra/equality/equality_detail.hpp>
+
 #include <algebra/elementary/elementary.hpp>
 #include <algebra/equality/equality_check.hpp>
 

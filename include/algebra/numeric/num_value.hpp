@@ -29,7 +29,6 @@
 // the frontend prints through Expr::print). Bare-target rule: see
 // TODO_TAMANHO_ESP32.md and check_ownership.sh §5.
 #include <optional>
-#include <utility>
 
 // Exhaustive-switch terminator: says to the optimizer "every enumerator has a
 // case", so NO fallback bytes are emitted and -Wreturn-type stays satisfied.

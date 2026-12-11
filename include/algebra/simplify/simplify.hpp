@@ -21,10 +21,9 @@
 //            single-argument elementary rules (zero/±1/pi-multiple values,
 //            log/exp inverses, odd/even symmetry, abs rules)
 
-#include <algebra/canonicalize/canonicalize_detail.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/rewrite/rewrite_common.hpp>
-#include <algebra/simplify/simplify_detail.hpp>
+
 
 namespace algebra {
 

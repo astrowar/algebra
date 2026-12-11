@@ -5,7 +5,7 @@
 #include <algebra/manipulation/expand.hpp>
 #include "expr/expr_shape.hpp"
 #include <algebra/polynomial/polynomial.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 
 #include <algebra/core/limits.hpp>
 #include <algebra/simplify/simplify_low.hpp>

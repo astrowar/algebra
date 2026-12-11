@@ -71,7 +71,7 @@ auto reduce_dad_sub(UExpr& n) -> bool {
     auto match_sq = [](const E& f, std::string_view name, const E** out) -> bool {
         const E* base = nullptr;
         if (!is_sq(f, &base)) return false;
-        if (base->op != E::Op::Apply || base->name() != name || base->args().size() != 1)
+        if (base->op != E::Op::Apply || !name_eq(base->name(), name) || base->args().size() != 1)
             return false;
         *out = base->args()[0].get();
         return true;

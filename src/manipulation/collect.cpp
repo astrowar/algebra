@@ -41,7 +41,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
     switch (node.op) {
         case E::Op::Variable:
             // Either it's our var (consumed) or a different var (kept).
-            return (node.name() == var)
+            return (name_eq(node.name(), var))
                 ? nullptr  // caller handles: this factor was consumed
                 : node.clone();
         case E::Op::Neg: {
@@ -71,7 +71,7 @@ auto strip_var(const Expr& node, int d, std::string_view var)
             return acc;   // local: returning it by value keeps elision
         }
         case E::Op::Pow:
-            if (node.lhs->op == E::Op::Variable && node.lhs->name() == var)
+            if (node.lhs->op == E::Op::Variable && name_eq(node.lhs->name(), var))
                 return nullptr;  // fully consumed
             return node.clone();
         default:

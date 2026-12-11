@@ -12,7 +12,7 @@ using E = Expr;
 
 namespace {
 auto match_fn(const E& t, std::string_view fn, std::string_view var, Rational& a, Rational& b) -> bool {
-    if (t.op != E::Op::Apply || t.name() != fn || t.args().size() != 1) return false;
+    if (t.op != E::Op::Apply || !name_eq(t.name(), fn) || t.args().size() != 1) return false;
     return as_affine(*t.args()[0], var, a, b);
 }
 } // namespace

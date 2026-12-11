@@ -6,12 +6,7 @@
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/rational/rational_form.hpp>
 
-#include <cstddef>
-#include <cstdint>
-#include <map>
-#include <optional>
-#include <string>
-
+ 
 namespace algebra::detail::rational {
 // Convert a supported arithmetic expression into an exact (numerator,
 // denominator) pair (§4.1). Returns false when the expression is outside

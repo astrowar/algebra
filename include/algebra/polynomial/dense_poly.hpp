@@ -1,7 +1,6 @@
 #pragma once
 #include <algebra/expr/expr.hpp>
 
-#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -124,7 +123,7 @@ public:
             return std::nullopt;
         }
         if (e.op == Expr::Op::Variable) {
-            if (e.name() == target_var) {
+            if (name_eq(e.name(), target_var)) {
                 return DensePoly(target_var, std::vector<Rational>{Rational{0}, Rational{1}});
             }
             if (target_var.empty()) {
@@ -157,7 +156,7 @@ public:
             return std::nullopt;
         }
         if (e.op == Expr::Op::Pow && e.lhs && e.rhs) {
-            if (e.lhs->op == Expr::Op::Variable && (e.lhs->name() == target_var || target_var.empty())
+            if (e.lhs->op == Expr::Op::Variable && (name_eq(e.lhs->name(), target_var) || target_var.empty())
                 && e.rhs->op == Expr::Op::Number) {
                 auto p = e.rhs->num().as_int();
                 if (p && *p >= 0 && *p <= 1000) {

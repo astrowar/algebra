@@ -21,10 +21,9 @@
 // coefficients, guarded arithmetic) and a step that would overflow or leave
 // the polynomial grammar degrades to the honest answer 1.
 
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include <algebra/polynomial/polynomial_types.hpp>
 
 #include <string_view>
-#include <vector>
 
 namespace algebra::detail::poly_ops {
 

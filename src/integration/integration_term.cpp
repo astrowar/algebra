@@ -106,7 +106,7 @@ auto integrate_term(const E& e, std::string_view var) -> TermOutcome {
         return o;
     }
 
-    if (e.op == E::Op::Apply && e.name() == "log"
+    if (e.op == E::Op::Apply && name_eq(e.name(), "log")
         && e.args().size() == 1 && e.args()[0]->is_var(var)) {
         o.primitive = sub2(
             mul2(e.args()[0]->clone(),

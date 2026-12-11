@@ -13,6 +13,14 @@
 
 namespace expr_tests {
 
+// Metavariable names cross the API as SYMBOL IDS since the P4 migration.
+inline auto ids(std::initializer_list<const char*> names) -> std::set<algebra::SymbolId> {
+    std::set<algebra::SymbolId> out;
+    for (const char* n : names) out.insert(algebra::intern_name(n));
+    return out;
+}
+
+
 auto run_match_ac() -> void {
     using namespace algebra;
 
@@ -67,12 +75,12 @@ auto run_match_ac() -> void {
         AcMatchOptions o;
         o.normalize = MatchNormalize::Expand;
         auto hits = find_matches_ac(*parse("x*(1+y)"), *parse("a*b"),
-                                    {"a", "b"}, o);
+                                    ids({"a", "b"}), o);
         bool ok = false;
         for (auto& h : hits)
-            if (h.bindings.count("a") && h.bindings.count("b")
-                && structurally_equal(*h.bindings.at("a"), *Expr::variable("x"))
-                && structurally_equal(*h.bindings.at("b"), *Expr::variable("y")))
+            if (h.bindings.count(algebra::intern_name("a")) && h.bindings.count(algebra::intern_name("b"))
+                && structurally_equal(*h.bindings.at(algebra::intern_name("a")), *Expr::variable("x"))
+                && structurally_equal(*h.bindings.at(algebra::intern_name("b")), *Expr::variable("y")))
                 ok = true;
         test::check_structure("AS-01 expand", ok,
                               "x*(1+y) carries an a=x, b=y hit");
@@ -80,11 +88,11 @@ auto run_match_ac() -> void {
     // AS-02: same pattern without normalization — grouping absorbs (1+y).
     {
         auto hits = find_matches_ac(*parse("x*(1+y)"), *parse("a*b"),
-                                    {"a", "b"});
+                                    ids({"a", "b"}));
         bool ok = false;
         for (auto& h : hits)
-            if (h.bindings.count("a")
-                && structurally_equal(*h.bindings.at("a"), *Expr::variable("x")))
+            if (h.bindings.count(algebra::intern_name("a"))
+                && structurally_equal(*h.bindings.at(algebra::intern_name("a")), *Expr::variable("x")))
                 ok = true;
         test::check_structure("AS-02 raw", ok,
                               "x*(1+y) ~ a*b with grouped b=(1+y)");
@@ -93,11 +101,11 @@ auto run_match_ac() -> void {
     // term inside a sum.
     {
         auto hits = find_matches_ac(*parse("3 + x*cos(x^2)"),
-                                    *parse("a*cos(b)"), {"a", "b"});
+                                    *parse("a*cos(b)"), ids({"a", "b"}));
         bool ok = false;
         for (auto& h : hits)
-            if (h.bindings.count("a")
-                && structurally_equal(*h.bindings.at("a"), *Expr::variable("x")))
+            if (h.bindings.count(algebra::intern_name("a"))
+                && structurally_equal(*h.bindings.at(algebra::intern_name("a")), *Expr::variable("x")))
                 ok = true;
         test::check_structure("AS-03 subtree", ok,
                               "3 + x*cos(x^2) has an a=x, b=x^2 hit");
@@ -105,7 +113,7 @@ auto run_match_ac() -> void {
     // AS-04: plain product subtree inside a sum (no normalization needed).
     {
         auto hits = find_matches_ac(*parse("x*y + 5"), *parse("a*b"),
-                                    {"a", "b"});
+                                    ids({"a", "b"}));
         test::check_structure("AS-04 subtree", !hits.empty(),
                               "x*y + 5 carries an a*b hit");
     }
@@ -116,7 +124,7 @@ auto run_match_ac() -> void {
         o.normalize = MatchNormalize::Expand;
         o.max_nodes = 8;
         auto hits = find_matches_ac(*parse("x*(1+y)*(1+z)"),
-                                    *parse("a*b"), {"a", "b"}, o);
+                                    *parse("a*b"), ids({"a", "b"}), o);
         test::check_structure("AS-05 budget", hits.empty(),
                               "expansion over budget → no hits");
     }
@@ -127,7 +135,7 @@ auto run_match_ac() -> void {
         o.normalize = MatchNormalize::Expand;
         auto pat = parse("a*b");
         auto hits = find_matches_ac(*parse("x*(1+y)"), *pat,
-                                    {"a", "b"}, o);
+                                    ids({"a", "b"}), o);
         bool ok = !hits.empty();
         for (auto& h : hits)
             // Unconditional witness: every hit re-instantiates its pattern

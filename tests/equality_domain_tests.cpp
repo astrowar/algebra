@@ -1,6 +1,7 @@
 // Equality tests — Domain analysis section (Phase 2): original-domain
 // guards, verified domain witnesses, context implications, and the
 // guard_implied_by_context helper.
+#include "equality/equality_detail.hpp"
 #include "equality_framework.hpp"
 
 #include <iostream>
@@ -19,7 +20,7 @@ auto run_domain() -> void {
                     r.status == EqualityStatus::NotEqual && r.method == ProofMethod::DomainWitness,
                     test::print_witness(&r.counterexample));
         test::check("CT-09 witness is x = 1",
-                    r.counterexample && r.counterexample->at("x") == Rational{1},
+                    r.counterexample && r.counterexample->at(intern_name("x")) == Rational{1},
                     test::print_witness(&r.counterexample));
         test::check("CT-09 notes which side is undefined",
                     !r.domain_note.empty() && r.domain_note.find("left undefined") != std::string::npos,
@@ -31,7 +32,7 @@ auto run_domain() -> void {
         auto r = test::run("x/x", "1");
         test::check("CT-12 x/x vs 1 → NotEqual, witness x = 0",
                     r.status == EqualityStatus::NotEqual && r.counterexample
-                        && r.counterexample->at("x") == Rational{0},
+                        && r.counterexample->at(intern_name("x")) == Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
@@ -55,8 +56,8 @@ auto run_domain() -> void {
         // Any all-negative witness disproves it; assert the property, not the
         // specific grid point the search happens to find first.
         test::check("CT-19 witness has x < 0 and y < 0",
-                    r.counterexample && r.counterexample->at("x") < Rational{0}
-                        && r.counterexample->at("y") < Rational{0},
+                    r.counterexample && r.counterexample->at(intern_name("x")) < Rational{0}
+                        && r.counterexample->at(intern_name("y")) < Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
@@ -82,7 +83,7 @@ auto run_domain() -> void {
                     r.status == EqualityStatus::NotEqual && r.method == ProofMethod::Rational,
                     test::print_witness(&r.counterexample));
         test::check("CT-11 witness respects the assumption (x != 1)",
-                    r.counterexample && r.counterexample->at("x") != Rational{1},
+                    r.counterexample && r.counterexample->at(intern_name("x")) != Rational{1},
                     test::print_witness(&r.counterexample));
     }
 
@@ -90,7 +91,7 @@ auto run_domain() -> void {
     // identity (RF-03 — the guard is implied by the context constraint).
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::NonZero};
+        ctx.symbols.set("x", {Constraint::NonZero});
         test::expect_method("CT-13 x/x vs 1, x!=0 in context → Equal (RF-03)",
                                  ProofMethod::Rational, "x/x", "1", ctx);
         // x=0 is excluded from the universe: no domain witness, no NotEqual.
@@ -119,8 +120,8 @@ auto run_domain() -> void {
         auto r = test::run("1/x", "1/y");
         test::check("1/x vs 1/y → NotEqual, witness x=0 with y != 0",
                     r.status == EqualityStatus::NotEqual && r.counterexample
-                        && r.counterexample->at("x") == Rational{0}
-                        && r.counterexample->at("y") != Rational{0},
+                        && r.counterexample->at(intern_name("x")) == Rational{0}
+                        && r.counterexample->at(intern_name("y")) != Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
@@ -148,20 +149,20 @@ auto run_domain() -> void {
     // finds the next admissible point: x=0 is excluded, x=1 certifies it.
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         auto r = test::run("1/x", "x+1", ctx);
         test::check("1/x vs x+1, x>0 → NotEqual (Rational value witness in the universe)",
                     r.status == EqualityStatus::NotEqual && r.method == ProofMethod::Rational,
                     test::print_witness(&r.counterexample));
         test::check("witness respects the context (x > 0)",
-                    r.counterexample && r.counterexample->at("x") > Rational{0},
+                    r.counterexample && r.counterexample->at(intern_name("x")) > Rational{0},
                     test::print_witness(&r.counterexample));
     }
 
     // guard_implied_by_context unit checks.
     {
         EqualityContext ctx{};
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         DomainGuard nz_x{GuardKind::NonZero, parse("x")};
         DomainGuard nn_x{GuardKind::NonNegative, parse("x")};
         DomainGuard p_x{GuardKind::Positive, parse("x")};
@@ -172,7 +173,7 @@ auto run_domain() -> void {
         test::check("implied: NonNegative(x) by Positive(x)", algebra::detail::equality::guard_implied_by_context(nn_x, ctx));
 
         EqualityContext ctx_nn{};
-        ctx_nn.symbols["x"] = {Constraint::NonNegative};
+        ctx_nn.symbols.set("x", {Constraint::NonNegative});
         test::check("not implied: Positive(x) by NonNegative(x)", !algebra::detail::equality::guard_implied_by_context(p_x, ctx_nn));
         test::check("not implied: NonZero(y) by Positive(x)", !algebra::detail::equality::guard_implied_by_context(nz_y, ctx));
 
@@ -251,7 +252,7 @@ auto run_domain_contract() -> void {
         test::check("DC-4a cancellation, SameDomain -> NotEqual (witness x=1)",
                     same.status == EqualityStatus::NotEqual
                         && same.counterexample
-                        && same.counterexample->at("x") == Rational{1},
+                        && same.counterexample->at(intern_name("x")) == Rational{1},
                     test::print_witness(&same.counterexample));
         EqualityOptions common{.domain_policy = DomainPolicy::CommonDomain};
         auto common_r = test::run("(x^2-1)/(x-1)", "x+1", {}, common);

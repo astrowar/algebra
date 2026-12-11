@@ -5,12 +5,7 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/simplify/simplify_flatten.hpp>
 
-#include <algorithm>
-#include <map>
-#include <memory>
 #include <optional>
-#include <string>
-#include <vector>
 
 namespace algebra {
 namespace detail {

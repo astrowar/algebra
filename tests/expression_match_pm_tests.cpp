@@ -27,7 +27,9 @@ auto pm(const char* id, const char* subject, const char* pattern,
     auto e = parse(subject);
     auto p = parse(pattern);
     if (!e || !p) { test::fail(id, "parse failure"); return; }
-    auto r = match_ac(*e, *p, std::move(vars));
+    std::set<SymbolId> var_ids;
+    for (const auto& v : vars) var_ids.insert(intern_name(v));
+    auto r = match_ac(*e, *p, std::move(var_ids));
     // Witness discipline (A-suite contract): a positive hit must re-instantiate
     // to an AC-equivalent copy — checked here for every row, not just sampled.
     bool ok = r.matched == expect;

@@ -174,7 +174,7 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         auto r = simplify_elementary(parse("tan(x)*cos(x)"), ctx, opts);
         bool ok = eq(*r.expression, *parse("tan(x)*cos(x)"));
         test::check("SD-03 tan(x)*cos(x) under x>0 stays", ok);
@@ -201,7 +201,7 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::NonZero};
+        ctx.symbols.set("x", {Constraint::NonZero});
         auto r = simplify_elementary(parse("x/x"), ctx, opts);
         bool ok = eq(*r.expression, *parse("1"));
         test::check("SD-06 x/x PreserveDomain x!=0", ok);
@@ -244,8 +244,8 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive};
-        ctx.symbols["y"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
+        ctx.symbols.set("y", {Constraint::Positive});
         auto r = simplify_elementary(parse("log(x/y)"), ctx, opts);
         bool ok = eq(*r.expression, *parse("log(x)-log(y)"));
         test::check("SD-11 log(x/y) under x>0 && y>0", ok);
@@ -256,8 +256,8 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Negative};
-        ctx.symbols["y"] = {Constraint::Negative};
+        ctx.symbols.set("x", {Constraint::Negative});
+        ctx.symbols.set("y", {Constraint::Negative});
         auto r = simplify_elementary(parse("log(x/y)"), ctx, opts);
         bool ok = eq(*r.expression, *parse("log(x/y)"));
         test::check("SD-12 log(x/y) under x<0 && y<0", ok);
@@ -268,8 +268,8 @@ auto run_elementary() -> void {
         SimplifyOptions opts;
         opts.domain_mode = SimplifyDomainMode::PreserveDomain;
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::NonNegative};
-        ctx.symbols["y"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::NonNegative});
+        ctx.symbols.set("y", {Constraint::Positive});
         auto r = simplify_elementary(parse("sqrt(x/y)"), ctx, opts);
         bool ok = eq(*r.expression, *parse("sqrt(x)/sqrt(y)"));
         test::check("SD-13 sqrt(x/y) under x>=0 && y>0", ok);
@@ -294,7 +294,7 @@ auto run_elementary() -> void {
     // SD-16: Contradictory context rejects
     {
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive, Constraint::Negative};
+        ctx.symbols.set("x", {Constraint::Positive, Constraint::Negative});
         auto r = simplify_elementary(parse("tan(x)*cos(x)"), ctx);
         bool ok = (r.stop == SimplifyStop::UnsupportedSemantics);
         test::check("SD-16 contradictory context rejected", ok);

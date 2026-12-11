@@ -44,7 +44,7 @@ auto run_adversarial_bg() -> void {
     // BG-03: the elementary tier's own budget.
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         EqualityOptions o;
         o.limits.max_rewrite_steps = 0;
         Query q("abs(x)", "x", pos, o);
@@ -58,7 +58,7 @@ auto run_adversarial_bg() -> void {
     // BG-04: budgets are inclusive — usage == limit still decides.
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         {
             Query q("abs(x)", "x", pos);
             const auto steps = q.r.usage.rewrite_steps;

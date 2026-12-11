@@ -2,7 +2,7 @@
 // Split de polynomial_gcd.cpp (PLANO_DIVISAO_ARQUIVOS.md lote 1b): movimento
 // puro; tipos e helpers compartilhados vivem em gcd_detail.hpp (interno).
 #include <algebra/polynomial/polynomial_gcd.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/core/limits.hpp>
 #include <algebra/numeric/int128.hpp>

@@ -10,11 +10,7 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/manipulation/expand.hpp>
 
-#include <algorithm>
-#include <map>
-#include <memory>
 #include <string_view>
-#include <vector>
 
 namespace algebra {
 

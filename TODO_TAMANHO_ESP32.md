@@ -95,6 +95,14 @@ resta não move o ponteiro do tamanho.
 4. **Portabilidade já resolvida**: `__int128` tem fallback
    (`#if defined(__SIZEOF_INT128__)` em `num_value.hpp:113`) — Xtensa/RISC-V
    não têm `__int128` e o build não quebra.
+5. **Registry de símbolos: 1,05 Mi de `.data` por executável** — medido 2026-12-11 com
+   bloaty/nm/objdump (`SIZE_PROFILER_BLOATY.md` §2): um único símbolo, `symbol_registry()::reg`,
+   é 35% do arquivo de todo binário que linka a lib e é **100% zeros** na imagem. Novo knob
+   `ALGEBRA_SYMBOL_CAPACITY` + opção `-DALGEBRA_TINY_REGISTRY=ON` (64 símbolos / 128 slots /
+   arena 4×1 KiB) leva `.data` de 1 075,78 KB para **7,59 KB** e o demo de 3 102 862 B para
+   **2 008 718 B (−35,3%)**, sem tocar no `.text` e mantendo a suite verde (93/94). Falta
+   decidir o teto para o alvo real (64 pode ser apertado; medir `reg.count` máximo do workload)
+   e confirmar no ELF esp-idf se lá o registro já cai em `.bss` por conta própria.
 
 ## 4. Não-fazer (registrado para não reabrir)
 
@@ -125,7 +133,7 @@ manipulation 141K, elementary 134K, simplify 123K, solve 93K, polynomial 87K,
 equality 84K, rules 65K, systems 61K, eliminate 55K, expr 52K. Não há dominador
 único — o corte estrutural passa por OPÇÕES de módulo, não por um alvo só.
 
-### Bloqueador de proxy no host (registrado)
+### Bloqueador de proxy no host (registrado; causa corrigida em 2026-12-11)
 
 O link de QUALQUER executável contra a lib EMBEDDED em MinGW/GCC 16 falha com
 `undefined reference` ao move-ctor de `std::basic_string` sob `-fno-exceptions`
@@ -133,6 +141,16 @@ O link de QUALQUER executável contra a lib EMBEDDED em MinGW/GCC 16 falha com
 libstdc++ com os flags do alvo, então NÃO afeta o alvo real — só a proxies de
 host). Consequência: números de executável embarcado exigem toolchain esp-idf;
 aqui valem os totais de arquivo/arquivo.
+
+**Correção da atribuição (medição por flag, GCC 16.2/MinGW):** o gatilho é o **`-Os`**, não
+`-fno-exceptions`. Em `src/derivative/derivative_detail.cpp`, `-O0/-O1/-O2/-O3` (com ou sem
+exceções) NÃO referenciam `_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC4EOS4_`; só
+`-Os` referencia. E o símbolo não existe em nenhum runtime instalado (`nm --defined-only` sobre
+`libstdc++.a`, `.dll.a`, `exp.a`, `libsupc++.a` → 0), reproduzindo fora desta árvore em 6 linhas:
+é codegen do toolchain, não da lib. Detalhe que muda a decisão: `-O2` **não** conserva o
+ tamanho — `.text` do archive fica 2 689 KB (-O2 + flags embedded) vs **863 KB** com `-Os`
+(-68%); logo o caminho é contornar o bug do link por plataforma e manter `-Os`. Tabela completa,
+repro e bisseção em `SIZE_PROFILER_BLOATY.md` §3.
 
 ### Alavancas estruturais medidas (decisão do dono — não agendadas)
 

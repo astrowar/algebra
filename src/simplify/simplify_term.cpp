@@ -3,10 +3,11 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/simplify/simplify_term.hpp>
+#include <algebra/core/key_list.hpp>   // um corpo de sort para a biblioteca inteira
 #include "expr/expr_shape.hpp"
 #include <algebra/expr/expr_eval.hpp>
 
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -127,7 +128,7 @@ namespace {
 // Neg is decided: once into `coeff`, the other two projections can't re-see it.
 // `key_parts` is optional on purpose: a caller that only wants coefficient and
 // structure passes nullptr and NO string is built or concatenated here.
-void fold(const Expr& t, TermSplit& acc, std::vector<std::string>* key_parts) {
+void fold(const Expr& t, TermSplit& acc, detail::KeyList* key_parts) {
     using E = Expr;
     switch (t.op) {
         case E::Op::Number:
@@ -142,26 +143,26 @@ void fold(const Expr& t, TermSplit& acc, std::vector<std::string>* key_parts) {
             fold(*t.rhs, acc, key_parts);
             break;
         case E::Op::Variable:
-            if (key_parts) key_parts->push_back(t.name() + ":1");
+            if (key_parts) key_parts->add(std::string(t.name()) + ":1");
             acc.rest.push_back(&t);
             break;
         case E::Op::Pow:
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
                 if (key_parts)
-                    key_parts->push_back(
-                        t.lhs->name() + ":" + detail::expr::num_key(t.rhs->num()));
+                    key_parts->add(
+                        std::string(t.lhs->name()) + ":" + detail::expr::num_key(t.rhs->num()));
                 acc.rest.push_back(&t);
                 break;
             }
-            if (key_parts) key_parts->push_back("s:" + skey(t));
+            if (key_parts) key_parts->add("s:" + skey(t));
             acc.rest.push_back(&t);
             break;
         case E::Op::Apply:
-            if (key_parts) key_parts->push_back("func:" + skey(t));
+            if (key_parts) key_parts->add("func:" + skey(t));
             acc.rest.push_back(&t);
             break;
         default:
-            if (key_parts) key_parts->push_back("s:" + skey(t));
+            if (key_parts) key_parts->add("s:" + skey(t));
             acc.rest.push_back(&t);
             break;
     }
@@ -170,13 +171,13 @@ void fold(const Expr& t, TermSplit& acc, std::vector<std::string>* key_parts) {
 
 auto split_term(const Expr& t) -> TermSplit {
     TermSplit acc;
-    std::vector<std::string> key_parts;
+    detail::KeyList key_parts;
     fold(t, acc, &key_parts);
-    std::sort(key_parts.begin(), key_parts.end());
+    key_parts.sort_asc();
     std::string key;
     for (std::size_t i = 0; i < key_parts.size(); ++i) {
         if (i) key += '|';
-        key += key_parts[i];
+        key += std::string(key_parts.at(i));
     }
     acc.key = std::move(key);
     return acc;

@@ -14,7 +14,7 @@
 #include <algebra/expr/expr_eval.hpp>
 
 #include "numeric/numeric_detail.hpp"
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial_ops.hpp>
 
 #include <algorithm>

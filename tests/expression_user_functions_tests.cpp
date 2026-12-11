@@ -22,7 +22,7 @@ auto run_user_functions() -> void {
     // algebra — the derivative module sees a polynomial, no special knowledge.
     {
         auto def = define_function("f", "x", parse("2*x + 3"));
-        bool ok = def && def->expand.name.find("def:f") != std::string::npos;
+        bool ok = def && std::string_view(def->expand.name).find("def:f") != std::string::npos;
         if (ok) {
             auto r = replace_all(parse("f(x)^2 + f(x)"), def->expand);
             ok = r.expression->print().find("f") == std::string::npos;   // no f left

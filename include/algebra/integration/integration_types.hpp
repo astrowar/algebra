@@ -21,7 +21,6 @@
 #include <algebra/expr/expr.hpp>
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace algebra {

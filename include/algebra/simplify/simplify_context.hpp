@@ -24,9 +24,6 @@
 #include <algebra/elementary/elementary_rules.hpp>
 #include <algebra/parser/parser.hpp>
 
-#include <functional>
-#include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 

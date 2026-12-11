@@ -40,7 +40,7 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
             if (!c || *c == Rational{0}) continue;
             auto gc = UExpr(g->clone());
 
-            if (h_side.op == E::Op::Apply && h_side.name() == "exp"
+            if (h_side.op == E::Op::Apply && name_eq(h_side.name(), "exp")
                 && h_side.args().size() == 1
                 && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
@@ -50,7 +50,7 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name() == "sin"
+            if (h_side.op == E::Op::Apply && name_eq(h_side.name(), "sin")
                 && h_side.args().size() == 1
                 && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
@@ -61,7 +61,7 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name() == "cos"
+            if (h_side.op == E::Op::Apply && name_eq(h_side.name(), "cos")
                 && h_side.args().size() == 1
                 && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
@@ -84,7 +84,7 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.conditions = {g->print() + " != 0"};
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name() == "atan"
+            if (h_side.op == E::Op::Apply && name_eq(h_side.name(), "atan")
                 && h_side.args().size() == 1
                 && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})
@@ -95,7 +95,7 @@ auto try_product_sub(const E& e, std::string_view var) -> TermOutcome {
                 r.coverage = IntegrationCoverage::OriginalDomainCovered;
                 return r;
             }
-            if (h_side.op == E::Op::Apply && h_side.name() == "asin"
+            if (h_side.op == E::Op::Apply && name_eq(h_side.name(), "asin")
                 && h_side.args().size() == 1
                 && algebra::structurally_equal(*h_side.args()[0], *g)) {
                 r.primitive = (*c == Rational{1})

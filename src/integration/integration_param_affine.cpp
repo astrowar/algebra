@@ -85,7 +85,7 @@ auto try_param_affine(const E& f, std::string_view var) -> TermOutcome {
     }
 
     // 2. exp(a*x+b) -> exp(a*x+b)/a or x*exp(b) if slope=0
-    if (f.op == E::Op::Apply && f.name() == "exp" && f.args().size() == 1) {
+    if (f.op == E::Op::Apply && name_eq(f.name(), "exp") && f.args().size() == 1) {
         if (as_sym_affine(*f.args()[0], var, a, b)) {
             if (check_zero_slope(*a)) {
                 auto prim = mul2(var_node(var), apply1("exp", std::move(b)));
@@ -97,7 +97,7 @@ auto try_param_affine(const E& f, std::string_view var) -> TermOutcome {
     }
 
     // 3. sin(a*x+b) -> -cos(a*x+b)/a or x*sin(b) if slope=0
-    if (f.op == E::Op::Apply && f.name() == "sin" && f.args().size() == 1) {
+    if (f.op == E::Op::Apply && name_eq(f.name(), "sin") && f.args().size() == 1) {
         if (as_sym_affine(*f.args()[0], var, a, b)) {
             if (check_zero_slope(*a)) {
                 auto prim = mul2(var_node(var), apply1("sin", std::move(b)));
@@ -109,7 +109,7 @@ auto try_param_affine(const E& f, std::string_view var) -> TermOutcome {
     }
 
     // 4. cos(a*x+b) -> sin(a*x+b)/a or x*cos(b) if slope=0 (IX-003, IX-007)
-    if (f.op == E::Op::Apply && f.name() == "cos" && f.args().size() == 1) {
+    if (f.op == E::Op::Apply && name_eq(f.name(), "cos") && f.args().size() == 1) {
         if (as_sym_affine(*f.args()[0], var, a, b)) {
             if (check_zero_slope(*a)) {
                 auto prim = mul2(var_node(var), apply1("cos", std::move(b)));

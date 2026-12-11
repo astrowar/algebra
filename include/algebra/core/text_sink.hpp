@@ -12,7 +12,6 @@
 // rationals and literals were always plain appends.
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,6 +27,10 @@ public:
     void put_size(std::size_t v) { s_ += std::to_string(v); }
 
     [[nodiscard]] auto str() const -> std::string { return s_; }
+    // Raw view over the buffer: lets callers hash/format WITHOUT materializing
+    // a std::string (TODO_PRIORITARIO.md P4 — e.g. EqualityContext::id()).
+    [[nodiscard]] auto data() const -> const char* { return s_.data(); }
+    [[nodiscard]] auto size() const -> std::size_t { return s_.size(); }
     // Take the buffer and keep going with an empty one (nested fragments).
     [[nodiscard]] auto take() -> std::string {
         std::string out = std::move(s_);

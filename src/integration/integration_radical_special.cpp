@@ -13,7 +13,7 @@ using E = Expr;
 auto try_radical_special(const E& f, std::string_view var) -> TermOutcome {
     // 1. Perfect squares: sqrt((ax+b)^2) (IX-031) and 1/sqrt((ax+b)^2) (IX-032)
     auto match_sq_affine = [&](const E& node, Rational& a_out, Rational& b_out) -> bool {
-        if (node.op == E::Op::Apply && node.name() == "sqrt" && node.args().size() == 1) {
+        if (node.op == E::Op::Apply && name_eq(node.name(), "sqrt") && node.args().size() == 1) {
             const auto& in = *node.args()[0];
             if (in.op == E::Op::Pow && in.lhs && in.rhs && is_int_number(*in.rhs) == 2)
                 return as_affine(*in.lhs, var, a_out, b_out);
@@ -35,7 +35,7 @@ auto try_radical_special(const E& f, std::string_view var) -> TermOutcome {
     }
 
     // 2. TBL-028: sqrt(x^3*(ax+b))
-    if (f.op == E::Op::Apply && f.name() == "sqrt" && f.args().size() == 1) {
+    if (f.op == E::Op::Apply && name_eq(f.name(), "sqrt") && f.args().size() == 1) {
         const auto& in = *f.args()[0];
         auto is_x3 = [&](const E& t) {
             return t.op == E::Op::Pow && t.lhs && t.rhs && t.lhs->is_var(var) && is_int_number(*t.rhs) == 3;

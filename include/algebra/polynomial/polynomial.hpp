@@ -8,16 +8,8 @@
 //   polynomial_witness.hpp find_polynomial_witness (§5.5)
 #include <algebra/core/limits.hpp>
 #include <algebra/domain/domain.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include <algebra/polynomial/polynomial_types.hpp>
 
-#include <algorithm>
-#include <cmath>
-#include <cstdint>
-#include <limits>
-#include <map>
-#include <optional>
-#include <string>
-#include <vector>
 
 namespace algebra::detail::polynomial {
 

@@ -4,7 +4,6 @@
 // combine strategies. Part of the split of the former simplify_detail.hpp.
 #include <algebra/simplify/simplify_term.hpp>
 
-#include <memory>
 #include <vector>
 
 namespace algebra {

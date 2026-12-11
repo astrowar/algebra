@@ -1,6 +1,6 @@
 #pragma once
 #include <algebra/expr/expr.hpp>
-#include <algebra/derivative/derivative_detail.hpp>
+
 #include <algebra/manipulation/manipulation.hpp>
 
 #include <string>

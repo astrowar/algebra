@@ -1,7 +1,7 @@
 // ── Elementary simplification engine (Plano_Simplificacao_Elementar.md) ──────
 #include <algebra/elementary/simplify_elementary.hpp>
 #include <algebra/canonicalize/canonicalize.hpp>
-#include <algebra/canonicalize/canonicalize_detail.hpp>
+#include "canonicalize/canonicalize_detail.hpp"
 #include "domain/domain_analyze.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 #include "elementary/elementary_factors.hpp"
@@ -137,14 +137,14 @@ auto simplify_elementary(UExpr input,
         current = std::move(best_tree);
     }
 
-    // Deduplicate restrictions
+    // Deduplicate restrictions by IDENTITY (same_guard), not by rendered key:
+    // the set of strings was a stand-in for "same kind + same canonical arg".
     std::vector<DomainGuard> dedup;
-    std::unordered_set<std::string> seen_keys;
     for (auto& g : all_restrictions) {
-        auto k = g.key();
-        if (seen_keys.insert(k).second) {
-            dedup.push_back(std::move(g));
-        }
+        bool seen = false;
+        for (const auto& d : dedup)
+            if (same_guard(d, g)) { seen = true; break; }
+        if (!seen) dedup.push_back(std::move(g));
     }
 
     return SimplificationResult{

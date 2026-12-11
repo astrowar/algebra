@@ -138,7 +138,7 @@ inline auto make_outcome(UExpr prim,
 
 inline auto match_scaled_fn(const Expr& t, std::string_view fn,
                             std::string_view var, int& k) -> bool {
-    if (t.op != Expr::Op::Apply || t.name() != fn || t.args().size() != 1) return false;
+    if (t.op != Expr::Op::Apply || !name_eq(t.name(), fn) || t.args().size() != 1) return false;
     const auto& a = *t.args()[0];
     if (a.is_var(var)) { k = 1; return true; }
     if (a.op == Expr::Op::Mul && a.lhs && a.rhs) {

@@ -6,15 +6,13 @@
 // evaluation (try_eval) against the ORIGINAL trees' domain guards.
 // Split out of elementary.hpp.
 #include <algebra/domain/domain.hpp>
-#include <algebra/equality/equality_detail.hpp>
 #include <algebra/elementary/elementary_rules.hpp>
 
-#include <cstddef>
+ 
 #include <functional>
-#include <map>
-#include <set>
-#include <string>
-#include <vector>
+ 
+
+namespace algebra::detail::proof { class ProofRecorder; }  // fwd: parameter is a reference only
 
 namespace algebra::detail::elementary {
 // ── 4d. Elementary tier (Phase 5) ────────────────────────────────────────────

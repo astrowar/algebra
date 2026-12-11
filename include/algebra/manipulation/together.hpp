@@ -6,7 +6,6 @@
 // a common denominator, then converts back to Expr form.
 #include <algebra/rational/rational_extract.hpp>
 
-#include <memory>
 
 namespace algebra {
 

@@ -20,15 +20,12 @@ auto instantiate(const Expr& replacement,
     using E = Expr;
     std::function<UExpr(const E&)> rec = [&](const E& n) {
         if (n.op == E::Op::Variable) {
-            auto it = bindings.bindings.find(n.name());
+            auto it = bindings.bindings.find(n.sym_id());
             if (it != bindings.bindings.end())
                 return it->second->clone();
             return n.clone();
         }
-        auto e = std::make_unique<E>();
-        e->op = n.op;
-        e->num() = n.num();
-        e->name() = n.name();
+        auto e = Expr::shell(n);   // shape copied inside the expr module
         if (n.lhs) e->lhs = rec(*n.lhs);
         if (n.rhs) e->rhs = rec(*n.rhs);
         for (const auto& a : n.args()) e->args().push_back(rec(*a));
@@ -47,7 +44,7 @@ auto apply_rules(UExpr e,
     auto try_rule_at = [&](UExpr& node) -> bool {
         for (const auto& rule : rule_set.rules) {
             if (total_firings >= ctx.max_rule_firings) return false;
-            auto m = match(*node, rule.pattern, rule.pattern_vars);
+            auto m = match(*node, rule.pattern, rule.var_ids);
             if (!m.matched) continue;
             if (rule.condition && !rule.condition(*node, m)) continue;
 
@@ -63,7 +60,7 @@ auto apply_rules(UExpr e,
                 repl_changed = false;
                 for (const auto& r2 : rule_set.rules) {
                     if (total_firings >= ctx.max_rule_firings) break;
-                    auto m2 = match(*replacement, r2.pattern, r2.pattern_vars);
+                    auto m2 = match(*replacement, r2.pattern, r2.var_ids);
                     if (!m2.matched) continue;
                     if (r2.condition && !r2.condition(*replacement, m2)) continue;
                     total_firings++;

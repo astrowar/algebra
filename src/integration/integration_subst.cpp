@@ -15,6 +15,7 @@
 #include "integration/integration_detail.hpp"
 
 #include <algebra/matching/matching.hpp>
+#include <algebra/core/key_list.hpp>   // um corpo de sort para a biblioteca inteira
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/rational/rational_extract.hpp>
 
@@ -62,29 +63,29 @@ auto opaque_key(const E& e) -> std::string {
             case E::Op::Neg:      out += "N"; out += self(self, *n.lhs); break;
             case E::Op::Add: {
                 // Flatten nested Adds into a multiset of term keys, sorted.
-                std::vector<std::string> terms;
+                detail::KeyList terms;
                 auto gather = [&](const auto& gs, const E& t) -> void {
                     if (t.op == E::Op::Add) { gs(gs, *t.lhs); gs(gs, *t.rhs); }
-                    else terms.push_back(self(self, t));
+                    else terms.add(self(self, t));
                 };
                 gather(gather, n);
-                std::sort(terms.begin(), terms.end());
+                terms.sort_asc();
                 out += "A[";
-                for (const auto& t : terms) { out += t; out += ";"; }
+                for (std::size_t i = 0; i < terms.size(); ++i) { out += std::string(terms.at(i)); out += ";"; }
                 out += "]"; break;
             }
             case E::Op::Sub:      out += "(S "; out += self(self, *n.lhs);
                                          out += " "; out += self(self, *n.rhs); out += ")"; break;
             case E::Op::Mul: {
-                std::vector<std::string> factors;
+                detail::KeyList factors;
                 auto gather = [&](const auto& gs, const E& t) -> void {
                     if (t.op == E::Op::Mul) { gs(gs, *t.lhs); gs(gs, *t.rhs); }
-                    else factors.push_back(self(self, t));
+                    else factors.add(self(self, t));
                 };
                 gather(gather, n);
-                std::sort(factors.begin(), factors.end());
+                factors.sort_asc();
                 out += "M[";
-                for (const auto& t : factors) { out += t; out += ";"; }
+                for (std::size_t i = 0; i < factors.size(); ++i) { out += std::string(factors.at(i)); out += ";"; }
                 out += "]"; break;
             }
             case E::Op::Div:      out += "(D "; out += self(self, *n.lhs);
@@ -169,7 +170,7 @@ auto exact_proportional(const E& A, const E& B,
         auto collect = [](const auto& self, const E& n)
             -> std::set<std::string> {
             std::set<std::string> s;
-            if (n.op == E::Op::Variable) s.insert(n.name());
+            if (n.op == E::Op::Variable) s.insert(std::string(n.name()));
             if (n.lhs) for (auto& v : self(self, *n.lhs)) s.insert(v);
             if (n.rhs) for (auto& v : self(self, *n.rhs)) s.insert(v);
             for (const auto& a : n.args())

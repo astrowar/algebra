@@ -91,7 +91,7 @@ auto run_explain() -> void {
             if (!r.counterexample || !r.explanation.left_at_witness
                 || !r.explanation.right_at_witness)
                 return false;
-            const auto w = r.counterexample->at("x");
+            const auto w = r.counterexample->at(intern_name("x"));
             return w != Rational{0} && w != Rational{1}
                 && *r.explanation.left_at_witness == w * w
                 && *r.explanation.right_at_witness == w;
@@ -110,7 +110,7 @@ auto run_explain() -> void {
                     "left undefined at x=1, right = 2",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::DomainWitness
-                        && r.counterexample && r.counterexample->at("x") == Rational{1}
+                        && r.counterexample && r.counterexample->at(intern_name("x")) == Rational{1}
                         && !r.explanation.left_at_witness
                         && r.explanation.right_at_witness
                         && *r.explanation.right_at_witness == Rational{2}
@@ -123,7 +123,7 @@ auto run_explain() -> void {
         test::check("PT-11 x/x vs 1, SameDomain → NotEqual, left undefined at x=0",
                     r.status == EqualityStatus::NotEqual
                         && r.method == ProofMethod::DomainWitness
-                        && r.counterexample && r.counterexample->at("x") == Rational{0}
+                        && r.counterexample && r.counterexample->at(intern_name("x")) == Rational{0}
                         && !r.explanation.left_at_witness
                         && r.explanation.right_at_witness
                         && *r.explanation.right_at_witness == Rational{1}

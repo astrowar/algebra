@@ -11,13 +11,19 @@
 #include <algebra/polynomial/polynomial.hpp>   // CoefficientMap + overflow-checked arithmetic
 #include <algebra/systems/systems.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <cstdint>
-#include <limits>
 #include <map>
 #include <optional>
-#include <vector>
+
+// Forward declarations only: Range's inline arithmetic needs TWO overflow-safe
+// Rational helpers that live in the private polynomial layer. The contract stays
+// exact; the private header remains a .cpp-only dependency (house rule).
+namespace algebra::detail::polynomial {
+[[nodiscard]] auto safe_mul(const Rational& a, const Rational& b)
+    -> std::optional<Rational>;
+[[nodiscard]] auto safe_add(const Rational& a, const Rational& b)
+    -> std::optional<Rational>;
+}  // namespace algebra::detail::polynomial
 
 namespace algebra {
 namespace detail {

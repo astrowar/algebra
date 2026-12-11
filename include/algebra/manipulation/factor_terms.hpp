@@ -9,8 +9,6 @@
 #include <algebra/manipulation/expand.hpp>
 #include <algebra/polynomial/polynomial.hpp>
 
-#include <algorithm>
-#include <memory>
 #include <string_view>
 
 namespace algebra {

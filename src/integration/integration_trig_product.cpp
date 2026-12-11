@@ -118,7 +118,7 @@ auto try_trig_product(const E& e, std::string_view var) -> TermOutcome {
 
     // 5. Affine Product-to-Sum: sin/cos with numeric or symbolic arguments (IX-035..IX-040)
     auto match_trig_arg = [&](const E& node, const char* name, Rational& k_out, Rational& p_out) -> bool {
-        if (node.op == E::Op::Apply && node.name() == name && node.args().size() == 1)
+        if (node.op == E::Op::Apply && name_eq(node.name(), name) && node.args().size() == 1)
             return as_affine(*node.args()[0], var, k_out, p_out);
         return false;
     };
@@ -150,7 +150,7 @@ auto try_trig_product(const E& e, std::string_view var) -> TermOutcome {
 
     // 6. Symbolic argument product: sin(ax+b)*cos(-ax+b) (IX-040) and sin(ax)*cos(ax) (IX-039)
     auto match_sym_trig = [&](const E& node, const char* name, UExpr& k_out, UExpr& p_out) -> bool {
-        if (node.op == E::Op::Apply && node.name() == name && node.args().size() == 1)
+        if (node.op == E::Op::Apply && name_eq(node.name(), name) && node.args().size() == 1)
             return as_sym_affine(*node.args()[0], var, k_out, p_out);
         return false;
     };

@@ -267,7 +267,7 @@ auto run_rewrite() -> void {
         {"x"},
         [](const Expr& /*expr*/, const MatchResult& bindings) -> bool {
             // The bound x must be a non-zero number.
-            auto it = bindings.bindings.find("x");
+            auto it = bindings.bindings.find(algebra::intern_name("x"));
             if (it == bindings.bindings.end()) return false;
             const auto& bound = *it->second;
             if (bound.op != Expr::Op::Number) return false;

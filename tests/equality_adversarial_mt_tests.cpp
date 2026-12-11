@@ -191,7 +191,7 @@ auto run_adversarial_mt() -> void {
     // checker stays honest (Unsupported).)
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         EqualityOptions det;
         det.evidence_mode = EvidenceMode::Detailed;
         Query q("sqrt(x)^2", "x", pos, det);

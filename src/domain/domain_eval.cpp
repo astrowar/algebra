@@ -30,7 +30,7 @@ auto try_eval(const Expr& e, const Valuation& vals)
             return e.num().to_rational();
         }
         case E::Op::Variable: {
-            auto it = vals.find(e.name());
+            auto it = vals.find(e.sym_id());
             if (it == vals.end()) return std::nullopt;
             return it->second;
         }

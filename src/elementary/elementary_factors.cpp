@@ -66,9 +66,11 @@ auto is_provably_nonzero(const Expr& e, const EqualityContext& ctx) -> bool {
         return e.num() != NumValue{std::int64_t{0}};
     }
     if (e.op == Expr::Op::Variable) {
-        auto it = ctx.symbols.find(e.name());
-        if (it != ctx.symbols.end()) {
-            for (auto c : it->second) {
+        unsigned cs[kMaxConstraintProbe] = {};
+        const std::size_t n = ctx.symbols.find(e.name(), cs, kMaxConstraintProbe);
+        if (n != detail::ConstraintMap::kNotFound) {
+            for (std::size_t i = 0; i < n && i < kMaxConstraintProbe; ++i) {
+                const auto c = static_cast<Constraint>(cs[i]);
                 if (c == Constraint::NonZero || c == Constraint::Positive || c == Constraint::Negative)
                     return true;
             }
@@ -119,11 +121,11 @@ struct TrigPow {
 };
 
 static auto extract_trig_pow(const Expr& e, std::string_view func) -> std::optional<TrigPow> {
-    if (e.op == Expr::Op::Apply && e.name() == func && e.args().size() == 1) {
+    if (e.op == Expr::Op::Apply && name_eq(e.name(), func) && e.args().size() == 1) {
         return TrigPow{&e, e.args()[0].get(), 1};
     }
     if (e.op == Expr::Op::Pow && e.lhs && e.rhs) {
-        if (e.lhs->op == Expr::Op::Apply && e.lhs->name() == func && e.lhs->args().size() == 1) {
+        if (e.lhs->op == Expr::Op::Apply && name_eq(e.lhs->name(), func) && e.lhs->args().size() == 1) {
             if (e.rhs->op == Expr::Op::Number && e.rhs->num().kind == NumValue::Kind::Int) {
                 auto val = e.rhs->num().as_int();
                 if (val && *val > 0) {

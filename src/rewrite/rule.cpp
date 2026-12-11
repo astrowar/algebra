@@ -17,7 +17,7 @@ auto collect_variables(const Expr& n) -> std::set<std::string> {
     std::set<std::string> out;
     std::function<void(const Expr&)> walk = [&](const Expr& e) {
         switch (e.op) {
-            case Expr::Op::Variable: out.insert(e.name()); break;
+            case Expr::Op::Variable: out.insert(std::string(e.name())); break;
             case Expr::Op::Neg:      walk(*e.lhs); break;
             case Expr::Op::Add:
             case Expr::Op::Sub:
@@ -37,13 +37,10 @@ auto collect_variables(const Expr& n) -> std::set<std::string> {
 auto rename_tree(const Expr& n, const std::map<std::string, std::string>& rename)
     -> UExpr {
     if (n.op == Expr::Op::Variable) {
-        auto it = rename.find(n.name());
+        auto it = rename.find(std::string(n.name()));
         return Expr::variable(it == rename.end() ? n.name() : it->second);
     }
-    auto e = std::make_unique<Expr>();
-    e->op   = n.op;
-    e->num()  = n.num();
-    e->name() = n.name();
+    auto e = Expr::shell(n);   // shape copied inside the expr module
     if (n.lhs) e->lhs = rename_tree(*n.lhs, rename);
     if (n.rhs) e->rhs = rename_tree(*n.rhs, rename);
     for (const auto& a : n.args()) e->args().push_back(rename_tree(*a, rename));
@@ -85,9 +82,14 @@ auto Pattern::user_name(const std::string& internal_name) const -> std::string {
 }
 
 auto Pattern::user_bindings(const MatchResult& m) const -> Bindings {
+    // Keys cross as SYMBOL IDS: the internal (meta<n>) id decodes once here,
+    // maps back to the user name, and interns to the user-name id so condition
+    // atoms (written in user text) resolve against the bindings.
     Bindings out;
-    for (const auto& [k, v] : m.bindings)
-        out[user_name(k)] = v;
+    for (const auto& [k, v] : m.bindings) {
+        const std::string internal{name_of(k)};
+        out[intern_name(user_name(internal))] = v;
+    }
     return out;
 }
 
@@ -113,18 +115,15 @@ Replacement::Replacement(UExpr template_tree, std::set<std::string> metas,
 auto Replacement::instantiate(const MatchResult& m) const -> UExpr {
     std::function<UExpr(const Expr&)> rec = [&](const Expr& n) -> UExpr {
         if (n.op == Expr::Op::Variable) {
-            auto it = m.bindings.find(n.name());
+            auto it = m.bindings.find(n.sym_id());
             if (it != m.bindings.end())
                 return it->second->clone();
-            auto tu = to_user_.find(n.name());
+            auto tu = to_user_.find(std::string(n.name()));
             if (tu != to_user_.end())
                 return Expr::variable(tu->second); // unbound capture fallback
             return n.clone();
         }
-        auto e = std::make_unique<Expr>();
-        e->op   = n.op;
-        e->num()  = n.num();
-        e->name() = n.name();
+        auto e = Expr::shell(n);   // shape copied inside the expr module
         if (n.lhs) e->lhs = rec(*n.lhs);
         if (n.rhs) e->rhs = rec(*n.rhs);
         for (const auto& a : n.args()) e->args().push_back(rec(*a));
@@ -141,7 +140,7 @@ auto make_rule(UExpr pattern_tree, std::set<std::string> pattern_metas,
         if (!pattern_metas.count(t))
             return std::nullopt;
     Rule r;
-    r.name = std::move(name);
+    r.name = intern_ptr(name);   // store-owned pointer (P4 ownership rule)
     r.pattern = Pattern(std::move(pattern_tree), std::move(pattern_metas));
     r.replacement =
         Replacement(std::move(template_tree), std::move(template_metas), r.pattern);

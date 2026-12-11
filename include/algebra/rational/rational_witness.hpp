@@ -5,20 +5,16 @@
 // rational.hpp.
 #include <algebra/equality/resource_budget.hpp>
 
-#include <cstddef>
-#include <functional>
-#include <map>
+ 
 #include <optional>
-#include <set>
-#include <string>
-#include <vector>
+ 
 
 namespace algebra::detail::rational {
 // Give every symbol in `syms` a value in `v` when missing, respecting the
 // context sign region (0 if allowed, else 1, else −1).
 [[nodiscard]] auto complete_valuation(
-        Valuation v, const std::set<std::string>& syms,
-        const std::map<std::string, unsigned>& symbol_regions) -> Valuation;
+        Valuation v, const std::set<SymbolId>& syms,
+        const std::map<SymbolId, unsigned>& symbol_regions) -> Valuation;
 
 // Bounded proof that the common domain is nonempty: a valuation satisfying
 // the universe and every original-domain guard of both sides (§3.2).
@@ -26,7 +22,7 @@ namespace algebra::detail::rational {
 [[nodiscard]] auto common_domain_nonempty(
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
-        const std::map<std::string, unsigned>& symbol_regions,
+        const std::map<SymbolId, unsigned>& symbol_regions,
         equality::ResourceBudget& budget,
         std::size_t max_symbols = 3)
     -> bool;
@@ -40,8 +36,8 @@ namespace algebra::detail::rational {
         const Expr& ea, const Expr& eb,
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
-        const std::map<std::string, unsigned>& symbol_regions,
-        const std::set<std::string>& grid_symbols,
+        const std::map<SymbolId, unsigned>& symbol_regions,
+        const std::set<SymbolId>& grid_symbols,
         equality::ResourceBudget& budget)
     -> std::optional<Valuation>;
 
@@ -55,9 +51,9 @@ namespace algebra::detail::rational {
         const Expr& ea, const Expr& eb,
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
-        const std::map<std::string, unsigned>& symbol_regions,
+        const std::map<SymbolId, unsigned>& symbol_regions,
         const polynomial::CoefficientMap& delta,
-        const std::set<std::string>& grid_symbols,
+        const std::set<SymbolId>& grid_symbols,
         equality::ResourceBudget& budget)
     -> std::optional<Valuation>;
 }  // namespace algebra::detail::rational

@@ -11,7 +11,6 @@
 #include <algebra/domain/domain.hpp>
 #include <algebra/simplify/simplify.hpp>
 
-#include <memory>
 #include <vector>
 
 namespace algebra {

@@ -5,7 +5,6 @@
 // is complete.
 #include <algebra/expr/expr_core.hpp>
 
-#include <limits>
 #include <string>
 
 namespace algebra {

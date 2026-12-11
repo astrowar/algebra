@@ -39,7 +39,7 @@ auto full_witness(const Hit& h, const Expr& pattern) -> bool {
 template<class Bindings>
 auto independent(const Bindings& bindings, const char* name,
                  std::string_view variable) -> bool {
-    const auto it = bindings.find(name);
+    const auto it = bindings.find(algebra::intern_name(name));
     if (it == bindings.end() || !it->second) return false;
     const auto vars = it->second->free_variables();
     return std::none_of(vars.begin(), vars.end(), [&](const auto& v) {
@@ -68,7 +68,7 @@ auto integer_literal(const Expr& e) -> std::optional<std::int64_t> {
 template<class Bindings>
 auto integer_power_guard(const Bindings& bindings,
                          std::string_view variable) -> bool {
-    const auto it = bindings.find("n");
+    const auto it = bindings.find(algebra::intern_name("n"));
     if (it == bindings.end() || !it->second
         || !independent(bindings, "n", variable)) return false;
     const auto n = integer_literal(*it->second);
@@ -86,7 +86,9 @@ auto expect_guard(const char* id, const char* input_text,
     auto input = parse(input_text);
     auto pattern = parse(pattern_text);
     const auto before = input->clone();
-    auto hits = find_matches_ac(*input, *pattern, metas);
+    std::set<algebra::SymbolId> ids;
+    for (const auto& v : metas) ids.insert(algebra::intern_name(v));
+    auto hits = find_matches_ac(*input, *pattern, ids);
     bool sound = true;
     std::size_t roots = 0;
     bool accepted = false;
@@ -119,7 +121,9 @@ auto expect_search(const char* id, const char* input_text,
     const auto before = input->clone();
     AcMatchOptions opts;
     if (expand) opts.normalize = MatchNormalize::Expand;
-    auto hits = find_matches_ac(*input, *pattern, metas, opts);
+    std::set<algebra::SymbolId> ids;
+    for (const auto& v : metas) ids.insert(algebra::intern_name(v));
+    auto hits = find_matches_ac(*input, *pattern, ids, opts);
     bool sound = true;
     bool found = false;
     for (const auto& h : hits) {

@@ -8,11 +8,8 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/numeric/numeric.hpp>
 
-#include <algorithm>
-#include <functional>
 #include <optional>
 #include <string>
-#include <vector>
 
 namespace algebra {
 namespace detail {

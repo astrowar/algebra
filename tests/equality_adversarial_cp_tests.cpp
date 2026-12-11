@@ -16,7 +16,7 @@ auto run_adversarial_cp() -> void {
     // CP-01: a conditional rewrite cannot validate under a weaker context.
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q("abs(x)", "x", pos);
         auto rep = verify_as(q, {}, q.opts);   // context dropped
         test::check("CP-01 abs(x)=x (x>0) certificate, context dropped → "
@@ -26,12 +26,12 @@ auto run_adversarial_cp() -> void {
     // CP-02: the sign side matters.
     {
         EqualityContext neg;
-        neg.symbols["x"] = {Constraint::Negative};
+        neg.symbols.set("x", {Constraint::Negative});
         Query q("abs(x)", "-x", neg);
         test::check("CP-02 abs(x) vs -x (x<0) → E (the negative branch holds)",
                     q.r.status == EqualityStatus::Equal, q.r.diagnostic);
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         auto rep = verify_as(q, pos, q.opts);   // x>0 — the side is violated
         test::check("CP-02b same certificate under x>0 → never Verified "
                     "(the proved side no longer holds)",
@@ -40,7 +40,7 @@ auto run_adversarial_cp() -> void {
     // CP-03: the sign prover separates positive from nonnegative.
     {
         EqualityContext nneg;
-        nneg.symbols["x"] = {Constraint::NonNegative};
+        nneg.symbols.set("x", {Constraint::NonNegative});
         auto x = parse("x");
         const bool is_pos = algebra::detail::elementary::prove_positive(*x, nneg);
         const bool is_nneg = algebra::detail::elementary::prove_nonnegative(*x, nneg);
@@ -79,7 +79,7 @@ auto run_adversarial_cp() -> void {
     // CP-06: a contradictory context is rejected before any reasoning.
     {
         EqualityContext bad;
-        bad.symbols["x"] = {Constraint::Positive, Constraint::Negative};
+        bad.symbols.set("x", {Constraint::Positive, Constraint::Negative});
         Query q("x+1", "x+1", bad);
         test::check("CP-06 context x>0 ∧ x<0 → U (InvalidContext), no "
                     "verdict is issued under contradictory assumptions",
@@ -173,7 +173,7 @@ auto run_adversarial_cp() -> void {
         auto c = make_certificate(EqualityStatus::NotEqual,
                                   ProofMethod::DomainWitness,
                                   CertStepKind::DomainWitness);
-        c.witness = Valuation{{"x", Rational{0}}, {"y", Rational{0}}};
+        c.witness = Valuation{{intern_name(""), Rational{0}}, {intern_name("y"), Rational{0}}};
         c.witness_side = 0;
         auto rep = verify_certificate(c, *a, *b, {}, {});
         test::check("CP-12 witness {x:0, y:0} leaves both sides undefined → "

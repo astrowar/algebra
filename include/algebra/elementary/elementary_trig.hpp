@@ -27,8 +27,7 @@
 // exact rewrite sequence (Phase 6C).
 #include <algebra/matching/matching.hpp>
 
-#include <cstdint>
-#include <memory>
+ 
 #include <string>
 #include <vector>
 

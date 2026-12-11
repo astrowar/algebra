@@ -5,6 +5,7 @@
 // Include the parent first: <polynomial.hpp> pulls this child header in at
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial.hpp>
 #include <algebra/polynomial/polynomial_witness.hpp>
 
@@ -18,7 +19,7 @@ namespace algebra::detail::polynomial {
 
 auto find_polynomial_witness(
         const CoefficientMap& pa, const CoefficientMap& pb,
-        const std::map<std::string, unsigned>& symbol_regions,
+        const std::map<SymbolId, unsigned>& symbol_regions,
         std::size_t max_degree )
     -> std::optional<Valuation> {
     auto delta = sub_map(pa, pb);
@@ -71,7 +72,8 @@ auto find_polynomial_witness(
         if (D > static_cast<std::int64_t>(max_degree)) return std::nullopt;
 
         const unsigned region =
-            symbol_regions.contains(x) ? symbol_regions.at(x) : 7u;
+            symbol_regions.contains(intern_name(x))
+                ? symbol_regions.at(intern_name(x)) : 7u;   // borda: nome -> id
         const auto allowed = [&](const Rational& t) {
             const unsigned r = t < Rational{0} ? 1u : (t == Rational{0} ? 2u : 4u);
             return (region & r) != 0u;
@@ -101,7 +103,7 @@ auto find_polynomial_witness(
         for (const auto& t : cands) {
             auto sub = substitute(m, x, t);
             if (!sub || sub->empty()) continue;   // killed or undecidable
-            v[x] = t;
+            v[intern_name(x)] = t;   // borda: nome do polinomio -> identidade
             m = std::move(*sub);
             found = true;
             break;

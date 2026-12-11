@@ -7,8 +7,6 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/polynomial/polynomial.hpp>   // CoefficientMap + try_to_polynomial
 
-#include <algorithm>
-#include <memory>
 #include <optional>
 #include <string>
 #include <vector>

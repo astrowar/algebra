@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "canonicalize/canonicalize_detail.hpp"
 #include <algebra/canonicalize/canonicalize.hpp>
 #include <algebra/core/sort.hpp>
 #include <algebra/matching/matching.hpp>   // structurally_equal
@@ -115,7 +116,7 @@ auto canonicalize(UExpr node) -> UExpr {
             args.reserve(node->args().size());
             for (auto& a : node->args())
                 args.push_back(canonicalize(std::move(a)));
-            return E::apply(std::move(node->name()), std::move(args));
+            return E::apply(node->name(), std::move(args));
         }
     }
     return node;

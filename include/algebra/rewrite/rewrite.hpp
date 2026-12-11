@@ -25,11 +25,8 @@
 #include <algebra/matching/matching.hpp>
 
 #include <functional>
-#include <map>
-#include <memory>
 #include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace algebra {
@@ -50,26 +47,36 @@ using RewriteCondition = std::function<bool(const Expr& expr,
 // every occurrence. Object variables (not in pattern_vars) must match
 // literally and are preserved in the replacement.
 struct RewriteRule {
-    std::string name;              // human-readable rule name
+    // Ownership (TODO_PRIORITARIO.md P4): IMMUTABLE label as a borrowed pointer —
+    // the SYMBOL STORE interns constructor text (process lifetime), literals
+    // assigned directly are static. Never points into a temporary.
+    const char* name = nullptr;   // human-readable rule name
     Expr pattern;                  // the pattern to match against
     Expr replacement;              // the tree to substitute (instantiated with bindings)
-    std::set<std::string> pattern_vars;  // metavariable names
+    std::set<std::string> pattern_vars;  // metavariable names (BORDA: o caller
+                                         // declara por texto; ver var_ids abaixo)
+    // Ids derivados no construtor — é o que o motor usa desde a migração P4
+    // (match()/match_ac() tomam SymbolId). O campo textual existe só enquanto
+    // a construção por nomes for a borda desta API.
+    std::set<SymbolId> var_ids{};
     RewriteCondition condition;    // optional guard: must hold to fire
 
     RewriteRule() = default;
     RewriteRule(std::string n, UExpr p, UExpr r,
                 std::set<std::string> pv = {},
                 RewriteCondition c = nullptr)
-        : name{std::move(n)}, pattern{std::move(*p)}, replacement{std::move(*r)},
-          pattern_vars{std::move(pv)}, condition{std::move(c)} {}
+        : name{intern_ptr(n)}, pattern{std::move(*p)}, replacement{std::move(*r)},
+          pattern_vars{std::move(pv)}, condition{std::move(c)} {
+        for (const auto& v : pattern_vars) var_ids.insert(intern_name(v));
+    }
 };
 
 // ── RuleSet ──────────────────────────────────────────────────────────────────
 // A named collection of rules. Rules are applied in order; the first matching
 // rule at a node fires.
 struct RuleSet {
-    std::string name;
-    std::string description;
+    const char* name = nullptr;        // borrowed, immutable (store/literal)
+    std::string description;           // free text: still textual debt (budget)
     std::vector<RewriteRule> rules;
 };
 
@@ -79,7 +86,7 @@ struct RuleSet {
 // Only bottom-up traversal is supported (top-down and one-pass are deferred
 // to Phase H).
 struct RewriteContext {
-    std::string name;
+    const char* name = nullptr;        // borrowed, immutable (store/literal)
     int max_steps = 100;           // bottom-up passes over the tree
     int max_rule_firings = 1000;   // total rule firings across all passes
 };

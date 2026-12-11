@@ -1,11 +1,9 @@
 #pragma once
+#include <algebra/solve/solve_result.hpp>
 #include <algebra/manipulation/manipulation.hpp>
 #include <algebra/solve/solve_solvers.hpp>  // per-degree solvers (linear/quadratic/higher)
 
-#include <algorithm>
-#include <cstdint>
 #include <map>
-#include <optional>
 #include <string_view>
 #include <vector>
 

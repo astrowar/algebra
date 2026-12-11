@@ -3,7 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/domain/domain_witness.hpp>
-#include <algebra/domain/domain_detail.hpp>
+#include "domain/domain_detail.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -26,12 +26,12 @@ auto find_domain_witness(
     if (off.is_total() || on.unresolved || on.empty_domain) return std::nullopt;
 
     // Symbols involved.
-    std::set<std::string> syms;
+    std::set<SymbolId> syms;
     std::function<void(const Expr&)> collect =
         [&](const Expr& e) {
         using E = Expr;
         switch (e.op) {
-            case E::Op::Variable: syms.insert(e.name()); break;
+            case E::Op::Variable: syms.insert(e.sym_id()); break;   // identidade, nao nome
             case E::Op::Neg:      collect(*e.lhs); break;
             case E::Op::Add: case E::Op::Sub: case E::Op::Mul: case E::Op::Div:
             case E::Op::Pow:      collect(*e.lhs); collect(*e.rhs); break;
@@ -46,16 +46,16 @@ auto find_domain_witness(
     if (syms.size() > max_symbols) return std::nullopt;
 
     // Candidate values: base grid + roots of off's linear guards.
-    std::map<std::string, std::set<Rational>> pool;
+    std::map<SymbolId, std::set<Rational>> pool;   // chave = identidade do simbolo
     for (const auto& s : syms)
         pool[s] = {Rational{0}, Rational{1}, Rational{-1}, Rational{2}, Rational{-2}};
     for (const auto& g : off.guards) {
         if (auto lf = linear_form(*g.arg);
             lf && !lf->sym.empty() && lf->a != Rational{0})
-            pool[lf->sym].insert(-lf->b / lf->a);
+            pool[intern_name(lf->sym)].insert(-lf->b / lf->a);   // borda: nome -> id
     }
 
-    std::vector<std::string> order;
+    std::vector<SymbolId> order;
     std::vector<std::vector<Rational>> values;
     for (auto& [s, p] : pool) {
         order.push_back(s);

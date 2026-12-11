@@ -7,11 +7,9 @@
 // sets *err (when non-null) -- the no-exceptions stand-in for the old throw.
 #include <algebra/expr/expr.hpp>
 
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace algebra {
 namespace detail {

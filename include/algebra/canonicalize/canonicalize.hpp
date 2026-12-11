@@ -27,11 +27,10 @@
 // Internal helpers (sort key, operand order, gather/build) live in
 // <algebra/canonicalize_detail.hpp>.
 
-#include <algebra/canonicalize/canonicalize_detail.hpp>
 
-#include <memory>
-#include <utility>
-#include <vector>
+
+
+#include <algebra/expr/expr.hpp>
 
 namespace algebra {
 

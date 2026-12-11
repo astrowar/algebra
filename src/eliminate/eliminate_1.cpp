@@ -17,7 +17,7 @@
 namespace algebra::detail::eliminate {
 
 auto has_var(const Expr& e, std::string_view var) -> bool {
-    if (e.op == Expr::Op::Variable) return e.name() == var;
+    if (e.op == Expr::Op::Variable) return name_eq(e.name(), var);
     if (e.op == Expr::Op::Neg) return has_var(*e.lhs, var);
     if (e.op == Expr::Op::Add || e.op == Expr::Op::Sub ||
         e.op == Expr::Op::Mul || e.op == Expr::Op::Div ||
@@ -34,7 +34,7 @@ auto has_var(const Expr& e, std::string_view var) -> bool {
 
 auto is_linear_in(const Expr& e, std::string_view var) -> bool {
     if (!has_var(e, var)) return false;
-    if (e.op == Expr::Op::Variable) return e.name() == var;
+    if (e.op == Expr::Op::Variable) return name_eq(e.name(), var);
     if (e.op == Expr::Op::Neg) return is_linear_in(*e.lhs, var);
     if (e.op == Expr::Op::Add || e.op == Expr::Op::Sub) {
         auto l_ok = has_var(*e.lhs, var) ? is_linear_in(*e.lhs, var) : true;
@@ -68,7 +68,7 @@ auto split_linear(const Expr& e, std::string_view var)
         if (node.op == E::Op::Number)
             return {nullptr, node.clone()};
         if (node.op == E::Op::Variable) {
-            if (node.name() == var)
+            if (name_eq(node.name(), var))
                 return {E::number_int(1), E::number_int(0)};
             return {nullptr, node.clone()};
         }

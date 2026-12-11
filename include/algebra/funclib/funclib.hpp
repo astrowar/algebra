@@ -19,6 +19,8 @@
 // Construction strings live HERE only; consumers pass around Kind / Entry*.
 #include <algebra/expr/expr.hpp>
 
+#include <algebra/expr/symbol_store.hpp>
+
 #include <string_view>
 
 namespace algebra::funclib {
@@ -105,5 +107,25 @@ struct Entry {
 [[nodiscard]] auto name_of(Kind k) -> std::string_view;
 
 [[nodiscard]] auto known(std::string_view name) -> bool;
+
+// ── Identity dispatch (the CORE holds no text) ───────────────────────────────
+// Text comparison is the boundary's business; inside the tree, function identity
+// is a SymbolId. These three resolve a kind to its interned id ONCE (lazily —
+// interning order varies per process, so an id is never hard-coded here) and
+// afterwards every check is an integer compare.
+//
+//   id_of(k)      -> the interned id of the kind's canonical name, kNoSymbol when
+//                    the registry REFUSES it (tiny ALGEBRA_SYMBOL_CAPACITY budgets).
+//   kind_of(id)   -> Kind for an id, Unknown for kNoSymbol/unseen ids.
+//   is_call(e, k) -> e is Apply(k)(...)  [op + id, no decode, no memcmp]
+//
+// Cache lives in a fixed array of one SymbolId per Kind (no container, no heap,
+// single-threaded contract like the registry itself). Lookup cost stays a scan of
+// <= kKindCount INTEGER compares — deliberately not a dense id->Kind table, which
+// would cost bytes per interned symbol on the embedded target.
+inline constexpr auto kKindCount = std::size_t{static_cast<unsigned>(Kind::Ceil) + 1u};
+[[nodiscard]] auto id_of(Kind k) -> SymbolId;
+[[nodiscard]] auto kind_of(SymbolId id) -> Kind;
+[[nodiscard]] auto is_call(const Expr& e, Kind k) -> bool;
 
 } // namespace algebra::funclib

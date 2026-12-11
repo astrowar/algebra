@@ -161,12 +161,8 @@ auto merge_exp_argument(const std::vector<const Expr*>& factors) -> std::optiona
     }
     if (count < 2 || !acc)
         return std::nullopt;
-    auto e = std::make_unique<Expr>();
-    e->op = Expr::Op::Apply;
-    e->extra = std::make_unique<Expr::Extra>();
-    e->name() = fl::name_of(fl::Kind::Exp);
-    e->args().push_back(std::move(acc));
-    return e;
+    // Through the public factory: no hand-built node, no direct Extra writes.
+    return Expr::app1(fl::name_of(fl::Kind::Exp), std::move(acc));
 }
 
 } // namespace detail

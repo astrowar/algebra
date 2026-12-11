@@ -14,6 +14,7 @@
 // at all) carry no decomposition information and are dropped — an irreducible
 // fraction with no splittable factors honestly yields an empty list.
 #include <algebra/manipulation/product_pairs.hpp>
+#include <algebra/core/key_list.hpp>   // um corpo de sort para a biblioteca inteira
 
 #include <algebra/manipulation/factor.hpp>
 #include <algebra/manipulation/factor_terms.hpp>
@@ -130,7 +131,7 @@ auto pair_key(const UExpr& g, const UExpr& h) -> std::string {
 // keeps parenthesisation, which makes structurally identical products compare
 // unequal; this key fixes exactly that hole.
 auto flat_mul_key(const Expr& e) -> std::string {
-    std::vector<std::string> leaves;
+    detail::KeyList leaves;                 // um corpo de sort para a biblioteca
     std::vector<const Expr*> stack{&e};
     while (!stack.empty()) {
         const Expr* p = stack.back();
@@ -139,13 +140,13 @@ auto flat_mul_key(const Expr& e) -> std::string {
             stack.push_back(p->lhs.get());
             stack.push_back(p->rhs.get());
         } else {
-            leaves.push_back(p->print());
+            leaves.add(p->print());
         }
     }
-    std::sort(leaves.begin(), leaves.end());
+    leaves.sort_asc();
     std::string key;
-    for (auto& l : leaves) {
-        key += l;
+    for (std::size_t i = 0; i < leaves.size(); ++i) {
+        key += std::string(leaves.at(i));
         key += "|";
     }
     return key;

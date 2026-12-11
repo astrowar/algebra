@@ -73,7 +73,7 @@ auto run_adversarial_ct() -> void {
     // not validate unrestricted.
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q("abs(x)", "x", pos);
         auto c = take_cert(q);
         auto rep = verify_certificate(c, *q.a, *q.b, {}, q.opts);
@@ -192,7 +192,7 @@ auto run_adversarial_ct() -> void {
     {
         Query q("1/x", "1/x+1");   // valid witness x=1
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{0};   // both sides undefined at 0
+        c.witness->at(intern_name("x")) = Rational{0};   // both sides undefined at 0
         test::check("TAM-18 value witness outside the common domain → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -200,10 +200,10 @@ auto run_adversarial_ct() -> void {
     // TAM-19: a valuation violating the context. Seed: PS-08 (x>0, witness x=2).
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q("x^2", "x", pos);
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{-1};
+        c.witness->at(intern_name("x")) = Rational{-1};
         test::check("TAM-19 witness violates x>0 → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -211,10 +211,10 @@ auto run_adversarial_ct() -> void {
     // TAM-20: a witness where both sides evaluate equally.
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q("x^2", "x", pos);
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{1};
+        c.witness->at(intern_name("x")) = Rational{1};
         c.left_value = Rational{1};
         c.right_value = Rational{1};
         test::check("TAM-20 both sides equal at the witness → R",
@@ -227,7 +227,7 @@ auto run_adversarial_ct() -> void {
     {
         auto seed = [&]() {
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             Query q("abs(x)", "x", pos);
             return take_cert(q);
         };
@@ -235,7 +235,7 @@ auto run_adversarial_ct() -> void {
             auto c = seed();
             c.rewrite_log[0] = "abs(x) -> -x [side: x <= 0 proved]";  // TAM-21
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-21 corrupted rewrite step → not Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"),
                                            pos, EqualityOptions{})
@@ -245,7 +245,7 @@ auto run_adversarial_ct() -> void {
             auto c = seed();
             c.rewrite_log.push_back("exp(x) -> x [invented rule]");   // TAM-22
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-22 unrecognized rule identifier → not Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"), pos,
                                            EqualityOptions{})
@@ -255,7 +255,7 @@ auto run_adversarial_ct() -> void {
             auto c = seed();
             c.rewrite_log[0] = "abs(y) -> y [side: y >= 0 proved]";   // TAM-23
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-23 mismatched metavariable binding → not Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"), pos,
                                            EqualityOptions{})
@@ -265,7 +265,7 @@ auto run_adversarial_ct() -> void {
             auto c = seed();
             c.rewrite_log[0] = "abs(x) -> x";   // TAM-24: guard justification omitted
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-24 omitted guard justification → not Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"), pos,
                                            EqualityOptions{})
@@ -276,7 +276,7 @@ auto run_adversarial_ct() -> void {
             if (c.rewrite_log.size() > 1)
                 std::swap(c.rewrite_log[0], c.rewrite_log[1]);        // TAM-25
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-25 reordered steps → not Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"), pos,
                                            EqualityOptions{})
@@ -286,7 +286,7 @@ auto run_adversarial_ct() -> void {
             auto c = seed();
             c.rewrite_log.clear();   // TAM-26: required step deleted
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-26 deleted required step → not Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"), pos,
                                            EqualityOptions{})
@@ -296,7 +296,7 @@ auto run_adversarial_ct() -> void {
             auto c = seed();
             c.rewrite_log.push_back("cos(x)^2+sin(x)^2 -> 1 [appended lie]");  // TAM-27
             EqualityContext pos;
-            pos.symbols["x"] = {Constraint::Positive};
+            pos.symbols.set("x", {Constraint::Positive});
             test::check("TAM-27 false step appended after a correct proof → not "
                         "Verified",
                         verify_certificate(c, *parse("abs(x)"), *parse("x"), pos,

@@ -9,7 +9,6 @@
 
 #include <algebra/expr/expr.hpp>
 
-#include <memory>
 #include <optional>
 
 namespace algebra::detail::domain {

@@ -6,13 +6,17 @@
 // depth costs heap, not stack frames. Output order and every precedence quirk
 // are byte-identical transcriptions of the recursive body (R13/R24/R28 notes
 // travel with their cases): the value contract of the printer never changes.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/expr/expr.hpp>
+#include <algebra/funclib/funclib.hpp>
 
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace algebra::detail::expr {
+
+namespace fl = algebra::funclib;
 
 void print_num(text::Sink& os, const NumValue& v, int parent_prec);
 
@@ -72,12 +76,12 @@ void print_into_impl(text::Sink& os, const Expr& n, int parent_prec,
 
         // Function application is self-delimiting (name(…)) — never parenthesized.
         if (e.op == E::Op::Apply) {
-            if (e.name() == "fact" && e.args().size() == 1) {
+            if (fl::is_call(e, fl::Kind::Fact) && e.args().size() == 1) {
                 push_seq({make_node(*e.args()[0], prec_pow, d),
                           make_literal("!")});
                 continue;
             }
-            std::vector<PrintTask> seq{make_literal(e.name() + "(")};
+            std::vector<PrintTask> seq{make_literal(std::string(e.name()) + "(")};
             for (std::size_t i = 0; i < e.args().size(); ++i) {
                 if (i) seq.push_back(make_literal(", "));
                 seq.push_back(make_node(*e.args()[i], prec_add, d));
@@ -141,17 +145,17 @@ void print_into_impl(text::Sink& os, const Expr& n, int parent_prec,
                            && e.rhs->op == E::Op::Variable) {
                     // Juxtaposition is safe only for an integer coefficient.
                     seq.push_back(make_literal(
-                        std::to_string(*e.lhs->num().as_int()) + e.rhs->name()));
+                        std::to_string(*e.lhs->num().as_int()) + std::string(e.rhs->name())));
                 } else if (e.rhs->op == E::Op::Number && e.rhs->num().as_int()
                            && e.lhs->op == E::Op::Variable) {
                     seq.push_back(make_literal(
-                        std::to_string(*e.rhs->num().as_int()) + e.lhs->name()));
+                        std::to_string(*e.rhs->num().as_int()) + std::string(e.lhs->name())));
                 } else if (e.lhs->op == E::Op::Variable
                            && e.rhs->op == E::Op::Variable) {
                     const bool swapped = e.lhs->name() > e.rhs->name();
                     seq.push_back(make_literal(
-                        (swapped ? e.rhs : e.lhs)->name() + " * "
-                      + (swapped ? e.lhs : e.rhs)->name()));
+                        std::string((swapped ? e.rhs : e.lhs)->name()) + " * "
+                      + std::string((swapped ? e.lhs : e.rhs)->name())));
                 } else {
                     seq.push_back(make_node(*e.lhs, my_prec, d));
                     seq.push_back(make_literal(" * "));

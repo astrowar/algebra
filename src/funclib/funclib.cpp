@@ -5,6 +5,7 @@
 // printed form). Adding a function = one row (+ a hook when it has a rule).
 #include <algebra/funclib/funclib.hpp>
 
+#include <array>
 #include <cstdint>
 #include <string_view>
 #include <utility>
@@ -233,6 +234,61 @@ auto name_of(Kind k) -> std::string_view {
 
 auto known(std::string_view name) -> bool {
     return lookup(name) != nullptr;
+}
+
+// ── Identity dispatch: kind <-> SymbolId, resolved lazily and cached once ─────────
+// The id of a name is decided by interning ORDER (first intern wins), which differs
+// per entry point — so it can never be a literal here. Resolve on first use, keep the
+// result for the process lifetime (ids are never recycled: see symbol_store.hpp).
+namespace {
+// kNoSymbol = "not resolved yet" AND "cannot be resolved"; both mean the same thing
+// to a caller: there is no identity to compare against.
+std::array<SymbolId, kKindCount> g_kind_ids{};
+bool g_resolved = false;
+
+// Fill the cache once: kind_of(id) must never answer Unknown for a kind that was
+// only ever reached by id (never asked about by name). Single-threaded contract,
+// same as the registry it caches into.
+void resolve_all_kinds() {
+    if (g_resolved)
+        return;
+    g_resolved = true;
+    for (std::size_t k = 0; k < kKindCount; ++k)
+        (void)id_of(static_cast<Kind>(k));
+}
+} // namespace
+
+auto id_of(Kind k) -> SymbolId {
+    const auto idx = static_cast<std::size_t>(k);
+    if (idx >= kKindCount)
+        return kNoSymbol;
+    SymbolId& slot = g_kind_ids[idx];
+    if (slot != kNoSymbol)
+        return slot;
+    const auto name = name_of(k);
+    if (name.empty())
+        return kNoSymbol;
+    slot = intern_name(name);   // kNoSymbol when the registry refuses (tiny budget)
+    return slot;
+}
+
+auto kind_of(SymbolId id) -> Kind {
+    if (id == kNoSymbol)
+        return Kind::Unknown;
+    resolve_all_kinds();
+    for (std::size_t i = 1; i < kKindCount; ++i)
+        if (g_kind_ids[i] == id)
+            return static_cast<Kind>(i);
+    return Kind::Unknown;
+}
+
+auto is_call(const Expr& e, Kind k) -> bool {
+    if (e.op != Expr::Op::Apply || k == Kind::Unknown)
+        return false;
+    const SymbolId id = id_of(k);
+    // id == kNoSymbol must NOT match leaves that carry kNoSymbol (a refusal): only an
+    // actually-resolved identity may claim a node.
+    return id != kNoSymbol && e.sym_id() == id;
 }
 
 } // namespace algebra::funclib

@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/polynomial/polynomial.hpp>
 
 #include <algorithm>
@@ -48,7 +49,7 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
                 out.emplace(Monomial{}, e.num().to_rational());
             return true;
         case E::Op::Variable:
-            out = {{Monomial{{e.name(), 1}}, Rational{1}}};
+            out = {{Monomial{{std::string(e.name()), 1}}, Rational{1}}};
             return within(out);
         case E::Op::Neg: {
             CoefficientMap m;

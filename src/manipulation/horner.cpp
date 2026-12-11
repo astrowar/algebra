@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/manipulation/horner.hpp>
 
 // The header declares horner_form(UExpr, string_view) and nothing else; the nested-

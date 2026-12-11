@@ -2,9 +2,11 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "polynomial/polynomial_detail.hpp"
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/proof/proof_verify.hpp>
 #include <algebra/matching/matching.hpp>
-#include <algebra/equality/equality_detail.hpp>
+#include "equality/equality_detail.hpp"
 #include "domain/domain_analyze.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 
@@ -62,11 +64,14 @@ auto verify_certificate(const Certificate& c, const Expr& a,
             if (detail::equality::same_domain_equivalence(da, db, ctx)) return {};
             return "original domains are not equivalent under the supplied context";
         }
-        std::map<std::string, unsigned> regions;
-        for (const auto& [sym, cs] : ctx.symbols) {
+        std::map<SymbolId, unsigned> regions;
+        for (std::size_t i = 0; i < ctx.symbols.size(); ++i) {
             unsigned allowed = 7u;
-            for (auto cc : cs) allowed &= EqualityContext::sign_regions(cc);
-            regions[sym] = allowed;
+            unsigned cs[kMaxConstraintProbe] = {};
+            const std::size_t n = ctx.symbols.constraints_at(i, cs, kMaxConstraintProbe);
+            for (std::size_t k = 0; k < n && k < kMaxConstraintProbe; ++k)
+                allowed &= EqualityContext::sign_regions(static_cast<Constraint>(cs[k]));
+            regions[intern_name(ctx.symbols.name_at(i))] = allowed;   // borda: nome -> id
         }
         detail::equality::ResourceBudget budget(opts.limits);
         if (detail::rational::common_domain_nonempty(da, db, universe, regions, budget))

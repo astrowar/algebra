@@ -18,6 +18,7 @@
 // The stable-sort site (simplify's combine_add_terms) deliberately keeps
 // std::stable_sort: stability is a semantic requirement there, not a detail.
 
+#include <cstddef>
 #include <utility>
 
 namespace algebra::detail {
@@ -115,6 +116,23 @@ void sort_fn(SortLess<T> less, void* ctx, T* first, T* last) {
     int depth = 0;
     for (std::ptrdiff_t t = n; t > 1; t >>= 1) ++depth;
     sort_detail::range(less, ctx, first, last - 1, 2 * depth);
+}
+
+namespace sort_detail {
+
+template <class T>
+bool default_less(const T& a, const T& b, void*) { return a < b; }
+
+}  // namespace sort_detail
+
+// Plain ascending order (`operator<`): the case std::sort covers by default.
+// One instantiation per ELEMENT TYPE for the whole library — which is the point:
+// six call sites sorting vector<std::string> used to drag six copies of
+// __introsort_loop into the linked image (~19.4 KB each, measured). This takes
+// them all back to one copy of our own body.
+template <class T>
+void sort_asc(T* first, std::size_t count) {
+    sort_fn(&sort_detail::default_less<T>, nullptr, first, first + count);
 }
 
 }  // namespace algebra::detail

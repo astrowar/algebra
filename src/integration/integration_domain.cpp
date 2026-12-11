@@ -22,11 +22,11 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
     if (f.op == E::Op::Mul && f.lhs && f.rhs) {
         auto pair = [&](const E& t, const E& c) -> bool {
             auto gt = apply_arg(t); auto gc = apply_arg(c);
-            return t.name() == "tan" && c.name() == "cos" && gt && gc
+            return name_eq(t.name(), "tan") && name_eq(c.name(), "cos") && gt && gc
                 && algebra::structurally_equal(*gt, *gc);
         };
         if (pair(*f.lhs, *f.rhs) || pair(*f.rhs, *f.lhs)) {
-            const E* g = apply_arg(f.lhs->name() == "tan" ? *f.lhs : *f.rhs);
+            const E* g = name_eq(apply_arg(f.lhs->name(), "tan") ? *f.lhs : *f.rhs);
             if (g) {
                 return make_outcome(E::neg(apply1("cos", UExpr(g->clone()))),
                                     IntegrationCoverage::ConditionalRegion,
@@ -40,7 +40,7 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
         auto match_tan2_cos2 = [&](const E& t2, const E& c2) -> bool {
             auto is_fn_sq = [&](const E& n, const char* fn) {
                 return n.op == E::Op::Pow && n.lhs && n.rhs && is_int_number(*n.rhs) == 2
-                    && n.lhs->op == E::Op::Apply && n.lhs->name() == fn && n.lhs->args().size() == 1
+                    && n.lhs->op == E::Op::Apply && name_eq(n.lhs->name(), fn) && n.lhs->args().size() == 1
                     && n.lhs->args()[0]->is_var(var);
             };
             return is_fn_sq(t2, "tan") && is_fn_sq(c2, "cos");
@@ -57,7 +57,7 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
     if (f.op == E::Op::Div && f.lhs && f.rhs) {
         auto num2g = [&](const E& n) -> const E* {
             auto a = apply_arg(n);
-            if (n.name() == "sin" && a && a->op == E::Op::Mul && a->lhs && a->rhs) {
+            if (name_eq(n.name(), "sin") && a && a->op == E::Op::Mul && a->lhs && a->rhs) {
                 if (is_int_number(*a->lhs) == 2 && a->rhs->is_var(var)) return a->rhs.get();
                 if (is_int_number(*a->rhs) == 2 && a->lhs->is_var(var)) return a->lhs.get();
             }
@@ -66,7 +66,7 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
         auto den2sin = [&](const E& d, const E* g) -> bool {
             if (d.op != E::Op::Mul || !d.lhs || !d.rhs) return false;
             auto s = [](const E& t, const E* gg) {
-                return t.name() == "sin" && t.args().size() == 1
+                return name_eq(t.name(), "sin") && t.args().size() == 1
                     && gg && algebra::structurally_equal(*t.args()[0], *gg);
             };
             return (is_int_number(*d.lhs) == 2 && s(*d.rhs, g))
@@ -101,7 +101,7 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
             if (n.op == E::Op::Add && n.lhs && n.rhs) {
                 auto is_sq = [&](const E& t, const char* fn) {
                     return t.op == E::Op::Pow && t.lhs && t.rhs && is_int_number(*t.rhs) == 2
-                        && t.lhs->op == E::Op::Apply && t.lhs->name() == fn && t.lhs->args().size() == 1
+                        && t.lhs->op == E::Op::Apply && name_eq(t.lhs->name(), fn) && t.lhs->args().size() == 1
                         && t.lhs->args()[0]->is_var(v);
                 };
                 return (is_sq(*n.lhs, "sin") && is_sq(*n.rhs, "cos")) ||
@@ -119,7 +119,7 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
     // IX-053 / IX-054: sqrt((x-a)^2)/(x-a) = sign(x-a) -> abs(x-a)
     if (f.op == E::Op::Div && f.lhs && f.rhs) {
         Rational a1 = 0, b1 = 0, a2 = 0, b2 = 0;
-        if (f.lhs->op == E::Op::Apply && f.lhs->name() == "sqrt" && f.lhs->args().size() == 1) {
+        if (f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "sqrt") && f.lhs->args().size() == 1) {
             const auto& in = *f.lhs->args()[0];
             if (in.op == E::Op::Pow && in.lhs && in.rhs && is_int_number(*in.rhs) == 2) {
                 if (as_affine(*in.lhs, var, a1, b1) && as_affine(*f.rhs, var, a2, b2)) {
@@ -138,7 +138,7 @@ auto try_domain(const E& f, std::string_view var) -> TermOutcome {
     if (f.op == E::Op::Mul && f.lhs && f.rhs) {
         auto try_lin_log_sq = [&](const E& lin, const E& lg) -> std::optional<TermOutcome> {
             Rational a = 0, b = 0;
-            if (as_affine(lin, var, a, b) && a == Rational{1} && lg.op == E::Op::Apply && lg.name() == "log" && lg.args().size() == 1) {
+            if (as_affine(lin, var, a, b) && a == Rational{1} && lg.op == E::Op::Apply && name_eq(lg.name(), "log") && lg.args().size() == 1) {
                 const auto& in = *lg.args()[0];
                 Rational a2 = 0, b2 = 0;
                 if (in.op == E::Op::Pow && in.lhs && in.rhs && is_int_number(*in.rhs) == 2 && as_affine(*in.lhs, var, a2, b2)) {

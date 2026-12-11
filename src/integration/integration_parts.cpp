@@ -276,7 +276,7 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
 
     // 7.3: (log(affine))^k, k a positive integer.
     if (f.op == E::Op::Pow && f.lhs && f.rhs
-        && f.lhs->op == E::Op::Apply && f.lhs->name() == "log"
+        && f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "log")
         && f.lhs->args().size() == 1) {
         if (auto k = is_int_number(*f.rhs)) {
             if (*k >= 1) {
@@ -292,9 +292,9 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
     // 7.2b over a monomial denominator: log(affine) / x^m  (m > 0).
     if (f.op == E::Op::Div && f.lhs && f.rhs
         && f.lhs->op == E::Op::Apply
-        && (f.lhs->name() == "log" || f.lhs->name() == "atan")
+        && (name_eq(f.lhs->name(), "log") || name_eq(f.lhs->name(), "atan"))
         && f.lhs->args().size() == 1) {
-        int kind = f.lhs->name() == "log" ? 4 : 5;
+        int kind = name_eq(f.lhs->name(), "log") ? 4 : 5;
         Rational aa, bb;
         if (as_affine(*f.lhs->args()[0], var, aa, bb)) {
             const E& rhs = *f.rhs;
@@ -330,11 +330,11 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
         if (g->op == E::Op::Apply && g->args().size() == 1) {
             Rational a, b;
             int kind = 0;
-            if (g->name() == "exp") kind = 1;
-            else if (g->name() == "sin") kind = 2;
-            else if (g->name() == "cos") kind = 3;
-            else if (g->name() == "log") kind = 4;
-            else if (g->name() == "atan") kind = 5;
+            if (name_eq(g->name(), "exp")) kind = 1;
+            else if (name_eq(g->name(), "sin")) kind = 2;
+            else if (name_eq(g->name(), "cos")) kind = 3;
+            else if (name_eq(g->name(), "log")) kind = 4;
+            else if (name_eq(g->name(), "atan")) kind = 5;
             if (kind && as_affine(*g->args()[0], var, a, b)) {
                 kinds[kind]++; aff[kind] = {a, b}; continue;
             }
@@ -414,7 +414,7 @@ auto try_parts(const E& f, std::string_view var_sv) -> TermOutcome {
 
 auto is_invtrig_factor(const E& n) -> bool {
     return n.op == E::Op::Apply && n.args().size() == 1
-        && (n.name() == "asin" || n.name() == "acos" || n.name() == "atan");
+        && (name_eq(n.name(), "asin") || name_eq(n.name(), "acos") || name_eq(n.name(), "atan"));
 }
 
 // Rational value of a numeric exponent expression: the parser writes a
@@ -464,7 +464,7 @@ auto normalize_power_product(UExpr e) -> UExpr {
             coeff = coeff * Rational{q->numerator(), q->denominator()};
             return;
         }
-        if (n.op == E::Op::Apply && n.name() == "sqrt" && n.args().size() == 1) {
+        if (n.op == E::Op::Apply && name_eq(n.name(), "sqrt") && n.args().size() == 1) {
             powers.emplace_back(UExpr(n.args()[0]->clone()),
                                 Rational{sign < 0 ? -1 : 1, 2});
             return;

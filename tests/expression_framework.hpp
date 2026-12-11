@@ -47,8 +47,7 @@ inline auto num_text(const algebra::NumValue& v) -> std::string {
     return std::string(buf, n < sizeof buf ? n : sizeof buf - 1);
 }
 
-// parse → simplify → matches `expected` (exact print, whitespace-squash, or
-// structural equality with the parsed expected form).
+// parse → simplify → matches `expected` (exact print, squash, or structural).
 inline auto expect_simplify(const char* input, const char* expected) -> void {
     using namespace algebra;
     auto e = parse(input);
@@ -93,8 +92,7 @@ inline auto expect_low(const char* input, const char* expected) -> void {
 
 // parse → trig_reduce / trig_expand → matches `expected` exactly. The trig
 // sections are acceptance tables (TR-01..), so this pins the exact printed
-// form — unlike the squash-tolerant expect_expand/expect_low — but still
-// reports through the shared gate.
+// form — unlike the squash-tolerant expect_expand/expect_low — via the shared gate.
 inline auto expect_trig(const char* op, const char* input,
                        const char* expected) -> void {
     using namespace algebra;
@@ -116,28 +114,32 @@ inline auto expect_eval(const char* input, std::int64_t expected) -> void {
 
 // parse both sides; structural match of `input` against `pattern` with the
 // given pattern variables must agree with `expect`.
+// Metavariable names cross the matcher API as SYMBOL IDS since the P4 migration.
+inline auto ids_of(const std::set<std::string>& ns) -> std::set<algebra::SymbolId> {
+    std::set<algebra::SymbolId> out;
+    for (const auto& v : ns) out.insert(algebra::intern_name(v));
+    return out;
+}
 inline auto expect_match(const char* input, const char* pattern,
                          const std::set<std::string>& pvars, bool expect)
     -> void {
     using namespace algebra;
     auto e = parse(input);
     auto p = parse(pattern);
-    auto r = match(*e, *p, pvars);
+    auto r = match(*e, *p, ids_of(pvars));
     check((std::string(input) + " ~ " + pattern), r.matched == expect,
           "expected " + std::string(expect ? "MATCH" : "NO MATCH") +
               ", got " + (r.matched ? "MATCH" : "NO MATCH"));
 }
 
-// parse both sides; AC root match (200-case plan P2). A positive case is
-// validated with the plan §3.2 witness: re-instantiate the pattern with the
-// returned bindings and require AC-equivalence with the target.
+// parse both sides; AC root match (plan P2). Positive case validated with the
+// §3.2 witness: re-instantiate and require AC-equivalence with the target.
 inline auto expect_match_ac(const char* input, const char* pattern,
-                            const std::set<std::string>& pvars, bool expect)
-    -> void {
+                            const std::set<std::string>& pvars, bool expect) -> void {
     using namespace algebra;
     auto e = parse(input);
     auto p = parse(pattern);
-    auto r = match_ac(*e, *p, pvars);
+    auto r = match_ac(*e, *p, ids_of(pvars));
     bool ok = (r.matched == expect);
     if (ok && expect) {
         auto inst = instantiate_bindings(*p, r.bindings);
@@ -159,8 +161,7 @@ inline auto expect_derivative(const char* input, const char* var,
 }
 
 // A bare structural (AST-level) assertion, reported through the shared gate.
-inline auto check_structure(const char* label, bool ok,
-                            const std::string& desc) -> void {
+inline auto check_structure(const char* label, bool ok, const std::string& desc) -> void {
     check(label, ok, desc);
 }
 

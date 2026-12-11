@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/manipulation/apart.hpp>
 #include <algebra/polynomial/dense_poly.hpp>
 #include <algebra/polynomial/polynomial_ops.hpp>

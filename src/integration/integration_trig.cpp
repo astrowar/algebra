@@ -189,7 +189,7 @@ auto try_trig(const E& e, std::string_view var) -> TermOutcome {
     if (e.op == E::Op::Apply && e.args().size() == 1) {
         int kk = 0;
         if (match_scaled_fn(e, "asin", var, kk) || match_scaled_fn(e, "acos", var, kk)) {
-            bool is_asin = e.name() == "asin";
+            bool is_asin = name_eq(e.name(), "asin");
             auto kx = mul2(var_node(var), number_int(kk));
             std::vector<UExpr> arg;
             arg.push_back(UExpr(kx->clone()));

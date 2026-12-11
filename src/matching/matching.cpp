@@ -16,11 +16,11 @@ auto structurally_equal(const Expr& a, const Expr& b) -> bool {
     if (a.op != b.op) return false;
     switch (a.op) {
         case E::Op::Number:   return a.num() == b.num();
-        case E::Op::Variable: return a.name() == b.name();
+        case E::Op::Variable: return name_eq(a.name(), b.name());
         case E::Op::Neg:
             return a.lhs && b.lhs && structurally_equal(*a.lhs, *b.lhs);
         case E::Op::Apply:
-            if (a.name() != b.name()) return false;
+            if (!name_eq(a.name(), b.name())) return false;
             if (a.args().size() != b.args().size()) return false;
             for (std::size_t i = 0; i < a.args().size(); ++i)
                 if (!structurally_equal(*a.args()[i], *b.args()[i])) return false;
@@ -35,7 +35,7 @@ auto structurally_equal(const Expr& a, const Expr& b) -> bool {
 auto match(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars
+    const std::set<SymbolId>& pattern_vars
 ) -> MatchResult {
     using E = Expr;
     Bindings binds;
@@ -47,14 +47,14 @@ auto match(
 
         // Variables: metavariables bind, object variables match literally
         if (p.op == E::Op::Variable) {
-            if (pattern_vars.count(p.name())) {
-                auto it = binds.find(p.name());
+            if (pattern_vars.count(p.sym_id())) {
+                auto it = binds.find(p.sym_id());
                 if (it != binds.end())
                     return structurally_equal(e, *it->second);
-                binds[p.name()] = std::shared_ptr<const E>(e.clone().release());
+                binds[p.sym_id()] = std::shared_ptr<const E>(e.clone().release());
                 return true;
             }
-            return e.op == E::Op::Variable && e.name() == p.name();
+            return e.op == E::Op::Variable && name_eq(e.name(), p.name());
         }
 
         // Operators must match
@@ -66,7 +66,7 @@ auto match(
 
         // Function application: names must match, then args
         if (p.op == E::Op::Apply) {
-            if (e.name() != p.name()) return false;
+            if (!name_eq(e.name(), p.name())) return false;
             if (e.args().size() != p.args().size()) return false;
             for (std::size_t i = 0; i < p.args().size(); ++i)
                 if (!self(self, *e.args()[i], *p.args()[i])) return false;
@@ -93,7 +93,7 @@ auto match(
 auto matches(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars
+    const std::set<SymbolId>& pattern_vars
 ) -> bool {
     return match(expr, pattern, pattern_vars).matched;
 }

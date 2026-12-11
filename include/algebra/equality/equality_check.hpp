@@ -7,13 +7,12 @@
 #include <algebra/domain/domain.hpp>
 #include <algebra/domain/domain_witness.hpp>
 #include <algebra/equality/equality_types.hpp>
-#include <algebra/equality/equality_detail.hpp>
+
 #include <algebra/elementary/elementary.hpp>
 #include <algebra/matching/matching.hpp>
 #include <algebra/proof/proof_recorder.hpp>
 #include <algebra/equality/resource_budget.hpp>
 
-#include <algorithm>
 
 namespace algebra {
 // ── 5. Entry point ────────────────────────────────────────────────────────────

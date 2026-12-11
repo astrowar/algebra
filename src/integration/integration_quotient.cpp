@@ -80,7 +80,7 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
                 }
             }
         }
-        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1
+        if (B.op == E::Op::Apply && name_eq(B.name(), "sqrt") && B.args().size() == 1
             && algebra::structurally_equal(*B.args()[0], g)) {
             auto r = mk(apply1("sqrt", std::move(gc)));
             r.primitive = mul2(number_rat(Rational{2}), std::move(r.primitive));
@@ -94,7 +94,7 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
         // n = 2 would divide by zero here and is the log|base| case handled
         // by the B == g branch. Domain: base > 0 (odd n needs base^n >= 0;
         // the result keeps base under a radical / in a denominator).
-        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
+        if (B.op == E::Op::Apply && name_eq(B.name(), "sqrt") && B.args().size() == 1) {
             auto& arg = *B.args()[0];
             if (arg.op == E::Op::Pow && arg.lhs
                 && algebra::structurally_equal(*arg.lhs, g)) {
@@ -110,7 +110,7 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
                 }
             }
         }
-        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
+        if (B.op == E::Op::Apply && name_eq(B.name(), "sqrt") && B.args().size() == 1) {
             auto& arg = *B.args()[0];
             if (arg.op == E::Op::Add && arg.lhs && arg.rhs) {
                 auto is_one = [](const E& s) { return s.is_one(); };
@@ -133,7 +133,7 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
                 }
             }
         }
-        if (B.op == E::Op::Apply && B.name() == "sqrt" && B.args().size() == 1) {
+        if (B.op == E::Op::Apply && name_eq(B.name(), "sqrt") && B.args().size() == 1) {
             auto& arg = *B.args()[0];
             if (arg.op == E::Op::Sub && arg.lhs && arg.rhs) {
                 auto is_one = [](const E& s) { return s.is_one(); };
@@ -196,7 +196,7 @@ auto try_quotient_sub(const E& e, std::string_view var) -> TermOutcome {
         if (!o.fired && is_num(*B.rhs) && has_free_var(*B.lhs, var))
             try_direct(*B.lhs);
     }
-    if (!o.fired && B.op == E::Op::Apply && B.name() == "sqrt"
+    if (!o.fired && B.op == E::Op::Apply && name_eq(B.name(), "sqrt")
         && B.args().size() == 1) {
         auto& arg = *B.args()[0];
         try_direct(arg);

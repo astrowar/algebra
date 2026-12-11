@@ -59,7 +59,7 @@ auto try_poly_exp_trig(const E& e, std::string_view var) -> TermOutcome {
     if (e.op != E::Op::Mul || !e.lhs || !e.rhs) return TermOutcome{};
 
     auto is_exp = [&](const E& n) {
-        return n.op == E::Op::Apply && n.name() == "exp" && n.args().size() == 1;
+        return n.op == E::Op::Apply && name_eq(n.name(), "exp") && n.args().size() == 1;
     };
 
     // Flatten factors to locate exp(ax) anywhere in product
@@ -90,7 +90,7 @@ auto try_poly_exp_trig(const E& e, std::string_view var) -> TermOutcome {
     Rational b = 0;
 
     auto is_trig = [](const E& n, const char* fn) {
-        return n.op == E::Op::Apply && n.name() == fn && n.args().size() == 1;
+        return n.op == E::Op::Apply && name_eq(n.name(), fn) && n.args().size() == 1;
     };
 
     auto match_trig_sub = [&](const E& node, Rational sign) -> bool {

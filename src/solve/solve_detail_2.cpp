@@ -2,7 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
-#include <algebra/solve/solve_detail.hpp>
+#include "solve/solve_detail.hpp"
 // Pulled after the target header: its bodies need it and the header
 // itself cannot include it without a cycle back onto solve_detail.hpp.
 #include <algebra/simplify/simplify.hpp>
@@ -89,7 +89,7 @@ auto classify_linear_term(const Expr& term,
     // Variable: bare variable
     if (term.op == E::Op::Variable) {
         for (const auto& v : vars) {
-            if (term.name() == v)
+            if (name_eq(term.name(), v))
                 return LinearTerm{Expr::number_int(1), v};
         }
         return LinearTerm{term.clone(), ""};
@@ -106,13 +106,13 @@ auto classify_linear_term(const Expr& term,
     if (term.op == E::Op::Mul) {
         if (term.lhs->op == E::Op::Variable) {
             for (const auto& v : vars) {
-                if (term.lhs->name() == v)
+                if (name_eq(term.lhs->name(), v))
                     return LinearTerm{term.rhs->clone(), v};
             }
         }
         if (term.rhs->op == E::Op::Variable) {
             for (const auto& v : vars) {
-                if (term.rhs->name() == v)
+                if (name_eq(term.rhs->name(), v))
                     return LinearTerm{term.lhs->clone(), v};
             }
         }

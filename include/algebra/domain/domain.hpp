@@ -24,15 +24,21 @@
 //   domain_eval.hpp      try_eval — exact rational evaluation at a valuation
 //   domain_detail.hpp    guard_trivially_true + detail helpers (merge/simplify/linear)
 //   domain_analyze.hpp   analyze_domain — original-domain guard collection
-#include <algebra/canonicalize/canonicalize.hpp>
+#include <algebra/expr/expr.hpp>
+#include <algebra/expr/symbol_store.hpp>
+
+#include <algebra/numeric/numeric.hpp>
 
 #include <algorithm>
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+// Forward declaration only: DomainGuard::key() needs ONE internal helper;
+// the private header itself stays a .cpp-only dependency (house rule).
+namespace algebra::detail::canonicalize { auto sort_key(const Expr&) -> std::string; }
 
 namespace algebra {
 
@@ -71,14 +77,21 @@ enum class GuardKind { NonZero, NonNegative, Positive };
 
 // Exact rational valuation: symbol → value. Witnesses are mathematical
 // (base-domain) objects, hence Rational regardless of the coefficient type N.
-using Valuation = std::map<std::string, Rational>;
+// Exact values keyed by SYMBOL IDENTITY, never by printed name: names are
+// presentation (P4), ids are identity, and a string-keyed map drags tree
+// instantiations into every evaluating TU. Names enter at the edge via
+// intern_name() — same content, same id.
+using Valuation = std::map<SymbolId, Rational>;
 
 // Forward declaration: defined in <algebra/domain_eval.hpp> (included at the
 // bottom of this header, after the types it documents).
+
 namespace detail {
 namespace domain {
 [[nodiscard]] auto try_eval(const Expr& e, const Valuation& vals)
     -> std::optional<Rational>;
+
+
 }  // namespace domain
 }  // namespace detail
 
@@ -101,13 +114,15 @@ struct DomainGuard {
 
     // Canonical multiset key: two guards are "the same" iff same kind and
     // structurally equal argument (injective S-expression key).
-    [[nodiscard]] auto key() const -> std::string {
-        return std::string(to_string(kind)) + ":" + detail::canonicalize::sort_key(*arg);
-    }
+    // Bodies live in src/domain/domain_detail.cpp (one TU, not per includer;
+    // the inline forms dragged string machinery into every domain user —
+    // TODO_PRIORITARIO.md P4 dedupe).
+    // NOTE: this TEXT form survives only as an input to the context fingerprint
+    // (EqualityContext::id(), src/equality/equality_types_1.cpp). Every LOGICAL
+    // comparison goes through same_guard below — prose never decides anything.
+    [[nodiscard]] auto key() const -> std::string;
 
-    [[nodiscard]] auto print() const -> std::string {
-        return arg->print() + " " + std::string(to_string(kind));
-    }
+    [[nodiscard]] auto print() const -> std::string;
 
     // The constraint holds at v (exact). Undefined argument ⇒ not satisfied.
     [[nodiscard]] auto satisfied_at(const Valuation& v) const -> bool {
@@ -138,6 +153,15 @@ struct DomainGuard {
     }
 };
 
+// Guard identity WITHOUT text (TODO_PRIORITARIO.md P4): same kind AND same
+// canonical argument. This is what `a.key() == b.key()` was trying to say —
+// comparing rendered prose — said now directly:
+//   - fast path: structurally_equal (no allocation);
+//   - fallback: canonicalize both sides and compare canonically.
+// Body in src/domain/domain_detail.cpp.
+[[nodiscard]] auto same_guard(const DomainGuard& a, const DomainGuard& b) -> bool;
+
+
 namespace detail {
 namespace domain {
 // Conjunction of guards plus soundness flags.
@@ -152,26 +176,18 @@ struct DomainInfo {
     }
 
     // Canonical key for multiset-equivalence comparison.
-    [[nodiscard]] auto key() const -> std::string {
-        std::vector<std::string> keys;
-        keys.reserve(guards.size());
-        for (const auto& g : guards) keys.push_back(g.key());
-        std::sort(keys.begin(), keys.end());
-        std::string s;
-        for (const auto& k : keys) s += k + ";";
-        if (unresolved) s += "UNRESOLVED:" + unresolved_reason;
-        if (empty_domain) s += "EMPTY";
-        return s;
-    }
+    [[nodiscard]] auto key() const -> std::string;
 
-    [[nodiscard]] auto describe() const -> std::string {
-        if (empty_domain) return "undefined everywhere";
-        if (guards.empty()) return "total";
-        std::string s;
-        for (const auto& g : guards) { if (!s.empty()) s += " and "; s += g.print(); }
-        return s;
-    }
+
+    [[nodiscard]] auto describe() const -> std::string;
 };
+// Multiset identity WITHOUT text (body in src/domain/domain_detail.cpp — one TU,
+// not per includer): guards match pairwise, order-free, and soundness flags agree.
+// Compares the `unresolved` FLAG, never `unresolved_reason`: prose must not decide
+// whether two domains are equivalent (P5).
+[[nodiscard]] auto same_domain(const DomainInfo& a, const DomainInfo& b) -> bool;
+
+
 }  // namespace domain
 }  // namespace detail
 

@@ -38,7 +38,7 @@ using E = Expr;
 
 // e is Apply("sqrt", single-argument); return the argument as a fresh tree.
 auto sqrt_arg(const E& e) -> std::optional<UExpr> {
-    if (e.op != E::Op::Apply || e.name() != "sqrt" || e.args().size() != 1)
+    if (e.op != E::Op::Apply || !name_eq(e.name(), "sqrt") || e.args().size() != 1)
         return std::nullopt;
     return UExpr(e.args()[0]->clone());
 }
@@ -144,9 +144,9 @@ auto try_radical(const E& f, std::string_view var_sv) -> TermOutcome {
         && f.rhs->op == E::Op::Mul && f.rhs->lhs && f.rhs->rhs) {
         const E* xnode = nullptr; UExpr sqarg;
         auto scan = [&](const E& a, const E& b) {
-            if (a.is_var(var) && b.op == E::Op::Apply && b.name() == "sqrt"
+            if (a.is_var(var) && b.op == E::Op::Apply && name_eq(b.name(), "sqrt")
                 && b.args().size() == 1) { xnode = &a; sqarg = UExpr(b.args()[0]->clone()); }
-            else if (b.is_var(var) && a.op == E::Op::Apply && a.name() == "sqrt"
+            else if (b.is_var(var) && a.op == E::Op::Apply && name_eq(a.name(), "sqrt")
                      && a.args().size() == 1) { xnode = &b; sqarg = UExpr(a.args()[0]->clone()); }
         };
         scan(*f.rhs->lhs, *f.rhs->rhs);
@@ -245,7 +245,7 @@ auto try_sqrt_sub(const E& f, std::string_view var_sv) -> TermOutcome {
 
     // 054: sqrt(x)/(1+x)  --  numerator is sqrt(x), denom (1 + x).
     if (f.op == E::Op::Div && f.lhs && f.rhs
-        && f.lhs->op == E::Op::Apply && f.lhs->name() == "sqrt"
+        && f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "sqrt")
         && f.lhs->args().size() == 1 && f.lhs->args()[0]->is_var(var)
         && denom_is_one_plus_x(*f.rhs)) {
         // 2u^2/(1+u^2)  ->  2u - 2atan(u)
@@ -263,9 +263,9 @@ auto try_sqrt_sub(const E& f, std::string_view var_sv) -> TermOutcome {
         && f.rhs->op == E::Op::Mul && f.rhs->lhs && f.rhs->rhs) {
         const E* sq = nullptr; const E* den = nullptr;
         auto scan = [&](const E& a, const E& b) {
-            bool a_is_sqrt_x = a.op == E::Op::Apply && a.name() == "sqrt"
+            bool a_is_sqrt_x = a.op == E::Op::Apply && name_eq(a.name(), "sqrt")
                 && a.args().size() == 1 && a.args()[0]->is_var(var);
-            bool b_is_sqrt_x = b.op == E::Op::Apply && b.name() == "sqrt"
+            bool b_is_sqrt_x = b.op == E::Op::Apply && name_eq(b.name(), "sqrt")
                 && b.args().size() == 1 && b.args()[0]->is_var(var);
             if (a_is_sqrt_x && denom_is_one_plus_x(b)) { sq = &a; den = &b; }
             else if (b_is_sqrt_x && denom_is_one_plus_x(a)) { sq = &b; den = &a; }
@@ -298,7 +298,7 @@ auto try_euler_sub(const E& f, std::string_view var_sv) -> TermOutcome {
     // The rule only owns integrands that actually contain sqrt(x); plain
     // rational functions belong to integrate_rational (earlier in dispatch).
     std::function<bool(const E&)> has_sqrt_var = [&](const E& n) -> bool {
-        if (n.op == E::Op::Apply && n.name() == "sqrt" && n.args().size() == 1
+        if (n.op == E::Op::Apply && name_eq(n.name(), "sqrt") && n.args().size() == 1
             && n.args()[0]->is_var(var))
             return true;
         if (n.lhs && has_sqrt_var(*n.lhs)) return true;
@@ -325,10 +325,10 @@ auto try_euler_sub(const E& f, std::string_view var_sv) -> TermOutcome {
     std::function<UExpr(const E&)> to_u = [&](const E& n) -> UExpr {
         if (n.op == E::Op::Number) return UExpr(n.clone());
         if (n.op == E::Op::Variable) {
-            if (n.name() == var) return pow2(u_node(), number_int(2)); // x = u^2
+            if (name_eq(n.name(), var)) return pow2(u_node(), number_int(2)); // x = u^2
             return UExpr(n.clone());                                   // parameter: keep
         }
-        if (n.op == E::Op::Apply && n.name() == "sqrt" && n.args().size() == 1) {
+        if (n.op == E::Op::Apply && name_eq(n.name(), "sqrt") && n.args().size() == 1) {
             if (n.args()[0]->is_var(var)) return u_node();  // sqrt(x) = u
             return UExpr();                                 // sqrt(g(x)): decline
         }
@@ -363,7 +363,7 @@ auto try_euler_sub(const E& f, std::string_view var_sv) -> TermOutcome {
     // NOTE: algebra::replace only walks lhs/rhs (it never descends into
     // Apply args), so the substitution is done here with a full walk.
     std::function<UExpr(const E&)> back = [&](const E& n) -> UExpr {
-        if (n.op == E::Op::Variable && n.name() == uname)
+        if (n.op == E::Op::Variable && name_eq(n.name(), uname))
             return apply1("sqrt", var_node(var));
         if (n.lhs || n.rhs || !n.args().empty()) {
             UExpr out;

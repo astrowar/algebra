@@ -68,7 +68,7 @@ int main() {
 
     EqualityContext plain;   // exact arithmetic, no symbol constraints
     EqualityContext pos;     // same, but asserts x > 0
-    pos.symbols["x"].push_back(Constraint::Positive);
+    pos.symbols.add("x", {Constraint::Positive});
 
     // 1. A context changes the verdict: abs(x) == x is false in general
     //    (disproved at a witness, e.g. x = -1) but provable under x > 0.

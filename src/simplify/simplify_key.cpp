@@ -34,7 +34,7 @@ using E = Expr;
 
 // A name token: "<len>:<name>". Length-prefixing is what makes the encoding
 // injective without needing an escape rule that every caller would have to know.
-auto append_name(std::string& out, const std::string& name) -> void {
+auto append_name(std::string& out, std::string_view name) -> void {
     out += std::to_string(name.size());
     out += ':';
     out += name;

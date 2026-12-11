@@ -54,11 +54,11 @@ auto run_adversarial_ps() -> void {
                         && verify_own(q).status == VerifyStatus::Verified,
                     verify_own(q).detail);
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q2("x^2", "x", pos);
         const bool witness_ok = q2.r.counterexample
-            && q2.r.counterexample->at("x") > Rational{0}
-            && q2.r.counterexample->at("x") != Rational{1};
+            && q2.r.counterexample->at(intern_name("x")) > Rational{0}
+            && q2.r.counterexample->at(intern_name("x")) != Rational{1};
         test::check("PS-08 x^2 vs x (x>0) → N/A, witness satisfies x>0 and "
                     "avoids x=1",
                     q2.r.status == EqualityStatus::NotEqual && witness_ok
@@ -68,7 +68,7 @@ auto run_adversarial_ps() -> void {
         const auto& w = *q3.r.counterexample;
         test::check("PS-09 x+y vs x+z → N/A, every free variable assigned",
                     q3.r.status == EqualityStatus::NotEqual
-                        && w.count("x") && w.count("y") && w.count("z")
+                        && w.count(intern_name("x")) && w.count(intern_name("y")) && w.count(intern_name("z"))
                         && verify_own(q3).status == VerifyStatus::Verified,
                     test::print_witness(&q3.r.counterexample));
     }
@@ -105,7 +105,7 @@ auto run_adversarial_ps() -> void {
         Query q("x/x", "1");
         test::check("PS-14 x/x vs 1, SameDomain → N/A (x=0)",
                     q.r.status == EqualityStatus::NotEqual
-                        && q.r.counterexample && q.r.counterexample->at("x") == Rational{0}
+                        && q.r.counterexample && q.r.counterexample->at(intern_name("x")) == Rational{0}
                         && verify_own(q).status == VerifyStatus::Verified,
                     verify_own(q).detail);
         EqualityOptions cd;
@@ -120,7 +120,7 @@ auto run_adversarial_ps() -> void {
         test::check("PS-16 (x^2-1)/(x-1) vs x+1, SameDomain → N/A (x=1)",
                     q3.r.status == EqualityStatus::NotEqual
                         && q3.r.method == ProofMethod::DomainWitness
-                        && q3.r.counterexample && q3.r.counterexample->at("x") == Rational{1}
+                        && q3.r.counterexample && q3.r.counterexample->at(intern_name("x")) == Rational{1}
                         && verify_own(q3).status == VerifyStatus::Verified,
                     verify_own(q3).detail);
         Query q4("(x^2-1)/(x-1)", "x+1", {}, cd);
@@ -155,11 +155,11 @@ auto run_adversarial_ps() -> void {
                     "negative witness",
                     q3.r.status == EqualityStatus::NotEqual
                         && q3.r.counterexample
-                        && q3.r.counterexample->at("x") < Rational{0}
+                        && q3.r.counterexample->at(intern_name("x")) < Rational{0}
                         && verify_own(q3).status == VerifyStatus::Verified,
                     verify_own(q3).detail);
         EqualityContext nneg;
-        nneg.symbols["x"] = {Constraint::NonNegative};
+        nneg.symbols.set("x", {Constraint::NonNegative});
         Query q4("abs(x)", "x", nneg);
         test::check("PS-22 abs(x) vs x (x>=0) → E with validated sign "
                     "derivation; checker honest (Unsupported)",
@@ -173,8 +173,8 @@ auto run_adversarial_ps() -> void {
     // established, a witnessed N where the identity is false.
     {
         EqualityContext xy;
-        xy.symbols["x"] = {Constraint::Positive};
-        xy.symbols["y"] = {Constraint::Positive};
+        xy.symbols.set("x", {Constraint::Positive});
+        xy.symbols.set("y", {Constraint::Positive});
         Query q("log(x*y)", "log(x)+log(y)", xy);
         test::check("PS-23 log(x*y) vs log(x)+log(y) (x>0,y>0) → E or U, "
                     "never N",

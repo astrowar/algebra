@@ -91,6 +91,16 @@ endif()
 #both are toolchain decisions, not this project's.
 option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" OFF)
 
+# Symbolic registry budget: cap the symbol interner at a deliberate, small number of
+# distinct names instead of the derived ~19 660, so the static registry stops being the
+# largest object in every binary (measured 2026-12-11: 1 101 056 B of zero-filled .data =
+# 35 % of algebra_demo.exe; SIZE_PROFILER_BLOATY.md §2). OFF by default -- the ceilings are
+# a deployment choice, and hitting one is an honest refusal (intern returns kNoSymbol), so
+# a too-small budget shows up as parse failures rather than silent corruption.
+#   -DALGEBRA_TINY_REGISTRY=ON -> 64 symbols / 128 slots / 4 x 1 KiB name arena (~7 KiB total)
+set(ALGEBRA_SYMBOL_CAPACITY "64" CACHE STRING "Interned-symbol ceiling for ALGEBRA_TINY_REGISTRY (empty = library default)")
+option(ALGEBRA_TINY_REGISTRY "Shrink the symbol registry to a symbolic budget (capacity/slots/arena above)" OFF)
+
 # Whole-program optimization: compile every TU with the toolchain's IPO flag
 # (/GL on MSVC, -flto on GNU/Clang) so the link step sees call graphs across
 # file-scope barriers inside the single static archive (num_key helpers,
@@ -190,13 +200,17 @@ endif()
 # to link). Precedent: ALGEBRA_WITH_INTEGRATION. Diagnostic fields that are RESULT
 # DATA stay in core; see TODO_TAMANHO_ESP32.md §U. NOTE: the test suite asserts on
 # report TEXT, so run it with this ON.
+#
+# TODO_PRIORITARIO.md P6: these sources AND the demo CLI live under src/frontend/
+# — the physical core/frontend split: no core TU references a single symbol defined
+# here. Keep new presentation TUs in src/frontend/, never in a core module directory.
 option(ALGEBRA_WITH_REPORT "Human-readable report layer (explain/render_trace/print_summary)" ON)
-set(ALGEBRA_REPORT_SRCS
-    src/report/report_equality.cpp
-    src/report/report_systems.cpp
+set(ALGEBRA_FRONTEND_SRCS
+    src/frontend/report_equality.cpp
+    src/frontend/report_systems.cpp
 )
 if(NOT ALGEBRA_WITH_REPORT)
-    set(ALGEBRA_REPORT_SRCS "")
+    set(ALGEBRA_FRONTEND_SRCS "")
 endif()
 
 add_library(algebra STATIC
@@ -233,13 +247,20 @@ add_library(algebra STATIC
     src/equality/equality_poly_tier.cpp
     src/equality/equality_rational_tier.cpp
     src/equality/equality_types_1.cpp
+    src/equality/resource_budget.cpp
     src/equality/equality_types_2.cpp
-    ${ALGEBRA_REPORT_SRCS}
+    ${ALGEBRA_FRONTEND_SRCS}
     src/equality/equality_axiom_premiss.cpp
-    src/expr/expr_cons.cpp
+    src/core/key_list.cpp
+    src/equality/constraint_map.cpp
+    src/expr/expr_cons_hash.cpp
+    src/expr/expr_cons_table.cpp
     src/expr/expr_core.cpp
     src/expr/expr_eval_1.cpp
     src/expr/expr_eval_2.cpp
+    src/expr/expr_ops.cpp
+    src/expr/expr_accessors.cpp
+    src/expr/expr_ops_walks.cpp
     src/expr/expr_print.cpp
     src/expr/expr_print_walk.cpp
     src/expr/expr_shape.cpp
@@ -283,6 +304,7 @@ add_library(algebra STATIC
     src/polynomial/gcd_checked.cpp
     src/polynomial/gcd_top.cpp
     src/polynomial/polynomial_witness.cpp
+    src/proof/proof_recorder.cpp
     src/proof/proof_verify_1.cpp
     src/proof/proof_verify_2.cpp
     src/rational/rational_extract.cpp
@@ -352,6 +374,16 @@ if (ALGEBRA_EMBEDDED)
     # src/memory/pool_alloc.cpp); overflow stays a hard failure.
     target_compile_definitions(algebra PRIVATE ALGEBRA_POOL_STRICT=1)
 endif()
+if (ALGEBRA_TINY_REGISTRY)
+    # PUBLIC on purpose: the ceilings live in a header every TU reads, so a mixed
+    # build (some TUs at 64, others at the derived ~19 660) would be one ODR bug away.
+    target_compile_definitions(algebra PUBLIC
+        ALGEBRA_SYMBOL_CAPACITY=${ALGEBRA_SYMBOL_CAPACITY}u
+        ALGEBRA_SYMBOL_SLOT_BITS=7u      # 128 slots: load factor 64/128 = 0.50
+        ALGEBRA_NAME_BLOCK_COUNT=4u
+        ALGEBRA_NAME_BLOCK_SIZE=1024u)   # 4 KiB of name text worst case
+    message(STATUS "ALGEBRA_TINY_REGISTRY=ON: ${ALGEBRA_SYMBOL_CAPACITY} interned symbols, 128 slots, 4x1 KiB name arena")
+endif()
 if (NOT ALGEBRA_WITH_INTEGRATION)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION)
 else()
@@ -411,7 +443,7 @@ if (ALGEBRA_EMBEDDED AND MINGW)
     target_link_options(algebra PUBLIC -static-libstdc++ -static-libgcc)
 endif()
 
-add_executable(algebra_demo src/main.cpp)
+add_executable(algebra_demo src/frontend/demo_main.cpp)
 target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_demo PRIVATE algebra)
@@ -430,7 +462,7 @@ endif()
 #cannot link the pre - refactor library, but it can keep this file compiling — a
 #probe that no longer builds is a gate that silently stopped running.
 add_executable(algebra_diff_probe tools/diff_probe.cpp)
-target_include_directories(algebra_diff_probe PRIVATE include)
+target_include_directories(algebra_diff_probe PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(algebra_diff_probe PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_diff_probe PRIVATE algebra)
 
@@ -451,16 +483,16 @@ target_include_directories(algebra_ram_probe PRIVATE include)
 target_compile_options(algebra_ram_probe PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_ram_probe PRIVATE algebra)
 
-# Sibling checkout of the etl library (bounded containers): when present, its
-# headers join every TU's include path and solve_detail.hpp's __has_include picks
-# up <etl/vector.hpp> automatically — same semantics, container-backed storage.
-get_filename_component(ALGEBRA_ETL_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../etl" ABSOLUTE)
-if(EXISTS "${ALGEBRA_ETL_ROOT}/include/etl/vector.hpp")
-    include_directories("${ALGEBRA_ETL_ROOT}/include")
-    message(STATUS "sibling etl found (${ALGEBRA_ETL_ROOT}): bounded containers ON")
-else()
-    message(STATUS "no sibling etl checkout: falling back to built-in root storage")
-endif()
+# Section-level image report: WHAT EACH SECTION COSTS, including the distinction
+# that matters for embedded — initialized data that is all zeros costs RAM but no
+# flash on an ELF target (the symbol registry's 1 MB lives exactly there). Pure
+# header parsing, no toolchain dependency: `algebra_bin_sections [exe]`.
+add_executable(algebra_bin_sections tools/bin_sections.cpp)
+target_compile_options(algebra_bin_sections PRIVATE ${ALGEBRA_WARNINGS})
+
+# Bounded containers are OURS, not a dependency (decision 2026-12-11): no ETL
+# checkout joins the include path any more. Core storage comes from core/ + C
+# (fixed arrays, bump arenas, caller-supplied buffers). See TODO_PRIORITARIO.md P3.
 
 enable_testing()
 
@@ -552,7 +584,7 @@ endif()
 #in every configuration (including ALGEBRA_WITH_REPORT=OFF, where no suite runs).
 find_program(ALGEBRA_SH_EXECUTABLE NAMES sh bash)
 if(ALGEBRA_SH_EXECUTABLE)
-    foreach(_gate ownership line_limits)
+    foreach(_gate ownership line_limits contract core_strings core_stl)
         add_test(NAME hygiene.${_gate}
                  COMMAND ${ALGEBRA_SH_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_${_gate}.sh)
         set_tests_properties(hygiene.${_gate} PROPERTIES
@@ -641,7 +673,7 @@ if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
         tests/hyperbolic_inverse_trig_tests.cpp)
 endif()
 add_executable(algebra_tests ${ALGEBRA_TEST_SRCS})
-target_include_directories(algebra_tests PRIVATE include)
+target_include_directories(algebra_tests PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(algebra_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_tests PRIVATE algebra)
 if(NOT ALGEBRA_WITH_REPORT)
@@ -773,7 +805,7 @@ if (ALGEBRA_COVERAGE)
 endif()
 
 add_executable(algebra_equality_tests ${ALGEBRA_EQUALITY_TEST_SRCS})
-target_include_directories(algebra_equality_tests PRIVATE include)
+target_include_directories(algebra_equality_tests PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(algebra_equality_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_equality_tests PRIVATE algebra)
 
@@ -875,7 +907,7 @@ endif()
 # performance grid over the univariate-over-Q path. Not part of the test gate; run it
 # manually or through tools/perf_ab.py when comparing GCD changes.
 add_executable(algebra_gcd_bench tools/gcd_bench.cpp)
-target_include_directories(algebra_gcd_bench PRIVATE include)
+target_include_directories(algebra_gcd_bench PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(algebra_gcd_bench PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_gcd_bench PRIVATE algebra)
 

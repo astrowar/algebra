@@ -12,7 +12,6 @@
 // the library solely when ALGEBRA_POOL_ALLOC is set, so a normal (desktop)
 // build still uses glibc's malloc and the test suite is unaffected.
 
-#include <cstddef>
 
 namespace algebra {
 

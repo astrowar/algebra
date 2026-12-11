@@ -21,7 +21,7 @@ namespace {
 using namespace algebra;
 
 auto vars_of(const Expr& e, std::set<std::string>& out) -> void {
-    if (e.op == Expr::Op::Variable) { out.insert(e.name()); return; }
+    if (e.op == Expr::Op::Variable) { out.insert(std::string(e.name())); return; }
     if (e.lhs) vars_of(*e.lhs, out);
     if (e.rhs) vars_of(*e.rhs, out);
     for (const auto& a : e.args()) vars_of(*a, out);
@@ -31,7 +31,7 @@ auto vars_of(const Expr& e, std::set<std::string>& out) -> void {
 // bound tree (the spec's definition — not a semantic-independence claim).
 auto free_of(std::string cand, std::string lit) -> MatchGuard {
     return [cand, lit](const Bindings& b) -> GuardVerdict {
-        auto it = b.find(cand);
+        auto it = b.find(algebra::intern_name(cand));
         if (it == b.end() || !it->second) return GuardVerdict::Unknown;
         std::set<std::string> vs;
         vars_of(*it->second, vs);
@@ -51,7 +51,7 @@ auto contains(std::string cand, std::string lit) -> MatchGuard {
 
 auto is_integer_n(std::string cand) -> MatchGuard {
     return [cand](const Bindings& b) -> GuardVerdict {
-        auto it = b.find(cand);
+        auto it = b.find(algebra::intern_name(cand));
         if (it == b.end() || !it->second) return GuardVerdict::Unknown;
         const auto v = N(*it->second);
         if (!v.ok()) return GuardVerdict::Unknown;
@@ -61,7 +61,7 @@ auto is_integer_n(std::string cand) -> MatchGuard {
 
 auto not_neg_one_n() -> MatchGuard {
     return [](const Bindings& b) -> GuardVerdict {
-        auto it = b.find("n");
+        auto it = b.find(algebra::intern_name("n"));
         if (it == b.end() || !it->second) return GuardVerdict::Unknown;
         const auto v = N(*it->second);
         if (!v.ok()) return GuardVerdict::Unknown;
@@ -72,7 +72,7 @@ auto not_neg_one_n() -> MatchGuard {
 
 auto positive_n(std::string cand, std::set<std::string> assumed_positive_nums) -> MatchGuard {
     return [cand, assumed_positive_nums](const Bindings& b) -> GuardVerdict {
-        auto it = b.find(cand);
+        auto it = b.find(algebra::intern_name(cand));
         if (it == b.end() || !it->second) return GuardVerdict::Unknown;
         const auto v = N(*it->second);
         if (v.ok() && v.as_int()) return v > NumValue{std::int64_t{0}}
@@ -92,7 +92,8 @@ auto negative_pair() -> MatchGuard {   // x<0 && y<0 assumed: positives refuted
 
 auto distinct_ab() -> MatchGuard {
     return [](const Bindings& b) -> GuardVerdict {
-        auto ia = b.find("a"), ib = b.find("b");
+        auto ia = b.find(algebra::intern_name("a")),
+             ib = b.find(algebra::intern_name("b"));
         if (ia == b.end() || ib == b.end() || !ia->second || !ib->second)
             return GuardVerdict::Unknown;
         return structurally_equal(*ia->second, *ib->second) ? GuardVerdict::False
@@ -106,7 +107,9 @@ auto gm(const char* id, const char* subject, const char* pattern,
     auto e = parse(subject);
     auto p = parse(pattern);
     if (!e || !p) { test::fail(id, "parse failure"); return; }
-    auto r = match_ac_guarded(*e, *p, std::move(vars), std::move(guard));
+    std::set<algebra::SymbolId> var_ids;
+    for (const auto& v : vars) var_ids.insert(algebra::intern_name(v));
+    auto r = match_ac_guarded(*e, *p, std::move(var_ids), std::move(guard));
     bool ok = r.matched == expect_matched && r.saw_undecided == expect_undecided;
     if (ok && r.matched) {
         auto rebuilt = instantiate_bindings(*p, r.bindings);
@@ -116,7 +119,7 @@ auto gm(const char* id, const char* subject, const char* pattern,
         test::fail(id, std::string(subject) + " ~ " + std::string(pattern)
                        + " — matched=" + std::to_string(r.matched)
                        + " undecided=" + std::to_string(r.saw_undecided)
-                       + " (" + r.reason + ")");
+                       + " (stop=" + std::to_string(static_cast<int>(r.stop)) + ")");
     else
         test::check(id, true);
 }
@@ -144,7 +147,7 @@ auto run_match_guard() -> void {
        positive_n("n", {"y"}), true);   // assume y integer-positive context
     gm("PM-292", "3*x^y",    "a*x^n", {"a", "n"},
        [](const Bindings& b) -> GuardVerdict {   // assume y = 1/2
-           auto it = b.find("n");
+           auto it = b.find(algebra::intern_name("n"));
            if (it == b.end() || !it->second) return GuardVerdict::Unknown;
            std::set<std::string> vs;
            vars_of(*it->second, vs);

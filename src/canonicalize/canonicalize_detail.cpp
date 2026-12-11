@@ -2,7 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
-#include <algebra/canonicalize/canonicalize_detail.hpp>
+#include "canonicalize/canonicalize_detail.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -16,7 +16,7 @@ auto sort_key(const Expr& e) -> std::string {
     using E = Expr;
     switch (e.op) {
         case E::Op::Number:   return "n:" + detail::expr::num_key(e.num());
-        case E::Op::Variable: return "v:" + e.name();
+        case E::Op::Variable: return "v:" + std::string(e.name());
         case E::Op::Neg:      return "(neg " + sort_key(*e.lhs) + ")";
         case E::Op::Add:      return "(add " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
         case E::Op::Sub:      return "(sub " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
@@ -24,7 +24,8 @@ auto sort_key(const Expr& e) -> std::string {
         case E::Op::Div:      return "(div " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
         case E::Op::Pow:      return "(pow " + sort_key(*e.lhs) + " " + sort_key(*e.rhs) + ")";
         case E::Op::Apply: {
-            std::string s = "(call " + e.name();
+            std::string s = "(call ";
+            s += e.name();
             for (auto& a : e.args()) s += " " + sort_key(*a);
             s += ")";
             return s;

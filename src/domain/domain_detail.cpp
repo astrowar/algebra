@@ -6,7 +6,10 @@
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
 #include <algebra/domain/domain.hpp>
-#include <algebra/domain/domain_detail.hpp>
+#include <algebra/core/key_list.hpp>     // um corpo de sort para a biblioteca inteira
+#include <algebra/matching/matching.hpp>     // structurally_equal
+#include <algebra/canonicalize/canonicalize.hpp>
+#include "domain/domain_detail.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -77,7 +80,7 @@ auto linear_form(const Expr& e) -> std::optional<LinearForm> {
         case E::Op::Number:
             if (e.num().is_real()) return std::nullopt;
             return LinearForm{Rational{0}, e.num().to_rational(), {}};
-        case E::Op::Variable: return LinearForm{Rational{1}, Rational{0}, e.name()};
+        case E::Op::Variable: return LinearForm{Rational{1}, Rational{0}, std::string(e.name())};
         case E::Op::Neg: {
             auto f = linear_form(*e.lhs);
             if (!f) return std::nullopt;
@@ -128,4 +131,67 @@ auto linear_form(const Expr& e) -> std::optional<LinearForm> {
     }
     return std::nullopt;
 }
+// Multiset identity WITHOUT text: guards match pairwise (order-free) and the
+// soundness flags agree. Compares the `unresolved` FLAG, never
+// `unresolved_reason` — the reason is diagnostic prose (P5), and letting prose
+// decide whether two domains are equivalent is exactly the debt this replaces.
+[[nodiscard]] auto same_domain(const DomainInfo& a, const DomainInfo& b) -> bool {
+    if (a.unresolved != b.unresolved || a.empty_domain != b.empty_domain) return false;
+    if (a.guards.size() != b.guards.size()) return false;
+    std::size_t matched = 0;
+    for (std::size_t i = 0; i < a.guards.size(); ++i) {
+        for (std::size_t j = matched; j < b.guards.size(); ++j)
+            if (same_guard(a.guards[i], b.guards[j])) { matched = j + 1; break; }
+    }
+    return matched == a.guards.size();
+}
+
 }  // namespace algebra::detail::domain
+
+// ── Bodies moved out of the public header (dedupe: one TU, not per includer —
+// TODO_PRIORITARIO.md P4). The inline forms dragged string/sort machinery into
+// every domain user's object file.
+namespace algebra {
+
+auto DomainGuard::key() const -> std::string {
+    return std::string(to_string(kind)) + ":" + detail::canonicalize::sort_key(*arg);
+}
+
+// Identity without text: same kind, same argument. Fast path is structural
+// equality (no allocation); only when that fails do we canonicalize both sides
+// and compare canonically — the notion the old textual key was approximating.
+auto same_guard(const DomainGuard& a, const DomainGuard& b) -> bool {
+    if (a.kind != b.kind || !a.arg || !b.arg) return a.kind == b.kind && !a.arg && !b.arg;
+    if (structurally_equal(*a.arg, *b.arg)) return true;
+    auto ca = algebra::canonicalize(a.arg->clone());
+    auto cb = algebra::canonicalize(b.arg->clone());
+    return ca && cb && structurally_equal(*ca, *cb);
+}
+
+auto DomainGuard::print() const -> std::string {
+    return arg->print() + " " + std::string(to_string(kind));
+}
+
+auto detail::domain::DomainInfo::key() const -> std::string {
+    // Keys live in the ONE key store of the library (core/key_list.hpp): the sort
+    // body is instantiated once, not per TU. Text stays a FINGERPRINT input —
+    // logical identity goes through same_guard()/same_domain().
+    detail::KeyList keys;
+    for (const auto& g : guards) keys.add(g.key());
+    keys.sort_asc();
+    std::string s;
+    for (std::size_t i = 0; i < keys.size(); ++i) { s += std::string(keys.at(i)); s += ";"; }
+    if (unresolved) s += "UNRESOLVED:" + unresolved_reason;
+    if (empty_domain) s += "EMPTY";
+    return s;
+}
+
+auto detail::domain::DomainInfo::describe() const -> std::string {
+    if (empty_domain) return "undefined everywhere";
+    if (guards.empty()) return "total";
+    std::string s;
+    for (const auto& g : guards) { if (!s.empty()) s += " and "; s += g.print(); }
+    return s;
+}
+
+}  // namespace algebra

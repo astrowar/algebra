@@ -7,7 +7,7 @@
 #include <algebra/manipulation/expand.hpp>
 
 #include "numeric/numeric_detail.hpp"
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
 
 #include <algorithm>
 #include <cstdint>

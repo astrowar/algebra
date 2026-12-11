@@ -5,6 +5,7 @@
 // Include the parent first: <systems.hpp> pulls this child header in at
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/systems/systems.hpp>
 #include <algebra/condition/condition.hpp>
 #include "condition/condition_detail.hpp"

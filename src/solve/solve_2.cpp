@@ -2,6 +2,7 @@
 // The header keeps the types, the constants and the declarations; the
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
+#include "solve/solve_detail.hpp"
 #include <algebra/solve/solve.hpp>
 #include <algebra/manipulation/cancel.hpp>
 #include <algebra/manipulation/expand.hpp>
@@ -59,7 +60,7 @@ auto strict_linear_terms(const Expr& node, bool negated,
     }
     if (leaf->op == E::Op::Variable) {
         for (const auto& v : vars)
-            if (leaf->name() == v) {
+            if (name_eq(leaf->name(), v)) {
                 out.coeffs[v] = out.coeffs[v] + factor;
                 return true;
             }

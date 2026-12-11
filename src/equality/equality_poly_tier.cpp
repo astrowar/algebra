@@ -5,7 +5,8 @@
 // Include the parent first: <equality_detail.hpp> pulls this child header in at
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
-#include <algebra/equality/equality_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
+#include "equality/equality_detail.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 #include <algebra/equality/equality_poly_tier.hpp>
 
@@ -87,30 +88,39 @@ auto try_polynomial_tier(EqualityResult& r, const Expr& a,
     }
 
     // Distinct maps: certify the difference at an explicit point.
-    std::map<std::string, unsigned> regions;
-    for (const auto& [sym, cs] : context.symbols) {
+    std::map<SymbolId, unsigned> regions;
+    for (std::size_t i = 0; i < context.symbols.size(); ++i) {
         unsigned allowed = 7u;
-        for (auto c : cs) allowed &= EqualityContext::sign_regions(c);
-        regions[sym] = allowed;
+        unsigned cs[kMaxConstraintProbe] = {};
+        const std::size_t n = context.symbols.constraints_at(i, cs, kMaxConstraintProbe);
+        for (std::size_t k = 0; k < n && k < kMaxConstraintProbe; ++k)
+            allowed &= EqualityContext::sign_regions(static_cast<Constraint>(cs[k]));
+        regions[intern_name(context.symbols.name_at(i))] = allowed;   // borda: nome -> id
     }
     if (const auto w = polynomial::find_polynomial_witness(pa, pb, regions)) {
         Valuation v = *w;
         // Complete the valuation: every free variable of both sides and
         // every context symbol needs a value for exact evaluation.
-        const auto admissible = [&context](const std::string& s) {
+        const auto admissible = [&context](std::string_view s) {
             unsigned reg = 7u;
-            if (auto it = context.symbols.find(s); it != context.symbols.end())
-                for (auto c : it->second) reg &= EqualityContext::sign_regions(c);
+            unsigned cs[kMaxConstraintProbe] = {};
+            const std::size_t n = context.symbols.find(s, cs, kMaxConstraintProbe);
+            for (std::size_t k = 0; k < n && k < kMaxConstraintProbe; ++k)
+                reg &= EqualityContext::sign_regions(static_cast<Constraint>(cs[k]));
             if (reg & 2u) return Rational{0};
             if (reg & 4u) return Rational{1};
             return Rational{-1};
         };
-        for (const auto& s : (*ea)->free_variables())
-            if (!v.contains(s)) v[s] = admissible(s);
-        for (const auto& s : (*eb)->free_variables())
-            if (!v.contains(s)) v[s] = admissible(s);
-        for (const auto& [s, cs] : context.symbols)
-            if (!v.contains(s)) v[s] = admissible(s);
+        // A valuation keys by SYMBOL IDENTITY; the name is only what the search and
+        // the context speak. Translation happens here, at the boundary — once per
+        // symbol instead of inside every evaluation path.
+        const auto fill = [&](std::string_view s) {
+            const SymbolId id = intern_name(s);
+            if (!v.contains(id)) v[id] = admissible(s);
+        };
+        for (const auto& s : (*ea)->free_variables()) fill(s);
+        for (const auto& s : (*eb)->free_variables()) fill(s);
+        for (std::size_t i = 0; i < context.symbols.size(); ++i) fill(context.symbols.name_at(i));
 
         if (!universe(v)) {
             r.diagnostic = "polynomial witness violates a context assumption";

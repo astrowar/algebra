@@ -7,9 +7,7 @@
 #include <algebra/core/generator.hpp>
 #include <algebra/expr/expr.hpp>
 
-#include <memory>
 #include <optional>
-#include <utility>
 #include <vector>
 
 namespace algebra {

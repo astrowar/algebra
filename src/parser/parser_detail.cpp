@@ -116,6 +116,13 @@ auto parse_primary(Parser& p) -> std::optional<UExpr> {
         } else if (std::isalpha(static_cast<unsigned char>(c))) {
             std::string name;
             while (!p.eof() && (std::isalnum(static_cast<unsigned char>(p.peek())) || p.peek() == '_')) {
+                // Fixed-size names (symbol_name.hpp): refuse over-long identifiers
+                // as a parse error — never truncate into a different symbol.
+                if (name.size() >= kMaxSymbolLen) {
+                    p.fail("identifier longer than " + std::to_string(kMaxSymbolLen)
+                           + " characters at position " + std::to_string(p.pos));
+                    return std::nullopt;
+                }
                 name.push_back(p.peek());
                 ++p.pos;
             }
@@ -149,10 +156,18 @@ auto parse_primary(Parser& p) -> std::optional<UExpr> {
             } else {
                 result = Expr::variable(std::move(name));
             }
+            // Factories refuse with a NULL UExpr; `!result` alone only tests has_value(),
+            // so both must be tested or the branches below dereference null (SIGSEGV in
+            // print_into_impl on parse("unknown+1") with the registry full).
+            if (!result || !*result) {
+                p.fail("cannot intern '" + std::string(name) + "' (registry/arity ceiling)");
+                return std::nullopt;
+            }
             if (fact) {
                 std::vector<UExpr> a;
                 a.push_back(std::move(*result));
                 result = Expr::apply("fact", std::move(a));
+                if (!result || !*result) { p.fail("cannot apply 'fact' (ceiling)"); return std::nullopt; }
             }
             name_token = true;
         } else if (std::isdigit(static_cast<unsigned char>(c))) {

@@ -49,10 +49,12 @@ auto sign_of(const Expr& e,
 
     switch (e.op) {
         case E::Op::Variable: {
-            auto it = ctx.symbols.find(e.name());
-            if (it == ctx.symbols.end()) return ALL;
+            unsigned cs[kMaxConstraintProbe] = {};
+            const std::size_t n = ctx.symbols.find(e.name(), cs, kMaxConstraintProbe);
+            if (n == detail::ConstraintMap::kNotFound) return ALL;
             unsigned r = ALL;
-            for (auto c : it->second) r &= EqualityContext::sign_regions(c);
+            for (std::size_t i = 0; i < n && i < kMaxConstraintProbe; ++i)
+                r &= EqualityContext::sign_regions(static_cast<Constraint>(cs[i]));
             return r == 0u ? ALL : r;   // contradiction: prove nothing
         }
         case E::Op::Neg:
@@ -70,7 +72,7 @@ auto sign_of(const Expr& e,
                 cnum = e.lhs.get();
             }
             if (var) {
-                auto it = ctx.shifted.find(var->name());
+                auto it = ctx.shifted.find(std::string(var->name()));
                 if (it != ctx.shifted.end()) {
                     if (auto k = cnum->num().as_int())
                         for (auto& f : it->second)

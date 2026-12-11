@@ -4,7 +4,6 @@
 
 #include <algebra/expr/expr.hpp>
 
-#include <string>
 #include <string_view>
 
 namespace algebra {

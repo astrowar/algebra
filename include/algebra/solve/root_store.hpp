@@ -1,25 +1,18 @@
 #pragma once
-// ── SolveResult's root store — bounded, backend-agnostic ─────────────────────
+// ── SolveResult's root store — bounded storage owned by US ───────────────────
 // Not part of the public API: SolveResult exposes POINTER + LEN (root_count /
-// root_at) and this type is the machinery underneath. Two interchangeable
-// backends with identical semantics:
-//   - etl::vector<UExpr,N> when the sibling etl checkout is on the include path
-//     (bounded container, refusal reported by the container itself)
-//   - built-in fixed array fallback when it is not
-// Same bound, same refusal flag, same borrowed/move surface either way.
+// root_at) and this type is the machinery underneath.
+//
+// ONE backend, no conditional compilation (decision 2026-12-11 — core storage is
+// ours plus C, never an external library): a fixed array of slots with an explicit
+// count and an explicit refusal flag. The bound is derived from the solver's own
+// policy, so exhausting it is visible instead of silent.
 #include <algebra/expr/expr.hpp>   // full Expr: inline destructors here need sizeof, not a fwd decl
 
 #include <cassert>
 #include <cstddef>
 #include <memory>
 #include <utility>
-
-#if defined(__has_include)
-#  if __has_include(<etl/vector.hpp>)
-#    define ALGEBRA_HAVE_ETL_VECTOR 1
-#    include <etl/vector.hpp>
-#  endif
-#endif
 
 namespace algebra {
 
@@ -35,74 +28,44 @@ namespace solve {
 
 class RootStore {
 public:
-    [[nodiscard]] auto count() const noexcept -> std::size_t {
-#if defined(ALGEBRA_HAVE_ETL_VECTOR)
-        return roots_.size();
-#else
-        return n_;
-#endif
-    }
+    [[nodiscard]] auto count() const noexcept -> std::size_t { return n_; }
     [[nodiscard]] auto refused() const noexcept -> bool { return refused_; }
 
-    // Borrowed access (indexing contract enforced by whichever backend).
+    // Borrowed access (indexing contract enforced by assert: callers go through
+    // root_count/root_at, which is where the bound lives).
     [[nodiscard]] auto at(std::size_t i) const noexcept -> const Expr* {
-#if defined(ALGEBRA_HAVE_ETL_VECTOR)
-        return roots_[i].get();
-#else
         assert(i < n_);
         return roots_[i].get();
-#endif
     }
     [[nodiscard]] auto at(std::size_t i) noexcept -> Expr* {
-#if defined(ALGEBRA_HAVE_ETL_VECTOR)
-        return roots_[i].get();
-#else
         assert(i < n_);
         return roots_[i].get();
-#endif
     }
 
     // Intake: moves one root in; reports refusal instead of trapping.
     auto add(UExpr e) -> bool {
-#if defined(ALGEBRA_HAVE_ETL_VECTOR)
-        if (roots_.push_back(std::move(e))) return true;
-        refused_ = true;
-        return false;
-#else
-        if (n_ == kMaxRootStore) { refused_ = true; return false; }
+        if (n_ == kMaxRootStore) {
+            refused_ = true;
+            return false;
+        }
         roots_[n_] = std::move(e);
         ++n_;
         return true;
-#endif
     }
 
     // Release slot i to the caller (result-to-result merges), order preserved.
     auto take(std::size_t i) -> UExpr {
-#if defined(ALGEBRA_HAVE_ETL_VECTOR)
-        // etl::vector shifts by VALUE semantics; move-only UExpr goes through
-        // explicit move-assign + set_size instead of erase_at.
-        UExpr out = std::move(roots_[i]);
-        for (std::size_t k = i; k + 1 < roots_.size(); ++k)
-            roots_[k] = std::move(roots_[k + 1]);
-        roots_.set_size(roots_.size() - 1);   // destroys the stale tail slot
-        return out;
-#else
         assert(i < n_);
         UExpr out = std::move(roots_[i]);
         for (std::size_t k = i + 1; k < n_; ++k) roots_[k - 1] = std::move(roots_[k]);
         --n_;
         return out;
-#endif
     }
 
 private:
-#if defined(ALGEBRA_HAVE_ETL_VECTOR)
-    etl::vector<UExpr, kMaxRootStore> roots_;
-#else
     std::unique_ptr<Expr> roots_[kMaxRootStore];
     std::size_t           n_ = 0;
-#endif
-    bool refused_ = false;
+    bool                  refused_ = false;
 };
 
 }  // namespace solve

@@ -8,7 +8,6 @@
 // and reports the result plus the conditions used.
 #include <algebra/simplify/simplify_context.hpp>
 
-#include <memory>
 #include <string_view>
 #include <vector>
 

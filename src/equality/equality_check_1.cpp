@@ -4,7 +4,7 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/equality/equality_check.hpp>
 #include <algebra/equality/equality_poly_tier.hpp>
-#include <algebra/equality/equality_detail.hpp>
+#include "equality/equality_detail.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 #include <algebra/domain/domain_witness.hpp>
 #include "domain/domain_analyze.hpp"

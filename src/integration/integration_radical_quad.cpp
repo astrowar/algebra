@@ -105,7 +105,7 @@ auto try_radical_quad(const E& f, std::string_view var) -> TermOutcome {
     Rational A = 0, B = 0, C = 0;
 
     // 1. sqrt(Q) in numerator
-    if (f.op == E::Op::Apply && f.name() == "sqrt" && f.args().size() == 1) {
+    if (f.op == E::Op::Apply && name_eq(f.name(), "sqrt") && f.args().size() == 1) {
         if (match_quadratic(*f.args()[0], var, A, B, C)) {
             if (auto J = build_kernel_J(A, B, C, var, *f.args()[0])) {
                 auto lin = add2(mul2(number_rat(Rational{2} * A), var_node(var)), number_rat(B));
@@ -117,7 +117,7 @@ auto try_radical_quad(const E& f, std::string_view var) -> TermOutcome {
     }
 
     // 2. (n1*x + n0) / sqrt(Q) (Covers IX-026, IX-027, IX-029, IX-030, TBL-039, TBL-040)
-    if (f.op == E::Op::Div && f.lhs && f.rhs && f.rhs->op == E::Op::Apply && f.rhs->name() == "sqrt" && f.rhs->args().size() == 1) {
+    if (f.op == E::Op::Div && f.lhs && f.rhs && f.rhs->op == E::Op::Apply && name_eq(f.rhs->name(), "sqrt") && f.rhs->args().size() == 1) {
         Rational n1 = 0, n0 = 0;
         bool has_lin = false;
         if (f.lhs->is_one()) { n0 = 1; has_lin = true; }
@@ -138,9 +138,9 @@ auto try_radical_quad(const E& f, std::string_view var) -> TermOutcome {
     // 3. x * sqrt(Q) (e.g. TBL-038)
     if (f.op == E::Op::Mul && f.lhs && f.rhs) {
         const E* rad_arg = nullptr;
-        if (f.lhs->is_var(var) && f.rhs->op == E::Op::Apply && f.rhs->name() == "sqrt" && f.rhs->args().size() == 1)
+        if (f.lhs->is_var(var) && f.rhs->op == E::Op::Apply && name_eq(f.rhs->name(), "sqrt") && f.rhs->args().size() == 1)
             rad_arg = f.rhs->args()[0].get();
-        else if (f.rhs->is_var(var) && f.lhs->op == E::Op::Apply && f.lhs->name() == "sqrt" && f.lhs->args().size() == 1)
+        else if (f.rhs->is_var(var) && f.lhs->op == E::Op::Apply && name_eq(f.lhs->name(), "sqrt") && f.lhs->args().size() == 1)
             rad_arg = f.lhs->args()[0].get();
         if (rad_arg && match_quadratic(*rad_arg, var, A, B, C) && A != Rational{0}) {
             if (auto J = build_kernel_J(A, B, C, var, *rad_arg)) {
@@ -156,7 +156,7 @@ auto try_radical_quad(const E& f, std::string_view var) -> TermOutcome {
 
     // 4. x^2 / sqrt(Q) (TBL-036) and x^3 / sqrt(Q) (IX-058)
     if (f.op == E::Op::Div && f.lhs && f.rhs && f.lhs->op == E::Op::Pow && f.lhs->lhs && f.lhs->rhs
-        && f.lhs->lhs->is_var(var) && f.rhs->op == E::Op::Apply && f.rhs->name() == "sqrt" && f.rhs->args().size() == 1) {
+        && f.lhs->lhs->is_var(var) && f.rhs->op == E::Op::Apply && name_eq(f.rhs->name(), "sqrt") && f.rhs->args().size() == 1) {
         if (auto p = is_int_number(*f.lhs->rhs)) {
             if (*p == 2 && match_quadratic(*f.rhs->args()[0], var, A, B, C)) {
                 if (auto J = build_kernel_J(A, B, C, var, *f.rhs->args()[0])) {

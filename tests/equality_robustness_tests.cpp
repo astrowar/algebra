@@ -175,7 +175,7 @@ auto run_robustness() -> void {
     // stays explicit (Unsupported), never silently Verified.
     {
         EqualityContext ctx;
-        ctx.symbols["x"] = {Constraint::Positive};
+        ctx.symbols.set("x", {Constraint::Positive});
         auto a = parse("abs(x)");
         auto b = parse("x");
         auto r = check_equality(*a, *b, ctx);

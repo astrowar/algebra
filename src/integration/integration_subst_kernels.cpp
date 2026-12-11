@@ -194,7 +194,7 @@ auto kernel_table() -> const std::vector<Kernel>& {
 // common representation (doc §5.5). Only the pattern exp(2*u) is touched.
 auto normalize_exp_double(UExpr e) -> UExpr {
     auto rec = [](const auto& self, UExpr n) -> UExpr {
-        if (n->op == E::Op::Apply && n->name() == "exp" && n->args().size() == 1) {
+        if (n->op == E::Op::Apply && name_eq(n->name(), "exp") && n->args().size() == 1) {
             auto& a = *n->args()[0];
             auto is_two = [](const E& t) {
                 return t.op == E::Op::Number && t.num().as_int() == 2;
@@ -268,7 +268,7 @@ auto try_power_rule(const E& g, const E& dg, const E& f, PolyLimits lim)
         // and reading it as g^(n/2) would fabricate a primitive wrong off the
         // g > 0 region (IX-031 sqrt((2x-3)^2)). Those belong to the
         // radical/quotient rules, which carry the domain/abs semantics.
-        if (t.op == E::Op::Apply && t.name() == "sqrt" && t.args().size() == 1
+        if (t.op == E::Op::Apply && name_eq(t.name(), "sqrt") && t.args().size() == 1
             && algebra::structurally_equal(*t.args()[0], g))
             return Rational{1, 2};
         return std::nullopt;

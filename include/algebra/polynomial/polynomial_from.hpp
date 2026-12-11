@@ -13,11 +13,8 @@
 // produce a Neg wrapper around the term.
 
 #include <algebra/expr/expr.hpp>
-#include <algebra/polynomial/polynomial_detail.hpp>
+#include <algebra/polynomial/polynomial_types.hpp>
 
-#include <algorithm>
-#include <memory>
-#include <utility>
 
 namespace algebra {
 namespace detail {

@@ -1,13 +1,13 @@
-// ── Definitions for <algebra/expr/expr_cons.hpp> ─────────────────────────────
+// ── Definitions for <algebra/expr/expr_cons.hpp> — the HASH half ─────────────
 // See the header for the contract: iterative hash, kind-agnostic number
-// normalization, verification against hash collisions, honest refusals.
+// normalization, honest refusals. The table half (intern/clear/storage) lives in
+// expr_cons_table.cpp.
 
 #include <algebra/expr/expr_cons.hpp>
 #include <algebra/matching/matching.hpp>
 
 #include <cstdint>
 #include <cstring>
-#include <functional>
 #include <utility>
 
 namespace algebra {
@@ -60,8 +60,14 @@ auto num_hash(const NumValue& n) -> std::size_t {
     return mix(kTagReal, static_cast<std::size_t>(bits));
 }
 
-auto name_hash(const std::string& s) -> std::size_t {
-    return std::hash<std::string>{}(s);
+// Leaves carry a SYMBOL ID (P4): hashing by id keeps std::string OUT of this TU
+// and stays consistent with equality — intern_name() dedups by content, so equal
+// names share an id and unequal names never do. An unnamed leaf (kNoSymbol)
+// hashes to one bucket; that only misses a dedup opportunity, since interning
+// verifies candidates with structurally_equal and can never fabricate a merge.
+auto leaf_hash(Expr::Op op, SymbolId sym) -> std::size_t {
+    if (sym == kNoSymbol) return mix(static_cast<std::size_t>(op) + 1u, kSeed);
+    return mix(kTagInt, static_cast<std::size_t>(sym));
 }
 
 } // namespace
@@ -70,8 +76,7 @@ auto name_hash(const std::string& s) -> std::size_t {
 // hash into the parent's accumulator when they pop. No reference into the
 // worklist survives a push (the vector may reallocate): every stage advance
 // re-reads st.back().
-auto structural_hash(const Expr& root, const ConsOptions& opts)
-    -> std::optional<std::size_t> {
+auto structural_hash(const Expr& root, const ConsOptions& opts) -> std::size_t {
     struct Frame {
         const Expr*  node;
         std::uint8_t stage;   // 0: lhs, 1: rhs, 2: args, 3: fold into parent
@@ -84,7 +89,7 @@ auto structural_hash(const Expr& root, const ConsOptions& opts)
 
     long long visited = 0;
     while (!st.empty()) {
-        if (++visited > opts.max_nodes) return std::nullopt;
+        if (++visited > opts.max_nodes) return kHashRefused;
 
         const std::uint8_t stage = st.back().stage;
         if (stage == 3) {
@@ -95,8 +100,8 @@ auto structural_hash(const Expr& root, const ConsOptions& opts)
             std::size_t h = f.acc;
             switch (n.op) {
                 case Expr::Op::Number:   h = mix(h, num_hash(n.num())); break;
-                case Expr::Op::Variable: h = mix(h, name_hash(n.name())); break;
-                case Expr::Op::Apply:    h = mix(h, name_hash(n.name())); break;
+                case Expr::Op::Variable:
+                case Expr::Op::Apply:    h = mix(h, leaf_hash(n.op, n.sym_id())); break;
                 default: break;
             }
             st.pop_back();
@@ -126,30 +131,7 @@ auto structural_hash(const Expr& root, const ConsOptions& opts)
         for (const auto& a : n.args())
             st.push_back(Frame{a.get(), 0, kSeed});
     }
-    return std::nullopt;   // unreachable: the loop returns on an empty stack
-}
-
-auto ExprCons::intern(const Expr& e, const ConsOptions& opts) -> const Expr* {
-    const auto h = structural_hash(e, opts);
-    if (!h) return nullptr;   // honest refusal: over budget, no claim made
-
-    auto& bucket = table_[*h];
-    for (const Expr* cand : bucket)
-        if (structurally_equal(e, *cand))   // collisions never fabricate merges
-            return cand;
-
-    auto copy = e.clone();
-    const Expr* canonical = copy.get();
-    bucket.push_back(canonical);
-    nodes_.push_back(std::move(copy));
-    ++size_;
-    return canonical;
-}
-
-auto ExprCons::clear() -> void {
-    table_.clear();
-    nodes_.clear();
-    size_ = 0;
+    return kHashRefused;   // unreachable: the loop returns when the stack empties
 }
 
 } // namespace algebra

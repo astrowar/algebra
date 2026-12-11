@@ -10,8 +10,6 @@
 // For non-polynomial inputs the expression is returned unchanged.
 #include <algebra/expr/expr_eval.hpp>
 
-#include <map>
-#include <memory>
 #include <string>
 
 namespace algebra {

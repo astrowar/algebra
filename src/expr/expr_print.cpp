@@ -5,6 +5,7 @@
 // Include the parent first: <expr.hpp> pulls this child header in at
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
+#include <algebra/core/text_sink.hpp>
 #include <algebra/expr/expr.hpp>
 #include <algebra/expr/expr_print.hpp>
 

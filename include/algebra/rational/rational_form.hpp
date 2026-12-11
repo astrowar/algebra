@@ -3,13 +3,11 @@
 // RationalForm (exact (num, den) polynomial pair) and the detail helpers
 // (degree/bounds checks, symbol collection). Split out of rational.hpp.
 #include <algebra/polynomial/polynomial.hpp>
-
-#include <cstddef>
-#include <cstdint>
-#include <map>
 #include <set>
-#include <string>
-#include <utility>
+
+ 
+#include <cstdint>
+ 
 
 namespace algebra {
 namespace detail {
@@ -88,8 +86,11 @@ private:
 [[nodiscard]] auto map_within(const polynomial::CoefficientMap& m, int max_monomials,
                               std::int64_t max_degree) -> bool;
 
+// Symbol IDENTITIES occurring in `e` (not names): a set<string> here would drag
+// _Rb_tree<string,...> into every TU that walks a form, and identity is what the
+// witness search actually needs. Names are decoded only for presentation.
 auto collect_symbols(const Expr& e,
-                     std::set<std::string>& out) -> void;
+                     std::set<SymbolId>& out) -> void;
 
 }  // namespace rational
 }  // namespace detail

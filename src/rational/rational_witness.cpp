@@ -15,8 +15,8 @@
 namespace algebra::detail::rational {
 
 auto complete_valuation(
-        Valuation v, const std::set<std::string>& syms,
-        const std::map<std::string, unsigned>& symbol_regions) -> Valuation {
+        Valuation v, const std::set<SymbolId>& syms,
+        const std::map<SymbolId, unsigned>& symbol_regions) -> Valuation {
     for (const auto& s : syms) {
         if (v.contains(s)) continue;
         const unsigned reg =
@@ -31,11 +31,11 @@ auto complete_valuation(
 auto common_domain_nonempty(
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
-        const std::map<std::string, unsigned>& symbol_regions,
+        const std::map<SymbolId, unsigned>& symbol_regions,
         equality::ResourceBudget& budget,
         std::size_t max_symbols )
     -> bool {
-    std::set<std::string> syms;
+    std::set<SymbolId> syms;
     for (const auto& g : da.guards) collect_symbols(*g.arg, syms);
     for (const auto& g : db.guards) collect_symbols(*g.arg, syms);
     if (syms.empty()) return universe(Valuation{});
@@ -49,7 +49,7 @@ auto common_domain_nonempty(
         return true;
     };
 
-    std::vector<std::string> order;
+    std::vector<SymbolId> order;
     std::vector<std::vector<Rational>> values;
     for (const auto& s : syms) {
         const unsigned reg =
@@ -86,8 +86,8 @@ auto find_grid_value_witness(
         const Expr& ea, const Expr& eb,
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
-        const std::map<std::string, unsigned>& symbol_regions,
-        const std::set<std::string>& grid_symbols,
+        const std::map<SymbolId, unsigned>& symbol_regions,
+        const std::set<SymbolId>& grid_symbols,
         equality::ResourceBudget& budget)
     -> std::optional<Valuation> {
     const auto admissible_at = [&](const Valuation& v) -> bool {
@@ -104,7 +104,7 @@ auto find_grid_value_witness(
     if (grid_symbols.size() > 3) return std::nullopt;
     if (grid_symbols.empty()) return std::nullopt;
 
-    std::vector<std::string> order;
+    std::vector<SymbolId> order;
     std::vector<std::vector<Rational>> values;
     for (const auto& s : grid_symbols) {   // set: sorted order
         const unsigned reg =
@@ -141,9 +141,9 @@ auto find_rational_value_witness(
         const Expr& ea, const Expr& eb,
         const domain::DomainInfo& da, const domain::DomainInfo& db,
         const std::function<bool(const Valuation&)>& universe,
-        const std::map<std::string, unsigned>& symbol_regions,
+        const std::map<SymbolId, unsigned>& symbol_regions,
         const polynomial::CoefficientMap& delta,
-        const std::set<std::string>& grid_symbols,
+        const std::set<SymbolId>& grid_symbols,
         equality::ResourceBudget& budget)
     -> std::optional<Valuation> {
     // Stage 1: a certified Δ ≠ 0 point (respects the context sign regions).

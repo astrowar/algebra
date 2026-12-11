@@ -1,6 +1,7 @@
 // ── Integration Engine v2 — linear-algebra coeficients (#11): Gauss-Jordan particular solution ──────────────────────────────────────────
 // Split de engine.cpp (PLANO_DIVISAO_ARQUIVOS.md lote 1): movimento puro — corpos
 // originais; namespace anônimo -> algebra::engine::detail (engine_detail.hpp).
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/integration_engine/engine.hpp>
 #include "integration_engine/engine_detail.hpp"
 

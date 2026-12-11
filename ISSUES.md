@@ -1468,3 +1468,92 @@ abençoar a resposta errada; a linha volta quando o conserto chegar.
 
 **Classe:** muda o valor em borda numérica; gate de valor não pega porque não há variável
 envolvida (mesmo cego-point registrado em D1).
+
+---
+
+## 2026-12-11 — Auditoria de tamanho com Bloaty: registry de símbolos custa 1 MB de imagem; link EMBEDDED bloqueado por `-Os` + GCC 16.2
+
+Medido no host MinGW/UCRT64 (GCC 16.2.0) com `bloaty` 1.1 compilado do fonte
+(`SIZE_PROFILER_BLOATY.md` é o relatório completo, com comandos reproduzíveis). Dois itens
+abertos saíram daí:
+
+### A. `symbol_registry()` coloca ~1,05 Mi **zeros** em `.data`, não em `.bss` — ABERTO
+
+`nm -S --size-sort build-gcc/algebra_demo.exe` isola um único símbolo como dono da seção:
+
+```
+000000014017e220 000000000010cd00 D _ZZN7algebra6detail15symbol_registryEvE3reg   # 1 101 056 B
+```
+
+`objdump -h` mostra `.data$_ZZN…reg` com flags `ALLOC, LOAD, DATA` e `.bss` de tamanho 0;
+`tools/bin_sections` confirma por outro caminho (`.data`: `%zero 100.0%`, maior run de zeros
+1088 KB). Resultado: **~35% do arquivo de todo executável que linka a lib** são bytes de
+imagem que carregam zeros para RAM. O comentário em `include/algebra/expr/symbol_store.hpp`
+(≈linhas 90–93) já nomeava exatamente esse risco ("…instead of .bss — 1 MB of flash on ESP32");
+no host a intenção não se realiza.
+
+Testado e NÃO resolvido por sintaxe: `static SymbolRegistry reg;` local → `.data$…`;
+com `-fno-threadsafe-statics` → idem; variável `inline SymbolRegistry g_symbol_registry;`
+em namespace scope → idem (GCC trata o tipo como não-constant-initializable aqui). Arrays de
+namespace scope *puros* caem em `.bss`; o struct agregado, não. Comprovando que é configurável:
+`ALGEBRA_LTO=ON` faz `.data` −99.9% (o registro vai para `.bss`) e o demo cai de 3 103 410 B
+para **1 280 825 B** (−58.7%), `.text` −45.2%.
+
+Próximos passos registrados em `SIZE_PROFILER_BLOATY.md` §2/§8: medir a colocação no ELF do
+esp-idf antes de mexer no tipo; split do registro em arrays separados se o alvo repetir; gate
+de CI sobre `%zero` por seção (`tools/bin_sections` já imprime).
+
+### B. EMBEDDED não linka no host — causa é `-Os`, não `-fno-exceptions` — ABERTO (toolchain)
+
+Bisseção por flag em `src/derivative/derivative_detail.cpp`: só `-Os` referencia
+`_ZNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEC4EOS4_`; `-O0/-O1/-O2/-O3`, com ou sem
+`-fno-exceptions`, não referenciam. O símbolo **não existe** em `libstdc++.a`,
+`libstdc++.dll.a`, `libstdc++exp.a` nem `libsupc++.a` (`nm --defined-only` → 0 ocorrências), e
+reproduz fora desta árvore em seis linhas (`std::string s(sv); …; return std::move(s);` + uso).
+Portanto: codegen do GCC 16.2 chamando um ctor inline que ninguém emite — vale relatório
+upstream. Consequência prática neste host: a biblioteca EMBEDDED compila, mas **nenhum**
+executável linka (`algebra_demo`, `algebra_tests`, …). Como `-O2` não conserva o tamanho
+(`.text` do archive: 2 689 KB com `-O2`+flags embedded vs **863 KB** com `-Os`, −68%), a decisão
+é contornar o bug por plataforma e manter `-Os`, não trocar o nível de otimização.
+
+---
+
+## 2026-12-11 — Parser dereferenciava UExpr NULL quando o interner RECUSA — **RESOLVED**
+
+**File:** `src/parser/parser_detail.cpp` (`parse_primary`)
+
+Achado ao validar o perfil de registry pequeno (`ALGEBRA_TINY_REGISTRY=ON`, teto de 64
+símbolos — ver `SIZE_PROFILER_BLOATY.md` §2): com o registry cheio, `algebra::parse()`
+**retornava uma árvore** em vez de recusar, e o crash aparecia depois, em `print()`:
+
+```
+$ ./probe   # intern 64 nomes -> registry cheio
+  parse("zz_unknown")     -> NULL (recusa correta)
+  parse("zz_unknown+1")   -> tree ... Segmentation fault
+#0 algebra::detail::expr::print_into_impl(...)
+```
+
+**Causa:** `Expr::variable()` / `Expr::apply()` recusam devolvendo um `UExpr` **nulo**, mas
+o código atribuía esse nulo dentro de um `std::optional<UExpr>` e seguia adiante. Nas linhas
+`term()`/`expr()` de `<algebra/parser/parser.hpp>` vem `std::move(*left)` sem checar —
+dereference de ponteiro nulo, produzindo um nó malformado (op válido, `extra` inválido) que
+só explode no print. O caminho de nome-sozinho escapava porque ali o `return std::nullopt`
+já vinha de outra verificação.
+
+**Correção:** testar valor E ponteiro nos dois pontos de fábrica (`apply`, `variable`) e no
+ramo do fatorial:
+
+```cpp
+if (!result || !*result) { p.fail("cannot intern '" + std::string(name) + "' (...)"); return std::nullopt; }
+```
+
+Nota de armadilha (foi exatamente o que fez a primeira tentativa de conserto não compilar nada):
+`!result` num `std::optional` testa **has_value()**, que é verdade imediatamente após uma
+atribuição mesmo quando o `unique_ptr` dentro é nulo — GCC eliminou a checagem como
+inalcançável em `-O1..-O3` (confirmado compilando o TU em `-O0/-Os`, onde o literal da
+mensagem aparece, e em `-O1..-O3`, onde não aparece).
+
+**Verificação:** as seis formas de expressão acima passam a devolver `<null REFUSAL>` sem
+crash; `ctest` verde em `build-gcc` (default) e `build-size-tiny` (93/94 — só o gate
+pré-existente `hygiene.line_limits` de `tools/bin_sections.cpp` falha). Contrato "recusa
+honesta, nunca fabricação" volta a valer no caminho de recusa.

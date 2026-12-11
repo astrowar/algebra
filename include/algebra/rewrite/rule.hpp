@@ -21,11 +21,9 @@
 #include <algebra/matching/matching.hpp>
 
 #include <map>
-#include <memory>
 #include <optional>
 #include <set>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace algebra {
@@ -56,6 +54,13 @@ public:
     [[nodiscard]] auto compiled_tree() const -> const Expr& { return tree_; }
     // Internal names that match() must treat as metavariables.
     [[nodiscard]] auto internal_names() const -> const std::set<std::string>& { return internal_; }
+    // Same set as SYMBOL IDS — what match()/match_ac() take since the P4 id
+    // migration (interning the internal names once, cached).
+    [[nodiscard]] auto pattern_var_ids() const -> const std::set<SymbolId>& {
+        if (ids_.empty())
+            for (const auto& n : internal_) ids_.insert(intern_name(n));
+        return ids_;
+    }
     // Declared captures, in declaration (sorted) order.
     [[nodiscard]] auto variables() const -> const std::vector<MetaVar>& { return vars_; }
     // Translate one internal name back to the user-declared name
@@ -69,6 +74,7 @@ private:
     std::set<std::string>   internal_{};
     std::vector<MetaVar>    vars_{};
     std::map<std::string, std::string> internal_to_user_{};
+    mutable std::set<SymbolId> ids_{};   // cache do pattern_var_ids()
 };
 
 // ── Replacement ──────────────────────────────────────────────────────────────
@@ -105,7 +111,9 @@ private:
 // (Proven/Disproven/Unknown) are a later step; a rule without a guard means
 // "always approved".
 struct Rule {
-    std::string name;
+    // Borrowed immutable label — interned by make_rule() from the caller's text
+    // (symbol store owns the memory; process lifetime). See rewrite.hpp.
+    const char* name = nullptr;
     Pattern     pattern;
     Replacement replacement;
 };

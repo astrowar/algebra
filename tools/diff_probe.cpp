@@ -5,6 +5,11 @@
 // (ISSUES.md R24/R25); everything else in the diff is an unintended change.
 //
 //   g++ -std=c++20 -I<inc> tools/diff_probe.cpp -o probe -L<build> -lalgebra
+#include "polynomial/polynomial_detail.hpp"
+#include "polynomial/polynomial_detail.hpp"
+#include "polynomial/polynomial_detail.hpp"
+#include "polynomial/polynomial_detail.hpp"
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/algebra.hpp>
 
 #include <iostream>

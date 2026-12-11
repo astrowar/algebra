@@ -15,11 +15,8 @@
 #include <algebra/manipulation/expand.hpp>
 #include <algebra/expr/expr.hpp>
 
-#include <algorithm>
-#include <memory>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 namespace algebra {
 namespace detail {

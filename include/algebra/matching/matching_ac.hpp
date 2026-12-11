@@ -39,6 +39,7 @@
 // `instantiate_bindings` are the public witnesses for that check.
 #include <algebra/matching/matching.hpp>
 
+#include <functional>
 #include <set>
 #include <string>
 #include <vector>
@@ -71,14 +72,15 @@ struct AcMatchHit {
 struct AcSearchResult {
     std::vector<AcMatchHit> hits;
     MatchOutcome            outcome = MatchOutcome::NoMatch;
-    std::string             reason;   // honest report for LimitExceeded
+    MatchStop               stop    = MatchStop::None;  // stable code (no strings)
+    std::int64_t            limit   = 0;                // the cap when ExpansionLimit
 };
 
 // AC match at the root. Non-AC roots delegate to the structural matcher.
 [[nodiscard]] auto match_ac(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars,
+    const std::set<SymbolId>& pattern_vars,
     const AcMatchOptions& opts = {}) -> MatchResult;
 
 // Search every subtree of the target; one hit per matched position, in
@@ -90,7 +92,7 @@ struct AcSearchResult {
 [[nodiscard]] auto find_matches_ac(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars,
+    const std::set<SymbolId>& pattern_vars,
     const AcMatchOptions& opts = {}) -> std::vector<AcMatchHit>;
 
 // The honest entry point: same search, but an exhausted expansion budget is
@@ -99,7 +101,7 @@ struct AcSearchResult {
 [[nodiscard]] auto find_matches_ac_checked(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars,
+    const std::set<SymbolId>& pattern_vars,
     const AcMatchOptions& opts = {}) -> AcSearchResult;
 
 // AC equivalence: same AC root → flattened operand multisets equal
@@ -128,7 +130,8 @@ struct GuardedMatchResult {
     bool        saw_undecided = false;   // some branch's guard stayed Unknown
     bool        limit_exceeded = false;  // expansion budget ran out (§2.1)
     int         candidates    = 0;       // complete candidates the guard saw
-    std::string reason;                  // honest report for non-matches
+    MatchStop   stop          = MatchStop::None;  // stable code (no strings)
+    std::int64_t limit        = 0;                // the cap when ExpansionLimit
 };
 
 // Guarded AC match at the root (same expansion options as match_ac). The
@@ -137,7 +140,7 @@ struct GuardedMatchResult {
 [[nodiscard]] auto match_ac_guarded(
     const Expr& expr,
     const Expr& pattern,
-    const std::set<std::string>& pattern_vars,
+    const std::set<SymbolId>& pattern_vars,
     const MatchGuard& guard,
     const AcMatchOptions& opts = {}) -> GuardedMatchResult;
 

@@ -5,7 +5,8 @@
 // Include the parent first: <equality_detail.hpp> pulls this child header in at
 // the bottom of its own body, so a direct child include would mark it seen
 // before its declarations exist.
-#include <algebra/equality/equality_detail.hpp>
+#include "polynomial/polynomial_detail.hpp"
+#include "equality/equality_detail.hpp"
 #include <algebra/domain/domain_coerce.hpp>
 #include "domain/domain_analyze.hpp"
 #include "equality/equality_rational_tier.hpp"
@@ -98,17 +99,21 @@ auto try_rational_tier(EqualityResult& r, const Expr& a,
     }
 
     // Context sign regions for witness construction (as in Phase 3).
-    std::map<std::string, unsigned> regions;
-    for (const auto& [sym, cs] : context.symbols) {
+    std::map<SymbolId, unsigned> regions;
+    for (std::size_t i = 0; i < context.symbols.size(); ++i) {
         unsigned allowed = 7u;
-        for (auto c : cs) allowed &= EqualityContext::sign_regions(c);
-        regions[sym] = allowed;
+        unsigned cs[kMaxConstraintProbe] = {};
+        const std::size_t n = context.symbols.constraints_at(i, cs, kMaxConstraintProbe);
+        for (std::size_t k = 0; k < n && k < kMaxConstraintProbe; ++k)
+            allowed &= EqualityContext::sign_regions(static_cast<Constraint>(cs[k]));
+        regions[intern_name(context.symbols.name_at(i))] = allowed;   // borda: nome -> id
     }
     // Symbols the witness search may vary: free variables + context symbols.
-    std::set<std::string> grid_symbols;
-    for (const auto& s : (*ea)->free_variables()) grid_symbols.insert(s);
-    for (const auto& s : (*eb)->free_variables()) grid_symbols.insert(s);
-    for (const auto& [s, cs] : context.symbols) grid_symbols.insert(s);
+    std::set<SymbolId> grid_symbols;   // identidade, nao nome
+    for (const auto& s : (*ea)->free_variables()) grid_symbols.insert(intern_name(s));
+    for (const auto& s : (*eb)->free_variables()) grid_symbols.insert(intern_name(s));
+    for (std::size_t i = 0; i < context.symbols.size(); ++i)
+        grid_symbols.insert(intern_name(context.symbols.name_at(i)));
 
     if (delta->empty()) {
         rec.record(TraceStepKind::CrossMultiply,

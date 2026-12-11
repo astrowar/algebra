@@ -1,6 +1,7 @@
 // ── Definitions for <algebra/simplify_combine.hpp> (fraction rules) ──────────
 // gather_fractions and cancel_division_factors: the fraction rules invoked
 // from the simplify driver (src/simplify.cpp). Compiled once, not per TU.
+#include "polynomial/polynomial_detail.hpp"
 #include <algebra/numeric/int128.hpp>
 #include <algebra/simplify/simplify_flatten.hpp>
 #include <algebra/parser/parser.hpp>

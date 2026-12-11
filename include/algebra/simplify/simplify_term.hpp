@@ -6,10 +6,8 @@
 #include <algebra/expr/expr.hpp>
 #include <algebra/numeric/numeric.hpp>
 
-#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <limits>
 #include <optional>
 #include <string>
 #include <vector>

@@ -78,7 +78,7 @@ auto run_adversarial_ns() -> void {
     {
         Query q("1/x", "1/x+1");
         auto c = take_cert(q);
-        c.witness->at("x") = Rational{0};
+        c.witness->at(intern_name("x")) = Rational{0};
         auto rep = verify_cert(c, q);
         test::check("NS-09 witness moved to a pole → R (exact eval refuses "
                     "1/0; no UB, no fabricated value)",

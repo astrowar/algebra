@@ -69,8 +69,8 @@ auto parse_comparison(Parser& p) -> std::optional<UCond> {
     // No comparison operator: only the True / False keywords are allowed in
     // boolean context (parsed as Variable nodes by the arithmetic level).
     if (en.op == Expr::Op::Variable) {
-        if (en.name() == "True") return Condition::true_c();
-        if (en.name() == "False") return Condition::false_c();
+        if (name_eq(en.name(), "True")) return Condition::true_c();
+        if (name_eq(en.name(), "False")) return Condition::false_c();
     }
     p.fail("expected a comparison operator (==, !=, <, <=, >, >=) at position "
         + std::to_string(p.pos));

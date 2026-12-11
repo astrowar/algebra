@@ -7,7 +7,6 @@
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/rational/rational_extract.hpp>
 
-#include <memory>
 #include <string>
 #include <vector>
 

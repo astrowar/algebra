@@ -8,15 +8,9 @@
 #include <algebra/proof/proof_recorder.hpp>
 #include <algebra/equality/resource_budget.hpp>
 
-#include <algorithm>
-#include <cstdint>
+ 
 #include <functional>
-#include <map>
-#include <optional>
-#include <set>
-#include <string>
-#include <string_view>
-#include <vector>
+ 
 
 namespace algebra::detail::equality {
 // ── 4b. Polynomial tier (Phase 3) ─────────────────────────────────────────────

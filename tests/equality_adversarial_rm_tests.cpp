@@ -30,7 +30,7 @@ auto run_adversarial_rm() -> void {
         Query q3("x+1", "x+1");
         auto c3 = take_cert(q3);
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         test::check("RM Structural: narrower context x>0 still validates "
                     "(domains remain equivalent) → re-Verified",
                     verify_certificate(c3, *q3.a, *q3.b, pos, q3.opts).status
@@ -54,7 +54,7 @@ auto run_adversarial_rm() -> void {
         Query q3("x*1", "x");
         auto c3 = take_cert(q3);
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         test::check("RM Canonical: narrower context still validates → "
                     "re-Verified",
                     verify_certificate(c3, *q3.a, *q3.b, pos, q3.opts).status
@@ -78,7 +78,7 @@ auto run_adversarial_rm() -> void {
         Query q3("(x+1)^2", "x^2+2*x+1");
         auto c3 = take_cert(q3);
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         test::check("RM Polynomial: narrower context still validates → "
                     "re-Verified",
                     verify_certificate(c3, *q3.a, *q3.b, pos, q3.opts).status
@@ -131,7 +131,7 @@ auto run_adversarial_rm() -> void {
     // ── ElementaryIdentity (no independent checker: honest Unsupported) ────
     {
         EqualityContext pos;
-        pos.symbols["x"] = {Constraint::Positive};
+        pos.symbols.set("x", {Constraint::Positive});
         Query q("abs(x)", "x", pos);
         test::check("RM Elementary: seed E/ElementaryIdentity, checker "
                     "honestly Unsupported (never Verified)",

@@ -9,6 +9,8 @@
 // degree in the variable ≤ 6); the determinant is the full permutation
 // expansion (factorial, no division — exact over the coefficient ring).
 //
+#include "polynomial/polynomial_detail.hpp"
+#include "solve/solve_detail.hpp"
 #include <algebra/eliminate/eliminate.hpp>
 #include <algebra/polynomial/polynomial_from.hpp>
 #include <algebra/polynomial/dense_poly.hpp>
@@ -57,7 +59,7 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
             return true;
         }
         if (n.op == E::Op::Variable) {
-            if (n.name() == var) {
+            if (name_eq(n.name(), var)) {
                 // A bare `var`: the variable part is the degree — the
                 // coefficient gains only the sign (mirrors classify_term:
                 // a bare var is coeff 1 at degree 1).

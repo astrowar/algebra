@@ -6,7 +6,7 @@
 // untouched so the pipeline answers them with an honest Unknown, and a bundle
 // whose evaluation refuses (out of domain, budget, overflow) leaves its call
 // alone — a refusal here never becomes a verdict claim.
-#include <algebra/equality/equality_detail.hpp>
+#include "equality/equality_detail.hpp"
 
 #include <algebra/rules/axiom_eval.hpp>
 
@@ -22,7 +22,7 @@ auto fold_side(const FunctionAxioms& fa, UExpr& node, std::string& note) -> void
     if (!node) return;
     // Candidate f-call? Evaluate first, descend second — an evaluated call is
     // replaced wholesale (its nested knots folded inside eval_recurrence).
-    if (node->op == Expr::Op::Apply && node->name() == fa.name
+    if (node->op == Expr::Op::Apply && name_eq(node->name(), fa.name)
         && node->args().size() == 1) {
         auto res = eval_recurrence(fa, *node->args()[0]);
         if (res.status == AxiomEvalStatus::Value && res.value) {

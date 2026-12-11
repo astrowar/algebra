@@ -150,7 +150,9 @@ auto explain(const EqualityResult& r) -> std::string {
         for (const auto& [sym, v] : *r.counterexample) {
             if (!vals.empty()) vals += ", ";
             detail::text::Sink vs;
-            vs.put(sym);
+            // A valuation key is a SYMBOL IDENTITY; naming it is presentation work
+            // and lives here (P4: the core hands out ids, the frontend decodes).
+            vs.put(name_of(sym));
             vs.put("=");
             vs.put(rat_text(v));
             vals += vs.str();
