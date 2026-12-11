@@ -23,7 +23,7 @@ auto refine_from_inequality(const Atom& a, const std::string& v,
     -> Refine {
     Refine r;
     const SymbolId vid = find_symbol(v);   // alvo como identidade (o monomio e key por id)
-    auto m = a.polynomial();
+    auto m = atom_polynomial(a);
     if (!m || m->empty()) return r;
     for (const auto& [mon, c] : *m) {
         (void)c;

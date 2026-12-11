@@ -25,18 +25,18 @@ auto monomial_range(const polynomial::Monomial& mon,
                     const Rational& c,
                     const std::map<std::string, Box>& boxes)
     -> Range {
-    Range r = Range::point(Rational{1});
+    Range r = range_point(Rational{1});
     for (const auto& [w, e] : mon)
-        r = r * power_range(boxes.at(std::string(name_of(w))), e);
-    return r.scale(c);
+        r = range_mul(r, power_range(boxes.at(std::string(name_of(w))), e));
+    return range_scale(r, c);
 }
 
 auto map_range(const polynomial::CoefficientMap& m,
                const std::map<std::string, Box>& boxes)
     -> Range {
-    Range sum = Range::point(Rational{0});
+    Range sum = range_point(Rational{0});
     for (const auto& [mon, c] : m)
-        sum = sum + monomial_range(mon, c, boxes);
+        sum = range_add(sum, monomial_range(mon, c, boxes));
     return sum;
 }
 
@@ -45,7 +45,7 @@ auto refine_from_equation(const Atom& a, const std::string& v,
     -> Refine {
     Refine r;
     const SymbolId vid = find_symbol(v);   // a variavel alvo como identidade
-    auto m = a.polynomial();
+    auto m = atom_polynomial(a);
     if (!m) return r;
     if (m->empty()) return r;                      // 0 = 0: tautology
     if (m->size() == 1 && m->begin()->first.empty()) {
@@ -99,23 +99,17 @@ auto refine_from_equation(const Atom& a, const std::string& v,
     if (target->size() != 1 || target->at(vid) != best_exp || best_exp < 1) return r;
     const Rational& a_v = m->at(*target);
     // Rest: every other monomial must avoid v (else its bound depends on v).
-    Range R = Range::point(Rational{0});
+    Range R = range_point(Rational{0});
     for (const auto& [mon, c] : *m) {
         if (&mon == target) continue;
         if (mon.count(vid)) return r;
-        R = R + monomial_range(mon, c, boxes);
+        R = range_add(R, monomial_range(mon, c, boxes));
     }
     // a·v^e = −R  →  v^e = −R/a  (the a_v division, not a multiplication)
-    Range t;
-    auto neg = [&](const Range& x) -> Range {
-        Range n;
-        n.lo_inf = x.hi_inf; n.hi_inf = x.lo_inf;
-        if (!n.lo_inf) n.lo = -x.hi;
-        if (!n.hi_inf) n.hi = -x.lo;
-        return n;
-    };
-    t = neg(R).scale(Rational{1} / a_v);
-    if (t.empty()) { r.infeasible = true; return r; }
+    // −R/a isolando v^e: reflexão e escala são funções do módulo (range_neg/range_scale),
+    // não métodos do dado.
+    Range t = range_scale(range_neg(R), Rational{1} / a_v);
+    if (range_empty(t)) { r.infeasible = true; return r; }
     const bool odd = best_exp % 2 == 1;
     if (!odd) {
         if (t.hi_inf) return r;                      // |v| unbounded: no box

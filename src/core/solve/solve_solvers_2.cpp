@@ -45,7 +45,7 @@ auto divide_content(std::vector<UExpr>& coeffs) -> bool {
         if (is_zero_map(m)) continue;
         if (!g) { g = std::move(m); continue; }
         auto res = poly_ops::gcd_multivariate_checked(*g, m);
-        if (!res.completed()) return false;
+        if (!gcd_completed(res)) return false;
         g = std::move(res.value);
     }
     if (!g || is_zero_map(*g) || polynomial::is_unit(*g)) return false;
@@ -257,7 +257,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     }
     const bool has_rational_root = !rat_roots.empty();
     for (auto v : rat_roots)
-        r.add_root(Expr::number_int(v));
+        solve_add_root(r, Expr::number_int(v));
 
     // Trailing zeros may remain after the last division — re-trim.
     while (ci.size() > 1 && ci.back() == 0)
@@ -270,8 +270,8 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                              NumValue{ci[1]},
                                              NumValue{ci[0]});
         if (qres.status == SolveStatus::Finite) {
-            while (qres.root_count() != 0)          // drain front-to-back
-                r.add_root(qres.take_root(0));
+            while (solve_root_count(qres) != 0)          // drain front-to-back
+                solve_add_root(r, solve_take_root(qres, 0));
             r.status = SolveStatus::Finite;
             r.method = has_rational_root ? SolveMethod::RationalRoot : qres.method;
             return r;
@@ -291,8 +291,8 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     if (ci.size() == 4 || ci.size() == 5) {
         auto cres = closed_form(ci);
         if (cres.status == SolveStatus::Finite) {
-            while (cres.root_count() != 0)
-                r.add_root(cres.take_root(0));
+            while (solve_root_count(cres) != 0)
+                solve_add_root(r, solve_take_root(cres, 0));
             r.status = SolveStatus::Finite;
             r.method = has_rational_root
                 ? SolveMethod::RationalRoot

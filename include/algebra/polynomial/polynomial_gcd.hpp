@@ -96,14 +96,13 @@ struct GcdResult {
     // value, carries the meaning. A refused result must never be read as "coprime".
     polynomial::CoefficientMap value;
 
-    // True only when the algorithm ran to completion (Coprime or Common). A refusal
-    // (ResourceLimit / Overflow / VerificationFailed) is `false`: the 1 in `value`
-    // is a degradation, not a coprimality proof.
-    [[nodiscard]] auto completed() const -> bool
-        { return status == GcdStatus::Coprime || status == GcdStatus::Common; }
-    [[nodiscard]] auto coprime() const -> bool { return status == GcdStatus::Coprime; }
-    [[nodiscard]] auto common() const -> bool { return status == GcdStatus::Common; }
 };
+
+// Verdadeiro só quando o algoritmo rodou até o fim (Coprime ou Common). Uma recusa
+// (ResourceLimit / Overflow / VerificationFailed) dá `false`: o 1 em `value` é
+// degradação, não prova de coprimalidade.
+[[nodiscard]] auto gcd_completed(const GcdResult& r) -> bool;
+[[nodiscard]] auto gcd_is_coprime(const GcdResult& r) -> bool;
 
 // The checked multivariate gcd. Maximality of a *completed* result is guaranteed
 // by the algorithm's construction, not by the verification gate:

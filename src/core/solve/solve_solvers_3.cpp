@@ -155,9 +155,9 @@ auto dedupe_sort(std::vector<double> roots) -> std::vector<double> {
 auto append_root(SolveResult& r, double x) -> void {
     const double near = std::round(x);
     if (std::abs(x - near) <= 1e-9 * std::max(1.0, std::abs(x)))
-        r.add_root(Expr::number(NumValue{std::int64_t{static_cast<std::int64_t>(near)}}));
+        solve_add_root(r, Expr::number(NumValue{std::int64_t{static_cast<std::int64_t>(near)}}));
     else
-        r.add_root(Expr::number(NumValue{x}));
+        solve_add_root(r, Expr::number(NumValue{x}));
 }
 
 }  // namespace

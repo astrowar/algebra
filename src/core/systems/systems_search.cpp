@@ -51,8 +51,8 @@ auto derive_boxes(const Plan& plan, const std::vector<std::string>& vars)
             if (dc->second.empty()) return {boxes, true};
             auto lo = *dc->second.begin();
             auto hi = *dc->second.rbegin();
-            boxes.at(dc->first).refine(lo, hi);
-            if (boxes.at(dc->first).empty()) return {boxes, true};
+            box_refine(boxes.at(dc->first), lo, hi);
+            if (box_is_empty(boxes.at(dc->first))) return {boxes, true};
         }
     }
     bool infeasible = false;
@@ -67,14 +67,14 @@ auto derive_boxes(const Plan& plan, const std::vector<std::string>& vars)
             if (!cj.pure()) continue;
             for (auto& a : cj.disjuncts[0]) {
                 for (auto& v : a.vars) {
-                    auto r = a.is_equation()
+                    auto r = atom_is_equation(a)
                         ? refine_from_equation(a, v, boxes)
                         : refine_from_inequality(a, v, boxes);
                     if (r.infeasible) { infeasible = true; break; }
                     if (!r.derived) continue;
                     auto& b = boxes.at(v);
-                    b.refine(r.box.lo, r.box.hi);
-                    if (b.empty()) { infeasible = true; break; }
+                    box_refine(b, r.box.lo, r.box.hi);
+                    if (box_is_empty(b)) { infeasible = true; break; }
                 }
                 if (infeasible) break;
             }
@@ -82,7 +82,7 @@ auto derive_boxes(const Plan& plan, const std::vector<std::string>& vars)
         }
         if (!infeasible)
             for (const auto& [v, b] : boxes)
-                if (b != before.at(v)) { changed = true; break; }
+                if (!box_eq(b, before.at(v))) { changed = true; break; }
     }
     return {boxes, infeasible};
 }
@@ -90,7 +90,7 @@ auto derive_boxes(const Plan& plan, const std::vector<std::string>& vars)
 auto reduce_candidates(const Atom& a, const std::string& v,
                        const Assignment& val, const Box& box)
     -> std::optional<std::vector<std::int64_t>> {
-    auto m = a.polynomial();
+    auto m = atom_polynomial(a);
     if (!m) return std::nullopt;
     const SymbolId vid = find_symbol(v);   // alvo como identidade; avaluacao segue por nome
     polynomial::CoefficientMap cur = *m;
@@ -135,10 +135,10 @@ auto reduce_candidates(const Atom& a, const std::string& v,
         sr = detail::solve::solve_higher(std::move(poly_coeffs));
     }
     std::set<std::int64_t> cands;
-    for (std::size_t rj = 0; rj < sr.root_count(); ++rj) {   // pointer+len interface
-        auto n = sr.root_at(rj)->evaluate();
+    for (std::size_t rj = 0; rj < solve_root_count(sr); ++rj) {   // pointer+len interface
+        auto n = solve_root_at(sr, rj)->evaluate();
         if (auto ri = n.as_int())
-            if (box.contains(*ri)) cands.insert(*ri);
+            if (box_contains(box, *ri)) cands.insert(*ri);
     }
     return std::vector<std::int64_t>(cands.begin(), cands.end());
 }

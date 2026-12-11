@@ -31,67 +31,34 @@ namespace systems {
 
 // ── Exact range with ±∞ ends ───────────────────────────────────────────────────
 
+// DADO PURO ("Dados != Função", 2026-12-11): extremos e flags, nada mais. A aritmética é
+// função livre do módulo — definida em src/core/systems/systems_range.cpp — porque corpo em
+// header é cobrado POR TU e o alvo é flash limitado (ROM primeiro; lentidão se paga com bytes).
 struct Range {
     bool     lo_inf = false;   // lower end = −∞
     bool     hi_inf = false;   // upper end = +∞
     Rational lo{0}, hi{0};     // meaningful ends
-
-    [[nodiscard]] static auto all() -> Range { return Range{true, true, {}, {}}; }
-    [[nodiscard]] static auto point(Rational v) -> Range { return Range{false, false, v, v}; }
-    [[nodiscard]] auto empty() const -> bool {
-        return !lo_inf && !hi_inf && lo > hi;
-    }
-    // Sum of ranges (endpoint-wise; infinities propagate).
-    [[nodiscard]] auto operator+(const Range& o) const -> Range {
-        Range r;
-        r.lo_inf = lo_inf || o.lo_inf;
-        r.hi_inf = hi_inf || o.hi_inf;
-        if (!r.lo_inf) {
-            auto s = detail::polynomial::safe_add(lo, o.lo);
-            if (!s) r.lo_inf = true; else r.lo = *s;
-        }
-        if (!r.hi_inf) {
-            auto s = detail::polynomial::safe_add(hi, o.hi);
-            if (!s) r.hi_inf = true; else r.hi = *s;
-        }
-        return r;
-    }
-    // Product of ranges (all factors nonnegative — the caller guarantees this
-    // by working with power ranges, which are ≥ 0).
-    [[nodiscard]] auto operator*(const Range& o) const -> Range {
-        Range r;
-        r.lo_inf = lo_inf || o.lo_inf;
-        r.hi_inf = hi_inf || o.hi_inf;
-        if (!r.lo_inf) {
-            auto p = detail::polynomial::safe_mul(lo, o.lo);
-            if (!p) r.lo_inf = true; else r.lo = *p;
-        }
-        if (!r.hi_inf) {
-            auto p = detail::polynomial::safe_mul(hi, o.hi);
-            if (!p) r.hi_inf = true; else r.hi = *p;
-        }
-        return r;
-    }
-    // Scale by an exact coefficient (sign flips the ends).
-    [[nodiscard]] auto scale(const Rational& c) const -> Range {
-        if (c == Rational{0}) return Range::point(Rational{0});
-        auto mul = [&](const Rational& a) -> std::optional<Rational> {
-            return detail::polynomial::safe_mul(a, c);
-        };
-        Range r;
-        if (c > Rational{0}) {
-            r.lo_inf = lo_inf; r.hi_inf = hi_inf;
-            if (!r.lo_inf) { auto p = mul(lo); if (!p) r.lo_inf = true; else r.lo = *p; }
-            if (!r.hi_inf) { auto p = mul(hi); if (!p) r.hi_inf = true; else r.hi = *p; }
-        } else {
-            r.lo_inf = hi_inf; r.hi_inf = lo_inf;
-            if (!r.lo_inf) { auto p = mul(hi); if (!p) r.lo_inf = true; else r.lo = *p; }
-            if (!r.hi_inf) { auto p = mul(lo); if (!p) r.hi_inf = true; else r.hi = *p; }
-        }
-        return r;
-    }
 };
 
+[[nodiscard]] auto range_all() -> Range;
+[[nodiscard]] auto range_point(Rational v) -> Range;
+[[nodiscard]] auto range_empty(const Range& r) -> bool;
+// Sum/product of ranges (endpoint-wise; infinities propagate). The product assumes
+// nonnegative factors — the caller guarantees it by working with power ranges (≥ 0).
+[[nodiscard]] auto range_add(const Range& a, const Range& b) -> Range;
+[[nodiscard]] auto range_mul(const Range& a, const Range& b) -> Range;
+// Scale by an exact coefficient (a negative c flips the ends).
+[[nodiscard]] auto range_scale(const Range& r, const Rational& c) -> Range;
+// −R: reflete os extremos (isolar v^e = −R/a).
+[[nodiscard]] auto range_neg(const Range& x) -> Range;
+
+// ── Box: mesma política (dado em systems.hpp, funções aqui) ───────────────────────────
+[[nodiscard]] auto box_finite(const Box& b) -> bool;
+[[nodiscard]] auto box_is_empty(const Box& b) -> bool;
+[[nodiscard]] auto box_size(const Box& b) -> std::optional<std::int64_t>;
+void box_refine(Box& b, std::optional<std::int64_t> nlo, std::optional<std::int64_t> nhi);
+[[nodiscard]] auto box_contains(const Box& b, std::int64_t v) -> bool;
+[[nodiscard]] auto box_eq(const Box& a, const Box& b) -> bool;
 // ── Exact integer power / root ────────────────────────────────────────────────
 
 // w^e for w, e ≥ 0 integers; nullopt on int64 overflow (caller widens to ∞).

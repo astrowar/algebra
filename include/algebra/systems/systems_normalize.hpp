@@ -27,21 +27,18 @@ struct Atom {
     UExpr rhs;
     std::vector<std::string> vars;   // sorted free variables
 
-    [[nodiscard]] auto is_equation() const -> bool { return cmp == Condition::Op::Eq; }
-
-    // P = lhs - rhs (fresh tree).
-    [[nodiscard]] auto side() const -> UExpr {
-        return Expr::sub(lhs->clone(), rhs->clone());
-    }
-
-    // Exact coefficient map of P; nullopt when P is outside the polynomial
-    // grammar (function call, division by a variable, Real leaf, overflow).
-    [[nodiscard]] auto polynomial() const -> std::optional<polynomial::CoefficientMap> {
-        polynomial::CoefficientMap m;
-        if (!polynomial::try_to_polynomial(*side(), m)) return std::nullopt;
-        return m;
-    }
 };
+
+// DADO PURO ("Dados != Função", 2026-12-11): o átomo guarda cmp/lhs/rhs/vars e nada mais.
+// As operações são funções livres do módulo — declaradas aqui, definidas em
+// src/core/systems/systems_range.cpp — porque corpo em header público é cobrado POR TU.
+[[nodiscard]] auto atom_is_equation(const Atom& a) -> bool;
+// P = lhs - rhs (árvore nova).
+[[nodiscard]] auto atom_side(const Atom& a) -> UExpr;
+// Mapa de coeficientes exatos de P; nullopt quando P está fora da gramática polinomial
+// (chamada de função, divisão por variável, folha Real, overflow).
+[[nodiscard]] auto atom_polynomial(const Atom& a)
+    -> std::optional<polynomial::CoefficientMap>;
 
 // Validation of one atom. Returns nullopt on a support gap; the plan then
 // reports Indeterminate(UnsupportedExpression) with `*detail`. A free

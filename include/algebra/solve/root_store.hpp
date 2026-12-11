@@ -1,72 +1,47 @@
 #pragma once
-// ── SolveResult's root store — bounded storage owned by US ───────────────────
-// Not part of the public API: SolveResult exposes POINTER + LEN (root_count /
-// root_at) and this type is the machinery underneath.
+// ── SolveResult's root store — bounded storage owned by US, DADOS PUROS ─────────────
+// Não faz parte da API pública: quem consome lê por pointer+len (solve_root_count /
+// solve_root_at). Este tipo é a máquina por baixo — e desde 2026-12-11 é só REPRESENTAÇÃO:
+// os operadores vivem como funções livres em src/core/solve/solve_result.cpp ("Dados !=
+// Função"; motivo medido: corpo em header é cobrado por TU e o alvo é flash limitado).
 //
-// ONE backend, no conditional compilation (decision 2026-12-11 — core storage is
-// ours plus C, never an external library): a fixed array of slots with an explicit
-// count and an explicit refusal flag. The bound is derived from the solver's own
-// policy, so exhausting it is visible instead of silent.
-#include <algebra/expr/expr.hpp>   // full Expr: inline destructors here need sizeof, not a fwd decl
+// ONE backend, no conditional compilation (decisão 2026-12-11 — core storage é nosso mais C,
+// nunca biblioteca externa): array fixo de slots, contagem explícita e flag de recusa
+// explícita. O teto vem da política do próprio solver, então esgotá-lo é visível, não mudo.
+#include <algebra/expr/expr.hpp>   // full Expr: os destructores precisam de sizeof, não de fwd decl
 
-#include <cassert>
 #include <cstddef>
 #include <memory>
-#include <utility>
 
 namespace algebra {
 
-// Root-store bound DERIVED from the solver's own policy, not guessed: the
-// rational-root search caps at 100 attempts (one root per accepted division),
-// and a residual quadratic/cubic/quartic factor adds at most 3 — 104 is the
-// mathematical ceiling; 128 keeps margin. Beyond it roots are REFUSED and
-// flagged, never dropped silently.
+// Teto DERIVADO da política do solver, não chutado: a busca por raízes racionais para em
+// 100 tentativas (uma divisão aceita por raiz) e um fator residual quadrático/cúbico/quártico
+// soma no máximo 3 — 104 é o teto matemático; 128 deixa margem. Acima disso as raízes são
+// RECUSADAS e marcadas, nunca descartadas em silêncio.
 inline constexpr std::size_t kMaxRootStore = 128;
 
 namespace detail {
 namespace solve {
 
-class RootStore {
-public:
-    [[nodiscard]] auto count() const noexcept -> std::size_t { return n_; }
-    [[nodiscard]] auto refused() const noexcept -> bool { return refused_; }
-
-    // Borrowed access (indexing contract enforced by assert: callers go through
-    // root_count/root_at, which is where the bound lives).
-    [[nodiscard]] auto at(std::size_t i) const noexcept -> const Expr* {
-        assert(i < n_);
-        return roots_[i].get();
-    }
-    [[nodiscard]] auto at(std::size_t i) noexcept -> Expr* {
-        assert(i < n_);
-        return roots_[i].get();
-    }
-
-    // Intake: moves one root in; reports refusal instead of trapping.
-    auto add(UExpr e) -> bool {
-        if (n_ == kMaxRootStore) {
-            refused_ = true;
-            return false;
-        }
-        roots_[n_] = std::move(e);
-        ++n_;
-        return true;
-    }
-
-    // Release slot i to the caller (result-to-result merges), order preserved.
-    auto take(std::size_t i) -> UExpr {
-        assert(i < n_);
-        UExpr out = std::move(roots_[i]);
-        for (std::size_t k = i + 1; k < n_; ++k) roots_[k - 1] = std::move(roots_[k]);
-        --n_;
-        return out;
-    }
-
-private:
-    std::unique_ptr<Expr> roots_[kMaxRootStore];
-    std::size_t           n_ = 0;
-    bool                  refused_ = false;
+struct RootStore {
+    std::unique_ptr<Expr> items[kMaxRootStore];
+    std::size_t n = 0;          // quantos slots estão ocupados
+    bool refused = false;       // "cabou": informado, não silenciado
 };
+
+[[nodiscard]] auto root_store_count(const RootStore& s) noexcept -> std::size_t;
+[[nodiscard]] auto root_store_refused(const RootStore& s) noexcept -> bool;
+
+// Empréstimo (contrato de indexação: i < root_store_count()).
+[[nodiscard]] auto root_store_at(const RootStore& s, std::size_t i) noexcept -> const Expr*;
+[[nodiscard]] auto root_store_at(RootStore& s, std::size_t i) noexcept -> Expr*;
+
+// Admissão: move uma raiz para dentro; reporta recusa em vez de capturar.
+auto root_store_add(RootStore& s, UExpr e) -> bool;
+
+// Libera o slot i para o chamador (mesclagem resultado-resultado), preservando a ordem.
+[[nodiscard]] auto root_store_take(RootStore& s, std::size_t i) -> UExpr;
 
 }  // namespace solve
 }  // namespace detail

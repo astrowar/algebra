@@ -94,16 +94,15 @@ struct PolynomialGcdResult {
     detail::poly_ops::GcdStatus status;
     UExpr value;
     bool polynomial_input = true;
-    // The algorithm ran to completion over polynomial inputs (status Coprime/Common
-    // AND both sides are polynomials). Any refusal — non-polynomial side, budget,
-    // overflow or verification — is `false`, so the value's 1 (or the unchanged
-    // input) is never a coprimality proof.
-    [[nodiscard]] auto completed() const -> bool {
-        return polynomial_input
-            && (status == detail::poly_ops::GcdStatus::Coprime
-                || status == detail::poly_ops::GcdStatus::Common);
-    }
+    // DADO PURO ("Dados != Função", 2026-12-11): a consulta é função livre declarada abaixo —
+    // corpo de método neste header seria emitido por cada TU que o inclui.
 };
+
+// Verdadeiro só quando o algoritmo rodou até o fim sobre entradas polinomiais (status
+// Coprime/Common E os dois lados polinomiais). Qualquer recusa — lado não-polinomial,
+// orçamento, overflow ou verificação — dá `false`: o 1 em `value` nunca é prova de
+// coprimalidade.
+[[nodiscard]] auto gcd_result_completed(const PolynomialGcdResult& r) -> bool;
 [[nodiscard]] auto polynomial_gcd_checked(UExpr a,
                                           UExpr b,
                                           std::string_view var)

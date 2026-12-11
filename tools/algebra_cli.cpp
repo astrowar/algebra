@@ -130,10 +130,10 @@ void do_solve(std::string_view body) {
     auto e = parse_err(expr, err);
     if (!e) { std::printf("solve: parse: %s\n", err.c_str()); return; }
     auto r = solve(UExpr(e->clone()), var);
-    if (!r.solved()) { std::printf("solve: no closed form for %s = 0\n", e->print().c_str()); return; }
+    if (!solve_is_solved(r)) { std::printf("solve: no closed form for %s = 0\n", e->print().c_str()); return; }
     std::printf("solve: %s = 0\n", e->print().c_str());
-    for (std::size_t ri = 0; ri < r.root_count(); ++ri)   // pointer+len interface
-        std::printf("  %s = %s\n", var.data(), r.root_at(ri)->print().c_str());
+    for (std::size_t ri = 0; ri < solve_root_count(r); ++ri)   // pointer+len interface
+        std::printf("  %s = %s\n", var.data(), solve_root_at(r, ri)->print().c_str());
 }
 int main() {
     std::fputs("algebra> ", stdout);

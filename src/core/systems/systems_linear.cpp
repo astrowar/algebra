@@ -18,8 +18,8 @@ namespace algebra::detail::systems {
 auto linear_row(const Atom& a,
                 const std::vector<std::string>& vars)
     -> std::optional<LinRow> {
-    if (!a.is_equation()) return std::nullopt;
-    auto m = a.polynomial();
+    if (!atom_is_equation(a)) return std::nullopt;
+    auto m = atom_polynomial(a);
     if (!m || m->empty()) return std::nullopt;
     // The monomial's variable is an IDENTITY; the row is keyed by NAME because that is
     // the shape the Gauss solver and the report consume. The two worlds meet here: each

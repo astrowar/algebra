@@ -47,30 +47,34 @@ inline auto to_string(SolveMethod) -> std::string_view { return {}; }
 #endif
 
 // Roots cross the boundary as POINTER + LEN — no container is part of the API.
-// The machinery lives in root_store.hpp: one fixed-array backend, ours (no
-// external library; see TODO_PRIORITARIO.md P3).
+// The storage lives in root_store.hpp (one fixed-array backend, ours; TODO_PRIORITARIO.md P3).
+//
+// DADOS PUROS ("Dados != Função", 2026-12-11): este struct guarda o resultado e nada mais.
+// Toda consulta é função livre declarada aqui e definida em src/core/solve/solve_result.cpp —
+// corpo de método em header público é cobrado POR TU, e no alvo bare-metal lentidão se paga
+// com ROM economizada, não com velocidade perdida.
 struct SolveResult {
-    SolveStatus                        status = SolveStatus::Unknown;
-    SolveMethod                        method = SolveMethod::Unknown;
-
-    [[nodiscard]] auto root_count() const noexcept -> std::size_t { return roots_.count(); }
-    [[nodiscard]] auto roots_refused() const noexcept -> bool { return roots_.refused(); }
-
-    // Borrowed access (indexing contract: i < root_count()).
-    [[nodiscard]] auto root_at(std::size_t i) const noexcept -> const Expr* { return roots_.at(i); }
-    [[nodiscard]] auto root_at(std::size_t i) noexcept -> Expr* { return roots_.at(i); }
-
-    // Producer-side intake: refuses (flagged via roots_refused) when full.
-    auto add_root(UExpr e) -> bool { return roots_.add(std::move(e)); }
-
-    // Release slot i to the caller (result-to-result merges), order preserved.
-    auto take_root(std::size_t i) -> UExpr { return roots_.take(i); }
-
-    [[nodiscard]] auto solved() const -> bool {
-        return status != SolveStatus::Unknown;
-    }
-
-private:
-    detail::solve::RootStore roots_;
+    SolveStatus status = SolveStatus::Unknown;
+    SolveMethod method = SolveMethod::Unknown;
+    detail::solve::RootStore roots;   // armazenamento delimitado das raízes
 };
+
+[[nodiscard]] auto solve_root_count(const SolveResult& r) noexcept -> std::size_t;
+[[nodiscard]] auto solve_roots_refused(const SolveResult& r) noexcept -> bool;
+
+// Empréstimo (contrato: i < solve_root_count()).
+[[nodiscard]] auto solve_root_at(const SolveResult& r, std::size_t i) noexcept -> const Expr*;
+[[nodiscard]] auto solve_root_at(SolveResult& r, std::size_t i) noexcept -> Expr*;
+
+// Lado produtor: move uma raiz para dentro; RECUSA (marcada em solve_roots_refused) quando
+// o armazém está cheio — nunca descarte silencioso.
+auto solve_add_root(SolveResult& r, UExpr e) -> bool;
+
+// Libera o slot i para o chamador (mesclagens resultado-resultado), preservando a ordem.
+[[nodiscard]] auto solve_take_root(SolveResult& r, std::size_t i) -> UExpr;
+
+// Verdadeiro quando o solver decidiu algo (status != Unknown): "resolveu" não é
+// "encontrou raiz".
+[[nodiscard]] auto solve_is_solved(const SolveResult& r) -> bool;
+
 }  // namespace algebra

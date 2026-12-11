@@ -27,14 +27,10 @@ numeric/int128_euclidean.hpp
 numeric/num_value.hpp
 numeric/rational_number.hpp
 parser/parser.hpp
-polynomial/polynomial_ops.hpp
 proof/proof_recorder.hpp
 rational/rational_form.hpp
 rewrite/rewrite.hpp
 rewrite/rule.hpp
-solve/root_store.hpp
-solve/solve_result.hpp
 systems/systems.hpp
-systems/systems_bounds.hpp
 systems/systems_normalize.hpp
 systems/systems_search.hpp

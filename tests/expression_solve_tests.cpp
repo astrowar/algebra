@@ -22,19 +22,19 @@ auto run_solve() -> void {
         auto r = solve(std::move(e), var);
         // Roots arrive as STRUCTURE: compare each expected literal against
         // the evaluated root value (numeric tolerance; literals are integers).
-        bool ok = r.solved() && r.root_count() == expected_roots.size();
+        bool ok = solve_is_solved(r) && solve_root_count(r) == expected_roots.size();
         if (ok) {
             for (std::size_t i = 0; i < expected_roots.size(); ++i) {
                 const double want = std::atof(expected_roots[i].c_str());
-                const double got  = r.root_at(i)->evaluate().to_real();
+                const double got  = solve_root_at(r, i)->evaluate().to_real();
                 if (std::abs(got - want) > 1e-9) { ok = false; break; }
             }
         }
         if (ok && expected_method != SolveMethod::Unknown && r.method != expected_method)
             ok = false;
         std::string info = "{";
-        for (std::size_t i = 0; i < r.root_count(); ++i)
-            info += (i > 0 ? ", " : "") + r.root_at(i)->print();
+        for (std::size_t i = 0; i < solve_root_count(r); ++i)
+            info += (i > 0 ? ", " : "") + solve_root_at(r, i)->print();
         info += "} method=" + std::string(algebra::to_string(r.method));
         test::check(std::string(input) + " = 0", ok, info);
     };
@@ -58,14 +58,14 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x - 2");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.method == SolveMethod::QuadraticIrrational;
+        bool ok = solve_is_solved(r) && r.method == SolveMethod::QuadraticIrrational;
         test::check("x*x - 2 = 0 → irrational", ok,
                     std::string(algebra::to_string(r.method)));
     }
     {
         auto e = parse("x*x + 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.status == SolveStatus::None && r.root_count() == 0;
+        bool ok = r.status == SolveStatus::None && solve_root_count(r) == 0;
         test::check("x*x + 1 = 0 → no real roots", ok);
     }
 
@@ -78,8 +78,8 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.root_count() == 1
-               && std::abs(r.root_at(0)->evaluate().to_real() - 1.0) < 1e-9;
+        bool ok = solve_is_solved(r) && solve_root_count(r) == 1
+               && std::abs(solve_root_at(r, 0)->evaluate().to_real() - 1.0) < 1e-9;
         test::check("x^3 - 1 = 0 → {1} [+quadratic factor]", ok);
     }
 
@@ -90,15 +90,15 @@ auto run_solve() -> void {
         auto r = solve(std::move(e), "x");
         // The irrational factor now returns BOTH root trees (previously one
         // "±" string): {2, +sqrt(3), -sqrt(3)} — three structure roots.
-        bool ok = r.status == SolveStatus::Finite && r.root_count() == 3
-               && std::abs(r.root_at(0)->evaluate().to_real() - 2.0) < 1e-9;
+        bool ok = r.status == SolveStatus::Finite && solve_root_count(r) == 3
+               && std::abs(solve_root_at(r, 0)->evaluate().to_real() - 2.0) < 1e-9;
         if (ok) {
             // Structural verification (evaluate() refuses exact irrational
             // values by design): each factor root must satisfy x^2 - 3 = 0
             // symbolically — substitute, simplify, expect exact zero.
-            for (std::size_t i = 1; i < r.root_count(); ++i) {
+            for (std::size_t i = 1; i < solve_root_count(r); ++i) {
                 auto probe = parse("x*x - 3");
-                UExpr root_clone = r.root_at(i)->clone();   // named: bind moves cleanly
+                UExpr root_clone = solve_root_at(r, i)->clone();   // named: bind moves cleanly
                 auto sub = algebra::replace(std::move(probe), "x", std::move(root_clone));
                 const auto v = algebra::N(*sub);   // honest double conversion (NX semantics)
                 if (!(v.ok() && std::abs(v.to_real()) < 1e-9)) ok = false;
@@ -111,11 +111,11 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.root_count() == 2;
+        bool ok = solve_is_solved(r) && solve_root_count(r) == 2;
         if (ok) {
             bool has_1 = false, has_neg1 = false;
-            for (std::size_t i = 0; i < r.root_count(); ++i) {
-                const double v = r.root_at(i)->evaluate().to_real();
+            for (std::size_t i = 0; i < solve_root_count(r); ++i) {
+                const double v = solve_root_at(r, i)->evaluate().to_real();
                 if (std::abs(v - 1.0) < 1e-9) has_1 = true;
                 if (std::abs(v + 1.0) < 1e-9) has_neg1 = true;
             }
@@ -140,10 +140,10 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x - 5*x + 6");
         auto r = solve(std::move(e), "x");
-        bool ok = r.status == SolveStatus::Finite && r.root_count() == 2;
+        bool ok = r.status == SolveStatus::Finite && solve_root_count(r) == 2;
         if (ok) {
-            auto v1 = r.root_at(0)->evaluate();
-            auto v2 = r.root_at(1)->evaluate();
+            auto v1 = solve_root_at(r, 0)->evaluate();
+            auto v2 = solve_root_at(r, 1)->evaluate();
             ok = (v1 == NumValue{std::int64_t{2}} && v2 == NumValue{std::int64_t{3}})
               || (v1 == NumValue{std::int64_t{3}} && v2 == NumValue{std::int64_t{2}});
         }
@@ -154,8 +154,8 @@ auto run_solve() -> void {
         auto e = parse("x + 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.status == SolveStatus::Finite
-                && r.root_count() == 1
-                && r.root_at(0)->evaluate() == NumValue{std::int64_t{-1}};
+                && solve_root_count(r) == 1
+                && solve_root_at(r, 0)->evaluate() == NumValue{std::int64_t{-1}};
         test::check("E9-03 x+1=0 → Finite, root -1", ok);
     }
     // E9-04: 0 = 0 → All
@@ -185,14 +185,14 @@ auto run_solve() -> void {
     {
         auto e = parse("a*x + b");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.root_count() == 1;
+        bool ok = solve_is_solved(r) && solve_root_count(r) == 1;
         test::check("symbolic: a*x + b = 0 → x = -b/a", ok);
     }
     // solve(a*x^2 + b*x + c == 0, x) with symbolic coeffs
     {
         auto e = parse("a*x*x + b*x + c");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.root_count() == 2;
+        bool ok = solve_is_solved(r) && solve_root_count(r) == 2;
         test::check("symbolic quadratic: 2 roots", ok);
     }
 
@@ -269,9 +269,9 @@ auto run_solve() -> void {
         if (status) *status = r.status;
         if (method) *method = r.method;
         std::vector<double> out;
-        for (std::size_t i = 0; i < r.root_count(); ++i)   // pointer+len interface
-            if (r.root_at(i)->op == Expr::Op::Number)
-                out.push_back(r.root_at(i)->num().to_real());
+        for (std::size_t i = 0; i < solve_root_count(r); ++i)   // pointer+len interface
+            if (solve_root_at(r, i)->op == Expr::Op::Number)
+                out.push_back(solve_root_at(r, i)->num().to_real());
         std::sort(out.begin(), out.end());
         return out;
     };
@@ -324,10 +324,10 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x - 3*x*x + 3*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.status == SolveStatus::Finite && r.root_count() == 1
-               && std::abs(r.root_at(0)->evaluate().to_real() - 1.0) < 1e-9;
+        bool ok = r.status == SolveStatus::Finite && solve_root_count(r) == 1
+               && std::abs(solve_root_at(r, 0)->evaluate().to_real() - 1.0) < 1e-9;
         test::check("cardano: (x-1)^3 → root 1 (snap to exact)", ok,
-                    "n=" + std::to_string(r.root_count()));
+                    "n=" + std::to_string(solve_root_count(r)));
     }
 
     // C5: rational root + irrational quadratic factor

@@ -93,7 +93,7 @@ struct Search {
         for (auto* a : prune) {
             if (std::find(a->vars.begin(), a->vars.end(), v) == a->vars.end()) continue;
             if (!others_bound(*a, v, val)) continue;
-            if (!a->is_equation()) continue;
+            if (!atom_is_equation(*a)) continue;
             if (auto rc = reduce_candidates(*a, v, val, box)) {
                 if (rc->empty()) return;
                 if (reduced) {

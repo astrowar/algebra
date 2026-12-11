@@ -457,7 +457,7 @@ auto run_gcd_checked() -> void {
     {
         auto r = polynomial_gcd_checked(parse("x^2+1"), parse("x+1"), "x");
         test::check("G1 coprime completes as Coprime",
-                    r.status == S::Coprime && r.completed() && r.polynomial_input,
+                    r.status == S::Coprime && gcd_result_completed(r) && r.polynomial_input,
                     r.value->print());
         test::check("G1 coprime value is the constant 1", r.value->print() == "1",
                     r.value->print());
@@ -467,7 +467,7 @@ auto run_gcd_checked() -> void {
     {
         auto r = polynomial_gcd_checked(parse("2*x^2+2*x*y"), parse("x+y"), "x");
         test::check("G2 common completes as Common",
-                    r.status == S::Common && r.completed(), r.value->print());
+                    r.status == S::Common && gcd_result_completed(r), r.value->print());
         test::check("G2 common factor is x + y", r.value->print() == "x + y",
                     r.value->print());
     }
@@ -480,11 +480,11 @@ auto run_gcd_checked() -> void {
         auto refused = polynomial_gcd_checked(parse("sin(x)"), parse("x"), "x");
         // Both look like 1 / unchanged-ish; the value-only API cannot separate them:
         test::check("G3 value-only view is identical (both non-common)",
-                    done.value->print() == "1" && !refused.completed(),
+                    done.value->print() == "1" && !gcd_result_completed(refused),
                     done.value->print() + " | " + refused.value->print());
         // The checked API separates them:
         test::check("G3 coprime pair is completed; refusal is not",
-                    done.completed() && !refused.completed()
+                    gcd_result_completed(done) && !gcd_result_completed(refused)
                         && !refused.polynomial_input
                         && done.status != refused.status,
                     ("done=" + std::to_string((int)done.status)
@@ -514,14 +514,14 @@ auto run_gcd_checked() -> void {
 
         auto rc = detail::poly_ops::gcd_multivariate_checked(asmall, asmall);
         test::check("G4 within-budget identical gcd completes as Common",
-                    rc.completed() && rc.status == S::Common,
+                    detail::poly_ops::gcd_completed(rc) && rc.status == S::Common,
                     ("status=" + std::to_string((int)rc.status)
                      + " valsize=" + std::to_string(rc.value.size())).c_str());
 
         // The refusal: over-budget content degrades to 1 with a refusal status.
         auto rr = detail::poly_ops::gcd_multivariate_checked(abig, abig);
         test::check("G4 over-budget gcd refuses, not Coprime",
-                    !rr.completed() && rr.status != S::Coprime
+                    !detail::poly_ops::gcd_completed(rr) && rr.status != S::Coprime
                         && rr.value.size() == 1 && rr.value.begin()->second == Rational{1},
                     ("status=" + std::to_string((int)rr.status)).c_str());
         test::check("G4 refusal reason is a resource/overflow limit",

@@ -143,7 +143,7 @@ auto run_regression_table() -> int {
         GcdResult res = gcd_multivariate_checked(r.a, r.b);
         bool val_ok = maps_equal(res.value, r.expect);
         bool div_ok = divides_into(r.a, res.value) && divides_into(r.b, res.value);
-        bool ok = val_ok && div_ok && res.completed();
+        bool ok = val_ok && div_ok && algebra::detail::poly_ops::gcd_completed(res);
         if (!ok) ++failures;
         std::printf("%-42s %-16s value=%s divides=%s  %s\n", r.what.c_str(),
                     status_name(res.status), val_ok ? "ok" : "DIFF",
@@ -205,7 +205,7 @@ auto run_grid(std::mt19937_64& rng) -> void {
         const bool div = divides_into(ma, last.value) && divides_into(mb, last.value);
         // A refusal degrades to the neutral 1, which COINCIDES with the true
         // answer on coprime pairs -- never let that read as success.
-        const char* check = !last.completed()
+        const char* check = !algebra::detail::poly_ops::gcd_completed(last)
             ? (exact ? "refused(degenerate-match)" : "refused")
             : (exact ? (div ? "ok" : "DIVIDES-BAD") : "ANOMALY(U,V not coprime?)");
         std::printf("%6zu %18s %5zu %8u %10.2f %14s %s\n",
@@ -305,7 +305,7 @@ auto run_property_sweep(std::mt19937_64& rng) -> int {
         }
 
         GcdResult r = gcd_multivariate_checked(ma, mb);
-        if (!r.completed()) {
+        if (!algebra::detail::poly_ops::gcd_completed(r)) {
             ++refused;
             if (constructed)
                 note("constructed pair refused (status=" + std::string(status_name(r.status)) + ")");
@@ -319,15 +319,15 @@ auto run_property_sweep(std::mt19937_64& rng) -> int {
             note("P1 divisibility failed");
         // P2 symmetry
         GcdResult rs = gcd_multivariate_checked(mb, ma);
-        if (!rs.completed() || canonical(rs.value) != cv)
+        if (!algebra::detail::poly_ops::gcd_completed(rs) || canonical(rs.value) != cv)
             note("P2 symmetry failed");
         // P3 scalar invariance (unit scaling cannot change the monic gcd)
         GcdResult rk = gcd_multivariate_checked(scale_map(ma, 3), scale_map(mb, 3));
-        if (!rk.completed() || canonical(rk.value) != cv)
+        if (!algebra::detail::poly_ops::gcd_completed(rk) || canonical(rk.value) != cv)
             note("P3 scalar-invariance failed");
         // P4 idempotence: gcd(a,a) = monic(a)
         GcdResult ri = gcd_multivariate_checked(ma, ma);
-        if (!ri.completed() || canonical(ri.value) != canonical(monic_copy(ma)))
+        if (!algebra::detail::poly_ops::gcd_completed(ri) || canonical(ri.value) != canonical(monic_copy(ma)))
             note("P4 idempotence failed");
         // P5 known answer on the constructed family
         if (constructed && cv != expect)
@@ -336,8 +336,8 @@ auto run_property_sweep(std::mt19937_64& rng) -> int {
         auto qa = algebra::detail::poly_ops::divide(ma, r.value).first;
         auto qb = algebra::detail::poly_ops::divide(mb, r.value).first;
         GcdResult rc = gcd_multivariate_checked(qa, qb);
-        if (rc.completed()) {
-            if (!rc.coprime()) note("P6 cofactors not coprime");
+        if (algebra::detail::poly_ops::gcd_completed(rc)) {
+            if (!algebra::detail::poly_ops::gcd_is_coprime(rc)) note("P6 cofactors not coprime");
         } else {
             ++cofactor_skips;
         }

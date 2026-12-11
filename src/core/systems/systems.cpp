@@ -3,6 +3,7 @@
 // bodies below are verbatim: only the leading inline keyword and the
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/systems/systems.hpp>
+#include <algebra/systems/systems_bounds.hpp>   // box_* / range_* (dado + funções livres)
 #include <algebra/systems/systems_search.hpp>
 #include <algebra/core/sort.hpp>
 
@@ -24,8 +25,8 @@ namespace {
 // algorithm itself is instantiated once per element type, not per call site.
 bool order_less_by_box(const std::string& a, const std::string& b, void* ctx) {
     const auto* boxes = static_cast<const std::map<std::string, Box>*>(ctx);
-    auto sa = boxes->at(a).size().value_or(std::numeric_limits<std::int64_t>::max());
-    auto sb = boxes->at(b).size().value_or(std::numeric_limits<std::int64_t>::max());
+    auto sa = detail::systems::box_size(boxes->at(a)).value_or(std::numeric_limits<std::int64_t>::max());
+    auto sb = detail::systems::box_size(boxes->at(b)).value_or(std::numeric_limits<std::int64_t>::max());
     if (sa != sb) return sa < sb;
     return a < b;
 }
@@ -91,7 +92,7 @@ auto solve_systems(UCond cond,
     }
     // Completeness needs a finite box for EVERY listed variable.
     for (auto& v : vars)
-        if (!boxes.at(v).finite()) {
+        if (!detail::systems::box_finite(boxes.at(v))) {
             r.status = SystemStatus::Indeterminate;
             r.reason = SystemReason::UnboundedVariable;
             return r;

@@ -53,4 +53,12 @@ auto gcd_multivariate_checked(const CoefficientMap& a, const CoefficientMap& b)
     return to_public(gcd_checked_impl(a, b));
 }
 
+// GcdResult é DADO ("Dados != Função", 2026-12-11): as consultas vivem aqui, uma vez —
+// corpo de método no header público seria emitido por cada TU que o inclui.
+auto gcd_completed(const GcdResult& r) -> bool {
+    return r.status == GcdStatus::Coprime || r.status == GcdStatus::Common;
+}
+
+auto gcd_is_coprime(const GcdResult& r) -> bool { return r.status == GcdStatus::Coprime; }
+
 }  // namespace algebra::detail::poly_ops

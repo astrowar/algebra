@@ -97,22 +97,10 @@ using Assignment = std::map<std::string, std::int64_t>;
 struct Box {
     std::optional<std::int64_t> lo, hi;
 
-    [[nodiscard]] auto finite() const -> bool { return lo.has_value() && hi.has_value(); }
-    [[nodiscard]] auto empty() const -> bool { return lo && hi && *lo > *hi; }
-    [[nodiscard]] auto size() const -> std::optional<std::int64_t> {
-        if (!finite()) return std::nullopt;
-        return *hi - *lo + 1;
-    }
-    // Intersect with a candidate refinement (no-op when the candidate is looser).
-    void refine(std::optional<std::int64_t> nlo, std::optional<std::int64_t> nhi) {
-        if (nlo && (!lo || *nlo > *lo)) lo = nlo;
-        if (nhi && (!hi || *nhi < *hi)) hi = nhi;
-    }
-    [[nodiscard]] auto contains(std::int64_t v) const -> bool {
-        if (lo && v < *lo) return false;
-        if (hi && v > *hi) return false;
-        return true;
-    }
+    // DADO PURO ("Dados != Função", 2026-12-11): as consultas são funções livres do módulo
+    // (box_finite / box_is_empty / box_size / box_refine / box_contains / box_eq), declaradas
+    // em systems_bounds.hpp e definidas em src/core/systems/systems_range.cpp. Corpo de método
+    // aqui seria cobrado POR TU — o alvo é flash limitado.
     // Body lives in src/frontend/report_systems.cpp: presentation is a separate TU
     // so ALGEBRA_WITH_REPORT=OFF can drop it (inline here meant every TU that
     // included this header carried its own copy).
@@ -121,9 +109,6 @@ struct Box {
 #else
     [[nodiscard]] auto print() const -> std::string;
 #endif
-    [[nodiscard]] friend auto operator==(const Box& a, const Box& b) -> bool {
-        return a.lo == b.lo && a.hi == b.hi;
-    }
 };
 
 struct SystemResult {

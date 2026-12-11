@@ -144,7 +144,7 @@ auto square_free_split(const CoefficientMap& rest, SymbolId var)
         // completed coprimality proof from an honest refusal, and callers
         // already document nullopt -> single-factor fallback behaviour.
         auto gr = poly_ops::gcd_multivariate_checked(r, d);
-        if (!gr.completed()) return std::nullopt;   // refusal: fall back honestly
+        if (!gcd_completed(gr)) return std::nullopt;   // refusal: fall back honestly
         auto g = gr.value;                          // monic-normalized gcd
         if (polynomial::is_unit(g)) { s.push_back(std::move(r)); break; }  // square-free
         auto [q, rem] = poly_ops::divide(r, g);

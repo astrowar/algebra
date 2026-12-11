@@ -29,7 +29,7 @@ auto solve_linear(UExpr a, UExpr b)
     auto x = algebra::simplify(Expr::div(Expr::neg(std::move(b)), std::move(a)));
     SolveResult r;
     r.status = SolveStatus::Finite;
-    r.add_root(std::move(x));
+    solve_add_root(r, std::move(x));
     r.method = SolveMethod::Linear;
     return r;
 }
@@ -66,8 +66,8 @@ auto solve_quadratic(UExpr a, UExpr b,
 
     SolveResult r;
     r.status = SolveStatus::Finite;
-    r.add_root(algebra::simplify(std::move(x1)));
-    r.add_root(algebra::simplify(std::move(x2)));
+    solve_add_root(r, algebra::simplify(std::move(x1)));
+    solve_add_root(r, algebra::simplify(std::move(x2)));
     r.method = SolveMethod::QuadraticSymbolic;
     return r;
 }
@@ -97,9 +97,9 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         double x1 = (-db + sd) / (2.0 * da);
         double x2 = (-db - sd) / (2.0 * da);
         r.status = SolveStatus::Finite;
-        r.add_root(Expr::number(NumValue{x1}));
+        solve_add_root(r, Expr::number(NumValue{x1}));
         if (std::abs(x1 - x2) >= 1e-12)
-            r.add_root(Expr::number(NumValue{x2}));
+            solve_add_root(r, Expr::number(NumValue{x2}));
         return r;
     }
 
@@ -124,9 +124,9 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         SolveResult r;
         r.status = SolveStatus::Finite;
         r.method = SolveMethod::Quadratic;
-        r.add_root(Expr::number(x1));
+        solve_add_root(r, Expr::number(x1));
         if (x1 != x2)
-            r.add_root(Expr::number(x2));
+            solve_add_root(r, Expr::number(x2));
         return r;
     }
 
@@ -147,8 +147,8 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
     SolveResult r;
     r.status = SolveStatus::Finite;
     r.method = SolveMethod::QuadraticIrrational;
-    r.add_root(make_root(true));
-    r.add_root(make_root(false));
+    solve_add_root(r, make_root(true));
+    solve_add_root(r, make_root(false));
     return r;
 }
 }  // namespace algebra::detail::solve

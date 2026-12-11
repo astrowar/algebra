@@ -212,4 +212,11 @@ auto polynomial_remainder(UExpr a,
     // returned unchanged — no remainder was computed.
     return ea;
 }
+
+auto gcd_result_completed(const PolynomialGcdResult& r) -> bool {
+    return r.polynomial_input
+        && (r.status == detail::poly_ops::GcdStatus::Coprime
+            || r.status == detail::poly_ops::GcdStatus::Common);
+}
+
 }  // namespace algebra

@@ -46,12 +46,12 @@ auto cancel_checked(UExpr e) -> CancelResult {
 
     // Incomplete GCD: a step refused, so nothing is proved. The fraction is left
     // alone and gcd_complete is false — a caller must not read this as "coprime".
-    if (!g.completed())
+    if (!gcd_completed(g))
         return {std::move(e), {}, false, "gcd_incomplete", false};
 
     // If GCD is 1 (trivial, and the gcd *completed*): no cancellation possible,
     // and this genuinely means the num/den are coprime.
-    if (g.coprime())
+    if (gcd_is_coprime(g))
         return {std::move(e), {}, false, {}, true};
 
     detail::polynomial::CoefficientMap gmap = std::move(g.value);

@@ -265,6 +265,8 @@ add_library(algebra_core STATIC
     src/core/matching/matching_ac.cpp
     src/core/numeric/numeric_detail.cpp
     src/core/numeric/num_value_ops.cpp   # operadores NumValue: UM corpo, não um por TU
+    src/core/solve/solve_result.cpp       # SolveResult/RootStore: dados + funções livres
+    src/core/systems/systems_range.cpp     # aritmética de Range/Box fora dos headers
 
 
 
