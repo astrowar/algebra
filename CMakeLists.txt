@@ -487,7 +487,9 @@ target_link_libraries(algebra_ram_probe PRIVATE algebra)
 # that matters for embedded — initialized data that is all zeros costs RAM but no
 # flash on an ELF target (the symbol registry's 1 MB lives exactly there). Pure
 # header parsing, no toolchain dependency: `algebra_bin_sections [exe]`.
-add_executable(algebra_bin_sections tools/bin_sections.cpp)
+add_executable(algebra_bin_sections
+    tools/bin_sections.cpp          # relatorio (flash vs RAM por secao)
+    tools/bin_sections_image.cpp)   # parser PE/COFF + ELF e amostragem de zeros
 target_compile_options(algebra_bin_sections PRIVATE ${ALGEBRA_WARNINGS})
 
 # Bounded containers are OURS, not a dependency (decision 2026-12-11): no ETL

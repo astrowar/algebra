@@ -167,6 +167,27 @@ inline SymbolRegistry& symbol_registry() noexcept {
 // Opaque-handle factory: Var over an interned name (invalid Var on refusal).
 [[nodiscard]] inline auto make_var(std::string_view name) -> Var { return Var(intern_name(name)); }
 
+// LOOKUP WITHOUT INSERTING: the id a name already has, kNoSymbol when it was never
+// interned. Read-only by contract — it consumes no arena block and cannot fail because of
+// a full registry, so a comparison path can call it even when interning would refuse.
+// This is what turns `name_eq(node.name(), var)` into an INTEGER compare: resolve the name
+// ONCE, then `node.sym_id() == id` per node instead of decode + memcmp per node.
+[[nodiscard]] inline auto find_symbol(std::string_view s) -> SymbolId {
+    if (s.empty() || s.size() > kMaxSymbolLen)
+        return kNoSymbol;
+    const auto& reg = detail::symbol_registry();
+    std::uint32_t h = detail::fnv1a(s.data(), s.size()) & kSymbolSlotMask;
+    for (;;) {
+        const detail::SymbolSlot& slot = reg.slots[h];
+        if (slot.name == nullptr)
+            return kNoSymbol;                 // probe chain ends: not interned
+        if (detail::name_len(slot.name) == s.size()
+            && std::memcmp(slot.name, s.data(), s.size()) == 0)
+            return slot.id;
+        h = (h + 1u) & kSymbolSlotMask;
+    }
+}
+
 [[nodiscard]] inline auto name_of(SymbolId id) -> std::string_view {   // decode: id -> name
     auto& reg = detail::symbol_registry();
     if (id == kNoSymbol || id > reg.count)

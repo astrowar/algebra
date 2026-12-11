@@ -10,6 +10,7 @@
 // an embedded user does when its input arrives as ids or as structured data instead of a
 // source string. Output goes into a caller buffer via Expr::print() — no stream, no port.
 #include <algebra/core.hpp>
+#include <algebra/funclib/funclib.hpp>
 
 #include <cstdio>
 #include <string>
@@ -26,6 +27,12 @@ void check(bool ok, const char* what) {
 }  // namespace
 
 int main() {
+    // Boot-time warm-up (the ESP32 setup() case): resolve the standard vocabulary once so
+    // every dispatch below is an integer compare. Reported, never hidden -- a tiny registry
+    // budget may legitimately refuse some of them.
+    const std::size_t missing = algebra::funclib::warm_standard_vocabulary();
+    check(missing == 0, "standard vocabulary resolved at warm-up");
+
     // (2) names live in core: intern -> id -> decode, with no parser anywhere.
     const algebra::SymbolId x = algebra::intern_name("x");
     const algebra::SymbolId y = algebra::intern_name("y");
@@ -60,9 +67,10 @@ int main() {
     const std::string printed = expanded->print();
     check(!printed.empty(), "printing produces a caller-owned buffer");
 
-    std::printf("core-only: %s | d/dx = %s | names '%.*s'/'%.*s'\n", printed.c_str(),
-                d ? d->print().c_str() : "<null>",
+    std::printf("core-only: %s | d/dx = %s | names '%.*s'/'%.*s' | vocab_refusals=%zu\n",
+                printed.c_str(), d ? d->print().c_str() : "<null>",
                 static_cast<int>(algebra::name_of(x).size()), algebra::name_of(x).data(),
-                static_cast<int>(algebra::name_of(y).size()), algebra::name_of(y).data());
+                static_cast<int>(algebra::name_of(y).size()), algebra::name_of(y).data(),
+                missing);
     return failures == 0 ? 0 : 1;
 }

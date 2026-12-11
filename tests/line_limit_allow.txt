@@ -57,3 +57,7 @@ tools/diff_probe.cpp
 tools/gcd_bench.cpp
 tools/integ_matrix_probe.cpp
 src/core/memory/pool_alloc.cpp
+# symbol_store.hpp: o CONTEXT inteiro de nomes mora aqui por coesao -- structs do slot/indice,
+# intern_name (com recusa honesta), find_symbol (lookup sem inserir) e decode name_of.
+# Dividir em dois headers espalharia o detalhe da arena; o limite continua valendo para o resto.
+include/algebra/expr/symbol_store.hpp
