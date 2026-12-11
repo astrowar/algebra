@@ -427,9 +427,9 @@ auto run_defensive() -> void {
         // the ceiling is still solved.
         auto q = solve(parse("x^2 - 1"), "x");
         test::check("DEF-09 solve still solves inside its ceiling",
-                    q.status == SolveStatus::Finite && q.expr_roots.size() == 2,
+                    q.status == SolveStatus::Finite && q.root_count() == 2,
                     std::string(algebra::to_string(q.method)) + " / "
-                        + std::to_string(q.expr_roots.size()));
+                        + std::to_string(q.root_count()));
         auto hi = solve(parse("x^4096 - 1"), "x");
         test::check("DEF-09 solve's ceiling is stated and reachable from a real input",
                     hi.status != SolveStatus::Unknown

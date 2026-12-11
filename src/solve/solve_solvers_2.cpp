@@ -256,7 +256,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     }
     const bool has_rational_root = !rat_roots.empty();
     for (auto v : rat_roots)
-        r.expr_roots.push_back(Expr::number_int(v));
+        r.add_root(Expr::number_int(v));
 
     // Trailing zeros may remain after the last division — re-trim.
     while (ci.size() > 1 && ci.back() == 0)
@@ -269,9 +269,8 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                              NumValue{ci[1]},
                                              NumValue{ci[0]});
         if (qres.status == SolveStatus::Finite) {
-            r.expr_roots.insert(r.expr_roots.end(),
-                                 std::make_move_iterator(qres.expr_roots.begin()),
-                                 std::make_move_iterator(qres.expr_roots.end()));
+            while (qres.root_count() != 0)          // drain front-to-back
+                r.add_root(qres.take_root(0));
             r.status = SolveStatus::Finite;
             r.method = has_rational_root ? SolveMethod::RationalRoot : qres.method;
             return r;
@@ -291,9 +290,8 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     if (ci.size() == 4 || ci.size() == 5) {
         auto cres = closed_form(ci);
         if (cres.status == SolveStatus::Finite) {
-            r.expr_roots.insert(r.expr_roots.end(),
-                                 std::make_move_iterator(cres.expr_roots.begin()),
-                                 std::make_move_iterator(cres.expr_roots.end()));
+            while (cres.root_count() != 0)
+                r.add_root(cres.take_root(0));
             r.status = SolveStatus::Finite;
             r.method = has_rational_root
                 ? SolveMethod::RationalRoot

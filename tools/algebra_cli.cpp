@@ -119,13 +119,9 @@ void do_solve(std::string_view body) {
     auto r = solve(UExpr(e->clone()), var);
     if (!r.solved()) { std::printf("solve: no closed form for %s = 0\n", e->print().c_str()); return; }
     std::printf("solve: %s = 0\n", e->print().c_str());
-    if (!r.expr_roots.empty()) {
-        for (auto& root : r.expr_roots)
-            std::printf("  %s = %s\n", var.data(), root->print().c_str());
-    } else {
-        for (auto& sroot : r.roots)
-            std::printf("  %s = %s\n", var.data(), sroot.c_str());
-    }
+    for (std::size_t ri = 0; ri < r.root_count(); ++ri)   // pointer+len interface
+        std::printf("  %s = %s
+", var.data(), r.root_at(ri)->print().c_str());
 }
 
 int main() {
