@@ -117,7 +117,7 @@ auto apply_outer_derivative(std::string_view name, UExpr inner_copy, std::string
     } else if (fl::kind_of(name) == fl::Kind::Abs) {
         std::vector<UExpr> a;
         a.push_back(std::move(inner_copy));
-        outer_deriv = E::apply("sign", std::move(a));
+        outer_deriv = E::apply(fl::name_of(fl::Kind::Sign), std::move(a));
     } else if (const auto k = fl::kind_of(name);
                k == fl::Kind::Floor || k == fl::Kind::Ceil) {
         if (inner_copy->op == E::Op::Number)

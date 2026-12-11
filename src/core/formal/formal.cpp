@@ -77,7 +77,7 @@ auto PowerExpand(UExpr e) -> UExpr {
 namespace {
 
 auto expi_of(const Expr* u) -> UExpr {
-    return E::app1(fl::name_of(fl::Kind::Exp), E::mul(E::variable("i"), u->clone()));
+    return E::app1(fl::name_of(fl::Kind::Exp), E::mul(E::variable(const_name(MathConst::I)), u->clone()));
 }
 
 // Recognise exp(±i·u): returns u and the sign (+1 for +i·u, -1 for -i·u).
@@ -112,7 +112,7 @@ auto is_2i(const Expr& d) -> bool {
 auto TrigToExp(UExpr e) -> UExpr {
     auto expi = [](const Expr* u) -> UExpr { return expi_of(u); };
     auto expminusi = [](const Expr* u) -> UExpr {
-        return E::app1(fl::name_of(fl::Kind::Exp), E::neg(E::mul(E::variable("i"), u->clone())));
+        return E::app1(fl::name_of(fl::Kind::Exp), E::neg(E::mul(E::variable(const_name(MathConst::I)), u->clone())));
     };
     std::function<void(UExpr&)> rec = [&](UExpr& n) {
         if (n->lhs) rec(n->lhs);
@@ -122,7 +122,7 @@ auto TrigToExp(UExpr e) -> UExpr {
         const Expr* u = nullptr;
         if (is_apply(*n, fl::name_of(fl::Kind::Sin), &u)) {
             n = E::div(E::sub(expi(u), expminusi(u)),
-                       E::mul(E::number(NumValue{std::int64_t{2}}), E::variable("i")));
+                       E::mul(E::number(NumValue{std::int64_t{2}}), E::variable(const_name(MathConst::I))));
             return;
         }
         if (is_apply(*n, fl::name_of(fl::Kind::Cos), &u)) {

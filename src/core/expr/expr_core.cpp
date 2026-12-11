@@ -34,6 +34,11 @@ auto const_id(MathConst c) -> SymbolId {
     return slot;
 }
 
+auto const_name(MathConst c) -> std::string_view {
+    const auto idx = static_cast<std::size_t>(c);
+    return idx < kConstants.size() ? kConstants[idx].second : std::string_view();
+}
+
 auto math_const_of(SymbolId id) -> MathConst {
     if (id == kNoSymbol)
         return MathConst::None;
