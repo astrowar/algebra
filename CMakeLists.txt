@@ -451,6 +451,17 @@ target_include_directories(algebra_ram_probe PRIVATE include)
 target_compile_options(algebra_ram_probe PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_ram_probe PRIVATE algebra)
 
+# Sibling checkout of the etl library (bounded containers): when present, its
+# headers join every TU's include path and solve_detail.hpp's __has_include picks
+# up <etl/vector.hpp> automatically — same semantics, container-backed storage.
+get_filename_component(ALGEBRA_ETL_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../etl" ABSOLUTE)
+if(EXISTS "${ALGEBRA_ETL_ROOT}/include/etl/vector.hpp")
+    include_directories("${ALGEBRA_ETL_ROOT}/include")
+    message(STATUS "sibling etl found (${ALGEBRA_ETL_ROOT}): bounded containers ON")
+else()
+    message(STATUS "no sibling etl checkout: falling back to built-in root storage")
+endif()
+
 enable_testing()
 
 # ── Section-level ctest entries ────────────────────────────────────────────────

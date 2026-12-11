@@ -5,6 +5,7 @@
 // <algebra/solve_solvers.hpp>. Internal: include <algebra/solve.hpp>.
 //
 #include <algebra/parser/parser.hpp>
+#include <algebra/solve/root_store.hpp>
 
 #include <cassert>
 
@@ -53,58 +54,33 @@ inline auto to_string(SolveMethod) -> std::string_view { return {}; }
 [[nodiscard]] auto to_string(SolveMethod m) -> std::string_view;
 #endif
 
-// Root-store bound DERIVED from the solver's own policy, not guessed: the
-// rational-root search caps at 100 attempts (one root per accepted division),
-// and a residual quadratic/cubic/quartic factor adds at most 3 — 104 is the
-// mathematical ceiling; 128 keeps margin. Beyond it roots are REFUSED and
-// flagged (roots_refused), never dropped silently.
-inline constexpr std::size_t kMaxRootStore = 128;
-
-// Roots live in bounded inline storage and cross the boundary as POINTER + LEN:
-// no container is part of the API, and solving allocates nothing on the heap.
+// Roots cross the boundary as POINTER + LEN — no container is part of the API.
+// The machinery lives in root_store.hpp (etl::vector backend when the sibling
+// checkout is present, fixed-array fallback otherwise; identical semantics).
 struct SolveResult {
     SolveStatus                        status = SolveStatus::Unknown;
     SolveMethod                        method = SolveMethod::Unknown;
-    bool                               roots_refused = false;   // store filled
 
-    [[nodiscard]] auto root_count() const noexcept -> std::size_t { return n_roots_; }
+    [[nodiscard]] auto root_count() const noexcept -> std::size_t { return roots_.count(); }
+    [[nodiscard]] auto roots_refused() const noexcept -> bool { return roots_.refused(); }
 
-    // Borrowed access (indexing contract: i < root_count(), asserted).
-    [[nodiscard]] auto root_at(std::size_t i) const noexcept -> const Expr* {
-        assert(i < n_roots_);
-        return roots_[i].get();
-    }
-    [[nodiscard]] auto root_at(std::size_t i) noexcept -> Expr* {
-        assert(i < n_roots_);
-        return roots_[i].get();
-    }
+    // Borrowed access (indexing contract: i < root_count()).
+    [[nodiscard]] auto root_at(std::size_t i) const noexcept -> const Expr* { return roots_.at(i); }
+    [[nodiscard]] auto root_at(std::size_t i) noexcept -> Expr* { return roots_.at(i); }
 
-    // Producer-side intake: moves one root in; refuses (flagged) when full.
-    auto add_root(UExpr e) -> bool {
-        if (n_roots_ == kMaxRootStore) { roots_refused = true; return false; }
-        roots_[n_roots_] = std::move(e);
-        ++n_roots_;
-        return true;
-    }
+    // Producer-side intake: refuses (flagged via roots_refused) when full.
+    auto add_root(UExpr e) -> bool { return roots_.add(std::move(e)); }
 
     // Release slot i to the caller (result-to-result merges), order preserved.
-    auto take_root(std::size_t i) -> UExpr {
-        assert(i < n_roots_);
-        UExpr out = std::move(roots_[i]);
-        for (std::size_t k = i + 1; k < n_roots_; ++k) roots_[k - 1] = std::move(roots_[k]);
-        --n_roots_;
-        return out;
-    }
+    auto take_root(std::size_t i) -> UExpr { return roots_.take(i); }
 
     [[nodiscard]] auto solved() const -> bool {
         return status != SolveStatus::Unknown;
     }
 
 private:
-    std::unique_ptr<Expr> roots_[kMaxRootStore];
-    std::size_t           n_roots_ = 0;
+    detail::solve::RootStore roots_;
 };
-
 // ── Term classification via matching ──────────────────────────────────────────
 
 namespace detail {
