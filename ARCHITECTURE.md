@@ -621,9 +621,14 @@ Four additions to the pipeline, each keeping the verdict logic untouched:
 ## Test architecture
 
 63+ `.cpp` files under `tests/`, wired into two binaries (`algebra_tests`,
-`algebra_equality_tests`) and three ctest entries (the third runs the same binary
-with `ALGEBRA_STRESS=1` — the heavy tier, see below), plus generated API-gate TUs
-and two shell/toolchain gates. Convention: one file per concern, each exposing a
+`algebra_equality_tests`) and **one ctest entry per section** — the drivers'
+`SEC(...)` table is the single source of truth: CMake parses it, keeps the ids whose
+`run_*()` body lands in the target, names the entry `<suite>.<tier>.<id>`, and
+`<suite>.sections_listed` re-checks that list against `--list` at run time (see
+`tools/check_section_registration.cmake`). The heavy tier is a labelled entry that
+sets `ALGEBRA_STRESS=1` rather than a second pass over the whole binary. Plus
+generated API-gate TUs and two shell/toolchain gates, themselves registered as
+`hygiene.*`. Convention: one file per concern, each exposing a
 `run_*()` invoked by the driver; checks are labeled with spec IDs (ET/CA, EQ/CT/PL/
 RF/RP, S-xx, AC/FA/TR, ROB/VP/AP/DEF, plus the integration families IE/GF and the
 decomposition/family matrix PP/HB/HR/HX/RG/IP/ID) so failures map back to the

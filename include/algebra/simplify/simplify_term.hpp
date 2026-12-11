@@ -73,6 +73,14 @@ struct TermSplit {
 
 [[nodiscard]] auto split_term(const Expr& t) -> TermSplit;
 
+// Same single descent, STRUCTURE ONLY: `coeff` and `rest` are filled, `key` is
+// left empty (no string is built). This is the projection the combine strategies
+// use — like terms are found by comparing structures, not by concatenating text,
+// so the core never manipulates strings on this path (2026-12-10 direction).
+// `term_key`/`skey` stay in the API for consumers that want a printable key; they
+// are no longer what the engine decides on.
+[[nodiscard]] auto split_structure(const Expr& t) -> TermSplit;
+
 }  // namespace simplify
 }  // namespace detail
 } // namespace algebra

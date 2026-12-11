@@ -4,6 +4,7 @@
 // parameter defaults (the declaration owns them) were dropped.
 #include <algebra/canonicalize/canonicalize.hpp>
 #include <algebra/core/sort.hpp>
+#include <algebra/matching/matching.hpp>   // structurally_equal
 
 #include <memory>
 #include <utility>
@@ -91,7 +92,9 @@ auto canonicalize(UExpr node) -> UExpr {
             auto r = canonicalize(std::move(node->rhs));
             // a - a → 0 — universal where defined; restricted to division-free
             // a so no exclusion is erased ((1/x)-(1/x) stays intact, DOM-02).
-            if (detail::canonicalize::sort_key(*l) == detail::canonicalize::sort_key(*r) && !detail::canonicalize::has_division(*l))
+            // Structural comparison, not a textual key: the two operands are equal
+            // trees or they are not, and no encoding can be wrong about it (D1).
+            if (structurally_equal(*l, *r) && !detail::canonicalize::has_division(*l))
                 return E::number(NV{std::int64_t{0}});
             // 0 - x → -x (same domain on both sides).
             if (l->op == E::Op::Number && l->num() == NV{std::int64_t{0}}) {

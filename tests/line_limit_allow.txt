@@ -1,7 +1,6 @@
 # Regra: um caminho repo-relative por linha. Entrades stale (<=200 linhas) falham o gate.
 include/algebra/equality/equality_types.hpp
 include/algebra/expr/expr.hpp
-include/algebra/integration/integration_detail.hpp
 include/algebra/numeric/int128.hpp
 include/algebra/numeric/num_value.hpp
 include/algebra/parser/parser.hpp

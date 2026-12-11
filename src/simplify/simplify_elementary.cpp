@@ -23,6 +23,36 @@
 #include <vector>
 
 namespace algebra::detail::simplify {
+namespace {
+
+// Canonicalise-with-cache for the O(n²) pair scan: repeated pairs (and repeated
+// guard iterations) ask about the same argument subtree again, and `skey` is an
+// injective structural key, so a hit means the trees are identical. It was two
+// mutually-capturing lambdas (`canon_of` + `args_equal` over `[&]`); as a type with
+// a member each, the dependency is the object instead of an invisible capture.
+struct CanonCache {
+    // Original node -> its canonical form. Lookup is structural (pointer identity
+    // first, then a tree comparison): the cache used to key on `skey`, i.e. it spent
+    // a string build per lookup to answer a question that is a tree comparison. The
+    // set is small — one entry per distinct argument subtree in the expression.
+    std::vector<std::pair<const Expr*, UExpr>> entries;
+
+    [[nodiscard]] auto of(const Expr* e) -> const UExpr& {
+        for (const auto& [orig, canon] : entries)
+            if (orig == e || structurally_equal(*orig, *e))
+                return canon;
+        entries.emplace_back(e, algebra::canonicalize(e->clone()));
+        return entries.back().second;
+    }
+
+    [[nodiscard]] auto args_equal(const Expr* a, const Expr* b) -> bool {
+        if (a == b) return true;   // shared node: no canonicalisation needed
+        return structurally_equal(*of(a), *of(b));
+    }
+};
+
+}  // namespace
+
 
 std::optional<UExpr> fold_elementary(const Expr& node,
                                      const Expr& arg) {
@@ -47,11 +77,6 @@ std::optional<UExpr> fold_elementary(const Expr& node,
         break;
     }
 
-    auto apply1 = [](std::string_view fn, UExpr a) {
-        std::vector<UExpr> v;
-        v.push_back(std::move(a));
-        return E::apply(fn, std::move(v));
-    };
 
     // abs / sign / floor / ceil on exact numbers. These four are NOT in the
     // function registry (no Kind row): structural predicates, not CAS functions.
@@ -75,9 +100,9 @@ std::optional<UExpr> fold_elementary(const Expr& node,
     // abs rules (SF-11): abs(-u) → abs(u), abs(abs(u)) → abs(u).
     if (name == "abs") {
         if (arg.op == E::Op::Neg)
-            return apply1("abs", arg.lhs->clone());
+            return E::app1("abs", arg.lhs->clone());
         if (arg.op == E::Op::Apply && arg.name() == "abs" && arg.args().size() == 1)
-            return apply1("abs", arg.args()[0]->clone());
+            return E::app1("abs", arg.args()[0]->clone());
     }
     return std::nullopt;
 }
@@ -101,13 +126,7 @@ UExpr pythagorean_fold(UExpr node) {
     // Canonicalize-with-cache: repeated pairs across the O(n²) scan (and across
     // guard iterations) ask about the same argument subtree again; skey is an
     // injective structural key, so a hit means the trees are identical.
-    std::map<std::string, UExpr> canon_cache;
-    auto canon_of = [&](const E* e) -> const UExpr& {
-        auto key = skey(*e);
-        auto it = canon_cache.find(key);
-        if (it != canon_cache.end()) return it->second;
-        return canon_cache.emplace(std::move(key), algebra::canonicalize(e->clone())).first->second;
-    };
+    CanonCache canon;
     // Per-term classification computed once per pass: the pair scan below then
     // compares precomputed tags instead of re-deriving name()/arity four times
     // per (i,j) pair.
@@ -120,12 +139,6 @@ UExpr pythagorean_fold(UExpr node) {
         std::vector<Term> terms;
         flatten_add(node->clone(), terms);
 
-        auto args_equal = [&](const E* a, const E* b) -> bool {
-            if (a == b) return true;   // shared node: no canonicalisation needed
-            const UExpr& ca = canon_of(a);
-            const UExpr& cb = canon_of(b);
-            return structurally_equal(*ca, *cb);
-        };
         std::vector<Classified> cls(terms.size());
         for (std::size_t i = 0; i < terms.size(); ++i)
             cls[i] = Classified{signed_pow_fn(*terms[i].expr, fl::Kind::Sin),
@@ -138,22 +151,22 @@ UExpr pythagorean_fold(UExpr node) {
             for (std::size_t j = i + 1; j < terms.size(); ++j) {
                 const auto& si = cls[i].sin;
                 const auto& cj = cls[j].cos;
-                if (si && cj && si->sign == cj->sign && args_equal(si->u, cj->u)) {
+                if (si && cj && si->sign == cj->sign && canon.args_equal(si->u, cj->u)) {
                     isin = i; icos = j; sgn = si->sign; break;
                 }
                 const auto& ci = cls[i].cos;
                 const auto& sj = cls[j].sin;
-                if (ci && sj && ci->sign == sj->sign && args_equal(ci->u, sj->u)) {
+                if (ci && sj && ci->sign == sj->sign && canon.args_equal(ci->u, sj->u)) {
                     isin = j; icos = i; sgn = ci->sign; break;
                 }
                 const auto& ch_i = cls[i].cosh;
                 const auto& sh_j = cls[j].sinh;
-                if (ch_i && sh_j && ch_i->sign == -sh_j->sign && args_equal(ch_i->u, sh_j->u)) {
+                if (ch_i && sh_j && ch_i->sign == -sh_j->sign && canon.args_equal(ch_i->u, sh_j->u)) {
                     isin = i; icos = j; sgn = ch_i->sign; break;
                 }
                 const auto& sh_i = cls[i].sinh;
                 const auto& ch_j = cls[j].cosh;
-                if (sh_i && ch_j && ch_j->sign == -sh_i->sign && args_equal(sh_i->u, ch_j->u)) {
+                if (sh_i && ch_j && ch_j->sign == -sh_i->sign && canon.args_equal(sh_i->u, ch_j->u)) {
                     isin = j; icos = i; sgn = ch_j->sign; break;
                 }
             }

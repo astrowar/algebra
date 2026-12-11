@@ -7,6 +7,7 @@
 #include <algebra/polynomial/polynomial_ops.hpp>
 #include <algebra/core/limits.hpp>
 #include <algebra/numeric/int128.hpp>
+#include <algebra/numeric/int128_euclidean.hpp>
 #include <algorithm>
 #include <limits>
 #include <optional>
@@ -63,16 +64,15 @@ auto trim_tail(IntPoly& p) -> void {
 // Nonnegative Euclid gcd. INT64_MIN-safe: absolute values live in Int128
 // (negating INT64_MIN is fine there), so the walk never relies on undefined
 // behaviour even at the full-range bounds.
+// The Euclid loop itself is no longer here: it lives once in
+// <algebra/core/euclidean.hpp> and this module supplies the coefficient type
+// (Int128) whose primitives carry the checkedness. Narrowing at the end is safe by
+// construction — a gcd divides both operands, so it cannot exceed them in magnitude.
 auto igcd(std::int64_t a, std::int64_t b) -> std::int64_t {
-    const Int128 ax = a < 0 ? -static_cast<Int128>(a) : static_cast<Int128>(a);
-    const Int128 by = b < 0 ? -static_cast<Int128>(b) : static_cast<Int128>(b);
-    Int128 x = ax, y = by;
-    while (y != Int128{0}) {
-        const Int128 r = x % y;
-        x = y;
-        y = r;
-    }
-    return static_cast<std::int64_t>(x);   // |x| <= INT64_MAX by construction
+    auto g = algebra::euclidean_gcd(static_cast<Int128>(a), static_cast<Int128>(b));
+    // eu_abs/eu_mod refuse nothing for Int128, so nullopt means a programming error;
+    // returning 0 keeps the caller's "found nothing common" path instead of guessing.
+    return g ? static_cast<std::int64_t>(*g) : 0;
 }
 
 auto content_of(const IntPoly& p) -> std::int64_t {

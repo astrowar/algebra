@@ -19,6 +19,26 @@ namespace {
 [[nodiscard]] auto is_kind(const Expr& n, fl::Kind k) -> bool {
     return n.op == Expr::Op::Apply && fl::kind_of(n.name()) == k;
 }
+
+// Does this node carry an i-power (i^k with integer k)? Kept out of the walker:
+// it was a lambda declared inside one switch arm, which hid a module-level
+// predicate at indentation level 12 and re-created its closure type per pass.
+[[nodiscard]] auto has_i_power(const Expr& n) -> bool {
+    return n.op == Expr::Op::Pow && n.lhs
+        && n.lhs->op == Expr::Op::Variable && n.lhs->name() == "i"
+        && n.rhs && n.rhs->op == Expr::Op::Number;
+}
+
+// Domain-preserving reciprocal fold for a product: x·(1/x) → 1 only where the
+// reciprocal is defined, so folding never enlarges the domain (same policy as the
+// x/x → 1 above). Stateless by construction — it reads only its two arguments.
+[[nodiscard]] auto reciprocal_pair(const Expr& a, const Expr& b) -> std::optional<UExpr> {
+    if (b.op == Expr::Op::Div && b.lhs && b.rhs && structurally_equal(*b.rhs, a))
+        return std::optional<UExpr>(b.lhs->clone());
+    if (a.op == Expr::Op::Div && a.lhs && a.rhs && structurally_equal(*a.rhs, b))
+        return std::optional<UExpr>(a.lhs->clone());
+    return std::nullopt;
+}
 } // namespace
 
 
@@ -136,20 +156,12 @@ auto simplify(UExpr e) -> UExpr {
                 if (node->lhs->is_neg_one()) return E::neg(std::move(node->rhs));
                 if (node->rhs->is_neg_one()) return E::neg(std::move(node->lhs));
                 {
-                // Reciprocal cancellation: u · (v / u) → v  (and its mirror).
-                // Domain-preserving: the product is only defined where the
-                // reciprocal is, so folding never enlarges a domain — the same
-                // policy as the existing x/x → 1. (0·(1/x) is already left intact
-                // above, so this cannot resurrect a 0 that was hidden.)
-                auto recip = [&](const Expr& a, const Expr& b) -> std::optional<UExpr> {
-                    if (b.op == E::Op::Div && b.lhs && b.rhs && structurally_equal(*b.rhs, a))
-                        return std::optional<UExpr>(b.lhs->clone());
-                    if (a.op == E::Op::Div && a.lhs && a.rhs && structurally_equal(*a.rhs, b))
-                        return std::optional<UExpr>(a.lhs->clone());
-                    return std::nullopt;
-                };
-                if (auto r = recip(*node->lhs, *node->rhs)) return self(self, std::move(*r), root);
-                if (auto r = recip(*node->rhs, *node->lhs)) return self(self, std::move(*r), root);
+                // Reciprocal cancellation: u · (v / u) → v  (and its mirror);
+                // the domain argument lives with reciprocal_pair above.
+                if (auto r = reciprocal_pair(*node->lhs, *node->rhs))
+                    return self(self, std::move(*r), root);
+                if (auto r = reciprocal_pair(*node->rhs, *node->lhs))
+                    return self(self, std::move(*r), root);
                 }
                 break;
             case E::Op::Div:
@@ -258,7 +270,7 @@ auto simplify(UExpr e) -> UExpr {
         // ── a / a → 1 (structural match; numeric/numeric folded above) ─────
         if (node->op == E::Op::Div
             && !(node->lhs->op == E::Op::Number && node->rhs->op == E::Op::Number)
-            && detail::simplify::skey(*node->lhs) == detail::simplify::skey(*node->rhs)
+            && structurally_equal(*node->lhs, *node->rhs)
             && !detail::canonicalize::has_division(*node->lhs))
             return E::number(NV{std::int64_t{1}});
 
@@ -298,11 +310,6 @@ auto simplify(UExpr e) -> UExpr {
                 // A combined i-power folds like a number (i·i → i² → −1).
                 // Re-enter only when the combined node actually carries one,
                 // so no other combine result changes behaviour.
-                auto has_i_power = [](const Expr& n) {
-                    return n.op == E::Op::Pow && n.lhs
-                        && n.lhs->op == E::Op::Variable && n.lhs->name() == "i"
-                        && n.rhs && n.rhs->op == E::Op::Number;
-                };
                 const auto& cn = *combined;   // the combined UExpr
                 if (has_i_power(*cn)
                     || (cn->lhs && has_i_power(*cn->lhs))

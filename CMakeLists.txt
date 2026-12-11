@@ -101,6 +101,11 @@ option(ALGEBRA_EMBEDDED "Size-optimized library build for bare targets (ESP32)" 
 # MinGW -flto = 4.3% SLOWER (and that is a 4/4-pair sweep, not noise). Hence
 # the toolchain-dependent result keeps the default OFF -- enabling it is a
 # deliberate MSVC-side choice: -DALGEBRA_LTO=ON.
+# Coverage instrumentation for the module-isolation gate (see tools/coverage_gate.py).
+# Off by default: --coverage changes every object, so it belongs in its own build tree
+# (the presets keep configurations separate for exactly this reason).
+option(ALGEBRA_COVERAGE "Instrument the library and its tests with gcov for the dead-code gate" OFF)
+
 option(ALGEBRA_LTO "Whole-program optimization (/GL+/LTCG on MSVC, -flto on GNU/Clang; measured +4.3% on MSVC, -4.3% on MinGW)" OFF)
 if (ALGEBRA_LTO AND NOT ALGEBRA_EMBEDDED)
     set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
@@ -293,6 +298,7 @@ add_library(algebra STATIC
     src/simplify/simplify_combine_2.cpp
     src/simplify/simplify_context.cpp
     src/simplify/simplify_elementary.cpp
+    src/simplify/simplify_key.cpp
     src/rules/rules_trig.cpp
     src/rules/rules_hyper.cpp
     src/rules/rules_explog.cpp
@@ -333,7 +339,15 @@ target_include_directories(algebra PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(algebra PRIVATE ${ALGEBRA_WARNINGS})
 if (ALGEBRA_EMBEDDED)
     target_compile_options(algebra PRIVATE
-        -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti)
+        -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti
+        # Unwind tables are dead weight in this configuration and `size` counts them
+        # with .text: measured 2026-12-10 on the core build, 1 184 876 B ->
+        # 1 082 704 B (-8.6%) from this flag alone (-fmerge-constants and
+        # -fno-tree-vectorize measured ZERO change and were left out). The library is
+        # compiled -fno-exceptions here, so nothing it runs can throw through its own
+        # frames; a consumer's unwinding never needs our table. Host builds keep it —
+        # they are built with exceptions on and the tests catch.
+        -fno-asynchronous-unwind-tables)
     # Bounded-RAM contract: the pool must NOT spill to malloc here (see
     # src/memory/pool_alloc.cpp); overflow stays a hard failure.
     target_compile_definitions(algebra PRIVATE ALGEBRA_POOL_STRICT=1)
@@ -385,6 +399,18 @@ if (ALGEBRA_POOL_ALLOC)
     endif()
 endif()
 
+# MinGW + embedded: the C++ runtime has to be static here too, for a different
+# reason than the pool above. `-fno-exceptions` turns `std::string(basic_string&&)`
+# into an EXTERNAL reference that the DLL import set does not satisfy, so every test
+# binary failed to link against libalgebra.a. Reproduced with six lines of std::vector
+# <std::string> (2026-12-10, GCC 16.2/MinGW): the same source links with exceptions
+# on and fails with them off — nothing in this tree is involved. Static linking keeps
+# one runtime per binary and removes the whole class. Guarded by MINGW so a real
+# bare-metal toolchain (xtensa/riscv, where these flags do not exist) is untouched.
+if (ALGEBRA_EMBEDDED AND MINGW)
+    target_link_options(algebra PUBLIC -static-libstdc++ -static-libgcc)
+endif()
+
 add_executable(algebra_demo src/main.cpp)
 target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
@@ -427,8 +453,108 @@ target_link_libraries(algebra_ram_probe PRIVATE algebra)
 
 enable_testing()
 
+# ── Section-level ctest entries ────────────────────────────────────────────────
+#ctest used to register three blobs : the expression binary, the same binary again
+#under ALGEBRA_STRESS=1, and the equality binary. A blob is a poor unit of evidence:
+#one failing row costs a full re-run of 2018 checks, `-R` cannot name a concern,
+#and `ctest -j` has nothing to schedule. Each section is now its own entry:
+#`<suite>.<tier>.<id>` (the tier is in the name because test presets can filter on
+#names but not on labels).
+#
+#The id list is NOT maintained here : it is parsed from the drivers' SEC(...) table
+#(the single source of truth the executable compiles), filtered to the ids whose
+#section body lands in this target — the same filter REMOVE_ITEM applies to the
+#sources — and cross-checked at run time by `<suite>.sections_listed` (see
+#tools/check_section_registration.cmake). A registration that stops existing fails
+#instead of silently shrinking the gate.
+#
+#   set(ALGEBRA_TEST_TIMEOUT_QUICK  <seconds>)  per-section wall-clock ceiling
+#   set(ALGEBRA_TEST_TIMEOUT_STRESS <seconds>)  ditto for the heavy tier
+function(algebra_register_sections suite target driver)
+    cmake_parse_arguments(SECT "" "" "SOURCES" ${ARGN})
+
+    # The section bodies actually compiled into this target.
+    set(_defined "")
+    foreach(_src IN LISTS SECT_SOURCES)
+        # `-> void {` : a definition, NOT the driver's forward declaration
+        # (`auto run_x() -> void;`) — the driver is in this list too.
+        file(STRINGS ${_src} _defs REGEX "^auto run_[A-Za-z0-9_]+\\(\\) -> void \\{")
+        foreach(_def IN LISTS _defs)
+            string(REGEX REPLACE "^auto (run_[A-Za-z0-9_]+)\\(.*" "\\1" _fn "${_def}")
+            list(APPEND _defined "${_fn}")
+        endforeach()
+    endforeach()
+
+    file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/${driver} _regs REGEX "^ *SEC\\(")
+    if(NOT _regs)
+        message(FATAL_ERROR "no SEC(...) registrations found in ${driver} — the section gate lost its source")
+    endif()
+    set(_ids "")
+    foreach(_line IN LISTS _regs)
+        if(NOT _line MATCHES "^ *SEC\\(([A-Za-z0-9_]+), *(quick|stress)\\)")
+            message(FATAL_ERROR "unparsable section registration in ${driver}: ${_line}")
+        endif()
+        set(_fn "${CMAKE_MATCH_1}")
+        set(_tier "${CMAKE_MATCH_2}")
+        if(NOT _fn IN_LIST _defined)
+            # Guarded out of this configuration (ALGEBRA_NO_INTEGRATION and friends).
+            continue()
+        endif()
+        string(REGEX REPLACE "^run_" "" _id "${_fn}")
+        list(APPEND _ids "${_id}")
+        # The tier is in the NAME, not only in the label: CMakePresets test presets
+        # can filter on test names but cannot select labels, so `--preset quick`
+        # needs a pattern to exclude (`\.stress\.`) and none other exists.
+        add_test(NAME ${suite}.${_tier}.${_id} COMMAND ${target} ${_id})
+        if(_tier STREQUAL "stress")
+            set_tests_properties(${suite}.${_tier}.${_id} PROPERTIES
+                LABELS "${suite};stress"
+                ENVIRONMENT "ALGEBRA_STRESS=1"
+                TIMEOUT ${ALGEBRA_TEST_TIMEOUT_STRESS})
+        else()
+            set_tests_properties(${suite}.${_tier}.${_id} PROPERTIES
+                LABELS "${suite};quick"
+                TIMEOUT ${ALGEBRA_TEST_TIMEOUT_QUICK})
+        endif()
+    endforeach()
+
+    # Cross-check : what ctest registered vs what the binary itself reports.
+    string(REPLACE ";" "\n" _id_text "${_ids}")   # one id per line, like --list
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/sections/${suite}_registered.txt "${_id_text}\n")
+    add_test(NAME ${suite}.sections_listed
+             COMMAND ${CMAKE_COMMAND}
+                     -DBINARY=$<TARGET_FILE:${target}>
+                     -DREGISTERED=${CMAKE_CURRENT_BINARY_DIR}/sections/${suite}_registered.txt
+                     -DSUITE=${suite}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_section_registration.cmake)
+    set_tests_properties(${suite}.sections_listed PROPERTIES LABELS "${suite};gate")
+endfunction()
+
+if(NOT DEFINED ALGEBRA_TEST_TIMEOUT_QUICK)
+    set(ALGEBRA_TEST_TIMEOUT_QUICK 600)
+endif()
+if(NOT DEFINED ALGEBRA_TEST_TIMEOUT_STRESS)
+    set(ALGEBRA_TEST_TIMEOUT_STRESS 1800)
+endif()
+
+#Toolchain-free gates : they inspect the tree, not the build, so they are registered
+#in every configuration (including ALGEBRA_WITH_REPORT=OFF, where no suite runs).
+find_program(ALGEBRA_SH_EXECUTABLE NAMES sh bash)
+if(ALGEBRA_SH_EXECUTABLE)
+    foreach(_gate ownership line_limits)
+        add_test(NAME hygiene.${_gate}
+                 COMMAND ${ALGEBRA_SH_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_${_gate}.sh)
+        set_tests_properties(hygiene.${_gate} PROPERTIES
+            LABELS "hygiene;gate"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            TIMEOUT 300)
+    endforeach()
+else()
+    message(STATUS "no sh/bash on PATH: hygiene.* gates not registered")
+endif()
+
 #Expression engine tests : one file per section, expression_tests.cpp is the
-#driver(main).Shared harness : framework.hpp + expression_framework.hpp.
+#driver(the section table + main).Shared harness : framework.hpp + test_sections.hpp.
 set(ALGEBRA_TEST_SRCS
     tests/expression_tests.cpp
     tests/expression_evaluate_tests.cpp
@@ -472,6 +598,9 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_match_pm_tests.cpp
     tests/expression_match_guard_tests.cpp
     tests/expression_print_depth_tests.cpp
+    tests/expression_keys_tests.cpp
+    tests/expression_sqrt_extract_tests.cpp
+    tests/expression_gcd_concept_tests.cpp
     tests/integration_tests.cpp
     tests/integration_100_tests.cpp
     tests/integration_table_coverage_tests.cpp
@@ -509,14 +638,8 @@ if(NOT ALGEBRA_WITH_REPORT)
     # report layer compiled out those assertions have nothing to check, so this
     # configuration is a CONSUMER build, not a test build — same rule as
     # ALGEBRA_WITH_INTEGRATION. Enable it to run ctest.
-    message(STATUS "ALGEBRA_WITH_REPORT=OFF: ctest not registered (suite needs report text)")
+    message(STATUS "ALGEBRA_WITH_REPORT=OFF: suite not registered (needs report text)")
 else()
-add_test(NAME algebra_tests COMMAND algebra_tests)
-# Heavy tier runs separately: the quick suite stays fast, and the stress rows are
-# still exercised (by CI, by anyone who asks for them) rather than being dropped.
-add_test(NAME algebra_tests_stress COMMAND algebra_tests)
-set_tests_properties(algebra_tests_stress PROPERTIES
-    ENVIRONMENT "ALGEBRA_STRESS=1")
 
 # ── Public - surface compile gates ─────────────────────────────────────────────
 #Three separate defects(ISSUES.md 2026 - 10 - 22 R1, R7, R15) were only reachable when
@@ -581,7 +704,7 @@ target_compile_definitions(algebra_api_gate PRIVATE ALGEBRA_ACCEPT_OBSOLETE_INTE
 # Equality engine tests: one file per tier / policy section,
 # equality_tests.cpp is the driver (main). Shared harness: framework.hpp +
 # equality_framework.hpp.
-add_executable(algebra_equality_tests
+set(ALGEBRA_EQUALITY_TEST_SRCS
     tests/equality_tests.cpp
     tests/equality_structural_tests.cpp
     tests/equality_canonical_tests.cpp
@@ -602,11 +725,60 @@ add_executable(algebra_equality_tests
     tests/equality_adversarial_ns_tests.cpp
     tests/equality_adversarial_mt_tests.cpp
     tests/equality_adversarial_rm_tests.cpp)
+# ── Module isolation: one archive, one suite ─────────────────────────────────
+# `algebra_numeric` holds ONLY src/numeric/*.cpp and the numeric suite links against
+# it and nothing else. The module is a leaf on the dependency graph (measured with
+# tools/module_split.py: `nm -u libalgebra_numeric.a | grep _ZN7algebra` is empty), and
+# this target is what turns that measurement into a build failure if it ever stops being
+# true — a line that reaches for another module's symbol will not resolve.
+#
+# It gets -Isrc on purpose: the repo-wide rule keeps out-of-tree consumers away from
+# other modules' internals, but a module's OWN test sits inside that boundary, and the
+# two policy helpers it pins (rational_gcd, format_real) are private by design.
+if (ALGEBRA_COVERAGE)
+    set(ALGEBRA_COVERAGE_FLAGS --coverage -g -O0)
+endif()
+
+add_library(algebra_numeric STATIC src/numeric/numeric_detail.cpp)
+if (ALGEBRA_COVERAGE)
+    target_compile_options(algebra_numeric PRIVATE ${ALGEBRA_COVERAGE_FLAGS})
+    target_link_options(algebra_numeric PUBLIC ${ALGEBRA_COVERAGE_FLAGS})
+endif()
+target_include_directories(algebra_numeric PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(algebra_numeric PRIVATE ${ALGEBRA_WARNINGS})
+if (ALGEBRA_EMBEDDED)
+    target_compile_options(algebra_numeric PRIVATE
+        -Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti
+        -fno-asynchronous-unwind-tables)
+endif()
+
+add_executable(algebra_numeric_tests tests/module_numeric_tests.cpp)
+target_include_directories(algebra_numeric_tests PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src tests)
+target_compile_options(algebra_numeric_tests PRIVATE ${ALGEBRA_WARNINGS})
+# Only the module archive: no algebra, no parser, no simplify.
+target_link_libraries(algebra_numeric_tests PRIVATE algebra_numeric)
+if (ALGEBRA_COVERAGE)
+    target_compile_options(algebra_numeric_tests PRIVATE ${ALGEBRA_COVERAGE_FLAGS})
+endif()
+
+add_executable(algebra_equality_tests ${ALGEBRA_EQUALITY_TEST_SRCS})
 target_include_directories(algebra_equality_tests PRIVATE include)
 target_compile_options(algebra_equality_tests PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_equality_tests PRIVATE algebra)
-add_test(NAME algebra_equality_tests COMMAND algebra_equality_tests)
+
+    # One ctest entry per registered section (ids come from the drivers' tables).
+    algebra_register_sections(expression algebra_tests tests/expression_tests.cpp
+                              SOURCES ${ALGEBRA_TEST_SRCS})
+    algebra_register_sections(equality algebra_equality_tests tests/equality_tests.cpp
+                              SOURCES ${ALGEBRA_EQUALITY_TEST_SRCS})
+
 endif()
+
+# The isolated module suite is registered OUTSIDE the report gate: it links no report
+# text, so it stays meaningful exactly when the big suites are switched off.
+add_test(NAME numeric.module COMMAND algebra_numeric_tests)
+set_tests_properties(numeric.module PROPERTIES LABELS "module;numeric" TIMEOUT 120)
+
 
 # ── Formatting ─────────────────────────────────────────────────────────────────────
 # .clang-format pins the conventions the tree already follows. The tree is not

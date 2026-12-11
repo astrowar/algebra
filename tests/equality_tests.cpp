@@ -1,12 +1,10 @@
 // Equality engine tests — driver.
 //
-// Runs every section in tests/equality_<topic>_tests.cpp (one file per
-// tier / policy concern); the shared harness lives in framework.hpp and
-// equality_framework.hpp.
-#include "framework.hpp"
-
-#include <iostream>
-#include <string>
+// Holds the section table: one row per tier / policy concern in
+// tests/equality_<topic>_tests.cpp. The shared harness lives in
+// framework.hpp + equality_framework.hpp; test_sections.hpp adds the
+// registry/selection layer that ctest drives (`--list`, id filter).
+#include "test_sections.hpp"
 
 namespace eq_tests {
 auto run_structural() -> void;
@@ -35,38 +33,44 @@ auto run_adversarial_mt() -> void;
 auto run_adversarial_rm() -> void;
 }  // namespace eq_tests
 
-int main() {
-    // See expression_tests.cpp: unitbuf keeps section-timing tools honest.
-    std::cout.setf(std::ios::unitbuf);
-    using namespace eq_tests;
+// ── The section table ────────────────────────────────────────────────────────
+// One row per concern, in run order; see tests/test_sections.hpp for why this is
+// also the list ctest registers (CMake parses these SEC(...) lines).
+#define SEC(symbol, tier)     { ::test::section_id(#symbol), &eq_tests::symbol, ::test::tier_##tier },
 
-    std::cout << "Equality engine — Phase 1+2+3+4+5+6A+6B+6C+6D+6E "
-                 "+ adversarial suite\n\n";
+static const ::test::Section kSections[] = {
+    SEC(run_structural, quick)
+    SEC(run_canonical, quick)
+    SEC(run_polynomial, quick)
+    SEC(run_tier_boundary, quick)
+    SEC(run_domain, quick)
+    SEC(run_domain_contract, quick)
+    SEC(run_rational, quick)
+    SEC(run_policy_rp, quick)
+    SEC(run_context_consistency, quick)
+    SEC(run_other_numeric, quick)
+    SEC(run_equals_wrapper, quick)
+    SEC(run_budget, quick)
+    SEC(run_explain, quick)
+    SEC(run_trace, quick)
+    SEC(run_certificate, quick)
+    SEC(run_robustness, quick)
+    SEC(run_adversarial_ps, quick)
+    SEC(run_adversarial_ct, quick)
+    SEC(run_adversarial_cw, quick)
+    SEC(run_adversarial_cp, quick)
+    SEC(run_adversarial_bg, quick)
+    SEC(run_adversarial_ns, quick)
+    SEC(run_adversarial_mt, quick)
+    SEC(run_adversarial_rm, quick)
+};
 
-    run_structural();
-    run_canonical();
-    run_polynomial();
-    run_tier_boundary();
-    run_domain();
-    run_domain_contract();
-    run_rational();
-    run_policy_rp();
-    run_context_consistency();
-    run_other_numeric();
-    run_equals_wrapper();
-    run_budget();
-    run_explain();
-    run_trace();
-    run_certificate();
-    run_robustness();
-    run_adversarial_ps();
-    run_adversarial_ct();
-    run_adversarial_cw();
-    run_adversarial_cp();
-    run_adversarial_bg();
-    run_adversarial_ns();
-    run_adversarial_mt();
-    run_adversarial_rm();
+#undef SEC
 
-    return test::suite_summary("equality suite");
+int main(int argc, char** argv) {
+    // The phase banner names what the binary covers; it belongs with the run, not
+    // with a single selected section, so it is passed in rather than printed here.
+    return ::test::run_suite("equality suite", kSections, argc, argv,
+                             "Equality engine — Phase 1+2+3+4+5+6A+6B+6C+6D+6E "
+                             "+ adversarial suite");
 }

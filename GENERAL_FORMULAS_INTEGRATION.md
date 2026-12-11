@@ -247,17 +247,19 @@ Heavy rows are no longer paid for on every run:
 
 | modo | comando | suíte | matriz §2.02 |
 | --- | --- | --- | --- |
-| rápido (padrão) | `ctest` → `algebra_tests` | ~7.5 s | 142 resolvidos, 46 recusados, **213 pesados adiados** |
-| com stress | `ALGEBRA_STRESS=1` (ctest target `algebra_tests_stress`) | ~10 s | 313 resolvidos, 88 recusados |
+| rápido (padrão) | `ALGEBRA_STRESS` ausente | 142 resolvidos, 46 recusados, **213 pesados adiados** |
+| com stress | `ALGEBRA_STRESS=1` | 313 resolvidos, 88 recusados |
 
 - `test::level_enabled(level)` (`tests/framework.hpp`) decide: os níveis `stress`
   e `combined` só rodam sob `ALGEBRA_STRESS=1`; fora disso a linha passa por
   `defer()` — visível e contada, nunca some em silêncio.
-- Mesma porta vale para as suítes de stress existentes
-  (`run_match_stress_50`, `run_integration_adversarial_80`), agora chamadas
-  condicionalmente em `tests/expression_tests.cpp`.
-- Um teste ctest separado (`algebra_tests_stress`, com `ENVIRONMENT ALGEBRA_STRESS=1`)
-  garante que o nível pesado continua sendo exercitado por CI.
+- Mesma porta vale para as suítes de stress inteiras
+  (`run_match_stress_50`, `run_integration_adversarial_80`): elas são registradas
+  na tabela `SEC(...)` do driver com tier `stress`.
+- O nível pesado é uma entrada ctest própria, não uma segunda passada no binário:
+  `ctest -L stress` roda apenas essas entradas (nomes `<suíte>.stress.<id>`, com
+  `ENVIRONMENT ALGEBRA_STRESS=1`). Selecionar uma delas sem a variável **falha** em
+  vez de passar sem executar nada (`tests/test_sections.hpp`).
 
 ## 11. Perfil de CPU (como medir, e o que apareceu)
 

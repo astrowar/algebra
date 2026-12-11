@@ -112,8 +112,11 @@ modo de saída separado. Baixa prioridade (não linkam na lib).
 
 1. `cmake --build build-gcc` verde, **zero warnings** (`-Werror` disponível).
 2. Build `ALGEBRA_EMBEDDED=ON` verde (contrato exceptions/RTTI-free intacto).
-3. `ctest` 3/3 — nenhum teste novo, nenhum removido, IDs intactos.
-4. `sh tests/check_ownership.sh` verde + `check_line_limits.sh` com a allowlist menor.
+3. `ctest` verde, com **as mesmas entradas de antes**: nenhuma seção nova,
+   nenhuma removida, IDs intactos (`ctest -N` conta uma entrada por seção;
+   `<suíte>.sections_listed` confirma que a lista registrada é a que o binário tem).
+4. Os dois gates shell verdes — hoje rodam dentro do próprio `ctest`
+   (`hygiene.ownership`, `hygiene.line_limits`), com a allowlist menor.
 5. Diff é **movimento puro**: nenhuma linha de lógica alterada (revisão por banner/seção);
    renomeações só de nomes de TU/arquivo. Headers públicos idênticos em símbolos.
 6. Gate §6 do ownership (exceptions/RTTI) continua valendo nos TUs novos automaticamente.

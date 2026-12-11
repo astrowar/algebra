@@ -415,9 +415,10 @@ EMBEDDED (-Os real): −8.6 KB. No EXECUTIVO a diferença é ZERO para quem não
 as funções (gc-sections já as descarta) — a opção ajuda quem distribui a lib inteira
 ou desliga gc-sections; registrando isso para não superestimar o ganho.
 
-Nota de configuração: com `REPORT=OFF` o ctest NÃO é registrado (a suíte asserta
+Nota de configuração: com `REPORT=OFF` as suítes NÃO são registradas (a suíte asserta
 texto de relatório) — mesma regra de `ALGEBRA_WITH_INTEGRATION`, com mensagem de
-status explicitando.
+status explicitando. Os gates `hygiene.*` e `<suíte>.sections_listed` continuam
+registrados nessa configuração: eles não linkam a biblioteca.
 
 ### O que NÃO está aqui (é S3, decisão de API)
 
@@ -467,3 +468,183 @@ No executivo linkado (-O3 host), a atribuição por módulo do map fica: equalit
 simplify 222.3, elementary 205.4, polynomial 194.3, expr 87.8, manipulation 82.1, rules
 73.8 — biblioteca = 88.9% do .text linkado; externos 171.7 KB dos quais 50 KB é
 `cp-demangle.o` (vim com exceções ligadas; some no `-fno-exceptions` do alvo).
+
+## §T — Auditoria pedida: "por que `simplify` é grande?" (2026-12-10)
+
+Método novo (`tools/module_bytes.py`, mede artefato real): extrai o arquivo, lê as
+seções `.text$<simbolo>` de cada objeto do módulo com `objdump -h` e classifica cada
+função em **lógica própria** (símbolo único), **cópia de símbolo compartilhado**
+(o mesmo símbolo definido em outra TU), **closure/lambda** e **STL/runtime**. Só é
+completo no build EMBEDDED: sem `-ffunction-sections` o `-O3` junta a maior parte em
+uma `.text` única e a atribuição por função desaparece (medido: 23.5 KB em `.text`
+plana vs 1.3 KB em seções por função em `simplify.cpp.obj`).
+
+### Medição (EMBEDDED core, report ON, GCC 16.2/MinGW x86-64)
+
+| módulo | LOC | .text | B/linha | lógica própria | cópias | lambdas | STL |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **simplify** | 1 646 | 111 088 | **67** | 28 448 (26%) | 60 064 (54%) | 20 656 (19%) | 1 920 (2%) |
+| elementary | 2 186 | 123 328 | 56 | 46 688 (38%) | 55 632 (45%) | 20 064 (16%) | 944 |
+| manipulation | 2 295 | 123 376 | 54 | 57 408 (47%) | 56 720 (46%) | 7 824 (6%) | 1 424 |
+| equality | 1 047 | 68 160 | 65 | 26 144 (38%) | 39 136 (57%) | 2 128 (3%) | 656 |
+
+Por arquivo dentro de `src/simplify/`: `simplify.cpp` 21 232 B/375 LOC (57 B/linha),
+`simplify_combine_2` 14 096/133 (**106**), `simplify_term` 13 776/200 (69),
+`simplify_combine_1` 11 232/138 (81), `simplify_pi` 10 880/95 (**115**),
+`simplify_elementary` 10 064/175 (58), `simplify_fractions` 9 920/161 (62),
+`simplify_context` 8 016/160 (50), `simplify_low` 5 360/127 (42),
+`simplify_flatten` 4 016/61 (66), `simplify_checked` 2 496/21 (119).
+
+### Resposta honesta em três partes
+
+1. **Não é densidade, é largura.** 67 B/linha está no meio da faixa medida
+   (54–67 nos quatro maiores módulos) e muito abaixo da cauda densa da §"Estudo obj ×
+   linhas" (`equality_poly_tier` 116, `solve_solvers_1` 112, `elementary_tier` 100).
+   `src/simplify/` tem 11 TUs / 1 646 LOC porque cobre cinco famílias distintas:
+   o normalizador principal, a combinação de termos (`combine_1`/`combine_2`),
+   frações, π, e os wrappers `low`/`context`/`flatten`/`checked`.
+2. **54% dos bytes do objeto NÃO são lógica do simplify.** São cópias de símbolos
+   definidos em outras TUs também — operadores de `NumValue`/`Rational` e helpers de
+   posse de `Expr`. Eles existem inline dentro do corpo da classe
+   (`include/algebra/numeric/num_value.hpp` 259–319: `friend auto operator...`), então
+   cada TU emite uma cópia. **Custo é de arquivo, não de flash:** verificado no link
+   real (`algebra_demo.exe`) — `operator/(NumValue,NumValue)` aparece como **1**
+   definição `T` e várias referências `U`; idem `Expr::clone`. Ou seja: tirar essas
+   cópias encolhe o `.a` (~60 KB aqui, ~5% do core) e **não muda um byte do alvo**.
+3. **O que é custo real de flash neste módulo é callback type-erased.** 4 sítios de
+   `std::function` (`simplify_combine_1` ×2, `simplify_context`, `simplify_pi`); a
+   maior closure isolada é a de `match_pi_multiple` (2 672 B) e o módulo tem a maior
+   fatia de lambdas entre os quatro medidos (19%). Cada closure custa um invoker +
+   thunk **e** uma alocação por chamada — Bytes *e* churn de heap, num alvo lock-free.
+
+### Alavancas (com o que valem e o que NÃO valem)
+
+| alavanca | economia esperida | vale? |
+|---|---|---|
+| mover operadores `NumValue`/`Rational` para fora de linha (declaração no header, definição numa TU) | −~60 KB no `.a` deste módulo; **0 B no flash** | só se tamanho de arquivo/build importar; registrado como NÃO-AÇÃO para ESP32 |
+| trocar `std::function` por template/ponteiro de função onde a captura é trivial | unidades de KB reais + removal de alocação por chamada | **sim** — é o único item aqui que mexe em flash e em heap |
+| unificar as familias de walker (`simplify`, `simplify_low`, `flatten`, `context`, `fractions`) | desconhecido até medir | candidato estrutural (precedente: U6); exige medição antes de prometer número |
+| "encolher o simplify" em micro-otimização | nada de ordem de grandeza | NÃO — a densidade já é mediana |
+
+Nota de atribuição que engana: os arquivos `simplify_elementary_1..4.cpp` vivem em
+`src/elementary/` (namespace `detail::elementary::simplify`) e são cobrados em
+`elementary` (134.6 KB), não em `simplify`. Parte da impressão de que "simplify é
+grande" é nome, não código.
+
+### Feito nesta sessão: type erasure fora de `src/simplify/` (2026-12-10)
+
+Os três sítios de `std::function` do módulo viraram código direto — todos eram
+callbacks **auto-referenciais ou de implementação única**, exatamente o caso em que a
+erasure não compra nada:
+
+| arquivo | antes | depois | Δ |
+|---|---|---|---:|
+| `simplify_combine_1.cpp` | `collect_factors(..., const std::function<int64(int64,int64)>& add)` + wrapper lambda sobre `add_exp` | helper de arquivo `checked_exp_add(a, b, bool& overflow)`; o estado (`exp_overflow`) vai por referência | 11 232 → 11 008 B |
+| `simplify_pi.cpp` | lambda recursiva `ev` capturando `lin` | função de arquivo `eval_linear(t, std::optional<PiLin>&)` | 10 880 → 10 640 B |
+| `simplify_context.cpp` | lambda recursiva `walk` capturando `ctx` | função de arquivo `walk_condition(c, ctx)` | 8 016 → 8 048 B |
+| **módulo** | 111 088 B (lógica própria 28 448 · closures 20 656) | 110 656 B (lógica própria 32 000 · closures 16 672) | **−432 B** |
+
+Leitura honesta: o ganho de byte é **pequeno** (−432 B no módulo, −0,04% da lib core).
+O que mudou de verdade é a forma — ~4 KB de machinery de erasure (invoker + thunk)
+viraram 3,5 KB de código chamado diretamente, e a recursão passou a poder inlinear.
+A estimativa da tabela anterior ("unidades de KB reais") estava **otimista** e fica
+aqui corrigida; e a alegação de "alocação por chamada" não foi confirmada: chamadas
+simples cabem no small-buffer do `std::function` do libstdc++, então nenhum
+melhor-auxiliar mensurável aparece em heap.
+
+**Evidência de equivalência** (não só a suíte): sonda de 37 casos cobrindo os três
+caminhos — família π (`sin(2*pi)`, `pi/2*4`, `pi/(2*pi)`, `pi*pi`, …), combinação de
+produto com expoente checado (`x^2147483647*x`, `x^1000*x^1000`, `-(2*x)*x`, …) e
+contexto por hipótese (`sqrt(x^2)` com `x>=-1` → `abs(x)`, `log(x*y)` com `x>0 && y>0`,
+flip de sinal, fatos deslocados) — compilada contra o `.a` **antes** e **depois**:
+saída byte-idêntica. Suíte: 87/87 verde com `-Werror` (GCC 16.2).
+
+**Alavanca que a medição matou:** os callbacks de `Valuation` (`domain_witness.hpp`,
+`rational_witness.hpp`, `elementary_tier.hpp`, `equality_poly_tier.hpp`,
+`equality_detail.hpp`) carregam `const std::function<bool(const Valuation&)>&`. A
+hipótese era converter para template; medido na lib inteira, são **0 B em seções
+próprias** — o custo já está absorvido dentro dos chamadores. Registrado como
+NÃO-AÇÃO para não pagar o refactor à toa. O mesmo vale para os tipos públicos
+(`RewriteCondition`, `MatchGuard`): mudar assinatura é quebra de API, sem byte a
+ganhar no link.
+
+### Revisão externa recebida (2026-12-10): o que entrou, o que não, e por quê
+
+Uma revisão externa propôs ~13 itens sobre `simplify_term.cpp` e a biblioteca. Triagem com
+medição, item por item:
+
+| item da revisão | veredito | evidência |
+|---|---|---|
+| **#1 reescrever `skey()` com buffer único + append** | **ENTROU** (junto de D1) | um buffer na recursão; o corpo antigo montava um `std::string` por nó. Bytes: o encoder ficou em TU própria (`simplify_key.cpp`, 2 160 B) |
+| **#3 colisão de chaves (`f(ab,c)`/`f(a,bc)`)** | **ENTROU — e era pior do que descrito** | o exemplo citado não colide (os operadores binários emitem `op(...)`), mas as famílias `n5`/`5` e `fsinx`/`sin(x)` colidem e já produziam respostas erradas: `5/n5`→1, `sin(fsinx)-sin(sin(x))`→0. Ver `ISSUES.md` D1 |
+| **#5 guarda de overflow em `sqrt_extract`** | **ENTROU — defeito real** | `sqrt(7000000000000000000/3)` respondia `512*sqrt(9739898400461)/3` (~3× errado). Ver `ISSUES.md` D2 |
+| **#4 centralizar factory unária** | **já existia**: `Expr::app1` (`include/algebra/expr/expr.hpp:167`), usado em 49 sítios | o `apply1` local de `simplify_elementary.cpp` duplicava essa factory; removido |
+| **#6 `pull_square_factor` sem contagem de expoente** | NÃO (sem ganho medido) | as duas versões são corretas em 17 entradas testadas (`tools` fora do tree: comparação c²r==n). A proposta troca `%` por `/`; nenhuma das duas é mais curta em bytes e a diferença de runtime não foi medida |
+| **#2 hashing estrutural no lugar de strings** | backlog registrado, não feito | exige decidir colisões vs prova de identidade (a chave É a prova em 3 sítios); é mudança de arquitetura, não otimização. Registrar como P2 com dono |
+| **#8 `NumValue` inline "duplicando código"** | NÃO-AÇÃO (medido) | os operadores são `friend` inline no header → cópias COMDAT. No link real há **1** definição `T` e várias `U`: o excesso (438 KB no arquivo, 37%) é de **arquivo**, não de flash. Fora de linha = mesma flash, menos inlining cross-TU |
+| **#9 `noinline` seletivo** | NÃO-AÇÃO | mesmo argumento: a duplicação já colapsa no link; `noinline` só adiciona chamada |
+| **#7 flags de projeção em `split_term`** | backlog de **runtime**, não de tamanho | `term_coeff()` hoje faz a travessia inteira; gana é CPU, e o próprio revisor avisa para não usar template. Medir antes |
+| **#10 flags de tamanho** | **já implementado** | `ALGEBRA_EMBEDDED=ON` = `-Os -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti`; mede −65% no arquivo (3,76 MB → 1,28 MB) |
+| **#11 relatório por símbolo** | existe | `tools/module_bytes.py` (seções `.text$<símbolo>` via `objdump -h`) + `tools/dup_symbols.py` para cópias |
+| **#12 interning / regras-dados / builder global** | backlog de arquitetura | são meses, não uma otimização; o portão atual (gates + suíte) precisa estar verde antes |
+
+**Efeito medido desta rodada** (EMBEDDED core, GCC 16.2): módulo `simplify` 111 088 →
+111 728 B; biblioteca 1 183 636 → 1 184 876 B (**+0,1%**). Ou seja: esta rodada **não**
+reduziu tamanho — comprou dois consertos de correção (D1/D2) e removeu a indirection de
+type-erasure (buckets de closure: `combine_1` 960→0, `context` 1 440→0, `elementary`
+1 424→336 B, convertidos em lógica própria). Registro honesto para ninguém "reverter
+achando que era otimização": o ganho aqui foi de correção e de forma, não de bytes. As
+alavancas de tamanho continuam as estruturais já listadas (§ opções de módulo, gc-sections+LTO
+no consumer, e — se tamanho de *arquivo* importar — operadores NumValue fora de linha, que é
+neutro em flash).
+
+### Interface generica entre modulos: primeiro incremento (2026-12-10)
+
+Direcao do dono: as bordas dos modulos expoem **propriedade**, a especializacao fica dentro
+do modulo que donos o tipo. Primeiro passo feito — a familia gcd:
+
+| peca | papel |
+|---|---|
+| `include/algebra/core/euclidean.hpp` | conceito `ExactEuclidean` + `euclidean_gcd` / `euclidean_gcd_range`: UM algoritmo Euclides para todo corpo exato, com recusa (`std::optional`) parte da interface |
+| `include/algebra/numeric/int128_euclidean.hpp` | a especializacao `EuclideanOps<Int128>` — dentro do modulo que dona o tipo; `abs` nunca recusa (largura), `mod(x,0)` recusa em vez de trap |
+| `src/polynomial/gcd_int_kernel.cpp` | `igcd` deixa de ter seu proprio laco: chama o generico e estreita no fim (seguro por construcao — gcd divide ambos os operandos) |
+| `src/numeric/numeric_detail.cpp` | `rational_gcd` usa o mesmo laco sobre os produtos cruzados em 128 bits |
+
+Por que traits (`EuclideanOps<T>`) e não funções livres: chamadas não dependentes do parâmetro
+(`eu_zero()`) exigiriam lookup no ponto de definicao do template — exatamente o acoplamento que
+se quer remover. O compilador cobrou isso na primeira tentativa (`-Wtemplate-body`).
+
+**Medicao:** `.text` EMBEDDED core 1 082 208 → 1 082 192 B (**−16 B**). Tamanho não era o alvo
+(continuava valendo: templates em header emitem COMDAT que colapsam no link); o ganho é que a
+política de gcd/recusa agora tem UM sítio. Suíte **90/90** com `-Werror`, gates verdes.
+
+**Sequencia proposta** (cada uma com medicao + teste do defeito historico que ela fecha):
+2) `sqrt/square-free` unificado (`square_free_decomposition<T>`) — fecha D2 estruturalmente;
+3) `cancel/exact_div` (54 ocorrencias) atras do mesmo conceito;
+4) `content/primitive` genericos via `euclidean_gcd_range` (ja declarado, ainda nao usado).
+
+**Defeito achado no caminho, aberto:** D3 — `cancel_checked` responde `0` (e declara
+`gcd_complete`) para `(2^62·x+3)/(2^62·x+3)`; ver `ISSUES.md`. Teste deliberadamente nao pinado.
+
+### Isolamento verificado por build, nao por opiniao (2026-12-10)
+
+`algebra_numeric` (alvo STATIC com apenas `src/numeric/*.cpp`) + `algebra_numeric_tests`
+(`tests/module_numeric_tests.cpp`, serie NM) linkam contra UM arquivo e nada mais:
+
+```
+LINK_LIBRARIES = libalgebra_numeric.a -lkernel32 -luser32 ...   # so runtime do sistema
+```
+
+Evidencia de que a fronteira e cobrada pelo toolchain, nao por convencao: compilar um TU que
+chama `algebra::parse` contra `libalgebra_numeric.a` falha com
+`undefined reference to algebra::parse(...)` — ou seja, qualquer linha da suíte que alcance
+outro modulo derruba o build em vez de virar revisão.
+
+Suíte: 24 checagens (Int128 além de int64, normalização/ divisões exatas de `Rational`,
+promoção de kinds, veneno em vez de wrap, `EuclideanOps<Int128>`, e os dois helpers de política
+do módulo — `rational_gcd` na borda do int64). Entrada ctest `numeric.module`, label `module`,
+registrada FORA do portão de REPORT (o módulo não depende dele). Suíte geral 91/91 com `-Werror`.
+
+Próximo módulo a receber o mesmo tratamento: `funclib` (1 cpp, segunda folha mais barata) e
+`numeric` já pronto; a ordem segue o grafo de `tools/module_split.py` — as folhas primeiro, porque
+é nelas que o isolamento é grátis.

@@ -230,22 +230,45 @@ per-concern section files:
 
 | Binary | Contents |
 | --- | --- |
-| `algebra_tests` (expression) | the expression-engine sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10), rule contracts (MT / TR / RR — incl. `ReplaceRepeated`), symbolic integration (IN-01…IN-15, first stage), Integration Engine v2 (IE-01…IE-99 — hub tiers, grouped u-sub, recognisers), §2.02 general formulas (GF-01…GF-15c), product-pair decomposition (PP-01…PP-07), and the hyperbolic / inverse-trig family-parity matrix (HB/HR/HX/RG/IP/ID) |
+| `algebra_tests` (expression) | the expression-engine sections: evaluate, zero/one identities, constant folding, like terms, mul combining, expand, pattern matching, derivative (base + advanced + general power rule), factorial, sqrt, `Rational`, `Real`, equation solver, expression tree (ET), canonicalization (CA/CAN/PROP/DOM), integer systems (S-01…S-29, Phase 7), trig rewrite (TR-01…TR-10), rule contracts (MT / TR / RR — incl. `ReplaceRepeated`), symbolic integration (IN-01…IN-15, first stage), Integration Engine v2 (IE-01…IE-99 — hub tiers, grouped u-sub, recognisers), §2.02 general formulas (GF-01…GF-15c), product-pair decomposition (PP-01…PP-07), and the hyperbolic / inverse-trig family-parity matrix (HB/HR/HX/RG/IP/ID); plus the structural-key injectivity contract (KEY) and exact-number radical extraction with its overflow refusal (SX) |
+| `algebra_numeric_tests` (isolated) | links **only** `libalgebra_numeric.a`: the numeric module's own contract (Int128 width, Rational normalisation, kind promotion, poison-on-refusal, `EuclideanOps<Int128>`). It is the boundary test — a line that reaches for another module fails at link instead of at review |
 | `algebra_equality_tests` | 391 checks: the engine sections (EQ, CT, PL, RF, RP), the Phase 6A–6E evidence tiers (budgets, explanations, traces, certificates, verifier, robustness), and the adversarial acceptance suite (PS proof soundness, CT certificate tampering, CW witness soundness, CP context/policy binding, BG resource robustness, NS numerical soundness, MT mutation invariants, RM per-method regression matrix)  |
 
-`ctest` registers **three** entries: `algebra_tests`, `algebra_tests_stress` (same
-binary with `ALGEBRA_STRESS=1`) and `algebra_equality_tests`. The split exists
-because a handful of rows are heavy by construction (degree-29 expansions,
-nine-fold by-parts, multi-family combinations): quick run ≈ 7.5 s, stress run ≈ 10 s.
-Skipped heavy rows report through `defer()` — visible and counted, never silent.
+`ctest` registers **one entry per section**, not one per binary: the ids come from
+the drivers' `SEC(...)` table (`tests/expression_tests.cpp`,
+`tests/equality_tests.cpp` — the same list the executable compiles), so there is a
+single source of truth and `ctest -R expression.derivative` names a concern instead
+of re-running every check:
+
+| selection | what runs |
+| --- | --- |
+| `ctest` | everything: both suites section by section, plus the gates below |
+| `ctest -L expression` / `-L equality` | one suite |
+| `ctest -E '\.stress\.'` / `-L stress` | without / only the heavy tier |
+| `ctest -j 8` | concerns in parallel (they share no state; verified: 83 isolated runs sum to exactly the monolith's 2018 checks) |
+
+One more entry runs on its own archive: `numeric.module` (label `module`) builds
+`algebra_numeric_tests` against `libalgebra_numeric.a` and nothing else. The module graph
+says numeric is a leaf; this makes that claim a build failure if it stops being true.
+
+Two gate entries ride along, because a gate nobody runs is a gate that stopped running:
+`hygiene.ownership` + `hygiene.line_limits` (the shell gates, in every configuration)
+and `<suite>.sections_listed`, which compares the binary's `--list` against the list
+CTest registered — drift fails instead of quietly shrinking the gate. Rows that are
+heavy by construction (degree-29 expansions, nine-fold by-parts, multi-family
+combinations) sit in the `stress` tier: their entry sets `ALGEBRA_STRESS=1`, and a
+run that selects them without it fails rather than passing on nothing. Anything
+skipped inside a section still reports through `defer()` — visible and counted.
 
 ## Build
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build          # algebra_tests + algebra_tests_stress + algebra_equality_tests
-ALGEBRA_STRESS=1 ./build/algebra_tests   # the heavy tier on its own
+ctest --test-dir build                     # every section + the gates
+ctest --test-dir build -R expression.match # one concern
+ctest --test-dir build -L stress           # the heavy tier alone
+./build/algebra_tests --list               # the registered sections (id + tier)
 cmake --install build --prefix /tmp/algebra-install   # static library + headers
 ```
 
@@ -277,6 +300,8 @@ Helpers that live beside the tests (`tools/`, not part of the library):
 | `api_bench.cpp` | microbenchmark por API (parse/derivative/simplify/apart/integrate) |
 | `stage_profile.cpp` | cronômetro por estágio de uma expressão única |
 | `diff_probe.cpp` | harness diferencial usado nas auditorias de simplificação |
+| `check_section_registration.cmake` | portão `<suíte>.sections_listed`: compara o `--list` do binário com a lista que o CTest registou (drift falha) |
+| `module_bytes.py` | para onde vai o `.text` de um módulo: lógica própria × cópias de símbolos compartilhados × closures × STL, por arquivo (`objdump -h`, artefato real) |
 
 Options: `-DALGEBRA_WERROR=ON` (`-Wall -Wextra -Wvla -Wformat=2 -Wcast-qual`,
 promoted to errors), `-DALGEBRA_POOL_ALLOC=ON -DALGEBRA_POOL_SIZE=<bytes>`
@@ -316,7 +341,8 @@ defeito volta (a motivação e as provas estão em `ISSUES.md`, seção 2026-10-
 | tabela de contratos (`DEF-01..09`, 222 checagens) | `tests/expression_defensive_tests.cpp` | falta de recusa por profundidade, exceção em entrada degenerada, extração desonesta, `print` que não round-tripa (R13 e R21: um `Rational` impresso colado voltava como outra árvore; R28: `Add(x, Neg(Add(b,c)))` impresso como `x - b + c`), churn de alocador para o LeakSanitizer, off-by-one no teto de profundidade, teto de polinômio passado como `int` posicional, expoente somado em `int` (R24: `x^2147483647*x` virava `x^-2147483648`), grau lido como `int` fora de intervalo (R25) |
 | análise estática | `.clang-tidy`, job `static-analysis` na CI | as famílias `bugprone-*` que o compilador não vê (declaração antecipada em namespace errado, estreitamento sem guarda) |
 | pin exato das respostas da camada polinomial (`PV`, R31) | `tests/expression_formula_tests.cpp` | `gcd`/`divide`/`cancel` multivariable que devolve `1` para um divisor que divide (a ordem lexicográfica parava a divisão num resto nulo-falso); o valor fica igual, então o oráculo de valor não vê — o que falha é o *resposta* fixado |
-| padrões de posse de memória | `sh tests/check_ownership.sh`, job `hygiene` na CI | `std::move(*p.release())` (o vazamento R2), `new`/`delete` cru, `RationalForm()` defaultável |
+| padrões de posse de memória | `ctest -L hygiene` (`tests/check_ownership.sh`) | `std::move(*p.release())` (o vazamento R2), `new`/`delete` cru, `RationalForm()` defaultável |
+| registro de seções × ctest | `ctest -R sections_listed` (`tools/check_section_registration.cmake`) | uma seção registrada que não existe no binário (teste verde que não roda nada) ou uma seção do binário fora do gate |
 | biblioteca lock-free (alvo ESP32) | `check_ownership.sh` §4 | mutex/atomic/thread/thread_local em `src`/`include` — cada contexto é independente, sem sincronização |
 | núcleo sem terminal | `check_ownership.sh` §5 | `<iostream>` em código de biblioteca — a saída de texto é do frontend (`main.cpp`, `tools/`); o núcleo só constrói strings (`<sstream>`/`<ostream>`) |
 | `-Wshadow` no conjunto de avisos | `CMakeLists.txt` (GCC) | enumerador sombreando alias público — 334 avisos saíram de duas declarações |

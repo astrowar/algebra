@@ -1373,3 +1373,98 @@ externa logo após o lhs — ANTES de matching o rhs (guardas viam candidatos co
 capturas do rhs por bind). Corrigido para uma cadeia única lhs→rhs→after; as
 suítes pré-guarda não o detectavam porque verificações rígidas cobriam o defeito
 quando não há guardas — foi exatamente o portão condicional (S11) que expôs.
+
+## 2026-12-10 — Dois defeitos de valor achados ao auditar tamanho: chave estrutural não injetiva, e estouro em sqrt_extract
+
+Ambos vieram de uma auditoria de *tamanho* (`tools/module_bytes.py`) que levou à leitura
+do código em vez de só medir. Nenhum dos dois era sobre bytes.
+
+### D1. `skey()` não era injetiva — três decisões do simplificador usavam a chave como prova
+
+**Sintoma (medido, não estimado).** `sqrt`-family de respostas erradas:
+
+| entrada | respondia | deveria |
+|---|---|---|
+| `fsinx/sin(x)` | `1` | continuar |
+| `5/n5` | `1` | continuar |
+| `1/fsinx + 5/sin(x)` | `6 / fsinx` | continuar |
+| `sin(fsinx) - sin(sin(x))` | `0` | continuar |
+| `cos(fsinx) + cos(sin(x))` | `2 * cos(fsinx)` | continuar |
+| `2^fsinx / 2^sin(x)` | `1` | continuar |
+
+**Causa.** `src/simplify/simplify_term.cpp::skey` emitia o nome da variável **nu** e o
+número como `"n" + num_key`, então a variável `n5` tinha a chave do número `5`; e o caso
+`Apply` concatenava `"f" + nome +` as chaves dos filhos **sem separador nem aridade**, então
+a variável `fsinx` tinha a chave de `sin(x)`. A chave é lida como identidade em três sítios:
+`a/a → 1` (`simplify.cpp`), fusão de frações por denominador (`simplify_combine_2.cpp`) e
+o cache canônico dos argumentos em `simplify_elementary.cpp`. Uma colisão ali vira resposta
+errada, não lentidão.
+
+**Conserto.** `src/simplify/simplify_key.cpp` (TU nova): codificação estilo S-expression —
+tag por nó (`n(`, `v(`, `neg(`, `add(`/`sub(`/`mul(`/`div(`/`pow(`, `app(<arity>:<nome>)`),
+operands delimitados (parêntese no unário, vírgula no binário) e **nomes com prefixo de
+comprimento** (`v(4:x)`), porque identificador é alfanumérico hoje mas nome de função
+chega por `define_function()` sem essa promessa. Um único buffer append na recursão: o corpo
+antigo montava um `std::string` novo por nó e encadeava `operator+` cinco vezes.
+
+**Validação.** Seção `KEY` (`tests/expression_keys_tests.cpp`): as seis entradas acima
+pinadas, **mais** as cancelamentos legítimos que continuam válidos (`n5/n5`→1,
+`sin(x)/sin(x)`→1, `sqrt(2)/sqrt(2)`→1, `(x+y)/(x+y)`→1) — desligar a regra em vez de
+consertar a chave passaria nas seis e perderia essas quatro —, mais a verificação direta de
+injetividade nos pares que colidiam. Suíte 89/89 com `-Werror`.
+
+### D2. `sqrt_extract` calculava `n·d` sem guarda — estouro silencioso e fator errado
+
+**Sintoma.** `sqrt(7000000000000000000/3)` respondia `512 * sqrt(9739898400461) / 3`. O
+valor real de √(7e18/3) é ≈1.5275e9; o respondido é ≈5.3e8 — fora por ~3×.
+
+**Causa.** O caminho racional usa a identidade `sqrt(n/d) = sqrt(n·d)/d` e chama
+`pull(n * d)`. Com n=7e18 e d=3 o produto passa de `int64_max`: overflow com sinal é UB, e
+GCC materializou um fator qualquer. Nenhuma teste cobria racionais nessa magnitude.
+
+**Conserto.** Guarda explícita antes do produto (`n > kMax / d` → `std::nullopt`): recusa é a
+degradação honesta — o radical fica insimplificado em vez de virar outro número. Mesma política já registrada nas recusas de
+dever/grau e limites (DEF/R24/R25).
+
+**Validação.** Seção `SX` (`tests/expression_sqrt_extract_tests.cpp`): as duas entradas que
+estouravam ficam intactas, e as que cabem continuam extraindo (`sqrt(8)`→`2*sqrt(2)`,
+`sqrt(4611686018427387904/2)`→`1073741824*sqrt(2)`, `sqrt(1/4)`→`1/2`). Suíte 89/89.
+
+### Lição registrada
+
+As duas falhas estavam em funções cujo *tamanho* era irrelevante e cuja correção é hipótese de
+identidade/aritmética. Medir bytes não encontra nada aqui; ler o código, sim. É o mesmo padrão de
+R31 (resposta pinada, valor igual) — o oráculo de valor só pega quando a expressão tem uma
+variável; aqui os operandos eram constantes, então o valor “batia” dentro do próprio erro.
+
+## 2026-12-10 — D3 (ABERTO): `cancel_checked` responde 0 para fraides com coeficiente 2^62 + constante pequena
+
+**Sintoma.** `(4611686018427387904*x + 3)/(4611686018427387904*x + 3)` → **`0`**, com
+`changed=1`, `method="gcd_cancel"` e `gcd_complete=1`. O valor correto é `1`. Ou seja: o
+resultado não só erra como **declara completude** — a bandeira que existe justamente para
+distinguir "reduzido de verdade" de "algo recusou" fica verde.
+
+**Delimitação experimental** (mesma forma, variando o coeficiente):
+
+| entrada | resposta |
+|---|---|
+| `(1e6·x+3)/(...)`, `(2^31·x+3)/(...)`, `(2^40·x+3)/(...)`, `(2^56·x+3)/(...)` | `1` ✓ |
+| `(2^62·x+3)/(2^62·x+3)` | **`0`** ✗ |
+| `(2^62·x+1)/(2^62·x+1)` | `1` ✓ |
+| `(2^62·x)/(2^62·x)` (sem constante) | `1` ✓ |
+| `(9223372036854775805·x+3)/(...)` | **`0`** ✗ |
+
+O padrão (só casa quando coeficiente ≥ ~2^62 **e** há constante ≠ 1) aponta para um produto
+intermediário em `int64` sem guarda no caminho gcd/divisão — `2^62 · 3 = 1,38·10^19` passa de
+`INT64_MAX`. Suspeitos: `detail::poly_ops::divide` e/ou a normalização de `Rational` chamada
+por `from_polynomial`; `src/manipulation/cancel.cpp:59-61` divide num/den pelo gcd e só
+então simplifica.
+
+**Estado:** NÃO CONERTADO neste incremento. Registrado porque (a) é da mesma classe de D1/D2 —
+uma aritmética que estoura silenciosamente e depois mente sobre ter completado —, (b) tem
+repro determinístico e delimitação acima, e (c) o teste correspondente foi deixado de fora da
+suíte de propósito (`tests/expression_gcd_concept_tests.cpp`, comentário em GEC-09) para não
+abençoar a resposta errada; a linha volta quando o conserto chegar.
+
+**Classe:** muda o valor em borda numérica; gate de valor não pega porque não há variável
+envolvida (mesmo cego-point registrado em D1).

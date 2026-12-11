@@ -14,36 +14,46 @@
 #include <vector>
 
 namespace algebra {
+namespace {
+
+// Push one level of minus into a (monomial) product: -1 is a numeric factor, so
+// `combine_mul_terms` folds it into the coefficient (`-(2x)` → `-2x`). When the
+// operand is not a monomial — a sum, a quotient, a function — the combiner refuses
+// and the sign stays where it is, on the outside. Pure: a function, not a closure.
+auto apply_minus(UExpr u) -> UExpr {
+    using E = Expr;
+    if (u->op == E::Op::Number)
+        return E::number(-u->num());
+    if (auto folded = detail::simplify::combine_mul_terms(
+            *E::number(NumValue{std::int64_t{-1}}), *u))
+        return std::move(*folded);
+    return E::neg(std::move(u));
+}
+
+// Distribute a minus over a sum: -(a - (b - c)) → -a + b - c. Every term of the
+// sum ends up with exactly one sign, which is what the coefficient and shape
+// readers expect (R27/R29), and no nested chunk survives intact.
+auto distribute_minus(UExpr sum) -> UExpr {
+    std::vector<detail::simplify::Term> terms;
+    detail::simplify::flatten_negated(std::move(sum), terms);
+    return detail::simplify::combine_add_terms(
+        detail::simplify::build_sum(std::move(terms)));
+}
+
+}  // namespace
+
 
 auto simplify_low(UExpr e) -> UExpr {
     // Refusal, not a crash: the pass below recurses one frame per level, so a
     // tree deeper than kMaxTransformDepth is left alone (see Expr::too_deep).
     if (e->too_deep()) return e;
     using E = Expr;
-    using NV = NumValue;
 
-    // Push one level of minus into a (monomial) product: -1 is a numeric factor,
-    // so `combine_mul_terms` folds it into the coefficient (`-(2x)` → `-2x`).
-    // When the operand is not a monomial — a sum, a quotient, a function — the
-    // combiner refuses and the sign stays where it is, on the outside.
-    auto apply_minus = [](UExpr u) -> UExpr {
-        if (u->op == E::Op::Number)
-            return E::number(-u->num());
-        if (auto folded = detail::simplify::combine_mul_terms(
-                *E::number(NV{std::int64_t{-1}}), *u))
-            return std::move(*folded);
-        return E::neg(std::move(u));
-    };
+    // apply_minus / distribute_minus live at file scope above: both are pure.
 
     // Distribute a minus over a sum: -(a - (b - c)) → -a + b - c. Every term of
     // the sum ends up with exactly one sign, which is what the coefficient and
     // shape readers expect (R27/R29), and no nested chunk survives intact.
-    auto distribute_minus = [&](UExpr sum) -> UExpr {
-        std::vector<detail::simplify::Term> terms;
-        detail::simplify::flatten_negated(std::move(sum), terms);
-        return detail::simplify::combine_add_terms(
-            detail::simplify::build_sum(std::move(terms)));
-    };
 
     auto rec = [&](auto&& self, UExpr node) -> UExpr {
         if (node->op == E::Op::Number || node->op == E::Op::Variable)

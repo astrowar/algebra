@@ -58,7 +58,14 @@ auto sqrt_extract(const NumValue& v) -> std::optional<UExpr> {
         auto n = v.q.numerator();
         auto d = v.q.denominator();
         if (d < 0) return std::nullopt;
-        // sqrt(n/d) = sqrt(n·d)/d
+        // sqrt(n/d) = sqrt(n·d)/d — and n·d is the one place this function can
+        // overflow: signed wrap is UB, and it was silently producing a WRONG factor
+        // (sqrt(7000000000000000000/3) answered 512·sqrt(9739898400461)/3, off by
+        // ~3×; ISSUES.md 2026-12-10). Refusal is the honest degradation: the radical
+        // stays unsimplified instead of becoming a different number.
+        const std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+        if (n != 0 && d != 0 && n > kMax / d)
+            return std::nullopt;
         auto [c, r] = pull(n * d);
         if (r == 1) return E::number(NV{Rational{c, d}});
         if (c == 1) return std::nullopt;
@@ -105,30 +112,10 @@ std::int64_t degree_of(const Expr& t) {
     }
 }
 
-std::string skey(const Expr& t) {
-    using E = Expr;
-    switch (t.op) {
-        case E::Op::Number:   return "n" + detail::expr::num_key(t.num());
-        case E::Op::Variable: return t.name();
-        case E::Op::Neg:      return "-(" + skey(*t.lhs) + ")";
-        case E::Op::Add:
-            return "+(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
-        case E::Op::Sub:
-            return "-(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
-        case E::Op::Mul:
-            return "*(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
-        case E::Op::Div:
-            return "/(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
-        case E::Op::Pow:
-            return "^(" + skey(*t.lhs) + "," + skey(*t.rhs) + ")";
-        case E::Op::Apply: {
-            std::string s = "f" + t.name();
-            for (const auto& a : t.args()) s += skey(*a);
-            return s;
-        }
-    }
-    return "?";
-}
+// skey moved to src/simplify/simplify_key.cpp: it is an identity proof used by
+// three other decision sites, and its encoding had to become injective (see that
+// file's header — ISSUES.md 2026-12-10). Keeping it here would also keep this TU
+// past the 200-line contract.
 
 namespace {
 // Fold one node into the running split. A Number scales the coefficient and
@@ -138,7 +125,9 @@ namespace {
 // a part; any other node is opaque — one part and a structural key piece, so it
 // can never pool with a plain monomial. This single descent is where a nested
 // Neg is decided: once into `coeff`, the other two projections can't re-see it.
-void fold(const Expr& t, TermSplit& acc, std::vector<std::string>& key_parts) {
+// `key_parts` is optional on purpose: a caller that only wants coefficient and
+// structure passes nullptr and NO string is built or concatenated here.
+void fold(const Expr& t, TermSplit& acc, std::vector<std::string>* key_parts) {
     using E = Expr;
     switch (t.op) {
         case E::Op::Number:
@@ -153,24 +142,26 @@ void fold(const Expr& t, TermSplit& acc, std::vector<std::string>& key_parts) {
             fold(*t.rhs, acc, key_parts);
             break;
         case E::Op::Variable:
-            key_parts.push_back(t.name() + ":1");
+            if (key_parts) key_parts->push_back(t.name() + ":1");
             acc.rest.push_back(&t);
             break;
         case E::Op::Pow:
             if (t.lhs->op == E::Op::Variable && t.rhs->op == E::Op::Number) {
-                key_parts.push_back(t.lhs->name() + ":" + detail::expr::num_key(t.rhs->num()));
+                if (key_parts)
+                    key_parts->push_back(
+                        t.lhs->name() + ":" + detail::expr::num_key(t.rhs->num()));
                 acc.rest.push_back(&t);
                 break;
             }
-            key_parts.push_back("s:" + skey(t));
+            if (key_parts) key_parts->push_back("s:" + skey(t));
             acc.rest.push_back(&t);
             break;
         case E::Op::Apply:
-            key_parts.push_back("func:" + skey(t));
+            if (key_parts) key_parts->push_back("func:" + skey(t));
             acc.rest.push_back(&t);
             break;
         default:
-            key_parts.push_back("s:" + skey(t));
+            if (key_parts) key_parts->push_back("s:" + skey(t));
             acc.rest.push_back(&t);
             break;
     }
@@ -180,7 +171,7 @@ void fold(const Expr& t, TermSplit& acc, std::vector<std::string>& key_parts) {
 auto split_term(const Expr& t) -> TermSplit {
     TermSplit acc;
     std::vector<std::string> key_parts;
-    fold(t, acc, key_parts);
+    fold(t, acc, &key_parts);
     std::sort(key_parts.begin(), key_parts.end());
     std::string key;
     for (std::size_t i = 0; i < key_parts.size(); ++i) {
@@ -188,6 +179,12 @@ auto split_term(const Expr& t) -> TermSplit {
         key += key_parts[i];
     }
     acc.key = std::move(key);
+    return acc;
+}
+
+auto split_structure(const Expr& t) -> TermSplit {
+    TermSplit acc;
+    fold(t, acc, nullptr);   // structure only: no key string, no concatenation
     return acc;
 }
 
