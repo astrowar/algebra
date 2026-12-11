@@ -53,8 +53,9 @@ inline auto to_string(SolveMethod) -> std::string_view { return {}; }
 
 struct SolveResult {
     SolveStatus                        status = SolveStatus::Unknown;
-    std::vector<UExpr> expr_roots;  // symbolic roots (Phase E)
-    std::vector<std::string> roots;                 // legacy string roots
+    std::vector<UExpr> expr_roots;  // the roots, as STRUCTURE — the solver returns
+                                    // mathematics, not prose; rendering them is
+                                    // the frontend's boundary job
     SolveMethod                        method = SolveMethod::Unknown;
 
     [[nodiscard]] auto solved() const -> bool {

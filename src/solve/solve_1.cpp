@@ -22,12 +22,10 @@ auto solve(UExpr expr, std::string_view var)
     if (simplified->op == Expr::Op::Number) {
         SolveResult r;
         if (simplified->num() == NumValue{std::int64_t{0}}) {
-            r.status = SolveStatus::All;
-            r.roots.push_back("all x");
+            r.status = SolveStatus::All;   // the status says it; no text
             r.method = SolveMethod::Identity;
         } else {
             r.status = SolveStatus::None;
-            r.roots.push_back("no solution");
             r.method = SolveMethod::Constant;
         }
         return r;
@@ -48,7 +46,6 @@ auto solve(UExpr expr, std::string_view var)
     if (degree == 0) {
         SolveResult r;
         r.status = SolveStatus::None;
-        r.roots.push_back("no solution");
         r.method = SolveMethod::Constant;
         return r;
     }

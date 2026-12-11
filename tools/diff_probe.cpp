@@ -194,7 +194,6 @@ int main() {
         std::cout << "  solve x: status=" << static_cast<int>(sl.status)
                   << " method=" << algebra::to_string(sl.method) << " :";
         for (const auto& e : sl.expr_roots) std::cout << " " << e->print();
-        for (const auto& r : sl.roots) std::cout << " " << r;
         std::cout << "\n  equals(0): status="
                   << static_cast<int>(equals(*p, *parse("0")).status) << "\n";
     }

@@ -133,12 +133,8 @@ auto reduce_candidates(const Atom& a, const std::string& v,
         sr = detail::solve::solve_higher(std::move(poly_coeffs));
     }
     std::set<std::int64_t> cands;
-    for (auto& s : sr.roots) {
-        if (s.rfind("no ", 0) == 0) continue;
-        UExpr e;
-        e = parse(s);
-        if (!e) continue;
-        auto n = e->evaluate();
+    for (auto& root : sr.expr_roots) {          // roots come back as structure
+        auto n = root->evaluate();
         if (auto ri = n.as_int())
             if (box.contains(*ri)) cands.insert(*ri);
     }

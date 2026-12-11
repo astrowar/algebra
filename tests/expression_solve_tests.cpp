@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 
@@ -19,15 +20,20 @@ auto run_solve() -> void {
                          SolveMethod expected_method = SolveMethod::Unknown) -> void {
         auto e = parse(input);
         auto r = solve(std::move(e), var);
-        bool ok = r.solved() && r.roots.size() == expected_roots.size();
+        // Roots arrive as STRUCTURE: compare each expected literal against
+        // the evaluated root value (numeric tolerance; literals are integers).
+        bool ok = r.solved() && r.expr_roots.size() == expected_roots.size();
         if (ok) {
-            for (std::size_t i = 0; i < expected_roots.size(); ++i)
-                if (r.roots[i] != expected_roots[i]) { ok = false; break; }
+            for (std::size_t i = 0; i < expected_roots.size(); ++i) {
+                const double want = std::atof(expected_roots[i].c_str());
+                const double got  = r.expr_roots[i]->evaluate().to_real();
+                if (std::abs(got - want) > 1e-9) { ok = false; break; }
+            }
         }
         if (ok && expected_method != SolveMethod::Unknown && r.method != expected_method)
             ok = false;
         std::string info = "{";
-        for (auto& root : r.roots) info += (info.size() > 1 ? ", " : "") + root;
+        for (auto& root : r.expr_roots) info += (info.size() > 1 ? ", " : "") + root->print();
         info += "} method=" + std::string(algebra::to_string(r.method));
         test::check(std::string(input) + " = 0", ok, info);
     };
@@ -58,7 +64,7 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x + 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.roots[0] == "no real roots";
+        bool ok = r.status == SolveStatus::None && r.expr_roots.empty();
         test::check("x*x + 1 = 0 → no real roots", ok);
     }
 
@@ -71,7 +77,8 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.roots.size() == 1 && r.roots[0] == "1";
+        bool ok = r.solved() && r.expr_roots.size() == 1
+               && std::abs(r.expr_roots[0]->evaluate().to_real() - 1.0) < 1e-9;
         test::check("x^3 - 1 = 0 → {1} [+quadratic factor]", ok);
     }
 
@@ -80,21 +87,36 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x - 2*x*x - 3*x + 6");
         auto r = solve(std::move(e), "x");
-        bool ok = r.status == SolveStatus::Finite && r.roots.size() == 2
-               && r.roots[0] == "2";
-        test::check("x^3 - 2x^2 - 3x + 6 = 0 → {2, …} [rational + quadratic factor]", ok);
+        // The irrational factor now returns BOTH root trees (previously one
+        // "±" string): {2, +sqrt(3), -sqrt(3)} — three structure roots.
+        bool ok = r.status == SolveStatus::Finite && r.expr_roots.size() == 3
+               && std::abs(r.expr_roots[0]->evaluate().to_real() - 2.0) < 1e-9;
+        if (ok) {
+            // Structural verification (evaluate() refuses exact irrational
+            // values by design): each factor root must satisfy x^2 - 3 = 0
+            // symbolically — substitute, simplify, expect exact zero.
+            for (std::size_t i = 1; i < r.expr_roots.size(); ++i) {
+                auto probe = parse("x*x - 3");
+                UExpr root_clone = r.expr_roots[i]->clone();   // named: bind moves cleanly
+                auto sub = algebra::replace(std::move(probe), "x", std::move(root_clone));
+                const auto v = algebra::N(*sub);   // honest double conversion (NX semantics)
+                if (!(v.ok() && std::abs(v.to_real()) < 1e-9)) ok = false;
+            }
+        }
+        test::check("x^3 - 2x^2 - 3x + 6 = 0 → {2, +√3, −√3} [structure roots]", ok);
     }
 
     // Quartic — partial rational roots
     {
         auto e = parse("x*x*x*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.roots.size() == 2;
+        bool ok = r.solved() && r.expr_roots.size() == 2;
         if (ok) {
             bool has_1 = false, has_neg1 = false;
-            for (auto& root : r.roots) {
-                if (root == "1") has_1 = true;
-                if (root == "-1") has_neg1 = true;
+            for (auto& root : r.expr_roots) {
+                const double v = root->evaluate().to_real();
+                if (std::abs(v - 1.0) < 1e-9) has_1 = true;
+                if (std::abs(v + 1.0) < 1e-9) has_neg1 = true;
             }
             ok = has_1 && has_neg1;
         }
@@ -162,14 +184,14 @@ auto run_solve() -> void {
     {
         auto e = parse("a*x + b");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.roots.size() == 1;
+        bool ok = r.solved() && r.expr_roots.size() == 1;
         test::check("symbolic: a*x + b = 0 → x = -b/a", ok);
     }
     // solve(a*x^2 + b*x + c == 0, x) with symbolic coeffs
     {
         auto e = parse("a*x*x + b*x + c");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.roots.size() == 2;
+        bool ok = r.solved() && r.expr_roots.size() == 2;
         test::check("symbolic quadratic: 2 roots", ok);
     }
 
@@ -301,10 +323,10 @@ auto run_solve() -> void {
     {
         auto e = parse("x*x*x - 3*x*x + 3*x - 1");
         auto r = solve(std::move(e), "x");
-        bool ok = r.status == SolveStatus::Finite && r.roots.size() == 1
-               && r.roots[0] == "1";
+        bool ok = r.status == SolveStatus::Finite && r.expr_roots.size() == 1
+               && std::abs(r.expr_roots[0]->evaluate().to_real() - 1.0) < 1e-9;
         test::check("cardano: (x-1)^3 → root 1 (snap to exact)", ok,
-                    "n=" + std::to_string(r.roots.size()));
+                    "n=" + std::to_string(r.expr_roots.size()));
     }
 
     // C5: rational root + irrational quadratic factor

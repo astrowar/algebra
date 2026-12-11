@@ -206,7 +206,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         return d;
     };
 
-    std::vector<std::string> roots;
+    std::vector<std::int64_t> rat_roots;   // the rational roots AS VALUES
     int attempts = 0;
     while (ci.size() > 1 && attempts < 100) {
         while (ci.size() > 1 && ci.back() == 0)
@@ -226,7 +226,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                 for (std::int64_t sign : {1, -1}) {
                     auto cand = sign * p / q;
                     if (eval(ci, cand) == 0) {
-                        roots.push_back(std::to_string(cand));
+                        rat_roots.push_back(cand);
                         ci = synthetic_div(std::move(ci), cand);
                         found = true;
                         break;
@@ -242,22 +242,21 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
 
     SolveResult r;
     // Repeated rational roots arrive once per extraction (e.g. (x-1)^3 finds
-    // "1" three times): keep the first occurrence only.
+    // 1 three times): keep the first occurrence only — dedupe on the VALUE,
+    // no text round-trip involved.
     {
-        std::vector<std::string> seen;
-        std::vector<std::string> uniq;
-        for (auto& s : roots)
-            if (std::find(seen.begin(), seen.end(), s) == seen.end()) {
-                seen.push_back(s);
-                uniq.push_back(std::move(s));
+        std::vector<std::int64_t> seen;
+        std::vector<std::int64_t> uniq;
+        for (auto v : rat_roots)
+            if (std::find(seen.begin(), seen.end(), v) == seen.end()) {
+                seen.push_back(v);
+                uniq.push_back(v);
             }
-        roots = std::move(uniq);
+        rat_roots.swap(uniq);
     }
-    for (auto& s : roots) {
-        auto e = parse(s);
-        r.expr_roots.push_back(std::move(e));
-    }
-    r.roots = roots;
+    const bool has_rational_root = !rat_roots.empty();
+    for (auto v : rat_roots)
+        r.expr_roots.push_back(Expr::number_int(v));
 
     // Trailing zeros may remain after the last division — re-trim.
     while (ci.size() > 1 && ci.back() == 0)
@@ -270,21 +269,20 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                              NumValue{ci[1]},
                                              NumValue{ci[0]});
         if (qres.status == SolveStatus::Finite) {
-            r.roots.insert(r.roots.end(), qres.roots.begin(), qres.roots.end());
             r.expr_roots.insert(r.expr_roots.end(),
                                  std::make_move_iterator(qres.expr_roots.begin()),
                                  std::make_move_iterator(qres.expr_roots.end()));
             r.status = SolveStatus::Finite;
-            r.method = roots.empty() ? qres.method : SolveMethod::RationalRoot;
+            r.method = has_rational_root ? SolveMethod::RationalRoot : qres.method;
             return r;
         }
         if (qres.status == SolveStatus::None) {
             // The quadratic factor has no real roots: every real root was
             // already found by the rational-root search.
             r.status = SolveStatus::Finite;
-            r.method = roots.empty()
-                ? qres.method
-                : SolveMethod::RationalRoot;
+            r.method = has_rational_root
+                ? SolveMethod::RationalRoot
+                : qres.method;
             return r;
         }
     }
@@ -293,31 +291,30 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
     if (ci.size() == 4 || ci.size() == 5) {
         auto cres = closed_form(ci);
         if (cres.status == SolveStatus::Finite) {
-            r.roots.insert(r.roots.end(), cres.roots.begin(), cres.roots.end());
             r.expr_roots.insert(r.expr_roots.end(),
                                  std::make_move_iterator(cres.expr_roots.begin()),
                                  std::make_move_iterator(cres.expr_roots.end()));
             r.status = SolveStatus::Finite;
-            r.method = roots.empty()
-                ? cres.method
-                : SolveMethod::RationalRoot;
+            r.method = has_rational_root
+                ? SolveMethod::RationalRoot
+                : cres.method;
             return r;
         }
         if (cres.status == SolveStatus::None) {
             // Irreducible cubic/quartic with no real roots: the rational
             // roots found are all of them.
             r.status = SolveStatus::Finite;
-            r.method = roots.empty()
-                ? SolveMethod::NoRationalRoots
-                : SolveMethod::RationalRoot;
+            r.method = has_rational_root
+                ? SolveMethod::RationalRoot
+                : SolveMethod::NoRationalRoots;
             return r;
         }
     }
 
     if (ci.size() > 1) {
         r.status = SolveStatus::Partial;
-        r.method = roots.empty() ? SolveMethod::NoRationalRoots
-                                 : SolveMethod::RationalRoot;
+        r.method = has_rational_root ? SolveMethod::RationalRoot
+                                     : SolveMethod::NoRationalRoots;
         return r;
     }
 

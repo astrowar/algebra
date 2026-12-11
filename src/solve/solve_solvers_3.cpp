@@ -149,20 +149,15 @@ auto dedupe_sort(std::vector<double> roots) -> std::vector<double> {
     return out;
 }
 
-// Snap a double root to an exact integer when it lands on one; report as
-// integer or 12-digit decimal (same contract as solve_quadratic_numeric).
+// Snap a double root to an exact integer when it lands on one; otherwise the
+// value itself goes into expr_roots AS STRUCTURE — rendering decimals is the
+// frontend's job, the solver manipulates no text.
 auto append_root(SolveResult& r, double x) -> void {
     const double near = std::round(x);
-    if (std::abs(x - near) <= 1e-9 * std::max(1.0, std::abs(x))) {
+    if (std::abs(x - near) <= 1e-9 * std::max(1.0, std::abs(x)))
         r.expr_roots.push_back(Expr::number(NumValue{std::int64_t{static_cast<std::int64_t>(near)}}));
-        r.roots.push_back(std::to_string(static_cast<std::int64_t>(near)));
-    } else {
-        char b[48];
-        const std::size_t n = detail::text::format_real(x, 12, b, sizeof b);
-        (void)n;  // NUL-terminated buffer is the contract
-        r.roots.push_back(b);
+    else
         r.expr_roots.push_back(Expr::number(NumValue{x}));
-    }
 }
 
 }  // namespace
@@ -180,8 +175,7 @@ auto solve_cubic_numeric(NumValue a, NumValue b, NumValue c, NumValue d)
     SolveResult r;
     r.method = SolveMethod::Cubic;
     if (roots.empty()) {
-        r.status = SolveStatus::None;
-        r.roots.push_back("no real roots");
+        r.status = SolveStatus::None;   // no real roots — the status says it
         return r;
     }
     for (double x : roots) append_root(r, x);
@@ -204,8 +198,7 @@ auto solve_quartic_numeric(NumValue a, NumValue b, NumValue c, NumValue d,
     SolveResult r;
     r.method = SolveMethod::Quartic;
     if (roots.empty()) {
-        r.status = SolveStatus::None;
-        r.roots.push_back("no real roots");
+        r.status = SolveStatus::None;   // no real roots — the status says it
         return r;
     }
     for (double x : roots) append_root(r, x);
