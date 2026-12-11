@@ -32,8 +32,6 @@ struct AxiomPremissResult {
 
 // Total node depth (leaf = 1). The preflight recursion gate (RB-20): every
 // recursive pass in the pipeline is O(depth), so refusing an over-deep tree
-// up front bounds the work — it is a resource stop, not a mathematical claim.
-[[nodiscard]] auto expr_depth(const Expr& e) -> int;
 
 // A valuation satisfies the context universe iff it meets every closed-set
 // symbol constraint and every rich assumption.

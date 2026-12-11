@@ -72,7 +72,11 @@ def receiver_start(s, dot_pos):
             break
         break
     recv = s[i + 1:end].strip()
-    if not recv or not re.fullmatch(r'[A-Za-z_][\w.\->\[\]() ]*', recv):
+    if not recv or not re.fullmatch(r'[A-Za-z_*&][\w.\->\[\] ]*', recv):
+        return -1
+    # RECURSA receptor que carrega uma CHAMADA: é onde o corte engole código alheio ( vistas
+    # reais: `std::move(deep)` virando parte do receptor). Nesse caso o sítio é trabalho humano.
+    if '(' in recv:
         return -1
     return i + 1
 

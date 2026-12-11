@@ -161,9 +161,9 @@ auto run_simplify_low() -> void {
         UExpr deep = parse("x");
         for (int i = 0; i < over; ++i)
             deep = Expr::add(parse("1"), std::move(deep));
-        const int depth0 = deep->depth();
+        const int depth0 = expr_depth(deep);
         test::check("SL low leaves an over-ceiling tree alone",
-                    simplify_low(std::move(deep))->depth() == depth0,
+                    expr_depth(*simplify_low(std::move(deep))) == depth0,
                     "depth=" + std::to_string(depth0));
     }
 }

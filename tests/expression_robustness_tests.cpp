@@ -136,15 +136,15 @@ auto run_robustness() -> void {
         for (int i = 2; i <= 25; ++i)
             p = Expr::mul(std::move(p),
                           Expr::add(Expr::variable("x"), Expr::number_int(i)));
-        const int before = p->depth();
+        const int before = expr_depth(p);
         auto out = expand(std::move(p));
         const std::string s = out->print();
         // Stopped early = the tree still holds an undistributed product, and it
         // never approaches the 2^25 terms the full expansion would need.
         test::check("ROB-03 distribution budget bounds the product",
-                    s.size() < 200000 && out->depth() >= before && s.find("(x + ") != std::string::npos,
+                    s.size() < 200000 && expr_depth(out) >= before && s.find("(x + ") != std::string::npos,
                     "len=" + std::to_string(s.size()) + " depth="
-                        + std::to_string(out->depth()) + " (input depth "
+                        + std::to_string(expr_depth(out)) + " (input depth "
                         + std::to_string(before) + ")");
 
         // Nested squares: each Pow expansion is bounded on its own.
@@ -181,8 +181,8 @@ auto run_robustness() -> void {
         for (int i = 0; i < 20000; ++i) many += "+x";
         auto wide = parse(many);
         test::check("ROB-04 20 000-term sum parses",
-                    wide->op == Expr::Op::Add && wide->depth() == 20001,
-                    "depth=" + std::to_string(wide->depth()));
+                    wide->op == Expr::Op::Add && expr_depth(wide) == 20001,
+                    "depth=" + std::to_string(expr_depth(wide)));
 
         // Conditions share the same guard.
         std::string cerr;
@@ -195,13 +195,13 @@ auto run_robustness() -> void {
     {
         constexpr int N = 100000;
         auto deep = nest_adds(N);
-        test::check("ROB-05 depth() is iterative", deep->depth() == N + 1,
-                    std::to_string(deep->depth()));
-        const auto vars = deep->free_variables();
+        test::check("ROB-05 depth() is iterative", expr_depth(deep) == N + 1,
+                    std::to_string(expr_depth(deep)));
+        const auto vars = expr_free_variable_names(deep);
         test::check("ROB-05 free_variables() is iterative",
                     vars.size() == 1 && vars[0] == "x");
         auto copy = deep->clone();
-        test::check("ROB-05 clone() is iterative", copy->depth() == N + 1);
+        test::check("ROB-05 clone() is iterative", expr_depth(copy) == N + 1);
         // Destroying `copy` must not recurse: with the implicit member-wise
         // destructor, this is where the process died.
         copy.reset();

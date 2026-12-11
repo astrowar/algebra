@@ -378,7 +378,7 @@ auto factor(UExpr e) -> FactorResult {
 
     auto pm = to_map(*e);
     if (!pm || pm->empty()) return {std::move(e), false, {}};
-    if (e->free_variables().empty()) return {std::move(e), false, {}};
+    if (!expr_has_free_variables(e)) return {std::move(e), false, {}};   // constante: nada a fatorar
 
     Rational content = content_of(*pm);
     M prim = content == Rational{0} ? M{} : primitive(*pm, content);

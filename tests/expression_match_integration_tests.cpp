@@ -41,7 +41,7 @@ auto independent(const Bindings& bindings, const char* name,
                  std::string_view variable) -> bool {
     const auto it = bindings.find(algebra::intern_name(name));
     if (it == bindings.end() || !it->second) return false;
-    const auto vars = it->second->free_variables();
+    const auto vars = expr_free_variable_names(*it->second);
     return std::none_of(vars.begin(), vars.end(), [&](const auto& v) {
         return std::string_view(v) == variable;
     });

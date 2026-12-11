@@ -52,7 +52,7 @@ auto eval_atom(const Condition& c,
                const std::map<std::string, std::int64_t>& val)
     -> std::optional<bool> {
     auto bind = [&](UExpr e) -> std::optional<NumValue> {
-        for (const auto& v : e->free_variables()) {
+        for (const auto& v : expr_free_variable_names(e)) {
             auto it = val.find(v);
             if (it == val.end()) return std::nullopt;   // unbound: no value
             e = replace(std::move(e), v, Expr::number_int(it->second));

@@ -218,7 +218,7 @@ auto determinant_of(std::vector<std::vector<UExpr>> m) -> UExpr {
     for (std::size_t i = 0; i < n; ++i) {
         for (std::size_t j = 0; j < n; ++j) {
             if (m[i][j]) {
-                for (const auto& v : m[i][j]->free_variables())
+                for (const auto& v : expr_free_variable_names(m[i][j]))
                     vars.insert(v);
             }
         }

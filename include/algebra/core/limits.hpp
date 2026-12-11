@@ -142,4 +142,10 @@ inline constexpr int kMaxParseDepth = 2000;
 // only bounds the returned value for pathological inputs.
 inline constexpr int kMaxReportedDepth = 1 << 20;
 
+// Scratch para quem coleta as IDENTIDADES das variáveis de uma árvore (expr_free_symbols):
+// um polinômio real tem pouquíssimas variáveis; 32 cobre qualquer caso legítimo e mantém o
+// buffer na pilha do chamador. O retorno diz quantas existiam, então estourar o teto é
+// visível ao chamador em vez de silencioso.
+inline constexpr std::size_t kFreeSymbolScratch = 32;
+
 }  // namespace algebra

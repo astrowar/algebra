@@ -71,9 +71,9 @@ auto run_defensive() -> void {
         UExpr deep = nest_chain(over);
         // Compared by shape, not printed: print() is recursive, so asking it to walk a
         // tree this deep would be testing the printer's stack instead of the refusal.
-        const int depth0 = deep->depth();
+        const int depth0 = expr_depth(deep);
         test::check("DEF-01 the fixture really is over the ceiling", expr_too_deep(deep),
-                    "depth=" + std::to_string(deep->depth()));
+                    "depth=" + std::to_string(expr_depth(deep)));
 
         const UExpr unchanged[] = {
             simplify(deep->clone()), expand(deep->clone()), canonicalize(deep->clone()),
@@ -84,8 +84,8 @@ auto run_defensive() -> void {
                                "collect", "horner_form", "replace"};
         for (std::size_t i = 0; i < std::size(unchanged); ++i) {
             const std::string label = std::string("DEF-01 ") + names[i] + " returns the input unchanged";
-            test::check(label.c_str(), unchanged[i]->depth() == depth0,
-                        "in=" + std::to_string(depth0) + " out=" + std::to_string(unchanged[i]->depth()));
+            test::check(label.c_str(), expr_depth(unchanged[i]) == depth0,
+                        "in=" + std::to_string(depth0) + " out=" + std::to_string(expr_depth(unchanged[i])));
         }
 
         const auto f = factor(deep->clone());
@@ -312,7 +312,7 @@ auto run_defensive() -> void {
             const auto eq = check_equality(*d, *f.factored, EqualityContext{}, EqualityOptions{});
             UExpr deep = add_chain(120);
             UExpr copy = deep->clone();
-            live += simplified + (c.value != nullptr) + (copy != nullptr) + (deep->depth() > 100)
+            live += simplified + (c.value != nullptr) + (copy != nullptr) + (expr_depth(deep) > 100)
                   + f.changed + (eq.status != EqualityStatus::Unknown);
         }
         test::check("DEF-05 churn exercised the owning paths", live >= std::size_t{4} * 400,
@@ -324,15 +324,15 @@ auto run_defensive() -> void {
         const auto at = nest_chain(kMaxTransformDepth - 2);
         const auto past = nest_chain(kMaxTransformDepth + 200);
         test::check("DEF-06 input at the ceiling is still processed", !expr_too_deep(at),
-                    "depth=" + std::to_string(at->depth()));
+                    "depth=" + std::to_string(expr_depth(at)));
         test::check("DEF-06 input past the ceiling is refused", expr_too_deep(past),
-                    "depth=" + std::to_string(past->depth()));
+                    "depth=" + std::to_string(expr_depth(past)));
         test::check("DEF-06 reported depth is capped, not overflowing",
-                    past->depth() <= kMaxReportedDepth, "depth=" + std::to_string(past->depth()));
+                    expr_depth(past) <= kMaxReportedDepth, "depth=" + std::to_string(expr_depth(past)));
         const int wide_n = kMaxTransformDepth / 4;   // wide but shallow: must NOT be refused
         const auto wide = add_chain(wide_n);
         test::check("DEF-06 a wide but shallow tree is not refused", !expr_too_deep(wide),
-                    "nodes=3001 depth=" + std::to_string(wide->depth()));
+                    "nodes=3001 depth=" + std::to_string(expr_depth(wide)));
         // The simplified chain folds its constants into one term: the count must show up.
         const std::string wide_out = simplify(wide->clone())->print();
         test::check("DEF-06 simplify still works on the wide tree",

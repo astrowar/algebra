@@ -92,8 +92,8 @@ auto Condition::free_variables() const -> detail::KeyList {
                 for (auto& ch : c.children) walk(*ch);
                 break;
             default:
-                for (auto v : c.lhs->free_variables()) out.add(v);
-                for (auto v : c.rhs->free_variables()) out.add(v);
+                for (auto v : expr_free_variable_names(c.lhs)) out.add(v);
+                for (auto v : expr_free_variable_names(c.rhs)) out.add(v);
         }
     };
     walk(*this);

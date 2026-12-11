@@ -114,13 +114,19 @@ auto try_polynomial_tier(EqualityResult& r, const Expr& a,
         // A valuation keys by SYMBOL IDENTITY; the name is only what the search and
         // the context speak. Translation happens here, at the boundary — once per
         // symbol instead of inside every evaluation path.
-        const auto fill = [&](std::string_view s) {
-            const SymbolId id = intern_name(s);
-            if (!v.contains(id)) v[id] = admissible(s);
+        // A tradução nome->valor-de-domínio acontece AQUI, uma vez por símbolo; a coleta em si
+        // é por identidade (sem decode/re-internagem).
+        const auto fill_id = [&](SymbolId id) {
+            if (!v.contains(id)) v[id] = admissible(name_of(id));
         };
-        for (const auto& s : (*ea)->free_variables()) fill(s);
-        for (const auto& s : (*eb)->free_variables()) fill(s);
-        for (std::size_t i = 0; i < context.symbols.size(); ++i) fill(context.symbols.name_at(i));
+        {
+            SymbolId buf[kFreeSymbolScratch];
+            const std::size_t n1 = expr_free_symbols(*ea, buf, kFreeSymbolScratch);
+            const std::size_t n2 = expr_free_symbols(*eb, buf, kFreeSymbolScratch);
+            for (std::size_t i = 0; i < n1 && i < kFreeSymbolScratch; ++i) fill_id(buf[i]);
+            for (std::size_t i = 0; i < n2 && i < kFreeSymbolScratch; ++i) fill_id(buf[i]);
+        }
+        for (std::size_t i = 0; i < context.symbols.size(); ++i) fill_id(context.symbols.id_at(i));
 
         if (!universe(v)) {
             r.diagnostic = "polynomial witness violates a context assumption";

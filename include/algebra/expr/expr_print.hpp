@@ -6,6 +6,7 @@
 #include <algebra/expr/expr_core.hpp>
 
 #include <string>
+#include <vector>
 
 namespace algebra {
 namespace detail {
@@ -37,4 +38,13 @@ void print_into_impl(text::Sink& os, const Expr& n, int parent_prec, int depth =
 
 }  // namespace expr
 }  // namespace detail
+
+// Nomes DISTINTOS das variáveis da árvore, ordenados. É a forma de APRESENTAÇÃO: quem
+// precisa de texto (KeyList de Condition, vocabulário de Pattern, relatório) pede aqui; o
+// core responde "quais símbolos" por identidades com expr_free_symbols(). Declorado no header
+// de impressão porque devolve texto — o corpo fica numa TU (um corpo por função).
+[[nodiscard]] auto expr_free_variable_names(const Expr& e) -> std::vector<std::string>;
+[[nodiscard]] auto expr_free_variable_names(const UExpr& e) -> std::vector<std::string>;
+[[nodiscard]] auto expr_free_variable_names(const Expr* e) -> std::vector<std::string>;
+
 } // namespace algebra

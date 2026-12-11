@@ -286,7 +286,7 @@ auto product_pairs(const Expr& f) -> lazy::generator<ProductPair> {
 
     // Pass 3: common-monomial extraction per free variable (x^3+x -> x*(x^2+1)).
     // factor() does not reach that shape; factor_terms is exactly this GCD.
-    for (const auto& var : f.free_variables()) {
+    for (const auto& var : expr_free_variable_names(f)) {   // factor_terms recebe NOME
         auto ft = factor_terms(UExpr(f.clone()), var);
         if (ft && squash(ft->print()) != target)
             for (auto&& p : pass_pairs(std::move(ft), target, target_key, seen))

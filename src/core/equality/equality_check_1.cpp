@@ -64,7 +64,7 @@ auto check_equality(const Expr& a, const Expr& b,
     //    pipeline is O(depth), so an over-deep tree is refused up front —
     //    a resource stop, not a mathematical claim.
     const int depth =
-        std::max(detail::equality::expr_depth(a), detail::equality::expr_depth(b));
+        std::max(expr_depth(a), expr_depth(b));
     if (options.limits.max_recursion_depth > 0 &&
         depth > options.limits.max_recursion_depth) {
         r.diagnostic = "expression depth " + std::to_string(depth) + " exceeds "

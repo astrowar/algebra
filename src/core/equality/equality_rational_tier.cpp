@@ -110,8 +110,13 @@ auto try_rational_tier(EqualityResult& r, const Expr& a,
     }
     // Symbols the witness search may vary: free variables + context symbols.
     std::set<SymbolId> grid_symbols;   // identidade, nao nome
-    for (const auto& s : (*ea)->free_variables()) grid_symbols.insert(intern_name(s));
-    for (const auto& s : (*eb)->free_variables()) grid_symbols.insert(intern_name(s));
+    {   // identidade direto: sem decode nem re-internagem de nome
+        SymbolId buf[kFreeSymbolScratch];
+        const std::size_t n1 = expr_free_symbols(*ea, buf, kFreeSymbolScratch);
+        const std::size_t n2 = expr_free_symbols(*eb, buf, kFreeSymbolScratch);
+        for (std::size_t i = 0; i < n1 && i < kFreeSymbolScratch; ++i) grid_symbols.insert(buf[i]);
+        for (std::size_t i = 0; i < n2 && i < kFreeSymbolScratch; ++i) grid_symbols.insert(buf[i]);
+    }
     for (std::size_t i = 0; i < context.symbols.size(); ++i)
         grid_symbols.insert(intern_name(context.symbols.name_at(i)));
 

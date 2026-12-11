@@ -115,8 +115,15 @@ auto try_elementary_tier(EqualityResult& r, const Expr& a,
         regions[intern_name(context.symbols.name_at(i))] = allowed;   // borda: nome -> id
     }
     std::set<SymbolId> grid_symbols;   // identidade, nao nome
-    for (const auto& s : na->free_variables()) grid_symbols.insert(intern_name(s));
-    for (const auto& s : nb->free_variables()) grid_symbols.insert(intern_name(s));
+    // Coleta por IDENTIDADE: o antigo caminho decodificava cada nome e re-internava
+    // (nome -> texto -> id), um ciclo inteiro a mais por símbolo.
+    {
+        SymbolId buf[kFreeSymbolScratch];
+        const std::size_t na_n = expr_free_symbols(na, buf, kFreeSymbolScratch);
+        const std::size_t nb_n = expr_free_symbols(nb, buf, kFreeSymbolScratch);
+        for (std::size_t i = 0; i < na_n && i < kFreeSymbolScratch; ++i) grid_symbols.insert(buf[i]);
+        for (std::size_t i = 0; i < nb_n && i < kFreeSymbolScratch; ++i) grid_symbols.insert(buf[i]);
+    }
     for (std::size_t i = 0; i < context.symbols.size(); ++i)
         grid_symbols.insert(intern_name(context.symbols.name_at(i)));
 

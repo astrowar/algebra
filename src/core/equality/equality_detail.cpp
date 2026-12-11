@@ -17,13 +17,10 @@
 
 namespace algebra::detail::equality {
 
-auto expr_depth(const Expr& e) -> int {
-    int d = 1;
-    if (e.lhs) d = std::max(d, 1 + expr_depth(*e.lhs));
-    if (e.rhs) d = std::max(d, 1 + expr_depth(*e.rhs));
-    for (const auto& c : e.args()) d = std::max(d, 1 + expr_depth(*c));
-    return d;
-}
+// A cópia local desta função morreu: `algebra::expr_depth` é a consulta pública sobre o dado
+// ("Dados != Função"), com o mesmo caminho raiz→folha e o teto kMaxReportedDepth. Duas cópias
+// do mesmo cálculo é exatamente o que a campanha de ROM veio tirar.
+using algebra::expr_depth;
 
 auto make_universe_filter(const EqualityContext& ctx)
     -> std::function<bool(const Valuation&)> {

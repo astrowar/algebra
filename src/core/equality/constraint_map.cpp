@@ -110,6 +110,13 @@ auto ConstraintMap::name_at(std::size_t i) const noexcept -> std::string_view {
     return std::string_view(it->first);
 }
 
+auto ConstraintMap::id_at(std::size_t i) const noexcept -> SymbolId {
+    if (impl_ == nullptr || i >= impl_->table.size()) return kNoSymbol;
+    auto it = impl_->table.cbegin();
+    for (std::size_t k = 0; k < i; ++k) ++it;      // O(i): contagens são minúsculas
+    return intern_name(it->first);                 // a tabela guarda nome; o id é do registry
+}
+
 auto ConstraintMap::constraints_at(std::size_t i, unsigned* out, std::size_t cap) const
     noexcept -> std::size_t {
     if (impl_ == nullptr || i >= impl_->table.size()) return kNotFound;

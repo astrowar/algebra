@@ -16,7 +16,7 @@ auto app1(const std::string& fn, UExpr a) -> UExpr {
 }
 
 auto compile_lhs(const Axiom& a) -> Pattern {
-    auto fv = a.lhs->free_variables();   // ONE vector: begin/end must pair
+    auto fv = expr_free_variable_names(*a.lhs);   // vocabulário de Pattern é TEXTO por contrato
     return Pattern(a.lhs->clone(), std::set<std::string>(fv.begin(), fv.end()));
 }
 

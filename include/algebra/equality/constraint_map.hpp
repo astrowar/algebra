@@ -18,6 +18,7 @@
 // behaviour, not an implementation detail.
 
 #include <cstddef>
+#include <algebra/expr/symbol_store.hpp>   // SymbolId: a identidade é o que se consulta
 #include <initializer_list>
 #include <memory>
 #include <string_view>
@@ -68,6 +69,9 @@ public:
 
     // Index-based iteration in lexicographic order.
     [[nodiscard]] auto name_at(std::size_t i) const noexcept -> std::string_view;
+    // A identidade do i-ésimo símbolo — é o que os consumidores de verdade querem (nome é
+    // apresentação); percorrer por id evita decode+re-internagem em cada chamada.
+    [[nodiscard]] auto id_at(std::size_t i) const noexcept -> SymbolId;
     [[nodiscard]] auto constraints_at(std::size_t i, unsigned* out, std::size_t cap) const
         noexcept -> std::size_t;
 

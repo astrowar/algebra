@@ -125,17 +125,8 @@ public:
 
     // ── Structural helpers ─────────────────────────────────────────────────
 
-    // Sorted list of distinct variable names occurring in the tree (iterative,
-    // stack-safe on deep trees).
-    [[nodiscard]] auto free_variables() const -> std::vector<std::string>;
-
     // Iterative (stack-safe) deep copy — same reason as the destructor.
     [[nodiscard]] auto clone() const -> UExpr;
-
-    // Longest root-to-leaf path (1 for a leaf), capped at kMaxReportedDepth.
-    [[nodiscard]] auto depth() const -> int;
-
-    //深度 guard vive fora do tipo: ver expr_too_deep() abaixo.
 
 private:
     // ── INTERNAL plumbing (not API — free to change) ───────────────────────
