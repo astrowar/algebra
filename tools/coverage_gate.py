@@ -82,16 +82,16 @@ def main() -> int:
             if not path.startswith(root):
                 continue                      # libstdc++ / toolchain headers: out of scope
             rel = os.path.relpath(path, root).replace(os.sep, '/')
-            hit = total = 0
+            # Merge lines across TUs: a header line included in N translation units
+            # counts ONCE, covered if ANY unit ran it (max count). Summing per TU
+            # double-counts every shared header and skews the percentage.
+            per_line = lines.setdefault(rel, {})
             for ln in entry.get('lines', []):
                 if ln.get('unified_block_count') is None and 'count' not in ln:
                     continue
                 cnt = ln.get('count', ln.get('unified_block_count', 0)) or 0
-                total += 1
-                if cnt > 0:
-                    hit += 1
-            e, t = lines.get(rel, (0, 0))
-            lines[rel] = (e + hit, t + total)
+                n = ln.get('line_number')
+                per_line[n] = max(per_line.get(n, 0), cnt)
             for f in entry.get('functions', []):
                 key = f.get('demangled_name') or f.get('name')
                 prev = funcs.get(key)
@@ -100,14 +100,18 @@ def main() -> int:
                     funcs[key] = {'count': cnt, 'file': rel,
                                   'line': f.get('unified_line', f.get('line', '?'))}
 
+    def _stat(rel):
+        d = lines[rel]
+        return sum(1 for c in d.values() if c > 0), len(d)
+
     reached = {k: v for k, v in funcs.items() if v['count'] > 0}
     unreached = {k: v for k, v in funcs.items() if v['count'] == 0}
-    tot_hit = sum(e for e, _ in lines.values())
-    tot_all = sum(t for _, t in lines.values())
+    tot_hit = sum(_stat(rel)[0] for rel in lines)
+    tot_all = sum(_stat(rel)[1] for rel in lines)
 
     print(f'[{args.label}] arquivos do modulo cobertos: {len(lines)}')
     for rel in sorted(lines):
-        e, t = lines[rel]
+        e, t = _stat(rel)
         print(f'   {rel:44} {100.0*e/max(t,1):5.1f}%  ({e}/{t} linhas)')
     print(f'   {"LINHAS DO MODULO":44} {100.0*tot_hit/max(tot_all,1):5.1f}%  ({tot_hit}/{tot_all})')
     print(f'   funcoes: {len(funcs)} total, {len(reached)} executadas, '

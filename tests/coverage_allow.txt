@@ -1,0 +1,9 @@
+# Coverage gate allow-list — recorded decisions, one per line (tools/coverage_gate.py).
+# Format: a substring of the offender token "<file>:<line> <demangled name>", or the
+# exact function name. Everything after '#' on a line is a comment: keep the motive.
+#
+# An entry here means "this unreached function is NOT a finding", for one of the two
+# reasons the gate's header names: it is exercised only by design circumstances that
+# make execution impossible in a passing run, or the exception was reviewed and accepted.
+
+test::fail(   # harness choke point: runs ONLY when some check fails; a green suite can never enter it
