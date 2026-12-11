@@ -752,7 +752,7 @@ if (ALGEBRA_EMBEDDED)
         -fno-asynchronous-unwind-tables)
 endif()
 
-add_executable(algebra_numeric_tests tests/module_numeric_tests.cpp)
+add_executable(algebra_numeric_tests tests/module_numeric_tests.cpp tests/module_numeric_ops_tests.cpp)
 target_include_directories(algebra_numeric_tests PRIVATE include ${CMAKE_CURRENT_SOURCE_DIR}/src tests)
 target_compile_options(algebra_numeric_tests PRIVATE ${ALGEBRA_WARNINGS})
 # Only the module archive: no algebra, no parser, no simplify.

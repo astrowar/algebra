@@ -29,6 +29,14 @@
 
 namespace num_tests {
 
+// Sections that live in module_numeric_ops_tests.cpp — same binary, split only to
+// keep every file under the 200-line gate.
+auto run_rational_ops() -> void;
+auto run_numvalue_order_neg() -> void;
+auto run_complex_parts() -> void;
+auto run_division() -> void;
+auto run_text_output() -> void;
+
 using algebra::Int128;
 using algebra::NumValue;
 using algebra::Rational;
@@ -139,6 +147,14 @@ auto run_detail_policy() -> void {
         Rational{std::numeric_limits<std::int64_t>::max(), 3});
     test::check("NM-P03 rational_gcd across the int64 edge refuses instead of wrapping",
                 g3.ok() && g3.numerator() >= 0 && g3.denominator() > 0, "<invalid result>");
+    // gcd(3*INT64_MAX, 3*INT64_MAX) leaves int64 BEFORE the reduction can save it:
+    // the refusal shape is Rational{1} — "found nothing common".
+    const auto g4 = algebra::detail::numeric::rational_gcd(
+        Rational{std::numeric_limits<std::int64_t>::max(), 3},
+        Rational{std::numeric_limits<std::int64_t>::max(), 3});
+    test::check("NM-P04 rational_gcd past the int64 edge reports 'nothing common' (1)",
+                g4.numerator() == 1 && g4.denominator() == 1,
+                std::to_string(g4.numerator()) + "/" + std::to_string(g4.denominator()));
 }
 
 }  // namespace num_tests
@@ -151,5 +167,10 @@ int main() {
     run_checkedness();
     run_euclid_instance();
     run_detail_policy();
+    run_rational_ops();
+    run_numvalue_order_neg();
+    run_complex_parts();
+    run_division();
+    run_text_output();
     return test::suite_summary("numeric module (isolated)");
 }
