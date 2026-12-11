@@ -157,7 +157,7 @@ auto run_numeric_N() -> void {
         auto v = N(*s);
         test::check("NX-05 N(simplify(sqrt(2)/sqrt(2))) == 1 exactly",
                     v.ok() && v == NumValue{std::int64_t{1}},
-                    "simplified first -> exact 1, got " + to_string(v));
+                    "simplified first -> exact 1, got " + test::num_text(v));
         auto raw = N(*parse("sqrt(2)/sqrt(2)"));
         test::check("NX-05b N of the raw tree is Real near 1 (honest, not exact)",
                     raw.is_real() && near(raw.to_real(), 1.0, 1e-9),

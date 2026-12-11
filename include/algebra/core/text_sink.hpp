@@ -43,13 +43,18 @@ private:
 // defaultfloat at that precision IS printf's %.*g at the same precision, so this
 // is byte-identical rather than merely close. Checked over 250k values
 // (subnormals, denorm_min, max, inf, -inf, nan, ±0, integer-valued doubles and
-// 200k uniform draws) on 2026-12-10: zero divergences. Defined once, in
-// src/numeric/numeric_detail.cpp — a formatter duplicated per TU is exactly the
-// drift risk num_key's own comment warns about.
+// 200k uniform draws) on 2026-12-10: zero divergences.
 // `prec` is the stream precision the caller used to set (max_digits10 for value
 // keys and printed leaves; the numeric solvers asked for 12 digits).
-[[nodiscard]] auto format_real(double d, int prec = static_cast<int>(
-                                   std::numeric_limits<double>::max_digits10)) -> std::string;
+//
+// Buffer contract (snprintf-style): writes a NUL-terminated rendering into `out`
+// when cap > 0 and RETURNS THE NUMBER OF CHARS EXCLUDING the NUL; a return >=
+// cap means truncation. char[48] fits every double rendering (%g or %.Ng).
+// The second overload is the common max_digits10 case. Defined once, in
+// src/numeric/numeric_detail.cpp — a formatter duplicated per TU is exactly the
+// drift risk num_key's own comment warns about.
+[[nodiscard]] auto format_real(double d, int prec, char* out, std::size_t cap) -> std::size_t;
+[[nodiscard]] auto format_real(double d, char* out, std::size_t cap) -> std::size_t;
 
 }  // namespace text
 }  // namespace detail

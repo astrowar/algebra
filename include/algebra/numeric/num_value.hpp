@@ -15,10 +15,14 @@
 #include <algebra/numeric/rational_number.hpp>
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>   // snprintf only: to_string's decimal form, no stream deps
 #include <limits>
-#include <string>
+// No <string>, no streams: this is a math core — it never allocates text. The
+// number->text path writes into a caller-supplied char buffer (see to_string
+// below); frontends that need std::string build one at their own boundary.
+// Bare-target rule: see TODO_TAMANHO_ESP32.md and check_ownership.sh §5.
 // No stream dependency at all: the numeric headers carry no operator<< and
 // never touch <iostream>/<ostream>. Text formatting lives where a stream is
 // already at hand (detail::expr::num_key / print_num build the print form;
@@ -358,11 +362,17 @@ public:
 auto make_complex(const NumValue& re, const NumValue& im) -> NumValue;
 
 // Text form of a numeric leaf — the core's only number->text path (no stream
-// operators on the numeric types: the core never touches a terminal, and the
-// frontend prints what this returns). Same text the removed operator<<
-// produced: integral values of any kind as an integer, non-integral rationals
-// as "p/q", reals in defaultfloat (%g, 6 significant digits).
+// operators on the numeric types, no std::string: the math core renders numbers,
+// it never manipulates text). Same text the removed operator<< produced:
+// integral values of any kind as an integer, non-integral rationals as "p/q",
+// reals in defaultfloat (%g, 6 significant digits), complex as "re + im i".
+//
+// Buffer contract (snprintf-style): writes a NUL-terminated rendering into
+// `out` when cap > 0, and RETURNS THE NUMBER OF CHARS RENDERED EXCLUDING the
+// NUL — a return >= cap means truncation happened and `out` holds a prefix.
+// Worst case fits char[96] for every NumValue (two int64 rationals plus " + "
+// and "i"); callers size accordingly and may probe with out == nullptr.
 // Defined out-of-line in src/numeric/numeric_detail.cpp (inline audit 2026-12-09).
-[[nodiscard]] auto to_string(const NumValue& v) -> std::string;
+[[nodiscard]] auto to_string(const NumValue& v, char* out, std::size_t cap) -> std::size_t;
 
 } // namespace algebra

@@ -41,6 +41,12 @@
 
 namespace test {
 
+// Test-side boundary: the numeric lib renders into caller buffers, never text.
+inline auto num_text(const algebra::NumValue& v) -> std::string {
+    char buf[96]; const std::size_t n = algebra::to_string(v, buf, sizeof buf);
+    return std::string(buf, n < sizeof buf ? n : sizeof buf - 1);
+}
+
 // parse → simplify → matches `expected` (exact print, whitespace-squash, or
 // structural equality with the parsed expected form).
 inline auto expect_simplify(const char* input, const char* expected) -> void {
@@ -105,7 +111,7 @@ inline auto expect_eval(const char* input, std::int64_t expected) -> void {
     using namespace algebra;
     auto e = parse(input);
     auto val = e->evaluate();
-    check(input, val == NumValue{expected}, "evaluated to " + to_string(val));
+    check(input, val == NumValue{expected}, "evaluated to " + num_text(val));
 }
 
 // parse both sides; structural match of `input` against `pattern` with the

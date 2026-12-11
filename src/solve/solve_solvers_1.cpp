@@ -100,8 +100,9 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         double sd = std::sqrt(d);
         double x1 = (-db + sd) / (2.0 * da);
         double x2 = (-db - sd) / (2.0 * da);
-        const std::string t1 = detail::text::format_real(x1, 12);
-        const std::string t2 = detail::text::format_real(x2, 12);
+        char t1[48], t2[48];
+        (void)detail::text::format_real(x1, 12, t1, sizeof t1);   // NUL-terminated buffer is the contract
+        (void)detail::text::format_real(x2, 12, t2, sizeof t2);
         r.status = SolveStatus::Finite;
         r.expr_roots.push_back(Expr::number(NumValue{x1}));
         r.roots.push_back(t1);
@@ -137,8 +138,11 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
                 os.put("/");
                 os.put_int(q.denominator());
             }
-        } else
-            os.put(detail::text::format_real(v.to_real()));
+        } else {
+            char tb[48];
+            (void)detail::text::format_real(v.to_real(), tb, sizeof tb);
+            os.put(tb);
+        }
         return os.str();
     };
 

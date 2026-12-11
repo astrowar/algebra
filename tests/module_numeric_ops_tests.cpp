@@ -152,33 +152,50 @@ auto run_division() -> void {
 
 auto run_text_output() -> void {
     test::section("Text form: to_string + format_real (NM-T)");
+    // Verification boundary: the lib renders into caller buffers, never text.
+    const auto text_of = [](const NumValue& v) -> std::string {
+        char buf[96]; const std::size_t n = algebra::to_string(v, buf, sizeof buf);
+        return std::string(buf, n < sizeof buf ? n : sizeof buf - 1);
+    };
     test::check("NM-T01 integral kinds print as integers (Int/Rational/Real alike)",
-                algebra::to_string(NumValue{7}) == "7"
-                    && algebra::to_string(NumValue{Rational{4, 2}}) == "2"
-                    && algebra::to_string(NumValue{3.0}) == "3", "<form drift>");
+                text_of(NumValue{7}) == "7"
+                    && text_of(NumValue{Rational{4, 2}}) == "2"
+                    && text_of(NumValue{3.0}) == "3", "<form drift>");
     test::check("NM-T02 non-integral rational prints p/q",
-                algebra::to_string(NumValue{Rational{3, 2}}) == "3/2", "<wrong>");
+                text_of(NumValue{Rational{3, 2}}) == "3/2", "<wrong>");
     test::check("NM-T03 Real leaf prints %g defaultfloat",
-                algebra::to_string(NumValue{1.5}) == "1.5", "<wrong>");
+                text_of(NumValue{1.5}) == "1.5", "<wrong>");
     test::check("NM-T04 poison prints as poison, never as an invented number",
-                algebra::to_string(NumValue::invalid()) == "poison", "<fabricated a value>");
+                text_of(NumValue::invalid()) == "poison", "<fabricated a value>");
     const NumValue z{NumValue{3}, NumValue{2}};
     test::check("NM-T05 complex forms pin down exactly",
-                algebra::to_string(z) == "3 + 2i"
-                    && algebra::to_string(NumValue{NumValue{3}, NumValue{-2}}) == "3 - 2i"
-                    && algebra::to_string(NumValue{NumValue{0}, NumValue{2}}) == "2i"
-                    && algebra::to_string(NumValue{NumValue{0}, NumValue{1}}) == "i"
-                    && algebra::to_string(NumValue{NumValue{0}, NumValue{-1}}) == "-i"
-                    && algebra::to_string(NumValue{NumValue{5}, NumValue{0}}) == "5",
+                text_of(z) == "3 + 2i"
+                    && text_of(NumValue{NumValue{3}, NumValue{-2}}) == "3 - 2i"
+                    && text_of(NumValue{NumValue{0}, NumValue{2}}) == "2i"
+                    && text_of(NumValue{NumValue{0}, NumValue{1}}) == "i"
+                    && text_of(NumValue{NumValue{0}, NumValue{-1}}) == "-i"
+                    && text_of(NumValue{NumValue{5}, NumValue{0}}) == "5",
                "<form drift>");
+    test::check("NM-T09 buffer contract: snprintf-style length + NUL termination",
+                [] {
+                    char small[4];
+                    const std::size_t n = algebra::to_string(NumValue{NumValue{123456789},
+                                                                 NumValue{987654321}},
+                                                            small, sizeof small);
+                    return n > sizeof small && small[3] == '\0';
+                }(),
+               "<length or termination wrong>");
     // The documented contract: byte-identical to `os.precision(max_digits10); os << d`.
     std::ostringstream os;
     os.precision(std::numeric_limits<double>::max_digits10);
     os << 0.1;
+    char b[48];
+    const std::size_t bn = algebra::detail::text::format_real(0.1, b, sizeof b);
     test::check("NM-T07 format_real matches the stream form it replaced",
-                algebra::detail::text::format_real(0.1) == os.str(), "<diverged>");
+                std::string(b, bn) == os.str(), "<diverged>");
     test::check("NM-T08 explicit precision reaches the formatter",
-                algebra::detail::text::format_real(0.123456, 3) == "0.123", "<ignored prec>");
+                algebra::detail::text::format_real(0.123456, 3, b, sizeof b) <= sizeof b
+                    && std::string(b) == "0.123", "<ignored prec>");
 }
 
 }  // namespace num_tests

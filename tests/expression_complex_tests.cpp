@@ -113,8 +113,8 @@ auto run_complex() -> void {
                     sum.im_value() == NumValue{Rational{1, 2}},
                     "3/4 + 1/2i stays exact");
         test::check("CX-06b exact complex prints exactly",
-                    to_string(sum) == "3/4 + 1/2i",
-                    "to_string(sum) = \"" + to_string(sum) + "\"");
+                    test::num_text(sum) == "3/4 + 1/2i",
+                    "to_string(sum) = \"" + test::num_text(sum) + "\"");
     }
 
     // CX-07: algebraic properties (plan §3) on fixed values — commutativity,
@@ -175,12 +175,12 @@ auto run_complex() -> void {
 
     // CX-11: text forms (no round-trip promise — the parser has no literal).
     {
-        bool ok = to_string(cx(3, 2)) == "3 + 2i" &&
-                  to_string(cx(3, -2)) == "3 - 2i" &&
-                  to_string(cx(2, 0)) == "2" &&
-                  to_string(cx(0, 1)) == "i" &&
-                  to_string(cx(0, -1)) == "-i" &&
-                  to_string(cx(1, 2) / cx(1, 2)) == "1";
+        bool ok = test::num_text(cx(3, 2)) == "3 + 2i" &&
+                  test::num_text(cx(3, -2)) == "3 - 2i" &&
+                  test::num_text(cx(2, 0)) == "2" &&
+                  test::num_text(cx(0, 1)) == "i" &&
+                  test::num_text(cx(0, -1)) == "-i" &&
+                  test::num_text(cx(1, 2) / cx(1, 2)) == "1";
         test::check("CX-11 complex text forms", ok,
                     "\"3 + 2i\", \"3 - 2i\", \"2\", \"i\", \"-i\"");
     }
@@ -484,7 +484,7 @@ auto run_complex_plan() -> void {
 
         test::check("INT03 substitute x=2i: (2i)²+1 = -3",
                     v03 == NumValue{std::int64_t{-3}},
-                    "got " + to_string(v03));
+                    "got " + test::num_text(v03));
         test::check("INT04 d/dx(i·x²) = 2ix (numeric at x=2)", int04, "4i both ways");
         test::check("INT09 d/dx e^(ix) keeps the i factor", int09, d9);
         test::check("INT10 d/dx ln(x+i) = 1/(x+i)", int10, d10);
@@ -504,7 +504,7 @@ auto run_complex_plan() -> void {
                   ea07.re_value() == NumValue{Rational{-1, two50}} &&  // -1/2^50 exact
                   ea07.im_value() == NumValue{std::int64_t{0}} &&
                   !hi.ok() &&                                      // honest overflow
-                  to_string(hi) == "poison" &&                     // never "0"
+                  test::num_text(hi) == "poison" &&                     // never "0"
                   simp6 == "1";                                    // period-4 fold
         test::check("EA04-07 + HI boundary: exact ±2^50, honest overflow", ok,
                     "(1+i)^100=-2^50; (1+i)^-100=-1/2^50; (10^20)² poison; i^(10^9)=1");
@@ -613,7 +613,7 @@ auto run_complex_parse() -> void {
     {
         const auto v = parse("3+2i")->evaluate();
         test::check("PL-01 parse(3+2i) = 3+2i exact",
-                    is_z(v, 3, 2), to_string(v));
+                    is_z(v, 3, 2), test::num_text(v));
     }
     // PL-02: 2i evaluates to cx(0,2); the bare i is the unit
     {
@@ -621,12 +621,12 @@ auto run_complex_parse() -> void {
         const auto u = parse("i")->evaluate();
         test::check("PL-02 parse(2i) = 2i, parse(i) = i",
                     is_z(v, 0, 2) && is_z(u, 0, 1),
-                    to_string(v) + ", " + to_string(u));
+                    test::num_text(v) + ", " + test::num_text(u));
     }
     // PL-03: 3-2i (negative imaginary part)
     {
         const auto v = parse("3-2i")->evaluate();
-        test::check("PL-03 parse(3-2i) = 3-2i exact", is_z(v, 3, -2), to_string(v));
+        test::check("PL-03 parse(3-2i) = 3-2i exact", is_z(v, 3, -2), test::num_text(v));
     }
     // PL-04: Real parts (3.5+2.1i)
     {
@@ -634,12 +634,12 @@ auto run_complex_parse() -> void {
         const bool ok = v.ok() && v.is_complex()
             && std::abs(v.re_value().to_real() - 3.5) < 1e-12
             && std::abs(v.im_value().to_real() - 2.1) < 1e-12;
-        test::check("PL-04 parse(3.5+2.1i) = 3.5+2.1i", ok, to_string(v));
+        test::check("PL-04 parse(3.5+2.1i) = 3.5+2.1i", ok, test::num_text(v));
     }
-    // PL-05: the round-trip — to_string(cx) parses back to the same print
+    // PL-05: the round-trip — test::num_text(cx) parses back to the same print
     {
         const NumValue z(NumValue{std::int64_t{3}}, NumValue{std::int64_t{2}});
-        const auto s = to_string(z);
+        const auto s = test::num_text(z);
         const auto back = parse(s);
         test::check("PL-05 to_string/parse round-trip is byte-stable",
                     back && back->print() == s,
@@ -651,7 +651,7 @@ auto run_complex_parse() -> void {
     {
         const auto explicit_mul = parse("3 + 2*i")->evaluate();
         test::check("PL-06 explicit 3 + 2*i still exact; 2ix not a literal",
-                    is_z(explicit_mul, 3, 2), to_string(explicit_mul));
+                    is_z(explicit_mul, 3, 2), test::num_text(explicit_mul));
     }
 }
 

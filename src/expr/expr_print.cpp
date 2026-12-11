@@ -16,8 +16,13 @@ namespace algebra::detail::expr {
 auto num_key(const NumValue& v) -> std::string {
     // A complex leaf keys on its full text: to_real() is NaN for complex, and
     // every complex value would collapse onto "nan" — grouping distinct
-    // constants as like terms.
-    if (v.is_complex()) return to_string(v);
+    // constants as like terms. The numeric module renders into a caller buffer;
+    // the frontend boundary is where std::string is born.
+    if (v.is_complex()) {
+        char buf[96];
+        const std::size_t n = to_string(v, buf, sizeof buf);
+        return std::string(buf, n < sizeof buf ? n : sizeof buf - 1);
+    }
     // Explicit per-kind formatting: integral values of any kind print as their
     // integer, non-integral rationals as p/q, reals as the promoted double at
     // max_digits10. Every branch is a plain append (text::Sink / format_real);
@@ -29,7 +34,9 @@ auto num_key(const NumValue& v) -> std::string {
         const Rational q = v.to_rational();
         return std::to_string(q.numerator()) + "/" + std::to_string(q.denominator());
     }
-    return text::format_real(v.to_real());
+    char buf[48];
+    const std::size_t n = text::format_real(v.to_real(), buf, sizeof buf);
+    return std::string(buf, n < sizeof buf ? n : sizeof buf - 1);
 }
 
 // A Rational leaf is not an atom: `x^1/2` reparses as (x^1)/2 and `1/2^x` as
@@ -38,9 +45,21 @@ auto num_key(const NumValue& v) -> std::string {
 // parser builds it — `p / q`, a mul-precedence expression — and parenthesize it
 // wherever a tighter operator would swallow part of it.
 void print_num(text::Sink& os, const NumValue& v, int parent_prec) {
-    if (v.is_complex()) { os.put(to_string(v)); return; }   // level A: best-effort text
+    if (v.is_complex()) {
+        char buf[96];                              // level A: best-effort text
+        const std::size_t n = to_string(v, buf, sizeof buf);
+        (void)n;  // NUL-terminated buffer is the contract; length not needed here
+        os.put(buf);                              // NUL-terminated; put stops there
+        return;
+    }
     if (auto iv = v.as_int()) { os.put_int(*iv); return; }   // integers, and x/1
-    if (!v.is_exact()) { os.put(text::format_real(v.to_real())); return; }
+    if (!v.is_exact()) {
+        char buf[48];
+        const std::size_t n = text::format_real(v.to_real(), buf, sizeof buf);
+        (void)n;
+        os.put(buf);
+        return;
+    }
     const Rational q = v.to_rational();
     const bool need_parens = parent_prec > prec_mul;
     if (need_parens) os.put("(");

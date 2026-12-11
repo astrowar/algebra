@@ -157,7 +157,10 @@ auto append_root(SolveResult& r, double x) -> void {
         r.expr_roots.push_back(Expr::number(NumValue{std::int64_t{static_cast<std::int64_t>(near)}}));
         r.roots.push_back(std::to_string(static_cast<std::int64_t>(near)));
     } else {
-        r.roots.push_back(detail::text::format_real(x, 12));
+        char b[48];
+        const std::size_t n = detail::text::format_real(x, 12, b, sizeof b);
+        (void)n;  // NUL-terminated buffer is the contract
+        r.roots.push_back(b);
         r.expr_roots.push_back(Expr::number(NumValue{x}));
     }
 }
