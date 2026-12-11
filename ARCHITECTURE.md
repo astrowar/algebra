@@ -180,12 +180,14 @@ The library targets bare environments and enforces three rules by gate
    no stream operators; the only number→text path is
    `algebra::to_string(NumValue)`, and printing returns strings
    (`Expr::print`, `<sstream>` is in-memory).
-3. **Size is a feature** (`ALGEBRA_EMBEDDED`, `ALGEBRA_WITH_INTEGRATION`):
-   `-Os` + sections + no exceptions/RTTI for the library target (−26% text),
-   and the integration module (~25% of the text, a perfect leaf) is
-   gateable. One shared sort body (`core/sort.hpp`, type-erased comparator)
-   replaced three `std::sort` instantiations (sort-related text −72%).
-   Measured totals on host: −45% library text with both switches.
+3. **Size is a feature** (`ALGEBRA_EMBEDDED`, per-module gates):
+   `-Os` + sections + no exceptions/RTTI for the library target (−26% text).
+   Integration Engine v2 is gateable; the legacy table-driven integration module
+   was **deleted** on 2026-12-11 (its ~391 KB never compiled by default since
+   2026-12-08 — removing it removes the option, not the bytes). One shared sort
+   body (`core/sort.hpp`, type-erased comparator) replaced three `std::sort`
+   instantiations (sort-related text −72%). Measured totals on host: −45%
+   library text with the size switches.
 
 
 ## Module map (dependency direction)

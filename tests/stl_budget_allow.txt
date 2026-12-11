@@ -11,7 +11,6 @@ include/algebra/elementary/elementary_types.hpp
 include/algebra/eliminate/eliminate.hpp
 include/algebra/equality/equality_types.hpp
 include/algebra/expr/expr.hpp
-include/algebra/integration/integration_types.hpp
 include/algebra/manipulation/apart.hpp
 include/algebra/manipulation/cancel.hpp
 include/algebra/manipulation/coefficient.hpp
@@ -59,7 +58,6 @@ src/elementary/simplify_elementary_detail.hpp
 src/equality/equality_detail.hpp
 src/equality/equality_rational_tier.hpp
 src/expr/expr_shape.hpp
-src/integration/integration_detail.hpp
 src/integration_engine/engine_detail.hpp
 src/numeric/numeric_detail.hpp
 src/polynomial/gcd_detail.hpp

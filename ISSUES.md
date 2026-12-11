@@ -1557,3 +1557,43 @@ mensagem aparece, e em `-O1..-O3`, onde não aparece).
 crash; `ctest` verde em `build-gcc` (default) e `build-size-tiny` (93/94 — só o gate
 pré-existente `hygiene.line_limits` de `tools/bin_sections.cpp` falha). Contrato "recusa
 honesta, nunca fabricação" volta a valer no caminho de recusa.
+
+---
+
+## 2026-12-11 — Módulo de integração legado REMOVIDO da árvore (só fica o Engine v2)
+
+**Removido:** `src/integration/` (24 TUs + `integration_detail.hpp`),
+`include/algebra/integration/{integration,integration_types}.hpp`, as cinco seções de
+teste (`tests/integration_{,100_,table_coverage_,adversarial_,adversarial_80_}tests.cpp`),
+`tools/integ_probe.cpp`, e do build: a opção `ALGEBRA_WITH_INTEGRATION`, os macros
+`ALGEBRA_NO_INTEGRATION` / `ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION`, o alvo condicionado
+`algebra_cli` e as entradas obsoletas em `tests/stl_budget_allow.txt` e
+`tests/string_budget_allow.txt`. `tests/check_line_limits.sh` perdeu a única exclusão que
+tinha — agora mede a árvore inteira.
+
+**Por quê:** o módulo estava OFF por default desde 2026-12-08 e já era substituído pelo
+Engine v2; mantê-lo atrás de um `#error` custava leitura, orçamento congelado e um gate
+excluído. `algebra::engine::integrate` passa a ser O `integrate()` da biblioteca.
+
+**CLI preservado (portado):** `tools/algebra_cli.cpp` usava a API legada
+(`IntegrationContext`, `r.primitive`, `validity_conditions`). Foi portado para o Engine v2
+(`engine::integrate(e, var)` → `Result{status, antiderivative, verified, firings}`) com um
+`status_text()` local; o comando `i` imprime verificação e firings no lugar das condições de
+validade (o engine não tem essa lista — ele VERIFICA derivando). Exemplo real:
+
+```
+int: integral of sin(x) dx = -cos(x)   [verified, 15 firings]
+int: integral of 1 / (x^2 - 1) dx = -1 / 2 * log(x + 1) + 1 / 2 * log(x - 1)   [verified, 49 firings]
+```
+
+**Defeito pré-existente achado no caminho (corrigido):** `tools/algebra_cli.cpp` tinha duas
+linhas corrompidas em `do_solve` — uma chamada truncada (`e->print().c_str(` sem fechar) e um
+`\n` literal dentro de string. Nunca foi compilado porque o alvo só existia sob
+`ALGEBRA_WITH_INTEGRATION=ON` (OFF): código morto que só quebraria em quem ligasse o módulo.
+É argumento a favor de não manter módulos "de reserva" — nem o compiler os exercita.
+
+**Verificação:** 93/94 em Release, Debug endurecido (`_GLIBCXX_DEBUG` + assertions + stack
+protector) e registry pequeno (`ALGEBRA_TINY_REGISTRY=ON`); único failure é o gate
+pré-existente `hygiene.line_limits` de `tools/bin_sections.cpp`. Gates de strings/STL/limites
+rodam limpos com as entradas obsoletas removidas. Docs atualizadas (`README.md`,
+`ARCHITECTURE.md`) para não referenciar mais a opção antiga.

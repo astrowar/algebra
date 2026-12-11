@@ -28,7 +28,7 @@
 #include <algebra/manipulation/manipulation.hpp>
 // Needed by the declarations below: they speak in Condition terms (UCond), and this is
 // where those come from. Removing it looked safe under a bare -fsyntax-only probe and was
-// not -- the real build defines ALGEBRA_NO_INTEGRATION, which changes what resolves.
+// not -- module gating macros change what resolves in a real build (see CMakeLists).
 
 
 #include <optional>

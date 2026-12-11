@@ -10,9 +10,9 @@
 # the acceptance criterion of the last batch. An entry that no longer violates
 # the limit is itself a failure (stale entry = the gate stopped noticing).
 #
-# Excluded by design: the obsolete legacy integration module (ALGEBRA_WITH_INTEGRATION=OFF,
-# behind an #error gate since 34ee2b2) — refactoring dead code is waste; it is a
-# removal candidate instead (see PLANO_DIVISAO_ARQUIVOS.md §1).
+# No exclusions left: the legacy integration module this gate used to skip was
+# DELETED on 2026-12-11 (src/integration/, include/algebra/integration/, its test
+# sections), so every file in the tree is measured now.
 #
 # Exit non-zero and print the offenders. Run from anywhere:
 #     sh tests/check_line_limits.sh
@@ -36,14 +36,6 @@ allowed() {
 }
 
 while IFS= read -r f; do
-    # Legacy exclusion (see header): obsolete module + its test sections.
-    case "$f" in
-        src/integration/*|\
-        tests/integration_tests.cpp|\
-        tests/integration_100_tests.cpp|\
-        tests/integration_table_coverage_tests.cpp|\
-        tests/integration_adversarial*) continue ;;
-    esac
     n=$(wc -l < "$f")
     if [ "$n" -gt "$LIMIT" ]; then
         if allowed "$f"; then

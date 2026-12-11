@@ -308,8 +308,9 @@ promoted to errors), `-DALGEBRA_POOL_ALLOC=ON -DALGEBRA_POOL_SIZE=<bytes>`
 (routes `operator new/delete` through a static pool), and
 `-DALGEBRA_EMBEDDED=ON` (size-optimized library for bare targets — ESP32:
 `-Os`, function/data sections, no exceptions/RTTI in the library), and
-`-DALGEBRA_WITH_INTEGRATION=OFF` (drops the integration module — ~25% of
-the library's text, a perfect leaf: nothing else calls `integrate()`).
+`-DALGEBRA_WITH_INTEGRATION_ENGINE=OFF` (drops Integration Engine v2). The
+legacy table-driven integration module was deleted on 2026-12-11 — `algebra::engine::integrate`
+is the only integration path left.
 Measured on host: −26% with EMBEDDED, and **−45% total** with both (1.93 MB
 → 1.04 MB library text). Tests adjust automatically.
 The tree builds

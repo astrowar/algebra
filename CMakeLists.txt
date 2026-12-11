@@ -123,54 +123,21 @@ elseif (ALGEBRA_LTO AND ALGEBRA_EMBEDDED)
     message(WARNING "ALGEBRA_LTO ignored for embedded builds: size policy wins over cross-TU inlining")
 endif()
 
-#Module gating(ESP32 size) : integration is ~25 % of the library's text and a
-#perfect leaf — no other module calls integrate() and no other public header
-#includes it.OFF drops the module's sources, the public declaration (via
-#ALGEBRA_NO_INTEGRATION), the integration test sections, and the CLI target
-#that links against it.Everything else builds and tests normally.
-#Legacy integration module : OFF by default since 2026 - 12 - 08. Integration Engine
-#v2(ALGEBRA_WITH_INTEGRATION_ENGINE, below) supersedes it, and the legacy
-#sources are ~391 KB(~24 %) of the EMBEDDED library — the biggest remaining
-#lever toward fitting ESP32 app partitions(TODO_TAMANHO_ESP32.md §3).Turn it
-#back ON only when you need the legacy tables / coverage or its CLI frontend.
-option(ALGEBRA_WITH_INTEGRATION "Legacy symbolic integration module (superseded by Engine v2; enable for the legacy tables and algebra_cli)" OFF)
+#Module gating(ESP32 size) : every heavy module is an OPTION, not a compile-day
+#decision. Integration Engine v2 is the only integration path in the tree — the
+#legacy table-driven module (ALGEBRA_WITH_INTEGRATION, ~391 KB of the EMBEDDED
+#library, superseded since 2026-12-08) was DELETED on 2026-12-11: its sources,
+#public headers, test sections and CLI frontend are gone, so `algebra::engine::
+#integrate` is THE integrate() and there is nothing left to gate.
 option(ALGEBRA_WITH_INTEGRATION_ENGINE "Integration Engine v2 (size-optimised strategy/callback engine, Integration_v2.md)" ON)
 
 #Header - only except for the definitions moved out of the headers : they were
 #inline, so every TU recompiled them.Adding a moved - out definition means
 #listing its.cpp here.
-set(ALGEBRA_INTEGRATION_SRCS
-    src/integration/integration.cpp
-    src/integration/integration_quotient.cpp
-    src/integration/integration_product.cpp
-    src/integration/integration_trig.cpp
-    src/integration/integration_hyperbolic.cpp
-    src/integration/integration_log.cpp
-    src/integration/integration_reduction.cpp
-    src/integration/integration_trig_product.cpp
-    src/integration/integration_poly_exp_trig.cpp
-    src/integration/integration_domain.cpp
-    src/integration/integration_param_affine.cpp
-    src/integration/integration_param_quad.cpp
-    src/integration/integration_term.cpp
-    src/integration/integration_term_ext.cpp
-    src/integration/integration_subst.cpp
-    src/integration/integration_subst_kernels.cpp
-    src/integration/integration_rational.cpp
-    src/integration/integration_parts.cpp
-    src/integration/integration_radical.cpp
-    src/integration/integration_radical_affine.cpp
-    src/integration/integration_radical_quad.cpp
-    src/integration/integration_radical_special.cpp
-    src/integration/integrate.cpp
-)
-if(NOT ALGEBRA_WITH_INTEGRATION)
-    set(ALGEBRA_INTEGRATION_SRCS "")
-endif()
 
-#Integration Engine v2(Integration_v2.md) : a compact, strategy / callback - driven
-#engine.Its own leaf module and gate — independent of the legacy integration
-#sources above(it only needs the core derivative / matching / expand modules).
+#Integration Engine v2(Integration_v2.md) : the ONLY integration module. A compact,
+#strategy / callback - driven leaf — it needs just the core derivative / matching /
+#expand modules.
 set(ALGEBRA_INTEGRATION_ENGINE_SRCS
     src/integration_engine/engine_core.cpp
     src/integration_engine/engine_small.cpp
@@ -197,7 +164,7 @@ endif()
 # labels/Box::print/SystemResult::print_summary. The core never calls them, so an
 # embedded consumer that renders its own messages can drop the whole layer
 # (ALGEBRA_NO_REPORT makes the headers fall back to empty stubs, so nothing fails
-# to link). Precedent: ALGEBRA_WITH_INTEGRATION. Diagnostic fields that are RESULT
+# to link. Diagnostic fields that are RESULT
 # DATA stay in core; see TODO_TAMANHO_ESP32.md §U. NOTE: the test suite asserts on
 # report TEXT, so run it with this ON.
 #
@@ -264,7 +231,6 @@ add_library(algebra STATIC
     src/expr/expr_print.cpp
     src/expr/expr_print_walk.cpp
     src/expr/expr_shape.cpp
-    ${ALGEBRA_INTEGRATION_SRCS}
     ${ALGEBRA_INTEGRATION_ENGINE_SRCS}
     src/manipulation/apart_1.cpp
     src/manipulation/apart_2.cpp
@@ -384,14 +350,6 @@ if (ALGEBRA_TINY_REGISTRY)
         ALGEBRA_NAME_BLOCK_SIZE=1024u)   # 4 KiB of name text worst case
     message(STATUS "ALGEBRA_TINY_REGISTRY=ON: ${ALGEBRA_SYMBOL_CAPACITY} interned symbols, 128 slots, 4x1 KiB name arena")
 endif()
-if (NOT ALGEBRA_WITH_INTEGRATION)
-    target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION)
-else()
-    # Legacy module opt-in: its headers now #error unless this is defined,
-    # so only an explicit -DALGEBRA_WITH_INTEGRATION=ON can build them.
-    message(WARNING "ALGEBRA_WITH_INTEGRATION=ON builds the OBSOLETE legacy integration module; use Integration Engine v2 (algebra::engine::integrate) instead.")
-    target_compile_definitions(algebra PUBLIC ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
-endif()
 if (NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     target_compile_definitions(algebra PUBLIC ALGEBRA_NO_INTEGRATION_ENGINE)
 endif()
@@ -448,9 +406,9 @@ target_include_directories(algebra_demo PRIVATE include)
 target_compile_options(algebra_demo PRIVATE ${ALGEBRA_WARNINGS})
 target_link_libraries(algebra_demo PRIVATE algebra)
 
-if (ALGEBRA_WITH_INTEGRATION)
-#The CLI is the integration - heavy frontend; without the module it has
-#nothing left to do.
+#The CLI is the integration-heavy frontend; its integrate command goes through
+#Integration Engine v2 since the legacy table module was deleted (2026-12-11).
+if (TRUE)
     add_executable(algebra_cli tools/algebra_cli.cpp)
     target_include_directories(algebra_cli PRIVATE include)
     target_compile_options(algebra_cli PRIVATE ${ALGEBRA_WARNINGS})
@@ -540,7 +498,7 @@ function(algebra_register_sections suite target driver)
         set(_fn "${CMAKE_MATCH_1}")
         set(_tier "${CMAKE_MATCH_2}")
         if(NOT _fn IN_LIST _defined)
-            # Guarded out of this configuration (ALGEBRA_NO_INTEGRATION and friends).
+            # Guarded out of this configuration (ALGEBRA_NO_INTEGRATION_ENGINE and friends).
             continue()
         endif()
         string(REGEX REPLACE "^run_" "" _id "${_fn}")
@@ -644,11 +602,6 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_keys_tests.cpp
     tests/expression_sqrt_extract_tests.cpp
     tests/expression_gcd_concept_tests.cpp
-    tests/integration_tests.cpp
-    tests/integration_100_tests.cpp
-    tests/integration_table_coverage_tests.cpp
-    tests/integration_adversarial_tests.cpp
-    tests/integration_adversarial_80_tests.cpp
     tests/integration_engine_tests.cpp
     tests/integration_formula_matrix_tests.cpp
     tests/funclib_tests.cpp
@@ -658,14 +611,6 @@ set(ALGEBRA_TEST_SRCS
     tests/expression_sort_tests.cpp
     tests/expression_complex_tests.cpp
     )
-if(NOT ALGEBRA_WITH_INTEGRATION)
-    list(REMOVE_ITEM ALGEBRA_TEST_SRCS
-        tests/integration_tests.cpp
-        tests/integration_100_tests.cpp
-        tests/integration_table_coverage_tests.cpp
-        tests/integration_adversarial_tests.cpp
-        tests/integration_adversarial_80_tests.cpp)
-endif()
 if(NOT ALGEBRA_WITH_INTEGRATION_ENGINE)
     list(REMOVE_ITEM ALGEBRA_TEST_SRCS
         tests/integration_engine_tests.cpp
@@ -679,8 +624,8 @@ target_link_libraries(algebra_tests PRIVATE algebra)
 if(NOT ALGEBRA_WITH_REPORT)
     # The suite asserts on report TEXT (render/explain/trace labels). With the
     # report layer compiled out those assertions have nothing to check, so this
-    # configuration is a CONSUMER build, not a test build — same rule as
-    # ALGEBRA_WITH_INTEGRATION. Enable it to run ctest.
+    # configuration is a CONSUMER build, not a test build — same rule as the
+    # module gates above. Enable it to run ctest.
     message(STATUS "ALGEBRA_WITH_REPORT=OFF: suite not registered (needs report text)")
 else()
 
@@ -740,9 +685,6 @@ add_library(algebra_api_gate STATIC
     ${_api_iso})
 target_include_directories(algebra_api_gate PRIVATE include)
 target_compile_options(algebra_api_gate PRIVATE ${ALGEBRA_WARNINGS})
-# The gate compiles every public header, including the retired legacy integration
-# ones; accept the obsolete marker so its #error guard stays in force for everyone else.
-target_compile_definitions(algebra_api_gate PRIVATE ALGEBRA_ACCEPT_OBSOLETE_INTEGRATION)
 
 # Equality engine tests: one file per tier / policy section,
 # equality_tests.cpp is the driver (main). Shared harness: framework.hpp +

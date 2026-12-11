@@ -41,13 +41,6 @@ auto run_rewrite_rules() -> void;
 auto run_eliminate() -> void;
 auto run_elementary() -> void;
 auto run_formal() -> void;
-#ifndef ALGEBRA_NO_INTEGRATION
-auto run_integration() -> void;
-auto run_integration_100() -> void;
-auto run_integration_table_coverage() -> void;
-auto run_integration_adversarial() -> void;
-auto run_integration_adversarial_80() -> void;
-#endif
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
 auto run_integration_engine() -> void;
 auto run_formula_matrix() -> void;
@@ -126,13 +119,6 @@ static const ::test::Section kSections[] = {
     SEC(run_eliminate, quick)
     SEC(run_elementary, quick)
     SEC(run_formal, quick)
-#ifndef ALGEBRA_NO_INTEGRATION
-    SEC(run_integration, quick)
-    SEC(run_integration_100, quick)
-    SEC(run_integration_table_coverage, quick)
-    SEC(run_integration_adversarial, quick)
-    SEC(run_integration_adversarial_80, stress)
-#endif
 #ifndef ALGEBRA_NO_INTEGRATION_ENGINE
     SEC(run_integration_engine, quick)
     SEC(run_formula_matrix, quick)       // §2.02 general-formula matrix (data-driven acceptance)

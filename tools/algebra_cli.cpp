@@ -15,7 +15,7 @@
 // Parse/compute failures print a reason instead of aborting.
 
 #include <algebra/algebra.hpp>
-#include <algebra/integration/integration.hpp>
+#include <algebra/integration_engine/engine.hpp>
 #ifdef ALGEBRA_POOL_ALLOC
 #include <algebra/memory/pool_alloc.hpp>
 #endif
@@ -92,22 +92,35 @@ void do_derivative(std::string_view body) {
                         var.data(), e->print().c_str(), d->print().c_str());
 }
 
+// Engine v2 (the only integration path since the legacy table module was deleted).
+// The result carries no validity-condition list — verification is a boolean
+// (dF/dx checked against the integrand), so it is printed instead.
+namespace {
+auto status_text(engine::Status s) -> const char* {
+    switch (s) {
+    case engine::Status::Success:       return "success";
+    case engine::Status::Unevaluated:   return "no strategy applied";
+    case engine::Status::Unsupported:   return "outside the supported fragment";
+    case engine::Status::ResourceLimit: return "firing budget exhausted";
+    }
+    return "unknown";
+}
+} // namespace
+
 void do_integrate(std::string_view body) {
     std::string_view expr, var; split_var(body, expr, var);
     if (var.empty()) var = std::string_view("x");
     std::string err;
     auto e = parse_err(expr, err);
     if (!e) { std::printf("int: parse: %s\n", err.c_str()); return; }
-    auto r = integrate(*e, var, IntegrationContext{});
-    if (!r.primitive) {
-        std::printf("int: %s\n", r.diagnostic.empty() ? "no primitive" : r.diagnostic.c_str());
+    const auto r = engine::integrate(*e, var);
+    if (!r.antiderivative) {
+        std::printf("int: %s\n", status_text(r.status));
         return;
     }
-    std::printf("int: integral of %s d%s = %s",
-                e->print().c_str(), var.data(), r.primitive->print().c_str());
-    for (auto& c : r.validity_conditions)
-        if (!c.empty()) std::printf("   [%s]", c.c_str());
-    std::printf("\n");
+    std::printf("int: integral of %s d%s = %s   [%s, %d firings]\n",
+                e->print().c_str(), var.data(), r.antiderivative->print().c_str(),
+                r.verified ? "verified" : "unverified", r.firings);
 }
 
 void do_solve(std::string_view body) {
@@ -120,10 +133,8 @@ void do_solve(std::string_view body) {
     if (!r.solved()) { std::printf("solve: no closed form for %s = 0\n", e->print().c_str()); return; }
     std::printf("solve: %s = 0\n", e->print().c_str());
     for (std::size_t ri = 0; ri < r.root_count(); ++ri)   // pointer+len interface
-        std::printf("  %s = %s
-", var.data(), r.root_at(ri)->print().c_str());
+        std::printf("  %s = %s\n", var.data(), r.root_at(ri)->print().c_str());
 }
-
 int main() {
     std::fputs("algebra> ", stdout);
     std::fflush(stdout);

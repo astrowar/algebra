@@ -50,6 +50,11 @@ caro — ver item 3 abaixo.
 
 ## 1b. Gating por módulo — implementado (`ALGEBRA_WITH_INTEGRATION`)
 
+> **Atualizado 2026-12-11:** o módulo legado foi DELETADO da árvore (fontes, headers, testes, CLI
+> condicionado e a opção). Os números abaixo dele descrevem o estado histórico — a alavanca
+> "integration legado ~391 KB" deixou de existir como decisão: hoje só há o Engine v2,
+> gateável por `ALGEBRA_WITH_INTEGRATION_ENGINE`.
+
 Medição por módulo mostrou `integration` = 25% da biblioteca e folha perfeita
 (nada em `src/` chama `integrate()`; nenhum outro header público o inclui).
 

@@ -12,7 +12,6 @@ include/algebra/expr/expr.hpp
 include/algebra/expr/expr_core.hpp
 include/algebra/expr/expr_eval.hpp
 include/algebra/expr/expr_print.hpp
-include/algebra/integration/integration_types.hpp
 include/algebra/manipulation/apart.hpp
 include/algebra/manipulation/cancel.hpp
 include/algebra/manipulation/factor.hpp
