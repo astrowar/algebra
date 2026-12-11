@@ -1,0 +1,37 @@
+# hygiene.core_messages -- divida congelada (ver tests/check_core_messages.sh).
+# Cada linha = um arquivo de src/core/** que AINDA monta uma frase (literal com duas
+# palavras) em codigo. Sair da lista e o trabalho: codigo devolve CODIGO, frontend escreve.
+#
+# Ordem de ataque por volume (medida por tools/text_sites.py --count-all):
+#   proof/proof_verify_1.cpp        44   verificacao de prova: viram TraceStepKind + codigos
+#   equality/equality_check_1.cpp   42   diagnostico de igualdade: ja ha MatchStop/ErrorCode
+#   expr/expr_eval_2.cpp            31   mensagens de erro de avaliacao -> ErrorCode
+#   equality/equality_rational_tier.cpp 25  tiers/report -> codigos
+#   elementary/elementary_tier.cpp  24   rule_log em prose -> registro estruturado
+#   equality/equality_poly_tier.cpp 18
+#   solve/*, rules/*, systems/*, manipulation/*, domain/*, derivative/*  o resto
+#
+# DONOS isentos: funclib/funclib.cpp, expr/expr_core.cpp.
+
+derivative/derivative.cpp
+domain/domain_analyze.cpp
+domain/domain_detail.cpp
+elementary/elementary_tier.cpp
+elementary/elementary_trig.cpp
+equality/equality_check_1.cpp
+equality/equality_detail.cpp
+equality/equality_poly_tier.cpp
+equality/equality_rational_tier.cpp
+expr/expr_eval_2.cpp
+manipulation/apart_1.cpp
+manipulation/cancel.cpp
+manipulation/factor.cpp
+manipulation/parts.cpp
+manipulation/radical_forms.cpp
+proof/proof_verify_1.cpp
+proof/proof_verify_2.cpp
+rules/axiom_eval_literal.cpp
+solve/solve_1.cpp
+solve/solve_2.cpp
+systems/systems.cpp
+systems/systems_normalize.cpp

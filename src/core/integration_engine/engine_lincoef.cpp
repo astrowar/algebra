@@ -27,7 +27,7 @@
 
 namespace algebra::engine {
 namespace detail {
-auto poly_degree(const CoefficientMap& p, std::string_view var) -> int {
+auto poly_degree(const CoefficientMap& p, SymbolId var) -> int {
     int best = -1;
     for (const auto& [mon, c] : p) {
         (void)c;
@@ -39,7 +39,7 @@ auto poly_degree(const CoefficientMap& p, std::string_view var) -> int {
 }
 
 // Coefficient of var^r in a univariate map (0 when absent).
-auto coeff_at(const CoefficientMap& p, int r, std::string_view var) -> Rational {
+auto coeff_at(const CoefficientMap& p, int r, SymbolId var) -> Rational {
     for (const auto& [mon, c] : p) {
         if (static_cast<int>(detail::polynomial::degree_of_var(mon, var)) == r
             && mon.size() == (r == 0 ? 0u : 1u))
@@ -51,8 +51,8 @@ auto coeff_at(const CoefficientMap& p, int r, std::string_view var) -> Rational 
 // The monomial var^e — the CONSTANT is the empty map, never {var:0}: a map keyed
 // {x:0} has degree 0 but size 1, so every coefficient lookup keyed on size misses
 // it and the column silently comes back all-zero.
-auto mono_pow(std::string_view var, std::int64_t e) -> Monomial {
-    return (e == 0) ? Monomial{} : Monomial{{std::string(var), e}};
+auto mono_pow(SymbolId var, std::int64_t e) -> Monomial {
+    return (e == 0) ? Monomial{} : Monomial{{var, e}};
 }
 
 // Rank-revealing Gauss-Jordan returning ONE solution of A·x = b (free columns stay

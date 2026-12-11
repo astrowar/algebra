@@ -55,7 +55,7 @@ auto solve_linear_system(std::vector<std::vector<Rational>> A,
     return b;  // solution in first n_cols entries (b has n_rows entries)
 }
 
-auto factor_degree(const CoefficientMap& f, const std::string& var)
+auto factor_degree(const CoefficientMap& f, SymbolId var)
     -> int {
     // The MAXIMUM exponent of `var`, not the first one found: a map is sorted by
     // monomial, so "first positive" reported x^2+x+1 as degree 1, which made the

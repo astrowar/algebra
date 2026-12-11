@@ -28,7 +28,7 @@ auto factor_terms(UExpr e, std::string_view var)
     if (m.empty())
         return expanded;
 
-    const std::string v{var};
+    const SymbolId v = find_symbol(var);   // nome -> identidade, UMA vez (borda)
 
     // 1. GCD of all coefficients, through the one int-safe rational GCD
     //    (detail::numeric::rational_gcd — it refuses rather than wrapping).
@@ -73,7 +73,7 @@ auto factor_terms(UExpr e, std::string_view var)
         if (neg) prefix = Expr::neg(std::move(prefix));
     }
     if (min_deg > 0) {
-        auto xv = Expr::variable(v);
+        auto xv = Expr::variable(name_of(v));   // borda: identidade -> no da arvore
         auto varpow = (min_deg == 1)
             ? std::move(xv)
             : Expr::pow(std::move(xv), Expr::number(NV{min_deg}));

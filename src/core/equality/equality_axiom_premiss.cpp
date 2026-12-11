@@ -26,7 +26,12 @@ auto fold_side(const FunctionAxioms& fa, UExpr& node, std::string& note) -> void
         && node->args().size() == 1) {
         auto res = eval_recurrence(fa, *node->args()[0]);
         if (res.status == AxiomEvalStatus::Value && res.value) {
-            note += fa.name + "(" + node->print().substr(fa.name.size() + 1) + ")";
+            // The note names WHAT fired: the call's argument, printed as itself.
+            // Printing the argument subtree is what this used to fake with
+            // `print().substr(name.size() + 1)` — slicing TEXT to recover structure,
+            // which is exactly the decision-on-substring the P4 rule forbids (and it
+            // silently breaks whenever the printer's spacing changes).
+            note += fa.name + "(" + node->args()[0]->print() + ")";
             for (const auto& id : res.used) note += "," + id;
             note += "; ";
             node = std::move(res.value);

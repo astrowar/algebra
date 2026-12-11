@@ -35,7 +35,7 @@ auto horner_form(UExpr e, std::string_view var)
     if (m.empty())
         return expanded;
 
-    const std::string v{var};
+    const SymbolId v = find_symbol(var);   // nome -> identidade, UMA vez (borda)
 
     // Find max degree in `var`.
     int max_deg = 0;
@@ -51,9 +51,9 @@ auto horner_form(UExpr e, std::string_view var)
     for (const auto& [mon, c] : m) {
         Monomial rest;
         int deg = 0;
-        for (const auto& [name, d] : mon) {
-            if (name == v) deg = static_cast<int>(d);
-            else rest.emplace(name, d);
+        for (const auto& [id, d] : mon) {
+            if (id == v) deg = static_cast<int>(d);
+            else rest.emplace(id, d);
         }
         if (!detail::polynomial::add_term(by_deg[deg], rest, c))
             return expanded;   // coefficient overflow: leave the sum as it is
@@ -66,9 +66,9 @@ auto horner_form(UExpr e, std::string_view var)
         if (!acc) {
             acc = std::move(coeff);
         } else {
-            auto var_node = (d - 1 >= 0)
-                ? Expr::variable(v)
-                : Expr::variable(v);
+            // The tree is rebuilt from the IDENTITY: decoding happens here, at the
+            // edge that produces expressions — not per comparison.
+            auto var_node = Expr::variable(name_of(v));
             auto mul = Expr::mul(std::move(acc), std::move(var_node));
             acc = Expr::add(std::move(mul), std::move(coeff));
         }

@@ -115,7 +115,7 @@ auto run_adversarial_ct() -> void {
     {
         Query q("(x+1)^2", "x^2+2*x+1");
         auto c = take_cert(q);
-        c.left_poly->at(Monomial{{"x", 1}}) = Rational{3};   // TAM-10: 2 → 3
+        c.left_poly->at(Monomial{{make_var("x").id(), 1}}) = Rational{3};   // TAM-10: 2 → 3
         test::check("TAM-10 coefficient 2 → 3 → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -123,7 +123,7 @@ auto run_adversarial_ct() -> void {
     {
         Query q("(x+1)^2", "x^2+2*x+1");
         auto c = take_cert(q);
-        c.left_poly->erase(Monomial{{"x", 1}});              // TAM-11: drop a monomial
+        c.left_poly->erase(Monomial{{make_var("x").id(), 1}});              // TAM-11: drop a monomial
         test::check("TAM-11 drop one monomial entry → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -131,7 +131,7 @@ auto run_adversarial_ct() -> void {
     {
         Query q("(x+1)^2", "x^2+2*x+1");
         auto c = take_cert(q);
-        c.left_poly->emplace(Monomial{{"x", 3}}, Rational{1});  // TAM-12: extra monomial
+        c.left_poly->emplace(Monomial{{make_var("x").id(), 3}}, Rational{1});  // TAM-12: extra monomial
         test::check("TAM-12 insert an extra monomial → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);
@@ -142,7 +142,7 @@ auto run_adversarial_ct() -> void {
         cd.domain_policy = DomainPolicy::CommonDomain;
         Query q("x/x", "1", {}, cd);
         auto c = take_cert(q);
-        c.left_form->num.at(Monomial{{"x", 1}}) = Rational{-1};  // TAM-13: flip sign
+        c.left_form->num.at(Monomial{{make_var("x").id(), 1}}) = Rational{-1};  // TAM-13: flip sign
         test::check("TAM-13 flip rational numerator sign → R",
                     verify_cert(c, q).status == VerifyStatus::Rejected,
                     verify_cert(c, q).detail);

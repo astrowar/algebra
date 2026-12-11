@@ -39,9 +39,9 @@ auto merge_exp_argument(const std::vector<const Expr*>& factors) -> std::optiona
 auto same_expr(const Expr& a, const Expr& b) -> bool;
 auto collect_f_candidates(const Expr& root, std::vector<const Expr*>& out) -> void;
 auto f_candidate_set(const Expr& num, std::vector<UExpr>& storage) -> std::vector<const Expr*>;
-auto poly_degree(const CoefficientMap& p, std::string_view var) -> int;
-auto coeff_at(const CoefficientMap& p, int r, std::string_view var) -> Rational;
-auto mono_pow(std::string_view var, std::int64_t e) -> Monomial;
+auto poly_degree(const CoefficientMap& p, SymbolId var) -> int;
+auto coeff_at(const CoefficientMap& p, int r, SymbolId var) -> Rational;
+auto mono_pow(SymbolId var, std::int64_t e) -> Monomial;
 auto solve_particular(std::vector<std::vector<Rational>> A, std::vector<Rational> b)
     -> std::optional<std::vector<Rational>>;
 auto exact_rational_sqrt(Rational r) -> std::optional<Rational>;
@@ -49,8 +49,8 @@ auto exact_rational_sqrt(Rational r) -> std::optional<Rational>;
 // Exact polynomial square root: φ with φ² = Q, or nullopt when Q is not a perfect
 // square over ℚ (odd degree, non-square leading coefficient, or a non-exact step).
 // Written out because the recognisers need φ itself, not just its existence.
-auto poly_square_root(const CoefficientMap& q, std::string_view var) -> std::optional<CoefficientMap>;
-auto poly_square_root(const CoefficientMap& q, std::string_view var) -> std::optional<CoefficientMap>;
+auto poly_square_root(const CoefficientMap& q, SymbolId var) -> std::optional<CoefficientMap>;
+auto poly_square_root(const CoefficientMap& q, SymbolId var) -> std::optional<CoefficientMap>;
 auto solve(const Expr& e, Context& ctx) -> UExpr;
 // Forward declaration: recognisers gate their candidates through it (defined
 // below with the public entry point).

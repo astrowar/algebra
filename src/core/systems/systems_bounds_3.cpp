@@ -22,12 +22,13 @@ auto refine_from_inequality(const Atom& a, const std::string& v,
                             const std::map<std::string, Box>& boxes)
     -> Refine {
     Refine r;
+    const SymbolId vid = find_symbol(v);   // alvo como identidade (o monomio e key por id)
     auto m = a.polynomial();
     if (!m || m->empty()) return r;
     for (const auto& [mon, c] : *m) {
         (void)c;
         for (const auto& [w, e] : mon)
-            if (w != v) return r;                   // multi-variable: no rule
+            if (w != vid) return r;                 // multi-variable: no rule
     }
     // P's range over the current box of v:
     Range P = map_range(*m, boxes);
@@ -55,7 +56,7 @@ auto refine_from_inequality(const Atom& a, const std::string& v,
         if (m->size() != 1) return false;
         auto it = m->begin();
         if (it->first.empty()) return false;
-        if (it->first.size() != 1 || it->first.at(v) == 0) return false;
+        if (it->first.size() != 1 || it->first.at(vid) == 0) return false;
         return true;
     };
     auto linear = [&]() {
@@ -64,7 +65,7 @@ auto refine_from_inequality(const Atom& a, const std::string& v,
         for (const auto& [mon, c] : *m) {
             (void)c;
             if (mon.empty()) continue;
-            if (mon.size() == 1 && mon.at(v) == 1) has_linear = true;
+            if (mon.size() == 1 && mon.at(vid) == 1) has_linear = true;
             else return false;
         }
         return has_linear;
@@ -72,7 +73,7 @@ auto refine_from_inequality(const Atom& a, const std::string& v,
     if (pure()) {
         auto it = m->begin();
         const Rational& c = it->second;
-        std::int64_t e = it->first.at(v);
+        std::int64_t e = it->first.at(vid);
         const bool strict = (a.cmp == Condition::Op::Lt || a.cmp == Condition::Op::Gt);
         const bool positive = (a.cmp == Condition::Op::Gt || a.cmp == Condition::Op::Ge);
         if (e % 2 == 1) {
@@ -105,7 +106,7 @@ auto refine_from_inequality(const Atom& a, const std::string& v,
         Rational c1{0}, d{0};
         for (const auto& [mon, c] : *m) {
             if (mon.empty()) d = c;
-            else if (mon.size() == 1 && mon.at(v) == 1) c1 = c;
+            else if (mon.size() == 1 && mon.at(vid) == 1) c1 = c;
         }
         if (c1 == Rational{0}) return r;    // no v term after all: nothing to derive
         // P = c·v + d  cmp  0

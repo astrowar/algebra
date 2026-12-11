@@ -146,8 +146,11 @@ std::optional<UExpr> gather_fractions(const UExpr& node) {
         Rational scale{D};
         scale /= p.den;
         P::Monomial mon;
+        // `p.vars` is still keyed by NAME (expr_shape's ScalarPowers debt); the
+        // monomial is keyed by IDENTITY, so the two meet here -- one resolution per
+        // variable per term, not per node.
         for (const auto& [name, e] : p.vars)
-            if (e > 0) mon.emplace(name, e);
+            if (e > 0) mon.emplace(find_symbol(name), e);
         if (!P::add_term(num, mon, p.coeff * scale))
             return std::nullopt;
     }

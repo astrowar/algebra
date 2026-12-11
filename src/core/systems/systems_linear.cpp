@@ -21,15 +21,23 @@ auto linear_row(const Atom& a,
     if (!a.is_equation()) return std::nullopt;
     auto m = a.polynomial();
     if (!m || m->empty()) return std::nullopt;
+    // The monomial's variable is an IDENTITY; the row is keyed by NAME because that is
+    // the shape the Gauss solver and the report consume. The two worlds meet here: each
+    // id is resolved to its slot in `vars` ONCE per monomial, never inside the solver.
     LinRow row;
     for (const auto& [mon, c] : *m) {
         if (mon.empty()) { row.const_term = -c; continue; }
         if (mon.size() != 1) return std::nullopt;    // mixed / degree ≥ 2
-        auto [name, exp] = *mon.begin();
+        const auto [id, exp] = *mon.begin();
         if (exp != 1) return std::nullopt;
-        if (std::find(vars.begin(), vars.end(), name) == vars.end())
-            return std::nullopt;
-        row.coef[name] = c;
+        bool listed = false;
+        for (const auto& v : vars) {
+            if (find_symbol(v) != id) continue;
+            row.coef[v] = c;
+            listed = true;
+            break;
+        }
+        if (!listed) return std::nullopt;            // foreign variable: not this system
     }
     // P = d only: Σ 0·v = −d is a contradiction (the solver reports it);
     // d = 0 is a tautology — nothing to derive.
@@ -104,7 +112,7 @@ auto disjunct_candidates(const Conjunct& cj,
         if (!row) return std::nullopt;
         if (row->coef.size() != 1) return std::nullopt;  // must pin exactly one variable
         auto [name, c] = *row->coef.begin();
-        if (v.empty()) v = name;
+        if (v.empty()) v = name;                       // nome pinado pelo disjunto
         else if (name != v) return std::nullopt;
         const auto t = row->const_term / c;             // v = rhs / c
         if (t.denominator() == 1) S.insert(t.numerator());

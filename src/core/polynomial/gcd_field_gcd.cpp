@@ -20,7 +20,7 @@ namespace algebra::detail::poly_ops {
 // the primitive part over R (Gauss: the ring gcd of the primitive inputs).
 // Returns a refusal (with the reason) rather than a value when a step overflows
 // or crosses the named budget.
-auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut {
+auto field_gcd(CoefficientMap a, CoefficientMap b, SymbolId x) -> GcdOut {
     auto to_funi = [&x](const CoefficientMap& m) -> FUni {
         FUni u;
         CoefficientMap one{{{}, Rational{1}}};
@@ -28,7 +28,7 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut
             std::int64_t ex = 0;
             Monomial rest;
             for (const auto& [n, d] : mon)
-                if (n == x) ex = d;
+                if (n == x) ex = d;                       // identity compare
                 else rest.emplace(n, d);   // coefficient = the rest, x removed
             CoefficientMap coeff;
             coeff[rest] = c;              // rest may be empty == the 1 monomial
@@ -65,9 +65,9 @@ auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut
         for (const auto& [mon, cc] : *term) {
             Monomial mm = mon;
             if (e > 0) {
-                if (e > std::numeric_limits<std::int64_t>::max() - mm[std::string(x)])
+                if (e > std::numeric_limits<std::int64_t>::max() - mm[x])
                     return make_refusal(Refusal::Overflow);
-                mm[std::string(x)] += e;
+                mm[x] += e;
             }
             if (!polynomial::add_term(out, mm, cc)) return make_refusal(Refusal::Overflow);
         }

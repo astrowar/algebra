@@ -30,7 +30,7 @@ namespace detail {
 // Exact polynomial square root: φ with φ² = Q, or nullopt when Q is not a perfect
 // square over ℚ (odd degree, non-square leading coefficient, or a non-exact step).
 // Written out because the recognisers need φ itself, not just its existence.
-auto poly_square_root(const CoefficientMap& q, std::string_view var) -> std::optional<CoefficientMap> {
+auto poly_square_root(const CoefficientMap& q, SymbolId var) -> std::optional<CoefficientMap> {
     const int deg = poly_degree(q, var);
     if (deg < 0 || (deg % 2) != 0)
         return std::nullopt;

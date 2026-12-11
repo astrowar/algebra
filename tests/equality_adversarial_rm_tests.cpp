@@ -71,7 +71,7 @@ auto run_adversarial_rm() -> void {
                     verify_own(q).detail);
         Query q2("(x+1)^2", "x^2+2*x+1");
         auto c = take_cert(q2);
-        c.left_poly->at(Monomial{{"x", 2}}) = Rational{2};  // corrupt a coeff
+        c.left_poly->at(Monomial{{make_var("x").id(), 2}}) = Rational{2};  // corrupt a coeff
         test::check("RM Polynomial: coefficient 1 → 2 → R",
                     verify_cert(c, q2).status == VerifyStatus::Rejected,
                     verify_cert(c, q2).detail);
@@ -106,7 +106,7 @@ auto run_adversarial_rm() -> void {
                     verify_own(q).detail);
         Query q2("x/x", "1", nz);
         auto c = take_cert(q2);
-        c.left_form->num.at(Monomial{{"x", 1}}) = Rational{-1};  // sign flip
+        c.left_form->num.at(Monomial{{make_var("x").id(), 1}}) = Rational{-1};  // sign flip
         test::check("RM Rational: numerator sign flip → R",
                     verify_cert(c, q2).status == VerifyStatus::Rejected,
                     verify_cert(c, q2).detail);

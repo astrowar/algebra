@@ -16,11 +16,13 @@ auto structurally_equal(const Expr& a, const Expr& b) -> bool {
     if (a.op != b.op) return false;
     switch (a.op) {
         case E::Op::Number:   return a.num() == b.num();
-        case E::Op::Variable: return name_eq(a.name(), b.name());
+        // Both leaves ARE Variables here: compare the SYMBOL IDs the registry handed
+        // out — one integer test, no decode, no memcmp (CORE_TEXT_INVENTORY.md §4).
+        case E::Op::Variable: return a.sym_id() == b.sym_id();
         case E::Op::Neg:
             return a.lhs && b.lhs && structurally_equal(*a.lhs, *b.lhs);
         case E::Op::Apply:
-            if (!name_eq(a.name(), b.name())) return false;
+            if (a.sym_id() != b.sym_id()) return false;   // same f? by identity
             if (a.args().size() != b.args().size()) return false;
             for (std::size_t i = 0; i < a.args().size(); ++i)
                 if (!structurally_equal(*a.args()[i], *b.args()[i])) return false;
@@ -54,7 +56,8 @@ auto match(
                 binds[p.sym_id()] = std::shared_ptr<const E>(e.clone().release());
                 return true;
             }
-            return e.op == E::Op::Variable && name_eq(e.name(), p.name());
+            // An OBJECT variable must literally be this variable: identity, not text.
+            return e.op == E::Op::Variable && e.sym_id() == p.sym_id();
         }
 
         // Operators must match
@@ -66,7 +69,7 @@ auto match(
 
         // Function application: names must match, then args
         if (p.op == E::Op::Apply) {
-            if (!name_eq(e.name(), p.name())) return false;
+            if (e.sym_id() != p.sym_id()) return false;
             if (e.args().size() != p.args().size()) return false;
             for (std::size_t i = 0; i < p.args().size(); ++i)
                 if (!self(self, *e.args()[i], *p.args()[i])) return false;

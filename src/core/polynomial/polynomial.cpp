@@ -49,7 +49,8 @@ auto try_to_polynomial(const Expr& e, CoefficientMap& out,
                 out.emplace(Monomial{}, e.num().to_rational());
             return true;
         case E::Op::Variable:
-            out = {{Monomial{{std::string(e.name()), 1}}, Rational{1}}};
+            // The leaf already carries its IDENTITY — no name is decoded or re-interned.
+            out = {{Monomial{{e.sym_id(), 1}}, Rational{1}}};
             return within(out);
         case E::Op::Neg: {
             CoefficientMap m;

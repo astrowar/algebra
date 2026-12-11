@@ -36,8 +36,10 @@ auto from_polynomial(const CoefficientMap& m)
         const auto& coeff = it->second;
         // Build the variable-part: x^a * y^b * ...
         UExpr var_part;
-        for (const auto& [name, exp] : mon) {
-            auto var = E::variable(name);
+        for (const auto& [id, exp] : mon) {
+            // Rebuilding the tree from an identity DECODES through the registry: this is
+            // the presentation edge (map → Expr), the one place text legitimately returns.
+            auto var = E::variable(name_of(id));
             auto term = (exp == 1)
                 ? std::move(var)
                 : E::pow(std::move(var), E::number(NV{exp}));

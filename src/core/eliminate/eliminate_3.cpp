@@ -36,14 +36,18 @@ auto eliminate_inner(
 
     std::string method = "substitution";
     for (auto& v : vars) {
+        // Resolve the NAME once per eliminated variable: from here on the module
+        // carries an identity, not text (P4). Unresolvable names yield an invalid
+        // Var that matches nothing — the honest shape, never a guessed symbol.
+        const Var target = find_var(v);
         bool via = false;
-        auto tmp = eliminate_one(std::move(eqs), v, &via);
+        auto tmp = eliminate_one(std::move(eqs), target, &via);
         // Reusing the moved-from vector as the destination of a swap is the
         // intended pattern: `eqs` is fully repopulated here, not read.
         eqs.swap(tmp);   // NOLINT(bugprone-use-after-move)
         // Check if the variable was actually eliminated
         for (auto& eq : eqs) {
-            if (has_var(*eq, v))
+            if (has_var(*eq, target))
                 return {from_equation_list(eqs), false, "incomplete"};
         }
         if (via) method = "resultant";

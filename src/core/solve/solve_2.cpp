@@ -23,19 +23,23 @@ namespace {
 // else (other variables, function calls, products of variables) makes the
 // extraction fail, so the caller falls back to the Cramer path instead of
 // silently treating nonlinear structure as a constant.
+// Coefficients of a linear equation BY SLOT (index into the system's resolved
+// variable list): nothing on this path decodes or compares names any more. Null
+// slot = "this variable does not appear", which is what the old name-keyed map
+// expressed by an absent key.
 struct StrictLinear {
-    std::map<std::string, NumValue> coeffs;  // var → coefficient
+    std::vector<std::optional<NumValue>> coeffs;
     NumValue constant{0};
 };
 
 auto strict_linear_terms(const Expr& node, bool negated,
-                         const std::vector<std::string>& vars,
+                         const std::vector<Var>& targets,
                          StrictLinear& out) -> bool {
     using E = Expr;
     if (node.op == E::Op::Add || node.op == E::Op::Sub) {
         const bool rn = (node.op == E::Op::Sub) != negated;
-        return strict_linear_terms(*node.lhs, negated, vars, out)
-            && strict_linear_terms(*node.rhs, rn, vars, out);
+        return strict_linear_terms(*node.lhs, negated, targets, out)
+            && strict_linear_terms(*node.rhs, rn, targets, out);
     }
     NumValue factor{std::int64_t{1}};
     if (negated) factor = NumValue{std::int64_t{0}} - factor;
@@ -59,11 +63,12 @@ auto strict_linear_terms(const Expr& node, bool negated,
         return true;
     }
     if (leaf->op == E::Op::Variable) {
-        for (const auto& v : vars)
-            if (name_eq(leaf->name(), v)) {
-                out.coeffs[v] = out.coeffs[v] + factor;
-                return true;
-            }
+        for (std::size_t j = 0; j < targets.size(); ++j) {
+            if (!targets[j].matches(leaf->sym_id())) continue;
+            NumValue acc{j < out.coeffs.size() && out.coeffs[j] ? *out.coeffs[j] : NumValue{std::int64_t{0}}};
+            out.coeffs[j] = acc + factor;
+            return true;
+        }
     }
     return false;
 }
@@ -74,6 +79,7 @@ auto strict_linear_terms(const Expr& node, bool negated,
 // Returns false when the caller must fall back (nonlinear / symbolic input).
 auto try_gauss(std::vector<UExpr>& equations,
                const std::vector<std::string>& vars,
+               const std::vector<Var>& targets,
                std::map<std::string, UExpr>& solution,
                std::string& error) -> bool {
     using R = Rational;
@@ -82,16 +88,16 @@ auto try_gauss(std::vector<UExpr>& equations,
     A.reserve(equations.size());
     for (const auto& eq : equations) {
         StrictLinear lin;
-        if (!strict_linear_terms(*eq, false, vars, lin)) return false;
+        lin.coeffs.assign(n, std::nullopt);
+        if (!strict_linear_terms(*eq, false, targets, lin)) return false;
         if (!lin.constant.ok()) return false;
-        for (const auto& [v, c] : lin.coeffs)
-            if (!c.ok()) return false;
+        for (const auto& c : lin.coeffs)
+            if (c && !c->ok()) return false;
         A.emplace_back(n + 1, R{0});
         auto& row = A.back();
         for (std::size_t j = 0; j < n; ++j) {
-            auto it = lin.coeffs.find(vars[j]);
-            if (it != lin.coeffs.end())
-                row[j] = R{it->second.to_rational()};
+            if (lin.coeffs[j])
+                row[j] = R{lin.coeffs[j]->to_rational()};
         }
         row[n] = R{0} - R{lin.constant.to_rational()};
     }
@@ -139,25 +145,28 @@ auto try_gauss(std::vector<UExpr>& equations,
     // Back substitution. Pivot columns are ascending with no free columns,
     // so row i has its pivot in column i; the general form below keeps the
     // code honest anyway.
-    std::map<std::string, R> sol;
+    std::vector<R> sol(n, R{0});   // BY SLOT: unknowns are positions, not keys
+    std::vector<bool> solved(n, false);
     for (std::size_t i = row; i-- > 0;) {
         // Locate this row's pivot column.
         std::size_t p = 0;
         while (p < n && A[i][p] == R{0}) ++p;
         R x = A[i][n];
         for (std::size_t j = p + 1; j < n; ++j) {
-            auto it = sol.find(vars[j]);
-            x = x - A[i][j] * (it != sol.end() ? it->second : R{0});
+            x = x - A[i][j] * (solved[j] ? sol[j] : R{0});
         }
         x = x / A[i][p];
         if (!x.ok()) {
             error = "solve_system: coefficient overflow";
             return true;
         }
-        sol[vars[p]] = x;
+        sol[p] = x;
+        solved[p] = true;
     }
-    for (const auto& [v, x] : sol)
-        solution[v] = Expr::number(NumValue{x});
+    // The ONLY place names come back: the caller's result container is keyed by
+    // text because that is the shape the public API answers in (presentation).
+    for (std::size_t j = 0; j < n; ++j)
+        if (solved[j]) solution[vars[j]] = Expr::number(NumValue{sol[j]});
     return true;
 }
 
@@ -172,11 +181,18 @@ auto solve_system(std::vector<UExpr> equations,
         return {};
     }
 
+    // Resolve the system's variables ONCE: identities from here down, text only at
+    // the boundaries that answer in text (P4). An unresolvable name yields an invalid
+    // Var that matches no leaf — honest, never a guessed symbol.
+    std::vector<Var> targets;
+    targets.reserve(vars.size());
+    for (const auto& v : vars) targets.push_back(find_var(v));
+
     // Numeric path: exact rational Gauss elimination for any n×n system.
     {
         std::map<std::string, UExpr> solution;
         std::string gerr;
-        if (try_gauss(equations, vars, solution, gerr)) {
+        if (try_gauss(equations, vars, targets, solution, gerr)) {
             if (err) *err = gerr;
             return solution;
         }
@@ -189,14 +205,13 @@ auto solve_system(std::vector<UExpr> equations,
         return {};
     }
     // Extract linear coefficients from each equation.
-    auto eq1 = detail::solve::extract_linear_eq(*equations[0], vars);
-    auto eq2 = detail::solve::extract_linear_eq(*equations[1], vars);
-    // Helper: get coefficient of a variable (0 if absent).
-    auto get_coeff = [&](const detail::solve::LinearEq& eq, const std::string& v)
+    auto eq1 = detail::solve::extract_linear_eq(*equations[0], targets);
+    auto eq2 = detail::solve::extract_linear_eq(*equations[1], targets);
+    // Helper: get coefficient of slot i (0 when absent). Slots, not names.
+    auto get_coeff = [](const detail::solve::LinearEq& eq, std::size_t slot)
         -> UExpr {
-        auto it = eq.coeffs.find(v);
-        if (it == eq.coeffs.end()) return Expr::number_int(0);
-        return it->second->clone();
+        if (slot >= eq.coeffs.size() || !eq.coeffs[slot]) return Expr::number_int(0);
+        return eq.coeffs[slot]->clone();
     };
     auto negate_linear_combo = [](UExpr node) -> UExpr {
         using E = Expr;
@@ -223,11 +238,11 @@ auto solve_system(std::vector<UExpr> equations,
         return algebra::simplify(rec(rec, std::move(node)));
     };
     // Equation i: a_i1*x + a_i2*y = b_i  where b_i = -constant_i
-    auto a11 = get_coeff(eq1, vars[0]);
-    auto a12 = get_coeff(eq1, vars[1]);
+    auto a11 = get_coeff(eq1, 0);
+    auto a12 = get_coeff(eq1, 1);
     auto b1 = negate_linear_combo(eq1.constant->clone());
-    auto a21 = get_coeff(eq2, vars[0]);
-    auto a22 = get_coeff(eq2, vars[1]);
+    auto a21 = get_coeff(eq2, 0);
+    auto a22 = get_coeff(eq2, 1);
     auto b2 = negate_linear_combo(eq2.constant->clone());
     // Cramer's rule:
     //   det = a11*a22 - a21*a12

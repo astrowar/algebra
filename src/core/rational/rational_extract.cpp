@@ -56,7 +56,7 @@ auto extract_into(const Expr& e,
                       : RationalForm::constant(e.num().to_rational());
             return true;
         case E::Op::Variable:
-            out = RationalForm::from({{polynomial::Monomial{{std::string(e.name()), 1}}, Rational{1}}},
+            out = RationalForm::from({{polynomial::Monomial{{e.sym_id(), 1}}, Rational{1}}},
                                      {{polynomial::Monomial{}, Rational{1}}});
             return true;
         case E::Op::Neg: {

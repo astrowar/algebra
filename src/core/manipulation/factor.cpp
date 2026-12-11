@@ -139,24 +139,20 @@ auto diff_of_squares(const M& p) -> std::optional<std::pair<M, M>> {
 // a linear form: b^2 = 4·a·c, then p = (sx·x + sy·y)^2 with sx^2=a, sy^2=c.
 // Returns the linear form L (L^2 == p) or nullopt; the caller verifies.
 auto square_quadratic(const M& p) -> std::optional<M> {
-    std::string vx, vy;
+    SymbolId vx = kNoSymbol, vy = kNoSymbol;   // as duas variaveis do quadrado perfeito
     Rational a{0}, b{0}, c{0};
     for (const auto& [mon, cc] : p) {
         if (detail::polynomial::monomial_degree(mon) != 2) return std::nullopt;
-        auto ix = mon.find(vx);
-        auto iy = mon.find(vy);
-        (void)ix;
-        (void)iy;
     }
     for (const auto& [mon, cc] : p) {
         (void)cc;
         if (mon.size() == 1 && mon.begin()->second == 2) {
-            const auto& n = mon.begin()->first;
-            if (vx.empty()) vx = n;
-            else if (vy.empty()) vy = n;
+            const SymbolId n = mon.begin()->first;
+            if (vx == kNoSymbol) vx = n;
+            else if (vy == kNoSymbol) vy = n;
         }
     }
-    if (vx.empty() || vy.empty() || vx == vy) return std::nullopt;
+    if (vx == kNoSymbol || vy == kNoSymbol || vx == vy) return std::nullopt;
     for (const auto& [mon, cc] : p) {
         auto ix = mon.find(vx);
         auto iy = mon.find(vy);
@@ -193,7 +189,7 @@ auto square_quadratic(const M& p) -> std::optional<M> {
 // quadratic formula covers degree ≤ 2; a cubic is reduced by one rational root
 // (rational-root theorem over the *bounded* integer divisor set) then re-runs
 // the quadratic case on the exact quotient.
-auto rational_roots(const M& p, const std::string& var)
+auto rational_roots(const M& p, SymbolId var)
     -> std::optional<std::vector<std::pair<Rational, std::int64_t>>> {
     // Coefficients in `var`: exp -> Rational (any other variable disqualifies).
     std::map<std::int64_t, Rational> coeffs;
@@ -329,7 +325,7 @@ auto decompose(const M& p) -> std::vector<Factor> {
         return merge_factors(std::move(l), std::move(r));
     }
     {
-        std::vector<std::string> vars;
+        std::vector<SymbolId> vars;   // identidades distintas do suporte
         for (const auto& [mon, c] : p) {
             (void)c;
             for (const auto& [n, d] : mon) {

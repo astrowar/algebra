@@ -69,7 +69,7 @@ auto fp_make_monic(IntPoly g, std::int64_t p) -> IntPoly {
 // degree must equal the smallest observed modular degree AND the candidate
 // must divide both original inputs (map-level exact division).
 auto try_modular_candidate(const std::vector<Int128>& acc, const Int128& mod,
-                           std::size_t best_deg, const std::string& x,
+                           std::size_t best_deg, SymbolId x,
                            const CoefficientMap& orig_a, const CoefficientMap& orig_b)
     -> std::optional<IntPoly> {
     if (acc.empty() || acc.size() - 1 != best_deg) return std::nullopt;
@@ -95,7 +95,7 @@ auto try_modular_candidate(const std::vector<Int128>& acc, const Int128& mod,
     return cand;                                // PROVEN maximal common divisor
 }
 
-auto gcd_modular_certified(const IntPoly& ia, const IntPoly& ib, const std::string& x,
+auto gcd_modular_certified(const IntPoly& ia, const IntPoly& ib, SymbolId x,
                            const CoefficientMap& orig_a, const CoefficientMap& orig_b)
     -> std::optional<IntPoly> {
     const std::int64_t gamma = igcd(ia.back(), ib.back());   // §9.2 lc-gcd scale

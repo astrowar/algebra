@@ -143,7 +143,9 @@ using detail::confirmed;
 
 auto integrate(const Expr& integrand, std::string_view variable, int budget) -> Result {
     Result res;
-    Context ctx{variable, budget, false};
+    Context ctx;
+    ctx.var = variable;
+    ctx.budget = budget;
     auto F = solve(integrand, ctx);
     res.firings = budget - ctx.budget;
     if (!F) {

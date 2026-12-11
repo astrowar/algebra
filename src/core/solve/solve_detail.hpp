@@ -38,6 +38,10 @@ namespace solve {
 //   5. a        → coeff = a, degree = 0
 //
 // Handles Mul operands in any order (simplify may reorder them).
+//
+// `target` is a RESOLVED identity (see symbol_store.hpp), not a name: the module
+// resolves the text once at its boundary and every test below is an integer
+// compare. The core never compares decoded names — CORE_TEXT_INVENTORY.md §4.
 struct TermInfo {
     UExpr coeff;
     // int64, the width the tree stores exponents at. This field indexes the
@@ -53,11 +57,11 @@ struct TermInfo {
 // (reported as "not polynomial") instead of allocated.
 inline constexpr std::int64_t kMaxSolveDegree = 4096;
 
-[[nodiscard]] auto classify_term(const Expr& term, std::string_view var)
+[[nodiscard]] auto classify_term(const Expr& term, Var target)
     -> std::optional<TermInfo>;
 
 // Walk the Add tree (any associativity) and extract all (coeff, degree) pairs.
-auto walk_add_tree(const Expr& node, std::string_view var,
+auto walk_add_tree(const Expr& node, Var target,
                    std::vector<TermInfo>& out) -> bool;
 
 // ── Polynomial coefficient extraction ─────────────────────────────────────────
@@ -67,33 +71,43 @@ auto walk_add_tree(const Expr& node, std::string_view var,
 // or its degree exceeds kMaxSolveDegree (the no-exceptions stand-in for the
 // old throw; callers report "not polynomial").
 [[nodiscard]] auto polynomial_coefficients(UExpr expr,
-                                           std::string_view var)
+                                           Var target)
     -> std::optional<std::vector<UExpr>>;
 
 // ── Multi-variable linear term classification ─────────────────────────────────
 
+// A LINEAR SYSTEM RESOLVED ONCE: the caller's variable names become identities
+// (Var = SymbolId) at the module boundary, and every comparison below is an integer
+// test (P4 / CORE_TEXT_INVENTORY.md §4). Coefficients are stored BY SLOT — the index
+// into that list — which is both cheaper than a name-keyed map and unambiguous:
+// keying by TEXT could not tell "the constant term" from a variable whose name is
+// the empty string.
 struct LinearTerm {
     UExpr coeff;
-    std::string var;  // empty = constant
+    static constexpr std::size_t kNoSlot = static_cast<std::size_t>(-1);
+    // Which variable of the system this coefficient belongs to; kNoSlot = constant.
+    std::size_t slot = kNoSlot;
 };
 
 [[nodiscard]] auto classify_linear_term(const Expr& term,
-                                        const std::vector<std::string>& vars)
+                                        const std::vector<Var>& targets)
     -> std::optional<LinearTerm>;
 
 auto walk_linear_add_tree(const Expr& node,
-                          const std::vector<std::string>& vars,
+                          const std::vector<Var>& targets,
                           std::vector<LinearTerm>& out) -> bool;
 
 // ── Linear equation extraction ────────────────────────────────────────────────
 
 struct LinearEq {
-    std::map<std::string, UExpr> coeffs;
+    // Dense coefficients, index i ↔ targets[i]; entries past the highest present
+    // degree-slot may be null (= zero coefficient).
+    std::vector<UExpr> coeffs;
     UExpr constant;
 };
 
 [[nodiscard]] auto extract_linear_eq(const Expr& expr,
-                                     const std::vector<std::string>& vars)
+                                     const std::vector<Var>& targets)
     -> LinearEq;
 
 }  // namespace solve

@@ -19,7 +19,7 @@ auto apart(UExpr e) -> UExpr {
     using detail::polynomial::from_polynomial;
     using detail::poly_ops::divide;
     // Is this coefficient map a polynomial in `var` alone (constants allowed)?
-    auto univariate_in = [](const CoefficientMap& m, const std::string& var) {
+    auto univariate_in = [](const CoefficientMap& m, SymbolId var) {
         for (const auto& [mon, c] : m) {
             (void)c;
             for (const auto& [name, deg] : mon) {
@@ -56,13 +56,14 @@ auto apart(UExpr e) -> UExpr {
     // den is 1: the fraction is a polynomial already.
     if (is_one(rf.den))
         return simplify(from_polynomial(rf.num));
-    // Decompose with respect to the first variable appearing in the denominator.
-    std::string var;
+    // Decompose with respect to the first variable appearing in the denominator —
+    // taken as the IDENTITY it already is in the map key (no name involved).
+    SymbolId var = kNoSymbol;
     for (const auto& [mon, c] : rf.den) {
         (void)c;
         if (!mon.empty()) { var = mon.begin()->first; break; }
     }
-    if (var.empty())
+    if (var == kNoSymbol)
         return as_fraction(rf.num, rf.den, {});   // den is a constant ≠ 1: keep it
     // The decomposition below is over Q, so both sides must be polynomials in
     // `var` alone. A numerator carrying other variables has polynomial

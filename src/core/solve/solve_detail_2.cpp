@@ -17,22 +17,22 @@
 
 namespace algebra::detail::solve {
 
-auto walk_add_tree(const Expr& node, std::string_view var,
+auto walk_add_tree(const Expr& node, Var target,
                    std::vector<TermInfo>& out) -> bool {
     using E = Expr;
     if (node.op == E::Op::Add) {
-        if (!walk_add_tree(*node.lhs, var, out)) return false;
-        if (!walk_add_tree(*node.rhs, var, out)) return false;
+        if (!walk_add_tree(*node.lhs, target, out)) return false;
+        if (!walk_add_tree(*node.rhs, target, out)) return false;
         return true;
     }
-    auto info = classify_term(node, var);
+    auto info = classify_term(node, target);
     if (!info) return false;
     out.push_back(std::move(*info));
     return true;
 }
 
 auto polynomial_coefficients(UExpr expr,
-                             std::string_view var)
+                             Var target)
     -> std::optional<std::vector<UExpr>> {
     auto simplified = algebra::simplify(std::move(expr));
 
@@ -40,7 +40,7 @@ auto polynomial_coefficients(UExpr expr,
     if (simplified->op == Expr::Op::Number) {
         terms.push_back({simplified->clone(), 0});
     } else {
-        if (!walk_add_tree(*simplified, var, terms))
+        if (!walk_add_tree(*simplified, target, terms))
             return std::nullopt;   // not a univariate polynomial in `var`
     }
 
@@ -78,69 +78,74 @@ auto polynomial_coefficients(UExpr expr,
 }
 
 auto classify_linear_term(const Expr& term,
-                          const std::vector<std::string>& vars)
+                          const std::vector<Var>& targets)
     -> std::optional<LinearTerm> {
     using E = Expr;
 
+    // Which slot of the system a Variable leaf fills; kNoSlot when it is none of
+    // them. IDENTITY compare — no name decoding on this path.
+    auto slot_of = [&targets](const Expr& leaf) -> std::size_t {
+        for (std::size_t i = 0; i < targets.size(); ++i)
+            if (targets[i].matches(leaf.sym_id())) return i;
+        return LinearTerm::kNoSlot;
+    };
+
     // Constant: Number leaf
     if (term.op == E::Op::Number)
-        return LinearTerm{term.clone(), ""};
+        return LinearTerm{term.clone(), LinearTerm::kNoSlot};
 
-    // Variable: bare variable
+    // Variable: bare variable belonging to the system (or a foreign one, which
+    // the caller treats as part of the constant term — unchanged behaviour).
     if (term.op == E::Op::Variable) {
-        for (const auto& v : vars) {
-            if (name_eq(term.name(), v))
-                return LinearTerm{Expr::number_int(1), v};
-        }
-        return LinearTerm{term.clone(), ""};
+        const std::size_t slot = slot_of(term);
+        return LinearTerm{slot == LinearTerm::kNoSlot ? term.clone() : E::number_int(1), slot};
     }
 
     // Neg wrapper
     if (term.op == E::Op::Neg) {
-        auto sub = classify_linear_term(*term.lhs, vars);
+        auto sub = classify_linear_term(*term.lhs, targets);
         if (!sub) return std::nullopt;
-        return LinearTerm{Expr::neg(std::move(sub->coeff)), sub->var};
+        return LinearTerm{E::neg(std::move(sub->coeff)), sub->slot};
     }
 
     // Mul: a * v or v * a
     if (term.op == E::Op::Mul) {
         if (term.lhs->op == E::Op::Variable) {
-            for (const auto& v : vars) {
-                if (name_eq(term.lhs->name(), v))
-                    return LinearTerm{term.rhs->clone(), v};
-            }
+            const std::size_t slot = slot_of(*term.lhs);
+            if (slot != LinearTerm::kNoSlot)
+                return LinearTerm{term.rhs->clone(), slot};
         }
         if (term.rhs->op == E::Op::Variable) {
-            for (const auto& v : vars) {
-                if (name_eq(term.rhs->name(), v))
-                    return LinearTerm{term.lhs->clone(), v};
-            }
+            const std::size_t slot = slot_of(*term.rhs);
+            if (slot != LinearTerm::kNoSlot)
+                return LinearTerm{term.lhs->clone(), slot};
         }
     }
 
-    return LinearTerm{term.clone(), ""};
+    return LinearTerm{term.clone(), LinearTerm::kNoSlot};
 }
 
 auto walk_linear_add_tree(const Expr& node,
-                          const std::vector<std::string>& vars,
+                          const std::vector<Var>& targets,
                           std::vector<LinearTerm>& out) -> bool {
     using E = Expr;
     if (node.op == E::Op::Add) {
-        if (!walk_linear_add_tree(*node.lhs, vars, out)) return false;
-        if (!walk_linear_add_tree(*node.rhs, vars, out)) return false;
+        if (!walk_linear_add_tree(*node.lhs, targets, out)) return false;
+        if (!walk_linear_add_tree(*node.rhs, targets, out)) return false;
         return true;
     }
-    auto info = classify_linear_term(node, vars);
+    auto info = classify_linear_term(node, targets);
     if (!info) return false;
     out.push_back(std::move(*info));
     return true;
 }
 
 auto extract_linear_eq(const Expr& expr,
-                       const std::vector<std::string>& vars)
+                       const std::vector<Var>& targets)
     -> LinearEq {
     using E = Expr;
     LinearEq eq;
+    eq.coeffs.resize(targets.size());   // null slots = zero coefficient
     eq.constant = nullptr;
 
     std::function<void(const Expr&, bool)> collect = [&](const Expr& node, bool negated) {
@@ -154,30 +159,30 @@ auto extract_linear_eq(const Expr& expr,
             collect(*node.rhs, !negated);
             return;
         }
-        auto info = classify_linear_term(node, vars);
+        auto info = classify_linear_term(node, targets);
         if (!info) return;
-        if (info->var.empty()) {
-            auto term = negated ? Expr::neg(std::move(info->coeff)) : std::move(info->coeff);
+        auto term = negated ? E::neg(std::move(info->coeff)) : std::move(info->coeff);
+        if (info->slot == LinearTerm::kNoSlot) {
             if (!eq.constant)
                 eq.constant = std::move(term);
             else
-                eq.constant = Expr::add(std::move(eq.constant), std::move(term));
+                eq.constant = E::add(std::move(eq.constant), std::move(term));
         } else {
-            auto term = negated ? Expr::neg(std::move(info->coeff)) : std::move(info->coeff);
-            auto& slot = eq.coeffs[info->var];
-            if (slot) {
-                slot = Expr::add(std::move(slot), std::move(term));
-            } else {
+            // The slot exists by construction: kNoSlot took the branch above and the
+            // rest of the slots came from the same list.
+            UExpr& slot = eq.coeffs[info->slot];
+            if (slot)
+                slot = E::add(std::move(slot), std::move(term));
+            else
                 slot = std::move(term);
-            }
         }
     };
 
     collect(expr, false);
-    if (!eq.constant) eq.constant = Expr::number_int(0);
+    if (!eq.constant) eq.constant = E::number_int(0);
     eq.constant = algebra::simplify(std::move(eq.constant));
-    for (auto& [v, c] : eq.coeffs) {
-        c = algebra::simplify(std::move(c));
+    for (auto& c : eq.coeffs) {
+        if (c) c = algebra::simplify(std::move(c));
     }
     return eq;
 }

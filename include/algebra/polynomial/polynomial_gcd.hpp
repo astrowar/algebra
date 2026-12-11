@@ -34,12 +34,15 @@ using Univariate = std::map<std::int64_t, polynomial::CoefficientMap>;
 
 // Split a polynomial into its coefficients in `x` (each a polynomial in the
 // other variables). Exponents that would leave the int64 range refuse.
+// `x` is an IDENTITY (SymbolId), not a name: the maps are keyed by id, so these
+// conversions never decode or intern text (P4). An unresolved kNoSymbol matches no
+// variable — it yields "no x", which is the honest answer, not a phantom entry.
 [[nodiscard]] auto to_univariate(const polynomial::CoefficientMap& m,
-                                 std::string_view x)
+                                 SymbolId x)
     -> std::optional<Univariate>;
 
 // Re-expand an x-univariate polynomial into the full coefficient map.
-[[nodiscard]] auto from_univariate(const Univariate& u, std::string_view x)
+[[nodiscard]] auto from_univariate(const Univariate& u, SymbolId x)
     -> polynomial::CoefficientMap;
 
 // Highest power of x actually present (0 for the zero polynomial).

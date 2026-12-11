@@ -178,7 +178,7 @@ int main() {
 #ifndef PROBE_LEGACY
             for (const auto v : {"x", "y"})
                 std::cout << "  degree_in_var(" << v << ") = "
-                          << detail::polynomial::degree_in_var(m, v)
+                          << detail::polynomial::degree_in_var(m, find_symbol(v))
                           << " max_total_degree = "
                           << detail::polynomial::max_total_degree(m) << "\n";
 #endif

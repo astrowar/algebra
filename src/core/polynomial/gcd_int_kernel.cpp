@@ -104,15 +104,15 @@ auto primitive_part(IntPoly& p) -> bool {
 
 // Dense ascending rational view wrt `x`. Single-symbol keys only (guaranteed
 // by the caller's variable collection, checked here anyway).
-auto dense_rationals(const CoefficientMap& m, const std::string& x,
+auto dense_rationals(const CoefficientMap& m, SymbolId x,
                      std::vector<Rational>& out) -> DenseStatus {
     out.clear();
     if (m.empty()) return DenseStatus::Ok;
     std::int64_t max_exp = 0;
     for (const auto& [mon, c] : m) {
         (void)c;
-        for (const auto& [name, deg] : mon) {
-            if (name != x) return DenseStatus::SparseFallback;
+        for (const auto& [id, deg] : mon) {
+            if (id != x) return DenseStatus::SparseFallback;   // foreign symbol: sparse path
             if (deg < 0 || deg > kKernelMaxExp) return DenseStatus::SparseFallback;
             if (deg > max_exp) max_exp = deg;
         }
@@ -120,8 +120,8 @@ auto dense_rationals(const CoefficientMap& m, const std::string& x,
     out.assign(static_cast<std::size_t>(max_exp) + 1, Rational{0});
     for (const auto& [mon, c] : m) {
         std::int64_t e = 0;
-        for (const auto& [name, deg] : mon) {
-            if (name == x) e = deg;
+        for (const auto& [id, deg] : mon) {
+            if (id == x) e = deg;
         }
         out[static_cast<std::size_t>(e)] = c;
     }

@@ -8,49 +8,126 @@
 #include <limits>
 #include <map>
 #include <optional>
-#include <string>
-#include <string_view>
+#include <vector>
 namespace algebra::detail::polynomial {
+// Variable PRIORITY: grevlex is defined over an ordering of the variables, and the
+// ordering this library has always used is ALPHABETICAL over names (see the note in
+// polynomial_types.hpp). The monomials themselves are keyed by SymbolId, so the order is
+// recovered by decoding each key — inside THIS function only. That is the one legitimate
+// place text survives in the polynomial layer: a priority is a convention about NAMES, not
+// about identity. Exit path when it stops being needed: the registry hands out a rank per
+// id (alphabetical at intern time), and this comparator compares integers.
+namespace {
+
+// The variable list of a comparison, ordered by name ASCENDING. This runs on EVERY
+// coefficient-map insert/lookup, so it avoids the heap where it can: real polynomials
+// have very few variables (an inline buffer holds them), and only an exotic input falls
+// back to allocation. Insertion sort beats std::sort at these sizes anyway.
+constexpr std::size_t kInlineVars = 8;
+
+class VarOrder {
+public:
+    [[nodiscard]] auto size() const noexcept -> std::size_t { return n_; }
+    [[nodiscard]] auto operator[](std::size_t i) const noexcept -> SymbolId {
+        return using_heap_ ? heap_[i] : inline_[i];
+    }
+
+    // Add `id`, keeping the list sorted by priority and free of duplicates.
+    void add(SymbolId id) {
+        std::size_t pos = n_;                        // append position
+        for (std::size_t i = 0; i < n_; ++i) {
+            if ((*this)[i] == id) return;            // already listed
+            if (var_less(id, (*this)[i])) { pos = i; break; }
+        }
+        grow_to(n_ + 1);                             // capacity BEFORE moving anything
+        for (std::size_t i = n_; i-- > pos;) at(i + 1) = at(i);
+        at(pos) = id;
+        ++n_;
+    }
+
+private:
+    [[nodiscard]] auto at(std::size_t i) noexcept -> SymbolId& {
+        return using_heap_ ? heap_[i] : inline_[i];
+    }
+
+    // Materialise the heap copy the FIRST time the inline buffer fills up; after that
+    // every growth stays in the vector (no repeated copy).
+    void grow_to(std::size_t need) {
+        if (!using_heap_) {
+            if (need <= kInlineVars) return;           // still inside the inline buffer
+            heap_.assign(inline_, inline_ + kInlineVars);
+            heap_.resize(need);
+            using_heap_ = true;
+        } else if (heap_.size() < need) {
+            heap_.resize(need * 2);
+        }
+    }
+
+    SymbolId inline_[kInlineVars];
+    std::vector<SymbolId> heap_;
+    std::size_t n_ = 0;
+    bool using_heap_ = false;
+};
+
+auto ordered_vars(const Monomial& a, const Monomial& b) -> VarOrder {
+    VarOrder order;
+    for (const auto& [id, exp] : a) {
+        (void)exp;
+        order.add(id);
+    }
+    for (const auto& [id, exp] : b) {
+        (void)exp;
+        order.add(id);
+    }
+    return order;
+}
+
+[[nodiscard]] auto exponent_of(const Monomial& m, SymbolId v) -> std::int64_t {
+    auto it = m.find(v);
+    return it == m.end() ? 0 : it->second;
+}
+
+}  // namespace
+
+auto var_less(SymbolId a, SymbolId b) -> bool { return name_of(a) < name_of(b); }
+
+auto main_variable(const CoefficientMap& m) -> SymbolId {
+    SymbolId best = kNoSymbol;
+    for (const auto& [mon, c] : m) {
+        (void)c;
+        for (const auto& [id, deg] : mon) {
+            (void)deg;
+            if (best == kNoSymbol || var_less(best, id)) best = id;
+        }
+    }
+    return best;
+}
+
 auto MonomialLess::operator()(const Monomial& a, const Monomial& b) const
     -> bool {
     // graded: total degree first.
     const std::int64_t deg_a = monomial_degree(a);
     const std::int64_t deg_b = monomial_degree(b);
     if (deg_a != deg_b) return deg_a < deg_b;
-    // reverse lexicographic: walk the variables from the least preferred
-    // (alphabetically last) upwards; at the first exponent that differs, the
-    // monomial with the smaller exponent there is the greater one. Both maps
-    // are walked in descending name order, so the larger current name is the
-    // next variable in that walk.
-    auto ia = a.rbegin();
-    auto ib = b.rbegin();
-    while (ia != a.rend() && ib != b.rend()) {
-        if (ia->first == ib->first) {
-            if (ia->second != ib->second) return ia->second > ib->second;
-            ++ia;
-            ++ib;
-        } else if (ia->first > ib->first) {
-            if (ia->second != 0) return true;   // a has it, b does not
-            ++ia;
-        } else {
-            if (ib->second != 0) return false;  // b has it, a does not
-            ++ib;
-        }
-    }
-    while (ia != a.rend()) {
-        if (ia->second != 0) return true;
-        ++ia;
-    }
-    while (ib != b.rend()) {
-        if (ib->second != 0) return false;
-        ++ib;
+
+    // Lexicographic over the variables taken from the MOST preferred downwards — the very
+    // walk the old code performed by iterating two name-keyed maps in reverse. At the first
+    // exponent that differs, the monomial with the LARGER exponent there is the greater.
+    // Walking an explicit list (instead of the map's own key order) is what keeps the order
+    // correct once keys are identities: iteration order follows ids, priority follows names.
+    const VarOrder vars = ordered_vars(a, b);
+    for (std::size_t i = vars.size(); i-- > 0;) {
+        const std::int64_t ea = exponent_of(a, vars[i]);
+        const std::int64_t eb = exponent_of(b, vars[i]);
+        if (ea != eb) return ea > eb;
     }
     return false;
 }
-auto degree_of_var(const Monomial& m, std::string_view var) -> std::int64_t {
-    for (const auto& [name, exp] : m)
-        if (name == var) return exp;
-    return 0;
+
+auto degree_of_var(const Monomial& m, SymbolId var) -> std::int64_t {
+    if (var == kNoSymbol) return 0;   // unresolved name: nothing matches, honestly
+    auto it = m.find(var);
+    return it == m.end() ? 0 : it->second;
 }
 auto monomial_degree(const Monomial& m) -> std::int64_t {
     std::int64_t d = 0;
@@ -66,7 +143,7 @@ auto max_total_degree(const CoefficientMap& m) -> std::int64_t {
     }
     return best;
 }
-auto degree_in_var(const CoefficientMap& m, std::string_view var) -> std::int64_t {
+auto degree_in_var(const CoefficientMap& m, SymbolId var) -> std::int64_t {
     std::int64_t best = 0;
     for (const auto& [mon, c] : m) {
         (void)c;
@@ -188,15 +265,15 @@ auto safe_pow_int(const Rational& t, std::int64_t i)
     }
     return acc;
 }
-auto substitute(const CoefficientMap& m, const std::string& x,
+auto substitute(const CoefficientMap& m, SymbolId x,
                 const Rational& t) -> std::optional<CoefficientMap> {
     CoefficientMap out;
     for (const auto& [mon, c] : m) {
         Monomial rest;
         std::int64_t ex = 0;
-        for (const auto& [name, deg] : mon) {
-            if (name == x) ex = deg;
-            else rest.emplace(name, deg);
+        for (const auto& [id, deg] : mon) {
+            if (id == x && x != kNoSymbol) ex = deg;
+            else rest.emplace(id, deg);
         }
         auto p = safe_pow_int(t, ex);
         if (!p) return std::nullopt;

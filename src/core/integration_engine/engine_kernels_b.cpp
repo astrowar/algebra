@@ -78,7 +78,7 @@ auto poly_exp_rule(const Expr& e, Context& ctx) -> UExpr {
     CoefficientMap P;
     if (!detail::polynomial::try_to_polynomial(*p_expr, P))
         return nullptr;
-    const int deg_p = poly_degree(P, ctx.var);
+    const int deg_p = poly_degree(P, ctx.var_sym());
     if (deg_p < 0 || deg_p > 24)
         return nullptr;
 
@@ -97,7 +97,7 @@ auto poly_exp_rule(const Expr& e, Context& ctx) -> UExpr {
     }
     std::vector<Rational> b(static_cast<std::size_t>(n + 1), Rational{0});
     for (const auto& [mon, c] : P) {
-        const auto r = static_cast<int>(detail::polynomial::degree_of_var(mon, ctx.var));
+        const auto r = static_cast<int>(detail::polynomial::degree_of_var(mon, ctx.var_sym()));
         if (r >= 0 && r <= n)
             b[static_cast<std::size_t>(r)] = b[static_cast<std::size_t>(r)] + c;
     }
@@ -109,7 +109,7 @@ auto poly_exp_rule(const Expr& e, Context& ctx) -> UExpr {
     for (std::size_t i = 0; i < sol->size(); ++i) {
         if ((*sol)[i] == Rational{0})
             continue;
-        if (!detail::polynomial::add_term(q, mono_pow(ctx.var, static_cast<std::int64_t>(i)),
+        if (!detail::polynomial::add_term(q, mono_pow(ctx.var_sym(), static_cast<std::int64_t>(i)),
                                           (*sol)[i]))
             return nullptr;
         any = true;

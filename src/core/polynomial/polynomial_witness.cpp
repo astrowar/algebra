@@ -60,20 +60,23 @@ auto find_polynomial_witness(
     Valuation v;
     CoefficientMap m = *delta;
     while (true) {
-        // Next variable (smallest name in the support) and its degree D.
-        std::string x;
+        // Next variable (the LOWEST-priority one in the support) and its degree D —
+        // selected by identity, priority asked of var_less() once instead of decoding.
+        SymbolId x = kNoSymbol;
         std::int64_t D = 0;
         for (const auto& [mon, c] : m)
-            for (const auto& [name, deg] : mon) {
-                if (x.empty() || name < x) x = name;
-                if (name == x) D = std::max(D, deg);
+            for (const auto& [id, deg] : mon) {
+                if (x == kNoSymbol || var_less(id, x)) x = id;
             }
-        if (x.empty()) break;   // nonzero constant remainder: done
+        if (x == kNoSymbol) break;   // nonzero constant remainder: done
+        for (const auto& [mon, c] : m)
+            for (const auto& [id, deg] : mon)
+                if (id == x) D = std::max(D, deg);
         if (D > static_cast<std::int64_t>(max_degree)) return std::nullopt;
 
-        const unsigned region =
-            symbol_regions.contains(intern_name(x))
-                ? symbol_regions.at(intern_name(x)) : 7u;   // borda: nome -> id
+        // Regions are keyed by the SAME identities this search walks: no name needed.
+        const auto reg_it = symbol_regions.find(x);
+        const unsigned region = reg_it != symbol_regions.end() ? reg_it->second : 7u;
         const auto allowed = [&](const Rational& t) {
             const unsigned r = t < Rational{0} ? 1u : (t == Rational{0} ? 2u : 4u);
             return (region & r) != 0u;
@@ -103,7 +106,7 @@ auto find_polynomial_witness(
         for (const auto& t : cands) {
             auto sub = substitute(m, x, t);
             if (!sub || sub->empty()) continue;   // killed or undecidable
-            v[intern_name(x)] = t;   // borda: nome do polinomio -> identidade
+            v[x] = t;   // a valuation ja e indexada por IDENTIDADE: nada a resolver
             m = std::move(*sub);
             found = true;
             break;

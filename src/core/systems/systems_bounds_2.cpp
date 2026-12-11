@@ -18,13 +18,16 @@
 
 namespace algebra::detail::systems {
 
+// Monomials are keyed by IDENTITY while the box table is still keyed by NAME (that map
+// is part of the module's reporting contract — rekeying it is its own step). The decode
+// happens HERE, at the single boundary between the two worlds, once per variable.
 auto monomial_range(const polynomial::Monomial& mon,
                     const Rational& c,
                     const std::map<std::string, Box>& boxes)
     -> Range {
     Range r = Range::point(Rational{1});
     for (const auto& [w, e] : mon)
-        r = r * power_range(boxes.at(w), e);
+        r = r * power_range(boxes.at(std::string(name_of(w))), e);
     return r.scale(c);
 }
 
@@ -41,6 +44,7 @@ auto refine_from_equation(const Atom& a, const std::string& v,
                           const std::map<std::string, Box>& boxes)
     -> Refine {
     Refine r;
+    const SymbolId vid = find_symbol(v);   // a variavel alvo como identidade
     auto m = a.polynomial();
     if (!m) return r;
     if (m->empty()) return r;                      // 0 = 0: tautology
@@ -57,7 +61,7 @@ auto refine_from_equation(const Atom& a, const std::string& v,
         for (const auto& [mon, c] : *m) {
             (void)c;
             for (const auto& [w, ex] : mon) {
-                if (w != v) { uni = false; break; }
+                if (w != vid) { uni = false; break; }
             }
             if (!uni) break;
         }
@@ -65,12 +69,12 @@ auto refine_from_equation(const Atom& a, const std::string& v,
             Rational a_lead{0};
             std::int64_t e_lead = 0;
             for (const auto& [mon, c] : *m) {
-                if (mon.size() == 1 && mon.at(v) > e_lead) { e_lead = mon.at(v); a_lead = c; }
+                if (mon.size() == 1 && mon.at(vid) > e_lead) { e_lead = mon.at(vid); a_lead = c; }
             }
             if (e_lead < 1 || a_lead == Rational{0}) return r;
             Rational M{0};
             for (const auto& [mon, c] : *m) {
-                if (!mon.empty() && mon.size() == 1 && mon.at(v) == e_lead) continue;
+                if (!mon.empty() && mon.size() == 1 && mon.at(vid) == e_lead) continue;
                 auto q = c / a_lead;
                 if (q < Rational{0}) q = -q;
                 if (q > M) M = q;
@@ -87,18 +91,18 @@ auto refine_from_equation(const Atom& a, const std::string& v,
     std::int64_t best_exp = 0;
     for (const auto& [mon, c] : *m) {
         (void)c;
-        auto it = mon.find(v);
+        auto it = mon.find(vid);
         if (it == mon.end()) continue;
         if (it->second > best_exp) { best_exp = it->second; target = &mon; }
     }
     if (!target) return r;
-    if (target->size() != 1 || target->at(v) != best_exp || best_exp < 1) return r;
+    if (target->size() != 1 || target->at(vid) != best_exp || best_exp < 1) return r;
     const Rational& a_v = m->at(*target);
     // Rest: every other monomial must avoid v (else its bound depends on v).
     Range R = Range::point(Rational{0});
     for (const auto& [mon, c] : *m) {
         if (&mon == target) continue;
-        if (mon.count(v)) return r;
+        if (mon.count(vid)) return r;
         R = R + monomial_range(mon, c, boxes);
     }
     // a·v^e = −R  →  v^e = −R/a  (the a_v division, not a multiplication)

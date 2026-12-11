@@ -205,8 +205,8 @@ auto run_defensive() -> void {
             // No phantom constant term may ride along in a negation.
             if (std::string(c.in) == "-x")
                 test::check("DEF-03 -x carries no constant monomial",
-                            rf.num.size() == 1 && rf.num.count(Monomial{{"x", 1}}) == 1
-                                && rf.num.at(Monomial{{"x", 1}}) == Rational{-1},
+                            rf.num.size() == 1 && rf.num.count(Monomial{{make_var("x").id(), 1}}) == 1
+                                && rf.num.at(Monomial{{make_var("x").id(), 1}}) == Rational{-1},
                             "entries=" + std::to_string(rf.num.size()));
         }
     }
@@ -508,6 +508,51 @@ auto run_defensive() -> void {
             test::check("DEF-11 variable() refuses over-long names as null",
                     Expr::variable(long_name) == nullptr
                         && make_var(long_name).valid() == false);
+        }
+
+        // DEF-12: identity resolution at the boundary (CORE_TEXT_INVENTORY.md §4).
+        // Comparison code resolves a NAME once with find_var() and then compares
+        // SymbolIds; find_symbol/find_var MIRROR intern_name (same hash, same content
+        // rule), so a lookup can never disagree with what the tree carries.
+        {
+            const auto xp = parse("x_def12");
+            test::check("DEF-12 find_var resolves an interned name to its id",
+                    xp != nullptr
+                        && find_var("x_def12").matches(xp->sym_id())
+                        && !find_var("other_def12").matches(xp->sym_id()));
+
+            // A name that was never interned yields an INVALID Var that matches NOTHING:
+            // no id means no identity, and claiming equality would fabricate a relation.
+            const Var never = find_var("nunca_internado_def12");
+            const auto other = parse("q_def12");
+            test::check("DEF-12 an unresolved name matches nothing",
+                    never.valid() == false
+                        && !never.matches(other ? other->sym_id() : algebra::kNoSymbol)
+                        && !Var(algebra::kNoSymbol).matches(algebra::kNoSymbol));
+
+            // Lookup mirrors interning exactly — including the empty name, which the
+            // internal passes DO build through the factories. A lookup that refused it
+            // would turn "this is the placeholder leaf" into "no match".
+            const auto empty_leaf = Expr::variable("");
+            test::check("DEF-12 lookup mirrors intern for every name, empty included",
+                    empty_leaf != nullptr
+                        && find_symbol("") == empty_leaf->sym_id()
+                        && find_var(name_of(empty_leaf->sym_id())).matches(empty_leaf->sym_id()));
+
+            // Identity survives the whole pipeline: a system solved through resolved
+            // identities still answers in the text shape the public API promises.
+            std::string serr;
+            std::vector<UExpr> equations;
+            equations.push_back(parse("2*x_def12 + 3*y_def12 - 7"));
+            equations.push_back(parse("x_def12 - y_def12 - 1"));
+            auto solved = algebra::solve_system(std::move(equations),
+                                               {"x_def12", "y_def12"}, &serr);
+            const bool ok = solved.size() == 2
+                    && solved.count("x_def12") == 1
+                    && N(*solved["x_def12"]) == NumValue{std::int64_t{2}}   // 2x+3y=7, x=y+1
+                    && N(*solved["y_def12"]) == NumValue{std::int64_t{1}};
+            test::check("DEF-12 solving by resolved identity still answers by name",
+                    ok, serr);
         }
     }
 }

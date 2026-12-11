@@ -100,9 +100,10 @@ auto ac_aware_equal(const Expr& a, const Expr& b) -> bool {
     using E = Expr;
     if (a.op != b.op) return false;
     if (a.op == E::Op::Number) return a.num() == b.num();
-    if (a.op == E::Op::Variable) return name_eq(a.name(), b.name());
+    // AC equivalence also decides variables BY IDENTITY (ids, not decoded names).
+    if (a.op == E::Op::Variable) return a.sym_id() == b.sym_id();
     if (a.op == E::Op::Apply) {
-        if (!name_eq(a.name(), b.name()) || a.args().size() != b.args().size()) return false;
+        if (a.sym_id() != b.sym_id() || a.args().size() != b.args().size()) return false;
         for (std::size_t i = 0; i < a.args().size(); ++i)
             if (!ac_aware_equal(*a.args()[i], *b.args()[i])) return false;
         return true;
@@ -155,7 +156,7 @@ auto ac_aware_match(const Expr& e, const Expr& p,
             tr.added.push_back(p.sym_id());
             return after();
         }
-        return e.op == E::Op::Variable && name_eq(e.name(), p.name()) && after();
+        return e.op == E::Op::Variable && e.sym_id() == p.sym_id() && after();
     }
     if (e.op != p.op) return false;
     if (is_ac_op(e.op)) {
@@ -168,7 +169,7 @@ auto ac_aware_match(const Expr& e, const Expr& p,
         return e.lhs && p.lhs &&
                ac_aware_match(*e.lhs, *p.lhs, pvars, tr, after);
     if (e.op == E::Op::Apply) {
-        if (!name_eq(e.name(), p.name())) return false;
+        if (e.sym_id() != p.sym_id()) return false;
         if (e.args().size() != p.args().size()) return false;
         // Positional args become a CHAIN of obligations: arg i's continuation
         // is "arg i+1, then whatever came after this Apply" — a failure in any

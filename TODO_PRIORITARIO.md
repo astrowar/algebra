@@ -473,22 +473,53 @@ stack protector, também verde.
 | Lookup sem inserir | `find_symbol(std::string_view)` — pré-requisito das comparações por id |
 | Gate de limite de linhas verde | `tools/bin_sections.cpp` dividido (parser x relatório) em vez de congelar orçamento |
 
-### Fila (ordenada por valor/risco)
-
-1. **Comparar IDs nas 30 comparações por nome restantes** — `solve` 18, `matching` 8,
-   `eliminate` 4 (+ `include/algebra/polynomial/dense_poly.hpp`, pública). Mecanismo pronto:
-   `find_symbol(var)` uma vez na entrada, depois `node.sym_id() == id`. Critério: gate novo
-   ou contagem em `CORE_TEXT_INVENTORY.md` §4 caindo a zero sem mudança de comportamento
-   (suíte idêntica). Risco: `dense_poly.hpp` é superfície pública — decidir se a assinatura
-   vira `SymbolId`/`Var` ou recebe overload.
-2. **`hygiene.core_text`: queimar o orçamento 107 → menor** — ordem sugerida dentro dele:
-   chaves inteiras na canonicalização (`sort_key`/`num_key` hoje montam `"v:" + nome`), que
-   además é o dominador de runtime de `PROFILING.md`. Critério: cada TU migrado sai da lista
-   (entrada obsoleta já falha o gate, então a queda é forçada).
-3. **Códigos em vez de frases nos 80 sítios `*err`/`fail` do core** — `equality` concentra 44.
-   `core/status.hpp` + `UnknownReason`/`SystemReason` já existem; falta o frontend traduzir.
-   Critério: nenhuma frase em header público; `explain`/`render_trace` continuam entregando
-   o mesmo texto aos consumidores.
+### Fila (ordenada por valor/risco)
+
+> **Executado 2026-12-11 — item 1 FECHADO**: as 30 comparações por nome de
+> `solve`/`matching`/`eliminate` + `dense_poly.hpp` viraram comparações de id (`find_var` uma
+> vez na borda, depois `Var::matches(sym_id())`). Decisões: assinaturas INTERNAS recebem
+> `Var` (as públicas continuam aceitando texto e resolvem no topo);
+> `DensePoly::from_expr` divide entrada de texto do núcleo por identidade (`from_expr_id`,
+> `Var` inválido = alvo não fixado); o caminho linear de sistemas saiu de
+> `map<std::string,…>` para slots indexáveis; `find_symbol` passou a espelhar `intern_name`
+> (inclusive o nome vazio). Barreira: gate novo **`hygiene.core_identity`** (ratchet; os 12
+> arquivos / 15 sítios restantes congelados em `tests/core_identity_allow.txt`, com plano por
+> família escrito lá). Testes: DEF-12. Suíte verde em Release E Debug com `-Werror`.
+>
+> Duas correções achadas no caminho: **(a)** `tests/check_core_text.sh` existia mas NUNCA foi
+> registrado no CMakeLists — o doc dizia "7 gates verdes" quando eram 6; hoje são 9 gates
+> registrados. **(b)** o volume de mensagem no core estava subcontado: medido por literal de
+> frase são 22 arquivos / 239 linhas (não "125/80") — ver `CORE_TEXT_INVENTORY.md` §5 e o gate
+> novo **`hygiene.core_messages`**. Também saiu o único sítio que MANIPULAVA texto para
+> recuperar estrutura (`equality_axiom_premiss.cpp` usava `print().substr(name.size()+1)`):
+> `str_op` no core está em zero. Ferramenta de medição: `tools/text_sites.py --count-all`.
+
+1. ~~Comparar IDs nas 30 comparações por nome restantes~~ — **feito** (ver acima). A mesma
+   classe continua em outras famílias, todas listadas no ratchet: `FunctionAxioms::name`
+   (rules/equality), parâmetro `func` (elementary/trig), `expr_shape::as_apply`,
+   `formal::is_apply`, `manipulation::{collect,coefficient}`, `derivative`.
+2. **Campanha Monomial → SymbolId: FEITA (2026-12-11).** `Monomial = map<SymbolId,int64>`;
+   `MonomialLess` monta a lista de variaveis explicitamente (`VarOrder`, buffer inline de 8)
+   e ordena por nome via `var_less`/`main_variable` — a prioridade alfabetica vive numa unica
+   funcao, entao decodificar continua sendo excecao documentada. Fronteiras: `find_symbol()`
+   uma vez em `coefficient`/`coefficient_list`/`exponent` e `Context::var_sym()` no engine;
+   decodificacao só ao reconstruir árvores. Medido (baseline = HEAD anterior, mesma máquina):
+   STL/runtime no exe linkado 259,4 KB → 237,0 KB; polynomial 114,8 → 105,5 KB; runtime do
+   gcd_bench dentro do ruído (4,51 → 4,38 ms); budget core_text 103/407 → 88/357.
+   Restam POR DECISÃO (não por esquecimento): `Assignment`/boxes de systems,
+   `DensePoly::var`, `ScalarPowers::powers`, aliases de rewrite.
+3. **`hygiene.core_text`: queimar o orçamento → menor** (hoje 88 arquivos / 357 linhas, após
+   os itens 1–2) — ordem sugerida dentro dele: containers com chave-de-texto restantes
+   (elementary 22, systems 21+headers 21) e chaves inteiras na canonicalização
+   (`sort_key`/`num_key` montam `"v:" + nome`), que además é o dominador de runtime de
+   `PROFILING.md`. Critério: cada TU migrado sai da lista (entrada obsoleta já falha o gate,
+   então a queda é forçada).
+3. **Códigos em vez de frases no core** — número corrigido: **22 arquivos / 239 linhas**
+   (gate `hygiene.core_messages`); concentração: `proof_verify_1` 44, `equality_check_1` 42,
+   `expr_eval_2` 31, `elementary_tier` 24. `core/status.hpp` + `UnknownReason`/`SystemReason`
+   já existem; falta o frontend traduzir. Critério: nenhuma frase em header público (hoje: 4
+   frases em `equality_types.hpp`, `systems_normalize.hpp`, `status.hpp`);
+   `explain`/`render_trace` continuam entregando o mesmo texto aos consumidores.
 4. **Assinaturas por id em `derivative_detail`** — ainda recebe `std::string name` e compara
    (`name == "acot"` etc.). Aliases em português (`acot`) precisam de dono declarado no
    `funclib` (tabela de aliases) antes de virarem Kind.

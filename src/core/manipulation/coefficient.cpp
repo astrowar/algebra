@@ -36,7 +36,9 @@ auto coefficient(const Expr& e, std::string_view var,
     detail::polynomial::CoefficientMap m;
     if (!detail::polynomial::try_to_polynomial(e, m))
         return std::nullopt;
-    const std::string v{var};
+    // Borda: o nome vira IDENTIDADE uma vez; o resto compara ids (P4). Um nome nunca
+    // internado nao casa com nada -- recusa honesta, nunca uma entrada fantasma.
+    const SymbolId v = find_symbol(var);
     detail::polynomial::Monomial target{{v, static_cast<std::int64_t>(n)}};
     auto it = m.find(target);
     if (it == m.end()) return std::nullopt;
@@ -48,33 +50,34 @@ auto coefficient_list(const Expr& e, std::string_view var)
     detail::polynomial::CoefficientMap m;
     if (!detail::polynomial::try_to_polynomial(e, m))
         return {};
-    const std::string v{var};
+    const SymbolId v = find_symbol(var);
     for (const auto& [mon, c] : m) {
         (void)c;
         // If the monomial involves other variables, it's not univariate.
-        for (const auto& [name, d] : mon)
-            if (name != v)
+        for (const auto& [id, d] : mon)
+            if (id != v)
                 return {};
     }
     // The list is indexed by degree, so this is where an int64 degree has to
     // stop being an index. Under the ceiling try_to_polynomial applies here
     // (kDefaultMaxPolyDegree) the guard cannot trigger; it is here so raising
     // that ceiling elsewhere cannot turn a huge exponent into a huge allocation.
-    const auto max_deg = detail::polynomial::degree_in_var(m, var);
+    const auto max_deg = detail::polynomial::degree_in_var(m, v);
     if (max_deg > kDefaultMaxPolyDegree) return {};
 
     std::vector<NumValue> result(static_cast<std::size_t>(max_deg) + 1,
                                  NumValue{std::int64_t{0}});
     for (const auto& [mon, c] : m)
-        result[static_cast<std::size_t>(detail::polynomial::degree_of_var(mon, var))]
+        result[static_cast<std::size_t>(detail::polynomial::degree_of_var(mon, v))]
             = NumValue{c};
     return result;
 }
 auto exponent(const Expr& e, std::string_view var) -> int {
     using E = Expr;
+    const SymbolId v = find_symbol(var);   // resolve UMA vez na borda
     detail::polynomial::CoefficientMap m;
     if (detail::polynomial::try_to_polynomial(e, m))
-        return degree_for_index(detail::polynomial::degree_in_var(m, var));
+        return degree_for_index(detail::polynomial::degree_in_var(m, v));
 
     std::int64_t max_e = 0;
     auto rec = [&](auto&& self, const Expr& n) -> void {

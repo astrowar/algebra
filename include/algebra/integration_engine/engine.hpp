@@ -41,7 +41,15 @@ struct Result {
 
 // ── Shared engine state (§12 safeguards) ──────────────────────────────────────
 struct Context {
-    std::string_view var;     // the integration variable
+    std::string_view var;     // the integration variable (presentation/boundary text)
+    // The SAME variable as an identity, resolved once (P4). Every coefficient-map query
+    // in the engine asks `var_sym()` instead of handing text down: the maps are keyed by
+    // SymbolId, so decoding per node would be both slower and easier to get wrong.
+    [[nodiscard]] auto var_sym() const -> SymbolId {
+        if (var_id == kNoSymbol && !var.empty())
+            var_id = find_symbol(var);
+        return var_id;
+    }
     int  budget = 256;        // remaining strategy firings (bounds the search). Measured: a
                               // recursive by-parts like ∫x³cos(x) needs ~100+ (each rejected
                               // strategy still pays one), so 64 aborted textbook cases with
@@ -49,6 +57,8 @@ struct Context {
                               // pass a smaller budget explicitly (IE-17 does); the ceiling only
                               // bounds runaway searches (§12), it is not a correctness knob.
     bool ran_out = false;     // set when the budget hit zero during the run
+private:
+    mutable SymbolId var_id = kNoSymbol;   // cache above; recomputed only while unresolved
 };
 
 // ── A strategy is a CALLBACK: a plain function pointer ────────────────────────

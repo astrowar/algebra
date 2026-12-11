@@ -12,13 +12,11 @@ include/algebra/expr/expr.hpp
 include/algebra/expr/expr_core.hpp
 include/algebra/expr/expr_eval.hpp
 include/algebra/expr/expr_print.hpp
-include/algebra/manipulation/apart.hpp
 include/algebra/manipulation/cancel.hpp
 include/algebra/manipulation/factor.hpp
 include/algebra/manipulation/parts.hpp
 include/algebra/manipulation/radical_forms.hpp
 include/algebra/polynomial/dense_poly.hpp
-include/algebra/polynomial/polynomial_types.hpp
 include/algebra/proof/proof_recorder.hpp
 include/algebra/rewrite/rewrite.hpp
 include/algebra/rewrite/rule.hpp

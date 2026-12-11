@@ -63,6 +63,17 @@ public:
     [[nodiscard]] friend constexpr auto operator==(Var a, Var b) noexcept -> bool { return a.id_ == b.id_; }
     [[nodiscard]] friend constexpr auto operator!=(Var a, Var b) noexcept -> bool { return !(a == b); }
 
+    // "Does this node carry MY identity?" — one integer compare.
+    // Unresolved keys match NOTHING: a name that was never interned (or that the
+    // registry refused) has no id, and claiming it equals some other unnamed
+    // leaf would fabricate a relation between two symbols. This is the shape
+    // every comparison site now uses instead of decoding names and memcmp-ing:
+    //     const Var target = find_var(name);      // resolve ONCE at the boundary
+    //     if (node.op == E::Op::Variable && target.matches(node.sym_id())) …
+    [[nodiscard]] constexpr auto matches(SymbolId s) const noexcept -> bool {
+        return id_ != kNoSymbol && s == id_;
+    }
+
 private:
     SymbolId id_ = kNoSymbol;
 };
@@ -172,8 +183,11 @@ inline SymbolRegistry& symbol_registry() noexcept {
 // a full registry, so a comparison path can call it even when interning would refuse.
 // This is what turns `name_eq(node.name(), var)` into an INTEGER compare: resolve the name
 // ONCE, then `node.sym_id() == id` per node instead of decode + memcmp per node.
+// The probe MIRRORS intern_name exactly (same hash, same content compare), including the
+// empty name — a lookup that disagreed with the interner would hand back kNoSymbol for a
+// name the tree actually carries, silently turning an identity test into "no match".
 [[nodiscard]] inline auto find_symbol(std::string_view s) -> SymbolId {
-    if (s.empty() || s.size() > kMaxSymbolLen)
+    if (s.size() > kMaxSymbolLen)
         return kNoSymbol;
     const auto& reg = detail::symbol_registry();
     std::uint32_t h = detail::fnv1a(s.data(), s.size()) & kSymbolSlotMask;
@@ -187,6 +201,12 @@ inline SymbolRegistry& symbol_registry() noexcept {
         h = (h + 1u) & kSymbolSlotMask;
     }
 }
+
+// Identity-side twin of make_var(): resolves a name that the tree MAY already
+// carry, without inserting anything. Comparison code takes a Var and compares ids;
+// presentation code keeps decoding through name_of(). An unresolved name yields an
+// invalid Var whose matches() is false for every node — honest, never a guess.
+[[nodiscard]] inline auto find_var(std::string_view name) -> Var { return Var(find_symbol(name)); }
 
 [[nodiscard]] inline auto name_of(SymbolId id) -> std::string_view {   // decode: id -> name
     auto& reg = detail::symbol_registry();

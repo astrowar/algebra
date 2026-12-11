@@ -62,30 +62,42 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
     if (!within_budget(a) || !within_budget(b))
         return make_refusal(Refusal::ResourceLimit);
 
-    detail::KeyList vars;   // um corpo de sort para a biblioteca inteira
-    for (const auto& [mon, c] : a) {
-        (void)c;
-        for (const auto& [name, deg] : mon) {
-            (void)deg;
-            if (!vars.contains(name)) vars.add(name);
+    // The variable count decides the path (one variable -> Q[x] integer kernel). Counted
+    // over IDENTITIES, which is what the maps are keyed by; no name collection, so the
+    // old text sort (detail::KeyList) is gone from this file too.
+    std::size_t n_vars = 0;
+    {
+        std::vector<SymbolId> seen;
+        const auto note = [&seen, &n_vars](SymbolId id) {
+            if (std::find(seen.begin(), seen.end(), id) == seen.end()) {
+                seen.push_back(id);
+                ++n_vars;
+            }
+        };
+        for (const auto& [mon, c] : a) {
+            (void)c;
+            for (const auto& [id, deg] : mon) {
+                (void)deg;
+                note(id);
+            }
+        }
+        for (const auto& [mon, c] : b) {
+            (void)c;
+            for (const auto& [id, deg] : mon) {
+                (void)deg;
+                note(id);
+            }
         }
     }
-    for (const auto& [mon, c] : b) {
-        (void)c;
-        for (const auto& [name, deg] : mon) {
-            (void)deg;
-            if (!vars.contains(name)) vars.add(name);
-        }
-    }
-    vars.sort_asc();
 
     // Zero or one variable: the "ring" is ℚ itself. The integer kernel takes
     // over here (polynomial-GCD guide §6/§8): densify -> clear denominators
     // independently -> certify coprimality modularly when a good prime allows
     // -> otherwise run the primitive PRS. Astronomical/negative exponents keep
     // the sparse-map field Euclid (field_gcd) as fallback for those shapes.
-    if (vars.size() <= 1) {
-        const std::string x = vars.empty() ? std::string() : std::string(vars.back());
+    if (n_vars <= 1) {
+        // Main variable under grevlex = greatest BY NAME among those present.
+        const SymbolId x = n_vars == 1 ? main_variable(a) : kNoSymbol;
         // Integer kernel path (guide §6/§8): densify, clear denominators,
         // certify coprimality modularly when possible, else primitive PRS.
         std::vector<Rational> qa, qb;
@@ -134,7 +146,7 @@ auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut {
         return make_common(g);
     }
 
-    const std::string x{vars.back()};     // main variable (largest name, grevlex)
+    const SymbolId x = main_variable(a);   // main variable (largest name, grevlex)
     auto ua = to_univariate(a, x);
     auto ub = to_univariate(b, x);
     if (!ua || !ub) return make_refusal(Refusal::Overflow);

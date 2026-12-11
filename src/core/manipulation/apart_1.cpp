@@ -17,7 +17,7 @@
 namespace algebra::detail::apart {
 
 auto rational_roots(const CoefficientMap& poly,
-                    const std::string& var)
+                    SymbolId var)
     -> std::vector<Rational> {
     // Extract coefficient vector [a_0, ..., a_n] (univariate check).
     std::vector<Rational> coeffs;
@@ -86,7 +86,7 @@ auto rational_roots(const CoefficientMap& poly,
 }
 
 auto divide_by_linear(CoefficientMap poly,
-                      Rational r, const std::string& var)
+                      Rational r, SymbolId var)
     -> CoefficientMap {
     CoefficientMap divisor;
     if (!polynomial::add_term(divisor, Monomial{{var, 1}}, Rational{1}) ||
@@ -103,7 +103,7 @@ namespace {
 
 // Partial derivative of a CoefficientMap with respect to `var`.
 // Returns an empty map on overflow (callers treat it as "cannot split").
-auto poly_derivative(CoefficientMap p, const std::string& var)
+auto poly_derivative(CoefficientMap p, SymbolId var)
     -> CoefficientMap {
     CoefficientMap d;
     for (auto& [mon, c] : p) {
@@ -130,7 +130,7 @@ auto poly_derivative(CoefficientMap p, const std::string& var)
 // cannot see them (TODO_CAPACIDAD.md §10).
 // Returns nullopt when a division is not exact (should not happen; callers
 // fall back to the old single-factor behaviour).
-auto square_free_split(const CoefficientMap& rest, const std::string& var)
+auto square_free_split(const CoefficientMap& rest, SymbolId var)
     -> std::optional<std::vector<std::pair<CoefficientMap, std::int64_t>>> {
     std::vector<CoefficientMap> s;   // s[k-1] = ∏_{e_i ≥ k} p_i
     CoefficientMap r = rest;
@@ -172,7 +172,7 @@ auto square_free_split(const CoefficientMap& rest, const std::string& var)
 
 }  // namespace
 
-auto factor_univariate(CoefficientMap poly, const std::string& var)
+auto factor_univariate(CoefficientMap poly, SymbolId var)
     -> std::vector<FactorInfo> {
     std::vector<FactorInfo> factors;
     CoefficientMap rest = std::move(poly);

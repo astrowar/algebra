@@ -16,51 +16,53 @@
 
 namespace algebra::detail::eliminate {
 
-auto has_var(const Expr& e, std::string_view var) -> bool {
-    if (e.op == Expr::Op::Variable) return name_eq(e.name(), var);
-    if (e.op == Expr::Op::Neg) return has_var(*e.lhs, var);
+auto has_var(const Expr& e, Var target) -> bool {
+    if (e.op == Expr::Op::Variable) return target.matches(e.sym_id());
+    if (e.op == Expr::Op::Neg) return has_var(*e.lhs, target);
     if (e.op == Expr::Op::Add || e.op == Expr::Op::Sub ||
         e.op == Expr::Op::Mul || e.op == Expr::Op::Div ||
         e.op == Expr::Op::Pow) {
-        if (e.lhs && has_var(*e.lhs, var)) return true;
-        if (e.rhs && has_var(*e.rhs, var)) return true;
+        if (e.lhs && has_var(*e.lhs, target)) return true;
+        if (e.rhs && has_var(*e.rhs, target)) return true;
         return false;
     }
     if (e.op == Expr::Op::Apply) {
-        for (auto& a : e.args()) if (has_var(*a, var)) return true;
+        for (auto& a : e.args()) if (has_var(*a, target)) return true;
     }
     return false;
 }
 
-auto is_linear_in(const Expr& e, std::string_view var) -> bool {
-    if (!has_var(e, var)) return false;
-    if (e.op == Expr::Op::Variable) return name_eq(e.name(), var);
-    if (e.op == Expr::Op::Neg) return is_linear_in(*e.lhs, var);
+auto is_linear_in(const Expr& e, Var target) -> bool {
+    if (!has_var(e, target)) return false;
+    if (e.op == Expr::Op::Variable) return target.matches(e.sym_id());
+    if (e.op == Expr::Op::Neg) return is_linear_in(*e.lhs, target);
     if (e.op == Expr::Op::Add || e.op == Expr::Op::Sub) {
-        auto l_ok = has_var(*e.lhs, var) ? is_linear_in(*e.lhs, var) : true;
-        auto r_ok = has_var(*e.rhs, var) ? is_linear_in(*e.rhs, var) : true;
+        auto l_ok = has_var(*e.lhs, target) ? is_linear_in(*e.lhs, target) : true;
+        auto r_ok = has_var(*e.rhs, target) ? is_linear_in(*e.rhs, target) : true;
         return l_ok && r_ok;
     }
     if (e.op == Expr::Op::Mul) {
-        auto l = has_var(*e.lhs, var);
-        auto r = has_var(*e.rhs, var);
+        auto l = has_var(*e.lhs, target);
+        auto r = has_var(*e.rhs, target);
         if (l && r) return false;
-        if (l) return is_linear_in(*e.lhs, var);
-        if (r) return is_linear_in(*e.rhs, var);
+        if (l) return is_linear_in(*e.lhs, target);
+        if (r) return is_linear_in(*e.rhs, target);
         return false;
     }
     if (e.op == Expr::Op::Pow) {
         // Pow(var, k) with an integral k is linear when k <= 1; a symbolic
         // exponent (x^y) is not a power of `var` the isolator can use.
-        auto ex = detail::expr::as_var_power(e, var);
+        // The exponent helper still speaks in NAMES (a different module's debt); the
+        // identity decodes once, here, and only on this branch.
+        auto ex = detail::expr::as_var_power(e, name_of(target.id()));
         return ex && *ex <= 1;
     }
     if (e.op == Expr::Op::Div)
-        return !has_var(*e.rhs, var) && is_linear_in(*e.lhs, var);
+        return !has_var(*e.rhs, target) && is_linear_in(*e.lhs, target);
     return false;
 }
 
-auto split_linear(const Expr& e, std::string_view var)
+auto split_linear(const Expr& e, Var target)
     -> std::optional<LinearSplit> {
     using E = Expr;
     std::function<LinearSplit(const Expr&)> go =
@@ -68,7 +70,7 @@ auto split_linear(const Expr& e, std::string_view var)
         if (node.op == E::Op::Number)
             return {nullptr, node.clone()};
         if (node.op == E::Op::Variable) {
-            if (name_eq(node.name(), var))
+            if (target.matches(node.sym_id()))
                 return {E::number_int(1), E::number_int(0)};
             return {nullptr, node.clone()};
         }

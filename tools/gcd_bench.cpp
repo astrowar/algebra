@@ -51,14 +51,14 @@ auto status_name(GcdStatus s) -> const char* {
 auto dense_x_poly(std::vector<std::int64_t> coeffs) -> CoefficientMap {
     CoefficientMap m;
     for (std::size_t i = 0; i < coeffs.size(); ++i)
-        if (coeffs[i] != 0) m[Monomial{{"x", static_cast<std::int64_t>(i)}}] = Rational(coeffs[i]);
+        if (coeffs[i] != 0) m[Monomial{{algebra::make_var("x").id(), static_cast<std::int64_t>(i)}}] = Rational(coeffs[i]);
     return m;
 }
 
 auto poly_from_ratios(const std::vector<Rational>& rs) -> CoefficientMap {
     CoefficientMap m;
     for (std::size_t i = 0; i < rs.size(); ++i)
-        if (rs[i] != Rational{0}) m[Monomial{{"x", static_cast<std::int64_t>(i)}}] = rs[i];
+        if (rs[i] != Rational{0}) m[Monomial{{algebra::make_var("x").id(), static_cast<std::int64_t>(i)}}] = rs[i];
     return m;
 }
 
@@ -122,7 +122,8 @@ auto divides_into(const CoefficientMap& big, const CoefficientMap& small) -> boo
 // ── Mandatory regression table (§13) ─────────────────────────────────────────
 auto run_regression_table() -> int {
     struct Row { std::string what; CoefficientMap a; CoefficientMap b; CoefficientMap expect; };
-    const auto X = [](std::int64_t e) { return Monomial{{"x", e}}; };
+    const algebra::SymbolId x_id = algebra::make_var("x").id();
+    const auto X = [x_id](std::int64_t e) { return Monomial{{x_id, e}}; };
     std::vector<Row> rows = {
         {"gcd(0,0)=0", {}, {}, {}},
         {"gcd(0,2x+2)=x+1", {}, dense_x_poly({2, 2}), dense_x_poly({1, 1})},

@@ -36,9 +36,13 @@ namespace algebra::detail::eliminate {
 // nullopt when E is not a polynomial in `var`: division by `var`, an
 // application with `var` in its arguments, a non-integer exponent of `var`,
 // or a product of two factors that both contain `var`.
-auto poly_coeffs_in(const Expr& e, std::string_view var)
+auto poly_coeffs_in(const Expr& e, Var target)
     -> std::optional<std::vector<UExpr>> {
     using E = Expr;
+    // Identity is what this function compares; the TEXT form survives only at the
+    // two places that still hand a name to a boundary API (Expr::is_var, the
+    // coefficient builders). Decoded ONCE here, not per node.
+    const std::string_view var{name_of(target.id())};
     std::map<int, UExpr> terms;  // degree → accumulated coefficient
 
     // Bound for a single var^k factor. The Sylvester path is documented for
@@ -59,7 +63,7 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
             return true;
         }
         if (n.op == E::Op::Variable) {
-            if (name_eq(n.name(), var)) {
+            if (target.matches(n.sym_id())) {
                 // A bare `var`: the variable part is the degree — the
                 // coefficient gains only the sign (mirrors classify_term:
                 // a bare var is coeff 1 at degree 1).
@@ -98,7 +102,7 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
             }
             // A power of something other than `var`: a degree-0 atom
             // (reject when it still contains `var`, e.g. (x+y)^2).
-            if (has_var(*n.lhs, var)) return false;
+            if (has_var(*n.lhs, target)) return false;
             auto c = n.clone();
             if (sign < 0) c = E::neg(std::move(c));
             if (coeff) c = E::mul(std::move(coeff), std::move(c));
@@ -112,8 +116,8 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
         }
         // Atoms (no `var` inside) stay degree-0 coefficients.
         if (n.op == E::Op::Div) {
-            if (n.rhs && has_var(*n.rhs, var)) return false;  // division by var
-            if (n.lhs && has_var(*n.lhs, var)) return false;  // compound numerator
+            if (n.rhs && has_var(*n.rhs, target)) return false;   // division by var
+            if (n.lhs && has_var(*n.lhs, target)) return false;   // compound numerator
             auto c = n.clone();
             if (sign < 0) c = E::neg(std::move(c));
             if (coeff) c = E::mul(std::move(coeff), std::move(c));
@@ -122,7 +126,7 @@ auto poly_coeffs_in(const Expr& e, std::string_view var)
         }
         if (n.op == E::Op::Apply) {
             for (auto& a : n.args())
-                if (a && has_var(*a, var)) return false;
+                if (a && has_var(*a, target)) return false;
             auto c = n.clone();
             if (sign < 0) c = E::neg(std::move(c));
             if (coeff) c = E::mul(std::move(coeff), std::move(c));
@@ -369,7 +373,7 @@ auto resultant_of(const std::vector<UExpr>& a, const std::vector<UExpr>& b)
 // nothing when the resultant vanishes identically). Returns nullopt when
 // the path is not applicable.
 auto try_resultant(std::vector<UExpr>& eqs,
-                   std::string_view var)
+                   Var target)
     -> std::optional<std::vector<UExpr>> {
     // Coefficient vectors (or null when the equation is not polynomial
     // in `var`; zero-degree / var-free equations are degree-0).
@@ -377,7 +381,7 @@ auto try_resultant(std::vector<UExpr>& eqs,
     std::vector<int> deg;
     for (auto& e : eqs) {
         if (e->is_zero()) { coeffs.push_back({}); deg.push_back(0); continue; }
-        auto c = poly_coeffs_in(*e, var);
+        auto c = poly_coeffs_in(*e, target);
         if (!c) { coeffs.push_back(std::nullopt); deg.push_back(-1); continue; }
         coeffs.push_back(std::move(*c));
         deg.push_back(static_cast<int>(coeffs.back()->size()) - 1);
@@ -406,7 +410,7 @@ auto try_resultant(std::vector<UExpr>& eqs,
             || i == static_cast<std::size_t>(best_j))
             continue;
         if (eqs[i]->is_zero()) continue;
-        if (has_var(*eqs[i], var)) return std::nullopt;
+        if (has_var(*eqs[i], target)) return std::nullopt;
     }
 
     auto R = resultant_of(A, B);

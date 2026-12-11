@@ -17,12 +17,15 @@
 #include <cstdint>
 #include <map>
 #include <optional>
-#include <string>
-#include <string_view>
 
 namespace algebra {
 namespace detail {
 namespace polynomial {
+// Every variable here is a SYMBOL IDENTITY (SymbolId), never a name: the monomials are
+// keyed by id and queries take an id. An unresolvable name resolves to kNoSymbol, which
+// every reader answers with 0/false instead of matching a phantom entry — the honest shape.
+// Resolving happens ONCE at the module boundary (`find_symbol`).
+
 // ── Degree readers ───────────────────────────────────────────────────────────
 // Exponents are int64, so every degree the map reports is int64. Callers that
 // index an array by degree decide their own ceiling and refuse above it —
@@ -31,7 +34,7 @@ namespace polynomial {
 // sums by hand.
 
 // Exponent of `var` in the monomial (0 when it does not mention `var`).
-[[nodiscard]] auto degree_of_var(const Monomial& m, std::string_view var)
+[[nodiscard]] auto degree_of_var(const Monomial& m, SymbolId var)
     -> std::int64_t;
 
 // Total degree of the monomial: the sum of its exponents.
@@ -44,7 +47,7 @@ namespace polynomial {
 // its monomials (0 for the zero polynomial). NOT the first one found — a map is
 // sorted by monomial, so "first positive" reported x^2+x+1 as degree 1 and made
 // the partial-fraction system singular.
-[[nodiscard]] auto degree_in_var(const CoefficientMap& m, std::string_view var)
+[[nodiscard]] auto degree_in_var(const CoefficientMap& m, SymbolId var)
     -> std::int64_t;
 
 // ── Overflow-checked coefficient arithmetic ───────────────────────────────────
@@ -109,7 +112,7 @@ namespace polynomial {
     -> std::optional<Rational>;
 
 // Substitute t for x in the map; nullopt on overflow, empty map = zero.
-[[nodiscard]] auto substitute(const CoefficientMap& m, const std::string& x,
+[[nodiscard]] auto substitute(const CoefficientMap& m, SymbolId x,
                               const Rational& t) -> std::optional<CoefficientMap>;
 
 }  // namespace polynomial

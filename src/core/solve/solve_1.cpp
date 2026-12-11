@@ -17,6 +17,9 @@ namespace algebra {
 
 auto solve(UExpr expr, std::string_view var)
     -> SolveResult {
+    // THE boundary: text becomes an identity once, here. Everything below the
+    // public entry point compares SymbolIds, never decoded names (P4).
+    const Var target = find_var(var);
     auto simplified = simplify(std::move(expr));
 
     // Trivial constant
@@ -34,7 +37,7 @@ auto solve(UExpr expr, std::string_view var)
 
     // Non-polynomial input (function calls, division by variable, etc.) is
     // reported, not thrown: polynomial_coefficients returns nullopt.
-    auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), var);
+    auto coeffs = detail::solve::polynomial_coefficients(simplified->clone(), target);
     if (!coeffs) {
         SolveResult r;
         r.status = SolveStatus::Unknown;

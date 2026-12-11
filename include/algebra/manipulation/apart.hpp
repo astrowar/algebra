@@ -22,15 +22,18 @@ namespace apart {
 using polynomial::CoefficientMap;
 using polynomial::Monomial;
 
+// The variable these helpers work on is an IDENTITY (SymbolId), never a name: the
+// coefficient maps are keyed by id, so nothing here decodes or interns text (P4). A
+// kNoSymbol matches no variable — it reads as "not univariate in anything".
+
 // Find all rational roots of a univariate polynomial (rational root theorem).
-[[nodiscard]] auto rational_roots(const CoefficientMap& poly,
-                                  const std::string& var)
+[[nodiscard]] auto rational_roots(const CoefficientMap& poly, SymbolId var)
     -> std::vector<Rational>;
 
 // Divide a univariate polynomial by (x - r); return the quotient.
 // Returns an empty map if (x - r) is not a factor.
 [[nodiscard]] auto divide_by_linear(CoefficientMap poly,
-                                    Rational r, const std::string& var)
+                                    Rational r, SymbolId var)
     -> CoefficientMap;
 
 // Factor a polynomial into linear factors + a remaining part.
@@ -40,7 +43,7 @@ struct FactorInfo {
     Rational lead_coeff;
 };
 
-[[nodiscard]] auto factor_univariate(CoefficientMap poly, const std::string& var)
+[[nodiscard]] auto factor_univariate(CoefficientMap poly, SymbolId var)
     -> std::vector<FactorInfo>;
 
 // Solve A * x = b. A may be rectangular (rows >= cols).
@@ -50,7 +53,7 @@ struct FactorInfo {
     -> std::optional<std::vector<Rational>>;
 
 // Get degree of a monic factor in var.
-[[nodiscard]] auto factor_degree(const CoefficientMap& f, const std::string& var)
+[[nodiscard]] auto factor_degree(const CoefficientMap& f, SymbolId var)
     -> int;
 
 }  // namespace apart

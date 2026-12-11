@@ -1,0 +1,33 @@
+# hygiene.core_identity — divida congelada (ver tests/check_core_identity.sh).
+# Cada linha = um arquivo de src/core/** que AINDA compara identidade por texto.
+# Sair da lista é o trabalho; entrada obsoleta falha o gate, então a queda e forcada.
+#
+# Plano de saida por familia:
+#
+# 1) funclib/rules/equality (`fa.name`, `ctx.fa->name`): FunctionAxioms carrega o NOME
+#    como std::string. Migrar o struct para SymbolId na borda (parser/axioms sao a
+#    fronteira que segura o texto) elimina estes 4 sitios de uma vez.
+# 2) elementary/trig (`func`, `name` recebidos como parametro): as assinaturas internas
+#    passam a receber Var; o chamador resolve com find_var() UMA vez.
+# 3) expr_shape.cpp (`as_apply`) e formal.cpp (`is_apply`): helpers de forma que aceitam
+#    nome -- viram `(const Expr&, Var)` com overload de borda se precisar de texto.
+# 4) manipulation (`collect`, `coefficient`) e derivative (`derivative.cpp`): mesmo caminho
+#    dos sítios ja migrados em solve/eliminate -- resolve na entrada do modulo.
+# 5) derivative_detail.cpp (`name == "acot"`): alias em portugues precisa de dono declarado
+#    no funclib (tabela de aliases -> Kind) antes de virar comparacao por id. Ver fila
+#    item 4 de TODO_PRIORITARIO.md.
+#
+# DONOS (isentos por construcao): funclib/funclib.cpp e expr/expr_core.cpp.
+
+derivative/derivative.cpp
+derivative/derivative_detail.cpp
+elementary/elementary_factors.cpp
+elementary/elementary_trig.cpp
+equality/equality_axiom_premiss.cpp
+expr/expr_shape.cpp
+formal/formal.cpp
+manipulation/coefficient.cpp
+manipulation/collect.cpp
+rules/axiom_eval_expand.cpp
+rules/axiom_eval_literal.cpp
+trig/trig_reduce_2.cpp

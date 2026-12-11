@@ -87,7 +87,7 @@ auto trim_tail(IntPoly& p) -> void;
 auto igcd(std::int64_t a, std::int64_t b) -> std::int64_t;
 auto content_of(const IntPoly& p) -> std::int64_t;
 auto primitive_part(IntPoly& p) -> bool;
-auto dense_rationals(const CoefficientMap& m, const std::string& x,
+auto dense_rationals(const CoefficientMap& m, SymbolId x,
                      std::vector<Rational>& out) -> DenseStatus;
 auto clear_and_primalize(const std::vector<Rational>& q, IntPoly& out) -> bool;
 auto fpnorm(std::int64_t v, std::int64_t p) -> std::int64_t;
@@ -107,7 +107,7 @@ auto try_modular_candidate(const std::vector<Int128>& acc, const Int128& mod,
                            std::size_t best_deg, const std::string& x,
                            const CoefficientMap& orig_a, const CoefficientMap& orig_b)
     -> std::optional<IntPoly>;
-auto gcd_modular_certified(const IntPoly& ia, const IntPoly& ib, const std::string& x,
+auto gcd_modular_certified(const IntPoly& ia, const IntPoly& ib, SymbolId x,
                            const CoefficientMap& orig_a, const CoefficientMap& orig_b)
     -> std::optional<IntPoly>;
 
@@ -120,9 +120,9 @@ auto u_shift(const Univariate& u, std::int64_t shift)
 auto u_mul(const Univariate& a, const CoefficientMap& factor)
     -> std::optional<Univariate>;
 auto u_sub(const Univariate& a, const Univariate& b) -> std::optional<Univariate>;
-auto to_univariate(const CoefficientMap& m, std::string_view x)
+auto to_univariate(const CoefficientMap& m, SymbolId x)
     -> std::optional<Univariate>;
-auto from_univariate(const Univariate& u, std::string_view x)
+auto from_univariate(const Univariate& u, SymbolId x)
     -> CoefficientMap;
 auto x_degree(const Univariate& u) -> std::int64_t;
 auto make_monic(CoefficientMap m) -> CoefficientMap;
@@ -140,7 +140,7 @@ auto funi_mul(const FUni& a, const FUni& b) -> std::optional<FUni>;
 auto funi_sub(const FUni& a, const FUni& b, bool neg) -> std::optional<FUni>;
 auto field_divide(FUni f, const FUni& g)
     -> std::optional<std::pair<FUni, FUni>>;
-auto field_gcd(CoefficientMap a, CoefficientMap b, std::string_view x) -> GcdOut;
+auto field_gcd(CoefficientMap a, CoefficientMap b, SymbolId x) -> GcdOut;
 auto gcd_checked_impl(CoefficientMap a, CoefficientMap b) -> GcdOut;
 auto to_public(GcdOut g) -> GcdResult;
 auto gcd_multivariate(const CoefficientMap& a, const CoefficientMap& b)

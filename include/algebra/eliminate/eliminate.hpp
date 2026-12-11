@@ -54,12 +54,17 @@ struct EliminateResult {
 namespace detail {
 namespace eliminate {
 
+// Everything below this line speaks in IDENTITIES (Var = a resolved SymbolId), not
+// names: the module resolves the caller's text once at its public entry point and
+// never decodes it back for comparison (CORE_TEXT_INVENTORY.md §4). These are detail
+// declarations shared across TUs, not public API.
+
 // Does the expression contain the variable?
-[[nodiscard]] auto has_var(const Expr& e, std::string_view var) -> bool;
+[[nodiscard]] auto has_var(const Expr& e, Var target) -> bool;
 
 // Is the expression at most linear in `var`?
 // Children not containing `var` are trivially at-most-linear (degree 0).
-[[nodiscard]] auto is_linear_in(const Expr& e, std::string_view var) -> bool;
+[[nodiscard]] auto is_linear_in(const Expr& e, Var target) -> bool;
 
 // Split E into (coeff * var + rest). Returns nullopt if var doesn't appear.
 struct LinearSplit {
@@ -67,7 +72,7 @@ struct LinearSplit {
     UExpr rest;
 };
 
-[[nodiscard]] auto split_linear(const Expr& e, std::string_view var)
+[[nodiscard]] auto split_linear(const Expr& e, Var target)
     -> std::optional<LinearSplit>;
 
 // Equation side: lhs - rhs for an Eq atom.
@@ -89,7 +94,7 @@ struct LinearSplit {
 // was carried out by the resultant path (Sylvester determinant).
 [[nodiscard]] auto eliminate_one(
     std::vector<UExpr> eqs,
-    std::string_view var,
+    Var target,
     bool* via_resultant = nullptr)
     -> std::vector<UExpr>;
 
@@ -97,7 +102,7 @@ struct LinearSplit {
 // [c_0, ..., c_n] (Expr trees, possibly symbolic). nullopt when E is not a
 // polynomial in `var` (division by `var`, a var-bearing application, a
 // non-integer exponent of `var`, or a product of two var-bearing factors).
-[[nodiscard]] auto poly_coeffs_in(const Expr& e, std::string_view var)
+[[nodiscard]] auto poly_coeffs_in(const Expr& e, Var target)
     -> std::optional<std::vector<UExpr>>;
 
 // Sylvester matrix of two coefficient vectors (ascending powers) in the
@@ -123,7 +128,7 @@ struct LinearSplit {
 // path does not apply.
 [[nodiscard]] auto try_resultant(
     std::vector<UExpr>& eqs,
-    std::string_view var)
+    Var target)
     -> std::optional<std::vector<UExpr>>;
 
 // Recursive driver.

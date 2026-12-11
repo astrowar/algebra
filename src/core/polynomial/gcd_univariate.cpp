@@ -75,15 +75,15 @@ auto u_sub(const Univariate& a, const Univariate& b) -> std::optional<Univariate
 
 // ── Public conversions ───────────────────────────────────────────────────────
 
-auto to_univariate(const CoefficientMap& m, std::string_view x)
+auto to_univariate(const CoefficientMap& m, SymbolId x)
     -> std::optional<Univariate> {
     Univariate u;
     for (const auto& [mon, c] : m) {
         std::int64_t ex = 0;
         Monomial rest;
-        for (const auto& [name, deg] : mon) {
-            if (name == x) ex = deg;
-            else rest.emplace(name, deg);
+        for (const auto& [id, deg] : mon) {
+            if (id == x) ex = deg;          // identity compare
+            else rest.emplace(id, deg);
         }
         auto s = polynomial::add_map(u[ex], CoefficientMap{{rest, c}});
         if (!s) return std::nullopt;
@@ -92,16 +92,16 @@ auto to_univariate(const CoefficientMap& m, std::string_view x)
     return u;
 }
 
-auto from_univariate(const Univariate& u, std::string_view x)
+auto from_univariate(const Univariate& u, SymbolId x)
     -> CoefficientMap {
     CoefficientMap out;
     for (const auto& [ex, c] : u) {
         for (const auto& [mon, cc] : c) {
             Monomial m = mon;
             if (ex > 0) {
-                if (ex > std::numeric_limits<std::int64_t>::max() - m[std::string(x)])
+                if (ex > std::numeric_limits<std::int64_t>::max() - m[x])
                     return out;
-                m[std::string(x)] += ex;
+                m[x] += ex;
             }
             if (!polynomial::add_term(out, m, cc))
                 return out;   // overflow: return what we have

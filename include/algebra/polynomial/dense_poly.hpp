@@ -116,51 +116,62 @@ public:
         return sum ? std::move(sum) : Expr::number_int(0);
     }
 
+    // Entry point: TEXT goes in and is resolved ONCE. Below this line nothing
+    // compares names — the recursion carries the resolved IDENTITY (Var). An INVALID
+    // Var means "the target variable is not fixed yet", the state the old empty-name
+    // string signalled; such a tree ADOPTS its own variable instead of refusing.
     static std::optional<DensePoly> from_expr(const Expr& e, std::string_view target_var) {
+        return from_expr_id(e, find_var(target_var));
+    }
+
+    static std::optional<DensePoly> from_expr_id(const Expr& e, Var target) {
+        const std::string_view target_var{name_of(target.id())};   // empty ⇔ not fixed
         if (e.is_zero()) return DensePoly(target_var, Rational{0});
         if (e.op == Expr::Op::Number) {
             if (e.num().is_rational()) return DensePoly(target_var, e.num().to_rational());
             return std::nullopt;
         }
         if (e.op == Expr::Op::Variable) {
-            if (name_eq(e.name(), target_var)) {
+            if (target.valid() && target.matches(e.sym_id())) {
                 return DensePoly(target_var, std::vector<Rational>{Rational{0}, Rational{1}});
             }
-            if (target_var.empty()) {
-                // If no target_var yet, this becomes the target_var
-                return DensePoly(e.name(), std::vector<Rational>{Rational{0}, Rational{1}});
+            if (!target.valid()) {
+                // Target not fixed yet: this leaf BECOMES the polynomial's variable.
+                return DensePoly(name_of(e.sym_id()),
+                                 std::vector<Rational>{Rational{0}, Rational{1}});
             }
             return std::nullopt;
         }
         if (e.op == Expr::Op::Neg && e.lhs) {
-            auto inner = from_expr(*e.lhs, target_var);
+            auto inner = from_expr_id(*e.lhs, target);
             if (inner) return -(*inner);
             return std::nullopt;
         }
         if (e.op == Expr::Op::Add && e.lhs && e.rhs) {
-            auto l = from_expr(*e.lhs, target_var);
-            auto r = from_expr(*e.rhs, target_var);
+            auto l = from_expr_id(*e.lhs, target);
+            auto r = from_expr_id(*e.rhs, target);
             if (l && r) return *l + *r;
             return std::nullopt;
         }
         if (e.op == Expr::Op::Sub && e.lhs && e.rhs) {
-            auto l = from_expr(*e.lhs, target_var);
-            auto r = from_expr(*e.rhs, target_var);
+            auto l = from_expr_id(*e.lhs, target);
+            auto r = from_expr_id(*e.rhs, target);
             if (l && r) return *l - *r;
             return std::nullopt;
         }
         if (e.op == Expr::Op::Mul && e.lhs && e.rhs) {
-            auto l = from_expr(*e.lhs, target_var);
-            auto r = from_expr(*e.rhs, target_var);
+            auto l = from_expr_id(*e.lhs, target);
+            auto r = from_expr_id(*e.rhs, target);
             if (l && r) return *l * *r;
             return std::nullopt;
         }
         if (e.op == Expr::Op::Pow && e.lhs && e.rhs) {
-            if (e.lhs->op == Expr::Op::Variable && (name_eq(e.lhs->name(), target_var) || target_var.empty())
+            if (e.lhs->op == Expr::Op::Variable
+                && (!target.valid() || target.matches(e.lhs->sym_id()))
                 && e.rhs->op == Expr::Op::Number) {
                 auto p = e.rhs->num().as_int();
                 if (p && *p >= 0 && *p <= 1000) {
-                    std::string_view actual_var = target_var.empty() ? e.lhs->name() : target_var;
+                    std::string_view actual_var = target.valid() ? target_var : name_of(e.lhs->sym_id());
                     std::vector<Rational> c(static_cast<std::size_t>(*p) + 1, Rational{0});
                     c.back() = Rational{1};
                     return DensePoly(actual_var, std::move(c));

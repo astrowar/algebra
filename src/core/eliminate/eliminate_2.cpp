@@ -36,19 +36,24 @@ auto from_equation_list(std::vector<UExpr>& eqs)
 
 auto eliminate_one(
     std::vector<UExpr> eqs,
-    std::string_view var,
+    Var target,
     bool* via_resultant)
     -> std::vector<UExpr> {
+
+    // The identity is what the machinery compares; the TEXT form (decoded once,
+    // from the registry that owns every name) survives only where a boundary API
+    // still takes a name: replace()/variable(). P4 ownership rule.
+    const std::string_view var{name_of(target.id())};
 
     // Try linear isolation.
     int lin_idx = -1;
     for (int i = 0; i < static_cast<int>(eqs.size()); ++i) {
         if (eqs[i]->is_zero()) continue;
-        if (is_linear_in(*eqs[i], var)) { lin_idx = i; break; }
+        if (is_linear_in(*eqs[i], target)) { lin_idx = i; break; }
     }
 
     if (lin_idx >= 0) {
-        auto split = split_linear(*eqs[lin_idx], var);
+        auto split = split_linear(*eqs[lin_idx], target);
         if (!split) return eqs;
         auto coeff = std::move(split->coeff);
         auto rest = std::move(split->rest);
@@ -94,7 +99,7 @@ auto eliminate_one(
                 auto neg = Expr::neg(node.rhs->clone());
                 collect(*node.lhs); collect(*neg); return;
             }
-            auto opt = detail::solve::classify_term(node, var);
+            auto opt = detail::solve::classify_term(node, target);
             if (!opt) {
                 if (!terms["c"]) terms["c"] = node.clone();
                 else terms["c"] = Expr::add(std::move(terms["c"]), node.clone());
@@ -174,7 +179,7 @@ auto eliminate_one(
     // Resultant: a pair of polynomial equations in `var` (degrees ≥ 1,
     // total degree ≤ 6, all other equations free of `var`) collapses to
     // its Sylvester determinant — the eliminant in the remaining variables.
-    if (auto rp = try_resultant(eqs, var)) {
+    if (auto rp = try_resultant(eqs, target)) {
         if (via_resultant) *via_resultant = true;
         return std::move(*rp);
     }

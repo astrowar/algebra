@@ -503,12 +503,12 @@ auto run_gcd_checked() -> void {
         using Mo = detail::polynomial::Monomial;
         auto grid2 = [](int N) { M m;
             for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) {
-                Mo mm; mm["b"] = i; mm["c"] = j; m[mm] = Rational{1};
+                Mo mm; mm[intern_name("b")] = i; mm[intern_name("c")] = j; m[mm] = Rational{1};
             }
             return m; };
         auto small = grid2(2);   // 4 monomials, within budget
         auto big = grid2(91);   // 8281 monomials > 8192 budget (vars b,c < x)
-        M x1{{Mo{{"x", 1}}, Rational{1}}};
+        M x1{{Mo{{intern_name("x"), 1}}, Rational{1}}};
         M asmall = *detail::polynomial::mul_map(small, x1);
         M abig = *detail::polynomial::mul_map(big, x1);
 

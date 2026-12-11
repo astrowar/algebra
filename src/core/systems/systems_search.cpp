@@ -92,12 +92,13 @@ auto reduce_candidates(const Atom& a, const std::string& v,
     -> std::optional<std::vector<std::int64_t>> {
     auto m = a.polynomial();
     if (!m) return std::nullopt;
+    const SymbolId vid = find_symbol(v);   // alvo como identidade; avaluacao segue por nome
     polynomial::CoefficientMap cur = *m;
     for (auto& w : a.vars) {
         if (w == v) continue;
         auto wit = val.find(w);
         if (wit == val.end()) return std::nullopt;
-        auto s = polynomial::substitute(cur, w, Rational{wit->second});
+        auto s = polynomial::substitute(cur, find_symbol(w), Rational{wit->second});
         if (!s) return std::nullopt;
         cur = std::move(*s);
     }
@@ -106,7 +107,7 @@ auto reduce_candidates(const Atom& a, const std::string& v,
         (void)c;
         if (mon.empty()) continue;
         if (mon.size() != 1) return std::nullopt;
-        if (mon.begin()->first != v) return std::nullopt;
+        if (mon.begin()->first != vid) return std::nullopt;
         deg = std::max(deg, static_cast<int>(mon.begin()->second));
     }
     if (deg == 0) {
@@ -118,7 +119,7 @@ auto reduce_candidates(const Atom& a, const std::string& v,
     }
     std::vector<Rational> coeffs(deg + 1, Rational{0});
     for (const auto& [mon, c] : cur)
-        coeffs[mon.empty() ? 0 : static_cast<int>(mon.at(v))] = c;
+        coeffs[mon.empty() ? 0 : static_cast<int>(mon.at(vid))] = c;
     std::vector<NumValue> nv;
     nv.reserve(coeffs.size());
     for (auto& c : coeffs) nv.push_back(c);
