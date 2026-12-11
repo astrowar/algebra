@@ -32,7 +32,7 @@ n_warn=0
 allowed() {
     [ -f "$ALLOW_FILE" ] || return 1
     # tr: the list may carry CRLF endings on Windows checkouts
-    tr -d '' < "$ALLOW_FILE" | grep -qxF "$1"
+    tr -d '\r' < "$ALLOW_FILE" | grep -qxF "$1"
 }
 
 while IFS= read -r f; do
@@ -63,7 +63,7 @@ EOF_LIST
 # Stale allow-list entries: listed but no longer violating (or file gone).
 if [ -f "$ALLOW_FILE" ]; then
     while IFS= read -r p; do
-        p=$(printf '%s' "$p" | tr -d '')
+        p=$(printf '%s' "$p" | tr -d '\r')
         case "$p" in ''|'#'*) continue ;; esac
         if [ ! -f "$p" ]; then
             echo "FAIL: stale allow-list entry (file gone): $p"
