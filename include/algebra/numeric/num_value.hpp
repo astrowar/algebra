@@ -31,6 +31,16 @@
 #include <optional>
 #include <utility>
 
+// Exhaustive-switch terminator: says to the optimizer "every enumerator has a
+// case", so NO fallback bytes are emitted and -Wreturn-type stays satisfied.
+// -Wswitch (in -Wall, errors here) breaks the build when a new Kind appears
+// without handling, so execution can never reach past a switch below.
+#if defined(__GNUC__) || defined(__clang__)
+#define ALGEBRA_UNREACHABLE() __builtin_unreachable()
+#else
+#define ALGEBRA_UNREACHABLE() ((void)0)   // MSVC: C4715 would fire only if truly reached
+#endif
+
 namespace algebra {
 
 using Real = double;
@@ -128,7 +138,7 @@ struct NumValue {
             case Kind::ComplexValue:
                 return std::nullopt;   // a complex number is never an integer
         }
-        return std::nullopt;
+        ALGEBRA_UNREACHABLE();         // exhaustive; -Wswitch guards expansion
     }
 
     // NaN for a complex leaf: a complex number has no real value, and NaN is
@@ -143,7 +153,7 @@ struct NumValue {
             case Kind::ComplexValue:
                 return std::numeric_limits<double>::quiet_NaN();
         }
-        return 0.0;
+        ALGEBRA_UNREACHABLE();         // exhaustive; see as_int()
     }
 
     // Promote-safe complex views: for mixed arithmetic (Int * Complex, etc.)
@@ -273,7 +283,7 @@ public:
             case Kind::ComplexValue:
                 return make_complex(-a.re_value(), -a.im_value());
         }
-        return NumValue{std::int64_t{0}};
+        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
     }
 
     [[nodiscard]] friend auto operator+(NumValue a, NumValue b) -> NumValue {
@@ -286,7 +296,7 @@ public:
             case Kind::Rational: { NumValue r{a.to_rational() + b.to_rational()}; r.bad = !r.q.ok(); return r; }
             case Kind::Int: { auto s = check_add(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
         }
-        return NumValue{std::int64_t{0}};
+        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
     }
     [[nodiscard]] friend auto operator-(NumValue a, NumValue b) -> NumValue {
         if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
@@ -298,7 +308,7 @@ public:
             case Kind::Rational: { NumValue r{a.to_rational() - b.to_rational()}; r.bad = !r.q.ok(); return r; }
             case Kind::Int: { auto s = check_sub(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
         }
-        return NumValue{std::int64_t{0}};
+        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
     }
     [[nodiscard]] friend auto operator*(NumValue a, NumValue b) -> NumValue {
         if (a.bad || b.bad) { NumValue r{std::int64_t{0}}; r.bad = true; return r; }
@@ -312,7 +322,7 @@ public:
             case Kind::Rational: { NumValue r{a.to_rational() * b.to_rational()}; r.bad = !r.q.ok(); return r; }
             case Kind::Int: { auto s = check_mul(a.i, b.i); if (!s) { NumValue r{std::int64_t{0}}; r.bad = true; return r; } return NumValue{*s}; }
         }
-        return NumValue{std::int64_t{0}};
+        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
     }
     friend auto operator+=(NumValue& a, NumValue b) -> NumValue& {
         a = a + b;
@@ -333,10 +343,11 @@ public:
                     // square c — 1/(-2^50 + 0i) must not compute 2^100.
                     return make_complex(a.complex_re() / c, a.complex_im() / c);
                 }
+                // No den==0 guard needed: dd != 0 was established above (the
+                // real-divisor branch took the zero-im case), so c^2+dd^2 cannot
+                // vanish; an overflowing product comes back POISON, which compares
+                // false against everything and stays poison through the quotient.
                 const NumValue den = c * c + dd * dd;
-                if (den == NumValue{std::int64_t{0}}) {
-                    NumValue bad{std::int64_t{0}}; bad.bad = true; return bad;
-                }
                 return make_complex((a.complex_re() * c + a.complex_im() * dd) / den,
                                     (a.complex_im() * c - a.complex_re() * dd) / den);
             }
@@ -352,7 +363,7 @@ public:
                     return NumValue{a.i / b.i};
                 return NumValue{Rational{a.i, b.i}};
         }
-        return NumValue{std::int64_t{0}};
+        ALGEBRA_UNREACHABLE();         // exhaustive over promote()'s four results
     }
 
 };
