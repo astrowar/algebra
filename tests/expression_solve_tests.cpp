@@ -16,7 +16,7 @@ auto run_solve() -> void {
 
     auto test_solve = [](const char* input, const char* var,
                          const std::vector<std::string>& expected_roots,
-                         const std::string& expected_method_prefix) -> void {
+                         SolveMethod expected_method = SolveMethod::Unknown) -> void {
         auto e = parse(input);
         auto r = solve(std::move(e), var);
         bool ok = r.solved() && r.roots.size() == expected_roots.size();
@@ -24,36 +24,36 @@ auto run_solve() -> void {
             for (std::size_t i = 0; i < expected_roots.size(); ++i)
                 if (r.roots[i] != expected_roots[i]) { ok = false; break; }
         }
-        if (ok && !expected_method_prefix.empty()
-            && r.method.substr(0, expected_method_prefix.size()) != expected_method_prefix)
+        if (ok && expected_method != SolveMethod::Unknown && r.method != expected_method)
             ok = false;
         std::string info = "{";
         for (auto& root : r.roots) info += (info.size() > 1 ? ", " : "") + root;
-        info += "} method=" + r.method;
+        info += "} method=" + std::string(algebra::to_string(r.method));
         test::check(std::string(input) + " = 0", ok, info);
     };
 
     // Linear
-    test_solve("2*x + 6", "x", {"-3"}, "linear");
-    test_solve("3*x - 9", "x", {"3"}, "linear");
-    test_solve("x - 5", "x", {"5"}, "linear");
-    test_solve("-4*x + 12", "x", {"3"}, "linear");
+    test_solve("2*x + 6", "x", {"-3"}, SolveMethod::Linear);
+    test_solve("3*x - 9", "x", {"3"}, SolveMethod::Linear);
+    test_solve("x - 5", "x", {"5"}, SolveMethod::Linear);
+    test_solve("-4*x + 12", "x", {"3"}, SolveMethod::Linear);
 
     // Quadratic — integer roots
-    test_solve("x*x - 5*x + 6", "x", {"3", "2"}, "quadratic");
-    test_solve("x*x - 4", "x", {"2", "-2"}, "quadratic");
-    test_solve("x*x + 2*x + 1", "x", {"-1"}, "quadratic");
-    test_solve("2*x*x - 8", "x", {"2", "-2"}, "quadratic");
-    test_solve("x*x - 9*x + 20", "x", {"5", "4"}, "quadratic");
-    test_solve("x*x + 5*x + 6", "x", {"-2", "-3"}, "quadratic");
-    test_solve("3*x*x - 12", "x", {"2", "-2"}, "quadratic");
+    test_solve("x*x - 5*x + 6", "x", {"3", "2"}, SolveMethod::Quadratic);
+    test_solve("x*x - 4", "x", {"2", "-2"}, SolveMethod::Quadratic);
+    test_solve("x*x + 2*x + 1", "x", {"-1"}, SolveMethod::Quadratic);
+    test_solve("2*x*x - 8", "x", {"2", "-2"}, SolveMethod::Quadratic);
+    test_solve("x*x - 9*x + 20", "x", {"5", "4"}, SolveMethod::Quadratic);
+    test_solve("x*x + 5*x + 6", "x", {"-2", "-3"}, SolveMethod::Quadratic);
+    test_solve("3*x*x - 12", "x", {"2", "-2"}, SolveMethod::Quadratic);
 
     // Quadratic — irrational roots (just check method)
     {
         auto e = parse("x*x - 2");
         auto r = solve(std::move(e), "x");
-        bool ok = r.solved() && r.method.find("irrational") != std::string::npos;
-        test::check("x*x - 2 = 0 → irrational", ok, r.method);
+        bool ok = r.solved() && r.method == SolveMethod::QuadraticIrrational;
+        test::check("x*x - 2 = 0 → irrational", ok,
+                    std::string(algebra::to_string(r.method)));
     }
     {
         auto e = parse("x*x + 1");
@@ -63,9 +63,9 @@ auto run_solve() -> void {
     }
 
     // Cubic — all rational roots
-    test_solve("x*x*x - 6*x*x + 11*x - 6", "x", {"1", "2", "3"}, "rational_root");
-    test_solve("x*x*x + x*x - 4*x - 4", "x", {"-1", "2", "-2"}, "rational_root");
-    test_solve("x*x*x - 2*x*x - 5*x + 6", "x", {"1", "-2", "3"}, "rational_root");
+    test_solve("x*x*x - 6*x*x + 11*x - 6", "x", {"1", "2", "3"}, SolveMethod::RationalRoot);
+    test_solve("x*x*x + x*x - 4*x - 4", "x", {"-1", "2", "-2"}, SolveMethod::RationalRoot);
+    test_solve("x*x*x - 2*x*x - 5*x + 6", "x", {"1", "-2", "3"}, SolveMethod::RationalRoot);
 
     // Cubic — partial rational roots
     {
@@ -154,7 +154,7 @@ auto run_solve() -> void {
         auto e = parse("sin(x)");
         auto r = solve(std::move(e), "x");
         bool ok = r.status == SolveStatus::Unknown;
-        test::check("E9-06 sin(x)=0 → Unknown", ok, r.method);
+        test::check("E9-06 sin(x)=0 → Unknown", ok, std::string(algebra::to_string(r.method)));
     }
 
     // ── Symbolic coefficients (Phase E) ──
@@ -240,7 +240,7 @@ auto run_solve() -> void {
     // Helper: solve a univariate polynomial in x; collect numeric roots and
     // expose status/method. Roots that are Number leaves are read as doubles.
     auto solve_real_roots = [](const char* poly, SolveStatus* status,
-                               std::string* method) -> std::vector<double> {
+                               SolveMethod* method) -> std::vector<double> {
         auto e = parse(poly);
         auto r = solve(std::move(e), "x");
         if (status) *status = r.status;
@@ -268,12 +268,12 @@ auto run_solve() -> void {
 
     // C1: irreducible cubic, one real root (Cardano, disc > 0)
     {
-        std::string method;
+        SolveMethod method {};
         auto roots = solve_real_roots("x*x*x + x + 1", nullptr, &method);
         bool ok = roots.size() == 1 && max_residual("x*x*x + x + 1", roots) < 1e-8
                && std::abs(roots[0] - (-0.6823278038280156)) < 1e-9;
         test::check("cardano: x^3 + x + 1 → 1 real root ≈ -0.6823278",
-                    ok, "roots=" + std::to_string(roots.size()) + " method=" + method);
+                    ok, "roots=" + std::to_string(roots.size()) + " method=" + std::string(algebra::to_string(method)));
     }
 
     // C2: x^3 - 2 → cube root of 2
@@ -323,12 +323,12 @@ auto run_solve() -> void {
 
     // C6: irreducible quartic, two real roots (Ferrari)
     {
-        std::string method;
+        SolveMethod method {};
         auto roots = solve_real_roots("x*x*x*x - x - 1", nullptr, &method);
         bool ok = roots.size() == 2 && max_residual("x*x*x*x - x - 1", roots) < 1e-8
-               && method.find("quartic") != std::string::npos;
+               && method == SolveMethod::Quartic;
         test::check("ferrari: x^4 - x - 1 → 2 real roots", ok,
-                    "n=" + std::to_string(roots.size()) + " method=" + method);
+                    "n=" + std::to_string(roots.size()) + " method=" + std::string(algebra::to_string(method)));
     }
 
     // C7: x^4 - 4 → ±sqrt(2)
@@ -355,13 +355,14 @@ auto run_solve() -> void {
 
     // C9: degree 5 with no rational roots → honest Partial (not Unknown)
     {
-        std::string method;
+        SolveMethod method {};
         solve_real_roots("x*x*x*x*x - x - 1", nullptr, &method);
         auto e = parse("x*x*x*x*x - x - 1");
         auto r = solve(std::move(e), "x");
         bool ok = r.status == SolveStatus::Partial
-               && !r.method.empty();
-        test::check("degree 5 no rational root → Partial (honest)", ok, r.method);
+               && r.method != SolveMethod::Unknown;
+        test::check("degree 5 no rational root → Partial (honest)", ok,
+                    std::string(algebra::to_string(r.method)));
     }
 
     // C10: symbolic coefficients, degree >= 3 → Partial with explicit reason,
@@ -370,8 +371,9 @@ auto run_solve() -> void {
         auto e = parse("a*x*x*x + b");
         auto r = solve(std::move(e), "x");
         bool ok = r.status == SolveStatus::Partial
-               && r.method.find("symbolic") != std::string::npos;
-        test::check("symbolic cubic → Partial with explicit reason", ok, r.method);
+               && r.method == SolveMethod::SymbolicCoefficients;
+        test::check("symbolic cubic → Partial with explicit reason", ok,
+                    std::string(algebra::to_string(r.method)));
     }
 
     // ── C11–C14: content-GCD factoring before the root finder
@@ -406,9 +408,10 @@ auto run_solve() -> void {
     {
         auto e = parse("a*b*x*x*x + a*b*c*x");
         auto r = solve(std::move(e), "x");
-        bool ok = r.status == SolveStatus::Partial && !r.method.empty();
+        bool ok = r.status == SolveStatus::Partial
+               && r.method != SolveMethod::Unknown;
         test::check("content-gcd: a*b*x^3 + a*b*c*x → Partial (c symbolic)", ok,
-                    r.method);
+                    std::string(algebra::to_string(r.method)));
     }
 
     // C14: no common content → unchanged behavior (Partial, symbolic reason).
@@ -416,9 +419,9 @@ auto run_solve() -> void {
         auto e = parse("a*x*x*x + b*x + c");
         auto r = solve(std::move(e), "x");
         bool ok = r.status == SolveStatus::Partial
-               && r.method.find("symbolic") != std::string::npos;
+               && r.method == SolveMethod::SymbolicCoefficients;
         test::check("content-gcd: coprime coefficients → still Partial", ok,
-                    r.method);
+                    std::string(algebra::to_string(r.method)));
     }
 
     test::section("solve_system: Gauss n×n (TODO_CAPACIDAD §3)");

@@ -421,17 +421,20 @@ auto run_defensive() -> void {
     {
         auto r = solve(parse("1073741824 * x^2147483648"), "x");
         test::check("DEF-09 solve refuses an exponent past its degree ceiling",
-                    r.status == SolveStatus::Unknown, r.method);
+                    r.status == SolveStatus::Unknown,
+                    std::string(algebra::to_string(r.method)));
         // The refusal is a ceiling, not a blanket failure: the same shape inside
         // the ceiling is still solved.
         auto q = solve(parse("x^2 - 1"), "x");
         test::check("DEF-09 solve still solves inside its ceiling",
                     q.status == SolveStatus::Finite && q.expr_roots.size() == 2,
-                    q.method + " / " + std::to_string(q.expr_roots.size()));
+                    std::string(algebra::to_string(q.method)) + " / "
+                        + std::to_string(q.expr_roots.size()));
         auto hi = solve(parse("x^4096 - 1"), "x");
         test::check("DEF-09 solve's ceiling is stated and reachable from a real input",
-                    hi.status != SolveStatus::Unknown || hi.method == "not polynomial",
-                    hi.method);
+                    hi.status != SolveStatus::Unknown
+                        || hi.method == SolveMethod::NotPolynomial,
+                    std::string(algebra::to_string(hi.method)));
     }
 }
 

@@ -192,7 +192,7 @@ int main() {
         }
         auto sl = solve(p->clone(), "x");
         std::cout << "  solve x: status=" << static_cast<int>(sl.status)
-                  << " method=" << sl.method << " :";
+                  << " method=" << algebra::to_string(sl.method) << " :";
         for (const auto& e : sl.expr_roots) std::cout << " " << e->print();
         for (const auto& r : sl.roots) std::cout << " " << r;
         std::cout << "\n  equals(0): status="

@@ -31,7 +31,7 @@ auto solve_linear(UExpr a, UExpr b)
     r.status = SolveStatus::Finite;
     r.roots.push_back(x->print());
     r.expr_roots.push_back(std::move(x));
-    r.method = "linear";
+    r.method = SolveMethod::Linear;
     return r;
 }
 
@@ -71,7 +71,7 @@ auto solve_quadratic(UExpr a, UExpr b,
     r.roots.push_back(x2->print());
     r.expr_roots.push_back(algebra::simplify(std::move(x1)));
     r.expr_roots.push_back(algebra::simplify(std::move(x2)));
-    r.method = "quadratic (symbolic)";
+    r.method = SolveMethod::QuadraticSymbolic;
     return r;
 }
 
@@ -80,7 +80,7 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         // Degenerate (a == 0): not a quadratic. Reported, not thrown.
         SolveResult r;
         r.status = SolveStatus::Unknown;
-        r.method = "degenerate quadratic (a = 0)";
+        r.method = SolveMethod::DegenerateQuadratic;
         return r;
     }
 
@@ -91,7 +91,7 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         double da = a.to_real(), db = b.to_real(), dc = c.to_real();
         double d = db * db - 4.0 * da * dc;
         SolveResult r;
-        r.method = "quadratic";
+        r.method = SolveMethod::Quadratic;
         if (d < 0) {
             r.status = SolveStatus::None;
             r.roots.push_back("no real roots");
@@ -118,7 +118,7 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         SolveResult r;
         r.status = SolveStatus::None;
         r.roots.push_back("no real roots");
-        r.method = "quadratic";
+        r.method = SolveMethod::Quadratic;
         return r;
     }
 
@@ -157,7 +157,7 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
         const std::string t2 = num_text(x2);
         SolveResult r;
         r.status = SolveStatus::Finite;
-        r.method = "quadratic";
+        r.method = SolveMethod::Quadratic;
         r.expr_roots.push_back(Expr::number(x1));
         r.roots.push_back(t1);
         if (x1 != x2) {
@@ -188,7 +188,7 @@ auto solve_quadratic_numeric(NumValue a, NumValue b, NumValue c) -> SolveResult 
     SolveResult r;
     r.status = SolveStatus::Finite;
     r.roots.push_back(os.str());
-    r.method = "quadratic (irrational)";
+    r.method = SolveMethod::QuadraticIrrational;
     return r;
 }
 }  // namespace algebra::detail::solve

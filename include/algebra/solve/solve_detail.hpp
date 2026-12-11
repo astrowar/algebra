@@ -20,11 +20,42 @@ namespace algebra {
 
 enum class SolveStatus { Finite, All, None, Partial, Unknown };
 
+// The solving method as CODE, never prose: diagnostics are enums, and display
+// names are the reporting layer's job (to_string below is the name table).
+enum class SolveMethod {
+    Unknown,               // not determined yet
+    Identity,              // equation holds/fails identically
+    Constant,              // no variable involved
+    NotPolynomial,         // outside the polynomial family
+    Linear,
+    Quadratic,             // exact quadratic formula
+    QuadraticSymbolic,     // symbolic coefficients reached the quadratic tier
+    DegenerateQuadratic,   // leading coefficient vanished (a = 0)
+    QuadraticIrrational,   // irrational roots (numeric form)
+    RationalRoot,          // found by the rational-root theorem
+    NoRationalRoots,       // searched, nothing found
+    SymbolicCoefficients,  // no parametric formula available
+    BeyondCardanoFerrari,  // real coefficients, degree past the closed forms
+    CoefficientOverflow,   // coefficients cannot scale into int64
+    Cubic,                 // Cardano
+    DegenerateCubic,       // a = 0 or overflow fallback
+    Quartic,               // Ferrari
+    DegenerateQuartic,     // a = 0 or overflow fallback
+    ContentGcdDividedOut,  // content GCD divided out; roots assume content != 0
+};
+
+#ifdef ALGEBRA_NO_REPORT
+inline auto to_string(SolveMethod) -> std::string_view { return {}; }
+#else
+// Display name of a method code — reporting layer only; never parsed back.
+[[nodiscard]] auto to_string(SolveMethod m) -> std::string_view;
+#endif
+
 struct SolveResult {
     SolveStatus                        status = SolveStatus::Unknown;
     std::vector<UExpr> expr_roots;  // symbolic roots (Phase E)
     std::vector<std::string> roots;                 // legacy string roots
-    std::string method;
+    SolveMethod                        method = SolveMethod::Unknown;
 
     [[nodiscard]] auto solved() const -> bool {
         return status != SolveStatus::Unknown;

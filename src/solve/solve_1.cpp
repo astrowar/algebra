@@ -24,11 +24,11 @@ auto solve(UExpr expr, std::string_view var)
         if (simplified->num() == NumValue{std::int64_t{0}}) {
             r.status = SolveStatus::All;
             r.roots.push_back("all x");
-            r.method = "identity";
+            r.method = SolveMethod::Identity;
         } else {
             r.status = SolveStatus::None;
             r.roots.push_back("no solution");
-            r.method = "constant";
+            r.method = SolveMethod::Constant;
         }
         return r;
     }
@@ -39,7 +39,7 @@ auto solve(UExpr expr, std::string_view var)
     if (!coeffs) {
         SolveResult r;
         r.status = SolveStatus::Unknown;
-        r.method = "not polynomial";
+        r.method = SolveMethod::NotPolynomial;
         return r;
     }
     // coeffs.size() is bounded by detail::solve::kMaxSolveDegree + 1.
@@ -49,7 +49,7 @@ auto solve(UExpr expr, std::string_view var)
         SolveResult r;
         r.status = SolveStatus::None;
         r.roots.push_back("no solution");
-        r.method = "constant";
+        r.method = SolveMethod::Constant;
         return r;
     }
     if (degree == 1)
@@ -67,4 +67,32 @@ auto verify_root(const Expr& expr, std::string_view var,
     auto substituted = replace(std::move(clone), var, Expr::number(value));
     return substituted->evaluate() == NumValue{std::int64_t{0}};
 }
+// Display names for the method codes — the reporting layer's table. Codes are
+// what the engine speaks; these strings exist only at the print boundary and
+// are never parsed back.
+auto to_string(SolveMethod m) -> std::string_view {
+    switch (m) {
+        case SolveMethod::Unknown:              return "unknown";
+        case SolveMethod::Identity:             return "identity";
+        case SolveMethod::Constant:             return "constant";
+        case SolveMethod::NotPolynomial:        return "not polynomial";
+        case SolveMethod::Linear:               return "linear";
+        case SolveMethod::Quadratic:            return "quadratic";
+        case SolveMethod::QuadraticSymbolic:    return "quadratic (symbolic)";
+        case SolveMethod::DegenerateQuadratic:  return "degenerate quadratic (a = 0)";
+        case SolveMethod::QuadraticIrrational:  return "quadratic (irrational)";
+        case SolveMethod::RationalRoot:         return "rational_root";
+        case SolveMethod::NoRationalRoots:      return "no rational roots";
+        case SolveMethod::SymbolicCoefficients: return "symbolic coefficients";
+        case SolveMethod::BeyondCardanoFerrari: return "beyond Cardano/Ferrari";
+        case SolveMethod::CoefficientOverflow:  return "coefficient overflow";
+        case SolveMethod::Cubic:                return "cubic (cardano)";
+        case SolveMethod::DegenerateCubic:      return "degenerate cubic (a = 0 or overflow)";
+        case SolveMethod::Quartic:              return "quartic (ferrari)";
+        case SolveMethod::DegenerateQuartic:    return "degenerate quartic (a = 0 or overflow)";
+        case SolveMethod::ContentGcdDividedOut: return "content-gcd divided out";
+    }
+    return {};
+}
+
 }  // namespace algebra

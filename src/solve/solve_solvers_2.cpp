@@ -35,8 +35,8 @@ auto is_zero_map(const polynomial::CoefficientMap& m) -> bool {
 // divide every coefficient by it. Returns false when the coefficients are not
 // polynomials in the remaining variables, when the GCD refuses (overflow /
 // resource limit — a refusal is never read as "coprime"), or when the GCD is a
-// unit (nothing to divide out). `gcd_str` receives the printed GCD on success.
-auto divide_content(std::vector<UExpr>& coeffs, std::string& gcd_str) -> bool {
+// unit (nothing to divide out).
+auto divide_content(std::vector<UExpr>& coeffs) -> bool {
     std::optional<polynomial::CoefficientMap> g;
     for (const auto& c : coeffs) {
         polynomial::CoefficientMap m;
@@ -64,7 +64,6 @@ auto divide_content(std::vector<UExpr>& coeffs, std::string& gcd_str) -> bool {
         // when the content division landed on numeric coefficients.
         reduced.push_back(algebra::simplify(polynomial::from_polynomial(std::move(q))));
     }
-    gcd_str = polynomial::from_polynomial(*g)->print();
     coeffs = std::move(reduced);
     return true;
 }
@@ -80,19 +79,16 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         // a*(x^3 + x) becomes the numeric x^3 + x. The roots are those of the
         // reduced polynomial under the assumption content ≠ 0 (content = 0
         // makes the whole polynomial identically zero); the method says so.
-        std::string gcd_str;
-        if (divide_content(coeffs, gcd_str)) {
+        if (divide_content(coeffs)) {
             auto r = solve_higher(std::move(coeffs));
-            r.method = "content-gcd(" + gcd_str
-                     + ") divided out, roots assume content != 0"
-                     + (r.method.empty() ? std::string()
-                                         : "; " + r.method);
+            // The method code says the normalization happened; the roots are
+            // those of the reduced polynomial under content != 0.
+            r.method = SolveMethod::ContentGcdDividedOut;
             return r;
         }
         SolveResult r;
         r.status = SolveStatus::Partial;
-        r.method = "symbolic coefficients: no parametric formula for degree >= 3 "
-                   "(rational-root search requires numeric coefficients)";
+        r.method = SolveMethod::SymbolicCoefficients;
         return r;
     }
 
@@ -117,11 +113,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         }
         SolveResult r;
         r.status = SolveStatus::Partial;
-        detail::text::Sink os;
-        os.put("no rational roots (+");
-        os.put_size(ci.size() - 1);
-        os.put(" remaining degree)");
-        r.method = os.str();
+        r.method = SolveMethod::NoRationalRoots;
         return r;
     };
 
@@ -140,11 +132,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                          numeric_coeffs[0]);
         SolveResult r;
         r.status = SolveStatus::Partial;
-        detail::text::Sink os;
-        os.put("real coefficients: degree ");
-        os.put_int(degree);
-        os.put(" beyond Cardano/Ferrari");
-        r.method = os.str();
+        r.method = SolveMethod::BeyondCardanoFerrari;
         return r;
     }
 
@@ -157,7 +145,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
             if (!c.ok()) {
                 SolveResult r;
                 r.status = SolveStatus::Unknown;
-                r.method = "coefficient overflow";
+                r.method = SolveMethod::CoefficientOverflow;
                 return r;
             }
             if (c.is_rational()) {
@@ -183,7 +171,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
         if (!fits || lcm <= 0) {
             SolveResult r;
             r.status = SolveStatus::Unknown;
-            r.method = "coefficient overflow (cannot scale to int64)";
+            r.method = SolveMethod::CoefficientOverflow;
             return r;
         }
     }
@@ -287,8 +275,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
                                  std::make_move_iterator(qres.expr_roots.begin()),
                                  std::make_move_iterator(qres.expr_roots.end()));
             r.status = SolveStatus::Finite;
-            r.method = roots.empty() ? qres.method
-                                     : "rational_root (+quadratic factor)";
+            r.method = roots.empty() ? qres.method : SolveMethod::RationalRoot;
             return r;
         }
         if (qres.status == SolveStatus::None) {
@@ -297,7 +284,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
             r.status = SolveStatus::Finite;
             r.method = roots.empty()
                 ? qres.method
-                : "rational_root (+quadratic factor: no real roots)";
+                : SolveMethod::RationalRoot;
             return r;
         }
     }
@@ -313,8 +300,7 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
             r.status = SolveStatus::Finite;
             r.method = roots.empty()
                 ? cres.method
-                : std::string("rational_root (+") + (ci.size() == 4 ? "cubic" : "quartic")
-                    + " factor)";
+                : SolveMethod::RationalRoot;
             return r;
         }
         if (cres.status == SolveStatus::None) {
@@ -322,25 +308,21 @@ auto solve_higher(std::vector<UExpr> coeffs) -> SolveResult {
             // roots found are all of them.
             r.status = SolveStatus::Finite;
             r.method = roots.empty()
-                ? "no real roots"
-                : "rational_root (no real roots in the remaining factor)";
+                ? SolveMethod::NoRationalRoots
+                : SolveMethod::RationalRoot;
             return r;
         }
     }
 
     if (ci.size() > 1) {
-        detail::text::Sink os;
-        os.put("(+");
-        os.put_size(ci.size() - 1);
-        os.put(" remaining degree)");
         r.status = SolveStatus::Partial;
-        r.method = (roots.empty() ? std::string("no rational roots ")
-                                  : std::string("rational_root ")) + os.str();
+        r.method = roots.empty() ? SolveMethod::NoRationalRoots
+                                 : SolveMethod::RationalRoot;
         return r;
     }
 
     r.status = SolveStatus::Finite;
-    r.method = "rational_root";
+    r.method = SolveMethod::RationalRoot;
     return r;
 }
 }  // namespace algebra::detail::solve

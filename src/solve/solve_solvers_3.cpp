@@ -172,13 +172,13 @@ auto solve_cubic_numeric(NumValue a, NumValue b, NumValue c, NumValue d)
     if (a == NumValue{std::int64_t{0}} || !a.ok() || !b.ok() || !c.ok() || !d.ok()) {
         SolveResult r;
         r.status = SolveStatus::Unknown;
-        r.method = "degenerate cubic (a = 0 or overflow)";
+        r.method = SolveMethod::DegenerateCubic;
         return r;
     }
     auto roots = dedupe_sort(cubic_real_roots(a.to_real(), b.to_real(),
                                               c.to_real(), d.to_real()));
     SolveResult r;
-    r.method = "cubic (cardano)";
+    r.method = SolveMethod::Cubic;
     if (roots.empty()) {
         r.status = SolveStatus::None;
         r.roots.push_back("no real roots");
@@ -195,14 +195,14 @@ auto solve_quartic_numeric(NumValue a, NumValue b, NumValue c, NumValue d,
         || !d.ok() || !e.ok()) {
         SolveResult r;
         r.status = SolveStatus::Unknown;
-        r.method = "degenerate quartic (a = 0 or overflow)";
+        r.method = SolveMethod::DegenerateQuartic;
         return r;
     }
     auto roots = dedupe_sort(quartic_real_roots(a.to_real(), b.to_real(),
                                                 c.to_real(), d.to_real(),
                                                 e.to_real()));
     SolveResult r;
-    r.method = "quartic (ferrari)";
+    r.method = SolveMethod::Quartic;
     if (roots.empty()) {
         r.status = SolveStatus::None;
         r.roots.push_back("no real roots");
