@@ -1,7 +1,8 @@
-# SymMath — Algebraic Calculations (estágio esqueleto)
+# SymMath — Algebraic Calculations (Fase 1: núcleo real)
 
-Esqueleto da API para exercitar sua viabilidade **sem implementação matemática**.
-Todo o contrato público já existe; nenhum algoritmo algébrico foi escrito.
+O contrato público completo já existia como esqueleto; a **Fase 1** trocou de stub para implementação
+real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`).
+Os algoritmos algébricos das Fases 2–5 continuam stub honestos.
 
 ## Dois contratos que guiam o código
 
@@ -164,16 +165,16 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 | definições por símbolo | `RewriteTable` imutável; `rewrite(...)` devolve a entrada e se declara estabilizado |
 | termos de função (`lambda`, `apply_function`), sem beta-reduction | `factor`, `factor_terms`, `factor_list`, `factor_complete`, `factor_terms_list` |
 | listas na AST (`List`), atributos e retenção | traversal (`map_terms`, `nest*`, `fold_left`, `collect_subexpressions`) ainda não existe |
-| igualdade estrutural e `count_nodes` | `simplify`, `full_simplify` |
+| igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos | `simplify`, `full_simplify` |
 | hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`) | `together`, `apart`, `cancel`, `domain_restrictions` |
 | formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`) | `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` |
 | diagnóstico tipado (`Operation`, `StopReason`) | `trig_*`, `exp_to_trig`, `function_expand`, `complex_expand`, `power_expand` |
 |  | `map_terms`, `compose`, `fixed_point`, `numerator`, `denominator`, `part`, `substitute`, `evaluate`, `transform` |
 
-Contrato dos stubs: **identidade**. `f(e) == e` para toda operação algébrica; as que
-retornam escalar/lista devolvem `Expression()` nulo ou contêiner vazio. Assim testes e
-exemplos já são escrevíveis, e ligar o Algebra Engine depois não muda nenhuma chamada
-do lado do usuário.
+Contrato dos stubs restantes: **identidade**. `f(e) == e` para toda operação algébrica não
+implementada; as que retornam escalar/lista devolvem `Expression()` nulo ou contêiner vazio.
+Assim testes e exemplos já são escrevíveis, e ligar o Algebra Engine nas fases seguintes
+não muda nenhuma chamada do lado do usuário.
 
 ## Estrutura
 

@@ -1223,16 +1223,16 @@ void test_known_limitations() {
   // a correção é atualizar ESTE arquivo: falha aqui significa "decisão avançou", nunca
   // "regressão introduzida".
   //
-  //   D3  — equivalência é explícita e ainda não prova nada;
-  //   D12 — sem forma canônica, add(x,y) != add(y,x);
-  //   D4  — impressão segue a construção, sem simplificação.
-  // D3 — equivalencia explicita, separada da igualdade estrutural.
+  // D3/D12 avançaram: há forma canônica polinomial em core-integrity (equivalence_canon).
+  // Estas assersões agora fixam a CAPACIDADE nova; falha aqui significa regressão da prova.
   check(equivalent(X() + Y(), X() + Y()), "igualdade estrutural implica equivalencia");
-  check(!equivalent(X() + Y(), Y() + X()),
-        "comutatividade NAO e provada no esqueleto (sem forma canonica)");
+  check(equivalent(X() + Y(), Y() + X()),
+        "comutatividade e provada pela forma canonica de soma");
   EquivalenceQuery query{assumptions({positive(X())}), 64};
-  check(!equivalent(sqrt(pow(X(), 2)), X(), query),
-        "hipoteses ainda nao alimentam a verificacao de equivalencia");
+  check(equivalent(sqrt(pow(X(), 2)), X(), query),
+        "sqrt(x^2)=x vale sob a hipotese positive(x)");
+  check(!equivalent(sqrt(pow(X(), 2)), X()),
+        "sem hipotese sqrt(x^2)=|x|: a equivalencia NAO e afirmada");
 
 }
 
@@ -1740,7 +1740,7 @@ void test_numeric_axis_declarations() {
   Interpolant interpolant;
   interpolant.nodes = {Rational{0}, Rational{1}};
   interpolant.values = {{Approximation{Rational{0}, Rational{0}, BoundKind::Rigorous}}};
-  EXPECT_REJECT(interpolate(interpolant, 0, number(5)),
+  EXPECT_REJECT(interpolate(interpolant, 0, Rational{5}),
                 "ponto fora dos nós é recusado em vez de extrapolado");
 
   // Teste de zero injetável: literal decide, símbolo fica Unknown até haver prova.

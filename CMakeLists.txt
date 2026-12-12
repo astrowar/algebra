@@ -38,6 +38,7 @@ endif()
 
 add_library(symmath
   src/core/expression.cpp
+  src/core/nodes.cpp
   src/core/symbol.cpp
   src/core/constants.cpp
   src/core/attributes.cpp
@@ -52,6 +53,7 @@ add_library(symmath
   src/core/head.cpp
   src/core/complexity.cpp
   src/core/equivalence.cpp
+  src/core/equivalence_canon.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
   src/algebra/factor.cpp
@@ -77,6 +79,7 @@ add_library(symmath
   src/core/failure.cpp
   src/core/index.cpp
   src/internal/text.cpp
+  src/internal/node_build.cpp
   src/linalg/matrix.cpp
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
