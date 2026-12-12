@@ -17,6 +17,9 @@
 //Path to a program.
 BASH_EXECUTABLE:FILEPATH=C:/dev/Git/usr/bin/bash.exe
 
+//Número de testes simultâneos no alvo check
+CHECK_JOBS:STRING=6
+
 //Path to a program.
 CMAKE_ADDR2LINE:FILEPATH=C:/Users/astro/AppData/Local/Microsoft/WinGet/Packages/BrechtSanders.WinLibs.POSIX.UCRT_Microsoft.Winget.Source_8wekyb3d8bbwe/mingw64/bin/addr2line.exe
 

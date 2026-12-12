@@ -100,6 +100,18 @@ target_link_libraries(physics_throw PRIVATE symmath)
 
 enable_testing()
 
+# Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
+# inicialização de processo, então paralelizar vale mais que otimizar qualquer teste individual.
+# (CTestConfig.cmake NÃO seria lido em execução local — só em fluxo CDash — por isso o alvo.)
+set(CHECK_JOBS 6 CACHE STRING "Número de testes simultâneos no alvo check")
+add_custom_target(check
+                COMMAND ${CMAKE_CTEST_COMMAND} -j${CHECK_JOBS}
+                DEPENDS symmath_api_test symmath_usage_test physics_throw
+                WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+                COMMENT "Rodando a suíte com $CHECK_JOBS jobs em paralelo",
+                USES_TERMINAL)
+
+
 # A suíte de contratos compila nos DOIS modos: as verificações de entrada inválida usam EXPECT_REJECT,
 # que mede o lançamento quando há exceção e registra a limitação quando não há.
 add_executable(symmath_api_test tests/api_shape_test.cpp)
