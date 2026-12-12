@@ -59,6 +59,10 @@ target_link_libraries(symmath_demo PRIVATE symmath)
 add_executable(symmath_api_tour examples/api_tour.cpp)
 target_link_libraries(symmath_api_tour PRIVATE symmath)
 
+# Exemplo de fisica: formulacao do problema + conferencia externa da resposta
+add_executable(physics_throw examples/physics_throw.cpp)
+target_link_libraries(physics_throw PRIVATE symmath)
+
 enable_testing()
 add_executable(symmath_api_test tests/api_shape_test.cpp)
 target_link_libraries(symmath_api_test PRIVATE symmath)
@@ -72,6 +76,8 @@ if(BASH_EXECUTABLE)
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
   add_test(NAME api_docs_prose_gaps
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --gaps)
+  add_test(NAME physics_example
+           COMMAND physics_throw)
   add_test(NAME api_symbol_coverage
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/api_coverage.sh)
   set_tests_properties(api_docs_inventory api_docs_prose_gaps api_symbol_coverage

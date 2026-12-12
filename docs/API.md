@@ -1260,6 +1260,7 @@ src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o m
 tests/api_shape_test.cpp     449 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
+| `examples/physics_throw.cpp` | exemplo de física (cinemática 1D): formula lançamento vertical com a API e confere a resposta por aritmética independente; ligado ao ctest como `physics_example` |
 docs/API.md                  este documento
 docs/feedback.txt            revisão arquitetural de entrada
 ```
