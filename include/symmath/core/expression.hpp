@@ -38,7 +38,9 @@ enum class NodeType {
 const char* node_type_name(NodeType type);  // diagnostico
 
 // Funcoes elementares conhecidas pelo nucleo (identidade, nao implementacao).
-enum class FnKind { None, Sin, Cos, Tan, Exp, Log, Gamma, Abs };
+// BigO existe para o termo residual de series: O(x)^k e parte da arvore tipada,
+// nunca uma string solta.
+enum class FnKind { None, Sin, Cos, Tan, Exp, Log, Gamma, Abs, BigO };
 
 FnKind fn_kind_of(std::string_view name);   // borda: Aceita nome para parsing externo
 std::string_view fn_kind_name(FnKind kind);  // diagnostico / formatacao

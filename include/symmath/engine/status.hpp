@@ -79,6 +79,11 @@ enum class Operation {
   CollectSubexpressions,
   MapTerms,
   ComposeFunctions,
+  Differentiate,
+  Integrate,
+  DefiniteIntegral,
+  Limit,
+  SeriesExpansion,
   EvaluateNumeric,
   Transform
 };

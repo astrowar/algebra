@@ -22,6 +22,11 @@
 #include "symmath/core/node_invariants.hpp"
 #include "symmath/core/symbol.hpp"
 
+#include "symmath/calculus/differentiate.hpp"
+#include "symmath/calculus/integrate.hpp"
+#include "symmath/calculus/limit.hpp"
+#include "symmath/calculus/series.hpp"
+
 #include "symmath/algebra/complex.hpp"
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/factor.hpp"

@@ -799,6 +799,60 @@ void test_review_corrections() {
   check(overflow_detected, "magnitude inrepresentavel lança std::overflow_error");
 }
 
+// ---------------------------------------------------------------------------
+// Superficie de Calculus (tutorial Wolfram) — declaration + stub
+// ---------------------------------------------------------------------------
+
+void test_calculus_surface() {
+  group("calculus-superficie");
+
+  // Derivacao: assinatura e contrato de identidade.
+  const Expression source = sin(pow(X(), 2)) * X();
+  check(differentiate(source, X()) == source, "differentiate devolve a entrada (stub)");
+  check(differentiate(source, X(), 0) == source, "ordem nao positiva devolve a entrada");
+  check(differentiate(source, X(), 2).is_null(), "ordem positiva devolve ausencia (stub)");
+
+  // Integracao: resultados estruturados em vez de expressao solta.
+  const IntegralResult indefinite = integrate(source, X());
+  check(!indefinite.resolved, "integral indeterminada se declara nao resolvida");
+  check(!indefinite.has_free_constant && indefinite.conditions.empty(),
+        "campos neutros enquanto for stub");
+  const IntegralResult definite = integrate_definite(source, X(), number(0), number(1));
+  check(definite.expression.is_null(), "integral definida sem resultado (stub)");
+
+  // Limite: alvo tipado carrega direcao e ponto.
+  const LimitTarget two_sided = limit_to(X(), number(0));
+  check(two_sided.direction == LimitDirection::TwoSided, "limite bilateral por padrao");
+  check(limit_to(X(), number(0)).variable == X(), "alvo guarda a variavel");
+  const LimitTarget one_sided{X(), number(0), LimitDirection::FromAbove};
+  check(std::string(limit_direction_name(one_sided.direction)) == "from-above",
+        "direcao tem identidade enumerada");
+  check(std::string(limit_direction_name(LimitDirection::PositiveInfinity)) ==
+            "positive-infinity",
+        "limites no infinito sao casos do mesmo tipo");
+  check(limit(source, two_sided) == source, "limit devolve a entrada (stub)");
+  check(limit(source, two_sided, assumptions({positive(X())})) == source,
+        "hipoteses alimentam a chamada mas ainda nao o calculo");
+
+  // Series: truncamento com residual tipado, nao textual.
+  const SeriesData expanded = series(source, X(), 3, 1);
+  check(expanded.order == 0 && expanded.expansion_point == 0,
+        "SeriesData neutro enquanto for stub");
+  const Expression remainder = big_o(X(), 4);
+  check(remainder.type() == NodeType::Fn && remainder.fn_kind() == FnKind::BigO,
+        "residual O eh no Fn, nunca texto");
+  check(fn_kind_name(FnKind::BigO) == "O", "residual tem nome diagnostico");
+  check(expr_equal(big_o(X(), 4), make_fn(FnKind::BigO, {make_pow(X(), number(4))})),
+        "construcao do residual e deterministica");
+  check(truncate_to_order(source, X(), 5) == source, "truncate devolve a entrada (stub)");
+
+  // Registro enumerado das operacoes novas.
+  check(operation_is_stub(Operation::Differentiate), "differentiate reportado como stub");
+  check(operation_is_stub(Operation::Limit), "limit reportado como stub");
+  check(std::string(operation_name(Operation::SeriesExpansion)) == "series",
+        "nomes das operacoes de calculus estao registrados");
+}
+
 }  // namespace
 
 int main() {
@@ -826,6 +880,7 @@ int main() {
   test_feedback_contracts();
   test_pending_feedback_contracts();
   test_review_corrections();
+  test_calculus_surface();
 
   std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
   std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"

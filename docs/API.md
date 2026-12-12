@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 282 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 302 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -721,6 +721,54 @@ bool operation_is_stub(Operation);           // falso somente para Length
 
 Introspecção enumerada do build, sem depender de nomes em texto.
 
+### 6.7 Cálculo (`calculus/`) — superfície **R**, cálculo **S**
+
+O diretório que a especificação original previa foi preenchido por este tutorial. Nenhuma
+rotina calcula nada; o que existe é a forma tipada dos conceitos.
+
+```cpp
+// differentiate.hpp                                                  D[f, x], D[f, {x, n}]
+Expression differentiate(const Expression&, const Expression& variable);
+Expression differentiate(const Expression&, const Expression&, const Assumptions&);
+Expression differentiate(const Expression&, const Expression&, long long order);  // <=0 ⇒ entrada
+
+// integrate.hpp — resultados estruturados, não expressão solta
+struct IntegralResult {
+  Expression expression; bool has_free_constant = false;
+  Assumptions conditions; bool resolved = false;
+};
+IntegralResult integrate(const Expression&, const Expression& variable);                 // +C
+IntegralResult integrate_definite(const Expression&, const Expression&, const Expression& from,
+                                  const Expression& to);
+
+// limit.hpp — alvo tipado: direção e ponto fazem parte do contrato
+enum class LimitDirection { TwoSided, FromAbove, FromBelow, PositiveInfinity, NegativeInfinity };
+struct LimitTarget { Expression variable; Expression point; LimitDirection direction; };
+LimitTarget limit_to(const Expression& variable, const Expression& point);
+Expression limit(const Expression&, const LimitTarget&);
+Expression limit(const Expression&, const LimitTarget&, const Assumptions&);
+
+// series.hpp — truncamento com residual tipado (FnKind::BigO), nunca texto
+struct SeriesData { Expression expression; Expression variable;
+                    long long expansion_point = 0; long long order = 0; };
+SeriesData series(const Expression&, const Expression& variable, long long order,
+                  long long expansion_point = 0);
+Expression truncate_to_order(const Expression&, const Expression& variable, long long order);
+Expression big_o(const Expression& term, long long order);   // R: construção do nó Fn(BigO)
+```
+
+Três decisões de modelagem que valem destaque:
+
+1. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
+   `(expr, x, 0, direction)` solto esconderia isso na assinatura.
+2. **Constante livre não é número.** `has_free_constant` no `IntegralResult` evita tratar `+C`
+   como um `Literal`.
+3. **Residual `O(x)ⁿ` na AST.** `FnKind::BigO` mantém o truncamento verificável por igualdade
+   estrutural, em vez de convenção textual.
+
+Estas operações dependem dos passos 1–4 do §10 (forma canônica, `expand`, `factor`, racionais)
+e do motor de padrões; ficam depois do Algebra Engine.
+
 ---
 
 ## 7. Exemplo completo
@@ -782,7 +830,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (282 verificações)
+## 8. O que os testes garantem (302 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -802,6 +850,8 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 | `simplificacao-opcoes` | custo injetável, penalidade, escopos, orçamento temporal |
 | `contratos-feedback` | `RuleResult`, `Head`, `equivalent`, `apply_term`, `GuardedExpression`, invariantes |
 | `contratos-pendentes-feedback` | `FailureKind`, despacho da `RewriteTable`, `IdentifierGenerator` |
+| `correcoes-da-revisao` | overflow detectado em `Literal`, accessors `try_*` defensivos |
+| `calculus-superficie` | assinaturas de derivação/integração/limite/serie e residual `O` tipado |
 
 Validação é estrutural e contratual. A bateria matemática (~100 casos de equivalência,
 domínio e preservação de restrições) entra junto do Algebra Engine.

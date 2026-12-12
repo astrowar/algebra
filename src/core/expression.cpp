@@ -43,6 +43,7 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Log: return "log";
     case FnKind::Gamma: return "gamma";
     case FnKind::Abs: return "abs";
+    case FnKind::BigO: return "O";
   }
   return "?";
 }
@@ -55,6 +56,7 @@ FnKind fn_kind_of(std::string_view name) {
   if (name == "log") return FnKind::Log;
   if (name == "gamma") return FnKind::Gamma;
   if (name == "abs") return FnKind::Abs;
+  if (name == "O") return FnKind::BigO;
   return FnKind::None;
 }
 
