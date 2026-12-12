@@ -1,0 +1,82 @@
+Start testing: Dec 11 22:50 Hora oficial do Brasil
+----------------------------------------------------------
+4/7 Testing: sanitize_wsl
+4/7 Test: sanitize_wsl
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/sanitize_wsl.sh"
+Directory: C:/dev/algebra
+"sanitize_wsl" start time: Dec 11 22:50 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+=== suíte de contratos (ASan + UBSan + LSan) ===
+SymMath 0.2.0-skeleton — teste de viabilidade da API
+
+[simbolos]
+
+[numeros]
+
+[construcao]
+
+[funcoes]
+
+[hipoteses]
+
+[contrato-stub]
+
+[estrutura]
+
+[motor-e-status]
+
+[pureza]
+
+[semantica-tipada]
+
+[funcoes-e-composicao]
+
+[padroes-e-regras]
+
+[definicoes-e-avaliacao]
+
+[avaliacao]
+
+[operacoes-funcionais]
+
+[apply]
+
+[map-por-niveis]
+
+[part-enderecos]
+
+[simplificacao-opcoes]
+
+[contratos-feedback]
+
+[contratos-pendentes-feedback]
+
+[contratos-dos-feedbacks-anteriores]
+
+[calculus-superficie]
+
+[lacunas-do-nucleo]
+
+[solver-superficie]
+
+[cobertura-simbolos]
+
+[contratos-do-ultimo-ciclo]
+
+[limitacoes-conhecidas]
+
+Verificacoes: 451, falhas: 0
+API viavel: contratos do esqueleto ok
+=== exemplo de física ===
+physics_throw: ok
+sanitização concluída sem relatório
+<end of output>
+Test time =  23.11 sec
+----------------------------------------------------------
+Test Passed.
+"sanitize_wsl" end time: Dec 11 22:51 Hora oficial do Brasil
+"sanitize_wsl" time elapsed: 00:00:23
+----------------------------------------------------------
+
+End testing: Dec 11 22:51 Hora oficial do Brasil
