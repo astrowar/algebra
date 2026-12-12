@@ -63,6 +63,8 @@ target_link_libraries(symmath_api_tour PRIVATE symmath)
 add_executable(physics_throw examples/physics_throw.cpp)
 target_link_libraries(physics_throw PRIVATE symmath)
 
+option(SYMMATH_SANITIZED_WSL "Registra o teste de sanitizacao ASan/UBSan/LSan no WSL" OFF)
+
 enable_testing()
 add_executable(symmath_api_test tests/api_shape_test.cpp)
 target_link_libraries(symmath_api_test PRIVATE symmath)
@@ -76,6 +78,13 @@ if(BASH_EXECUTABLE)
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
   add_test(NAME api_docs_prose_gaps
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --gaps)
+  # Sanitização real só existe em Linux; roda opcionalmente para não encarecer o suite diário.
+  if (SYMMATH_SANITIZED_WSL)
+    add_test(NAME sanitize_wsl
+             COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/sanitize_wsl.sh)
+    set_tests_properties(sanitize_wsl PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  endif()
+
   add_test(NAME static_analysis_baseline
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/static_analysis.sh)
   set_tests_properties(static_analysis_baseline PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
