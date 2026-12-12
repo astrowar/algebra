@@ -1,0 +1,157 @@
+// Formatador: dump prefixado deterministico. E a unica unidade que converte a AST
+// em texto; ele le os campos tipados e nunca o contrario.
+#include "symmath/core/format.hpp"
+
+#include <sstream>
+
+namespace symmath {
+
+namespace {
+
+void dump(const Expression& expression, std::ostringstream& os) {
+  if (expression.is_null()) {
+    os << "<null>";
+    return;
+  }
+  switch (expression.type()) {
+    case NodeType::Literal:
+      os << expression.literal_value();
+      break;
+    case NodeType::Symbol:
+    case NodeType::Constant:
+      os << expression.symbol_identity().debug_text();
+      break;
+    case NodeType::Add:
+    case NodeType::Mul: {
+      os << node_type_name(expression.type()) << "(";
+      const auto args = expression.args();
+      for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) os << ",";
+        dump(args[i], os);
+      }
+      os << ")";
+      break;
+    }
+    case NodeType::Pow: {
+      const auto args = expression.args();
+      os << "pow(";
+      dump(args[0], os);
+      os << ",";
+      dump(args[1], os);
+      os << ")";
+      break;
+    }
+    case NodeType::Fn: {
+      os << fn_kind_name(expression.fn_kind());
+      os << "(";
+      const auto args = expression.args();
+      for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) os << ",";
+        dump(args[i], os);
+      }
+      os << ")";
+      break;
+    }
+    case NodeType::Hold: {
+      os << "hold(";
+      const auto args = expression.args();
+      for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) os << ",";
+        dump(args[i], os);
+      }
+      os << ")";
+      break;
+    }
+    case NodeType::List: {
+      os << "list(";
+      const auto args = expression.args();
+      for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) os << ",";
+        dump(args[i], os);
+      }
+      os << ")";
+      break;
+    }
+    case NodeType::Lambda:
+    case NodeType::Apply: {
+      os << node_type_name(expression.type()) << "(";
+      const auto args = expression.args();
+      for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) os << ",";
+        dump(args[i], os);
+      }
+      os << ")";
+      break;
+    }
+  }
+}
+
+const char* predicate_label(PredicateKind kind) {
+  switch (kind) {
+    case PredicateKind::Real: return "real";
+    case PredicateKind::Integer: return "integer";
+    case PredicateKind::Positive: return "positive";
+    case PredicateKind::Nonzero: return "nonzero";
+    case PredicateKind::Greater: return "greater";
+    case PredicateKind::Less: return "less";
+    case PredicateKind::Equal: return "equal";
+  }
+  return "?";
+}
+
+}  // namespace
+
+std::string format(const Expression& expression) {
+  std::ostringstream os;
+  dump(expression, os);
+  return os.str();
+}
+
+std::string format(const Assumption& assumption) {
+  std::ostringstream os;
+  os << predicate_label(assumption.kind) << "(";
+  switch (assumption.kind) {
+    case PredicateKind::Real:
+    case PredicateKind::Integer:
+    case PredicateKind::Positive:
+    case PredicateKind::Nonzero:
+      dump(assumption.subject, os);
+      break;
+    case PredicateKind::Greater:
+    case PredicateKind::Less:
+    case PredicateKind::Equal:
+      dump(assumption.lhs, os);
+      os << (assumption.kind == PredicateKind::Equal ? "==" : ",");
+      dump(assumption.rhs, os);
+      break;
+  }
+  os << ")";
+  return os.str();
+}
+
+std::string format(const Assumptions& assumptions) {
+  std::ostringstream os;
+  for (std::size_t i = 0; i < assumptions.items().size(); ++i) {
+    if (i) os << ", ";
+    os << format(assumptions.items()[i]);
+  }
+  return os.str();
+}
+
+std::string join(const std::initializer_list<Expression>& expressions,
+                 const std::string& separator) {
+  std::ostringstream os;
+  bool first = true;
+  for (const auto& expression : expressions) {
+    if (!first) os << separator;
+    first = false;
+    os << format(expression);
+  }
+  return os.str();
+}
+
+std::ostream& operator<<(std::ostream& os, const Expression& expression) {
+  return os << format(expression);
+}
+
+}  // namespace symmath

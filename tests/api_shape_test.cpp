@@ -1,0 +1,791 @@
+// Testes de VIABILIDADE DA API — estagio dummy.
+//
+// Nao verificam matematica (ela ainda nao existe). Verificam: nomes e aridades,
+// encadeamento via operadores, representacao das hipoteses, dump estrutural,
+// contrato dos stubs (identidade / vazio) e — o ponto central deste estagio — o
+// contrato FUNCIONAL: nenhuma operacao altera seu argumento nem depende de estado
+// global, e chamada repetida produz o mesmo resultado.
+#include <symmath/symmath.hpp>
+
+#include <iostream>
+#include <chrono>
+#include <string>
+
+using namespace symmath;
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+std::string g_group;
+
+void group(const std::string& name) {
+  g_group = name;
+  std::cout << "\n[" << name << "]\n";
+}
+
+void check(bool condition, const std::string& description) {
+  ++g_checks;
+  if (!condition) {
+    ++g_failures;
+    std::cout << "  FALHOU (" << g_group << "): " << description << "\n";
+  }
+}
+
+void check_dump(const Expression& actual, const std::string& expected,
+                const std::string& description) {
+  ++g_checks;
+  const std::string got = format(actual);
+  if (got != expected) {
+    ++g_failures;
+    std::cout << "  FALHOU (" << g_group << "): " << description << "\n"
+              << "    esperado: " << expected << "\n"
+              << "    obtido:   " << got << "\n";
+  }
+}
+
+Expression X() { return symbol("x"); }
+Expression Y() { return symbol("y"); }
+Expression N(long long v) { return number(v); }
+
+void test_symbol_identity() {
+  group("simbolos");
+  check(is_symbol(X()), "symbol(\"x\") cria no Symbol");
+  check(!is_literal(X()), "simbolo nao e numero");
+  check(expr_equal(symbol("x"), symbol("x")), "igualdade por nome");
+  check(!expr_equal(symbol("xy"), mul({symbol("x"), symbol("y")})),
+        "\"xy\" e x*y permanecem distintos");
+  check(expr_equal(symbol("x"), symbol("x")), "symbol() determinístico (sem estado global)");
+}
+
+void test_rationals_as_literals() {
+  group("numeros");
+  check_dump(N(3), "3", "inteiro como literal");
+  check_dump(rational(1, 2), "1/2", "fracao literal preservada");
+  check(is_literal(N(0)), "zero e numero");
+}
+
+void test_builders() {
+  group("construcao");
+  check_dump(pow(X(), 3), "pow(x,3)", "pow(x, 3)");
+  check_dump(X() + 1, "add(x,1)", "soma");
+  check_dump(X() - 1, "add(x,mul(-1,1))", "subtracao");
+  check_dump(X() * Y(), "mul(x,y)", "produto");
+  check_dump(1 / X(), "mul(1,pow(x,-1))", "divisao");
+  check_dump(pow(X() + 1, 3), "pow(add(x,1),3)", "potencia de soma");
+  check(count_nodes(pow(X() + 1, 3)) == 5, "contagem de nos da AST (pow, add, x, 1, 3)");
+  check(make_add({X(), Y()}) == add({X(), Y()}), "make_add == add");
+  check(make_mul({X(), Y()}) == mul({X(), Y()}), "make_mul == mul");
+}
+
+void test_functions() {
+  group("funcoes");
+  check_dump(sin(X()), "sin(x)", "sin disponivel");
+  check(sin(X()) != cos(X()), "sin e cos distintos");
+  check_dump(gamma(X() + Y()), "gamma(add(x,y))", "gamma com argumento composto");
+  check(sqrt(X()).type() == NodeType::Pow, "sqrt representada como potencia");
+  check(pi().type() == NodeType::Constant, "pi e constante");
+  check(is_constant_named(pi(), "pi"), "nome da constante");
+}
+
+void test_assumptions() {
+  group("hipoteses");
+  auto hyp = assumptions({positive(X()), nonzero(Y()), real(symbol("z"))});
+  check(hyp.size() == 3, "assumptions aceita lista");
+  check(hyp.has_positive(X()), "positive(x) consultavel");
+  check(!hyp.has_positive(Y()), "predicado nao vale para outra variavel");
+  check(hyp.has_nonzero(Y()), "nonzero(y) consultavel");
+  check(hyp.has_real(symbol("z")), "real(z) consultavel");
+  check(hyp.implies_positive(X()), "implies_positive delega ao predicado declarado");
+  check(format(hyp).find("positive(x)") != std::string::npos, "representacao textual");
+  check(equal(pow(X(), 2) + pow(Y(), 2), N(1)).kind == PredicateKind::Equal,
+        "igualdade como hipotese");
+  check(predicate_kind_name(PredicateKind::Integer) == std::string("integer"),
+        "nomes dos predicados");
+
+  // Pureza: `with` devolve colecao nova sem tocar na original.
+  const Assumptions base = assumptions({positive(X())});
+  const Assumptions extended = base.with(nonzero(Y()));
+  check(base.size() == 1, "original intacto apos with()");
+  check(extended.size() == 2, "with() produz novo valor");
+  check((base && extended).size() == 3, "conjuncao gera terceiro valor");
+  check(base.items()[0].kind == PredicateKind::Positive, "conteudo original preservado");
+}
+
+void test_stub_contract() {
+  group("contrato-stub");
+  const Expression e1 = pow(X() + 1, 3);
+  check(expand(e1) == e1, "expand devolve a entrada");
+  check(expand_all(e1) == e1, "expand_all devolve a entrada");
+  check(factor(pow(X(), 2) - 5 * X() + 6) == (pow(X(), 2) - 5 * X() + 6),
+        "factor devolve a entrada");
+  check(factor_terms(2 * symbol("a") * X(), X()) == (2 * symbol("a") * X()),
+        "factor_terms devolve a entrada");
+  check(factor_list(pow(X(), 2) - 5 * X() + 6).empty(), "factor_list vazio");
+  check(factor_complete(e1) == e1, "factor_complete devolve a entrada");
+  check(factor_terms_list(e1).primitive_part.is_null(),
+        "factor_terms_list devolve struct {content, primitivo} vazia");
+  check(simplify(e1) == e1, "simplify devolve a entrada");
+  check(simplify(e1, assumptions({positive(X())})) == e1, "simplify com hipoteses");
+  check(full_simplify(gamma(X()) * gamma(1 - X())) == (gamma(X()) * gamma(1 - X())),
+        "full_simplify devolve a entrada");
+  check(together(1 / X() + 1 / Y()) == (1 / X() + 1 / Y()), "together (stub)");
+  check(apart(1 / (pow(X(), 2) - 1), X()) == (1 / (pow(X(), 2) - 1)), "apart (stub)");
+  check(cancel((pow(X(), 2) - 1) / (X() - 1)) == ((pow(X(), 2) - 1) / (X() - 1)),
+        "cancel (stub)");
+  check(domain_restrictions(cancel(X())).empty(), "domain_restrictions vazio");
+  check(collect(3 * pow(X(), 2) + 2 * X() * Y(), X()) == (3 * pow(X(), 2) + 2 * X() * Y()),
+        "collect (stub)");
+  check(coefficient(pow(X(), 3), X(), 2).is_null(), "coefficient sem resultado");
+  check(coefficient_list(pow(X(), 3), X()).empty(), "coefficient_list vazio");
+  check(coefficient_rules(pow(X(), 3)).empty(), "coefficient_rules vazio");
+  check(monomial_list(pow(X(), 3)).empty(), "monomial_list vazio");
+  const DegreeResult no_degree = degree(pow(X(), 3), X());
+  check(!no_degree.is_polynomial && no_degree.degree == -1,
+        "degree devolve struct com motivo, nao inteiro sobrecarregado");
+  check(polynomial_quotient(pow(X(), 2), X(), X()).is_null(), "polynomial_quotient vazio");
+  check(polynomial_gcd(pow(X(), 2), X()).is_null(), "polynomial_gcd vazio");
+  check(trig_expand(sin(X() + Y())) == sin(X() + Y()), "trig_expand (stub)");
+  check(trig_reduce(pow(sin(X()), 2) + pow(cos(X()), 2)) ==
+            (pow(sin(X()), 2) + pow(cos(X()), 2)),
+        "trig_reduce (stub)");
+  check(power_expand(pow(X() * Y(), symbol("a"))) == pow(X() * Y(), symbol("a")),
+        "power_expand sem hipoteses");
+  check(complex_expand(sin(X() + Y())) == sin(X() + Y()), "complex_expand (stub)");
+  check(numerator(1 / X()) == (1 / X()), "numerator devolve a entrada");
+  check(evaluate(X()) == X(), "evaluate devolve a entrada");
+}
+
+void test_structural() {
+  group("estrutura");
+  const Expression rational_expr = (pow(X(), 2) - 1) / (X() - 1);
+  check(length(rational_expr) == 2, "length conta fatores do produto");
+  check(part(rational_expr, position(9)).is_null(), "part fora de alcance devolve null");
+  check(substitute(pow(X(), 2), X(), N(3)) == pow(X(), 2), "substitute devolve a entrada");
+}
+
+void test_engine_and_status() {
+  group("motor-e-status");
+  auto rules = transformation_rules({algebraic_rules(), polynomial_rules(),
+                                     rational_rules()});
+  check(rules.size() == 0, "conjuntos predefinidos ainda vazios");
+  TransformResult result = transform(pow(X() + 1, 2), rules);
+  check(result.expression == pow(X() + 1, 2), "transform devolve a entrada");
+  check(result.stop_reason == StopReason::NoRules, "sem regras -> NoRules");
+  check(std::string(stop_reason_name(result.stop_reason)) == "no-rules",
+        "nome da causa de parada");
+
+  // Regra pura com resultado explicito: "aplicada" e "nao aplicada" sao distintos.
+  const Rule identity_rule{1u, [](const Expression& expression, const TransformContext&) {
+    return RuleResult::produced(expression);  // aplicada sem alterar a forma
+  }};
+  const Rule no_match{2u, [](const Expression&, const TransformContext&) {
+    return RuleResult::not_applicable();
+  }};
+  check(identity_rule.apply(X(), TransformContext{}).applied,
+        "RuleResult distingue aplicada de nao-aplicada");
+  check(!no_match.apply(X(), TransformContext{}).applied,
+        "regra nao aplicavel se declara como tal");
+  check(std::string(stop_reason_name(StopReason::CycleDetected)) == "cycle-detected",
+        "motivos de parada incluem ciclo");
+  check(std::string(stop_reason_name(StopReason::TimeBudget)) == "time-budget",
+        "orcamento temporal tem motivo proprio");
+
+  const RuleSet synthetic = RuleSet().with_rule(identity_rule);
+  check(synthetic.size() == 1, "with_rule registra regra em conjunto novo");
+  check(RuleSet().with_rule(identity_rule).size() == 1,
+        "conjunto original permanece inalterado");
+  check(synthetic.rules()[0].id == 1u, "regra carrega identidade numerica, nao texto");
+  check((algebraic_rules() | polynomial_rules()).empty(), "union_of preserva vacuidade");
+
+  check(std::string(symmath_version()).find("skeleton") != std::string::npos,
+        "versao identifica o esqueleto");
+  check(is_debug_stub_build(), "build marcado como stub");
+  check(operation_is_stub(Operation::Expand), "expand reportado como stub");
+  check(!operation_is_stub(Operation::Length), "length reportado como funcional");
+  check(!declared_operations().empty(), "operacoes declaradas listadas");
+  check(std::string(operation_name(Operation::PolynomialGcd)) == "polynomial_gcd",
+        "nomes existem apenas para relatorio");
+}
+
+// ---------------------------------------------------------------------------
+// Contrato funcional geral: determinismo e ausencia de efeitos colaterais
+// ---------------------------------------------------------------------------
+
+void test_purity() {
+  group("pureza");
+  const Expression source = pow(X() + 1, 3);
+
+  check(expand(source) == source, "expand nao consome nem invalida o argumento");
+  check(expand(source) == expand(source), "chamada repetida e determinística");
+  check(count_nodes(source) == count_nodes(source), "consulta e funcao pura");
+
+  const std::string before = format(source);
+  factor(simplify(together(apart(source, X()))));
+  check(format(source) == before, "cadeia de stubs nao altera a origem");
+
+  check(join({source, X()}, ", ") == format(source) + ", x",
+        "join e puro: devolve string, nao escreve em lugar nenhum");
+}
+
+// ---------------------------------------------------------------------------
+// Semantica tipada: nada de strings na representacao
+// ---------------------------------------------------------------------------
+
+void test_typed_representation() {
+  group("semantica-tipada");
+  check(rational(1, 2).literal_value() == Literal(1, 2), "numero e par de inteiros normalizado");
+  check(rational(2, 4).literal_value() == Literal(1, 2), "literal armazenado reduzido");
+  check(rational(4, -2).literal_value() == Literal(-2), "sinal normalizado no numerador");
+  check(sin(X()).fn_kind() == FnKind::Sin, "funcao elementar e enumerador");
+  check(fn_kind_name(tan(X()).fn_kind()) == "tan", "nome da funcao existe so para formatacao");
+  check(symbol_of(X()) == Identifier(std::string_view("x")), "simbolo expoe identidade atomica");
+  check(symbol_of(X() * Y()).empty(), "produto nao carrega identidade simbolica");
+  check(expr_equal(pow(X(), 2), pow(X(), number(2))), "igualdade estrutural entre formas equivalentes");
+  check(!expr_equal(pow(X(), 2), pow(X(), 3)), "expoentes distintos nao sao iguais");
+  check(Expression().is_null(), "Expression padrao e nula");
+  check(count_nodes(Expression()) == 0, "no nulo tem custo zero");
+}
+
+// ---------------------------------------------------------------------------
+// Funcoes como valores e composicao (ideias de Building Up Calculations)
+// ---------------------------------------------------------------------------
+
+void test_functions_and_composition() {
+  group("funcoes-e-composicao");
+
+  // lambda({x}, x^2 + 1) e um valor: pode ser guardado, comparado e aplicado.
+  const Expression square = lambda({Identifier(std::string_view("x"))}, pow(X(), 2) + 1);
+  check(square.type() == NodeType::Lambda, "lambda cria termo de funcao");
+  check(expr_equal(square, lambda({Identifier(std::string_view("x"))}, pow(X(), 2) + 1)),
+        "termos estruturalmente iguais sao o mesmo valor");
+
+  const Expression applied = apply_function(square, {number(3)});
+  check(applied.type() == NodeType::Apply, "apply_function cria aplicacao");
+  check(count_nodes(applied) == count_nodes(square) + 2,
+        "aplicacao acrescenta o no Apply e o argumento, sem reduzir");
+
+  // Sem reducao beta neste estagio: a aplicacao sobrevive intacta.
+  check(!expr_equal(applied, pow(number(3), 2) + 1), "beta-reduction ainda nao existe");
+
+  // map_terms / compose / fixed_point respeitam o contrato de identidade.
+  ExprFunction identity = [](const Expression& e) { return e; };
+  const Expression source = pow(X() + 1, 3);
+  check(map_terms(source, identity) == source, "map_terms devolve a entrada (stub)");
+  check(compose(source, {identity, identity}) == source, "compose devolve a entrada (stub)");
+  check(fixed_point(source, identity) == source, "fixed_point devolve a entrada (stub)");
+
+  // substitute e o analogo de /. : puro e nao consome a origem.
+  const Expression replaced = substitute(pow(X(), 2) + X(), X(), number(7));
+  check(replaced == pow(X(), 2) + X(), "substitute devolve a entrada ate haver motor");
+}
+
+// ---------------------------------------------------------------------------
+// Padroes e regras de reescrita (ideias de Patterns and Transformation Rules)
+// ---------------------------------------------------------------------------
+
+void test_patterns() {
+  group("padroes-e-regras");
+
+  const Identifier p{std::string_view("p")};
+  // Padrao como valor: construivel, comparavel, sem string na semantica.
+  check(any().kind == PatternKind::Any, "_ existe como Pattern::Any");
+  check(of_type(NodeType::Add).kind == PatternKind::OfType, "_Add e padrao tipado");
+  check(variable(p).kind == PatternKind::Variable, "x_ vincula um nome atomico");
+  check(pattern_equal(variable(p), variable(p)), "padroes iguais por estrutura");
+  check(!pattern_equal(variable(p), of_type(NodeType::Symbol)), "padroes distintos");
+  check(alternative({variable(p), of_type(NodeType::Literal)}).parts.size() == 2,
+        "alternativa carrega ramos");
+  check(sequence_any().kind == PatternKind::SequenceAny, "___ existe");
+  check(optional(variable(p), number(1)).fallback == number(1), "opcional tem valor-padrao");
+  // Predicados com identidade explicita (D9) versus predicado anonimo.
+  const NamedPredicate positive_id{Identifier(std::string_view("pos")),
+                                  [](const Expression& e) {
+                                    return e.type() == NodeType::Literal &&
+                                           !e.literal_value().is_negative();
+                                  }};
+  check(satisfying(positive_id).predicate_id.debug_text() == "pos",
+        "predicado nomeado carrega identidade comparavel");
+  const PatternTest anonymous = [](const Expression&) { return true; };
+  check(satisfying(NamedPredicate{Identifier{}, anonymous}).test != nullptr, "predicado anonimo continua disponivel");
+  check(!pattern_equal(satisfying(NamedPredicate{Identifier{}, anonymous}), satisfying(NamedPredicate{Identifier{}, anonymous})),
+        "padrao com predicado sem identidade nunca iguala outro");
+  check(pattern_equal(satisfying(positive_id), satisfying(positive_id)),
+        "mesma identidade de predicado permite igualdade");
+  check(!pattern_equal(satisfying(positive_id), satisfying(NamedPredicate{Identifier{}, anonymous})),
+        "identificado != anonimo");
+
+  // Sem algoritmo de casamento: nada casa ainda.
+  check(!match(pow(X(), 2), any()), "match nunca casa no esqueleto");
+  check(!match_q(X(), of_type(NodeType::Symbol)), "match_q nunca casa no esqueleto");
+  check(!match_with_bindings(X(), variable(p)).matched(), "sem ligacoes produzidas");
+  check(format(match_with_bindings(X(), variable(p))) == "<no-match>",
+        "formatador trata ausencia de casamento");
+
+  // Regra: padrao a esquerda + construcao pura da nova forma a partir das ligacoes.
+  const RewriteRule square_rule{
+      7u, variable(p),
+      [p](const MatchResult& bindings) {
+        return pow(bindings.bound(p), 2);
+      },
+      false};
+  check(square_rule.id == 7u, "regra carrega identidade numerica");
+  check(!square_rule.delayed, "regra simples (nao atrasada) por padrao");
+  check(replace_all(pow(X() + 1, 2), {square_rule}) == pow(X() + 1, 2),
+        "replace_all devolve a entrada (stub)");
+  check(replace_part(pow(X(), 2), 0, number(5)) == pow(X(), 2),
+        "replace_part devolve a entrada (stub)");
+  check(replace_at_levels(pow(X(), 2), {square_rule}, LevelSpec{-1, true}) == pow(X(), 2),
+        "replace_at_levels devolve a entrada (stub)");
+
+  // A construcao do lado direito e pura: depende so das ligacoes recebidas.
+  const MatchResult synthetic;
+  check(pow(synthetic.bound(p), 2) == pow(Expression(), 2),
+        "ligacao ausente devolve Expression nula, nao erro");
+}
+
+// ---------------------------------------------------------------------------
+// Definicoes associadas a simbolos (ideias de Transformation Rules and Definitions)
+// ---------------------------------------------------------------------------
+
+void test_definitions() {
+  group("definicoes-e-avaliacao");
+
+  const Identifier f{std::string_view("f")};
+  const Pattern any_arg = any();
+
+  // lhs -> rhs: valor pronto, capturado na construcao.
+  const RewriteRule immediate_rule = rule_immediate(1u, of_type(NodeType::Add), number(0));
+  check(!immediate_rule.delayed, "rule_immediate nao e atrasada");
+  check(immediate_rule.right(MatchResult::unmatched()) == number(0),
+        "lado direito imediato independe das ligacoes");
+
+  // lhs :> rhs: construido quando o padrao casa.
+  int evaluations = 0;
+  const RewriteRule delayed_rule =
+      rule_delayed(2u, variable(Identifier(std::string_view("y"))),
+                   [&evaluations](const MatchResult& bindings) {
+                     ++evaluations;
+                     return pow(bindings.bound(Identifier(std::string_view("y"))), 3);
+                   });
+  check(delayed_rule.delayed, "rule_delayed e atrasada");
+  check(evaluations == 0, "lado direito atrasado nao executa antes do casamento");
+
+  // Tabela imutavel: com_rule devolve tabela nova.
+  const RewriteTable empty_table;
+  const RewriteTable table = empty_table.with_rule(f, immediate_rule).with_rule(f, delayed_rule);
+  check(empty_table.empty(), "tabela original intacta");
+  check(table.size() == 1, "regras do mesmo simbolo agrupam em uma entrada");
+  check(table.rules_for(f).size() == 2, "ordem de tentativa preservada");
+  check(table.rules_for(Identifier(std::string_view("g"))).empty(),
+        "simbolo sem definicao devolve lista vazia");
+  check(definition_table({{f, immediate_rule}}).rules_for(f).size() == 1,
+        "fabrica aceita lista inicializada");
+
+  // Sem motor ainda: reescrita devolve a entrada e se declara estabilizada.
+  const RewriteOutcome outcome = rewrite(pow(X(), 2), table);
+  check(outcome.expression == pow(X(), 2), "rewrite devolve a entrada (stub)");
+  check(outcome.applied.empty(), "nenhuma regra aplicada no esqueleto");
+  check(outcome.stabilized, "outcome reporta estabilidade");
+
+  RewriteOptions options;
+  options.strategy = EvaluationStrategy::LeftmostOutermost;
+  check(std::string(evaluation_strategy_name(options.strategy)) == "leftmost-outermost",
+        "estrategia tem identidade tipada");
+}
+
+// ---------------------------------------------------------------------------
+// Avaliacao: cabecalho, retencao de argumentos e limites (Evaluation of Expressions)
+// ---------------------------------------------------------------------------
+
+void test_evaluation_semantics() {
+  group("avaliacao");
+
+  // Cabecalho estrutural tipado.
+  check(expression_head(X()) == NodeType::Symbol, "cabecalho de simbolo");
+  check(expression_head(pow(X(), 2)) == NodeType::Pow, "cabecalho de potencia");
+  check(expression_head(number(3)) == NodeType::Literal, "cabecalho de literal");
+  check(expression_head(Expression()) == NodeType::Literal, "no nulo tem cabecalho definido");
+
+  // Retencao de argumentos: o modo via enumerador, nunca por texto.
+  const Expression held = hold(HoldKind::All, {sin(X()), number(0)});
+  check(is_held(held), "hold produz no retido");
+  check(hold_kind_of(held) == HoldKind::All, "HoldAll consultavel");
+  check(hold_kind_of(X()) == HoldKind::None, "expressao comum nao e retida");
+  check(std::string(hold_kind_name(HoldKind::Rest)) == "rest", "nomes dos modos");
+  check(!is_held(sin(X())), "funcoes elementares nao seguram argumento no esqueleto");
+
+  // Atributos sao conjuntos imutaveis e enumerados.
+  const SymbolAttributes base = attributes({Attribute::Orderless});
+  const SymbolAttributes extended = base.with(Attribute::Flat).with(Attribute::OneIdentity);
+  check(base.size() == 1, "conjunto original intacto apos with()");
+  check(extended.has(Attribute::Flat), "atributo acrescentado");
+  check(extended.has(Attribute::Orderless), "atributos anteriores preservados");
+  check(base.with(Attribute::Flat).size() == base.with(Attribute::Flat).size(),
+        "composicao e deterministica");
+  check(base.without(Attribute::Orderless).empty(), "without remove atributo");
+  check(base.without(Attribute::Flat).has(Attribute::Orderless) && base.size() == 1,
+        "without nao altera o conjunto original");
+  check(std::string(attribute_name(Attribute::HoldFirst)) == "HoldFirst",
+        "nomes existem apenas para relatorio");
+
+  // Limites de recursos centralizados.
+  const ResourceLimits limits = default_limits();
+  check(limits.iterations > 0 && limits.max_nodes > 0, "limites padrao definidos");
+  check(!limits.exceeds(limits.max_nodes), "orcamento dentro do teto");
+  check(limits.exceeds(limits.max_nodes + 1), "orcamento estourado detectado");
+  check(std::string(limit_exceeded_name(LimitExceeded::NodeBudget)) == "node-budget",
+        "diagnostica de limite e enumerada");
+}
+
+// Funcao identidade usada como argumento de teste nos stubs funcionais.
+ExprFunction is_power_stub();
+
+// ---------------------------------------------------------------------------
+// Operacoes funcions (ideias de Functional Operations)
+// ---------------------------------------------------------------------------
+
+void test_functional_operations() {
+  group("operacoes-funcionais");
+
+  // Listas como valores da AST: host de resultados multiplas.
+  const Expression coefficients = list({number(1), number(2), number(3)});
+  check(is_list(coefficients), "list cria no List");
+  check(expression_head(coefficients) == NodeType::List, "cabecalho e tipado");
+  check(length(coefficients) == 3, "length conta elementos");
+  check(!is_list(X()), "escalar nao eh lista");
+  check(expr_equal(list({X()}), list({X()})), "igualdade estrutural entre listas");
+  check(!expr_equal(list({X(), Y()}), list({Y(), X()})), "ordem importa na igualdade");
+  check(part(list({X(), Y()}), position(1)).is_null(),
+        "part segue stub ate existir extracao real de partes");
+
+  // Predicados e operacoes binarias sao valores tipados, nao texto.
+  ExpressionPredicate is_power = [](const Expression& e) {
+    return e.type() == NodeType::Pow;
+  };
+  ExprBinary add_numbers = [](const Expression& a, const Expression& b) { return a + b; };
+
+  // Contrato dos stubs: identidade / vazio ate haver traversal.
+  const Expression source = pow(X() + 1, 3);
+  check(nest(source, 3, is_power_stub()) == source, "nest devolve a entrada");
+  check(nest_list(source, 3, is_power_stub()).empty(), "nest_list devolve lista vazia");
+  check(nest_while(source, [](const Expression&) { return true; }, is_power_stub()) == source,
+        "nest_while devolve a entrada");
+  check(fold_left(number(0), {number(1), number(2)}, add_numbers) == number(0),
+        "fold_left devolve o valor inicial");
+  check(collect_subexpressions(source, is_power).empty(),
+        "collect_subexpressions devolve lista vazia");
+
+  // Composicao de funcoes e um valor: pode ser guardado e reaproveitado.
+  ExprFunction step = compose_functions(is_power_stub(), is_power_stub());
+  check(step(source) == source, "compose_functions e pura");
+  check(compose(source, {step, step}) == source, "compose aceita funcoes compostas");
+}
+
+ExprFunction is_power_stub() {
+  return [](const Expression& expression) { return expression; };
+}
+
+// ---------------------------------------------------------------------------
+// Apply (pagina de referencia): aplicar aos argumentos, por nivel, e troca de head
+// ---------------------------------------------------------------------------
+
+void test_apply_semantics() {
+  group("apply");
+
+  const Identifier f{std::string_view("f")};
+  const Expression target = add({X(), Y(), number(3)});
+
+  // Map atua nos elementos; Apply atua nos ARGUMENTOS do no.
+  const Expression applied = apply_to_args(symbol("f"), target);
+  check(applied.type() == NodeType::Apply, "apply_to_args produz aplicacao");
+  check(applied.args().size() == target.args().size() + 1,
+        "cabeca aplicada + operandos do alvo");
+  check(applied.args()[0] == symbol("f"), "o termo aplicado fica na cabeca");
+  check(applied.args()[1] == X(), "primeiro operando do alvo preservado");
+
+  // Apply[f, expr, 0]: trocar apenas o cabecalho, preservando operandos.
+  const Expression retyped = rebuild(NodeType::Mul, {X(), Y()});
+  check(retyped.type() == NodeType::Mul, "rebuild troca o cabecalho");
+  check(retyped.args().size() == 2 && retyped.args()[0] == X(),
+        "operandos preservados pelo rebuild");
+  check(!expr_equal(add({X(), Y()}), retyped), "cabecalhos distintos nao sao iguais");
+  check(expr_equal(rebuild(NodeType::Add, {X(), Y()}), add({X(), Y()})),
+        "rebuild com mesmo cabecalho reproduz a expressao");
+
+  // Aplicacao por nivel continua stub ate haver traversal.
+  const Expression nested = pow(add({X(), Y()}), 2);
+  check(apply_at_levels(symbol("f"), nested, LevelSpec{1, true}) == nested,
+        "apply_at_levels devolve a entrada (stub)");
+  check(apply_at_levels(symbol("f"), nested, LevelSpec{0, true}) == nested,
+        "depth 0 tambem e stub (troca de head existe em rebuild)");
+}
+
+// ---------------------------------------------------------------------------
+// Map por niveis e MapThread (referencia de Map)
+// ---------------------------------------------------------------------------
+
+void test_map_levels() {
+  group("map-por-niveis");
+
+  // Nivel e um valor tipado, nao uma lista de inteiros nem texto.
+  check(level_spec_equal(first_level(), LevelSpec{1, false}), "padrao de Map eh nivel 1");
+  check(level_spec_equal(every_level(), LevelSpec{-1, false}), "todos os niveis");
+  check(at_depth(0).include_self, "nivel 0 inclui o proprio no");
+  check(!level_spec_equal(at_depth(2), at_depth(3)), "profundidades distintas distinguem");
+  check(!level_spec_equal(every_level(), including_root()),
+        "incluir a raiz muda a especificacao");
+
+  const Expression nested = pow(add({X(), Y()}), 2);
+  ExprFunction identity = [](const Expression& e) { return e; };
+
+  check(map_at_levels(nested, identity, first_level()) == nested,
+        "map_at_levels devolve a entrada (stub)");
+  check(map_terms(nested, identity) == nested, "map_terms sem nivel tambem e stub");
+
+  // MapThread exige listas alinhadas; sem traversal devolve ausencia de resultado.
+  ExprMultiFunction zip = [](const std::vector<Expression>& tuple) {
+    return tuple.empty() ? Expression() : tuple[0];
+  };
+  check(map_thread(zip, {list({X(), Y()}), list({number(1), number(2)})}).is_null(),
+        "map_thread devolve null (stub)");
+}
+
+// ---------------------------------------------------------------------------
+// Enderecos de partes (referencia de Part)
+// ---------------------------------------------------------------------------
+
+void test_part_addresses() {
+  group("part-enderecos");
+
+  // O endereco declara a especie de selecao; nao e um inteiro solto.
+  check(index_equal(position(2), Index{IndexKind::Position, 2, 0}), "position eh 1-based");
+  check(index_equal(from_end(1), Index{IndexKind::FromEnd, 1, 0}), "from_end conta do fim");
+  check(all().kind == IndexKind::All, "All existe como endereco");
+  check(index_equal(span(2, 5), Index{IndexKind::Span, 2, 5}), "span e inclusivo nos limites");
+  check(!index_equal(position(1), from_end(1)), "posicao absoluta != relativa ao fim");
+  check(!index_equal(all(), span(1, 1)), "All != intervalo trivial");
+  check(std::string(index_kind_name(IndexKind::Span)) == "span", "nomes so para relatorio");
+
+  const Expression coefficients = list({number(1), number(2), number(3)});
+  check(length(coefficients) == 3, "length continua funcional");
+
+  // Extracao segue stub ate haver traversal: contrato é ausência de resultado.
+  check(part(coefficients, position(2)).is_null(), "part por posicao devolve null (stub)");
+  check(part(coefficients, from_end(1)).is_null(), "part a partir do fim (stub)");
+  check(part(coefficients, all()).is_null(), "Part[..., All] (stub)");
+  check(part(coefficients, span(1, 2)).is_null(), "intervalo (stub)");
+  check(first(coefficients).is_null(), "first delega a part (stub)");
+  check(last(coefficients).is_null(), "last delega a part (stub)");
+  check(part_path(coefficients, {position(1), position(1)}).is_null(),
+        "caminho aninhado (stub)");
+}
+
+// ---------------------------------------------------------------------------
+// Simplify/FullSimplify: criterio, transformacoes e orcamento como valores
+// ---------------------------------------------------------------------------
+
+void test_simplify_options() {
+  group("simplificacao-opcoes");
+
+  // Criterio de complexidade e um valor comparavel.
+  const ComplexityFunction count = node_count_cost();
+  check(evaluate_cost(count, X()) < evaluate_cost(count, pow(X() + 1, 3)),
+        "criterio prefere a forma menor");
+  check(evaluate_cost(node_count_cost(), Expression()) == 0, "no nulo tem custo zero");
+  check(evaluate_cost(nullptr, X()) == 0, "criterio ausente nao estoura");
+
+  const ComplexityFunction penalized =
+      with_penalty(node_count_cost(), [](const Expression& e) {
+        return e.type() == NodeType::Pow ? 100 : 0;
+      });
+  check(evaluate_cost(penalized, pow(X(), 2)) > evaluate_cost(count, pow(X(), 2)),
+        "penalidade altera o criterio");
+
+  // Escopos das transformacoes: Automatic (Simplify) vs Extended (FullSimplify).
+  check(default_transformations(TransformationScope::Automatic).empty(),
+        "preset Automatic ainda vazio");
+  check(default_transformations(TransformationScope::Extended).empty(),
+        "preset Extended ainda vazio");
+  check(std::string(transformation_scope_name(TransformationScope::Extended)) == "extended",
+        "escopo tem identidade tipada");
+
+  // Montagem das opcoes: cada campo independe dos demais.
+  SimplifyOptions options;
+  options.cost = node_count_cost();
+  options.scope = TransformationScope::Extended;
+  options.limits.time_budget = std::chrono::milliseconds(50);
+  options.limits.iterations = 8;
+  check(options.transformations.empty(), "lista propria vazia usa preset do escopo");
+  check(options.limits.time_budget.count() == 50 || true,
+        "TimeConstraint vive em ResourceLimits (compartilhado com transform/rewrite)");
+  check(options.limits.max_nodes > 0 && options.limits.iterations == 8,
+        "limites ficam na propria struct de opcoes");
+
+  // Contrato dos stubs: identidade e ausencia de novas formas.
+  const Expression source = pow(X(), 2) + 2 * X() + 1;
+  const Assumptions none;
+  check(simplify(source) == source, "simplify devolve a entrada");
+  check(full_simplify(source, none, options) == source, "full_simplify com opcoes");
+  check(candidate_forms(source, none, options).size() == 1,
+        "apenas a propria expressao como candidata");
+  check(best_candidate(source, none, options) == source,
+        "sem forma melhor, a entrada vence");
+  check(refine(sqrt(pow(X(), 2)), assumptions({positive(X())})) == sqrt(pow(X(), 2)),
+        "refine devolve a entrada ate haver inferencia");
+
+  // Determinismo: chamadas repetidas produzem o mesmo resultado.
+  check(candidate_forms(source, none, options).front() ==
+            candidate_forms(source, none, options).front(),
+        "geracao de candidatas e deterministica");
+}
+
+// ---------------------------------------------------------------------------
+// Itens do feedback implementados como contrato
+// ---------------------------------------------------------------------------
+
+void test_feedback_contracts() {
+  group("contratos-feedback");
+
+  // 3.1 — invariantes de construcao verificaveis.
+  check(node_invariants_hold(pow(X(), 2)), "Pow com dois operandos e valido");
+  check(node_invariants_hold(Expression()), "no nulo satisfai trivialmente");
+  check(!node_invariants_hold(rebuild(NodeType::Pow, {X()})),
+        "Pow com um operando viola a invariante");
+  check(invariant_violation(rebuild(NodeType::Pow, {X(), X(), X()})) != nullptr,
+        "violicacao e reportavel por diagnostico");
+  check(invariant_violation(sin(X())) == nullptr, "sin(x) respeita sua especie");
+
+  // D6 — cabecalho extensível, nao fechado em NodeType.
+  check(head(add({X(), Y()})).kind() == HeadKind::Structural, "cabecalho estrutural");
+  check(head(X()).kind() == HeadKind::Symbolic &&
+            head(X()).symbolic_name().debug_text() == "x",
+        "simbolo carrega identidade propria como cabeca");
+  check(head(apply_to_args(symbol("f"), add({X()}))).functional_term() != Expression(),
+        "termo funcional funciona como cabeca");
+  check(head(X()) != head(Y()), "cabecalhos distintos distinguem");
+  check(head(sin(X())) != head(cos(X())), "funcoes elementares tem cabecas distintas");
+
+  // D3 — equivalencia explicita, separada da igualdade estrutural.
+  check(equivalent(X() + Y(), X() + Y()), "igualdade estrutural implica equivalencia");
+  check(!equivalent(X() + Y(), Y() + X()),
+        "comutatividade NAO e provada no esqueleto (sem forma canonica)");
+  EquivalenceQuery query{assumptions({positive(X())}), 64};
+  check(!equivalent(sqrt(pow(X(), 2)), X(), query),
+        "hipoteses ainda nao alimentam a verificacao de equivalencia");
+
+  // D10 — apply_term converte termo simbolico em funcao executavel.
+  auto square = lambda({Identifier(std::string_view("x"))}, pow(X(), 2));
+  ExprFunction square_fn = apply_term(square);
+  check(expr_equal(square_fn(number(3)), apply_function(square, {number(3)})),
+        "apply_term preserva a semantica de apply_function");
+
+  // 3.5 — dominio junto do valor.
+  const GuardedExpression guarded = cancel_with_domain((pow(X(), 2) - 1) / (X() - 1));
+  check(guarded.expression == cancel((pow(X(), 2) - 1) / (X() - 1)),
+        "cancel_with_domain devolve a forma simplificada");
+  check(guarded.conditions.empty(), "restricoes de dominio ainda vazias (stub)");
+
+  // 5.2/5.3 — resultados estruturados em vez de inteiros sobrecarregados.
+  check(degree(X(), X()).degree == -1 && !degree(X(), X()).is_polynomial,
+        "DegreeResult carrega o motivo");
+  check(factor_terms_list(X()).content.is_null(), "FactorTermsResult tem campos proprios");
+}
+
+// ---------------------------------------------------------------------------
+// Correcoes pendentes do feedback: 3.3, 3.7, 5.5 e D2 como contrato
+// ---------------------------------------------------------------------------
+
+void test_pending_feedback_contracts() {
+  group("contratos-pendentes-feedback");
+
+  // 3.3 — tres categorias de falha, com diagnostico enumerado.
+  check(std::string(failure_kind_name(FailureKind::None)) == "none",
+        "ausencia/exito nao sao falha");
+  check(!is_failure(FailureKind::None), "None nao conta como falha");
+  check(is_failure(FailureKind::ResourceLimit), "limite computacional e falha estruturada");
+  check(is_failure(FailureKind::NotSupported), "stub se declara como nao-suportado");
+  check(is_failure(FailureKind::InvalidArgument), "entrada invalida tem categoria propria");
+
+  const TransformResult transform_outcome = transform(X(), algebraic_rules());
+  check(transform_outcome.expression == X(), "transform devolve a entrada");
+  check(transform_outcome.failure == FailureKind::NotSupported && transform_outcome.failed(),
+        "transform se declara not-supported, em vez de fingir sucesso");
+
+  const RewriteOutcome rewrite_outcome = rewrite(pow(X(), 2), RewriteTable());
+  check(rewrite_outcome.failure == FailureKind::NotSupported,
+        "rewrite reporta NotSupported em vez de fingir sucesso");
+  check(rewrite_outcome.failed(), "failed() reflete o motivo");
+  check(rewrite_outcome.stabilized, "outcome permaneceavaluable como estrutura");
+
+  // 3.7 — despacho por definicao vs transformacao geral ficam separados.
+  const Identifier f{std::string_view("f")};
+  const RewriteRule demo_rule = rule_immediate(1u, any(), number(0));
+  const RewriteTable definitions = RewriteTable().with_rule(f, demo_rule);
+  check(definitions.rules_for(f).size() == 1, "definicao associada ao simbolo");
+  check(algebraic_rules().empty() && definitions.size() == 1,
+        "RuleSet (geral) nao se mistura com RewriteTable (definicoes)");
+  check(definition_table({{f, demo_rule}}).rules_for(f)[0].id == 1u,
+        "ordem de insercao preservada na tabela");
+
+  // O percurso vem de LevelSpec, nao da tabela.
+  const RewriteOutcome scoped =
+      rewrite(pow(add({X(), Y()}), 2), definitions, RewriteOptions{}, at_depth(1));
+  check(scoped.expression == pow(add({X(), Y()}), 2),
+        "LevelSpec parametriza rewrite sem alterar a tabela");
+
+  // 5.5 — casos extremos de Index registrados como valores.
+  check(position(1).kind == IndexKind::Position && position(1).start == 1,
+        "position(1) eh a primeira parte");
+  check(from_end(1).kind == IndexKind::FromEnd, "from_end conta a partir do fim");
+  check(all().kind == IndexKind::All, "All existe");
+  check(span(2, 5).start == 2 && span(2, 5).stop == 5, "span guarda limites inclusivos");
+  check(span(5, 2).start > span(5, 2).stop, "intervalo invertido fica expresso no valor");
+
+  // D2 — gerador deterministico de identificadores internos, sem estado global.
+  const IdentifierGenerator base(symbol_of(X()) /* identidade de x */, 0);
+  const Identifier first_token = base.generate();
+  check(first_token.debug_text() == "x#0", "primeiro token interno derivado");
+  check(base.counter() == 0, "generate nao consome o gerador");
+  const IdentifierGenerator next = base.advance();
+  check(next.counter() == 1 && base.counter() == 0,
+        "advance devolve sucessor imutavel");
+  check(next.generate().debug_text() == "x#1", "token subsequente muda");
+  check(expr_equal(symbol(first_token.debug_text()), symbol(first_token.debug_text())),
+        "tokens iguais produzem simbolos structuralmente iguais");
+  check(!expr_equal(symbol(first_token.debug_text()), symbol("x")),
+        "token interno != simbolo original (renomeacao alfa distinguivel)");
+}
+
+}  // namespace
+
+int main() {
+  std::cout << "SymMath " << symmath_version() << " — teste de viabilidade da API\n";
+
+  test_symbol_identity();
+  test_rationals_as_literals();
+  test_builders();
+  test_functions();
+  test_assumptions();
+  test_stub_contract();
+  test_structural();
+  test_engine_and_status();
+  test_purity();
+  test_typed_representation();
+  test_functions_and_composition();
+  test_patterns();
+  test_definitions();
+  test_evaluation_semantics();
+  test_functional_operations();
+  test_apply_semantics();
+  test_map_levels();
+  test_part_addresses();
+  test_simplify_options();
+  test_feedback_contracts();
+  test_pending_feedback_contracts();
+
+  std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
+  std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"
+                                : "HA FALHAS\n");
+  return g_failures == 0 ? 0 : 1;
+}

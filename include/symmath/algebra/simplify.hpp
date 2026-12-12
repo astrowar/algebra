@@ -1,0 +1,68 @@
+// Simplificacao — ESQUELETO (Simplify / FullSimplify / Refine).
+//
+// espelha a superficie das referencias de Simplify e FullSimplify:
+//   criterio       ComplexityFunction (valor, nao regra escondida no algoritmo)
+//   transformacoes lista de ExprFunction + escopo do preset padrao
+//   orcamento      ResourceLimits e TimeConstraint (milissegundos)
+//   hipoteses      Assumptions compartilhadas, passadas separadamente
+//
+// A diferenca entre simplify e full_simplify nesta API e apenas o escopo das
+// transformacoes (Automatic vs Extended): mesmo criterio, mesmos limites. Ambos sem
+// garantia de forma minima — igual ao comportamento documentado no Wolfram.
+//
+// Nada disso existe como algoritmo ainda: simplify devolve a entrada, e
+// candidate_forms expoe justamente a lista que o motor usaria, para auditoria.
+#pragma once
+
+#include <functional>
+#include <vector>
+
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/complexity.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/engine/composition.hpp"  // ExprFunction
+#include "symmath/engine/limits.hpp"       // ResourceLimits
+
+namespace symmath {
+
+enum class TransformationScope { Automatic, Extended };
+
+const char* transformation_scope_name(TransformationScope scope);  // diagnostico
+
+// Transformacoes predefinidas por escopo. Vazio neste estagio; o preset Extended eh
+// o superset usado por full_simplify (identidades de funcoes especiais, etc.).
+std::vector<ExprFunction> default_transformations(TransformationScope scope);
+
+struct SimplifyOptions {
+  ComplexityFunction cost = node_count_cost();
+  std::vector<ExprFunction> transformations;  // vazio => default_transformations(scope)
+  ResourceLimits limits;   // iteracoes, crescimento da AST e orcamento temporal
+  TransformationScope scope = TransformationScope::Automatic;
+};
+
+// Conjunto controlado de transformacoes, priorizando desempenho.
+Expression simplify(const Expression& expression);
+Expression simplify(const Expression& expression, const Assumptions& assumptions);
+Expression simplify(const Expression& expression, const Assumptions& assumptions,
+                    const SimplifyOptions& options);
+
+// Busca mais ampla (escopo Extended), com custo potencialmente muito maior.
+Expression full_simplify(const Expression& expression);
+Expression full_simplify(const Expression& expression, const Assumptions& assumptions);
+Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
+                         const SimplifyOptions& options);
+
+// Todas as formas candidatas geradas, na ordem em que seriam avaliadas pelo
+// criterio. Expor isso permite auditar por que uma forma foi escolhida.
+std::vector<Expression> candidate_forms(const Expression& expression,
+                                       const Assumptions& assumptions,
+                                       const SimplifyOptions& options);
+
+// Melhor candidata segundo o criterio; devolve a entrada quando nada supera.
+Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
+                          const SimplifyOptions& options);
+
+// Avaliacao condicional sob hipoteses (analoge de Refine).
+Expression refine(const Expression& expression, const Assumptions& assumptions);
+
+}  // namespace symmath
