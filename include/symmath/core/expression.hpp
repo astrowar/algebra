@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "symmath/core/identifier.hpp"
+#include "symmath/core/numeric_value.hpp"
 #include "symmath/core/literal.hpp"
 
 namespace symmath {
@@ -37,7 +38,9 @@ enum class NodeType {
   Extended,     // valores estendidos: +-infinito, infinito complexo, indeterminado
   Piecewise,    // casos condicionais: pares (condicao, valor) + valor padrao
   Inactive,     // forma inerte: calculada nunca, sem segurar argumentos (Inactive[f])
-  RootOf        // raiz algebraica de polinomio por indice (Solve acima do grau 4)
+  RootOf,       // raiz algebraica de polinomio por indice (Solve acima do grau 4)
+  Complex,      // numero complexo: par [parte real, parte imaginaria], ambas REAIS
+  Numeric       // valor APROXIMADO (double) — ilha opt-in; ver core/numeric_value.hpp e D29
 };
 
 // Valores que um racional nao representa. Vivem FORA de Literal: ∞ e Indeterminate nao
@@ -81,7 +84,8 @@ struct Node {
   Identifier symbol_id;             // quando type == Symbol / Constant
   FnKind fn = FnKind::None;         // quando type == Fn
   Identifier fn_identity;           // quando a funcao e definida pelo usuario (Fn com identidade)
-  ExtendedKind extended = ExtendedKind::Indeterminate;   // quando type == Extended
+  ExtendedKind extended = ExtendedKind::Indeterminate;
+  double numeric_payload = 0.0;    // quando type == Numeric: valor aproximado (D29)   // quando type == Extended
   std::vector<NodePtr> args;        // operandos; Pow usa exatamente 2
 };
 
@@ -94,7 +98,9 @@ class Expression {
   explicit operator bool() const { return node_ != nullptr; }
 
   NodeType type() const;
-  Literal literal_value() const;              // Literal() quando o no nao e Literal
+  Literal literal_value() const;
+  // Valor aproximado de um nó Numeric; 0.0 para qualquer outro tipo (uso defensivo).
+  double numeric_payload() const { return node_ ? node_->numeric_payload : 0.0;}              // Literal() quando o no nao e Literal
   Identifier symbol_identity() const;         // Identifier() vazio caso contrário
   FnKind fn_kind() const;                     // FnKind::None caso contrário
 
@@ -124,6 +130,21 @@ Expression symbol(std::string_view name);
 // pertence ao gerador (evita colisão entre x#1 escrito à mão e renomeação alfa).
 Expression symbol(const Identifier& id);
 Expression constant(std::string_view name);   // pi, e, i: identidade, sem valor
+// Torre numérica: Integer ⊂ Rational ⊂ Real(exato) ⊂ Complex.
+// "Real" aqui é EXATO — racional ou irracional simbólico (sqrt(2), pi). Não existe aproximação no núcleo.
+// Complex guarda dois operandos REAIS; a prova de que são reais não existe ainda (D28), então a
+// construção aceita o par informado e a ordenação recusa comparar complexos (não há ordem total).
+Expression complex_number(const Expression& real_part, const Expression& imaginary_part);
+// Porta opt-in do aproximado: só existe por construção explícita. Expressões exatas nunca
+// aceitam double implicitamente (D29).
+Expression approximate(Numeric value);
+bool is_approximate(const Expression& value);
+Numeric numeric_value_of(const Expression& value);   // Numeric() se não for aproximado
+
+Expression complex_real_part(const Expression& value);      // Expression() se não for Complex
+Expression complex_imaginary_part(const Expression& value); // Expression() se não for Complex
+bool is_complex_number(const Expression& value);
+
 Expression number(long long value);
 Expression rational(long long numerator, long long denominator);
 // Variantes para coeficientes arbitrários (D7): sem elas um Integer grande não tem caminho

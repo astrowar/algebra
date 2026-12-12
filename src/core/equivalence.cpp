@@ -1,4 +1,4 @@
-// ESQUELETO: equivalencia reduzida a igualdade estrutural (prova trivial).
+// ESQUELETO: equivalencia reduzida a igualdade estrutural (prova trivial) e ordenação tipada.
 #include "symmath/core/equivalence.hpp"
 
 namespace symmath {
@@ -17,6 +17,34 @@ bool equivalent(const Expression& left, const Expression& right, const Equivalen
   // TODO(Algebra Engine): normalizar ambos os lados para a forma canonica e provar a
   // diferenca nula sob as hipoteses do EquivalenceQuery.
   return false;
+}
+
+OrderResult compare_values(const Expression& left, const Expression& right) {
+  // Regra honesta do estágio atual: só literais racionais são ordenáveis. Expressões genéricas
+  // exigem prova de positividade; complexos NÃO têm ordem total. Os dois casos devolvem
+  // NotComparable em vez de um palpite — é a diferença entre "não sei" e "mentir".
+  if (left.is_null() || right.is_null()) return OrderResult::NotComparable;
+  if (is_complex_number(left) || is_complex_number(right)) return OrderResult::NotComparable;
+
+  const bool left_literal = left.type() == NodeType::Literal;
+  const bool right_literal = right.type() == NodeType::Literal;
+  if (!left_literal || !right_literal) return OrderResult::NotComparable;
+
+  const Literal lhs = left.literal_value();
+  const Literal rhs = right.literal_value();
+  if (lhs < rhs) return OrderResult::Less;
+  if (rhs < lhs) return OrderResult::Greater;
+  return OrderResult::Equal;
+}
+
+const char* order_result_name(OrderResult result) {
+  switch (result) {
+    case OrderResult::Less: return "less";
+    case OrderResult::Equal: return "equal";
+    case OrderResult::Greater: return "greater";
+    case OrderResult::NotComparable: return "not-comparable";
+  }
+  return "?";
 }
 
 }  // namespace symmath

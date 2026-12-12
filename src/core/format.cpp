@@ -82,6 +82,42 @@ void dump(const Expression& expression, std::ostringstream& os) {
       os << ")";
       break;
     }
+    case NodeType::Numeric: {
+      // Marca explicitamente que é aproximado: "~" evita que o visor confunda com exato.
+      os << "~";
+      os << Numeric{expression.numeric_payload()}.to_string(kDisplayDecimals);
+      break;
+    }
+    case NodeType::Complex: {
+      // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`.
+      // A decisão é local e honesta: só colapsamos quando as partes são literais conhecíveis;
+      // caso contrário imprimos a estrutura, porque inferir zero a partir de expressão arbitrária
+      // exigiria prova (D28) e fingir simplificação é exatamente o que este projeto não faz.
+      const auto parts = expression.args();
+      const Expression& re = parts[0];
+      const Expression& im = parts[1];
+      const bool im_literal_zero = im.type() == NodeType::Literal && im.literal_value().is_zero();
+      if (im_literal_zero) {
+        dump(re, os);
+        break;
+      }
+      dump(re, os);
+      // Sinal explícito só quando a parte é literal: afirmar que uma expressão genérica é negativa
+      // exigiria prova (D28). Sem ela imprimimos o operador neutro em vez de chutar.
+      const bool negative_literal =
+          im.type() == NodeType::Literal && im.literal_value().is_negative();
+      if (negative_literal) {
+        os << "-";
+        // Imprime a MAGNITUDE, não o nó negativo: `-im` construiria mul(-1, x), que polui o
+        // dump e esconde que se trata de um escalar.
+        dump(number(-im.literal_value().numerator()), os);
+      } else {
+        os << "+";
+        dump(im, os);
+      }
+      os << "i";
+      break;
+    }
     case NodeType::Extended: {
       os << extended_kind_name(expression.node()->extended);
       break;

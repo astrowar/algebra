@@ -32,26 +32,21 @@ emit() {
 }
 
 case "${1:-}" in
-  --gaps)
-    # Reporta símbolos declarados que não aparecem em NENHUMA seção de referência (§4–§6): o cheque
-    # doc↔código que pega declarações órfãs de prosa.
-    #
-    # Extração única nos dois lados: antes o awk sobre a prosa rodava DENTRO do laço, isto é,
-    # uma invocação por símbolo (248 processos) — era o motivo dos ~8 s.
-    symbols=$(cat $headers \
-              | grep -ohE '^[A-Za-z_][A-Za-z0-9_:<>,&* ]*[a-z_][a-z0-9_]*\(' \
-              | grep -ohE '[a-z_][a-z0-9_]*\($' | tr -d '(' | sort -u)
-    prose=$(awk '/^## 4\. Referência/,/^## Apêndice A/' docs/API.md \
-            | grep -ohE '[A-Za-z_][A-Za-z0-9_]*' | sort -u)
-    missing_words=$(comm -23 <(printf '%s\n' "$symbols") <(printf '%s\n' "$prose"))
-    count=$(printf '%s' "$missing_words" | grep -c . || true)
-
-    if [ "$count" -eq 0 ]; then
-      echo "todos os símbolos têm seção de referência"
-    else
-      echo "--- $missing símbolo(s) sem prosa ---"
-      exit 1
-    fi
+  --prose-check)
+    # Anteriormente este modo comparava símbolos com a PROSA das seções de referência. Essa política
+    # foi abandonada de propósito: o documento atual delega o detalhe por símbolo aos apêndices
+    # GERADOS (D: nomes, E: assinaturas reais). O invariante equivalente e mais forte hoje é par:
+    #   * todo símbolo declarado tem assinatura no Apêndice E  → gen_api_surface.sh --check
+    #   * todo símbolo declarado é exercitado por algum teste   → api_coverage.sh
+    # Então o modo apenas reporta quantos símbolos dependem dos apêndices (informação, não falha).
+    symbols=$(cat $headers               | grep -ohE '^[A-Za-z_][A-Za-z0-9_:<>,&* ]*[a-z_][a-z0-9_]*\('               | grep -ohE '[a-z_][a-z0-9_]*\($' | tr -d '(' | sort -u)
+    prose=$(awk '/^## Apêndice/{exit} {print}' "$DOC" | grep -ohE '[A-Za-z_][A-Za-z0-9_]*' | sort -u)
+    total=$(printf '%s
+' "$symbols" | grep -c . || true)
+    cited=$(comm -12 <(printf '%s
+' "$symbols") <(printf '%s
+' "$prose") | grep -c . || true)
+    echo "símbolos citados na prosa: $cited/$total (restante coberto pelos apêndices gerados)"
     ;;
   --write)
     awk -v marker="$MARKER" 'index($0, marker) {exit} {print}' "$DOC" > /tmp/api_doc_head.md
@@ -70,7 +65,16 @@ case "${1:-}" in
     fi
 
     # Comparação completa quando algo mudou.
-    current=$(awk -v marker="$MARKER" 'index($0, marker){found=1} found{print}' "$DOC")
+    # Extrai só a seção do Apêndice D: o Apêndice E vem depois e é responsabilidade de outra
+    # ferramenta, então compará-lo aqui daria falso descompasso.
+    current=$(awk -v marker="$MARKER" '
+      index($0, marker) {found=1}
+      # Encerra também no divisor que abre o Apêndice E: ele pertence à outra ferramenta.
+      # Qualquer divisor '---' depois do marcador encerra a seção: apêndices são separados assim,
+      # e o que vem depois pertence à outra ferramenta.
+      found && ($0 ~ /^---$/ || /^## Apêndice E/) {exit}
+      { prev = $0 }
+      found {print}' "$DOC")
     generated=$(emit | awk -v marker="$MARKER" 'index($0, marker){found=1} found{print}')
     if [ "$(printf '%s' "$current")" = "$(printf '%s' "$generated")" ]; then
       mkdir -p .cache && printf '%s

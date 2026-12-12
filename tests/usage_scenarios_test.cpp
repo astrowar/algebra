@@ -14,6 +14,7 @@
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <limits>
 #include <vector>
 
 using namespace symmath;
@@ -456,6 +457,82 @@ void scenario_embedded_cas_pitfalls() {
 }
 
 
+// -------------------------------------------------------------------------
+// Cenário 19 — torre numérica: inteiro ⊂ racional ⊂ real exato ⊂ complexo.
+// -------------------------------------------------------------------------
+void scenario_number_tower() {
+  // Complex é par de REAIS (não de racionais): `Real` aqui é exato, incluindo irracionais
+  // simbólicos como sqrt(2) — que também são aceitos como partes.
+  const Expression three_plus_4i = complex_number(number(3), number(4));
+  check(is_complex_number(three_plus_4i), "par (real, imaginário) vira nó Complex");
+  check(format(three_plus_4i) == "3+4i", "notação matemática legível");
+  check(format(complex_number(number(3), number(-4))) == "3-4i",
+        "parte imaginária negativa imprime com sinal menos");
+  check(format(complex_number(number(5), number(0))) == "5",
+        "parte imaginária zero colapsa para o real");
+
+  // Partes recuperáveis sem pattern matching manual.
+  check(expr_equal(complex_real_part(three_plus_4i), number(3)) &&
+        expr_equal(complex_imaginary_part(three_plus_4i), number(4)),
+        "partes real/imaginária acessíveis por função dedicada");
+  check(complex_real_part(number(7)).is_null(), "não-complexo devolve ausência em vez de lixo");
+
+  // Irracionais simbólicos são reais aceitos no modelo: parte real pode ser qualquer expressão.
+  const Expression with_sqrt = complex_number(sqrt(number(2)), number(1));
+  check(is_complex_number(with_sqrt), "sqrt(2) + i é válido: Real exato inclui irracionais");
+
+  // Ordenação tipada: complexo NÃO tem ordem total, então a resposta é explícita.
+  check(compare_values(number(1), number(2)) == OrderResult::Less, "racionais ordenam");
+  check(compare_values(three_plus_4i, number(1)) == OrderResult::NotComparable,
+        "complexo devolve NotComparable em vez de order mentirosa");
+  check(std::string(order_result_name(OrderResult::NotComparable)) == "not-comparable",
+        "motivo tem diagnóstico próprio");
+
+  // Invariante estrutural: exatamente dois operandos presentes.
+
+  EXPECT_REJECT(complex_number(Expression(), number(1)),
+                "parte nula é entrada inválida (D17 vale também para complexo)");
+  check(node_invariants_hold(three_plus_4i), "nó Complex satisfaz os invariantes declarados");
+
+  // Nome reservado: `complex` não pode ser reutilizado por função de usuário.
+  EXPECT_REJECT(custom_function(Identifier{"complex"}, {X()}),
+                "nome do tipo nativo é recusado em custom_function");
+}
+
+
+// -------------------------------------------------------------------------
+// Cenário 20 — valor aproximado: a única porta de entrada de double (D29).
+// -------------------------------------------------------------------------
+void scenario_approximate_value() {
+  const Numeric half{0.5};
+  check(half.value() == 0.5, "Numeric carrega o double informado");
+  check(Numeric{}.is_zero(), "Numeric padrão é zero");
+  check(!Numeric{std::numeric_limits<double>::infinity()}.is_finite(), "infinito não é finito");
+
+  // A fronteira é visível: 0.1 + 0.2 != 0.3 em binário, e o tipo NÃO esconde isso atrás de ==.
+  const Numeric sum = Numeric{0.1} + Numeric{0.2};
+  check(sum.value() != Numeric{0.3}.value(), "soma binária não iguala 0.3 — honestidade mantida");
+  check(sum.approximately_equal(Numeric{0.3}), "comparação exige tolerância explícita e funciona");
+  check(!sum.approximately_equal(Numeric{0.3}, 1e-20), "tolerância apertada recusa comparação frouxa");
+
+  // Impressão com casas decimais declaradas, sem alocação escondida por chamada.
+  check(Numeric{1.0 / 3.0}.to_string(4) == "0.3333", "to_string com precisão declarada");
+  check(Numeric{0.5}.to_string().size() > 1, "padrão imprime seis casas");
+
+  // Na árvore o valor é reconhecível como ilha aproximada, nunca como literal exato.
+  const Expression in_tree = approximate(half);
+  check(in_tree.type() == NodeType::Numeric, "nó próprio para aproximado");
+  check(is_approximate(in_tree) && !is_approximate(number(1)), "distinção aproximado/exato é explícita");
+  check(numeric_value_of(in_tree).value() == 0.5, "payload recuperável");
+  check(numeric_value_of(number(7)).value() == 0.0, "não-aproximado devolve neutro, não lixo");
+  check(format(in_tree) == "~0.500000", "dump marca o aproximado com '~'");
+  check(node_invariants_hold(in_tree), "nó aproximado satisfaz invariantes (sem operandos)");
+
+  EXPECT_REJECT(custom_function(Identifier{"numeric"}, {X()}),
+                "nome do tipo nativo é recusado em custom_function");
+}
+
+
 }  // namespace
 
 int main() {
@@ -479,6 +556,8 @@ int main() {
   scenario("orcamento-embarcado", scenario_embedded_budget);
   scenario("impressao-sem-alocacao", scenario_zero_allocation_printing);
   scenario("armadilhas-de-cas-embarcado", scenario_embedded_cas_pitfalls);
+  scenario("torre-numerica", scenario_number_tower);
+  scenario("valor-aproximado", scenario_approximate_value);
 
   return report("cenários de uso viáveis");
 }

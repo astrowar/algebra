@@ -24,6 +24,8 @@ const char* node_type_name(NodeType type) {
     case NodeType::List: return "list";
     case NodeType::Derivative: return "derivative";
     case NodeType::RootOf: return "rootof";
+    case NodeType::Complex: return "complex";
+    case NodeType::Numeric: return "numeric";
     case NodeType::Extended: return "extended";
     case NodeType::Piecewise: return "piecewise";
     case NodeType::Inactive: return "inactive";
@@ -226,6 +228,46 @@ Expression constant(std::string_view name) {
   return Expression(adopt(std::move(node)));
 }
 
+Expression approximate(Numeric value) {
+  auto node = new_node(NodeType::Numeric);
+  // O double viaja como Literal de bits? Não: guardamos o valor em campo próprio para que a
+  // fronteira permaneça visível no tipo do nó (é "numeric", nunca "literal").
+  node->numeric_payload = value.value();
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_approximate(const Expression& value) {
+  return !value.is_null() && value.type() == NodeType::Numeric;
+}
+
+Numeric numeric_value_of(const Expression& value) {
+  if (!is_approximate(value)) return Numeric{};
+  return Numeric{value.numeric_payload()};
+}
+
+Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {
+  auto node = new_node(NodeType::Complex);
+  push_operand(node, real_part, "complex_number");        // operando nulo é entrada inválida (D17)
+  push_operand(node, imaginary_part, "complex_number");
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_complex_number(const Expression& value) {
+  return !value.is_null() && value.type() == NodeType::Complex;
+}
+
+Expression complex_real_part(const Expression& value) {
+  if (!is_complex_number(value)) return Expression();
+  const auto parts = value.args();
+  return parts.empty() ? Expression() : parts[0];
+}
+
+Expression complex_imaginary_part(const Expression& value) {
+  if (!is_complex_number(value)) return Expression();
+  const auto parts = value.args();
+  return parts.size() < 2 ? Expression() : parts[1];
+}
+
 Expression number(long long value) {
   auto node = new_node(NodeType::Literal);
   node->literal = Literal(value);
@@ -391,7 +433,7 @@ Expression custom_function(Identifier name, const std::vector<Expression>& argum
 
                                                 "hold",  "lambda",   "apply",     "piecewise",
 
-                                                "derivative", "rootof", "inactive", "fn"};
+                                                "derivative", "rootof", "inactive", "fn", "complex", "numeric"};
 
   const std::string_view text{name.text()};
 

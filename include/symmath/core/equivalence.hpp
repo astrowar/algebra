@@ -28,4 +28,12 @@ bool equivalent(const Expression& left, const Expression& right,
 bool equivalent(const Expression& left, const Expression& right,
                 const EquivalenceQuery& query);
 
+// Ordenação tipada. Complexos NÃO têm ordem total: devolver `Less`/`Greater` aqui seria
+// mentira silenciosa, então o caso vira resultado explícito (mesma filosofia de D20/D21).
+enum class OrderResult { Less, Equal, Greater, NotComparable };
+
+const char* order_result_name(OrderResult result);   // diagnostico
+
+OrderResult compare_values(const Expression& left, const Expression& right);
+
 }  // namespace symmath

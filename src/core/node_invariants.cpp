@@ -39,6 +39,12 @@ bool node_invariants_hold(const Expression& expression) {
     case NodeType::RootOf:
       // args[0] = polinomio, args[1] = indice.
       return args.size() == 2;
+    case NodeType::Numeric:
+      // Ilha aproximada: sem operandos; o payload é escalar.
+      return args.empty();
+    case NodeType::Complex:
+      // args[0] = parte real, args[1] = parte imaginária; ambas são expressões REAIS e presentes.
+      return args.size() == 2;
     case NodeType::Inactive:
       return args.size() == 1;                   // embrulha exatamente uma expressao
     case NodeType::Piecewise:

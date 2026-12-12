@@ -41,6 +41,7 @@ add_library(symmath
   src/core/identifier.cpp
   src/core/identifier_generator.cpp
   src/core/integer.cpp
+  src/core/numeric_value.cpp
   src/core/literal.cpp
   src/core/trap.cpp
   src/core/format.cpp
@@ -127,8 +128,8 @@ find_program(BASH_EXECUTABLE bash)
 if(BASH_EXECUTABLE)
   add_test(NAME api_docs_inventory
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
-  add_test(NAME api_docs_prose_gaps
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --gaps)
+  add_test(NAME api_surface_signatures
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_api_surface.sh --check)
   # Análise estática custa ~12 s por varredura completa; fica fora da execução diária e
   # roda explicitamente (-DSYMMATH_STRICT_CHECKS=ON ou tools/static_analysis.sh).
   if(SYMMATH_STRICT_CHECKS)
@@ -140,7 +141,7 @@ if(BASH_EXECUTABLE)
   add_test(NAME physics_example COMMAND physics_throw)
   add_test(NAME api_symbol_coverage
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/api_coverage.sh)
-  set_tests_properties(api_docs_inventory api_docs_prose_gaps api_symbol_coverage
+  set_tests_properties(api_docs_inventory api_surface_signatures api_symbol_coverage
                        PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
   # Sanitização real só existe em Linux; opt-in para não encarecer a execução diária.
