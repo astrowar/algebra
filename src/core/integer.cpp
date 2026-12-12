@@ -4,6 +4,7 @@
 // magnitude opera em 64 bits sobre palavras de 32 bits, o que nunca transborda — é a razão de a
 // base ser 2^32 e não 2^16 (mais iterações) ou 2^64 (produto estouraria em 128).
 #include "symmath/core/integer.hpp"
+#include "symmath/core/trap.hpp"
 
 #include <algorithm>
 #include <ostream>
@@ -106,12 +107,12 @@ Integer::Integer(long long value) {
 }
 
 Integer::Integer(long long magnitude, bool negative) : Integer(magnitude) {
-  if (magnitude < 0) throw std::domain_error("Integer: magnitude deve nao negativa");
+  if (magnitude < 0) reject("Integer: magnitude deve nao negativa");
   negative_ = negative && !is_zero();
 }
 
 Integer Integer::from_decimal(std::string_view digits) {
-  if (digits.empty()) throw std::domain_error("Integer::from_decimal: entrada vazia");
+  if (digits.empty()) reject("Integer::from_decimal: entrada vazia");
   std::size_t position = 0;
   bool negative = false;
   if (digits.front() == '+' || digits.front() == '-') {
@@ -119,14 +120,14 @@ Integer Integer::from_decimal(std::string_view digits) {
     position = 1;
   }
   if (position == digits.size())
-    throw std::domain_error("Integer::from_decimal: apenas o sinal");
+    reject("Integer::from_decimal: apenas o sinal");
 
   Integer result;
   const Integer ten{10};
   for (; position < digits.size(); ++position) {
     const char digit = digits.at(position);
     if (digit < '0' || digit > '9')
-      throw std::domain_error(std::string("Integer::from_decimal: digito invalido '") + digit + "'");
+      reject(std::string("Integer::from_decimal: digito invalido '") + digit + "'");
     result = result * ten + Integer(static_cast<long long>(digit - '0'));
   }
   return negative ? -result : result;
@@ -159,7 +160,7 @@ bool Integer::fits_long_long() const {
 
 long long Integer::to_long_long() const {
   if (!fits_long_long())
-    throw std::overflow_error("Integer: valor nao representavel em long long");
+    reject_overflow("Integer: valor nao representavel em long long");
   unsigned long long magnitude = 0;
   for (std::size_t i = magnitude_.size(); i-- > 0;)
     magnitude = (magnitude << kLimbBits) | magnitude_.at(i);
@@ -185,7 +186,7 @@ int Integer::bit_at(int index) const {
 }
 
 void Integer::set_bit(int index, bool value) {
-  if (index < 0) throw std::domain_error("Integer::set_bit: indice negativo");
+  if (index < 0) reject("Integer::set_bit: indice negativo");
   const std::size_t needed = static_cast<std::size_t>(index) / kLimbBits + 1;
   magnitude_.resize(std::max(magnitude_.size(), needed), 0u);
   const std::size_t limb = static_cast<std::size_t>(index) / kLimbBits;
@@ -197,7 +198,7 @@ void Integer::set_bit(int index, bool value) {
 
 void Integer::shift_left_bits(int count) {
   if (count == 0) return;
-  if (count < 0) throw std::domain_error("Integer::shift_left_bits: contagem negativa");
+  if (count < 0) reject("Integer::shift_left_bits: contagem negativa");
   const std::size_t whole_limbs = static_cast<std::size_t>(count) / kLimbBits;
   const std::uint32_t inner = static_cast<std::uint32_t>(count) % kLimbBits;
   std::vector<std::uint32_t> shifted(magnitude_.size() + whole_limbs + 1u, 0u);
@@ -251,7 +252,7 @@ Integer Integer::operator*(const Integer& other) const {
 }
 
 IntegerDivision Integer::divmod(const Integer& divisor) const {
-  if (divisor.is_zero()) throw std::domain_error("Integer::divmod: divisao por zero");
+  if (divisor.is_zero()) reject("Integer::divmod: divisao por zero");
 
   const Integer absolute = abs();
   const Integer divisor_absolute = divisor.abs();

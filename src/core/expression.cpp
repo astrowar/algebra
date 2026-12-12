@@ -1,6 +1,7 @@
 // Nucleo: construcao da AST e igualdade estrutural. Nenhum texto participa da
 // semantica; a impressao vive em core/format.cpp.
 #include "symmath/core/expression.hpp"
+#include "symmath/core/trap.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -178,7 +179,7 @@ NodePtr adopt(std::shared_ptr<Node> node) { return NodePtr(std::move(node)); }
 void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
                   const char* context) {
   if (operand.is_null())
-    throw std::domain_error(std::string("construção inválida: operando nulo em ") + context);
+    reject(std::string("construção inválida: operando nulo em ") + context);
   node->args.push_back(operand.node());
 }
 
@@ -207,7 +208,7 @@ Expression build_mul(const std::vector<Expression>& factors) {
 Expression symbol(std::string_view name) {
   // '#' marca sufixo GERADO (renomeação alfa, C#N de condições); usuário não usa.
   if (std::string_view(name).find('#') != std::string_view::npos)
-    throw std::domain_error("symbol: nome de usuario nao pode conter '#' — pertence ao gerador");
+    reject("symbol: nome de usuario nao pode conter '#' — pertence ao gerador");
   auto node = new_node(NodeType::Symbol);
   node->symbol_id = Identifier(name);
   return Expression(adopt(std::move(node)));
@@ -396,17 +397,17 @@ Expression custom_function(Identifier name, const std::vector<Expression>& argum
 
   if (text.find('#') != std::string::npos)
 
-    throw std::domain_error("custom_function: marcador '#' pertence ao gerador");
+    reject("custom_function: marcador '#' pertence ao gerador");
 
   if (std::find(reserved.begin(), reserved.end(), text) != reserved.end())
 
-    throw std::domain_error("custom_function: nome reservado — ambiguo com construção nativa");
+    reject("custom_function: nome reservado — ambiguo com construção nativa");
 
   for (const auto& catalog : catalog_fn_names())
 
     if (catalog == text)
 
-      throw std::domain_error("custom_function: nome do catálogo nativo já existe");
+      reject("custom_function: nome do catálogo nativo já existe");
 
   auto node = new_node(NodeType::Fn);
 
@@ -442,7 +443,7 @@ Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise) {
   auto node = new_node(NodeType::Piecewise);
   if (condition_value_pairs.size() % 2 != 0)
-    throw std::domain_error("piecewise: exige pares completos (condição, valor)");
+    reject("piecewise: exige pares completos (condição, valor)");
   for (const auto& element : condition_value_pairs) push_operand(node, element, "piecewise");
   if (!otherwise.is_null()) node->args.push_back(otherwise.node());
   return Expression(adopt(std::move(node)));

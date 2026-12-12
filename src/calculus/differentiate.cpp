@@ -1,4 +1,5 @@
 // ESQUELETO: derivacao ainda nao existe; operadores e parciais mistas sao valores.
+#include "symmath/core/trap.hpp"
 #include "symmath/calculus/differentiate.hpp"
 
 #include <stdexcept>
@@ -14,7 +15,7 @@ Expression differentiate(const Expression& expression, const Expression&, const 
 
 Expression differentiate(const Expression& expression, const Expression&, long long order) {
   if (order < 0)
-    throw std::domain_error("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");
+    reject("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");
   // Convenção de stub: devolve a entrada para qualquer ordem não negativa.
   return expression;
 }
@@ -34,7 +35,7 @@ Expression differentiate(const Expression&, const Expression&, const RewriteTabl
 Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
   for (const long long order : orders)
     if (order < 0)
-      throw std::domain_error("derivative_of: ordem negativa nao significa integral neste projeto");
+      reject("derivative_of: ordem negativa nao significa integral neste projeto");
   return derivative_term(function_term, orders);
 }
 

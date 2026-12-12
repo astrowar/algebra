@@ -1,9 +1,9 @@
-api_shape 17 0.000926118
-api_docs_inventory 18 0.220645
-api_docs_prose_gaps 13 0.63738
-physics_example 18 0.000587894
-api_symbol_coverage 18 0.237636
-static_analysis_baseline 12 0.958164
-sanitize_wsl 15 1.095
-usage_scenarios 10 0.00787273
+api_shape 21 0.0139064
+api_docs_inventory 23 0.202545
+api_docs_prose_gaps 18 0.550093
+physics_example 22 0.000504995
+api_symbol_coverage 23 0.212346
+static_analysis_baseline 17 0.725831
+sanitize_wsl 19 1.25139
+usage_scenarios 14 0.000827386
 ---

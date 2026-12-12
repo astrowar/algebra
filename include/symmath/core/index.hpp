@@ -25,6 +25,7 @@
 // lista vazia nem silencio. A escolha fica registrada aqui antes da implementacao.
 #pragma once
 
+#include "symmath/core/trap.hpp"
 #include <stdexcept>
 
 namespace symmath {
@@ -44,12 +45,12 @@ struct Index {
 // span() permanece permissivo: a > b produz seleção vazia (decisão registrada em API.md).
 inline Index position(long long n) {
   if (n >= 1) return Index{IndexKind::Position, n, 0};
-  throw std::domain_error("position: exige n >= 1 (indice base 1); use from_end(-n)");
+  reject("position: exige n >= 1 (indice base 1); use from_end(-n)");
 }
 
 inline Index from_end(long long n) {
   if (n >= 1) return Index{IndexKind::FromEnd, n, 0};
-  throw std::domain_error("from_end: exige n >= 1");
+  reject("from_end: exige n >= 1");
 }
 
 inline Index all() { return Index{IndexKind::All, 0, 0}; }

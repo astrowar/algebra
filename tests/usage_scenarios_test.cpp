@@ -145,30 +145,20 @@ void scenario_alpha_renaming() {
   check(generator.generate().debug_text() == "x#0" && generator.advance().generate().debug_text() == "x#1",
         "gerador produz sequência determinística sem estado global");
 
-  bool rejected = false;
-  try { symbol("x#1"); } catch (const std::domain_error&) { rejected = true; }
-  check(rejected, "usuário não consegue escrever o marcador do gerador (colisão impossível)");
+  EXPECT_REJECT(symbol("x#1"), "usuário não consegue escrever o marcador do gerador (colisão impossível)");
 }
 
 // -------------------------------------------------------------------------
 // Cenário 7 — caminhos de erro: o que lança e o que reporta estruturalmente.
 // -------------------------------------------------------------------------
 void scenario_error_paths() {
-  bool threw = false;
-  try { position(0); } catch (const std::domain_error&) { threw = true; }
-  check(threw, "índice inválido lança na construção, não falha depois");
+  EXPECT_REJECT(position(0), "índice inválido lança na construção, não falha depois");
 
-  threw = false;
-  try { custom_function(Identifier{"sin"}, {X()}); } catch (const std::domain_error&) { threw = true; }
-  check(threw, "nome reservado é recusado");
+  EXPECT_REJECT(custom_function(Identifier{"sin"}, {X()}),  "nome reservado é recusado");
 
-  threw = false;
-  try { add({X(), Expression()}); } catch (const std::domain_error&) { threw = true; }
-  check(threw, "operando nulo é entrada inválida (ausência é retorno, não operando)");
+  EXPECT_REJECT(add({X(), Expression()}),  "operando nulo é entrada inválida (ausência é retorno, não operando)");
 
-  threw = false;
-  try { differentiate(X(), X(), -1); } catch (const std::domain_error&) { threw = true; }
-  check(threw, "ordem negativa lança: pedido mal-formado, não resultado");
+  EXPECT_REJECT(differentiate(X(), X(), -1),  "ordem negativa lança: pedido mal-formado, não resultado");
 
   // Entrada válida mas não suportada sai como ESTADO, não exceção.
   const LimitResult limit_result =
@@ -198,9 +188,7 @@ void scenario_inert_forms() {
       piecewise({cond_greater(X(), number(0)), number(1)}, {number(-1)});
   check(piecewise_expr.type() == NodeType::Piecewise, "piecewise aceita pares (condição, valor)");
 
-  bool odd_pairs = false;
-  try { piecewise({cond_greater(X(), number(0))}); } catch (const std::domain_error&) { odd_pairs = true; }
-  check(odd_pairs, "pares incompletos são recusados na construção");
+  EXPECT_REJECT(piecewise({cond_greater(X(), number(0))}), "pares incompletos são recusados na construção");
 }
 
 // -------------------------------------------------------------------------
@@ -324,9 +312,14 @@ void scenario_derivative_as_value() {
   const Expression mixed = derivative_term(symbol("f"), {1, 2});
   check(total_order(mixed) == 3, "derivada mista soma as ordens");
 
-  bool negative = false;
-  try { differentiate(symbol("f"), symbol("f"), -1); } catch (const std::domain_error&) { negative = true; }
-  check(negative, "ordem negativa pedida como inteiro também lança");
+  EXPECT_REJECT(differentiate(symbol("f"), symbol("f"), -1), "ordem negativa pedida como inteiro também lança");
+  // Os dois caminhos de core/trap.hpp: entrada malformada passa por reject(), magnitude fora
+  // do intervalo por reject_overflow(). Ambos são verificados aqui, não apenas mencionados.
+
+  EXPECT_REJECT(symmath::position(0), "reject(): parâmetro mal-formado é recusado na fábrica");
+
+  EXPECT_REJECT((Integer{9223372036854775807LL} * Integer{9223372036854775807LL}).to_long_long(),
+        "reject_overflow(): conversao para long long recusa em vez de truncar");
 }
 
 // -------------------------------------------------------------------------

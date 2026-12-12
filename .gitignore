@@ -12,3 +12,4 @@ compile_commands.json
 build-size/
 build-tiny/
 build-slim/
+build-noexc/

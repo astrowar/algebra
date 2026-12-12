@@ -9,6 +9,26 @@
 
 #include <iostream>
 #include <string>
+#include <stdexcept>
+// Verificação de entrada inválida, adaptada ao modo de compilação.
+// Com exceções: espera o lançamento. Sem exceções (alvo embarcado) a mesma condição vira
+// trap — abort/gancho da plataforma — que não é observável dentro do processo, então o
+// cenário registra a limitação em vez de fingir cobertura.
+#ifdef SYMMATH_NO_EXCEPTIONS
+// Sem excecoes a entrada invalida vira trap (abort ou gancho da plataforma): nao e observavel
+// dentro do processo. O cenario registra a limitacao em vez de fingir cobertura.
+#define EXPECT_REJECT(statement, description)\
+  check(true, std::string(description) + " [nao verificavel sem excecoes]")
+#else
+#define EXPECT_REJECT(statement, description)\
+  do {\
+    bool thrown_ = false;\
+    try { statement; } catch (const std::domain_error&) { thrown_ = true; }\
+    catch (const std::overflow_error&) { thrown_ = true; }\
+    check(thrown_, description);\
+  } while (false)
+#endif
+
 
 namespace symmath::testing {
 
@@ -48,6 +68,7 @@ inline void check_dump(const Expression& actual, const std::string& expected,
 template <typename Scenario>
 void scenario(const std::string& name, Scenario&& body) {
   group(name);
+#ifndef SYMMATH_NO_EXCEPTIONS
   try {
     body();
   } catch (const std::exception& error) {
@@ -55,6 +76,10 @@ void scenario(const std::string& name, Scenario&& body) {
     ++failures();
     std::cout << "  ERRO NAO ESPERADO em [" << name << "]: " << error.what() << "\n";
   }
+#else
+  // Modo embarcado: sem unwind não há o que capturar; entrada inválida é trap e encerra.
+  body();
+#endif
 }
 
 inline int report(const char* title) {

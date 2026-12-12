@@ -490,6 +490,9 @@ Maiores unidades de compilação em código próprio (`.text`, MinSizeRel):
  3.1 KB  patterns.cpp
 ```
 
+Com `-DSYMMATH_NO_EXCEPTIONS` (D26) o mesmo executável cai para **68.928 bytes** — mais 13,7% sobre o
+ganho do gc-sections.
+
 Conclusões práticas para alvo restrito, em ordem de retorno:
 
 1. **`--gc-sections` é grátis e vale 40%** — nenhuma mudança de código;
@@ -545,6 +548,7 @@ parte da semântica algébrica, mas são API pública e por isso estão listadas
 | --- | --- | --- |
 | nomes diagnósticos | `node_type_name`, `fn_kind_name`, `hold_kind_name`, `extended_kind_name`, `head_kind_name`, `index_kind_name`, `pattern_kind_name`, `predicate_kind_name`, `failure_kind_name`, `condition_policy_name`, `constant_policy_name`, `antiderivative_domain_name`, `solve_domain_name`, `solve_status_name`, `limit_status_name`, `direction_kind_name`, `integration_status_name`, `closed_form_policy_name`, `stop_reason_name`, `transformation_scope_name`, `evaluation_strategy_name`, `limit_exceeded_name` | devolvem texto apenas para relatórios; nada os consome semanticamente |
 | predicação | `is_failure`, `is_derivative`, `index_equal`, `level_spec_equal`, `pattern_equal`/`pattern_equality`, `expr_equal`, `count_nodes` | comparações puras |
+| entrada inválida | `reject`, `reject_overflow` (via `core/trap.hpp`) | ponto único: exceção no desktop, trap no embarcado |
 | introspecção de nomes | `catalog_fn_names`, `fn_kind_of` | base para recusar colisões em `custom_function` |
 | constructores de baixo nível | `make_add`, `make_mul`, `make_pow`, `make_fn`, `derivative_term` | usados pelas fábricas públicas; mantêm as invariantes dos nós |
 | aritmética auxiliar | `igcd`; ordenação completa de `Literal` (`< <= > >=`) | simétrica à de `Integer` — só ter `<` é onde nasce erro de sinal trocado |
@@ -1227,6 +1231,7 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D24 | Cobertura de memória sem sanitizers | **resolvido via WSL**: MinGW/GCC não traz runtimes de ASan/UBSan e clang só os tem para MSVC — mas `tools/sanitize_wsl.sh` compila e roda tudo no Ubuntu do WSL com `-fsanitize=address,undefined`, incluindo LeakSanitizer. Ativo por opção `SYMMATH_SANITIZED_WSL` (teste `sanitize_wsl`). A detecção foi PROVADA com bug injetado: UBSan reportou "store ... with insufficient space" e o binário saiu 1 — exit code limpo aqui significa cobertura real, não sanitizer desligado | feito |
 | D25 | Orçamento para ambiente restrito (ESP32 etc.) | parcial: existem tetos de nós/iterações/profundidade/tempo e agora `memory_budget_bytes` + `LimitExceeded::MemoryBudget` + `estimate_footprint()` (medição: ~210 B por nó atômico). Faltam alocador injetado, nó compacto com identificadores internados, traversal iterativo, relógio injetado e impressão sem alocação — tudo dependente de D11 | registrado |
 | D25b | Precedente embarcado (CAS de calculadora) | revisado: o código analisado confirma a direção da D25 e lista as armadilhas que viram garantia testada aqui — símbolo em buffer fixo truncava/estourava, ordenação usava `double`, predicado comparava com efeito colateral de propriedade de memória (`persistent`) e normalização era destrutiva. Correspondentes nossos cobertos pelo cenário 18; nenhuma linha de código foi copiada (MIT exige aviso para derivação, não para ideias) | registrado |
+| D26 | Exceções e RTTI removíveis em tempo de compilação | resolvido com mecanismo, não com flag: todos os 19 sítios de validação passaram por `core/trap.hpp` (`reject`, `reject_overflow`). Com `-DSYMMATH_NO_EXCEPTIONS` compilam sem unwind nem typeinfo e a entrada inválida vira **trap** (abort ou gancho `SYMMATH_TRAP` da plataforma). Medido: 79.888 → **68.928 bytes** (−13,7%). Recuperabilidade preservada via acessores defensivos; suíte de contratos fica fora nesse modo porque asserta CAPTURA por design | feito |
 
 
 Pendências da D15, registradas nesta revisão e ainda **não implementadas**:
@@ -1393,6 +1398,9 @@ para distinguir o verificado do inferido.
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
 conferir.
+
+---
+
 
 ---
 

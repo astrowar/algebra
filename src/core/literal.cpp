@@ -1,6 +1,7 @@
 // Literal: par de inteiros arbitrários normalizado (D7, opção B). A normalização acontece uma só
 // vez, na construção; depois o valor é imutável e comparável sem trabalho extra.
 #include "symmath/core/literal.hpp"
+#include "symmath/core/trap.hpp"
 
 #include <ostream>
 #include <stdexcept>
@@ -10,7 +11,7 @@ namespace symmath {
 Literal::Literal(const Integer& numerator) : numerator_(numerator), denominator_{1} {}
 
 Literal::Literal(const Integer& numerator, const Integer& denominator) {
-  if (denominator.is_zero()) throw std::domain_error("Literal: denominador zero");
+  if (denominator.is_zero()) reject("Literal: denominador zero");
 
   // Sinal vive no numerador: -3/2 e 3/-2 são o MESMO número e precisam ser iguais.
   Integer normalized = denominator.is_negative() ? -numerator : numerator;
