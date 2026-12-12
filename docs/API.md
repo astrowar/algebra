@@ -466,6 +466,40 @@ Divergência deliberada da Wolfram: nada aqui conhece notação decimal como sem
 e `from_decimal()` são bordas de impressão/parsing, coerente com C2.
 
 
+### 4.10 Orçamento de recursos e alvo embarcado (D25)
+
+`ResourceLimits` cobre nós, iterações, profundidade e tempo — e passou a cobrir **bytes**:
+
+```cpp
+struct ResourceLimits {
+  long long recursion_depth = 256;
+  long long iterations = 32;
+  std::size_t max_nodes = 1024;
+  std::chrono::milliseconds time_budget{0};   // 0 => sem relógio (determinismo garantido)
+  std::size_t memory_budget_bytes = 0;        // 0 => sem teto (comportamento desktop)
+  bool exceeds_memory(std::size_t estimated_bytes) const;
+};
+enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget };
+
+std::size_t estimate_footprint(const Expression&);   // estimativa da representação vigente
+```
+
+Medição feita nesta base: `sizeof(Node)` = 192 bytes em x86-64, nó atômico ≈ 210 bytes com o bloco
+de controle, polinômio de 5 nós ≈ 1 KB. Um literal além de 64 bits cobra as palavras excedentes —
+o custo é visível *antes* da alocação, que é exatamente onde um MCU precisa saber.
+
+O que ainda NÃO existe e é pré-requisito para ESP32 (registrado como D25):
+
+| Item | Por quê | Onde se encaixa |
+| --- | --- | --- |
+| Alocador injetado (arena/pool) | `make_shared<Node>` por nó fragmenta heap pequeno | fábricas validadas (D11) |
+| Nó compacto + identificadores internados | 192 B/nó carrega campos de todos os tipos; `Identifier` guarda string | D11 |
+| Traversal iterativo com pilha limitada | recursão estoura pilha de tarefa (~4–8 KB) | motor (`rewrite`/`transform`) |
+| Relógio injetado | `time_budget` pressupõe clock global, incompatível com C1 | driver do motor |
+| Impressão sem `std::string` | formatador aloca | `core/format.hpp` |
+| `-fno-exceptions` opcional | exceções custam flash | fronteira das fábricas |
+
+
 ### 4.9 Utilitários transversais e diagnósticos
 
 Funções que existem para inspeção, formatação e comparação de valores auxiliares — não fazem
@@ -1155,6 +1189,7 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D22 | Tamanho base dos enums | adiado: clang-tidy aponta que ~27 enums usam `int` quando bastaria 1 byte. Mudar a base altera suposições de serialização/`static_cast<int>` espalhadas; revisitamos quando existirem algoritmos reais e houver medição | registrado |
 | D23 | Parâmetros simétricos trocáveis | aceito conscientemente: 13 funções têm dois `const Expression&` adjacentes (`make_pow`, `conjunction`, `compose_series`, ...). Tipá-los exige os tipos da forma canônica — é o passo 1 do roadmap (§10), não um detalhe de assinatura | registrado |
 | D24 | Cobertura de memória sem sanitizers | **resolvido via WSL**: MinGW/GCC não traz runtimes de ASan/UBSan e clang só os tem para MSVC — mas `tools/sanitize_wsl.sh` compila e roda tudo no Ubuntu do WSL com `-fsanitize=address,undefined`, incluindo LeakSanitizer. Ativo por opção `SYMMATH_SANITIZED_WSL` (teste `sanitize_wsl`). A detecção foi PROVADA com bug injetado: UBSan reportou "store ... with insufficient space" e o binário saiu 1 — exit code limpo aqui significa cobertura real, não sanitizer desligado | feito |
+| D25 | Orçamento para ambiente restrito (ESP32 etc.) | parcial: existem tetos de nós/iterações/profundidade/tempo e agora `memory_budget_bytes` + `LimitExceeded::MemoryBudget` + `estimate_footprint()` (medição: ~210 B por nó atômico). Faltam alocador injetado, nó compacto com identificadores internados, traversal iterativo, relógio injetado e impressão sem alocação — tudo dependente de D11 | registrado |
 
 
 Pendências da D15, registradas nesta revisão e ainda **não implementadas**:
@@ -1366,6 +1401,9 @@ conferir.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
@@ -1462,7 +1500,7 @@ attribute_name attributes
 `core/complexity.hpp`
 
 ```
-evaluate_cost leaf_count_cost node_count_cost with_penalty
+estimate_footprint evaluate_cost leaf_count_cost node_count_cost with_penalty
 ```
 
 `core/constants.hpp`
@@ -1597,4 +1635,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 246._
+_Total de funções livres listadas: 247._

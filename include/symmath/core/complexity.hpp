@@ -24,4 +24,17 @@ ComplexityFunction with_penalty(ComplexityFunction base,
 
 long long evaluate_cost(const ComplexityFunction& cost, const Expression& expression);
 
+// --- Orçamento de memória (alvo embarcado) ---------------------------------
+//
+// Contar nós NÃO é suficiente para um microcontrolador: cada nó carrega campos de todos os
+// outros tipos e ainda aloca buffers filhos. Em x86-64 medimos sizeof(Node) = 192 bytes —
+// números que só fazem sentido se o teto for expresso em BYTES.
+//
+// O valor devolvido é uma estimativa da representação ATUAL (não do heap real): soma
+// sizeof(Node) + bloco de controle do ponteiro compartilhado + buffers de argumentos +
+// comprimento dos identificadores + palavras das magnitudes. Serve para dimensionar e para
+// cobrar orçamento; muda junto com a representação — o que é desejável, pois é exatamente
+// essa mudança que se quer medir (compactar o nó deve aparecer aqui).
+std::size_t estimate_footprint(const Expression& expression);
+
 }  // namespace symmath

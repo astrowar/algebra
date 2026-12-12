@@ -1,6 +1,11 @@
 // ESQUELETO: criterios de complexidade como valores. A contagem ja e real; a
 // selecao entre candidatas pertence ao Algebra Engine.
+//
+// Inclui a estimativa de ocupação em bytes usada para orçamento em alvo restrito (D25).
 #include "symmath/core/complexity.hpp"
+
+#include <cstddef>
+#include <cstdint>
 
 namespace symmath {
 
@@ -30,5 +35,53 @@ long long evaluate_cost(const ComplexityFunction& cost, const Expression& expres
 
 // TODO(Algebra Engine): usar o criterio para escolher entre candidatas (expandida,
 // fatorada, racional comum) respeitando o orcamento de recursos.
+
+namespace {
+
+// Custo fixo por nó na representação vigente: o struct em si mais o bloco de controle do
+// ponteiro compartilhado. São DECLARAÇÕES sobre a representação — mudam junto com ela, e é essa
+// dependência que torna a métrica útil: compactar o nó tem de aparecer aqui.
+constexpr std::size_t kNodeBase = sizeof(Node);
+constexpr std::size_t kSharedControlBlock = 2 * sizeof(void*);
+
+std::size_t identifier_bytes(const Identifier& id) {
+  // Pessimista de propósito: nome longo sai do SSO e vira alocação própria.
+  return id.debug_text().size() + 1;
+}
+
+std::size_t integer_overflow_bytes(const Integer& number) {
+  // A primeira palavra cabe dentro do objeto; as excedentes vivem em buffer separado.
+  return number.limbs() > 1 ? (number.limbs() - 1) * sizeof(std::uint32_t) : 0u;
+}
+
+}  // namespace
+
+std::size_t estimate_footprint(const Expression& expression) {
+  if (expression.is_null()) return 0;
+
+  std::size_t bytes = kNodeBase + kSharedControlBlock;
+  for (const Expression& child : expression.args())
+    bytes += estimate_footprint(child);   // recursivo hoje: ver D25 (traversal iterativo p/ MCU)
+
+  switch (expression.type()) {
+    case NodeType::Literal: {
+      const Literal value = expression.literal_value();
+      bytes += integer_overflow_bytes(value.numerator()) + integer_overflow_bytes(value.denominator());
+      break;
+    }
+    case NodeType::Symbol:
+    case NodeType::Constant:
+      bytes += identifier_bytes(expression.symbol_identity());
+      break;
+    case NodeType::Fn: {
+      const Identifier identity = custom_function_name(expression);
+      if (!identity.empty()) bytes += identifier_bytes(identity);
+      break;
+    }
+    default:
+      break;                              // demais tipos não carregam payload extra
+  }
+  return bytes;
+}
 
 }  // namespace symmath

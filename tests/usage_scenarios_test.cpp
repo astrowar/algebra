@@ -348,6 +348,42 @@ void scenario_purity_under_composition() {
         "estrutura idêntica após uso intenso (sem cache mutável implícito)");
 }
 
+// -------------------------------------------------------------------------
+// Cenário 16 — orçamento de recursos em ambiente restrito (alvo embarcado).
+// -------------------------------------------------------------------------
+void scenario_embedded_budget() {
+  // Um nó atômico já custa ~200 bytes na representação vigente: em MCU isso é o que domina.
+  const std::size_t atom = estimate_footprint(X());
+  check(atom > 100, "nó atômico tem custo fixo mensurável (não é 'um nó grátis')");
+  check(estimate_footprint(Expression()) == 0, "expressão ausente não consome nada");
+
+  // Coeficientes grandes custam mais: as palavras excedentes saem para buffer separado.
+  const Expression small_number = number(7);
+  const Expression huge_number =
+      number(Integer::from_decimal("1208925819614629174706176"));   // ~2^80
+  check(estimate_footprint(huge_number) > estimate_footprint(small_number),
+        "literal arbitrário cobra o excedente de magnitude");
+
+  // A ocupação cresce com a árvore e é monitorável ANTES de gastar memória.
+  const Expression polynomial = pow(add({X(), Y()}), 3);
+  const std::size_t grown = estimate_footprint(polynomial);
+  check(grown > atom * count_nodes(polynomial) / 2,
+        " footprint escala com a estrutura (ordem de grandeza coerente)");
+
+  // O orçamento expresso em bytes tem checagem própria e motivo estruturado.
+  ResourceLimits tight;
+  tight.memory_budget_bytes = static_cast<std::size_t>(atom);
+  check(tight.exceeds_memory(grown), "teto de memória estourado é detectado antes da alocação");
+  check(!tight.exceeds_memory(atom), "cabe exatamente no teto (comparação não é off-by-one)");
+  check(std::string(limit_exceeded_name(LimitExceeded::MemoryBudget)) == "memory-budget",
+        "motivo de orçamento tem diagnóstico próprio");
+
+  ResourceLimits unlimited;
+  check(unlimited.memory_budget_bytes == 0 && !unlimited.exceeds_memory(grown),
+        "zero significa sem teto — comportamento desktop preservado");
+}
+
+
 }  // namespace
 
 int main() {
@@ -368,6 +404,7 @@ int main() {
   scenario("projecoes-do-solver", scenario_solver_projections);
   scenario("derivada-como-valor", scenario_derivative_as_value);
   scenario("pureza-sob-uso", scenario_purity_under_composition);
+  scenario("orcamento-embarcado", scenario_embedded_budget);
 
   return report("cenários de uso viáveis");
 }

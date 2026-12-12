@@ -9,6 +9,7 @@ const char* limit_exceeded_name(LimitExceeded reason) {
     case LimitExceeded::RecursionDepth: return "recursion-depth";
     case LimitExceeded::Iterations: return "iterations";
     case LimitExceeded::NodeBudget: return "node-budget";
+    case LimitExceeded::MemoryBudget: return "memory-budget";
   }
   return "?";
 }
