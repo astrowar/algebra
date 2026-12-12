@@ -237,6 +237,19 @@ Expression rational(long long numerator, long long denominator) {
   return Expression(adopt(std::move(node)));
 }
 
+// Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
+Expression number(const Integer& value) {
+  auto node = new_node(NodeType::Literal);
+  node->literal = Literal(value);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression rational(const Integer& numerator, const Integer& denominator) {
+  auto node = new_node(NodeType::Literal);
+  node->literal = Literal(numerator, denominator);
+  return Expression(adopt(std::move(node)));
+}
+
 Expression make_add(const std::vector<Expression>& terms) { return build_add(terms); }
 
 Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }

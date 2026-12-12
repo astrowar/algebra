@@ -126,6 +126,10 @@ Expression symbol(const Identifier& id);
 Expression constant(std::string_view name);   // pi, e, i: identidade, sem valor
 Expression number(long long value);
 Expression rational(long long numerator, long long denominator);
+// Variantes para coeficientes arbitrários (D7): sem elas um Integer grande não tem caminho
+// para entrar numa expressão — o corpo cresceu mais rápido que a fábrica.
+Expression number(const Integer& value);
+Expression rational(const Integer& numerator, const Integer& denominator);
 
 Expression make_add(const std::vector<Expression>& terms);
 Expression make_mul(const std::vector<Expression>& factors);

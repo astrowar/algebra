@@ -5,6 +5,8 @@
 // contrato dos stubs (identidade / vazio) e — o ponto central deste estagio — o
 // contrato FUNCIONAL: nenhuma operacao altera seu argumento nem depende de estado
 // global, e chamada repetida produz o mesmo resultado.
+#include "harness.hpp"
+
 #include <symmath/symmath.hpp>
 
 #include <iostream>
@@ -18,40 +20,8 @@
 
 using namespace symmath;
 
-namespace {
+using namespace symmath::testing;   // check/check_dump/group/X()/Y()/N()
 
-int g_checks = 0;
-int g_failures = 0;
-std::string g_group;
-
-void group(const std::string& name) {
-  g_group = name;
-  std::cout << "\n[" << name << "]\n";
-}
-
-void check(bool condition, const std::string& description) {
-  ++g_checks;
-  if (!condition) {
-    ++g_failures;
-    std::cout << "  FALHOU (" << g_group << "): " << description << "\n";
-  }
-}
-
-void check_dump(const Expression& actual, const std::string& expected,
-                const std::string& description) {
-  ++g_checks;
-  const std::string got = format(actual);
-  if (got != expected) {
-    ++g_failures;
-    std::cout << "  FALHOU (" << g_group << "): " << description << "\n"
-              << "    esperado: " << expected << "\n"
-              << "    obtido:   " << got << "\n";
-  }
-}
-
-Expression X() { return symbol("x"); }
-Expression Y() { return symbol("y"); }
-Expression N(long long v) { return number(v); }
 
 void test_symbol_identity() {
   group("simbolos");
@@ -1043,8 +1013,9 @@ void test_calculus_surface() {
 
   // Series: truncamento com residual tipado, ponto arbitrário (inclusive no infinito).
   const SeriesData expanded = series(source, X(), 3, number(1));
-  check(expanded.variable == X() && expanded.order == 0,
-        "SeriesData guarda variavel e ordem neutra enquanto for stub");
+  check(expanded.variable == X() && expanded.order == 3,
+        "SeriesData registra variável e a ordem PEDIDA — metadado da consulta, não resultado");
+  check(expanded.expansion_point == number(1), "ponto de expansão registrado fielmente");
   check(series(source, X(), 4).expansion_point == number(0),
         "ponto ausente vira 0 por padrao");
   check(taylor(source, X(), 5).expansion_point == number(0), "taylor expande em zero");
@@ -1419,177 +1390,172 @@ void test_latest_review_contracts() {
   check(policies_ok, "ConditionPolicy tem exatamente os quatro nomes esperados");
 }
 
-}  // namespace
-
 int main() {
   std::cout << "SymMath " << symmath_version() << " — teste de viabilidade da API\n";
 
   try {
     test_symbol_identity();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_arbitrary_precision_integer();
     test_rationals_as_literals();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_builders();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_functions();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_assumptions();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_stub_contract();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_structural();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_engine_and_status();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_purity();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_typed_representation();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_functions_and_composition();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_patterns();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_definitions();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_evaluation_semantics();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_functional_operations();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_apply_semantics();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_map_levels();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_part_addresses();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_simplify_options();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_feedback_contracts();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_pending_feedback_contracts();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_feedback_contract_details();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_calculus_surface();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_core_gaps();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_solver_surface();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_symbol_coverage();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
   try {
     test_latest_review_contracts();
     test_known_limitations();
   } catch (const std::exception& e) {
-    ++g_checks; ++g_failures;
-    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+    ++testing::checks(); ++testing::failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
   }
-  std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
-  std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"
-                                : "HA FALHAS\n");
-  return g_failures == 0 ? 0 : 1;
+  return testing::report("API viavel: contratos do esqueleto ok");
 }

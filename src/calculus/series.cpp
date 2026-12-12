@@ -3,7 +3,7 @@
 
 namespace symmath {
 
-SeriesData series(const Expression&, const Expression& variable, long long,
+SeriesData series(const Expression&, const Expression& variable, long long order,
                   const Expression& expansion_point) {
   // TODO(Algebra Engine): expansoes de Taylor/Maclaurin a partir das derivadas formais e,
   // para positive_infinity(), expansao assintótica (que alimenta `limit`). Truncamento deve
@@ -11,6 +11,10 @@ SeriesData series(const Expression&, const Expression& variable, long long,
   SeriesData data;
   data.variable = variable;
   data.expansion_point = expansion_point.is_null() ? number(0) : expansion_point;
+  // A ordem PEDIDA é metadado da consulta, não resultado matemático: registrá-la aqui não simula
+  // cálculo nenhum, e permite que compose_series/truncate_to_order operem coerentemente mesmo
+  // antes de existir expansão real.
+  data.order = order;
   return data;
 }
 

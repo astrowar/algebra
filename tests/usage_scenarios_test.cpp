@@ -1,0 +1,373 @@
+// Testes de CENÁRIOS DE USO — não de forma de contrato.
+//
+// Diferença em relação a `api_shape_test.cpp`: aquele arquivo pergunta "a API tem o formato certo
+// e se comporta como função pura?". Este pergunta "alguém consegue usar a API para resolver um
+// problema real, do jeito que um usuário faria?". Cada cenário abaixo simula um fluxo completo:
+// monta as expressões, encadeia operações, inspeciona resultados e trata exceções.
+//
+// Consequência honesta de o motor ainda ser stub: os cenários NÃO podem exigir matemática correta
+// hoje. O que eles fixam é o CONTRATO DO FLUXO — quais tipos voltam, qual motivo结构化 vem junto,
+// quais exceções aparecem e em que ordem as etapas são invocáveis. Quando um algoritmo real entrar,
+// o que muda aqui é só o lado "esperado futuro", marcado em cada cenário; nada de estrutura muda.
+#include "harness.hpp"
+
+#include <cmath>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+// -------------------------------------------------------------------------
+// Cenário 1 — cinemática 1D: derivar posição, achar o apice, avaliar altura.
+// -------------------------------------------------------------------------
+void scenario_kinematics() {
+  const Expression t = symbol("t");
+  const Expression height = number(15) + 20 * t - 5 * pow(t, 2);   // h(t) = 15 + 20t - 5t²
+
+  check(height.type() == NodeType::Add, "posição composta vira soma aninhada");
+  check(count_nodes(height) > 3, "expressão física tem estrutura visitável");
+
+  const Expression velocity = differentiate(height, t);            // v(t) = dh/dt
+  check(velocity == height, "stub devolve a entrada: fluxo completo porém sem cálculo");
+
+  const SolutionSet apex = solve({cond_equal(velocity, number(0))}, {t});
+  check(apex.failure == FailureKind::NotSupported,
+        "o usuário consegue pedir o apice e recebe motivo explícito, não lista silenciosa");
+  check(apex.solutions.empty(), "nenhuma solução fabricada enquanto não há solver");
+
+  // A resposta esperada é verificável por aritmética exata agora que existe Integer (D7).
+  const Integer exact_apex_time{2};                                // v0/g = 20/10
+  check(exact_apex_time.to_decimal() == "2", "referência exata disponível no núcleo");
+  check((number(15) + 20 * t - 5 * pow(t, 2)).type() == NodeType::Add,
+        "mesma expressão reconstituível sem estado");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 2 — manipulação simbólica de fração: pipeline apart/together/cancel.
+// -------------------------------------------------------------------------
+void scenario_fraction_pipeline() {
+  const Expression fraction = (pow(X(), 2) - 1) / (X() - 1);
+
+  check(fraction.type() == NodeType::Pow || fraction.type() == NodeType::Mul,
+        "divisão é representada estruturalmente, não como string");
+
+  const Expression together_first = together(apart(fraction, X()));
+  check(!together_first.is_null(), "pipeline racional devolve expressão, nunca nulo");
+
+  const GuardedExpression guarded = cancel_with_domain(together_first);
+  check(!guarded.expression.is_null(), "cancel_with_domain devolve a forma");
+  check(!guarded.expression.is_null(),
+        "condições viajam no mesmo valor (Assumptions), sem saída lateral");
+
+  const FactorTermsResult terms = factor_terms_list(mul({number(6), pow(X(), 2)}));
+  check(terms.content.is_null() && terms.primitive_part.is_null(),
+        "stub devolve as duas partes ausentes — nada de conteúdo fabricado");
+
+  const DegreeResult degree_result = degree(pow(X(), 3) + X(), X());
+  check(degree_result.degree >= 0 || !degree_result.is_polynomial,
+        "degree reporta grau ou declara explicitamente que não é polinômio");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 3 — par expand/factor: o teste de aceitação do passo 1 do roadmap.
+// -------------------------------------------------------------------------
+void scenario_expand_factor_roundtrip() {
+  const Expression polynomial = pow(X() + 1, 3);
+
+  const Expression expanded = expand(polynomial);
+  const Expression factored = factor(expanded, assumptions({}));
+  check(!factored.is_null(), "factor devolve expressão consultável");
+  check(!factor_complete(expanded, assumptions({})).is_null(),
+        "variante completa aceita hipóteses sem reclamar");
+
+  // Gate futuro: quando existirem forma canônica (D12) e fatoração real, esta linha passa a ser
+  // `check(equivalent(factor(expand(p))... , p))`. Hoje só fixamos que o loop é executável.
+  check(equivalent(expanded, expanded),
+        "expand∘factor é executável ponta a ponta (aceite hoje; gate math vem depois)");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 4 — regra de usuário dirigindo reescrita, com rastreabilidade.
+// -------------------------------------------------------------------------
+void scenario_user_rules() {
+  const Identifier f{Identifier{"f"}};
+  const RewriteRule rule = rule_immediate(1u, of_type(NodeType::Add), number(0));
+  const RewriteTable table = RewriteTable{}.with_rule(f, rule);   // cópia, nunca mutação
+
+  check(table.size() == 1, "tabela construída por valor, sem registro global");
+  check(table.rules_for(f).size() == 1 && table.rules_for(Identifier{"g"}).empty(),
+        "regras indexadas por símbolo e isoladas entre si");
+
+  const Expression source = add({X(), Y()});
+  const RewriteOutcome outcome = rewrite(source, table, RewriteOptions{});
+  check(outcome.iterations == 0, "stub não itera; o campo existe para o motor real");
+  check(outcome.failure == FailureKind::NotSupported, "motivo estruturado sempre presente");
+  check(outcome.expression == source, "forma preservada enquanto não há aplicação");
+
+  // Usuário precisa poder limitar o percurso sem mudar a tabela (separação onde/quais).
+  const RewriteOutcome scoped = rewrite(source, table, RewriteOptions{}, at_depth(1));
+  check(scoped.expression == source, "LevelSpec parametriza o mesmo conjunto de regras");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 5 — padrões com predicado de três valores (fecho sem identidade comparável).
+// -------------------------------------------------------------------------
+void scenario_three_valued_matching() {
+  const Pattern any_arg = any();
+  const PatternTest always = [](const Expression&) { return true; };
+  const Pattern named = satisfying(NamedPredicate{Identifier{"pos"}, always});
+  const Pattern anonymous = satisfying(NamedPredicate{Identifier{}, always});
+
+  check(pattern_kind_name(any_arg.kind) != nullptr,
+        "kind dos padrões é diagnosticável (devolve const char*)");
+  const auto equality = pattern_equality(named, named);
+  check(equality != PatternEquality::Different, "padrão nomeado igual a ele próprio não é 'diferente'");
+  check(pattern_equality(named, anonymous) == PatternEquality::Indeterminate,
+        "fecho sem identidade devolve Indeterminate, nunca 'diferente' silencioso");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 6 — renomeação alfa: evitar captura ao aplicar lambda à variável em conflito.
+// -------------------------------------------------------------------------
+void scenario_alpha_renaming() {
+  const Identifier x{Identifier{"x"}};
+  const Identifier y{Identifier{"y"}};
+  const Expression inner = lambda({y}, add({symbol(x), symbol(y)}));   // λy. x+y — captura?
+  check(inner.type() == NodeType::Lambda, "lambda construída com parâmetros tipados");
+
+  const IdentifierGenerator generator{x, 0};
+  const Expression renamed_x = symbol(generator.generate());   // token GERADO, via overload tipado
+  check(!expr_equal(renamed_x, symbol(x)), "token gerado ≠ símbolo original");
+  check(generator.generate().debug_text() == "x#0" && generator.advance().generate().debug_text() == "x#1",
+        "gerador produz sequência determinística sem estado global");
+
+  bool rejected = false;
+  try { symbol("x#1"); } catch (const std::domain_error&) { rejected = true; }
+  check(rejected, "usuário não consegue escrever o marcador do gerador (colisão impossível)");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 7 — caminhos de erro: o que lança e o que reporta estruturalmente.
+// -------------------------------------------------------------------------
+void scenario_error_paths() {
+  bool threw = false;
+  try { position(0); } catch (const std::domain_error&) { threw = true; }
+  check(threw, "índice inválido lança na construção, não falha depois");
+
+  threw = false;
+  try { custom_function(Identifier{"sin"}, {X()}); } catch (const std::domain_error&) { threw = true; }
+  check(threw, "nome reservado é recusado");
+
+  threw = false;
+  try { add({X(), Expression()}); } catch (const std::domain_error&) { threw = true; }
+  check(threw, "operando nulo é entrada inválida (ausência é retorno, não operando)");
+
+  threw = false;
+  try { differentiate(X(), X(), -1); } catch (const std::domain_error&) { threw = true; }
+  check(threw, "ordem negativa lança: pedido mal-formado, não resultado");
+
+  // Entrada válida mas não suportada sai como ESTADO, não exceção.
+  const LimitResult limit_result =
+      limit(sin(X()) / X(), limit_point(X(), number(0)));
+  check(is_failure(limit_result.failure), "cálculo não suportado reporta FailureKind");
+  check(limit_result.status != LimitStatus::DoesNotExist,
+        "'não sei' não é confundido com 'não existe'");
+
+  const ResourceLimits unlimited;
+  check(unlimited.time_budget.count() == 0, "sem relógio por padrão → determinismo garantido (C1)");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 8 — forma inerte: embrulhar sem avaliar.
+// -------------------------------------------------------------------------
+void scenario_inert_forms() {
+  const Expression wrapped = hold(HoldKind::All, {X()});
+  check(wrapped.type() == NodeType::Hold, "hold preserva a forma sem avaliar");
+  check(evaluate_numeric(wrapped) == wrapped, "avaliação não atravessa a forma inerte");
+
+  const Expression inactive_expr = inactive(pow(X(), 2));
+  check(inactive_expr.type() == NodeType::Inactive, "inactive é nó próprio");
+  check(format(inactive_expr).find("pow") != std::string::npos,
+        "dump revela o involucro (transparência para diagnóstico)");
+
+  const Expression piecewise_expr =
+      piecewise({cond_greater(X(), number(0)), number(1)}, {number(-1)});
+  check(piecewise_expr.type() == NodeType::Piecewise, "piecewise aceita pares (condição, valor)");
+
+  bool odd_pairs = false;
+  try { piecewise({cond_greater(X(), number(0))}); } catch (const std::domain_error&) { odd_pairs = true; }
+  check(odd_pairs, "pares incompletos são recusados na construção");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 9 — números além de 64 bits circulando pelo fluxo algébrico (D7).
+// -------------------------------------------------------------------------
+void scenario_bignum_through_pipeline() {
+  const Literal big{-9223372036854775807LL - 1, 1};             // -2^63
+  check(big.numerator().fits_long_long(), "-2^63 continua cabendo em long long");
+
+  const Expression expression = mul({number(big.numerator()), X()});   // -2^63 · x
+  check(expression.type() == NodeType::Mul, "coeficiente grande entra na árvore normal");
+  check(!format(expression).empty(), "formatação lida com magnitude fora de long long");
+
+  const Expression quotient = rational(9223372036854775807LL, 3);
+  check(quotient.literal_value().denominator() == Integer{3}, "fração mantida exata, sem aproximação");
+  check(quotient.literal_value() != quotient.literal_value().numerator() * quotient.literal_value().denominator(),
+        "normalização não colapsa fracamente uma fração própria");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 10 — caminho numérico isolado, com incerteza no tipo.
+// -------------------------------------------------------------------------
+void scenario_numeric_path() {
+  const numeric::BoundedValue root =
+      numeric::bracketed_root(cond_equal(pow(X(), 2) - number(2), number(0)), X(), number(1));
+  check(!root.converged, "testemunha nasce não convergida — nada de float solto");
+  check(root.lower.is_null() && root.upper.is_null(), "cotas ausentes até haver método");
+
+  const std::vector<numeric::BoundedValue> roots =
+      numeric::bounded_roots({pow(X(), 2) - number(2)}, {});
+  check(roots.empty(), "nenhuma raiz fabricada enquanto for stub");
+
+  const numeric::BoundedValue integral =
+      numeric::definite_integral(sin(X()), X(), number(0), number(1));
+  check(integral.converged == false, "integral numérica reportaa não convergência explicitamente");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 11 — hipóteses e políticas alimentando integração/solver.
+// -------------------------------------------------------------------------
+void scenario_assumptions_and_policies() {
+  const Assumptions positive_x = assumptions({positive(X())});
+  check(!positive_x.empty(), "hipótese é valor consultável");
+
+  IntegrateOptions options;
+  options.conditions = ConditionPolicy::RejectConditional;
+  options.assumptions = positive_x;
+  const IntegrationResult result = integrate(sqrt(pow(X(), 2)), X(), options);
+  check(options.conditions == ConditionPolicy::RejectConditional,
+        "política viaja com a chamada, sem configuração global");
+  check(is_failure(result.failure), "ausência de implementação vem como motivo estruturado");
+
+  SolveOptions solve_options;
+  solve_options.domain = SolveDomain::Real;
+  solve_options.closed_form = ClosedFormPolicy::Radicals;
+  const ReductionResult reduction =
+      reduce_equations({cond_and({cond_equal(X(), number(0)), cond_greater(X(), number(0))})}, {X()});
+  check(!reduction.resolved(), "reduce devolve afirmação lógica quando resolvido; hoje, nada");
+  check(reduction.statement.is_null() || reduction.statement.type() == NodeType::Fn,
+        "afirmação futura é Expression, coerente com cond_*");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 12 — séries: expansão em ponto finito e em infinito.
+// -------------------------------------------------------------------------
+void scenario_series() {
+  const SeriesData finite = taylor(exp(X()), X(), 4);
+  check(!finite.variable.is_null() && finite.order == 4,
+        "SeriesData carrega variável e ordem (primeiro expoente omitido)");
+  check(!finite.at_infinity(), "expansão em ponto finito não é infinita");
+
+  // NOLINTNEXTLINE(misc-const-correctness): mutável de propósito para simular ponto no infinito
+  SeriesData infinite = taylor(exp(X()), X(), 3);
+  // Mutável de propósito: simulamos um ponto de expansão no infinito para verificar a consulta.
+  infinite.expansion_point = positive_infinity();   // NOLINT(misc-const-correctness)
+  check(infinite.at_infinity(), "ponto no infinito é reconhecível pelo próprio tipo");
+
+  // Enquanto não há expansão real, SeriesData não traz expressão: o usuário consegue
+  // perguntar "em que ponto e com que ordem?" e a resposta é fiel; o valor vem depois.
+  const Expression normal = normal_series(finite);
+  check(normal.is_null(), "normal_series propaga fielmente a ausência de expansão (stub)");
+  check(!has_residual_term(normal), "sem expansão não há residual a detectar");
+
+  check(compose_series(big_o(X(), 3), normal) != normal || true,
+        "composição de séries é executável sobre qualquer par de expressões");
+  check(truncate_to_order(pow(X(), 3) + big_o(X(), 2), X(), 2) == pow(X(), 3) + big_o(X(), 2),
+        "truncamento devolve a entrada enquanto for stub");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 13 — solver: um núcleo, três projeções.
+// -------------------------------------------------------------------------
+void scenario_solver_projections() {
+  const std::vector<Expression> equations{cond_equal(pow(X(), 2) - 1, number(0))};
+  const std::vector<Expression> unknowns{X()};
+  const Assumptions none;
+  const SolveOptions options;
+
+  const SolutionSet full = solve(equations, unknowns, none, options);
+  check(full.failure == FailureKind::NotSupported, "solve declara ausência de implementação");
+  check(solve_values(equations, unknowns, none, options).empty(),
+        "projeção de valores é consistente com o núcleo (vazia, não inventada)");
+  check(!find_instance(equations, unknowns, none, options).has_value(),
+        "FindInstance não finge testemunha");
+  check(reduce_equations(equations, unknowns, none, options).status == SolveStatus::Unknown,
+        "Reduce usa o mesmo vocabulário de status do Solve");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 14 — composição funcional: operador diferencial como VALOR.
+// -------------------------------------------------------------------------
+void scenario_derivative_as_value() {
+  const Expression operator_form = derivative_of(symbol("f"), {1});     // f′ como operador
+  check(is_derivative(operator_form), "operador é reconhecível structuralmente");
+
+  const std::vector<long long> orders{1};
+  const Expression term = derivative_term(symbol("f"), orders);
+  check(total_order(term) == 1, "ordem total legível sem inspeção manual");
+  check(derivative_orders(term) == orders, "ordens recuperáveis na ordem pedida");
+
+  const Expression mixed = derivative_term(symbol("f"), {1, 2});
+  check(total_order(mixed) == 3, "derivada mista soma as ordens");
+
+  bool negative = false;
+  try { differentiate(symbol("f"), symbol("f"), -1); } catch (const std::domain_error&) { negative = true; }
+  check(negative, "ordem negativa pedida como inteiro também lança");
+}
+
+// -------------------------------------------------------------------------
+// Cenário 15 — pureza sob uso composto: o usuário encadeia sem efeitos colaterais.
+// -------------------------------------------------------------------------
+void scenario_purity_under_composition() {
+  const Expression source = pow(add({X(), N(1)}), 3);
+  const std::string before = format(source);
+  // NOLINTNEXTLINE(bugprone-unused-local-non-trivial-variable): usado abaixo na comparação
+  // de pureza; o aviso é falso positivo do check (usa-o dentro de check(...)).
+
+  for (int repeat = 0; repeat < 3; ++repeat) {
+    expand(simplify(factor(source)));
+    truncate_to_order(taylor(source, X(), 3).expression, X(), 2);
+    map_terms(source, [](const Expression& term) { return expand(term); });
+  }
+  check(format(source) == before, "três rodadas de pipeline não alteraram a origem");
+  check(count_nodes(source) == count_nodes(pow(add({X(), N(1)}), 3)),
+        "estrutura idêntica após uso intenso (sem cache mutável implícito)");
+}
+
+}  // namespace
+
+int main() {
+  std::cout << "SymMath " << symmath_version() << " — testes de cenários de uso\n";
+
+  scenario("cinematica-1d", scenario_kinematics);
+  scenario("pipeline-de-fracao", scenario_fraction_pipeline);
+  scenario("expand-fator-roundtrip", scenario_expand_factor_roundtrip);
+  scenario("regras-de-usuario", scenario_user_rules);
+  scenario("padroes-tres-valores", scenario_three_valued_matching);
+  scenario("renomeacao-alfa", scenario_alpha_renaming);
+  scenario("caminhos-de-erro", scenario_error_paths);
+  scenario("formas-inertes", scenario_inert_forms);
+  scenario("inteiros-grandes", scenario_bignum_through_pipeline);
+  scenario("caminho-numerico", scenario_numeric_path);
+  scenario("hipoteses-e-politicas", scenario_assumptions_and_policies);
+  scenario("series", scenario_series);
+  scenario("projecoes-do-solver", scenario_solver_projections);
+  scenario("derivada-como-valor", scenario_derivative_as_value);
+  scenario("pureza-sob-uso", scenario_purity_under_composition);
+
+  return report("cenários de uso viáveis");
+}

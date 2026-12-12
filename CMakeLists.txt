@@ -71,6 +71,12 @@ add_executable(symmath_api_test tests/api_shape_test.cpp)
 target_link_libraries(symmath_api_test PRIVATE symmath)
 add_test(NAME api_shape COMMAND symmath_api_test)
 
+ # Testes de cenários de uso: fluxos completos, não forma de contrato.
+add_executable(symmath_usage_test tests/usage_scenarios_test.cpp)
+target_link_libraries(symmath_usage_test PRIVATE symmath)
+add_dependencies(symmath_usage_test symmath_api_test)   # garante o harness compilável
+add_test(NAME usage_scenarios COMMAND symmath_usage_test)
+
 # Cheques de consistência doc/API: o apêndice D precisa estar regenerado e todo símbolo
 # público declarado precisa ser exercitado por algum teste.
 find_program(BASH_EXECUTABLE bash)

@@ -1362,6 +1362,9 @@ conferir.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
