@@ -128,7 +128,7 @@ NodeType Expression::type() const {
 
 Rational Expression::rational_value() const {
   if (node_ == nullptr || node_->type != NodeType::Rational) return Rational();
-  return node_->literal;
+  return node_->rational;
 }
 
 Identifier Expression::symbol_identity() const {
@@ -143,9 +143,9 @@ FnKind Expression::fn_kind() const {
   return node_->fn;
 }
 
-std::optional<Rational> Expression::try_literal() const {
+std::optional<Rational> Expression::try_rational() const {
   if (node_ == nullptr || node_->type != NodeType::Rational) return std::nullopt;
-  return node_->literal;
+  return node_->rational;
 }
 
 std::optional<Identifier> Expression::try_symbol_identity() const {
@@ -270,26 +270,26 @@ Expression complex_imaginary_part(const Expression& value) {
 
 Expression number(long long value) {
   auto node = new_node(NodeType::Rational);
-  node->literal = Rational(value);
+  node->rational = Rational(value);
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(long long numerator, long long denominator) {
   auto node = new_node(NodeType::Rational);
-  node->literal = Rational(numerator, denominator);
+  node->rational = Rational(numerator, denominator);
   return Expression(adopt(std::move(node)));
 }
 
 // Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
 Expression number(const Integer& value) {
   auto node = new_node(NodeType::Rational);
-  node->literal = Rational(value);
+  node->rational = Rational(value);
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(const Integer& numerator, const Integer& denominator) {
   auto node = new_node(NodeType::Rational);
-  node->literal = Rational(numerator, denominator);
+  node->rational = Rational(numerator, denominator);
   return Expression(adopt(std::move(node)));
 }
 
@@ -335,7 +335,7 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
   auto node = new_node(NodeType::Hold);
   // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
   auto mode = new_node(NodeType::Rational);
-  mode->literal = Rational(static_cast<long long>(kind));
+  mode->rational = Rational(static_cast<long long>(kind));
   node->args.push_back(adopt(std::move(mode)));
   for (const auto& argument : arguments) push_operand(node, argument, "hold");
   return Expression(adopt(std::move(node)));

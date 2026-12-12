@@ -10,7 +10,7 @@
 //     Em alvo embarcado entrada inválida é erro de PROGRAMAÇÃO, não condição recuperável.
 //
 // Recuperabilidade não se perde: quem precisa validar sem romper usa os acessores defensivos
-// (`try_literal()`, `try_symbol_identity()`, `try_fn_kind()`) antes de construir.
+// (`try_rational()`, `try_symbol_identity()`, `try_fn_kind()`) antes de construir.
 #pragma once
 
 #include <string_view>

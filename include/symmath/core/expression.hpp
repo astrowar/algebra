@@ -80,7 +80,7 @@ using NodePtr = std::shared_ptr<const Node>;
 
 struct Node {
   NodeType type = NodeType::Rational;
-  Rational literal;                  // quando type == Rational
+  Rational rational;                   // quando type == Rational
   Identifier symbol_id;             // quando type == Symbol / Constant
   FnKind fn = FnKind::None;         // quando type == Fn
   Identifier fn_identity;           // quando a funcao e definida pelo usuario (Fn com identidade)
@@ -107,7 +107,7 @@ class Expression {
   // Variantes defensivas: distinguem "nao eh desse tipo" de "eh o valor neutro".
   // Use-as sempre que um erro de logica teria consequencia matematica (revisao, item
   // Media-7): rational_value() devolvendo Rational() pode significar zero legitimo.
-  std::optional<Rational> try_literal() const;
+  std::optional<Rational> try_rational() const;
   std::optional<Identifier> try_symbol_identity() const;
   std::optional<FnKind> try_fn_kind() const;
 

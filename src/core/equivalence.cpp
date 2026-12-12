@@ -26,9 +26,9 @@ OrderResult compare_values(const Expression& left, const Expression& right) {
   if (left.is_null() || right.is_null()) return OrderResult::NotComparable;
   if (is_complex_number(left) || is_complex_number(right)) return OrderResult::NotComparable;
 
-  const bool left_literal = left.type() == NodeType::Rational;
-  const bool right_literal = right.type() == NodeType::Rational;
-  if (!left_literal || !right_literal) return OrderResult::NotComparable;
+  const bool left_is_rational = left.type() == NodeType::Rational;
+  const bool right_is_rational = right.type() == NodeType::Rational;
+  if (!left_is_rational || !right_is_rational) return OrderResult::NotComparable;
 
   const Rational lhs = left.rational_value();
   const Rational rhs = right.rational_value();

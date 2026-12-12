@@ -38,7 +38,7 @@ void test_symbol_identity() {
 // ---------------------------------------------------------------------------
 
 // Oráculo usa extensão de 128 bits do compilador: silenciamos só o -Wpedantic neste bloco,
-// como já faz src/core/literal.cpp.
+// como já faz src/core/rational_value.cpp.
 #if defined(__SIZEOF_INT128__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
@@ -869,9 +869,9 @@ void test_feedback_contract_details() {
   group("contratos-dos-feedbacks-anteriores");
 
   // Variantes defensivas distinguem "nao eh Rational" de "eh zero".
-  check(X().try_literal() == std::nullopt, "try_literal em simbolo nao-literal");
-  check(number(0).try_literal().has_value() && number(0).try_literal()->is_zero(),
-        "try_literal distingue zero legitimo");
+  check(X().try_rational() == std::nullopt, "try_rational em simbolo nao-literal");
+  check(number(0).try_rational().has_value() && number(0).try_rational()->is_zero(),
+        "try_rational distingue zero legitimo");
   check(X().rational_value().is_zero(), "accessor neutro continua devolvendo zero");
   check(X().try_symbol_identity().has_value() && symbol_of(X()) == *X().try_symbol_identity(),
         "try_symbol_identity para simbolo");

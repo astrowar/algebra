@@ -18,7 +18,7 @@ Todo o contrato público já existe; nenhum algoritmo algébrico foi escrito.
 | Antes (string) | Agora (tipo) |
 | --- | --- |
 | nome do símbolo em texto | `Identifier` — token atômico de identidade |
-| literal numérico `"1/2"` | `Literal` — par de inteiros normalizado (`numerator()`, `denominator()`) |
+| número em texto (`"1/2"`, `"0.5"`) | torre tipada: `Integer` ⊂ `Rational` (par de inteiros arbitrários) ⊂ complexo (`complex_number(re, im)`) ⊂ aproximado opt-in (`Numeric`) |
 | nome de função em texto | `FnKind` — enumerador (`Sin`, `Cos`, `Gamma`, …) |
 | `stop_reason_name(...) == "no-rules"` | `StopReason` — enumerador |
 | `operation_is_stub("expand")` | `operation_is_stub(Operation::Expand)` — enumerador |
@@ -179,7 +179,7 @@ do lado do usuário.
 
 ```
 include/symmath/
-├── core/       expression identifier literal symbol attributes constants assumptions
+├── core/       expression rational integer numeric identifier symbol attributes constants
 │               format index complexity equivalence head failure identifier_generator node_invariants
 ├── algebra/    expand  factor  simplify  rational  polynomial
 │               trigonometric  complex  structural
@@ -194,6 +194,15 @@ docs/API.md                        — referencia completa (§1–§10 + apêndi
 
 tools/regen_api_inventory.sh       — regere o apêndice D (há --check)
 tools/api_coverage.sh               — garante que todo símbolo declarado é testado
+```
+cmake --build build --target check     # suíte paralela (~1 s)
+```
+
+O padrão é **exception-free**: entrada inválida vira trap (`abort` ou gancho `SYMMATH_TRAP`). Exceções
+existem apenas com `-DSYMMATH_ALLOW_EXCEPTIONS=ON`, para diagnóstico em host. Outras opções:
+`SYMMATH_EMBEDDED_FLAGS` (gc-sections, ~40% menos binário), `SYMMATH_STRICT_CHECKS` (clang-tidy no
+ctest) e `SYMMATH_SANITIZED_WSL` (ASan/UBSan/LSan dentro do WSL).
+
 ctest                                — roda testes + os dois cheques acima
 ```
 

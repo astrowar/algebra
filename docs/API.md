@@ -60,7 +60,8 @@ Precedência registrada (D20): quando `failure != None`, só ele é significativ
 por que o *motor* parou, e motor inexistente não "parou por falta de regras".
 
 Recuperabilidade sem quebrar invariantes: quem precisa validar antes de construir usa os acessores
-defensivos (`try_literal()`, `try_symbol_identity()`, `try_fn_kind()`).
+defensivos — `try_rational()`, `try_symbol_identity()`, `try_fn_kind()` — que devolvem `std::optional`
+em vez de valor ambíguo. Inspeção direta é feita por `type()`.
 
 ---
 
@@ -192,7 +193,7 @@ Dois binários, papéis distintos — não são redundantes:
 | Binário | Pergunta que responde | Verificações |
 | --- | --- | --- |
 | `symmath_api_test` | a API tem a **forma** certa e é funcionalmente pura? | 479 |
-| `symmath_usage_test` | alguém consegue **usar** a API num fluxo real? | 97 |
+| `symmath_usage_test` | alguém consegue **usar** a API num fluxo real? (20 cenários) | 125 |
 
 O harness é compartilhado (`tests/harness.hpp`): contagem, `check`/`check_dump`, grupo corrente e
 `run()`/`scenario()` isolando exceção por grupo. A macro `EXPECT_REJECT` é agnóstica ao modo de
@@ -270,7 +271,7 @@ Cada algoritmo entra com property test: `expand(factor(p)) ≡ p`, `diff(integra
 | `include/symmath/core|algebra|engine|calculus|solver` | headers públicos (assinaturas no Apêndice E) |
 | `src/**` | implementações stub |
 | `tests/api_shape_test.cpp` | contratos de forma e pureza (479 verificações) |
-| `tests/usage_scenarios_test.cpp` | cenários de uso (97 verificações) |
+| `tests/usage_scenarios_test.cpp` | cenários de uso — 20 fluxos completos (125 verificações) |
 | `tests/harness.hpp` | harness compartilhado, agnóstico ao modo de exceção |
 | `examples/physics_throw.cpp` | formulação de problema físico + conferência externa |
 | `tools/*.sh` | verificações: inventário, assinaturas, cobertura, análise estática, sanitização, tamanho |
@@ -285,6 +286,9 @@ páginas da Wolfram em Apêndice A.
 ---
 
 <!-- MARCADORES DE APÊNDICES GERADOS: mantidos pelas ferramentas -->
+
+---
+
 
 ---
 
