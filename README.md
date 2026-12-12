@@ -179,17 +179,20 @@ do lado do usuário.
 
 ```
 include/symmath/
-├── core/       expression.hpp  identifier.hpp  literal.hpp  symbol.hpp  attributes.hpp
-│               constants.hpp   assumptions.hpp format.hpp  index.hpp
+├── core/       expression identifier literal symbol attributes constants assumptions
+│               format index complexity equivalence head failure identifier_generator node_invariants
 ├── algebra/    expand  factor  simplify  rational  polynomial
 │               trigonometric  complex  structural
-├── engine/     composition.hpp  definitions.hpp  limits.hpp  patterns.hpp  rules.hpp
-│               status.hpp  traversal.hpp
+├── calculus/   differentiate integrate limit series
+├── solver/     solve numeric
+├── engine/     composition definitions limits patterns rules status traversal
 └── symmath.hpp         (umbrela)
-src/{core,algebra,engine}/*.cpp    — corpos no-op com TODO apontando o modulo dono
-tests/api_shape_test.cpp           — 272 verificacoes: forma, tipos, pureza, composicao,
-padroes, definicoes, avaliacao, operacoes funcions, Apply, Map, Part e simplificacao
-docs/API.md                        — documentacao extensa da API (para revisao)
+src/{core,algebra,engine,calculus,solver}/*.cpp   — corpos no-op com TODO do modulo dono
+tests/api_shape_test.cpp           — 375 verificacoes: forma, tipos, pureza, contratos,
+padroes, definicoes, calculo e solver
+docs/API.md                        — referencia completa (§1–§10 + apêndices A–D)
+
+tools/regen_api_inventory.sh       — regera o apêndice D a partir dos headers
 ```
 
 ## Build

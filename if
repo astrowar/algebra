@@ -1,0 +1,366 @@
+cur=2744 gen=4302 [ ## Apêndice D — Inventário completo de símbolos públicos
+
+Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
+
+`algebra/complex.hpp`
+
+```
+complex_expand
+```
+
+`algebra/expand.hpp`
+
+```
+expand expand_all
+```
+
+`algebra/factor.hpp`
+
+```
+factor factor_complete factor_list factor_terms factor_terms_list
+```
+
+`algebra/polynomial.hpp`
+
+```
+coefficient coefficient_list coefficient_rules collect degree exponent monomial_list 
+polynomial_gcd polynomial_quotient polynomial_remainder terms_list
+```
+
+`algebra/rational.hpp`
+
+```
+apart cancel cancel_with_domain domain_restrictions together
+```
+
+`algebra/simplify.hpp`
+
+```
+best_candidate candidate_forms default_transformations full_simplify refine simplify 
+transformation_scope_name
+```
+
+`algebra/structural.hpp`
+
+```
+denominator evaluate_numeric first last length numerator part part_path substitute
+```
+
+`algebra/trigonometric.hpp`
+
+```
+exp_to_trig function_expand power_expand trig_expand trig_factor trig_reduce trig_to_exp
+```
+
+`calculus/differentiate.hpp`
+
+```
+derivative_of derivative_orders differentiate is_derivative_operator operator_form 
+total_order
+```
+
+`calculus/integrate.hpp`
+
+```
+antiderivative_domain_name constant_policy_name integrate integrate_definite 
+integrate_iterated integration_status_name nintegrate
+```
+
+`calculus/limit.hpp`
+
+```
+direction_kind_name limit limit_multivariate limit_nested limit_point limit_status_name
+```
+
+`calculus/series.hpp`
+
+```
+big_o series truncate_to_order
+```
+
+`core/assumptions.hpp`
+
+```
+assumptions condition_policy_name conjunction equal greater integer less nonzero positive 
+predicate_kind_name real
+```
+
+`core/attributes.hpp`
+
+```
+attribute_name attributes
+```
+
+`core/complexity.hpp`
+
+```
+evaluate_cost leaf_count_cost node_count_cost with_penalty
+```
+
+`core/constants.hpp`
+
+```
+euler imaginary_unit is_constant_named pi
+```
+
+`core/equivalence.hpp`
+
+```
+equivalent
+```
+
+`core/expression.hpp`
+
+```
+abs add apply_function apply_to_args complex_infinity cond_and cond_equal cond_greater 
+cond_less cond_not cond_not_equal cond_or constant cos count_nodes custom_function 
+custom_function_name derivative_term exp expr_equal expression_head extended_kind_name 
+extended_kind_of fn_kind_name fn_kind_of gamma hold hold_kind_name hold_kind_of inactive 
+indeterminate is_conditional is_custom_function is_derivative is_extended is_held 
+is_inactive is_list is_piecewise is_root_object lambda list log make_add make_fn make_mul 
+make_pow mul negative_infinity node_type_name number piecewise positive_infinity pow 
+rational rebuild root_of sin sqrt symbol tan
+```
+
+`core/failure.hpp`
+
+```
+failure_kind_name is_failure
+```
+
+`core/format.hpp`
+
+```
+format join
+```
+
+`core/head.hpp`
+
+```
+head head_kind_name
+``` = ## Apêndice D — Inventário completo de símbolos públicos
+
+Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
+
+`algebra/complex.hpp`
+
+```
+complex_expand
+```
+
+`algebra/expand.hpp`
+
+```
+expand expand_all
+```
+
+`algebra/factor.hpp`
+
+```
+factor factor_complete factor_list factor_terms factor_terms_list
+```
+
+`algebra/polynomial.hpp`
+
+```
+coefficient coefficient_list coefficient_rules collect degree exponent monomial_list 
+polynomial_gcd polynomial_quotient polynomial_remainder terms_list
+```
+
+`algebra/rational.hpp`
+
+```
+apart cancel cancel_with_domain domain_restrictions together
+```
+
+`algebra/simplify.hpp`
+
+```
+best_candidate candidate_forms default_transformations full_simplify refine simplify 
+transformation_scope_name
+```
+
+`algebra/structural.hpp`
+
+```
+denominator evaluate_numeric first last length numerator part part_path substitute
+```
+
+`algebra/trigonometric.hpp`
+
+```
+exp_to_trig function_expand power_expand trig_expand trig_factor trig_reduce trig_to_exp
+```
+
+`calculus/differentiate.hpp`
+
+```
+derivative_of derivative_orders differentiate is_derivative_operator operator_form 
+total_order
+```
+
+`calculus/integrate.hpp`
+
+```
+antiderivative_domain_name constant_policy_name integrate integrate_definite 
+integrate_iterated integration_status_name nintegrate
+```
+
+`calculus/limit.hpp`
+
+```
+direction_kind_name limit limit_multivariate limit_nested limit_point limit_status_name
+```
+
+`calculus/series.hpp`
+
+```
+big_o series truncate_to_order
+```
+
+`core/assumptions.hpp`
+
+```
+assumptions condition_policy_name conjunction equal greater integer less nonzero positive 
+predicate_kind_name real
+```
+
+`core/attributes.hpp`
+
+```
+attribute_name attributes
+```
+
+`core/complexity.hpp`
+
+```
+evaluate_cost leaf_count_cost node_count_cost with_penalty
+```
+
+`core/constants.hpp`
+
+```
+euler imaginary_unit is_constant_named pi
+```
+
+`core/equivalence.hpp`
+
+```
+equivalent
+```
+
+`core/expression.hpp`
+
+```
+abs add apply_function apply_to_args complex_infinity cond_and cond_equal cond_greater 
+cond_less cond_not cond_not_equal cond_or constant cos count_nodes custom_function 
+custom_function_name derivative_term exp expr_equal expression_head extended_kind_name 
+extended_kind_of fn_kind_name fn_kind_of gamma hold hold_kind_name hold_kind_of inactive 
+indeterminate is_conditional is_custom_function is_derivative is_extended is_held 
+is_inactive is_list is_piecewise is_root_object lambda list log make_add make_fn make_mul 
+make_pow mul negative_infinity node_type_name number piecewise positive_infinity pow 
+rational rebuild root_of sin sqrt symbol tan
+```
+
+`core/failure.hpp`
+
+```
+failure_kind_name is_failure
+```
+
+`core/format.hpp`
+
+```
+format join
+```
+
+`core/head.hpp`
+
+```
+head head_kind_name
+```
+
+`core/index.hpp`
+
+```
+all from_end index_equal index_kind_name position span
+```
+
+`core/literal.hpp`
+
+```
+igcd
+```
+
+`core/node_invariants.hpp`
+
+```
+invariant_violation node_invariants_hold
+```
+
+`core/symbol.hpp`
+
+```
+is_constant is_literal is_operator is_symbol symbol_of
+```
+
+`engine/composition.hpp`
+
+```
+apply_term compose compose_functions fixed_point fold_left map_at_levels map_terms 
+map_thread nest nest_list nest_while select_subexpressions
+```
+
+`engine/definitions.hpp`
+
+```
+definition_table evaluation_strategy_name rewrite rule_delayed rule_immediate
+```
+
+`engine/limits.hpp`
+
+```
+default_limits limit_exceeded_name
+```
+
+`engine/patterns.hpp`
+
+```
+alternative any apply_at_levels conditional format match match_q match_with_bindings 
+of_type optional pattern_equal pattern_equality pattern_equality_name pattern_kind_name 
+replace_all replace_at_levels replace_part satisfying sequence_any variable
+```
+
+`engine/rules.hpp`
+
+```
+algebraic_rules complex_rules polynomial_rules rational_rules special_function_rules 
+stop_reason_name transform transformation_rules trigonometric_rules union_of
+```
+
+`engine/status.hpp`
+
+```
+declared_operations is_debug_stub_build operation_is_stub operation_name symmath_version
+```
+
+`engine/traversal.hpp`
+
+```
+at_depth every_level first_level including_root level_spec_equal
+```
+
+`solver/numeric.hpp`
+
+```
+nroot_near nroots
+```
+
+`solver/solve.hpp`
+
+```
+closed_form_policy_name find_instance reduce_equations solve solve_domain_name 
+solve_status_name solve_values
+```
+
+_Total de funções livres listadas: 239._ ]
