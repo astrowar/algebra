@@ -822,15 +822,30 @@ void test_calculus_surface() {
   const IntegralResult definite = integrate_definite(source, X(), number(0), number(1));
   check(definite.expression.is_null(), "integral definida sem resultado (stub)");
 
-  // Opcoes da referencia: condicoes, valor principal e analiticidade sao campos tipados.
+  // Opcoes da referencia (verificadas na pagina real): tri-estado e constante tipadas.
   IntegralOptions options;
-  check(options.generate_conditions, "GenerateConditions ligado por padrao");
-  check(!options.principal_value && !options.analytic,
-        "PrincipalValue e Analytic desligados por padrao");
+  check(options.conditions == ConditionPolicy::Automatic,
+        "GenerateConditions eh Automatic por padrao, nao booleano");
+  check(!options.principal_value, "PrincipalValue desligado por padrao");
+  check(options.constants == ConstantPolicy::NamedConstant,
+        "GeneratedParameters -> C por padrao");
   options.principal_value = true;
-  options.limits.iterations = 5;
-  check(integrate(source, X(), options).status == IntegrationOutcomeStatus::Unresolved,
+  options.conditions = ConditionPolicy::Never;
+  options.constants = ConstantPolicy::None;
+  const IntegralResult with_options = integrate(source, X(), options);
+  check(with_options.status == IntegrationOutcomeStatus::Unresolved,
         "opcoes não simulam sucesso");
+  check(std::string(condition_policy_name(ConditionPolicy::Always)) == "always" &&
+            std::string(constant_policy_name(ConstantPolicy::IndexedConstants)) == "indexed",
+        "politicas tem nomes diagnosticos");
+
+  // Hazard documentado: sem geracao de condicoes a convergencia pode se perder.
+  check(IntegralResult{}.status == IntegrationOutcomeStatus::Unresolved &&
+            !IntegralResult{}.unverified(),
+        "resultado neutro nao se declara verificado nem nao-verificado");
+  IntegralResult assumed{};
+  assumed.status = IntegrationOutcomeStatus::ConditionalUnchecked;
+  check(assumed.unverified(), "ConditionalUnchecked e distinguivel de Converged");
 
   // Regioes: limites aninhados tem tipo proprio.
   const IntegrationBound inner{X(), number(0), number(1)};

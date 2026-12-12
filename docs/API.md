@@ -776,17 +776,25 @@ Expression truncate_to_order(const Expression&, const Expression& variable, long
 Expression big_o(const Expression& term, long long order);   // R: construção do nó Fn(BigO)
 ```
 
-Cinco decisões de modelagem que valem destaque:
+Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo real da página
+(obtido por `curl`, não inferido):
 
-1. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
+1. **`GenerateConditions` é tri-estado.** A documentação declara default `Automatic`; `bool` não
+   expressa "ainda não decidir", daí `ConditionPolicy { Automatic, Always, Never }`. E a opção que
+   eu havia inferido como `Analytic` **não existe** em `Integrate` — removida; no lugar entrou
+   `ConstantPolicy`, mapeando `GeneratedParameters -> C | C[i] | None`.
+2. **Convergência pode ser assumida, não verificada.** A própria página avisa que "the condition
+   that the integral is divergent was lost"; `ConditionalUnchecked` + `unverified()` tornam essa
+   diferença explícita em vez de implícita no resultado.
+3. **Divergência tem estado próprio.** `IntegrationOutcomeStatus::Divergent` substitui a ausência
+   silenciosa: integral que diverge não chega como `Expression()`.
+4. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
    `(expr, x, 0, direction)` solto esconderia isso na assinatura.
-2. **Constante livre não é número.** `has_free_constant` no `IntegralResult` evita tratar `+C`
-   como um `Literal`.
-3. **Residual `O(x)ⁿ` na AST.** `FnKind::BigO` mantém o truncamento verificável por igualdade
+5. **Constante livre não é número.** `has_free_constant` evita tratar `+C` como `Literal`, e
+   `ConstantPolicy` decide quando ela aparece.
+6. **Residual `O(x)ⁿ` na AST.** `FnKind::BigO` mantém o truncamento verificável por igualdade
    estrutural, em vez de convenção textual.
-4. **Divergência tem estado próprio.** `IntegrationOutcomeStatus::Divergent` substitui a ausência
-   silenciosa: integral que diverge não deve chegar como `Expression()`.
-5. **Operador ≠ derivada.** `Derivative[n][f]` é nó `NodeType::Derivative` (função + lista de
+7. **Operador ≠ derivada.** `Derivative[n][f]` é nó `NodeType::Derivative` (função + lista de
    ordens), guardável e comparável; `Derivative[0][f] == f` vale por construção, não por cálculo.
 
 Estas operações dependem dos passos 1–4 do §10 (forma canônica, `expand`, `factor`, racionais)
