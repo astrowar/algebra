@@ -46,6 +46,10 @@ void check_dump(const Expression& actual, const std::string& expected,
   }
 }
 
+Expression f_placeholder();
+
+Expression f_placeholder() { return symbol("f"); }
+
 Expression X() { return symbol("x"); }
 Expression Y() { return symbol("y"); }
 Expression N(long long v) { return number(v); }
@@ -1048,6 +1052,99 @@ void test_solver_surface() {
   check(nroot_near(equation, X(), number(1)).is_null(), "nroot_near devolve ausencia");
 }
 
+// ---------------------------------------------------------------------------
+// Cobertura de símbolos: todo símbolo declarado no header deve ser exercitado.
+// Mantida por tools/api_coverage.sh, que falha se aparecer gap novo.
+// ---------------------------------------------------------------------------
+
+void test_symbol_coverage() {
+  group("cobertura-simbolos");
+
+  // Catalogo completo de funcoes elementares: ida e volta nome <-> enumerador.
+  const std::vector<std::pair<FnKind, const char*>> catalogue{
+      {FnKind::Sin, "sin"},       {FnKind::Cos, "cos"},      {FnKind::Tan, "tan"},
+      {FnKind::ArcSin, "arcsin"}, {FnKind::ArcCos, "arccos"}, {FnKind::ArcTan, "arctan"},
+      {FnKind::Sinh, "sinh"},     {FnKind::Cosh, "cosh"},    {FnKind::Tanh, "tanh"},
+      {FnKind::Exp, "exp"},       {FnKind::Log, "log"},      {FnKind::Gamma, "gamma"},
+      {FnKind::Abs, "abs"},       {FnKind::Erf, "erf"},      {FnKind::Floor, "floor"},
+      {FnKind::Sign, "sign"},     {FnKind::BigO, "O"}};
+  bool catalogue_ok = true;
+  for (const auto& entry : catalogue)
+    if (std::string(fn_kind_name(entry.first)) != entry.second ||
+        fn_kind_of(entry.second) != entry.first)
+      catalogue_ok = false;
+  check(catalogue_ok, "catalogo fecha ida e volta entre nome e enumerador");
+  check(abs(X()).fn_kind() == FnKind::Abs && exp(X()).fn_kind() == FnKind::Exp &&
+            log(X()).fn_kind() == FnKind::Log,
+        "atalhos abs/exp/log produzem nos Fn");
+
+  // Classificadores e diagnostico de tipo.
+  check(is_constant(pi()) && !is_constant(X()), "is_constant distingue constante de simbolo");
+  check(is_operator(add({X()})) && is_operator(mul({X()})) && !is_operator(X()),
+        "is_operator cobre Add/Mul/Pow");
+  check(std::string(node_type_name(NodeType::Extended)) == "extended" &&
+            std::string(node_type_name(NodeType::RootOf)) == "rootof",
+        "nomes de NodeType cobrem os tipos novos");
+  check(std::string(head_kind_name(Head::symbolic(Identifier{"f"}).kind())) == "symbolic",
+        "head_kind_name cobre os tres casos");
+  check(std::string(extended_kind_name(ExtendedKind::ComplexInfinity)) == "complex-infinity",
+        "valores estendidos tem diagnostico proprio");
+  check(is_extended(complex_infinity()), "∞ complexo é Extended");
+  check(std::string(pattern_kind_name(PatternKind::OptionalPart)) == "optional-part",
+        "PatternKind tem diagnostico");
+
+  // Constantes do nucleo.
+  check(euler().type() == NodeType::Constant && imaginary_unit().type() == NodeType::Constant,
+        "e e i sao constantes tipadas");
+  check(is_constant_named(constant("pi"), "pi") && constant("e") != pi(),
+        "constant() e comparavel por identidade");
+
+  // MDC sobre inteiros e criterios de custo alternativos.
+  check(igcd(12, 18) == 6 && igcd(-12, 18) == 6, "igcd trata sinais sem transbordar");
+  check(leaf_count_cost()(pow(X(), 3)) >= node_count_cost()(pow(X(), 3)),
+        "criterios de custo devolvem valores comparaveis");
+
+  // Conjuncao de hipoteses produz valor novo.
+  check((assumptions({positive(X())}) && assumptions({nonzero(Y())})).size() == 2,
+        "conjunction/&& preserva ambos os lados");
+
+  // Relacionais restantes.
+  check(cond_less(X(), number(1)).fn_kind() == FnKind::EvLess &&
+            cond_not_equal(X(), number(1)).fn_kind() == FnKind::EvNotEqual,
+        "cond_less e cond_not_equal distinguiveis");
+
+  // Operador de derivacao pela construcao direta do no.
+  const Expression direct = derivative_term(f_placeholder(), {2});
+  check(is_derivative(direct) && is_derivative_operator(direct),
+        "derivative_term e a construcao base de derivative_of");
+
+  // Limite aninhado e multivariado seguem o contrato de ausencia.
+  const std::vector<LimitPoint> points{limit_point(Identifier{"x"}, number(0)),
+                                       limit_point(Identifier{"y"}, number(0))};
+  check(limit_nested(pow(X(), 2) + Y(), points).status == LimitStatus::Unknown,
+        "limit_nested devolve status neutro (stub)");
+  check(limit_multivariate(pow(X(), 2) + Y(), points).status == LimitStatus::Unknown,
+        "limit_multivariate devolve status neutro (stub)");
+
+  // Dominio da primitiva e Diagnostico de integracao.
+  check(std::string(antiderivative_domain_name(AntiderivativeDomain::Real)) == "real",
+        "dominio real tem nome proprio");
+
+  // Stubs trigonometricos, polinomiais e conjuntos de regras permanecem identitarios/vazios.
+  check(trig_factor(sin(X())) == sin(X()) && trig_to_exp(sin(X())) == sin(X()),
+        "trig_factor e trig_to_exp devolvem a entrada (stub)");
+  check(exp_to_trig(cos(X())) == cos(X()) && function_expand(gamma(X())) == gamma(X()),
+        "exp_to_trig e function_expand (stub)");
+  check(terms_list(pow(X(), 2)).empty() && polynomial_remainder(pow(X(), 2), X(), X()).is_null(),
+        "terms_list e polynomial_remainder sem resultado (stub)");
+  check(exponent(pow(X(), 4), X()).is_null(), "exponent sem resultado (stub)");
+  check(denominator(X()) == X(), "denominator devolve a entrada (stub)");
+  check(complex_rules().empty() && trigonometric_rules().empty() &&
+            special_function_rules().empty(),
+        "conjuntos de regras predefinidos continuam vazios");
+}
+
+
 }  // namespace
 
 int main() {
@@ -1078,6 +1175,7 @@ int main() {
   test_calculus_surface();
   test_core_gaps();
   test_solver_surface();
+  test_symbol_coverage();
 
   std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
   std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"

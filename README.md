@@ -188,11 +188,13 @@ include/symmath/
 ├── engine/     composition definitions limits patterns rules status traversal
 └── symmath.hpp         (umbrela)
 src/{core,algebra,engine,calculus,solver}/*.cpp   — corpos no-op com TODO do modulo dono
-tests/api_shape_test.cpp           — 375 verificacoes: forma, tipos, pureza, contratos,
+tests/api_shape_test.cpp           — 400 verificacoes: forma, tipos, pureza, contratos,
 padroes, definicoes, calculo e solver
 docs/API.md                        — referencia completa (§1–§10 + apêndices A–D)
 
-tools/regen_api_inventory.sh       — regera o apêndice D a partir dos headers
+tools/regen_api_inventory.sh       — regere o apêndice D (há --check)
+tools/api_coverage.sh               — garante que todo símbolo declarado é testado
+ctest                                — roda testes + os dois cheques acima
 ```
 
 ## Build

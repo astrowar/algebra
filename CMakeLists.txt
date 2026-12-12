@@ -63,3 +63,15 @@ enable_testing()
 add_executable(symmath_api_test tests/api_shape_test.cpp)
 target_link_libraries(symmath_api_test PRIVATE symmath)
 add_test(NAME api_shape COMMAND symmath_api_test)
+
+# Cheques de consistência doc/API: o apêndice D precisa estar regenerado e todo símbolo
+# público declarado precisa ser exercitado por algum teste.
+find_program(BASH_EXECUTABLE bash)
+if(BASH_EXECUTABLE)
+  add_test(NAME api_docs_inventory
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
+  add_test(NAME api_symbol_coverage
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/api_coverage.sh)
+  set_tests_properties(api_docs_inventory api_symbol_coverage
+                       PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+endif()

@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 375 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 400 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -930,7 +930,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (375 verificações)
+## 8. O que os testes garantem (400 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -954,6 +954,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 | `calculus-superficie` | assinaturas de derivação/integração/limite/serie, operadores `Derivative`, residual `O` tipado |
 | `lacunas-do-nucleo` | valores estendidos, funções indefinidas, forma inerte, `piecewise`, cobertura de `FnKind` |
 | `solver-superficie` | relacionais em `Expression`, `RootOf`, `SolutionSet` e suas projeções |
+| `cobertura-simbolos` | catálogo de funções fecha ida-e-volta; classificadores, constantes, stubs remanescentes |
 
 Validação é estrutural e contratual. A bateria matemática (~100 casos de equivalência,
 domínio e preservação de restrições) entra junto do Algebra Engine.
@@ -1091,7 +1092,7 @@ include/symmath/engine/  patterns definitions rules composition traversal limits
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     375 verificações
+tests/api_shape_test.cpp     400 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
