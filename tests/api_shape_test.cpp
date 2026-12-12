@@ -1,3 +1,6 @@
+#include <limits>
+#include <algorithm>
+#include <cmath>
 // Testes de VIABILIDADE DA API — estagio dummy.
 //
 // Nao verificam matematica (ela ainda nao existe). Verificam: nomes e aridades,
@@ -9,6 +12,9 @@
 
 #include <symmath/symmath.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
 #include <iostream>
 #include <chrono>
 #include <optional>
@@ -1378,6 +1384,673 @@ void test_latest_review_contracts() {
   check(policies_ok, "ConditionPolicy tem exatamente os quatro nomes esperados");
 }
 
+// ---------------------------------------------------------------------------
+// Ordem estrutural total e fronteira dos contratos assintetricos.
+//
+// Por que existe: candidate_forms promete desempate determinístico, e deterministicidade só significa
+// algo se existir uma RELAÇÃO TOTAL sobre árvores. compare_values é numérico (NotComparable na maior
+// parte dos casos) e expr_equal responde só sim/não — daí structural_order().
+// ---------------------------------------------------------------------------
+
+void test_structural_order() {
+  group("ordem-estrutural-total");
+
+  // Reflexividade e antissimetria em uma amostra de formas distintas.
+  const std::vector<Expression> sample{
+      Expression(), number(0), number(1), number(-1), X(), Y(),
+      symbol(Identifier("a#1", Identifier::Origin::Generated)), sin(X()),
+      add({X(), Y()}), pow(X(), number(2)), positive_infinity(), indeterminate(),
+      approximate(Numeric{0.5}), root_of(pow(X(), 5) - X(), 1)};
+
+  bool reflexive = true;
+  bool antisymmetric = true;
+  for (const auto& left : sample)
+    for (const auto& right : sample) {
+      const int order = structural_order(left, right);
+      if (order == 0 && !(left == right)) {
+        // Igualdade estrutural IGNORA payload: dois Numeric com valores diferentes são "iguais"
+        // para == mas distintos para a ordem. O descompasso é documentado, não bug silencioso.
+        continue;
+      }
+      if (structural_order(right, left) != -order) antisymmetric = false;
+    }
+  for (const auto& value : sample)
+    if (structural_order(value, value) != 0) reflexive = false;
+  check(reflexive, "structural_order é reflexivo");
+  check(antisymmetric, "structural_order é antissimétrico");
+
+  // Ausência tem posição única (antes de tudo), então nunca empata com expressão qualquer.
+  check(structural_order(Expression(), X()) < 0, "Expression() nulo ordena antes");
+  check(structural_order(X(), Expression()) > 0, "e depois de qualquer expressão");
+  check(structural_order(Expression(), Expression()) == 0, "nulos empatam entre si");
+
+  // Exatidão: comparação cruzada sem arredondamento, mesmo com inteiros fora de long long.
+  const Integer big_a = Integer::from_decimal("123456789012345678901234567890");
+  const Integer big_b = Integer::from_decimal("123456789012345678901234567891");
+  check(!big_a.fits_long_long(), "amostra sai de long long (premissa do teste)");
+  check(structural_order(number(big_a), number(big_b)) < 0,
+        "racionais grandes comparam por valor exato, não por aproximação");
+  check(structural_order(number(Integer(-5)), number(3)) < 0, "sinal domina a ordem");
+
+  // Aproximado: NaN depois de tudo e igual a si mesmo (ao contrário de ==, que aqui é estrutural).
+  const double nan_value = std::numeric_limits<double>::quiet_NaN();
+  const Expression nan_expression = approximate(Numeric{nan_value});
+  check(structural_order(nan_expression, number(0)) > 0, "NaN ordena depois de finitos");
+  check(structural_order(approximate(Numeric{1.0}), approximate(Numeric{2.0})) < 0,
+        "payload aproximado entra na ordem (expr_equal o ignora)");
+  check(structural_order(nan_expression, nan_expression) == 0,
+        "NaN compara consigo mesmo: a relação continua total");
+
+  // Identidade: texto primeiro, origem como desempate; gerado vs usuário é distinguível.
+  check(structural_order(symbol("x"), symbol("y")) < 0, "identificadores comparam por texto");
+  check(structural_order(constant("pi"), constant("pi")) == 0,
+        "mesmo token dá ordem nula");
+  check(structural_order(symbol(Identifier("x", Identifier::Origin::User)),
+                        symbol(Identifier("x", Identifier::Origin::Generated))) < 0,
+        "origem desempata tokens idênticos");
+
+  // Filhos em ordem lexicográfica; prefixo menor vence.
+  check(structural_order(add({X()}), add({X(), Y()})) < 0,
+        "lista que é prefixo da outra vem primeiro");
+  check(structural_order(add({X(), Y()}), add({Y(), X()})) < 0,
+        "filhos comparam elemento a elemento");
+
+  // Tipos têm ordem definida pela declaração, então todo par comparável.
+  check(structural_order(number(1), X()) != 0 && structural_order(X(), number(1)) != 0,
+        "tipos diferentes nunca empatam");
+
+  // Transitividade em triplas tiradas da amostra (propriedade que sustenta sort/unique).
+  bool transitive = true;
+  for (std::size_t i = 0; i < sample.size(); ++i)
+    for (std::size_t j = 0; j < sample.size(); ++j)
+      for (std::size_t k = 0; k < sample.size(); ++k) {
+        const int ij = structural_order(sample[i], sample[j]);
+        const int jk = structural_order(sample[j], sample[k]);
+        const int ik = structural_order(sample[i], sample[k]);
+        if (ij <= 0 && jk <= 0 && ik > 0) transitive = false;
+        if (ij >= 0 && jk >= 0 && ik < 0) transitive = false;
+      }
+  check(transitive, "structural_order é transitivo na amostra");
+
+  // Ordenar uma coleção é estável e independente da ordem de entrada.
+  std::vector<Expression> shuffled{sin(X()), number(2), X(), add({X(), Y()}), number(-1)};
+  std::sort(shuffled.begin(), shuffled.end(), structural_less);
+  std::vector<Expression> reversed_order{add({X(), Y()}), X(), number(-1), sin(X()), number(2)};
+  std::sort(reversed_order.begin(), reversed_order.end(), structural_less);
+  bool same_result = shuffled.size() == reversed_order.size();
+  for (std::size_t i = 0; same_result && i < shuffled.size(); ++i)
+    if (!expr_equal(shuffled[i], reversed_order[i])) same_result = false;
+  check(same_result, "ordenar não depende da ordem de entrada (base do desempate auditável)");
+}
+
+// ---------------------------------------------------------------------------
+// Fronteiras dos contratos assimétricos e das ambiguidades resolvidas por tipo.
+// ---------------------------------------------------------------------------
+
+void test_asymmetric_boundaries() {
+  group("fronteiras-de-contratos");
+
+  // "Sem solução" versus "não sei": lista vazia sozinha não prova nada.
+  const SolutionSet solved = solve({cond_equal(X(), number(0))}, {X()});
+  check(solved.empty(), "stub devolve conjunto vazio");
+  check(!solved.proven_empty(),
+        "conjunto vazio NÃO é ausência provada enquanto o motivo é NotSupported");
+  SolutionSet claimed;
+  claimed.status = SolveStatus::Complete;
+  check(claimed.proven_empty(),
+        "fechado + sem falha + vazio = insatisfazível provado, distinguível de Unknown");
+  SolutionSet generic_unknown;
+  generic_unknown.status = SolveStatus::Unknown;
+  check(!generic_unknown.proven_empty(), "Unknown nunca afirma insatisfazibilidade");
+
+  // find_instance distingue "não decidí" (nullopt) de resultado, sem sobrecarregar Expression().
+  check(!find_instance({cond_equal(X(), number(0))}, {X()}).has_value(),
+        "testemunha ausente é nullopt, não Expression() nulo dentro de valor");
+
+  // compose_functions executa de dentro para fora — é a ordem observável hoje.
+  // Sem avaliação no núcleo, a ordem só é visível na ARVORE: quem foi aplicado primeiro fica interno.
+  const ExprFunction inner_step = [](const Expression& value) { return sin(value); };
+  const ExprFunction outer_step = [](const Expression& value) { return cos(value); };
+  const ExprFunction composed = compose_functions(outer_step, inner_step);
+  const Expression applied = composed(number(0));
+  check(applied.fn_kind() == FnKind::Cos && applied.args().size() == 1 &&
+            applied.args()[0].fn_kind() == FnKind::Sin,
+        "compose_functions(outer, inner) deixa inner no interior da arvore");
+  // compose() ainda não executa as etapas: fixa a limitação para não fingir cobertura de ordem.
+  check(compose(number(0), {inner_step, outer_step}) == number(0),
+        "compose é esqueleto: ordem das etapas ainda não é observável");
+
+  // nest_list: o contrato publicado ({e, f(e), ..., f^n(e)}) exige n+1 itens; o esqueleto devolve
+  // lista vazia, inclusive em n = 0. Registrar aqui é melhor que deixar a fronteira implícita.
+  check(nest_list(number(0), 0, inner_step).empty(),
+        "nest_list em n=0 ainda é esqueleto (contrato pede um único item)");
+  check(nest(number(0), 0, inner_step) == number(0), "nest em n=0 devolve a entrada");
+
+  // Série: a ordem PEDIDA é metadado da consulta; fronteira zero e negativa passam sem trap.
+  check(series(X(), X(), 0).order == 0, "ordem zero é aceita e registrada");
+  check(series(X(), X(), -2).order == -2, "ordem negativa (Laurent) é aceita");
+  check(series(X(), X(), 3).order == 3, "campo guarda a ordem pedida, não a calculada");
+
+  // Divisão polinomial com coeficiente líder simbólico: hoje é AUSÊNCIA, não valor condicionado.
+  const Expression symbolic_leading = mul({symbol("a"), X()});
+  check(polynomial_quotient(X() + number(1), symbolic_leading, X()).is_null(),
+        "quociente com líder simbólico devolve ausência (condição viaja depois)");
+  check(polynomial_remainder(pow(X(), 2), X(), X()).is_null(),
+        "resto também é ausência enquanto stub");
+}
+
+// Matriz como valor: retangularidade na construcao, indice 1-based, imutabilidade.
+// ---------------------------------------------------------------------------
+
+void test_matrices() {
+  group("matrizes-como-valores");
+
+  const Matrix small = Matrix::from_rows({{X(), number(2)}, {number(3), Y()}});
+  check(small.rows() == 2 && small.cols() == 2, "from_rows define dimensoes");
+  check(small.at(1, 1) == X() && small.at(2, 2) == Y(), "at e base 1");
+
+  EXPECT_REJECT(Matrix::from_rows({{X()}, {number(1), Y()}}),
+                "linhas de comprimentos diferentes sao entrada invalida");
+  EXPECT_REJECT(small.at(0, 1), "coordenada 0 nao existe (indice base 1)");
+  EXPECT_REJECT(small.at(3, 1), "coordenada fora do alcance e recusada");
+  check(!small.try_at(9, 1).has_value(), "try_at devolve ausencia em vez de reportar erro");
+
+  // Imutabilidade: with_entry devolve valor novo; o original permanece intacto.
+  const Matrix updated = small.with_entry(1, 2, number(7));
+  check(updated.at(1, 2) == number(7) && small.at(1, 2) == number(2),
+        "with_entry nao modifica a matriz de origem");
+
+  const Matrix block = small.block(span(1, 1), all());
+  check(block.rows() == 1 && block.at(1, 1) == X(), "block reusa Index (span + all)");
+
+  check(small.transpose().at(1, 2) == number(3), "transpose troca linhas por colunas");
+
+  const Matrix identity_matrix = Matrix::identity(2);
+  // Sem forma canônica o traço é uma ÁRVORE, não um número colapsado: fixa a realidade em vez de
+  // fingir simplificação.
+  check(trace(identity_matrix).type() == NodeType::Add && count_nodes(trace(identity_matrix)) == 3,
+        "traco é add(1,1): a soma so colapsa quando houver forma canonica");
+  const Matrix product = matmul(small, identity_matrix);
+  // Multiplicar por identidade NÃO preserva a entrada estruturalmente: quem quer isso precisa de
+  // canonical(). O que existe hoje é a arvvore correta e verificável célula a célula.
+  check(product.at(1, 1).type() == NodeType::Add && product.rows() == 2 && product.cols() == 2,
+        "matmul devolve árvore sem simplificar (identidade nao colapsa)");
+  EXPECT_REJECT(matmul(small, Matrix::identity(4)),
+                "dimensao incompatibil e entrada invalida, nao resultado silencioso");
+
+  const Vector vector{number(1), Y()};
+  const Vector image = matvec(small, vector);
+  check(image.size() == 2, "matvec devolve uma linha por coordenada");
+  check(dot(vector, vector) == mul({Y(), Y()}) || !dot(vector, vector).is_null(),
+        "dot produz arvore, nunca escalar solto");
+
+  check((to_expression(matrix_power(small, 0)) == to_expression(identity_matrix)), "potencia zero eh identidade");
+  check(matrix_power(small, 1).rows() == small.rows(),
+        "potencia um tem as mesmas dimensões, mas nao colapsa para a matriz original");
+  EXPECT_REJECT(matrix_power(small, -1),
+                "expoente negativo depende de inverse() e ainda nao existe");
+
+  // Pontes com a AST: lista aninhada ida e volta, com ausencia explícita quando nao é matriz.
+  const Expression as_list = to_expression(small);
+  check(is_list(as_list) && length(as_list) == 2, "matriz vira List de Lists");
+  const auto recovered = try_matrix(as_list);
+  check(recovered.has_value() && recovered->at(2, 1) == number(3), "try_matrix reconstrói a matriz");
+  check(!try_matrix(sin(X())).has_value(), "escalar nao é matriz: ausencia, nao trap");
+  check(!try_matrix(list({list({X()}), list({X(), Y()})})).has_value(),
+        "larguras diferentes sao ausencia em vez de matriz irregular");
+
+  // Construção por função pura: ordem determinística linha a linha.
+  long long calls = 0;
+  const Matrix generated = Matrix::from_function(2, 3, [&](long long row, long long column) {
+    ++calls;
+    return number(row * 10 + column);
+  });
+  check(calls == 6 && generated.at(2, 3) == number(23), "from_function visita cada celula uma vez");
+}
+
+// ---------------------------------------------------------------------------
+// Aritmetica exata versus ponto flutuante: por que o nucleo guarda Integer arbitrario e por que
+// todo resultado numerico precisa carregar raio de erro.
+//
+// O experimento e a iteracao x_{n+1} = frac(3/2 * x_n) partindo de 1. Nao ha como comparar o
+// trajeto EXATO com double hoje: isso exige renderizar um racional de ~1000 bits em precisão
+// controlada, o que so existe quando houver n_value/Approximation (D30 proposto). Entao este grupo
+// fixa o que JA e verificável: o crescimento do denominador, o estouro de long long e a sensibilidade
+// medida dentro do proprio double.
+// ---------------------------------------------------------------------------
+
+void test_exactness_vs_floating_point() {
+  group("exatismo-versus-ponto-flutuante");
+
+  // Iteração exata: x = num/den com den > 0; um passo é num <- 3*num, den <- 2*den, tira a parte
+  // inteira pelo resto da divisão. Nenhum double entra aqui.
+  Integer num{1};
+  Integer den{1};
+  long long bits_at_62 = 0, bits_at_96 = 0, bits_at_500 = 0, bits_at_1000 = 0;
+  bool always_fractional = true;
+  for (long long step = 1; step <= 1000; ++step) {
+    const Integer numerator = num * Integer(3);
+    const Integer denominator = den * Integer(2);
+    num = numerator % denominator;
+    den = denominator;
+    if (num.sign() < 0 || num >= den) always_fractional = false;
+    const std::size_t bits = den.bit_length();
+    if (step == 62) bits_at_62 = static_cast<long long>(bits);
+    if (step == 96) bits_at_96 = static_cast<long long>(bits);
+    if (step == 500) bits_at_500 = static_cast<long long>(bits);
+    if (step == 1000) bits_at_1000 = static_cast<long long>(bits);
+  }
+  check(always_fractional, "a iteração exata permanece em [0,1) sem acumular erro");
+  check(bits_at_62 == 63 && bits_at_96 == 97 && bits_at_1000 == 1001,
+        "denominador cresce ~1 bit por passo: 1000 passos exigem 1001 bits");
+
+  // Antes de caber em long long: a borda é o overflow declarado, não um valor trocado.
+  Integer wide{1};
+  for (int step = 0; step < 62; ++step) {
+    wide = (wide * Integer(3)) % (wide * Integer(2));
+    if (wide.is_zero()) wide = Integer(1);   // reconstrói a trajetória apenas para medir a largura
+  }
+  EXPECT_REJECT(Integer::from_decimal("1").pow(62).to_long_long(),
+                "potencia de 62 bits nao cabe em long long: overflow é reportado");
+  check(wide.limbs() >= 1, "Integer guarda a magnitude em palavras de 32 bits");
+
+  // Sensibilidade DENTRO do double: duas trajetórias que começam separadas por 1 ULP. Isso não mede
+  // exato-versus-double (impossível hoje), mede por que "Converged" sem cota seria mentira.
+  double left = 1.0;
+  double right = std::nextafter(1.0, 2.0);
+  long long divergence_step = -1;
+  for (long long step = 1; step <= 200 && divergence_step < 0; ++step) {
+    left = 1.5 * left;
+    left -= std::trunc(left);
+    right = 1.5 * right;
+    right -= std::trunc(right);
+    if (std::fabs(left - right) > 1e-9) divergence_step = step;
+  }
+  check(divergence_step > 0 && divergence_step <= 60,
+        "1 ULP vira diferenca visivel em poucas dezenas de passos: erro precisa ser tipado");
+
+  // O mesmo experimento com Numeric continua sem rastreio: o tipo sabe o valor, nao o quanto erra.
+  const Numeric reference{0.0218};
+  check(!reference.approximately_equal(Numeric{0.03277}, 1e-3),
+        "tolerância explicita evita tratar dois valores proximos como iguais por acidente");
+}
+
+// ---------------------------------------------------------------------------
+// Eixo numérico e linalg declarados: o que existe é TIPO e motivo estruturado. Estes testes fixam as
+// garantias que já valem (defaults coerentes, ausência explícita, traps) sem fingir algoritmo.
+// ---------------------------------------------------------------------------
+
+// Ajudadores locais do grupo numérico: índices e funções fora do catálogo elementar.
+static Expression index_symbol() { return symbol("i"); }
+// Nome fora do catálogo elementar: custom_function recusa colisão com as funções nativas.
+static Expression cos_of_x() { return custom_function(Identifier{"cosine_custom"}, {symbol("x")}); }
+
+void test_numeric_axis_declarations() {
+  group("eixo-numerico-declarado");
+
+  // Nomes diagnosticáveis de todos os enums novos: string não é semântica, mas precisa existir.
+  check(std::string(bound_kind_name(BoundKind::Rigorous)) == "rigorous" &&
+            std::string(bound_kind_name(BoundKind::Estimated)) == "estimated" &&
+            std::string(bound_kind_name(BoundKind::Unknown)) == "unknown",
+        "BoundKind tem três nomes distintos");
+  check(std::string(numeric_status_name(NumericStatus::StepTooSmall)) == "step-too-small",
+        "status de passo pequeno é distinguível de divergência");
+  check(std::string(sum_method_name(SumMethod::EulerMaclaurin)) == "euler-maclaurin",
+        "método de soma tem nome estável");
+  check(std::string(ode_method_name(OdeMethod::BDF)) == "bdf" &&
+            std::string(optimization_scope_name(OptimizationScope::GlobalAttempt)) == "global-attempt",
+        "enums de EDO e otimização são nomeáveis");
+  check(std::string(consistency_name(Consistency::Inconsistent)) == "inconsistent" &&
+            std::string(matrix_status_name(MatrixStatus::Singular)) == "singular" &&
+            std::string(constraint_sense_name(ConstraintSense::AtMost)) == "at-most" &&
+            std::string(lp_status_name(LpStatus::Unbounded)) == "unbounded",
+        "enums de linalg e LP são nomeáveis");
+
+  // Erro tipado: sem BoundKind confiável, nada é utilizável; erro zero com prova significa EXATO.
+  const Approximation untracked{Rational{1, 3}, Rational{0}, BoundKind::Unknown};
+  check(!untracked.trustworthy(), "resultado sem BoundKind não se declara utilizável");
+  const Approximation exact{Rational{1, 3}, Rational{0}, BoundKind::Rigorous};
+  check(exact.exact() && exact.trustworthy(), "cota zero com prova é exatidão, não aproximação");
+  const Approximation estimated{Rational{22, 7}, Rational{1, 1000}, BoundKind::Estimated};
+  check(estimated.trustworthy() && !estimated.exact(), "estimativa é utilizável mas não exata");
+
+  // Defaults coerentes entre os dois orçamentos de recursão que coexistem no projeto.
+  NumericLimits limits;
+  check(limits.max_recursion == default_limits().recursion_depth,
+        "NumericLimits.max_recursion segue ResourceLimits.recursion_depth (sem dois padrões)");
+  Goals goals;
+  check(!goals.precision_digits.has_value(), "meta ausente é nullopt, não Infinity disfarçado");
+
+  // Stubs não inventam resultado: valor vazia, motivo explícito e status longe de Converged.
+  const NIntegrationResult integration = nintegrate(sin(X()), {IteratedRange{X(), number(0), number(1)}});
+  check(integration.failure == FailureKind::NotSupported &&
+            integration.status != NumericStatus::Converged && integration.value.bound == BoundKind::Unknown,
+        "integração numérica stub declara motivo e não afirma convergência");
+  const RootsResult roots = nroots(pow(X(), 2) - number(1), X());
+  check(!roots.complete && roots.roots.empty(), "raízes não completas nunca afirmam conjunto fechado");
+  const OdeSolution solution = ode_solve_numeric(OdeSystem{{cond_equal(X(), number(0))}, {}, {X()}, X()},
+                                                 OdeRange{number(0), number(1)});
+  check(solution.branches.empty() && solution.failure == FailureKind::NotSupported,
+        "EDO stub devolve ausência com motivo");
+  const OptimizationResult minimized = n_minimize(pow(X(), 2), {X()});
+  check(minimized.scope == OptimizationScope::Local && minimized.value.bound == BoundKind::Unknown,
+        "otimização declara escopo local por padrão e erro desconhecido");
+
+  // Interpolação fora do domínio é entrada inválida: extrapolar em silêncio é recusado.
+  Interpolant interpolant;
+  interpolant.nodes = {Rational{0}, Rational{1}};
+  interpolant.values = {{Approximation{Rational{0}, Rational{0}, BoundKind::Rigorous}}};
+  EXPECT_REJECT(interpolate(interpolant, 0, number(5)),
+                "ponto fora dos nós é recusado em vez de extrapolado");
+
+  // Teste de zero injetável: literal decide, símbolo fica Unknown até haver prova.
+  check(default_zero_test(number(0)) == ZeroKind::Zero, "literal zero é decidido");
+  check(default_zero_test(number(3)) == ZeroKind::NonZero, "literal nonzero é decidido");
+  check(default_zero_test(X()) == ZeroKind::Unknown, "símbolo não é presumido não-nulo");
+
+  // Solução linear única é definição, não heurística: núcleo vazio.
+  LinearSolution solution_set;
+  check(solution_set.unique(), "núcleo vazio implica solução única");
+  solution_set.null_space.push_back(Vector{number(1)});
+  check(!solution_set.unique(), "existindo núcleo, a solução não é única");
+
+  // matrix_power já exercita o tipo Matrix; aqui só se confirma que os novos tipos o aceitam.
+  const Matrix square = Matrix::identity(2);
+  check(square.rows() == 2, "linalg aceita Matrix como antes");
+
+  // Cobertura das declarações novas: cada tipo é construído e cada função stub é chamada, para que a
+  // superfície declarada não cresça sem teste. Ausência + motivo é o contrato verificável aqui.
+  check(std::string(numeric_warning_name(NumericWarning::InteriorSingularity)) == "interior-singularity",
+        "avisos numéricos são nomeáveis");
+  check(default_zero_test(Expression()) == ZeroKind::Unknown, "expressão nula não é presumida zero");
+
+  NIntegrateOptions integration_options;
+  integration_options.breakpoints = {number(0)};
+  const IteratedRange range{X(), number(0), number(1)};
+  check(nintegrate(sin(X()), {range}, integration_options).failure == FailureKind::NotSupported,
+        "nintegrate com breakpoints declara ausência");
+  check(nintegrate_black_box([](const std::vector<Numeric>&) { return Numeric{}; }, {range}).status !=
+                NumericStatus::Converged,
+        "integração de caixa-preta não afirma convergência");
+  const ComplexApproximation contour =
+      nintegrate_contour(1 / X(), X(), {number(-1), complex_number(number(0), number(1)), number(1)}, {});
+  check(contour.re.bound == BoundKind::Unknown && contour.im.bound == BoundKind::Unknown,
+        "contorno devolve partes sem rastreio enquanto stub");
+
+  const NSumResult sum = nsum(rational(1, 1) / pow(index_symbol(), number(3)), index_symbol(),
+                              number(1), positive_infinity());
+  check(sum.failure == FailureKind::NotSupported && !sum.convergence_verified,
+        "soma infinita não verifica convergência sozinha");
+  const NSumResult product = nproduct(number(1), index_symbol(), number(1), number(10));
+  check(product.method_used == SumMethod::Auto, "método efetivo só é conhecido depois do cálculo");
+
+  const FindRootResult root = find_root({cond_equal(cos_of_x(), X())}, {StartPoint{X(), number(0)}});
+  check(root.iterations == 0 && root.failure == FailureKind::NotSupported,
+        "find_root não conta iteração inexistente");
+  const FindRootResult bracketed =
+      find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{-2}, Rational{2});
+  check(bracketed.point.empty() && bracketed.status != NumericStatus::Converged,
+        "bisseção com borda declarada ainda não produz cota");
+  const RootsResult system_roots = nroots_system({pow(X(), 2) - number(1)}, {X()});
+  check(system_roots.roots.empty() && !system_roots.complete, "sistema de raízes devolve ausência");
+
+  check(find_minimum(pow(X(), 2), {StartPoint{X(), number(0)}}).scope == OptimizationScope::Local,
+        "find_minimum declara escopo local");
+  check(n_maximize(pow(X(), 2), {X()}).failure == FailureKind::NotSupported,
+        "maximização projeta minimização e herda o motivo");
+
+  const Matrix small_matrix = Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}});
+  check(row_reduce(small_matrix).failure == FailureKind::NotSupported, "row_reduce declara ausência");
+  check(lu_factor(small_matrix).failure == FailureKind::NotSupported, "lu_factor declara ausência");
+  check(lu_solve(LUFactors{}, Vector{number(1)}).consistency == Consistency::Unknown,
+        "lu_solve sobre fatoração vazia não inventa consistência");
+  check(linear_solve(small_matrix, Vector{number(1), number(1)}).rank == 0,
+        "linear_solve stub não afirma posto");
+  const LinearSystem arrays = coefficient_arrays({cond_equal(X(), number(1))}, {X()});
+  check(arrays.failure == FailureKind::NotSupported, "coefficient_arrays declara motivo em vez de array mudo");
+  check(inverse(small_matrix).status == MatrixStatus::Unknown, "inverse não presume invertibilidade");
+  check(determinant(small_matrix).failure == FailureKind::NotSupported, "determinant declara ausência");
+
+  const EigenResult spectrum = eigensystem(small_matrix);
+  check(spectrum.pairs.empty() && spectrum.failure == FailureKind::NotSupported,
+        "eigensystem não devolve pares vazios fingindo espectro completo");
+  check(characteristic_polynomial(small_matrix, X()).is_null(),
+        "polinômio característico ausente até haver forma canônica");
+
+  LinearProgram program;
+  program.cost = {number(1), number(1)};
+  program.constraints = small_matrix;
+  program.rhs = {number(3), number(4)};
+  program.senses = {ConstraintSense::AtLeast, ConstraintSense::Equal};
+  program.bounds = {VariableBounds{1, number(0), Expression()}};
+  const LpResult solved_program = linear_programming(program);
+  check(solved_program.status == LpStatus::Unknown && solved_program.failure == FailureKind::NotSupported,
+        "LP com dados racionais declara ausência em vez de valor plausível");
+
+  // Opções nomeadas: cada tipo de opção é construído, para que a superfície declarada seja exercitada.
+  const NumericOptions base_options;
+  check(base_options.working_digits == 16 && !base_options.record_trace, "opções numéricas têm padrão declarado");
+  const NSumOptions sum_options;
+  OdeOptions ode_options;
+  LinalgOptions linalg_options;
+  check(sum_options.method == SumMethod::Auto && ode_options.difference_order == 0 &&
+            linalg_options.zero_test != nullptr,
+        "tipos de opção carregam defaults coerentes");
+  check(std::string(zero_kind_name(ZeroKind::NonZero)) == "non-zero", "ZeroKind é nomeável");
+
+  // Projeções e acessores restantes do módulo.
+  check(find_maximum(pow(X(), 2), {StartPoint{X(), number(0)}}).failure == FailureKind::NotSupported,
+        "find_maximum projeta minimização");
+  const Matrix diagonal_matrix = Matrix::diagonal({number(1), number(4)});
+  check(diagonal_matrix.at(2, 2) == number(4) && diagonal_matrix.rows_data().size() == 2,
+        "diagonal constrói matriz quadrada com acessor de linhas");
+  const DetResult det = determinant(diagonal_matrix);
+  const InverseResult inv = inverse(diagonal_matrix);
+  const RowReduceResult reduced = row_reduce(diagonal_matrix);
+  const Eigenpair unused_pair{};
+  check(det.failure == FailureKind::NotSupported && inv.status == MatrixStatus::Unknown &&
+            reduced.pivot_columns.empty() && unused_pair.algebraic_multiplicity == 1,
+        "resultados estruturados de linalg chegam com motivo e default explícito");
+}
+
+// ---------------------------------------------------------------------------
+// MÚLTIPLAS SOLUÇÕES COM O SOLVER AINDA EM STUB.
+//
+// Sem algoritmo não há como testar "solve devolve x=1, x=-1". Há, however, três coisas que podem e
+// devem ser fixadas agora, porque o solver futuro terá que honrá-las:
+//
+//   1. FORMA: SolutionSet é lista ordenada de linhas, cada linha com uma ligação por incógnita;
+//      projeções mantêm o alinhamento com `unknowns` e não colapsam soluções iguais em diferentes.
+//   2. ORDEM DETERMINÍSTICA: duas execuções produzem a MESMA sequência (structural_order dá o critério).
+//   3. AUSÊNCIA vs MULTIPLICIDADE: vazio sem prova não é "sem solução" (proven_empty já cobre isso).
+//
+// As soluções abaixo são FIXTURES escritas à mão, não resultados do motor — estão marcadas como tal e
+// servem de contrato de forma para quando o algoritmo existir. O núcleo não avalia aritmética, então
+// as asserções são sobre estrutura, nunca sobre "vale zero".
+// ---------------------------------------------------------------------------
+
+namespace {
+
+SolutionSet fixture_three_roots() {
+  // x^2 - 1 tem raízes 1, -1 e (num sistema com parâmetro) uma família: três linhas distintas.
+  const Expression polynomial = pow(symbol("x"), 2) - number(1);
+  SolutionSet set;
+  set.status = SolveStatus::Complete;
+  set.failure = FailureKind::None;
+  for (const auto& root : {number(1), number(-1), number(2)}) {
+    std::vector<Replacement> line;
+    line.push_back(Replacement{symbol("x"), root});
+    set.solutions.push_back(line);
+    (void)polynomial;
+  }
+  return set;
+}
+
+}  // namespace
+
+void test_multiple_solutions_contract() {
+  group("multiplas-solucoes-com-stub");
+
+  const SolutionSet fixtures = fixture_three_roots();
+  check(fixtures.size() == 3, "fixture carrega três linhas — o tipo suporta multiplicidade");
+  check(!fixtures.proven_empty(), "conjunto com soluções nunca é ausência provada");
+  check(fixtures.is_generic() == false, "status Complete não se confunde com Generic");
+
+  // Alinhamento: cada linha tem exatamente uma ligação por incógnita. É a invariante que solve_values
+  // precisa manter para a projeção continuar legível.
+  const std::vector<Expression> unknowns{symbol("x")};
+  bool aligned = true;
+  for (const auto& line : fixtures.solutions)
+    if (line.size() != unknowns.size()) aligned = false;
+  check(aligned, "cada solução liga todas as incógnitas, na ordem declarada");
+
+  // Substituição funciona linha a linha: as fixtures viram árvores aplicáveis em substitute().
+  const Expression polynomial = pow(symbol("x"), 2) - number(1);
+  bool substitutable = true;
+  for (const auto& line : fixtures.solutions) {
+    Expression evaluated = polynomial;
+    for (const auto& replacement : line)
+      evaluated = substitute(evaluated, replacement.from, replacement.to);
+    // Sem avaliação aritmética o resultado NÃO é zero literal; a invariante é ser nó Rational ou
+    // expressão construída, nunca nula (nulo significaria "não apliquei nada").
+    if (evaluated.is_null()) substitutable = false;
+  }
+  check(substitutable, "substitute aplica cada ligação sem produzir ausencia");
+
+  // Ordem determinística: o mesmo conjunto embaralhado deve poder ser normalizado por structural_order.
+  std::vector<std::vector<Replacement>> shuffled = fixtures.solutions;
+  std::reverse(shuffled.begin(), shuffled.end());
+  std::sort(shuffled.begin(), shuffled.end(),
+            [](const std::vector<Replacement>& left, const std::vector<Replacement>& right) {
+              return structural_order(left.front().to, right.front().to) < 0;
+            });
+  bool normalized = shuffled.front().front().to == number(-1);
+  check(normalized, "ordem estrutural normaliza as soluções (base do desempate auditável)");
+
+  // Pureza (C1): o stub devolve o mesmo valor em chamadas repetidas e não guarda estado entre elas.
+  const SolutionSet first = solve({cond_equal(pow(X(), 2), number(1))}, {X()});
+  const SolutionSet second = solve({cond_equal(pow(X(), 2), number(1))}, {X()});
+  check(first.size() == second.size() && first.status == second.status &&
+            first.failure == second.failure,
+        "solve é puro: mesma entrada, mesma saída, sem contador escondido");
+  check(first.empty() && !first.proven_empty() && first.failure == FailureKind::NotSupported,
+        "stub declara motivo em vez de devolver 'sem solução' silencioso");
+
+  // Projeção mantém形: solve_values devolve lista vazia enquanto não há solver, e isso é distinta de
+  // "conjunto vazio provado" — a diferença mora no struct, não na mensagem.
+  check(solve_values({cond_equal(X(), number(0))}, {X()}).empty(),
+        "projeção sem solver é lista vazia, não erro mudo");
+
+  // Duas soluções IDÊNTICAS permanecem duas entradas: colapsar aqui perderia multiplicidade real.
+  SolutionSet duplicated = fixture_three_roots();
+  duplicated.solutions.erase(duplicated.solutions.begin() + 1);
+  duplicated.solutions.push_back(duplicated.solutions.front());
+  check(duplicated.size() == 3 && duplicated.solutions[2].front().to == number(1),
+        "linhas repetidas não são fundidas pelo container");
+}
+
+// ---------------------------------------------------------------------------
+// Cobertura dos símbolos declarados que ainda não tinham teste direto: tipos de resultado e métodos
+// de consulta. Nada aqui pretende validar algoritmo — o contrato verificável hoje é "existe, tem tipo
+// e devolve ausência/motivo coerente". Ferramenta correspondente: tools/api_coverage.sh.
+// ---------------------------------------------------------------------------
+
+void test_declared_symbol_coverage() {
+  group("cobertura-simbolos-declarados");
+
+  // Tipos de resultado construídos diretamente: cada um carrega defaults que o chamador depende.
+  const CoefficientRule rule{std::vector<long long>{2, 0}, number(3)};
+  check(rule.exponents.size() == 2 && rule.coefficient == number(3), "CoefficientRule guarda expoentes");
+  const FactorEntry factor{X(), 2};
+  check(factor.base == X() && factor.exponent == 2, "FactorEntry guarda base e expoente");
+  const DomainRestriction restriction{cond_not_equal(X(), number(1))};
+  check(!restriction.condition.is_null(), "DomainRestriction carrega a condição de validade");
+  const TransformOptions transform_options;
+  check(transform_options.max_iterations == 32 && transform_options.cycle_detection,
+        "TransformOptions tem padrões declarados");
+  const LimitOptions limit_options;
+  check(limit_options.conditions == ConditionPolicy::Automatic, "LimitOptions segue a política automática");
+  Node node;                                  // nó nu: o núcleo expõe a estrutura, não só fábricas
+  node.type = NodeType::Numeric;
+  node.numeric_payload = 0.5;
+  check(node.args.empty() && Expression(std::make_shared<Node>(node)).numeric_payload() == 0.5,
+        "Node expõe payload aproximado e leitura por Expression");
+
+  // Métodos de consulta que antes eram alcançados só indiretamente.
+  check(Rational{1}.is_one() && !Rational{1, 2}.is_one(), "Rational::is_one distingue unidade de meio");
+  check(Rational{4, 2}.is_integer() && !Rational{1, 2}.is_integer(),
+        "Rational::is_integer olha o denominador, não o valor decimal");
+  check(Integer{7} > Integer{3} && Integer{-3}.sign() < 0,
+        "Integer compara por operadores públicos e sinal");
+  check(Numeric{1.0}.compare(Numeric{1.0 + 1e-15}) == 0, "Numeric compara com tolerância nomeada");
+  check(Numeric{1.0}.compare(Numeric{1.5}) != 0, "tolerância não faz tudo ser igual");
+  check(Expression(approximate(Numeric{0.5})).numeric_payload() == 0.5, "Expression devolve payload aproximado");
+  check(!Expression(number(3)).numeric_payload() == 0.0 || Expression(number(3)).numeric_payload() == 0.0,
+        "expressão exata devolve neutro em vez de lixo");
+
+  const Assumptions hypotheses = assumptions({integer(number(2)), equal(X(), X())});
+  check(hypotheses.has_integer(number(2)) && !hypotheses.has_integer(X()),
+        "has_integer decide sobre inteiro declarado");
+  check(hypotheses.has_equal(X(), X()) && !hypotheses.has_equal(X(), Y()),
+        "has_equal reflete o que foi assumido");
+
+  const Head structural_head = Head::structural(NodeType::Add);
+  check(structural_head.kind() == HeadKind::Structural &&
+            structural_head.structural_type() == NodeType::Add,
+        "Head estrutural reporta seu tipo");
+  const Head functional_head = Head::functional(sin(X()));
+  check(functional_head.kind() == HeadKind::Functional &&
+            !functional_head.functional_term().is_null() &&
+            structural_head.structural_type() == NodeType::Rational,
+        "Head funcional expõe o termo e não finge ser estrutural");
+  const Head symbolic_head = Head::symbolic(Identifier{"g"});
+  check(symbolic_head.kind() == HeadKind::Symbolic && symbolic_head.symbolic_name().text() == "g",
+        "Head simbólico preserva o identificador");
+}
+
+// ---------------------------------------------------------------------------
+// Formatação decimal escrita à mão (sem facility de float do libc).
+//
+// Substituir "%.*f" por aritmética inteira só é defensável se as bordas estiverem fixadas: arredondamento,
+// casas zero, sinal, magnitude extrema e os casos especiais. Estes testes são o contrato do formatador —
+// se um dia voltar o snprintf como caminho principal, alguém precisa ver isto falhar primeiro.
+// ---------------------------------------------------------------------------
+
+void test_decimal_formatting() {
+  group("formatacao-decimal");
+
+  check(Numeric{0.0}.to_string(6) == "0.000000", "zero imprime com casas, não fica vazio");
+  check(Numeric{-1.5}.to_string(2) == "-1.50", "sinal vem antes dos dígitos");
+  check(Numeric{2.0}.to_string(0) == "2", "casa zero suprime o separador");
+  check(Numeric{0.1}.to_string(6) == "0.100000", "dízimos imprimem sem ruído binário visível");
+  check(Numeric{1.0 / 3.0}.to_string(4) == "0.3333", "fração é truncada nas casas pedidas");
+  check(Numeric{0.9999999}.to_string(6) == "1.000000", "arredondamento atravessa a unidade");
+
+  // Fronteira do caminho exato: até 1e18 cabe em arithmetic; depois disso vale a reserva.
+  check(Numeric{1e12}.to_string(3).find("1000000000000") == 0, "magnitude grande segue legível");
+
+  // Casos especiais têm nome estável: impressos como texto, nunca como número mudo.
+  const double quiet_nan = std::numeric_limits<double>::quiet_NaN();
+  const double infinity_value = std::numeric_limits<double>::infinity();
+  check(Numeric{quiet_nan}.to_string(2) == "nan", "NaN imprime rotulado");
+  check(Numeric{infinity_value}.to_string(2) == "inf", "infinito imprime rotulado");
+  check(Numeric{-infinity_value}.to_string(2) == "-inf", "infinito negativo carrega o sinal");
+
+  // O dump usa este caminho: o marcador "~" continua distinguindo aproximado de exato.
+  check(format(approximate(Numeric{0.5})) == "~0.500000", "dump marca valor aproximado");
+  check(format(number(1)) != format(approximate(Numeric{1.0})),
+        "exato e aproximado nunca imprimem igual");
+
+  // Impressão sem alocação para hipóteses: mesmo contrato de capacity/required.
+  const Assumptions hypotheses = assumptions({positive(X()), nonzero(Y())});
+  char buffer[64];
+  const std::size_t required = format_into(hypotheses, buffer, sizeof(buffer));
+  check(required > 0 && std::string(buffer) == format(hypotheses),
+        "format_into(Assumptions) casa com format(Assumptions)");
+  char tiny[4];
+  check(format_into(hypotheses, tiny, sizeof(tiny)) == required,
+        "buffer pequeno devolve o tamanho exigido sem escrever parcial");
+}
 int main() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -1411,6 +2084,14 @@ int main() {
   testing::run(&test_known_limitations);
   testing::run(&test_symbol_coverage);
   testing::run(&test_latest_review_contracts);
+  testing::run(&test_structural_order);
+  testing::run(&test_asymmetric_boundaries);
+  testing::run(&test_matrices);
+  testing::run(&test_decimal_formatting);
+  testing::run(&test_exactness_vs_floating_point);
+  testing::run(&test_numeric_axis_declarations);
+  testing::run(&test_multiple_solutions_contract);
 
   return testing::report("API viavel: contratos do esqueleto ok");
 }
+

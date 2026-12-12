@@ -1,0 +1,19 @@
+# Manifesto de módulos do SymMath — 15 módulos, uma linha por módulo.
+# Formato: nome|padrao1|padrao2|...   (padrões = caminhos relativos com curingas bash)
+# Todo arquivo .hpp/.cpp sob src/ e include/ deve pertencer a EXATAMENTE UM módulo
+# (o portão tools/module_budget.sh cobra essa cobertura).
+core-expression|src/core/expression.cpp|include/symmath/core/expression.hpp
+core-symbols|src/core/symbol.cpp|src/core/identifier.cpp|src/core/identifier.hpp|src/core/identifier_generator.cpp|src/core/constants.cpp|include/symmath/core/symbol.hpp|include/symmath/core/identifier.hpp|include/symmath/core/identifier_generator.hpp|include/symmath/core/constants.hpp
+core-numbers|src/core/integer.cpp|src/core/numeric_value.cpp|src/core/rational_value.cpp|include/symmath/core/integer.hpp|include/symmath/core/numeric_value.hpp|include/symmath/core/rational_value.hpp
+core-context|src/core/assumptions.cpp|src/core/attributes.cpp|src/core/complexity.cpp|include/symmath/core/assumptions.hpp|include/symmath/core/attributes.hpp|include/symmath/core/complexity.hpp
+core-format|src/core/format.cpp|src/internal/text.cpp|src/internal/text.hpp|include/symmath/core/format.hpp
+core-integrity|src/core/equivalence.cpp|src/core/node_invariants.cpp|src/core/head.cpp|src/core/index.cpp|src/core/failure.cpp|src/core/trap.cpp|include/symmath/core/equivalence.hpp|include/symmath/core/node_invariants.hpp|include/symmath/core/head.hpp|include/symmath/core/index.hpp|include/symmath/core/failure.hpp|include/symmath/core/trap.hpp|include/symmath/core/api.hpp
+algebra-expand-factor|src/algebra/expand.cpp|src/algebra/factor.cpp|include/symmath/algebra/expand.hpp|include/symmath/algebra/factor.hpp
+algebra-simplify-rational|src/algebra/simplify.cpp|src/algebra/rational.cpp|src/algebra/polynomial.cpp|include/symmath/algebra/simplify.hpp|include/symmath/algebra/rational.hpp|include/symmath/algebra/polynomial.hpp
+algebra-trig-structural|src/algebra/trigonometric.cpp|src/algebra/complex.cpp|src/algebra/structural.cpp|include/symmath/algebra/trigonometric.hpp|include/symmath/algebra/complex.hpp|include/symmath/algebra/structural.hpp
+engine-rewriting|src/engine/patterns.cpp|src/engine/rules.cpp|src/engine/definitions.cpp|include/symmath/engine/patterns.hpp|include/symmath/engine/rules.hpp|include/symmath/engine/definitions.hpp
+engine-runtime|src/engine/composition.cpp|src/engine/traversal.cpp|src/engine/limits.cpp|src/engine/status.cpp|include/symmath/engine/composition.hpp|include/symmath/engine/traversal.hpp|include/symmath/engine/limits.hpp|include/symmath/engine/status.hpp
+calculus-derivative-limit|src/calculus/differentiate.cpp|src/calculus/limit.cpp|include/symmath/calculus/differentiate.hpp|include/symmath/calculus/limit.hpp
+calculus-integral-series|src/calculus/integrate.cpp|src/calculus/series.cpp|include/symmath/calculus/integrate.hpp|include/symmath/calculus/series.hpp
+linalg|src/linalg/matrix.cpp|src/linalg/solve.cpp|src/linalg/eigen.cpp|src/linalg/linear_programming.cpp|include/symmath/linalg/matrix.hpp|include/symmath/linalg/solve.hpp|include/symmath/linalg/eigen.hpp|include/symmath/linalg/linear_programming.hpp
+numeric-solver|src/numeric/value.cpp|src/numeric/roots.cpp|src/numeric/integrate.cpp|src/numeric/sum.cpp|src/numeric/ode.cpp|src/numeric/optimize.cpp|src/solver/solve.cpp|src/solver/numeric.cpp|include/symmath/numeric/value.hpp|include/symmath/numeric/roots.hpp|include/symmath/numeric/integrate.hpp|include/symmath/numeric/sum.hpp|include/symmath/numeric/ode.hpp|include/symmath/numeric/optimize.hpp|include/symmath/solver/solve.hpp|include/symmath/solver/numeric.hpp|include/symmath/symmath.hpp

@@ -4,6 +4,7 @@
 // transform e rewrite. Antes cada modulo tinha sua propria nocao de nivel; agora ha
 // um unico valor compartilhado, imutavel e comparavel estruturalmente.
 #pragma once
+#include "symmath/core/api.hpp"
 
 namespace symmath {
 
@@ -14,11 +15,11 @@ struct LevelSpec {
 };
 
 // Fabricas explicitas: deixam a intencao legivel na chamada.
-inline LevelSpec every_level() { return LevelSpec{-1, false}; }
-inline LevelSpec including_root() { return LevelSpec{-1, true}; }
-inline LevelSpec at_depth(long long depth) { return LevelSpec{depth, depth == 0}; }
-inline LevelSpec first_level() { return LevelSpec{1, false}; }  // padrao de Map
+SYMMATH_API inline LevelSpec every_level() { return LevelSpec{-1, false}; }
+SYMMATH_API inline LevelSpec including_root() { return LevelSpec{-1, true}; }
+SYMMATH_API inline LevelSpec at_depth(long long depth) { return LevelSpec{depth, depth == 0}; }
+SYMMATH_API inline LevelSpec first_level() { return LevelSpec{1, false}; }  // padrao de Map
 
-bool level_spec_equal(const LevelSpec& left, const LevelSpec& right);
+SYMMATH_API bool level_spec_equal(const LevelSpec& left, const LevelSpec& right);
 
 }  // namespace symmath

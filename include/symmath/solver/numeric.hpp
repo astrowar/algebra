@@ -7,6 +7,7 @@
 // intervalos racionais com cota de erro. Incerteza precisa ser explícita no tipo, não implícita
 // na escolha do chamador; e mantém a comparação estrutural funcionando.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <vector>
 
@@ -26,15 +27,15 @@ struct BoundedValue {
 };
 
 // NSolve análogo: raízes com intervalo que as contenha.
-std::vector<BoundedValue> bounded_roots(const std::vector<Expression>& equations,
+SYMMATH_API std::vector<BoundedValue> bounded_roots(const std::vector<Expression>& equations,
                                         const std::vector<Expression>& unknowns);
 
 // FindRoot análogo: uma testemunha junto à estimativa inicial.
-BoundedValue bracketed_root(const Expression& equation, const Expression& unknown,
+SYMMATH_API BoundedValue bracketed_root(const Expression& equation, const Expression& unknown,
                             const Expression& initial_estimate);
 
 // Integral numérica (ex-NIntegrate): mantém a fronteira entre exato e aproximado explícita.
-BoundedValue definite_integral(const Expression& expression, const Expression& variable,
+SYMMATH_API BoundedValue definite_integral(const Expression& expression, const Expression& variable,
                                const Expression& from, const Expression& to);
 
 }  // namespace numeric

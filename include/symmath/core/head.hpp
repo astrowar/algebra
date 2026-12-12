@@ -5,6 +5,7 @@
 // Rule Engine precisaria tratar cabecalhos internos e funcoes definidas pelo usuario
 // em categorias incompativeis.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string_view>
 
@@ -17,22 +18,22 @@ enum class HeadKind { Structural, Symbolic, Functional };
 
 class Head {
  public:
-  Head() = default;
+  SYMMATH_API Head() = default;
 
   // Cabecalhos estruturais do nucleo (Add, Mul, Pow, Fn, Lambda, Apply, Hold, List...).
-  static Head structural(NodeType type);
+  SYMMATH_API static Head structural(NodeType type);
   // Definicao associada a um simbolo (f[x_] := ..., Plus, Pi).
-  static Head symbolic(Identifier symbol);
+  SYMMATH_API static Head symbolic(Identifier symbol);
   // Termo funcional arbitrario (outro expression usado como cabeca).
-  static Head functional(Expression term);
+  SYMMATH_API static Head functional(Expression term);
 
-  HeadKind kind() const { return kind_; }
-  NodeType structural_type() const;      // NodeType::Rational quando nao for estrutural
-  Identifier symbolic_name() const;      // Identifier() vazio quando nao for simbolico
-  Expression functional_term() const;    // Expression() quando nao for funcional
+  SYMMATH_API HeadKind kind() const { return kind_; }
+  SYMMATH_API NodeType structural_type() const;      // NodeType::Rational quando nao for estrutural
+  SYMMATH_API Identifier symbolic_name() const;      // Identifier() vazio quando nao for simbolico
+  SYMMATH_API Expression functional_term() const;    // Expression() quando nao for funcional
 
-  bool operator==(const Head& other) const;
-  bool operator!=(const Head& other) const { return !(*this == other); }
+  SYMMATH_API bool operator==(const Head& other) const;
+  SYMMATH_API bool operator!=(const Head& other) const { return !(*this == other); }
 
  private:
   HeadKind kind_ = HeadKind::Structural;
@@ -42,8 +43,8 @@ class Head {
 };
 
 // Cabecalho de qualquer expressao, Including termos de usuario.
-Head head(const Expression& expression);
+SYMMATH_API Head head(const Expression& expression);
 
-std::string_view head_kind_name(HeadKind kind);  // diagnostico
+SYMMATH_API std::string_view head_kind_name(HeadKind kind);  // diagnostico
 
 }  // namespace symmath

@@ -15,6 +15,7 @@
 //   * integrais sobre regioes, de linha/superficie e funcoes generalizadas (DiracDelta)
 //     ficam FORA deste estagio.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string>
 #include <vector>
@@ -29,13 +30,13 @@
 namespace symmath {
 
 enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters
-const char* constant_policy_name(ConstantPolicy policy);   // diagnostico
+SYMMATH_API const char* constant_policy_name(ConstantPolicy policy);   // diagnostico
 
 // Primitiva complexa ou real: a mesma formula pode valer em dominios diferentes
 // (ex.: Tan), entao o dominio e escolha explicita, nunca silenciosa.
 enum class AntiderivativeDomain { Complex, Real };
 
-const char* antiderivative_domain_name(AntiderivativeDomain domain);   // diagnostico
+SYMMATH_API const char* antiderivative_domain_name(AntiderivativeDomain domain);   // diagnostico
 
 enum class IntegrationStatus {
   Unresolved,             // nada calculado (estagio atual)
@@ -48,7 +49,7 @@ enum class IntegrationStatus {
   Unevaluated             // motor não resolveu; o caminho numérico vive em solver/numeric.hpp
 };
 
-const char* integration_status_name(IntegrationStatus status);   // diagnostico
+SYMMATH_API const char* integration_status_name(IntegrationStatus status);   // diagnostico
 
 struct IntegrateOptions {
   ConditionPolicy conditions = ConditionPolicy::Automatic;
@@ -76,18 +77,18 @@ struct IntegrationResult {
   IdentifierGenerator next_generator;     // gerador avancado: pureza preservada
   FailureKind failure = FailureKind::None;   // limite/nao-suportado reportado explicitamente
 
-  bool resolved() const { return !value.is_null(); }
-  bool needs_conditions() const { return !conditions.empty(); }
-  bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
+  SYMMATH_API bool resolved() const { return !value.is_null(); }
+  SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
+  SYMMATH_API bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
 };
 
-IntegrationResult integrate(const Expression& expression, const Expression& variable,
+SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const IntegrateOptions& options = {});
 
-IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const IntegrateOptions& options = {});
 
-IntegrationResult integrate_iterated(const Expression& expression,
+SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const IntegrateOptions& options = {});
 

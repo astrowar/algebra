@@ -14,6 +14,7 @@
 // REPRESENTAÇÃO: sinal separado + magnitudes de 32 bits em ordem pequena-endiana. Sinal separado
 // evita o caso clássico de `LLONG_MIN` ter magnitude ímpar dentro do intervalo assinado.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <functional>
 #include <iosfwd>
@@ -28,51 +29,51 @@ struct IntegerDivision;
 
 class Integer {
  public:
-  Integer() = default;                       // zero
-  explicit Integer(long long value);         // explícito: numeral escrito vira Integer por decisão
-  explicit Integer(long long magnitude, bool negative);   // conveniência interna/documentada
+  SYMMATH_API Integer() = default;                       // zero
+  SYMMATH_API explicit Integer(long long value);         // explícito: numeral escrito vira Integer por decisão
+  SYMMATH_API explicit Integer(long long magnitude, bool negative);   // conveniência interna/documentada
 
   // Borda de parsing: aceita sinal opcional e dígitos decimais. Texto não é semântica aqui —
   // é como um número chega de fora (configuração, leitura de arquivo, REPL futuro).
-  static Integer from_decimal(std::string_view digits);
+  SYMMATH_API static Integer from_decimal(std::string_view digits);
 
   // --- consultas -------------------------------------------------------------
-  bool is_zero() const { return magnitude_.empty(); }
-  bool is_negative() const { return negative_; }
-  int sign() const;                          // -1, 0, +1
-  std::size_t limbs() const { return magnitude_.size(); }        // palavras de 32 bits
-  int bit_length() const;                    // quantidade de bits da magnitude
-  bool fits_long_long() const;               // cabe em long long?
-  long long to_long_long() const;            // LANÇA std::overflow_error se não couber
+  SYMMATH_API bool is_zero() const { return magnitude_.empty(); }
+  SYMMATH_API bool is_negative() const { return negative_; }
+  SYMMATH_API int sign() const;                          // -1, 0, +1
+  SYMMATH_API std::size_t limbs() const { return magnitude_.size(); }        // palavras de 32 bits
+  SYMMATH_API int bit_length() const;                    // quantidade de bits da magnitude
+  SYMMATH_API bool fits_long_long() const;               // cabe em long long?
+  SYMMATH_API long long to_long_long() const;            // LANÇA std::overflow_error se não couber
 
   // --- aritmética (sempre devolvendo novo valor) ------------------------------
-  Integer operator-() const;                 // inverte sinal (zero continua zero)
-  Integer operator+(const Integer& other) const;
-  Integer operator-(const Integer& other) const { return *this + (-other); }
-  Integer operator*(const Integer& other) const;
+  SYMMATH_API Integer operator-() const;                 // inverte sinal (zero continua zero)
+  SYMMATH_API Integer operator+(const Integer& other) const;
+  SYMMATH_API Integer operator-(const Integer& other) const { return *this + (-other); }
+  SYMMATH_API Integer operator*(const Integer& other) const;
 
   // Quociente e resto juntos: a divisão inteira é a peça de que `gcd` e a redução de racionais
   // precisam, então expomos os dois resultados sem ambiguidade sobre o sinal do resto. O tipo fica
   // FORA da classe porque um membro aninhado não pode conter o próprio tipo incompleto.
-  IntegerDivision divmod(const Integer& divisor) const;   // LANÇA std::domain_error se divisor == 0
+  SYMMATH_API IntegerDivision divmod(const Integer& divisor) const;   // LANÇA std::domain_error se divisor == 0
 
   // Definidas fora do header: dependem de IntegerDivision, completo só depois da classe.
-  Integer operator/(const Integer& divisor) const;
-  Integer operator%(const Integer& divisor) const;
+  SYMMATH_API Integer operator/(const Integer& divisor) const;
+  SYMMATH_API Integer operator%(const Integer& divisor) const;
 
-  Integer abs() const { return negative_ ? -(*this) : *this; }
-  Integer pow(unsigned exponent) const;      // exponenciação por quadrados binários
-  friend Integer gcd(Integer a, Integer b);  // MDC de valores absolutos; gcd(0,0) = 0
+  SYMMATH_API Integer abs() const { return negative_ ? -(*this) : *this; }
+  SYMMATH_API Integer pow(unsigned exponent) const;      // exponenciação por quadrados binários
+  SYMMATH_API friend Integer gcd(Integer a, Integer b);  // MDC de valores absolutos; gcd(0,0) = 0
   // Impressão decimal sem depender de fluxo — usada pelo formatador e por diagnotico.
-  std::string to_decimal() const;
+  SYMMATH_API std::string to_decimal() const;
 
   // --- comparação ------------------------------------------------------------
-  friend bool operator==(const Integer& a, const Integer& b) { return a.compare(b) == 0; }
-  friend bool operator!=(const Integer& a, const Integer& b) { return !(a == b); }
-  friend bool operator<(const Integer& a, const Integer& b) { return a.compare(b) < 0; }
-  friend bool operator<=(const Integer& a, const Integer& b) { return a.compare(b) <= 0; }
-  friend bool operator>(const Integer& a, const Integer& b) { return b < a; }
-  friend bool operator>=(const Integer& a, const Integer& b) { return b <= a; }
+  SYMMATH_API friend bool operator==(const Integer& a, const Integer& b) { return a.compare(b) == 0; }
+  SYMMATH_API friend bool operator!=(const Integer& a, const Integer& b) { return !(a == b); }
+  SYMMATH_API friend bool operator<(const Integer& a, const Integer& b) { return a.compare(b) < 0; }
+  SYMMATH_API friend bool operator<=(const Integer& a, const Integer& b) { return a.compare(b) <= 0; }
+  SYMMATH_API friend bool operator>(const Integer& a, const Integer& b) { return b < a; }
+  SYMMATH_API friend bool operator>=(const Integer& a, const Integer& b) { return b <= a; }
 
  private:
   int compare(const Integer& other) const;   // ordena primeiro por sinal, depois magnitude
@@ -86,10 +87,14 @@ class Integer {
 };
 
 // Impressão decimal (borda textual). Única forma de converter em string.
-std::ostream& operator<<(std::ostream& os, const Integer& value);
+#ifdef SYMMATH_NO_IO
+// Perfil embarcado: sem stream. Use to_decimal() e escreva no seu visor.
+#else
+SYMMATH_API std::ostream& operator<<(std::ostream& os, const Integer& value);
+#endif
 
 // Hash definido fora do header para não vazar a representação no ponto público.
-std::size_t hash_integer(const Integer& value) noexcept;
+SYMMATH_API std::size_t hash_integer(const Integer& value) noexcept;
 
 // Resultado de divisão inteira: quociente truncado e resto com o sinal do DIVIDENDO.
 struct IntegerDivision { Integer quotient; Integer remainder; };
@@ -99,7 +104,7 @@ struct IntegerDivision { Integer quotient; Integer remainder; };
 namespace std {
 template <>
 struct hash<symmath::Integer> {
-  std::size_t operator()(const symmath::Integer& value) const noexcept {
+  SYMMATH_API std::size_t operator()(const symmath::Integer& value) const noexcept {
     return symmath::hash_integer(value);
   }
 };

@@ -20,3 +20,12 @@ build-C/
 build-D/
 build-exc/
 build-E/
+build/
+build-f3/
+build-embed/
+build-nio/
+build-noexc/
+Testing/
+tools/__pycache__/
+*.pyc
+tools/module_report.txt

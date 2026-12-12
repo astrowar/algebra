@@ -5,6 +5,7 @@
 // arvore e reduzida. O conjunto pertence a um valor imutavel (SymbolAttributes),
 // entao consulta e composicao continuam puras.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <initializer_list>
 #include <vector>
@@ -24,29 +25,29 @@ enum class Attribute {
   Listable          // distribui sobre listas
 };
 
-const char* attribute_name(Attribute attribute);  // diagnostico / relatorio
+SYMMATH_API const char* attribute_name(Attribute attribute);  // diagnostico / relatorio
 
 class SymbolAttributes {
  public:
-  SymbolAttributes() = default;
-  explicit SymbolAttributes(std::vector<Attribute> attributes)
+  SYMMATH_API SymbolAttributes() = default;
+  SYMMATH_API explicit SymbolAttributes(std::vector<Attribute> attributes)
       : attributes_(std::move(attributes)) {}
-  SymbolAttributes(std::initializer_list<Attribute> attributes) : attributes_(attributes) {}
+  SYMMATH_API SymbolAttributes(std::initializer_list<Attribute> attributes) : attributes_(attributes) {}
 
-  bool has(Attribute attribute) const;
+  SYMMATH_API bool has(Attribute attribute) const;
 
   // Composicao funcional: devolve um novo conjunto com o atributo acrescentado.
-  SymbolAttributes with(Attribute attribute) const;
-  SymbolAttributes without(Attribute attribute) const;
+  SYMMATH_API SymbolAttributes with(Attribute attribute) const;
+  SYMMATH_API SymbolAttributes without(Attribute attribute) const;
 
-  const std::vector<Attribute>& attributes() const { return attributes_; }
-  bool empty() const { return attributes_.empty(); }
-  std::size_t size() const { return attributes_.size(); }
+  SYMMATH_API const std::vector<Attribute>& attributes() const { return attributes_; }
+  SYMMATH_API bool empty() const { return attributes_.empty(); }
+  SYMMATH_API std::size_t size() const { return attributes_.size(); }
 
  private:
   std::vector<Attribute> attributes_;
 };
 
-SymbolAttributes attributes(std::initializer_list<Attribute> list);
+SYMMATH_API SymbolAttributes attributes(std::initializer_list<Attribute> list);
 
 }  // namespace symmath

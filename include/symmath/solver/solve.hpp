@@ -15,6 +15,7 @@
 // Escopo deste estagio: apenas o eixo EXATO. O numerico (NSolve, FindRoot, NDSolve) vive em
 // solver/numeric.hpp e nunca contamina o núcleo; as assintóticas ficam fora.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <optional>
 #include <string>
@@ -33,19 +34,19 @@ enum class SolveMode { Generic, Complete };
 
 enum class SolveDomain { Complex, Real, Integer };
 
-const char* solve_domain_name(SolveDomain domain);   // diagnostico
+SYMMATH_API const char* solve_domain_name(SolveDomain domain);   // diagnostico
 
 // O que a Wolfram sinaliza por mensagem vira dado tipado:
 //   BranchLimited  — valido apenas no ramo principal de uma funcao inversa;
 //   Generic        — vale no espaço genérico de parâmetros restrito pelas hipóteses.
 enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
 
-const char* solve_status_name(SolveStatus status);   // diagnostico
+SYMMATH_API const char* solve_status_name(SolveStatus status);   // diagnostico
 
 // Cubics/Quartics do Wolfram: expressing raizes por radicais ou Keeping RootOf.
 enum class ClosedFormPolicy { Radicals, RootObjects };
 
-const char* closed_form_policy_name(ClosedFormPolicy policy);   // diagnostico
+SYMMATH_API const char* closed_form_policy_name(ClosedFormPolicy policy);   // diagnostico
 
 struct SolveOptions {
   // UNICO controle de alcance: Complete ⇒ conjunto completo com condições (comportamento de
@@ -66,7 +67,7 @@ struct ReductionResult {
   Assumptions conditions;
   FailureKind failure = FailureKind::None;
 
-  bool resolved() const { return !statement.is_null(); }
+  SYMMATH_API bool resolved() const { return !statement.is_null(); }
 };
 
 struct SolutionSet {
@@ -76,30 +77,37 @@ struct SolutionSet {
   Assumptions conditions;                 // restringem o espaco de parametros
   FailureKind failure = FailureKind::None;
 
-  bool empty() const { return solutions.empty(); }
-  std::size_t size() const { return solutions.size(); }
-  bool is_generic() const { return status == SolveStatus::Generic; }
+  SYMMATH_API bool empty() const { return solutions.empty(); }
+  SYMMATH_API std::size_t size() const { return solutions.size(); }
+  SYMMATH_API bool is_generic() const { return status == SolveStatus::Generic; }
+
+  // "Provadamente sem solução" não é o mesmo que "lista vazia": empty() só diz que nada foi
+  // encontrado. Esta forma exige que o motor tenha FECHADO o problema (status Complete) e não
+  // esteja se declarando não-suportado; assim a ausência vira fato, não silêncio.
+  SYMMATH_API bool proven_empty() const {
+    return status == SolveStatus::Complete && failure == FailureKind::None && solutions.empty();
+  }
 };
 
 // Núcleo: resolve um sistema de equações (cond_equal/cond_* em nivel Expression).
-SolutionSet solve(const std::vector<Expression>& equations,
+SYMMATH_API SolutionSet solve(const std::vector<Expression>& equations,
                   const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
 // Projeção: apenas os valores encontrados para cada incógnita.
-std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
+SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                  const std::vector<Expression>& unknowns,
                                                  const Assumptions& assumptions = {},
                                                  const SolveOptions& options = {});
 
 // Projeção: condição lógica completa (análogo de Reduce) já que equações são Expressions.
-ReductionResult reduce_equations(const std::vector<Expression>& equations,
+SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equations,
                                  const std::vector<Expression>& unknowns,
                                  const Assumptions& assumptions = {},
                                  const SolveOptions& options = {});
 
 // Projeção: uma única testemunha, quando existir.
-std::optional<std::vector<Replacement>> find_instance(
+SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions = {}, const SolveOptions& options = {});
 

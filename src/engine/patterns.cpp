@@ -4,7 +4,6 @@
 #include "symmath/engine/patterns.hpp"
 
 #include <algorithm>
-#include <sstream>
 
 namespace symmath {
 
@@ -168,19 +167,18 @@ Expression apply_at_levels(const Expression& function_term, const Expression& ex
 }
 
 std::string format(const MatchResult& result) {
-  std::ostringstream os;
-  if (!result.matched()) {
-    os << "<no-match>";
-    return os.str();
+  // Concatenação direta: nada de ostringstream, para não arrastar iostream ao firmware (ver format.cpp).
+  if (!result.matched()) return "<no-match>";
+  std::string out = "{";
+  const auto bindings = result.bindings();
+  for (std::size_t index = 0; index < bindings.size(); ++index) {
+    if (index) out += ",";
+    out += std::string_view(bindings[index].first.text());
+    out += "->";
+    out += format(bindings[index].second);
   }
-  os << "{";
-  for (std::size_t i = 0; i < result.bindings().size(); ++i) {
-    if (i) os << ",";
-    os << std::string_view(result.bindings()[i].first.text()) << "->"
-       << format(result.bindings()[i].second);
-  }
-  os << "}";
-  return os.str();
+  out += "}";
+  return out;
 }
 
 // TODO(Pattern Engine):

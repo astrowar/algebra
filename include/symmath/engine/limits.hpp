@@ -4,6 +4,7 @@
 // opcoes de transformacao. Centralizar aqui evita que cada modulo invente o seu
 // proprio par de contadores, e mantem a diagnostica enumerada.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <chrono>
 #include <cstddef>
@@ -21,19 +22,19 @@ struct ResourceLimits {
   // mantendo o comportamento histórico para uso desktop.
   std::size_t memory_budget_bytes = 0;
 
-  bool exceeds(std::size_t nodes) const { return nodes > max_nodes; }
+  SYMMATH_API bool exceeds(std::size_t nodes) const { return nodes > max_nodes; }
 
   // Checagem única para os dois tetos, com o motivo estruturado: quem aplica limites devolve
   // LimitExceeded + FailureKind::ResourceLimit em vez de decidir internamente qual estourou.
-  bool exceeds_memory(std::size_t estimated_bytes) const {
+  SYMMATH_API bool exceeds_memory(std::size_t estimated_bytes) const {
     return memory_budget_bytes != 0 && estimated_bytes > memory_budget_bytes;
   }
 };
 
 enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget };
 
-const char* limit_exceeded_name(LimitExceeded reason);  // diagnostico
+SYMMATH_API const char* limit_exceeded_name(LimitExceeded reason);  // diagnostico
 
-ResourceLimits default_limits();
+SYMMATH_API ResourceLimits default_limits();
 
 }  // namespace symmath

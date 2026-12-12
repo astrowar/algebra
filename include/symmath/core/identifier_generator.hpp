@@ -8,6 +8,7 @@
 // O sufixo visivel ("x#3") existe apenas como conveniencia de impressao; a identidade
 // continua sendo o Identifier completo.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string_view>
 
@@ -17,17 +18,17 @@ namespace symmath {
 
 class IdentifierGenerator {
  public:
-  IdentifierGenerator() = default;
-  explicit IdentifierGenerator(Identifier base, unsigned long long counter = 0);
+  SYMMATH_API IdentifierGenerator() = default;
+  SYMMATH_API explicit IdentifierGenerator(Identifier base, unsigned long long counter = 0);
 
-  const Identifier& base() const { return base_; }
-  unsigned long long counter() const { return counter_; }
+  SYMMATH_API const Identifier& base() const { return base_; }
+  SYMMATH_API unsigned long long counter() const { return counter_; }
 
   // Token derivado sem consumir o gerador: mesmo estado => mesmo resultado.
-  Identifier generate() const;
+  SYMMATH_API Identifier generate() const;
 
   // Devolve o sucessor imutavel (counter + 1); este objeto permanece intacto.
-  IdentifierGenerator advance() const;
+  SYMMATH_API IdentifierGenerator advance() const;
 
  private:
   Identifier base_;

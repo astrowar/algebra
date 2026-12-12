@@ -2,6 +2,7 @@
 // usa strings: cada operacao tem uma identidade enumerada, e o nome textual existe
 // apenas para relatorios humanos (operation_name).
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <vector>
 
@@ -114,13 +115,13 @@ enum class Operation {
   Transform
 };
 
-const char* symmath_version();
-bool is_debug_stub_build();
+SYMMATH_API const char* symmath_version();
+SYMMATH_API bool is_debug_stub_build();
 
-std::vector<Operation> declared_operations();
-const char* operation_name(Operation operation);  // diagnostico / relatorio
+SYMMATH_API std::vector<Operation> declared_operations();
+SYMMATH_API const char* operation_name(Operation operation);  // diagnostico / relatorio
 
 // true enquanto a operacao for um esqueleto sem implementacao matematica.
-bool operation_is_stub(Operation operation);
+SYMMATH_API bool operation_is_stub(Operation operation);
 
 }  // namespace symmath

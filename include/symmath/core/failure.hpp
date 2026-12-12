@@ -10,6 +10,7 @@
 // resultados estruturados (TransformResult, RewriteOutcome) passa a carregar o campo
 // `failure` desta enumeracao.
 #pragma once
+#include "symmath/core/api.hpp"
 
 namespace symmath {
 
@@ -20,8 +21,8 @@ enum class FailureKind {
   ResourceLimit     // iteracoes, profundidade, nos ou orcamento temporal estourados
 };
 
-const char* failure_kind_name(FailureKind kind);   // diagnostico
+SYMMATH_API const char* failure_kind_name(FailureKind kind);   // diagnostico
 
-bool is_failure(FailureKind kind);
+SYMMATH_API bool is_failure(FailureKind kind);
 
 }  // namespace symmath

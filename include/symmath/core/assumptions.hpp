@@ -8,6 +8,7 @@
 // valor (`with`, `conjunction`, operator&&), nunca modificam o original. As
 // consultas sao funcoes puras sobre a colecao; nao ha inferencia neste estagio.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <initializer_list>
 #include <string>
@@ -19,7 +20,7 @@ namespace symmath {
 
 enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equal };
 
-const char* predicate_kind_name(PredicateKind kind);
+SYMMATH_API const char* predicate_kind_name(PredicateKind kind);
 
 struct Assumption {
   PredicateKind kind = PredicateKind::Real;
@@ -31,25 +32,25 @@ struct Assumption {
 
 class Assumptions {
  public:
-  Assumptions() = default;
-  explicit Assumptions(std::vector<Assumption> items) : items_(std::move(items)) {}
-  Assumptions(std::initializer_list<Assumption> items) : items_(items) {}
+  SYMMATH_API Assumptions() = default;
+  SYMMATH_API explicit Assumptions(std::vector<Assumption> items) : items_(std::move(items)) {}
+  SYMMATH_API Assumptions(std::initializer_list<Assumption> items) : items_(items) {}
 
   // Retorna uma nova colecao com o item acrescentado (valor original intacto).
-  Assumptions with(const Assumption& item) const;
+  SYMMATH_API Assumptions with(const Assumption& item) const;
 
-  bool empty() const { return items_.empty(); }
-  std::size_t size() const { return items_.size(); }
-  const std::vector<Assumption>& items() const { return items_; }
+  SYMMATH_API bool empty() const { return items_.empty(); }
+  SYMMATH_API std::size_t size() const { return items_.size(); }
+  SYMMATH_API const std::vector<Assumption>& items() const { return items_; }
 
-  bool has_real(const Expression& x) const;
-  bool has_integer(const Expression& n) const;
-  bool has_positive(const Expression& x) const;
-  bool has_nonzero(const Expression& x) const;
-  bool has_equal(const Expression& lhs, const Expression& rhs) const;
+  SYMMATH_API bool has_real(const Expression& x) const;
+  SYMMATH_API bool has_integer(const Expression& n) const;
+  SYMMATH_API bool has_positive(const Expression& x) const;
+  SYMMATH_API bool has_nonzero(const Expression& x) const;
+  SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const;
 
   // Sem motor de inferencia: devolve apenas o que foi declarado diretamente.
-  bool implies_positive(const Expression& x) const;
+  SYMMATH_API bool implies_positive(const Expression& x) const;
 
 
  private:
@@ -57,20 +58,20 @@ class Assumptions {
 };
 
 // Conjuncao de colecoes: resultado novo, operandos inalterados.
-Assumptions conjunction(const Assumptions& a, const Assumptions& b);
-Assumptions operator&&(const Assumptions& a, const Assumptions& b);
+SYMMATH_API Assumptions conjunction(const Assumptions& a, const Assumptions& b);
+SYMMATH_API Assumptions operator&&(const Assumptions& a, const Assumptions& b);
 
 // Predicados elementares (funcoes puras do operador para o expression).
-Assumption real(const Expression& x);
-Assumption integer(const Expression& n);
-Assumption positive(const Expression& x);
-Assumption nonzero(const Expression& x);
-Assumption greater(const Expression& lhs, const Expression& rhs);
-Assumption less(const Expression& lhs, const Expression& rhs);
-Assumption equal(const Expression& lhs, const Expression& rhs);
+SYMMATH_API Assumption real(const Expression& x);
+SYMMATH_API Assumption integer(const Expression& n);
+SYMMATH_API Assumption positive(const Expression& x);
+SYMMATH_API Assumption nonzero(const Expression& x);
+SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs);
+SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs);
+SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs);
 
 // Fabrica canonica usada pelo codigo do usuario.
-Assumptions assumptions(std::initializer_list<Assumption> items);
+SYMMATH_API Assumptions assumptions(std::initializer_list<Assumption> items);
 
 // Politica de geracao de condicoes (GenerateConditions do Wolfram): tri-estado, usado por
 // integrate e limit. Vive aqui porque condicionas sao hipoteses, nao detalhe de um modulo.
@@ -79,6 +80,6 @@ Assumptions assumptions(std::initializer_list<Assumption> items);
 // sob condicoes. O ultimo existe para quem prefere ausencia a validade condicionada.
 enum class ConditionPolicy { Automatic, Always, Never, RejectConditional };
 
-const char* condition_policy_name(ConditionPolicy policy);   // diagnostico
+SYMMATH_API const char* condition_policy_name(ConditionPolicy policy);   // diagnostico
 
 }  // namespace symmath

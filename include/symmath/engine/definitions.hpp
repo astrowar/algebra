@@ -12,6 +12,7 @@
 // numerica (`evaluate`, modulo Numeric futuro) e reescrita simbólica (`rewrite`,
 // abaixo) fica explicita nos nomes.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <functional>
 #include <initializer_list>
@@ -29,17 +30,17 @@ namespace symmath {
 // Ordem em que as regras sao tentadas sobre a AST.
 enum class EvaluationStrategy { Sequential, LeftmostOutermost, LeftmostInnermost };
 
-const char* evaluation_strategy_name(EvaluationStrategy strategy);  // diagnostico
+SYMMATH_API const char* evaluation_strategy_name(EvaluationStrategy strategy);  // diagnostico
 
 // ---------------------------------------------------------------------------
 // Fabricas de regras
 // ---------------------------------------------------------------------------
 
 // lhs -> rhs: a nova forma ja e um valor pronto (avaliado na construcao da regra).
-RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement);
+SYMMATH_API RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement);
 
 // lhs :> rhs: a nova forma e produzida quando o padrao casa, a partir das ligacoes.
-RewriteRule rule_delayed(RuleId id, Pattern left,
+SYMMATH_API RewriteRule rule_delayed(RuleId id, Pattern left,
                          std::function<Expression(const MatchResult&)> builder);
 
 // ---------------------------------------------------------------------------
@@ -59,16 +60,16 @@ RewriteRule rule_delayed(RuleId id, Pattern left,
 // LevelSpec passado em rewrite(), separando "quais regras" de "onde aplicar".
 class RewriteTable {
  public:
-  RewriteTable() = default;
+  SYMMATH_API RewriteTable() = default;
 
   // Devolve uma tabela nova com a regra acrescentada sob `subject`; esta intacta.
-  RewriteTable with_rule(const Identifier& subject, RewriteRule rule) const;
+  SYMMATH_API RewriteTable with_rule(const Identifier& subject, RewriteRule rule) const;
 
   // Regras declaradas para um simbolo, em ordem de tentativa (copia imutavel).
-  std::vector<RewriteRule> rules_for(const Identifier& subject) const;
+  SYMMATH_API std::vector<RewriteRule> rules_for(const Identifier& subject) const;
 
-  bool empty() const { return entries_.empty(); }
-  std::size_t size() const { return entries_.size(); }
+  SYMMATH_API bool empty() const { return entries_.empty(); }
+  SYMMATH_API std::size_t size() const { return entries_.size(); }
 
  private:
   struct Entry {
@@ -78,7 +79,7 @@ class RewriteTable {
   std::vector<Entry> entries_;
 };
 
-RewriteTable definition_table(std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial);
+SYMMATH_API RewriteTable definition_table(std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial);
 
 // ---------------------------------------------------------------------------
 // Reescrita dirigida por definicoes
@@ -97,16 +98,16 @@ struct RewriteOutcome {
   long long iterations = 0;
   bool stabilized = false;
   FailureKind failure = FailureKind::None;   // item 3.3
-  bool failed() const { return is_failure(failure); }
+  SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 
-RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table);
-RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
+SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table);
+SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
                        const RewriteOptions& options);
 
 // Versao explicita quanto ao percurso: o mesmo motor recebe as regras (tabela) e os
 // niveis onde aplicar, sem que a tabela precise saber disso.
-RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
+SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
                        const RewriteOptions& options, LevelSpec levels);
 
 }  // namespace symmath

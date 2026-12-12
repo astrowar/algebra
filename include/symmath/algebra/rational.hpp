@@ -1,5 +1,6 @@
 // Expressoes racionais — ESQUELETO (Together, Cancel, Apart).
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string>
 #include <vector>
@@ -9,13 +10,13 @@
 
 namespace symmath {
 
-Expression together(const Expression& expression);
+SYMMATH_API Expression together(const Expression& expression);
 
-Expression apart(const Expression& expression);
-Expression apart(const Expression& expression, const Expression& variable);
+SYMMATH_API Expression apart(const Expression& expression);
+SYMMATH_API Expression apart(const Expression& expression, const Expression& variable);
 
 // Cancela fatores comuns; a restricao de dominio original deve ser preservada.
-Expression cancel(const Expression& expression);
+SYMMATH_API Expression cancel(const Expression& expression);
 
 // Restricoes de dominio registradas durante a manipulacao racional (ex.: x != 1).
 struct DomainRestriction {
@@ -32,8 +33,8 @@ struct GuardedExpression {
 };
 
 // Variante de cancel que devolve a forma e suas restricoes de dominio.
-GuardedExpression cancel_with_domain(const Expression& expression);
+SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression);
 
-std::vector<DomainRestriction> domain_restrictions(const Expression& original);
+SYMMATH_API std::vector<DomainRestriction> domain_restrictions(const Expression& original);
 
 }  // namespace symmath

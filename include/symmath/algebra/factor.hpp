@@ -1,6 +1,7 @@
 // Fatoracao — ESQUELETO. Cobre a superficie de Factor, FactorTerms, FactorList,
 // FactorComplete e FactorTermsList do tutorial Algebraic Manipulation.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string>
 #include <vector>
@@ -10,11 +11,11 @@
 
 namespace symmath {
 
-Expression factor(const Expression& expression);
-Expression factor(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression factor(const Expression& expression);
+SYMMATH_API Expression factor(const Expression& expression, const Assumptions& assumptions);
 
 // Extrai fatores que nao dependem da variavel indicada.
-Expression factor_terms(const Expression& expression, const Expression& variable);
+SYMMATH_API Expression factor_terms(const Expression& expression, const Expression& variable);
 
 // Um fator com sua multiplicidade: (x - 2)^1, (x + 3)^2, ...
 struct FactorEntry {
@@ -23,11 +24,11 @@ struct FactorEntry {
 };
 
 // Lista de fatores contentores e primitivos, como FactorList.
-std::vector<FactorEntry> factor_list(const Expression& expression);
+SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression);
 
 // Fatoracao completa sobre a extensao algébrica permitida pelas hipoteses.
-Expression factor_complete(const Expression& expression);
-Expression factor_complete(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression factor_complete(const Expression& expression);
+SYMMATH_API Expression factor_complete(const Expression& expression, const Assumptions& assumptions);
 
 // Conteudo (fator numerico/nao dependente) mais a parte primitiva restante.
 // Sao duas expressoes com papeis distintos, logo nao se usa FactorEntry aqui.
@@ -36,6 +37,6 @@ struct FactorTermsResult {
   Expression primitive_part;
 };
 
-FactorTermsResult factor_terms_list(const Expression& expression);
+SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression);
 
 }  // namespace symmath

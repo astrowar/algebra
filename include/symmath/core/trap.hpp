@@ -12,17 +12,18 @@
 // Recuperabilidade não se perde: quem precisa validar sem romper usa os acessores defensivos
 // (`try_rational()`, `try_symbol_identity()`, `try_fn_kind()`) antes de construir.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string_view>
 
 namespace symmath {
 
 // Reporta entrada inválida. NUNCA retorna.
-[[noreturn]] void reject(const char* context);
-[[noreturn]] void reject(std::string_view context);
+SYMMATH_API [[noreturn]] void reject(const char* context);
+SYMMATH_API [[noreturn]] void reject(std::string_view context);
 
 // Magnitude fora do intervalo: tipo distinto porque o chamador pode querer tratá-la à parte
 // (diferente de "parâmetro malformado"), mesmo sem exceções habilitadas.
-[[noreturn]] void reject_overflow(const char* context);
+SYMMATH_API [[noreturn]] void reject_overflow(const char* context);
 
 }  // namespace symmath

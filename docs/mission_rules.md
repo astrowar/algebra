@@ -1,0 +1,59 @@
+# Regras da missão SymMath (vale para TODOS os agentes implementadores)
+
+Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file before coding.
+
+## Regras duras (não negociáveis)
+
+1. NÃO alterar assinaturas em include/symmath/** nem criar headers públicos novos. Se uma
+   implementação exigir assinatura nova: PARE esse item e documente como gap no relatório final.
+2. Corpo de função ≤ 30 linhas (duro); prefira ≤ 15. Extraia helpers privados (anonymous
+   namespace no mesmo .cpp, ou arquivo privado novo sob o MESMO diretório, ex.:
+   src/core/equivalence_canon.{hpp,cpp}). Arquivos novos DEVEM ser registrados em
+   tools/modules.manifest (como parte do MESMO módulo) E adicionados à lista add_library do
+   CMakeLists.txt. Antes de editar esses dois arquivos compartilhados, releia-os logo antes da
+   edição e faça adições mínimas em âncoras estáveis (outros agentes podem editá-los também).
+3. SYMMATH_NO_EXCEPTIONS é o caminho embarcado: NUNCA lance exceções na library (exceto nada —
+   use reject()/reject_overflow()). Entrada inválida vira reject(). Zero dependências novas
+   (nada de iostream/%f na library; std::function/vector/string já são aceitos).
+4. Sem estado global, sem cache implícito; funções puras e determinísticas (contrato C1).
+5. NÃO fazer git commit. NÃO rodar `tools/module_budget.sh --update` nem editar
+   tools/module_baseline.txt / tools/function_baseline.txt (o orquestrador gerencia baselines).
+6. Portões que VOCÊ deve manter verdes no seu build-dir:
+   - cmake --build <seu-build-dir> -j6 && ctest --test-dir <seu-build-dir> -j6 (100%)
+   - python tools/function_length.py --check (corpo >30 linhas falha; violações grandfathered
+     não podem PIORAR)
+   - tools/module_budget.sh --check: durante implementação o módulo pode crescer além da baseline
+     congelada — isso é ESPERADO; capture o número final de linhas por módulo afetado e reporte.
+     Não é violação sua; o orquestrador rebaselineia após integrar.
+7. Testes: transforme cenários de fidelidade de stub em asserts matemáticos dourados no seu
+   arquivo de teste atribuído. Tolerâncias sempre explícitas: inteiro/racional exato; decimal/trig
+   1e-10; derivada/integral numéricas 1e-7; complexo 1e-6. Cenários stub removidos devem virar
+   assert matemático ou ser removidos com justificativa no relatório.
+8. Modo de compilação dos SEUS builds: configure SEMPRE com
+   cmake -S . -B <build-dir> -DSYMMATH_ALLOW_EXCEPTIONS=ON -DCMAKE_BUILD_TYPE=Debug
+   (rejeições observáveis via EXPECT_REJECT) e ANTES de terminar valide também que compila sem
+   warning no modo padrão: cmake -S . -B <build-dir2> && cmake --build <build-dir2> -j6
+   (esse é o caminho NO_EXCEPTIONS; -Wall -Wextra -Wpedantic limpos).
+
+## Protocolo de verificação por etapa
+Após cada grupo de mudanças: rebuild + seus testes do módulo + binários de teste vizinhos que
+você tocar. No fim: suíte inteira do seu build-dir 100%, function_length --check verde,
+compilação no modo default limpa.
+
+## Fonte primária de casos dourados: C:/dev/algebra_old
+Antecessor do projeto com testes de matemática REAL. O sistema de tipos difere (lá havia
+DomExpr, EqualityContext.axioms etc.) — NÃO copie código; extraia ENTRADA→ESPERADO e adapte à API
+atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não force assinatura.
+- FORMULA_MANIPULATION_TEST_MATRIX.csv: matriz category,id,input,operation,expected,assertion.
+- algebra/tests/*.cpp (~76 arquivos): equality_* (equivalência/adversarial), expression_* ,
+  match_200_tests, solve/integrais/sqrt/validation.
+- Docs: COMPLEX_VALIDATION.md, INVERSE_TRIG_VALIDATION.md, SQRT_INTEGRALS_VALIDATION.md,
+  GENERAL_FORMULAS_INTEGRATION.md, Regras_Transformacao_Funcoes_e_Testes.md,
+  algebra/tests/data/formulas_gerais_2_02.tsv.
+
+## Formato do relatório final (self-contained, para o orquestrador)
+- O que foi implementado por arquivo (resumo algorítmico, 1-3 linhas/arquivo).
+- Casos dourados portados: contagem + origem (CSV id / arquivo old). Gaps documentados.
+- Linhas finais por módulo afetado (saída de tools/module_budget.sh) p/ rebaseline.
+- Violações function_length que melhoraram (podem pedir --update pelo orquestrador).
+- Estado dos portões no seu build-dir e no modo default. Anything you skipped and why.

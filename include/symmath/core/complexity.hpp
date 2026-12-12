@@ -4,6 +4,7 @@
 // criterio numerico: quem devolve menor custo vence. Modelar isso como valor (e nao
 // como regra escondida dentro do algoritmo) permite ao usuario trocar o criterio.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <functional>
 
@@ -12,17 +13,17 @@
 namespace symmath {
 
 // Menor custo = forma mais simples. Retorne -1 para rejeitar uma candidata.
-using ComplexityFunction = std::function<long long(const Expression&)>;
+SYMMATH_API using ComplexityFunction = std::function<long long(const Expression&)>;
 
 // Criterios padrao disponiveis como valores.
-ComplexityFunction node_count_cost();   // tamanho da AST (base do estimate atual)
-ComplexityFunction leaf_count_cost();   // analogous a LeafCount do Wolfram
+SYMMATH_API ComplexityFunction node_count_cost();   // tamanho da AST (base do estimate atual)
+SYMMATH_API ComplexityFunction leaf_count_cost();   // analogous a LeafCount do Wolfram
 
 // Aplica um penalidade aditiva sobre outro criterio (ex.: penalizar potencias altas).
-ComplexityFunction with_penalty(ComplexityFunction base,
+SYMMATH_API ComplexityFunction with_penalty(ComplexityFunction base,
                                 std::function<long long(const Expression&)> penalty);
 
-long long evaluate_cost(const ComplexityFunction& cost, const Expression& expression);
+SYMMATH_API long long evaluate_cost(const ComplexityFunction& cost, const Expression& expression);
 
 // --- Orçamento de memória (alvo embarcado) ---------------------------------
 //
@@ -35,6 +36,6 @@ long long evaluate_cost(const ComplexityFunction& cost, const Expression& expres
 // comprimento dos identificadores + palavras das magnitudes. Serve para dimensionar e para
 // cobrar orçamento; muda junto com a representação — o que é desejável, pois é exatamente
 // essa mudança que se quer medir (compactar o nó deve aparecer aqui).
-std::size_t estimate_footprint(const Expression& expression);
+SYMMATH_API std::size_t estimate_footprint(const Expression& expression);
 
 }  // namespace symmath

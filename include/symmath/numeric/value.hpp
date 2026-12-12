@@ -1,0 +1,104 @@
+// Valor aproximado COM RASTREIO DE ERRO — o tipo que a politica deste projeto exige antes de
+// qualquer metodo numerico.
+//
+// Motivacao registrada (tutorial de Numerical Operations da Wolfram): metodo numerico ve AMOSTRAS da
+// funcao, entao pode errar sem avisar — o exemplo classico e NIntegrate perder um pico estreito de
+// Exp[-x^2] em [-10000, 10000] e devolver ~0 como se estivesse convergido. Logo o resultado nao trae
+// só o numero: traz quanto ele vale e COMO se sabe isso.
+//
+// Decisoes aqui, todas contra o comportamento padrao da Wolfram:
+//   * o valor é RATIONAL exato com raio de erro, não double solto: a perda de precisão fica visível
+//     no crescimento do denominador (D7) em vez de silenciosa no mantissa;
+//   * BoundKind distingue cota PROVADA (bisseção racional) de estimativa de método adaptativo;
+//   * resultados vindos de Numeric (double) são sempre Unknown: o double sabe o valor, não o erro;
+//   * avisos viram dados (std::vector<NumericWarning>), nunca mensagem impressa.
+#pragma once
+
+#include <optional>
+#include <vector>
+
+#include "symmath/core/api.hpp"
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/core/rational_value.hpp"
+#include "symmath/engine/limits.hpp"
+
+namespace symmath {
+
+// Como o erro foi obtido. Rigorous exige aritmética exata/provada; Estimated é adaptação clássica.
+enum class BoundKind { Rigorous, Estimated, Unknown };
+
+SYMMATH_API const char* bound_kind_name(BoundKind kind);
+
+// Motivos pelos quais um cálculo numérico parou. Separados de FailureKind: este diz SOBRE O MÉTODO,
+// aquele sobre o suporte da operação. StopReason continua restrito ao motor de regras (ver
+// engine/rules.hpp): aqui não há motor, logo não há "parou por falta de regras".
+enum class NumericStatus {
+  Converged,
+  GoalNotReached,
+  EvaluationLimit,
+  RecursionLimit,
+  NonIntegrableSingularity,
+  StepTooSmall,
+  Diverged,
+  NotConverged
+};
+
+SYMMATH_API const char* numeric_status_name(NumericStatus status);
+
+enum class NumericWarning {
+  InteriorSingularity,        // singularidade dentro da região de integração
+  GoalAboveWorkingPrecision,  // meta acima da precisão de trabalho: inatingível por construção
+  ConvergenceNotVerified,     // método adaptativo sem prova
+  ExtrapolationUsed,          // resultado depende de extrapolação
+  SlowConvergence             // orçamento consumido perto do limite
+};
+
+SYMMATH_API const char* numeric_warning_name(NumericWarning warning);
+
+// Valor com raio: |verdadeiro - value| <= error. Error zero com BoundKind::Rigorous significa EXATO.
+struct Approximation {
+  Rational value;
+  Rational error;                        // nunca negativo por construção
+  BoundKind bound = BoundKind::Unknown;
+
+  SYMMATH_API bool trustworthy() const { return bound != BoundKind::Unknown; }
+  SYMMATH_API bool exact() const { return bound == BoundKind::Rigorous && error.is_zero(); }
+};
+
+// Parte imaginária tem o mesmo rastreio: complexos não têm ordem total, então comparação aqui seria
+// mentira silenciosa (mesma filosofia de compare_values).
+struct ComplexApproximation {
+  Approximation re;
+  Approximation im;
+};
+
+// nullopt significa "ignorar" (o Infinity da Wolfram), não zero nem valor máximo mágico.
+struct Goals {
+  std::optional<long long> precision_digits;
+  std::optional<long long> accuracy_digits;
+};
+
+struct NumericLimits {
+  long long min_recursion = 0;
+  // Alinhado com ResourceLimits::recursion_depth (256). A proposta original pedia 12, o que criava
+  // dois orçamentos de recursão com valores diferentes para o mesmo conceito.
+  long long max_recursion = 256;
+  long long max_evaluations = 100000;
+  ResourceLimits resources;
+};
+
+struct NumericOptions {
+  long long working_digits = 16;   // TETO da precisão; as metas ficam abaixo dele
+  Goals goals;
+  NumericLimits limits;
+  bool record_trace = false;       // trace devolvido no resultado, não efeito colateral (C1)
+};
+
+// N[expr, n]: avaliação com dígitos declarados. Stub: devolve Unknown — número sem rastreio seria
+// exatamente o que este modulo existe para impedir.
+SYMMATH_API Approximation n_value(const Expression& expression, long long digits,
+                                  const Assumptions& assumptions = {});
+
+}  // namespace symmath

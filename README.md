@@ -215,6 +215,44 @@ cmake --build build -j4
 cd build && ctest             # roda os testes de viabilidade
 ```
 
+### Perfil embarcado (ESP32, ~1 MiB de flash)
+
+```sh
+cmake -S . -B build-embed -DSYMMATH_NO_EXCEPTIONS=ON -DSYMMATH_NO_IO=ON \
+        -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON -DCMAKE_BUILD_TYPE=MinSizeRel
+cmake --build build-embed -j6
+bash tools/embedded_size.sh build-embed     # codigo proprio, binario vinculado e orcamento
+```
+
+O que cada opção compra, medido nesta máquina (a coluna útil é a **stripped**: tabela de símbolo em
+COFF ocupa mais que o código e não vai para flash):
+
+| Configuração | código da lib | símbolos ostream | `embedded_min` strippado | `symmath_demo` strippado |
+| --- | --- | --- | --- | --- |
+| default (debug) | — | 20 | — | ~800 KB (arquivo) |
+| `MinSizeRel` + seções/gc | 66 KB | 7 | 155 KB → 69 KB | 87 KB |
+| + `SYMMATH_NO_LIBC_FLOAT` | 66 KB | 0 | **43,5 KB** | **61 KB** |
+
+Três decisões apareceram aqui, e nenhuma é gosto:
+
+* **`SYMMATH_NO_IO`** remove as sobrecargas `operator<<` dos headers: nenhum TU pode puxar iostream por
+  engano, e a saída passa a ser `format_into(expr, buffer, capacidade)`.
+* **Perfil de compilador** (`SYMMATH_EMBEDDED_PROFILE`): `-fno-threadsafe-statics`, `-fno-ident`, sem
+  tabelas de desempilhamento. Sozinho derrubou o `symmath_demo` de 332 KB para 198 KB de arquivo.
+* **`SYMMATH_NO_LIBC_FLOAT`**: `%.*f` puxa `__gdtoa` e a família `__pformat_emit_*`, que sozinhos pesavam
+  ~25 KB no binário final — mais que metade da biblioteca. O formatador passou a escrever os dígitos por
+  aritmética inteira (`src/internal/text.cpp`) e o snprintf ficou atrás de uma guarda, só como reserva
+  documentada para magnitude fora do intervalo exato.
+
+Toda formatação vive num único lugar — `src/internal/text.cpp` — e o teste `text_boundary` falha se
+alguém voltar a abrir um stream ou chamar snprintf fora dali.
+
+Onde o tamanho continua morando: o programa mínimo que consome a biblioteca ocupa ~43,5 KB (4,1% do flash),
+desses ~42 KB são `.text` do próprio demo. Os vetores seguintes são dependências, não nós da AST:
+`shared_ptr` (blocos de controle instanciados para `Node`), `std::function` (regras/transformações) e
+`basic_string`. Reduzir isso exige trocar ponteiros compartilhados por arena/ponteiro intrusivo e
+callbacks por ponteiro de função + contexto — decisão de design, não flag de compilador.
+
 ## Proximo passo
 
 Ligar o **Algebra Engine** na ordem: representacao canonica de polinomio →

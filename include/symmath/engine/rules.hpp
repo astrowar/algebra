@@ -6,6 +6,7 @@
 // e imutavel (`with_rule`, `operator|` devolvem conjuntos novos). O rastreamento
 // usa ids inteiros, nunca texto.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <functional>
 #include <initializer_list>
@@ -33,8 +34,8 @@ struct RuleResult {
   bool applied = false;
   Expression expression;
 
-  static RuleResult not_applicable() { return RuleResult{}; }
-  static RuleResult produced(Expression value) {
+  SYMMATH_API static RuleResult not_applicable() { return RuleResult{}; }
+  SYMMATH_API static RuleResult produced(Expression value) {
     RuleResult result;
     result.applied = true;
     result.expression = std::move(value);
@@ -42,7 +43,7 @@ struct RuleResult {
   }
 };
 
-using RuleFunction = std::function<RuleResult(const Expression&, const TransformContext&)>;
+SYMMATH_API using RuleFunction = std::function<RuleResult(const Expression&, const TransformContext&)>;
 
 struct Rule {
   RuleId id = 0;
@@ -51,29 +52,29 @@ struct Rule {
 
 class RuleSet {
  public:
-  RuleSet() = default;
-  explicit RuleSet(std::vector<Rule> rules) : rules_(std::move(rules)) {}
+  SYMMATH_API RuleSet() = default;
+  SYMMATH_API explicit RuleSet(std::vector<Rule> rules) : rules_(std::move(rules)) {}
 
-  RuleSet with_rule(Rule rule) const;  // novo conjunto, este intacto
+  SYMMATH_API RuleSet with_rule(Rule rule) const;  // novo conjunto, este intacto
 
-  const std::vector<Rule>& rules() const { return rules_; }
-  std::size_t size() const { return rules_.size(); }
-  bool empty() const { return rules_.empty(); }
+  SYMMATH_API const std::vector<Rule>& rules() const { return rules_; }
+  SYMMATH_API std::size_t size() const { return rules_.size(); }
+  SYMMATH_API bool empty() const { return rules_.empty(); }
 
  private:
   std::vector<Rule> rules_;
 };
 
-RuleSet algebraic_rules();
-RuleSet polynomial_rules();
-RuleSet rational_rules();
-RuleSet trigonometric_rules();
-RuleSet complex_rules();
-RuleSet special_function_rules();
+SYMMATH_API RuleSet algebraic_rules();
+SYMMATH_API RuleSet polynomial_rules();
+SYMMATH_API RuleSet rational_rules();
+SYMMATH_API RuleSet trigonometric_rules();
+SYMMATH_API RuleSet complex_rules();
+SYMMATH_API RuleSet special_function_rules();
 
-RuleSet union_of(const RuleSet& left, const RuleSet& right);
-RuleSet operator|(const RuleSet& left, const RuleSet& right);
-RuleSet transformation_rules(std::initializer_list<RuleSet> sets);
+SYMMATH_API RuleSet union_of(const RuleSet& left, const RuleSet& right);
+SYMMATH_API RuleSet operator|(const RuleSet& left, const RuleSet& right);
+SYMMATH_API RuleSet transformation_rules(std::initializer_list<RuleSet> sets);
 
 struct TransformOptions {
   long long max_iterations = 32;
@@ -91,7 +92,7 @@ enum class StopReason {
   NoRules
 };
 
-const char* stop_reason_name(StopReason reason);  // diagnostico
+SYMMATH_API const char* stop_reason_name(StopReason reason);  // diagnostico
 
 struct TransformResult {
   Expression expression;         // forma final observada
@@ -103,12 +104,12 @@ struct TransformResult {
   StopReason stop_reason = StopReason::NoRules;
   FailureKind failure = FailureKind::None;   // item 3.3: motivo estruturado
   std::vector<RuleId> applied;   // sequencia de regras aplicadas (auditoria)
-  bool converged() const { return !is_failure(failure) && stop_reason == StopReason::FixedPoint; }
-  bool failed() const { return is_failure(failure); }
+  SYMMATH_API bool converged() const { return !is_failure(failure) && stop_reason == StopReason::FixedPoint; }
+  SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 
-TransformResult transform(const Expression& expression, const RuleSet& rules);
-TransformResult transform(const Expression& expression, const RuleSet& rules,
+SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules);
+SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
                           const TransformOptions& options);
 
 }  // namespace symmath

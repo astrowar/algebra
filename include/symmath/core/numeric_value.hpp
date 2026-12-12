@@ -11,6 +11,7 @@
 //   * `Numeric` nunca entra em operação exata: quem tentar recebe motivo estruturado, não resultado
 //     contaminado.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <cmath>
 #include <cstddef>
@@ -21,32 +22,32 @@ namespace symmath {
 
 class Numeric {
  public:
-  Numeric() = default;                                    // zero
-  explicit Numeric(double value) : value_(value) {}       // sem conversão implícita a partir de double
+  SYMMATH_API Numeric() = default;                                    // zero
+  SYMMATH_API explicit Numeric(double value) : value_(value) {}       // sem conversão implícita a partir de double
 
-  double value() const { return value_; }
-  bool is_zero() const { return value_ == 0.0; }
-  bool is_finite() const { return std::isfinite(value_); }
+  SYMMATH_API double value() const { return value_; }
+  SYMMATH_API bool is_zero() const { return value_ == 0.0; }
+  SYMMATH_API bool is_finite() const { return std::isfinite(value_); }
 
   // Comparação exige tolerância nomeada: esconder epsilon atrás de operator== é exatamente o erro
   // que este tipo evita ao não oferecer operator==.
-  bool approximately_equal(Numeric other, double tolerance = 1e-12) const {
+  SYMMATH_API bool approximately_equal(Numeric other, double tolerance = 1e-12) const {
     return std::fabs(value_ - other.value_) <= tolerance;
   }
-  int compare(Numeric other, double tolerance = 1e-12) const {
+  SYMMATH_API int compare(Numeric other, double tolerance = 1e-12) const {
     const double difference = value_ - other.value_;
     if (std::fabs(difference) <= tolerance) return 0;
     return difference < 0 ? -1 : 1;
   }
 
   // Aritmética propagando NaN/Inf de forma previsível (IEEE já faz; explicitamos para leitura).
-  Numeric operator+(Numeric other) const { return Numeric{value_ + other.value_}; }
-  Numeric operator-(Numeric other) const { return Numeric{value_ - other.value_}; }
-  Numeric operator*(Numeric other) const { return Numeric{value_ * other.value_}; }
-  Numeric operator/(Numeric other) const { return Numeric{value_ / other.value_}; }
+  SYMMATH_API Numeric operator+(Numeric other) const { return Numeric{value_ + other.value_}; }
+  SYMMATH_API Numeric operator-(Numeric other) const { return Numeric{value_ - other.value_}; }
+  SYMMATH_API Numeric operator*(Numeric other) const { return Numeric{value_ * other.value_}; }
+  SYMMATH_API Numeric operator/(Numeric other) const { return Numeric{value_ / other.value_}; }
 
   // Impressão decimal controlada: casas decimais são parâmetro, não detalhe escondido.
-  std::string to_string(unsigned decimals = 6) const;
+  SYMMATH_API std::string to_string(unsigned decimals = 6) const;
 
  private:
   double value_ = 0.0;

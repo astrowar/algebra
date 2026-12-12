@@ -18,6 +18,7 @@ cmake --build build --target check          # suíte paralela (~1 s de trabalho)
 bash tools/regen_api_inventory.sh --check   # Apêndice D em dia (símbolos)
 bash tools/regen_api_inventory.sh --prose-check      # quantos símbolos a prosa cita
 bash tools/gen_api_surface.sh --check       # Apêndice E em dia (assinaturas reais)
+bash tools/mark_api.sh --check              # toda declaração pública carrega SYMMATH_API
 bash tools/api_coverage.sh                  # todo símbolo exercitado por teste
 bash tools/static_analysis.sh               # clang-tidy + baseline (opt-in no ctest)
 bash tools/hardened_build.sh                # libstdc++ endurecida (_GLIBCXX_DEBUG)
@@ -32,6 +33,68 @@ Consequência deliberada de design: a prosa **não** lista assinatura por símbo
 o Apêndice E, gerado. Assim o texto descreve contratos e medições (onde reside o juízo humano) e não
 copia tipos (onde residem os fatos sujeitos a mudar). O invariante ficou em duas partes verificáveis:
 todo símbolo tem assinatura gerada (E) e todo símbolo é exercitado por teste (`api_coverage.sh`).
+
+### 1.1 A marca do que o usuário consome
+
+Os Apêndices respondem "o que existe"; não respondem "o que é contrato público" — essa segunda
+pergunta precisa estar no **código**, porque ferramenta externa (doxygen, linters de release, script
+de empacotamento) nunca lê este arquivo.
+
+Toda declaração pública consumida pelo usuário leva `SYMMATH_API` antes da assinatura
+(`include/symmath/core/api.hpp`):
+
+```cpp
+SYMMATH_API Expression symbol(std::string_view name);
+SYMMATH_API [[noreturn]] void reject(const char* context);
+```
+
+O que a marca faz e o que não faz:
+
+* em build de biblioteca compartilhada vira `visibility("default")` — o símbolo é exportado;
+* no alvo estático/header-only atual expande para **nada**: zero custo e zero tamanho (as medições
+  do README e os alvos embarcados continuam válidas);
+* `SYMMATH_STUB` separa o que já é resultado do que ainda devolve a própria entrada
+  (`engine/status.hpp`), para a ferramenta reportar "N públicas, M esqueléticas" em vez de tratar
+  as duas categorias como iguais.
+
+Rastreio por ferramenta externa:
+
+```bash
+grep -rn 'SYMMATH_API' include/     # superfície declarada, sem passar pelas ferramentas do repo
+bash tools/mark_api.sh             # declarações públicas sem marca (falha no ctest)
+```
+
+Detalhe de implementação, campos privados e tipos auxiliares de diagnóstico **não** levam a marca: é
+isso que os torna rastreáveis como internos. O teste `api_public_markers` falha se uma declaração
+pública escapar sem marca.
+
+### 1.2 Ordem estrutural total (o que dá base ao determinismo)
+
+"Prometer forma canônica determinística" só significa algo se existir uma **relação total** sobre
+árvores para desempatar. Hoje há trêsnoções distintas, e confundi-las é o erro:
+
+| Relação | Responde | Onde vive |
+| --- | --- | --- |
+| `expr_equal` / `operator==` | "é a mesma árvore?" — sim ou não, sem ordem | `core/expression.hpp` |
+| `compare_values` | "qual é menor matematicamente?" — com `NotComparable` explícito em complexos e genéricos | `core/equivalence.hpp` |
+| `structural_order` / `structural_less` | "vem antes na ordem fixa?" — **-1, 0 ou +1 sempre**, nunca incomparável | `core/equivalence.hpp` |
+
+`structural_order` percorre campos determinísticos (tipo, payload, filhos em ordem lexicográfica) e
+por isso cobre todo par. É o que `candidate_forms` vai usar para desempatar formas de custo igual,
+e o que permite ordenar coleções (`std::sort` com `structural_less`) sem chamar comparação N² vezes.
+
+Duas consequências escritas de propósito, porque surpreendem:
+
+* `expr_equal` ignora `numeric_payload`, `extended_kind` e `fn_identity`; `structural_order` **entra**
+  com esses campos. Logo dois nós podem ser "iguais" para `==` e distintos para a ordem. Quem quer
+  desempate estável usa `structural_order`; quem quer identidade usa `==`.
+* A posição dos tipos vem da ordem de declaração de `NodeType`: estável dentro de um build, mas **não**
+  é ABI. Nenhuma promessa de compatibilidade entre versões deve ser feita sobre valores absolutos
+  dessa comparação — só sobre a consistência relativa.
+
+Em `Numeric`, NaN ordena depois de todos os finitos e só é igual a si mesmo quando os bits coincidem:
+portanto a relação continua reflexiva e transitiva, ao contrário do que aconteceria se NaN entrasse
+numa comparação usual.
 
 ---
 
@@ -263,6 +326,48 @@ Cada algoritmo entra com property test: `expand(factor(p)) ≡ p`, `diff(integra
 | `Integrate` | `calculus/integrate.hpp` | `ConditionPolicy` com quatro comportamentos |
 | `Solve`/`Reduce`/`FindInstance` | `solver/solve.hpp` | `Reduce` devolve afirmação lógica (`ReductionResult`) |
 | `NSolve`/`FindRoot`/`NIntegrate` | `solver/numeric.hpp` | incerteza viaja em cotas racionais, não em float |
+| `DSolve`, `DSolveValue` | **não existe** | ver "Equações diferenciais" abaixo: a escolha é deliberada |
+| `NDSolve`, `NDSolveValue` | **fora de escopo** | EDO/EDP dependente do tempo pertence ao eixo numérico; hoje só existe `numeric::BoundedValue` |
+| `NDEigensystem`, `NDEigenvalues` | **fora de escopo** | exige discretização (FEM/diferenças finitas), que nao é calculo simbolico exato |
+| `Eigenvalues`, `Eigensystem` sobre matriz | `linalg/matrix.hpp` (parcial) | `Matrix` existe como valor; diagonalização ainda nao |
+| `KroneckerDelta` | `piecewise` + `cond_equal` | delta é caso condicional, nao simbolo no catalogo |
+| `HermiteH`, `ChebyshevU`, funcoes especiais | `custom_function(Identifier, …)` | identidade vem de token, nunca de texto (C2) |
+| `Assuming` | `core/assumptions.hpp` | conjução tipada; disjunção vive em `cond_or` na AST |
+| `Table`, `SparseArray`, `MatrixForm`, `Plot*`, `Animate` | — | construção estrutural usa `list`/`make_*`; impressao é so `format`; nao ha visualização por decisao |
+
+### Equações diferenciais: o que este projeto decide nao ser
+
+A superficie Wolfram trata EDO/EDP como uma pasta única (`DSolve` tenta analitico, cai para
+`NDSolve`). Aqui a separação é por natureza, e cada metade tem dono diferente:
+
+* o **simbolico** continua sendo arvore: `derivative_of(f, {n})` cria o nó `Derivative[n][f]` sem
+  calcular nada, exatamente como `Inactive` faz com qualquer outra operacao. Um futuro `dsolve`
+  devolve essa árvore marcada, nunca um closed form avaliado.
+* o **numerico** mora em `solver/numeric.hpp` (e, na proposta em discussao, em `numeric/`), onde todo
+  resultado carrega cota. Autovalor de problema diferencial (`NDEigensystem`) exige discretizacao,
+  portanto e trabalho desse eixo — nao entra no nucleo exato.
+
+Consequência prática para o oscilador quártico: a rota "expansão em base de Hermite + diagonalização"
+é a que cabe aqui (matriz racional, entrada exata); a rota "resolver a EDO diretamente" nao tem
+contraparte e nao deve ser simulada com stubs que devolvem a entrada.
+
+### O que um futuro `dsolve` herdaria das paginas de DSolve/DSolveValue
+
+Cinco decisoes ja tomadas la viram restricoes diretas sobre codigo ja existente:
+
+| Comportamento da Wolfram | Contraparte neste projeto |
+| --- | --- |
+| `DSolve` devolve lista de regras e pode ter multiplas solucoes; `DSolveValue` devolve expressao unica | resultado estruturado com lista ordenada (como `SolutionSet`) mais projeção fina; nunca uma unica saida ambigua |
+| solucao pode conter somas/integrais **`Inactive`** com constantes `K[1]`, `K[2]` | nó `NodeType::Inactive` ja existe, e constantes determinísticas vem do `IdentifierGenerator` (mesmo mecanismo de `C#n` em `IntegrationResult`) |
+| a forma da saida depende da forma da funcao pedida (`u` -> funcao pura, `u[x]` -> expressão) | ja ha `lambda` (termo) e `apply_function` (aplicacao); o `dsolve` precisaria seguir a mesma regra em vez de inventar convenção |
+| fronteiras sao equacoes em pontos (`u[x1] == a`, `u'[x2] == b`) | mesmas `cond_equal`/`Derivative[n][f]` ja usados por `solve`; nada de DSL paralelo |
+| `N[DSolveValue[...]]` despacha para o numerico quando nao ha forma fechada | troca EXPLICITA de eixo (resultado carrega motivo), nunca fallback silencioso dentro do nucleo |
+
+Fora do escopo declarado: DDE (historico `u[x /; x < x0]`), hibridas com `WhenEvent`, modelos de
+transferencia/espaco-de-estado e regios para EDP. Uma pea que ENCAIXA e vale registrar: a Wolfram
+aceita `u ∈ Vectors[n]` / `u ∈ Matrices[{m,n}]`, ou seja, incognita vetorial — que e exatamente o tipo
+`linalg/Matrix` desta API, entao um sistema linear de EDOs vectoriais tem representacao tipada desde ja.
+
 
 ## Apêndice B — Inventário de arquivos
 
@@ -313,9 +418,47 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
-Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
+Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
+Membros aparecem como `Tipo::nome`. Campos de dados e enumeradores não são listados aqui:
+existem só como ASSINATURA no Apêndice E.
 
 `algebra/complex.hpp`
 
@@ -326,730 +469,2442 @@ complex_expand
 `algebra/expand.hpp`
 
 ```
-expand expand_all
+expand
+expand_all
 ```
 
 `algebra/factor.hpp`
 
 ```
-factor factor_complete factor_list factor_terms factor_terms_list
+FactorEntry::FactorEntry
+FactorTermsResult::FactorTermsResult
+factor
+factor_complete
+factor_list
+factor_terms
+factor_terms_list
 ```
 
 `algebra/polynomial.hpp`
 
 ```
-coefficient coefficient_list coefficient_rules collect degree exponent monomial_list 
-polynomial_gcd polynomial_quotient polynomial_remainder terms_list
+CoefficientRule::CoefficientRule
+DegreeResult::DegreeResult
+coefficient
+coefficient_list
+coefficient_rules
+collect
+degree
+exponent
+monomial_list
+polynomial_gcd
+polynomial_quotient
+polynomial_remainder
+terms_list
 ```
 
 `algebra/rational.hpp`
 
 ```
-apart cancel cancel_with_domain domain_restrictions together
+DomainRestriction::DomainRestriction
+GuardedExpression::GuardedExpression
+apart
+cancel
+cancel_with_domain
+domain_restrictions
+together
 ```
 
 `algebra/simplify.hpp`
 
 ```
-best_candidate candidate_forms default_transformations full_simplify refine simplify 
+SimplifyOptions::SimplifyOptions
+SimplifyOptions::node_count_cost
+TransformationScope::TransformationScope
+best_candidate
+candidate_forms
+default_transformations
+full_simplify
+refine
+simplify
 transformation_scope_name
 ```
 
 `algebra/structural.hpp`
 
 ```
-denominator evaluate_numeric first last length numerator part part_path substitute
+Replacement::Replacement
+denominator
+evaluate_numeric
+first
+last
+length
+numerator
+part
+part_path
+substitute
 ```
 
 `algebra/trigonometric.hpp`
 
 ```
-exp_to_trig function_expand power_expand trig_expand trig_factor trig_reduce trig_to_exp
+exp_to_trig
+function_expand
+power_expand
+trig_expand
+trig_factor
+trig_reduce
+trig_to_exp
 ```
 
 `calculus/differentiate.hpp`
 
 ```
-derivative_of derivative_orders diff_var differentiate is_derivative_operator operator_form 
+DiffVar::DiffVar
+Expression
+derivative_of
+derivative_orders
+diff_var
+differentiate
+is_derivative_operator
+operator_form
 total_order
 ```
 
 `calculus/integrate.hpp`
 
 ```
-antiderivative_domain_name constant_policy_name integrate integrate_definite 
-integrate_iterated integration_status_name
+AntiderivativeDomain::AntiderivativeDomain
+ConstantPolicy::ConstantPolicy
+IntegrateOptions::IntegrateOptions
+IntegrationResult::IntegrationResult
+IntegrationResult::needs_conditions
+IntegrationResult::resolved
+IntegrationResult::unverified
+IntegrationStatus::IntegrationStatus
+IteratedRange::IteratedRange
+antiderivative_domain_name
+constant_policy_name
+integrate
+integrate_definite
+integrate_iterated
+integration_status_name
 ```
 
 `calculus/limit.hpp`
 
 ```
-direction_kind_name limit limit_multivariate limit_nested limit_point limit_status_name
+Direction::Direction
+DirectionKind::DirectionKind
+LimitOptions::LimitOptions
+LimitPoint::LimitPoint
+LimitResult::LimitResult
+LimitResult::needs_conditions
+LimitResult::resolved
+LimitStatus::LimitStatus
+direction_kind_name
+limit
+limit_multivariate
+limit_nested
+limit_point
+limit_status_name
 ```
 
 `calculus/series.hpp`
 
 ```
-big_o compose_series has_residual_term normal_series series taylor truncate_to_order
+Expression
+SeriesData::SeriesData
+SeriesData::at_infinity
+big_o
+compose_series
+has_residual_term
+normal_series
+series
+taylor
+truncate_to_order
 ```
 
 `core/assumptions.hpp`
 
 ```
-assumptions condition_policy_name conjunction equal greater integer less nonzero positive 
-predicate_kind_name real
+Assumption::Assumption
+Assumptions::Assumptions
+Assumptions::empty
+Assumptions::has_equal
+Assumptions::has_integer
+Assumptions::has_nonzero
+Assumptions::has_positive
+Assumptions::has_real
+Assumptions::implies_positive
+Assumptions::items
+Assumptions::size
+Assumptions::with
+ConditionPolicy::ConditionPolicy
+PredicateKind::PredicateKind
+assumptions
+condition_policy_name
+conjunction
+equal
+greater
+integer
+less
+nonzero
+positive
+predicate_kind_name
+real
 ```
 
 `core/attributes.hpp`
 
 ```
-attribute_name attributes
+Attribute::Attribute
+SymbolAttributes::SymbolAttributes
+SymbolAttributes::attributes
+SymbolAttributes::empty
+SymbolAttributes::has
+SymbolAttributes::size
+SymbolAttributes::with
+SymbolAttributes::without
+attribute_name
+attributes
 ```
 
 `core/complexity.hpp`
 
 ```
-estimate_footprint evaluate_cost leaf_count_cost node_count_cost with_penalty
+estimate_footprint
+evaluate_cost
+leaf_count_cost
+long
+node_count_cost
+with_penalty
 ```
 
 `core/constants.hpp`
 
 ```
-euler imaginary_unit is_constant_named pi
+euler
+imaginary_unit
+is_constant_named
+pi
 ```
 
 `core/equivalence.hpp`
 
 ```
-compare_values equivalent order_result_name
+EquivalenceQuery::EquivalenceQuery
+OrderResult::OrderResult
+compare_values
+equivalent
+order_result_name
+structural_less
+structural_order
 ```
 
 `core/expression.hpp`
 
 ```
-abs add apply_function apply_to_args approximate catalog_fn_names complex_imaginary_part 
-complex_infinity complex_number complex_real_part cond_and cond_equal cond_greater 
-cond_less cond_not cond_not_equal cond_or constant cos count_nodes custom_function 
-custom_function_name derivative_term exp expr_equal expression_head extended_kind_name 
-extended_kind_of fn_kind_name fn_kind_of gamma hold hold_kind_name hold_kind_of inactive 
-indeterminate is_approximate is_complex_number is_conditional is_custom_function 
-is_derivative is_extended is_held is_inactive is_list is_piecewise is_root_object lambda 
-list log make_add make_fn make_mul make_pow mul negative_infinity node_type_name number 
-numeric_value_of piecewise positive_infinity pow rational rebuild root_of sin sqrt symbol 
+Expression
+Expression::Expression
+Expression::args
+Expression::bool
+Expression::fn_kind
+Expression::is_null
+Expression::node
+Expression::numeric_payload
+Expression::rational_value
+Expression::symbol_identity
+Expression::try_fn_kind
+Expression::try_rational
+Expression::try_symbol_identity
+Expression::type
+ExtendedKind::ExtendedKind
+FnKind::FnKind
+HoldKind::HoldKind
+Node::Node
+NodeType::NodeType
+abs
+add
+apply_function
+apply_to_args
+approximate
+catalog_fn_names
+complex_imaginary_part
+complex_infinity
+complex_number
+complex_real_part
+cond_and
+cond_equal
+cond_greater
+cond_less
+cond_not
+cond_not_equal
+cond_or
+constant
+cos
+count_nodes
+custom_function
+custom_function_name
+derivative_term
+exp
+expr_equal
+expression_head
+extended_kind_name
+extended_kind_of
+fn_kind_name
+fn_kind_of
+gamma
+hold
+hold_kind_name
+hold_kind_of
+inactive
+indeterminate
+is_approximate
+is_complex_number
+is_conditional
+is_custom_function
+is_derivative
+is_extended
+is_held
+is_inactive
+is_list
+is_piecewise
+is_root_object
+lambda
+list
+log
+make_add
+make_fn
+make_mul
+make_pow
+mul
+negative_infinity
+node_type_name
+number
+numeric_value_of
+piecewise
+positive_infinity
+pow
+rational
+rebuild
+root_of
+sin
+sqrt
+symbol
 tan
 ```
 
 `core/failure.hpp`
 
 ```
-failure_kind_name is_failure
+FailureKind::FailureKind
+failure_kind_name
+is_failure
 ```
 
 `core/format.hpp`
 
 ```
-format format_into join
+format
+format_into
+join
 ```
 
 `core/head.hpp`
 
 ```
-head head_kind_name
+Head::Head
+Head::functional
+Head::functional_term
+Head::kind
+Head::structural
+Head::structural_type
+Head::symbolic
+Head::symbolic_name
+HeadKind::HeadKind
+head
+head_kind_name
 ```
 
 `core/identifier.hpp`
 
 ```
+Identifier::Identifier
+Identifier::data
+Identifier::empty
+Identifier::generated
+Identifier::length
+Identifier::origin
+Identifier::text
+Origin::Origin
+hash::hash
 identifier_text
+```
+
+`core/identifier_generator.hpp`
+
+```
+IdentifierGenerator::IdentifierGenerator
+IdentifierGenerator::advance
+IdentifierGenerator::base
+IdentifierGenerator::counter
+IdentifierGenerator::generate
 ```
 
 `core/index.hpp`
 
 ```
-all from_end index_equal index_kind_name position span
+Index::Index
+IndexKind::IndexKind
+all
+from_end
+index_equal
+index_kind_name
+position
+span
 ```
 
 `core/integer.hpp`
 
 ```
+Integer::Integer
+Integer::abs
+Integer::bit_length
+Integer::divmod
+Integer::fits_long_long
+Integer::from_decimal
+Integer::gcd
+Integer::is_negative
+Integer::is_zero
+Integer::limbs
+Integer::pow
+Integer::sign
+Integer::to_decimal
+Integer::to_long_long
+IntegerDivision::IntegerDivision
+hash::hash
 hash_integer
 ```
 
 `core/node_invariants.hpp`
 
 ```
-invariant_violation node_invariants_hold
+invariant_violation
+node_invariants_hold
+```
+
+`core/numeric_value.hpp`
+
+```
+Numeric::Numeric
+Numeric::approximately_equal
+Numeric::compare
+Numeric::is_finite
+Numeric::is_zero
+Numeric::to_string
+Numeric::value
 ```
 
 `core/rational_value.hpp`
 
 ```
+Rational::Rational
+Rational::denominator
+Rational::is_integer
+Rational::is_negative
+Rational::is_one
+Rational::is_zero
+Rational::numerator
+Rational::sign
+hash::hash
 igcd
 ```
 
 `core/symbol.hpp`
 
 ```
-is_constant is_operator is_rational is_symbol symbol_of
+is_constant
+is_operator
+is_rational
+is_symbol
+symbol_of
+```
+
+`core/trap.hpp`
+
+```
+reject
+reject_overflow
 ```
 
 `engine/composition.hpp`
 
 ```
-apply_term compose compose_functions fixed_point fold_left map_at_levels map_terms 
-map_thread nest nest_list nest_while select_subexpressions
+Expression
+apply_term
+bool
+compose
+compose_functions
+fixed_point
+fold_left
+map_at_levels
+map_terms
+map_thread
+nest
+nest_list
+nest_while
+select_subexpressions
 ```
 
 `engine/definitions.hpp`
 
 ```
-definition_table evaluation_strategy_name rewrite rule_delayed rule_immediate
+EvaluationStrategy::EvaluationStrategy
+Expression
+RewriteOptions::RewriteOptions
+RewriteOutcome::RewriteOutcome
+RewriteOutcome::failed
+RewriteTable::RewriteTable
+RewriteTable::empty
+RewriteTable::rules_for
+RewriteTable::size
+RewriteTable::with_rule
+definition_table
+evaluation_strategy_name
+rewrite
+rule_delayed
+rule_immediate
 ```
 
 `engine/limits.hpp`
 
 ```
-default_limits limit_exceeded_name
+LimitExceeded::LimitExceeded
+ResourceLimits::ResourceLimits
+ResourceLimits::exceeds
+ResourceLimits::exceeds_memory
+default_limits
+limit_exceeded_name
 ```
 
 `engine/patterns.hpp`
 
 ```
-alternative any apply_at_levels conditional format match match_q match_with_bindings 
-of_type optional pattern_equal pattern_equality pattern_equality_name pattern_kind_name 
-replace_all replace_at_levels replace_part satisfying sequence_any variable
+MatchResult::MatchResult
+MatchResult::bindings
+MatchResult::bound
+MatchResult::has
+MatchResult::matched
+MatchResult::unmatched
+NamedPredicate::NamedPredicate
+Pattern::Pattern
+PatternEquality::PatternEquality
+PatternKind::PatternKind
+RewriteRule::Expression
+RewriteRule::RewriteRule
+alternative
+any
+apply_at_levels
+bool
+conditional
+format
+match
+match_q
+match_with_bindings
+of_type
+optional
+pattern_equal
+pattern_equality
+pattern_equality_name
+pattern_kind_name
+replace_all
+replace_at_levels
+replace_part
+satisfying
+sequence_any
+variable
 ```
 
 `engine/rules.hpp`
 
 ```
-algebraic_rules complex_rules polynomial_rules rational_rules special_function_rules 
-stop_reason_name transform transformation_rules trigonometric_rules union_of
+Rule::Rule
+RuleResult
+RuleResult::RuleResult
+RuleResult::not_applicable
+RuleResult::produced
+RuleSet::RuleSet
+RuleSet::empty
+RuleSet::rules
+RuleSet::size
+RuleSet::with_rule
+StopReason::StopReason
+TransformContext::TransformContext
+TransformOptions::TransformOptions
+TransformResult::TransformResult
+TransformResult::converged
+TransformResult::failed
+algebraic_rules
+complex_rules
+polynomial_rules
+rational_rules
+special_function_rules
+stop_reason_name
+transform
+transformation_rules
+trigonometric_rules
+union_of
 ```
 
 `engine/status.hpp`
 
 ```
-declared_operations is_debug_stub_build operation_is_stub operation_name symmath_version
+Operation::Operation
+declared_operations
+is_debug_stub_build
+operation_is_stub
+operation_name
+symmath_version
 ```
 
 `engine/traversal.hpp`
 
 ```
-at_depth every_level first_level including_root level_spec_equal
+LevelSpec::LevelSpec
+at_depth
+every_level
+first_level
+including_root
+level_spec_equal
+```
+
+`linalg/eigen.hpp`
+
+```
+EigenResult::EigenResult
+Eigenpair::Eigenpair
+characteristic_polynomial
+eigensystem
+```
+
+`linalg/linear_programming.hpp`
+
+```
+ConstraintSense::ConstraintSense
+LinearProgram::LinearProgram
+LpResult::LpResult
+LpStatus::LpStatus
+VariableBounds::VariableBounds
+constraint_sense_name
+linear_programming
+lp_status_name
+```
+
+`linalg/matrix.hpp`
+
+```
+Matrix::Expression
+Matrix::Matrix
+Matrix::at
+Matrix::block
+Matrix::cols
+Matrix::diagonal
+Matrix::empty
+Matrix::from_function
+Matrix::from_rows
+Matrix::identity
+Matrix::rows
+Matrix::rows_data
+Matrix::transpose
+Matrix::try_at
+Matrix::with_entry
+dot
+matmul
+matrix_power
+matvec
+to_expression
+trace
+try_matrix
+```
+
+`linalg/solve.hpp`
+
+```
+Consistency::Consistency
+DetResult::DetResult
+InverseResult::InverseResult
+LUFactors::LUFactors
+LinalgOptions::LinalgOptions
+LinearSolution::LinearSolution
+LinearSolution::unique
+LinearSystem::LinearSystem
+MatrixStatus::MatrixStatus
+RowReduceResult::RowReduceResult
+ZeroKind
+ZeroKind::ZeroKind
+coefficient_arrays
+consistency_name
+default_zero_test
+determinant
+inverse
+linear_solve
+lu_factor
+lu_solve
+matrix_status_name
+row_reduce
+zero_kind_name
+```
+
+`numeric/integrate.hpp`
+
+```
+NIntegrateOptions::NIntegrateOptions
+NIntegrationResult::NIntegrationResult
+Numeric
+nintegrate
+nintegrate_black_box
+nintegrate_contour
+```
+
+`numeric/ode.hpp`
+
+```
+Interpolant::Interpolant
+OdeMethod::OdeMethod
+OdeOptions::OdeOptions
+OdeRange::OdeRange
+OdeSolution::OdeSolution
+OdeSystem::OdeSystem
+interpolate
+ode_method_name
+ode_solve_numeric
+```
+
+`numeric/optimize.hpp`
+
+```
+OptimizationResult::OptimizationResult
+OptimizationScope::OptimizationScope
+find_maximum
+find_minimum
+n_maximize
+n_minimize
+optimization_scope_name
+```
+
+`numeric/roots.hpp`
+
+```
+FindRootResult::FindRootResult
+RootsResult::RootsResult
+StartPoint::StartPoint
+find_root
+find_root_bracketed
+nroots
+nroots_system
+```
+
+`numeric/sum.hpp`
+
+```
+NSumOptions::NSumOptions
+NSumResult::NSumResult
+SumMethod::SumMethod
+nproduct
+nsum
+number
+sum_method_name
+```
+
+`numeric/value.hpp`
+
+```
+Approximation::Approximation
+Approximation::exact
+Approximation::trustworthy
+BoundKind::BoundKind
+ComplexApproximation::ComplexApproximation
+Goals::Goals
+NumericLimits::NumericLimits
+NumericOptions::NumericOptions
+NumericStatus::NumericStatus
+NumericWarning::NumericWarning
+bound_kind_name
+n_value
+numeric_status_name
+numeric_warning_name
 ```
 
 `solver/numeric.hpp`
 
 ```
-bounded_roots bracketed_root definite_integral
+BoundedValue::BoundedValue
+bounded_roots
+bracketed_root
+definite_integral
 ```
 
 `solver/solve.hpp`
 
 ```
-closed_form_policy_name find_instance reduce_equations solve solve_domain_name 
-solve_status_name solve_values
+ClosedFormPolicy::ClosedFormPolicy
+ReductionResult::ReductionResult
+ReductionResult::resolved
+SolutionSet::SolutionSet
+SolutionSet::empty
+SolutionSet::is_generic
+SolutionSet::proven_empty
+SolutionSet::size
+SolveDomain::SolveDomain
+SolveMode::SolveMode
+SolveOptions::SolveOptions
+SolveStatus::SolveStatus
+closed_form_policy_name
+find_instance
+reduce_equations
+solve
+solve_domain_name
+solve_status_name
+solve_values
 ```
 
-_Total de funções livres listadas: 258._
+_Total de símbolos públicos listados: 564._
 
 ---
 
 ## Apêndice E — Assinaturas reais extraídas dos headers
 
-Gerado por `tools/gen_api_surface.sh`: estas linhas saíram dos headers, não da memória.
-Comentários foram removidos; tipos e aridades são os reais.
+Gerado por `tools/gen_api_surface.sh` via `tools/api_decls.awk`: estas linhas saíram dos
+headers, não da memória. Comentários foram removidos; tipos, aridades e ENUMERADORES são os
+reais. Membros aparecem sob o comentário do tipo dono; nada privado é listado.
 
 ### `algebra/complex.hpp`
 
 ```cpp
-Expression complex_expand(const Expression& expression);
-Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression complex_expand(const Expression& expression)
+SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions)
 ```
 
 ### `algebra/expand.hpp`
 
 ```cpp
-Expression expand(const Expression& expression);
-Expression expand(const Expression& expression, const Assumptions& assumptions);
-Expression expand_all(const Expression& expression);
-Expression expand_all(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression expand(const Expression& expression)
+SYMMATH_API Expression expand(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API Expression expand_all(const Expression& expression)
+SYMMATH_API Expression expand_all(const Expression& expression, const Assumptions& assumptions)
 ```
 
 ### `algebra/factor.hpp`
 
 ```cpp
-Expression factor(const Expression& expression);
-Expression factor(const Expression& expression, const Assumptions& assumptions);
-Expression factor_terms(const Expression& expression, const Expression& variable);
-std::vector<FactorEntry> factor_list(const Expression& expression);
-Expression factor_complete(const Expression& expression);
-Expression factor_complete(const Expression& expression, const Assumptions& assumptions);
-FactorTermsResult factor_terms_list(const Expression& expression);
+SYMMATH_API Expression factor(const Expression& expression)
+SYMMATH_API Expression factor(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API Expression factor_terms(const Expression& expression, const Expression& variable)
+struct FactorEntry
+
+// --- FactorEntry ---
+  Expression base
+  long long exponent = 1
+SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression)
+SYMMATH_API Expression factor_complete(const Expression& expression)
+SYMMATH_API Expression factor_complete(const Expression& expression, const Assumptions& assumptions)
+struct FactorTermsResult
+
+// --- FactorTermsResult ---
+  Expression content
+  Expression primitive_part
+SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression)
 ```
 
 ### `algebra/polynomial.hpp`
 
 ```cpp
-Expression collect(const Expression& expression, const Expression& variable);
-Expression coefficient(const Expression& expression, const Expression& variable);
-Expression coefficient(const Expression& expression, const Expression& variable, long long n);
-std::vector<CoefficientRule> coefficient_rules(const Expression& expression);
-std::vector<Expression> monomial_list(const Expression& expression);
-std::vector<Expression> terms_list(const Expression& expression);
-Expression exponent(const Expression& expression, const Expression& variable);
-DegreeResult degree(const Expression& expression, const Expression& variable);
-Expression polynomial_gcd(const Expression& a, const Expression& b);
+SYMMATH_API Expression collect(const Expression& expression, const Expression& variable)
+SYMMATH_API Expression collect(const Expression& expression,
+  const std::vector<Expression>& variables)
+SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable)
+SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable, long long n)
+SYMMATH_API std::vector<Expression> coefficient_list(const Expression& expression,
+  const Expression& variable)
+struct CoefficientRule
+
+// --- CoefficientRule ---
+  std::vector<long long> exponents
+  Expression coefficient
+SYMMATH_API std::vector<CoefficientRule> coefficient_rules(const Expression& expression)
+SYMMATH_API std::vector<Expression> monomial_list(const Expression& expression)
+SYMMATH_API std::vector<Expression> terms_list(const Expression& expression)
+struct DegreeResult
+
+// --- DegreeResult ---
+  bool is_polynomial = false
+  bool is_zero = false
+  long long degree = -1
+SYMMATH_API Expression exponent(const Expression& expression, const Expression& variable)
+SYMMATH_API DegreeResult degree(const Expression& expression, const Expression& variable)
+SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
+  const Expression& variable)
+SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
+  const Expression& variable)
+SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b)
 ```
 
 ### `algebra/rational.hpp`
 
 ```cpp
-Expression together(const Expression& expression);
-Expression apart(const Expression& expression);
-Expression apart(const Expression& expression, const Expression& variable);
-Expression cancel(const Expression& expression);
-GuardedExpression cancel_with_domain(const Expression& expression);
-std::vector<DomainRestriction> domain_restrictions(const Expression& original);
+SYMMATH_API Expression together(const Expression& expression)
+SYMMATH_API Expression apart(const Expression& expression)
+SYMMATH_API Expression apart(const Expression& expression, const Expression& variable)
+SYMMATH_API Expression cancel(const Expression& expression)
+struct DomainRestriction
+
+// --- DomainRestriction ---
+  Expression condition
+struct GuardedExpression
+
+// --- GuardedExpression ---
+  Expression expression
+  Assumptions conditions
+SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression)
+SYMMATH_API std::vector<DomainRestriction> domain_restrictions(const Expression& original)
 ```
 
 ### `algebra/simplify.hpp`
 
 ```cpp
-enum class TransformationScope { Automatic, Extended };
-const char* transformation_scope_name(TransformationScope scope);
-std::vector<ExprFunction> default_transformations(TransformationScope scope);
-Expression simplify(const Expression& expression);
-Expression simplify(const Expression& expression, const Assumptions& assumptions);
-Expression full_simplify(const Expression& expression);
-Expression full_simplify(const Expression& expression, const Assumptions& assumptions);
-Expression refine(const Expression& expression, const Assumptions& assumptions);
+enum class TransformationScope
+Automatic, Extended
+SYMMATH_API const char* transformation_scope_name(TransformationScope scope)
+SYMMATH_API std::vector<ExprFunction> default_transformations(TransformationScope scope)
+struct SimplifyOptions
+
+// --- SimplifyOptions ---
+  SYMMATH_API ComplexityFunction cost = node_count_cost()
+  std::vector<ExprFunction> transformations
+  ResourceLimits limits
+  TransformationScope scope = TransformationScope::Automatic
+SYMMATH_API Expression simplify(const Expression& expression)
+SYMMATH_API Expression simplify(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API Expression simplify(const Expression& expression, const Assumptions& assumptions,
+  const SimplifyOptions& options)
+SYMMATH_API Expression full_simplify(const Expression& expression)
+SYMMATH_API Expression full_simplify(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
+  const SimplifyOptions& options)
+SYMMATH_API std::vector<Expression> candidate_forms(const Expression& expression,
+  const Assumptions& assumptions,
+  const SimplifyOptions& options)
+SYMMATH_API Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
+  const SimplifyOptions& options)
+SYMMATH_API Expression refine(const Expression& expression, const Assumptions& assumptions)
 ```
 
 ### `algebra/structural.hpp`
 
 ```cpp
-Expression numerator(const Expression& expression);
-Expression denominator(const Expression& expression);
-Expression part(const Expression& expression, const Index& index);
-Expression first(const Expression& expression);
-Expression last(const Expression& expression);
-Expression part_path(const Expression& expression, std::initializer_list<Index> indices);
-long long length(const Expression& expression);
-Expression evaluate_numeric(const Expression& expression);
-Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression numerator(const Expression& expression)
+SYMMATH_API Expression denominator(const Expression& expression)
+SYMMATH_API Expression part(const Expression& expression, const Index& index)
+SYMMATH_API Expression first(const Expression& expression)
+SYMMATH_API Expression last(const Expression& expression)
+SYMMATH_API Expression part_path(const Expression& expression, std::initializer_list<Index> indices)
+SYMMATH_API long long length(const Expression& expression)
+struct Replacement
+
+// --- Replacement ---
+  Expression from
+  Expression to
+SYMMATH_API Expression substitute(const Expression& expression,
+  const std::initializer_list<Replacement>& replacements)
+SYMMATH_API Expression substitute(const Expression& expression, const Expression& from,
+  const Expression& to)
+SYMMATH_API Expression evaluate_numeric(const Expression& expression)
+SYMMATH_API Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions)
 ```
 
 ### `algebra/trigonometric.hpp`
 
 ```cpp
-Expression trig_expand(const Expression& expression);
-Expression trig_factor(const Expression& expression);
-Expression trig_reduce(const Expression& expression);
-Expression trig_to_exp(const Expression& expression);
-Expression exp_to_trig(const Expression& expression);
-Expression function_expand(const Expression& expression);
-Expression power_expand(const Expression& expression, const Assumptions& assumptions);
-Expression power_expand(const Expression& expression, bool allow_conditional = false);
+SYMMATH_API Expression trig_expand(const Expression& expression)
+SYMMATH_API Expression trig_factor(const Expression& expression)
+SYMMATH_API Expression trig_reduce(const Expression& expression)
+SYMMATH_API Expression trig_to_exp(const Expression& expression)
+SYMMATH_API Expression exp_to_trig(const Expression& expression)
+SYMMATH_API Expression function_expand(const Expression& expression)
+SYMMATH_API Expression power_expand(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API Expression power_expand(const Expression& expression, bool allow_conditional = false)
 ```
 
 ### `calculus/differentiate.hpp`
 
 ```cpp
-inline DiffVar diff_var(const Expression& variable, const Expression& order = Expression()) {
-Expression differentiate(const Expression& expression, const Expression& variable);
-Expression differentiate(const Expression& expression, const Expression& variable, long long order);
-Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
-Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
-bool is_derivative_operator(const Expression& expression);
-std::vector<long long> derivative_orders(const Expression& expression);
-long long total_order(const Expression& operator_expression);
-ExprFunction operator_form(const Expression& operator_expression);
+struct DiffVar
+
+// --- DiffVar ---
+  Expression variable
+  Expression order
+SYMMATH_API inline DiffVar diff_var(const Expression& variable, const Expression& order = Expression())
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable)
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
+  const Assumptions& assumptions)
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable, long long order)
+SYMMATH_API Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables)
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
+  const RewriteTable& user_rules)
+SYMMATH_API Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders)
+SYMMATH_API bool is_derivative_operator(const Expression& expression)
+SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression)
+SYMMATH_API long long total_order(const Expression& operator_expression)
+SYMMATH_API ExprFunction operator_form(const Expression& operator_expression)
 ```
 
 ### `calculus/integrate.hpp`
 
 ```cpp
-enum class ConstantPolicy { NamedConstant, IndexedConstants, None };
-const char* constant_policy_name(ConstantPolicy policy);
-enum class AntiderivativeDomain { Complex, Real };
-const char* antiderivative_domain_name(AntiderivativeDomain domain);
-enum class IntegrationStatus {
-const char* integration_status_name(IntegrationStatus status);
+enum class ConstantPolicy
+NamedConstant, IndexedConstants, None
+SYMMATH_API const char* constant_policy_name(ConstantPolicy policy)
+enum class AntiderivativeDomain
+Complex, Real
+SYMMATH_API const char* antiderivative_domain_name(AntiderivativeDomain domain)
+enum class IntegrationStatus
+Unresolved,
+  Closed,
+  Conditional,
+  ConditionalUnchecked,
+  PrincipalValueOnly,
+  Divergent,
+  ProvenNonElementary,
+  Unevaluated
+SYMMATH_API const char* integration_status_name(IntegrationStatus status)
+struct IntegrateOptions
+
+// --- IntegrateOptions ---
+  ConditionPolicy conditions = ConditionPolicy::Automatic
+  ConstantPolicy constants = ConstantPolicy::NamedConstant
+  AntiderivativeDomain domain = AntiderivativeDomain::Complex
+  bool principal_value = false
+  Assumptions assumptions
+  ResourceLimits limits
+struct IteratedRange
+
+// --- IteratedRange ---
+  Expression variable
+  Expression lower
+  Expression upper
+struct IntegrationResult
+
+// --- IntegrationResult ---
+  Expression value
+  IntegrationStatus status = IntegrationStatus::Unresolved
+  Assumptions conditions
+  bool has_free_constant = false
+  IdentifierGenerator next_generator
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool resolved() const
+  SYMMATH_API bool needs_conditions() const
+  SYMMATH_API bool unverified() const
+SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
+  const IntegrateOptions& options = {})
+SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+  const IntegrateOptions& options = {})
+SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
+  const std::vector<IteratedRange>& ranges,
+  const IntegrateOptions& options = {})
 ```
 
 ### `calculus/limit.hpp`
 
 ```cpp
-enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
-const char* direction_kind_name(DirectionKind kind);
-enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
-const char* limit_status_name(LimitStatus status);
+enum class DirectionKind
+TwoSided, FromAbove, FromBelow, Complex, Angle
+SYMMATH_API const char* direction_kind_name(DirectionKind kind)
+struct Direction
+
+// --- Direction ---
+  DirectionKind kind = DirectionKind::TwoSided
+  Expression angle
+struct LimitPoint
+
+// --- LimitPoint ---
+  Expression variable
+  Expression target
+  Direction direction
+SYMMATH_API inline LimitPoint limit_point(const Expression& variable, const Expression& target,
+  Direction direction = {})
+enum class LimitStatus
+Exists, DoesNotExist, Bounded, Unknown
+SYMMATH_API const char* limit_status_name(LimitStatus status)
+struct LimitResult
+
+// --- LimitResult ---
+  Expression value
+  LimitStatus status = LimitStatus::Unknown
+  Assumptions conditions
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool resolved() const
+  SYMMATH_API bool needs_conditions() const
+struct LimitOptions
+
+// --- LimitOptions ---
+  ConditionPolicy conditions = ConditionPolicy::Automatic
+  ResourceLimits limits
+SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& point,
+  const Assumptions& assumptions = {}, const LimitOptions& options = {})
+SYMMATH_API LimitResult limit_nested(const Expression& expression,
+  const std::vector<LimitPoint>& points,
+  const Assumptions& assumptions = {}, const LimitOptions& options = {})
+SYMMATH_API LimitResult limit_multivariate(const Expression& expression,
+  const std::vector<LimitPoint>& points,
+  const Assumptions& assumptions = {},
+  const LimitOptions& options = {})
 ```
 
 ### `calculus/series.hpp`
 
 ```cpp
-SeriesData taylor(const Expression& expression, const Expression& variable, long long order);
-Expression normal_series(const SeriesData& data);
-Expression compose_series(const Expression& outer_series, const Expression& inner_series);
-Expression big_o(const Expression& term, long long order);
-bool has_residual_term(const Expression& expression);
+struct SeriesData
+
+// --- SeriesData ---
+  Expression expression
+  Expression variable
+  Expression expansion_point
+  long long order = 0
+  SYMMATH_API bool at_infinity() const
+SYMMATH_API SeriesData series(const Expression& expression, const Expression& variable, long long order,
+  const Expression& expansion_point = Expression())
+SYMMATH_API SeriesData taylor(const Expression& expression, const Expression& variable, long long order)
+SYMMATH_API Expression normal_series(const SeriesData& data)
+SYMMATH_API Expression compose_series(const Expression& outer_series, const Expression& inner_series)
+SYMMATH_API Expression truncate_to_order(const Expression& expression, const Expression& variable,
+  long long order)
+SYMMATH_API Expression big_o(const Expression& term, long long order)
+SYMMATH_API bool has_residual_term(const Expression& expression)
+```
+
+### `core/api.hpp`
+
+```cpp
 ```
 
 ### `core/assumptions.hpp`
 
 ```cpp
-enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equal };
-const char* predicate_kind_name(PredicateKind kind);
-Assumptions conjunction(const Assumptions& a, const Assumptions& b);
-Assumptions operator&&(const Assumptions& a, const Assumptions& b);
-Assumption real(const Expression& x);
-Assumption integer(const Expression& n);
-Assumption positive(const Expression& x);
-Assumption nonzero(const Expression& x);
-Assumption greater(const Expression& lhs, const Expression& rhs);
-Assumption less(const Expression& lhs, const Expression& rhs);
-Assumption equal(const Expression& lhs, const Expression& rhs);
-Assumptions assumptions(std::initializer_list<Assumption> items);
-enum class ConditionPolicy { Automatic, Always, Never, RejectConditional };
-const char* condition_policy_name(ConditionPolicy policy);
+enum class PredicateKind
+Real, Integer, Positive, Nonzero, Greater, Less, Equal
+SYMMATH_API const char* predicate_kind_name(PredicateKind kind)
+struct Assumption
+
+// --- Assumption ---
+  PredicateKind kind = PredicateKind::Real
+  Expression subject
+  Expression lhs
+  Expression rhs
+
+// --- Assumptions ---
+  SYMMATH_API Assumptions() = default
+  SYMMATH_API explicit Assumptions(std::vector<Assumption> items) : items_(std::move(items))
+  SYMMATH_API Assumptions(std::initializer_list<Assumption> items) : items_(items)
+  SYMMATH_API Assumptions with(const Assumption& item) const
+  SYMMATH_API bool empty() const
+  SYMMATH_API std::size_t size() const
+  SYMMATH_API const std::vector<Assumption>& items() const
+  SYMMATH_API bool has_real(const Expression& x) const
+  SYMMATH_API bool has_integer(const Expression& n) const
+  SYMMATH_API bool has_positive(const Expression& x) const
+  SYMMATH_API bool has_nonzero(const Expression& x) const
+  SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const
+  SYMMATH_API bool implies_positive(const Expression& x) const
+SYMMATH_API Assumptions conjunction(const Assumptions& a, const Assumptions& b)
+SYMMATH_API Assumptions operator&&(const Assumptions& a, const Assumptions& b)
+SYMMATH_API Assumption real(const Expression& x)
+SYMMATH_API Assumption integer(const Expression& n)
+SYMMATH_API Assumption positive(const Expression& x)
+SYMMATH_API Assumption nonzero(const Expression& x)
+SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs)
+SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs)
+SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs)
+SYMMATH_API Assumptions assumptions(std::initializer_list<Assumption> items)
+enum class ConditionPolicy
+Automatic, Always, Never, RejectConditional
+SYMMATH_API const char* condition_policy_name(ConditionPolicy policy)
 ```
 
 ### `core/attributes.hpp`
 
 ```cpp
-enum class Attribute {
-const char* attribute_name(Attribute attribute);
-SymbolAttributes attributes(std::initializer_list<Attribute> list);
+enum class Attribute
+HoldAll,
+  HoldFirst,
+  HoldRest,
+  SequenceHold,
+  Protected,
+  Orderless,
+  Flat,
+  OneIdentity,
+  NumericFunction,
+  Listable
+SYMMATH_API const char* attribute_name(Attribute attribute)
+
+// --- SymbolAttributes ---
+  SYMMATH_API SymbolAttributes() = default
+  SYMMATH_API explicit SymbolAttributes(std::vector<Attribute> attributes)
+  : attributes_(std::move(attributes))
+  SYMMATH_API SymbolAttributes(std::initializer_list<Attribute> attributes) : attributes_(attributes)
+  SYMMATH_API bool has(Attribute attribute) const
+  SYMMATH_API SymbolAttributes with(Attribute attribute) const
+  SYMMATH_API SymbolAttributes without(Attribute attribute) const
+  SYMMATH_API const std::vector<Attribute>& attributes() const
+  SYMMATH_API bool empty() const
+  SYMMATH_API std::size_t size() const
+SYMMATH_API SymbolAttributes attributes(std::initializer_list<Attribute> list)
 ```
 
 ### `core/complexity.hpp`
 
 ```cpp
-using ComplexityFunction = std::function<long long(const Expression&)>;
-ComplexityFunction node_count_cost();
-ComplexityFunction leaf_count_cost();
-long long evaluate_cost(const ComplexityFunction& cost, const Expression& expression);
-std::size_t estimate_footprint(const Expression& expression);
+SYMMATH_API using ComplexityFunction = std::function<long long(const Expression&)>
+SYMMATH_API ComplexityFunction node_count_cost()
+SYMMATH_API ComplexityFunction leaf_count_cost()
+SYMMATH_API ComplexityFunction with_penalty(ComplexityFunction base,
+  std::function<long long(const Expression&)> penalty)
+SYMMATH_API long long evaluate_cost(const ComplexityFunction& cost, const Expression& expression)
+SYMMATH_API std::size_t estimate_footprint(const Expression& expression)
 ```
 
 ### `core/constants.hpp`
 
 ```cpp
-inline Expression pi() { return constant("pi"); }
-inline Expression euler() { return constant("e"); }
-inline Expression imaginary_unit() { return constant("i"); }
-bool is_constant_named(const Expression& expression, std::string_view name);
+SYMMATH_API inline Expression pi()
+SYMMATH_API inline Expression euler()
+SYMMATH_API inline Expression imaginary_unit()
+SYMMATH_API bool is_constant_named(const Expression& expression, std::string_view name)
 ```
 
 ### `core/equivalence.hpp`
 
 ```cpp
-bool equivalent(const Expression& left, const Expression& right);
-enum class OrderResult { Less, Equal, Greater, NotComparable };
-const char* order_result_name(OrderResult result);
-OrderResult compare_values(const Expression& left, const Expression& right);
+struct EquivalenceQuery
+
+// --- EquivalenceQuery ---
+  Assumptions assumptions
+  std::size_t max_nodes = 4096
+SYMMATH_API bool equivalent(const Expression& left, const Expression& right)
+SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
+  const Assumptions& assumptions)
+SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
+  const EquivalenceQuery& query)
+enum class OrderResult
+Less, Equal, Greater, NotComparable
+SYMMATH_API const char* order_result_name(OrderResult result)
+SYMMATH_API OrderResult compare_values(const Expression& left, const Expression& right)
+SYMMATH_API int structural_order(const Expression& left, const Expression& right)
+SYMMATH_API bool structural_less(const Expression& left, const Expression& right)
 ```
 
 ### `core/expression.hpp`
 
 ```cpp
-enum class NodeType {
-enum class ExtendedKind { PosInfinity, NegInfinity, ComplexInfinity, Indeterminate };
-const char* extended_kind_name(ExtendedKind kind);
-const char* node_type_name(NodeType type);
-enum class FnKind {
-FnKind fn_kind_of(std::string_view name);
-std::string_view fn_kind_name(FnKind kind);
-std::vector<std::string_view> catalog_fn_names();
-Expression symbol(std::string_view name);
-Expression symbol(const Identifier& id);
-Expression constant(std::string_view name);
-Expression complex_number(const Expression& real_part, const Expression& imaginary_part);
-Expression approximate(Numeric value);
-bool is_approximate(const Expression& value);
-Numeric numeric_value_of(const Expression& value);
-Expression complex_real_part(const Expression& value);
-Expression complex_imaginary_part(const Expression& value);
-bool is_complex_number(const Expression& value);
-Expression number(long long value);
-Expression rational(long long numerator, long long denominator);
-Expression number(const Integer& value);
-Expression rational(const Integer& numerator, const Integer& denominator);
-Expression make_add(const std::vector<Expression>& terms);
-Expression make_mul(const std::vector<Expression>& factors);
-Expression make_pow(const Expression& base, const Expression& exponent);
-Expression make_fn(FnKind kind, const std::vector<Expression>& args);
-Expression lambda(const std::vector<Identifier>& parameters, const Expression& body);
-enum class HoldKind { None, All, First, Rest };
-const char* hold_kind_name(HoldKind kind);
-Expression hold(HoldKind kind, const std::vector<Expression>& arguments);
-HoldKind hold_kind_of(const Expression& expression);
-bool is_held(const Expression& expression);
-Expression list(std::initializer_list<Expression> elements);
-Expression list(const std::vector<Expression>& elements);
-bool is_list(const Expression& expression);
-Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
-Expression positive_infinity();
-Expression negative_infinity();
-Expression complex_infinity();
-Expression indeterminate();
-bool is_extended(const Expression& expression);
-ExtendedKind extended_kind_of(const Expression& expression);
-Expression custom_function(Identifier name, const std::vector<Expression>& arguments);
-bool is_custom_function(const Expression& expression);
-Identifier custom_function_name(const Expression& expression);
-Expression inactive(const Expression& expression);
-bool is_inactive(const Expression& expression);
-Expression cond_equal(const Expression& left, const Expression& right);
-Expression cond_not_equal(const Expression& left, const Expression& right);
-Expression cond_less(const Expression& left, const Expression& right);
-Expression cond_greater(const Expression& left, const Expression& right);
-Expression cond_and(std::initializer_list<Expression> operands);
-Expression cond_or(std::initializer_list<Expression> operands);
-Expression cond_not(const Expression& operand);
-bool is_conditional(const Expression& expression);
-Expression root_of(const Expression& polynomial, long long index);
-bool is_root_object(const Expression& expression);
-bool is_piecewise(const Expression& expression);
-bool is_derivative(const Expression& expression);
-Expression apply_to_args(const Expression& function_term, const Expression& target);
-NodeType expression_head(const Expression& expression);
-Expression add(std::initializer_list<Expression> terms);
-Expression mul(std::initializer_list<Expression> factors);
-Expression operator+(Expression a);
-Expression operator-(Expression a);
-Expression operator+(const Expression& a, const Expression& b);
-Expression operator-(const Expression& a, const Expression& b);
-Expression operator*(const Expression& a, const Expression& b);
-Expression operator/(const Expression& a, const Expression& b);
-Expression operator^(const Expression& a, const Expression& b);
-Expression pow(const Expression& base, const Expression& exponent);
-Expression pow(const Expression& base, long long exponent);
-inline Expression operator+(long long a, const Expression& b) { return number(a) + b; }
-inline Expression operator-(long long a, const Expression& b) { return number(a) - b; }
-inline Expression operator*(long long a, const Expression& b) { return number(a) * b; }
-inline Expression operator/(long long a, const Expression& b) { return number(a) / b; }
-inline Expression operator+(const Expression& a, long long b) { return a + number(b); }
-inline Expression operator-(const Expression& a, long long b) { return a - number(b); }
-inline Expression operator*(const Expression& a, long long b) { return a * number(b); }
-inline Expression operator/(const Expression& a, long long b) { return a / number(b); }
-Expression sin(const Expression& x);
-Expression cos(const Expression& x);
-Expression tan(const Expression& x);
-Expression exp(const Expression& x);
-Expression log(const Expression& x);
-Expression gamma(const Expression& x);
-Expression abs(const Expression& x);
-Expression sqrt(const Expression& x);
-bool expr_equal(const Expression& a, const Expression& b);
-std::size_t count_nodes(const Expression& e);
-std::ostream& operator<<(std::ostream& os, const Expression& e);
+enum class NodeType
+Rational,
+  Symbol,
+  Constant,
+  Add,
+  Mul,
+  Pow,
+  Fn,
+  Lambda,
+  Apply,
+  Hold,
+  List,
+  Derivative,
+  Extended,
+  Piecewise,
+  Inactive,
+  RootOf,
+  Complex,
+  Numeric
+enum class ExtendedKind
+PosInfinity, NegInfinity, ComplexInfinity, Indeterminate
+SYMMATH_API const char* extended_kind_name(ExtendedKind kind)
+SYMMATH_API const char* node_type_name(NodeType type)
+enum class FnKind
+None,
+  Sin, Cos, Tan,
+  ArcSin, ArcCos, ArcTan,
+  Sinh, Cosh, Tanh,
+  Exp, Log, Gamma, Abs,
+  Erf, Floor, Sign,
+  EvEqual, EvNotEqual, EvLess, EvGreater, EvAnd, EvOr, EvNot,
+  BigO
+SYMMATH_API FnKind fn_kind_of(std::string_view name)
+SYMMATH_API std::string_view fn_kind_name(FnKind kind)
+SYMMATH_API std::vector<std::string_view> catalog_fn_names()
+struct Node
+using NodePtr = std::shared_ptr<const Node>
+struct Node
+
+// --- Node ---
+  NodeType type = NodeType::Rational
+  Rational rational
+  Identifier symbol_id
+  FnKind fn = FnKind::None
+  Identifier fn_identity
+  ExtendedKind extended = ExtendedKind::Indeterminate
+  double numeric_payload = 0.0
+  std::vector<NodePtr> args
+
+// --- Expression ---
+  SYMMATH_API Expression() = default
+  SYMMATH_API explicit Expression(NodePtr node) : node_(std::move(node))
+  SYMMATH_API bool is_null() const
+  SYMMATH_API explicit operator bool() const
+  SYMMATH_API NodeType type() const
+  SYMMATH_API Rational rational_value() const
+  SYMMATH_API double numeric_payload() const
+  SYMMATH_API Identifier symbol_identity() const
+  SYMMATH_API FnKind fn_kind() const
+  SYMMATH_API std::optional<Rational> try_rational() const
+  SYMMATH_API std::optional<Identifier> try_symbol_identity() const
+  SYMMATH_API std::optional<FnKind> try_fn_kind() const
+  SYMMATH_API std::vector<Expression> args() const
+  SYMMATH_API bool operator==(const Expression& other) const
+  SYMMATH_API bool operator!=(const Expression& other) const
+  SYMMATH_API const NodePtr& node() const
+SYMMATH_API Expression symbol(std::string_view name)
+SYMMATH_API Expression symbol(const Identifier& id)
+SYMMATH_API Expression constant(std::string_view name)
+SYMMATH_API Expression complex_number(const Expression& real_part, const Expression& imaginary_part)
+SYMMATH_API Expression approximate(Numeric value)
+SYMMATH_API bool is_approximate(const Expression& value)
+SYMMATH_API Numeric numeric_value_of(const Expression& value)
+SYMMATH_API Expression complex_real_part(const Expression& value)
+SYMMATH_API Expression complex_imaginary_part(const Expression& value)
+SYMMATH_API bool is_complex_number(const Expression& value)
+SYMMATH_API Expression number(long long value)
+SYMMATH_API Expression rational(long long numerator, long long denominator)
+SYMMATH_API Expression number(const Integer& value)
+SYMMATH_API Expression rational(const Integer& numerator, const Integer& denominator)
+SYMMATH_API Expression make_add(const std::vector<Expression>& terms)
+SYMMATH_API Expression make_mul(const std::vector<Expression>& factors)
+SYMMATH_API Expression make_pow(const Expression& base, const Expression& exponent)
+SYMMATH_API Expression make_fn(FnKind kind, const std::vector<Expression>& args)
+SYMMATH_API Expression lambda(const std::vector<Identifier>& parameters, const Expression& body)
+SYMMATH_API Expression apply_function(const Expression& function_term,
+  const std::vector<Expression>& arguments)
+enum class HoldKind
+None, All, First, Rest
+SYMMATH_API const char* hold_kind_name(HoldKind kind)
+SYMMATH_API Expression hold(HoldKind kind, const std::vector<Expression>& arguments)
+SYMMATH_API HoldKind hold_kind_of(const Expression& expression)
+SYMMATH_API bool is_held(const Expression& expression)
+SYMMATH_API Expression list(std::initializer_list<Expression> elements)
+SYMMATH_API Expression list(const std::vector<Expression>& elements)
+SYMMATH_API bool is_list(const Expression& expression)
+SYMMATH_API Expression rebuild(NodeType head, const std::vector<Expression>& arguments)
+SYMMATH_API Expression positive_infinity()
+SYMMATH_API Expression negative_infinity()
+SYMMATH_API Expression complex_infinity()
+SYMMATH_API Expression indeterminate()
+SYMMATH_API bool is_extended(const Expression& expression)
+SYMMATH_API ExtendedKind extended_kind_of(const Expression& expression)
+SYMMATH_API Expression custom_function(Identifier name, const std::vector<Expression>& arguments)
+SYMMATH_API bool is_custom_function(const Expression& expression)
+SYMMATH_API Identifier custom_function_name(const Expression& expression)
+SYMMATH_API Expression inactive(const Expression& expression)
+SYMMATH_API bool is_inactive(const Expression& expression)
+SYMMATH_API Expression cond_equal(const Expression& left, const Expression& right)
+SYMMATH_API Expression cond_not_equal(const Expression& left, const Expression& right)
+SYMMATH_API Expression cond_less(const Expression& left, const Expression& right)
+SYMMATH_API Expression cond_greater(const Expression& left, const Expression& right)
+SYMMATH_API Expression cond_and(std::initializer_list<Expression> operands)
+SYMMATH_API Expression cond_or(std::initializer_list<Expression> operands)
+SYMMATH_API Expression cond_not(const Expression& operand)
+SYMMATH_API bool is_conditional(const Expression& expression)
+SYMMATH_API Expression root_of(const Expression& polynomial, long long index)
+SYMMATH_API bool is_root_object(const Expression& expression)
+SYMMATH_API Expression piecewise(const std::vector<Expression>& condition_value_pairs,
+  const Expression& otherwise = Expression())
+SYMMATH_API bool is_piecewise(const Expression& expression)
+SYMMATH_API Expression derivative_term(const Expression& function_term,
+  const std::vector<long long>& orders)
+SYMMATH_API bool is_derivative(const Expression& expression)
+SYMMATH_API Expression apply_to_args(const Expression& function_term, const Expression& target)
+SYMMATH_API NodeType expression_head(const Expression& expression)
+SYMMATH_API Expression add(std::initializer_list<Expression> terms)
+SYMMATH_API Expression mul(std::initializer_list<Expression> factors)
+SYMMATH_API Expression operator+(Expression a)
+SYMMATH_API Expression operator-(Expression a)
+SYMMATH_API Expression operator+(const Expression& a, const Expression& b)
+SYMMATH_API Expression operator-(const Expression& a, const Expression& b)
+SYMMATH_API Expression operator*(const Expression& a, const Expression& b)
+SYMMATH_API Expression operator/(const Expression& a, const Expression& b)
+SYMMATH_API Expression operator^(const Expression& a, const Expression& b)
+SYMMATH_API Expression pow(const Expression& base, const Expression& exponent)
+SYMMATH_API Expression pow(const Expression& base, long long exponent)
+SYMMATH_API inline Expression operator+(long long a, const Expression& b)
+SYMMATH_API inline Expression operator-(long long a, const Expression& b)
+SYMMATH_API inline Expression operator*(long long a, const Expression& b)
+SYMMATH_API inline Expression operator/(long long a, const Expression& b)
+SYMMATH_API inline Expression operator+(const Expression& a, long long b)
+SYMMATH_API inline Expression operator-(const Expression& a, long long b)
+SYMMATH_API inline Expression operator*(const Expression& a, long long b)
+SYMMATH_API inline Expression operator/(const Expression& a, long long b)
+SYMMATH_API Expression sin(const Expression& x)
+SYMMATH_API Expression cos(const Expression& x)
+SYMMATH_API Expression tan(const Expression& x)
+SYMMATH_API Expression exp(const Expression& x)
+SYMMATH_API Expression log(const Expression& x)
+SYMMATH_API Expression gamma(const Expression& x)
+SYMMATH_API Expression abs(const Expression& x)
+SYMMATH_API Expression sqrt(const Expression& x)
+SYMMATH_API bool expr_equal(const Expression& a, const Expression& b)
+SYMMATH_API std::size_t count_nodes(const Expression& e)
+SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e)
 ```
 
 ### `core/failure.hpp`
 
 ```cpp
-enum class FailureKind {
-const char* failure_kind_name(FailureKind kind);
-bool is_failure(FailureKind kind);
+enum class FailureKind
+None,
+  NotSupported,
+  InvalidArgument,
+  ResourceLimit
+SYMMATH_API const char* failure_kind_name(FailureKind kind)
+SYMMATH_API bool is_failure(FailureKind kind)
 ```
 
 ### `core/format.hpp`
 
 ```cpp
-std::string format(const Expression& expression);
-std::string format(const Assumption& assumption);
-std::string format(const Assumptions& assumptions);
-std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity);
+SYMMATH_API std::string format(const Expression& expression)
+SYMMATH_API std::string format(const Assumption& assumption)
+SYMMATH_API std::string format(const Assumptions& assumptions)
+SYMMATH_API std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity)
+SYMMATH_API std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity)
+SYMMATH_API std::string join(const std::initializer_list<Expression>& expressions,
+  const std::string& separator = "\n")
+#ifdef SYMMATH_NO_IO
+  #else
+  SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& expression)
 ```
 
 ### `core/head.hpp`
 
 ```cpp
-enum class HeadKind { Structural, Symbolic, Functional };
-Head head(const Expression& expression);
-std::string_view head_kind_name(HeadKind kind);
+enum class HeadKind
+Structural, Symbolic, Functional
+
+// --- Head ---
+  SYMMATH_API Head() = default
+  SYMMATH_API static Head structural(NodeType type)
+  SYMMATH_API static Head symbolic(Identifier symbol)
+  SYMMATH_API static Head functional(Expression term)
+  SYMMATH_API HeadKind kind() const
+  SYMMATH_API NodeType structural_type() const
+  SYMMATH_API Identifier symbolic_name() const
+  SYMMATH_API Expression functional_term() const
+  SYMMATH_API bool operator==(const Head& other) const
+  SYMMATH_API bool operator!=(const Head& other) const
+SYMMATH_API Head head(const Expression& expression)
+SYMMATH_API std::string_view head_kind_name(HeadKind kind)
 ```
 
 ### `core/identifier.hpp`
 
 ```cpp
-std::string_view identifier_text(const Identifier& id);
+enum class Origin
+User, Generated
+
+// --- Identifier ---
+  static constexpr std::uint16_t max_length = 31
+  SYMMATH_API Identifier() = default
+  SYMMATH_API Identifier(std::string_view text, Origin origin = Origin::User)
+  SYMMATH_API bool empty() const
+  SYMMATH_API Origin origin() const
+  SYMMATH_API bool generated() const
+  SYMMATH_API std::uint16_t length() const
+  SYMMATH_API std::string_view text() const
+  SYMMATH_API const char* data() const
+  SYMMATH_API friend bool operator==(const Identifier& a, const Identifier& b)
+  SYMMATH_API friend bool operator!=(const Identifier& a, const Identifier& b)
+  SYMMATH_API friend bool operator<(const Identifier& a, const Identifier& b)
+SYMMATH_API std::string_view identifier_text(const Identifier& id)
+template <>
+  struct hash<symmath::Identifier>
+
+// --- hash ---
+  SYMMATH_API std::size_t operator()(const symmath::Identifier& id) const noexcept
 ```
 
 ### `core/identifier_generator.hpp`
 
 ```cpp
+
+// --- IdentifierGenerator ---
+  SYMMATH_API IdentifierGenerator() = default
+  SYMMATH_API explicit IdentifierGenerator(Identifier base, unsigned long long counter = 0)
+  SYMMATH_API const Identifier& base() const
+  SYMMATH_API unsigned long long counter() const
+  SYMMATH_API Identifier generate() const
+  SYMMATH_API IdentifierGenerator advance() const
 ```
 
 ### `core/index.hpp`
 
 ```cpp
-enum class IndexKind { Position, FromEnd, All, Span };
-const char* index_kind_name(IndexKind kind);
-inline Index position(long long n) {
-inline Index from_end(long long n) {
-inline Index all() { return Index{IndexKind::All, 0, 0}; }
-inline Index span(long long from, long long to) {
-bool index_equal(const Index& left, const Index& right);
+enum class IndexKind
+Position, FromEnd, All, Span
+SYMMATH_API const char* index_kind_name(IndexKind kind)
+struct Index
+
+// --- Index ---
+  IndexKind kind = IndexKind::Position
+  long long start = 0
+  long long stop = 0
+SYMMATH_API inline Index position(long long n)
+SYMMATH_API inline Index from_end(long long n)
+SYMMATH_API inline Index all()
+SYMMATH_API inline Index span(long long from, long long to)
+SYMMATH_API bool index_equal(const Index& left, const Index& right)
 ```
 
 ### `core/integer.hpp`
 
 ```cpp
-std::ostream& operator<<(std::ostream& os, const Integer& value);
-std::size_t hash_integer(const Integer& value) noexcept;
+struct IntegerDivision
+
+// --- Integer ---
+  SYMMATH_API Integer() = default
+  SYMMATH_API explicit Integer(long long value)
+  SYMMATH_API explicit Integer(long long magnitude, bool negative)
+  SYMMATH_API static Integer from_decimal(std::string_view digits)
+  SYMMATH_API bool is_zero() const
+  SYMMATH_API bool is_negative() const
+  SYMMATH_API int sign() const
+  SYMMATH_API std::size_t limbs() const
+  SYMMATH_API int bit_length() const
+  SYMMATH_API bool fits_long_long() const
+  SYMMATH_API long long to_long_long() const
+  SYMMATH_API Integer operator-() const
+  SYMMATH_API Integer operator+(const Integer& other) const
+  SYMMATH_API Integer operator-(const Integer& other) const
+  SYMMATH_API Integer operator*(const Integer& other) const
+  SYMMATH_API IntegerDivision divmod(const Integer& divisor) const
+  SYMMATH_API Integer operator/(const Integer& divisor) const
+  SYMMATH_API Integer operator%(const Integer& divisor) const
+  SYMMATH_API Integer abs() const
+  SYMMATH_API Integer pow(unsigned exponent) const
+  SYMMATH_API friend Integer gcd(Integer a, Integer b)
+  SYMMATH_API std::string to_decimal() const
+  SYMMATH_API friend bool operator==(const Integer& a, const Integer& b)
+  SYMMATH_API friend bool operator!=(const Integer& a, const Integer& b)
+  SYMMATH_API friend bool operator<(const Integer& a, const Integer& b)
+  SYMMATH_API friend bool operator<=(const Integer& a, const Integer& b)
+  SYMMATH_API friend bool operator>(const Integer& a, const Integer& b)
+  SYMMATH_API friend bool operator>=(const Integer& a, const Integer& b)
+#ifdef SYMMATH_NO_IO
+  #else
+  SYMMATH_API std::ostream& operator<<(std::ostream& os, const Integer& value)
+#endif
+  SYMMATH_API std::size_t hash_integer(const Integer& value) noexcept
+struct IntegerDivision
+
+// --- IntegerDivision ---
+  Integer quotient
+  Integer remainder
+template <>
+  struct hash<symmath::Integer>
+
+// --- hash ---
+  SYMMATH_API std::size_t operator()(const symmath::Integer& value) const noexcept
 ```
 
 ### `core/node_invariants.hpp`
 
 ```cpp
-bool node_invariants_hold(const Expression& expression);
-const char* invariant_violation(const Expression& expression);
+SYMMATH_API bool node_invariants_hold(const Expression& expression)
+SYMMATH_API const char* invariant_violation(const Expression& expression)
 ```
 
 ### `core/numeric_value.hpp`
 
 ```cpp
-inline constexpr double kDefaultTolerance = 1e-12;
-inline constexpr double kDisplayDecimals = 6;
+
+// --- Numeric ---
+  SYMMATH_API Numeric() = default
+  SYMMATH_API explicit Numeric(double value) : value_(value)
+  SYMMATH_API double value() const
+  SYMMATH_API bool is_zero() const
+  SYMMATH_API bool is_finite() const
+  SYMMATH_API bool approximately_equal(Numeric other, double tolerance = 1e-12) const
+  SYMMATH_API int compare(Numeric other, double tolerance = 1e-12) const
+  SYMMATH_API Numeric operator+(Numeric other) const
+  SYMMATH_API Numeric operator-(Numeric other) const
+  SYMMATH_API Numeric operator*(Numeric other) const
+  SYMMATH_API Numeric operator/(Numeric other) const
+  SYMMATH_API std::string to_string(unsigned decimals = 6) const
+inline constexpr double kDefaultTolerance = 1e-12
+inline constexpr double kDisplayDecimals = 6
 ```
 
 ### `core/rational_value.hpp`
 
 ```cpp
-Integer igcd(const Integer& a, const Integer& b);
-std::ostream& operator<<(std::ostream& os, const Rational& value);
+
+// --- Rational ---
+  SYMMATH_API Rational() = default
+  SYMMATH_API Rational(const Integer& numerator)
+  SYMMATH_API Rational(const Integer& numerator, const Integer& denominator)
+  SYMMATH_API explicit Rational(long long value)
+  SYMMATH_API explicit Rational(long long numerator, long long denominator)
+  SYMMATH_API const Integer& numerator() const
+  SYMMATH_API const Integer& denominator() const
+  SYMMATH_API bool is_zero() const
+  SYMMATH_API bool is_one() const
+  SYMMATH_API bool is_negative() const
+  SYMMATH_API bool is_integer() const
+  SYMMATH_API int sign() const
+  SYMMATH_API friend bool operator==(const Rational& a, const Rational& b)
+  SYMMATH_API friend bool operator!=(const Rational& a, const Rational& b)
+  SYMMATH_API friend bool operator<=(const Rational& a, const Rational& b)
+  SYMMATH_API friend bool operator>(const Rational& a, const Rational& b)
+  SYMMATH_API friend bool operator>=(const Rational& a, const Rational& b)
+  SYMMATH_API friend bool operator<(const Rational& a, const Rational& b)
+SYMMATH_API Integer igcd(const Integer& a, const Integer& b)
+#ifdef SYMMATH_NO_IO
+  #else
+  SYMMATH_API std::ostream& operator<<(std::ostream& os, const Rational& value)
+template <>
+  struct hash<symmath::Rational>
+
+// --- hash ---
+  SYMMATH_API std::size_t operator()(const symmath::Rational& value) const noexcept
 ```
 
 ### `core/symbol.hpp`
 
 ```cpp
-bool is_symbol(const Expression& expression);
-bool is_constant(const Expression& expression);
-bool is_rational(const Expression& expression);
-bool is_operator(const Expression& expression);
-Identifier symbol_of(const Expression& expression);
+SYMMATH_API bool is_symbol(const Expression& expression)
+SYMMATH_API bool is_constant(const Expression& expression)
+SYMMATH_API bool is_rational(const Expression& expression)
+SYMMATH_API bool is_operator(const Expression& expression)
+SYMMATH_API Identifier symbol_of(const Expression& expression)
 ```
 
 ### `core/trap.hpp`
 
 ```cpp
+SYMMATH_API [[noreturn]] void reject(const char* context)
+SYMMATH_API [[noreturn]] void reject(std::string_view context)
+SYMMATH_API [[noreturn]] void reject_overflow(const char* context)
 ```
 
 ### `engine/composition.hpp`
 
 ```cpp
-using ExprFunction = std::function<Expression(const Expression&)>;
-using ExpressionPredicate = std::function<bool(const Expression&)>;
-using ExprBinary = std::function<Expression(const Expression&, const Expression&)>;
-using ExprMultiFunction = std::function<Expression(const std::vector<Expression>&)>;
-ExprFunction apply_term(const Expression& function_term);
-Expression map_terms(const Expression& expression, ExprFunction function);
-Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels);
-ExprFunction compose_functions(ExprFunction outer, ExprFunction inner);
-Expression nest(const Expression& expression, long long times, ExprFunction function);
-Expression fixed_point(const Expression& expression, ExprFunction function);
+SYMMATH_API using ExprFunction = std::function<Expression(const Expression&)>
+SYMMATH_API using ExpressionPredicate = std::function<bool(const Expression&)>
+SYMMATH_API using ExprBinary = std::function<Expression(const Expression&, const Expression&)>
+SYMMATH_API using ExprMultiFunction = std::function<Expression(const std::vector<Expression>&)>
+SYMMATH_API ExprFunction apply_term(const Expression& function_term)
+SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction function)
+SYMMATH_API Expression map_at_levels(const Expression& expression, ExprFunction function, LevelSpec levels)
+SYMMATH_API Expression compose(const Expression& expression,
+  const std::initializer_list<ExprFunction>& steps)
+SYMMATH_API ExprFunction compose_functions(ExprFunction outer, ExprFunction inner)
+SYMMATH_API Expression nest(const Expression& expression, long long times, ExprFunction function)
+SYMMATH_API std::vector<Expression> nest_list(const Expression& expression, long long times,
+  ExprFunction function)
+SYMMATH_API Expression nest_while(const Expression& expression, ExpressionPredicate keep_going,
+  ExprFunction function)
+SYMMATH_API Expression fold_left(const Expression& initial, const std::vector<Expression>& elements,
+  ExprBinary operation)
+SYMMATH_API Expression fixed_point(const Expression& expression, ExprFunction function)
+SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expression,
+  ExpressionPredicate predicate)
+SYMMATH_API Expression map_thread(ExprMultiFunction function,
+  const std::initializer_list<Expression>& operand_lists)
 ```
 
 ### `engine/definitions.hpp`
 
 ```cpp
-enum class EvaluationStrategy { Sequential, LeftmostOutermost, LeftmostInnermost };
-const char* evaluation_strategy_name(EvaluationStrategy strategy);
-RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement);
-RewriteTable definition_table(std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial);
-RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table);
+enum class EvaluationStrategy
+Sequential, LeftmostOutermost, LeftmostInnermost
+SYMMATH_API const char* evaluation_strategy_name(EvaluationStrategy strategy)
+SYMMATH_API RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement)
+SYMMATH_API RewriteRule rule_delayed(RuleId id, Pattern left,
+  std::function<Expression(const MatchResult&)> builder)
+
+// --- RewriteTable ---
+  SYMMATH_API RewriteTable() = default
+  SYMMATH_API RewriteTable with_rule(const Identifier& subject, RewriteRule rule) const
+  SYMMATH_API std::vector<RewriteRule> rules_for(const Identifier& subject) const
+  SYMMATH_API bool empty() const
+  SYMMATH_API std::size_t size() const
+SYMMATH_API RewriteTable definition_table(std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial)
+struct RewriteOptions
+
+// --- RewriteOptions ---
+  EvaluationStrategy strategy = EvaluationStrategy::Sequential
+  long long max_iterations = 32
+  std::size_t max_nodes = 1024
+  bool stop_on_first_match = false
+struct RewriteOutcome
+
+// --- RewriteOutcome ---
+  Expression expression
+  std::vector<RuleId> applied
+  long long iterations = 0
+  bool stabilized = false
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool failed() const
+SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table)
+SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
+  const RewriteOptions& options)
+SYMMATH_API RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
+  const RewriteOptions& options, LevelSpec levels)
 ```
 
 ### `engine/limits.hpp`
 
 ```cpp
-enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget };
-const char* limit_exceeded_name(LimitExceeded reason);
-ResourceLimits default_limits();
+struct ResourceLimits
+
+// --- ResourceLimits ---
+  long long recursion_depth = 256
+  long long iterations = 32
+  std::size_t max_nodes = 1024
+  std::size_t memory_budget_bytes = 0
+  SYMMATH_API bool exceeds(std::size_t nodes) const
+  SYMMATH_API bool exceeds_memory(std::size_t estimated_bytes) const
+enum class LimitExceeded
+None, RecursionDepth, Iterations, NodeBudget, MemoryBudget
+SYMMATH_API const char* limit_exceeded_name(LimitExceeded reason)
+SYMMATH_API ResourceLimits default_limits()
 ```
 
 ### `engine/patterns.hpp`
 
 ```cpp
-enum class PatternKind { Any, OfType, Variable, Conditional, Alternative, OptionalPart, SequenceAny, Satisfying };
-const char* pattern_kind_name(PatternKind kind);
-using PatternTest = std::function<bool(const Expression&)>;
-Pattern any();
-Pattern of_type(NodeType target);
-Pattern variable(Identifier name);
-Pattern conditional(Pattern inner, const NamedPredicate& predicate);
-Pattern alternative(std::initializer_list<Pattern> branches);
-Pattern optional(Pattern inner, Expression fallback);
-Pattern sequence_any();
-Pattern satisfying(const NamedPredicate& predicate);
-bool pattern_equal(const Pattern& left, const Pattern& right);
-enum class PatternEquality { Equal, Different, Indeterminate };
-const char* pattern_equality_name(PatternEquality equality);
-PatternEquality pattern_equality(const Pattern& left, const Pattern& right);
-std::string format(const MatchResult& result);
-bool match(const Expression& expression, const Pattern& pattern);
-MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern);
-bool match_q(const Expression& expression, const Pattern& pattern);
+enum class PatternKind
+Any, OfType, Variable, Conditional, Alternative, OptionalPart, SequenceAny, Satisfying
+SYMMATH_API const char* pattern_kind_name(PatternKind kind)
+struct Pattern
+using PatternPtr = std::shared_ptr<const Pattern>
+SYMMATH_API using PatternTest = std::function<bool(const Expression&)>
+struct NamedPredicate
+
+// --- NamedPredicate ---
+  Identifier id
+  PatternTest test
+struct Pattern
+
+// --- Pattern ---
+  PatternKind kind = PatternKind::Any
+  NodeType target = NodeType::Rational
+  Identifier name
+  std::vector<Pattern> parts
+  PatternTest test
+  Identifier predicate_id
+  Expression fallback
+SYMMATH_API Pattern any()
+SYMMATH_API Pattern of_type(NodeType target)
+SYMMATH_API Pattern variable(Identifier name)
+SYMMATH_API Pattern conditional(Pattern inner, const NamedPredicate& predicate)
+SYMMATH_API Pattern alternative(std::initializer_list<Pattern> branches)
+SYMMATH_API Pattern optional(Pattern inner, Expression fallback)
+SYMMATH_API Pattern sequence_any()
+SYMMATH_API Pattern satisfying(const NamedPredicate& predicate)
+SYMMATH_API bool pattern_equal(const Pattern& left, const Pattern& right)
+enum class PatternEquality
+Equal, Different, Indeterminate
+SYMMATH_API const char* pattern_equality_name(PatternEquality equality)
+SYMMATH_API PatternEquality pattern_equality(const Pattern& left, const Pattern& right)
+
+// --- MatchResult ---
+  SYMMATH_API MatchResult() = default
+  SYMMATH_API static MatchResult unmatched()
+  SYMMATH_API bool matched() const
+  SYMMATH_API bool has(const Identifier& name) const
+  SYMMATH_API Expression bound(const Identifier& name) const
+  SYMMATH_API const std::vector<std::pair<Identifier, Expression>>& bindings() const
+SYMMATH_API std::string format(const MatchResult& result)
+SYMMATH_API bool match(const Expression& expression, const Pattern& pattern)
+SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern)
+SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern)
+struct RewriteRule
+
+// --- RewriteRule ---
+  RuleId id = 0
+  Pattern left
+  SYMMATH_API std::function<Expression(const MatchResult&)> right
+  bool delayed = false
+SYMMATH_API Expression replace_all(const Expression& expression,
+  const std::initializer_list<RewriteRule>& rules)
+SYMMATH_API Expression replace_part(const Expression& expression, long long index,
+  const Expression& replacement)
+SYMMATH_API Expression apply_at_levels(const Expression& function_term, const Expression& expression,
+  LevelSpec levels)
+SYMMATH_API Expression replace_at_levels(const Expression& expression,
+  const std::initializer_list<RewriteRule>& rules,
+  LevelSpec levels)
 ```
 
 ### `engine/rules.hpp`
 
 ```cpp
-using RuleFunction = std::function<RuleResult(const Expression&, const TransformContext&)>;
-RuleSet algebraic_rules();
-RuleSet polynomial_rules();
-RuleSet rational_rules();
-RuleSet trigonometric_rules();
-RuleSet complex_rules();
-RuleSet special_function_rules();
-RuleSet union_of(const RuleSet& left, const RuleSet& right);
-RuleSet operator|(const RuleSet& left, const RuleSet& right);
-RuleSet transformation_rules(std::initializer_list<RuleSet> sets);
-enum class StopReason {
-const char* stop_reason_name(StopReason reason);
-TransformResult transform(const Expression& expression, const RuleSet& rules);
+using RuleId = unsigned
+struct TransformContext
+
+// --- TransformContext ---
+  Assumptions assumptions
+  long long iteration = 0
+  std::size_t nodes = 0
+struct RuleResult
+
+// --- RuleResult ---
+  bool applied = false
+  Expression expression
+  SYMMATH_API static RuleResult not_applicable()
+  SYMMATH_API static RuleResult produced(Expression value)
+SYMMATH_API using RuleFunction = std::function<RuleResult(const Expression&, const TransformContext&)>
+struct Rule
+
+// --- Rule ---
+  RuleId id = 0
+  RuleFunction apply
+
+// --- RuleSet ---
+  SYMMATH_API RuleSet() = default
+  SYMMATH_API explicit RuleSet(std::vector<Rule> rules) : rules_(std::move(rules))
+  SYMMATH_API RuleSet with_rule(Rule rule) const
+  SYMMATH_API const std::vector<Rule>& rules() const
+  SYMMATH_API std::size_t size() const
+  SYMMATH_API bool empty() const
+SYMMATH_API RuleSet algebraic_rules()
+SYMMATH_API RuleSet polynomial_rules()
+SYMMATH_API RuleSet rational_rules()
+SYMMATH_API RuleSet trigonometric_rules()
+SYMMATH_API RuleSet complex_rules()
+SYMMATH_API RuleSet special_function_rules()
+SYMMATH_API RuleSet union_of(const RuleSet& left, const RuleSet& right)
+SYMMATH_API RuleSet operator|(const RuleSet& left, const RuleSet& right)
+SYMMATH_API RuleSet transformation_rules(std::initializer_list<RuleSet> sets)
+struct TransformOptions
+
+// --- TransformOptions ---
+  long long max_iterations = 32
+  std::size_t max_nodes = 1024
+  bool cycle_detection = true
+enum class StopReason
+FixedPoint,
+  MaxIterations,
+  NodeLimit,
+  RecursionLimit,
+  CycleDetected,
+  TimeBudget,
+  NoRules
+SYMMATH_API const char* stop_reason_name(StopReason reason)
+struct TransformResult
+
+// --- TransformResult ---
+  Expression expression
+  long long iterations = 0
+  std::size_t nodes = 0
+  StopReason stop_reason = StopReason::NoRules
+  FailureKind failure = FailureKind::None
+  std::vector<RuleId> applied
+  SYMMATH_API bool converged() const
+  SYMMATH_API bool failed() const
+SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules)
+SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
+  const TransformOptions& options)
 ```
 
 ### `engine/status.hpp`
 
 ```cpp
-enum class Operation {
-const char* symmath_version();
-bool is_debug_stub_build();
-std::vector<Operation> declared_operations();
-const char* operation_name(Operation operation);
-bool operation_is_stub(Operation operation);
+enum class Operation
+Expand,
+  ExpandAll,
+  Factor,
+  FactorTerms,
+  FactorList,
+  FactorComplete,
+  FactorTermsList,
+  Simplify,
+  Refine,
+  CandidateForms,
+  BestCandidate,
+  FullSimplify,
+  Together,
+  Apart,
+  Cancel,
+  DomainRestrictions,
+  Collect,
+  Coefficient,
+  CoefficientList,
+  CoefficientRules,
+  MonomialList,
+  TermsList,
+  Exponent,
+  Degree,
+  PolynomialQuotient,
+  PolynomialRemainder,
+  PolynomialGcd,
+  Numerator,
+  Denominator,
+  Part,
+  First,
+  Last,
+  PartPath,
+  Length,
+  Substitute,
+  TrigExpand,
+  TrigFactor,
+  TrigReduce,
+  TrigToExp,
+  ExpToTrig,
+  FunctionExpand,
+  ComplexExpand,
+  PowerExpand,
+  MatchQ,
+  ReplaceAll,
+  ReplacePart,
+  ReplaceAtLevels,
+  HeadOf,
+  Hold,
+  IsHeld,
+  MapAtLevels,
+  MapThread,
+  ApplyToArgs,
+  ApplyAtLevels,
+  RebuildNode,
+  Nest,
+  NestList,
+  NestWhile,
+  FoldLeft,
+  CollectSubexpressions,
+  MapTerms,
+  ComposeFunctions,
+  DerivativeOperator,
+  IsDerivative,
+  DerivativeOrders,
+  TotalOrder,
+  OperatorForm,
+  ExtendedValue,
+  CustomFunction,
+  InactiveTerm,
+  PiecewiseTerm,
+  DifferentiateMixed,
+  LimitNested,
+  LimitMultivariate,
+  IntegrateIterated,
+  Solve,
+  SolveValues,
+  ReduceEquations,
+  FindInstance,
+  NRoots,
+  RootOf,
+  NIntegrate,
+  Differentiate,
+  IntegrateWithOptions,
+  IntegrateOverRegion,
+  Integrate,
+  DefiniteIntegral,
+  Limit,
+  TaylorSeries,
+  NormalSeries,
+  ComposeSeries,
+  HasResidualTerm,
+  SeriesExpansion,
+  EvaluateNumeric,
+  Transform
+SYMMATH_API const char* symmath_version()
+SYMMATH_API bool is_debug_stub_build()
+SYMMATH_API std::vector<Operation> declared_operations()
+SYMMATH_API const char* operation_name(Operation operation)
+SYMMATH_API bool operation_is_stub(Operation operation)
 ```
 
 ### `engine/traversal.hpp`
 
 ```cpp
-inline LevelSpec every_level() { return LevelSpec{-1, false}; }
-inline LevelSpec including_root() { return LevelSpec{-1, true}; }
-inline LevelSpec at_depth(long long depth) { return LevelSpec{depth, depth == 0}; }
-inline LevelSpec first_level() { return LevelSpec{1, false}; }
-bool level_spec_equal(const LevelSpec& left, const LevelSpec& right);
+struct LevelSpec
+
+// --- LevelSpec ---
+  long long depth = -1
+  bool include_self = false
+SYMMATH_API inline LevelSpec every_level()
+SYMMATH_API inline LevelSpec including_root()
+SYMMATH_API inline LevelSpec at_depth(long long depth)
+SYMMATH_API inline LevelSpec first_level()
+SYMMATH_API bool level_spec_equal(const LevelSpec& left, const LevelSpec& right)
+```
+
+### `linalg/eigen.hpp`
+
+```cpp
+struct Eigenpair
+
+// --- Eigenpair ---
+  Expression value
+  long long algebraic_multiplicity = 1
+  std::vector<Vector> eigenspace_basis
+struct EigenResult
+
+// --- EigenResult ---
+  std::vector<Eigenpair> pairs
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API EigenResult eigensystem(const Matrix& matrix,
+  ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects)
+SYMMATH_API Expression characteristic_polynomial(const Matrix& matrix, const Expression& variable)
+```
+
+### `linalg/linear_programming.hpp`
+
+```cpp
+enum class ConstraintSense
+AtLeast, Equal, AtMost
+SYMMATH_API const char* constraint_sense_name(ConstraintSense sense)
+struct VariableBounds
+
+// --- VariableBounds ---
+  long long variable_index = 0
+  Expression lower
+  Expression upper
+struct LinearProgram
+
+// --- LinearProgram ---
+  Vector cost
+  Matrix constraints
+  Vector rhs
+  std::vector<ConstraintSense> senses
+  std::vector<VariableBounds> bounds
+  bool assume_nonnegative = true
+enum class LpStatus
+Optimal, Infeasible, Unbounded, Unknown
+SYMMATH_API const char* lp_status_name(LpStatus status)
+struct LpResult
+
+// --- LpResult ---
+  Vector solution
+  Expression objective
+  LpStatus status = LpStatus::Unknown
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API LpResult linear_programming(const LinearProgram& program,
+  const LinalgOptions& options = {})
+```
+
+### `linalg/matrix.hpp`
+
+```cpp
+using Vector = std::vector<Expression>
+
+// --- Matrix ---
+  SYMMATH_API Matrix() = default
+  SYMMATH_API static Matrix from_rows(const std::vector<Vector>& rows)
+  SYMMATH_API static Matrix from_function(long long rows, long long cols,
+  const std::function<Expression(long long, long long)>& build)
+  SYMMATH_API static Matrix identity(long long size)
+  SYMMATH_API static Matrix diagonal(const Vector& entries)
+  SYMMATH_API long long rows() const
+  SYMMATH_API long long cols() const
+  SYMMATH_API bool empty() const
+  SYMMATH_API Expression at(long long row, long long column) const
+  SYMMATH_API std::optional<Expression> try_at(long long row, long long column) const
+  SYMMATH_API Matrix with_entry(long long row, long long column, const Expression& value) const
+  SYMMATH_API Matrix block(const Index& rows, const Index& columns) const
+  SYMMATH_API Matrix transpose() const
+  SYMMATH_API const std::vector<Vector>& rows_data() const
+SYMMATH_API Expression to_expression(const Matrix& matrix)
+SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value)
+SYMMATH_API Matrix matmul(const Matrix& left, const Matrix& right)
+SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector)
+SYMMATH_API Expression dot(const Vector& left, const Vector& right)
+SYMMATH_API Expression trace(const Matrix& matrix)
+SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent)
+```
+
+### `linalg/solve.hpp`
+
+```cpp
+enum class ZeroKind
+Zero, NonZero, Unknown
+SYMMATH_API const char* zero_kind_name(ZeroKind kind)
+SYMMATH_API ZeroKind default_zero_test(const Expression& value)
+SYMMATH_API using ZeroTest = std::function<ZeroKind(const Expression&)>
+struct LinalgOptions
+
+// --- LinalgOptions ---
+  ZeroTest zero_test = default_zero_test
+  ResourceLimits limits
+enum class Consistency
+Consistent, Inconsistent, Unknown
+SYMMATH_API const char* consistency_name(Consistency consistency)
+struct LinearSolution
+
+// --- LinearSolution ---
+  Vector particular
+  std::vector<Vector> null_space
+  long long rank = 0
+  Consistency consistency = Consistency::Unknown
+  Expression conditions
+  FailureKind failure = FailureKind::NotSupported
+  SYMMATH_API bool unique() const
+struct LUFactors
+
+// --- LUFactors ---
+  Matrix lower
+  Matrix upper
+  std::vector<long long> permutation
+  Expression conditions
+  FailureKind failure = FailureKind::NotSupported
+struct RowReduceResult
+
+// --- RowReduceResult ---
+  Matrix rref
+  std::vector<long long> pivot_columns
+  Expression conditions
+  FailureKind failure = FailureKind::NotSupported
+struct LinearSystem
+
+// --- LinearSystem ---
+  Matrix a
+  Vector b
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs,
+  const LinalgOptions& options = {})
+SYMMATH_API LUFactors lu_factor(const Matrix& matrix, const LinalgOptions& options = {})
+SYMMATH_API LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs)
+SYMMATH_API RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions& options = {})
+SYMMATH_API LinearSystem coefficient_arrays(const std::vector<Expression>& equations,
+  const std::vector<Expression>& unknowns)
+enum class MatrixStatus
+Invertible, ConditionallyInvertible, Singular, Unknown
+SYMMATH_API const char* matrix_status_name(MatrixStatus status)
+struct InverseResult
+
+// --- InverseResult ---
+  Matrix value
+  Expression conditions
+  MatrixStatus status = MatrixStatus::Unknown
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API InverseResult inverse(const Matrix& matrix, const LinalgOptions& options = {})
+struct DetResult
+
+// --- DetResult ---
+  Expression value
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API DetResult determinant(const Matrix& matrix, const LinalgOptions& options = {})
+```
+
+### `numeric/integrate.hpp`
+
+```cpp
+struct NIntegrateOptions : NumericOptions
+
+// --- NIntegrateOptions ---
+  std::vector<Expression> breakpoints
+struct NIntegrationResult
+
+// --- NIntegrationResult ---
+  Approximation value
+  NumericStatus status = NumericStatus::NotConverged
+  std::vector<NumericWarning> warnings
+  long long evaluations = 0
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API NIntegrationResult nintegrate(const Expression& integrand,
+  const std::vector<IteratedRange>& ranges,
+  const NIntegrateOptions& options = {})
+SYMMATH_API NIntegrationResult nintegrate_black_box(
+  const std::function<Numeric(const std::vector<Numeric>&)>& sample,
+  const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options = {})
+SYMMATH_API ComplexApproximation nintegrate_contour(const Expression& integrand,
+  const Expression& variable,
+  const std::vector<Expression>& waypoints,
+  const NIntegrateOptions& options = {})
+```
+
+### `numeric/ode.hpp`
+
+```cpp
+struct OdeSystem
+
+// --- OdeSystem ---
+  std::vector<Expression> equations
+  std::vector<Expression> conditions
+  std::vector<Expression> unknowns
+  Expression variable
+struct OdeRange
+
+// --- OdeRange ---
+  Expression lower
+  Expression upper
+enum class OdeMethod
+Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation
+SYMMATH_API const char* ode_method_name(OdeMethod method)
+struct OdeOptions : NumericOptions
+
+// --- OdeOptions ---
+  OdeMethod method = OdeMethod::Auto
+  long long difference_order = 0
+  long long max_steps = 0
+  std::optional<Rational> starting_step
+  std::optional<Rational> max_step
+struct Interpolant
+
+// --- Interpolant ---
+  std::vector<Rational> nodes
+  std::vector<std::vector<Approximation>> values
+struct OdeSolution
+
+// --- OdeSolution ---
+  std::vector<Interpolant> branches
+  NumericStatus status = NumericStatus::NotConverged
+  Rational reached
+  long long steps = 0
+  long long evaluations = 0
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
+  const OdeOptions& options = {})
+SYMMATH_API Approximation interpolate(const Interpolant& solution, long long component,
+  const Rational& point)
+```
+
+### `numeric/optimize.hpp`
+
+```cpp
+enum class OptimizationScope
+Local, GlobalAttempt
+SYMMATH_API const char* optimization_scope_name(OptimizationScope scope)
+struct OptimizationResult
+
+// --- OptimizationResult ---
+  Approximation value
+  std::vector<ComplexApproximation> point
+  OptimizationScope scope = OptimizationScope::Local
+  NumericStatus status = NumericStatus::NotConverged
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API OptimizationResult find_minimum(const Expression& objective,
+  const std::vector<StartPoint>& starts,
+  const std::vector<Expression>& constraints = {},
+  const NumericOptions& options = {})
+SYMMATH_API OptimizationResult n_minimize(const Expression& objective,
+  const std::vector<Expression>& variables,
+  const std::vector<Expression>& constraints = {},
+  const NumericOptions& options = {})
+SYMMATH_API OptimizationResult find_maximum(const Expression& objective,
+  const std::vector<StartPoint>& starts,
+  const std::vector<Expression>& constraints = {},
+  const NumericOptions& options = {})
+SYMMATH_API OptimizationResult n_maximize(const Expression& objective,
+  const std::vector<Expression>& variables,
+  const std::vector<Expression>& constraints = {},
+  const NumericOptions& options = {})
+```
+
+### `numeric/roots.hpp`
+
+```cpp
+struct RootsResult
+
+// --- RootsResult ---
+  std::vector<ComplexApproximation> roots
+  bool complete = false
+  NumericStatus status = NumericStatus::NotConverged
+  FailureKind failure = FailureKind::NotSupported
+struct StartPoint
+
+// --- StartPoint ---
+  Expression variable
+  Expression start
+struct FindRootResult
+
+// --- FindRootResult ---
+  std::vector<ComplexApproximation> point
+  NumericStatus status = NumericStatus::NotConverged
+  long long iterations = 0
+  long long evaluations = 0
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API RootsResult nroots(const Expression& polynomial, const Expression& variable,
+  ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects,
+  const NumericOptions& options = {})
+SYMMATH_API RootsResult nroots_system(const std::vector<Expression>& polynomials,
+  const std::vector<Expression>& variables,
+  const NumericOptions& options = {})
+SYMMATH_API FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
+  const std::vector<StartPoint>& starts,
+  const NumericOptions& options = {})
+SYMMATH_API FindRootResult find_root_bracketed(const Expression& function, const Expression& variable,
+  const Rational& lower, const Rational& upper,
+  const NumericOptions& options = {})
+```
+
+### `numeric/sum.hpp`
+
+```cpp
+enum class SumMethod
+Auto, Direct, EulerMaclaurin, WynnEpsilon, AlternatingSigns
+SYMMATH_API const char* sum_method_name(SumMethod method)
+struct NSumOptions : NumericOptions
+
+// --- NSumOptions ---
+  SumMethod method = SumMethod::Auto
+  long long explicit_terms = 15
+  bool verify_convergence = true
+struct NSumResult
+
+// --- NSumResult ---
+  Approximation value
+  SumMethod method_used = SumMethod::Auto
+  bool convergence_verified = false
+  NumericStatus status = NumericStatus::NotConverged
+  std::vector<NumericWarning> warnings
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API NSumResult nsum(const Expression& term, const Expression& index, const Expression& first,
+  const Expression& last, const Expression& step = number(1),
+  const NSumOptions& options = {})
+SYMMATH_API NSumResult nproduct(const Expression& factor, const Expression& index,
+  const Expression& first, const Expression& last,
+  const Expression& step = number(1),
+  const NSumOptions& options = {})
+```
+
+### `numeric/value.hpp`
+
+```cpp
+enum class BoundKind
+Rigorous, Estimated, Unknown
+SYMMATH_API const char* bound_kind_name(BoundKind kind)
+enum class NumericStatus
+Converged,
+  GoalNotReached,
+  EvaluationLimit,
+  RecursionLimit,
+  NonIntegrableSingularity,
+  StepTooSmall,
+  Diverged,
+  NotConverged
+SYMMATH_API const char* numeric_status_name(NumericStatus status)
+enum class NumericWarning
+InteriorSingularity,
+  GoalAboveWorkingPrecision,
+  ConvergenceNotVerified,
+  ExtrapolationUsed,
+  SlowConvergence
+SYMMATH_API const char* numeric_warning_name(NumericWarning warning)
+struct Approximation
+
+// --- Approximation ---
+  Rational value
+  Rational error
+  BoundKind bound = BoundKind::Unknown
+  SYMMATH_API bool trustworthy() const
+  SYMMATH_API bool exact() const
+struct ComplexApproximation
+
+// --- ComplexApproximation ---
+  Approximation re
+  Approximation im
+struct Goals
+
+// --- Goals ---
+  std::optional<long long> precision_digits
+  std::optional<long long> accuracy_digits
+struct NumericLimits
+
+// --- NumericLimits ---
+  long long min_recursion = 0
+  long long max_recursion = 256
+  long long max_evaluations = 100000
+  ResourceLimits resources
+struct NumericOptions
+
+// --- NumericOptions ---
+  long long working_digits = 16
+  Goals goals
+  NumericLimits limits
+  bool record_trace = false
+SYMMATH_API Approximation n_value(const Expression& expression, long long digits,
+  const Assumptions& assumptions = {})
 ```
 
 ### `solver/numeric.hpp`
 
 ```cpp
+struct BoundedValue
+
+// --- BoundedValue ---
+  Expression midpoint
+  Expression lower
+  Expression upper
+  bool converged = false
+SYMMATH_API std::vector<BoundedValue> bounded_roots(const std::vector<Expression>& equations,
+  const std::vector<Expression>& unknowns)
+SYMMATH_API BoundedValue bracketed_root(const Expression& equation, const Expression& unknown,
+  const Expression& initial_estimate)
+SYMMATH_API BoundedValue definite_integral(const Expression& expression, const Expression& variable,
+  const Expression& from, const Expression& to)
 ```
 
 ### `solver/solve.hpp`
 
 ```cpp
-enum class SolveMode { Generic, Complete };
-enum class SolveDomain { Complex, Real, Integer };
-const char* solve_domain_name(SolveDomain domain);
-enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
-const char* solve_status_name(SolveStatus status);
-enum class ClosedFormPolicy { Radicals, RootObjects };
-const char* closed_form_policy_name(ClosedFormPolicy policy);
+enum class SolveMode
+Generic, Complete
+enum class SolveDomain
+Complex, Real, Integer
+SYMMATH_API const char* solve_domain_name(SolveDomain domain)
+enum class SolveStatus
+Complete, Generic, BranchLimited, Unknown
+SYMMATH_API const char* solve_status_name(SolveStatus status)
+enum class ClosedFormPolicy
+Radicals, RootObjects
+SYMMATH_API const char* closed_form_policy_name(ClosedFormPolicy policy)
+struct SolveOptions
+
+// --- SolveOptions ---
+  SolveMode mode = SolveMode::Complete
+  SolveDomain domain = SolveDomain::Complex
+  ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects
+  ResourceLimits limits
+struct ReductionResult
+
+// --- ReductionResult ---
+  Expression statement
+  SolveStatus status = SolveStatus::Unknown
+  Assumptions conditions
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool resolved() const
+struct SolutionSet
+
+// --- SolutionSet ---
+  std::vector<std::vector<Replacement>> solutions
+  SolveStatus status = SolveStatus::Unknown
+  Assumptions conditions
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool empty() const
+  SYMMATH_API std::size_t size() const
+  SYMMATH_API bool is_generic() const
+  SYMMATH_API bool proven_empty() const
+SYMMATH_API SolutionSet solve(const std::vector<Expression>& equations,
+  const std::vector<Expression>& unknowns,
+  const Assumptions& assumptions = {}, const SolveOptions& options = {})
+SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
+  const std::vector<Expression>& unknowns,
+  const Assumptions& assumptions = {},
+  const SolveOptions& options = {})
+SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equations,
+  const std::vector<Expression>& unknowns,
+  const Assumptions& assumptions = {},
+  const SolveOptions& options = {})
+SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
+  const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+  const Assumptions& assumptions = {}, const SolveOptions& options = {})
 ```
 

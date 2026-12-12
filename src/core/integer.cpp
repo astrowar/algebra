@@ -326,8 +326,11 @@ std::size_t hash_integer(const Integer& value) noexcept {
   return seed;
 }
 
+#ifndef SYMMATH_NO_IO
 std::ostream& operator<<(std::ostream& os, const Integer& value) {
   return os << value.to_decimal();
 }
+
+#endif  // SYMMATH_NO_IO
 
 }  // namespace symmath

@@ -20,7 +20,11 @@ else()
   set(SYMMATH_NO_EXCEPTIONS OFF)
 endif()
 option(SYMMATH_EMBEDDED_FLAGS
-       "-ffunction-sections/-fdata-sections + --gc-sections (~40% menos binário)" OFF)
+       "-ffunction-sections/-fdata-sections + --gc-sections (~40%% menos binário)" OFF)
+option(SYMMATH_NO_IO
+       "Remove operator<< dos headers: saida só por format_into (perfil ESP32, sem iostream)" OFF)
+option(SYMMATH_EMBEDDED_PROFILE
+       "Perfil completo de flash para ESP32: flags de codigo pequeno + gc-sections" OFF)
 option(SYMMATH_STRICT_CHECKS
        "Roda clang-tidy com baseline no ctest (~12 s; use antes de push)" OFF)
 option(SYMMATH_SANITIZED_WSL
@@ -72,14 +76,27 @@ add_library(symmath
   src/solver/numeric.cpp
   src/core/failure.cpp
   src/core/index.cpp
+  src/internal/text.cpp
+  src/linalg/matrix.cpp
+  src/linalg/solve.cpp
+  src/linalg/eigen.cpp
+  src/linalg/linear_programming.cpp
+  src/numeric/value.cpp
+  src/numeric/roots.cpp
+  src/numeric/integrate.cpp
+  src/numeric/sum.cpp
+  src/numeric/ode.cpp
+  src/numeric/optimize.cpp
 )
 
-target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_features(symmath PUBLIC cxx_std_17)
 
 # A definição viaja com o alvo: quem inclui os headers precisa saber qual modo está compilado.
 target_compile_definitions(symmath PUBLIC
-  $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:SYMMATH_NO_EXCEPTIONS>)
+  $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:SYMMATH_NO_EXCEPTIONS>
+  # Perfil embarcado: nem o header declara stream, então nenhum TU puxa iostream por engano.
+  $<$<BOOL:${SYMMATH_NO_IO}>:SYMMATH_NO_IO>)
 
 if(SYMMATH_NO_EXCEPTIONS AND NOT MSVC)
   # Sem unwind tables nem typeinfo: são os ~15% de .eh_frame/.gcc_except_table medidos com bloaty.
@@ -96,6 +113,15 @@ add_executable(symmath_api_tour examples/api_tour.cpp)
 target_link_libraries(symmath_api_tour PRIVATE symmath)
 
 # Exemplo de física: formulação do problema + conferência externa da resposta
+add_executable(quartic_oscillator examples/quartic_oscillator.cpp)
+target_link_libraries(quartic_oscillator PRIVATE symmath)
+
+add_executable(embedded_min examples/embedded_min.cpp)
+target_link_libraries(embedded_min PRIVATE symmath)
+
+add_executable(wolfram_recipes examples/wolfram_recipes.cpp)
+target_link_libraries(wolfram_recipes PRIVATE symmath)
+
 add_executable(physics_throw examples/physics_throw.cpp)
 target_link_libraries(physics_throw PRIVATE symmath)
 
@@ -107,7 +133,7 @@ enable_testing()
 set(CHECK_JOBS 6 CACHE STRING "Número de testes simultâneos no alvo check")
 add_custom_target(check
                 COMMAND ${CMAKE_CTEST_COMMAND} -j${CHECK_JOBS}
-                DEPENDS symmath_api_test symmath_usage_test physics_throw
+                DEPENDS symmath_api_test symmath_usage_test physics_throw wolfram_recipes quartic_oscillator
                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
                 COMMENT "Rodando a suíte com $CHECK_JOBS jobs em paralelo",
                 USES_TERMINAL)
@@ -122,6 +148,27 @@ add_test(NAME api_shape COMMAND symmath_api_test)
 add_executable(symmath_usage_test tests/usage_scenarios_test.cpp)
 target_link_libraries(symmath_usage_test PRIVATE symmath)
 add_test(NAME usage_scenarios COMMAND symmath_usage_test)
+
+# Dez cenarios de fisica/mathematics escritos como consumidor externo: valida USABILIDADE da API,
+# com verificacao independente do calculo em aritmetica local.
+add_executable(physics_math_test tests/physics_scenarios_test.cpp)
+target_link_libraries(physics_math_test PRIVATE symmath)
+add_test(NAME physics_math_scenarios COMMAND physics_math_test)
+
+# Testes de VALIDACAO POR MODULO: um binário por módulo do manifesto (tools/modules.manifest).
+# Cada arquivo valida só o contrato do seu módulo; o portão de tamanho (module_budget --check)
+# garante que nenhum módulo cresça além da fatia contratual do sistema.
+set(SYMMATH_MODULE_TESTS
+    core_expression core_symbols core_numbers core_context core_format core_integrity
+    algebra_expand_factor algebra_simplify_rational algebra_trig_structural
+    engine_rewriting engine_runtime calculus_derivative_limit calculus_integral_series
+    linalg numeric_solver)
+foreach(module IN LISTS SYMMATH_MODULE_TESTS)
+  add_executable(module_${module} tests/modules/${module}_test.cpp)
+  target_link_libraries(module_${module} PRIVATE symmath)
+  add_test(NAME module_${module} COMMAND module_${module})
+  add_dependencies(check module_${module})
+endforeach()
 
 # Cheques de consistência doc/API: apêndice D regenerado e todo símbolo público exercitado.
 find_program(BASH_EXECUTABLE bash)
@@ -139,9 +186,37 @@ if(BASH_EXECUTABLE)
                          PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   endif()
   add_test(NAME physics_example COMMAND physics_throw)
+  # Programa minimo de consumo: exercita o caminho sem iostream e serve de medidor de flash.
+  add_test(NAME embedded_min COMMAND embedded_min)
+  # Portao de flash: so mede quando o perfil embarcado gerou o artefato; nos demais builds avisa e passa.
+  add_test(NAME flash_budget
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/size_budget.sh ${CMAKE_BINARY_DIR})
+  # Receita traduzida de sessoes Wolfram: roda como teste porque a SAIDA e parte do contrato
+  # (declara o que e esqueleto em vez de esconder).
+  add_test(NAME wolfram_recipes COMMAND wolfram_recipes)
+  add_test(NAME quartic_oscillator COMMAND quartic_oscillator)
   add_test(NAME api_symbol_coverage
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/api_coverage.sh)
+  # Marca de superfície pública: o que o usuário consome precisa ser visível no CÓDIGO, não só
+  # nos apêndices gerados (é o que ferramenta externa consegue rastrear).
+  add_test(NAME api_public_markers
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/mark_api.sh --check)
+  # Fronteira da borda textual: formatação vive só em src/internal/text.cpp.
+  add_test(NAME text_boundary
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/check_text_boundary.sh)
+  # Portões estruturais: orçamento por módulo (<= MAX_SHARE% do total) e comprimento de função
+  # (>30 linhas = violação; >15 = aviso). Debt conhecido vive nas baselines ao lado dos scripts.
+  add_test(NAME module_budget
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/module_budget.sh --check)
+  set_tests_properties(module_budget PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME function_length
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/function_length.py --check)
+    set_tests_properties(function_length PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  endif()
   set_tests_properties(api_docs_inventory api_surface_signatures api_symbol_coverage
+                       api_public_markers text_boundary
                        PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
   # Sanitização real só existe em Linux; opt-in para não encarecer a execução diária.
@@ -154,7 +229,48 @@ endif()
 # gc-sections só tem efeito depois que os alvos existem.
 if(SYMMATH_EMBEDDED_FLAGS)
   target_compile_options(symmath PUBLIC -ffunction-sections -fdata-sections)
-  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test)
+  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+                          embedded_min wolfram_recipes quartic_oscillator)
+    if(TARGET ${target})
+      target_link_options(${target} PRIVATE "-Wl,--gc-sections")
+    endif()
+  endforeach()
+endif()
+
+# Tabela de símbolos não vai para flash: em COFF ela ocupa mais que o próprio código (medição: 155 KB
+# de arquivo, 69 KB de seções). O perfil embarcado produz `.stripped` ao lado de cada alvo porque é
+# ESSA medida que representa o que caberia no ESP32 — reportar o arquivo bruto superestima em ~2x.
+find_program(STRIP_TOOL strip)
+if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
+  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+                          embedded_min wolfram_recipes quartic_oscillator)
+    if(TARGET ${target})
+      add_custom_command(TARGET ${target} POST_BUILD
+                         COMMAND ${STRIP_TOOL} --strip-all "$<TARGET_FILE:${target}>"
+                                 -o "$<TARGET_FILE_DIR:${target}>/${target}.stripped${CMAKE_EXECUTABLE_SUFFIX}"
+                         COMMENT "gerando ${target}.stripped (é este o número que cabe em flash)")
+    endif()
+  endforeach()
+endif()
+
+# Perfil embarcado completo (ESP32): reúne o que reduz flash sem alterar comportamento observável.
+#
+# Cada flag é decisão de tamanho, não preferência:
+#   -fno-threadsafe-statics          remove proteção de inicialização estática por chamada (alvo single-thread);
+#   -fno-ident                      corta a seção .comment com identidade do compilador;
+#   -fno-asynchronous-unwind-tables / -fno-unwind-tables: sem exceções, tabela de desempilhamento é peso morto;
+#   -fno-enforce-eh-specs           nada a verificar quando não há lançamentos.
+# Semântica inalterada; muda apenas o que o linker conserva.
+if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  # SYMMATH_NO_LIBC_FLOAT tira o snprintf de conversão de float: sem ele, __gdtoa e a família
+  # __pformat_emit_* (~10 KB no binário medido) deixam de ser puxadas para o firmware. Fora do intervalo
+  # coberto por aritmética inteira o formatador passa a devolver "não sei" em vez de imprimir dígito.
+  target_compile_options(symmath PUBLIC
+    -fno-threadsafe-statics -fno-ident -fno-asynchronous-unwind-tables -fno-unwind-tables
+    -DSYMMATH_NO_LIBC_FLOAT
+    $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
+  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+                          embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
     endif()

@@ -1,0 +1,72 @@
+// Problemas de valor inicial para EDOs — apenas isso.
+//
+// Escopo declarado (a página da Wolfram trata EDO, EDP, DAE e atraso com a mesma chamada NDSolve):
+// EDP, valor de contorno e equações algébrico-diferenciais estão FORA. A evolução temporal do pacote
+// de onda do oscilador quártico pertence a essa parte excluída, não a este cabeçalho.
+//
+// Duas lições da Wolfram viram tipo:
+//   * as condições precisam ser SUFICIENTES (a ordem define quantas); falta vira estado, não erro mudo;
+//   * perto de singularidade o passo encolhe até parar (y' = -1/x^2): aqui isso é StepTooSmall com a
+//     solução parcial preservada em branches e `reached` indicando até onde foi.
+#pragma once
+
+#include <optional>
+#include <vector>
+
+#include "symmath/core/api.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/core/rational_value.hpp"
+#include "symmath/numeric/value.hpp"
+
+namespace symmath {
+
+struct OdeSystem {
+  std::vector<Expression> equations;
+  std::vector<Expression> conditions;
+  std::vector<Expression> unknowns;
+  Expression variable;
+};
+
+struct OdeRange {
+  Expression lower;
+  Expression upper;
+};
+
+enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation };
+
+SYMMATH_API const char* ode_method_name(OdeMethod method);
+
+struct OdeOptions : NumericOptions {
+  OdeMethod method = OdeMethod::Auto;
+  long long difference_order = 0;              // 0 = automático
+  long long max_steps = 0;                     // 0 = sem teto próprio
+  std::optional<Rational> starting_step;
+  std::optional<Rational> max_step;
+};
+
+// Solução aproximada: nós racionais por componente, como InterpolatingFunction, mas com o rastreio do
+// Approximation em cada valor armazenado.
+struct Interpolant {
+  std::vector<Rational> nodes;
+  std::vector<std::vector<Approximation>> values;
+};
+
+struct OdeSolution {
+  std::vector<Interpolant> branches;   // várias soluções quando o problema tem mais de uma
+  NumericStatus status = NumericStatus::NotConverged;
+  Rational reached;                    // até onde a integração avançou
+  long long steps = 0;
+  long long evaluations = 0;
+  FailureKind failure = FailureKind::NotSupported;
+};
+
+SYMMATH_API OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
+                                          const OdeOptions& options = {});
+
+// Fora do domínio dos nós é ENTRADA INVÁLIDA: extrapolar em silêncio é o tipo de resposta plausível
+// que este projeto recusa.
+SYMMATH_API Approximation interpolate(const Interpolant& solution, long long component,
+                                      const Rational& point);
+
+}  // namespace symmath

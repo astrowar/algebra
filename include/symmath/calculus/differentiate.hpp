@@ -14,6 +14,7 @@
 //   * ordem negativa não significa integral: sobrecarga rejeitada, `integrate` tem API própria;
 //   * derivada em um ponto é apenas `substitute` do resultado, sem rotina nova.
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <initializer_list>
 #include <string>
@@ -32,34 +33,34 @@ struct DiffVar {
   Expression order;   // padrão 1; aceita expressão inteira simbólica
 };
 
-inline DiffVar diff_var(const Expression& variable, const Expression& order = Expression()) {
+SYMMATH_API inline DiffVar diff_var(const Expression& variable, const Expression& order = Expression()) {
   return DiffVar{variable, order.is_null() ? number(1) : order};
 }
 
 // --- derivada como expressão -----------------------------------------------
 
-Expression differentiate(const Expression& expression, const Expression& variable);
-Expression differentiate(const Expression& expression, const Expression& variable,
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable);
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const Assumptions& assumptions);
 
 // Ordem explícita: 0 devolve a entrada (identidade); negativo lança std::domain_error.
-Expression differentiate(const Expression& expression, const Expression& variable, long long order);
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable, long long order);
 
 // Parciais mistas: cada DiffVar entra com sua ordem.
-Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
+SYMMATH_API Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
 
 // Regras do usuário (ex.: f'[x_] := ...) como valor explícito, sem estado global.
-Expression differentiate(const Expression& expression, const Expression& variable,
+SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const RewriteTable& user_rules);
 
 // --- derivada como operador --------------------------------------------------
 
 // Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).
-Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
+SYMMATH_API Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 
-bool is_derivative_operator(const Expression& expression);
-std::vector<long long> derivative_orders(const Expression& expression);
-long long total_order(const Expression& operator_expression);
-ExprFunction operator_form(const Expression& operator_expression);   // analogo de OperatorForm
+SYMMATH_API bool is_derivative_operator(const Expression& expression);
+SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression);
+SYMMATH_API long long total_order(const Expression& operator_expression);
+SYMMATH_API ExprFunction operator_form(const Expression& operator_expression);   // analogo de OperatorForm
 
 }  // namespace symmath

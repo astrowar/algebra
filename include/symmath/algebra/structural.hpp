@@ -1,5 +1,6 @@
 // Operacoes estruturais — ESQUELETO (superfice apenas; tudo devolve a entrada).
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include <string>
 #include <vector>
@@ -10,30 +11,30 @@
 
 namespace symmath {
 
-Expression numerator(const Expression& expression);
-Expression denominator(const Expression& expression);
+SYMMATH_API Expression numerator(const Expression& expression);
+SYMMATH_API Expression denominator(const Expression& expression);
 
 // Extracao de partes. O endereco diz a especie de selecao (posicao, a partir do
 // fim, All, intervalo); fora de alcance devolve Expression nula.
-Expression part(const Expression& expression, const Index& index);
-Expression first(const Expression& expression);
-Expression last(const Expression& expression);
+SYMMATH_API Expression part(const Expression& expression, const Index& index);
+SYMMATH_API Expression first(const Expression& expression);
+SYMMATH_API Expression last(const Expression& expression);
 
 // Extração aninhada por caminho: part_path(e, {position(2), position(3)}).
-Expression part_path(const Expression& expression, std::initializer_list<Index> indices);
-long long length(const Expression& expression);
+SYMMATH_API Expression part_path(const Expression& expression, std::initializer_list<Index> indices);
+SYMMATH_API long long length(const Expression& expression);
 
 struct Replacement {
   Expression from;
   Expression to;
 };
 
-Expression substitute(const Expression& expression,
+SYMMATH_API Expression substitute(const Expression& expression,
                       const std::initializer_list<Replacement>& replacements);
-Expression substitute(const Expression& expression, const Expression& from,
+SYMMATH_API Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to);
 
-Expression evaluate_numeric(const Expression& expression);
-Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions);
+SYMMATH_API Expression evaluate_numeric(const Expression& expression);
+SYMMATH_API Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions);
 
 }  // namespace symmath

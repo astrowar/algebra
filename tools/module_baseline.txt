@@ -1,0 +1,15 @@
+algebra-expand-factor 109
+algebra-simplify-rational 290
+algebra-trig-structural 165
+calculus-derivative-limit 275
+calculus-integral-series 269
+core-context 435
+core-expression 932
+core-format 529
+core-integrity 708
+core-numbers 646
+core-symbols 263
+engine-rewriting 728
+engine-runtime 541
+linalg 620
+numeric-solver 884

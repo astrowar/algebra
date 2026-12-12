@@ -35,9 +35,11 @@ std::string num(double x) {
   return out.str();
 }
 std::string describe(const SolutionSet& s) {
+  // "sem solução" e "não resolvi" precisam ser distinguíveis na saída: proven_empty diz qual é.
   std::string out = std::string("status=") + solve_status_name(s.status) +
                     ", falha=" + failure_kind_name(s.failure) +
-                    ", solucoes=" + std::to_string(s.size());
+                    ", solucoes=" + std::to_string(s.size()) +
+                    ", ausencia_provada=" + (s.proven_empty() ? "sim" : "nao");
   for (const auto& solution : s.solutions)
     for (const Replacement& r : solution) out += "  [" + format(r.from) + " -> " + format(r.to) + "]";
   return out;

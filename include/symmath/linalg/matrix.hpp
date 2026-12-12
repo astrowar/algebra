@@ -1,0 +1,87 @@
+// Matriz como VALOR IMUTAVEL — base da algebra linear exata do projeto.
+//
+// O que a pagina de Linear Algebra da Wolfram ensina aqui e principalmente o que EVITAR: matriz la
+// eh lista de listas, entao "{a,b} + p" depende do valor de p no momento da operacao (broadcast
+// implicito), Dot decide linha/coluna "pelo que der", Inverse assume det != 0 em silencio e
+// Eigenvectors preenche com vetores nulos quando falta autovetor. Cada um desses e exatamente o
+// silencio que a politica de falhas deste projeto proibe.
+//
+// Decisoes daqui:
+//   * retangularidade e verificada NA CONSTRUCAO: uma Matrix sempre tem rows x cols bem definidos;
+//   * indice 1-based, coerente com Index de core/index.hpp (nada de ambiguidade de sinal);
+//   * dimensao incompatibil em matmul/matvec/outer é entrada invalida → reject(), nunca resultado
+//     silencioso; quem recebe dados de fora usa as variantes try_* antes de construir;
+//   * imutabilidade: with_entry/block/transpose devolvem valores novos (C1, puramente funcional);
+//   * construtor por funcao PURA e chamado linha a linha, em ordem deterministica — sem avaliacao
+//     por elemento com efeito colateral como faz Table.
+#pragma once
+
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <vector>
+
+#include "symmath/core/api.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/index.hpp"
+
+namespace symmath {
+
+// Uma linha e uma sequencia ordenada de expressoes; coluna nao existe como tipo separado porque
+// confundi-las eh justamente a ambiguidade que este modulo evita.
+using Vector = std::vector<Expression>;
+
+class Matrix {
+ public:
+  SYMMATH_API Matrix() = default;
+
+  // Linhas precisam ter o mesmo comprimento: matriz irregular nao e matriz, é erro de chamada.
+  SYMMATH_API static Matrix from_rows(const std::vector<Vector>& rows);
+
+  // Construtor por funcao pura: chamada linha a linha, esquerda a direita, sem estado escondido.
+  SYMMATH_API static Matrix from_function(long long rows, long long cols,
+                                          const std::function<Expression(long long, long long)>& build);
+
+  SYMMATH_API static Matrix identity(long long size);
+  SYMMATH_API static Matrix diagonal(const Vector& entries);
+
+  SYMMATH_API long long rows() const { return rows_; }
+  SYMMATH_API long long cols() const { return cols_; }
+  SYMMATH_API bool empty() const { return rows_ == 0 || cols_ == 0; }
+
+  // Indice 1-based. Fora do alcance é entrada invalida (reject), nao Expression() nulo: ausencia
+  // estruturada e coisa de RETORNO de extracao, nao de coordenada inexistente.
+  SYMMATH_API Expression at(long long row, long long column) const;
+
+  // Variante defensiva: devolve nulo em vez de reportar erro. Use quando a coordenada vem de fora.
+  SYMMATH_API std::optional<Expression> try_at(long long row, long long column) const;
+
+  SYMMATH_API Matrix with_entry(long long row, long long column, const Expression& value) const;
+  SYMMATH_API Matrix block(const Index& rows, const Index& columns) const;
+  SYMMATH_API Matrix transpose() const;
+
+  SYMMATH_API const std::vector<Vector>& rows_data() const { return data_; }
+
+ private:
+  std::vector<Vector> data_;
+  long long rows_ = 0;
+  long long cols_ = 0;
+};
+
+// Ponte para a AST: matriz vira List aninhada, que ja e tipo do nucleo. Nula quando vazia, para nao
+// inventar list() de zero elementos onde o chamador esperava ausencia.
+SYMMATH_API Expression to_expression(const Matrix& matrix);
+
+// Reconstrói de uma lista aninhada; nullo quando a arvore nao for List de Lists retangular.
+SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value);
+
+SYMMATH_API Matrix matmul(const Matrix& left, const Matrix& right);
+SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector);
+SYMMATH_API Expression dot(const Vector& left, const Vector& right);
+SYMMATH_API Expression trace(const Matrix& matrix);
+
+// Quadratura por exponenciacao binaria. Expoente negativo exige inverse(): enquanto ela nao existe,
+// n < 0 e entrada invalida em vez de resultado plausivel.
+SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent);
+
+}  // namespace symmath

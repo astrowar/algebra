@@ -12,6 +12,7 @@
 //   * status distingue "nao existe", "tem cotas" (oscilante) e "nao consegui calcular";
 //   * valores estendidos (+-∞, Indeterminate) saoNodeType::Extended, fora de Rational.
 #pragma once
+#include "symmath/core/api.hpp"
 
 
 #include <vector>
@@ -25,7 +26,7 @@ namespace symmath {
 
 enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
 
-const char* direction_kind_name(DirectionKind kind);   // diagnostico
+SYMMATH_API const char* direction_kind_name(DirectionKind kind);   // diagnostico
 
 struct Direction {
   DirectionKind kind = DirectionKind::TwoSided;
@@ -39,14 +40,14 @@ struct LimitPoint {
   Direction direction;
 };
 
-inline LimitPoint limit_point(const Expression& variable, const Expression& target,
+SYMMATH_API inline LimitPoint limit_point(const Expression& variable, const Expression& target,
                               Direction direction = {}) {
   return LimitPoint{variable, target, direction};
 }
 
 enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
 
-const char* limit_status_name(LimitStatus status);   // diagnostico
+SYMMATH_API const char* limit_status_name(LimitStatus status);   // diagnostico
 
 struct LimitResult {
   Expression value;                       // valor quando status == Exists (pode ser Extended)
@@ -54,8 +55,8 @@ struct LimitResult {
   Assumptions conditions;                 // condicoes geradas conforme ConditionPolicy
   FailureKind failure = FailureKind::None;   // stubs se declaram NotSupported
 
-  bool resolved() const { return !value.is_null(); }
-  bool needs_conditions() const { return !conditions.empty(); }
+  SYMMATH_API bool resolved() const { return !value.is_null(); }
+  SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
 };
 
 struct LimitOptions {
@@ -63,16 +64,16 @@ struct LimitOptions {
   ResourceLimits limits;
 };
 
-LimitResult limit(const Expression& expression, const LimitPoint& point,
+SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions& assumptions = {}, const LimitOptions& options = {});
 
 // Limites aninhados: a ORDEM do vetor importa e deve ser respeitada literalmente.
-LimitResult limit_nested(const Expression& expression,
+SYMMATH_API LimitResult limit_nested(const Expression& expression,
                          const std::vector<LimitPoint>& points,
                          const Assumptions& assumptions = {}, const LimitOptions& options = {});
 
 // Limite simultaneo multivariado: existencia nao se deduz dos limites iterados.
-LimitResult limit_multivariate(const Expression& expression,
+SYMMATH_API LimitResult limit_multivariate(const Expression& expression,
                                const std::vector<LimitPoint>& points,
                                const Assumptions& assumptions = {},
                                const LimitOptions& options = {});

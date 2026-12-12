@@ -1,19 +1,17 @@
-// Impressão decimal de valor aproximado, sem depender de <iostream> nem de alocação escondida.
+// Impressão decimal de valor aproximado. A formatação em si mora em internal/text: aqui só se decide
+// a política de falha (string vazia em vez de truncamento silencioso) e nenhum stream é tocado.
 #include "symmath/core/numeric_value.hpp"
 
-#include <cstdio>
 #include <string>
+
+#include "internal/text.hpp"
 
 namespace symmath {
 
 std::string Numeric::to_string(unsigned decimals) const {
-  // snprintf é a borda textual; nada de stringstream aqui (é o caminho que um visor de calculadora
-  // usa, e ele não pode alocar por chamada).
-  char buffer[64];
-  const int written = std::snprintf(buffer, sizeof(buffer), "%.*f", static_cast<int>(decimals), value_);
-  if (written <= 0 || static_cast<std::size_t>(written) >= sizeof(buffer))
-    return std::string();   // estouro devolve vazio em vez de truncar silenciosamente
-  return std::string(buffer, static_cast<std::size_t>(written));
+  std::string rendered;
+  if (!text::format_fixed(value_, decimals, rendered)) return std::string();
+  return rendered;
 }
 
 }  // namespace symmath

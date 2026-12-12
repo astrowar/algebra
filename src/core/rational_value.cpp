@@ -35,9 +35,12 @@ Rational::Rational(long long numerator, long long denominator)
 
 Integer igcd(const Integer& a, const Integer& b) { return gcd(a, b); }
 
+#ifndef SYMMATH_NO_IO
 std::ostream& operator<<(std::ostream& os, const Rational& value) {
   if (value.is_integer()) return os << value.numerator();
   return os << value.numerator() << "/" << value.denominator();
 }
+
+#endif  // SYMMATH_NO_IO
 
 }  // namespace symmath

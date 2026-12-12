@@ -1,0 +1,62 @@
+// Raízes por método numérico — o que tem garantia e o que não tem.
+//
+// A distinção vem da própria Wolfram: NSolve devolve o conjunto COMPLETO de raízes de um polinômio,
+// enquanto FindRoot devolve UMA testemunha dependente do ponto inicial (Cos, Sin e Log convergem para
+// raízes diferentes conforme o início). Aqui isso é tipo, não documentação: RootsResult carrega
+// `complete` e FindRootResult não promete nada além da testemunha.
+//
+// O único caminho com prova é find_root_bracketed: mudança de sinal em [a,b] mais continuidade dá
+// bisseção racional com cota rigorosa. Os demais são Estimated/Unknown por construção.
+#pragma once
+
+#include <vector>
+
+#include "symmath/core/api.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/core/rational_value.hpp"
+#include "symmath/numeric/value.hpp"
+#include "symmath/solver/solve.hpp"   // ClosedFormPolicy; ver nota sobre direção de dependência
+
+namespace symmath {
+
+struct RootsResult {
+  std::vector<ComplexApproximation> roots;
+  // true significa que o número de raízes encontradas == grau do polinômio, PROVADO. Enquanto stub é false.
+  bool complete = false;
+  NumericStatus status = NumericStatus::NotConverged;
+  FailureKind failure = FailureKind::NotSupported;
+};
+
+// Ponto de partida para busca local. `start` pode ser complexo, o que faz a busca ser complexa.
+struct StartPoint {
+  Expression variable;
+  Expression start;
+};
+
+struct FindRootResult {
+  std::vector<ComplexApproximation> point;
+  NumericStatus status = NumericStatus::NotConverged;
+  long long iterations = 0;
+  long long evaluations = 0;
+  FailureKind failure = FailureKind::NotSupported;
+};
+
+SYMMATH_API RootsResult nroots(const Expression& polynomial, const Expression& variable,
+                               ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects,
+                               const NumericOptions& options = {});
+
+SYMMATH_API RootsResult nroots_system(const std::vector<Expression>& polynomials,
+                                      const std::vector<Expression>& variables,
+                                      const NumericOptions& options = {});
+
+SYMMATH_API FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
+                                     const std::vector<StartPoint>& starts,
+                                     const NumericOptions& options = {});
+
+// Único resultado RIGOROSO do módulo: exige lower/upper racionais e sinal trocado nas bordas.
+SYMMATH_API FindRootResult find_root_bracketed(const Expression& function, const Expression& variable,
+                                               const Rational& lower, const Rational& upper,
+                                               const NumericOptions& options = {});
+
+}  // namespace symmath

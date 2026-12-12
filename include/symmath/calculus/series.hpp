@@ -11,6 +11,7 @@
 // Semântica de `order` alinhada à Wolfram: O[x]^n retém os expoentes ESTRTITAMENTE menores
 // que n, logo n é o primeiro expoente OMITIDO (limite exclusivo), não "maior grau guardado".
 #pragma once
+#include "symmath/core/api.hpp"
 
 #include "symmath/core/expression.hpp"
 
@@ -22,31 +23,31 @@ struct SeriesData {
   Expression expansion_point; // Expression() == 0; pode ser positive_infinity()
   long long order = 0;        // primeiro expoente omitido (limite exclusivo)
 
-  bool at_infinity() const { return is_extended(expansion_point) &&
+  SYMMATH_API bool at_infinity() const { return is_extended(expansion_point) &&
                                    extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
 };
 
 // Series[f, {x, x0, n}]. `expansion_point` aceita qualquer Expression, incluindo
 // positive_infinity(); use number(0) para Maclaurin.
-SeriesData series(const Expression& expression, const Expression& variable, long long order,
+SYMMATH_API SeriesData series(const Expression& expression, const Expression& variable, long long order,
                   const Expression& expansion_point = Expression());
 
 // Conveniência: expansão em torno de zero.
-SeriesData taylor(const Expression& expression, const Expression& variable, long long order);
+SYMMATH_API SeriesData taylor(const Expression& expression, const Expression& variable, long long order);
 
 // Normal: descarta o residual e devolve a expressão polinomial correspondente.
-Expression normal_series(const SeriesData& data);
+SYMMATH_API Expression normal_series(const SeriesData& data);
 
 // ComposeSeries: usa uma série como função aplicada a outra.
-Expression compose_series(const Expression& outer_series, const Expression& inner_series);
+SYMMATH_API Expression compose_series(const Expression& outer_series, const Expression& inner_series);
 
 // Trunca uma expressão numa ordem dada, acrescentando o residual tipado.
-Expression truncate_to_order(const Expression& expression, const Expression& variable,
+SYMMATH_API Expression truncate_to_order(const Expression& expression, const Expression& variable,
                             long long order);
 
 // Termo residual O(termo)^ordem, já como no Fn do núcleo (FnKind::BigO).
-Expression big_o(const Expression& term, long long order);
+SYMMATH_API Expression big_o(const Expression& term, long long order);
 
-bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore
+SYMMATH_API bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore
 
 }  // namespace symmath
