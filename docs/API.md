@@ -1041,9 +1041,32 @@ include/symmath/algebra/ expand factor simplify rational polynomial
 include/symmath/engine/  patterns definitions rules composition traversal limits status
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     272 verificações
+tests/api_shape_test.cpp     326 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
 docs/feedback.txt            revisão arquitetural de entrada
 ```
+
+---
+
+## Apêndice C — Proveniência das superfícies
+
+As primeiras rodadas deste projeto derivaram assinaturas do conhecimento de memória sobre o
+Wolfram Language. Depois de confirmar que há acesso à rede, cada alegação relevante foi
+verificada contra a página oficial (`curl` + remoção de marcação). Registro aqui o resultado,
+para distinguir o verificado do inferido.
+
+| Afirmação da API | Fonte | Situação |
+| --- | --- | --- |
+| `Map` usa `levelspec` padrão `{1}` | `ref/Map.html` ("levelspec in Map is {1}") | confirmado → `first_level()` |
+| `Apply[f, expr, 0]` atua no todo da expressão (cabeça) | `ref/Apply.html` ("Level 0 corresponds to the whole expression") | confirmado → `rebuild()` |
+| `Part` aceita índice a partir do fim (`expr[[-i]]`), `All` e `Span` | `ref/Part.html` | confirmado; **divergência deliberada**: exigimos `from_end(n)` em vez de negativo em `position(n)` |
+| `Simplify` expõe `Assumptions`, `ComplexityFunction`, `TransformationFunctions`, `TimeConstraint` | `ref/Simplify.html` | confirmado → `SimplifyOptions` (o tempo mora em `ResourceLimits`) |
+| `Limit` usa `Direction -> "FromAbove"` / `"FromBelow"` | `ref/Limit.html` | confirmado → `LimitDirection` |
+| `Integrate`: `GenerateConditions` tri-estado (`Automatic`), `PrincipalValue`, `GeneratedParameters -> C\|None\|f`, regiões aninhadas, aviso de perda da condição de divergência | `ref/Integrate.html` | confirmado → correção do commit `b64e507` |
+| A opção `Analytic` **não** existe em `Integrate` | `ref/Integrate.html` | inferência anterior descartada |
+
+Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
+alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
+conferir.
