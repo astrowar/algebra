@@ -19,6 +19,7 @@ add_library(symmath
   src/core/assumptions.cpp
   src/core/identifier.cpp
   src/core/literal.cpp
+  src/core/integer.cpp
   src/core/format.cpp
   src/core/node_invariants.cpp
   src/core/equivalence.cpp

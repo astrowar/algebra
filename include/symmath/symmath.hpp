@@ -18,6 +18,7 @@
 #include "symmath/core/head.hpp"
 #include "symmath/core/index.hpp"
 #include "symmath/core/identifier.hpp"
+#include "symmath/core/integer.hpp"
 #include "symmath/core/literal.hpp"
 #include "symmath/core/node_invariants.hpp"
 #include "symmath/core/symbol.hpp"

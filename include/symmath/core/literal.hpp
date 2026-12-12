@@ -1,55 +1,68 @@
-// Literal numerico estruturado — sem representacao textual na semantica.
+// Literal numérico estruturado — par de inteiros ARBITRÁRIOS normalizado (D7, opção B).
 //
-// Um numero e um par de inteiros normalizado (denominador positivo, gcd == 1).
-// Neste estagio nao existe aritmetica: apenas construcao, comparacao e leitura.
+// Representação: numerador/denominador em `Integer`, com invariantes de forma canônica:
+//   * denominador > 0;
+//   * mdc(|numerador|, denominador) == 1;
+//   * zero tem denominador 1.
 //
-// CORRETCIDADE DA REPRESENTACAO (revisao, item Alta-1): a normalizacao nunca nega
-// LLONG_MIN nem multiplica. Casos que nao cabem em long long lancam excecao em vez de
-// produzir resultado silenciosamente errado — coerente com a politica de falhas do projeto.
-//   Literal(LLONG_MIN, 1)  -> valido (magnitude 2^63 tratada explicitamente)
-//   Literal(LLONG_MIN, -1) -> std::overflow_error (2^63 nao cabe em long long)
-//   Literal(4, -2)         -> Literal(-2)
-// A migracao para inteiros arbitrarios continua pendente (D7); isto apenas elimina o
-// comportamento silencioso enquanto ela nao existe.
+// O que mudou em relação ao corpo anterior (`long long`): não existe mais teto. Casos que antes
+// lançavam `std::overflow_error` agora são apenas números válidos —
+//   Literal(LLONG_MIN, -1)  -> 2^63, representável como inteiro arbitrário
+//   Literal(4, -2)          -> -2 (normalização de sinal e redução continuam valendo)
+// A única exceção que continua lançando é entrada inválida de verdade: denominador zero.
+//
+// C1 vale aqui também: um `Literal` é imutável; a normalização acontece na construção e devolve
+// novo valor, sem cache compartilhado nem estado global.
 #pragma once
 
 #include <functional>
 #include <iosfwd>
 
+#include "symmath/core/integer.hpp"
+
 namespace symmath {
 
 class Literal {
  public:
-  Literal() = default;
-  Literal(long long numerator);
-  Literal(long long numerator, long long denominator);
+  Literal() = default;                                   // zero = 0/1
+  Literal(const Integer& numerator);                     // n/1
+  Literal(const Integer& numerator, const Integer& denominator);
 
-  long long numerator() const { return numerator_; }
-  long long denominator() const { return denominator_; }
+  // Conveniências para o caso comum (inteiros pequenos). Explícitas de propósito: caminhos
+  // canônicos são `number()`/`rational()`, e conversão implícita esconderia numeral onde o
+  // leitor espera expressão.
+  explicit Literal(long long value);
+  explicit Literal(long long numerator, long long denominator);
 
-  bool is_zero() const { return numerator_ == 0; }
-  bool is_one() const { return numerator_ == 1 && denominator_ == 1; }
-  bool is_negative() const { return numerator_ < 0; }
-  bool is_integer() const { return denominator_ == 1; }
-  int sign() const { return (numerator_ > 0) - (numerator_ < 0); }
+  // Acessores: agora devolvem INTEROS, não long long. Quem precisar de `long long` deve chamar
+  // `to_long_long()` explicitamente e aceitar que ele LANÇA fora do intervalo — é melhor que
+  // truncar em silêncio, que era exatamente o comportamento que esta decisão veio eliminar.
+  const Integer& numerator() const { return numerator_; }
+  const Integer& denominator() const { return denominator_; }
+
+  bool is_zero() const { return numerator_.is_zero(); }
+  bool is_one() const { return numerator_ == Integer{1} && denominator_ == Integer{1}; }
+  bool is_negative() const { return numerator_.is_negative(); }
+  bool is_integer() const { return denominator_ == Integer{1}; }
+  int sign() const { return numerator_.sign(); }
 
   friend bool operator==(const Literal& a, const Literal& b) {
     return a.numerator_ == b.numerator_ && a.denominator_ == b.denominator_;
   }
   friend bool operator!=(const Literal& a, const Literal& b) { return !(a == b); }
   friend bool operator<(const Literal& a, const Literal& b) {
-    // Comparacao cruzada com 128 bits quando disponivel: evita overflow silencioso.
-    return compare_scaled(a, b) < 0;
+    // Comparação cruzada exata: a/b < c/d ⇔ a*d < c*b com b,d > 0. Sem truncamento e sem
+    // estimativa — os operandos são inteiros arbitrários.
+    return (a.numerator_ * b.denominator_) < (b.numerator_ * a.denominator_);
   }
 
  private:
-  static int compare_scaled(const Literal& a, const Literal& b);
-
-  long long numerator_ = 0;
-  long long denominator_ = 1;
+  Integer numerator_;
+  Integer denominator_{1};
 };
 
-long long igcd(long long a, long long b);
+// MDC sobre inteiros arbitrários; mantém o nome histórico para os testes de normalização.
+Integer igcd(const Integer& a, const Integer& b);
 
 std::ostream& operator<<(std::ostream& os, const Literal& value);
 
@@ -59,8 +72,8 @@ namespace std {
 template <>
 struct hash<symmath::Literal> {
   std::size_t operator()(const symmath::Literal& value) const noexcept {
-    return std::hash<long long>()(value.numerator()) * 31 +
-           std::hash<long long>()(value.denominator());
+    return std::hash<symmath::Integer>{}(value.numerator()) ^
+           (std::hash<symmath::Integer>{}(value.denominator()) << 1u);
   }
 };
 }  // namespace std

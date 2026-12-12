@@ -1,0 +1,266 @@
+Start testing: Dec 11 23:22 Hora oficial do Brasil
+----------------------------------------------------------
+1/7 Testing: api_shape
+1/7 Test: api_shape
+Command: "C:/dev/algebra/build/symmath_api_test.exe"
+Directory: C:/dev/algebra/build
+"api_shape" start time: Dec 11 23:22 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+SymMath 0.2.0-skeleton — teste de viabilidade da API
+
+[simbolos]
+
+[inteiros-arbitrarios]
+
+[numeros]
+
+[construcao]
+
+[funcoes]
+
+[hipoteses]
+
+[contrato-stub]
+
+[estrutura]
+
+[motor-e-status]
+
+[pureza]
+
+[semantica-tipada]
+
+[funcoes-e-composicao]
+
+[padroes-e-regras]
+
+[definicoes-e-avaliacao]
+
+[avaliacao]
+
+[operacoes-funcionais]
+
+[apply]
+
+[map-por-niveis]
+
+[part-enderecos]
+
+[simplificacao-opcoes]
+
+[contratos-feedback]
+
+[contratos-pendentes-feedback]
+
+[contratos-dos-feedbacks-anteriores]
+
+[calculus-superficie]
+
+[lacunas-do-nucleo]
+
+[solver-superficie]
+
+[cobertura-simbolos]
+
+[contratos-do-ultimo-ciclo]
+
+[limitacoes-conhecidas]
+
+Verificacoes: 479, falhas: 0
+API viavel: contratos do esqueleto ok
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"api_shape" end time: Dec 11 23:22 Hora oficial do Brasil
+"api_shape" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/7 Testing: api_docs_inventory
+2/7 Test: api_docs_inventory
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/regen_api_inventory.sh" "--check"
+Directory: C:/dev/algebra
+"api_docs_inventory" start time: Dec 11 23:22 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+apêndice D em dia
+<end of output>
+Test time =   3.87 sec
+----------------------------------------------------------
+Test Passed.
+"api_docs_inventory" end time: Dec 11 23:22 Hora oficial do Brasil
+"api_docs_inventory" time elapsed: 00:00:03
+----------------------------------------------------------
+
+3/7 Testing: api_docs_prose_gaps
+3/7 Test: api_docs_prose_gaps
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/regen_api_inventory.sh" "--gaps"
+Directory: C:/dev/algebra
+"api_docs_prose_gaps" start time: Dec 11 23:22 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+todos os símbolos têm seção de referência
+<end of output>
+Test time =   8.06 sec
+----------------------------------------------------------
+Test Passed.
+"api_docs_prose_gaps" end time: Dec 11 23:22 Hora oficial do Brasil
+"api_docs_prose_gaps" time elapsed: 00:00:08
+----------------------------------------------------------
+
+4/7 Testing: sanitize_wsl
+4/7 Test: sanitize_wsl
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/sanitize_wsl.sh"
+Directory: C:/dev/algebra
+"sanitize_wsl" start time: Dec 11 23:22 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+=== suíte de contratos (ASan + UBSan + LSan) ===
+SymMath 0.2.0-skeleton — teste de viabilidade da API
+
+[simbolos]
+
+[inteiros-arbitrarios]
+
+[numeros]
+
+[construcao]
+
+[funcoes]
+
+[hipoteses]
+
+[contrato-stub]
+
+[estrutura]
+
+[motor-e-status]
+
+[pureza]
+
+[semantica-tipada]
+
+[funcoes-e-composicao]
+
+[padroes-e-regras]
+
+[definicoes-e-avaliacao]
+
+[avaliacao]
+
+[operacoes-funcionais]
+
+[apply]
+
+[map-por-niveis]
+
+[part-enderecos]
+
+[simplificacao-opcoes]
+
+[contratos-feedback]
+
+[contratos-pendentes-feedback]
+
+[contratos-dos-feedbacks-anteriores]
+
+[calculus-superficie]
+
+[lacunas-do-nucleo]
+
+[solver-superficie]
+
+[cobertura-simbolos]
+
+[contratos-do-ultimo-ciclo]
+
+[limitacoes-conhecidas]
+
+Verificacoes: 479, falhas: 0
+API viavel: contratos do esqueleto ok
+=== exemplo de física ===
+physics_throw: ok
+sanitização concluída sem relatório
+<end of output>
+Test time =   9.89 sec
+----------------------------------------------------------
+Test Passed.
+"sanitize_wsl" end time: Dec 11 23:22 Hora oficial do Brasil
+"sanitize_wsl" time elapsed: 00:00:09
+----------------------------------------------------------
+
+5/7 Testing: static_analysis_baseline
+5/7 Test: static_analysis_baseline
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/static_analysis.sh"
+Directory: C:/dev/algebra
+"static_analysis_baseline" start time: Dec 11 23:22 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+== avisos relevantes (contados por categoria) ==
+  21  misc-const-correctness
+  16  bugprone-easily-swappable-parameters
+  1  bugprone-unused-local-non-trivial-variable
+  65  misc-explicit-constructor
+<end of output>
+Test time =  11.03 sec
+----------------------------------------------------------
+Test Passed.
+"static_analysis_baseline" end time: Dec 11 23:23 Hora oficial do Brasil
+"static_analysis_baseline" time elapsed: 00:00:11
+----------------------------------------------------------
+
+6/7 Testing: physics_example
+6/7 Test: physics_example
+Command: "C:/dev/algebra/build/physics_throw.exe"
+Directory: C:/dev/algebra/build
+"physics_example" start time: Dec 11 23:23 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+Lancamento vertical: g=10 m/s^2, v0=20 m/s, h0=15 m
+h(t) = add(add(15,mul(20,t)),mul(-1,mul(5,pow(t,2))))
+
+(1) velocidade v(t)
+  esperado: 20 - 10 t
+  obtido:   add(add(15,mul(20,t)),mul(-1,mul(5,pow(t,2))))    <- stub: nenhum cálculo executado
+
+(2) instante do apice
+  esperado: t = 2.0000 s
+  obtido:   status=unknown, falha=not-supported, solucoes=0
+
+(3) altura maxima
+  esperado: 35.0000 m
+  obtido:   add(add(15,mul(20,t)),mul(-1,mul(5,pow(t,2))))    <- stub: nenhum cálculo executado
+
+(4) instante do impacto
+  esperado: t = 2 + sqrt(7) = 4.6458 s   (forma fechada valida para estes dados)
+  obtido:   status=unknown, falha=not-supported, solucoes=0
+
+Itens resolvidos pelo motor: 0/4  (0 enquanto differentiate/solve/substitute são stubs)
+
+Conferencia analitica (h(t_impacto)=0, v(t_apice)=0, h(t_apice)=h_max): ok
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"physics_example" end time: Dec 11 23:23 Hora oficial do Brasil
+"physics_example" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/7 Testing: api_symbol_coverage
+7/7 Test: api_symbol_coverage
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/api_coverage.sh"
+Directory: C:/dev/algebra
+"api_symbol_coverage" start time: Dec 11 23:23 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+cobertura de símbolos: 246/246 declarados exercitados
+<end of output>
+Test time =   4.21 sec
+----------------------------------------------------------
+Test Passed.
+"api_symbol_coverage" end time: Dec 11 23:23 Hora oficial do Brasil
+"api_symbol_coverage" time elapsed: 00:00:04
+----------------------------------------------------------
+
+End testing: Dec 11 23:23 Hora oficial do Brasil

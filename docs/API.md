@@ -442,6 +442,30 @@ bool is_root_object(const Expression&);
 Os relacionais usam `FnKind` com prefixo `Ev_`, que **nunca pode aparecer** no texto de
 `fn_kind_name()` — os nomes expostos são `==`, `!=`, `<`, `>`, `and`, `or`, `not`.
 
+### 4.8b Inteiros arbitrários (`core/integer.hpp`) — D7
+
+```cpp
+class Integer {                       // imutável: nenhuma operação altera operandos
+  static Integer from_decimal(std::string_view digits);   // borda de parsing
+  bool fits_long_long() const; long long to_long_long() const;  // lança fora do intervalo
+  Integer operator+(const Integer&) const;                // idem -, *
+  IntegerDivision divmod(const Integer&) const;           // resto com o sinal do dividendo
+  int bit_length() const; std::string to_decimal() const;
+};
+IntegerDivision{quotient, remainder};  Integer gcd(Integer, Integer);
+std::size_t hash_integer(const Integer&);   // usado por std::hash<Integer>
+```
+
+Representação: sinal separado + palavras de 32 bits (pequena-endiana), aritmética acumulada em
+64 bits — o que nunca transborda. `Literal` passa a guardar dois `Integer` normalizados
+(denominador > 0, mdc 1), então **o teto de 64 bits desapareceu**: `rational(LLONG_MIN, -1)` agora
+é `2^63`, e não mais uma exceção. A única entrada que ainda lança é inválida de verdade:
+denominador zero.
+
+Divergência deliberada da Wolfram: nada aqui conhece notação decimal como semântica — `to_decimal()`
+e `from_decimal()` são bordas de impressão/parsing, coerente com C2.
+
+
 ### 4.9 Utilitários transversais e diagnósticos
 
 Funções que existem para inspeção, formatação e comparação de valores auxiliares — não fazem
@@ -1113,7 +1137,7 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D4 | Impressão | manter dump estável; adicionar `format_pretty`/`format_latex` separados | pendente |
 | D5 | Atributos | implementar gradualmente com semântica formal (`Flat` no achatamento, `Orderless` no casamento); adiar `NumericFunction`/`Listable` | valores armazenados; sem efeito |
 | D6 | Cabeçalhos | `Head` extensível antes do Rule Engine | feito |
-| D7 | Corpo de `Literal` | inteiros/racionais arbitrários **antes** de polinômios; aritmética em módulo numérico de baixo nível | decisão registrada; não implementado |
+| D7 | Corpo de `Literal` | **resolvido (opção B)**: `Integer` próprio, base 2^32, imutável e sem dependência externa; `Literal` guarda dois `Integer` normalizados. O teto de 64 bits acabou — `rational(LLONG_MIN,-1)` é `2^63`. Validado contra oráculo `__int128` e sob ASan/UBSan no WSL | feito |
 | D8 | Erros | exceções para entrada inválida, resultados estruturados para limites | feito (`FailureKind`) |
 | D9 | Closures em padrões | identidade explícita via `NamedPredicate`; nunca comparar comportamento | feito |
 | D10 | Ergonomia de função-valor | alternativa A: `apply_term` | feito |
@@ -1323,6 +1347,21 @@ conferir.
 
 ---
 
+
+---
+
+
+---
+
+
+---
+
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
@@ -1471,6 +1510,12 @@ head head_kind_name
 all from_end index_equal index_kind_name position span
 ```
 
+`core/integer.hpp`
+
+```
+hash_integer
+```
+
 `core/literal.hpp`
 
 ```
@@ -1548,4 +1593,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 245._
+_Total de funções livres listadas: 246._

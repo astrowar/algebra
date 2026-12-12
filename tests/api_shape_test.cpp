@@ -10,6 +10,7 @@
 #include <iostream>
 #include <chrono>
 #include <optional>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include <stdexcept>
@@ -60,6 +61,99 @@ void test_symbol_identity() {
   check(!expr_equal(symbol("xy"), mul({symbol("x"), symbol("y")})),
         "\"xy\" e x*y permanecem distintos");
   check(expr_equal(symbol("x"), symbol("x")), "symbol() determinístico (sem estado global)");
+}
+
+// ---------------------------------------------------------------------------
+// D7 — inteiro arbitrário (opção B): validado contra oráculo independente
+// ---------------------------------------------------------------------------
+
+// Oráculo usa extensão de 128 bits do compilador: silenciamos só o -Wpedantic neste bloco,
+// como já faz src/core/literal.cpp.
+#if defined(__SIZEOF_INT128__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#endif
+
+void test_arbitrary_precision_integer() {
+  group("inteiros-arbitrarios");
+
+  const Integer big_product = Integer{9223372036854775807LL} * Integer{9223372036854775807LL};
+  check(!big_product.fits_long_long(), "produto de dois LLONG_MAX excede long long (D7 resolvido)");
+  check(big_product.to_decimal().size() > 19, "magnitude grande é impressa por inteiro");
+  const __int128 expected = static_cast<__int128>(9223372036854775807LL) * 9223372036854775807LL;
+  bool matches_oracle = true;
+  {
+    std::string digits;
+    __int128 rest = expected;
+    while (rest != 0) {
+      digits.insert(digits.begin(), static_cast<char>('0' + static_cast<int>(rest % 10)));
+      rest /= 10;
+    }
+    matches_oracle = digits == big_product.to_decimal();
+  }
+  check(matches_oracle, "produto bate com __int128 dígito a dígito");
+
+  // Identidade da divisão: a == q*b + r, com |r| < |b| e r do sinal do dividendo.
+  const Integer dividend = Integer::from_decimal("123456789012345678901234567890");
+  const Integer divisor{7919};
+  const IntegerDivision division = dividend.divmod(divisor);
+  check(division.quotient * divisor + division.remainder == dividend,
+        "identidade a = q*b + r vale para números de 128 bits");
+  check((division.remainder.abs()) < divisor, "resto é estritamente menor que o divisor");
+
+  const Integer negative_dividend{-dividend};
+  check(negative_dividend.divmod(divisor).remainder.is_negative(),
+        "resto acompanha o sinal do DIVIDENDO, não do quociente");
+
+  // Operações puras: operandos intactos após o uso.
+  const Integer before_a{40}, before_b{21};
+  const Integer sum = before_a + before_b;
+  check(before_a == Integer{40} && before_b == Integer{21}, "adicao nao altera os operandos");
+  check(sum == Integer{61}, "soma correta");
+
+  // MDC clássico + casos extremos.
+  check(gcd(Integer{40}, Integer{21}) == Integer{1}, "gcd de coprimos e 1");
+  check(gcd(Integer{1764}, Integer{462}) == Integer{42}, "gcd Euclidiano clássico");
+  check(gcd(Integer{0}, Integer{0}).is_zero(), "gcd(0,0) = 0 (convenção documentada)");
+  check(gcd(Integer{-462}, Integer{1764}) == Integer{42}, "gcd devolve valor absoluto");
+
+  // LLONG_MIN como magnitude continua sendo caso válido — o teto antigo desapareceu.
+  const Integer min_value{-9223372036854775807LL - 1};
+  check(min_value.to_long_long() == (-9223372036854775807LL - 1), "LLONG_MIN round-trips");
+  // +2^63 NÃO cabe em long long; a saída correta é decimal, não conversion.
+  check(!(-min_value).fits_long_long(), "+2^63 excede long long — teto real do tipo assinado");
+  check((-min_value).to_decimal() == "9223372036854775808",
+        "magnitude além de long long sai por impressão decimal");
+  bool rejected = false;
+  try { (-min_value).to_long_long(); } catch (const std::overflow_error&) { rejected = true; }
+  check(rejected, "converter +2^63 para long long lança em vez de truncar");
+
+  // Borda de parsing: texto só entra aqui; entrada inválida lança.
+  check(Integer::from_decimal("-1000") == Integer{-1000}, "parsing decimal com sinal");
+  for (const char* bad : {"", "-", "12a", "+"}) {
+    bool thrown = false;
+    try { Integer::from_decimal(bad); } catch (const std::domain_error&) { thrown = true; }
+    check(thrown, std::string("from_decimal(\"") + bad + "\") é recusado");
+  }
+  bool divide_by_zero = false;
+  try { Integer{1}.divmod(Integer{0}); } catch (const std::domain_error&) { divide_by_zero = true; }
+  check(divide_by_zero, "divisão por zero lança em vez de devolver lixo");
+
+  // Potenciação por quadrados binários.
+  check(Integer{2}.pow(64) == Integer::from_decimal("18446744073709551616"), "2^64 exato");
+  check(Integer{3}.pow(0) == Integer{1}, "expoente zero devolve 1");
+
+  // Imutabilidade sob reutilização: mesma base, resultados independentes.
+  const Integer base{5};
+  const Integer p1 = base.pow(3), p2 = base.pow(4);
+  check(p1 == Integer{125} && p2 == Integer{625} && base == Integer{5},
+        "potencias derivadas nao contaminam a base");
+
+  // Hash: valores iguais colidem? (mesma entrada => mesmo hash; diferentes != obrigatoriamente).
+  const std::unordered_set<Integer> seen{Integer{7}, Integer{7}, Integer::from_decimal(
+      "340282366920938463463374607431768211456")};
+  check(seen.size() == 2, "hash de Integer é consistente para valores iguais");
+  check(hash_integer(Integer{-5}) == hash_integer(Integer{-5}), "hash é determinístico");
 }
 
 void test_rationals_as_literals() {
@@ -816,13 +910,14 @@ void test_feedback_contract_details() {
 
   // Overflow de Literal e detectado, nunca silencioso (item Alta-1).
   check(rational(4, -2).literal_value() == Literal(-2), "normalizacao de sinal correta");
-  bool overflow_detected = false;
-  try {
-    rational(-9223372036854775807LL - 1, -1);   // |valor| = 2^63 nao cabe em long long
-  } catch (const std::overflow_error&) {
-    overflow_detected = true;
-  }
-  check(overflow_detected, "magnitude inrepresentavel lança std::overflow_error");
+  // D7 mudou o contrato aqui: 2^63 deixou de ser "inrepresentável" e passou a ser um número
+  // comum. O que fica é a verificação de que o valor saiu CERTO, não que ele lance.
+  const Literal beyond_long =
+      rational(-9223372036854775807LL - 1, -1).literal_value();               // +2^63
+  check(beyond_long.numerator().to_decimal() == "9223372036854775808",
+        "+2^63 é representável após D7 — sem overflow silencioso e sem exceção indevida");
+  check(!beyond_long.numerator().fits_long_long(),
+        "o conversor para long long continua honesto (lança) em vez de truncar");
 
   // Casos-limite extras do item Alta-1: LLONG_MIN como magnitude e comparação cruzada perto
   // do limite (exercitam o caminho de 128 bits na ordem).
@@ -833,7 +928,7 @@ void test_feedback_contract_details() {
   check(third < half, "LLONG_MAX/3 < LLONG_MAX/2 exige largura estendida");
   check(!(half < third), "ordem é consistente nos dois sentidos perto do limite");
   const Literal min_value{-9223372036854775807LL - 1, 1};
-  check(min_value.numerator() == -9223372036854775807LL - 1,
+  check(min_value.numerator() == Integer{-9223372036854775807LL - 1},
         "LLONG_MIN como numerador negativo é representável");
 
   // Índices: os casos inválidos documentados devem LANÇAR, não produzir Index silencioso.
@@ -1209,7 +1304,9 @@ void test_symbol_coverage() {
         "constant() e comparavel por identidade");
 
   // MDC sobre inteiros e criterios de custo alternativos.
-  check(igcd(12, 18) == 6 && igcd(-12, 18) == 6, "igcd trata sinais sem transbordar");
+  check(igcd(Integer{12}, Integer{18}) == Integer{6} &&
+      igcd(Integer{-12}, Integer{18}) == Integer{6},
+      "igcd trata sinais sem transbordar (agora sobre inteiros arbitrários)");
   check(leaf_count_cost()(pow(X(), 3)) >= node_count_cost()(pow(X(), 3)),
         "criterios de custo devolvem valores comparaveis");
 
@@ -1334,6 +1431,7 @@ int main() {
     std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
   }
   try {
+    test_arbitrary_precision_integer();
     test_rationals_as_literals();
   } catch (const std::exception& e) {
     ++g_checks; ++g_failures;
