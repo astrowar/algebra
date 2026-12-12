@@ -739,20 +739,23 @@ std::vector<long long> derivative_orders(const Expression&);
 long long total_order(const Expression& operator_expression);
 ExprFunction operator_form(const Expression& operator_expression);     // análogo de OperatorForm
 
-// integrate.hpp — opcoes da referencia e status explícito
+// integrate.hpp — opcoes da referencia, verificadas no conteudo real da pagina
+enum class ConditionPolicy { Automatic, Always, Never };            // GenerateConditions (tri-estado)
+enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters -> C|C[i]|None
 enum class IntegrationOutcomeStatus { Unresolved, Converged, Conditional,
-                                      PrincipalValueOnly, Divergent };
+                                      ConditionalUnchecked, PrincipalValueOnly, Divergent };
 struct IntegralOptions {
-  bool generate_conditions = true;   // GenerateConditions
+  ConditionPolicy conditions = ConditionPolicy::Automatic;   // GenerateConditions
+  ConstantPolicy constants = ConstantPolicy::NamedConstant;  // GeneratedParameters -> C
   bool principal_value = false;      // PrincipalValue
-  bool analytic = false;             // Analytic
+  Assumptions assumptions;           // Assumptions
   ResourceLimits limits;             // mesmo orcamento de transform/rewrite
 };
 struct IntegrationBound { Expression variable; Expression from; Expression to; };
 struct IntegralResult {
   Expression expression; Assumptions conditions; bool has_free_constant = false;
   IntegrationOutcomeStatus status;
-  bool resolved() const; bool needs_conditions() const;
+  bool resolved() const; bool needs_conditions() const; bool unverified() const;
 };
 IntegralResult integrate(const Expression&, const Expression&, const IntegralOptions& = {});
 IntegralResult integrate_definite(const Expression&, const Expression&, const Expression& from,
