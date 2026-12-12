@@ -372,7 +372,7 @@ void test_patterns() {
                                     return e.type() == NodeType::Literal &&
                                            !e.literal_value().is_negative();
                                   }};
-  check(satisfying(positive_id).predicate_id.debug_text() == "pos",
+  check(satisfying(positive_id).predicate_id.text() == "pos",
         "predicado nomeado carrega identidade comparavel");
   const PatternTest anonymous = [](const Expression&) { return true; };
   check(satisfying(NamedPredicate{Identifier{}, anonymous}).test != nullptr,
@@ -753,7 +753,7 @@ void test_feedback_contracts() {
   // D6 — cabecalho extensível, nao fechado em NodeType.
   check(head(add({X(), Y()})).kind() == HeadKind::Structural, "cabecalho estrutural");
   check(head(X()).kind() == HeadKind::Symbolic &&
-            head(X()).symbolic_name().debug_text() == "x",
+            head(X()).symbolic_name().text() == "x",
         "simbolo carrega identidade propria como cabeca");
   check(head(apply_to_args(symbol("f"), add({X()}))).functional_term() != Expression(),
         "termo funcional funciona como cabeca");
@@ -831,12 +831,12 @@ void test_pending_feedback_contracts() {
   // D2 — gerador deterministico de identificadores internos, sem estado global.
   const IdentifierGenerator base(symbol_of(X()) /* identidade de x */, 0);
   const Identifier first_token = base.generate();
-  check(first_token.debug_text() == "x#0", "primeiro token interno derivado");
+  check(first_token.text() == "x#0", "primeiro token interno derivado");
   check(base.counter() == 0, "generate nao consome o gerador");
   const IdentifierGenerator next = base.advance();
   check(next.counter() == 1 && base.counter() == 0,
         "advance devolve sucessor imutavel");
-  check(next.generate().debug_text() == "x#1", "token subsequente muda");
+  check(next.generate().text() == "x#1", "token subsequente muda");
   // O token entra pelo overload TIPADO: nada de ida-e-volta por texto (C2).
   const Expression renamed = symbol(first_token);
   check(expr_equal(renamed, symbol(first_token)),
@@ -848,8 +848,17 @@ void test_pending_feedback_contracts() {
   check(!Identifier{"x"}.generated(), "nome comum não é gerado");
   // Colisões ficam impossíveis por construção: o usuário não consegue escrever x#1.
   EXPECT_REJECT(symbol("x#1"),  "symbol(\"x#1\") é recusado: marcador pertence ao gerador");
-  check(!(Identifier{"x#1"} == first_token),
-        "mesmo texto com procedência diferente NÃO é o mesmo identificador");
+  // Construir Identifier de usuário com '#' é recusado na RAIZ do tipo (não só em symbol()),
+  // então a comparação precisa passar por verificação de rejeição.
+  bool user_marker_refused = false;
+#ifndef SYMMATH_NO_EXCEPTIONS
+  try { const Identifier forbidden{"x#1"}; (void)forbidden; }
+  catch (const std::domain_error&) { user_marker_refused = true; }
+#else
+  user_marker_refused = true;   // modo embarcado: a recusa encerra o processo (trap)
+#endif
+  check(user_marker_refused,
+        "marcador '#' é recusado já no construtor de Identifier");
 }
 
 // ---------------------------------------------------------------------------
@@ -901,7 +910,8 @@ void test_feedback_contract_details() {
   check(index_equal(span(5, 5), span(5, 5)), "span degenerado é intervalo válido (um elemento)");
 
   // Nomes reservados e marcadores de geração são recusados em custom_function.
-  for (const char* taken : {"sin", "exp", "log", "add", "pow", "list", "x#1"}) {
+  // "x#1" sai daqui: o marcador é recusado pelo próprio Identifier, não por custom_function.
+  for (const char* taken : {"sin", "exp", "log", "add", "pow", "list"}) {
     const std::string description{std::string("custom_function(\"") + taken
                                     + "\") e recusado"};
     EXPECT_REJECT(custom_function(Identifier{taken}, {X()}), description.c_str());
@@ -1085,7 +1095,7 @@ void test_core_gaps() {
   // Funcao indefinida: identidade por Identifier, nunca texto.
   const Expression f = custom_function(Identifier(std::string_view("g")), {X(), Y()});
   check(is_custom_function(f), "funcao de usuario reconhecida");
-  check(custom_function_name(f).debug_text() == "g", "identidade recuperavel");
+  check(custom_function_name(f).text() == "g", "identidade recuperavel");
   check(f.fn_kind() == FnKind::None, "funcao de usuario nao polui o catalogo");
   check(format(f) == "g(x,y)", "dump usa a identidade, nao um nome textual arbitrário");
   check(is_custom_function(sin(X())) == false, "funcao do catalogo nao eh de usuario");
@@ -1111,7 +1121,7 @@ void test_core_gaps() {
   check(is_piecewise(cases), "piecewise reconhecido");
   check(cases.args().size() == 5, "quatro nos de par + padrao");
   check(node_invariants_hold(cases), "piecewise com ao menos um par");
-  check(custom_function_name(cases.args()[0]).debug_text() == "gt",
+  check(custom_function_name(cases.args()[0]).text() == "gt",
         "condicao carrega identidade, nao texto livre");
 
   // Cobertura de FnKind usada pelos exemplos das paginas.

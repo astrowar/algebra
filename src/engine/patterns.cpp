@@ -176,7 +176,7 @@ std::string format(const MatchResult& result) {
   os << "{";
   for (std::size_t i = 0; i < result.bindings().size(); ++i) {
     if (i) os << ",";
-    os << result.bindings()[i].first.debug_text() << "->"
+    os << std::string_view(result.bindings()[i].first.text()) << "->"
        << format(result.bindings()[i].second);
   }
   os << "}";

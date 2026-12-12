@@ -393,9 +393,9 @@ Expression custom_function(Identifier name, const std::vector<Expression>& argum
 
                                                 "derivative", "rootof", "inactive", "fn"};
 
-  const std::string text{name.debug_text()};
+  const std::string_view text{name.text()};
 
-  if (text.find('#') != std::string::npos)
+  if (text.find('#') != std::string_view::npos)
 
     reject("custom_function: marcador '#' pertence ao gerador");
 

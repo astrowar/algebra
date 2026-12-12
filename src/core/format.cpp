@@ -19,7 +19,7 @@ void dump(const Expression& expression, std::ostringstream& os) {
       break;
     case NodeType::Symbol:
     case NodeType::Constant:
-      os << expression.symbol_identity().debug_text();
+      os << std::string_view(expression.symbol_identity().text());
       break;
     case NodeType::Add:
     case NodeType::Mul: {
@@ -43,7 +43,7 @@ void dump(const Expression& expression, std::ostringstream& os) {
     }
     case NodeType::Fn: {
       // Funcao do catalogo imprime o nome tipado; funcao do usuario imprime sua identidade.
-      os << (is_custom_function(expression) ? custom_function_name(expression).debug_text()
+      os << (is_custom_function(expression) ? std::string_view(custom_function_name(expression).text())
                                            : std::string(fn_kind_name(expression.fn_kind())));
       os << "(";
       const auto args = expression.args();

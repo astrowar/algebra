@@ -1280,6 +1280,7 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D25 | Orçamento para ambiente restrito (ESP32 etc.) | parcial: existem tetos de nós/iterações/profundidade/tempo e agora `memory_budget_bytes` + `LimitExceeded::MemoryBudget` + `estimate_footprint()` (medição: ~210 B por nó atômico). Faltam alocador injetado, nó compacto com identificadores internados, traversal iterativo, relógio injetado e impressão sem alocação — tudo dependente de D11 | registrado |
 | D25b | Precedente embarcado (CAS de calculadora) | revisado: o código analisado confirma a direção da D25 e lista as armadilhas que viram garantia testada aqui — símbolo em buffer fixo truncava/estourava, ordenação usava `double`, predicado comparava com efeito colateral de propriedade de memória (`persistent`) e normalização era destrutiva. Correspondentes nossos cobertos pelo cenário 18; nenhuma linha de código foi copiada (MIT exige aviso para derivação, não para ideias) | registrado |
 | D26 | Exceções e RTTI removíveis em tempo de compilação | resolvido com mecanismo, não com flag: todos os 19 sítios de validação passaram por `core/trap.hpp` (`reject`, `reject_overflow`). Com `-DSYMMATH_NO_EXCEPTIONS` compilam sem unwind nem typeinfo e a entrada inválida vira **trap** (abort ou gancho `SYMMATH_TRAP` da plataforma). Medido: 79.888 → **68.928 bytes** (−13,7%). Recuperabilidade preservada via acessores defensivos; suíte de contratos fica fora nesse modo porque asserta CAPTURA por design | feito |
+| D27 | `Identifier` sem heap e com limite explícito | resolvido parcialmente: o tipo passou a guardar o nome em buffer fixo (`char[max_length+1]`, terminador incluído), eliminando a alocação por símbolo e o `<string>` do cabeçalho. Comprimento máximo é **recusado** na construção — nunca truncado (armadilha de CAS embarcado). Marcador '#' agora é recusado no construtor, não só em `symbol()`. Falta tirar `<sstream>` do formatador e encolher `vector`/`shared_ptr` da representação (D11) | feito (parcial) |
 
 
 Pendências da D15, registradas nesta revisão e ainda **não implementadas**:
@@ -1512,6 +1513,9 @@ conferir.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
@@ -1654,6 +1658,12 @@ format format_into join
 head head_kind_name
 ```
 
+`core/identifier.hpp`
+
+```
+identifier_text
+```
+
 `core/index.hpp`
 
 ```
@@ -1743,4 +1753,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 248._
+_Total de funções livres listadas: 249._

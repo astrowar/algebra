@@ -1,18 +1,30 @@
 // ESQUELETO: identificadores internos derivados de forma deterministica.
 #include "symmath/core/identifier_generator.hpp"
 
+#include <cstdio>
+
+#include "symmath/core/trap.hpp"
+
 namespace symmath {
 
 IdentifierGenerator::IdentifierGenerator(Identifier base, unsigned long long counter)
     : base_(std::move(base)), counter_(counter) {}
 
 Identifier IdentifierGenerator::generate() const {
-  // Concatenacao textual acontece AQUI, na borda: o resultado e um token atomico novo,
-  // nunca uma string semantica reutilizada por algoritmos.
-  std::string text = base_.debug_text();
-  text += '#';
-  text += std::to_string(counter_);
-  return Identifier(std::string_view(text), Identifier::Origin::Generated);
+  // Monta direto no buffer do token: nada de std::string intermediário. O sufixo visível existe só
+  // como conveniência de impressão; a identidade é o Identifier completo (D18).
+  char buffer[Identifier::max_length + 1];
+  const std::size_t base_length = base_.length();
+  for (std::size_t i = 0; i < base_length; ++i) buffer[i] = base_.data()[i];
+  buffer[base_length] = '#';
+
+  const int written =
+      snprintf(buffer + base_length + 1, Identifier::max_length - base_length, "%llu", counter_);
+  if (written <= 0)
+    reject("IdentifierGenerator: contador não cabe no identificador resultante");
+
+  return Identifier(std::string_view(buffer, base_length + 1 + static_cast<std::size_t>(written)),
+                    Identifier::Origin::Generated);
 }
 
 IdentifierGenerator IdentifierGenerator::advance() const {

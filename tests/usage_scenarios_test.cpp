@@ -142,7 +142,7 @@ void scenario_alpha_renaming() {
   const IdentifierGenerator generator{x, 0};
   const Expression renamed_x = symbol(generator.generate());   // token GERADO, via overload tipado
   check(!expr_equal(renamed_x, symbol(x)), "token gerado ≠ símbolo original");
-  check(generator.generate().debug_text() == "x#0" && generator.advance().generate().debug_text() == "x#1",
+  check(generator.generate().text() == "x#0" && generator.advance().generate().text() == "x#1",
         "gerador produz sequência determinística sem estado global");
 
   EXPECT_REJECT(symbol("x#1"), "usuário não consegue escrever o marcador do gerador (colisão impossível)");
@@ -419,10 +419,15 @@ void scenario_zero_allocation_printing() {
 // por double, predicado com efeito colateral de propriedade de memória e normalização destrutiva.
 // -------------------------------------------------------------------------
 void scenario_embedded_cas_pitfalls() {
-  // (a) Nome longo sobrevive inteiro: buffers de tamanho fixo cortariam em silêncio.
-  const Expression long_name = symbol("nome_de_simbolo_bem_longo_de_verdade");
-  check(long_name.symbol_identity().debug_text().size() == 36, "símbolo de 36 caracteres preservado");
-  check(format(long_name).find("verdade") != std::string::npos, "dump revela o nome completo");
+  // (a) Nomes têm limite EXPLÍCITO: cabe até max_length e é preservado inteiro; acima disso é
+  // RECUSADO na construção — nunca truncado em silêncio (armadilha clássica de CAS embarcado).
+  const Expression fits = symbol(std::string(Identifier::max_length, 'a'));
+  check(fits.symbol_identity().length() == Identifier::max_length,
+        "nome no limite exato é aceito por inteiro");
+  EXPECT_REJECT(symbol(std::string(Identifier::max_length + 1, 'b')),
+        "nome acima do limite é recusado, não truncado");
+  check(identifier_text(fits.symbol_identity()).size() == Identifier::max_length,
+        "identifier_text expõe o nome sem cópia (string_view)");
 
   // (b) Ordenação exata: comparação entre inteiros nunca passa por ponto flutuante.
   const Integer minimum{-9223372036854775807LL - 1};

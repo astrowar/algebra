@@ -46,7 +46,7 @@ constexpr std::size_t kSharedControlBlock = 2 * sizeof(void*);
 
 std::size_t identifier_bytes(const Identifier& id) {
   // Pessimista de propósito: nome longo sai do SSO e vira alocação própria.
-  return id.debug_text().size() + 1;
+  return id.length() + 1;
 }
 
 std::size_t integer_overflow_bytes(const Integer& number) {
