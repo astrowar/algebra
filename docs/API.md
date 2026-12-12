@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 451 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 479 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -1094,7 +1094,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (451 verificações)
+## 8. O que os testes garantem (479 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -1284,7 +1284,7 @@ include/symmath/engine/  patterns definitions rules composition traversal limits
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     451 verificações
+tests/api_shape_test.cpp     479 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 | `examples/physics_throw.cpp` | exemplo de física (cinemática 1D): formula lançamento vertical com a API e confere a resposta por aritmética independente; ligado ao ctest como `physics_example` |
