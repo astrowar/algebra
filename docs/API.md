@@ -1285,6 +1285,7 @@ include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
 tests/api_shape_test.cpp     479 verificações
+| `tests/usage_scenarios_test.cpp` | cenários de uso (15 fluxos completos): cinemática, pipeline de fração, expand∘factor como gate futuro, regras de usuário com LevelSpec, padrões de três valores, renomeação alfa, caminhos de erro, formas inertes, inteiros grandes, caminho numérico, séries e projeções do solver; harness compartilhado em `tests/harness.hpp` |
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 | `examples/physics_throw.cpp` | exemplo de física (cinemática 1D): formula lançamento vertical com a API e confere a resposta por aritmética independente; ligado ao ctest como `physics_example` |
