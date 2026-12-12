@@ -507,6 +507,27 @@ que é exatamente o papel deles. Comparando as duas colunas extremas, tirar exce
 código já não gera unwind tables; o resíduo vem do próprio libstdc++, que é compilado com exceções
 e entra por `std::iostream`/`std::string`. Eliminá-lo de vez exige retirar `ostringstream` do caminho
 de formatação (`format_into` já existe para isso) — registrado como próximo passo da D25.
+**De quem é o peso? Medido por símbolo (`nm --size-sort` no executável de 69 KB):**
+
+| Origem | Bytes | Fatia |
+| --- | --- | --- |
+| Código próprio (símbolos `symmath::`) | 30.971 | ~45% |
+| Runtime C++ (CRT, template instantiations, wrapper de alocação) | 38.044 | ~55% |
+
+Ou seja: a maior parte **não é o SymMath**. Entre os nossos, os maiores contribuintes são
+`expression.cpp` (17,5 KB), `integer.cpp` (7,0 KB — aritmética de D7) e `definitions/patterns`
+(~8,8 KB). O corpo do exemplo em si mede 4,9 KB.
+
+Dois experimentos de controle fecham o diagnóstico:
+
+* `<iostream>` não é o vilão neste link: um programa mínimo com `format_into` mede 41.736 bytes e
+  outro idêntico usando `std::cout`/`format` mede 41.856 — diferença de 120 bytes, porque libstdc++
+  entra dinamicamente e o custo real está fora do executável;
+* `strip` leva o arquivo de 68.928 para 51.400 bytes — sintaxe de símbolos e tabelas, que ocupam flash
+  mas nenhuma RAM. Para embarcado, `-s` é ganho imediato.
+
+Conclusão prática: flags ajudam até um teto (~51 KB sem símbolos); reduzir de verdade exige mexer na
+representação e no uso de `<vector>/<string>/<functional>` na API pública — que é exatamente a D11.
 Com `-DSYMMATH_NO_EXCEPTIONS` (D26) o mesmo executável cai para **68.928 bytes** — mais 13,7% sobre o
 ganho do gc-sections.
 
