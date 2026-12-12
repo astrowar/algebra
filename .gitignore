@@ -14,3 +14,6 @@ build-tiny/
 build-slim/
 build-noexc/
 .cache/
+build-A/
+build-B/
+build-C/
