@@ -466,6 +466,42 @@ Divergência deliberada da Wolfram: nada aqui conhece notação decimal como sem
 e `from_decimal()` são bordas de impressão/parsing, coerente com C2.
 
 
+### 4.10b Custo de binário medido (bloaty)
+
+Medido com bloaty sobre builds MinSizeRel no Linux (alvo real de MCU):
+
+| Artefato | Tamanho | Observação |
+| --- | --- | --- |
+| `libsymmath.a` | 414 KB | biblioteca estática, sem debug |
+| executável de exemplo | 132 KB | link padrão |
+| mesmo executável + `-ffunction-sections -fdata-sections -Wl,--gc-sections` | **80 KB** | **−40%**: stubs não usados saem do binário |
+
+Decomposição do executável de 132 KB: `.text` 53 KiB, `.eh_frame` 13,7 KiB, `.gcc_except_table` —
+ou seja, ~15% do binário é **infraestrutura de exceção**, consequência direta da política D8/D17
+(entrada inválida lança). Tentar `-fno-exceptions` hoje **não compila**: as fábricas lançam
+`std::domain_error`, então o modo sem exceções exige trocar contrato, não apenas flag.
+
+Maiores unidades de compilação em código próprio (`.text`, MinSizeRel):
+
+```
+21.2 KB  expression.cpp     ← constructors/fábricas e o grafo de nós
+ 7.5 KB  integer.cpp        ← aritmética arbitrária (D7)
+ 3.4 KB  format.cpp         ← dump; usa ostringstream
+ 3.1 KB  patterns.cpp
+```
+
+Conclusões práticas para alvo restrito, em ordem de retorno:
+
+1. **`--gc-sections` é grátis e vale 40%** — nenhuma mudança de código;
+2. **RAM pesa mais que flash**: cada nó custa ~192 B na representação vigente; compactar o nó
+   (D11/D25) reduz memória viva, enquanto flags de link só reduzem o espaço em flash;
+3. exceções custam ~15% do binário — decisão consciente, não regressão acidental;
+4. `format()` usa `ostringstream`: é o candidato natural para o caminho sem alocação
+   (`format_into` já existe, D25).
+
+Reprodutível com `tools/size_report.sh` (usa bloaty quando disponível; cai para `size` caso contrário).
+
+
 ### 4.10 Orçamento de recursos e alvo embarcado (D25)
 
 `ResourceLimits` cobre nós, iterações, profundidade e tempo — e passou a cobrir **bytes**:
