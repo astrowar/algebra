@@ -53,11 +53,13 @@ add_library(symmath
   src/core/head.cpp
   src/core/complexity.cpp
   src/core/equivalence.cpp
-  src/core/equivalence_canon.cpp
+  src/internal/poly_canon.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
   src/algebra/factor.cpp
+  src/algebra/expand_factor_detail.cpp
   src/algebra/simplify.cpp
+  src/algebra/simplify_detail.cpp
   src/algebra/rational.cpp
   src/algebra/polynomial.cpp
   src/algebra/trigonometric.cpp

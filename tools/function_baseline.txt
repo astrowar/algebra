@@ -10,12 +10,11 @@ src/engine/status.cpp is_debug_stub_build#0 52
 src/engine/status.cpp operation_name#0 98
 src/internal/text.cpp format_fixed#0 49
 src/linalg/matrix.cpp block#0 36
-tests/api_shape_test.cpp check#10 41
-tests/api_shape_test.cpp check#4 41
-tests/api_shape_test.cpp check#6 41
+tests/api_shape_test.cpp check#5 41
 tests/api_shape_test.cpp cos_of_x#0 165
+tests/api_shape_test.cpp polynomial_gcd#0 41
 tests/api_shape_test.cpp test_arbitrary_precision_integer#0 74
-tests/api_shape_test.cpp test_asymmetric_boundaries#0 49
+tests/api_shape_test.cpp test_asymmetric_boundaries#0 48
 tests/api_shape_test.cpp test_calculus_surface#0 137
 tests/api_shape_test.cpp test_core_gaps#0 63
 tests/api_shape_test.cpp test_decimal_formatting#0 33
@@ -24,8 +23,8 @@ tests/api_shape_test.cpp test_definitions#0 50
 tests/api_shape_test.cpp test_evaluation_semantics#0 37
 tests/api_shape_test.cpp test_exactness_vs_floating_point#0 53
 tests/api_shape_test.cpp test_feedback_contract_details#0 62
-tests/api_shape_test.cpp test_feedback_contracts#0 37
-tests/api_shape_test.cpp test_functional_operations#0 34
+tests/api_shape_test.cpp test_feedback_contracts#0 38
+tests/api_shape_test.cpp test_functional_operations#0 33
 tests/api_shape_test.cpp test_latest_review_contracts#0 51
 tests/api_shape_test.cpp test_matrices#0 63
 tests/api_shape_test.cpp test_multiple_solutions_contract#0 58

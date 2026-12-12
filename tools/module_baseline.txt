@@ -1,10 +1,11 @@
-algebra-expand-factor 109
-algebra-simplify-rational 290
+algebra-expand-factor 796
+algebra-poly-core 636
+algebra-simplify-rational 747
 algebra-trig-structural 165
 calculus-derivative-limit 275
 calculus-integral-series 269
 core-context 435
-core-equivalence 671
+core-equivalence 260
 core-expression 743
 core-format 529
 core-integrity 535
@@ -16,4 +17,5 @@ engine-rewriting 845
 engine-runtime 848
 linalg 620
 numeric-solver 634
+poly-canon 618
 solver-symbolic 250

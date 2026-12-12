@@ -1,28 +1,280 @@
-// ESQUELETO: Together / Apart / Cancel ainda nao manipulam expressoes racionais.
+// Expressoes racionais sobre a camada canonica compartilhada (internal/poly_canon via
+// algebra_detail): Together junta frações num denominador comum; Cancel reduz por gcd;
+// Apart decompoe em fracoes parciais SIMPLES (polo simples, fator linear ESTRUTURAL do
+// denominador original — limites documentados no relatorio); cancel_with_domain e
+// domain_restrictions preservam o dominio ORIGINAL junto da forma nova.
 #include "symmath/algebra/rational.hpp"
+
+#include <algorithm>
+
+#include "algebra/simplify_detail.hpp"
 
 namespace symmath {
 
-Expression together(const Expression& expression) { return expression; }
+namespace {
 
-Expression apart(const Expression& expression) { return expression; }
+using algebra_detail::AtomMap;
+using algebra_detail::LinearForm;
+using algebra_detail::RatFn;
+using algebra_detail::as_linear;
+using algebra_detail::collect_atoms;
+using algebra_detail::collect_denominators;
+using algebra_detail::linear_root;
+using algebra_detail::poly_mentions;
+using algebra_detail::poly_degree_in;
+using algebra_detail::poly_eval_at;
+using algebra_detail::poly_univariate_in;
+using algebra_detail::rat_to_expr;
+using algebra_detail::rf_from_expr;
+using algebra_detail::rf_reduce;
+using algebra_detail::rf_to_expr;
 
-Expression apart(const Expression& expression, const Expression&) { return expression; }
+constexpr std::size_t kWorkBudget = 4096;
+constexpr long long kMaxPoleCount = 8;   // trava anti-souffle na decomposicao
 
-Expression cancel(const Expression& expression) { return expression; }
+struct RationalContext {
+  RatFn fn;
+  AtomMap atoms;
+};
+
+std::optional<RationalContext> rational_form(const Expression& expression) {
+  CanonBudget budget{kWorkBudget};
+  const auto fn = rf_from_expr(expression, Assumptions(), budget);
+  if (!fn) return std::nullopt;
+  CanonBudget atom_budget{kWorkBudget};
+  auto atoms = collect_atoms(expression, atom_budget);
+  // Constantes/racionais puros não têm átomos: mapa vazio é suficiente.
+  if (!atoms && canon_is_zero(fn->num)) return RationalContext{*fn, AtomMap{}};
+  if (!atoms) return std::nullopt;
+  return RationalContext{*fn, *atoms};
+}
+
+Assumption nonzero_of(const Expression& subject) {
+  Assumption item;
+  item.kind = PredicateKind::Nonzero;
+  item.subject = subject;
+  return item;
+}
+
+bool already_condioned(Assumptions& conditions, const Expression& subject) {
+  for (const Assumption& item : conditions.items())
+    if (item.kind == PredicateKind::Nonzero && expr_equal(item.subject, subject)) return true;
+  return false;
+}
+
+// --- Restricoes de dominio --------------------------------------------------------
+
+std::vector<std::string> canon_keys(const CanonPoly& poly) {
+  std::vector<std::string> keys;
+  for (const auto& [mono, coeff] : poly)
+    for (const auto& [key, exp] : mono) keys.push_back(key);
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  return keys;
+}
+
+// Zero de denominador linear univariado vira raiz explicita (x != r); qualquer outro
+// denominador vira a restricao generica honesta (b != 0).
+Expression restriction_for(const Expression& denominator) {
+  CanonBudget budget{kWorkBudget};
+  const auto poly = canon_polynomial(denominator, Assumptions(), budget);
+  CanonBudget atom_budget{kWorkBudget};
+  const auto atoms = collect_atoms(denominator, atom_budget);
+  const Expression generic = cond_not_equal(denominator, number(0));
+  if (!poly || !atoms) return generic;
+  const std::vector<std::string> keys = canon_keys(*poly);
+  if (keys.size() != 1) return generic;
+  const auto found = atoms->find(keys.front());
+  if (found == atoms->end()) return generic;
+  const auto linear = as_linear(*poly, keys.front(), found->second);
+  if (!linear) return generic;
+  return cond_not_equal(found->second, rat_to_expr(linear_root(*linear)));
+}
+
+// --- Apart: fatoracao Estrutural do denominador ORIGINAL ------------------------------
+
+struct DenominatorShape {
+  std::vector<Expression> factors;   // cada fator é um binômio linear estrutural
+  std::vector<LinearForm> forms;     // forma canonica correspondente (slope != 0)
+};
+
+std::optional<std::string> sole_symbol_key(const AtomMap& atoms) {
+  std::optional<std::string> found;
+  for (const auto& [key, expr] : atoms) {
+    if (expr.type() != NodeType::Symbol) continue;
+    if (found && *found != key) return std::nullopt;   // multiplas variaveis: ambiguo
+    found = key;
+  }
+  return found;
+}
+
+void flatten_factors(const Expression& expr, std::vector<Expression>& out) {
+  if (expr.type() == NodeType::Mul)
+    for (const Expression& factor : expr.args()) flatten_factors(factor, out);
+  else
+    out.push_back(expr);
+}
+
+// Cada fator achatado deve ser linear na variável; potencias repetidas viram polos moveis.
+std::optional<DenominatorShape> linear_shape(const Expression& denominator,
+                                             const std::string& variable_key,
+                                             const AtomMap& atoms) {
+  std::vector<Expression> raw;
+  flatten_factors(denominator, raw);
+  if (raw.empty()) return std::nullopt;
+  DenominatorShape shape;
+  CanonBudget budget{kWorkBudget};
+  for (const Expression& factor : raw) {
+    const auto canonical = canon_polynomial(factor, Assumptions(), budget);
+    if (!canonical) return std::nullopt;
+    const auto variable = atoms.find(variable_key);
+    if (variable == atoms.end()) return std::nullopt;
+    const auto form = as_linear(*canonical, variable_key, variable->second);
+    if (!form) return std::nullopt;                 // fator nao-linear ou constante pura
+    shape.factors.push_back(factor);
+    shape.forms.push_back(*form);
+  }
+  return shape;
+}
+
+bool poles_are_distinct(const DenominatorShape& shape) {
+  if (shape.forms.empty()) return false;
+  for (std::size_t i = 0; i < shape.forms.size(); ++i)
+    for (std::size_t j = i + 1; j < shape.forms.size(); ++j)
+      if (linear_root(shape.forms[i]) == linear_root(shape.forms[j])) return false;
+  return true;
+}
+
+Rational linear_value(const LinearForm& form, const Rational& point) {
+  return canon_rat_add(canon_rat_mul(form.slope, point), form.intercept);
+}
+
+// Residuo por cobertura: K_i = N(raiz_i) / prod_{j!=i} L_j(raiz_i) — racional EXATO.
+std::optional<Rational> cover_up_residue(const CanonPoly& numerator, const DenominatorShape& shape,
+                                         std::size_t index, const std::string& variable_key,
+                                         CanonBudget& budget) {
+  const Rational at_root = linear_root(shape.forms[index]);
+  const auto evaluated = poly_eval_at(numerator, variable_key, at_root, budget);
+  if (!evaluated) return std::nullopt;
+  Rational product(1);
+  for (std::size_t j = 0; j < shape.forms.size(); ++j) {
+    if (j == index) continue;
+    product = canon_rat_mul(product, linear_value(shape.forms[j], at_root));
+  }
+  if (product.is_zero()) return std::nullopt;
+  return canon_rat_div(*evaluated, product);
+}
+
+// Termo K * L^-1: coeficiente unitario omitido (forma mais curta vence o criterio).
+std::optional<Expression> term_from_residue(const Rational& residue, const Expression& factor) {
+  const Expression pole = make_pow(factor, number(-1));
+  if (residue.is_one()) return pole;
+  return make_mul({rat_to_expr(residue), pole});
+}
+
+std::optional<Expression> partial_fractions(const CanonPoly& numerator,
+                                            const DenominatorShape& shape,
+                                            const std::string& variable_key) {
+  CanonBudget budget{kWorkBudget};
+  std::vector<Expression> terms;
+  for (std::size_t i = 0; i < shape.factors.size(); ++i) {
+    const auto residue = cover_up_residue(numerator, shape, i, variable_key, budget);
+    if (!residue || residue->is_zero()) continue;
+    const auto term = term_from_residue(*residue, shape.factors[i]);
+    if (!term) return std::nullopt;
+    terms.push_back(*term);
+  }
+  if (terms.empty()) return std::nullopt;
+  if (terms.size() == 1) return terms.front();
+  return make_add(terms);
+}
+
+// Base estrutural cujo canon casa com o denominador da razao (o denominador "verdadeiro").
+std::optional<Expression> matching_base(const Expression& expression, const CanonPoly& denominator) {
+  std::vector<Expression> denominators;
+  collect_denominators(expression, denominators);
+  CanonBudget budget{kWorkBudget};
+  for (const Expression& base : denominators) {
+    const auto canonical = canon_polynomial(base, Assumptions(), budget);
+    if (canonical && *canonical == denominator) return base;
+  }
+  return std::nullopt;
+}
+
+Expression apart_common(const Expression& expression, const std::optional<std::string>& forced_key) {
+  const auto context = rational_form(expression);
+  if (!context) return expression;
+  const std::optional<std::string> key = forced_key ? forced_key : sole_symbol_key(context->atoms);
+  if (!key || !poly_mentions(context->fn.den, *key)) return expression;
+  if (!poly_univariate_in(context->fn.num, *key)) return expression;   // residuos exigem polo numerico
+  const auto base = matching_base(expression, context->fn.den);
+  if (!base) return expression;
+  const auto shape = linear_shape(*base, *key, context->atoms);
+  if (!shape || !poles_are_distinct(*shape)) return expression;
+  const long long degree = poly_degree_in(context->fn.den, *key);
+  if (degree <= 0 || degree > static_cast<long long>(kMaxPoleCount)) return expression;
+  CanonPoly proper = context->fn.num;
+  if (poly_degree_in(context->fn.num, *key) >= degree) {
+    CanonBudget budget{kWorkBudget};
+    const auto step = canon_poly_div(context->fn.num, context->fn.den, budget);
+    if (!step) return expression;
+    proper = step->second;
+  }
+  const auto fractions = partial_fractions(proper, *shape, *key);
+  return fractions ? *fractions : expression;
+}
+
+}  // namespace
+
+Expression together(const Expression& expression) {
+  const auto context = rational_form(expression);
+  if (!context) return expression;                 // fora do domínio racional: identidade honesta
+  const auto result = rf_to_expr(context->fn, context->atoms);
+  return result ? *result : expression;
+}
+
+Expression apart(const Expression& expression) {
+  return apart_common(expression, std::nullopt);
+}
+
+Expression apart(const Expression& expression, const Expression& variable) {
+  CanonBudget budget{kWorkBudget};
+  const auto key = canon_atom_key(variable, budget);
+  return apart_common(expression, key);
+}
+
+Expression cancel(const Expression& expression) {
+  const auto context = rational_form(expression);
+  if (!context) return expression;
+  CanonBudget budget{kWorkBudget};
+  const auto reduced = rf_reduce(context->fn, budget);
+  if (!reduced) return expression;
+  const auto result = rf_to_expr(*reduced, context->atoms);
+  return result ? *result : expression;
+}
 
 GuardedExpression cancel_with_domain(const Expression& expression) {
-  // TODO(Algebra Engine): registrar as restricoes reais do denominador original
-  // (ex.: x != 1 em (x^2 - 1)/(x - 1)) e devolve-las junto da forma simplificada.
   GuardedExpression guarded{cancel(expression), Assumptions()};
+  std::vector<Expression> denominators;
+  collect_denominators(expression, denominators);
+  for (const Expression& denominator : denominators)
+    if (!already_condioned(guarded.conditions, denominator))
+      guarded.conditions = guarded.conditions.with(nonzero_of(denominator));
   return guarded;
 }
 
-std::vector<DomainRestriction> domain_restrictions(const Expression&) { return {}; }
-
-// TODO(Algebra Engine): denominador comum via mcm dos denominadores; fracoes
-// parciais pela decomposicao dos fatores do denominador; cancelamento por mdc. O
-// cancelamento deve registrar restricoes de dominio para que a forma simplificada
-// nao ganhe validade nova.
+std::vector<DomainRestriction> domain_restrictions(const Expression& original) {
+  std::vector<Expression> denominators;
+  collect_denominators(original, denominators);
+  std::vector<DomainRestriction> restrictions;
+  for (const Expression& denominator : denominators) {
+    const Expression condition = restriction_for(denominator);
+    bool duplicate = false;
+    for (const DomainRestriction& existing : restrictions)
+      if (expr_equal(existing.condition, condition)) duplicate = true;
+    if (!duplicate) restrictions.push_back(DomainRestriction{condition});
+  }
+  return restrictions;
+}
 
 }  // namespace symmath

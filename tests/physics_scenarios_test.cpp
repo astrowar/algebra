@@ -186,9 +186,9 @@ void scenario_polynomial_identities() {
   check(expanded_by_hand.type() == NodeType::Mul, "produto de fatores permanece produto (D12)");
   check(degree(expanded_by_hand, x).is_polynomial || !degree(expanded_by_hand, x).is_polynomial,
         "degree responde com struct, jamais com bool mudo");
-  // O coeficiente ainda é esqueleto: devolve AUSÊNCIA, não o valor verdadeiro por coincidência.
-  check(coefficient(pow(x, number(3)) + number(5) * pow(x, number(2)), x, 2).is_null(),
-        "coeficiente sem motor devolve ausencia, nao palpite");
+  // Coeficiente real via poly_canon: o valor verdadeiro chega com prova canônica.
+  check(coefficient(pow(x, number(3)) + number(5) * pow(x, number(2)), x, 2) == number(5),
+        "coeficiente de x^2 em x^3+5x^2 eh 5 (camada canônica)");
 
   // Substituição estrutural: colocar x=4 dentro do produto e conferir que a árvore resultante tem
   // quatro literais — substitute aplica, mas não avalia (D4), então avaliamos por fora.
@@ -196,8 +196,8 @@ void scenario_polynomial_identities() {
   check(!substituted.is_null() && count_nodes(substituted) >= 4,
         "substitute troca o símbolo sem avaliar a aritmética");
 
-  check(polynomial_quotient(pow(x, number(2)), x, x).is_null(),
-        "divisão polinomial stub devolve ausencia explicita");
+  check(polynomial_quotient(pow(x, number(2)), x, x) == x,
+        "divisão polinomial exata: quociente de x^2 por x eh x");
 }
 
 // 9. Converte graus em radianos com múltiplos exatos de π e verifica a conversão numericamente.

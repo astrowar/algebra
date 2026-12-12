@@ -5,8 +5,9 @@
 // Honestidade estrutural: tudo que NÃO é polynomializável devolve std::nullopt
 // (Numeric aproximado, expoente fraco/negativo, Lambda/Apply/Hold/List/Derivative/
 // Extended/Piecewise/Inactive/RootOf/Complex). Ausência ≠ palpite: quem chama decide o fallback.
-#include "core/equivalence_canon.hpp"
+#include "internal/poly_canon.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <iterator>
@@ -68,9 +69,10 @@ std::string numeric_bits_key(double value) {
   return out;
 }
 
-std::string args_key(const Expression& expr, CanonBudget& budget, int depth);
+std::string args_key(const Expression& expr, CanonBudget& budget, int depth, CanonAtoms* registry);
 
-std::string node_key(const Expression& expr, CanonBudget& budget, int depth) {
+std::string node_key(const Expression& expr, CanonBudget& budget, int depth,
+                     CanonAtoms* registry) {
   if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return "";
   std::string head = std::to_string(static_cast<int>(expr.type()));
   if (expr.type() == NodeType::Fn) {
@@ -80,7 +82,7 @@ std::string node_key(const Expression& expr, CanonBudget& budget, int depth) {
   }
   std::string key = head + "(";
   for (const Expression& arg : expr.args()) {
-    const std::string child = args_key(arg, budget, depth + 1);
+    const std::string child = args_key(arg, budget, depth + 1, registry);
     if (child.empty()) return "";
     key += child + ",";
   }
@@ -109,18 +111,21 @@ std::string leaf_key(const Expression& expr) {
   }
 }
 
-std::string args_key(const Expression& expr, CanonBudget& budget, int depth) {
+std::string args_key(const Expression& expr, CanonBudget& budget, int depth, CanonAtoms* registry) {
   const std::string leaf = leaf_key(expr);
   if (!leaf.empty()) return leaf;
-  return node_key(expr, budget, depth);
+  return node_key(expr, budget, depth, registry);
 }
 
-std::optional<std::string> atom_key(const Expression& expr, CanonBudget& budget) {
+std::optional<std::string> atom_key(const Expression& expr, CanonBudget& budget,
+                                    CanonAtoms* registry) {
   const auto type = expr.type();
   if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
     return std::nullopt;
-  const std::string key = args_key(expr, budget, 0);
+  const std::string key = args_key(expr, budget, 0, registry);
   if (key.empty()) return std::nullopt;
+  // [extensão p3a-expand-factor] registro opcional: chave -> átomo concreto original.
+  if (registry != nullptr) registry->emplace(key, expr);
   return key;
 }
 
@@ -169,27 +174,21 @@ CanonPoly prune_zero(CanonPoly poly) {
 
 // --- Recursão principal --------------------------------------------------------
 
-std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget) {
-  const auto atom = atom_key(expr, budget);
+std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
+                                   CanonAtoms* registry) {
+  const auto atom = atom_key(expr, budget, registry);
   if (!atom) return std::nullopt;
   CanonPoly poly;
   poly.emplace(mono_single(*atom), rat_one());
   return poly;
 }
 
-void collect_add_terms(const Expression& expr, std::vector<Expression>& terms) {
-  if (expr.type() == NodeType::Add) {
-    for (const Expression& term : expr.args()) collect_add_terms(term, terms);
-    return;
-  }
-  terms.push_back(expr);
-}
-
 std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
-                                  const Assumptions& assumptions, CanonBudget& budget) {
+                                  const Assumptions& assumptions, CanonBudget& budget,
+                                  CanonAtoms* registry) {
   CanonPoly acc;
   for (const Expression& term : terms) {
-    const auto part = canon_polynomial(term, assumptions, budget);
+    const auto part = canon_polynomial(term, assumptions, budget, registry);
     if (!part) return std::nullopt;
     acc = canon_poly_add(acc, *part);
   }
@@ -197,10 +196,11 @@ std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
 }
 
 std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
-                                      const Assumptions& assumptions, CanonBudget& budget) {
+                                      const Assumptions& assumptions, CanonBudget& budget,
+                                      CanonAtoms* registry) {
   CanonPoly acc = poly_one();
   for (const Expression& factor : factors) {
-    const auto part = canon_polynomial(factor, assumptions, budget);
+    const auto part = canon_polynomial(factor, assumptions, budget, registry);
     if (!part) return std::nullopt;
     // SOMENTE com todos os fatores validados o zero pode absorver: pular a checagem dos
     // demais proveria 0*(1/x) == 0 — mentira de domínio (a forma fora do polinômio deixa
@@ -267,10 +267,10 @@ std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, Cano
 }
 
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
-                                  CanonBudget& budget) {
+                                  CanonBudget& budget, CanonAtoms* registry) {
   const auto normalized = pow_normalized(expr, assumptions);
   if (!normalized) return std::nullopt;
-  const auto base = canon_polynomial(normalized->first, assumptions, budget);
+  const auto base = canon_polynomial(normalized->first, assumptions, budget, registry);
   if (!base) return std::nullopt;
   return int_pow(*base, normalized->second, budget);
 }
@@ -285,6 +285,11 @@ bool canon_is_zero(const CanonPoly& poly) {
 
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget) {
+  return canon_polynomial(expr, assumptions, budget, nullptr);
+}
+
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget, CanonAtoms* registry) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
   switch (expr.type()) {
     case NodeType::Rational: {
@@ -296,24 +301,19 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
     case NodeType::Symbol:
     case NodeType::Constant:
     case NodeType::Fn:
-      return atom_poly(expr, budget);
+      return atom_poly(expr, budget, registry);
     case NodeType::Add: {
       std::vector<Expression> terms;
-      collect_add_terms(expr, terms);
-      return sum_poly(terms, assumptions, budget);
+      canon_flatten(expr, NodeType::Add, terms);
+      return sum_poly(terms, assumptions, budget, registry);
     }
     case NodeType::Mul: {
       std::vector<Expression> factors;
-      for (const Expression& factor : expr.args()) {
-        if (factor.type() == NodeType::Mul)
-          for (const Expression& nested : factor.args()) factors.push_back(nested);
-        else
-          factors.push_back(factor);
-      }
-      return product_poly(factors, assumptions, budget);
+      canon_flatten(expr, NodeType::Mul, factors);
+      return product_poly(factors, assumptions, budget, registry);
     }
     case NodeType::Pow:
-      return poly_pow(expr, assumptions, budget);
+      return poly_pow(expr, assumptions, budget, registry);
     default:
       return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
   }
@@ -351,6 +351,169 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
     }
   }
   return prune_zero(acc);
+}
+
+// --- Helpers privados das extensões aditivas ---------------------------------------
+
+namespace {
+
+// Termo líder: máximo MonoKey na ordem léxica do vetor (para univariado é o maior expoente).
+const MonoKey* lead_mono(const CanonPoly& poly) {
+  if (poly.empty()) return nullptr;
+  const MonoKey* best = &poly.begin()->first;
+  for (const auto& [mono, coeff] : poly)
+    if (*best < mono) best = &mono;
+  return best;
+}
+
+// `divisor` divide `dividendo` expoente a expoente? (ambos ordenados por chave)
+bool mono_divides(const MonoKey& divisor, const MonoKey& dividend) {
+  std::size_t cursor = 0;
+  for (const auto& [atom, needed] : divisor) {
+    bool found = false;
+    while (cursor < dividend.size()) {
+      const auto& [candidate_atom, candidate_exp] = dividend[cursor];
+      if (!(candidate_atom < atom)) {
+        found = candidate_atom == atom && candidate_exp >= needed;
+        break;
+      }
+      ++cursor;
+    }
+    if (!found) return false;
+    ++cursor;
+  }
+  return true;
+}
+
+MonoKey mono_quotient(const MonoKey& dividend, const MonoKey& divisor) {
+  MonoKey diff;
+  std::size_t cursor = 0;
+  for (const auto& [atom, needed] : divisor) {
+    while (cursor < dividend.size() && dividend[cursor].first < atom) ++cursor;
+    // Expoente zerado não entra na chave: x^0 não é monômio (seria segunda verdade).
+    if (dividend[cursor].second - needed > 0)
+      diff.emplace_back(atom, dividend[cursor].second - needed);
+    ++cursor;
+  }
+  for (; cursor < dividend.size(); ++cursor) diff.push_back(dividend[cursor]);
+  return diff;
+}
+
+CanonPoly single_monomial(const MonoKey& mono, const Rational& coeff) {
+  CanonPoly poly;
+  if (!coeff.is_zero()) poly.emplace(mono, coeff);
+  return poly;
+}
+
+Rational rat_div(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
+}
+
+}  // namespace
+
+Rational canon_rat_add(const Rational& a, const Rational& b) { return rat_add(a, b); }
+
+Rational canon_rat_neg(const Rational& a) { return rat_neg(a); }
+
+Rational canon_rat_mul(const Rational& a, const Rational& b) { return rat_mul(a, b); }
+
+std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b) {
+  if (b.is_zero()) return std::nullopt;
+  return rat_div(a, b);
+}
+
+std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget) {
+  return atom_key(atom, budget, nullptr);
+}
+
+// Um passo da divisão: zera o termo líder de `remainder` com um termo de quociente.
+// Falso quando o líder de den não divide o de remainder (a divisão para aí).
+bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
+                   CanonBudget& budget) {
+  const MonoKey* rest_lead = lead_mono(remainder);
+  const MonoKey* den_lead = lead_mono(denominator);
+  if (rest_lead == nullptr || den_lead == nullptr) return false;
+  if (!mono_divides(*den_lead, *rest_lead)) return false;
+  const Rational scale = rat_div(remainder.at(*rest_lead), denominator.at(*den_lead));
+  const MonoKey shift = mono_quotient(*rest_lead, *den_lead);
+  quotient = canon_poly_add(quotient, single_monomial(shift, scale));
+  const auto product = canon_poly_mul(single_monomial(shift, scale), denominator, budget);
+  if (!product) return false;
+  remainder = canon_poly_sub(remainder, *product);
+  return true;
+}
+
+std::optional<std::pair<CanonPoly, CanonPoly>>
+canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget) {
+  if (canon_is_zero(denominator) || !canon_budget_spend(budget, 1)) return std::nullopt;
+  CanonPoly quotient;
+  CanonPoly remainder = numerator;
+  // Cada passo destrói o termo líder em ordem léxica decrescente; o budget contém o laço.
+  long long guard = static_cast<long long>(budget.limit) + 1;
+  while (!canon_is_zero(remainder) && guard-- > 0) {
+    if (!division_step(quotient, remainder, denominator, budget)) break;
+  }
+  return std::make_pair(prune_zero(quotient), remainder);
+}
+
+void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out) {
+  if (expr.type() != flatten_head) {
+    out.push_back(expr);
+    return;
+  }
+  for (const Expression& part : expr.args()) canon_flatten(part, flatten_head, out);
+}
+
+namespace {
+
+Expression render_coefficient(const Rational& coeff) {
+  return coeff.is_integer() ? number(coeff.numerator())
+                            : rational(coeff.numerator(), coeff.denominator());
+}
+
+long long total_degree_of(const MonoKey& mono) {
+  long long degree = 0;
+  for (const auto& pair : mono) degree += pair.second;
+  return degree;
+}
+
+// Um monômio como produto concreto; nullopt quando algum átomo não está registrado.
+std::optional<Expression> render_monomial(const MonoKey& mono, const Rational& coeff,
+                                          const CanonAtoms& atoms) {
+  std::vector<Expression> factors;
+  if (!coeff.is_one()) factors.push_back(render_coefficient(coeff));
+  for (const auto& pair : mono) {
+    const auto found = atoms.find(pair.first);
+    if (found == atoms.end()) return std::nullopt;
+    factors.push_back(pair.second == 1 ? found->second
+                                       : make_pow(found->second, number(pair.second)));
+  }
+  if (factors.empty()) return number(1);
+  if (factors.size() == 1) return factors.front();
+  return make_mul(factors);
+}
+
+}  // namespace
+
+std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& atoms,
+                                       CanonRenderOrder order) {
+  if (canon_is_zero(poly)) return number(0);
+  std::vector<std::pair<MonoKey, Rational>> ordered(poly.begin(), poly.end());
+  if (order == CanonRenderOrder::DegreeDesc)
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const auto& left, const auto& right) {
+                       const long long by_degree =
+                           total_degree_of(left.first) - total_degree_of(right.first);
+                       return by_degree != 0 ? by_degree > 0 : left.first > right.first;
+                     });
+  std::vector<Expression> terms;
+  for (const auto& entry : ordered) {
+    const auto rendered = render_monomial(entry.first, entry.second, atoms);
+    if (!rendered) return std::nullopt;
+    terms.push_back(*rendered);
+  }
+  if (terms.size() == 1) return terms.front();
+  return make_add(terms);
 }
 
 }  // namespace symmath

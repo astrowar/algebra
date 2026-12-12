@@ -1,11 +1,11 @@
 // Equivalência matemática por CANONALIZAÇÃO REAL: equivalent(l,r) ⟺ canônico(l - r) == 0.
-// O normalizador polinomial é privado ao core-integrity (core/equivalence_canon.hpp) e não
+// O normalizador polinomial é privado ao core-integrity (core/poly_canon.hpp) e não
 // depende de src/algebra — a direção de dependência do core nunca sobe. Formas fora do domínio
 // polinomial caem de volta para a igualdade estrutural e devolvem false quando não há prova:
 // ausência ≠ palpite (D3).
 #include "symmath/core/equivalence.hpp"
 
-#include "core/equivalence_canon.hpp"
+#include "internal/poly_canon.hpp"
 
 #include <cmath>
 #include <cstdint>

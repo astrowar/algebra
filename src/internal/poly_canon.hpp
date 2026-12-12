@@ -1,0 +1,101 @@
+// poly_canon.hpp — normalizador polinomial compartilhado (unidade privada interna).
+//
+// NÃO é API pública: vive em src/internal/ e é consumido por core/equivalence.cpp (provas de
+// equivalência) e pelo módulo algebra (expand/factor/simplify/rational), que NÃO podem ter
+// segunda verdade sobre a forma canônica. Precedente: internal/text.* e internal/walk.*.
+// Mantém-se autocontido quanto a DEPENDÊNCIAS (usa apenas core: Expression/Rational/Integer/
+// Assumptions), para que core-equivalence possa consumi-lo sem ciclo.
+//
+// MODELO:
+//   * um POLINÔMIO canônico é um mapa ordenado monômio -> coeficiente Rational exato;
+//   * um MONÔMIO é um vetor ordenado de pares (chave-átomo, expoente inteiro >= 0);
+//   * ÁTOMOS são folhas indistinguíveis pelo núcleo: Symbol, Constant e aplicação Fn
+//     (a identidade da função + seus argumentos entram na chave, então sin(x) != sin(y));
+//   * literais Rational são coeficientes; qualquer outra forma (Numeric, Lambda, Apply,
+//     Hold, List, Derivative, Extended, Piecewise, Inactive, RootOf, Complex, expoente
+//     fraco/negativo...) NÃO é polynomializável e devolve std::nullopt — ausência honesta,
+//     nunca palpite.
+#pragma once
+
+#include <cstddef>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/rational_value.hpp"
+
+namespace symmath {
+
+// Orçamento local de trabalho: cada operação canônica desconta unidades; esgotado, o
+// normalizador aborta com nullopt ("não sei") em vez de rodar indefinidamente.
+struct CanonBudget {
+  std::size_t limit = 4096;
+  std::size_t used = 0;
+};
+
+// Desconta `units`; false quando o teto foi atingido (chamador deve abortar).
+bool canon_budget_spend(CanonBudget& budget, std::size_t units);
+
+using MonoKey = std::vector<std::pair<std::string, int>>;   // ordenado por chave-átomo
+using CanonPoly = std::map<MonoKey, Rational>;              // monômio -> coeficiente
+
+bool canon_is_zero(const CanonPoly& poly);                  // polinômio identicamente nulo
+
+// [extensão p3a-expand-factor] Registro OPCIONAL de átomos concretos: chave-átomo da
+// normalização -> Expression original que a gerou. Permite RECONSTRUIR expressões concretas
+// a partir de um CanonPoly sem duplicar o esquema de chaves (proibido: segunda verdade).
+using CanonAtoms = std::map<std::string, Expression>;
+
+// Normaliza `expr` como polinômio sob as hipóteses dadas. std::nullopt quando a forma não é
+// polynomializável ou o orçamento esgota — quem chama decide o fallback honesto.
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget);
+
+// [extensão p3a-expand-factor] Idem canon_polynomial, gravando cada átomo visitado em
+// `registry` quando não nulo (mesma semântica; registro é subproduto, nunca decide nada).
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget, CanonAtoms* registry);
+
+CanonPoly canon_poly_add(const CanonPoly& left, const CanonPoly& right);
+CanonPoly canon_poly_sub(const CanonPoly& left, const CanonPoly& right);
+// Produto distributivo com gasto de orçamento (expansão pode explodir; o budget contém).
+std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
+                                        CanonBudget& budget);
+
+// --- Extensões aditivas (dono do módulo: algebra-simplify-rational, fase 3b) -------------
+// Aritmética de Rational compartilhada: evita que os módulos construídos SOBRE esta camada
+// duplichem o par pré-redução/normalização. Compatibilidade: nenhuma assinatura existente muda.
+Rational canon_rat_add(const Rational& a, const Rational& b);
+Rational canon_rat_neg(const Rational& a);
+Rational canon_rat_mul(const Rational& a, const Rational& b);
+std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b);   // nullopt se b == 0
+
+// Chave-átomo injetiva de um átomo expressional (Symbol/Constant/Fn): permite ao chamador
+// nomear a variável principal em grau/divisão/gcd sem reimplementar a codificação de chaves.
+std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget);
+
+// Achata SOMENTE nós com o head dado (achatamento associativo): Add (termos) e Mul
+// (fatores). Única definição do achatamento; consumido pela normalização abaixo e por
+// quem monta somas/produtos a partir de árvores (sem segunda verdade sobre a forma).
+void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out);
+
+// Renderização DETERMINÍSTICA de um CanonPoly concreto: uma única implementação compartilhada
+// por expand/factor e pela camada racional (antes havia duas cópias com ordens distintas).
+//   * AtomKey: itera MonoKey em ordem crescente (ordem histórica do expand/factor);
+//   * DegreeDesc: grau total decrescente, empate por chave-átomo descendente (camada racional).
+// nullopt quando algum átomo da chave não está registrado em `atoms` (ausência honesta).
+enum class CanonRenderOrder { AtomKey, DegreeDesc };
+std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& atoms,
+                                       CanonRenderOrder order);
+
+// Divisão polinomial por termo líder (ordem lexicográfica de MonoKey): devolve {q, r} com
+// num = q*den + r e termo líder de r menor que o de den na ordem léxica. nullopt quando den
+// é zero ou o orçamento esgota. r vazio <=> divisão exata.
+std::optional<std::pair<CanonPoly, CanonPoly>>
+canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget);
+
+}  // namespace symmath

@@ -1,11 +1,12 @@
-# SymMath — Algebraic Calculations (Fases 1–2: núcleo + engine reais)
+# SymMath — Algebraic Calculations (Fases 1–3: núcleo + engine + algebra reais)
 
 O contrato público completo já existia como esqueleto; a **Fase 1** trocou de stub para implementação
-real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`) e a
-**Fase 2** trocou o engine de reescrita: casamento real de padrões com bindings
-(`match`/`match_with_bindings`) e reescrita iterativa dirigida por regras
-(`replace_all`, `rewrite` respeitando `RewriteOptions`/`ResourceLimits`).
-Os algoritmos algébricos das Fases 3–5 continuam stub honestos.
+real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`), a
+**Fase 2** trocou o engine de reescrita (casamento real com bindings e `rewrite` iterativo com
+limites de recursos) e a **Fase 3** trocou a álgebra simbólica: expansão distributiva, fatoração
+sobre Q, camada racional exata (`collect`/`degree`/`cancel`/`together`/`apart`) e `simplify`
+guiado por complexidade/hipóteses — tudo sobre uma única camada canônica compartilhada
+(`src/internal/poly_canon`). As fases 4–5 (calculus, solver/linalg/numeric) continuam stub honestos.
 
 ## Dois contratos que guiam o código
 
@@ -43,7 +44,7 @@ sistema compara ou interpreta texto — igualdade é estrutural
 | diferença Simplify vs FullSimplify | `TransformationScope {Automatic, Extended}` — mesmo criterio e mesmos limites, só o conjunto de regras muda | enum real |
 | `TimeConstraint` | `std::chrono::milliseconds time_budget` nas opções | campo real |
 | `$IterationLimit`/custo | `ResourceLimits` dentro de `SimplifyOptions` | real |
-| escolha entre formas | `candidate_forms(...)` expõe a lista que o motor usaria + `best_candidate(...)` | stubs |
+| escolha entre formas | `candidate_forms(...)` gera variantes REAIS sobre a camada canônica (coletada, expandida, fatorada, juntas racionais) + `best_candidate(...)` escolhe o menor custo com desempate determinístico | real (Fase 3) |
 | `Refine` | `refine(expr, assumptions)` | stub |
 
 Duas consequências de projeto ficaram explícitas: o criterio de complexidade é um
@@ -162,14 +163,14 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 
 | Funciona | É stub (no-op) |
 | --- | --- |
-| construção da AST (`symbol`, `rational`, operadores `+ - * / ^`) | `expand`, `expand_all` |
+| construção da AST (`symbol`, `rational`, operadores `+ - * / ^`); **Fase 3**: expansão distributiva real `expand`/`expand_all` | — |
 | padrão como valor; **Fase 2**: casamento real `match`/`match_with_bindings` (qualificadores `any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence_any`, `satisfying`; bindings em ordem de captura; `MatchResult::made_from`) | `replace_part`, `replace_at_levels` ainda devolvem a entrada |
 | definições por símbolo: `RewriteTable` imutável + **Fase 2**: `rewrite(...)` iterativo real com estratégia/limites de recursos | `rewrite_table` sem ciclo continua devolvendo a entrada quando nenhuma regra casa |
-| termos de função (`lambda`, `apply_function`), sem beta-reduction | `factor`, `factor_terms`, `factor_list`, `factor_complete`, `factor_terms_list` |
+| termos de função (`lambda`, `apply_function`), sem beta-reduction; **Fase 3**: fatoração real sobre Q — `factor`/`factor_terms`/`factor_list`/`factor_complete` (conteúdo + trinômio + diferença de quadrados) | `trig_*`, `exp_to_trig`, `function_expand`, `complex_expand`, `power_expand` |
 | listas na AST (`List`), atributos e retenção | traversal (`map_terms`, `nest*`, `fold_left`, `collect_subexpressions`) ainda não existe |
-| igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos | `simplify`, `full_simplify` |
-| hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`) | `together`, `apart`, `cancel`, `domain_restrictions` |
-| formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`) | `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` |
+| igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos; **Fase 3**: `simplify` guiado por `ComplexityFunction` + hipóteses (ex.: `x/x==1` só sob `Nonzero(x)`) | `full_simplify` |
+| hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`); **Fase 3**: camada racional exata real — `together`, `apart`, `cancel`/`cancel_with_domain`, `domain_restrictions` | `refine` segue honesto sem hipótese declarada |
+| formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`); **Fase 3**: `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` exatos sobre Q | — |
 | diagnóstico tipado (`Operation`, `StopReason`) | `trig_*`, `exp_to_trig`, `function_expand`, `complex_expand`, `power_expand` |
 |  | `map_terms`, `compose`, `fixed_point`, `numerator`, `denominator`, `part`, `substitute`, `evaluate`, `transform` |
 

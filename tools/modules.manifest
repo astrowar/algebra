@@ -11,9 +11,11 @@ core-numbers|src/core/integer.cpp|src/core/numeric_value.cpp|src/core/rational_v
 core-context|src/core/assumptions.cpp|src/core/attributes.cpp|src/core/complexity.cpp|include/symmath/core/assumptions.hpp|include/symmath/core/attributes.hpp|include/symmath/core/complexity.hpp
 core-format|src/core/format.cpp|src/internal/text.cpp|src/internal/text.hpp|include/symmath/core/format.hpp
 core-integrity|src/core/node_invariants.cpp|src/core/head.cpp|src/core/index.cpp|src/core/failure.cpp|src/core/trap.cpp|include/symmath/core/node_invariants.hpp|include/symmath/core/head.hpp|include/symmath/core/index.hpp|include/symmath/core/failure.hpp|include/symmath/core/trap.hpp|include/symmath/core/api.hpp
-core-equivalence|src/core/equivalence.cpp|src/core/equivalence_canon.cpp|src/core/equivalence_canon.hpp|include/symmath/core/equivalence.hpp
-algebra-expand-factor|src/algebra/expand.cpp|src/algebra/factor.cpp|include/symmath/algebra/expand.hpp|include/symmath/algebra/factor.hpp
-algebra-simplify-rational|src/algebra/simplify.cpp|src/algebra/rational.cpp|src/algebra/polynomial.cpp|include/symmath/algebra/simplify.hpp|include/symmath/algebra/rational.hpp|include/symmath/algebra/polynomial.hpp
+core-equivalence|src/core/equivalence.cpp|include/symmath/core/equivalence.hpp
+algebra-expand-factor|src/algebra/expand.cpp|src/algebra/factor.cpp|src/algebra/expand_factor_detail.cpp|src/algebra/expand_factor_detail.hpp|include/symmath/algebra/expand.hpp|include/symmath/algebra/factor.hpp
+poly-canon|src/internal/poly_canon.cpp|src/internal/poly_canon.hpp
+algebra-poly-core|src/algebra/polynomial.cpp|src/algebra/rational.cpp|include/symmath/algebra/polynomial.hpp|include/symmath/algebra/rational.hpp
+algebra-simplify-rational|src/algebra/simplify.cpp|src/algebra/simplify_detail.cpp|src/algebra/simplify_detail.hpp|include/symmath/algebra/simplify.hpp
 algebra-trig-structural|src/algebra/trigonometric.cpp|src/algebra/complex.cpp|src/algebra/structural.cpp|include/symmath/algebra/trigonometric.hpp|include/symmath/algebra/complex.hpp|include/symmath/algebra/structural.hpp
 engine-matching|src/engine/patterns.cpp|include/symmath/engine/patterns.hpp
 engine-rewriting|src/engine/rules.cpp|src/engine/definitions.cpp|src/internal/walk.cpp|src/internal/walk.hpp|include/symmath/engine/rules.hpp|include/symmath/engine/definitions.hpp

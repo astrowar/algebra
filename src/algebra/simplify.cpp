@@ -1,8 +1,182 @@
-// ESQUELETO: Simplify / FullSimplify / Refine devolvem a entrada e as candidatas
-// se limitam a propria expressao.
+// Simplificacao guiada por ComplexityFunction (valor injetavel, sem regra escondida):
+// candidate_forms gera variantes REAIS (canonica coletada, expandida, fatorada, juntas
+// racionais) sobre a camada canonica unica; best_candidate escolhe o menor custo com
+// structural_order como desempate deterministico. HONESTIDADE DE DOMINIO: uma cancelamento
+// so entra como candidata quando as hipoteses cobrem todos os denominadores — caso
+// contrario a forma permanece como esta (S05/D01). refine aplica regras sob hipoteses
+// (abs/sqrt/cancelamento segurado). Tudo puro e deterministico (C1).
 #include "symmath/algebra/simplify.hpp"
 
+#include <algorithm>
+
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/rational.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "algebra/simplify_detail.hpp"
+
 namespace symmath {
+
+namespace {
+
+using algebra_detail::collect_atoms;
+using algebra_detail::collect_denominators;
+using algebra_detail::render_poly;
+
+constexpr std::size_t kWorkBudget = 4096;
+
+// --- Transformacoes predefinidas (cada uma uma funcao pura) ------------------------
+
+ExprFunction collect_canonical_transformation() {
+  return [](const Expression& expression) -> Expression {
+    CanonBudget canon_budget{kWorkBudget};
+    const auto poly = canon_polynomial(expression, Assumptions(), canon_budget);
+    if (!poly) return expression;                  // fora do dominio polinomial: identidade
+    CanonBudget atom_budget{kWorkBudget};
+    const auto atoms = collect_atoms(expression, atom_budget);
+    if (!atoms) return expression;
+    const auto rendered = render_poly(*poly, *atoms);
+    return rendered ? *rendered : expression;
+  };
+}
+
+ExprFunction expand_transformation() {
+  return [](const Expression& expression) { return expand(expression); };
+}
+
+ExprFunction factor_transformation() {
+  return [](const Expression& expression) { return factor(expression); };
+}
+
+ExprFunction together_transformation() {
+  return [](const Expression& expression) { return together(expression); };
+}
+
+// --- Honestidade de dominio ---------------------------------------------------------
+
+bool guards_covered(const Expression& expression, const Assumptions& assumptions) {
+  std::vector<Expression> denominators;
+  collect_denominators(expression, denominators);
+  for (const Expression& denominator : denominators)
+    if (!assumptions.has_nonzero(denominator) && !assumptions.has_positive(denominator))
+      return false;
+  return true;
+}
+
+// --- Regras de refine sob hipoteses ---------------------------------------------------
+
+bool unit_product(const Rational& left, const Rational& right) {
+  return canon_rat_mul(left, right) == Rational(1);
+}
+
+// sqrt(x^2) -> x somente com positive(x): sem ela o resultado correto seria |x|.
+std::optional<Expression> radical_rule(const Expression& expr, const Assumptions& assumptions) {
+  const auto args = expr.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
+  const auto inner = args[0].args();
+  if (inner.size() != 2 || args[1].type() != NodeType::Rational ||
+      inner[1].type() != NodeType::Rational)
+    return std::nullopt;
+  if (!unit_product(inner[1].rational_value(), args[1].rational_value())) return std::nullopt;
+  if (!assumptions.has_positive(inner[0])) return std::nullopt;
+  return inner[0];
+}
+
+std::optional<Expression> absolute_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (expr.type() != NodeType::Fn || expr.fn_kind() != FnKind::Abs) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 1 || !assumptions.has_positive(args[0])) return std::nullopt;
+  return args[0];
+}
+
+std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (auto hit = radical_rule(expr, assumptions)) return hit;
+  return absolute_rule(expr, assumptions);
+}
+
+Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& assumptions) {
+  if (expr.is_null()) return expr;
+  const auto rule = hypothesis_rule(expr, assumptions);
+  if (rule) return rewrite_with_hypotheses(*rule, assumptions);   // reprocessa o resultado
+  const auto args = expr.args();
+  if (args.empty()) return expr;
+  std::vector<Expression> rewritten;
+  bool changed = false;
+  for (const Expression& arg : args) {
+    const auto next = rewrite_with_hypotheses(arg, assumptions);
+    changed = changed || next != arg;
+    rewritten.push_back(next);
+  }
+  return changed ? rebuild(expr.type(), rewritten) : expr;
+}
+
+// --- Geracao e ordenacao de candidatas ---------------------------------------------------
+
+bool already_listed(const std::vector<Expression>& forms, const Expression& candidate) {
+  for (const Expression& existing : forms)
+    if (existing == candidate) return true;
+  return false;
+}
+
+void add_candidate(std::vector<Expression>& forms, const Expression& candidate,
+                   const SimplifyOptions& options) {
+  if (!candidate.is_null() && !options.limits.exceeds(count_nodes(candidate)) &&
+      !already_listed(forms, candidate))
+    forms.push_back(candidate);
+}
+
+bool cost_sortable(const ComplexityFunction& cost, const Expression& form) {
+  return evaluate_cost(cost, form) >= 0;
+}
+
+std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
+                                           std::vector<Expression> forms) {
+  std::vector<Expression> filtered;
+  for (const Expression& form : forms)
+    if (cost_sortable(options.cost, form)) filtered.push_back(form);
+  std::stable_sort(filtered.begin(), filtered.end(), [&](const Expression& left,
+                                                         const Expression& right) {
+    const long long cl = evaluate_cost(options.cost, left);
+    const long long cr = evaluate_cost(options.cost, right);
+    return cl != cr ? cl < cr : structural_less(left, right);
+  });
+  return filtered;
+}
+
+std::vector<Expression> build_candidates(const Expression& expr, const Assumptions& assumptions,
+                                         const SimplifyOptions& options) {
+  if (expr.is_null()) return {};
+  const std::vector<ExprFunction>& transformations =
+      options.transformations.empty() ? default_transformations(options.scope)
+                                      : options.transformations;
+  std::vector<Expression> forms{expr};
+  for (const ExprFunction& transform : transformations) {
+    const auto produced = transform(expr);
+    if (produced != expr) add_candidate(forms, produced, options);
+  }
+  // Cancelamento SEM hipoteses de dominio ampliaria o validity set: proibido aqui (S05).
+  if (guards_covered(expr, assumptions)) {
+    const auto cancelled = cancel(expr);
+    if (cancelled != expr) add_candidate(forms, cancelled, options);
+  }
+  return ordered_candidates(options, std::move(forms));
+}
+
+long long safe_cost(const ComplexityFunction& cost, const Expression& expr) {
+  const long long value = evaluate_cost(cost, expr);
+  return value < 0 ? -1 : value;
+}
+
+// Menor custo vence; empate já resolvido pela ordenação; nada melhor => entrada.
+Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
+                       const std::vector<Expression>& sorted) {
+  if (sorted.empty() || sorted.front() == expr) return expr;
+  if (safe_cost(cost, expr) < 0) return sorted.front();   // entrada rejeitada: trocar
+  if (safe_cost(cost, sorted.front()) >= safe_cost(cost, expr)) return expr;
+  return sorted.front();
+}
+
+}  // namespace
 
 const char* transformation_scope_name(TransformationScope scope) {
   switch (scope) {
@@ -12,44 +186,64 @@ const char* transformation_scope_name(TransformationScope scope) {
   return "?";
 }
 
-std::vector<ExprFunction> default_transformations(TransformationScope) { return {}; }
-
-Expression simplify(const Expression& expression) { return expression; }
-
-Expression simplify(const Expression& expression, const Assumptions&) { return expression; }
-
-Expression simplify(const Expression& expression, const Assumptions&,
-                    const SimplifyOptions&) {
-  return expression;
+std::vector<ExprFunction> default_transformations(TransformationScope scope) {
+  std::vector<ExprFunction> preset{collect_canonical_transformation(), expand_transformation(),
+                                   factor_transformation()};
+  if (scope == TransformationScope::Extended) preset.push_back(together_transformation());
+  return preset;
 }
 
-Expression full_simplify(const Expression& expression) { return expression; }
-
-Expression full_simplify(const Expression& expression, const Assumptions&) {
-  return expression;
+std::vector<Expression> candidate_forms(const Expression& expression,
+                                        const Assumptions& assumptions,
+                                        const SimplifyOptions& options) {
+  return build_candidates(expression, assumptions, options);
 }
 
-Expression full_simplify(const Expression& expression, const Assumptions&,
-                         const SimplifyOptions&) {
-  return expression;
+Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
+                          const SimplifyOptions& options) {
+  return choose_best(expression, options.cost, build_candidates(expression, assumptions, options));
 }
 
-std::vector<Expression> candidate_forms(const Expression& expression, const Assumptions&,
-                                       const SimplifyOptions&) {
-  return {expression};
+Expression simplify(const Expression& expression, const Assumptions& assumptions,
+                    const SimplifyOptions& options) {
+  return best_candidate(expression, assumptions, options);
 }
 
-Expression best_candidate(const Expression& expression, const Assumptions&,
-                          const SimplifyOptions&) {
-  // Sem geracao de formas novas, a melhor candidata eh a propria entrada.
-  return expression;
+Expression simplify(const Expression& expression, const Assumptions& assumptions) {
+  return simplify(expression, assumptions, SimplifyOptions{});
 }
 
-Expression refine(const Expression& expression, const Assumptions&) { return expression; }
+Expression simplify(const Expression& expression) {
+  return simplify(expression, Assumptions{}, SimplifyOptions{});
+}
 
-// TODO(Algebra Engine): gerar candidatas por escopo (Automatic: expand/factor/
-// together/cancel; Extended: + identidades de funcoes especiais e trigonometricas),
-// avaliar cada uma com SimplifyOptions::cost e respeitar limits/time_budget. A
-// selecao deve ser deterministica para manter o contrato funcional.
+Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
+                         const SimplifyOptions& options) {
+  SimplifyOptions extended = options;
+  // Escopo Extended só se o usuario nao trouxe lista propria (mesma criterio, mais buscas).
+  if (extended.transformations.empty()) extended.scope = TransformationScope::Extended;
+  return best_candidate(expression, assumptions, extended);
+}
+
+Expression full_simplify(const Expression& expression, const Assumptions& assumptions) {
+  return full_simplify(expression, assumptions, SimplifyOptions{});
+}
+
+Expression full_simplify(const Expression& expression) {
+  return full_simplify(expression, Assumptions{}, SimplifyOptions{});
+}
+
+Expression refine(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null()) return expression;
+  const Expression rewritten = rewrite_with_hypotheses(expression, assumptions);
+  std::vector<Expression> forms{expression, rewritten};
+  // Sob hipoteses que cobrem os denominadores, o cancelamento tambem e permitido aqui.
+  if (guards_covered(expression, assumptions)) {
+    const auto cancelled = cancel(expression);
+    if (cancelled != expression) forms.push_back(cancelled);
+  }
+  const SimplifyOptions options;
+  return choose_best(expression, options.cost, ordered_candidates(options, std::move(forms)));
+}
 
 }  // namespace symmath

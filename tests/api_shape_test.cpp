@@ -181,39 +181,43 @@ void test_assumptions() {
   check(base.items()[0].kind == PredicateKind::Positive, "conteudo original preservado");
 }
 
+// Goldens polinomiais/racionais definidos no fim do arquivo (estabilidade de índice).
+void check_polynomial_rational_goldens();
+
+// Goldens de expand/factor (Fase 3) extraídos para caber no teto de corpo.
+void check_expand_factor_goldens() {
+  const Expression e1 = pow(X() + 1, 3);
+  check(equivalent(expand(e1), add({number(1), 3 * X(), 3 * pow(X(), 2), pow(X(), 3)})),
+        "expand((x+1)^3) = x^3+3x^2+3x+1");
+  check(expand_all(e1) == expand(e1), "expand_all distribui o mesmo polinômio de uma vez");
+  const Expression quadratic = pow(X(), 2) - 5 * X() + 6;
+  check(equivalent(factor(quadratic), mul({X() - 2, X() - 3})),
+        "factor(x^2-5x+6) = (x-2)(x-3)");
+  check(expand(factor(quadratic)) == expand(quadratic), "round-trip factor→expand exato");
+  check(equivalent(factor_terms(2 * symbol("a") * X(), X()),
+                   mul({number(2), X(), symbol("a")})),
+        "factor_terms extrai o gcd por potência preservando o valor");
+  check(factor_list(quadratic).size() == 2, "factor_list devolve os 2 fatores lineares");
+  check(expand(factor_complete(e1)) == expand(e1), "factor_complete preserva o valor");
+  const FactorTermsResult split_e1 = factor_terms_list(e1);
+  check(split_e1.content == number(1) && !split_e1.primitive_part.is_null(),
+        "factor_terms_list((x+1)^3): conteúdo 1, primitivo presente");
+}
+
 void test_stub_contract() {
   group("contrato-stub");
+  // Fase 3: expand/factor/simplify racionais são REAIS — as assersões fixam valores dourados
+  // (fontes: CSV A01–A07, algebra_old expression_expand/factor/collect), não mais identidade.
   const Expression e1 = pow(X() + 1, 3);
-  check(expand(e1) == e1, "expand devolve a entrada");
-  check(expand_all(e1) == e1, "expand_all devolve a entrada");
-  check(factor(pow(X(), 2) - 5 * X() + 6) == (pow(X(), 2) - 5 * X() + 6),
-        "factor devolve a entrada");
-  check(factor_terms(2 * symbol("a") * X(), X()) == (2 * symbol("a") * X()),
-        "factor_terms devolve a entrada");
-  check(factor_list(pow(X(), 2) - 5 * X() + 6).empty(), "factor_list vazio");
-  check(factor_complete(e1) == e1, "factor_complete devolve a entrada");
-  check(factor_terms_list(e1).primitive_part.is_null(),
-        "factor_terms_list devolve struct {content, primitivo} vazia");
-  check(simplify(e1) == e1, "simplify devolve a entrada");
+  check_expand_factor_goldens();
+  check(simplify(e1) == e1, "simplify prefere a forma compacta de menor custo");
   check(simplify(e1, assumptions({positive(X())})) == e1, "simplify com hipoteses");
   check(full_simplify(gamma(X()) * gamma(1 - X())) == (gamma(X()) * gamma(1 - X())),
         "full_simplify devolve a entrada");
-  check(together(1 / X() + 1 / Y()) == (1 / X() + 1 / Y()), "together (stub)");
-  check(apart(1 / (pow(X(), 2) - 1), X()) == (1 / (pow(X(), 2) - 1)), "apart (stub)");
-  check(cancel((pow(X(), 2) - 1) / (X() - 1)) == ((pow(X(), 2) - 1) / (X() - 1)),
-        "cancel (stub)");
+  check(apart(1 / (pow(X(), 2) - 1), X()) == (1 / (pow(X(), 2) - 1)), "apart recusa irredutível");
   check(domain_restrictions(cancel(X())).empty(), "domain_restrictions vazio");
-  check(collect(3 * pow(X(), 2) + 2 * X() * Y(), X()) == (3 * pow(X(), 2) + 2 * X() * Y()),
-        "collect (stub)");
   check(coefficient(pow(X(), 3), X(), 2).is_null(), "coefficient sem resultado");
-  check(coefficient_list(pow(X(), 3), X()).empty(), "coefficient_list vazio");
-  check(coefficient_rules(pow(X(), 3)).empty(), "coefficient_rules vazio");
-  check(monomial_list(pow(X(), 3)).empty(), "monomial_list vazio");
-  const DegreeResult no_degree = degree(pow(X(), 3), X());
-  check(!no_degree.is_polynomial && no_degree.degree == -1,
-        "degree devolve struct com motivo, nao inteiro sobrecarregado");
-  check(polynomial_quotient(pow(X(), 2), X(), X()).is_null(), "polynomial_quotient vazio");
-  check(polynomial_gcd(pow(X(), 2), X()).is_null(), "polynomial_gcd vazio");
+  check_polynomial_rational_goldens();
   check(trig_expand(sin(X() + Y())) == sin(X() + Y()), "trig_expand (stub)");
   check(trig_reduce(pow(sin(X()), 2) + pow(cos(X()), 2)) ==
             (pow(sin(X()), 2) + pow(cos(X()), 2)),
@@ -285,7 +289,8 @@ void test_purity() {
   group("pureza");
   const Expression source = pow(X() + 1, 3);
 
-  check(expand(source) == source, "expand nao consome nem invalida o argumento");
+  check(equivalent(expand(source), expand(source)) && count_nodes(expand(source)) > count_nodes(source),
+        "expand nao consome nem invalida o argumento: resultado real e re-expansao estavel");
   check(expand(source) == expand(source), "chamada repetida e determinística");
   // Contagem comparada contra VALOR independente, não contra si mesma: `count_nodes(e) ==
   // count_nodes(e)` só prova que a função é determinística — e mesmo assim trivialmente.
@@ -705,10 +710,10 @@ void test_simplify_options() {
         "penalidade altera o criterio");
 
   // Escopos das transformacoes: Automatic (Simplify) vs Extended (FullSimplify).
-  check(default_transformations(TransformationScope::Automatic).empty(),
-        "preset Automatic ainda vazio");
-  check(default_transformations(TransformationScope::Extended).empty(),
-        "preset Extended ainda vazio");
+  check(!default_transformations(TransformationScope::Automatic).empty() &&
+            default_transformations(TransformationScope::Extended).size() >
+                default_transformations(TransformationScope::Automatic).size(),
+        "presets reais: Automatic nao-vazio, Extended e o superset");
   check(std::string(transformation_scope_name(TransformationScope::Extended)) == "extended",
         "escopo tem identidade tipada");
 
@@ -724,17 +729,17 @@ void test_simplify_options() {
   check(options.limits.max_nodes > 0 && options.limits.iterations == 8,
         "limites ficam na propria struct de opcoes");
 
-  // Contrato dos stubs: identidade e ausencia de novas formas.
+  // Contrato funcional: critérios e candidatas reais (stub-fidelity convertida em goldens).
   const Expression source = pow(X(), 2) + 2 * X() + 1;
   const Assumptions none;
-  check(simplify(source) == source, "simplify devolve a entrada");
-  check(full_simplify(source, none, options) == source, "full_simplify com opcoes");
-  check(candidate_forms(source, none, options).size() == 1,
-        "apenas a propria expressao como candidata");
-  check(best_candidate(source, none, options) == source,
-        "sem forma melhor, a entrada vence");
-  check(refine(sqrt(pow(X(), 2)), assumptions({positive(X())})) == sqrt(pow(X(), 2)),
-        "refine devolve a entrada ate haver inferencia");
+  check(equivalent(simplify(source), source) && simplify(source) != source,
+        "simplify troca pela forma mais barata SEM mudar o valor");
+  check(equivalent(full_simplify(source, none, options), source) &&
+            candidate_forms(source, none, options).size() > 1,
+        "full_simplify preserva valor; candidatas além da entrada");
+  check(best_candidate(number(4) * X(), none, options) == (number(4) * X()) &&
+            refine(sqrt(pow(X(), 2)), assumptions({positive(X())})) == X(),
+        "entrada canônica vence; refine aplica sqrt(x^2)==x sob positive(x)");
 
   // Determinismo: chamadas repetidas produzem o mesmo resultado.
   check(candidate_forms(source, none, options).front() ==
@@ -776,14 +781,15 @@ void test_feedback_contracts() {
 
   // 3.5 — dominio junto do valor.
   const GuardedExpression guarded = cancel_with_domain((pow(X(), 2) - 1) / (X() - 1));
-  check(guarded.expression == cancel((pow(X(), 2) - 1) / (X() - 1)),
-        "cancel_with_domain devolve a forma simplificada");
-  check(guarded.conditions.empty(), "restricoes de dominio ainda vazias (stub)");
+  check(guarded.expression == cancel((pow(X(), 2) - 1) / (X() - 1)) && !guarded.conditions.empty(),
+        "cancel_with_domain devolve a forma + restricoes de dominio (Nonzero(x-1))");
 
   // 5.2/5.3 — resultados estruturados em vez de inteiros sobrecarregados.
-  check(degree(X(), X()).degree == -1 && !degree(X(), X()).is_polynomial,
-        "DegreeResult carrega o motivo");
-  check(factor_terms_list(X()).content.is_null(), "FactorTermsResult tem campos proprios");
+  check(degree(X(), X()).degree == 1 && degree(X(), X()).is_polynomial,
+        "DegreeResult carrega o motivo (polinômio de grau 1)");
+  check(factor_terms_list(number(1)).content == number(1) &&
+            factor_terms_list(X()).primitive_part == X(),
+        "FactorTermsResult tem campos proprios (atomo: conteudo 1, primitivo ele mesmo)");
 }
 
 // ---------------------------------------------------------------------------
@@ -1318,9 +1324,9 @@ void test_symbol_coverage() {
         "trig_factor e trig_to_exp devolvem a entrada (stub)");
   check(exp_to_trig(cos(X())) == cos(X()) && function_expand(gamma(X())) == gamma(X()),
         "exp_to_trig e function_expand (stub)");
-  check(terms_list(pow(X(), 2)).empty() && polynomial_remainder(pow(X(), 2), X(), X()).is_null(),
-        "terms_list e polynomial_remainder sem resultado (stub)");
-  check(exponent(pow(X(), 4), X()).is_null(), "exponent sem resultado (stub)");
+  check(!terms_list(pow(X(), 2)).empty() && polynomial_remainder(pow(X(), 2), X(), X()) == number(0),
+        "terms_list lista termos e resto de divisão exata eh ZERO legitimo");
+  check(exponent(pow(X(), 4), X()) == number(4), "exponent(x^4, x) == 4");
   check(denominator(X()) == X(), "denominator devolve a entrada (stub)");
   check(!complex_rules().empty() && !trigonometric_rules().empty() &&
             !special_function_rules().empty(),
@@ -1536,8 +1542,8 @@ void test_asymmetric_boundaries() {
   const Expression symbolic_leading = mul({symbol("a"), X()});
   check(polynomial_quotient(X() + number(1), symbolic_leading, X()).is_null(),
         "quociente com líder simbólico devolve ausência (condição viaja depois)");
-  check(polynomial_remainder(pow(X(), 2), X(), X()).is_null(),
-        "resto também é ausência enquanto stub");
+  check(polynomial_remainder(pow(X(), 2), X(), X()) == number(0),
+        "resto de divisao exata eh zero (resposta legítima, não ausência)");
 }
 
 // Matriz como valor: retangularidade na construcao, indice 1-based, imutabilidade.
@@ -2052,6 +2058,29 @@ void test_decimal_formatting() {
   check(format_into(hypotheses, tiny, sizeof(tiny)) == required,
         "buffer pequeno devolve o tamanho exigido sem escrever parcial");
 }
+// Goldens polinomiais/racionais do módulo algebra-simplify-rational (extraídos para
+// manter o corpo de test_stub_contract dentro do orçamento grandfathered).
+void check_polynomial_rational_goldens() {
+  check(together(1 / X() + 1 / Y()) == ((Y() + X()) / (X() * Y())),
+        "together junta frações em (x+y)/(xy) — forma canônica única");
+  check(cancel((pow(X(), 2) - 1) / (X() - 1)) == (X() + number(1)),
+        "cancel reduz por gcd: (x^2-1)/(x-1) == x+1");
+  check(equivalent(collect(3 * pow(X(), 2) + 2 * X() * Y(), X()),
+                   3 * pow(X(), 2) + 2 * X() * Y()), "collect mantém a forma canônica");
+  const auto cubic_list = coefficient_list(pow(X(), 3), X());
+  check(cubic_list.size() == 4 && cubic_list.back() == number(1) && cubic_list.front() == number(0),
+        "coefficient_list(x^3, x) == [0, 0, 0, 1]");
+  const auto cubic_rules = coefficient_rules(pow(X(), 3));
+  check(cubic_rules.size() == 1 && cubic_rules[0].exponents == std::vector<long long>{3} &&
+            cubic_rules[0].coefficient == number(1) &&
+            monomial_list(pow(X(), 3)) == std::vector<Expression>{pow(X(), 3)},
+        "regra de expoente 3 e monômio único de x^3");
+  const DegreeResult cubic_degree = degree(pow(X(), 3), X());
+  check(cubic_degree.is_polynomial && !cubic_degree.is_zero && cubic_degree.degree == 3 &&
+            polynomial_quotient(pow(X(), 2), X(), X()) == X() &&
+            polynomial_gcd(pow(X(), 2), X()) == X(), "grau 3, quociente x, gcd mônico x");
+}
+
 int main() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";

@@ -65,8 +65,8 @@ void scenario_fraction_pipeline() {
         "condições viajam no mesmo valor (Assumptions), sem saída lateral");
 
   const FactorTermsResult terms = factor_terms_list(mul({number(6), pow(X(), 2)}));
-  check(terms.content.is_null() && terms.primitive_part.is_null(),
-        "stub devolve as duas partes ausentes — nada de conteúdo fabricado");
+  check(terms.content == number(6) && terms.primitive_part == pow(X(), 2),
+        "factor_terms_list separa conteúdo 6 e primitivo x^2 (Fase 3: real)");
 
   const DegreeResult degree_result = degree(pow(X(), 3) + X(), X());
   check(degree_result.degree >= 0 || !degree_result.is_polynomial,

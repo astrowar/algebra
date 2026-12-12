@@ -1,7 +1,18 @@
-// Módulo algebra-simplify-rational: simplify/refine, expressões racionais e polinômios.
-// O critério de complexidade é um valor INJETÁVEL (sem heurística escondida).
+// Módulo algebra-simplify-rational: goldens matemáticos REAIS sobre a camada canônica
+// compartilhada (internal/poly_canon). Fontes dos casos:
+//   * FORMULA_MANIPULATION_TEST_MATRIX.csv: A05, A06, A07, S01, S05, P01–P05 (na medida do possível);
+//   * C:/dev/algebra_old/algebra/tests: expression_collect_factor_tests (E6-07/R30 sinais),
+//     expression_simplify_tests (identidades/folding), equality_rational_tests (RF-01/02/06/07);
+//   * validação INDEPENDENTE por substituição numérica com aritmética racional EXATA
+//     (tolerância zero — inteiro/racional exato, conforme mission_rules §7).
+//
+// Casos marcados 'integration-pending' exercitam o módulo paralelo algebra-expand-factor
+// (expand/factor, API pública declarada): permanecem como asserts matemáticos; se falharem,
+// a causa é o parceiro em voo — reportar ao orquestrador, nunca desabilitar o assert.
 #include "../harness.hpp"
 
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,75 +21,415 @@ using namespace symmath::testing;
 
 namespace {
 
-void test_simplify_escopos() {
-  const Expression source = pow(add({X(), N(1)}), 2);
-  check(simplify(source) == source, "simplify é fiel enquanto for stub");
-  check(full_simplify(source) == source, "full_simplify compartilha o mesmo contrato");
-  check(std::string(transformation_scope_name(TransformationScope::Automatic)) == "automatic",
-        "escopo tem nome diagnosticável");
-  check(default_transformations(TransformationScope::Automatic).empty(),
-        "lista de transformações padrão é vazia e declarada (não ocultada)");
+Expression Xs() { return X(); }
+Expression Ys() { return Y(); }
+Expression Zs() { return symbol("z"); }
+
+// --- Avaliação racional EXATA (validação independente por substituição) ------------
+
+Rational badd(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
+                  a.denominator() * b.denominator());
 }
 
-void test_simplify_opcoes() {
-  SimplifyOptions options;
-  options.cost = leaf_count_cost();                       // critério injetável pelo usuário
-  const Expression source = add({X(), Y(), N(1)});
-  check(simplify(source, assumptions({}), options) == source, "opções viajam sem configuração global");
-  check(candidate_forms(source, assumptions({}), options).size() == 1,
-        "candidate_forms expõe exatamente a lista que o motor usaria");
-  check(best_candidate(source, assumptions({}), options) == source, "best_candidate escolhe dentro dos limites");
-  check(refine(source, assumptions({positive(X())})) == source, "refine propaga hipóteses sem reclamação");
+Rational bmul(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
 }
 
-void test_racionais() {
-  const Expression fraction = (pow(X(), 2) - number(1)) / (X() - number(1));
-  check(together(fraction) == fraction, "together fiel (stub)");
-  check(apart(fraction) == fraction && apart(fraction, X()) == fraction,
-        "apart com e sem variável devolvem a forma");
-  check(cancel(fraction) == fraction, "cancel fiel até haver fatoração real");
+Rational bdiv(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
+}
+
+std::optional<Rational> evaluate_exact(const Expression& expr,
+                                       const std::map<std::string, Rational>& env);
+
+std::optional<Rational> pow_at(const Expression& base, long long exponent,
+                               const std::map<std::string, Rational>& env) {
+  const auto value = evaluate_exact(base, env);
+  if (!value || value->is_zero()) return value;
+  Rational acc(1);
+  const long long count = exponent < 0 ? -exponent : exponent;
+  for (long long i = 0; i < count; ++i) acc = bmul(acc, *value);
+  if (exponent < 0) return bdiv(Rational(1), acc);
+  return acc;
+}
+
+std::optional<Rational> evaluate_exact(const Expression& expr,
+                                       const std::map<std::string, Rational>& env) {
+  if (expr.is_null()) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Rational:
+      return expr.rational_value();
+    case NodeType::Symbol: {
+      const auto found = env.find(std::string(expr.symbol_identity().text()));
+      return found == env.end() ? std::nullopt : std::optional<Rational>(found->second);
+    }
+    case NodeType::Add: {
+      std::optional<Rational> acc;
+      for (const Expression& term : expr.args()) {
+        const auto part = evaluate_exact(term, env);
+        if (!part) return std::nullopt;
+        acc = acc ? std::optional<Rational>(badd(*acc, *part)) : part;
+      }
+      return acc;
+    }
+    case NodeType::Mul: {
+      std::optional<Rational> acc;
+      for (const Expression& factor : expr.args()) {
+        const auto part = evaluate_exact(factor, env);
+        if (!part) return std::nullopt;
+        acc = acc ? std::optional<Rational>(bmul(*acc, *part)) : part;
+      }
+      return acc;
+    }
+    case NodeType::Pow: {
+      const auto args = expr.args();
+      if (args.size() != 2 || args[1].type() != NodeType::Rational ||
+          !args[1].rational_value().is_integer() ||
+          !args[1].rational_value().numerator().fits_long_long())
+        return std::nullopt;
+      return pow_at(args[0], args[1].rational_value().numerator().to_long_long(), env);
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+// Igualdade NUMÉRICA exata em cada ponto: qualquer lado não avaliável ou valor
+// divergente reprova (tolerância zero — aritmética de Integer arbitrário).
+void check_pointwise(const Expression& left, const Expression& right,
+                     const std::vector<std::map<std::string, Rational>>& points,
+                     const std::string& description) {
+  bool ok = true;
+  for (const auto& point : points) {
+    const auto lv = evaluate_exact(left, point);
+    const auto rv = evaluate_exact(right, point);
+    ok = ok && lv && rv && *lv == *rv;
+  }
+  check(ok, description);
+}
+
+using Pt = std::map<std::string, Rational>;
+
+std::map<std::string, Rational> point_xy(long long xv, long long yv) {
+  return {{"x", Rational(xv)}, {"y", Rational(yv)}};
+}
+
+std::vector<Pt> points_x(const std::initializer_list<long long>& values) {
+  std::vector<Pt> result;
+  for (long long value : values) result.push_back(Pt{{"x", Rational(value)}});
+  return result;
+}
+
+// Candidatas contêm alguma forma EQUIVALENTE a `target` (prova por diferença canônica)?
+bool any_candidate_equivalent(const std::vector<Expression>& forms, const Expression& target) {
+  for (const Expression& form : forms)
+    if (equivalent(form, target)) return true;
+  return false;
+}
+
+void test_simplify_foldings();
+void test_candidatos_ordem_limites();
+
+// ---------------------------------------------------------------------------
+// DegreeResult honesto: três significados distintos, nenhum grau fabricado.
+// ---------------------------------------------------------------------------
+
+void test_degree_e_exponente() {
+  const DegreeResult transcendental = degree(sin(Xs()) + Xs(), Xs());   // P05
+  check(!transcendental.is_polynomial && transcendental.degree == -1,
+        "P05: sin(x)+x nao e polinomio — flag honesta, sem grau fabricado");
+  const DegreeResult cubic = degree(pow(Xs(), 3) + Xs(), Xs());
+  check(cubic.is_polynomial && !cubic.is_zero && cubic.degree == 3,
+        "degree(x^3+x, x) == 3");
+  const DegreeResult zero = degree(number(0), Xs());
+  check(zero.is_polynomial && zero.is_zero && zero.degree == -1,
+        "polinomio zero eh declarado is_zero (grau invalido, nao zero magico)");
+  const DegreeResult radical = degree(sqrt(Xs()), Xs());
+  check(!radical.is_polynomial, "sqrt(x) tem expoente fraco: fora do dominio polinomial");
+  check(exponent(pow(Xs(), 3) + Xs(), Xs()) == number(3), "exponent(x^3+x, x) == 3");
+  check(exponent(number(7), Xs()).is_null(), "exponent de constante sem x: ausencia explicita");
+}
+
+// ---------------------------------------------------------------------------
+// Coefficient / coefficient_list / coefficient_rules (P01, P02 + multivariado).
+// ---------------------------------------------------------------------------
+
+void test_coeficientes() {
+  const Expression polynomial = number(3) * pow(Xs(), 2) + number(2) * Xs() + number(1);
+  check(coefficient(polynomial, Xs(), 2) == number(3), "P01: coeficiente de x^2 eh 3");
+  const std::vector<Expression> list = coefficient_list(polynomial, Xs());
+  check(list.size() == 3 && list[0] == number(1) && list[1] == number(2) && list[2] == number(3),
+        "P02: coefficient_list(3x^2+2x+1, x) == [1, 2, 3]");
+  check(coefficient(polynomial, Xs()) == number(2), "coefficient(..., x) == coeficiente de x^1");
+  check(coefficient(number(3) * pow(Xs(), 2) + number(1), Xs()).is_null(),
+        "coeficiente ausente devolve NULL, nao zero magico");
+  // Outros simbolos sao COEFICIENTES (semântica Coefficient): coeff de x em xy+xz = y+z.
+  const Expression mixed = Xs() * Ys() + Zs() * Xs();
+  check(equivalent(coefficient(mixed, Xs()), Ys() + Zs()),
+        "coefficient(xy+xz, x) == y+z (demais simbolos viram coeficiente)");
+  const auto rules = coefficient_rules(polynomial);
+  bool p01_rule = false;
+  for (const CoefficientRule& rule : rules)
+    if (rule.exponents == std::vector<long long>{2} && rule.coefficient == number(3)) p01_rule = true;
+  check(rules.size() == 3 && p01_rule,
+        "coefficient_rules: uma regra por monomio, expoentes alinhados à lista ordenada");
+  check(coefficient_list(Xs() * Ys(), Xs()).empty(),
+        "lista de coeficientes multivariada declara ausencia (vazia)");
+}
+
+// ---------------------------------------------------------------------------
+// Collect: agrupamento canônico + preservação de sinal (E6-07, R30 do suite antigo).
+// ---------------------------------------------------------------------------
+
+void test_collect() {
+  const Expression grouped = collect(Xs() * Ys() + Zs() * Xs(), Xs());
+  check(equivalent(grouped, Xs() * (Ys() + Zs())),
+        "E6-07: collect(x*y+x*z, x) agrupa os termos por x (equivalência por diferença canônica)");
+  check(equivalent(collect(Xs() + number(3) * Xs(), Xs()), number(4) * Xs()),
+        "collect funde termos semelhantes: x+3x == 4x");
+  // R30: -(x^2+1) deve continuar negativo; o sinal atravessa a forma coletada.
+  const Expression negated = collect(-(pow(Xs(), 2) + number(1)), Xs());
+  check(equivalent(negated, -(pow(Xs(), 2) + number(1))),
+        "R30: collect preserva o sinal de -(x^2+1)");
+  check_pointwise(negated, -(pow(Xs(), 2) + number(1)), {point_xy(3, 0), point_xy(-2, 0)},
+                  "R30 numérico exato em x=3 e x=-2: o sinal sobrevive");
+  // Fora do domínio polinomial: identidade honesta (caso old \"-(x^2+1)/2 refused\").
+  const Expression fraction = (-(pow(Xs(), 2) + number(1))) / number(2);
+  check(collect(fraction, Xs()) == fraction,
+        "collect recusa forma não-polinomial ((x^2+1)/2) e devolve a entrada");
+  check(terms_list(pow(Xs(), 3) + Xs()).size() == 2, "terms_list acha os dois termos somados");
+  check(monomial_list(pow(Xs(), 3) + Xs()).size() == 2,
+        "monomial_list lista os monômios não-constantes");
+}
+
+// ---------------------------------------------------------------------------
+// Divisão polinomial exata (P04) e gcd (P03).
+// ---------------------------------------------------------------------------
+
+void test_divisao_e_gcd() {
+  const Expression quotient =
+      polynomial_quotient(pow(Xs(), 2) + number(1), Xs() + number(1), Xs());
+  const Expression remainder =
+      polynomial_remainder(pow(Xs(), 2) + number(1), Xs() + number(1), Xs());
+  check(equivalent(quotient, Xs() - number(1)), "P04: quociente de (x^2+1)/(x+1) eh x-1");
+  check(remainder == number(2), "P04: resto de (x^2+1)/(x+1) eh 2");
+  check(equivalent(polynomial_quotient(pow(Xs(), 3), Xs(), Xs()), pow(Xs(), 2)),
+        "x^3 / x == x^2 (divisão exata)");
+  check(polynomial_remainder(pow(Xs(), 3), Xs(), Xs()) == number(0),
+        "resto ZERO eh resposta legítima (não ausência) quando a divisão é exata");
+  check(polynomial_quotient(sin(Xs()), Xs(), Xs()).is_null() &&
+        polynomial_remainder(sin(Xs()), Xs(), Xs()).is_null(),
+        "divisor não-polinomial: par null consistente (ausência, nunca lixo)");
+  check(polynomial_quotient(pow(Xs(), 2), number(0), Xs()).is_null(),
+        "divisão por zero polinomial declara ausência");
+  check(equivalent(polynomial_gcd(pow(Xs(), 2) - number(1),
+                                  pow(Xs(), 2) - number(2) * Xs() + number(1)),
+                   Xs() - number(1)),
+        "P03: gcd(x^2-1, x^2-2x+1) == x-1 (normalizado mônico)");
+  check(equivalent(polynomial_gcd(pow(Xs(), 2), Xs()), Xs()), "gcd(x^2, x) == x");
+  check(polynomial_gcd(sin(Xs()), Xs()).is_null(), "gcd com operando não-polinomial: ausência");
+}
+
+// ---------------------------------------------------------------------------
+// Together / Apart (A05, A06, RF-06) — validação por substituição EXATA.
+// Assertion 'equivalent-on-original-domain' do CSV vira: igualdade numérica exata
+// nos pontos do domínio comum (denominadores não anulados).
+// ---------------------------------------------------------------------------
+
+void test_together_apart() {
+  const Expression combined = together(number(1) / Xs() + number(1) / Ys());
+  const Expression target = (Xs() + Ys()) / (Xs() * Ys());          // A05: (x+y)/(xy)
+  check_pointwise(combined, target,
+                  {point_xy(2, 3), point_xy(3, 7), point_xy(5, -2), point_xy(1, 1)},
+                  "A05/RF-04: together(1/x+1/y) == (x+y)/(xy) em todo domínio comum");
+  check(together(number(1) / (number(1) / Xs())) == Xs(),
+        "RF-06: 1/(1/x) achata para x");
+  // A06: 1/(x(x+1)) = 1/x - 1/(x+1), válido fora de x ∈ {0, -1}.
+  const Expression simple = number(1) / (Xs() * (Xs() + number(1)));
+  const Expression decomposed = apart(simple, Xs());
+  const Expression ref = number(1) / Xs() - number(1) / (Xs() + number(1));
+  const std::vector<std::map<std::string, Rational>> samples = {
+      {{"x", Rational(2)}}, {{"x", Rational(-3)}}, {{"x", Rational(1, 2)}}, {{"x", Rational(7)}}};
+  check_pointwise(decomposed, ref, samples, "A06: apart(1/(x(x+1))) == 1/x - 1/(x+1) exato");
+  check(apart(simple) == decomposed, "apart sem variável detecta a única variável e coincide");
+  check(apart(number(1) / (pow(Xs(), 2) + number(1)), Xs()) ==
+            (number(1) / (pow(Xs(), 2) + number(1))),
+        "apart recusa denominador quadrático irredutível estruturalmente (gap documentado)");
+  check(apart(number(1) / (Xs() * Ys()), Xs()) == (number(1) / (Xs() * Ys())),
+        "apart não resolve factorização multivariada: identidade honesta");
+  check_pointwise(apart(pow(Xs(), 2) + number(1), Xs()), pow(Xs(), 2) + number(1),
+                  {point_xy(4, 0)}, "apart de polinômio próprio mantém a forma");
+}
+
+// ---------------------------------------------------------------------------
+// Cancel + domínio (A07, RF-01/02/03/07, D01/D02 na medida da API atual).
+// GuardedExpression carrega Assumptions: 'x != 1' vira Nonzero(x-1) — a condição
+// viaja JUNTO da forma, exatamente como o header declara.
+// ---------------------------------------------------------------------------
+
+void test_cancel_forms() {
+  const Expression fraction = (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+  check(equivalent(cancel(fraction), Xs() + number(1)), "A07/RF-01: cancel((x^2-1)/(x-1)) == x+1");
+  check_pointwise(cancel(fraction), Xs() + number(1), points_x({5, -4}),
+                  "A07 numérico exato fora do polo: o valor coincide com x+1");
+  check(cancel((number(2) * Xs() + number(2)) / (Xs() + number(1))) == number(2),
+        "cancel absorve conteúdo: (2x+2)/(x+1) == 2");
+}
+
+void test_domain_guards() {
+  const Expression fraction = (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+  // A07 guard: a restrição original x != 1 viaja junto da forma.
   const GuardedExpression guarded = cancel_with_domain(fraction);
-  check(!guarded.expression.is_null(), "cancel_with_domain devolve a forma guardada");
-  check(guarded.conditions.empty(), "condições viajam vazias — nada de domínio inventado");
-  check(domain_restrictions(fraction).empty(), "restrição de domínio ausente é declarado, não omitido");
+  check(equivalent(guarded.expression, Xs() + number(1)),
+        "A07: cancel_with_domain devolve a forma simplificada x+1");
+  bool nonzero_x_minus_1 = false;
+  for (const Assumption& item : guarded.conditions.items())
+    if (item.kind == PredicateKind::Nonzero && expr_equal(item.subject, Xs() - number(1)))
+      nonzero_x_minus_1 = true;
+  check(nonzero_x_minus_1, "A07/RF-01: a condição Nonzero(x-1) viaja no GuardedExpression");
+
+  const std::vector<DomainRestriction> restrictions = domain_restrictions(fraction);
+  bool has_guard = false;
+  for (const DomainRestriction& restriction : restrictions)
+    if (expr_equal(restriction.condition, cond_not_equal(Xs(), number(1)))) has_guard = true;
+  check(has_guard, "A07: domain_restrictions reporta explicitamente x != 1");
+
+  // D01/S05: x/x NÃO vale 1 em todo domínio — a restrição x != 0 é reportável.
+  bool zero_guard = false;
+  for (const DomainRestriction& restriction : domain_restrictions(Xs() / Xs()))
+    if (expr_equal(restriction.condition, cond_not_equal(Xs(), number(0)))) zero_guard = true;
+  check(zero_guard, "D01/S05: x/x carrega o witness de domínio x != 0");
+  check(simplify(Xs() / Xs()) == (Xs() / Xs()),
+        "S05: simplify SEM hipóteses mantém x/x (nenhuma validade nova silenciosa)");
+  check(refine(Xs() / Xs(), assumptions({nonzero(Xs())})) == number(1),
+        "RF-02/03: sob Nonzero(x), o cancelamento entra e x/x == 1");
+  check(refine(Xs() / Xs(), Assumptions()) == (Xs() / Xs()),
+        "refine sem hipótese: ausência honesta, nada de guard inventado nem cancelado");
 }
 
-void test_polinomios_consulta() {
-  const Expression polynomial = add({pow(X(), 3), X()});
-  check(collect(polynomial, X()) == polynomial, "collect fiel");
-  check(coefficient(polynomial, X()).is_null(), "coeficiente ausente é NULL, não zero mágico");
-  check(coefficient_list(polynomial, X()).empty(), "lista de coeficientes vazia declarada");
-  check(monomial_list(polynomial).empty() && terms_list(polynomial).empty(), "listas auxiliares vazias");
-  const DegreeResult degree_result = degree(polynomial, X());
-  check(!degree_result.is_polynomial && degree_result.degree == -1,
-        "degree declara 'não é polinômio' e grau inválido — nenhum grau fabricado");
-  check(coefficient_rules(polynomial).empty(),
-        "regras de coeficiente vazias e declaradas, não omitidas");
-  check(exponent(polynomial, X()).is_null(), "exponent segue a mesma honestidade");
+// ---------------------------------------------------------------------------
+// Simplify: S01 + corpus de identidades/folding portado de expression_simplify_tests.
+// Cada assert valida VALOR/FORMA canônica, não fidelidade de stub.
+// ---------------------------------------------------------------------------
+
+void test_simplify_identidades() {
+  check(simplify(Xs() + Xs() + number(2) * Xs()) == number(4) * Xs(),   // S01
+        "S01: x+x+2*x -> 4*x (forma canônica coletada)");
+  test_simplify_foldings();
 }
 
-void test_divisao_polimonial() {
-  const Expression numerator = pow(X(), 3);
-  const Expression denominator = X();
-  const Expression quotient = polynomial_quotient(numerator, denominator, X());
-  const Expression remainder = polynomial_remainder(numerator, denominator, X());
-  check(quotient == numerator || quotient.is_null(), "quotient devolve forma ou ausência, nunca lixo");
-  check(remainder == numerator || remainder.is_null(), "remainder coerente com a ausência do quociente");
-  check(polynomial_gcd(numerator, numerator) == numerator ||
-        polynomial_gcd(numerator, numerator).is_null(), "gcd polinomial é executável");
-  check(polynomial_quotient(numerator, denominator, X()).is_null() &&
-        polynomial_remainder(numerator, denominator, X()).is_null(),
-        "divisão declara AUSÊNCIA explícita: quociente plausível nunca sai do stub");
+void test_simplify_foldings() {
+  check(simplify(Xs() + number(0)) == Xs(), "x+0 == x");
+  check(simplify(number(0) * Xs()) == number(0), "0*x == 0");
+  check(simplify(number(1) * Xs()) == Xs(), "1*x == x");
+  check(simplify(pow(Xs(), number(1))) == Xs(), "x^1 == x");
+  check(simplify(pow(Xs(), number(0))) == number(1), "x^0 == 1");
+  check(simplify(number(2) + number(3)) == number(5), "folding: 2+3 == 5");
+  check(simplify(number(2) - number(3)) == number(-1), "folding: 2-3 == -1");
+  check(simplify(-(number(-1))) == number(1), "folding: -(-1) == 1");
+  check(simplify(pow(pow(Xs(), 2), 3)) == pow(Xs(), 6), "(x^2)^3 == x^6");
+  check_pointwise(simplify(number(2) * Xs() * (number(4) * Xs())), number(8) * pow(Xs(), 2),
+                  points_x({3}), "(2x)(4x) == 8x^2 valor exato em x=3");
+  check(equivalent(simplify(number(3) * Xs() * Xs()), number(3) * pow(Xs(), 2)),
+        "3*x*x == 3x^2 por equivalência canônica");
+  // integration-pending (algebra-expand-factor): candidatas expandida/fatorada reais.
+  const auto expanded_forms = candidate_forms((Xs() + number(1)) * (Xs() + number(2)),
+                                              Assumptions(), SimplifyOptions{});
+  check(any_candidate_equivalent(expanded_forms, pow(Xs(), 2) + number(3) * Xs() + number(2)),
+        "integration-pending/A01: candidata equivalente a x^2+3x+2 existe na lista");
+  const auto binomial_forms = candidate_forms(pow(Xs() + number(1), 3), Assumptions(),
+                                              SimplifyOptions{});
+  check(any_candidate_equivalent(binomial_forms,
+                                 pow(Xs(), 3) + number(3) * pow(Xs(), 2) +
+                                     number(3) * Xs() + number(1)),
+        "integration-pending/A02: candidata equivalente ao binômio expandido existe");
+  const auto factored_forms = candidate_forms(pow(Xs(), 2) - number(5) * Xs() + number(6),
+                                              Assumptions(), SimplifyOptions{});
+  check(any_candidate_equivalent(factored_forms, (Xs() - number(2)) * (Xs() - number(3))),
+        "integration-pending/A03: candidata fatorada (x-2)(x-3) existe na lista");
+  check(simplify(abs(Xs())) == abs(Xs()),
+        "sem hipóteses abs(x) permanece (|x| != x em geral — honestidade)");
+}
+
+// ---------------------------------------------------------------------------
+// Critério injetável, determinismo, limites e presets por escopo.
+// ---------------------------------------------------------------------------
+
+void test_candidatos_criterio() {
+  check(std::string(transformation_scope_name(TransformationScope::Automatic)) == "automatic",
+        "escopo Automatic tem nome diagnosticável");
+  check(!default_transformations(TransformationScope::Automatic).empty(),
+        "preset Automatic agora traz transformações REAIS (não mais vazio de stub)");
+  check(default_transformations(TransformationScope::Extended).size() >
+            default_transformations(TransformationScope::Automatic).size(),
+        "preset Extended é o superset usado por full_simplify");
+  test_candidatos_ordem_limites();
+}
+
+void test_candidatos_ordem_limites() {
+  const Expression source = Xs() + Xs() + number(2) * Xs();
+  const auto first = candidate_forms(source, Assumptions(), SimplifyOptions{});
+  const auto second = candidate_forms(source, Assumptions(), SimplifyOptions{});
+  check(first.size() == second.size() && first.front() == second.front(),
+        "geração de candidatas é determinística (contrato C1)");
+  check(!first.empty() && first.front() == number(4) * Xs(),
+        "candidatas ordenadas por custo crescente; a melhor vence o critério");
+  const Expression canonical = number(4) * Xs();
+  check(best_candidate(canonical, Assumptions(), SimplifyOptions{}) == canonical,
+        "sem forma melhor, a entrada vence (nada de reordenação arbitrária)");
+
+  SimplifyOptions tight;
+  tight.limits.max_nodes = 4;
+  check(candidate_forms((Xs() + number(1)) * (Xs() + number(2)), Assumptions(), tight).size() == 1,
+        "limites cortam candidatas acima do orçamento de nós");
+
+  SimplifyOptions custom;
+  custom.transformations = {[](const Expression& expression) { return expression; }};
+  check(simplify(pow(Xs() + number(1), 3), Assumptions(), custom) == pow(Xs() + number(1), 3),
+        "lista própria de transformações SUBSTITUI o preset (opções viajam puras)");
+
+  SimplifyOptions leafy;
+  leafy.cost = leaf_count_cost();
+  check(best_candidate(source, Assumptions(), leafy) == number(4) * Xs(),
+        "critério alternativo (leaf count) também escolhe 4*x");
+}
+
+// ---------------------------------------------------------------------------
+// Refine sob hipóteses (S03, S04, RF-07): regras seguras só quando declaradas.
+// ---------------------------------------------------------------------------
+
+void test_refine_hipoteses() {
+  check(refine(abs(Xs()), assumptions({positive(Xs())})) == Xs(),       // S03
+        "S03: refine(abs(x), positive(x)) == x");
+  check(refine(sqrt(pow(Xs(), 2)), assumptions({positive(Xs())})) == Xs(),   // S04
+        "S04: refine(sqrt(x^2), positive(x)) == x");
+  check(refine(sqrt(pow(Xs(), 2)), Assumptions()) == sqrt(pow(Xs(), 2)),
+        "sem positive(x), sqrt(x^2) == |x| != x: a hypothesis é OBRIGATÓRIA");
+  check(refine(abs(Xs()), Assumptions()) == abs(Xs()),
+        "refine sem hipóteses não inventa simplificação");
+  // RF-07: sob a hipótese declarada x != 1, o cancelamento deixa de ampliar domínio.
+  const Expression fraction = (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+  check(refine(fraction, assumptions({nonzero(Xs() - number(1))})) ==
+            (Xs() + number(1)),
+        "RF-07: sob Nonzero(x-1), refine reduz (x^2-1)/(x-1) para x+1");
+  check(refine(fraction, Assumptions()) != (Xs() + number(1)),
+        "RF-01 sem hipótese: a forma NÃO pode perder a restrição de domínio");
 }
 
 }  // namespace
 
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
-  scenario("simplify-escopos", test_simplify_escopos);
-  scenario("simplify-opcoes", test_simplify_opcoes);
-  scenario("racionais", test_racionais);
-  scenario("polinomios-consulta", test_polinomios_consulta);
-  scenario("divisao-polimonial", test_divisao_polimonial);
+  scenario("polinomios-grau-expoente", test_degree_e_exponente);
+  scenario("coeficientes-regras", test_coeficientes);
+  scenario("collect-formas-e-sinais", test_collect);
+  scenario("divisao-polimonial-e-gcd", test_divisao_e_gcd);
+  scenario("together-apart", test_together_apart);
+  scenario("cancel-formas", test_cancel_forms);
+  scenario("dominio-guards", test_domain_guards);
+  scenario("simplify-identidades", test_simplify_identidades);
+  scenario("candidatos-criterio", test_candidatos_criterio);
+  scenario("refine-hipoteses", test_refine_hipoteses);
   return report("algebra-simplify-rational valida");
 }
