@@ -378,7 +378,7 @@ void scenario_embedded_budget() {
   check(std::string(limit_exceeded_name(LimitExceeded::MemoryBudget)) == "memory-budget",
         "motivo de orçamento tem diagnóstico próprio");
 
-  ResourceLimits unlimited;
+  const ResourceLimits unlimited;
   check(unlimited.memory_budget_bytes == 0 && !unlimited.exceeds_memory(grown),
         "zero significa sem teto — comportamento desktop preservado");
 }
