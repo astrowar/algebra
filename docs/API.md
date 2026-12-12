@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 421 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 425 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -1063,7 +1063,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (421 verificações)
+## 8. O que os testes garantem (425 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -1245,7 +1245,7 @@ include/symmath/engine/  patterns definitions rules composition traversal limits
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     421 verificações
+tests/api_shape_test.cpp     425 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
@@ -1280,6 +1280,9 @@ para distinguir o verificado do inferido.
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
 conferir.
+
+---
+
 
 ---
 

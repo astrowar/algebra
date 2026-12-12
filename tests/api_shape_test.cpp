@@ -155,7 +155,7 @@ void test_stub_contract() {
         "power_expand sem hipoteses");
   check(complex_expand(sin(X() + Y())) == sin(X() + Y()), "complex_expand (stub)");
   check(numerator(1 / X()) == (1 / X()), "numerator devolve a entrada");
-  check(evaluate_numeric(X()) == X(), "evaluate devolve a entrada");
+  check(evaluate_numeric(X()) == X(), "evaluate_numeric devolve a entrada (renomeado na revisão)");
 }
 
 void test_structural() {
@@ -809,7 +809,7 @@ void test_calculus_surface() {
   // Derivacao: assinatura e contrato de identidade.
   const Expression source = sin(pow(X(), 2)) * X();
   check(differentiate(source, X()) == source, "differentiate devolve a entrada (stub)");
-  check(differentiate(source, X(), 0) == source, "ordem nao positiva devolve a entrada");
+  check(differentiate(source, X(), 0) == source, "ordem zero é identidade legítima");
   check(differentiate(source, X(), 2).is_null(), "ordem positiva devolve ausencia (stub)");
 
   // Integracao: resultados estruturados, com condicoes e status explícitos.
@@ -1212,8 +1212,23 @@ void test_review_contracts() {
                                                               number(1));
   check(!bracket.converged, "testemunha numérica nasce não convergida");
   check(bracket.lower.is_null() && bracket.upper.is_null(), "cotas ausentes enquanto stub");
+  check(bracket.midpoint.is_null(), "sem expressão representativa enquanto stub");
   check(numeric::definite_integral(sin(X()), X(), number(0), number(1)).converged == false,
         "integral numérica isolada em solver/numeric.hpp");
+
+  // ReductionResult: a forma lógica é Expression, e o stub se declara ausente.
+  const ReductionResult reduction = reduce_equations({cond_equal(X(), number(0))}, {X()});
+  check(!reduction.resolved(), "reduce não devolve afirmação lógica ainda");
+  check(reduction.conditions.empty(), "sem condições geradas enquanto stub");
+
+  // Os quatro comportamentos de ConditionPolicy têm nome diagnosticável distinto.
+  const std::vector<std::pair<ConditionPolicy, const char*>> policies{
+      {ConditionPolicy::Automatic, "automatic"},      {ConditionPolicy::Always, "always"},
+      {ConditionPolicy::Never, "never"},             {ConditionPolicy::RejectConditional, "reject-conditional"}};
+  bool policies_ok = true;
+  for (const auto& policy : policies)
+    if (std::string(condition_policy_name(policy.first)) != policy.second) policies_ok = false;
+  check(policies_ok, "ConditionPolicy tem exatamente os quatro nomes esperados");
 }
 
 }  // namespace
