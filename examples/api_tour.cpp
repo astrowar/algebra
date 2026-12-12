@@ -6,6 +6,10 @@
 using namespace symmath;
 
 int main() {
+  // Os construtores lançam em entrada inválida (D17): falhar com exceção sem diagnóstico
+  // é pior que sair com código != 0.
+  try {
+
   auto x = symbol("x"), y = symbol("y");
   const Identifier u{"u"};
 
@@ -40,5 +44,10 @@ int main() {
             << "hyp: " << format(hyp) << " tabela: " << table.size()
             << " aplicada: " << format(applied) << " passo: " << format(step(applied))
             << " candidatas: " << candidates.size() << "\n";
-  return 0;
+
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << "exceção não esperada no exemplo: " << e.what() << "\n";
+    return 1;
+  }
 }

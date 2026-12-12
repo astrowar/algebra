@@ -24,12 +24,13 @@ bool node_invariants_hold(const Expression& expression) {
     case NodeType::Literal:
       return args.empty();
     case NodeType::Lambda:
-      // Parametros folha seguem o corpo: pelo menos um paramentro + corpo.
-      return args.size() >= 2;
     case NodeType::Apply:
-      return args.size() >= 2;   // termo aplicado + ao menos um argumento
     case NodeType::Hold:
-      return args.size() >= 2;   // modo tipado + ao menos um argumento
+      // Os três compartilham "pelo menos um operando nominal + algo aplicado". A regra é escrita
+      // uma vez de propósito: enquanto as invariantes coincidirem, repeti-las só cria chances de
+      // divergência acidental. Quando alguma especificar (Lambda exige corpo, Apply termo
+      // funcional, Hold exatamente um modo tipado), o caso se separa.
+      return args.size() >= 2;
     case NodeType::Derivative:
       // args[0] = funcao, args[1] = lista de ordens.
       return args.size() == 2 && is_list(args[1]);

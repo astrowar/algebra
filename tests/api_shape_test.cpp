@@ -222,7 +222,12 @@ void test_purity() {
 
   check(expand(source) == source, "expand nao consome nem invalida o argumento");
   check(expand(source) == expand(source), "chamada repetida e determinística");
-  check(count_nodes(source) == count_nodes(source), "consulta e funcao pura");
+  // Contagem comparada contra VALOR independente, não contra si mesma: `count_nodes(e) ==
+  // count_nodes(e)` só prova que a função é determinística — e mesmo assim trivialmente.
+  check(count_nodes(X()) == 1, "nó atômico conta 1");
+  check(count_nodes(pow(X() + 1, 3)) == count_nodes(source),
+        "construções separadas e structuralmente iguais contam igual");
+  check(count_nodes(source) > count_nodes(X()), "contagem cresce com a estrutura");
 
   const std::string before = format(source);
   factor(simplify(together(apart(source, X()))));

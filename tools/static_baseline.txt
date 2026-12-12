@@ -1,0 +1,4 @@
+bugprone-easily-swappable-parameters=13
+bugprone-unused-local-non-trivial-variable=1
+misc-const-correctness=18
+misc-explicit-constructor=65

@@ -76,6 +76,9 @@ if(BASH_EXECUTABLE)
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
   add_test(NAME api_docs_prose_gaps
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --gaps)
+  add_test(NAME static_analysis_baseline
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/static_analysis.sh)
+  set_tests_properties(static_analysis_baseline PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   add_test(NAME physics_example
            COMMAND physics_throw)
   add_test(NAME api_symbol_coverage

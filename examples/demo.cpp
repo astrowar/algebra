@@ -17,6 +17,10 @@ void show(const char* label, const char* expected, const Expression& actual) {
 }  // namespace
 
 int main() {
+  // Os construtores lançam em entrada inválida (D17): falhar com exceção sem diagnóstico
+  // é pior que sair com código != 0.
+  try {
+
   std::cout << "SymMath " << symmath_version()
             << " — build stub: " << (is_debug_stub_build() ? "sim" : "nao") << "\n\n";
 
@@ -62,5 +66,9 @@ int main() {
   std::cout << "[composicao] map_terms/compose/fixed_point devolvem a entrada no esqueleto: "
             << format(compose(pow(x + 1, 2), {identity, identity})) << "\n";
 
-  return 0;
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << "exceção não esperada no exemplo: " << e.what() << "\n";
+    return 1;
+  }
 }

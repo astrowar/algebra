@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 449 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 451 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -1070,7 +1070,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (449 verificações)
+## 8. O que os testes garantem (451 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -1128,6 +1128,9 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D19 | Nomes reservados em `custom_function` | resolvido: nomes do catálogo nativo, das construções estruturais e contendo o marcador são recusados — `custom_function("sin", {x})` seria indistinguível de `sin(x)` no dump, que alimenta testes e ferramentas | feito |
 | D20 | Precedência entre `stop_reason` e `failure` | resolvido: quando `failure != None`, só ele é significativo; `stop_reason` descreve por que o MOTOR parou, e motor inexistente não "parou por falta de regras"; `converged()` respeita isso | feito |
 | D21 | Validação em fábricas de `Index` | resolvido: `position(n<=0)` e `from_end(n<=0)` lançam; `span(a,b)` continua permissivo (a > b seleciona vazio) | feito |
+| D22 | Tamanho base dos enums | adiado: clang-tidy aponta que ~27 enums usam `int` quando bastaria 1 byte. Mudar a base altera suposições de serialização/`static_cast<int>` espalhadas; revisitamos quando existirem algoritmos reais e houver medição | registrado |
+| D23 | Parâmetros simétricos trocáveis | aceito conscientemente: 13 funções têm dois `const Expression&` adjacentes (`make_pow`, `conjunction`, `compose_series`, ...). Tipá-los exige os tipos da forma canônica — é o passo 1 do roadmap (§10), não um detalhe de assinatura | registrado |
+| D24 | Cobertura de memória sem sanitizers | resolvido por meio disponível: MinGW/GCC não traz runtimes de ASan/UBSan/TSan e clang só os tem para alvo MSVC. Então usamos libstdc++ endurecida (`_GLIBCXX_DEBUG`, `tools/hardened_build.sh`) + clang-tidy com baseline (`tools/static_analysis.sh`). Cobertura de heap completa exige toolchain MSVC ou WSL/Linux | feito (parcial, documentado) |
 
 
 Pendências da D15, registradas nesta revisão e ainda **não implementadas**:
@@ -1257,7 +1260,7 @@ include/symmath/engine/  patterns definitions rules composition traversal limits
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     449 verificações
+tests/api_shape_test.cpp     451 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 | `examples/physics_throw.cpp` | exemplo de física (cinemática 1D): formula lançamento vertical com a API e confere a resposta por aritmética independente; ligado ao ctest como `physics_example` |
