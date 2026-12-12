@@ -880,16 +880,34 @@ void test_calculus_surface() {
   check(limit(source, two_sided, assumptions({positive(X())})).status == LimitStatus::Unknown,
         "hipoteses alimentam a chamada mas ainda nao o calculo");
 
-  // Series: truncamento com residual tipado, nao textual.
-  const SeriesData expanded = series(source, X(), 3, 1);
-  check(expanded.order == 0 && expanded.expansion_point == 0,
-        "SeriesData neutro enquanto for stub");
+  // Series: truncamento com residual tipado, ponto arbitrário (inclusive no infinito).
+  const SeriesData expanded = series(source, X(), 3, number(1));
+  check(expanded.variable == X() && expanded.order == 0,
+        "SeriesData guarda variavel e ordem neutra enquanto for stub");
+  check(series(source, X(), 4).expansion_point == number(0),
+        "ponto ausente vira 0 por padrao");
+  check(taylor(source, X(), 5).expansion_point == number(0), "taylor expande em zero");
+
+  const SeriesData asymptotic = series(source, X(), 6, positive_infinity());
+  check(asymptotic.at_infinity(), "expansao no infinito e reconhecivel pelo tipo");
+  check(!series(source, X(), 2).at_infinity(), "ponto finito nao eh tratado como infinito");
+
   const Expression remainder = big_o(X(), 4);
   check(remainder.type() == NodeType::Fn && remainder.fn_kind() == FnKind::BigO,
         "residual O eh no Fn, nunca texto");
   check(fn_kind_name(FnKind::BigO) == "O", "residual tem nome diagnostico");
   check(expr_equal(big_o(X(), 4), make_fn(FnKind::BigO, {make_pow(X(), number(4))})),
         "construcao do residual e deterministica");
+  check(has_residual_term(add({sin(X()), big_o(X(), 4)})),
+        "residual detectado dentro de uma soma");
+  check(!has_residual_term(sin(X())), "expressao comum nao tem residual");
+
+  // O stub devolve exatamente o que havia em SeriesData::expression (vazio aqui).
+  check(normal_series(expanded).is_null(), "normal_series nao inventa forma onde nao ha termos");
+  const SeriesData with_terms{source, X(), number(0), 3};
+  check(normal_series(with_terms) == source,
+        "normal_series preserva a parte conhecida enquanto nao trunca");
+  check(compose_series(source, sin(X())) == source, "compose_series devolve a externa (stub)");
   check(truncate_to_order(source, X(), 5) == source, "truncate devolve a entrada (stub)");
 
   // Operador de derivacao como valor (referencia de Derivative).

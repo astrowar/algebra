@@ -188,7 +188,7 @@ include/symmath/
 ├── engine/     composition definitions limits patterns rules status traversal
 └── symmath.hpp         (umbrela)
 src/{core,algebra,engine,calculus,solver}/*.cpp   — corpos no-op com TODO do modulo dono
-tests/api_shape_test.cpp           — 400 verificacoes: forma, tipos, pureza, contratos,
+tests/api_shape_test.cpp           — 409 verificacoes: forma, tipos, pureza, contratos,
 padroes, definicoes, calculo e solver
 docs/API.md                        — referencia completa (§1–§10 + apêndices A–D)
 

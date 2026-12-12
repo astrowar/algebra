@@ -1,8 +1,15 @@
-// Series — ESQUELETO (superficie de Series do tutorial Calculus).
+// Series — ESQUELETO (superficie da pagina de referencia de Series).
 //
-// Uma serie truncada nao eh uma expressao comum: carrega variavel, ponto de expansao e
-// ordem, e o termo residual O(x)^k faz parte da arvore (FnKind::BigO). Isso evita
-// representar truncamento por texto ou por convencao implicita.
+// Fonte: https://reference.wolfram.com/language/ref/Series.html (conteudo real, obtido por
+// curl). O que a pagina mostra e vira contrato aqui:
+//
+//   Series[f, {x, x0, n}]         ponto de expansao arbitrario;
+//   Series[f, {n, Infinity, 5}]   expansao NO INFINITO — o ponto nao é um long long;
+//   resultado carrega O[x]^n      truncamento visível na própria árvore;
+//   Normal / ComposeSeries        operar sobre a serie sem descartar o residual.
+//
+// Semântica de `order` alinhada à Wolfram: O[x]^n retém os expoentes ESTRTITAMENTE menores
+// que n, logo n é o primeiro expoente OMITIDO (limite exclusivo), não "maior grau guardado".
 #pragma once
 
 #include "symmath/core/expression.hpp"
@@ -10,21 +17,36 @@
 namespace symmath {
 
 struct SeriesData {
-  Expression expression;          // termos conhecidos + residual O(...)^order
+  Expression expression;      // termos conhecidos + residual O(...)^order
   Expression variable;
-  long long expansion_point = 0;
-  long long order = 0;            // maior expoente retido
+  Expression expansion_point; // Expression() == 0; pode ser positive_infinity()
+  long long order = 0;        // primeiro expoente omitido (limite exclusivo)
+
+  bool at_infinity() const { return is_extended(expansion_point) &&
+                                   extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
 };
 
-// Series[f, {x, x0, n}].
+// Series[f, {x, x0, n}]. `expansion_point` aceita qualquer Expression, incluindo
+// positive_infinity(); use number(0) para Maclaurin.
 SeriesData series(const Expression& expression, const Expression& variable, long long order,
-                  long long expansion_point = 0);
+                  const Expression& expansion_point = Expression());
 
-// Trunca uma expressao numa ordem dada, acrescentando o residual tipado.
+// Conveniência: expansão em torno de zero.
+SeriesData taylor(const Expression& expression, const Expression& variable, long long order);
+
+// Normal: descarta o residual e devolve a expressão polinomial correspondente.
+Expression normal_series(const SeriesData& data);
+
+// ComposeSeries: usa uma série como função aplicada a outra.
+Expression compose_series(const Expression& outer_series, const Expression& inner_series);
+
+// Trunca uma expressão numa ordem dada, acrescentando o residual tipado.
 Expression truncate_to_order(const Expression& expression, const Expression& variable,
-                             long long order);
+                            long long order);
 
-// Termo residual O(termo)^ordem, ja como no Fn do nucleo.
+// Termo residual O(termo)^ordem, já como no Fn do núcleo (FnKind::BigO).
 Expression big_o(const Expression& term, long long order);
+
+bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore
 
 }  // namespace symmath

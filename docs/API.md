@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 400 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 409 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -779,13 +779,22 @@ IntegrationResult integrate_definite(const Expression&, const IteratedRange&, co
 IntegrationResult integrate_iterated(const Expression&, const std::vector<IteratedRange>&, const IntegrateOptions& = {});
 Expression nintegrate(const Expression&, const IteratedRange&);   // caminho numerico SEPARADO
 
-// series.hpp — truncamento com residual tipado (FnKind::BigO), nunca texto
-struct SeriesData { Expression expression; Expression variable;
-                    long long expansion_point = 0; long long order = 0; };
+// series.hpp — contrato da pagina de referencia: ponto arbitrário e residual visível
+struct SeriesData {
+  Expression expression;                 // termos conhecidos + residual O(...)^order
+  Expression variable;
+  Expression expansion_point;            // Expression() == 0; aceita positive_infinity()
+  long long order = 0;                   // primeiro expoente OMITIDO (limite exclusivo)
+  bool at_infinity() const;
+};
 SeriesData series(const Expression&, const Expression& variable, long long order,
-                  long long expansion_point = 0);
+                  const Expression& expansion_point = Expression());
+SeriesData taylor(const Expression&, const Expression& variable, long long order);   // em 0
+Expression normal_series(const SeriesData&);      // análogo de Normal (descarta o residual)
+Expression compose_series(const Expression& outer, const Expression& inner);   // ComposeSeries
 Expression truncate_to_order(const Expression&, const Expression& variable, long long order);
-Expression big_o(const Expression& term, long long order);   // R: construção do nó Fn(BigO)
+Expression big_o(const Expression& term, long long order);        // R: nó Fn(BigO)
+bool has_residual_term(const Expression&);                          // R: percorre a árvore
 
 Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo real da página
 (obtido por `curl`, não inferido):
@@ -930,7 +939,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (400 verificações)
+## 8. O que os testes garantem (409 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -1092,7 +1101,7 @@ include/symmath/engine/  patterns definitions rules composition traversal limits
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     400 verificações
+tests/api_shape_test.cpp     409 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
@@ -1120,12 +1129,16 @@ para distinguir o verificado do inferido.
 | `Solve` devolve regras prontas para substituição; existe a seção "Generic and Non-Generic Solutions" | `ref/Solve.html` | confirmado → `SolutionSet` + `SolveStatus::Generic` |
 | `Reduce` devolve combinação lógica completa com condições | `ref/Reduce.html` | confirmado → `reduce_equations` + `cond_and/or/not` |
 | opções reais de `Solve`/`Reduce`: `Assumptions`, `Cubics`, `Quartics`, `Modulus`, `Method`, `WorkingPrecision`, `Backsubstitution` | `ref/Solve.html`, `ref/Reduce.html` | parcialmente mapeadas → `ClosedFormPolicy`, `SolveDomain`; `Modulus` (corpo finito) fora de escopo |
+| `Series[f, {x, x0, n}]` aceita ponto **no infinito** (`{n, Infinity, 5}`) e devolve `O[x]^n`; existem `Normal` e `ComposeSeries` | `ref/Series.html` | confirmado → `expansion_point` como `Expression`, `taylor`, `normal_series`, `compose_series`, `has_residual_term`; semântica de `order` corrigida para limite exclusivo |
 | `FindRoot` é numerico por natureza | `ref/FindRoot.html` | confirmado → isolado em `solver/numeric.hpp` |
 | a página de *Equation Solving* é um índice sem contratos | `tutorial/EquationSolving.html` | registrado: taxonomia, não contratos |
 
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
 conferir.
+
+---
+
 
 ---
 
@@ -1212,7 +1225,7 @@ direction_kind_name limit limit_multivariate limit_nested limit_point limit_stat
 `calculus/series.hpp`
 
 ```
-big_o series truncate_to_order
+big_o compose_series has_residual_term normal_series series taylor truncate_to_order
 ```
 
 `core/assumptions.hpp`
@@ -1360,4 +1373,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 239._
+_Total de funções livres listadas: 243._

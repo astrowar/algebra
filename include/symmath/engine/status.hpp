@@ -105,6 +105,10 @@ enum class Operation {
   Integrate,
   DefiniteIntegral,
   Limit,
+  TaylorSeries,
+  NormalSeries,
+  ComposeSeries,
+  HasResidualTerm,
   SeriesExpansion,
   EvaluateNumeric,
   Transform

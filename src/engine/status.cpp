@@ -55,6 +55,8 @@ std::vector<Operation> declared_operations() {
       Operation::Differentiate,   Operation::Integrate,
       Operation::IntegrateWithOptions, Operation::IntegrateOverRegion,
       Operation::DefiniteIntegral, Operation::Limit,
+      Operation::TaylorSeries,    Operation::NormalSeries,
+      Operation::ComposeSeries,   Operation::HasResidualTerm,
       Operation::SeriesExpansion,
       Operation::EvaluateNumeric,
       Operation::Transform};
@@ -150,6 +152,10 @@ const char* operation_name(Operation operation) {
     case Operation::IntegrateOverRegion: return "integrate_over";
     case Operation::DefiniteIntegral: return "integrate_definite";
     case Operation::Limit: return "limit";
+    case Operation::TaylorSeries: return "taylor";
+    case Operation::NormalSeries: return "normal_series";
+    case Operation::ComposeSeries: return "compose_series";
+    case Operation::HasResidualTerm: return "has_residual_term";
     case Operation::SeriesExpansion: return "series";
     case Operation::EvaluateNumeric: return "evaluate_numeric";
     case Operation::Transform: return "transform";
