@@ -62,6 +62,15 @@ void dump(const Expression& expression, std::ostringstream& os) {
       os << ")";
       break;
     }
+    case NodeType::Derivative: {
+      const auto args = expression.args();
+      os << "derivative(";
+      dump(args[0], os);
+      os << ",";
+      dump(args[1], os);   // lista de ordens
+      os << ")";
+      break;
+    }
     case NodeType::List: {
       os << "list(";
       const auto args = expression.args();

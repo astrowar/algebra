@@ -32,7 +32,8 @@ enum class NodeType {
   Lambda,  // termo de funcao anonima: parametros + corpo
   Apply,   // aplicacao de um termo a argumentos
   Hold,    // argumento preservado: nao avaliado antes da aplicacao
-  List     // sequencia ordenada de expressoes (resultados multiplas)
+  List,    // sequencia ordenada de expressoes (resultados multiplas)
+  Derivative  // operador de derivacao: funcao + ordens por variavel (Derivative[n][f])
 };
 
 const char* node_type_name(NodeType type);  // diagnostico
@@ -124,6 +125,12 @@ bool is_list(const Expression& expression);
 // Reconstrui um no trocando apenas o cabecalho estrutural, preservando os operandos.
 // E a base de Apply[f, expr, 0] (troca de head) e de adaptadores de tipo.
 Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
+
+// Operador de derivacao como valor (ideia de Derivative[n][f]): args[0] e a funcao e
+// args[1] eh um no List com as ordens por variavel. Derivative[0][f] devolve f.
+Expression derivative_term(const Expression& function_term,
+                           const std::vector<long long>& orders);
+bool is_derivative(const Expression& expression);
 
 // Apply[f, expr]: usa os ARGUMENTOS de expr como entrada de f (diferente de Map,
 // que atua nos elementos). Constrói um no Apply; a reducao beta e futura.

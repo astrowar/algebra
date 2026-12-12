@@ -812,13 +812,40 @@ void test_calculus_surface() {
   check(differentiate(source, X(), 0) == source, "ordem nao positiva devolve a entrada");
   check(differentiate(source, X(), 2).is_null(), "ordem positiva devolve ausencia (stub)");
 
-  // Integracao: resultados estruturados em vez de expressao solta.
+  // Integracao: resultados estruturados, com condicoes e status explícitos.
   const IntegralResult indefinite = integrate(source, X());
-  check(!indefinite.resolved, "integral indeterminada se declara nao resolvida");
-  check(!indefinite.has_free_constant && indefinite.conditions.empty(),
+  check(!indefinite.resolved(), "integral indeterminada se declara nao resolvida");
+  check(indefinite.status == IntegrationOutcomeStatus::Unresolved,
+        "status neutro enquanto for stub");
+  check(!indefinite.has_free_constant && !indefinite.needs_conditions(),
         "campos neutros enquanto for stub");
   const IntegralResult definite = integrate_definite(source, X(), number(0), number(1));
   check(definite.expression.is_null(), "integral definida sem resultado (stub)");
+
+  // Opcoes da referencia: condicoes, valor principal e analiticidade sao campos tipados.
+  IntegralOptions options;
+  check(options.generate_conditions, "GenerateConditions ligado por padrao");
+  check(!options.principal_value && !options.analytic,
+        "PrincipalValue e Analytic desligados por padrao");
+  options.principal_value = true;
+  options.limits.iterations = 5;
+  check(integrate(source, X(), options).status == IntegrationOutcomeStatus::Unresolved,
+        "opcoes não simulam sucesso");
+
+  // Regioes: limites aninhados tem tipo proprio.
+  const IntegrationBound inner{X(), number(0), number(1)};
+  const IntegrationBound outer{Y(), number(0), number(2)};
+  check(inner.variable == X() && inner.to == number(1), "IntegrationBound guarda intervalo");
+  check(integrate_over(source, {inner, outer}).expression.is_null(),
+        "integracao sobre regiao sem resultado (stub)");
+
+  // Divergencia precisa ter representacao propria, nao ausencia silenciosa.
+  check(std::string(integration_outcome_status_name(IntegrationOutcomeStatus::Divergent)) ==
+            "divergent",
+        "divergencia e estado nomeado");
+  check(std::string(integration_outcome_status_name(IntegrationOutcomeStatus::Conditional)) ==
+            "conditional",
+        "resultado condicionado e estado nomeado");
 
   // Limite: alvo tipado carrega direcao e ponto.
   const LimitTarget two_sided = limit_to(X(), number(0));
@@ -845,6 +872,33 @@ void test_calculus_surface() {
   check(expr_equal(big_o(X(), 4), make_fn(FnKind::BigO, {make_pow(X(), number(4))})),
         "construcao do residual e deterministica");
   check(truncate_to_order(source, X(), 5) == source, "truncate devolve a entrada (stub)");
+
+  // Operador de derivacao como valor (referencia de Derivative).
+  const Expression f = symbol("f");
+  check(derivative_operator(f, {0}) == f, "Derivative[0][f] == f por construcao");
+
+  const Expression first_derivative = derivative_operator(f, {1});
+  check(is_derivative_operator(first_derivative), "operador reconhecido pelo tipo");
+  check(!is_derivative_operator(f), "funcao comum nao e operador");
+  check(format(first_derivative) == "derivative(f,list(1))", "dump do operador e estavel");
+  check(expr_equal(first_derivative, derivative_operator(f, {1})),
+        "igualdade estrutural entre operadores iguais");
+  check(!expr_equal(first_derivative, derivative_operator(f, {2})),
+        "ordens distintas distinguem operadores");
+
+  const Expression mixed = derivative_operator(f, {1, 0});     // Derivative[1, 0][f]
+  check(node_invariants_hold(mixed), "operador respeita a invariante de arity");
+  const std::vector<long long> orders = derivative_orders(mixed);
+  check(orders.size() == 2 && orders[0] == 1 && orders[1] == 0,
+        "ordens por variavel recuperaveis");
+  check(total_order(mixed) == 1, "ordem total soma as parciais");
+  check(derivative_orders(f).empty(), "funcao comum devolve ordens vazias");
+
+  // Forma-operador: glue puro, sem calculo real.
+  ExprFunction form = operator_form(first_derivative);
+  check(form(X()) == apply_function(first_derivative, {X()}),
+        "operator_form aplica o operador ao argumento (derivacao ainda stub)");
+  check(format(form(X())) == format(form(X())), "operator_form e deterministico");
 
   // Registro enumerado das operacoes novas.
   check(operation_is_stub(Operation::Differentiate), "differentiate reportado como stub");

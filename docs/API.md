@@ -723,6 +723,75 @@ Introspecção enumerada do build, sem depender de nomes em texto.
 
 ### 6.7 Cálculo (`calculus/`) — superfície **R**, cálculo **S**
 
+O diretório que a especificação original previa foi preenchido por estes tutoriais/referências.
+Nenhuma rotina calcula nada; o que existe é a forma tipada dos conceitos.
+
+```cpp
+// differentiate.hpp — duas visoes, expressao e operador
+Expression differentiate(const Expression&, const Expression& variable);            // D[f,x]
+Expression differentiate(const Expression&, const Expression&, const Assumptions&);
+Expression differentiate(const Expression&, const Expression&, long long order);    // <=0 ⇒ entrada
+
+Expression derivative_operator(const Expression& function_term,
+                              const std::vector<long long>& orders);   // Derivative[n1,n2][f]
+bool is_derivative_operator(const Expression&);
+std::vector<long long> derivative_orders(const Expression&);
+long long total_order(const Expression& operator_expression);
+ExprFunction operator_form(const Expression& operator_expression);     // análogo de OperatorForm
+
+// integrate.hpp — opcoes da referencia e status explícito
+enum class IntegrationOutcomeStatus { Unresolved, Converged, Conditional,
+                                      PrincipalValueOnly, Divergent };
+struct IntegralOptions {
+  bool generate_conditions = true;   // GenerateConditions
+  bool principal_value = false;      // PrincipalValue
+  bool analytic = false;             // Analytic
+  ResourceLimits limits;             // mesmo orcamento de transform/rewrite
+};
+struct IntegrationBound { Expression variable; Expression from; Expression to; };
+struct IntegralResult {
+  Expression expression; Assumptions conditions; bool has_free_constant = false;
+  IntegrationOutcomeStatus status;
+  bool resolved() const; bool needs_conditions() const;
+};
+IntegralResult integrate(const Expression&, const Expression&, const IntegralOptions& = {});
+IntegralResult integrate_definite(const Expression&, const Expression&, const Expression& from,
+                                  const Expression& to, const IntegralOptions& = {});
+IntegralResult integrate_over(const Expression&, const std::vector<IntegrationBound>& domain,
+                              const IntegralOptions& = {});          // regioes aninhadas
+
+// limit.hpp — alvo tipado: direção e ponto fazem parte do contrato
+enum class LimitDirection { TwoSided, FromAbove, FromBelow, PositiveInfinity, NegativeInfinity };
+struct LimitTarget { Expression variable; Expression point; LimitDirection direction; };
+LimitTarget limit_to(const Expression& variable, const Expression& point);
+Expression limit(const Expression&, const LimitTarget&);
+Expression limit(const Expression&, const LimitTarget&, const Assumptions&);
+
+// series.hpp — truncamento com residual tipado (FnKind::BigO), nunca texto
+struct SeriesData { Expression expression; Expression variable;
+                    long long expansion_point = 0; long long order = 0; };
+SeriesData series(const Expression&, const Expression& variable, long long order,
+                  long long expansion_point = 0);
+Expression truncate_to_order(const Expression&, const Expression& variable, long long order);
+Expression big_o(const Expression& term, long long order);   // R: construção do nó Fn(BigO)
+```
+
+Cinco decisões de modelagem que valem destaque:
+
+1. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
+   `(expr, x, 0, direction)` solto esconderia isso na assinatura.
+2. **Constante livre não é número.** `has_free_constant` no `IntegralResult` evita tratar `+C`
+   como um `Literal`.
+3. **Residual `O(x)ⁿ` na AST.** `FnKind::BigO` mantém o truncamento verificável por igualdade
+   estrutural, em vez de convenção textual.
+4. **Divergência tem estado próprio.** `IntegrationOutcomeStatus::Divergent` substitui a ausência
+   silenciosa: integral que diverge não deve chegar como `Expression()`.
+5. **Operador ≠ derivada.** `Derivative[n][f]` é nó `NodeType::Derivative` (função + lista de
+   ordens), guardável e comparável; `Derivative[0][f] == f` vale por construção, não por cálculo.
+
+Estas operações dependem dos passos 1–4 do §10 (forma canônica, `expand`, `factor`, racionais)
+e do motor de padrões; ficam depois do Algebra Engine.
+
 O diretório que a especificação original previa foi preenchido por este tutorial. Nenhuma
 rotina calcula nada; o que existe é a forma tipada dos conceitos.
 
@@ -851,7 +920,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 | `contratos-feedback` | `RuleResult`, `Head`, `equivalent`, `apply_term`, `GuardedExpression`, invariantes |
 | `contratos-pendentes-feedback` | `FailureKind`, despacho da `RewriteTable`, `IdentifierGenerator` |
 | `correcoes-da-revisao` | overflow detectado em `Literal`, accessors `try_*` defensivos |
-| `calculus-superficie` | assinaturas de derivação/integração/limite/serie e residual `O` tipado |
+| `calculus-superficie` | assinaturas de derivação/integração/limite/serie, operadores `Derivative`, residual `O` tipado |
 
 Validação é estrutural e contratual. A bateria matemática (~100 casos de equivalência,
 domínio e preservação de restrições) entra junto do Algebra Engine.

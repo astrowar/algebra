@@ -19,6 +19,7 @@ const char* node_type_name(NodeType type) {
     case NodeType::Apply: return "apply";
     case NodeType::Hold: return "hold";
     case NodeType::List: return "list";
+    case NodeType::Derivative: return "derivative";
   }
   return "?";
 }
@@ -246,6 +247,26 @@ Expression rebuild(NodeType head, const std::vector<Expression>& arguments) {
   auto node = new_node(head);
   for (const auto& argument : arguments) node->args.push_back(argument.node());
   return Expression(adopt(std::move(node)));
+}
+
+Expression derivative_term(const Expression& function_term,
+                           const std::vector<long long>& orders) {
+  // Derivative[0][f] == f: identidade por construcao, sem precisar de algebra.
+  bool all_zero = true;
+  for (const long long order : orders)
+    if (order != 0) all_zero = false;
+  if (all_zero) return function_term;
+
+  std::vector<Expression> elements;
+  for (const long long order : orders) elements.push_back(number(order));
+  auto node = new_node(NodeType::Derivative);
+  node->args.push_back(function_term.node());
+  node->args.push_back(list(elements).node());
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_derivative(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Derivative;
 }
 
 Expression apply_to_args(const Expression& function_term, const Expression& target) {

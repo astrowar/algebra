@@ -28,6 +28,9 @@ bool node_invariants_hold(const Expression& expression) {
       return args.size() >= 2;   // termo aplicado + ao menos um argumento
     case NodeType::Hold:
       return args.size() >= 2;   // modo tipado + ao menos um argumento
+    case NodeType::Derivative:
+      // args[0] = funcao, args[1] = lista de ordens.
+      return args.size() == 2 && is_list(args[1]);
     case NodeType::Add:
     case NodeType::Mul:
     case NodeType::List:

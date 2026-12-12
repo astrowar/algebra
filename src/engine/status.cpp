@@ -41,7 +41,11 @@ std::vector<Operation> declared_operations() {
       Operation::CollectSubexpressions, Operation::RebuildNode,
       Operation::MapAtLevels,     Operation::MapThread,
       Operation::ApplyToArgs,     Operation::ApplyAtLevels,
+      Operation::DerivativeOperator, Operation::IsDerivative,
+      Operation::DerivativeOrders, Operation::TotalOrder,
+      Operation::OperatorForm,
       Operation::Differentiate,   Operation::Integrate,
+      Operation::IntegrateWithOptions, Operation::IntegrateOverRegion,
       Operation::DefiniteIntegral, Operation::Limit,
       Operation::SeriesExpansion,
       Operation::EvaluateNumeric,
@@ -113,7 +117,14 @@ const char* operation_name(Operation operation) {
     case Operation::FoldLeft: return "fold_left";
     case Operation::CollectSubexpressions: return "collect_subexpressions";
     case Operation::Differentiate: return "differentiate";
+    case Operation::DerivativeOperator: return "derivative_operator";
+    case Operation::IsDerivative: return "is_derivative_operator";
+    case Operation::DerivativeOrders: return "derivative_orders";
+    case Operation::TotalOrder: return "total_order";
+    case Operation::OperatorForm: return "operator_form";
     case Operation::Integrate: return "integrate";
+    case Operation::IntegrateWithOptions: return "integrate(options)";
+    case Operation::IntegrateOverRegion: return "integrate_over";
     case Operation::DefiniteIntegral: return "integrate_definite";
     case Operation::Limit: return "limit";
     case Operation::SeriesExpansion: return "series";
