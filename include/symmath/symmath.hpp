@@ -42,4 +42,6 @@
 #include "symmath/engine/traversal.hpp"
 #include "symmath/engine/patterns.hpp"
 #include "symmath/engine/rules.hpp"
+#include "symmath/solver/numeric.hpp"
+#include "symmath/solver/solve.hpp"
 #include "symmath/engine/status.hpp"

@@ -45,6 +45,9 @@ std::vector<Operation> declared_operations() {
       Operation::InactiveTerm,      Operation::PiecewiseTerm,
       Operation::DifferentiateMixed, Operation::LimitNested,
       Operation::LimitMultivariate, Operation::IntegrateIterated,
+      Operation::Solve,           Operation::SolveValues,
+      Operation::ReduceEquations, Operation::FindInstance,
+      Operation::NRoots,          Operation::RootOf,
       Operation::NIntegrate,
       Operation::DerivativeOperator, Operation::IsDerivative,
       Operation::DerivativeOrders, Operation::TotalOrder,
@@ -129,6 +132,12 @@ const char* operation_name(Operation operation) {
     case Operation::LimitNested: return "limit_nested";
     case Operation::LimitMultivariate: return "limit_multivariate";
     case Operation::IntegrateIterated: return "integrate_iterated";
+    case Operation::Solve: return "solve";
+    case Operation::SolveValues: return "solve_values";
+    case Operation::ReduceEquations: return "reduce_equations";
+    case Operation::FindInstance: return "find_instance";
+    case Operation::NRoots: return "nroots";
+    case Operation::RootOf: return "root_of";
     case Operation::NIntegrate: return "nintegrate";
     case Operation::Differentiate: return "differentiate";
     case Operation::DerivativeOperator: return "derivative_operator";

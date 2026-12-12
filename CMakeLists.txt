@@ -27,6 +27,8 @@ add_library(symmath
   src/core/identifier_generator.cpp
   src/core/complexity.cpp
   src/core/index.cpp
+  src/solver/solve.cpp
+  src/solver/numeric.cpp
   src/calculus/differentiate.cpp
   src/calculus/integrate.cpp
   src/calculus/limit.cpp

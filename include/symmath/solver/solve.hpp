@@ -1,0 +1,92 @@
+// Resolucao de equacoes — ESQUELETO (taxonomia da pagina de indice de Equation Solving).
+//
+// A pagina consultada e um INDICE: lista ~25 funcoes sem contratos nem opcoes. O que dela
+// se extrai é a taxonomia em tres eixos (exato / numerico / assintotico) e, dentro do eixo
+// exato, o FORMATO do retorno: regras de substituicao (Solve), vetores de valores
+// (SolveValues), combinacoes logicas completas (Reduce) ou uma testemunha (FindInstance).
+//
+// Por isso ha UM nucleo (`solve`, devolvendo SolutionSet rico) e projeções finas, em vez de
+// quatro algoritmos. As paginas individuais confirmam os dois pontos centrais usados aqui:
+//   * Solve devolve regras prontas para substituição ("replacement rules ... directly used
+//     for substitution") e tem a seção "Generic and Non-Generic Solutions" — soluções genericas
+//     podem omitir valores especiais de parametro;
+//   * Reduce devolve combinação lógica completa, com condições.
+//
+// Escopo deste estagio: apenas o eixo EXATO. O numerico (NSolve, FindRoot, NDSolve) vive em
+// solver/numeric.hpp e nunca contamina o núcleo; as assintóticas ficam fora.
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "symmath/algebra/structural.hpp"   // Replacement {from, to}
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/engine/limits.hpp"
+
+namespace symmath {
+
+// Solve (generico) vs Reduce (completo).
+enum class SolveMode { Generic, Complete };
+
+enum class SolveDomain { Complex, Real, Integer };
+
+const char* solve_domain_name(SolveDomain domain);   // diagnostico
+
+// O que a Wolfram sinaliza por mensagem vira dado tipado:
+//   BranchLimited  — valido apenas no ramo principal de uma funcao inversa;
+//   Generic        — vale no espaço genérico de parâmetros restrito pelas hipóteses.
+enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
+
+const char* solve_status_name(SolveStatus status);   // diagnostico
+
+// Cubics/Quartics do Wolfram: expressing raizes por radicais ou Keeping RootOf.
+enum class ClosedFormPolicy { Radicals, RootObjects };
+
+const char* closed_form_policy_name(ClosedFormPolicy policy);   // diagnostico
+
+struct SolveOptions {
+  SolveMode mode = SolveMode::Complete;             // Complete ⇒ comportamento de Reduce
+  SolveDomain domain = SolveDomain::Complex;
+  ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects;
+  bool assume_generic_parameters = true;            // false ⇒ busca valores especiais tambem
+  ResourceLimits limits;
+};
+
+struct SolutionSet {
+  // Uma solucao = lista de ligações aplicáveis direto em substitute().
+  std::vector<std::vector<Replacement>> solutions;
+  SolveStatus status = SolveStatus::Unknown;
+  Assumptions conditions;                 // restringem o espaco de parametros
+  FailureKind failure = FailureKind::None;
+
+  bool empty() const { return solutions.empty(); }
+  std::size_t size() const { return solutions.size(); }
+  bool is_generic() const { return status == SolveStatus::Generic; }
+};
+
+// Núcleo: resolve um sistema de equações (cond_equal/cond_* em nivel Expression).
+SolutionSet solve(const std::vector<Expression>& equations,
+                  const std::vector<Expression>& unknowns,
+                  const Assumptions& assumptions = {}, const SolveOptions& options = {});
+
+// Projeção: apenas os valores encontrados para cada incógnita.
+std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
+                                                 const std::vector<Expression>& unknowns,
+                                                 const Assumptions& assumptions = {},
+                                                 const SolveOptions& options = {});
+
+// Projeção: condição lógica completa (análogo de Reduce), já que equações são Expressions.
+SolutionSet reduce_equations(const std::vector<Expression>& equations,
+                             const std::vector<Expression>& unknowns,
+                             const Assumptions& assumptions = {},
+                             const SolveOptions& options = {});
+
+// Projeção: uma única testemunha, quando existir.
+std::optional<std::vector<Replacement>> find_instance(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions = {}, const SolveOptions& options = {});
+
+}  // namespace symmath

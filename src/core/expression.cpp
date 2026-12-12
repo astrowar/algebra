@@ -20,6 +20,7 @@ const char* node_type_name(NodeType type) {
     case NodeType::Hold: return "hold";
     case NodeType::List: return "list";
     case NodeType::Derivative: return "derivative";
+    case NodeType::RootOf: return "rootof";
     case NodeType::Extended: return "extended";
     case NodeType::Piecewise: return "piecewise";
     case NodeType::Inactive: return "inactive";
@@ -66,6 +67,13 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Erf: return "erf";
     case FnKind::Floor: return "floor";
     case FnKind::Sign: return "sign";
+    case FnKind::EvEqual: return "==";
+    case FnKind::EvNotEqual: return "!=";
+    case FnKind::EvLess: return "<";
+    case FnKind::EvGreater: return ">";
+    case FnKind::EvAnd: return "and";
+    case FnKind::EvOr: return "or";
+    case FnKind::EvNot: return "not";
     case FnKind::BigO: return "O";
   }
   return "?";
@@ -88,6 +96,10 @@ FnKind fn_kind_of(std::string_view name) {
   if (name == "erf") return FnKind::Erf;
   if (name == "floor") return FnKind::Floor;
   if (name == "sign") return FnKind::Sign;
+  if (name == "==") return FnKind::EvEqual;
+  if (name == "!=") return FnKind::EvNotEqual;
+  if (name == "<") return FnKind::EvLess;
+  if (name == ">") return FnKind::EvGreater;
   if (name == "O") return FnKind::BigO;
   return FnKind::None;
 }
@@ -446,6 +458,66 @@ std::size_t count_nodes(const Expression& e) {
   std::size_t total = 1;
   for (const auto& arg : e.args()) total += count_nodes(arg);
   return total;
+}
+
+
+Expression make_relation(FnKind kind, std::vector<Expression> operands) {
+  return make_fn(kind, std::move(operands));
+}
+
+Expression cond_equal(const Expression& left, const Expression& right) {
+  return make_relation(FnKind::EvEqual, {left, right});
+}
+
+Expression cond_not_equal(const Expression& left, const Expression& right) {
+  return make_relation(FnKind::EvNotEqual, {left, right});
+}
+
+Expression cond_less(const Expression& left, const Expression& right) {
+  return make_relation(FnKind::EvLess, {left, right});
+}
+
+Expression cond_greater(const Expression& left, const Expression& right) {
+  return make_relation(FnKind::EvGreater, {left, right});
+}
+
+Expression cond_and(std::initializer_list<Expression> operands) {
+  return make_relation(FnKind::EvAnd, std::vector<Expression>(operands));
+}
+
+Expression cond_or(std::initializer_list<Expression> operands) {
+  return make_relation(FnKind::EvOr, std::vector<Expression>(operands));
+}
+
+Expression cond_not(const Expression& operand) {
+  return make_relation(FnKind::EvNot, {operand});
+}
+
+bool is_conditional(const Expression& expression) {
+  if (expression.is_null() || expression.type() != NodeType::Fn) return false;
+  switch (expression.fn_kind()) {
+    case FnKind::EvEqual:
+    case FnKind::EvNotEqual:
+    case FnKind::EvLess:
+    case FnKind::EvGreater:
+    case FnKind::EvAnd:
+    case FnKind::EvOr:
+    case FnKind::EvNot:
+      return true;
+    default:
+      return false;
+  }
+}
+
+Expression root_of(const Expression& polynomial, long long index) {
+  auto node = new_node(NodeType::RootOf);
+  node->args.push_back(polynomial.node());
+  node->args.push_back(number(index).node());
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_root_object(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::RootOf;
 }
 
 }  // namespace symmath

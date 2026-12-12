@@ -811,8 +811,65 @@ Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo re
 Estas operações dependem dos passos 1–4 do §10 (forma canônica, `expand`, `factor`, racionais)
 e do motor de padrões; ficam depois do Algebra Engine.
 
-
 ---
+### 6.8 Solver (`solver/`) — superfície **R**, resolver **S**
+
+A página de *Equation Solving* é um **índice**: lista ~25 funções sem contratos nem opções.
+Dela se extrai a taxonomia (exato / numérico / assintótico) e o formato de retorno; as páginas
+individuais confirmam os dois pontos que sustentam o design:
+
+- `Solve` devolve "replacement rules … directly used for substitution" e tem a seção **"Generic
+  and Non-Generic Solutions"** — soluções genéricas podem omitir valores especiais de parâmetro;
+- `Reduce` devolve **combinação lógica completa**, com condições.
+
+Por isso há **um núcleo** (`solve`, devolvendo `SolutionSet`) e projeções finas, em vez de quatro
+algoritmos. As opções reais de `Solve`/`Reduce` (`Cubics`, `Quartics`, `Modulus`, `Method`,
+`Assumptions`) mapeiam para `ClosedFormPolicy`, `SolveDomain` e `Assumptions`.
+
+```cpp
+enum class SolveMode { Generic, Complete };          // Solve vs Reduce
+enum class SolveDomain { Complex, Real, Integer };
+enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
+enum class ClosedFormPolicy { Radicals, RootObjects };   // Cubics/Quartics do Wolfram
+
+struct SolveOptions {
+  SolveMode mode = SolveMode::Complete;
+  SolveDomain domain = SolveDomain::Complex;
+  ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects;
+  bool assume_generic_parameters = true;    // false ⇒ busca valores especiais também
+  ResourceLimits limits;
+};
+
+struct SolutionSet {                          // Reuse Replacement{from, to} de substitute()
+  std::vector<std::vector<Replacement>> solutions;
+  SolveStatus status; Assumptions conditions; FailureKind failure;
+  bool empty() const; std::size_t size() const; bool is_generic() const;
+};
+
+SolutionSet solve(const std::vector<Expression>& equations,
+                  const std::vector<Expression>& unknowns, const Assumptions& = {},
+                  const SolveOptions& = {});
+std::vector<std::vector<Expression>> solve_values(...);            // projeção
+SolutionSet reduce_equations(...);                                 // combinação lógica completa
+std::optional<std::vector<Replacement>> find_instance(...);        // uma testemunha
+
+// solver/numeric.hpp — FORA do núcleo exato, deliberadamente
+std::vector<Expression> nroots(...);        // análogo de NSolve
+Expression nroot_near(...);                 // análogo de FindRoot
+```
+
+Três decisões que valem destaque:
+
+1. **`status` substitui mensagens.** O que no Wolfram aparece como aviso ("solução genérica",
+   "válida só no ramo principal") vira dado tipado, coerente com a política de falhas.
+2. **Equações são `Expression`.** `cond_equal`/`cond_and`/… existem desde esta revisão (D15),
+   porque `Reduce` devolve combinações booleanas — `Assumption` não serve para isso.
+3. **Raízes acima do grau 4 precisam de nó próprio.** `root_of(p, k)` (`NodeType::RootOf`) fecha o
+   que radicais não fecham; é independente do bloqueio de D7.
+
+O caminho numérico fica isolado em `solver/numeric.hpp`: `limit` e `integrate` recusam
+aproximações por contrato, então contaminar `solve()` com `NSolve` quebraria essa simetria.
+
 
 ## 7. Exemplo completo
 
@@ -921,7 +978,7 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D12 | Normalização na construção | decidir se identidades triviais (`mul(1, x)`, achatar `Add`/`Mul` aninhados) são aplicadas na construção ou sob demanda via `canonicalize()`; afeta casamento de padrões e todos os testes de forma | pendente |
 | D13 | Estado do laço em `TransformContext` | `iteration`/`nodes` fazem a regra depender de *quando* é chamada; considerar mover limites para o driver e manter só hipóteses no contexto | registrado |
 | D14 | `StopReason::NoRules` vs `FailureKind::NotSupported` | política: `NoRules` = motor existe mas nenhuma regra instalada; `NotSupported` = operação sem implementação. Hoje os stubs usam `NotSupported` | feito (política escrita) |
-| D15 | relacionais/lógicos em nível `Expression` | hoje `greater/less/equal` produzem `Assumption`, não `Expression`; `piecewise` precisa de condições tipadas. Opções: nó `Relation` próprio vs reusar identidade atômica via `custom_function`. Afeta Piecewise, GenerateConditions e simplificação condicional | pendente — bloqueia Piecewise real |
+| D15 | relacionais/lógicos em nível `Expression` | **resolvido parcialmente**: `cond_equal/cond_not_equal/cond_less/cond_greater/cond_and/cond_or/cond_not` existem como `FnKind` (prefixo Ev_ evita colisão com as fábricas de Assumption); falta semântica de verdade/domínio e impressão matemática | feito (construção) |
 | D16 | Caminho de cálculo para limites | recomendação da revisão: série/assintótica sobre exp-log (Gruntz/MRV), não L'Hôpital isolado — exige `series` como operação declarada | registrado (`series` já declarado) |
 
 **D7 em detalhe** — direção aprovada, implementação fora do escopo deste estágio:
@@ -976,6 +1033,21 @@ Ordem:
    Propriedades de teste junto de cada sub-passo: `diff(integrate(f, x), x) ≡ f` e o teorema
    fundamental com limite superior variável.
 
+8. **Solver**, em quatro sub-passos (taxonomia da página de índice):
+   - **8a linear exato** — sistema de equações racionais por eliminação gaussiana; exige nós de
+     equação (prontos: `cond_equal`) e aritmética exata (**D7**);
+   - **8b polinomial univariada** — `factor`, raízes racionais, fórmulas fechadas até grau 4 e
+     `root_of` acima disso;
+   - **8c sistemas polinomiais** — resultantes ou Gröbner, com `polynomial_gcd` pronto;
+   - **8d transcendentais** — funções inversas com condições de ramo, devolvendo `BranchLimited`
+     quando aplicável.
+
+   `DSolve`/`RSolve` só depois de `diff`, `integrate` e `series` reais. O eixo numérico (`NSolve`,
+   `FindRoot`, `NDSolve`) e as assintóticas ficam fora deste estágio.
+
+   Oráculo de teste para 8a–8d: substituir cada solução de volta na equação e verificar resíduo
+   zero por equivalência; nas polinomiais, contar raízes reais por Sturm para checar completude.
+
 Testes de propriedade entram junto do primeiro algoritmo real (passo 2), não depois:
 `expand(factor(p)) ≡ p`, `degree(add(p,q)) ≤ max(...)`, equivalência numérica amostrada entre
 `e` e `simplify(e)` sob hipóteses. É o padrão-ouro para CAS e mais informativo que contagem
@@ -1014,9 +1086,10 @@ include/symmath/core/    expression identifier literal symbol attributes constan
 include/symmath/algebra/ expand factor simplify rational polynomial
                          trigonometric complex structural
 include/symmath/engine/  patterns definitions rules composition traversal limits status
+include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
-src/{core,algebra,engine}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     353 verificações
+src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
+tests/api_shape_test.cpp     375 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
@@ -1041,6 +1114,11 @@ para distinguir o verificado do inferido.
 | `Limit` usa `Direction -> "FromAbove"` / `"FromBelow"` | `ref/Limit.html` | confirmado → `LimitDirection` |
 | `Integrate`: `GenerateConditions` tri-estado (`Automatic`), `PrincipalValue`, `GeneratedParameters -> C\|None\|f`, regiões aninhadas, aviso de perda da condição de divergência | `ref/Integrate.html` | confirmado → correção do commit `b64e507` |
 | A opção `Analytic` **não** existe em `Integrate` | `ref/Integrate.html` | inferência anterior descartada |
+| `Solve` devolve regras prontas para substituição; existe a seção "Generic and Non-Generic Solutions" | `ref/Solve.html` | confirmado → `SolutionSet` + `SolveStatus::Generic` |
+| `Reduce` devolve combinação lógica completa com condições | `ref/Reduce.html` | confirmado → `reduce_equations` + `cond_and/or/not` |
+| opções reais de `Solve`/`Reduce`: `Assumptions`, `Cubics`, `Quartics`, `Modulus`, `Method`, `WorkingPrecision`, `Backsubstitution` | `ref/Solve.html`, `ref/Reduce.html` | parcialmente mapeadas → `ClosedFormPolicy`, `SolveDomain`; `Modulus` (corpo finito) fora de escopo |
+| `FindRoot` é numerico por natureza | `ref/FindRoot.html` | confirmado → isolado em `solver/numeric.hpp` |
+| a página de *Equation Solving* é um índice sem contratos | `tutorial/EquationSolving.html` | registrado: taxonomia, não contratos |
 
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém

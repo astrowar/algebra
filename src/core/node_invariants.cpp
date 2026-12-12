@@ -35,6 +35,9 @@ bool node_invariants_hold(const Expression& expression) {
       return args.size() == 2 && is_list(args[1]);
     case NodeType::Extended:
       return args.empty();                       // valor estendido nao tem operandos
+    case NodeType::RootOf:
+      // args[0] = polinomio, args[1] = indice.
+      return args.size() == 2;
     case NodeType::Inactive:
       return args.size() == 1;                   // embrulha exatamente uma expressao
     case NodeType::Piecewise:

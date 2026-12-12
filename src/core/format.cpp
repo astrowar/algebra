@@ -73,6 +73,15 @@ void dump(const Expression& expression, std::ostringstream& os) {
       os << ")";
       break;
     }
+    case NodeType::RootOf: {
+      const auto args = expression.args();
+      os << "rootof(";
+      dump(args[0], os);
+      os << ",";
+      dump(args[1], os);
+      os << ")";
+      break;
+    }
     case NodeType::Extended: {
       os << extended_kind_name(expression.node()->extended);
       break;

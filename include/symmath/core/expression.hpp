@@ -36,7 +36,8 @@ enum class NodeType {
   Derivative,  // operador de derivacao: funcao + ordens por variavel (Derivative[n][f])
   Extended,     // valores estendidos: +-infinito, infinito complexo, indeterminado
   Piecewise,    // casos condicionais: pares (condicao, valor) + valor padrao
-  Inactive      // forma inerte: calculada nunca, sem segurar argumentos (Inactive[f])
+  Inactive,     // forma inerte: calculada nunca, sem segurar argumentos (Inactive[f])
+  RootOf        // raiz algebraica de polinomio por indice (Solve acima do grau 4)
 };
 
 // Valores que um racional nao representa. Vivem FORA de Literal: ∞ e Indeterminate nao
@@ -58,6 +59,10 @@ enum class FnKind {
   Sinh, Cosh, Tanh,
   Exp, Log, Gamma, Abs,
   Erf, Floor, Sign,
+  // Relacionais e logicos em nivel Expression (D15): precisam existir porque equacoes
+  // sao Expressions, nao Assumptions. Nomes com prefixo Evitam colisao com as fabricas de
+  // Assumption (equal/greater/less em core/assumptions.hpp).
+  EvEqual, EvNotEqual, EvLess, EvGreater, EvAnd, EvOr, EvNot,
   BigO
 };
 
@@ -167,6 +172,24 @@ bool is_inactive(const Expression& expression);
 
 // --- Casos condicionais ------------------------------------------------------
 // Pares (condicao, valor) em ordem, mais um valor padrao opcional no final.
+// --- Relacionais e logicos em nivel Expression -----------------------------
+// Equacoes sao Expressions (Solve/Reduce as devolvem), enquanto `greater`, `less` e
+// `equal` de core/assumptions.hpp produzem Assumption. O prefixo Ev_ evita colisao.
+Expression cond_equal(const Expression& left, const Expression& right);
+Expression cond_not_equal(const Expression& left, const Expression& right);
+Expression cond_less(const Expression& left, const Expression& right);
+Expression cond_greater(const Expression& left, const Expression& right);
+Expression cond_and(std::initializer_list<Expression> operands);
+Expression cond_or(std::initializer_list<Expression> operands);
+Expression cond_not(const Expression& operand);
+bool is_conditional(const Expression& expression);   // relacional ou logico
+
+// --- Raizes algébricas de grau >= 5 ------------------------------------------
+// RootOf(p, k): a k-esima raiz do polinomio p, sem forma radical. Necessario porque Solve
+// so fecha ate grau 4 com radicais; independente do bloqueio de D7.
+Expression root_of(const Expression& polynomial, long long index);
+bool is_root_object(const Expression& expression);
+
 Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise = Expression());
 bool is_piecewise(const Expression& expression);

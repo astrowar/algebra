@@ -994,6 +994,60 @@ void test_core_gaps() {
 }
 
 
+// ---------------------------------------------------------------------------
+// Solver: taxonomia da pagina de indice (eixo exato), com projeções
+// ---------------------------------------------------------------------------
+
+void test_solver_surface() {
+  group("solver-superficie");
+
+  // Equacoes sao Expressions, nao Assumptions (D15 fechado nesse nível).
+  const Expression equation = cond_equal(pow(X(), 2) - number(1), number(0));
+  check(is_conditional(equation), "igualdade e reconhecida como condicional");
+  check(!is_conditional(X()), "expressao comum nao eh condicional");
+  check(format(equation) == "==(add(pow(x,2),mul(-1,1)),0)", "dump do relacional e estavel");
+
+  const Expression system = cond_and({equation, cond_greater(X(), number(0))});
+  check(system.fn_kind() == FnKind::EvAnd, "conjuncao logica em nivel Expression");
+  check(system.args().size() == 2, "and guarda os operandos");
+  check(is_conditional(cond_or({equation, equation})), "disjuncao tambem");
+  check(is_conditional(cond_not(equation)), "negacao tambem");
+
+  // Raizes algébricas acima do grau 4 tem tipo proprio.
+  const Expression root = root_of(pow(X(), 5) - X() - number(1), 3);
+  check(is_root_object(root), "root_of produz no proprio");
+  check(node_invariants_hold(root), "root_of tem dois operandos");
+  check(format(root).find("rootof(") == 0, "dump prefixado do RootOf");
+  check(!node_invariants_hold(rebuild(NodeType::RootOf, {X()})),
+        "RootOf com um operando viola a invariante");
+
+  // Núcleo único + projeções: status tipado no lugar de mensagens.
+  const std::vector<Expression> equations{equation};
+  const std::vector<Expression> unknowns{X()};
+  const SolutionSet generic = solve(equations, unknowns, assumptions({positive(X())}),
+                                   SolveOptions{SolveMode::Generic, SolveDomain::Real,
+                                               ClosedFormPolicy::Radicals, false, {}});
+  check(generic.empty(), "nenhuma solucao enquanto for stub");
+  check(generic.status == SolveStatus::Unknown && !generic.is_generic(),
+        "status neutro, nao 'generico' por padrao");
+  check(generic.failure == FailureKind::None, "stub nao finge falha");
+
+  check(std::string(solve_status_name(SolveStatus::BranchLimited)) == "branch-limited",
+        "ramo principal de funcao inversa e estado nomeado");
+  check(std::string(solve_domain_name(SolveDomain::Integer)) == "integer", "dominio tipado");
+  check(std::string(closed_form_policy_name(ClosedFormPolicy::RootObjects)) == "root-objects",
+        "politica de forma fechada mapeia Cubics/Quartics");
+
+  // Projeções devolvem vazios, nunca listas inventadas.
+  check(solve_values(equations, unknowns).empty(), "solve_values vazio (stub)");
+  check(reduce_equations(equations, unknowns).empty(), "reduce vazio (stub)");
+  check(!find_instance(equations, unknowns).has_value(), "find_instance sem testemunha (stub)");
+
+  // Caminho numerico fica isolado do núcleo exato.
+  check(nroots(equations, unknowns).empty(), "nroots fora do núcleo (stub)");
+  check(nroot_near(equation, X(), number(1)).is_null(), "nroot_near devolve ausencia");
+}
+
 }  // namespace
 
 int main() {
@@ -1023,6 +1077,7 @@ int main() {
   test_review_corrections();
   test_calculus_surface();
   test_core_gaps();
+  test_solver_surface();
 
   std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
   std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"
