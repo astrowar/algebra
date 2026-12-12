@@ -69,8 +69,17 @@ Literal::Literal(long long numerator, long long denominator) {
 
 int Literal::compare_scaled(const Literal& left, const Literal& right) {
 #if defined(__SIZEOF_INT128__)
+  // __int128 é extensão não-ISO: silencia -Wpedantic localmente em vez de rebaixar o
+  // aviso global (que esconderia diagnosticos reais).
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#endif
   const __int128 a = static_cast<__int128>(left.numerator_) * right.denominator_;
   const __int128 b = static_cast<__int128>(right.numerator_) * left.denominator_;
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
   return a < b ? -1 : (a == b ? 0 : 1);
 #else
   // Sem 128 bits disponiveis a comparacao cruzada pode transbordar; o contrato passa a

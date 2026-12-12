@@ -46,10 +46,6 @@ void check_dump(const Expression& actual, const std::string& expected,
   }
 }
 
-Expression f_placeholder();
-
-Expression f_placeholder() { return symbol("f"); }
-
 Expression X() { return symbol("x"); }
 Expression Y() { return symbol("y"); }
 Expression N(long long v) { return number(v); }
@@ -636,7 +632,7 @@ void test_simplify_options() {
   options.limits.time_budget = std::chrono::milliseconds(50);
   options.limits.iterations = 8;
   check(options.transformations.empty(), "lista propria vazia usa preset do escopo");
-  check(options.limits.time_budget.count() == 50 || true,
+  check(options.limits.time_budget.count() == 50,
         "TimeConstraint vive em ResourceLimits (compartilhado com transform/rewrite)");
   check(options.limits.max_nodes > 0 && options.limits.iterations == 8,
         "limites ficam na propria struct de opcoes");
@@ -1132,7 +1128,7 @@ void test_symbol_coverage() {
         "cond_less e cond_not_equal distinguiveis");
 
   // Operador de derivacao pela construcao direta do no.
-  const Expression direct = derivative_term(f_placeholder(), {2});
+  const Expression direct = derivative_term(symbol("f"), {2});
   check(is_derivative(direct) && is_derivative_operator(direct),
         "derivative_term e a construcao base de derivative_of");
 
