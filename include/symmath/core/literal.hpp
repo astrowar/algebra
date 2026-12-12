@@ -50,6 +50,12 @@ class Literal {
     return a.numerator_ == b.numerator_ && a.denominator_ == b.denominator_;
   }
   friend bool operator!=(const Literal& a, const Literal& b) { return !(a == b); }
+  // Conjunto completo, simétrico ao de Integer: ter só `<` obrigava o chamador a escrever
+  // !(b < a), que é onde nascem os erros de sinal trocado.
+  friend bool operator<=(const Literal& a, const Literal& b) { return !(b < a); }
+  friend bool operator>(const Literal& a, const Literal& b) { return b < a; }
+  friend bool operator>=(const Literal& a, const Literal& b) { return !(a < b); }
+
   friend bool operator<(const Literal& a, const Literal& b) {
     // Comparação cruzada exata: a/b < c/d ⇔ a*d < c*b com b,d > 0. Sem truncamento e sem
     // estimativa — os operandos são inteiros arbitrários.

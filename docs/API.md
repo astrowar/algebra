@@ -511,7 +511,7 @@ parte da semântica algébrica, mas são API pública e por isso estão listadas
 | predicação | `is_failure`, `is_derivative`, `index_equal`, `level_spec_equal`, `pattern_equal`/`pattern_equality`, `expr_equal`, `count_nodes` | comparações puras |
 | introspecção de nomes | `catalog_fn_names`, `fn_kind_of` | base para recusar colisões em `custom_function` |
 | constructores de baixo nível | `make_add`, `make_mul`, `make_pow`, `make_fn`, `derivative_term` | usados pelas fábricas públicas; mantêm as invariantes dos nós |
-| aritmética auxiliar | `igcd` | utilitário legível para testes de normalização |
+| aritmética auxiliar | `igcd`; ordenação completa de `Literal` (`< <= > >=`) | simétrica à de `Integer` — só ter `<` é onde nasce erro de sinal trocado |
 | endereços | `position`, `from_end`, `span`, `all` (fábricas de `Index`) | ver §3.6 para os casos extremos |
 | formatação | `join`, `format` (todas as sobrecargas), `format_into` | única fronteira textual; `format_into(expr, buffer, capacity)` imprime SEM alocação e devolve o tamanho exigido — capacidade 0 sonda o tamanho antes de reservar (D25) |
 | numérico isolado | `numeric::bounded_roots`, `numeric::bracketed_root`, `numeric::definite_integral`, `numeric::BoundedValue` | ver §6.9 |
@@ -1190,6 +1190,7 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D23 | Parâmetros simétricos trocáveis | aceito conscientemente: 13 funções têm dois `const Expression&` adjacentes (`make_pow`, `conjunction`, `compose_series`, ...). Tipá-los exige os tipos da forma canônica — é o passo 1 do roadmap (§10), não um detalhe de assinatura | registrado |
 | D24 | Cobertura de memória sem sanitizers | **resolvido via WSL**: MinGW/GCC não traz runtimes de ASan/UBSan e clang só os tem para MSVC — mas `tools/sanitize_wsl.sh` compila e roda tudo no Ubuntu do WSL com `-fsanitize=address,undefined`, incluindo LeakSanitizer. Ativo por opção `SYMMATH_SANITIZED_WSL` (teste `sanitize_wsl`). A detecção foi PROVADA com bug injetado: UBSan reportou "store ... with insufficient space" e o binário saiu 1 — exit code limpo aqui significa cobertura real, não sanitizer desligado | feito |
 | D25 | Orçamento para ambiente restrito (ESP32 etc.) | parcial: existem tetos de nós/iterações/profundidade/tempo e agora `memory_budget_bytes` + `LimitExceeded::MemoryBudget` + `estimate_footprint()` (medição: ~210 B por nó atômico). Faltam alocador injetado, nó compacto com identificadores internados, traversal iterativo, relógio injetado e impressão sem alocação — tudo dependente de D11 | registrado |
+| D25b | Precedente embarcado (CAS de calculadora) | revisado: o código analisado confirma a direção da D25 e lista as armadilhas que viram garantia testada aqui — símbolo em buffer fixo truncava/estourava, ordenação usava `double`, predicado comparava com efeito colateral de propriedade de memória (`persistent`) e normalização era destrutiva. Correspondentes nossos cobertos pelo cenário 18; nenhuma linha de código foi copiada (MIT exige aviso para derivação, não para ideias) | registrado |
 
 
 Pendências da D15, registradas nesta revisão e ainda **não implementadas**:

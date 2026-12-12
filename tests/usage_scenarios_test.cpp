@@ -334,9 +334,9 @@ void scenario_derivative_as_value() {
 // -------------------------------------------------------------------------
 void scenario_purity_under_composition() {
   const Expression source = pow(add({X(), N(1)}), 3);
+  // Falso positivo conhecido: `before` é usado mais abaixo dentro de check(...).
+  // NOLINTNEXTLINE(bugprone-unused-local-non-trivial-variable)
   const std::string before = format(source);
-  // NOLINTNEXTLINE(bugprone-unused-local-non-trivial-variable): usado abaixo na comparação
-  // de pureza; o aviso é falso positivo do check (usa-o dentro de check(...)).
 
   for (int repeat = 0; repeat < 3; ++repeat) {
     expand(simplify(factor(source)));
@@ -418,6 +418,46 @@ void scenario_zero_allocation_printing() {
 }
 
 
+// -------------------------------------------------------------------------
+// Cenário 18 — armadilhas de CAS embarcado, com nossos equivalentes.
+//
+// Revisão do código de um CAS de calculadora (symbolic4, MIT) revelou padrões que este projeto
+// precisa ter como GARANTIA testada, não como intenção: buffer fixo truncando símbolo, ordenação
+// por double, predicado com efeito colateral de propriedade de memória e normalização destrutiva.
+// -------------------------------------------------------------------------
+void scenario_embedded_cas_pitfalls() {
+  // (a) Nome longo sobrevive inteiro: buffers de tamanho fixo cortariam em silêncio.
+  const Expression long_name = symbol("nome_de_simbolo_bem_longo_de_verdade");
+  check(long_name.symbol_identity().debug_text().size() == 36, "símbolo de 36 caracteres preservado");
+  check(format(long_name).find("verdade") != std::string::npos, "dump revela o nome completo");
+
+  // (b) Ordenação exata: comparação entre inteiros nunca passa por ponto flutuante.
+  const Integer minimum{-9223372036854775807LL - 1};
+  const Integer maximum{9223372036854775807LL};
+  check(minimum < maximum, "ordem exata além da precisão de double");
+  const Literal near_one_a{9223372036854775807LL, 9223372036854775807LL - 1};
+  const Literal near_one_b{9223372036854775807LL - 1, 9223372036854775807LL};
+  check(near_one_a > near_one_b,
+        "frações próximas distinguíveis — double colapsaria as duas em 1.0");
+
+  // (c) Igualdade sem efeito colateral: comparar não consome nem invalida operandos.
+  const Expression left = pow(X(), 2), right = mul({X(), X()});
+  const bool first = expr_equal(left, right);
+  const bool second = expr_equal(left, right);
+  check(first == second && !left.is_null() && !right.is_null(),
+        "expr_equal é estável e não libera nada (predicados não têm propriedade de memória)");
+
+  // (d) Normalização não destrói a entrada: operações devolvem valor novo.
+  const Expression original = add({Y(), X()});
+  // Falso positivo: usado no check logo abaixo.
+  // NOLINTNEXTLINE(bugprone-unused-local-non-trivial-variable)
+  const std::string before = format(original);
+  expand(original);
+  simplify(original);
+  check(format(original) == before, "entrada intacta após expand/simplify (sem reordenação destrutiva)");
+}
+
+
 }  // namespace
 
 int main() {
@@ -440,6 +480,7 @@ int main() {
   scenario("pureza-sob-uso", scenario_purity_under_composition);
   scenario("orcamento-embarcado", scenario_embedded_budget);
   scenario("impressao-sem-alocacao", scenario_zero_allocation_printing);
+  scenario("armadilhas-de-cas-embarcado", scenario_embedded_cas_pitfalls);
 
   return report("cenários de uso viáveis");
 }
