@@ -951,23 +951,23 @@ void test_feedback_contract_details() {
 void test_calculus_surface() {
   group("calculus-superficie");
 
-  // Derivacao: assinatura e contrato de identidade.
+  // Derivacao: assinatura e contrato REAL (regras formais da fase 4a).
   const Expression source = sin(pow(X(), 2)) * X();
-  check(differentiate(source, X()) == source, "differentiate devolve a entrada (stub)");
+  const Expression chain_golden =
+      add({sin(pow(X(), 2)), mul({number(2), pow(X(), 2), cos(pow(X(), 2))})});
+  check(equivalent(differentiate(source, X()), chain_golden),
+        "produto+cadeia de verdade: d(x·sen(x²)) = x·cos(x²) + sen(x²)");
   check(differentiate(source, X(), 0) == source, "ordem zero é identidade legítima");
-  check(differentiate(source, X(), 2) == source,
+  check(differentiate(pow(X(), 2), X(), 2) == number(2),
+        "segunda derivada de x² vale 2 — calculo real, nao stub");
 
-        "toda ordem nao negativa devolve a entrada no stub (convencao unica)");
-
-  // Integracao: resultados estruturados, com condicoes e status explícitos.
+  // Integracao: resultados estruturados, com condicoes e status explícitos (fase 4b REAL).
   const IntegrationResult indefinite = integrate(source, X());   // variavel agora é Expression
-  check(!indefinite.resolved(), "integral indeterminada se declara nao resolvida");
-  check(indefinite.status == IntegrationStatus::Unresolved,
-        "status neutro enquanto for stub");
-  check(!indefinite.has_free_constant && !indefinite.needs_conditions(),
-        "campos neutros enquanto for stub");
+  check(!indefinite.resolved(), "x·sen(x²) exige partes: indeterminada se declara nao resolvida");
+  check(indefinite.status == IntegrationStatus::Unevaluated, "ausência vira Unevaluated (fase 4b)");
+  check(!indefinite.has_free_constant && !indefinite.needs_conditions(), "sem constante/condição fabricada");
   const IntegrationResult definite = integrate_definite(source, IteratedRange{X(), number(0), number(1)});
-  check(definite.value.is_null(), "integral definida sem resultado (stub)");
+  check(definite.value.is_null(), "integral definida sem resultado exato dobrável (polo/símbolo)");
 
   // Opcoes da referencia (verificadas na pagina real): tri-estado e constante tipadas.
   IntegrateOptions options;
@@ -979,9 +979,7 @@ void test_calculus_surface() {
   options.principal_value = true;
   options.conditions = ConditionPolicy::Never;
   options.constants = ConstantPolicy::None;
-  const IntegrationResult with_options = integrate(source, X(), options);
-  check(integrate(source, X(), options).status == IntegrationStatus::Unresolved,
-        "opcoes não simulam sucesso");
+  check(integrate(source, X(), options).status == IntegrationStatus::Unevaluated, "opções não simulam sucesso");
   check(std::string(condition_policy_name(ConditionPolicy::Always)) == "always" &&
             std::string(constant_policy_name(ConstantPolicy::IndexedConstants)) == "indexed",
         "politicas tem nomes diagnosticos");
@@ -1019,9 +1017,11 @@ void test_calculus_surface() {
   check(std::string(direction_kind_name(DirectionKind::Complex)) ==
             "complex",
         "limites no infinito sao casos do mesmo tipo");
-  check(limit(source, two_sided).status == LimitStatus::Unknown, "limit devolve status neutro (stub)");
-  check(limit(source, two_sided, assumptions({positive(X())})).status == LimitStatus::Unknown,
-        "hipoteses alimentam a chamada mas ainda nao o calculo");
+  check(limit(source, two_sided).status == LimitStatus::Exists &&
+            limit(source, two_sided).value == number(0),
+        "continuidade direta resolve x·sen(x²) em 0");
+  check(limit(source, two_sided, assumptions({positive(X())})).status == LimitStatus::Exists,
+        "hipoteses alimentam a chamada; o calculo continua exato");
 
   // Series: truncamento com residual tipado, ponto arbitrário (inclusive no infinito).
   const SeriesData expanded = series(source, X(), 3, number(1));
@@ -1051,8 +1051,8 @@ void test_calculus_surface() {
   const SeriesData with_terms{source, X(), number(0), 3};
   check(normal_series(with_terms) == source,
         "normal_series preserva a parte conhecida enquanto nao trunca");
-  check(compose_series(source, sin(X())) == source, "compose_series devolve a externa (stub)");
-  check(truncate_to_order(source, X(), 5) == source, "truncate devolve a entrada (stub)");
+  check(compose_series(source, sin(X())) == source, "compose_series sem residual devolve a externa");
+  check(has_residual_term(truncate_to_order(source, X(), 5)), "truncate acrescenta residual O(x)^5 tipado");
 
   // Operador de derivacao como valor (referencia de Derivative).
   const Expression f = symbol("f");
@@ -1348,18 +1348,18 @@ void test_latest_review_contracts() {
   EXPECT_REJECT(derivative_of(symbol("f"), {-1}),
         "ordem negativa não vira integral silenciosamente");
 
-  // Variável e ordem como Expression: derivação quanto a f(x) e ordem simbólica.
+  // Variável composta: quanto a uma forma que não é símbolo, a base trata como constante.
   const Expression composite = differentiate(pow(X(), 2), sin(X()));
-  check(composite == pow(X(), 2), "variável pode ser expressão composta (stub)");
+  check(composite == number(0), "d/x² quanto a sen(x): sem regra para essa variavel → 0 pela regra do simbolo");
   const DiffVar symbolic_order = diff_var(X(), symbol("n"));
   check(symbolic_order.order == symbol("n") && diff_var(X()).order == number(1),
         "DiffVar aceita ordem simbólica e padrão 1");
 
   // Resultado estruturado sempre carrega motivo.
-  check(limit(pow(X(), 2), limit_point(X(), number(0))).failure == FailureKind::NotSupported,
-        "LimitResult reporta NotSupported");
-  check(integrate(pow(X(), 2), X()).failure == FailureKind::NotSupported,
-        "IntegrationResult reporta NotSupported");
+  check(limit(pow(X(), 2), limit_point(X(), number(0))).value == number(0),
+        "LimitResult calcula continuidade direta (x² em 0 vale 0)");
+  check(integrate(exp(pow(X(), 2)), X()).failure == FailureKind::NotSupported,
+        "IntegrationResult fora da tabela reporta NotSupported");
   check(reduce_equations({cond_equal(X(), number(0))}, {X()}).failure == FailureKind::NotSupported,
         "ReductionResult reporta NotSupported");
 
@@ -1533,9 +1533,9 @@ void test_asymmetric_boundaries() {
         "nest_list em n=0 devolve o unico item exigido pelo contrato");
   check(nest(number(0), 0, inner_step) == number(0), "nest em n=0 devolve a entrada");
 
-  // Série: a ordem PEDIDA é metadado da consulta; fronteira zero e negativa passam sem trap.
+  // Série: ordem PEDIDA é metadado; fase 4b: zero não retém nada, negativa vira reject (Laurent fora).
   check(series(X(), X(), 0).order == 0, "ordem zero é aceita e registrada");
-  check(series(X(), X(), -2).order == -2, "ordem negativa (Laurent) é aceita");
+  EXPECT_REJECT(series(X(), X(), -2), "ordem negativa é entrada inválida (fase 4b: sem Laurent)");
   check(series(X(), X(), 3).order == 3, "campo guarda a ordem pedida, não a calculada");
 
   // Divisão polinomial com coeficiente líder simbólico: hoje é AUSÊNCIA, não valor condicionado.

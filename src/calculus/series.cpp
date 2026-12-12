@@ -1,20 +1,127 @@
-// ESQUELETO: series ainda nao calculam; o contrato ja suporta ponto no infinito e residual.
+// Séries de Taylor/Maclaurin reais (FASE 4b) — coeficientes por derivação formal pública.
+//
+// DECISÕES DOCUMENTADAS:
+//   * coeficientes via DERIVAÇÃO: o caminho genérico itera o differentiate() PÚBLICO e avalia
+//     cada derivada no ponto com dobra exata (calc_detail::eval_at). Escolha determinística;
+//     nenhum segundo mecanismo de derivação existe aqui. Se qualquer derivada não reduzir a um
+//     racional EXATO no ponto, a série aborta para ausência honesta (expression nula) — jamais
+//     coeficiente aproximado ou fabricado.
+//   * caminho rápido de POLINÔMIOS: leitura direta pela camada canônica compartilhada
+//     (poly_canon), exatos por construção e independentes do oráculo de derivação.
+//   * semântica de ordem (alinhada à página da Series): O[x]^n retém expoentes ESTRITAMENTE
+//     menores que n — n é o primeiro expoente OMITIDO (limite exclusivo). Ordem 0 não retém nada
+//     (expression nula + metadado); ordem negativa é entrada inválida (reject).
+//   * ponto no infinito (positive_infinity()): expansões assintóticas pertencem ao engine de
+//     limites — aqui a expressão fica ausente e os metadados permanecem coerentes (gap).
 #include "symmath/calculus/series.hpp"
+
+#include "calc_detail.hpp"
+#include "internal/poly_canon.hpp"
+
+#include "symmath/calculus/differentiate.hpp"
+#include "symmath/core/trap.hpp"
+
+#include <optional>
+#include <vector>
 
 namespace symmath {
 
-SeriesData series(const Expression&, const Expression& variable, long long order,
+namespace {
+
+using calc_detail::scale_by;
+
+constexpr std::size_t kCanonBudget = 1024;
+constexpr long long kMaxOrder = 64;   // teto local: séries são consultas pequenas
+
+// Termo de deslocamento x − x0 como árvore; em Maclaurin (x0 = 0) dobra para x puro.
+Expression shift_term(const Expression& x, const Expression& x0) {
+  return calc_detail::fold_exact(make_add({x, make_mul({number(-1), x0})}));
+}
+
+// Grau de x dentro de um monômio canônico; −1 quando há átomo estrangeiro (não é só-polinômio-x).
+int degree_of_x(const MonoKey& mono, const std::string& x_key) {
+  int degree = 0;
+  for (const auto& atom : mono) {
+    if (atom.first != x_key) return -1;
+    degree = atom.second;
+  }
+  return degree;
+}
+
+// Caminho rápido EXATO: f polinômio puro em x (todos os monômios só com x). Monômios de grau
+// >= order pertencem ao resíduo O(x)^order e são omitidos dos termos conhecidos.
+std::optional<std::vector<Expression>> polynomial_terms(const Expression& f, const Expression& x,
+                                                        long long order) {
+  CanonBudget budget{kCanonBudget};
+  const auto poly = canon_polynomial(f, Assumptions{}, budget);
+  const auto key = canon_atom_key(x, budget);
+  if (!poly || !key) return std::nullopt;
+  std::vector<Expression> terms;
+  for (const auto& entry : *poly) {
+    const int degree = degree_of_x(entry.first, *key);
+    if (degree < 0) return std::nullopt;                  // átomo estrangeiro: NÃO é poli em x
+    if (entry.second.is_zero()) continue;
+    if (degree >= order) continue;                        // absorvido pelo resíduo O(x)^order
+    const Expression coeff = canon_rat_expr(entry.second);
+    terms.push_back(degree == 1 ? scale_by(coeff, x)
+                                : scale_by(coeff, make_pow(x, number(degree))));
+  }
+  return terms;
+}
+
+// Caminho genérico por derivações formais públicas avaliadas no ponto: c_k = f^(k)(x0)/k!.
+// Aborta (nullopt) na primeira derivada cujo valor no ponto não é racional exato.
+std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
+                                                        const Expression& x0, long long order) {
+  const Expression shifted = shift_term(x, x0);
+  std::vector<Expression> terms;
+  Expression derived = f;
+  Rational factorial(1);
+  for (long long k = 0; k < order; ++k) {
+    const auto value = calc_detail::eval_at(derived, x, x0).try_rational();
+    if (!value) return std::nullopt;                    // valor não-exato no ponto: ausência total
+    if (!value->is_zero()) {
+      const auto coeff = canon_rat_div(*value, factorial);
+      if (!coeff) return std::nullopt;
+      const Expression power = k == 1 ? x : make_pow(shifted, number(k));
+      terms.push_back(scale_by(canon_rat_expr(*coeff), power));
+    }
+    factorial = canon_rat_mul(factorial, Rational{k + 1});
+    derived = differentiate(derived, x);
+    if (derived.is_null()) return std::nullopt;              // derivação indisponível: ausência
+  }
+  return terms;
+}
+
+// Monta os termos conhecidos: polinômio em Maclaurin usa o caminho exato direto; qualquer outro
+// caso (ponto arbitrário, funções transcendentais) passa pelo oráculo de derivação pública.
+std::optional<std::vector<Expression>> build_terms(const Expression& f, const Expression& x,
+                                                   const Expression& x0, long long order) {
+  const bool at_zero = x0.type() == NodeType::Rational && x0.rational_value().is_zero();
+  if (at_zero)
+    if (const auto fast = polynomial_terms(f, x, order)) return fast;
+  return derivative_terms(f, x, x0, order);
+}
+
+}  // namespace
+
+SeriesData series(const Expression& expression, const Expression& variable, long long order,
                   const Expression& expansion_point) {
-  // TODO(Algebra Engine): expansoes de Taylor/Maclaurin a partir das derivadas formais e,
-  // para positive_infinity(), expansao assintótica (que alimenta `limit`). Truncamento deve
-  // respeitar a semântica exclusiva: O[x]^n retém expoentes < n.
   SeriesData data;
   data.variable = variable;
   data.expansion_point = expansion_point.is_null() ? number(0) : expansion_point;
-  // A ordem PEDIDA é metadado da consulta, não resultado matemático: registrá-la aqui não simula
-  // cálculo nenhum, e permite que compose_series/truncate_to_order operem coerentemente mesmo
-  // antes de existir expansão real.
-  data.order = order;
+  data.order = order;                       // metadado da consulta: primeiro expoente OMITIDO
+  if (order < 0) reject("series: ordem negativa é entrada inválida");
+  if (order > kMaxOrder) reject_overflow("series: ordem acima do teto local");
+  if (data.at_infinity() || is_extended(data.expansion_point)) return data;   // gap documentado
+  if (order == 0) return data;              // nada é retido: sem termos, sem residual claim
+  const auto terms = build_terms(expression, variable, data.expansion_point, order);
+  if (!terms) return data;                  // avaliação inexata no ponto: ausência honesta
+  std::vector<Expression> all = *terms;
+  all.push_back(big_o(shift_term(variable, data.expansion_point), order));
+  // fold_exact: série de termo único (ex.: integrando zero) devolve o próprio residual em vez
+  // de um Add involatório de um filho; polinomiais mantêm a ordem determinística do fold.
+  data.expression = calc_detail::fold_exact(make_add(all));
   return data;
 }
 
@@ -22,25 +129,101 @@ SeriesData taylor(const Expression& expression, const Expression& variable, long
   return series(expression, variable, order, number(0));
 }
 
+namespace {
+
+// Primeiro nó BigO da árvore: termo residual e ordem declarada (via Pow(termo, ordem)).
+struct ResidualInfo {
+  Expression term;
+  long long order;
+};
+
+std::optional<ResidualInfo> find_residual(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
+  if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) {
+    const auto args = expression.args();
+    if (args.size() == 1 && args[0].type() == NodeType::Pow) {
+      const auto power = args[0].args()[1].try_rational();
+      if (power && power->is_integer() && power->numerator().fits_long_long())
+        return ResidualInfo{args[0].args()[0], power->numerator().to_long_long()};
+    }
+    return std::nullopt;
+  }
+  for (const auto& arg : expression.args())
+    if (const auto found = find_residual(arg)) return found;
+  return std::nullopt;
+}
+
+// Remove nós BigO recursivamente em contêineres aditivos/multiplicativos (onde resíduos de
+// série vivem); outras formas são devolvidas intactas — reconstruir Ali sem payload perderia
+// fn_kind, e ausência conservadora é melhor que árvore mutilada.
+Expression strip_residual(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) return Expression();
+  if (expression.type() != NodeType::Add && expression.type() != NodeType::Mul)
+    return expression;
+  std::vector<Expression> kept;
+  bool changed = false;
+  for (const auto& arg : expression.args()) {
+    const Expression child = strip_residual(arg);
+    changed = changed || child.is_null();
+    if (!child.is_null()) kept.push_back(child);
+  }
+  if (!changed) return expression;
+  if (kept.empty()) return Expression();
+  return kept.size() == 1 ? kept.front()
+                          : rebuild(expression.type(), kept);
+}
+
+// Corpo conhecido de uma série: parte sem residual; série-só-residual vale o polinômio zero
+// (sem isto, compose montaria um Add com operando nulo e rejeitaria entrada legítima).
+Expression known_body(const Expression& expression) {
+  const Expression stripped = strip_residual(expression);
+  return stripped.is_null() ? number(0) : stripped;
+}
+
+}  // namespace
+
 Expression normal_series(const SeriesData& data) {
-  // TODO(Algebra Engine): remover o residual O(...) e devolver a parte polinomial.
-  return data.expression;
+  if (data.expression.is_null()) return Expression();
+  const Expression normal = strip_residual(data.expression);
+  return normal.is_null() ? number(0) : normal;   // só-residual vira polinômio zero
 }
 
+// Truncamento com residual tipado: mantém monômios de grau-em-x Estritamente menor que order e
+// acrescenta O(x)^order. Formas não canonicalizáveis são devolvidas intactas (não se alega
+// truncamento onde não se prova quais termos caíram).
+Expression truncate_to_order(const Expression& expression, const Expression& variable,
+                            long long order) {
+  if (order < 0) reject("truncate_to_order: ordem negativa é entrada inválida");
+  CanonBudget budget{kCanonBudget};
+  CanonAtoms atoms;
+  const auto poly = canon_polynomial(expression, Assumptions{}, budget, &atoms);
+  if (!poly) return expression;                          // fallback conservador documentado
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return expression;
+  CanonPoly kept;
+  for (const auto& entry : *poly)
+    if (degree_of_x(entry.first, *key) < order) kept[entry.first] = entry.second;
+  const Expression body = canon_render(kept, atoms, CanonRenderOrder::DegreeDesc).value_or(number(0));
+  return calc_detail::fold_exact(make_add({body, big_o(variable, order)}));
+}
+
+// ComposeSeries (propagação aproximada documentada): substitui a variável da série externa pela
+// interna e registra residual de ordem MÍNIMA entre externa e interna, sobre o termo da interna.
+// Álgebra completa de séries (reindexação de potências) segue fora desta fase — gap relatado.
 Expression compose_series(const Expression& outer_series, const Expression& inner_series) {
-  // TODO(Algebra Engine): compor séries substituindo a variável da externa pela interna,
-  // propagando o menor dos resíduos (ordem resultante = mínimo).
-  (void)inner_series;
-  return outer_series;
-}
-
-Expression truncate_to_order(const Expression& expression, const Expression& variable, long long) {
-  // TODO(Algebra Engine): aplicar o truncamento coerente com big_o().
-  (void)variable;
-  return expression;
+  const auto outer = find_residual(outer_series);
+  const auto inner = find_residual(inner_series);
+  if (!outer) return outer_series;                      // sem residual: variável indeterminável
+  const Expression substituted =
+      calc_detail::subst_var(known_body(outer_series), outer->term, known_body(inner_series));
+  const long long order = inner ? std::min(outer->order, inner->order) : outer->order;
+  const Expression residuum = inner ? inner->term : outer->term;
+  return make_add({substituted, big_o(residuum, order)});
 }
 
 Expression big_o(const Expression& term, long long order) {
+  if (order < 0) reject("big_o: ordem negativa é entrada inválida");
   return make_fn(FnKind::BigO, {make_pow(term, number(order))});
 }
 

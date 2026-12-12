@@ -1,12 +1,13 @@
-# SymMath — Algebraic Calculations (Fases 1–3: núcleo + engine + algebra reais)
+# SymMath — Algebraic Calculations (Fases 1–4: núcleo + engine + algebra + calculus reais)
 
 O contrato público completo já existia como esqueleto; a **Fase 1** trocou de stub para implementação
 real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`), a
 **Fase 2** trocou o engine de reescrita (casamento real com bindings e `rewrite` iterativo com
-limites de recursos) e a **Fase 3** trocou a álgebra simbólica: expansão distributiva, fatoração
-sobre Q, camada racional exata (`collect`/`degree`/`cancel`/`together`/`apart`) e `simplify`
-guiado por complexidade/hipóteses — tudo sobre uma única camada canônica compartilhada
-(`src/internal/poly_canon`). As fases 4–5 (calculus, solver/linalg/numeric) continuam stub honestos.
+limites de recursos), a **Fase 3** trocou a álgebra simbólica (expansão, fatoração sobre Q, camada
+racional exata, `simplify` guiado por complexidade/hipóteses) e a **Fase 4** trocou o cálculo:
+derivação formal real, limites por avaliação exata + análise racional, integração imediata validada
+por derivação e séries de Taylor/Maclaurin com residual tipado — tudo sobre a camada canônica
+compartilhada (`src/internal/poly_canon`). A Fase 5 (solver/linalg/numeric) continua stub honesto.
 
 ## Dois contratos que guiam o código
 
@@ -171,7 +172,7 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 | igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos; **Fase 3**: `simplify` guiado por `ComplexityFunction` + hipóteses (ex.: `x/x==1` só sob `Nonzero(x)`) | `full_simplify` |
 | hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`); **Fase 3**: camada racional exata real — `together`, `apart`, `cancel`/`cancel_with_domain`, `domain_restrictions` | `refine` segue honesto sem hipótese declarada |
 | formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`); **Fase 3**: `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` exatos sobre Q | — |
-| diagnóstico tipado (`Operation`, `StopReason`) | `trig_*`, `exp_to_trig`, `function_expand`, `complex_expand`, `power_expand` |
+| diagnóstico tipado (`Operation`, `StopReason`); **Fase 4**: `differentiate` real (regras formais: produto/cadeia/potências/trig/exp/log, ausência honesta fora delas), `limit` por avaliação exata + análise racional (status distingue "não existe"/"tem cotas"/"não sei"), integração imediata real validada por derivação (`integrate` com `ConstantPolicy`), séries `series`/Taylor-Maclaurin com residual `O(x^n)` tipado | `solve`, `nroots`, `linear_solve`, `eigen*`, `ode*`, `optimize*`; `IntegrateOverRegion` é gap declarado de API |
 |  | `map_terms`, `compose`, `fixed_point`, `numerator`, `denominator`, `part`, `substitute`, `evaluate`, `transform` |
 
 Contrato dos stubs restantes: **identidade**. `f(e) == e` para toda operação algébrica não

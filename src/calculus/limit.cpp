@@ -1,7 +1,65 @@
-// ESQUELETO: limites ainda nao calculam; o contrato ja separa os tres modos.
+// Limites REAL por avaliacao exata + analise racional (calculo/limit_detail): pontos de
+// continuidade viram valor direto; 0/0 racionais saem por cancel()/gcd; polos resolvem por
+// paridade de multiplicidade nas laterais; +-infinito comparando grau-vs-grau. Oscilacao
+// detectada sintaticamente vira Bounded ("tem cotas"); qualquer forma fora desses dominios
+// devolve Unknown SEM valor — "não sei" nunca vira numero fabricado nem "não existe".
 #include "symmath/calculus/limit.hpp"
 
+#include "calculus/limit_detail.hpp"
+
 namespace symmath {
+
+namespace {
+
+LimitResult make_unknown() {
+  LimitResult result;
+  result.status = LimitStatus::Unknown;
+  result.failure = FailureKind::None;
+  return result;
+}
+
+LimitResult from_point(const limit_detail::PointResult& point) {
+  LimitResult result;
+  result.status = point.status;
+  result.failure = point.failure;
+  if (point.value) result.value = *point.value;
+  return result;
+}
+
+// Condicoes so quando a politica pede explicitamente (Always) e o caminho usou cancelamento:
+// registra var- != alvo. Automatic/Never nao fabricam condicao alguma (contrato do header).
+Assumptions conditions_for(const Expression& variable, const Expression& target, bool cancelled,
+                           ConditionPolicy policy) {
+  Assumptions conditions;
+  if (!cancelled || policy != ConditionPolicy::Always) return conditions;
+  Assumption item;
+  item.kind = PredicateKind::Nonzero;
+  item.subject = make_add({variable, make_mul({number(-1), target})});
+  return Assumptions{std::vector<Assumption>{item}};
+}
+
+LimitResult apply_point(const Expression& expression, const LimitPoint& point,
+                        ConditionPolicy policy, CanonBudget& budget) {
+  const DirectionKind direction = point.direction.kind;
+  if (direction == DirectionKind::Complex || direction == DirectionKind::Angle)
+    return make_unknown();   // modos sem algoritmo aqui: ausencia honesta
+  if (is_extended(point.target)) {
+    const ExtendedKind kind = extended_kind_of(point.target);
+    if (kind != ExtendedKind::PosInfinity && kind != ExtendedKind::NegInfinity)
+      return make_unknown();
+    return from_point(limit_detail::infinite_limit(expression, point.variable, kind, budget));
+  }
+  const auto target = point.target.try_rational();
+  if (!target) return make_unknown();
+  const auto point_result =
+      limit_detail::finite_limit(expression, point.variable, *target, direction, budget);
+  LimitResult result = from_point(point_result);
+  result.conditions = conditions_for(point.variable, point.target, point_result.used_cancellation,
+                                     policy);
+  return result;
+}
+
+}  // namespace
 
 const char* direction_kind_name(DirectionKind kind) {
   switch (kind) {
@@ -24,30 +82,43 @@ const char* limit_status_name(LimitStatus status) {
   return "?";
 }
 
-LimitResult limit(const Expression&, const LimitPoint&, const Assumptions&, const LimitOptions&) {
-  // TODO(Algebra Engine): caminho pretendido e serie/assintotica sobre exp-log (MRV), nao
-  // L'Hopital isolado — o que exige `series` disponivel na API. Sem avaliacao exata o caso
-  // deve devolver Unknown em vez de um palpite.
-  LimitResult result;
-  result.failure = FailureKind::NotSupported;   // honestidade de stub
-  return result;
+LimitResult limit(const Expression& expression, const LimitPoint& point,
+                  const Assumptions&, const LimitOptions& options) {
+  if (expression.is_null() || point.variable.type() != NodeType::Symbol) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (limit_detail::oscillatory(expression, point.variable)) {
+    LimitResult result;
+    result.status = LimitStatus::Bounded;
+    return result;
+  }
+  CanonBudget budget{options.limits.max_nodes == 0 ? 4096 : options.limits.max_nodes};
+  return apply_point(expression, point, options.conditions, budget);
 }
 
-LimitResult limit_nested(const Expression&, const std::vector<LimitPoint>&, const Assumptions&,
-                         const LimitOptions&) {
-  // TODO(Algebra Engine): aplicar os pontos na ordem declarada, respeitando que a ordem
-  // interna/externa pode mudar o resultado.
-  LimitResult result;
-  result.failure = FailureKind::NotSupported;   // honestidade de stub
-  return result;
+LimitResult limit_nested(const Expression& expression, const std::vector<LimitPoint>& points,
+                         const Assumptions&, const LimitOptions& options) {
+  // Ordem aplicada LITERALMENTE: points[0] primeiro, cada passo sobre o resultado anterior.
+  // Um passo nao resolvido propaga seu status — a ordem interna/externa jamais se perde.
+  if (points.empty()) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  LimitResult current = limit(expression, points[0], {}, options);
+  for (std::size_t i = 1; i < points.size() && current.resolved(); ++i)
+    current = limit(current.value, points[i], {}, options);
+  return current;
 }
 
 LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&,
                                const Assumptions&, const LimitOptions&) {
-  // TODO(Algebra Engine): existencia simultanea nao decorre dos iterados; caminhos especiais
-  // devem ser detectados explicitamente.
+  // GAP documentado: existencia simultanea nao decorre dos iterados e os caminhos especiais
+  // exigem deteccao explicita que ainda nao ha — permanece ausencia honesta.
   LimitResult result;
-  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  result.failure = FailureKind::NotSupported;
   return result;
 }
 

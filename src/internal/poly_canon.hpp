@@ -72,6 +72,9 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
 Rational canon_rat_add(const Rational& a, const Rational& b);
 Rational canon_rat_neg(const Rational& a);
 Rational canon_rat_mul(const Rational& a, const Rational& b);
+// Expressão exata de um Rational: inteiro vira number(Integer), fração vira rational(num, den).
+// Única conversão Rational->Expression da biblioteca (era copiada em 4 módulos).
+Expression canon_rat_expr(const Rational& value);
 std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b);   // nullopt se b == 0
 
 // Chave-átomo injetiva de um átomo expressional (Symbol/Constant/Fn): permite ao chamador

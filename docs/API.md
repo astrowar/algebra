@@ -1,12 +1,13 @@
 # SymMath — Referência da API
 
-**Estágio:** Fases 1–3 concluídas — núcleo numérico/estrutural REAL (`Integer`/`Rational`,
+**Estágio:** Fases 1–4 concluídas — núcleo numérico/estrutural REAL (`Integer`/`Rational`,
 `equivalent()` e algebra sobre a camada canônica compartilhada `src/internal/poly_canon.{hpp,cpp}`),
-engine de reescrita real (Fase 2) e álgebra simbólica real (Fase 3: expansão, fatoração sobre Q,
-camada racional `collect`/`cancel`/`together`/`apart`, `simplify` guiado por complexidade+hipóteses).
-Calculus/solver/linalg/numeric seguem stub honesto. Os valores dourados assertivos vivem em
-`tests/modules/` (core_integrity, engine_matching/rewriting, algebra_expand_factor,
-algebra_simplify_rational). Este documento substitui integralmente a versão anterior
+engine de reescrita real (Fase 2), álgebra simbólica real (Fase 3) e cálculo real (Fase 4:
+derivação formal, limites por avaliação exata, integração imediata validada por derivação,
+séries de Taylor com residual tipado). Solver/linalg/numeric seguem stub honesto.
+Os valores dourados assertivos vivem em `tests/modules/` (core_integrity, engine_matching/
+rewriting, algebra_*, calculus_derivative_limit, calculus_integral_series).
+Este documento substitui integralmente a versão anterior
 (arquivada em `docs/archive/API_v1_pre_reescrita.md`), que havia acumulado drift: falava de
 `long long` no corpo numérico quando já há inteiros arbitrários, de exceções como único canal de
 erro quando o padrão virou trap, e não mencionava orçamento de memória nem limites de identificador.
@@ -379,7 +380,7 @@ aceita `u ∈ Vectors[n]` / `u ∈ Matrices[{m,n}]`, ou seja, incognita vetorial
 | Caminho | Papel |
 | --- | --- |
 | `include/symmath/core|algebra|engine|calculus|solver` | headers públicos (assinaturas no Apêndice E) |
-| `src/**` | implementações reais no núcleo/engine/algebra (Fases 1–3); stubs fiéis restantes (calculus, solver, linalg, numeric) |
+| `src/**` | implementações reais no núcleo/engine/algebra/calculus (Fases 1–4); stubs fiéis restantes (solver, linalg, numeric) |
 | `tests/api_shape_test.cpp` | contratos de forma e pureza (479 verificações) |
 | `tests/usage_scenarios_test.cpp` | cenários de uso — 20 fluxos completos (125 verificações) |
 | `tests/harness.hpp` | harness compartilhado, agnóstico ao modo de exceção |

@@ -133,7 +133,13 @@ void scenario_taylor_series() {
   check(residual.type() == NodeType::Fn && residual.fn_kind() == FnKind::BigO,
         "residual é nó tipado, nunca string");
   check(has_residual_term(add({exp(x), residual})), "residual detectado dentro de uma soma");
-  check(normal_series(expansion).is_null(), "normal_series não inventa termos onde não há cálculo");
+  // Fase 4b: series(eˣ, x, 4) agora é REAL — normal descarta O(x⁴) e devolve a Maclaurin
+  // dourada à mão: 1 + x + x²/2 + x³/6.
+  const Expression normal = normal_series(expansion);
+  check(!has_residual_term(normal) &&
+            equivalent(normal, make_add({number(1), x, rational(1, 2) * pow(x, 2),
+                                         rational(1, 6) * pow(x, 3)})),
+        "normal_series devolve a Maclaurin de eˣ sem o residual");
 }
 
 // 6. Limite clássico sin(x)/x → 1: o tipo diz o que se sabe, e a direção é escolha explícita.
@@ -141,7 +147,7 @@ void scenario_classic_limit() {
   const LimitPoint point{x, number(0)};
   const LimitResult result = limit(sin(x) / x, point);
   check(result.status == LimitStatus::Unknown, "limite não provado devolve status neutro");
-  check(result.failure == FailureKind::NotSupported, "motivo estruturado acompanha o resultado");
+  check(result.failure == FailureKind::None, "sem metodo e sem falha: apenas 'nao sei' honesto");
   check(!result.resolved(), "valor sem prova não é apresentado como resolução");
 
   const LimitResult one_sided = limit(sin(x) / x, LimitPoint{x, number(0), Direction{DirectionKind::FromAbove}});

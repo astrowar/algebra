@@ -24,7 +24,6 @@ using algebra_detail::poly_mentions;
 using algebra_detail::poly_degree_in;
 using algebra_detail::poly_eval_at;
 using algebra_detail::poly_univariate_in;
-using algebra_detail::rat_to_expr;
 using algebra_detail::rf_from_expr;
 using algebra_detail::rf_reduce;
 using algebra_detail::rf_to_expr;
@@ -88,7 +87,7 @@ Expression restriction_for(const Expression& denominator) {
   if (found == atoms->end()) return generic;
   const auto linear = as_linear(*poly, keys.front(), found->second);
   if (!linear) return generic;
-  return cond_not_equal(found->second, rat_to_expr(linear_root(*linear)));
+  return cond_not_equal(found->second, canon_rat_expr(linear_root(*linear)));
 }
 
 // --- Apart: fatoracao Estrutural do denominador ORIGINAL ------------------------------
@@ -169,7 +168,7 @@ std::optional<Rational> cover_up_residue(const CanonPoly& numerator, const Denom
 std::optional<Expression> term_from_residue(const Rational& residue, const Expression& factor) {
   const Expression pole = make_pow(factor, number(-1));
   if (residue.is_one()) return pole;
-  return make_mul({rat_to_expr(residue), pole});
+  return make_mul({canon_rat_expr(residue), pole});
 }
 
 std::optional<Expression> partial_fractions(const CanonPoly& numerator,

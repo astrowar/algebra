@@ -94,11 +94,6 @@ long long degree_in(const MonoKey& mono, const std::string& atom) {
   return -1;
 }
 
-Expression rat_to_expr(const Rational& value) {
-  if (value.is_integer()) return number(value.numerator());
-  return rational(value.numerator(), value.denominator());
-}
-
 std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null()) return std::nullopt;
   AtomMap atoms;

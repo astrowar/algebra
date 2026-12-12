@@ -68,13 +68,6 @@ Expression alpha_rename(const Identifier& param, SubstituteCtx* ctx) {
   return symbol(fresh);
 }
 
-Expression rebuild_shell(const Expression& source, const std::vector<Expression>& children) {
-  // Payload escalar via o helper compartilhado (node_build); aqui só entram os operandos novos.
-  auto shell = clone_scalars(source);
-  for (const Expression& child : children) push_operand(shell, child, "term_apply");
-  return Expression(adopt(std::move(shell)));
-}
-
 Expression subst_node(const Expression& expression, SubstituteCtx& ctx);
 
 // Lambda: renomeia alfa parametros em colisao com os valores que entram e substitui no corpo.
@@ -116,7 +109,7 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
   if (expression.type() == NodeType::Lambda) return subst_lambda(expression, ctx);
   std::vector<Expression> children;
   for (const Expression& child : expression.args()) children.push_back(subst_node(child, ctx));
-  return rebuild_shell(expression, children);
+  return Expression(rebuild_node(expression, children, "term_apply"));
 }
 
 Expression substitution(const Expression& expression, const Identifier& param,

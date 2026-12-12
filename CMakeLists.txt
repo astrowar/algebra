@@ -74,9 +74,12 @@ add_library(symmath
   src/engine/traversal.cpp
   src/engine/term_apply.cpp
   src/calculus/differentiate.cpp
+  src/calculus/diff_detail.cpp
   src/calculus/integrate.cpp
   src/calculus/limit.cpp
+  src/calculus/limit_detail.cpp
   src/calculus/series.cpp
+  src/calculus/calc_detail.cpp
   src/solver/solve.cpp
   src/solver/numeric.cpp
   src/core/failure.cpp

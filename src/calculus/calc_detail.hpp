@@ -1,0 +1,57 @@
+// calc_detail.hpp — helpers privados do módulo calculus-integral-series (FASE 4b).
+//
+// NÃO é API pública: vive sob src/calculus/ e pertence à linha calculus-integral-series do
+// manifesto. Concentra a mecânica que integrate.cpp e series.cpp compartilham, sem criar uma
+// segunda verdade sobre nada:
+//   * aritmética exata de racionais → internal/poly_canon (canon_rat_*);
+//   * normalização polinomial/leitura de forma afim → internal/poly_canon;
+//   * verificação de primitiva → differentiate() PÚBLICO + expand() + equivalent() do core
+//     (critério oficial de docs/proposta_suite_matematica.md: derivar o resultado e conferir
+//     com o integrando). Nada daqui reimplementa derivação ou normalização.
+//
+// Dobra numérica: proibida. fold_exact/eval_at só produzem formas quando o resultado é EXATO
+// (aritmética racional, potências inteiras exatas, pontos notáveis {sin 0, cos 0, exp 0, log 1});
+// o que não reduz exatamente permanece como estrutura — ausência honesta, nunca palpite.
+#pragma once
+
+#include <optional>
+
+#include "symmath/core/expression.hpp"
+#include "symmath/core/rational_value.hpp"
+
+namespace symmath {
+namespace calc_detail {
+
+// true quando `var` NÃO aparece livre em `expr` (varredura estrutural pura).
+bool free_of(const Expression& expr, const Expression& var);
+
+// Substituição puramente estrutural: cada símbolo com a identidade de `var` vira `replacement`.
+Expression subst_var(const Expression& expr, const Expression& var, const Expression& replacement);
+
+// Dobra exata de uma árvore já avaliada: funde racionais, aplica identidades aditivas/multiplicativas,
+// potências de base racional com expoente inteiro e pontos notáveis de Fn. O que não é exato
+// permanece inalterado (nunca aproxima).
+Expression fold_exact(const Expression& expr);
+
+// eval_at(e, x, p) == fold_exact(subst_var(e, x, p)): melhor esforço EXATO de avaliar em p.
+// Quem precisa de garantia checava o resultado (ex.: try_rational() em coeficientes de série).
+Expression eval_at(const Expression& expr, const Expression& var, const Expression& point);
+
+// Multiplica `body` pelo multiplicador exato `coeff`, dobrando números num único nó Mul.
+Expression scale_by(const Expression& coeff, const Expression& body);
+
+// Verificação independente de primitiva (critério oficial da spec): deriva o candidato com o
+// differentiate() PÚBLICO e compara com o integrando via expand()+equivalent(). Sem isso passar,
+// nenhum chamador publica Closed — a tabela propõe, a derivação confirma.
+bool confirms_antiderivative(const Expression& integrand, const Expression& primitive,
+                             const Expression& var);
+
+// Forma u = a·x + b (a racional exato ≠ 0, b numérico) lida pela camada canônica compartilhada.
+struct AffineShape {
+  Rational slope;
+  Expression intercept;
+};
+std::optional<AffineShape> affine_shape(const Expression& expr, const Expression& var);
+
+}  // namespace calc_detail
+}  // namespace symmath

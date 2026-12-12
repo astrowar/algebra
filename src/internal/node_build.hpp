@@ -18,9 +18,9 @@ void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
 
 std::shared_ptr<Node> new_node(NodeType type);
 
-// Clone do payload ESCALAR do nó-fonte (type/rational/symbol/fn/identidades/extended/numeric),
-// SEM operandos. Única definição da cópia de campos usada por quem reconstrói a AST trocando
-// filhos (walker compartilhado e redução beta).
-std::shared_ptr<Node> clone_scalars(const Expression& source);
+// Reconstrói o nó-fonte com NOVOS operandos preservando todo o payload escalar: cópia direta
+// do Node (fiel a campos futuros — nada de listas de campos espalhadas por walkers).
+NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,
+                     const char* context);
 
 }  // namespace symmath

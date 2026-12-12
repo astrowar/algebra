@@ -27,8 +27,6 @@ using AtomMap = CanonAtoms;
 // Átomos expressionalmente presentes na árvore (Symbol/Constant/Fn), com suas chaves canônicas.
 std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget);
 
-// Conversão Rational -> Expression exata (number(inteiro) ou rational(num, den)).
-Expression rat_to_expr(const Rational& value);
 
 // CanonPoly -> Expression. std::nullopt quando algum átomo da chave não está em `atoms`
 // (ausência honesta; quem chama decide o fallback).

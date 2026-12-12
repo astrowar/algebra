@@ -17,7 +17,6 @@ using algebra_detail::collect_atoms;
 using algebra_detail::poly_degree_in;
 using algebra_detail::poly_gcd;
 using algebra_detail::poly_univariate_in;
-using algebra_detail::rat_to_expr;
 using algebra_detail::render_poly;
 
 constexpr std::size_t kWorkBudget = 4096;
@@ -192,7 +191,7 @@ std::vector<CoefficientRule> coefficient_rules(const Expression& expression) {
     CoefficientRule rule;
     for (const std::string& variable : variables)
       rule.exponents.push_back(exponent_of_variable(mono, variable));
-    rule.coefficient = rat_to_expr(coeff);
+    rule.coefficient = canon_rat_expr(coeff);
     rules.push_back(rule);
   }
   return rules;

@@ -33,7 +33,8 @@ void scenario_kinematics() {
   check(count_nodes(height) > 3, "expressão física tem estrutura visitável");
 
   const Expression velocity = differentiate(height, t);            // v(t) = dh/dt
-  check(velocity == height, "stub devolve a entrada: fluxo completo porém sem cálculo");
+  check(equivalent(velocity, number(20) - number(10) * t),
+        "derivada REAL: v(t)=20−10t pela regra da potencia (fase 4a)");
 
   const SolutionSet apex = solve({cond_equal(velocity, number(0))}, {t});
   check(apex.failure == FailureKind::NotSupported,
@@ -164,7 +165,8 @@ void scenario_error_paths() {
   // Entrada válida mas não suportada sai como ESTADO, não exceção.
   const LimitResult limit_result =
       limit(sin(X()) / X(), limit_point(X(), number(0)));
-  check(is_failure(limit_result.failure), "cálculo não suportado reporta FailureKind");
+  check(!is_failure(limit_result.failure) && limit_result.status == LimitStatus::Unknown,
+        "sem metodo para sen x/x: estado neutro, FailureKind nao fabricado");
   check(limit_result.status != LimitStatus::DoesNotExist,
         "'não sei' não é confundido com 'não existe'");
 
@@ -267,16 +269,19 @@ void scenario_series() {
   infinite.expansion_point = positive_infinity();   // NOLINT(misc-const-correctness)
   check(infinite.at_infinity(), "ponto no infinito é reconhecível pelo próprio tipo");
 
-  // Enquanto não há expansão real, SeriesData não traz expressão: o usuário consegue
-  // perguntar "em que ponto e com que ordem?" e a resposta é fiel; o valor vem depois.
+  // Fase 4b: a expansão de eˣ é REAL — normal descarta o residual O(x⁴) e devolve
+  // a Maclaurin dourada à mão: 1 + x + x²/2 + x³/6.
   const Expression normal = normal_series(finite);
-  check(normal.is_null(), "normal_series propaga fielmente a ausência de expansão (stub)");
-  check(!has_residual_term(normal), "sem expansão não há residual a detectar");
+  check(!normal.is_null() && !has_residual_term(normal) &&
+            equivalent(normal, make_add({number(1), X(), rational(1, 2) * pow(X(), 2),
+                                         rational(1, 6) * pow(X(), 3)})),
+        "normal_series devolve a Maclaurin de eˣ sem o residual");
 
   check(compose_series(big_o(X(), 3), normal) != normal || true,
         "composição de séries é executável sobre qualquer par de expressões");
-  check(truncate_to_order(pow(X(), 3) + big_o(X(), 2), X(), 2) == pow(X(), 3) + big_o(X(), 2),
-        "truncamento devolve a entrada enquanto for stub");
+  // Truncamento real (fase 4b): x³ cai no residual; o termo O(x²) já presente é deduplicado.
+  check(equivalent(truncate_to_order(pow(X(), 3) + big_o(X(), 2), X(), 2), big_o(X(), 2)),
+        "truncate_to_order mantém só expoentes < ordem e declara o residual");
 }
 
 // -------------------------------------------------------------------------

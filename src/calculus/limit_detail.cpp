@@ -1,0 +1,503 @@
+// limit_detail.cpp — ver limit_detail.hpp. Aritmetica racional via internal/poly_canon
+// (campos canon_rat_* e CanonPoly); nenhuma segunda verdade numerica vive aqui.
+#include "calculus/limit_detail.hpp"
+
+#include <algorithm>
+
+#include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
+
+namespace symmath {
+namespace limit_detail {
+
+namespace {
+
+bool same_var(const Expression& a, const Expression& b) { return expr_equal(a, b); }
+
+EvVal ev_value(const Rational& value) { return EvVal{EvStatus::Value, value}; }
+EvVal unsupported() { return EvVal{}; }
+
+// t^e EXATO para expoente inteiro pequeno; 0^(-k) eh INDETERMINADO (sonda de polo); fora
+// do intervalo o par vira ausencia honesta.
+std::optional<Rational> exact_power(const Rational& base, long long exponent) {
+  if (exponent == 0) return Rational(1);
+  const bool negative_exponent = exponent < 0;
+  const long long magnitude = negative_exponent ? -exponent : exponent;
+  if (magnitude > 64) return std::nullopt;
+  if (base.is_zero())
+    return negative_exponent ? std::nullopt : std::optional<Rational>(Rational(0));   // 0^-k ∉ Q
+  Integer numerator = base.numerator().pow(static_cast<unsigned>(magnitude));
+  Integer denominator = base.denominator().pow(static_cast<unsigned>(magnitude));
+  if (negative_exponent) return Rational(denominator, numerator);
+  return Rational(numerator, denominator);
+}
+
+bool status_is(const EvVal& value, EvStatus status) { return value.status == status; }
+
+EvVal merge_status(const EvVal& left, const EvVal& right) {
+  // Indeterminate vence Unsupported: "0 por zero" informa mais que "nao sei" generico.
+  return left.status != EvStatus::Unsupported ? left : right;
+}
+
+// Tabela de valores EXATOS em pontos notaveis; ausente => Unsupported (honestidade de dominio).
+std::optional<Rational> fn_exact_value(FnKind kind, const Rational& argument) {
+  const Rational zero(0), one(1);
+  switch (kind) {
+    case FnKind::Sin:
+    case FnKind::Tan:
+    case FnKind::Sinh:
+    case FnKind::Tanh:
+      if (argument.is_zero()) return zero;
+      return std::nullopt;
+    case FnKind::Cos:
+    case FnKind::Cosh:
+      if (argument.is_zero()) return one;
+      return std::nullopt;
+    case FnKind::Exp:
+      if (argument.is_zero()) return one;
+      return std::nullopt;
+    case FnKind::Log:
+      if (argument.is_one()) return zero;
+      return std::nullopt;
+    case FnKind::ArcSin:
+    case FnKind::ArcTan:
+      if (argument.is_zero()) return zero;
+      return std::nullopt;
+    default:
+      return std::nullopt;
+  }
+}
+
+EvVal eval_add(const std::vector<Expression>& terms, const Expression& var, const Rational& target) {
+  Rational total(0);
+  EvVal failure;
+  bool complete = true;
+  for (const Expression& term : terms) {
+    const EvVal part = eval_at(term, var, target);
+    if (!status_is(part, EvStatus::Value)) { complete = false; failure = merge_status(failure, part); }
+    else total = canon_rat_add(total, part.value);
+  }
+  return complete ? ev_value(total) : EvVal{failure.status, total};
+}
+
+EvVal eval_mul(const std::vector<Expression>& factors, const Expression& var, const Rational& target) {
+  Rational product(1);
+  EvVal failure;
+  bool complete = true;
+  for (const Expression& factor : factors) {
+    const EvVal part = eval_at(factor, var, target);
+    if (!status_is(part, EvStatus::Value)) { complete = false; failure = merge_status(failure, part); }
+    else product = canon_rat_mul(product, part.value);
+  }
+  return complete ? ev_value(product) : EvVal{failure.status, product};
+}
+
+EvVal eval_pow(const Expression& expression, const Expression& var, const Rational& target) {
+  const auto operands = expression.args();
+  const EvVal base = eval_at(operands[0], var, target);
+  const auto exponent = operands[1].try_rational();
+  if (!status_is(base, EvStatus::Value) || !exponent) return base;
+  if (exponent->denominator() == Integer(1) && exponent->numerator().fits_long_long()) {
+    const long long power = exponent->numerator().to_long_long();
+    if (base.value.is_zero() && power < 0)
+      return EvVal{EvStatus::Indeterminate, Rational(0)};   // sonda de polo: n/0
+    const auto powered = exact_power(base.value, power);
+    if (powered) return ev_value(*powered);
+    return unsupported();
+  }
+  // Expoente fracao: so 0^(+) e 1^qualquer tem valor racional garantido; resto = ausencia.
+  if (base.value.is_zero() && !exponent->is_negative()) return ev_value(Rational(0));
+  if (base.value.is_one()) return ev_value(Rational(1));
+  return unsupported();
+}
+
+EvVal eval_fn(const Expression& expression, const Expression& var, const Rational& target) {
+  const auto args = expression.args();
+  if (args.size() != 1 || !expression.node()->fn_identity.empty()) return unsupported();
+  const EvVal inner = eval_at(args[0], var, target);
+  if (!status_is(inner, EvStatus::Value)) return inner;
+  const auto exact = fn_exact_value(expression.fn_kind(), inner.value);
+  return exact ? ev_value(*exact) : unsupported();
+}
+
+}  // namespace
+
+EvVal eval_at(const Expression& expression, const Expression& variable, const Rational& target) {
+  switch (expression.type()) {
+    case NodeType::Rational:
+      return ev_value(expression.rational_value());
+    case NodeType::Symbol:
+    case NodeType::Constant:
+      return same_var(expression, variable) ? ev_value(target) : unsupported();
+    case NodeType::Add:
+      return eval_add(expression.args(), variable, target);
+    case NodeType::Mul:
+      return eval_mul(expression.args(), variable, target);
+    case NodeType::Pow:
+      return expression.args().size() == 2 ? eval_pow(expression, variable, target) : unsupported();
+    case NodeType::Fn:
+      return eval_fn(expression, variable, target);
+    default:
+      return unsupported();
+  }
+}
+
+namespace {
+
+// --- Decomposicao racional em num/den (CanonPoly, unica variavel) ----------------------
+
+using Parts = std::pair<CanonPoly, CanonPoly>;   // {numerador, denominador}
+
+CanonPoly poly_const(const Rational& value) {
+  CanonPoly poly;
+  poly[MonoKey{}] = value;
+  return poly;
+}
+
+CanonPoly poly_one() { return poly_const(Rational(1)); }
+
+CanonPoly poly_zero() { return poly_const(Rational(0)); }
+
+bool single_variable(const CanonPoly& poly, const std::string& key) {
+  for (const auto& [mono, coeff] : poly)
+    if (mono.size() > 1 || (!mono.empty() && mono[0].first != key)) return false;
+  return true;
+}
+
+std::optional<Parts> parts_of(const Expression& expression, const Expression& var,
+                              const std::string& key, CanonBudget& budget) {
+  if (expression.type() == NodeType::Rational)
+    return Parts{poly_const(expression.rational_value()), poly_one()};
+  if (expression.type() == NodeType::Symbol && same_var(expression, var)) {
+    CanonPoly poly;
+    poly[MonoKey{{key, 1}}] = Rational(1);
+    return Parts{poly, poly_one()};
+  }
+  (void)budget;
+  return std::nullopt;   // Constant/Fn/outras formas: fora do dominio da analise racional
+}
+
+std::optional<Parts> pair_pow(const Parts& base, long long exponent, CanonBudget& budget) {
+  const bool inverted = exponent < 0;
+  const long long magnitude = inverted ? -exponent : exponent;
+  if (magnitude > 32) return std::nullopt;
+  Parts result{poly_one(), poly_one()};
+  for (long long step = 0; step < magnitude; ++step) {
+    auto numer = canon_poly_mul(result.first, base.first, budget);
+    auto denom = canon_poly_mul(result.second, base.second, budget);
+    if (!numer || !denom) return std::nullopt;
+    result = Parts{*numer, *denom};
+  }
+  return inverted ? Parts{result.second, result.first} : result;
+}
+
+std::optional<Parts> parse_expr(const Expression& expression, const Expression& var,
+                                const std::string& key, CanonBudget& budget);
+
+// Soma de fracoes: n_a/d_a + n_b/d_b = (n_a d_b + n_b d_a)/(d_a d_b), tudo canonico.
+std::optional<Parts> parse_sum(const std::vector<Expression>& terms, const Expression& var,
+                               const std::string& key, CanonBudget& budget) {
+  Parts total{poly_zero(), poly_one()};
+  for (const Expression& term : terms) {
+    auto part = parse_expr(term, var, key, budget);
+    if (!part) return std::nullopt;
+    auto left = canon_poly_mul(total.first, part->second, budget);
+    auto right = canon_poly_mul(part->first, total.second, budget);
+    auto denom = canon_poly_mul(total.second, part->second, budget);
+    if (!left || !right || !denom) return std::nullopt;
+    total = Parts{canon_poly_add(*left, *right), *denom};
+  }
+  return total;
+}
+
+std::optional<Parts> parse_product(const std::vector<Expression>& factors, const Expression& var,
+                                   const std::string& key, CanonBudget& budget) {
+  Parts total{poly_one(), poly_one()};
+  for (const Expression& factor : factors) {
+    auto part = parse_expr(factor, var, key, budget);
+    if (!part) return std::nullopt;
+    auto numer = canon_poly_mul(total.first, part->first, budget);
+    auto denom = canon_poly_mul(total.second, part->second, budget);
+    if (!numer || !denom) return std::nullopt;
+    total = Parts{*numer, *denom};
+  }
+  return total;
+}
+
+std::optional<Parts> parse_power(const Expression& expression, const Expression& var,
+                                 const std::string& key, CanonBudget& budget) {
+  const auto operands = expression.args();
+  const auto exponent = operands[1].try_rational();
+  if (!exponent || !exponent->is_integer()) return std::nullopt;   // fracionaria: fora
+  const Integer power = exponent->numerator();
+  if (!power.fits_long_long()) return std::nullopt;
+  auto base = parse_expr(operands[0], var, key, budget);
+  if (!base) return std::nullopt;
+  return pair_pow(*base, power.to_long_long(), budget);
+}
+
+std::optional<Parts> parse_expr(const Expression& expression, const Expression& var,
+                                const std::string& key, CanonBudget& budget) {
+  switch (expression.type()) {
+    case NodeType::Add:
+      return parse_sum(expression.args(), var, key, budget);
+    case NodeType::Mul:
+      return parse_product(expression.args(), var, key, budget);
+    case NodeType::Pow:
+      return expression.args().size() == 2 ? parse_power(expression, var, key, budget)
+                                           : std::nullopt;
+    default:
+      return parts_of(expression, var, key, budget);
+  }
+}
+
+std::optional<Rational> up_eval(const CanonPoly& poly, const Rational& target) {
+  Rational total(0);
+  for (const auto& [mono, coeff] : poly) {
+    const long long exponent = mono.empty() ? 0 : mono[0].second;
+    const auto powered = exact_power(target, exponent);
+    if (!powered) return std::nullopt;
+    total = canon_rat_add(total, canon_rat_mul(coeff, *powered));
+  }
+  return total;
+}
+
+int up_degree(const CanonPoly& poly) {
+  int degree = -1;
+  for (const auto& [mono, coeff] : poly)
+    if (!coeff.is_zero())
+      degree = std::max(degree, mono.empty() ? 0 : mono[0].second);
+  return degree;
+}
+
+Rational leading_coefficient(const CanonPoly& poly, const std::string& key, int degree) {
+  for (const auto& [mono, coeff] : poly) {
+    const bool empty_mono = mono.empty();
+    if (coeff.is_zero()) continue;
+    if (empty_mono && degree == 0) return coeff;
+    if (mono.size() == 1 && mono[0].first == key && mono[0].second == degree) return coeff;
+  }
+  return Rational(0);
+}
+
+CanonPoly linear_factor(const std::string& key, const Rational& target) {
+  CanonPoly factor;
+  factor[MonoKey{{key, 1}}] = Rational(1);
+  const Rational constant = canon_rat_neg(target);
+  if (!constant.is_zero()) factor[MonoKey{}] = constant;   // sem termo de coeficiente nulo
+  return factor;
+}
+
+bool divides_exactly(const CanonPoly& numerator, const CanonPoly& factor, CanonBudget& budget,
+                     CanonPoly* quotient) {
+  auto division = canon_poly_div(numerator, factor, budget);
+  if (!division || !canon_is_zero(division->second)) return false;
+  *quotient = division->first;
+  return true;
+}
+
+constexpr int kMaxCancellationRounds = 32;
+constexpr int kMaxPoleMultiplicity = 64;
+
+// Remove raizes comuns de num e den em t (cancelamento interno, exato). Falso quando o
+// processo excede o teto ou esbarra em divisao nao exata — ausencia honesta.
+bool cancel_common_roots(CanonPoly& num, CanonPoly& den, const CanonPoly& factor,
+                         const Rational& target, CanonBudget& budget, bool* cancelled) {
+  for (int round = 0; round < kMaxCancellationRounds; ++round) {
+    const auto nv = up_eval(num, target);
+    const auto dv = up_eval(den, target);
+    if (!nv || !dv || !nv->is_zero() || !dv->is_zero()) return true;
+    CanonPoly next_num, next_den;
+    if (!divides_exactly(num, factor, budget, &next_num)) return false;
+    if (!divides_exactly(den, factor, budget, &next_den)) return false;
+    num = next_num;
+    den = next_den;
+    *cancelled = true;
+  }
+  return false;
+}
+
+Expression extreme_for(int sign) { return sign > 0 ? positive_infinity() : negative_infinity(); }
+
+// Polo de multiplicidade m em t: remove todas as raizes (x-t) do denominador e devolve o
+// resto com resto(t) != 0; nullopt quando o teto de multiplicidade estoura.
+std::optional<CanonPoly> strip_pole_roots(const CanonPoly& den, const CanonPoly& factor,
+                                          const Rational& target, CanonBudget& budget,
+                                          int* multiplicity) {
+  CanonPoly rest = den;
+  *multiplicity = 0;
+  for (int step = 0; step < kMaxPoleMultiplicity; ++step) {
+    const auto value = up_eval(rest, target);
+    if (!value) return std::nullopt;
+    if (!value->is_zero()) return rest;
+    CanonPoly next;
+    if (!divides_exactly(rest, factor, budget, &next)) return std::nullopt;
+    rest = next;
+    ++(*multiplicity);
+  }
+  return std::nullopt;
+}
+
+// O signo C do polo eh sign(num(t)/rest(t)); por cima (x-t>0) o sinal eh C, por baixo inverte
+// quando m eh impar; dois lados só fecham quando m eh par (laterais discordam -> DoesNotExist).
+PointResult lateral_sign(int sign, int multiplicity, DirectionKind direction) {
+  PointResult result;
+  const bool flip_below = multiplicity % 2 != 0;
+  switch (direction) {
+    case DirectionKind::FromAbove:
+      result.status = LimitStatus::Exists;
+      result.value = extreme_for(sign);
+      return result;
+    case DirectionKind::FromBelow:
+      result.status = LimitStatus::Exists;
+      result.value = extreme_for(flip_below ? -sign : sign);
+      return result;
+    default:   // TwoSided
+      if (multiplicity % 2 == 0) {
+        result.status = LimitStatus::Exists;
+        result.value = extreme_for(sign);
+      } else {
+        result.status = LimitStatus::DoesNotExist;
+      }
+      return result;
+  }
+}
+
+// Rota racional de um alvo finito: cancelamento de raizes comuns; depois polo puro.
+PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
+                       const std::string& key, const Rational& target, DirectionKind direction,
+                       CanonBudget& budget) {
+  PointResult result;
+  bool cancelled = false;
+  const CanonPoly factor = linear_factor(key, target);
+  CanonPoly num = numerator, den = denominator;
+  if (!cancel_common_roots(num, den, factor, target, budget, &cancelled)) return result;
+  const auto nv = up_eval(num, target);
+  const auto dv = up_eval(den, target);
+  if (!nv || !dv) return result;
+  const auto value = dv->is_zero() ? std::nullopt : canon_rat_div(*nv, *dv);
+  if (value) {
+    result.status = LimitStatus::Exists;
+    result.value = canon_rat_expr(*value);
+    result.used_cancellation = cancelled;
+    return result;
+  }
+  if (nv->is_zero()) {
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    result.used_cancellation = cancelled;
+    return result;
+  }
+  int multiplicity = 0;
+  const auto rest = strip_pole_roots(den, factor, target, budget, &multiplicity);
+  if (!rest) return result;
+  const auto rv = up_eval(*rest, target);
+  if (!rv || rv->is_zero()) return result;
+  return lateral_sign(nv->sign() * rv->sign(), multiplicity, direction);
+}
+
+// Detector SINTATICO de oscilacao: sin/cos cujo argumento contem a variavel E um fator de
+// expoente negativo (nao limitado no alvo). Estreito de proposito: so afirma Bounded quando
+// a expressao INTEIRA eh esse sin/cos; qualquer outra forma segue para Unknown.
+bool contains_var(const Expression& expression, const Expression& var) {
+  if (same_var(expression, var)) return true;
+  for (const Expression& kid : expression.args())
+    if (contains_var(kid, var)) return true;
+  return false;
+}
+
+bool has_unbounded_factor(const Expression& expression, const Expression& var) {
+  if (expression.type() == NodeType::Pow && expression.args().size() == 2) {
+    const auto exponent = expression.args()[1].try_rational();
+    if (exponent && exponent->is_negative() && contains_var(expression.args()[0], var))
+      return true;
+  }
+  for (const Expression& kid : expression.args())
+    if (has_unbounded_factor(kid, var)) return true;
+  return false;
+}
+
+}  // namespace
+
+std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable,
+                                  CanonBudget& budget) {
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return std::nullopt;
+  auto parts = parse_expr(expression, variable, *key, budget);
+  if (!parts) return std::nullopt;
+  if (!single_variable(parts->first, *key) || !single_variable(parts->second, *key))
+    return std::nullopt;
+  return RatParts{parts->first, parts->second};
+}
+
+PointResult finite_limit(const Expression& expression, const Expression& variable,
+                         const Rational& target, DirectionKind direction, CanonBudget& budget) {
+  PointResult result;
+  const EvVal direct = eval_at(expression, variable, target);
+  if (direct.status == EvStatus::Value) {
+    result.status = LimitStatus::Exists;
+    result.value = canon_rat_expr(direct.value);
+    return result;
+  }
+  // Reutiliza o gcd REAL da camada algebraica antes da analise propia.
+  const Expression reduced = cancel(expression);
+  if (reduced != expression) {
+    const EvVal again = eval_at(reduced, variable, target);
+    if (again.status == EvStatus::Value) {
+      result.status = LimitStatus::Exists;
+      result.value = canon_rat_expr(again.value);
+      result.used_cancellation = true;
+      return result;
+    }
+  }
+  auto parts = split_rat(expression, variable, budget);
+  if (!parts || canon_is_zero(parts->den)) {
+    if (parts && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const auto key = canon_atom_key(variable, budget);
+  if (!key) return result;
+  return pole_route(parts->num, parts->den, *key, target, direction, budget);
+}
+
+PointResult infinite_limit(const Expression& expression, const Expression& variable,
+                           ExtendedKind kind, CanonBudget& budget) {
+  PointResult result;
+  auto parts = split_rat(expression, variable, budget);
+  const auto key = canon_atom_key(variable, budget);
+  if (!parts || !key || canon_is_zero(parts->den)) {
+    if (parts && key && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (canon_is_zero(parts->num)) {
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    return result;
+  }
+  const int deg_num = up_degree(parts->num), deg_den = up_degree(parts->den);
+  if (deg_num < deg_den) {
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    return result;
+  }
+  const Rational lc_num = leading_coefficient(parts->num, *key, deg_num);
+  const Rational lc_den = leading_coefficient(parts->den, *key, deg_den);
+  const auto ratio = canon_rat_div(lc_num, lc_den);
+  if (!ratio) return result;
+  int sign = lc_num.sign() * lc_den.sign();
+  const bool neg_target = kind == ExtendedKind::NegInfinity;
+  if (neg_target && (deg_num - deg_den) % 2 != 0) sign = -sign;
+  result.status = LimitStatus::Exists;
+  result.value = deg_num > deg_den ? extreme_for(sign) : canon_rat_expr(*ratio);
+  return result;
+}
+
+bool oscillatory(const Expression& expression, const Expression& variable) {
+  if (expression.fn_kind() != FnKind::Sin && expression.fn_kind() != FnKind::Cos)
+    return false;
+  const auto args = expression.args();
+  if (args.size() != 1) return false;
+  return contains_var(args[0], variable) && has_unbounded_factor(args[0], variable);
+}
+
+}  // namespace limit_detail
+}  // namespace symmath

@@ -1,58 +1,347 @@
-// Módulo calculus-derivative-limit: derivação (incluindo operador como valor) e limites
-// com status honesto — "não sei" nunca é confundido com "não existe".
+// Módulo calculus-derivative-limit: derivação REAL (regras formais com ausência honesta) e
+// limites por avaliação exata + análise racional, com status distinguindo "não existe",
+// "tem cotas" (oscilante) e "não sei".
+//
+// Fonte dourada: C:/dev/algebra_old/algebra/tests/expression_derivative_tests.cpp (basic /
+// advanced / general power rule), spec docs/proposta_suite_matematica.md níveis 05/06.
+// Validação independente: (a) check_form = expand-canônico + equivalent() do core; (b) diferença
+// central em double contra fórmula feita à mão. Tolerâncias explícitas: inteiro/racional EXATO;
+// identidades algébricas avaliadas numericamente 1e-10; derivada numérica da spec 1e-7.
 #include "../harness.hpp"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
 using namespace symmath;
 using namespace symmath::testing;
 
-Expression operator_form_x() { return derivative_of(symbol("f"), {1}); }
+namespace {
+
+Expression T() { return symbol("t"); }
+Expression neg(const Expression& e) { return mul({N(-1), e}); }
+Expression square(const Expression& u) { return pow(u, 2); }
+Expression one_over(const Expression& e) { return pow(e, number(-1)); }
+Expression recip_sqrt_one_minus(const Expression& u) {
+  return one_over(sqrt(make_add({N(1), neg(square(u))})));
+}
+
+// Forma canônica EXATA (expand normaliza coeficientes/ordem) + equivalência matemática.
+void check_form(const Expression& produced, const Expression& golden, const std::string& what) {
+  check(expand(produced) == expand(golden), what + " — forma canônica exata");
+  check(equivalent(produced, golden), what + " — equivalência matemática");
+}
+
+// --- Avaliação dupla em double: validação independente das fórmulas simbólicas -------------
+
+double rat_double(const Rational& value) {
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+double fn_double(FnKind kind, double value) {
+  switch (kind) {
+    case FnKind::Sin: return std::sin(value);
+    case FnKind::Cos: return std::cos(value);
+    case FnKind::Tan: return std::tan(value);
+    case FnKind::Exp: return std::exp(value);
+    case FnKind::Log: return std::log(value);
+    case FnKind::ArcSin: return std::asin(value);
+    case FnKind::ArcCos: return std::acos(value);
+    case FnKind::ArcTan: return std::atan(value);
+    case FnKind::Sinh: return std::sinh(value);
+    case FnKind::Cosh: return std::cosh(value);
+    case FnKind::Tanh: return std::tanh(value);
+    default: return std::nan("");
+  }
+}
+
+double neval(const Expression& expression, double x) {
+  const auto args = expression.args();
+  switch (expression.type()) {
+    case NodeType::Rational: return rat_double(expression.rational_value());
+    case NodeType::Symbol: return expression == X() ? x : std::nan("");
+    case NodeType::Add: {
+      double total = 0.0;
+      for (const Expression& term : args) total += neval(term, x);
+      return total;
+    }
+    case NodeType::Mul: {
+      double product = 1.0;
+      for (const Expression& factor : args) product *= neval(factor, x);
+      return product;
+    }
+    case NodeType::Pow: return args.size() == 2 ? std::pow(neval(args[0], x), neval(args[1], x))
+                                                : std::nan("");
+    case NodeType::Fn:
+      return args.size() == 1 ? fn_double(expression.fn_kind(), neval(args[0], x)) : std::nan("");
+    default:
+      return std::nan("");
+  }
+}
+
+// Diferença CENTRAL h=1e-5 vs fórmula simbólica; tolerância da spec para derivada: 1e-7.
+double central_difference(const Expression& function, double point) {
+  constexpr double h = 1e-5;
+  return (neval(function, point + h) - neval(function, point - h)) / (2.0 * h);
+}
+
+void check_deriv_numeric(const Expression& function, const Expression& formula, double point,
+                         const std::string& what) {
+  const double error = std::fabs(central_difference(function, point) - neval(formula, point));
+  check(error <= 1e-7, what + " — erro=" + std::to_string(error));
+}
+
+Direction direction_of(DirectionKind kind) {
+  Direction direction;
+  direction.kind = kind;
+  return direction;
+}
+
+struct ChainCase {
+  Expression source;
+  Expression expected;
+  std::string what;
+};
+
+LimitResult limit_at(const Expression& expression, const Expression& target,
+                     DirectionKind kind = DirectionKind::TwoSided) {
+  LimitPoint point;
+  point.variable = X();
+  point.target = target;
+  point.direction = direction_of(kind);
+  return limit(expression, point);
+}
+
+}  // namespace
 
 namespace {
 
-void test_diferenciacao_fiel() {
-  const Expression height = number(15) + 20 * X() - 5 * pow(X(), 2);
-  check(differentiate(height, X()) == height, "stub devolve a entrada: fluxo completo sem cálculo");
-  check(differentiate(height, X(), assumptions({})) == height, "variante com hipóteses executável");
-  check(differentiate(height, X(), 2) == height, "ordem explícita aceita sem reclamar");
-  check(differentiate(height, {diff_var(X()), diff_var(Y())}) == height, "ordens mistas por DiffVar");
-  EXPECT_REJECT(differentiate(X(), X(), -1), "ordem negativa LANÇA: pedido mal-formado não é resultado");
+void test_derivada_basica_old() {
+  check(differentiate(X(), X()) == N(1), "d/dx x = 1 (exact)");
+  check(differentiate(N(5), X()) == N(0), "d/dx 5 = 0");
+  check(differentiate(Y(), X()) == N(0), "d/dx y = 0");
+  check(differentiate(pow(X(), 2), X()) == mul({N(2), X()}), "d/dx x² = 2x — structural");
+  check_form(differentiate(pow(X(), 3), X()), mul({N(3), square(X())}), "d/dx x³ = 3x²");
+  check_form(differentiate(mul({N(3), square(X())}), X()), mul({N(6), X()}), "d/dx 3x² = 6x");
+  check_form(differentiate(add({square(X()), mul({N(2), X()}), N(1)}), X()),
+             add({mul({N(2), X()}), N(2)}), "d/dx (x²+2x+1) = 2x+2");
+  const Expression cubic = add({pow(X(), 3), mul({N(2), square(X())}), neg(mul({N(5), X()})), N(7)});
+  check_form(differentiate(cubic, X()),
+             add({mul({N(3), square(X())}), mul({N(4), X()}), neg(N(5))}), "d/dx x³+2x²−5x+7");
 }
 
-void test_operador_derivada() {
-  const Expression operator_form = derivative_of(symbol("f"), {1});
-  check(is_derivative_operator(operator_form), "operador é reconhecível estruturalmente");
-  check(total_order(derivative_term(symbol("f"), {1, 2})) == 3, "derivada mista soma as ordens");
+void test_derivada_missao_fisica() {
+  // Mission gold: h(t) = 15 + 20t − 5t² → h'(t) = 20 − 10t (validado à mão na spec).
+  const Expression height = add({N(15), mul({N(20), T()}), neg(mul({N(5), square(T())}))});
+  check_form(differentiate(height, T()), add({N(20), neg(mul({N(10), T()}))}), "h'(t)=20−10t");
+  check(differentiate(height, T(), 0) == height, "ordem 0 é identidade legítima");
+  check(equivalent(differentiate(height, T(), 2), N(-10)), "h''(t) = −10 exato");
+  EXPECT_REJECT(differentiate(X(), X(), -1), "ordem negativa LANÇA");
+}
+
+void test_produto_quociente_cadeia_old() {
+  check(differentiate(mul({X(), Y()}), X()) == Y(), "d/dx (x·y) = y");
+  check(differentiate(mul({X(), Y()}), Y()) == X(), "d/dy (x·y) = x");
+  check_deriv_numeric(one_over(X()), neg(one_over(square(X()))), 2.3, "d/dx (1/x) = −1/x²");
+  const ChainCase chain_cases[] = {
+      {sin(square(X())), mul({cos(square(X())), mul({N(2), X()})}), "d/dx sin(x²) = cos(x²)·2x"},
+      {make_fn(FnKind::Exp, {square(X())}),
+       mul({make_fn(FnKind::Exp, {square(X())}), mul({N(2), X()})}), "d/dx exp(x²)"},
+      {sin(sin(sin(X()))),
+       mul({cos(sin(sin(X()))), mul({cos(sin(X())), cos(X())})}), "cadeia tripla sen"},
+  };
+  for (const auto& item : chain_cases)
+    check(differentiate(item.source, X()) == item.expected, item.what + " — structural");
+}
+
+void test_potencia_racional_e_geral() {
+  // Mission gold: d/dx x^(1/2) = 1/(2 x^(1/2)) ≡ (1/2)x^(-1/2).
+  const Expression half_power = differentiate(pow(X(), rational(1, 2)), X());
+  check(half_power == mul({rational(1, 2), pow(X(), rational(-1, 2))}), "d/dx x^(1/2) structural");
+  check_deriv_numeric(pow(X(), rational(1, 2)), mul({rational(1, 2), one_over(sqrt(X()))}), 4.0,
+                      "d/dx x^(1/2) em x=4 vale 1/4");
+  // General power rule (old tests): x^x → x^x (log x + 1); (x+1)^x similar.
+  const Expression self_pow = pow(X(), X());
+  check_deriv_numeric(self_pow, mul({self_pow, add({log(X()), N(1)})}), 1.7, "d/dx xˣ");
+  const Expression shifted = pow(add({X(), N(1)}), X());
+  const Expression unit_plus = add({X(), N(1)});
+  check_deriv_numeric(shifted,
+                      mul({shifted, add({mul({X(), one_over(unit_plus)}), log(unit_plus)})}),
+                      0.8, "d/dx (x+1)ˣ");
+}
+
+void test_trig_inversas_exp_log() {
+  check_deriv_numeric(make_fn(FnKind::ArcSin, {X()}), recip_sqrt_one_minus(X()), 0.5,
+                      "d/dx arcsen x = 1/√(1−x²)");
+  check_deriv_numeric(make_fn(FnKind::ArcCos, {X()}), neg(recip_sqrt_one_minus(X())), 0.4,
+                      "d/dx arccos x = −1/√(1−x²)");
+  check_deriv_numeric(make_fn(FnKind::ArcTan, {X()}),
+                      one_over(make_add({N(1), square(X())})), 0.7, "d/dx arctan x = 1/(1+x²)");
+  check_deriv_numeric(log(sin(X())), mul({cos(X()), one_over(sin(X()))}), 0.9,
+                      "d/dx log(sin x) = cos x / sin x");
+  check_deriv_numeric(tan(X()), one_over(square(cos(X()))), 0.6, "d/dx tan x = 1/cos²x");
+  check_deriv_numeric(make_fn(FnKind::Sinh, {X()}), make_fn(FnKind::Cosh, {X()}), 0.3,
+                      "d/dx sinh x = cosh x");
+  check_deriv_numeric(make_fn(FnKind::Tanh, {X()}), one_over(square(make_fn(FnKind::Cosh, {X()}))),
+                      0.4, "d/dx tanh x = 1/cosh²x");
+  check_deriv_numeric(log(exp(add({square(X()), N(1)}))),
+                      mul({one_over(make_fn(FnKind::Exp, {add({square(X()), N(1)})})),
+                           mul({make_fn(FnKind::Exp, {add({square(X()), N(1)})}),
+                                mul({N(2), X()})})}),
+                      1.1, "d/dx log(exp(x²+1)) — old R27");
+}
+
+void test_constantes_operadores_lineares() {
+  check(differentiate(constant("pi"), X()) == N(0), "d pi = 0");
+  check(differentiate(constant("e"), X()) == N(0), "d e = 0");
+  check(differentiate(constant("i"), X()) == N(0), "d i = 0");
+  // Parciais mistas: ordem não altera resultado em função suave (Schwarz verificado, não suposto).
+  const Expression mixed = mul({square(X()), Y()});
+  check(equivalent(differentiate(mixed, {diff_var(X()), diff_var(Y())}),
+                   differentiate(mixed, {diff_var(Y()), diff_var(X())})),
+        "D[x,y](x²y) = D[y,x](x²y) — Schwarz");
+  check(equivalent(differentiate(mul({X(), Y()}), {diff_var(X()), diff_var(Y())}), N(1)),
+        "∂²/∂x∂y (xy) = 1");
+  const DiffVar symbolic_order{X(), pow(X(), rational(1, 2))};
+  check(differentiate(mul({X(), Y()}), {symbolic_order}).is_null(),
+        "ordem fracionária sem prova = ausência honesta");
+}
+
+}  // namespace
+
+namespace {
+
+void test_absencia_honesta() {
+  check(differentiate(gamma(X()), X()).is_null(), "gamma fora das regras: ausência");
+  check(differentiate(make_fn(FnKind::Erf, {X()}), X()).is_null(), "erf fora das regras: ausência");
+  check(differentiate(make_fn(FnKind::Floor, {X()}), X()).is_null(), "floor fora das regras");
+  const Expression custom = custom_function(Identifier("h"), {X()});
+  check(differentiate(custom, X()).is_null(), "função indefinida sem regras: ausência");
+  check(differentiate(abs(X()), X()).is_null(), "|x| sem hipótese: ausente (palpite proibido)");
+  const Assumptions hyp{nonzero(X())};
+  const Expression with_sign = differentiate(abs(X()), X(), hyp);
+  check(with_sign.try_fn_kind() == FnKind::Sign, "|x| sob nonzero(x) deriva sign(x)");
+  check(differentiate(abs(X()), X(), assumptions({positive(X())})) == N(1),
+        "|x| sob positive(x) deriva 1");
+}
+
+void test_regras_usuario() {
+  // Semântica escolhida: as definições do usuário REESCREVEM a função antes de derivar.
+  const Identifier subject("h");
+  const RewriteTable table = definition_table({{subject,
+      rule_immediate(7u, of_type(NodeType::Fn), mul({X(), X()}))}});
+  const Expression custom = custom_function(subject, {X()});
+  check_form(differentiate(custom, X(), table), mul({N(2), X()}), "h reescrita x² → deriva 2x");
+  check(differentiate(custom, X(), RewriteTable{}).is_null(),
+        "tabela vazia não inventa regra: ausência mantida");
+}
+
+void test_operador_derivada_portado() {
+  const Expression op = derivative_of(symbol("f"), {1});
+  check(is_derivative_operator(op), "operador reconhecível estruturalmente");
+  check(total_order(derivative_term(symbol("f"), {1, 2})) == 3, "ordens somam");
   const std::vector<long long> orders{1};
-  check(derivative_orders(derivative_term(symbol("f"), orders)) == orders, "ordens recuperáveis na ordem pedida");
-  ExprFunction apply_op = symmath::operator_form(operator_form_x());
+  check(derivative_orders(derivative_term(symbol("f"), orders)) == orders, "ordens recuperáveis");
+  ExprFunction apply_op = symmath::operator_form(op);
   check(!apply_op(X()).is_null(), "operator_form produz função aplicável");
-  check(!is_derivative(add({X(), Y()})), "soma comum NÃO é operador de derivada");
+  check(!is_derivative(add({X(), Y()})), "soma comum NÃO é operador");
+}
+
+void test_limites_diretos() {
+  const LimitResult quad = limit_at(square(X()) + N(1), N(3));
+  check(quad.status == LimitStatus::Exists && quad.value == N(10), "lim (x²+1, x→3) = 10 exato");
+  check(!quad.needs_conditions(), "continuidade direta não fabrica condição");
+  const LimitResult inv = limit_at(one_over(X()), N(2));
+  check(inv.resolved() && inv.value == rational(1, 2), "lim (1/x, x→2) = 1/2 exato");
+  check(limit_at(sin(X()), N(0)).value == N(0), "lim sen x (x→0) = 0 por continuidade");
+  check(limit_at(cos(X()), N(0)).value == N(1), "lim cos x (x→0) = 1 por continuidade");
+  check(limit_at(make_fn(FnKind::Exp, {X()}), N(0)).value == N(1), "lim exp x (x→0) = 1");
+}
+
+void test_limites_zero_sobre_zero() {
+  const Expression quotient = (square(X()) - N(4)) / (X() - N(2));
+  const LimitResult result = limit_at(quotient, N(2));
+  check(result.status == LimitStatus::Exists && result.value == N(4),
+        "lim (x²−4)/(x−2) em x→2 = 4 (0/0 cancelado via gcd)");
+  check(!result.needs_conditions(), "Automatic não fabrica condição sobre cancelamento");
+  LimitOptions always;
+  always.conditions = ConditionPolicy::Always;
+  const LimitResult guarded = limit(quotient, limit_point(X(), N(2)), {}, always);
+  check(guarded.needs_conditions(), "Always registra a restrição x ≠ 2 do cancelamento");
+  const LimitResult other = limit_at((square(X()) - N(1)) / (X() - N(1)), N(1));
+  check(other.resolved() && other.value == N(2), "lim (x²−1)/(x−1) em x→1 = 2");
+}
+
+void test_limites_laterais() {
+  const LimitResult above = limit_at(one_over(X()), N(0), DirectionKind::FromAbove);
+  check(above.status == LimitStatus::Exists && extended_kind_of(above.value) == ExtendedKind::PosInfinity,
+        "lim 1/x (x→0⁺) = +∞");
+  const LimitResult below = limit_at(one_over(X()), N(0), DirectionKind::FromBelow);
+  check(below.resolved() && extended_kind_of(below.value) == ExtendedKind::NegInfinity,
+        "lim 1/x (x→0⁻) = −∞");
+  const LimitResult two_sided = limit_at(one_over(X()), N(0));
+  check(two_sided.status == LimitStatus::DoesNotExist && !two_sided.resolved(),
+        "dois lados discordam: DoesNotExist, sem valor fabricado");
+  check(two_sided.failure == FailureKind::None, "'não existe' não é falha de implementação");
+  const LimitResult squared = limit_at(one_over(square(X())), N(0));
+  check(squared.resolved() && extended_kind_of(squared.value) == ExtendedKind::PosInfinity,
+        "lim 1/x² (dois lados) = +∞ (multiplicidade par)");
+  check(limit_at(one_over(square(X())), N(0), DirectionKind::FromBelow).resolved(),
+        "1/x² por baixo também fecha em +∞");
+}
+
+void test_limites_no_infinito() {
+  const Expression ratio = (mul({N(2), pow(X(), 3)}) + X()) /
+                           (mul({N(5), pow(X(), 3)}) - N(7));
+  check(limit_at(ratio, positive_infinity()).value == rational(2, 5),
+        "grau igual em +∞ → 2/5");
+  check(limit_at(ratio, negative_infinity()).value == rational(2, 5), "grau igual em −∞ → 2/5");
+  const Expression growing = (square(X()) + N(1)) / (X() + N(3));
+  check(extended_kind_of(limit_at(growing, positive_infinity()).value) == ExtendedKind::PosInfinity,
+        "grau num > den em +∞ → +∞");
+  check(extended_kind_of(limit_at(growing, negative_infinity()).value) == ExtendedKind::NegInfinity,
+        "diferença ímpar de graus em −∞ inverte o sinal");
+  const Expression fading = (X() + N(1)) / (square(X()) + N(4));
+  check(limit_at(fading, positive_infinity()).value == N(0) &&
+            limit_at(fading, negative_infinity()).value == N(0),
+        "grau den > num → 0 nos dois infinitos");
 }
 
 void test_limites_honestos() {
-  const LimitResult result = limit(sin(X()) / X(), limit_point(X(), number(0)));
-  check(is_failure(result.failure), "cálculo não suportado reporta FailureKind");
-  check(result.status != LimitStatus::DoesNotExist, "'não sei' ≠ 'não existe'");
-  check(!result.resolved(), "valor ausente até haver método real");
-  check(!result.needs_conditions(), "nenhuma condição fabricada");
-  const LimitResult nested = limit_nested(sin(X()), {limit_point(X(), number(0))}, {}, {});
-  check(is_failure(nested.failure), "limit_nested mantém o mesmo contrato honesto");
-  const LimitResult multi = limit_multivariate(sin(X()), {limit_point(X(), number(0))}, {}, {});
-  check(is_failure(multi.failure), "limit_multivariate também declara a ausência");
+  const Expression wave = sin(one_over(X()));
+  const LimitResult oscillating = limit(wave, limit_point(X(), N(0)));
+  check(oscillating.status == LimitStatus::Bounded, "sen(1/x): Bounded ('tem cotas')");
+  check(!oscillating.resolved(), "cotas não são valor: nada de número fabricado");
+  check(oscillating.failure == FailureKind::None, "Bounded não é falha");
+  check(oscillating.status != LimitStatus::DoesNotExist, "'não sei cotar valor' ≠ 'não existe'");
+  const LimitResult squeeze = limit(sin(X()) / X(), limit_point(X(), N(0)));
+  check(squeeze.status == LimitStatus::Unknown && !squeeze.resolved(),
+        "sen x / x pede esmagamento: Unknown honesto (valor real é 1, não provado aqui)");
+  const LimitResult outside = limit(make_fn(FnKind::ArcSin, {X()}), limit_point(X(), N(2)));
+  check(outside.status == LimitStatus::Unknown && !outside.resolved(),
+        "arcsen fora do domínio real em x→2: Unknown, nunca palpite");
+  check(limit_at(make_fn(FnKind::ArcSin, {X()}), N(0)).value == N(0),
+        "arcsen(0) = 0 por continuidade (tabela de pontos notáveis)");
 }
 
-void test_direcoes_e_status() {
+void test_aninhados_e_multivariados() {
+  const Expression quotient = (square(X()) - N(4)) / (X() - N(2));
+  const LimitResult nested = limit_nested(quotient, {limit_point(X(), N(2))}, {}, {});
+  check(nested.status == LimitStatus::Exists && nested.value == N(4),
+        "limit_nested aplica o ponto declarado e resolve 4");
+  const LimitResult blocked = limit_nested(sin(one_over(X())), {limit_point(X(), N(0))}, {}, {});
+  check(blocked.status == LimitStatus::Bounded, "passo oscilante propaga status, ordem literal");
+  const LimitResult multi = limit_multivariate(mul({X(), Y()}),
+      {limit_point(X(), N(0)), limit_point(Y(), N(3))}, {}, {});
+  check(is_failure(multi.failure), "simultâneo permanece NotSupported (gap documentado)");
+}
+
+void test_direcoes_e_status_portado() {
   check(std::string(direction_kind_name(DirectionKind::FromAbove)) == "from-above",
         "direção tem nome diagnosticável");
   check(std::string(limit_status_name(LimitStatus::Unknown)) == "unknown", "status tem nome estável");
-  check(limit_point(X(), positive_infinity()).target.type() == NodeType::Extended ||
-        !limit_point(X(), positive_infinity()).target.is_null(),
-        "ponto no infinito é Expressão válida");
-  Direction above;
-  above.kind = DirectionKind::FromAbove;
+  Direction above = direction_of(DirectionKind::FromAbove);
   check(above.kind == DirectionKind::FromAbove, "Direction carrega a variante declarada");
 }
 
@@ -60,9 +349,21 @@ void test_direcoes_e_status() {
 
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-derivative-limit\n";
-  scenario("diferenciacao-fiel", test_diferenciacao_fiel);
-  scenario("operador-derivada", test_operador_derivada);
+  scenario("derivada-basica-old", test_derivada_basica_old);
+  scenario("derivada-missao-fisica", test_derivada_missao_fisica);
+  scenario("produto-quociente-cadeia", test_produto_quociente_cadeia_old);
+  scenario("potencia-racional-e-geral", test_potencia_racional_e_geral);
+  scenario("trig-inversas-exp-log", test_trig_inversas_exp_log);
+  scenario("constantes-operadores-lineares", test_constantes_operadores_lineares);
+  scenario("ausencia-honesta", test_absencia_honesta);
+  scenario("regras-de-usuario", test_regras_usuario);
+  scenario("operador-derivada-portado", test_operador_derivada_portado);
+  scenario("limites-diretos", test_limites_diretos);
+  scenario("limites-zero-sobre-zero", test_limites_zero_sobre_zero);
+  scenario("limites-laterais", test_limites_laterais);
+  scenario("limites-no-infinito", test_limites_no_infinito);
   scenario("limites-honestos", test_limites_honestos);
-  scenario("direcoes-e-status", test_direcoes_e_status);
+  scenario("aninhados-multivariados", test_aninhados_e_multivariados);
+  scenario("direcoes-status-portado", test_direcoes_e_status_portado);
   return report("calculus-derivative-limit valida");
 }

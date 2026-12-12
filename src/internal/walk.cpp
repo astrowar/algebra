@@ -21,10 +21,10 @@ Expression rebuild_levels(const Expression& node, const LevelSpec& spec, long lo
     const std::optional<Expression> replacement = visit(node, depth);
     if (replacement && *replacement != node) return *replacement;
   }
-  auto shell = clone_scalars(node);
+  std::vector<Expression> children;
   for (const Expression& child : node.args())
-    push_operand(shell, rebuild_levels(child, spec, depth + 1, visit), "rewrite_levels");
-  return Expression(adopt(std::move(shell)));
+    children.push_back(rebuild_levels(child, spec, depth + 1, visit));
+  return Expression(rebuild_node(node, children, "rewrite_levels"));
 }
 
 }  // namespace
@@ -39,10 +39,10 @@ Expression rewrite_levels(const Expression& root, const LevelSpec& spec,
 Expression rebuild_post(const Expression& node, const LevelSpec& spec, long long depth,
                         const PostLevelVisitor& visit) {
   if (node.is_null()) return node;
-  auto shell = clone_scalars(node);
+  std::vector<Expression> children;
   for (const Expression& child : node.args())
-    push_operand(shell, rebuild_post(child, spec, depth + 1, visit), "rewrite_postorder");
-  Expression rebuilt(adopt(std::move(shell)));
+    children.push_back(rebuild_post(child, spec, depth + 1, visit));
+  Expression rebuilt(rebuild_node(node, children, "rewrite_postorder"));
   if (!qualifies(spec, depth)) return rebuilt;
   const std::optional<Expression> replacement = visit(rebuilt);
   return (replacement && *replacement != rebuilt) ? *replacement : rebuilt;

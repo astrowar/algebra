@@ -1,35 +1,82 @@
-// ESQUELETO: derivacao ainda nao existe; operadores e parciais mistas sao valores.
+// Derivacao REAL: regras formais em calculus/diff_detail (privado deste modulo). O contrato
+// publica mantem as duas visoes do esqueleto — expressao e operador — com ausencia honesta:
+// formas fora do dominio das regras devolvem Expression() nula (contrato de core/failure.hpp),
+// ordem negativa continua sendo entrada invalida (reject), e as regras do usuario sao aplicadas
+// ANTES da derivacao interna via rewrite() do engine (semantica registrada no relatorio).
 #include "symmath/core/trap.hpp"
 #include "symmath/calculus/differentiate.hpp"
 
-#include <stdexcept>
+#include "calculus/diff_detail.hpp"
+#include "symmath/engine/definitions.hpp"   // rewrite(expression, table)
 
 namespace symmath {
 
-Expression differentiate(const Expression& expression, const Expression&) { return expression; }
+namespace {
 
-Expression differentiate(const Expression& expression, const Expression&, const Assumptions&) {
-  // Hipoteses ainda sem efeito: sob real(x), |x| deveria se comportamento como sign(x).
-  return expression;
+Expression or_null(const std::optional<Expression>& value) {
+  return value ? *value : Expression();
 }
 
-Expression differentiate(const Expression& expression, const Expression&, long long order) {
+// Ordem precisa ser inteiro nao negativo; fracionaria/simbolica exigiria prova de integralidade.
+std::optional<long long> integral_order(const Expression& order) {
+  const auto value = order.try_rational();
+  if (!value || !value->is_integer()) return std::nullopt;
+  const Integer integer_value = value->numerator();
+  if (!integer_value.fits_long_long()) return std::nullopt;
+  return integer_value.to_long_long();
+}
+
+Expression apply_order(const Expression& expression, const Expression& variable, long long order,
+                       const Assumptions& assumptions) {
+  Expression current = expression;
+  for (long long step = 0; step < order; ++step) {
+    auto next = diff_core(current, variable, assumptions);
+    if (!next) return Expression();
+    current = *next;
+  }
+  return current;
+}
+
+}  // namespace
+
+Expression differentiate(const Expression& expression, const Expression& variable) {
+  return or_null(diff_core(expression, variable, Assumptions{}));
+}
+
+Expression differentiate(const Expression& expression, const Expression& variable,
+                         const Assumptions& assumptions) {
+  // Hipoteses com efeito registrado: |x| so deriva sob nonzero(x)/positive(x) (diff_detail).
+  return or_null(diff_core(expression, variable, assumptions));
+}
+
+Expression differentiate(const Expression& expression, const Expression& variable, long long order) {
   if (order < 0)
     reject("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");
-  // Convenção de stub: devolve a entrada para qualquer ordem não negativa.
-  return expression;
+  return apply_order(expression, variable, order, Assumptions{});
 }
 
-Expression differentiate(const Expression& expression, std::initializer_list<DiffVar>) {
-  // TODO(Algebra Engine): aplicar as derivadas por variavel em sequencia; a ordem das
-  // variaveis nao altera o resultado para funcoes suaves, mas isso deve ser verificado,
-  // nao assumido (Schwarz). Ordens simbolicas exigem prova de integralidade positiva.
-  return expression;
+Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables) {
+  // Parciais mistas aplicadas em sequencia; ordens negativas sao o mesmo erro mal-formado
+  // da sobrecarga escalar, fracionarias sao ausencia honesta (nao ha prova aqui).
+  Expression current = expression;
+  for (const DiffVar& entry : variables) {
+    const auto order = integral_order(entry.order);
+    if (!order) return Expression();
+    if (*order < 0) reject("differentiate: ordem negativa — use integrate()");
+    auto next = apply_order(current, entry.variable, *order, Assumptions{});
+    if (next.is_null()) return Expression();
+    current = next;
+  }
+  return current;
 }
 
-Expression differentiate(const Expression&, const Expression&, const RewriteTable&) {
-  // As regras do usuario entram como valor; o motor deve tenta-las antes das internas.
-  return Expression();
+Expression differentiate(const Expression& expression, const Expression& variable,
+                         const RewriteTable& user_rules) {
+  // Semantica escolhida: as definicoes do usuario REESCREVEM a funcao antes de derivar
+  // (regras de propria forma f[x_] := ... exigiriam padroes de derivada, gap registrado).
+  const RewriteOutcome outcome = rewrite(expression, user_rules);
+  if (outcome.failed() || outcome.expression.is_null()) return Expression();
+  return or_null(diff_core(outcome.expression, variable, Assumptions{}));
 }
 
 Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
@@ -67,8 +114,5 @@ ExprFunction operator_form(const Expression& operator_expression) {
     return apply_function(operator_expression, {argument});
   };
 }
-
-// TODO(Algebra Engine): regras formais (soma, produto, cadeia, potencias de expoente
-// racional, inversas) — exige aritmética exata de Rational ate para 3-1.
 
 }  // namespace symmath

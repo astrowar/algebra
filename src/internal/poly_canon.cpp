@@ -456,6 +456,11 @@ canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBu
   return std::make_pair(prune_zero(quotient), remainder);
 }
 
+Expression canon_rat_expr(const Rational& value) {
+  return value.is_integer() ? number(value.numerator())
+                            : rational(value.numerator(), value.denominator());
+}
+
 void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out) {
   if (expr.type() != flatten_head) {
     out.push_back(expr);
@@ -465,11 +470,6 @@ void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Ex
 }
 
 namespace {
-
-Expression render_coefficient(const Rational& coeff) {
-  return coeff.is_integer() ? number(coeff.numerator())
-                            : rational(coeff.numerator(), coeff.denominator());
-}
 
 long long total_degree_of(const MonoKey& mono) {
   long long degree = 0;
@@ -481,7 +481,7 @@ long long total_degree_of(const MonoKey& mono) {
 std::optional<Expression> render_monomial(const MonoKey& mono, const Rational& coeff,
                                           const CanonAtoms& atoms) {
   std::vector<Expression> factors;
-  if (!coeff.is_one()) factors.push_back(render_coefficient(coeff));
+  if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
   for (const auto& pair : mono) {
     const auto found = atoms.find(pair.first);
     if (found == atoms.end()) return std::nullopt;
