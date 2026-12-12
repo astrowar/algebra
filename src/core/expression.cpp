@@ -1,0 +1,310 @@
+// Nucleo: construcao da AST e igualdade estrutural. Nenhum texto participa da
+// semantica; a impressao vive em core/format.cpp.
+#include "symmath/core/expression.hpp"
+
+namespace symmath {
+
+const char* node_type_name(NodeType type) {
+  switch (type) {
+    case NodeType::Literal: return "literal";
+    case NodeType::Symbol: return "symbol";
+    case NodeType::Constant: return "constant";
+    case NodeType::Add: return "add";
+    case NodeType::Mul: return "mul";
+    case NodeType::Pow: return "pow";
+    case NodeType::Fn: return "fn";
+    case NodeType::Lambda: return "lambda";
+    case NodeType::Apply: return "apply";
+    case NodeType::Hold: return "hold";
+    case NodeType::List: return "list";
+  }
+  return "?";
+}
+
+const char* hold_kind_name(HoldKind kind) {
+  switch (kind) {
+    case HoldKind::None: return "none";
+    case HoldKind::All: return "all";
+    case HoldKind::First: return "first";
+    case HoldKind::Rest: return "rest";
+  }
+  return "?";
+}
+
+std::string_view fn_kind_name(FnKind kind) {
+  switch (kind) {
+    case FnKind::None: return "";
+    case FnKind::Sin: return "sin";
+    case FnKind::Cos: return "cos";
+    case FnKind::Tan: return "tan";
+    case FnKind::Exp: return "exp";
+    case FnKind::Log: return "log";
+    case FnKind::Gamma: return "gamma";
+    case FnKind::Abs: return "abs";
+  }
+  return "?";
+}
+
+FnKind fn_kind_of(std::string_view name) {
+  if (name == "sin") return FnKind::Sin;
+  if (name == "cos") return FnKind::Cos;
+  if (name == "tan") return FnKind::Tan;
+  if (name == "exp") return FnKind::Exp;
+  if (name == "log") return FnKind::Log;
+  if (name == "gamma") return FnKind::Gamma;
+  if (name == "abs") return FnKind::Abs;
+  return FnKind::None;
+}
+
+NodeType Expression::type() const {
+  static const NodeType kDefault = NodeType::Literal;
+  if (node_ == nullptr) return kDefault;
+  return node_->type;
+}
+
+Literal Expression::literal_value() const {
+  if (node_ == nullptr || node_->type != NodeType::Literal) return Literal();
+  return node_->literal;
+}
+
+Identifier Expression::symbol_identity() const {
+  if (node_ == nullptr) return Identifier();
+  if (node_->type != NodeType::Symbol && node_->type != NodeType::Constant)
+    return Identifier();
+  return node_->symbol_id;
+}
+
+FnKind Expression::fn_kind() const {
+  if (node_ == nullptr || node_->type != NodeType::Fn) return FnKind::None;
+  return node_->fn;
+}
+
+std::vector<Expression> Expression::args() const {
+  std::vector<Expression> out;
+  if (node_ == nullptr) return out;
+  out.reserve(node_->args.size());
+  for (const auto& arg : node_->args) out.emplace_back(arg);
+  return out;
+}
+
+bool Expression::operator==(const Expression& other) const {
+  return expr_equal(*this, other);
+}
+
+namespace {
+
+NodePtr adopt(std::shared_ptr<Node> node) { return NodePtr(std::move(node)); }
+
+std::shared_ptr<Node> new_node(NodeType type) {
+  auto node = std::make_shared<Node>();
+  node->type = type;
+  return node;
+}
+
+Expression build_add(const std::vector<Expression>& terms) {
+  auto node = new_node(NodeType::Add);
+  for (const auto& term : terms) node->args.push_back(term.node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression build_mul(const std::vector<Expression>& factors) {
+  auto node = new_node(NodeType::Mul);
+  for (const auto& factor : factors) node->args.push_back(factor.node());
+  return Expression(adopt(std::move(node)));
+}
+
+}  // namespace
+
+// --- Construtores -----------------------------------------------------------
+
+Expression symbol(std::string_view name) {
+  auto node = new_node(NodeType::Symbol);
+  node->symbol_id = Identifier(name);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression constant(std::string_view name) {
+  auto node = new_node(NodeType::Constant);
+  node->symbol_id = Identifier(name);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression number(long long value) {
+  auto node = new_node(NodeType::Literal);
+  node->literal = Literal(value);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression rational(long long numerator, long long denominator) {
+  auto node = new_node(NodeType::Literal);
+  node->literal = Literal(numerator, denominator);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression make_add(const std::vector<Expression>& terms) { return build_add(terms); }
+
+Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }
+
+Expression make_pow(const Expression& base, const Expression& exponent) {
+  auto node = new_node(NodeType::Pow);
+  node->args.push_back(base.node());
+  node->args.push_back(exponent.node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression make_fn(FnKind kind, const std::vector<Expression>& args) {
+  auto node = new_node(NodeType::Fn);
+  node->fn = kind;
+  for (const auto& arg : args) node->args.push_back(arg.node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression lambda(const std::vector<Identifier>& parameters, const Expression& body) {
+  auto node = new_node(NodeType::Lambda);
+  // Parametros sao identidades atomicas, guardadas como nos Symbol folha.
+  for (const auto& parameter : parameters) {
+    auto leaf = new_node(NodeType::Symbol);
+    leaf->symbol_id = parameter;
+    node->args.push_back(adopt(std::move(leaf)));
+  }
+  node->args.push_back(body.node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression apply_function(const Expression& function_term,
+                          const std::vector<Expression>& arguments) {
+  auto node = new_node(NodeType::Apply);
+  node->args.push_back(function_term.node());
+  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
+  auto node = new_node(NodeType::Hold);
+  // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
+  auto mode = new_node(NodeType::Literal);
+  mode->literal = Literal(static_cast<long long>(kind));
+  node->args.push_back(adopt(std::move(mode)));
+  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  return Expression(adopt(std::move(node)));
+}
+
+HoldKind hold_kind_of(const Expression& expression) {
+  if (expression.is_null() || expression.type() != NodeType::Hold) return HoldKind::None;
+  const auto args = expression.args();
+  if (args.empty() || args[0].type() != NodeType::Literal) return HoldKind::None;
+  const long long value = args[0].literal_value().numerator();
+  if (value < 0 || value > static_cast<long long>(HoldKind::Rest)) return HoldKind::None;
+  return static_cast<HoldKind>(value);
+}
+
+bool is_held(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Hold;
+}
+
+NodeType expression_head(const Expression& expression) {
+  if (expression.is_null()) return NodeType::Literal;
+  return expression.type();
+}
+
+Expression list(std::initializer_list<Expression> elements) {
+  return list(std::vector<Expression>(elements));
+}
+
+Expression list(const std::vector<Expression>& elements) {
+  auto node = new_node(NodeType::List);
+  for (const auto& element : elements) node->args.push_back(element.node());
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_list(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::List;
+}
+
+Expression rebuild(NodeType head, const std::vector<Expression>& arguments) {
+  auto node = new_node(head);
+  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression apply_to_args(const Expression& function_term, const Expression& target) {
+  // Equivalent a f @@ expr: o termo aplicado permanece a cabeca da aplicacao e os
+  // demais operandos vem do alvo. Nada e reduzido neste estagio.
+  return apply_function(function_term, target.args());
+}
+
+Expression add(std::initializer_list<Expression> terms) {
+  return build_add(std::vector<Expression>(terms));
+}
+
+Expression mul(std::initializer_list<Expression> factors) {
+  return build_mul(std::vector<Expression>(factors));
+}
+
+// --- Operadores -------------------------------------------------------------
+
+Expression operator+(Expression a) { return a; }
+Expression operator-(Expression a) { return mul({number(-1), a}); }
+
+Expression operator+(const Expression& a, const Expression& b) { return add({a, b}); }
+Expression operator-(const Expression& a, const Expression& b) { return add({a, -b}); }
+Expression operator*(const Expression& a, const Expression& b) { return mul({a, b}); }
+Expression operator/(const Expression& a, const Expression& b) {
+  return mul({a, pow(b, -1LL)});
+}
+Expression operator^(const Expression& a, const Expression& b) { return pow(a, b); }
+
+Expression pow(const Expression& base, const Expression& exponent) {
+  return make_pow(base, exponent);
+}
+
+Expression pow(const Expression& base, long long exponent) {
+  return make_pow(base, number(exponent));
+}
+
+#define SYMMATH_FN(kind, fname) \
+  Expression fname(const Expression& x) { return make_fn(FnKind::kind, {x}); }
+
+SYMMATH_FN(Sin, sin)
+SYMMATH_FN(Cos, cos)
+SYMMATH_FN(Tan, tan)
+SYMMATH_FN(Exp, exp)
+SYMMATH_FN(Log, log)
+SYMMATH_FN(Gamma, gamma)
+SYMMATH_FN(Abs, abs)
+
+#undef SYMMATH_FN
+
+Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }
+
+// --- Utilitarios ------------------------------------------------------------
+
+bool expr_equal(const Expression& a, const Expression& b) {
+  if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
+  if (a.type() != b.type()) return false;
+  switch (a.type()) {
+    case NodeType::Literal: return a.literal_value() == b.literal_value();
+    case NodeType::Symbol:
+    case NodeType::Constant: return a.symbol_identity() == b.symbol_identity();
+    case NodeType::Fn: {
+      if (a.fn_kind() != b.fn_kind()) return false;
+      break;
+    }
+    default: break;
+  }
+  const auto left = a.args();
+  const auto right = b.args();
+  if (left.size() != right.size()) return false;
+  for (std::size_t i = 0; i < left.size(); ++i)
+    if (!expr_equal(left[i], right[i])) return false;
+  return true;
+}
+
+std::size_t count_nodes(const Expression& e) {
+  if (e.is_null()) return 0;
+  std::size_t total = 1;
+  for (const auto& arg : e.args()) total += count_nodes(arg);
+  return total;
+}
+
+}  // namespace symmath

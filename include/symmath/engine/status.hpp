@@ -1,0 +1,95 @@
+// Diagnostico do build — enumerador tipado das operacoes publicas. O registro nao
+// usa strings: cada operacao tem uma identidade enumerada, e o nome textual existe
+// apenas para relatorios humanos (operation_name).
+#pragma once
+
+#include <vector>
+
+namespace symmath {
+
+enum class Operation {
+  // Expansao
+  Expand,
+  ExpandAll,
+  // Fatoracao
+  Factor,
+  FactorTerms,
+  FactorList,
+  FactorComplete,
+  FactorTermsList,
+  // Simplificacao
+  Simplify,
+  Refine,
+  CandidateForms,
+  BestCandidate,
+  FullSimplify,
+  // Expressoes racionais
+  Together,
+  Apart,
+  Cancel,
+  DomainRestrictions,
+  // Polinomios
+  Collect,
+  Coefficient,
+  CoefficientList,
+  CoefficientRules,
+  MonomialList,
+  TermsList,
+  Exponent,
+  Degree,
+  PolynomialQuotient,
+  PolynomialRemainder,
+  PolynomialGcd,
+  // Estrutura
+  Numerator,
+  Denominator,
+  Part,
+  First,
+  Last,
+  PartPath,
+  Length,
+  Substitute,
+  // Trigonometria, conversoes, especiais e complexos
+  TrigExpand,
+  TrigFactor,
+  TrigReduce,
+  TrigToExp,
+  ExpToTrig,
+  FunctionExpand,
+  ComplexExpand,
+  PowerExpand,
+  // Padroes e reescrita
+  MatchQ,
+  ReplaceAll,
+  ReplacePart,
+  ReplaceAtLevels,
+  // Avaliacao e motor de regras
+  HeadOf,
+  Hold,
+  IsHeld,
+  MapAtLevels,
+  MapThread,
+  ApplyToArgs,
+  ApplyAtLevels,
+  RebuildNode,
+  Nest,
+  NestList,
+  NestWhile,
+  FoldLeft,
+  CollectSubexpressions,
+  MapTerms,
+  ComposeFunctions,
+  Evaluate,
+  Transform
+};
+
+const char* symmath_version();
+bool is_debug_stub_build();
+
+std::vector<Operation> declared_operations();
+const char* operation_name(Operation operation);  // diagnostico / relatorio
+
+// true enquanto a operacao for um esqueleto sem implementacao matematica.
+bool operation_is_stub(Operation operation);
+
+}  // namespace symmath

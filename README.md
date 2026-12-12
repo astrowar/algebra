@@ -1,0 +1,209 @@
+# SymMath — Algebraic Calculations (estágio esqueleto)
+
+Esqueleto da API para exercitar sua viabilidade **sem implementação matemática**.
+Todo o contrato público já existe; nenhum algoritmo algébrico foi escrito.
+
+## Dois contratos que guiam o código
+
+**1. Puramente funcional.** Toda operação é uma função sobre valores imutáveis:
+
+- sem estado global (não há registro de símbolos, contadores ou caches implícitos);
+- sem parâmetros de saída nem mutação de coleções (`RuleSet::with_rule`,
+  `Assumptions::with`/`operator&&` devolvem valores novos);
+- chamada repetida produz o mesmo resultado e o argumento nunca é consumido;
+- ausência de resultado é representada por `Expression` nula (`is_null()`), não por exceção de fluxo.
+
+**2. Sem strings na semantica.** A AST carrega apenas valores tipados:
+
+| Antes (string) | Agora (tipo) |
+| --- | --- |
+| nome do símbolo em texto | `Identifier` — token atômico de identidade |
+| literal numérico `"1/2"` | `Literal` — par de inteiros normalizado (`numerator()`, `denominator()`) |
+| nome de função em texto | `FnKind` — enumerador (`Sin`, `Cos`, `Gamma`, …) |
+| `stop_reason_name(...) == "no-rules"` | `StopReason` — enumerador |
+| `operation_is_stub("expand")` | `operation_is_stub(Operation::Expand)` — enumerador |
+| `Rule.name`, `TransformResult.trace` | `RuleId` + `std::vector<RuleId> applied` |
+
+Texto aparece **somente** no formatador (`core/format.hpp`: `format(Expression)`,
+`format(Assumptions)`, `join`) e em diagnósticos (`node_type_name`,
+`predicate_kind_name`, `operation_name`, `symmath_version`). Nada do resto do
+sistema compara ou interpreta texto — igualdade é estrutural
+(`expr_equal`, `operator==`).
+
+## `Simplify` / `FullSimplify` (referências das funções)
+
+| Conceito da referência | SymMath | Estado |
+| --- | --- | --- |
+| `ComplexityFunction` | `ComplexityFunction = Expression -> long long` + criterios prontos (`node_count_cost`, `leaf_count_cost`, `with_penalty`) | real |
+| `TransformationFunctions` | `std::vector<ExprFunction>` em `SimplifyOptions` (vazio ⇒ preset do escopo) | valor real; lista vazia |
+| diferença Simplify vs FullSimplify | `TransformationScope {Automatic, Extended}` — mesmo criterio e mesmos limites, só o conjunto de regras muda | enum real |
+| `TimeConstraint` | `std::chrono::milliseconds time_budget` nas opções | campo real |
+| `$IterationLimit`/custo | `ResourceLimits` dentro de `SimplifyOptions` | real |
+| escolha entre formas | `candidate_forms(...)` expõe a lista que o motor usaria + `best_candidate(...)` | stubs |
+| `Refine` | `refine(expr, assumptions)` | stub |
+
+Duas consequências de projeto ficaram explícitas: o criterio de complexidade é um
+**valor injetável** (não uma heurística escondida no algoritmo) e a busca deve ser
+determinística para preservar o contrato funcional.
+
+## `Part` (referência da função)
+
+O endereço deixou de ser `long long` solto e passou a declarar a espécie de seleção:
+
+| Wolfram | SymMath | Estado |
+| --- | --- | --- |
+| `Part[expr, n]` | `part(expr, position(n))` — 1-based | valor real; extração stub |
+| `Part[expr, -n]` | `part(expr, from_end(n))` | idem |
+| `Part[expr, All]` | `part(expr, all())` | idem |
+| `Part[expr, a;;b]` | `part(expr, span(a, b))` — inclusivo | idem |
+| `expr[[2, 3]]` | `part_path(expr, {position(2), position(3)})` | idem |
+| `First` / `Last` | `first(expr)` / `last(expr)` = `position(1)` / `from_end(1)` | delegam a `part` |
+
+O endereço não conhece o tamanho da expressão: validação pertence a quem extrai,
+que devolve `Expression` nula fora de alcance. O enumerador `IndexKind` mantém essa
+distinção tipada em vez de codificar sinais em inteiros.
+
+## `Map` (referência da função)
+
+| Wolfram | SymMath | Estado |
+| --- | --- | --- |
+| `Map[f, expr]` (nível padrão `{1}`) | `map_at_levels(expr, f, first_level())` | stub |
+| `Map[f, expr, {2}]` / `{Infinity}` | `LevelSpec{depth, include_self}` + fabricas `at_depth`, `every_level`, `including_root` | real (valor) |
+| `MapThread[f, {l1, l2}]` | `map_thread(ExprMultiFunction, listas)` | stub |
+
+A especificação de nível agora mora num único lugar — `engine/traversal.hpp` — e é
+compartilhada por `map_at_levels`, `apply_at_levels`, `replace_all`,
+`replace_at_levels` e `rewrite`. Antes cada header tinha sua própria noção de
+"onde aplicar", que viraria dívida quando o Algebra Engine entrasse.
+
+## `Apply` (referência da função)
+
+A página de referência fixa a diferença entre `Map` e `Apply`, que a API agora
+reflete:
+
+| Wolfram | SymMath | Estado |
+| --- | --- | --- |
+| `Map[f, expr]`  — cada elemento | `map_terms(expr, f)` | stub |
+| `Apply[f, expr]` / `f @@ expr` — aos **argumentos** do nó | `apply_to_args(f, expr)` → nó `Apply` com `f` na cabeça e os operandos do alvo | real (construção) |
+| `Apply[f, expr, {2}]` | `apply_at_levels(f, expr, LevelSpec{depth, include_self})` | stub |
+| `Apply[f, expr, 0]` — troca o cabeçalho | `rebuild(NodeType::Mul, args)` | real (construção) |
+
+Isso expõe uma limitação honesta do modelo atual: como o cabeçalho é o enumerador
+`NodeType`, "trocar o head" só serve para operadores estruturais (`Add` → `Mul`).
+Heads de usuário (`Plus`, `Plus[x_] := ...`) dependem da decisão sobre
+`RewriteTable` por símbolo + beta-redução.
+
+## Operações funcionais (*Functional Operations*)
+
+| Ideia do Wolfram | SymMath (estágio atual) |
+| --- | --- |
+| listas / resultados múltiplos | nó `List` real: `list({a, b, c})`, `is_list`, `expression_head == NodeType::List` |
+| `Map[f, expr]` | `map_terms(expr, f)` com `ExprFunction` — stub |
+| `Nest`, `NestList`, `NestWhile` | `nest`, `nest_list`, `nest_while` — stubs |
+| `Fold` | `fold_left(initial, elements, ExprBinary)` — stub |
+| composição (`@*`, `Compose`) | `compose(expr, {f1, f2})` e **`compose_functions(outer, inner)`** que devolve uma função-valor — este último já funcional por construção de closure pura |
+| `Select` / `Cases` por predicado | `collect_subexpressions(expr, ExpressionPredicate)` — stub |
+| curry / partial application | `apply_function`; aguarda a decisão sobre beta-redução |
+
+`ExpressionPredicate` e `ExprBinary` são tipos tipados (`std::function` sobre
+`Expression`): nenhuma operação recebe nome de função como texto.
+
+## Avaliação de expressões (*Evaluation of Expressions*)
+
+| Ideia do Wolfram | SymMath (estágio atual) |
+| --- | --- |
+| `Head[e]` (`Plus`, `Times`, `Integer`) | `expression_head(e)` → enumerador `NodeType`; sem simbolo textual |
+| atributos (`HoldAll`, `Orderless`, `Flat`, `OneIdentity`, `NumericFunction`, …) | `Attribute` + `SymbolAttributes` imutável (`with`, `without`, `has`) |
+| segurar argumentos / `Unevaluated` | nó `Hold` com modo tipado: `hold(HoldKind::All, {...})`, `hold_kind_of`, `is_held` |
+| `$RecursionLimit` / `$IterationLimit` | `ResourceLimits {recursion_depth, iterations, max_nodes}` + `LimitExceeded` |
+| `$Pre` / `$Post` (ganchos globais) | **não portado de propósito**: em API funcional viram hooks explícitos num `Context` passado às funções (decisão aberta) |
+
+Ganchos globais são estado mutável oculto e inverteriam o contrato de pureza; o
+equivalente aqui é um valor de configuração explicito.
+
+## Regras e definições (*Transformation Rules and Definitions*)
+
+| Ideia do Wolfram | SymMath (estágio atual) |
+| --- | --- |
+| `lhs -> rhs` (imediato) | `rule_immediate(id, padrao, valor)` — lado direito pronto na construção |
+| `lhs :> rhs` (atrasado) | `rule_delayed(id, padrao, builder)` — `builder(MatchResult)` roda a cada casamento |
+| down/own-values por símbolo | `RewriteTable::with_rule(simbolo, regra)` — tabela **imutável**, cópia nova a cada acréscimo |
+| inspeção de definições | `table.rules_for(simbolo)` devolve copia ordenada |
+| ordem/estratégia de aplicação | `EvaluationStrategy {Sequential, LeftmostOutermost, LeftmostInnermost}` + `RewriteOptions` |
+| reescrita (`expr //. regra`) | `rewrite(expr, table, options)` → `RewriteOutcome {expression, applied, iterations}` — stub |
+| regras de transformação genéricas | `transform(expr, RuleSet, TransformOptions)` (motor de baixo nível) |
+
+Note a separação de nomes: `evaluate` continua reservado à avaliação **numérica**
+(módulo Numeric futuro), enquanto `rewrite` é a reescrita **simbólica** dirigida por
+padrões. No Wolfram as duas coisas se misturam; aqui ficam rotuladas.
+
+## Composição de cálculos (*Building Up Calculations*)
+
+As ideias desse tutorial entraram como termos de primeira classe, mantendo o contrato
+funcional:
+
+| Ideia do Wolfram | SymMath (estágio atual) |
+| --- | --- |
+| função é valor (`Function`, `#1^2&`) | `lambda({x}, corpo)` → nó `Lambda`; igualdade estrutural vale como igualdade de funções |
+| aplicação (`f[a, b]`) | `apply_function(f, {a, b})` → nó `Apply`; **beta-reduction ainda não existe** |
+| substituição em profundidade (`expr /. x -> 7`) | `substitute(expr, {Replacement{x, 7}})` — puro, não consome a origem |
+| mapear sobre a AST (`Map`) | `map_terms(expr, f)` com `ExprFunction = Expression(Expression)` — stub |
+| calcular por etapas encadeadas (`Nest`, `ComposeList`) | `compose(expr, {f1, f2, f3})` — stub |
+| iterar até estabilizar (`FixedPoint`) | `fixed_point(expr, f)` e `transform(expr, rules, options)` — stubs |
+
+Toda função recebida é `Expression -> Expression`: sem contexto mutável e sem argumento
+de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamadas.
+
+## O que já funciona / o que é stub
+
+| Funciona | É stub (no-op) |
+| --- | --- |
+| construção da AST (`symbol`, `rational`, operadores `+ - * / ^`) | `expand`, `expand_all` |
+| padrão como valor | `Pattern` (`any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence_any`, `satisfying`) + `pattern_equal` — estrutural |
+| casamento e regras | `match`/`match_q` nunca casam; `replace_all`, `replace_part`, `replace_at_levels` devolvem a entrada |
+| definições por símbolo | `RewriteTable` imutável; `rewrite(...)` devolve a entrada e se declara estabilizado |
+| termos de função (`lambda`, `apply_function`), sem beta-reduction | `factor`, `factor_terms`, `factor_list`, `factor_complete`, `factor_terms_list` |
+| listas na AST (`List`), atributos e retenção | traversal (`map_terms`, `nest*`, `fold_left`, `collect_subexpressions`) ainda não existe |
+| igualdade estrutural e `count_nodes` | `simplify`, `full_simplify` |
+| hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`) | `together`, `apart`, `cancel`, `domain_restrictions` |
+| formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`) | `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` |
+| diagnóstico tipado (`Operation`, `StopReason`) | `trig_*`, `exp_to_trig`, `function_expand`, `complex_expand`, `power_expand` |
+|  | `map_terms`, `compose`, `fixed_point`, `numerator`, `denominator`, `part`, `substitute`, `evaluate`, `transform` |
+
+Contrato dos stubs: **identidade**. `f(e) == e` para toda operação algébrica; as que
+retornam escalar/lista devolvem `Expression()` nulo ou contêiner vazio. Assim testes e
+exemplos já são escrevíveis, e ligar o Algebra Engine depois não muda nenhuma chamada
+do lado do usuário.
+
+## Estrutura
+
+```
+include/symmath/
+├── core/       expression.hpp  identifier.hpp  literal.hpp  symbol.hpp  attributes.hpp
+│               constants.hpp   assumptions.hpp format.hpp  index.hpp
+├── algebra/    expand  factor  simplify  rational  polynomial
+│               trigonometric  complex  structural
+├── engine/     composition.hpp  definitions.hpp  limits.hpp  patterns.hpp  rules.hpp
+│               status.hpp  traversal.hpp
+└── symmath.hpp         (umbrela)
+src/{core,algebra,engine}/*.cpp    — corpos no-op com TODO apontando o modulo dono
+tests/api_shape_test.cpp           — 272 verificacoes: forma, tipos, pureza, composicao,
+padroes, definicoes, avaliacao, operacoes funcions, Apply, Map, Part e simplificacao
+docs/API.md                        — documentacao extensa da API (para revisao)
+```
+
+## Build
+
+```sh
+cmake -S . -B build -G "MinGW Makefiles"
+cmake --build build -j4
+./build/symmath_demo.exe      # imprime esperado-vs-obtido por operacao
+cd build && ctest             # roda os testes de viabilidade
+```
+
+## Proximo passo
+
+Ligar o **Algebra Engine** na ordem: representacao canonica de polinomio →
+`expand`/`collect`/`coefficient` → `factor` → `together`/`cancel`/`apart` →
+`simplify`/`full_simplify` sobre o motor de regras. Solver e Calculus ficam depois,
+pois dependem dessas operacoes.

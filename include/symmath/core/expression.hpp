@@ -1,0 +1,166 @@
+// Nucleo simbolico — ESQUELETO (dummy) com semantica tipada.
+//
+// CONTRATO FUNCIONAL: toda operacao e uma funcao pura sobre valores imutaveis.
+// Nao existe estado global, parametros de saida nem modificacao de argumentos;
+// resultado ausente e expresso por Expression nula (is_null()).
+//
+// CONTRATO TIPADO: a AST nao carrega strings na semantica. Numeros sao Literais
+// (par de inteiros), simbolos sao Identifier (token atomico de identidade) e
+// funcoes elementares sao FnKind (enumerador). Texto aparece somente no formatador
+// (core/format.hpp), que e a unica parte do sistema capaz de produzir strings.
+#pragma once
+
+#include <iosfwd>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+#include "symmath/core/identifier.hpp"
+#include "symmath/core/literal.hpp"
+
+namespace symmath {
+
+enum class NodeType {
+  Literal,
+  Symbol,
+  Constant,
+  Add,
+  Mul,
+  Pow,
+  Fn,      // aplicacao de funcao elementar conhecida
+  Lambda,  // termo de funcao anonima: parametros + corpo
+  Apply,   // aplicacao de um termo a argumentos
+  Hold,    // argumento preservado: nao avaliado antes da aplicacao
+  List     // sequencia ordenada de expressoes (resultados multiplas)
+};
+
+const char* node_type_name(NodeType type);  // diagnostico
+
+// Funcoes elementares conhecidas pelo nucleo (identidade, nao implementacao).
+enum class FnKind { None, Sin, Cos, Tan, Exp, Log, Gamma, Abs };
+
+FnKind fn_kind_of(std::string_view name);   // borda: Aceita nome para parsing externo
+std::string_view fn_kind_name(FnKind kind);  // diagnostico / formatacao
+
+struct Node;
+using NodePtr = std::shared_ptr<const Node>;
+
+struct Node {
+  NodeType type = NodeType::Literal;
+  Literal literal;                  // quando type == Literal
+  Identifier symbol_id;             // quando type == Symbol / Constant
+  FnKind fn = FnKind::None;         // quando type == Fn
+  std::vector<NodePtr> args;        // operandos; Pow usa exatamente 2
+};
+
+class Expression {
+ public:
+  Expression() = default;
+  explicit Expression(NodePtr node) : node_(std::move(node)) {}
+
+  bool is_null() const { return node_ == nullptr; }
+  explicit operator bool() const { return node_ != nullptr; }
+
+  NodeType type() const;
+  Literal literal_value() const;              // default quando o no nao e Literal
+  Identifier symbol_identity() const;         // default quando o no nao e Symbol/Constant
+  FnKind fn_kind() const;                     // default quando o no nao e Fn
+  std::vector<Expression> args() const;       // operandos diretos
+
+  bool operator==(const Expression& other) const;  // igualdade estrutural
+  bool operator!=(const Expression& other) const { return !(*this == other); }
+
+  const NodePtr& node() const { return node_; }
+
+ private:
+  NodePtr node_;
+};
+
+// --- Construtores (funcoes puras) ------------------------------------------
+
+Expression symbol(std::string_view name);
+Expression constant(std::string_view name);   // pi, e, i: identidade, sem valor
+Expression number(long long value);
+Expression rational(long long numerator, long long denominator);
+
+Expression make_add(const std::vector<Expression>& terms);
+Expression make_mul(const std::vector<Expression>& factors);
+Expression make_pow(const Expression& base, const Expression& exponent);
+Expression make_fn(FnKind kind, const std::vector<Expression>& args);
+
+// Termos de funcao (ideia de "Building Up Calculations": funcao e valor).
+// lambda({x}, body) cria o termo; apply_function aplica esse termo a argumentos.
+// Reducao beta pertence ao Algebra Engine: aqui apenas se constroi a arvore.
+Expression lambda(const std::vector<Identifier>& parameters, const Expression& body);
+Expression apply_function(const Expression& function_term,
+                          const std::vector<Expression>& arguments);
+
+// Avaliacao sob seguranca (ideia de HoldAll/HoldFirst/HoldRest e Unevaluated).
+enum class HoldKind { None, All, First, Rest };
+
+const char* hold_kind_name(HoldKind kind);  // diagnostico
+
+Expression hold(HoldKind kind, const std::vector<Expression>& arguments);
+HoldKind hold_kind_of(const Expression& expression);
+bool is_held(const Expression& expression);
+
+// Sequencias ordenadas de expressoes: hosts naturais de resultados multiplas
+// (coefficient_list, nest_list, padroes ___).
+Expression list(std::initializer_list<Expression> elements);
+Expression list(const std::vector<Expression>& elements);
+bool is_list(const Expression& expression);
+
+// Reconstrui um no trocando apenas o cabecalho estrutural, preservando os operandos.
+// E a base de Apply[f, expr, 0] (troca de head) e de adaptadores de tipo.
+Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
+
+// Apply[f, expr]: usa os ARGUMENTOS de expr como entrada de f (diferente de Map,
+// que atua nos elementos). Constrói um no Apply; a reducao beta e futura.
+Expression apply_to_args(const Expression& function_term, const Expression& target);
+
+// Cabecalho estrutural de um no. No Wolfram o cabecalho eh um simbolo (Plus, Times,
+// Integer, ...); aqui e o proprio enumerador de tipo, mantendo a semantica tipada.
+NodeType expression_head(const Expression& expression);
+
+Expression add(std::initializer_list<Expression> terms);
+Expression mul(std::initializer_list<Expression> factors);
+
+// --- Operadores (constroem a AST sem simplificar) --------------------------
+
+Expression operator+(Expression a);
+Expression operator-(Expression a);
+Expression operator+(const Expression& a, const Expression& b);
+Expression operator-(const Expression& a, const Expression& b);
+Expression operator*(const Expression& a, const Expression& b);
+Expression operator/(const Expression& a, const Expression& b);
+Expression operator^(const Expression& a, const Expression& b);
+
+Expression pow(const Expression& base, const Expression& exponent);
+Expression pow(const Expression& base, long long exponent);
+
+inline Expression operator+(long long a, const Expression& b) { return number(a) + b; }
+inline Expression operator-(long long a, const Expression& b) { return number(a) - b; }
+inline Expression operator*(long long a, const Expression& b) { return number(a) * b; }
+inline Expression operator/(long long a, const Expression& b) { return number(a) / b; }
+inline Expression operator+(const Expression& a, long long b) { return a + number(b); }
+inline Expression operator-(const Expression& a, long long b) { return a - number(b); }
+inline Expression operator*(const Expression& a, long long b) { return a * number(b); }
+inline Expression operator/(const Expression& a, long long b) { return a / number(b); }
+
+Expression sin(const Expression& x);
+Expression cos(const Expression& x);
+Expression tan(const Expression& x);
+Expression exp(const Expression& x);
+Expression log(const Expression& x);
+Expression gamma(const Expression& x);
+Expression abs(const Expression& x);
+Expression sqrt(const Expression& x);  // representada como potencia de expoente 1/2
+
+// --- Utilitarios (funcoes puras) -------------------------------------------
+
+bool expr_equal(const Expression& a, const Expression& b);   // igualdade estrutural
+std::size_t count_nodes(const Expression& e);
+
+std::ostream& operator<<(std::ostream& os, const Expression& e);  // via formatador
+
+}  // namespace symmath

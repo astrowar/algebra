@@ -1,0 +1,59 @@
+cmake_minimum_required(VERSION 3.16)
+project(symmath VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(MSVC)
+  add_compile_options(/W4 /permissive-)
+else()
+  add_compile_options(-Wall -Wextra -Wpedantic)
+endif()
+
+add_library(symmath
+  src/core/expression.cpp
+  src/core/symbol.cpp
+  src/core/constants.cpp
+  src/core/attributes.cpp
+  src/core/assumptions.cpp
+  src/core/identifier.cpp
+  src/core/literal.cpp
+  src/core/format.cpp
+  src/core/node_invariants.cpp
+  src/core/equivalence.cpp
+  src/core/failure.cpp
+  src/core/head.cpp
+  src/core/identifier_generator.cpp
+  src/core/complexity.cpp
+  src/core/index.cpp
+  src/algebra/expand.cpp
+  src/algebra/factor.cpp
+  src/algebra/simplify.cpp
+  src/algebra/rational.cpp
+  src/algebra/polynomial.cpp
+  src/algebra/trigonometric.cpp
+  src/algebra/complex.cpp
+  src/algebra/structural.cpp
+  src/engine/composition.cpp
+  src/engine/definitions.cpp
+  src/engine/limits.cpp
+  src/engine/traversal.cpp
+  src/engine/patterns.cpp
+  src/engine/rules.cpp
+  src/engine/status.cpp
+)
+
+target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_features(symmath PUBLIC cxx_std_17)
+
+add_executable(symmath_demo examples/demo.cpp)
+target_link_libraries(symmath_demo PRIVATE symmath)
+
+add_executable(symmath_api_tour examples/api_tour.cpp)
+target_link_libraries(symmath_api_tour PRIVATE symmath)
+
+enable_testing()
+add_executable(symmath_api_test tests/api_shape_test.cpp)
+target_link_libraries(symmath_api_test PRIVATE symmath)
+add_test(NAME api_shape COMMAND symmath_api_test)

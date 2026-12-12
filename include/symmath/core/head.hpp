@@ -1,0 +1,49 @@
+// Cabeçalhos extensíveis — identidade tipada da "cabeça" de uma expressão.
+//
+// NodeType classifica a especie de no do nucleo (enumeracao fechada); Head responde
+// "sob qual identidade esta expressao", incluindo definicoes do usuario. Sem isso o
+// Rule Engine precisaria tratar cabecalhos internos e funcoes definidas pelo usuario
+// em categorias incompativeis.
+#pragma once
+
+#include <string_view>
+
+#include "symmath/core/expression.hpp"
+#include "symmath/core/identifier.hpp"
+
+namespace symmath {
+
+enum class HeadKind { Structural, Symbolic, Functional };
+
+class Head {
+ public:
+  Head() = default;
+
+  // Cabecalhos estruturais do nucleo (Add, Mul, Pow, Fn, Lambda, Apply, Hold, List...).
+  static Head structural(NodeType type);
+  // Definicao associada a um simbolo (f[x_] := ..., Plus, Pi).
+  static Head symbolic(Identifier symbol);
+  // Termo funcional arbitrario (outro expression usado como cabeca).
+  static Head functional(Expression term);
+
+  HeadKind kind() const { return kind_; }
+  NodeType structural_type() const;      // NodeType::Literal quando nao for estrutural
+  Identifier symbolic_name() const;      // Identifier() vazio quando nao for simbolico
+  Expression functional_term() const;    // Expression() quando nao for funcional
+
+  bool operator==(const Head& other) const;
+  bool operator!=(const Head& other) const { return !(*this == other); }
+
+ private:
+  HeadKind kind_ = HeadKind::Structural;
+  NodeType structural_type_ = NodeType::Literal;
+  Identifier symbol_;
+  Expression term_;
+};
+
+// Cabecalho de qualquer expressao, Including termos de usuario.
+Head head(const Expression& expression);
+
+std::string_view head_kind_name(HeadKind kind);  // diagnostico
+
+}  // namespace symmath

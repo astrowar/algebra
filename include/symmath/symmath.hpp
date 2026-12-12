@@ -1,0 +1,40 @@
+// SymMath — Algebraic Calculations
+//
+// Ponto unico de entrada. Estagio atual: ESQUELETO da API (dummy) com semantica
+// tipada e contrato puramente funcional. A construcao de expressoes, as hipoteses
+// e o formatador funcionam; todas as operacoes matematicas retornam a propria
+// entrada ate que o Algebra Engine seja ligado.
+#pragma once
+
+#include "symmath/core/attributes.hpp"
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/complexity.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/core/identifier_generator.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/format.hpp"
+#include "symmath/core/head.hpp"
+#include "symmath/core/index.hpp"
+#include "symmath/core/identifier.hpp"
+#include "symmath/core/literal.hpp"
+#include "symmath/core/node_invariants.hpp"
+#include "symmath/core/symbol.hpp"
+
+#include "symmath/algebra/complex.hpp"
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/polynomial.hpp"
+#include "symmath/algebra/rational.hpp"
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/algebra/structural.hpp"
+#include "symmath/algebra/trigonometric.hpp"
+
+#include "symmath/engine/composition.hpp"
+#include "symmath/engine/definitions.hpp"
+#include "symmath/engine/limits.hpp"
+#include "symmath/engine/traversal.hpp"
+#include "symmath/engine/patterns.hpp"
+#include "symmath/engine/rules.hpp"
+#include "symmath/engine/status.hpp"
