@@ -224,8 +224,10 @@ void scenario_geometric_progression() {
   ExprFunction step = [ratio](const Expression& value) { return value * ratio; };
 
   const std::vector<Expression> terms = nest_list(number(1), 3, step);
-  check(terms.empty(), "nest_list ainda é esqueleto: devolve lista vazia (contrato pede n+1 itens)");
-  check(nest(number(1), 3, step) == number(1), "nest devolve a entrada enquanto stub");
+  check(terms.size() == 4 && terms[0] == number(1),
+        "nest_list devolve inicial + n etapas (contrato n+1)");
+  check(nest(number(1), 3, step) == terms.back(),
+        "nest coincide com a ultima etapa de nest_list");
 
   // Forma fechada independente: S = (1 - r⁴)/(1 - r) com r = 1/2 vale 15/8.
   const double sum = (1.0 - std::pow(0.5, 4)) / (1.0 - 0.5);

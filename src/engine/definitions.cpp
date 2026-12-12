@@ -1,11 +1,112 @@
-// ESQUELETO: tabelas de definicoes imutaveis; reescrita ainda nao executa.
+// Tabelas de definicoes imutaveis + motor de reescrita REAL dirigido por definicoes.
 #include "symmath/engine/definitions.hpp"
 
+#include "internal/walk.hpp"
 #include "symmath/core/failure.hpp"
 
 #include <algorithm>
+#include <optional>
 
 namespace symmath {
+
+namespace {
+
+struct RewriteState {
+  std::vector<RuleId> applied;
+  std::vector<Expression> seen;  // formas ja visitadas entre passadas (politica anti-ciclo)
+};
+
+// Despacho por DEFINICAO (item 3.7): um no so consulta a tabela quando carrega identidade
+// de usuario — simbolo proprio ou funcao indefinida (Fn com fn_identity). Nos estruturais
+// (Add/Mul/Pow...) nao tem subject e ficam fora das definicoes; transformacoes anonimas
+// vivem no RuleSet, nunca aqui.
+std::optional<Identifier> subject_of(const Expression& node) {
+  switch (node.type()) {
+    case NodeType::Symbol:
+    case NodeType::Constant:
+      return node.symbol_identity();
+    case NodeType::Fn:
+      if (!node.node()->fn_identity.empty()) return node.node()->fn_identity;
+      return std::nullopt;
+    default:
+      return std::nullopt;
+  }
+}
+
+// Aplica as regras do subject em ordem de insercao; sem stop_on_first_match as regras
+// subsequitiveis podem reescrever o resultado (encadeamento dentro do mesmo no).
+std::optional<Expression> apply_definitions(const Expression& node, const RewriteTable& table,
+                                            const RewriteOptions& options, RewriteState& state) {
+  const std::optional<Identifier> subject = subject_of(node);
+  if (!subject) return std::nullopt;
+  Expression current = node;
+  bool changed = false;
+  for (const RewriteRule& rule : table.rules_for(*subject)) {
+    const MatchResult match = match_with_bindings(current, rule.left);
+    if (!match.matched()) continue;
+    current = rule.right(match);
+    state.applied.push_back(rule.id);
+    changed = true;
+    if (options.stop_on_first_match) break;
+  }
+  return changed ? std::optional<Expression>(current) : std::nullopt;
+}
+
+Expression run_pass(const Expression& root, const RewriteTable& table,
+                    const RewriteOptions& options, const LevelSpec& levels, RewriteState& state) {
+  if (options.strategy == EvaluationStrategy::LeftmostInnermost) {
+    return rewrite_postorder(root, levels, [&](const Expression& node) {
+      return apply_definitions(node, table, options, state);
+    });
+  }
+  // Sequential e LeftmostOutermost coincidem nesta AST: o walker compartilhado eh pre-order
+  // (no mais externo primeiro), que eh exatamente a ordem outermost-leftmost.
+  return rewrite_levels(root, levels, [&](const Expression& node, long long) {
+    return apply_definitions(node, table, options, state);
+  });
+}
+
+bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
+  return std::any_of(seen.begin(), seen.end(),
+                     [&](const Expression& known) { return known == form; });
+}
+
+// Toda saida carrega a auditoria: applied eh parte do CONTRATO do outcome (D14), nao um detalhe
+// do caminho feliz — estabilizacao/ciclo/teto tambem devem reportar o que foi aplicado.
+RewriteOutcome commit(RewriteOutcome out, const RewriteState& state, bool stabilized,
+                      FailureKind failure) {
+  out.applied = state.applied;
+  out.stabilized = stabilized;
+  out.failure = failure;
+  return out;
+}
+
+RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& table,
+                            const RewriteOptions& options, const LevelSpec& levels) {
+  RewriteOutcome out;
+  out.expression = expression;
+  if (options.max_iterations <= 0) {
+    out.failure = FailureKind::ResourceLimit;  // orcamento zero: motor parado antes de trabalhar
+    return out;
+  }
+  RewriteState state;
+  state.seen.push_back(expression);
+  Expression current = expression;
+  for (long long iteration = 1;; ++iteration) {
+    out.iterations = iteration;
+    out.expression = current = run_pass(current, table, options, levels, state);
+    if (options.max_nodes != 0 && count_nodes(current) > options.max_nodes)
+      return commit(out, state, false, FailureKind::ResourceLimit);
+    if (current == state.seen.back()) return commit(out, state, true, FailureKind::None);
+    if (form_seen(state.seen, current))
+      return commit(out, state, false, FailureKind::ResourceLimit);  // ciclo estrutural
+    state.seen.push_back(current);
+    if (iteration >= options.max_iterations)
+      return commit(out, state, false, FailureKind::ResourceLimit);
+  }
+}
+
+}  // namespace
 
 const char* evaluation_strategy_name(EvaluationStrategy strategy) {
   switch (strategy) {
@@ -67,26 +168,16 @@ RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table) 
   return rewrite(expression, table, options);
 }
 
-RewriteOutcome rewrite(const Expression& expression, const RewriteTable&, const RewriteOptions&) {
-  return rewrite(expression, RewriteTable(), RewriteOptions(), every_level());
+RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
+                       const RewriteOptions& options) {
+  // Definições dirigem-se à PRÓPRIA expressão: o despacho por subject deve alcanzar tambem
+  // a raiz (including_root); every_level() excluiria um no-simbolo na raiz do percurso.
+  return rewrite(expression, table, options, LevelSpec{-1, true});
 }
 
-RewriteOutcome rewrite(const Expression& expression, const RewriteTable&, const RewriteOptions&,
-                       LevelSpec) {
-  // TODO(Rule Engine):
-  //   * despacho: usar head(e) para localizar definicoes na tabela (simbolo definido),
-  //     mantendo separadas das transformacoes anonimas do RuleSet;
-  //   * tentativa em ordem de insercao, respeitando stop_on_first_match;
-  //   * percorrida conforme EvaluationStrategy + LevelSpec (LevelSpec decide ONDE);
-  //   * reportar FailureKind::ResourceLimit ao estourar max_iterations/max_nodes e
-  //     StopReason::CycleDetected quando uma forma ja visitada reaparecer.
-  RewriteOutcome outcome;
-  outcome.expression = expression;
-  outcome.iterations = 0;
-  // "estabilizou" implicaria sucesso: em stub o correto é false, pois nada foi provado.
-  outcome.stabilized = false;
-  outcome.failure = FailureKind::NotSupported;   // honesto: a reescrita nao existe ainda
-  return outcome;
+RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table,
+                       const RewriteOptions& options, LevelSpec levels) {
+  return run_rewrites(expression, table, options, levels);
 }
 
 }  // namespace symmath

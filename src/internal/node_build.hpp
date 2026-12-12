@@ -18,4 +18,9 @@ void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
 
 std::shared_ptr<Node> new_node(NodeType type);
 
+// Clone do payload ESCALAR do nó-fonte (type/rational/symbol/fn/identidades/extended/numeric),
+// SEM operandos. Única definição da cópia de campos usada por quem reconstrói a AST trocando
+// filhos (walker compartilhado e redução beta).
+std::shared_ptr<Node> clone_scalars(const Expression& source);
+
 }  // namespace symmath

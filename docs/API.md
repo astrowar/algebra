@@ -459,6 +459,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1000,6 +1003,7 @@ MatchResult::MatchResult
 MatchResult::bindings
 MatchResult::bound
 MatchResult::has
+MatchResult::made_from
 MatchResult::matched
 MatchResult::unmatched
 NamedPredicate::NamedPredicate
@@ -1274,7 +1278,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 564._
+_Total de símbolos públicos listados: 565._
 
 ---
 
@@ -2233,6 +2237,7 @@ SYMMATH_API PatternEquality pattern_equality(const Pattern& left, const Pattern&
 // --- MatchResult ---
   SYMMATH_API MatchResult() = default
   SYMMATH_API static MatchResult unmatched()
+  SYMMATH_API static MatchResult made_from(std::vector<std::pair<Identifier, Expression>> bindings)
   SYMMATH_API bool matched() const
   SYMMATH_API bool has(const Identifier& name) const
   SYMMATH_API Expression bound(const Identifier& name) const

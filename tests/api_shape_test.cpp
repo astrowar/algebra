@@ -235,14 +235,13 @@ void test_structural() {
 
 void test_engine_and_status() {
   group("motor-e-status");
-  auto rules = transformation_rules({algebraic_rules(), polynomial_rules(),
-                                     rational_rules()});
-  check(rules.size() == 0, "conjuntos predefinidos ainda vazios");
+  auto rules = transformation_rules({algebraic_rules(), polynomial_rules(), rational_rules()});
+  check(rules.size() == 6, "conjuntos predefinidos tem conteudo real (3+2+1 regras distintas)");
   TransformResult result = transform(pow(X() + 1, 2), rules);
-  check(result.expression == pow(X() + 1, 2), "transform devolve a entrada");
-  check(result.stop_reason == StopReason::NoRules, "sem regras -> NoRules");
-  check(std::string(stop_reason_name(result.stop_reason)) == "no-rules",
-        "nome da causa de parada");
+  check(result.expression == pow(X() + 1, 2), "sem regra aplicavel: forma preservada");
+  check(result.stop_reason == StopReason::FixedPoint &&
+            std::string(stop_reason_name(result.stop_reason)) == "fixed-point",
+        "motor roda e estabiliza em ponto fixo (diagnostico estavel)");
 
   // Regra pura com resultado explicito: "aplicada" e "nao aplicada" sao distintos.
   const Rule identity_rule{1u, [](const Expression& expression, const TransformContext&) {
@@ -265,7 +264,8 @@ void test_engine_and_status() {
   check(RuleSet().with_rule(identity_rule).size() == 1,
         "conjunto original permanece inalterado");
   check(synthetic.rules()[0].id == 1u, "regra carrega identidade numerica, nao texto");
-  check((algebraic_rules() | polynomial_rules()).empty(), "union_of preserva vacuidade");
+  check((algebraic_rules() | polynomial_rules()).size() == 5,
+        "union_of combina conjuntos disjuntos por RuleId");
 
   check(std::string(symmath_version()).find("skeleton") != std::string::npos,
         "versao identifica o esqueleto");
@@ -402,28 +402,28 @@ void test_patterns() {
   check(std::string(pattern_equality_name(PatternEquality::Indeterminate)) == "indeterminate",
         "resultado de tres valores tem diagnostico");
 
-  // Sem algoritmo de casamento: nada casa ainda.
-  check(!match(pow(X(), 2), any()), "match nunca casa no esqueleto");
-  check(!match_q(X(), of_type(NodeType::Symbol)), "match_q nunca casa no esqueleto");
-  check(!match_with_bindings(X(), variable(p)).matched(), "sem ligacoes produzidas");
-  check(format(match_with_bindings(X(), variable(p))) == "<no-match>",
-        "formatador trata ausencia de casamento");
+  // Motor REAL de casamento: any casa tudo; variável produz ligação (PM-001/PM-021 adaptados).
+  check(match(pow(X(), 2), any()) && match_q(X(), of_type(NodeType::Symbol)),
+        "any/of_type casam no matcher real");
+  const MatchResult captured = match_with_bindings(X(), variable(p));
+  check(captured.matched() && expr_equal(captured.bound(p), X()) && format(captured) == "{p->x}",
+        "variável captura o símbolo, devolve a ligação e o formatador a imprime");
+  check(MatchResult::made_from({}).matched(), "made_from: casado mesmo sem ligações (Any/OfType)");
 
   // Regra: padrao a esquerda + construcao pura da nova forma a partir das ligacoes.
-  const RewriteRule square_rule{
-      7u, variable(p),
-      [p](const MatchResult& bindings) {
-        return pow(bindings.bound(p), 2);
-      },
-      false};
-  check(square_rule.id == 7u, "regra carrega identidade numerica");
-  check(!square_rule.delayed, "regra simples (nao atrasada) por padrao");
-  check(replace_all(pow(X() + 1, 2), {square_rule}) == pow(X() + 1, 2),
-        "replace_all devolve a entrada (stub)");
-  check(replace_part(pow(X(), 2), 0, number(5)) == pow(X(), 2),
-        "replace_part devolve a entrada (stub)");
-  check(replace_at_levels(pow(X(), 2), {square_rule}, LevelSpec{-1, true}) == pow(X(), 2),
-        "replace_at_levels devolve a entrada (stub)");
+  const RewriteRule flatten{7u, of_type(NodeType::Pow),
+                            [](const MatchResult&) { return number(7); }};
+  const RewriteRule square_rule{7u, variable(p),
+      [p](const MatchResult& bindings) { return pow(bindings.bound(p), 2); }, false};
+  check(square_rule.id == 7u && !square_rule.delayed,
+        "regra carrega identidade numerica e nao-e-atrasada por padrao");
+  check(replace_all(pow(X() + 1, 2), {flatten}) == number(7),
+        "replace_all REAL: regra por tipo substitui e estabiliza no ponto fixo");
+  check(replace_part(pow(X(), 2), 0, number(5)) == number(5),
+        "replace_part REAL: indice 0 (raiz) troca a arvore inteira pela substituicao");
+  const RewriteRule at_root{7u, any(), [](const MatchResult&) { return number(0); }};
+  check(replace_at_levels(pow(X(), 2), {at_root}, LevelSpec{-1, true}) == number(0),
+        "replace_at_levels REAL aplica onde o LevelSpec qualifica");
 
   // A construcao do lado direito e pura: depende so das ligacoes recebidas.
   const MatchResult synthetic;
@@ -481,12 +481,12 @@ void test_definitions() {
         "fabrica aceita lista inicializada");
 
   // Sem motor ainda: reescrita devolve a entrada e se declara estabilizada.
+  // Motor REAL: nos estruturais (Pow) nao tem subject na tabela — nada se aplica e o
+  // motor declara estabilizacao honestamente.
   const RewriteOutcome outcome = rewrite(pow(X(), 2), table);
-  check(outcome.expression == pow(X(), 2), "rewrite devolve a entrada (stub)");
-  check(outcome.applied.empty(), "nenhuma regra aplicada no esqueleto");
-  check(!outcome.stabilized,
-
-        "stub nao declara estabilizacao — so o motor real pode dizer isso");
+  check(outcome.expression == pow(X(), 2), "nos estruturais nao despacham para definicoes");
+  check(outcome.applied.empty(), "nenhuma regra aplicada sem dispatch por simbolo");
+  check(outcome.stabilized, "motor real declara estabilizacao quando nenhuma regra casa");
 
   RewriteOptions options;
   options.strategy = EvaluationStrategy::LeftmostOutermost;
@@ -565,16 +565,15 @@ void test_functional_operations() {
   };
   ExprBinary add_numbers = [](const Expression& a, const Expression& b) { return a + b; };
 
-  // Contrato dos stubs: identidade / vazio ate haver traversal.
+  // Contrato pos-motor: nest identity continua identico; as demais rotas JA executam.
   const Expression source = pow(X() + 1, 3);
   check(nest(source, 3, identity_fn()) == source, "nest devolve a entrada");
-  check(nest_list(source, 3, identity_fn()).empty(), "nest_list devolve lista vazia");
+  check(nest_list(source, 3, identity_fn()).size() == 4, "nest_list devolve inicial + 3 etapas");
   check(nest_while(source, [](const Expression&) { return true; }, identity_fn()) == source,
         "nest_while devolve a entrada");
-  check(fold_left(number(0), {number(1), number(2)}, add_numbers) == number(0),
-        "fold_left devolve o valor inicial");
-  check(select_subexpressions(source, is_power).empty(),
-        "select_subexpressions devolve lista vazia");
+  check(fold_left(number(0), {number(1), number(2)}, add_numbers) ==
+            add({add({number(0), number(1)}), number(2)}), "fold_left acumula sem simplificar");
+  check(select_subexpressions(source, is_power) == std::vector<Expression>{source}, "select coleta o Pow");
 
   // Composicao de funcoes e um valor: pode ser guardado e reaproveitado.
   ExprFunction step = compose_functions(identity_fn(), identity_fn());
@@ -613,12 +612,13 @@ void test_apply_semantics() {
   check(expr_equal(rebuild(NodeType::Add, {X(), Y()}), add({X(), Y()})),
         "rebuild com mesmo cabecalho reproduz a expressao");
 
-  // Aplicacao por nivel continua stub ate haver traversal.
+  // Aplicacao por nivel REAL: cada no qualifying troca o cabecalho preservando operandos.
   const Expression nested = pow(add({X(), Y()}), 2);
-  check(apply_at_levels(symbol("f"), nested, LevelSpec{1, true}) == nested,
-        "apply_at_levels devolve a entrada (stub)");
-  check(apply_at_levels(symbol("f"), nested, LevelSpec{0, true}) == nested,
-        "depth 0 tambem e stub (troca de head existe em rebuild)");
+  const Expression rooted = custom_function(Identifier{"f"}, {add({X(), Y()}), number(2)});
+  check(apply_at_levels(symbol("f"), nested, LevelSpec{1, true}) == rooted,
+        "raiz qualificada (include_self) vence a descida: swap da raiz com operandos preservados");
+  check(apply_at_levels(symbol("f"), nested, at_depth(0)) == rooted,
+        "depth 0 troca apenas o cabecalho da raiz");
 }
 
 // ---------------------------------------------------------------------------
@@ -643,12 +643,14 @@ void test_map_levels() {
         "map_at_levels devolve a entrada (stub)");
   check(map_terms(nested, identity) == nested, "map_terms sem nivel tambem e stub");
 
-  // MapThread exige listas alinhadas; sem traversal devolve ausencia de resultado.
+  // MapThread exige listas alinhadas; desalinhamento devolve ausencia. Alinhadas: executa.
   ExprMultiFunction zip = [](const std::vector<Expression>& tuple) {
     return tuple.empty() ? Expression() : tuple[0];
   };
-  check(map_thread(zip, {list({X(), Y()}), list({number(1), number(2)})}).is_null(),
-        "map_thread devolve null (stub)");
+  check(map_thread(zip, {list({X(), Y()}), list({number(1), number(2)})}) == list({X(), Y()}),
+        "map_thread alinha posicoes correspondentes das listas");
+  check(map_thread(zip, {list({X()}), list({number(1), number(2)})}).is_null(),
+        "comprimentos desiguais -> ausencia (null)");
 }
 
 // ---------------------------------------------------------------------------
@@ -766,11 +768,11 @@ void test_feedback_contracts() {
   check(head(X()) != head(Y()), "cabecalhos distintos distinguem");
   check(head(sin(X())) != head(cos(X())), "funcoes elementares tem cabecas distintas");
 
-  // D10 — apply_term converte termo simbolico em funcao executavel.
+  // D10 — apply_term converte termo simbolico em funcao executavel COM reducao beta.
   auto square = lambda({Identifier(std::string_view("x"))}, pow(X(), 2));
   ExprFunction square_fn = apply_term(square);
-  check(expr_equal(square_fn(number(3)), apply_function(square, {number(3)})),
-        "apply_term preserva a semantica de apply_function");
+  check(expr_equal(square_fn(number(3)), pow(number(3), 2)),
+        "apply_term reduz beta: (lambda x. x^2)(3) == 3^2");
 
   // 3.5 — dominio junto do valor.
   const GuardedExpression guarded = cancel_with_domain((pow(X(), 2) - 1) / (X() - 1));
@@ -801,22 +803,22 @@ void test_pending_feedback_contracts() {
 
   const TransformResult transform_outcome = transform(X(), algebraic_rules());
   check(transform_outcome.expression == X(), "transform devolve a entrada");
-  check(transform_outcome.failure == FailureKind::NotSupported && transform_outcome.failed(),
-        "transform se declara not-supported, em vez de fingir sucesso");
+  check(transform_outcome.failure == FailureKind::None && !transform_outcome.failed(),
+        "transform REAL conclui limpo (o estagio esqueleto negava suporte)");
 
   const RewriteOutcome rewrite_outcome = rewrite(pow(X(), 2), RewriteTable());
-  check(rewrite_outcome.failure == FailureKind::NotSupported,
-        "rewrite reporta NotSupported em vez de fingir sucesso");
-  check(rewrite_outcome.failed(), "failed() reflete o motivo");
-  check(!rewrite_outcome.stabilized, "estabilizacao tambem nao é simulada aqui");
+  check(rewrite_outcome.failure == FailureKind::None,
+        "rewrite REAL sem tabela conclui sem falha estruturada");
+  check(!rewrite_outcome.failed(), "failed() reflete ausencia de motivo");
+  check(rewrite_outcome.stabilized, "motor real declara estabilizacao na forma inalterada");
 
   // 3.7 — despacho por definicao vs transformacao geral ficam separados.
   const Identifier f{std::string_view("f")};
   const RewriteRule demo_rule = rule_immediate(1u, any(), number(0));
   const RewriteTable definitions = RewriteTable().with_rule(f, demo_rule);
   check(definitions.rules_for(f).size() == 1, "definicao associada ao simbolo");
-  check(algebraic_rules().empty() && definitions.size() == 1,
-        "RuleSet (geral) nao se mistura com RewriteTable (definicoes)");
+  check(!algebraic_rules().empty() && definitions.size() == 1,
+        "RuleSet (geral) permanece separado de RewriteTable (definicoes)");
   check(definition_table({{f, demo_rule}}).rules_for(f)[0].id == 1u,
         "ordem de insercao preservada na tabela");
 
@@ -1320,9 +1322,9 @@ void test_symbol_coverage() {
         "terms_list e polynomial_remainder sem resultado (stub)");
   check(exponent(pow(X(), 4), X()).is_null(), "exponent sem resultado (stub)");
   check(denominator(X()) == X(), "denominator devolve a entrada (stub)");
-  check(complex_rules().empty() && trigonometric_rules().empty() &&
-            special_function_rules().empty(),
-        "conjuntos de regras predefinidos continuam vazios");
+  check(!complex_rules().empty() && !trigonometric_rules().empty() &&
+            !special_function_rules().empty(),
+        "conjuntos de regras predefinidos agora teem identidades reais");
 }
 
 
@@ -1516,14 +1518,13 @@ void test_asymmetric_boundaries() {
   check(applied.fn_kind() == FnKind::Cos && applied.args().size() == 1 &&
             applied.args()[0].fn_kind() == FnKind::Sin,
         "compose_functions(outer, inner) deixa inner no interior da arvore");
-  // compose() ainda não executa as etapas: fixa a limitação para não fingir cobertura de ordem.
-  check(compose(number(0), {inner_step, outer_step}) == number(0),
-        "compose é esqueleto: ordem das etapas ainda não é observável");
+  // compose() agora EXECUTA as etapas: quem foi aplicado primeiro fica interno na arvore.
+  check(compose(number(0), {inner_step, outer_step}) == cos(sin(number(0))),
+        "compose executa em ordem: outer(inner(e)) observavel na arvore");
 
-  // nest_list: o contrato publicado ({e, f(e), ..., f^n(e)}) exige n+1 itens; o esqueleto devolve
-  // lista vazia, inclusive em n = 0. Registrar aqui é melhor que deixar a fronteira implícita.
-  check(nest_list(number(0), 0, inner_step).empty(),
-        "nest_list em n=0 ainda é esqueleto (contrato pede um único item)");
+  // nest_list: o contrato publicado ({e, f(e), ..., f^n(e)}) exige n+1 itens — agora cumprido.
+  check(nest_list(number(0), 0, inner_step).size() == 1,
+        "nest_list em n=0 devolve o unico item exigido pelo contrato");
   check(nest(number(0), 0, inner_step) == number(0), "nest em n=0 devolve a entrada");
 
   // Série: a ordem PEDIDA é metadado da consulta; fronteira zero e negativa passam sem trap.
@@ -1650,8 +1651,8 @@ void test_exactness_vs_floating_point() {
     wide = (wide * Integer(3)) % (wide * Integer(2));
     if (wide.is_zero()) wide = Integer(1);   // reconstrói a trajetória apenas para medir a largura
   }
-  EXPECT_REJECT(Integer::from_decimal("1").pow(62).to_long_long(),
-                "potencia de 62 bits nao cabe em long long: overflow é reportado");
+  EXPECT_REJECT(Integer(2).pow(63).to_long_long(),
+                "potencia de 63 bits nao cabe em long long: overflow é reportado");
   check(wide.limbs() >= 1, "Integer guarda a magnitude em palavras de 32 bits");
 
   // Sensibilidade DENTRO do double: duas trajetórias que começam separadas por 1 ULP. Isso não mede

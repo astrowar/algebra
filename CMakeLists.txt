@@ -70,6 +70,7 @@ add_library(symmath
   src/engine/rules.cpp
   src/engine/status.cpp
   src/engine/traversal.cpp
+  src/engine/term_apply.cpp
   src/calculus/differentiate.cpp
   src/calculus/integrate.cpp
   src/calculus/limit.cpp
@@ -80,6 +81,7 @@ add_library(symmath
   src/core/index.cpp
   src/internal/text.cpp
   src/internal/node_build.cpp
+  src/internal/walk.cpp
   src/linalg/matrix.cpp
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
@@ -164,8 +166,8 @@ add_test(NAME physics_math_scenarios COMMAND physics_math_test)
 set(SYMMATH_MODULE_TESTS
     core_expression core_symbols core_numbers core_context core_format core_integrity
     algebra_expand_factor algebra_simplify_rational algebra_trig_structural
-    engine_rewriting engine_runtime calculus_derivative_limit calculus_integral_series
-    linalg numeric_solver)
+    engine_matching engine_rewriting engine_runtime calculus_derivative_limit
+    calculus_integral_series linalg numeric_solver)
 foreach(module IN LISTS SYMMATH_MODULE_TESTS)
   add_executable(module_${module} tests/modules/${module}_test.cpp)
   target_link_libraries(module_${module} PRIVATE symmath)

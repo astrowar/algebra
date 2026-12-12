@@ -1,8 +1,11 @@
-# SymMath — Algebraic Calculations (Fase 1: núcleo real)
+# SymMath — Algebraic Calculations (Fases 1–2: núcleo + engine reais)
 
 O contrato público completo já existia como esqueleto; a **Fase 1** trocou de stub para implementação
-real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`).
-Os algoritmos algébricos das Fases 2–5 continuam stub honestos.
+real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`) e a
+**Fase 2** trocou o engine de reescrita: casamento real de padrões com bindings
+(`match`/`match_with_bindings`) e reescrita iterativa dirigida por regras
+(`replace_all`, `rewrite` respeitando `RewriteOptions`/`ResourceLimits`).
+Os algoritmos algébricos das Fases 3–5 continuam stub honestos.
 
 ## Dois contratos que guiam o código
 
@@ -131,7 +134,7 @@ equivalente aqui é um valor de configuração explicito.
 | down/own-values por símbolo | `RewriteTable::with_rule(simbolo, regra)` — tabela **imutável**, cópia nova a cada acréscimo |
 | inspeção de definições | `table.rules_for(simbolo)` devolve copia ordenada |
 | ordem/estratégia de aplicação | `EvaluationStrategy {Sequential, LeftmostOutermost, LeftmostInnermost}` + `RewriteOptions` |
-| reescrita (`expr //. regra`) | `rewrite(expr, table, options)` → `RewriteOutcome {expression, applied, iterations}` — stub |
+| reescrita (`expr //. regra`) | `rewrite(expr, table, options)` → `RewriteOutcome {expression, applied, iterations}` — **real (Fase 2)**: iterate até estabilizar ou esgotar limites (`MaxIterations`/`NodeLimit`/ciclo reportam `FailureKind::ResourceLimit`) |
 | regras de transformação genéricas | `transform(expr, RuleSet, TransformOptions)` (motor de baixo nível) |
 
 Note a separação de nomes: `evaluate` continua reservado à avaliação **numérica**
@@ -160,9 +163,8 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 | Funciona | É stub (no-op) |
 | --- | --- |
 | construção da AST (`symbol`, `rational`, operadores `+ - * / ^`) | `expand`, `expand_all` |
-| padrão como valor | `Pattern` (`any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence_any`, `satisfying`) + `pattern_equal` — estrutural |
-| casamento e regras | `match`/`match_q` nunca casam; `replace_all`, `replace_part`, `replace_at_levels` devolvem a entrada |
-| definições por símbolo | `RewriteTable` imutável; `rewrite(...)` devolve a entrada e se declara estabilizado |
+| padrão como valor; **Fase 2**: casamento real `match`/`match_with_bindings` (qualificadores `any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence_any`, `satisfying`; bindings em ordem de captura; `MatchResult::made_from`) | `replace_part`, `replace_at_levels` ainda devolvem a entrada |
+| definições por símbolo: `RewriteTable` imutável + **Fase 2**: `rewrite(...)` iterativo real com estratégia/limites de recursos | `rewrite_table` sem ciclo continua devolvendo a entrada quando nenhuma regra casa |
 | termos de função (`lambda`, `apply_function`), sem beta-reduction | `factor`, `factor_terms`, `factor_list`, `factor_complete`, `factor_terms_list` |
 | listas na AST (`List`), atributos e retenção | traversal (`map_terms`, `nest*`, `fold_left`, `collect_subexpressions`) ainda não existe |
 | igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos | `simplify`, `full_simplify` |

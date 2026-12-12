@@ -23,4 +23,16 @@ std::shared_ptr<Node> new_node(NodeType type) {
   return node;
 }
 
+std::shared_ptr<Node> clone_scalars(const Expression& source) {
+  auto shell = new_node(source.type());
+  const NodePtr& src = source.node();
+  shell->rational = src->rational;
+  shell->symbol_id = src->symbol_id;
+  shell->fn = src->fn;
+  shell->fn_identity = src->fn_identity;
+  shell->extended = src->extended;
+  shell->numeric_payload = src->numeric_payload;
+  return shell;
+}
+
 }  // namespace symmath

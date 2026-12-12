@@ -96,6 +96,11 @@ class MatchResult {
   // Resultado neutro usado enquanto nao ha algoritmo de casamento.
   SYMMATH_API static MatchResult unmatched() { return MatchResult(); }
 
+  // Fábrica do motor de casamento (adição mínima Fase 2a): resultado CASADO (matched=true)
+  // com as ligacoes na ordem de captura; padroes sem capturaveis (Any/OfType/Satisfying)
+  // usam lista vazia e continuam casados.
+  SYMMATH_API static MatchResult made_from(std::vector<std::pair<Identifier, Expression>> bindings);
+
   SYMMATH_API bool matched() const { return matched_; }
   // Ligacoes imutaveis: consultavel, nunca editavel por fora.
   SYMMATH_API bool has(const Identifier& name) const;

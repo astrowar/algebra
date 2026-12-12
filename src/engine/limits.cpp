@@ -16,7 +16,8 @@ const char* limit_exceeded_name(LimitExceeded reason) {
 
 ResourceLimits default_limits() { return ResourceLimits{}; }
 
-// TODO(Rule Engine): os motores (transform, rewrite) devem reportar qual limite
-// interrompeu a busca em vez de apenas devolver a expressao de entrada.
+// TODO(Rule Engine): ATENDIDO na fase runtime — transform (rules.cpp) reporta StopReason +
+// FailureKind::ResourceLimit quando um teto interrompe a busca; rewrite (definitions.cpp)
+// faz o mesmo via RewriteOutcome::failure.
 
 }  // namespace symmath

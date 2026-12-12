@@ -105,9 +105,9 @@ void scenario_user_rules() {
 
   const Expression source = add({X(), Y()});
   const RewriteOutcome outcome = rewrite(source, table, RewriteOptions{});
-  check(outcome.iterations == 0, "stub não itera; o campo existe para o motor real");
-  check(outcome.failure == FailureKind::NotSupported, "motivo estruturado sempre presente");
-  check(outcome.expression == source, "forma preservada enquanto não há aplicação");
+  check(outcome.iterations >= 1, "motor real conta as passadas executadas");
+  check(outcome.failure == FailureKind::None, "conclusao limpa nao carrega falha estruturada");
+  check(outcome.expression == source, "forma preservada: nos Add/Symbol sem subject f na tabela");
 
   // Usuário precisa poder limitar o percurso sem mudar a tabela (separação onde/quais).
   const RewriteOutcome scoped = rewrite(source, table, RewriteOptions{}, at_depth(1));

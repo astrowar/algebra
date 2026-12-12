@@ -164,9 +164,26 @@ const char* operation_name(Operation operation) {
 }
 
 bool operation_is_stub(Operation operation) {
-  // Todas as operacoes matematicas continuam sem implementacao neste estagio;
-  // apenas `length` e funcionalmente trivial (conta operandos da AST).
-  return operation != Operation::Length;
+  // Operacoes com implementacao matematica REAL neste estagio:
+  //   * engine-runtime (composition/traversal/rules/status/definitions): map/nest/fold/select
+  //     e os dois motores (transform por RuleSet, rewrite por RewriteTable);
+  //   * demais operacoes seguem sem implementacao ate as fases posteriores.
+  switch (operation) {
+    case Operation::Length:            // conta operandos da AST (core)
+    case Operation::Transform:         // ponto fixo por regras (rules.cpp)
+    case Operation::MapTerms:          // map_terms/map_at_levels (composition.cpp)
+    case Operation::MapAtLevels:
+    case Operation::MapThread:
+    case Operation::ComposeFunctions:  // compose/compose_functions
+    case Operation::Nest:
+    case Operation::NestList:
+    case Operation::NestWhile:
+    case Operation::FoldLeft:
+    case Operation::CollectSubexpressions:  // select_subexpressions
+      return false;
+    default:
+      return true;
+  }
 }
 
 }  // namespace symmath

@@ -1,0 +1,196 @@
+// Módulo engine-matching — VALORES DOURADOS do casamento estrutural de padrões REAL.
+// Casamento nó-a-nó, ligações consistentes (repetição exige expr_equal), curinga guloso ___
+// em sequências posicionais, predicados, alternativas/opcionais e MatchResult/format determinístico.
+// Origem dos casos: C:/dev/algebra_old (expression_match_tests #1-#30 adaptados à API tipada;
+// expression_match_200_tests PM-001..PM-100 na subset estrutural). Partitionado de
+// engine-rewriting: matching (patterns.*) vs reescrita (rules/definitions) são contratos distintos.
+#include "../harness.hpp"
+
+#include <string>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression cf(std::initializer_list<Expression> args, const char* name = "f") {
+  return custom_function(Identifier{name}, std::vector<Expression>(args));
+}
+
+Pattern positional(std::initializer_list<Pattern> parts, NodeType target = NodeType::Fn) {
+  Pattern pattern;
+  pattern.kind = PatternKind::OfType;
+  pattern.target = target;
+  pattern.parts.assign(parts.begin(), parts.end());
+  return pattern;
+}
+
+PatternTest always_true() { return [](const Expression&) { return true; }; }
+
+PatternTest positive_rational() {
+  return [](const Expression& e) {
+    const auto rational = e.try_rational();
+    return rational && !rational->is_negative() && !rational->is_zero();
+  };
+}
+
+void test_padroes_e_kinds() {
+  check(std::string(pattern_kind_name(PatternKind::Any)) == "any", "kind do padrão é diagnosticável");
+  const Pattern named = satisfying(NamedPredicate{Identifier{"pos"}, always_true()});
+  const Pattern anonymous = satisfying(NamedPredicate{Identifier{}, always_true()});
+  check(pattern_equality(named, anonymous) == PatternEquality::Indeterminate,
+        "fecho sem identidade devolve Indeterminate");
+  check(pattern_equality(named, named) != PatternEquality::Different,
+        "padrão nomeado igual a ele próprio não é 'diferente'");
+  check(std::string(pattern_equality_name(PatternEquality::Equal)) == "equal", "nome estável");
+}
+
+void test_igualdade_de_padrao() {
+  check(pattern_equal(any(), any()), "padrões estruturais iguais comparam iguais");
+  check(!pattern_equal(of_type(NodeType::Add), of_type(NodeType::Mul)), "alvos distintos são diferentes");
+  const Identifier x{Identifier{"x"}};
+  check(pattern_equal(variable(x), variable(Identifier{"x"})), "variável por identidade, não por ponteiro");
+  check(!pattern_equal(variable(x), variable(Identifier{"y"})), "nomes diferentes não se confundem");
+}
+
+// --- Casamento nuclear: Any/OfType/Variable -----------------------------------
+// Espelho da suíte velha S1/S2 (PM-001..PM-040), adaptada ao Pattern tipado.
+void test_casamento_nuclear() {
+  check(match(X(), any()), "any casa qualquer subárvore (PM-001 análogo)");
+  check(!match(Expression(), any()), "ausência nunca casa: honestidade antes de palpite");
+  check(match(N(0), of_type(NodeType::Rational)), "literal inteiro é Rational (PM-003 análogo)");
+  check(!match(N(1), of_type(NodeType::Symbol)), "tipo errado não casa (PM-002 análogo)");
+  check(match(add({X(), Y()}), of_type(NodeType::Add)), "soma casa Add (PM-008 análogo)");
+  check(match(sin(X()), of_type(NodeType::Fn)), "função elementar casa Fn (PM-016 análogo)");
+  check(!match(sin(X()), of_type(NodeType::Symbol)), "Fn ≠ Symbol (PM-017 análogo)");
+  check(match(X(), variable(Identifier{"a"})), "variável casa símbolo (PM-021)");
+  check(match(number(0) - X(), variable(Identifier{"a"})),
+        "variável também captura compostos: -x vira add(0,mul(-1,x)) (PM-061)");
+  check(match(constant("pi"), variable(Identifier{"a"})),
+        "CONSTANT casa variável (decisão documentada: pi/e/i são subárvores plenas)");
+  check(match(sqrt(N(2)), variable(Identifier{"a"})),
+        "irracional simbólico sqrt(2)=pow(2,1/2) é capturável");
+}
+
+// --- Ligações: valor, ordem, repetição consistente vs divergente ---------------
+void test_ligacoes_consistentes() {
+  const Identifier a{Identifier{"a"}};
+  const MatchResult result = match_with_bindings(add({X(), N(1)}), variable(a));
+  check(result.matched() && result.has(a), "captura simples produce ligação (PM-023)");
+  check(expr_equal(result.bound(a), add({X(), N(1)})), "ligação guarda a subárvore exata");
+  check(format(result) == "{a->add(x,1)}", "format lista ligações na ordem de captura");
+  check(!result.has(Identifier{"b"}) && result.bound(Identifier{"b"}).is_null(),
+        "consulta ausente devolve ausência, não erro");
+
+  // Repetição consistente: f(x,x) ~ f(a,a) vence (PM-027/MT-03).
+  const Pattern repeat = positional({variable(a), variable(a)});
+  check(match(cf({X(), X()}), repeat), "duas ocorrências iguais casam (PM-027)");
+  check(!match(cf({X(), Y()}), repeat), "segunda ocorrência divergente derruba o casamento (PM-028)");
+
+  // Semântica posicional estrita: aridade diferente não casa (PM-020/MT-07).
+  check(!match(cf({X()}), positional({variable(a), variable(a)})), "aridade menor falha (MT-07)");
+  check(!match(cf({X(), Y(), N(1)}), positional({variable(a), variable(a)})),
+        "aridade maior falha sem curinga (MT-07 análogo)");
+
+  // Ordem de captura preservada nas ligações.
+  const Identifier b{Identifier{"b"}};
+  const MatchResult ordered = match_with_bindings(cf({X(), Y()}), positional({variable(a), variable(b)}));
+  check(ordered.bindings().size() == 2 && ordered.bindings()[0].first == a &&
+            ordered.bindings()[1].first == b,
+        "ordem das ligações segue a ordem posicional do padrão (MT-06)");
+  check(expr_equal(ordered.bound(a), X()) && expr_equal(ordered.bound(b), Y()),
+        "cada posição captura seu operando");
+}
+
+// --- Predicados: Conditional (guarda) e Satisfying -----------------------------
+void test_predicados() {
+  const Identifier a{Identifier{"a"}};
+  const NamedPredicate pos{Identifier{"pos"}, positive_rational()};
+  check(match(N(2), conditional(variable(a), pos)), "x_/;pred casa quando o guarda passa");
+  check(!match(N(-3), conditional(variable(a), pos)), "guarda barrando => nenhuma correspondência");
+  const MatchResult guarded = match_with_bindings(N(2), conditional(variable(a), pos));
+  check(guarded.matched() && expr_equal(guarded.bound(a), N(2)),
+        "guarda preserva a ligação da variável interna");
+  check(match(N(5), satisfying(pos)), "?P evalua o predicado sobre o candidato");
+  check(!match(X(), satisfying(pos)), "predicado falso recusa mesmo símbolo");
+  Pattern silent;
+  silent.kind = PatternKind::Satisfying;   // sem test: guarda ausente é recusa honesta
+  check(!match(N(1), silent), "predicado ausente é guarda honesta: nunca casa");
+  check(match_q(N(5), satisfying(pos)) == match(N(5), satisfying(pos)),
+        "match_q compartilha a semântica de match (predicados incluídos)");
+}
+
+// --- Alternative e OptionalPart ------------------------------------------------
+void test_alternativas_e_opcionais() {
+  check(match(N(1), alternative({of_type(NodeType::Rational), of_type(NodeType::Symbol)})),
+        "primeira branch casa (p1|p2)");
+  check(match(X(), alternative({of_type(NodeType::Rational), of_type(NodeType::Symbol)})),
+        "segunda branch casa quando a primeira falha");
+  check(!match(add({X(), Y()}), alternative({of_type(NodeType::Rational), of_type(NodeType::Symbol)})),
+        "nenhuma branch => unmatched honesto");
+
+  // OptionalPart: inner que FALHA deixa o nome vincular ao fallback.
+  const Identifier a{Identifier{"a"}};
+  const Pattern guard_positive = conditional(variable(a), NamedPredicate{Identifier{"pos"}, positive_rational()});
+  const MatchResult fell_back = match_with_bindings(N(-3), optional(guard_positive, N(9)));
+  check(fell_back.matched() && expr_equal(fell_back.bound(a), N(9)),
+        "p__:fallback vincula o fallback quando o inner falha");
+  const MatchResult direct = match_with_bindings(N(2), optional(guard_positive, N(9)));
+  check(direct.matched() && expr_equal(direct.bound(a), N(2)),
+        "inner bem-sucedido mantém sua própria ligação, sem fallback");
+  const MatchResult unnamed = match_with_bindings(X(), optional(of_type(NodeType::Rational), N(0)));
+  check(unnamed.matched() && unnamed.bindings().empty(),
+        "opcional sem nome casa sem fabricar vínculo espúrio");
+}
+
+// --- SequenceAny (___) guloso --------------------------------------------------
+// Contrato: sozinho casa qualquer expressão; dentro de `parts` (padrão posicional)
+// absorve o MÁXIMO de operandos remanescentes deixando o fixo posterior reservado.
+void test_curinga_guloso() {
+  check(match(X(), sequence_any()) && match(add({X(), Y()}), sequence_any()) &&
+            match(Expression(), sequence_any()) == false,
+        "___ sozinho: curinga pleno, mas ausência permanece fora");
+
+  // f(a, ___, b) sobre os 4 elementos de uma lista: ___ come x,y... greedy pré-order.
+  const Identifier a{Identifier{"a"}};
+  const Identifier b{Identifier{"b"}};
+  const Expression subject = list({X(), Y(), N(1), N(2)});
+  const Pattern greedy = positional({variable(a), sequence_any(), variable(b)}, NodeType::List);
+  const MatchResult result = match_with_bindings(subject, greedy);
+  check(result.matched(), "curinga intermediário fecha a partição (lista de 4, fixos 2)");
+  check(expr_equal(result.bound(a), X()), "fixo antes do ___ captura o primeiro operando");
+  check(expr_equal(result.bound(b), N(2)), "fixo depois do ___ captura o ÚLTIMO: ___ foi guloso");
+
+  // Guloso sob pressão: ___ deve devolver o suficiente para o fixo final casar.
+  const Pattern tight = positional({variable(a), sequence_any(), variable(a)}, NodeType::List);
+  check(match(list({X(), Y(), X()}), tight),
+        "___ devolve o necessário: última posição reencontra a primeira ligação");
+  check(!match(list({X(), Y(), N(1)}), tight),
+        "sem forma de reconciliar a repetição => falha (disciplina PM-096)");
+
+  // Aridade insuficiente para o fixo reservado depois do ___ => falha honesta.
+  check(!match(list({X()}), greedy), "menos operands que o fixo exigido => unmatched");
+}
+
+// --- Determinismo do casamento (contrato C1) ----------------------------------
+void test_determinismo_matching() {
+  const MatchResult once = match_with_bindings(cf({X(), X()}), positional({variable(Identifier{"a"}), variable(Identifier{"a"})}));
+  const MatchResult twice = match_with_bindings(cf({X(), X()}), positional({variable(Identifier{"a"}), variable(Identifier{"a"})}));
+  check(once.matched() == twice.matched() && format(once) == format(twice),
+        "casamento é determinístico e as ligações saem na mesma ordem");
+}
+
+}  // namespace
+
+int main() {
+  std::cout << "SymMath " << symmath_version() << " — modulo engine-matching\n";
+  scenario("padroes-e-kinds", test_padroes_e_kinds);
+  scenario("igualdade-de-padrao", test_igualdade_de_padrao);
+  scenario("casamento-nuclear", test_casamento_nuclear);
+  scenario("ligacoes-consistentes", test_ligacoes_consistentes);
+  scenario("predicados", test_predicados);
+  scenario("alternativas-e-opcionais", test_alternativas_e_opcionais);
+  scenario("curinga-guloso", test_curinga_guloso);
+  scenario("determinismo-matching", test_determinismo_matching);
+  return report("engine-matching valida");
+}

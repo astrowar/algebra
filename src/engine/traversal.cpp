@@ -7,7 +7,9 @@ bool level_spec_equal(const LevelSpec& left, const LevelSpec& right) {
   return left.depth == right.depth && left.include_self == right.include_self;
 }
 
-// TODO(Rule Engine): usar LevelSpec como unica fonte de "onde aplicar" em Map,
-// Apply, replace_all, transform e rewrite, reportando Enderecos fora do alcance.
+// LevelSpec e a unica fonte de "onde aplicar": consumedo via internal/walk.hpp por replace_all,
+// replace_at_levels (engine-rewriting), composition/definitions (engine-runtime). Enderecos fora
+// do alcance simplemente nao sao visitados (qualifies em walk.cpp); nao ha canal de erro porque
+// LevelSpec sempre descreve um subconjunto valido de niveis.
 
 }  // namespace symmath
