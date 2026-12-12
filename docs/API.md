@@ -490,6 +490,23 @@ Maiores unidades de compilação em código próprio (`.text`, MinSizeRel):
  3.1 KB  patterns.cpp
 ```
 
+Tabela completa (MinSizeRel, Ubuntu/WSL, após tornar exception-free o padrão):
+
+| Artefato | sem exceções | + `--gc-sections` | com exceções (referência) |
+| --- | --- | --- | --- |
+| `symmath_demo` | 112 KB | **69 KB** | 133 KB |
+| `symmath_usage_test` | 164 KB | 116 KB | 202 KB |
+| `symmath_api_test` | 262 KB | 262 KB | 350 KB |
+
+Leitura: nos binários de exemplo o gc-sections corta 39% porque a maior parte dos stubs não é
+referenciada; nos binários de teste ele quase não age — os testes exercitam tudo por construção,
+que é exatamente o papel deles. Comparando as duas colunas extremas, tirar exceções e RTTI vale
+~24% do executável.
+
+**O que ainda sobra e por quê:** `.eh_frame` continua presente (6,3 KiB em vez de 13,8 KiB). Nosso
+código já não gera unwind tables; o resíduo vem do próprio libstdc++, que é compilado com exceções
+e entra por `std::iostream`/`std::string`. Eliminá-lo de vez exige retirar `ostringstream` do caminho
+de formatação (`format_into` já existe para isso) — registrado como próximo passo da D25.
 Com `-DSYMMATH_NO_EXCEPTIONS` (D26) o mesmo executável cai para **68.928 bytes** — mais 13,7% sobre o
 ganho do gc-sections.
 
