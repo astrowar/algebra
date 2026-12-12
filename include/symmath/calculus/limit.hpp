@@ -1,31 +1,76 @@
-// Limites — ESQUELETO (superficie de Limit do tutorial Calculus).
+// Limites — ESQUELETO (superficie da pagina de referencia de Limit).
 //
-// Limites dependem de direcao e de hipoteses: Limit[1/x, x -> 0] nao tem valor unico sem
-// saber o lado. Por isso o alvo do limite e um valor tipado (LimitTarget), nao uma lista
-// de argumentos soltos.
+// A pagina mostra tres coisas que a versao anterior misturava:
+//   * limites ANINHADOS, em que a ordem das variaveis muda o resultado;
+//   * limites MULTIVARIADOS simultaneos, que podem nao existir mesmo quando os iterados existem;
+//   * direcao por cima/por baixo, na Wolfram codificada como -1/+1 (oposto da intuicao).
+// As tres viram rotinas e tipos distintos, no espirito ja usado em Index.
+//
+// Contratos adicionais registrados:
+//   * `limit` nunca aceita entrada aproximada: exatidade racional evita a classe de erro
+//     documentada em "Possible Issues" (cancelamento numerico);
+//   * status distingue "nao existe", "tem cotas" (oscilante) e "nao consegui calcular";
+//   * valores estendidos (+-∞, Indeterminate) saoNodeType::Extended, fora de Literal.
 #pragma once
 
-#include "symmath/core/assumptions.hpp"
+#include <string>
+#include <vector>
+
+#include "symmath/core/assumptions.hpp"   // ConditionPolicy, Assumptions
 #include "symmath/core/expression.hpp"
+#include "symmath/core/identifier.hpp"
+#include "symmath/engine/limits.hpp"      // ResourceLimits compartilhado
 
 namespace symmath {
 
-enum class LimitDirection { TwoSided, FromAbove, FromBelow, PositiveInfinity, NegativeInfinity };
+enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
 
-const char* limit_direction_name(LimitDirection direction);   // diagnostico
+const char* direction_kind_name(DirectionKind kind);   // diagnostico
 
-struct LimitTarget {
-  Expression variable;
-  Expression point;                          // Expression() para limites em infinito
-  LimitDirection direction = LimitDirection::TwoSided;
+struct Direction {
+  DirectionKind kind = DirectionKind::TwoSided;
+  Expression angle;   // usado apenas com DirectionKind::Angle
 };
 
-inline LimitTarget limit_to(const Expression& variable, const Expression& point) {
-  return LimitTarget{variable, point, LimitDirection::TwoSided};
+struct LimitPoint {
+  Identifier variable;
+  Expression target;      // Expression() para limites no infinito
+  Direction direction;
+};
+
+inline LimitPoint limit_point(const Identifier& variable, const Expression& target,
+                              Direction direction = {}) {
+  return LimitPoint{variable, target, direction};
 }
 
-Expression limit(const Expression& expression, const LimitTarget& target);
-Expression limit(const Expression& expression, const LimitTarget& target,
-                 const Assumptions& assumptions);
+enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
+
+const char* limit_status_name(LimitStatus status);   // diagnostico
+
+struct LimitResult {
+  Expression value;                       // valor quando status == Exists (pode ser Extended)
+  LimitStatus status = LimitStatus::Unknown;
+  Assumptions conditions;                 // condicoes geradas conforme ConditionPolicy
+  std::string notes;                      // diagnostico textual (borda), nunca semantico
+};
+
+struct LimitOptions {
+  ConditionPolicy conditions = ConditionPolicy::Automatic;   // GenerateConditions
+  ResourceLimits limits;
+};
+
+LimitResult limit(const Expression& expression, const LimitPoint& point,
+                  const Assumptions& assumptions = {}, const LimitOptions& options = {});
+
+// Limites aninhados: a ORDEM do vetor importa e deve ser respeitada literalmente.
+LimitResult limit_nested(const Expression& expression,
+                         const std::vector<LimitPoint>& points,
+                         const Assumptions& assumptions = {}, const LimitOptions& options = {});
+
+// Limite simultaneo multivariado: existencia nao se deduz dos limites iterados.
+LimitResult limit_multivariate(const Expression& expression,
+                               const std::vector<LimitPoint>& points,
+                               const Assumptions& assumptions = {},
+                               const LimitOptions& options = {});
 
 }  // namespace symmath

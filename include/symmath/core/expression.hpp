@@ -33,15 +33,33 @@ enum class NodeType {
   Apply,   // aplicacao de um termo a argumentos
   Hold,    // argumento preservado: nao avaliado antes da aplicacao
   List,    // sequencia ordenada de expressoes (resultados multiplas)
-  Derivative  // operador de derivacao: funcao + ordens por variavel (Derivative[n][f])
+  Derivative,  // operador de derivacao: funcao + ordens por variavel (Derivative[n][f])
+  Extended,     // valores estendidos: +-infinito, infinito complexo, indeterminado
+  Piecewise,    // casos condicionais: pares (condicao, valor) + valor padrao
+  Inactive      // forma inerte: calculada nunca, sem segurar argumentos (Inactive[f])
 };
+
+// Valores que um racional nao representa. Vivem FORA de Literal: ∞ e Indeterminate nao
+// sao numeros, sao resultados de limites/integrais impróprias.
+enum class ExtendedKind { PosInfinity, NegInfinity, ComplexInfinity, Indeterminate };
+
+const char* extended_kind_name(ExtendedKind kind);   // diagnostico
 
 const char* node_type_name(NodeType type);  // diagnostico
 
 // Funcoes elementares conhecidas pelo nucleo (identidade, nao implementacao).
 // BigO existe para o termo residual de series: O(x)^k e parte da arvore tipada,
-// nunca uma string solta.
-enum class FnKind { None, Sin, Cos, Tan, Exp, Log, Gamma, Abs, BigO };
+// nunca uma string solta. As demais cobrem o que Limit/Derivative/Integrate usam nos
+// exemplos basicos (arco-tangentes, hiperbolicas, erro, piso e sinal).
+enum class FnKind {
+  None,
+  Sin, Cos, Tan,
+  ArcSin, ArcCos, ArcTan,
+  Sinh, Cosh, Tanh,
+  Exp, Log, Gamma, Abs,
+  Erf, Floor, Sign,
+  BigO
+};
 
 FnKind fn_kind_of(std::string_view name);   // borda: Aceita nome para parsing externo
 std::string_view fn_kind_name(FnKind kind);  // diagnostico / formatacao
@@ -54,6 +72,8 @@ struct Node {
   Literal literal;                  // quando type == Literal
   Identifier symbol_id;             // quando type == Symbol / Constant
   FnKind fn = FnKind::None;         // quando type == Fn
+  Identifier fn_identity;           // quando a funcao e definida pelo usuario (Fn com identidade)
+  ExtendedKind extended = ExtendedKind::Indeterminate;   // quando type == Extended
   std::vector<NodePtr> args;        // operandos; Pow usa exatamente 2
 };
 
@@ -125,6 +145,31 @@ bool is_list(const Expression& expression);
 // Reconstrui um no trocando apenas o cabecalho estrutural, preservando os operandos.
 // E a base de Apply[f, expr, 0] (troca de head) e de adaptadores de tipo.
 Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
+
+// --- Valores estendidos (§A do calculo) --------------------------------------
+Expression positive_infinity();
+Expression negative_infinity();
+Expression complex_infinity();
+Expression indeterminate();
+bool is_extended(const Expression& expression);
+ExtendedKind extended_kind_of(const Expression& expression);
+
+// --- Funcoes indefinidas -----------------------------------------------------
+// f[x] onde f nao esta no catalogo do nucleo: identidade vem de Identifier, nunca de texto.
+Expression custom_function(Identifier name, const std::vector<Expression>& arguments);
+bool is_custom_function(const Expression& expression);
+Identifier custom_function_name(const Expression& expression);
+
+// --- Forma inerte ------------------------------------------------------------
+// Diferente de Hold: Inactive nunca avalia, mas permite inspecionar a estrutura interna.
+Expression inactive(const Expression& expression);
+bool is_inactive(const Expression& expression);
+
+// --- Casos condicionais ------------------------------------------------------
+// Pares (condicao, valor) em ordem, mais um valor padrao opcional no final.
+Expression piecewise(const std::vector<Expression>& condition_value_pairs,
+                     const Expression& otherwise = Expression());
+bool is_piecewise(const Expression& expression);
 
 // Operador de derivacao como valor (ideia de Derivative[n][f]): args[0] e a funcao e
 // args[1] eh um no List com as ordens por variavel. Derivative[0][f] devolve f.

@@ -1,16 +1,7 @@
-// ESQUELETO: integracao ainda nao existe; o contrato segue a pagina de referencia.
+// ESQUELETO: integracao ainda nao existe; o contrato carrega status e condicoes.
 #include "symmath/calculus/integrate.hpp"
 
 namespace symmath {
-
-const char* condition_policy_name(ConditionPolicy policy) {
-  switch (policy) {
-    case ConditionPolicy::Automatic: return "automatic";
-    case ConditionPolicy::Always: return "always";
-    case ConditionPolicy::Never: return "never";
-  }
-  return "?";
-}
 
 const char* constant_policy_name(ConstantPolicy policy) {
   switch (policy) {
@@ -21,39 +12,53 @@ const char* constant_policy_name(ConstantPolicy policy) {
   return "?";
 }
 
-const char* integration_outcome_status_name(IntegrationOutcomeStatus status) {
-  switch (status) {
-    case IntegrationOutcomeStatus::Unresolved: return "unresolved";
-    case IntegrationOutcomeStatus::Converged: return "converged";
-    case IntegrationOutcomeStatus::Conditional: return "conditional";
-    case IntegrationOutcomeStatus::ConditionalUnchecked: return "conditional-unchecked";
-    case IntegrationOutcomeStatus::PrincipalValueOnly: return "principal-value-only";
-    case IntegrationOutcomeStatus::Divergent: return "divergent";
+const char* antiderivative_domain_name(AntiderivativeDomain domain) {
+  switch (domain) {
+    case AntiderivativeDomain::Complex: return "complex";
+    case AntiderivativeDomain::Real: return "real";
   }
   return "?";
 }
 
-IntegralResult integrate(const Expression&, const Expression&, const IntegralOptions&) {
-  // TODO(Algebra Engine): tabelas + reducoes (partes, substituicao, fracoes parciais).
-  // With ConstantPolicy::None a constante livre e omitida; com Always as condicoes devem
-  // vir preenchidas, e nunca se deve reportar Converged sem verificacao — nesse caso usar
-  // ConditionalUnchecked, que e exatamente o hazard documentado na pagina.
+const char* integration_status_name(IntegrationStatus status) {
+  switch (status) {
+    case IntegrationStatus::Unresolved: return "unresolved";
+    case IntegrationStatus::Closed: return "closed";
+    case IntegrationStatus::Conditional: return "conditional";
+    case IntegrationStatus::ConditionalUnchecked: return "conditional-unchecked";
+    case IntegrationStatus::PrincipalValueOnly: return "principal-value-only";
+    case IntegrationStatus::Divergent: return "divergent";
+    case IntegrationStatus::ProvenNonElementary: return "proven-non-elementary";
+    case IntegrationStatus::Unevaluated: return "unevaluated";
+  }
+  return "?";
+}
+
+IntegrationResult integrate(const Expression&, const Identifier&, const IntegrateOptions&) {
+  // TODO(Algebra Engine): primeiro racionais (sempre tem forma fechada, via apart e mdc de
+  // polinomios — depende da aritmetica exata de D7), depois exp-log heuristico (Risch-Norman),
+  // depois tabelas e substituicoes. With ConstantPolicy::None omite a constante; com Always as
+  // condicoes vem preenchidas. Nunca reportar Closed sem verificacao: usar ConditionalUnchecked.
   return {};
 }
 
-IntegralResult integrate_definite(const Expression&, const Expression&, const Expression&,
-                                  const Expression&, const IntegralOptions&) {
-  // TODO(Algebra Engine): avaliar nos limites respeitando singularidades internas;
-  // PrincipalValue troca o criterio de convergencia exigido do resultado.
+IntegrationResult integrate_definite(const Expression&, const IteratedRange&, const IntegrateOptions&) {
+  // TODO(Algebra Engine): primitiva + limites, detectando singularidade interior
+  // (1/x em [-1, 2] diverge; so existe o valor principal de Cauchy).
   return {};
 }
 
-IntegralResult integrate_over(const Expression&, const std::vector<IntegrationBound>&,
-                              const IntegralOptions&) {
-  // TODO(Algebra Engine): percorrer os limites externos para dentro; registrar ordem quando
-  // a integral nao for absolutamente convergente. Formas por pertenca a regiao
-  // ({x,y} in Rectangle[...]) ficam para depois dos domínios geométricos.
+IntegrationResult integrate_iterated(const Expression&, const std::vector<IteratedRange>&,
+                                     const IntegrateOptions&) {
+  // TODO(Algebra Engine): a primeira entrada do vetor eh a variavel MAIS EXTERNA; registrar
+  // ordem quando a integral nao for absolutamente convergente.
   return {};
+}
+
+Expression nintegrate(const Expression&, const IteratedRange&) {
+  // Caminho numerico deliberadamente separado: mistura de exato e aproximado nao pode ser
+  // silenciosa dentro de integrate().
+  return Expression();
 }
 
 }  // namespace symmath

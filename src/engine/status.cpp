@@ -41,6 +41,11 @@ std::vector<Operation> declared_operations() {
       Operation::CollectSubexpressions, Operation::RebuildNode,
       Operation::MapAtLevels,     Operation::MapThread,
       Operation::ApplyToArgs,     Operation::ApplyAtLevels,
+      Operation::ExtendedValue,     Operation::CustomFunction,
+      Operation::InactiveTerm,      Operation::PiecewiseTerm,
+      Operation::DifferentiateMixed, Operation::LimitNested,
+      Operation::LimitMultivariate, Operation::IntegrateIterated,
+      Operation::NIntegrate,
       Operation::DerivativeOperator, Operation::IsDerivative,
       Operation::DerivativeOrders, Operation::TotalOrder,
       Operation::OperatorForm,
@@ -116,6 +121,15 @@ const char* operation_name(Operation operation) {
     case Operation::NestWhile: return "nest_while";
     case Operation::FoldLeft: return "fold_left";
     case Operation::CollectSubexpressions: return "collect_subexpressions";
+    case Operation::ExtendedValue: return "positive_infinity/indeterminate/...";
+    case Operation::CustomFunction: return "custom_function";
+    case Operation::InactiveTerm: return "inactive";
+    case Operation::PiecewiseTerm: return "piecewise";
+    case Operation::DifferentiateMixed: return "differentiate(mistas)";
+    case Operation::LimitNested: return "limit_nested";
+    case Operation::LimitMultivariate: return "limit_multivariate";
+    case Operation::IntegrateIterated: return "integrate_iterated";
+    case Operation::NIntegrate: return "nintegrate";
     case Operation::Differentiate: return "differentiate";
     case Operation::DerivativeOperator: return "derivative_operator";
     case Operation::IsDerivative: return "is_derivative_operator";

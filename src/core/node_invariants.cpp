@@ -15,7 +15,9 @@ bool node_invariants_hold(const Expression& expression) {
     case NodeType::Pow:
       return args.size() == 2;
     case NodeType::Fn:
-      return expression.fn_kind() != FnKind::None && !args.empty();
+      // Either a catalogued function or a user-defined one carrying an Identifier.
+      return !args.empty() &&
+             (expression.fn_kind() != FnKind::None || !expression.node()->fn_identity.empty());
     case NodeType::Symbol:
     case NodeType::Constant:
       return args.empty() && !expression.symbol_identity().empty();
@@ -31,6 +33,13 @@ bool node_invariants_hold(const Expression& expression) {
     case NodeType::Derivative:
       // args[0] = funcao, args[1] = lista de ordens.
       return args.size() == 2 && is_list(args[1]);
+    case NodeType::Extended:
+      return args.empty();                       // valor estendido nao tem operandos
+    case NodeType::Inactive:
+      return args.size() == 1;                   // embrulha exatamente uma expressao
+    case NodeType::Piecewise:
+      // pares (condicao, valor) com opcionalmente um padrao no final: precisa de >= 2 itens.
+      return args.size() >= 2;
     case NodeType::Add:
     case NodeType::Mul:
     case NodeType::List:

@@ -1,21 +1,27 @@
-// ESQUELETO: derivacao ainda nao existe; operadores sao valores, sem reducao.
+// ESQUELETO: derivacao ainda nao existe; operadores e parciais mistas sao valores.
 #include "symmath/calculus/differentiate.hpp"
 
 namespace symmath {
 
-Expression differentiate(const Expression& expression, const Expression&) { return expression; }
+Expression differentiate(const Expression& expression, const Identifier&) { return expression; }
 
-Expression differentiate(const Expression& expression, const Expression&, const Assumptions&) {
-  return expression;
-}
-
-Expression differentiate(const Expression& expression, const Expression&, long long order) {
+Expression differentiate(const Expression& expression, const Identifier&, long long order) {
   return order <= 0 ? expression : Expression();
 }
 
-Expression derivative_operator(const Expression& function_term,
-                               const std::vector<long long>& orders) {
-  // Reutiliza o no do nucleo (Derivative); a identidade Derivative[0][f] == f ja vive la.
+Expression differentiate(const Expression& expression, std::initializer_list<DiffVar>) {
+  // TODO(Algebra Engine): aplicar as derivadas por variavel em sequencia; a ordem das
+  // variaveis nao altera o resultado para funcoes suaves, mas isso deve ser verificado,
+  // nao assumido (Schwarz).
+  return expression;
+}
+
+Expression differentiate(const Expression&, const Identifier&, const RewriteTable&) {
+  // As regras do usuario entram como valor; o motor deve tenta-las antes das regras internas.
+  return Expression();
+}
+
+Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
   return derivative_term(function_term, orders);
 }
 
@@ -39,14 +45,12 @@ long long total_order(const Expression& operator_expression) {
 }
 
 ExprFunction operator_form(const Expression& operator_expression) {
-  // Glue puro: aplica o operador a um argumento via diferenciacao formal (hoje stub).
   return [operator_expression](const Expression& argument) {
-    return differentiate(apply_function(operator_expression, {argument}), symbol("x"));
+    return apply_function(operator_expression, {argument});
   };
 }
 
-// TODO(Algebra Engine): regras de derivacao formal sobre a AST (soma, produto, cadeia,
-// potencias de expoente racional) usando a forma canonica de polinomio como base; e
-// reducao do operador quando aplicado a uma funcao concreta.
+// TODO(Algebra Engine): regras formais de derivacao (soma, produto, cadeia, potencias de
+// expoente racional, funcoes inverseas) e reducao do operador aplicado a funcao concreta.
 
 }  // namespace symmath

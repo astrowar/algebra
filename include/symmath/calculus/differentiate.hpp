@@ -1,47 +1,58 @@
-// Derivacao — ESQUELETO (superficie de D e de Derivative do Wolfram).
+// Derivacao — ESQUELETO (superficie de D e de Derivative no Wolfram).
 //
 // duas visoes distintas, ambas necessarias:
-//   * derivada como EXPRESSAO      differentiate(f, x)              → D[f, x]
-//   * derivada como OPERADOR       derivative_term(f, {n})          → Derivative[n][f]
-// O operador eh um valor de primeira classe: pode ser guardado, comparado por igualdade
-// estrutural e convertido em funcao executavel (operator_form), sem calcular nada.
+//   * derivada como EXPRESSAO      differentiate(f, x)            → D[f, x]
+//   * derivada como OPERADOR       derivative_of(f, {n})          → Derivative[n][f]
+//
+// Decisoes registradas nesta revisao:
+//   * derivadas definidas pelo usuario viram RewriteTable PASSADA COMO VALOR, nao estado
+//     global (coerente com C1; na Wolfram isso sao own-values implicitos);
+//   * ordem negativa NAO significa integral: sobrecarga de significado rejeitada, `integrate`
+//     tem API propria;
+//   * derivada em um ponto eh apenas substituicao do resultado (substitute), sem rotina nova;
+//   * `diff` nao depende da forma canonica de polinomio: regra da cadeia, produto e soma
+//     bastam, e a saida pode sair "suja" porque os testes comparam por equivalencia.
 #pragma once
 
+#include <initializer_list>
 #include <string>
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/identifier.hpp"
 #include "symmath/engine/composition.hpp"  // ExprFunction
+#include "symmath/engine/definitions.hpp"  // RewriteTable (regras do usuario)
 
 namespace symmath {
 
-// --- derivada como expressão ----------------------------------------------
+// Uma variavel com sua ordem: base das parciais mistas D[f, {{x,2}, {y,1}}].
+struct DiffVar {
+  Identifier variable;
+  long long order = 1;
+};
 
-// D[f, x] — derivada primeira respecto da variavel.
-Expression differentiate(const Expression& expression, const Expression& variable);
-Expression differentiate(const Expression& expression, const Expression& variable,
-                         const Assumptions& assumptions);
+// --- derivada como expressão -------------------------------------------------
 
-// D[f, {x, n}] — derivada de ordem n; n <= 0 devolve a propria expressao por contrato.
-Expression differentiate(const Expression& expression, const Expression& variable, long long order);
+Expression differentiate(const Expression& expression, const Identifier& variable);
+Expression differentiate(const Expression& expression, const Identifier& variable,
+                         long long order);
 
-// --- derivada como operador -------------------------------------------------
+// Parciais mistas: cada DiffVar entra com sua ordem; todas as ordens zero devolvem f.
+Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
 
-// Derivative[n1, n2, ...][f]: ordens por variavel, na mesma ordem dos argumentos de f.
-// Todas as ordens zero devolvem f (Derivative[0][f] == f, por construcao).
-Expression derivative_operator(const Expression& function_term,
-                               const std::vector<long long>& orders);
+// Regras do usuario (ex.: f'[x_] := ...) como valor explícito, sem estado global.
+Expression differentiate(const Expression& expression, const Identifier& variable,
+                         const RewriteTable& user_rules);
+
+// --- derivada como operador ---------------------------------------------------
+
+// Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).
+Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 
 bool is_derivative_operator(const Expression& expression);
-
-// Ordens declaradas em um operador; vetor vazio quando o no nao e operador.
 std::vector<long long> derivative_orders(const Expression& expression);
-
-// Soma das ordens (ordem total do operador).
 long long total_order(const Expression& operator_expression);
-
-// Funcao aplicando uma vez o operador; analogo funcional de OperatorForm.
-ExprFunction operator_form(const Expression& operator_expression);
+ExprFunction operator_form(const Expression& operator_expression);   // analogo de OperatorForm
 
 }  // namespace symmath

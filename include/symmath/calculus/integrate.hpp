@@ -1,86 +1,94 @@
 // Integracao — ESQUELETO (superficie da pagina de referencia de Integrate).
 //
-// Fonte: https://reference.wolfram.com/language/ref/Integrate.html (conteudo real, nao
-// inferido). O que a pagina efetivamente documenta:
+// Fonte: https://reference.wolfram.com/language/ref/Integrate.html (conteudo real).
+// O que a pagina documenta e vira contrato aqui:
 //
-//   Assumptions        -> condicoes sobre parametros para garantir convergencia
-//   GenerateConditions -> default Automatic; True gera condicoes, False acelera
-//   PrincipalValue     -> default False; valor principal de Cauchy
-//   GeneratedParameters-> C | None | f  (constante da integral indeterminada)
-//   regioes            -> limites aninhados, ex.: {x, 0, a}, {y, 0, b}
+//   Assumptions         -> condicoes sobre parametros para garantir convergencia
+//   GenerateConditions  -> Automatic por padrao; Always gera, Never acelera
+//   PrincipalValue      -> valor principal de Cauchy quando ha singularidade interior
+//   GeneratedParameters -> constante da indeterminada (C | C[i] | None)
+//   regioes/iteradas    -> limites aninhados, PRIMEIRA variavel = MAIS EXTERNA
 //
-// Duas particularidades que viram contrato explicito:
-//   * GenerateConditions e tri-estado (Automatic/True/False), logo nao cabe em bool;
-//   * a propria documentacao avisa que "the condition that the integral is divergent was
-//     lost" quando as condicoes nao sao geradas — por isso existe o status
-//     ConditionalUnchecked, que distingue "convergente verificado" de "assumido".
+// Duas decisoes que saem do escopo deliberado do Wolfram:
+//   * nao ha fallback numerico silencioso (NIntegrate): quando o simbolico falha o status e
+//     Unevaluated e a avaliacao numerica vive em nintegrate(), separada;
+//   * integrais sobre regioes, de linha/superficie e funcoes generalizadas (DiracDelta)
+//     ficam FORA deste estagio.
 #pragma once
 
 #include <string>
 #include <vector>
 
-#include "symmath/core/assumptions.hpp"
+#include "symmath/core/assumptions.hpp"          // ConditionPolicy, Assumptions
 #include "symmath/core/expression.hpp"
-#include "symmath/engine/limits.hpp"   // ResourceLimits compartilhado
+#include "symmath/core/identifier.hpp"
+#include "symmath/core/identifier_generator.hpp" // constante deterministica, sem estado global
+#include "symmath/engine/limits.hpp"
 
 namespace symmath {
 
-enum class ConditionPolicy { Automatic, Always, Never };   // GenerateConditions
-const char* condition_policy_name(ConditionPolicy policy);  // diagnostico
-
 enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters
-const char* constant_policy_name(ConstantPolicy policy);    // diagnostico
+const char* constant_policy_name(ConstantPolicy policy);   // diagnostico
 
-enum class IntegrationOutcomeStatus {
+// Primitiva complexa ou real: a mesma formula pode valer em dominios diferentes
+// (ex.: Tan), entao o dominio e escolha explicita, nunca silenciosa.
+enum class AntiderivativeDomain { Complex, Real };
+
+const char* antiderivative_domain_name(AntiderivativeDomain domain);   // diagnostico
+
+enum class IntegrationStatus {
   Unresolved,             // nada calculado (estagio atual)
-  Converged,              // resultado valido, convergencia verificada
-  Conditional,            // resultado valido sob condicoes geradas
-  ConditionalUnchecked,   // sem verificacao de convergencia (hazard documentado na pagina)
+  Closed,                 // forma fechada, convergencia verificada
+  Conditional,            // valida sob condicoes geradas
+  ConditionalUnchecked,   // convergencia assumida (hazard documentado na pagina)
   PrincipalValueOnly,     // vale apenas como valor principal de Cauchy
-  Divergent               // divergencia declarada explicitamente
+  Divergent,              // divergencia declarada explicitamente
+  ProvenNonElementary,    // sem primitiva elementar demonstrada
+  Unevaluated             // motor nao resolveu; nintegrate() existe para o caminho numerico
 };
 
-const char* integration_outcome_status_name(IntegrationOutcomeStatus status);  // diagnostico
+const char* integration_status_name(IntegrationStatus status);   // diagnostico
 
-struct IntegralOptions {
-  ConditionPolicy conditions = ConditionPolicy::Automatic;   // GenerateConditions
-  ConstantPolicy constants = ConstantPolicy::NamedConstant;  // GeneratedParameters -> C
-  bool principal_value = false;                             // PrincipalValue
-  Assumptions assumptions;                                  // Assumptions
-  ResourceLimits limits;                                   // orcamento compartilhado
+struct IntegrateOptions {
+  ConditionPolicy conditions = ConditionPolicy::Automatic;
+  ConstantPolicy constants = ConstantPolicy::NamedConstant;
+  AntiderivativeDomain domain = AntiderivativeDomain::Complex;
+  bool principal_value = false;
+  Assumptions assumptions;
+  ResourceLimits limits;
 };
 
-// Um limite de integracao: variavel com intervalo [from, to].
-struct IntegrationBound {
-  Expression variable;
-  Expression from;
-  Expression to;
+// Um intervalo iterado. Ordem em listas: a PRIMEIRA entrada eh a mais externa, feita por
+// ultimo (documentado aqui porque e facil inverter).
+struct IteratedRange {
+  Identifier variable;
+  Expression lower;
+  Expression upper;
 };
 
-struct IntegralResult {
-  Expression expression;                       // forma encontrada; vazia se nao resolvida
-  Assumptions conditions;                      // condicoes de validade (ConditionalExpression)
-  bool has_free_constant = false;              // constante presente conforme ConstantPolicy
-  IntegrationOutcomeStatus status = IntegrationOutcomeStatus::Unresolved;
+struct IntegrationResult {
+  Expression value;                       // forma encontrada; vazia se nao resolvida
+  IntegrationStatus status = IntegrationStatus::Unresolved;
+  Assumptions conditions;                 // condicoes de validade
+  bool has_free_constant = false;         // +C conforme ConstantPolicy
+  IdentifierGenerator next_generator;     // gerador avancado: pureza preservada
 
-  bool resolved() const { return !expression.is_null(); }
+  bool resolved() const { return !value.is_null(); }
   bool needs_conditions() const { return !conditions.empty(); }
-  // true quando o resultado pode ter perdido uma condicao de convergencia.
-  bool unverified() const { return status == IntegrationOutcomeStatus::ConditionalUnchecked; }
+  bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
 };
 
-// Integral indeterminada: Integrate[f, x].
-IntegralResult integrate(const Expression& expression, const Expression& variable,
-                         const IntegralOptions& options = {});
+IntegrationResult integrate(const Expression& expression, const Identifier& variable,
+                            const IntegrateOptions& options = {});
 
-// Integral definida: Integrate[f, {x, a, b}].
-IntegralResult integrate_definite(const Expression& expression, const Expression& variable,
-                                  const Expression& from, const Expression& to,
-                                  const IntegralOptions& options = {});
+IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+                                     const IntegrateOptions& options = {});
 
-// Regioes com limites aninhados: Integrate[f, {x,a,b}, {y,c,d}].
-IntegralResult integrate_over(const Expression& expression,
-                              const std::vector<IntegrationBound>& domain,
-                              const IntegralOptions& options = {});
+IntegrationResult integrate_iterated(const Expression& expression,
+                                     const std::vector<IteratedRange>& ranges,
+                                     const IntegrateOptions& options = {});
+
+// Caminho numerico deliberadamente separado do simbolico.
+Expression nintegrate(const Expression& expression, const IteratedRange& range);
 
 }  // namespace symmath

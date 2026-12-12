@@ -111,4 +111,13 @@ Assumption equal(const Expression& lhs, const Expression& rhs) {
 
 Assumptions assumptions(std::initializer_list<Assumption> items) { return Assumptions(items); }
 
+const char* condition_policy_name(ConditionPolicy policy) {
+  switch (policy) {
+    case ConditionPolicy::Automatic: return "automatic";
+    case ConditionPolicy::Always: return "always";
+    case ConditionPolicy::Never: return "never";
+  }
+  return "?";
+}
+
 }  // namespace symmath

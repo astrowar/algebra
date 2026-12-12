@@ -726,49 +726,58 @@ Introspecção enumerada do build, sem depender de nomes em texto.
 O diretório que a especificação original previa foi preenchido por estes tutoriais/referências.
 Nenhuma rotina calcula nada; o que existe é a forma tipada dos conceitos.
 
-```cpp
-// differentiate.hpp — duas visoes, expressao e operador
-Expression differentiate(const Expression&, const Expression& variable);            // D[f,x]
-Expression differentiate(const Expression&, const Expression&, const Assumptions&);
-Expression differentiate(const Expression&, const Expression&, long long order);    // <=0 ⇒ entrada
+// differentiate.hpp — duas visoes: expressao e operador
+struct DiffVar { Identifier variable; long long order = 1; };
 
-Expression derivative_operator(const Expression& function_term,
-                              const std::vector<long long>& orders);   // Derivative[n1,n2][f]
+Expression differentiate(const Expression&, const Identifier& variable);              // D[f,x]
+Expression differentiate(const Expression&, const Identifier&, long long order);      // <=0 ⇒ entrada
+Expression differentiate(const Expression&, std::initializer_list<DiffVar>);          // parciais mistas
+Expression differentiate(const Expression&, const Identifier&, const RewriteTable&);  // regras do usuario
+
+Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 bool is_derivative_operator(const Expression&);
 std::vector<long long> derivative_orders(const Expression&);
 long long total_order(const Expression& operator_expression);
-ExprFunction operator_form(const Expression& operator_expression);     // análogo de OperatorForm
+ExprFunction operator_form(const Expression& operator_expression);       // análogo de OperatorForm
 
-// integrate.hpp — opcoes da referencia, verificadas no conteudo real da pagina
-enum class ConditionPolicy { Automatic, Always, Never };            // GenerateConditions (tri-estado)
-enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters -> C|C[i]|None
-enum class IntegrationOutcomeStatus { Unresolved, Converged, Conditional,
-                                      ConditionalUnchecked, PrincipalValueOnly, Divergent };
-struct IntegralOptions {
-  ConditionPolicy conditions = ConditionPolicy::Automatic;   // GenerateConditions
-  ConstantPolicy constants = ConstantPolicy::NamedConstant;  // GeneratedParameters -> C
-  bool principal_value = false;      // PrincipalValue
-  Assumptions assumptions;           // Assumptions
-  ResourceLimits limits;             // mesmo orcamento de transform/rewrite
+// limit.hpp — tres modos que a Wolfram mistura, separados por tipo e nome
+enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
+struct Direction { DirectionKind kind; Expression angle; };
+struct LimitPoint { Identifier variable; Expression target; Direction direction; };
+LimitPoint limit_point(const Identifier&, const Expression&, Direction = {});
+
+enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
+struct LimitResult { Expression value; LimitStatus status; Assumptions conditions; std::string notes; };
+struct LimitOptions { ConditionPolicy conditions; ResourceLimits limits; };
+
+LimitResult limit(const Expression&, const LimitPoint&, const Assumptions& = {}, const LimitOptions& = {});
+LimitResult limit_nested(const Expression&, const std::vector<LimitPoint>&, ...);     // ordem importa
+LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&, ...);  // simultâneo
+
+// integrate.hpp — opcoes da referencia (verificadas no conteudo real da pagina)
+enum class ConstantPolicy { NamedConstant, IndexedConstants, None };        // GeneratedParameters
+enum class AntiderivativeDomain { Complex, Real };                         // escolha explicita
+enum class IntegrationStatus { Unresolved, Closed, Conditional, ConditionalUnchecked,
+                               PrincipalValueOnly, Divergent, ProvenNonElementary, Unevaluated };
+struct IntegrateOptions {
+  ConditionPolicy conditions = ConditionPolicy::Automatic;   // GenerateConditions (tri-estado)
+  ConstantPolicy constants = ConstantPolicy::NamedConstant;
+  AntiderivativeDomain domain = AntiderivativeDomain::Complex;
+  bool principal_value = false;                              // PrincipalValue
+  Assumptions assumptions;
+  ResourceLimits limits;
 };
-struct IntegrationBound { Expression variable; Expression from; Expression to; };
-struct IntegralResult {
-  Expression expression; Assumptions conditions; bool has_free_constant = false;
-  IntegrationOutcomeStatus status;
+struct IteratedRange { Identifier variable; Expression lower; Expression upper; };
+                                          // ORDEM: a primeira entrada é a MAIS EXTERNA
+struct IntegrationResult {
+  Expression value; IntegrationStatus status; Assumptions conditions;
+  bool has_free_constant = false; IdentifierGenerator next_generator;   // constante determinística
   bool resolved() const; bool needs_conditions() const; bool unverified() const;
 };
-IntegralResult integrate(const Expression&, const Expression&, const IntegralOptions& = {});
-IntegralResult integrate_definite(const Expression&, const Expression&, const Expression& from,
-                                  const Expression& to, const IntegralOptions& = {});
-IntegralResult integrate_over(const Expression&, const std::vector<IntegrationBound>& domain,
-                              const IntegralOptions& = {});          // regioes aninhadas
-
-// limit.hpp — alvo tipado: direção e ponto fazem parte do contrato
-enum class LimitDirection { TwoSided, FromAbove, FromBelow, PositiveInfinity, NegativeInfinity };
-struct LimitTarget { Expression variable; Expression point; LimitDirection direction; };
-LimitTarget limit_to(const Expression& variable, const Expression& point);
-Expression limit(const Expression&, const LimitTarget&);
-Expression limit(const Expression&, const LimitTarget&, const Assumptions&);
+IntegrationResult integrate(const Expression&, const Identifier&, const IntegrateOptions& = {});
+IntegrationResult integrate_definite(const Expression&, const IteratedRange&, const IntegrateOptions& = {});
+IntegrationResult integrate_iterated(const Expression&, const std::vector<IteratedRange>&, const IntegrateOptions& = {});
+Expression nintegrate(const Expression&, const IteratedRange&);   // caminho numerico SEPARADO
 
 // series.hpp — truncamento com residual tipado (FnKind::BigO), nunca texto
 struct SeriesData { Expression expression; Expression variable;
@@ -777,7 +786,6 @@ SeriesData series(const Expression&, const Expression& variable, long long order
                   long long expansion_point = 0);
 Expression truncate_to_order(const Expression&, const Expression& variable, long long order);
 Expression big_o(const Expression& term, long long order);   // R: construção do nó Fn(BigO)
-```
 
 Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo real da página
 (obtido por `curl`, não inferido):
@@ -789,7 +797,7 @@ Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo re
 2. **Convergência pode ser assumida, não verificada.** A própria página avisa que "the condition
    that the integral is divergent was lost"; `ConditionalUnchecked` + `unverified()` tornam essa
    diferença explícita em vez de implícita no resultado.
-3. **Divergência tem estado próprio.** `IntegrationOutcomeStatus::Divergent` substitui a ausência
+3. **Divergência tem estado próprio.** `IntegrationStatus::Divergent` substitui a ausência
    silenciosa: integral que diverge não chega como `Expression()`.
 4. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
    `(expr, x, 0, direction)` solto esconderia isso na assinatura.
@@ -803,51 +811,6 @@ Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo re
 Estas operações dependem dos passos 1–4 do §10 (forma canônica, `expand`, `factor`, racionais)
 e do motor de padrões; ficam depois do Algebra Engine.
 
-O diretório que a especificação original previa foi preenchido por este tutorial. Nenhuma
-rotina calcula nada; o que existe é a forma tipada dos conceitos.
-
-```cpp
-// differentiate.hpp                                                  D[f, x], D[f, {x, n}]
-Expression differentiate(const Expression&, const Expression& variable);
-Expression differentiate(const Expression&, const Expression&, const Assumptions&);
-Expression differentiate(const Expression&, const Expression&, long long order);  // <=0 ⇒ entrada
-
-// integrate.hpp — resultados estruturados, não expressão solta
-struct IntegralResult {
-  Expression expression; bool has_free_constant = false;
-  Assumptions conditions; bool resolved = false;
-};
-IntegralResult integrate(const Expression&, const Expression& variable);                 // +C
-IntegralResult integrate_definite(const Expression&, const Expression&, const Expression& from,
-                                  const Expression& to);
-
-// limit.hpp — alvo tipado: direção e ponto fazem parte do contrato
-enum class LimitDirection { TwoSided, FromAbove, FromBelow, PositiveInfinity, NegativeInfinity };
-struct LimitTarget { Expression variable; Expression point; LimitDirection direction; };
-LimitTarget limit_to(const Expression& variable, const Expression& point);
-Expression limit(const Expression&, const LimitTarget&);
-Expression limit(const Expression&, const LimitTarget&, const Assumptions&);
-
-// series.hpp — truncamento com residual tipado (FnKind::BigO), nunca texto
-struct SeriesData { Expression expression; Expression variable;
-                    long long expansion_point = 0; long long order = 0; };
-SeriesData series(const Expression&, const Expression& variable, long long order,
-                  long long expansion_point = 0);
-Expression truncate_to_order(const Expression&, const Expression& variable, long long order);
-Expression big_o(const Expression& term, long long order);   // R: construção do nó Fn(BigO)
-```
-
-Três decisões de modelagem que valem destaque:
-
-1. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
-   `(expr, x, 0, direction)` solto esconderia isso na assinatura.
-2. **Constante livre não é número.** `has_free_constant` no `IntegralResult` evita tratar `+C`
-   como um `Literal`.
-3. **Residual `O(x)ⁿ` na AST.** `FnKind::BigO` mantém o truncamento verificável por igualdade
-   estrutural, em vez de convenção textual.
-
-Estas operações dependem dos passos 1–4 do §10 (forma canônica, `expand`, `factor`, racionais)
-e do motor de padrões; ficam depois do Algebra Engine.
 
 ---
 
@@ -958,6 +921,8 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D12 | Normalização na construção | decidir se identidades triviais (`mul(1, x)`, achatar `Add`/`Mul` aninhados) são aplicadas na construção ou sob demanda via `canonicalize()`; afeta casamento de padrões e todos os testes de forma | pendente |
 | D13 | Estado do laço em `TransformContext` | `iteration`/`nodes` fazem a regra depender de *quando* é chamada; considerar mover limites para o driver e manter só hipóteses no contexto | registrado |
 | D14 | `StopReason::NoRules` vs `FailureKind::NotSupported` | política: `NoRules` = motor existe mas nenhuma regra instalada; `NotSupported` = operação sem implementação. Hoje os stubs usam `NotSupported` | feito (política escrita) |
+| D15 | relacionais/lógicos em nível `Expression` | hoje `greater/less/equal` produzem `Assumption`, não `Expression`; `piecewise` precisa de condições tipadas. Opções: nó `Relation` próprio vs reusar identidade atômica via `custom_function`. Afeta Piecewise, GenerateConditions e simplificação condicional | pendente — bloqueia Piecewise real |
+| D16 | Caminho de cálculo para limites | recomendação da revisão: série/assintótica sobre exp-log (Gruntz/MRV), não L'Hôpital isolado — exige `series` como operação declarada | registrado (`series` já declarado) |
 
 **D7 em detalhe** — direção aprovada, implementação fora do escopo deste estágio:
 
@@ -999,7 +964,17 @@ Ordem:
 6. **`rewrite` / `transform`** com `LevelSpec`, `EvaluationStrategy`, `ResourceLimits`; aí
    `simplify`/`full_simplify` usam `candidate_forms` + `ComplexityFunction`, chamando os
    algoritmos dos passos 2–4 como transformações candidatas.
-7. **Solver** e **Calculus**, dependentes de 1–6.
+7. **Solver** e **Calculus**, divididos em sub-passos porque "um passo" era grande demais:
+   - **7a `differentiate`** — pode vir logo após o passo 5: depende só de cadeia/produto/soma,
+     não da forma canônica; saída "suja" comparada por equivalência.
+   - **7b `series`** — passa a ser operação declarada e é pré-requisito dos limites.
+   - **7c `limit`** — sobre `series`, com `Direction` tipado e `LimitStatus` distinguindo
+     "não existe" de "não consegui".
+   - **7d `integrate`** — primeiro racionais (via `apart` + mdc de polinômios, depende de D7),
+     depois exp-log heurístico (Risch-Norman), depois definida/imprópria como primitiva + `limit`.
+
+   Propriedades de teste junto de cada sub-passo: `diff(integrate(f, x), x) ≡ f` e o teorema
+   fundamental com limite superior variável.
 
 Testes de propriedade entram junto do primeiro algoritmo real (passo 2), não depois:
 `expand(factor(p)) ≡ p`, `degree(add(p,q)) ≤ max(...)`, equivalência numérica amostrada entre
@@ -1041,7 +1016,7 @@ include/symmath/algebra/ expand factor simplify rational polynomial
 include/symmath/engine/  patterns definitions rules composition traversal limits status
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     326 verificações
+tests/api_shape_test.cpp     353 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento

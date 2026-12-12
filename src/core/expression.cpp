@@ -20,6 +20,19 @@ const char* node_type_name(NodeType type) {
     case NodeType::Hold: return "hold";
     case NodeType::List: return "list";
     case NodeType::Derivative: return "derivative";
+    case NodeType::Extended: return "extended";
+    case NodeType::Piecewise: return "piecewise";
+    case NodeType::Inactive: return "inactive";
+  }
+  return "?";
+}
+
+const char* extended_kind_name(ExtendedKind kind) {
+  switch (kind) {
+    case ExtendedKind::PosInfinity: return "+infinity";
+    case ExtendedKind::NegInfinity: return "-infinity";
+    case ExtendedKind::ComplexInfinity: return "complex-infinity";
+    case ExtendedKind::Indeterminate: return "indeterminate";
   }
   return "?";
 }
@@ -44,6 +57,15 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Log: return "log";
     case FnKind::Gamma: return "gamma";
     case FnKind::Abs: return "abs";
+    case FnKind::ArcSin: return "arcsin";
+    case FnKind::ArcCos: return "arccos";
+    case FnKind::ArcTan: return "arctan";
+    case FnKind::Sinh: return "sinh";
+    case FnKind::Cosh: return "cosh";
+    case FnKind::Tanh: return "tanh";
+    case FnKind::Erf: return "erf";
+    case FnKind::Floor: return "floor";
+    case FnKind::Sign: return "sign";
     case FnKind::BigO: return "O";
   }
   return "?";
@@ -57,6 +79,15 @@ FnKind fn_kind_of(std::string_view name) {
   if (name == "log") return FnKind::Log;
   if (name == "gamma") return FnKind::Gamma;
   if (name == "abs") return FnKind::Abs;
+  if (name == "arcsin") return FnKind::ArcSin;
+  if (name == "arccos") return FnKind::ArcCos;
+  if (name == "arctan") return FnKind::ArcTan;
+  if (name == "sinh") return FnKind::Sinh;
+  if (name == "cosh") return FnKind::Cosh;
+  if (name == "tanh") return FnKind::Tanh;
+  if (name == "erf") return FnKind::Erf;
+  if (name == "floor") return FnKind::Floor;
+  if (name == "sign") return FnKind::Sign;
   if (name == "O") return FnKind::BigO;
   return FnKind::None;
 }
@@ -269,6 +300,65 @@ bool is_derivative(const Expression& expression) {
   return !expression.is_null() && expression.type() == NodeType::Derivative;
 }
 
+Expression make_extended(ExtendedKind kind) {
+  auto node = new_node(NodeType::Extended);
+  node->extended = kind;
+  return Expression(adopt(std::move(node)));
+}
+
+Expression positive_infinity() { return make_extended(ExtendedKind::PosInfinity); }
+Expression negative_infinity() { return make_extended(ExtendedKind::NegInfinity); }
+Expression complex_infinity() { return make_extended(ExtendedKind::ComplexInfinity); }
+Expression indeterminate() { return make_extended(ExtendedKind::Indeterminate); }
+
+bool is_extended(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Extended;
+}
+
+ExtendedKind extended_kind_of(const Expression& expression) {
+  if (!is_extended(expression)) return ExtendedKind::Indeterminate;
+  return expression.node()->extended;
+}
+
+Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
+  auto node = new_node(NodeType::Fn);
+  node->fn_identity = std::move(name);
+  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_custom_function(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Fn &&
+         !expression.node()->fn_identity.empty();
+}
+
+Identifier custom_function_name(const Expression& expression) {
+  if (!is_custom_function(expression)) return Identifier();
+  return expression.node()->fn_identity;
+}
+
+Expression inactive(const Expression& expression) {
+  auto node = new_node(NodeType::Inactive);
+  node->args.push_back(expression.node());
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_inactive(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Inactive;
+}
+
+Expression piecewise(const std::vector<Expression>& condition_value_pairs,
+                     const Expression& otherwise) {
+  auto node = new_node(NodeType::Piecewise);
+  for (const auto& element : condition_value_pairs) node->args.push_back(element.node());
+  if (!otherwise.is_null()) node->args.push_back(otherwise.node());
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_piecewise(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Piecewise;
+}
+
 Expression apply_to_args(const Expression& function_term, const Expression& target) {
   // Equivalent a f @@ expr: o termo aplicado permanece a cabeca da aplicacao e os
   // demais operandos vem do alvo. Nada e reduzido neste estagio.
@@ -310,6 +400,15 @@ Expression pow(const Expression& base, long long exponent) {
 SYMMATH_FN(Sin, sin)
 SYMMATH_FN(Cos, cos)
 SYMMATH_FN(Tan, tan)
+SYMMATH_FN(ArcSin, arcsin)
+SYMMATH_FN(ArcCos, arccos)
+SYMMATH_FN(ArcTan, arctan)
+SYMMATH_FN(Erf, erf)
+SYMMATH_FN(Floor, floor)
+SYMMATH_FN(Sign, sign)
+SYMMATH_FN(Sinh, sinh)
+SYMMATH_FN(Cosh, cosh)
+SYMMATH_FN(Tanh, tanh)
 SYMMATH_FN(Exp, exp)
 SYMMATH_FN(Log, log)
 SYMMATH_FN(Gamma, gamma)

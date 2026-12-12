@@ -72,4 +72,10 @@ Assumption equal(const Expression& lhs, const Expression& rhs);
 // Fabrica canonica usada pelo codigo do usuario.
 Assumptions assumptions(std::initializer_list<Assumption> items);
 
+// Politica de geracao de condicoes (GenerateConditions do Wolfram): tri-estado, usado por
+// integrate e limit. Vive aqui porque condicionas sao hipoteses, nao detalhe de um modulo.
+enum class ConditionPolicy { Automatic, Always, Never };
+
+const char* condition_policy_name(ConditionPolicy policy);   // diagnostico
+
 }  // namespace symmath

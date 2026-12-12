@@ -42,7 +42,9 @@ void dump(const Expression& expression, std::ostringstream& os) {
       break;
     }
     case NodeType::Fn: {
-      os << fn_kind_name(expression.fn_kind());
+      // Funcao do catalogo imprime o nome tipado; funcao do usuario imprime sua identidade.
+      os << (is_custom_function(expression) ? custom_function_name(expression).debug_text()
+                                           : std::string(fn_kind_name(expression.fn_kind())));
       os << "(";
       const auto args = expression.args();
       for (std::size_t i = 0; i < args.size(); ++i) {
@@ -68,6 +70,27 @@ void dump(const Expression& expression, std::ostringstream& os) {
       dump(args[0], os);
       os << ",";
       dump(args[1], os);   // lista de ordens
+      os << ")";
+      break;
+    }
+    case NodeType::Extended: {
+      os << extended_kind_name(expression.node()->extended);
+      break;
+    }
+    case NodeType::Inactive: {
+      const auto args = expression.args();
+      os << "inactive(";
+      dump(args[0], os);
+      os << ")";
+      break;
+    }
+    case NodeType::Piecewise: {
+      const auto args = expression.args();
+      os << "piecewise(";
+      for (std::size_t i = 0; i < args.size(); ++i) {
+        if (i) os << ",";
+        dump(args[i], os);
+      }
       os << ")";
       break;
     }
