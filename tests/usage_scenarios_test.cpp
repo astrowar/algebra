@@ -384,6 +384,40 @@ void scenario_embedded_budget() {
 }
 
 
+// -------------------------------------------------------------------------
+// Cenário 17 — impressão sem alocação (visor de calculadora).
+// -------------------------------------------------------------------------
+void scenario_zero_allocation_printing() {
+  const Expression expression = add({X(), mul({number(2), Y()})});
+  const std::string reference = format(expression);
+
+  // Buffer de pilha deliberado: o alvo embarcado chama exatamente esta forma.
+  // NOLINTBEGIN(cppcoreguidelines-pro-bounds-*)
+  char buffer[64];
+  const std::size_t required = format_into(expression, buffer, sizeof(buffer));
+  check(required == reference.size(), "tamanho devolvido bate com o formatador padrão");
+  check(std::string(buffer) == reference, "conteúdo escrito é idêntico ao dump canônico");
+  check(buffer[required] == '\0', "string terminada corretamente (uso em C seguro)");
+
+  // Capacidade 0 sonda o tamanho sem escrever — é assim que se dimensiona num MCU.
+  check(format_into(expression, nullptr, 0) == required, "capacidade zero serve para sondar");
+
+  // Buffer insuficiente NÃO escreve truncado: devolve o exigido e deixa o chamador decidir.
+  // NOLINTBEGIN(cppcoreguidelines-pro-bounds-*)
+  char tight[4];
+  const std::size_t demanded = format_into(expression, tight, sizeof(tight));
+  check(demanded == required && demanded > sizeof(tight),
+        "capacity menor que o necessário não produz output parcial silencioso");
+  // NOLINTEND(cppcoreguidelines-pro-bounds-*)
+
+  // Exatamente no limite funciona (off-by-one do terminator).
+  std::vector<char> exact(reference.size() + 1);
+  const std::size_t ok = format_into(expression, exact.data(), exact.size());
+  check(ok == required && std::string(exact.data()) == reference,
+        "buffer exatamente dimensionado é aceito");
+}
+
+
 }  // namespace
 
 int main() {
@@ -405,6 +439,7 @@ int main() {
   scenario("derivada-como-valor", scenario_derivative_as_value);
   scenario("pureza-sob-uso", scenario_purity_under_composition);
   scenario("orcamento-embarcado", scenario_embedded_budget);
+  scenario("impressao-sem-alocacao", scenario_zero_allocation_printing);
 
   return report("cenários de uso viáveis");
 }

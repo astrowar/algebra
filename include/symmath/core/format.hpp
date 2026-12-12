@@ -19,6 +19,13 @@ std::string format(const Expression& expression);
 std::string format(const Assumption& assumption);
 std::string format(const Assumptions& assumptions);
 
+// Impressão SEM alocação (D25): escreve em buffer do chamador e devolve quantos bytes foram
+// necessários. Se `capacity` é insuficiente, devolve o tamanho exigido e NÃO escreve truncateado
+// silenciosamente — em alvo embarcado, output parcial passaria por sucesso.
+//
+// Conveniência: capacidade 0 serve para sondar o tamanho antes de reservar.
+std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity);
+
 std::string join(const std::initializer_list<Expression>& expressions,
                  const std::string& separator = "\n");
 

@@ -55,6 +55,11 @@ for file in src/*/*.cpp tests/*.cpp examples/*.cpp; do
       misc-include-cleaner|performance-enum-size) continue ;;
       # misc-no-recursion: encadeamento de streams (operator<< chama operator<< para os
       # membros) — é o padrão idiomático, não risco real.
+      # cppcoreguidelines-pro-bounds-* em testes: o cenário de impressão exercita DELIBERADAMENTE
+      # a interface de buffer C (é assim que se chama num MCU), então índice e decay são a regra,
+      # não o desvio. Em src/ seguem válidos.
+      cppcoreguidelines-pro-bounds-pointer-arithmetic|cppcoreguidelines-pro-bounds-array-to-pointer-decay|\
+      cppcoreguidelines-pro-bounds-constant-array-index) continue ;;
       misc-no-recursion) continue ;;
     esac
     [ -n "$check" ] || continue

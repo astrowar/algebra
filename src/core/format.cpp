@@ -148,6 +148,23 @@ std::string format(const Expression& expression) {
   return os.str();
 }
 
+std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {
+  // Mede primeiro com um stringstream (allocação happens AQUI, fora do caminho embarcado: o alvo
+  // usa esta função justamente para não pagar por ela). Buffer insuficiente devolve o tamanho
+  // exigido sem escrever parcial — output truncado passaria por sucesso num visor de calculadora.
+  std::ostringstream measured;
+  dump(expression, measured);
+  const std::size_t required = measured.str().size();
+
+  if (buffer == nullptr || capacity == 0) return required;
+  if (capacity < required + 1) return required;   // espaço para terminator incluído
+
+  const std::string text = measured.str();
+  for (std::size_t i = 0; i < text.size(); ++i) buffer[i] = text[i];
+  buffer[text.size()] = '\0';
+  return required;
+}
+
 std::string format(const Assumption& assumption) {
   std::ostringstream os;
   os << predicate_label(assumption.kind) << "(";

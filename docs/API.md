@@ -496,7 +496,7 @@ O que ainda NÃO existe e é pré-requisito para ESP32 (registrado como D25):
 | Nó compacto + identificadores internados | 192 B/nó carrega campos de todos os tipos; `Identifier` guarda string | D11 |
 | Traversal iterativo com pilha limitada | recursão estoura pilha de tarefa (~4–8 KB) | motor (`rewrite`/`transform`) |
 | Relógio injetado | `time_budget` pressupõe clock global, incompatível com C1 | driver do motor |
-| Impressão sem `std::string` | formatador aloca | `core/format.hpp` |
+| ~~Impressão sem `std::string`~~ | **feito**: `format_into` escreve em buffer do chamador e recusa output parcial | `core/format.hpp` |
 | `-fno-exceptions` opcional | exceções custam flash | fronteira das fábricas |
 
 
@@ -513,7 +513,7 @@ parte da semântica algébrica, mas são API pública e por isso estão listadas
 | constructores de baixo nível | `make_add`, `make_mul`, `make_pow`, `make_fn`, `derivative_term` | usados pelas fábricas públicas; mantêm as invariantes dos nós |
 | aritmética auxiliar | `igcd` | utilitário legível para testes de normalização |
 | endereços | `position`, `from_end`, `span`, `all` (fábricas de `Index`) | ver §3.6 para os casos extremos |
-| formatação | `join`, `format` (todas as sobrecargas) | única fronteira textual |
+| formatação | `join`, `format` (todas as sobrecargas), `format_into` | única fronteira textual; `format_into(expr, buffer, capacity)` imprime SEM alocação e devolve o tamanho exigido — capacidade 0 sonda o tamanho antes de reservar (D25) |
 | numérico isolado | `numeric::bounded_roots`, `numeric::bracketed_root`, `numeric::definite_integral`, `numeric::BoundedValue` | ver §6.9 |
 | solver | `find_instance`, `reduce_equations`, `ReductionResult` | ver §6.8 |
 
@@ -1404,6 +1404,12 @@ conferir.
 
 ---
 
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh`; não é prosa. Se o código mudar, regere.
@@ -1537,7 +1543,7 @@ failure_kind_name is_failure
 `core/format.hpp`
 
 ```
-format join
+format format_into join
 ```
 
 `core/head.hpp`
@@ -1635,4 +1641,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 247._
+_Total de funções livres listadas: 248._
