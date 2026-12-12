@@ -2,7 +2,7 @@
 //
 // Tensão registrada (D29): o núcleo deste CAS é EXATO por decisão (racionais arbitrários, comparação
 // exata, sem arrendondamento silencioso). Um calculador, porém, precisa mostrar `0.5` e medir erro —
-// então o aproximado existe, mas como TIPO DISTINTO e opt-in, não como mistura dentro de `Literal`.
+// então o aproximado existe, mas como TIPO DISTINTO e opt-in, não como mistura dentro de `Rational`.
 //
 // Regras que mantêm a fronteira honesta:
 //   * conversão é sempre EXPLÍCITA: nada de `double` virando expressão implicitamente;

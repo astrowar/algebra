@@ -42,7 +42,7 @@ add_library(symmath
   src/core/identifier_generator.cpp
   src/core/integer.cpp
   src/core/numeric_value.cpp
-  src/core/literal.cpp
+  src/core/rational_value.cpp
   src/core/trap.cpp
   src/core/format.cpp
   src/core/head.cpp

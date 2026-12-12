@@ -25,7 +25,7 @@ Head Head::functional(Expression term) {
 }
 
 NodeType Head::structural_type() const {
-  return kind_ == HeadKind::Structural ? structural_type_ : NodeType::Literal;
+  return kind_ == HeadKind::Structural ? structural_type_ : NodeType::Rational;
 }
 
 Identifier Head::symbolic_name() const {
@@ -56,7 +56,7 @@ std::string_view head_kind_name(HeadKind kind) {
 }
 
 Head head(const Expression& expression) {
-  if (expression.is_null()) return Head::structural(NodeType::Literal);
+  if (expression.is_null()) return Head::structural(NodeType::Rational);
   switch (expression.type()) {
     case NodeType::Fn:
       // Funcoes elementares tem identidade tipada propria, nao simbolo.

@@ -1,18 +1,4 @@
-// Literal numérico estruturado — par de inteiros ARBITRÁRIOS normalizado (D7, opção B).
-//
-// Representação: numerador/denominador em `Integer`, com invariantes de forma canônica:
-//   * denominador > 0;
-//   * mdc(|numerador|, denominador) == 1;
-//   * zero tem denominador 1.
-//
-// O que mudou em relação ao corpo anterior (`long long`): não existe mais teto. Casos que antes
-// lançavam `std::overflow_error` agora são apenas números válidos —
-//   Literal(LLONG_MIN, -1)  -> 2^63, representável como inteiro arbitrário
-//   Literal(4, -2)          -> -2 (normalização de sinal e redução continuam valendo)
-// A única exceção que continua lançando é entrada inválida de verdade: denominador zero.
-//
-// C1 vale aqui também: um `Literal` é imutável; a normalização acontece na construção e devolve
-// novo valor, sem cache compartilhado nem estado global.
+// Rational — o VALOR numérico exato do projeto: quociente de dois inteiros arbitrários normalizado.
 #pragma once
 
 #include <functional>
@@ -22,17 +8,17 @@
 
 namespace symmath {
 
-class Literal {
+class Rational {
  public:
-  Literal() = default;                                   // zero = 0/1
-  Literal(const Integer& numerator);                     // n/1
-  Literal(const Integer& numerator, const Integer& denominator);
+  Rational() = default;                                   // zero = 0/1
+  Rational(const Integer& numerator);                     // n/1
+  Rational(const Integer& numerator, const Integer& denominator);
 
   // Conveniências para o caso comum (inteiros pequenos). Explícitas de propósito: caminhos
   // canônicos são `number()`/`rational()`, e conversão implícita esconderia numeral onde o
   // leitor espera expressão.
-  explicit Literal(long long value);
-  explicit Literal(long long numerator, long long denominator);
+  explicit Rational(long long value);
+  explicit Rational(long long numerator, long long denominator);
 
   // Acessores: agora devolvem INTEROS, não long long. Quem precisar de `long long` deve chamar
   // `to_long_long()` explicitamente e aceitar que ele LANÇA fora do intervalo — é melhor que
@@ -46,17 +32,17 @@ class Literal {
   bool is_integer() const { return denominator_ == Integer{1}; }
   int sign() const { return numerator_.sign(); }
 
-  friend bool operator==(const Literal& a, const Literal& b) {
+  friend bool operator==(const Rational& a, const Rational& b) {
     return a.numerator_ == b.numerator_ && a.denominator_ == b.denominator_;
   }
-  friend bool operator!=(const Literal& a, const Literal& b) { return !(a == b); }
+  friend bool operator!=(const Rational& a, const Rational& b) { return !(a == b); }
   // Conjunto completo, simétrico ao de Integer: ter só `<` obrigava o chamador a escrever
   // !(b < a), que é onde nascem os erros de sinal trocado.
-  friend bool operator<=(const Literal& a, const Literal& b) { return !(b < a); }
-  friend bool operator>(const Literal& a, const Literal& b) { return b < a; }
-  friend bool operator>=(const Literal& a, const Literal& b) { return !(a < b); }
+  friend bool operator<=(const Rational& a, const Rational& b) { return !(b < a); }
+  friend bool operator>(const Rational& a, const Rational& b) { return b < a; }
+  friend bool operator>=(const Rational& a, const Rational& b) { return !(a < b); }
 
-  friend bool operator<(const Literal& a, const Literal& b) {
+  friend bool operator<(const Rational& a, const Rational& b) {
     // Comparação cruzada exata: a/b < c/d ⇔ a*d < c*b com b,d > 0. Sem truncamento e sem
     // estimativa — os operandos são inteiros arbitrários.
     return (a.numerator_ * b.denominator_) < (b.numerator_ * a.denominator_);
@@ -70,14 +56,14 @@ class Literal {
 // MDC sobre inteiros arbitrários; mantém o nome histórico para os testes de normalização.
 Integer igcd(const Integer& a, const Integer& b);
 
-std::ostream& operator<<(std::ostream& os, const Literal& value);
+std::ostream& operator<<(std::ostream& os, const Rational& value);
 
 }  // namespace symmath
 
 namespace std {
 template <>
-struct hash<symmath::Literal> {
-  std::size_t operator()(const symmath::Literal& value) const noexcept {
+struct hash<symmath::Rational> {
+  std::size_t operator()(const symmath::Rational& value) const noexcept {
     return std::hash<symmath::Integer>{}(value.numerator()) ^
            (std::hash<symmath::Integer>{}(value.denominator()) << 1u);
   }

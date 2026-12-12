@@ -1,6 +1,6 @@
 // Inteiro arbitrário de precisão — decisão D7, opção B (implementação própria, base 2^32).
 //
-// POR QUE EXISTE: `Literal` guarda um par de inteiros normalizado. Enquanto o corpo era
+// POR QUE EXISTE: `Rational` guarda um par de inteiros normalizado. Enquanto o corpo era
 // `long long`, todo cálculo acima de 2^63 lançava exceção — honesto, mas insuficiente para
 // fatoração e forma canônica de polinômio (roadmap passo 1), que vivem de coeficientes
 // arbitrários. Este tipo elimina o teto sem trazer dependência externa.

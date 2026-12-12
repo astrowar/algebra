@@ -52,7 +52,7 @@ struct NamedPredicate {
 
 struct Pattern {
   PatternKind kind = PatternKind::Any;
-  NodeType target = NodeType::Literal;      // quando kind == OfType
+  NodeType target = NodeType::Rational;      // quando kind == OfType
   Identifier name;                          // quando kind == Variable / Conditional
   std::vector<Pattern> parts;               // Alternative / OptionalPart / SequenceAny
   PatternTest test;                         // Conditional / Satisfying
@@ -62,7 +62,7 @@ struct Pattern {
 
 // Fabricas de padroes (funcoes puras).
 Pattern any();                                        // _
-Pattern of_type(NodeType target);                     // _Add, _Literal, ...
+Pattern of_type(NodeType target);                     // _Add, _Rational, ...
 Pattern variable(Identifier name);                    // x_
 Pattern conditional(Pattern inner, const NamedPredicate& predicate);  // x_ /; teste(x)
 Pattern alternative(std::initializer_list<Pattern> branches);   // p1 | p2

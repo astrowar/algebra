@@ -11,8 +11,8 @@ bool is_constant(const Expression& expression) {
   return !expression.is_null() && expression.type() == NodeType::Constant;
 }
 
-bool is_literal(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Literal;
+bool is_rational(const Expression& expression) {
+  return !expression.is_null() && expression.type() == NodeType::Rational;
 }
 
 bool is_operator(const Expression& expression) {

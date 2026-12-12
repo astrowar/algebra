@@ -26,7 +26,7 @@ using namespace symmath::testing;   // check/check_dump/group/X()/Y()/N()
 void test_symbol_identity() {
   group("simbolos");
   check(is_symbol(X()), "symbol(\"x\") cria no Symbol");
-  check(!is_literal(X()), "simbolo nao e numero");
+  check(!is_rational(X()), "simbolo nao e numero");
   check(expr_equal(symbol("x"), symbol("x")), "igualdade por nome");
   check(!expr_equal(symbol("xy"), mul({symbol("x"), symbol("y")})),
         "\"xy\" e x*y permanecem distintos");
@@ -125,7 +125,7 @@ void test_rationals_as_literals() {
   group("numeros");
   check_dump(N(3), "3", "inteiro como literal");
   check_dump(rational(1, 2), "1/2", "fracao literal preservada");
-  check(is_literal(N(0)), "zero e numero");
+  check(is_rational(N(0)), "zero e numero");
 }
 
 void test_builders() {
@@ -302,9 +302,9 @@ void test_purity() {
 
 void test_typed_representation() {
   group("semantica-tipada");
-  check(rational(1, 2).literal_value() == Literal(1, 2), "numero e par de inteiros normalizado");
-  check(rational(2, 4).literal_value() == Literal(1, 2), "literal armazenado reduzido");
-  check(rational(4, -2).literal_value() == Literal(-2), "sinal normalizado no numerador");
+  check(rational(1, 2).rational_value() == Rational(1, 2), "numero e par de inteiros normalizado");
+  check(rational(2, 4).rational_value() == Rational(1, 2), "literal armazenado reduzido");
+  check(rational(4, -2).rational_value() == Rational(-2), "sinal normalizado no numerador");
   check(sin(X()).fn_kind() == FnKind::Sin, "funcao elementar e enumerador");
   check(fn_kind_name(tan(X()).fn_kind()) == "tan", "nome da funcao existe so para formatacao");
   check(symbol_of(X()) == Identifier(std::string_view("x")), "simbolo expoe identidade atomica");
@@ -362,15 +362,15 @@ void test_patterns() {
   check(variable(p).kind == PatternKind::Variable, "x_ vincula um nome atomico");
   check(pattern_equal(variable(p), variable(p)), "padroes iguais por estrutura");
   check(!pattern_equal(variable(p), of_type(NodeType::Symbol)), "padroes distintos");
-  check(alternative({variable(p), of_type(NodeType::Literal)}).parts.size() == 2,
+  check(alternative({variable(p), of_type(NodeType::Rational)}).parts.size() == 2,
         "alternativa carrega ramos");
   check(sequence_any().kind == PatternKind::SequenceAny, "___ existe");
   check(optional(variable(p), number(1)).fallback == number(1), "opcional tem valor-padrao");
   // Predicados com identidade explicita (D9) versus predicado anonimo.
   const NamedPredicate positive_id{Identifier(std::string_view("pos")),
                                   [](const Expression& e) {
-                                    return e.type() == NodeType::Literal &&
-                                           !e.literal_value().is_negative();
+                                    return e.type() == NodeType::Rational &&
+                                           !e.rational_value().is_negative();
                                   }};
   check(satisfying(positive_id).predicate_id.text() == "pos",
         "predicado nomeado carrega identidade comparavel");
@@ -498,8 +498,8 @@ void test_evaluation_semantics() {
   // Cabecalho estrutural tipado.
   check(expression_head(X()) == NodeType::Symbol, "cabecalho de simbolo");
   check(expression_head(pow(X(), 2)) == NodeType::Pow, "cabecalho de potencia");
-  check(expression_head(number(3)) == NodeType::Literal, "cabecalho de literal");
-  check(expression_head(Expression()) == NodeType::Literal, "no nulo tem cabecalho definido");
+  check(expression_head(number(3)) == NodeType::Rational, "cabecalho de literal");
+  check(expression_head(Expression()) == NodeType::Rational, "no nulo tem cabecalho definido");
 
   // Retencao de argumentos: o modo via enumerador, nunca por texto.
   const Expression held = hold(HoldKind::All, {sin(X()), number(0)});
@@ -868,21 +868,21 @@ void test_pending_feedback_contracts() {
 void test_feedback_contract_details() {
   group("contratos-dos-feedbacks-anteriores");
 
-  // Variantes defensivas distinguem "nao eh Literal" de "eh zero".
+  // Variantes defensivas distinguem "nao eh Rational" de "eh zero".
   check(X().try_literal() == std::nullopt, "try_literal em simbolo nao-literal");
   check(number(0).try_literal().has_value() && number(0).try_literal()->is_zero(),
         "try_literal distingue zero legitimo");
-  check(X().literal_value().is_zero(), "accessor neutro continua devolvendo zero");
+  check(X().rational_value().is_zero(), "accessor neutro continua devolvendo zero");
   check(X().try_symbol_identity().has_value() && symbol_of(X()) == *X().try_symbol_identity(),
         "try_symbol_identity para simbolo");
   check(sin(X()).try_fn_kind() == FnKind::Sin, "try_fn_kind para funcao elementar");
 
-  // Overflow de Literal e detectado, nunca silencioso (item Alta-1).
-  check(rational(4, -2).literal_value() == Literal(-2), "normalizacao de sinal correta");
+  // Overflow de Rational e detectado, nunca silencioso (item Alta-1).
+  check(rational(4, -2).rational_value() == Rational(-2), "normalizacao de sinal correta");
   // D7 mudou o contrato aqui: 2^63 deixou de ser "inrepresentável" e passou a ser um número
   // comum. O que fica é a verificação de que o valor saiu CERTO, não que ele lance.
-  const Literal beyond_long =
-      rational(-9223372036854775807LL - 1, -1).literal_value();               // +2^63
+  const Rational beyond_long =
+      rational(-9223372036854775807LL - 1, -1).rational_value();               // +2^63
   check(beyond_long.numerator().to_decimal() == "9223372036854775808",
         "+2^63 é representável após D7 — sem overflow silencioso e sem exceção indevida");
   check(!beyond_long.numerator().fits_long_long(),
@@ -892,11 +892,11 @@ void test_feedback_contract_details() {
   // do limite (exercitam o caminho de 128 bits na ordem).
   // Segundo argumento é a MAGNITUDE: /2 é maior que /3 — a comparação só fica correta com
   // aritmética de 128 bits.
-  const Literal half{9223372036854775807LL, 2};
-  const Literal third{9223372036854775807LL, 3};
+  const Rational half{9223372036854775807LL, 2};
+  const Rational third{9223372036854775807LL, 3};
   check(third < half, "LLONG_MAX/3 < LLONG_MAX/2 exige largura estendida");
   check(!(half < third), "ordem é consistente nos dois sentidos perto do limite");
-  const Literal min_value{-9223372036854775807LL - 1, 1};
+  const Rational min_value{-9223372036854775807LL - 1, 1};
   check(min_value.numerator() == Integer{-9223372036854775807LL - 1},
         "LLONG_MIN como numerador negativo é representável");
 
@@ -1082,10 +1082,10 @@ void test_calculus_surface() {
 void test_core_gaps() {
   group("lacunas-do-nucleo");
 
-  // Valores estendidos: fora de Literal, porque ∞ não é racional.
+  // Valores estendidos: fora de Rational, porque ∞ não é racional.
   check(is_extended(positive_infinity()) && extended_kind_of(positive_infinity()) ==
             ExtendedKind::PosInfinity,
-        "+∞ é nó Extended, não Literal");
+        "+∞ é nó Extended, não Rational");
   check(extended_kind_of(negative_infinity()) == ExtendedKind::NegInfinity, "-∞ tipado");
   check(extended_kind_of(indeterminate()) == ExtendedKind::Indeterminate, "Indeterminate tipado");
   check(!is_extended(number(0)), "numero comum nao eh estendido");

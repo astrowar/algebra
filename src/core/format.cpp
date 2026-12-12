@@ -14,8 +14,8 @@ void dump(const Expression& expression, std::ostringstream& os) {
     return;
   }
   switch (expression.type()) {
-    case NodeType::Literal:
-      os << expression.literal_value();
+    case NodeType::Rational:
+      os << expression.rational_value();
       break;
     case NodeType::Symbol:
     case NodeType::Constant:
@@ -96,7 +96,7 @@ void dump(const Expression& expression, std::ostringstream& os) {
       const auto parts = expression.args();
       const Expression& re = parts[0];
       const Expression& im = parts[1];
-      const bool im_literal_zero = im.type() == NodeType::Literal && im.literal_value().is_zero();
+      const bool im_literal_zero = im.type() == NodeType::Rational && im.rational_value().is_zero();
       if (im_literal_zero) {
         dump(re, os);
         break;
@@ -105,12 +105,12 @@ void dump(const Expression& expression, std::ostringstream& os) {
       // Sinal explícito só quando a parte é literal: afirmar que uma expressão genérica é negativa
       // exigiria prova (D28). Sem ela imprimimos o operador neutro em vez de chutar.
       const bool negative_literal =
-          im.type() == NodeType::Literal && im.literal_value().is_negative();
+          im.type() == NodeType::Rational && im.rational_value().is_negative();
       if (negative_literal) {
         os << "-";
         // Imprime a MAGNITUDE, não o nó negativo: `-im` construiria mul(-1, x), que polui o
         // dump e esconde que se trata de um escalar.
-        dump(number(-im.literal_value().numerator()), os);
+        dump(number(-im.rational_value().numerator()), os);
       } else {
         os << "+";
         dump(im, os);

@@ -27,7 +27,7 @@ class Head {
   static Head functional(Expression term);
 
   HeadKind kind() const { return kind_; }
-  NodeType structural_type() const;      // NodeType::Literal quando nao for estrutural
+  NodeType structural_type() const;      // NodeType::Rational quando nao for estrutural
   Identifier symbolic_name() const;      // Identifier() vazio quando nao for simbolico
   Expression functional_term() const;    // Expression() quando nao for funcional
 
@@ -36,7 +36,7 @@ class Head {
 
  private:
   HeadKind kind_ = HeadKind::Structural;
-  NodeType structural_type_ = NodeType::Literal;
+  NodeType structural_type_ = NodeType::Rational;
   Identifier symbol_;
   Expression term_;
 };

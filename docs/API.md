@@ -41,7 +41,7 @@ todo símbolo tem assinatura gerada (E) e todo símbolo é exercitado por teste 
 | --- | --- | --- |
 | **C1 — puramente funcional** | sem estado global, sem parâmetro de saída, valores imutáveis, determinismo | função que escreve em lugar recebido, lê relógio ou usa registro global |
 | **C2 — texto não é semântica** | nomes vivem em `Identifier`; strings aparecem só em formatação e diagnóstico | comparar expressões por dump; derivar tipo de string |
-| **Sem ponto flutuante no núcleo** | o aproximado existe como tipo DISTINTO e opt-in (`Numeric`, nó `NodeType::Numeric`); cálculo exato nunca aceita `double` implicitamente | converter double em `Literal`; comparar aproximado sem tolerância |
+| **Sem ponto flutuante no núcleo** | o aproximado existe como tipo DISTINTO e opt-in (`Numeric`, nó `NodeType::Numeric`); cálculo exato nunca aceita `double` implicitamente | converter double em `Rational`; comparar aproximado sem tolerância |
 | **Exception-free por padrão** | entrada inválida vira *trap*; exceções existem só para diagnóstico em host | lançar em caminho embarcado; exigir captura no contrato |
 
 ### Os quatro estados de "não produzi resultado"
@@ -70,16 +70,16 @@ defensivos (`try_literal()`, `try_symbol_identity()`, `try_fn_kind()`).
 
 `Expression` é um valor imutável que aponta para um nó compartilhado (`shared_ptr<const Node>`). O
 tipo é um enumerador (`NodeType`), nunca uma string. Nós disponíveis: estruturais (`Add`, `Mul`, `Pow`,
-`List`), atômicos (`Symbol`, `Constant`, `Literal`), funcionais (`Fn`, `Apply`, `Lambda`), operadores
+`List`), atômicos (`Symbol`, `Constant`, `Rational`), funcionais (`Fn`, `Apply`, `Lambda`), operadores
 (`Derivative`), relacionais/lógicos (`cond_equal/not_equal/less/greater/and/or/not`, via `FnKind`),
 valores estendidos (`Extended`), forma inerte (`Hold`, `Inactive`), `Piecewise` e `RootOf`.
 
 **Operando nulo é entrada inválida** (D17): construtores lançam/trapam. Ausência é coisa de *retorno*,
 nunca de operando — essa linha separa "não tenho resultado" de "você me pediu algo malformado".
 
-### Números (`Literal` + `Integer`) — decisão D7
+### Números (`Rational` + `Integer`) — decisão D7
 
-`Literal` guarda dois `Integer` normalizados: denominador positivo, mdc 1, zero com denominador 1.
+`Rational` guarda dois `Integer` normalizados: denominador positivo, mdc 1, zero com denominador 1.
 `Integer` é implementação própria (base 2³², sinal separado, magnitude acumulada em 64 bits — que nunca
 transborda). Consequências práticas:
 
@@ -93,7 +93,7 @@ transborda). Consequências práticas:
 | Nível | Representação | Situação |
 | --- | --- | --- |
 | `Integer` | classe própria base 2³² | pronto (D7) |
-| racional | `Literal` = par `Integer/Integer` normalizado | pronto |
+| racional | `Rational` = par `Integer/Integer` normalizado (`core/rational_value.hpp`) | pronto |
 | real exato | racional **ou** irracional simbólico (`sqrt(2)`, `pi` como nós de expressão) | funciona; sem aproximação no núcleo |
 | complexo | nó `Complex` com duas partes **reais**: `complex_number(re, im)` | pronto |
 | aproximado | `Numeric` (double) como nó próprio, opt-in; intervalos racionais em `solver/numeric.hpp` | fronteira deliberada (D29) |
@@ -214,7 +214,7 @@ Tabela condensada; a justificativa completa está em `docs/archive/API_v1_pre_re
 
 | ID | Tema | Estado |
 | --- | --- | --- |
-| D7 | Corpo numérico | **resolvido**: `Integer` próprio, `Literal` sem teto |
+| D7 | Corpo numérico | **resolvido**: `Integer` próprio, `Rational` sem teto |
 | D8 | Erros | exceção → **trap por padrão** (D26); statuses estruturados continuam |
 | D9/D10 | closures em padrões, função-valor | resolvidos (`NamedPredicate`, `apply_term`) |
 | D11 | Internalizar `Node` + fábricas validadas | pendente — **pré-requisito** do alvo embarcado |
@@ -228,7 +228,7 @@ Tabela condensada; a justificativa completa está em `docs/archive/API_v1_pre_re
 | D26 | Exception-free | **resolvido**: padrão obrigatório; opção de diagnóstico em host |
 | D27 | `Identifier` sem heap | parcial: buffer fixo e limite explícito resolvidos; `<sstream>` do formatador pendente |
 | D28 | Torre numérica: `Integer` ⊂ racional ⊂ real exato ⊂ complexo | resolvido quanto à forma: nó `Complex` com **duas partes reais** (`complex_number(re, im)`), impressão `3+4i`/`3-4i` e colapso quando a parte imaginária é literal zero. "Real" aqui é EXATO — inclui irracionais simbólicos como `sqrt(2)`. Ordenação virou tipada (`OrderResult`): complexo devolve `NotComparable` porque não tem ordem total. Limite registrado: nada prova que as partes são reais — isso exige o motor de provas (D11/D15) | feito |
-| D29 | Porta para valor aproximado (`Numeric`) | resolvido com fronteira explícita: `Numeric` guarda um `double`, construtor é `explicit` (nada de conversão implícita a partir de float), comparação exige tolerância NOMEADA — não há `operator==` justamente porque `0.1 + 0.2 != 0.3`. Na árvore vira nó `NodeType::Numeric` impresso como `~0.500000`, distinto de `Literal` exato. Operações exatas devem recusar operandos aproximados; enquanto são stub, a distinção é verificável pelo tipo do nó | feito |
+| D29 | Porta para valor aproximado (`Numeric`) | resolvido com fronteira explícita: `Numeric` guarda um `double`, construtor é `explicit` (nada de conversão implícita a partir de float), comparação exige tolerância NOMEADA — não há `operator==` justamente porque `0.1 + 0.2 != 0.3`. Na árvore vira nó `NodeType::Numeric` impresso como `~0.500000`, distinto de `Rational` exato. Operações exatas devem recusar operandos aproximados; enquanto são stub, a distinção é verificável pelo tipo do nó | feito |
 
 ---
 
@@ -285,6 +285,12 @@ páginas da Wolfram em Apêndice A.
 ---
 
 <!-- MARCADORES DE APÊNDICES GERADOS: mantidos pelas ferramentas -->
+
+---
+
+
+---
+
 
 ---
 
@@ -465,22 +471,22 @@ all from_end index_equal index_kind_name position span
 hash_integer
 ```
 
-`core/literal.hpp`
-
-```
-igcd
-```
-
 `core/node_invariants.hpp`
 
 ```
 invariant_violation node_invariants_hold
 ```
 
+`core/rational_value.hpp`
+
+```
+igcd
+```
+
 `core/symbol.hpp`
 
 ```
-is_constant is_literal is_operator is_symbol symbol_of
+is_constant is_operator is_rational is_symbol symbol_of
 ```
 
 `engine/composition.hpp`
@@ -894,13 +900,6 @@ std::ostream& operator<<(std::ostream& os, const Integer& value);
 std::size_t hash_integer(const Integer& value) noexcept;
 ```
 
-### `core/literal.hpp`
-
-```cpp
-Integer igcd(const Integer& a, const Integer& b);
-std::ostream& operator<<(std::ostream& os, const Literal& value);
-```
-
 ### `core/node_invariants.hpp`
 
 ```cpp
@@ -915,12 +914,19 @@ inline constexpr double kDefaultTolerance = 1e-12;
 inline constexpr double kDisplayDecimals = 6;
 ```
 
+### `core/rational_value.hpp`
+
+```cpp
+Integer igcd(const Integer& a, const Integer& b);
+std::ostream& operator<<(std::ostream& os, const Rational& value);
+```
+
 ### `core/symbol.hpp`
 
 ```cpp
 bool is_symbol(const Expression& expression);
 bool is_constant(const Expression& expression);
-bool is_literal(const Expression& expression);
+bool is_rational(const Expression& expression);
 bool is_operator(const Expression& expression);
 Identifier symbol_of(const Expression& expression);
 ```

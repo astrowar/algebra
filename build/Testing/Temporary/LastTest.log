@@ -1,69 +1,42 @@
-Start testing: Dec 12 11:02 Hora oficial do Brasil
+Start testing: Dec 12 11:05 Hora oficial do Brasil
 ----------------------------------------------------------
-2/6 Testing: usage_scenarios
-2/6 Test: usage_scenarios
-Command: "C:/dev/algebra/build/symmath_usage_test.exe"
-Directory: C:/dev/algebra/build
-"usage_scenarios" start time: Dec 12 11:02 Hora oficial do Brasil
+3/6 Testing: api_docs_inventory
+3/6 Test: api_docs_inventory
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/regen_api_inventory.sh" "--check"
+Directory: C:/dev/algebra
+"api_docs_inventory" start time: Dec 12 11:05 Hora oficial do Brasil
 Output:
 ----------------------------------------------------------
-SymMath 0.2.0-skeleton — testes de cenários de uso
-
-[cinematica-1d]
-
-[pipeline-de-fracao]
-
-[expand-fator-roundtrip]
-
-[regras-de-usuario]
-
-[padroes-tres-valores]
-
-[renomeacao-alfa]
-
-[caminhos-de-erro]
-
-[formas-inertes]
-
-[inteiros-grandes]
-
-[caminho-numerico]
-
-[hipoteses-e-politicas]
-
-[series]
-
-[projecoes-do-solver]
-
-[derivada-como-valor]
-
-[pureza-sob-uso]
-
-[orcamento-embarcado]
-
-[impressao-sem-alocacao]
-
-[armadilhas-de-cas-embarcado]
-
-[torre-numerica]
-
-[valor-aproximado]
-
-Verificacoes: 125, falhas: 0
-cenários de uso viáveis
+apêndice D em dia (hash estável)
 <end of output>
-Test time =   0.07 sec
+Test time =   0.57 sec
 ----------------------------------------------------------
 Test Passed.
-"usage_scenarios" end time: Dec 12 11:02 Hora oficial do Brasil
-"usage_scenarios" time elapsed: 00:00:00
+"api_docs_inventory" end time: Dec 12 11:05 Hora oficial do Brasil
+"api_docs_inventory" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/6 Testing: api_symbol_coverage
+6/6 Test: api_symbol_coverage
+Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/api_coverage.sh"
+Directory: C:/dev/algebra
+"api_symbol_coverage" start time: Dec 12 11:05 Hora oficial do Brasil
+Output:
+----------------------------------------------------------
+cobertura de símbolos: 258/258 declarados exercitados
+<end of output>
+Test time =   0.58 sec
+----------------------------------------------------------
+Test Passed.
+"api_symbol_coverage" end time: Dec 12 11:05 Hora oficial do Brasil
+"api_symbol_coverage" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 1/6 Testing: api_shape
 1/6 Test: api_shape
 Command: "C:/dev/algebra/build/symmath_api_test.exe"
 Directory: C:/dev/algebra/build
-"api_shape" start time: Dec 12 11:02 Hora oficial do Brasil
+"api_shape" start time: Dec 12 11:05 Hora oficial do Brasil
 Output:
 ----------------------------------------------------------
 SymMath 0.2.0-skeleton — teste de viabilidade da API
@@ -129,10 +102,10 @@ SymMath 0.2.0-skeleton — teste de viabilidade da API
 Verificacoes: 479, falhas: 0
 API viavel: contratos do esqueleto ok
 <end of output>
-Test time =   0.15 sec
+Test time =   0.57 sec
 ----------------------------------------------------------
 Test Passed.
-"api_shape" end time: Dec 12 11:02 Hora oficial do Brasil
+"api_shape" end time: Dec 12 11:05 Hora oficial do Brasil
 "api_shape" time elapsed: 00:00:00
 ----------------------------------------------------------
 
@@ -140,7 +113,7 @@ Test Passed.
 5/6 Test: physics_example
 Command: "C:/dev/algebra/build/physics_throw.exe"
 Directory: C:/dev/algebra/build
-"physics_example" start time: Dec 12 11:02 Hora oficial do Brasil
+"physics_example" start time: Dec 12 11:05 Hora oficial do Brasil
 Output:
 ----------------------------------------------------------
 Lancamento vertical: g=10 m/s^2, v0=20 m/s, h0=15 m
@@ -166,59 +139,86 @@ Itens resolvidos pelo motor: 0/4  (0 enquanto differentiate/solve/substitute sã
 
 Conferencia analitica (h(t_impacto)=0, v(t_apice)=0, h(t_apice)=h_max): ok
 <end of output>
-Test time =   0.11 sec
+Test time =   0.13 sec
 ----------------------------------------------------------
 Test Passed.
-"physics_example" end time: Dec 12 11:02 Hora oficial do Brasil
+"physics_example" end time: Dec 12 11:05 Hora oficial do Brasil
 "physics_example" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-3/6 Testing: api_docs_inventory
-3/6 Test: api_docs_inventory
-Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/regen_api_inventory.sh" "--check"
-Directory: C:/dev/algebra
-"api_docs_inventory" start time: Dec 12 11:02 Hora oficial do Brasil
+2/6 Testing: usage_scenarios
+2/6 Test: usage_scenarios
+Command: "C:/dev/algebra/build/symmath_usage_test.exe"
+Directory: C:/dev/algebra/build
+"usage_scenarios" start time: Dec 12 11:05 Hora oficial do Brasil
 Output:
 ----------------------------------------------------------
-apêndice D em dia (hash estável)
-<end of output>
-Test time =   0.17 sec
-----------------------------------------------------------
-Test Passed.
-"api_docs_inventory" end time: Dec 12 11:02 Hora oficial do Brasil
-"api_docs_inventory" time elapsed: 00:00:00
-----------------------------------------------------------
+SymMath 0.2.0-skeleton — testes de cenários de uso
 
-6/6 Testing: api_symbol_coverage
-6/6 Test: api_symbol_coverage
-Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/api_coverage.sh"
-Directory: C:/dev/algebra
-"api_symbol_coverage" start time: Dec 12 11:02 Hora oficial do Brasil
-Output:
-----------------------------------------------------------
-cobertura de símbolos: 258/258 declarados exercitados
+[cinematica-1d]
+
+[pipeline-de-fracao]
+
+[expand-fator-roundtrip]
+
+[regras-de-usuario]
+
+[padroes-tres-valores]
+
+[renomeacao-alfa]
+
+[caminhos-de-erro]
+
+[formas-inertes]
+
+[inteiros-grandes]
+
+[caminho-numerico]
+
+[hipoteses-e-politicas]
+
+[series]
+
+[projecoes-do-solver]
+
+[derivada-como-valor]
+
+[pureza-sob-uso]
+
+[orcamento-embarcado]
+
+[impressao-sem-alocacao]
+
+[armadilhas-de-cas-embarcado]
+
+[torre-numerica]
+
+[valor-aproximado]
+
+Verificacoes: 125, falhas: 0
+cenários de uso viáveis
 <end of output>
-Test time =   0.36 sec
+Test time =   0.13 sec
 ----------------------------------------------------------
 Test Passed.
-"api_symbol_coverage" end time: Dec 12 11:02 Hora oficial do Brasil
-"api_symbol_coverage" time elapsed: 00:00:00
+"usage_scenarios" end time: Dec 12 11:05 Hora oficial do Brasil
+"usage_scenarios" time elapsed: 00:00:00
 ----------------------------------------------------------
 
 4/6 Testing: api_surface_signatures
 4/6 Test: api_surface_signatures
 Command: "C:/dev/Git/usr/bin/bash.exe" "C:/dev/algebra/tools/gen_api_surface.sh" "--check"
 Directory: C:/dev/algebra
-"api_surface_signatures" start time: Dec 12 11:02 Hora oficial do Brasil
+"api_surface_signatures" start time: Dec 12 11:05 Hora oficial do Brasil
 Output:
 ----------------------------------------------------------
 apêndice E em dia
 <end of output>
-Test time =   3.52 sec
+Test time =   2.65 sec
 ----------------------------------------------------------
 Test Passed.
-"api_surface_signatures" end time: Dec 12 11:02 Hora oficial do Brasil
-"api_surface_signatures" time elapsed: 00:00:03
+"api_surface_signatures" end time: Dec 12 11:05 Hora oficial do Brasil
+"api_surface_signatures" time elapsed: 00:00:02
 ----------------------------------------------------------
 
-End testing: Dec 12 11:02 Hora oficial do Brasil
+End testing: Dec 12 11:05 Hora oficial do Brasil

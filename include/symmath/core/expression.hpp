@@ -18,12 +18,12 @@
 
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/numeric_value.hpp"
-#include "symmath/core/literal.hpp"
+#include "symmath/core/rational_value.hpp"
 
 namespace symmath {
 
 enum class NodeType {
-  Literal,
+  Rational,
   Symbol,
   Constant,
   Add,
@@ -43,7 +43,7 @@ enum class NodeType {
   Numeric       // valor APROXIMADO (double) — ilha opt-in; ver core/numeric_value.hpp e D29
 };
 
-// Valores que um racional nao representa. Vivem FORA de Literal: ∞ e Indeterminate nao
+// Valores que um racional nao representa. Vivem FORA de Rational: ∞ e Indeterminate nao
 // sao numeros, sao resultados de limites/integrais impróprias.
 enum class ExtendedKind { PosInfinity, NegInfinity, ComplexInfinity, Indeterminate };
 
@@ -79,8 +79,8 @@ struct Node;
 using NodePtr = std::shared_ptr<const Node>;
 
 struct Node {
-  NodeType type = NodeType::Literal;
-  Literal literal;                  // quando type == Literal
+  NodeType type = NodeType::Rational;
+  Rational literal;                  // quando type == Rational
   Identifier symbol_id;             // quando type == Symbol / Constant
   FnKind fn = FnKind::None;         // quando type == Fn
   Identifier fn_identity;           // quando a funcao e definida pelo usuario (Fn com identidade)
@@ -98,16 +98,16 @@ class Expression {
   explicit operator bool() const { return node_ != nullptr; }
 
   NodeType type() const;
-  Literal literal_value() const;
+  Rational rational_value() const;
   // Valor aproximado de um nó Numeric; 0.0 para qualquer outro tipo (uso defensivo).
-  double numeric_payload() const { return node_ ? node_->numeric_payload : 0.0;}              // Literal() quando o no nao e Literal
+  double numeric_payload() const { return node_ ? node_->numeric_payload : 0.0;}              // Rational() quando o no nao e Rational
   Identifier symbol_identity() const;         // Identifier() vazio caso contrário
   FnKind fn_kind() const;                     // FnKind::None caso contrário
 
   // Variantes defensivas: distinguem "nao eh desse tipo" de "eh o valor neutro".
   // Use-as sempre que um erro de logica teria consequencia matematica (revisao, item
-  // Media-7): literal_value() devolvendo Literal() pode significar zero legitimo.
-  std::optional<Literal> try_literal() const;
+  // Media-7): rational_value() devolvendo Rational() pode significar zero legitimo.
+  std::optional<Rational> try_literal() const;
   std::optional<Identifier> try_symbol_identity() const;
   std::optional<FnKind> try_fn_kind() const;
 

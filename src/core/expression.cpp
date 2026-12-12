@@ -11,7 +11,7 @@ namespace symmath {
 
 const char* node_type_name(NodeType type) {
   switch (type) {
-    case NodeType::Literal: return "literal";
+    case NodeType::Rational: return "rational";
     case NodeType::Symbol: return "symbol";
     case NodeType::Constant: return "constant";
     case NodeType::Add: return "add";
@@ -121,13 +121,13 @@ FnKind fn_kind_of(std::string_view name) {
 }
 
 NodeType Expression::type() const {
-  static const NodeType kDefault = NodeType::Literal;
+  static const NodeType kDefault = NodeType::Rational;
   if (node_ == nullptr) return kDefault;
   return node_->type;
 }
 
-Literal Expression::literal_value() const {
-  if (node_ == nullptr || node_->type != NodeType::Literal) return Literal();
+Rational Expression::rational_value() const {
+  if (node_ == nullptr || node_->type != NodeType::Rational) return Rational();
   return node_->literal;
 }
 
@@ -143,8 +143,8 @@ FnKind Expression::fn_kind() const {
   return node_->fn;
 }
 
-std::optional<Literal> Expression::try_literal() const {
-  if (node_ == nullptr || node_->type != NodeType::Literal) return std::nullopt;
+std::optional<Rational> Expression::try_literal() const {
+  if (node_ == nullptr || node_->type != NodeType::Rational) return std::nullopt;
   return node_->literal;
 }
 
@@ -230,8 +230,8 @@ Expression constant(std::string_view name) {
 
 Expression approximate(Numeric value) {
   auto node = new_node(NodeType::Numeric);
-  // O double viaja como Literal de bits? Não: guardamos o valor em campo próprio para que a
-  // fronteira permaneça visível no tipo do nó (é "numeric", nunca "literal").
+  // O double viaja como Rational de bits? Não: guardamos o valor em campo próprio para que a
+  // fronteira permaneça visível no tipo do nó (é "numeric", nunca "rational").
   node->numeric_payload = value.value();
   return Expression(adopt(std::move(node)));
 }
@@ -269,27 +269,27 @@ Expression complex_imaginary_part(const Expression& value) {
 }
 
 Expression number(long long value) {
-  auto node = new_node(NodeType::Literal);
-  node->literal = Literal(value);
+  auto node = new_node(NodeType::Rational);
+  node->literal = Rational(value);
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(long long numerator, long long denominator) {
-  auto node = new_node(NodeType::Literal);
-  node->literal = Literal(numerator, denominator);
+  auto node = new_node(NodeType::Rational);
+  node->literal = Rational(numerator, denominator);
   return Expression(adopt(std::move(node)));
 }
 
 // Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
 Expression number(const Integer& value) {
-  auto node = new_node(NodeType::Literal);
-  node->literal = Literal(value);
+  auto node = new_node(NodeType::Rational);
+  node->literal = Rational(value);
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(const Integer& numerator, const Integer& denominator) {
-  auto node = new_node(NodeType::Literal);
-  node->literal = Literal(numerator, denominator);
+  auto node = new_node(NodeType::Rational);
+  node->literal = Rational(numerator, denominator);
   return Expression(adopt(std::move(node)));
 }
 
@@ -334,8 +334,8 @@ Expression apply_function(const Expression& function_term,
 Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
   auto node = new_node(NodeType::Hold);
   // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
-  auto mode = new_node(NodeType::Literal);
-  mode->literal = Literal(static_cast<long long>(kind));
+  auto mode = new_node(NodeType::Rational);
+  mode->literal = Rational(static_cast<long long>(kind));
   node->args.push_back(adopt(std::move(mode)));
   for (const auto& argument : arguments) push_operand(node, argument, "hold");
   return Expression(adopt(std::move(node)));
@@ -344,10 +344,10 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
 HoldKind hold_kind_of(const Expression& expression) {
   if (expression.is_null() || expression.type() != NodeType::Hold) return HoldKind::None;
   const auto args = expression.args();
-  if (args.empty() || args[0].type() != NodeType::Literal) return HoldKind::None;
+  if (args.empty() || args[0].type() != NodeType::Rational) return HoldKind::None;
   // Aqui o inteiro pequeno é exigência do domínio (um enumerador de Hold), não do número:
   // fora do intervalo devolvemos None em vez de truncar.
-  const Integer raw = args[0].literal_value().numerator();  // cópia: literal_value é por valor
+  const Integer raw = args[0].rational_value().numerator();  // cópia: rational_value é por valor
   if (!raw.fits_long_long()) return HoldKind::None;
   const long long value = raw.to_long_long();
   if (value < 0 || value > static_cast<long long>(HoldKind::Rest)) return HoldKind::None;
@@ -359,7 +359,7 @@ bool is_held(const Expression& expression) {
 }
 
 NodeType expression_head(const Expression& expression) {
-  if (expression.is_null()) return NodeType::Literal;
+  if (expression.is_null()) return NodeType::Rational;
   return expression.type();
 }
 
@@ -560,7 +560,7 @@ bool expr_equal(const Expression& a, const Expression& b) {
   if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
   if (a.type() != b.type()) return false;
   switch (a.type()) {
-    case NodeType::Literal: return a.literal_value() == b.literal_value();
+    case NodeType::Rational: return a.rational_value() == b.rational_value();
     case NodeType::Symbol:
     case NodeType::Constant: return a.symbol_identity() == b.symbol_identity();
     case NodeType::Fn: {

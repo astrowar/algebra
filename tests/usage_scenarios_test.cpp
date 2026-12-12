@@ -196,7 +196,7 @@ void scenario_inert_forms() {
 // Cenário 9 — números além de 64 bits circulando pelo fluxo algébrico (D7).
 // -------------------------------------------------------------------------
 void scenario_bignum_through_pipeline() {
-  const Literal big{-9223372036854775807LL - 1, 1};             // -2^63
+  const Rational big{-9223372036854775807LL - 1, 1};             // -2^63
   check(big.numerator().fits_long_long(), "-2^63 continua cabendo em long long");
 
   const Expression expression = mul({number(big.numerator()), X()});   // -2^63 · x
@@ -204,8 +204,8 @@ void scenario_bignum_through_pipeline() {
   check(!format(expression).empty(), "formatação lida com magnitude fora de long long");
 
   const Expression quotient = rational(9223372036854775807LL, 3);
-  check(quotient.literal_value().denominator() == Integer{3}, "fração mantida exata, sem aproximação");
-  check(quotient.literal_value() != quotient.literal_value().numerator() * quotient.literal_value().denominator(),
+  check(quotient.rational_value().denominator() == Integer{3}, "fração mantida exata, sem aproximação");
+  check(quotient.rational_value() != quotient.rational_value().numerator() * quotient.rational_value().denominator(),
         "normalização não colapsa fracamente uma fração própria");
 }
 
@@ -434,8 +434,8 @@ void scenario_embedded_cas_pitfalls() {
   const Integer minimum{-9223372036854775807LL - 1};
   const Integer maximum{9223372036854775807LL};
   check(minimum < maximum, "ordem exata além da precisão de double");
-  const Literal near_one_a{9223372036854775807LL, 9223372036854775807LL - 1};
-  const Literal near_one_b{9223372036854775807LL - 1, 9223372036854775807LL};
+  const Rational near_one_a{9223372036854775807LL, 9223372036854775807LL - 1};
+  const Rational near_one_b{9223372036854775807LL - 1, 9223372036854775807LL};
   check(near_one_a > near_one_b,
         "frações próximas distinguíveis — double colapsaria as duas em 1.0");
 

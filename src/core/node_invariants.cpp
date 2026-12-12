@@ -1,7 +1,7 @@
 // Verificacao de invariantes da AST — instrumentacao, nao semantica.
 //
 // O Node e uma struct com campos cujo significado depende de `type`, o que permite
-// estados conceitualmente invalidos (Literal com argumentos, Pow com tres operandos,
+// estados conceitualmente invalidos (Rational com argumentos, Pow com tres operandos,
 // Fn sem funcao). A resposta deste estagio e um verificador explicito; a resposta
 // definitiva (fabricas validadas em detail:: + Node internal) esta anotada no header.
 #include "symmath/core/node_invariants.hpp"
@@ -21,7 +21,7 @@ bool node_invariants_hold(const Expression& expression) {
     case NodeType::Symbol:
     case NodeType::Constant:
       return args.empty() && !expression.symbol_identity().empty();
-    case NodeType::Literal:
+    case NodeType::Rational:
       return args.empty();
     case NodeType::Lambda:
     case NodeType::Apply:

@@ -10,7 +10,7 @@
 //   * `limit` nunca aceita entrada aproximada: exatidade racional evita a classe de erro
 //     documentada em "Possible Issues" (cancelamento numerico);
 //   * status distingue "nao existe", "tem cotas" (oscilante) e "nao consegui calcular";
-//   * valores estendidos (+-∞, Indeterminate) saoNodeType::Extended, fora de Literal.
+//   * valores estendidos (+-∞, Indeterminate) saoNodeType::Extended, fora de Rational.
 #pragma once
 
 

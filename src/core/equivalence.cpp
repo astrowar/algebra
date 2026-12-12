@@ -26,12 +26,12 @@ OrderResult compare_values(const Expression& left, const Expression& right) {
   if (left.is_null() || right.is_null()) return OrderResult::NotComparable;
   if (is_complex_number(left) || is_complex_number(right)) return OrderResult::NotComparable;
 
-  const bool left_literal = left.type() == NodeType::Literal;
-  const bool right_literal = right.type() == NodeType::Literal;
+  const bool left_literal = left.type() == NodeType::Rational;
+  const bool right_literal = right.type() == NodeType::Rational;
   if (!left_literal || !right_literal) return OrderResult::NotComparable;
 
-  const Literal lhs = left.literal_value();
-  const Literal rhs = right.literal_value();
+  const Rational lhs = left.rational_value();
+  const Rational rhs = right.rational_value();
   if (lhs < rhs) return OrderResult::Less;
   if (rhs < lhs) return OrderResult::Greater;
   return OrderResult::Equal;

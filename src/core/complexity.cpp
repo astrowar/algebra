@@ -64,8 +64,8 @@ std::size_t estimate_footprint(const Expression& expression) {
     bytes += estimate_footprint(child);   // recursivo hoje: ver D25 (traversal iterativo p/ MCU)
 
   switch (expression.type()) {
-    case NodeType::Literal: {
-      const Literal value = expression.literal_value();
+    case NodeType::Rational: {
+      const Rational value = expression.rational_value();
       bytes += integer_overflow_bytes(value.numerator()) + integer_overflow_bytes(value.denominator());
       break;
     }

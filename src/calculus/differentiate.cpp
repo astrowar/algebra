@@ -47,10 +47,10 @@ std::vector<long long> derivative_orders(const Expression& expression) {
   const auto args = expression.args();
   if (args.size() < 2 || !is_list(args[1])) return orders;
   for (const auto& element : args[1].args()) {
-    if (element.type() != NodeType::Literal) continue;
+    if (element.type() != NodeType::Rational) continue;
     // Ordens de derivação são contagens pequenas. Fora do intervalo ignoramos em vez de
-    // truncar; copiamos o valor porque literal_value() devolve por valor.
-    const Integer order_value = element.literal_value().numerator();
+    // truncar; copiamos o valor porque rational_value() devolve por valor.
+    const Integer order_value = element.rational_value().numerator();
     if (order_value.fits_long_long()) orders.push_back(order_value.to_long_long());
   }
   return orders;
@@ -69,6 +69,6 @@ ExprFunction operator_form(const Expression& operator_expression) {
 }
 
 // TODO(Algebra Engine): regras formais (soma, produto, cadeia, potencias de expoente
-// racional, inversas) — exige aritmética exata de Literal ate para 3-1.
+// racional, inversas) — exige aritmética exata de Rational ate para 3-1.
 
 }  // namespace symmath
