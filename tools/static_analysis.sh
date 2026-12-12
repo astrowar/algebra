@@ -60,6 +60,9 @@ for file in src/*/*.cpp tests/*.cpp examples/*.cpp; do
       # não o desvio. Em src/ seguem válidos.
       cppcoreguidelines-pro-bounds-pointer-arithmetic|cppcoreguidelines-pro-bounds-array-to-pointer-decay|\
       cppcoreguidelines-pro-bounds-constant-array-index) continue ;;
+      # Parâmetros simétricos trocáveis: aceitos por decisão D23 — o conserto real é tipar com a forma
+      # canônica (passo 1 do roadmap), não renomear parâmetro.
+      bugprone-easily-swappable-parameters) continue ;;
       misc-no-recursion) continue ;;
     esac
     [ -n "$check" ] || continue

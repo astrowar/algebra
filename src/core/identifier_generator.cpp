@@ -8,7 +8,8 @@
 namespace symmath {
 
 IdentifierGenerator::IdentifierGenerator(Identifier base, unsigned long long counter)
-    : base_(std::move(base)), counter_(counter) {}
+    // Cópia direta: Identifier é trivialmente copiável, então std::move aqui seria teatro.
+    : base_(base), counter_(counter) {}
 
 Identifier IdentifierGenerator::generate() const {
   // Monta direto no buffer do token: nada de std::string intermediário. O sufixo visível existe só

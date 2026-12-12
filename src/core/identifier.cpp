@@ -1,6 +1,8 @@
 // Identifier: cópia do texto para o buffer fixo, com recusa explícita do que não cabe.
 #include "symmath/core/identifier.hpp"
 
+#include <cstring>
+
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
@@ -12,7 +14,9 @@ Identifier::Identifier(std::string_view text, Origin origin) {
   if (origin == Origin::User && text.find('#') != std::string_view::npos)
     reject("Identifier: marcador '#' pertence ao gerador de identificadores");
 
-  for (std::size_t i = 0; i < text.size(); ++i) data_[i] = text[i];
+  // Copia por bloco: o tamanho já foi validado contra max_length, então não há laço nem índice a
+  // questionar, e memcpy expressa melhor a intenção que atribuição elemento a elemento.
+  std::memcpy(data_, text.data(), text.size());
   length_ = static_cast<std::uint16_t>(text.size());
   data_[length_] = '\0';
   origin_ = origin;

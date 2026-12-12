@@ -1,8 +1,8 @@
-api_shape 10 0.180505
-usage_scenarios 10 0.0883895
-api_docs_inventory 5 0.229698
+api_shape 11 0.176952
+usage_scenarios 11 0.0986185
+api_docs_inventory 6 0.226839
 api_docs_prose_gaps 1 0
-physics_example 10 0.0881846
-api_symbol_coverage 10 0.375524
-api_surface_signatures 9 3.09441
+physics_example 11 0.0922292
+api_symbol_coverage 11 0.378025
+api_surface_signatures 10 3.12282
 ---
