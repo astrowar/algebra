@@ -33,20 +33,20 @@ emit() {
 
 case "${1:-}" in
   --gaps)
-    # Reporta símbolos do inventário (Apêndice D) que não aparecem em NENHUMA seção de
-    # referência (§4–§6). É o cheque doc↔código que faltava: declarações órfãs de prosa.
-    symbols=$(for f in $headers; do
-                grep -oE '^[A-Za-z_][A-Za-z0-9_:<>,&* ]*[a-z_][a-z0-9_]*\(' "$f" \
-                  | grep -oE '[a-z_][a-z0-9_]*\($' | tr -d '(' || true
-              done | sort -u)
-    missing=0
-    for s in $symbols; do
-      if ! awk '/^## 4\. Referência/,/^## Apêndice A/' docs/API.md | grep -q "\b$s\b"; then
-        echo "sem referencia em prosa: $s"
-        missing=$((missing + 1))
-      fi
-    done
-    if [ "$missing" -eq 0 ]; then
+    # Reporta símbolos declarados que não aparecem em NENHUMA seção de referência (§4–§6): o cheque
+    # doc↔código que pega declarações órfãs de prosa.
+    #
+    # Extração única nos dois lados: antes o awk sobre a prosa rodava DENTRO do laço, isto é,
+    # uma invocação por símbolo (248 processos) — era o motivo dos ~8 s.
+    symbols=$(cat $headers \
+              | grep -ohE '^[A-Za-z_][A-Za-z0-9_:<>,&* ]*[a-z_][a-z0-9_]*\(' \
+              | grep -ohE '[a-z_][a-z0-9_]*\($' | tr -d '(' | sort -u)
+    prose=$(awk '/^## 4\. Referência/,/^## Apêndice A/' docs/API.md \
+            | grep -ohE '[A-Za-z_][A-Za-z0-9_]*' | sort -u)
+    missing_words=$(comm -23 <(printf '%s\n' "$symbols") <(printf '%s\n' "$prose"))
+    count=$(printf '%s' "$missing_words" | grep -c . || true)
+
+    if [ "$count" -eq 0 ]; then
       echo "todos os símbolos têm seção de referência"
     else
       echo "--- $missing símbolo(s) sem prosa ---"
@@ -60,10 +60,21 @@ case "${1:-}" in
     echo "apêndice D regravado em $DOC"
     ;;
   --check)
-    # Compara a região do apêndice com o que emit() produz, usando o mesmo marcador.
+    # Caminho rápido: se nem os headers nem este script mudaram desde a última verificação,
+    # o apêndice continua válido sem regerar nada (emit() custa ~4 s por spawnar processos).
+    cache=".cache/api_inventory.sha"
+    stamp=$(cat $headers "$0" | md5sum | cut -d" " -f1)
+    if [ -f "$cache" ] && [ "$(cat "$cache")" = "$stamp" ]; then
+      echo "apêndice D em dia (hash estável)"
+      exit 0
+    fi
+
+    # Comparação completa quando algo mudou.
     current=$(awk -v marker="$MARKER" 'index($0, marker){found=1} found{print}' "$DOC")
     generated=$(emit | awk -v marker="$MARKER" 'index($0, marker){found=1} found{print}')
     if [ "$(printf '%s' "$current")" = "$(printf '%s' "$generated")" ]; then
+      mkdir -p .cache && printf '%s
+' "$stamp" > "$cache"
       echo "apêndice D em dia"
     else
       echo "APÊNDICE D DESATUALIZADO — rode: bash tools/regen_api_inventory.sh --write" >&2

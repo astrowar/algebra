@@ -82,6 +82,23 @@ void scenario(const std::string& name, Scenario&& body) {
 #endif
 }
 
+// Executa um grupo já definido, isolando exceção inesperada por GRUPO — sem isso, uma exceção
+// derruba o processo sem dizer onde. Agnóstico aos dois modos de compilação.
+template <typename Body>
+void run(Body&& body) {
+#ifndef SYMMATH_NO_EXCEPTIONS
+  try {
+    body();
+  } catch (const std::exception& error) {
+    ++checks();
+    ++failures();
+    std::cout << "  ERRO NAO ESPERADO em [" << current_group() << "]: " << error.what() << "\n";
+  }
+#else
+  body();   // modo embarcado: sem unwind; entrada inválida é trap
+#endif
+}
+
 inline int report(const char* title) {
   std::cout << "\nVerificacoes: " << checks() << ", falhas: " << failures() << "\n";
   const bool ok = failures() == 0;

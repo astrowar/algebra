@@ -94,20 +94,15 @@ void test_arbitrary_precision_integer() {
   check(!(-min_value).fits_long_long(), "+2^63 excede long long — teto real do tipo assinado");
   check((-min_value).to_decimal() == "9223372036854775808",
         "magnitude além de long long sai por impressão decimal");
-  bool rejected = false;
-  try { (-min_value).to_long_long(); } catch (const std::overflow_error&) { rejected = true; }
-  check(rejected, "converter +2^63 para long long lança em vez de truncar");
+  EXPECT_REJECT((-min_value).to_long_long(),  "converter +2^63 para long long lança em vez de truncar");
 
   // Borda de parsing: texto só entra aqui; entrada inválida lança.
   check(Integer::from_decimal("-1000") == Integer{-1000}, "parsing decimal com sinal");
   for (const char* bad : {"", "-", "12a", "+"}) {
-    bool thrown = false;
-    try { Integer::from_decimal(bad); } catch (const std::domain_error&) { thrown = true; }
-    check(thrown, std::string("from_decimal(\"") + bad + "\") é recusado");
+    const std::string description{std::string("from_decimal(\"") + bad + "\") e recusado"};
+    EXPECT_REJECT(Integer::from_decimal(bad), description.c_str());
   }
-  bool divide_by_zero = false;
-  try { Integer{1}.divmod(Integer{0}); } catch (const std::domain_error&) { divide_by_zero = true; }
-  check(divide_by_zero, "divisão por zero lança em vez de devolver lixo");
+  EXPECT_REJECT(Integer{1}.divmod(Integer{0}),  "divisão por zero lança em vez de devolver lixo");
 
   // Potenciação por quadrados binários.
   check(Integer{2}.pow(64) == Integer::from_decimal("18446744073709551616"), "2^64 exato");
@@ -432,11 +427,8 @@ void test_patterns() {
 
   // NULO nunca entra como operando: builders lancam (decisao da revisao).
 
-  bool threw = false;
-
-  try { pow(absent, 2); } catch (const std::domain_error&) { threw = true; }
-
-  check(threw, "construir no com operando nulo e entrada invalida");
+  EXPECT_REJECT(pow(absent, 2),
+        "construir nó com operando nulo é entrada inválida");
 }
 
 // ---------------------------------------------------------------------------
@@ -855,9 +847,7 @@ void test_pending_feedback_contracts() {
         "token carrega procedência: Generated");
   check(!Identifier{"x"}.generated(), "nome comum não é gerado");
   // Colisões ficam impossíveis por construção: o usuário não consegue escrever x#1.
-  bool rejected = false;
-  try { symbol("x#1"); } catch (const std::domain_error&) { rejected = true; }
-  check(rejected, "symbol(\"x#1\") é recusado: marcador pertence ao gerador");
+  EXPECT_REJECT(symbol("x#1"),  "symbol(\"x#1\") é recusado: marcador pertence ao gerador");
   check(!(Identifier{"x#1"} == first_token),
         "mesmo texto com procedência diferente NÃO é o mesmo identificador");
 }
@@ -903,20 +893,18 @@ void test_feedback_contract_details() {
 
   // Índices: os casos inválidos documentados devem LANÇAR, não produzir Index silencioso.
   for (const long long bad : {0LL, -1LL}) {
-    bool thrown = false;
-    try { position(bad); } catch (const std::domain_error&) { thrown = true; }
-    check(thrown, std::string("position(") + std::to_string(bad) + ") é inválido e lança");
-    thrown = false;
-    try { from_end(bad); } catch (const std::domain_error&) { thrown = true; }
-    check(thrown, std::string("from_end(") + std::to_string(bad) + ") é inválido e lança");
+    const std::string both{std::string("position/from_end(") + std::to_string(bad)
+                            + ") são inválidos e recusados"};
+    EXPECT_REJECT(position(bad), both.c_str());
+    EXPECT_REJECT(from_end(bad), both.c_str());
   }
   check(index_equal(span(5, 5), span(5, 5)), "span degenerado é intervalo válido (um elemento)");
 
   // Nomes reservados e marcadores de geração são recusados em custom_function.
   for (const char* taken : {"sin", "exp", "log", "add", "pow", "list", "x#1"}) {
-    bool thrown = false;
-    try { custom_function(Identifier{taken}, {X()}); } catch (const std::domain_error&) { thrown = true; }
-    check(thrown, std::string("custom_function(\"") + taken + "\") é recusado");
+    const std::string description{std::string("custom_function(\"") + taken
+                                    + "\") e recusado"};
+    EXPECT_REJECT(custom_function(Identifier{taken}, {X()}), description.c_str());
   }
   check(!custom_function(Identifier{"meu_fun"}, {X()}).is_null(), "nome pessoal é aceito");
   // O catálogo é derivado do mesmo switch que imprime: uma única verdade sobre nomes.
@@ -1330,21 +1318,11 @@ void test_latest_review_contracts() {
   group("contratos-do-ultimo-ciclo");
 
   // Ordem negativa é entrada inválida, não silêncio.
-  bool threw = false;
-  try {
-    differentiate(pow(X(), 2), X(), -1);
-  } catch (const std::domain_error&) {
-    threw = true;
-  }
-  check(threw, "ordem negativa em differentiate lança domain_error");
+  EXPECT_REJECT(differentiate(pow(X(), 2), X(), -1),
+        "ordem negativa em differentiate é recusada");
   check(differentiate(pow(X(), 2), X(), 0) == pow(X(), 2), "ordem zero é identidade legítima");
-  threw = false;
-  try {
-    derivative_of(symbol("f"), {-1});
-  } catch (const std::domain_error&) {
-    threw = true;
-  }
-  check(threw, "ordem negativa não vira integral silenciosamente");
+  EXPECT_REJECT(derivative_of(symbol("f"), {-1}),
+        "ordem negativa não vira integral silenciosamente");
 
   // Variável e ordem como Expression: derivação quanto a f(x) e ordem simbólica.
   const Expression composite = differentiate(pow(X(), 2), sin(X()));
@@ -1391,171 +1369,38 @@ void test_latest_review_contracts() {
 }
 
 int main() {
-  std::cout << "SymMath " << symmath_version() << " — teste de viabilidade da API\n";
+  std::cout << "SymMath " << symmath_version()
+            << " — teste de viabilidade da API\n";
 
-  try {
-    test_symbol_identity();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_arbitrary_precision_integer();
-    test_rationals_as_literals();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_builders();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_functions();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_assumptions();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_stub_contract();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_structural();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_engine_and_status();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_purity();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_typed_representation();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_functions_and_composition();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_patterns();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_definitions();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_evaluation_semantics();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_functional_operations();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_apply_semantics();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_map_levels();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_part_addresses();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_simplify_options();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_feedback_contracts();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_pending_feedback_contracts();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_feedback_contract_details();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_calculus_surface();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_core_gaps();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_solver_surface();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_symbol_coverage();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
-  try {
-    test_latest_review_contracts();
-    test_known_limitations();
-  } catch (const std::exception& e) {
-    ++testing::checks(); ++testing::failures();
-    std::cout << "  ERRO NAO ESPERADO em [" << testing::current_group() << "]: " << e.what() << "\n";
-  }
+  testing::run(&test_symbol_identity);
+  testing::run(&test_arbitrary_precision_integer);
+  testing::run(&test_rationals_as_literals);
+  testing::run(&test_builders);
+  testing::run(&test_functions);
+  testing::run(&test_assumptions);
+  testing::run(&test_stub_contract);
+  testing::run(&test_structural);
+  testing::run(&test_engine_and_status);
+  testing::run(&test_purity);
+  testing::run(&test_typed_representation);
+  testing::run(&test_functions_and_composition);
+  testing::run(&test_patterns);
+  testing::run(&test_definitions);
+  testing::run(&test_evaluation_semantics);
+  testing::run(&test_functional_operations);
+  testing::run(&test_apply_semantics);
+  testing::run(&test_map_levels);
+  testing::run(&test_part_addresses);
+  testing::run(&test_simplify_options);
+  testing::run(&test_feedback_contracts);
+  testing::run(&test_pending_feedback_contracts);
+  testing::run(&test_feedback_contract_details);
+  testing::run(&test_calculus_surface);
+  testing::run(&test_core_gaps);
+  testing::run(&test_solver_surface);
+  testing::run(&test_known_limitations);
+  testing::run(&test_symbol_coverage);
+  testing::run(&test_latest_review_contracts);
+
   return testing::report("API viavel: contratos do esqueleto ok");
 }

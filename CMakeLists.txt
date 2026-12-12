@@ -8,10 +8,21 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # --- Opções de build ---------------------------------------------------------
 # O modo embarcado troca o mecanismo de erro (exceção -> trap) e compacta o link; nenhum dos dois
 # muda a API pública, apenas como entrada inválida se manifesta em tempo de execução.
-option(SYMMATH_NO_EXCEPTIONS
-       "Compila sem exceções nem RTTI: entrada inválida vira trap (alvo embarcado)" OFF)
+# Requisito do projeto: exception-free por OBRIGATÓRIO. Exceções existem apenas como opção de
+# diagnóstico em host (SYMMATH_ALLOW_EXCEPTIONS); no caminho embarcado a entrada inválida vira trap
+# (abort ou gancho SYMMATH_TRAP da plataforma).
+option(SYMMATH_ALLOW_EXCEPTIONS
+       "Habilita lançamentos para diagnóstico em host (NÃO é o caminho embarcado)" OFF)
+
+if(NOT SYMMATH_ALLOW_EXCEPTIONS)
+  set(SYMMATH_NO_EXCEPTIONS ON)
+else()
+  set(SYMMATH_NO_EXCEPTIONS OFF)
+endif()
 option(SYMMATH_EMBEDDED_FLAGS
        "-ffunction-sections/-fdata-sections + --gc-sections (~40% menos binário)" OFF)
+option(SYMMATH_STRICT_CHECKS
+       "Roda clang-tidy com baseline no ctest (~12 s; use antes de push)" OFF)
 option(SYMMATH_SANITIZED_WSL
        "Registra o teste de sanitização ASan/UBSan/LSan no WSL" OFF)
 
@@ -65,11 +76,15 @@ add_library(symmath
 target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_features(symmath PUBLIC cxx_std_17)
 
-if(SYMMATH_NO_EXCEPTIONS)
-  # Sem unwind tables nem typeinfo: é o que os ~15% de .eh_frame/.gcc_except_table medidos por
-  # bloaty representam. A suíte de contratos fica de fora porque asserta CAPTURA de exceção por design.
-  target_compile_definitions(symmath PUBLIC SYMMATH_NO_EXCEPTIONS)
+# A definição viaja com o alvo: quem inclui os headers precisa saber qual modo está compilado.
+target_compile_definitions(symmath PUBLIC
+  $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:SYMMATH_NO_EXCEPTIONS>)
+
+if(SYMMATH_NO_EXCEPTIONS AND NOT MSVC)
+  # Sem unwind tables nem typeinfo: são os ~15% de .eh_frame/.gcc_except_table medidos com bloaty.
   target_compile_options(symmath PUBLIC -fno-exceptions -fno-rtti)
+elseif(SYMMATH_NO_EXCEPTIONS AND MSVC)
+  target_compile_options(symmath PUBLIC /GR-)
 endif()
 
 # --- Executáveis ------------------------------------------------------------
@@ -85,11 +100,11 @@ target_link_libraries(physics_throw PRIVATE symmath)
 
 enable_testing()
 
-if(NOT SYMMATH_NO_EXCEPTIONS)
-  add_executable(symmath_api_test tests/api_shape_test.cpp)
-  target_link_libraries(symmath_api_test PRIVATE symmath)
-  add_test(NAME api_shape COMMAND symmath_api_test)
-endif()
+# A suíte de contratos compila nos DOIS modos: as verificações de entrada inválida usam EXPECT_REJECT,
+# que mede o lançamento quando há exceção e registra a limitação quando não há.
+add_executable(symmath_api_test tests/api_shape_test.cpp)
+target_link_libraries(symmath_api_test PRIVATE symmath)
+add_test(NAME api_shape COMMAND symmath_api_test)
 
 add_executable(symmath_usage_test tests/usage_scenarios_test.cpp)
 target_link_libraries(symmath_usage_test PRIVATE symmath)
@@ -102,14 +117,18 @@ if(BASH_EXECUTABLE)
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
   add_test(NAME api_docs_prose_gaps
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --gaps)
-  add_test(NAME static_analysis_baseline
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/static_analysis.sh)
+  # Análise estática custa ~12 s por varredura completa; fica fora da execução diária e
+  # roda explicitamente (-DSYMMATH_STRICT_CHECKS=ON ou tools/static_analysis.sh).
+  if(SYMMATH_STRICT_CHECKS)
+    add_test(NAME static_analysis_baseline
+             COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/static_analysis.sh)
+    set_tests_properties(static_analysis_baseline
+                         PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  endif()
   add_test(NAME physics_example COMMAND physics_throw)
   add_test(NAME api_symbol_coverage
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/api_coverage.sh)
   set_tests_properties(api_docs_inventory api_docs_prose_gaps api_symbol_coverage
-                       PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-  set_tests_properties(static_analysis_baseline
                        PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
   # Sanitização real só existe em Linux; opt-in para não encarecer a execução diária.

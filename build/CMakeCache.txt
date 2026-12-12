@@ -234,16 +234,19 @@ CMAKE_TAPI:FILEPATH=CMAKE_TAPI-NOTFOUND
 // Studio IDE projects all commands are done without /nologo.
 CMAKE_VERBOSE_MAKEFILE:BOOL=FALSE
 
+//Habilita lançamentos para diagnóstico em host (NÃO é o caminho
+// embarcado)
+SYMMATH_ALLOW_EXCEPTIONS:BOOL=OFF
+
 //-ffunction-sections/-fdata-sections + --gc-sections (~40% menos
 // binário)
 SYMMATH_EMBEDDED_FLAGS:BOOL=OFF
 
-//Compila sem exceções nem RTTI: entrada inválida vira trap
-// (alvo embarcado)
-SYMMATH_NO_EXCEPTIONS:BOOL=OFF
-
 //Registra o teste de sanitização ASan/UBSan/LSan no WSL
-SYMMATH_SANITIZED_WSL:BOOL=ON
+SYMMATH_SANITIZED_WSL:BOOL=OFF
+
+//Roda clang-tidy com baseline no ctest (~12 s; use antes de push)
+SYMMATH_STRICT_CHECKS:BOOL=OFF
 
 //Value Computed by CMake
 symmath_BINARY_DIR:STATIC=C:/dev/algebra/build

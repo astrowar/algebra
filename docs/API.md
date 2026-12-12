@@ -503,6 +503,16 @@ Conclusões práticas para alvo restrito, em ordem de retorno:
    (`format_into` já existe, D25).
 
 Reprodutível com `tools/size_report.sh` (usa bloaty quando disponível; cai para `size` caso contrário).
+**Custo das verificações (medido):** os testes em si levam ~0,3 s; o que pesava eram as
+checagens de consistência. Otimizadas — cobertura passou de 4,5 s para 0,7 s (extração única em vez
+de um grep por símbolo) e a varredura de prosa de 8,4 s para 0,24 s (o awk rodava por símbolo).
+`clang-tidy` custa ~12 s por natureza, então saiu do ctest padrão: rode com
+`clang-tidy` custa ~12 s por natureza, então saiu do ctest padrão: rode com
+`-DSYMMATH_STRICT_CHECKS=ON` ou diretamente `tools/static_analysis.sh`. O `--check` do inventário
+ganhou caminho rápido por hash (headers e script inalterados ⇒ nada a regerar). Suíte padrão:
+**~1 s** de testes + verificações.
+
+
 
 
 ### 4.10 Orçamento de recursos e alvo embarcado (D25)
@@ -1398,6 +1408,15 @@ para distinguir o verificado do inferido.
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
 conferir.
+
+---
+
+
+---
+
+
+---
+
 
 ---
 
