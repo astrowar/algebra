@@ -12,7 +12,7 @@ Identifier IdentifierGenerator::generate() const {
   std::string text = base_.debug_text();
   text += '#';
   text += std::to_string(counter_);
-  return Identifier(std::string_view(text));
+  return Identifier(std::string_view(text), Identifier::Origin::Generated);
 }
 
 IdentifierGenerator IdentifierGenerator::advance() const {

@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 425 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 449 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -451,6 +451,7 @@ parte da semântica algébrica, mas são API pública e por isso estão listadas
 | --- | --- | --- |
 | nomes diagnósticos | `node_type_name`, `fn_kind_name`, `hold_kind_name`, `extended_kind_name`, `head_kind_name`, `index_kind_name`, `pattern_kind_name`, `predicate_kind_name`, `failure_kind_name`, `condition_policy_name`, `constant_policy_name`, `antiderivative_domain_name`, `solve_domain_name`, `solve_status_name`, `limit_status_name`, `direction_kind_name`, `integration_status_name`, `closed_form_policy_name`, `stop_reason_name`, `transformation_scope_name`, `evaluation_strategy_name`, `limit_exceeded_name` | devolvem texto apenas para relatórios; nada os consome semanticamente |
 | predicação | `is_failure`, `is_derivative`, `index_equal`, `level_spec_equal`, `pattern_equal`/`pattern_equality`, `expr_equal`, `count_nodes` | comparações puras |
+| introspecção de nomes | `catalog_fn_names`, `fn_kind_of` | base para recusar colisões em `custom_function` |
 | constructores de baixo nível | `make_add`, `make_mul`, `make_pow`, `make_fn`, `derivative_term` | usados pelas fábricas públicas; mantêm as invariantes dos nós |
 | aritmética auxiliar | `igcd` | utilitário legível para testes de normalização |
 | endereços | `position`, `from_end`, `span`, `all` (fábricas de `Index`) | ver §3.6 para os casos extremos |
@@ -902,7 +903,7 @@ Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo re
 (obtido por `curl`, não inferido):
 
 1. **`GenerateConditions` é tri-estado.** A documentação declara default `Automatic`; `bool` não
-   expressa "ainda não decidir", daí `ConditionPolicy { Automatic, Always, Never }`. E a opção que
+   expressa "ainda não decidir", daí `ConditionPolicy { Automatic, Always, Never, RejectConditional }`. E a opção que
    eu havia inferido como `Analytic` **não existe** em `Integrate` — removida; no lugar entrou
    `ConstantPolicy`, mapeando `GeneratedParameters -> C | C[i] | None`.
 2. **Convergência pode ser assumida, não verificada.** A própria página avisa que "the condition
@@ -944,12 +945,11 @@ enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
 enum class ClosedFormPolicy { Radicals, RootObjects };   // Cubics/Quartics do Wolfram
 
 struct SolveOptions {
-  SolveMode mode = SolveMode::Complete;
+  SolveMode mode = SolveMode::Complete;   // Complete ⇒ busca valores especiais também
   SolveDomain domain = SolveDomain::Complex;
   ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects;
-  bool assume_generic_parameters = true;    // false ⇒ busca valores especiais também
   ResourceLimits limits;
-};
+};                                       // `assume_generic_parameters` foi removido: `mode` é o único controle
 
 struct SolutionSet {                          // Reuse Replacement{from, to} de substitute()
   std::vector<std::vector<Replacement>> solutions;
@@ -960,13 +960,20 @@ struct SolutionSet {                          // Reuse Replacement{from, to} de 
 SolutionSet solve(const std::vector<Expression>& equations,
                   const std::vector<Expression>& unknowns, const Assumptions& = {},
                   const SolveOptions& = {});
-std::vector<std::vector<Expression>> solve_values(...);            // projeção
-SolutionSet reduce_equations(...);                                 // combinação lógica completa
+std::vector<std::vector<Expression>> solve_values(...);            // projeção (lista vazia no stub)
 std::optional<std::vector<Replacement>> find_instance(...);        // uma testemunha
 
+// Reduce devolve AFIRMAÇÃO LÓGICA, não lista de soluções: a justificativa da D15 exige retorno
+// booleano. É por isso que o tipo existe à parte de SolutionSet.
+struct ReductionResult { Expression statement; SolveStatus status; Assumptions conditions;
+                         FailureKind failure; };
+ReductionResult reduce_equations(...);
+
 // solver/numeric.hpp — FORA do núcleo exato, deliberadamente
-std::vector<Expression> nroots(...);        // análogo de NSolve
-Expression nroot_near(...);                 // análogo de FindRoot
+namespace numeric { struct BoundedValue { Expression midpoint, lower, upper; bool converged; };
+std::vector<BoundedValue> bounded_roots(...);   // análogo de NSolve
+BoundedValue bracketed_root(...);               // análogo de FindRoot
+BoundedValue definite_integral(...);            // análogo de NIntegrate }
 ```
 
 Três decisões que valem destaque:
@@ -1063,7 +1070,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (425 verificações)
+## 8. O que os testes garantem (449 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -1116,6 +1123,11 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D14 | `StopReason::NoRules` vs `FailureKind::NotSupported` | política: `NoRules` = motor existe mas nenhuma regra instalada; `NotSupported` = operação sem implementação. Hoje os stubs usam `NotSupported` | feito (política escrita) |
 | D15 | relacionais/lógicos em nível `Expression` | **resolvido parcialmente**: `cond_equal/cond_not_equal/cond_less/cond_greater/cond_and/cond_or/cond_not` existem como `FnKind` (prefixo Ev_ evita colisão com as fábricas de Assumption); falta semântica de verdade/domínio e impressão matemática | feito (construção) |
 | D16 | Caminho de cálculo para limites | recomendação da revisão: série/assintótica sobre exp-log (Gruntz/MRV), não L'Hôpital isolado — exige `series` como operação declarada | registrado (`series` já declarado) |
+| D17 | Operandos nulos em construtores | resolvido: `add/mul/pow/list/fn/lambda/apply_function/hold/inactive/piecewise/custom_function/root_of` lançam `std::domain_error` com operando nulo. Ausência é coisa de RETORNO (`Expression()`), nunca de operando — fecha a regra "entrada inválida lança na construção" | feito |
+| D18 | Colisão de nomes gerados | resolvido: `Identifier` carrega `Origin::{User,Generated}` e participa da igualdade/ordem; `symbol(Identifier)` aceita tokens sem ida-e-volta por texto; `symbol("x#1")` é recusado porque o marcador pertence ao gerador (renomeação alfa, `C#N`) | feito |
+| D19 | Nomes reservados em `custom_function` | resolvido: nomes do catálogo nativo, das construções estruturais e contendo o marcador são recusados — `custom_function("sin", {x})` seria indistinguível de `sin(x)` no dump, que alimenta testes e ferramentas | feito |
+| D20 | Precedência entre `stop_reason` e `failure` | resolvido: quando `failure != None`, só ele é significativo; `stop_reason` descreve por que o MOTOR parou, e motor inexistente não "parou por falta de regras"; `converged()` respeita isso | feito |
+| D21 | Validação em fábricas de `Index` | resolvido: `position(n<=0)` e `from_end(n<=0)` lançam; `span(a,b)` continua permissivo (a > b seleciona vazio) | feito |
 
 
 Pendências da D15, registradas nesta revisão e ainda **não implementadas**:
@@ -1245,7 +1257,7 @@ include/symmath/engine/  patterns definitions rules composition traversal limits
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     425 verificações
+tests/api_shape_test.cpp     449 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
@@ -1280,6 +1292,15 @@ para distinguir o verificado do inferido.
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
 conferir.
+
+---
+
+
+---
+
+
+---
+
 
 ---
 
@@ -1412,14 +1433,14 @@ equivalent
 `core/expression.hpp`
 
 ```
-abs add apply_function apply_to_args complex_infinity cond_and cond_equal cond_greater 
-cond_less cond_not cond_not_equal cond_or constant cos count_nodes custom_function 
-custom_function_name derivative_term exp expr_equal expression_head extended_kind_name 
-extended_kind_of fn_kind_name fn_kind_of gamma hold hold_kind_name hold_kind_of inactive 
-indeterminate is_conditional is_custom_function is_derivative is_extended is_held 
-is_inactive is_list is_piecewise is_root_object lambda list log make_add make_fn make_mul 
-make_pow mul negative_infinity node_type_name number piecewise positive_infinity pow 
-rational rebuild root_of sin sqrt symbol tan
+abs add apply_function apply_to_args catalog_fn_names complex_infinity cond_and cond_equal 
+cond_greater cond_less cond_not cond_not_equal cond_or constant cos count_nodes 
+custom_function custom_function_name derivative_term exp expr_equal expression_head 
+extended_kind_name extended_kind_of fn_kind_name fn_kind_of gamma hold hold_kind_name 
+hold_kind_of inactive indeterminate is_conditional is_custom_function is_derivative 
+is_extended is_held is_inactive is_list is_piecewise is_root_object lambda list log 
+make_add make_fn make_mul make_pow mul negative_infinity node_type_name number piecewise 
+positive_infinity pow rational rebuild root_of sin sqrt symbol tan
 ```
 
 `core/failure.hpp`
@@ -1523,4 +1544,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 244._
+_Total de funções livres listadas: 245._

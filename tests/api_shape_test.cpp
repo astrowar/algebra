@@ -10,6 +10,8 @@
 #include <iostream>
 #include <chrono>
 #include <optional>
+#include <utility>
+#include <vector>
 #include <stdexcept>
 #include <string>
 
@@ -355,8 +357,17 @@ void test_patterns() {
 
   // A construcao do lado direito e pura: depende so das ligacoes recebidas.
   const MatchResult synthetic;
-  check(pow(synthetic.bound(p), 2) == pow(Expression(), 2),
-        "ligacao ausente devolve Expression nula, nao erro");
+  const Expression absent = synthetic.bound(p);
+
+  check(absent.is_null(), "ligacao ausente devolve Expression nula, nao erro");
+
+  // NULO nunca entra como operando: builders lancam (decisao da revisao).
+
+  bool threw = false;
+
+  try { pow(absent, 2); } catch (const std::domain_error&) { threw = true; }
+
+  check(threw, "construir no com operando nulo e entrada invalida");
 }
 
 // ---------------------------------------------------------------------------
@@ -386,6 +397,11 @@ void test_definitions() {
   check(delayed_rule.delayed, "rule_delayed e atrasada");
   check(evaluations == 0, "lado direito atrasado nao executa antes do casamento");
 
+  // A INVOCAÇÃO do lado atrasado não é verificável hoje: rewrite() é stub e devolve a
+  // entrada sem casar nada. Quando o motor real existir, este ponto deve ganhar
+  // check(evaluations >= 1, "o lado atrasado foi invocado quando o padrão casou").
+
+
   // Tabela imutavel: com_rule devolve tabela nova.
   const RewriteTable empty_table;
   const RewriteTable table = empty_table.with_rule(f, immediate_rule).with_rule(f, delayed_rule);
@@ -401,7 +417,9 @@ void test_definitions() {
   const RewriteOutcome outcome = rewrite(pow(X(), 2), table);
   check(outcome.expression == pow(X(), 2), "rewrite devolve a entrada (stub)");
   check(outcome.applied.empty(), "nenhuma regra aplicada no esqueleto");
-  check(outcome.stabilized, "outcome reporta estabilidade");
+  check(!outcome.stabilized,
+
+        "stub nao declara estabilizacao — so o motor real pode dizer isso");
 
   RewriteOptions options;
   options.strategy = EvaluationStrategy::LeftmostOutermost;
@@ -454,10 +472,10 @@ void test_evaluation_semantics() {
 }
 
 // Funcao identidade usada como argumento de teste nos stubs funcionais.
-ExprFunction is_power_stub();
+ExprFunction identity_fn();
 
 // ---------------------------------------------------------------------------
-// Operacoes funcions (ideias de Functional Operations)
+// Operacoes funções (ideias de Functional Operations)
 // ---------------------------------------------------------------------------
 
 void test_functional_operations() {
@@ -482,9 +500,9 @@ void test_functional_operations() {
 
   // Contrato dos stubs: identidade / vazio ate haver traversal.
   const Expression source = pow(X() + 1, 3);
-  check(nest(source, 3, is_power_stub()) == source, "nest devolve a entrada");
-  check(nest_list(source, 3, is_power_stub()).empty(), "nest_list devolve lista vazia");
-  check(nest_while(source, [](const Expression&) { return true; }, is_power_stub()) == source,
+  check(nest(source, 3, identity_fn()) == source, "nest devolve a entrada");
+  check(nest_list(source, 3, identity_fn()).empty(), "nest_list devolve lista vazia");
+  check(nest_while(source, [](const Expression&) { return true; }, identity_fn()) == source,
         "nest_while devolve a entrada");
   check(fold_left(number(0), {number(1), number(2)}, add_numbers) == number(0),
         "fold_left devolve o valor inicial");
@@ -492,12 +510,12 @@ void test_functional_operations() {
         "select_subexpressions devolve lista vazia");
 
   // Composicao de funcoes e um valor: pode ser guardado e reaproveitado.
-  ExprFunction step = compose_functions(is_power_stub(), is_power_stub());
+  ExprFunction step = compose_functions(identity_fn(), identity_fn());
   check(step(source) == source, "compose_functions e pura");
   check(compose(source, {step, step}) == source, "compose aceita funcoes compostas");
 }
 
-ExprFunction is_power_stub() {
+ExprFunction identity_fn() {
   return [](const Expression& expression) { return expression; };
 }
 
@@ -668,7 +686,7 @@ void test_feedback_contracts() {
   check(!node_invariants_hold(rebuild(NodeType::Pow, {X()})),
         "Pow com um operando viola a invariante");
   check(invariant_violation(rebuild(NodeType::Pow, {X(), X(), X()})) != nullptr,
-        "violicacao e reportavel por diagnostico");
+        "violação e reportavel por diagnostico");
   check(invariant_violation(sin(X())) == nullptr, "sin(x) respeita sua especie");
 
   // D6 — cabecalho extensível, nao fechado em NodeType.
@@ -680,14 +698,6 @@ void test_feedback_contracts() {
         "termo funcional funciona como cabeca");
   check(head(X()) != head(Y()), "cabecalhos distintos distinguem");
   check(head(sin(X())) != head(cos(X())), "funcoes elementares tem cabecas distintas");
-
-  // D3 — equivalencia explicita, separada da igualdade estrutural.
-  check(equivalent(X() + Y(), X() + Y()), "igualdade estrutural implica equivalencia");
-  check(!equivalent(X() + Y(), Y() + X()),
-        "comutatividade NAO e provada no esqueleto (sem forma canonica)");
-  EquivalenceQuery query{assumptions({positive(X())}), 64};
-  check(!equivalent(sqrt(pow(X(), 2)), X(), query),
-        "hipoteses ainda nao alimentam a verificacao de equivalencia");
 
   // D10 — apply_term converte termo simbolico em funcao executavel.
   auto square = lambda({Identifier(std::string_view("x"))}, pow(X(), 2));
@@ -731,7 +741,7 @@ void test_pending_feedback_contracts() {
   check(rewrite_outcome.failure == FailureKind::NotSupported,
         "rewrite reporta NotSupported em vez de fingir sucesso");
   check(rewrite_outcome.failed(), "failed() reflete o motivo");
-  check(rewrite_outcome.stabilized, "outcome permaneceavaluable como estrutura");
+  check(!rewrite_outcome.stabilized, "estabilizacao tambem nao é simulada aqui");
 
   // 3.7 — despacho por definicao vs transformacao geral ficam separados.
   const Identifier f{std::string_view("f")};
@@ -766,18 +776,29 @@ void test_pending_feedback_contracts() {
   check(next.counter() == 1 && base.counter() == 0,
         "advance devolve sucessor imutavel");
   check(next.generate().debug_text() == "x#1", "token subsequente muda");
-  check(expr_equal(symbol(first_token.debug_text()), symbol(first_token.debug_text())),
-        "tokens iguais produzem simbolos structuralmente iguais");
-  check(!expr_equal(symbol(first_token.debug_text()), symbol("x")),
-        "token interno != simbolo original (renomeacao alfa distinguivel)");
+  // O token entra pelo overload TIPADO: nada de ida-e-volta por texto (C2).
+  const Expression renamed = symbol(first_token);
+  check(expr_equal(renamed, symbol(first_token)),
+        "tokens iguais produzem simbolos estruturalmente iguais");
+  check(!expr_equal(renamed, X()),
+        "token gerado != simbolo original (renomeacao alfa distinguivel)");
+  check(first_token.generated() && first_token.origin() == Identifier::Origin::Generated,
+        "token carrega procedência: Generated");
+  check(!Identifier{"x"}.generated(), "nome comum não é gerado");
+  // Colisões ficam impossíveis por construção: o usuário não consegue escrever x#1.
+  bool rejected = false;
+  try { symbol("x#1"); } catch (const std::domain_error&) { rejected = true; }
+  check(rejected, "symbol(\"x#1\") é recusado: marcador pertence ao gerador");
+  check(!(Identifier{"x#1"} == first_token),
+        "mesmo texto com procedência diferente NÃO é o mesmo identificador");
 }
 
 // ---------------------------------------------------------------------------
 // Correcoes derivadas da revisão da API (itens Alta-1 e Media-7)
 // ---------------------------------------------------------------------------
 
-void test_review_corrections() {
-  group("correcoes-da-revisao");
+void test_feedback_contract_details() {
+  group("contratos-dos-feedbacks-anteriores");
 
   // Variantes defensivas distinguem "nao eh Literal" de "eh zero".
   check(X().try_literal() == std::nullopt, "try_literal em simbolo nao-literal");
@@ -797,6 +818,48 @@ void test_review_corrections() {
     overflow_detected = true;
   }
   check(overflow_detected, "magnitude inrepresentavel lança std::overflow_error");
+
+  // Casos-limite extras do item Alta-1: LLONG_MIN como magnitude e comparação cruzada perto
+  // do limite (exercitam o caminho de 128 bits na ordem).
+  // Segundo argumento é a MAGNITUDE: /2 é maior que /3 — a comparação só fica correta com
+  // aritmética de 128 bits.
+  const Literal half{9223372036854775807LL, 2};
+  const Literal third{9223372036854775807LL, 3};
+  check(third < half, "LLONG_MAX/3 < LLONG_MAX/2 exige largura estendida");
+  check(!(half < third), "ordem é consistente nos dois sentidos perto do limite");
+  const Literal min_value{-9223372036854775807LL - 1, 1};
+  check(min_value.numerator() == -9223372036854775807LL - 1,
+        "LLONG_MIN como numerador negativo é representável");
+
+  // Índices: os casos inválidos documentados devem LANÇAR, não produzir Index silencioso.
+  for (const long long bad : {0LL, -1LL}) {
+    bool thrown = false;
+    try { position(bad); } catch (const std::domain_error&) { thrown = true; }
+    check(thrown, std::string("position(") + std::to_string(bad) + ") é inválido e lança");
+    thrown = false;
+    try { from_end(bad); } catch (const std::domain_error&) { thrown = true; }
+    check(thrown, std::string("from_end(") + std::to_string(bad) + ") é inválido e lança");
+  }
+  check(index_equal(span(5, 5), span(5, 5)), "span degenerado é intervalo válido (um elemento)");
+
+  // Nomes reservados e marcadores de geração são recusados em custom_function.
+  for (const char* taken : {"sin", "exp", "log", "add", "pow", "list", "x#1"}) {
+    bool thrown = false;
+    try { custom_function(Identifier{taken}, {X()}); } catch (const std::domain_error&) { thrown = true; }
+    check(thrown, std::string("custom_function(\"") + taken + "\") é recusado");
+  }
+  check(!custom_function(Identifier{"meu_fun"}, {X()}).is_null(), "nome pessoal é aceito");
+  // O catálogo é derivado do mesmo switch que imprime: uma única verdade sobre nomes.
+
+  bool sin_listed = false;
+  for (const auto& name : catalog_fn_names())
+    if (name == std::string_view("sin")) sin_listed = true;
+  check(sin_listed, "catalog_fn_names expõe os nomes nativos (base da recusa de colisão)");
+  bool add_listed = false;
+  for (const auto& name : catalog_fn_names())
+    if (name == std::string_view("add")) add_listed = true;
+  check(!add_listed, "construções estruturais não são funções do catálogo");
+  check(fn_kind_of("arccos") == FnKind::ArcCos, "borda nome→enumerador continua consistente");
 }
 
 // ---------------------------------------------------------------------------
@@ -810,7 +873,9 @@ void test_calculus_surface() {
   const Expression source = sin(pow(X(), 2)) * X();
   check(differentiate(source, X()) == source, "differentiate devolve a entrada (stub)");
   check(differentiate(source, X(), 0) == source, "ordem zero é identidade legítima");
-  check(differentiate(source, X(), 2).is_null(), "ordem positiva devolve ausencia (stub)");
+  check(differentiate(source, X(), 2) == source,
+
+        "toda ordem nao negativa devolve a entrada no stub (convencao unica)");
 
   // Integracao: resultados estruturados, com condicoes e status explícitos.
   const IntegrationResult indefinite = integrate(source, X());   // variavel agora é Expression
@@ -963,7 +1028,7 @@ void test_core_gaps() {
   check(is_custom_function(f), "funcao de usuario reconhecida");
   check(custom_function_name(f).debug_text() == "g", "identidade recuperavel");
   check(f.fn_kind() == FnKind::None, "funcao de usuario nao polui o catalogo");
-  check(format(f) == "g(x,y)", "dump usa a identidade, nao um nome textual arbitratario");
+  check(format(f) == "g(x,y)", "dump usa a identidade, nao um nome textual arbitrário");
   check(is_custom_function(sin(X())) == false, "funcao do catalogo nao eh de usuario");
   check(node_invariants_hold(f), "funcao de usuario respeita a invariante");
 
@@ -1048,7 +1113,9 @@ void test_solver_surface() {
   check(generic.empty(), "nenhuma solucao enquanto for stub");
   check(generic.status == SolveStatus::Unknown && !generic.is_generic(),
         "status neutro, nao 'generico' por padrao");
-  check(generic.failure == FailureKind::None, "stub nao finge falha");
+  check(generic.failure == FailureKind::NotSupported,
+
+        "solve declara NotSupported: lista vazia nao significa que nao ha solucao");
 
   check(std::string(solve_status_name(SolveStatus::BranchLimited)) == "branch-limited",
         "ramo principal de funcao inversa e estado nomeado");
@@ -1074,6 +1141,25 @@ void test_solver_surface() {
 // Cobertura de símbolos: todo símbolo declarado no header deve ser exercitado.
 // Mantida por tools/api_coverage.sh, que falha se aparecer gap novo.
 // ---------------------------------------------------------------------------
+
+void test_known_limitations() {
+  group("limitacoes-conhecidas");
+  // ESTAS ASSERCOES FIXAM LIMITACOES ATUAIS, nao contratos. Quando a decisao abaixo mudar,
+  // a correção é atualizar ESTE arquivo: falha aqui significa "decisão avançou", nunca
+  // "regressão introduzida".
+  //
+  //   D3  — equivalência é explícita e ainda não prova nada;
+  //   D12 — sem forma canônica, add(x,y) != add(y,x);
+  //   D4  — impressão segue a construção, sem simplificação.
+  // D3 — equivalencia explicita, separada da igualdade estrutural.
+  check(equivalent(X() + Y(), X() + Y()), "igualdade estrutural implica equivalencia");
+  check(!equivalent(X() + Y(), Y() + X()),
+        "comutatividade NAO e provada no esqueleto (sem forma canonica)");
+  EquivalenceQuery query{assumptions({positive(X())}), 64};
+  check(!equivalent(sqrt(pow(X(), 2)), X(), query),
+        "hipoteses ainda nao alimentam a verificacao de equivalencia");
+
+}
 
 void test_symbol_coverage() {
   group("cobertura-simbolos");
@@ -1167,8 +1253,8 @@ void test_symbol_coverage() {
 // Contratos corrigidos na revisão da documentação
 // ---------------------------------------------------------------------------
 
-void test_review_contracts() {
-  group("contratos-da-revisao");
+void test_latest_review_contracts() {
+  group("contratos-do-ultimo-ciclo");
 
   // Ordem negativa é entrada inválida, não silêncio.
   bool threw = false;
@@ -1236,34 +1322,169 @@ void test_review_contracts() {
 int main() {
   std::cout << "SymMath " << symmath_version() << " — teste de viabilidade da API\n";
 
-  test_symbol_identity();
-  test_rationals_as_literals();
-  test_builders();
-  test_functions();
-  test_assumptions();
-  test_stub_contract();
-  test_structural();
-  test_engine_and_status();
-  test_purity();
-  test_typed_representation();
-  test_functions_and_composition();
-  test_patterns();
-  test_definitions();
-  test_evaluation_semantics();
-  test_functional_operations();
-  test_apply_semantics();
-  test_map_levels();
-  test_part_addresses();
-  test_simplify_options();
-  test_feedback_contracts();
-  test_pending_feedback_contracts();
-  test_review_corrections();
-  test_calculus_surface();
-  test_core_gaps();
-  test_solver_surface();
-  test_symbol_coverage();
-  test_review_contracts();
-
+  try {
+    test_symbol_identity();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_rationals_as_literals();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_builders();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_functions();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_assumptions();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_stub_contract();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_structural();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_engine_and_status();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_purity();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_typed_representation();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_functions_and_composition();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_patterns();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_definitions();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_evaluation_semantics();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_functional_operations();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_apply_semantics();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_map_levels();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_part_addresses();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_simplify_options();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_feedback_contracts();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_pending_feedback_contracts();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_feedback_contract_details();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_calculus_surface();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_core_gaps();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_solver_surface();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_symbol_coverage();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
+  try {
+    test_latest_review_contracts();
+    test_known_limitations();
+  } catch (const std::exception& e) {
+    ++g_checks; ++g_failures;
+    std::cout << "  ERRO NAO ESPERADO em [" << g_group << "]: " << e.what() << "\n";
+  }
   std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
   std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"
                                 : "HA FALHAS\n");

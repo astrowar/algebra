@@ -97,10 +97,13 @@ struct TransformResult {
   Expression expression;         // forma final observada
   long long iterations = 0;
   std::size_t nodes = 0;
+  // REGRA DE PRECEDÊNCIA (D14): quando `failure != None`, apenas ele é significativo —
+  // `stop_reason` descreve por que o MOTOR parou, e um motor inexistente não "parou por
+  // falta de regras". Consumidores devem ler `failed()` antes de interpretar o motivo.
   StopReason stop_reason = StopReason::NoRules;
   FailureKind failure = FailureKind::None;   // item 3.3: motivo estruturado
   std::vector<RuleId> applied;   // sequencia de regras aplicadas (auditoria)
-  bool converged() const { return stop_reason == StopReason::FixedPoint; }
+  bool converged() const { return !is_failure(failure) && stop_reason == StopReason::FixedPoint; }
   bool failed() const { return is_failure(failure); }
 };
 

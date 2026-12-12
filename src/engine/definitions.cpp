@@ -83,7 +83,8 @@ RewriteOutcome rewrite(const Expression& expression, const RewriteTable&, const 
   RewriteOutcome outcome;
   outcome.expression = expression;
   outcome.iterations = 0;
-  outcome.stabilized = true;
+  // "estabilizou" implicaria sucesso: em stub o correto é false, pois nada foi provado.
+  outcome.stabilized = false;
   outcome.failure = FailureKind::NotSupported;   // honesto: a reescrita nao existe ainda
   return outcome;
 }

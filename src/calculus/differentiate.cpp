@@ -15,7 +15,8 @@ Expression differentiate(const Expression& expression, const Expression&, const 
 Expression differentiate(const Expression& expression, const Expression&, long long order) {
   if (order < 0)
     throw std::domain_error("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");
-  return order == 0 ? expression : Expression();
+  // Convenção de stub: devolve a entrada para qualquer ordem não negativa.
+  return expression;
 }
 
 Expression differentiate(const Expression& expression, std::initializer_list<DiffVar>) {

@@ -36,12 +36,15 @@ SolutionSet solve(const std::vector<Expression>&, const std::vector<Expression>&
   // D7); passo 2 = polinomial univariada (factor + raizes racionais + formulas ate grau 4 +
   // root_of acima disso); passo 3 = sistemas polinomiais (resultantes/Gröbner); passo 4 =
   // transcendentais com condicoes de ramo (BranchLimited).
-  return {};
+  SolutionSet result;
+  result.failure = FailureKind::NotSupported;   // Política de stubs: nada de "sem solução" ambíguo — o motivo é explícito.
+  return result;
 }
 
 std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>&,
                                                   const std::vector<Expression>&,
                                                   const Assumptions&, const SolveOptions&) {
+  // Projeção de solve(): devolve lista vazia enquanto não há solver.
   return {};
 }
 

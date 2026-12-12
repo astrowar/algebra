@@ -68,6 +68,9 @@ enum class FnKind {
 
 FnKind fn_kind_of(std::string_view name);   // borda: Aceita nome para parsing externo
 std::string_view fn_kind_name(FnKind kind);  // diagnostico / formatacao
+// Texto de todas as funções nativas do catálogo. Existe para que `custom_function` possa
+// recusar colisões em vez de criar nós indistinguíveis de `sin(x)`.
+std::vector<std::string_view> catalog_fn_names();
 
 struct Node;
 using NodePtr = std::shared_ptr<const Node>;
@@ -116,6 +119,10 @@ class Expression {
 // --- Construtores (funcoes puras) ------------------------------------------
 
 Expression symbol(std::string_view name);
+// Sobrecarga por token atômico: é o caminho que os identificadores GERADOS usam, sem
+// precisar voltar a texto. Nomes de usuário contendo '#' são rejeitados, pois esse marcador
+// pertence ao gerador (evita colisão entre x#1 escrito à mão e renomeação alfa).
+Expression symbol(const Identifier& id);
 Expression constant(std::string_view name);   // pi, e, i: identidade, sem valor
 Expression number(long long value);
 Expression rational(long long numerator, long long denominator);

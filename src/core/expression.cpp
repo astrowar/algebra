@@ -2,7 +2,9 @@
 // semantica; a impressao vive em core/format.cpp.
 #include "symmath/core/expression.hpp"
 
+#include <algorithm>
 #include <optional>
+#include <stdexcept>
 
 namespace symmath {
 
@@ -77,6 +79,17 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::BigO: return "O";
   }
   return "?";
+}
+
+std::vector<std::string_view> catalog_fn_names() {
+  // Lista derivada do mesmo switch que imprime: não há uma segunda verdade sobre nomes.
+  std::vector<std::string_view> names;
+  for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
+       k <= static_cast<int>(FnKind::BigO); ++k) {
+    const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
+    if (!text.empty()) names.push_back(text);
+  }
+  return names;
 }
 
 FnKind fn_kind_of(std::string_view name) {
@@ -160,6 +173,15 @@ namespace {
 
 NodePtr adopt(std::shared_ptr<Node> node) { return NodePtr(std::move(node)); }
 
+// Operandos nulos são entrada inválida: lançam na construção, conforme a política de falhas.
+// Ausência de resultado é coisa de RETORNO (Expression()), nunca de operando.
+void push_operand(const std::shared_ptr<Node>& node, const Expression& operand,
+                  const char* context) {
+  if (operand.is_null())
+    throw std::domain_error(std::string("construção inválida: operando nulo em ") + context);
+  node->args.push_back(operand.node());
+}
+
 std::shared_ptr<Node> new_node(NodeType type) {
   auto node = std::make_shared<Node>();
   node->type = type;
@@ -168,13 +190,13 @@ std::shared_ptr<Node> new_node(NodeType type) {
 
 Expression build_add(const std::vector<Expression>& terms) {
   auto node = new_node(NodeType::Add);
-  for (const auto& term : terms) node->args.push_back(term.node());
+  for (const auto& term : terms) push_operand(node, term, "add");
   return Expression(adopt(std::move(node)));
 }
 
 Expression build_mul(const std::vector<Expression>& factors) {
   auto node = new_node(NodeType::Mul);
-  for (const auto& factor : factors) node->args.push_back(factor.node());
+  for (const auto& factor : factors) push_operand(node, factor, "mul");
   return Expression(adopt(std::move(node)));
 }
 
@@ -183,8 +205,17 @@ Expression build_mul(const std::vector<Expression>& factors) {
 // --- Construtores -----------------------------------------------------------
 
 Expression symbol(std::string_view name) {
+  // '#' marca sufixo GERADO (renomeação alfa, C#N de condições); usuário não usa.
+  if (std::string_view(name).find('#') != std::string_view::npos)
+    throw std::domain_error("symbol: nome de usuario nao pode conter '#' — pertence ao gerador");
   auto node = new_node(NodeType::Symbol);
   node->symbol_id = Identifier(name);
+  return Expression(adopt(std::move(node)));
+}
+
+Expression symbol(const Identifier& id) {
+  auto node = new_node(NodeType::Symbol);
+  node->symbol_id = id;
   return Expression(adopt(std::move(node)));
 }
 
@@ -212,15 +243,15 @@ Expression make_mul(const std::vector<Expression>& factors) { return build_mul(f
 
 Expression make_pow(const Expression& base, const Expression& exponent) {
   auto node = new_node(NodeType::Pow);
-  node->args.push_back(base.node());
-  node->args.push_back(exponent.node());
+  push_operand(node, base, "pow");
+  push_operand(node, exponent, "pow");
   return Expression(adopt(std::move(node)));
 }
 
 Expression make_fn(FnKind kind, const std::vector<Expression>& args) {
   auto node = new_node(NodeType::Fn);
   node->fn = kind;
-  for (const auto& arg : args) node->args.push_back(arg.node());
+  for (const auto& arg : args) push_operand(node, arg, "make_fn");
   return Expression(adopt(std::move(node)));
 }
 
@@ -232,15 +263,15 @@ Expression lambda(const std::vector<Identifier>& parameters, const Expression& b
     leaf->symbol_id = parameter;
     node->args.push_back(adopt(std::move(leaf)));
   }
-  node->args.push_back(body.node());
+  push_operand(node, body, "lambda");
   return Expression(adopt(std::move(node)));
 }
 
 Expression apply_function(const Expression& function_term,
                           const std::vector<Expression>& arguments) {
   auto node = new_node(NodeType::Apply);
-  node->args.push_back(function_term.node());
-  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  push_operand(node, function_term, "apply_function");
+  for (const auto& argument : arguments) push_operand(node, argument, "apply_function");
   return Expression(adopt(std::move(node)));
 }
 
@@ -250,7 +281,7 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
   auto mode = new_node(NodeType::Literal);
   mode->literal = Literal(static_cast<long long>(kind));
   node->args.push_back(adopt(std::move(mode)));
-  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  for (const auto& argument : arguments) push_operand(node, argument, "hold");
   return Expression(adopt(std::move(node)));
 }
 
@@ -278,7 +309,7 @@ Expression list(std::initializer_list<Expression> elements) {
 
 Expression list(const std::vector<Expression>& elements) {
   auto node = new_node(NodeType::List);
-  for (const auto& element : elements) node->args.push_back(element.node());
+  for (const auto& element : elements) push_operand(node, element, "list");
   return Expression(adopt(std::move(node)));
 }
 
@@ -288,7 +319,7 @@ bool is_list(const Expression& expression) {
 
 Expression rebuild(NodeType head, const std::vector<Expression>& arguments) {
   auto node = new_node(head);
-  for (const auto& argument : arguments) node->args.push_back(argument.node());
+  for (const auto& argument : arguments) push_operand(node, argument, "custom_function");
   return Expression(adopt(std::move(node)));
 }
 
@@ -303,8 +334,8 @@ Expression derivative_term(const Expression& function_term,
   std::vector<Expression> elements;
   for (const long long order : orders) elements.push_back(number(order));
   auto node = new_node(NodeType::Derivative);
-  node->args.push_back(function_term.node());
-  node->args.push_back(list(elements).node());
+  push_operand(node, function_term, "derivative_term");
+  node->args.push_back(list(elements).node());   // lista construída internamente
   return Expression(adopt(std::move(node)));
 }
 
@@ -333,10 +364,41 @@ ExtendedKind extended_kind_of(const Expression& expression) {
 }
 
 Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
+
+  // Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível
+
+  // da função nativa, e o dump alimenta testes e ferramentas. Marcador '#' pertence ao gerador.
+
+  static const std::vector<std::string> reserved{"add",   "mul",      "pow",       "list",
+
+                                                "hold",  "lambda",   "apply",     "piecewise",
+
+                                                "derivative", "rootof", "inactive", "fn"};
+
+  const std::string text{name.debug_text()};
+
+  if (text.find('#') != std::string::npos)
+
+    throw std::domain_error("custom_function: marcador '#' pertence ao gerador");
+
+  if (std::find(reserved.begin(), reserved.end(), text) != reserved.end())
+
+    throw std::domain_error("custom_function: nome reservado — ambiguo com construção nativa");
+
+  for (const auto& catalog : catalog_fn_names())
+
+    if (catalog == text)
+
+      throw std::domain_error("custom_function: nome do catálogo nativo já existe");
+
   auto node = new_node(NodeType::Fn);
-  node->fn_identity = std::move(name);
-  for (const auto& argument : arguments) node->args.push_back(argument.node());
+
+  node->fn_identity = Identifier(text, Identifier::Origin::User);
+
+  for (const auto& argument : arguments) push_operand(node, argument, "custom_function");
+
   return Expression(adopt(std::move(node)));
+
 }
 
 bool is_custom_function(const Expression& expression) {
@@ -351,7 +413,7 @@ Identifier custom_function_name(const Expression& expression) {
 
 Expression inactive(const Expression& expression) {
   auto node = new_node(NodeType::Inactive);
-  node->args.push_back(expression.node());
+  push_operand(node, expression, "inactive");
   return Expression(adopt(std::move(node)));
 }
 
@@ -362,7 +424,9 @@ bool is_inactive(const Expression& expression) {
 Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise) {
   auto node = new_node(NodeType::Piecewise);
-  for (const auto& element : condition_value_pairs) node->args.push_back(element.node());
+  if (condition_value_pairs.size() % 2 != 0)
+    throw std::domain_error("piecewise: exige pares completos (condição, valor)");
+  for (const auto& element : condition_value_pairs) push_operand(node, element, "piecewise");
   if (!otherwise.is_null()) node->args.push_back(otherwise.node());
   return Expression(adopt(std::move(node)));
 }
@@ -511,7 +575,7 @@ bool is_conditional(const Expression& expression) {
 
 Expression root_of(const Expression& polynomial, long long index) {
   auto node = new_node(NodeType::RootOf);
-  node->args.push_back(polynomial.node());
+  push_operand(node, polynomial, "root_of");
   node->args.push_back(number(index).node());
   return Expression(adopt(std::move(node)));
 }

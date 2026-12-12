@@ -25,6 +25,8 @@
 // lista vazia nem silencio. A escolha fica registrada aqui antes da implementacao.
 #pragma once
 
+#include <stdexcept>
+
 namespace symmath {
 
 enum class IndexKind { Position, FromEnd, All, Span };
@@ -37,8 +39,19 @@ struct Index {
   long long stop = 0;   // limite final do Span (inclusivo)
 };
 
-inline Index position(long long n) { return Index{IndexKind::Position, n, 0}; }
-inline Index from_end(long long n) { return Index{IndexKind::FromEnd, n, 0}; }
+// Os factories validam na construção: índice base 1 e posição negativa é AMBIGUIDADE,
+// então vira exceção em vez de um Index que depois select ignoraria silenciosamente.
+// span() permanece permissivo: a > b produz seleção vazia (decisão registrada em API.md).
+inline Index position(long long n) {
+  if (n >= 1) return Index{IndexKind::Position, n, 0};
+  throw std::domain_error("position: exige n >= 1 (indice base 1); use from_end(-n)");
+}
+
+inline Index from_end(long long n) {
+  if (n >= 1) return Index{IndexKind::FromEnd, n, 0};
+  throw std::domain_error("from_end: exige n >= 1");
+}
+
 inline Index all() { return Index{IndexKind::All, 0, 0}; }
 inline Index span(long long from, long long to) {
   return Index{IndexKind::Span, from, to};
