@@ -2,6 +2,8 @@
 // semantica; a impressao vive em core/format.cpp.
 #include "symmath/core/expression.hpp"
 
+#include <optional>
+
 namespace symmath {
 
 const char* node_type_name(NodeType type) {
@@ -76,6 +78,23 @@ Identifier Expression::symbol_identity() const {
 
 FnKind Expression::fn_kind() const {
   if (node_ == nullptr || node_->type != NodeType::Fn) return FnKind::None;
+  return node_->fn;
+}
+
+std::optional<Literal> Expression::try_literal() const {
+  if (node_ == nullptr || node_->type != NodeType::Literal) return std::nullopt;
+  return node_->literal;
+}
+
+std::optional<Identifier> Expression::try_symbol_identity() const {
+  if (node_ == nullptr) return std::nullopt;
+  if (node_->type != NodeType::Symbol && node_->type != NodeType::Constant)
+    return std::nullopt;
+  return node_->symbol_id;
+}
+
+std::optional<FnKind> Expression::try_fn_kind() const {
+  if (node_ == nullptr || node_->type != NodeType::Fn) return std::nullopt;
   return node_->fn;
 }
 

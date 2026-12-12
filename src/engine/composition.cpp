@@ -45,12 +45,12 @@ Expression fold_left(const Expression& initial, const std::vector<Expression>&, 
 
 Expression fixed_point(const Expression& expression, ExprFunction) { return expression; }
 
-std::vector<Expression> collect_subexpressions(const Expression&, ExpressionPredicate) {
+std::vector<Expression> select_subexpressions(const Expression&, ExpressionPredicate) {
   return {};
 }
 
 // TODO(Transformation Engine):
-//  * map_terms / map_at_levels / collect_subexpressions: percorrer a AST conforme
+//  * map_terms / map_at_levels / select_subexpressions: percorrer a AST conforme
 //    LevelSpec e reconstruir nos alterados;
 //  * map_thread: exigir operandos com o mesmo comprimento e alinhar por posicao;
 //  * nest / nest_list / nest_while: iterar respeitando ResourceLimits;

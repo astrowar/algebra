@@ -72,7 +72,17 @@ Pattern satisfying(const NamedPredicate& predicate);            // ?Positive
 // Nao existe variante anonima (D9): predicado sem identidade expressa-se como
 // NamedPredicate{{}, test} e nunca iguala outro padrao.
 
+// Comparacao puramente estrutural: ignora predicados. Retorna true tambem para
+// padroes com predicado anonimo iguais entre si, preservando a reflexividade.
 bool pattern_equal(const Pattern& left, const Pattern& right);
+
+// Resultado de tres valores para quem precisa decidir se dois padroes podem ser
+// usados como chave de cache ou deduplicacao: predicado sem identidade torna a
+// comparacao INDETERMINADA, nao "diferente".
+enum class PatternEquality { Equal, Different, Indeterminate };
+
+const char* pattern_equality_name(PatternEquality equality);   // diagnostico
+PatternEquality pattern_equality(const Pattern& left, const Pattern& right);
 
 // ---------------------------------------------------------------------------
 // Correspondencia

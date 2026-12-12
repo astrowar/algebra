@@ -9,6 +9,8 @@
 
 #include <iostream>
 #include <chrono>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 using namespace symmath;
@@ -153,7 +155,7 @@ void test_stub_contract() {
         "power_expand sem hipoteses");
   check(complex_expand(sin(X() + Y())) == sin(X() + Y()), "complex_expand (stub)");
   check(numerator(1 / X()) == (1 / X()), "numerator devolve a entrada");
-  check(evaluate(X()) == X(), "evaluate devolve a entrada");
+  check(evaluate_numeric(X()) == X(), "evaluate devolve a entrada");
 }
 
 void test_structural() {
@@ -307,13 +309,26 @@ void test_patterns() {
   check(satisfying(positive_id).predicate_id.debug_text() == "pos",
         "predicado nomeado carrega identidade comparavel");
   const PatternTest anonymous = [](const Expression&) { return true; };
-  check(satisfying(NamedPredicate{Identifier{}, anonymous}).test != nullptr, "predicado anonimo continua disponivel");
-  check(!pattern_equal(satisfying(NamedPredicate{Identifier{}, anonymous}), satisfying(NamedPredicate{Identifier{}, anonymous})),
-        "padrao com predicado sem identidade nunca iguala outro");
-  check(pattern_equal(satisfying(positive_id), satisfying(positive_id)),
+  check(satisfying(NamedPredicate{Identifier{}, anonymous}).test != nullptr,
+        "predicado anonimo continua disponivel");
+
+  // pattern_equal e estrutural (reflexivo); pattern_equality e a decisao de tres valores.
+  const Pattern anonymous_pattern = satisfying(NamedPredicate{Identifier{}, anonymous});
+  check(pattern_equal(anonymous_pattern, anonymous_pattern),
+        "pattern_equal preserva a reflexividade mesmo com predicado anonimo");
+  check(pattern_equality(anonymous_pattern, anonymous_pattern) == PatternEquality::Indeterminate,
+        "igualdade de padrao com predicado anonimo e INDETERMINADA");
+  check(pattern_equality(satisfying(positive_id), satisfying(positive_id)) == PatternEquality::Equal,
         "mesma identidade de predicado permite igualdade");
-  check(!pattern_equal(satisfying(positive_id), satisfying(NamedPredicate{Identifier{}, anonymous})),
-        "identificado != anonimo");
+  check(pattern_equality(satisfying(positive_id), anonymous_pattern) ==
+            PatternEquality::Indeterminate,
+        "identificado vs anonimo nao sao 'diferentes', sao indeterminados");
+  const NamedPredicate other_id{Identifier(std::string_view("outro")), anonymous};
+  check(pattern_equality(satisfying(positive_id), satisfying(other_id)) ==
+            PatternEquality::Different,
+        "identidades distintas tornam os padroes diferentes");
+  check(std::string(pattern_equality_name(PatternEquality::Indeterminate)) == "indeterminate",
+        "resultado de tres valores tem diagnostico");
 
   // Sem algoritmo de casamento: nada casa ainda.
   check(!match(pow(X(), 2), any()), "match nunca casa no esqueleto");
@@ -473,8 +488,8 @@ void test_functional_operations() {
         "nest_while devolve a entrada");
   check(fold_left(number(0), {number(1), number(2)}, add_numbers) == number(0),
         "fold_left devolve o valor inicial");
-  check(collect_subexpressions(source, is_power).empty(),
-        "collect_subexpressions devolve lista vazia");
+  check(select_subexpressions(source, is_power).empty(),
+        "select_subexpressions devolve lista vazia");
 
   // Composicao de funcoes e um valor: pode ser guardado e reaproveitado.
   ExprFunction step = compose_functions(is_power_stub(), is_power_stub());
@@ -757,6 +772,33 @@ void test_pending_feedback_contracts() {
         "token interno != simbolo original (renomeacao alfa distinguivel)");
 }
 
+// ---------------------------------------------------------------------------
+// Correcoes derivadas da revisão da API (itens Alta-1 e Media-7)
+// ---------------------------------------------------------------------------
+
+void test_review_corrections() {
+  group("correcoes-da-revisao");
+
+  // Variantes defensivas distinguem "nao eh Literal" de "eh zero".
+  check(X().try_literal() == std::nullopt, "try_literal em simbolo nao-literal");
+  check(number(0).try_literal().has_value() && number(0).try_literal()->is_zero(),
+        "try_literal distingue zero legitimo");
+  check(X().literal_value().is_zero(), "accessor neutro continua devolvendo zero");
+  check(X().try_symbol_identity().has_value() && symbol_of(X()) == *X().try_symbol_identity(),
+        "try_symbol_identity para simbolo");
+  check(sin(X()).try_fn_kind() == FnKind::Sin, "try_fn_kind para funcao elementar");
+
+  // Overflow de Literal e detectado, nunca silencioso (item Alta-1).
+  check(rational(4, -2).literal_value() == Literal(-2), "normalizacao de sinal correta");
+  bool overflow_detected = false;
+  try {
+    rational(-9223372036854775807LL - 1, -1);   // |valor| = 2^63 nao cabe em long long
+  } catch (const std::overflow_error&) {
+    overflow_detected = true;
+  }
+  check(overflow_detected, "magnitude inrepresentavel lança std::overflow_error");
+}
+
 }  // namespace
 
 int main() {
@@ -783,6 +825,7 @@ int main() {
   test_simplify_options();
   test_feedback_contracts();
   test_pending_feedback_contracts();
+  test_review_corrections();
 
   std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
   std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"

@@ -4,10 +4,17 @@
 **Natureza do repositório:** esqueleto executável da superfície pública.
 **Público:** implementação do Algebra Engine e revisão arquitetural.
 
-Este documento substitui integralmente a versão anterior (que havia acumulado um
-changelog de correções no topo). Aqui cada função aparece com sua assinatura real,
-semântica pretendida e estado atual (`REAL` = comportamento implementado;
-`STUB` = contrato fixado, corpo no-op).
+Este documento descreve o estado **atual** da superfície: cada função aparece com sua
+assinatura real, semântica pretendida e estado (`R` = comportamento implementado;
+`S` = contrato fixado, corpo no-op). Não há changelog acumulado aqui — o histórico vive em
+`git log` da branch `v2`; as decisões de projeto e sua origem (revisão arquitetural em
+`docs/feedback.txt`) estão rastreadas na §9.
+
+Correções já incorporadas desta revisão: detecção de overflow em `Literal` (Alta-1),
+decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defensivos
+(`try_*`, Média-7), `pattern_equality` de três valores (Média-5), renomeações
+`evaluate_numeric` e `select_subexpressions` (Baixa-10), política `NoRules` vs `NotSupported`
+(Baixa-11) e plano de testes por propriedade (§10).
 
 ---
 
@@ -16,9 +23,9 @@ semântica pretendida e estado atual (`REAL` = comportamento implementado;
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 272 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 282 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
-./build/symmath_api_tour.exe     # percorrido da API (§7)
+./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
 ```
 
@@ -47,7 +54,7 @@ O que isso custa, explicitamente: regras precisam capturar nominalmente o que us
 
 ### C2 — Sem strings na semântica
 
-| Concepto | Representação tipada | Onde o texto pode aparecer |
+| Conceito | Representação tipada | Onde o texto pode aparecer |
 | --- | --- | --- |
 | identidade de símbolo | `Identifier` | `debug_text()` (só formatação) |
 | constante numérica | `Literal` | `operator<<` |
@@ -119,8 +126,18 @@ struct Node {                             // imutável após construção
 };
 ```
 
-Accessors nunca lançam: devolvem o valor-neutro do seu tipo quando o nó tem outra forma,
-o que evita ramificação defensiva em cada chamada.
+Accessors nunca lançam: devolvem o valor-neutro do seu tipo quando o nó tem outra forma. Para
+quem não pode tolerar ambiguidade existem variantes defensivas:
+
+```cpp
+std::optional<Literal>    try_literal() const;
+std::optional<Identifier> try_symbol_identity() const;
+std::optional<FnKind>     try_fn_kind() const;
+```
+
+Racional para existirem: `literal_value()` devolvendo `Literal()` (zero) é indistinguível de um
+zero legítimo — plausível demais para um CAS. Use `try_*` sempre que um erro de lógica tivesse
+consequência matemática; reserve os neutros para casos explicitamente defensivos.
 
 `shared_ptr<const Node>` dá compartilhamento estrutural: `auto s = pow(x,2); auto e = s + s;`
 compartilha a subárvore. Ressalva registrada: imutabilidade não implica eficiência — a
@@ -489,13 +506,13 @@ long long length(const Expression&);                     // R: conta operandos
 struct Replacement { Expression from; Expression to; };
 Expression substitute(const Expression&, init-list<Replacement>);    // análogo /.
 Expression substitute(const Expression&, const Expression& from, const Expression& to);
-Expression evaluate(const Expression&);                  // avaliação NUMÉRICA (futuro)
-Expression evaluate(const Expression&, const Assumptions&);
+Expression evaluate_numeric(const Expression&);                  // avaliação NUMÉRICA (futuro)
+Expression evaluate_numeric(const Expression&, const Assumptions&);
 ```
 
-Separação de nomenclatura deliberada: `evaluate` = substituição numérica; `rewrite` (§6.3) =
-reescrita simbólica por padrões. No Wolfram as duas se fundem; aqui ficam rotuladas.
-
+Separação de nomenclatura deliberada e renomeada na revisão: `evaluate_numeric` = substituição
+numérica; `rewrite` (§6.3) = reescrita simbólica por padrões. O nome antigo (`evaluate`) colidia
+com a expectativa de quem vem do Wolfram, onde avaliar *é* reescrever.
 ---
 
 ## 6. Referência — `engine`
@@ -546,6 +563,10 @@ Pattern sequence_any();                              // ___
 Pattern satisfying(const NamedPredicate&);            // ?Positive
 bool pattern_equal(const Pattern&, const Pattern&);
 
+enum class PatternEquality { Equal, Different, Indeterminate };
+const char* pattern_equality_name(PatternEquality);
+PatternEquality pattern_equality(const Pattern&, const Pattern&);
+
 class MatchResult {                                  // imutável
   static MatchResult unmatched();
   bool matched() const;
@@ -561,8 +582,16 @@ std::string format(const MatchResult&);                             // borda tex
 ```
 
 Não existe `satisfying(PatternTest)` anônimo: predicado sem identidade expressa-se como
-`NamedPredicate{{}, test}` e **nunca** iguala outro padrão — inclusive a si mesmo. É o que
-impede deduplicação incorreta de regras.
+`NamedPredicate{{}, test}`.
+
+Divisão de responsabilidades na comparação (revisão, item Média-5):
+
+- `pattern_equal` é **estrutural e reflexivo** — ignora predicados por completo;
+- `pattern_equality` é a decisão de três valores usada por cache/deduplicação: retorna
+  `Indeterminate` quando algum dos lados tem predicado sem identidade, `Different` quando as
+  estruturas ou identidades de predicado divergem, `Equal` caso contrário.
+
+Assim ninguém usa "diferente" como sinônimo de "não sei", que era o risco da versão anterior.
 
 ### 6.3 Regras, definições e reescrita
 
@@ -672,7 +701,7 @@ std::vector<Expression> nest_list(const Expression&, long long, ExprFunction);  
 Expression nest_while(const Expression&, ExpressionPredicate, ExprFunction);    //      [S]
 Expression fold_left(const Expression& initial, const std::vector<Expression>&, ExprBinary);  // [S]
 Expression fixed_point(const Expression&, ExprFunction);                   //          [S]
-std::vector<Expression> collect_subexpressions(const Expression&, ExpressionPredicate);  // Select [S]
+std::vector<Expression> select_subexpressions(const Expression&, ExpressionPredicate);  // Select [S]
 Expression map_thread(ExprMultiFunction, init-list<Expression>);           // MapThread [S]
 ```
 
@@ -753,12 +782,12 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (272 verificações)
+## 8. O que os testes garantem (282 verificações)
 
 | Grupo | Garante |
 | --- | --- |
 | `simbolos`, `semantica-tipada` | identidade atômica, `xy ≠ x*y`, ausência de string na AST |
-| `numeros` | `Literal` normalizado, impressao `1/2`, `-7/2` |
+| `numeros` | `Literal` normalizado, impressão `1/2`, `-7/2` |
 | `construcao`, `funcoes` | forma dos nós produzidos por operadores e funções |
 | `hipoteses` | armazenamento, consultas, imutabilidade (`with`, `&&`) |
 | `contrato-stub` | todos os stubs devolvem identidade/vazio documentado |
@@ -795,7 +824,10 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D8 | Erros | exceções para entrada inválida, resultados estruturados para limites | feito (`FailureKind`) |
 | D9 | Closures em padrões | identidade explícita via `NamedPredicate`; nunca comparar comportamento | feito |
 | D10 | Ergonomia de função-valor | alternativa A: `apply_term` | feito |
-| D11 | Invariantes do `Node` | internalizar `Node` + fábricas validadas em `detail::` (ou `std::variant`) | parcial: verificador explícito |
+| D11 | Invariantes do `Node` | internalizar `Node` + fábricas validadas em `detail::` (ou `std::variant`) — **antes** de escrever qualquer algoritmo, pois cada algoritmo novo cria código dependente da representação | parcial: verificador explícito |
+| D12 | Normalização na construção | decidir se identidades triviais (`mul(1, x)`, achatar `Add`/`Mul` aninhados) são aplicadas na construção ou sob demanda via `canonicalize()`; afeta casamento de padrões e todos os testes de forma | pendente |
+| D13 | Estado do laço em `TransformContext` | `iteration`/`nodes` fazem a regra depender de *quando* é chamada; considerar mover limites para o driver e manter só hipóteses no contexto | registrado |
+| D14 | `StopReason::NoRules` vs `FailureKind::NotSupported` | política: `NoRules` = motor existe mas nenhuma regra instalada; `NotSupported` = operação sem implementação. Hoje os stubs usam `NotSupported` | feito (política escrita) |
 
 **D7 em detalhe** — direção aprovada, implementação fora do escopo deste estágio:
 
@@ -807,25 +839,42 @@ fronteira:  aritmetica exata pertence a modulo numerico de baixo nivel, nao a
             expansao/fatoracao
 pendencia:  boost::multiprecision indisponivel offline -> vendorizar ou escrever
             Integer proprio (base 2^32: paridade, deslocamento e divisao binaria triviais)
-contrato:   Literal permanece par de long long; overflow NAO e detectado hoje
+situação atual: Literal permanece par de long long, MAS overflow deixou de ser silencioso:
+magnitudes inrepresentáveis lançam std::overflow_error e a ordenação usa 128 bits quando
+disponível (revisão, item Alta-1)
 ```
 
 ---
 
 ## 10. Roteiro de implementação
 
+Decisão de mechanism (resolve a ambiguidade apontada na revisão): **`expand`, `factor` e
+`polynomial_*` são algoritmos diretos sobre a forma canônica de polinômio, não regras do
+`RuleSet`.** O motor de padrões existe para reescrita genérica (`rewrite`, `simplify`), não
+para implementar aritmética polinomial. Isso remove a dependência circular que o roteiro
+anterior sugeria.
+
+Ordem:
+
+0. **Precisão arbitrária** (`Integer`/`Rational`, D7) — bloqueia a peça 1; enquanto isso,
+   overflow é detectado e lança exceção (§2).
 1. **Forma canônica de polinômio** (mapa monômio → coeficiente exato) — pré-requisito de
    `expand`, `collect`, `coefficient*`, `factor`, `polynomial_*`.
-2. **`expand` / `expand_all`** sobre essa forma.
-3. **`factor`** (raiz racional, leima de Gauss, quadráticos irredutiveis) e `factor_terms`.
-4. **`together` / `cancel` / `apart`** com registro de restrições de domínio (`GuardedExpression`).
-5. **Motor de padrões** (`match` completo, `OptionalPart`/`SequenceAny`, condições nomeadas).
+2. **`expand` / `expand_all`** — algoritmo direto sobre a peça 1.
+3. **`factor`** (raiz racional, lema de Gauss, quadráticos irredutíveis) e `factor_terms` —
+   também direto.
+4. **`together` / `cancel` / `apart`** com registro de restrições (`GuardedExpression`).
+5. **Motor de padrões** (`match` completo, `OptionalPart`/`SequenceAny`, condições nomeadas)
+   — consumido apenas pelo passo 6.
 6. **`rewrite` / `transform`** com `LevelSpec`, `EvaluationStrategy`, `ResourceLimits`; aí
-   ligar `simplify`/`full_simplify` via `candidate_forms` + `ComplexityFunction`.
-7. **Solver** e **Calculus**, que dependem de 1–6.
+   `simplify`/`full_simplify` usam `candidate_forms` + `ComplexityFunction`, chamando os
+   algoritmos dos passos 2–4 como transformações candidatas.
+7. **Solver** e **Calculus**, dependentes de 1–6.
 
-Ordem motivada por dependência: quase toda a §5 colapsa sobre a peça 1. Antes disso, D7
-(precisão arbitrária) é o bloqueio conceitual mais caro.
+Testes de propriedade entram junto do primeiro algoritmo real (passo 2), não depois:
+`expand(factor(p)) ≡ p`, `degree(add(p,q)) ≤ max(...)`, equivalência numérica amostrada entre
+`e` e `simplify(e)` sob hipóteses. É o padrão-ouro para CAS e mais informativo que contagem
+de verificações contratuais.
 
 ---
 
@@ -860,11 +909,11 @@ include/symmath/core/    expression identifier literal symbol attributes constan
 include/symmath/algebra/ expand factor simplify rational polynomial
                          trigonometric complex structural
 include/symmath/engine/  patterns definitions rules composition traversal limits status
-include/symmath/         symmath.hpp (umbrela)
+include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine}/   corpos no-op com TODO indicando o modulo dono
 tests/api_shape_test.cpp     272 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
-examples/api_tour.cpp        percorrido da API
+examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
 docs/feedback.txt            revisão arquitetural de entrada
 ```

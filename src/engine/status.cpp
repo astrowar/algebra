@@ -41,7 +41,7 @@ std::vector<Operation> declared_operations() {
       Operation::CollectSubexpressions, Operation::RebuildNode,
       Operation::MapAtLevels,     Operation::MapThread,
       Operation::ApplyToArgs,     Operation::ApplyAtLevels,
-      Operation::Evaluate,
+      Operation::EvaluateNumeric,
       Operation::Transform};
 }
 
@@ -109,7 +109,7 @@ const char* operation_name(Operation operation) {
     case Operation::NestWhile: return "nest_while";
     case Operation::FoldLeft: return "fold_left";
     case Operation::CollectSubexpressions: return "collect_subexpressions";
-    case Operation::Evaluate: return "evaluate";
+    case Operation::EvaluateNumeric: return "evaluate_numeric";
     case Operation::Transform: return "transform";
   }
   return "?";

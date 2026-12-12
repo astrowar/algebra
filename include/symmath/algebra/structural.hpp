@@ -33,7 +33,7 @@ Expression substitute(const Expression& expression,
 Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to);
 
-Expression evaluate(const Expression& expression);
-Expression evaluate(const Expression& expression, const Assumptions& assumptions);
+Expression evaluate_numeric(const Expression& expression);
+Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions);
 
 }  // namespace symmath

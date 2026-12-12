@@ -5,7 +5,7 @@
 //   * mapear sobre a AST (Map)      -> map_terms
 //   * etapas encadeadas (Nest)      -> nest / nest_list / nest_while / compose
 //   * acumuladores (Fold)           -> fold_left
-//   * filtrar subexpressoes         -> collect_subexpressions por predicado tipado
+//   * filtrar subexpressoes         -> select_subexpressions por predicado tipado
 //   * substituicao em profundidade  -> substitute / replace_all (patterns.hpp)
 //   * iterar ate estabilizar        -> fixed_point / rewrite
 //
@@ -70,7 +70,7 @@ Expression fold_left(const Expression& initial, const std::vector<Expression>& e
 Expression fixed_point(const Expression& expression, ExprFunction function);
 
 // Filtra os nos que satisfazem o predicado (pre-order), devolvendo uma copia.
-std::vector<Expression> collect_subexpressions(const Expression& expression,
+std::vector<Expression> select_subexpressions(const Expression& expression,
                                                ExpressionPredicate predicate);
 
 // MapThread[f, {l1, l2, ...}]: aplica f as posicoes correspondentes das listas.

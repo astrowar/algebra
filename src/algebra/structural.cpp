@@ -30,9 +30,9 @@ Expression substitute(const Expression& expression, const Expression&, const Exp
   return expression;
 }
 
-Expression evaluate(const Expression& expression) { return expression; }
+Expression evaluate_numeric(const Expression& expression) { return expression; }
 
-Expression evaluate(const Expression& expression, const Assumptions&) { return expression; }
+Expression evaluate_numeric(const Expression& expression, const Assumptions&) { return expression; }
 
 // TODO(Numeric): avaliacao com controle de precision.
 // TODO(Algebra Engine): extracao real de numerador/denominador e substituicao.

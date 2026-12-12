@@ -12,6 +12,7 @@
 
 #include <iosfwd>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -62,9 +63,17 @@ class Expression {
   explicit operator bool() const { return node_ != nullptr; }
 
   NodeType type() const;
-  Literal literal_value() const;              // default quando o no nao e Literal
-  Identifier symbol_identity() const;         // default quando o no nao e Symbol/Constant
-  FnKind fn_kind() const;                     // default quando o no nao e Fn
+  Literal literal_value() const;              // Literal() quando o no nao e Literal
+  Identifier symbol_identity() const;         // Identifier() vazio caso contrário
+  FnKind fn_kind() const;                     // FnKind::None caso contrário
+
+  // Variantes defensivas: distinguem "nao eh desse tipo" de "eh o valor neutro".
+  // Use-as sempre que um erro de logica teria consequencia matematica (revisao, item
+  // Media-7): literal_value() devolvendo Literal() pode significar zero legitimo.
+  std::optional<Literal> try_literal() const;
+  std::optional<Identifier> try_symbol_identity() const;
+  std::optional<FnKind> try_fn_kind() const;
+
   std::vector<Expression> args() const;       // operandos diretos
 
   bool operator==(const Expression& other) const;  // igualdade estrutural

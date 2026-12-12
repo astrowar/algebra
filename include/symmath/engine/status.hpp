@@ -79,7 +79,7 @@ enum class Operation {
   CollectSubexpressions,
   MapTerms,
   ComposeFunctions,
-  Evaluate,
+  EvaluateNumeric,
   Transform
 };
 

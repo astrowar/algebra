@@ -81,23 +81,39 @@ Pattern satisfying(const NamedPredicate& predicate) {
 }
 
 
+// Comparacao estrutural: ignora totalmente os predicados (closures nao sao
+// comparaveis). Para decidir se dois padroes podem servir como chave, use
+// pattern_equality(), que devolve Indeterminate quando falta identidade de predicado.
 bool pattern_equal(const Pattern& left, const Pattern& right) {
   if (left.kind != right.kind || left.target != right.target) return false;
   if (!(left.name == right.name)) return false;
   if (left.parts.size() != right.parts.size()) return false;
   for (std::size_t i = 0; i < left.parts.size(); ++i)
     if (!pattern_equal(left.parts[i], right.parts[i])) return false;
-
-  // Predicados: so sao iguais quando ambos tem a MESMA identidade explicita. Um
-  // predicado anonimo nunca iguala outro — inclusive ele mesmo.
-  if (left.test || right.test) {
-    if (!left.test || !right.test) return false;
-    if (left.predicate_id.empty() || right.predicate_id.empty()) return false;
-    if (!(left.predicate_id == right.predicate_id)) return false;
-  }
   if (!left.fallback.is_null() || !right.fallback.is_null())
     return expr_equal(left.fallback, right.fallback);
   return true;
+}
+
+PatternEquality pattern_equality(const Pattern& left, const Pattern& right) {
+  const bool anonymous_left = static_cast<bool>(left.test) && left.predicate_id.empty();
+  const bool anonymous_right = static_cast<bool>(right.test) && right.predicate_id.empty();
+  if (anonymous_left || anonymous_right) return PatternEquality::Indeterminate;
+  if (!pattern_equal(left, right)) return PatternEquality::Different;
+  // Estruturas iguais e identidades de predicado ausentes/iguais => mesmo padrao.
+  if (left.predicate_id.empty() || right.predicate_id.empty())
+    return PatternEquality::Equal;
+  return left.predicate_id == right.predicate_id ? PatternEquality::Equal
+                                                 : PatternEquality::Different;
+}
+
+const char* pattern_equality_name(PatternEquality equality) {
+  switch (equality) {
+    case PatternEquality::Equal: return "equal";
+    case PatternEquality::Different: return "different";
+    case PatternEquality::Indeterminate: return "indeterminate";
+  }
+  return "?";
 }
 
 // --- Correspondencia --------------------------------------------------------

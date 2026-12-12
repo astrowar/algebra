@@ -1,8 +1,16 @@
 // Literal numerico estruturado — sem representacao textual na semantica.
 //
 // Um numero e um par de inteiros normalizado (denominador positivo, gcd == 1).
-// Neste estagio nao existe aritmetica: apenas construcao, comparacao e leitura,
-// o suficiente para que a AST carregue constantes de forma tipada.
+// Neste estagio nao existe aritmetica: apenas construcao, comparacao e leitura.
+//
+// CORRETCIDADE DA REPRESENTACAO (revisao, item Alta-1): a normalizacao nunca nega
+// LLONG_MIN nem multiplica. Casos que nao cabem em long long lancam excecao em vez de
+// produzir resultado silenciosamente errado — coerente com a politica de falhas do projeto.
+//   Literal(LLONG_MIN, 1)  -> valido (magnitude 2^63 tratada explicitamente)
+//   Literal(LLONG_MIN, -1) -> std::overflow_error (2^63 nao cabe em long long)
+//   Literal(4, -2)         -> Literal(-2)
+// A migracao para inteiros arbitrarios continua pendente (D7); isto apenas elimina o
+// comportamento silencioso enquanto ela nao existe.
 #pragma once
 
 #include <functional>
@@ -30,10 +38,13 @@ class Literal {
   }
   friend bool operator!=(const Literal& a, const Literal& b) { return !(a == b); }
   friend bool operator<(const Literal& a, const Literal& b) {
-    return a.numerator_ * b.denominator_ < b.numerator_ * a.denominator_;
+    // Comparacao cruzada com 128 bits quando disponivel: evita overflow silencioso.
+    return compare_scaled(a, b) < 0;
   }
 
  private:
+  static int compare_scaled(const Literal& a, const Literal& b);
+
   long long numerator_ = 0;
   long long denominator_ = 1;
 };
