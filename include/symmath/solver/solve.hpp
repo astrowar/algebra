@@ -48,11 +48,25 @@ enum class ClosedFormPolicy { Radicals, RootObjects };
 const char* closed_form_policy_name(ClosedFormPolicy policy);   // diagnostico
 
 struct SolveOptions {
-  SolveMode mode = SolveMode::Complete;             // Complete ⇒ comportamento de Reduce
+  // UNICO controle de alcance: Complete ⇒ conjunto completo com condições (comportamento de
+  // Reduce), incluindo valores especiais de parâmetro; Generic ⇒ soluções genéricas, podendo
+  // omitir casos degenerados (comportamento de Solve). Não há flag redundante para isso.
+  SolveMode mode = SolveMode::Complete;
   SolveDomain domain = SolveDomain::Complex;
   ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects;
-  bool assume_generic_parameters = true;            // false ⇒ busca valores especiais tambem
   ResourceLimits limits;
+};
+
+// Resultado de reduce: a forma lógica completa é uma Expression booleana
+// (cond_and/cond_or/cond_not/cond_equal), não uma lista de soluções — por isso um tipo próprio
+// em vez de reusar SolutionSet.
+struct ReductionResult {
+  Expression statement;                    // combinação lógica válida
+  SolveStatus status = SolveStatus::Unknown;
+  Assumptions conditions;
+  FailureKind failure = FailureKind::None;
+
+  bool resolved() const { return !statement.is_null(); }
 };
 
 struct SolutionSet {
@@ -78,11 +92,11 @@ std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>&
                                                  const Assumptions& assumptions = {},
                                                  const SolveOptions& options = {});
 
-// Projeção: condição lógica completa (análogo de Reduce), já que equações são Expressions.
-SolutionSet reduce_equations(const std::vector<Expression>& equations,
-                             const std::vector<Expression>& unknowns,
-                             const Assumptions& assumptions = {},
-                             const SolveOptions& options = {});
+// Projeção: condição lógica completa (análogo de Reduce) já que equações são Expressions.
+ReductionResult reduce_equations(const std::vector<Expression>& equations,
+                                 const std::vector<Expression>& unknowns,
+                                 const Assumptions& assumptions = {},
+                                 const SolveOptions& options = {});
 
 // Projeção: uma única testemunha, quando existir.
 std::optional<std::vector<Replacement>> find_instance(

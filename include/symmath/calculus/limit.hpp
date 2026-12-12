@@ -13,12 +13,12 @@
 //   * valores estendidos (+-∞, Indeterminate) saoNodeType::Extended, fora de Literal.
 #pragma once
 
-#include <string>
+
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"   // ConditionPolicy, Assumptions
 #include "symmath/core/expression.hpp"
-#include "symmath/core/identifier.hpp"
+#include "symmath/core/failure.hpp"       // FailureKind em todo resultado estruturado
 #include "symmath/engine/limits.hpp"      // ResourceLimits compartilhado
 
 namespace symmath {
@@ -33,12 +33,13 @@ struct Direction {
 };
 
 struct LimitPoint {
-  Identifier variable;
+  Expression variable;             // variavel como Expressao: comparacao estrutural, coerente
+                                   // com series/solve e com D[f, f[x]] das paginas
   Expression target;      // Expression() para limites no infinito
   Direction direction;
 };
 
-inline LimitPoint limit_point(const Identifier& variable, const Expression& target,
+inline LimitPoint limit_point(const Expression& variable, const Expression& target,
                               Direction direction = {}) {
   return LimitPoint{variable, target, direction};
 }
@@ -51,7 +52,10 @@ struct LimitResult {
   Expression value;                       // valor quando status == Exists (pode ser Extended)
   LimitStatus status = LimitStatus::Unknown;
   Assumptions conditions;                 // condicoes geradas conforme ConditionPolicy
-  std::string notes;                      // diagnostico textual (borda), nunca semantico
+  FailureKind failure = FailureKind::None;   // stubs se declaram NotSupported
+
+  bool resolved() const { return !value.is_null(); }
+  bool needs_conditions() const { return !conditions.empty(); }
 };
 
 struct LimitOptions {

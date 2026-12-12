@@ -1,27 +1,39 @@
 // ESQUELETO: derivacao ainda nao existe; operadores e parciais mistas sao valores.
 #include "symmath/calculus/differentiate.hpp"
 
+#include <stdexcept>
+
 namespace symmath {
 
-Expression differentiate(const Expression& expression, const Identifier&) { return expression; }
+Expression differentiate(const Expression& expression, const Expression&) { return expression; }
 
-Expression differentiate(const Expression& expression, const Identifier&, long long order) {
-  return order <= 0 ? expression : Expression();
+Expression differentiate(const Expression& expression, const Expression&, const Assumptions&) {
+  // Hipoteses ainda sem efeito: sob real(x), |x| deveria se comportamento como sign(x).
+  return expression;
+}
+
+Expression differentiate(const Expression& expression, const Expression&, long long order) {
+  if (order < 0)
+    throw std::domain_error("differentiate: ordem negativa — use integrate(); ordem zero eh identidade");
+  return order == 0 ? expression : Expression();
 }
 
 Expression differentiate(const Expression& expression, std::initializer_list<DiffVar>) {
   // TODO(Algebra Engine): aplicar as derivadas por variavel em sequencia; a ordem das
   // variaveis nao altera o resultado para funcoes suaves, mas isso deve ser verificado,
-  // nao assumido (Schwarz).
+  // nao assumido (Schwarz). Ordens simbolicas exigem prova de integralidade positiva.
   return expression;
 }
 
-Expression differentiate(const Expression&, const Identifier&, const RewriteTable&) {
-  // As regras do usuario entram como valor; o motor deve tenta-las antes das regras internas.
+Expression differentiate(const Expression&, const Expression&, const RewriteTable&) {
+  // As regras do usuario entram como valor; o motor deve tenta-las antes das internas.
   return Expression();
 }
 
 Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders) {
+  for (const long long order : orders)
+    if (order < 0)
+      throw std::domain_error("derivative_of: ordem negativa nao significa integral neste projeto");
   return derivative_term(function_term, orders);
 }
 
@@ -50,7 +62,7 @@ ExprFunction operator_form(const Expression& operator_expression) {
   };
 }
 
-// TODO(Algebra Engine): regras formais de derivacao (soma, produto, cadeia, potencias de
-// expoente racional, funcoes inverseas) e reducao do operador aplicado a funcao concreta.
+// TODO(Algebra Engine): regras formais (soma, produto, cadeia, potencias de expoente
+// racional, inversas) — exige aritmética exata de Literal ate para 3-1.
 
 }  // namespace symmath

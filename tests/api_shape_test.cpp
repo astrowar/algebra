@@ -808,18 +808,18 @@ void test_calculus_surface() {
 
   // Derivacao: assinatura e contrato de identidade.
   const Expression source = sin(pow(X(), 2)) * X();
-  check(differentiate(source, Identifier{"x"}) == source, "differentiate devolve a entrada (stub)");
-  check(differentiate(source, Identifier{"x"}, 0) == source, "ordem nao positiva devolve a entrada");
-  check(differentiate(source, Identifier{"x"}, 2).is_null(), "ordem positiva devolve ausencia (stub)");
+  check(differentiate(source, X()) == source, "differentiate devolve a entrada (stub)");
+  check(differentiate(source, X(), 0) == source, "ordem nao positiva devolve a entrada");
+  check(differentiate(source, X(), 2).is_null(), "ordem positiva devolve ausencia (stub)");
 
   // Integracao: resultados estruturados, com condicoes e status explícitos.
-  const IntegrationResult indefinite = integrate(source, Identifier{"x"});
+  const IntegrationResult indefinite = integrate(source, X());   // variavel agora é Expression
   check(!indefinite.resolved(), "integral indeterminada se declara nao resolvida");
   check(indefinite.status == IntegrationStatus::Unresolved,
         "status neutro enquanto for stub");
   check(!indefinite.has_free_constant && !indefinite.needs_conditions(),
         "campos neutros enquanto for stub");
-  const IntegrationResult definite = integrate_definite(source, IteratedRange{Identifier{"x"}, number(0), number(1)});
+  const IntegrationResult definite = integrate_definite(source, IteratedRange{X(), number(0), number(1)});
   check(definite.value.is_null(), "integral definida sem resultado (stub)");
 
   // Opcoes da referencia (verificadas na pagina real): tri-estado e constante tipadas.
@@ -832,8 +832,8 @@ void test_calculus_surface() {
   options.principal_value = true;
   options.conditions = ConditionPolicy::Never;
   options.constants = ConstantPolicy::None;
-  const IntegrationResult with_options = integrate(source, Identifier{"x"}, options);
-  check(integrate(source, Identifier{"x"}, options).status == IntegrationStatus::Unresolved,
+  const IntegrationResult with_options = integrate(source, X(), options);
+  check(integrate(source, X(), options).status == IntegrationStatus::Unresolved,
         "opcoes não simulam sucesso");
   check(std::string(condition_policy_name(ConditionPolicy::Always)) == "always" &&
             std::string(constant_policy_name(ConstantPolicy::IndexedConstants)) == "indexed",
@@ -848,9 +848,9 @@ void test_calculus_surface() {
   check(assumed.unverified(), "ConditionalUnchecked e distinguivel de Converged");
 
   // Regioes: limites aninhados tem tipo proprio.
-  const IteratedRange inner{Identifier{"x"}, number(0), number(1)};
-  const IteratedRange outer{Identifier{"y"}, number(0), number(2)};
-  check(inner.variable.debug_text() == "x" && inner.upper == number(1), "IteratedRange guarda intervalo");
+  const IteratedRange inner{X(), number(0), number(1)};
+  const IteratedRange outer{Y(), number(0), number(2)};
+  check(inner.variable == X() && inner.upper == number(1), "IteratedRange guarda intervalo");
   check(integrate_iterated(source, {inner, outer}).value.is_null(),
         "integracao sobre regiao sem resultado (stub)");
 
@@ -863,10 +863,10 @@ void test_calculus_surface() {
         "resultado condicionado e estado nomeado");
 
   // Limite: alvo tipado carrega direcao e ponto.
-  const LimitPoint two_sided = limit_point(Identifier{"x"}, number(0));
+  const LimitPoint two_sided = limit_point(X(), number(0));
   check(two_sided.direction.kind == DirectionKind::TwoSided, "limite bilateral por padrao");
-  check(two_sided.variable.debug_text() == "x", "alvo guarda a variavel");
-  const LimitPoint one_sided{Identifier{"x"}, number(0), Direction{DirectionKind::FromAbove, Expression()}};
+  check(two_sided.variable == X(), "alvo guarda a variavel");
+  const LimitPoint one_sided{X(), number(0), Direction{DirectionKind::FromAbove, Expression()}};
   check(std::string(direction_kind_name(one_sided.direction.kind)) == "from-above",
         "direcao tem identidade enumerada");
   check(std::string(direction_kind_name(DirectionKind::Complex)) ==
@@ -1004,11 +1004,11 @@ void test_core_gaps() {
 
   // Integracao iterada declara ordem explicita na documentacao; o tipo guarda variavel
   // como Identifier, coerente com Symbol.
-  const IteratedRange outer{Identifier(std::string_view("y")), number(0), number(2)};
-  check(outer.variable.debug_text() == "y" && outer.lower.is_null() == false,
-        "IteratedRange usa Identifier para a variavel");
-  check(nintegrate(pow(X(), 2), outer).is_null(),
-        "caminho numerico separado devolve ausencia (stub)");
+  const IteratedRange outer{Y(), number(0), number(2)};
+  check(outer.variable == Y() && !outer.lower.is_null(),
+        "IteratedRange guarda a variável como Expression (comparação estrutural)");
+  check(numeric::definite_integral(pow(X(), 2), X(), number(0), number(1)).converged == false,
+        "caminho numérico declara não convergido (stub)");
 }
 
 
@@ -1058,12 +1058,16 @@ void test_solver_surface() {
 
   // Projeções devolvem vazios, nunca listas inventadas.
   check(solve_values(equations, unknowns).empty(), "solve_values vazio (stub)");
-  check(reduce_equations(equations, unknowns).empty(), "reduce vazio (stub)");
+  const ReductionResult reduction = reduce_equations(equations, unknowns);
+  check(!reduction.resolved() && reduction.failure == FailureKind::NotSupported,
+        "reduce declara combinação lógica ausente e NotSupported");
   check(!find_instance(equations, unknowns).has_value(), "find_instance sem testemunha (stub)");
 
   // Caminho numerico fica isolado do núcleo exato.
-  check(nroots(equations, unknowns).empty(), "nroots fora do núcleo (stub)");
-  check(nroot_near(equation, X(), number(1)).is_null(), "nroot_near devolve ausencia");
+  check(numeric::bounded_roots(equations, unknowns).empty(),
+        "caminho numérico isolado devolve lista vazia (stub)");
+  check(!numeric::bracketed_root(equation, X(), number(1)).converged,
+        "testemunha numérica declara não convergida");
 }
 
 // ---------------------------------------------------------------------------
@@ -1133,8 +1137,8 @@ void test_symbol_coverage() {
         "derivative_term e a construcao base de derivative_of");
 
   // Limite aninhado e multivariado seguem o contrato de ausencia.
-  const std::vector<LimitPoint> points{limit_point(Identifier{"x"}, number(0)),
-                                       limit_point(Identifier{"y"}, number(0))};
+  const std::vector<LimitPoint> points{limit_point(X(), number(0)),
+                                       limit_point(Y(), number(0))};
   check(limit_nested(pow(X(), 2) + Y(), points).status == LimitStatus::Unknown,
         "limit_nested devolve status neutro (stub)");
   check(limit_multivariate(pow(X(), 2) + Y(), points).status == LimitStatus::Unknown,
@@ -1158,6 +1162,59 @@ void test_symbol_coverage() {
         "conjuntos de regras predefinidos continuam vazios");
 }
 
+
+// ---------------------------------------------------------------------------
+// Contratos corrigidos na revisão da documentação
+// ---------------------------------------------------------------------------
+
+void test_review_contracts() {
+  group("contratos-da-revisao");
+
+  // Ordem negativa é entrada inválida, não silêncio.
+  bool threw = false;
+  try {
+    differentiate(pow(X(), 2), X(), -1);
+  } catch (const std::domain_error&) {
+    threw = true;
+  }
+  check(threw, "ordem negativa em differentiate lança domain_error");
+  check(differentiate(pow(X(), 2), X(), 0) == pow(X(), 2), "ordem zero é identidade legítima");
+  threw = false;
+  try {
+    derivative_of(symbol("f"), {-1});
+  } catch (const std::domain_error&) {
+    threw = true;
+  }
+  check(threw, "ordem negativa não vira integral silenciosamente");
+
+  // Variável e ordem como Expression: derivação quanto a f(x) e ordem simbólica.
+  const Expression composite = differentiate(pow(X(), 2), sin(X()));
+  check(composite == pow(X(), 2), "variável pode ser expressão composta (stub)");
+  const DiffVar symbolic_order = diff_var(X(), symbol("n"));
+  check(symbolic_order.order == symbol("n") && diff_var(X()).order == number(1),
+        "DiffVar aceita ordem simbólica e padrão 1");
+
+  // Resultado estruturado sempre carrega motivo.
+  check(limit(pow(X(), 2), limit_point(X(), number(0))).failure == FailureKind::NotSupported,
+        "LimitResult reporta NotSupported");
+  check(integrate(pow(X(), 2), X()).failure == FailureKind::NotSupported,
+        "IntegrationResult reporta NotSupported");
+  check(reduce_equations({cond_equal(X(), number(0))}, {X()}).failure == FailureKind::NotSupported,
+        "ReductionResult reporta NotSupported");
+
+  // Política de condições tem o quarto comportamento (recusar resultado condicional).
+  check(std::string(condition_policy_name(ConditionPolicy::RejectConditional)) ==
+            "reject-conditional",
+        "GenerateConditions tem quatro comportamentos");
+
+  // Caminho numérico expressa incerteza no tipo, não em ponto flutuante solto.
+  const numeric::BoundedValue bracket = numeric::bracketed_root(cond_equal(X(), number(0)), X(),
+                                                              number(1));
+  check(!bracket.converged, "testemunha numérica nasce não convergida");
+  check(bracket.lower.is_null() && bracket.upper.is_null(), "cotas ausentes enquanto stub");
+  check(numeric::definite_integral(sin(X()), X(), number(0), number(1)).converged == false,
+        "integral numérica isolada em solver/numeric.hpp");
+}
 
 }  // namespace
 
@@ -1190,6 +1247,7 @@ int main() {
   test_core_gaps();
   test_solver_surface();
   test_symbol_coverage();
+  test_review_contracts();
 
   std::cout << "\nVerificacoes: " << g_checks << ", falhas: " << g_failures << "\n";
   std::cout << (g_failures == 0 ? "API viavel: contratos do esqueleto ok\n"

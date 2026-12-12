@@ -1,22 +1,42 @@
 // Avaliacao numerica de equacoes — FORA DO NUCLEO EXATO.
 //
-// O SymMath e exato por contrato (limit e integrate recusam aproximacoes). Em vez de
-// contaminar solve(), o caminho numerico fica isolado aqui e devolve ausencia ate existir
-// modulo proprio de aritmetica aproximada. Análogos de NSolve e FindRoot.
+// O SymMath é exato por contrato (`limit` e `integrate` recusam aproximações). Em vez de
+// contaminar solve()/integrate(), o caminho numérico fica isolado aqui.
+//
+// Divergência deliberada em relação à Wolfram: não devolvemos ponto flutuante solto, e sim
+// intervalos racionais com cota de erro. Incerteza precisa ser explícita no tipo, não implícita
+// na escolha do chamador; e mantém a comparação estrutural funcionando.
 #pragma once
 
 #include <vector>
 
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 
 namespace symmath {
 
-// NSolve analogo: raizes numericas de um sistema polinomial.
-std::vector<Expression> nroots(const std::vector<Expression>& equations,
-                               const std::vector<Expression>& unknowns);
+namespace numeric {
 
-// FindRoot analogo: uma testemunha próxima de uma estimativa inicial.
-Expression nroot_near(const Expression& equation, const Expression& unknown,
-                      const Expression& initial_estimate);
+// Resultado aproximado com cota de erro: par de racionais que contêm a raiz.
+struct BoundedValue {
+  Expression midpoint;    // expressão racional representativa
+  Expression lower;       // cota inferior
+  Expression upper;       // cota superior
+  bool converged = false; // false quando o método não estabilizou a cota
+};
+
+// NSolve análogo: raízes com intervalo que as contenha.
+std::vector<BoundedValue> bounded_roots(const std::vector<Expression>& equations,
+                                        const std::vector<Expression>& unknowns);
+
+// FindRoot análogo: uma testemunha junto à estimativa inicial.
+BoundedValue bracketed_root(const Expression& equation, const Expression& unknown,
+                            const Expression& initial_estimate);
+
+// Integral numérica (ex-NIntegrate): mantém a fronteira entre exato e aproximado explícita.
+BoundedValue definite_integral(const Expression& expression, const Expression& variable,
+                               const Expression& from, const Expression& to);
+
+}  // namespace numeric
 
 }  // namespace symmath

@@ -34,31 +34,32 @@ const char* integration_status_name(IntegrationStatus status) {
   return "?";
 }
 
-IntegrationResult integrate(const Expression&, const Identifier&, const IntegrateOptions&) {
+IntegrationResult integrate(const Expression&, const Expression&, const IntegrateOptions&) {
   // TODO(Algebra Engine): primeiro racionais (sempre tem forma fechada, via apart e mdc de
   // polinomios — depende da aritmetica exata de D7), depois exp-log heuristico (Risch-Norman),
   // depois tabelas e substituicoes. With ConstantPolicy::None omite a constante; com Always as
   // condicoes vem preenchidas. Nunca reportar Closed sem verificacao: usar ConditionalUnchecked.
-  return {};
+  IntegrationResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
 IntegrationResult integrate_definite(const Expression&, const IteratedRange&, const IntegrateOptions&) {
   // TODO(Algebra Engine): primitiva + limites, detectando singularidade interior
   // (1/x em [-1, 2] diverge; so existe o valor principal de Cauchy).
-  return {};
+  IntegrationResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
 IntegrationResult integrate_iterated(const Expression&, const std::vector<IteratedRange>&,
                                      const IntegrateOptions&) {
   // TODO(Algebra Engine): a primeira entrada do vetor eh a variavel MAIS EXTERNA; registrar
   // ordem quando a integral nao for absolutamente convergente.
-  return {};
+  IntegrationResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
-Expression nintegrate(const Expression&, const IteratedRange&) {
-  // Caminho numerico deliberadamente separado: mistura de exato e aproximado nao pode ser
-  // silenciosa dentro de integrate().
-  return Expression();
-}
 
 }  // namespace symmath

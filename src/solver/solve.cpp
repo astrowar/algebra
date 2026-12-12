@@ -45,10 +45,12 @@ std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>&
   return {};
 }
 
-SolutionSet reduce_equations(const std::vector<Expression>&, const std::vector<Expression>&,
-                             const Assumptions&, const SolveOptions&) {
-  // Devolve combinações logicas (cond_and/cond_or/cond_not) em vez de listas de solucoes.
-  return {};
+ReductionResult reduce_equations(const std::vector<Expression>&, const std::vector<Expression>&,
+                                 const Assumptions&, const SolveOptions&) {
+  // Devolve combinação lógica (cond_and/cond_or/cond_not/cond_equal) em vez de lista.
+  ReductionResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
 std::optional<std::vector<Replacement>> find_instance(const std::vector<Expression>&,

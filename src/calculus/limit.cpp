@@ -28,21 +28,27 @@ LimitResult limit(const Expression&, const LimitPoint&, const Assumptions&, cons
   // TODO(Algebra Engine): caminho pretendido e serie/assintotica sobre exp-log (MRV), nao
   // L'Hopital isolado — o que exige `series` disponivel na API. Sem avaliacao exata o caso
   // deve devolver Unknown em vez de um palpite.
-  return {};
+  LimitResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
 LimitResult limit_nested(const Expression&, const std::vector<LimitPoint>&, const Assumptions&,
                          const LimitOptions&) {
   // TODO(Algebra Engine): aplicar os pontos na ordem declarada, respeitando que a ordem
   // interna/externa pode mudar o resultado.
-  return {};
+  LimitResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
 LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&,
                                const Assumptions&, const LimitOptions&) {
   // TODO(Algebra Engine): existencia simultanea nao decorre dos iterados; caminhos especiais
   // devem ser detectados explicitamente.
-  return {};
+  LimitResult result;
+  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  return result;
 }
 
 }  // namespace symmath

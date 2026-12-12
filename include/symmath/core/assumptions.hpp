@@ -74,7 +74,10 @@ Assumptions assumptions(std::initializer_list<Assumption> items);
 
 // Politica de geracao de condicoes (GenerateConditions do Wolfram): tri-estado, usado por
 // integrate e limit. Vive aqui porque condicionas sao hipoteses, nao detalhe de um modulo.
-enum class ConditionPolicy { Automatic, Always, Never };
+// GenerateConditions do Wolfram tem quatro comportamentos relevantes: decidir sozinho,
+// exigir condicoes, dispensa-las e — o quarto — recusar devolver um resultado que só valha
+// sob condicoes. O ultimo existe para quem prefere ausencia a validade condicionada.
+enum class ConditionPolicy { Automatic, Always, Never, RejectConditional };
 
 const char* condition_policy_name(ConditionPolicy policy);   // diagnostico
 

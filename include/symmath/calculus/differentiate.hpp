@@ -4,14 +4,15 @@
 //   * derivada como EXPRESSAO      differentiate(f, x)            → D[f, x]
 //   * derivada como OPERADOR       derivative_of(f, {n})          → Derivative[n][f]
 //
-// Decisoes registradas nesta revisao:
-//   * derivadas definidas pelo usuario viram RewriteTable PASSADA COMO VALOR, nao estado
-//     global (coerente com C1; na Wolfram isso sao own-values implicitos);
-//   * ordem negativa NAO significa integral: sobrecarga de significado rejeitada, `integrate`
-//     tem API propria;
-//   * derivada em um ponto eh apenas substituicao do resultado (substitute), sem rotina nova;
-//   * `diff` nao depende da forma canonica de polinomio: regra da cadeia, produto e soma
-//     bastam, e a saida pode sair "suja" porque os testes comparam por equivalencia.
+// Decisões registradas:
+//   * a variavel é `Expression`, não `Identifier`: as páginas mostram derivação quanto a
+//     f(x) e a índices (x₁), e a comparação é estrutural;
+//   * ordem também é `Expression`, porque a página aceita ordem simbólica n (inteira positiva);
+//   * ordem negativa é ENTRADA INVÁLIDA e lança std::domain_error — devolver a entrada seria
+//     exatamente o silêncio que a política de falhas proíbe; ordem zero é identidade legítima;
+//   * regras do usuário viram RewriteTable PASSADA COMO VALOR (não own-values globais);
+//   * ordem negativa não significa integral: sobrecarga rejeitada, `integrate` tem API própria;
+//   * derivada em um ponto é apenas `substitute` do resultado, sem rotina nova.
 #pragma once
 
 #include <initializer_list>
@@ -20,32 +21,38 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
-#include "symmath/core/identifier.hpp"
-#include "symmath/engine/composition.hpp"  // ExprFunction
-#include "symmath/engine/definitions.hpp"  // RewriteTable (regras do usuario)
+#include "symmath/engine/composition.hpp"    // ExprFunction
+#include "symmath/engine/definitions.hpp"    // RewriteTable (regras do usuario)
 
 namespace symmath {
 
-// Uma variavel com sua ordem: base das parciais mistas D[f, {{x,2}, {y,1}}].
+// Uma variável com sua ordem: base das parciais mistas D[f, {{x,2}, {y,1}}].
 struct DiffVar {
-  Identifier variable;
-  long long order = 1;
+  Expression variable;
+  Expression order;   // padrão 1; aceita expressão inteira simbólica
 };
 
-// --- derivada como expressão -------------------------------------------------
+inline DiffVar diff_var(const Expression& variable, const Expression& order = Expression()) {
+  return DiffVar{variable, order.is_null() ? number(1) : order};
+}
 
-Expression differentiate(const Expression& expression, const Identifier& variable);
-Expression differentiate(const Expression& expression, const Identifier& variable,
-                         long long order);
+// --- derivada como expressão -----------------------------------------------
 
-// Parciais mistas: cada DiffVar entra com sua ordem; todas as ordens zero devolvem f.
+Expression differentiate(const Expression& expression, const Expression& variable);
+Expression differentiate(const Expression& expression, const Expression& variable,
+                         const Assumptions& assumptions);
+
+// Ordem explícita: 0 devolve a entrada (identidade); negativo lança std::domain_error.
+Expression differentiate(const Expression& expression, const Expression& variable, long long order);
+
+// Parciais mistas: cada DiffVar entra com sua ordem.
 Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables);
 
-// Regras do usuario (ex.: f'[x_] := ...) como valor explícito, sem estado global.
-Expression differentiate(const Expression& expression, const Identifier& variable,
+// Regras do usuário (ex.: f'[x_] := ...) como valor explícito, sem estado global.
+Expression differentiate(const Expression& expression, const Expression& variable,
                          const RewriteTable& user_rules);
 
-// --- derivada como operador ---------------------------------------------------
+// --- derivada como operador --------------------------------------------------
 
 // Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).
 Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);

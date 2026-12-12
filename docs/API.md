@@ -23,7 +23,7 @@ decisão sobre algoritmos diretos vs regras no roteiro (Alta-3), accessors defen
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_api_test.exe     # 409 verificações de forma/tipo/pureza/contrato
+./build/symmath_api_test.exe     # 421 verificações de forma/tipo/pureza/contrato
 ./build/symmath_demo.exe         # esperado-vs-obtido por operação algébrica
 ./build/symmath_api_tour.exe     # percurso da API (§7)
 cd build && ctest                # harness único registrado no CMake
@@ -43,9 +43,8 @@ e todo comportamento afirmado é coberto por teste ou exemplificado no §7.
 | Sem estado global | não há registro de símbolos, contador de identificadores, cache nem singleton mutável |
 | Sem parâmetros de saída | regras são `Expression -> RuleResult`; coleções se compõem por cópia |
 | Imutabilidade | `RewriteTable`, `Assumptions`, `RuleSet`, `SymbolAttributes`, `IdentifierGenerator`, `Head` devolvem valores novos |
-| Determinismo | mesma entrada ⇒ mesma saída; escolha entre candidatas de `simplify` também é determinística |
-| Ausência ≠ erro | resultado inexistente é `Expression()`; entrada inválida lança exceção na construção |
-
+| Determinismo | mesma entrada ⇒ mesma saída, **válido com `time_budget = 0`**. Com orçamento de relógio o resultado pode variar entre execuções e deve reportar `StopReason::TimeBudget`; a escolha entre candidatas de `simplify` é determinística por construção |
+| Ausência ≠ erro | resultado não produzido é `Expression()`; valor indeterminado é nó `Extended`; entrada inválida lança exceção na construção (ver Política de falhas) |
 Consequências já aceitas: não existem `SetDelayed`, `$Pre`/`$Post` nem escopo implícito.
 Definições, hipóteses, atributos e limites são **valores** passados às funções.
 
@@ -72,15 +71,21 @@ Exceção documentada: `pattern_equal` compara predicados pela identidade
 
 ### Política de falhas
 
-| Situação | Representação |
-| --- | --- |
-| resultado matematicamente inexistente | `Expression()` — `is_null()` |
-| entrada fora do domínio | exceção (`std::domain_error`) na construção |
-| limite computacional atingido | resultado estruturado: `StopReason` + `FailureKind::ResourceLimit` |
-| operação sem implementação (estágio atual) | devolve a entrada **e** declara `FailureKind::NotSupported` |
+Quatro situações distintas, com representações distintas — nenhuma vira silêncio:
+
+| Situação | Representação | Exemplo |
+| --- | --- | --- |
+| nada foi produzido (motor não resolveu) | `Expression()` — `is_null()` | `find_instance` sem testemunha |
+| valor existe mas **não é determinado** | nó `Extended`: `indeterminate()`, `complex_infinity()` | `Limit[1/x, x→0]` bilateral |
+| matematicamente **não existe** | `LimitStatus::DoesNotExist` / `IntegrationStatus::Divergent` | limite oscilante → `Bounded` |
+| entrada fora do domínio | exceção (`std::domain_error`) na construção | `rational(1,0)`, ordem negativa em `differentiate` |
+| limite computacional atingido | resultado estruturado + `FailureKind::ResourceLimit` + `StopReason` | orçamento de nós estourado |
+| operação sem implementação (estágio atual) | devolve a entrada/neutro **e** declara `FailureKind::NotSupported` | todos os stubs de cálculo |
+
+Regra geral: todo **resultado estruturado** carrega `FailureKind`; operações que devolvem apenas
+`Expression` usam identidade/nulo e se reportam pelo registro `Operation`.
 
 Motivos de parada: `StopReason { FixedPoint, MaxIterations, NodeLimit, RecursionLimit,
-CycleDetected, TimeBudget, NoRules }`.
 Motivos de falha: `FailureKind { None, NotSupported, InvalidArgument, ResourceLimit }`.
 
 Nenhum desses casos vira zero, lista vazia ou silêncio.
@@ -158,15 +163,34 @@ implementação deve evitar cópias desnecessárias dos vetores de operandos.
 | `Apply` | aplicação a argumentos | `apply(lambda(...),3)` |
 | `Hold` | argumento retido | `hold(1,sin(x),0)` |
 | `List` | sequência ordenada | `list(1,2,3)` |
+| `Derivative` | operador de derivação: função + lista de ordens | `derivative(f,list(1))` |
+| `Extended` | valor estendido (±∞, ∞ complexo, indeterminado) | `+infinity`, `indeterminate` |
+| `Piecewise` | pares (condição, valor) + padrão opcional | `piecewise(g(x,y),1,...)` |
+| `Inactive` | forma inerte: nunca é avaliada | `inactive(add(x,1))` |
+| `RootOf` | raiz algébrica por índice de um polinômio | `rootof(p,list(3))` |
 
 Ordenação de operandos: **preservada como escrita**. Não há forma canônica ainda, logo
 `add(x,y) != add(y,x)` neste estágio (ver D3).
 
 Invariantes verificáveis via `node_invariants_hold()` / `invariant_violation()`:
-`Pow` com 2 operandos, `Fn` com `FnKind != None` e ao menos um argumento, `Symbol`/`Constant`
-sem operandos e identidade não vazia, `Literal` sem operandos, `Lambda` com ≥ 2 itens
-(parâmetros + corpo), `Apply`/`Hold` com ≥ 2 itens. A mudança estrutural recomendada
-(internalizar `Node` atrás de fábricas validadas) está pendente (ver D11).
+
+| Nó | Invariante |
+| --- | --- |
+| `Pow` | exatamente 2 operandos |
+| `Fn` | ao menos 1 argumento **e** (`FnKind != None` ou identidade de usuário não vazia) |
+| `Symbol`/`Constant` | sem operandos; identidade não vazia |
+| `Literal` | sem operandos |
+| `Lambda` | ≥ 2 itens (parâmetros + corpo) |
+| `Apply`/`Hold` | ≥ 2 itens (termo/modo + argumentos) |
+| `Derivative` | 2 operandos, sendo o segundo uma `List` |
+| `Extended` | zero operandos |
+| `Inactive` | exatamente 1 operando |
+| `RootOf` | exatamente 2 operandos (polinômio, índice) |
+| `Piecewise` | ≥ 2 itens (ao menos um par) |
+| `Add`/`Mul`/`List` | aridade livre neste estágio |
+
+A mudança estrutural recomendada (internalizar `Node` atrás de fábricas validadas) está pendente
+(ver D11).
 
 ### 3.3 `Literal`
 
@@ -377,6 +401,67 @@ provada enquanto não houver forma canônica.
 
 ---
 
+### 4.6 Constantes (`core/constants.hpp`) — **R**
+
+```cpp
+Expression pi();  Expression euler();  Expression imaginary_unit();   // nós Constant
+bool is_constant_named(const Expression&, std::string_view);          // comparação estrutural
+```
+
+Constantes são identidade tipada, sem valor numérico: `pi()` não se avalia contra `Literal`.
+
+### 4.7 Valores estendidos, funções indefinidas e formas inertes (`core/expression.hpp`) — **R**
+
+```cpp
+// valores fora de Literal
+Expression positive_infinity(); negative_infinity(); complex_infinity(); indeterminate();
+bool is_extended(const Expression&); ExtendedKind extended_kind_of(const Expression&);
+
+// funções indefinidas do usuário (identidade atômica, nunca texto)
+Expression custom_function(Identifier name, const std::vector<Expression>& args);
+bool is_custom_function(const Expression&); Identifier custom_function_name(const Expression&);
+
+// forma inerte (≠ Hold): preserva a estrutura para inspeção
+Expression inactive(const Expression&); bool is_inactive(const Expression&);
+
+// casos condicionais
+Expression piecewise(const std::vector<Expression>& condition_value_pairs,
+                     const Expression& otherwise = Expression());
+bool is_piecewise(const Expression&);
+
+// relacionais/lógicos em nível Expression (D15 parcial)
+Expression cond_equal/cond_not_equal/cond_less/cond_greater(...);
+Expression cond_and/cond_or(init-list<Expression>); Expression cond_not(const Expression&);
+bool is_conditional(const Expression&);
+
+// raízes algébricas acima do grau 4
+Expression root_of(const Expression& polynomial, long long index);
+bool is_root_object(const Expression&);
+```
+
+Os relacionais usam `FnKind` com prefixo `Ev_`, que **nunca pode aparecer** no texto de
+`fn_kind_name()` — os nomes expostos são `==`, `!=`, `<`, `>`, `and`, `or`, `not`.
+
+### 4.9 Utilitários transversais e diagnósticos
+
+Funções que existem para inspeção, formatação e comparação de valores auxiliares — não fazem
+parte da semântica algébrica, mas são API pública e por isso estão listadas. Todas **R**.
+
+| Grupo | Símbolos | Observação |
+| --- | --- | --- |
+| nomes diagnósticos | `node_type_name`, `fn_kind_name`, `hold_kind_name`, `extended_kind_name`, `head_kind_name`, `index_kind_name`, `pattern_kind_name`, `predicate_kind_name`, `failure_kind_name`, `condition_policy_name`, `constant_policy_name`, `antiderivative_domain_name`, `solve_domain_name`, `solve_status_name`, `limit_status_name`, `direction_kind_name`, `integration_status_name`, `closed_form_policy_name`, `stop_reason_name`, `transformation_scope_name`, `evaluation_strategy_name`, `limit_exceeded_name` | devolvem texto apenas para relatórios; nada os consome semanticamente |
+| predicação | `is_failure`, `is_derivative`, `index_equal`, `level_spec_equal`, `pattern_equal`/`pattern_equality`, `expr_equal`, `count_nodes` | comparações puras |
+| constructores de baixo nível | `make_add`, `make_mul`, `make_pow`, `make_fn`, `derivative_term` | usados pelas fábricas públicas; mantêm as invariantes dos nós |
+| aritmética auxiliar | `igcd` | utilitário legível para testes de normalização |
+| endereços | `position`, `from_end`, `span`, `all` (fábricas de `Index`) | ver §3.6 para os casos extremos |
+| formatação | `join`, `format` (todas as sobrecargas) | única fronteira textual |
+| numérico isolado | `numeric::bounded_roots`, `numeric::bracketed_root`, `numeric::definite_integral`, `numeric::BoundedValue` | ver §6.9 |
+| solver | `find_instance`, `reduce_equations`, `ReductionResult` | ver §6.8 |
+
+A exceção listada aqui é intencional: se um símbolo aparecer no Apêndice D sem ter seção de
+referência, `tools/regen_api_inventory.sh --gaps` falha — e essa lista é o lugar certo para
+documentá-lo.
+
 ## 5. Referência — `algebra`
 
 Todas as funções matemáticas desta seção são **S**: devolvem a entrada ou valor neutro.
@@ -514,6 +599,16 @@ Separação de nomenclatura deliberada e renomeada na revisão: `evaluate_numeri
 numérica; `rewrite` (§6.3) = reescrita simbólica por padrões. O nome antigo (`evaluate`) colidia
 com a expectativa de quem vem do Wolfram, onde avaliar *é* reescrever.
 ---
+### 5.8 Expansão complexa (`algebra/complex.hpp`) — **S**
+
+```cpp
+Expression complex_expand(const Expression&);
+Expression complex_expand(const Expression&, const Assumptions&);
+```
+
+Alvo: tratar variáveis reais quando as hipóteses o indicarem e aplicar o ciclo de potências de
+`i`. Hoje devolve a entrada; é a única função deste módulo além das trigonométricas.
+
 
 ## 6. Referência — `engine`
 
@@ -719,20 +814,24 @@ const char* operation_name(Operation);
 bool operation_is_stub(Operation);           // falso somente para Length
 ```
 
-Introspecção enumerada do build, sem depender de nomes em texto.
+Introspecção enumerada do build, sem depender de nomes em texto. `operation_is_stub` devolve falso apenas para `Length`; as construções reais novos (`big_o`, `limit_point`, `derivative_of`, `cond_*`) não são *operações* registradas e por isso não alteram essa resposta.
 
 ### 6.7 Cálculo (`calculus/`) — superfície **R**, cálculo **S**
 
-O diretório que a especificação original previa foi preenchido por estes tutoriais/referências.
-Nenhuma rotina calcula nada; o que existe é a forma tipada dos conceitos.
+Este módulo cobre as quatro páginas verificadas de cálculo (`D`/`Derivative`, `Integrate`,
+`Limit`, `Series`). Nenhuma rotina calcula nada: o que existe é a forma tipada dos conceitos.
 
-// differentiate.hpp — duas visoes: expressao e operador
-struct DiffVar { Identifier variable; long long order = 1; };
+```cpp
+// differentiate.hpp — duas visões: expressão e operador
+struct DiffVar { Expression variable; Expression order; };        // ordem simbólica aceita
+DiffVar diff_var(const Expression& variable, const Expression& order = Expression());
 
-Expression differentiate(const Expression&, const Identifier& variable);              // D[f,x]
-Expression differentiate(const Expression&, const Identifier&, long long order);      // <=0 ⇒ entrada
+Expression differentiate(const Expression&, const Expression& variable);              // D[f,x]
+Expression differentiate(const Expression&, const Expression&, const Assumptions&);   // |x| sob real(x)
+Expression differentiate(const Expression&, const Expression&, long long order);      // 0 ⇒ identidade
+                                                                     // negativo ⇒ domain_error
 Expression differentiate(const Expression&, std::initializer_list<DiffVar>);          // parciais mistas
-Expression differentiate(const Expression&, const Identifier&, const RewriteTable&);  // regras do usuario
+Expression differentiate(const Expression&, const Expression&, const RewriteTable&);  // regras do usuário
 
 Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders);
 bool is_derivative_operator(const Expression&);
@@ -740,46 +839,48 @@ std::vector<long long> derivative_orders(const Expression&);
 long long total_order(const Expression& operator_expression);
 ExprFunction operator_form(const Expression& operator_expression);       // análogo de OperatorForm
 
-// limit.hpp — tres modos que a Wolfram mistura, separados por tipo e nome
+// limit.hpp — três modos que a Wolfram mistura, separados por tipo e nome
 enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
 struct Direction { DirectionKind kind; Expression angle; };
-struct LimitPoint { Identifier variable; Expression target; Direction direction; };
-LimitPoint limit_point(const Identifier&, const Expression&, Direction = {});
+struct LimitPoint { Expression variable; Expression target; Direction direction; };
+LimitPoint limit_point(const Expression& variable, const Expression& target, Direction = {});
 
 enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
-struct LimitResult { Expression value; LimitStatus status; Assumptions conditions; std::string notes; };
+struct LimitResult { Expression value; LimitStatus status; Assumptions conditions;
+                     FailureKind failure; bool resolved() const; };
 struct LimitOptions { ConditionPolicy conditions; ResourceLimits limits; };
 
 LimitResult limit(const Expression&, const LimitPoint&, const Assumptions& = {}, const LimitOptions& = {});
 LimitResult limit_nested(const Expression&, const std::vector<LimitPoint>&, ...);     // ordem importa
 LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&, ...);  // simultâneo
 
-// integrate.hpp — opcoes da referencia (verificadas no conteudo real da pagina)
-enum class ConstantPolicy { NamedConstant, IndexedConstants, None };        // GeneratedParameters
-enum class AntiderivativeDomain { Complex, Real };                         // escolha explicita
+// integrate.hpp — opções da referência (verificadas no conteúdo real da página)
+enum class ConstantPolicy { NamedConstant, IndexedConstants, None };         // GeneratedParameters
+enum class AntiderivativeDomain { Complex, Real };                          // escolha explícita
 enum class IntegrationStatus { Unresolved, Closed, Conditional, ConditionalUnchecked,
                                PrincipalValueOnly, Divergent, ProvenNonElementary, Unevaluated };
 struct IntegrateOptions {
-  ConditionPolicy conditions = ConditionPolicy::Automatic;   // GenerateConditions (tri-estado)
+  ConditionPolicy conditions = ConditionPolicy::Automatic;   // Automatic|Always|Never|RejectConditional
   ConstantPolicy constants = ConstantPolicy::NamedConstant;
   AntiderivativeDomain domain = AntiderivativeDomain::Complex;
   bool principal_value = false;                              // PrincipalValue
   Assumptions assumptions;
   ResourceLimits limits;
 };
-struct IteratedRange { Identifier variable; Expression lower; Expression upper; };
-                                          // ORDEM: a primeira entrada é a MAIS EXTERNA
+struct IteratedRange { Expression variable; Expression lower; Expression upper; };
+                            // ORDEM: a primeira entrada é a MAIS EXTERNA
 struct IntegrationResult {
   Expression value; IntegrationStatus status; Assumptions conditions;
-  bool has_free_constant = false; IdentifierGenerator next_generator;   // constante determinística
+  bool has_free_constant = false; IdentifierGenerator next_generator;
+  FailureKind failure;                       // todo resultado estruturado carrega motivo
   bool resolved() const; bool needs_conditions() const; bool unverified() const;
 };
-IntegrationResult integrate(const Expression&, const Identifier&, const IntegrateOptions& = {});
+IntegrationResult integrate(const Expression&, const Expression& variable, const IntegrateOptions& = {});
 IntegrationResult integrate_definite(const Expression&, const IteratedRange&, const IntegrateOptions& = {});
 IntegrationResult integrate_iterated(const Expression&, const std::vector<IteratedRange>&, const IntegrateOptions& = {});
-Expression nintegrate(const Expression&, const IteratedRange&);   // caminho numerico SEPARADO
+// o caminho numérico NÃO vive aqui: ver solver/numeric.hpp
 
-// series.hpp — contrato da pagina de referencia: ponto arbitrário e residual visível
+// series.hpp — ponto arbitrário e residual visível na árvore
 struct SeriesData {
   Expression expression;                 // termos conhecidos + residual O(...)^order
   Expression variable;
@@ -790,11 +891,12 @@ struct SeriesData {
 SeriesData series(const Expression&, const Expression& variable, long long order,
                   const Expression& expansion_point = Expression());
 SeriesData taylor(const Expression&, const Expression& variable, long long order);   // em 0
-Expression normal_series(const SeriesData&);      // análogo de Normal (descarta o residual)
-Expression compose_series(const Expression& outer, const Expression& inner);   // ComposeSeries
+Expression normal_series(const SeriesData&);            // análogo de Normal (descarta o residual)
+Expression compose_series(const Expression& outer, const Expression& inner);    // ComposeSeries
 Expression truncate_to_order(const Expression&, const Expression& variable, long long order);
-Expression big_o(const Expression& term, long long order);        // R: nó Fn(BigO)
-bool has_residual_term(const Expression&);                          // R: percorre a árvore
+Expression big_o(const Expression& term, long long order);          // R: nó Fn(BigO)
+bool has_residual_term(const Expression&);                            // R: percorre a árvore
+```
 
 Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo real da página
 (obtido por `curl`, não inferido):
@@ -808,7 +910,7 @@ Sete decisões de modelagem, sendo a primeira corrigida com base no conteúdo re
    diferença explícita em vez de implícita no resultado.
 3. **Divergência tem estado próprio.** `IntegrationStatus::Divergent` substitui a ausência
    silenciosa: integral que diverge não chega como `Expression()`.
-4. **`LimitTarget` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
+4. **`LimitPoint` como valor.** `Limit[1/x, x → 0]` não tem valor único sem lado; passar
    `(expr, x, 0, direction)` solto esconderia isso na assinatura.
 5. **Constante livre não é número.** `has_free_constant` evita tratar `+C` como `Literal`, e
    `ConstantPolicy` decide quando ela aparece.
@@ -879,6 +981,28 @@ Três decisões que valem destaque:
 O caminho numérico fica isolado em `solver/numeric.hpp`: `limit` e `integrate` recusam
 aproximações por contrato, então contaminar `solve()` com `NSolve` quebraria essa simetria.
 
+### 6.9 Numérico isolado (`solver/numeric.hpp`) — **S**
+
+O caminho aproximado vive fora do núcleo exato, com incerteza expressa no **tipo**:
+
+```cpp
+namespace numeric {
+struct BoundedValue {
+  Expression midpoint;   // expressão racional representativa
+  Expression lower;      // cota inferior
+  Expression upper;      // cota superior
+  bool converged = false; // false quando o método não estabilizou a cota
+};
+std::vector<BoundedValue> bounded_roots(...);        // análogo de NSolve
+BoundedValue bracketed_root(...);                    // análogo de FindRoot
+BoundedValue definite_integral(...);                 // análogo de NIntegrate
+}
+```
+
+Divergência deliberada em relação à Wolfram: nada de ponto flutuante solto. Sem tipo de
+aproximação no núcleo, a incerteza viaja em `[lower, upper]` com `converged` explícito — assim um
+resultado numérico nunca é confundido com um resultado exato por comparação estrutural.
+
 
 ## 7. Exemplo completo
 
@@ -939,7 +1063,7 @@ Dois atritos reais ficaram visíveis escrevendo-o: regras exigem captura nominal
 
 ---
 
-## 8. O que os testes garantem (409 verificações)
+## 8. O que os testes garantem (421 verificações)
 
 | Grupo | Garante |
 | --- | --- |
@@ -993,6 +1117,19 @@ Recomendações resumidas da revisão arquitetural (`docs/feedback.txt`).
 | D15 | relacionais/lógicos em nível `Expression` | **resolvido parcialmente**: `cond_equal/cond_not_equal/cond_less/cond_greater/cond_and/cond_or/cond_not` existem como `FnKind` (prefixo Ev_ evita colisão com as fábricas de Assumption); falta semântica de verdade/domínio e impressão matemática | feito (construção) |
 | D16 | Caminho de cálculo para limites | recomendação da revisão: série/assintótica sobre exp-log (Gruntz/MRV), não L'Hôpital isolado — exige `series` como operação declarada | registrado (`series` já declarado) |
 
+
+Pendências da D15, registradas nesta revisão e ainda **não implementadas**:
+
+1. **Valores `True`/`False` como nós.** Hoje `cond_and({})` não tem representação do booleano
+   vazio; falta nó (ou convenção) para verdade/falsidade em nível `Expression`.
+2. **Dobra de relações entre literais.** `cond_less(number(1), number(2))` deveria colapsar para
+   verdadeiro; sem isso o simplificador carrega condições decidíveis.
+3. **Normalização mínima de `and`/`or`/`not`.** Pelo menos: achatar `and(and(a,b),c)` e elimininar
+   `not(not(a))`, antes que `reduce_equations` devolva árvores inutilizáveis.
+4. **Regra de nomenclatura `Ev_`.** O prefixo existe só nos enumeradores; `fn_kind_name()` nunca
+   pode expor `EvEqual` — os nomes são operadores (`==`, `<`, …). Vale como invariante testável.
+
+A impressão matemática (`x = y` em vez de `==(x,y)`) permanece fora de `format()`, conforme D4.
 **D7 em detalhe** — direção aprovada, implementação fora do escopo deste estágio:
 
 ```text
@@ -1004,7 +1141,7 @@ fronteira:  aritmetica exata pertence a modulo numerico de baixo nivel, nao a
 pendencia:  boost::multiprecision indisponivel offline -> vendorizar ou escrever
             Integer proprio (base 2^32: paridade, deslocamento e divisao binaria triviais)
 situação atual: Literal permanece par de long long, MAS overflow deixou de ser silencioso:
-magnitudes inrepresentáveis lançam std::overflow_error e a ordenação usa 128 bits quando
+magnitudes irrepresentáveis lançam std::overflow_error e a ordenação usa 128 bits quando
 disponível (revisão, item Alta-1)
 ```
 
@@ -1012,7 +1149,7 @@ disponível (revisão, item Alta-1)
 
 ## 10. Roteiro de implementação
 
-Decisão de mechanism (resolve a ambiguidade apontada na revisão): **`expand`, `factor` e
+Decisão de mecanismo (resolve a ambiguidade apontada na revisão): **`expand`, `factor` e
 `polynomial_*` são algoritmos diretos sobre a forma canônica de polinômio, não regras do
 `RuleSet`.** O motor de padrões existe para reescrita genérica (`rewrite`, `simplify`), não
 para implementar aritmética polinomial. Isso remove a dependência circular que o roteiro
@@ -1087,6 +1224,12 @@ de verificações contratuais.
 | `$RecursionLimit`, `$IterationLimit` | `ResourceLimits`, `LimitExceeded` |
 | `$Pre`/`$Post` | **não portado** (estado global); vira hook explícito em configuração |
 | níveis de traversal (`{2}`, `Infinity`) | `LevelSpec` |
+| `D[f,x]`, `Derivative[n][f]` | `differentiate`, `derivative_of` (operador é nó próprio) |
+| `Limit[f, x → a, Direction -> ...]` | `limit(expr, LimitPoint{...})` com `DirectionKind` tipado |
+| `Integrate[f, {x,a,b}]` | `integrate_definite(expr, IteratedRange{...})` + `IntegrationStatus` |
+| `Series[f, {x,x0,n}]` | `series`, `taylor`, `normal_series`, `compose_series` |
+| `Solve` / `Reduce` / `FindInstance` | `solve`, `reduce_equations` (retorno booleano), `find_instance` |
+| `NIntegrate`, `NSolve`, `FindRoot` | isolados em `solver/numeric.hpp` como `BoundedValue` (intervalos racionais) |
 | `Part[expr, -n]`, `All`, `;;` | `Index` (`from_end`, `all`, `span`) |
 
 ## Apêndice B — Inventário
@@ -1097,11 +1240,12 @@ include/symmath/core/    expression identifier literal symbol attributes constan
                          identifier_generator node_invariants
 include/symmath/algebra/ expand factor simplify rational polynomial
                          trigonometric complex structural
+include/symmath/calculus/ differentiate integrate limit series
 include/symmath/engine/  patterns definitions rules composition traversal limits status
 include/symmath/solver/  solve.hpp  numeric.hpp
 include/symmath/         symmath.hpp (guarda-chuva)
 src/{core,algebra,engine,calculus,solver}/   corpos no-op com TODO indicando o modulo dono
-tests/api_shape_test.cpp     409 verificações
+tests/api_shape_test.cpp     421 verificações
 examples/demo.cpp            esperado-vs-obtido por operação
 examples/api_tour.cpp        percurso da API
 docs/API.md                  este documento
@@ -1123,7 +1267,7 @@ para distinguir o verificado do inferido.
 | `Apply[f, expr, 0]` atua no todo da expressão (cabeça) | `ref/Apply.html` ("Level 0 corresponds to the whole expression") | confirmado → `rebuild()` |
 | `Part` aceita índice a partir do fim (`expr[[-i]]`), `All` e `Span` | `ref/Part.html` | confirmado; **divergência deliberada**: exigimos `from_end(n)` em vez de negativo em `position(n)` |
 | `Simplify` expõe `Assumptions`, `ComplexityFunction`, `TransformationFunctions`, `TimeConstraint` | `ref/Simplify.html` | confirmado → `SimplifyOptions` (o tempo mora em `ResourceLimits`) |
-| `Limit` usa `Direction -> "FromAbove"` / `"FromBelow"` | `ref/Limit.html` | confirmado → `LimitDirection` |
+| `Limit` usa `Direction -> "FromAbove"` / `"FromBelow"` | `ref/Limit.html` | confirmado → `Direction`/`DirectionKind` |
 | `Integrate`: `GenerateConditions` tri-estado (`Automatic`), `PrincipalValue`, `GeneratedParameters -> C\|None\|f`, regiões aninhadas, aviso de perda da condição de divergência | `ref/Integrate.html` | confirmado → correção do commit `b64e507` |
 | A opção `Analytic` **não** existe em `Integrate` | `ref/Integrate.html` | inferência anterior descartada |
 | `Solve` devolve regras prontas para substituição; existe a seção "Generic and Non-Generic Solutions" | `ref/Solve.html` | confirmado → `SolutionSet` + `SolveStatus::Generic` |
@@ -1131,11 +1275,14 @@ para distinguir o verificado do inferido.
 | opções reais de `Solve`/`Reduce`: `Assumptions`, `Cubics`, `Quartics`, `Modulus`, `Method`, `WorkingPrecision`, `Backsubstitution` | `ref/Solve.html`, `ref/Reduce.html` | parcialmente mapeadas → `ClosedFormPolicy`, `SolveDomain`; `Modulus` (corpo finito) fora de escopo |
 | `Series[f, {x, x0, n}]` aceita ponto **no infinito** (`{n, Infinity, 5}`) e devolve `O[x]^n`; existem `Normal` e `ComposeSeries` | `ref/Series.html` | confirmado → `expansion_point` como `Expression`, `taylor`, `normal_series`, `compose_series`, `has_residual_term`; semântica de `order` corrigida para limite exclusivo |
 | `FindRoot` é numerico por natureza | `ref/FindRoot.html` | confirmado → isolado em `solver/numeric.hpp` |
-| a página de *Equation Solving* é um índice sem contratos | `tutorial/EquationSolving.html` | registrado: taxonomia, não contratos |
+| a página de *Equation Solving* é um índice sem contratos | `guide/EquationSolving.html` | registrado: taxonomia, não contratos |
 
 Consequência metodológica: páginas obtidas por `curl` substituem memória neste projeto. Quando
 alguma superfície futura for derivada sem fonte, ela deve vir marcada como *inferida* até alguém
 conferir.
+
+---
+
 
 ---
 
@@ -1205,7 +1352,7 @@ exp_to_trig function_expand power_expand trig_expand trig_factor trig_reduce tri
 `calculus/differentiate.hpp`
 
 ```
-derivative_of derivative_orders differentiate is_derivative_operator operator_form 
+derivative_of derivative_orders diff_var differentiate is_derivative_operator operator_form 
 total_order
 ```
 
@@ -1213,7 +1360,7 @@ total_order
 
 ```
 antiderivative_domain_name constant_policy_name integrate integrate_definite 
-integrate_iterated integration_status_name nintegrate
+integrate_iterated integration_status_name
 ```
 
 `calculus/limit.hpp`
@@ -1363,7 +1510,7 @@ at_depth every_level first_level including_root level_spec_equal
 `solver/numeric.hpp`
 
 ```
-nroot_near nroots
+bounded_roots bracketed_root definite_integral
 ```
 
 `solver/solve.hpp`
@@ -1373,4 +1520,4 @@ closed_form_policy_name find_instance reduce_equations solve solve_domain_name
 solve_status_name solve_values
 ```
 
-_Total de funções livres listadas: 243._
+_Total de funções livres listadas: 244._

@@ -9,11 +9,9 @@ set -euo pipefail
 DOC=${DOC:-docs/API.md}
 MARKER='## Apêndice D — Inventário completo de símbolos públicos'
 
+headers=$(ls include/symmath/core/*.hpp include/symmath/algebra/*.hpp include/symmath/engine/*.hpp include/symmath/calculus/*.hpp include/symmath/solver/*.hpp)
+
 emit() {
-  local headers
-  headers=$(ls include/symmath/core/*.hpp include/symmath/algebra/*.hpp \
-                include/symmath/engine/*.hpp include/symmath/calculus/*.hpp \
-                include/symmath/solver/*.hpp)
   local total
   total=$(cat $headers | grep -oE '^[A-Za-z_][A-Za-z0-9_:<>,&* ]*[a-z_][a-z0-9_]*\(' \
           | grep -oE '[a-z_][a-z0-9_]*\($' | tr -d '(' | sort -u | wc -l || true)
@@ -34,6 +32,27 @@ emit() {
 }
 
 case "${1:-}" in
+  --gaps)
+    # Reporta símbolos do inventário (Apêndice D) que não aparecem em NENHUMA seção de
+    # referência (§4–§6). É o cheque doc↔código que faltava: declarações órfãs de prosa.
+    symbols=$(for f in $headers; do
+                grep -oE '^[A-Za-z_][A-Za-z0-9_:<>,&* ]*[a-z_][a-z0-9_]*\(' "$f" \
+                  | grep -oE '[a-z_][a-z0-9_]*\($' | tr -d '(' || true
+              done | sort -u)
+    missing=0
+    for s in $symbols; do
+      if ! awk '/^## 4\. Referência/,/^## Apêndice A/' docs/API.md | grep -q "\b$s\b"; then
+        echo "sem referencia em prosa: $s"
+        missing=$((missing + 1))
+      fi
+    done
+    if [ "$missing" -eq 0 ]; then
+      echo "todos os símbolos têm seção de referência"
+    else
+      echo "--- $missing símbolo(s) sem prosa ---"
+      exit 1
+    fi
+    ;;
   --write)
     awk -v marker="$MARKER" 'index($0, marker) {exit} {print}' "$DOC" > /tmp/api_doc_head.md
     { cat /tmp/api_doc_head.md; emit; } > /tmp/api_doc_new.md

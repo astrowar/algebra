@@ -116,6 +116,7 @@ const char* condition_policy_name(ConditionPolicy policy) {
     case ConditionPolicy::Automatic: return "automatic";
     case ConditionPolicy::Always: return "always";
     case ConditionPolicy::Never: return "never";
+    case ConditionPolicy::RejectConditional: return "reject-conditional";
   }
   return "?";
 }

@@ -11,7 +11,7 @@
 //
 // Duas decisoes que saem do escopo deliberado do Wolfram:
 //   * nao ha fallback numerico silencioso (NIntegrate): quando o simbolico falha o status e
-//     Unevaluated e a avaliacao numerica vive em nintegrate(), separada;
+//     Unevaluated e a avaliacao numerica vive em solver/numeric.hpp, separada;
 //   * integrais sobre regioes, de linha/superficie e funcoes generalizadas (DiracDelta)
 //     ficam FORA deste estagio.
 #pragma once
@@ -22,6 +22,7 @@
 #include "symmath/core/assumptions.hpp"          // ConditionPolicy, Assumptions
 #include "symmath/core/expression.hpp"
 #include "symmath/core/identifier.hpp"
+#include "symmath/core/failure.hpp"               // FailureKind em todo resultado estruturado
 #include "symmath/core/identifier_generator.hpp" // constante deterministica, sem estado global
 #include "symmath/engine/limits.hpp"
 
@@ -44,7 +45,7 @@ enum class IntegrationStatus {
   PrincipalValueOnly,     // vale apenas como valor principal de Cauchy
   Divergent,              // divergencia declarada explicitamente
   ProvenNonElementary,    // sem primitiva elementar demonstrada
-  Unevaluated             // motor nao resolveu; nintegrate() existe para o caminho numerico
+  Unevaluated             // motor não resolveu; o caminho numérico vive em solver/numeric.hpp
 };
 
 const char* integration_status_name(IntegrationStatus status);   // diagnostico
@@ -61,7 +62,8 @@ struct IntegrateOptions {
 // Um intervalo iterado. Ordem em listas: a PRIMEIRA entrada eh a mais externa, feita por
 // ultimo (documentado aqui porque e facil inverter).
 struct IteratedRange {
-  Identifier variable;
+  Expression variable;             // variavel como Expressao: comparacao estrutural, coerente
+                                   // com series/solve e com D[f, f[x]] das paginas
   Expression lower;
   Expression upper;
 };
@@ -72,13 +74,14 @@ struct IntegrationResult {
   Assumptions conditions;                 // condicoes de validade
   bool has_free_constant = false;         // +C conforme ConstantPolicy
   IdentifierGenerator next_generator;     // gerador avancado: pureza preservada
+  FailureKind failure = FailureKind::None;   // limite/nao-suportado reportado explicitamente
 
   bool resolved() const { return !value.is_null(); }
   bool needs_conditions() const { return !conditions.empty(); }
   bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
 };
 
-IntegrationResult integrate(const Expression& expression, const Identifier& variable,
+IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const IntegrateOptions& options = {});
 
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
@@ -88,7 +91,5 @@ IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const IntegrateOptions& options = {});
 
-// Caminho numerico deliberadamente separado do simbolico.
-Expression nintegrate(const Expression& expression, const IteratedRange& range);
 
 }  // namespace symmath
