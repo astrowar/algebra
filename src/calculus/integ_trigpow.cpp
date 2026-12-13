@@ -23,6 +23,23 @@ constexpr long long kTwo = 2;
 // mas LÁ sinh/cosh são reescritos via exp ANTES de qualquer piragráfica — nesta camada de prova
 // de integração as quatro bases precisam coexistir simultâneas, por isso a regra reexiste (decisão
 // registrada na revisão da Unidade 5; fundir exigiria unificar os dois pipelines de rewrite).
+// Reescritas de QUADRADO-RECÍPROCO das duas famílias trig/hiperbólica (mantêm
+// pythagorean_node sob o teto de linhas): as regras são derivadas da piragórica já
+// presente ÷ quadrado da base — nada de lookup.
+//   tanh²t = sinh²/cosh² = (cosh²−1)/cosh² = 1 − cosh(t)^{−2}      [DEC-06=B]
+//   tan²t  = sen²/cos²  = (1−cos²)/cos²  = cos(t)^{−2} − 1          [INT-01/SR-61 · G&R 2.527-3]
+// Só expoente LITERAL 2 sobre Fn(Tanh|Tan): as recorrências U5 (Sin/Cos/Sinh/Cosh) não são
+// tocadas — rama aditiva sem interferência nas provas existentes (ctest integral do lote).
+std::optional<Expression> squared_reciprocal_of(FnKind kind, const Expression& angle) {
+  if (kind == FnKind::Tanh)
+    return make_add({number(1),
+                     make_mul({number(-1),
+                              make_pow(make_fn(FnKind::Cosh, {angle}), number(-kTwo))})});
+  if (kind == FnKind::Tan)
+    return make_add({make_pow(make_fn(FnKind::Cos, {angle}), number(-kTwo)), number(-1)});
+  return std::nullopt;
+}
+
 std::optional<Expression> pythagorean_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   const auto args = node.args();
@@ -42,14 +59,10 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
         make_pow(make_fn(FnKind::Sinh, {angle}), number(kTwo));
     return make_add({number(1), partner});
   }
-  // [DEC-06=B] Gemela do motor geral (trig_identities): tanh² = 1 − cosh^{−2} (piragórica
-  // hiperbólica ÷ cosh²; recíproco como açúcar Pow — sem enum novo).
-  if (kind == FnKind::Tanh) {
-    const Expression reciprocal =
-        make_pow(make_fn(FnKind::Cosh, {angle}), number(-kTwo));
-    return make_add({number(1), make_mul({number(-1), reciprocal})});
-  }
-  return std::nullopt;   // sin²/sinh² já estão na base-alvo: sem reescrita
+  // [DEC-06=B + INT-01/SR-61] quadrados-recíprocos tanh²/tan²: ver squared_reciprocal_of acima
+  // (gemelas da piragórica Cos/Cosh ÷ quadrado da base; recíproco como açúcar Pow).
+  if (const auto hit = squared_reciprocal_of(kind, angle)) return hit;
+  return std::nullopt;   // sin²/sen² já estão na base-alvo: sem reescrita
 }
 
 // Peel de expoente ÍMPAR k ≥ 3 nas quatro bases cobertas: f^k → f·f^{k−1} (lei de expoentes;

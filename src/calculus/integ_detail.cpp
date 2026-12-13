@@ -924,11 +924,22 @@ std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, cons
                 scale_by(canon_rat_expr(piece.n_coeff), *chain)}));
 }
 
+// [INT-01/SR-86 · G&R 2.837-1] Potência RACIONAL não-inteira (√(1−x²), (1+x)^{3/2}…):
+// POTÊNCIA ALGÉBRICA para fins de LIATE — o posto só ORDENA fatores para a escolha de u;
+// a existência da primitiva de v continua sendo papel das linhas existentes (potência/
+// log-ratio/sqrt-quadrática), que mantêm a ausência honesta quando não fecham. Expoente
+// inteiro já caiu acima (canon_polynomial): aqui só entra o fracionário.
+std::optional<int> radicate_rank(const Expression& factor, const Expression& /*var*/) {
+  const auto power = calc_detail::rational_exponent_of(factor);
+  if (!power || power->is_integer()) return std::nullopt;
+  return Radicate;
+}
+
 std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
   if (factor.type() != NodeType::Fn) {
     CanonBudget budget{256};
-    if (!canon_polynomial(factor, Assumptions{}, budget)) return std::nullopt;
-    return Algebraic;
+    if (canon_polynomial(factor, Assumptions{}, budget)) return Algebraic;
+    return radicate_rank(factor, var);
   }
   const auto args = factor.args();
   if (args.size() != 1) return std::nullopt;

@@ -79,9 +79,12 @@ std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const
 
 // --- L7: classificação LIATE ---------------------------------------------------------------
 // Posto determinístico da categoria do fator (menor = escolhido como u):
-// 0 Log, 1 InvoTrig, 2 Algebraic, 3 Trig, 4 Exponential. Args devem ser afins em `var`.
-// nullopt quando o fator não é classificável (mantém a ausência honesta das linhas atuais).
-enum PartsRank { Log = 0, InverseTrig = 1, Algebraic = 2, Trig = 3, Exponential = 4 };
+// 0 Log, 1 InvoTrig, 2 Algebraic, 3 Radicate, 4 Trig, 5 Exponential.
+// Args dos Fn devem ser afins em `var`; o posto Radicate cobre potências racionais NÃO-inteiras
+// de qualquer base ([INT-01/SR-86]: antes √(base) caía em nullopt e abortava a seleção).
+// O posto só ORDENA fatores para a escolha de u; a primitiva de v sai pelas linhas existentes.
+// nullopt apenas quando o fator não é classificável (ausência honesta preservada).
+enum PartsRank { Log = 0, InverseTrig = 1, Algebraic = 2, Radicate = 3, Trig = 4, Exponential = 5 };
 std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 
 // --- F4: condições de polo -------------------------------------------------------------------

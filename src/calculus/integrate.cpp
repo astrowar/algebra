@@ -191,15 +191,20 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
 // tanh² = 1 − cosh^{−2}. A tabela PROPÕE; o ORÁCULO confirma (diff_detail já produz
 // d/dx tanh(u) = cosh(u)^{−2}·u′). Argumento arbitrario t; argumento afim ax+b permanece
 // ausência honesta (sem fator de cadeia nesta fila).
+// [INT-01/SR-61 · G&R 2.527-3] Generalizada à base CIRCULAR Cos: ∫cos(t)^{−2} dt = tan(t)
+// (d/dx tan(u) = cos(u)^{−2}·u′, mesma garantia do oráculo). Aditiva: nenhuma outra base casou
+// antes desta linha (ausência pinada desde DEC-06).
 std::optional<Expression> row_sech_squared(const Expression& e) {
   if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
   const auto args = e.args();
-  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Cosh ||
-      args[0].args().size() != 1)
-    return std::nullopt;
+  if (args[0].type() != NodeType::Fn) return std::nullopt;
+  const auto kind = args[0].fn_kind();
+  const bool circular = kind == FnKind::Cos;
+  const bool hyperbolic = kind == FnKind::Cosh;
+  if ((!circular && !hyperbolic) || args[0].args().size() != 1) return std::nullopt;
   const auto power = args[1].try_rational();
   if (!power || *power != Rational{-2}) return std::nullopt;
-  return make_fn(FnKind::Tanh, {args[0].args()[0]});
+  return make_fn(circular ? FnKind::Tan : FnKind::Tanh, {args[0].args()[0]});
 }
 
 // Decomposição de um produto em numeradores + UM denominador reciprocado (Pow(q,-1)).

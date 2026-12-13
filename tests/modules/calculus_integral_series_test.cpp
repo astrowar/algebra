@@ -70,6 +70,61 @@ void golden_absence(const char* gr_id, const Expression& integrand, const char* 
         std::string("G&R ") + gr_id + ": ausência honesta — " + motivo);
 }
 
+// --- INT-03: PARCIAIS COM MULTIPLICIDADE p≥2 EM FATOR QUADRÁTICO IRREDUTÍVEL (G&R 2.173) ------
+// Detecção por reconstrução dense_mul(q,q) + decomposição triangular provada coefficiente-
+// a-coefficiente + recorrência U_k/V_p derivada da cadeia (motore do lote; ver integ_detail).
+// Verificação INDEPENDENTE numérica (missão §7: integrais numéricas 1e-7): derivada central
+// em double da primitiva FECHADA contra o integrando — caminho independente do oráculo.
+namespace {
+
+double fn_double_of(FnKind kind, double v) {
+  switch (kind) {
+    case FnKind::ArcTan: return std::atan(v);
+    case FnKind::ArcSin: return std::asin(v);
+    case FnKind::Sin: return std::sin(v);
+    case FnKind::Cos: return std::cos(v);
+    case FnKind::Tan: return std::tan(v);
+    case FnKind::Exp: return std::exp(v);
+    case FnKind::Log: return std::log(v);
+    default: return std::nan("");
+  }
+}
+
+// Avaliação dupla de ASTs simples (Rational/Symbol/Add/Mul/Pow/Fn) — ilha independente do núcleo.
+double eval_double(const Expression& e, double xv) {
+  const auto args = e.args();
+  switch (e.type()) {
+    case NodeType::Rational:
+      return static_cast<double>(e.rational_value().numerator().to_long_long()) /
+             static_cast<double>(e.rational_value().denominator().to_long_long());
+    case NodeType::Symbol: return xv;
+    case NodeType::Add: { double total = 0.0; for (const auto& t : args) total += eval_double(t, xv); return total; }
+    case NodeType::Mul: { double prod = 1.0; for (const auto& f : args) prod *= eval_double(f, xv); return prod; }
+    case NodeType::Pow: return args.size() == 2 ? std::pow(eval_double(args[0], xv), eval_double(args[1], xv)) : std::nan("");
+    case NodeType::Fn: return args.size() == 1 ? fn_double_of(e.fn_kind(), eval_double(args[0], xv)) : std::nan("");
+    default: return std::nan("");
+  }
+}
+
+constexpr double kIntegralNumericTol = 1e-7;   // mission_rules §7: integrais numéricas
+constexpr double kTrigHostTol = 1e-10;         // mission_rules §7: decimal/trig
+
+// Pilar independente SEM diferenças finitas: deriva SIMBOLICAMENTE pela biblioteca e compara
+// os DOIS lados avaliados em double contra as funções do host (tol explícita).
+bool derived_matches_host(const Expression& primitive, double at, double expected) {
+  const Expression derived = differentiate(primitive, X());
+  return std::fabs(eval_double(derived, at) - expected) <= kTrigHostTol;
+}
+
+// Derivada central em double de `f` em `at` vs valor esperado do integrando (independente).
+bool deriv_close(const Expression& f, double at, double expected) {
+  const double h = 1e-6;
+  const double numeric = (eval_double(f, at + h) - eval_double(f, at - h)) / (2.0 * h);
+  return std::fabs(numeric - expected) <= kIntegralNumericTol;
+}
+
+}  // namespace
+
 // Coeficiente racional de x^exponent numa expressão polinomial, lido pela camada canônica
 // compartilhada (mesma verdade de integrate/series; nada de segundo parser aqui).
 std::optional<Rational> coeff_of(const Expression& poly, long long exponent) {
@@ -1448,11 +1503,49 @@ void dec11_neighbour_channel_pins() {
   }
 }
 
+// GUARD DE FABRICAÇÃO VIVO na direção correta: primitivas ERRADAS são recusadas tanto pelo
+// oráculo quanto pela perna equivalent. Observação registrada para o revisor: um shift
+// "+C" LEGITIMAMENTE passa (primitivas são únicas a menos de constante) — isso não é
+// fabricação, é a política de constantes do módulo; os casos abaixo são erros reais.
+void dec11_fabricacao_guard_pins(const Expression& sr61) {
+  check(!derivation_oracle(sr61, tan(X())),
+        "guard vivo: tan(x) NÃO passa o oráculo como primitiva de tan²");
+  check(!derivation_oracle(sr61, make_add({X(), mul({number(-1), tan(X())})})),
+        "guard vivo: x−tan(x) NÃO passa o oráculo como primitiva de tan²");
+  check(!equivalent(differentiate(tan(X()), X()), sr61),
+        "guard vivo: equivalent() também recusa d/dx tan vs tan²");
+}
+
+void dec11_sr61_flip_pins() {
+  // [INT-01/SR-61 FLIP · origem do pin: c9c48e7 / DEC-11A guard] O pin antigo fixava a
+  // AUSÊNCIA honesta de ∫tan² sob a fronteira DEC-11A (collect_poles publicava condição mas
+  // não primitiva ⇒ Unevaluated). Causa do flip: regra PIRAGÓRICA genérica tan² = cos^{−2} − 1
+  // (squared_reciprocal_of, derivada de sen²+cos² ÷ cos²) + fila ∫cos^{−2} = tan — tabela
+  // PROPÕE, ORÁCULO confirma; nada de fórmula lookupada. O canal DEC-11A permanece INTACTO e
+  // TRABALHA: a MESMA chamada publica agora nonzero(cos(x)) — o polo genuíno do tan.
+  const Expression sr61 = pow(tan(X()), number(2));
+  const IntegrationResult r = integrate(sr61, X());
+  check(r.resolved(), "SR-61/DEC-11A flip: ∫tan² fecha por regra piragórica genérica provada");
+  check(derivation_oracle(sr61, r.value),
+        "SR-61 flip: PROVADO derivando (d/dx[tan x − x] ≡ tan²x)");
+  bool cos_pole_published = false;
+  for (const Assumption& item : r.conditions.items())
+    if (item.kind == PredicateKind::Nonzero && expr_equal(item.subject, cos(X())))
+      cos_pole_published = true;
+  check(r.needs_conditions() && cos_pole_published,
+        "DEC-11A intacto: a MESMA chamada publica nonzero(cos(x)) — polo genuíno do tan");
+  // Pilar independente numérico (tol 1e-10 §7): D da primitiva fechada confere com tan² no host.
+  for (const double point : {0.3, -0.7}) {
+    check(derived_matches_host(r.value, point, std::pow(std::tan(point), 2)),
+          "SR-61 flip: d/dx da primitiva ≡ tan²x no host em x=" + std::to_string(point));
+  }
+  // Adversariais de fabricação (guard antigo vivo na direção correta): ver helper acima.
+  dec11_fabricacao_guard_pins(sr61);
+}
+
 void dec11_guard_pins() {
-  // Ausência honesta preservada: integração que não dobra segue Unevaluated — a condição
-  // existe no canal mas NÃO transforma ausência de primitiva em resultado fabricado.
-  check(!integrate(pow(tan(X()), number(2)), X(), antiderivative_only()).resolved(),
-        "DEC-11A guard: ∫tan² permanece Unevaluated (condição ≠ fabricação de resultado)");
+  dec11_sr61_flip_pins();   // flip documentado acima (ausência→provado por regra+oráculo)
+  // Vizinhos DEC-11A INTACTOS na MESMA função (canal de polos sem tocar lógica):
   const Expression sqrt_recip = number(1) / sqrt(X());
   const auto conds = calc_integ::pole_conditions(sqrt_recip, X());
   check(conds && conds->has_nonzero(addv({X(), number(0)})),
@@ -1806,51 +1899,6 @@ void test_dec06_int06_reciprocos() {
                  "fila sech² sem fator de cadeia afim — ausência honesta");
 }
 
-// --- INT-03: PARCIAIS COM MULTIPLICIDADE p≥2 EM FATOR QUADRÁTICO IRREDUTÍVEL (G&R 2.173) ------
-// Detecção por reconstrução dense_mul(q,q) + decomposição triangular provada coefficiente-
-// a-coefficiente + recorrência U_k/V_p derivada da cadeia (motore do lote; ver integ_detail).
-// Verificação INDEPENDENTE numérica (missão §7: integrais numéricas 1e-7): derivada central
-// em double da primitiva FECHADA contra o integrando — caminho independente do oráculo.
-namespace {
-
-double fn_double_of(FnKind kind, double v) {
-  switch (kind) {
-    case FnKind::ArcTan: return std::atan(v);
-    case FnKind::Sin: return std::sin(v);
-    case FnKind::Cos: return std::cos(v);
-    case FnKind::Tan: return std::tan(v);
-    case FnKind::Exp: return std::exp(v);
-    case FnKind::Log: return std::log(v);
-    default: return std::nan("");
-  }
-}
-
-// Avaliação dupla de ASTs simples (Rational/Symbol/Add/Mul/Pow/Fn) — ilha independente do núcleo.
-double eval_double(const Expression& e, double xv) {
-  const auto args = e.args();
-  switch (e.type()) {
-    case NodeType::Rational:
-      return static_cast<double>(e.rational_value().numerator().to_long_long()) /
-             static_cast<double>(e.rational_value().denominator().to_long_long());
-    case NodeType::Symbol: return xv;
-    case NodeType::Add: { double total = 0.0; for (const auto& t : args) total += eval_double(t, xv); return total; }
-    case NodeType::Mul: { double prod = 1.0; for (const auto& f : args) prod *= eval_double(f, xv); return prod; }
-    case NodeType::Pow: return args.size() == 2 ? std::pow(eval_double(args[0], xv), eval_double(args[1], xv)) : std::nan("");
-    case NodeType::Fn: return args.size() == 1 ? fn_double_of(e.fn_kind(), eval_double(args[0], xv)) : std::nan("");
-    default: return std::nan("");
-  }
-}
-
-constexpr double kIntegralNumericTol = 1e-7;   // mission_rules §7: integrais numéricas
-
-// Derivada central em double de `f` em `at` vs valor esperado do integrando (independente).
-bool deriv_close(const Expression& f, double at, double expected) {
-  const double h = 1e-6;
-  const double numeric = (eval_double(f, at + h) - eval_double(f, at - h)) / (2.0 * h);
-  return std::fabs(numeric - expected) <= kIntegralNumericTol;
-}
-
-}  // namespace
 
 void int03_case_sr14() {
   const Expression x = X();
@@ -1905,6 +1953,67 @@ void test_int03_multiplicidad_cuadratica() {
   int03_case_classico_e_ausencias();
 }
 
+// --- INT-01 retails U7: SR-86 (LIATE/Radicate) e SR-61 (piragórica circular com recíproco) ----
+void int01_case_sr86() {
+  const Expression x = X();
+  const Expression om = add({number(1), mul({number(-1), pow(x, number(2))})});
+  // SR-86 / G&R 2.837-1: ∫x·arcsin(x)/√(1−x²) dx = x − √(1−x²)·arcsin(x).
+  // Técnica GENÉRICA: posto LIATE 'Radicate' (potência racional não-inteira de qualquer base)
+  // destravou pick_liate; u=arcsin vence por posto, v sai pela linha de potência afim e o
+  // resto ∫(1−x²) fecha como polinômio após fusão de potências da MESMA base.
+  const IntegrationResult r =
+      integrate(make_mul({x, make_fn(FnKind::ArcSin, {x}), pow(om, rational(-1, 2))}),
+                x, antiderivative_only());
+  check(r.resolved(), "INT-01/SR-86 (G&R 2.837-1): ∫x·asin(x)/(1−x²)^{1/2} fecha via LIATE+Radicate");
+  check(derivation_oracle(make_mul({x, make_fn(FnKind::ArcSin, {x}), pow(om, rational(-1, 2))}),
+                          r.value),
+        "INT-01/SR-86: PROVADO derivando (oráculo oficial)");
+  const Expression canon = calc_detail::fold_exact(expand(r.value));
+  const Expression gr_form = calc_detail::fold_exact(expand(
+      make_add({make_mul({number(-1), make_fn(FnKind::ArcSin, {x}), pow(om, rational(1, 2))}), x})));
+  check(expr_equal(canon, gr_form),
+        "INT-01/SR-86: forma canônica ≡ G&R x − √(1−x²)·arcsin(x)");
+  for (const double point : {0.5, -0.7}) {
+    const double root = std::sqrt(1.0 - point * point);
+    check(derived_matches_host(r.value, point, point * std::asin(point) / root),
+          "INT-01/SR-86: d/dx da primitiva ≡ integrando no host em x=" + std::to_string(point));
+  }
+}
+
+void int01_case_sr61_e_ausencias() {
+  const Expression x = X();
+  // Forma estrutural que o parser do harness produz para "tan(x)^2": pow(Fn(Tan,x), 2) —
+  // é a ÚNICA forma do parser para esta entrada (sem divisão/torre); testada direta.
+  const IntegrationResult r = integrate(pow(tan(x), number(2)), x, antiderivative_only());
+  check(r.resolved() && derivation_oracle(pow(tan(x), number(2)), r.value),
+        "INT-01/SR-61 (G&R 2.527-3): ∫tan²x fecha na forma estrutural do parser + oráculo");
+  const Expression canon = calc_detail::fold_exact(expand(r.value));
+  const Expression expected = calc_detail::fold_exact(expand(make_add({tan(x), mul({number(-1), x})})));
+  check(expr_equal(canon, expected), "INT-01/SR-61: forma canônica pinada tan(x) − x");
+  // Ângulo composto: a regra piragórica é universal em t e a fila devolve tan(t) pontual.
+  const IntegrationResult ra =
+      integrate(pow(tan(add({number(2), x})), number(2)), x, antiderivative_only());
+  check(ra.resolved() && derivation_oracle(pow(tan(add({number(2), x})), number(2)), ra.value),
+        "INT-01/SR-61: argumento composto tan(2x)² também fecha e prova (regra universal em t)");
+  // A fila ∫cos^{−2} = tan diretamente (mesma garantia de oráculo que a família sech²).
+  check(integrate(pow(cos(x), number(-2)), x, antiderivative_only()).resolved(),
+        "INT-01/fila: ∫cos(x)^{−2} = tan(x) fecha (extensão aditiva da fila DEC-06)");
+  // AUSÊNCIAS honestas onde a regra legítimamente NÃO cobre:
+  // (1) potências ÍMPARES ≥3 de tan: odd_peel_node só cobre Sin/Cos/Sinh/Cosh — fronteira
+  //     pré-existente documentada, mantida por decisão deste lote;
+  golden_absence("SR-61 ímpar (tan³)", pow(tan(x), number(3)),
+                 "peel ímpar não cobre Tan (fronteira U5/documentada)");
+  // (2) o contrato da CAMADA DE IDENTIDADES permanece intacto (decisões DEC-06): equivalent()
+  //     público NÃO prova tan² ≡ sec²−1 — a regra vive isolada na camada de integração.
+  check(!equivalent(pow(tan(x), number(2)), add({pow(sec(x), number(2)), number(-1)})),
+        "INT-01/contrato DEC-06: camada de identidades NÃO mudou (tan²≢sec²−1 em equivalent())");
+}
+
+void test_int01_retail_u7() {
+  int01_case_sr86();
+  int01_case_sr61_e_ausencias();
+}
+
 void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
@@ -1915,4 +2024,5 @@ void register_gr_and_series_scenarios() {
   scenario("int04-fusao-termos-semelhantes", test_int04_fusao_termos_semelhantes);
   scenario("dec06-int06-reciprocos", test_dec06_int06_reciprocos);
   scenario("int03-multiplicidad-cuadratica", test_int03_multiplicidad_cuadratica);
+  scenario("int01-retail-u7", test_int01_retail_u7);
 }
