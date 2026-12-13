@@ -1,18 +1,25 @@
-// CONV-100a — suite de conformidade derivada de docs/reference/provas_100_expressoes.md.
+// CONV-100a/100b — suite de conformidade derivada de docs/reference/provas_100_expressoes.md.
 //
-// Escopo desta fase: os casos [P] polinomiais puros e [Q] aritmetica racional literal, que o
+// Escopo: os casos [P] polinomiais puros e [Q] aritmetica racional literal, que o
 // nucleo prova HOJE pelo equivalent() booleano publico, mais os 6 CONTROLES NEGATIVOS da spec
 // (que DEVEM continuar false — contrato da casa D3/D01/D04: ausencia de prova != palpite).
-// Os capitulos [R] (83-92, exige dominio DEC-01=B) e [sqrt] (93-100, exige regras de radicais
-// DEC-05) NAO sao implementados aqui: ficam como ausencias honestas documentadas no fim do
-// arquivo, nunca como assert TRUE aspiracional.
+// Os capitulos [R] (83-92, funcoes racionais) sao cobertos pela fase CONV-100b via canal
+// DEC-01=B rational_equivalent (GuardedExpression + Assumptions Nonzero): cada item tem dupla
+// verificacao — (i) prova guardada com as condicoes do polo conferidas explicitamente e
+// (ii) avaliacao exata em pontos racionais definidos (tolerancia zero). O equivalent() BOOL
+// segue false para esses itens por contrato D01/D04 e isso fica pinado como contraste no
+// proprio cenario. Os capitulo [sqrt] (93-100, exige regras de radicais DEC-05) continuam
+// ausencias honestas documentadas no fim do arquivo, nunca assert TRUE aspiracional.
 //
 // Tolerancia: ZERO em todo o modulo. O nucleo e EXATO ate a fronteira opt-in de double (D7),
 // entao racionais sao comparados por canonicalizacao exata e os decimais da spec entram como
 // fracao literal (item 25 e teste de honestidade numerica — ver comentario no proprio caso).
 #include "../harness.hpp"
 
+#include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -230,19 +237,239 @@ void negative_controls_without_hypotheses() {
   refuses("-", power(x, 2), x);                         // identidade falsa (so vale em {0,1})
 }
 
-// AUSÊNCIAS HONESTAS (nao assertivas): capitulos [R] e [sqrt] dependem de decisoes pendentes.
-// [R] 83-92 (funcoes racionais) exigem dominio/explicitacao de nonzero (DEC-01 opcao B); hoje o
-// equivalent() booleano devolve false por contrato — ver controles D01/D04 acima, que sao exatamente
-// os itens 83-86 da spec SEM a condicao. Cobertura proper: agenda CONV-100b.
+// ============================================================================
+// CONV-100b — Cap. 8 itens 83-92 [R]: funcoes racionais via canal DEC-01=B
+// rational_equivalent (include/symmath/algebra/rational.hpp). Dupla verificacao
+// obrigatoria por item: (i) prova guardada TRUE com as condicoes Nonzero do polo
+// conferidas EXPLICITAMENTE no conteudo de GuardedExpression.conditions; (ii)
+// avaliacao exata em pontos racionais onde ambos os lados sao definidos
+// (tolerancia zero, mission §7 — aritmetica de Integer arbitrario).
+// O equivalent() BOOL segue false para todos estes itens (contrato D01/D04,
+// pinado em core_integrity_test); o contraste e fixado no proprio helper.
+// ============================================================================
+
+using Pt = std::map<std::string, Rational>;
+
+Rational badd(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
+                  a.denominator() * b.denominator());
+}
+
+Rational bmul(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
+}
+
+Rational bdiv(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
+}
+
+std::optional<Rational> evaluate_exact(const Expression& expr,
+                                       const std::map<std::string, Rational>& env);
+
+std::optional<Rational> pow_at(const Expression& base, long long exponent,
+                               const std::map<std::string, Rational>& env) {
+  const auto value = evaluate_exact(base, env);
+  if (!value || value->is_zero()) return value;
+  Rational acc(1);
+  const long long count = exponent < 0 ? -exponent : exponent;
+  for (long long i = 0; i < count; ++i) acc = bmul(acc, *value);
+  if (exponent < 0) return bdiv(Rational(1), acc);
+  return acc;
+}
+
+std::optional<Rational> evaluate_exact(const Expression& expr,
+                                       const std::map<std::string, Rational>& env) {
+  if (expr.is_null()) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Rational:
+      return expr.rational_value();
+    case NodeType::Symbol: {
+      const auto found = env.find(std::string(expr.symbol_identity().text()));
+      return found == env.end() ? std::nullopt : std::optional<Rational>(found->second);
+    }
+    case NodeType::Add: {
+      std::optional<Rational> acc;
+      for (const Expression& term : expr.args()) {
+        const auto part = evaluate_exact(term, env);
+        if (!part) return std::nullopt;
+        acc = acc ? std::optional<Rational>(badd(*acc, *part)) : part;
+      }
+      return acc;
+    }
+    case NodeType::Mul: {
+      std::optional<Rational> acc;
+      for (const Expression& factor : expr.args()) {
+        const auto part = evaluate_exact(factor, env);
+        if (!part) return std::nullopt;
+        acc = acc ? std::optional<Rational>(bmul(*acc, *part)) : part;
+      }
+      return acc;
+    }
+    case NodeType::Pow: {
+      const auto args = expr.args();
+      if (args.size() != 2 || args[1].type() != NodeType::Rational ||
+          !args[1].rational_value().is_integer() ||
+          !args[1].rational_value().numerator().fits_long_long())
+        return std::nullopt;
+      return pow_at(args[0], args[1].rational_value().numerator().to_long_long(), env);
+    }
+    default:
+      return std::nullopt;
+  }
+}
+
+// Igualdade NUMERICA exata em cada ponto: qualquer lado nao avaliável reprova
+// (tolerância zero — mission §7, racional exato).
+void check_pointwise(const Expression& left, const Expression& right,
+                     const std::vector<Pt>& points, const std::string& description) {
+  bool ok = true;
+  for (const auto& point : points) {
+    const auto lv = evaluate_exact(left, point);
+    const auto rv = evaluate_exact(right, point);
+    ok = ok && lv && rv && *lv == *rv;
+  }
+  check(ok, description);
+}
+
+Pt pt_x(long long v) { return {{"x", Rational(v)}}; }
+Pt pt_xy(long long xv, long long yv) {
+  return {{"x", Rational(xv)}, {"y", Rational(yv)}};
+}
+std::vector<Pt> points_x(std::initializer_list<long long> values) {
+  std::vector<Pt> result;
+  for (long long value : values) result.push_back(pt_x(value));
+  return result;
+}
+
+// Prova um item [R] da spec: canal guardado + condicoes do polo conferidas uma a uma +
+// contraste BOOL D01/D04 + segunda verificacao por avaliacao exata nos pontos definidos.
+void proves_R(int id, const char* spec_condition, const Expression& lhs, const Expression& rhs,
+              const std::vector<Expression>& required_nonzero, const std::vector<Pt>& points) {
+  const auto guarded = rational_equivalent(lhs, rhs);
+  const std::string base = "prova #" + std::to_string(id) + " [R] " + format(lhs) +
+                           " == " + format(rhs) + ": ";
+  check(guarded.has_value(), base + "TRUE pelo canal racional-guardado (DEC-01=B)");
+  for (const Expression& pole : required_nonzero)
+    check(guarded && guarded->conditions.has_nonzero(pole),
+          base + "condicao publicada explicitamente: Nonzero(" + format(pole) + ") " +
+              spec_condition);
+  check(!equivalent(lhs, rhs),
+        base + "contraste fixado: equivalent() BOOL permanece false por contrato D01/D04");
+  check_pointwise(lhs, rhs, points,
+                  base + "verificacao independente: avaliacao exata em pontos racionais "
+                         "definidos (tolerancia zero)");
+}
+
+// Cap. 8 itens 83-84: cancelamento direto e diferenca de quadrados com polo publicado.
+void rational_cancellation_83_84() {
+  const Expression x = X();
+  // #83 [x≠0]: x/x ≡ 1 sob Nonzero(x) — mesma fronteira que o controle negativo D01 sem condicao.
+  proves_R(83, "[x≠0]", x / x, N(1), {X()}, points_x({2, -3, 7}));
+  // #84 [x≠1]: (x^2-1)/(x-1) ≡ x+1 — o polo SIMBOLICO x-1 (nao x) e a condicao publicada.
+  proves_R(84, "[x≠1]", (power(x, 2) - N(1)) / (x - N(1)), x + N(1),
+           {X() - N(1)}, points_x({5, -4, 2, 3}));
+}
+
+// Cap. 8 itens 86-87: expoentes com cancelar de grau e trinomio fatoravel.
+void rational_exponent_and_factor_86_87() {
+  const Expression x = X();
+  // #86 [x≠0]: o motor publica Nonzero(x^2) — restricao literal do denominador,
+  // equivalente a x≠0 em R mas SEM inferencia (assumptions sao declaracao direta, sem motor).
+  proves_R(86, "[x≠0] (publicada como Nonzero(x^2), forma literal do denominador)",
+           power(x, 5) / power(x, 2), power(x, 3), {power(X(), 2)}, points_x({2, -3, 4, 1}));
+  // #87 [x≠-2]: x^2+5x+6 = (x+2)(x+3); o polo e exatamente o denominador simbolico x+2.
+  proves_R(87, "[x≠-2]", (power(x, 2) + N(5) * x + N(6)) / (x + N(2)), x + N(3),
+           {X() + N(2)}, points_x({1, -1, 0, 5}));
+}
+
+// Cap. 8 itens 85 e 88: combinacao de recíprocos (soma e diferenca) sobre xy.
+void rational_reciprocal_sums_85_88() {
+  const Expression x = X(), y = Y();
+  // #85 [x≠0,y≠0]: além das duas premissas o canal publica Nonzero(x*y) — sombreada pelas
+  // duas (xy≠0 segue de x≠0 ∧ y≠0, mas sem inferencia o motor publica a restricao literal).
+  const std::vector<Pt> xy_points = {pt_xy(2, 3), pt_xy(-5, 2), pt_xy(1, 7), pt_xy(3, -4)};
+  proves_R(85, "[x≠0,y≠0]", number(1) / x + number(1) / y, (x + y) / (x * y),
+           {X(), Y(), X() * Y()}, xy_points);
+  // #88 [x≠0,y≠0]: mesma familia, lado direito (y-x)/(xy) — diferenca dos recíprocos.
+  proves_R(88, "[x≠0,y≠0]", number(1) / x - number(1) / y, (y - x) / (x * y),
+           {X(), Y(), X() * Y()}, xy_points);
+}
+
+// Cap. 8 item 89: divisao de fracoes simbolicas — o canal publica a restricao literal de
+// CADA denominador sintatico: Nonzero(b), Nonzero(c/d), Nonzero(d) e Nonzero(b*c).
+// A spec pede [b,c,d≠0]: c entra via Nonzero(c/d) ∧ Nonzero(d) (nao ha inferencia c≠0),
+// o que basta para soundness no dominio comum — documentado, nao e gap.
+void rational_fraction_division_89() {
+  const Expression a = AA, b = BB, c = symbol("c"), d = symbol("d");
+  const auto q = [](long long av, long long bv, long long cv, long long dv) {
+    return Pt{{"a", Rational(av)}, {"b", Rational(bv)}, {"c", Rational(cv)}, {"d", Rational(dv)}};
+  };
+  proves_R(89, "[b,c,d≠0] (canal publica b, d, c/d e b*c)", (a / b) / (c / d),
+           (a * d) / (b * c), {BB, symbol("d"), symbol("c") / symbol("d"), BB * symbol("c")},
+           {q(1, 2, 3, 4), q(-1, 2, -3, 4), q(5, 1, 2, -2), q(3, -2, 4, 5)});
+}
+
+// Cap. 8 itens 90-91: produto de polos (x²-1=(x-1)(x+1)) e composto 1±1/x — o canal
+// publica cada denominador sintatico de ambos os lados, sem inferência entre eles.
+void rational_pole_products_90_91() {
+  const Expression x = X(), one = N(1);
+  // #90 [x≠±1]: publica Nonzero(x-1), Nonzero(x+1) E Nonzero(x^2-1) (denominador literal do
+  // lado direito) — cobertura completa do par de polos exigido pela spec.
+  proves_R(90, "[x≠±1]", one / (x - one) + one / (x + one),
+           N(2) * x / (power(x, 2) - one),
+           {X() - one, X() + one, power(X(), 2) - one}, points_x({2, 5, -3, 4}));
+  // #91 [x≠0,x≠1]: publica Nonzero(x), Nonzero(1-1/x) e Nonzero(x-1) — o denominador
+  // composto 1-1/x≠0 é a fronteira real da divisão externa; a spec pede x≠0 e x≠1 cobertos.
+  proves_R(91, "[x≠0,x≠1]", (one + one / x) / (one - one / x),
+           (x + one) / (x - one),
+           {X(), one - one / X(), X() - one}, points_x({2, -3, 5, 7}));
+}
+
+// Cap. 8 item 92: denominador quadrado perfeito x^2+4x+4=(x+2)^2 — o canal prova sem
+// precisar fatorar: publica Nonzero(x^2+4x+4) E Nonzero(x+2) (restricoes literais dos dois
+// lados), e [x≠-2] esta coberto pela restricao do denominador simples x+2.
+void rational_perfect_square_denominator_92() {
+  const Expression x = X(), two = N(2), four = N(4);
+  proves_R(92, "[x≠-2] (canal publica x^2+4x+4 e x+2)",
+           (power(x, 2) - four) / (power(x, 2) + four * x + four),
+           (x - two) / (x + two),
+           {power(X(), 2) + four * X() + four, X() + two}, points_x({0, 1, 5, -3, 2}));
+}
+
+// CONTROLES NEGATIVOS que DEVEM permanecer apos CONV-100b: a porta BOOL estrita continua
+// intacta (D01/D04), e o comportamento HONESTO do canal guardado SEM premissa publica do
+// chamador e registrado aqui: ele NAO devolve nullopt para x/x — publica Nonzero(x)
+// automaticamente a partir do denominador sintatico (contrato de dominio do header
+// rational.hpp: premissas dadas ∪ restricoes dos denominadores, dedup). Nada foi ajustado
+// para forcar verde: este eh o comportamento observado e pinado.
+void rational_controls_without_premise() {
+  const Expression x = X(), zero = N(0);
+  check(!equivalent(x / x, N(1)),
+        "controle negativo preservado: equivalent(x/x, 1) BOOL = false (D01, contrato estrito)");
+  check(!equivalent(zero * (N(1) / x), zero),
+        "controle negativo preservado: equivalent(0*(1/x), 0) BOOL = false (D04)");
+  const auto auto_cond = rational_equivalent(x / x, N(1));
+  check(auto_cond && auto_cond->conditions.has_nonzero(X()),
+        "sem premissa pública: rational_equivalent(x/x,1) NOT nullopt — publica Nonzero(x) "
+        "automaticamente (comportamento honesto documentado, DEC-01=B)");
+  const auto auto_d04 = rational_equivalent(zero * (N(1) / x), zero);
+  check(auto_d04 && auto_d04->conditions.has_nonzero(X()),
+        "sem premissa pública: rational_equivalent(0*(1/x),0) também expõe Nonzero(x) — "
+        "o domínio nunca some silenciosamente (D04 no canal guardado)");
+}
+
+// AUSÊNCIAS HONESTAS (nao assertivas): o capitulo [sqrt] depende de decisao pendente.
 // [sqrt] 93-100 (radicais) exige regra de radicais + hipoteses (DEC-05): sqrt(n) e construido como
 // pow(n, 1/2) (src/core/expression.cpp:378) e poly_canon recusa expoente nao-inteiro-nao-negativo
 // (src/internal/poly_canon.cpp, pow_normalized/rat_is_nonneg_integer), portanto o atom permanece
 // opaco e equivalent() retorna false para todos. Cobertura proper: agenda CONV-100c.
+// (Os items [R] 83-92 sairam deste bloco na fase CONV-100b: agora sao provados pelo canal
+// guarded rational_equivalent — ver cenarios "Cap.8 racionais ..." acima.)
 //
 // Este bloco NAO emite verificacoes de proposito: um check(true) seria cobertura fingida, e asserir
 // o comportamento atual documentaria ausencia como se fosse contrato matemático. A evidencia de que
-// os capitulos continuam nao provados vive nos controles D01/D04 acima (itens 83-86 sem condicao).
-void documented_absences() { group("Ausencias documentadas [R]/[sqrt] - fora desta fase"); }
+// o capitulo continua nao provado vive nos controles sqrt sem hipotese acima.
+void documented_absences() { group("Ausencias documentadas [sqrt] - fora desta fase"); }
 
 }  // namespace
 
@@ -262,6 +489,13 @@ int main() {
   scenario("Cap.3-5 mistura [P]", mixture_problem);
   scenario("Cap.10 completar quadrado [P]", completing_square);
   scenario("Controles negativos (spec)", negative_controls_without_hypotheses);
+  scenario("Cap.8 racionais 83-84 cancelamento [R]", rational_cancellation_83_84);
+  scenario("Cap.8 racionais 86-87 expoente/fatoracao [R]", rational_exponent_and_factor_86_87);
+  scenario("Cap.8 racionais 85/88 recíprocos [R]", rational_reciprocal_sums_85_88);
+  scenario("Cap.8 racional 89 divisao de fracoes [R]", rational_fraction_division_89);
+  scenario("Cap.8 racionais 90-91 produto de polos [R]", rational_pole_products_90_91);
+  scenario("Cap.8 racional 92 quadrado perfeito [R]", rational_perfect_square_denominator_92);
+  scenario("Controles racionais sem premissa [R]", rational_controls_without_premise);
   documented_absences();
-  return report("OK: 100-expressoes conv100a ([P]+[Q]+negativos) verde");
+  return report("OK: 100-expressoes conv100a ([P]+[Q]+negativos)+conv100b ([R] 83-92) verde");
 }
