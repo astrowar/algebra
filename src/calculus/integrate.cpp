@@ -19,6 +19,7 @@
 
 #include "calc_detail.hpp"
 #include "integ_detail.hpp"
+#include "integ_closure.hpp"
 #include "integ_trigpow.hpp"
 #include "internal/poly_canon.hpp"
 #include "solver/solve_detail.hpp"
@@ -664,6 +665,11 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto parts = row_parts(e, x, depth, trail)) return parts;
       if (const auto scaled = row_scaled(e, x, depth, trail)) return scaled;
+      if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
+        // [7e] órbita fechada sob D + coeficientes indeterminados exatos (G&R 2.66x): o valor
+        // volta ao fluxo geral e continua sendo confirmado pelo oráculo oficial.
+        return closure;
+      }
       if (const auto expanded = row_expand_fallback(e, x, depth, trail)) return expanded;
       return row_identity_candidate(e, x, depth, trail);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)

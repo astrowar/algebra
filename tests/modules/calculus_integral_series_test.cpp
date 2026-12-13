@@ -1046,9 +1046,39 @@ void test_unidade5_recorrencias_impares() {
   // [7c] SR-59 AGORA RESOLVE (candidato produto-soma/piragráfico): asserted abaixo em
   // test_unidade7_definicao_produto_soma com verificação por oráculo (forma da tabela G&R
   // x/8 − sin(4x)/32 é equivalente à nossa forma recursiva a constante — sem shape rígido).
-  golden_absence("SR-68 exp*sen",
-                 exp(x) * make_fn(FnKind::Sin, {x}),
-                 "partes cíclico (I aparece 2× com sinal trocado) — resolução linear pendente");
+  // [7e] SR-68 AGORA RESOLVE por fechamento de órbita sob D + coeficientes indeterminados
+  // exatos (G&R 2.663-1): asserted abaixo em test_unidade7_fechamento_orbite.
+}
+
+// --- UNIDADE 7e: ANTIDERIVAÇÃO POR FECHAMENTO DE ÓRBITA (G&R 2.663/2.666) ----------------------
+// Técnica genérica: a órbita f, Df, D²f... fecha num espaço de dimensão finita; P = Σ p·(órbita)
+// resolve D(P)=f por Gauss EXATO em Racionais — sem tabela de integrais famosas. O oráculo oficial
+// confirma derivando; as formas abaixo são as da tabela G&R via equivalent().
+void test_unidade7_fechamento_orbite() {
+  const Expression x = X();
+  const Expression ex = exp(x);
+  // SR-68 / G&R 2.663-1: ∫e^x·sen x = e^x(sen x − cos x)/2.
+  golden_case("2.663-1 exp*sen", ex * make_fn(FnKind::Sin, {x}),
+              calc_detail::fold_exact(make_mul({ex, rational(1, 2),
+                  make_add({make_fn(FnKind::Sin, {x}),
+                           calc_detail::fold_exact(make_mul({make_fn(FnKind::Cos, {x}), number(-1)}))})})));
+  // SR-69 / G&R 2.663-3: ∫e^x·cos x = e^x(cos x + sen x)/2.
+  golden_case("2.663-3 exp*cos", ex * make_fn(FnKind::Cos, {x}),
+              calc_detail::fold_exact(make_mul({ex, rational(1, 2),
+                  make_add({make_fn(FnKind::Cos, {x}), make_fn(FnKind::Sin, {x})})})));
+  // SR-72 / G&R 2.666-1: ∫x·e^x·sen x = x·e^x(sen−cos)/2 + e^x·cos/2.
+  golden_case("2.666-1 x*exp*sen", x * ex * make_fn(FnKind::Sin, {x}),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({x, ex, rational(1, 2),
+                             make_add({make_fn(FnKind::Sin, {x}),
+                                      calc_detail::fold_exact(make_mul({make_fn(FnKind::Cos, {x}), number(-1)}))})}),
+                   make_mul({rational(1, 2), ex, make_fn(FnKind::Cos, {x})})})));
+  // SR-73 / G&R 2.666-1: ∫x·e^x·cos x = x·e^x(cos+sen)/2 − e^x·sen/2.
+  golden_case("2.666-1 x*exp*cos", x * ex * make_fn(FnKind::Cos, {x}),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({x, ex, rational(1, 2),
+                             make_add({make_fn(FnKind::Cos, {x}), make_fn(FnKind::Sin, {x})})}),
+                   make_mul({number(-1), rational(1, 2), ex, make_fn(FnKind::Sin, {x})})})));
 }
 
 // --- UNIDADE 6: LINHA √-QUADRÁTICA (G&R 2.01-17/18/19, 2.242-1, 2.252-1) --------------------
@@ -1243,6 +1273,7 @@ void register_unit_scenarios() {
   scenario("unidade6-ausencias", test_unidade6_ausencias);
   scenario("unidade7-definicao-produto-soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7-produto-quadrados-resolvido", test_unidade7_produto_quadrados_resolvido);
+  scenario("unidade7-fechamento-orbite", test_unidade7_fechamento_orbite);
   scenario("unidade7-reciproca-e-log-potencias", test_unidade7_reciproca_log_pot);
 }
 

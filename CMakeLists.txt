@@ -84,6 +84,7 @@ add_library(symmath
   src/calculus/integ_detail.cpp
   src/calculus/integ_radical.cpp
   src/calculus/integ_trigpow.cpp
+  src/calculus/integ_closure.cpp
   src/solver/solve.cpp
   src/solver/numeric.cpp
   src/core/failure.cpp

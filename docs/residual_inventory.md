@@ -48,7 +48,9 @@ Mecanismos (todos genéricos, citações mecânicas):
 
 Projeção U7: +11..13 → 75–77/89 (84–86%). **META 80% ALCANÇÁVEL SEM FAMÍLIAS DURAS.**
 
-## Residuais pós-U6+U7 (~9-11 casos) — decisões/classificações
+## Residuais pós-U7e — 13 casos ausentes (medido: 76/89 = 85% ≥ META) 
+Ausentes re-meditados nesta árvore via tools/gr_probe.cpp: SR-14, 29, 33, 47, 61, 66, 67, 70, 85, 86, 87, 88, 89. Candidata futura antes de órbita genérica: SR-70 (meia-ângulo).
+Advisory registrado na revisão da U7e: promover src/linalg/rat_detail → src/internal quando houver janela (agora com 3 módulos consumidores — linalg + solver + calculus).
 | id | G&R | integrando | técnica exigida | classificação |
 |----|-----|-----------|------------------|---------------|
 | SR-47 | 2.424-3 | tanh(x)^2 | identidade tanh²=1−sech² exige kind Sec/Csc na AST (não existe; header público intocável) ou prova via exp-átomos (e^x·e^{−x} não funde) | FORA (kind ausente — decisão de superfície pública) OU ESFORÇO |
@@ -63,10 +65,13 @@ Projeção U7: +11..13 → 75–77/89 (84–86%). **META 80% ALCANÇÁVEL SEM FA
 | SR-88 | 2.291-1 | 1/sqrt(1-x^6) | ELÍPTICA | FORA |
 | SR-89 | 2.583-1 | sqrt(1-(1/4)sin^2) | ELÍPTICA completa | FORA |
 
-(Contagem: 11 tabelados acima + margem para reconciliar com os 31 pendentes.)
+| SR-61 | — | família log/inversas residual (re-medição pós-U7e; ver tabela acima para a lista canônica) | investigação de precedência/colapso | ESFORÇO (investigação) |
+| SR-70 | meia-ângulo | formas de meio-ângulo trig | candidate dedicada antes de órbita genérica | U-extra candidata |
+
+(Contagem: 13 ausentes re-meditados pós-U7e; classificação detalhada dos blocos acima segue valendo.)
 
 ## Curva projetada
-- Atual: 58/89 = 65%.
+- Atual (RE-MEDIDO pós-U7e): **76/89 = 85%** ✔ meta atingida.
 - Pós-U6: ~64/89 = 72%.
 - Pós-U7: ~75–77/89 = **84–86% ≥ META 80%** ✔.
 - Tetos reais: 86/89 (elípticas permanentemente fora) = 96,6%.
