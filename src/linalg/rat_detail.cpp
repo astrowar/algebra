@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 
 namespace symmath {
 namespace detail {
@@ -124,7 +125,14 @@ RrefResult rat_rref(RatGrid matrix) {
   for (std::size_t column = 0; column < columns &&
        pivot_row < static_cast<long long>(result.reduced.size()); ++column) {
     const long long pivot = find_pivot_row(result.reduced, static_cast<std::size_t>(pivot_row), column);
-    if (pivot < 0) continue;
+    if (pivot < 0) {
+      TRACE_STEP("linalg/no_pivot", Expression(), Expression(),
+                 "coluna sem pivo nao-nulo a partir da linha corrente: variavel livre / posto menor");
+      continue;
+    }
+    TRACE_STEP("linalg/pivot", internal::trace_expression(result.reduced[static_cast<std::size_t>(pivot)][column]),
+               Expression(),
+               "pivo escolhido por prova de nonzero: linha trocada para cima, normalizada e coluna eliminada");
     std::swap(result.reduced[static_cast<std::size_t>(pivot_row)],
               result.reduced[static_cast<std::size_t>(pivot)]);
     normalize_pivot_row(result.reduced[static_cast<std::size_t>(pivot_row)], column);
@@ -133,6 +141,9 @@ RrefResult rat_rref(RatGrid matrix) {
     ++pivot_row;
   }
   result.rank = static_cast<long long>(result.pivots.size());
+  TRACE_STEP("linalg/rank_proof", Expression(), Expression(),
+             "posto final da eliminacao: " + std::to_string(result.rank) +
+                 " pivots em colunas decididas (proof-of-rank auditavel)");
   return result;
 }
 

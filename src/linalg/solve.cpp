@@ -9,12 +9,22 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 #include "linalg/rat_detail.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
 
 namespace {
+
+#if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+// Só no modo diagnostico: racionais -> Expression para o campo output do TraceStep.
+Expression rational_list(const std::vector<Rational>& values) {
+  std::vector<Expression> out;
+  for (const Rational& value : values) out.push_back(internal::trace_expression(value));
+  return list(out);
+}
+#endif
 
 using detail::RatGrid;
 using detail::RatVec;
@@ -254,7 +264,14 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   const auto values = detail::try_rational_vector(rhs);
   if (!coefficients || !values)
     return LinearSolution{};   // entrada nao racional: UNKNOWN honesto, nunca solucao inventada
-  return gauss_solution(detail::rat_gauss_solve(*coefficients, *values));
+  const detail::ExactGauss gauss = detail::rat_gauss_solve(*coefficients, *values);
+  TRACE_STEP("linalg/gauss_verdict", to_expression(matrix),
+             gauss.consistent ? rational_list(gauss.particular) : Expression(),
+             std::string("posto=") + std::to_string(gauss.rank) +
+                 (gauss.consistent ? ", consistente (particular publicada)"
+                                   : ", INCONSISTENTE (sem solucao)") +
+                 ", nucleo=" + std::to_string(gauss.null_space.size()) + " vetores");
+  return gauss_solution(gauss);
 }
 
 bool LinearSolution::unique() const {
@@ -382,6 +399,8 @@ DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
+  TRACE_STEP("linalg/bareiss_determinant", to_expression(matrix), internal::trace_expression(*value),
+             "determinante por Bareiss com escala pelo MMC dos denominadores (sem fracao intermediaria)");
   result.value = canon_rat_expr(*value);
   result.failure = FailureKind::None;
   return result;

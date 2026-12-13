@@ -199,6 +199,62 @@ static void test_solve_stages() {
         "sem raiz racional sondada: nenhum passo de deflação invented");
 }
 
+// linalg/pivot|no_pivot|rank_proof|gauss_verdict|bareiss_determinant: eliminação auditável
+// (proof-of-rank por valor) com conferência independente das respostas.
+static void test_linalg_stages() {
+  group("linalg-stages");
+  trace_clear();
+  const Matrix system = Matrix::from_rows({{number(1), number(1)}, {number(1), number(-1)}});
+  const Vector rhs{number(2), number(0)};
+  const LinearSolution solution = linear_solve(system, rhs);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(solution.consistency == Consistency::Consistent && solution.rank == 2,
+        "sistema 2x2 fecha consistente com posto 2 (independente do trace)");
+  check(solution.particular.size() == 2 && expr_equal(solution.particular[0], number(1)) &&
+            expr_equal(solution.particular[1], number(1)),
+        "solução particular confere com (1,1)");
+  check(has_stage(steps, "linalg/pivot") && has_stage(steps, "linalg/rank_proof"),
+        "cada pivo e o posto final viram passos auditáveis");
+  check(has_stage(steps, "linalg/gauss_verdict"), "veredito de consistência/posto registrado");
+  trace_clear();
+  const DetResult det = determinant(Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}}));
+  const std::vector<TraceStep> det_steps = trace_drain();
+  check(expr_equal(det.value, number(-2)), "det[[1,2],[3,4]] = −2 (independente do trace)");
+  check(has_stage(det_steps, "linalg/bareiss_determinant"),
+        "determinante Bareiss registra entrada e valor por valor");
+}
+
+// limit/<caminho>: decisão de status auditável por valor — cancelamento racional em 0/0,
+// paridade de polo (DoesNotExist) e ausência honesta (Unknown) com o motivo registrado.
+static void test_limit_status_decisions() {
+  group("limit-status");
+  trace_clear();
+  const Expression quotient = (pow(X(), number(2)) - number(1)) / (X() - number(1));
+  const LimitResult cancelled = limit(quotient, limit_point(X(), N(1)));
+  const std::vector<TraceStep> steps = trace_drain();
+  check(cancelled.status == LimitStatus::Exists &&
+            expr_equal(cancelled.value, number(2)),
+        "(x²−1)/(x−1) → 2 em x→1 via cancelamento real (independente do trace)");
+  check(has_stage(steps, "limit/rational_cancellation"),
+        "cancelamento de 0/0 vira passo com a forma original e o valor");
+  trace_clear();
+  // Polo de multiplicidade IMPAR em x=1: laterais discordam => DoesNotExist (auditoria da regra).
+  const LimitResult pole =
+      limit(pow(add({X(), number(-1)}), number(-1)), limit_point(X(), N(1)));
+  const std::vector<TraceStep> pole_steps = trace_drain();
+  check(pole.status == LimitStatus::DoesNotExist,
+        "1/(x−1) em x→1 não existe (laterais divergentes)");
+  check(has_stage(pole_steps, "limit/pole_parity"),
+        "paridade do polo registrada como motivo do DoesNotExist");
+  trace_clear();
+  const LimitResult unknown = limit(make_fn(FnKind::Gamma, {X()}), limit_point(X(), N(2)));
+  const std::vector<TraceStep> unknown_steps = trace_drain();
+  check(unknown.status == LimitStatus::Unknown,
+        "gamma fora das regras: Unknown honesto (nunca palpite)");
+  check(has_stage(unknown_steps, "limit/status_decision"),
+        "a ausencia Unknown registra o MOTIVO por valor");
+}
+
 int main() {
   scenario("infra-dreno", test_infra_dreno);
   scenario("numeric-bissecao", test_numeric_bissecao);
@@ -209,5 +265,7 @@ int main() {
   scenario("integrate-ln-trigger", test_integrate_ln_trigger);
   scenario("differentiate-rules", test_differentiate_rules);
   scenario("solve-stages", test_solve_stages);
+  scenario("linalg-stages", test_linalg_stages);
+  scenario("limit-status", test_limit_status_decisions);
   return report("trace-steps valida");
 }
