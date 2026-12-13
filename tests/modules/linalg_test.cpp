@@ -340,10 +340,11 @@ void test_solver_goldens_algebra_old() {
 void test_solver_raizes_simbolicas_e_complexas() {
   const SolutionSet irrational = solve({cond_equal(X() * X() - number(2), number(0))}, {X()});
   check(irrational.size() == 2, "x^2-2: duas raizes (disc 8 nao eh quadrado perfeito)");
-  // Gap documentado: radicando sem normalizacao de fatores quadraticos (sqrt(8), nao 2*sqrt(2)).
-  const Expression expected = make_mul({rational(1, 2), sqrt(number(8))});
+  // ALG-03 resolvido: normalizacao radical canonica — disc 8 com coeff 1/2 dobra para
+  // sqrt(2) dentro de signed_sqrt (√8 → 2√2 acontece na construcao da arvore).
+  const Expression expected = sqrt(number(2));
   check(expr_equal(irrational.solutions[1][0].to, expected),
-        "raiz radical exata: (1/2)*sqrt(8) como make_pow(base, rational(1,2))");
+        "raiz radical exata: sqrt(2) como forma canonica (ALG-03; antes pinava (1/2)*sqrt(8))");
   const SolutionSet complex_roots = solve({cond_equal(X() * X() + number(1), number(0))}, {X()});
   check(complex_roots.size() == 2, "x^2+1: par complexo completo no dominio Complex");
   check(is_complex_number(complex_roots.solutions[0][0].to) &&

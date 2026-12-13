@@ -227,6 +227,37 @@ void golden_quadratic_contract() {
   check(real_empty.proven_empty(), "domínio Real ⇒ proven_empty coerente (contrato atual)");
 }
 
+// ALG-03: normalizacao radical — radicando com fator quadrado perfeito dobra para o
+// coeficiente na ARVORE (disc 8/12/128 => raizes canonicas c*sqrt(r) sem numeral espurio);
+// radicando primo permanece simples; nenhum caso vira aproximacao decimal.
+void radical_canonical_form() {
+  const std::vector<Expression> quad_two =
+      symbolic_roots(X() * X() - number(2), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_two.size() == 2 && quad_two[0] == -sqrt(number(2)) && quad_two[1] == sqrt(number(2)),
+        "ALG-03: x²−2 ⇒ raizes ±√2 em forma canonica exata (ordem crescente deterministica)");
+  const std::vector<Expression> quad_scaled =
+      symbolic_roots(number(4) * X() * X() - number(8), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_scaled.size() == 2 && quad_scaled[0] == -sqrt(number(2)) &&
+            quad_scaled[1] == sqrt(number(2)),
+        "ALG-03: 4x²−8 ⇒ mesmo ±√2 (ex-forma 2√2/2 colapsa sem numeral residual)");
+  const std::vector<Expression> quad_nine =
+      symbolic_roots(X() * X() - number(9), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_nine.size() == 2 && quad_nine[0] == number(-3) && quad_nine[1] == number(3) &&
+            quad_nine[0].type() == NodeType::Rational && quad_nine[1].type() == NodeType::Rational,
+        "ALG-03: x²−9 ⇒ ±3 INTEIROS puros (sem radical residual no arvore)");
+  const std::vector<Expression> quad_three =
+      symbolic_roots(X() * X() - number(3), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_three.size() == 2 && quad_three[0] == -sqrt(number(3)) &&
+            quad_three[1] == sqrt(number(3)),
+        "ALG-03 adversarial: x²−3 permanece √3 simples (disc 12 se reduz a sqrt(3), irredutivel)");
+  const Expression legacy_half_sqrt8 = make_mul({rational(1, 2), sqrt(number(8))});
+  check(std::none_of(quad_two.begin(), quad_two.end(),
+                     [&](const Expression& root) { return root == legacy_half_sqrt8; }),
+        "ALG-03: forma antiga (1/2)*sqrt(8) nao ressurge em x²−2 (gap §1.13 fechado)");
+  check(close_to(evaluated(quad_two), {-std::sqrt(2.0), std::sqrt(2.0)}),
+        "ALG-03: normalizacao preserva VALOR (±√2 ≈ ±1.414213562373; arvore segue simbolica)");
+}
+
 void cardano_three_real() {
   const std::vector<Expression> roots =
       symbolic_roots(cubic_trig(), SolveDomain::Real, ClosedFormPolicy::Radicals);
@@ -396,6 +427,7 @@ void cross_validation_quartic_and_bracket() {
 int main() {
   run(golden_inherited_polynomials);
   run(golden_quadratic_contract);
+  run(radical_canonical_form);
   run(cardano_three_real);
   run(cardano_one_real);
   run(cardano_cube_root);

@@ -56,14 +56,50 @@ std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, st
   return divisors;
 }
 
+namespace {
+
+// ALG-03: maior fator QUADRADO PERFECTO extraido de value por divisao crescente
+// DETERMINISTICA: devolve (t, rest) com value == t^2*rest e rest
+// livre de quadrados perfectos. nullopt quando o teto de tentativas estoura (ausencia
+// honesta — quem chama decide o fallback, nunca truncamento silencioso).
+constexpr unsigned kSquareFactorTrials = 4096;
+
+std::optional<std::pair<Integer, Integer>> split_square_factor(const Integer& value) {
+  if (!(value >= Integer{2})) return std::nullopt;
+  Integer rest = value;
+  Integer outside{1};
+  unsigned trials = 0;
+  for (Integer factor = Integer{2}; factor * factor <= rest; factor = factor + Integer{1}) {
+    const Integer squared = factor * factor;
+    if (++trials > kSquareFactorTrials) return std::nullopt;
+    while (rest % squared == Integer{0}) {
+      rest = rest / squared;
+      outside = outside * factor;
+    }
+  }
+  return std::make_pair(outside, rest);
+}
+
+}  // namespace
+
 std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand) {
   if (coeff.is_zero()) return std::nullopt;
   const auto root = exact_sqrt(radicand);
-  if (root) return canon_rat_expr(canon_rat_mul(coeff, *root));
-  const Expression sqrt_term = sqrt(canon_rat_expr(radicand));
-  if (coeff == Rational{1}) return sqrt_term;
-  if (coeff == Rational{-1}) return -sqrt_term;
-  return make_mul({canon_rat_expr(coeff), sqrt_term});
+  if (root) return canon_rat_expr(canon_rat_mul(coeff, *root));   // quadrado perfeito => puro
+  if (radicand.is_negative()) return std::nullopt;                // i e papel do consumidor
+  // ALG-03 forma canonica c*sqrt(r) com r SEM fator quadrado perfeito: sqrt(n/d) =
+  // sqrt(n*d)/d e n*d = t^2*r => (t/d)*sqrt(r); o coeficiente final passa pelo canon
+  // unico (ex.: disc 8 com coeff 1/2 sai como sqrt(2), nao (1/2)*sqrt(8)).
+  const auto split =
+      split_square_factor(radicand.numerator() * radicand.denominator());
+  if (!split) return make_mul({canon_rat_expr(coeff), sqrt(canon_rat_expr(radicand))});
+  const auto scaled =
+      canon_rat_div(canon_rat_mul(coeff, Rational(split->first)), Rational(radicand.denominator()));
+  if (!scaled) return make_mul({canon_rat_expr(coeff), sqrt(canon_rat_expr(radicand))});
+  const Expression sqrt_term = sqrt(canon_rat_expr(split->second));
+  if (*scaled == Rational{1}) return sqrt_term;
+  if (*scaled == Rational{-1}) return -sqrt_term;
+  return make_mul({canon_rat_expr(*scaled), sqrt_term});
 }
 
 namespace {

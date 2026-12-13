@@ -192,10 +192,11 @@ void test_par_cardano_e_discriminante_nao_quadrado() {
             contains_root(biquadrada.solutions, number(1)) && contains_root(biquadrada.solutions, number(-1)),
         "gr-X01b: par Cardano ±2i em coeficiente real + raízes reais ±1 completas");
 
-  // Discriminante negativo NÃO quadrado: coeficiente imaginário real (1/2)√8 = √2.
+  // Discriminante negativo NAO quadrado: coeficiente imaginário real canônico √2 (ALG-03;
+  // a forma antiga (1/2)√8 agora se colapsa na construção do radical).
   const SolutionSet irreal = solve({cond_equal(make_add({make_pow(X(), number(2)), number(2)}), number(0))},
                                    {X()}, Assumptions{}, radicais);
-  const Expression coeficiente = make_mul({rational(1, 2), sqrt(number(8))});
+  const Expression coeficiente = sqrt(number(2));
   bool viu_par = false;
   for (const std::vector<Replacement>& assignment : irreal.solutions) {
     const Expression& root = assignment.front().to;
@@ -203,7 +204,7 @@ void test_par_cardano_e_discriminante_nao_quadrado() {
     const Expression im = complex_imaginary_part(root);
     viu_par = viu_par || expr_equal(im, coeficiente) || expr_equal(im, -coeficiente);
   }
-  check(viu_par, "gr-X01c: x²+2 tem par ±(1/2)√8·i com slot im REAL (não i dentro do par)");
+  check(viu_par, "gr-X01c/ALG-03: x²+2 tem par ±√2·i com slot im REAL (não i dentro do par)");
 }
 
 void test_testemunha_complexa_zera_equacao() {

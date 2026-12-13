@@ -43,6 +43,9 @@ std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, st
 
 // coeff * sqrt(radicand) como Arvore: coeffs == 0 -> nulo; radicand == 0 -> canon(expr);
 // coeffs == +-1 sem numeral espurio. Unica construcao de radicais deste modulo.
+// ALG-03: sai na forma CANONICA c*sqrt(r) com r livre de fatores quadrados perfectos
+// (radicand 8 + coeff 1/2 => sqrt(2); radicand 12 + coeff 1/2 => sqrt(3)); quadrados
+// perfeitos continuam saindo racionais puros via exact_sqrt.
 std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand);
 
 // Formula quadratica exata para a x^2 + b x + c (a != 0): raizes racionais, radicales ou
