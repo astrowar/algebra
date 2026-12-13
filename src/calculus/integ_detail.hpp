@@ -52,13 +52,15 @@ std::optional<ImproperSplit> split_improper(const Expression& numerator,
 // machinery existente). Fora disso devolve ausência estruturada (nullopt), nunca palpite:
 //   * termos ímpares no resíduo ⇒ exigiria fatoração quártica geral sobre Q (resolvente cúbica
 //     com radicais simbólicos — fora do domínio racional exato deste módulo);
-//   * raiz repetida em u ⇒ fator quadrático com POTÊNCIA p≥2 — território INT-03 (onda seguinte);
+//   * raiz repetida em u ⇒ fator quadrático com POTÊNCIA p≥2 — [INT-03: FECHADO para p=2 via
+//     square_quadratic_factor + recorrência de U_k; p≥3 exige raíz exata de índice p — gap];
 //   * fatorização incompleta em Q (raízes irracionais/Galois de u) ⇒ Cardano/galois, fora.
 // O fechamento EM PRIMITIVA de cada parcela segue o domínio de quadratic_antiderivative abaixo.
 struct QuadraticPiece {
   std::vector<Rational> quad;   // quadrática em grau CRESCENTE [C, B, A] (size == 3)
   Rational m_coeff;             // M de Mx+N
   Rational n_coeff;             // N de Mx+N
+  int power = 1;                // expoente de q: [INT-03] p≥2 usa a recorrência U_k/V_p (G&R 2.173)
 };
 
 struct ProperPlan {

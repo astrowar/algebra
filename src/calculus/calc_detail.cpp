@@ -60,8 +60,10 @@ struct LikeFold {
 
 struct FoldPiece {
   bool mergeable = false;
+  bool absorbed = false;                 // [INT-03] termo legacy é resíduo O(...) (absorção)
   std::vector<MonoKey> sig;                // conjunto de monômios canônicos do grupo
   Expression legacy;
+  int copies = 1;                 // [INT-03/SR-14] multiplicidade de termos legacy IDÊNTICOS
 };
 
 // Nó resíduo O(...) em qualquer profundidade: marca o termo como NÃO-fundível (assíntota).
@@ -73,22 +75,34 @@ bool contains_residual(const Expression& expr) {
   return false;
 }
 
-// Deduplicação estrutural antiga (resíduos e formas fora do domínio polinomial): primeiro
-// exemplar vence, ordem de aparição preservada — determinismo sem hash próprio.
-void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded) {
-  for (const auto& piece : pieces)
-    if (!piece.mergeable && expr_equal(piece.legacy, folded)) return;
+// Deduplicação/contagem estrutural antiga (ordem de aparição preservada — determinismo sem
+// hash próprio). DUAS categorias com SEMÂNTICA MATEMATICAMENTE DISTINTA:
+//   * absorb=true (resíduos O(...)): ABSORÇÃO DE SÉRIE — O(x²)+O(x²)=O(x²); primeiro exemplar
+//     vence, multiplicidade ignorada (contrato INT-04/truncate_to_order, intocado);
+//   * absorb=false (formas fora do domínio polinomial, ex. expoente negativo/fracionário):
+//     BUG DE SONORIDADE corrigido em INT-03 — termos structuralmente IGUAIS em uma soma SÃO
+//     aditivos: ½q⁻¹+½q⁻¹ = q⁻¹ e √x+√x = 2√x. A dedup pura descartava operandos presentes
+//     (saída FALSA) e tornava impossível qualquer prova por derivação de integrandos com
+//     expoente ≤ −2 (o oráculo recebia dado errado antes de qualquer perna).
+void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded,
+                      bool absorb) {
+  for (auto& piece : pieces)
+    if (!piece.mergeable && piece.absorbed == absorb && expr_equal(piece.legacy, folded)) {
+      if (!absorb) ++piece.copies;   // absorção mantém o dedup simples; soma acumula
+      return;
+    }
   FoldPiece piece;
   piece.legacy = folded;
+  piece.absorbed = absorb;
   pieces.push_back(piece);
 }
 
 // Roteia um termo já dobrado: polynomial-like sem resíduo entra no grupo canônico da sua
 // assinatura; o resto segue o caminho antigo. Polinômio identicamente nulo desaparece (é 0).
 void route_fold_term(const Expression& folded, std::vector<FoldPiece>& pieces, LikeFold& fold) {
-  if (contains_residual(folded)) { push_legacy_term(pieces, folded); return; }
+  if (contains_residual(folded)) { push_legacy_term(pieces, folded, true); return; }
   const auto poly = canon_polynomial(folded, Assumptions{}, fold.budget, &fold.atoms);
-  if (!poly) { push_legacy_term(pieces, folded); return; }   // forma fora do domínio: ausente
+  if (!poly) { push_legacy_term(pieces, folded, false); return; }  // forma fora do domínio: soma
   if (canon_is_zero(*poly)) return;                          // provadamente zero: some
   FoldPiece piece;
   piece.mergeable = true;
@@ -114,9 +128,11 @@ std::vector<Expression> assemble_fold(const std::vector<FoldPiece>& pieces, cons
   std::vector<std::vector<MonoKey>> emitted;
   for (const auto& piece : pieces) {
     if (!piece.mergeable) {
-      bool duplicate = false;
-      for (const auto& kept : rest) duplicate = duplicate || expr_equal(kept, piece.legacy);
-      if (!duplicate) rest.push_back(piece.legacy);
+      if (piece.copies > 1)
+        rest.push_back(make_mul({canon_rat_expr(Rational{static_cast<long long>(piece.copies)}),
+                                 piece.legacy}));   // soma correta: n·t com n cópias idênticas
+      else
+        rest.push_back(piece.legacy);
       continue;
     }
     bool already_emitted = false;

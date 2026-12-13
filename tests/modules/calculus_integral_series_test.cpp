@@ -1739,11 +1739,19 @@ void int04_case_residuos_assintoticos() {
   check(expr_equal(calc_detail::fold_exact(addv({X(), resid2, X()})),
                    make_add({make_mul({number(2), X()}), resid2})),
         "INT-04: fusão polinomial e absorção O(...) coexistem na MESMA árvore (x+x+O(x²) = 2x+O(x²))");
-  // GAP documentado (herança honesta): expoente fraco NÃO é polynomializável — permanece
-  // deduplicação estrutural antiga (sqrt(x)+sqrt(x) não funde; ausência, nunca palpite).
+  // [INT-03/SR-14 CORREÇÃO DE SONORIDADE] O pin antigo ("sqrt(x)+sqrt(x) não funde") fixava
+  // comportamento FALSO: termos structuralmente iguais numa soma SÃO aditivos — a dedup pura
+  // descartava operandos presentes e envenenava toda prova por derivação de integrandos com
+  // expoente negativo. Agora ½q⁻¹+½q⁻¹ = q⁻¹ e √x+√x = 2√x (a absorção O(...) permanece).
   const Expression half_pow = pow(X(), rational(1, 2));
-  check(expr_equal(calc_detail::fold_exact(addv({half_pow, half_pow})), half_pow),
-        "INT-04/gap: pow(x,1/2) foge à fusão (fora do domínio polinomial — comportamento antigo)");
+  check(expr_equal(calc_detail::fold_exact(addv({half_pow, half_pow})),
+                   make_mul({number(2), half_pow})),
+        "INT-03: pow(x,1/2)+pow(x,1/2) = 2·pow(x,1/2) — fusão sonora correta");
+  const Expression quad_inv =
+      pow(addv({make_pow(X(), number(2)), mul({number(4), X()}), number(5)}), number(-2));
+  check(expr_equal(calc_detail::fold_exact(addv({quad_inv, quad_inv})),
+                   calc_detail::fold_exact(make_mul({number(2), quad_inv}))),
+        "INT-03/regressão-de-sonoridade-interna: q⁻²+q⁻² = 2·q⁻² (caso mínimo do bug INT-03)");
 }
 
 void int04_case_series_intocaveis() {
@@ -1798,6 +1806,105 @@ void test_dec06_int06_reciprocos() {
                  "fila sech² sem fator de cadeia afim — ausência honesta");
 }
 
+// --- INT-03: PARCIAIS COM MULTIPLICIDADE p≥2 EM FATOR QUADRÁTICO IRREDUTÍVEL (G&R 2.173) ------
+// Detecção por reconstrução dense_mul(q,q) + decomposição triangular provada coefficiente-
+// a-coefficiente + recorrência U_k/V_p derivada da cadeia (motore do lote; ver integ_detail).
+// Verificação INDEPENDENTE numérica (missão §7: integrais numéricas 1e-7): derivada central
+// em double da primitiva FECHADA contra o integrando — caminho independente do oráculo.
+namespace {
+
+double fn_double_of(FnKind kind, double v) {
+  switch (kind) {
+    case FnKind::ArcTan: return std::atan(v);
+    case FnKind::Sin: return std::sin(v);
+    case FnKind::Cos: return std::cos(v);
+    case FnKind::Tan: return std::tan(v);
+    case FnKind::Exp: return std::exp(v);
+    case FnKind::Log: return std::log(v);
+    default: return std::nan("");
+  }
+}
+
+// Avaliação dupla de ASTs simples (Rational/Symbol/Add/Mul/Pow/Fn) — ilha independente do núcleo.
+double eval_double(const Expression& e, double xv) {
+  const auto args = e.args();
+  switch (e.type()) {
+    case NodeType::Rational:
+      return static_cast<double>(e.rational_value().numerator().to_long_long()) /
+             static_cast<double>(e.rational_value().denominator().to_long_long());
+    case NodeType::Symbol: return xv;
+    case NodeType::Add: { double total = 0.0; for (const auto& t : args) total += eval_double(t, xv); return total; }
+    case NodeType::Mul: { double prod = 1.0; for (const auto& f : args) prod *= eval_double(f, xv); return prod; }
+    case NodeType::Pow: return args.size() == 2 ? std::pow(eval_double(args[0], xv), eval_double(args[1], xv)) : std::nan("");
+    case NodeType::Fn: return args.size() == 1 ? fn_double_of(e.fn_kind(), eval_double(args[0], xv)) : std::nan("");
+    default: return std::nan("");
+  }
+}
+
+constexpr double kIntegralNumericTol = 1e-7;   // mission_rules §7: integrais numéricas
+
+// Derivada central em double de `f` em `at` vs valor esperado do integrando (independente).
+bool deriv_close(const Expression& f, double at, double expected) {
+  const double h = 1e-6;
+  const double numeric = (eval_double(f, at + h) - eval_double(f, at - h)) / (2.0 * h);
+  return std::fabs(numeric - expected) <= kIntegralNumericTol;
+}
+
+}  // namespace
+
+void int03_case_sr14() {
+  const Expression x = X();
+  // SR-14 / G&R 2.173-1: ∫dx/(x²+4x+5)² = (x+2)/(2(x²+4x+5)) + ½·arctan(x+2). A forma que o
+  // motor PUBLICA é a mesma família normalizada ¼(2x+4)/q + ½arctan(x+2) — pinada EXATA abaixo
+  // (equivalent() não faz a ponte entre as duas escritas: gap de forma documentado no relatório).
+  const Expression q1 = make_add({pow(x, number(2)), make_mul({number(4), x}), number(5)});
+  const Expression sr14 = number(1) / make_mul({q1, q1});
+  const IntegrationResult r14 = integrate(sr14, x, antiderivative_only());
+  check(r14.resolved(), "INT-03/SR-14 (G&R 2.173-1): ∫1/(x²+4x+5)² fecha com multiplicidade p=2");
+  check(derivation_oracle(sr14, r14.value),
+        "INT-03/SR-14: PROVADO derivando (oráculo oficial; exige a correção de sonoridade de fold)");
+  const Expression canon14 = calc_detail::fold_exact(expand(r14.value));
+  const Expression engine_form14 = calc_detail::fold_exact(expand(make_add({
+      make_mul({rational(1, 4), make_add({number(4), make_mul({number(2), x})}),
+                pow(make_add({number(5), make_mul({number(4), x}), pow(x, number(2))}), number(-1))}),
+      make_mul({rational(1, 2), make_fn(FnKind::ArcTan, {make_add({number(2), x})})})})));
+  check(expr_equal(canon14, engine_form14),
+        "INT-03/SR-14: forma canônica pinada ¼(2x+4)(x²+4x+5)⁻¹ + ½arctan(x+2) ≡ G&R 2.173-1");
+  // Independente: derivada numérica da primitiva fechada confere com 1/q² (tol 1e-7 explícita).
+  for (const double point : {0.0, 0.5, -1.0}) {
+    const double qq = point * point + 4.0 * point + 5.0;
+    check(deriv_close(r14.value, point, 1.0 / (qq * qq)),
+          "INT-03/SR-14: d/dx da primitiva ≈ 1/(x²+4x+5)² em x=" + std::to_string(point));
+  }
+}
+
+void int03_case_classico_e_ausencias() {
+  const Expression x = X();
+  // Clássico à mão: ∫dx/(x²+1)² = x/(2(x²+1)) + ½·arctan(x) (família 2.173, a=1).
+  const Expression q2 = make_add({pow(x, number(2)), number(1)});
+  const IntegrationResult r_1 = integrate(number(1) / make_mul({q2, q2}), x, antiderivative_only());
+  check(r_1.resolved() && derivation_oracle(number(1) / make_mul({q2, q2}), r_1.value),
+        "INT-03/clássico 1/(x²+1)²: fecha e prova derivando (forma ½x/(x²+1)+½arctan x)");
+  for (const double point : {0.0, 1.0}) {
+    const double qq = point * point + 1.0;
+    check(deriv_close(r_1.value, point, 1.0 / (qq * qq)),
+          "INT-03/clássico 1/(x²+1)²: derivada numérica confere em x=" + std::to_string(point));
+  }
+  // AUSÊNCIA honesta (pin de roteamento, requisito do lote): a forma PELADA Pow(q,−2) nunca
+  // chega ao planner — split_reciprocal (integrate.cpp, FORA do escopo deste lote) só aceita
+  // expoente −1 como denominador, e collapse_tower funde ((q)²)⁻¹ → q⁻² antes do roteamento.
+  // Motivo matemático: o motor está pronto e PROVADO nesta forma 1/(q·q); o flip depende do
+  // roteador aceitar potências ≤−2 (dono documentado: integrate.cpp split_reciprocal).
+  golden_absence("Pow(q,-2) pelado",
+                 pow(make_add({pow(x, number(2)), make_mul({number(4), x}), number(5)}), number(-2)),
+                 "roteador: split_reciprocal só reconhece expoente −1 (dono: integrate.cpp)");
+}
+
+void test_int03_multiplicidad_cuadratica() {
+  int03_case_sr14();
+  int03_case_classico_e_ausencias();
+}
+
 void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
@@ -1807,4 +1914,5 @@ void register_gr_and_series_scenarios() {
   scenario("gr-F7-residual-truncamento-e-traps", test_gr_f7_residual_truncamento_e_traps);
   scenario("int04-fusao-termos-semelhantes", test_int04_fusao_termos_semelhantes);
   scenario("dec06-int06-reciprocos", test_dec06_int06_reciprocos);
+  scenario("int03-multiplicidad-cuadratica", test_int03_multiplicidad_cuadratica);
 }

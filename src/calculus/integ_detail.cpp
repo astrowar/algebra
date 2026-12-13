@@ -22,6 +22,10 @@ namespace calc_integ {
 
 using calc_detail::scale_by;
 
+// [INT-03 docs TODO/GAP parciais] Primitiva de parcela com q na POTÊNCIA p≥2 (família G&R
+// 2.173): definida abaixo de quadratic_antiderivative; declarada aqui para o dispatch.
+std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var);
+
 namespace {
 
 using solver_detail::DensePoly;
@@ -412,6 +416,80 @@ std::optional<std::vector<QuadraticPiece>> multi_quadratic_pieces(
   return pieces;
 }
 
+// --- INT-03: POTÊNCIA p≥2 de quadrática irreducível no denominador (família G&R 2.173) ----------
+// Detecção POR CONSTRUÇÃO E PROVA: den = q² exige grau exatamente 4; a = √líder (signo fixado
+// positivo — q e −q têm o mesmo quadrado), B e C seguem das relações de coeficientes (den₃=2ab,
+// den₁=2bc; ramo par b=0 usa den₂=2ac) e o candidato só vale se dense_mul(q,q) RECONSTRÓI den.
+// Nada de lookup: qualquer inconsistência vira ausência estruturada (nullopt).
+Rational dense_coeff_at(const DensePoly& poly, std::size_t index) {
+  return index < poly.size() ? poly[index] : Rational{};
+}
+
+std::optional<DensePoly> square_quadratic_candidate(const DensePoly& den) {
+  if (den.size() != 5) return std::nullopt;                      // grau tem de ser exatamente 4
+  const auto lead = solver_detail::exact_sqrt(dense_coeff_at(den, 4));
+  if (!lead || lead->is_zero()) return std::nullopt;
+  DensePoly q(3);
+  q[2] = *lead;                                                  // [C, B, A] crescente
+  if (!dense_coeff_at(den, 3).is_zero()) {                       // ramo B ≠ 0: cadeia den₃→B, den₁→C
+    const auto b = canon_rat_div(dense_coeff_at(den, 3), canon_rat_mul(Rational{2}, *lead));
+    if (!b || b->is_zero()) return std::nullopt;
+    q[1] = *b;
+    const auto c = canon_rat_div(dense_coeff_at(den, 1), canon_rat_mul(Rational{2}, *b));
+    if (!c) return std::nullopt;
+    q[0] = *c;
+  } else {                                                       // ramo par (b=0): den₂ = 2AC
+    const auto c = canon_rat_div(dense_coeff_at(den, 2), canon_rat_mul(Rational{2}, *lead));
+    if (!c) return std::nullopt;
+    q[0] = *c;
+  }
+  const DensePoly trimmed = trim_dense(q);
+  return dense_mul(trimmed, trimmed) == trim_dense(DensePoly(den))
+             ? std::optional<DensePoly>{trimmed}
+             : std::nullopt;                                     // prova por reconstrução
+}
+
+// Decomposição própria N/q² = (Ax+B)/q² + (Cx+D)/q resolvida triangularmente em Q exato
+// (x³: Ca=N₃; x²: Cb+Da=N₂; x¹: A=N₁−Cc−Db; x⁰: B=N₀−Dc) e PROVADA pela identidade
+// (Ax+B)+(Cx+D)·q ≡ N coefficiente-a-coefficiente — mesmo padrão de prova do INT-02.
+std::optional<std::vector<QuadraticPiece>> quad_square_pieces(
+    const DensePoly& numerator, const DensePoly& den) {
+  const auto base = square_quadratic_candidate(den);
+  if (!base) return std::nullopt;                                // não é quadrado perfeito: fora
+  const DensePoly phi = trim_dense(numerator);
+  if (phi.size() >= 5) return std::nullopt;                      // impróprio: L9 resolve primeiro
+  const Rational a = (*base)[2];
+  const auto c_coeff = canon_rat_div(dense_coeff_at(phi, 3), a);       // C
+  if (!c_coeff) return std::nullopt;
+  const Rational d_num = canon_rat_add(
+      dense_coeff_at(phi, 2),
+      canon_rat_neg(canon_rat_mul(*c_coeff, (*base)[1])));            // N₂ − C·B
+  const auto d_coeff = canon_rat_div(d_num, a);                       // D
+  if (!d_coeff) return std::nullopt;
+  QuadraticPiece upper;
+  upper.quad = *base;
+  upper.m_coeff = canon_rat_add(dense_coeff_at(phi, 1),                    // A = N₁ − C·c − D·B
+      canon_rat_neg(canon_rat_add(canon_rat_mul(*c_coeff, (*base)[0]),
+                                  canon_rat_mul(*d_coeff, (*base)[1]))));
+  upper.n_coeff = canon_rat_add(dense_coeff_at(phi, 0),                    // B = N₀ − D·c
+                                canon_rat_neg(canon_rat_mul(*d_coeff, (*base)[0])));
+  upper.power = 2;
+  const DensePoly upper_num{upper.n_coeff, upper.m_coeff};
+  const DensePoly lower_num{*d_coeff, *c_coeff};
+  const DensePoly lhs = dense_add(trim_dense(upper_num), dense_mul(lower_num, *base));
+  if (lhs != phi) return std::nullopt;                           // identidade NÃO prova: ausência
+  std::vector<QuadraticPiece> pieces{upper};
+  if (!(*c_coeff).is_zero() || !(*d_coeff).is_zero()) {
+    QuadraticPiece lower;
+    lower.quad = *base;
+    lower.m_coeff = *c_coeff;
+    lower.n_coeff = *d_coeff;
+    lower.power = 1;
+    pieces.push_back(std::move(lower));
+  }
+  return pieces;
+}
+
 // --- montagem das Expressões da parte quadrática (G&R 2.103-5) ------------------------------
 
 // Q(x) = A·x² + B·x + C lido de piece.quad (grau CRESCENTE).
@@ -725,12 +803,18 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
   const auto covered = cover_up(*dense_den, *dense_num, factorization.groups, var);
   if (!covered) return std::nullopt;
   std::vector<QuadraticPiece> pieces;
-  if (covered->tail_den.size() > 3) {          // INT-02: MULTIPOS fatores quadráticos na cauda
-    const auto tail = multi_quadratic_pieces(covered->tail_num, covered->tail_den);
-    if (!tail) return std::nullopt;            // fronteira documentada: ausência honesta
-    pieces = std::move(*tail);
-    TRACE_STEP("integrate/L8_multi_quad", denominator, Expression(),
-               "denom com multiplos fatores quadraticos irredutiveis em Q (G&R 2.102/2.103)");
+  if (covered->tail_den.size() > 3) {
+    if (const auto square = quad_square_pieces(covered->tail_num, covered->tail_den)) {
+      pieces = std::move(*square);           // [INT-03] q² irredutível com multiplicidade (2.173)
+      TRACE_STEP("integrate/L8_quad_square", denominator, Expression(),
+                 "denominador = quadrado de quadrática irredutível — parciais com multiplicidade");
+    } else {
+      const auto tail = multi_quadratic_pieces(covered->tail_num, covered->tail_den);
+      if (!tail) return std::nullopt;        // fronteira documentada: ausência honesta
+      pieces = std::move(*tail);
+      TRACE_STEP("integrate/L8_multi_quad", denominator, Expression(),
+                 "denom com multiplos fatores quadraticos irredutiveis em Q (G&R 2.102/2.103)");
+    }
   }
   return assemble_plan(*covered, pieces);
 }
@@ -740,6 +824,7 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
 // nullopt fora da dobra exata — ausência honesta, nunca aproximação.
 std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
                                                const Expression& var) {
+  if (piece.power >= 2) return quad_power_primitive(piece, var);   // [INT-03] recorrência U_k/V_p
   if (piece.quad.size() != 3) return std::nullopt;
   const Rational disc4 = canon_rat_add(
       canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
@@ -768,6 +853,75 @@ std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const
     any = true;
   }
   return any ? std::optional<Expression>{total} : std::nullopt;
+}
+
+// --- INT-03: primitivas de (Mx+N)/q^p por RECORRÊNCIA DERIVADA do fator (família G&R 2.173) ------
+// Sem tabela de fórmulas: tudo é consequência da regra da cadeia sobre q e x = (q′−b)/(2a):
+//   d/dx(q′/q^(k−1)) = ((6−4k)a·q + (k−1)D)/q^k, D = 4AC−B²  ⇒
+//   U_k = q′/((k−1)D·q^(k−1)) + a(4k−6)/((k−1)D)·U_(k−1)     (cadeia de expoentes)
+//   V_p = 1/(2a(1−p)·q^(p−1)) − (b/(2a))·U_p                  (parte racional de ∫x/q^p)
+// A base U₁ delega ao fechamento log/atan existente (mesmo domínio exato de 2.103-5).
+Expression quadratic_derivative(const QuadraticPiece& piece, const Expression& var) {
+  return calc_detail::fold_exact(make_add({canon_rat_expr(piece.quad[1]),
+                                           make_mul({canon_rat_expr(canon_rat_mul(Rational{2},
+                                                                                 piece.quad[2])),
+                                                     var})}));
+}
+
+std::optional<Expression> unit_power_chain(const QuadraticPiece& piece, const Expression& var,
+                                           const Rational& disc4) {
+  QuadraticPiece unit{piece.quad, Rational{}, Rational{1}, 1};   // numerador 1, potência 1
+  const auto base = piece_antiderivative(unit, var);              // U₁ (log/atan existente)
+  if (!base) return std::nullopt;
+  Expression chain = *base;
+  const Expression qb = quadratic_body(piece, var);
+  const Expression qd = quadratic_derivative(piece, var);
+  Rational level{static_cast<long long>(1)};                     // contador k−1 em Q exato
+  for (int k = 2; k <= piece.power; ++k) {
+    const auto step = canon_rat_div(Rational{1}, canon_rat_mul(level, disc4));
+    if (!step) return std::nullopt;
+    const auto lambda = canon_rat_mul(canon_rat_mul(piece.quad[2],
+        Rational{static_cast<long long>(4 * k - 6)}), *step);
+    const Expression term = scale_by(canon_rat_expr(*step),
+                                     make_mul({qd, make_pow(qb, number(1 - k))}));
+    chain = calc_detail::fold_exact(make_add({term, scale_by(canon_rat_expr(lambda), chain)}));
+    level = canon_rat_add(level, Rational{static_cast<long long>(1)});
+  }
+  return chain;
+}
+
+// M·V_p (parte racional): coeficiente 1/(2a(1−p)) sobre q^(1−p) menos (b/(2a))·U_p.
+Expression linear_power_part(const QuadraticPiece& piece, const Expression& var,
+                             const Expression& up) {
+  const Rational a = piece.quad[2];
+  const Rational b = piece.quad[1];
+  const auto rational_coeff = canon_rat_div(
+      Rational{1}, canon_rat_mul(canon_rat_mul(Rational{2}, a),
+                                 Rational{static_cast<long long>(1 - piece.power)}));
+  Expression part = rational_coeff
+                        ? scale_by(canon_rat_expr(*rational_coeff),
+                                   make_pow(quadratic_body(piece, var), number(1 - piece.power)))
+                        : number(0);
+  if (!b.is_zero()) {
+    const auto b_over_2a = canon_rat_div(b, canon_rat_mul(Rational{2}, a));
+    if (b_over_2a)
+      part = calc_detail::fold_exact(make_add({part, scale_by(
+          canon_rat_expr(canon_rat_neg(*b_over_2a)), up)}));
+  }
+  return scale_by(canon_rat_expr(piece.m_coeff), part);
+}
+
+std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var) {
+  if (piece.quad.size() != 3 || piece.power < 2) return std::nullopt;
+  const Rational disc4 = canon_rat_add(
+      canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
+      canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
+  if (disc4.is_negative() || disc4.is_zero()) return std::nullopt;  // mesmo domínio de U₁ (2.103-5)
+  const auto chain = unit_power_chain(piece, var, disc4);           // U_p completa
+  if (!chain) return std::nullopt;
+  return calc_detail::fold_exact(
+      make_add({linear_power_part(piece, var, *chain),
+                scale_by(canon_rat_expr(piece.n_coeff), *chain)}));
 }
 
 std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
