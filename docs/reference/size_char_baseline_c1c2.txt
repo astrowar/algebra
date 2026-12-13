@@ -1,0 +1,28 @@
+=== C1: kernel numerico (std::function Sampler) ===
+nint sin [0,1] | status=Converged failure=0 evals=1837 warnings=[1,] value=22984884706593/50000000000000 +- 1/1000000000000000 bound=1
+nint x^3 [0,1] | status=Converged failure=0 evals=5 warnings=[1,] value=1/4 +- 1/1000000000000000 bound=1
+nint 1/x [0,1] (polo borda) | status=Diverged failure=2 evals=4 warnings=[] value=<untrustworthy>
+nint 1/x^2 [-1,1] (polo interior) | status=NonIntegrableSingularity failure=2 evals=0 warnings=[0,1,] value=<untrustworthy>
+nint 1/sqrt(x) [0,1] (escada INT-10) | status=EvaluationLimit failure=3 evals=34297 warnings=[4,1,] value=<untrustworthy>
+nint log(x) [0,1] | status=Converged failure=0 evals=12325 warnings=[1,] value=-1000000003651343/1000000000000000 +- 78070009/250000000000000 bound=1
+nint sin precisao pedida 20 (cap 15) | status=Converged failure=0 evals=1837 warnings=[1,] value=22984884706593/50000000000000 +- 1/1000000000000000 bound=1
+nint_bb sin [0,1] | status=Converged failure=0 evals=1837 warnings=[1,] value=22984884706593/50000000000000 +- 1/1000000000000000 bound=1
+=== C1: alocacoes por operacao (hook new/delete) ===
+alloc nint sin | allocs=1134601 pico=1372 live_final=0
+alloc nint_bb sin | allocs=1134595 pico=932 live_final=0
+=== C2: regras de identidade (std::function drop) ===
+simplify x+0 | simplified=x
+simplify 0+x+0 | simplified=x
+simplify x*1 | simplified=x
+simplify x*0 | simplified=0
+simplify x^1 | simplified=x
+simplify x^0 | simplified=1
+simplify sin(0) | simplified=0
+simplify cos(0) | simplified=1
+simplify exp(0) | simplified=1
+simplify log(1) | simplified=0
+=== C2: alocacoes por simplificacao ===
+alloc simplify x+0 | allocs=406 pico=2532 live_final=0
+alloc simplify x*1+x*0 | allocs=1014 pico=2536 live_final=0
+=== C4 (referencia): saida simbolica integrate 1/(x^2-1) ===
+status=1 resolved=1 value=add(add(mul(1/2,log(add(-1,x))),mul(-1/2,log(add(1,x)))),C)
