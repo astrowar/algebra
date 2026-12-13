@@ -62,6 +62,25 @@ void near_miss_identities() {
 
 // #9-#12: associacao de potencia, ramos e leis de expoente fora do dominio seguro.
 void powers_and_branches() {
+  // [CONV-20d] #9 fecha: ^ associa à DIREITA, 2^(3^2) = 2^9 = 512 (nao 64). Dupla verificacao:
+  // (i) prova pelo nucleo; (ii) avaliacao INDEPENDENTE exata em Integer puro (sem tocar o
+  // canonical kernel) — 2 elevado a (3*2), multiplicacoes sucessivas, tolerancia zero.
+  const Expression tower = make_pow(number(2), make_pow(number(3), number(2)));
+  proves(9, "^ associativo à DIREITA: 2^(3^2) = 2^9 = 512", tower, N(512));
+  long long inner_exp = 3 * 3;                        // 3^2 avaliado à mao = 9
+  long long independent = 1;
+  for (long long i = 0; i < inner_exp; ++i) independent *= 2;   // 2^9 fora do nucleo
+  check(independent == 512 && equivalent(tower, number(independent)),
+        "pegadinha #9 ✅ verificacao independente: 2^(3*2) avaliado a mao == 512");
+  // Contraste de soundness da associatividade: a leitura ERRADA à esquerda ((2^3)^2 = 64)
+  // deve continuar sendo RECUSADA contra a torre direita (512).
+  refuses(9, "leitura errada à esquerda: 2^(3^2) != (2^3)^2 (associatividade é à direita)",
+          tower, power(power(N(2), 3), 2));
+  // REGRESSÃO de soundness da torre literal: expoente interno NÃO-Rational (torre de TRÊS
+  // níveis) continua AUSÊNCIA — nunca expoente-zero fabricado via rational_value() default.
+  const Expression deep_tower = make_pow(number(2), make_pow(number(3), number(5)));
+  check(!equivalent(deep_tower, N(2)),
+        "pegadinha #9 guard: pow(2,pow(3,pow(5,2))) não colapsa em 2 (ausência honesta)");
   refuses(11, "((-8)^(1/3) == -2 exige raiz REAL declarada (DEC-04)",
           make_pow(N(-8), rational(1, 3)), N(-2));
   // (a^b)^c = a^(bc) e falsa em geral: esquerda vale 1, direita vale -1 — precisa positive(a).
@@ -136,13 +155,11 @@ void zero_exponent_current_contract() {
 //       inteiro (pow_normalized/rat_is_nonneg_integer, src/internal/poly_canon.cpp) => atomo opaco.
 //   #6  cbrt(2+sqrt(5))+cbrt(2-sqrt(5)) == 1  esperado ❔ ausencias aceitas; NAO ha FnKind::Cbrt no
 //       catalogulo (include/symmath/core/expression.hpp enum FnKind) => ausencia estrutural honesta.
-//   #9  2^(3^2) == 512                        esperado ✅  obtido false
-//       Causa: constant_pow so folda base Rational com expoente literal; a base aqui e ele propria um
-//       Pow (pow(Pow(2,3),...)) e o caminho nao reavalia literais aninhados. Aritmetica exata pura:
-//       candidato barato de fechamento futuro (mesma familia do fold aprovado em CONV-100a).
+//   (#9  2^(3^2) == 512  FECHOU em CONV-20d: literal_exponent reavalia a torre literal aninhada em
+//        Q exato dentro de constant_pow (src/internal/poly_canon.cpp); virou golden provado acima.)
 //   #19 (x+i)(x-i) == x^2+1                   esperado ✅[GAP] DEC-02=A — ver declared_boundaries().
 void documented_gaps() {
-  group("Gaps formalizados CONV-20a (#4, #6, #9, #19)");
+  group("Gaps formalizados CONV-20a (#4, #6, #19; #9 fechou em CONV-20d)");
   // Sem verificacoes de proposito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.
 }
 

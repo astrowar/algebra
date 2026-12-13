@@ -290,14 +290,38 @@ std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, Cano
   return result;
 }
 
+// Expoente literal avaliável SEM simbolo livre (CONV-20d/#9): ou é Rational direto, ou é uma
+// torre de UM nível Pow(literal, inteiro) reavaliada em Q exato — 2^(3^2) precisa disso para
+// fechar como 512. Profundidade finita por construcao (o expoente interno so aceita Rational),
+// sem cache e sem double; qualquer outra forma devolve ausencia honesta.
+std::optional<Rational> literal_exponent(const Expression& expr) {
+  if (expr.type() == NodeType::Rational) return expr.rational_value();
+  if (expr.type() != NodeType::Pow) return std::nullopt;
+  const auto inner = expr.args();
+  if (inner.size() != 2 || inner[0].type() != NodeType::Rational) return std::nullopt;
+  // try_rational OBRIGATORIO: rational_value() devolve 0/1 default para nos nao-Rational e
+  // transformaria uma torre de TRES níveis em expoente-zero FABRICADO (pow(2,pow(3,pow(5,2)))
+  // valeria 2). Ausência honesta quando o expoente interno não é Rational direto.
+  const auto inner_exp = inner[1].try_rational();
+  if (!inner_exp) return std::nullopt;
+  long long exponent = 0;
+  if (!rat_is_integer(*inner_exp, &exponent)) return std::nullopt;
+  return rat_pow_integer(inner[0].rational_value(), exponent);
+}
+
 // pow(base literal, expoente inteiro) é CONSTANTE exata: sai direto como polinômio constante,
 // sem passar pelo caminho de expoente não-negativo (que recusava o sinal negativo).
+// [CONV-20d] o expoente pode ser uma torre literal aninhada (literal_exponent): base continua
+// exigindo NodeType::Rational puro — nunca há símbolo livre no caminho, logo o colapso é
+// aritmética exata em Q (mesma política ratificada de constant_pow), sem palpite.
 std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budget) {
   const auto args = expr.args();
   if (args.size() != 2 || args[0].type() != NodeType::Rational || !canon_budget_spend(budget, 1))
     return std::nullopt;
+  const auto evaluated = literal_exponent(args[1]);
+  if (!evaluated) return std::nullopt;
   long long exponent = 0;
-  if (!rat_is_integer(args[1].rational_value(), &exponent)) return std::nullopt;
+  if (!rat_is_integer(*evaluated, &exponent)) return std::nullopt;
   const auto value = rat_pow_integer(args[0].rational_value(), exponent);
   if (!value) return std::nullopt;
   CanonPoly poly;
