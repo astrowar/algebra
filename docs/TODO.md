@@ -18,7 +18,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-02 | Múltiplas quadráticas IRREDUTÍVEIS simultâneas em parciais (hoje só UMA com √(4AC−B²) racional — G&R 2.103-5) | integ_detail.cpp plan_proper_rational | PENDENTE |
 | INT-03 | Potências p≥2 de quadrática no denominador (parciais com multiplicidade em fator irreduzível) | integ_detail cover_up | PENDENTE |
 | INT-05 | Substituição de WEIERSTRASS para racionais de sen/cos (SR-66/67) — framework novo de substituição simbólica; sessão dedicada | residual_inventory.md classe ESFORÇO-alto | AGUARDA-ESCOPO |
-| INT-06 | tanh² via fábricas açúcar sobre pow(fn,−1) + piragórica estendida (DEC-06=B, sem enum novo) | residual_inventory.md; decisiones.md | EXECUTÁVEL (ordem 2) |
+
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
 | INT-09 | L10 Euler/substituições algébricas racionais — fase exploratória (base: torres/lei de expoentes da U2) | roadmap #10 | PENDENTE |
 | INT-11 | Candidatos de esforço-médio da amostra G&R (pós-meta): precedências baratas SR-27/SR-86; recorrências sobre quadrática/√Q SR-14/SR-33; substituição racionalizadora u=√x (família 2.21x) SR-29 | docs/residual_inventory.md classe ESFORÇO-médio | PENDENTE |
@@ -66,8 +66,9 @@ domínio-linear já listados na seção SLD; aqui cobrem o que ficou FORA dessa 
 
 | ID | Item | Origem/evidência | Status |
 |----|------|------------------|--------|
-| XDO-01 | Canal público de derivada vetor/List (`differentiate(list(...))` é ausência honesta hoje; consumidor usa loop componente-a-componente — wrapper exigiria decisão de superfície) | cross_domain XD1d; probe tools/probe_cross_domain.cpp | EXECUTÁVEL (N4=A: wrapper aditivo derive_vector/limit_vector) |
-| XDO-02 | Canal público de limite componente a componente (N4=A: wrapper limit_vector com FailureKind propagado) | cross_domain XD6a; decisiones.md N4 | EXECUTÁVEL (ordem 3) |
+| XDO-01 | Canal público de derivada vetor/List — entregue por N4=A: `derive_vector(Expression-List, var)` com `DerivativeVectorResult{derivatives, blocked_at, failure}` (canal escalar intacto) | cross_domain XD1d; decisiones.md N4 | CONCLUÍDO (N4=A) |
+| XDO-02 | Canal público de limite componente a componente — entregue por N4=A: `limit_vector(list, point, assumptions, options)` reusando `LimitResult` por componente | cross_domain XD6a; decisiones.md N4 | CONCLUÍDO (N4=A) |
+| XDO-06 | Canal genérico container-aware (OPCAO_B de N4): traversal público element-wise cobrindo List hoje e Matrix amanhã — depende da tag de origem F9/DES-01 para resolver a ambiguidade List-vs-Matrix; hoje Matrix segue loop do consumidor | decisiones.md N4 (contra da OPCAO_A); gap 1 do handoff N4=A | AGUARDA-DECISÃO (F9/DES-01) |
 | XDO-03 | Motor pleno de bordas simbólicas em integrais DEFINIDAS (hoje `integrate_iterated` fecha estágios com borda externa simbólica como forma FORMAL ConditionalUnchecked; FTC plena exige ε-δ/engine de limites + verificação de convergência por faixa) | cross_domain XD4; integrate.cpp staged_bound_difference | PENDENTE |
 | XDO-04 | Álgebra completa de séries compostas (reindexação de potências do ComposeSeries Wolfram); propagação atual é aproximada porém consistente pós-gr-X05 | series.cpp compose_series comentário de fase | PENDENTE (baixa prioridade) |
 | XDO-05 | Unificação das representações de i: nó `Complex(0,k)` (solver/formatador) vs átomo `constant("i")` (saída canônica de complex_expand/conjugate) — duas formas coexistem para o mesmo número; unificar depende de equivalência em ℚ(i) | cross_domain report caso 3; casa com CPL-05/DEC-02 | POR-DESIGN (DEC-02=A adia; reabrir se requisito no dispositivo) |
@@ -98,13 +99,41 @@ fixado por golden xd8).
 | CPL-06 (D7/D8) | Limites em direction Complex + predicado domínio Complex em Assumptions | GAP-FORMAL | PENDENTE |
 | CPL-07 (D9) | Parser de literal complexo ("3+4i" na borda externa) | GAP-FORMAL barata | PENDENTE |
 
+## CONV — Suíte de conformidade "100 expressões" (pedido do usuário 2026-12-13)
+
+| ID | Item | Origem | Status |
+|----|------|--------|--------|
+| CONV-100b | Casos [R] (83–92) com domínio via `rational_equivalent` (DEC-01=B já ENTREGUE em d5ffeea — desbloqueado): golden por expressão citando condição Nonzero publicada | provas_100 §Cap.8 + DEC-01 | EXECUTÁVEL (destravado) |
+| CONV-100c | Casos [√] (93–100): regras de radicais √n·√n=n + hipóteses x≥0 via canal DEC-05(C); 8^(2/3)=4 via fold_exact | provas_100 §Cap.9 + DEC-05 | BLOQUEADO por DEC-05(fase) |
+
+## CONV-20 — Pegadinhas de soundness (pedido do usuário 2026-12-13)
+
+| ID | Item | Origem | Status |
+|----|------|--------|--------|
+| CONV-20b | Itens 11–14 (ramos): golden documentado do contrato atual + reavaliar quando DEC-04(B) executar  (mesmo lote) | BLOQUEADO por DEC-04 |
+| CONV-20d | Pegadinha #9 (`2^3^2 == 512`): literais aninhados `Pow(Pow(a,b),c)` não são reavaliados — fold barato da mesma família do fold de expoente inteiro de base literal | pegadinhas_20_cas.md #9; CONV-100a handoff | PENDENTE |
+
+Concluídos nesta campanha (histórico vive no git log): **CONV-100a** (82/82 positivos [P]/[Q]
+provados + 6 controles negativos; causa-raiz #19/#23/#82 fechada no canonical-kernel — `296b073`),
+**CONV-20a** (20 pegadinhas com medição bidirecional: ZERO violação de soundness remanescente),
+**CONV-20c** (item #20 medido host E build-embed `-DSYMMATH_NO_EXCEPTIONS`: sem divergência de
+largura de inteiro) e **CONV-40a** (70 asserts D1–D20/L1–L20 + correção de soundness em
+`limit_detail::eval_pow` — `f111610`).
+
+## GAP-DEC — Achados que precisam de decisão formal do usuário
+
+| ID | Item | Evidência | Status |
+|----|------|-----------|--------|
+| GAP-01 | Política de `0^0` / expoente zero simbólico: `equivalent(pow(x,0), 1)` devolve TRUE **sem** hipótese `Nonzero(x)` (raiz: `int_pow` em poly_canon trata expoente 0 sem olhar o ponto x=0, onde 0^0 é indeterminado). Casa com D13 da suíte CONV-40a. Duas saídas: definir convenção da casa 0^0:=1 (golden documentado) ou exigir Nonzero(x)/ausência no canonical-kernel (mudança de semântica com blast-radius) | pegadinhas_20_cas.md #18; golden module_pegadinhas_20 marcado [CONTRATO ATUAL] | AGUARDA-DECISÃO (usuário) |
+| GAP-02 | Reusar raíz exata (`solver_detail::exact_sqrt`) dentro do canonical-kernel exige decidir direção de dependência (core não pode descer para solver); pré-requisito de CONV-100c (√n·√n=n) e pegadinhas #4/#5 | src/solver/solve_detail.cpp:33 vs src/internal/poly_canon.cpp:253 | AGUARDA-DECISÃO (design) |
+
 ## COR — Core/engine
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
 | COR-01 (=T04) | Cabeçalhos Symbolic emergindo da RewriteTable distinguíveis no casamento | F2b | PENDENTE |
 | COR-02 (=T05) | Fronteira das APIs que devolvem Expression puro reportar FailureKind | failure.cpp | PENDENTE |
-| COR-04 | DEC-01=B: API aditiva equivalent-com-domínio sobre canon_rat_functions_equal (~40 linhas; D01/D04 preservados) | decisiones.md DEC-01 | EXECUTÁVEL (ordem 2) |
+| COR-04 | DEC-01=B entregue: `rational_equivalent` aditiva com domínio publicado sobre canon_rat_functions_equal (commit d5ffeea); A05/A06 provados | decisiones.md DEC-01; d5ffeea | CONCLUÍDO |
 | COR-05 | Canal de condições fase 1: overloads substitute/simplify recebendo GuardedExpression (quase sem bytes — DEC-05=C) | F4b; decisiones.md DEC-05 | EXECUTÁVEL (ordem 5, antes de N1-B) |
 | COR-06 | Parciais mistas irrepresentíveis: Derivative canônico com variáveis no DiffVar | F6b | PENDENTE |
 
@@ -160,8 +189,11 @@ paramétrica / SLD-02). Ordem de execução obrigatória definida pelo usuário:
 1. DEC-08 (rename) · 2. DEC-01(B) + DEC-06(B) · 3. N3(C→A exercised) + N4(A) ·
 4. DEC-04(B) → destrava TRG-02 · 5. DEC-05(C em fases) e só depois N1(B) ·
 6. DEC-07(B) · 7. DEC-02/N2/DEC-03 adiados (só documentação).
-Concluídos por esta missão: **INT-04 (=N3, escalada C→A pela cláusula condicionada registrada)**,
-**COR-03 (=T02)**, **MAT-05**. O histórico vive no git log.
+Concluídos por esta missão: **INT-04 (=N3, escalada C→A pela cláusula condicionada registrada;**
+`2444b53`**), **COR-03 (=T02)** (`3138195`), **MAT-05** (`84ec5a2`), **DEC-08=A** (`7ba71bb`),
+**DEC-01=B** (`d5ffeea`, fecha D02 e COR-04/A05/A06), **DEC-06=B / INT-06** (`5bc728d`, ∫tanh²x
+por regra genérica + oráculo). Em auditoria: CONV-100a+20a e DEC-06 follow-up de limites.
+O histórico vive no git log.
 
 ---
 

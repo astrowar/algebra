@@ -36,7 +36,7 @@
 | --- | --- | --- | --- |
 | XD1a/b/c/e | derivada componente-a-componente de Vector/Matrix com funções/sombras/potências sai EXATA (x²→2x, sen→cos, exp→exp); helper público novo NÃO necessário — o canal é o loop do consumidor sobre `at(r,c)`+`differentiate` (mesma decisão de superfície de `matrix_power`: composição vale, sem API wrapper) | DESIGN | teste fixa em `xd1-diferenciada-componente-a-componente`; nenhuma superfície nova (regra 1 do mission_rules respeitada) |
 | XD1f | regra do produto completa `(Mv)·w` nas TRÊS parcelas ((M'v)w+(Mv')w+(Mv)w') fecha `expr_equal(expand(l),expand(r))`; com apenas duas parcelas NÃO fecha — correto (dv≠0, dw≠0) | DESIGN | golden `xd1-leibniz-matricial` (prova simbólica, zero tolerância) |
-| XD1d | `differentiate(list(...))` devolve AUSÊNCIA estruturada (List fora das formas diferenciáveis) — coerente com política D-ausência; SEM canal público de derivada vetor-like | GAP | registrado como XDO-01 (decisão de superfície: wrapper `derive_vector`/descida em List exigiria assinatura nova — proibido sem aprovação); teste pina a ausência |
+| XD1d | `differentiate(list(...))` devolve AUSÊNCIA estruturada (List fora das formas diferenciáveis) — contrato escalar INTACTO; o canal público agora existe como porta ADITIVA `derive_vector` (N4=A, decisão do usuário) com FailureKind propagado por componente | GAP → FECHADO por N4=A | registered como XDO-01, concluído pela ordem 3 da execução DEC/N; teste `xd1-diferenciada-componente-a-componente` mantém o pin da ausência escalar + asserts positivos novos sobre a porta |
 
 ## Caso 2 — INTEGRAL × LINALG
 
@@ -78,7 +78,7 @@
 
 | Caso (probe) | Comportamento observado | Classificação | Ação |
 | --- | --- | --- | --- |
-| XD6a | `limit(List, point)` devolve valor nulo + status Unknown + FailureKind None — ausência HONESTA, porém SEM canal público de limite componente-a-componente (como derivative) | GAP | registrado como XDO-02; teste `xd6-limite-sobre-list-ausencia` pina a ausência + controle escalar (x²→3 dá 9 exato) |
+| XD6a | `limit(List, point)` devolve valor nulo + status Unknown + FailureKind None — ausência HONESTA mantida no contrato escalar; o canal componente-a-componente agora existe como porta ADITIVA `limit_vector` (N4=A), análoga ao `limit_nested` escalar | GAP → FECHADO por N4=A | registrado como XDO-02, concluído pela ordem 3; teste `xd6-limite-sobre-list-ausencia` mantém o pin + controle escalar (x²→3 dá 9 exato) e adiciona o list resolvido pela porta nova |
 
 ## Caso 7 — NUMÉRICO × SIMBÓLICO
 
