@@ -533,6 +533,207 @@ void dec04_branch_anti_overclaim() {
         "CONSERVADOR: sin²x−1=0 segue NotSupported (detecção não overclaims)");
 }
 
+// N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas: cada casus prova
+// (i) a CLASSIFICACAO (status + conteúdo das conditions, não só o status) e (ii) verificação
+// numérica INDEPENDENTE via instantiate() em atribuições racionais concretas (tolerâncias
+// mission_rules §7: real 1e-10 aqui; complexo 1e-6). Adversariais fixam o status quo de f1bea52:
+// sem hypothesis aplicável o par formal+Unknown NÃO regrediu nem vazou classificação.
+constexpr double kCplxTol = 1e-6;   // complexo conforme mission_rules §7
+
+std::vector<Expression> symbolic_roots_of(const SolutionSet& solved) {
+  std::vector<Expression> roots;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) roots.push_back(bindings.front().to);
+  return roots;
+}
+
+SolutionSet solve_param(const Expression& polynomial, const Assumptions& assumptions,
+                        SolveDomain domain = SolveDomain::Complex) {
+  return solve({cond_equal(polynomial, number(0))}, {X()}, assumptions,
+               options(domain, ClosedFormPolicy::Radicals));
+}
+
+bool has_claim_with_lhs(const Assumptions& conditions, PredicateKind kind, const Expression& lhs) {
+  for (const Assumption& item : conditions.items())
+    if (item.kind == kind && item.lhs == lhs) return true;
+  return false;
+}
+
+// Instancia um par conjugado em (a,b,c) e devolve os slots avaliados [re0,im0,re1,im1] —
+// verificação independente do casus D<0 contra a aritmética clássica no host.
+std::vector<double> conj_pair_values(const SolutionSet& solved,
+                                     std::initializer_list<std::pair<long long, Expression>> assigns) {
+  std::vector<double> out;
+  bool ok = true;
+  for (const std::vector<Replacement>& bindings : solved.solutions) {
+    Expression root = bindings.front().to;
+    for (const auto& [index, value] : assigns)
+      root = subst_symbol(root, Identifier(std::string(&"abc"[index], 1)), value);
+    out.push_back(eval_double_forward(complex_real_part(root), &ok));
+    out.push_back(eval_double_forward(complex_imaginary_part(root), &ok));
+  }
+  check(ok, "slots re/im do par conjugado são avaliáveis no harness");
+  return out;
+}
+
+void golden_n1_casus_positive() {
+  group("n1-casus-positive");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), real(c), nonzero(a), greater(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + c, hypotheses);
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 2,
+        "N1=D>0: par publicado COMPLETO sob hypothesis Greater(D,0)");
+  // (i) classificação: as hypotheses consumidas vivem em conditions (não só o status).
+  check(solved.conditions.has_nonzero(a) && solved.conditions.has_real(a) &&
+            solved.conditions.has_real(b) && solved.conditions.has_real(c) &&
+            has_claim_with_lhs(solved.conditions, PredicateKind::Greater, disc),
+        "N1=D>0: conditions carregam Nonzero(a)+Real(a,b,c)+Greater(D,0)");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots[0] == (-b - sqrt(disc)) / (number(2) * a) &&
+            roots[1] == (-b + sqrt(disc)) / (number(2) * a),
+        "N1=D>0: raízes são o par Bhaskara canônico (−b∓√D)/(2a) — machinery SLD-02 reusado");
+  // (ii) verificação numérica à mão: (1,1,−1)⇒D=5>(−1±√5)/2; (1,−3,2)⇒D=1={1,2} EXATAS.
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(1)}, {2, number(-1)}}),
+                 {(-1 - std::sqrt(5.0)) / 2, (-1 + std::sqrt(5.0)) / 2}),
+        "N1=D>0 valor: (1,1,−1) ≡ (−1±√5)/2 em 1e-10");
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(-3)}, {2, number(2)}}), {1.0, 2.0}),
+        "N1=D>0 valor: (1,−3,2) ⇒ raízes EXATAS {1, 2} ((3±√1)/2 à mão)");
+  const SolutionSet real_dom = solve_param(a * x * x + b * x + c, hypotheses, SolveDomain::Real);
+  check(real_dom.size() == 2 && real_dom.status == SolveStatus::Complete &&
+            real_dom.conditions.has_nonzero(a),
+        "N1=D>0 sob Real: mesmo par fecha Complete (realidade provada pela hypothesis)");
+}
+
+void golden_n1_casus_zero() {
+  group("n1-casus-zero");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b");
+  const Expression disc = b * b - number(4) * a;   // c = 1
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), nonzero(a), equal(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + number(1), hypotheses);
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 1 &&
+            has_claim_with_lhs(solved.conditions, PredicateKind::Equal, disc),
+        "N1=D=0: raiz DUPLA única publicada Completa com Equal(D,0) nas conditions");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots[0] == (-b) / (number(2) * a),
+        "N1=D=0: raiz estrutural −b/(2a) (Bhaskara colapsa quando √D morre)");
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(2)}}), {-1.0}),
+        "N1=D=0 valor: x²+2x+1 (a=1,b=2) ⇒ raiz dupla −1 exata");
+  check(close_to(instantiate(roots, {{0, number(4)}, {1, number(-4)}}), {0.5}),
+        "N1=D=0 valor: 4x²−4x+1 (a=4,b=−4) ⇒ raiz dupla 1/2 exata");
+  // D ≡ 0 IDENTITICAMENTE (x²+2ax+a²): a própria algebra fecha o casus zero sem claim externa
+  // (disc normaliza em 0; lider racional 1 dispensa Nonzero espurio — só Real(a) é pedido).
+  const SolutionSet identity_case =
+      solve_param(x * x + number(2) * a * x + a * a, assumptions({real(a)}));
+  check(identity_case.size() == 1 && identity_case.status == SolveStatus::Complete,
+        "N1=D≡0: x²+2ax+a² fecha raiz dupla SEM claim de sinal (disc normaliza em 0)");
+  check(close_to(instantiate(symbolic_roots_of(identity_case), {{0, number(3)}}), {-3.0}),
+        "N1=D≡0 valor: raiz dupla de (x+a)² é −a = −3 para a=3 (verificação independente)");
+}
+
+void golden_n1_casus_negative() {
+  group("n1-casus-negative");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), real(c), nonzero(a), less(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + c, hypotheses);
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 2 &&
+            has_claim_with_lhs(solved.conditions, PredicateKind::Less, disc),
+        "N1=D<0: par conjugado Complex Completo com Less(D,0) nas conditions");
+  bool all_complex = true;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    all_complex = all_complex && is_complex_number(bindings.front().to);
+  check(all_complex, "N1=D<0: nós Complex honestos (node core existente; slot im = coef REAL)");
+}
+
+// (ii) do casus D<0: verificação numérica INDEPENDENTE à mão sobre o mesmo par classificado.
+void golden_n1_casus_negative_values() {
+  group("n1-casus-negative");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), real(c), nonzero(a), less(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + c, hypotheses);
+  // (1,0,1)⇒x²+1: Re=0, Im=±1; (1,1,2)⇒D=−7: raízes (−1±i√7)/2.
+  const std::vector<double> first = conj_pair_values(solved, {{0, number(1)}, {1, number(0)}, {2, number(1)}});
+  check(first.size() == 4 && std::abs(first[0]) <= kCplxTol && std::abs(std::abs(first[1]) - 1.0) <= kCplxTol &&
+            std::abs(first[2]) <= kCplxTol && std::abs(first[1] + first[3]) <= kCplxTol,
+        "N1=D<0 valor: (1,0,1) ⇒ Re=0, Im=±1 exatos (par simétrico) em 1e-6");
+  const std::vector<double> second = conj_pair_values(solved, {{0, number(1)}, {1, number(1)}, {2, number(2)}});
+  const double sqrt7_over_2 = std::sqrt(7.0) / 2.0;
+  check(second.size() == 4 && std::abs(second[0] + 0.5) <= kCplxTol &&
+            std::abs(std::abs(second[1]) - sqrt7_over_2) <= kCplxTol &&
+            std::abs(second[2] + 0.5) <= kCplxTol && std::abs(second[1] + second[3]) <= kCplxTol,
+        "N1=D<0 valor: (1,1,2) ⇒ Re=−0.5, |Im|=√7/2≈1.32287566 em 1e-6 (host Math::sqrt)");
+  // Sob Real: casus D<0 com coeficientes reais PROVA ausência de raiz real (conj pair vazio).
+  const SolutionSet real_neg = solve_param(a * x * x + b * x + c, hypotheses, SolveDomain::Real);
+  check(real_neg.proven_empty() && real_neg.failure == FailureKind::None &&
+            real_neg.conditions.has_nonzero(a),
+        "N1=D<0 sob Real: par conjugado ⇒ prova honesta de AUSÊNCIA de raiz real (proven_empty)");
+}
+
+void adversarial_n1_formal_status_quo() {
+  group("n1-adversarial-status-quo");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Expression equation = a * x * x + b * x + c;
+  // SEM hypothesis alguma: par formal+Unknown permanece INTACTO (status quo de f1bea52).
+  const SolutionSet bare = solve_param(equation, Assumptions{}, SolveDomain::Real);
+  check(bare.status == SolveStatus::Unknown && bare.size() == 2 && bare.conditions.empty(),
+        "adversarial: sem hypotheses ⇒ par formal+Unknown e conditions VAZIAS (não vaza casus)");
+  // Nonzero+Real porém SEM sign claim sobre D: continua Unknown (classificação exige o sinal).
+  const Assumptions no_sign = assumptions({real(a), real(b), real(c), nonzero(a)});
+  const SolutionSet unsigned_set = solve_param(equation, no_sign, SolveDomain::Real);
+  check(unsigned_set.status == SolveStatus::Unknown && unsigned_set.conditions.empty(),
+        "adversarial: Nonzero+Real sem claim de sinal ⇒ permanece formal+Unknown");
+  // Caso concreto de hoje: (1,1,−1) pelo caminho racional segue dando (−1±√5)/2 inalterado.
+  const SolutionSet concrete = solve({cond_equal(x * x + x - number(1), number(0))}, {X()});
+  check(concrete.size() == 2 &&
+            close_to(evaluated(symbolic_roots_of(concrete)),
+                     {(-1 - std::sqrt(5.0)) / 2, (-1 + std::sqrt(5.0)) / 2}),
+        "concreto (1,1,−1): (−1±√5)/2 segue publicado exatamente como antes do N1");
+}
+
+void adversarial_n1_missing_hypotheses() {
+  group("n1-adversarial-hypotheses");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Expression equation = a * x * x + b * x + c;
+  // a≠0 NÃO-suposto (só Real + claim de sinal): ausência honesta — fallback formal preservado.
+  const Assumptions missing_nonzero =
+      assumptions({real(a), real(b), real(c), greater(disc, number(0))});
+  const SolutionSet no_leading = solve_param(equation, missing_nonzero, SolveDomain::Real);
+  check(no_leading.status == SolveStatus::Unknown && no_leading.conditions.empty(),
+        "adversarial: Nonzero(a) não-suposto ⇒ nenhuma classificação publicada (ausência honesta)");
+  // Real faltando em um coeficiente (c): a classificação recusa-se — hipótese incompleta.
+  const Assumptions missing_real =
+      assumptions({real(a), real(b), nonzero(a), greater(disc, number(0))});
+  check(solve_param(equation, missing_real, SolveDomain::Real).status == SolveStatus::Unknown,
+        "adversarial: Real(c) ausente ⇒ nenhuma classificação (ausência honesta)");
+  // Sign claim fora do discriminante ou não-polinomial jamais dispara: permanece o formal.
+  const Assumptions wrong_claim =
+      assumptions({real(a), real(b), real(c), nonzero(a), greater(a, number(0))});
+  const SolutionSet irrelevant = solve_param(equation, wrong_claim, SolveDomain::Real);
+  check(irrelevant.status == SolveStatus::Unknown && irrelevant.conditions.empty(),
+        "adversarial: claim sobre 'a' (não sobre D) não publica casus");
+  const Assumptions opaque_claim =
+      assumptions({real(a), real(b), real(c), nonzero(a), greater(sin(disc), number(0))});
+  check(solve_param(equation, opaque_claim, SolveDomain::Real).status == SolveStatus::Unknown,
+        "adversarial: sin(D)>0 (fora do polinômio) não dispara classificação");
+}
+
 }  // namespace
 
 int main() {
@@ -553,5 +754,11 @@ int main() {
   run(cross_validation_quartic_and_bracket);
   run(dec04_branch_limited_cases);
   run(dec04_branch_anti_overclaim);
+  run(golden_n1_casus_positive);
+  run(golden_n1_casus_zero);
+  run(golden_n1_casus_negative);
+  run(golden_n1_casus_negative_values);
+  run(adversarial_n1_formal_status_quo);
+  run(adversarial_n1_missing_hypotheses);
   return report("solver_solve_test OK");
 }

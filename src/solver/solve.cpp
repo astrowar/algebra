@@ -309,9 +309,31 @@ namespace {
 // SLD-02: uma ÚNICA recusa do canon fecha quando a camada quadrática paramétrica a aceita.
 // Sistemas mistos ou multiplas recusas permanecem NotSupported (interseção de radicais
 // simbolicos exigiria avaliar equalidade — sem canal de conditions, gap declarado).
+//
+// N1/OPCAO_B: com hypotheses explicitas (Nonzero(A) + Real(coeficientes) + claim de sinal sobre
+// o discriminante) o MESMO par fecha CLASSIFICADO por casus, publicando as hypothesis em
+// `conditions` com status Complete. Sob Real, o casus D<0 prova que nao ha raiz real (par
+// conjugado => conjunto completo vazio). Sem claim aplicavel cai no par formal+Unknown de f1bea52.
+std::optional<SolutionSet> cased_parametric_set(const Expression& equation, const Expression& var,
+                                               const Assumptions& assumptions, SolveDomain domain) {
+  const auto cased = solver_detail::cased_quadratic_roots(equation, var, assumptions);
+  if (!cased) return std::nullopt;
+  const bool conj_under_real = domain == SolveDomain::Real && !cased->roots.empty() &&
+                               is_complex_number(cased->roots.front());
+  SolutionSet solved = conj_under_real ? closed_set({}) : closed_set(wrap(var, cased->roots));
+  solved.conditions = cased->conditions;
+  TRACE_STEP("solve/cased_bhaskara", equation, list(cased->roots),
+             "N1=B: casus por sign-do-discriminant sob hypotheses (D≷/=0 + Nonzero(A) + Real)");
+  return solved;
+}
+
 std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>& refused,
-                                                  const Expression& var, SolveDomain domain) {
+                                                  const Expression& var,
+                                                  const Assumptions& assumptions,
+                                                  SolveDomain domain) {
   if (refused.size() != 1) return std::nullopt;
+  const auto cased = cased_parametric_set(refused.front(), var, assumptions, domain);
+  if (cased) return cased;
   const auto roots = solver_detail::parametric_quadratic_roots(refused.front(), var);
   if (!roots) return std::nullopt;
   SolutionSet solved = closed_set(wrap(var, *roots));
@@ -356,8 +378,8 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
 // Desfecho único das recusas do canon: Bhaskara paramétrico (SLD-02), depois diagnóstico de
 // ramo DEC-04=B, senão NotSupported honesto.
 SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expression& var,
-                             const SolveOptions& options) {
-  const auto closed = parametric_refusal_set(refused, var, options.domain);
+                             const Assumptions& assumptions, const SolveOptions& options) {
+  const auto closed = parametric_refusal_set(refused, var, assumptions, options.domain);
   if (closed) return *closed;
   if (refused.size() == 1 && branch_ambiguous_equation(refused.front(), var)) {
     TRACE_STEP("solve/branch_limited", refused.front(), Expression(),
@@ -385,7 +407,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
   }
   if (!refused.empty()) {
     if (!active.empty()) return failed_set(FailureKind::NotSupported);
-    return refusal_solution(refused, var, options);
+    return refusal_solution(refused, var, assumptions, options);
   }
   if (active.empty()) return closed_set({});   // sistema identico: ver semântica no relatorio
   const std::size_t trial_limit = static_cast<std::size_t>(std::max<long long>(

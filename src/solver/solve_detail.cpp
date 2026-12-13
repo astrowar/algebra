@@ -228,11 +228,14 @@ bool is_structural_zero(const Expression& value) {
   return value.type() == NodeType::Rational && value.rational_value().is_zero();
 }
 
-// Par Bhaskara formal (−B ∓ √(B²−4AC))/(2A) em ordem deterministica (- primeiro, depois +),
-// com literais neutros/ausentes FORA da arvore: sem numeral espurio do tipo mul(2,1) ou
-// mul(mul(4,a),1). Cada parte sai pelas mesmas fabricas/operatores canonicos do core.
-std::vector<Expression> bhaskara_pair(const std::vector<Expression>& coeffs) {
-  const Expression b = coeffs[1].is_null() ? number(1) : coeffs[1];
+// Pecas compartilhadas de Bhaskara: denominador 2A e termo cruzado 4AC — fonte unica da
+// montagem de literais (sem segunda verdade entre formula e discriminante B^2-4AC).
+struct BhaskaraParts {
+  Expression denominator;
+  Expression cross;
+};
+
+BhaskaraParts bhaskara_parts(const std::vector<Expression>& coeffs) {
   Expression denominator = number(2);
   Expression cross = number(4);
   if (!is_rational_one(coeffs[2])) {
@@ -240,8 +243,15 @@ std::vector<Expression> bhaskara_pair(const std::vector<Expression>& coeffs) {
     cross = cross * coeffs[2];
   }
   if (!coeffs[0].is_null() && !is_rational_one(coeffs[0])) cross = cross * coeffs[0];
-  const Expression radical = sqrt(b * b - cross);
-  return {(-b - radical) / denominator, (-b + radical) / denominator};
+  return {denominator, cross};
+}
+
+// Par Bhaskara formal (−B ∓ √(B²−4AC))/(2A) em ordem deterministica (- primeiro, depois +),
+// com literais neutros/ausentes FORA da arvore: sem numeral espurio do tipo mul(2,1) ou
+// mul(mul(4,a),1). Cada parte sai pelas mesmas fabricas/operatores canonicos do core.
+std::vector<Expression> bhaskara_pair_from(const BhaskaraParts& parts, const Expression& b) {
+  const Expression radical = sqrt(b * b - parts.cross);
+  return {(-b - radical) / parts.denominator, (-b + radical) / parts.denominator};
 }
 
 }  // namespace
@@ -254,7 +264,143 @@ std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expressi
   // Grau exatamente 2 com lider estruturalmente nao-nulo: simbolo livre e tratado como parametro
   // GENERICO (formula formal). Lider literal zero => equacao degenerada: ausencia preservada.
   if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
-  return bhaskara_pair(*coeffs);
+  const Expression b = (*coeffs)[1].is_null() ? number(1) : (*coeffs)[1];
+  return bhaskara_pair_from(bhaskara_parts(*coeffs), b);
+}
+
+namespace {
+
+// N1=B: casus do discriminante uma vez que as hypotheses foram conferidas.
+enum class DiscCasus { Positive, Negative, Zero };
+
+struct CasusMatch {
+  DiscCasus casus;
+  Assumption claim;          // hypothesis declarada usada (ignored quando claimed == false)
+  bool claimed = false;
+};
+
+// Folhas Symbol livres em ordem de primeira aparicao (coeficientes polinomiais nao escondem
+// atomos; racionais/literais contribuem nada).
+void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out) {
+  if (node.type() == NodeType::Symbol) {
+    if (std::find(out.begin(), out.end(), node) == out.end()) out.push_back(node);
+    return;
+  }
+  for (const Expression& child : node.args()) collect_symbol_leaves(child, out);
+}
+
+// Conditions da classificacao real: cada Symbol livre dos coeficientes DEVE ser Real declarado
+// (D ≷ 0 pressoe corpo REAL) e vai publicado em real(...). Falta alguma => false (ausencia).
+bool real_coefficient_conditions(const std::vector<Expression>& coeffs,
+                                 const Assumptions& assumptions, Assumptions* conditions) {
+  std::vector<Expression> symbols;
+  for (const Expression& coeff : coeffs)
+    if (!coeff.is_null()) collect_symbol_leaves(coeff, symbols);
+  for (const Expression& sym : symbols) {
+    if (!assumptions.has_real(sym)) return false;
+    *conditions = conditions->with(real(sym));
+  }
+  return true;
+}
+
+// Contribui Nonzero(lider) SOMENTE quando o lider menciona simbolo livre: lider racional
+// nao-nulo ja e nao-nulo por aritmetica — sem hypothesis espuria exigida nem publicada.
+bool leading_nonzero_condition(const Expression& leading, const Assumptions& assumptions,
+                               Assumptions* conditions) {
+  std::vector<Expression> symbols;
+  collect_symbol_leaves(leading, symbols);
+  if (symbols.empty()) return true;
+  if (!assumptions.has_nonzero(leading)) return false;
+  *conditions = conditions->with(nonzero(leading));
+  return true;
+}
+
+// Um lado da claim normalizado como CanonPoly (literal zero => polinomio nulo).
+std::optional<CanonPoly> canon_side(const Expression& side, const Assumptions& assumptions) {
+  if (is_zero_term(side)) return CanonPoly{};
+  CanonBudget budget{4096};
+  return canon_polynomial(side, assumptions, budget);
+}
+
+// Veredito de UMA item: D ≷/= 0 modulo normalizacao polinomial nos dois lados (orientacao
+// invertida aceita: greater(0, D) e less(D, 0) provam ambos D < 0).
+std::optional<CasusMatch> casus_of_item(const Assumption& item, const CanonPoly& disc,
+                                        const Assumptions& assumptions) {
+  const auto lhs = canon_side(item.lhs, assumptions);
+  const auto rhs = canon_side(item.rhs, assumptions);
+  if (!lhs || !rhs) return std::nullopt;
+  const bool lhs_disc = *lhs == disc;
+  const bool rhs_disc = *rhs == disc;
+  const bool lhs_zero = canon_is_zero(*lhs);
+  const bool rhs_zero = canon_is_zero(*rhs);
+  switch (item.kind) {
+    case PredicateKind::Greater:
+      if (lhs_disc && rhs_zero) return CasusMatch{DiscCasus::Positive, item, true};
+      if (lhs_zero && rhs_disc) return CasusMatch{DiscCasus::Negative, item, true};
+      break;
+    case PredicateKind::Less:
+      if (lhs_disc && rhs_zero) return CasusMatch{DiscCasus::Negative, item, true};
+      if (lhs_zero && rhs_disc) return CasusMatch{DiscCasus::Positive, item, true};
+      break;
+    case PredicateKind::Equal:
+      if ((lhs_disc && rhs_zero) || (lhs_zero && rhs_disc))
+        return CasusMatch{DiscCasus::Zero, item, true};
+      break;
+    default:
+      break;
+  }
+  return std::nullopt;
+}
+
+// Casus do discriminante: D ≡ 0 fecha raiz dupla SEM claim externa; fora disso exige a claim
+// Greater/Less/Equal declarada. Sem nenhuma aplicavel => nullopt (status quo formal+Unknown).
+std::optional<CasusMatch> casus_for(const CanonPoly& disc, const Assumptions& assumptions) {
+  if (canon_is_zero(disc)) return CasusMatch{DiscCasus::Zero, Assumption{}, false};
+  for (const Assumption& item : assumptions.items()) {
+    const auto matched = casus_of_item(item, disc, assumptions);
+    if (matched) return matched;
+  }
+  return std::nullopt;
+}
+
+// Raizes fechadas por casus: D>0 par generico de Bhaskara; D=0 raiz dupla −B/(2A); D<0 par
+// conjugado Complex cujo slot im carrega o COEFICIENTE REAL ±√(−D)/(2A) (contrato complex).
+std::vector<Expression> casus_roots(DiscCasus casus, const BhaskaraParts& parts,
+                                    const Expression& b) {
+  switch (casus) {
+    case DiscCasus::Positive: return bhaskara_pair_from(parts, b);
+    case DiscCasus::Zero: return {(-b) / parts.denominator};
+    case DiscCasus::Negative:
+      return conjugate_pair((-b) / parts.denominator,
+                            sqrt(parts.cross - b * b) / parts.denominator);
+    default:
+      break;
+  }
+  return {};
+}
+
+}  // namespace
+
+std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, const Expression& var,
+                                                    const Assumptions& assumptions) {
+  const auto coeffs = read_param_coeffs(expr, var);
+  if (!coeffs) return std::nullopt;
+  const Expression& leading = (*coeffs)[2];
+  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
+  Assumptions base_conditions;
+  if (!real_coefficient_conditions(*coeffs, assumptions, &base_conditions)) return std::nullopt;
+  if (!leading_nonzero_condition(leading, assumptions, &base_conditions)) return std::nullopt;
+  const Expression b = (*coeffs)[1].is_null() ? number(1) : (*coeffs)[1];
+  const BhaskaraParts parts = bhaskara_parts(*coeffs);
+  CanonBudget budget{4096};
+  const auto disc_poly = canon_polynomial(b * b - parts.cross, assumptions, budget);
+  if (!disc_poly) return std::nullopt;
+  const auto matched = casus_for(*disc_poly, assumptions);
+  if (!matched) return std::nullopt;
+  CasedQuadratic result;
+  result.roots = casus_roots(matched->casus, parts, b);
+  result.conditions = matched->claimed ? base_conditions.with(matched->claim) : base_conditions;
+  return result;
 }
 
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,

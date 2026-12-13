@@ -64,6 +64,19 @@ std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, co
 std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr,
                                                                  const Expression& var);
 
+// N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas. Exige no canal de
+// conditions: Nonzero(lider A), Real(cada simbolo livre dos coeficientes) e uma claim
+// Greater/Less/Equal casando D = B^2 - 4AC com zero ate normalizacao polinomial (ou D ≡ 0).
+// Devolve as raizes fechadas do casus (D>0 par generico; D=0 raiz dupla; D<0 par conjugado
+// Complex) MAIS as hypothesis consumidas para publicar. nullopt quando nenhuma claim aplicavel
+// existe — o chamador entao preserva o comportamento formal+Unknown de SLD-02 intacto.
+struct CasedQuadratic {
+  std::vector<Expression> roots;   // par/dupla fechada conforme o casus
+  Assumptions conditions;          // hypothesis declaradas consumidas (nonzero + real + sign)
+};
+std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, const Expression& var,
+                                                    const Assumptions& assumptions);
+
 // Normaliza `expr` como polinômio na variável `var`: nullopt quando há outro átomo
 // (parametro/transcendental) ou forma nao polynomializavel. Coeficientes sempre Rationais.
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
