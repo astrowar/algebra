@@ -5,8 +5,10 @@
 #include "symmath/algebra/trigonometric.hpp"
 
 #include "internal/poly_canon.hpp"
+#include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -350,18 +352,83 @@ Expression trig_to_exp(const Expression& expression) { return to_exp_tree(expres
 
 Expression exp_to_trig(const Expression& expression) { return to_trig_tree(expression); }
 
-Expression function_expand(const Expression& expression) { return expression; }
+// --- T03 (GAP docs/TODO.md): expansao de potencias GUARDADA por hypotheses ----------------
+// Politicas sound, sem motor de inferencia: as provas vem direto da colecao Assumptions
+// (igualdade estrutural). Sem prova demonstrada a transformacao nao ocorre (ausencia honesta).
+namespace {
 
-// Sem hipóteses explícitas a transformacao de potencias permanece formal; sem
-// allow_conditional ela e rejeitada (retorna a entrada) ate haver inferencia.
-Expression power_expand(const Expression& expression, const Assumptions&) {
-  return expression;
+// Expoente inteiro demonstravel: declarado via Integer(n) ou literal numerico inteiro.
+bool integer_proof(const Expression& exponent, const Assumptions& assume) {
+  if (assume.has_integer(exponent)) return true;
+  const auto value = exponent.try_rational();
+  return value && value->is_integer();
 }
 
+// (x·y)^n -> x^n·y^n exige todos os fatores Positive OU expoente inteiro demonstravel.
+std::optional<Expression> product_power_rule(const Expression& base, const Expression& exponent,
+                                             const Assumptions& assume) {
+  if (base.type() != NodeType::Mul || base.args().size() < 2) return std::nullopt;
+  const auto factors = base.args();   // cópia local: args() devolve por valor
+  const bool positive_factors =
+      std::all_of(factors.begin(), factors.end(),
+                  [&](const Expression& factor) { return assume.has_positive(factor); });
+  if (!positive_factors && !integer_proof(exponent, assume)) return std::nullopt;
+  std::vector<Expression> parts;
+  for (const Expression& factor : factors) parts.push_back(make_pow(factor, exponent));
+  return make_mul(parts);
+}
+
+// (x^m)^n -> x^(m·n): politica conservadora so com Positive(x) — fora do dominio real
+// positivo a identidade falha (raizes de numeros negativos), entao permanece formal.
+std::optional<Expression> nested_power_rule(const Expression& node, const Assumptions& assume) {
+  if (node.type() != NodeType::Pow || node.args().size() != 2) return std::nullopt;
+  const Expression inner = node.args()[0];
+  if (inner.type() != NodeType::Pow || inner.args().size() != 2) return std::nullopt;
+  const Expression root = inner.args()[0];
+  if (!assume.has_positive(root)) return std::nullopt;
+  const auto m = inner.args()[1].try_rational();
+  const auto n = node.args()[1].try_rational();
+  if (!m || !n) return std::nullopt;
+  return make_pow(root, rational(m->numerator() * n->numerator(),
+                                 m->denominator() * n->denominator()));
+}
+
+// Aplica as regras nos Filhos primeiro e depois no no atual; nodes fora das guardas
+// permanecem FIÉIS entrada (D3, ausencia honesta).
+Expression power_tree(const Expression& expr, const Assumptions& assume) {
+  if (expr.is_null()) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expr.args()) {
+    const Expression next = power_tree(arg, assume);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression base = changed ? rebuild_with(expr, children) : expr;
+  if (base.type() == NodeType::Pow && base.args().size() == 2) {
+    if (auto hit = product_power_rule(base.args()[0], base.args()[1], assume)) return *hit;
+    if (auto hit = nested_power_rule(base, assume)) return *hit;
+  }
+  return base;
+}
+
+}  // namespace
+
+Expression function_expand(const Expression& expression) { return expression; }
+
+// Sem hipóteses explícitas a transformacao de potencias permanece formal; so se aplica sob
+// guarda demonstrada (Positive&&Positive dos fatores, Integer(n)/expoente inteiro literal,
+// ou Positive da base em (x^m)^n). Ausencia de prova ⇒ entrada intacta (ausencia honesta).
+Expression power_expand(const Expression& expression, const Assumptions& assumptions) {
+  return power_tree(expression, assumptions);
+}
+
+// Nao ha canal público de warning para condicionais; allow_conditional=true reusa a MESMA
+// guarda desta API. Sem Assumptions nesta variante nenhuma guarda demonstravel existe,
+// portanto o resultado e fiel entrada ate existirem hipoteses na forma rica.
 Expression power_expand(const Expression& expression, bool allow_conditional) {
   if (!allow_conditional) return expression;
-  // GAP T03 (docs/TODO.md): exigir positive(x) && positive(y) ou expoente inteiro.
-  return expression;
+  return power_tree(expression, Assumptions{});
 }
 
 }  // namespace symmath

@@ -38,7 +38,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
-| TRG-01 (=T03) | `power_expand(condicional)` deve exigir inferência positive&&positive ou expoente inteiro antes de transformar | trigonometric.cpp | EM ANDAMENTO |
 | TRG-02 | Ramos de inversas: arcsin(sin x)=x por intervalo principal; BranchLimited real no solve | INVERSE_TRIG_VALIDATION.md; fila #7 | AGUARDA-DECISÃO (DEC-04) |
 | TRG-03 | Valores especiais π/2: sin(π/2)=1 exige aritmética de constantes opacas (pi como Constant sem valor) | relatório transcendentes | PENDENTE |
 | TRG-04 | `trig_factor` e `function_expand` reais (fiéis à identidade hoje) | relatório transcendentes | PENDENTE |

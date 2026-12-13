@@ -42,10 +42,57 @@ void test_transformacoes_trig() {
   check(function_expand(gamma(X())) == gamma(X()), "function_expand cobre especiais sem reclamação");
 }
 
+// TRG-01/T03 goldens: expansao de potencias GUARDADA por hypotheses demonstradas; sem
+// prova, ausencia honesta (entrada intacta). Helper para manter o corpo do teste sob 30 linhas.
+namespace {
+
+void check_power_guarded_goldens() {
+  const Expression xy = mul({X(), Y()});
+  check(power_expand(pow(xy, 2), assumptions({positive(X()), positive(Y())})) ==
+            mul({pow(X(), 2), pow(Y(), 2)}),
+        "power_expand: (x·y)²=x²·y² sob positive&&positive");
+  check(power_expand(pow(xy, 3), assumptions({integer(number(3))})) ==
+            mul({pow(X(), 3), pow(Y(), 3)}),
+        "power_expand: Integer(n) declarado distribui sem positividade");
+  check(power_expand(pow(xy, symbol("n")), assumptions({integer(symbol("n"))})) ==
+            mul({pow(X(), symbol("n")), pow(Y(), symbol("n"))}),
+        "power_expand: expoente simbólico com Integer(n) distribui");
+  check(power_expand(pow(xy, rational(1, 2)),
+                     assumptions({positive(X()), positive(Y())})) ==
+            mul({sqrt(X()), sqrt(Y())}),
+        "power_expand: (x·y)^½=√x·√y sob positive&&positive");
+}
+
+void check_power_absence_goldens() {
+  const Expression xy = mul({X(), Y()});
+  // Sem hipoteses NENHuma das regras dispara: expoentes nao inteiros e bases negativas
+  // permanecem FIÉIS entrada (decide somente a guarda positiva/inteira).
+  check(power_expand(pow(mul({number(-1), Y()}), symbol("a")), assumptions({})) ==
+            pow(mul({number(-1), Y()}), symbol("a")),
+        "power_expand: (-1·y)^a intacto sem hipóteses");
+  check(power_expand(pow(xy, rational(1, 2)), assumptions({})) == pow(xy, rational(1, 2)),
+        "power_expand: (x·y)^½ intacto sem hipóteses");
+  // Adversarial determinístico: o expoente literal 2 É inteiro demonstrável, logo a guarda
+  // inteira dispara mesmo sem positivity ((−1·y)²=(−1)²·y² é sound para todo y). Via colecao
+  // explicita de hipóteses (o overload booleano de um argumento permanece fiel por contrato).
+  check(power_expand(pow(mul({number(-1), Y()}), 2), assumptions({})) ==
+            mul({pow(number(-1), 2), pow(Y(), 2)}),
+        "power_expand: expoente inteiro literal decide sozinho (-1 pinado)");
+  // (x^m)^n -> x^(m·n): politica conservadora exige Positive(x); sem ela permanece formal.
+  check(power_expand(pow(pow(X(), 2), 3), assumptions({})) == pow(pow(X(), 2), 3),
+        "power_expand: (x²)³ intacto sem positive(x) (ausência honesta)");
+  check(power_expand(pow(pow(X(), 2), 3), assumptions({positive(X())})) == pow(X(), 6),
+        "power_expand: (x²)³=x⁶ sob positive(x)");
+}
+
+}  // namespace
+
 void test_power_e_complex() {
   const Expression root = sqrt(pow(X(), 2));
   check(power_expand(root, assumptions({})) == root, "power_expand aceita hipóteses");
   check(power_expand(root, false) == root, "variante booleana recusa condicional por padrão");
+  check_power_guarded_goldens();
+  check_power_absence_goldens();
   const Expression value = complex_number(number(3), number(4));
   check(complex_expand(value) == value, "complex_expand fiel");
   check(complex_expand(value, assumptions({real(X())})) == value, "hipóteses viajam sem efeito colateral");
@@ -170,10 +217,36 @@ void test_complex_hospital_host() {
         "CP10 host: partes batem com std::complex<double> dentro de 1e-6");
 }
 
+// Goldens de extração REAL de fração (T01/F3b) isoladas para manter o corpo ≤30 linhas.
+void test_extracao_fracao_goldens() {
+  const Expression zz = symbol("z");
+  // Cancelamento canônico ACEITÁVEL: o gcd monico (rf_reduce) cancela (x²−4)/(x−2) em x+2;
+  // deterministicamente o denominador vira 1 — a fração só sobrevive quando NÃO há átomo comum.
+  check(numerator((pow(X(), 2) - 4) / (X() - 2)) == (X() + 2) &&
+            denominator((pow(X(), 2) - 4) / (X() - 2)) == number(1),
+        "golden: (x²−4)/(x−2) canonicamente cancela -> numerator=x+2, denominator=1");
+  // F3b exige que denominator devolva UM FATOR DO DENOMINADOR quando a forma sobrevive:
+  // (x+y)/(x+z) não tem cancelamento possível -> os fatores originais voltam inteiros.
+  check(equivalent(numerator((X() + Y()) / (X() + zz)), Y() + X()) &&
+            equivalent(denominator((X() + Y()) / (X() + zz)), zz + X()),
+        "golden: (x+y)/(x+z) sobrevive -> denominator devolve o FATOR x+z, não a fração toda");
+  check(numerator(rational(1, 2)) == rational(1, 2) && denominator(rational(1, 2)) == number(1),
+        "constante rational 1/2: numerator=1/2 e denominator=1");
+}
+
 void test_partes_estruturais() {
   const Expression expression = add({X(), Y()});
-  check(numerator(expression) == expression && denominator(expression) == expression,
-        "numerator/denominator seguem stub honesto fora de contexto fracionário (GAP F3)");
+  // [ALG-01/T01 · GAP F3b] EXTRAÇÃO REAL: num/den saem do normalizador único
+  // (poly_canon/rf_from_expr+rf_reduce+render_poly). Polinômio é fração E/1 exata;
+  // fora do domínio racional -> NULL honesto (política F3c), nunca identidade disfarçada.
+  check(equivalent(numerator(expression), expression) && denominator(expression) == number(1),
+        "polynômio x+y: numerator=x+y e denominator=1 (E/1 é exato, não palpite)");
+  check(numerator(sin(X()) + 1).is_null() && denominator(sin(X()) + 1).is_null(),
+        "sin(x)+1 fora do domínio de fração -> NULL honesto (F3c), não identidade");
+  // Golden F3b item #3 'numerator_denominator_true_extraction': símbolos puros.
+  check(numerator(X() / Y()) == X() && denominator(X() / Y()) == Y(),
+        "golden: numerator(x/y)==x e denominator(x/y)==y (fatores reais)");
+  test_extracao_fracao_goldens();
   // gr-F3: contrato de index.hpp honrado — dentro do alcance SEMPRE sai parte.
   check(part(expression, position(1)) == X() && part(expression, position(2)) == Y(),
         "gr-F3: part extrai operandos dentro do alcance");
