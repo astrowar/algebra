@@ -91,8 +91,10 @@ relatório. Violação desta regra já causou perda de trabalho nesta sessão (i
 ## Higiene de medição de bytes (regra registrada pela auditoria — obrigatória)
 
 Medições de flash/módulo em builds incrementais podem ser INFLADAS por objetos STALE do link
-(incidente documentado: ~121 KB reportados vs 44.046 B reais — artefato de incremental, delta
-real zero; segundo caso: module_budget reportando 'linalg 204 KiB > teto' num build fora do
+(incidente documentado: ~121 KB reportados vs 44.046 B reais — causa-raiz FINAL identificada:
+CONFIGURE PARCIAL DE FLAGS, ver dupla evidência independente na linha HY-03 de docs/TODO.md; o header
+de tools/embedded_size.sh é a casa canônica dos quatro flags do perfil contratual.
+segundo caso: module_budget reportando 'linalg 204 KiB > teto' num build fora do
 perfil contratual, verde no embed real). Regra vale para flash E module_budget por módulo:
 antes de REPORTAR bytes, faça rebuild LIMPO do build-alvo (`rm -rf <build-dir>` + configure
 com as flags do perfil correspondente, ou build-dir dedicado novo). Números de handoff sem

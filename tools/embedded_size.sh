@@ -12,6 +12,19 @@
 #   3. tamanho strippado — tabela de símbolo em COFF ocupa mais que o código e NÃO vai para flash.
 #
 #   bash tools/embedded_size.sh [build-dir]      padrão: build-embed
+#
+# COMANDO CANÔNICO DE CONFIGURAÇÃO (HY-03 — casa oficial dos quatro flags):
+# os números deste script só valem para o PERFIL CONTRATUAL COMPLETO. Configure assim:
+#
+#   cmake -S . -B build-embed -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=MinSizeRel \
+#       -DSYMMATH_EMBEDDED_PROFILE=ON -DSYMMATH_ALLOW_EXCEPTIONS=OFF \
+#       -DSYMMATH_NO_IO=ON -DSYMMATH_EMBEDDED_FLAGS=ON
+#
+# OMITIR qualquer um dos quatro flags inflaciona a medição em ~78 KB sem mudança de código:
+# configurado o mesmo perfil SEM NO_IO/EMBEDDED_FLAGS, a árvore mede 121.870 B; com os quatro,
+# 44.046 B exatos (dupla evidência independente registrada na linha HY-03 de docs/TODO.md e em
+# docs/mission_rules.md §'Higiene de medição de bytes'). Antes de reportar bytes: rebuild LIMPO
+# (`rm -rf <build-dir>` + configure acima) — builds incrementais obsoletos também inflam.
 set -uo pipefail
 
 BUILD=${1:-build-embed}
