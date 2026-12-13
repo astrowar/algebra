@@ -406,5 +406,56 @@ componente (F13 propagate-failure é gap irmão).
 
 ---
 
+## DEC-09 — Política `x^0` simbólico vs literais (origem EQU-002, auditoria soundness)
+
+**Contexto.** O motor recusa `0^0` nos literais mas `equivalent(x^0, 1) = true` sem hipótese nonzero(x) (`poly_canon.cpp::int_pow`). Em ℂ\{0} a identidade vale e muitos CAS usam `x^0 = 1` por convenção. Revisor do relatório classificou como decisão de política, não bug — rebaixado de S1 a aguardando-decisão.
+
+**Opções:**
+- **OPCAO_A — Exigir nonzero(x)**: `x^0≡1` só com condição/hypothesis; consistente com o gate de literais; custo: comportamento existente vira ausência em alguns consumers (mudança observável — verificar goldens).
+- **OPCAO_B — Convenção `x^0=1` documentada**: aceitar como definição total (como na maioria dos CAS); atualizar header/doc declarando a convenção e alinhar os literais (`0^0` passa a ser 1 ou segue recusado por coerência — decisão dentro da opção).
+- **OPCAO_C — Híbrido**: `x^0=1` para átomo/símbolo livre + literal 0 continua recusado, documentados ambos no contrato público.
+
+**Recomendação (1 linha).** OPCAO_C: convenção explícita no header para símbolos livres, recusa preservada para 0⁰ — menos mudança observável, consistência documentada.
+
+- [ ] OPCAO_A — Exigir nonzero(x)
+- [ ] OPCAO_B — Convenção total x^0=1 documentada
+- [ ] OPCAO_C — Híbrido documentado (recomendada)
+
+---
+
+## DEC-10 — Domínio/convenção em limites unilaterais de ramos (origem CAL-002)
+
+**Contexto.** `limit(√x, x→0)` bilateral devolve Exists=0 sem condição (`limit_detail.cpp:63,409`). Sob ramo complexo principal o resultado é defensível (≈ pelos dois lados analiticamente); sob ℝ puro o limite bilateral NÃO existe (domínio só à direita). Depende de convenção ℝ vs ℂ ligada a DEC-04. Revisor sugeriu rebaixar a S2/decisão.
+
+**Opções:**
+- **OPCAO_A — Domínio real declarado**: limites bilaterais checam domínio lateral; √x→0 bilateral vira condicional/Unknown honesto (alinha com gates positive() existentes).
+- **OPCAO_B — Convenção complexa documentada**: manter Exists=0 e declarar no header que avaliadores assumem ramo principal ℂ.
+- **OPCAO_C — Manter现状**: documentar ambiguidade no header como KnownLimitation até DEC-04 fechar.
+
+**Recomendação (1 linha).** OPCAO_A se DEC-04 consolidar domínio-real-first; senão C temporário.
+
+- [ ] OPCAO_A — Checar domínio lateral (real-first)
+- [ ] OPCAO_B — Declarar convenção ℂ no contrato
+- [ ] OPCAO_C — Conhecido-limitação temporário até DEC-04
+
+---
+
+## DEC-11 — Condições de domínio em ∫tan (origem CAL-003)
+
+**Contexto.** `integrate(tan(x))` fecha sem conditions enquanto o irmão `∫1/x` recebe condition — inconsistência interna confirmada dinamicamente pelo auditor (`integ_detail.cpp:460 collect_poles`). Auditado como S2-candidato; revisor concordou que o argumento forte é a assimetria com 1/x.
+
+**Opções:**
+- **OPCAO_A — Publicar condições de polos** em tan/sec/csc como 1/x já publica (consistência mínima).
+- **OPCAO_B — BranchLimited nomeado** quando a primitiva depende de ramo (alinha com DEC-04=B).
+- **OPCAO_C — Tratar junto com DEC-04(B)** quando a onda de branches pousar (evita duas mexidas no mesmo arquivo).
+
+**Recomendação (1 linha).** OPCAO_A agora (barato e fecha a assimetria), B/C quando DEC-04 executar.
+
+- [ ] OPCAO_A — Polos publicados como 1/x
+- [ ] OPCAO_B — BranchLimited nomeado
+- [ ] OPCAO_C — Juntar com a onda DEC-04(B)
+
+---
+
 *Gerado pela missão 'decisões-em-aberto'. Para decidir: edite este arquivo marcando `- [x]` na
 opção escolhida em cada seção. Nenhuma linha de código foi alterada na produção deste documento.*

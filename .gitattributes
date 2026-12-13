@@ -1,0 +1,18 @@
+# Normalização de fim de linha: repositório canônico LF (INC-01 follow-up da revisão do relatório)
+* text=auto eol=lf
+
+# Binários — nunca normalizar
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.zip binary
+*.gz binary
+*.7z binary
+*.exe binary
+*.dll binary
+*.a binary
+*.o binary
+*.obj binary
