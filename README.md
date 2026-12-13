@@ -1,4 +1,4 @@
-# SymMath — Algebraic Calculations (missão de implementação concluída: Fases 1–5)
+# SymMath — Algebraic Calculations (missão concluída: Fases 1–5 + lotes pós-missão)
 
 O contrato público completo começou como esqueleto e foi trocado, fase a fase, para implementação
 real: **Fase 1** núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`,
@@ -9,9 +9,18 @@ limites exatos, integração imediata validada por derivação, séries com resi
 **Fase 5** solver/linalg/numeric (Gauss/RREF em Rational, Bareiss sobre Integer arbitrário,
 solve simbólico exato, eigen até grau 2, LP simplex Bland; bisseção com cota Rigorous genuína,
 Simpson adaptativo, RK4 rastreado e ponto único de pontos notáveis). Tudo sobre a camada canônica
-compartilhada (`src/internal/poly_canon`). Continuam stubs honestos apenas os itens listados na
-tabela abaixo + gaps documentados (`IntegrateOverRegion`; `solve` grau≥3 sem fatoração racional →
-`NotSupported`).
+compartilhada (`src/internal/poly_canon`). Depois vieram os lotes pós-missão: identidades
+transcendentes (`trig_identities`; `trig_expand`/`trig_reduce`/`trig_to_exp` reais; fábricas
+públicas `sinh`…`arctan` aditivas), integrações técnicas (oráculo de cancelamento racional na
+camada de confirmação; tabela G&R portada de `docs/reference/integral_tables/` com IDs por assert),
+correções de interação entre módulos (F1–F13: `expr_equal` com payload/fn_identity, `part` real
+por Index, `head(nulo)`=trap, `truncate` via Taylor real, `substitute` profundo simultâneo) e a
+implementação ampliada (integração geral L7–L9: partes LIATE, frações parciais cover-up, divisão
+imprópria; Cardano/Ferrari + RootOf tipado; complexos exatos em ℚ(i): `complex_expand`/
+`conjugate`/`abs` — ver `docs/complex_analysis.md`). Continuam stubs honestos apenas os itens
+listados na tabela abaixo + gaps documentados (`IntegrateOverRegion`; valor principal de Cauchy;
+polinômios sem estrutura dobrável além de Cardano/parciais-rationais permanecem `NotSupported`/
+`Unevaluated` — nunca palpite).
 
 ## Dois contratos que guiam o código
 
@@ -171,20 +180,22 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 | construção da AST (`symbol`, `rational`, operadores `+ - * / ^`); **Fase 3**: expansão distributiva real `expand`/`expand_all` | — |
 | padrão como valor; **Fase 2**: casamento real `match`/`match_with_bindings` (qualificadores `any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence_any`, `satisfying`; bindings em ordem de captura; `MatchResult::made_from`) | `replace_part`, `replace_at_levels` ainda devolvem a entrada |
 | definições por símbolo: `RewriteTable` imutável + **Fase 2**: `rewrite(...)` iterativo real com estratégia/limites de recursos | `rewrite_table` sem ciclo continua devolvendo a entrada quando nenhuma regra casa |
-| termos de função (`lambda`, `apply_function`), sem beta-reduction; **Fase 3**: fatoração real sobre Q — `factor`/`factor_terms`/`factor_list`/`factor_complete` (conteúdo + trinômio + diferença de quadrados) | `trig_*`, `exp_to_trig`, `function_expand`, `complex_expand`, `power_expand` |
+| termos de função (`lambda`, `apply_function`), sem beta-reduction; **Fase 3**: fatoração real sobre Q — `factor`/`factor_terms`/`factor_list`/`factor_complete` (conteúdo + trinômio + diferença de quadrados); **lote transcendentes**: motor de identidades `trig_identities` interno (`tan≡sin/cos`, reduções, valores especiais) consumido por `equivalent()`/`simplify` | `trig_factor`, `function_expand`, `power_expand` seguem fiéis à identidade |
 | listas na AST (`List`), atributos e retenção | traversal (`map_terms`, `nest*`, `fold_left`, `collect_subexpressions`) ainda não existe |
 | igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos; **Fase 3**: `simplify` guiado por `ComplexityFunction` + hipóteses (ex.: `x/x==1` só sob `Nonzero(x)`) | `full_simplify` |
 | hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`); **Fase 3**: camada racional exata real — `together`, `apart`, `cancel`/`cancel_with_domain`, `domain_restrictions` | `refine` segue honesto sem hipótese declarada |
 | formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`); **Fase 3**: `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` exatos sobre Q | — |
-| diagnóstico tipado (`Operation`, `StopReason`); **Fase 4**: `differentiate` real (regras formais: produto/cadeia/potências/trig/exp/log, ausência honesta fora delas), `limit` por avaliação exata + análise racional (status distingue "não existe"/"tem cotas"/"não sei"), integração imediata real validada por derivação (`integrate` com `ConstantPolicy`), séries `series`/Taylor-Maclaurin com residual `O(x^n)` tipado; **Fase 5**: linalg exato — Gauss/RREF e `linear_solve` em Rational com prova por posto, `inverse` com singularidade provada, `determinant` Bareiss sobre Integer arbitrário, LU, charpoly/eigensystem até grau 2, LP simplex (Bland) com Infeasible/Unbounded provados | `IntegrateOverRegion` é gap declarado de API |
-| **Fase 5**: solver simbólico `solve` exato (fatoração racional + deflação Ruffini, sistemas lineares racionais, `SolutionSet`+`Replacement`); grau≥3 sem fatoração → `NotSupported` documentado. Eixo numérico honesto — `n_value`, raízes por bisseção com Bolzano e cota `Approximation::Rigorous` genuína, Simpson adaptativo, somas finitas exatas, RK4 rastreado; ponto único de pontos notáveis (`num_detail::fn_notable_value`) | `eigen*` além do grau 2 (charpoly geral), otimização global |
+| diagnóstico tipado (`Operation`, `StopReason`); **Fase 4**: `differentiate` real (regras formais: produto/cadeia/potências/trig/exp/log, ausência honesta fora delas), `limit` por avaliação exata + análise racional (status distingue "não existe"/"tem cotas"/"não sei"), integração real validada por derivação (`integrate` com `ConstantPolicy`) e, no lote ampliado, **integração geral L7–L9**: partes por LIATE determinístico, frações parciais cover-up (lineares + uma quadrática com √(4AC−B²) racional), divisão imprópria automática — tudo confirmado pelo oráculo oficial, com condições `nonzero(x−ri)` publicáveis via Assumptions (canal F4 parcial); `trig_expand`/`trig_reduce`/`trig_to_exp` reais; séries `series`/Taylor-Maclaurin com residual `O(x^n)` tipado; **Fase 5**: linalg exato — Gauss/RREF e `linear_solve` em Rational com prova por posto, `inverse` com singularidade provada, `determinant` Bareiss sobre Integer arbitrário, LU, charpoly/eigensystem até grau 2, LP simplex (Bland) com Infeasible/Unbounded provados; **lote complexos**: aritmética fechada em ℚ(i) — `complex_expand`/`complex_conjugate`/`complex_abs` exatos sem aproximação (D29) | `IntegrateOverRegion` é gap declarado de API; valor principal de Cauchy documentado |
+| **Fase 5**: solver simbólico `solve` exato (fatoração racional + deflação Ruffini, sistemas lineares racionais, `SolutionSet`+`Replacement`); no lote ampliado, **Cardano/Ferrari** para cúbicas/quárticas (casus irreducibilis trigonométrico) e **RootOf tipado** k=0..deg−1 para graus maiores (raízes racionais absorvidas — x⁵−1 completa); cross-validação numérico↔simbólico ≤1e-10 nos testes dourados. Eixo numérico honesto — `n_value`, raízes por bisseção com Bolzano e cota `Approximation::Rigorous` genuína (Estimated jamais promove por construção — F10), Simpson adaptativo, somas finitas exatas, RK4 rastreado; ponto único de pontos notáveis (`num_detail::fn_notable_value`) | `eigen*` além do grau 2 (charpoly geral), otimização global, substituições de Euler/L6/Hermite/Risch (fila §2 de `docs/test_conformance_plan.md`) |
 |  | `map_terms`, `compose`, `fixed_point`, `numerator`, `denominator`, `part`, `substitute`, `evaluate`, `transform` |
 
 Contrato dos stubs restantes: **identidade**. `f(e) == e` para toda operação algébrica não
 implementada; as que retornam escalar/lista devolvem `Expression()` nulo ou contêiner vazio.
-A missão de implementação está CONCLUÍDA: todos os algoritmos declarados em
-`declared_operations()` são reais ou têm gap documentado; nenhuma operação pública ficou sem
-verificação assertiva.
+A missão de implementação está CONCLUÍDA e os lotes pós-missão foram revisados e pusheados:
+todos os algoritmos declarados em `declared_operations()` são reais ou têm gap documentado; nenhuma
+operação pública ficou sem verificação assertiva. Fontes das tabelas douradas: G&R (Jeffrey,
+`docs/reference/integral_tables/`) + `algebra_old` (TSV/validações). Estado dos gates por módulo:
+`docs/test_conformance_plan.md`.
 
 ## Estrutura
 
@@ -198,10 +209,11 @@ include/symmath/
 ├── solver/     solve numeric
 ├── engine/     composition definitions limits patterns rules status traversal
 └── symmath.hpp         (umbrela)
-src/{core,algebra,engine,calculus,solver}/*.cpp   — corpos no-op com TODO do modulo dono
-tests/api_shape_test.cpp           — 479 verificacoes: forma, tipos, pureza, contratos,
-padroes, definicoes, calculo e solver
-docs/API.md                        — referencia completa (§1–§10 + apêndices A–D)
+src/{core,algebra,engine,calculus,solver}/*.cpp   — implementações reais (Fases 1–5 + lotes);
+stubs residuais com GAP declarado no cabeçalho do arquivo dono
+tests/modules/*_test.cpp           — suíte por módulo (goldens com fontes citadas por assert)
+tests/api_shape_test.cpp           — contratos de forma, tipos, pureza e cenários externos
+docs/API.md                        — referencia completa (§1–§10 + apêndices A–E gerados)
 
 tools/regen_api_inventory.sh       — regere o apêndice D (há --check)
 tools/api_coverage.sh               — garante que todo símbolo declarado é testado
