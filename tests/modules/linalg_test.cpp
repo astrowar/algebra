@@ -1230,7 +1230,130 @@ void register_sld05_scenarios() {
   scenario("sld05-ausencias-adversariais", test_sld05_ausencias_adversariais);
 }
 
-// MAT-01: cenários de variáveis limitadas (+ o trio clássico LP), agrupados para main() ≤ teto.
+// ============ MAT-02 — LP paramétrico com custo simbólico certificado (rowspace Farkas) ============
+
+double eval_double(const Expression& expression, const std::map<std::string, double>& values);
+
+void test_lp_mat02_parametric_equalidade() {
+  // GOLDEN P1: min a·x + a·y s.a. x + y == 3 (nn default => x,y >= 0).
+  // CÁLCULO À MÃO: em TODO ponto viável o custo vale a·(x+y) = 3a — o monômio 'a' tem vetor
+  // direcional (1,1) = 1·linha de igualdade => constante no viável (lambda=1 exato), independente
+  // do sinal de 'a'. Ótimo publicado: qualquer vértice da reta; objetivo EXATO 3a.
+  LinearProgram program;
+  program.cost = Vector{symbol("a"), symbol("a")};
+  program.constraints = Matrix::from_rows({{number(1), number(1)}});
+  program.rhs = Vector{number(3)};
+  program.senses = {ConstraintSense::Equal};
+  const LpResult res = linear_programming(program);
+  check(res.status == LpStatus::Optimal && expr_equal(res.objective, number(3) * symbol("a")),
+        "MAT-02 GOLDEN P1: min a·x+a·y s.a. x+y==3 -> objetivo EXATO 3a (constância provada)");
+  const Rational sum = canon_rat_add(lp_value(res, 0), lp_value(res, 1));
+  check(sum == Rational{3} && lp_value(res, 0) >= Rational{0} && lp_value(res, 1) >= Rational{0},
+        "P1: vértice viável exato (x+y=3, nn) — ótimo por constância, não por pivô");
+  // Verificação independente por ATRIBUIÇÃO racional: a:=2 => objetivo numérico 6 = 3·2 à mão.
+  const double evaluated = eval_double(res.objective, {{"a", 2.0}});
+  check(std::fabs(evaluated - 6.0) < 1e-10,
+        "P1 verificação independente: avaliando o objetivo publicado em a=2 dá 6 (= 3·2 à mão)");
+}
+
+void test_lp_mat02_linhas_forcadas_e_mista() {
+  // GOLDEN P2: bounds FIXAS forçam o sistema: x==4 e y==5 sem nenhuma restrição de matriz;
+  // custo a·x + b·y. CÁLCULO À MÃO: único ponto viável (4,5); objetivo = 4a + 5b exato.
+  // As linhas forcadas lb==ub entram no rowspace como igualdades (e_1|4 e e_2|5).
+  LinearProgram fixado;
+  fixado.cost = Vector{symbol("a"), symbol("b")};
+  fixado.bounds = {VariableBounds{1, number(4), number(4)},
+                   VariableBounds{2, number(5), number(5)}};
+  const LpResult res = linear_programming(fixado);
+  check(res.status == LpStatus::Optimal &&
+            expr_equal(expand(res.objective), expand(number(4) * symbol("a") + number(5) * symbol("b"))) &&
+            lp_value(res, 0) == Rational{4} && lp_value(res, 1) == Rational{5},
+        "MAT-02 GOLDEN P2: bounds fixas force (4,5); objetivo 4a+5b exato");
+  // GOLDEN P3 (monômio constante misturado): min (a+1)·x + a·y s.a. x==2, y==5.
+  // CÁLCULO À MÃO: (a+1)·2 + a·5 = 7a + 2; dupla contagem interna: {} -> lambda=(1,0), escalar 2;
+  // 'a' -> lambda=(1,1), escalar 7 — ambos BATEM com a avaliação no ponto publicado.
+  LinearProgram misto;
+  misto.cost = Vector{symbol("a") + number(1), symbol("a")};
+  misto.constraints = Matrix::from_rows({{number(1), number(0)}, {number(0), number(1)}});
+  misto.rhs = Vector{number(2), number(5)};
+  misto.senses = {ConstraintSense::Equal, ConstraintSense::Equal};
+  const LpResult valor = linear_programming(misto);
+  check(valor.status == LpStatus::Optimal &&
+            expr_equal(expand(valor.objective), expand(number(7) * symbol("a") + number(2))) &&
+            lp_value(valor, 0) == Rational{2} && lp_value(valor, 1) == Rational{5},
+        "MAT-02 GOLDEN P3: monômio constante + símbolo fecham em 7a+2 (dupla contagem λ·b == δ)");
+}
+
+void test_lp_mat02_ausencias_indecidiveis() {
+  // ADVERSARIAL A1: min a·x SEM igualdades que fixem x — o ótimo depende do SINAL de 'a'
+  // (x*=0 se a>=0, ray se a<0). Sem decisão de sinal legítima: AUSÊNCIA honesta, nunca palpite.
+  LinearProgram livre;
+  livre.cost = Vector{symbol("a")};
+  const LpResult sem_fixacao = linear_programming(livre);
+  check(sem_fixacao.status == LpStatus::Unknown && sem_fixacao.failure == FailureKind::NotSupported,
+        "MAT-02 adversarial A1: custo fora do rowspace (sinal indecidível) -> NotSupported");
+  // ADVERSARIAL A2: desigualdade não entra no rowspace — min -a·x s.a. x<=5 segue indeciso.
+  LinearProgram desigual;
+  desigual.cost = Vector{symbol("a")};
+  desigual.constraints = Matrix::from_rows({{number(1)}});
+  desigual.rhs = Vector{number(5)};
+  desigual.senses = {ConstraintSense::AtMost};
+  check(linear_programming(desigual).failure == FailureKind::NotSupported,
+        "MAT-02 adversarial A2: só desigualdades =>.rowspace vazio -> ausência honesta");
+  // ADVERSARIAL A3: símbolo-livre em RESTRICAÇÃO exige decidir pivôs/sinais — fronteira R1 barrada.
+  LinearProgram restrita;
+  restrita.cost = Vector{number(1), number(1)};
+  restrita.constraints = Matrix::from_rows({{symbol("c"), number(1)}});
+  restrita.rhs = Vector{number(1)};
+  restrita.senses = {ConstraintSense::AtLeast};
+  check(linear_programming(restrita).failure == FailureKind::NotSupported,
+        "MAT-02 fronteira R1: símbolo em restrição -> NotSupported (pivô indecidível)");
+  // ADVERSARIAL A4: forma NÃO polynomializável (divisão por átomo) -> ausência honesta.
+  LinearProgram opaco;
+  opaco.cost = Vector{number(1) / symbol("d")};
+  check(linear_programming(opaco).failure == FailureKind::NotSupported,
+        "MAT-02 adversarial A4: 1/d não polynomializável -> NotSupported (sem chute)");
+}
+
+void test_lp_mat02_inviabilidade_com_certificado() {
+  // PROVA P4: Infeasible NÃO depende do custo — fase 1 prova sozinho mesmo com custo simbólico.
+  // CÁLCULO À MÃO: x+y >= 2 e x+y <= 1 é impossível em Q; o residual das artificiais > 0 é a prova.
+  LinearProgram conflitante;
+  conflitante.cost = Vector{symbol("a"), symbol("a")};
+  conflitante.constraints = Matrix::from_rows({{number(1), number(1)}, {number(1), number(1)}});
+  conflitante.rhs = Vector{number(2), number(1)};
+  conflitante.senses = {ConstraintSense::AtLeast, ConstraintSense::AtMost};
+  const LpResult res = linear_programming(conflitante);
+  check(res.status == LpStatus::Infeasible && res.failure == FailureKind::None,
+        "MAT-02 PROVA P4: x+y>=2 e x+y<=1 -> INFEASÍVEL provado com custo simbólico");
+}
+
+void test_lp_mat02_chave_ambigua_rejeitada() {
+  // ADVERSARIAL A5 (repro do revisor, CHANGES_REQUIRED): min x·y s.a. x==3 com y livre.
+  // Semântica real: viável {x=3, y∈R} e o custo vale 3y — NÃO limitado inferiormente; publicar
+  // Optimal+3xy seria FALSO. Chaves ambíguas (produto/potência de átomos) têm leitura dupla
+  // parâmetro-vs-variável na API posicional => guarda de sonoridade devolve AUSÊNCIA estruturada.
+  LinearProgram ambiguo;
+  ambiguo.cost = Vector{symbol("x") * symbol("y")};
+  ambiguo.constraints = Matrix::from_rows({{number(1)}});
+  ambiguo.rhs = Vector{number(3)};
+  ambiguo.senses = {ConstraintSense::Equal};
+  const LpResult res = linear_programming(ambiguo);
+  check(res.status == LpStatus::Unknown && res.failure == FailureKind::NotSupported &&
+            res.solution.empty(),
+        "MAT-02 adversarial A5: min x·y s.a. x==3 (y livre) -> NotSupported estruturado, nunca Optimal");
+  // Variante de potência única (a²): mesma ambiguidade de chave => ausência honesta.
+  LinearProgram quadrado;
+  quadrado.cost = Vector{symbol("a") * symbol("a")};
+  quadrado.constraints = Matrix::from_rows({{number(1)}});
+  quadrado.rhs = Vector{number(2)};
+  quadrado.senses = {ConstraintSense::Equal};
+  check(linear_programming(quadrado).failure == FailureKind::NotSupported,
+        "MAT-02 adversarial A5b: monômio a² também é ambíguo -> NotSupported (conservador)");
+}
+
+// MAT-01/MAT-02: cenários de LP (trio clássico + variáveis limitadas + paramétrico provado),
+// agrupados para main() ≤ teto.
 void register_mat01_scenarios() {
   scenario("lp-optimal-infeasible-unbounded", test_lp_optimal_infeasible_unbounded);
   scenario("lp-mat01-lower-bound-negativo", test_lp_mat01_lower_bound_negativo);
@@ -1241,6 +1364,11 @@ void register_mat01_scenarios() {
   scenario("lp-mat01-ausencias-honestas", test_lp_mat01_ausencias_honestas);
   scenario("lp-mat01-limites-malformados", test_lp_mat01_limites_malformados_rejeitam);
   scenario("lp-mat01-limites-sem-restricoes", test_lp_mat01_limites_sem_restricoes);
+  scenario("lp-mat02-parametric-equalidade", test_lp_mat02_parametric_equalidade);
+  scenario("lp-mat02-linhas-forcadas-e-mista", test_lp_mat02_linhas_forcadas_e_mista);
+  scenario("lp-mat02-ausencias-indecidiveis", test_lp_mat02_ausencias_indecidiveis);
+  scenario("lp-mat02-inviabilidade-com-certificado", test_lp_mat02_inviabilidade_com_certificado);
+  scenario("lp-mat02-chave-ambigua-rejeitada", test_lp_mat02_chave_ambigua_rejeitada);
 }
 
 // ============ SLD-01 — autovalores grau >= 3 racionais (charpoly geral + Cardano/Ferrari) ============

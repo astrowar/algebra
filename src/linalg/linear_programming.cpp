@@ -27,13 +27,36 @@
 //   true  × lb finito (qualquer sinal), ub ausente/finito, lb==ub ... suportado
 //   false × lb explícito por variável ............. suportado
 //   false × variável sem lb (livre) ............... suportado via split p - q
-// Continua NotSupported (ausência honesta, nunca valor fabricado): qualquer entrada não-racional
-// (dados OU bounds com símbolo-livre) — gap MAT-02. Sem certificate novo além dos de fase: se um
-// caso exigisse dual/ray publicado, viraria ausência — LpResult não tem campo para isso (hoje).
+//
+// MAT-02 — ENTRADAS SIMBÓLICAS CONTROLADAS, reaproveitando o DONO ÚNICO do canonical-kernel
+// (canon_polynomial/CanonPoly/CanonAtoms/canon_render de internal/poly_canon.hpp; zero quarta
+// representação de aritmética). Cada entrada é normalizada como polinômio canônico em átomos
+// livres com coeficientes Racionais EXATOS. Domínio paramétrico publicado (PROVADO, nunca chute):
+//   * constraints/rhs/bounds precisam REDUZIR a racionais constantes após normalização (símbolo
+//     livre neles exigiria decidir sinais/pivôs indecidíveis => ausência honesta);
+//   * o custo pode ser polinômio nos símbolos, mas só se publica quando CADA monômio do custo está
+//     no rowspace RACIONAL das linhas de IGUALDADE do sistema (linhas Equal + bounds fixas lb==ub):
+//     g_M = lambda_M . A_eq com lambda_M racional EXATO => o custo é CONSTANTE no conjunto viável
+//     (c.d = lambda.(A_eq.d) = 0 para todo deslocamento viável d — certificado Farkas-racional);
+//     logo qualquer ponto viável é ótimo e o valor obj = sum_M (lambda_M . b_eq) . M é um polinômio
+//     em símbolos construído por canon_render. VERIFICAÇÃO DUPLA interna: delta avaliado no ponto
+//     publicado deve ser EXATAMENTE lambda_M . b_row senão a publicação cai para ausência.
+//     GUARDA DE CHAVE (sonoridade): além disso cada monômio precisa ter chave vazia (constante) ou
+//     UM único átomo com expoente 1 — a API liga decisão por posição, não por nome, então chaves
+//     ambíguas (x·y, a²) têm leitura dupla parâmetro-vs-variável e caem em ausência (ver repro do
+//     revisor pinado abaixo: min x·y s.a. x==3 com y livre NÃO pode publicar Optimal).
+//   * Infeasible continua PROVADO pela fase 1 independentemente do custo simbólico (pinado em teste).
+// Continua NotSupported (ausência honesta, nunca palpite/double): símbolo-livre em constraints/rhs/
+// bounds; formas não polynomializáveis (divisão por átomo, Lambda/List/Piecewise/etc.); monômios de
+// custo fora do rowspace das igualdades (o ótimo passa a depender do SINAL dos símbolos); Unbounded
+// sob custo simbólico não-monômico-certificado (exigiria decisão de sinal). Sem campo público novo:
+// dual/ray publicado continuaria gap (LpResult não tem onde hospedar).
 #include "symmath/linalg/linear_programming.hpp"
 
+#include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "internal/poly_canon.hpp"
@@ -44,6 +67,9 @@
 namespace symmath {
 
 namespace {
+
+using RatVec = detail::RatVec;
+using RatGrid = detail::RatGrid;
 
 LpResult unsupported(const char* reason) {
   LpResult result;
@@ -61,12 +87,7 @@ Rational signed_unit(int sign) {
   return sign > 0 ? Rational{1} : canon_rat_neg(Rational{1});
 }
 
-bool program_is_rational(const LinearProgram& program) {
-  return detail::try_rational_vector(program.cost) && detail::try_rational_grid(program.constraints)
-         && detail::try_rational_vector(program.rhs);
-}
-
-LpResult trivial_no_constraints(const Vector& cost, const detail::RatVec& values) {
+LpResult trivial_no_constraints(const detail::RatVec& values) {
   LpResult result;
   bool unbounded_direction = false;
   for (const Rational& entry : values)
@@ -74,45 +95,103 @@ LpResult trivial_no_constraints(const Vector& cost, const detail::RatVec& values
   result.status = unbounded_direction ? LpStatus::Unbounded : LpStatus::Optimal;
   if (!unbounded_direction) result.objective = canon_rat_expr(Rational{});
   result.failure = FailureKind::None;
-  (void)cost;
   return result;
 }
 
 // ---------------------------------------------------------------------------
-// MAT-01: leitura dos bounds por variável (three-state: ausente/racional/não-racional).
-enum class SideState { Absent, RationalValue, NotRational };
+// MAT-02: leitura canonica das entradas (dono unico: poly_canon; budget LOCAL, contrato C1).
+struct ParsedProgram {
+  std::size_t n = 0;
+  bool fully_rational = true;                   // falso => ramo paramétrico MAT-02
+  detail::RatGrid matrix;                       // restricoes SEMPRE racionais (fronteira R1)
+  detail::RatVec rhs;                          // idem
+  detail::RatVec cost;                         // projeção racional do custo (usada só se fully_rational)
+  std::vector<CanonPoly> cost_polys;           // custo: poligonios em atomos livres
+  CanonBudget budget;                          // scratch local desta chamada (sem estado global)
+  CanonAtoms atoms;                            // registro atomos->Expression p/ canon_render
+};
 
-SideState classify_side(const Expression& side, Rational& value) {
-  if (side.is_null()) return SideState::Absent;
-  const auto parsed = detail::try_rational_entry(side);
-  if (!parsed) return SideState::NotRational;   // gap MAT-02: ausencia honesta
-  value = *parsed;
-  return SideState::RationalValue;
+bool parse_entry(const Expression& entry, ParsedProgram& parsed, CanonPoly& out) {
+  const auto poly = canon_polynomial(entry, Assumptions{}, parsed.budget, &parsed.atoms);
+  if (!poly) return false;                      // nao polynomializavel: ausencia honesta
+  out = std::move(*poly);
+  return true;
 }
 
+// UmCanonPoly com um unico monomio de chave VAZIA <=> expressao constante exata.
+std::optional<Rational> constant_part(const CanonPoly& poly) {
+  if (poly.size() == 1 && poly.begin()->first.empty()) return poly.begin()->second;
+  if (poly.empty()) return Rational{};          // identicamente nulo
+  return std::nullopt;                         // contem atomo livre: nao e constante
+}
+
+// Leitura de uma entrada que PRECISA ser racional: fast path literal + canon de constantes.
+// Retorna nullopt quando a entrada traz simbolo livre ou nao é polynomializável — fronteira MAT-02.
+std::optional<Rational> rational_of_entry(const Expression& entry, ParsedProgram& parsed) {
+  if (const auto direct = detail::try_rational_entry(entry)) return *direct;
+  CanonPoly poly;
+  if (!parse_entry(entry, parsed, poly)) return std::nullopt;
+  return constant_part(poly);
+}
+
+std::optional<ParsedProgram> parse_program(const LinearProgram& program) {
+  ParsedProgram parsed;
+  parsed.n = program.cost.size();
+  for (const Expression& entry : program.cost) {
+    CanonPoly poly;
+    if (!parse_entry(entry, parsed, poly)) return std::nullopt;
+    const auto constant = constant_part(poly);
+    parsed.fully_rational = parsed.fully_rational && constant.has_value();
+    parsed.cost.push_back(constant.value_or(Rational{}));   // usado apenas no caminho racional
+    parsed.cost_polys.push_back(std::move(poly));
+  }
+  const long long rows = program.constraints.rows();
+  parsed.matrix.reserve(static_cast<std::size_t>(rows));
+  for (long long row = 1; row <= rows; ++row) {
+    detail::RatVec line;
+    for (long long column = 1; column <= program.constraints.cols(); ++column) {
+      const auto value = rational_of_entry(program.constraints.at(row, column), parsed);
+      if (!value) return std::nullopt;   // simbolo em restricao = pivô indecidível: fronteira R1
+      line.push_back(*value);
+    }
+    parsed.matrix.push_back(std::move(line));
+  }
+  for (const Expression& entry : program.rhs) {
+    const auto value = rational_of_entry(entry, parsed);
+    if (!value) return std::nullopt;
+    parsed.rhs.push_back(*value);
+  }
+  return parsed;
+}
+
+// ---------------------------------------------------------------------------
+// MAT-01: leitura dos bounds por variável (agora via leitura canônica compartilhada).
 struct BoundSet {
   std::vector<std::optional<Rational>> lower;
   std::vector<std::optional<Rational>> upper;
 };
 
-std::optional<BoundSet> resolve_bounds(const LinearProgram& program, long long n) {
+std::optional<BoundSet> resolve_bounds(const LinearProgram& program, ParsedProgram& parsed,
+                                       long long n) {
   BoundSet resolved;
   const std::size_t count = static_cast<std::size_t>(n);
   resolved.lower.assign(count, std::nullopt);
   resolved.upper.assign(count, std::nullopt);
   if (program.assume_nonnegative)
     for (auto& entry : resolved.lower) entry = Rational{0};
+  auto absorb = [&](const Expression& side, std::optional<Rational>& slot) -> bool {
+    if (side.is_null()) return true;              // null: mantem o default (ou ausencia)
+    const auto value = rational_of_entry(side, parsed);
+    if (!value) return false;                     // MAT-02: símbolo/opaco no bound => ausencia
+    slot = *value;
+    return true;
+  };
   for (const VariableBounds& bound : program.bounds) {
     if (bound.variable_index < 1 || bound.variable_index > n)
       reject("linear_programming: bound fora do alcance das variaveis");
     const auto index = static_cast<std::size_t>(bound.variable_index - 1);
-    Rational value;
-    const SideState lower_state = classify_side(bound.lower, value);
-    if (lower_state == SideState::NotRational) return std::nullopt;
-    if (lower_state == SideState::RationalValue) resolved.lower[index] = value;
-    const SideState upper_state = classify_side(bound.upper, value);
-    if (upper_state == SideState::NotRational) return std::nullopt;
-    if (upper_state == SideState::RationalValue) resolved.upper[index] = value;
+    if (!absorb(bound.lower, resolved.lower[index]) || !absorb(bound.upper, resolved.upper[index]))
+      return std::nullopt;
   }
   for (std::size_t index = 0; index < count; ++index)
     if (resolved.lower[index] && resolved.upper[index] &&
@@ -292,6 +371,135 @@ LpResult solve_expanded(const Expansion& expansion) {
   return assemble_bounded_optimal(tableau, expansion);
 }
 
+// ---------------------------------------------------------------------------
+// MAT-02: ramo paramétrico PROBADO (custo simbolico certificado pelo rowspace das igualdades).
+struct EquiSystem {
+  detail::RatGrid rows;              // linhas de igualdade racionais (Equal + bounds fixas)
+  detail::RatVec rhs;
+};
+
+EquiSystem collect_equality_system(const ParsedProgram& parsed, const BoundSet& bounds,
+                                   const std::vector<ConstraintSense>& senses) {
+  EquiSystem equi;
+  for (std::size_t row = 0; row < parsed.matrix.size(); ++row)
+    if (senses[row] == ConstraintSense::Equal) {
+      equi.rows.push_back(parsed.matrix[row]);
+      equi.rhs.push_back(parsed.rhs[row]);
+    }
+  for (std::size_t index = 0; index < bounds.lower.size(); ++index)
+    if (bounds.lower[index] && bounds.upper[index] && *bounds.lower[index] == *bounds.upper[index]) {
+      detail::RatVec line(parsed.n, Rational{});   // bound fixa lb==ub e equality forcada
+      line[index] = Rational{1};
+      equi.rows.push_back(std::move(line));
+      equi.rhs.push_back(*bounds.lower[index]);
+    }
+  return equi;
+}
+
+// Mapa monomio -> vetor de coeficientes nas variaveis de decisao.
+using MonomialVectors = std::map<MonoKey, RatVec>;
+
+MonomialVectors collect_cost_monomials(const std::vector<CanonPoly>& cost_polys) {
+  MonomialVectors vectors;
+  for (std::size_t variable = 0; variable < cost_polys.size(); ++variable)
+    for (const auto& term : cost_polys[variable]) {
+      RatVec& column = vectors[term.first];
+      if (column.empty()) column.assign(cost_polys.size(), Rational{});
+      column[variable] = canon_rat_add(column[variable], term.second);
+    }
+  return vectors;
+}
+
+// Certifica direction no rowspace RACIONAL das igualdades: devolve lambda EXATO (A^T lambda = g)
+// ou nullopt quando nao existe combinacao racional — caso em que o otimo depende de sinais.
+std::optional<RatVec> constancy_multiplier(const RatVec& direction, const EquiSystem& equi) {
+  if (equi.rows.empty()) {
+    for (const Rational& component : direction)
+      if (!component.is_zero()) return std::nullopt;
+    return RatVec{};
+  }
+  RatGrid transposed(direction.size());
+  for (std::size_t column = 0; column < direction.size(); ++column)
+    for (const auto& row : equi.rows) transposed[column].push_back(row[column]);
+  const auto solved = detail::rat_gauss_solve(transposed, direction);
+  if (!solved.decided || !solved.consistent) return std::nullopt;   // pivô ambíguo nunca chuta
+  return solved.particular;
+}
+
+enum class PhaseOneOutcome { Unknown, Infeasible, Feasible };
+
+struct FeasibleSolution {
+  PhaseOneOutcome outcome = PhaseOneOutcome::Unknown;
+  detail::RatVec point;               // vértice viável no espaço ORIGINAL (pré-imagem MAT-01)
+};
+
+// Ponto viável por FASE 1 pura (custo zero): reusa integralmente o pipeline MAT-01.
+FeasibleSolution phase_one_feasible_point(const Expansion& expansion) {
+  if (expansion.matrix.empty())
+    return {PhaseOneOutcome::Feasible, detail::RatVec(expansion.columns.size(), Rational{})};
+  detail::SimplexTableau tableau =
+      detail::build_standard_form(expansion.matrix, expansion.rhs, expansion.senses);
+  const std::size_t width = tableau.rows.empty() ? 0 : tableau.rows[0].size();
+  detail::RatVec objective(width, Rational{});
+  for (std::size_t column = tableau.first_artificial; column < width; ++column)
+    objective[column] = Rational{1};
+  if (detail::run_simplex(tableau, objective) != detail::LpOutcome::Optimal)
+    return {PhaseOneOutcome::Unknown, {}};
+  if (!residual_artificials(tableau).is_zero()) return {PhaseOneOutcome::Infeasible, {}};
+  detail::remove_artificials(tableau);
+  const auto solution = detail::read_solution(tableau);
+  if (!solution) return {PhaseOneOutcome::Unknown, {}};
+  return {PhaseOneOutcome::Feasible, reconstruct(*solution, expansion.plan)};
+}
+
+// Chave de monômio SONORA para o ramo paramétrico: vazio (constante racional) ou UM ÚNICO átomo
+// com expoente 1 (parâmetro linear puro). Motivo matemático: a API liga variáveis-decisão por
+// POSIÇÃO (índice do slot), nunca por nome — não há como PROVAR estruturalmente quais átomos da
+// chave são coordenadas de decisão vs parâmetros. O certificado Farkas cobre apenas a parte
+// slot-linear g·x; uma chave ambígua (produto x·y, potência a²) tem leitura dupla e o valor pode
+// variar ao longo de direções factíveis não alcançadas pelo certificado => AUSÊNCIA honesta em vez
+// de Optimal enganoso (repro do revisor: min x·y s.a. x==3 publica 3xy antes desta guarda).
+bool sound_parametric_key(const MonoKey& key) {
+  return key.empty() || (key.size() == 1 && key[0].second == 1);
+}
+
+LpResult solve_parametric(const ParsedProgram& parsed, const BoundSet& bounds,
+                          const std::vector<ConstraintSense>& senses) {
+  const detail::RatVec zero_cost(parsed.n, Rational{});
+  const Expansion zeroed = expand_program(parsed.matrix, parsed.rhs, zero_cost, bounds, senses,
+                                          parsed.n);
+  const FeasibleSolution feasible = phase_one_feasible_point(zeroed);
+  if (feasible.outcome == PhaseOneOutcome::Infeasible) return infeasible_result();
+  if (feasible.outcome == PhaseOneOutcome::Unknown)
+    return unsupported("fase 1 imprevista no ramo paramétrico");
+  const EquiSystem equi = collect_equality_system(parsed, bounds, senses);
+  CanonPoly value;
+  for (const auto& [monomial, direction] : collect_cost_monomials(parsed.cost_polys)) {
+    if (!sound_parametric_key(monomial))
+      return unsupported("monômio ambíguo entre parâmetro e variável-decisão (grau/átomos na chave)");
+    const auto multiplier = constancy_multiplier(direction, equi);
+    if (!multiplier)
+      return unsupported("monômio do custo fora do rowspace das igualdades: otimo dependeria do sinal");
+    Rational scalar;
+    for (std::size_t row = 0; row < equi.rows.size(); ++row)
+      scalar = canon_rat_add(scalar, canon_rat_mul((*multiplier)[row], equi.rhs[row]));
+    Rational delta;
+    for (std::size_t variable = 0; variable < direction.size(); ++variable)
+      delta = canon_rat_add(delta, canon_rat_mul(direction[variable], feasible.point[variable]));
+    if (!(scalar == delta))   // VERIFICAÇÃO DUPLA: certificado divergente => ausência, nunca palpite
+      return unsupported("certificado de constância divergiu da avaliacao no ponto");
+    if (!delta.is_zero()) value[monomial] = delta;
+  }
+  const auto rendered = canon_render(value, parsed.atoms, CanonRenderOrder::DegreeDesc);
+  if (!rendered) return unsupported("renderização do objetivo paramétrico falhou");
+  LpResult result;
+  result.solution = detail::grid_to_vector(feasible.point);
+  result.objective = *rendered;
+  result.status = LpStatus::Optimal;   // custo CONSTANTE no viável: todo ponto viável é ótimo
+  result.failure = FailureKind::None;
+  return result;
+}
+
 }  // namespace
 
 const char* constraint_sense_name(ConstraintSense sense) {
@@ -320,19 +528,16 @@ LpResult linear_programming(const LinearProgram& program, const LinalgOptions&) 
   if (static_cast<long long>(program.rhs.size()) != program.constraints.rows() ||
       static_cast<long long>(program.senses.size()) != program.constraints.rows())
     reject("linear_programming: rhs e senses precisam ter uma entrada por restricao");
-  const auto bounds = resolve_bounds(program, n);
-  if (!bounds) return unsupported("limites por variavel com entrada nao racional: gap MAT-02");
+  auto parsed = parse_program(program);
+  if (!parsed) return unsupported("entrada não polynomializável ou símbolo-livre: fronteira MAT-02");
+  const auto bounds = resolve_bounds(program, *parsed, n);
+  if (!bounds) return unsupported("bound com símbolo-livre ou forma opaca: fronteira MAT-02");
   const bool legacy_shape = program.bounds.empty() && program.assume_nonnegative;
-  if (program.constraints.empty() && legacy_shape) {
-    const auto free_costs = detail::try_rational_vector(program.cost);
-    if (!free_costs) return unsupported("custo nao racional");
-    return trivial_no_constraints(program.cost, *free_costs);
-  }
-  if (!program_is_rational(program)) return unsupported("dados nao racionais: simplex exige exatos");
-  const Expansion expansion = expand_program(*detail::try_rational_grid(program.constraints),
-                                            *detail::try_rational_vector(program.rhs),
-                                            *detail::try_rational_vector(program.cost),
-                                            *bounds, program.senses, static_cast<std::size_t>(n));
+  if (program.constraints.empty() && legacy_shape && parsed->fully_rational)
+    return trivial_no_constraints(parsed->cost);
+  if (!parsed->fully_rational) return solve_parametric(*parsed, *bounds, program.senses);
+  const Expansion expansion = expand_program(parsed->matrix, parsed->rhs, parsed->cost,
+                                            *bounds, program.senses, parsed->n);
   return solve_expanded(expansion);
 }
 
