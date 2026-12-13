@@ -103,6 +103,11 @@ std::optional<Expression> elementary_primitive(FnKind kind, const Expression& ar
 
 std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
                                          const calc_integ::IntegrationTrail& trail);
+Expression collapse_tower(const Expression& node);
+std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
+                                               const calc_integ::IntegrationTrail& trail);
+std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
+                                                 const calc_integ::IntegrationTrail& trail);
 
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
@@ -199,20 +204,29 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e) {
 // numer ≟ c · den': mesma base de monômios com coeficientes estritamente proporcionais.
 // Única regra de proporção do módulo, lida pela camada canônica compartilhada (poly_canon).
 std::optional<Rational> proportional_scale(const Expression& numer, const Expression& den_prime) {
+  // Normalização como FORMA RACIONAL (canon_rational_form): expoentes negativos/fracionários
+  // entram como átomos — N = s·D' ⇔ numN·denD' = s·numD·denN monomial a monomial. Cobre
+  // jacobianos x^{-1} (d log x) que o canon_polynomial estrito rejeitava.
   CanonBudget budget{512};
-  const auto lhs = canon_polynomial(expand(numer), Assumptions{}, budget);
-  const auto rhs = canon_polynomial(expand(den_prime), Assumptions{}, budget);
-  if (!lhs || !rhs || canon_is_zero(*rhs) || lhs->size() != rhs->size()) return std::nullopt;
+  const auto lhs_form = canon_rational_form(expand(numer), Assumptions{}, budget);
+  const auto rhs_form = canon_rational_form(expand(den_prime), Assumptions{}, budget);
+  if (!lhs_form || !rhs_form) return std::nullopt;
+  const auto left = canon_poly_mul(lhs_form->num, rhs_form->den, budget);
+  const auto right = canon_poly_mul(rhs_form->num, lhs_form->den, budget);
+  if (!left || !right || left->empty()) return std::nullopt;
   std::optional<Rational> ratio;
-  auto left_it = lhs->begin();
-  auto right_it = rhs->begin();
-  for (; left_it != lhs->end(); ++left_it, ++right_it) {
-    if (left_it->first != right_it->first || right_it->second.is_zero()) return std::nullopt;
-    const auto step = canon_rat_div(left_it->second, right_it->second);
+  auto li = left->begin();
+  auto ri = right->begin();
+  while (li != left->end() && ri != right->end()) {
+    if (li->first != ri->first) return std::nullopt;   // suportes distintos: sem escala constante
+    const auto step = canon_rat_div(li->second, ri->second);
     if (!step) return std::nullopt;
     if (ratio && *ratio != *step) return std::nullopt;
     ratio = step;
+    ++li;
+    ++ri;
   }
+  if (li != left->end() || ri != right->end()) return std::nullopt;
   return ratio;
 }
 
@@ -562,8 +576,11 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
-std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
+std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
                                          const calc_integ::IntegrationTrail& trail) {
+  // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
+  // que as linhas vejam formas únicas; identidade matemática sob expoente externo inteiro.
+  const Expression e = collapse_tower(e_in);
   if (e.is_null() || depth > kMaxDepth) return std::nullopt;
   if (free_of(e, x)) return row_constant(e, x);
   switch (e.type()) {
@@ -572,6 +589,8 @@ std::optional<Expression> integrate_node(const Expression& e, const Expression& 
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto combined = row_exponent_combine(e, x, depth, trail)) return combined;
+      if (const auto reduced = row_affine_power_reduce(e, x, depth, trail)) return reduced;
       if (const auto composite = row_composite(e, x)) return composite;
       if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto parts = row_parts(e, x, depth, trail)) return parts;
@@ -602,11 +621,131 @@ std::optional<Expression> integrate_node(const Expression& e, const Expression& 
   }
 }
 
+// --- Colapso estrutural de torres ((u^r)^n → u^{r·n}) -------------------------------------------
+// Mesma regra de soundness da fusão canônica: funde SOMENTE com expoente EXTERNO inteiro (não
+// cruza cortes de ramo do log principal). Atua na árvore ANTES das linhas para que o motor veja
+// formas canônicas — 1/√(1+x) vira pow(1+x,-1/2) e cai na linha de potência. Fn fica intacto
+// (identidades de usuário preservadas); o oráculo continua confirmando contra o integrando
+// ORIGINAL em verified_primitive — segurança integral.
+Expression collapse_tower(const Expression& node) {
+  if (node.is_null()) return node;
+  const auto type = node.type();
+  if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow) return node;
+  std::vector<Expression> rebuilt;
+  bool changed = false;
+  for (const Expression& arg : node.args()) {
+    const auto child = collapse_tower(arg);
+    changed = changed || !expr_equal(child, arg);
+    rebuilt.push_back(child);
+  }
+  // A tentativa de fusão do PRÓPRIO nó roda mesmo sem filhos alterados (a torre pode já
+  // estar canônica nos filhos — ex. pow(pow(u,1/2),-1) direto). Leitura do dono único:
+  // poly_canon::canon_tower_read; aqui só decide a policy (expoente externo INTEIRO funde).
+  if (type == NodeType::Pow && rebuilt.size() == 2) {
+    const auto outer = rebuilt[1].try_rational();
+    if (outer && outer->is_integer())
+      if (const auto tower = canon_tower_read(node, *outer))
+        return make_pow(tower->first, canon_rat_expr(tower->second));
+  }
+  if (!changed) return node;
+  if (type == NodeType::Add) return make_add(rebuilt);
+  if (type == NodeType::Mul) return make_mul(rebuilt);
+  return make_pow(rebuilt[0], rebuilt[1]);
+}
+
+// Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio
+// comum; o oráculo confirma). x·√x = x^{3/2}; (1+x)·(1+x)^{1/2} = (1+x)^{3/2} ⇒ linha de potência.
+std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
+                                               const calc_integ::IntegrationTrail& trail) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  std::vector<std::pair<Expression, Rational>> groups;   // (base, soma dos expoentes)
+  std::vector<bool> consumed(factors.size(), false);
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    const auto power = calc_detail::rational_exponent_of(factors[i]);
+    if (!power || consumed[i]) continue;
+    bool placed = false;
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+      if (!expr_equal(groups[g].first, factors[i].args()[0])) continue;
+      groups[g].second = canon_rat_add(groups[g].second, *power);
+      consumed[i] = true;
+      placed = true;
+      break;
+    }
+    if (!placed) groups.emplace_back(factors[i].args()[0], *power);
+  }
+  std::vector<Expression> merged;
+  std::size_t anchor = 0;
+  bool combined = false;
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    if (consumed[i]) { combined = true; continue; }
+    const auto power = calc_detail::rational_exponent_of(factors[i]);
+    if (power) {
+      while (anchor < groups.size() && !expr_equal(groups[anchor].first, factors[i].args()[0]))
+        ++anchor;
+      if (groups[anchor].second != *power) combined = true;
+      merged.push_back(make_pow(factors[i].args()[0], canon_rat_expr(groups[anchor].second)));
+    } else {
+      merged.push_back(factors[i]);
+    }
+  }
+  if (!combined) return std::nullopt;
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  return integrate_node(calc_detail::fold_exact(make_mul(merged)), x, depth + 1, deeper);
+}
+
+// Redução afim N·Q^p (Q = a·x+b, p racional): divisão euclidiana exata N = q·Q + r separa em
+// q·Q^{p+1} + r·Q^p; fecha quando o quociente é CONSTANTE (família G&R 2.24x: ∫x/√(1+x) etc.).
+// Quociente de grau ≥ 1 permanece ausência honesta (território de redução completa/Hermite).
+std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
+                                                 const calc_integ::IntegrationTrail& trail) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  std::vector<Expression> rest;
+  std::size_t pow_count = 0;
+  Expression base;
+  std::optional<Rational> exponent;
+  for (const Expression& factor : factors) {
+    const auto power = calc_detail::rational_exponent_of(factor);
+    if (power && affine_shape(factor.args()[0], x)) {
+      ++pow_count;
+      base = factor.args()[0];
+      exponent = power;
+      continue;
+    }
+    rest.push_back(factor);
+  }
+  if (pow_count != 1 || !exponent) return std::nullopt;
+  const Expression numer = rest.empty() ? number(1) : fold_exact(make_mul(rest));
+  const auto split = calc_integ::split_improper(numer, base, x);
+  if (!split || !free_of(split->quotient, x)) return std::nullopt;
+  const Rational one{1};
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  const auto high = integrate_node(
+      scale_by(split->quotient, make_pow(base, canon_rat_expr(canon_rat_add(*exponent, one)))),
+      x, depth + 1, deeper);
+  if (!high) return std::nullopt;
+  const auto low = integrate_node(scale_by(split->remainder,
+                                          make_pow(base, canon_rat_expr(*exponent))),
+                                  x, depth + 1, deeper);
+  if (!low) return std::nullopt;
+  return fold_exact(make_add({*high, *low}));
+}
+
 // Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.
+// Preprocessamento canônico: colapso de torres ANTES das linhas; confirmação SEMPRE contra o
+// integrando original (collapse é identidade matemática sob expoente externo inteiro).
 std::optional<Expression> verified_primitive(const Expression& e, const Expression& x) {
   const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{});
   if (!candidate) return std::nullopt;
-  if (!confirms_antiderivative(e, *candidate, x)) return std::nullopt;
+  if (confirms_antiderivative(e, *candidate, x)) return candidate;
+  // Segunda perna: confirmação contra a forma COLAPSADA do integrando (identidade matemática
+  // sob expoente externo inteiro — mesma regra de soundness da fusão canônica).
+  const auto collapsed = collapse_tower(e);
+  if (expr_equal(collapsed, e)) return std::nullopt;
+  if (!confirms_antiderivative(collapsed, *candidate, x)) return std::nullopt;
   return candidate;
 }
 

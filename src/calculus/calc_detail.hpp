@@ -33,6 +33,10 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
 // permanece inalterado (nunca aproxima).
 Expression fold_exact(const Expression& expr);
 
+// Expoente RACIONAL de um nó Pot (u^e com e racional exato); nullopt para não-Pot. Única leitura
+// de expoente do módulo — consumida pela dobra de produto e pelas linhas de integração.
+std::optional<Rational> rational_exponent_of(const Expression& factor);
+
 // eval_at(e, x, p) == fold_exact(subst_var(e, x, p)): melhor esforço EXATO de avaliar em p.
 // Quem precisa de garantia checava o resultado (ex.: try_rational() em coeficientes de série).
 Expression eval_at(const Expression& expr, const Expression& var, const Expression& point);

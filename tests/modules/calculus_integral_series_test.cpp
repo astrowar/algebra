@@ -872,11 +872,40 @@ void l7_trig_inverse_goldens() {
   golden_case("L7 arctan", make_fn(FnKind::ArcTan, std::vector<Expression>{X()}),
               addv({make_mul({make_fn(FnKind::ArcTan, std::vector<Expression>{X()}), X()}),
                     make_mul({rational(-1, 2), log(addv({number(1), pow(X(), number(2))}))})}));
-  // Ausência honesta registrada: d/dx arcsen produz Pow ANINHADO ((√(1−x²))⁻¹ sem
-  // simplificação pow/pow no core) — o pipeline não fabrica forma; GAP documentado.
-  golden_absence("L7 arcsen (gap pow aninhado)",
-                 make_fn(FnKind::ArcSin, std::vector<Expression>{X()}),
-                 "differentiate devolve (sqrt(1-x^2))^-1 aninhado; pow/pow e gap do core");
+  // [Unidade 2] O gap "pow aninhado" foi FECHADO: colapso de torres ((√Q)⁻¹ → Q^{-1/2},
+  // expoente externo inteiro — sound no log principal) + fusão de torre na camada canônica.
+  // ∫arcsen x = x·arcsen x + √(1−x²) (G&R 2.811) — agora RESOLVIDO por partes LIATE genéricas.
+  golden_case("2.811 arcsen",
+              make_fn(FnKind::ArcSin, std::vector<Expression>{X()}),
+              addv({make_mul({make_fn(FnKind::ArcSin, std::vector<Expression>{X()}), X()}),
+                    sqrt(addv({number(1), make_mul({number(-1), pow(X(), number(2))})}))}));
+  golden_case("2.814-1 arccos",
+              make_fn(FnKind::ArcCos, std::vector<Expression>{X()}),
+              addv({make_mul({make_fn(FnKind::ArcCos, std::vector<Expression>{X()}), X()}),
+                    make_mul({number(-1), sqrt(addv({number(1), make_mul({number(-1), pow(X(), number(2))})}))})}));
+}
+
+// --- UNIDADE 2: colapso de torres + lei de expoentes + redução afim -------------------------
+// Casos da amostra versionada (tools/gr_sample.tsv) destravados por técnicas genéricas novas:
+// fusão (u^r)^n→u^{rn} (expoente externo inteiro, sound no log principal), a^m·a^n=a^{m+n}
+// em fold_product, divisão euclidiana N=q·Q+r sobre base afim. Cada caso cita seu G&R.
+void test_unidade2_torres_expoentes() {
+  const Expression x2 = pow(X(), number(2));
+  // SR-26 / G&R 2.222-1: ∫dx/√(1+x) = 2√(1+x) (torre colapsada → linha de potência).
+  golden_case("2.222-1 1/sqrt(1+x)", number(1) / sqrt(addv({number(1), X()})),
+              make_mul({number(2), sqrt(addv({number(1), X()}))}));
+  // SR-36: √x/x = x^{-1/2} ⇒ 2√x (lei de expoentes na mesma base no fold do oráculo).
+  golden_case("unidade2 sqrt(x)/x", sqrt(X()) / X(),
+              make_mul({number(2), sqrt(X())}));
+  // SR-78 / G&R 2.721-2: ∫log(x)/x = log²(x)/2 (par-derivada com jacobiano x⁻¹ —
+  // proportional_scale agora normaliza FORMAS RACIONAIS, não só polinômios estritos).
+  golden_case("2.721-2 log(x)/x", log(X()) / X(),
+              make_mul({rational(1, 2), pow(log(X()), number(2))}));
+  // Ausências honestas que permanecem (razões citadas — unidade seguinte as endereça):
+  golden_absence("SR-27 x/sqrt(1+x)", X() / sqrt(addv({number(1), X()})),
+                 "requer normalização de radical (S²=b) na prova — gap declarado");
+  golden_absence("SR-31 1/sqrt(x^2+1)", number(1) / sqrt(addv({x2, number(1)})),
+                 "primitiva log-form exige relação S²=Q no oráculo — gap declarado");
 }
 
 void test_gr_definidas_ftc() {
@@ -939,6 +968,7 @@ void register_scenario_groups() {
   scenario("l7-partes-liate", test_l7_partes_liate);
   scenario("l8-fracoes-parciais", test_l8_fracoes_parciais);
   scenario("l9-divisao-impropria", test_l9_divisao_impropria);
+  scenario("unidade2-torres-expoentes", test_unidade2_torres_expoentes);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
   register_gr_and_series_scenarios();
 }

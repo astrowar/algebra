@@ -58,6 +58,35 @@ Expression fold_sum(std::vector<Expression> terms) {
   return rest.size() == 1 ? rest.front() : make_add(rest);
 }
 
+// Lei de expoentes a^m·a^n = a^{m+n}: INCONDICIONAL para potências principais (mesmo log:
+// e^{mL}·e^{nL} = e^{(m+n)L}, sem crossing de ramo dentro do MESMO produto). Funde potências
+// de base estruturalmente igual com expoente racional: x^{1/2}·x^{-1} → x^{-1/2};
+// (1+x)·(1+x)^{1/2} → (1+x)^{3/2} — dá ao oráculo uma forma única nos dois lados.
+std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors) {
+  std::vector<Expression> out;
+  std::vector<bool> consumed(factors.size(), false);
+  bool merged_any = false;
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    if (consumed[i]) continue;
+    const auto power = rational_exponent_of(factors[i]);
+    if (!power) {
+      out.push_back(factors[i]);
+      continue;
+    }
+    Rational sum = *power;
+    for (std::size_t j = i + 1; j < factors.size(); ++j) {
+      if (consumed[j]) continue;
+      const auto other = rational_exponent_of(factors[j]);
+      if (!other || !expr_equal(factors[j].args()[0], factors[i].args()[0])) continue;
+      sum = canon_rat_add(sum, *other);
+      consumed[j] = true;
+      merged_any = true;
+    }
+    out.push_back(make_pow(factors[i].args()[0], canon_rat_expr(sum)));
+  }
+  return merged_any ? out : factors;
+}
+
 Expression fold_product(std::vector<Expression> factors) {
   Rational product(1);
   std::vector<Expression> rest;
@@ -70,6 +99,7 @@ Expression fold_product(std::vector<Expression> factors) {
     }
     rest.push_back(folded);
   }
+  rest = merge_same_base_powers(rest);
   if (!product.is_one()) rest.insert(rest.begin(), canon_rat_expr(product));
   if (rest.empty()) return number(1);
   return rest.size() == 1 ? rest.front() : make_mul(rest);
@@ -138,6 +168,12 @@ bool free_of(const Expression& expr, const Expression& var) {
 
 Expression subst_var(const Expression& expr, const Expression& var, const Expression& replacement) {
   return subst_node(expr, var, replacement);
+}
+
+std::optional<Rational> rational_exponent_of(const Expression& factor) {
+  if (factor.type() != NodeType::Pow) return std::nullopt;
+  const auto args = factor.args();
+  return args.size() == 2 ? args[1].try_rational() : std::nullopt;
 }
 
 Expression fold_exact(const Expression& expr) {
