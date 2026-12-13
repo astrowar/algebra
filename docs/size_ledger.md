@@ -428,3 +428,21 @@ CONSEQUÊNCIA PARA A ORDEM APROVADA (decisão humana pendente):
   tools/probe_rules_alloc.cpp (reprodutível). Nota honesta: simplify() NÃO usa RuleSet — ganho de
   heap vale na API pública de transform/rules, não no caminho de simplificação.
 
+- **C4 REGISTRO-ONLY concluído (perfil fechado — vira PROPOSTA formal no size_report)**:
+  integrate 1/(x²−1) = 14 065 allocs; agregação por call-site (probe_alloc_sites + addr2line):
+  ~11 247 (80%) são temporários de Integer (storage vector<unsigned int>: ctor/divmod/operator-)
+  durante normalização racional/polimonial; ~884 nós Expression; ~700 chaves Rb_tree de monômios
+  (map<vector<pair<string,int>>,Rational>). reserve() NÃO ataca os 80% → sem código alterado,
+  conforme acordo; proposta registrada em docs/size_report.md.
+- **C3 INVESTIGADO pelo .map (regra §4.8) — SEM CANDIDATOS**: relink dedicado com -Wl,-Map no WSL;
+  text retido no link do consumer mínimo = 17 953 B, todo em módulos-core pequenos (integer.cpp
+  5 858, expression.cpp 3 431, format.cpp 2 415…). gc-sections já removeu TODO inalcançável; nada
+  morto por teste/registro sobrou. Sem mudança de código.
+- **C5 VARREDURA — NO-OP**: único static mutável da lib é o store de trace (sob guarda
+  SYMMATH_TRACE, compilado a nada no embarcado). RAM estática do binário vinculado: .data 8 B +
+  .bss 40 B — sem tabelas a converter, sem buffers sobredimensionados visíveis.
+- **MISSÃO ENCERRADA (fila C1..C5 exaurida; top-60 dos dois proxies analisado — §8)**: relatório
+  final escrito em docs/size_report.md. ACEITAS: 8f94d36 (C1) e 5853732 (C2), ambas
+  proxy-accepted com ack serial do mantenedor. Próxima onda (S1..S4 sobre sobreviventes do gc)
+  depende de decisão humana.
+
