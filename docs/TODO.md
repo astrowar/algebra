@@ -17,7 +17,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-01 | Retails da fila U7 (design pronto): recíproca distribuída estendida, produto ângulo-duplo, def-exp, IBP-log² residuais da amostra G&R (SR-ids em docs/residual_inventory.md) | tools/gr_sample.tsv coluna resolvido | PENDENTE |
 | INT-02 | Múltiplas quadráticas IRREDUTÍVEIS simultâneas em parciais (hoje só UMA com √(4AC−B²) racional — G&R 2.103-5) | integ_detail.cpp plan_proper_rational | PENDENTE |
 | INT-03 | Potências p≥2 de quadrática no denominador (parciais com multiplicidade em fator irreduzível) | integ_detail cover_up | PENDENTE |
-| INT-04 | Refino `fold_sum`: fusão de termos semelhantes via poly_canon ANTES do fold (hoje deduplica a+a→a; risco latente contido pelo oráculo, mas é aritmética incorreta em formas puras) | parametric_audit.md linha fold_sum | PENDENTE |
 | INT-05 | Substituição de WEIERSTRASS para racionais de sen/cos (SR-66/67) — framework novo de substituição simbólica; sessão dedicada | residual_inventory.md classe ESFORÇO-alto | AGUARDA-ESCOPO |
 | INT-06 | tanh² e formas que exigem kind Sec/Csc na AST — decisão de superfície pública | residual_inventory.md | AGUARDA-DECISÃO (DEC-06) |
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
@@ -57,7 +56,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | MAT-02 | LP com entradas NÃO-racionais/símbolo-libre (program_is_rational barra) | linear_programming.cpp | PENDENTE |
 | MAT-03 | Inversa PARAMÉTRICA com condições: MatrixStatus::ConditionallyInvertible existe no enum mas nunca é produzido — det simbólico ≠ 0 como condição publicável (canal F4/DEC-05) | solve.cpp:350 (só invertibilidade PROVADA racional); matrix_status_name | PENDENTE (deps DEC-05) |
 | MAT-04 | Eliminação/LU com PIVÔ SIMBÓLIKO decidível: linear_solve/lu_factor/row_reduce exigem pivô racional exato hoje (NotSupported estruturado) | solve.cpp:271,287 | PENDENTE |
-| MAT-05 | Base de autovetores (eigenspace_basis) para grau 2 sob coeficientes paramétricos simples; verificação de autovetor por substituição pública | eigen.cpp grau≤2 fixo em racionais | PENDENTE |
 | MAT-06 | Encoding da forma 0×0 legítima na ponte to_expression/try_matrix + tag de origem List-solver vs List-matriz (gap F9) | module_interaction_findings F9 | AGUARDA-DECISÃO (DEC-05) |
 | MAT-07 | `matmul` sem canal FailureKind (design composicional registrado na auditoria) — reavaliar se um dia precisar de motivo estruturado | parametric_audit.md | POR-DESIGN |
 
@@ -106,7 +104,6 @@ fixado por golden xd8).
 |----|------|--------|--------|
 | COR-01 (=T04) | Cabeçalhos Symbolic emergindo da RewriteTable distinguíveis no casamento | F2b | PENDENTE |
 | COR-02 (=T05) | Fronteira das APIs que devolvem Expression puro reportar FailureKind | failure.cpp | PENDENTE |
-| COR-03 (=T02) | `evaluate_numeric` com politicização + avaliação controlada de precisão | structural.cpp | PENDENTE |
 | COR-04 | Promover cancelamento racional ao equivalent() público (D01/D04 adversariais no caminho) | decisões D02 | AGUARDA-DECISÃO (DEC-01) |
 | COR-05 | Canal pleno de condições downstream: substitute/simplify recebendo GuardedExpression | F4b | AGUARDA-DECISÃO (DEC-05) |
 | COR-06 | Parciais mistas irrepresentíveis: Derivative canônico com variáveis no DiffVar | F6b | PENDENTE |
@@ -141,6 +138,17 @@ fixado por golden xd8).
 | DEC-06 | Kinds Sec/Csc na AST (fábricas aditivas)? | INT-06 |
 | DEC-07 | Double-policy p/ avaliadores numéricos | NUM-05 |
 | DEC-08 | Renome poly-canon→canonical-kernel (cosmético) | higiene |
+
+### Sincronização com docs/decisiones.md (registro de escolhas do usuário)
+As decisões DEC-01..DEC-08 e as novas N1..N4 estão MARCADAS em docs/decisiones.md (seção
+"REGISTRO DE ESCOLHAS DO USUÁRIO"). Alias registrado: **"DEC-09" não existe** — era rótulo
+composto na tabela de índice de decisiones.md e corresponde a **N1** (casus da Bhaskara
+paramétrica / SLD-02). Ordem de execução obrigatória definida pelo usuário:
+1. DEC-08 (rename) · 2. DEC-01(B) + DEC-06(B) · 3. N3(C→A exercised) + N4(A) ·
+4. DEC-04(B) → destrava TRG-02 · 5. DEC-05(C em fases) e só depois N1(B) ·
+6. DEC-07(B) · 7. DEC-02/N2/DEC-03 adiados (só documentação).
+Concluídos por esta missão: **INT-04 (=N3, escalada C→A pela cláusula condicionada registrada)**,
+**COR-03 (=T02)**, **MAT-05**. O histórico vive no git log.
 
 ---
 
