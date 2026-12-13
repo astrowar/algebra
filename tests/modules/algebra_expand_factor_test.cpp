@@ -70,7 +70,13 @@ void test_expand_distributivo_old_e6() {
 }
 
 void test_expand_potencias_interiras() {
-  check(expand(pow(add({X(), N(1)}), N(0))) == number(1), "(x+1)^0 vira 1 exato");
+  // [DEC-09=A docs/decisiones.md §DEC-09] Antes: expand((x+1)^0) == number(1) sem hipótese.
+  // Sem Nonzero(x+1) o kernel devolve AUSÊNCIA e a forma não colapsa (honestidade de domínio).
+  check(expand(pow(add({X(), N(1)}), N(0))) != number(1),
+        "DEC-09=A: (x+1)^0 sem hypothesis NÃO vira 1 (ausência honesta)");
+  const Expression base_sum = add({X(), N(1)});
+  check(expand(pow(base_sum, N(0)), assumptions({nonzero(base_sum)})) == number(1),
+        "DEC-09=A: (x+1)^0 COM nonzero(x+1) declarado vira 1 exato");
   check(expand(pow(add({X(), N(1)}), N(1))) == expand(add({N(1), X()})), "(x+1)^1 permanece");
   // expoente negativo não é polynomializável: continua Pow honesto (E6-06)
   const Expression inverse = pow(add({X(), N(1)}), N(-1));

@@ -137,14 +137,18 @@ void big_integer_exactness() {
         (ten_to_the_20 + N(1)) - ten_to_the_20, N(1));
 }
 
-// #18 — [CONTRATO ATUAL — gap registrado: exige Nonzero(x); ver docs/TODO.md] classificado ⚠️
-// pendente de decisão (politica 0^0 no canonical kernel), NAO como ✅ provado nem como unsound:
-// equivalent(pow(x,0), 1) devolve true hoje porque int_pow trata expoente 0 sem olhar o ponto x=0,
-// onde 0^0 e indeterminado. O golden fixa o comportamento OBSERVADO para que qualquer mudanca de
-// politica seja uma MUDANÇA VISIVEL de golden, e nao uma regressao silenciosa.
-void zero_exponent_current_contract() {
-  check(equivalent(power(X(), 0), N(1)),
-        "#18 [CONTRATO ATUAL / gap ⚠️] x^0 == 1 vale sem hipotese hoje; falta Nonzero(x)");
+// #18 — [DEC-09=A docs/decisiones.md §DEC-09 / GAP-01 — RESOLVIDO condicionalmente] Antes deste
+// lote o golden fixava [CONTRATO ATUAL]: equivalent(pow(x,0),1) devolvia true sem hipótese porque
+// int_pow tratava expoente 0 sem olhar x=0, onde 0^0 é indeterminado. Desde DEC-09=A o kernel exige
+// Nonzero(base): sem hypothesis é AUSÊNCIA honesta; com nonzero(x) declarado a identidade vale;
+// 0^0 literal segue recusado (coerência interna EQU-002 já fechada).
+void zero_exponent_dec09_conditional() {
+  check(!equivalent(power(X(), 0), N(1)),
+        "#18 DEC-09=A: x^0 ≢ 1 SEM hypothesis — ausência honesta (antes: true sem Nonzero(x))");
+  check(equivalent(power(X(), 0), N(1), assumptions({nonzero(X())})),
+        "#18 DEC-09=A: x^0 ≡ 1 COM nonzero(x) declarado — provada condicionalmente");
+  check(!equivalent(pow(N(0), number(0)), N(1)),
+        "#18 DEC-09=A: 0^0 segue recusado/ausente (coerência EQU-002)");
 }
 
 // GAPS FORMALIZADOS (nao assertados como verdade): vereditos esperados pela spec que o nucleo hoje
@@ -173,7 +177,7 @@ int main() {
   scenario("Radicais e logs sob hipotese", radicals_and_logs_under_hypotheses);
   scenario("Fronteiras declaradas (#16, #19)", declared_boundaries);
   scenario("Exatidao além de 64 bits (#20)", big_integer_exactness);
-  scenario("#18 contrato atual do expoente zero", zero_exponent_current_contract);
+  scenario("#18 expoente zero condicional (DEC-09=A)", zero_exponent_dec09_conditional);
   documented_gaps();
   return report("OK: pegadinhas 20 (CONV-20a) verde — direcoes medidas separadamente");
 }

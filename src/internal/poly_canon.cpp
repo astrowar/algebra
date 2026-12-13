@@ -329,11 +329,28 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
   return poly;
 }
 
+// [DEC-09=A docs/decisiones.md] Recursão pura sobre args() (AST imutável e acíclica): há símbolo
+// livre na base? Sem cache e sem estado global — contrato C1 preservado.
+bool has_free_symbol(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Symbol) return true;
+  for (const auto& arg : expr.args())
+    if (has_free_symbol(arg)) return true;
+  return false;
+}
+
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget, CanonAtoms* registry) {
   if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente
   const auto normalized = pow_normalized(expr, assumptions);
   if (!normalized) return std::nullopt;
+  // [DEC-09=A docs/decisiones.md §DEC-09/GAP-01] x^0≡1 vale SOMENTE com Nonzero(base) declarado:
+  // sem hipótese é AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — coerência com o gate de
+  // literais EQU-002). Base literal não passa por aqui: constant_pow/rat_pow_integer seguem
+  // como antes (0^0 recusado; b≠0 raised a 0 vira 1).
+  if (normalized->second == 0 && has_free_symbol(normalized->first) &&
+      !assumptions.has_nonzero(normalized->first))
+    return std::nullopt;
   const auto base = canon_polynomial(normalized->first, assumptions, budget, registry);
   if (!base) return std::nullopt;
   return int_pow(*base, normalized->second, budget);

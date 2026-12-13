@@ -446,12 +446,25 @@ void test_simplify_identidades() {
   test_simplify_foldings();
 }
 
+// [DEC-09=A docs/decisiones.md §DEC-09] Pin extraído p/ helper (função ≤30 linhas).
+// Antes: simplify(pow(x,0)) == number(1) sem hipótese. Sem Nonzero(x) o kernel devolve AUSÊNCIA
+// e a forma canônica não colapsa (honestidade). Com nonzero(x) o par é PROVADO via equivalent
+// (EQ-28b em core_integrity); simplify ainda não o colapsa porque collect_canonical_transformation
+// fixa Assumptions() vazias (canal de hypotheses de entrada — gap pré-existente ligado a DEC-05;
+// pin honesto até lá, não enfraquecido para passar).
+void dec09_simplify_foldings_pins() {
+  check(simplify(pow(Xs(), number(0))) != number(1),
+        "DEC-09=A: x^0 sem hypothesis NÃO colapsa para 1 (ausência honesta)");
+  check(simplify(pow(Xs(), number(0)), assumptions({nonzero(Xs())})) != number(1),
+        "DEC-09=A: x^0 com nonzero(x) segue ≠1 em simplify hoje (gap canal Assumptions; ver EQ-28b)");
+}
+
 void test_simplify_foldings() {
   check(simplify(Xs() + number(0)) == Xs(), "x+0 == x");
   check(simplify(number(0) * Xs()) == number(0), "0*x == 0");
   check(simplify(number(1) * Xs()) == Xs(), "1*x == x");
   check(simplify(pow(Xs(), number(1))) == Xs(), "x^1 == x");
-  check(simplify(pow(Xs(), number(0))) == number(1), "x^0 == 1");
+  dec09_simplify_foldings_pins();   // pins DEC-09=A do expoente zero
   check(simplify(number(2) + number(3)) == number(5), "folding: 2+3 == 5");
   check(simplify(number(2) - number(3)) == number(-1), "folding: 2-3 == -1");
   check(simplify(-(number(-1))) == number(1), "folding: -(-1) == 1");

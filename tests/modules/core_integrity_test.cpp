@@ -50,6 +50,24 @@ void test_equivalencia_canonica() {
           "PL-01 reexecução dá mesmo resultado (função pura, sem cache/estado)");
 }
 
+// [DEC-09=A docs/decisiones.md §DEC-09 / GAP-01] Pin extraído p/ helper (função ≤30 linhas).
+// Antes deste lote o pin era: check(equivalent(pow(X(), 0), N(1)), "EQ-28 x^0 ≡ 1 ...") —
+// convenção do produto vazio SEM hypothesis. A política exige Nonzero(base): sem hipótese é
+// AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — mesmo princípio de x/x ≢ 1 sem condição);
+// com nonzero(x) declarado a identidade vale condicionalmente.
+void dec09_zero_exponent_pins() {
+  check(!equivalent(pow(X(), 0), N(1)),
+        "EQ-28a DEC-09=A: x^0 ≢ 1 SEM hypothesis Nonzero(x) — ausência honesta, não convenção");
+  check(equivalent(pow(X(), 0), N(1), assumptions({nonzero(X())})),
+        "EQ-28b DEC-09=A: x^0 ≡ 1 COM Nonzero(x) declarado — provada condicionalmente");
+  // [DEC-09=A adversarial] a sintaxe de diferenciação NÃO regrediu: n·x^(n−1) fecha sem
+  // hypotheses extras porque diff_detail::tidy dobra pow(_, Rational 0) SINTATICAMENTE antes
+  // do kernel canônico (caminho distinto do equivalent/canon de EQ-28 acima).
+  check(differentiate(X(), X()) == N(1), "DEC-09=A adv: d/dx x = 1 sem hypothesis (fold sintático)");
+  check(differentiate(pow(X(), 3), X()) == mul({N(3), pow(X(), 2)}),
+        "DEC-09=A adv: d/dx x^3 = 3x^2 sem hypothesis (regra n·x^(n−1) intacta)");
+}
+
 // --- Tier polinomial (old equality_polynomial_tests.cpp) --------------------------
 void test_equivalencia_polinomial() {
   check(equivalent(pow(X(), 2), mul({X(), X()})), "EQ-05 x*x ≡ x^2");
@@ -65,7 +83,7 @@ void test_equivalencia_polinomial() {
   check(equivalent(mul({X(), add({Y(), z_symbol()})}),
                    add({mul({X(), Y()}), mul({X(), z_symbol()})})),
         "EQ-27 x(y+z) ≡ xy+xz (distributividade provada)");
-  check(equivalent(pow(X(), 0), N(1)), "EQ-28 x^0 ≡ 1 (convenção do produto vazio)");
+  dec09_zero_exponent_pins();   // EQ-28 sob DEC-09=A + adversarial de diferenciação
   check(equivalent(add({X(), X()}), mul({number(2), X()})), "termos semelhantes x+x ≡ 2x");
   check(equivalent(mul({rational(1, 2), X()}), mul({X(), rational(1, 2)})),
         "coeficiente racional 1/2·x ≡ x·1/2 (aritmética exata de Integer)");
