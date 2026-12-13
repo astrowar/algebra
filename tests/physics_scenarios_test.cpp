@@ -108,13 +108,18 @@ void scenario_compound_interest() {
 }
 
 // 4. Área sob parábola: integral definida de x² de 0 a 3 vale 9. O caminho numérico é isolado do
-// núcleo exato e devolve intervalo com cota — hoje, ausente com motivo.
+// núcleo exato e devolve intervalo com cota — agora CONVERGIDO pelo Simpson ligado ao solver.
 void scenario_definite_area() {
   const numeric::BoundedValue area = numeric::definite_integral(pow(x, number(2)), x,
                                                                 number(0), number(3));
-  check(!area.converged && area.lower.is_null() && area.upper.is_null(),
-        "integral numérica stub devolve ausencias com motivo, não zero");
-  check(area.midpoint.is_null(), "sem expressão representativa enquanto stub");
+  check(area.converged && !area.midpoint.is_null() && !area.lower.is_null(),
+        "integral numérica converge com intervalo preenchido (Simpson ligado)");
+  const Approximation recovered = numeric::to_approximation(area);
+  check(recovered.trustworthy() && recovered.error <= Rational(1, 10000000),
+        "cota estimada coerente (≤ 1e-7) para polinômio suave");
+  const Rational& value = recovered.value;
+  check(value >= Rational(89999999, 10000000) && value <= Rational(90000001, 10000000),
+        "∫₀³x² ≈ 9 dentro de 1e-7 (M-HOST)");
 
   // Referência independente: ∫₀³ x² dx = 9.
   check(close(9.0, 3.0 * 3.0 * 3.0 / 3.0), "referência da integral é conferida por fora");

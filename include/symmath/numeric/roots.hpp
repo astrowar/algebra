@@ -22,7 +22,16 @@ namespace symmath {
 
 struct RootsResult {
   std::vector<ComplexApproximation> roots;
-  // true significa que o número de raízes encontradas == grau do polinômio, PROVADO. Enquanto stub é false.
+  // ADITIVO (gap F10/varredura): multiplicidade de CADA entrada de `roots`, na MESMA ordem.
+  // Raízes exatas (erro zero) têm multiplicidade computada por divisão sintética sobre o polinômio
+  // original; testemunhas aproximadas contam como 1. Completude agora vale quando a SOMA das
+  // multiplicidades == grau (cobre raízes múltiplas, ex.: (x-1)² completa com multiplicity 2).
+  std::vector<long long> multiplicities;
+  // ADITIVO (sistemas): pontos multivariados — uma entrada por vetor de coordenadas na ordem de
+  // `variables` de nroots_system. Vazio quando o problema é univariado (use `roots`) ou ausente.
+  std::vector<std::vector<ComplexApproximation>> points;
+  // true significa que o número de raízes encontradas == grau do polinômio, PROVADO
+  // (Σ multiplicidades == grau após deflation); formas fora do alcance devolvem ausência com motivo.
   bool complete = false;
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotSupported;

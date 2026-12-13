@@ -1181,14 +1181,29 @@ void test_core_gaps() {
   const IteratedRange outer{Y(), number(0), number(2)};
   check(outer.variable == Y() && !outer.lower.is_null(),
         "IteratedRange guarda a variável como Expression (comparação estrutural)");
-  check(numeric::definite_integral(pow(X(), 2), X(), number(0), number(1)).converged == false,
-        "caminho numérico declara não convergido (stub)");
+  check(numeric::definite_integral(pow(X(), 2), X(), number(0), number(1)).converged,
+        "caminho numérico ligado ao Simpson: ∫₀¹x² converge com canal tipado");
 }
 
 
 // ---------------------------------------------------------------------------
 // Solver: taxonomia da pagina de indice (eixo exato), com projeções
 // ---------------------------------------------------------------------------
+
+// Caminho numérico isolado do núcleo exato — varredura/bisseção reais (gap F10 fechado).
+void check_numeric_projection(const Expression& equation,
+                              const std::vector<Expression>& equations,
+                              const std::vector<Expression>& unknowns) {
+  const std::vector<numeric::BoundedValue> real_roots = numeric::bounded_roots(equations, unknowns);
+  check(real_roots.size() == 2 && real_roots[0].converged,
+        "caminho numérico varre x²-1: duas testemunhas reais com cota provada");
+  const numeric::BoundedRootsOutcome outcome = numeric::bounded_roots_outcome(equations, unknowns);
+  check(outcome.failure == FailureKind::None && outcome.status == NumericStatus::Converged,
+        "bounded_roots_outcome carrega canal de falha tipado (gap F10 fechado)");
+  const numeric::BoundedValue witness_near = numeric::bracketed_root(equation, X(), number(1));
+  check(witness_near.converged && witness_near.bound == BoundKind::Rigorous,
+        "testemunha numérica nasce de bracket verificável junto à estimativa");
+}
 
 void test_solver_surface() {
   group("solver-superficie");
@@ -1236,11 +1251,7 @@ void test_solver_surface() {
         "reduce devolve a disjunção lógica das raízes (Fase 5a)");
   check(find_instance(equations, unknowns).has_value(), "find_instance devolve testemunha real");
 
-  // Caminho numerico fica isolado do núcleo exato.
-  check(numeric::bounded_roots(equations, unknowns).empty(),
-        "caminho numérico isolado devolve lista vazia (stub)");
-  check(!numeric::bracketed_root(equation, X(), number(1)).converged,
-        "testemunha numérica declara não convergida");
+  check_numeric_projection(equation, equations, unknowns);
 }
 
 // ---------------------------------------------------------------------------
@@ -1369,6 +1380,19 @@ void test_symbol_coverage() {
 // Contratos corrigidos na revisão da documentação
 // ---------------------------------------------------------------------------
 
+// Conversão canônica BoundedValue→Approximation e canal tipado (aditivos do gap F10).
+void check_bounded_value_conversion() {
+  const numeric::BoundedValue bracket =
+      numeric::bracketed_root(cond_equal(X(), number(0)), X(), number(1));
+  check(bracket.converged && !bracket.lower.is_null() && !bracket.upper.is_null(),
+        "testemunha numérica nasce CONVERGIDA com cotas preenchidas");
+  check(!bracket.midpoint.is_null(), "expressão representativa presente após busca de bracket");
+  const Approximation recovered = numeric::to_approximation(bracket);
+  check(recovered.exact(), "x=0 recupera como conversão EXATA (Rigorous, erro zero)");
+  check(numeric::definite_integral(sin(X()), X(), number(0), number(1)).converged,
+        "integral numérica isolada em solver/numeric.hpp (Simpson ligado)");
+}
+
 void test_latest_review_contracts() {
   group("contratos-do-ultimo-ciclo");
 
@@ -1400,13 +1424,7 @@ void test_latest_review_contracts() {
         "GenerateConditions tem quatro comportamentos");
 
   // Caminho numérico expressa incerteza no tipo, não em ponto flutuante solto.
-  const numeric::BoundedValue bracket = numeric::bracketed_root(cond_equal(X(), number(0)), X(),
-                                                              number(1));
-  check(!bracket.converged, "testemunha numérica nasce não convergida");
-  check(bracket.lower.is_null() && bracket.upper.is_null(), "cotas ausentes enquanto stub");
-  check(bracket.midpoint.is_null(), "sem expressão representativa enquanto stub");
-  check(numeric::definite_integral(sin(X()), X(), number(0), number(1)).converged == false,
-        "integral numérica isolada em solver/numeric.hpp");
+  check_bounded_value_conversion();
 
   // ReductionResult: a forma lógica é Expression; x=0 fecha em testemunha única.
   const ReductionResult reduction = reduce_equations({cond_equal(X(), number(0))}, {X()});
@@ -1825,8 +1843,8 @@ void test_numeric_axis_declarations() {
       find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{-2}, Rational{2});
   check(bracketed.point.empty() && bracketed.status != NumericStatus::Converged,
         "bordas MESMO SINAL ([−2,2] em x²−2) violam Bolzano: ausência honesta");
-  const RootsResult system_roots = nroots_system({pow(X(), 2) - number(1)}, {X()});
-  check(system_roots.roots.empty() && !system_roots.complete, "sistema de raízes devolve ausência");
+  check(nroots_system({pow(X(), 2) - number(1)}, {X()}).complete,
+        "sistema de uma coordenada reduz à varredura univariada (±1 completo)");
 
   check(find_minimum(pow(X(), 2), {StartPoint{X(), number(0)}}).scope == OptimizationScope::Local,
         "find_minimum declara escopo local");

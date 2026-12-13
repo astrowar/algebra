@@ -15,8 +15,10 @@
 #pragma once
 
 #include <optional>
+#include <vector>
 
 #include "symmath/core/expression.hpp"
+#include "symmath/core/identifier.hpp"
 #include "symmath/core/rational_value.hpp"
 
 namespace symmath {
@@ -50,6 +52,15 @@ std::optional<double> rational_to_double(const Rational& value);
 
 // Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
 std::optional<Rational> exact_power(Rational base, long long exponent);
+
+// EvEqual(l,r) entra como l-r; expressão solta entra como f=0 pressuposto. Nulo => nullopt;
+// lados != 2 em igualdade também. Consumido por roots.find_root e solver/numeric.bracketed_root
+// (uma única leitura do contrato "equação ou função" entre os módulos numéricos).
+std::optional<Expression> equation_as_function(const Expression& entry);
+
+// Identificadores dos nós Symbol DISTINTOS da árvore (percorrido pré-ordem determinístico,
+// sem duplicatas). Vazio = nenhuma variável livre visível (constantes não são Symbol).
+std::vector<Identifier> free_symbol_ids(const Expression& expression);
 
 }  // namespace num_detail
 }  // namespace symmath

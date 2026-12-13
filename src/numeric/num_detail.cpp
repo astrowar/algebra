@@ -217,6 +217,34 @@ std::optional<double> sample_double(const Expression& expr, const Expression& va
   return sample_node(expr, var, point);
 }
 
+std::optional<Expression> equation_as_function(const Expression& entry) {
+  if (entry.type() == NodeType::Fn && entry.fn_kind() == FnKind::EvEqual) {
+    const auto sides = entry.args();
+    if (sides.size() != 2) return std::nullopt;
+    return make_add({sides[0], make_mul({number(-1), sides[1]})});
+  }
+  return entry.is_null() ? std::nullopt : std::optional<Expression>(entry);
+}
+
+namespace {
+void collect_symbols(const Expression& expr, std::vector<Identifier>& out) {
+  if (expr.is_null()) return;
+  if (expr.type() == NodeType::Symbol) {
+    const Identifier id = expr.symbol_identity();
+    for (const Identifier& seen : out)
+      if (seen == id) return;   // dedupe por identidade (não por texto: ver finding F11)
+    out.push_back(id);
+  }
+  for (const Expression& child : expr.args()) collect_symbols(child, out);
+}
+}  // namespace
+
+std::vector<Identifier> free_symbol_ids(const Expression& expression) {
+  std::vector<Identifier> ids;
+  collect_symbols(expression, ids);
+  return ids;
+}
+
 std::optional<Rational> rational_of_double(double value, long long digits) {
   if (!std::isfinite(value) || std::fabs(value) >= 1e12) return std::nullopt;
   if (digits < 0) digits = 0;

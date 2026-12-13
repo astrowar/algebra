@@ -5,8 +5,20 @@
 // demais caminhos são Unknown por construção: Newton devolve a testemunha com o último passo a
 // título informativo e BoundKind::Unknown — sem cota posterior justificada não há Rigorous alegável
 // (D10/D29). Zero EXATO encontrado em qualquer caminho é verificável por substituição direta e sai
-// como cota zero Rigorous. nroots fecha o conjunto apenas quando raízes DISTINTAS == grau (logo
-// todas simples e todas encontradas), independentemente da resolução da grade de varredura.
+// como cota zero Rigorous.
+//
+// RAÍZES MÚLTIPLAS (deflation): um toque (x-1)² NÃO troca sinal e some da varredura. Antes de
+// amostrar, g = gcd(f, f′) (módulo algebra-poly-core, chamado sem edição) é calculado; se g é não
+// trivial, a bisseção/varredura rodam sobre f/g (uma cópia por raiz múltipla vira simples com troca
+// de sinal visível). A multiplicidade reportada vem de divisão sintética exata no polinômio ORIGINAL;
+// completude vale quando Σ multiplicidades == grau. Limites honestos: witness aproximado (erro != 0)
+// conta como simples — se a deflation falhou em expor todas as cópias, a soma fica < grau e a
+// completude NÃO é alegada (nunca mágica).
+//
+// SISTEMAS (nroots_system): redução a univariado coordenado — cada equação é lida na SUA variável
+// (univariate_view exige monômio unitário), resolvida por nroots interno e combinada por produto
+// cartesiano com teto explícito. Completude só quando TODAS as coordenadas provaram distintas==grau
+// e o produto coube no teto. Sistemas acoplados genuinely multivariados seguem fora (ausência tipada).
 #include "symmath/numeric/roots.hpp"
 
 #include <map>
@@ -15,6 +27,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "num_detail.hpp"
+#include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
 
@@ -23,6 +36,8 @@ namespace symmath {
 namespace {
 
 using num_detail::eval_exact;
+using num_detail::equation_as_function;
+using num_detail::free_symbol_ids;
 
 Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
 
@@ -130,6 +145,78 @@ std::optional<Rational> cauchy_bound(long long degree, const std::map<long long,
   return canon_rat_add(Rational(1), spread);
 }
 
+// ---- View polinomial para aritmética exata (deflation e multiplicidade) ----
+using CoeffMap = std::map<long long, Rational>;
+
+Rational coeff_at(const CoeffMap& coeffs, long long exponent) {
+  const auto found = coeffs.find(exponent);
+  return found == coeffs.end() ? Rational() : found->second;
+}
+
+Rational poly_value(const CoeffMap& coeffs, const Rational& x) {
+  Rational acc;
+  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it)
+    acc = canon_rat_add(canon_rat_mul(acc, x), it->second);
+  return acc;
+}
+
+// Divisão por (x - r) (síntese de Ruffini); o resíduo é conferido pelo termo constante.
+std::optional<CoeffMap> synth_divide(const CoeffMap& coeffs, const Rational& r) {
+  const long long top = coeffs.rbegin()->first;
+  if (top < 1) return std::nullopt;
+  CoeffMap quotient;
+  Rational prev;                        // q_k (q_top não existe: começa em zero)
+  for (long long k = top; k >= 1; --k) {
+    prev = canon_rat_add(coeff_at(coeffs, k), canon_rat_mul(r, prev));
+    if (!prev.is_zero()) quotient[k - 1] = prev;
+  }
+  if (canon_rat_neg(canon_rat_mul(r, prev)) != coeff_at(coeffs, 0)) return std::nullopt;
+  return quotient;                      // resto zero: divisão exata em Q
+}
+
+// Multiplicidade da raiz EXATA r em f: quantas vezes (x-r) divide f. Teto de 64 passos.
+long long multiplicity_of(const CoeffMap& coeffs, const Rational& root) {
+  CoeffMap current = coeffs;
+  long long count = 0;
+  while (count < 64 && current.size() > 1) {
+    if (!poly_value(current, root).is_zero()) break;
+    const auto next = synth_divide(current, root);
+    if (!next) break;
+    current = *next;
+    ++count;
+  }
+  return count < 1 ? 1 : count;
+}
+
+// g = gcd(f, f′) não trivial => varredura/bisseção rodam sobre f/g (raiz de toque vira simples
+// com troca de sinal visível). qualquer etapa fora de alcance mantém o ORIGINAL: ausência honesta
+// a jusante, nunca palpite. O gcd vem do algebra-poly-core (chamado, nunca editado aqui).
+Expression multiple_root_deflation(const Expression& poly, const Expression& var) {
+  const Expression derived = differentiate(poly, var);
+  const Expression shared = polynomial_gcd(poly, derived);
+  if (shared.is_null()) return poly;
+  const auto shared_view = univariate_view(shared, var);
+  if (!shared_view || shared_view->first < 1) return poly;   // gcd trivial: todas simples
+  const auto deflated = polynomial_quotient(poly, shared, var);
+  if (deflated.is_null()) return poly;
+  const auto deflated_view = univariate_view(deflated, var);
+  return deflated_view ? deflated : poly;
+}
+
+void fill_multiplicities(RootsResult& result, const CoeffMap& original) {
+  for (const auto& root : result.roots)
+    // Witness aproximado conta como SIMPLES: sem substituição exata não há prova de multiplicidade
+    // maior — se faltar cópia, a soma fica < grau e completude não é alegada (nunca mágica).
+    result.multiplicities.push_back(
+        root.re.error.is_zero() ? multiplicity_of(original, root.re.value) : 1);
+}
+
+long long sum_multiplicities(const RootsResult& result) {
+  long long total = 0;
+  for (const long long multiplicity : result.multiplicities) total += multiplicity;
+  return total;
+}
+
 struct ScanState {
   std::vector<ComplexApproximation> roots;
   Rational previous_value;
@@ -225,12 +312,6 @@ NewtonStep newton_once(NewtonState& state, const Expression& func, const Express
   return rat_abs(*step) <= tol ? NewtonStep::Converged : NewtonStep::Advance;
 }
 
-FindRootResult finish_newton(const NewtonState& state, bool converged) {
-  const NumericStatus status = converged ? NumericStatus::Converged : NumericStatus::GoalNotReached;
-  return witness_result(state.start, rat_abs(state.last_step), BoundKind::Unknown, status,
-                        FailureKind::None, state.iterations);
-}
-
 }  // namespace
 
 RootsResult nroots(const Expression& polynomial, const Expression& variable,
@@ -240,63 +321,182 @@ RootsResult nroots(const Expression& polynomial, const Expression& variable,
   const auto bound = cauchy_bound(view->first, view->second);
   if (!bound) return RootsResult{};
   long long budget = options.limits.max_evaluations;
-  const ScanOutcome scanned = run_scan(polynomial, variable, *bound,
-                                       decimal_unit(effective_digits(options)), budget);
+  const ScanOutcome scanned =
+      run_scan(multiple_root_deflation(polynomial, variable), variable, *bound,
+               decimal_unit(effective_digits(options)), budget);
   RootsResult result;
   result.roots = scanned.roots;
-  result.complete = static_cast<long long>(result.roots.size()) == view->first;
+  fill_multiplicities(result, view->second);
+  result.complete = !result.roots.empty() && sum_multiplicities(result) == view->first;
   result.status = scanned.stopped ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
   result.failure = scanned.stopped ? FailureKind::ResourceLimit : FailureKind::None;
   return result;
 }
 
-RootsResult nroots_system(const std::vector<Expression>&, const std::vector<Expression>&,
-                          const NumericOptions&) {
-  // Sistemas sem Jacobian cotado a posteriori nesta fase: ausência declarada, nunca palpite.
-  return RootsResult{};
+namespace {
+
+// Varredura coordenada de UMA equação na SUA variável (redução a univariado do sistema).
+struct CoordinateSweep {
+  std::vector<ComplexApproximation> witnesses;
+  bool proved_complete = false;   // distintas == grau PROVADO nesta coordenada
+  bool unsupported = false;       // equação fora da forma polinomial univariada amostrável
+};
+
+CoordinateSweep sweep_coordinate(const Expression& poly, const Expression& var,
+                                 const NumericOptions& options, long long& budget) {
+  const auto view = univariate_view(poly, var);
+  if (!view) return {{}, false, true};
+  const auto bound = cauchy_bound(view->first, view->second);
+  if (!bound) return {{}, false, true};
+  const ScanOutcome scanned =
+      run_scan(multiple_root_deflation(poly, var), var, *bound,
+               decimal_unit(effective_digits(options)), budget);
+  CoordinateSweep coord;
+  coord.witnesses = scanned.roots;
+  coord.proved_complete = !scanned.roots.empty() &&
+                          static_cast<long long>(scanned.roots.size()) == view->first;
+  return coord;
+}
+
+constexpr long long kMaxSystemPoints = 4096;
+
+// Produto cartesiano incremental com teto explícito: combinations além do teto disparam `capped`
+// (o chamador transforma em completude NÃO alegada + ResourceLimit — nunca recorte silencioso).
+void extend_product(std::vector<std::vector<ComplexApproximation>>& points,
+                    const std::vector<ComplexApproximation>& coord, bool& capped) {
+  std::vector<std::vector<ComplexApproximation>> grown;
+  for (const auto& point : points) {
+    if (capped) break;
+    for (const auto& witness : coord) {
+      auto next = point;
+      next.push_back(witness);
+      grown.push_back(next);
+      if (static_cast<long long>(grown.size()) >= kMaxSystemPoints) { capped = true; break; }
+    }
+  }
+  points.swap(grown);
+}
+
+}  // namespace
+
+RootsResult nroots_system(const std::vector<Expression>& polynomials,
+                          const std::vector<Expression>& variables, const NumericOptions& options) {
+  if (polynomials.empty() || polynomials.size() != variables.size()) return RootsResult{};
+  if (polynomials.size() == 1)   // sistema de uma coordenada: delega ao caminho univariado completo
+    return nroots(polynomials.front(), variables.front(), ClosedFormPolicy::RootObjects, options);
+  long long budget = options.limits.max_evaluations;
+  std::vector<CoordinateSweep> coords;
+  bool unsupported_any = false;
+  for (std::size_t i = 0; i < polynomials.size(); ++i) {
+    coords.push_back(sweep_coordinate(polynomials[i], variables[i], options, budget));
+    unsupported_any = unsupported_any || coords.back().unsupported;
+  }
+  RootsResult result;
+  bool capped = false;
+  std::vector<std::vector<ComplexApproximation>> points{{}};
+  for (const auto& coord : coords) extend_product(points, coord.witnesses, capped);
+  result.points = points;
+  bool all_proved = !capped && !points.empty();
+  for (const auto& coord : coords) all_proved = all_proved && coord.proved_complete;
+  result.complete = all_proved;
+  result.status = capped || budget <= 0 ? NumericStatus::EvaluationLimit : NumericStatus::Converged;
+  result.failure = unsupported_any ? FailureKind::NotSupported
+                                   : (capped || budget <= 0 ? FailureKind::ResourceLimit
+                                                            : FailureKind::None);
+  return result;
 }
 
 namespace {
 
-// Equação EvEqual(l, r) entra como l - r; expressão solta entra como f = 0 pressuposto.
-std::optional<Expression> equation_to_function(const Expression& entry) {
-  if (entry.type() == NodeType::Fn && entry.fn_kind() == FnKind::EvEqual) {
-    const auto sides = entry.args();
-    if (sides.size() != 2) return std::nullopt;
-    return make_add({sides[0], make_mul({number(-1), sides[1]})});
+// Newton por componente de sistema DIAGONAL: iteratas exatas em Q, veredito honesto por
+// componente. Cota segue Unknown exceto zero EXATO verificado (política D10/D29 do módulo).
+struct ComponentNewton {
+  ComplexApproximation witness;
+  bool converged = false;   // convergiu (inclusive zero exato)
+  bool exact = false;       // zero exato => cota zero Rigorous
+  bool stalled = false;     // não amostrável/derivada nula: ausência honesta
+  long long iterations = 0;
+  long long evaluations = 0;
+};
+
+ComponentNewton newton_component(const Expression& func, const Expression& var, Rational start,
+                                 const Rational& tol, long long& budget) {
+  ComponentNewton outcome;
+  NewtonState state;
+  state.start = start;
+  const Expression derived = differentiate(func, var);
+  while (budget > 0 && state.iterations < 64) {
+    const NewtonStep step = newton_once(state, func, derived, var, tol, budget);
+    if (step == NewtonStep::ExactZero) {
+      outcome.witness = real_witness(state.start, Rational(0), BoundKind::Rigorous);
+      outcome.exact = outcome.converged = true;
+      break;
+    }
+    if (step == NewtonStep::Converged) { outcome.converged = true; break; }
+    if (step == NewtonStep::Stalled) { outcome.stalled = true; break; }
+    if (state.start.numerator().bit_length() > 8192) break;   // divergência: Q explode, para honesto
   }
-  return entry.is_null() ? std::nullopt : std::optional<Expression>(entry);
+  outcome.iterations = state.iterations;
+  outcome.evaluations = state.evaluations;
+  if (!outcome.exact && !outcome.stalled)
+    outcome.witness = real_witness(state.start, rat_abs(state.last_step), BoundKind::Unknown);
+  return outcome;
+}
+
+// Plano diagonal: cada equação depende da SUA variável (uma única), variáveis pairwise distintas
+// e ponto inicial racional. Sistema acoplado genuinamente multivariado fica FORA (ausência tipada,
+// nunca palpite): a diagonal é a estrutura que a redução a univariado cobre honestamente.
+bool diagonal_plan(const std::vector<Expression>& equations, const std::vector<StartPoint>& starts,
+                   std::vector<Expression>& funcs_out) {
+  std::vector<Identifier> seen;
+  for (std::size_t i = 0; i < equations.size(); ++i) {
+    const auto func = equation_as_function(equations[i]);
+    if (!func || !starts[i].start.try_rational()) return false;   // forma não amostrável
+    const auto ids = free_symbol_ids(*func);
+    const Identifier var = starts[i].variable.symbol_identity();
+    if (ids.size() != 1 || ids[0] != var) return false;           // variável extra/diferente
+    for (const Identifier& prior : seen)
+      if (prior == var) return false;             // variável reusada: equações podem conflitar
+    seen.push_back(var);
+    funcs_out.push_back(*func);
+  }
+  return true;
 }
 
 }  // namespace
 
 FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
                          const std::vector<StartPoint>& starts, const NumericOptions& options) {
-  // GAP declarado: uma função escalar por chamada, ponto inicial racional e trajetória exata;
-  // transcendentes fora dos pontos notáveis não são amostráveis — ausência honesta nesse caso.
-  if (equations_or_functions.size() != 1 || starts.empty()) return FindRootResult{};
-  const auto function = equation_to_function(equations_or_functions.front());
-  const auto start = starts.front().start.try_rational();
-  if (!function || !start) return FindRootResult{};
-  NewtonState state;
-  state.start = *start;
-  const Expression derived = differentiate(*function, starts.front().variable);
-  const Rational tol = decimal_unit(effective_digits(options));
-  long long budget = options.limits.max_evaluations;
-  bool converged = false;
-  while (budget > 0 && state.iterations < 64) {
-    const NewtonStep outcome = newton_once(state, *function, derived, starts.front().variable,
-                                           tol, budget);
-    if (outcome == NewtonStep::ExactZero)
-      return witness_result(state.start, Rational(0), BoundKind::Rigorous, NumericStatus::Converged,
-                            FailureKind::None, state.iterations);
-    if (outcome == NewtonStep::Converged) { converged = true; break; }
-    if (outcome == NewtonStep::Stalled)
-      return absent_root(FailureKind::NotSupported, NumericStatus::GoalNotReached,
-                         state.evaluations);
-    if (state.start.numerator().bit_length() > 8192) break;   // divergência: Q explode, para honesto
+  // Escopo: uma função escalar por chamada ou SISTEMA DIAGONAL (cada equação na sua variável,
+  // resolvida por Newton racional independente). Transcendentes fora dos pontos notáveis não são
+  // amostráveis — ausência honesta nesse caso. Equações acopladas: fora (gap declarado).
+  if (equations_or_functions.empty() || starts.empty()) return FindRootResult{};
+  std::vector<StartPoint> used_starts = starts;
+  if (used_starts.size() != equations_or_functions.size()) {
+    if (equations_or_functions.size() != 1) return FindRootResult{};   // forma desconhecida
+    used_starts.resize(1);   // projeção legada: equação única usa o primeiro ponto de partida
   }
-  return finish_newton(state, converged);
+  std::vector<Expression> funcs;
+  if (!diagonal_plan(equations_or_functions, used_starts, funcs)) return FindRootResult{};
+  long long budget = options.limits.max_evaluations;
+  const Rational tol = decimal_unit(effective_digits(options));
+  FindRootResult result;
+  bool all_converged = true;
+  for (std::size_t i = 0; i < funcs.size(); ++i) {
+    const ComponentNewton run =
+        newton_component(funcs[i], used_starts[i].variable,
+                         used_starts[i].start.try_rational().value_or(Rational()), tol, budget);
+    if (run.stalled)
+      return absent_root(FailureKind::NotSupported, NumericStatus::GoalNotReached,
+                         result.evaluations + run.evaluations);
+    all_converged = all_converged && run.converged;
+    result.point.push_back(run.witness);
+    result.iterations += run.iterations;
+    result.evaluations += run.evaluations;
+  }
+  result.status = all_converged ? NumericStatus::Converged : NumericStatus::GoalNotReached;
+  result.failure = FailureKind::None;
+  return result;
 }
 
 FindRootResult find_root_bracketed(const Expression& function, const Expression& variable,

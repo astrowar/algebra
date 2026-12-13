@@ -216,18 +216,20 @@ void scenario_bignum_through_pipeline() {
 // Cenário 10 — caminho numérico isolado, com incerteza no tipo.
 // -------------------------------------------------------------------------
 void scenario_numeric_path() {
+  // Cenário pós-stub: a incerteza continua no tipo, mas os métodos agora rodam de verdade.
   const numeric::BoundedValue root =
       numeric::bracketed_root(cond_equal(pow(X(), 2) - number(2), number(0)), X(), number(1));
-  check(!root.converged, "testemunha nasce não convergida — nada de float solto");
-  check(root.lower.is_null() && root.upper.is_null(), "cotas ausentes até haver método");
+  check(root.converged && root.bound == BoundKind::Rigorous,
+        "testemunha com cota PROVADA junto à estimativa — nada de float solto");
 
   const std::vector<numeric::BoundedValue> roots =
       numeric::bounded_roots({pow(X(), 2) - number(2)}, {});
-  check(roots.empty(), "nenhuma raiz fabricada enquanto for stub");
+  check(roots.size() == 2, "varredura de x²-2 fabrica dois intervalos reais (unknowns derivados da equação)");
 
   const numeric::BoundedValue integral =
       numeric::definite_integral(sin(X()), X(), number(0), number(1));
-  check(integral.converged == false, "integral numérica reportaa não convergência explicitamente");
+  check(integral.converged && integral.bound == BoundKind::Estimated,
+        "integral numérica reporta convergência com cota Estimated (nunca Rigorous fingido)");
 }
 
 // -------------------------------------------------------------------------
