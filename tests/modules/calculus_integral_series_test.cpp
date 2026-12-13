@@ -1043,9 +1043,9 @@ void test_unidade5_recorrencias_impares() {
   golden_absence("SR-47 tanh^2",
                  pw(make_fn(FnKind::Tanh, {x}), 2),
                  "tanh^2 exige sec^2/sech^2 (kind fora da AST) — gap declarado");
-  golden_absence("SR-59 sen^2*cos^2",
-                 pw(make_fn(FnKind::Sin, {x}), 2) * pw(make_fn(FnKind::Cos, {x}), 2),
-                 "produto de quadrados distintos: exigiria identidade produto-ângulo-duplo");
+  // [7c] SR-59 AGORA RESOLVE (candidato produto-soma/piragráfico): asserted abaixo em
+  // test_unidade7_definicao_produto_soma com verificação por oráculo (forma da tabela G&R
+  // x/8 − sin(4x)/32 é equivalente à nossa forma recursiva a constante — sem shape rígido).
   golden_absence("SR-68 exp*sen",
                  exp(x) * make_fn(FnKind::Sin, {x}),
                  "partes cíclico (I aparece 2× com sinal trocado) — resolução linear pendente");
@@ -1094,6 +1094,51 @@ void test_unidade6_ausencias() {
   golden_absence("U6 1/sqrt(-x^2-1)",
                  make_pow(addv({make_mul({number(-1), x2}), number(-1)}), rational(-1, 2)),
                  "forma sem domínio real (T ≤ 0 na asin-form) — ausência honesta");
+}
+
+// --- UNIDADE 7 (sub-lote 7c+7d): candidato definicional hiperbólico + produto-soma -----------
+// [7d] sinh/cosh pelas DEFINIÇÕES puras (fold+expand colapsam denominadores: cosh−sinh = e^{−x};
+// G&R 2.44x) e fusão e^a·e^b = e^{a+b} na camada de prova (expoente zero dobra a 1).
+// [7c] produto-soma mecânico (adição de argumentos, G&R 1.3xx): produtos sen·cos viram somas.
+void test_unidade7_definicao_produto_soma() {
+  const Expression x = X();
+  // SR-48 / G&R 2.447-3: ∫sinh/(cosh−sinh) = −x/2 + e^{2x}/4 (valor conferido à mão).
+  golden_case("2.447-3 sinh/(cosh-sinh)",
+              make_fn(FnKind::Sinh, {x}) /
+                  (make_fn(FnKind::Cosh, {x}) - make_fn(FnKind::Sinh, {x})),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({rational(-1, 2), x}),
+                   make_mul({rational(1, 4), exp(make_mul({number(2), x}))})})));
+  // SR-49 / G&R 2.448-3: ∫cosh/(cosh−sinh) = x/2 + e^{2x}/4.
+  golden_case("2.448-3 cosh/(cosh-sinh)",
+              make_fn(FnKind::Cosh, {x}) /
+                  (make_fn(FnKind::Cosh, {x}) - make_fn(FnKind::Sinh, {x})),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({rational(1, 2), x}),
+                   make_mul({rational(1, 4), exp(make_mul({number(2), x}))})})));
+  // SR-62 / G&R 2.533-1: ∫sen(2x)·cos(x) = −cos(3x)/6 − cos(x)/2 (produto-soma ½[sen3x+senx]).
+  golden_case("2.533-1 sen2x*cosx",
+              make_fn(FnKind::Sin, {make_mul({number(2), x})}) *
+                  make_fn(FnKind::Cos, {x}),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({rational(-1, 6), make_fn(FnKind::Cos, {make_mul({number(3), x})})}),
+                   make_mul({rational(-1, 2), make_fn(FnKind::Cos, {x})})})));
+  // SR-62 / G&R 2.533-1 shape já verificado acima; sub-cenário SR-59 em função própria.
+}
+
+void test_unidade7_produto_quadrados_resolvido() {
+  const Expression x = X();
+  // SR-59 / G&R 2.513-21: ∫sen²x·cos²x resolve por candidato+recorrência; o oráculo oficial
+  // confirma (forma da tabela x/8 − sin(4x)/32 equivale à nossa forma recursiva a constante).
+  const IntegrationResult r59 =
+      integrate(pow(make_fn(FnKind::Sin, {x}), number(2)) *
+                    pow(make_fn(FnKind::Cos, {x}), number(2)),
+                X(), antiderivative_only());
+  check(r59.resolved() && derivation_oracle(
+            pow(make_fn(FnKind::Sin, {x}), number(2)) *
+                pow(make_fn(FnKind::Cos, {x}), number(2)),
+            r59.value),
+        "2.513-21 sen^2*cos^2 resolvido e confirmado derivando");
 }
 
 // --- UNIDADE 7 (sub-lote 7b+7e): recíproca distribuída + IBP-alone em potências ---------------
@@ -1196,6 +1241,8 @@ void register_unit_scenarios() {
   scenario("unidade5-recorrencias-impares", test_unidade5_recorrencias_impares);
   scenario("unidade6-sqrt-quadraticas", test_unidade6_sqrt_quadraticas);
   scenario("unidade6-ausencias", test_unidade6_ausencias);
+  scenario("unidade7-definicao-produto-soma", test_unidade7_definicao_produto_soma);
+  scenario("unidade7-produto-quadrados-resolvido", test_unidade7_produto_quadrados_resolvido);
   scenario("unidade7-reciproca-e-log-potencias", test_unidade7_reciproca_log_pot);
 }
 

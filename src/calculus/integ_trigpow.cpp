@@ -7,6 +7,7 @@
 #include "calc_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/polynomial.hpp"
 
 #include <vector>
 
@@ -64,26 +65,158 @@ std::optional<Expression> odd_peel_node(const Expression& node) {
   return make_mul({args[0], make_pow(args[0], number(value - 1))});
 }
 
-}  // namespace
+// Metade mecânica (factor comum das fórmulas de produto-soma).
+Expression scale_half(const Expression& expr) {
+  return calc_detail::fold_exact(make_mul({rational(1, 2), expr}));
+}
 
-// REGRA do nó: piragráfica primeiro, peel depois; o resultado é RENORMALIZADO (o peel expõe um
-// pow par que a piragráfica ainda pode reduzir). A varredura post-order/compartilhada vive em
-// calc_detail::normalize_container (mesma usada pelo colapso de torres no integrate).
-std::optional<Expression> basis_self_rule(const Expression& node) {
-  if (const auto hit = pythagorean_node(node)) return power_basis_normalize(*hit);
-  if (const auto peeled = odd_peel_node(node)) return power_basis_normalize(*peeled);
+// Símbolo livre do argumento (variável para o collect que funde termos como 2x+x → 3x).
+std::optional<Expression> free_symbol_of(const Expression& node) {
+  if (node.is_null()) return std::nullopt;
+  if (node.type() == NodeType::Symbol || node.type() == NodeType::Constant) return node;
+  for (const Expression& arg : node.args())
+    if (const auto found = free_symbol_of(arg)) return found;
   return std::nullopt;
 }
 
+// Normalização de ANEL do ângulo: soma algébrica de monômios lineares (collect sobre a
+// variável encontrada); sem variável ou não-polinomial → retorna o próprio (íntegro).
+Expression ring_angle(const Expression& angle) {
+  const auto variable = free_symbol_of(angle);
+  if (!variable) return angle;
+  return calc_detail::fold_exact(collect(angle, *variable));
+}
+
+// Coleta os três dados do nó (coeficiente racional + DOIS fatores trig single-arg).
+bool product_data(const Expression& node, Rational& coeff, std::vector<Expression>& angles,
+                  std::vector<FnKind>& kinds) {
+  coeff = Rational{1};
+  for (const Expression& factor : node.args()) {
+    const auto literal = factor.try_rational();
+    if (literal) { coeff = canon_rat_mul(coeff, *literal); continue; }
+    const bool trig = factor.type() == NodeType::Fn && factor.args().size() == 1 &&
+                      (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos);
+    if (!trig) return false;
+    angles.push_back(factor.args()[0]);
+    kinds.push_back(factor.fn_kind());
+  }
+  return angles.size() == 2 && !coeff.is_zero();
+}
+
+// Ramos de produto-soma por PAR de espécies (mesmas/cruzadas); G&R 1.3xx, tabela completa.
+std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
+                                        const Expression& sum_arg,
+                                        const Expression& diff_arg) {
+  if ((kinds[0] == FnKind::Cos && kinds[1] == FnKind::Cos) ||
+      (kinds[0] == FnKind::Sin && kinds[1] == FnKind::Sin)) {
+    const int sign_second = kinds[0] == FnKind::Sin ? -1 : 1;
+    const Expression pair = calc_detail::fold_exact(
+        make_add({make_fn(FnKind::Cos, {diff_arg}),
+                  make_mul({number(sign_second), make_fn(FnKind::Cos, {sum_arg})})}));
+    return scale_half(pair);
+  }
+  const int flip = kinds[0] == FnKind::Cos ? -1 : 1;
+  const Expression pair = calc_detail::fold_exact(
+      make_add({make_fn(kinds[0], {sum_arg}),
+                make_mul({number(flip), make_fn(kinds[0], {diff_arg})})}));
+  return scale_half(pair);
+}
+
+// Produto-soma (adição de argumentos, INCONDICIONAL): sen u·cos v → ½[sen(u+v)+sen(u−v)] etc.
+// Argumentos passam por normalização de anel (collect): ângulos 2x e x produzem 3x e x.
+std::optional<Expression> product_to_sum_node(const Expression& node) {
+  if (node.type() != NodeType::Mul) return std::nullopt;
+  Rational coeff{1};
+  std::vector<Expression> angles;
+  std::vector<FnKind> kinds;
+  if (!product_data(node, coeff, angles, kinds)) return std::nullopt;
+  const Expression sum_arg = ring_angle(calc_detail::fold_exact(make_add({angles[0], angles[1]})));
+  const Expression negated = calc_detail::fold_exact(
+      make_mul({number(-1), angles[1]}));
+  const Expression diff_arg = ring_angle(calc_detail::fold_exact(make_add({angles[0], negated})));
+  return pair_by_kinds(kinds, sum_arg, diff_arg);
+}
+
+}  // namespace
+
+// REGRA do nó: piragráfica → peel → produto-soma; resultado RENORMALIZADO (o peel expõe um pow
+// par que a piragráfica ainda pode reduzir). Varredura post-order em normalize_container.
+std::optional<Expression> basis_self_rule(const Expression& node) {
+  if (const auto hit = pythagorean_node(node)) return power_basis_normalize(*hit);
+  if (const auto peeled = odd_peel_node(node)) return power_basis_normalize(*peeled);
+  if (const auto summed = product_to_sum_node(node)) return power_basis_normalize(*summed);
+  return std::nullopt;
+}
+
+// [7d] Conversão DEFICIONAL hiperbólica (definições puras, incondicionais sob log principal):
+// sinh u=(e^u−e^{−u})/2, cosh u=(e^u+e^{−u})/2. Roda nos DOIS lados de toda comparação
+// (mesma base de átomos ⇖ álgebra RatZ fecha racionais hiperbólicos tipo cosh−sinh = e^{−x}).
+Expression hyperbolic_definition_node(const Expression& node) {
+  const bool hyperbolic = node.type() == NodeType::Fn &&
+                          (node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh) &&
+                          node.args().size() == 1;
+  if (!hyperbolic) return node;
+  const Expression angle = node.args()[0];
+  const Expression positive = make_fn(FnKind::Exp, {angle});
+  const Expression inverse_pair =
+      make_fn(FnKind::Exp, {calc_detail::fold_exact(make_mul({number(-1), angle}))});
+  const Expression second = node.fn_kind() == FnKind::Sinh
+                                ? calc_detail::fold_exact(make_mul({number(-1), inverse_pair}))
+                                : inverse_pair;
+  const Expression sum = calc_detail::fold_exact(make_add({positive, second}));
+  return calc_detail::fold_exact(make_mul({rational(1, 2), sum}));
+}
+
+// Varredura post-order com FOLD nas reconstruções ( denominadores colapsam: cosh−sinh → e^{−x}).
+Expression hyperbolic_definition_pass(const Expression& node) {
+  if (node.is_null()) return node;
+  const auto type = node.type();
+  if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow &&
+      type != NodeType::Fn)
+    return node;
+  std::vector<Expression> rebuilt;
+  bool changed = false;
+  for (const Expression& arg : node.args()) {
+    const auto child = hyperbolic_definition_pass(arg);
+    changed = changed || !expr_equal(child, arg);
+    rebuilt.push_back(child);
+  }
+  Expression out = node;
+  if (changed) {
+    // FOLD+EXPAND nas reconstruções: o colapso de denominadores (cosh−sinh → e^{−x}) exige
+    // DISTRIBUTIVIDADE antes da fusão de monômios exponenciais compartilhados.
+    if (type == NodeType::Add) out = calc_detail::fold_exact(expand(make_add(rebuilt)));
+    else if (type == NodeType::Mul) out = calc_detail::fold_exact(expand(make_mul(rebuilt)));
+    else if (type == NodeType::Pow)
+      out = calc_detail::fold_exact(make_pow(rebuilt[0], rebuilt[1]));
+    else out = calc_detail::fold_exact(make_fn(node.fn_kind(), rebuilt));
+  }
+  return hyperbolic_definition_node(out);
+}
+
+
 Expression power_basis_normalize(const Expression& node) {
+  // Base PURA: piragáfica/peel/produto-soma SEM conversão definicional (preserva a prova
+  // piragáfica das potências U5, cujos átomos sinh/cosh precisam coexistir).
   return calc_detail::normalize_container(node, basis_self_rule);
 }
 
-bool power_basis_equal(const Expression& left, const Expression& right, CanonBudget& budget) {
+bool basis_forms_equal(const Expression& left, const Expression& right, CanonBudget& budget) {
   const Expression lhs = calc_detail::fold_exact(expand(power_basis_normalize(left)));
   const Expression rhs = calc_detail::fold_exact(expand(power_basis_normalize(right)));
   if (expr_equal(lhs, rhs)) return true;
   return canon_rat_functions_equal(lhs, rhs, Assumptions{}, budget);
+}
+
+// Duas TENTATIVAS de base (ausência honesta nas duas): A) base piragáfica pura — preserva a
+// prova das potências U5 (átomos sinh/cosh coexistem na relação piragáfica); B) com conversão
+// definicional hiperbólica nos dois lados — álgebra RatZ fecha racionais tipo cosh−sinh.
+bool power_basis_equal(const Expression& left, const Expression& right, CanonBudget& budget) {
+  if (basis_forms_equal(left, right, budget)) return true;
+  const Expression def_left = hyperbolic_definition_pass(left);
+  const Expression def_right = hyperbolic_definition_pass(right);
+  if (expr_equal(def_left, left) && expr_equal(def_right, right)) return false;
+  return basis_forms_equal(def_left, def_right, budget);
 }
 
 }  // namespace calc_integ

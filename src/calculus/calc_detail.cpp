@@ -100,6 +100,67 @@ std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& fa
   return merged_any ? out : factors;
 }
 
+// Nó exponencial normalizado do fator: e^t como está; Pow(e^t, k racional) → e^{k·t}
+// ((e^z)^k = e^{kz} incondicional sob log principal — e^z nunca cruza o corte).
+std::optional<Expression> exponential_node_of(const Expression& factor) {
+  if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
+      factor.args().size() == 1)
+    return factor;
+  if (factor.type() != NodeType::Pow || factor.args().size() != 2) return std::nullopt;
+  const auto base = factor.args()[0];
+  if (base.type() != NodeType::Fn || base.fn_kind() != FnKind::Exp || base.args().size() != 1)
+    return std::nullopt;
+  const auto power = factor.args()[1].try_rational();
+  if (!power) return std::nullopt;
+  return make_fn(FnKind::Exp,
+                 {fold_exact(make_mul({canon_rat_expr(*power), base.args()[0]}))});
+}
+
+std::string exp_identity_of(const Expression& node) {
+  const Expression base = node.type() == NodeType::Pow ? node.args()[0] : node;
+  return std::string(base.node()->fn_identity.text());
+}
+
+// Fusão e^a·e^b = e^{a+b} entre fatores do MESMO produto (incondicional sob log principal);
+// expoente zero dobra via ponto notável (exp 0 = 1) no fold posterior. Destrava formas
+// definicionais hiperbólicas: sinh/(cosh−sinh) vira (e^{2x}−1)/2 na cadeia de linhas.
+// Soma de expoentes com canonicalizacao de ZERO: exp(add(-x, x)) vira exp(0) (que dobra a 1),
+// eliminando o fator -- necessario para formas tipo (e^x - e^{-x}) * e^{x} colaterarem.
+Expression merge_exponent(const Expression& left_arg, const Expression& right_arg) {
+  const Expression sum = fold_exact(make_add({left_arg, right_arg}));
+  CanonBudget budget{512};
+  if (const auto poly = canon_polynomial(sum, Assumptions{}, budget))
+    if (canon_is_zero(*poly)) return number(0);
+  return sum;
+}
+
+std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
+  std::vector<bool> consumed(rest.size(), false);
+  std::vector<Expression> out;
+  bool changed = false;
+  for (std::size_t i = 0; i < rest.size(); ++i) {
+    if (consumed[i]) continue;   // já fundido no âncora anterior
+    auto first = exponential_node_of(rest[i]);
+    if (!first) {
+      out.push_back(rest[i]);
+      continue;
+    }
+    Expression merged = *first;
+    for (std::size_t j = i + 1; j < rest.size(); ++j) {
+      auto other = exponential_node_of(rest[j]);
+      if (!other || consumed[j] || exp_identity_of(*other) != exp_identity_of(*first))
+        continue;
+      // refold imediato: exp(0) dobra a 1 via ponto notavel (merge roda APOS o fold recursivo).
+      merged = fold_exact(make_fn(FnKind::Exp, {merge_exponent(merged.args()[0], other->args()[0])}));
+      consumed[j] = true;
+      changed = true;
+    }
+    if (!expr_equal(merged, rest[i])) changed = true;
+    out.push_back(merged);
+  }
+  return changed ? out : rest;
+}
+
 Expression fold_product(std::vector<Expression> factors) {
   Rational product(1);
   std::vector<Expression> rest;
@@ -113,6 +174,7 @@ Expression fold_product(std::vector<Expression> factors) {
     rest.push_back(folded);
   }
   rest = merge_same_base_powers(rest);
+  rest = merge_exp_factors(rest);
   if (!product.is_one()) rest.insert(rest.begin(), canon_rat_expr(product));
   if (rest.empty()) return number(1);
   return rest.size() == 1 ? rest.front() : make_mul(rest);
@@ -196,15 +258,16 @@ Expression normalize_container(
     changed = changed || !expr_equal(child, arg);
     rebuilt.push_back(child);
   }
-  // Tentativa no PRÓPRIO nó reconstruído roda MESMO sem filhos alterados (lição da Unidade 2).
-  if (type == NodeType::Pow && rebuilt.size() == 2) {
-    const Expression reconstructed = make_pow(rebuilt[0], rebuilt[1]);
-    if (const auto hit = self_rule(reconstructed)) return *hit;
-  }
+  // Tentativa no PRÓPRIO nó reconstruído roda MESMO sem filhos alterados (lição da Unidade 2)
+  // e vale para TODO contêiner (piragráficas/peel/produto-soma são regras POR NÓ de qualquer
+  // tipo; cada uma guarda seu próprio formato internamente).
+  Expression reconstructed = root;
+  if (type == NodeType::Add) reconstructed = make_add(rebuilt);
+  else if (type == NodeType::Mul) reconstructed = make_mul(rebuilt);
+  else reconstructed = make_pow(rebuilt[0], rebuilt[1]);
+  if (const auto hit = self_rule(reconstructed)) return *hit;
   if (!changed) return root;
-  if (type == NodeType::Add) return make_add(rebuilt);
-  if (type == NodeType::Mul) return make_mul(rebuilt);
-  return make_pow(rebuilt[0], rebuilt[1]);
+  return reconstructed;
 }
 
 std::optional<Rational> rational_exponent_of(const Expression& factor) {

@@ -19,6 +19,7 @@
 
 #include "calc_detail.hpp"
 #include "integ_detail.hpp"
+#include "integ_trigpow.hpp"
 #include "internal/poly_canon.hpp"
 #include "solver/solve_detail.hpp"
 
@@ -617,6 +618,28 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
   return fold_exact(make_add({make_mul({*seed, x}), scale_by(number(-1), *rest)}));
 }
 
+// --- UNIDADE 7d/7c: candidatos de IDENTIDADE mecânica ---------------------------------------
+// [7d] Candidato cobrindo também a conversão DEFINICIONAL hiperbólica (vive em integ_trigpow,
+// aplicada nos dois lados da prova): destrava racionais hiperbólicos cujos denominadores
+// colapsam em exponencial (cosh−sinh = e^{−x}; G&R 2.44x). O oráculo confirma contra o
+// integrando ORIGINAL.
+// [7c] Candidato produto-soma/piragráfico via power_basis_normalize (integ_trigpow): produtos
+// sen·cos viram somas de senos (G&R 1.3xx) e a tabela existente fecha termo a termo.
+// ORDEM: rodado DEPOIS do fallback de expand — expand normaliza pow(u,1)→u (caminho das
+// recorrências U5) e não pode ser encurtado por reescrita que trocasse a base de átomos da
+// prova. Ambos seguem o padrão fallback: reescrita sonora → recursa com trilha; sem mudança
+// estrutural, ausência honesta.
+std::optional<Expression> row_identity_candidate(const Expression& e, const Expression& x, int depth,
+                                                const calc_integ::IntegrationTrail& trail) {
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  const Expression rewritten =
+      calc_integ::power_basis_normalize(calc_integ::hyperbolic_definition_pass(e));
+  if (expr_equal(rewritten, e)) return std::nullopt;
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  return integrate_node(calc_detail::fold_exact(expand(rewritten)), x, depth + 1, deeper);
+}
+
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
@@ -641,7 +664,8 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto parts = row_parts(e, x, depth, trail)) return parts;
       if (const auto scaled = row_scaled(e, x, depth, trail)) return scaled;
-      return row_expand_fallback(e, x, depth, trail);
+      if (const auto expanded = row_expand_fallback(e, x, depth, trail)) return expanded;
+      return row_identity_candidate(e, x, depth, trail);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
@@ -651,7 +675,8 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
       if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;   // [7e] log^n etc.
       if (const auto power = row_power(e, x)) return power;
-      return row_expand_fallback(e, x, depth, trail);
+      if (const auto expanded = row_expand_fallback(e, x, depth, trail)) return expanded;
+      return row_identity_candidate(e, x, depth, trail);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
       return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
     case NodeType::Fn: {
@@ -680,6 +705,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
 // A POLICY aqui é só a decisão de fusão (expoente externo INTEIRO); a leitura da torre vem do
 // dono único poly_canon::canon_tower_read e a varredura post-order do calc_detail.
 std::optional<Expression> tower_self_rule(const Expression& node) {
+  if (node.type() != NodeType::Pow || node.args().size() != 2) return std::nullopt;
   const auto outer = node.args()[1].try_rational();
   if (!outer || !outer->is_integer()) return std::nullopt;
   const auto tower = canon_tower_read(node, *outer);
