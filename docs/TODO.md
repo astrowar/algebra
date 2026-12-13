@@ -35,7 +35,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
-| TRG-02 | Ramos de inversas sob hypotheses de intervalo + BranchLimited real (DEC-04=B) | INVERSE_TRIG_VALIDATION.md; fila #7 | EXECUTÁVEL (ordem 4) |
+| TRG-02 | Ramos de inversas sob hypotheses de intervalo + BranchLimited real — ENTREGUE por DEC-04=B (`16a3444`): intervalos principais ABERTOS via Greater/Less; endpoints fechados seguem gap declarado; TRG-03 (π/valores especiais) continua pendente | INVERSE_TRIG_VALIDATION.md; decisiones.md DEC-04 | CONCLUÍDO (DEC-04=B) |
 | TRG-03 | Valores especiais π/2: sin(π/2)=1 exige aritmética de constantes opacas (pi como Constant sem valor) | relatório transcendentes | PENDENTE |
 | TRG-04 | `trig_factor` e `function_expand` reais (fiéis à identidade hoje) | relatório transcendentes | PENDENTE |
 
@@ -111,7 +111,7 @@ fixado por golden xd8).
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
 | CONV-20b | Itens 11–14 (ramos): golden documentado do contrato atual + reavaliar quando DEC-04(B) executar  (mesmo lote) | BLOQUEADO por DEC-04 |
-| CONV-20d | Pegadinha #9 (`2^3^2 == 512`): literais aninhados `Pow(Pow(a,b),c)` não são reavaliados — fold barato da mesma família do fold de expoente inteiro de base literal | pegadinhas_20_cas.md #9; CONV-100a handoff | PENDENTE |
+| CONV-20d | Pegadinha #9 (`2^3^2 == 512`) — FECHADA: fold de literais aninhados com expoente avaliável + correção de soundness durante auditoria (try_rational obrigatório; torres de 3+ níveis voltam a ausência honesta) | pegadinhas_20_cas.md #9; commit `3cfc55f` | CONCLUÍDO |
 
 Concluídos nesta campanha (histórico vive no git log): **CONV-100a** (82/82 positivos [P]/[Q]
 provados + 6 controles negativos; causa-raiz #19/#23/#82 fechada no canonical-kernel — `296b073`),
