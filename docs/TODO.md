@@ -45,7 +45,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
 | SLD-01 | eigen ≥3 via charpoly geral + Cardano (cúbico do 3×3 já tem machinery); classificação Real de raiz exige STURM | conformance #8; linalg_test pins | PENDENTE |
-| SLD-02 | Discriminante SIMBÓLIKO em solve de quadrática paramétrica (ax²+bx+c com símbolos → fórmula de Bhaskara com radicais simbólicos) | parametric_audit.md | PENDENTE |
+| SLD-02 | Discriminante SIMBÓLIKO em solve de quadrática paramétrica (ax²+bx+c com símbolos → fórmula de Bhaskara com radicais simbólicos) | parametric_audit.md | EM ANDAMENTO |
 | SLD-03 | Quínticos ⇒ RootOf coerente end-to-end (nó pronto; normalização/parts de RootOf pendentes) | conformance #8 | PENDENTE |
 | SLD-04 | `replace_part` com Index tipado + tag de origem na ponte Matrix↔Expression + encoding de forma 0×0 (gaps F9) | module_interaction_findings F9 | AGUARDA-DECISÃO (DEC-05) |
 | SLD-05 | Sistemas lineares multi-incógnita NÃO-racionais (símbolos livres nas entradas de rat_detail) | parametric_audit.md matmul/linear | PENDENTE |
@@ -111,6 +111,7 @@ fixado por golden xd8).
 | COR-04 | Promover cancelamento racional ao equivalent() público (D01/D04 adversariais no caminho) | decisões D02 | AGUARDA-DECISÃO (DEC-01) |
 | COR-05 | Canal pleno de condições downstream: substitute/simplify recebendo GuardedExpression | F4b | AGUARDA-DECISÃO (DEC-05) |
 | COR-06 | Parciais mistas irrepresentíveis: Derivative canônico com variáveis no DiffVar | F6b | PENDENTE |
+| COR-07 | Inferência de hypotheses alimenta guards: Greater(x,0)⇒Positive(x) e cadeias análogas hoje fora do alcance de has_positive/has_integer (guardas do power_expand só respondem o declarado diretamente) | follow-up TRG-01 (worker trg01) | PENDENTE |
 
 ## LONG — Longo prazo (doc de design obrigatório antes)
 
