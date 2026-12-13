@@ -258,6 +258,76 @@ void radical_canonical_form() {
         "ALG-03: normalizacao preserva VALOR (±√2 ≈ ±1.414213562373; arvore segue simbolica)");
 }
 
+// SLD-02 — Bhaskara SIMBÓLICO: substitui folhas-símbolo por valores exatos para o avaliador
+// numérico privado do harness validar a fórmula contra a aritmética clássica em double.
+Expression subst_symbol(const Expression& node, const Identifier& name, const Expression& value) {
+  if (node.type() == NodeType::Symbol && node.symbol_identity() == name) return value;
+  bool changed = false;
+  std::vector<Expression> children;
+  for (const Expression& child : node.args()) {
+    const Expression next = subst_symbol(child, name, value);
+    changed = changed || next != child;
+    children.push_back(next);
+  }
+  return changed ? rebuild(node.type(), children) : node;
+}
+
+std::vector<double> instantiate(const std::vector<Expression>& roots,
+                                std::initializer_list<std::pair<long long, Expression>> assigns) {
+  std::vector<Expression> values = roots;
+  for (const auto& [index, value] : assigns)
+    for (Expression& root : values) root = subst_symbol(root, Identifier(std::string(&"abc"[index], 1)), value);
+  return evaluated(values);
+}
+
+void golden_parametric_bhaskara() {
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const SolutionSet closed = solve({cond_equal(a * x * x + b * x + c, number(0))}, {x});
+  check(closed.status == SolveStatus::Complete && closed.failure == FailureKind::None,
+        "ax²+bx+c fecha COMPLETO com coeficientes simbólicos livres (SLD-02)");
+  const std::vector<Expression> roots =
+      symbolic_roots(a * x * x + b * x + c, SolveDomain::Complex, ClosedFormPolicy::Radicals);
+  check(roots.size() == 2, "quadrática paramétrica devolve as DUAS formas fechadas");
+  const Expression radical = sqrt(b * b - number(4) * a * c);
+  check(roots[0] == (-b - radical) / (number(2) * a) && roots[1] == (-b + radical) / (number(2) * a),
+        "igualdade ESTRUTURAL com Bhaskara canônica (-b−√(b²−4ac))/(2a) primeiro, depois o +");
+  // Prova de valor: (a,b,c)=(1,1,−1) ⇒ (−1±√5)/2; a arvore emitida casa com a fórmula clássica.
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(1)}, {2, number(-1)}}),
+                 {(-1 - std::sqrt(5.0)) / 2, (-1 + std::sqrt(5.0)) / 2}),
+        "x²+x−1 (instância 1,1,−1): raízes ≡ (−1±√5)/2 em 1e-10");
+  check(close_to(instantiate(roots, {{0, number(2)}, {1, number(-3)}, {2, number(1)}}), {0.5, 1.0}),
+        "2x²−3x+1 (instância 2,−3,1): raízes racionais EXATAS {1/2, 1}");
+}
+
+void golden_parametric_mixed_and_absence() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  const std::vector<Expression> mixed =
+      symbolic_roots(x * x + a * x + number(1), SolveDomain::Complex, ClosedFormPolicy::Radicals);
+  const Expression radical = sqrt(a * a - number(4));
+  check(mixed.size() == 2 && mixed[0] == (-a - radical) / number(2) &&
+            mixed[1] == (-a + radical) / number(2),
+        "misto x²+a·x+1: Bhaskara com b=a simbólico e racionais 1/1 — forma canônica única");
+  check(close_to(instantiate(mixed, {{0, number(3)}}),
+                 {(-3 - std::sqrt(5.0)) / 2, (-3 + std::sqrt(5.0)) / 2}),
+        "x²+3x+1 ≡ (−3±√5)/2 em 1e-10 (valor da forma mista)");
+  const SolutionSet degen = solve(
+      {cond_equal(number(0) * x * x + symbol("b") * x + symbol("c"), number(0))}, {x});
+  check(degen.failure == FailureKind::NotSupported && degen.empty(),
+        "adversarial: líder estruturalmente ZERO mantém ausência honesta (nunca chute)");
+  const SolutionSet linear = solve({cond_equal(symbol("a") * x + symbol("b"), number(0))}, {x});
+  check(linear.failure == FailureKind::NotSupported,
+        "linear paramétrica permanece NotSupported (gap declarado — fora do SLD-02)");
+  const SolutionSet real = solve({cond_equal(a * x * x + symbol("b") * x + symbol("c"), number(0))},
+                                 {x}, Assumptions{},
+                                 options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real.failure == FailureKind::None && real.size() == 2 &&
+            real.status == SolveStatus::Unknown,
+        "domínio Real: par formal publicado porém status Unknown (sinal do discriminante "
+        "indecidível sem hypothesis/sturm)");
+}
+
 void cardano_three_real() {
   const std::vector<Expression> roots =
       symbolic_roots(cubic_trig(), SolveDomain::Real, ClosedFormPolicy::Radicals);
@@ -428,6 +498,8 @@ int main() {
   run(golden_inherited_polynomials);
   run(golden_quadratic_contract);
   run(radical_canonical_form);
+  run(golden_parametric_bhaskara);
+  run(golden_parametric_mixed_and_absence);
   run(cardano_three_real);
   run(cardano_one_real);
   run(cardano_cube_root);

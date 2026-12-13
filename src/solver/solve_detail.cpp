@@ -153,6 +153,110 @@ std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, co
   return {combine_signed(real_part, *radical, false), combine_signed(real_part, *radical, true)};
 }
 
+namespace {
+
+// SLD-02: verdadeiro quando a subarvore CONTEM o atom structurally igual a var.
+bool mentions(const Expression& node, const Expression& var) {
+  if (node == var) return true;
+  for (const Expression& child : node.args())
+    if (mentions(child, var)) return true;
+  return false;
+}
+
+// Le UM somaendo como coeff*x^k com k ∈ {0,1,2}: fatores iguais a var acumulam grau; o resto
+// vira coeficiente. Nullopt quando o fator foge do polinomio (expoente nao-inteiro/negativo,
+// grau > 2) ou quando o coeficiente reintroduz var — ausencia honesta, nunca palpite.
+std::optional<std::pair<long long, Expression>> read_x_term(const Expression& term,
+                                                            const Expression& var) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  long long degree = 0;
+  std::vector<Expression> coefficient;
+  for (const Expression& factor : factors) {
+    if (factor == var) { ++degree; continue; }
+    const bool x_power = factor.type() == NodeType::Pow && factor.args()[0] == var;
+    if (x_power) {
+      const auto exponent = factor.args()[1].try_rational();
+      if (!exponent || !exponent->is_integer()) return std::nullopt;
+      degree += exponent->numerator().to_long_long();
+      if (degree < 0) return std::nullopt;
+      continue;
+    }
+    coefficient.push_back(factor);
+  }
+  if (degree > 2) return std::nullopt;
+  Expression coeff = coefficient.empty() ? number(1)
+                       : coefficient.size() == 1 ? coefficient.front()
+                                                : make_mul(coefficient);
+  if (mentions(coeff, var)) return std::nullopt;
+  return std::make_pair(degree, coeff);
+}
+
+bool is_rational_one(const Expression& value) {
+  return value.type() == NodeType::Rational && value.rational_value() == Rational{1};
+}
+
+// Termo estruturalmente nulo (0 puro ou produto com fator literal zero): nao vaza para os
+// coeficientes como espurio "-0" quando o equation vem de lhs - rhs.
+bool is_zero_term(const Expression& term) {
+  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
+  if (term.type() == NodeType::Mul)
+    for (const Expression& factor : term.args())
+      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
+  return false;
+}
+
+// Coeficientes [C, B, A] crescente como Expressões livres de var (null == ausente/unidade).
+// Nullopt fora da leitura parametrica quadratica (ver read_x_term).
+std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
+                                                        const Expression& var) {
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  std::vector<Expression> coeffs(3);   // grau crescente; null == coeficiente zero ausente
+  for (const Expression& term : terms) {
+    if (is_zero_term(term)) continue;
+    const auto read = read_x_term(term, var);
+    if (!read) return std::nullopt;
+    Expression& slot = coeffs[static_cast<std::size_t>(read->first)];
+    slot = slot.is_null() ? read->second : make_add({slot, read->second});
+  }
+  return coeffs;
+}
+
+bool is_structural_zero(const Expression& value) {
+  return value.type() == NodeType::Rational && value.rational_value().is_zero();
+}
+
+// Par Bhaskara formal (−B ∓ √(B²−4AC))/(2A) em ordem deterministica (- primeiro, depois +),
+// com literais neutros/ausentes FORA da arvore: sem numeral espurio do tipo mul(2,1) ou
+// mul(mul(4,a),1). Cada parte sai pelas mesmas fabricas/operatores canonicos do core.
+std::vector<Expression> bhaskara_pair(const std::vector<Expression>& coeffs) {
+  const Expression b = coeffs[1].is_null() ? number(1) : coeffs[1];
+  Expression denominator = number(2);
+  Expression cross = number(4);
+  if (!is_rational_one(coeffs[2])) {
+    denominator = denominator * coeffs[2];
+    cross = cross * coeffs[2];
+  }
+  if (!coeffs[0].is_null() && !is_rational_one(coeffs[0])) cross = cross * coeffs[0];
+  const Expression radical = sqrt(b * b - cross);
+  return {(-b - radical) / denominator, (-b + radical) / denominator};
+}
+
+}  // namespace
+
+std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr,
+                                                                 const Expression& var) {
+  const auto coeffs = read_param_coeffs(expr, var);
+  if (!coeffs) return std::nullopt;
+  const Expression& leading = (*coeffs)[2];
+  // Grau exatamente 2 com lider estruturalmente nao-nulo: simbolo livre e tratado como parametro
+  // GENERICO (formula formal). Lider literal zero => equacao degenerada: ausencia preservada.
+  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
+  return bhaskara_pair(*coeffs);
+}
+
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
                                            const Assumptions& assumptions) {
   CanonBudget budget{4096};

@@ -13,7 +13,8 @@
 //   * multiplas incognitas: apenas sistemas LINEARES com coeficientes racionais (via
 //     coefficient_arrays + Gauss exato de linalg); familias parametricas exigem a forma logica
 //     de Reduce, ainda nao implementada;
-//   * coeficientes parametricos (simbolos alem da incognita) -> NotSupported;
+//   * coeficientes parametricos (simbolos alem da incognita): QUADRATICAS fecham pela formula
+//     simbolica de Bhaskara (SLD-02, lider nao-nulo estrutural); demais graus -> NotSupported;
 //   * dominio Integer -> NotSupported (isolamento de raizes inteiras não existe aqui);
 //   * grau >= 5 sem politica RootObjects, ou quartica cuja resolvente exige a extensao
 //     Q(√z), ou classificacao REAL de RootOf (Sturm): ausencia honesta, nunca fabricada.
@@ -305,13 +306,39 @@ const char* closed_form_policy_name(ClosedFormPolicy policy) {
 
 namespace {
 
+// SLD-02: uma ÚNICA recusa do canon fecha quando a camada quadrática paramétrica a aceita.
+// Sistemas mistos ou multiplas recusas permanecem NotSupported (interseção de radicais
+// simbolicos exigiria avaliar equalidade — sem canal de conditions, gap declarado).
+std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>& refused,
+                                                  const Expression& var, SolveDomain domain) {
+  if (refused.size() != 1) return std::nullopt;
+  const auto roots = solver_detail::parametric_quadratic_roots(refused.front(), var);
+  if (!roots) return std::nullopt;
+  SolutionSet solved = closed_set(wrap(var, *roots));
+  TRACE_STEP("solve/parametric_bhaskara", refused.front(), list(*roots),
+             "quadratica parametrica: Bhaskara formal (-b±sqrt(b²−4ac))/(2a) com lider generico "
+             "nao-nulo (realidade do discriminante indecidivel fora de Complex)");
+  if (domain == SolveDomain::Real)
+    solved.status = SolveStatus::Unknown;   // sinal de b²−4ac depende do parametro: sem Sturm
+  return solved;
+}
+
 SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const Expression& var,
                                  const Assumptions& assumptions, const SolveOptions& options) {
   std::vector<DensePoly> active;
+  std::vector<Expression> refused;   // SLD-02: recusas do canon polinomial (candidatas parametricas)
   for (const Expression& equation : equations) {
     const auto poly = normalize_equation(equation, var, assumptions);
-    if (!poly) return failed_set(FailureKind::NotSupported);   // parametrica/transcendental
+    if (!poly) {   // parametrica/transcendental: adiado para a camada quadratica parametrica abaixo
+      refused.push_back(equation.args()[0] - equation.args()[1]);
+      continue;
+    }
     if (!poly->empty()) active.push_back(*poly);   // 0 = 0 nao impoe restricao
+  }
+  if (!refused.empty()) {
+    if (!active.empty()) return failed_set(FailureKind::NotSupported);
+    const auto closed = parametric_refusal_set(refused, var, options.domain);
+    return closed ? *closed : failed_set(FailureKind::NotSupported);
   }
   if (active.empty()) return closed_set({});   // sistema identico: ver semântica no relatorio
   const std::size_t trial_limit = static_cast<std::size_t>(std::max<long long>(

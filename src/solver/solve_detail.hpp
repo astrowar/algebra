@@ -42,15 +42,27 @@ Integer isqrt_floor(const Integer& value);
 std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, std::size_t limit);
 
 // coeff * sqrt(radicand) como Arvore: coeffs == 0 -> nulo; radicand == 0 -> canon(expr);
-// coeffs == +-1 sem numeral espurio. Unica construcao de radicais deste modulo.
+// coeffs == +-1 sem numeral espurio. Unica construcao de radicais RACIONAIS deste modulo.
 // ALG-03: sai na forma CANONICA c*sqrt(r) com r livre de fatores quadrados perfectos
 // (radicand 8 + coeff 1/2 => sqrt(2); radicand 12 + coeff 1/2 => sqrt(3)); quadrados
-// perfeitos continuam saindo racionais puros via exact_sqrt.
+// perfeitos continuam saindo racionais puros via exact_sqrt. Radicais SIMBOLICOS (discriminante
+// parametrico de SLD-02, abaixo) nao passam por aqui: sqrt(u) simbolico mantem u intacto —
+// nao ha fatoracao de quadrados perfeita decidivel em Q(parametros).
 std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand);
 
 // Formula quadratica exata para a x^2 + b x + c (a != 0): raizes racionais, radicales ou
 // complexas (complex_number). Filtragem por dominio é papel do chamador.
 std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c);
+
+// SLD-02 — Bhaskara SIMBOLICO: le expr como A*x^2 + B*x + C com coeficientes Expressões LIVRES
+// de var (simbolos/parametros ou racionais). Fecha apenas quando o grau em x e exatamente 2 e a
+// lider A nao e estruturalmente zero; ai devolve as duas formas fechadas em ordem deterministica
+// (sinal - primeiro, depois +): (-B -+ sqrt(B^2 - 4AC)) / (2A), radiceis simbolicos intocados
+// (sem segunda verdade de radical: a fabrica core sqrt(e) e o unico construtor). Nullopt fora
+// do caso (ausencia honesta: lider possivelmente zero sem hypothesis, grau diferente de 2,
+// termo fora do polinomio em x) — o chamador preserva a ausencia anterior.
+std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr,
+                                                                 const Expression& var);
 
 // Normaliza `expr` como polinômio na variável `var`: nullopt quando há outro átomo
 // (parametro/transcendental) ou forma nao polynomializavel. Coeficientes sempre Rationais.
