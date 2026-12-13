@@ -53,6 +53,21 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | SLD-04 | `replace_part` com Index tipado + tag de origem na ponte Matrix↔Expression + encoding de forma 0×0 (gaps F9) | module_interaction_findings F9 | AGUARDA-DECISÃO (DEC-05) |
 | SLD-05 | Sistemas lineares multi-incógnita NÃO-racionais (símbolos livres nas entradas de rat_detail) | parametric_audit.md matmul/linear | PENDENTE |
 
+## MAT — Matrizes/álgebra linear (fonte: src/linalg/*.cpp escopos fechados)
+
+| ID | Item | Origem/evidência | Status |
+|----|------|------------------|--------|
+| MAT-01 | LP com VARIÁVEIS LIMITADAS (`VariableBounds`): hoje simplex só cobre assume_nonnegative=true + bounds vazias; qualquer outra combinação vira NotSupported | lp_detail.hpp contrato de escopo; linear_programming.cpp:7 | PENDENTE |
+| MAT-02 | LP com entradas NÃO-racionais/símbolo-libre (program_is_rational barra) | linear_programming.cpp | PENDENTE |
+| MAT-03 | Inversa PARAMÉTRICA com condições: MatrixStatus::ConditionallyInvertible existe no enum mas nunca é produzido — det simbólico ≠ 0 como condição publicável (canal F4/DEC-05) | solve.cpp:350 (só invertibilidade PROVADA racional); matrix_status_name | PENDENTE (deps DEC-05) |
+| MAT-04 | Eliminação/LU com PIVÔ SIMBÓLIKO decidível: linear_solve/lu_factor/row_reduce exigem pivô racional exato hoje (NotSupported estruturado) | solve.cpp:271,287 | PENDENTE |
+| MAT-05 | Base de autovetores (eigenspace_basis) para grau 2 sob coeficientes paramétricos simples; verificação de autovetor por substituição pública | eigen.cpp grau≤2 fixo em racionais | PENDENTE |
+| MAT-06 | Encoding da forma 0×0 legítima na ponte to_expression/try_matrix + tag de origem List-solver vs List-matriz (gap F9) | module_interaction_findings F9 | AGUARDA-DECISÃO (DEC-05) |
+| MAT-07 | `matmul` sem canal FailureKind (design composicional registrado na auditoria) — reavaliar se um dia precisar de motivo estruturado | parametric_audit.md | POR-DESIGN |
+
+Nota de posse: SLD-01 (eigen≥3+Sturm) e SLD-05 (entradas simbólicas em sistemas) são os itens
+domínio-linear já listados na seção SLD; aqui cobrem o que ficou FORA dessa dupla.
+
 ## NUM — Numérico
 
 | ID | Item | Origem | Status |
