@@ -14,6 +14,7 @@
 // o que não reduz exatamente permanece como estrutura — ausência honesta, nunca palpite.
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include "symmath/core/expression.hpp"
@@ -36,6 +37,14 @@ Expression fold_exact(const Expression& expr);
 // Expoente RACIONAL de um nó Pot (u^e com e racional exato); nullopt para não-Pot. Única leitura
 // de expoente do módulo — consumida pela dobra de produto e pelas linhas de integração.
 std::optional<Rational> rational_exponent_of(const Expression& factor);
+
+// Percorrido POST-ORDER COMUM dos normalizadores estruturais do módulo (colapso de torres no
+// integrate, base-de-potências no trigpow): reconstrói SOMENTE Add/Mul/Pow, processa os filhos
+// antes e tenta `self_rule` sobre o PRÓPRIO nó já reconstruído (filhos canônicos). O retorno da
+// regra substitui o nó sem novo sweep aqui — quem chama decide se renormaliza o resultado.
+Expression normalize_container(
+    const Expression& root,
+    const std::function<std::optional<Expression>(const Expression&)>& self_rule);
 
 // eval_at(e, x, p) == fold_exact(subst_var(e, x, p)): melhor esforço EXATO de avaliar em p.
 // Quem precisa de garantia checava o resultado (ex.: try_rational() em coeficientes de série).

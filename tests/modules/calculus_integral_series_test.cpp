@@ -15,6 +15,7 @@
 
 #include "calculus/calc_detail.hpp"   // fold_exact: mesma camada compartilhada usada pela lib
 #include "internal/poly_canon.hpp"   // leitura canônica determinística nos asserts (precedente: algebra_simplify_rational_test)
+#include "calculus/integ_radical.hpp"  // provador de radicais (unidade privada do MESMO módulo)
 
 #include <optional>
 #include <string>
@@ -44,7 +45,10 @@ bool derivation_oracle(const Expression& integrand, const Expression& primitive)
   const auto target = calc_detail::fold_exact(expand(integrand));
   if (expr_equal(derived, target) || equivalent(derived, target)) return true;
   CanonBudget budget{4096};
-  return canon_rat_functions_equal(derived, target, Assumptions{}, budget);
+  if (canon_rat_functions_equal(derived, target, Assumptions{}, budget)) return true;
+  // Mesmas pernas extras do critério oficial da lib (colapso de torres, provador de radicais,
+  // normalizador de base de potências) — confirms_antiderivative é a verdade única.
+  return calc_detail::confirms_antiderivative(integrand, primitive, X());
 }
 
 // Helper dos casos dourados G&R: forma canônica + oráculo oficial de derivação.
@@ -908,6 +912,125 @@ void test_unidade2_torres_expoentes() {
                  "primitiva log-form exige relação S²=Q no oráculo — gap declarado");
 }
 
+// --- UNIDADE 3: PROVADOR DE RADICAIS (integ_radical) ---------------------------------------
+// d/dx·log(x+√Q) = (1+x·Q^{-1/2})/(x+√Q) ≡ Q^{-1/2} só é verdade porque (√Q)² = Q:
+// radical_forms_equal prova em Q(x)[S]/(S²−Q) — a RELAÇÃO algébrica exata da raiz única.
+// Tudo EXATO via poly_canon; fora do domínio → false honesto.
+void unidade3_direct_asserts() {
+  const Expression x2 = pow(X(), number(2));
+  const Expression q = addv({x2, number(1)});              // Q = x²+1
+  const Expression root_q = make_pow(q, rational(1, 2));   // √Q
+  CanonBudget budget{4096};
+  check(calc_integ::radical_forms_equal(
+            (number(1) + make_mul({X(), make_pow(q, rational(-1, 2))})) / addv({X(), root_q}),
+            make_pow(q, rational(-1, 2)), X(), budget),
+        "provador-radical: (1+x/Q^(1/2))/(x+Q^(1/2)) ≡ Q^(-1/2)");
+  check(calc_integ::radical_forms_equal(make_pow(root_q, number(2)), q, X(), budget),
+        "provador-radical: (√Q)² ≡ Q");
+  // Adversariais: ausências honestas, nunca palpite.
+  check(!calc_integ::radical_forms_equal(root_q,
+                                         make_pow(addv({x2, number(-1)}), rational(1, 2)),
+                                         X(), budget),
+        "provador-radical adversarial: duas bases distintas → false");
+  check(!calc_integ::radical_forms_equal(make_pow(pow(X(), number(2)), rational(1, 2)),
+                                         X(), X(), budget),
+        "provador-radical adversarial: pow(pow(x,2),1/2) ≟ x SEM hipótese → false");
+  CanonBudget drained{16};
+  drained.used = drained.limit;
+  check(!calc_integ::radical_forms_equal(make_pow(root_q, number(2)), q, X(), drained),
+        "provador-radical: orçamento esgotado → false");
+}
+
+// Ponta-a-ponta pelo ORÁCULO oficial (perna nova em confirms_antiderivative): as primitivas
+// log-form são confirmadas DERIVANDO e provando a identidade com relação algébrica.
+void unidade3_oracle_end_to_end() {
+  const Expression x2 = pow(X(), number(2));
+  const Expression q = addv({x2, number(1)});
+  const Expression root_q = make_pow(q, rational(1, 2));   // √Q
+  check(calc_detail::confirms_antiderivative(make_pow(q, rational(-1, 2)),
+                                             log(addv({X(), root_q})), X()),
+        "oráculo: ∫dx/√(x²+1) = log(x+√(x²+1)) confirmado por derivação");
+  const Expression qm1 = addv({x2, number(-1)});
+  check(calc_detail::confirms_antiderivative(make_pow(qm1, rational(-1, 2)),
+                                             log(addv({X(), make_pow(qm1, rational(1, 2))})), X()),
+        "oráculo: ∫dx/√(x²−1) = log(x+√(x²−1)) confirmado por derivação");
+  const Expression omq = addv({number(1), make_mul({number(-1), x2})});   // 1−x²
+  check(calc_detail::confirms_antiderivative(make_pow(omq, rational(-1, 2)),
+                                             make_fn(FnKind::ArcSin, std::vector<Expression>{X()}),
+                                             X()),
+        "oráculo: ∫dx/√(1−x²) = arcsen(x) confirmado por derivação");
+  // Já resolvido por técnica genérica existente (mantém passando): ∫x/√(x²+1) = √(x²+1).
+  golden_case("2.02-14 fam x/sqrt(x^2+1)", X() / root_q, sqrt(q));
+  // Ausência TEMPORÁRIA: as linhas de integração que PROPÕEM as primitivas log-form ainda não
+  // existem (outra frente da missão — fora do escopo aqui); o oráculo já confirma acima.
+  golden_absence("SR-31 1/sqrt(x^2+1) [temp]", make_pow(q, rational(-1, 2)),
+                 "linha de integração log-form ainda não implementada — outra frente");
+}
+
+void test_unidade3_radical_oracle() {
+  unidade3_direct_asserts();
+  unidade3_oracle_end_to_end();
+}
+
+// --- UNIDADE 5: REDUÇÃO POR RECORRÊNCIA (G&R 2.414 / 2.511 / 2.512) --------------------------
+// ∫fⁿ = s₁·(f^{n−1}·g)/n + s₂·((n−1)/n)·∫f^{n−2}, (f,g) par piragráfico; formas canônicas
+// conferidas À MÃO por diferenciação e duplo-verificadas pelo oráculo (a prova usa o
+// normalizador de base de potências: cos²→1−sin², cosh²→1+sinh², peel de expoente ímpar).
+void test_unidade5_recorrencias_pares() {
+  const Expression x = X();
+  const auto pw = [](const Expression& f, long long k) { return make_pow(f, number(k)); };
+  // PARES: primitiva na forma-canônica da recorrência (equivalente à da tabela a constante).
+  golden_case("2.414 senh^2", pw(make_fn(FnKind::Sinh, {x}), 2),
+              addv({make_mul({rational(1, 2), make_fn(FnKind::Sinh, {x}),
+                              make_fn(FnKind::Cosh, {x})}),
+                    make_mul({rational(-1, 2), x})}));
+  golden_case("2.414 cosh^2", pw(make_fn(FnKind::Cosh, {x}), 2),
+              addv({make_mul({rational(1, 2), make_fn(FnKind::Cosh, {x}),
+                              make_fn(FnKind::Sinh, {x})}),
+                    make_mul({rational(1, 2), x})}));
+  golden_case("2.513 sen^2", pw(make_fn(FnKind::Sin, {x}), 2),
+              addv({make_mul({rational(-1, 2), make_fn(FnKind::Sin, {x}),
+                              make_fn(FnKind::Cos, {x})}),
+                    make_mul({rational(1, 2), x})}));
+  golden_case("2.513 cos^2", pw(make_fn(FnKind::Cos, {x}), 2),
+              addv({make_mul({rational(1, 2), make_fn(FnKind::Cos, {x}),
+                              make_fn(FnKind::Sin, {x})}),
+                    make_mul({rational(1, 2), x})}));
+}
+
+void test_unidade5_recorrencias_impares() {
+  const Expression x = X();
+  const auto pw = [](const Expression& f, long long k) { return make_pow(f, number(k)); };
+  // ÍMPARES: mesma recorrência reduzindo até n=1 (linhas lineares existentes). Forma da tabela
+  // equivale aconstantemente (ex. cosh³/3+cosh ≡ nossa forma por cosh²=1+sinh²).
+  golden_case("2.414 senh^3", pw(make_fn(FnKind::Sinh, {x}), 3),
+              addv({make_mul({rational(1, 3), pw(make_fn(FnKind::Sinh, {x}), 2),
+                              make_fn(FnKind::Cosh, {x})}),
+                    make_mul({rational(-2, 3), make_fn(FnKind::Cosh, {x})})}));
+  golden_case("2.414 cosh^3", pw(make_fn(FnKind::Cosh, {x}), 3),
+              addv({make_mul({rational(1, 3), pw(make_fn(FnKind::Cosh, {x}), 2),
+                              make_fn(FnKind::Sinh, {x})}),
+                    make_mul({rational(2, 3), make_fn(FnKind::Sinh, {x})})}));
+  golden_case("2.511 sen^3", pw(make_fn(FnKind::Sin, {x}), 3),
+              addv({make_mul({rational(-1, 3), pw(make_fn(FnKind::Sin, {x}), 2),
+                              make_fn(FnKind::Cos, {x})}),
+                    make_mul({rational(-2, 3), make_fn(FnKind::Cos, {x})})}));
+  golden_case("2.511 cos^3", pw(make_fn(FnKind::Cos, {x}), 3),
+              addv({make_mul({rational(1, 3), pw(make_fn(FnKind::Cos, {x}), 2),
+                              make_fn(FnKind::Sin, {x})}),
+                    make_mul({rational(2, 3), make_fn(FnKind::Sin, {x})})}));
+  // Ausências honestas do grupo (razões citadas):
+  golden_absence("SR-47 tanh^2",
+                 pw(make_fn(FnKind::Tanh, {x}), 2),
+                 "tanh^2 exige sec^2/sech^2 (kind fora da AST) — gap declarado");
+  golden_absence("SR-59 sen^2*cos^2",
+                 pw(make_fn(FnKind::Sin, {x}), 2) * pw(make_fn(FnKind::Cos, {x}), 2),
+                 "produto de quadrados distintos: exigiria identidade produto-ângulo-duplo");
+  golden_absence("SR-68 exp*sen",
+                 exp(x) * make_fn(FnKind::Sin, {x}),
+                 "partes cíclico (I aparece 2× com sinal trocado) — resolução linear pendente");
+}
+
 void test_gr_definidas_ftc() {
   auto value_is = [](const Expression& f, Expression lo, Expression hi, Rational expected) {
     const IntegrationResult r =
@@ -969,6 +1092,9 @@ void register_scenario_groups() {
   scenario("l8-fracoes-parciais", test_l8_fracoes_parciais);
   scenario("l9-divisao-impropria", test_l9_divisao_impropria);
   scenario("unidade2-torres-expoentes", test_unidade2_torres_expoentes);
+  scenario("unidade5-recorrencias-pares", test_unidade5_recorrencias_pares);
+  scenario("unidade5-recorrencias-impares", test_unidade5_recorrencias_impares);
+  scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
   register_gr_and_series_scenarios();
 }

@@ -3,6 +3,8 @@
 // derivação pública e leitura de forma afim via poly_canon compartilhado.
 #include "calc_detail.hpp"
 
+#include "integ_radical.hpp"
+#include "integ_trigpow.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
 #include "numeric/num_detail.hpp"
@@ -170,6 +172,30 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
   return subst_node(expr, var, replacement);
 }
 
+Expression normalize_container(
+    const Expression& root,
+    const std::function<std::optional<Expression>(const Expression&)>& self_rule) {
+  if (root.is_null()) return root;
+  const auto type = root.type();
+  if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow) return root;
+  std::vector<Expression> rebuilt;
+  bool changed = false;
+  for (const Expression& arg : root.args()) {
+    const Expression child = normalize_container(arg, self_rule);
+    changed = changed || !expr_equal(child, arg);
+    rebuilt.push_back(child);
+  }
+  // Tentativa no PRÓPRIO nó reconstruído roda MESMO sem filhos alterados (lição da Unidade 2).
+  if (type == NodeType::Pow && rebuilt.size() == 2) {
+    const Expression reconstructed = make_pow(rebuilt[0], rebuilt[1]);
+    if (const auto hit = self_rule(reconstructed)) return *hit;
+  }
+  if (!changed) return root;
+  if (type == NodeType::Add) return make_add(rebuilt);
+  if (type == NodeType::Mul) return make_mul(rebuilt);
+  return make_pow(rebuilt[0], rebuilt[1]);
+}
+
 std::optional<Rational> rational_exponent_of(const Expression& factor) {
   if (factor.type() != NodeType::Pow) return std::nullopt;
   const auto args = factor.args();
@@ -223,7 +249,18 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
   // domínio D01/D04 — aqui o contexto é confirmação matemática genérica (polos excetuados),
   // então a forma mais forte é correta; o contrato público do core permanece intacto.
   CanonBudget budget{4096};
-  return canon_rat_functions_equal(left, right, Assumptions{}, budget);
+  if (canon_rat_functions_equal(left, right, Assumptions{}, budget)) return true;
+  // [Provador de radicais] Quarta perna: identidades que exigem a RELAÇÃO algébrica da única
+  // família de raízes pow(b, p/q) dos dois lados — ex. (1+x/Q^{1/2})/(x+Q^{1/2}) ≡ Q^{-1/2},
+  // verdadeira só porque (√Q)² = Q. Prova em Q(atomos)[S]/(S^q − b), tudo EXATO via poly_canon;
+  // bases distintas / q > 6 / forma fora do domínio → false honesto.
+  CanonBudget radical_budget{4096};
+  if (calc_integ::radical_forms_equal(left, right, var, radical_budget)) return true;
+  // [Unidade 5] Quinta perna: normalização de BASE DE POTÊNCIAS — potências de sen/cos/sinh/
+  // cosh reescritas na base piragráfica (cos²→1−sin², cosh²→1+sinh², peel ímpar) antes da
+  // comparação canônica; prova as recorrências G&R 2.414/2.511/2.512 sem tocar o core.
+  CanonBudget power_budget{4096};
+  return calc_integ::power_basis_equal(left, right, power_budget);
 }
 
 std::optional<AffineShape> affine_shape(const Expression& expr, const Expression& var) {

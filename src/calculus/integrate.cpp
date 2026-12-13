@@ -108,6 +108,8 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
                                                const calc_integ::IntegrationTrail& trail);
 std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
                                                  const calc_integ::IntegrationTrail& trail);
+std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
+                                             const calc_integ::IntegrationTrail& trail);
 
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
@@ -600,6 +602,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
       if (const auto power = row_power(e, x)) return power;
       return row_expand_fallback(e, x, depth, trail);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
@@ -627,30 +630,18 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
 // formas canônicas — 1/√(1+x) vira pow(1+x,-1/2) e cai na linha de potência. Fn fica intacto
 // (identidades de usuário preservadas); o oráculo continua confirmando contra o integrando
 // ORIGINAL em verified_primitive — segurança integral.
+// A POLICY aqui é só a decisão de fusão (expoente externo INTEIRO); a leitura da torre vem do
+// dono único poly_canon::canon_tower_read e a varredura post-order do calc_detail.
+std::optional<Expression> tower_self_rule(const Expression& node) {
+  const auto outer = node.args()[1].try_rational();
+  if (!outer || !outer->is_integer()) return std::nullopt;
+  const auto tower = canon_tower_read(node, *outer);
+  if (!tower) return std::nullopt;
+  return make_pow(tower->first, canon_rat_expr(tower->second));
+}
+
 Expression collapse_tower(const Expression& node) {
-  if (node.is_null()) return node;
-  const auto type = node.type();
-  if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow) return node;
-  std::vector<Expression> rebuilt;
-  bool changed = false;
-  for (const Expression& arg : node.args()) {
-    const auto child = collapse_tower(arg);
-    changed = changed || !expr_equal(child, arg);
-    rebuilt.push_back(child);
-  }
-  // A tentativa de fusão do PRÓPRIO nó roda mesmo sem filhos alterados (a torre pode já
-  // estar canônica nos filhos — ex. pow(pow(u,1/2),-1) direto). Leitura do dono único:
-  // poly_canon::canon_tower_read; aqui só decide a policy (expoente externo INTEIRO funde).
-  if (type == NodeType::Pow && rebuilt.size() == 2) {
-    const auto outer = rebuilt[1].try_rational();
-    if (outer && outer->is_integer())
-      if (const auto tower = canon_tower_read(node, *outer))
-        return make_pow(tower->first, canon_rat_expr(tower->second));
-  }
-  if (!changed) return node;
-  if (type == NodeType::Add) return make_add(rebuilt);
-  if (type == NodeType::Mul) return make_mul(rebuilt);
-  return make_pow(rebuilt[0], rebuilt[1]);
+  return calc_detail::normalize_container(node, tower_self_rule);
 }
 
 // Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio
@@ -732,6 +723,68 @@ std::optional<Expression> row_affine_power_reduce(const Expression& e, const Exp
                                   x, depth + 1, deeper);
   if (!low) return std::nullopt;
   return fold_exact(make_add({*high, *low}));
+}
+
+// --- UNIDADE 5: REDUÇÃO POR RECORRÊNCIA de potências de sen/cos/sinh/cosh (G&R 2.511/2.512
+// trig, 2.414 família hiperbólica). Fórmulas mecânicas clássicas:
+//   ∫fⁿ = s₁·(f^{n−1}·g)/n + s₂·((n−1)/n)·∫f^{n−2},  (f,g) ∈ {(sen,cos),(cos,sen),(sinh,cosh),
+//   (cosh,sinh)}; s₁ = −1 só para sen, s₂ = −1 só para sinh; base n≤1 cai nas linhas existentes.
+// Termina por n decrescente; o ORÁCULO confirma cada proposta (as identidades piragráficas da
+// prova vivem em integ_trigpow — normalizador de base de potências).
+struct ReductionFrame {
+  Expression f;
+  Expression partner;
+  long long power;
+  Rational first_sign;
+  Rational tail_sign;
+};
+
+std::optional<ReductionFrame> reduction_frame(const Expression& e) {
+  if (e.type() != NodeType::Pow) return std::nullopt;
+  const auto args = e.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+    return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+    return std::nullopt;
+  const long long n = exponent->numerator().to_long_long();
+  if (n < 2) return std::nullopt;
+  ReductionFrame frame{args[0], Expression{}, n, Rational{1}, Rational{1}};
+  switch (args[0].fn_kind()) {
+    case FnKind::Sin:  frame.partner = cos(args[0].args()[0]); frame.first_sign = Rational{-1}; break;
+    case FnKind::Cos:  frame.partner = sin(args[0].args()[0]); break;
+    case FnKind::Sinh: frame.partner = make_fn(FnKind::Cosh, {args[0].args()[0]});
+                      frame.tail_sign = Rational{-1}; break;
+    case FnKind::Cosh: frame.partner = make_fn(FnKind::Sinh, {args[0].args()[0]}); break;
+    default:           return std::nullopt;
+  }
+  return frame;
+}
+
+std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
+                                             const calc_integ::IntegrationTrail& trail) {
+  const auto frame = reduction_frame(e);
+  if (!frame) return std::nullopt;
+  const Rational n(frame->power);
+  const Rational one{1};
+  // termo 1: sinal/n · f^{n−1}·partner
+  const auto head_coeff = canon_rat_div(canon_rat_mul(frame->first_sign, one), n);
+  if (!head_coeff) return std::nullopt;
+  const Expression head = scale_by(
+      canon_rat_expr(*head_coeff),
+      make_mul({make_pow(frame->f, number(frame->power - 1)), frame->partner}));
+  // cauda: ((n−1)/n)·∫f^{n−2} — recursão sobre potência estritamente menor (termina em n≤1).
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  const auto inner = integrate_node(
+      frame->power == 2 ? number(1)
+                        : make_pow(frame->f, number(frame->power - 2)),
+      x, depth + 1, deeper);
+  if (!inner) return std::nullopt;
+  const auto tail = canon_rat_div(
+      canon_rat_mul(frame->tail_sign, canon_rat_add(n, canon_rat_neg(one))), n);
+  if (!tail) return std::nullopt;
+  return calc_detail::fold_exact(make_add({head, scale_by(canon_rat_expr(*tail), *inner)}));
 }
 
 // Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.
