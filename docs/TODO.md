@@ -23,7 +23,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-07 | Numerador não-unitário em formas atan (∫5/(1+x²)); escala proporcional na linha row_atan | relatório integracoes-tecnicas | PENDENTE |
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
 | INT-09 | L10 Euler/substituições algébricas racionais — fase exploratória (base: torres/lei de expoentes da U2) | roadmap #10 | PENDENTE |
-| INT-10 | Integráveis impróprias no caminho numérico: singularidade logarítmica em borda (∫₂³ln(x²−4) dx hoje diverge no Simpson; valor existe ≈0,5020) | probe de usuário 2026-12 | EM ANDAMENTO |
 | INT-11 | Candidatos de esforço-médio da amostra G&R (pós-meta): precedências baratas SR-27/SR-86; recorrências sobre quadrática/√Q SR-14/SR-33; substituição racionalizadora u=√x (família 2.21x) SR-29 | docs/residual_inventory.md classe ESFORÇO-médio | PENDENTE |
 
 ## ALG — Álgebra estrutural

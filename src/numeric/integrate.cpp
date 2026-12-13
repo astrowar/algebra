@@ -6,13 +6,20 @@
 // Nenhum caminho devolve Rigorous — prova de integral exige análise, não amostragem.
 //
 // Singularidades viram DADOS, nunca palpite:
-//   * amostra não-finita nas BORDAS do domínio => status Diverged (declaração, não palpite);
+//   * amostra NÃO-FINITA nas BORDAS => sonda de assinatura + escada de cortes geométricos (INT-10):
+//     se o peso eps·|f(borda±eps)| decai ao longo da escada e os incrementos entre cortes também
+//     decaem até a tolerância, o valor impróprio é CERTIFICADO (cota Estimated com cauda limitada
+//     pelo último incremento); sinal de polo real (peso congelado, ex. 1/x) ou incrementos que não
+//     decaem => Diverged declarado como antes;
 //   * amostra não-finita estritamente no INTERIOR => NonIntegrableSingularity + aviso
 //     InteriorSingularity;
-//   * orçamento/profundidade esgotados => EvaluationLimit/RecursionLimit (+SlowConvergence).
+//   * orçamento/profundidade esgotados ou escada sem certificação => EvaluationLimit/RecursionLimit
+//     (+SlowConvergence) — ausência honesta na subclasse, jamais palpite.
 // GAPs declarados: apenas um IteratedRange com bordas racionais constantes (limites dependentes
 // como {y,0,x} ficam fora); `breakpoints` não consumidos (ausência declarada quando enviados);
-// contorno complexo sem avaliação complexa no núcleo (D28) fica fora desta fase.
+// contorno complexo sem avaliação complexa no núcleo (D28) fica fora desta fase; bordas com raiz
+// integrável profunda (cauda ~√eps acima da tolerância, ex. 1/√(1−x²)) ou oscillatórias ficam fora
+// da CERTIFICAÇÃO da escada e permanecem ausência honesta — nunca convergência fingida.
 #include "symmath/numeric/integrate.hpp"
 
 #include <cmath>
@@ -29,6 +36,32 @@ namespace {
 
 using num_detail::rational_of_double;
 using num_detail::sample_double;
+
+// Amostrador de ponto racional -> double (nullopt = forma não amostrável; não-finito = sinal).
+using Sampler = std::function<std::optional<double>(const Rational&)>;
+
+// INT-10 (escada de cortes para singularidade de borda): cortes eps_k = width/4^k ancorados na borda
+// não avaliável; Simpson adaptativo em cada nível só vê pontos FINITOS. Critério documentado:
+//   * sonda de assinatura: peso eps·|f(borda±eps)| deve decair entre os degraus 2 e PROBE_LEVELS
+//     (log: eps·ln(eps)->0; raízes: eps^(1-a)->0; polo 1/x: peso CONGELADO => Diverged imediato);
+//   * certificação por extrapolação geométrica: a classe logarítmica produz incrementos
+//     d_k = acc_k − acc_(k−1) DECAIGEM GEOMÉTRICA estável (mesmo sinal, razão < DECAY_GATE); quando
+//     |d_k| cai abaixo do gatilho, a cauda restante é somada como série quase geométrica: valor_final
+//     = acc_k + d_k·ρ/(1−ρ), com ρ = d_k/d_(k−1). Cota declarada = EXTRAP_SAFETY·|d_k|·ρ²/(1−ρ)
+//     + crítica acumulada do último nível (Estimated, nunca Rigorous);
+//   * cada nível roda com tol >= EDGE_LEVEL_TOL: refinar além disto só custa caro e mede ruído;
+//   * incrementos não decrescentes (ou de sinal alternado) duas vezes seguidas => divergência
+//     DECLARADA (semântica antiga preservada para polos reais);
+//   * escada esgotada sem certificação => Budget/EvaluationLimit (ausência honesta; gap nomeado:
+//     raízes profundas, caudas ~√eps de razão ~0.7 e incrementos acima do gatilho em MAX_SCAN_LEVEL).
+constexpr int PROBE_LEVELS = 4;            // degraus da sonda de assinatura (compara steps 4 vs 2)
+constexpr int MAX_SCAN_LEVEL = 13;         // teto da escada: width/4^13 ≈ 6e-9·width
+constexpr double PROBEGATE_DECAY = 0.6;    // decaimento mínimo do peso eps·|f| entre degraus da sonda
+constexpr double DECAY_GATE = 0.8;         // razão máxima do incremento por nível para extrapolar
+constexpr double EDGE_LEVEL_TOL = 1e-9;    // Simpson dos níveis: não mais fino que isto (custo/ruído)
+constexpr double EDGE_CERT_TRIGGER = 1e-6; // gatilho: |incremento| <= trigger·width para extrapolar
+constexpr double EXTRAP_SAFETY = 4.0;      // folga da cota sobre a cauda geométrica prevista
+constexpr int STALL_LIMIT = 2;             // incrementos Sem progresso duas vezes => Diverged
 
 Rational decimal_unit(long long digits) {
   const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
@@ -68,6 +101,7 @@ struct QuadKernel {
   long long max_depth = 256;
   Rational domain_lo;
   Rational domain_hi;
+  bool ladder = false;      // modo INT-10: falha de amostra vira AUSÊNCIA honesta, não classificação
   bool trace = false;   //NumericOptions.record_trace: grava painel/subdivisão no canal de tracing
   double acc = 0.0;
   double err_sum = 0.0;
@@ -83,7 +117,10 @@ std::optional<double> finite_sample(QuadKernel& kernel, const Rational& x) {
 }
 
 // Onde falhar classifica: tocar a borda do domínio => divergência declarada; interior => singularidade.
+// Na escada INT-10 a falha é de REPRESENTAÇÃO/amostragem em ponto já saneado => ausência de orçamento,
+// nunca alegação de polo (o corte já removeu as bordas reais do domínio).
 void mark_failure(QuadKernel& kernel, const Rational& a, const Rational& b) {
+  if (kernel.ladder) { kernel.halt = Halt::Budget; return; }
   kernel.halt = (a == kernel.domain_lo || b == kernel.domain_hi) ? Halt::Diverged : Halt::Singularity;
 }
 
@@ -167,37 +204,184 @@ void classify(NIntegrationResult& result, const QuadKernel& kernel, const Numeri
   if (precision_capped(options)) result.warnings.push_back(NumericWarning::GoalAboveWorkingPrecision);
 }
 
-NIntegrationResult integrate_kernel(std::function<std::optional<double>(const Rational&)> sample,
-                                    const Rational& lo, const Rational& hi,
-                                    const NumericOptions& options) {
-  NIntegrationResult result;
-  const long long digits = effective_digits(options);
+// Corte EXATO da escada: width / 4^level como racional (nenhuma perda na definição do corte).
+Rational cut_at(const Rational& width, int level) {
+  const Rational divisor(Integer(4).pow(static_cast<unsigned>(level)));
+  return canon_rat_div(width, divisor).value_or(Rational());
+}
+
+// Sonda de assinatura em UMA borda ruim: peso eps·|f(borda±eps)| precisa DECAIR ao longo da escada.
+// Polo real congela o peso => rejeição => Diverged; forma não amostrável perto da borda também.
+bool probe_side(const Sampler& sample, const Rational& edge, const Rational& width, bool up,
+                double width_d, long long& spent) {
+  double at_two = 0.0, at_gate = 0.0;
+  for (int step = 1; step <= PROBE_LEVELS; ++step) {
+    const Rational shift = up ? cut_at(width, step) : canon_rat_neg(cut_at(width, step));
+    auto value = sample(canon_rat_add(edge, shift));
+    spent++;
+    if (!value || !std::isfinite(*value)) return false;
+    const double weight = std::fabs(*value) * (width_d / std::pow(4.0, step));
+    if (step == 2) at_two = weight;
+    if (step == PROBE_LEVELS) at_gate = weight;
+  }
+  return at_gate <= PROBEGATE_DECAY * at_two;
+}
+
+bool edge_signature_ok(const Sampler& sample, const Rational& lo, const Rational& hi,
+                       const Rational& width, bool lo_bad, bool hi_bad, long long& spent) {
+  const double width_d = interval_width(lo, hi);
+  if (lo_bad && !probe_side(sample, lo, width, true, width_d, spent)) return false;
+  if (hi_bad && !probe_side(sample, hi, width, false, width_d, spent)) return false;
+  return true;
+}
+
+// Núcleo do Simpson adaptativo sobre [lo,hi]: kernel comum a todos os caminhos deste arquivo.
+QuadKernel init_kernel(const Sampler& sample, const Rational& lo, const Rational& hi,
+                       const NumericOptions& options) {
   QuadKernel kernel;
-  kernel.sample = std::move(sample);
-  kernel.tol_total = std::pow(10.0, -static_cast<double>(digits));
+  kernel.sample = sample;
+  kernel.tol_total = std::pow(10.0, -static_cast<double>(effective_digits(options)));
   kernel.total_width = interval_width(lo, hi);
   kernel.budget = options.limits.max_evaluations;
   kernel.max_depth = options.limits.max_recursion;
   kernel.domain_lo = lo;
   kernel.domain_hi = hi;
   kernel.trace = options.record_trace;
+  return kernel;
+}
+
+struct LevelRun { Halt halt = Halt::Ok; double acc = 0.0; double err = 0.0; long long evals = 0; };
+
+// Um degrau da escada: Simpson adaptativo entre os cortes (só amostras finitas alcançáveis).
+LevelRun run_level(const Sampler& sample, const Rational& lo, const Rational& hi, int level,
+                   bool cut_lo, bool cut_hi, long long spent, double level_tol,
+                   const NumericOptions& options) {
+  LevelRun run;
+  const Rational eps = cut_at(canon_rat_add(hi, canon_rat_neg(lo)), level);
+  const Rational a = cut_lo ? canon_rat_add(lo, eps) : lo;
+  const Rational b = cut_hi ? canon_rat_add(hi, canon_rat_neg(eps)) : hi;
+  QuadKernel kernel = init_kernel(sample, a, b, options);
+  kernel.tol_total = level_tol;
+  kernel.ladder = true;
+  kernel.budget = options.limits.max_evaluations - spent;
+  if (kernel.budget <= 0) { run.halt = Halt::Budget; return run; }
+  const auto fa = finite_sample(kernel, a);
+  const auto fb = finite_sample(kernel, b);
+  if (!fa || !fb) { run.halt = Halt::Budget; run.evals = kernel.evaluations; return run; }
+  const auto fm = finite_sample(kernel, midpoint(a, b));
+  if (!fm) { run.halt = Halt::Budget; run.evals = kernel.evaluations; return run; }
+  refine(kernel, a, b, *fa, *fm, *fb, 0);
+  run.halt = kernel.halt; run.acc = kernel.acc; run.err = kernel.err_sum; run.evals = kernel.evaluations;
+  return run;
+}
+
+struct ScanVerdict {
+  Halt halt = Halt::Budget;   // padrão honesto: escada esgotada sem certificação
+  double acc = 0.0;           // valor final já com correção geométrica aplicada
+  double tail = 0.0;          // cota da cauda prevista pela série quase geométrica
+  double inner_err = 0.0;     // crítica acumulada Simpson do último nível
+  long long evals = 0;
+};
+
+// Passo certificado da escada: incrementos de MESMO SINAL com razão estável < DECAY_GATE e magnitude
+// abaixo do gatilho => a cauda até o limite é a série quase geométrica d·ρ/(1−ρ); o resíduo (curvatura
+// da razão) fica cotado em EXTRAP_SAFETY·|d|·ρ²/(1−ρ). Nunca certificado => certified=false.
+struct LadderStep { bool certified = false; double correction = 0.0; double residual = 0.0; };
+
+LadderStep ladder_step(double delta, double prev_delta, double trigger) {
+  LadderStep step;
+  const double mag = std::fabs(delta);
+  if (mag > trigger || delta * prev_delta <= 0.0) return step;   // sinal alternado: sem modelo
+  const double rho = delta / prev_delta;                         // positiva por construção acima
+  if (rho > DECAY_GATE) return step;
+  step.certified = true;
+  step.correction = delta * rho / (1.0 - rho);
+  step.residual = EXTRAP_SAFETY * mag * rho * rho / (1.0 - rho);
+  return step;
+}
+
+// Escada de cortes até a certificação: incrementos entre níveis devem decair até a tolerância.
+ScanVerdict scan_ladder(const Sampler& sample, const Rational& lo, const Rational& hi,
+                        const NumericOptions& options, bool lo_bad, bool hi_bad, long long spent) {
+  ScanVerdict verdict;
+  const double user_tol = std::pow(10.0, -static_cast<double>(effective_digits(options)));
+  const double level_tol = std::max(user_tol, EDGE_LEVEL_TOL);
+  const double trigger = interval_width(lo, hi) * std::max(user_tol, EDGE_CERT_TRIGGER);
+  double prev_acc = 0.0, prev_delta = 0.0;
+  int stagnant = 0;
+  bool have_prev = false;
+  for (int level = PROBE_LEVELS + 1; level <= MAX_SCAN_LEVEL; ++level) {
+    const LevelRun run = run_level(sample, lo, hi, level, lo_bad, hi_bad, spent, level_tol, options);
+    spent += run.evals;
+    if (run.halt != Halt::Ok) { verdict.halt = run.halt; verdict.evals = spent; return verdict; }
+    if (!have_prev) { prev_acc = run.acc; have_prev = true; continue; }
+    const double delta = run.acc - prev_acc;
+    const LadderStep step = ladder_step(delta, prev_delta, trigger);
+    if (step.certified)
+      return ScanVerdict{Halt::Ok, run.acc + step.correction, step.residual, run.err, spent};
+    stagnant = std::fabs(delta) >= std::fabs(prev_delta) ? stagnant + 1 : 0;
+    if (stagnant >= STALL_LIMIT) { verdict.halt = Halt::Diverged; verdict.evals = spent; return verdict; }
+    prev_acc = run.acc;
+    prev_delta = delta;
+  }
+  verdict.evals = spent;
+  return verdict;
+}
+
+NIntegrationResult diverged_result(long long spent) {
+  NIntegrationResult result;
+  result.status = NumericStatus::Diverged;
+  result.failure = FailureKind::InvalidArgument;
+  result.evaluations = spent;
+  return result;
+}
+
+// Caminho INT-10: borda não avaliável => sonda de assinatura + escada certificada. A classificação
+// reaproveita classify() via um kernel-portador do veredito (mesma tabela de status/avisos).
+NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Rational& hi,
+                                    const NumericOptions& options, bool lo_bad, bool hi_bad) {
+  long long spent = 0;
+  const Rational width = canon_rat_add(hi, canon_rat_neg(lo));
+  if (!edge_signature_ok(sample, lo, hi, width, lo_bad, hi_bad, spent)) return diverged_result(spent);
+  const ScanVerdict verdict = scan_ladder(sample, lo, hi, options, lo_bad, hi_bad, spent);
+  NIntegrationResult result;
+  QuadKernel carrier;
+  carrier.halt = verdict.halt;
+  classify(result, carrier, options);
+  if (verdict.halt == Halt::Ok) {
+    result.value = assemble_value(verdict.acc, verdict.tail + verdict.inner_err, effective_digits(options));
+    result.failure = FailureKind::None;
+  }
+  result.evaluations = verdict.evals;
+  return result;
+}
+
+NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Rational& hi,
+                                    const NumericOptions& options) {
+  QuadKernel kernel = init_kernel(sample, lo, hi, options);
   const auto fa = finite_sample(kernel, lo);
   const auto fb = finite_sample(kernel, hi);
-  if (!fa || !fb) { mark_failure(kernel, lo, hi); classify(result, kernel, options); return result; }
+  if (!fa || !fb) return edge_scan_result(std::move(sample), lo, hi, options, !fa, !fb);
   const auto fm = finite_sample(kernel, midpoint(lo, hi));
-  if (!fm) { kernel.halt = Halt::Singularity; classify(result, kernel, options); return result; }
+  if (!fm) {
+    kernel.halt = Halt::Singularity;
+    NIntegrationResult result;
+    classify(result, kernel, options);
+    return result;
+  }
   refine(kernel, lo, hi, *fa, *fm, *fb, 0);
+  NIntegrationResult result;
   classify(result, kernel, options);
-  if (result.status == NumericStatus::Converged)
-    result.value = assemble_value(kernel.acc, kernel.err_sum, digits);
+  if (result.status == NumericStatus::Converged) {
+    result.value = assemble_value(kernel.acc, kernel.err_sum, effective_digits(options));
+    result.failure = FailureKind::None;
+  }
   result.evaluations = kernel.evaluations;
-  if (result.status == NumericStatus::Converged) result.failure = FailureKind::None;
   return result;
 }
 
 // Amostra expressional: árvore avaliada em ponto racional pela trajetória de amostragem compartilhada.
-std::function<std::optional<double>(const Rational&)> expression_sampler(const Expression& integrand,
-                                                                         const Expression& var) {
+Sampler expression_sampler(const Expression& integrand, const Expression& var) {
   return [=](const Rational& x) { return sample_double(integrand, var, x); };
 }
 

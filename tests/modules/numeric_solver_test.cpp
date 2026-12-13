@@ -235,6 +235,47 @@ void test_integrais_adaptativas() {
   check(is_failure(nested.failure), "limites dependentes (multi-range) permanecem GAP declarado");
 }
 
+// INT-10: integrais impróprias com singularidade LOGARÍTMICA em borda e valor finito — a escada
+// de cortes geométricos (eps = largura/16^k) + incremento decrescente CERTIFICA o valor com cota
+// Estimated; polos reais continuam Diverged (semântica preservada). Golden de alta precisão no host:
+// ∫₂³ ln(x²−4) dx = 5·ln5 − 4·ln4 − 2 = 0.5020121176909393976... (Decimal 40 dígitos).
+void test_integrais_improprias_certificadas() {
+  const NIntegrationResult log_edge =
+      nintegrate(log(add({pow(X(), 2), number(-4)})), {IteratedRange{X(), number(2), number(3)}});
+  check(log_edge.status == NumericStatus::Converged && log_edge.value.trustworthy(),
+        "∫₂³ ln(x²−4): borda logarítmica CERTIFICADA pela escada de cortes (não mais lixo/Diverged)");
+  check(approx_value(log_edge.value, Rational(502012117691LL, 1000000000000LL), 8),
+        "∫₂³ ln(x²−4) ≈ 0.502012117691 dentro de 1e-8 (obtido ≈4e-9; spec: integrais 1e-7)");
+  check(log_edge.value.bound == BoundKind::Estimated,
+        "imprópria certificada segue Estimated: amostragem nunca alega prova");
+
+  // Variante com valor exato conhecido: ∫₀¹ ln x dx = −1 (singularidade log em 0).
+  const NIntegrationResult log_zero = nintegrate(log(X()), {IteratedRange{X(), number(0), number(1)}});
+  check(log_zero.status == NumericStatus::Converged && approx_value(log_zero.value, Rational(-1), 8),
+        "∫₀¹ ln x = −1 dentro de 1e-8 (obtido ≈4e-9; log em 0 é resolvível, não divergente)");
+}
+
+void test_integrais_improprias_controles() {
+  // CONTROLE que não pode regredir: polo real na borda mantém Diverged DECLARADO.
+  const NIntegrationResult pole_edge =
+      nintegrate(one() / X(), {IteratedRange{X(), number(0), number(1)}});
+  check(pole_edge.status == NumericStatus::Diverged && !pole_edge.value.trustworthy(),
+        "controle ∫₀¹ 1/x: peso da sonda congela => Diverged como antes (INT-10 não afrouxa)");
+
+  // GAP documentado: raiz integrável em AMBAS as bordas (1/√(1−x²) = π) tem incrementos ~√eps whose
+  // razão (~0.7) nunca cai abaixo do gatilho dentro de MAX_SCAN_LEVEL => AUSÊNCIA honesta tipada
+  // (EvaluationLimit), jamais convergência fingida nem má-classificação como polo. Orçamento limitado
+  // para manter o teste rápido; a ausência é a mesma com orçamento cheio.
+  NIntegrateOptions bounded;
+  bounded.limits.max_evaluations = 20000;
+  const NIntegrationResult sqrt_edge = nintegrate(
+      one() / sqrt(number(1) - pow(X(), number(2))), {IteratedRange{X(), number(-1), number(1)}},
+      bounded);
+  check(!sqrt_edge.value.trustworthy() && sqrt_edge.status == NumericStatus::EvaluationLimit &&
+            sqrt_edge.failure == FailureKind::ResourceLimit,
+        "∫₋₁¹ 1/√(1−x²): gap declarado — EvaluationLimit honesto enquanto a subclasse não é certificada");
+}
+
 OdeSystem exponential_system() {
   const Expression y = symbol("y");
   OdeSystem system;
@@ -478,6 +519,8 @@ int main() {
   scenario("somas-finitas-exatas", test_somas_finitas_exatas);
   scenario("somas-ausentes-honestas", test_somas_ausentes_honestas);
   scenario("integrais-adaptativas", test_integrais_adaptativas);
+  scenario("integrais-improprias-certificadas", test_integrais_improprias_certificadas);
+  scenario("integrais-improprias-controles", test_integrais_improprias_controles);
   scenario("otimizacao-local", test_otimizacao_local);
   scenario("otimizacao-parametrica-ausente", test_objetivo_parametrico_ausente);
   scenario("ode-rk4", test_ode_rk4);
