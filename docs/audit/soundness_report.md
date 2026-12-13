@@ -27,7 +27,7 @@ _(preenchida conforme áreas concluem — ordem solve → equivalence → calcul
 | Área | S1 WRONG | S2 FALSE-COMPLETE | S3 INSTANCE-ONLY | S4 NARROW | S5 GAP | OK |
 |---|---|---|---|---|---|---|
 | solve (PARCIAL — parada §9) | 1 | 1 | 1 | — | — | — |
-| equivalence | — | — | — | — | — | — |
+| equivalence (COMPLETA) | 2 | — | — | 1 | — | 241/243 casos OK |
 | integration | — | — | — | — | — | — |
 | limits | — | — | — | — | — | — |
 | derivatives | — | — | — | — | — | — |
@@ -81,14 +81,59 @@ Commit auditado: 6bf671a2e72d881e5381c13d260a523f62bab06a.
 
 Todo o fecho paramétrico SLD-02/N1 foi validado apenas com o termo bx presente; vizinhos matematicamente equivalentes sem termo x caem em SOLV-001/SOLV-002. (Saída errada no vizinho escala para S1 — registrada em SOLV-001.)
 
+### EQU-001 — S1 WRONG · equivalence (+ contamina simplify) · proven (algébrico) + numeric-evidence
+
+**Entrada:** `equivalent(sin(x)^2 − cos(x)^2, 1)` (sem hipóteses).
+
+**Saída do motor:** `true`. E worse: `full_simplify(sin(x)^2 − cos(x)^2)` devolve literalmente **`1`**; `simplify` idem.
+
+**Saída do verificador / esperado:** sen²x−cos²x = −cos(2x). Em x=0 vale −1 ≠ 1 (mpmath dps=60); refutado em UM ponto — defeito de soundness provado. O par nunca é equivalente; qualquer expressão desse padrão é "simplificada" para 1.
+
+**Causa [CONFIRMADA dinamicamente]:** `src/internal/trig_identities.cpp` `collapse_hit()` (~l.697): no ramo circular,
+```cpp
+if (is_unit(first.coefficient) && is_unit(second.coefficient)) return number(1);
+```
+`is_unit` aceita **+1 OU −1**, então pares de SINAL TROCADO `{+sin², −cos²}` caem no ramo de pitagórica mesmo-sinal e colapsam para 1; os ramos corretos por sinal logo abaixo viram código morto para coeficientes unitários. Gatilho sensível à ORDEM dos termos (CONF-1 sin-primeiro dispara → TRUE; CONF-2 cos-primeiro não dispara → false) — mas quando dispara é resposta errada, não ausência.
+
+**Raio confirmado:** `equivalent(sin²x−cos²x, 1)=true` e renomeada `y` idem (CONF-3); propagação a simplify/full_simplify (valor errado, classe S1 também nessa API); determinismo md5 idêntico em 2 execuções + 3 seeds do gerador.
+
+**Espelho hiperbólico [HIPÓTESE estática, NÃO confirmada dinamicamente na ordem testada]:** mesma função, ramo hiperbólico: `{first=−cosh², second=+sinh²}` passa o guarda e cai em `return doubled`, alegando `−cosh²+sinh² = cosh(2t)` (certo seria −1). CONF-7/8 mostraram comportamento honesto nas ordens construídas — mantida como hipótese pendente de ordenação favorável.
+
+**Reprodução:** `tools/audit/eq_collapse_confirm.cpp` (CONF-1..9) e `tools/audit/eq_probe.cpp` caso EQ-F10h:
+```
+g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/build-audit-diag/libsymmath.a -o /tmp/c.exe && /tmp/c.exe   # WT=C:/dev/algebra-audit-clean @ 6bf671a
+```
+
+### EQU-002 — S1 WRONG (classe domínio/fronteira) · equivalence · proven
+
+**Entrada:** `equivalent(pow(x,0), 1)` sem hipóteses.
+
+**Saída do motor:** `true` (canon polynomial: `poly_pow`→`int_pow` com expoente 0 devolve `poly_one()` para QUALQUER base não-nula em forma de átomo — `src/internal/poly_canon.cpp` ~l.274 `int_pow`: `if (exponent == 0) return base.empty() ? nullopt : poly_one();`).
+
+**Esperado e por quê:** docs/reference/pegadinhas_20_cas.md #18 fixa COND: sem x≠0 declarado o certo é false/ausência; o próprio motor trata 0^0 como indeterminado (EQU probe F6e/F6f: `equivalent(0^0,1)` e `equivalent(0^0,0)` ambos false — ausência coerente). A assimetria prova a inconsistência interna: nos dois lados avaliáveis o motor recusa 0^0, mas na forma simbólica PROVA x^0≡1 sem hipoteca nonzero(x).
+
+**Nuance registrada (não suaviza):** a identidade vale em ℂ\{0}; o defeito é provar igualdade total sem a hypothesis que o contrato do projeto exige (D01/D04 demonstram que domínio-honesto é política da casa; pegadinha #18 é spec escrita).
+
+**Reprodução:** `tools/audit/eq_probe.cpp` caso EQ-F6d; determinista em 3 seeds.
+
 
 ## 4. Mapas de cobertura por família de regra
 
 ## 5. Achados estáticos (Fase A: A1 solver, A2 equivalence, A3 calculus)
 
+### A2 · EQUIVALENCE (worktree limpo @ 6bf671a)
+Pipeline `equivalent()`: (1) `expr_equal` estrutural completo — lê payloads discriminantes (fn_identity, bits de Numeric, extended kind): confirmado dinamicamente (EQ-F7a/b/c: f vs g e f(x) vs f(y) corretamente false); (2) `polynomial_equivalence` via canon_polynomial — chave-átomo injetiva por construção (tipo+fn_kind+identidade+delimitadores; poly_canon.cpp:80-137), formas fora do domínio → nullopt honesto; gates de hipóteses (`positive`) restritos a regras nomeadas (fold_power_of_power); (3) `trig_id_equal` — rewrite + diferença racional + colapso piragráfico (`collapse_hit` ← EQU-001 Aqui vive o defeito).
+Gaps estáticos confirmados como HONESTOS (não defeitos): sqrt/log/Div não polynomializam (D01/D04 pins permanecem false — EQ-F4a/d); sem hypothesis, log(a·b), exp(log x), arcsin(sin x), arctan(tan x) devolvem false (correto); `tan ≡ sin/cos` unconditional TRUE é por-design documentado no código (polos compartilhados) — classificado OK-BY-DESIGN (contexto DEC).
+
 ## 6. Não-testado / limites desta auditoria
 
+- **Decisão humana registrada (§9/retomada):** após SOLV-001, o humano escolheu OPÇÃO 2 — encerrar a área solve onde estava e seguir equivalence → calculus(+derivadas) → limits com budget 300/família. Ficam EXPLICITAMENTE NÃO TESTADOS (escopo escolhido, não falha da auditoria): famílias Cardano/Ferrari/RootOf do solve, sistemas multi-equação, multiplicidade/grau, mutação §5.3 de goldens do solve, e as demais hipóteses estáticas da Fase-A-solve ainda não confirmadas dinamicamente (ex.: promote incondicional a Complete em reduce_equations — `src/solver/solve.cpp`).
+- Missão de correção de SOLV-001/002 NOÃO autorizada: corrida integralmente REPORT-ONLY.
 - Portão `module_budget` não-verificável no worktree por CRLF (artefato checkout; não afeta matemática).
 - Verificadores decidem substituição pontual/exata e contagem polinomial; identidade funcional de primitivas em pontos singulares isolados usa avaliação pontual (numeric-evidence quando transcendentais).
 
 ## 7. Follow-ups sugeridos (somente propostas)
+
+### Commits desta corrida (canal mantenedor-docs)
+- `979d60e` — docs(audit): setup + SOLV-001/002/003 (incremental da parada §9); auditado em `6bf671a`; push origin/v2.
+- Nota infra: `docs/missao_auditoria_soundness.md` segue untracked até o commit de fechamento (a pedido do mantenedor).
