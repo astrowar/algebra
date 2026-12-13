@@ -337,6 +337,13 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
   const auto roots = solver_detail::parametric_quadratic_roots(refused.front(), var);
   if (!roots) return std::nullopt;
   SolutionSet solved = closed_set(wrap(var, *roots));
+  // SOLV-002: sob Complex o par fecha Complete — logo publica Nonzero(lider) quando há símbolos
+  // livres em A (o caso degenerado A=0 passa a estar coberto pelas conditions, contrato do header).
+  // Sob Real cai em Unknown mais abaixo e não publica conditions (golden adversarial: nada vaza).
+  if (domain != SolveDomain::Real) {
+    const auto formal_conditions = solver_detail::parametric_formal_conditions(refused.front(), var);
+    if (formal_conditions) solved.conditions = *formal_conditions;
+  }
   TRACE_STEP("solve/parametric_bhaskara", refused.front(), list(*roots),
              "quadratica parametrica: Bhaskara formal (-b±sqrt(b²−4ac))/(2a) com lider generico "
              "nao-nulo (realidade do discriminante indecidivel fora de Complex)");

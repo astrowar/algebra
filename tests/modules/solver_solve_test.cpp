@@ -734,6 +734,100 @@ void adversarial_n1_missing_hypotheses() {
         "adversarial: sin(D)>0 (fora do polinômio) não dispara classificação");
 }
 
+// Regressão SOLV-001 — auditoria de soundness (docs/audit/failures.jsonl @ commit 979d60e):
+// Bhaskara paramétrico com o termo B AUSENTE deve usar coeficiente zero, nunca a unidade 1.
+// Vizinhos da família pinados aqui: caso exato do verificador x²+z−4 (resíduo zero na
+// ORIGINAL em z concretos), líder a≠1 com b ausente, variante solve(a·x²=0) que listava −1/a
+// como raiz estranha, e o vizinho positivo (termo linear presente continua funcionando).
+// Avalia cada raiz devolvida após substituir `sym` por um valor concreto no host.
+std::vector<double> roots_at_value(const SolutionSet& solved, const Expression& sym,
+                                   const Expression& value) {
+  const Identifier identity = sym.symbol_identity();
+  std::vector<Expression> nodes;
+  for (const Expression& root : symbolic_roots_of(solved))
+    nodes.push_back(subst_symbol(root, identity, value));
+  return evaluated(nodes);
+}
+
+// Resíduo zero (tolerância 1e-10 da missão) em TODAS as raízes avaliadas.
+bool residuals_all_zero(const std::vector<double>& values,
+                        const std::function<double(double)>& residual) {
+  bool ok = !values.empty();
+  for (double value : values) ok = ok && std::abs(residual(value)) <= kTol;
+  return ok;
+}
+
+void regression_solv001_absent_b()
+{
+  group("regressao-solv001-ausencia-b");
+  const Expression x = X();
+  const Expression z = symbol("z");
+  const SolutionSet solved = solve_param(x * x + z - number(4), Assumptions{});
+  check(solved.failure == FailureKind::None && symbolic_roots_of(solved).size() == 2,
+        "SOLV-001: x²+z−4 devolve DUAS raízes mesmo com b ausente");
+  // Caso exato do verificador da auditoria: z=3 ⇒ x²−1 ⇒ raízes ±1 EXATAS + resíduo zero.
+  const std::vector<double> z3_values = roots_at_value(solved, z, number(3));
+  check(close_to(z3_values, {-1.0, 1.0}),
+        "SOLV-001: z=3 ⇒ raízes ±1 EXATAS (antes: (−1±√14)/2 resolvesse x²+x−4)");
+  check(residuals_all_zero(z3_values, [](double r) { return r * r + 3.0 - 4.0; }),
+        "SOLV-001: resíduo r²+z−4 é ZERO na original (±1) em 1e-10");
+  // z=0 ⇒ ±√4 = ±2 exatos (valor auditado como resposta correta no relatório).
+  check(close_to(roots_at_value(solved, z, number(0)), {-2.0, 2.0}),
+        "SOLV-001: z=0 ⇒ raízes ±2 EXATAS (antes: (−1±√17)/2 com resíduo −1.56…)");
+}
+
+// Segunda metade da família SOLV-001: vizinho a≠1 com b ausente, variante extranha ax²=0 e o
+// vizinho positivo (termo linear presente continua funcionando como antes).
+void regression_solv001_family_neighbors()
+{
+  group("regressao-solv001-familia");
+  const Expression x = X();
+  const Expression z = symbol("z");
+  // Vizinho familiar: líder a≠1 com b ausente — 2x²+(z−8); z=6 ⇒ 2x²−2 ⇒ ±1 exatas.
+  const std::vector<double> scaled =
+      roots_at_value(solve_param(number(2) * x * x + z - number(8), Assumptions{}), z, number(6));
+  check(close_to(scaled, {-1.0, 1.0}) &&
+            residuals_all_zero(scaled, [](double r) { return 2 * r * r + 6.0 - 8.0; }),
+        "SOLV-001: líder 2 com b ausente ⇒ ±1 exatas e resíduo 2r²+z−8 zero (a≠1 coberto)");
+  // Variante extranha auditada: solve(a·x²=0) NUNCA mais pode listar −1/a como raiz.
+  const Expression a = symbol("a");
+  const SolutionSet pure_square = solve_param(a * x * x, Assumptions{});
+  bool no_extraneous = !symbolic_roots_of(pure_square).empty();
+  for (const Expression& root : symbolic_roots_of(pure_square))
+    no_extraneous = no_extraneous && root != (-number(1)) / a;
+  check(no_extraneous, "SOLV-001: ax²=0 não publica −1/a como raiz estranha");
+  // Raiz dupla zero: toda raiz devolvida vale 0 (avaliando em a=2).
+  check(residuals_all_zero(roots_at_value(pure_square, a, number(2)),
+                           [](double r) { return r; }),
+        "SOLV-001: ax²=0 ⇒ única raiz 0 (dupla): avaliação em a=2 vale zero");
+  // Vizinho POSITIVO: termo linear presente funciona como antes (x²+z·x−4; z=3 ⇒ {−4, 1}).
+  const std::vector<double> linear =
+      roots_at_value(solve_param(x * x + z * x - number(4), Assumptions{}), z, number(3));
+  check(close_to(linear, {-4.0, 1.0}) &&
+            residuals_all_zero(linear, [](double r) { return r * r + 3.0 * r - 4.0; }),
+        "SOLV-001 vizinho positivo: b presente (x²+zx−4, z=3) ⇒ {−4,1} e resíduo zero");
+}
+
+// Regressão SOLV-002 — auditoria de soundness (docs/audit/failures.jsonl @ commit 979d60e):
+// o par formal paramétrico SEM hypotheses só pode sair Complete publicando Nonzero(lider) nas
+// conditions (contrato do header: Complete exige casos degenerados de parâmetro cobertos).
+// Sem símbolos na liderança a equação é irredutivelmente quadrática ⇒ conditions vazias lícitas.
+void regression_solv002_formal_conditions()
+{
+  group("regressao-solv002-complete-conditions");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const SolutionSet bare = solve({cond_equal(a * x * x + b * x + c, number(0))}, {x});
+  check(bare.status == SolveStatus::Complete && bare.failure == FailureKind::None && bare.size() == 2,
+        "SOLV-002: par formal permanece COMPLETE com as duas formas fechadas");
+  check(bare.conditions.has_nonzero(a),
+        "SOLV-002: conditions PUBLICAM Nonzero(a) — caso degenerado a=0 coberto (contrato)");
+  const SolutionSet numeric_lead =
+      solve({cond_equal(number(2) * x * x + b * x + c, number(0))}, {x});
+  check(numeric_lead.status == SolveStatus::Complete && numeric_lead.conditions.empty(),
+        "SOLV-002: líder racional não-nulo ⇒ sem valor especial de parâmetro ⇒ conditions vagas");
+}
+
 }  // namespace
 
 int main() {
@@ -760,5 +854,8 @@ int main() {
   run(golden_n1_casus_negative_values);
   run(adversarial_n1_formal_status_quo);
   run(adversarial_n1_missing_hypotheses);
+  run(regression_solv001_absent_b);
+  run(regression_solv001_family_neighbors);
+  run(regression_solv002_formal_conditions);
   return report("solver_solve_test OK");
 }

@@ -207,8 +207,8 @@ bool is_zero_term(const Expression& term) {
   return false;
 }
 
-// Coeficientes [C, B, A] crescente como Expressões livres de var (null == ausente/unidade).
-// Nullopt fora da leitura parametrica quadratica (ver read_x_term).
+// Coeficientes [C, B, A] crescente como Expressões livres de var (null == coeficiente AUSENTE
+// ⇒ zero; nunca unidade — regressão SOLV-001). Nullopt fora da leitura parametrica quadratica.
 std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
                                                         const Expression& var) {
   std::vector<Expression> terms;
@@ -242,7 +242,10 @@ BhaskaraParts bhaskara_parts(const std::vector<Expression>& coeffs) {
     denominator = denominator * coeffs[2];
     cross = cross * coeffs[2];
   }
-  if (!coeffs[0].is_null() && !is_rational_one(coeffs[0])) cross = cross * coeffs[0];
+  // Regressão SOLV-001: slot nulo é coeficiente ZERO (ausente), nunca unidade — C nulo anula
+  // o termo cruzado 4AC por completo (antes vazava cross=4A espúrio em equações sem termo C).
+  if (coeffs[0].is_null()) return {denominator, number(0)};
+  if (!is_rational_one(coeffs[0])) cross = cross * coeffs[0];
   return {denominator, cross};
 }
 
@@ -264,7 +267,7 @@ std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expressi
   // Grau exatamente 2 com lider estruturalmente nao-nulo: simbolo livre e tratado como parametro
   // GENERICO (formula formal). Lider literal zero => equacao degenerada: ausencia preservada.
   if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
-  const Expression b = (*coeffs)[1].is_null() ? number(1) : (*coeffs)[1];
+  const Expression b = (*coeffs)[1].is_null() ? number(0) : (*coeffs)[1];   // SOLV-001: B ausente = 0
   return bhaskara_pair_from(bhaskara_parts(*coeffs), b);
 }
 
@@ -390,7 +393,7 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
   Assumptions base_conditions;
   if (!real_coefficient_conditions(*coeffs, assumptions, &base_conditions)) return std::nullopt;
   if (!leading_nonzero_condition(leading, assumptions, &base_conditions)) return std::nullopt;
-  const Expression b = (*coeffs)[1].is_null() ? number(1) : (*coeffs)[1];
+  const Expression b = (*coeffs)[1].is_null() ? number(0) : (*coeffs)[1];   // SOLV-001: B ausente = 0
   const BhaskaraParts parts = bhaskara_parts(*coeffs);
   CanonBudget budget{4096};
   const auto disc_poly = canon_polynomial(b * b - parts.cross, assumptions, budget);
@@ -401,6 +404,17 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
   result.roots = casus_roots(matched->casus, parts, b);
   result.conditions = matched->claimed ? base_conditions.with(matched->claim) : base_conditions;
   return result;
+}
+
+std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
+                                                       const Expression& var) {
+  const auto coeffs = read_param_coeffs(expr, var);
+  if (!coeffs) return std::nullopt;
+  std::vector<Expression> symbols;
+  collect_symbol_leaves((*coeffs)[2], symbols);
+  if (symbols.empty()) return Assumptions{};   // lider sem parametros: sem valor degenerado
+  Assumptions conditions;
+  return conditions.with(nonzero((*coeffs)[2]));
 }
 
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,

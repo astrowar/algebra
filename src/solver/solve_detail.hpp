@@ -64,6 +64,14 @@ std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, co
 std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr,
                                                                  const Expression& var);
 
+// Regressão SOLV-002 — conditions do caminho FORMAL paramétrico (sem hypotheses): a fórmula
+// divide por 2A e todo Symbol livre na lider A pode degenerar a equação (A=0). Publicamos
+// Nonzero(A) para que status Complete cubra o valor especial de parâmetro (contrato do header).
+// Sem símbolos na lider a quadrática é irredutivelmente quadrática ⇒ conditions vazias lícitas.
+// nullopt fora da leitura paramétrica quadrática (o chamador preserva o desfecho anterior).
+std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
+                                                       const Expression& var);
+
 // N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas. Exige no canal de
 // conditions: Nonzero(lider A), Real(cada simbolo livre dos coeficientes) e uma claim
 // Greater/Less/Equal casando D = B^2 - 4AC com zero ate normalizacao polinomial (ou D ≡ 0).
