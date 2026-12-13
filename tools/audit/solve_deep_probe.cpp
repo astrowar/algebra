@@ -43,6 +43,11 @@ std::string ser(const Expression& e) {
                                     : "?");
     case NodeType::Extended:
       return "[\"ext\",\"" + std::string(extended_kind_name(extended_kind_of(e))) + "\"]";
+    case NodeType::Complex: {
+      const auto& args = e.args();
+      return "[\"complex\"," + ser(args.size() > 0 ? args[0] : Expression()) + "," +
+             ser(args.size() > 1 ? args[1] : Expression()) + "]";
+    }
     default: return "[\"other\"]";
   }
 }

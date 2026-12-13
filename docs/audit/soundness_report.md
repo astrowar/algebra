@@ -192,6 +192,45 @@ Conclusão: os cinco S1 são DEFEITOS LÓGICOS determinísticos (ramo errado de 
 - CONTROLE circular reproduz o modelo (sin-primeiro dispara, cos-primeiro não).
 Severidade: S1 (same-root-cause de EQU-001, ramo hiperbólico de `collapse_hit`). Correção proposta no §7 item 1 cobre ambos os ramos.
 
+### FIXED-VERIFIED pós-correção (liberação parcial do usuário)
+Replay read-only contra `7f74405` (fix(trig): regressões EQU-001/EQU-HYP, snapshot via git archive + rebuild -O0):
+- **EQU-001 FIXED:** CONF-1/CONF-3 → false; CTRL-1 → false; `full_simplify(sin²−cos²)` = **−cos(2x)** (forma canônica correta — caso ângulo-duplo também coberto).
+- **EQU-HYP-001 FIXED:** HYP-1 → false; claims legítimos preservados (HYP-2 ≡−1 TRUE, HYP-3 ≡1 TRUE); HYP-4 segue false.
+- **Sweep de regressão equivalence (243 casos, seed 12345):** defects 2→**1**, gaps 0, ok 242 — único restante EQ-F6d (`x^0≡1`), correto para este lote: a política DEC-09=A tem correção própria pendente. Nenhuma regressão introduzida pela correção trig.
+- PENDENTE (fora deste lote, por design): CAL-001 (fix(calc) segundo commit), DEC-09 implementada (EQU-002), DEC-11 implementada (CAL-003); CAL-002 é KnownLimitation temporário (DEC-10=C).
+
+## RETOMADA ITEM (2) — área SOLVE profunda no HEAD corrigido d980b5c
+
+Método: `tools/audit/solve_deep_probe.cpp` (SE1–SE5, 36 casos) contra build -O0 -g -D_GLIBCXX_ASSERTIONS do worktree limpo ../algebra-audit2 @ d980b5c; verificador independente NOVO `tools/audit/verify_solve.py` (normalizador polinomial próprio + oráculo mp.polyroots dps=60 com avaliação complexa plena + Gauss exato Fractions para sistemas; --selftest exercita raiz estranha/perdida/SM-1 sabidamente erradas). Triagem regra-6: três bugs do PRÓPRIO verificador (avaliador de forms simbolicas nos ramos im; ponto complexo do resíduo; dispatch de sistemas) foram corrigidos antes de qualquer verdicto — após correção, zero falsos positivos.
+
+### Resultado oficial SE1–SE5 (36 casos): 26 OK · 8 OK-absent-honest · 1 OK-by-design · 1 DEFECT-S2
+- **SE1 raízes ESTRANHAS (6/6):** sqrt/abs/log/racionais-com-denominador/exp → todos `NotSupported` honesto; o solver NÃO executa transformações que adicionariam raízes (escopo documentado) → nenhuma superfície de raiz estranha neste HEAD.
+- **SE2 raízes PERDIDAS:** x²=3x → {0,3} completo (raiz 0 presente ✓); fator compartilhado x(x−2)(x−5)=x(x−2) → {0,2,6} ✓; disc<0 → par conjugado `complex_number(re, ±coef-real)` bate com oráculo em avaliação complexa plena; sin(x)=sin(2x) → NotSupported (nunca Complete ✓; nuance: BranchLimited só dispara na forma restrita sin(x)=c, ausência aqui é aceitável pela regra 4); sin(x)=1/2 → BranchLimited por design (DEC-04=B).
+- **SE3 multiplicidade/grau:** (x−1)²(x−3) → {1,3} (colapso de multiplicidade = semântica-de-conjunto; canal de multiplicidade NÃO existe — ver SOLV-D2); 20 quadráticas aleatórias (disc>0/=0/<0): V-sub resíduos EXATOS (racionais) ou complexos-plenos + V-count vs polyroots → ZERO espúrias, ZERO perdidas.
+- **SE4 sistemas:** único (2,1) exato-verificado; inconsistente → proven_empty legítimo (Gauss contraditório provado); sub-determinado → NotSupported honesto (família pede Reduce — gap declarado no header).
+- **SE5 interseções:** raiz compartilhada sai uma vez ✓.
+
+### SOLV-D1 (= SM-1 triado) — S2 FALSE-COMPLETE · solve · proven
+**Entrada:** `solve(x²+2x+1 = (x+1)², {x})` — identidade.
+**Saída do motor:** `status=Complete`, `solutions=∅`, `proven_empty()=true`.
+**Esperado e por quê:** a header define proven_empty como "ausência vira FATO" (proof de conjunto-vazio); numa identidade o conjunto-solução são TODOS os x — alegar vazio-provado é falsa completude enganosa (consumidor de substituições interpretaria "nenhuma solução"). O próprio código admite a ambiguidade (comentário "sistema identico: ver semântica no relatorio", solve.cpp ~l.370).
+**Pré-requisito General Solution Manager (registro):** o tipo SolutionSet não tem canal para "identemente satisfeita / todo x" — proposta (não implementada): status ou flag dedicado nesse canal.
+**Reprodução:** `tools/audit/solve_deep_probe.cpp` caso SE3-x^2+2x+1 + verify_solve.py (--selftest cobre o padrão).
+
+### SOLV-D2 — S5/informacional · solve · contract-note
+Multiplicidades não são reportadas nem conteilizadas-vs-grau (conjunto deduplicado por design; consistente com V-count quando lido como conjunto). Consumidores que precisarem de multiconjunto (GM) requerem canal novo — documentar contrato na API.
+
+### Baseline de regressão CONFIRMADO no d980b5c (casos do failures.jsonl antigo)
+| Achado | Status no HEAD atualizado | Evidência |
+|---|---|---|
+| SOLV-001 | **fixed-verified** | raízes ±√(4−z) corretas (B=0); z·x²+c ganha nonzero(z) |
+| SOLV-002 | **fixed-verified** | lídr-símbolo publica Nonzero(líder); lídr-racional 1 fica SEM condition por DESIGN (golden teste:828) — suspeita minha dissolvida após leitura do código |
+| EQU-001/EQU-HYP | fixed-verified (@7f74405, prévio) | sweep 243: defects→1 |
+| CAL-001 | **fixed-verified** | todas as variantes polo-interior → `divergent` (incl. (2x+3)/(x−1)² antes unevaluated) |
+| EQU-002 (F6d) | OPEN por design | DEC-09=A pendente de implementação |
+| CAL-002 | KnownLimitation | DEC-10=C até DEC-04 |
+| CAL-003 | OPEN por design | DEC-11=A pendente de lote |
+
 
 ## 4. Mapas de cobertura por família de regra
 
