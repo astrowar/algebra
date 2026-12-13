@@ -426,6 +426,17 @@ std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& b
   return atom_key(atom, budget, nullptr);
 }
 
+std::optional<std::pair<Expression, Rational>>
+canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
+  const auto args = expr.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
+  const auto inner_args = args[0].args();
+  if (inner_args.size() != 2) return std::nullopt;
+  const auto inner_exp = inner_args[1].try_rational();
+  if (!inner_exp) return std::nullopt;
+  return std::make_pair(inner_args[0], canon_rat_mul(*inner_exp, outer_exponent));
+}
+
 // Um passo da divisão: zera o termo líder de `remainder` com um termo de quociente.
 // Falso quando o líder de den não divide o de remainder (a divisão para aí).
 bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
@@ -606,7 +617,21 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
     if (!atom) return std::nullopt;
     return CanonRatForm{*atom, poly_one()};   // expoente fracionário: átomo opaco
   }
-  const auto base = rat_of(args[0], assumptions, budget);
+  // Fusão de torre ((u^r)^n ≡ u^{r·n}): sound INCONDICIONAL porque n é INTEIRO (não cruza
+  // cortes de ramo). Expoente fundido inteiro reescreve a base; o fracionário vira átomo com a
+  // MESMA chave estrutural de pow(u, r·n) direto — fecha a prova (√Q)^{-1} ≡ Q^{-1/2} que as
+  // primitivas arcsin/log com raiz produzem ao derivar (G&R 2.2xx / níveis L6).
+  // A LEITURA da torre é única: canon_tower_read (compartilhada com o motor transcendental).
+  Expression base_node = args[0];
+  if (const auto tower = canon_tower_read(expr, Rational(exponent))) {
+    const Rational merged = tower->second;
+    if (merged.is_integer() && merged.numerator().fits_long_long()) {
+      base_node = tower->first;
+      exponent = merged.numerator().to_long_long();
+    } else if (const auto atom = opaque_atom(make_pow(tower->first, canon_rat_expr(merged)), budget))
+      return CanonRatForm{*atom, poly_one()};
+  }
+  const auto base = rat_of(base_node, assumptions, budget);
   if (!base) return std::nullopt;
   const long long magnitude = exponent < 0 ? -exponent : exponent;
   const auto up = int_pow(exponent < 0 ? base->den : base->num, magnitude, budget);

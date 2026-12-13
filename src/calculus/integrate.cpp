@@ -397,6 +397,48 @@ std::optional<Expression> row_composite(const Expression& e, const Expression& x
   return std::nullopt;
 }
 
+// --- L4 ext.: par derivada (a · c·a′) -----------------------------------------------------------------
+// Quando um dos núcleos é PROPORCIONAL à derivada do outro, u-sub fecha direto: ∫a·(c·da/dx)dx
+// = c·a²/2 (família G&R 2.145 adjacentes: sen x·cos x = sen²x/2, sinh x·cosh x = sinh²x/2,
+// afins sin(kx)cos(kx) pela mesma regra). Exatamente DOIS núcleos + constantes opcionais; sem
+// esse formato, ausência honesta. O oráculo confirma no topo (verified_primitive).
+std::optional<Expression> row_derivative_pair(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  std::vector<Expression> constants;
+  std::vector<Expression> cores;
+  for (const Expression& factor : factors) {
+    if (calc_detail::free_of(factor, x)) constants.push_back(factor);
+    else cores.push_back(factor);
+  }
+  if (cores.size() != 2) return std::nullopt;
+  for (int slot = 0; slot < 2; ++slot) {
+    const Expression derivative = differentiate(cores[slot], x);
+    if (derivative.is_null()) continue;
+    const auto scale = proportional_scale(cores[1 - slot], derivative);
+    if (!scale) continue;
+    const auto half = canon_rat_div(*scale, Rational{2});   // c·a²/2 (÷2 nunca é zero: defensivo)
+    if (!half) continue;
+    std::vector<Expression> coeff_parts{canon_rat_expr(*half)};
+    for (const Expression& constant : constants) coeff_parts.push_back(constant);
+    const Expression coeff = calc_detail::fold_exact(make_mul(coeff_parts));
+    return scale_by(coeff, make_pow(cores[slot], number(2)));
+  }
+  return std::nullopt;
+}
+
+// Fallback de DISTRIBUTIVIDADE/binômio: expand() expõe estrutura somática escondida em produtos
+// (x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade + regra de potência fecham). Técnica algébrica genérica:
+// nenhuma forma específica é casada. Ciclos evitados pela trilha (integrandos já vistos abortam).
+std::optional<Expression> row_expand_fallback(const Expression& e, const Expression& x, int depth,
+                                              const calc_integ::IntegrationTrail& trail) {
+  const Expression expanded = expand(e);
+  if (expanded.is_null() || expr_equal(expanded, e)) return std::nullopt;
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  return integrate_node(expanded, x, depth + 1, deeper);
+}
+
 // --- NÍVEL L9/L8: pipeline de quociente racional -----------------------------------------------
 // Integrando racional (numeradores × um denominador reciprocado): impróprio ⇒ divisão
 // polinomial + parte inteira (G&R 2.101); próprio ⇒ frações parciais sobre Q (G&R 2.102/2.103).
@@ -531,20 +573,26 @@ std::optional<Expression> integrate_node(const Expression& e, const Expression& 
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
       if (const auto composite = row_composite(e, x)) return composite;
+      if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto parts = row_parts(e, x, depth, trail)) return parts;
-      return row_scaled(e, x, depth, trail);
+      if (const auto scaled = row_scaled(e, x, depth, trail)) return scaled;
+      return row_expand_fallback(e, x, depth, trail);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
-      return row_power(e, x);
+      if (const auto power = row_power(e, x)) return power;
+      return row_expand_fallback(e, x, depth, trail);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
       return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
     case NodeType::Fn: {
       const auto args = e.args();
       if (args.size() != 1) return std::nullopt;
       const auto body = elementary_primitive(e.fn_kind(), args[0]);
-      if (!body) return ibp_alone_row(e, x, depth, trail);   // L7: log/arcoTRIG sozinhos
+      if (!body) {
+        if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;
+        return row_expand_fallback(e, x, depth, trail);
+      }
       if (expr_equal(args[0], x)) return body;
       const auto affine = affine_shape(args[0], x);       // substituição linear simples
       if (!affine) return std::nullopt;

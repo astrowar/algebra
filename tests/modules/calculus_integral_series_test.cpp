@@ -684,6 +684,7 @@ void l2_trio_goldens() {
 }
 
 void l4_ausencias();
+void l4_extensoes();
 
 // --- NÍVEL L4: SUBSTITUIÇÃO DIRETA GENÉRICA f(g(x))·g′(x) ----------------------------------
 // Reconhecimento de forma estrutural (núcleo tabelado K(g) × resto proporcional à jacobiana g′)
@@ -707,7 +708,33 @@ void test_l4_substituicao_generica() {
   golden_case("L4+L2 mix", addv({make_mul({number(2), X(), make_fn(FnKind::Cos, {x2})}),
                                  make_mul({X(), exp(x2)})}),
               addv({make_fn(FnKind::Sin, {x2}), make_mul({rational(1, 2), exp(x2)})}));
+  // [L4 ext.] par-derivada + fallback de expand vivem em l4_extensoes() (corpo ≤ 30 linhas).
+  l4_extensoes();
   l4_ausencias();
+}
+
+// [L4 ext.] PAR DERIVADA: um núcleo é proporcional à derivada do outro ⇒ u-sub direta
+// (G&R 2.513, família ∫sinᵖ·cosⁿ com p=n=1): sen x·cos x = sen²x/2; hiperbólicas análogas;
+// afim sin(kx)·cos(kx) carrega o slope k no coeficiente (d sen(kx)/dx = k·cos(kx)).
+// [fallback expand] DISTRIBUTIVIDADE/binômio genérica: x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade
+// + regra de potência fecham SEM forma específica casada.
+void l4_extensoes() {
+  const Expression x2 = pow(X(), number(2));
+  golden_case("L4 par-derivada sen*cos",
+              make_mul({make_fn(FnKind::Sin, {X()}), make_fn(FnKind::Cos, {X()})}),
+              make_mul({rational(1, 2), pow(make_fn(FnKind::Sin, {X()}), number(2))}));
+  golden_case("L4 par-derivada sinh*cosh",
+              make_mul({make_fn(FnKind::Sinh, {X()}), make_fn(FnKind::Cosh, {X()})}),
+              make_mul({rational(1, 2), pow(make_fn(FnKind::Sinh, {X()}), number(2))}));
+  const Expression tripler = make_mul({number(3), X()});
+  golden_case("L4 par-derivada afim sen(3x)*cos(3x)",
+              make_mul({make_fn(FnKind::Sin, {tripler}), make_fn(FnKind::Cos, {tripler})}),
+              make_mul({rational(1, 6), pow(make_fn(FnKind::Sin, {tripler}), number(2))}));
+  golden_case("expand binomio x^2*(1+x^2)^2",
+              pow(X(), number(2)) * pow(addv({number(1), x2}), number(2)),
+              addv({make_mul({rational(1, 3), pow(X(), number(3))}),
+                    make_mul({rational(2, 5), pow(X(), number(5))}),
+                    make_mul({rational(1, 7), pow(X(), number(7))})}));
 }
 
 // Ausências honestas que a substituição genérica NÃO deve fabricar (critério transversal).
@@ -716,9 +743,8 @@ void l4_ausencias() {
                  "jacobiana 3x^2 não é proporcional a x — exige outra técnica");
   golden_absence("L4 cos(x^2) isolada", make_fn(FnKind::Cos, {pow(X(), number(2))}),
                  "primitiva não elementar tabela-supported (erro de Gauss)");
-  golden_absence("L4 sen*cos", make_mul({make_fn(FnKind::Sin, {X()}),
-                                         make_fn(FnKind::Cos, {X()})}),
-                 "dois núcleos: exigiria identidade produto-soma (território transcendentes)");
+  // Nota: "sen*cos" SAIU desta lista — o par-derivada (um núcleo ∝ d(outro)/dx) passou a
+  // resolvê-lo genericamente; o caso virou golden RESOLVIDO em test_l4_substituicao_generica.
   golden_absence("L4 exp(x^2) preservada", exp(pow(X(), number(2))),
                  "sem fator jacobiano: permanece ausência honesta da tabela");
 }

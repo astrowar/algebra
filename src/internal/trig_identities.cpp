@@ -354,13 +354,36 @@ std::optional<RatZ> integer_power(const Expression& base, long long exponent,
   return accumulator;
 }
 
+// Chave-átomo única de Pot(u, p/q) — mesma forma textual da linha opaca de pow_rule, para que
+// (√Q)^{-1} e Q^{-1/2} casem na prova (destrava primitivas arcsin/log com raiz, G&R 2.2xx).
+std::optional<RatZ> power_atom_key(const Expression& base, const Rational& exponent,
+                                   CanonBudget& budget) {
+  const auto base_key = atom_key_of(base, budget);
+  if (!base_key || !exponent.numerator().fits_long_long()
+      || !exponent.denominator().fits_long_long())
+    return std::nullopt;
+  const std::string key = "P:" + *base_key + "^" +
+                          std::to_string(exponent.numerator().to_long_long()) + "/" +
+                          std::to_string(exponent.denominator().to_long_long());
+  return RatZ{PolyZ{{MonoZ{{key, 1}}, Rational(1)}}, poly_one()};
+}
+
 std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
   const auto args = expr.args();
   if (args.size() != 2) return std::nullopt;
   const auto exponent = args[1].try_rational();
   if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long()) {
-    const long long value = exponent->numerator().to_long_long();
-    return integer_power(args[0], value, budget);
+    // Leitura da torre vem do dono ÚNICO: poly_canon::canon_tower_read ({base, produto exato}).
+    // Soundness continua aqui: fundir só com expoente EXTERNO inteiro (ramo do log principal).
+    if (const auto tower = canon_tower_read(expr, *exponent)) {
+      const Rational merged = tower->second;
+      if (merged.is_integer() && merged.numerator().fits_long_long())
+        return integer_power(tower->first, merged.numerator().to_long_long(), budget);
+      if (const auto atom = power_atom_key(tower->first, merged, budget)) return atom;
+      // expoente fora do domínio: segue para o caminho opaco abaixo (ausência honesta).
+    } else if (const auto folded =
+                   integer_power(args[0], exponent->numerator().to_long_long(), budget))
+      return folded;
   }
   // Expoente não-inteiro: átomo opaco com chave estrutural própria (sqrt(2)^x != 2^(x/2)
   // sem hipóteses — ausência honesta, nunca palpite).

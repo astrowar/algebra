@@ -5,6 +5,8 @@
 // há epsilon porque a prova é algébrica, numérica.
 #include "../harness.hpp"
 
+#include "internal/poly_canon.hpp"   // pins da fusão de torre (camada canônica compartilhada)
+
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -86,6 +88,18 @@ void test_nao_equivalencias() {
 }
 
 // --- Domínio/adversarial (matriz CSV D01–D04 + adversários old) --------------------
+// Fusão de torre em poly_canon ((u^r)^n → u^{r·n}): sound só com expoente EXTERNO inteiro
+// (log principal não cruza ramo). O limite fica pinado nos dois lados — ausência > palpite.
+void test_tower_soundness_pins() {
+  check(!equivalent(pow(pow(X(), 2), rational(1, 2)), X()),
+        "(x²)^{1/2} vs x SEM hipótese: expoente externo fracionário NÃO funde (|x|≠x)");
+  const Expression q = pow(X(), 2) + number(1);
+  CanonBudget budget{4096};
+  check(canon_rat_functions_equal(pow(q, rational(-1, 2)),
+                                  pow(pow(q, rational(1, 2)), -1LL), Assumptions{}, budget),
+        "torre: (√Q)^{-1} ≡ Q^{-1/2} provado na camada canônica (destrava provas L6)");
+}
+
 void test_equivalencia_dominio() {
   // D01: x/x vs 1 — divisão NÃO é polynomializável; sem mecanismo de domínio a resposta
   // honesta é false ("não provado"), que coincide com SameDomain NotEqual da matriz.
@@ -304,6 +318,7 @@ int main() {
   scenario("equivalencia-polinomial", test_equivalencia_polinomial);
   scenario("nao-equivalencias", test_nao_equivalencias);
   scenario("equivalencia-dominio", test_equivalencia_dominio);
+  scenario("torre-soundness-pins", test_tower_soundness_pins);
   scenario("matriz-formulas", test_matriz_formulas);
   scenario("equivalencia-budget", test_equivalencia_budget);
   scenario("ordem-de-valores", test_ordem_de_valores);

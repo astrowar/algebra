@@ -81,6 +81,13 @@ std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b);   /
 // nomear a variável principal em grau/divisão/gcd sem reimplementar a codificação de chaves.
 std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget);
 
+// Leitura ÚNICA da forma de torre: expr = (u^r)^n vira {u, r·n} (produto EXATO via canon_rat_mul).
+// nullopt quando não é torre sintática (base não-Pow com 2 operandos ou expoente interno não-racional).
+// A fusão só é SOUND quando o expoente externo é INTEIRO — quem chama decide; aqui vive apenas a
+// leitura e o produto (consumida por rat_of_pow E pelo motor de identidades transcendentes).
+std::optional<std::pair<Expression, Rational>>
+canon_tower_read(const Expression& expr, const Rational& outer_exponent);
+
 // Achata SOMENTE nós com o head dado (achatamento associativo): Add (termos) e Mul
 // (fatores). Única definição do achatamento; consumido pela normalização abaixo e por
 // quem monta somas/produtos a partir de árvores (sem segunda verdade sobre a forma).
