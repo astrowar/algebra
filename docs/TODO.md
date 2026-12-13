@@ -31,7 +31,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
 | ALG-01 (=T01) | `numerator/denominator` com extração REAL de fração (gap F3b) | module_interaction_findings F3b | PENDENTE |
-| ALG-02 | `polynomial_gcd` sobre Q(parâmetros)[x] — coeficientes racionais em expressões (hoje só Q numérico) | parametric_audit.md linha gcd | EM ANDAMENTO |
 | ALG-03 | Normalização radical √8→2√2 (forma canônica de radicais) | conformance §1.13 | PENDENTE |
 | ALG-04 | `collect`/`coefficient` sob coeficientes paramétricos simples (auditoria classify GAP-declarado) | parametric_audit.md | PENDENTE |
 

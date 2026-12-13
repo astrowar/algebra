@@ -232,6 +232,35 @@ void test_divisao_e_gcd() {
 }
 
 // ---------------------------------------------------------------------------
+// [ALG-02] gcd paramétrico sobre Q(parâmetros)[x]: coeficientes em Fração canônica
+// de átomos livres; normalização MÔNICA na variável principal; constantes/coprimos
+// -> null honesto. Fontes: docs/parametric_audit.md linha gcd + contrato ALG-02.
+// ---------------------------------------------------------------------------
+
+void test_gcd_parametrico() {
+  const Expression parameter = symbol("a");
+  check(equivalent(polynomial_gcd(pow(Xs(), 2) - pow(parameter, 2), Xs() - parameter),
+                   Xs() - parameter),
+        "ALG-02: gcd(x^2-a^2, x-a) == x-a (gcd mônico em x sobre Q(a)[x])");
+  check(equivalent(polynomial_gcd(number(3) * (Xs() - parameter),
+                                  number(2) * (Xs() - parameter)),
+                   Xs() - parameter),
+        "ALG-02: gcd(3*(x-a), 2*(x-a)) == x-a (conteúdo racional cai sob a convenção mônica)");
+  check(equivalent(polynomial_gcd(pow(Xs(), 2) - pow(parameter, 2),
+                                  pow(Xs(), 2) - parameter * Xs()),
+                   Xs() - parameter),
+        "ALG-02: gcd(x^2-a^2, x^2-a*x) == x-a");
+  check(equivalent(polynomial_gcd(parameter * pow(Xs(), 2) - parameter,
+                                  Xs() - number(1)),
+                   Xs() - number(1)),
+        "ALG-02: gcd(a*x^2-a, x-1) == x-1 (parâmetro como conteúdo, gcd mônico coerente)");
+  check(polynomial_gcd(pow(Xs(), 2) + number(1), Xs() - parameter).is_null(),
+        "ALG-02: coprimos gcd(x^2+1, x-a) -> null (ausência honesta de gcd não trivial)");
+  check(polynomial_gcd(pow(Xs(), 2) - pow(parameter, 2), Xs() - symbol("b")).is_null(),
+        "ALG-02: parâmetros sem divisor comum gcd(x^2-a^2, x-b) -> null");
+}
+
+// ---------------------------------------------------------------------------
 // Together / Apart (A05, A06, RF-06) — validação por substituição EXATA.
 // Assertion 'equivalent-on-original-domain' do CSV vira: igualdade numérica exata
 // nos pontos do domínio comum (denominadores não anulados).
@@ -450,6 +479,7 @@ int main() {
   scenario("coeficientes-regras", test_coeficientes);
   scenario("collect-formas-e-sinais", test_collect);
   scenario("divisao-polimonial-e-gcd", test_divisao_e_gcd);
+  scenario("gcd-parametrico-alg02", test_gcd_parametrico);
   scenario("together-apart", test_together_apart);
   scenario("cancel-formas", test_cancel_forms);
   scenario("dominio-guards", test_domain_guards);

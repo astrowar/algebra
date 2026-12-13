@@ -2,6 +2,10 @@
 // Collect, Coefficient*, MonomialList/TermsList, Exponent/Degree e divisao/gcd
 // polinomiais. Toda verdade de forma-canônica vem do normalizador unico; fora do dominio
 // polinomial as consultas devolvem AUSENCIA explicita (null/vazio/flag honesto).
+// [ALG-02] polynomial_gcd ganhou fallback PARAMETRICO: quando >= 2 atomos livres aparecem,
+// roda Euclides sobre Q(atomos-livres)[v] com coeficientes em fracao canonica (helpers
+// abaixo); convenção: MÔNICO em v, constante/coprimos -> null. Entradas puramente
+// racionais/univariadas mantêm o caminho histórico intacto.
 #include "symmath/algebra/polynomial.hpp"
 
 #include <algorithm>
@@ -126,6 +130,171 @@ std::optional<std::string> shared_atom_key(const CanonPoly& lhs, const CanonPoly
   return shared;
 }
 
+// --- [ALG-02] gcd paramétrico: Euclides sobre Q(átomos-livres)[variável-principal] ------------
+// Domínio de coeficientes K = Frac(CanonPoly nos átomos livres): fração num/den exata. Um
+// polinômio na variável principal v é um vetor indexado por expoente (posição == potência de v).
+// Convenção de normalização: MÔNICO em v (divide pelo líder); resultado constante (grau 0)
+// devolve AUSENÇA (null honesto — coprimos não carregam informação útil). Toda falha de
+// orçamento/decisão é nullopt, nunca palpite.
+struct KFrac {
+  CanonPoly num;
+  CanonPoly den;   // nunca zero
+};
+
+KFrac kf_zero() {
+  return KFrac{CanonPoly{}, CanonPoly{{MonoKey{}, Rational(1)}}};
+}
+
+bool kf_is_zero(const KFrac& frac) {
+  return canon_is_zero(frac.num);
+}
+
+bool kf_den_is_one(const KFrac& frac) {
+  return frac.den.size() == 1 && frac.den.begin()->first.empty() && frac.den.begin()->second.is_one();
+}
+
+KFrac kf_negated(const KFrac& frac) {
+  CanonPoly num;
+  for (const auto& [mono, coeff] : frac.num) num.emplace(mono, canon_rat_neg(coeff));
+  return KFrac{num, frac.den};
+}
+
+std::optional<KFrac> kf_add(const KFrac& left, const KFrac& right, CanonBudget& budget) {
+  const auto lhs = canon_poly_mul(left.num, right.den, budget);
+  const auto rhs = canon_poly_mul(right.num, left.den, budget);
+  const auto den = canon_poly_mul(left.den, right.den, budget);
+  if (!lhs || !rhs || !den) return std::nullopt;
+  return KFrac{canon_poly_add(*lhs, *rhs), *den};
+}
+
+std::optional<KFrac> kf_sub(const KFrac& left, const KFrac& right, CanonBudget& budget) {
+  return kf_add(left, kf_negated(right), budget);
+}
+
+std::optional<KFrac> kf_mul(const KFrac& left, const KFrac& right, CanonBudget& budget) {
+  const auto num = canon_poly_mul(left.num, right.num, budget);
+  const auto den = canon_poly_mul(left.den, right.den, budget);
+  if (!num || !den) return std::nullopt;
+  return KFrac{*num, *den};
+}
+
+std::optional<KFrac> kf_div(const KFrac& left, const KFrac& right, CanonBudget& budget) {
+  if (kf_is_zero(right)) return std::nullopt;
+  return kf_mul(left, KFrac{right.den, right.num}, budget);
+}
+
+using PVoly = std::vector<KFrac>;   // posição == expoente da variável principal
+
+long long pv_degree(const PVoly& poly) {
+  for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
+    if (!kf_is_zero(poly[static_cast<std::size_t>(i)])) return i;
+  return -1;
+}
+
+void pv_trim(PVoly& poly) {
+  while (!poly.empty() && kf_is_zero(poly.back())) poly.pop_back();
+}
+
+// CanonPoly -> polinômio em v: cada monômio contribui com seu resto (átomos ≠ v) como coeficiente.
+std::optional<PVoly> pv_split(const CanonPoly& poly, const std::string& key, CanonBudget& budget) {
+  PVoly powers;
+  for (const auto& [mono, coeff] : poly) {
+    long long exponent = 0;
+    MonoKey rest;
+    for (const auto& [atom, exp] : mono)
+      if (atom == key) exponent = exp; else rest.emplace_back(atom, exp);
+    if (exponent < 0) return std::nullopt;
+    while (powers.size() <= static_cast<std::size_t>(exponent)) powers.push_back(kf_zero());
+    const auto term = kf_add(powers[static_cast<std::size_t>(exponent)],
+                             KFrac{CanonPoly{{rest, coeff}}, kf_zero().den}, budget);
+    if (!term) return std::nullopt;
+    powers[static_cast<std::size_t>(exponent)] = *term;
+  }
+  return powers;
+}
+
+// Divisão euclidiana COMUM sobre o corpo K: quociente/resto com deg(resto) < deg(den).
+std::optional<std::pair<PVoly, PVoly>> pv_divrem(const PVoly& numerator, const PVoly& denominator,
+                                                CanonBudget& budget) {
+  const long long top = pv_degree(numerator);
+  const long long bottom = pv_degree(denominator);
+  if (bottom < 0) return std::nullopt;                        // divisor zero: ausência honesta
+  PVoly remainder = numerator;
+  if (top < bottom) return std::make_pair(PVoly{}, remainder);
+  PVoly quotient(static_cast<std::size_t>(top - bottom) + 1, kf_zero());
+  for (long long power = top; power >= bottom; --power) {
+    const auto factor = kf_div(remainder[static_cast<std::size_t>(power)],
+                               denominator[static_cast<std::size_t>(bottom)], budget);
+    if (!factor) return std::nullopt;
+    quotient[static_cast<std::size_t>(power - bottom)] = *factor;
+    for (long long j = 0; j <= bottom; ++j) {
+      const auto term = kf_mul(*factor, denominator[static_cast<std::size_t>(j)], budget);
+      const auto next = term ? kf_sub(remainder[static_cast<std::size_t>(power - bottom + j)],
+                                      *term, budget)
+                             : std::nullopt;
+      if (!next) return std::nullopt;
+      remainder[static_cast<std::size_t>(power - bottom + j)] = *next;
+    }
+  }
+  pv_trim(quotient);
+  pv_trim(remainder);
+  return std::make_pair(quotient, remainder);
+}
+
+std::optional<PVoly> pv_monic(const PVoly& poly, CanonBudget& budget) {
+  const long long top = pv_degree(poly);
+  PVoly monic;
+  monic.reserve(poly.size());
+  for (const auto& coeff : poly) {
+    const auto scaled = kf_div(coeff, poly[static_cast<std::size_t>(top)], budget);
+    if (!scaled) return std::nullopt;
+    monic.push_back(*scaled);
+  }
+  return monic;
+}
+
+std::optional<PVoly> pv_gcd(const PVoly& a, const PVoly& b, CanonBudget& budget) {
+  PVoly left = a;
+  PVoly right = b;
+  long long guard = static_cast<long long>(budget.limit) + 1;
+  while (pv_degree(right) >= 0) {
+    if (guard-- <= 0) return std::nullopt;                    // laço fora do orçamento: ausência
+    const auto step = pv_divrem(left, right, budget);
+    if (!step) return std::nullopt;
+    left = right;
+    right = step->second;
+  }
+  if (pv_degree(left) < 0) return std::nullopt;               // ambos nulos: indeterminado
+  return pv_monic(left, budget);
+}
+
+// Polinômio mônico -> Expression: soma das frações coef·v^e como num/den único e render.
+// Fração FINAL é reduzida quando a divisão num/den é EXATA (resto zero) — evita publicar
+// ((k·g)/(k))-forma que equivalent() público não prova sem hipótese de domínio.
+std::optional<Expression> pv_render(const PVoly& poly, const std::string& key,
+                                    const AtomMap& atoms, CanonBudget& budget) {
+  KFrac acc = kf_zero();
+  for (std::size_t power = 0; power < poly.size(); ++power) {
+    if (kf_is_zero(poly[power])) continue;
+    const auto mono_power = power == 0 ? MonoKey{} : MonoKey{{key, static_cast<int>(power)}};
+    const auto term = kf_mul(poly[power], KFrac{CanonPoly{{mono_power, Rational(1)}},
+                                                kf_zero().den}, budget);
+    const auto next = term ? kf_add(acc, *term, budget) : std::nullopt;
+    if (!next) return std::nullopt;
+    acc = *next;
+  }
+  if (!kf_den_is_one(acc)) {
+    const auto reduced = canon_poly_div(acc.num, acc.den, budget);
+    if (reduced && canon_is_zero(reduced->second)) acc = KFrac{reduced->first, kf_zero().den};
+  }
+  const auto numerator = render_poly(acc.num, atoms);
+  const auto denominator = render_poly(acc.den, atoms);
+  if (!numerator || !denominator) return std::nullopt;
+  if (kf_den_is_one(acc)) return numerator;
+  return make_mul({*numerator, make_pow(*denominator, number(-1))});
+}
+
+
 std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
     const Expression& numerator, const Expression& denominator, const Expression& variable) {
   const auto key = atom_of(variable);
@@ -247,19 +416,77 @@ Expression polynomial_remainder(const Expression& numerator, const Expression& d
   return divide_full(numerator, denominator, variable).second.value_or(Expression());
 }
 
+namespace {
+
+// Caminho histórico (um átomo compartilhado): intacto para entradas puramente racionais/univariadas.
+std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyContext& rhs) {
+  const auto shared = shared_atom_key(lhs.poly, rhs.poly);
+  if (!shared) return std::nullopt;             // sem átomo comum único: gcd indeterminado
+  CanonBudget budget{kWorkBudget};
+  const auto gcd = poly_gcd(lhs.poly, rhs.poly, budget);
+  if (!gcd) return std::nullopt;
+  AtomMap atoms = lhs.atoms;
+  for (const auto& [key, expr] : rhs.atoms) atoms.emplace(key, expr);
+  const auto rendered = render_poly(*gcd, atoms);
+  if (!rendered) return std::nullopt;
+  return rendered;
+}
+
+// ≥2 átomos livres no universo dos operandos => domínio paramétrico Q(params)[v].
+bool parametric_domain(const CanonPoly& lhs, const CanonPoly& rhs) {
+  std::vector<std::string> keys = sorted_variables(lhs);
+  const std::vector<std::string> more = sorted_variables(rhs);
+  keys.insert(keys.end(), more.begin(), more.end());
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  return keys.size() >= 2;
+}
+
+// Variável principal determinística: átomo presente EM AMBOS os operandos com maior grau somado;
+// empate pela MAIOR chave-átomo (convenção documentada: dá x em gcd(x²−a², x−a)).
+std::optional<std::string> param_main_key(const CanonPoly& lhs, const CanonPoly& rhs) {
+  const std::vector<std::string> left = sorted_variables(lhs);
+  const std::vector<std::string> right = sorted_variables(rhs);
+  std::optional<std::string> best;
+  long long best_score = -1;
+  for (const std::string& key : left)
+    if (std::find(right.begin(), right.end(), key) != right.end()) {
+      const long long score = poly_degree_in(lhs, key) + poly_degree_in(rhs, key);
+      if (!best || score > best_score || (score == best_score && key > *best)) {
+        best = key;
+        best_score = score;
+      }
+    }
+  return best;
+}
+
+// gcd sobre Q(átomos-livres)[v]: Euclides com coeficientes em Fração canônica; mônico em v.
+std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyContext& rhs) {
+  const auto key = param_main_key(lhs.poly, rhs.poly);
+  if (!key) return std::nullopt;
+  CanonBudget budget{kWorkBudget};
+  const auto left = pv_split(lhs.poly, *key, budget);
+  const auto right = pv_split(rhs.poly, *key, budget);
+  if (!left || !right) return std::nullopt;
+  const auto gcd = pv_gcd(*left, *right, budget);
+  if (!gcd || pv_degree(*gcd) < 1) return std::nullopt;       // constante: ausência honesta
+  AtomMap atoms = lhs.atoms;
+  for (const auto& [atom_key, expr] : rhs.atoms) atoms.emplace(atom_key, expr);
+  const auto rendered = pv_render(*gcd, *key, atoms, budget);
+  if (!rendered) return std::nullopt;
+  return rendered;
+}
+
+}  // namespace
+
 Expression polynomial_gcd(const Expression& a, const Expression& b) {
   const auto lhs = canonicalize(a);
   const auto rhs = canonicalize(b);
   if (!lhs || !rhs) return Expression();
-  const auto shared = shared_atom_key(lhs->poly, rhs->poly);
-  if (!shared) return Expression();              // sem átomo comum único: gcd indeterminado
-  CanonBudget budget{kWorkBudget};
-  const auto gcd = poly_gcd(lhs->poly, rhs->poly, budget);
-  if (!gcd) return Expression();
-  AtomMap atoms = lhs->atoms;
-  for (const auto& [key, expr] : rhs->atoms) atoms.emplace(key, expr);
-  const auto rendered = render_poly(*gcd, atoms);
-  return rendered ? *rendered : Expression();
+  const auto decided = parametric_domain(lhs->poly, rhs->poly)
+                            ? parametric_gcd(*lhs, *rhs)
+                            : shared_atom_gcd(*lhs, *rhs);
+  return decided.value_or(Expression());
 }
 
 }  // namespace symmath
