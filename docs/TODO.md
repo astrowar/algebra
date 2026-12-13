@@ -28,7 +28,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
-| ALG-03 | Normalização radical √8→2√2 (forma canônica de radicais) | conformance §1.13 | PENDENTE |
+| ALG-03 | Normalização radical √8→2√2 (forma canônica de radicais) | conformance §1.13 | EM ANDAMENTO |
 | ALG-04 | `collect`/`coefficient` sob coeficientes paramétricos simples (auditoria classify GAP-declarado) | parametric_audit.md | PENDENTE |
 
 | INT-12 | Normalização MULTI-RADICAL: duas bases sqrt distintas no mesmo denominador (gap nomeado nas notas U6; ex.: 1/(√(1+x)·(1+x)) e formas Hermite-parciais com radicais) | docs/archive/notes_unit6_design.md linha 44-46 | PENDENTE |
@@ -88,7 +88,7 @@ fixado por golden xd8).
 | NUM-01 | Trace da bisseção/nintegrate (sequência de intervalos/avaliações) ligando o record_trace declarado ao caminho real | NumericOptions.record_trace | EM ANDAMENTO (missão tracing-transversal, unidade NUMERIC em revisão) |
 | NUM-02 | Somas infinitas aceleradas: Euler–Maclaurin/Wynn/AlternatingSigns com convergence_verified honesto | fila #10; sum.cpp | PENDENTE |
 | NUM-03 | ODE acoplado + ordem>1 + métodos Adams/BDF; otimização com restrições | ode.cpp:12; fila #11 | PENDENTE |
-| NUM-04 | Raízes complexas no caminho NUMÉRICO (solve devolve complex_number; grade bisseção cega para elas) | complex_analysis D-complex-2 | PENDENTE |
+| NUM-04 | Raízes complexas no caminho NUMÉRICO (solve devolve complex_number; grade bisseção cega para elas) | complex_analysis D-complex-2 | EM ANDAMENTO |
 | NUM-05 | Double-policy para avaliadores numéricos (herdado F10/D29) | conformance decisões | AGUARDA-DECISÃO (DEC-07) |
 
 ## CPL — Complexos (fontes: complex_analysis.md D1–D9)
