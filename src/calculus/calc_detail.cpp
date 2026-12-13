@@ -64,27 +64,38 @@ Expression fold_sum(std::vector<Expression> terms) {
 // e^{mL}·e^{nL} = e^{(m+n)L}, sem crossing de ramo dentro do MESMO produto). Funde potências
 // de base estruturalmente igual com expoente racional: x^{1/2}·x^{-1} → x^{-1/2};
 // (1+x)·(1+x)^{1/2} → (1+x)^{3/2} — dá ao oráculo uma forma única nos dois lados.
+// Fator como par (base, expoente racional): nó Pow usa seu expoente; QUALQUER outro fator é
+// a base elevada a 1 — assim x·x⁻¹ funde (x⁰ desaparece do produto) sem exigir que o símbolo
+// chegue already-wrapped em Pow. Bases distintas permanecem grupos singletons (inócuos).
+struct BasePower {
+  Expression base;
+  Rational exponent;
+};
+
+std::optional<BasePower> as_powered_factor(const Expression& factor) {
+  if (const auto power = rational_exponent_of(factor))
+    return BasePower{factor.args()[0], *power};
+  return BasePower{factor, Rational{1}};
+}
+
 std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors) {
   std::vector<Expression> out;
   std::vector<bool> consumed(factors.size(), false);
   bool merged_any = false;
   for (std::size_t i = 0; i < factors.size(); ++i) {
     if (consumed[i]) continue;
-    const auto power = rational_exponent_of(factors[i]);
-    if (!power) {
-      out.push_back(factors[i]);
-      continue;
-    }
-    Rational sum = *power;
+    const auto mine = as_powered_factor(factors[i]);
+    Rational sum = mine->exponent;
     for (std::size_t j = i + 1; j < factors.size(); ++j) {
       if (consumed[j]) continue;
-      const auto other = rational_exponent_of(factors[j]);
-      if (!other || !expr_equal(factors[j].args()[0], factors[i].args()[0])) continue;
-      sum = canon_rat_add(sum, *other);
+      const auto other = as_powered_factor(factors[j]);
+      if (!expr_equal(other->base, mine->base)) continue;
+      sum = canon_rat_add(sum, other->exponent);
       consumed[j] = true;
       merged_any = true;
     }
-    out.push_back(make_pow(factors[i].args()[0], canon_rat_expr(sum)));
+    if (sum.is_zero()) continue;                       // x·x⁻¹ = x⁰: fator sai do produto
+    out.push_back(make_pow(mine->base, canon_rat_expr(sum)));
   }
   return merged_any ? out : factors;
 }

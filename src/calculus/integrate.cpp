@@ -113,6 +113,8 @@ std::optional<Expression> row_power_reduction(const Expression& e, const Express
                                              const calc_integ::IntegrationTrail& trail);
 std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
                                             const calc_integ::IntegrationTrail& trail);
+std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
+                                              const calc_integ::IntegrationTrail& trail);
 
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
@@ -631,6 +633,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto split = row_reciprocal_split(e, x, depth, trail)) return split;
       if (const auto combined = row_exponent_combine(e, x, depth, trail)) return combined;
       if (const auto reduced = row_affine_power_reduce(e, x, depth, trail)) return reduced;
       if (const auto composite = row_composite(e, x)) return composite;
@@ -643,6 +646,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto split = row_reciprocal_split(e, x, depth, trail)) return split;
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
       if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
       if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;   // [7e] log^n etc.

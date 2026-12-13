@@ -1096,6 +1096,30 @@ void test_unidade6_ausencias() {
                  "forma sem domínio real (T ≤ 0 na asin-form) — ausência honesta");
 }
 
+// --- UNIDADE 7 (sub-lote 7b+7e): recíproca distribuída + IBP-alone em potências ---------------
+// [7b] pow(Mul,k≤−1) → Mul{pow(f_i,k)} como LINHA após row_rational (parciais mantém o caso
+// de UM denominador): 1/(x·log x) = x⁻¹·(log x)⁻¹ ⇒ composite com jacobiana d(log x)=1/x.
+// [7e] semente de partes também vale para POTÊNCIAS INTEIRAS positivas de log/inversas.
+void test_unidade7_reciproca_log_pot() {
+  // SR-79 / G&R 2.721-3: ∫dx/(x·log x) = log(log x) — verificação à mão + oráculo.
+  golden_case("2.721-3 1/(x*log(x))", number(1) / (X() * log(X())), log(log(X())));
+  // Regression guard: pares parciais de UM denominador NÃO são distribuídos antes de L8.
+  golden_case("L8 1/(x*(x+1)) preservado", number(1) / (X() * addv({X(), number(1)})),
+              calc_detail::fold_exact(
+                  make_add({log(X()), make_mul({number(-1), log(addv({number(1), X()}))})})));
+  // SR-75 / G&R 2.711: ∫log²x = x·log²x − 2x·log x + 2x (duas iterações LIATE fechando).
+  const Expression log_x = log(X());
+  golden_case("2.711 log(x)^2", pow(log_x, number(2)),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({pow(log_x, number(2)), X()}),
+                   make_mul({number(-2), make_mul({log_x, X()})}),
+                   make_mul({number(2), X()})})));
+  // Ausência honesta do sub-lote (razão citada):
+  golden_absence("U7 arcsen^3",
+                 pow(make_fn(FnKind::ArcSin, std::vector<Expression>{X()}), number(3)),
+                 "resto exige fator fracamente-polinomial sobre √(1−x²) (Hermite/7f pendente)");
+}
+
 void test_gr_definidas_ftc() {
   auto value_is = [](const Expression& f, Expression lo, Expression hi, Rational expected) {
     const IntegrationResult r =
@@ -1172,6 +1196,7 @@ void register_unit_scenarios() {
   scenario("unidade5-recorrencias-impares", test_unidade5_recorrencias_impares);
   scenario("unidade6-sqrt-quadraticas", test_unidade6_sqrt_quadraticas);
   scenario("unidade6-ausencias", test_unidade6_ausencias);
+  scenario("unidade7-reciproca-e-log-potencias", test_unidade7_reciproca_log_pot);
 }
 
 void register_gr_and_series_scenarios() {
