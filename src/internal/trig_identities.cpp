@@ -144,16 +144,21 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
 
 // −1 < x < 1 declarado via Greater/Less explícitos (não há desigualdade não-estrita na API;
 // o subintervalo aberto é sound; endpoints ficam como gap documentado).
-bool bound_between(const Expression& x, const Assumptions& assumptions) {
+bool bounded_by(const Expression& x, const Expression& lo, const Expression& hi,
+                const Assumptions& assumptions) {
   bool lower = false;
   bool upper = false;
   for (const Assumption& item : assumptions.items()) {
     if (item.kind == PredicateKind::Greater && expr_equal(item.lhs, x) &&
-        is_number(item.rhs, -1)) lower = true;
+        expr_equal(item.rhs, lo)) lower = true;
     if (item.kind == PredicateKind::Less && expr_equal(item.lhs, x) &&
-        is_number(item.rhs, 1)) upper = true;
+        expr_equal(item.rhs, hi)) upper = true;
   }
   return lower && upper;
+}
+
+bool bound_between(const Expression& x, const Assumptions& assumptions) {
+  return bounded_by(x, number(-1), number(1), assumptions);
 }
 
 // log(a^r) = r·log a exige positive(a); senão {multiplicador, base} ausente.
@@ -195,6 +200,41 @@ std::optional<Expression> log_decomposition(const Expression& argument,
   return terms.size() == 1 ? terms[0] : make_add(terms);
 }
 
+// [DEC-04=B] Composições função∘inversa no RAMO PRINCIPAL: só provadas quando hypotheses
+// Greater/Less delimitam o intervalo principal ABERTO (endpoints fora: arccos vale em [0,π],
+// mas a API não tem desigualdade não-estrita — gap documentado). π entra como átomo opaco:
+// matching estrutural contra os MESMES terminais canônicos que o usuário constrói com pi().
+Expression pi_half() { return mul({rational(1, 2), pi()}); }
+
+std::optional<Expression> inverse_composition_rule(const Expression& node,
+                                                   const Assumptions& assumptions) {
+  const auto args = node.args();
+  if (args.size() != 1 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+    return std::nullopt;
+  const Expression angle = args[0].args()[0];
+  const Expression half_pi = pi_half();
+  switch (node.fn_kind()) {
+    case FnKind::ArcSin:
+      if (args[0].fn_kind() == FnKind::Sin &&
+          bounded_by(angle, negated(half_pi), half_pi, assumptions))
+        return angle;                       // arcsin(sin x)=x sob −π/2<x<π/2 (TRG-02)
+      break;
+    case FnKind::ArcCos:
+      if (args[0].fn_kind() == FnKind::Cos &&
+          bounded_by(angle, number(0), make_mul({number(2), pi()}), assumptions))
+        return angle;                       // arccos(cos x)=x sob 0<x<π
+      break;
+    case FnKind::ArcTan:
+      if (args[0].fn_kind() == FnKind::Tan &&
+          bounded_by(angle, negated(half_pi), half_pi, assumptions))
+        return angle;                       // arctan(tan x)=x sob −π/2<x<π/2 (polos excluídos)
+      break;
+    default:
+      break;
+  }
+  return std::nullopt;
+}
+
 std::optional<Expression> conditional_rule(const Expression& node, const Assumptions& assumptions) {
   const auto args = node.args();
   if (args.empty()) return std::nullopt;
@@ -222,7 +262,7 @@ std::optional<Expression> conditional_rule(const Expression& node, const Assumpt
         return args[0].args()[0];                          // cos(arccos x) = x
       return std::nullopt;
     default:
-      return std::nullopt;
+      return inverse_composition_rule(node, assumptions);   // DEC-04=B: ramos principais
   }
 }
 
@@ -567,6 +607,12 @@ Expression trig_id_rewrite(const Expression& expression, const Assumptions& assu
   // parceiras (sin/sinh) não carregam regra quadrática nesta tabela.
   if (auto hit = pythagorean_rule(expression))
     return trig_id_rewrite(*hit, assumptions, budget);
+  // [DEC-04=B] Composições função∘inversa precisam ver a forma NUA: descer nos filhos
+  // primeiro desdobraria tan(x) em sin/cos (tangent_quotient_rule) e destruiria o padrão
+  // arcTan∘tan — mesma racionalidade do pre-check piragráfico acima.
+  if (!expression.is_null() && expression.type() == NodeType::Fn)
+    if (const auto hit = inverse_composition_rule(expression, assumptions))
+      return trig_id_rewrite(*hit, assumptions, budget);
   std::vector<Expression> children;
   bool changed = false;
   for (const Expression& arg : expression.args()) {

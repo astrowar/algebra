@@ -323,6 +323,54 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
   return solved;
 }
 
+// [DEC-04=B] AMBIGUIDADE DE RAMO GENUÍNA: equação g(x)=c com g ∈ {sin,cos,tan} aplicada
+// diretamente à INCÓGNITA x e c livre de x. As soluções dependem da escolha do ramo inverso
+// e da periodicidade (ex.: sin x = c admite arcsin(c)+2kπ e π−arcsin(c)+2kπ): família infinita
+// que a enumeração polinomial NÃO fecha. O solver publica só o diagnóstico, nunca palpite:
+// status BranchLimited com conjunto VAZIO (proven_empty() segue false — ausência ≠ vazio).
+bool mentions_unknown(const Expression& node, const Expression& unknown) {
+  if (node == unknown) return true;
+  for (const Expression& child : node.args())
+    if (mentions_unknown(child, unknown)) return true;
+  return false;
+}
+
+bool principal_trig_of(const Expression& term, const Expression& unknown) {
+  if (term.type() != NodeType::Fn || term.args().size() != 1 || term.args()[0] != unknown)
+    return false;
+  const FnKind kind = term.fn_kind();
+  return kind == FnKind::Sin || kind == FnKind::Cos || kind == FnKind::Tan;
+}
+
+bool branch_ambiguous_equation(const Expression& difference, const Expression& unknown) {
+  std::vector<Expression> terms;
+  canon_flatten(difference, NodeType::Add, terms);
+  bool trig_found = false;
+  for (const Expression& term : terms) {
+    if (principal_trig_of(term, unknown)) { trig_found = true; continue; }
+    if (mentions_unknown(term, unknown)) return false;   // forma não-reconhecida: NotSupported
+  }
+  return trig_found;
+}
+
+// Desfecho único das recusas do canon: Bhaskara paramétrico (SLD-02), depois diagnóstico de
+// ramo DEC-04=B, senão NotSupported honesto.
+SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expression& var,
+                             const SolveOptions& options) {
+  const auto closed = parametric_refusal_set(refused, var, options.domain);
+  if (closed) return *closed;
+  if (refused.size() == 1 && branch_ambiguous_equation(refused.front(), var)) {
+    TRACE_STEP("solve/branch_limited", refused.front(), Expression(),
+               "DEC-04=B: sin/cos/tan = c depende de ramo inverso + periodicidade: "
+               "status BranchLimited sem publicar valores (hipoteses de intervalo destravam "
+               "a prova no motor de identidades, nao aqui)");
+    SolutionSet limited;
+    limited.status = SolveStatus::BranchLimited;
+    return limited;   // failure None por default; solutions vazio: ausência != prova de vazias
+  }
+  return failed_set(FailureKind::NotSupported);
+}
+
 SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const Expression& var,
                                  const Assumptions& assumptions, const SolveOptions& options) {
   std::vector<DensePoly> active;
@@ -337,8 +385,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
   }
   if (!refused.empty()) {
     if (!active.empty()) return failed_set(FailureKind::NotSupported);
-    const auto closed = parametric_refusal_set(refused, var, options.domain);
-    return closed ? *closed : failed_set(FailureKind::NotSupported);
+    return refusal_solution(refused, var, options);
   }
   if (active.empty()) return closed_set({});   // sistema identico: ver semântica no relatorio
   const std::size_t trial_limit = static_cast<std::size_t>(std::max<long long>(

@@ -36,6 +36,15 @@ bool has_identity_surface(const Expression& expression);
 //           o recíproco é açúcar Pow(fn,−1) — sec/csc/sech/csch não são kinds da AST).
 //   sob hypotheses: log(a*b), log(a/b), log(a^r) exigem positive; log(exp x) exige real(x);
 //           exp(log x) exige positive(x); sin(arcsin x)/cos(arccos x) exigem -1<x<1 declarado.
+//           [DEC-04=B] CONVENÇÃO DE RAMO PRINCIPAL (única, vale p/ reais — fase complexa é
+//           CPL-02/CPL-03, gated pela mesma decisão): o log usa o ramo principal com corte no
+//           semieixo negativo (regras condicionais acima já a pressupõem via positive/real);
+//           as composições função∘inversa só publicam quando hypotheses Greater/Less delimitam
+//           o intervalo principal ABERTO: arcsin(sin x)=x e arctan(tan x)=x sob −π/2<x<π/2,
+//           arccos(cos x)=x sob 0<x<π (endpoints = gap da desigualdade não-estrita).
+//           SEM hypothesis ⇒ AUSÊNCIA sempre (nunca palpite); potências fracionárias mantêm a
+//           mesma política (átomo opaco P:...^p/q sem hipótese; fusão de torre só com expoente
+//           externo inteiro).
 // Orçamento: cada visita desconta CanonBudget; esgotado devolve a entrada intacta.
 Expression trig_id_rewrite(const Expression& expression, const Assumptions& assumptions,
                            CanonBudget& budget);

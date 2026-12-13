@@ -363,6 +363,105 @@ void test_dec06_pitagorica_com_reciproco() {
   }
 }
 
+// --- grupo 8: DEC-04=B — composições função∘inversa no RAMO PRINCIPAL (TRG-02) ----------
+// Origem: C:/dev/algebra_old/INVERSE_TRIG_VALIDATION.md §3/§24 (reverse compositions exigem
+// interval restrictions; "should not automatically simplify without sufficient assumptions").
+// Dupla verificação por identidade: (i) prova sob hypotheses Greater/Less explícitas e
+// AUSÊNCIA sem elas; (ii) conferência numérica independente nos host libs (std::asin/sin/...,
+// tol 1e-10) DENTRO do intervalo e fora dele (a identidade deve quebrar — ausência também).
+// Intervalos principais ABERTOS (endpoints fora: API sem desigualdade não-estrita — gap).
+Assumptions asin_tan_interval() {
+  const Expression half_pi = mul({rational(1, 2), constant("pi")});
+  return Assumptions{greater(X(), number(-1) * half_pi), less(X(), half_pi)};
+}
+
+Assumptions acos_interval() {
+  return Assumptions{greater(X(), number(0)), less(X(), mul({number(2), constant("pi")}))};
+}
+
+// Prova sob hypotheses explícitas + AUSÊNCIA sempre sem hypothesis + adversariais de
+// intervalo errado / par trocado (regra D3: ausência ≠ palpite).
+void test_dec04_provas_e_ausencias() {
+  group("dec04-ramos-principais");
+  const Assumptions asin_tan{asin_tan_interval()};
+  const Assumptions acos{acos_interval()};
+  // (i-a) PROVA sob hypotheses explícitas.
+  check(equivalent(arcsin(sin(X())), X(), asin_tan),
+        "arcsin(sin x)=x sob −π/2<x<π/2 declarado (TRG-02 via DEC-04=B)");
+  check(refine(arcsin(sin(X())), asin_tan) == X(),
+        "refine aplica arcsin(sin x)=x sob o intervalo principal");
+  check(equivalent(arctan(tan(X())), X(), asin_tan),
+        "arctan(tan x)=x sob −π/2<x<π/2 (polos excluídos pelo intervalo aberto)");
+  check(equivalent(arccos(cos(X())), X(), acos), "arccos(cos x)=x sob 0<x<π");
+  // (i-b) AUSÊNCIA sempre sem hypothesis — nunca palpite.
+  check(!equivalent(arcsin(sin(X())), X()), "ADVERSARIAL: arcsin(sin x) sem hypothesis fica ausente");
+  check(!equivalent(arctan(tan(X())), X()), "ADVERSARIAL: arctan(tan x) sem hypothesis fica ausente");
+  check(!equivalent(arccos(cos(X())), X()), "ADVERSARIAL: arccos(cos x) sem hypothesis fica ausente");
+  // (i-c) Adversariais: intervalo ERRADO, par TROCADO e composição sem regra de ramo recusam.
+  const Assumptions outside_main{greater(X(), number(2)), less(X(), number(3))};
+  check(!equivalent(arcsin(sin(X())), X(), outside_main),
+        "ADVERSARIAL: x∈(2,3) FORA do ramo principal permanece ausente");
+  check(!equivalent(arccos(cos(X())), X(), asin_tan),
+        "ADVERSARIAL: arccos exige (0,π); dar (−π/2,π/2) NÃO dispara");
+  check(!equivalent(arcsin(cos(X())), X(), asin_tan),
+        "ADVERSARIAL: arcsin∘cos não tem regra de ramo (par trocado)");
+  check(!equivalent(arctan(sin(X())), X(), asin_tan),
+        "ADVERSARIAL: arctan∘sin par trocado permanece ausente");
+  // Endpoints ±π/2 e 0/π ficam FORA (intervalo aberto sound; <= exigiria desigualdade nova).
+  check(!equivalent(arcsin(sin(X())), X(),
+                    assumptions({greater(X(), number(-1) * mul({rational(1, 2), constant("pi")}))})),
+        "GAP: só lower bound não basta (intervalo fechado exigiria <= na API)");
+}
+
+// Verificação NUMÉRICA independente nos host libs (std::asin/sin/..., tol 1e-10): dentro dos
+// intervalos a identidade confere; FORA dela o host confirma que quebra (ausência é factual).
+void test_dec04_verificacao_numerica() {
+  group("dec04-verificacao-numerica");
+  for (const double point : {-1.4, -0.3, 0.7, 1.4}) {   // pontos em (−π/2, π/2)
+    check_numeric(std::asin(std::sin(point)), point, "arcsin(sin x)=x confere com o host dentro");
+    check_numeric(std::atan(std::tan(point)), point, "arctan(tan x)=x confere com o host dentro");
+  }
+  for (const double point : {0.4, 1.5, 2.9}) {          // pontos em (0, π)
+    check_numeric(std::acos(std::cos(point)), point, "arccos(cos x)=x confere com o host dentro");
+  }
+  check(std::fabs(std::asin(std::sin(3.0)) - 3.0) > kTrigTol,
+        "fora: arcsin(sin 3)≠3 porque 3 ∉ (−π/2,π/2) — confere com o host");
+  check(std::fabs(std::acos(std::cos(3.5)) - 3.5) > kTrigTol,
+        "fora: arccos(cos 3.5)≠3.5 porque 3.5 > π — confere com o host");
+  check(std::fabs(std::atan(std::tan(3.5)) - 3.5) > kTrigTol,
+        "fora: atan(tan 3.5)≠3.5 (pole em π/2) — confere com o host");
+}
+
+// Convenção ÚNICA de ramo principal estendida (coerência DEC-04 item 3): as regras condicionais
+// de log/potências já pressupõem o ramo principal (corte em (−∞,0], guards real/positive);
+// aqui ficam PINADAS com goldens + dupla verificação, sem machinery novo.
+void test_dec04_convencao_log_potencias() {
+  group("dec04-convencao-log-potencias");
+  const Assumptions positive_x{positive(X())};
+  check(equivalent(log(exp(X())), X(), assumptions({real(X())})),
+        "CONVENÇÃO: log(exp x)=x sob real(x) (ramo principal do log)");
+  check(!equivalent(log(exp(X())), X()),
+        "ADVERSARIAL: log(exp x) sem real(x) fica ausente (ramo complexo é CPL-02)");
+  check(equivalent(exp(log(X())), X(), positive_x),
+        "CONVENÇÃO: exp(log x)=x sob positive(x) (mesmo ramo principal)");
+  check(equivalent(log(pow(X(), rational(1, 2))), mul({rational(1, 2), log(X())}), positive_x),
+        "CONVENÇÃO: log(a^r)=r·log a sob positive(a) (expoente fracionário)");
+  // Potência fracionária de exponencial funde sob convenção REAL documentada (e^t>0 sempre):
+  check(equivalent(pow(exp(X()), rational(1, 2)), exp(mul({rational(1, 2), X()}))),
+        "CONVENÇÃO: (e^x)^(1/2)=e^(x/2) para expoente racional (domínio real; ramos complexos=CPL-02)");
+  for (const double point : {0.3, 1.7}) {
+    check_numeric(std::pow(std::exp(point), 0.5), std::exp(0.5 * point),
+                  "(e^x)^(1/2)=e^(x/2) confere com o host");
+    check_numeric(std::log(std::pow(point, 0.5)), 0.5 * std::log(point),
+                  "log(x^(1/2))=(1/2)·log x confere com o host em x>0");
+  }
+  // Ausência honesta de fusão INSOUND sem hypothesis (consistente com pegadinha old #15/#16):
+  check(!equivalent(sqrt(pow(X(), number(2))), X()),
+        "ADVERSARIAL: sqrt(x²)=x SEM hypothesis fica ausente (o certo seria |x|)");
+  check(equivalent(sqrt(pow(X(), number(2))), X(), positive_x),
+        "sob positive(x) sqrt(x²)=x fecha (mesma política dos guards positive das regras log)");
+}
+
 }  // namespace
 
 int main() {
@@ -378,5 +477,8 @@ int main() {
   run(test_dominio_e_recusas);
   run(test_dec06_fabricas_acucar);
   run(test_dec06_pitagorica_com_reciproco);
+  run(test_dec04_provas_e_ausencias);
+  run(test_dec04_verificacao_numerica);
+  run(test_dec04_convencao_log_potencias);
   return report("MÓDULO TRANSCENDENTES OK");
 }

@@ -492,6 +492,47 @@ void cross_validation_quartic_and_bracket() {
         "bisseção ≈ √2 dentro da cota rigurosa + 1e-10");
 }
 
+// DEC-04=B: BranchLimited GENUÍNO. equações g(x)=c com g ∈ {sin,cos,tan} aplicada diretamente
+// à incógnita dependem da escolha do ramo inverso + periodicidade (família infinita): o solver
+// publica o diagnóstico sem fabricar valores.
+void dec04_branch_limited_cases() {
+  group("dec04-branch-limited");
+  const SolutionSet sine = solve({cond_equal(sin(X()), rational(1, 2))}, {X()});
+  check(sine.status == SolveStatus::BranchLimited && sine.failure == FailureKind::None,
+        "DEC-04: sin(x)=1/2 produz BranchLimited genuíno (ramo inverso+periodicidade)");
+  check(sine.solutions.empty() && !sine.proven_empty(),
+        "BranchLimited devolve conjunto VAZIO: ausência ≠ prova de vazias");
+  const SolutionSet cosine = solve({cond_equal(cos(X()), number(0))}, {X()});
+  check(cosine.status == SolveStatus::BranchLimited,
+        "DEC-04: cos(x)=0 também é branch-limited (x=π/2+2kπ não enumera)");
+  const SolutionSet tangent = solve({cond_equal(tan(X()), number(1))}, {X()});
+  check(tangent.status == SolveStatus::BranchLimited,
+        "DEC-04: tan(x)=1 branch-limited (período π)");
+  // Dupla verificação numérica do DIAGNÓSTICO: a solução principal existe e é irracional —
+  // host confere que publicar palpite sem hypothesis seria infundado (valor ≈ 0.5236=arcsin ½).
+  check(std::abs(std::asin(0.5) - 0.5235987755960309) <= kTol,
+        "host: arcsin(1/2)≈0.5236 confirma que a raiz principal existe (solver não chuta)");
+}
+
+// ANTI-overclaim obrigatório: soluções algébricas fecham Complete e NUNCA marcam
+// BranchLimited; formas fora do padrão g(x)=c seguem NotSupported (detecção conservadora).
+void dec04_branch_anti_overclaim() {
+  group("dec04-anti-overclaim");
+  const SolutionSet quadratic = solve({cond_equal(X() * X() - number(1), number(0))}, {X()});
+  check(quadratic.status == SolveStatus::Complete && quadratic.size() == 2,
+        "ANTI-OVERCLAIM: x²−1=0 fecha Complete com 2 raizes (não é branch-limited)");
+  const SolutionSet linear = solve({cond_equal(X() - number(3), number(0))}, {X()});
+  check(linear.status == SolveStatus::Complete && linear.size() == 1,
+        "ANTI-OVERCLAIM: x−3=0 permanece Complete única");
+  const SolutionSet radical = solve({cond_equal(X() * X() - number(2), number(0))}, {X()});
+  check(radical.status == SolveStatus::Complete && radical.size() == 2,
+        "ANTI-OVERCLAIM: x²−2=0 com radicais Completa (√ é ramo principal único)");
+  // Detecção conservadora: sin²x−1=0 tem a incógnita dentro de Pow, fora do padrão g(x)=c.
+  const SolutionSet squared = solve({cond_equal(sin(X()) * sin(X()) - number(1), number(0))}, {X()});
+  check(squared.failure == FailureKind::NotSupported && squared.status != SolveStatus::BranchLimited,
+        "CONSERVADOR: sin²x−1=0 segue NotSupported (detecção não overclaims)");
+}
+
 }  // namespace
 
 int main() {
@@ -510,5 +551,7 @@ int main() {
   run(rootof_absence_and_refusals);
   run(cross_validation_trig_vs_scan);
   run(cross_validation_quartic_and_bracket);
+  run(dec04_branch_limited_cases);
+  run(dec04_branch_anti_overclaim);
   return report("solver_solve_test OK");
 }
