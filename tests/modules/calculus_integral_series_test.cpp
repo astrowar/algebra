@@ -164,9 +164,16 @@ void test_ausencia_honesta() {
   check(!non_elementary.resolved() && non_elementary.status == IntegrationStatus::Unevaluated &&
             is_failure(non_elementary.failure),
         "∫e^(x²): ausência honesta (não há primitiva elementar tabela-supported)");
+  // [L7] x·sen x FECHOU com integração por partes LIATE (u = x, dv = sen x dx ⇒
+  // sen x − x·cos x): o pin de fidelidade-de-stub virou assert dourado matemático.
   const IntegrationResult product_rule =
       integrate(make_mul({X(), sin(X())}), X(), antiderivative_only());
-  check(!product_rule.resolved(), "x·sin(x) exige partes: fora do escopo imediato, ausência");
+  check(product_rule.resolved() &&
+            equivalent(product_rule.value,
+                       addv({sin(X()), make_mul({number(-1), make_mul({X(), cos(X())})})})),
+        "L7: ∫x·sen x = sen x − x·cos x (stub convertido em dourado por partes)");
+  check(derivation_oracle(make_mul({X(), sin(X())}), product_rule.value),
+        "L7 x·sen x confirmado derivando o resultado");
   const IntegrationResult special =
       integrate(make_fn(FnKind::Gamma, {X()}), X(), antiderivative_only());
   check(!special.resolved(), "γ(x) fora da tabela: ausência honesta");
@@ -637,10 +644,17 @@ void test_l2_linearidade() {
         "L2: ∫(x²+sin x) = ∫x² + ∫sin x (lei da soma)");
   check(pair_law(number(1) / X(), make_fn(FnKind::Cos, {make_mul({number(2), X()})})),
         "L2: ∫(1/x + cos 2x) = ∫1/x + ∫cos 2x (mistura log×trig)");
-  // Ausência honesta preservada: UM termo sem linha derruba a soma inteira (nenhum palpite).
+  // [L7] x·sen x agora fecha por partes: a soma mista passa a resolver por termo
+  // (pin de stub convertido em assert dourado — x + x·sen x = x²/2 + sen x − x·cos x).
   const IntegrationResult mixed =
       integrate(addv({X(), make_mul({X(), sin(X())})}), X(), antiderivative_only());
-  check(!mixed.resolved(), "L2: x + x·sen x permanece ausente (x·sen x exige partes)");
+  check(mixed.resolved() &&
+            equivalent(mixed.value,
+                       addv({calc_detail::fold_exact(make_mul({rational(1, 2), pow(X(), number(2))})),
+                             sin(X()), make_mul({number(-1), make_mul({X(), cos(X())})})})),
+        "L2/L7: ∫(x + x·sen x) = x²/2 + sen x − x·cos x (mix algébrico×partes)");
+  check(derivation_oracle(addv({X(), make_mul({X(), sin(X())})}), mixed.value),
+        "L2/L7 mix confirmado derivando");
   l2_trio_goldens();
 }
 
@@ -709,6 +723,136 @@ void l4_ausencias() {
                  "sem fator jacobiano: permanece ausência honesta da tabela");
 }
 
+// --- NÍVEL L9: DIVISÃO IMPRÓPRIA NO PIPELINE (G&R 2.101) ----------------------------------
+// grau(num) ≥ grau(den): separa-se a parte inteira E(x) e integra-se quociente + resto/den.
+// Esperados conferidos À MÃO pela divisão polinomial; o oráculo de derivação confirma cada um.
+void test_l9_divisao_impropria() {
+  // x³/(x+1) = x² − x + 1 − 1/(x+1) ⇒ ∫ = x³/3 − x²/2 + x − log(x+1).
+  golden_case("2.101 x^3/(x+1)", pow(X(), number(3)) / addv({X(), number(1)}),
+              addv({make_mul({rational(1, 3), pow(X(), number(3))}),
+                    make_mul({rational(-1, 2), pow(X(), number(2))}),
+                    X(), make_mul({number(-1), log(addv({number(1), X()}))})}));
+  // Divisão EXATA sem resto: (x²−1)/(x−1) = x+1 ⇒ ∫ = x²/2 + x.
+  golden_case("2.101 divisao exata", (pow(X(), number(2)) - number(1)) / addv({X(), number(-1)}),
+              addv({make_mul({rational(1, 2), pow(X(), number(2))}), X()}));
+  // (x+1)²/x = x + 2 + 1/x ⇒ ∫ = x²/2 + 2x + log x.
+  golden_case("2.101 resto constante", make_pow(addv({X(), number(1)}), number(2)) / X(),
+              addv({make_mul({rational(1, 2), pow(X(), number(2))}),
+                    make_mul({number(2), X()}), log(X())}));
+  // Univariado é pré-condição da divisão: átomo y restante mantém ausência honesta
+  // (a proposta multivariada cai no oráculo de derivação, que a REJEITA — jamais publica).
+  golden_absence("L9 parametrico em y", (X() + Y()) / addv({X(), number(1)}),
+                 "numerador com átomo y: univariado em x falha; oráculo rejeita propostas");
+}
+
+// --- NÍVEL L8: FRAÇÕES PARCIAIS SOBRE Q (G&R 2.102/2.103) ---------------------------------
+// Fatoração por teorema das raízes racionais + deflação (Ruffini); coeficientes por cover-up;
+// quadrática irreduzível fecha por 2.103-5 (rama atan). Esperados conferidos À MÃO.
+void l8_linear_goldens();
+void l8_quadratic_and_poles();
+void l8_irreducible_absence_and_pole_channel();
+
+void test_l8_fracoes_parciais() {
+  l8_linear_goldens();
+  l8_quadratic_and_poles();
+}
+
+void l8_linear_goldens() {
+  // (x+1)/(x²−1) = 1/(x−1) ⇒ ∫ = log(x−1) — cancelamento via fatoração sobre Q.
+  golden_case("2.102 (x+1)/(x^2-1)", (X() + number(1)) / addv({pow(X(), number(2)), number(-1)}),
+              log(addv({X(), number(-1)})));
+  // (2x+3)/((x−2)(x+1)) = 7/3·1/(x−2) − 1/3·1/(x+1) (cover-up à mão).
+  const Expression den2 = addv({pow(X(), number(2)), make_mul({number(-1), X()}), number(-2)});
+  golden_case("2.102 (2x+3)/(x^2-x-2)", (number(2) * X() + number(3)) / den2,
+              addv({make_mul({rational(7, 3), log(addv({number(-2), X()}))}),
+                    make_mul({rational(-1, 3), log(addv({number(1), X()}))})}));
+  // Raiz DUPLA: 1/(x(x−1)²) = 1/x − 1/(x−1) − 1/(x−1)² (cover-up com multiplicidade).
+  golden_case("2.102 raiz dupla",
+              number(1) / make_mul({X(), make_pow(addv({X(), number(-1)}), number(2))}),
+              addv({log(X()), make_mul({number(-1), make_pow(addv({X(), number(-1)}), number(-1))}),
+                    make_mul({number(-1), log(addv({number(-1), X()}))})}));
+}
+
+void l8_quadratic_and_poles() {
+  // Parcela quadrática completa (2.103-5): (x+1)/(x²+1) = ½·(x²+1)′/(x²+1) + 1/(x²+1)
+  // ⇒ ½·log(x²+1) + atan(x).
+  golden_case("2.103-5 (x+1)/(x^2+1)",
+              (X() + number(1)) / addv({pow(X(), number(2)), number(1)}),
+              addv({make_mul({rational(1, 2), log(addv({number(1), pow(X(), number(2))}))}),
+                    make_fn(FnKind::ArcTan, std::vector<Expression>{X()})}));
+  // Quadrática COM termo linear: 1/(x²+4x+5) = 1/((x+2)²+1) ⇒ atan(x+2) — forma
+  // inclin-intercepto exata f·(x+g) com f = 2A/t = 1 colapsa para x + B/2A.
+  golden_case("2.103-4 1/(x^2+4x+5)",
+              number(1) / addv({pow(X(), number(2)), make_mul({number(4), X()}), number(5)}),
+              make_fn(FnKind::ArcTan, std::vector<Expression>{addv({number(2), X()})}));
+  l8_irreducible_absence_and_pole_channel();
+}
+
+void l8_irreducible_absence_and_pole_channel() {
+  // Ausência honesta: x²−2 tem raízes ±√2 ∉ Q e √8 não dobra racionalmente —
+  // o ramo log com radicais segue GAP documentado (política fold_exact do módulo).
+  golden_absence("L8 x^2-2 irredutivel em Q",
+                 number(1) / addv({pow(X(), number(2)), number(-2)}),
+                 "raizes irracionais + sqrt(8) fora da dobra rational exata — ausencia honesta");
+  // F4 (finding docs/module_interaction_findings.md): os POLOS racionais do denominador
+  // viram hipóteses publicáveis pelas Assumptions existentes (canal observável hoje;
+  // propagação downstream plena permanece gap registrado no relatório).
+  const IntegrationResult poles =
+      integrate((X() + number(1)) / (pow(X(), number(2)) - number(1)), X(), antiderivative_only());
+  check(poles.resolved() && poles.needs_conditions() && poles.conditions.size() == 2 &&
+            poles.conditions.has_nonzero(make_add({X(), number(-1)})) &&
+            poles.conditions.has_nonzero(make_add({X(), number(1)})),
+        "F4: polos x=±1 publicados como nonzero(x∓1) nas Assumptions (canal observavel)");
+}
+
+// --- NÍVEL L7: INTEGRAÇÃO POR PARTES LIATE DETERMINÍSTICA ----------------------------------
+// Heurística fixa Log > InvoTrig > Algebraic > Trig > Exp para u; dv = resto; recursão até
+// fechar ou ausência honesta. Cada primitiva passa pelo oráculo oficial de derivação.
+void l7_exp_log_goldens();
+void l7_trig_inverse_goldens();
+
+void test_l7_partes_liate() {
+  l7_exp_log_goldens();
+  l7_trig_inverse_goldens();
+}
+
+void l7_exp_log_goldens() {
+  // G&R 2.322-1 (a=1): ∫x·eˣ dx = eˣ(x−1).
+  golden_case("2.322-1", make_mul({X(), exp(X())}),
+              addv({make_mul({X(), exp(X())}), make_mul({number(-1), exp(X())})}));
+  // G&R 2.322-2 com a=2: ∫x²·e^{2x} = e^{2x}(x²/2 − x/2 + 1/4).
+  const Expression e2x = exp(make_mul({number(2), X()}));
+  golden_case("2.322-2 a=2", make_mul({pow(X(), number(2)), e2x}),
+              addv({make_mul({rational(1, 2), pow(X(), number(2)), e2x}),
+                    make_mul({rational(-1, 2), X(), e2x}),
+                    make_mul({rational(1, 4), e2x})}));
+  // G&R 2.72x (partes com dv = dx): ∫ln x dx = x·ln x − x.
+  golden_case("2.72 ln x", log(X()),
+              addv({make_mul({log(X()), X()}), make_mul({number(-1), X()})}));
+  // G&R 2.722 (n=1, m=1): ∫x·ln x dx = x²/2·ln x − x²/4.
+  golden_case("2.722 n=1,m=1", make_mul({X(), log(X())}),
+              addv({make_mul({rational(1, 2), log(X()), pow(X(), number(2))}),
+                    make_mul({rational(-1, 4), pow(X(), number(2))})}));
+}
+
+void l7_trig_inverse_goldens() {
+  // P(x)·trig por partes LIATE aninhadas: ∫x·cos(2x) = x·sen(2x)/2 + cos(2x)/4.
+  const Expression cos2 = make_fn(FnKind::Cos, std::vector<Expression>{make_mul({number(2), X()})});
+  const Expression sin2 = make_fn(FnKind::Sin, std::vector<Expression>{make_mul({number(2), X()})});
+  golden_case("L7 x*cos(2x)", make_mul({X(), cos2}),
+              addv({make_mul({rational(1, 2), X(), sin2}), make_mul({rational(1, 4), cos2})}));
+  // Arco-tangente sozinho (partes clássicas com dv = dx):
+  // ∫arctan x = x·arctan x − ½·log(1+x²).
+  golden_case("L7 arctan", make_fn(FnKind::ArcTan, std::vector<Expression>{X()}),
+              addv({make_mul({make_fn(FnKind::ArcTan, std::vector<Expression>{X()}), X()}),
+                    make_mul({rational(-1, 2), log(addv({number(1), pow(X(), number(2))}))})}));
+  // Ausência honesta registrada: d/dx arcsen produz Pow ANINHADO ((√(1−x²))⁻¹ sem
+  // simplificação pow/pow no core) — o pipeline não fabrica forma; GAP documentado.
+  golden_absence("L7 arcsen (gap pow aninhado)",
+                 make_fn(FnKind::ArcSin, std::vector<Expression>{X()}),
+                 "differentiate devolve (sqrt(1-x^2))^-1 aninhado; pow/pow e gap do core");
+}
+
 void test_gr_definidas_ftc() {
   auto value_is = [](const Expression& f, Expression lo, Expression hi, Rational expected) {
     const IntegrationResult r =
@@ -735,8 +879,16 @@ void test_gr_definidas_ftc() {
 
 }  // namespace
 
+void register_scenario_groups();
+void register_gr_and_series_scenarios();
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-integral-series\n";
+  register_scenario_groups();
+  return report("calculus-integral-series valida");
+}
+
+void register_scenario_groups() {
   scenario("politicas-integration", test_politicas_integration);
   scenario("integracao-imediata", test_integracao_imediata);
   scenario("ausencia-honesta", test_ausencia_honesta);
@@ -758,12 +910,18 @@ int main() {
   scenario("l1-cancelamento-racional", test_l1_cancelamento_racional);
   scenario("l2-linearidade", test_l2_linearidade);
   scenario("l4-substituicao-generica", test_l4_substituicao_generica);
+  scenario("l7-partes-liate", test_l7_partes_liate);
+  scenario("l8-fracoes-parciais", test_l8_fracoes_parciais);
+  scenario("l9-divisao-impropria", test_l9_divisao_impropria);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
+  register_gr_and_series_scenarios();
+}
+
+void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
   scenario("series-cos-exp-log", test_series_cos_exp_log);
   scenario("series-degenerados", test_series_degenerados);
   scenario("operacoes-serie", test_operacoes_serie);
   scenario("gr-F7-residual-truncamento-e-traps", test_gr_f7_residual_truncamento_e_traps);
-  return report("calculus-integral-series valida");
 }

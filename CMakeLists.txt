@@ -81,6 +81,7 @@ add_library(symmath
   src/calculus/limit_detail.cpp
   src/calculus/series.cpp
   src/calculus/calc_detail.cpp
+  src/calculus/integ_detail.cpp
   src/solver/solve.cpp
   src/solver/numeric.cpp
   src/core/failure.cpp
