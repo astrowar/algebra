@@ -15,7 +15,9 @@
 #include "harness.hpp"
 
 #include <cmath>
+#include <complex>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 
 #ifndef M_PI
@@ -253,6 +255,27 @@ void scenario_geometric_progression() {
   check(structural_order(number(1), number(2)) < 0, "ordem estrutural mantém determinismo de desempate");
 }
 
+void scenario_complex_numbers() {
+  // Consumidor externo da API de complexos (docs/complex_analysis.md §4): aritmética fechada,
+  // conjugado e módulo exatos — conferência independente com std::complex<double> local.
+  using host_c = std::complex<double>;
+  const Expression z = complex_number(number(3), number(4));
+  check(complex_abs(z) == number(5), "|3+4i|=5 exato (CX-14 old)");
+  const Expression expanded = complex_expand(pow(z, 2));
+  const host_c host_expected = host_c(3.0, 4.0) * host_c(3.0, 4.0);
+  const auto parts = expanded.args();
+  const double got_re = static_cast<double>(
+      std::strtoll(parts[0].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
+  const double got_im = static_cast<double>(
+      std::strtoll(parts[1].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
+  const bool close = std::abs(got_re - host_expected.real()) <= 1e-6 &&
+                     std::abs(got_im - host_expected.imag()) <= 1e-6;
+  check(close, "(3+4i)² fecha contra std::complex (tolerância complexo 1e-6)");
+  check(complex_expand(mul({z, complex_conjugate(z)})) == number(25) &&
+            complex_expand(mul({complex_conjugate(z), z})) == number(25),
+        "z·conj(z)=|z|²=25 comuta após fechamento (CM02/CX-14 old)");
+}
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — dez cenários de física/mathematics\n";
 
@@ -266,6 +289,7 @@ int main() {
   scenario("identidades-polinomiais", scenario_polynomial_identities);
   scenario("conversao-angular", scenario_angle_conversion);
   scenario("progressao-geometrica", scenario_geometric_progression);
+  scenario("numeros-complexos", scenario_complex_numbers);
 
   return report("Cenarios de fisica/mathematics: usabilidade da API ok");
 }

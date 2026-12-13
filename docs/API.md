@@ -467,6 +467,12 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -476,6 +482,8 @@ existem só como ASSINATURA no Apêndice E.
 `algebra/complex.hpp`
 
 ```
+complex_abs
+complex_conjugate
 complex_expand
 ```
 
@@ -1259,10 +1267,13 @@ numeric_warning_name
 `solver/numeric.hpp`
 
 ```
+BoundedRootsOutcome::BoundedRootsOutcome
 BoundedValue::BoundedValue
 bounded_roots
+bounded_roots_outcome
 bracketed_root
 definite_integral
+to_approximation
 ```
 
 `solver/solve.hpp`
@@ -1289,7 +1300,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 571._
+_Total de símbolos públicos listados: 576._
 
 ---
 
@@ -1304,6 +1315,8 @@ reais. Membros aparecem sob o comentário do tipo dono; nada privado é listado.
 ```cpp
 SYMMATH_API Expression complex_expand(const Expression& expression)
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API Expression complex_conjugate(const Expression& value)
+SYMMATH_API Expression complex_abs(const Expression& value)
 ```
 
 ### `algebra/expand.hpp`
@@ -2742,6 +2755,8 @@ struct RootsResult
 
 // --- RootsResult ---
   std::vector<ComplexApproximation> roots
+  std::vector<long long> multiplicities
+  std::vector<std::vector<ComplexApproximation>> points
   bool complete = false
   NumericStatus status = NumericStatus::NotConverged
   FailureKind failure = FailureKind::NotSupported
@@ -2871,12 +2886,24 @@ struct BoundedValue
   Expression lower
   Expression upper
   bool converged = false
+  FailureKind failure = FailureKind::NotSupported
+  NumericStatus status = NumericStatus::NotConverged
+  BoundKind bound = BoundKind::Unknown
 SYMMATH_API std::vector<BoundedValue> bounded_roots(const std::vector<Expression>& equations,
   const std::vector<Expression>& unknowns)
 SYMMATH_API BoundedValue bracketed_root(const Expression& equation, const Expression& unknown,
   const Expression& initial_estimate)
 SYMMATH_API BoundedValue definite_integral(const Expression& expression, const Expression& variable,
   const Expression& from, const Expression& to)
+struct BoundedRootsOutcome
+
+// --- BoundedRootsOutcome ---
+  std::vector<BoundedValue> roots
+  NumericStatus status = NumericStatus::NotConverged
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equations,
+  const std::vector<Expression>& unknowns)
+SYMMATH_API Approximation to_approximation(const BoundedValue& bounded)
 ```
 
 ### `solver/solve.hpp`

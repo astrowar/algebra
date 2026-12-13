@@ -2,6 +2,8 @@
 // estrutural (numerator/denominator/part/substitute/evaluate_numeric).
 #include "../harness.hpp"
 
+#include <complex>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -47,6 +49,125 @@ void test_power_e_complex() {
   const Expression value = complex_number(number(3), number(4));
   check(complex_expand(value) == value, "complex_expand fiel");
   check(complex_expand(value, assumptions({real(X())})) == value, "hipóteses viajam sem efeito colateral");
+}
+
+// --- Goldens de Complex (fonte: C:/dev/algebra_old/COMPLEX_VALIDATION.md, IDs citados por assert).
+// Convenção de saída pinada em src/algebra/complex.cpp: im!=0 vira complex_number(re, im) com im o
+// COEFICIENTE — mesma forma de partes de quadratic_roots (src/solver/solve_detail.cpp:94-107).
+namespace {
+
+// complex_number canônico a partir de pares inteiros (forma de partes).
+Expression cz(long long real_part, long long imaginary_part) {
+  return complex_number(number(real_part), number(imaginary_part));
+}
+
+bool close_1e6(double left, double right) {   // tolerância complexo 1e-6 da spec da missão
+  const double difference = left - right;
+  return (difference <= 1e-6) && (-difference <= 1e-6);
+}
+
+}  // namespace
+
+void test_complex_aritmetica_literal() {
+  // CA01–CA03: soma/subtração/produto de literais fecham componentwise ((ac−bd)+(ad+bc)i).
+  check(complex_expand(cz(3, 2) + cz(1, -4)) == cz(4, -2), "CA01: (3+2i)+(1-4i)=4-2i");
+  check(complex_expand(cz(3, 2) - cz(1, -4)) == cz(2, 6), "CA02: (3+2i)-(1-4i)=2+6i");
+  check(complex_expand(cz(3, 2) * cz(1, -4)) == cz(11, -10), "CA03: (3+2i)(1-4i)=11-10i");
+  // CA04: divisão racionalizada exata ((ac+bd)/(c²+d²)) + ((bc−ad)/(c²+d²))i.
+  check(complex_expand(cz(3, 2) / cz(1, -4)) ==
+            complex_number(rational(-5, 17), rational(14, 17)),
+        "CA04: (3+2i)/(1-4i)=-5/17+14i/17");
+  // CA07–CA10: unidade e inversos (também REP05: i+i=2i).
+  check(complex_expand(add({constant("i"), constant("i")})) == cz(0, 2), "CA07/REP05: i+i=2i");
+  check(complex_expand(pow(constant("i"), 2)) == number(-1), "CA08/REP07: i²=-1");
+  check(complex_expand(number(1) / constant("i")) == mul({number(-1), constant("i")}),
+        "CA09: 1/i=-i");
+  check(complex_expand(cz(1, 1) * cz(1, -1)) == number(2), "CA10: (1+i)(1-i)=2");
+  // CD03: (1+i)/(1-i)=i — roundtrip da divisão via conj/norm².
+  check(complex_expand(cz(1, 1) / cz(1, -1)) == constant("i"), "CD03: (1+i)/(1-i)=i");
+  check(complex_expand(cz(3, 0)) == number(3), "REP01: coerção real→complex colapsa 3+0i para 3");
+}
+
+void test_complex_potencias_e_simplificacao() {
+  // CA06/CP05/CP07: potências inteiras por quadrados binários e expoente negativo via inversão.
+  check(complex_expand(pow(cz(3, 2), 2)) == cz(5, 12), "CA06: (3+2i)²=5+12i");
+  check(complex_expand(pow(cz(1, 1), 10)) == cz(0, 32), "CP05: (1+i)^10=32i (correção old)");
+  check(complex_expand(pow(cz(1, 1), -10)) ==
+            complex_number(number(0), rational(-1, 32)),
+        "CP07: (1+i)^-10=-i/32 (correção old)");
+  // CP01–CP04: ciclo de potências de i fecha exato em expoentes grandes.
+  check(complex_expand(pow(constant("i"), 1000)) == number(1), "CP01: i^1000=1");
+  check(complex_expand(pow(constant("i"), 1001)) == constant("i"), "CP02: i^1001=i");
+  check(complex_expand(pow(constant("i"), 1002)) == number(-1), "CP03: i^1002=-1");
+  check(complex_expand(pow(constant("i"), 1003)) == mul({number(-1), constant("i")}),
+        "CP04: i^1003=-i");
+  // CS01/CS02 (correções old): i²+i⁴+i⁶+i⁸=(-1)+1+(-1)+1=0; (1+i)²−2i=(2i)−2i=0.
+  check(complex_expand(add({pow(constant("i"), 2), pow(constant("i"), 4),
+                            pow(constant("i"), 6), pow(constant("i"), 8)})) == number(0),
+        "CS01: i²+i⁴+i⁶+i⁸=0 (correção old)");
+  check(complex_expand(pow(cz(1, 1), 2) - cz(0, 2)) == number(0),
+        "CS02: (1+i)²-2i=0 (correção old)");
+  // INT03 (old Parte I): substituir x=2i em x²+1 dá −3 após fechamento.
+  check(complex_expand(substitute(make_pow(X(), number(2)) + number(1), X(), cz(0, 2))) ==
+            number(-3),
+        "INT03: x²+1 com x=2i vale -3");
+}
+
+void test_complex_conjugado() {
+  // CM01 (§7 old): conjugado duplo e inversão de sinal da parte imaginária.
+  check(complex_conjugate(cz(3, 4)) == cz(3, -4), "CM01: conj(3+4i)=3-4i");
+  check(complex_conjugate(complex_conjugate(cz(3, 4))) == cz(3, 4), "CM01: conj(conj(z))=z");
+  // Coerção real→complex (CONV/REP): conj de real é o próprio; 3+0i colapsa para 3.
+  check(complex_conjugate(number(5)) == number(5), "coerção: conj(5)=5 (parte imag nula)");
+  check(complex_conjugate(cz(3, 0)) == number(3), "REP01/CMP07: conj(3+0i)=3");
+  check(complex_expand(cz(3, 0)) == number(3), "REP01: 3+0i colapsa para 3");
+  // Conjugado da constante i.
+  check(complex_conjugate(constant("i")) == mul({number(-1), constant("i")}), "conj(i)=-i");
+  // CM04/CM05: distribuição sobre soma e produto quando nem tudo é literal fechável;
+  // o caso 100% literal fecha direto no escalar (conj(4−2i)=4+2i).
+  check(complex_conjugate(add({cz(1, 2), cz(3, -4)})) == cz(4, 2),
+        "CM04: conj((1+2i)+(3-4i))=conj(4-2i)=4+2i");
+  check(complex_conjugate(add({pow(cz(1, 1), 2), constant("i")})) ==
+            add({pow(cz(1, -1), 2), mul({number(-1), constant("i")})}),
+        "CM04: conj((1+i)²+i)=(1-i)²-i (distribuição)");
+  check(complex_conjugate(mul({pow(cz(2, 1), 3), constant("i")})) ==
+            mul({pow(cz(2, -1), 3), mul({number(-1), constant("i")})}),
+        "CM05: conj((2+i)³·i)=(2-i)³·(-i) (distribuição)");
+  // Ausência honesta fora do alcance: sem representação inerte de conj, nada é fabricado.
+  check(complex_conjugate(X()).is_null(), "conj(x) fora do alcance = ausencia");
+  check(complex_abs(X()).is_null(), "|x| fora do alcance = ausencia");
+}
+
+void test_complex_modulo() {
+  check(complex_abs(number(-5)) == number(5), "|−5|=5 exato (módulo de real)");
+  // CX-14/§7 old: |3+4i|=5 EXATO (quadrado perfeito); CM02: z·conj(z)=|z|²=25.
+  check(complex_abs(cz(3, 4)) == number(5), "CX-14: |3+4i|=5 exato");
+  check(complex_expand(mul({cz(3, 4), complex_conjugate(cz(3, 4))})) == number(25),
+        "CM02: z·conj(z)=a²+b²=25");
+  check(complex_abs(cz(1, 1)) == sqrt(number(2)), "|1+i|=sqrt(2) (forma simbólica exata)");
+  check(complex_abs(constant("i")) == number(1), "|i|=1");
+  // Definição simbólica |x+iy|=sqrt(x²+y²) sob a confiança D28 (par declarado real pelo chamador).
+  check(complex_abs(complex_number(X(), Y())) ==
+            sqrt(add({make_pow(X(), number(2)), make_pow(Y(), number(2))})),
+        "|x+iy|=sqrt(x²+y²) (definição clássica do módulo)");
+}
+
+void test_complex_hospital_host() {
+  // CP10 old (CORRIGIDO no preâmblo do doc old: componentes não se trocam):
+  // (2+3i)^5 = 122 − 597i. Validação DUPLA: forma exata + conferência HOST contra
+  // std::complex<double> com a tolerância complexo 1e-6 da spec da missão.
+  const Expression result = complex_expand(pow(cz(2, 3), 5));
+  check(result == cz(122, -597), "CP10: (2+3i)^5=122-597i (correção old)");
+  using host_c = std::complex<double>;
+  const host_c host_expected = host_c(2.0, 3.0) * host_c(2.0, 3.0) * host_c(2.0, 3.0) *
+                               host_c(2.0, 3.0) * host_c(2.0, 3.0);
+  const auto parts = result.args();
+  const double got_re = static_cast<double>(
+      std::strtoll(parts[0].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
+  const double got_im = static_cast<double>(
+      std::strtoll(parts[1].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
+  check(close_1e6(got_re, host_expected.real()) && close_1e6(got_im, host_expected.imag()),
+        "CP10 host: partes batem com std::complex<double> dentro de 1e-6");
 }
 
 void test_partes_estruturais() {
@@ -113,6 +234,11 @@ int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes-trig", test_transformacoes_trig);
   scenario("power-e-complex", test_power_e_complex);
+  scenario("complex-aritmetica-literal", test_complex_aritmetica_literal);
+  scenario("complex-potencias-e-simpl", test_complex_potencias_e_simplificacao);
+  scenario("complex-conjugado", test_complex_conjugado);
+  scenario("complex-modulo", test_complex_modulo);
+  scenario("complex-hospital-host", test_complex_hospital_host);
   scenario("partes-estruturais", test_partes_estruturais);
   scenario("comprimento-e-substituicao", test_comprimento_e_substituicao);
   scenario("avaliacao-inerte", test_avaliacao_inerte);
