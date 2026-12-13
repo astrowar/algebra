@@ -125,6 +125,15 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 Pipeline `equivalent()`: (1) `expr_equal` estrutural completo — lê payloads discriminantes (fn_identity, bits de Numeric, extended kind): confirmado dinamicamente (EQ-F7a/b/c: f vs g e f(x) vs f(y) corretamente false); (2) `polynomial_equivalence` via canon_polynomial — chave-átomo injetiva por construção (tipo+fn_kind+identidade+delimitadores; poly_canon.cpp:80-137), formas fora do domínio → nullopt honesto; gates de hipóteses (`positive`) restritos a regras nomeadas (fold_power_of_power); (3) `trig_id_equal` — rewrite + diferença racional + colapso piragráfico (`collapse_hit` ← EQU-001 Aqui vive o defeito).
 Gaps estáticos confirmados como HONESTOS (não defeitos): sqrt/log/Div não polynomializam (D01/D04 pins permanecem false — EQ-F4a/d); sem hypothesis, log(a·b), exp(log x), arcsin(sin x), arctan(tan x) devolvem false (correto); `tan ≡ sin/cos` unconditional TRUE é por-design documentado no código (polos compartilhados) — classificado OK-BY-DESIGN (contexto DEC).
 
+### A3 · CALCULUS (Fase A estática completa)
+Tabela completa em `docs/audit/phaseA_calculus.md` (~63 regras/funções tabeladas; GENERAL-METHOD 42, LEGIT-TABLE 5, NARROW-TRIGGER 14, INSTANCE-SPECIFIC 0, UNKNOWN 2). Arquitetura central de proteção: tabela propõe / oráculo de derivação confirma (`verified_primitive`, integrate.cpp:1146) — risco S1 concentra-se onde NÃO há oráculo: limites, FTC definida e domínios/ramos.
+Top-5 hipóteses para a Fase B dinâmica (PENDENTES de autorização §9):
+- **H01 (S1)**: `integrate_definite` sem varredura de singularidade interior — ∫₋₁¹ x⁻² dx pode publicar Closed=−2 (divergente) — integrate.cpp:1219.
+- **H02 (S1)**: `eval_pow` base 0 c/ expoente fracionário → limite bilateral x^{1/2}→0 publicaria Exists sem lado esquerdo real — limit_detail.cpp:63/409.
+- **H03 (S1/S2)**: `collect_poles` só vê Pow⁻ — ∫tan/∫1/x fecham sem condições de domínio — integ_detail.cpp:460.
+- **H04 (S1)**: perna radical do oráculo prova sem hipótese de sinal (√(x²)≡x p/ x<0) — integ_radical.cpp:232.
+- **H05 (S2)**: linha √-quadrática exige quadrados perfeitos racionais — integrate.cpp:1067.
+
 ## 6. Não-testado / limites desta auditoria
 
 - **Decisão humana registrada (§9/retomada):** após SOLV-001, o humano escolheu OPÇÃO 2 — encerrar a área solve onde estava e seguir equivalence → calculus(+derivadas) → limits com budget 300/família. Ficam EXPLICITAMENTE NÃO TESTADOS (escopo escolhido, não falha da auditoria): famílias Cardano/Ferrari/RootOf do solve, sistemas multi-equação, multiplicidade/grau, mutação §5.3 de goldens do solve, e as demais hipóteses estáticas da Fase-A-solve ainda não confirmadas dinamicamente (ex.: promote incondicional a Complete em reduce_equations — `src/solver/solve.cpp`).
