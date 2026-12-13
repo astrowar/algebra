@@ -2101,31 +2101,35 @@ void test_declared_symbol_coverage() {
 // se um dia voltar o snprintf como caminho principal, alguém precisa ver isto falhar primeiro.
 // ---------------------------------------------------------------------------
 
-void test_decimal_formatting() {
-  group("formatacao-decimal");
+// Helpers privados do contrato de formatação decimal (FLG-01): corpo de teste dividido em
+// faixas ≤15 linhas SEM alterar nenhuma asserção nem a ordem de execução das checagens.
+namespace {
 
+void check_decimal_basico() {
   check(Numeric{0.0}.to_string(6) == "0.000000", "zero imprime com casas, não fica vazio");
   check(Numeric{-1.5}.to_string(2) == "-1.50", "sinal vem antes dos dígitos");
   check(Numeric{2.0}.to_string(0) == "2", "casa zero suprime o separador");
   check(Numeric{0.1}.to_string(6) == "0.100000", "dízimos imprimem sem ruído binário visível");
   check(Numeric{1.0 / 3.0}.to_string(4) == "0.3333", "fração é truncada nas casas pedidas");
   check(Numeric{0.9999999}.to_string(6) == "1.000000", "arredondamento atravessa a unidade");
-
   // Fronteira do caminho exato: até 1e18 cabe em arithmetic; depois disso vale a reserva.
   check(Numeric{1e12}.to_string(3).find("1000000000000") == 0, "magnitude grande segue legível");
+}
 
+void check_decimais_especiais_e_dump() {
   // Casos especiais têm nome estável: impressos como texto, nunca como número mudo.
   const double quiet_nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity_value = std::numeric_limits<double>::infinity();
   check(Numeric{quiet_nan}.to_string(2) == "nan", "NaN imprime rotulado");
   check(Numeric{infinity_value}.to_string(2) == "inf", "infinito imprime rotulado");
   check(Numeric{-infinity_value}.to_string(2) == "-inf", "infinito negativo carrega o sinal");
-
   // O dump usa este caminho: o marcador "~" continua distinguindo aproximado de exato.
   check(format(approximate(Numeric{0.5})) == "~0.500000", "dump marca valor aproximado");
   check(format(number(1)) != format(approximate(Numeric{1.0})),
         "exato e aproximado nunca imprimem igual");
+}
 
+void check_format_into_sem_alocacao() {
   // Impressão sem alocação para hipóteses: mesmo contrato de capacity/required.
   const Assumptions hypotheses = assumptions({positive(X()), nonzero(Y())});
   char buffer[64];
@@ -2135,6 +2139,16 @@ void test_decimal_formatting() {
   char tiny[4];
   check(format_into(hypotheses, tiny, sizeof(tiny)) == required,
         "buffer pequeno devolve o tamanho exigido sem escrever parcial");
+}
+
+}  // namespace
+
+void test_decimal_formatting() {
+  group("formatacao-decimal");
+
+  check_decimal_basico();
+  check_decimais_especiais_e_dump();
+  check_format_into_sem_alocacao();
 }
 // Goldens polinomiais/racionais do módulo algebra-simplify-rational (extraídos para
 // manter o corpo de test_stub_contract dentro do orçamento grandfathered).
