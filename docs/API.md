@@ -485,6 +485,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -553,6 +556,7 @@ together
 `algebra/simplify.hpp`
 
 ```
+Assumptions
 SimplifyOptions::SimplifyOptions
 SimplifyOptions::node_count_cost
 TransformationScope::TransformationScope
@@ -1324,7 +1328,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 588._
+_Total de símbolos públicos listados: 589._
 
 ---
 
@@ -1458,6 +1462,8 @@ SYMMATH_API std::vector<Expression> candidate_forms(const Expression& expression
 SYMMATH_API Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
   const SimplifyOptions& options)
 SYMMATH_API Expression refine(const Expression& expression, const Assumptions& assumptions)
+SYMMATH_API GuardedExpression simplify(const GuardedExpression& guarded,
+  const Assumptions& premises = Assumptions())
 ```
 
 ### `algebra/structural.hpp`
@@ -1481,6 +1487,12 @@ SYMMATH_API Expression substitute(const Expression& expression,
   const std::vector<Replacement>& replacements)
 SYMMATH_API Expression substitute(const Expression& expression, const Expression& from,
   const Expression& to)
+SYMMATH_API GuardedExpression substitute(const GuardedExpression& guarded,
+  const std::initializer_list<Replacement>& replacements)
+SYMMATH_API GuardedExpression substitute(const GuardedExpression& guarded,
+  const std::vector<Replacement>& replacements)
+SYMMATH_API GuardedExpression substitute(const GuardedExpression& guarded,
+  const Expression& from, const Expression& to)
 SYMMATH_API Expression evaluate_numeric(const Expression& expression)
 SYMMATH_API Expression evaluate_numeric(const Expression& expression, const Assumptions& assumptions)
 ```

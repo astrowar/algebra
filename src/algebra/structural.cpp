@@ -78,6 +78,71 @@ Expression replace_children(const Expression& expression,
   return Expression(rebuild_node(expression, rebuilt, "substitute"));
 }
 
+// --- [DEC-05 fase 1 / COR-05] Receptáculo de GuardedExpression --------------------
+// A condição viaja JUNTO da forma: cada hypothesis passa pelo MESMO reemplazo; se um
+// Nonzero colapsa a Nonzero(0), o ponto foi vetado pelo dominio -> ausencia explicita.
+
+constexpr std::size_t kCollapseBudget = 4096;
+
+Assumption push_assumption(const Assumption& item, const std::vector<Replacement>& replacements) {
+  Assumption out = item;
+  if (!out.subject.is_null()) out.subject = replace_deep(out.subject, replacements);
+  if (!out.lhs.is_null()) out.lhs = replace_deep(out.lhs, replacements);
+  if (!out.rhs.is_null()) out.rhs = replace_deep(out.rhs, replacements);
+  return out;
+}
+
+// Nonzero colapsa cuando el sujeto sustituido es CERO canónico (p.ej. x=1 bajo
+// Nonzero(x-1)): el punto cae DENTRO del dominio vetado -> ausencia honesta. La prueba
+// usa el canon compartido; fuera del dominio canónico no se afirma colapso (ausencia
+// de prueba != colapso).
+bool condition_collapsed(const Assumption& mapped) {
+  if (mapped.kind != PredicateKind::Nonzero || mapped.subject.is_null()) return false;
+  CanonBudget budget{kCollapseBudget};
+  const auto poly = canon_polynomial(mapped.subject, Assumptions(), budget);
+  if (!poly) return false;
+  return canon_is_zero(*poly);
+}
+
+std::optional<Assumptions> pushed_conditions(const Assumptions& conditions,
+                                             const std::vector<Replacement>& replacements) {
+  Assumptions out;
+  for (const Assumption& item : conditions.items()) {
+    const Assumption mapped = push_assumption(item, replacements);
+    if (condition_collapsed(mapped)) return std::nullopt;   // ponto vetado pelo dominio
+    if (item.kind != PredicateKind::Nonzero || !out.has_nonzero(mapped.subject))
+      out = out.with(mapped);
+  }
+  return out;
+}
+
+Assumption nonzero_item(const Expression& subject) {
+  Assumption item;
+  item.kind = PredicateKind::Nonzero;
+  item.subject = subject;
+  return item;
+}
+
+// Denominadores NOVOS introduzidos pela substituicao (x -> 1/y obriga y != 0) sao registrados.
+Assumptions cover_result_denominators(const Assumptions& conditions, const Expression& result) {
+  std::vector<Expression> denominators;
+  algebra_detail::collect_denominators(result, denominators);
+  Assumptions out = conditions;
+  for (const Expression& denominator : denominators)
+    if (!out.has_nonzero(denominator) && !out.has_positive(denominator))
+      out = out.with(nonzero_item(denominator));
+  return out;
+}
+
+std::optional<GuardedExpression> substitute_guarded(const GuardedExpression& guarded,
+                                                    const std::vector<Replacement>& replacements) {
+  if (guarded.expression.is_null()) return std::nullopt;   // malformado: ausencia honesta
+  const auto conditions = pushed_conditions(guarded.conditions, replacements);
+  if (!conditions) return std::nullopt;                    // substituicao cai no dominio vetado
+  const Expression fresh = replace_deep(guarded.expression, replacements);
+  return GuardedExpression{fresh, cover_result_denominators(*conditions, fresh)};
+}
+
 }  // namespace
 
 namespace {
@@ -164,6 +229,24 @@ Expression substitute(const Expression& expression, const std::vector<Replacemen
 Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to) {
   return substitute(expression, {Replacement{from, to}});
+}
+
+// Portas guardadas [DEC-05/COR-05]: ausencia explicita = GuardedExpression{nulo, vazio}.
+GuardedExpression substitute(const GuardedExpression& guarded,
+                             const std::initializer_list<Replacement>& replacements) {
+  const auto result = substitute_guarded(guarded, std::vector<Replacement>(replacements));
+  return result ? *result : GuardedExpression{};
+}
+
+GuardedExpression substitute(const GuardedExpression& guarded,
+                             const std::vector<Replacement>& replacements) {
+  const auto result = substitute_guarded(guarded, replacements);
+  return result ? *result : GuardedExpression{};
+}
+
+GuardedExpression substitute(const GuardedExpression& guarded, const Expression& from,
+                             const Expression& to) {
+  return substitute(guarded, {Replacement{from, to}});
 }
 
 // ---------------------------------------------------------------------------

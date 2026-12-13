@@ -646,6 +646,103 @@ void test_rat_equiv_ausencias() {
         "premissas propagam sem duplicação: condições = premissa ∪ restrições (dedup)");
 }
 
+// ---------------------------------------------------------------------------
+// [DEC-05 fase 1 / COR-05] Canal duplo: substitute/simplify ACEITAM GuardedExpression,
+// CONSUMEM as condiciones e REPROPAGAN a restriccion na saida. Cada golden lleva dupla
+// verificacion: (i) contenido REAL de las conditions y (ii) contraste numerico-exacto o
+// con el camino sin hypothesis.
+// ---------------------------------------------------------------------------
+
+Expression cor05_fraction() {
+  return (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+}
+
+void test_cor05_substitute_viaja() {
+  const GuardedExpression guarded = cancel_with_domain(cor05_fraction());   // {x+1, Nonzero(x-1)}
+
+  // (i) La condicion NO se descarta: viaja por el reemplazo x->y como Nonzero(y-1).
+  const GuardedExpression moved = substitute(guarded, Xs(), Ys());
+  check(moved.expression == (Ys() + number(1)), "COR-05: substitute aplica la forma y+1");
+  check(moved.conditions.has_nonzero(Ys() - number(1)),
+        "COR-05(i): Nonzero(x-1) se repropaga como Nonzero(y-1) bajo x->y");
+
+  // (ii) Verificacion independiente por aritmetica racional EXACTA: el valor en un punto
+  // permitido coincide entre la forma sustituida y la fraccion original.
+  const auto moved_value = evaluate_exact(moved.expression, {{"y", Rational(4)}});
+  const auto origin_value = evaluate_exact(cor05_fraction(), {{"x", Rational(4)}});
+  check(moved_value && origin_value && *moved_value == *origin_value && *moved_value == Rational(5),
+        "COR-05(ii): y=4 da exactamente 5 - igual que (x^2-1)/(x-1) en x=4");
+
+  // Contraste con el camino SIN hypothesis: forma estructural identica (misma cancelacion)
+  // pero al ser un Expression puro no hay lugar donde la condition pueda viajar.
+  const Expression bare = substitute(cancel(cor05_fraction()), Xs(), Ys());
+  check(expr_equal(bare, moved.expression),
+        "COR-05 contraste: el camino puro produce la misma forma y NO puede portar el dominio");
+}
+
+void test_cor05_substitute_adversarial() {
+  // Adversarial de soundness: el punto sustituido cae DENTRO del dominio vetado.
+  const GuardedExpression banned =
+      substitute(cancel_with_domain(cor05_fraction()), Xs(), number(1));
+  check(banned.expression.is_null() && banned.conditions.empty(),
+        "COR-05 adversarial: x=1 bajo Nonzero(x-1) => ausencia explicita (Nonzero(0) colapsa)");
+
+  // x/x bajo Nonzero(x): el witness sobrevive al renombrar; la condicion no se pierde.
+  const GuardedExpression renamed =
+      substitute(GuardedExpression{cancel(Xs() / Xs()), assumptions({nonzero(Xs())})}, Xs(), Ys());
+  check(renamed.expression == number(1) && renamed.conditions.has_nonzero(Ys()),
+        "COR-05: x/x bajo Nonzero(x) conserva Nonzero(y) tras x->y");
+
+  // Denominador NUEVO introducido por la sustitucion queda registrado (x -> 1/y obliga y != 0).
+  const GuardedExpression inverted =
+      substitute(GuardedExpression{Xs() / Xs(), assumptions({nonzero(Xs())})}, Xs(),
+                 number(1) / Ys());
+  check(inverted.conditions.has_nonzero(Ys()),
+        "COR-05: x->1/y registra Nonzero(y) del denominador nuevo en la salida");
+}
+
+void test_cor05_simplify_consume() {
+  // simplify consume el guard como PREMISA (el cancelamiento guardado entra, S05) y lo
+  // repropaga en la salida.
+  const GuardedExpression raw{cor05_fraction(), assumptions({nonzero(Xs() - number(1))})};
+  const GuardedExpression simplified = simplify(raw);
+  check(equivalent(simplified.expression, Xs() + number(1)),
+        "COR-05: simplify consume Nonzero(x-1) como premisa y admite el cancelamento");
+  check(simplified.conditions.has_nonzero(Xs() - number(1)),
+        "COR-05(i): el witness Nonzero(x-1) viaja hasta la salida de simplify");
+
+  // El witness sobrevive a un SEGUNDO estagio del canal guardado (rename x->z):
+  // substitute(simplify(guarded)) repropaga de nuevo, no lo descarta en la cadena.
+  const GuardedExpression chained = substitute(simplified, Xs(), Zs());
+  check(chained.conditions.has_nonzero(Zs() - number(1)),
+        "COR-05(i): Nonzero viaja por dos estagios guardados seguidos (rename x->z)");
+}
+
+void test_cor05_simplify_adversarial() {
+  // Adversarial de soundness: guard SIN condicion => el cancelamento sigue vedado (S05/D01)
+  // y aun asi la salida PUBLICA el denominador como testigo (kind Nonzero presente).
+  const GuardedExpression unsimplified = simplify(GuardedExpression{cor05_fraction(), Assumptions()});
+  check(!expr_equal(unsimplified.expression, Xs() + number(1)),
+        "COR-05 adversarial: sin hypothesis simplify NO publica x+1 (S05 intacto)");
+  bool denominator_published = false;
+  for (const Assumption& item : unsimplified.conditions.items())
+    if (item.kind == PredicateKind::Nonzero && !item.subject.is_null()) denominator_published = true;
+  check(denominator_published,
+        "COR-05: incluso la forma no-cancelada publica su denominador en la salida");
+
+  // D01/D04 permanecen FALSE en equivalent() bool: contrato estricto intacto.
+  check(!equivalent(Xs() / Xs(), number(1)), "D01-BOOL intacto tras COR-05");
+  check(!equivalent(mul({number(0), number(1) / Xs()}), number(0)), "D04-BOOL intacto tras COR-05");
+
+  // GAP honesto fijado: consumidores PUROS aguas abajo (expand/compose/apply) siguen sin
+  // recibir el guard - la condicion se pierde ahi por diseno de la superficie actual.
+  // Comportamiento presente pinado (expand reordena la suma y devuelve Expression puro);
+  // el transporte end-to-end por pipelines largos es FASE 2 de DEC-05 (no se finge soporte).
+  const Expression dropped = expand(cancel_with_domain(cor05_fraction()).expression);
+  check(expr_equal(dropped, make_add({number(1), Xs()})),
+        "GAP fijado (DEC-05 fase 2): expand sobre .expression recibe solo la forma pura");
+}
+
 }  // namespace
 
 int main() {
@@ -668,5 +765,9 @@ int main() {
   scenario("rational-equivalent-dec01", test_rat_equiv_directas_a05_a06);
   scenario("rational-equivalent-dominio-dec01", test_rat_equiv_dominio_d01_d04);
   scenario("rational-equivalent-ausencias-dec01", test_rat_equiv_ausencias);
+  scenario("cor05-substitute-viaja", test_cor05_substitute_viaja);
+  scenario("cor05-substitute-adversarial", test_cor05_substitute_adversarial);
+  scenario("cor05-simplify-consume", test_cor05_simplify_consume);
+  scenario("cor05-simplify-adversarial", test_cor05_simplify_adversarial);
   return report("algebra-simplify-rational valida");
 }

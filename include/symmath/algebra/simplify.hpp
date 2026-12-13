@@ -18,6 +18,7 @@
 #include <functional>
 #include <vector>
 
+#include "symmath/algebra/rational.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/complexity.hpp"
 #include "symmath/core/expression.hpp"
@@ -65,5 +66,14 @@ SYMMATH_API Expression best_candidate(const Expression& expression, const Assump
 
 // Avaliacao condicional sob hipoteses (analoge de Refine).
 SYMMATH_API Expression refine(const Expression& expression, const Assumptions& assumptions);
+
+// [DEC-05 fase 1 / COR-05] Consumidor receptivo (canal duplo): simplifica la forma del
+// GuardedExpression CONSUMIENDO sus condiciones como premissas (habilitan el cancelamiento
+// guardado, S05) y REPROPAGA la restriccion en la salida: conditions devueltas =
+// premissas nuevas && condiciones originales && Nonzero de los denominadores que sobrevivan
+// en la forma resultante. El cancelamiento nunca pierde el witness de dominio original.
+// Entrada malformada (expression nula) => ausencia explicita GuardedExpression{}.
+SYMMATH_API GuardedExpression simplify(const GuardedExpression& guarded,
+                        const Assumptions& premises = Assumptions());
 
 }  // namespace symmath

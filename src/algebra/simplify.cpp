@@ -284,6 +284,33 @@ Expression simplify(const Expression& expression) {
   return simplify(expression, Assumptions{}, SimplifyOptions{});
 }
 
+namespace {
+
+Assumption nonzero_item(const Expression& subject) {
+  Assumption item;
+  item.kind = PredicateKind::Nonzero;
+  item.subject = subject;
+  return item;
+}
+
+}  // namespace
+
+// [DEC-05 fase 1 / COR-05] Consumidor receptivo: as condicoes do Guarded entram como
+// PREMISSAS (cobrindo os denominadores => cancelamento guardado permitido, S05) e saem
+// repropagadas na saida, acrescidas dos denominadores que sobreviverem na forma nova.
+GuardedExpression simplify(const GuardedExpression& guarded, const Assumptions& premises) {
+  if (guarded.expression.is_null()) return GuardedExpression{};   // malformado: ausencia
+  const Assumptions combined = conjunction(premises, guarded.conditions);
+  const Expression result = best_candidate(guarded.expression, combined, SimplifyOptions{});
+  std::vector<Expression> denominators;
+  collect_denominators(result, denominators);
+  Assumptions conditions = combined;
+  for (const Expression& denominator : denominators)
+    if (!conditions.has_nonzero(denominator) && !conditions.has_positive(denominator))
+      conditions = conditions.with(nonzero_item(denominator));
+  return GuardedExpression{result, conditions};
+}
+
 Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
                          const SimplifyOptions& options) {
   SimplifyOptions extended = options;
