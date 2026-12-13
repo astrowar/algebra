@@ -5,8 +5,10 @@
 #include "symmath/linalg/solve.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "internal/poly_canon.hpp"
 #include "internal/trace.hpp"
@@ -229,6 +231,170 @@ RatGrid extract_inverse_block(const RatGrid& reduced, std::size_t n) {
   return inverse_grid;
 }
 
+// Caminho racional EXATO: Gauss-Jordan sobre [A|I]; posto completo em pivôs de COEFICIENTES é
+// PROVA de invertibilidade (a unica forma que hoje merece MatrixStatus::Invertible).
+InverseResult rational_inverse(const detail::RatGrid& grid) {
+  InverseResult result;
+  const std::size_t n = grid.size();
+  const detail::RrefResult reduced = detail::rat_rref(append_identity(grid));
+  // Só pivôs nas colunas de COEFICIENTES contam: um pivô no bloco direito não salva
+  // matriz singular (seria pivô em linha de coeficientes nulos).
+  const long long coeff_pivots = std::count_if(reduced.pivots.begin(), reduced.pivots.end(),
+                                               [&](long long column) {
+                                                 return column < static_cast<long long>(n);
+                                               });
+  if (coeff_pivots < static_cast<long long>(n)) {
+    result.status = MatrixStatus::Singular;       // posto menor que n e PROVA, nao palpite
+    result.failure = FailureKind::None;
+    return result;
+  }
+  result.value = detail::grid_to_matrix(extract_inverse_block(reduced.reduced, n));
+  result.status = MatrixStatus::Invertible;
+  result.failure = FailureKind::None;
+  return result;
+}
+
+// --- MAT-03 [DEC-05 OPCAO_C fase 2]: inversao PARAMETRICA com condicao publicada ----------
+// Dominio: matriz QUADRADA cujas entradas sao literal Rational ou Symbol livre (contrato
+// parametrico do MESMO espirito que MAT-05 em eigen.cpp). O determinante sai por expansao de
+// cofatores canonica (unica verdade aritmetica: internal/poly_canon — sem segunda verdade).
+// A forma formal adjugada/det so e publicada como ConditionallyInvertible apos PROVAR
+// A·A^-1 = I entrada a entrada com canon_rat_functions_equal: o oracle prova no dominio COMUM,
+// onde cada denominador sintetico carrega seu Nonzero — exatamente a fronteira det != 0 que é
+// publicada na surface. Fora do dominio, orcamento esgotado ou prova falha => ausencia atual
+// (Unknown/NotSupported): ausencia > palpite, sempre.
+
+using PolyGrid = std::vector<std::vector<CanonPoly>>;
+
+constexpr long long kMat03MaxDim = 3;   // n > 3: gap documentado (custo combinatório vs flash)
+constexpr std::size_t kMat03Budget = 8192;
+
+bool mat03_allowed_entry(const Expression& entry) {
+  return entry.type() == NodeType::Symbol || entry.type() == NodeType::Rational;
+}
+
+struct Mat03Canon {
+  PolyGrid cells;                 // entradas normalizadas (canon_polynomial)
+  CanonAtoms atoms;               // chave-átomo -> Expressao original (para canon_render)
+  CanonBudget budget{kMat03Budget};
+};
+
+std::optional<Mat03Canon> mat03_canonicalize(const Matrix& matrix) {
+  const auto rows = static_cast<long long>(matrix.rows());
+  if (rows < 1 || rows > kMat03MaxDim) return std::nullopt;
+  Mat03Canon canon;
+  for (long long row = 0; row < rows; ++row) {
+    std::vector<CanonPoly> line;
+    for (long long column = 0; column < rows; ++column) {
+      const Expression entry = matrix.try_at(row + 1, column + 1).value_or(Expression());
+      if (!mat03_allowed_entry(entry)) return std::nullopt;
+      const auto cell = canon_polynomial(entry, Assumptions{}, canon.budget, &canon.atoms);
+      if (!cell) return std::nullopt;
+      line.push_back(std::move(*cell));
+    }
+    canon.cells.push_back(std::move(line));
+  }
+  return canon;
+}
+
+// Submatriz obtida suprimindo UMA linha e UMA coluna (bloco dos cofatores / do det).
+PolyGrid mat03_minor(const PolyGrid& grid, std::size_t row, std::size_t column) {
+  PolyGrid minor;
+  for (std::size_t i = 0; i < grid.size(); ++i) {
+    if (i == row) continue;
+    std::vector<CanonPoly> line;
+    for (std::size_t j = 0; j < grid.size(); ++j)
+      if (j != column) line.push_back(grid[i][j]);
+    minor.push_back(std::move(line));
+  }
+  return minor;
+}
+
+CanonPoly mat03_negated(CanonPoly poly) {
+  for (auto& entry : poly) entry.second = canon_rat_neg(entry.second);
+  return poly;
+}
+
+// Expansao de cofatores pela primeira linha; termina porque a submatriz encolhe a cada passo.
+std::optional<CanonPoly> mat03_det(PolyGrid grid, CanonBudget& budget) {
+  if (grid.size() == 1) return grid[0][0];
+  CanonPoly total;
+  for (std::size_t column = 0; column < grid.size(); ++column) {
+    const auto rest = mat03_det(mat03_minor(grid, 0, column), budget);
+    if (!rest) return std::nullopt;
+    const auto product = canon_poly_mul(grid[0][column], *rest, budget);
+    if (!product) return std::nullopt;
+    total = canon_poly_add(total, column % 2 == 0 ? *product : mat03_negated(*product));
+  }
+  return total;
+}
+
+// Forma formal: inv[row][col] = cofator(col,row)/det (adjugada transposta sobre o determinante).
+std::optional<Matrix> mat03_formal_inverse(Mat03Canon& canon, const Expression& det_expression) {
+  const std::size_t n = canon.cells.size();
+  std::vector<Vector> rows(n);
+  for (std::size_t row = 0; row < n; ++row)
+    for (std::size_t column = 0; column < n; ++column) {
+      const auto minor = mat03_det(mat03_minor(canon.cells, column, row), canon.budget);
+      if (!minor) return std::nullopt;
+      CanonPoly cofactor = (row + column) % 2 == 0 ? *minor : mat03_negated(*minor);
+      const auto numerator = canon_render(cofactor, canon.atoms, CanonRenderOrder::DegreeDesc);
+      if (!numerator) return std::nullopt;
+      rows[row].push_back(*numerator / det_expression);
+    }
+  return Matrix::from_rows(rows);
+}
+
+Expression mat03_product_entry(const Matrix& matrix, const Matrix& inverse,
+                              std::size_t row, std::size_t column) {
+  Expression accumulator;
+  const auto width = static_cast<std::size_t>(matrix.cols());
+  for (std::size_t index = 0; index < width; ++index) {
+    const Expression term =
+        matrix.at(static_cast<long long>(row + 1), static_cast<long long>(index + 1)) *
+        inverse.at(static_cast<long long>(index + 1), static_cast<long long>(column + 1));
+    accumulator = accumulator.is_null() ? term : accumulator + term;
+  }
+  return accumulator;
+}
+
+// PROVA da publicacao: cada entrada de A·B vale delta_ik como FUNCAO racional (oracle canonico).
+// Os denominadores da forma B introduzem implicitamente Nonzero(det) — a mesma fronteira Publicada.
+bool mat03_identity_proven(const Matrix& matrix, const Matrix& inverse, CanonBudget& budget) {
+  const auto height = static_cast<std::size_t>(matrix.rows());
+  const auto width = static_cast<std::size_t>(matrix.cols());
+  for (std::size_t row = 0; row < height; ++row)
+    for (std::size_t column = 0; column < width; ++column) {
+      const Expression target = row == column ? number(1) : number(0);
+      const Expression product = mat03_product_entry(matrix, inverse, row, column);
+      if (!canon_rat_functions_equal(product, target, Assumptions{}, budget)) return false;
+    }
+  return true;
+}
+
+std::optional<InverseResult> parametric_inverse(const Matrix& matrix) {
+  auto canon = mat03_canonicalize(matrix);
+  if (!canon) return std::nullopt;                       // fora do dominio: ausencia atual mantida
+  const auto det = mat03_det(canon->cells, canon->budget);
+  if (!det) return std::nullopt;                        // orcamento/forma esgotada: sem palpite
+  if (canon_is_zero(*det)) {                           // det identicamente nulo E' PROVA de singular
+    InverseResult singular;
+    singular.status = MatrixStatus::Singular;
+    singular.failure = FailureKind::None;
+    return singular;
+  }
+  const auto det_expression = canon_render(*det, canon->atoms, CanonRenderOrder::DegreeDesc);
+  if (!det_expression) return std::nullopt;
+  const auto value = mat03_formal_inverse(*canon, *det_expression);
+  if (!value || !mat03_identity_proven(matrix, *value, canon->budget)) return std::nullopt;
+  InverseResult result;
+  result.value = std::move(*value);
+  result.status = MatrixStatus::ConditionallyInvertible;
+  result.conditions = cond_not_equal(*det_expression, number(0));   // det != 0, canal Expression
+  result.failure = FailureKind::None;
+  return result;
+}
+
 }  // namespace
 
 const char* zero_kind_name(ZeroKind kind) {
@@ -361,29 +527,11 @@ const char* matrix_status_name(MatrixStatus status) {
 
 InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
   require_square(matrix, "inverse");
-  InverseResult result;
   const auto grid = detail::try_rational_grid(matrix);
-  if (!grid) {
-    result.failure = FailureKind::NotSupported;   // so invertibilidade PROVADA (racional exato)
-    return result;
-  }
-  const std::size_t n = grid->size();
-  const detail::RrefResult reduced = detail::rat_rref(append_identity(*grid));
-  // Só pivôs nas colunas de COEFICIENTES contam: um pivô no bloco direito não salva
-  // matriz singular (seria pivô em linha de coeficientes nulos).
-  const long long coeff_pivots = std::count_if(reduced.pivots.begin(), reduced.pivots.end(),
-                                               [&](long long column) {
-                                                 return column < static_cast<long long>(n);
-                                               });
-  if (coeff_pivots < static_cast<long long>(n)) {
-    result.status = MatrixStatus::Singular;       // posto menor que n e PROVA, nao palpite
-    result.failure = FailureKind::None;
-    return result;
-  }
-  result.value = detail::grid_to_matrix(extract_inverse_block(reduced.reduced, n));
-  result.status = MatrixStatus::Invertible;
-  result.failure = FailureKind::None;
-  return result;
+  if (grid) return rational_inverse(*grid);
+  // MAT-03 [DEC-05/OPCAO_C fase 2]: entradas Racional|Symbol podem publicar a inversao
+  // FORMAL sob a condicao det != 0 (prova A·A^-1 = I ja embutida). Sem prova: ausencia.
+  return parametric_inverse(matrix).value_or(InverseResult{});
 }
 
 DetResult determinant(const Matrix& matrix, const LinalgOptions&) {

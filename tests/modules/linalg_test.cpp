@@ -657,6 +657,138 @@ void register_mat05_scenarios() {
   scenario("autovalores-parametricos-gaps", test_autovalores_parametricos_gaps);
 }
 
+// ============ MAT-03 — inversao paramétrica e canal ConditionallyInvertible (DEC-05 fase 2) ============
+
+// Atribuição racional de parâmetros na matriz simbólica (substituição estrutural privada).
+Matrix bind_params(const Matrix& matrix, const std::map<std::string, Expression>& values) {
+  std::vector<Vector> rows;
+  for (long long row = 1; row <= matrix.rows(); ++row) {
+    Vector line;
+    for (long long column = 1; column <= matrix.cols(); ++column) {
+      Expression entry = matrix.at(row, column);
+      for (const auto& binding : values)
+        entry = subst_expr(entry, symbol(binding.first), binding.second);
+      line.push_back(entry);
+    }
+    rows.push_back(std::move(line));
+  }
+  return Matrix::from_rows(rows);
+}
+
+// Verificação INDEPENDENTE: sob atribuição racional com det≠0, A·A⁻¹ = I EXATO em Racional
+// (igualdade estrutural pós-normalização canônica; tolerância zero — sem float nesta fase).
+// Dupla normalização: dobras internas (ex.: mul(2,3)→6 dentro de pow) só materializam na 2ª passada.
+bool inversion_proven_at(const Matrix& matrix, const Matrix& candidate,
+                         const std::map<std::string, Expression>& values) {
+  const Matrix product = matmul(bind_params(matrix, values), bind_params(candidate, values));
+  if (product.rows() != matrix.rows() || product.cols() != matrix.cols()) return false;
+  for (long long row = 1; row <= product.rows(); ++row)
+    for (long long column = 1; column <= product.cols(); ++column)
+      if (!expr_equal(expand(expand(product.at(row, column))), number(row == column ? 1 : 0)))
+        return false;
+  return true;
+}
+
+// Canal (i): a condition carrega o PREDICADO det ≠ 0 correto (conteúdo verificado, não só status):
+// nó EvNotEqual(det, 0) com o det canonicamente igual ao esperado via expand.
+bool condition_is_nonzero_of(const Expression& conditions, const Expression& subject) {
+  if (conditions.type() != NodeType::Fn || conditions.fn_kind() != FnKind::EvNotEqual)
+    return false;
+  const auto operands = conditions.args();
+  return operands.size() == 2 && expr_equal(expand(operands[0]), expand(subject)) &&
+         expr_equal(operands[1], number(0));
+}
+
+void test_mat03_condicional_triangular() {
+  const Matrix matrix = Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}});
+  const InverseResult result = inverse(matrix);
+  check(result.status == MatrixStatus::ConditionallyInvertible && result.failure == FailureKind::None,
+        "MAT-03 GOLDEN: [[a,1],[0,b]] passa a publicar ConditionallyInvertible (antes: ausência)");
+  check(condition_is_nonzero_of(result.conditions, symbol("a") * symbol("b")),
+        "MAT-03 (i): condition carrega Nonzero(a·b) — det exato publicado, não só o status");
+  check(result.status != MatrixStatus::Invertible,
+        "MAT-03: sem prova de det≠0 NÃO se alega invertibilidade incondicional");
+  // Canal (ii) independente: atribuições racionais com det≠0 fecham A·A⁻¹ = I EXATO.
+  check(inversion_proven_at(matrix, result.value, {{"a", number(2)}, {"b", number(3)}}),
+        "MAT-03 (ii): a=2, b=3 (det=6) => A·A⁻¹ = I EXATO em Racional");
+  check(inversion_proven_at(matrix, result.value, {{"a", number(1)}, {"b", N(-7)}}),
+        "MAT-03 (ii): a=1, b=−7 (det=−7) => segunda instância exata");
+}
+
+void test_mat03_geral_2x2() {
+  const Matrix matrix = Matrix::from_rows(
+      {{symbol("a"), symbol("b")}, {symbol("c"), symbol("d")}});
+  const InverseResult result = inverse(matrix);
+  check(result.status == MatrixStatus::ConditionallyInvertible && result.failure == FailureKind::None,
+        "MAT-03 GOLDEN: [[a,b],[c,d]] geral fecha como ConditionallyInvertible provado");
+  check(condition_is_nonzero_of(result.conditions,
+                                symbol("a") * symbol("d") - symbol("b") * symbol("c")),
+        "MAT-03 (i): condition carrega Nonzero(a·d − b·c) — adjugada/det sobre o det canônico");
+  // CROSS-GOLDEN contra o pin racional [[1,2],[3,4]]: mesma verdade para os dois caminhos.
+  check(inversion_proven_at(matrix, result.value, {{"a", number(1)}, {"b", number(2)},
+                                                   {"c", number(3)}, {"d", number(4)}}),
+        "MAT-03 (ii): (a,b,c,d)=(1,2,3,4) reproduz o round-trip exato do pin racional");
+  check(inversion_proven_at(matrix, result.value, {{"a", number(2)}, {"b", N(-1)},
+                                                   {"c", number(3)}, {"d", number(5)}}),
+        "MAT-03 (ii): (2,−1,3,5) (det=13) fecha exato também");
+}
+
+void test_mat03_tres_por_tres() {
+  const Matrix matrix = Matrix::from_rows(
+      {{symbol("a"), number(1), number(0)}, {number(0), number(2), symbol("b")},
+       {number(1), number(0), number(3)}});
+  const InverseResult result = inverse(matrix);
+  check(result.status == MatrixStatus::ConditionallyInvertible && result.failure == FailureKind::None,
+        "MAT-03 GOLDEN: 3×3 assimétrico [[a,1,0],[0,2,b],[1,0,3]] fecha (cofatores sinal/confere)");
+  check(condition_is_nonzero_of(result.conditions, symbol("a") * number(6) + symbol("b")),
+        "MAT-03 (i): condition carrega Nonzero(6a+b) — expansão de Laplace pelo motor canônico");
+  check(inversion_proven_at(matrix, result.value, {{"a", number(1)}, {"b", number(2)}}),
+        "MAT-03 (ii): (a,b)=(1,2) (det=8) => A·A⁻¹ = I EXATO 3×3");
+  check(inversion_proven_at(matrix, result.value, {{"a", number(2)}, {"b", N(-1)}}),
+        "MAT-03 (ii): (a,b)=(2,−1) (det=11) => segunda instância exata");
+}
+
+void test_mat03_singular_parametrico_e_regressao() {
+  const InverseResult dependent =
+      inverse(Matrix::from_rows({{symbol("a"), symbol("a")}, {symbol("a"), symbol("a")}}));
+  check(dependent.status == MatrixStatus::Singular && dependent.failure == FailureKind::None &&
+            dependent.value.empty(),
+        "MAT-03: det ≡ 0 como polinômio é PROVA de singularidade — nunca Invertible, value vazio");
+  const InverseResult proportional =
+      inverse(Matrix::from_rows({{symbol("a"), symbol("b")}, {symbol("a"), symbol("b")}}));
+  check(proportional.status == MatrixStatus::Singular && proportional.value.empty(),
+        "MAT-03: linhas parametricamente proporcionais (det = a·b − b·a ≡ 0) fecham Singular");
+  // REGRESSÃO: matrizes racionais não singulares seguem Invertible exatamente como antes.
+  const InverseResult rational = inverse(sample_2x2());
+  check(rational.status == MatrixStatus::Invertible && rational.failure == FailureKind::None &&
+            rational.conditions.is_null(),
+        "REGRESSÃO MAT-03: [[1,2],[3,4]] segue Invertible puro, sem conditions (pins intactos)");
+}
+
+void test_mat03_gaps_honestos() {
+  const InverseResult composite =
+      inverse(Matrix::from_rows({{X() + Y(), number(1)}, {number(0), symbol("b")}}));
+  check(composite.status == MatrixStatus::Unknown && composite.failure == FailureKind::NotSupported,
+        "MAT-03 gap: entrada composta (Add) fora do domínio Racional|Symbol => ausência atual");
+  const InverseResult approximated =
+      inverse(Matrix::from_rows({{approximate(Numeric{0.5}), number(1)}, {number(0), symbol("b")}}));
+  check(approximated.failure == FailureKind::NotSupported,
+        "MAT-03 gap: valor aproximado NS-05 permanece ausência estruturada");
+  const InverseResult large = inverse(
+      Matrix::diagonal(Vector{symbol("a"), symbol("b"), symbol("c"), symbol("d")}));
+  check(large.failure == FailureKind::NotSupported,
+        "MAT-03 gap: n=4 paramétrico é gap documentado (teto kMat03MaxDim=3), nada fabricado");
+}
+
+// Registros MAT-03 agrupados para manter o corpo de main abaixo do teto de linhas.
+void register_mat03_scenarios() {
+  scenario("mat03-condicional-triangular", test_mat03_condicional_triangular);
+  scenario("mat03-geral-2x2", test_mat03_geral_2x2);
+  scenario("mat03-tres-por-tres", test_mat03_tres_por_tres);
+  scenario("mat03-singular-parametrico-regressao", test_mat03_singular_parametrico_e_regressao);
+  scenario("mat03-gaps-honestos", test_mat03_gaps_honestos);
+}
+
 }  // namespace
 
 int main() {
@@ -687,5 +819,6 @@ int main() {
   scenario("gr-F8-solucao-zera-equacao-via-substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
   scenario("gr-F9-ponte-matrix-expression-fixado", test_gr_f9_ponte_matrix_expression_fixado);
   register_mat05_scenarios();
+  register_mat03_scenarios();
   return report("linalg valida");
 }
