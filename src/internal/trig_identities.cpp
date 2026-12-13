@@ -290,6 +290,12 @@ PolyZ poly_scale(const PolyZ& poly, const Rational& factor) {
 }
 
 // Fração canônica: denominador NUNCA vazio (invariante: sempre um PolyZ válido).
+// [CONS-01] DONO ÚNICO das operações num/den de funções racionais é internal/poly_canon
+// (CanonRatForm + canon_rat_form_*). RatZ NÃO migra por decisão registrada: seu esquema de
+// chaves preserva a ORDEM dos operandos sob política EQ-23 própria (fogem-de-fusão: as chaves de
+// folha diferem de poly_canon — S:text sem @origin, literais Q:n/d — e fundir os domínios
+// mudaria QUAL expressões casam na prova, ou seja, semântica observável). Compartilha apenas a
+// máquina polinomial CanonPoly; a aritmética local ratz_mul/ratz_add permanece aqui.
 struct RatZ {
   PolyZ numerator{};
   PolyZ denominator{poly_one()};
