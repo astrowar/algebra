@@ -59,3 +59,9 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
 - Bytes compilados por módulo afetado (saída de tools/module_report.txt) para registro.
 - Violações function_length que melhoraram (podem pedir --update pelo orquestrador).
 - Estado dos portões no seu build-dir e no modo default. Anything you skipped and why.
+## Regra anti-travamento (política do usuário)
+- TODO comando longo (build, ctest, scripts) DEVE rodar sob `timeout`: invocar como
+  `timeout 480 <cmd>` (8 min = teto duro). Se um processo exceder, o vigia de processos
+  (agente 'vigia-processos') mata e alerta o dono; comandos com timeout próprio matam antes.
+- Ao notar build/ctest que apparently travou (sem saída por >5 min), NÃO aguardar passivamente:
+  matar, diagnosticar a causa e reportar ao orquestrador em vez de bloquear a missão.
