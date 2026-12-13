@@ -20,7 +20,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-04 | Refino `fold_sum`: fusão de termos semelhantes via poly_canon ANTES do fold (hoje deduplica a+a→a; risco latente contido pelo oráculo, mas é aritmética incorreta em formas puras) | parametric_audit.md linha fold_sum | PENDENTE |
 | INT-05 | Substituição de WEIERSTRASS para racionais de sen/cos (SR-66/67) — framework novo de substituição simbólica; sessão dedicada | residual_inventory.md classe ESFORÇO-alto | AGUARDA-ESCOPO |
 | INT-06 | tanh² e formas que exigem kind Sec/Csc na AST — decisão de superfície pública | residual_inventory.md | AGUARDA-DECISÃO (DEC-06) |
-| INT-07 | Numerador não-unitário em formas atan (∫5/(1+x²)); escala proporcional na linha row_atan | relatório integracoes-tecnicas | EM ANDAMENTO |
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
 | INT-09 | L10 Euler/substituições algébricas racionais — fase exploratória (base: torres/lei de expoentes da U2) | roadmap #10 | PENDENTE |
 | INT-11 | Candidatos de esforço-médio da amostra G&R (pós-meta): precedências baratas SR-27/SR-86; recorrências sobre quadrática/√Q SR-14/SR-33; substituição racionalizadora u=√x (família 2.21x) SR-29 | docs/residual_inventory.md classe ESFORÇO-médio | PENDENTE |

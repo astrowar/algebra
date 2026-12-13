@@ -260,6 +260,36 @@ void test_integrais_logaritimicas() {
   check(derivation_oracle(split_logs, sum_of_logs.value), "soma de reciprocais confirmada derivando");
 }
 
+// [INT-07] numerador RACIONAL constante dobra a escala da linha atan (fold_exact, sem float):
+// ∫5/(1+x²)dx = 5·atan(x) e ∫(1/2)/(1+x²)dx = atan(x)/2. O caso unitário ∫1/(9+x²)dx segue
+// coberto pelo gr-arctg-unitario (2.141 A=9) sem edição.
+void int07_atan_constant_numerators() {
+  const Expression unit_den = addv({number(1), pow(X(), 2)});
+  golden_case("INT-07 num=5", number(5) / unit_den,
+              make_mul({number(5), make_fn(FnKind::ArcTan, {X()})}));
+  golden_case("INT-07 num=1/2", rational(1, 2) / unit_den,
+              make_mul({rational(1, 2), make_fn(FnKind::ArcTan, {X()})}));
+
+  // [INT-07 adversarial] numerador POLINOMIAL não-constante NÃO passa pela linha atan:
+  // 2x/(x²+1) cai antes em row_log_ratio (f'/f = log) — resultado real pinado como golden
+  // honesto; a linha atan devolve ausência para Mx+N por contrato (documentado na fonte).
+  golden_case("INT-07 adv log-ratio 2x/(x²+1)", number(2) * X() / unit_den, log(unit_den));
+
+  // Numerador completo Mx+N: parciais/L8 decompõe em parcela log + parcela atan — o motor
+  // publica a soma fechada (comportamento real da tabela, provado por derivação).
+  const Expression mixed = addv({number(2), X()});
+  const IntegrationResult mixed_result = integrate(mixed / unit_den, X(), antiderivative_only());
+  check(mixed_result.resolved(), "∫(2x+1)/(x²+1)dx fecha (parciais L8 → log + atan)");
+  check(derivation_oracle(mixed / unit_den, mixed_result.value),
+        "∫(2x+1)/(x²+1) confirmada derivando (soma log+atan)");
+
+  // Política preservada: com numerador constante mas √(B/A) irracional, a linha permanece
+  // AUSÊNCIA honesta — escala proporcional não gera aproximação (política fold_exact).
+  golden_absence("INT-07 num=5 raiz=√2",
+                 number(5) / addv({number(1), make_mul({number(2), pow(X(), 2)})}),
+                 "√(B/A)=√2 irracional — ausência honesta mesmo com numerador constante");
+}
+
 void test_integrais_arcotg() {
   // tsv R07-006: ∫1/((x+1)²+1) = atan(x+1); e o caso puro 1/(x²+1) = atan(x).
   const Expression shifted_denominator =
@@ -273,6 +303,8 @@ void test_integrais_arcotg() {
   check(pure_arctan.resolved() &&
             equivalent(pure_arctan.value, make_fn(FnKind::ArcTan, {X()})),
         "∫dx/(x²+1) = atan(x)");
+
+  int07_atan_constant_numerators();   // INT-07: escala proporcional no numerador constante
 }
 
 void test_integrais_definidas() {

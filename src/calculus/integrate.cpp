@@ -392,9 +392,18 @@ std::optional<ScaledQuadratic> scaled_quadratic_denominator(const Expression& de
 // primitiva atan(k·u)/(a·A·k). Cobre 1/(x²+1), 1/((x+1)²+1) (tsv R07-006), 1/(1+m²x²) e
 // 1/(a²+x²) (G&R 2.141/2.124, ex. 1/(9+x²) = atan(x/3)/3). √(B/A) irracional (ex. 1/(1+2x²)
 // pede √2) permanece AUSÊNCIA honesta — nunca aproximação (política fold_exact do módulo).
+// [INT-07] numerador RACIONAL constante k entra como escala proporcional: ∫k·du/(A+B·u²) =
+// k·primitiva unitária (ex. ∫5/(1+x²)dx = 5·atan(x)); numerador POLINOMIAL não-constante
+// continua caindo fora daqui — o caminho correto é log-ratio/parciais (outra linha da tabela).
 std::optional<Expression> row_atan(const Expression& e, const Expression& x) {
   const auto reciprocal = split_reciprocal(e);
-  if (!reciprocal || !reciprocal->numerators.empty()) return std::nullopt;
+  if (!reciprocal) return std::nullopt;
+  std::optional<Rational> head;                              // numerador constante dobrado em k
+  for (const auto& factor : reciprocal->numerators) {
+    const auto literal = factor.try_rational();
+    if (!literal) return std::nullopt;                       // Mx+N: log/parciais resolvem
+    head = head ? std::optional<Rational>{canon_rat_mul(*head, *literal)} : *literal;
+  }
   const auto denom = scaled_quadratic_denominator(reciprocal->denominator);
   if (!denom) return std::nullopt;
   const auto affine = affine_shape(denom->base, x);
@@ -403,9 +412,14 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x) {
   const auto root = ratio ? rational_square_root(*ratio) : std::nullopt;
   if (!root) return std::nullopt;                        // √ irracional: ausência honesta
   const Expression inner = calc_detail::fold_exact(make_mul({canon_rat_expr(*root), denom->base}));
-  const Rational divisor = canon_rat_mul(affine->slope, canon_rat_mul(denom->a_coeff, *root));
-  return scale_by(canon_rat_expr(one_over(divisor)),
-                  make_fn(FnKind::ArcTan, {inner}));   // atan: sem fábrica pública no núcleo
+  Rational divisor = canon_rat_mul(affine->slope, canon_rat_mul(denom->a_coeff, *root));
+  const Expression base_primitive =
+      scale_by(canon_rat_expr(one_over(divisor)), make_fn(FnKind::ArcTan, {inner}));
+  const Expression primitive =
+      head ? scale_by(canon_rat_expr(*head), base_primitive) : base_primitive;   // escala INT-07
+  TRACE_STEP("integrate/row_atan", e, primitive,
+             "regra atan generalizada A+B·u²: numerador constante dobra a escala (INT-07)");
+  return primitive;   // atan: sem fábrica pública no núcleo
 }
 
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
