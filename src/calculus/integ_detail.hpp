@@ -44,21 +44,35 @@ std::optional<ImproperSplit> split_improper(const Expression& numerator,
 
 // --- L8: frações parciais sobre Q ----------------------------------------------------------
 // Plano de um quociente PRÓPRIO phi/den: termos elementares A/(x−a)^j prontos para recursão
-// e, quando resta UMA quadrática irreduzível sobre Q, os dados de (Mx+N)/(Ax²+Bx+C).
+// e os termos quadráticos pendentes (Mx+N)/(Ax²+Bx+C), UM ou VÁRIOS (INT-02).
+// FRONTIER DO DOMÍNIO (INT-02 — documented boundary): a decomposição multi-fator cobre
+// denominadores cujo resíduo após a extração das raízes racionais é da forma c·∏(x²−rᵢ) com
+// rᵢ ∈ Q DISTINTOS e não-nulos — i.e., resíduo puramente em potências PARES de x que se fatora
+// COMPLETO em raízes racionais pela substituição u=x² (teorema das raízes racionais + Ruffini,
+// machinery existente). Fora disso devolve ausência estruturada (nullopt), nunca palpite:
+//   * termos ímpares no resíduo ⇒ exigiria fatoração quártica geral sobre Q (resolvente cúbica
+//     com radicais simbólicos — fora do domínio racional exato deste módulo);
+//   * raiz repetida em u ⇒ fator quadrático com POTÊNCIA p≥2 — território INT-03 (onda seguinte);
+//   * fatorização incompleta em Q (raízes irracionais/Galois de u) ⇒ Cardano/galois, fora.
+// O fechamento EM PRIMITIVA de cada parcela segue o domínio de quadratic_antiderivative abaixo.
+struct QuadraticPiece {
+  std::vector<Rational> quad;   // quadrática em grau CRESCENTE [C, B, A] (size == 3)
+  Rational m_coeff;             // M de Mx+N
+  Rational n_coeff;             // N de Mx+N
+};
+
 struct ProperPlan {
-  std::vector<Expression> terms;      // frações elementares (cada uma casa numa linha da tabela)
-  bool quadratic = false;             // há termo quadrático pendente
-  std::vector<Rational> quad;         // quadrática em grau CRESCENTE [C, B, A] (size == 3)
-  Rational m_coeff;                   // M de Mx+N
-  Rational n_coeff;                   // N de Mx+N
+  std::vector<Expression> terms;      // frações lineares elementares (cada uma casa numa linha)
+  bool quadratic = false;             // há ≥1 termo quadrático pendente
+  std::vector<QuadraticPiece> quad_pieces;   // lista ORDENADA e determinística (INT-02)
 };
 std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
                                                const Expression& denominator,
                                                const Expression& var);
 
-// Primitiva de (Mx+N)/(Ax²+Bx+C) pela fórmula G&R 2.103-5 (rama arctan, exige AC > B²/4 com
-// sqrt racional EXATO). A parte logarítmica emerge naturalmente (M/2A)·log(Q). nullopt fora
-// da dobra exata — ausência honesta, nunca aproximação.
+// Primitiva da SOMA das parcelas quadráticas: cada (Mx+N)/(Ax²+Bx+C) fecha pela fórmula G&R
+// 2.103-5 (rama arctan, exige AC > B²/4 com sqrt racional EXATO); qualquer parcela fora da
+// dobra faz o TODO o plano devolver nullopt (ausência honesta, jamais aproximação).
 std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var);
 
 // --- L7: classificação LIATE ---------------------------------------------------------------

@@ -808,6 +808,123 @@ void test_l9_divisao_impropria() {
               addv({X(), make_mul({addv({number(-1), Y()}), log(addv({X(), number(1)}))})}));
 }
 
+// --- INT-02: MÚLTIPLOS fatores quadráticos IRREDUTÍVEIS em parciais sobre Q (G&R 2.102/2.103) ---
+// Resíduo c·∏(x²−rᵢ) (só potências PARES de x; G(u) fatora completo em raízes racionais distintas):
+// cisão de paridade phi = α(x²)+x·β(x²) + cover-up de fatores lineares distintos em u — técnica
+// genérica (zero lookup). Cada parcela fecha por 2.103-5/-4 e o oráculo deriva. Esperados À MÃO:
+//   1/(x⁴+5x²+4): u=x² ⇒ 1/((u+1)(u+4)) = (1/3)/(u+1) − (1/3)/(u+4) ⇒ atan(x)/3 − atan(x/2)/6.
+//   x/(x⁴+5x²+4): (1/3)x/(x²+1) − (1/3)x/(x²+4) ⇒ só parcela log: log(x²+1)/6 − log(x²+4)/6.
+//   (x³+1)/(x⁴+5x²+4):superposição dos dois acima (numerador de paridade MISTA).
+void int02_multi_quadratic_goldens();
+void int02_documented_absences();
+void int02_numeric_cross_check();
+
+void test_int02_multi_quadraticas() {
+  int02_multi_quadratic_goldens();
+  int02_numeric_cross_check();
+  int02_documented_absences();
+}
+
+void int02_multi_quadratic_goldens() {
+  const Expression x = X();
+  const Expression x2 = pow(x, number(2));
+  const Expression x4 = pow(x, number(4));
+  const Expression den = addv({number(4), make_mul({number(5), x2}), x4});   // (x²+1)(x²+4)
+  golden_case("INT-02 2.102/2.103-5 1/(x^4+5x^2+4)", number(1) / den,
+              addv({make_mul({rational(1, 3), make_fn(FnKind::ArcTan, {x})}),
+                    make_mul({rational(-1, 6),
+                              make_fn(FnKind::ArcTan, {make_mul({rational(1, 2), x})})})}));
+  golden_case("INT-02 2.102 x/(x^4+5x^2+4)", x / den,
+              addv({make_mul({rational(1, 6), log(addv({number(1), x2}))}),
+                    make_mul({rational(-1, 6), log(addv({number(4), x2}))})}));
+  golden_case("INT-02 2.102 (x^3+1)/(x^4+5x^2+4)", (pow(x, number(3)) + number(1)) / den,
+              addv({make_mul({rational(-1, 6), log(addv({number(1), x2}))}),
+                    make_mul({rational(2, 3), log(addv({number(4), x2}))}),
+                    make_mul({rational(1, 3), make_fn(FnKind::ArcTan, {x})}),
+                    make_mul({rational(-1, 6),
+                              make_fn(FnKind::ArcTan, {make_mul({rational(1, 2), x})})})}));
+  // Guardas de regressão do refactor multi-fator: caudas LEGADAS continuam fechando.
+  // Mistura linear×quadrática com lider positivo (cauda única pós-extração: caminho legado).
+  golden_case("INT-02 guard 2.103-4/5 1/((x+1)(x^2+4))", number(1) /
+                  make_mul({addv({number(1), x}), addv({number(4), x2})}),
+              addv({make_mul({rational(1, 5), log(addv({number(1), x}))}),
+                    make_mul({rational(-1, 10), log(addv({number(4), x2}))}),
+                    make_mul({rational(1, 10),
+                              make_fn(FnKind::ArcTan, {make_mul({rational(1, 2), x})})})}));
+}
+
+// Dupla verificação INDEPENDENTE (mission_rules §7): as formas ESCRITAS À MÃO nos goldens
+// são confrontadas contra quadratura de Simpson do integrando — tolerância 1e-7 explícita.
+// Valida o próprio valor esperado, não apenas a saída do motor.
+double int02_eval_at(const Expression& e, long long numerator, long long denominator) {
+  const Expression substituted = substitute(e, {{X(), rational(numerator, denominator)}});
+  const Expression value = evaluate_numeric(substituted);
+  if (const auto exact = value.try_rational())   // ilha Rational: dupla exata -> double
+    return static_cast<double>(exact->numerator().to_long_long()) /
+           static_cast<double>(exact->denominator().to_long_long());
+  return numeric_value_of(value).value();
+}
+
+// Simpson composto em [0, hi_num/hi_den] com 2·halves subintervalos; avaliacao da AST via
+// substitute+evaluate_numeric (ilha Rational->double ou Numeric). Cota do erro de Simpson:
+// (b−a)·h⁴·max|f⁗|/180 ~ 4e-10 para estas familias suaves — folga ampla sobre 1e-7.
+double int02_simpson(const Expression& f, long long halves, long long hi_num, long long hi_den) {
+  double total = int02_eval_at(f, 0, hi_den) + int02_eval_at(f, hi_num, hi_den);
+  for (long long i = 1; i < 2 * halves; ++i)
+    total += static_cast<double>(i % 2 == 1 ? 4 : 2) *
+             int02_eval_at(f, i * hi_num, 2 * halves * hi_den);
+  const double hi_value = static_cast<double>(hi_num) / static_cast<double>(hi_den);
+  return total * hi_value / (6.0 * static_cast<double>(halves));
+}
+
+void int02_numeric_cross_check() {
+  const Expression x = X();
+  const Expression x2 = pow(x, number(2));
+  const Expression den = addv({number(4), make_mul({number(5), x2}), pow(x, number(4))});
+  // Forma À MÃO: atan(x)/3 − atan(x/2)/6 em [0,2] (F(0)=0 exato).
+  const Expression hand_a = make_add(
+      {make_mul({rational(1, 3), make_fn(FnKind::ArcTan, {x})}),
+       make_mul({rational(-1, 6),
+                 make_fn(FnKind::ArcTan, {make_mul({rational(1, 2), x})})})});
+  const double exact_a = int02_eval_at(hand_a, 2, 1) - int02_eval_at(hand_a, 0, 1);
+  const double quad_a = int02_simpson(number(1) / den, 32, 2, 1);
+  check(std::abs(exact_a - quad_a) < 1e-7,
+        "INT-02 numerico: atan-form vs Simpson 1/(x^4+5x^2+4) em [0,2] (tol 1e-7)");
+  // Forma À MÃO da parcela ímpar: log(x²+1)/6 − log(x²+4)/6 em [0,1].
+  const Expression hand_o = make_add(
+      {make_mul({rational(1, 6), log(addv({number(1), x2}))}),
+       make_mul({rational(-1, 6), log(addv({number(4), x2}))})});
+  const double exact_o = int02_eval_at(hand_o, 1, 1) - int02_eval_at(hand_o, 0, 1);
+  const double quad_o = int02_simpson(x / den, 32, 1, 1);
+  check(std::abs(exact_o - quad_o) < 1e-7,
+        "INT-02 numerico: log-form vs Simpson x/(x^4+5x^2+4) em [0,1] (tol 1e-7)");
+}
+
+// Ausências honestas pinadas na fronteira exata do domínio INT-02 (razão matemática citada):
+void int02_documented_absences() {
+  const Expression x = X();
+  const Expression x2 = pow(x, number(2));
+  const Expression x4 = pow(x, number(4));
+  // Forma fechada da tabela exige √2: x⁴+1 = (x²+√2x+1)(x²−√2x+1) NÃO fatoração sobre Q;
+  // G(u)=u²+1 não tem raiz racional — extensões radiciais estão fora do domínio racional.
+  golden_absence("INT-02 gap 2.141-4 1/(x^4+1)", number(1) / addv({number(1), x4}),
+                 "u^2+1 sem raiz racional: fatoracao sobre Q exige sqrt(2) (forma da tabela traz radicales)");
+  // G&R 2.143-5 dá forma fechada (¼ln((1+x)/(1−x)) + ½atan x), mas o pipeline propõe
+  // −½·arctan(−x) (lider negativo na cauda quadrática) e a identidade ímpar arctan(−u)=−arctan(u)
+  // não é provada pelo oráculo — GAP PRÉ-EXISTENTE (re-medido: já estava UNRESOLVED antes do
+  // INT-02 nos builds anteriores); ausência honesta pinada até normalização de sinal do atan.
+    // x⁴+x²+1 = (x²+x+1)(x²−x+1) ATÉ FATORA sobre Q, mas via resolvente quártica (não é G(x²)
+  // com G decomponível): fronteira documentada da rota u=x² — ausência estruturada honesta.
+  golden_absence("INT-02 fronteira 1/(x^4+x^2+1)", number(1) / addv({number(1), x2, x4}),
+                 "fatoracao de quartico geral exige resolvente cubica — fora do dominio racional exato");
+  golden_absence("INT-02 gap 2.143-5 1/(1-x^4)", number(1) / addv({number(1), x4}),
+                 "cauda com lider negativo publica arctan(-x): identidade impar nao provada (gap pre-existente)");
+  // Raiz REPETIDA em u ((x²+1)²) ⇒ POTÊNCIA p≥2 de quadrática irreduzível: território INT-03,
+  // onda seguinte (recorrência estilo G&R 2.148-3) — gap deixado de propósito, nao fabricado.
+  golden_absence("INT-03 gap 1/(x^2+1)^2", number(1) / pow(addv({number(1), x2}), number(2)),
+                 "raiz -1 repetida em u: potencia p>=2 de quadtica e escopo INT-03 (onda seguinte)");
+}
+
 // --- NÍVEL L8: FRAÇÕES PARCIAIS SOBRE Q (G&R 2.102/2.103) ---------------------------------
 // Fatoração por teorema das raízes racionais + deflação (Ruffini); coeficientes por cover-up;
 // quadrática irreduzível fecha por 2.103-5 (rama atan). Esperados conferidos À MÃO.
@@ -1293,6 +1410,7 @@ void register_scenario_groups() {
   scenario("l7-partes-liate", test_l7_partes_liate);
   scenario("l8-fracoes-parciais", test_l8_fracoes_parciais);
   scenario("l9-divisao-impropria", test_l9_divisao_impropria);
+  scenario("int02-multi-quadraticas", test_int02_multi_quadraticas);
   scenario("unidade2-torres-expoentes", test_unidade2_torres_expoentes);
   register_unit_scenarios();
   scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);

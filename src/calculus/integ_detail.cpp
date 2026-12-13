@@ -242,29 +242,183 @@ std::optional<CoverUpResult> cover_up(const DensePoly& denominator, const DenseP
   return result;
 }
 
-// Encerramento do plano próprio: valida o resíduo e carrega a parcela quadrática (Mx+N)/Q.
-std::optional<ProperPlan> assemble_plan(const CoverUpResult& covered) {
+// Parcela do caminho legado: cauda única (Ax²+Bx+C, Mx+N) vira um QuadraticPiece.
+QuadraticPiece single_piece(const DensePoly& tail_den, const DensePoly& tail_num) {
+  QuadraticPiece piece;
+  piece.quad = tail_den;                                       // [C, B, A] crescente
+  piece.n_coeff = tail_num.empty() ? Rational{} : tail_num[0];
+  piece.m_coeff = tail_num.size() == 2 ? tail_num[1] : Rational{};
+  return piece;
+}
+
+// Encerramento do plano próprio: valida o resíduo e carrega as parcelas quadráticas.
+// extra_pieces não-vazio (INT-02): cauda multi-quadrática já DECOMPSTA E PROVADA pela identidade
+// em prove_multi_identity — nada resta para validar aqui.
+std::optional<ProperPlan> assemble_plan(const CoverUpResult& covered,
+                                        const std::vector<QuadraticPiece>& extra_pieces) {
   ProperPlan plan;
   plan.terms = covered.terms;
+  if (!extra_pieces.empty()) {
+    plan.quadratic = true;
+    plan.quad_pieces = extra_pieces;
+    return plan;
+  }
   const bool has_quadratic = covered.tail_den.size() == 3;
   if (covered.tail_den.size() > 3) return std::nullopt;               // resíduo estranho
   if (!has_quadratic && !is_zero_poly(covered.tail_num)) return std::nullopt;
   if (!has_quadratic) return plan;                                    // só frações lineares
   if (covered.tail_num.size() > 2) return std::nullopt;               // numerador > grau 1
   plan.quadratic = true;
-  plan.quad = covered.tail_den;                                      // [C, B, A] crescente
-  plan.n_coeff = covered.tail_num.empty() ? Rational{} : covered.tail_num[0];
-  plan.m_coeff = covered.tail_num.size() == 2 ? covered.tail_num[1] : Rational{};
+  plan.quad_pieces.push_back(single_piece(covered.tail_den, covered.tail_num));
   return plan;
+}
+
+// --- INT-02: cauda multi-fator — produto de QUÂDRATIVAS irredutíveis distintas sobre Q ---------
+// Técnica genérica (sem tabela de respostas): quando o resíduo R(x) da extração linear é
+// puramente PAR (R(x) = G(x²)) e G(u) fatora COMPLETO em raízes racionais DISTINTAS via o
+// MESMO machinery de teorema-das-raízes-racionais + Ruffini das fatorações lineares, vale a
+// decomposição clássica (G&R 2.102/2.103) com cisão de paridade única phi = alpha(x²)+x·beta(x²):
+//   * cada metade passa pelo cover-up de fatores LINEARES distintos em u: A_i = H(r_i)/Ghat_i(r_i);
+//   * volta-se a u=x² gerando as parcelas (M_i·x+N_i)/(x²−r_i); tudo em aritmética racional EXATA.
+// Toda decomposição é PROVADA coefficiente-a-coefficiente (prove_multi_identity) antes de aceita.
+// Fora da fronteira documentada no header: nullopt honesto, jamais palpite.
+constexpr std::size_t kMaxQuadFactors = 16;   // teto honesto de fatores (ausência > explodir)
+
+DensePoly trim_dense(DensePoly poly) {
+  while (!poly.empty() && poly.back().is_zero()) poly.pop_back();
+  return poly;
+}
+
+DensePoly dense_add(const DensePoly& left, const DensePoly& right) {
+  const std::size_t size = std::max(left.size(), right.size());
+  DensePoly out(size, Rational{});
+  for (std::size_t i = 0; i < size; ++i) {
+    const Rational a = i < left.size() ? left[i] : Rational{};
+    const Rational b = i < right.size() ? right[i] : Rational{};
+    out[i] = canon_rat_add(a, b);
+  }
+  return trim_dense(std::move(out));
+}
+
+// Produto densos (grau CRESCENTE), resto truncado a zero — mesma semântica do poly_mul
+// paramétrico da camada ExprPoly, sobre Racionais puros (solver_detail::DensePoly).
+DensePoly dense_mul(const DensePoly& left, const DensePoly& right) {
+  if (left.empty() || right.empty()) return {};
+  DensePoly out(left.size() + right.size() - 1, Rational{});
+  for (std::size_t i = 0; i < left.size(); ++i)
+    for (std::size_t j = 0; j < right.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(left[i], right[j]));
+  return trim_dense(std::move(out));
+}
+
+// Lê G(u) de R(x): coeficientes ímpares DEVEM ser zero (fronteira do domínio — resíduos com
+// termo ímpar exigem fatoração quártica geral/resolvente cúbica, fora do domínio racional).
+std::optional<DensePoly> even_restriction(const DensePoly& residual) {
+  DensePoly even_u;
+  for (std::size_t i = 0; i < residual.size(); ++i) {
+    if (i % 2 != 0 && !residual[i].is_zero()) return std::nullopt;
+    if (i % 2 == 0) even_u.push_back(residual[i]);
+  }
+  even_u = trim_dense(std::move(even_u));
+  return even_u.size() >= 2 ? std::optional<DensePoly>{even_u} : std::nullopt;
+}
+
+// Fatoração completa de G(u) em raízes racionais SIMPLES e não-nulas (ordem determinística
+// do cover-up linear existente). Raiz repetida ⇒ POTÊNCIA de quadrática (INT-03, onda seguinte,
+// gap documentado); raiz 0 ⇒ x² redutível; fatoração incompleta ⇒ Cardano/galois: nullopt.
+std::optional<std::vector<Rational>> simple_roots_in_u(const DensePoly& poly) {
+  std::vector<Rational> roots;
+  DensePoly current = poly;
+  while (current.size() >= 2) {
+    if (roots.size() >= kMaxQuadFactors) return std::nullopt;
+    const RootProbe probe = next_rational_root(current);
+    if (!probe.root) return std::nullopt;
+    int multiplicity = 0;
+    current = strip_factor(current, *probe.root, multiplicity);
+    if (multiplicity != 1 || probe.root->is_zero()) return std::nullopt;
+    roots.push_back(*probe.root);
+  }
+  return roots;
+}
+
+// Cisão de paridade única: phi(x) = alpha(x²) + x·beta(x²) (existente e unívoca para todo
+// polinômio; cada metade devolve um polinômio em u com grau < grau de G).
+void parity_split(const DensePoly& phi, DensePoly& even_u, DensePoly& odd_u) {
+  even_u.clear();
+  odd_u.clear();
+  for (std::size_t i = 0; i < phi.size(); ++i)
+    (i % 2 == 0 ? even_u : odd_u).push_back(phi[i]);
+  even_u = trim_dense(std::move(even_u));
+  odd_u = trim_dense(std::move(odd_u));
+}
+
+// Cover-up de fatores lineares DISTINTOS em u (a técnica de G&R 2.102 em outra variável):
+// A_i = H(r_i)/Ghat_i(r_i) com Ghat_i = G/(u−r_i). Impróprio em u ou divisão falha ⇒ nullopt.
+std::optional<std::vector<Rational>> cover_up_linear_factors(
+    const DensePoly& g, const DensePoly& h, const std::vector<Rational>& roots) {
+  if (!h.empty() && h.size() > roots.size()) return std::nullopt;   // grau ≥ nº de fatores
+  std::vector<Rational> coeffs;
+  for (const Rational& root : roots) {
+    const auto cofactor = solver_detail::deflate_by_root(g, root);
+    if (!cofactor) return std::nullopt;
+    const auto value = canon_rat_div(poly_at(h, root), poly_at(*cofactor, root));
+    if (!value) return std::nullopt;
+    coeffs.push_back(*value);
+  }
+  return coeffs;
+}
+
+// PROVA interna da decomposição: soma P_i·(c·Π_{j!=i}(x²−r_j)) ≡ phi coefficiente-a-coefficiente
+// (c = lider de R; equivalência exata de DENSEs via aritmética Rational canônica — sem palpite).
+bool prove_multi_identity(const DensePoly& residual, const std::vector<Rational>& roots,
+                          const std::vector<QuadraticPiece>& pieces, const DensePoly& phi) {
+  DensePoly lhs;
+  for (std::size_t i = 0; i < roots.size(); ++i) {
+    DensePoly cofactor{residual.back()};
+    for (std::size_t j = 0; j < roots.size(); ++j)
+      if (j != i)
+        cofactor = dense_mul(cofactor, {canon_rat_neg(roots[j]), Rational{}, Rational{1}});
+    DensePoly numerator{pieces[i].n_coeff, pieces[i].m_coeff};
+    lhs = dense_add(lhs, dense_mul(trim_dense(numerator), cofactor));
+  }
+  return lhs == trim_dense(DensePoly(phi));
+}
+
+// Núcleo INT-02: (phi, R) → parcelas (M_i·x+N_i)/(x²−r_i), PROVADAS pela identidade acima.
+// nullopt em qualquer fronteira do domínio documentada no header — ausência estruturada.
+std::optional<std::vector<QuadraticPiece>> multi_quadratic_pieces(
+    const DensePoly& numerator, const DensePoly& denominator) {
+  const auto even_u = even_restriction(denominator);
+  if (!even_u) return std::nullopt;                       // resíduo com termo ímpar: fora
+  const auto roots = simple_roots_in_u(*even_u);
+  if (!roots || roots->empty()) return std::nullopt;      // fatoração incompleta/INT-03: fora
+  const DensePoly phi = trim_dense(numerator);
+  if (phi.size() >= denominator.size()) return std::nullopt;   // impróprio: L9 resolve primeiro
+  DensePoly even_part;
+  DensePoly odd_part;
+  parity_split(phi, even_part, odd_part);
+  const auto even_coeffs = cover_up_linear_factors(*even_u, even_part, *roots);
+  const auto odd_coeffs = cover_up_linear_factors(*even_u, odd_part, *roots);
+  if (!even_coeffs || !odd_coeffs) return std::nullopt;
+  std::vector<QuadraticPiece> pieces;
+  for (std::size_t i = 0; i < roots->size(); ++i) {
+    QuadraticPiece piece;
+    piece.quad = {canon_rat_neg((*roots)[i]), Rational{}, Rational{1}};   // x² − r_i
+    piece.n_coeff = (*even_coeffs)[i];
+    piece.m_coeff = (*odd_coeffs)[i];
+    pieces.push_back(std::move(piece));
+  }
+  if (!prove_multi_identity(denominator, *roots, pieces, phi)) return std::nullopt;
+  return pieces;
 }
 
 // --- montagem das Expressões da parte quadrática (G&R 2.103-5) ------------------------------
 
-// Q(x) = A·x² + B·x + C lida de plan.quad (grau CRESCENTE).
-Expression quadratic_body(const ProperPlan& plan, const Expression& var) {
-  return calc_detail::fold_exact(make_add({canon_rat_expr(plan.quad[0]),
-                                           make_mul({canon_rat_expr(plan.quad[1]), var}),
-                                           make_mul({canon_rat_expr(plan.quad[2]),
+// Q(x) = A·x² + B·x + C lido de piece.quad (grau CRESCENTE).
+Expression quadratic_body(const QuadraticPiece& piece, const Expression& var) {
+  return calc_detail::fold_exact(make_add({canon_rat_expr(piece.quad[0]),
+                                           make_mul({canon_rat_expr(piece.quad[1]), var}),
+                                           make_mul({canon_rat_expr(piece.quad[2]),
                                                      make_pow(var, number(2))})}));
 }
 
@@ -272,10 +426,10 @@ Expression quadratic_body(const ProperPlan& plan, const Expression& var) {
 // Argumento na forma inclin Intercepto EXATA f·(x+g) (dobrável sem aproximação): se f = 1,
 // vira x + g puro — a mesma forma canônica das linhas lineares existentes.
 Expression atan_piece(const Rational& root_t, const Rational& coeff,
-                      const ProperPlan& plan, const Expression& var) {
+                      const QuadraticPiece& piece, const Expression& var) {
   if (coeff.is_zero()) return number(0);
-  const auto slope = canon_rat_div(canon_rat_mul(Rational{2}, plan.quad[2]), root_t);   // 2A/t
-  const auto intercept = canon_rat_div(plan.quad[1], canon_rat_mul(Rational{2}, plan.quad[2]));  // B/2A
+  const auto slope = canon_rat_div(canon_rat_mul(Rational{2}, piece.quad[2]), root_t);   // 2A/t
+  const auto intercept = canon_rat_div(piece.quad[1], canon_rat_mul(Rational{2}, piece.quad[2]));  // B/2A
   if (!slope || !intercept) return number(0);   // guardas defensivas (denominadores não-nulos)
   Expression inner = calc_detail::fold_exact(make_add({var, canon_rat_expr(*intercept)}));
   if (!slope->is_one())
@@ -508,31 +662,52 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
   const auto dense_num = solver_detail::univariate_coeffs(numerator, var, Assumptions{});
   if (!dense_den || !dense_num || dense_den->size() < 2) return std::nullopt;
   const LinearFactorization factorization = factor_linear_part(*dense_den);
-  if (!factorization.supported) return std::nullopt;   // resíduo grau>=3: Cardano, fora do escopo
-  auto covered = cover_up(*dense_den, *dense_num, factorization.groups, var);
+  const auto covered = cover_up(*dense_den, *dense_num, factorization.groups, var);
   if (!covered) return std::nullopt;
-  TRACE_STEP("integrate/L8_cover_up", denominator, Expression(),
-             "fatoracao linear + coeficientes por cover-up (G&R 2.102): plano proprio montado");
-  return assemble_plan(*covered);
+  std::vector<QuadraticPiece> pieces;
+  if (covered->tail_den.size() > 3) {          // INT-02: MULTIPOS fatores quadráticos na cauda
+    const auto tail = multi_quadratic_pieces(covered->tail_num, covered->tail_den);
+    if (!tail) return std::nullopt;            // fronteira documentada: ausência honesta
+    pieces = std::move(*tail);
+    TRACE_STEP("integrate/L8_multi_quad", denominator, Expression(),
+               "denom com multiplos fatores quadraticos irredutiveis em Q (G&R 2.102/2.103)");
+  }
+  return assemble_plan(*covered, pieces);
 }
 
-std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var) {
-  if (!plan.quadratic || plan.quad.size() != 3) return std::nullopt;
+// Primitiva de UMA parcela (Mx+N)/(Ax²+Bx+C) pela fórmula G&R 2.103-5 (rama arctan, exige
+// AC > B²/4 com sqrt racional EXATO). A parte logarítmica emerge naturalmente (M/2A)·log(Q).
+// nullopt fora da dobra exata — ausência honesta, nunca aproximação.
+std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
+                                               const Expression& var) {
+  if (piece.quad.size() != 3) return std::nullopt;
   const Rational disc4 = canon_rat_add(
-      canon_rat_mul(Rational{4}, canon_rat_mul(plan.quad[2], plan.quad[0])),
-      canon_rat_neg(canon_rat_mul(plan.quad[1], plan.quad[1])));
+      canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
+      canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
   if (disc4.is_negative() || disc4.is_zero()) return std::nullopt;   // ramo log 2.103-4: gap
   const auto root = solver_detail::exact_sqrt(disc4);
   if (!root) return std::nullopt;                                    // sqrt irracional: ausência
-  const auto log_coeff = canon_rat_div(plan.m_coeff, canon_rat_mul(Rational{2}, plan.quad[2]));
+  const auto log_coeff = canon_rat_div(piece.m_coeff, canon_rat_mul(Rational{2}, piece.quad[2]));
   if (!log_coeff) return std::nullopt;
   const Rational atan_coeff = canon_rat_add(
-      plan.n_coeff, canon_rat_neg(canon_rat_mul(*log_coeff, plan.quad[1])));
+      piece.n_coeff, canon_rat_neg(canon_rat_mul(*log_coeff, piece.quad[1])));
   Expression total = scale_by(canon_rat_expr(*log_coeff),
-                              make_fn(FnKind::Log, {quadratic_body(plan, var)}));
+                              make_fn(FnKind::Log, {quadratic_body(piece, var)}));
   total = calc_detail::fold_exact(
-      make_add({total, atan_piece(*root, atan_coeff, plan, var)}));
+      make_add({total, atan_piece(*root, atan_coeff, piece, var)}));
   return calc_detail::fold_exact(total);
+}
+
+std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var) {
+  Expression total;
+  bool any = false;
+  for (const QuadraticPiece& piece : plan.quad_pieces) {
+    const auto part = piece_antiderivative(piece, var);
+    if (!part) return std::nullopt;              // UMA parcela fora da dobra ⇒ plano inteiro ausente
+    total = any ? calc_detail::fold_exact(make_add({total, *part})) : *part;
+    any = true;
+  }
+  return any ? std::optional<Expression>{total} : std::nullopt;
 }
 
 std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
