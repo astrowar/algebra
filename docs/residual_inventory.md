@@ -47,9 +47,11 @@ Mecanismos (todos genéricos, citações mecânicas):
 | SR-49 | 2.448-3 | cosh(x)/(cosh(x)-sinh(x)) | idem (numerador vira (eˣ+e⁻ˣ)/2) | U7-extra |
 
 Projeção U7: +11..13 → 75–77/89 (84–86%). **META 80% ALCANÇÁVEL SEM FAMÍLIAS DURAS.**
+**MEDIDO REAL pós-U7 (lote INT-01, commit `2bf3869`): 79/89 = 88%** — gr_probe contra libsymmath.a de build-f3 pós-lote (re-medição independente do orquestrador nesta árvore; trig-powers 14/14 = 100%). Flips desta onda: SR-61 (G&R 2.527-3 — piragórica circular com recíproco derivada de sen²+cos²÷cos²) e SR-86 (G&R 2.837-1 — classificação LIATE "Radicate", expoente racional não-inteiro genérico). SR-14 permanece MISSING APENAS POR ROTEAMENTO (motor pronto desde INT-03 `84af878`; pin de ausência honesto na forma pelada Pow(q,−2)).
 
 ## Residuais pós-U7e — 13 casos ausentes (medido: 76/89 = 85% ≥ META) 
 Ausentes re-meditados nesta árvore via tools/gr_probe.cpp: SR-14, 29, 33, 47, 61, 66, 67, 70, 85, 86, 87, 88, 89. Candidata futura antes de órbita genérica: SR-70 (meia-ângulo).
+**ATUALIZAÇÃO pós-INT-01 (`2bf3869`): SR-61 e SR-86 FLIPARAM para RESOLVED ⇒ ausentes agora 11 casos (79/89 = 88%); SR-14 segue na lista apenas por gap de ROTEAMENTO (split_reciprocal/integrate.cpp — motor ready desde `84af878`).**
 Advisory registrado na revisão da U7e: promover src/linalg/rat_detail → src/internal quando houver janela (agora com 3 módulos consumidores — linalg + solver + calculus).
 | id | G&R | integrando | técnica exigida | classificação |
 |----|-----|-----------|------------------|---------------|
@@ -71,6 +73,7 @@ Advisory registrado na revisão da U7e: promover src/linalg/rat_detail → src/i
 (Contagem: 13 ausentes re-meditados pós-U7e; classificação detalhada dos blocos acima segue valendo.)
 
 ## Curva projetada
+- Atual (REAL MEDIDO pós-INT-01, `2bf3869`): **79/89 = 88%** ✔ (gr_probe vs build-f3; método e flips citados acima).
 - Atual (RE-MEDIDO pós-U7e): **76/89 = 85%** ✔ meta atingida.
 - Pós-U6: ~64/89 = 72%.
 - Pós-U7: ~75–77/89 = **84–86% ≥ META 80%** ✔.
