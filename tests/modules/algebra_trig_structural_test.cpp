@@ -451,6 +451,27 @@ void test_avaliacao_formas_intactas() {
         "0⁰ decisão adiada (gap): intacto, nada de 1 silencioso");
 }
 
+// DEC-06=B goldens estruturais dos recíprocos-açúcar: sec/csc/sech/csch são NÓS POW com
+// base Fn — consequência documentada para matching/patterns é que um padrão por kind NÃO
+// os vê como família própria (não existe FnKind::Sec; fn_kind() devolve None).
+void test_dec06_acucar_sem_kind() {
+  const Expression s = sec(X());
+  const Expression c = csc(Y());
+  const Expression sh = sech(X());
+  const Expression ch = csch(Y());
+  check(s.type() == NodeType::Pow && s.fn_kind() == FnKind::None,
+        "DEC-06: sec(x) é Pow(cos x,-1) — matching por kind não distingue (gap aceito)");
+  check(c == pow(sin(Y()), number(-1)) && sh == pow(cosh(X()), number(-1)) &&
+            ch == pow(sinh(Y()), number(-1)),
+        "DEC-06: csc/sech/csch seguem a MESMA convenção açúcar-over-reciprocal");
+  // O expoente canônico é EXATAMENTE −1 ( Rational ), estável sob reconstruções.
+  check(s.args()[1] == number(-1), "DEC-06: expoente do açúcar é Rational(-1) estável");
+  // Recíprocos permanecem fora da piragórica quadrática: sec² não dispara regra alguma
+  // (ausência honesta — só cos²/cosh²/tanh² casam na piragórica do motor).
+  check(!equivalent(pow(s, number(2)), add({number(1), pow(tan(X()), number(2))})),
+        "ADVERSARIAL: sec²−tan²≠1 não provado (regra circular c/ recíproco fora do lote)");
+}
+
 }  // namespace — fecha o bloco T02/COR-03
 }  // namespace
 
@@ -473,5 +494,6 @@ int main() {
   scenario("avaliacao-promocao-sqrt", test_avaliacao_promocao_e_sqrt);
   scenario("avaliacao-ausencias", test_avaliacao_ausencias_honestas);
   scenario("avaliacao-formas-intactas", test_avaliacao_formas_intactas);
+  scenario("dec06-acucar-sem-kind", test_dec06_acucar_sem_kind);
   return report("algebra-trig-structural valida");
 }

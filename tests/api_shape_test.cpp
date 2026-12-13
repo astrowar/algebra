@@ -1296,6 +1296,12 @@ void check_transcendental_roundtrips() {
             exp_to_trig(cos(X())) == cos(X()),
         "roundtrip Euler/hiperbólico é identidade; fora do padrão permanece fiel");
   check(function_expand(gamma(X())) == gamma(X()), "function_expand cobre especiais sem reclamação");
+  // [DEC-06=B] recíprocos AÇÚCAR: sec/csc/sech/csch são pow(fn,−1) por construção — sem
+  // enumerador novo; o shape público é exatamente a convenção documentada no header.
+  check(sec(X()) == pow(cos(X()), number(-1)) && csc(X()) == pow(sin(X()), number(-1)) &&
+            sech(X()) == pow(cosh(X()), number(-1)) && csch(X()) == pow(sinh(X()), number(-1)) &&
+            sec(X()).type() == NodeType::Pow && fn_kind_of("sec") == FnKind::None,
+        "DEC-06: sec/csc/sech/csch = pow(fn,−1) com Nó Pow e catálogo intocado");
 }
 
 

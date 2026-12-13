@@ -105,8 +105,12 @@ std::optional<Expression> hyperbolic_exp_rule(const Expression& node) {
 
 // Piragórica: cos²t → 1 − sin²t ; cosh²t → 1 + sinh²t (ambas valem para TODO argumento t;
 // direção determinística consistente nos dois lados de qualquer comparação; só expoente
-// LITERAL 2 sobre base Fn simples — sem isso a ausência é honesta. tanh² exigiria kind
-// Sec/Csc inexistente na AST: gap DEC-06 registrado, não forçado).
+// LITERAL 2 sobre base Fn simples — sem isso a ausência é honesta).
+// [DEC-06=B] Extensão a formas COM RECÍPROCO (açúcar estrutural, sem enum novo):
+//   tanh²t = sinh²t/cosh²t = (cosh²t − 1)/cosh²t = 1 − cosh(t)^{−2}
+// derivada da identidade hiperbólica já presente (cosh²−sinh²=1) dividida por cosh²; vale em
+// todo R (cosh nunca anula). O recíproco vive como Pow — matching por kind NÃO distingue
+// sec/csc/sech/csch (gap aceito por decisão do usuário; ver core/expression.hpp).
 std::optional<Expression> pythagorean_rule(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   const auto args = node.args();
@@ -119,6 +123,8 @@ std::optional<Expression> pythagorean_rule(const Expression& node) {
     return add({number(1), negated(pow(make_fn(FnKind::Sin, {angle}), number(2)))});
   if (kind == FnKind::Cosh)
     return add({number(1), pow(make_fn(FnKind::Sinh, {angle}), number(2))});
+  if (kind == FnKind::Tanh)
+    return add({number(1), negated(pow(make_fn(FnKind::Cosh, {angle}), number(-2)))});
   return std::nullopt;
 }
 

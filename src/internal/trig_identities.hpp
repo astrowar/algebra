@@ -32,6 +32,8 @@ bool has_identity_surface(const Expression& expression);
 //   incondicional:  tan=sin/cos, tanh=sinh/cosh, sinh/cosh/tanh via exp, valores especiais
 //           (sin(0)=0, cos(0)=1, exp(0)=1, log(1)=0...), tan(arctan x)=x,
 //           piragóricas cos²→1−sin² e cosh²→1+sinh² (disparam ANTES do desdobrar exponencial);
+//           [DEC-06=B] piragórica com recíproco: tanh²→1−cosh^{−2} (tanh²=(cosh²−1)/cosh²;
+//           o recíproco é açúcar Pow(fn,−1) — sec/csc/sech/csch não são kinds da AST).
 //   sob hypotheses: log(a*b), log(a/b), log(a^r) exigem positive; log(exp x) exige real(x);
 //           exp(log x) exige positive(x); sin(arcsin x)/cos(arccos x) exigem -1<x<1 declarado.
 // Orçamento: cada visita desconta CanonBudget; esgotado devolve a entrada intacta.

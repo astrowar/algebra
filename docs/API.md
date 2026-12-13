@@ -479,6 +479,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -777,6 +780,8 @@ constant
 cos
 cosh
 count_nodes
+csc
+csch
 custom_function
 custom_function_name
 derivative_term
@@ -822,6 +827,8 @@ pow
 rational
 rebuild
 root_of
+sec
+sech
 sin
 sinh
 sqrt
@@ -1308,7 +1315,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 578._
+_Total de símbolos públicos listados: 582._
 
 ---
 
@@ -1911,6 +1918,10 @@ SYMMATH_API Expression tanh(const Expression& x)
 SYMMATH_API Expression arcsin(const Expression& x)
 SYMMATH_API Expression arccos(const Expression& x)
 SYMMATH_API Expression arctan(const Expression& x)
+SYMMATH_API Expression sec(const Expression& x)
+SYMMATH_API Expression csc(const Expression& x)
+SYMMATH_API Expression sech(const Expression& x)
+SYMMATH_API Expression csch(const Expression& x)
 SYMMATH_API bool expr_equal(const Expression& a, const Expression& b)
 SYMMATH_API std::size_t count_nodes(const Expression& e)
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e)

@@ -284,6 +284,22 @@ SYMMATH_API Expression arcsin(const Expression& x);
 SYMMATH_API Expression arccos(const Expression& x);
 SYMMATH_API Expression arctan(const Expression& x);
 
+// Recíprocos trig/hiperbólicas — AÇÚCAR ESTRUCTURAL (DEC-06 = OPCAO_B, docs/decisiones.md).
+// NINGÚN enumerador nuevo en FnKind: sec(x) es POR CONSTRUCCIÓN pow(cos(x), -1) y análogamente
+// csc/sech/csch sobre sin/cosh/sinh. Consecuencias documentadas:
+//   * El catálogo fn_kind_of/catalog_fn_names NO cambia: "sec" no es nombre de núcleo.
+//   * Matching/patterns ven un nó Pow con base Fn(Cos|Sin|Cosh|Sinh): un patrón que case la
+//     base Fn NO distingue a sec(x) de cualquier cos(u)^{-1} estructuralmente igual — no hay
+//     kind dedicado que lo separe (gap aceptado por decisión del usuario).
+//   * El formatador imprime pow(cos(x),-1) (sin sugar de impresión; el roundtrip de parser
+//     permanece honesto porque "sec" no existe como nombre de catálogo).
+// Las identidades que las usan (piragórica extendida con recíprocos, tanh² = 1 − cosh^{-2})
+// viven en internal/trig_identities.*.
+SYMMATH_API Expression sec(const Expression& x);
+SYMMATH_API Expression csc(const Expression& x);
+SYMMATH_API Expression sech(const Expression& x);
+SYMMATH_API Expression csch(const Expression& x);
+
 // --- Utilitarios (funcoes puras) -------------------------------------------
 
 SYMMATH_API bool expr_equal(const Expression& a, const Expression& b);   // igualdade estrutural

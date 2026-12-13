@@ -186,6 +186,22 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
   return scale_by(canon_rat_expr(coefficient), make_pow(args[0], canon_rat_expr(shifted)));
 }
 
+// [DEC-06=B] Fila aditiva da família sech²: ∫cosh(t)^{−2} dt = tanh(t). O açúcar DEC-06 faz a
+// forma representável SEM enum novo (pow(fn,−1) é sugar); G&R 2.424 — destrava ∫tanh² via
+// tanh² = 1 − cosh^{−2}. A tabela PROPÕE; o ORÁCULO confirma (diff_detail já produz
+// d/dx tanh(u) = cosh(u)^{−2}·u′). Argumento arbitrario t; argumento afim ax+b permanece
+// ausência honesta (sem fator de cadeia nesta fila).
+std::optional<Expression> row_sech_squared(const Expression& e) {
+  if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
+  const auto args = e.args();
+  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Cosh ||
+      args[0].args().size() != 1)
+    return std::nullopt;
+  const auto power = args[1].try_rational();
+  if (!power || *power != Rational{-2}) return std::nullopt;
+  return make_fn(FnKind::Tanh, {args[0].args()[0]});
+}
+
 // Decomposição de um produto em numeradores + UM denominador reciprocado (Pow(q,-1)).
 struct ReciprocalShape {
   std::vector<Expression> numerators;
@@ -818,6 +834,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
       if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
       if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;   // [7e] log^n etc.
+      if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
       if (const auto power = row_power(e, x)) return power;
       if (const auto expanded = row_expand_fallback(e, x, depth, trail)) return expanded;
       return row_identity_candidate(e, x, depth, trail);

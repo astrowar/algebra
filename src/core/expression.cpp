@@ -377,6 +377,14 @@ SYMMATH_FN(Abs, abs)
 
 Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }
 
+// Açúcar estructural DEC-06=B: los cuatro recíprocos son POW con expoente −1 sobre la función
+// análoga — nada de enum, nada de estado; pura construcción (ver doc del header para sus
+// implicaciones en matching/impresión).
+Expression sec(const Expression& x) { return pow(cos(x), number(-1)); }
+Expression csc(const Expression& x) { return pow(sin(x), number(-1)); }
+Expression sech(const Expression& x) { return pow(cosh(x), number(-1)); }
+Expression csch(const Expression& x) { return pow(sinh(x), number(-1)); }
+
 // --- Utilitarios ------------------------------------------------------------
 
 // Igualdade estrutural COMPLETA: além de tipo e operandos, le os payloads discriminantes que

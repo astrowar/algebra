@@ -296,6 +296,73 @@ void test_dominio_e_recusas() {
   }
 }
 
+// --- grupo 7: DEC-06=B — recíprocos trig/hiperbólicos como AÇÚCAR estrutural ----------------
+// Fábricas sec/csc/sech/csch sobre pow(fn,−1): SEM enumerador novo em FnKind. Asserts
+// estruturais EXATOS (açúcar ≡ pow por construção), impressão estável pinada e conferência
+// numérica independente contra o host (tol 1e-10, mission_rules §7).
+void test_dec06_fabricas_acucar() {
+  group("dec06-fabricas-acucar");
+  check(sec(X()) == pow(cos(X()), number(-1)), "SEC: sec(x) ≡ pow(cos x,−1) pela própria construção");
+  check(csc(X()) == pow(sin(X()), number(-1)), "CSC: csc(x) ≡ pow(sin x,−1)");
+  check(sech(Y()) == pow(cosh(Y()), number(-1)), "SECH: sech(y) ≡ pow(cosh y,−1)");
+  check(csch(Y()) == pow(sinh(Y()), number(-1)), "CSCH: csch(y) ≡ pow(sinh y,−1)");
+  // Açúcar ESTRUTURAL: o nó é Pow com base Fn — NÃO há kind dedicado (matching por kind não
+  // distingue sec de qualquer pow(cos,−1) estruturalmente igual; gap aceito por DEC-06=B).
+  check(sec(X()).type() == NodeType::Pow && sec(X()).fn_kind() == FnKind::None,
+        "DEC-06: sec(x) é nó Pow sem FnKind dedicado (não há kind Sec na AST)");
+  // Impressão estável e SEM sugar de formato: "sec" não existe no catálogo, logo o parser
+  // round-trip permanece honesto (gap opcional de sugar impresso registrado no header).
+  check_dump(sec(X()), "pow(cos(x),-1)", "impressão canônica de sec(x)");
+  check_dump(csch(Y()), "pow(sinh(y),-1)", "impressão canônica de csch(y)");
+  // O CATÁLOGO não mudou: nomes desconhecidos seguem caindo em FnKind::None.
+  check(fn_kind_of("sec") == FnKind::None && fn_kind_of("csch") == FnKind::None,
+        "DEC-06: sec/csch NÃO são nomes de núcleo (enum intocado)");
+  bool catalog_polluted = false;
+  for (const std::string_view name : catalog_fn_names())
+    catalog_polluted = catalog_polluted || name == "sec" || name == "csc" ||
+                       name == "sech" || name == "csch";
+  check(!catalog_polluted, "catálogo fn continua sin..sign (recíprocos não entraram)");
+  // Verificação numérica INDEPENDENTE contra o host nos pontos racionais seguros (sem polos:
+  // cos/sin/sinh não anulam nesses pontos).
+  for (const double point : safe_points()) {
+    check_numeric(neval(sec(X()), point), 1.0 / std::cos(point), "sec bate com 1/cos do host");
+    check_numeric(neval(csc(X()), point), 1.0 / std::sin(point), "csc bate com 1/sen do host");
+    check_numeric(neval(sech(X()), point), 1.0 / std::cosh(point), "sech bate com 1/cosh do host");
+    check_numeric(neval(csch(X()), point), 1.0 / std::sinh(point), "csch bate com 1/senh do host");
+  }
+}
+
+// Piragórica extendida a formas COM RECÍPROCO: tanh² = 1 − cosh^{−2} (= 1 − sech²), derivada
+// da identidade hiperbólica já presente (cosh²−sinh²=1) dividida por cosh². Sem resposta
+// pré-programada: a prova sai do motor de identidades via equivalent().
+void test_dec06_pitagorica_com_reciproco() {
+  group("dec06-pitagorica-reciproca");
+  const Expression t2 = pow(tanh(X()), number(2));
+  const Expression s2 = pow(sech(X()), number(2));
+  check(equivalent(t2, add({number(1), mul({number(-1), s2})})),
+        "DEC-06: tanh²x = 1 − sech²x (piragórica hiperbólica ÷ cosh²)");
+  check(equivalent(add({s2, t2}), number(1)),
+        "DEC-06: sech²x + tanh²x = 1 (forma colapsada da mesma relação)");
+  // Adversariais: sinal trocado NÃO prova; a identidade CIRCULAR com recíproco
+  // tan² = sec² − 1 segue FORA deste lote (não há regra circular sobre pow(cos,−2)):
+  // ausência honesta, gap registrado.
+  check(!equivalent(t2, add({number(1), s2})), "ADVERSARIAL: tanh² ≠ 1 + sech²");
+  check(!equivalent(pow(tan(X()), number(2)), add({s2, number(-1)})),
+        "GAP DEC-06: tan² = sec² − 1 não provado (piragórica circular c/ recíproco fora do lote)");
+  // Convenção de domínio já existente no repo: o cancelamento x·x⁻¹≡1 vale sob a política
+  // racional-exata (polos excetuados — mesma política que a recíproca distribuída da U7b);
+  // sec·cos=1 herda essa convenção e fica PINADA aqui como comportamento documentado.
+  check(equivalent(mul({sec(X()), cos(X())}), number(1)),
+        "POLOS: sec(x)·cos(x)=1 sob convenção de polos-excerados (x·x⁻¹≡1 da U7b)");
+  // Ramos/raízes fora do escopo do açúcares: sqrt(4)=2 permanece NÃO provado (ausência).
+  check(!equivalent(sqrt(number(4)), number(2)),
+        "GAP: sqrt(4)=2 não dobra (ramos/raízes fora do escopo — ausência honesta)");
+  for (const double point : safe_points()) {
+    check_numeric(neval(t2, point), std::pow(std::tanh(point), 2), "tanh² confere com o host");
+    check_numeric(neval(s2, point), std::pow(1.0 / std::cosh(point), 2), "sech² confere com o host");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -309,5 +376,7 @@ int main() {
   run(test_reducao_e_conversoes);
   run(test_simplificacao_com_identidades);
   run(test_dominio_e_recusas);
+  run(test_dec06_fabricas_acucar);
+  run(test_dec06_pitagorica_com_reciproco);
   return report("MÓDULO TRANSCENDENTES OK");
 }

@@ -42,6 +42,13 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
         make_pow(make_fn(FnKind::Sinh, {angle}), number(kTwo));
     return make_add({number(1), partner});
   }
+  // [DEC-06=B] Gemela do motor geral (trig_identities): tanh² = 1 − cosh^{−2} (piragórica
+  // hiperbólica ÷ cosh²; recíproco como açúcar Pow — sem enum novo).
+  if (kind == FnKind::Tanh) {
+    const Expression reciprocal =
+        make_pow(make_fn(FnKind::Cosh, {angle}), number(-kTwo));
+    return make_add({number(1), make_mul({number(-1), reciprocal})});
+  }
   return std::nullopt;   // sin²/sinh² já estão na base-alvo: sem reescrita
 }
 

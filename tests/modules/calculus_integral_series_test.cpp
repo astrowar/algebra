@@ -1072,10 +1072,11 @@ void test_unidade5_recorrencias_impares() {
               addv({make_mul({rational(1, 3), pw(make_fn(FnKind::Cos, {x}), 2),
                               make_fn(FnKind::Sin, {x})}),
                     make_mul({rational(2, 3), make_fn(FnKind::Sin, {x})})}));
-  // Ausências honestas do grupo (razões citadas):
-  golden_absence("SR-47 tanh^2",
-                 pw(make_fn(FnKind::Tanh, {x}), 2),
-                 "tanh^2 exige sec^2/sech^2 (kind fora da AST) — gap declarado");
+  // [DEC-06=B · G&R 2.424-3] A ausência pinada aqui foi RESOLVIDA por decisão do usuário
+  // (docs/decisiones.md ## DEC-06 = OPCAO_B): o açúcar recíproco sobre pow(fn,−1) +
+  // piragórica estendida fecham SR-47 — ∫tanh²x dx = x − tanh(x), PROVADO derivando.
+  // O golden positivo vive em test_dec06_int06_reciprocos (scenario dec06-int06-reciprocos).
+  // As ausências honestas do grupo migram para lá (tanh^n n≥3, ∫sec, argumento afim).
   // [7c] SR-59 AGORA RESOLVE (candidato produto-soma/piragráfico): asserted abaixo em
   // test_unidade7_definicao_produto_soma com verificação por oráculo (forma da tabela G&R
   // x/8 − sin(4x)/32 é equivalente à nossa forma recursiva a constante — sem shape rígido).
@@ -1533,6 +1534,33 @@ void test_int04_fusao_termos_semelhantes() {
   int04_case_series_intocaveis();
 }
 
+// INT-06 / SR-47 (DEC-06=B): ∫tanh²x dx = x − tanh(x) — G&R 2.424-3. FECHA por regra
+// GENÉRICA (piragórica DEC-06 tanh² = 1 − cosh^{−2} no motor de identidades/integ_trigpow +
+// fila aditiva ∫cosh^{−2} = tanh que PROPÕE; o oráculo PROVA derivando — diff_detail já
+// produz d/dx tanh(u) = cosh(u)^{−2}·u′). Nada de resposta pré-programada.
+void test_dec06_int06_reciprocos() {
+  const Expression t2 = pow(make_fn(FnKind::Tanh, {X()}), number(2));
+  const Expression sech2 = pow(make_fn(FnKind::Cosh, {X()}), number(-2));
+  golden_case("2.424-3/SR-47", t2,
+              addv({X(), make_mul({number(-1), make_fn(FnKind::Tanh, {X()})})}));
+  golden_case("sech²(família 2.424)", sech2, make_fn(FnKind::Tanh, {X()}));
+  // Escala racional sobre a forma fechada: linearidade + mesma fila (a tabela propõe,
+  // o oráculo confirma cada proposta).
+  golden_case("2·sech²", make_mul({number(2), sech2}),
+              make_mul({number(2), make_fn(FnKind::Tanh, {X()})}));
+  // AUSÊNCIAS honestas do lote:
+  // (1) potências ÍMPARES ≥3 de tanh não têm recorrência coberta neste lote;
+  golden_absence("tanh³(ímpar ≥3)", pow(make_fn(FnKind::Tanh, {X()}), number(3)),
+                 "sem recorrência para tanh^n n≥3 (escopo deste lote: só o quadrado)");
+  // (2) recíproco TRIG simples (sec x): sem linha e sem primitiva elementar — ausência.
+  golden_absence("∫sec x", sec(X()),
+                 "recíproco trig sem linha na tabela (log-form exigiria mais motor)");
+  // (3) argumento afim dentro do recíproco hiperbólico: a fila é ponto-a-ponto em t;
+  // fator de cadeia ax+b segue ausente (documentado na própria fila).
+  golden_absence("∫cosh(2x)^{-2}", pow(make_fn(FnKind::Cosh, {mul({number(2), X()})}), number(-2)),
+                 "fila sech² sem fator de cadeia afim — ausência honesta");
+}
+
 void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
@@ -1541,4 +1569,5 @@ void register_gr_and_series_scenarios() {
   scenario("operacoes-serie", test_operacoes_serie);
   scenario("gr-F7-residual-truncamento-e-traps", test_gr_f7_residual_truncamento_e_traps);
   scenario("int04-fusao-termos-semelhantes", test_int04_fusao_termos_semelhantes);
+  scenario("dec06-int06-reciprocos", test_dec06_int06_reciprocos);
 }
