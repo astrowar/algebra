@@ -688,6 +688,161 @@ void test_num05_leitura_defensiva_anti_zero_magico() {
 
 }  // namespace
 
+// ============ NUM-03 — sistemas acoplados + method-honesty (gaps B/C/O pinados) ============
+
+// Sistema 2×2 canônico x'=y, y'=-x com x(0)=1, y(0)=0 — solução fechada sen/cos à mão.
+OdeSystem harmonic_system() {
+  const Expression x = symbol("x");
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {
+      cond_equal(derivative_term(x, {1}), custom_function(y.symbol_identity(), {X()})),
+      cond_equal(derivative_term(y, {1}), mul({number(-1), custom_function(x.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(x.symbol_identity(), {number(0)}), one()),
+                       cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(0))};
+  system.unknowns = {x, y};
+  system.variable = X();
+  return system;
+}
+
+OdeOptions fine_step() {
+  OdeOptions options;
+  options.starting_step = Rational(1, 100);
+  return options;
+}
+
+void test_num03_sistemas_acoplados() {
+  // GOLDEN V1 (acoplado): x'=y, y'=-x, x(0)=1 => (x,y)=(cos t, -sen t). CÁLCULO À MÃO:
+  // x(1)=cos(1)=0.5403023059 e y(1)=-sen(1)=-0.8414709848; RK4 passo 1/100 dentro de 1e-7 (§7).
+  OdeSolution solution = ode_solve_numeric(harmonic_system(), OdeRange{number(0), one()}, fine_step());
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1) &&
+            solution.branches.size() == 1 && solution.branches[0].values.size() == 2,
+        "NUM-03 GOLDEN V1: sistema 2×2 acoplado converge com reached exato e 2 componentes");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                     Rational(5403023059LL, 10000000000LL), 7),
+        "V1: x(1) = cos(1) = 0.5403023059 dentro de 1e-7 contra valor analítico à mão");
+  check(approx_value(interpolate(solution.branches[0], 1, Rational(1)),
+                     Rational(-8414709848LL, 10000000000LL), 7),
+        "V1: y(1) = -sen(1) = -0.8414709848 dentro de 1e-7 contra valor analítico à mão");
+  // Identidades estruturais: nó âncora guarda a condição EXATA em Racional (sem amostragem double)
+  // e interpolate NUM nó devolve o valor armazenado por igualdade racional exata.
+  const Interpolant& branch = solution.branches[0];
+  check(branch.nodes.front() == Rational(0) && branch.values[0][0].value == Rational(1) &&
+            branch.values[1][0].value == Rational{0} &&
+            interpolate(branch, 0, branch.nodes.front()).value == branch.values[0][0].value,
+        "V1 verificação independente: âncora exata (1,0) e interpolate-no-nó é identidade racional");
+  check(branch.values[0].front().bound == BoundKind::Unknown,
+        "V1: cotas permanecem Unknown (Estimated jamais promovido — F10/D10)");
+}
+
+void test_num03_ordem_dois_por_composicao() {
+  // GOLDEN V2 (ordem>1 POR COMPOSIÇÃO — sustenta o gap B como "disponível", não "inexistente"):
+  // y'' = -4y com y(0)=1, y'(0)=0 vira p=y, q=y': p'=q, q'=−4p ⇒ p=cos(2t), q=−2·sen(2t)
+  // (A=1 por p(0)=1; B=0 por q(0)=p'(0)=0). CÁLCULO À MÃO em t=1: p=cos(2)=−0.4161468362,
+  // q=−2·sen(2)=−1.8185948537; passo 1/100, tol 1e-7 (§7).
+  const Expression p = symbol("p");
+  const Expression q = symbol("q");
+  OdeSystem system;
+  system.equations = {
+      cond_equal(derivative_term(p, {1}), custom_function(q.symbol_identity(), {X()})),
+      cond_equal(derivative_term(q, {1}), mul({number(-4), custom_function(p.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(p.symbol_identity(), {number(0)}), one()),
+                       cond_equal(custom_function(q.symbol_identity(), {number(0)}), number(0))};
+  system.unknowns = {p, q};
+  system.variable = X();
+  const OdeSolution solution = ode_solve_numeric(system, OdeRange{number(0), one()}, fine_step());
+  check(solution.status == NumericStatus::Converged &&
+            approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                         Rational(-4161468362LL, 10000000000LL), 7),
+        "NUM-03 GOLDEN V2: y''=-4y reduzido a estados fecha p(1)=cos(2) dentro de 1e-7");
+  check(approx_value(interpolate(solution.branches[0], 1, Rational(1)),
+                     Rational(-18185948537LL, 10000000000LL), 7),
+        "V2: q(1)=−2·sen(2)=−1.8185948537 dentro de 1e-7 (ordem arbitrária via composição)");
+}
+
+void test_num03_method_honesty() {
+  // PROVA M1 (method-honesty): pedir Adams/BDF/Implicit/Extrapolation explicitamente devolve AUSÊNCIA
+  // estruturada — jamais RK4 rotulado de outro método (classe do CPL-07/F10). Gap C: multistep exige
+  // histórico + bootstrapping + estimativa de erro local honesta (não há machinery adaptativo aqui).
+  for (OdeMethod method : {OdeMethod::Adams, OdeMethod::BDF,
+                           OdeMethod::ImplicitRungeKutta, OdeMethod::Extrapolation}) {
+    OdeOptions options;
+    options.method = method;
+    const OdeSolution resolucao =
+        ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, options);
+    check(resolucao.status == NumericStatus::NotConverged &&
+              resolucao.failure == FailureKind::NotSupported && resolucao.branches.empty(),
+          std::string("NUM-03 PROVA M1: método não-implementado vira NotSupported: ") +
+              ode_method_name(method));
+  }
+  OdeOptions rk_manual;
+  rk_manual.method = OdeMethod::ExplicitRungeKutta;
+  check(ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, rk_manual).status ==
+            NumericStatus::Converged,
+        "M1: Auto e ExplicitRungeKutta seguem aceitos (domínio declarado)");
+}
+
+void test_num03_method_honesty_e_ausencias() {
+  test_num03_method_honesty();
+  // Ausência ADO: difference_order != 0 não é este contrato contínuo.
+  OdeOptions discreto;
+  discreto.difference_order = 2;
+  check(ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, discreto).failure ==
+            FailureKind::NotSupported,
+        "NUM-03 ausência ADO: diferença discreta pede NotSupported, não integração fingida");
+  // Ausência B1: ordem directa >=2 sem redução manual -> shape nulo; comentário cita que a
+  // canonização y''=f => par ordenado está DISPONÍVEL via sistemas vetoriais (golden V2 é a prova).
+  OdeSystem segunda_ordem;
+  segunda_ordem.equations =
+      {cond_equal(derivative_term(symbol("y"), {2}), mul({number(-1), symbol("y")}))};
+  segunda_ordem.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(0)}), one())};
+  segunda_ordem.unknowns = {symbol("y")};
+  segunda_ordem.variable = X();
+  const OdeSolution direto = ode_solve_numeric(segunda_ordem, OdeRange{number(0), one()});
+  check(direto.failure == FailureKind::NotSupported && direto.branches.empty(),
+        "NUM-03 ausência B1: y'' directa -> NotSupported; canonização disponível por composição (V2)");
+}
+
+void test_num03_condicoes_adversariais() {
+  // Adversarial C1: duas equações mas UMA só condição => estado explícito InvalidArgument, jamais
+  // resultado parcial silencioso (condições SUFICIENTES são pré-condição do tipo na Wolfram).
+  OdeSystem meio_fio = harmonic_system();
+  meio_fio.conditions.pop_back();
+  const OdeSolution insuficiente = ode_solve_numeric(meio_fio, OdeRange{number(0), one()});
+  check(insuficiente.status == NumericStatus::NotConverged &&
+            insuficiente.failure == FailureKind::InvalidArgument && insuficiente.branches.empty(),
+        "NUM-03 adversarial C1: condição faltante num sistema 2×2 -> InvalidArgument tipado");
+  // Adversarial C2: âncora NÃO racional (sqrt(2)) => InvalidArgument (amostragem exige racional).
+  OdeSystem irracional = harmonic_system();
+  irracional.conditions.front() =
+      cond_equal(custom_function(symbol("x").symbol_identity(), {sqrt(number(2))}), one());
+  check(ode_solve_numeric(irracional, OdeRange{number(0), one()}).failure ==
+            FailureKind::InvalidArgument,
+        "NUM-03 adversarial C2: âncora sqrt(2) não-racional -> InvalidArgument");
+  // Adversarial C3: variável não-Symbol => forma fora do escopo (ausência NotSupported padrão).
+  OdeSystem sem_variavel = harmonic_system();
+  sem_variavel.variable = number(0);
+  check(ode_solve_numeric(sem_variavel, OdeRange{number(0), one()}).failure ==
+            FailureKind::NotSupported,
+        "NUM-03 adversarial C3: variable não-Symbol -> NotSupported estruturado");
+  // Adversarial C4: DUAS condições para a MESMA componente (valores diferentes) => ambiguidade
+  // => InvalidArgument; a componente sem condição fica faltante likewise.
+  OdeSystem duplicada = harmonic_system();
+  duplicada.conditions = {cond_equal(custom_function(symbol("x").symbol_identity(), {number(0)}), number(7)),
+                          cond_equal(custom_function(symbol("x").symbol_identity(), {number(0)}), number(9))};
+  check(ode_solve_numeric(duplicada, OdeRange{number(0), one()}).failure ==
+            FailureKind::InvalidArgument,
+        "NUM-03 adversarial C4: duas condições p/ mesma componente -> InvalidArgument");
+}
+
+// NUM-03: cenários agrupados para manter main() sob o teto.
+void register_num03_scenarios() {
+  scenario("num03-sistemas-acoplados", test_num03_sistemas_acoplados);
+  scenario("num03-ordem-dois-composicao", test_num03_ordem_dois_por_composicao);
+  scenario("num03-method-honesty-ausencias", test_num03_method_honesty_e_ausencias);
+  scenario("num03-condicoes-adversariais", test_num03_condicoes_adversariais);
+}
+
 int main() {
   std::cout << std::unitbuf;
   std::cout << "SymMath " << symmath_version() << " — modulo numeric-solver\n";
@@ -709,14 +864,14 @@ int main() {
   scenario("ode-rk4", test_ode_rk4);
   scenario("ode-limites-tipados", test_ode_limites_tipados);
   scenario("interpolante-valida", test_interpolante_valida);
-  scenario("gr-F10-ausencia-e-canal-tipado", test_f10_ausencia_e_canal_tipado);
   scenario("gr-F10-bounded-roots-varredura", test_f10_bounded_roots_varredura);
   scenario("gr-F10-bracketed-e-identidade-conversor", test_f10_bracketed_e_identidade_conversor);
   scenario("gr-F10-integral-e-fronteiras", test_f10_integral_e_fronteiras);
+  scenario("gr-F10-ausencia-e-canal-tipado", test_f10_ausencia_e_canal_tipado);
   scenario("sistemas-diagonais-e-produtos", test_sistemas_diagonais_e_produtos);
   scenario("sistemas-ausencias-honestas", test_sistemas_ausencias_honestas);
   scenario("num05-conversor-preserva-boundkind", test_num05_conversor_preserva_boundkind);
   scenario("num05-adversariais-do-conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
-  scenario("num05-canal-triplo-de-falha", test_num05_canal_triplo_de_falha); scenario("num05-leitura-defensiva-anti-zero-magico", test_num05_leitura_defensiva_anti_zero_magico);
+  scenario("num05-canal-triplo-de-falha", test_num05_canal_triplo_de_falha); scenario("num05-leitura-defensiva-anti-zero-magico", test_num05_leitura_defensiva_anti_zero_magico); register_num03_scenarios();   // NUM-03 no fim da linha: main respeita o teto
   return report("numeric-solver valida");
 }
