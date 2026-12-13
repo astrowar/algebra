@@ -91,10 +91,40 @@ static void test_numeric_n_value() {
         "uma avaliação = um passo (presente mesmo com record_trace off: toggle governa)");
 }
 
+// simplify/candidate + simplify/decision: candidatas geradas e escolha por custo.
+static void test_simplify_candidates() {
+  group("simplify-candidates");
+  trace_clear();
+  const Expression poly = add({add({X(), number(1)}), add({number(-1), X()})});
+  const Expression result = simplify(poly);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(result == mul({number(2), X()}),
+        "resultado coleta x+1-1+x -> 2x (independente do trace)");
+  check(count_stage(steps, "simplify/candidate") >= 1,
+        "cada transformacao distinta que produz forma nova vira passo auditavel");
+  check(has_stage(steps, "simplify/decision"), "decisao final registrada com custo antes/depois");
+}
+
+// simplify/cancel_skipped: S05/D01 — sem hypothesis o cancelamento fica FORA e o passo
+// registra o motivo em vez de sumir silenciosamente.
+static void test_simplify_cancel_guard() {
+  group("simplify-cancel-guard");
+  trace_clear();
+  const Expression frac = (pow(X(), number(2)) - number(1)) / add({X(), number(1)});
+  simplify(frac);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(has_stage(steps, "simplify/cancel_skipped"),
+        "cancelamento bloqueado por dominio vira passo explicito (S05/D01)");
+  check(!has_stage(steps, "simplify/cancel"),
+        "nenhum candidato de cancelamento sem hypothesis cobre o denominador");
+}
+
 int main() {
   scenario("infra-dreno", test_infra_dreno);
   scenario("numeric-bissecao", test_numeric_bissecao);
   scenario("numeric-simpson", test_numeric_simpson);
   scenario("numeric-n-value", test_numeric_n_value);
+  scenario("simplify-candidates", test_simplify_candidates);
+  scenario("simplify-cancel-guard", test_simplify_cancel_guard);
   return report("trace-steps valida");
 }

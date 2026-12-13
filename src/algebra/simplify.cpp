@@ -15,6 +15,7 @@
 #include "symmath/core/equivalence.hpp"
 #include "algebra/simplify_detail.hpp"
 #include "internal/trig_identities.hpp"
+#include "internal/trace.hpp"
 
 namespace symmath {
 
@@ -126,6 +127,48 @@ Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& as
 
 // --- Geracao e ordenacao de candidatas ---------------------------------------------------
 
+long long safe_cost(const ComplexityFunction& cost, const Expression& expr) {
+  const long long value = evaluate_cost(cost, expr);
+  return value < 0 ? -1 : value;
+}
+
+// --- Canal de tracing (toggle de build; custo zero fora dele — ver docs/trace_design.md).
+// Os helpers calculam custos INTERNAMENTE para que os argumentos do call site não custem
+// nada no caminho shipped (avaliar safe_cost em args seria O(n) por chamada).
+#if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+void trace_candidate(const ComplexityFunction& cost, long long index,
+                     const Expression& base, const Expression& candidate) {
+  TRACE_STEP("simplify/candidate", base, candidate,
+             "transformacao#" + std::to_string(index) + ": custo " +
+                 std::to_string(evaluate_cost(cost, base)) + " -> " +
+                 std::to_string(evaluate_cost(cost, candidate)));
+}
+
+void trace_cancel_candidate(const Expression& base, const Expression& cancelled) {
+  TRACE_STEP("simplify/cancel", base, cancelled, "candidata de cancelamento gerada");
+}
+
+void trace_skipped_cancel(const Expression& expr) {
+  TRACE_STEP("simplify/cancel_skipped", expr, Expression(),
+             "dominio nao coberto por hypothesis: cancelamento proibido (S05/D01)");
+}
+
+void trace_decision(const ComplexityFunction& cost, const Expression& input_form,
+                    const Expression& result, bool kept_input) {
+  TRACE_STEP("simplify/decision", input_form, result,
+             std::string(kept_input ? "entrada mantida (menor custo): " : "candidata vence: ") +
+                 std::to_string(safe_cost(cost, input_form)) + " -> " +
+                 std::to_string(safe_cost(cost, result)));
+}
+#else
+inline void trace_candidate(const ComplexityFunction&, long long, const Expression&,
+                            const Expression&) {}
+inline void trace_cancel_candidate(const Expression&, const Expression&) {}
+inline void trace_skipped_cancel(const Expression&) {}
+inline void trace_decision(const ComplexityFunction&, const Expression&, const Expression&,
+                           bool) {}
+#endif
+
 bool already_listed(const std::vector<Expression>& forms, const Expression& candidate) {
   for (const Expression& existing : forms)
     if (existing == candidate) return true;
@@ -164,30 +207,40 @@ std::vector<Expression> build_candidates(const Expression& expr, const Assumptio
       options.transformations.empty() ? default_transformations(options.scope)
                                       : options.transformations;
   std::vector<Expression> forms{expr};
-  for (const ExprFunction& transform : transformations) {
-    const auto produced = transform(expr);
-    if (produced != expr) add_candidate(forms, produced, options);
+  for (std::size_t i = 0; i < transformations.size(); ++i) {
+    const auto produced = transformations[i](expr);
+    if (produced != expr) {
+      trace_candidate(options.cost, static_cast<long long>(i), expr, produced);
+      add_candidate(forms, produced, options);
+    }
   }
   // Cancelamento SEM hipoteses de dominio ampliaria o validity set: proibido aqui (S05).
   if (guards_covered(expr, assumptions)) {
     const auto cancelled = cancel(expr);
-    if (cancelled != expr) add_candidate(forms, cancelled, options);
+    if (cancelled != expr) {
+      trace_cancel_candidate(expr, cancelled);
+      add_candidate(forms, cancelled, options);
+    }
+  } else {
+    trace_skipped_cancel(expr);
   }
   return ordered_candidates(options, std::move(forms));
 }
 
-long long safe_cost(const ComplexityFunction& cost, const Expression& expr) {
-  const long long value = evaluate_cost(cost, expr);
-  return value < 0 ? -1 : value;
-}
-
 // Menor custo vence; empate já resolvido pela ordenação; nada melhor => entrada.
-Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
-                       const std::vector<Expression>& sorted) {
+Expression apply_choice(const Expression& expr, const ComplexityFunction& cost,
+                        const std::vector<Expression>& sorted) {
   if (sorted.empty() || sorted.front() == expr) return expr;
   if (safe_cost(cost, expr) < 0) return sorted.front();   // entrada rejeitada: trocar
   if (safe_cost(cost, sorted.front()) >= safe_cost(cost, expr)) return expr;
   return sorted.front();
+}
+
+Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
+                       const std::vector<Expression>& sorted) {
+  const Expression chosen = apply_choice(expr, cost, sorted);
+  trace_decision(cost, expr, chosen, chosen == expr);
+  return chosen;
 }
 
 }  // namespace
