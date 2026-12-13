@@ -1205,13 +1205,79 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   return result;
 }
 
-// Uma faixa delega à definida; múltiplas faixas iteradas precisam de avaliação simbólica aninhada
-// (escopo do engine de limites) — permanecem ausentes até lá, com a ordem documentada preservada.
+namespace {
+
+// Estágio interno de faixa com borda SIMBÓLICA (variável de outra faixa iterada): a definida vira
+// F(borda superior) − F(borda inferior) por FTC formal sob primitiva CONFIRMADA PELO ORÁCULO
+// (verified_primitive — mesma base de confiança da definida pública). Ausência honesta fora do
+// alcance: sem primitiva verificável não há valor. Domínio de convergência segue o contrato da
+// fase (bordas simbólicas plenas pertencem ao engine de limites — gap XDO-03 registrado).
+std::optional<Expression> staged_bound_difference(const Expression& e, const IteratedRange& range) {
+  if (e.is_null() || range.variable.is_null()) return std::nullopt;
+  const auto primitive = verified_primitive(e, range.variable);
+  if (!primitive) return std::nullopt;
+  const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
+  const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
+  if (at_upper.is_null() || at_lower.is_null()) return std::nullopt;
+  return fold_exact(make_add({at_upper, -at_lower}));
+}
+
+bool rational_bounds(const IteratedRange& range) {
+  return range.lower.try_rational().has_value() && range.upper.try_rational().has_value();
+}
+
+// Última etapa consome a acumulada na faixa MAIS EXTERNA (ranges.front(), feita por último —
+// ordem documentada no header). Bordas racionais seguem o caminho público exato; borda
+// simbólica que ainda depende de variável externa permanece como expressão formal
+// (ConditionalUnchecked: convergência assumida, forma provada por oráculo em cada estágio).
+IntegrationResult close_outer_stage(const Expression& accumulated,
+                                    const std::vector<IteratedRange>& ranges,
+                                    const IntegrateOptions& options) {
+  const IteratedRange& outer = ranges.front();
+  if (rational_bounds(outer)) return integrate_definite(accumulated, outer, options);
+  const auto difference = staged_bound_difference(accumulated, outer);
+  if (!difference) return missing(FailureKind::NotSupported);
+  IntegrationResult result;
+  result.status = IntegrationStatus::ConditionalUnchecked;
+  result.value = *difference;
+  return result;
+}
+
+}  // namespace
+
+// Faixas iteradas ANINHADAS (domínios cruzados, auditoria gr-X04): cada estágio interno usa
+// ConstantPolicy::None (constante intermediária poluiria o integrando externo; nas definidas ela
+// cancela de qualquer forma em F(b)−F(a)). Estágios com borda simbólica produzem a forma
+// F(b)−F(a) sob primitiva verificada; a etapa externa fecha por FTC racional quando possível.
 IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const IntegrateOptions& options) {
+  if (ranges.empty()) return missing(FailureKind::InvalidArgument);
   if (ranges.size() == 1) return integrate_definite(expression, ranges.front(), options);
-  return missing(FailureKind::NotSupported);
+  IntegrateOptions stage_options = options;
+  stage_options.constants = ConstantPolicy::None;
+  std::optional<Expression> accumulated = expression;
+  // Estágios internos: da faixa MAIS INTERNA (fim) para fora, até sobrar a variável externa.
+  for (std::size_t k = ranges.size(); k-- > 1;) {
+    const IteratedRange& range = ranges[k];
+    if (rational_bounds(range)) {
+      const IntegrationResult definite = integrate_definite(*accumulated, range, stage_options);
+      if (definite.resolved()) {
+        accumulated = definite.value;
+        continue;
+      }
+      // Bordas racionais mas valor de estágio NÃO-numérico (ex.: ∫₀¹t dx = t, ordem trocada
+      // auditada XD4): cai no caminho formal FTC — mesma base de oráculo, forma exata.
+      const auto difference = staged_bound_difference(*accumulated, range);
+      if (!difference) return definite;   // propaga o motivo estruturado do caminho público
+      accumulated = *difference;
+    } else {
+      const auto difference = staged_bound_difference(*accumulated, range);
+      if (!difference) return missing(FailureKind::NotSupported);
+      accumulated = *difference;   // forma formal em símbolos das faixas externas
+    }
+  }
+  return close_outer_stage(*accumulated, ranges, stage_options);
 }
 
 }  // namespace symmath

@@ -31,6 +31,12 @@ struct Replacement {
 
 SYMMATH_API Expression substitute(const Expression& expression,
                       const std::initializer_list<Replacement>& replacements);
+// Ponte SOLVE→substitute (auditoria cross-domain gr-X03): ligações chegam como
+// vector<vector<Replacement>> de SolutionSet; sem esta sobrecarga o consumidor era obrigado a
+// reconstruir initializer_list na mão, exatamente onde o header de solve.hpp promete
+// "ligações aplicáveis direto em substitute()".
+SYMMATH_API Expression substitute(const Expression& expression,
+                      const std::vector<Replacement>& replacements);
 SYMMATH_API Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to);
 

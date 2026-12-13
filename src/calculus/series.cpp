@@ -17,6 +17,7 @@
 
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/trap.hpp"
@@ -99,8 +100,19 @@ std::optional<std::vector<Expression>> build_terms(const Expression& f, const Ex
                                                    const Expression& x0, long long order) {
   const bool at_zero = x0.type() == NodeType::Rational && x0.rational_value().is_zero();
   if (at_zero)
-    if (const auto fast = polynomial_terms(f, x, order)) return fast;
-  return derivative_terms(f, x, x0, order);
+    if (const auto fast = polynomial_terms(f, x, order)) {
+      TRACE_STEP("series/terms", f, list(*fast),
+                 "caminho rapido de POLINOMIOS: leitura direta pela camada canonica (exato por construcao)");
+      return fast;
+    }
+  const auto terms = derivative_terms(f, x, x0, order);
+  if (terms)
+    TRACE_STEP("series/terms", f, list(*terms),
+               "caminho generico: c_k = f^(k)(x0)/k! via derivacao publica; aborta se alguma derivada nao reduzir a racional exato");
+  else
+    TRACE_STEP("series/terms", f, Expression(),
+               "derivada sem valor EXATO no ponto (ou diferenciacao indisponivel): ausencia honesta da serie");
+  return terms;
 }
 
 }  // namespace
@@ -122,6 +134,8 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   // fold_exact: série de termo único (ex.: integrando zero) devolve o próprio residual em vez
   // de um Add involatório de um filho; polinomiais mantêm a ordem determinística do fold.
   data.expression = calc_detail::fold_exact(make_add(all));
+  TRACE_STEP("series/residual_order", expression, data.expression,
+             "residuo O(termo)^ordem: expoentes >= ordem absorvidos (primeiro expoente OMITIDO)");
   return data;
 }
 
@@ -221,7 +235,10 @@ Expression compose_series(const Expression& outer_series, const Expression& inne
   const Expression substituted =
       calc_detail::subst_var(known_body(outer_series), outer->term, known_body(inner_series));
   const long long order = inner ? std::min(outer->order, inner->order) : outer->order;
-  const Expression residuum = inner ? inner->term : outer->term;
+  // Base do residual: quando a interna NÃO é série (ex.: sen∘x² com g=x² puro), o resíduo deve
+  // viver na ESCALA COMPOSTA O(g^order) — usar outer->term produzia árvore inconsistente com o
+  // contrato do header (grau retido ≥ ordem; bug gr-X05 da auditoria cross-domain).
+  const Expression residuum = inner ? inner->term : known_body(inner_series);
   return make_add({substituted, big_o(residuum, order)});
 }
 

@@ -280,10 +280,13 @@ namespace {
 void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitude_radicand) {
   const auto magnitude = signed_sqrt(Rational{1}, magnitude_radicand);
   if (!magnitude) return;
-  const Expression imaginary_part =
-      (*magnitude == number(1)) ? constant("i") : make_mul({*magnitude, constant("i")});
-  out.push_back(complex_number(number(0), imaginary_part));
-  out.push_back(complex_number(number(0), -imaginary_part));
+  // Slot im = COEFICIENTE REAL canônico (contrato complex.hpp; gr-X01 cross-domain — i dentro do
+  // par produzia '0+ii' e |z| falso; mesmo fix do quadratic_roots em solve_detail.cpp).
+  const Expression neg_magnitude = magnitude->type() == NodeType::Rational
+                                       ? canon_rat_expr(canon_rat_neg(magnitude->rational_value()))
+                                       : -(*magnitude);
+  out.push_back(complex_number(number(0), *magnitude));
+  out.push_back(complex_number(number(0), neg_magnitude));
 }
 
 // Uma raiz y da resolvente em x²: devolve os dois x correspondentes. Racional negativo vira

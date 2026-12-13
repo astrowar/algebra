@@ -348,7 +348,7 @@ void test_solver_raizes_simbolicas_e_complexas() {
   check(complex_roots.size() == 2, "x^2+1: par complexo completo no dominio Complex");
   check(is_complex_number(complex_roots.solutions[0][0].to) &&
             expr_equal(complex_real_part(complex_roots.solutions[0][0].to), number(0)),
-        "raizes ±i em forma complex_number(0, i)");
+        "raizes ±i com slot im = coeficiente REAL (gr-X01 cross-domain)");
   SolveOptions real_options;
   real_options.domain = SolveDomain::Real;
   const SolutionSet real_only = solve({cond_equal(X() * X() + number(1), number(0))}, {X()},

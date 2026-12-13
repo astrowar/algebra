@@ -102,6 +102,12 @@ Expression substitute(const Expression& expression,
   return replace_deep(expression, std::vector<Replacement>(replacements));
 }
 
+// Sobrecarga vetorial: SolutionSet::solutions é vector<vector<Replacement>>; esta é a ponte
+// direta anunciada no header de solve.hpp (gr-X03 da auditoria cross-domain).
+Expression substitute(const Expression& expression, const std::vector<Replacement>& replacements) {
+  return replace_deep(expression, replacements);
+}
+
 Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to) {
   return substitute(expression, {Replacement{from, to}});

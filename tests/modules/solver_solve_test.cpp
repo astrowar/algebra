@@ -134,8 +134,9 @@ std::vector<Rational> rational_values(const std::vector<Expression>& roots) {
   return values;
 }
 
-// Coeficiente REAL de um termo imaginário no formato do core: remove RECURSIVAMENTE o fator
-// `i` aninhado em mul(...) — o segundo slot de complex_number guarda o termo k·i completo.
+// Coeficiente REAL do slot im no formato do core: PERCORRE o termo multiplicando fatores
+// NÃO-i. Desde gr-X01 (auditoria cross-domain) o solver emite o coeficiente REAL puro no segundo
+// slot de complex_number; o ramo "remove i" permanece para tolerar formas legadas em mul(...).
 bool real_factor_of_imaginary(const Expression& imaginary_term, double* coefficient) {
   bool ok = true;
   std::function<void(const Expression&)> collect = [&](const Expression& node) {

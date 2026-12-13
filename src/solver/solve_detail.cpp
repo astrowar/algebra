@@ -75,6 +75,16 @@ Expression combine_signed(const Rational& real_part, const Expression& term, boo
   return plus ? base + term : base - term;
 }
 
+// Par conjugado em forma complex_number: o slot im guarda o COEFICIENTE REAL (contrato
+// complex.hpp "ambas REAIS"; gr-X01 cross-domain). Literal vira Rational canônico negativo;
+// símbolo-genérico usa o operador de sinal existente (forma estrutural consistente com o resto).
+std::vector<Expression> conjugate_pair(const Expression& re_expr, const Expression& imag) {
+  const Expression neg_imag = imag.type() == NodeType::Rational
+                                  ? canon_rat_expr(canon_rat_neg(imag.rational_value()))
+                                  : -imag;
+  return {complex_number(re_expr, imag), complex_number(re_expr, neg_imag)};
+}
+
 }  // namespace
 
 std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c) {
@@ -97,11 +107,9 @@ std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, co
   if (disc.is_negative()) {
     const auto imag = signed_sqrt(*half_over_a, canon_rat_neg(disc));
     if (!imag) return {};
-    // Coeficiente 1 vira `i` direto; caso contrário o numeral acompanha a unidade imaginária.
-    const Expression imaginary_part =
-        (*imag == number(1)) ? constant("i") : make_mul({*imag, constant("i")});
-    return {complex_number(canon_rat_expr(real_part), imaginary_part),
-            complex_number(canon_rat_expr(real_part), -imaginary_part)};
+    // A unidade i é papel do formatador/consumidor — colocá-la no slot im produzia '0+ii' na
+    // impressão e |i|=sqrt(i²) falso no complex_abs (bug gr-X01 da auditoria cross-domain).
+    return conjugate_pair(canon_rat_expr(real_part), *imag);
   }
   const auto radical = signed_sqrt(*half_over_a, disc);
   if (!radical) return {};
