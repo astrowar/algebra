@@ -111,11 +111,9 @@ void dump(const Expression& expression, Buffer& out) {
         break;
       }
       dump(re, out);
-      const bool negative_literal = im.type() == NodeType::Rational && im.rational_value().is_negative();
-      if (negative_literal) {
-        out.character('-');
-        // Imprime a MAGNITUDE, não o nó negativo: `-im` construiria mul(-1, x) e esconderia o escalar.
-        dump(number(-im.rational_value().numerator()), out);
+      if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
+        out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
+        out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
       } else {
         out.character('+');
         dump(im, out);
