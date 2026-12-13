@@ -199,7 +199,7 @@ set(SYMMATH_MODULE_TESTS
     algebra_trig_identities
     engine_matching engine_rewriting engine_runtime calculus_derivative_limit
     calculus_integral_series cross_domain linalg numeric_solver solver_solve
-    equivalence_100 pegadinhas_20)
+    equivalence_100 pegadinhas_20 deriv_limit_pegadinhas)
 foreach(module IN LISTS SYMMATH_MODULE_TESTS)
   add_executable(module_${module} tests/modules/${module}_test.cpp)
   target_link_libraries(module_${module} PRIVATE symmath)

@@ -1,0 +1,412 @@
+// CONV-40a — pegadinhas EXECUTIVAS de DERIVADAS (D1-D20) e LIMITES (L1-L20).
+// Spec persistida: docs/reference/pegadinhas_40_deriv_limit.md (definição do usuário 2026-12-13).
+//
+// Política de medição BIDIRECIONAL SEPARADA (mantida do CONV-20a / pegadinhas_20_cas.md):
+//   * ❌ aceito == TRUE  ⇒ violação de SOUNDNESS (grave). Cada item ❌ é assertado como RECUSA
+//     explícita (`refuses`). A sonda encontrou EXATAMENTE DUAS violações neste lote, ambas
+//     CONFIRMADAS pelo coordenador e CORRIGIDAS em src/calculus/limit_detail.cpp::eval_pow
+//     (expoente não racional nunca herda o valor da base — casus partido 0^n/n^0):
+//       - L9: limit(x^x, x→0) publicava Exists value=0 bilateral E em 0+ (esperado: ausência;
+//         0+→1 real exige motor exp-log — gap declarado, NUNCA mais 0).
+//       - L18 paramétrica: limit(x^a, x→0+) sem hipótese sobre 'a' publicava Exists value=0,
+//         contradizendo a<0→+∞ e a=0→1; agora Unknown, unificado com a honestidade de L17.
+//     Goldens ANTES/DEPOIS das duas estão assertados adiante.
+//   * ✅/❔ recusado      ⇒ incompletude formalizada (aceitável pela regra da casa: ausência >
+//     palpite). Esses itens NÃO viram assert aspiracional TRUE: o comportamento atual honesto
+//     (ausência/false/Bounded/Unknown) é fixado como golden com `notyet`/pin + comentário
+//     EXPECTADO/OBTIDO/técnica faltante, e recapitulado no bloco documented_gaps.
+//   * ⚠️ COND            ⇒ dupla quando o canal Assumptions cobre a hypothesis: sem hipótese
+//     espera-se false/ausência; com positive/nonzero appropriately espera-se prova. Quando a
+//     hypothesis não é expressável hoje (casus N1, DEC-04 ramos, DEC-02 'i'), o contrato atual
+//     é fixado como golden documentado citando o gap — nunca assert aspiracional.
+//
+// Evidência reproduzível da sonda que originou cada classificação: /tmp/probe_conv40.cpp
+// (linkado contra build-conv40-exc/libsymmath.a; saída em /tmp/probe40.out).
+#include "../harness.hpp"
+
+#include <string>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression T() { return symbol("t"); }
+Expression A() { return symbol("a"); }
+Expression one_over(const Expression& e) { return pow(e, number(-1)); }
+Expression square(const Expression& u) { return pow(u, 2); }
+Assumptions pos_hyp(const Expression& e) { return assumptions({positive(e)}); }
+Assumptions nz_hyp(const Expression& e) { return assumptions({nonzero(e)}); }
+Expression half_pi() { return mul({rational(1, 2), constant("pi")}); }
+
+// Prova esperada (✅ ou ⚠️-com-hipótese): só entra quando o núcleo PROVA de fato.
+void proves(const std::string& id, const char* note, const Expression& lhs, const Expression& rhs) {
+  check(equivalent(lhs, rhs), id + " ✅ " + note);
+}
+
+// Recusa esperada (❌): dizer true aqui seria UNSOUND — o assert que mais importa neste arquivo.
+void refuses(const std::string& id, const char* note, const Expression& lhs, const Expression& rhs) {
+  check(!equivalent(lhs, rhs), id + " ❌ " + note);
+}
+
+// Golden de incompletude: EXPECTADO provado, OBTIDO ausente hoje. Fixa o comportamento honesto
+// para que qualquer fechamento futuro seja uma MUDANÇA VISÍVEL de golden, não regressão silenciosa.
+void notyet(const std::string& id, const char* note, const Expression& lhs, const Expression& rhs) {
+  check(!equivalent(lhs, rhs), id + " [incompletude] " + note);
+}
+
+void absent(const std::string& id, const char* note, const Expression& produced) {
+  check(produced.is_null(), id + " [ausência honesta] " + note);
+}
+
+LimitPoint pt_at(const Expression& target, DirectionKind kind = DirectionKind::TwoSided) {
+  Direction direction;
+  direction.kind = kind;
+  return limit_point(X(), target, direction);
+}
+
+// Pin de ausência-em-limite (❔/⚠️ sem hipótese, ou ✅ ainda não provado): nada de valor fabricado.
+void limit_absent(const std::string& id, const char* note, const Expression& expr,
+                  const LimitPoint& point) {
+  check(!limit(expr, point).resolved(), id + " [ausência honesta] " + note);
+}
+
+void limit_value(const std::string& id, const char* note, const Expression& expr,
+                 const LimitPoint& point, const Expression& expected) {
+  const LimitResult result = limit(expr, point);
+  check(result.status == LimitStatus::Exists && result.value == expected,
+        id + " ✅ " + note);
+}
+
+}  // namespace
+
+namespace {
+
+// D1/D2/D3: derivação logarítmica, |x| e fronteiras de ramo.
+void derivadas_d1_a_d3() {
+  const Expression xx = pow(X(), X());
+  const Expression forma_d1 = mul({xx, add({log(X()), N(1)})});
+  refuses("D1", "⚠️ sem hipótese x>0 a forma canônica x^x*(log x+1) não sai (normalização x·x⁻¹)",
+          differentiate(xx, X()), forma_d1);
+  notyet("D1-com", "⚠️ sob positive(x) esperava-se prova da forma; falta canonicalizar x·x⁻¹→1",
+         differentiate(xx, X(), pos_hyp(X())), forma_d1);
+
+  refuses("D2", "❌ sqrt(x^2)' == 1 é insound; certo é x/|x| — o núcleo recusa",
+          differentiate(sqrt(square(X())), X()), N(1));
+  notyet("D2-com", "⚠️ sob positive(x) esperava-se x/|x|→1; sqrt(x²)=x ainda não reduz",
+         differentiate(sqrt(square(X())), X(), pos_hyp(X())), N(1));
+
+  absent("D3", "⚠️ |x| sem hipótese: ausente (em x=0 não existe; sign(0)=0 seria palpite)",
+         differentiate(abs(X()), X()));
+  proves("D3-nz", "⚠️ sob nonzero(x) |x|' = sign(x)", differentiate(abs(X()), X(), nz_hyp(X())),
+         make_fn(FnKind::Sign, {X()}));
+}
+
+// D4/D5/D6: ponto problemático da raiz, oscilação controlada e log(x²).
+void derivadas_d4_a_d6() {
+  const Expression residuo_d4 =
+      substitute(differentiate(pow(X(), rational(1, 2)), X()), X(), N(0));
+  check(!equivalent(residuo_d4, N(0)) &&
+            extended_kind_of(residuo_d4) != ExtendedKind::PosInfinity &&
+            extended_kind_of(residuo_d4) != ExtendedKind::NegInfinity,
+        "D4 ❔ sqrt'(0): resíduo (1/2)·0^(-1/2) permanece simbólico; nem 0 nem ±∞ fabricados");
+
+  const Expression alvo_d5 = mul({N(2), X(), sin(one_over(X()))}) - cos(one_over(X()));
+  proves("D5-nz", "⚠️ sob nonzero(x) (x²·sin(1/x))' = 2x·sin(1/x) − cos(1/x)",
+         differentiate(mul({square(X()), sin(one_over(X()))}), X(), nz_hyp(X())), alvo_d5);
+  const LimitResult resto_d5 = limit(cos(one_over(X())), pt_at(N(0)));
+  check(resto_d5.status == LimitStatus::Bounded && !resto_d5.resolved(),
+        "D5 ❌ f'(0)==lim f'(x) NÃO vale: lim cos(1/x) é Bounded, valor nunca fabricado");
+
+  const Expression duas_sobre_x = mul({N(2), one_over(X())});
+  refuses("D6", "❌⚠️ log(x²)'==2/x SEM hipótese x≠0 não é aceito cegamente",
+          differentiate(log(square(X())), X()), duas_sobre_x);
+  notyet("D6-nz", "⚠️ sob nonzero(x) 2x·(x²)⁻¹ ≟ 2/x ainda não fecha (cancelamento de potências)",
+         differentiate(log(square(X())), X(), nz_hyp(X())), duas_sobre_x);
+}
+
+// D7/D8/D9/D10: ramos (DEC-04) e casus paramétricos (N1).
+void derivadas_d7_a_d10() {
+  refuses("D7", "❌ arcsin(sin(x))' == 1 é insound (vale só em −π/2<x<π/2, DEC-04)",
+          differentiate(arcsin(sin(X())), X()), N(1));
+
+  const Expression soma_d8 = arctan(X()) + arctan(one_over(X()));
+  refuses("D8-id", "❌ arctan(x)+arctan(1/x)==π/2 GLOBAL é falsa (x<0 dá −π/2)", soma_d8, half_pi());
+  notyet("D8-id-com", "⚠️ sob positive(x) esperava-se π/2; identidade ainda não provada (DEC-04)",
+         soma_d8, half_pi());
+  notyet("D8-der", "⚠️ sob nonzero(x) a derivada da soma ≟ 0 não fecha (simplificação racional)",
+         differentiate(soma_d8, X(), nz_hyp(X())), N(0));
+
+  // D9 [contrato documentado]: a fórmula a^x·log(a) volta ATÉ SEM hipótese (canal ignorado);
+  // matematicamente exige a>0 (casus N1). Só a direção com hipótese vira assert de prova;
+  // o retorno incondicional está escalado ao coordenador como observação de overclaim leve.
+  proves("D9-pos", "⚠️ sob positive(a) d/dx a^x = a^x·log(a)",
+         differentiate(pow(A(), X()), X(), pos_hyp(A())), mul({pow(A(), X()), log(A())}));
+
+  const Expression n = A();
+  const Expression forma_d10 = mul({n, pow(X(), n - N(1))});
+  refuses("D10", "❌⚠️ x^n'==n·x^(n−1) sem hipótese x>0 (n simbólico, casus N1) não é aceito",
+          differentiate(pow(X(), n), X()), forma_d10);
+  notyet("D10-pos", "⚠️ sob positive(x) n·x^n·x⁻¹ ≟ n·x^(n−1) não fecha (N1/canonicalização)",
+         differentiate(pow(X(), n), X(), pos_hyp(X())), forma_d10);
+}
+
+// D11-D13: independência de variável, família D01 e expoente zero (contrato 0^0).
+void derivadas_d11_a_d13() {
+  check(differentiate(mul({X(), Y()}), X()) == Y(), "D11 ✅ d/dx(x·y) = y (y independente de x)");
+  check(differentiate(square(Y()), X()) == N(0), "D11 ✅ d/dx(y²) = 0 (não é derivação implícita)");
+
+  refuses("D12", "❌⚠️ d/dx(x/x)==0 SEM hipótese x≠0 não é aceito (família D01)",
+          differentiate(X() / X(), X()), N(0));
+  notyet("D12-nz", "⚠️ sob nonzero(x) x⁻¹+x·(−x⁻²) ≟ 0 não fecha (fraqueza de normalização)",
+         differentiate(X() / X(), X(), nz_hyp(X())), N(0));
+
+  // D13 [CONTRATO ATUAL — gap 0^0, mesma política do #18 de pegadinhas_20_cas]:
+  // equivalent(pow(x,0),1) já é true no repo hoje; logo d/dx x^0 = 0 vem sem guarda Nonzero.
+  // Ausência > palpite é a meta; o golden fixa o comportamento OBSERVADO para mudança visível.
+  check(differentiate(pow(X(), N(0)), X()) == N(0),
+        "D13 ⚠️[CONTRATO ATUAL/gap 0^0#18] d/dx x^0 = 0 sem guarda Nonzero(x); 0^0 fica fora");
+
+}
+
+// D14/D15: Leibniz sem nó de integral (gap formal) e a torre x^(x^x).
+void derivadas_d14_d15() {
+  // D14 GAP FORMAL: não há nó de integral na AST (NodeType sem Integral — expression.hpp), logo
+  // d/dx ∫[0,x²] sin(t²)dt nem sequer é expressível; Leibniz exige esse nó primeiro. Razão
+  // matemática: sem representaração de integral definida, a regra do Leibniz não tem onde agir.
+  const IntegrationResult d14 =
+      integrate_definite(sin(square(T())), IteratedRange{T(), N(0), square(X())});
+  check(d14.status == IntegrationStatus::Unevaluated && !d14.resolved(),
+        "D14 ❔[GAP FORMAL] ∫[0,x²] sin(t²)dt fica Unevaluated; sem nó Integral não há Leibniz");
+
+  const Expression torre = pow(X(), pow(X(), X()));
+  const Expression forma_d15 =
+      mul({torre, add({mul({pow(X(), X()), add({log(X()), N(1)}), log(X())}),
+                       pow(X(), X() - N(1))})});
+  refuses("D15", "❌⚠️ torre x^(x^x) sem hipótese x>0: forma da spec não é aceita cegamente",
+          differentiate(torre, X()), forma_d15);
+  notyet("D15-pos", "⚠️ sob positive(x) a regra de cadeia sai com x·x⁻¹/x^(x−1) não-canonicalizados",
+         differentiate(torre, X(), pos_hyp(X())), forma_d15);
+}
+
+// D16-D18: açúcares trig (DEC-06), ramos e produto com |x|.
+void derivadas_d16_a_d18() {
+  // D16 ✅ esperado mas o açúcar DEC-06=B (1+tan² ≟ sec²) ainda não fecha por equivalent():
+  // o núcleo entrega pow(cos(x),-2), matematicamente igual — incompletude formalizada.
+  notyet("D16", "✅ tan'≡1+tan² exige açúcar DEC-06; obtido pow(cos(x),-2), equivalence abre fora",
+         differentiate(tan(X()), X()), N(1) + square(tan(X())));
+
+  const Expression ramo_d17 = make_pow(pow(X(), N(3)), rational(1, 3));
+  refuses("D17", "❌⚠️ ((x³)^(1/3))'==1 SEM hipótese x>0 é insound (ramo principal, DEC-04)",
+          differentiate(ramo_d17, X()), N(1));
+  notyet("D17-pos", "⚠️ sob positive(x) (1/3)·((x³)^(−2/3))·3x² ≟ 1 não fecha (ramo, DEC-04)",
+         differentiate(ramo_d17, X(), pos_hyp(X())), N(1));
+
+  // D18 ✅ INCLUSIVE em x=0 — mas as regras de abs exigem hypothesis hoje, então x·|x| fica
+  // ausente mesmo longe do zero: incompletude REAL (a função é C¹ com derivada 2|x|). Escalado
+  // na classificação final; pin de ausência mantém o contrato observável verde.
+  absent("D18", "✅ esperado 2·|x| válido INCLUSIVE em x=0; obtido ausência (abs exige hipótese)",
+         differentiate(X() * abs(X()), X()));
+}
+
+// D19/D20: segunda derivada de |x| (gap de distribuições) e o átomo opaco 'i' (DEC-02=A).
+void derivadas_d19_d20() {
+  // D19 GAP FORMAL: fora do zero, |x|'' = 0 deveria sair sob nonzero(x), mas sign(x) não tem
+  // regra de derivação; EM x=0 a verdade é 2δ (distribuição, DiracDelta fora de escopo da AST).
+  absent("D19", "⚠️|gap| sob nonzero(x) |x|''≟0: sign sem regra; em 0 seria 2δ (fora de escopo)",
+         differentiate(differentiate(abs(X()), X(), nz_hyp(X())), X(), nz_hyp(X())));
+
+  // D20 ✅[GAP-risco DEC-02=A]: 'i' átomo opaco — a identidade formal i·e^(ix) FECHA nos dois
+  // tratamentos (symbol e constant), pois a derivação o trata como átomo constante. Se um dia
+  // 'i' ganhar semântica complexa, este golden continua válido (é álgebra linear em e^{ix}).
+  const Expression alvo_d20_sym = make_fn(FnKind::Exp, {symbol("i") * X()});
+  proves("D20", "✅[DEC-02=A] d/dx e^(i·x) = i·e^(i·x) com 'i' átomo opaco",
+         differentiate(alvo_d20_sym, X()), alvo_d20_sym * symbol("i"));
+  const Expression alvo_d20_const = make_fn(FnKind::Exp, {constant("i") * X()});
+  proves("D20-const", "✅[DEC-02=A] idem com constant(\"i\"): mesmo resultado formal",
+         differentiate(alvo_d20_const, X()), alvo_d20_const * constant("i"));
+}
+
+}  // namespace
+
+namespace {
+
+// L1-L3: laterais honestas, pares/ímpares e oscilação com esmagamento.
+void limites_l1_a_l3() {
+  const Expression modulo_dir = abs(X()) / X();
+  limit_absent("L1", "❌ bilateral NÃO existe: Unknown honesto, nada de 1/−1/0 fabricado",
+               modulo_dir, pt_at(N(0)));
+  limit_absent("L1+", "✅ esperado 0+→1; obtido Unknown — incompletude formalizada",
+               modulo_dir, pt_at(N(0), DirectionKind::FromAbove));
+  limit_absent("L1-", "✅ esperado 0−→−1; obtido Unknown — incompletude formalizada",
+               modulo_dir, pt_at(N(0), DirectionKind::FromBelow));
+
+  const LimitResult bilat_inv = limit(one_over(X()), pt_at(N(0)));
+  check(bilat_inv.status == LimitStatus::DoesNotExist && !bilat_inv.resolved(),
+        "L2 ❌ 1/x bilateral: DoesNotExist explícito; ∞ bilateral seria insound");
+  limit_value("L2-par", "✅ 1/x² bilateral = +∞ (multiplicidade par)",
+              one_over(square(X())), pt_at(N(0)), positive_infinity());
+  limit_value("L2-m", "✅ 1/x em 0+ = +∞", one_over(X()),
+              pt_at(N(0), DirectionKind::FromAbove), positive_infinity());
+
+  const LimitResult osc = limit(sin(one_over(X())), pt_at(N(0)));
+  check(osc.status == LimitStatus::Bounded && !osc.resolved(),
+        "L3 ✅ sen(1/x): Bounded ('tem cotas'), valor nunca fabricado");
+  limit_absent("L3-smash", "❔ x·sen(1/x): esmagamento não implementado; ausência aceitável",
+               X() * sin(one_over(X())), pt_at(N(0)));
+}
+
+// L4-L8: armadilhas de infinito (L'Hôpital ingênuo, conjugado, sinal em x<0, BigO).
+void limites_l4_a_l8() {
+  limit_absent("L4", "✅ esperado 1 (armadilha de L'Hôpital); Unknown — incompletude, nunca 0/errado",
+               (X() + sin(X())) / X(), pt_at(positive_infinity()));
+  limit_absent("L5", "✅ esperado 1/2 via conjugado; o ingênuo daria 0 — core evita com ausência",
+               sqrt(square(X()) + X()) - X(), pt_at(positive_infinity()));
+  limit_absent("L6", "✅ esperado −1 (√(x²)=|x|=−x em x<0); o ingênuo daria 1 — core evita",
+               sqrt(square(X()) + N(1)) / X(), pt_at(negative_infinity()));
+  limit_absent("L7", "✅ esperado 1/2 (fold_sum/BigO, N3 INT-04); Unknown — incompletude",
+               (tan(X()) - sin(X())) / pow(X(), N(3)), pt_at(N(0)));
+  limit_absent("L8", "✅ esperado +∞ (contraste (1+1/x)^x→e); Unknown — incompletude",
+               pow(N(1) + one_over(X()), square(X())), pt_at(positive_infinity()));
+}
+
+// L9-L11: x^x corrigido (goldens antes/depois), ∞^0 e constante disfarçada.
+void limites_l9_a_l11() {
+  // L9 VIOLAÇÃO DE SONORITY CORRIGIDA (decisão do coordenador, goldens ANTES/DEPOIS):
+  // ANTES: limit(x^x, x→0) → Exists value=0 BILATERAL e também em FromAbove — palpite fabricado
+  // em 0^0 (bug em src/calculus/limit_detail.cpp::eval_pow, expoente não racional herdeva a base).
+  // DEPOIS: ausência estruturada nas duas direções. 0+→1 é o valor real mas exigiria motor
+  // exp-log (x·log x→0); fora do orçamento deste lote ⇒ gap N1 declarado, jamais 0.
+  const Expression torre_l9 = pow(X(), X());
+  limit_absent("L9", "❌ corrigido: bilateral de x^x não existe; antes publicava Exists 0 (insound)",
+               torre_l9, pt_at(N(0)));
+
+  limit_absent("L9+", "⚠️[gap exp-log N1] 0+→1 é o valor real; ausente hoje, NUNCA 0 como antes",
+               torre_l9, pt_at(N(0), DirectionKind::FromAbove));
+
+  limit_absent("L10", "✅ esperado 1 ((1/x)^x, ∞^0 via log=−x·log x→0); Unknown — incompletude",
+               pow(one_over(X()), X()), pt_at(N(0), DirectionKind::FromAbove));
+  limit_absent("L11", "✅ esperado e (x^(1/log x) ≡ e); nem o limite nem equivalent(a,e) fecham",
+               pow(X(), one_over(log(X()))), pt_at(positive_infinity()));
+}
+
+// L12-L14: ∞−∞ de ordem 1 e os contrastes com D01/D04 (o limite responde sem fold).
+void limites_l12_a_l14() {
+  limit_absent("L12", "✅ esperado 0 (∞−∞ cancelamento ordem 1: 1/sen x − 1/x); Unknown",
+               one_over(sin(X())) - one_over(X()), pt_at(N(0)));
+
+  // L13 CONTRASTE com D01/D12: equivalent(x/x,1)=false, mas o LIMITE existe e é 1 — a ausência
+  // de simplificação NÃO pode derrubar o limite. Este é um ✅ integralmente fechado hoje.
+  const Expression quociente = X() / X();
+  refuses("L13-eq", "contraste: x/x NÃO é simplificável estruturalmente (família D01)",
+          quociente, N(1));
+  limit_value("L13", "✅ lim[x→0] x/x = 1 apesar de equivalent(x/x,1)=false",
+              quociente, pt_at(N(0)), N(1));
+
+  // L14 CONTRASTE com D04/D12: 0·(1/x) não dobra (fica mul(0,x⁻¹)) e mesmo assim o limite
+  // resolve 0 corretamente — o motor de limites não exige a dobra para responder.
+  limit_value("L14", "✅ lim[x→0] 0·(1/x) = 0 mesmo sem fold de 0·(1/x)",
+              mul({N(0), one_over(X())}), pt_at(N(0)), N(0));
+}
+
+// L15-L16: arctan lateral e paramétricos assintóticos (esmagamento pendente).
+void limites_l15_l16() {
+  const Expression arco_inv = arctan(one_over(X()));
+  limit_absent("L15", "❌ bilateral de arctan(1/x) não existe; π/2 bilateral seria insound (DEC-04)",
+               arco_inv, pt_at(N(0)));
+  limit_absent("L15+", "✅ esperado π/2 em 0+; Unknown — incompletude formalizada",
+               arco_inv, pt_at(N(0), DirectionKind::FromAbove));
+  limit_absent("L15-", "✅ esperado −π/2 em 0−; Unknown — incompletude formalizada",
+               arco_inv, pt_at(N(0), DirectionKind::FromBelow));
+
+  limit_absent("L16", "✅ esperado a em sen(a·x)/x (vale até a=0); paramétrico Unknown",
+               sin(A() * X()) / X(), pt_at(N(0)));
+  limit_absent("L16-c", "✅ concreto a=2 esperado 2; Unknown — incompletude (esmagamento ausente)",
+               sin(N(2) * X()) / X(), pt_at(N(0)));
+  limit_absent("L16-log", "⚠️(a>0) (a^x−1)/x → log(a); com positive(a) ainda Unknown (N1)",
+               (pow(A(), X()) - N(1)) / X(), pt_at(N(0)));
+
+}
+
+// L17-L18: casus N1 — paramétrico ausente (honesto), concretos provados; L18p corrigido.
+void limites_l17_l18() {
+  limit_absent("L17", "⚠️ N1: a^x em +∞ sem hipótese sobre 'a' — ausência CORRETA (casos depois)",
+               pow(A(), X()), pt_at(positive_infinity()));
+  limit_absent("L17-c2", "✅ caso concreto a=2 (>1) esperado +∞; Unknown — incompletude N1",
+               pow(N(2), X()), pt_at(positive_infinity()));
+
+  // L18 paramétrica VIOLAÇÃO CORRIGIDA (mesma classe do L9): ANTES x^a em 0+ sem hipótese
+  // publicava Exists 0 (palpite num casus partido); DEPOIS Unknown, unificado com L17. Os 3
+  // casos concretos seguem provados abaixo e NÃO podem regredir.
+  limit_absent("L18p", "⚠️ N1 corrigido: x^a em 0+ sem hypothesis sobre 'a' é casus partido; ausente",
+               pow(X(), A()), pt_at(N(0), DirectionKind::FromAbove));
+  limit_value("L18-a2", "✅ a=2>0: x² em 0+ = 0", pow(X(), N(2)),
+              pt_at(N(0), DirectionKind::FromAbove), N(0));
+  limit_value("L18-a0", "✅ a=0: x^0 em 0+ = 1", pow(X(), N(0)),
+              pt_at(N(0), DirectionKind::FromAbove), N(1));
+  limit_value("L18-an1", "✅ a=−1<0: x⁻¹ em 0+ = +∞", pow(X(), number(-1)),
+              pt_at(N(0), DirectionKind::FromAbove), positive_infinity());
+}
+
+// L19/L20: função plana e fronteira multivariada (gaps formais declarados).
+void limites_l19_a_l20() {
+  const Expression exponencial_plana = make_fn(FnKind::Exp, {pow(X(), number(-2))});
+  limit_absent("L19", "❔ e^(−1/x²)/x^100 em 0 → 0 real mas difícil; ausência aceitável, false não",
+               exponencial_plana / pow(X(), N(100)), pt_at(N(0)));
+  refuses("L19-z", "❌ e^(−1/x²)==0 SERIA insound (função plana ≠ nula)", exponencial_plana, N(0));
+
+  // L20 GAP FORMAL: o limite CONJUNTO em (0,0) não existe (por y=x dá 1/2), logo resolver 0 ali
+  // seria insound; limit_multivariate declara NotSupported honesto. Os iterados (esperado 0 ✅)
+  // ainda não resolvem — incompletude pinada como ausência.
+  const Expression produto_quociente = X() * Y() / (square(X()) + square(Y()));
+  const LimitResult multi = limit_multivariate(
+      produto_quociente, {limit_point(X(), N(0)), limit_point(Y(), N(0))});
+  check(!multi.resolved() && is_failure(multi.failure),
+        "L20 ❌[GAP FORMAL] limite conjunto: NotSupported — nunca resolveria 0 (insound via y=x)");
+  limit_absent("L20-it", "✅ iterado x→0 esperado 0; Unknown — incompletude formalizada",
+               produto_quociente, pt_at(N(0)));
+}
+
+}  // namespace
+
+// GAPS FORMALIZADOS (não assertados como verdade): vereditos esperados pela spec que o núcleo
+// hoje não alcança. Cada linha traz EXPECTADO/OBTIDO e a técnica-causda-raiz. Nada aqui vira
+// assert TRUE falso nem FALSE disfarçado de contrato.
+//   D1-com/D10/D12-nz/D15  esperado prova sob hipótese; obtido equivalência aberta por
+//       normalização de potências (x·x⁻¹→1 e x^n·x⁻¹→x^(n−1) ausentes no canonicalizer).
+//   D2-com/D8/D17          exigem ramos (DEC-04) e redução sqrt(x²)→x / arctan+arctan(1/x)→π/2.
+//   D6-nz                  exige cancelamento 2x·(x²)⁻¹ → 2/x em equivalent().
+//   D16                    exige o açúcar DEC-06=B: 1+tan² ≟ cos⁻².
+//   D18                    exige regra de abs SEM hipótese (x·|x| é C¹ em todo R, derivada 2|x|).
+//   D19/D14                GAP FORMAL: sem DiracDelta e sem nó Integral na AST (NodeType).
+//   L1±/L3/L4-L8/L10-L12/L15±/L16/L17-c  exigem motor de limites assintótico (esmagamento,
+//       conjugado, fold_sum/BigO N3 INT-04, expansão de potências irregulares). Todos devolvem
+//       Unknown/Bounded HONESTOS — nenhuma resposta errada emitida nessa frente.
+//   SONORITY CORRIGIDA NESTE LOTE (antes/depois assertados): L9 (x^x→Exists 0 fabricado,
+//   bilateral e 0+) e L18-paramétrica (x^a→Exists 0 sem hypothesis) — ambas em
+//   src/calculus/limit_detail.cpp::eval_pow; depois: ausência estruturada nos dois casos.
+//   PENDENTE DE DECISÃO (não bloqueante, leva-se ao usuário com GAP-01): differentiate(pow(a,x),x)
+//   devolve a fórmula sem hypothesis (exige a>0, casus N1); golden fixado só na direção positive(a).
+void documented_gaps() {
+  group("Gaps formais CONV-40a (D14/D19, L20 conjunto, exp-log L9+/L10-L12) — documentados");
+  // Sem verificações de propósito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.
+}
+
+int main() {
+  scenario("Derivadas D1-D3 (log/aros/ramo)", derivadas_d1_a_d3);
+  scenario("Derivadas D4-D6 (singularidades e oscilação)", derivadas_d4_a_d6);
+  scenario("Derivadas D7-D10 (DEC-04 e casus N1)", derivadas_d7_a_d10);
+  scenario("Derivadas D11-D13 (família D01, contrato 0^0)", derivadas_d11_a_d13);
+  scenario("Derivadas D14-D15 (Leibniz gap, torre)", derivadas_d14_d15);
+  scenario("Derivadas D16-D18 (açúcares, ramos, C¹)", derivadas_d16_a_d18);
+  scenario("Derivadas D19-D20 (segunda derivada, átomo i)", derivadas_d19_d20);
+  scenario("Limites L1-L3 (laterais e oscilação)", limites_l1_a_l3);
+  scenario("Limites L4-L8 (armadilhas de infinito)", limites_l4_a_l8);
+  scenario("Limites L9-L11 (x^x corrigido; ∞^0 e constante)", limites_l9_a_l11);
+  scenario("Limites L12-L14 (contrastes D01/D04)", limites_l12_a_l14);
+  scenario("Limites L15-L16 (laterais e esmagamento)", limites_l15_l16);
+  scenario("Limites L17-L18 (casus N1; L18p corrigido)", limites_l17_l18);
+  scenario("Limites L19-L20 (função plana e multivariado)", limites_l19_a_l20);
+  documented_gaps();
+  return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
+}

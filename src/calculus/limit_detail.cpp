@@ -63,8 +63,13 @@ EvVal eval_mul(const std::vector<Expression>& factors, const Expression& var, co
 EvVal eval_pow(const Expression& expression, const Expression& var, const Rational& target) {
   const auto operands = expression.args();
   const EvVal base = eval_at(operands[0], var, target);
+  if (!status_is(base, EvStatus::Value)) return base;   // base desconhecida: propaga a ausencia
   const auto exponent = operands[1].try_rational();
-  if (!status_is(base, EvStatus::Value) || !exponent) return base;
+  // Expoente nao racional (parametrico/simbolico) e CASUS PARTIDO sobre a base avaliada:
+  // 0^n depende do sinal de n (0, 1 ou +infinito). Herdar o valor da base publicaria palpite
+  // (foi exatamente o bug de sonoridade CONV-40a L9/L18-p: x^x em 0+/bilateral saia 0).
+  // Regra da casa: ausencia > palpite — aqui vira Unsupported (Unknown estruturado).
+  if (!exponent) return unsupported();
   if (exponent->denominator() == Integer(1) && exponent->numerator().fits_long_long()) {
     const long long power = exponent->numerator().to_long_long();
     if (base.value.is_zero() && power < 0)
