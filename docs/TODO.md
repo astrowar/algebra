@@ -45,7 +45,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 |----|------|--------|--------|
 | SLD-01 | eigen ≥3 via charpoly geral + Cardano (cúbico do 3×3 já tem machinery); classificação Real de raiz exige STURM | conformance #8; linalg_test pins | PENDENTE |
 | SLD-03 | Quínticos ⇒ RootOf coerente end-to-end (nó pronto; normalização/parts de RootOf pendentes) | conformance #8 | PENDENTE |
-| SLD-04 | Tag de origem na ponte Matrix↔Expression + encoding 0×0 (gap F9; replace_part Index tipado adiado c/ F9→DES-01) | module_interaction_findings F9 | EXECUTÁVEL na fase 2 de DEC-05(C) |
+| SLD-04 | Tag de origem na ponte Matrix↔Expression + encoding 0×0 (gap F9) — a fase 2 da DEC-05 entregou MAT-03, mas a tag F9 exige REPRESENTAÇÃO no nó e foi ADIADA pelo usuário para DES-01/LONG-03; replace_part/Index tipado segue adiado junto | module_interaction_findings F9; decisiones.md DEC-05 (nota transversal) | AGUARDA-DECISÃO (F9→DES-01) |
 | SLD-05 | Sistemas lineares multi-incógnita NÃO-racionais (símbolos livres nas entradas de rat_detail) | parametric_audit.md matmul/linear | PENDENTE |
 
 ## MAT — Matrizes/álgebra linear (fonte: src/linalg/*.cpp escopos fechados)
@@ -54,7 +54,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 |----|------|------------------|--------|
 | MAT-01 | LP com VARIÁVEIS LIMITADAS (`VariableBounds`): hoje simplex só cobre assume_nonnegative=true + bounds vazias; qualquer outra combinação vira NotSupported | lp_detail.hpp contrato de escopo; linear_programming.cpp:7 | PENDENTE |
 | MAT-02 | LP com entradas NÃO-racionais/símbolo-libre (program_is_rational barra) | linear_programming.cpp | PENDENTE |
-| MAT-03 | Inversa PARAMÉTRICA com ConditionallyInvertible real — det simbólico ≠ 0 publicável via canal DEC-05(C) fase 2 | solve.cpp:350; matrix_status_name | EXECUTÁVEL na fase 2 de DEC-05(C) |
+| MAT-03 | Inversa PARAMÉTRICA com ConditionallyInvertible PROVADO (`5667a53`): det por cofatores sobre o kernel canônico; prova entrada-a-entrada δ_ik ⇒ Nonzero(det) characteriza exatamente o domínio; det≡0 ⇒ Singular provado; sem símbolo público novo | solve.cpp:350; decisiones.md DEC-05 fase 2 | CONCLUÍDO |
 | MAT-04 | Eliminação/LU com PIVÔ SIMBÓLIKO decidível: linear_solve/lu_factor/row_reduce exigem pivô racional exato hoje (NotSupported estruturado) | solve.cpp:271,287 | PENDENTE |
 | MAT-06 | Tag de origem List-solver vs List-matriz (encoding 0×0 adiado c/ DES-01; DEC-05=C fase 2) | module_interaction_findings F9 | EXECUTÁVEL na fase 2 de DEC-05(C) |
 | MAT-07 | `matmul` sem canal FailureKind (design composicional registrado na auditoria) — reavaliar se um dia precisar de motivo estruturado | parametric_audit.md | POR-DESIGN |
@@ -85,7 +85,7 @@ fixado por golden xd8).
 | NUM-01 | Trace da bisseção/nintegrate (sequência de intervalos/avaliações) ligando o record_trace declarado ao caminho real | NumericOptions.record_trace | EM ANDAMENTO (missão tracing-transversal, unidade NUMERIC em revisão) |
 | NUM-02 | Somas infinitas aceleradas: Euler–Maclaurin/Wynn/AlternatingSigns com convergence_verified honesto | fila #10; sum.cpp | PENDENTE |
 | NUM-03 | ODE acoplado + ordem>1 + métodos Adams/BDF; otimização com restrições | ode.cpp:12; fila #11 | PENDENTE |
-| NUM-05 | DEC-07=B AGORA: conversor honesto + FailureKind + traps; C (allow_approx default-off) só após avaliação com guardas ESP32 registradas | decisiones.md DEC-07 | EXECUTÁVEL (ordem 6) |
+| NUM-05 | DEC-07=B em execução: conversor honesto `approximation_of(BoundedValue)` preservando BoundKind + FailureKind nos três contêineres + traps n_value(digits≤0); C (allow_approx default-off) só após avaliação com guardas ESP32 registradas | decisiones.md DEC-07 | EM ANDAMENTO (ordem 6) |
 
 ## CPL — Complexos (fontes: complex_analysis.md D1–D9)
 
