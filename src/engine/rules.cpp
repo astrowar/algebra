@@ -60,10 +60,14 @@ constexpr RuleId kSinZero = 401, kCosZero = 402, kTanZero = 403;
 constexpr RuleId kComplexRealOnly = 501;
 constexpr RuleId kExpZero = 601, kLogOne = 602, kAbsZero = 603;
 
-RuleFunction drop_from_add(std::function<bool(const Expression&)> drop) {
+// perf(size) C2: predicado como ponteiro-de-função, não std::function por valor — o único
+// chamador passa `is_zero` (função livre); capturar o PONTEIRO (8B) mantém o closure dentro do
+// SBO do libstdc++ ao entrar no RuleFunction, eliminando a alocação heap por construção da regra.
+RuleFunction drop_from_add(bool (*drop)(const Expression&)) {
   return [drop](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Add) return RuleResult::not_applicable();
-    const std::optional<std::vector<Expression>> kept = without(e.args(), drop);
+    const std::optional<std::vector<Expression>> kept =
+        without(e.args(), [drop](const Expression& f) { return drop(f); });
     if (!kept) return RuleResult::not_applicable();
     if (kept->empty()) return RuleResult::produced(number(0));
     if (kept->size() == 1) return RuleResult::produced((*kept)[0]);

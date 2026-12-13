@@ -415,5 +415,17 @@ A('    Agentes que usarem build-embed/build-wsl devem manter esse flag — é o 
 A('  * Passo 4: pedido de commit disparado ao mantenedor-docs; ack serial antes do C2.')
 A('')
 
+A('- **C2 APLICADO E MEDIDO (src/engine/rules.cpp)** — drop_from_add(std::function por valor) →')
+A('  ponteiro-de-função; captura 8B vive no SBO do libstdc++ ao entrar no RuleFunction. Única mudança;')
+A('  chamador único add_zero_rule(is_zero); drop_from_add é interno (namespace anônimo, sem header')
+A('  público). Medições: objeto rules.cpp text COFF 9 280→9 072 (**−208 B**), ELF 10 266→10 077')
+A('  (**−189 B**); caminho público algebraic_rules()+transform(x+0): allocs 27→25 (**−2/op**) e pico')
+A('  heap 1 092→1 060 (**−32 B**, caixa da predicate sumiu). Binários vinculados inalterados')
+A('  (44 046 / 35 016 — TU fora do consumer mínimo). Caracterização c1c2: saídas inalteradas.')
+A('  Portões: ctest build-f3 36/36 verde; function_length rc=0; module_budget ok. Probe dedicado:')
+A('  tools/probe_rules_alloc.cpp (reprodutível). Nota honesta: simplify() NÃO usa RuleSet — ganho de')
+A('  heap vale na API pública de transform/rules, não no caminho de simplificação.')
+A('')
+
 open('docs/size_ledger.md', 'w', encoding='utf-8', newline='\n').write('\n'.join(out) + '\n')
 print('ledger escrito:', len(out), 'linhas;', len(rows), 'symbols ELF,', len(coff_only), 'COFF-only')
