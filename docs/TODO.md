@@ -35,6 +35,8 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | ALG-03 | Normalização radical √8→2√2 (forma canônica de radicais) | conformance §1.13 | PENDENTE |
 | ALG-04 | `collect`/`coefficient` sob coeficientes paramétricos simples (auditoria classify GAP-declarado) | parametric_audit.md | PENDENTE |
 
+| INT-12 | Normalização MULTI-RADICAL: duas bases sqrt distintas no mesmo denominador (gap nomeado nas notas U6; ex.: 1/(√(1+x)·(1+x)) e formas Hermite-parciais com radicais) | docs/archive/notes_unit6_design.md linha 44-46 | PENDENTE |
+
 ## TRG — Trigonométricas/inversas/especiais
 
 | ID | Item | Origem | Status |
@@ -43,6 +45,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | TRG-02 | Ramos de inversas: arcsin(sin x)=x por intervalo principal; BranchLimited real no solve | INVERSE_TRIG_VALIDATION.md; fila #7 | AGUARDA-DECISÃO (DEC-04) |
 | TRG-03 | Valores especiais π/2: sin(π/2)=1 exige aritmética de constantes opacas (pi como Constant sem valor) | relatório transcendentes | PENDENTE |
 | TRG-04 | `trig_factor` e `function_expand` reais (fiéis à identidade hoje) | relatório transcendentes | PENDENTE |
+| TRG-05 | Extensão da `pythagorean_rule` (~8 linhas em trig_identities.cpp) marcada FALTA nas notas U5 — forma específica que trava um retail da amostra | docs/archive/notes_unit5_design.md:18 | PENDENTE |
 
 ## SLD — Solver/álgebra linear
 
@@ -144,3 +147,12 @@ domínio-linear já listados na seção SLD; aqui cobrem o que ficou FORA dessa 
 - `complexity.cpp`: best_candidate escolhe candidato por custo real em simplify.cpp (Fase 3).
 - `engine/limits.cpp`: marcado no próprio código como "ATENDIDO na fase runtime".
 - `index.cpp`: extração de partes REAL vive em algebra/structural.cpp (contrato em core/index.hpp).
+
+## Arquivos obsoletos arquivados (não apagar histórico — mover para docs/archive/)
+
+- docs/archive/notes_unit5_design.md — UNIDADE 5 concluída (recorrências implementadas);
+  pendentes extraídos: TRG-05 (pythagorean_rule) e INT-06 (sec/sech kinds)
+- docs/archive/notes_unit6_design.md — UNIDADE 6 concluída (linha √-quadrática);
+  pendentes extraídos: INT-12 (multi-radical); SR-27 já coberto por INT-11
+- docs/feedback.txt removido: 0 bytes desde o estágio esqueleto
+- Mantido ativo: notes_unit7_design.md (retails INT-01 em aberto)

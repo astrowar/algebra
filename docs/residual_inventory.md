@@ -6,7 +6,7 @@ Base: tools/gr_sample.tsv (89 casos), medição atual 58/89 = 65% (gr_probe.exe 
 - **ESFORÇO**: alcançável com generalização honesta, mas custo desproporcional à amostra (decisão);
 - **FORA**: fora do escopo elementar (não-elementar / decisão registrada).
 
-## Unidade 6 — linha √-quadrática (design: docs/notes_unit6_design.md)
+## Unidade 6 — linha √-quadrática (design: docs/archive/notes_unit6_design.md)
 | id | G&R | integrando | técnica exigida | classificação |
 |----|-----|-----------|------------------|---------------|
 | SR-27 | 2.242-1 | x/sqrt(1+x) | Q LINEAR afim: investigacao da ordem das linhas (affine-reduce já existe — provável bug de precedência/colapso) | U6 (correção, barato) |
