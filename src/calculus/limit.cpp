@@ -76,6 +76,20 @@ LimitResult apply_point(const Expression& expression, const LimitPoint& point,
   return result;
 }
 
+// --- helpers do canal componente-a-componente [N4=A] -------------------------------------
+
+// Motivo nomeado para o bloqueio: falha estruturada do escalar propaga verbatim; sem valor e
+// sem falha declarada = as regras nao cobrem a forma => NotSupported (categoria do enum).
+FailureKind blocking_kind(const LimitResult& component) {
+  return is_failure(component.failure) ? component.failure : FailureKind::NotSupported;
+}
+
+LimitVectorResult invalid_container() {
+  LimitVectorResult result;   // entrada sem no List: motivo nomeado, nunca vazio mudo
+  result.failure = FailureKind::InvalidArgument;
+  return result;
+}
+
 }  // namespace
 
 const char* direction_kind_name(DirectionKind kind) {
@@ -143,6 +157,28 @@ LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&
   // exigem deteccao explicita que ainda nao ha — permanece ausencia honesta.
   LimitResult result;
   result.failure = FailureKind::NotSupported;
+  return result;
+}
+
+// [N4=A] Canal vetor-like: o MESMO ponto vale para todos os elementos do List, em ordem
+// literal. O primeiro componente sem valor bloqueia o canal com motivo nomeado; os resolvidos
+// ate ai permanecem reportáveis em `.components` (o bloqueante entra com seu proprio status).
+LimitVectorResult limit_vector(const Expression& vector_expression, const LimitPoint& point,
+                               const Assumptions& assumptions, const LimitOptions& options) {
+  if (!is_list(vector_expression)) return invalid_container();
+  const std::vector<Expression> elements = vector_expression.args();
+  LimitVectorResult result;
+  for (std::size_t index = 0; index < elements.size(); ++index) {
+    const LimitResult component = limit(elements[index], point, assumptions, options);
+    result.components.push_back(component);
+    if (!component.resolved()) {
+      TRACE_STEP("limit/vector_blocked", elements[index], Expression(),
+                 "componente sem valor: canal bloqueado com motivo nomeado (N4=A)");
+      result.blocked_at = index;
+      result.failure = blocking_kind(component);
+      return result;
+    }
+  }
   return result;
 }
 

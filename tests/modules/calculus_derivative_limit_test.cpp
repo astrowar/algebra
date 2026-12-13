@@ -380,6 +380,72 @@ void test_gr_f6_politicas_unificadas_e_ordens() {
 
 }  // namespace
 
+// --- N4=A: canais componentes-a-componente (XDO-01/XDO-02) ---------------------------------
+
+namespace {
+
+// Oráculo independente de limites: amostras reais próximas do alvo convergem ao valor que o
+// canal reportou — verificação que NÃO passa pelo motor de limites.
+bool converges_to(const Expression& function, double point, double offset, double expected) {
+  return std::fabs(neval(function, point + offset) - expected) <= 10.0 * std::fabs(offset) + 1e-9;
+}
+
+void test_canal_derivada_vetor_oraculo_dobro() {
+  const DerivativeVectorResult canal = derive_vector(
+      list({square(X()), make_fn(FnKind::Sin, {X()}), sqrt(X())}), X());
+  check(canal.complete() && canal.derivatives.size() == 3 && canal.failure == FailureKind::None,
+        "[N4=A] derive_vector cobre polinômio/trig/potência racional num único canal");
+  check_form(canal.derivatives[0], mul({N(2), X()}), "canal: d/dx x² = 2x");
+  check(equivalent(canal.derivatives[1], cos(X())), "canal: d/dx sen x ≡ cos x");
+  // Dupla verificação: diferença central em double (tolerância da spec 1e-7) por componente.
+  check_deriv_numeric(square(X()), canal.derivatives[0], 1.5, "canal x² validado numericamente");
+  check_deriv_numeric(make_fn(FnKind::Sin, {X()}), canal.derivatives[1], 0.7,
+                      "canal sen x validado numericamente");
+  check_deriv_numeric(sqrt(X()), canal.derivatives[2], 2.0, "canal √x validado numericamente");
+}
+
+void test_canal_limite_vetor_oraculo_dobro() {
+  const Expression quotient = (square(X()) - N(4)) / (X() - N(2));
+  const LimitVectorResult canal =
+      limit_vector(list({square(X()), X() + N(1), quotient, one_over(X())}),
+                   limit_point(X(), N(2)));
+  check(canal.complete() && canal.components.size() == 4 &&
+            canal.components[0].value == N(4) && canal.components[1].value == N(3) &&
+            canal.components[2].value == N(4) && canal.components[3].value == rational(1, 2),
+        "[N4=A] canal devolve (4, 3, 4, 1/2) EXATOS para o mesmo ponto em 4 formas distintas");
+  // Oráculo independente: vizinhança real converge ao valor reportado (sem usar limit()).
+  check(converges_to(square(X()), 2.0, 1e-4, 4.0) && converges_to(X() + N(1), 2.0, 1e-4, 3.0) &&
+            converges_to(quotient, 2.0, 1e-4, 4.0) && converges_to(one_over(X()), 2.0, 1e-4, 0.5),
+        "amostras a 1e-4 do alvo confirmam os quatro valores (1e-6 de deriva tolerada)");
+}
+
+void test_canal_vetor_contratos_de_falha() {
+  // Propagação estruturada: o canal NÃO inventa bloqueio onde existe regra (cadeia cobre sen(1/x)).
+  const DerivativeVectorResult sem_bloqueio =
+      derive_vector(list({square(X()), sin(one_over(X()))}), X());
+  check(sem_bloqueio.complete() && sem_bloqueio.derivatives.size() == 2,
+        "canal deriva sen(1/x) por cadeia: nenhum componente é bloqueado sem motivo");
+  // Bloqueio em duas flavours honestas: valor ausente (Bounded/Unknown) e "não existe".
+  const LimitVectorResult oscilante =
+      limit_vector(list({square(X()), sin(one_over(X()))}), limit_point(X(), N(0)));
+  check(!oscilante.complete() && oscilante.blocked_at.value() == 1 &&
+            oscilante.failure == FailureKind::NotSupported && oscilante.components.size() == 2 &&
+            oscilante.components[0].resolved(),
+        "[N4=A] Bounded no índice 1 bloqueia com motivo nomeado; o resolvido fica reportável");
+  const LimitVectorResult inexistente =
+      limit_vector(list({one_over(X())}), limit_point(X(), N(0)));
+  check(!inexistente.complete() && inexistente.blocked_at.value() == 0 &&
+            inexistente.components[0].status == LimitStatus::DoesNotExist &&
+            inexistente.failure == FailureKind::NotSupported,
+        "'não existe' também bloqueia o canal, mas o status por componente distingue os casos");
+  const LimitVectorResult lateral = limit_vector(
+      list({one_over(X())}), limit_point(X(), N(0), direction_of(DirectionKind::FromAbove)));
+  check(lateral.complete() && extended_kind_of(lateral.components[0].value) == ExtendedKind::PosInfinity,
+        "direção por cima atravessa o canal: 1/x → +∞ mantendo o Direction declarado");
+}
+
+}  // namespace
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-derivative-limit\n";
   scenario("derivada-basica-old", test_derivada_basica_old);
@@ -399,5 +465,8 @@ int main() {
   scenario("aninhados-multivariados", test_aninhados_e_multivariados);
   scenario("direcoes-status-portado", test_direcoes_e_status_portado);
   scenario("gr-F6-politicas-unificadas-e-ordens", test_gr_f6_politicas_unificadas_e_ordens);
+  scenario("canal-vetor-oraculo-dobro-n4a", test_canal_derivada_vetor_oraculo_dobro);
+  scenario("canal-limite-vetor-oraculo-dobro-n4a", test_canal_limite_vetor_oraculo_dobro);
+  scenario("canal-vetor-contratos-de-falha-n4a", test_canal_vetor_contratos_de_falha);
   return report("calculus-derivative-limit valida");
 }

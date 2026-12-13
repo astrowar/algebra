@@ -482,6 +482,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -592,10 +595,13 @@ trig_to_exp
 `calculus/differentiate.hpp`
 
 ```
+DerivativeVectorResult::DerivativeVectorResult
+DerivativeVectorResult::complete
 DiffVar::DiffVar
 Expression
 derivative_of
 derivative_orders
+derive_vector
 diff_var
 differentiate
 is_derivative_operator
@@ -634,12 +640,15 @@ LimitResult::LimitResult
 LimitResult::needs_conditions
 LimitResult::resolved
 LimitStatus::LimitStatus
+LimitVectorResult::LimitVectorResult
+LimitVectorResult::complete
 direction_kind_name
 limit
 limit_multivariate
 limit_nested
 limit_point
 limit_status_name
+limit_vector
 ```
 
 `calculus/series.hpp`
@@ -1315,7 +1324,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 582._
+_Total de símbolos públicos listados: 588._
 
 ---
 
@@ -1505,6 +1514,15 @@ SYMMATH_API Expression differentiate(const Expression& expression, const Express
 SYMMATH_API Expression differentiate(const Expression& expression, std::initializer_list<DiffVar> variables)
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
   const RewriteTable& user_rules)
+struct DerivativeVectorResult
+
+// --- DerivativeVectorResult ---
+  std::vector<Expression> derivatives
+  std::optional<std::size_t> blocked_at
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool complete() const
+SYMMATH_API DerivativeVectorResult derive_vector(const Expression& vector_expression,
+  const Expression& variable)
 SYMMATH_API Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders)
 SYMMATH_API bool is_derivative_operator(const Expression& expression)
 SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression)
@@ -1610,6 +1628,17 @@ SYMMATH_API LimitResult limit_nested(const Expression& expression,
   const Assumptions& assumptions = {}, const LimitOptions& options = {})
 SYMMATH_API LimitResult limit_multivariate(const Expression& expression,
   const std::vector<LimitPoint>& points,
+  const Assumptions& assumptions = {},
+  const LimitOptions& options = {})
+struct LimitVectorResult
+
+// --- LimitVectorResult ---
+  std::vector<LimitResult> components
+  std::optional<std::size_t> blocked_at
+  FailureKind failure = FailureKind::None
+  SYMMATH_API bool complete() const
+SYMMATH_API LimitVectorResult limit_vector(const Expression& vector_expression,
+  const LimitPoint& point,
   const Assumptions& assumptions = {},
   const LimitOptions& options = {})
 ```

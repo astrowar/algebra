@@ -37,6 +37,21 @@ Expression apply_order(const Expression& expression, const Expression& variable,
   return current;
 }
 
+// --- helpers do canal componente-a-componente [N4=A] -------------------------------------
+
+DerivativeVectorResult invalid_container() {
+  DerivativeVectorResult result;   // entrada sem nó List: motivo nomeado, nunca vazio mudo
+  result.failure = FailureKind::InvalidArgument;
+  return result;
+}
+
+DerivativeVectorResult blocked(DerivativeVectorResult result, std::size_t index,
+                               FailureKind kind) {
+  result.blocked_at = index;
+  result.failure = kind;
+  return result;
+}
+
 }  // namespace
 
 Expression differentiate(const Expression& expression, const Expression& variable) {
@@ -113,6 +128,23 @@ ExprFunction operator_form(const Expression& operator_expression) {
   return [operator_expression](const Expression& argument) {
     return apply_function(operator_expression, {argument});
   };
+}
+
+// [N4=A] Canal vetor-like: D[elemento, variable] elemento a elemento, na ordem literal do List.
+// O primeiro elemento fora do dominio das regras bloqueia o canal com NotSupported e os
+// parciais já obtidos ficam reportáveis em `.derivatives` (prefixo dos indices bem-sucedidos).
+DerivativeVectorResult derive_vector(const Expression& vector_expression,
+                                     const Expression& variable) {
+  if (!is_list(vector_expression)) return invalid_container();
+  const std::vector<Expression> elements = vector_expression.args();
+  DerivativeVectorResult result;
+  for (std::size_t index = 0; index < elements.size(); ++index) {
+    const auto derivative = diff_core(elements[index], variable, Assumptions{});
+    if (!derivative)
+      return blocked(result, index, FailureKind::NotSupported);   // ausencia honesta, sem palpite
+    result.derivatives.push_back(*derivative);
+  }
+  return result;
 }
 
 }  // namespace symmath

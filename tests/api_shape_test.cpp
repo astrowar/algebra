@@ -2146,47 +2146,41 @@ void check_polynomial_rational_goldens() {
             polynomial_gcd(pow(X(), 2), X()) == X(), "grau 3, quociente x, gcd mônico x");
 }
 
+// N4=A: nomes/aridades e contrato dos canais componente-a-componente (XDO-01/XDO-02).
+// A matemática dourada vive nos módulos calculus-derivative-limit e cross_domain; aqui só o
+// CONTRATO DE SUPERFÍCIE: tipos, ordem literal, motivo nomeado e pureza.
+void test_vector_channels_surface() {
+  const DerivativeVectorResult derivada = derive_vector(list({pow(X(), 2), X()}), X());
+  const LimitVectorResult limite =
+      limit_vector(list({pow(X(), 2), X()}), limit_point(X(), number(1)));
+  check(derivada.complete() && derivada.derivatives.size() == 2 &&
+            derivada.failure == FailureKind::None && limite.complete() &&
+            limite.components.size() == 2 && limite.blocked_at.has_value() == false,
+        "canais vetor expõem resultado composto com um item por elemento do List");
+  const DerivativeVectorResult invalida = derive_vector(X(), X());
+  check(!invalida.complete() && invalida.failure == FailureKind::InvalidArgument,
+        "entrada sem nó List devolve InvalidArgument estruturado (nunca vazio mudo)");
+  check(derive_vector(list({}), X()).complete(),
+        "lista vazia é caso determinístico documentado: completo, zero componentes");
+}
+
+// A suíte é uma TABELA de ponteiros: o orquestrador fica curto (portão de comprimento)
+// e a ordem dos grupos continua literal.
 int main() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
-
-  testing::run(&test_symbol_identity);
-  testing::run(&test_arbitrary_precision_integer);
-  testing::run(&test_rationals_as_literals);
-  testing::run(&test_builders);
-  testing::run(&test_functions);
-  testing::run(&test_assumptions);
-  testing::run(&test_stub_contract);
-  testing::run(&test_structural);
-  testing::run(&test_engine_and_status);
-  testing::run(&test_purity);
-  testing::run(&test_typed_representation);
-  testing::run(&test_functions_and_composition);
-  testing::run(&test_patterns);
-  testing::run(&test_definitions);
-  testing::run(&test_evaluation_semantics);
-  testing::run(&test_functional_operations);
-  testing::run(&test_apply_semantics);
-  testing::run(&test_map_levels);
-  testing::run(&test_part_addresses);
-  testing::run(&test_simplify_options);
-  testing::run(&test_feedback_contracts);
-  testing::run(&test_pending_feedback_contracts);
-  testing::run(&test_feedback_contract_details);
-  testing::run(&test_calculus_surface);
-  testing::run(&test_core_gaps);
-  testing::run(&test_solver_surface);
-  testing::run(&test_known_limitations);
-  testing::run(&test_symbol_coverage);
-  testing::run(&test_latest_review_contracts);
-  testing::run(&test_structural_order);
-  testing::run(&test_asymmetric_boundaries);
-  testing::run(&test_matrices);
-  testing::run(&test_decimal_formatting);
-  testing::run(&test_exactness_vs_floating_point);
-  testing::run(&test_numeric_axis_declarations);
-  testing::run(&test_multiple_solutions_contract);
-
+  const std::vector<void (*)()> suites{
+    &test_symbol_identity, &test_arbitrary_precision_integer, &test_rationals_as_literals, &test_builders,
+    &test_functions, &test_assumptions, &test_stub_contract, &test_structural,
+    &test_engine_and_status, &test_purity, &test_typed_representation, &test_functions_and_composition,
+    &test_patterns, &test_definitions, &test_evaluation_semantics, &test_functional_operations,
+    &test_apply_semantics, &test_map_levels, &test_part_addresses, &test_simplify_options,
+    &test_feedback_contracts, &test_pending_feedback_contracts, &test_feedback_contract_details, &test_calculus_surface,
+    &test_core_gaps, &test_solver_surface, &test_known_limitations, &test_symbol_coverage,
+    &test_latest_review_contracts, &test_structural_order, &test_asymmetric_boundaries, &test_matrices,
+    &test_decimal_formatting, &test_exactness_vs_floating_point, &test_numeric_axis_declarations, &test_multiple_solutions_contract,
+    &test_vector_channels_surface};
+  for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }
 

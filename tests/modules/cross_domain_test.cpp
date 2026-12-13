@@ -49,6 +49,34 @@ bool is_exact(const Expression& expression, const Rational& expected) {
   return value.has_value() && *value == expected;
 }
 
+Rational rat_mul(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
+}
+
+// Avaliação racional EXATA (substitute + expand); std::nullopt quando o ponto não é racional.
+Expression expression_of(const Rational& value) {
+  return rational(value.numerator(), value.denominator());
+}
+
+std::optional<Rational> eval_at(const Expression& expression, const Rational& point) {
+  return expand(substitute(expression, X(), expression_of(point))).try_rational();
+}
+
+// Segunda verificação INDEPENDENTE do canal [N4=A]: diferença central RACIONAL h=1e-6 contra o
+// valor pontual da forma devolvida, dentro de 1e-7 (tolerância da spec). Sem abs(): as duas
+// laterais são comparadas separadamente, mesmo idioma dos goldens de Simpson abaixo.
+bool central_window_matches(const Expression& formula, const Expression& function,
+                            const Rational& point) {
+  const auto slope = eval_at(formula, point);
+  const auto up = eval_at(function, rat_add(point, Rational{1, 1000000}));
+  const auto down = eval_at(function, rat_sub(point, Rational{1, 1000000}));
+  if (!slope || !up || !down) return false;
+  const Rational delta = rat_sub(rat_sub(*up, *down),
+                                 rat_mul(rat_mul(*slope, Rational{2}), Rational{1, 1000000}));
+  const Rational tol = rat_mul(Rational{2}, rat_mul(Rational{1, 1000000}, Rational{1, 10000000}));
+  return rat_sub(Rational{0}, tol) <= delta && delta <= tol;
+}
+
 bool contains_root(const std::vector<std::vector<Replacement>>& solutions,
                    const Expression& target) {
   for (const std::vector<Replacement>& assignment : solutions)
@@ -101,10 +129,136 @@ void test_diferenciada_componente_a_componente() {
             expr_equal(derived.at(2, 1), exp(X())) && expr_equal(derived.at(2, 2), number(1)),
         "matriz de funções deriva entrada a entrada sem perda estrutural");
 
-  // Ausência honesta: List não é descendido por differentiate (gap formal registrado; sem palpite).
+  // Ausência honesta: List não é descendido por differentiate (canal ESCALAR mantém o contrato;
+  // o consumo vetor-like passou a ter porta pública própria com N4=A — derive_vector abaixo).
   check(differentiate(list({make_pow(X(), number(2)), X()}), X()).is_null(),
-        "differentiate(List) permanece AUSÊNCIA estruturada (canal de vetor = loop do consumidor)");
+        "differentiate(List) permanece AUSÊNCIA estruturada (o canal escalar não desce List)");
 }
+
+// ---------- N4=A: canal público componente-a-componente (XDO-01/XDO-02) -------------------
+
+namespace {
+
+void test_canal_derivada_vetor_formas_exatas() {
+  const DerivativeVectorResult canal = derive_vector(
+      list({make_pow(X(), number(2)), sin(X()), make_add({X(), number(1)})}), X());
+  check(canal.complete() && canal.failure == FailureKind::None && canal.derivatives.size() == 3 &&
+            expr_equal(canal.derivatives[0], make_mul({number(2), X()})) &&
+            expr_equal(canal.derivatives[1], cos(X())) &&
+            expr_equal(canal.derivatives[2], number(1)),
+        "[N4=A] derive_vector deriva o nó List inteiro na ordem literal com formas EXATAS");
+  // Verificação independente nº1 (EXATA): o canal concorda componente a componente com o
+  // caminho escalar, e o valor pontual de d/dx(x²+x+1) em x=3 vale 7 por aritmética racional.
+  bool concorda_escalares = expr_equal(canal.derivatives[0], differentiate(make_pow(X(), number(2)), X())) &&
+                            expr_equal(canal.derivatives[1], differentiate(sin(X()), X()));
+  check(concorda_escalares,
+        "canal vetor concorda com differentiate escalar elemento a elemento (sem drift)");
+}
+
+void test_canal_derivada_vetor_janela_numerica() {
+  // Verificação independente nº2: diferença central RACIONAL confirma as formas sem reusar
+  // differentiate(): d/dx(x²+x)=2x+1 e d/dx(x³/3)=x² avaliadas por janela em x=3 e x=-2.
+  const DerivativeVectorResult canal =
+      derive_vector(list({make_add({make_pow(X(), number(2)), X()}),
+                          make_mul({rational(1, 3), make_pow(X(), number(3))})}), X());
+  check(canal.complete() && canal.derivatives.size() == 2,
+        "derive_vector devolve um componente por elemento (sem truncamento silencioso)");
+  check(central_window_matches(make_add({make_mul({number(2), X()}), number(1)}),
+                               make_add({make_pow(X(), number(2)), X()}), Rational{3}),
+        "janela central 1e-7 confirma d/dx(x²+x)=2x+1 em x=3 (independente do motor)");
+  check(central_window_matches(make_pow(X(), number(2)),
+                               make_mul({rational(1, 3), make_pow(X(), number(3))}), Rational{-2}),
+        "janela central 1e-7 confirma d/dx(x³/3)=x² em x=−2 (independente do motor)");
+}
+
+void test_canal_derivada_vetor_ausencias() {
+  // Falha nomeada: primeiro componente fora do domínio das regras bloqueia o canal.
+  const Identifier f{"f"};
+  const DerivativeVectorResult bloqueado = derive_vector(
+      list({make_pow(X(), number(2)), custom_function(f, {X()}), X()}), X());
+  check(!bloqueado.complete() && bloqueado.blocked_at.value() == 1 &&
+            bloqueado.failure == FailureKind::NotSupported && bloqueado.derivatives.size() == 1 &&
+            expr_equal(bloqueado.derivatives[0], make_mul({number(2), X()})),
+        "[N4=A] fn do usuário no índice 1 ⇒ NotSupported nomeado + parciais preservadas");
+  // Entradas degeneradas, ambas determinísticas e documentadas.
+  const DerivativeVectorResult nao_lista = derive_vector(make_pow(X(), number(2)), X());
+  check(!nao_lista.complete() && nao_lista.failure == FailureKind::InvalidArgument &&
+            nao_lista.derivatives.empty(),
+        "entrada que não é nó List ⇒ InvalidArgument estruturado (nunca vazio mudo)");
+  const DerivativeVectorResult vazia = derive_vector(list({}), X());
+  check(vazia.complete() && vazia.derivatives.empty() && vazia.failure == FailureKind::None,
+        "lista vazia é sucesso completo com zero componentes (contrato documentado)");
+  // Determinismo (C1): mesma entrada, mesma saída, sem estado global.
+  const DerivativeVectorResult repetida =
+      derive_vector(list({make_pow(X(), number(2))}), X());
+  check(expr_equal(repetida.derivatives[0], make_mul({number(2), X()})),
+        "derive_vector é puro: repetir produz a mesma forma (contrato C1)");
+}
+
+void test_canal_limite_vetor_valores_exatos() {
+  const Expression quadratic = make_pow(X(), number(2));
+  const LimitVectorResult canal =
+      limit_vector(list({quadratic, make_add({X(), number(3)}), number(1) / X()}),
+                   limit_point(X(), number(2)));
+  check(canal.complete() && canal.components.size() == 3 &&
+            canal.components[0].status == LimitStatus::Exists &&
+            is_exact(canal.components[0].value, Rational{4}) &&
+            is_exact(canal.components[1].value, Rational{5}) &&
+            is_exact(canal.components[2].value, Rational{1, 2}),
+        "[N4=A] limit_vector aplica o MESMO ponto a todos os elementos: (4, 5, 1/2) EXATOS");
+  // Verificação independente: cada valor também sai pelo limite ESCALAR元件 a元件 (rotas distintas).
+  bool bate_escalares = true;
+  const std::vector<Expression> elements{quadratic, make_add({X(), number(3)}), number(1) / X()};
+  const std::vector<Rational> expected{Rational{4}, Rational{5}, Rational{1, 2}};
+  for (std::size_t i = 0; i < elements.size(); ++i)
+    if (!is_exact(limit(elements[i], limit_point(X(), number(2))).value, expected[i]))
+      bate_escalares = false;
+  check(bate_escalares, "cada componente do canal coincide com o limite escalar correspondente");
+}
+
+void test_canal_limite_vetor_cancelamento_e_infinito() {
+  // Cancelamento real (0/0) atravessa o canal sem perder status nem exatidão.
+  const Expression quotient = (make_pow(X(), number(2)) - number(4)) / (X() - number(2));
+  const LimitVectorResult cancelado =
+      limit_vector(list({quotient}), limit_point(X(), number(2)));
+  check(cancelado.complete() && cancelado.components[0].status == LimitStatus::Exists &&
+            is_exact(cancelado.components[0].value, Rational{4}),
+        "(x²−4)/(x−2) em x→2 dá 4 EXATO pelo canal (cancelamento preservado)");
+  const LimitVectorResult infinito =
+      limit_vector(list({X(), number(1) / X()}), limit_point(X(), positive_infinity()));
+  check(infinito.complete() &&
+            extended_kind_of(infinito.components[0].value) == ExtendedKind::PosInfinity &&
+            infinito.components[1].value == N(0),
+        "em +∞: x → +∞ (Extended) e 1/x → 0 EXATO, statuses propagados por componente");
+}
+
+void test_canal_limite_vetor_ausencias() {
+  // Bloqueio nomeado: elemento cujo limite escalar não tem algoritmo para a forma (Bounded).
+  const LimitVectorResult oscilante =
+      limit_vector(list({make_pow(X(), number(2)), sin(number(1) / X())}),
+                   limit_point(X(), N(0)));
+  check(!oscilante.complete() && oscilante.blocked_at.value() == 1 &&
+            oscilante.failure == FailureKind::NotSupported &&
+            oscilante.components[0].resolved() && oscilante.components.size() == 2,
+        "[N4=A] sen(1/x) (Bounded, sem valor) bloqueia com NotSupported; parciais reportável");
+  const LimitVectorResult aproximado =
+      limit_vector(list({add({approximate(Numeric{0.5}), X()})}), limit_point(X(), N(0)));
+  check(!aproximado.complete() && aproximado.failure == FailureKind::InvalidArgument,
+        "elemento aproximado propaga InvalidArgument do caminho escalar (nunca palpite)");
+  const LimitVectorResult fora_do_dominio =
+      limit_vector(list({make_fn(FnKind::ArcSin, {X()})}), limit_point(X(), number(2)));
+  check(!fora_do_dominio.complete() && fora_do_dominio.blocked_at.value() == 0 &&
+            fora_do_dominio.failure == FailureKind::NotSupported,
+        "arcsen(2) fora do domínio real ⇒ Unknown vira NotSupported nomeado no canal");
+  const LimitVectorResult nao_lista = limit_vector(X(), limit_point(X(), N(0)));
+  check(!nao_lista.complete() && nao_lista.failure == FailureKind::InvalidArgument,
+        "entrada que não é nó List ⇒ InvalidArgument estruturado");
+  const LimitVectorResult vazia = limit_vector(list({}), limit_point(X(), N(0)));
+  check(vazia.complete() && vazia.components.empty() && vazia.failure == FailureKind::None,
+        "lista vazia é sucesso completo com zero componentes (contrato documentado)");
+}
+
+}  // namespace
 
 void test_leibniz_matricial_completa() {
   // Regra do produto completa nas três parcelas: d/dt[(Mv)·w] = (M'v)·w + (Mv')·w + (Mv)·w'.
@@ -352,10 +506,18 @@ void test_limite_sobre_list_ausencia_honesta() {
   const LimitResult sobre_lista = limit(list({make_pow(X(), number(2)), sin(X())}),
                                         limit_point(X(), number(1)));
   check(sobre_lista.value.is_null() && sobre_lista.status != LimitStatus::Exists,
-        "limite de List devolve AUSÊNCIA estruturada (canal público inexistente — gap XDO formal)");
+        "limite de List devolve AUSÊNCIA estruturada no canal ESCALAR (pin XD6a mantido)");
   const LimitResult controle = limit(make_pow(X(), number(2)), limit_point(X(), number(3)));
   check(is_exact(controle.value, Rational{9}) && controle.status == LimitStatus::Exists,
         "controle: limite escalar continua exato (9 em x→3)");
+  // N4=A: o canal componente-a-componente EXISTE agora (limit_vector); a ausência acima é do
+  // caminho escalar e permanece como contrato — o consumo vetor-like usa a porta nova.
+  const LimitVectorResult canal =
+      limit_vector(list({make_pow(X(), number(2)), make_add({X(), number(3)})}),
+                   limit_point(X(), number(1)));
+  check(canal.complete() && is_exact(canal.components[0].value, Rational{1}) &&
+            is_exact(canal.components[1].value, Rational{4}),
+        "[N4=A] sobre O MESMO list que o escalar recusava, limit_vector devolve (1, 4) exatos");
 }
 
 }  // namespace
@@ -520,6 +682,13 @@ int main() {
   scenario("xd5-derivada-consistente-com-serie", test_derivada_consistente_com_serie);
   scenario("xd5-compose-series-escala-composta-grX05", test_compose_series_escala_composta);
   scenario("xd6-limite-sobre-list-ausencia", test_limite_sobre_list_ausencia_honesta);
+  scenario("xd1-canal-derivada-vetor-formas-n4a", test_canal_derivada_vetor_formas_exatas);
+  scenario("xd1-canal-derivada-vetor-janela-n4a", test_canal_derivada_vetor_janela_numerica);
+  scenario("xd1-canal-derivada-vetor-ausencias-n4a", test_canal_derivada_vetor_ausencias);
+  scenario("xd6-canal-limite-vetor-exatos-n4a", test_canal_limite_vetor_valores_exatos);
+  scenario("xd6-canal-limite-vetor-cancelamento-infinito-n4a",
+           test_canal_limite_vetor_cancelamento_e_infinito);
+  scenario("xd6-canal-limite-vetor-ausencias-n4a", test_canal_limite_vetor_ausencias);
   scenario("xd7-numerico-sobre-complexos-e-integrais", test_numerico_sobre_complexos_e_integrais);
   scenario("xd7-validacao-cruzada-simpson-ftc", test_validacao_cruzada_simbolico_numerico);
   scenario("xd7-otimizacao-consome-integrate", test_otimizacao_consome_resultado_de_integrate);

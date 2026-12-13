@@ -15,6 +15,8 @@
 #include "symmath/core/api.hpp"
 
 
+#include <cstddef>
+#include <optional>
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"   // ConditionPolicy, Assumptions
@@ -77,5 +79,34 @@ SYMMATH_API LimitResult limit_multivariate(const Expression& expression,
                                const std::vector<LimitPoint>& points,
                                const Assumptions& assumptions = {},
                                const LimitOptions& options = {});
+
+// --- canal componente-a-componente (decisao N4 = OPCAO_A) ---------------------------------
+//
+// Análogo escalar de `limit_nested`: o mesmo LimitPoint vale para TODOS os elementos do nó
+// List e a ordem é literal. `limit(List, ...)` continua devolvendo ausência estruturada
+// (pin XD6a em tests/modules/cross_domain_test.cpp); o consumo vetor-like passa por AQUI.
+// PROPAGAÇÃO HONESTA: o primeiro componente SEM valor (Unknown/DoesNotExist/Bounded ou falha
+// do caminho escalar) bloqueia o canal; os componentes já resolvidos permanecem reportáveis
+// em `components` (o bloqueante entra com seu próprio status — nada de palpite).
+// Mapeamento documentado do motivo: falha estruturada do escalar propaga verbatim
+// (InvalidArgument aproximação, ResourceLimit orçamento); quando o escalar respondeu sem
+// falha mas sem valor, o motivo é NotSupported ("as regras nao cobrem esta forma").
+// Lista vazia eh caso DETERMINISTICAMENTE definido: completo() == true com zero componentes.
+struct LimitVectorResult {
+  std::vector<LimitResult> components;   // um por componente processado (inclui o bloqueante)
+  std::optional<std::size_t> blocked_at;   // indice do 1º componente sem valor
+  FailureKind failure = FailureKind::None;
+
+  // Completo = todos os elementos processados com valor e sem motivo estruturado declarado
+  // (entrada fora do dominio também é incomplete: nada foi processado).
+  SYMMATH_API bool complete() const {
+    return !blocked_at.has_value() && failure == FailureKind::None;
+  }
+};
+
+SYMMATH_API LimitVectorResult limit_vector(const Expression& vector_expression,
+                                          const LimitPoint& point,
+                                          const Assumptions& assumptions = {},
+                                          const LimitOptions& options = {});
 
 }  // namespace symmath

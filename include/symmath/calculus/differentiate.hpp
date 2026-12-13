@@ -16,12 +16,15 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
+#include <cstddef>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"       // FailureKind no resultado estruturado (N4=A)
 #include "symmath/engine/composition.hpp"    // ExprFunction
 #include "symmath/engine/definitions.hpp"    // RewriteTable (regras do usuario)
 
@@ -53,6 +56,35 @@ SYMMATH_API Expression differentiate(const Expression& expression, std::initiali
 // Regras do usuário (ex.: f'[x_] := ...) como valor explícito, sem estado global.
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const RewriteTable& user_rules);
+
+// --- canal componente-a-componente (decisao N4 = OPCAO_A) ---------------------------------
+//
+// `list(a, b, ...)` e um NO List da AST; differentiate(List) continua sendo AUSÊNCIA honesta
+// (pin XD1d em tests/modules/cross_domain_test.cpp: o canal escalar nao desce List).
+// O consumo vetor-like passa por AQUI, sem estado global (contrato C1): cada elemento recebe
+// D[elemento, variable] na ordem literal e o PRIMEIRO fora do dominio das regras bloqueia o
+// canal com motivo nomeado — nunca vazio mudo nem placeholder silencioso.
+//
+// CONTRATO DE FALHA: `failure` usa o FailureKind vigente; a ausencia simbolica de derivada
+// para uma forma (funcao do usuario, |x| sem hipotese, ...) é reportada como NotSupported,
+// que e exatamente a categoria do enum para "as regras ainda nao cobrem esta forma".
+// Entrada que nao e um no List => InvalidArgument estruturado (nao e trap: o wrapper devolve
+// a falha ao consumidor). Lista vazia eh caso DETERMINISTICAMENTE definido: sucesso completo
+// com zero componentes (derivada do nothing é nothing), sem inventar sentinelas.
+struct DerivativeVectorResult {
+  std::vector<Expression> derivatives;             // prefixo calculado (indices < blocked_at)
+  std::optional<std::size_t> blocked_at;           // indice do 1º componente nao-diferenciavel
+  FailureKind failure = FailureKind::None;
+
+  // Completo = nenhum componente bloqueou o canal E nenhum motivo estruturado foi declarado
+  // (entrada fora do dominio também é incomplete: nada foi processado).
+  SYMMATH_API bool complete() const {
+    return !blocked_at.has_value() && failure == FailureKind::None;
+  }
+};
+
+SYMMATH_API DerivativeVectorResult derive_vector(const Expression& vector_expression,
+                                                const Expression& variable);
 
 // --- derivada como operador --------------------------------------------------
 
