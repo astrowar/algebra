@@ -265,9 +265,15 @@ void test_autovalores_racionais_e_gap() {
   check(jordan.pairs.size() == 1 && jordan.pairs[0].algebraic_multiplicity == 2 &&
             jordan.pairs[0].eigenspace_basis.size() == 1,
         "bloco de Jordan: multiplicidade 2, espaco proprio REAL de dimensao 1");
+  // SLD-01: ANTES este check pinava AUSÊNCIA honesta ("grau >= 3: gap NotSupported") para
+  // identity(3); o caminho charpoly+deflação agora fecha o caso com prova: lambda=1 com
+  // multiplicidade algébrica 3 e espaço próprio DIM 3 (identidade => nucleos de A-I = R^3).
   const EigenResult cubic = eigensystem(Matrix::identity(3));
-  check(cubic.pairs.empty() && is_failure(cubic.failure),
-        "grau >= 3: gap HONESTO (NotSupported), nada fabricado");
+  check(cubic.pairs.size() == 1 && cubic.failure == FailureKind::None &&
+            expr_equal(cubic.pairs[0].value, number(1)) &&
+            cubic.pairs[0].algebraic_multiplicity == 3 &&
+            cubic.pairs[0].eigenspace_basis.size() == 3,
+        "SLD-01 GOLDEN (pin atualizado): identity(3) -> lambda=1 mult 3 com base completa do espaco proprio");
 }
 
 void test_lp_optimal_infeasible_unbounded() {
@@ -1237,6 +1243,203 @@ void register_mat01_scenarios() {
   scenario("lp-mat01-limites-sem-restricoes", test_lp_mat01_limites_sem_restricoes);
 }
 
+// ============ SLD-01 — autovalores grau >= 3 racionais (charpoly geral + Cardano/Ferrari) ============
+
+// Companion matricial de polinômio MÔNICO: linha final carrega -a_0..-a_{n-1}, subdiagonal 1.
+// det(tI - C) = t^n + a_{n-1}t^{n-1} + ... + a_0 (convenção verificada em n=2 contra o pin vigente).
+Matrix monic_companion(const std::vector<long long>& low_coeffs) {
+  const std::size_t n = low_coeffs.size();
+  std::vector<Vector> rows;
+  for (std::size_t r = 0; r < n; ++r) {
+    Vector line;
+    for (std::size_t c = 0; c < n; ++c)
+      line.push_back(c == n - 1 ? number(-low_coeffs[r])
+                  : (c + 1 == r ? number(1) : number(0)));
+    rows.push_back(std::move(line));
+  }
+  return Matrix::from_rows(rows);
+}
+
+// Canal (ii) independente para VALORES publicados: avaliação decimal das árvores sob atribuição
+// vazia (só racionais/radicais numéricos), comparada contra o valor esperado à mão (<1e-10).
+bool sld01_values_match(const EigenResult& result, const std::vector<double>& expected_sorted) {
+  std::vector<double> got;
+  for (const Eigenpair& pair : result.pairs) got.push_back(eval_double(pair.value, {}));
+  std::sort(got.begin(), got.end());
+  if (got.size() != expected_sorted.size()) return false;
+  for (std::size_t index = 0; index < got.size(); ++index)
+    if (std::fabs(got[index] - expected_sorted[index]) > 1e-10) return false;
+  return true;
+}
+
+void test_sld01_cubico_split_racional() {
+  // CROSS-GOLDEN algebra_old (pin solver-goldens-algebra-old): x^3-6x^2+11x-6 -> {1,2,3}.
+  const Matrix matrix = monic_companion({-6, 11, -6});
+  const EigenResult result = eigensystem(matrix);
+  check(result.pairs.size() == 3 && result.failure == FailureKind::None,
+        "SLD-01 GOLDEN: companion de (t-1)(t-2)(t-3) fecha os 3 autovalores racionais");
+  bool ordered = result.pairs.size() == 3;
+  for (std::size_t index = 0; ordered && index < 3; ++index)
+    ordered = expr_equal(result.pairs[index].value, number(static_cast<long long>(index + 1))) &&
+              result.pairs[index].algebraic_multiplicity == 1 &&
+              result.pairs[index].eigenspace_basis.size() == 1;
+  check(ordered, "SLD-01: raizes 1,2,3 em ordem crescente, multiplicity 1, base DIM 1 cada");
+  const std::map<std::string, double> none;
+  for (const Eigenpair& pair : result.pairs)
+    check_eigen_claim(matrix, pair.value, pair.eigenspace_basis[0], none, true);
+  // Invariantes globais independentes: soma das raizes = trace = 6; produto = det = 6.
+  check(sld01_values_match(result, {1.0, 2.0, 3.0}),
+        "SLD-01 (ii): valores avaliados numericamente coincidem com {1,2,3} (<1e-10)");
+  check(std::fabs(determinant(matrix).value.rational_value().numerator().to_long_long()) == 6,
+        "SLD-01: det(companion) = 6 bate com o produto das raizes encontradas");
+}
+
+void test_sld01_jordan_defeituoso() {
+  const Matrix matrix = Matrix::from_rows(
+      {{number(1), number(1), number(0)}, {number(0), number(1), number(1)},
+       {number(0), number(0), number(1)}});
+  const EigenResult result = eigensystem(matrix);
+  check(result.pairs.size() == 1 && result.pairs[0].algebraic_multiplicity == 3 &&
+            expr_equal(result.pairs[0].value, number(1)),
+        "SLD-01: bloco de Jordan 3x3 -> lambda=1 com multiplicidade algébrica 3");
+  if (result.pairs.size() != 1) return;
+  check(result.pairs[0].eigenspace_basis.size() == 1,
+        "SLD-01: espaco proprio REAL tem dimensao 1 (defeituosa) — sem preenchimento");
+  const std::map<std::string, double> none;
+  check_eigen_claim(matrix, result.pairs[0].value, result.pairs[0].eigenspace_basis[0], none, true);
+}
+
+void test_sld01_bloco_simetrico_mix() {
+  const Matrix matrix = Matrix::from_rows(
+      {{number(3), number(1), number(0)}, {number(1), number(3), number(0)},
+       {number(0), number(0), number(5)}});
+  const EigenResult result = eigensystem(matrix);
+  bool spectrum = result.pairs.size() == 3 && result.failure == FailureKind::None;
+  const long long expected[] = {2, 4, 5};
+  for (std::size_t index = 0; spectrum && index < 3; ++index)
+    spectrum = expr_equal(result.pairs[index].value, number(expected[index])) &&
+               result.pairs[index].algebraic_multiplicity == 1 &&
+               result.pairs[index].eigenspace_basis.size() == 1;
+  check(spectrum,
+        "SLD-01 GOLDEN: bloco [[3,1],[1,3]]+diag(5) -> espectro {2,4,5} com bases unitarias");
+  const std::map<std::string, double> none;
+  for (const Eigenpair& pair : result.pairs)
+    check_eigen_claim(matrix, pair.value, pair.eigenspace_basis[0], none, true);
+}
+
+void test_sld01_radical_residuo_quadratico() {
+  const Matrix matrix = Matrix::from_rows(
+      {{number(0), number(2), number(0)}, {number(1), number(0), number(0)},
+       {number(0), number(0), number(1)}});
+  const EigenResult result = eigensystem(matrix);
+  check(result.pairs.size() == 3 && result.failure == FailureKind::None,
+        "SLD-01 GOLDEN: charpoly (t^2-2)(t-1) fecha mix racional+radical com prova");
+  check(result.pairs.size() == 3 &&
+            expr_equal(result.pairs[0].value, number(1)) &&
+            result.pairs[0].eigenspace_basis.size() == 1,
+        "SLD-01: autovalor racional 1 ganha base do nucleos provada");
+  // CROSS-CHECK estrutural contra o caminho 2x2 vigente (mesma fabrica quadratic_roots):
+  // as duas arvores de radical devem ser IDENTICAS estrutura a estrutura.
+  const EigenResult block = eigensystem(
+      Matrix::from_rows({{number(0), number(2)}, {number(1), number(0)}}));
+  check(result.pairs.size() == 3 && block.pairs.size() == 2 &&
+            expr_equal(result.pairs[1].value, block.pairs[0].value) &&
+            expr_equal(result.pairs[2].value, block.pairs[1].value),
+        "SLD-01 CROSS-CHECK: valores radicales idênticos aos que o caminho 2x2 já publica");
+  check(result.pairs.size() == 3 && result.pairs[1].eigenspace_basis.empty() &&
+            result.pairs[2].eigenspace_basis.empty(),
+        "SLD-01: autovalores radicais publicam base VAZIA — ausência geométrica honesta");
+  check(sld01_values_match(result, {-std::sqrt(2.0), 1.0, std::sqrt(2.0)}),
+        "SLD-01 (ii): avaliacoes numericas = {-sqrt2, 1, sqrt2} dentro de 1e-10");
+  const std::map<std::string, double> none;
+  check_eigen_claim(matrix, result.pairs[0].value, result.pairs[0].eigenspace_basis[0], none, true);
+}
+
+void test_sld01_bicuadratica_e_multiplicidade() {
+  // ADVERSARIAL de certificacao: t^4-5t^2+6 = (t^2-2)(t^2-3) — 4 valores simples.
+  const EigenResult simple = eigensystem(monic_companion({6, 0, -5, 0}));
+  check(simple.pairs.size() == 4 && simple.failure == FailureKind::None,
+        "SLD-01 GOLDEN: bicustrata (t^2-2)(t^2-3) fecha os 4 radicais com prova");
+  bool all_simple = simple.pairs.size() == 4;
+  for (const Eigenpair& pair : simple.pairs)
+    all_simple = all_simple && pair.algebraic_multiplicity == 1 &&
+                 pair.eigenspace_basis.empty();
+  check(all_simple, "SLD-01: cada raiz com multiplicity 1 e base vazia (ausência honesta)");
+  check(sld01_values_match(simple, {-std::sqrt(3.0), -std::sqrt(2.0),
+                                    std::sqrt(2.0), std::sqrt(3.0)}),
+        "SLD-01 (ii): valores = -+sqrt2, -+sqrt3 dentro de 1e-10");
+  // ADVERSARIAL: t^4-4t^2+4 = (t^2-2)^2 — raizes DOBLAS fora de Q exigem certificacao por
+  // divisao exata pelo polinomio minimo (teste por derivadas nao seria sound com atomos opacos).
+  const EigenResult doubled = eigensystem(monic_companion({4, 0, -4, 0}));
+  bool certified_double = doubled.pairs.size() == 2 && doubled.failure == FailureKind::None;
+  for (const Eigenpair& pair : doubled.pairs)
+    certified_double = certified_double && pair.algebraic_multiplicity == 2;
+  check(certified_double,
+        "SLD-01 GOLDEN adversarial: (t^2-2)^2 -> {-sqrt2, sqrt2} cada um com multiplicidade 2 PROVADA");
+  check(sld01_values_match(doubled, {-std::sqrt(2.0), std::sqrt(2.0)}),
+        "SLD-01 (ii): valores duplicados avaliados = -+sqrt2 (<1e-10)");
+}
+
+void test_sld01_ferrari_quartico_real() {
+  // t^4-9t^2-6t-1 = (t^2+3t+1)(t^2-3t-1): resolvente z^3-18z^2+85z-36 tem raiz z0=9 QUADRADA
+  // => s=3 racional => quatro raizes reais radicales por formula quadratica.
+  const Matrix matrix = monic_companion({-1, -6, -9, 0});
+  const EigenResult result = eigensystem(matrix);
+  check(result.pairs.size() == 4 && result.failure == FailureKind::None,
+        "SLD-01 GOLDEN: quartico via Ferrari (resolvente 9=3^2) fecha as 4 raizes reais");
+  bool all_simple = result.pairs.size() == 4;
+  for (const Eigenpair& pair : all_simple ? result.pairs : std::vector<Eigenpair>{})
+    all_simple = all_simple && pair.algebraic_multiplicity == 1 &&
+                 pair.eigenspace_basis.empty();
+  check(all_simple, "SLD-01: 4 raizessimples com multiplicidade 1 e bases vazias (honestas)");
+  check(sld01_values_match(result,
+                           {(-3.0 - std::sqrt(5.0)) / 2.0, (-3.0 + std::sqrt(5.0)) / 2.0,
+                            (3.0 - std::sqrt(13.0)) / 2.0, (3.0 + std::sqrt(13.0)) / 2.0}),
+        "SLD-01 (ii): valores = (-3-+sqrt5)/2 e (3-+sqrt13)/2 dentro de 1e-10");
+  // Invariante global: soma das raizes = 0 (= -a_3 da companion) dentro de 1e-10.
+  double total = 0.0;
+  for (const Eigenpair& pair : result.pairs) total += eval_double(pair.value, {});
+  check(std::fabs(total) < 1e-10, "SLD-01: soma das raizes ferrari = trace = 0 (<1e-10)");
+}
+
+void test_sld01_ausencias_honestas() {
+  const EigenResult cubic = eigensystem(monic_companion({-1, -1, 0}));   // t^3 - t - 1 irredutivel
+  check(cubic.pairs.empty() && cubic.failure == FailureKind::NotSupported,
+        "SLD-01 barreira: cubico irredutivel (casus um-real, delta<0): raiz Cardano-cubo + par "
+        "conjugado D28 — classificação é decidida pelo sinal de delta, mas publicar exigiria prova "
+        "de resíduo multi-átomo: AUSÊNCIA honesta (STURM segue gap formal)");
+  const EigenResult quintic = eigensystem(monic_companion({-1, -1, 0, 0, 0}));   // t^5-t-1
+  check(quintic.pairs.empty() && quintic.failure == FailureKind::NotSupported,
+        "SLD-01 barreira: grau >= 5 Abel-Ruffini — RootOf coerente end-to-end é o gap SLD-03");
+  const EigenResult symbolic = eigensystem(Matrix::from_rows(
+      {{X() + Y(), number(1), number(0)}, {number(0), number(1), number(0)},
+       {number(0), number(0), number(2)}}));
+  check(symbolic.pairs.empty() && symbolic.failure == FailureKind::NotSupported,
+        "SLD-01 barreira: entradas compostas fora do domínio Racional permanecem ausência");
+  const EigenResult approximated = eigensystem(Matrix::from_rows(
+      {{approximate(Numeric{0.5}), number(1), number(0)}, {number(0), number(1), number(0)},
+       {number(0), number(0), number(2)}}));
+  check(approximated.pairs.empty() && is_failure(approximated.failure),
+        "SLD-01 barreira: valor aproximado NS-05 permanece ausência estruturada");
+}
+
+// Registros SLD-01 agrupados para manter o corpo de main abaixo do teto de linhas.
+void register_sld01_scenarios() {
+  scenario("sld01-cubico-split-racional", test_sld01_cubico_split_racional);
+  scenario("sld01-jordan-defeituoso", test_sld01_jordan_defeituoso);
+  scenario("sld01-bloco-simetrico-mix", test_sld01_bloco_simetrico_mix);
+  scenario("sld01-radical-residuo-quadratico", test_sld01_radical_residuo_quadratico);
+  scenario("sld01-bicuadratica-e-multiplicidade", test_sld01_bicuadratica_e_multiplicidade);
+  scenario("sld01-ferrari-quartico-real", test_sld01_ferrari_quartico_real);
+  scenario("sld01-ausencias-honestas", test_sld01_ausencias_honestas);
+}
+
+// Registros SLD-05+SLD-01 juntos: mantém main() dentro do teto de linhas (edição mínima).
+void register_sld05_and_sld01_scenarios() {
+  register_sld05_scenarios();
+  register_sld01_scenarios();
+}
+
 }  // namespace
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
@@ -1267,6 +1470,6 @@ int main() {
   register_mat01_scenarios();
   register_mat05_scenarios();
   register_mat03_scenarios();
-  register_sld05_scenarios();
+  register_sld05_and_sld01_scenarios();
   return report("linalg valida");
 }
