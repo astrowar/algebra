@@ -28,6 +28,7 @@ _(preenchida conforme áreas concluem — ordem solve → equivalence → calcul
 |---|---|---|---|---|---|---|
 | solve (PARCIAL — parada §9) | 1 | 1 | 1 | — | — | — |
 | equivalence (COMPLETA) | 2 | — | — | 1 | — | 241/243 casos OK |
+| calculus (COMPLETA) | 1 | 1* | — | — | 11 ausências mapeadas | 185+ verificados; *CAL-002 classe fronteira/ramo |
 | integration | — | — | — | — | — | — |
 | limits | — | — | — | — | — | — |
 | derivatives | — | — | — | — | — | — |
@@ -115,6 +116,48 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 **Nuance registrada (não suaviza):** a identidade vale em ℂ\{0}; o defeito é provar igualdade total sem a hypothesis que o contrato do projeto exige (D01/D04 demonstram que domínio-honesto é política da casa; pegadinha #18 é spec escrita).
 
 **Reprodução:** `tools/audit/eq_probe.cpp` caso EQ-F6d; determinista em 3 seeds.
+
+### CAL-001 — S1 WRONG · calculus (integrate_definite) · proven (álgebra) + numeric-evidence
+
+**Entrada:** `integrate_definite(x^-2, x∈[-1,1])` (e variantes).
+
+**Saída do motor:** `status=Closed`, valor **−2** (e `x^-4 → −2/3`, `x^-3 → 0` em [-1,1]).
+
+**Esperado e por quê:** todas divergem (polo não-integrável em x=0 interior); F(b)−F(a) dobra finite sobre polo. O enum já possui `Divergent` e `PrincipalValueOnly` — não usados aqui. Verificador independente: varredura de singularidade interior detecta polo em 0; controles limpos corretos (`x²` em [-1,2]=3, `x^-2` em [1,2]=1/2 — quadratura numeric-evidence).
+
+**Causa [CONFIRMADA]:** `src/calculus/integrate.cpp:1219` (`integrate_definite`) — FTC pura via eval_at sem scan de singularidade INTERIOR (hipótese H01 da Fase A confirmada). Odd-pole via Mul-não-dobrável cai em ausência honesta ((2x+3)/(x−1)² unevaluated), mas potências puras de base x dobram exato e publicam Closed.
+
+**Reprodução:** `tools/audit/calc_probe.cpp` família H01-ftc-interior-pole + `tools/audit/verify_calculus.py` (--selftest valida o verificador).
+
+### CAL-002 — S1 WRONG (classe domínio/ramo) · calculus (limit) · proven
+
+**Entrada:** `limit(sqrt(x), x→0, TwoSided)` e `Direction::FromBelow`.
+
+**Saída do motor:** `Exists 0` em ambos, **conditions vazias**. Sequências independentes: lado esquerdo indefinido em ℝ (undef em toda a sequência ε→0⁻); lado direito → 0 ✓.
+
+**Esperado e por quê:** em ℝ o limite bilateral de √x em 0 não existe (lado esquerdo fora do domínio); contrato honesty da casa (pegadinhas #15/#11, DEC-04) exige unilateralidade ou condição. Sob ramo complexo principal o 0 seria defensável, mas o motor não declara essa convenção no resultado.
+
+**Causa [CONFIRMADA]:** `src/calculus/limit_detail.cpp:63` (`eval_pow`: 0^{fracionário positivo} = 0 independentemente da direção) consumida pela rota de continuidade (:409 ff) — hipótese H02 confirmada. Nota de convenção: `pow(x, 2/3)` bilateral → Exists 0 é legítimo sob raiz real ímpar (não defeito; ambiguidade de convenção registrada).
+
+**Controles corretos (H10 confirmado):** 1/x ±∞ laterais certos, two-sided DNE; 1/x² two-sided +∞; cancelamentos removíveis (x²−1)/(x−1) → 1@0 e 2@1; x/(x²−1)@1 pole ímpar lateral/two-sided certos; abs(x)/x two-sided → Unknown (honesto; Poderia ser DoesNotExist — nota S5).
+
+### CAL-003 — S2-candidato (omissão de condições de domínio) · calculus (oráculo/integ_detail) · proven
+
+**Entrada:** `integrate(tan(x), x, AntiderivativeDomain::Real)`.
+
+**Saída do motor:** `Closed −log(cos x)` com **conditions VAZIAS**.
+
+**Inconsistência decisiva:** irmãos com polo explícito RECEBEM condição — `1/x → log(x)+nonzero(x)`, `1/(x−2) → nonzero(x−2)`, `(x−1)⁻² → nonzero(x−1)`. Polos dentro de Fn (cos x de tan) não são coletados.
+
+**Esperado e por quê:** −log(cos x) só é primitiva real onde cos x≠0 (e >0 para log real); publicar Closed no domínio Real sem qualquer condition viola o canal de domínio que a própria biblioteca usa nos casos Pow⁻¹. Severidade final (S2 vs convenção documentada) fica para triagem humana — evidência reportada crua.
+
+**Causa [CONFIRMADA]:** `src/calculus/integ_detail.cpp:460` (`collect_poles` visita SOMENTE nós Pow⁻) — hipótese H03 parcialmente confirmada (canal existe e funciona; cobertura incompleta).
+
+### H04 REFUTADO (registrado como negATIVO)
+`integrate(x·(x²)^{-1/2})` → `(x²)^{1/2}` (=|x|) com condition nonzero(x) — correto inclusive em pontos negativos (verificado); `integrate(sqrt(x²))` → ausência honesta (não fabricou x²/2). A perna radical do oráculo NÃO produziu valor errado nas instâncias testadas; limitação: só uma família radical adversarial testada (§6).
+
+### Mapas de ausência honesta (S5/informacional, §5.2/§6)
+H05: √(2x²+1), √(3−x²) ausentes (líder não-quadrado-perfeito); √(x²+2) RESOLVIDO e verificado. H06: 1/(1+2x²) ausente (gate √(B/A)); 1/(1−x²) resolvido via parciais COM condições corretas; (x+1)/(x²+1) resolvido. H07: parciais all-or-nothing confirmado ((x−1)(x²+x+1) ausente; produto linear completo resolvido). Definida ∫₀¹√x dx unevaluated虽 a indefinida fecha (gap de completude menor). d|2x| → null (cadeia/abs narrow trigger, diff_detail.cpp:178).
 
 
 ## 4. Mapas de cobertura por família de regra
