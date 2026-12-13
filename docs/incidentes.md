@@ -9,6 +9,12 @@ Log persistente de travamentos/anomalias operacionais do fluxo de agentes. Forma
 - **Desfecho**: ENCERRADO — worker pós-interrupt concluiu o lote INT-02 integralmente (multi-quadráticas irredutíveis em frações parciais; +227 linhas integ_detail.cpp + testes; ctest 36/36 em ambos os perfis de exceção; sem reexecução do comando que travou). Lote na working tree aguardando ciclo revisão→commit.
 - **Lições registradas**: todo comando que executa binários de teste deve nascer sob `timeout` explícito (regra já vigente — reforçar em briefings de workers futuros); o watchdog funcionou como detector, mantê-lo no ciclo entre ondas.
 
+## INC-02 — Corrupção de configuração de proxy (detectado pelo otimizador durante C1)
+
+- **Sintoma**: `build-embed` reconfigurado por frente terceirizada com `SYMMATH_EMBEDDED_FLAGS=OFF` (gc-sections inerte → números de flash inflados ~121 KB) e `build-wsl` apagado.
+- **Ação**: ambos restaurados à config canônica (EMBEDDED_FLAGS=ON); números de C1 todos pós-restore; registrado no ledger §6 com alerta geral.
+- **Lição**: toda medição de tamanho confere as flags do proxy ANTES de aceitar números (mesma classe do erro que inflou o LTO em −77%→−20,7%).
+
 ## REG-01 — Registro de bloqueios de fila (varredura do usuário, pós-onda13)
 
 Varredura pediu triagem com regra 'bloqueou ⇒ pular, seguir, anotar'. Estado na varredura:
