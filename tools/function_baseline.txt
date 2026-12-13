@@ -4,7 +4,7 @@ examples/physics_throw.cpp main#0 40
 examples/quartic_oscillator.cpp step_closed_form#0 54
 examples/wolfram_recipes.cpp recipe_spherical_one_liner#0 51
 examples/wolfram_recipes.cpp return#0 45
-src/core/format.cpp dump_arguments#0 118
+src/core/format.cpp dump_arguments#0 116
 src/engine/status.cpp is_debug_stub_build#0 52
 src/engine/status.cpp operation_name#0 98
 src/internal/text.cpp format_fixed#0 49
