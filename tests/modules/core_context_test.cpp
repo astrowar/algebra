@@ -29,15 +29,37 @@ void test_assumptions_imutaveis() {
 }
 
 void test_assumptions_derivacao() {
-  // Sem motor de inferência: implies_positive só devolve o DECLARADO diretamente.
+  // COR-07: unica inferencia sound — greater(x, c) com c racional >= 0 prova positive(x).
   const Assumptions declared = assumptions({positive(X())});
   check(declared.implies_positive(X()), "positivo declarado implica positivo (consulta direta)");
   const Assumptions ordered = assumptions({greater(X(), N(0))});
-  check(!ordered.implies_positive(X()), "ordering NÃO vira inferência silenciosa (sem motor ainda)");
+  check(ordered.implies_positive(X()) && ordered.has_positive(X()),
+        "greater(x,0) alimenta a guarda de positivity (inferência sound)");
+  const Assumptions ordered_positive_bound = assumptions({greater(X(), rational(3, 2))});
+  check(ordered_positive_bound.has_positive(X()), "greater(x, 3/2) tambem prova positive(x)");
+  const Assumptions negative_bound = assumptions({greater(X(), N(-1))});
+  check(!negative_bound.has_positive(X()) && !negative_bound.implies_positive(X()),
+        "adversarial: greater(x,-1) nao prova positivity");
+  const Assumptions symbolic_bound = assumptions({greater(X(), Y())});
+  check(!symbolic_bound.has_positive(X()), "cota não-racional nada prova (ausência honesta)");
   const Assumptions eq = assumptions({equal(X(), N(2))});
   check(eq.has_equal(X(), N(2)), "igualdade parametrizada é consultável");
+  check(!eq.has_positive(X()), "equal(nao-related) permanece intacto");
   check(!format(less(X(), Y())).empty(),
         "impressão de hipótese existe (forma é contrato do formatador)");
+}
+
+void test_power_expand_inferencia_golden() {
+  // Golden COR-07: Greater(x,0) agora alimenta a guarda do power_expand.
+  const Expression result =
+      power_expand(pow(mul({X(), Y()}), rational(1, 2)),
+                   assumptions({greater(X(), N(0)), positive(Y())}));
+  check(result == mul({sqrt(X()), sqrt(Y())}),
+        "power_expand: (x·y)^½=√x·√y sob greater(x,0)&&positive(y)");
+  check(power_expand(pow(mul({X(), Y()}), rational(1, 2)),
+                     assumptions({greater(X(), N(-1)), positive(Y())})) ==
+            pow(mul({X(), Y()}), rational(1, 2)),
+        "adversarial: greater(x,-1) deixa power_expand fiel à entrada");
 }
 
 void test_politicas() {
@@ -78,6 +100,7 @@ int main() {
   scenario("assumptions-consulta", test_assumptions_consulta);
   scenario("assumptions-imutaveis", test_assumptions_imutaveis);
   scenario("assumptions-derivacao", test_assumptions_derivacao);
+  scenario("power-expand-inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);
   scenario("atributos-simbolo", test_atributos_simbolo);
   scenario("complexidade", test_complexidade);

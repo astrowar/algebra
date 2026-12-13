@@ -110,7 +110,6 @@ fixado por golden xd8).
 | COR-04 | Promover cancelamento racional ao equivalent() público (D01/D04 adversariais no caminho) | decisões D02 | AGUARDA-DECISÃO (DEC-01) |
 | COR-05 | Canal pleno de condições downstream: substitute/simplify recebendo GuardedExpression | F4b | AGUARDA-DECISÃO (DEC-05) |
 | COR-06 | Parciais mistas irrepresentíveis: Derivative canônico com variáveis no DiffVar | F6b | PENDENTE |
-| COR-07 | Inferência de hypotheses alimenta guards: Greater(x,0)⇒Positive(x) e cadeias análogas hoje fora do alcance de has_positive/has_integer (guardas do power_expand só respondem o declarado diretamente) | follow-up TRG-01 (worker trg01) | EM ANDAMENTO |
 
 ## LONG — Longo prazo (doc de design obrigatório antes)
 

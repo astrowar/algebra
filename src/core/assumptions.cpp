@@ -38,9 +38,14 @@ bool Assumptions::has_integer(const Expression& n) const {
   });
 }
 
+// COR-07: inferencia Sound e trivial embutida na consulta — greater(x, c) com c racional
+// nao-negativo prova x > 0, logo has_positive responde por declaracao OU por essa unica regra.
 bool Assumptions::has_positive(const Expression& x) const {
   return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
-    return a.kind == PredicateKind::Positive && expr_equal(a.subject, x);
+    if (a.kind == PredicateKind::Positive && expr_equal(a.subject, x)) return true;
+    if (a.kind != PredicateKind::Greater || !expr_equal(a.lhs, x)) return false;
+    const auto bound = a.rhs.try_rational();
+    return bound && !bound->is_negative();   // x > c >= 0 => x > 0; c < 0 nada prova
   });
 }
 
@@ -50,7 +55,7 @@ bool Assumptions::has_nonzero(const Expression& x) const {
   });
 }
 
-// Sem motor de inferencia: apenas o predicado declarado diretamente.
+// Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07.
 bool Assumptions::implies_positive(const Expression& x) const { return has_positive(x); }
 
 bool Assumptions::has_equal(const Expression& lhs, const Expression& rhs) const {
