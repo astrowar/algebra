@@ -24,6 +24,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
 | INT-09 | L10 Euler/substituições algébricas racionais — fase exploratória (base: torres/lei de expoentes da U2) | roadmap #10 | PENDENTE |
 | INT-10 | Integráveis impróprias no caminho numérico: singularidade logarítmica em borda (∫₂³ln(x²−4) dx hoje diverge no Simpson; valor existe ≈0,5020) | probe de usuário 2026-12 | PENDENTE |
+| INT-11 | Candidatos de esforço-médio da amostra G&R (pós-meta): precedências baratas SR-27/SR-86; recorrências sobre quadrática/√Q SR-14/SR-33; substituição racionalizadora u=√x (família 2.21x) SR-29 | docs/residual_inventory.md classe ESFORÇO-médio | PENDENTE |
 
 ## ALG — Álgebra estrutural
 
@@ -108,6 +109,16 @@ domínio-linear já listados na seção SLD; aqui cobrem o que ficou FORA dessa 
 | LONG-01 | Hermite Reduction para integrais racionais | doc de design aprovado |
 | LONG-02 | Algoritmo de Risch | missão dedicada; depende 1–11 maduros |
 | LONG-03 | Arena/ponteiro intrusivo substituindo shared_ptr em Node (custo embarcado) | decisão de representação |
+
+## DES — Decisões de projeto do apêndice D de API.md (pendentes/parciais)
+
+| ID | Item | Estado registrado em API.md | Status |
+|----|------|------------------------------|--------|
+| DES-01 (=D11) | Internalizar `Node` + fábricas validadas | pendente — **pré-requisito** do alvo embarcado | PENDENTE (alta prioridade embarcado) |
+| DES-02 (=D12) | Normalização NA CONSTRUÇÃO (escolha registrada; exceção obrigatória Hold/Inactive) | pendente | PENDENTE |
+| DES-03 (=D15) | Semântica dos relacionais: faltam valor de verdade, dobra entre literais e impressão matemática | parcial | PENDENTE |
+| DES-04 (=D25) | Orçamento restrito completo: arena/nó compacto/traversal iterativo (tetos de bytes já existem) | parcial | PENDENTE (casa com LONG-03) |
+| DES-05 (=D27) | Identifier sem heap até o fim: `<sstream>` do formatador ainda pendente | parcial | PENDENTE |
 
 ## DEC — Decisões pendentes do usuário
 
