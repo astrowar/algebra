@@ -331,8 +331,11 @@ void test_definidas_honestas() {
   const IntegrationResult through_pole =
       integrate_definite(pow(X(), -1LL), IteratedRange{X(), number(-1), number(1)},
                          antiderivative_only());
-  check(!through_pole.resolved() && is_failure(through_pole.failure),
-        "∫₋₁¹ dx/x: ausência honesta em vez de atravessar o polo");
+  // Regressão CAL-001 (auditoria soundness @47e1016, S1): promovido de AUSÊNCIA honesta para
+  // DIVERGÊNCIA DECLARADA — integral imprópria com polo interior é matematicamente Divergent;
+  // o cenário stub antigo fixava apenas a ausência (!resolved + failure).
+  check(through_pole.status == IntegrationStatus::Divergent && !through_pole.resolved(),
+        "∫₋₁¹ dx/x: Divergent declarado (CAL-001; era ausência NotSupported)");
 
   // Mantém o contrato de ausência do cenário antigo: sin em [0,1] não tem valor exato dobrável
   // (sin(1) é irracional simbólico) e múltiplas faixas iteradas seguem fora do estágio.
@@ -1370,6 +1373,44 @@ void test_gr_definidas_ftc() {
         "∫₀¹ √x: fold exato só cobre expoente inteiro nos limites — ausência honesta");
 }
 
+// --- REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): a FTC pública NÃO pode publicar
+// Closed atravessando singularidade genuína — ∫₋₁¹ x⁻²dx saía −2 (=F(b)−F(a) cego ao polo x=0);
+// o certo é Divergent (status existente no enum). Test sonoro: raiz racional r da base de
+// expoente negativo tal que o integrando NÃO dobra exatamente em x=r (aval_at deixa pow(0,−k));
+// polos removíveis (cancelamento tipo x²/x) dobram em valor finito e NÃO disparam.
+// Intervalos inclusivos: FTC exige continuidade no FECHADO — polo na borda também vira Divergent.
+void test_cal001_gate_polo_interior() {
+  group("cal001-gate-polo-interior");
+  const auto div_on = [](const Expression& f, long long lo, long long hi) {
+    const IntegrationResult r =
+        integrate_definite(f, IteratedRange{X(), number(lo), number(hi)}, IntegrateOptions{});
+    return r.status == IntegrationStatus::Divergent && !r.resolved();
+  };
+  // CASOS DO AUDITORITO (failures.jsonl CAL-001): família H01.
+  check(div_on(pow(X(), number(-2)), -1, 1), "CAL-001: ∫₋₁¹ x⁻²dx = Divergent (era Closed −2)");
+  check(div_on(pow(X(), number(-4)), -1, 1), "CAL-001: ∫₋₁¹ x⁻⁴dx = Divergent (era Closed −2/3)");
+  check(div_on(pow(X(), number(-3)), -1, 1), "CAL-001: ∫₋₁¹ x⁻³dx = Divergent (era Closed 0)");
+  // VIZINHOS pedidos pelo orquestrador:
+  check(div_on(pow(addv({mul({number(2), X()}), number(-1)}), number(-1)), 0, 1),
+        "CAL-001: 1/(2x−1) em [0,1] (polo interior 1/2) = Divergent");
+  check(div_on(pow(addv({X(), number(1)}), number(-2)), -1, 1),
+        "CAL-001: 1/(x+1)² em [−1,1] (polo duplo NA BORDA −1) = Divergent");
+  check(div_on(pow(X(), number(-1)), 0, 1),
+        "CAL-001: ∫₀¹ dx/x (polo na borda 0) = Divergent (não Closed nem silencioso)");
+  // NÃO DEGRADAR COBERTURA: fechados legítimos seguem Closed exatos.
+  const IntegrationResult outside =
+      integrate_definite(pow(addv({X(), number(3)}), number(-2)),
+                         IteratedRange{X(), number(-1), number(1)}, IntegrateOptions{});
+  check(outside.resolved() && outside.status == IntegrationStatus::Closed &&
+            outside.value.try_rational() == Rational(1, 4),
+        "CAL-001 guard: ∫₋₁¹ (x+3)⁻²dx = 1/4 Closed (polo −3 exterior não dispara o gate)");
+  const IntegrationResult cancelled =
+      integrate_definite(pow(X(), number(2)) / X(),
+                         IteratedRange{X(), number(-1), number(1)}, IntegrateOptions{});
+  check(cancelled.resolved() && cancelled.status == IntegrationStatus::Closed,
+        "CAL-001 guard: polo REMOVÍVEL (x²/x em [−1,1]) não dispara o gate (cobertura preservada)");
+}
+
 }  // namespace
 
 void register_scenario_groups();
@@ -1415,6 +1456,7 @@ void register_scenario_groups() {
   register_unit_scenarios();
   scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
+  scenario("cal001-gate-polo-interior", test_cal001_gate_polo_interior);
   register_gr_and_series_scenarios();
 }
 

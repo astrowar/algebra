@@ -1213,9 +1213,10 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
 }
 
 // Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores
-// dobráveis exatamente. Singularidade interior (ex. 1/x em [-1,1]) cai automaticamente em
-// ausência: log(−1) não dobra, então NÃO existe resultado atravessando polo — o valor principal
-// de Cauchy (options.principal_value) segue fora desta fase (gap documentado).
+// dobráveis exatamente. REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura
+// de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo
+// GENUÍNO em [a,b] inclusivo declara Divergent (status existente no enum). O valor principal de
+// Cauchy (options.principal_value) segue fora desta fase — gap documentado no header público.
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const IntegrateOptions& options) {
   (void)options;   // a constante cancela em F(b)−F(a); políticas não alteram o valor numérico
@@ -1225,6 +1226,12 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   const auto lower = range.lower.try_rational();
   const auto upper = range.upper.try_rational();
   if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
+  // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
+  if (calc_integ::has_interior_pole(expression, range.variable, *lower, *upper)) {
+    IntegrationResult divergent;
+    divergent.status = IntegrationStatus::Divergent;   // failure None: divergência É o resultado
+    return divergent;                                 // declarado, não uma tentativa falha
+  }
   const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
   const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
   const auto value_lower = at_lower.try_rational();

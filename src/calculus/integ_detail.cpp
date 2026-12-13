@@ -749,6 +749,41 @@ std::optional<Assumptions> pole_conditions(const Expression& integrand, const Ex
   return conditions;
 }
 
+namespace {
+
+// Evidência construtiva de polo: eval_at do INTEIRO integrando em x=r deixa forma não-racional
+// (pow(0,−k) não dobra). Null (não avaliado) NÃO conta — Divergent exige prova; sem ela o
+// chamador segue o caminho antigo (ausência honesta), jamais palpite.
+bool residue_is_blown_up(const Expression& integrand, const Expression& var,
+                         const Rational& root) {
+  const Expression value = calc_detail::eval_at(integrand, var, canon_rat_expr(root));
+  return !value.is_null() && !value.try_rational();
+}
+
+bool node_has_interior_pole(const Expression& node, const Expression& integrand,
+                            const Expression& var, const Rational& lower, const Rational& upper) {
+  if (node.is_null()) return false;
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    if (const auto power = node.args()[1].try_rational())
+      if (power->is_negative())
+        if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+          for (const Rational& root : all_rational_roots(*dense))
+            // Intervalos INCLUSIVOS: a FTC exige continuidade no fechado — polo na borda também.
+            if (lower <= root && root <= upper && residue_is_blown_up(integrand, var, root))
+              return true;
+  }
+  for (const Expression& arg : node.args())
+    if (node_has_interior_pole(arg, integrand, var, lower, upper)) return true;
+  return false;
+}
+
+}  // namespace
+
+bool has_interior_pole(const Expression& integrand, const Expression& var,
+                       const Rational& lower, const Rational& upper) {
+  return node_has_interior_pole(integrand, integrand, var, lower, upper);
+}
+
 // --- implementações da camada paramétrica (contrato no header) ---------------------------------
 
 std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var) {

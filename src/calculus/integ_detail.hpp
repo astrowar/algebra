@@ -88,6 +88,14 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 // Canal informacional (finding F4): propagação downstream plena segue GAP documentado.
 std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var);
 
+// GATE da FTC definida (regressão CAL-001, auditoria soundness @47e1016 S1): singularidade
+// GENUÍNA em [lower, upper] INCLUSIVO — raiz racional r de alguma base de expoente negativo tal
+// que o integrando NÃO dobra exatamente em x=r (aval_at deixa pow(0,−k) simbólico). Polos
+// removíveis (cancelamento tipo x²/x) dobram em valor finito e NÃO disparam: ausência > palpite
+// nos dois sentidos — Divergent exige prova constructiva de explosão.
+bool has_interior_pole(const Expression& integrand, const Expression& var,
+                       const Rational& lower, const Rational& upper);
+
 // --- camada paramétrica: polinômio em `var` com coeficientes Expressão arbitrárias --------------
 // Acionada quando o caminho canônico de átomo único recusa (outros átomos = parâmetros livres).
 // Coeficientes são Expressões LIVRES de var; vetor vazio == identicamente zero. Nada de segunda
