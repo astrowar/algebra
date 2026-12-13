@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 #include "num_detail.hpp"
 #include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
@@ -82,6 +83,22 @@ FindRootResult absent_root(FailureKind failure, NumericStatus status, long long 
   return result;
 }
 
+// Passo da bisseção no canal de tracing (compila a nada fora do build diagnostico — ver
+// docs/trace_design.md): input = intervalo corrente [lo, hi, mid]; output = f(mid) quando exato.
+#if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+void trace_bisection(bool on, const Rational& lo, const Rational& hi, const Rational& mid,
+                     const std::optional<Rational>& fmid, const char* note) {
+  if (!on) return;
+  TRACE_STEP("numeric/bisection_step",
+             list({internal::trace_expression(lo), internal::trace_expression(hi),
+                   internal::trace_expression(mid)}),
+             fmid ? internal::trace_expression(*fmid) : Expression(), note);
+}
+#else
+inline void trace_bisection(bool, const Rational&, const Rational&, const Rational&,
+                            const std::optional<Rational>&, const char*) {}
+#endif
+
 // Bisseção clássica com invariante f(lo)*f(hi) < 0 garantido pelo chamador. Zero exato encerra com
 // cota zero (raiz EXATA). Orçamento esgotado preserva a cota (ainda é o intervalo corrente).
 struct BracketWitness {
@@ -92,7 +109,7 @@ struct BracketWitness {
 };
 
 BracketWitness bisect(const Expression& func, const Expression& var, Rational lo, Rational hi,
-                      Rational flo, const Rational& tol, long long& budget) {
+                      Rational flo, const Rational& tol, long long& budget, bool traced) {
   const Rational two(2);
   BracketWitness witness;
   witness.value = halved(canon_rat_add(lo, hi));
@@ -102,10 +119,19 @@ BracketWitness bisect(const Expression& func, const Expression& var, Rational lo
     const auto fmid = eval_exact(func, var, mid);
     --budget;
     witness.evaluations++;
-    if (!fmid) { witness.budget_hit = true; break; }     // não amostrável: para com a cota atual
-    if (fmid->is_zero()) return BracketWitness{*fmid, Rational(0), witness.evaluations, false};
-    if (flo.is_negative() == fmid->is_negative()) { lo = mid; flo = *fmid; }
-    else { hi = mid; }
+    if (!fmid) { trace_bisection(traced, lo, hi, mid, std::nullopt, "nao-amostravel: para com cota atual"); witness.budget_hit = true; break; }     // não amostrável: para com a cota atual
+    if (fmid->is_zero()) {
+      trace_bisection(traced, lo, hi, mid, *fmid, "zero exato em mid: cotas zero Rigorous");
+      return BracketWitness{*fmid, Rational(0), witness.evaluations, false};
+    }
+    if (flo.is_negative() == fmid->is_negative()) {
+      trace_bisection(traced, lo, hi, mid, *fmid, "mantem [mid,hi]: mesmo sinal em lo e mid");
+      lo = mid;
+      flo = *fmid;
+    } else {
+      trace_bisection(traced, lo, hi, mid, *fmid, "mantem [lo,mid]: sinal troca em mid");
+      hi = mid;
+    }
     witness.value = halved(canon_rat_add(lo, hi));
     witness.error = halved(rat_sub(hi, lo));
   }
@@ -243,12 +269,13 @@ void record_root(ScanState& state, const Rational& value, const Rational& error)
 // A cadeia anterior é SEMPRE atualizada (inclusive nos zeros): zero quebra o par de bisseção,
 // evitando flips espúrios contra uma amostra antiga.
 void consume_sample(ScanState& state, const Expression& func, const Expression& var,
-                    const Rational& x, const Rational& fx, const Rational& tol, long long& budget) {
+                    const Rational& x, const Rational& fx, const Rational& tol, long long& budget,
+                    bool traced) {
   const bool flip = state.have_previous && state.previous_sign != 0 && !fx.is_zero() &&
                     fx.sign() != state.previous_sign;
   if (flip && budget > 0) {
     const BracketWitness witness =
-        bisect(func, var, state.previous_x, x, state.previous_value, tol, budget);
+        bisect(func, var, state.previous_x, x, state.previous_value, tol, budget, traced);
     state.evaluations += witness.evaluations;
     record_root(state, witness.value, witness.error);
     if (witness.budget_hit) state.stopped = true;
@@ -264,7 +291,7 @@ void consume_sample(ScanState& state, const Expression& func, const Expression& 
 // caem em células exatas; o que a grade NÃO vê (raízes complexas, múltiplas pareadas) simply fica
 // de fora — completude só é alegada pelo critério distinto==grau no chamador.
 ScanOutcome run_scan(const Expression& func, const Expression& var, const Rational& bound,
-                     const Rational& tol, long long& budget) {
+                     const Rational& tol, long long& budget, bool traced) {
   ScanState state;
   const Rational step(1, 4);                            // grade 1/4: pares próximos de raízes visíveis
   if (bound.numerator().bit_length() > 40) {             // caixa enorme: varredura inviável
@@ -279,7 +306,7 @@ ScanOutcome run_scan(const Expression& func, const Expression& var, const Ration
     --budget;
     state.evaluations++;
     if (!fx) { state.stopped = true; break; }            // forma não amostrável: para honestamente
-    consume_sample(state, func, var, x, *fx, tol, budget);
+    consume_sample(state, func, var, x, *fx, tol, budget, traced);
   }
   return ScanOutcome{state.roots, state.evaluations, state.stopped || budget <= 0};
 }
@@ -323,7 +350,7 @@ RootsResult nroots(const Expression& polynomial, const Expression& variable,
   long long budget = options.limits.max_evaluations;
   const ScanOutcome scanned =
       run_scan(multiple_root_deflation(polynomial, variable), variable, *bound,
-               decimal_unit(effective_digits(options)), budget);
+               decimal_unit(effective_digits(options)), budget, options.record_trace);
   RootsResult result;
   result.roots = scanned.roots;
   fill_multiplicities(result, view->second);
@@ -350,7 +377,7 @@ CoordinateSweep sweep_coordinate(const Expression& poly, const Expression& var,
   if (!bound) return {{}, false, true};
   const ScanOutcome scanned =
       run_scan(multiple_root_deflation(poly, var), var, *bound,
-               decimal_unit(effective_digits(options)), budget);
+               decimal_unit(effective_digits(options)), budget, options.record_trace);
   CoordinateSweep coord;
   coord.witnesses = scanned.roots;
   coord.proved_complete = !scanned.roots.empty() &&
@@ -513,7 +540,8 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
     return absent_root(FailureKind::InvalidArgument, NumericStatus::GoalNotReached, 2);
   long long budget = options.limits.max_evaluations;
   const BracketWitness witness =
-      bisect(function, variable, lower, upper, *flo, decimal_unit(effective_digits(options)), budget);
+      bisect(function, variable, lower, upper, *flo, decimal_unit(effective_digits(options)), budget,
+             options.record_trace);
   FindRootResult result;
   result.point.push_back(real_witness(witness.value, witness.error, BoundKind::Rigorous));
   result.iterations = witness.evaluations;

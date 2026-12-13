@@ -29,6 +29,10 @@ option(SYMMATH_STRICT_CHECKS
        "Roda clang-tidy com baseline no ctest (~12 s; use antes de push)" OFF)
 option(SYMMATH_SANITIZED_WSL
        "Registra o teste de sanitização ASan/UBSan/LSan no WSL" OFF)
+# Build de INVESTIGACAO: coletor de tracing estruturado (TRACE_STEP). OFF = release/shipped:
+# a macro compila a nada, custo zero (docs/trace_design.md).
+option(SYMMATH_TRACE
+       "Build de diagnostico: coleta passos de derivacao via trace_drain() (nao e o caminho embarcado)" OFF)
 
 if(MSVC)
   add_compile_options(/W4 /permissive-)
@@ -92,6 +96,7 @@ add_library(symmath
   src/internal/text.cpp
   src/internal/node_build.cpp
   src/internal/walk.cpp
+  src/internal/trace.cpp
   src/linalg/matrix.cpp
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
@@ -116,7 +121,9 @@ target_compile_features(symmath PUBLIC cxx_std_17)
 target_compile_definitions(symmath PUBLIC
   $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:SYMMATH_NO_EXCEPTIONS>
   # Perfil embarcado: nem o header declara stream, então nenhum TU puxa iostream por engano.
-  $<$<BOOL:${SYMMATH_NO_IO}>:SYMMATH_NO_IO>)
+  $<$<BOOL:${SYMMATH_NO_IO}>:SYMMATH_NO_IO>
+  # Toggle de tracing: viaja com o alvo para que testes/consumidores vejam os mesmos modo compilado.
+  $<$<BOOL:${SYMMATH_TRACE}>:SYMMATH_TRACE=1>)
 
 if(SYMMATH_NO_EXCEPTIONS AND NOT MSVC)
   # Sem unwind tables nem typeinfo: são os ~15% de .eh_frame/.gcc_except_table medidos com bloaty.
@@ -168,6 +175,14 @@ add_test(NAME api_shape COMMAND symmath_api_test)
 add_executable(symmath_usage_test tests/usage_scenarios_test.cpp)
 target_link_libraries(symmath_usage_test PRIVATE symmath)
 add_test(NAME usage_scenarios COMMAND symmath_usage_test)
+
+# Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON), como
+# STRICT_CHECKS fora da execucao diaria. Verificam PASSOS, nao só resultados finais.
+if(SYMMATH_TRACE)
+  add_executable(trace_steps_test tests/trace_steps_test.cpp)
+  target_link_libraries(trace_steps_test PRIVATE symmath)
+  add_test(NAME trace_steps COMMAND trace_steps_test)
+endif()
 
 # Dez cenarios de fisica/mathematics escritos como consumidor externo: valida USABILIDADE da API,
 # com verificacao independente do calculo em aritmetica local.

@@ -21,6 +21,7 @@
 
 #include "num_detail.hpp"
 #include "internal/poly_canon.hpp"   // canon_rat_*: aritmética racional compartilhada
+#include "internal/trace.hpp"
 
 namespace symmath {
 
@@ -67,6 +68,7 @@ struct QuadKernel {
   long long max_depth = 256;
   Rational domain_lo;
   Rational domain_hi;
+  bool trace = false;   //NumericOptions.record_trace: grava painel/subdivisão no canal de tracing
   double acc = 0.0;
   double err_sum = 0.0;
   long long evaluations = 0;
@@ -85,6 +87,26 @@ void mark_failure(QuadKernel& kernel, const Rational& a, const Rational& b) {
   kernel.halt = (a == kernel.domain_lo || b == kernel.domain_hi) ? Halt::Diverged : Halt::Singularity;
 }
 
+// Decisao do painel Simpson no canal de tracing (compila a nada fora do build diagnostico — ver
+// docs/trace_design.md): accepted=true => painel aceito pela crítica |S2-S1|/15; senão subdividido.
+#if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+void trace_panel(const QuadKernel& kernel, const Rational& a, const Rational& b,
+                 const Rational& mid, bool accepted, long long depth, double gap) {
+  if (!kernel.trace) return;
+  const std::string note =
+      std::string(accepted ? "painel aceito (critica |S2-S1|/15 <= tol local), profundidade "
+                           : "painel subdividido (critica > tol local), profundidade ") +
+      std::to_string(depth) + ", gap=" + std::to_string(gap);
+  TRACE_STEP(accepted ? "numeric/simpson_accept" : "numeric/simpson_subdivide",
+             list({internal::trace_expression(a), internal::trace_expression(b),
+                   internal::trace_expression(mid)}),
+             Expression(), note);
+}
+#else
+inline void trace_panel(const QuadKernel&, const Rational&, const Rational&, const Rational&,
+                        bool, long long, double) {}
+#endif
+
 void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa, double fm,
             double fb, long long depth) {
   const double width = interval_width(a, b);
@@ -97,12 +119,14 @@ void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa,
   const double gap = std::fabs(s2 - s1);
   const double local_tol = kernel.tol_total * width / kernel.total_width;
   if (gap <= 15.0 * local_tol) {
+    trace_panel(kernel, a, b, mid, true, depth, gap);
     kernel.acc += s2;
     kernel.err_sum += gap / 15.0;
     return;
   }
   if (kernel.evaluations >= kernel.budget) { kernel.halt = Halt::Budget; return; }
   if (depth >= kernel.max_depth) { kernel.halt = Halt::Depth; return; }
+  trace_panel(kernel, a, b, mid, false, depth, gap);
   refine(kernel, a, mid, fa, *fq, fm, depth + 1);
   if (kernel.halt != Halt::Ok) return;
   refine(kernel, mid, b, fm, *fr, fb, depth + 1);
@@ -156,6 +180,7 @@ NIntegrationResult integrate_kernel(std::function<std::optional<double>(const Ra
   kernel.max_depth = options.limits.max_recursion;
   kernel.domain_lo = lo;
   kernel.domain_hi = hi;
+  kernel.trace = options.record_trace;
   const auto fa = finite_sample(kernel, lo);
   const auto fb = finite_sample(kernel, hi);
   if (!fa || !fb) { mark_failure(kernel, lo, hi); classify(result, kernel, options); return result; }

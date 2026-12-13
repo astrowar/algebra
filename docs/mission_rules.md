@@ -65,3 +65,12 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
   (agente 'vigia-processos') mata e alerta o dono; comandos com timeout próprio matam antes.
 - Ao notar build/ctest que apparently travou (sem saída por >5 min), NÃO aguardar passivamente:
   matar, diagnosticar a causa e reportar ao orquestrador em vez de bloquear a missão.
+
+## Trace estruturado (canal de derivação/auditoria — docs/trace_design.md)
+- Canal controlado por toggle de build: `cmake -S . -B <dir> -DSYMMATH_TRACE=ON ...`. Com o flag
+  OFF (release/embarcado) a macro `TRACE_STEP(...)` compila a nada — custo zero, código não existe.
+- Workflow de investigação: configurar com `-DSYMMATH_TRACE=ON`, reproduzir o caso, drena via
+  `symmath::trace_drain()` (estagios `modulo/regra` com entrada/saída/nota). O coletador só existe
+  nesse build opt-in; o caminho shipped mantém o contrato C1 (puro, sem estado global).
+- Instrumentação é observadora pura: nunca alterar semântica ao redor do ponto gravado.
+- Goldens de passos rodam no build-diagnóstico dedicado (ctest opcional `trace_steps`, padrão OFF no diário, ecoando SYMMATH_STRICT_CHECKS); portões de tamanho continuam medidos na release.

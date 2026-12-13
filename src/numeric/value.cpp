@@ -8,6 +8,7 @@
 #include "symmath/numeric/value.hpp"
 
 #include "num_detail.hpp"
+#include "internal/trace.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
@@ -61,6 +62,10 @@ std::optional<Rational> exact_trajectory(const Expression& expression) {
 Approximation n_value(const Expression& expression, long long digits, const Assumptions&) {
   if (digits <= 0) reject("n_value: dígitos deve ser positivo");
   const auto exact = expression.is_null() ? std::nullopt : exact_trajectory(expression);
+  // Canal de tracing (toggle de build): a trajetória exata vira passo auditável por valor.
+  TRACE_STEP("numeric/exact_evaluation", expression,
+             exact ? Expression(internal::trace_expression(*exact)) : Expression(),
+             exact ? "trajetoria exata em Q (Rigorous)" : "ausencia honesta: fora da aritmetica exata");
   if (!exact) return absent();   // pi, sqrt(2), transcendentes em pontos racionais: ausência honesta
   return Approximation{*exact, Rational(0), BoundKind::Rigorous};
 }

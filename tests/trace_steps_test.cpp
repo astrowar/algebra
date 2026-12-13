@@ -1,0 +1,100 @@
+// Goldens do canal de tracing (build-diagnostico -DSYMMATH_TRACE=ON; ver docs/trace_design.md).
+// Verificam PASSOS gravados pelo coletor, nao só resultados finais. Cada modulo de calculo
+// acrescenta aqui os seus estagios dourados conforme a missao trace-transversal avança.
+#include "harness.hpp"
+
+#include <cmath>
+
+#include "internal/trace.hpp"
+#include "numeric/num_detail.hpp"   // rational_to_double: conferência independente do valor
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+bool has_stage(const std::vector<TraceStep>& steps, const std::string& stage) {
+  for (const TraceStep& step : steps)
+    if (step.stage == stage) return true;
+  return false;
+}
+
+std::size_t count_stage(const std::vector<TraceStep>& steps, const std::string& stage) {
+  std::size_t total = 0;
+  for (const TraceStep& step : steps)
+    if (step.stage == stage) ++total;
+  return total;
+}
+
+NumericOptions traced_options() {
+  NumericOptions options;
+  options.record_trace = true;
+  return options;
+}
+
+}  // namespace
+
+static void test_infra_dreno() {
+  group("trace-infra");
+  check(trace_enabled(), "coletador ativo no build de diagnostico");
+  trace_clear();
+  TRACE_STEP("smoke/ping", Expression(), Expression(), "infraestrutura");
+  std::vector<TraceStep> steps = trace_drain();
+  check(steps.size() == 1, "TRACE_STEP grava exatamente um passo");
+  check(!steps.empty() && steps[0].stage == "smoke/ping", "estagio preservado por valor");
+  check(trace_drain().empty(), "drain zera a colecao (por valor, sem estado residual)");
+}
+
+// numeric/bisection_step: sequencia de intervalos da bisseção em [1,2] para x²-2 (raiz sqrt(2)).
+static void test_numeric_bissecao() {
+  group("numeric-bissecao");
+  trace_clear();
+  const FindRootResult result = find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{1},
+                                                    Rational{2}, traced_options());
+  const std::vector<TraceStep> steps = trace_drain();
+  check(result.status == NumericStatus::Converged, "bisseção converge (resultado, não só trace)");
+  check(count_stage(steps, "numeric/bisection_step") >= 4,
+        "cada iteração da bisseção gera um passo auditável");
+  bool monotone = !steps.empty();
+  for (std::size_t i = 1; i < steps.size(); ++i)
+    monotone = monotone && format(steps[i].input) != format(steps[i - 1].input);
+  check(monotone, "intervalos corrente mudam a cada passo (progresso visível)");
+  check(has_stage(steps, "numeric/bisection_step"), "estágio nomeado segue a convenção módulo/regra");
+}
+
+// numeric/simpson_accept|subdivide: painéis do Simpson em ∫₀¹x²dx = 1/3.
+static void test_numeric_simpson() {
+  group("numeric-simpson");
+  trace_clear();
+  NIntegrateOptions options;
+  options.record_trace = true;
+  const NIntegrationResult result =
+      nintegrate(pow(X(), 2), {IteratedRange{X(), number(0), number(1)}}, options);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(result.status == NumericStatus::Converged, "Simpson converge para x² em [0,1]");
+  check(has_stage(steps, "numeric/simpson_accept") || has_stage(steps, "numeric/simpson_subdivide"),
+        "decisão de painel (aceito/subdividido) vira passo");
+  const auto sampled = num_detail::rational_to_double(result.value.value);
+  check(sampled && std::fabs(*sampled - 1.0 / 3.0) < 1e-9,
+        "valor numérico confere com 1/3 (independente do trace)");}
+
+// numeric/exact_evaluation: trajetória exata vs ausência honesta em n_value.
+static void test_numeric_n_value() {
+  group("numeric-n-value");
+  trace_clear();
+  const Approximation exact = n_value(rational(7, 2), 16);
+  const Approximation absent = n_value(constant("pi"), 16);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(exact.bound == BoundKind::Rigorous && absent.bound == BoundKind::Unknown,
+        "n_value publica só trajetória exata (contrato D10/D29 intacto)");
+  check(count_stage(steps, "numeric/exact_evaluation") == 2,
+        "uma avaliação = um passo (presente mesmo com record_trace off: toggle governa)");
+}
+
+int main() {
+  scenario("infra-dreno", test_infra_dreno);
+  scenario("numeric-bissecao", test_numeric_bissecao);
+  scenario("numeric-simpson", test_numeric_simpson);
+  scenario("numeric-n-value", test_numeric_n_value);
+  return report("trace-steps valida");
+}
