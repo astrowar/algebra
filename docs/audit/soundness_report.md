@@ -215,5 +215,9 @@ Top-5 hipóteses para a Fase B dinâmica (PENDENTES de autorização §9):
 9. Completude (informacional): mapa de ausências H05–H07 como backlog de técnicas (não defeitos).
 
 ### Commits desta corrida (canal mantenedor-docs)
-- `979d60e` — docs(audit): setup + SOLV-001/002/003 (incremental da parada §9); auditado em `6bf671a`; push origin/v2.
-- Nota infra: `docs/missao_auditoria_soundness.md` segue untracked até o commit de fechamento (a pedido do mantenedor).
+- `979d60e` — setup + SOLV-001..003 (parada §9); auditado em `6bf671a`.
+- `95a4c17` — área equivalence (EQU-001/002).
+- `336c29f` — Fase A estática de calculus.
+- `43cdad0` — área calculus (CAL-001/002/003 + H04 refutado).
+- `f5595e9` — área limits + síntese §9 + versionamento da missão canônica; worktree ../algebra-audit-clean removido pós-commit.
+- Correção de produto fora do escopo desta auditoria: fix SOLV-001/002 em missão separada autorizada (`f40f496`).
