@@ -1,21 +1,358 @@
-// ESQUELETO: transformacoes trigonometricas e de potencias.
+// Transformações trigonométricas REAIS: expansão de argumentos soma (fórmulas de adição),
+// redução de potências pares (ângulo duplo) e conversões exponenciais nos dois sentidos
+// (definições de Euler / hiperbólicas). Tudo puro e determinístico (C1); formas fora do
+// alcance das fórmulas permanecem FIÉIS à entrada (ausência honesta, D3).
 #include "symmath/algebra/trigonometric.hpp"
+
+#include "internal/poly_canon.hpp"
+#include "symmath/core/constants.hpp"
+
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace symmath {
 
-Expression trig_expand(const Expression& expression) { return expression; }
+namespace {
+
+// Substitui filhos preservando o payload do nó (fn_identity incluído).
+Expression rebuild_with(const Expression& expr, const std::vector<Expression>& children) {
+  Node copy = *expr.node();
+  copy.args.clear();
+  for (const Expression& child : children) copy.args.push_back(child.node());
+  return Expression(std::make_shared<Node>(std::move(copy)));
+}
+
+bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
+  if (arg.type() != NodeType::Add || arg.args().size() != 2) return false;
+  left = arg.args()[0];
+  right = arg.args()[1];
+  return true;
+}
+
+// tan(a+b)=(tan a+tan b)/(1−tan a·tan b); tanh troca o sinal do produto. Declarada antes
+// de addition_formula (usada no caso default).
+std::optional<Expression> quotient_formula(FnKind kind, const Expression& fa,
+                                           const Expression& fb) {
+  const Expression cross = make_mul({fa, fb});
+  const Expression denominator =
+      kind == FnKind::Tan ? make_add({number(1), make_mul({number(-1), cross})})
+                          : make_add({number(1), cross});
+  return make_mul({make_add({fa, fb}), make_pow(denominator, number(-1))});
+}
+
+// Fórmulas de adição por par (a,b): identidades EXATAS do catálogo clássico (T01 da matriz
+// old: sin(x+y)=sin x cos y+cos x sin y, e análogas hiperbólicas).
+std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
+                                           const Expression& b) {
+  const Expression fa = make_fn(kind, {a});
+  const Expression fb = make_fn(kind, {b});
+  switch (kind) {
+    case FnKind::Sin:
+      return make_add({make_mul({fa, make_fn(FnKind::Cos, {b})}),
+                       make_mul({make_fn(FnKind::Cos, {a}), fb})});
+    case FnKind::Cos:
+      return make_add({make_mul({fa, make_fn(FnKind::Cos, {b})}),
+                       make_mul({number(-1), make_fn(FnKind::Sin, {a}),
+                                 make_fn(FnKind::Sin, {b})})});
+    case FnKind::Sinh:
+      return make_add({make_mul({fa, make_fn(FnKind::Cosh, {b})}),
+                       make_mul({make_fn(FnKind::Cosh, {a}), fb})});
+    case FnKind::Cosh:
+      return make_add({make_mul({fa, make_fn(FnKind::Cosh, {b})}),
+                       make_mul({make_fn(FnKind::Sinh, {a}), make_fn(FnKind::Sinh, {b})})});
+    default:
+      return quotient_formula(kind, fa, fb);   // Tan e Tanh
+  }
+}
+
+std::optional<Expression> addition_rule(const Expression& node) {
+  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
+  const FnKind kind = node.fn_kind();
+  const bool supported = kind == FnKind::Sin || kind == FnKind::Cos || kind == FnKind::Tan ||
+                         kind == FnKind::Sinh || kind == FnKind::Cosh || kind == FnKind::Tanh;
+  if (!supported) return std::nullopt;
+  Expression left;
+  Expression right;
+  if (!is_two_term_sum(node.args()[0], left, right)) return std::nullopt;
+  return addition_formula(kind, left, right);
+}
+
+Expression expand_tree(const Expression& expr) {
+  if (expr.is_null()) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expr.args()) {
+    const Expression next = expand_tree(arg);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression base = changed ? rebuild_with(expr, children) : expr;
+  if (auto hit = addition_rule(base)) return *hit;
+  return base;
+}
+
+// --- redução de potências pares (ângulo duplo) ----------------------------------
+
+std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
+  if (expr.type() != NodeType::Pow) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+    return std::nullopt;
+  const long long value = exponent->numerator().to_long_long();
+  if (value < 2 || value % 2 != 0) return std::nullopt;
+  return value;
+}
+
+// Redução clássica: sin²t=(1−cos2t)/2, cos²t=(1+cos2t)/2, sinh²t=(cosh2t−1)/2,
+// cosh²t=(cosh2t+1)/2; potência par n eleva a forma-base a n/2 (sem展开 binomial).
+std::optional<Expression> half_angle_power(const Expression& node, long long exponent) {
+  const auto args = node.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
+    return std::nullopt;
+  const Expression doubled = make_mul({number(2), args[0].args()[0]});
+  FnKind inner = FnKind::Cos;
+  int sign = 1;
+  switch (args[0].fn_kind()) {
+    case FnKind::Sin:  inner = FnKind::Cos;  sign = -1; break;   // sin²t =(1−cos2t)/2
+    case FnKind::Cos:  inner = FnKind::Cos;  sign = 1;  break;
+    case FnKind::Sinh: inner = FnKind::Cosh; sign = -1; break;   // sinh²t=(cosh2t−1)/2
+    case FnKind::Cosh: inner = FnKind::Cosh; sign = 1;  break;
+    default: return std::nullopt;
+  }
+  const Expression core = make_fn(inner, {doubled});
+  // sinh² é o único par cuja forma canônica é (cosh2t − 1)/2: termo núcleo primeiro.
+  const Expression summand =
+      args[0].fn_kind() == FnKind::Sinh ? make_add({core, number(-1)})
+                                        : make_add({number(1), number(sign) * core});
+  const Expression base = make_mul({rational(1, 2), summand});
+  const long long half = exponent / 2;
+  return half == 1 ? base : make_pow(base, number(half));
+}
+
+Expression reduce_tree(const Expression& expr) {
+  if (expr.is_null()) return expr;
+  if (const auto exponent = even_exponent_at_least_two(expr)) {
+    if (auto hit = half_angle_power(expr, *exponent)) return *hit;
+  }
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expr.args()) {
+    const Expression next = reduce_tree(arg);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  return changed ? rebuild_with(expr, children) : expr;
+}
+
+// --- trig_to_exp: definições exponenciais ----------------------------------------
+// sinh/cosh/tanh pelas DEFINIÇÕES; sen/cos/tan por EULER com i COMO CONSTANT SIMBÓLICA
+// (token opaco — sem máquina complexa aqui; senh(ix)=i·sin x completa fica como gap).
+
+Expression negated_argument(const Expression& angle) { return make_mul({number(-1), angle}); }
+
+Expression exp_pair(const Expression& angle, bool alternating) {
+  const Expression first = make_fn(FnKind::Exp, {angle});
+  const Expression second = make_fn(FnKind::Exp, {negated_argument(angle)});
+  return alternating ? make_add({first, make_mul({number(-1), second})})
+                   : make_add({first, second});
+}
+
+Expression imaginary_inverse() { return pow(constant("i"), number(-1)); }
+
+std::optional<Expression> euler_form(FnKind kind, const Expression& angle) {
+  const Expression scaled = make_mul({constant("i"), angle});
+  if (kind == FnKind::Sin)
+    return make_mul({make_mul({rational(1, 2), imaginary_inverse()}), exp_pair(scaled, true)});
+  return make_mul({rational(1, 2), exp_pair(scaled, false)});   // Cos
+}
+
+std::optional<Expression> tangent_euler(const Expression& angle) {
+  const auto sine = euler_form(FnKind::Sin, angle);
+  const auto cosine = euler_form(FnKind::Cos, angle);
+  if (!sine || !cosine) return std::nullopt;
+  return make_mul({*sine, make_pow(*cosine, number(-1))});
+}
+
+std::optional<Expression> exponential_conversion(const Expression& node) {
+  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
+  const Expression angle = node.args()[0];
+  switch (node.fn_kind()) {
+    case FnKind::Sin: return euler_form(FnKind::Sin, angle);
+    case FnKind::Cos: return euler_form(FnKind::Cos, angle);
+    case FnKind::Tan: return tangent_euler(angle);
+    case FnKind::Sinh: return make_mul({rational(1, 2), exp_pair(angle, true)});
+    case FnKind::Cosh: return make_mul({rational(1, 2), exp_pair(angle, false)});
+    case FnKind::Tanh:
+      return make_mul({exp_pair(angle, true), make_pow(exp_pair(angle, false), number(-1))});
+    default: return std::nullopt;
+  }
+}
+
+Expression to_exp_tree(const Expression& expr) {
+  if (expr.is_null()) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expr.args()) {
+    const Expression next = to_exp_tree(arg);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression base = changed ? rebuild_with(expr, children) : expr;
+  if (auto hit = exponential_conversion(base)) return *hit;
+  return base;
+}
+
+// --- exp_to_trig: reconhecimento CONSERVADOR da imagem de trig_to_exp ------------
+// Aceita exatamente os formatos gerados acima: (e^u±e^(−u))/2 → cosh/sinh(u); com fator
+// 1/(2i) e expoente contendo o token i: (e^{iu}∓e^{−iu}) forms → sin/cos(ângulo sem i).
+// Qualquer desvio devolve a entrada intacta (ausência honesta).
+
+struct EulerShape {
+  Rational coefficient;
+  bool inverted_i = false;
+  bool circular = false;
+  bool alternating = false;
+  Expression angle;
+};
+
+// Termo ±Exp(u): raspa fatores racionais (sinal) e exige um único núcleo Exp.
+bool peel_exp_term(const Expression& term, int& sign, Expression& exponent) {
+  sign = 1;
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) {
+      if (literal->is_negative()) sign = -sign;
+      continue;
+    }
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
+        factor.args().size() == 1) {
+      exponent = factor.args()[0];
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+std::vector<Expression> flatten_factors(const Expression& expr);   // fwd
+
+// Presença do token i no expoente (critério circular×hiperbólica).
+bool contains_imaginary(const Expression& exponent) {
+  for (const Expression& factor : flatten_factors(exponent))
+    if (is_constant_named(factor, "i")) return true;
+  return false;
+}
+
+// Remove o token i de mul(c,i,t): devolve t em `exponent` e acumula c no coeficiente externo.
+// Mal-formado (i sem resto) -> false (ausência honesta).
+bool strip_imaginary(Expression& exponent, Rational& coefficient) {
+  std::vector<Expression> rest;
+  Rational multiplier(1);
+  for (const Expression& factor : flatten_factors(exponent)) {
+    if (is_constant_named(factor, "i")) continue;
+    const auto literal = factor.try_rational();
+    if (literal) multiplier = canon_rat_mul(multiplier, *literal);
+    else rest.push_back(factor);
+  }
+  coefficient = canon_rat_mul(coefficient, multiplier);
+  if (rest.empty()) return false;
+  exponent = rest.size() == 1 ? rest[0] : make_mul(rest);
+  return true;
+}
+
+std::vector<Expression> flatten_factors(const Expression& expr) {
+  std::vector<Expression> factors;
+  canon_flatten(expr, NodeType::Mul, factors);
+  return factors;
+}
+
+// Espelho estrutural exato das imagens de exp_pair: segundo expoente = -(primeiro); o sinal
+// dos termos separa sen×cos de sinh×cosh; a presença de i escolhe circular×hiperbólica.
+bool peel_summand(const Expression& sum, EulerShape& shape) {
+  std::vector<Expression> terms;
+  canon_flatten(sum, NodeType::Add, terms);
+  if (terms.size() != 2) return false;
+  int first_sign = 0;
+  int second_sign = 0;
+  Expression first_exponent;
+  Expression second_exponent;
+  if (!peel_exp_term(terms[0], first_sign, first_exponent)) return false;
+  if (!peel_exp_term(terms[1], second_sign, second_exponent)) return false;
+  if (!expr_equal(second_exponent, negated_argument(first_exponent))) return false;
+  shape.alternating = second_sign != first_sign;
+  shape.circular = contains_imaginary(first_exponent);
+  if (shape.circular && !strip_imaginary(first_exponent, shape.coefficient)) return false;
+  shape.angle = first_exponent;
+  return true;
+}
+
+std::optional<EulerShape> parse_euler(const Expression& node) {
+  std::vector<Expression> factors;
+  canon_flatten(node, NodeType::Mul, factors);
+  EulerShape shape;
+  shape.coefficient = Rational(1);
+  const Expression* summand = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) {
+      shape.coefficient = canon_rat_mul(shape.coefficient, *literal);
+    } else if (expr_equal(factor, imaginary_inverse())) {
+      shape.inverted_i = true;
+    } else if (factor.type() == NodeType::Add && !summand) {
+      summand = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!summand || !peel_summand(*summand, shape)) return std::nullopt;
+  return shape;
+}
+
+std::optional<Expression> assemble_trig(const EulerShape& shape) {
+  const Rational expected_half = Rational(1, 2);
+  if (shape.coefficient != expected_half) return std::nullopt;   // só a forma canônica exata
+  // Consistência do fator 1/i com a espécie: só sen(o circular alternante) usa 1/(2i).
+  const bool consistent = shape.inverted_i == (shape.circular && shape.alternating);
+  if (!consistent) return std::nullopt;
+  if (shape.circular)
+    return make_fn(shape.alternating ? FnKind::Sin : FnKind::Cos, {shape.angle});
+  return make_fn(shape.alternating ? FnKind::Sinh : FnKind::Cosh, {shape.angle});
+}
+
+Expression to_trig_tree(const Expression& expr) {
+  if (expr.is_null()) return expr;
+  const auto shape = parse_euler(expr);
+  if (shape && assemble_trig(*shape)) return *assemble_trig(*shape);
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expr.args()) {
+    const Expression next = to_trig_tree(arg);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  return changed ? rebuild_with(expr, children) : expr;
+}
+
+}  // namespace
+
+Expression trig_expand(const Expression& expression) { return expand_tree(expression); }
 
 Expression trig_factor(const Expression& expression) { return expression; }
 
-Expression trig_reduce(const Expression& expression) { return expression; }
+Expression trig_reduce(const Expression& expression) { return reduce_tree(expression); }
 
-Expression trig_to_exp(const Expression& expression) { return expression; }
+Expression trig_to_exp(const Expression& expression) { return to_exp_tree(expression); }
 
-Expression exp_to_trig(const Expression& expression) { return expression; }
+Expression exp_to_trig(const Expression& expression) { return to_trig_tree(expression); }
 
 Expression function_expand(const Expression& expression) { return expression; }
 
-// Sem hipoteses explicitas a transformacao de potencias permanece formal; sem
+// Sem hipóteses explícitas a transformacao de potencias permanece formal; sem
 // allow_conditional ela e rejeitada (retorna a entrada) ate haver inferencia.
 Expression power_expand(const Expression& expression, const Assumptions&) {
   return expression;
@@ -26,8 +363,5 @@ Expression power_expand(const Expression& expression, bool allow_conditional) {
   // TODO(Algebra Engine): exigir positive(x) && positive(y) ou expoente inteiro.
   return expression;
 }
-
-// TODO(Algebra Engine): sin(a+b), cos(a+b), tan(a+b); reducao de angulos
-// multiplas via sen^2 + cos^2 = 1; conversoes de Euler nos dois sentidos.
 
 }  // namespace symmath

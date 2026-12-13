@@ -54,6 +54,7 @@ add_library(symmath
   src/core/complexity.cpp
   src/core/equivalence.cpp
   src/internal/poly_canon.cpp
+  src/internal/trig_identities.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
   src/algebra/factor.cpp
@@ -175,6 +176,7 @@ add_test(NAME physics_math_scenarios COMMAND physics_math_test)
 set(SYMMATH_MODULE_TESTS
     core_expression core_symbols core_numbers core_context core_format core_integrity
     algebra_expand_factor algebra_simplify_rational algebra_trig_structural
+    algebra_trig_identities
     engine_matching engine_rewriting engine_runtime calculus_derivative_limit
     calculus_integral_series linalg numeric_solver)
 foreach(module IN LISTS SYMMATH_MODULE_TESTS)
@@ -203,7 +205,7 @@ if(BASH_EXECUTABLE)
   # Programa minimo de consumo: exercita o caminho sem iostream e serve de medidor de flash.
   add_test(NAME embedded_min COMMAND embedded_min)
   #Politica de tamanho (decisao registrada): o portao global de flash foi REMOVIDO; a disciplina
-  #agora e absoluta por modulo — tools/module_budget.sh --check mede cada modulo em build-embed
+  #agora e absoluta por modulo ï¿½ tools/module_budget.sh --check mede cada modulo em build-embed
   #com teto de MAX_KB KiB (padrao 200). O script size_budget.sh permanece como ferramenta de
   #medicao manual, fora do ctest.
   # Receita traduzida de sessoes Wolfram: roda como teste porque a SAIDA e parte do contrato

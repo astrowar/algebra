@@ -11,11 +11,32 @@ using namespace symmath::testing;
 namespace {
 
 void test_transformacoes_trig() {
-  const Expression angle = sin(add({X(), Y()}));
-  check(trig_expand(angle) == angle, "trig_expand fiel enquanto for stub");
-  check(trig_factor(angle) == angle && trig_reduce(angle) == angle, "factor/reduce preservam a forma");
-  check(trig_to_exp(sin(X())) == sin(X()), "conversão para exponencial é executável");
-  check(exp_to_trig(exp(X())) == exp(X()), "conversão inversa também");
+  const Expression angle = add({X(), Y()});
+  // T01 da matriz old (FORMULA_MANIPULATION_TEST_MATRIX.csv): expansão REAL de argumento soma.
+  check(trig_expand(sin(angle)) ==
+            add({mul({sin(X()), cos(Y())}), mul({cos(X()), sin(Y())})}),
+        "trig_expand: sin(x+y) = sin x cos y + cos x sin y (T01)");
+  check(trig_expand(cos(angle)) ==
+            add({mul({cos(X()), cos(Y())}), mul({number(-1), sin(X()), sin(Y())})}),
+        "trig_expand: cos(x+y) = cos x cos y − sin x sin y");
+  check(trig_expand(sinh(angle)) ==
+            add({mul({sinh(X()), cosh(Y())}), mul({cosh(X()), sinh(Y())})}),
+        "trig_expand hiperbólico: sinh(a+b) = sinh a cosh b + cosh a sinh b");
+  // trig_factor segue stub fiel; reduce é fiel fora de potências pares.
+  check(trig_factor(sin(angle)) == sin(angle), "trig_factor permanece fiel (fora do escopo)");
+  check(trig_reduce(sin(angle)) == sin(angle), "trig_reduce fiél fora de potências pares");
+  // Senha²→ângulo duplo: sen²x=(1−cos2x)/2 e sinh²x=(cosh2x−1)/2 (S02-family).
+  const Expression half_cos =
+      mul({rational(1, 2), add({number(1), number(-1) * cos(mul({number(2), X()}))})});
+  check(trig_reduce(pow(sin(X()), 2)) == half_cos,
+        "trig_reduce: sen²x = (1−cos2x)/2");
+  check(trig_reduce(pow(sinh(X()), 2)) ==
+            mul({rational(1, 2), add({cosh(mul({number(2), X()})), number(-1)})}),
+        "trig_reduce: senha²x = (cosh2x−1)/2");
+  // Conversões exponenciais REAIS: roundtrip Euler fecha estruturalmente nos dois sentidos.
+  check(exp_to_trig(trig_to_exp(sin(X()))) == sin(X()), "roundtrip Euler sin∘cos fechado");
+  check(exp_to_trig(trig_to_exp(sinh(X()))) == sinh(X()), "roundtrip hiperbólico sinh fechado");
+  check(exp_to_trig(exp(X())) == exp(X()), "exp puro não é reconhecido (ausência honesta)");
   check(function_expand(gamma(X())) == gamma(X()), "function_expand cobre especiais sem reclamação");
 }
 

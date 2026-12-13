@@ -218,10 +218,13 @@ void test_stub_contract() {
   check(domain_restrictions(cancel(X())).empty(), "domain_restrictions vazio");
   check(coefficient(pow(X(), 3), X(), 2).is_null(), "coefficient sem resultado");
   check_polynomial_rational_goldens();
-  check(trig_expand(sin(X() + Y())) == sin(X() + Y()), "trig_expand (stub)");
-  check(trig_reduce(pow(sin(X()), 2) + pow(cos(X()), 2)) ==
-            (pow(sin(X()), 2) + pow(cos(X()), 2)),
-        "trig_reduce (stub)");
+  // T01 da matriz old: sin(x+y) = sin x·cos y + cos x·sin y — expansão REAL agora.
+  check(trig_expand(sin(add({X(), Y()}))) ==
+            add({mul({sin(X()), cos(Y())}), mul({cos(X()), sin(Y())})}),
+        "trig_expand aplica a fórmula de adição (T01)");
+  check(trig_reduce(pow(sin(X()), 2)) ==
+            mul({rational(1, 2), add({number(1), number(-1) * cos(mul({number(2), X()}))})}),
+        "trig_reduce converte sin² em ângulo duplo (S02-family)");
   check(power_expand(pow(X() * Y(), symbol("a"))) == pow(X() * Y(), symbol("a")),
         "power_expand sem hipoteses");
   check(complex_expand(sin(X() + Y())) == sin(X() + Y()), "complex_expand (stub)");
@@ -1241,6 +1244,17 @@ void test_known_limitations() {
 
 }
 
+// Roundtrips transcendentes extraídos para manter test_symbol_coverage enxuto.
+void check_transcendental_roundtrips() {
+  check(trig_factor(sin(X())) == sin(X()), "trig_factor devolve a entrada (stub fiel)");
+  check(exp_to_trig(trig_to_exp(sin(X()))) == sin(X()) &&
+            exp_to_trig(trig_to_exp(cosh(X()))) == cosh(X()) &&
+            exp_to_trig(cos(X())) == cos(X()),
+        "roundtrip Euler/hiperbólico é identidade; fora do padrão permanece fiel");
+  check(function_expand(gamma(X())) == gamma(X()), "function_expand cobre especiais sem reclamação");
+}
+
+
 void test_symbol_coverage() {
   group("cobertura-simbolos");
 
@@ -1316,11 +1330,8 @@ void test_symbol_coverage() {
   check(std::string(antiderivative_domain_name(AntiderivativeDomain::Real)) == "real",
         "dominio real tem nome proprio");
 
-  // Stubs trigonometricos, polinomiais e conjuntos de regras permanecem identitarios/vazios.
-  check(trig_factor(sin(X())) == sin(X()) && trig_to_exp(sin(X())) == sin(X()),
-        "trig_factor e trig_to_exp devolvem a entrada (stub)");
-  check(exp_to_trig(cos(X())) == cos(X()) && function_expand(gamma(X())) == gamma(X()),
-        "exp_to_trig e function_expand (stub)");
+  // Stub fiel permanece; trig_to_exp virou REAL (ver check_transcendental_roundtrips).
+  check_transcendental_roundtrips();
   check(!terms_list(pow(X(), 2)).empty() && polynomial_remainder(pow(X(), 2), X(), X()) == number(0),
         "terms_list lista termos e resto de divisão exata eh ZERO legitimo");
   check(exponent(pow(X(), 4), X()) == number(4), "exponent(x^4, x) == 4");
@@ -1989,7 +2000,7 @@ void test_declared_symbol_coverage() {
   check(Numeric{1.0}.compare(Numeric{1.0 + 1e-15}) == 0, "Numeric compara com tolerância nomeada");
   check(Numeric{1.0}.compare(Numeric{1.5}) != 0, "tolerância não faz tudo ser igual");
   check(Expression(approximate(Numeric{0.5})).numeric_payload() == 0.5, "Expression devolve payload aproximado");
-  check(!Expression(number(3)).numeric_payload() == 0.0 || Expression(number(3)).numeric_payload() == 0.0,
+  check(Expression(number(3)).numeric_payload() == 0.0,
         "expressão exata devolve neutro em vez de lixo");
 
   const Assumptions hypotheses = assumptions({integer(number(2)), equal(X(), X())});

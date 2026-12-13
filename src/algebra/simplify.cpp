@@ -14,6 +14,7 @@
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "algebra/simplify_detail.hpp"
+#include "internal/trig_identities.hpp"
 
 namespace symmath {
 
@@ -50,6 +51,16 @@ ExprFunction factor_transformation() {
 
 ExprFunction together_transformation() {
   return [](const Expression& expression) { return together(expression); };
+}
+
+// Pacote de identidades transcendentes (motor interno único): colapso piragráfico,
+// valores especiais e regras incondicionais seguras. O custo de nós decide se vence.
+ExprFunction identity_transformation() {
+  return [](const Expression& expression) -> Expression {
+    CanonBudget budget{kWorkBudget};
+    const auto candidate = trig_id_candidate(expression, budget);
+    return candidate ? *candidate : expression;
+  };
 }
 
 // --- Honestidade de dominio ---------------------------------------------------------
@@ -91,7 +102,10 @@ std::optional<Expression> absolute_rule(const Expression& expr, const Assumption
 
 std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumptions& assumptions) {
   if (auto hit = radical_rule(expr, assumptions)) return hit;
-  return absolute_rule(expr, assumptions);
+  if (auto hit = absolute_rule(expr, assumptions)) return hit;
+  // Regras condicionais do motor de identidades (log sob positive, inversas acotadas...).
+  CanonBudget budget{kWorkBudget};
+  return trig_id_node_rule(expr, assumptions, budget);
 }
 
 Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& assumptions) {
@@ -188,7 +202,7 @@ const char* transformation_scope_name(TransformationScope scope) {
 
 std::vector<ExprFunction> default_transformations(TransformationScope scope) {
   std::vector<ExprFunction> preset{collect_canonical_transformation(), expand_transformation(),
-                                   factor_transformation()};
+                                   factor_transformation(), identity_transformation()};
   if (scope == TransformationScope::Extended) preset.push_back(together_transformation());
   return preset;
 }

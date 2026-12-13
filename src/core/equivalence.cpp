@@ -6,6 +6,7 @@
 #include "symmath/core/equivalence.hpp"
 
 #include "internal/poly_canon.hpp"
+#include "internal/trig_identities.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -40,6 +41,15 @@ bool polynomial_equivalence(const Expression& left, const Expression& right,
   return canon_is_zero(canon_poly_sub(*lhs, *rhs));
 }
 
+// Fallback transcendental: identidade EXATA quando o motor de identidades prova a diferença
+// nula (tan≡sin/cos, sen²+cos²≡1, log sob hypotheses...). Sem prova, false permanece honesto.
+bool transcendental_equivalence(const Expression& left, const Expression& right,
+                                const EquivalenceQuery& query) {
+  if (!has_identity_surface(left) && !has_identity_surface(right)) return false;
+  CanonBudget budget{query.max_nodes};
+  return trig_id_equal(left, right, query.assumptions, budget);
+}
+
 }  // namespace
 
 bool equivalent(const Expression& left, const Expression& right) {
@@ -56,7 +66,8 @@ bool equivalent(const Expression& left, const Expression& right, const Equivalen
   if (!within_work_budget(left, right, query.max_nodes)) return false;
   // Hipóteses simples (positive/nonzero) habilitam regras seguras DENTRO do normalizador
   // (ex.: (b^m)^q -> b^(m*q) só com positive(b)); sem elas a mesma pergunta devolve false.
-  return polynomial_equivalence(left, right, query);
+  if (polynomial_equivalence(left, right, query)) return true;
+  return transcendental_equivalence(left, right, query);
 }
 
 OrderResult compare_values(const Expression& left, const Expression& right) {

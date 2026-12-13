@@ -1,0 +1,677 @@
+// trig_identities.cpp — implementação do motor de identidades (ver .hpp para o contrato).
+// Estrutura: (1) regras por nó; (2) driver bottom-up; (3) normalização racional exata;
+// (4) candidata menor para simplify. Toda aritmética usa Rational exato via poly_canon.
+#include "internal/trig_identities.hpp"
+
+#include "symmath/core/constants.hpp"
+#include "symmath/core/equivalence.hpp"
+
+#include <algorithm>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace symmath {
+
+namespace {
+
+bool is_number(const Expression& expr, long long value) {
+  return expr_equal(expr, number(value));
+}
+
+Expression negated(const Expression& expr) { return mul({number(-1), expr}); }
+
+// Substitui os filhos preservando TODO o payload do nó (fn_identity incluído): rebuild()
+// reconstruiria só o cabeçalho e corromperia Fn definidas pelo usuário.
+Expression replace_children(const Expression& expr, const std::vector<Expression>& children) {
+  Node copy = *expr.node();
+  copy.args.clear();
+  for (const Expression& child : children) copy.args.push_back(child.node());
+  return Expression(std::make_shared<Node>(std::move(copy)));
+}
+
+bool covered_kind(FnKind kind) {
+  switch (kind) {
+    case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
+    case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
+    case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh:
+    case FnKind::Exp: case FnKind::Log:
+      return true;
+    default:
+      return false;
+  }
+}
+
+std::vector<Expression> flatten_mul(const Expression& expr) {
+  std::vector<Expression> factors;
+  canon_flatten(expr, NodeType::Mul, factors);
+  return factors;
+}
+
+std::vector<Expression> flatten_add(const Expression& expr) {
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  return terms;
+}
+
+// --- regras incondicionais -----------------------------------------------------
+
+// Valores especiais EXATOS e incondicionais. π/2 e afins exigiriam aritmética de constantes
+// opacas — fora do escopo (gap documentado no relatório).
+std::optional<Expression> special_value_rule(const Expression& node) {
+  const auto args = node.args();
+  if (args.size() != 1 || !covered_kind(node.fn_kind())) return std::nullopt;
+  switch (node.fn_kind()) {
+    case FnKind::Sin: case FnKind::Tan: case FnKind::Sinh: case FnKind::Tanh:
+    case FnKind::ArcSin: case FnKind::ArcTan:
+      return is_number(args[0], 0) ? std::optional<Expression>(number(0)) : std::nullopt;
+    case FnKind::Cos: case FnKind::Cosh: case FnKind::Exp:
+      return is_number(args[0], 0) ? std::optional<Expression>(number(1)) : std::nullopt;
+    case FnKind::Log:
+      if (is_number(args[0], 1)) return number(0);
+      if (is_constant_named(args[0], "e")) return number(1);
+      return std::nullopt;
+    default:
+      return std::nullopt;
+  }
+}
+
+// tan(arctan x) = x vale em todo R (arctan tem imagem em (−π/2, π/2)); a composição inversa
+// função∘inversa NÃO é segura (ramos) e fica de fora propositalmente.
+std::optional<Expression> inverse_rule(const Expression& node) {
+  if (node.fn_kind() != FnKind::Tan) return std::nullopt;
+  const auto args = node.args();
+  if (args.size() != 1 || args[0].type() != NodeType::Fn) return std::nullopt;
+  if (args[0].fn_kind() != FnKind::ArcTan || args[0].args().size() != 1) return std::nullopt;
+  return args[0].args()[0];
+}
+
+// Definições exponenciais (válidas universalmente): habilitam prova algébrica pura de
+// cosh²−sinh²=1, tanh=sinh/cosh etc., sem relação especial nenhuma.
+std::optional<Expression> hyperbolic_exp_rule(const Expression& node) {
+  const FnKind kind = node.fn_kind();
+  const auto args = node.args();
+  if (args.size() != 1) return std::nullopt;
+  if (kind != FnKind::Sinh && kind != FnKind::Cosh && kind != FnKind::Tanh) return std::nullopt;
+  const Expression pos = make_fn(FnKind::Exp, {args[0]});
+  const Expression back = make_fn(FnKind::Exp, {negated(args[0])});
+  const Expression difference = add({pos, negated(back)});   // e^t − e^(−t)
+  const Expression sum = add({pos, back});                   // e^t + e^(−t)
+  if (kind == FnKind::Sinh) return mul({rational(1, 2), difference});
+  if (kind == FnKind::Cosh) return mul({rational(1, 2), sum});
+  return mul({difference, pow(sum, number(-1))});
+}
+
+// Piragórica: cos²t → 1 − sin²t (vale para TODO argumento; direção determinística aplicada
+// de forma consistente nos dois lados de qualquer comparação).
+std::optional<Expression> pythagorean_rule(const Expression& node) {
+  if (node.type() != NodeType::Pow) return std::nullopt;
+  const auto args = node.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Cos)
+    return std::nullopt;
+  if (args[0].args().size() != 1 || !is_number(args[1], 2)) return std::nullopt;
+  const Expression square = pow(make_fn(FnKind::Sin, {args[0].args()[0]}), number(2));
+  return add({number(1), negated(square)});
+}
+
+// tan(x) = sin(x)/cos(x) (igual onde ambos são definidos; pólos de cos excluem os dois lados).
+std::optional<Expression> tangent_quotient_rule(const Expression& node) {
+  if (node.fn_kind() != FnKind::Tan || node.args().size() != 1) return std::nullopt;
+  const Expression angle = node.args()[0];
+  return mul({make_fn(FnKind::Sin, {angle}),
+              pow(make_fn(FnKind::Cos, {angle}), number(-1))});
+}
+
+// Candidata-colapso (definição adiante, mesma unidade): usada como segunda tentativa de
+// prova estrutural quando a álgebra racional direta não fecha (ex.: cosh²−sinh²=1).
+std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& budget);
+
+// --- regras sob hypotheses ------------------------------------------------------
+
+// −1 < x < 1 declarado via Greater/Less explícitos (não há desigualdade não-estrita na API;
+// o subintervalo aberto é sound; endpoints ficam como gap documentado).
+bool bound_between(const Expression& x, const Assumptions& assumptions) {
+  bool lower = false;
+  bool upper = false;
+  for (const Assumption& item : assumptions.items()) {
+    if (item.kind == PredicateKind::Greater && expr_equal(item.lhs, x) &&
+        is_number(item.rhs, -1)) lower = true;
+    if (item.kind == PredicateKind::Less && expr_equal(item.lhs, x) &&
+        is_number(item.rhs, 1)) upper = true;
+  }
+  return lower && upper;
+}
+
+// log(a^r) = r·log a exige positive(a); senão {multiplicador, base} ausente.
+std::optional<std::pair<Rational, Expression>> log_factor(const Expression& factor,
+                                                          const Assumptions& assumptions) {
+  // Racional literal positivo é POSITIVO por aritmética exata — não exige hypothesis.
+  if (const auto literal = factor.try_rational()) {
+    if (literal->sign() > 0) return std::make_pair(Rational(1), factor);
+    return std::nullopt;
+  }
+  if (factor.type() == NodeType::Pow) {
+    const auto args = factor.args();
+    if (args.size() == 2 && args[1].try_rational() && assumptions.has_positive(args[0]))
+      return std::make_pair(args[1].rational_value(), args[0]);
+    return std::nullopt;
+  }
+  if (!assumptions.has_positive(factor)) return std::nullopt;
+  return std::make_pair(Rational(1), factor);
+}
+
+// log(a*b…) = Σ log(fator) (n-ário) e log(a^r) = r·log a: exige positive nas bases; um único
+// fator sem domínio corta a decomposição inteira (ausência honesta, forma preservada).
+std::optional<Expression> log_decomposition(const Expression& argument,
+                                            const Assumptions& assumptions,
+                                            CanonBudget& budget) {
+  const bool power_argument = argument.type() == NodeType::Pow;   // log(a^r): caso unitário
+  std::vector<Expression> factors;
+  if (power_argument || argument.type() == NodeType::Mul) canon_flatten(argument, NodeType::Mul, factors);
+  else factors.push_back(argument);
+  std::vector<Expression> terms;
+  for (const Expression& factor : factors) {
+    if (!canon_budget_spend(budget, 1)) return std::nullopt;
+    const auto part = log_factor(factor, assumptions);
+    if (!part) return std::nullopt;
+    const Expression term = make_fn(FnKind::Log, {part->second});
+    terms.push_back(part->first.is_one() ? term : mul({canon_rat_expr(part->first), term}));
+  }
+  if (!power_argument && terms.size() < 2) return std::nullopt;   // nada a decompor
+  return terms.size() == 1 ? terms[0] : make_add(terms);
+}
+
+std::optional<Expression> conditional_rule(const Expression& node, const Assumptions& assumptions) {
+  const auto args = node.args();
+  if (args.empty()) return std::nullopt;
+  switch (node.fn_kind()) {
+    case FnKind::Log:
+      if (args.size() == 1 && args[0].type() == NodeType::Fn &&
+          args[0].fn_kind() == FnKind::Exp && args[0].args().size() == 1 &&
+          assumptions.has_real(args[0].args()[0]))
+        return args[0].args()[0];                          // log(exp x) = x, x real
+      return std::nullopt;
+    case FnKind::Exp:
+      if (args.size() == 1 && args[0].type() == NodeType::Fn &&
+          args[0].fn_kind() == FnKind::Log && args[0].args().size() == 1 &&
+          assumptions.has_positive(args[0].args()[0]))
+        return args[0].args()[0];                          // exp(log x) = x, x > 0
+      return std::nullopt;
+    case FnKind::Sin:
+      if (args.size() == 1 && args[0].fn_kind() == FnKind::ArcSin && args[0].args().size() == 1 &&
+          bound_between(args[0].args()[0], assumptions))
+        return args[0].args()[0];                          // sin(arcsin x) = x
+      return std::nullopt;
+    case FnKind::Cos:
+      if (args.size() == 1 && args[0].fn_kind() == FnKind::ArcCos && args[0].args().size() == 1 &&
+          bound_between(args[0].args()[0], assumptions))
+        return args[0].args()[0];                          // cos(arccos x) = x
+      return std::nullopt;
+    default:
+      return std::nullopt;
+  }
+}
+
+// =====================================================================
+// (3) Normalização racional exata: l ≡ r ⟺ num_l·den_r − num_r·den_l ≡ 0.
+// Um MONÔMIO é vetor ordenado de pares (chave-átomo, expoente inteiro ≠ 0); expoentes
+// negativos vivem só dentro da prova (multiplicação cruzada em Qátomos). Chaves são
+// injetivas DENTRO desta unidade; Numeric/Extended/Lambda/... ficam fora do domínio.
+// =====================================================================
+
+// A MÁQUINA POLINOMIAL é a de poly_canon (MonoKey/CanonPoly + canon_poly_add/sub/mul): esta
+// unidade só acrescenta o esquema de CHAVES próprio (átomos opacos com ordem preservada).
+using MonoZ = MonoKey;
+using PolyZ = CanonPoly;
+
+PolyZ poly_one() { return PolyZ{{MonoKey{}, Rational(1)}}; }
+
+PolyZ poly_scale(const PolyZ& poly, const Rational& factor) {
+  PolyZ scaled;
+  for (const auto& entry : poly) {
+    const Rational value = canon_rat_mul(entry.second, factor);
+    if (!value.is_zero()) scaled.emplace(entry.first, value);
+  }
+  return scaled;
+}
+
+// Fração canônica: denominador NUNCA vazio (invariante: sempre um PolyZ válido).
+struct RatZ {
+  PolyZ numerator{};
+  PolyZ denominator{poly_one()};
+};
+
+std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget);
+
+std::optional<RatZ> ratz_mul(const RatZ& left, const RatZ& right, CanonBudget& budget) {
+  RatZ result;
+  const auto numerator = canon_poly_mul(left.numerator, right.numerator, budget);
+  if (!numerator) return std::nullopt;
+  const auto denominator = canon_poly_mul(left.denominator, right.denominator, budget);
+  if (!denominator) return std::nullopt;
+  result.numerator = *numerator;
+  result.denominator = *denominator;
+  return result;
+}
+
+std::optional<RatZ> ratz_add(const RatZ& left, const RatZ& right, CanonBudget& budget) {
+  RatZ result;
+  const auto lhs = canon_poly_mul(left.numerator, right.denominator, budget);
+  if (!lhs) return std::nullopt;
+  const auto rhs = canon_poly_mul(right.numerator, left.denominator, budget);
+  if (!rhs) return std::nullopt;
+  result.numerator = canon_poly_add(*lhs, *rhs);
+  const auto denominator = canon_poly_mul(left.denominator, right.denominator, budget);
+  if (!denominator) return std::nullopt;
+  result.denominator = *denominator;
+  return result;
+}
+
+std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget);
+
+// Chave-átomo injetiva: prefixo discrimina espécie; Fn carrega kind + identidade de usuário
+// + chaves recursivas dos argumentos. A ORDEM dos operandos é preservada (não ordenada):
+// a aplicação de função é OPACA no núcleo — f(x+y) e f(y+x) permanecem distintos (EQ-23);
+// comutatividade só entra onde uma IDENTIDADE a usa legitimamente (fusão de expoentes).
+std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudget& budget) {
+  if (expr.type() != NodeType::Add && expr.type() != NodeType::Mul) return std::nullopt;
+  std::vector<std::string> parts;
+  for (const Expression& arg : expr.args()) {
+    const auto part = atom_key_of(arg, budget);
+    if (!part) return std::nullopt;
+    parts.push_back(*part);
+  }
+  std::string key = expr.type() == NodeType::Add ? "A:" : "M:";
+  for (const auto& part : parts) key += "|" + part;
+  return key;
+}
+
+std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budget) {
+  if (expr.type() != NodeType::Fn) return std::nullopt;
+  std::string key = "F" + std::to_string(static_cast<int>(expr.fn_kind()));
+  key += ":" + std::string(expr.node()->fn_identity.text());
+  for (const Expression& arg : expr.args()) {
+    const auto part = atom_key_of(arg, budget);
+    if (!part) return std::nullopt;
+    key += "|" + *part;
+  }
+  return key;
+}
+
+std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& budget) {
+  switch (expr.type()) {
+    case NodeType::Rational: {   // literais dentro de argumentos compostos (ex.: e^(−x))
+      const auto value = expr.rational_value();
+      if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+        return std::nullopt;
+      return "Q:" + std::to_string(value.numerator().to_long_long()) + "/" +
+             std::to_string(value.denominator().to_long_long());
+    }
+    case NodeType::Symbol:
+      return std::string("S:") + std::string(expr.symbol_identity().text());
+    case NodeType::Constant:
+      return std::string("K:") + std::string(expr.symbol_identity().text());
+    default:
+      return fn_atom_key(expr, budget);
+  }
+}
+
+std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& budget) {
+  if (expr.type() != NodeType::Pow) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto base = atom_key_of(args[0], budget);
+  const auto exponent = atom_key_of(args[1], budget);
+  if (!base || !exponent) return std::nullopt;
+  return "P:" + *base + "^" + *exponent;
+}
+
+std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget) {
+  if (!canon_budget_spend(budget, 1)) return std::nullopt;
+  if (auto key = leaf_atom_key(expr, budget)) return key;
+  if (auto key = composite_atom_key(expr, budget)) return key;
+  return pow_atom_key(expr, budget);
+}
+
+constexpr long long kMaxIntegerPower = 4096;   // teto determinístico além do budget
+
+std::optional<RatZ> integer_power(const Expression& base, long long exponent,
+                                  CanonBudget& budget) {
+  const auto fraction = rat_of(base, budget);
+  if (!fraction) return std::nullopt;
+  if (exponent > kMaxIntegerPower || exponent < -kMaxIntegerPower) return std::nullopt;
+  RatZ accumulator{poly_one(), poly_one()};
+  for (long long step = 0; step < (exponent < 0 ? -exponent : exponent); ++step) {
+    if (!canon_budget_spend(budget, 1)) return std::nullopt;
+    const RatZ& factor = exponent < 0
+                            ? RatZ{fraction->denominator, fraction->numerator}
+                            : *fraction;
+    const auto product = ratz_mul(accumulator, factor, budget);
+    if (!product) return std::nullopt;
+    accumulator = *product;
+  }
+  return accumulator;
+}
+
+std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long()) {
+    const long long value = exponent->numerator().to_long_long();
+    return integer_power(args[0], value, budget);
+  }
+  // Expoente não-inteiro: átomo opaco com chave estrutural própria (sqrt(2)^x != 2^(x/2)
+  // sem hipóteses — ausência honesta, nunca palpite).
+  const auto base_key = atom_key_of(args[0], budget);
+  if (!base_key || !exponent || !exponent->numerator().fits_long_long()
+      || !exponent->denominator().fits_long_long())
+    return std::nullopt;
+  const std::string key = "P:" + *base_key + "^" +
+                          std::to_string(exponent->numerator().to_long_long()) + "/" +
+                          std::to_string(exponent->denominator().to_long_long());
+  return RatZ{PolyZ{{MonoZ{{key, 1}}, Rational(1)}}, poly_one()};
+}
+
+std::optional<RatZ> fold_operands(bool multiply, const Expression& expr, CanonBudget& budget) {
+  const auto operands = expr.args();
+  if (operands.empty()) return std::nullopt;   // Add()/Mul() sem operandos: fora do domínio
+  std::optional<RatZ> accumulator = rat_of(operands[0], budget);
+  if (!accumulator) return std::nullopt;
+  for (std::size_t index = 1; index < operands.size(); ++index) {
+    const auto part = rat_of(operands[index], budget);
+    if (!part) return std::nullopt;
+    accumulator = multiply ? ratz_mul(*accumulator, *part, budget)
+                           : ratz_add(*accumulator, *part, budget);
+    if (!accumulator) return std::nullopt;
+  }
+  return accumulator;
+}
+
+// Normalização de um nó pós-rewrite. Ausência honesta em qualquer forma fora do domínio
+// (Numeric, Extended, Lambda, Apply, Hold, List, Derivative, Piecewise, Complex, RootOf...).
+std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  if (const auto literal = expr.try_rational())
+    return RatZ{poly_scale(poly_one(), *literal), poly_one()};
+  // Átomo STRUCTURAL: folha indecomponível. Add/Mul/Pow NÃO são átomos aqui — eles seguem a
+  // normalização algébrica; a chave profunda existe só para ARGUMENTOS dentro de Fn.
+  const bool atomic = expr.type() == NodeType::Symbol || expr.type() == NodeType::Constant ||
+                      expr.type() == NodeType::Fn;
+  if (atomic) {
+    const auto key = atom_key_of(expr, budget);
+    if (!key) return std::nullopt;
+    return RatZ{PolyZ{{MonoZ{{*key, 1}}, Rational(1)}}, poly_one()};
+  }
+  if (expr.type() == NodeType::Add) return fold_operands(false, expr, budget);
+  if (expr.type() == NodeType::Mul) return fold_operands(true, expr, budget);
+  if (expr.type() == NodeType::Pow) return pow_rule(expr, budget);
+  return std::nullopt;
+}
+
+// Soma canônica de expoentes e fusão de exponenciais: e^u·e^v = e^(u+v) vale em todo C,
+// logo é incondicional. Combina termos estruturalmente iguais (com sinal e coeficiente
+// racional) e acumula os literais; sem inferência além disto (ausência honesta no resto).
+struct ExpTerm {
+  Rational coefficient;
+  std::vector<Expression> factors;   // ordenados por structural_less; vazio => termo numérico
+};
+
+void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, CanonBudget& budget) {
+  if (!canon_budget_spend(budget, 1)) return;
+  ExpTerm term{Rational(1), {}};
+  for (const Expression& factor : flatten_mul(part)) {
+    const auto literal = factor.try_rational();
+    if (literal) term.coefficient = canon_rat_mul(term.coefficient, *literal);
+    else term.factors.push_back(factor);
+  }
+  std::sort(term.factors.begin(), term.factors.end(),
+            [](const Expression& left, const Expression& right) {
+              return structural_less(left, right);
+            });
+  if (!term.coefficient.is_zero()) terms.push_back(term);
+}
+
+Expression exp_arg_add(const Expression& left, const Expression& right, CanonBudget& budget) {
+  std::vector<ExpTerm> terms;
+  for (const Expression& part : flatten_add(left)) collect_exp_term(part, terms, budget);
+  for (const Expression& part : flatten_add(right)) collect_exp_term(part, terms, budget);
+  // Fusão de termos com a MESMA base fatorial: coeficientes somam, duplicatas desaparecem.
+  for (std::size_t i = 0; i < terms.size(); ++i)
+    for (std::size_t j = i + 1; j < terms.size();) {
+      bool same = terms[i].factors.size() == terms[j].factors.size();
+      for (std::size_t k = 0; same && k < terms[i].factors.size(); ++k)
+        if (!expr_equal(terms[i].factors[k], terms[j].factors[k])) same = false;
+      if (!same) continue;
+      terms[i].coefficient = canon_rat_add(terms[i].coefficient, terms[j].coefficient);
+      terms.erase(terms.begin() + static_cast<long>(j));
+    }
+  std::vector<Expression> values;
+  for (ExpTerm& term : terms) {
+    std::vector<Expression> factors;
+    if (!term.coefficient.is_one()) factors.push_back(canon_rat_expr(term.coefficient));
+    for (const Expression& factor : term.factors) factors.push_back(factor);
+    if (factors.empty()) values.push_back(number(0));
+    else if (factors.size() == 1) values.push_back(factors[0]);
+    else values.push_back(make_mul(factors));
+  }
+  if (values.empty()) return number(0);
+  if (values.size() == 1) return values[0];
+  return make_add(values);
+}
+
+// Multiplicação de exponenciais dentro de um Mul: funde TODOS os fatores exp de uma vez
+// (e^0 vira o neutro 1 e sai do produto). Um único fator exp: forma preservada.
+std::optional<Expression> exp_product_rule(const Expression& node, CanonBudget& budget) {
+  if (node.type() != NodeType::Mul) return std::nullopt;
+  std::vector<Expression> others;
+  std::vector<Expression> exponents;
+  for (const Expression& factor : flatten_mul(node)) {
+    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
+        factor.args().size() == 1) {
+      exponents.push_back(factor.args()[0]);
+      continue;
+    }
+    others.push_back(factor);
+  }
+  if (exponents.size() < 2 || !canon_budget_spend(budget, 2)) return std::nullopt;
+  Expression merged = exponents[0];
+  for (std::size_t index = 1; index < exponents.size(); ++index)
+    merged = exp_arg_add(merged, exponents[index], budget);
+  if (is_number(merged, 0)) return others.empty() ? number(1) : make_mul(others);
+  others.push_back(make_fn(FnKind::Exp, {merged}));
+  return others.size() == 1 ? others[0] : make_mul(others);
+}
+
+// (e^t)^r = e^(r*t) para expoente racional (ramos complexos fora do escopo:文档 gap).
+std::optional<Expression> exp_power_rule(const Expression& node, CanonBudget& budget) {
+  if (node.type() != NodeType::Pow) return std::nullopt;
+  const auto args = node.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Exp ||
+      args[0].args().size() != 1 || !args[1].try_rational())
+    return std::nullopt;
+  if (!canon_budget_spend(budget, 2)) return std::nullopt;
+  return make_fn(FnKind::Exp, {mul({args[1], args[0].args()[0]})});
+}
+
+}  // namespace
+
+bool has_identity_surface(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expression.type() == NodeType::Fn && covered_kind(expression.fn_kind())) return true;
+  for (const Expression& arg : expression.args())
+    if (has_identity_surface(arg)) return true;
+  return false;
+}
+
+std::optional<Expression> trig_id_node_rule(const Expression& node, const Assumptions& assumptions,
+                                            CanonBudget& budget) {
+  if (node.is_null() || !canon_budget_spend(budget, 2)) return std::nullopt;
+  if (auto hit = pythagorean_rule(node)) return hit;   // casa em nós Pow
+  if (auto hit = exp_power_rule(node, budget)) return hit;
+  if (auto hit = exp_product_rule(node, budget)) return hit;   // casa em nós Mul
+  if (node.type() != NodeType::Fn || !covered_kind(node.fn_kind())) return std::nullopt;
+  if (auto hit = special_value_rule(node)) return hit;
+  if (auto hit = inverse_rule(node)) return hit;
+  if (node.fn_kind() == FnKind::Log && node.args().size() == 1 &&
+      (node.args()[0].type() == NodeType::Mul || node.args()[0].type() == NodeType::Pow))
+    return log_decomposition(node.args()[0], assumptions, budget);
+  if (auto hit = tangent_quotient_rule(node)) return hit;
+  if (auto hit = hyperbolic_exp_rule(node)) return hit;
+  return conditional_rule(node, assumptions);
+}
+
+Expression trig_id_rewrite(const Expression& expression, const Assumptions& assumptions,
+                           CanonBudget& budget) {
+  if (expression.is_null() || !canon_budget_spend(budget, 1)) return expression;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expression.args()) {
+    const auto next = trig_id_rewrite(arg, assumptions, budget);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression rebuilt = changed ? replace_children(expression, children) : expression;
+  if (auto hit = trig_id_node_rule(rebuilt, assumptions, budget)) return *hit;
+  return rebuilt;
+}
+
+bool rational_difference_zero(const RatZ& lhs, const RatZ& rhs, CanonBudget& budget) {
+  const auto cross_left = canon_poly_mul(lhs.numerator, rhs.denominator, budget);
+  const auto cross_right = canon_poly_mul(rhs.numerator, lhs.denominator, budget);
+  if (!cross_left || !cross_right) return false;
+  return canon_is_zero(canon_poly_sub(*cross_left, *cross_right));
+}
+
+bool trig_id_equal(const Expression& left, const Expression& right, const Assumptions& assumptions,
+                   CanonBudget& budget) {
+  const auto lhs = rat_of(trig_id_rewrite(left, assumptions, budget), budget);
+  const auto rhs = rat_of(trig_id_rewrite(right, assumptions, budget), budget);
+  if (!lhs && !rhs) return false;
+  if (lhs && rhs && rational_difference_zero(*lhs, *rhs, budget)) return true;
+  // Segunda tentativa: colapso estrutural piragráfico nos dois lados (cosh²−sinh²=1 exige a
+  // relação hiperbólica como IDENTIDADE de padrão — Álgebra de monômios não a derivaria).
+  const auto collapsed_left = candidate_impl(left, budget);
+  const auto collapsed_right = candidate_impl(right, budget);
+  const Expression& left_form = collapsed_left ? *collapsed_left : left;
+  const Expression& right_form = collapsed_right ? *collapsed_right : right;
+  return expr_equal(left_form, right_form);
+}
+
+// =====================================================================
+// (4) Candidata MENOR para simplify: colapso de combinações piragráficas em somas e as
+// regras incondicionais do pacote. O custo de nós decide depois se a candidata vence.
+// =====================================================================
+namespace {
+
+struct SquareHit {
+  Rational coefficient;
+  Expression angle;
+};
+
+// Casa `term` = coeficiente · kind(ângulo)²; coeficientes não unitários são aceitos no
+// casamento mas o colapso só dispara com coeficiente unitário (decisão documentada).
+bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
+  Rational coefficient(1);
+  const Expression* body = &term;
+  if (term.type() == NodeType::Mul) {
+    std::vector<const Expression*> rest;
+    for (const Expression& factor : flatten_mul(term)) {
+      const auto rational_factor = factor.try_rational();
+      if (rational_factor) coefficient = canon_rat_mul(coefficient, *rational_factor);
+      else rest.push_back(&factor);
+    }
+    if (rest.size() != 1) return false;
+    body = rest.front();
+  }
+  const auto args = body->type() == NodeType::Pow ? body->args()
+                                                  : std::vector<Expression>{};
+  if (args.size() != 2 || !is_number(args[1], 2)) return false;
+  if (args[0].type() != NodeType::Fn || args[0].fn_kind() != kind ||
+      args[0].args().size() != 1)
+    return false;
+  hit = {coefficient, args[0].args()[0]};
+  return true;
+}
+
+bool is_unit(const Rational& value) {
+  return value == Rational(1) || value == Rational(-1);
+}
+
+// Regras exatas de colapso (só coeficiente unitário dispara; o resto permanece honesto):
+//   circular:     +sin² +cos² → 1 ; +cos² −sin² → cos(2t) ; +sin² −cos² → −cos(2t)
+//   hiperbólica:  +cosh² −sinh² → 1 ; +cosh² +sinh² → cosh(2t)
+std::optional<Expression> collapse_hit(const SquareHit& first, const SquareHit& second,
+                                       bool circular) {
+  const Expression doubled =
+      make_fn(circular ? FnKind::Cos : FnKind::Cosh, {mul({number(2), first.angle})});
+  if (circular) {
+    if (is_unit(first.coefficient) && is_unit(second.coefficient)) return number(1);
+    if (is_unit(second.coefficient) && first.coefficient == Rational(-1)) return doubled;
+    if (is_unit(first.coefficient) && second.coefficient == Rational(-1)) return negated(doubled);
+    return std::nullopt;
+  }
+  if (!is_unit(first.coefficient) || !is_unit(second.coefficient)) return std::nullopt;
+  if (first.coefficient.sign() > 0 && second.coefficient.sign() < 0) return number(1);
+  return doubled;   // cosh² + sinh² = cosh(2t)
+}
+
+std::optional<std::vector<Expression>> collapse_terms(std::vector<Expression> terms,
+                                                      CanonBudget& budget) {
+  for (std::size_t i = 0; i < terms.size(); ++i)
+    for (std::size_t j = i + 1; j < terms.size(); ++j) {
+      SquareHit first;
+      SquareHit second;
+      const bool trig_pair = match_squared(terms[i], FnKind::Sin, first) &&
+                             match_squared(terms[j], FnKind::Cos, second) &&
+                             expr_equal(first.angle, second.angle);
+      const bool hyper_pair = !trig_pair && match_squared(terms[i], FnKind::Cosh, first) &&
+                              match_squared(terms[j], FnKind::Sinh, second) &&
+                              expr_equal(first.angle, second.angle);
+      if (!trig_pair && !hyper_pair) continue;
+      if (!canon_budget_spend(budget, 2)) return std::nullopt;
+      const auto replacement = collapse_hit(first, second, trig_pair);
+      if (!replacement) continue;
+      terms.erase(terms.begin() + static_cast<long>(j));
+      terms.erase(terms.begin() + static_cast<long>(i));
+      terms.push_back(*replacement);
+      if (terms.size() == 1) return terms;
+    }
+  return std::nullopt;
+}
+
+std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& budget) {
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& arg : expr.args()) {
+    const auto next = candidate_impl(arg, budget);
+    if (next && *next != arg) {
+      changed = true;
+      children.push_back(*next);
+    } else {
+      children.push_back(arg);
+    }
+  }
+  const Expression base = changed ? replace_children(expr, children) : expr;
+  // Só regras REDUTORAS aqui: a piragórica/tan-expansivo CRESCEMos o nó e são domínio da
+  // prova de equivalência, não da candidata-menor (o colapso abaixo trata os quadrados).
+  if (base.type() == NodeType::Fn) {
+    if (auto hit = special_value_rule(base)) return hit;
+    if (auto hit = inverse_rule(base)) return hit;
+  }
+  if (base.type() != NodeType::Add) return std::nullopt;
+  const auto collapsed = collapse_terms(flatten_add(base), budget);
+  if (!collapsed || collapsed->size() == base.args().size()) return std::nullopt;
+  if (collapsed->size() == 1) return (*collapsed)[0];
+  return make_add(*collapsed);
+}
+
+}  // namespace
+
+std::optional<Expression> trig_id_candidate(const Expression& expression, CanonBudget& budget) {
+  return candidate_impl(expression, budget);
+}
+
+}  // namespace symmath

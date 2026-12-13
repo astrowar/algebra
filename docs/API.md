@@ -464,6 +464,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -739,6 +742,9 @@ add
 apply_function
 apply_to_args
 approximate
+arccos
+arcsin
+arctan
 catalog_fn_names
 complex_imaginary_part
 complex_infinity
@@ -753,6 +759,7 @@ cond_not_equal
 cond_or
 constant
 cos
+cosh
 count_nodes
 custom_function
 custom_function_name
@@ -800,9 +807,11 @@ rational
 rebuild
 root_of
 sin
+sinh
 sqrt
 symbol
 tan
+tanh
 ```
 
 `core/failure.hpp`
@@ -1280,7 +1289,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 565._
+_Total de símbolos públicos listados: 571._
 
 ---
 
@@ -1870,6 +1879,12 @@ SYMMATH_API Expression log(const Expression& x)
 SYMMATH_API Expression gamma(const Expression& x)
 SYMMATH_API Expression abs(const Expression& x)
 SYMMATH_API Expression sqrt(const Expression& x)
+SYMMATH_API Expression sinh(const Expression& x)
+SYMMATH_API Expression cosh(const Expression& x)
+SYMMATH_API Expression tanh(const Expression& x)
+SYMMATH_API Expression arcsin(const Expression& x)
+SYMMATH_API Expression arccos(const Expression& x)
+SYMMATH_API Expression arctan(const Expression& x)
 SYMMATH_API bool expr_equal(const Expression& a, const Expression& b)
 SYMMATH_API std::size_t count_nodes(const Expression& e)
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e)

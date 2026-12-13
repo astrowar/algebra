@@ -274,6 +274,15 @@ SYMMATH_API Expression log(const Expression& x);
 SYMMATH_API Expression gamma(const Expression& x);
 SYMMATH_API Expression abs(const Expression& x);
 SYMMATH_API Expression sqrt(const Expression& x);  // representada como potencia de expoente 1/2
+// Fábricas das funções transcendentes restantes do catálogo (implementadas em core/expression.cpp;
+// nomes de catálogo consistentes com fn_kind_name: "sinh", "arcsin"...). Aditivas: nenhuma
+// assinatura existente muda.
+SYMMATH_API Expression sinh(const Expression& x);
+SYMMATH_API Expression cosh(const Expression& x);
+SYMMATH_API Expression tanh(const Expression& x);
+SYMMATH_API Expression arcsin(const Expression& x);
+SYMMATH_API Expression arccos(const Expression& x);
+SYMMATH_API Expression arctan(const Expression& x);
 
 // --- Utilitarios (funcoes puras) -------------------------------------------
 
