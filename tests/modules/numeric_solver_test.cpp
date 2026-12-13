@@ -329,6 +329,29 @@ void test_interpolante_valida() {
 // em curso (solve/reduce já implementados por ela); os pinners de stub daqui iriam falhar contra a
 // implementação real. Cobertura pública do solver fica com o dono do módulo (api_shape exercita).
 
+// F10: contratos da ilha numérica fixados — o que é design documentado, o que segue GAP
+// formal (conversor BoundedValue→Approximation e canal de falha em bounded_roots).
+void test_gr_f10_ilha_numerica_contratos_fixados() {
+  // F10-2 (design fixado): Approximation{} default lê como zero MAS nunca é confiável —
+  // consumidor que respeita trustworthy() jamás obtém "zero mágico".
+  const Approximation untracked;
+  check(untracked.value == Rational() && !untracked.trustworthy(),
+        "gr-F10: default lê zero mas exige checagem de trustworthy()");
+  // F10-4: dígitos não positivos é trap (consistência com o resto do repo).
+  EXPECT_REJECT(n_value(one(), 0), "gr-F10: n_value(digits=0) recusa");
+  EXPECT_REJECT(n_value(one(), -5), "gr-F10: n_value(digits=-5) recusa");
+  // F10-3 (GAP formal): contêineres sem FailureKind — "não suportado" e "vazio" colidem;
+  // decisão de canal (struct de resultado novo) adiada para o mantenedor.
+  check(numeric::bounded_roots({X()}, {X()}).empty() &&
+            numeric::bracketed_root(cond_equal(X(), number(0)), X(), one()).converged == false,
+        "GAP F10 fixado: saída numérica sem canal de falha estruturado até decisão de API");
+  // F10-1 (GAP formal): BoundedValue e Approximation seguem transportes incompatíveis —
+  // conversor [lower,upper]→(midpoint,(upper−lower)/2) exige política de BoundKind (adiada).
+  const numeric::BoundedValue bounds;
+  check(bounds.midpoint.is_null() && !bounds.converged,
+        "GAP F10 fixado: BoundedValue default é ausência explícita (sem neutro mágico)");
+}
+
 }  // namespace
 
 int main() {
@@ -346,5 +369,6 @@ int main() {
   scenario("ode-rk4", test_ode_rk4);
   scenario("ode-limites-tipados", test_ode_limites_tipados);
   scenario("interpolante-valida", test_interpolante_valida);
+  scenario("gr-F10-ilha-numerica-contratos-fixados", test_gr_f10_ilha_numerica_contratos_fixados);
   return report("numeric-solver valida");
 }

@@ -237,7 +237,10 @@ void test_structural() {
   const Expression rational_expr = (pow(X(), 2) - 1) / (X() - 1);
   check(length(rational_expr) == 2, "length conta fatores do produto");
   check(part(rational_expr, position(9)).is_null(), "part fora de alcance devolve null");
-  check(substitute(pow(X(), 2), X(), N(3)) == pow(X(), 2), "substitute devolve a entrada");
+  // gr-F8: substituicao REAL — o no igual a x vira 3; sem avaliacao implicita (expand fecha em 9).
+  check(substitute(pow(X(), 2), X(), N(3)) == pow(N(3), 2), "substitute aplica o Replacement no no casado");
+  check(expand(substitute(pow(X(), 2) - 1, X(), number(1))) == number(0),
+        "gr-F8: (x²−1)|x=1 expande para 0 EXATO");
 }
 
 void test_engine_and_status() {
@@ -357,9 +360,11 @@ void test_functions_and_composition() {
   check(compose(source, {identity, identity}) == source, "compose devolve a entrada (stub)");
   check(fixed_point(source, identity) == source, "fixed_point devolve a entrada (stub)");
 
-  // substitute e o analogo de /. : puro e nao consome a origem.
+  // substitute e o analogo de /. : puro e nao consome a origem. gr-F8: substituição profunda real.
   const Expression replaced = substitute(pow(X(), 2) + X(), X(), number(7));
-  check(replaced == pow(X(), 2) + X(), "substitute devolve a entrada ate haver motor");
+  check(replaced == pow(number(7), 2) + number(7), "substitute reconstrói a arvore com a troca");
+  check(expand(replaced) == number(56), "gr-F8: 7²+7 = 56 EXATO via expand");
+  check(substitute(pow(X(), 2) + X(), X(), number(7)) == replaced, "substitute é puro (idempotente)");
 }
 
 // ---------------------------------------------------------------------------
@@ -564,8 +569,8 @@ void test_functional_operations() {
   check(!is_list(X()), "escalar nao eh lista");
   check(expr_equal(list({X()}), list({X()})), "igualdade estrutural entre listas");
   check(!expr_equal(list({X(), Y()}), list({Y(), X()})), "ordem importa na igualdade");
-  check(part(list({X(), Y()}), position(1)).is_null(),
-        "part segue stub ate existir extracao real de partes");
+  // gr-F3: extracao REAL de partes — dentro do alcance sempre sai algo (contrato de index.hpp).
+  check(part(list({X(), Y()}), position(1)) == X(), "part extrai o primeiro elemento");
 
   // Predicados e operacoes binarias sao valores tipados, nao texto.
   ExpressionPredicate is_power = [](const Expression& e) {
@@ -680,15 +685,20 @@ void test_part_addresses() {
   const Expression coefficients = list({number(1), number(2), number(3)});
   check(length(coefficients) == 3, "length continua funcional");
 
-  // Extracao segue stub ate haver traversal: contrato é ausência de resultado.
-  check(part(coefficients, position(2)).is_null(), "part por posicao devolve null (stub)");
-  check(part(coefficients, from_end(1)).is_null(), "part a partir do fim (stub)");
-  check(part(coefficients, all()).is_null(), "Part[..., All] (stub)");
-  check(part(coefficients, span(1, 2)).is_null(), "intervalo (stub)");
-  check(first(coefficients).is_null(), "first delega a part (stub)");
-  check(last(coefficients).is_null(), "last delega a part (stub)");
+  // Extracao REAL (gr-F3): contratos de core/index.hpp honrados pela extracao.
+  check(part(coefficients, position(2)) == number(2), "part por posicao extrai o elemento");
+  check(part(coefficients, from_end(1)) == number(3), "part a partir do fim conta do ultimo");
+  check(part(coefficients, all()) == coefficients, "Part[..., All] devolve todas as partes");
+  check(part(coefficients, span(1, 2)) == list({number(1), number(2)}), "intervalo inclusivo");
+  check(first(coefficients) == number(1), "first eh position(1)");
+  check(last(coefficients) == number(3), "last eh from_end(1)");
+  check(part(coefficients, position(4)).is_null() && part(coefficients, from_end(4)).is_null(),
+        "fora dos limites = ausencia estruturada, nunca neutro magico");
+  check(part(coefficients, span(2, 1)) == list({}), "span a > b = selecao vazia, nao erro");
+  const Expression nested = list({list({X(), Y()}), symbol("z")});
+  check(part_path(nested, {position(1), position(2)}) == Y(), "caminho aninhado extrai em profundidade");
   check(part_path(coefficients, {position(1), position(1)}).is_null(),
-        "caminho aninhado (stub)");
+        "caminho que atinge no atomico termina em ausencia");
 }
 
 // ---------------------------------------------------------------------------
@@ -1773,11 +1783,11 @@ void test_numeric_axis_declarations() {
   check(default_zero_test(number(3)) == ZeroKind::NonZero, "literal nonzero é decidido");
   check(default_zero_test(X()) == ZeroKind::Unknown, "símbolo não é presumido não-nulo");
 
-  // Solução linear única é definição, não heurística: núcleo vazio.
-  LinearSolution solution_set;
-  check(solution_set.unique(), "núcleo vazio implica solução única");
-  solution_set.null_space.push_back(Vector{number(1)});
-  check(!solution_set.unique(), "existindo núcleo, a solução não é única");
+  // Unicidade só COM cálculo (F8): default, parcial, resolvido e com-núcleo na mesma escada.
+  LinearSolution pr; const bool f8_default = !pr.unique(); pr.failure = FailureKind::None;
+  const bool f8_partial = !pr.unique(); pr.consistency = Consistency::Consistent;
+  const bool f8_solved = pr.unique(); pr.null_space.push_back(Vector{number(1)});
+  check(f8_default && f8_partial && f8_solved && !pr.unique(), "gr-F8: só resolvido+consistente+núcleo vazio alega unicidade");
 
   // matrix_power já exercita o tipo Matrix; aqui só se confirma que os novos tipos o aceitam.
   const Matrix square = Matrix::identity(2);

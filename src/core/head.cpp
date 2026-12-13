@@ -1,6 +1,8 @@
 // ESQUELETO: identidade de cabecalho como valor tipado.
 #include "symmath/core/head.hpp"
 
+#include "symmath/core/trap.hpp"
+
 namespace symmath {
 
 Head Head::structural(NodeType type) {
@@ -56,7 +58,10 @@ std::string_view head_kind_name(HeadKind kind) {
 }
 
 Head head(const Expression& expression) {
-  if (expression.is_null()) return Head::structural(NodeType::Rational);
+  // F2: ausencia nao pode se disfarcar de literal — head(Expression()) e entrada invalida
+  // por construcao (mesma politica dos factories de Index: trap na fabrica). Consumidores
+  // checam is_null() antes de despachar.
+  if (expression.is_null()) reject("head: expressao nula nao tem cabecalho");
   switch (expression.type()) {
     case NodeType::Fn:
       // Funcoes elementares tem identidade tipada propria, nao simbolo.

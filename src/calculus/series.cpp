@@ -190,11 +190,14 @@ Expression normal_series(const SeriesData& data) {
 }
 
 // Truncamento com residual tipado: mantém monômios de grau-em-x Estritamente menor que order e
-// acrescenta O(x)^order. Formas não canonicalizáveis são devolvidas intactas (não se alega
-// truncamento onde não se prova quais termos caíram).
+// acrescenta O(x)^order. A expansão de Taylor REAL é o caminho principal (sin vira
+// x − x³/6 + O(x⁵)); quando a série não fecha, o caminho polinomial canônico devolve formas
+// não canonicalizáveis intactas (não se alega truncamento onde não se prova o que caiu).
 Expression truncate_to_order(const Expression& expression, const Expression& variable,
                             long long order) {
   if (order < 0) reject("truncate_to_order: ordem negativa é entrada inválida");
+  const SeriesData expanded = series(expression, variable, order, number(0));
+  if (!expanded.expression.is_null()) return expanded.expression;
   CanonBudget budget{kCanonBudget};
   CanonAtoms atoms;
   const auto poly = canon_polynomial(expression, Assumptions{}, budget, &atoms);

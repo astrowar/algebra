@@ -43,7 +43,8 @@ SYMMATH_API Expression differentiate(const Expression& expression, const Express
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable,
                          const Assumptions& assumptions);
 
-// Ordem explícita: 0 devolve a entrada (identidade); negativo lança std::domain_error.
+// Ordem explícita: 0 devolve a entrada (identidade); negativo lança std::domain_error
+// (sob SYMMATH_NO_EXCEPTIONS vira trap de plataforma — ver core/trap.hpp).
 SYMMATH_API Expression differentiate(const Expression& expression, const Expression& variable, long long order);
 
 // Parciais mistas: cada DiffVar entra com sua ordem.

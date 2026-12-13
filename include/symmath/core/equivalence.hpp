@@ -48,10 +48,10 @@ SYMMATH_API OrderResult compare_values(const Expression& left, const Expression&
 // tem posição definida, porque a comparação percorre campos determinísticos (tipo, payload, filhos).
 // Antissimétrica e transitiva por construção (ordem lexicográfica sobre campos ordenáveis).
 //
-// RELAÇÃO COM operator==: expr_equal ignora numeric_payload, extended_kind e fn_identity. Aqui esses
-// campos ENTRAM na comparação, então duas expressões podem ser estruturalmente iguais segundo
-// operator== e ainda assim distintas para structural_order (dois Numeric com payloads diferentes).
-// Quem precisa de desempate estável usa esta função; quem quer "é a mesma árvore?" usa ==.
+// RELAÇÃO COM operator==: expr_equal TAMBÉM lê os campos discriminantes (numeric_payload é
+// comparado bit a bit, extended_kind e fn_identity entram), então "mesma árvore?" responde junto
+// com structural_order==0. Esta função continua sendo a ORDEM TOTAL (desempate determinístico e
+// ordenação de coleções); operator== só responde identidade.
 //
 // Regras de payload, todas explícitas para não depender de coincidência de float:
 //   * Rational      — comparação exata (aritmética de Integer, sem arredondamento);

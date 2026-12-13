@@ -52,22 +52,50 @@ void test_power_e_complex() {
 void test_partes_estruturais() {
   const Expression expression = add({X(), Y()});
   check(numerator(expression) == expression && denominator(expression) == expression,
-        "numerator/denominator devolvem a entrada fora de contexto fracionário");
-  check(part(expression, position(1)).is_null(), "part fora do alcance devolve AUSÊNCIA");
-  check(first(expression).is_null() && last(expression).is_null(),
-        "first/last herdam a honestidade do part");
+        "numerator/denominator seguem stub honesto fora de contexto fracionário (GAP F3)");
+  // gr-F3: contrato de index.hpp honrado — dentro do alcance SEMPRE sai parte.
+  check(part(expression, position(1)) == X() && part(expression, position(2)) == Y(),
+        "gr-F3: part extrai operandos dentro do alcance");
+  check(first(expression) == X() && last(expression) == Y(), "first/last extraem extremos reais");
+  check(part(expression, position(9)).is_null(), "fora do alcance = ausencia estruturada");
   EXPECT_REJECT(part(expression, position(0)), "índice inválido lança na fábrica, não no uso");
-  check(part_path(expression, {position(1), position(1)}).is_null(), "caminho aninhado é executável");
+  const Expression nested = list({list({X(), Y()}), symbol("z")});
+  check(part_path(nested, {position(1), position(2)}) == Y(), "caminho aninhado extrai em profundidade");
+  check(part_path(expression, {position(1), position(1)}).is_null(),
+        "caminho que atinge nó atômico termina em ausência");
 }
 
 void test_comprimento_e_substituicao() {
   const Expression list_node = list({X(), Y()});
   check(length(list_node) == 2, "length conta os operandos diretos");
   check(length(X()) == 0, "nó atômico tem comprimento zero");
+  // Roundtrip length↔part sobre lista concreta: a promessa de length() nunca falha (F3).
+  const Expression triple = list({symbol("a"), symbol("b"), symbol("c")});
+  bool roundtrip = length(triple) == 3;
+  for (long long i = 1; i <= length(triple); ++i) roundtrip = roundtrip && !part(triple, position(i)).is_null();
+  check(roundtrip, "gr-F3: todo índice 1..length devolve parte não-nula");
+  check(part(triple, span(2, 3)) == list({symbol("b"), symbol("c")}) &&
+            part(triple, from_end(1)) == symbol("c"), "span inclusivo e from_end reais");
+  check(part(triple, span(3, 2)) == list({}), "span invertido = seleção vazia tipada");
+  // gr-F8: substitute REAL, sem avaliação implícita; expand fecha o cálculo.
   const Expression source = add({X(), N(1)});
-  check(substitute(source, X(), Y()) == source, "substitute é fiel enquanto for stub");
+  check(substitute(source, X(), Y()) == add({Y(), N(1)}), "substitute aplica Replacement profundo");
   const Replacement replacement{X(), Y()};
-  check(substitute(source, {replacement}) == source, "forma com lista de Replacement executável");
+  check(substitute(source, {replacement}) == add({Y(), N(1)}),
+        "forma com lista de Replacement é executável");
+  check(substitute(add({make_pow(X(), number(2)), number(-1)}), X(), number(1)) ==
+            add({make_pow(number(1), number(2)), number(-1)}),
+        "substituição preserva forma sem avaliar (pureza)");
+  // Multiplas substituicoes simultaneas: x→y vale sobre o X ORIGINAL e y→z sobre o Y original;
+  // o resultado de uma troca nunca e re-substituido na mesma passada (sem corrente x→y→z).
+  check(substitute(add({X(), Y()}), {{X(), Y()}, {Y(), symbol("z")}}) ==
+            add({Y(), symbol("z")}),
+        "replacements aplicam simultaneamente (sem corrente x→y→z)");
+  // Payloads discriminantes sobrevivem a rebuild da substituicao (F1 integrado).
+  Identifier f{"f"};
+  const Expression applied = custom_function(f, {X()});
+  check(substitute(add({applied, X()}), X(), Y()) == add({custom_function(f, {Y()}), Y()}),
+        "substitute preserva fn_identity do no funcional");
 }
 
 void test_avaliacao_inerte() {

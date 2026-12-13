@@ -2,6 +2,7 @@
 // Valida o CONTRATO do módulo (forma e imutabilidade), não matemática futura.
 #include "../harness.hpp"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,55 @@ void test_pureza_construtiva() {
   check(symbol("x") == symbol("x"), "construção é determinística (sem estado global)");
 }
 
+// ============ Cenários dourados da missão de inter-módulos (achados F*) ============
+
+// F1 (CRÍTICO): operator==/expr_equal deve ler os payloads discriminantes que
+// structural_order já usa; +∞ nunca pode conflagrar com Indeterminate.
+void test_gr_f1_estendidos_e_payloads() {
+  check(positive_infinity() != indeterminate(), "gr-F1: +inf != Indeterminate");
+  check(negative_infinity() != positive_infinity(), "gr-F1: -inf != +inf");
+  check(complex_infinity() != positive_infinity(), "gr-F1: complex-inf != +inf");
+  check(positive_infinity() == positive_infinity(), "gr-F1: +inf é igual a si mesmo");
+  const Expression half = approximate(Numeric{0.5});
+  const Expression quarter = approximate(Numeric{0.25});
+  check(half != quarter, "gr-F1: approx(0.5) != approx(0.25)");
+  check(half == approximate(Numeric{0.5}), "gr-F1: payload idêntico permanece igual (roundtrip)");
+  check(add({half}) != add({quarter}), "gr-F1: payload discrimina dentro de nó composto");
+  const double nan_value = std::nan("");
+  check(approximate(Numeric{nan_value}) == approximate(Numeric{nan_value}),
+        "gr-F1: NaN com bits idênticos é igual (reflexiva, contrato de equivalence.hpp)");
+  check(approximate(Numeric{nan_value}) != approximate(Numeric{0.0}), "gr-F1: NaN != zero");
+}
+
+void test_gr_f1_fn_identity() {
+  const Identifier f{"f"}, g{"g"};
+  check(custom_function(f, {X()}) != custom_function(g, {X()}), "gr-F1: f[x] != g[x]");
+  check(custom_function(f, {X()}) == custom_function(f, {X()}), "gr-F1: f[x] == f[x] (roundtrip)");
+  check(custom_function(f, {X()}) != custom_function(f, {Y()}), "gr-F1: argumentos seguem comparados");
+  // A igualdade agora ACOMPANHA structural_order nos casos adversariais do finding.
+  const Expression half = approximate(Numeric{0.5});
+  const Expression quarter = approximate(Numeric{0.25});
+  check(structural_order(positive_infinity(), indeterminate()) != 0,
+        "structural_order sempre distinguiu extendeds");
+  check((structural_order(half, quarter) == 0) == (half == quarter),
+        "gr-F1: order==0 ⇔ == sobre payloads Numeric");
+  check((structural_order(custom_function(f, {X()}), custom_function(g, {X()})) == 0) ==
+            (custom_function(f, {X()}) == custom_function(g, {X()})),
+        "gr-F1: order==0 ⇔ == sobre fn_identity");
+}
+
+void test_gr_f1_contrato_try_fn_kind() {
+  const Identifier f{"f"};
+  // Contrato try_fn_kind (nota secundária do F1): função custom É Fn com kind None explícito;
+  // quem trata None como "catalogo desconhecido" confunde com nó malformado — aqui fica fixo.
+  check(custom_function(f, {X()}).try_fn_kind().has_value() &&
+            custom_function(f, {X()}).fn_kind() == FnKind::None,
+        "contrato F1b: custom fn é Fn com FnKind::None explícito");
+  check(!X().try_fn_kind().has_value(), "try_fn_kind ausente em não-Fn (distingue malformed)");
+  check(sin(X()).try_fn_kind().has_value() && sin(X()).fn_kind() == FnKind::Sin,
+        "fn nativa reporta seu kind de catálogo");
+}
+
 }  // namespace
 
 int main() {
@@ -81,5 +131,8 @@ int main() {
   scenario("estendidos-e-logicos", test_estendidos_e_logicos);
   scenario("funcoes-indefinidas-e-lambda", test_funcoes_indefinidas_e_lambda);
   scenario("pureza-construtiva", test_pureza_construtiva);
+  scenario("gr-F1-estendidos-e-payloads", test_gr_f1_estendidos_e_payloads);
+  scenario("gr-F1-fn-identity", test_gr_f1_fn_identity);
+  scenario("gr-F1-contrato-try-fn-kind", test_gr_f1_contrato_try_fn_kind);
   return report("core-expression valida");
 }

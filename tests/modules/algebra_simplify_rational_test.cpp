@@ -308,6 +308,31 @@ void test_domain_guards() {
         "refine sem hipótese: ausência honesta, nada de guard inventado nem cancelado");
 }
 
+// F4/F5: condições de domínio registradas E um pipeline expand∘factor∘simplify não-vazio —
+// o que segue exige decisão de API (consumidor de GuardedExpression) fica como GAP fixado.
+void test_gr_f4_f5_pipeline_nao_vazio() {
+  const Expression fraction = (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+  const GuardedExpression guarded = cancel_with_domain(fraction);
+  check(!guarded.conditions.items().empty(),
+        "gr-F4: cancel_with_domain SEMPRE registra restrição (stub antigo devolvia vazio)");
+  // GAP F4 (decisão adiada): substitute/evaluate_numeric/simplify tomam Expression puro —
+  // não existe ponto onde o GuardedExpression possa ser re-aplicado a jusante sem política nova.
+  check(substitute(guarded.expression, Xs(), number(2)) ==
+            substitute(Xs() + number(1), Xs(), number(2)),
+        "GAP F4 fixado: consumidor a jusante recebe só a expressão; condição viaja à mão");
+  // F5: hoje expand/factor/simplify são REAIS — idempotência do trio tem conteúdo verificável.
+  const Expression poly = make_add({Xs(), number(1)});
+  const Expression cubed = pow(poly, 3);
+  const Expression expanded = expand(cubed);
+  check(expanded != cubed, "gr-F5: expand REALMENTE expande (x+1)³ — pipeline não fecha por vacuidade");
+  check(equivalent(simplify(expanded), expanded) && expand(factor(expanded)) == expanded,
+        "gr-F5: simplify preserva o valor e expand(factor(p))==p para polinômio concreto");
+  const Expression difference = pow(make_add({Xs(), Y()}), 2) - pow(Y(), 2);
+  const Expression factored = factor(difference);
+  check(!factored.is_null() && factored != difference,
+        "gr-F5: factor devolve forma diferente da entrada (não-muda em silêncio)");
+}
+
 // ---------------------------------------------------------------------------
 // Simplify: S01 + corpus de identidades/folding portado de expression_simplify_tests.
 // Cada assert valida VALOR/FORMA canônica, não fidelidade de stub.
@@ -431,5 +456,6 @@ int main() {
   scenario("simplify-identidades", test_simplify_identidades);
   scenario("candidatos-criterio", test_candidatos_criterio);
   scenario("refine-hipoteses", test_refine_hipoteses);
+  scenario("gr-F4-F5-pipeline-nao-vazio", test_gr_f4_f5_pipeline_nao_vazio);
   return report("algebra-simplify-rational valida");
 }

@@ -5,10 +5,24 @@
 #include "internal/node_build.hpp"
 
 #include <algorithm>
+#include <cstring>
+#include <cstdint>
 #include <optional>
 #include <stdexcept>
 
 namespace symmath {
+
+namespace {
+
+// Bits do payload Numeric: comparação bit-exata faz dois NaN com os mesmos bits serem iguais
+// entre si (reflexiva), alinhada com a regra documentada em core/equivalence.hpp.
+std::uint64_t numeric_payload_bits(double value) {
+  std::uint64_t bits = 0;
+  std::memcpy(&bits, &value, sizeof bits);
+  return bits;
+}
+
+}  // namespace
 
 const char* node_type_name(NodeType type) {
   switch (type) {
@@ -365,6 +379,9 @@ Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }
 
 // --- Utilitarios ------------------------------------------------------------
 
+// Igualdade estrutural COMPLETA: além de tipo e operandos, le os payloads discriminantes que
+// structural_order já usa (extended_kind, numeric_payload bit-exato, fn_identity) — F1:
+// +inf nunca pode ser igual a Indeterminate, approx(0.5) != approx(0.25), f != g.
 bool expr_equal(const Expression& a, const Expression& b) {
   if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
   if (a.type() != b.type()) return false;
@@ -372,8 +389,12 @@ bool expr_equal(const Expression& a, const Expression& b) {
     case NodeType::Rational: return a.rational_value() == b.rational_value();
     case NodeType::Symbol:
     case NodeType::Constant: return a.symbol_identity() == b.symbol_identity();
+    case NodeType::Extended: return a.node()->extended == b.node()->extended;
+    case NodeType::Numeric:
+      return numeric_payload_bits(a.numeric_payload()) == numeric_payload_bits(b.numeric_payload());
     case NodeType::Fn: {
       if (a.fn_kind() != b.fn_kind()) return false;
+      if (a.node()->fn_identity != b.node()->fn_identity) return false;   // funções custom
       break;
     }
     default: break;

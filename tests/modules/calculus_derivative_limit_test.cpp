@@ -345,6 +345,39 @@ void test_direcoes_e_status_portado() {
   check(above.kind == DirectionKind::FromAbove, "Direction carrega a variante declarada");
 }
 
+// F6: políticas unificadas entre sobrecargas; traps de ordem negativa consistentes; GAPs
+// de representação (variáveis em parciais mistas, ordens simbólicas) fixados como estado atual.
+void test_gr_f6_politicas_unificadas_e_ordens() {
+  const Identifier f{"f"};
+  const Expression fu = custom_function(f, {X()});
+  // Política UNIFICADA entre sobrecargas (F6 item 1): função do usuário sem regras é AUSÊNCIA
+  // estruturada em TODAS as sobrecargas — nenhuma devolve nulo onde as irmãs devolvem forma.
+  const Expression plain = differentiate(fu, X());
+  const Expression ordered = differentiate(fu, X(), 3);
+  const Expression with_rules = differentiate(fu, X(), RewriteTable{});
+  const Expression mixed_vars = differentiate(fu, {diff_var(X())});
+  check(plain.is_null() && ordered.is_null() && with_rules.is_null() && mixed_vars.is_null(),
+        "gr-F6: todas as sobrecargas concordam — ausência uniforme para fn do usuário");
+  check(differentiate(sin(X()), X()) == cos(X()),
+        "gr-F6: enquanto isso as nativas derivam de verdade (ausência ≠ stub mudo)");
+  EXPECT_REJECT(differentiate(X(), X(), -1), "gr-F6: ordem negativa em differentiate é trap");
+  EXPECT_REJECT(derivative_of(fu, {-1}), "gr-F6: ordem negativa em derivative_of também é trap");
+  // GAP F6 (decisão adiada): Derivative guarda só ORDENS — ∂³f/∂x²∂y colapsa sem variáveis.
+  const Expression mixed = derivative_of(fu, {2, 1});
+  check(is_derivative(mixed) && total_order(mixed) == 3,
+        "GAP F6 fixado: ordens mistas {2,1} sem canal de variáveis (DiffVar não viaja)");
+  // Ordens simbólicas são descartadas por derivative_orders sem motivo estruturado — fixado.
+  const Expression symbolic_op = rebuild(NodeType::Derivative, {fu, list({symbol("n")})});
+  check(is_derivative(symbolic_op) && derivative_orders(symbolic_op).empty() &&
+            total_order(symbolic_op) == 0,
+        "GAP F6 fixado: ordem 'n' descartada em silêncio (canal de falha pendente)");
+  // Contrato do header agora VALIDADO: limit recusa entrada aproximada com motivo estruturado.
+  const LimitResult approximated =
+      limit(add({approximate(Numeric{0.5}), X()}), limit_point(X(), N(0)), {});
+  check(approximated.failure == FailureKind::InvalidArgument && !approximated.resolved(),
+        "gr-F6: limit recusa aproximação (contrato documentado, antes não validado)");
+}
+
 }  // namespace
 
 int main() {
@@ -365,5 +398,6 @@ int main() {
   scenario("limites-honestos", test_limites_honestos);
   scenario("aninhados-multivariados", test_aninhados_e_multivariados);
   scenario("direcoes-status-portado", test_direcoes_e_status_portado);
+  scenario("gr-F6-politicas-unificadas-e-ordens", test_gr_f6_politicas_unificadas_e_ordens);
   return report("calculus-derivative-limit valida");
 }

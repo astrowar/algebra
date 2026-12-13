@@ -395,6 +395,34 @@ void test_operacoes_serie() {
   check(normal_series(SeriesData{}).is_null(), "normal_series propaga fielmente a ausência");
 }
 
+// F7: series carrega residual na árvore; truncate trunca de verdade (inclusive formas
+// transcendentais via expansão real); ordens negativas são trap em todas as fábricas;
+// infinito tem metadados coerentes (expansão assintótica segue gap documentado).
+void test_gr_f7_residual_truncamento_e_traps() {
+  const Expression sinx = sin(X());
+  const SeriesData data = taylor(sinx, X(), 5);
+  check(!data.expression.is_null() && has_residual_term(data.expression),
+        "gr-F7: sen x carrega O(x)⁵ visível na própria árvore");
+  const Expression normal = normal_series(data);
+  check(coeff_is(normal, 1, Rational{1}) && coeff_is(normal, 3, Rational(1, -6)) &&
+            !coeff_of(normal, 4),
+        "gr-F7: normal retém x − x³/6 e nada acima da ordem (limite exclusivo)");
+  // Truncamento REAL de forma transcendental: corpo vira o polinômio de Taylor + residual.
+  const Expression truncated = truncate_to_order(sinx, X(), 5);
+  check(has_residual_term(truncated) && coeff_is(truncated, 1, Rational{1}) &&
+            coeff_is(truncated, 3, Rational(1, -6)) && !coeff_of(truncated, 5),
+        "gr-F7: truncate_to_order(sin x, 5) = x − x³/6 + O(x⁵) com expoentes ≥5 no residual");
+  // Simetria de traps: ordem negativa é recusada em TODAS as fábricas (mesma classe de erro).
+  EXPECT_REJECT(series(sinx, X(), -1), "gr-F7: series(order=-1) é trap");
+  EXPECT_REJECT(taylor(sinx, X(), -2), "gr-F7: taylor(order=-2) é trap");
+  EXPECT_REJECT(big_o(X(), -3), "gr-F7: big_o(order=-3) é trap — simétrico a differentiate");
+  EXPECT_REJECT(truncate_to_order(sinx, X(), -1), "gr-F7: truncate(order=-1) é trap");
+  // Infinito: metadados distinguem da Maclaurin; expansão assintótica segue GAP documentado.
+  const SeriesData infinite = series(sinx, X(), 5, positive_infinity());
+  check(infinite.at_infinity() && infinite.expansion_point != number(0),
+        "gr-F7: expansão em +∞ não se confunde com Maclaurin (ponto ≠ 0)");
+}
+
 // --- CASOS DOURADOS PORTADOS DA TABELA GRADSHTeyN & RYZHIK (Jeffrey) -------------------------
 // Fonte: docs/reference/integral_tables/*.md (265 páginas). Cada caso cita o número G&R no
 // próprio assert; verificação idêntica ao resto do arquivo: forma canônica + oráculo de
@@ -736,5 +764,6 @@ int main() {
   scenario("series-cos-exp-log", test_series_cos_exp_log);
   scenario("series-degenerados", test_series_degenerados);
   scenario("operacoes-serie", test_operacoes_serie);
+  scenario("gr-F7-residual-truncamento-e-traps", test_gr_f7_residual_truncamento_e_traps);
   return report("calculus-integral-series valida");
 }

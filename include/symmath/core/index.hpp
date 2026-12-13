@@ -21,6 +21,8 @@
 //   qualquer indice fora dos limites                 -> Expression() (ausencia)
 //
 // Politicas adotadas: indice invalido por construcao = excecao na fabrica (InvalidArgument);
+// sob SYMMATH_NO_EXCEPTIONS esse mesmo ponto vira trap de plataforma (abort, sem unwinding) —
+// ver core/trap.hpp; o contrato dos dois perfis é um só, escolhido em tempo de compilação.
 // indice valido porem fora do alvo = ausencia estruturada (Expression()), nunca zero,
 // lista vazia nem silencio. A escolha fica registrada aqui antes da implementacao.
 #pragma once

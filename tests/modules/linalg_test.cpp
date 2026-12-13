@@ -407,6 +407,65 @@ void test_projecoes_solve_values_instance_reduce() {
         "reduce_equations devolve disjuncao completa das soluções");
 }
 
+// ============ Cenários dourados da missão de inter-módulos (achados F*) ============
+
+// F8 (CRÍTICO): unique() só alega unicidade COM cálculo — failure==None e consistência provada.
+void test_gr_f8_unicidade_so_com_calculo() {
+  const Matrix symbolic = Matrix::from_rows({{X(), number(1)}, {number(2), Y()}});
+  const LinearSolution unknown = linear_solve(symbolic, Vector{number(1), number(1)});
+  check(unknown.failure == FailureKind::NotSupported && !unknown.unique() &&
+            unknown.particular.empty() && unknown.consistency == Consistency::Unknown,
+        "gr-F8: entrada não racional → NotSupported honesto e unique()==false");
+  const LinearSolution inconsistent = linear_solve(
+      Matrix::from_rows({{number(1), number(1)}, {number(1), number(1)}}),
+      Vector{number(1), number(2)});
+  check(inconsistent.consistency == Consistency::Inconsistent && !inconsistent.unique(),
+        "gr-F8: inconsistente fecha o problema mas NÃO tem solução única");
+  const LinearSolution proved =
+      linear_solve(Matrix::identity(3), Vector{number(1), number(2), number(3)});
+  check(proved.unique() && proved.rank == 3 && proved.particular.size() == 3 &&
+            proved.null_space.empty(),
+        "gr-F8: resolvido com núcleo vazio alega unicidade COM cálculo preenchido");
+}
+
+// F8 item 3: pipeline Solve→Replacement→substitute vivo nas DUAS pontas — a testemunha do
+// solver zera a equação original via substitute PÚBLICO + expand (sem motor privado).
+void test_gr_f8_solucao_zera_equacao_via_substitute() {
+  const Expression polynomial = X() * X() - number(1);
+  const auto witness = find_instance({cond_equal(polynomial, number(0))}, {X()});
+  check(witness.has_value() && witness->size() == 1,
+        "gr-F8: testemunha x²−1=0 existe como Replacement");
+  bool zeros_every_solution = witness.has_value();
+  if (witness.has_value())
+    for (const Replacement& replacement : *witness)
+      zeros_every_solution =
+          zeros_every_solution &&
+          expr_equal(expand(substitute(polynomial, replacement.from, replacement.to)), number(0));
+  check(zeros_every_solution,
+        "gr-F8: substitute público aplica a solução e a equação fecha em 0 EXATO");
+}
+
+// F9: contratos atuais da ponte Matrix↔Expression fixados; os pontos que exigem decisão
+// de design (tag de origem, encoding 0×0) ficam como GAP explícito, não política inventada.
+void test_gr_f9_ponte_matrix_expression_fixado() {
+  // GAP F9-1: sem tag de origem no List, uma coleção de soluções é relida como matriz.
+  const Expression solution_like = list({list({number(1)}), list({number(-1)})});
+  const auto reread = try_matrix(solution_like);
+  check(reread.has_value() && reread->rows() == 2 && reread->cols() == 1,
+        "GAP F9 fixado: {{1},{-1}} relido como 2×1 até existir tag de origem (decisão adiada)");
+  check(!try_matrix(list({number(1), number(2)})).has_value(),
+        "vetor plano continua recusado (exige pares linha a linha)");
+  // GAP F9-2: forma 0×0 legítima vira ausência na ponte — encoding decision pendente.
+  check(to_expression(Matrix{}).is_null() &&
+            to_expression(Matrix{}.block(span(2, 1), all())).is_null(),
+        "GAP F9 fixado: matriz vazia/0×0 bridgeia para ausência (decisão de encoding adiada)");
+  // [stub-ok] imutabilidade sob composição da ponte.
+  const Matrix original = Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}});
+  const Matrix updated = original.with_entry(1, 1, number(99));
+  check(original.at(1, 1) == number(1) && updated.at(1, 1) == number(99),
+        "gr-F9: with_entry não muta o original (cadeia ponte pura)");
+}
+
 }  // namespace
 
 int main() {
@@ -433,5 +492,8 @@ int main() {
   scenario("solver-graus-superiores-e-gaps", test_solver_graus_superiores_e_gaps);
   scenario("solver-sistemas-lineares-mult", test_solver_sistemas_lineares_multipllos);
   scenario("projecoes-solve-values-instance-reduce", test_projecoes_solve_values_instance_reduce);
+  scenario("gr-F8-unicidade-so-com-calculo", test_gr_f8_unicidade_so_com_calculo);
+  scenario("gr-F8-solucao-zera-equacao-via-substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
+  scenario("gr-F9-ponte-matrix-expression-fixado", test_gr_f9_ponte_matrix_expression_fixado);
   return report("linalg valida");
 }

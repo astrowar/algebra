@@ -64,6 +64,27 @@ void test_funcao_indefinida() {
   EXPECT_REJECT(custom_function(Identifier{"complex"}, {X()}), "nome de tipo nativo é recusado");
 }
 
+// F11: gates simétricos — após renomeação alfa, o token pode continuar como símbolo E
+// receber/ser alvo de definição (o pipeline renomear→definir não é beco sem saída).
+void test_gr_f11_gates_simetricos_pos_renomeacao() {
+  const Identifier renamed_x = IdentifierGenerator{Identifier{"x"}}.generate();   // x#0
+  check(symbol(renamed_x).type() == NodeType::Symbol,
+        "gr-F11: symbol(token gerado) é aceito (portão de texto não se aplica ao token)");
+  const Identifier renamed_f = IdentifierGenerator{Identifier{"f"}}.generate();   // f#0
+  const Expression defined = custom_function(renamed_f, {X()});
+  check(is_custom_function(defined) && custom_function_name(defined) == renamed_f,
+        "gr-F11: custom_function(token gerado) também é aceito — gates simétricos");
+  check(defined.node()->fn_identity.origin() == Identifier::Origin::Generated,
+        "gr-F11: procedência do token sobrevive à construção");
+  // Texto escrito à mão continua barrado nos dois portões (a assimetria era só para tokens gerados).
+  EXPECT_REJECT(Identifier{"h#9"}, "texto User com '#' continua recusado na fábrica do Identifier");
+  EXPECT_REJECT(custom_function(Identifier{"h#9"}, {X()}), "e também na definição de função");
+  // Token gerado sobre nome de catálogo NÃO colide com o nativo: a identidade é "sin#0", não "sin".
+  const Identifier cat_like = IdentifierGenerator{Identifier{"sin"}}.generate();
+  check(custom_function(cat_like, {X()}) != sin(X()),
+        "gr-F11: f[sin#0] permanece distinto de sin(x) — identidade, não texto");
+}
+
 }  // namespace
 
 int main() {
@@ -74,5 +95,6 @@ int main() {
   scenario("simbolos", test_simbolos);
   scenario("constantes-e-catalogo", test_constantes_e_catalogo);
   scenario("funcao-indefinida", test_funcao_indefinida);
+  scenario("gr-F11-gates-simetricos-pos-renomacao", test_gr_f11_gates_simetricos_pos_renomeacao);
   return report("core-symbols valida");
 }

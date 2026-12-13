@@ -18,6 +18,16 @@ LimitResult make_unknown() {
   return result;
 }
 
+// Contrato do header: limit NUNCA aceita entrada aproximada (exatidade racional evita o
+// cancelamento numerico documentado em "Possible Issues"). Varredura estrutural barata.
+bool carries_approximation(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expression.type() == NodeType::Numeric) return true;
+  for (const Expression& child : expression.args())
+    if (carries_approximation(child)) return true;
+  return false;
+}
+
 LimitResult from_point(const limit_detail::PointResult& point) {
   LimitResult result;
   result.status = point.status;
@@ -85,6 +95,11 @@ const char* limit_status_name(LimitStatus status) {
 LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions&, const LimitOptions& options) {
   if (expression.is_null() || point.variable.type() != NodeType::Symbol) {
+    LimitResult result;
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (carries_approximation(expression)) {   // F6/gap anterior: contrato "nunca aproxima" agora VALIDADO
     LimitResult result;
     result.failure = FailureKind::InvalidArgument;
     return result;

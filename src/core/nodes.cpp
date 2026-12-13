@@ -103,42 +103,37 @@ ExtendedKind extended_kind_of(const Expression& expression) {
   if (!is_extended(expression)) return ExtendedKind::Indeterminate;
   return expression.node()->extended;
 }
-Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
 
-  // Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível
+namespace {
 
-  // da função nativa, e o dump alimenta testes e ferramentas. Marcador '#' pertence ao gerador.
-
-  static const std::vector<std::string> reserved{"add",   "mul",      "pow",       "list",
-
-                                                "hold",  "lambda",   "apply",     "piecewise",
-
-                                                "derivative", "rootof", "inactive", "fn", "complex", "numeric"};
-
-  const std::string_view text{name.text()};
-
-  if (text.find('#') != std::string_view::npos)
-
-    reject("custom_function: marcador '#' pertence ao gerador");
-
+// Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível
+// da função nativa, e o dump alimenta testes e ferramentas.
+void reject_reserved_name(std::string_view text) {
+  static const std::vector<std::string> reserved{"add",      "mul",
+                                                "pow",        "list",
+                                                "hold",       "lambda",
+                                                "apply",      "piecewise",
+                                                "derivative", "rootof",
+                                                "inactive",   "fn",
+                                                "complex",    "numeric"};
   if (std::find(reserved.begin(), reserved.end(), text) != reserved.end())
-
     reject("custom_function: nome reservado — ambiguo com construção nativa");
-
   for (const auto& catalog : catalog_fn_names())
-
     if (catalog == text)
-
       reject("custom_function: nome do catálogo nativo já existe");
+}
 
+}  // namespace
+
+// Portão de '#' (F11): quem chega aqui já passou pela validação do Identifier — texto User
+// com '#' foi barrado na fábrica; sufixo GERADO (renomeação alfa) é legítimo, então
+// symbol(id) e custom_function(id) aceitam o mesmo token (gates simétricos).
+Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
+  reject_reserved_name(name.text());
   auto node = new_node(NodeType::Fn);
-
-  node->fn_identity = Identifier(text, Identifier::Origin::User);
-
-  for (const auto& argument : arguments) push_operand(node, argument, "custom_function");
-
+  node->fn_identity = name;   // preserva a procedência do token (User ou Generated)
+  for (const Expression& argument : arguments) push_operand(node, argument, "custom_function");
   return Expression(adopt(std::move(node)));
-
 }
 
 bool is_custom_function(const Expression& expression) {

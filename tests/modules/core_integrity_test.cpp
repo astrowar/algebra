@@ -269,6 +269,32 @@ void test_motivos_de_falha() {
         "argumento inválido tem nome próprio");
 }
 
+// F2/F11: cabeça de ausência vira trap; despacho por símbolo alcança a tabela; lookup
+// sensível à procedência (Origin) fica fixado como contrato documentado.
+void test_gr_f2_cabeca_ausencia_e_lookup() {
+  EXPECT_REJECT(head(Expression()),
+                "gr-F2: head(nulo) é trap na fábrica — ausência não se disfarça de Rational");
+  check(head(N(7)).kind() == HeadKind::Structural &&
+            head(N(7)).structural_type() == NodeType::Rational,
+        "head(7) é Structural Rational legítimo");
+  const Identifier myfun{"myfun"};
+  const RewriteTable table =
+      RewriteTable().with_rule(myfun, rule_immediate(1u, any(), N(0)));
+  check(table.rules_for(head(symbol("myfun")).symbolic_name()).size() == 1,
+        "gr-F2: head simbólico alcança regras da tabela (dispatch planejado)");
+  // GAP F2 (decisão adiada): fn_identity de custom_function ainda não emerge como Symbolic;
+  // o rewrite despacha pela RAIZ (coberto em engine_runtime). Fixa o estado atual.
+  check(head(custom_function(myfun, {X()})).kind() == HeadKind::Functional,
+        "GAP F2 fixado: head de fn custom permanece Functional até decisão de despacho");
+  const Identifier generated = IdentifierGenerator(Identifier{"x"}).generate();
+  const RewriteTable user_x =
+      RewriteTable().with_rule(Identifier{"x"}, rule_immediate(2u, any(), N(1)));
+  check(user_x.rules_for(generated).empty(),
+        "F11 fixado: regras User não casam com id Generated (Origin entra na identidade)");
+  check(user_x.rules_for(Identifier{"x"}).size() == 1,
+        "regra sob o mesmo token+origin é encontrada");
+}
+
 }  // namespace
 
 int main() {
@@ -287,5 +313,6 @@ int main() {
   scenario("cabecalhos", test_cabecalhos);
   scenario("indices-e-traps", test_indices_e_traps);
   scenario("motivos-de-falha", test_motivos_de_falha);
+  scenario("gr-F2-cabeca-ausencia-e-lookup", test_gr_f2_cabeca_ausencia_e_lookup);
   return report("core-integrity valida");
 }

@@ -457,6 +457,47 @@ void test_registro_de_operacoes() {
         "estratégia de avaliação tem nome diagnosticável");
 }
 
+// F13: composição funcional EXECUTA os passos (o finding observava identidade silenciosa);
+// nest_list carrega o inicial; rotas iterativas estabilizam com limites documentados.
+void test_gr_f13_composicao_executa_passos() {
+  const ExprFunction s1 = [](const Expression& e) { return e + N(1); };
+  const ExprFunction s2 = [](const Expression& e) { return e + N(10); };
+  const ExprFunction s3 = [](const Expression& e) { return e + N(100); };
+  // compose(e,{f1,f2,f3}) == f3(f2(f1(e))) — contrato literal do header, agora observado.
+  const Expression expected =
+      make_add({make_add({make_add({X(), N(1)}), N(10)}), N(100)});
+  check(compose(X(), {s1, s2, s3}) == expected, "gr-F13: compose aplica os passos em ordem");
+  int calls = 0;
+  compose(X(), {inc, [&](const Expression& e) { ++calls; return e; }, inc});
+  check(calls == 1, "gr-F13: cada passo é chamado exatamente uma vez");
+  // nest/nest_list: histórico completo, mínimo coerente {e} para n=0.
+  const std::vector<Expression> history = nest_list(X(), 3, inc);
+  check(history.size() == 4 && history.front() == X() && history.back() == inc(inc(inc(X()))),
+        "gr-F13: nest_list carrega inicial + n etapas");
+  check(nest_list(X(), 0, inc) == std::vector<Expression>{X()},
+        "gr-F13: nest_list(e,0,f) == {e} (não vazio)");
+  EXPECT_REJECT(nest(X(), -1, inc), "gr-F13: contagem negativa é trap na fábrica");
+}
+
+void test_gr_f13_mapeamento_e_estabilidades() {
+  // map_terms REAL: aplica nos filhos de nível 1 (Map[f, expr, {1}]) — visita E transforma.
+  int visited = 0;
+  const Expression mapped = map_terms(add({X(), Y()}), [&](const Expression& e) {
+    ++visited;
+    return marker(e);
+  });
+  check(visited == 2 && mapped == make_add({marker(X()), marker(Y())}),
+        "gr-F13: map_terms percorre e transforma cada elemento de nível 1");
+  // select_subexpressions: pre-order, inclui a raiz quando o predicado vale.
+  const auto matches = select_subexpressions(add({X(), N(1)}), is_symbol_node);
+  check(matches.size() == 1 && matches.front() == X(),
+        "gr-F13: select filtra nos que satisfazem o predicado tipado");
+  // fixed_point: ciclo estrutural estabiliza na reaparecimento (sem loop infinito).
+  const Expression periodic = fixed_point(X(), marker);
+  check(!periodic.is_null(), "gr-F13: fixed_point devolve forma observável estável");
+  check(fixed_point(X(), inc) != X(), "gr-F13: fixed_point com progresso real não é identidade muda");
+}
+
 }  // namespace
 
 int main() {
@@ -480,5 +521,7 @@ int main() {
   scenario("definicoes-raiz", test_definitions_root_dispatch);
   scenario("definicoes-stop-on-first", test_definitions_stop_on_first_match);
   scenario("registro-de-operacoes", test_registro_de_operacoes);
+  scenario("gr-F13-composicao-executa-passos", test_gr_f13_composicao_executa_passos);
+  scenario("gr-F13-mapeamento-e-estabilidades", test_gr_f13_mapeamento_e_estabilidades);
   return report("engine-runtime valida");
 }

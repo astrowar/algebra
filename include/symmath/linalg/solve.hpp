@@ -45,7 +45,9 @@ struct LinearSolution {
   Expression conditions;              // sob quais fatos sobre parâmetros isto vale
   FailureKind failure = FailureKind::NotSupported;
 
-  SYMMATH_API bool unique() const { return null_space.empty(); }
+  // Unicidade só é alegada COM cálculo: failure==None && consistency==Consistent e núcleo
+  // vazio (F8). Um LinearSolution default (NotSupported/Unknown) jamais afirma solução única.
+  SYMMATH_API bool unique() const;
 };
 
 struct LUFactors {

@@ -257,6 +257,13 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   return gauss_solution(detail::rat_gauss_solve(*coefficients, *values));
 }
 
+bool LinearSolution::unique() const {
+  // F8: sem calculo concluido (failure!=None ou consistencia nao provada) nao ha unicidade a
+  // alegar — um solution-set default com null_space vazio signfica "nada foi resolvido".
+  return failure == FailureKind::None && consistency == Consistency::Consistent &&
+         null_space.empty();
+}
+
 RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions&) {
   RowReduceResult result;
   const auto grid = detail::try_rational_grid(matrix);
