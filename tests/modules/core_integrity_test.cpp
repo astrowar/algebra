@@ -101,8 +101,9 @@ void test_tower_soundness_pins() {
 }
 
 void test_equivalencia_dominio() {
-  // D01: x/x vs 1 — divisão NÃO é polynomializável; sem mecanismo de domínio a resposta
-  // honesta é false ("não provado"), que coincide com SameDomain NotEqual da matriz.
+  // D01: x/x vs 1 — divisão NÃO é polynomializável; a resposta honesta é false. DEC-01(B)
+  // mantém este contrato BOOL INTACTO: a porta aditiva rational_equivalent prova x/x ≡ 1
+  // SOMENTE sob Nonzero(x) publicado (goldens no canal novo: algebra_simplify_rational_test).
   check(!equivalent(X() / X(), N(1)), "D01 x/x vs 1 não provado igual (domínio sem prova)");
   // D02 (CommonDomain → Equal) exige DomainPolicy na API — INEXISTENTE hoje: GAP registrado.
   check(!equivalent(X() / X(), N(1)),
@@ -147,9 +148,11 @@ void test_matriz_formulas() {
   check(equivalent(add({mul({N(6), pow(xs, 2)}), mul({N(9), xs})}),
                    mul({mul({N(3), xs}), add({mul({N(2), xs}), N(3)})})),
         "A04 6x^2+9x ≡ 3x(2x+3) (factor_terms)");
-  // A05/A06 exigem tier RACIONAL (1/x+1/y ≡ (x+y)/(xy), 1/(x(x+1)) ≡ 1/x−1/(x+1)) —
-  // dependem de cancel/together (Fase 3) e política de domínio: enquanto divisão não
-  // canonicaliza, permanecem GAPS registrados; hoje a resposta honesta é ausência.
+  // A05/A06 seguem NÃO-provados no equivalent() BOOL (contrato estrito de polinômios —
+  // INTACTO por decisão DEC-01=B). Desde DEC-01(B) existem PROVADOS pelo canal aditivo
+  // público rational_equivalent(lhs, rhs, premissas) -> GuardedExpression com as restrições
+  // de domínio Nonzero publicadas; goldens do canal novo + dupla verificação numérica:
+  // tests/modules/algebra_simplify_rational_test.cpp :: test_rational_equivalent_dec01.
   check(!equivalent(add({rational(1, 1) / X(), rational(1, 1) / Y()}),
                     (X() + Y()) / mul({X(), Y()})),
         "A05 1/x+1/y vs (x+y)/(xy): GAP — tier racional ainda não canoniciza, sem prova");

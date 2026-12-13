@@ -2,7 +2,8 @@
 // algebra_detail): Together junta frações num denominador comum; Cancel reduz por gcd;
 // Apart decompoe em fracoes parciais SIMPLES (polo simples, fator linear ESTRUTURAL do
 // denominador original — limites documentados no relatorio); cancel_with_domain e
-// domain_restrictions preservam o dominio ORIGINAL junto da forma nova.
+// domain_restrictions preservam o dominio ORIGINAL junto da forma nova; rational_equivalent
+// [DEC-01(B)] prova igualdade como funcao racional sobre o motor canonico e publica o dominio.
 #include "symmath/algebra/rational.hpp"
 
 #include <algorithm>
@@ -59,6 +60,16 @@ bool already_condioned(Assumptions& conditions, const Expression& subject) {
   for (const Assumption& item : conditions.items())
     if (item.kind == PredicateKind::Nonzero && expr_equal(item.subject, subject)) return true;
   return false;
+}
+
+// [DEC-01(B)] Registra as restricoes de dominio comuns aos dois lados da equivalencia:
+// todo denominador sintetico encontrado na arvore vira Nonzero(denominador).
+void note_denominator_conditions(Assumptions& conditions, const Expression& expression) {
+  std::vector<Expression> denominators;
+  collect_denominators(expression, denominators);
+  for (const Expression& denominator : denominators)
+    if (!already_condioned(conditions, denominator))
+      conditions = conditions.with(nonzero_of(denominator));
 }
 
 // --- Restricoes de dominio --------------------------------------------------------
@@ -274,6 +285,23 @@ std::vector<DomainRestriction> domain_restrictions(const Expression& original) {
     if (!duplicate) restrictions.push_back(DomainRestriction{condition});
   }
   return restrictions;
+}
+
+// [DEC-01(B)] Porta aditiva: prova a igualdade como FUNCAO RACIONAL reusando o motor
+// canonico compartilhado (canon_rat_functions_equal — sem reimplementar aritmetica).
+// A prova vale no dominio COMUM e o GuardedExpression devolvido publica essa fronteira:
+// premissas + Nonzero de cada denominador dos lados. Ausencia explicita (nullopt) quando
+// nao ha prova: forma fora do dominio racionalizavel, orcamento esgotado ou funcoes
+// genuinamente distintas — nunca um true silencioso.
+std::optional<GuardedExpression> rational_equivalent(const Expression& lhs, const Expression& rhs,
+                                                     const Assumptions& premises) {
+  if (lhs.is_null() || rhs.is_null()) return std::nullopt;   // malformado: ausencia honesta
+  CanonBudget budget{kWorkBudget};
+  if (!canon_rat_functions_equal(lhs, rhs, premises, budget)) return std::nullopt;
+  GuardedExpression guarded{lhs, premises};
+  note_denominator_conditions(guarded.conditions, lhs);
+  note_denominator_conditions(guarded.conditions, rhs);
+  return guarded;
 }
 
 }  // namespace symmath

@@ -179,6 +179,14 @@ void test_assumptions() {
   check(extended.size() == 2, "with() produz novo valor");
   check((base && extended).size() == 3, "conjuncao gera terceiro valor");
   check(base.items()[0].kind == PredicateKind::Positive, "conteudo original preservado");
+
+  // DEC-01(B): equivalência racional aditiva com domínio publicado (goldens completos:
+  // tests/modules/algebra_simplify_rational_test.cpp :: cenários *-dec01).
+  const auto proven = rational_equivalent(X() / X(), number(1));
+  check(proven && proven->conditions.has_nonzero(X()),
+        "DEC-01B: x/x == 1 provado como função racional; Nonzero(x) é publicado");
+  check(!equivalent(X() / X(), number(1)),
+        "DEC-01B: equivalent() BOOL mantém o contrato estrito (D01 intacto)");
 }
 
 // Goldens polinomiais/racionais definidos no fim do arquivo (estabilidade de índice).

@@ -476,6 +476,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -530,12 +533,14 @@ terms_list
 `algebra/rational.hpp`
 
 ```
+Assumptions
 DomainRestriction::DomainRestriction
 GuardedExpression::GuardedExpression
 apart
 cancel
 cancel_with_domain
 domain_restrictions
+rational_equivalent
 together
 ```
 
@@ -1303,7 +1308,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 576._
+_Total de símbolos públicos listados: 578._
 
 ---
 
@@ -1403,6 +1408,9 @@ struct GuardedExpression
   Expression expression
   Assumptions conditions
 SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression)
+SYMMATH_API std::optional<GuardedExpression>
+  rational_equivalent(const Expression& lhs, const Expression& rhs,
+  const Assumptions& premises = Assumptions())
 SYMMATH_API std::vector<DomainRestriction> domain_restrictions(const Expression& original)
 ```
 

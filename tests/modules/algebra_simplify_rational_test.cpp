@@ -551,6 +551,93 @@ void test_avaliacao_numerica_grande_d7() {
         "big²−big² = 0 EXATO via evaluate_numeric (tolerância zero, mission §7)");
 }
 
+// ---------------------------------------------------------------------------
+// DEC-01(B): rational_equivalent — prova por FUNÇÃO RACIONAL no dominio comum,
+// com as restricoes de dominio publicadas (canal GuardedExpression/Assumptions).
+// DUPLA verificacao por identidade provada: (i) TRUE pelo canal guardado e
+// (ii) avaliacao numerica EXATA nos pontos racionais onde ambos os lados sao
+// definidos (tolerancia zero, mission §7). D01/D04 permanecem NAO-provados no
+// equivalent() BOOL publico — pinado em core_integrity_test; este canal e porta
+// ADICIONAL, nunca substituição.
+// ---------------------------------------------------------------------------
+
+void test_rat_equiv_directas_a05_a06() {
+  // A05: 1/x+1/y ≡ (x+y)/(xy) — PROVADO publicamente pela primeira vez (COR-04 destravado).
+  const Expression a05_lhs = number(1) / Xs() + number(1) / Ys();
+  const Expression a05_rhs = (Xs() + Ys()) / (Xs() * Ys());
+  const auto a05 = rational_equivalent(a05_lhs, a05_rhs);
+  check(a05 && expr_equal(a05->expression, a05_lhs),
+        "A05: 1/x+1/y ≡ (x+y)/(xy) provado pelo canal racional-guardado");
+  check(a05 && a05->conditions.has_nonzero(Xs()) && a05->conditions.has_nonzero(Ys()),
+        "A05: o dominio comum é publicado — Nonzero(x) e Nonzero(y) viajam na condicao");
+  check_pointwise(a05_lhs, a05_rhs,
+                  {point_xy(2, 3), point_xy(-5, 2), point_xy(1, 7), point_xy(3, -4)},
+                  "A05 segunda verificação: avaliação exata coincide em pontos racionais definidos");
+
+  // A06: 1/(x(x+1)) ≡ 1/x − 1/(x+1), válido fora de x ∈ {0, −1}.
+  const Expression a06_lhs = number(1) / (Xs() * (Xs() + number(1)));
+  const Expression a06_rhs = number(1) / Xs() - number(1) / (Xs() + number(1));
+  const auto a06 = rational_equivalent(a06_lhs, a06_rhs);
+  check(a06 && a06->conditions.has_nonzero(Xs()) &&
+            a06->conditions.has_nonzero(Xs() + number(1)),
+        "A06: prova vale fora dos polos; Nonzero(x) e Nonzero(x+1) são publicados");
+  check_pointwise(a06_lhs, a06_rhs,
+                  {Pt{{"x", Rational(2)}}, Pt{{"x", Rational(-3)}},
+                   Pt{{"x", Rational(1, 2)}}, Pt{{"x", Rational(7)}}},
+                  "A06 segunda verificação: apart/cancel independente coincide em pontos exatos");
+}
+
+void test_rat_equiv_dominio_d01_d04() {
+  // A07 no canal novo: cancelação publica a restricao original como condição.
+  const Expression fraction = (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+  const auto a07 = rational_equivalent(fraction, Xs() + number(1));
+  check(a07 && a07->conditions.has_nonzero(Xs() - number(1)),
+        "A07/RF-01: (x^2-1)/(x-1) ≡ x+1 sob a condição Nonzero(x-1) publicada");
+  check_pointwise(fraction, Xs() + number(1), points_x({5, -4}),
+                  "A07 segunda verificação: valores coincidem fora do polo x=1");
+
+  // D01 no canal guardado: x/x ≡ 1 como FUNÇÃO RACIONAL, mas com restrição x≠0 publicada
+  // (não é um true silencioso); o equivalent() BOOL permanece false — as duas portas coexistem.
+  const auto d01 = rational_equivalent(Xs() / Xs(), number(1));
+  check(d01 && d01->conditions.has_nonzero(Xs()),
+        "D01-canal-novo: x/x ≡ 1 é provado NO DOMINIO COMUM com Nonzero(x) publicado");
+  check(!equivalent(Xs() / Xs(), number(1)),
+        "D01-BOOL intacto: equivalent() público continua sem prova (contrato estrito)");
+
+  // D04 no canal guardado: 0*(1/x) ≡ 0 só sob x≠0 — a restrição nunca some.
+  const auto d04 = rational_equivalent(mul({number(0), number(1) / Xs()}), number(0));
+  check(d04 && d04->conditions.has_nonzero(Xs()),
+        "D04-canal-novo: 0*(1/x) ≡ 0 vale no domínio comum com Nonzero(x) publicado");
+  check(!equivalent(mul({number(0), number(1) / Xs()}), number(0)),
+        "D04-BOOL intacto: equivalent() público não deixa o zero absorver 1/x");
+}
+
+void test_rat_equiv_ausencias() {
+  // Ausências HONESTAS do canal novo: cada caso devolve nullopt explícito.
+  check(!rational_equivalent(approximate(Numeric{0.5}), rational(1, 2)),
+        "NS-05 ausente: Numeric aproximado está fora do domínio racionalizável");
+  check(!rational_equivalent(Expression{}, number(1)) &&
+            !rational_equivalent(number(1), Expression{}),
+        "entrada malformada (Expressão nula) vira ausência explícita, sem exceção");
+  check(!rational_equivalent(number(1) / Xs(), number(1) / (Xs() + number(1))),
+        "funções genuinamente distintas: 1/x vs 1/(x+1) NÃO são provadas (ausência)");
+  check(!rational_equivalent(pow(sin(Xs()), 2) + pow(cos(Xs()), 2), number(1)),
+        "identidade transcendental (sen²+cos²≡1) exige trig_identities — ausência aqui");
+
+  // Átomos transcendentes entram opacos no canon: s/s≡1 continua SOUND sobre o átomo
+  // s=sin(x), e a condição publicada inclui justamente a nulabilidade do próprio átomo.
+  const auto opaque = rational_equivalent(sin(Xs()) / sin(Xs()), number(1));
+  check(opaque && opaque->conditions.has_nonzero(sin(Xs())),
+        "átomo opaco: sin(x)/sin(x) ≡ 1 sob Nonzero(sin(x)) — domínio publicado, não silencioso");
+
+  // Premissa do chamador entra na conjunção SEM duplicar a restrição detectada.
+  const auto under_premise =
+      rational_equivalent(Xs() / Xs(), number(1), assumptions({nonzero(Xs())}));
+  check(under_premise && under_premise->conditions.size() == 1 &&
+            under_premise->conditions.has_nonzero(Xs()),
+        "premissas propagam sem duplicação: condições = premissa ∪ restrições (dedup)");
+}
+
 }  // namespace
 
 int main() {
@@ -570,5 +657,8 @@ int main() {
   scenario("refine-hipoteses", test_refine_hipoteses);
   scenario("gr-F4-F5-pipeline-nao-vazio", test_gr_f4_f5_pipeline_nao_vazio);
   scenario("avaliacao-numerica-grande-d7", test_avaliacao_numerica_grande_d7);
+  scenario("rational-equivalent-dec01", test_rat_equiv_directas_a05_a06);
+  scenario("rational-equivalent-dominio-dec01", test_rat_equiv_dominio_d01_d04);
+  scenario("rational-equivalent-ausencias-dec01", test_rat_equiv_ausencias);
   return report("algebra-simplify-rational valida");
 }
