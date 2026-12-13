@@ -18,7 +18,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-02 | Múltiplas quadráticas IRREDUTÍVEIS simultâneas em parciais (hoje só UMA com √(4AC−B²) racional — G&R 2.103-5) | integ_detail.cpp plan_proper_rational | PENDENTE |
 | INT-03 | Potências p≥2 de quadrática no denominador (parciais com multiplicidade em fator irreduzível) | integ_detail cover_up | PENDENTE |
 | INT-05 | Substituição de WEIERSTRASS para racionais de sen/cos (SR-66/67) — framework novo de substituição simbólica; sessão dedicada | residual_inventory.md classe ESFORÇO-alto | AGUARDA-ESCOPO |
-| INT-06 | tanh² e formas que exigem kind Sec/Csc na AST — decisão de superfície pública | residual_inventory.md | AGUARDA-DECISÃO (DEC-06) |
+| INT-06 | tanh² via fábricas açúcar sobre pow(fn,−1) + piragórica estendida (DEC-06=B, sem enum novo) | residual_inventory.md; decisiones.md | EXECUTÁVEL (ordem 2) |
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
 | INT-09 | L10 Euler/substituições algébricas racionais — fase exploratória (base: torres/lei de expoentes da U2) | roadmap #10 | PENDENTE |
 | INT-11 | Candidatos de esforço-médio da amostra G&R (pós-meta): precedências baratas SR-27/SR-86; recorrências sobre quadrática/√Q SR-14/SR-33; substituição racionalizadora u=√x (família 2.21x) SR-29 | docs/residual_inventory.md classe ESFORÇO-médio | PENDENTE |
@@ -35,7 +35,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
-| TRG-02 | Ramos de inversas: arcsin(sin x)=x por intervalo principal; BranchLimited real no solve | INVERSE_TRIG_VALIDATION.md; fila #7 | AGUARDA-DECISÃO (DEC-04) |
+| TRG-02 | Ramos de inversas sob hypotheses de intervalo + BranchLimited real (DEC-04=B) | INVERSE_TRIG_VALIDATION.md; fila #7 | EXECUTÁVEL (ordem 4) |
 | TRG-03 | Valores especiais π/2: sin(π/2)=1 exige aritmética de constantes opacas (pi como Constant sem valor) | relatório transcendentes | PENDENTE |
 | TRG-04 | `trig_factor` e `function_expand` reais (fiéis à identidade hoje) | relatório transcendentes | PENDENTE |
 
@@ -45,7 +45,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 |----|------|--------|--------|
 | SLD-01 | eigen ≥3 via charpoly geral + Cardano (cúbico do 3×3 já tem machinery); classificação Real de raiz exige STURM | conformance #8; linalg_test pins | PENDENTE |
 | SLD-03 | Quínticos ⇒ RootOf coerente end-to-end (nó pronto; normalização/parts de RootOf pendentes) | conformance #8 | PENDENTE |
-| SLD-04 | `replace_part` com Index tipado + tag de origem na ponte Matrix↔Expression + encoding de forma 0×0 (gaps F9) | module_interaction_findings F9 | AGUARDA-DECISÃO (DEC-05) |
+| SLD-04 | Tag de origem na ponte Matrix↔Expression + encoding 0×0 (gap F9; replace_part Index tipado adiado c/ F9→DES-01) | module_interaction_findings F9 | EXECUTÁVEL na fase 2 de DEC-05(C) |
 | SLD-05 | Sistemas lineares multi-incógnita NÃO-racionais (símbolos livres nas entradas de rat_detail) | parametric_audit.md matmul/linear | PENDENTE |
 
 ## MAT — Matrizes/álgebra linear (fonte: src/linalg/*.cpp escopos fechados)
@@ -54,9 +54,9 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 |----|------|------------------|--------|
 | MAT-01 | LP com VARIÁVEIS LIMITADAS (`VariableBounds`): hoje simplex só cobre assume_nonnegative=true + bounds vazias; qualquer outra combinação vira NotSupported | lp_detail.hpp contrato de escopo; linear_programming.cpp:7 | PENDENTE |
 | MAT-02 | LP com entradas NÃO-racionais/símbolo-libre (program_is_rational barra) | linear_programming.cpp | PENDENTE |
-| MAT-03 | Inversa PARAMÉTRICA com condições: MatrixStatus::ConditionallyInvertible existe no enum mas nunca é produzido — det simbólico ≠ 0 como condição publicável (canal F4/DEC-05) | solve.cpp:350 (só invertibilidade PROVADA racional); matrix_status_name | PENDENTE (deps DEC-05) |
+| MAT-03 | Inversa PARAMÉTRICA com ConditionallyInvertible real — det simbólico ≠ 0 publicável via canal DEC-05(C) fase 2 | solve.cpp:350; matrix_status_name | EXECUTÁVEL na fase 2 de DEC-05(C) |
 | MAT-04 | Eliminação/LU com PIVÔ SIMBÓLIKO decidível: linear_solve/lu_factor/row_reduce exigem pivô racional exato hoje (NotSupported estruturado) | solve.cpp:271,287 | PENDENTE |
-| MAT-06 | Encoding da forma 0×0 legítima na ponte to_expression/try_matrix + tag de origem List-solver vs List-matriz (gap F9) | module_interaction_findings F9 | AGUARDA-DECISÃO (DEC-05) |
+| MAT-06 | Tag de origem List-solver vs List-matriz (encoding 0×0 adiado c/ DES-01; DEC-05=C fase 2) | module_interaction_findings F9 | EXECUTÁVEL na fase 2 de DEC-05(C) |
 | MAT-07 | `matmul` sem canal FailureKind (design composicional registrado na auditoria) — reavaliar se um dia precisar de motivo estruturado | parametric_audit.md | POR-DESIGN |
 
 Nota de posse: SLD-01 (eigen≥3+Sturm) e SLD-05 (entradas simbólicas em sistemas) são os itens
@@ -66,11 +66,11 @@ domínio-linear já listados na seção SLD; aqui cobrem o que ficou FORA dessa 
 
 | ID | Item | Origem/evidência | Status |
 |----|------|------------------|--------|
-| XDO-01 | Canal público de derivada vetor/List (`differentiate(list(...))` é ausência honesta hoje; consumidor usa loop componente-a-componente — wrapper exigiria decisão de superfície) | cross_domain XD1d; probe tools/probe_cross_domain.cpp | AGUARDA-DECISÃO (superfície) |
-| XDO-02 | Canal público de limite sobre estruturas vetor-like (`limit(List)` = ausência estruturada; sem iterador componente análogo ao limit_nested escalar) | cross_domain XD6a | AGUARDA-DECISÃO (superfície) |
+| XDO-01 | Canal público de derivada vetor/List (`differentiate(list(...))` é ausência honesta hoje; consumidor usa loop componente-a-componente — wrapper exigiria decisão de superfície) | cross_domain XD1d; probe tools/probe_cross_domain.cpp | EXECUTÁVEL (N4=A: wrapper aditivo derive_vector/limit_vector) |
+| XDO-02 | Canal público de limite componente a componente (N4=A: wrapper limit_vector com FailureKind propagado) | cross_domain XD6a; decisiones.md N4 | EXECUTÁVEL (ordem 3) |
 | XDO-03 | Motor pleno de bordas simbólicas em integrais DEFINIDAS (hoje `integrate_iterated` fecha estágios com borda externa simbólica como forma FORMAL ConditionalUnchecked; FTC plena exige ε-δ/engine de limites + verificação de convergência por faixa) | cross_domain XD4; integrate.cpp staged_bound_difference | PENDENTE |
 | XDO-04 | Álgebra completa de séries compostas (reindexação de potências do ComposeSeries Wolfram); propagação atual é aproximada porém consistente pós-gr-X05 | series.cpp compose_series comentário de fase | PENDENTE (baixa prioridade) |
-| XDO-05 | Unificação das representações de i: nó `Complex(0,k)` (solver/formatador) vs átomo `constant("i")` (saída canônica de complex_expand/conjugate) — duas formas coexistem para o mesmo número; unificar depende de equivalência em ℚ(i) | cross_domain report caso 3; casa com CPL-05/DEC-02 | AGUARDA-DECISÃO (DEC-02) |
+| XDO-05 | Unificação das representações de i: nó `Complex(0,k)` (solver/formatador) vs átomo `constant("i")` (saída canônica de complex_expand/conjugate) — duas formas coexistem para o mesmo número; unificar depende de equivalência em ℚ(i) | cross_domain report caso 3; casa com CPL-05/DEC-02 | POR-DESIGN (DEC-02=A adia; reabrir se requisito no dispositivo) |
 
 Cross-referências (não duplicar): raízes complexas no caminho numérico → NUM-04; ilha aproximada
 complexa → CPL-04/NUM-05; LP com entradas não-racionais/símbolo-livre → MAT-02; "objetivo com
@@ -84,17 +84,17 @@ fixado por golden xd8).
 | NUM-01 | Trace da bisseção/nintegrate (sequência de intervalos/avaliações) ligando o record_trace declarado ao caminho real | NumericOptions.record_trace | EM ANDAMENTO (missão tracing-transversal, unidade NUMERIC em revisão) |
 | NUM-02 | Somas infinitas aceleradas: Euler–Maclaurin/Wynn/AlternatingSigns com convergence_verified honesto | fila #10; sum.cpp | PENDENTE |
 | NUM-03 | ODE acoplado + ordem>1 + métodos Adams/BDF; otimização com restrições | ode.cpp:12; fila #11 | PENDENTE |
-| NUM-05 | Double-policy para avaliadores numéricos (herdado F10/D29) | conformance decisões | AGUARDA-DECISÃO (DEC-07) |
+| NUM-05 | DEC-07=B AGORA: conversor honesto + FailureKind + traps; C (allow_approx default-off) só após avaliação com guardas ESP32 registradas | decisiones.md DEC-07 | EXECUTÁVEL (ordem 6) |
 
 ## CPL — Complexos (fontes: complex_analysis.md D1–D9)
 
 | ID | Item | Classificação original | Status |
 |----|------|------------------------|--------|
 | CPL-01 (D1) | Prova de que partes de complex_number são reais (motor D11/D15) | GAP-FORMAL | PENDENTE |
-| CPL-02 (D3) | Euler/De Moivre/ramos de log-arcsin de argumento complexo — casa com TRG-02 | GAP-FORMAL | AGUARDA-DECISÃO (DEC-04) |
+| CPL-02 (D3) | Euler/De Moivre/ramos de log-arcsin complexos sob a política DEC-04=B (hypotheses de intervalo) | GAP-FORMAL | EXECUTÁVEL junto de TRG-02 |
 | CPL-03 (D4) | `arg` + impressão polar (bloqueado por π+ramos) | GAP-FORMAL | PENDENTE (deps TRG-02/03) |
 | CPL-04 (D5) | Ilha aproximada COMPLEXA (Numeric com parte imaginária; D29) | GAP-FORMAL | PENDENTE |
-| CPL-05 (D6) | equivalent()/poly_canon com coeficientes em ℚ(i) | GAP-FORMAL | AGUARDA-DECISÃO (DEC-02) |
+| CPL-05 (D6) | equivalent()/poly_canon com ℚ(i) — DEC-02=A mantém átomo opaco: fechado POR-DESIGN até requisito no dispositivo (reabrir via DEC-02=B) | decisiones.md | POR-DESIGN (adiado por escolha) |
 | CPL-06 (D7/D8) | Limites em direction Complex + predicado domínio Complex em Assumptions | GAP-FORMAL | PENDENTE |
 | CPL-07 (D9) | Parser de literal complexo ("3+4i" na borda externa) | GAP-FORMAL barata | PENDENTE |
 
@@ -104,8 +104,8 @@ fixado por golden xd8).
 |----|------|--------|--------|
 | COR-01 (=T04) | Cabeçalhos Symbolic emergindo da RewriteTable distinguíveis no casamento | F2b | PENDENTE |
 | COR-02 (=T05) | Fronteira das APIs que devolvem Expression puro reportar FailureKind | failure.cpp | PENDENTE |
-| COR-04 | Promover cancelamento racional ao equivalent() público (D01/D04 adversariais no caminho) | decisões D02 | AGUARDA-DECISÃO (DEC-01) |
-| COR-05 | Canal pleno de condições downstream: substitute/simplify recebendo GuardedExpression | F4b | AGUARDA-DECISÃO (DEC-05) |
+| COR-04 | DEC-01=B: API aditiva equivalent-com-domínio sobre canon_rat_functions_equal (~40 linhas; D01/D04 preservados) | decisiones.md DEC-01 | EXECUTÁVEL (ordem 2) |
+| COR-05 | Canal de condições fase 1: overloads substitute/simplify recebendo GuardedExpression (quase sem bytes — DEC-05=C) | F4b; decisiones.md DEC-05 | EXECUTÁVEL (ordem 5, antes de N1-B) |
 | COR-06 | Parciais mistas irrepresentíveis: Derivative canônico com variáveis no DiffVar | F6b | PENDENTE |
 
 ## LONG — Longo prazo (doc de design obrigatório antes)
@@ -126,18 +126,31 @@ fixado por golden xd8).
 | DES-04 (=D25) | Orçamento restrito completo: arena/nó compacto/traversal iterativo (tetos de bytes já existem) | parcial | PENDENTE (casa com LONG-03) |
 | DES-05 (=D27) | Identifier sem heap até o fim: `<sstream>` do formatador ainda pendente | parcial | PENDENTE |
 
-## DEC — Decisões pendentes do usuário
+## DEC — Decisões RESOLVIDAS pelo usuário (incorporadas de docs/decisiones.md, foco ESP32)
 
-| ID | Decisão | Destrava |
-|----|---------|----------|
-| DEC-01 | Cancelamento racional no equivalent() público? (manterstatus quo-correto: oráculo forte vs promover com hipóteses) | COR-04; provas diretas A05/A06 |
-| DEC-02 | poly_canon/equivalent com coeficientes ℚ(i)? | CPL-05 |
-| DEC-03 | IntegrateOverRegion: criar API ou remover do enum Operation? | promessa órfã no enum |
-| DEC-04 | Política única de ramos log/arcsin/potências reais+complexas | TRG-02, CPL-02, valores especiais |
-| DEC-05 | Canal de condições: Assumptions genérico vs API dedicada p/ GuardedExpression; tags F9 | COR-05, SLD-04 |
-| DEC-06 | Kinds Sec/Csc na AST (fábricas aditivas)? | INT-06 |
-| DEC-07 | Double-policy p/ avaliadores numéricos | NUM-05 |
-| DEC-08 | Renome poly-canon→canonical-kernel (cosmético) | higiene |
+| ID | Escolha marcada | O que significa para o backlog |
+|----|-----------------|--------------------------------|
+| DEC-01 | **B** | API aditiva equivalent-com-domínio sobre canon_rat_functions_equal (~40 linhas, não quebra D01/D04) → COR-04 vira PENDENTE executável |
+| DEC-02 | **A** (B depois) | átomo i permanece opaco; ℚ(i)-com-símbolo fecha como gap formal → CPL-05/XDO-05 fechados POR-DESIGN até requisito no dispositivo |
+| DEC-03 | **D** | IntegrateOverRegion congelado atrás de doc de design aprovado (custo zero de flash; A proibida por +3–6 KiB) |
+| DEC-04 | **B** | Ramos publicados sob hypotheses de intervalo + BranchLimited real → TRG-02/CPL-02 viram executáveis; evitar C (Piecewise imaturo) |
+| DEC-05 | **C em fases** | Canal duplo completo: COR-05 primeiro (overloads quase sem bytes), MAT-03/SLD-04 depois; tag F9 adiada para DES-01 |
+| DEC-06 | **B** | Fábricas açúcar sec/csc/sech/csch sobre pow(fn,−1) + piragórica estendida, SEM enum novo → INT-06 executável |
+| DEC-07 | **B agora, C depois** | Conversor BoundedValue→Approximation + FailureKind + traps; C (EvaluateNumericOptions opt-in) só após avaliação — ⚠️ quando vier: flag default-off + dead-strip sin/cos/sqrt verificado via size_budget.sh (FPU single-precision ESP32; C3 sem FPU); D evitada |
+| DEC-08 | **A** | Renome poly-canon→canonical-kernel AGORA, antes de qualquer lote tocar o módulo |
+
+### N1–N4 (novas decisões incorporadas)
+
+| ID | Escolha marcada | O que significa |
+|----|-----------------|-----------------|
+| N1 (Bhaskara paramétrica) | **A agora, B depois** | Manter par formal + Unknown (status quo f1bea52); casus por sign-do-discriminant só após DEC-05(C) — ordem obrigatória |
+| N2 (Weierstrass) | **A** | Diferir; INT-05 permanece backlog formal pós-meta (meta batida 85%); considerar C só pela família 2.55x |
+| N3 (fold_sum) | **C** | Subset seguro: combinar só termos canonicizáveis; subir para A se goldens de série ficarem verdes |
+| N4 (canais vetor públicos) | **A** | Wrappers aditivos derive_vector/limit_vector com FailureKind propagado → XDO-01/XDO-02 viram executáveis |
+
+### Ordem de execução determinada (registrada em docs/decisiones.md)
+1. DEC-08 · 2. DEC-01(B)+DEC-06(B) · 3. N3(C)+N4(A) · 4. DEC-04(B) · 5. DEC-05(C fases)→N1(B) · 6. DEC-07(B) · 7. DEC-02/N2/DEC-03 adiados/só-doc.
+Guardas ESP32: size regression (size_budget.sh + module_budget --check build-embed) após todo lote que toca poly_canon/trig_identities; custos textuais do doc devem ser confirmados medindo o build real.
 
 ### Sincronização com docs/decisiones.md (registro de escolhas do usuário)
 As decisões DEC-01..DEC-08 e as novas N1..N4 estão MARCADAS em docs/decisiones.md (seção
