@@ -11,6 +11,8 @@
 //   * missão frente-C — x⁴−4x²+2 = {±√(2±√2)} e Ferrari resolvente x⁴−2x²+8x−3 (z0=4).
 #include "../harness.hpp"
 
+#include "solver/cardano_detail.hpp"   // SLD-03: certify_polynomial_structure (internos)
+#include "solver/solve_detail.hpp"     // SLD-03: parts/normalização/resíduos (internos)
 #include "linalg/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
 
 #include <algorithm>
@@ -828,6 +830,187 @@ void regression_solv002_formal_conditions()
         "SOLV-002: líder racional não-nulo ⇒ sem valor especial de parâmetro ⇒ conditions vagas");
 }
 
+// ============ SLD-03 — RootOf coerente end-to-end (normalização/parts/certificados) ============
+
+// Canal (i): normalização MÔNICA canônica — a equação escalada 2x⁵−2x−2 produz membros da
+// família structuralmente IDÊNTICOS aos de x⁵−x−1 resolvida diretamente (dedup de representações).
+void sld03_normalizacao_monica_dedup() {
+  group("sld03-normalizacao-monica");
+  const std::vector<Expression> scaled =
+      symbolic_roots(pow(X(), 5) * number(2) - X() * number(2) - number(2),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  const std::vector<Expression> direct =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(scaled.size() == 5 && direct.size() == 5,
+        "SLD-03: 2x⁵−2x−2 e x⁵−x−1 enumeram 5 famílias cada (Completo formal)");
+  bool identical = scaled.size() == direct.size();
+  for (std::size_t index = 0; identical && index < scaled.size(); ++index)
+    identical = solver_detail::compare_root_of_families(scaled[index], direct[index]) ==
+                solver_detail::RootOfComparison::Identical;
+  check(identical,
+        "SLD-03 GOLDEN dedup: representação escalada moniciza para a MESMA forma canônica "
+        "(índices e polinômio idênticos estrutura a estrutura)");
+}
+
+// Parts + resíduo NÃO-raiz exato: candidatos racionais ±1/±2 falham Ruffini por resíduos
+// não-nulos PROVA­DOS (valores À MÃO no comentário conferem com o Horner da biblioteca).
+// Parts da família de x⁵−x−1: polinômio+índice expostos; grau 5; índices 0..4 distintos.
+void sld03_parts_check() {
+  const std::vector<Expression> family =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  std::vector<long long> indices;
+  bool parts_ok = family.size() == 5;
+  for (const Expression& root : family) {
+    const auto parts = solver_detail::root_of_parts(root);
+    const auto degree = solver_detail::root_of_degree(root);
+    parts_ok = parts_ok && parts && degree && *degree == 5;
+    if (parts) indices.push_back(parts->index);
+  }
+  std::sort(indices.begin(), indices.end());
+  check(parts_ok && indices.size() == 5 && indices.front() == 0 && indices.back() == 4,
+        "SLD-03: parts expõem polinômio+índice; grau 5 e índices 0..4 sem repetição");
+}
+
+// Resíduo NÃO-raiz exato: candidatos ±1/±2 falham Ruffini por resídulos não-nulos PROVA­DOS
+// (≤ valores À MÃO conferem com o Horner da biblioteca).
+void sld03_residual_check() {
+  const solver_detail::DensePoly mono{Rational{-1}, Rational{-1}, Rational{0}, Rational{0},
+                                      Rational{0}, Rational{1}};   // x⁵−x−1 crescente
+  const Expression polynomial = solver_detail::dense_to_expression(mono, X());
+  // MANUAL: p(1)=-1, p(-1)=-1, p(2)=29, p(-2)=-31 ((-2)^5-(-2)-1 = -32+2-1) — nenhum é zero.
+  check(solver_detail::poly_value(mono, Rational{1}) == Rational{-1} &&
+            solver_detail::poly_value(mono, Rational{-1}) == Rational{-1} &&
+            solver_detail::poly_value(mono, Rational{2}) == Rational{29} &&
+            solver_detail::poly_value(mono, Rational{-2}) == Rational{-31},
+        "SLD-03 (ii): resíduos à mão {-1,-1,29,-31} conferem com Horner exato da biblioteca");
+  check(solver_detail::rational_residual_status(polynomial, X(), Rational{1}) ==
+                solver_detail::PolynomialResidue::IsNonZero &&
+            solver_detail::rational_residual_status(polynomial, X(), Rational{-2}) ==
+                solver_detail::PolynomialResidue::IsNonZero,
+        "SLD-03: canal estruturado prova NonZero do resíduo nos candidatos (não-raiz PROVADO)");
+}
+
+// Parts + resíduo não-raiz + comparação fora-da-forma sobre a família de x⁵−x−1.
+void sld03_parts_e_residuos() {
+  group("sld03-parts-residuos");
+  sld03_parts_check();
+  sld03_residual_check();
+  const std::vector<Expression> family =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(solver_detail::compare_root_of_families(X(), family.empty() ? Expression() : family[0]) ==
+            solver_detail::RootOfComparison::Undecided,
+        "SLD-03: comparação com nó fora da forma RootOf é Undecided (ausência honesta)");
+}
+
+// Irreducibilidades PROVADAS: argumento de grau (cúbico) + busca exaustiva de fatoração
+// quadrática inteira em Z (quárticos, via Gauss) — decisão, nunca heurística.
+void sld03_certificados_irreduciveis() {
+  using solver_detail::PolyStructure;
+  using solver_detail::certify_polynomial_structure;
+  // x³−x−1: ±1 falham (p(±1)=−1) => IRREDUTÍVEL (cúbico redutível <=> tem raiz racional).
+  check(certify_polynomial_structure({Rational{-1}, Rational{-1}, Rational{0}, Rational{1}}, 64) ==
+            PolyStructure::Irreducible,
+        "SLD-03: x³−x−1 certificado IRREDUTÍVEL (sonda Ruffini ±1 falha + argumento de grau)");
+  // x⁴−4x²+2: sem raiz racional E fatoração (s²+bs+c)(s²+ds+e) exhausta em Z falha.
+  check(certify_polynomial_structure({Rational{2}, Rational{0}, Rational{-4}, Rational{0},
+                                      Rational{1}}, 64) == PolyStructure::Irreducible,
+        "SLD-03: x⁴−4x²+2 certificado IRREDUTÍVEL (fatoração quadrática exhausta em Z)");
+  // x⁴+x³+x²+x+1 (cyclotômico Φ₅): D0=1 força c=e=1; disc(b)=5 não é quadrado.
+  check(certify_polynomial_structure({Rational{1}, Rational{1}, Rational{1}, Rational{1},
+                                      Rational{1}}, 64) == PolyStructure::Irreducible,
+        "SLD-03: x⁴+x³+x²+x+1 (cyclotômico Φ₅) certificado IRREDUTÍVEL");
+}
+
+// REDUTÍVEIS nunca recebem rótulo de irreducibilidade (witnesses corretos) + ausências
+// honestas: grau>=5 sem claim (Abel-Ruffini) e teto de sondagem vira Capped.
+void sld03_certificados_reduciveis_e_ausencias() {
+  using solver_detail::PolyStructure;
+  using solver_detail::certify_polynomial_structure;
+  check(certify_polynomial_structure({Rational{-4}, Rational{0}, Rational{0}, Rational{0},
+                                      Rational{1}}, 64) == PolyStructure::HasQuadraticFactor,
+        "SLD-03: x⁴−4 = (x²−2)(x²+2) certificado HasQuadraticFactor (REDUTÍVEL provado)");
+  check(certify_polynomial_structure({Rational{4}, Rational{0}, Rational{-5}, Rational{0},
+                                      Rational{1}}, 64) == PolyStructure::HasRationalRoot,
+        "SLD-03: x⁴−5x²+4 certificado HasRationalRoot (±1, ±2 reais)");
+  check(certify_polynomial_structure({Rational{-1}, Rational{-1}, Rational{0}, Rational{0},
+                                      Rational{0}, Rational{1}}, 64) ==
+            PolyStructure::UnprovenAtThisDegree,
+        "SLD-03: x⁵−x−1 = UnprovenAtThisDegree — enumeração formal NÃO depende de claim");
+  check(certify_polynomial_structure({Rational{-10007}, Rational{0}, Rational{0}, Rational{0},
+                                      Rational{0}, Rational{1}}, 5) == PolyStructure::Capped,
+        "SLD-03: sonda capped vira Capped — ausência por recurso, nunca palpite");
+}
+
+// Tabela de certificados: irredutibilidade PROVADA quando o argumento fecha; ausência honesta
+// acima do provador barato (grau>=5) e sob teto de sondagem.
+void sld03_certificados_irredutibilidade() {
+  group("sld03-certificados-irredutibilidade");
+  sld03_certificados_irreduciveis();
+  sld03_certificados_reduciveis_e_ausencias();
+}
+
+// Adversarial comportamental: REDUTÍVEL nunca cai no caminho RootOf (deflaciona e publica
+// radicais/racionais); quíntico com raíz racional deflaciona e a família formal cobre todas.
+void sld03_redutivel_nunca_rootof() {
+  group("sld03-redutivel-deflaciona");
+  const std::vector<Expression> rational_cubic =
+      symbolic_roots(pow(X(), 3) - X() * X() * number(6) + X() * number(11) - number(6),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  bool no_root_objects = rational_cubic.size() == 3;
+  for (const Expression& root : rational_cubic)
+    no_root_objects = no_root_objects && root.type() != NodeType::RootOf;
+  check(no_root_objects && rational_values(rational_cubic) ==
+            std::vector<Rational>{Rational{1}, Rational{2}, Rational{3}},
+        "SLD-03 ADVERSARIAL: cúbico REDUTÍVEL {(x−1)(x−2)(x−3)} publica {1,2,3}, nunca RootOf");
+  // x⁵−x⁴−x³−x²−x−2 = (x−2)(x⁴+x³+x²+x+1): Raiz 2 deflaciona; a família formal cobre TODAS
+  // as 5 raízes do polinômio mônico canônico (a testemunha racional está entre elas).
+  const std::vector<Expression> mixed =
+      symbolic_roots(pow(X(), 5) - X() * X() * X() * X() - X() * X() * X() - X() * X()
+                         - X() - number(2),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  check(mixed.size() == 5, "SLD-03: quíntico com raíz racional 2 enumera a família COMPLETA (5)");
+  check(solver_detail::certify_polynomial_structure(
+            {Rational{-2}, Rational{-1}, Rational{-1}, Rational{-1}, Rational{-1}, Rational{1}},
+            64) == solver_detail::PolyStructure::HasRationalRoot,
+        "SLD-03: certificado do quíntico mixto encontra a testemunha racional (deflação devida)");
+}
+
+// Casus irredutíveis de grau 3/4 fecham pelo caminho RootOf coerente sob a política padrão
+// (enumeração formal completa sobre a forma canônica mônica).
+void sld03_casus_irredutiveis_coerentes() {
+  group("sld03-casus-coerentes");
+  const std::vector<Expression> cubic =
+      symbolic_roots(pow(X(), 3) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(cubic.size() == 3, "SLD-03: cubico irredutível x³−x−1 fecha com 3 RootOf (casus coerente)");
+  check_root_object_family(cubic);
+  const std::vector<Expression> quartic =
+      symbolic_roots(pow(X(), 4) - X() * X() * number(4) + number(2),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  check(quartic.size() == 4, "SLD-03: quártico irredutível x⁴−4x²+2 fecha com 4 RootOf");
+  check_root_object_family(quartic);
+  const auto first = quartic.empty() ? Expression() : quartic[0];
+  const auto parts = solver_detail::root_of_parts(first);
+  const auto degree = solver_detail::root_of_degree(first);
+  const auto coeffs = parts ? solver_detail::univariate_coeffs(parts->polynomial, X(),
+                                                               Assumptions{})
+                            : std::optional<solver_detail::DensePoly>{};
+  check(parts && degree && *degree == 4 && coeffs && coeffs->back() == Rational{1},
+        "SLD-03: payload do RootOf do quártico é MÔNICO canônico (lider == 1 exato)");
+}
+
+// Registros SLD-03 agrupados para manter main() dentro do teto de linhas.
+void register_sld03_scenarios() {
+  run(sld03_normalizacao_monica_dedup);
+  run(sld03_parts_e_residuos);
+  run(sld03_certificados_irredutibilidade);
+  run(sld03_redutivel_nunca_rootof);
+  run(sld03_casus_irredutiveis_coerentes);
+}
+
 }  // namespace
 
 int main() {
@@ -857,5 +1040,6 @@ int main() {
   run(regression_solv001_absent_b);
   run(regression_solv001_family_neighbors);
   run(regression_solv002_formal_conditions);
+  run(register_sld03_scenarios);
   return report("solver_solve_test OK");
 }

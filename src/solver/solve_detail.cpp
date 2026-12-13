@@ -467,5 +467,88 @@ std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root) {
   return result;
 }
 
+// --- [SLD-03] Normalizacao e parts de RootOf --------------------------------------
+
+std::optional<DensePoly> normalize_monic(DensePoly poly) {
+  while (!poly.empty() && poly.back().is_zero()) poly.pop_back();
+  if (poly.empty()) return std::nullopt;                 // polinomio identicamente nulo
+  const auto factor = canon_rat_div(Rational{1}, poly.back());   // 1/lider: torna o novo lider == 1
+  if (!factor) return std::nullopt;
+  for (auto& coeff : poly) coeff = canon_rat_mul(coeff, *factor);
+  while (!poly.empty() && poly.back().is_zero()) poly.pop_back();
+  return poly;
+}
+
+std::optional<RootOfParts> root_of_parts(const Expression& node) {
+  if (node.is_null() || node.type() != NodeType::RootOf) return std::nullopt;
+  const auto args = node.args();
+  if (args.size() != 2 || args[0].is_null()) return std::nullopt;
+  const auto index = args[1].try_rational();
+  if (!index || !index->is_integer() || !index->numerator().fits_long_long())
+    return std::nullopt;   // indice exige literal integral exato (invariante do no)
+  RootOfParts parts;
+  parts.polynomial = args[0];
+  parts.index = index->numerator().to_long_long();
+  return parts;
+}
+
+namespace {
+
+// Unico atomo-Symbol livre de uma arvore polinomial (numero/Pow racional nao contam).
+void collect_symbols(const Expression& node, std::vector<Expression>* symbols) {
+  if (node.type() == NodeType::Symbol) {
+    for (const Expression& seen : *symbols)
+      if (seen == node) return;
+    symbols->push_back(node);
+    return;
+  }
+  for (const Expression& child : node.args()) collect_symbols(child, symbols);
+}
+
+std::optional<Expression> single_free_symbol(const Expression& polynomial) {
+  std::vector<Expression> symbols;
+  collect_symbols(polynomial, &symbols);
+  if (symbols.size() != 1) return std::nullopt;   // ambiguo/parametrico: ausencia honesta
+  return symbols.front();
+}
+
+}  // namespace
+
+std::optional<long long> root_of_degree(const Expression& node) {
+  const auto parts = root_of_parts(node);
+  if (!parts) return std::nullopt;
+  const auto var = single_free_symbol(parts->polynomial);
+  if (!var) return std::nullopt;
+  const auto coeffs = univariate_coeffs(parts->polynomial, *var, Assumptions{});
+  if (!coeffs || coeffs->empty()) return std::nullopt;
+  return static_cast<long long>(coeffs->size()) - 1;
+}
+
+PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var,
+                                           const Rational& candidate) {
+  const auto coeffs = univariate_coeffs(expr, var, Assumptions{});
+  if (!coeffs) return PolynomialResidue::Undecided;
+  return poly_value(*coeffs, candidate).is_zero() ? PolynomialResidue::IsZero
+                                                  : PolynomialResidue::IsNonZero;
+}
+
+RootOfComparison compare_root_of_families(const Expression& left, const Expression& right) {
+  const auto lhs = root_of_parts(left);
+  const auto rhs = root_of_parts(right);
+  if (!lhs || !rhs) return RootOfComparison::Undecided;
+  const auto lhs_var = single_free_symbol(lhs->polynomial);
+  const auto rhs_var = single_free_symbol(rhs->polynomial);
+  if (!lhs_var || !rhs_var) return RootOfComparison::Undecided;
+  const auto lhs_poly = univariate_coeffs(lhs->polynomial, *lhs_var, Assumptions{});
+  const auto rhs_poly = univariate_coeffs(rhs->polynomial, *rhs_var, Assumptions{});
+  if (!lhs_poly || !rhs_poly) return RootOfComparison::Undecided;
+  const auto lhs_monic = normalize_monic(*lhs_poly);
+  const auto rhs_monic = normalize_monic(*rhs_poly);
+  if (!lhs_monic || !rhs_monic) return RootOfComparison::Undecided;
+  if (*lhs_monic != *rhs_monic) return RootOfComparison::Different;   // familias distintas (PROVA)
+  return lhs->index == rhs->index ? RootOfComparison::Identical
+                                  : RootOfComparison::SamePolynomial;
+}
+
 }  // namespace solver_detail
 }  // namespace symmath

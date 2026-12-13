@@ -132,13 +132,23 @@ std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
   return roots;
 }
 
-// Enumeracao formal COMPLETA sob ClosedFormPolicy::RootObjects: root_of(p_original, k) para
-// todo k em 0..grau-1. Indices seguem a enumeracao canonica do no (ordem nao nomeada —
-// gap registrado); raizes racionais ja encontradas estao entre elas, sem duplicidade.
+// Enumeracao formal COMPLETA sob ClosedFormPolicy::RootObjects: root_of(p_canonico, k) para
+// todo k em 0..grau-1. CONVENÇÃO SLD-03: o polinomio armazenado e a forma CANONICA MÔNICA do
+// original (normalizacao exata por canon_rat_div; escalares nao alteram raizes — representacoes
+// escaladas do mesmo polinomio caem na MESMA familia, dedup por compare_root_of_families).
+// O indice k e a ENUMERACAO FORMAL dos ramos sobre o polinomio monico canonico, deterministica
+// por construcao; a atribuicao SEMANTICA (qual raiz algebraica real corresponde a qual indice —
+// ordenacao real, ramo principal) permanece GAP ate existir motor de isolamento (STURM/CPL-03):
+// nada de "a raiz k e a maior" sem prova. Raizes racionais ja encontradas estao entre elas, sem
+// duplicidade: a enumeração cobre TODAS as raizes complexas do polinomio, redutiveis ou nao —
+// a completude nao depende de irreducibilidade (que e um claim SEPARADO, certificado por
+// certify_polynomial_structure quando decidivel).
 RootFinding root_object_set(const DensePoly& original, const Expression& var) {
   RootFinding result;
-  const Expression polynomial = dense_to_expression(original, var);
-  const long long degree = static_cast<long long>(original.size()) - 1;
+  const auto monic = solver_detail::normalize_monic(original);
+  if (!monic) return root_failed(FailureKind::InvalidArgument);
+  const Expression polynomial = dense_to_expression(*monic, var);
+  const long long degree = static_cast<long long>(monic->size()) - 1;
   TRACE_STEP("solve/rootof_fallback", polynomial, Expression(),
              "ClosedFormPolicy::RootObjects: enumeracao formal root_of(p,k), k=0..grau-1");
   for (long long index = 0; index < degree; ++index)

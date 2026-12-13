@@ -82,6 +82,26 @@ std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeff
 std::optional<std::vector<Expression>> ferrari_rational_factorization(
     const DensePoly& coeffs, std::size_t trial_limit);
 
+// [SLD-03] Certificado de estrutura aritmetica (unidade privada): informa a POSSE de rotulos
+// RootOf sem alterar a emissao por si. Vereda sonoro:
+//   Irreducible          — PROVADO irredutivel sobre Q (graus 2-3: sem raiz racional basta por
+//                          argumento de grau; quartico: busca EXAUSTIVA de fatoracao quadratica
+//                          inteira falhou — Gauss: monico-em-Z redutivel => fator monoico inteiro);
+//   HasRationalRoot      — testemunha racional encontrada (deflaciona como sempre);
+//   HasQuadraticFactor   — quartico com fatoracao (s²+bs+c)(s²+ds+e) em Z[s];
+//   UnprovenAtThisDegree — grau <2 ou >=5: NENHUM claim de irreducibilidade (Abel-Ruffini;
+//                          a enumeração formal root_of nao depende dele — contrato proprio);
+//   Capped               — teto de sondagem: ausencia por recurso, nunca palpite.
+enum class PolyStructure {
+  Irreducible,
+  HasRationalRoot,
+  HasQuadraticFactor,
+  UnprovenAtThisDegree,
+  Capped
+};
+
+PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t trial_limit);
+
 // Polinomio denso (grau crescente) -> Expressao canonica na variavel dada. Payload de root_of:
 // deterministico e estruturalmente igual ao polinômio normalizado de origem.
 Expression dense_to_expression(const DensePoly& coeffs, const Expression& var);

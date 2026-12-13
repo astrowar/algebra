@@ -90,6 +90,35 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
                                            const Assumptions& assumptions);
 
+// --- [SLD-03] Normalizacao e parts de RootOf (unidade privada; ZERO superficie publica nova) ---
+
+// Forma canonica do polinomio caracterizador de uma familia RootOf: MÔNICO exato (divide pelo
+// lider via canon_rat_div). nullopt quando o lider e zero (politinomio degenerado).
+std::optional<DensePoly> normalize_monic(DensePoly poly);
+
+// Parts minimas de um no RootOf(p, k): operandos tipados com indice integral exato.
+struct RootOfParts {
+  Expression polynomial;
+  long long index = 0;
+};
+std::optional<RootOfParts> root_of_parts(const Expression& node);
+
+// Grau do polinomio sob RootOf: exige UM unico atomo-livre (a incognita); forma fora do
+// dominio polynomial => nullopt (ausencia honesta, nunca palpite).
+std::optional<long long> root_of_degree(const Expression& node);
+
+// Residuo EXATO de candidato racional: p(c) por Horner rationais decide Zero/NonZero sem
+// tolerancia; forma nao polynomializavel => Undecided (ausencia honesta).
+enum class PolynomialResidue { IsZero, IsNonZero, Undecided };
+PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var,
+                                           const Rational& candidate);
+
+// Dedup canonico entre duas familias RootOf: compara os polinominhos MONICIZADOS + aparados.
+// Identical exige tambem o mesmo indice; SamePolynomial ignora o indice (mesma familia formal);
+// Different prova familias distintas; Undecided = alguma parte fora do dominio.
+enum class RootOfComparison { Identical, SamePolynomial, Different, Undecided };
+RootOfComparison compare_root_of_families(const Expression& left, const Expression& right);
+
 // Horner exato: valor do polinômio em x (grau crescente).
 Rational poly_value(const DensePoly& poly, const Rational& x);
 
