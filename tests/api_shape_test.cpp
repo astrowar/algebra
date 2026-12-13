@@ -228,7 +228,9 @@ void test_stub_contract() {
   check(power_expand(pow(X() * Y(), symbol("a"))) == pow(X() * Y(), symbol("a")),
         "power_expand sem hipoteses");
   check(complex_expand(sin(X() + Y())) == sin(X() + Y()), "complex_expand (stub)");
-  check(numerator(1 / X()) == (1 / X()), "numerator devolve a entrada");
+  // [ALG-01/T01] Extração REAL de fração (F3b): 1/x = num 1 / den x, não identidade.
+  check(numerator(1 / X()) == number(1) && denominator(1 / X()) == X(),
+        "numerator(1/x)==1 e denominator(1/x)==x (extração real, T01)");
   check(evaluate_numeric(X()) == X(), "evaluate_numeric devolve a entrada (renomeado na revisão)");
 }
 
@@ -1369,7 +1371,7 @@ void test_symbol_coverage() {
   check(!terms_list(pow(X(), 2)).empty() && polynomial_remainder(pow(X(), 2), X(), X()) == number(0),
         "terms_list lista termos e resto de divisão exata eh ZERO legitimo");
   check(exponent(pow(X(), 4), X()) == number(4), "exponent(x^4, x) == 4");
-  check(denominator(X()) == X(), "denominator devolve a entrada (stub)");
+  check(denominator(X()) == number(1), "denominator(x)==1 (polynômio = fração exata x/1; T01/F3b)");
   check(!complex_rules().empty() && !trigonometric_rules().empty() &&
             !special_function_rules().empty(),
         "conjuntos de regras predefinidos agora teem identidades reais");
