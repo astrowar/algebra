@@ -194,10 +194,18 @@ void test_collect() {
         "R30: collect preserva o sinal de -(x^2+1)");
   check_pointwise(negated, -(pow(Xs(), 2) + number(1)), {point_xy(3, 0), point_xy(-2, 0)},
                   "R30 numérico exato em x=3 e x=-2: o sinal sobrevive");
-  // Fora do domínio polinomial: identidade honesta (caso old \"-(x^2+1)/2 refused\").
-  const Expression fraction = (-(pow(Xs(), 2) + number(1))) / number(2);
+  // Fora do domínio polinomial: identidade honesta. O exemplo antigo era -(x^2+1)/2, que deixou de
+  // ser fora do domínio depois da politicização exata de pow(literal, inteiro) em poly_canon (divisão
+  // por literal é aritmética em Q): agora usa-se a fronteira APROXIMADA (Numeric), que o normalizador
+  // recusa por contrato — ausência != palpite.
+  const Expression fraction = approximate(Numeric{0.5}) * (pow(Xs(), 2) + number(1));
   check(collect(fraction, Xs()) == fraction,
-        "collect recusa forma não-polinomial ((x^2+1)/2) e devolve a entrada");
+        "collect recusa forma não-polinomial (~0.5*(x^2+1)) e devolve a entrada");
+  // Efeito colateral ASSUMIDO e matematicamente correto: (x^2+1)/2 É polinômio sobre Q, então collect
+  // passa a recolhê-lo; a forma coletada continua equivalente à original pelo canal público vigente.
+  const Expression half_fraction = (pow(Xs(), 2) + number(1)) / number(2);
+  check(equivalent(collect(half_fraction, Xs()), half_fraction),
+        "collect((x^2+1)/2, x) recolhe e a forma coletada é equivalente à original");
   check(terms_list(pow(Xs(), 3) + Xs()).size() == 2, "terms_list acha os dois termos somados");
   check(monomial_list(pow(Xs(), 3) + Xs()).size() == 2,
         "monomial_list lista os monômios não-constantes");

@@ -51,6 +51,30 @@ bool rat_is_nonneg_integer(const Rational& r, long long* out) {
   return true;
 }
 
+// Expoente INTEIRO (sinal livre): expoente negativo de base literal é ARITMÉTICA em Q, não regra de
+// domínio — por isso aqui NÃO se consulta Assumptions (diferente de fold_power_of_power).
+bool rat_is_integer(const Rational& r, long long* out) {
+  if (r.denominator() != rat_one()) return false;
+  const Integer& n = r.numerator();
+  if (!n.fits_long_long()) return false;
+  *out = n.to_long_long();
+  return true;
+}
+
+// Potência inteira exata de uma base RATIONAL literal (2^-3 -> 1/8; (-2)^3 -> -8).
+// Ausência honesta nos dois casos indeterminados: 0^0 e base zero com expoente negativo.
+std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent) {
+  if (exponent == 0) return base.is_zero() ? std::nullopt : std::optional<Rational>{rat_one()};
+  const long long magnitude = exponent < 0 ? -exponent : exponent;
+  if (magnitude > kMaxMonomialExponent || base.numerator().is_zero()) return std::nullopt;
+  // Sinal preservado NATIVAMENTE por Integer::pow (expoente ímpar mantém negativo, par vira
+  // positivo) — sem abs+flip manual: única verdade de potência de inteiro no repo.
+  const Rational value{base.numerator().pow(static_cast<unsigned>(magnitude)),
+                       base.denominator().pow(static_cast<unsigned>(magnitude))};
+  return exponent < 0 ? std::optional<Rational>{Rational(value.denominator(), value.numerator())}
+                      : std::optional<Rational>{value};
+}
+
 // --- Chaves determinísticas de átomos -----------------------------------------
 //
 // expressao_key produz um texto INJETIVO sobre os campos semânticos do nó (não depende de
@@ -266,8 +290,24 @@ std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, Cano
   return result;
 }
 
+// pow(base literal, expoente inteiro) é CONSTANTE exata: sai direto como polinômio constante,
+// sem passar pelo caminho de expoente não-negativo (que recusava o sinal negativo).
+std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budget) {
+  const auto args = expr.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Rational || !canon_budget_spend(budget, 1))
+    return std::nullopt;
+  long long exponent = 0;
+  if (!rat_is_integer(args[1].rational_value(), &exponent)) return std::nullopt;
+  const auto value = rat_pow_integer(args[0].rational_value(), exponent);
+  if (!value) return std::nullopt;
+  CanonPoly poly;
+  if (!value->is_zero()) poly.emplace(MonoKey{}, *value);
+  return poly;
+}
+
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget, CanonAtoms* registry) {
+  if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente
   const auto normalized = pow_normalized(expr, assumptions);
   if (!normalized) return std::nullopt;
   const auto base = canon_polynomial(normalized->first, assumptions, budget, registry);
