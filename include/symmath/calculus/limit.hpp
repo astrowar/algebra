@@ -66,6 +66,14 @@ struct LimitOptions {
   ResourceLimits limits;
 };
 
+// [KNOWN LIMITATION — DEC-10=C / origem CAL-002; temporária até DEC-04/A]
+// `limit` nao checa dominio lateral: o ramo de continuidade exata
+// (src/calculus/limit_detail.cpp:409, com eval_pow:63) avalia direto ignorando a direcao,
+// entao limit(sqrt(x), x→0) publica Exists 0 tambem em TwoSided/FromBelow — sobre ℝ puro o
+// dominio e so a direita. Convenção pinada em tests/modules/calculus_derivative_limit_test.cpp
+// (cenario "dec10-convencao-temporaria-bilateral-ramo"). Quando DEC-04/A chegar: esses casos
+// viram Unknown (falta de dominio lateral); 0+ = 0 e a rota de polos (+-∞/DoesNotExist)
+// permanecem inalterados.
 SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions& assumptions = {}, const LimitOptions& options = {});
 

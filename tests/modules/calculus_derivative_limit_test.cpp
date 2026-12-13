@@ -325,6 +325,54 @@ void test_limites_honestos() {
         "arcsen(0) = 0 por continuidade (tabela de pontos notáveis)");
 }
 
+// --- DEC-10 = OPCAO_C (docs/decisiones.md §DEC-10, origem CAL-002) ------------------------
+// [CONVENÇÃO TEMPORÁRIA DEC-10=C — MUDA QUANDO DEC-04/A CHEGAR]
+// Comportamento hoje: src/calculus/limit_detail.cpp:63 eval_pow (regra na linha 82: base zero +
+// expoente fracionário não-negativo ⇒ 0 SEM checar domínio lateral) e :409 finite_limit (ramo
+// exact_continuity avalia direto IGNORANDO DirectionKind). Sobre ℝ puro o limite bilateral de
+// √x→0 NÃO existe (domínio só à direita). O que muda com DEC-04/A (domínio real-first): os
+// asserts TwoSided e FromBelow abaixo viram Unknown honesto por falta de domínio lateral;
+// FromAbove permanece Exists 0 (valor real do lado direito) e a rota de polos não é tocada.
+void test_dec10_convencao_temporaria() {
+  const Expression root = sqrt(X());   // pow(x, 1/2)
+  const LimitResult two_sided = limit_at(root, N(0));
+  check(two_sided.status == LimitStatus::Exists && two_sided.value == N(0),
+        "[CONVENÇÃO TEMPORÁRIA DEC-10=C → vira Unknown com DEC-04/A] "
+        "lim[√x, x→0 bilateral] = Exists 0 (sobre ℝ não existe; ramo principal ℂ defensível)");
+  const LimitResult below = limit_at(root, N(0), DirectionKind::FromBelow);
+  check(below.status == LimitStatus::Exists && below.value == N(0),
+        "[CONVENÇÃO TEMPORÁRIA DEC-10=C → vira Unknown com DEC-04/A] √x em 0− também publica "
+        "Exists 0 — mesma causa-raiz; sob A o domínio não está à esquerda");
+  const LimitResult above = limit_at(root, N(0), DirectionKind::FromAbove);
+  check(above.status == LimitStatus::Exists && above.value == N(0),
+        "[SOBREVIVE DEC-04/A] √x em 0+ = Exists 0: valor REAL do lado direito, não convenção");
+  check(!two_sided.needs_conditions() && !below.needs_conditions(),
+        "[CONVENÇÃO TEMPORÁRIA DEC-10=C] nenhuma condição publicada hoje; sob A o resultado é "
+        "Unknown honesto, não um Conditional (ausência > palpite)");
+}
+
+// Adversarial complementar: a machinery unilaterial/polo que HOJE já está correta não pode
+// regredir silenciosamente quando DEC-04/A chegar — polos seguem por pole_route/lateral_sign
+// (src/calculus/limit_detail.cpp:316-336), caminho independente da avaliação de continuidade.
+void test_dec10_adversarial_unilaterais() {
+  const Expression shifted_pole = one_over(X() - N(1));   // polo deslocado: família, não instância
+  const LimitResult up = limit_at(shifted_pole, N(1), DirectionKind::FromAbove);
+  check(up.status == LimitStatus::Exists && extended_kind_of(up.value) == ExtendedKind::PosInfinity,
+        "[SOBREVIVE DEC-04/A] lim 1/(x−1) em 1+ = +∞ (rota de polo alheia ao domínio de ramos)");
+  const LimitResult down = limit_at(shifted_pole, N(1), DirectionKind::FromBelow);
+  check(down.resolved() && extended_kind_of(down.value) == ExtendedKind::NegInfinity,
+        "[SOBREVIVE DEC-04/A] lim 1/(x−1) em 1− = −∞");
+  check(limit_at(shifted_pole, N(1)).status == LimitStatus::DoesNotExist,
+        "[SOBREVIVE DEC-04/A] bilateral em polo simples: DoesNotExist (lados discordam)");
+  check(limit_at(one_over(square(X() - N(1))), N(1)).resolved(),
+        "[SOBREVIVE DEC-04/A] multiplicidade par (x−1)² fecha nos dois lados em ±∞");
+  const LimitResult branch_quotient =
+      limit_at(number(1) / sqrt(X()), N(0), DirectionKind::FromAbove);
+  check(branch_quotient.status == LimitStatus::Unknown && !branch_quotient.resolved(),
+        "1/√x em 0+ hoje: Unknown honesto (+∞ é o valor real — incompletude formalizada, "
+        "nunca palpite; DEC-04/A pode fechar, jamais regressão a valor fabricado)");
+}
+
 void test_aninhados_e_multivariados() {
   const Expression quotient = (square(X()) - N(4)) / (X() - N(2));
   const LimitResult nested = limit_nested(quotient, {limit_point(X(), N(2))}, {}, {});
@@ -462,6 +510,8 @@ int main() {
   scenario("limites-laterais", test_limites_laterais);
   scenario("limites-no-infinito", test_limites_no_infinito);
   scenario("limites-honestos", test_limites_honestos);
+  scenario("dec10-convencao-temporaria-bilateral-ramo", test_dec10_convencao_temporaria);
+  scenario("dec10-adversarial-unilaterais-polo", test_dec10_adversarial_unilaterais);
   scenario("aninhados-multivariados", test_aninhados_e_multivariados);
   scenario("direcoes-status-portado", test_direcoes_e_status_portado);
   scenario("gr-F6-politicas-unificadas-e-ordens", test_gr_f6_politicas_unificadas_e_ordens);
