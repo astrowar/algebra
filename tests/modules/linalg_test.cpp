@@ -4,6 +4,8 @@
 // (o core ainda não tem substitute real; ver gap documentado no relatório da missão).
 #include "../harness.hpp"
 
+#include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -477,6 +479,184 @@ void test_gr_f9_ponte_matrix_expression_fixado() {
         "gr-F9: with_entry não muta o original (cadeia ponte pura)");
 }
 
+// ============ MAT-05 — autovalores paramétricos de grau 2 (dupla verificação) ============
+
+// Canal (ii): avaliação numérica da árvore Rational/Symbol/Add/Mul/Pow sob atribuição racional.
+// Ferramenta PRIVADA do teste: o core não tem avaliador float público (gap registrado).
+double eval_double(const Expression& expression, const std::map<std::string, double>& values) {
+  if (expression.type() == NodeType::Rational) {
+    const Rational value = expression.rational_value();
+    return static_cast<double>(value.numerator().to_long_long()) /
+           static_cast<double>(value.denominator().to_long_long());
+  }
+  if (expression.type() == NodeType::Symbol) {
+    const auto found = values.find(std::string(expression.symbol_identity().text()));
+    return found == values.end() ? std::nan("") : found->second;
+  }
+  if (expression.type() == NodeType::Pow)
+    return std::pow(eval_double(expression.args()[0], values),
+                    eval_double(expression.args()[1], values));
+  double accumulator = expression.type() == NodeType::Mul ? 1.0 : 0.0;
+  for (const Expression& child : expression.args()) {
+    const double part = eval_double(child, values);
+    accumulator = expression.type() == NodeType::Mul ? accumulator * part : accumulator + part;
+  }
+  return accumulator;
+}
+
+// Dupla verificação por autovetor publicado:
+//   (i)  residual A·v − λ·v ≡ 0 EXATO via expand quando o residual é polinomial (sem radical);
+//   (ii) |A·v − λ·v| < 1e-10 em atribuição racional de parâmetros (decimal explícito).
+// No canal (i) dos casos COM radical, a prova simbólica vive na biblioteca (redução modular
+// s² = disc que gateia a publicação); aqui ela é auditada pelo failure==None + canal (ii).
+void check_eigen_claim(const Matrix& matrix, const Expression& lambda, const Vector& vector,
+                       const std::map<std::string, double>& values, bool expect_polynomial) {
+  const Vector product = matvec(matrix, vector);
+  for (std::size_t row = 0; row < vector.size(); ++row) {
+    const Expression residual = product[row] - lambda * vector[row];
+    if (expect_polynomial)
+      check(expr_equal(expand(residual), number(0)),
+            "MAT-05 (i): A·v − λ·v ≡ 0 EXATO por expand (residual polinomial)");
+    check(std::fabs(eval_double(residual, values)) < 1e-10,
+          "MAT-05 (ii): A·v − λ·v ≈ 0 em atribuição racional (< 1e-10)");
+  }
+}
+
+void test_autovalores_parametricos_diag() {
+  const Matrix matrix = Matrix::from_rows({{symbol("a"), number(0)}, {number(0), symbol("b")}});
+  const EigenResult result = eigensystem(matrix);
+  check(result.pairs.size() == 2 && result.failure == FailureKind::None,
+        "MAT-05 GOLDEN: diag(a,b) com parâmetros fecha com base publicada (antes: ausência)");
+  check(expr_equal(result.pairs[0].value, symbol("a")) &&
+            expr_equal(result.pairs[1].value, symbol("b")),
+        "autovalores paramétricos a e b em ordem estrutural das linhas");
+  check(expr_equal(result.pairs[0].eigenspace_basis[0][0], number(1)) &&
+            expr_equal(result.pairs[0].eigenspace_basis[0][1], number(0)),
+        "GOLDEN: autovetor de a é (1,0) exato");
+  check(expr_equal(result.pairs[1].eigenspace_basis[0][0], number(0)) &&
+            expr_equal(result.pairs[1].eigenspace_basis[0][1], number(1)),
+        "GOLDEN: autovetor de b é (0,1) exato");
+  const std::map<std::string, double> values{{"a", 3.0}, {"b", -7.0}};
+  for (const Eigenpair& pair : result.pairs)
+    check_eigen_claim(matrix, pair.value, pair.eigenspace_basis[0], values, true);
+  const EigenResult repeated =
+      eigensystem(Matrix::from_rows({{symbol("a"), number(0)}, {number(0), symbol("a")}}));
+  check(repeated.pairs.size() == 1 && repeated.pairs[0].algebraic_multiplicity == 2 &&
+            repeated.pairs[0].eigenspace_basis.size() == 2,
+        "diag(a,a): raiz dupla com espaço próprio DIM 2 (plano inteiro, sem preenchimento)");
+}
+
+void test_autovalores_parametricos_triangulares() {
+  const Matrix upper = Matrix::from_rows({{symbol("a"), number(3)}, {number(0), symbol("b")}});
+  const EigenResult result = eigensystem(upper);
+  check(result.pairs.size() == 2 && result.failure == FailureKind::None,
+        "MAT-05 GOLDEN: triangular superior [[a,3],[0,b]] fecha (caso XD9 promovido a base)");
+  check(result.pairs.size() == 2 &&
+            expr_equal(result.pairs[0].value, symbol("a")) &&
+            expr_equal(result.pairs[1].value, symbol("b")),
+        "autovalores diagonais a e b (charpoly fatorada (t−a)(t−b))");
+  check(result.pairs.size() == 2 &&
+            expr_equal(result.pairs[1].eigenspace_basis[0][0], number(3)) &&
+            expr_equal(result.pairs[1].eigenspace_basis[0][1], symbol("b") - symbol("a")),
+        "autovetor de b é (3, b−a) por construção clássica");
+  const std::map<std::string, double> values{{"a", 2.0}, {"b", 5.0}};
+  if (result.pairs.size() == 2)
+    for (const Eigenpair& pair : result.pairs)
+      check_eigen_claim(upper, pair.value, pair.eigenspace_basis[0], values, true);
+}
+
+void test_autovalores_parametric_triangulares_inferior() {
+  const Matrix lower = Matrix::from_rows({{symbol("a"), number(0)}, {symbol("c"), symbol("b")}});
+  const EigenResult mirrored = eigensystem(lower);
+  check(mirrored.pairs.size() == 2 && mirrored.failure == FailureKind::None &&
+            expr_equal(mirrored.pairs[0].eigenspace_basis[0][0], symbol("a") - symbol("b")) &&
+            expr_equal(mirrored.pairs[0].eigenspace_basis[0][1], symbol("c")),
+        "triangular inferior espelha: autovetor de a é (a−b, c)");
+  check(mirrored.pairs.size() == 2 &&
+            expr_equal(mirrored.pairs[1].eigenspace_basis[0][0], number(0)) &&
+            expr_equal(mirrored.pairs[1].eigenspace_basis[0][1], number(1)),
+        "autovetor de b no inferior é (0,1)");
+  const std::map<std::string, double> lower_values{{"a", 2.0}, {"b", 5.0}, {"c", -4.0}};
+  if (mirrored.pairs.size() == 2)
+    for (const Eigenpair& pair : mirrored.pairs)
+      check_eigen_claim(lower, pair.value, pair.eigenspace_basis[0], lower_values, true);
+  const EigenResult jordan_like =
+      eigensystem(Matrix::from_rows({{symbol("a"), number(4)}, {number(0), symbol("a")}}));
+  check(jordan_like.pairs.size() == 1 && jordan_like.pairs[0].algebraic_multiplicity == 2 &&
+            jordan_like.pairs[0].eigenspace_basis.size() == 1 &&
+            expr_equal(jordan_like.pairs[0].eigenspace_basis[0][0], number(1)),
+        "bloco paramétrico [[a,4],[0,a]]: multiplicidade algébrica 2, espaço geométrico DIM 1");
+}
+
+void test_autovalores_parametricos_gerais() {
+  const Matrix matrix =
+      Matrix::from_rows({{symbol("a"), symbol("b")}, {symbol("c"), symbol("d")}});
+  const EigenResult result = eigensystem(matrix);
+  check(result.pairs.size() == 2 && result.failure == FailureKind::None,
+        "MAT-05 GOLDEN: [[a,b],[c,d]] paramétrico completo fecha por Bhaskara PROVADO");
+  check(result.pairs.size() == 2 &&
+            result.pairs[0].algebraic_multiplicity == 1 &&
+            result.pairs[1].algebraic_multiplicity == 1 &&
+            result.pairs[0].eigenspace_basis.size() == 1 &&
+            result.pairs[1].eigenspace_basis.size() == 1,
+        "raízes formais distintas: multiplicity 1 cada, base unitária verificada");
+  // CROSS-GOLDEN contra o pin racional [[1,2],[3,4]]: atribuir (a,b,c,d)=(1,2,3,4) deve reproduzir
+  // (5−±√33)/2 — mesma verdade para o machinery racional e o paramétrico.
+  const std::map<std::string, double> values{{"a", 1.0}, {"b", 2.0}, {"c", 3.0}, {"d", 4.0}};
+  const double half_sqrt33 = std::sqrt(33.0) / 2.0;
+  check(result.pairs.size() == 2 &&
+            std::fabs(eval_double(result.pairs[0].value, values) - (2.5 - half_sqrt33)) < 1e-10 &&
+            std::fabs(eval_double(result.pairs[1].value, values) - (2.5 + half_sqrt33)) < 1e-10,
+        "CROSS-GOLDEN: raízes paramétricas em (1,2,3,4) coincidem com (5−+√33)/2 pinned");
+  if (result.pairs.size() != 2) return;
+  for (const Eigenpair& pair : result.pairs)
+    check_eigen_claim(matrix, pair.value, pair.eigenspace_basis[0], values, false);
+}
+
+void test_autovalores_parametric_slot_unico() {
+  // Parâmetro em slot único com fechamento quadrático: [[1,t],[3,4]] -> disc = 9+12t.
+  const Matrix slot = Matrix::from_rows({{number(1), symbol("t")}, {number(3), number(4)}});
+  const EigenResult single = eigensystem(slot);
+  check(single.pairs.size() == 2 && single.failure == FailureKind::None,
+        "MAT-05: parâmetro t linearmente no det fecha ((5±√(9+12t))/2)");
+  const std::map<std::string, double> slot_values{{"t", 1.0}};
+  const double half_sqrt21 = std::sqrt(21.0) / 2.0;
+  check(single.pairs.size() == 2 &&
+            std::fabs(eval_double(single.pairs[0].value, slot_values) - (2.5 - half_sqrt21)) < 1e-10 &&
+            std::fabs(eval_double(single.pairs[1].value, slot_values) - (2.5 + half_sqrt21)) < 1e-10,
+        "CROSS-GOLDEN: t=1 dá (5−+√21)/2 exatamente como a fórmula característica prevê");
+  if (single.pairs.size() != 2) return;
+  for (const Eigenpair& pair : single.pairs)
+    check_eigen_claim(slot, pair.value, pair.eigenspace_basis[0], slot_values, false);
+}
+
+void test_autovalores_parametricos_gaps() {
+  const EigenResult cubic = eigensystem(Matrix::from_rows(
+      {{symbol("a"), number(1), number(0)},
+       {number(0), symbol("b"), number(1)},
+       {number(0), number(0), symbol("c")}}));
+  check(cubic.pairs.empty() && cubic.failure == FailureKind::NotSupported,
+        "grau 3 paramétrico: AUSÊNCIA honesta (Cardano/STURM fora do escopo MAT-05)");
+  const EigenResult composite =
+      eigensystem(Matrix::from_rows({{X() + Y(), number(1)}, {number(0), X()}}));
+  check(composite.pairs.empty() && composite.failure == FailureKind::NotSupported,
+        "entrada composta (não Symbol/Rational literal): fora do domínio paramétrico");
+  const EigenResult approximated = eigensystem(
+      Matrix::from_rows({{approximate(Numeric{0.5}), number(0)}, {number(0), number(2)}}));
+  check(approximated.pairs.empty() && is_failure(approximated.failure),
+        "valor aproximado: ausência estruturada (ilha numérica fora do caminho exato)");
+}
+
+// Registros MAT-05 agrupados para manter o corpo de main abaixo do teto de linhas.
+void register_mat05_scenarios() {
+  scenario("autovalores-parametricos-diag", test_autovalores_parametricos_diag);
+  scenario("autovalores-parametricos-triangulares", test_autovalores_parametricos_triangulares);
+  scenario("autovalores-parametric-tri-inferior", test_autovalores_parametric_triangulares_inferior);
+  scenario("autovalores-parametricos-gerais", test_autovalores_parametricos_gerais);
+  scenario("autovalores-parametric-slot-unico", test_autovalores_parametric_slot_unico);
+  scenario("autovalores-parametricos-gaps", test_autovalores_parametricos_gaps);
+}
+
 }  // namespace
 
 int main() {
@@ -506,5 +686,6 @@ int main() {
   scenario("gr-F8-unicidade-so-com-calculo", test_gr_f8_unicidade_so_com_calculo);
   scenario("gr-F8-solucao-zera-equacao-via-substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
   scenario("gr-F9-ponte-matrix-expression-fixado", test_gr_f9_ponte_matrix_expression_fixado);
+  register_mat05_scenarios();
   return report("linalg valida");
 }

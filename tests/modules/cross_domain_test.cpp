@@ -461,8 +461,17 @@ namespace {
 void test_parametrico_ausencia_e_racional_exato() {
   const Matrix simbolica = Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}});
   const EigenResult autovalores = eigensystem(simbolica);
-  check(autovalores.pairs.empty() && autovalores.failure == FailureKind::NotSupported,
-        "eigen com símbolos livres: ausência estruturada (SLD-01/MAT-04 — sem palpite);");
+  // MAT-05 fechou o gap: triangular paramétrica agora PUBLICA a base com prova simbólica
+  // A·v − λ·v ≡ 0 (antes: ausência NotSupported "sem palpite"). Sem segunda verdade aqui:
+  // os goldens completos (dupla verificação) vivem em tests/modules/linalg_test.cpp.
+  check(autovalores.pairs.size() == 2 && autovalores.failure == FailureKind::None &&
+            expr_equal(autovalores.pairs[0].value, symbol("a")) &&
+            expr_equal(autovalores.pairs[1].value, symbol("b")),
+        "eigen com símbolos livres (triangular): FECHA via MAT-05 — autovalores a, b provados");
+  check(autovalores.pairs.size() == 2 &&
+            expr_equal(autovalores.pairs[1].eigenspace_basis[0][0], number(1)) &&
+            expr_equal(autovalores.pairs[1].eigenspace_basis[0][1], symbol("b") - symbol("a")),
+        "MAT-05: autovetor de b é (1, b−a) verificado por substituição canônica");
   check(characteristic_polynomial(simbolica, X()).is_null(),
         "charpoly com símbolos livres: AUSÊNCIA honesta (não fabrica coeficiente)");
 
