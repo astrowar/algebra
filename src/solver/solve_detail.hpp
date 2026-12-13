@@ -26,6 +26,9 @@ using DensePoly = std::vector<Rational>;
 struct RootFinding {
   std::vector<Expression> roots;   // ordem deterministica (ver solve.cpp)
   FailureKind failure = FailureKind::None;
+  // true quando o conjunto é PARTCIAL por construção (ex.: Cardano de delta<0 devolve só a
+  // raiz real; o par complexo conjugado é gap D28). Quem consome deve reportar status!=Complete.
+  bool partial = false;
 };
 
 // Raiz quadrada exata de um racional quando ela existe (num e den ambos quadrados perfectos).

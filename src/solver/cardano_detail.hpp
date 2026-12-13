@@ -1,0 +1,90 @@
+// cardano_detail.hpp — primitivas de Cardano/Ferrari para o solver EXATO (unidade privada
+// interna, consumida por src/solver/solve.cpp). Nada aqui é API publica.
+//
+// Cobertura algorítmica (fila §2 item #8 do plano de conformidade):
+//   * cubicas sobre Q: depressegamento x = t − B/3, discriminante Δ = −4p³ − 27q² e os três
+//     ramos — casus irreducibilis (Δ>0, tres reais por cos/arccos), um-real (Cardano por
+//     radicais de cubo) e raizes multiplas racionais (Δ=0);
+//   * quarticas: forma bicadrática (so potencias pares => quadratica em x² com radicais
+//     aninhados) e Ferrari via resolvente cubica quando ela tem raiz racional QUADRADA
+//     (decomposicao em duas quadraticas de coeficientes racionais);
+//   * sondagem de raizes racionais (Ruffini por divisores) compartilhada pela deflacao;
+//   * reconstrucao de Expressao a partir de polinômio denso (payload de root_of).
+// Toda aritmetica passa por canon_rat_* (internal/poly_canon); radicais pelas fabricas do core
+// (sqrt = pow(...,1/2); raiz de cubo = pow(...,1/3) — convencao documentada no .cpp).
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <set>
+#include <vector>
+
+#include "symmath/core/expression.hpp"
+#include "symmath/core/rational_value.hpp"
+#include "solver/solve_detail.hpp"   // DensePoly e primitivas de Ruffini/radicais do mesmo modulo
+
+namespace symmath {
+namespace solver_detail {
+
+// Resultado tipado da sondagem de raizes racionais: root ausente com capped=false prova que
+// NAO ha raiz racional entre os candidatos; capped=true means teto alcancado (ausencia honesta,
+// nao lista truncada disfarçada). `tried` evita re-encontrar a mesma raiz apos deflacoes.
+struct RationalProbe {
+  std::optional<Rational> root;
+  bool capped = false;
+};
+
+RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational>& tried,
+                                  std::size_t trial_limit);
+
+// Cubica monizada e depressegada: x = t − shift transforma ax³+bx²+cx+d em t³+pt+q.
+struct DepressedCubic {
+  Rational shift;   // B/3: raiz_de_x = raiz_de_t − shift
+  Rational p;
+  Rational q;
+  Rational delta;   // discriminante do polinomio: −4p³ − 27q² (sinal classifica o ramo)
+};
+
+enum class CubicCase {
+  ThreeRealTrig,   // delta > 0: tres reais distintas (casus irreducibilis)
+  OneRealRadical,  // delta < 0: uma real (Cardano) + par complexo conjugado [GAP D28]
+  MultipleRational // delta == 0: raizes racionais com multiplicidade
+};
+
+// nullopt se o polinomio nao tem grau exatamente 3 ou o lider nao divide (impossivel sobre Q).
+std::optional<DepressedCubic> depress_cubic(const DensePoly& coeffs);
+
+CubicCase classify_cubic(const DepressedCubic& form);
+
+// Ramo trigometrico: as tres raizes REAIS como arvores exatas
+//   t_k = 2√(−p/3) · cos( (1/3)arccos( (3q/2p)√(−3/p) ) − 2πk/3 ), k = 0,1,2, des-deprimidas.
+std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form);
+
+// Ramo de Cardano: a UNICA raiz real por radicais de cubo aninhados. O par complexo conjugado
+// exige extensao complexa de cubos — permanece GAP declarado (D28/frente-D), nunca fabricado.
+std::optional<Expression> cubic_one_real_root(const DepressedCubic& form);
+
+// Ramo Δ=0: raiz simples 3q/p e dupla −3q/(2p) (ou tripla quando p=q=0), todas racionais.
+std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form);
+
+// Quartica bicadrática: grau exatamente 4 com termos impares nulos (px⁴+rx²+s).
+bool is_even_quartic(const DensePoly& coeffs);
+
+// Raizes da bicadrática via quadratica em y=x²: cada y devolve ±√y (radicais aninhados quando
+// y nao é racional perfeito). y<0 vira par complexo ±i√|y| — filtrado quando real_only.
+// nullopt quando algum y é Complex node (fechamento exigiria radicais complexos — gap honesto).
+std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeffs, bool real_only);
+
+// Ferrari com resolvente racional: quartica generica deprima-se em t⁴+Pt²+Qt+R; a resolvente
+// z³+2Pz²+(P²−4R)z−Q² tem raiz racional z0>0 QUADRADA => fatoracao (t²+st+u)(t²−st+v) com
+// s,u,v racionais e quatro raizes por formula quadratica. nullopt fora desse caso (a extensao
+// Q(√z0) e gap declarado — a ausencia é honesta, nunca inventada).
+std::optional<std::vector<Expression>> ferrari_rational_factorization(
+    const DensePoly& coeffs, std::size_t trial_limit);
+
+// Polinomio denso (grau crescente) -> Expressao canonica na variavel dada. Payload de root_of:
+// deterministico e estruturalmente igual ao polinômio normalizado de origem.
+Expression dense_to_expression(const DensePoly& coeffs, const Expression& var);
+
+}  // namespace solver_detail
+}  // namespace symmath

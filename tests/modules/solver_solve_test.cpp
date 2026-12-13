@@ -1,0 +1,409 @@
+// tests/modules/solver_solve_test.cpp — módulo solver-symbolic: Cardano/Ferrari/RootOf (fila §2
+// item #8). Goldens citam a fonte por caso; tolerâncias explícitas conforme mission_rules:
+// radicais/fracões EXATOS (igualdade estrutural, zero tolerância) e avaliação numérica 1e-10
+// (trig/decimais) ou bounded pela cota devolvida pelo próprio núcleo numérico.
+//
+// Fontes:
+//   * algebra_old/algebra/tests/expression_solve_tests.cpp — C1 x³+x+1, C2 x³−2, C3 x³−3x+1,
+//     C7 x⁴−4 ±√2, C8 x⁴+x²−4, C9 quintico honesto; goldens solve lineares/quadraticas;
+//   * docs/test_conformance_plan.md §1.13/§1.14 — goldens old expression_solve (x³−6x²+11x−6,
+//     x³+x²−4x−4), root_of(x⁵−x−1);
+//   * missão frente-C — x⁴−4x²+2 = {±√(2±√2)} e Ferrari resolvente x⁴−2x²+8x−3 (z0=4).
+#include "../harness.hpp"
+
+#include "linalg/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+constexpr double kTol = 1e-10;   // avaliação numérica simbólica (spec da missão)
+
+double to_double(const Rational& value) {
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+Expression X() { return symbol("x"); }
+
+double eval_double_forward(const Expression& expression, bool* ok);
+
+// Avaliador PRIVADO do teste (M-HOST via <cmath>): expressões exatas -> double para o
+// cross-validation. Só conhece as fábricas que este solver emite (Add/Mul/Pow/Cos/ArcCos/pi).
+double eval_pow(const Expression& node, bool* ok) {
+  const auto args = node.args();
+  const double base = eval_double_forward(args[0], ok);
+  const auto exponent = args[1].try_rational();
+  if (!exponent) { *ok = false; return std::nan(""); }
+  const long long numerator = exponent->numerator().to_long_long();
+  const long long denominator = exponent->denominator().to_long_long();
+  if (denominator == 3) return std::cbrt(std::pow(base, static_cast<double>(numerator)));
+  if (denominator == 2 && numerator == 1) return std::sqrt(base);
+  return std::pow(base, static_cast<double>(numerator) / static_cast<double>(denominator));
+}
+
+double eval_fn(const Expression& node, bool* ok) {
+  switch (node.fn_kind()) {
+    case FnKind::Sin: return std::sin(eval_double_forward(node.args()[0], ok));
+    case FnKind::Cos: return std::cos(eval_double_forward(node.args()[0], ok));
+    case FnKind::ArcCos: return std::acos(eval_double_forward(node.args()[0], ok));
+    default: break;
+  }
+  return std::nan("");
+}
+
+double eval_sum_product(const Expression& node, bool multiplicative, bool* ok) {
+  double total = multiplicative ? 1.0 : 0.0;
+  for (const Expression& child : node.args()) {
+    const double value = eval_double_forward(child, ok);
+    total = multiplicative ? total * value : total + value;
+  }
+  return total;
+}
+
+double eval_double_forward(const Expression& expression, bool* ok) {
+  *ok = true;
+  switch (expression.type()) {
+    case NodeType::Rational: return to_double(expression.rational_value());
+    case NodeType::Numeric: return expression.numeric_payload();
+    case NodeType::Constant:
+      if (expression.symbol_identity() == Identifier("pi")) return std::acos(-1.0);
+      break;
+    case NodeType::Add: return eval_sum_product(expression, false, ok);
+    case NodeType::Mul: return eval_sum_product(expression, true, ok);
+    case NodeType::Pow: return eval_pow(expression, ok);
+    case NodeType::Fn: return eval_fn(expression, ok);
+    default: break;
+  }
+  *ok = false;
+  return std::nan("");
+}
+
+std::vector<double> evaluated(std::vector<Expression> roots) {
+  std::vector<double> values;
+  for (Expression& root : roots) {
+    bool ok = false;
+    const double value = eval_double_forward(root, &ok);
+    check(ok, "raiz é avaliável no harness (formas emitidas pelo solver)");
+    values.push_back(value);
+  }
+  std::sort(values.begin(), values.end());
+  return values;
+}
+
+bool close_to(const std::vector<double>& values, const std::vector<double>& expected) {
+  if (values.size() != expected.size()) return false;
+  for (std::size_t index = 0; index < values.size(); ++index)
+    if (std::abs(values[index] - expected[index]) > kTol) return false;
+  return true;
+}
+
+SolveOptions options(SolveDomain domain, ClosedFormPolicy policy) {
+  SolveOptions settings;
+  settings.domain = domain;
+  settings.closed_form = policy;
+  return settings;
+}
+
+std::vector<Expression> symbolic_roots(const Expression& polynomial, SolveDomain domain,
+                                       ClosedFormPolicy policy) {
+  const SolutionSet solved = solve({cond_equal(polynomial, number(0))}, {X()}, Assumptions{},
+                                   options(domain, policy));
+  check(solved.failure == FailureKind::None, "solve sem falha inesperada");
+  std::vector<Expression> roots;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) roots.push_back(bindings.front().to);
+  return roots;
+}
+
+std::vector<Rational> rational_values(const std::vector<Expression>& roots) {
+  std::vector<Rational> values;
+  for (const Expression& root : roots) {
+    const auto value = detail::try_rational_entry(root);
+    check(value.has_value(), "raiz reportada é racional exata neste grupo");
+    if (value) values.push_back(*value);
+  }
+  std::sort(values.begin(), values.end());
+  return values;
+}
+
+// Coeficiente REAL de um termo imaginário no formato do core: remove RECURSIVAMENTE o fator
+// `i` aninhado em mul(...) — o segundo slot de complex_number guarda o termo k·i completo.
+bool real_factor_of_imaginary(const Expression& imaginary_term, double* coefficient) {
+  bool ok = true;
+  std::function<void(const Expression&)> collect = [&](const Expression& node) {
+    if (node == constant("i")) return;
+    if (node.type() == NodeType::Mul) {
+      for (const Expression& factor : node.args()) collect(factor);
+      return;
+    }
+    *coefficient *= eval_double_forward(node, &ok);
+  };
+  *coefficient = 1.0;
+  collect(imaginary_term);
+  return ok;
+}
+
+// Verdadeiro quando a árvore contém um pó de expoente fracionário (radical aninhado).
+bool contains_fractional_power(const Expression& expression) {
+  if (expression.type() == NodeType::Pow) {
+    const auto exponent = expression.args()[1].try_rational();
+    return exponent && !exponent->is_integer();
+  }
+  for (const Expression& child : expression.args())
+    if (contains_fractional_power(child)) return true;
+  return false;
+}
+
+Expression cubic_trig() { return X() * X() * X() - X() * number(3) + number(1); }        // x³−3x+1
+Expression cubic_one_real() { return X() * X() * X() + X() + number(1); }                // x³+x+1
+Expression cubic_cbrt() { return X() * X() * X() - number(2); }                          // x³−2
+Expression quartic_mission() { return pow(X(), 4) - X() * X() * number(4) + number(2); } // x⁴−4x²+2
+Expression quartic_old() { return pow(X(), 4) - number(4); }                             // x⁴−4
+Expression quartic_biquad() { return pow(X(), 4) + X() * X() - number(4); }              // x⁴+x²−4
+Expression quartic_ferrari() {                                                           // x⁴−2x²+8x−3
+  return pow(X(), 4) - X() * X() * number(2) + X() * number(8) - number(3);
+}
+Expression quintic() { return pow(X(), 5) - X() - number(1); }                           // x⁵−x−1
+
+void check_root_object_family(const std::vector<Expression>& roots) {
+  std::vector<long long> indices;
+  Expression polynomial;
+  for (const Expression& root : roots) {
+    check(root.type() == NodeType::RootOf, "solução é nó RootOf tipado");
+    if (root.type() != NodeType::RootOf) continue;
+    const auto args = root.args();
+    check(args.size() == 2 && args[1].type() == NodeType::Rational,
+          "root_of carrega polinômio + índice integral exato");
+    if (polynomial.is_null()) polynomial = args[0];
+    check(args[0] == polynomial, "índices compartilham o MESMO polinômio original");
+    check(format(root).rfind("rootof(", 0) == 0, "dump nomeado rootof(...)");
+    indices.push_back(args[1].rational_value().numerator().to_long_long());
+  }
+  std::sort(indices.begin(), indices.end());
+  indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+  check(indices.size() == roots.size() && !indices.empty(), "índices 0..grau−1 sem repetição");
+}
+
+void golden_inherited_polynomials() {
+  const Expression golden_a = pow(X(), 3) - X() * X() * number(6) + X() * number(11) - number(6);
+  const SolutionSet closed_a = solve({cond_equal(golden_a, number(0))}, {X()});
+  check(closed_a.status == SolveStatus::Complete && closed_a.failure == FailureKind::None,
+        "x³−6x²+11x−6 fecha COMPLETO (default Complex/RootObjects)");
+  check(rational_values(symbolic_roots(golden_a, SolveDomain::Complex,
+                                       ClosedFormPolicy::Radicals)) ==
+            std::vector<Rational>{Rational{1}, Rational{2}, Rational{3}},
+        "x³−6x²+11x−6 = {1,2,3} EXATO (old expression_solve golden)");
+  check(rational_values(symbolic_roots(
+            pow(X(), 3) + X() * X() - X() * number(4) - number(4), SolveDomain::Complex,
+            ClosedFormPolicy::Radicals)) ==
+            std::vector<Rational>{Rational{-2}, Rational{-1}, Rational{2}},
+        "x³+x²−4x−4 = {−2,−1,2} EXATO (old expression_solve golden)");
+  check(rational_values(symbolic_roots(
+            pow(X(), 4) - X() * X() * number(5) + number(4), SolveDomain::Complex,
+            ClosedFormPolicy::Radicals)) ==
+            std::vector<Rational>{Rational{-2}, Rational{-1}, Rational{1}, Rational{2}},
+        "x⁴−5x²+4 = {±1,±2} EXATO via deflação Ruffini");
+}
+
+void golden_quadratic_contract() {
+  const SolutionSet complex_pair = solve({cond_equal(X() * X() + number(1), number(0))}, {X()});
+  check(complex_pair.size() == 2 && !complex_pair.proven_empty(), "x²+1 tem par ±i sob Complex");
+  bool all_complex = true;
+  for (const std::vector<Replacement>& bindings : complex_pair.solutions)
+    all_complex = all_complex && is_complex_number(bindings.front().to);
+  check(all_complex, "raízes de x²+1 são nós Complex (formato frente-D preservado)");
+  const SolutionSet real_empty =
+      solve({cond_equal(X() * X() + number(1), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real_empty.proven_empty(), "domínio Real ⇒ proven_empty coerente (contrato atual)");
+}
+
+void cardano_three_real() {
+  const std::vector<Expression> roots =
+      symbolic_roots(cubic_trig(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(roots.size() == 3, "x³−3x+1 devolve exactly 3 raizes reais");
+  check(close_to(evaluated(roots), {-1.8793852415718172, 0.3472963553338607,
+                                    1.5320888862379563}),
+        "raizes trigonomicas batem com old C3 em 1e-10");
+  const SolutionSet closed = solve({cond_equal(cubic_trig(), number(0))}, {X()}, Assumptions{},
+                                   options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(closed.status == SolveStatus::Complete && !closed.proven_empty(),
+        "ramo trigometrico fecha COMPLETO sob Real");
+}
+
+void cardano_one_real() {
+  const std::vector<Expression> one_root =
+      symbolic_roots(cubic_one_real(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(one_root.size() == 1, "x³+x+1 (delta<0): uma única raiz REAL fechada");
+  check(std::abs(evaluated(one_root)[0] - (-0.6823278038280156)) <= kTol,
+        "raiz real ≈ −0.6823278038280156 em 1e-10 (old C1)");
+  const SolutionSet complex_partial =
+      solve({cond_equal(cubic_one_real(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Complex, ClosedFormPolicy::Radicals));
+  check(complex_partial.status != SolveStatus::Complete &&
+            complex_partial.failure == FailureKind::None,
+      "sob Complex+Radicals o par conjugado pendente derruba Complete p/ Unknown (gap D28)");
+  const SolutionSet real_complete =
+      solve({cond_equal(cubic_one_real(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real_complete.status == SolveStatus::Complete,
+        "sob Real o mesmo caso FECHA completo (só a real existe — delta<0 prova)");
+}
+
+void cardano_cube_root() {
+  const std::vector<Expression> cbrt_roots =
+      symbolic_roots(cubic_cbrt(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(cbrt_roots.size() == 1 && cbrt_roots[0] == make_pow(number(2), rational(1, 3)),
+        "x³−2 = ∛2 EXATO como pow(2,1/3) (old C2, radical não fabricado)");
+  check(std::abs(evaluated(cbrt_roots)[0] - 1.2599210498948732) <= kTol,
+        "∛2 ≈ 1.2599210498948732 em 1e-10");
+}
+
+void quartic_nested_radicals() {
+  const std::vector<Expression> mission_roots =
+      symbolic_roots(quartic_mission(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(mission_roots.size() == 4, "x⁴−4x²+2 devolve 4 raizes reais radicais");
+  check(close_to(evaluated(mission_roots), {-1.8477590650225735, -0.7653668647301795,
+                                           0.7653668647301795, 1.8477590650225735}),
+        "raizes ±√(2±√2) batem com a fórmula clássica em 1e-10");
+  bool all_square_roots = true;
+  for (const Expression& root : mission_roots)
+    all_square_roots = all_square_roots && contains_fractional_power(root);
+  check(all_square_roots, "cada raiz carrega radical aninhado (pó de expoente fracionário)");
+  const std::vector<Expression> old_seven =
+      symbolic_roots(quartic_old(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  const Expression positive_root = sqrt(number(2));
+  const Expression negative_root = -sqrt(number(2));
+  check(old_seven.size() == 2 &&
+            ((old_seven[0] == positive_root && old_seven[1] == negative_root) ||
+             (old_seven[0] == negative_root && old_seven[1] == positive_root)),
+        "x⁴−4 → ±√2 EXATOS (old C7, y=-2 filtrado sob Real)");
+}
+
+void quartic_biquadratic_golden() {
+  const std::vector<Expression> biquad =
+      symbolic_roots(quartic_biquad(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(biquad.size() == 2, "x⁴+x²−4: só 2 raizes reais (y negativo filtrado por sinal exato)");
+  check(close_to(evaluated(biquad), {-1.2496210676876531, 1.2496210676876531}),
+        "x⁴+x²−4 → ±√((√17−1)/2) ≈ ±1.2496211 (old C8, radicals aninhados)");
+}
+
+void check_ferrari_complex_pair(const Expression& root) {
+  bool ok = false;
+  double imaginary_coefficient = 0.0;
+  const bool shaped = real_factor_of_imaginary(complex_imaginary_part(root), &imaginary_coefficient);
+  check(shaped && std::abs(eval_double_forward(complex_real_part(root), &ok) - 1.0) <= kTol &&
+            std::abs(std::abs(imaginary_coefficient) - std::sqrt(2.0)) <= kTol,
+        "par complexo 1±i√2 da fatoração (t²−2t+3) em 1e-10");
+}
+
+void quartic_ferrari_resolvent() {
+  const std::vector<Expression> ferrari =
+      symbolic_roots(quartic_ferrari(), SolveDomain::Complex, ClosedFormPolicy::Radicals);
+  check(ferrari.size() == 4, "x⁴−2x²+8x−3 (resolvente z=4) fecha nas 4 raizes");
+  int real_count = 0;
+  int complex_count = 0;
+  for (const Expression& root : ferrari) {
+    if (is_complex_number(root)) {
+      ++complex_count;
+      check_ferrari_complex_pair(root);
+    } else {
+      ++real_count;
+    }
+  }
+  check(real_count == 2 && complex_count == 2, "2 reais (−1±√2) + 2 complexos (1±i√2)");
+  const std::vector<Expression> ferrari_real =
+      symbolic_roots(quartic_ferrari(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(ferrari_real.size() == 2, "sob Real o par complexo é filtrado — 2 raizes restantes");
+}
+
+void rootof_quintic_default_policy() {
+  const SolutionSet default_quintic = solve({cond_equal(quintic(), number(0))}, {X()});
+  check(default_quintic.status == SolveStatus::Complete &&
+            default_quintic.failure == FailureKind::None,
+        "x⁵−x−1 fecha em RootOf sob política padrão RootObjects");
+  std::vector<Expression> roots;
+  for (const std::vector<Replacement>& bindings : default_quintic.solutions)
+    if (!bindings.empty()) roots.push_back(bindings.front().to);
+  check(roots.size() == 5, "quintrica irredutível devolve 5 RootOf (grau-many)");
+  check_root_object_family(roots);
+}
+
+void rootof_absence_and_refusals() {
+  const SolutionSet unity = solve({cond_equal(pow(X(), 5) - number(1), number(0))}, {X()});
+  check(unity.size() == 5 && unity.status == SolveStatus::Complete,
+        "x⁵−1: raiz racional ABSORVIDA pela enumeração formal completa");
+  const SolutionSet radicals_quintic =
+      solve({cond_equal(quintic(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Complex, ClosedFormPolicy::Radicals));
+  check(radicals_quintic.failure == FailureKind::NotSupported && radicals_quintic.empty(),
+        "grau>=5 sob Radicals: Abel-Ruffini — ausencia HONESTA (old C9)");
+  const SolutionSet real_quintic =
+      solve({cond_equal(quintic(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(real_quintic.failure == FailureKind::NotSupported,
+        "Real+RootOf exige classificação Sturm de realidade: gap declarado, não fabricado");
+}
+
+double nearest_scan_root(const RootsResult& scanned, double target) {
+  const ComplexApproximation* best = &scanned.roots.front();
+  for (const ComplexApproximation& candidate : scanned.roots)
+    if (std::abs(to_double(candidate.re.value) - target) <
+        std::abs(to_double(best->re.value) - target))
+      best = &candidate;
+  return to_double(best->re.value) - target;
+}
+
+void cross_validation_trig_vs_scan() {
+  const RootsResult scanned = nroots(cubic_trig(), X());
+  check(scanned.complete && scanned.roots.size() == 3,
+        "nroots(x³−3x+1) completa com 3 raizes — benchmark numérico");
+  const std::vector<double> symbolic = evaluated(symbolic_roots(
+      cubic_trig(), SolveDomain::Real, ClosedFormPolicy::Radicals));
+  bool all_matched = symbolic.size() == scanned.roots.size();
+  for (std::size_t index = 0; all_matched && index < symbolic.size(); ++index) {
+    const double distance = std::abs(nearest_scan_root(scanned, symbolic[index]));
+    all_matched = distance <= kTol;   // varredura converge muito além de 1e-10 (digits=16)
+  }
+  check(all_matched, "cada raiz trigonométrica casa com a varredura em 1e-10");
+}
+
+void cross_validation_quartic_and_bracket() {
+  const RootsResult quartic_scan = nroots(quartic_mission(), X());
+  check(quartic_scan.complete && quartic_scan.roots.size() == 4,
+        "nroots(x⁴−4x²+2) completa com 4 raizes");
+  const FindRootResult bracketed =
+      find_root_bracketed(X() * X() - number(2), X(), Rational{1}, Rational{2});
+  check(bracketed.status == NumericStatus::Converged && !bracketed.point.empty() &&
+            bracketed.point.front().re.trustworthy(),
+        "bisseção rigorosa de x²−2 converge com cota confiável");
+  check(std::abs(to_double(bracketed.point.front().re.value) - std::sqrt(2.0)) <=
+            to_double(bracketed.point.front().re.error) + kTol,
+        "bisseção ≈ √2 dentro da cota rigurosa + 1e-10");
+}
+
+}  // namespace
+
+int main() {
+  run(golden_inherited_polynomials);
+  run(golden_quadratic_contract);
+  run(cardano_three_real);
+  run(cardano_one_real);
+  run(cardano_cube_root);
+  run(quartic_nested_radicals);
+  run(quartic_biquadratic_golden);
+  run(quartic_ferrari_resolvent);
+  run(rootof_quintic_default_policy);
+  run(rootof_absence_and_refusals);
+  run(cross_validation_trig_vs_scan);
+  run(cross_validation_quartic_and_bracket);
+  return report("solver_solve_test OK");
+}

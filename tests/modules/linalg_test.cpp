@@ -357,12 +357,22 @@ void test_solver_raizes_simbolicas_e_complexas() {
 }
 
 void test_solver_graus_superiores_e_gaps() {
+  // Fila §2 item #8 (frente-C): irredutiveis fecham em root_of(p,k) sob a política padrão
+  // RootObjects — enumeração formal COMPLETA, não mais ausência NotSupported.
   const SolutionSet quintic = solve({cond_equal(pow(X(), 5) - number(1), number(0))}, {X()});
-  check(quintic.failure == FailureKind::NotSupported,
-        "x^5-1: raiz racional 1 deflectada, mas resíduo irreduzivel pede Cardano/RootOf — gap honesto");
+  bool all_root_objects = quintic.size() == 5 && quintic.status == SolveStatus::Complete;
+  for (const std::vector<Replacement>& bindings : quintic.solutions)
+    all_root_objects = all_root_objects && !bindings.empty() &&
+                       bindings.front().to.type() == NodeType::RootOf;
+  check(all_root_objects,
+        "x^5-1: raiz racional ABSORVIDA pela enumeração formal root_of(p,0..4) completa");
   const SolutionSet cubic_gap = solve({cond_equal(pow(X(), 3) - X() - number(1), number(0))}, {X()});
-  check(cubic_gap.failure == FailureKind::NotSupported,
-        "x^3-x-1 sem raizes racionais: Cardano fora do escopo — ausencia honesta");
+  bool cubic_roots = cubic_gap.size() == 3 && cubic_gap.status == SolveStatus::Complete;
+  for (const std::vector<Replacement>& bindings : cubic_gap.solutions)
+    cubic_roots = cubic_roots && !bindings.empty() &&
+                  bindings.front().to.type() == NodeType::RootOf;
+  check(cubic_roots,
+        "x^3-x-1 sem raizes racionais: 3 RootOf coerentes sob RootObjects (Cardano nos radicais fica em solver_solve_test)");
   const SolutionSet intersection = solve(
       {cond_equal(poly_x2_minus_1(), number(0)), cond_equal(X() - number(1), number(0))}, {X()});
   check(intersection.size() == 1 && expr_equal(intersection.solutions[0][0].to, number(1)),

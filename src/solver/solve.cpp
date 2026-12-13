@@ -1,15 +1,22 @@
 // Resolucao EXATA de equacoes polinomiais: o nucleo `solve` devolve SolutionSet com ligacoes
 // prontas para substitute(); as demais funcoes do header sao projeções finas deste mesmo nucleo.
 //
-// Escopo fechado desta unidade (gaps documentados no relatorio da missao):
-//   * uma incognita: qualquer grau — raizes racionais exatas + formula quadratica (radicais;
-//     disc < 0 vira complex_number); grau >= 3 exige fatoracao completa em raizes racionais
-//     (Cardano/Ferrari e Abel-Ruffini ficam fora: ausencia honesta, nunca fabricada);
+// Escopo desta unidade (gaps documentados no relatorio da missao):
+//   * uma incognita: qualquer grau — raizes racionais exatas + deflacao (Ruffini); residuo
+//     quadratico pela formula; CUBICAS por Cardano (depressegamento + discriminante: casus
+//     irreducibilis trigometrico, um-real por radicais de cubo, multiplas racionais);
+//     QUARTICAS por forma bicadrática (radicais aninhados) ou Ferrari com resolvente racional
+//     quadrada (duas quadraticas); irredutiveis fecham em root_of(p,k) sob ClosedFormPolicy::
+//     RootObjects (dominio nao-Real) — enumeração formal completa, indices 0..grau-1;
+//   * sob SolveDomain::Real raizes complexas são filtradas; um caso um-real fecha COMPLETO,
+//     enquanto o par complexo conjugado vira status Unknown (parcial honesto — gap D28);
 //   * multiplas incognitas: apenas sistemas LINEARES com coeficientes racionais (via
 //     coefficient_arrays + Gauss exato de linalg); familias parametricas exigem a forma logica
 //     de Reduce, ainda nao implementada;
 //   * coeficientes parametricos (simbolos alem da incognita) -> NotSupported;
-//   * dominio Integer -> NotSupported (isolamento de raizes inteiras não existe aqui).
+//   * dominio Integer -> NotSupported (isolamento de raizes inteiras não existe aqui);
+//   * grau >= 5 sem politica RootObjects, ou quartica cuja resolvente exige a extensao
+//     Q(√z), ou classificacao REAL de RootOf (Sturm): ausencia honesta, nunca fabricada.
 #include "symmath/solver/solve.hpp"
 
 #include <algorithm>
@@ -19,6 +26,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "linalg/rat_detail.hpp"
+#include "solver/cardano_detail.hpp"
 #include "solver/solve_detail.hpp"
 #include "symmath/linalg/solve.hpp"
 
@@ -27,8 +35,20 @@ namespace symmath {
 namespace {
 
 using detail::RatVec;
+using solver_detail::CubicCase;
 using solver_detail::DensePoly;
+using solver_detail::RationalProbe;
 using solver_detail::RootFinding;
+using solver_detail::cubic_multiple_roots;
+using solver_detail::cubic_one_real_root;
+using solver_detail::cubic_three_real_roots;
+using solver_detail::classify_cubic;
+using solver_detail::dense_to_expression;
+using solver_detail::depress_cubic;
+using solver_detail::even_quartic_roots;
+using solver_detail::ferrari_rational_factorization;
+using solver_detail::is_even_quartic;
+using solver_detail::probe_rational_root;
 
 bool valid_unknowns(const std::vector<Expression>& unknowns) {
   if (unknowns.empty()) return false;
@@ -59,40 +79,10 @@ SolutionSet failed_set(FailureKind kind) {
   return result;
 }
 
-// Coeficiente inteiro do termo constante apos escala por MMC dos denominadores
-// (base do teorema das raizes racionais: p/q com p | a_0 e q | a_n).
-Integer scaled_constant(const DensePoly& coeffs) {
-  std::vector<Integer> denominators;
-  for (const Rational& coeff : coeffs) denominators.push_back(coeff.denominator());
-  const Integer scale = detail::integer_lcm(denominators);
-  return coeffs[0].numerator() * (scale / coeffs[0].denominator());
-}
-
-struct RationalSearch {
-  std::optional<Rational> root;
-  bool trial_limit_hit = false;   // teto de tentativas: ausencia honesta, nao lista truncada
-};
-
-RationalSearch next_rational_root(const DensePoly& poly, const std::set<Rational>& tried,
-                                  std::size_t trial_limit) {
-  RationalSearch search;
-  const Rational zero;
-  if (poly[0].is_zero() && !tried.count(zero)) {
-    search.root = zero;
-    return search;
-  }
-  const auto candidates = solver_detail::divisor_candidates(scaled_constant(poly), trial_limit);
-  if (!candidates) {
-    search.trial_limit_hit = true;
-    return search;
-  }
-  for (const Rational& divisor : *candidates)
-    for (const Rational& signed_divisor : {divisor, canon_rat_neg(divisor)})
-      if (!tried.count(signed_divisor) && solver_detail::poly_value(poly, signed_divisor).is_zero()) {
-        search.root = signed_divisor;
-        return search;
-      }
-  return search;
+RootFinding root_failed(FailureKind kind) {
+  RootFinding result;
+  result.failure = kind;
+  return result;
 }
 
 // Grau <= 2 fecha com formula direta; dominio Real descarta complexos (analise completa).
@@ -134,7 +124,91 @@ std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
   return roots;
 }
 
-RootFinding find_roots(DensePoly coeffs, SolveDomain domain, std::size_t trial_limit) {
+// Enumeracao formal COMPLETA sob ClosedFormPolicy::RootObjects: root_of(p_original, k) para
+// todo k em 0..grau-1. Indices seguem a enumeracao canonica do no (ordem nao nomeada —
+// gap registrado); raizes racionais ja encontradas estao entre elas, sem duplicidade.
+RootFinding root_object_set(const DensePoly& original, const Expression& var) {
+  RootFinding result;
+  const Expression polynomial = dense_to_expression(original, var);
+  const long long degree = static_cast<long long>(original.size()) - 1;
+  for (long long index = 0; index < degree; ++index)
+    result.roots.push_back(root_of(polynomial, index));
+  return result;
+}
+
+// Ramo cubico de um resíduo SEM raizes racionais: classifica pelo discriminante e devolve o
+// conjunto daquele ramo. Sob Real o caso um-real fecha completo; sob Complex o par conjugado
+// falta (gap D28) => partial=true reportado ao chamador.
+RootFinding cubic_stuck_set(const DensePoly& coeffs, SolveDomain domain) {
+  const auto form = depress_cubic(coeffs);
+  if (!form) return root_failed(FailureKind::InvalidArgument);
+  RootFinding result;
+  switch (classify_cubic(*form)) {
+    case CubicCase::ThreeRealTrig:
+      result.roots = cubic_three_real_roots(*form);
+      return result;
+    case CubicCase::MultipleRational:
+      result.roots = cubic_multiple_roots(*form);
+      return result;
+    case CubicCase::OneRealRadical: {
+      const auto real_root = cubic_one_real_root(*form);
+      if (!real_root) return root_failed(FailureKind::NotSupported);
+      result.roots.push_back(*real_root);
+      result.partial = domain != SolveDomain::Real;
+      return result;
+    }
+  }
+  return root_failed(FailureKind::NotSupported);
+}
+
+std::vector<Expression> without_complex_numbers(std::vector<Expression> roots) {
+  roots.erase(std::remove_if(roots.begin(), roots.end(),
+                             [](const Expression& root) { return is_complex_number(root); }),
+              roots.end());
+  return roots;
+}
+
+// Ramo quartico: bicadraticas fecham por radicais aninhados; Demais tentam Ferrari com
+// resolvente racional quadrada. Sem isso (ou sob Real sem classificacao de realidade — Sturm)
+// a ausencia e honesta: NotSupported, nunca palpite.
+RootFinding quartic_stuck_set(const DensePoly& coeffs, SolveDomain domain,
+                              std::size_t trial_limit) {
+  RootFinding result;
+  if (is_even_quartic(coeffs)) {
+    const auto even = even_quartic_roots(coeffs, domain == SolveDomain::Real);
+    if (!even) return root_failed(FailureKind::NotSupported);
+    result.roots = *even;
+    return result;
+  }
+  const auto ferrari = ferrari_rational_factorization(coeffs, trial_limit);
+  if (!ferrari) return root_failed(FailureKind::NotSupported);
+  result.roots = domain == SolveDomain::Real ? without_complex_numbers(*ferrari) : *ferrari;
+  return result;
+}
+
+// Decisao unica quando a sondagem de Raiz Racional esgota sem sucesso no resíduo:
+// RootObjects (nao-Real) enumera o polinomio ORIGINAL; casos fechaveis (cubico/quartico)
+// usam Cardano/Ferrari; o resto permanece NotSupported (Abel-Ruffini/gap declarado).
+RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
+                           const Expression& var, const std::vector<Rational>& found,
+                           SolveDomain domain, ClosedFormPolicy policy, std::size_t trial_limit) {
+  if (policy == ClosedFormPolicy::RootObjects && domain != SolveDomain::Real)
+    return root_object_set(original, var);
+  RootFinding tail;
+  if (residual.size() == 4) tail = cubic_stuck_set(residual, domain);
+  else if (residual.size() == 5)
+    tail = quartic_stuck_set(residual, domain, trial_limit);
+  else return root_failed(FailureKind::NotSupported);   // grau >= 5 sob Radicals: Abel-Ruffini
+  if (tail.failure != FailureKind::None) return tail;
+  RootFinding merged;
+  merged.roots = ordered_merge(found, tail.roots);   // racionais exatos primeiro, depois simbolicos
+  merged.partial = tail.partial;
+  return merged;
+}
+
+RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain domain,
+                       ClosedFormPolicy policy, std::size_t trial_limit) {
+  const DensePoly original = coeffs;
   RootFinding result;
   if (coeffs.size() <= 3) {   // grau <= 2: fechamento direto pela formula/linear
     result.roots = low_degree_roots(coeffs, domain);
@@ -143,19 +217,15 @@ RootFinding find_roots(DensePoly coeffs, SolveDomain domain, std::size_t trial_l
   std::set<Rational> tried;
   std::vector<Rational> found;
   while (coeffs.size() >= 4) {   // grau >= 3: sondagem por raizes racionais + deflacao
-    const RationalSearch search = next_rational_root(coeffs, tried, trial_limit);
-    if (!search.root) {
-      result.failure = search.trial_limit_hit ? FailureKind::ResourceLimit
-                                              : FailureKind::NotSupported;
-      return result;   // Cardano/Ferrari e Abel-Ruffini: gap declarado, sem fabricacao
+    const RationalProbe probe = probe_rational_root(coeffs, tried, trial_limit);
+    if (!probe.root) {
+      if (probe.capped) return root_failed(FailureKind::ResourceLimit);
+      return stuck_dispatch(original, coeffs, var, found, domain, policy, trial_limit);
     }
-    const auto deflated = solver_detail::deflate_by_root(coeffs, *search.root);
-    if (!deflated) {
-      result.failure = FailureKind::InvalidArgument;
-      return result;
-    }
-    tried.insert(*search.root);
-    found.push_back(*search.root);
+    const auto deflated = solver_detail::deflate_by_root(coeffs, *probe.root);
+    if (!deflated) return root_failed(FailureKind::InvalidArgument);
+    tried.insert(*probe.root);
+    found.push_back(*probe.root);
     coeffs = *deflated;
   }
   result.roots = ordered_merge(found, low_degree_roots(coeffs, domain));
@@ -221,9 +291,13 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
   const std::size_t trial_limit = static_cast<std::size_t>(std::max<long long>(
       options.limits.max_nodes, 64));
   if (active.size() == 1) {
-    const RootFinding found = find_roots(active[0], options.domain, trial_limit);
+    const RootFinding found =
+        find_roots(active[0], var, options.domain, options.closed_form, trial_limit);
     if (found.failure != FailureKind::None) return failed_set(found.failure);
-    return closed_set(wrap(var, found.roots));
+    SolutionSet solved = closed_set(wrap(var, found.roots));
+    if (found.partial)   // ex.: Cardano delta<0 sob Complex: par conjugado pendente (gap D28)
+      solved.status = SolveStatus::Unknown;
+    return solved;
   }
   return intersect_rational_roots(active, var, options.domain, trial_limit);
 }
@@ -234,8 +308,10 @@ SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const 
                                      SolveDomain domain, std::size_t trial_limit) {
   std::vector<std::vector<Rational>> per_equation;
   for (const DensePoly& poly : polys) {
-    const RootFinding found = find_roots(poly, domain, trial_limit);
-    if (found.failure != FailureKind::None) return failed_set(found.failure);
+    // Interseção só exige raizes RACIONAIS: Radicals evita construir root_of descartado.
+    const RootFinding found =
+        find_roots(poly, var, domain, ClosedFormPolicy::Radicals, trial_limit);
+    if (found.failure != FailureKind::None || found.partial) return failed_set(FailureKind::NotSupported);
     std::vector<Rational> values;
     for (const Expression& root : found.roots) {
       const auto value = detail::try_rational_entry(root);
