@@ -398,11 +398,12 @@ std::optional<InverseResult> parametric_inverse(const Matrix& matrix) {
 // --- SLD-05 [parametric_audit linhas matmul/linear]: eliminacao PARAMETRICA sobre Q(atomos) -----
 //
 // Dominio efetivo: entradas Rational literal ou Symbol livre (mesma fronteira de MAT-03/MAT-05).
-// A eliminacao roda sobre o CORPO DE FUNCOES RACIONAIS representado por pares num/den de
-// CanonPoly (internal/poly_canon — unica verdade aritmetica): Zero tem PROVA estrutural
-// (canon_is_zero); pivo "formalmente nao-nulo" NAO afirma nonzero incondicional — carrega a
-// condicao publicada Nonzero(pivô). Ausencia > palpite: orcamento esgotado, render falho,
-// det == 0 ou decisao de posto (MAT-04) => ausencia estruturada.
+// A eliminacao roda sobre o CORPO DE FUNCOES RACIONAIS CanonRatForm (num/den de CanonPoly) e
+// suas operacoes canonicas canon_rat_form_* — DONO UNICO em internal/poly_canon (CONS-01: a
+// duplicacao local SymForm foi removida). Zero tem PROVA estrutural
+// (canon_rat_form_is_zero); pivo "formalmente nao-nulo" NAO afirma nonzero incondicional —
+// carrega a condicao publicada Nonzero(pivô). Ausencia > palpite: orcamento esgotado, render
+// falho, det == 0 ou decisao de posto (MAT-04) => ausencia estruturada.
 // Fronteiras que SEGUEM barradas (e por que):
 //   * linear_solve retangular: consistencia/posto exigem comparar linhas cujos pivôs sao
 //     polinomios — decisão que vive em MAT-04 (pivô simbólico decidível pleno);
@@ -410,44 +411,9 @@ std::optional<InverseResult> parametric_inverse(const Matrix& matrix) {
 //   * linear_solve com n > kMat03MaxDim: custo combinatorio de Cramer vs flash (gap declarado);
 //   * determinant/LP: Bareiss/simplex exigem racionais exatos (contrato vigente).
 
-struct SymForm {                 // num/den sobre Q(atomos); den nunca e formalmente zero
-  CanonPoly num;
-  CanonPoly den;
-};
-
-using SymRow = std::vector<SymForm>;
+using SymRow = std::vector<CanonRatForm>;   // linha de formas canonicas (dono: poly_canon)
 
 constexpr std::size_t kSld05Limit = 65536;   // teto de operacoes canonicas (ausencia, nao travamento)
-
-CanonPoly sld05_one() { return CanonPoly{{MonoKey{}, Rational{1}}}; }
-
-bool sld05_form_is_zero(const SymForm& form) { return canon_is_zero(form.num); }
-
-std::optional<SymForm> sld05_form_product(const SymForm& left, const SymForm& right,
-                                          CanonBudget& budget) {
-  auto num = canon_poly_mul(left.num, right.num, budget);
-  auto den = canon_poly_mul(left.den, right.den, budget);
-  if (!num || !den) return std::nullopt;
-  return SymForm{*num, *den};
-}
-
-std::optional<SymForm> sld05_form_quotient(const SymForm& left, const SymForm& right,
-                                           CanonBudget& budget) {
-  if (sld05_form_is_zero(right)) return std::nullopt;   // divisao por zero: ausencia
-  auto num = canon_poly_mul(left.num, right.den, budget);
-  auto den = canon_poly_mul(left.den, right.num, budget);
-  if (!num || !den) return std::nullopt;
-  return SymForm{*num, *den};
-}
-
-std::optional<SymForm> sld05_form_difference(const SymForm& left, const SymForm& right,
-                                             CanonBudget& budget) {
-  auto first = canon_poly_mul(left.num, right.den, budget);    // L − R sobre denominador comum
-  auto second = canon_poly_mul(right.num, left.den, budget);
-  auto den = canon_poly_mul(left.den, right.den, budget);
-  if (!first || !second || !den) return std::nullopt;
-  return SymForm{canon_poly_sub(*first, *second), *den};
-}
 
 struct ParametricRref {
   std::vector<SymRow> rows;
@@ -457,13 +423,6 @@ struct ParametricRref {
   CanonBudget budget;
 };
 
-std::optional<SymForm> sld05_form_of(const Expression& entry, CanonAtoms& atoms,
-                                     CanonBudget& budget) {
-  const auto poly = canon_polynomial(entry, Assumptions{}, budget, &atoms);
-  if (!poly) return std::nullopt;
-  return SymForm{*poly, sld05_one()};
-}
-
 std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, ParametricRref& work) {
   std::vector<SymRow> rows;
   for (long long row = 1; row <= matrix.rows(); ++row) {
@@ -471,9 +430,9 @@ std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, Par
     for (long long column = 1; column <= matrix.cols(); ++column) {
       const Expression entry = matrix.at(row, column);
       if (!mat03_allowed_entry(entry)) return std::nullopt;
-      const auto form = sld05_form_of(entry, work.atoms, work.budget);
-      if (!form) return std::nullopt;
-      line.push_back(std::move(*form));
+      const auto poly = canon_polynomial(entry, Assumptions{}, work.budget, &work.atoms);
+      if (!poly) return std::nullopt;
+      line.push_back(canon_rat_form_from_poly(*poly));
     }
     rows.push_back(std::move(line));
   }
@@ -483,12 +442,12 @@ std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, Par
 // Zera a coluna-pivô da linha-alvo: target -= target[pivot_column]·source (source tem pivo 1).
 bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_column,
                      CanonBudget& budget) {
-  const SymForm coefficient = target[pivot_column];
-  if (sld05_form_is_zero(coefficient)) return true;   // linha ja limpa nesta coluna
+  const CanonRatForm coefficient = target[pivot_column];
+  if (canon_rat_form_is_zero(coefficient)) return true;   // linha ja limpa nesta coluna
   for (std::size_t index = 0; index < target.size(); ++index) {
-    auto scaled = sld05_form_product(coefficient, source[index], budget);
-    std::optional<SymForm> reduced;
-    if (scaled) reduced = sld05_form_difference(target[index], *scaled, budget);
+    auto scaled = canon_rat_form_product(coefficient, source[index], budget);
+    std::optional<CanonRatForm> reduced;
+    if (scaled) reduced = canon_rat_form_difference(target[index], *scaled, budget);
     if (!reduced) return false;
     target[index] = *reduced;
   }
@@ -499,9 +458,9 @@ bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_col
 // nas demais linhas. Cada pivo registra seu Nonzero(numerador) como condicao publicada.
 bool sld05_pivot_step(ParametricRref& work, std::size_t column, std::size_t pivot_row) {
   SymRow& source = work.rows[pivot_row];
-  const SymForm pivot = source[column];
-  for (SymForm& entry : source) {
-    auto normalized = sld05_form_quotient(entry, pivot, work.budget);
+  const CanonRatForm pivot = source[column];
+  for (CanonRatForm& entry : source) {
+    auto normalized = canon_rat_form_quotient(entry, pivot, work.budget);
     if (!normalized) return false;
     entry = *normalized;
   }
@@ -520,7 +479,7 @@ std::optional<ParametricRref> sld05_rref(ParametricRref work) {
   for (std::size_t column = 0; column < columns && pivot_row < work.rows.size(); ++column) {
     long long pivot = -1;
     for (std::size_t row = pivot_row; row < work.rows.size(); ++row)
-      if (!sld05_form_is_zero(work.rows[row][column])) { pivot = static_cast<long long>(row); break; }
+      if (!canon_rat_form_is_zero(work.rows[row][column])) { pivot = static_cast<long long>(row); break; }
     if (pivot < 0) continue;   // coluna livre: nenhum witness formal de nonzero abaixo
     if (static_cast<std::size_t>(pivot) != pivot_row)
       std::swap(work.rows[pivot_row], work.rows[static_cast<std::size_t>(pivot)]);
@@ -530,8 +489,8 @@ std::optional<ParametricRref> sld05_rref(ParametricRref work) {
   return work;
 }
 
-std::optional<Expression> sld05_render_form(const SymForm& form, const CanonAtoms& atoms) {
-  if (sld05_form_is_zero(form)) return number(0);
+std::optional<Expression> sld05_render_form(const CanonRatForm& form, const CanonAtoms& atoms) {
+  if (canon_rat_form_is_zero(form)) return number(0);
   if (canon_is_zero(canon_poly_sub(form.num, form.den))) return number(1);   // x/x vale 1
   const auto numerator = canon_render(form.num, atoms, CanonRenderOrder::DegreeDesc);
   const auto denominator = canon_render(form.den, atoms, CanonRenderOrder::DegreeDesc);
@@ -554,7 +513,7 @@ std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
   std::vector<Vector> rows;
   for (const SymRow& line : work.rows) {
     Vector entries;
-    for (const SymForm& form : line) {
+    for (const CanonRatForm& form : line) {
       const auto rendered = sld05_render_form(form, work.atoms);
       if (!rendered) return std::nullopt;
       entries.push_back(*rendered);

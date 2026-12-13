@@ -130,4 +130,25 @@ std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
 bool canon_rat_functions_equal(const Expression& left, const Expression& right,
                                const Assumptions& assumptions, CanonBudget& budget);
 
+// --- [CONS-01] Aritmética num/den canônica de funções racionais -------------------------
+// DONO ÚNICO das operações sobre CanonRatForm: quem precisa de um corpo de funções racionais
+// sobre Q(átomos) consome ESTAS primitivas, nunca reimplementa localmente (precedente da
+// duplicação SymForm eliminada em linalg/solve.cpp pela rodada CONS-01). Semântica:
+//   * denominador NUNCA é formalmente zero nas formas construídas pelo dono (invariante);
+//   * "zero" tem prova estrutural: numerador identicamente nulo;
+//   * orçamento esgotado ou divisão por zero => std::nullopt (ausência honesta, nunca palpite).
+// NÃO-fusão deliberada com o esquema de chaves de internal/trig_identities (RatZ): lá os átomos
+// opacos preservam a ORDEM dos operandos sob política EQ-23 própria e as chaves de folha têm
+// formato distinto (S:text vs S#text@origin). Fundir os domínios mudaria QUAL expressões casam
+// em prova — semântica observável. Compartilham apenas a máquina polinomial (CanonPoly abaixo).
+bool canon_rat_form_is_zero(const CanonRatForm& form);
+CanonRatForm canon_rat_form_from_poly(const CanonPoly& numerator);   // elevação: den = 1
+std::optional<CanonRatForm>
+canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget);
+std::optional<CanonRatForm>
+canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget);
+std::optional<CanonRatForm>
+canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
+                          CanonBudget& budget);
+
 }  // namespace symmath

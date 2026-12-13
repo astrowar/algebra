@@ -745,6 +745,42 @@ std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
   return rat_of(expr, assumptions, budget);
 }
 
+// --- [CONS-01] Aritmética num/den canônica: único conjunto público sobre CanonRatForm ------
+// Wrappers finos sobre canon_poly_* — mesma aritmética que a camada interna já usava; nenhum
+// comportamento novo, apenas dono único (eliminacão paramétrica SLD-05 migrou para cá).
+bool canon_rat_form_is_zero(const CanonRatForm& form) { return canon_is_zero(form.num); }
+
+CanonRatForm canon_rat_form_from_poly(const CanonPoly& numerator) {
+  return CanonRatForm{numerator, poly_one()};
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget) {
+  auto numer = canon_poly_mul(left.num, right.num, budget);
+  auto denom = canon_poly_mul(left.den, right.den, budget);
+  if (!numer || !denom) return std::nullopt;
+  return CanonRatForm{*numer, *denom};
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget) {
+  if (canon_rat_form_is_zero(right)) return std::nullopt;   // divisão por zero: ausência
+  auto numer = canon_poly_mul(left.num, right.den, budget);
+  auto denom = canon_poly_mul(left.den, right.num, budget);
+  if (!numer || !denom) return std::nullopt;
+  return CanonRatForm{*numer, *denom};
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
+                          CanonBudget& budget) {
+  auto lhs = canon_poly_mul(left.num, right.den, budget);   // L − R sobre denominador comum
+  auto rhs = canon_poly_mul(right.num, left.den, budget);
+  auto denom = canon_poly_mul(left.den, right.den, budget);
+  if (!lhs || !rhs || !denom) return std::nullopt;
+  return CanonRatForm{canon_poly_sub(*lhs, *rhs), *denom};
+}
+
 bool canon_rat_functions_equal(const Expression& left, const Expression& right,
                                const Assumptions& assumptions, CanonBudget& budget) {
   const auto lhs = rat_of(left, assumptions, budget);
