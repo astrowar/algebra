@@ -43,7 +43,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
-| SLD-01 | eigen ≥3 via charpoly geral + Cardano (cúbico do 3×3 já tem machinery); classificação Real de raiz exige STURM | conformance #8; linalg_test pins | PENDENTE |
+| SLD-01 | eigen ≥3 via charpoly geral + Cardano — EM REVISÃO: charpoly Lagrange/Bareiss → deflação Ruffini → resíduos cardano_detail (bicustrata/Ferrari); publicação só com prova dupla (p(λ)≡0 por canonicalização modular s²=disc + multiplicidade por divisão exata pelo polinômio mínimo; DESVIO motivado do "teste de derivadas" — não é sound com átomos opacos). STURM registrado como gap formal (casa com SLD-03/RootOf grau≥5) | conformance #8; linalg_test pins | EM ANDAMENTO (auditoria) |
 | SLD-03 | Quínticos ⇒ RootOf coerente end-to-end (nó pronto; normalização/parts de RootOf pendentes) | conformance #8 | PENDENTE |
 | SLD-04 | Tag de origem na ponte Matrix↔Expression + encoding 0×0 (gap F9) — a fase 2 da DEC-05 entregou MAT-03, mas a tag F9 exige REPRESENTAÇÃO no nó e foi ADIADA pelo usuário para DES-01/LONG-03; replace_part/Index tipado segue adiado junto | module_interaction_findings F9; decisiones.md DEC-05 (nota transversal) | AGUARDA-DECISÃO (F9→DES-01) |
 | SLD-05 | Sistemas lineares multi-incógnita NÃO-racionais (símbolos livres nas entradas de rat_detail) | parametric_audit.md matmul/linear | PENDENTE |
@@ -52,8 +52,8 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem/evidência | Status |
 |----|------|------------------|--------|
-| MAT-01 | LP com VARIÁVEIS LIMITADAS (`VariableBounds`): hoje simplex só cobre assume_nonnegative=true + bounds vazias; qualquer outra combinação vira NotSupported | lp_detail.hpp contrato de escopo; linear_programming.cpp:7 | PENDENTE |
-| MAT-02 | LP com entradas NÃO-racionais/símbolo-libre (program_is_rational barra) | linear_programming.cpp | PENDENTE |
+| MAT-01 | LP com VARIÁVEIS LIMITADAS (`VariableBounds`) — ENTREGUE em `4e79e2d`: substituição bounded-variable no driver (shift x=l+y, linha AtMost para ub, split p−q coberto por Bland), lp_detail permanece agnóstico; certificados Farkas-type/ray sonoros; pin api_shape ~l.1904 virou Infeasible PROVADO com contradição exata documentada | lp_detail.hpp contrato de escopo; decisiones/relatório MAT-01 | CONCLUÍDO (advisory pendente: merge de bounds duplicados usuário→INTERSEÇÃO na próxima janela) |
+| MAT-02 | LP com entradas NÃO-racionais/símbolo-libre (program_is_rational barra) — fronteira registrada no código e pinada em teste desde MAT-01 | linear_programming.cpp | PENDENTE |
 | MAT-03 | Inversa PARAMÉTRICA com ConditionallyInvertible PROVADO (`5667a53`): det por cofatores sobre o kernel canônico; prova entrada-a-entrada δ_ik ⇒ Nonzero(det) characteriza exatamente o domínio; det≡0 ⇒ Singular provado; sem símbolo público novo | solve.cpp:350; decisiones.md DEC-05 fase 2 | CONCLUÍDO |
 | MAT-04 | Eliminação/LU com PIVÔ SIMBÓLIKO decidível: linear_solve/lu_factor/row_reduce exigem pivô racional exato hoje (NotSupported estruturado) | solve.cpp:271,287 | PENDENTE |
 | MAT-06 | Tag de origem List-solver vs List-matriz (encoding 0×0 adiado c/ DES-01; DEC-05=C fase 2) | module_interaction_findings F9 | EXECUTÁVEL na fase 2 de DEC-05(C) |
@@ -124,11 +124,18 @@ largura de inteiro) e **CONV-40a** (70 asserts D1–D20/L1–L20 + correção de
 
 | ID | Item | Evidência | Status |
 |----|------|-----------|--------|
-| GAP-01 | Política de `0^0` / expoente zero simbólico: `equivalent(pow(x,0), 1)` devolve TRUE **sem** hipótese `Nonzero(x)` (raiz: `int_pow` em poly_canon trata expoente 0 sem olhar o ponto x=0, onde 0^0 é indeterminado). Casa com D13 da suíte CONV-40a. DECIDIDO pelo usuário: **DEC-09 = OPCAO_A (exigir nonzero(x))**, COM CONDIÇÃO DE APLICAÇÃO medir antes — aplicar a política em experimento isolado, rodar goldens+suíte e CONTAR consumers dependentes de `x^0→1` (provável: diff de potências, series); poucos ⇒ fecha via Assumptions de entrada; muitos ⇒ PARA e reverteria para C com nota no header. Regression pins obrigatórios: `x^0 ≢ 1` sem hypothesis; `0^0` segue recusado (coerência interna EQU-002) | pegadinhas_20_cas.md #18; decisiones.md §DEC-09 | DECIDIDO (A) — AGENDADO após commits da onda13 (poly_canon tem WIP do CONS-01) |
+| GAP-01 | Política de `0^0` / expoente zero simbólico — DECIDIDO E ENTREGUE: **DEC-09 = OPCAO_A** (commit `4cc3b5c`). Gate em `poly_pow` exige `has_nonzero(base)` quando expoente==0 ∧ base tem símbolo livre ⇒ ausência honesta sem hypothesis; literais intactos e `0^0` segue recusado (coerência EQU-002). Condição "medir antes" SATISFEITA: 4 goldens (todos pins do próprio GAP-01) e ZERO consumidores estratégicos, porque `diff_detail::tidy` dobra `pow(_,0)` sintaticamente antes do kernel. Gap remanescente registrado: `simplify(x^0, hyp)` ainda não colapsa pois `collect_canonical_transformation` fixa Assumptions vazias (canal DEC-05 fase 2) | pegadinhas_20_cas.md #18; decisiones.md §DEC-09; commit `4cc3b5c` | CONCLUÍDO |
 | GAP-02 | Reusar raíz exata (`solver_detail::exact_sqrt`) dentro do canonical-kernel exige decidir direção de dependência (core não pode descer para solver); pré-requisito de CONV-100c (√n·√n=n) e pegadinhas #4/#5 | src/solver/solve_detail.cpp:33 vs src/internal/poly_canon.cpp:253 | AGUARDA-DECISÃO (design) |
 | DEC-10-C | Limites unilaterais de ramos: `limit(√x, x→0)` bilateral devolve Exists=0 sem condição (convenção temporária até DEC-04/A). Escopo DECIDIDO (C agora): golden pinando o comportamento atual rotulado como convenção temporária + varredura de consumidores que usam `limit` para validar domínio (oráculo de integração definida é suspeito nomeado) reportando propagação + nota KnownLimitation verificável no header de limit.hpp. SEM mudança de comportamento além de doc/golden | decisiones.md §DEC-10 (CAL-002) | EM ANDAMENTO (onda14) |
-| DEC-11-A | Condições de domínio em ∫tan: generalizar `collect_poles` (integ_detail.cpp:460) para coletar ARGUMENTOS DE FUNÇÕES COM DOMÍNIO RESTRITO (log, tan, sec, csc, cot, sqrt de índice ímpar) e publicar condições de polo como ∫1/x já faz — NUNCA "adicionar tan à lista" (falharia para 1/sin e log(sin); padrão SOLV-003 é anti-padrão). Testes de vizinhos obrigatórios: tan(2x+1), tan(x)^2, 1/cos(x), 1/sin(x), log(sin(x)) | decisiones.md §DEC-11 (CAL-003) | AGENDADO — só APÓS ack dos commits da onda13 (integ_detail.cpp saiu do INT-02) |
+| DEC-11-A | Condições de domínio em ∫tan: generalizar `collect_poles` (integ_detail.cpp:460) para coletar ARGUMENTOS DE FUNÇÕES COM DOMÍNIO RESTRITO (log, tan, sec, csc, cot, sqrt de índice ímpar) e publicar condições de polo como ∫1/x já faz — NUNCA "adicionar tan à lista" (falharia para 1/sin e log(sin); padrão SOLV-003 é anti-padrão). Testes de vizinhos obrigatórios: tan(2x+1), tan(x)^2, 1/cos(x), 1/sin(x), log(sin(x)) | decisiones.md §DEC-11 (CAL-003) | EM ANDAMENTO (integ_detail.cpp livre pós-onda13; despachado) |
 | ORDEM DE DEPENDÊNCIA registrada pelo usuário | canal nonzero(x) da DEC-05 → DEC-09(A) → DEC-11(A); DEC-09(A) funciona só com Assumptions de entrada se DEC-05 ainda não estiver pronto (COR-05 fase 1 já entregue em `8be92b2`, MAT-03 fase 2 em `5667a53`) | decisiones.md DEC-09/10/11 | REGISTRADO |
+
+### Higiene de portões (gerência do orquestrador — REG-01)
+
+| ID | Item | Origem | Status |
+|----|------|--------|--------|
+| HY-01 | `tests/modules/calculus_integral_series_test.cpp:1429` `register_unit_scenarios#0` 31 linhas = violação NOVA do ratchet (baseline 36). EVIDÊNCIA: o arquivo NÃO está modificado na working tree (`git status` limpo para ele) ⇒ a violação veio de código JÁ COMMITADO (candidatos: INT-02 `765fec2` ou os commits fix(calc)/fix(trig da frente externa). Dono do hunk deve dividir a função OU pedir `--update` explícito ao orquestrador (violação nova de teste não entra por default no ratchet) | tools/function_length.py --check; triagem pós-varredura do usuário | PENDENTE (dono do commit identifica e refatora) |
+| HY-02 | `tests/api_shape_test.cpp` — corpo de `test_numeric_axis_declarations` (rotulado imprecisamente `cos_of_x#0` pelo checker) foi de fim-em-linha 1935→1939 (+4) por comentário adicionado no hunk do pin LP ~l.1904 do lote MAT-01; RESOLVIDO: dono comprimiu o comentário a 1 linha + check mesclado (bloco net −1 vs original), corpo volta exatamente à baseline 165 grandfathered e total de violações = 36 = baseline; symmath_api_test 621/621 nos dois builds sem regressão do assert Infeasible | diff do lote MAT-01 + medição própria + evidencia do dono | CONCLUÍDO |
 
 ## COR — Core/engine
 
@@ -157,6 +164,10 @@ largura de inteiro) e **CONV-40a** (70 asserts D1–D20/L1–L20 + correção de
 | DES-03 (=D15) | Semântica dos relacionais: faltam valor de verdade, dobra entre literais e impressão matemática | parcial | PENDENTE |
 | DES-04 (=D25) | Orçamento restrito completo: arena/nó compacto/traversal iterativo (tetos de bytes já existem) | parcial | PENDENTE (casa com LONG-03) |
 | DES-05 (=D27) | Identifier sem heap até o fim: `<sstream>` do formatador ainda pendente | parcial | PENDENTE |
+| SM-1 / **SOLV-D1** | Triado formalmente pela auditoria retomada: **S2 FALSE-COMPLETE**. A identidade de quadrática perfeita `x²+2x+1=(x+1)²` devolve solve `Complete` + `proven_empty==TRUE` alegando "vazio provado" quando TODO x é solução (o colapso de multiplicidade vira semântica-de-conjunto enganosa). PROPOSTA DO AUDITOR anexada: canal para "identemente satisfeita" — NÃO implementar ad-hoc: é PRÉ-REQUISITO nomeado do General Solution Manager / Bloco 5 de docs/missao_solver_engine.md, logo agenda junto com a execução do solver-engine OU como mini-correção isolada se o usuário liberar antes | auditoria pré-correção `f40f496`; probe solve_deep_probe.cpp; triagem SOLV-D1 da auditoria retomada | PENDENTE (candidato de correção; priorizar junto ao adendo HY-01 já atribuído) |
+| DES-06 | Integrais impróprias GAUSSIANAS em ℝ (`∫₋∞^∞ e^(−ax²)·pol(x)dx`): pré-requisito dos elementos de matriz quânticos ⟨m|xᵏ|n⟩ do oscilador anarmônico; hoje `definite_integral` exige bordas racionais ⇒ NotSupported honesto (pinado no cenário `oscilador-anarmonico-perturbativo`) | tests/physics_scenarios_test.cpp (cenário OSC-PT); examples/quartic_oscillator.cpp etapa 2 | PENDENTE |
+| DES-07 | Polinômios de HERMITE nativos (`H_n` fora do catálogo; base φₙ só entra como custom_function opaca, logo nenhuma integral de matriz fecha simbolicamente) | tests/physics_scenarios_test.cpp (pin de catálogo OSC-PT) | PENDENTE |
+| DES-08 | Autovalores NUMÉRICOS iterativos (Jacobi/QR p/ matriz simétrica): `eigensystem` só conhece charpoly fechado — grau ≥5 irredutível cai em Abel-Ruffini (companheira de t⁵−t−1 → NotSupported, pinado), o que bloqueia estruturalmente a rota hamiltoniana-FD do oscilador anarmônico | tests/physics_scenarios_test.cpp (pin OSC-PT); examples/quartic_oscillator.cpp resumo | PENDENTE |
 
 ## DEC — Decisões RESOLVIDAS pelo usuário (incorporadas de docs/decisiones.md, foco ESP32)
 
@@ -186,9 +197,13 @@ Guardas ESP32: size regression (size_budget.sh + module_budget --check build-emb
 
 ### Sincronização com docs/decisiones.md (registro de escolhas do usuário)
 As decisões DEC-01..DEC-08 e as novas N1..N4 estão MARCADAS em docs/decisiones.md (seção
-"REGISTRO DE ESCOLHAS DO USUÁRIO"). Alias registrado: **"DEC-09" não existe** — era rótulo
-composto na tabela de índice de decisiones.md e corresponde a **N1** (casus da Bhaskara
-paramétrica / SLD-02). Ordem de execução obrigatória definida pelo usuário:
+"REGISTRO DE ESCOLHAS DO USUÁRIO"). CORREÇÃO DE IDs (registrada na rodada da auditoria de
+soundness): a Bhaskara paramétrica é **exclusivamente N1** — o rótulo "DEC-09" que apareceu no
+briefing desta missão era um alias obsoleto e foi REMOVIDO daqui. `docs/decisiones.md` hoje usa
+**DEC-09 = política `x^0` simbólico vs literais (origem EQU-002, escolhido A)**; as demais decisões
+novas da mesma auditoria são **DEC-10** (limites unilaterais de ramos, C) e **DEC-11** (condições
+de domínio em ∫tan, A). Nenhum ID é reutilizado: N1 ≠ DEC-09.
+Ordem de execução obrigatória definida pelo usuário:
 1. DEC-08 (rename) · 2. DEC-01(B) + DEC-06(B) · 3. N3(C→A exercised) + N4(A) ·
 4. DEC-04(B) → destrava TRG-02 · 5. DEC-05(C em fases) e só depois N1(B) ·
 6. DEC-07(B) · 7. DEC-02/N2/DEC-03 adiados (só documentação).

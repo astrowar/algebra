@@ -8,3 +8,30 @@ Log persistente de travamentos/anomalias operacionais do fluxo de agentes. Forma
 - **Ação tomada** (a pedido do usuário): (1) `agent_send` em modo `interrupt` ao worker abortando a unidade de trabalho com instrução explícita de NÃO reexecutar o comando sem `timeout ≤480`; (2) verificação dos processos órfãos após o abort — já encerrados pelo próprio interrupt (taskkill confirmou ausência); (3) este registro.
 - **Desfecho**: ENCERRADO — worker pós-interrupt concluiu o lote INT-02 integralmente (multi-quadráticas irredutíveis em frações parciais; +227 linhas integ_detail.cpp + testes; ctest 36/36 em ambos os perfis de exceção; sem reexecução do comando que travou). Lote na working tree aguardando ciclo revisão→commit.
 - **Lições registradas**: todo comando que executa binários de teste deve nascer sob `timeout` explícito (regra já vigente — reforçar em briefings de workers futuros); o watchdog funcionou como detector, mantê-lo no ciclo entre ondas.
+
+## REG-01 — Registro de bloqueios de fila (varredura do usuário, pós-onda13)
+
+Varredura pediu triagem com regra 'bloqueou ⇒ pular, seguir, anotar'. Estado na varredura:
+
+| Frente | Situação | Ação |
+|---|---|---|
+| w-dec09 (DEC-09A) | **Bloqueio ativo**: WIP em poly_canon.cpp mantém EQ-28 vermelho ⇒ ctest global inacessível p/ todos os lotes | SKIP ordenado: parar edições, fechar só a medição; se não fecha limpo, remove próprios hunks e DIFERE DEC-09 anotado no TODO |
+| fix-s1-lote commit 2 (fix(calc)) | Espera serial legítima (ack commit 1 + gate global) | Cadeia destrava em cascata quando REG acima resolver |
+| otimizacao-tamanho (C1 medido) | Aguardando portões alheios (FLG-01 + cadeia) | Vigilância scheduler nzvz5shw acordará ao fechar |
+| auditoria item (2) retomada solve | Aguarda fim do fix-s1 (não auditar código em mutação) | Replay HYP pós-fix liberado (7f74405 landed) |
+| Decisões humanas pendentes | LTO fases · sampler 1,1M allocs · solver-engine go/no-go + DEC-S1/S2/S3 | Sem agente parado — aguardando usuário |
+
+**Atualização da varredura #2 (pós d980b5c):** w-dec09 NÃO precisou de skip — DEC-09=A landou limpo em `4cc3b5c`; physics landedu `2dbdf4a` e MAT-01 `4e79e2d`; watchdog limpo. Pendências de eco solicitadas: FLG-01 (stage parcial pós-APPROVED — último portão da cascata C1), lote cross_domain do test-box (ainda fora do log), HY-01 (dono cobrado), encerramento formal do w-dec09.
+
+**Varredura #3 (pós 4cc3b5c) — ECO DE POSIÇÃO item-a-item:**
+| Item | Posição explícita | Passo atual |
+|---|---|---|
+| FLG-01 | ANDANDO→APROVADO, dispatch enviado | Revisor deu APPROVED aos hunks @@ -2097/+2101 e @@ -2132/+2140; mantenedor encomendado para patch parcial no índice + micro-commit separado da compressão HY-02 (~l.1904), que o revisor constatou UNSTAGED (correção ao meu eco anterior). function_length segue rc=1 por HY-01 (não por FLG-01) |
+| test-box fix(cross_domain)+DES-09..11 | BLOQUEADO no lado dele (veredito/revisão) | Cobrança de eco enviada; se o revisor travar eu escalo. Path disjoint dos meus lotes — sem conflito de staging |
+| HY-01 `register_unit_scenarios/register_scenario_groups` (:1429, 31 linhas) | DONO ATRIBUÍDO E COBRANÇA ENVIADA | Arquivo LIMPO na working tree ⇒ violação veio de código já commitado (`4071cb2` UNIDADE 6 regravado pelo ratchet `99d545c`). Adendo de escopo dado ao dono atual do arquivo (worker DEC-11A): dividir em duas helpers ≤15 linhas preservando a ordem exata dos cenários, no mesmo lote |
+| w-dec09 | ENCERRADO (DEC-09 landado `4cc3b5c`) e REATIVADO | Confirmado: sem hunks remanescentes; nova missão DEC-11A + adendo HY-01; paralisação de edições respeitada até veredito (nada vermelho plantado) |
+| SLD-01 | ANDANDO→APROVADO, commit em curso | eigen.cpp já STAGED no índice pelo mantenedor (staging cirúrgico dos hunks SLD-01 apenas); certificado de multiplicidade validado matematicamente pelo revisor |
+| DEC-10=C | ANDANDO (posição normal) | Worker reativado (limite de spawns da sessão): golden pin da convenção temporária + varredura de consumidores (oráculo de integração definida) + nota KnownLimitation no header de limit.hpp — SEM mudança de comportamento |
+| DEC-11=A | ANDANDO (posição normal) | collect_poles generalizado para argumentos de funções com domínio restrito; probe em .szwork/probe_dec11.cpp; ZERO edições de fonte ainda — reinício limpo confirmado pelo worker |
+
+Regra da varredura aplicada: nenhum item foi abandonado silenciosamente; bloqueios têm dono e cobrança registrada aqui.
