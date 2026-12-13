@@ -35,11 +35,34 @@ IntegrateOptions antiderivative_only() {
 
 // Oráculo oficial: derivar o resultado e conferir com o integrando. expand normaliza somas/produtos
 // e fold_exact funde associações/números exatos (a MESMA camada compartilhada da lib — nada de
-// segundo normalizador aqui); equivalent prova a diferença canônica zero quando resta álgebra.
+// segundo normalizador aqui); equivalent prova a diferença canônica zero quando resta álgebra;
+// canon_rat_functions_equal (camada compartilhada,[L1]) prova o cancelamento de frações que o
+// equivalent() público não prova por contrato de domínio D01/D04 — contexto de confirmação
+// matemática genérica é exatamente onde esse cancelamento é devido.
 bool derivation_oracle(const Expression& integrand, const Expression& primitive) {
   const auto derived = calc_detail::fold_exact(expand(differentiate(primitive, X())));
   const auto target = calc_detail::fold_exact(expand(integrand));
-  return expr_equal(derived, target) || equivalent(derived, target);
+  if (expr_equal(derived, target) || equivalent(derived, target)) return true;
+  CanonBudget budget{4096};
+  return canon_rat_functions_equal(derived, target, Assumptions{}, budget);
+}
+
+// Helper dos casos dourados G&R: forma canônica + oráculo oficial de derivação.
+void golden_case(const char* gr_id, const Expression& integrand, const Expression& expected) {
+  const IntegrationResult r = integrate(integrand, X(), antiderivative_only());
+  // Normalização MESMA camada do oráculo antes da comparação: fábricas de teste produzem
+  // Integer onde a lib publica Rational; expand+fold_exact alinha as duas representações.
+  const Expression canon_expected = calc_detail::fold_exact(expand(expected));
+  check(r.resolved() && equivalent(r.value, canon_expected),
+        std::string("G&R ") + gr_id + ": primitiva fecha na forma canônica");
+  check(derivation_oracle(integrand, r.value),
+        std::string("G&R ") + gr_id + ": confirmada derivando o resultado");
+}
+
+void golden_absence(const char* gr_id, const Expression& integrand, const char* motivo) {
+  const IntegrationResult r = integrate(integrand, X(), antiderivative_only());
+  check(!r.resolved() && r.status == IntegrationStatus::Unevaluated && is_failure(r.failure),
+        std::string("G&R ") + gr_id + ": ausência honesta — " + motivo);
 }
 
 // Coeficiente racional de x^exponent numa expressão polinomial, lido pela camada canônica
@@ -193,11 +216,11 @@ void test_substituicao_linear() {
             equivalent(negative_exp.value, make_mul({number(-1), decay})),
         "∫e^(−x) = −e^(−x)");
 
-  // ∫tan: a tabela propõe −log(cos), mas o oráculo NÃO prova tan ≡ sin/cos (equivalence atual
-  // trata Fn como átomos distintos e não reescreve identidades trig). Recusa = ausência honesta;
-  // limitação do oráculo documentada no relatório, não bug da tabela.
-  const IntegrationResult tangent = integrate(tan(X()), X(), antiderivative_only());
-  check(!tangent.resolved(), "∫tan: proposta recusada pelo oráculo — ausência honesta (gap documentado)");
+  // ∫tan (G&R 2.01-11): −log(cos(x)). Antes era ausência honesta — o equivalent() tratava Fn
+  // como átomos e não provava tan ≡ sin/cos. O motor de identidades entregue pela missão
+  // transcendentes destravou o oráculo oficial; a proposta da tabela agora é aceita por derivação.
+  golden_case("2.01-11", make_fn(FnKind::Tan, {X()}),
+              make_mul({number(-1), log(make_fn(FnKind::Cos, {X()}))}));
 }
 
 void test_integrais_logaritimicas() {
@@ -372,6 +395,316 @@ void test_operacoes_serie() {
   check(normal_series(SeriesData{}).is_null(), "normal_series propaga fielmente a ausência");
 }
 
+// --- CASOS DOURADOS PORTADOS DA TABELA GRADSHTeyN & RYZHIK (Jeffrey) -------------------------
+// Fonte: docs/reference/integral_tables/*.md (265 páginas). Cada caso cita o número G&R no
+// próprio assert; verificação idêntica ao resto do arquivo: forma canônica + oráculo de
+// derivação. Ausências honestas são fixadas quando a tabela dá forma fechada além da álgebra
+// atual (gaps documentados no relatório da missão — não é palpite, é limitação registrada).
+
+// G&R 2.01-5/6 com substituição linear (regra geral 2.02-7): ∫sin(ax+b) = −cos(ax+b)/a.
+void test_gr_substituicao_linear_201() {
+  const Expression u = addv({number(2), make_mul({number(3), X()})});      // 3x+2
+  golden_case("2.01-5 sublin", make_fn(FnKind::Sin, {u}),
+              make_mul({rational(-1, 3), make_fn(FnKind::Cos, {u})}));
+  const Expression w = addv({number(2), make_mul({number(-5), X()})});     // 2−5x
+  golden_case("2.01-6 sublin", make_fn(FnKind::Cos, {w}),
+              make_mul({rational(-1, 5), make_fn(FnKind::Sin, {w})}));
+}
+
+// G&R 2.111–2.116 (z₁ = a+bx): ∫z₁^m dx = z₁^{m+1}/(b(m+1)), expoentes inteiros, negativos e
+// semifracionais — todos dentro da regra de potência com base afim já implementada.
+void test_gr_potencias_afins() {
+  const Expression v = addv({make_mul({number(5), X()}), number(-2)});           // 5x−2
+  golden_case("2.111 m=4", pow(v, number(4)), make_mul({rational(1, 25), pow(v, number(5))}));
+  const Expression t = addv({number(4), make_mul({number(-1), X()})});           // 4−x
+  golden_case("2.114-1", make_pow(t, number(-3)), make_mul({rational(1, 2), pow(t, number(-2))}));
+  const Expression q = addv({number(3), make_mul({rational(1, 2), X()})});       // x/2+3
+  golden_case("2.113-1", pow(q, number(-2)), make_mul({number(-2), pow(q, number(-1))}));
+  const Expression s = addv({number(7), make_mul({number(-1), X()})});           // 7−x
+  golden_case("2.111 m=3/2", pow(s, rational(3, 2)),
+              make_mul({rational(-2, 5), pow(s, rational(5, 2))}));
+  const Expression p = addv({number(3), make_mul({number(2), X()})});            // 2x+3
+  golden_case("2.02-10 sqrt", make_pow(p, rational(-1, 2)), pow(p, rational(1, 2)));
+  const Expression y = addv({number(1), X()});                                   // x+1
+  golden_case("2.116-1", pow(y, number(-5)), make_mul({rational(-1, 4), pow(y, number(-4))}));
+}
+
+// G&R 2.111-1 (m=−1) e 2.141: ∫dx/(ax+b) = (1/b)·log(ax+b) — convenção log do módulo.
+void test_gr_log_lineares() {
+  const Expression z = addv({number(7), make_mul({number(-2), X()})});           // 7−2x
+  golden_case("2.111 m=-1", number(1) / z, make_mul({rational(-1, 2), log(z)}));
+  const Expression zp = addv({number(1), make_mul({rational(1, 2), X()})});      // x/2+1
+  golden_case("2.111 b=1/2", number(1) / zp, make_mul({number(2), log(zp)}));
+  const Expression umais = addv({number(1), X()});                               // 1+x
+  golden_case("2.141-1", number(1) / umais, log(umais));
+}
+
+// G&R 2.02-8/2.145-2: ∫f'·dx/(f²+...) via regra f'/f = log(f) com numerador proporcional.
+// [L1] O caso com escala ½ (5x−1)/(5x²−2x+7) ERA ausência honesta (equivalent() não provava
+// ½·(10x−2)/D ≡ (5x−1)/D); o cancelamento racional canônico na camada compartilhada destravou
+// o oráculo — agora é caso RESOLVIDO dourado.
+void test_gr_log_quadraticos() {
+  const Expression d3 = addv({number(1), make_mul({number(3), pow(X(), 2)})});   // 3x²+1
+  golden_case("2.145-2 gen", number(2) * X() / d3,
+              make_mul({rational(1, 3), log(d3)}));
+  const Expression d9 = addv({number(9), make_mul({number(2), pow(X(), 2)})});   // 2x²+9
+  golden_case("2.02-8 esc.1", number(4) * X() / d9, log(d9));
+  const Expression d25 = addv({number(4), make_mul({number(25), pow(X(), 2)})}); // 25x²+4
+  golden_case("2.145-2 esc.1/10", number(5) * X() / d25,
+              make_mul({rational(1, 10), log(d25)}));
+  const Expression cu = addv({number(1), pow(X(), 3)});                          // x³+1
+  golden_case("2.02-8 f=x³+1", number(3) * pow(X(), 2) / cu, log(cu));
+  const Expression qz = addv({number(1), pow(X(), 2), X()});                     // x²+x+1
+  golden_case("2.14x num=f'", (number(2) * X() + number(1)) / qz, log(qz));
+  const Expression dq =
+      addv({number(7), make_mul({number(-2), X()}), make_mul({number(5), pow(X(), 2)})});  // 5x²−2x+7
+  golden_case("2.145-2 esc.1/2", (number(5) * X() - number(1)) / dq,
+              make_mul({rational(1, 2), log(dq)}));
+}
+
+// NOVA REGRA portada: ∫dx/(1+m²u²) = atan(mu)/(am) (G&R 2.124-1/2.141/2.02-17, z₂ com ab>0).
+// Constante ≠ 1 ou √ irracional seguem ausentes honestamente até existir normalização de frações.
+void test_gr_arctg_unitario() {
+  const Expression t9 = addv({number(1), make_mul({number(9), pow(X(), 2)})});   // 1+9x²
+  golden_case("2.124 m=3", number(1) / t9,
+              make_mul({rational(1, 3), make_fn(FnKind::ArcTan, {make_mul({number(3), X()})})}));
+  const Expression t4 = addv({number(1), make_mul({number(4), pow(X(), 2)})});   // 1+4x²
+  golden_case("2.124 m=2", number(1) / t4,
+              make_mul({rational(1, 2), make_fn(FnKind::ArcTan, {make_mul({number(2), X()})})}));
+  const Expression tr = addv({number(1), make_mul({rational(9, 4), pow(X(), 2)})});  // 1+(9/4)x²
+  golden_case("2.124 m=3/2", number(1) / tr,
+              make_mul({rational(2, 3), make_fn(FnKind::ArcTan, {make_mul({rational(3, 2), X()})})}));
+  const Expression u = addv({number(1), make_mul({number(2), X()})});            // afim 2x+1
+  const Expression tu = addv({number(1), make_mul({number(9), pow(u, number(2))})});  // 1+9(2x+1)²
+  golden_case("2.124 afim", number(1) / tu,
+              make_mul({rational(1, 6), make_fn(FnKind::ArcTan, {make_mul({number(3), u})})}));
+  golden_case("2.145-2×atan", X() / t9, make_mul({rational(1, 18), log(t9)}));
+  // [L3] constante geral A≠1: 1/(9+x²) = atan(x/3)/3 e 1/(4+x²) = atan(x/2)/2 (G&R 2.141).
+  golden_case("2.141 A=9", number(1) / addv({number(9), pow(X(), 2)}),
+              make_mul({rational(1, 3),
+                        make_fn(FnKind::ArcTan, {make_mul({rational(1, 3), X()})})}));
+  golden_case("2.141 A=4", number(1) / addv({number(4), pow(X(), 2)}),
+              make_mul({rational(1, 2),
+                        make_fn(FnKind::ArcTan, {make_mul({rational(1, 2), X()})})}));
+  golden_absence("2.124 nã-quadrado", number(1) / addv({number(2), pow(X(), 3)}),
+                 "grau ≠ 2 fora da forma quadrática — ausência honesta");
+  golden_absence("2.124 raiz=√2",
+                 number(1) / addv({number(1), make_mul({number(2), pow(X(), 2)})}),
+                 "√(B/A)=√2 irracional — dobra exata impossível (L3: permanece ausente honesto)");
+}
+
+// G&R 2.311: ∫e^(ax) dx = e^(ax)/a (com escalares constantes fora, regra 2.02-1).
+void test_gr_exponencial_231() {
+  const Expression a = make_mul({rational(-1, 2), X()});
+  golden_case("2.311 a=-1/2", exp(a), make_mul({number(-2), exp(a)}));
+  const Expression b = addv({number(2), make_mul({number(3), X()})});
+  golden_case("2.311+2.02-1", make_mul({number(6), exp(b)}), make_mul({number(2), exp(b)}));
+  const Expression c = addv({number(1), make_mul({rational(1, 3), X()})});
+  golden_case("2.311 shift", exp(c), make_mul({number(3), exp(c)}));
+}
+
+// G&R 2.414-1/2.415-8 (+substituição linear 2.02-7): ∫sinh(ax+b) = cosh(ax+b)/a etc.
+void test_gr_hiperbolicas_241() {
+  const Expression u = addv({make_mul({rational(1, 2), X()}), make_mul({rational(3, 2)})});  // (x+3)/2
+  // A forma canônica publicada traz a constante ANTES do termo linear dentro do Cosh.
+  const Expression u_canon =
+      addv({make_mul({rational(3, 2)}), make_mul({rational(1, 2), X()})});
+  golden_case("2.414-1 lin", make_fn(FnKind::Sinh, {u}),
+              make_mul({number(2), make_fn(FnKind::Cosh, {u_canon})}));
+  const Expression n2 = make_mul({number(-2), X()});
+  golden_case("2.415-8 neg", make_fn(FnKind::Cosh, {n2}),
+              make_mul({rational(-1, 2), make_fn(FnKind::Sinh, {n2})}));
+  const Expression q5 = make_mul({rational(1, 5), X()});
+  golden_case("2.415-8 esc", make_fn(FnKind::Cosh, {q5}),
+              make_mul({number(5), make_fn(FnKind::Sinh, {q5})}));
+  // ∫tanh (G&R 2.01-24 + substituição linear): era ausência honesta; o motor de identidades
+  // dos transcendentes valida tanh ≡ sinh/cosh e a nova linha da tabela fecha com o oráculo.
+  const Expression t3 = make_mul({number(3), X()});
+  golden_case("2.01-24", make_fn(FnKind::Tanh, {X()}),
+              log(make_fn(FnKind::Cosh, {X()})));
+  golden_case("2.01-24 lin", make_fn(FnKind::Tanh, {t3}),
+              make_mul({rational(1, 3), log(make_fn(FnKind::Cosh, {t3}))}));
+}
+
+// G&R 2.531-1/-2: ∫sin(ax+b) = −cos(ax+b)/a, ∫cos(ax+b) = sin(ax+b)/a com substituição linear.
+void test_gr_trig_lineares_2531() {
+  const Expression u = addv({number(2), make_mul({rational(-1, 3), X()})});      // 2−x/3
+  golden_case("2.531-1 lin", make_fn(FnKind::Sin, {u}),
+              make_mul({number(3), make_fn(FnKind::Cos, {u})}));
+  const Expression q = make_mul({number(4), X()});
+  golden_case("2.531-1 esc", make_mul({number(7), make_fn(FnKind::Sin, {q})}),
+              make_mul({rational(-7, 4), make_fn(FnKind::Cos, {q})}));
+  const Expression w = addv({number(2), make_mul({number(-5), X()})});
+  golden_case("2.531-2 lin", make_fn(FnKind::Cos, {w}),
+              make_mul({rational(-1, 5), make_fn(FnKind::Sin, {w})}));
+  // ∫tan(2x) (G&R 2.01-11 + substituição linear): era gap do oráculo (tan≢sin/cos); o motor
+  // de identidades dos transcendentes fechou a lacuna — proposta da tabela aceita por derivação.
+  const Expression t2 = make_mul({number(2), X()});
+  golden_case("2.01-11 lin", make_fn(FnKind::Tan, {t2}),
+              make_mul({rational(-1, 2), log(make_fn(FnKind::Cos, {t2}))}));
+}
+
+// G&R 2.02-1/-2 (linearidade): somas cujos termos cada um fecha continuam fechando.
+// [L2] A "fragilidade de 3 termos" registrada aqui NÃO reproduce mais após o cancelamento
+// racional L1 + normalização compartilhada: somas triplas fecham e são cobertas por
+// test_l2_linearidade abaixo (a comparação canônica é por mapas ordenados, logo INSENSÍVEL à
+// ordem dos termos — a limitação antiga era de outra camada e foi sanada).
+void test_gr_combinacoes_202() {
+  const Expression lin = addv({number(1), make_mul({number(3), X()})});          // 3x+1
+  const Expression recip = number(1) / lin;
+  const Expression logr = make_mul({rational(1, 3), log(lin)});
+  golden_case("2.02-2 par alg", pow(X(), number(2)) + recip,
+              make_add({make_mul({rational(1, 3), pow(X(), number(3))}), logr}));
+  const Expression sin2 = make_fn(FnKind::Sin, {make_mul({number(2), X()})});
+  golden_case("2.02-2 par trig", sin2 + recip,
+              make_add({make_mul({rational(-1, 2), make_fn(FnKind::Cos, {make_mul({number(2), X()})})}),
+                        logr}));
+}
+
+// Definidas por Fundamento do Câulo (G&R 2.02-3/4: d/dx∫f = f) com frontiers racionais exatos.
+// --- NÍVEL L1: cancelamento racional canônico na camada compartilhada ---------------------
+// canon_rat_functions_equal prova igualdade de funções racionais por produto cruzado sobre
+// polinômios canônicos — mais forte que equivalent() público (que mantém os contratos de
+// domínio D01/D04). Os asserts fixam OS DOIS contratos lado a lado.
+void test_l1_cancelamento_racional() {
+  const Expression d = addv({number(7), make_mul({number(-2), X()}), make_mul({number(5), pow(X(), 2)})});
+  const Expression half_scaled = (number(10) * X() - number(2)) / (number(2) * d);
+  CanonBudget budget{4096};
+  check(canon_rat_functions_equal((number(5) * X() - number(1)) / d, half_scaled,
+                                  Assumptions{}, budget),
+        "L1: (5x−1)/D ≡ (10x−2)/(2D) provado por produto cruzado (cancelamento k·f'/f)");
+  check(!canon_rat_functions_equal((number(5) * X() - number(1)) / d,
+                                   (number(5) * X() + number(1)) / d, Assumptions{}, budget),
+        "L1 adversarial: numerator distinto permanece DISTINTO (prova, não palpite)");
+  // Contrato do core PRESERVADO: equivalent() público continua sem prova de domínio (D01/D04).
+  check(!equivalent(X() / X(), number(1)),
+        "L1/Legado: equivalent() público mantém D01 (x/x sem prova de domínio)");
+  check(!equivalent(make_mul({number(0), pow(X(), -1LL)}), number(0)),
+        "L1/Legado: equivalent() público mantém D04 (0*(1/x) fora do domínio validado)");
+  // O oráculo de integração consome a camada: ∫(5x−1)/(5x²−2x+7) fecha com forma exata.
+  golden_case("L1 f'/f escala 1/2", (number(5) * X() - number(1)) / d,
+              make_mul({rational(1, 2), log(d)}));
+}
+
+void l2_trio_goldens();
+
+// --- NÍVEL L2: LEI DA LINEARIDADE ∫(f+g) = ∫f + ∫g ------------------------------------------
+// Teste dourado estrutural: a primitiva da SOMA deve coincidir (via equivalent) com a soma das
+// primitivas individuais — a própria enunciado da regra 2.02-1, não só cada caso isolado.
+void test_l2_linearidade() {
+  const IntegrateOptions opt = antiderivative_only();
+  auto primitive_of = [&opt](const Expression& f) -> std::optional<Expression> {
+    const IntegrationResult r = integrate(f, X(), opt);
+    if (!r.resolved()) return std::nullopt;
+    return r.value;
+  };
+  // Lei para PAR: ∫(f+g) ≡ ∫f + ∫g quando ambos os lados existem.
+  auto pair_law = [&](const Expression& f, const Expression& g) {
+    const auto pf = primitive_of(f);
+    const auto pg = primitive_of(g);
+    const auto psum = primitive_of(addv({f, g}));
+    return pf && pg && psum && equivalent(*psum, addv({*pf, *pg}));
+  };
+  check(pair_law(pow(X(), number(2)), make_fn(FnKind::Sin, {X()})),
+        "L2: ∫(x²+sin x) = ∫x² + ∫sin x (lei da soma)");
+  check(pair_law(number(1) / X(), make_fn(FnKind::Cos, {make_mul({number(2), X()})})),
+        "L2: ∫(1/x + cos 2x) = ∫1/x + ∫cos 2x (mistura log×trig)");
+  // Ausência honesta preservada: UM termo sem linha derruba a soma inteira (nenhum palpite).
+  const IntegrationResult mixed =
+      integrate(addv({X(), make_mul({X(), sin(X())})}), X(), antiderivative_only());
+  check(!mixed.resolved(), "L2: x + x·sen x permanece ausente (x·sen x exige partes)");
+  l2_trio_goldens();
+}
+
+// Lei para TRIO (a fragilidade antiga de 3 termos) e trios tabelados puros.
+void l2_trio_goldens() {
+  const Expression lin = addv({number(1), make_mul({number(3), X()})});
+  const Expression trio = addv({pow(X(), number(2)), number(1) / lin,
+                                make_fn(FnKind::Sin, {make_mul({number(2), X()})})});
+  const IntegrationResult trio_result = integrate(trio, X(), antiderivative_only());
+  const Expression cos2x = make_fn(FnKind::Cos, {make_mul({number(2), X()})});
+  check(trio_result.resolved() &&
+            equivalent(trio_result.value,
+                       addv({calc_detail::fold_exact(make_mul({rational(1, 3), pow(X(), number(3))})),
+                             calc_detail::fold_exact(make_mul({rational(1, 3), log(lin)})),
+                             calc_detail::fold_exact(make_mul({rational(-1, 2), cos2x}))})),
+        "L2: ∫(x² + 1/(3x+1) + sen 2x) = x³/3 + log(3x+1)/3 − cos(2x)/2 (trio)");
+  check(derivation_oracle(trio, trio_result.value), "L2 trio confirmado derivando");
+  // Trio puro tabelado e trio de reciprocais (cada termo sua linha própria):
+  const Expression trig_trio = addv({make_fn(FnKind::Sin, {X()}), make_fn(FnKind::Cos, {X()}),
+                                     make_fn(FnKind::Exp, {X()})});
+  golden_case("L2 trig-trio", trig_trio,
+              addv({calc_detail::fold_exact(make_mul({number(-1), cos(X())})), sin(X()), exp(X())}));
+  const Expression frac_trio = addv({number(1) / X(), number(1) / addv({X(), number(1)}),
+                                     number(1) / addv({X(), number(2)})});
+  golden_case("L2 frac-trio", frac_trio,
+              addv({log(X()), log(addv({number(1), X()})), log(addv({number(2), X()}))}));
+}
+
+void l4_ausencias();
+
+// --- NÍVEL L4: SUBSTITUIÇÃO DIRETA GENÉRICA f(g(x))·g′(x) ----------------------------------
+// Reconhecimento de forma estrutural (núcleo tabelado K(g) × resto proporcional à jacobiana g′)
+// SEM exigir simplificação prévia; toda proposta passa pelo oráculo oficial de derivação.
+void test_l4_substituicao_generica() {
+  const Expression x2 = pow(X(), number(2));
+  // Casos clássicos de u-sub: 2x·cos(x²) = sen(x²); x·e^{x²} = e^{x²}/2 (jacobiana 2x).
+  golden_case("L4 cos(x^2)", make_mul({number(2), X(), make_fn(FnKind::Cos, {x2})}),
+              make_fn(FnKind::Sin, {x2}));
+  golden_case("L4 exp(x^2)", make_mul({X(), exp(x2)}),
+              make_mul({rational(1, 2), exp(x2)}));
+  // Potência composta fracionária: 3x·√(x²+1) = (x²+1)^{3/2} (G&R 2.14x, forma du/u-sub).
+  const Expression raiz = make_pow(addv({number(1), x2}), rational(1, 2));
+  golden_case("L4 sqrt composta", make_mul({number(3), X(), raiz}),
+              make_pow(addv({number(1), x2}), rational(3, 2)));
+  // Recíproca composta: sen x / cos²x = 1/cos x (kernel Pow(cos,-2), jacobiana −sen x).
+  golden_case("L4 sen/cos^2",
+              make_mul({make_fn(FnKind::Sin, {X()}), make_pow(make_fn(FnKind::Cos, {X()}), number(-2))}),
+              make_pow(make_fn(FnKind::Cos, {X()}), number(-1)));
+  // Combinação L2×L4: cada termo usa uma técnica diferente e a soma fecha.
+  golden_case("L4+L2 mix", addv({make_mul({number(2), X(), make_fn(FnKind::Cos, {x2})}),
+                                 make_mul({X(), exp(x2)})}),
+              addv({make_fn(FnKind::Sin, {x2}), make_mul({rational(1, 2), exp(x2)})}));
+  l4_ausencias();
+}
+
+// Ausências honestas que a substituição genérica NÃO deve fabricar (critério transversal).
+void l4_ausencias() {
+  golden_absence("L4 x*cos(x^3)", make_mul({X(), make_fn(FnKind::Cos, {pow(X(), number(3))})}),
+                 "jacobiana 3x^2 não é proporcional a x — exige outra técnica");
+  golden_absence("L4 cos(x^2) isolada", make_fn(FnKind::Cos, {pow(X(), number(2))}),
+                 "primitiva não elementar tabela-supported (erro de Gauss)");
+  golden_absence("L4 sen*cos", make_mul({make_fn(FnKind::Sin, {X()}),
+                                         make_fn(FnKind::Cos, {X()})}),
+                 "dois núcleos: exigiria identidade produto-soma (território transcendentes)");
+  golden_absence("L4 exp(x^2) preservada", exp(pow(X(), number(2))),
+                 "sem fator jacobiano: permanece ausência honesta da tabela");
+}
+
+void test_gr_definidas_ftc() {
+  auto value_is = [](const Expression& f, Expression lo, Expression hi, Rational expected) {
+    const IntegrationResult r =
+        integrate_definite(f, IteratedRange{X(), lo, hi}, antiderivative_only());
+    return r.resolved() && r.value.try_rational() == expected;
+  };
+  check(value_is(pow(X(), number(3)), number(0), number(2), Rational{4}), "∫₀² x³ = 4 exato");
+  check(value_is(pow(X(), number(2)), number(-1), number(1), Rational(2, 3)), "∫₋₁¹ x² = 2/3 exato");
+  check(value_is(number(3) * pow(X(), 2) + number(2) * X(), number(0), number(1), Rational{2}),
+        "∫₀¹ (3x²+2x) = 2 exato");
+  const Expression v = addv({number(1), make_mul({number(2), X()})});
+  check(value_is(pow(v, number(3)), number(1), number(3), Rational{290}), "∫₁³ (2x+1)³ = 290 exato");
+  check(value_is(make_mul({number(4), make_pow(addv({number(1), X()}), number(-2))}),
+                 number(0), number(2), Rational(8, 3)),
+        "∫₀² 4/(x+1)² = 8/3 exato");
+  const IntegrateOptions none = antiderivative_only();
+  check(!integrate_definite(make_pow(X(), number(-1)), IteratedRange{X(), number(1), number(2)}, none)
+            .resolved(),
+        "∫₁² dx/x: log(2) irracional simbólico não dobra — ausência honesta");
+  check(!integrate_definite(make_pow(X(), rational(1, 2)), IteratedRange{X(), number(0), number(1)}, none)
+            .resolved(),
+        "∫₀¹ √x: fold exato só cobre expoente inteiro nos limites — ausência honesta");
+}
+
 }  // namespace
 
 int main() {
@@ -385,6 +718,19 @@ int main() {
   scenario("integrais-arcotg", test_integrais_arcotg);
   scenario("integrais-definidas", test_integrais_definidas);
   scenario("definidas-honestas", test_definidas_honestas);
+  scenario("gr-substituicao-linear-201", test_gr_substituicao_linear_201);
+  scenario("gr-potencias-afins", test_gr_potencias_afins);
+  scenario("gr-log-lineares", test_gr_log_lineares);
+  scenario("gr-log-quadraticos", test_gr_log_quadraticos);
+  scenario("gr-arctg-unitario", test_gr_arctg_unitario);
+  scenario("gr-exponencial-231", test_gr_exponencial_231);
+  scenario("gr-hiperbolicas-241", test_gr_hiperbolicas_241);
+  scenario("gr-trig-lineares-2531", test_gr_trig_lineares_2531);
+  scenario("gr-combinacoes-202", test_gr_combinacoes_202);
+  scenario("l1-cancelamento-racional", test_l1_cancelamento_racional);
+  scenario("l2-linearidade", test_l2_linearidade);
+  scenario("l4-substituicao-generica", test_l4_substituicao_generica);
+  scenario("gr-definidas-ftc", test_gr_definidas_ftc);
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
   scenario("series-cos-exp-log", test_series_cos_exp_log);

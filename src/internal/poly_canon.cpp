@@ -516,4 +516,155 @@ std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& 
   return make_add(terms);
 }
 
+// --- [extensão integracoes-tecnicas L1] Funções racionais canônicas num/den -----------------
+//
+// decomposição SOMENTE por formas exatas: átomos e somas/produtos/potências INTEIRAS de
+// polynomializáveis. Expoente fracionário/irracional vira átomo opaco (a chave estrutural do nó
+// inteiro entra na chave-átomo), preservando soundness por homomorfismo de substituição.
+namespace {
+
+// Expoente inteiro cabível em monômio (sinal livre; trava anti-soufflement como canon).
+bool rat_is_integer_exp(const Rational& value, long long* out) {
+  if (!(value.denominator() == rat_one())) return false;
+  const Integer& n = value.numerator();
+  if (!n.fits_long_long()) return false;
+  *out = n.to_long_long();
+  return *out >= -kMaxMonomialExponent && *out <= kMaxMonomialExponent;
+}
+
+// Nó não-decomponível como átomo opaco: falha quando a chave estrutural esgota o budget.
+std::optional<CanonPoly> opaque_atom(const Expression& expr, CanonBudget& budget) {
+  const std::string key = args_key(expr, budget, 0, nullptr);
+  if (key.empty()) return std::nullopt;
+  CanonPoly atom;
+  atom.emplace(mono_single(key), rat_one());
+  return atom;
+}
+
+// (na/da) + (nb/db) = (na*db + nb*da) / (da*db); nulo sob esgotamento de budget.
+std::optional<CanonRatForm> rat_add_forms(const CanonRatForm& left, const CanonRatForm& right,
+                                          CanonBudget& budget) {
+  const auto numer = canon_poly_mul(left.num, right.den, budget);
+  const auto cross = canon_poly_mul(right.num, left.den, budget);
+  const auto denom = canon_poly_mul(left.den, right.den, budget);
+  if (!numer || !cross || !denom) return std::nullopt;
+  CanonRatForm merged;
+  merged.num = canon_poly_add(*numer, *cross);
+  merged.den = prune_zero(*denom);
+  return merged;
+}
+
+CanonRatForm rat_unit(Rational value) {
+  CanonRatForm form;
+  if (!value.is_zero()) form.num.emplace(MonoKey{}, value);
+  form.den = poly_one();
+  return form;
+}
+
+std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
+                                   CanonBudget& budget);
+
+std::optional<CanonRatForm> rat_of_sum(const std::vector<Expression>& terms,
+                                       const Assumptions& assumptions, CanonBudget& budget) {
+  CanonRatForm acc = rat_unit(Rational{0});   // zero: {vazio, um}
+  for (const Expression& term : terms) {
+    const auto part = rat_of(term, assumptions, budget);
+    if (!part) return std::nullopt;
+    const auto merged = rat_add_forms(acc, *part, budget);
+    if (!merged) return std::nullopt;
+    acc = *merged;
+  }
+  return acc;
+}
+
+std::optional<CanonRatForm> rat_of_product(const std::vector<Expression>& factors,
+                                           const Assumptions& assumptions, CanonBudget& budget) {
+  CanonRatForm acc;
+  acc.num = poly_one();
+  acc.den = poly_one();
+  for (const Expression& factor : factors) {
+    const auto part = rat_of(factor, assumptions, budget);
+    if (!part) return std::nullopt;           // TODOS os fatores validados antes de absorver zero
+    const auto numer = canon_poly_mul(acc.num, part->num, budget);
+    const auto denom = canon_poly_mul(acc.den, part->den, budget);
+    if (!numer || !denom) return std::nullopt;
+    acc.num = prune_zero(*numer);
+    acc.den = prune_zero(*denom);
+  }
+  return acc;
+}
+
+// u^m com expoente inteiro: m >= 0 eleva num e den; m < 0 inverte (u^-m = den^m/num^m).
+// Um denominador resultante ZERO (0^-m) é recusa honesta — divisão por zero nunca publica.
+std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions& assumptions,
+                                       CanonBudget& budget) {
+  const auto args = expr.args();
+  long long exponent = 0;
+  if (args.size() != 2 || args[1].type() != NodeType::Rational ||
+      !rat_is_integer_exp(args[1].rational_value(), &exponent)) {
+    const auto atom = opaque_atom(expr, budget);
+    if (!atom) return std::nullopt;
+    return CanonRatForm{*atom, poly_one()};   // expoente fracionário: átomo opaco
+  }
+  const auto base = rat_of(args[0], assumptions, budget);
+  if (!base) return std::nullopt;
+  const long long magnitude = exponent < 0 ? -exponent : exponent;
+  const auto up = int_pow(exponent < 0 ? base->den : base->num, magnitude, budget);
+  const auto down = int_pow(exponent < 0 ? base->num : base->den, magnitude, budget);
+  if (!up || !down || down->empty()) return std::nullopt;
+  CanonRatForm powered;
+  powered.num = prune_zero(*up);
+  powered.den = prune_zero(*down);
+  return powered;
+}
+
+std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
+                                   CanonBudget& budget) {
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Rational:
+      return rat_unit(expr.rational_value());
+    case NodeType::Symbol:
+    case NodeType::Constant:
+    case NodeType::Fn: {
+      const auto atom = atom_poly(expr, budget, nullptr);
+      if (!atom) return std::nullopt;
+      return CanonRatForm{*atom, poly_one()};
+    }
+    case NodeType::Add: {
+      std::vector<Expression> terms;
+      canon_flatten(expr, NodeType::Add, terms);
+      return rat_of_sum(terms, assumptions, budget);
+    }
+    case NodeType::Mul: {
+      std::vector<Expression> factors;
+      canon_flatten(expr, NodeType::Mul, factors);
+      return rat_of_product(factors, assumptions, budget);
+    }
+    case NodeType::Pow:
+      return rat_of_pow(expr, assumptions, budget);
+    default:
+      return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
+  }
+}
+
+}  // namespace
+
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                CanonBudget& budget) {
+  return rat_of(expr, assumptions, budget);
+}
+
+bool canon_rat_functions_equal(const Expression& left, const Expression& right,
+                               const Assumptions& assumptions, CanonBudget& budget) {
+  const auto lhs = rat_of(left, assumptions, budget);
+  const auto rhs = rat_of(right, assumptions, budget);
+  if (!lhs || !rhs) return false;
+  const auto across = canon_poly_mul(lhs->num, rhs->den, budget);
+  const auto back = canon_poly_mul(rhs->num, lhs->den, budget);
+  if (!across || !back) return false;
+  return canon_is_zero(canon_poly_sub(*across, *back));
+}
+
 }  // namespace symmath

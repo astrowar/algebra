@@ -101,4 +101,26 @@ std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& 
 std::optional<std::pair<CanonPoly, CanonPoly>>
 canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget);
 
+// [extensão integracoes-tecnicas L1] Normalização racional canônica ADITIVA: par num/den de
+// polinômios canônicos (den NUNCA zero) representando a expressão como função racional exata.
+// Subtermos não polynomializáveis (potências fracionárias etc.) viram ÁTOMOS OPAcos: provar
+// igualdade polinomial sobre eles continua SOUND (homomorfismo de substituição). Ausência
+// honesta para formas fora do domínio (aproximados NS-05, Lambda/Hold/etc., budget esgotado).
+struct CanonRatForm {
+  CanonPoly num;   // numerador (vazio <=> zero)
+  CanonPoly den;   // denominador (nunca zero)
+};
+
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                CanonBudget& budget);
+
+// Prova por produto cruzado: l ≡ r ⟺ num_l*den_r − num_r*den_l ≡ 0. É MAIS forte que
+// equivalent() publico (cancela frações k*f'/f ≡ numer/f destravando o oráculo de integração),
+// mas os contratos de domínio do core (D01 x/x, D04 0*(1/x)) permanecem INALTERADOS: a forma
+// pública equivalent() continua sem prova de domínio. Uso previsto: camada de verificação
+// matemática (oráculo de derivação), nunca como substituta do contrato público.
+bool canon_rat_functions_equal(const Expression& left, const Expression& right,
+                               const Assumptions& assumptions, CanonBudget& budget);
+
 }  // namespace symmath

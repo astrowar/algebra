@@ -29,3 +29,4 @@ Testing/
 tools/__pycache__/
 *.pyc
 tools/module_report.txt
+docs/reference/integral_tables/

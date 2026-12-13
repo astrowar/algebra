@@ -92,6 +92,9 @@ std::optional<Expression> elementary_primitive(FnKind kind, const Expression& ar
     case FnKind::Exp:  return exp(arg);
     case FnKind::Sinh: return make_fn(FnKind::Cosh, {arg});   // sem fábrica pública sinh/cosh
     case FnKind::Cosh: return make_fn(FnKind::Sinh, {arg});   // construtores tipados do núcleo
+    // ∫tanh = log(cosh): identidade tanh ≡ sinh/cosh entregue pelo motor de identidades faz o
+    // oráculo oficial provar a derivação (d log(cosh u)·u' ≡ tanh·u'). G&R 2.01-24/2.41.
+    case FnKind::Tanh: return log(make_fn(FnKind::Cosh, {arg}));
     default:           return std::nullopt;                          // fora da tabela: ausência
   }
 }
@@ -222,34 +225,169 @@ std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x
   return scale_by(canon_rat_expr(*scale), log(shape.denominator));
 }
 
-// Base reconhecida como u² + 1 (dois termos: um quadrado perfeito e o literal 1).
-std::optional<Expression> square_plus_unit_base(const Expression& denominator) {
-  if (denominator.type() != NodeType::Add) return std::nullopt;
-  const auto terms = denominator.args();
-  if (terms.size() != 2) return std::nullopt;
+// Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
+// Devolve (base u, multiplicador); coeficiente negativo/nulo ou fatores não numéricos → nullopt
+// (1 − m²u² é território de parciais/log — fora desta linha; ausência honesta).
+std::optional<std::pair<Expression, Rational>> quadratic_term_shape(const Expression& term) {
   const Rational two{2};
   const Rational one{1};
+  if (term.type() == NodeType::Pow) {
+    const auto power = term.args()[1].try_rational();
+    if (power && *power == two) return std::make_pair(term.args()[0], one);
+    return std::nullopt;
+  }
+  if (term.type() != NodeType::Mul) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  std::optional<Expression> base;
+  Rational coefficient{1};
+  for (const auto& factor : factors) {
+    const auto power = factor.type() == NodeType::Pow ? factor.args()[1].try_rational()
+                                                      : std::nullopt;
+    if (power && *power == two) {
+      if (base) return std::nullopt;                 // dois quadrados: fora do escopo
+      base = factor.args()[0];
+      continue;
+    }
+    const auto rat = factor.try_rational();
+    if (!rat) return std::nullopt;
+    coefficient = canon_rat_mul(coefficient, *rat);
+  }
+  if (!base || coefficient.is_negative() || coefficient.is_zero()) return std::nullopt;
+  return std::make_pair(*base, coefficient);
+}
+
+// Raiz quadrada inteira EXATA por busca binária em inteiros (determinística, sem float).
+std::optional<long long> exact_isqrt(long long value) {
+  if (value < 0) return std::nullopt;
+  long long low = 0;
+  long long high = value;
+  while (low < high) {
+    const long long mid = low + (high - low + 1) / 2;
+    if (mid > 0 && mid > value / mid) high = mid - 1;
+    else low = mid;
+  }
+  return low * low == value ? std::optional<long long>{low} : std::nullopt;
+}
+
+// Raiz racional exata de r ≥ 0: numerador e denominador ambos quadrados perfeitos. O que não
+// dobra exatamente devolve ausência — nunca aproximação float (política fold_exact do módulo).
+std::optional<Rational> rational_square_root(const Rational& value) {
+  if (value.is_negative()) return std::nullopt;
+  const auto& num = value.numerator();
+  const auto& den = value.denominator();
+  if (!num.fits_long_long() || !den.fits_long_long()) return std::nullopt;
+  const auto root_num = exact_isqrt(num.to_long_long());
+  const auto root_den = exact_isqrt(den.to_long_long());
+  if (!root_num || !root_den || *root_den == 0) return std::nullopt;
+  return Rational{*root_num, *root_den};   // construtor explícito (long long, long long)
+}
+
+// Denominador lido como par POSITIVO A + B·u² (A, B racionais > 0, u base qualquer): o expoente
+// quadrático vem de quadratic_term_shape e a constante geral generaliza a forma unitária antiga
+// 1 + m²u² (G&R 2.141/2.124, z₂ com ab > 0). Constante não-positive ou forma estranha → nullopt.
+struct ScaledQuadratic {
+  Rational a_coeff;   // constante A > 0
+  Expression base;    // base u do termo quadrático
+  Rational b_coeff;   // coeficiente B > 0 de u²
+};
+
+std::optional<ScaledQuadratic> scaled_quadratic_denominator(const Expression& den) {
+  if (den.type() != NodeType::Add) return std::nullopt;
+  const auto terms = den.args();
+  if (terms.size() != 2) return std::nullopt;
   for (std::size_t slot = 0; slot < 2; ++slot) {
-    const auto& term = terms[slot];
-    const auto& other = terms[1 - slot];
-    const auto power = term.type() == NodeType::Pow ? term.args()[1].try_rational()
-                                                    : std::nullopt;
-    const auto unit = other.try_rational();
-    if (power && *power == two && unit && *unit == one) return term.args()[0];
+    const auto constant = terms[1 - slot].try_rational();
+    if (!constant || constant->is_zero() || constant->is_negative()) continue;
+    const auto quad = quadratic_term_shape(terms[slot]);
+    if (!quad) return std::nullopt;
+    return ScaledQuadratic{*constant, quad->first, quad->second};
   }
   return std::nullopt;
 }
 
-// Fórmula ∫du/(u²+1) = atan(u) com u = ax+b afim: cobre 1/(x²+1) e 1/((x+1)²+1) (tsv R07-006).
+// Fórmula ∫du/(A+B·u²) GENERALIZADA: k = √(B/A) racional EXATO e u = a·x+b afim ⇒
+// primitiva atan(k·u)/(a·A·k). Cobre 1/(x²+1), 1/((x+1)²+1) (tsv R07-006), 1/(1+m²x²) e
+// 1/(a²+x²) (G&R 2.141/2.124, ex. 1/(9+x²) = atan(x/3)/3). √(B/A) irracional (ex. 1/(1+2x²)
+// pede √2) permanece AUSÊNCIA honesta — nunca aproximação (política fold_exact do módulo).
 std::optional<Expression> row_atan(const Expression& e, const Expression& x) {
   const auto reciprocal = split_reciprocal(e);
-  if (!reciprocal) return std::nullopt;
-  const auto base = square_plus_unit_base(reciprocal->denominator);
-  if (!base) return std::nullopt;
-  const auto affine = affine_shape(*base, x);
+  if (!reciprocal || !reciprocal->numerators.empty()) return std::nullopt;
+  const auto denom = scaled_quadratic_denominator(reciprocal->denominator);
+  if (!denom) return std::nullopt;
+  const auto affine = affine_shape(denom->base, x);
   if (!affine) return std::nullopt;
-  return scale_by(canon_rat_expr(one_over(affine->slope)),
-                  make_fn(FnKind::ArcTan, {*base}));   // atan: sem fábrica pública no núcleo
+  const auto ratio = canon_rat_div(denom->b_coeff, denom->a_coeff);
+  const auto root = ratio ? rational_square_root(*ratio) : std::nullopt;
+  if (!root) return std::nullopt;                        // √ irracional: ausência honesta
+  const Expression inner = calc_detail::fold_exact(make_mul({canon_rat_expr(*root), denom->base}));
+  const Rational divisor = canon_rat_mul(affine->slope, canon_rat_mul(denom->a_coeff, *root));
+  return scale_by(canon_rat_expr(one_over(divisor)),
+                  make_fn(FnKind::ArcTan, {inner}));   // atan: sem fábrica pública no núcleo
+}
+
+// --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
+// Estratégia (docs/integracao_roadmap.md nível 4): TESTE DE FORMA estrutural, sem exigir
+// simplificação prévia. Um fator do produto é um NÚCLEO tabelado K(g) (Fn elementar ou Pow de
+// expoente racional); o RESTO R deve ser proporcional à jacobiana g′ com razão RACIONAL s —
+// a prova usa só a camada canônica compartilhada (mesma de proportional_scale). A proposta
+// s·A(g) só publica se o ORÁCULO de derivação público confirmar (verified_primitive): forma
+// estrutural propõe, derivação confirma — jamais palpite.
+
+// Núcleo composto reconhecido em UM fator: {base g, primitiva A(g) com A′ = núcleo}.
+struct CompositeKernel {
+  Expression inner;            // g(x)
+  Expression antiderivative;   // A(g) tratando g como variável
+};
+
+std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
+  if (factor.type() == NodeType::Fn) {
+    const auto args = factor.args();
+    if (args.size() != 1) return std::nullopt;
+    const auto primitive = elementary_primitive(factor.fn_kind(), args[0]);
+    if (!primitive) return std::nullopt;
+    return CompositeKernel{args[0], *primitive};
+  }
+  if (factor.type() != NodeType::Pow) return std::nullopt;
+  const auto args = factor.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto power = args[1].try_rational();
+  if (!power) return std::nullopt;                       // expoente simbólico: fora
+  if (*power == Rational{-1}) return CompositeKernel{args[0], log(args[0])};
+  const Rational shifted = canon_rat_add(*power, Rational{1});
+  return CompositeKernel{args[0], scale_by(canon_rat_expr(one_over(shifted)),
+                                           make_pow(args[0], canon_rat_expr(shifted)))};
+}
+
+// Proposta para um candidato a núcleo: resto R dos OUTROS fatores deve ser proporcional à
+// jacobiana g′ com razão racional s ⇒ primitiva s·A(g). Sem prova de proporcionalidade, nada.
+std::optional<Expression> composite_proposal(const std::vector<Expression>& factors,
+                                             std::size_t kernel_index, const CompositeKernel& kernel,
+                                             const Expression& x) {
+  std::vector<Expression> rest;
+  for (std::size_t i = 0; i < factors.size(); ++i)
+    if (i != kernel_index) rest.push_back(factors[i]);
+  const Expression remainder =
+      rest.empty() ? number(1) : calc_detail::fold_exact(make_mul(rest));
+  const Expression jacobian = differentiate(kernel.inner, x);
+  if (jacobian.is_null()) return std::nullopt;
+  const auto scale = proportional_scale(remainder, jacobian);
+  if (!scale) return std::nullopt;
+  return scale_by(canon_rat_expr(*scale), kernel.antiderivative);
+}
+
+// Produto com UM núcleo tabelado K(g) cujo resto casa com a jacobiana: tenta CADA fator como
+// núcleo candidato e usa o primeiro proporcional (sen/cos² tem dois candidatos válidos em forma).
+// Dois núcleos genuínos (x·sen x) ou jacobiana não proporcional caem em ausência honesta.
+std::optional<Expression> row_composite(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    const auto kernel = composite_kernel(factors[i]);
+    if (!kernel) continue;
+    if (const auto proposal = composite_proposal(factors, i, *kernel, x)) return proposal;
+  }
+  return std::nullopt;
 }
 
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
@@ -262,6 +400,7 @@ std::optional<Expression> integrate_node(const Expression& e, const Expression& 
     case NodeType::Mul:
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
+      if (const auto composite = row_composite(e, x)) return composite;
       return row_scaled(e, x, depth);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
       if (const auto ratio = row_log_ratio(e, x)) return ratio;

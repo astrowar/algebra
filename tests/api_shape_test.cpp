@@ -951,6 +951,27 @@ void test_feedback_contract_details() {
 // Superficie de Calculus (tutorial Wolfram) — declaration + stub
 // ---------------------------------------------------------------------------
 
+// Secao de OPCOES de integracao extraida para manter o corpo principal dentro do teto de
+// linhas (regra dura do repo). [L4]: os goldens de substituicao direta ficam no corpo principal.
+void calculus_integrate_options_checks() {
+  // Opcoes da referencia (verificadas na pagina real): tri-estado e constante tipadas.
+  IntegrateOptions options;
+  check(options.conditions == ConditionPolicy::Automatic,
+        "GenerateConditions eh Automatic por padrao, nao booleano");
+  check(!options.principal_value, "PrincipalValue desligado por padrao");
+  check(options.constants == ConstantPolicy::NamedConstant,
+        "GeneratedParameters -> C por padrao");
+  options.principal_value = true;
+  options.conditions = ConditionPolicy::Never;
+  options.constants = ConstantPolicy::None;
+  // Integrandando genuinamente fora da tabela (e^(x^2) nao tem primitiva elementar):
+  check(integrate(exp(pow(X(), 2)), X(), options).status == IntegrationStatus::Unevaluated,
+        "opções não simulam sucesso (ausencia honesta preservada)");
+  check(std::string(condition_policy_name(ConditionPolicy::Always)) == "always" &&
+            std::string(constant_policy_name(ConstantPolicy::IndexedConstants)) == "indexed",
+        "politicas tem nomes diagnosticos");
+}
+
 void test_calculus_surface() {
   group("calculus-superficie");
 
@@ -964,28 +985,20 @@ void test_calculus_surface() {
   check(differentiate(pow(X(), 2), X(), 2) == number(2),
         "segunda derivada de x² vale 2 — calculo real, nao stub");
 
-  // Integracao: resultados estruturados, com condicoes e status explícitos (fase 4b REAL).
+  // Integracao: resultado estruturado CONFIRMADO por derivacao. [L4] x·sen(x²) NAO exigia
+  // partes: substituicao direta u=x² resolve (∫ = -cos(x²)/2). O contrato antigo de ausencia
+  // ("exige partes") estava matematicamente desatualizado e foi substituido por golden real.
   const IntegrationResult indefinite = integrate(source, X());   // variavel agora é Expression
-  check(!indefinite.resolved(), "x·sen(x²) exige partes: indeterminada se declara nao resolvida");
-  check(indefinite.status == IntegrationStatus::Unevaluated, "ausência vira Unevaluated (fase 4b)");
-  check(!indefinite.has_free_constant && !indefinite.needs_conditions(), "sem constante/condição fabricada");
+  check(indefinite.resolved() && indefinite.status == IntegrationStatus::Closed,
+        "x·sen(x²) fecha via substituicao direta (L4): Closed confirmado por derivacao");
+  check(equivalent(indefinite.value, add({mul({rational(-1, 2), cos(pow(X(), 2))}), symbol("C")})),
+        "L4 golden: ∫x·sen(x²) = -cos(x²)/2 + C (forma canonica NamedConstant)");
+  check(indefinite.has_free_constant && !indefinite.needs_conditions(),
+        "familia +C declarada; nenhuma condicao fabricada");
   const IntegrationResult definite = integrate_definite(source, IteratedRange{X(), number(0), number(1)});
   check(definite.value.is_null(), "integral definida sem resultado exato dobrável (polo/símbolo)");
 
-  // Opcoes da referencia (verificadas na pagina real): tri-estado e constante tipadas.
-  IntegrateOptions options;
-  check(options.conditions == ConditionPolicy::Automatic,
-        "GenerateConditions eh Automatic por padrao, nao booleano");
-  check(!options.principal_value, "PrincipalValue desligado por padrao");
-  check(options.constants == ConstantPolicy::NamedConstant,
-        "GeneratedParameters -> C por padrao");
-  options.principal_value = true;
-  options.conditions = ConditionPolicy::Never;
-  options.constants = ConstantPolicy::None;
-  check(integrate(source, X(), options).status == IntegrationStatus::Unevaluated, "opções não simulam sucesso");
-  check(std::string(condition_policy_name(ConditionPolicy::Always)) == "always" &&
-            std::string(constant_policy_name(ConstantPolicy::IndexedConstants)) == "indexed",
-        "politicas tem nomes diagnosticos");
+  calculus_integrate_options_checks();
 
   // Hazard documentado: sem geracao de condicoes a convergencia pode se perder.
   check(IntegrationResult{}.status == IntegrationStatus::Unresolved &&

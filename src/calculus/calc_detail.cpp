@@ -181,7 +181,13 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
   const Expression left = fold_exact(expand(derived));
   const Expression right = fold_exact(expand(integrand));
   if (expr_equal(left, right)) return true;
-  return equivalent(left, right);
+  if (equivalent(left, right)) return true;
+  // [L1] Terceira perna: cancelamento RACIONAL canônico (produto cruzado num/den da camada
+  // compartilhada). Prova k*f'/f ≡ numer/f que equivalent() público não prova por contrato de
+  // domínio D01/D04 — aqui o contexto é confirmação matemática genérica (polos excetuados),
+  // então a forma mais forte é correta; o contrato público do core permanece intacto.
+  CanonBudget budget{4096};
+  return canon_rat_functions_equal(left, right, Assumptions{}, budget);
 }
 
 std::optional<AffineShape> affine_shape(const Expression& expr, const Expression& var) {
