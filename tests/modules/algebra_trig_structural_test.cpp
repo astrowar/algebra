@@ -677,6 +677,56 @@ void test_trg04_function_expand_adversarial() {
   check_trg04_function_expand_adversarial();
 }
 
+// ---------- COR-02: truncamento de complex_expand NÃO publica normalização parcial ---------
+
+namespace {
+
+// i² no fundo de uma pilha de `depth` multiplicações por x: a profundidade controla se o
+// percurso alcança o nó antes do teto de 128 níveis.
+Expression i_squared_under(int depth) {
+  Expression inner = pow(constant("i"), number(2));
+  for (int level = 0; level < depth; ++level) inner = mul({inner, X()});
+  return inner;
+}
+
+// Expectativa escrita À MÃO: i² vale -1, então a pilha de n fatores é (-1)·x·…·x (montada sem
+// usar complex_expand — comparação estrutural independente da operação sob teste).
+Expression negative_product(int factors) {
+  Expression product = number(-1);
+  for (int level = 0; level < factors; ++level) product = mul({product, X()});
+  return product;
+}
+
+std::size_t count_unreduced_i_squares(const Expression& expression) {
+  std::size_t found = expression.type() == NodeType::Pow && expression.args().size() == 2 &&
+                              expression.args()[0] == constant("i")
+                          ? 1
+                          : 0;
+  for (const Expression& child : expression.args()) found += count_unreduced_i_squares(child);
+  return found;
+}
+
+void test_cor02_complex_expand_truncamento() {
+  // CONTROLE dentro do orçamento: fecha i²=-1 e devolve -x^5 EXATO (comparação estrutural).
+  check(complex_expand(i_squared_under(5)) == negative_product(5),
+        "COR-02 controle: dentro do orçamento complex_expand fecha i²=-1 ⇒ -x·x·x·x·x exato");
+  // Oráculo independente nº2: equivalência matemática (não só forma) na pilha de 20 níveis.
+  check(equivalent(complex_expand(i_squared_under(20)), negative_product(20)),
+        "COR-02 controle nº2: equivalência matemática em profundidade 20 (oráculo independente)");
+  check(count_unreduced_i_squares(complex_expand(i_squared_under(20))) == 0,
+        "controle: nenhum i² sobrevive quando o percurso cabe no orçamento");
+  // ADVERSARIAL: acima do teto o percurso é INTERROMPIDO — antes publicava a árvore com i² ainda
+  // não reduzido (medido: 1 nó Pow por reduzir em profundidade 140 e 200); agora AUSÊNCIA.
+  check(complex_expand(i_squared_under(140)).is_null(),
+        "COR-02: cap de profundidade (140 > 128) ⇒ AUSÊNCIA, nunca subárvore por reduzir");
+  check(complex_expand(i_squared_under(200)).is_null(),
+        "COR-02: mesma ausência determinística em profundidade 200 (puro, C1)");
+  check(complex_expand(Expression()).is_null(),
+        "entrada nula segue sendo ausência (contrato pré-existente intacto)");
+}
+
+}  // namespace
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes-trig", test_transformacoes_trig);
@@ -701,5 +751,6 @@ int main() {
   scenario("trg04-factor-adversarial", test_trg04_factor_adversarial);
   scenario("trg04-function-expand-real", test_trg04_function_expand_real);
   scenario("trg04-function-expand-adversarial", test_trg04_function_expand_adversarial);
+  scenario("cor02-complex-expand-truncamento", test_cor02_complex_expand_truncamento);
   return report("algebra-trig-structural valida");
 }

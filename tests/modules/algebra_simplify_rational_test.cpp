@@ -867,6 +867,76 @@ void test_divisao_parametrica_adversarial_alg05() {
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// [COR-02] Fronteira das APIs que devolvem Expression puro: quando a operação NÃO decide,
+// o canal tem que DIZER isso. Dois cortes sound desta onda (ver docs/TODO.md COR-02):
+//   * collect() com variável que não canonicaliza a um átomo passa a devolver AUSÊNCIA, em vez
+//     da identidade silenciosa — alinhando com as irmãs coefficient()/exponent();
+//   * simplify/full_simplify/best_candidate sob ResourceLimits que CORTOU candidatas devolvem
+//     ausência em vez da entrada disfarçada de resposta convergida.
+// A política pinada anterior ("identidade honesta": a/x, apart/factor fora do domínio) NÃO muda.
+// Dupla verificação: forma canônica + avaliação racional EXATA por substituição (§7).
+// ---------------------------------------------------------------------------
+
+namespace {
+
+Expression parametric_polynomial() {
+  return mul({symbol("a"), pow(Xs(), 2)}) + mul({symbol("b"), Xs()});   // a·x² + b·x
+}
+
+void test_cor02_collect_variavel_invalida() {
+  const Expression polynomial = parametric_polynomial();
+  // ADVERSARIAIS: variável composta/lista/nula eram identidade muda; agora são ausência nomeada.
+  check(collect(polynomial, Xs() + number(1)).is_null(),
+        "COR-02: collect quanto a x+1 ⇒ AUSÊNCIA (antes identidade muda; coefficient já devolvia null)");
+  check(collect(polynomial, list({Xs()})).is_null(),
+        "COR-02: collect quanto a uma LISTA ⇒ AUSÊNCIA determinística");
+  check(collect(polynomial, Expression()).is_null(),
+        "COR-02: variável nula ⇒ AUSÊNCIA (mesma política das irmãs)");
+  // CONTROLE 1: variável atômica continua COLETANDO (nenhuma regressão funcional).
+  const Expression gathered = collect(polynomial, Xs());
+  check(!gathered.is_null() && equivalent(gathered, polynomial) && terms_list(gathered).size() == 2,
+        "COR-02 controle: collect(a·x²+b·x, x) segue agrupando por x (equivalente, 2 termos)");
+  // CONTROLE 2 (independente): avaliação racional EXATA em pontos — nada numérico foi perdido.
+  bool points_exact = true;
+  for (const Pt& point : std::vector<Pt>{Pt{{"x", Rational(3)}, {"a", Rational(2)}, {"b", Rational(-1)}},
+                                         Pt{{"x", Rational(-2)}, {"a", Rational(1)}, {"b", Rational(5)}}}) {
+    const auto collected_value = evaluate_exact(gathered, point);
+    const auto original_value = evaluate_exact(polynomial, point);
+    points_exact = points_exact && collected_value && original_value && *collected_value == *original_value;
+  }
+  check(points_exact, "COR-02 controle nº2: collect preserva o VALOR em pontos racionais exatos");
+  // PIN INTACTO: recusa por forma fora do domínio continua sendo identidade (decisão humana/DES).
+  check(collect(symbol("a") / Xs(), Xs()) == symbol("a") * pow(Xs(), -1),
+        "PIN intacto: collect(a/x, x) continua devolvendo a identidade ('identidade honesta')");
+}
+
+void test_cor02_simplify_truncamento_mascarado() {
+  const Expression source = pow(Xs() + number(1), number(8));
+  SimplifyOptions tight;
+  tight.limits.max_nodes = 6;   // orçamento que CORTA candidatas (medido: 4 → 2 formas)
+  check(candidate_forms(source, Assumptions{}, tight).size() <
+            candidate_forms(source, Assumptions{}, SimplifyOptions{}).size(),
+        "evidência do corte: o orçamento REALMENTE derruba candidatas (API de lista segue pinada)");
+  check(simplify(source, Assumptions{}, tight).is_null(),
+        "COR-02: simplify com busca truncada ⇒ AUSÊNCIA, nunca a entrada como resposta final");
+  check(full_simplify(source, Assumptions{}, tight).is_null() &&
+            best_candidate(source, Assumptions{}, tight).is_null(),
+        "COR-02: full_simplify/best_candidate propagam a mesma ausência (mesmo motor de escolha)");
+  // CONTROLE: sem aperto o caminho converge e o valor é preservado (equivalência + ponto exato).
+  const Expression converged = simplify(source);
+  const Pt point{{"x", Rational(2)}};
+  check(!converged.is_null() && equivalent(converged, source) &&
+            evaluate_exact(converged, point) == evaluate_exact(source, point),
+        "COR-02 controle: com orçamento padrão simplify converge e mantém o valor em x=2 EXATO");
+  // Determinismo (C1): repetir produz a MESMA ausência/forma, sem estado global.
+  check(simplify(source, Assumptions{}, tight).is_null() &&
+            simplify(source, Assumptions{}, tight).is_null(),
+        "COR-02: o contrato é puro e determinístico (duas chamadas idênticas)");
+}
+
+}  // namespace
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
   scenario("polinomios-grau-expoente", test_degree_e_exponente);
@@ -895,5 +965,7 @@ int main() {
   scenario("cor05-substitute-adversarial", test_cor05_substitute_adversarial);
   scenario("cor05-simplify-consume", test_cor05_simplify_consume);
   scenario("cor05-simplify-adversarial", test_cor05_simplify_adversarial);
+  scenario("cor02-collect-variavel-invalida", test_cor02_collect_variavel_invalida);
+  scenario("cor02-simplify-truncamento-mascarado", test_cor02_simplify_truncamento_mascarado);
   return report("algebra-simplify-rational valida");
 }

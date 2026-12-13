@@ -175,11 +175,23 @@ bool already_listed(const std::vector<Expression>& forms, const Expression& cand
   return false;
 }
 
-void add_candidate(std::vector<Expression>& forms, const Expression& candidate,
+// [COR-02] A busca de candidatas carrega seu próprio histórico: `truncated` fica true quando o
+// ResourceLimits CORTOU uma candidata gerada. Sem esse sinal, a entrada volta como resposta
+// final mesmo com a busca interrompida (trabalho cortado mascarado de sucesso).
+struct CandidateSearch {
+  Expression origin;        // referência do critério: a entrada RECEBIDA (não a mais barata)
+  std::vector<Expression> forms;
+  bool truncated = false;
+};
+
+void add_candidate(CandidateSearch& search, const Expression& candidate,
                    const SimplifyOptions& options) {
-  if (!candidate.is_null() && !options.limits.exceeds(count_nodes(candidate)) &&
-      !already_listed(forms, candidate))
-    forms.push_back(candidate);
+  if (candidate.is_null()) return;
+  if (options.limits.exceeds(count_nodes(candidate))) {
+    search.truncated = true;   // corte por orçamento NÃO é "nada melhor encontrado"
+    return;
+  }
+  if (!already_listed(search.forms, candidate)) search.forms.push_back(candidate);
 }
 
 bool cost_sortable(const ComplexityFunction& cost, const Expression& form) {
@@ -200,18 +212,20 @@ std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
   return filtered;
 }
 
-std::vector<Expression> build_candidates(const Expression& expr, const Assumptions& assumptions,
-                                         const SimplifyOptions& options) {
-  if (expr.is_null()) return {};
+CandidateSearch build_candidates(const Expression& expr, const Assumptions& assumptions,
+                                 const SimplifyOptions& options) {
+  CandidateSearch search;
+  search.origin = expr;
+  if (expr.is_null()) return search;
   const std::vector<ExprFunction>& transformations =
       options.transformations.empty() ? default_transformations(options.scope)
                                       : options.transformations;
-  std::vector<Expression> forms{expr};
+  search.forms.emplace_back(expr);
   for (std::size_t i = 0; i < transformations.size(); ++i) {
     const auto produced = transformations[i](expr);
     if (produced != expr) {
       trace_candidate(options.cost, static_cast<long long>(i), expr, produced);
-      add_candidate(forms, produced, options);
+      add_candidate(search, produced, options);
     }
   }
   // Cancelamento SEM hipoteses de dominio ampliaria o validity set: proibido aqui (S05).
@@ -219,12 +233,13 @@ std::vector<Expression> build_candidates(const Expression& expr, const Assumptio
     const auto cancelled = cancel(expr);
     if (cancelled != expr) {
       trace_cancel_candidate(expr, cancelled);
-      add_candidate(forms, cancelled, options);
+      add_candidate(search, cancelled, options);
     }
   } else {
     trace_skipped_cancel(expr);
   }
-  return ordered_candidates(options, std::move(forms));
+  search.forms = ordered_candidates(options, std::move(search.forms));
+  return search;
 }
 
 // Menor custo vence; empate já resolvido pela ordenação; nada melhor => entrada.
@@ -241,6 +256,13 @@ Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
   const Expression chosen = apply_choice(expr, cost, sorted);
   trace_decision(cost, expr, chosen, chosen == expr);
   return chosen;
+}
+
+// Mesma escolha, mas com honestidade sobre a busca: se o orçamento CORTOU candidatas, o resultado
+// não convergiu — devolve ausência em vez da entrada disfarçada de resposta.
+Expression choose_searched(const CandidateSearch& search, const ComplexityFunction& cost) {
+  if (search.truncated || search.forms.empty()) return Expression();
+  return choose_best(search.origin, cost, search.forms);
 }
 
 }  // namespace
@@ -263,12 +285,14 @@ std::vector<ExprFunction> default_transformations(TransformationScope scope) {
 std::vector<Expression> candidate_forms(const Expression& expression,
                                         const Assumptions& assumptions,
                                         const SimplifyOptions& options) {
-  return build_candidates(expression, assumptions, options);
+  // API de LISTA: o corte por orçamento já é observável pelo TAMANHO (pin existente), logo a
+  // lista continua devolvendo o que coube; o sinal de truncamento vale para as formas únicas.
+  return build_candidates(expression, assumptions, options).forms;
 }
 
 Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
                           const SimplifyOptions& options) {
-  return choose_best(expression, options.cost, build_candidates(expression, assumptions, options));
+  return choose_searched(build_candidates(expression, assumptions, options), options.cost);
 }
 
 Expression simplify(const Expression& expression, const Assumptions& assumptions,

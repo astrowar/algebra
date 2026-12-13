@@ -349,9 +349,13 @@ Expression collect(const Expression& expression, const std::vector<Expression>& 
   const auto context = canonicalize(expression);
   if (!context) return expression;                 // fora do domínio: identidade honesta
   for (const Expression& variable : variables)
-    if (!atom_of(variable)) return expression;     // variável não atomicizável: nada fabricado
+    // [COR-02] Variável NÃO atômica é entrada fora do domínio, não "nada a fazer": devolve AUSÊNCIA
+    // em vez da identidade silenciosa, alinhando com as irmãs coefficient()/exponent() que já
+    // devolvem Expression() para o mesmo argumento (pin 'identidade honesta' de a/x NÃO muda).
+    if (!atom_of(variable)) return Expression();
   const auto rendered = render_poly(context->poly, context->atoms);
-  return rendered ? *rendered : expression;
+  // [COR-02] Falha de RENDERIZAÇÃO também é "não decidiu": ausência em vez da identidade muda.
+  return rendered ? *rendered : Expression();
 }
 
 Expression coefficient(const Expression& expression, const Expression& variable) {

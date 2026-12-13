@@ -26,9 +26,12 @@ namespace symmath {
 namespace {
 
 // Orçamento determinístico do percurso (mesma política de CanonBudget: esgotado = não reescreve).
+// [COR-02] `truncated` registra que o percurso foi INTERROMPIDO por orçamento/profundidade: nesse
+// caso a forma devolvida é PARCIAL e o contrato público reporta ausência em vez dela.
 struct WalkCtx {
   std::size_t budget = 2048;
   int depth = 0;
+  bool truncated = false;
 };
 
 // Par literal em Q x Q: parte real e coeficiente da unidade imaginária.
@@ -251,7 +254,13 @@ Expression grow_children(const Expression& expression, WalkCtx& ctx) {
 }
 
 Expression walk(const Expression& expression, WalkCtx& ctx) {
-  if (expression.is_null() || ctx.budget-- == 0 || ctx.depth >= 128) return expression;
+  if (expression.is_null()) return expression;
+  // Interromper por orçamento/profundidade NÃO pode publicar a subárvore ainda não normalizada:
+  // marca truncamento e devolve a entrada local; o topo converte isso em ausência.
+  if (ctx.budget-- == 0 || ctx.depth >= 128) {
+    ctx.truncated = true;
+    return expression;
+  }
   if (!walks_into(expression)) return expression;
   const Expression grown = grow_children(expression, ctx);
   if (auto folded = reduce_node(grown)) return *folded;
@@ -286,14 +295,16 @@ Expression distribute_conjugate(const Expression& value, Rebuild rebuild) {
 
 Expression complex_expand(const Expression& expression) {
   WalkCtx ctx{};
-  return walk(expression, ctx);
+  const Expression expanded = walk(expression, ctx);
+  return ctx.truncated ? Expression() : expanded;   // [COR-02] truncado => ausência, nunca parcial
 }
 
 // As hipóteses viajam sem efeito colateral: o fechamento só toca operandos LITERAIS, que não
 // dependem das variáveis hipotecadas (docs/complex_analysis.md §7).
 Expression complex_expand(const Expression& expression, const Assumptions&) {
   WalkCtx ctx{};
-  return walk(expression, ctx);
+  const Expression expanded = walk(expression, ctx);
+  return ctx.truncated ? Expression() : expanded;
 }
 
 Expression complex_conjugate(const Expression& value) {
