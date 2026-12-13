@@ -31,6 +31,5 @@ tests/api_shape_test.cpp test_simplify_options#0 52
 tests/api_shape_test.cpp test_solver_surface#0 46
 tests/api_shape_test.cpp test_structural_order#0 88
 tests/api_shape_test.cpp test_symbol_coverage#0 83
-tests/modules/calculus_integral_series_test.cpp register_unit_scenarios#0 31
 tests/usage_scenarios_test.cpp scenario_embedded_cas_pitfalls#0 34
 tests/usage_scenarios_test.cpp scenario_number_tower#0 36
