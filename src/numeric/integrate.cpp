@@ -38,7 +38,16 @@ using num_detail::rational_of_double;
 using num_detail::sample_double;
 
 // Amostrador de ponto racional -> double (nullopt = forma não amostrável; não-finito = sinal).
-using Sampler = std::function<std::optional<double>(const Rational&)>;
+// perf(size) C1: ponteiro-de-função+contexto no lugar de std::function — os dois produtores
+// (expressional e caixa-preta) viviam sendo empacotados em type-erasure com captura além do SBO;
+// aqui o dispatch é direto, a chamada é idêntica e não há alocação por amostrador. Chamadores:
+// APENAS nintegrate/nintegrate_black_box neste TU (linkage interna; uso síncrono => ctx vivo).
+struct Sampler {
+  using Fn = std::optional<double> (*)(const void*, const Rational&);
+  Fn call = nullptr;
+  const void* ctx = nullptr;
+  std::optional<double> operator()(const Rational& x) const { return call(ctx, x); }
+};
 
 // INT-10 (escada de cortes para singularidade de borda): cortes eps_k = width/4^k ancorados na borda
 // não avaliável; Simpson adaptativo em cada nível só vê pontos FINITOS. Critério documentado:
@@ -381,8 +390,14 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
 }
 
 // Amostra expressional: árvore avaliada em ponto racional pela trajetória de amostragem compartilhada.
-Sampler expression_sampler(const Expression& integrand, const Expression& var) {
-  return [=](const Rational& x) { return sample_double(integrand, var, x); };
+struct ExprProbe {
+  const Expression* integrand;
+  const Expression* var;
+};
+
+std::optional<double> expr_probe(const void* ctx, const Rational& x) {
+  const auto* p = static_cast<const ExprProbe*>(ctx);
+  return sample_double(*p->integrand, *p->var, x);
 }
 
 std::optional<std::pair<Rational, Rational>> constant_bounds(const IteratedRange& range) {
@@ -400,9 +415,22 @@ NIntegrationResult nintegrate(const Expression& integrand, const std::vector<Ite
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
   const auto bounds = constant_bounds(ranges.front());
   if (!bounds) return NIntegrationResult{};
-  return integrate_kernel(expression_sampler(integrand, ranges.front().variable), bounds->first,
+  const ExprProbe probe{&integrand, &ranges.front().variable};
+  return integrate_kernel(Sampler{&expr_probe, &probe}, bounds->first,
                           bounds->second, options);
 }
+
+namespace {
+struct BbProbe {
+  const std::function<Numeric(const std::vector<Numeric>&)>* fn;
+};
+std::optional<double> bb_probe(const void* ctx, const Rational& x) {
+  const auto* p = static_cast<const BbProbe*>(ctx);
+  const auto point = num_detail::rational_to_double(x);
+  if (!point) return std::nullopt;
+  return (*p->fn)({Numeric{*point}}).value();
+}
+}  // namespace
 
 NIntegrationResult nintegrate_black_box(
     const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn,
@@ -410,12 +438,9 @@ NIntegrationResult nintegrate_black_box(
   if (ranges.size() != 1 || !options.breakpoints.empty()) return NIntegrationResult{};
   const auto bounds = constant_bounds(ranges.front());
   if (!bounds) return NIntegrationResult{};
-  const auto wrapped = [=](const Rational& x) -> std::optional<double> {
-    const auto point = num_detail::rational_to_double(x);
-    if (!point) return std::nullopt;
-    return sample_fn({Numeric{*point}}).value();
-  };
-  return integrate_kernel(wrapped, bounds->first, bounds->second, options);
+  // Mesma trajetória do wrapper anterior: ponto -> double, nulo se não amostrável, .value() senão.
+  const auto probe = BbProbe{&sample_fn};
+  return integrate_kernel(Sampler{&bb_probe, &probe}, bounds->first, bounds->second, options);
 }
 
 ComplexApproximation nintegrate_contour(const Expression&, const Expression&,

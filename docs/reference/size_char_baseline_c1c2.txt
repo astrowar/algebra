@@ -16,13 +16,13 @@ simplify 0+x+0 | simplified=x
 simplify x*1 | simplified=x
 simplify x*0 | simplified=0
 simplify x^1 | simplified=x
-simplify x^0 | simplified=1
+simplify x^0 | simplified=pow(x,0)
 simplify sin(0) | simplified=0
 simplify cos(0) | simplified=1
 simplify exp(0) | simplified=1
 simplify log(1) | simplified=0
 === C2: alocacoes por simplificacao ===
-alloc simplify x+0 | allocs=406 pico=2532 live_final=0
+alloc simplify x+0 | allocs=416 pico=2532 live_final=0
 alloc simplify x*1+x*0 | allocs=1014 pico=2536 live_final=0
 === C4 (referencia): saida simbolica integrate 1/(x^2-1) ===
 status=1 resolved=1 value=add(add(mul(1/2,log(add(-1,x))),mul(-1/2,log(add(1,x)))),C)

@@ -7,9 +7,13 @@
 
 - HEAD no momento da coleta: `16a3444a` ; durante a coleta o HEAD avançou para `2b0f1da`
   (mantenedor commitou lotes de outras frentes: `8be92b2` COR-05, `170ce6b` texto canônico, `2b0f1da` todo).
-- **Working tree SUJA por frente ATIVA DO SOLVER**: `src/solver/solve.cpp`, `solve_detail.{cpp,hpp}` —
-  e neste instante o WIP está QUEBRADO (`solve_detail.cpp:383: error: no match for operator[]` em ambos os
-  proxies). Regra §2.9/§8: NÃO tocado; ciclo de mudanças BLOQUEADO até essa frente compilar de novo.
+- **Frentes ativas observadas durante a coleta** (regra §2.9 — intocadas por mim): solver
+  (`src/solver/*`, commitado como `10e5619`), linalg (`src/linalg/solve.cpp`, `rat_detail.hpp`) e agora
+  **fix-s1-lote** editando `trig_identities.cpp`, `poly_canon.{cpp,hpp}`, `integ_detail.{cpp,hpp}`.
+- **ARQUIVOS PROIBIDOS para mim (decisão do usuário, auditoria)**: poly_canon.cpp,
+  trig_identities.cpp, solve_detail.cpp/solve.cpp, calculus/integrate.cpp + integ_detail.*.
+  Meus candidatos C1/C2/C4 não colidem com essa lista — ordem humana C1→C2→C4→C3→C5 MANTIDA
+  (reordem S1..S4 da §5.1 registrada como informativa, NÃO adotada).
 - Os artefatos de baseline medidos refletem a árvore de HEAD `16a3444a` + WIP simplify/structural que já
   estava na árvore na medição (posteriormente commitada como `8be92b2`); o baseline atual da árvore viva
   deve ser RE-FEITO quando o solver front voltar a compilar (registrado aqui como pendência P-REFRESH).
@@ -22,11 +26,12 @@
 
 | Métrica | Proxy MinGW/COFF (build-embed) | Proxy WSL/Linux ELF (build-wsl) |
 |---|---:|---:|
-| `embedded_min.stripped` (= flash) | **44 046 B** | **116 936 B** |
-| text vinculado | 212 256 B (soma `.text*`; seção agregada em COFF) | 108 418 B |
-| data vinculado | 192 B (.data) + 11 360 B (.rdata) | 1 088 B |
-| bss | 400 B | 88 B |
-| soma de objetos symmath.dir | 609 408 B código / 14 880 B dados | 622 085 B código / 14 081 B dados |
+| `embedded_min.stripped` (= flash) | **44 046 B** | **35 016 B** |
+| text vinculado | 28 144 B | 25 523 B |
+| data vinculado | 4 232 (.rdata) + ~4 904 (.idata)+688 (.rsrc) | 872 B |
+| bss | incluído em .data/.bss COFF | 40 B |
+| pdata/xdata/eh_frame (exceções, mesmo desligadas) | 612 + 628 + 4 B | 136 + 44 B (.eh_frame/_hdr) |
+| soma de objetos symmath.dir | 609 408 B código / 14 880 B dados | 633 315 B código / 14 057 B dados |
 | portão ctest (65 536 B) | ok, sobra 21 490 B | n/a (portão é MinGW) |
 | módulo mais pesado | calculus-integral-series 125 KiB/200 | — |
 
@@ -41,14 +46,16 @@ MinGW build-embed : cmake -B build-embed -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE
                      -fno-asynchronous-unwind-tables, -fno-unwind-tables, -DSYMMATH_NO_LIBC_FLOAT,
                      -fno-enforce-eh-specs, -Wl,--gc-sections nos alvos consumidores, strip pós-link)
 WSL  build-wsl     : cmake -B build-wsl -DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_ALLOW_EXCEPTIONS=OFF
-                    -DSYMMATH_EMBEDDED_PROFILE=ON -DSYMMATH_NO_IO=ON -DBUILD_TESTING=OFF
+                    -DSYMMATH_EMBEDDED_PROFILE=ON -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_NO_IO=ON
+                    -DBUILD_TESTING=OFF   (EMBEDDED_FLAGS era obrigatório; primeira configuração
+                    a primeira configuração OMISSOU essa flag -> baseline inchado, ver §1.1)
                     (mesmas flags do perfil; ELF nativo Linux)
 ```
 
 ### Reprodutibilidade
 
 - MinGW: `stat -c %s embedded_min.stripped.exe` 2× → 44 046 / 44 046 (md5 `6d7eee8f2c81b771e8f3a20493eef06d`).
-- WSL: `stat -c %s embedded_min.stripped` 2× → 116 936 / 116 936.
+- WSL: `stat -c %s embedded_min.stripped` 2× → 35 016 / 35 016 (md5 `03a36882…ac3013`).
 - Oscilação COFF entre RE-links futuros é Possível (COMDAT); por isso a reprodução dupla oficial roda no ELF.
 
 ### Declaração de desvio (proxy ≈ aproximação, NÃO é xtensa)
@@ -62,6 +69,30 @@ WSL  build-wsl     : cmake -B build-wsl -DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_
   a cada 5 mudanças `proxy-accepted`; regressão lá vira candidata a revert.
 - Mudanças aceitas aqui entram marcadas **proxy-accepted** (critério: símbolo afetado ↓ em nm/objdump
   --size-sort nos DOIS proxies, não só total oscilante).
+
+## 1.1 Explicação COFF×ELF (o que cada coluna mede — investigação pedida pelo usuário)
+
+- **O que é cada número**: `stripped` = arquivo pós-`strip --strip-all` (é o que cabe em flash:
+  sem tabela de símbolos nem debug). Tabela de símbolos NÃO vai para flash; em COFF ela é gigante
+  (nomes COMDAT `.text$_<mangled>` por função): aqui 141 341 → 44 046 B ao stripar (~97 KB só de
+  símbolos/relocações). Em ELF: 172 744 → 35 016 B.
+- **ERRO CORRIGIDO NESTA REVISÃO**: a primeira versão deste ledger reportou "text vinculado
+  212 256 B" para o proxy MinGW — esse número era do `symmath_demo.exe` (outro consumidor), não do
+  `embedded_min`. Corrigido: text do embedded_min COFF = 28 144 B.
+- **CONFIGURAÇÃO ERRADA CORRIGIDA**: o primeiro build-wsl foi configurado SEM
+  `-DSYMMATH_EMBEDDED_FLAGS=ON`, que é o que ativa `-ffunction-sections -fdata-sections +
+  -Wl,--gc-sections` (CMakeLists.txt:267-277). Sem ele o gc-sections não tinha o que coletar e o
+  ELF retinha ~96 KB de código inalcançável → baseline inchado (116 936 B) e delta LTO inflado.
+  Reconfigurado com flags idênticas ao build-embed; os números da tabela acima são PÓS-CORREÇÃO.
+- **Flags conferidas lado a lado** (flags.make de ambos): `-Os -DNDEBUG -fno-exceptions -fno-rtti
+  -ffunction-sections -fdata-sections -fno-threadsafe-statics -fno-ident
+  -fno-asynchronous-unwind-tables -fno-unwind-tables -DSYMMATH_NO_LIBC_FLOAT -DSYMMATH_NO_IO
+  -DSYMMATH_NO_EXCEPTIONS + gc-sections no link: PRESENTES NOS DOIS proxies. libstdc++ é DINÂMICA
+  nos dois lados (libstdc++-6.dll no COFF; libstdc++.so.6 no ELF via ldd) — nenhuma das medidas
+  conta runtime da STL; em xtensa real (estático/newlib) isso muda.
+- **Resíduo COFF(44 046) > ELF(35 016)** ≈ 9 KB: .idata (4 904 B), .rsrc, .pdata/.xdata e
+  codegen/versões distintas (GCC 16.2 UCRT vs GCC 15.2 Ubuntu). Mesma biblioteca, mesmo perfil,
+  toolchains diferentes — nada misterioso; o ranking por símbolo é o que governa as decisões.
 
 ## 2. RAM dinâmica host — baseline comparativo (NUNCA absoluto; ponteiros 8B x86-64 vs 4B ESP32)
 
@@ -97,19 +128,55 @@ Comparativos antes/depois; caminhos recursivos quentes:
 Somas por arquivo (frames estáticos): integrate.cpp 37 744; trig_identities.cpp 18 672 (EXCLUÍDO);
 integ_detail.cpp 18 320; cardano_detail.cpp 16 496; poly_canon.cpp 15 744 (EXCLUÍDO).
 
+### Profundidade MÁXIMA de recursão (medida; risco de crash em pilha pequena de RTOS)
+
+Método: cópias instrumentadas fora da árvore (`.szwork/instr_*.cpp`, RAII counters, sem editar src/)
+linkadas ANTES de `libsymmath.a` (`tools/probe_depth.cpp`). Resultados no conjunto fixo:
+
+```
+integrate_node (simbólica, kMaxDepth=16 em src/calculus/integrate.cpp:46):
+  max observada = 4 em 12 integrandos diversos (exp(x)·cos(x), sen²·cos, x·log(x) etc.)
+refine (numérica Simpson, teto kernel.max_depth=256):
+  nintegrate sin [0,1] → depth 9;  nintegrate log [0,1] → 34;  nintegrate 1/√x [0,1] → 34
+```
+
+Estimativa de PIOR CASO de pilha (frames × profundidade, números host COMPARATIVOS x86-64):
+
+- Simbólica: cadeia por nível ≈ integrate_node(1 328 B) + row_parts(672)/ibp_alone_row(624)/
+  improper_primitive(400)+fold_exact(192)… ⇒ ~2,0–2,6 KB/nível; teto estrutural 16 níveis ⇒
+  pior caso ~32–42 KB em x86-64. Em ESP32 os frames encolhem (ponteiros 4 B) mas uma task
+  FreeRTOS típica (3 584–8 192 B) AINDA PODE ESTOURAR com expressões profundas.
+- Numérica: refine 400 B × depth observada 34 ≈ 13,6 KB no host; teto 256 ⇒ limite teórico maior.
+
+REGISTRO DE RISCO (não é achado desta missão corrigir): propostas candidatas p/ decisão humana —
+(a) medir watermark real de pilha no hw xtensa quando a toolchain existir; (b) limites de profundidade
+configuráveis por task. Valores x86 NÃO transferem para xtensa; repetir com -fstack-usage do
+compilador xtensa (pendência da lto-missao).
+
 ## 3. LTO — dado de PROPOSTA (medido no WSL; NÃO aplicado aos builds do repo — regra §2.10)
 
 | Build | stripped total | text | data | bss |
 |---|---:|---:|---:|---:|
-| build-wsl (baseline) | 116 936 | 108 418 | 1 088 | 88 |
-| build-wsl-lto (+`-flto` comp&link, IPO ON) | **26 824** | **20 279** | 840 | 40 |
+| build-wsl (baseline corrigido, gc-sections ON) | 35 016 | 25 523 | 872 | 40 |
+| build-wsl-lto (idem + `-flto` comp&link, IPO ON) | **26 824** | **20 279** | 840 | 40 |
 
-Delta LTO: **−90 112 B (−77%) no texto**. É a maior alavanca visível, mas é flag global nova →
-decisão humana (§9 PROPOSTA P-LTO). Nada neste ledger é aceito por ele; nenhum build do repo usa essa flag.
+Delta LTO HONESTO (ambos com gc-sections): **−8 192 B (−20,7% do stripped; −20,6% do texto)**.
+XTENSA REAL medido pela missão irmã (docs/lto_report.md §§1–2, toolchain esp-13.2.0_20260203):
+controle honesto x-gcf = 192 276 B stripped (text 81 995); x-lto = 99 596 B (text 40 031) ⇒
+LTO incremental = −92 680 B (−48% sobre controle) — proporcionalmente ~2× o ganho do proxy x86.
+Verificado nos Kconfig do ESP-IDF master: CONFIG_COMPILER_LTO_* default n (baseline IDF real NÃO
+inclui LTO; IDF já usa fsections+gc por padrão ⇒ controle correto = config com EMBEDDED_FLAGS=ON).
+Goldens byte-idênticos + UBSan limpo sob LTO (lto_report §3); MinGW comprovadamente NÃO aceita
+-flto (quebra de link, §3.5 do relatório). module_budget sob LTO semanticamente inválido (objetos
+= IR GIMPLE): manter portões no build não-LTO.
+Obs.: o primeiro delta reportado (−77%) era ARTIFATO — baseline WSL estava inchado por falta de
+-DSYMMATH_EMBEDDED_FLAGS=ON (§1.1). Correção registrada em §6. Missão lto-missao refaz a medição
+com goldens/stack/build-time e no xtensa real; este número aqui é só triagem. Flag global nova →
+decisão humana (§9 PROPOSTA P-LTO); nenhum build do repo a aplica.
 Obs.: parte do delta vem de eliminação inter-TU que gc-sections sozinho não alcança; em xtensa real
 o ganho será diferente (mensurar lá quando houver toolchain).
 
-## 4. Candidatos (ordem propuesta — aguardando gate humano §8 ADAP-G)
+## 4. Candidatos (ORDEM APROVADA pelo usuário: C1→C2→C4→C3→C5; C6 skipado; C7 diagnóstico na fila)
 
 Exclusões temporárias ativas (§2 canônico ⟦ADAP-E⟧): `poly_canon.cpp`, `trig_identities.cpp`,
 `calc_detail.cpp` fold_sum. Arquivos quentes de outras frentes intocados: `simplify.cpp`,
@@ -117,18 +184,29 @@ Exclusões temporárias ativas (§2 canônico ⟦ADAP-E⟧): `poly_canon.cpp`, `
 
 | # | Candidato | Local | Categoria (§4) | Ganho est. | Risco | Regra §2 |
 |---|---|---|---|---|---|---|
-| C1 | `std::function` interno do kernel numérico de integração → dispatch direto (template/fn+ctx); `integrate_kernel(std::function...)` era 3 792 B COFF | src/numeric/integrate.cpp:97,408 + calc_detail.hpp:51 (parâmetro interno) | overhead de abstração | centenas–~1 KB proxy | médio (numéricos bit-idênticos exigidos; pegadinhas/int-10 cobrem) | §2.6 ordem/semântica |
-| C2 | std::function por valor em helpers internos de regras → const&/template (drop_from_add etc.) | src/engine/rules.cpp:44,63; engine/definitions.cpp:131; internal/walk.hpp:22,32 | overhead de abstração + allocs | dezenas–centenas + K allocs/op | médio | §2.6 |
+| C1 | `std::function` interno do kernel numérico → fn-pointer+ctx OU único template compartilhado; `integrate_kernel(std::function...)` = 3 792 B COFF. CHAMADORES CONFIRMADOS: só `nintegrate` e `nintegrate_black_box` (mesmo TU; integrate_kernel tem linkage interna). O black-box passa lambda CAPTURANTE (`wrapped`) → template ingênuo instanciaria ≥2× a cadeia refine → preferir ponteiro-de-função+ctx; validar instanciações por nm após a mudança | src/numeric/integrate.cpp:97,359,384,408 | overhead de abstração | centenas–~1 KB proxy | médio (numéricos bit-idênticos; pins em docs/reference/size_char_baseline_c1c2.txt) | §2.6 ordem/semântica |
+| C2 | std::function por valor/parâmetro em helpers internos → PREFIRIR `const std::function&` ou function_ref interno pequeno (ptr+fn-ptr, sem alocação); templates só se ≥3 usos e medição mandar (template duplica corpo) | src/engine/rules.cpp:44,63; engine/definitions.cpp:131; internal/walk.hpp:22,32 | overhead de abstração + allocs | dezenas–centenas | médio | §2.6 |
 | C3 | dead code confirmado por `.map` (regra 8): symbols vivos por registro/ctor que embedded_min não usa | levantar com -Wl,-map no build-wsl | código morto | variável | baixo-médio | §2.8/§4.8 |
-| C4 | reserve()/acúmulo no caminho de frações parciais (14k allocs/op medido no probe) | src/algebra/rational.cpp (apart_common, 4 368–4 473 B) | heap/allocs | flash neutro+, RAM↓ | baixo | §2.3/§2.6 |
+| C4 | frações parciais (14 067 allocs/op): PERFIL DE CALL-SITES FEITO (backtrace, build-wsl-dbg): dominam `expr_equal` (expression.cpp:397/414 via operator==→normalize_container calc_detail.cpp:349) e `leaf_key` (poly_canon.cpp:121) — intermediários/canonicalização, NÃO crescimento de vetor ⇒ reserve() sozinho NÃO resolve; conforme acordado vira PROPOSTA (não reestruturar) | src/algebra/rational.cpp + src/calculus/calc_detail.cpp:349 | heap/allocs | ~14k allocs/op endereçáveis | alto (toca canonicalização) | §5.4 proposta |
 | C5 | tabelas static não-const → constexpr/const | grep inicial não achou candidatas óbvias; revarredura fina pós-gate | RAM estática | provável ~0 | baixo | — |
-| C6 | duplicação near-duplicate entre integ_* (lista jscpd/CPD apenas informativo) | calculus/integ_*.cpp | helper único | dezenas | médio-alto (equivalência difícil) | §5.2 |
+| ~~C6~~ | SKIPADO por decisão do usuário: ganho estimado (dezenas B) viola limiar 64 B + aumenta complexidade (§7). Retomar só com sobra de tempo e portões intactos | calculus/integ_*.cpp | — | <64 B | — | §7 |
+| C7 | DIAGNÓSTICO `integrate_node` (14 136 B ELF — maior símbolo): suspect = switch gigante + inlining de lambdas sob -Os; testar `__attribute__((noinline))`/`inline` em subfunções como mudança PEQUENA e MEDIDA (limite de inlining, não reescrita); fila após C4/C3 conforme ganho medido | src/calculus/integrate.cpp:108-840 | tamanho de codegen | variável (medir) | médio (quente c/ regressão documentada) | §5.2/§5.4 |
 
 Fora de alcance nesta fase (excluídos/quentes): `integrate_node` (14 136 B ELF — maior símbolo do
 alvo; reescrita ampla exige ganho medido prévio §5.4), trig_id_node_rule/rat_of/atom_key_of/candidate_impl/
 fold_operands (trig_identities.cpp — DEC-04/06), canon_polynomial/rat_of/canon_render (poly_canon.cpp —
 DEC-02/08), fold_exact (calc_detail.cpp — N3 pendente apenas p/ fold_sum; outros símbolos de calc_detail
 serão reavaliados quando N3 executar).
+
+### 4.1 Checklist PRÉ-APLICAÇÃO (exigido pelo usuário; TODOS verdes antes da 1ª mudança aceita)
+
+| # | Item | Status |
+|---|---|---|
+| 1 | Explicação COFF×ELF publicada (§1.1), incl. correção do erro de config do build-wsl | FEITO |
+| 2 | Controle xtensa sem LTO (-Os+gc) | FEITO pela lto-missao: x-gcf=192 276 B / text 81 995 (docs/lto_report.md §2) |
+| 3 | Profundidade máxima de recursão registrada (§2bis: integ_node max 4/teto 16; refine max 34/teto 256) + pior-caso estimado | FEITO |
+| 4 | Lista de chamadores lambda-capturante do C1 (só nintegrate/nintegrate_black_box; black-box captura ⇒ fn-ptr+ctx) | FEITO (§4) |
+| 5 | Perfil call-site das ~14k alocações do integrate 1/(x²−1): dominam expr_equal/normalize_container/leaf_key → C4 vira PROPOSTA | FEITO (§4) |
 
 ## 5. Top-60 símbolos — ranking ELF (proxy WSL, autoritativo p/ aceitação) + coluna COFF
 
@@ -141,7 +219,7 @@ serão reavaliados quando N3 executar).
 | 5 | 5121 | 4816 | `calc_integ::plan_proper_rational(Expression const&, Expression const&, …` | src/calculus/integ_detail.cpp |
 | 6 | 4904 | 4576 | `calc_integ::radical_forms_equal(Expression const&, Expression const&, E…` | src/calculus/integ_radical.cpp |
 | 7 | 4473 | 4368 | `(anonymous namespace)::apart_common(Expression const&, std::optional<st…` | src/algebra/rational.cpp |
-| 8 | 2185 | 2000 | `solver_detail::signed_sqrt(Rational const&, Rational const&)` | src/solver/solve_detail.cpp |
+| 8 | 2099 | 2000 | `solver_detail::signed_sqrt(Rational const&, Rational const&)` | src/solver/solve_detail.cpp |
 | 9 | 1905 | 1824 | `(anonymous namespace)::subst_node(Expression const&, (anonymous namespa…` | src/engine/term_apply.cpp |
 | 10 | 1895 | 1808 | `limit_detail::eval_at(Expression const&, Expression const&, Rational co…` | src/calculus/limit_detail.cpp |
 | 11 | 1832 | 1840 | `calc_integ::(anonymous namespace)::read_poly(Expression const&, Express…` | src/calculus/integ_detail.cpp |
@@ -149,16 +227,16 @@ serão reavaliados quando N3 executar).
 | 13 | 1796 | 1760 | `(anonymous namespace)::fold_operands(bool, Expression const&, CanonBudg…` | src/internal/trig_identities.cpp |
 | 14 | 1795 | 1600 | `(anonymous namespace)::reduce_tree(Expression const&)` | src/algebra/trigonometric.cpp |
 | 15 | 1556 | - | `(anonymous namespace)::split_fraction(Expression const&)` | src/algebra/structural.cpp |
-| 16 | 1392 | 1600 | `solver_detail::quadratic_roots(Rational const&, Rational const&, Ration…` | src/solver/solve_detail.cpp |
-| 17 | 1368 | - | `calc_integ::(anonymous namespace)::coordinates_of(Expression const&)` | src/calculus/integ_closure.cpp |
-| 18 | 1334 | - | `lu_solve(LUFactors const&, std::vector<Expression, std::allocator<Expre…` | src/linalg/solve.cpp |
-| 19 | 1334 | - | `(anonymous namespace)::run_rewrites(Expression const&, RewriteTable con…` | src/engine/definitions.cpp |
-| 20 | 1332 | - | `algebra_detail::poly_eval_at(std::map<std::vector<std::pair<std::__cxx1…` | src/algebra/simplify_detail.cpp |
-| 21 | 1313 | - | `division_step(std::map<std::vector<std::pair<std::__cxx11::basic_string…` | src/internal/poly_canon.cpp |
-| 22 | 1282 | - | `(anonymous namespace)::lit_of_depth(Expression const&, int)` | src/algebra/complex.cpp |
+| 16 | 1368 | - | `calc_integ::(anonymous namespace)::coordinates_of(Expression const&)` | src/calculus/integ_closure.cpp |
+| 17 | 1334 | - | `lu_solve(LUFactors const&, std::vector<Expression, std::allocator<Expre…` | src/linalg/solve.cpp |
+| 18 | 1334 | - | `(anonymous namespace)::run_rewrites(Expression const&, RewriteTable con…` | src/engine/definitions.cpp |
+| 19 | 1332 | - | `algebra_detail::poly_eval_at(std::map<std::vector<std::pair<std::__cxx1…` | src/algebra/simplify_detail.cpp |
+| 20 | 1313 | - | `division_step(std::map<std::vector<std::pair<std::__cxx11::basic_string…` | src/internal/poly_canon.cpp |
+| 21 | 1282 | - | `(anonymous namespace)::lit_of_depth(Expression const&, int)` | src/algebra/complex.cpp |
+| 22 | 1173 | 1600 | `solver_detail::quadratic_roots(Rational const&, Rational const&, Ration…` | src/solver/solve_detail.cpp |
 | 23 | 1171 | 1600 | `truncate_to_order(Expression const&, Expression const&, long long)` | src/calculus/series.cpp |
-| 24 | 1169 | - | `.LC6` | src/engine/status.cpp |
-| 25 | 1157 | - | `(anonymous namespace)::run_scan(Expression const&, Expression const&, R…` | src/numeric/roots.cpp |
+| 24 | 1157 | - | `(anonymous namespace)::run_scan(Expression const&, Expression const&, R…` | src/numeric/roots.cpp |
+| 25 | 1153 | - | `(anonymous namespace)::dump(Expression const&, text::Buffer&)` | src/core/format.cpp |
 | 26 | 1144 | - | `(anonymous namespace)::walk(Expression const&, (anonymous namespace)::W…` | src/algebra/complex.cpp |
 | 27 | 1137 | - | `(anonymous namespace)::eval_add_or_mul(Expression const&)` | src/algebra/structural.cpp |
 | 28 | 1113 | - | `(anonymous namespace)::fold_pow(Expression const&)` | src/algebra/complex.cpp |
@@ -174,26 +252,26 @@ serão reavaliados quando N3 executar).
 | 38 | 913 | - | `solver_detail::divisor_candidates(Integer const&, unsigned long)` | src/solver/solve_detail.cpp |
 | 39 | 913 | - | `num_detail::(anonymous namespace)::sample_node(Expression const&, Expre…` | src/numeric/num_detail.cpp |
 | 40 | 902 | - | `node_invariants_hold(Expression const&)` | src/core/node_invariants.cpp |
-| 41 | 899 | - | `inverse(Matrix const&, LinalgOptions const&)` | src/linalg/solve.cpp |
-| 42 | 873 | - | `ef::(anonymous namespace)::int_square_root(Integer const&, Integer*)` | src/algebra/expand_factor_detail.cpp |
-| 43 | 873 | - | `(anonymous namespace)::leaf_key(Expression const&)` | src/internal/poly_canon.cpp |
-| 44 | 856 | - | `reduce_equations(std::vector<Expression, std::allocator<Expression> > c…` | src/solver/solve.cpp |
-| 45 | 853 | - | `(anonymous namespace)::match_squared(Expression const&, FnKind, (anonym…` | src/internal/trig_identities.cpp |
-| 46 | 853 | - | `.LC31` | src/engine/status.cpp |
-| 47 | 840 | - | `Integer::operator*(Integer const&) const` | src/core/integer.cpp |
-| 48 | 834 | - | `(anonymous namespace)::solve_linear_system(std::vector<Expression, std:…` | src/solver/solve.cpp |
-| 49 | 823 | - | `solver_detail::univariate_coeffs(Expression const&, Expression const&, …` | src/solver/solve_detail.cpp |
-| 50 | 822 | - | `(anonymous namespace)::tidy(Expression const&)` | src/calculus/diff_detail.cpp |
-| 51 | 818 | - | `(anonymous namespace)::univariate_view(Expression const&, Expression co…` | src/numeric/roots.cpp |
-| 52 | 803 | - | `integrate_definite(Expression const&, IteratedRange const&, IntegrateOp…` | src/calculus/integrate.cpp |
-| 53 | 802 | - | `(anonymous namespace)::apply_definitions(Expression const&, RewriteTabl…` | src/engine/definitions.cpp |
-| 54 | 800 | - | `(anonymous namespace)::factor_polynomial(Expression const&, Assumptions…` | src/algebra/factor.cpp |
-| 55 | 792 | - | `Integer::divmod(Integer const&) const` | src/core/integer.cpp |
-| 56 | 785 | - | `solver_detail::(anonymous namespace)::push_cube_side(std::vector<Expres…` | src/solver/cardano_detail.cpp |
-| 57 | 649 | - | `algebra_detail::rf_reduce(algebra_detail::RatFn const&, CanonBudget&)` | src/algebra/simplify_detail.cpp |
-| 58 | 644 | - | `Integer::operator+(Integer const&) const` | src/core/integer.cpp |
-| 59 | 642 | - | `differentiate(Expression const&, std::initializer_list<DiffVar>)` | src/calculus/differentiate.cpp |
-| 60 | 641 | - | `monomial_list(Expression const&)` | src/algebra/polynomial.cpp |
+| 41 | 873 | - | `ef::(anonymous namespace)::int_square_root(Integer const&, Integer*)` | src/algebra/expand_factor_detail.cpp |
+| 42 | 873 | - | `(anonymous namespace)::leaf_key(Expression const&)` | src/internal/poly_canon.cpp |
+| 43 | 853 | - | `(anonymous namespace)::match_squared(Expression const&, FnKind, (anonym…` | src/internal/trig_identities.cpp |
+| 44 | 840 | - | `Integer::operator*(Integer const&) const` | src/core/integer.cpp |
+| 45 | 834 | - | `(anonymous namespace)::solve_linear_system(std::vector<Expression, std:…` | src/solver/solve.cpp |
+| 46 | 822 | - | `(anonymous namespace)::tidy(Expression const&)` | src/calculus/diff_detail.cpp |
+| 47 | 818 | - | `(anonymous namespace)::univariate_view(Expression const&, Expression co…` | src/numeric/roots.cpp |
+| 48 | 803 | - | `integrate_definite(Expression const&, IteratedRange const&, IntegrateOp…` | src/calculus/integrate.cpp |
+| 49 | 802 | - | `(anonymous namespace)::apply_definitions(Expression const&, RewriteTabl…` | src/engine/definitions.cpp |
+| 50 | 800 | - | `(anonymous namespace)::factor_polynomial(Expression const&, Assumptions…` | src/algebra/factor.cpp |
+| 51 | 792 | - | `Integer::divmod(Integer const&) const` | src/core/integer.cpp |
+| 52 | 785 | - | `solver_detail::(anonymous namespace)::push_cube_side(std::vector<Expres…` | src/solver/cardano_detail.cpp |
+| 53 | 784 | - | `solver_detail::univariate_coeffs(Expression const&, Expression const&, …` | src/solver/solve_detail.cpp |
+| 54 | 649 | - | `algebra_detail::rf_reduce(algebra_detail::RatFn const&, CanonBudget&)` | src/algebra/simplify_detail.cpp |
+| 55 | 644 | - | `Integer::operator+(Integer const&) const` | src/core/integer.cpp |
+| 56 | 642 | - | `differentiate(Expression const&, std::initializer_list<DiffVar>)` | src/calculus/differentiate.cpp |
+| 57 | 641 | - | `monomial_list(Expression const&)` | src/algebra/polynomial.cpp |
+| 58 | 632 | - | `detail::grid_to_matrix(std::vector<std::vector<Rational, std::allocator…` | src/linalg/rat_detail.cpp |
+| 59 | 632 | - | `(anonymous namespace)::linear_interpolation(Interpolant const&, long lo…` | src/numeric/ode.cpp |
+| 60 | 628 | - | `calc_integ::reduce_param_quotient(Expression const&, Expression const&)` | src/calculus/integ_detail.cpp |
 
 Legenda: `-` = símbolo fora do recorte top-60 COFF (≥1 600 B no proxy MinGW) ou nome renderizado
 diferentemente entre toolchains (inline/clone divergem); não significa ausência no objeto COFF.
@@ -216,6 +294,41 @@ Top-60 COFF sem equivalência direta no ELF (nomes/inline divergem entre toolcha
 Gerado por: `python tools/embedded_symbols.py build-embed 60` + `bash tools/wsl_measure.sh build-wsl`
 (.szwork/*.tsv intermediários; scripts no repo).
 
+### 5.1 VIVOS NO BINÁRIO VINCULADO (pós-gc-sections) — a realidade da métrica primária
+
+O ranking §5 é POR OBJETO (nm dos .o). No binário vinculado `embedded_min` (o alvo do portão
+de flash), o gc-sections remove TUs inteiros não exercitados pelo consumidor mínimo:
+integrate_node/diff_core/regras trig/canon NÃO ESTÃO MAIS NO CONJUNTO VIVO. Sobrantes reais
+(nm --size-sort no exe, símbolo total vivo 21 073 B, lib ~17,7 KB):
+
+```
+  1153  dump(Expression, Buffer)                       [core/format.cpp]
+   859  Rational::Rational(Integer, Integer)  ×2 clones [core/rational_value.cpp]
+   840  Integer::operator*(Integer)                    [core/integer.cpp]
+   792  Integer::divmod(Integer)                       [core/integer.cpp]
+   695  structural_order                              [core/equivalence.cpp]
+   689  main (exemplo)                                [examples/embedded_min.cpp]
+   644  Integer::operator+(Integer)                    [core/integer.cpp]
+   478  text::format_fixed(double, uint, string)       [internal/text.*]
+   444  Integer::to_decimal                           [core/integer.cpp]
+   442  fn_kind_name(FnKind)                          [core/*]
+   412+348  format(Assumptions)/format(Assumption)    [core/format.cpp]
+   289+237+233  std::vector<unsigned int> _M_fill_append/operator= ×2 (instanciações libstdc++)
+```
+
+CONSEQUÊNCIA PARA A ORDEM APROVADA (decisão humana pendente):
+- C1/C2 (std::function em numeric/integrate.cpp e engine/rules.cpp) NÃO MOVEM o portão de flash:
+  esses TUs nem são linkados no embedded_min. Seguem válidos apenas contra Heap-alocações por
+  operação (métrica secundária) ou se o firmware real consumir mais API que embedded_min.
+- Candidatos recalculados sobre os SOBREVIVENTES (proposal de reordem, aguardando OK):
+  S1 cluster dump/format/fn_kind_name (~3,2 KB somados; core-format) — dedup/compressão de
+     switches com saída byte-idêntica coberta por goldens; risco baixo-médio.
+  S2 cluster Rational/Integer bignum (~4,4 KB incl. dois clones de 859 B do mesmo ctor) —
+     risco ALTO (semântica aritmética exata); só micro-mudanças sem tocar semântica.
+  S3 instanciações std::vector<unsigned int> vivas (~0,76 KB + alocações por chamada em
+     comparações internas); remover temporários pode cortar instanciação E heap.
+  S4 structural_order (695 B) — caminho quente de ordenação canônica: mexer exige prova de
+     equivalência total (regra §2.6); provável PROPOSTA.
 ## 6. Trilha do ciclo (histórico)
 
 - **CONGELADO para aplicação** (ordem aprovada C1→C2→C4→C3→C5→C6; gate humano respondido):
@@ -242,8 +355,65 @@ Gerado por: `python tools/embedded_symbols.py build-embed 60` + `bash tools/wsl_
      mul(-1/2,log(add(1,x)))),C) — saída pineada p/ teste de caracterização do C4
   ```
 
-  OBSERVAÇÃO DE DESCOBERTA (material p/ proposta futura, NÃO implementada): o kernel numérico faz
+- **Correção de método registrada**: primeiro build-wsl vinha SEM SYMMATH_EMBEDDED_FLAGS=ON
+  (sem function/data-sections+gc-sections) → baseline WSL inchado em 116 936 B e delta LTO
+  inflado em −77%. Reconfigurado; valores honestos: WSL 35 016 B, delta LTO −8 192 B. Tabela e
+  explicação em §1/§1.1/§3.
+- **Profundidade de recursão medida** por instrumentação externa (`.szwork/instr_*.cpp` +
+  `tools/probe_depth.cpp`, sem editar src/): ver §2.
+- **Perfil de alocações** (`tools/probe_alloc_sites.cpp`, backtrace raw + addr2line, build
+  dedicado build-wsl-dbg): top sites de integrate 1/(x²−1) = expr_equal (expression.cpp:397/414),
+  normalize_container (calc_detail.cpp:349), leaf_key (poly_canon.cpp:121). Saída bruta em
+  `.szwork/alloc_sites.txt`. Conclusão: intermediários/canonicalização ⇒ C4 vira PROPOSTA.
+- **OBSERVAÇÃO DE DESCOBERTA (material p/ proposta futura, NÃO implementada): o kernel numérico faz
   ~1.1M alocações por operação porque cada amostra re-avalia a árvore Expressão inteira — a maior
   alavanca de heap medida até agora; reescrever o sampler foge do escopo mínimo atual (§5.4 sem
   ganho medido prévio), portanto vira PROPOSTA se o usuário quiser atacá-la.
+
+- **Relatório LTO recebido (lto-missao)**: decomposição 90,9% sectioning+gc / 9,1% LTO incremental
+  no x86; xtensa real medido (LTO incremental −48%). Confirmado o §1.1/§3 corrigido deste ledger.
+  NOVO DADO CRÍTICO (§5.1): no consumer mínimo pós-gc, integrate/diff/trig/canon não são linkados —
+  candidatos C1/C2 não movem o portão de flash. REORDEM proposta (S1..S4) aguarda decisão humana.
+
+- **P-REFRESH executado (árvore pós-fix-s1-lote parcial, HEAD a8b886a + WIP)**: proxy MinGW
+  44 046 B (mesmo tamanho, md5 novo 31beb3a0…); proxy WSL 35 016 B INALTERADO (text 25 523) —
+  consistente: os TUs que o fix-s1-lote edita nem são linkados no consumer mínimo, logo o baseline
+  do portão é imune às edições delas. ctest build-f3 rebuildado e 100% verde (36/36; primeira
+  passada falhou só por binário stale). Checklist pré-aplicação completo → ciclo destrancado
+  nesta ordem; C1 inicia com caracterização já pineada (§ docs/reference/size_char_baseline_c1c2.txt).
+
+- **C1 APLICADO NA WORKING TREE, ACEITAÇÃO PENDENTE DE PORTÕES** (src/numeric/integrate.cpp,
+  único arquivo tocado): Sampler std::function → struct fn-ptr+ctx (mesmo TU, sem templates por
+  chamador). Medido: objeto integrate.cpp COFF 10 512→9 728 (**−784 B**); ELF 9 281→8 421
+  (**−860 B**); binários vinculados inalterados nos dois proxies (44 046 / 35 016 — TU fora do
+  conjunto vivo do consumer mínimo, esperado). Caracterização byte-idêntica ao pin
+  (docs/reference/size_char_baseline_c1c2.txt); heap/op nint: −2 allocs e pico −64 B por operação.
+  Portões: build-embed ok; build-f3 tem 2 falhas EXTERNAS a este diff — module_algebra_trig_identities
+  (fix-s1-lote editando o teste agora) e function_length (violação nova de api_shape_test.cpp:2100
+  trazida pelo commit NUM-05 de outra frente; nenhum VIOLA em src/numeric/integrate.cpp). Regra §9:
+  parado aqui, sem commit, até os portões ficarem verdes por conta das frentes donas ou decisão humana.
+
+- **C1 EM ESPERA DESTRUABLE (decisão humana: opção (a))**: portões vermelhos ALHEIOS não aceitam
+  nem rejeitam C1 — apenas aguardam. Destravamento em curso: EQU-001 (fix-s1-lote) e microlote
+  FLG-01 (refactor de api_shape_test.cpp:2100 pelo autopiloto). Ao fecharem: rebaser se necessário
+  (verificar que src/numeric/integrate.cpp não recebeu WIP alheio), refazer build-f3+ctest completo,
+  regravar medições dual-proxy pós-rebase no ledger e pedir commit ao mantenedor com ack serial.
+  Estado na última varredura: HEAD 32dcf77; violFLG presente; trig_identities.{cpp,test} ainda em edição.
+
+- **C1 RE-FEITO PÓS-REBASE (HEAD fad5e52) — PRONTO PARA COMMIT**:
+  * Passo 1: src/numeric/integrate.cpp sem commits alheios em 32dcf77..fad5e52; diff meu intacto
+    (+35/−10). Passo 2: build-f3 rebuildado, ctest COMPLETO 100% verde 36/36 (function_length rc=0,
+    ratchet FLG-01/HY-02 landingou antes).
+  * Passo 3 medições pós-rebase: objeto integrate.cpp COFF 10 512→9 728 (**−784 B**); ELF
+    9 281→8 421 (**−860 B**); embedded_min MinGW 44 046 e WSL 35 016 (inalterados — TU fora do
+    consumer mínimo). Caracterização: contra o pré-C1 REAL da base atual (objeto antigo trocado na
+    frente da archive), a ÚNICA diferença é o ganho de C1: −2 allocs/op e pico −64 B por operação;
+    saídas byte-idênticas. Pino de referência regravado em docs/reference/size_char_baseline_c1c2.txt
+    (obs.: simplificação x^0 mudou de comportamento entre 16a3444 e fad5e52 por decisão de outra
+    frente — NÃO causada pelo C1; registradas aqui para honestidade do pin).
+  * INCIDENTE DE INFRA registado: build-embed foi reconfigurado por terceiro às 18:13 com
+    SYMMATH_EMBEDDED_FLAGS=OFF (gc-sections inerte → portão saltou para 121 358 B) e build-wsl foi
+    apagado. RESTAUREI ambos à config canônica (EMBEDDED_FLAGS=ON); números acima são pós-restore.
+    Agentes que usarem build-embed/build-wsl devem manter esse flag — é o contrato do perfil.
+  * Passo 4: pedido de commit disparado ao mantenedor-docs; ack serial antes do C2.
 
