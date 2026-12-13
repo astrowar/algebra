@@ -32,6 +32,10 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
 // Dobra exata de uma árvore já avaliada: funde racionais, aplica identidades aditivas/multiplicativas,
 // potências de base racional com expoente inteiro e pontos notáveis de Fn. O que não é exato
 // permanece inalterado (nunca aproxima).
+// [INT-04] Na dobra ADITIVA há também fusão de termos semelhantes por canonicalização polinomial:
+// x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x; resíduos O(...) e formas não-canonicalizáveis seguem
+// deduplicados estruturalmente (a absorção assintótica O(x²)+O(x²) = O(x²) é contrato —
+// docs/parametric_audit.md / docs/trace_design.md §4).
 Expression fold_exact(const Expression& expr);
 
 // Expoente RACIONAL de um nó Pot (u^e com e racional exato); nullopt para não-Pot. Única leitura

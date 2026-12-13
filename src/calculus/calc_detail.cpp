@@ -15,6 +15,7 @@
 #include "symmath/core/equivalence.hpp"
 #include "symmath/core/trap.hpp"
 
+#include <map>
 #include <vector>
 
 namespace symmath {
@@ -39,22 +40,112 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
   return changed ? Expression(rebuild_node(expr, children, "calc_subst")) : expr;
 }
 
-// Dobra de uma soma achatada: racionais fundidos exatamente; termos iguais estruturalmente
-// deduplicados na ordem de aparição (determinismo sem hash próprio).
+// [INT-04] Fusão de termos semelhantes na dobra aditiva — FRONTEIRA EXATA:
+//   * RACIONAIS fundem exatamente no coeficiente constante (como antes);
+//   * termos POLYNOMIAL-LIKE (canonicalizáveis por internal/poly_canon, grau definido e SEM
+//     nó resíduo O(...) em qualquer profundidade) participam da fusão por monômio canônico,
+//     emitidos na ordem de primeira aparição: x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
+//     x+(x+1) -> 2x+1 (o achatamento traz o +1 para fora do parêntese); cancelamento total
+//     faz o termo sumir (x + (-x) -> 0);
+//   * FRONTEIRA ASSINTÓTICA (docs/parametric_audit.md, docs/trace_design.md §4): termos que
+//     contêm um nó O(...) (FnKind::BigO) NUNCA são fundidos — seguem a deduplicação estrutural
+//     pura de sempre, preservando a absorção O(x²)+O(x²) = O(x²) sobre a qual series e
+//     truncate_to_order dependem. Formas não-canonicalizáveis (expoente fraco etc.) também
+//     caem no caminho antigo de deduplicação estrutural — ausência honesta, nunca palpite.
+struct LikeFold {
+  CanonBudget budget{512};
+  CanonAtoms atoms;                        // chave-átomo -> Expression original (renderiza o grupo)
+  std::map<std::vector<MonoKey>, CanonPoly> groups;   // assinatura -> coeficientes acumulados
+};
+
+struct FoldPiece {
+  bool mergeable = false;
+  std::vector<MonoKey> sig;                // conjunto de monômios canônicos do grupo
+  Expression legacy;
+};
+
+// Nó resíduo O(...) em qualquer profundidade: marca o termo como NÃO-fundível (assíntota).
+bool contains_residual(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::BigO) return true;
+  for (const auto& arg : expr.args())
+    if (contains_residual(arg)) return true;
+  return false;
+}
+
+// Deduplicação estrutural antiga (resíduos e formas fora do domínio polinomial): primeiro
+// exemplar vence, ordem de aparição preservada — determinismo sem hash próprio.
+void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded) {
+  for (const auto& piece : pieces)
+    if (!piece.mergeable && expr_equal(piece.legacy, folded)) return;
+  FoldPiece piece;
+  piece.legacy = folded;
+  pieces.push_back(piece);
+}
+
+// Roteia um termo já dobrado: polynomial-like sem resíduo entra no grupo canônico da sua
+// assinatura; o resto segue o caminho antigo. Polinômio identicamente nulo desaparece (é 0).
+void route_fold_term(const Expression& folded, std::vector<FoldPiece>& pieces, LikeFold& fold) {
+  if (contains_residual(folded)) { push_legacy_term(pieces, folded); return; }
+  const auto poly = canon_polynomial(folded, Assumptions{}, fold.budget, &fold.atoms);
+  if (!poly) { push_legacy_term(pieces, folded); return; }   // forma fora do domínio: ausente
+  if (canon_is_zero(*poly)) return;                          // provadamente zero: some
+  FoldPiece piece;
+  piece.mergeable = true;
+  for (const auto& entry : *poly) piece.sig.push_back(entry.first);
+  CanonPoly& acc = fold.groups[piece.sig];
+  acc = canon_poly_add(acc, *poly);
+  pieces.push_back(piece);
+}
+
+// Grupo canônico acumulado como expressão concreta (render determinística da camada compartilhada).
+// Nulo <=> grupo anulou por completo (ou átomo não registrado — impossível: cada membro registrou
+// os seus átomos durante canon_polynomial; defensively mantém-se a ausência em vez de palpite).
+std::optional<Expression> render_like_group(const LikeFold& fold, const std::vector<MonoKey>& sig) {
+  const auto found = fold.groups.find(sig);
+  if (found == fold.groups.end() || canon_is_zero(found->second)) return std::nullopt;
+  return canon_render(found->second, fold.atoms, CanonRenderOrder::DegreeDesc);
+}
+
+// Monte a soma final: grupos fundidos saem na posição de primeira aparição; termos legados mantêm
+// a deduplicação estrutural antiga entre si (e contra o que já foi emitido — conservador).
+std::vector<Expression> assemble_fold(const std::vector<FoldPiece>& pieces, const LikeFold& fold) {
+  std::vector<Expression> rest;
+  std::vector<std::vector<MonoKey>> emitted;
+  for (const auto& piece : pieces) {
+    if (!piece.mergeable) {
+      bool duplicate = false;
+      for (const auto& kept : rest) duplicate = duplicate || expr_equal(kept, piece.legacy);
+      if (!duplicate) rest.push_back(piece.legacy);
+      continue;
+    }
+    bool already_emitted = false;
+    for (const auto& seen : emitted) already_emitted = already_emitted || seen == piece.sig;
+    if (already_emitted) continue;
+    emitted.push_back(piece.sig);
+    if (const auto group = render_like_group(fold, piece.sig)) rest.push_back(*group);
+  }
+  return rest;
+}
+
+// Dobra de uma soma achatada com fusão de termos semelhantes [INT-04]: racionais fundem no
+// coeficiente constante; termos polynomial-like (grau definido, sem resíduo O(...)) fundem por
+// monômio canônico na ordem de primeira aparição (x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
+// x+(x+1) -> 2x+1, x+(-x) -> 0). A fronteira assintótica está documentada em LikeFold acima:
+// resíduos O(...) e formas não-canonicalizáveis permanecem deduplicados estruturalmente.
 Expression fold_sum(std::vector<Expression> terms) {
   Rational sum;
-  std::vector<Expression> rest;
+  std::vector<FoldPiece> pieces;
+  LikeFold fold;
   for (Expression& term : terms) {
     const Expression folded = fold_exact(term);
     if (const auto literal = folded.try_rational()) {
       sum = canon_rat_add(sum, *literal);
       continue;
     }
-    bool duplicate = false;
-    for (const auto& kept : rest)
-      duplicate = duplicate || expr_equal(kept, folded);
-    if (!duplicate) rest.push_back(folded);
+    route_fold_term(folded, pieces, fold);
   }
+  std::vector<Expression> rest = assemble_fold(pieces, fold);
   if (!sum.is_zero()) rest.insert(rest.begin(), canon_rat_expr(sum));
   if (rest.empty()) return number(0);
   return rest.size() == 1 ? rest.front() : make_add(rest);

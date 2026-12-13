@@ -1394,6 +1394,145 @@ void parametric_scale_goldens() {
         "∫e^{ax} confirmada derivando");
 }
 
+// --- [INT-04] Fusão de termos semelhantes (refino de calc_detail::fold_sum) --------------------------
+// Casos portados para a API atual (entrada → esperado; código NÃO copiado):
+//   * C:/dev/algebra_old/algebra/tests/expression_simplify_100_tests.cpp: EX02-01 (x+x+x=3x),
+//     EX02-02 (4x−7x=−3x), EX02-03 (x²+3x²=4x²), EX02-06 (2x+3y−x=x+3y), EX02-07
+//     (5x²−2x²+x=3x²+x), EX02-10 (x+(−x)=0);
+//   * C:/dev/algebra_old/algebra/tests/expression_canonicalize_tests.cpp: CA-07 (x+x=2x).
+// Verificação dupla por caso: assert estrutural/racional EXATO (zero tolerância) + segunda perna
+// independente — derivação pública linear (derivada do fundido = soma das derivadas das partes,
+// comparada por polinômio canônico exato) e/ou avaliação em ponto racional exato.
+bool poly_forms_equal(const Expression& left, const Expression& right) {
+  CanonBudget budget{4096};
+  const auto lp = canon_polynomial(left, Assumptions{}, budget);
+  const auto rp = canon_polynomial(right, Assumptions{}, budget);
+  return lp && rp && *lp == *rp;
+}
+
+bool derivation_fusion_leg(const Expression& fused, const std::vector<Expression>& parts) {
+  const Expression derived_fused = calc_detail::fold_exact(differentiate(fused, X()));
+  std::vector<Expression> derived_parts;
+  for (const auto& part : parts)
+    derived_parts.push_back(calc_detail::fold_exact(differentiate(part, X())));
+  return poly_forms_equal(derived_fused, calc_detail::fold_exact(make_add(derived_parts)));
+}
+
+void int04_case_pura_x() {
+  // EX02-01 / CA-07: x+x+x = 3x e x+x = 2x — racionais exatos, sem tolerância.
+  const Expression triple = calc_detail::fold_exact(addv({X(), X(), X()}));
+  check(expr_equal(triple, make_mul({number(3), X()})), "INT-04/EX02-01: x+x+x = 3x exato");
+  check(coeff_is(triple, 1, Rational{3}), "INT-04: camada canônica lê coeficiente 3 em x");
+  const Expression doubled = calc_detail::fold_exact(addv({X(), X()}));
+  check(expr_equal(doubled, make_mul({number(2), X()})), "INT-04/CA-07: x+x = 2x exato");
+  check(derivation_fusion_leg(triple, {X(), X(), X()}),
+        "2ª perna: d/dx(3x) = soma das d/dx(x) via diferenciação pública");
+  check(expr_equal(calc_detail::eval_at(triple, X(), number(7)), number(21)),
+        "3ª perna: avaliação exata em x=7 dá 21");
+}
+
+void int04_case_coeficientes() {
+  // EX02-02: 4x − 7x = −3x; EX02-06: 2x + 3y − x = x + 3y (grupos independentes por átomo).
+  const Expression four_x = make_mul({number(4), X()});
+  const Expression neg_seven_x = make_mul({number(-7), X()});
+  const Expression linear = calc_detail::fold_exact(addv({four_x, neg_seven_x}));
+  check(expr_equal(linear, make_mul({number(-3), X()})), "INT-04/EX02-02: 4x−7x = −3x exato");
+  check(coeff_is(linear, 1, Rational{-3}), "INT-04: coeficiente −3 lido pela camada canônica");
+  check(derivation_fusion_leg(linear, {four_x, neg_seven_x}),
+        "2ª perna: d/dx(−3x) = d(4x)+d(−7x) (soma dobra −3 exato)");
+  check(expr_equal(calc_detail::eval_at(linear, X(), number(5)), number(-15)),
+        "3ª perna: −3·5 = −15 exato");
+  const Expression combo = calc_detail::fold_exact(
+      addv({make_mul({number(2), X()}), make_mul({number(3), Y()}), make_mul({number(-1), X()})}));
+  // EX02-04/EX02-05: conmutatividade de produto via monômio canônico ordenado.
+  const Expression xy_comm = calc_detail::fold_exact(
+      addv({make_mul({number(3), X(), Y()}), make_mul({number(2), Y(), X()})}));
+  check(poly_forms_equal(xy_comm, make_mul({number(5), X(), Y()})),
+        "INT-04/EX02-04: 3xy+2yx = 5xy (monômios canônicos fundem, exato)");
+  check(expr_equal(calc_detail::fold_exact(
+                       addv({make_mul({X(), Y()}), make_mul({number(-1), Y(), X()})})),
+                   number(0)),
+        "INT-04/EX02-05: xy−yx = 0 exato (mesmo monômio canônico cancela)");
+  check(expr_equal(combo, addv({X(), make_mul({number(3), Y()})})),
+        "INT-04/EX02-06: 2x+3y−x = x+3y exato (ordem de primeira aparição preservada)");
+  check(equivalent(combo, addv({X(), make_mul({number(3), Y()})})),
+        "INT-04/EX02-06: mesma identidade provada pela equivalência pública");
+}
+
+void int04_case_quadraticos_e_nulidade() {
+  // EX02-03: x²+3x² = 4x²; EX02-07: 5x²−2x²+x = 3x²+x; EX02-10: x+(−x) = 0.
+  const Expression sq = pow(X(), number(2));
+  const Expression quad = calc_detail::fold_exact(addv({sq, make_mul({number(3), sq})}));
+  check(expr_equal(quad, make_mul({number(4), sq})), "INT-04/EX02-03: x²+3x² = 4x² exato");
+  check(derivation_fusion_leg(quad, {sq, make_mul({number(3), sq})}),
+        "2ª perna: d/dx(4x²) = d(x²)+d(3x²) = 8x via diferenciação pública");
+  check(expr_equal(calc_detail::eval_at(quad, X(), number(3)), number(36)),
+        "3ª perna: 4·3² = 36 exato");
+  const Expression mixed = calc_detail::fold_exact(
+      addv({make_mul({number(5), sq}), make_mul({number(-2), sq}), X()}));
+  check(poly_forms_equal(mixed, addv({make_mul({number(3), sq}), X()})),
+        "INT-04/EX02-07: 5x²−2x²+x = 3x²+x (canônico exato)");
+  check(coeff_is(mixed, 2, Rational{3}) && coeff_is(mixed, 1, Rational{1}),
+        "INT-04/EX02-07: coeficientes 3 (x²) e 1 (x) exatos");
+  check(expr_equal(calc_detail::fold_exact(addv({X(), make_mul({number(-1), X()})})), number(0)),
+        "INT-04/EX02-10: x+(−x) = 0 exato (cancelamento total faz o termo sumir)");
+}
+
+void int04_case_parentese_aninhado() {
+  // x+(x+1) -> 2x+1: o achatamento aditivo traz o +1 como coeficiente constante da dobra.
+  const Expression nested = calc_detail::fold_exact(addv({X(), addv({X(), number(1)})}));
+  check(expr_equal(nested, make_add({number(1), make_mul({number(2), X()})})),
+                   "INT-04: x+(x+1) = 2x+1 (constante dobrada ANTES, ordem histórica da dobra)");
+  check(coeff_is(nested, 0, Rational{1}) && coeff_is(nested, 1, Rational{2}),
+        "INT-04: coeficientes 1 (const.) e 2 (x) exatos");
+  check(derivation_fusion_leg(nested, {X(), X(), number(1)}),
+        "2ª perna: d/dx(2x+1) = d(x)+d(x)+d(1) = 2 via diferenciação pública");
+}
+
+void int04_case_residuos_assintoticos() {
+  // FRONTEIRA INTOCÁVEL (docs/parametric_audit.md / trace_design.md §4): O(...) segue absorvido
+  // estruturalmente — nunca vira 2·O(...). Goldens de AUSÊNCIA que fixam "não pode piorar".
+  const Expression resid2 = big_o(X(), 2);
+  check(expr_equal(calc_detail::fold_exact(addv({resid2, resid2})), resid2),
+        "INT-04: O(x²)+O(x²) = O(x²) — absorção assintótica preservada");
+  check(expr_equal(calc_detail::fold_exact(addv({big_o(X(), 3), big_o(X(), 3), big_o(X(), 3)})),
+                   big_o(X(), 3)),
+        "INT-04: O(x³)+O(x³)+O(x³) = O(x³) — idem triplamente");
+  check(expr_equal(calc_detail::fold_exact(addv({X(), resid2, X()})),
+                   make_add({make_mul({number(2), X()}), resid2})),
+        "INT-04: fusão polinomial e absorção O(...) coexistem na MESMA árvore (x+x+O(x²) = 2x+O(x²))");
+  // GAP documentado (herança honesta): expoente fraco NÃO é polynomializável — permanece
+  // deduplicação estrutural antiga (sqrt(x)+sqrt(x) não funde; ausência, nunca palpite).
+  const Expression half_pow = pow(X(), rational(1, 2));
+  check(expr_equal(calc_detail::fold_exact(addv({half_pow, half_pow})), half_pow),
+        "INT-04/gap: pow(x,1/2) foge à fusão (fora do domínio polinomial — comportamento antigo)");
+}
+
+void int04_case_series_intocaveis() {
+  // Regressão fixada: séries/truncate_to_order seguem IDÊNTICOS após o refino (O(...) intacto).
+  const SeriesData sine = taylor(sin(X()), X(), 7);
+  check(residual_order_of(sine.expression) == 7 &&
+            coeff_is(sine.expression, 1, Rational{1}) &&
+            coeff_is(sine.expression, 3, Rational(-1, 6)) &&
+            coeff_is(sine.expression, 5, Rational(1, 120)),
+        "INT-04: maclaurin sin ordem 7 = x−x³/6+x⁵/120+O(x⁷) inalterado");
+  const Expression truncated = truncate_to_order(sin(X()), X(), 5);
+  check(has_residual_term(truncated) && coeff_is(truncated, 1, Rational{1}) &&
+            coeff_is(truncated, 3, Rational(-1, 6)) && !coeff_of(truncated, 5),
+        "INT-04: truncate_to_order(sin,5) = x−x³/6+O(x⁵) inalterado");
+  const Expression zero_series = taylor(number(0), X(), 4).expression;
+  check(expr_equal(zero_series, big_o(X(), 4)), "INT-04: série de 0 continua sendo só O(x⁴)");
+}
+
+void test_int04_fusao_termos_semelhantes() {
+  int04_case_pura_x();
+  int04_case_coeficientes();
+  int04_case_quadraticos_e_nulidade();
+  int04_case_parentese_aninhado();
+  int04_case_residuos_assintoticos();
+  int04_case_series_intocaveis();
+}
+
 void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
@@ -1401,4 +1540,5 @@ void register_gr_and_series_scenarios() {
   scenario("series-degenerados", test_series_degenerados);
   scenario("operacoes-serie", test_operacoes_serie);
   scenario("gr-F7-residual-truncamento-e-traps", test_gr_f7_residual_truncamento_e_traps);
+  scenario("int04-fusao-termos-semelhantes", test_int04_fusao_termos_semelhantes);
 }
