@@ -9,6 +9,9 @@
 // racionais; eliminacao com pivôs desconhecidos exigiria normalizacao generica de Expressoes,
 // que ainda nao existe. Entrada nao racional vira ausencia estruturada (nullopt/failure),
 // nunca palpite — mesma politica do header publico.
+// NOTA SLD-05: esta unidade PERMANECE racional-pura de proposito; a camada parametrica
+// (linear_solve/row_reduce sobre Q(atomos livres), via internal/poly_canon) vive em
+// src/linalg/solve.cpp e publica cada pivo simbolico como condicao Nonzero(pivô) — nunca palpite.
 #pragma once
 
 #include <cstddef>

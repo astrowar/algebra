@@ -395,6 +395,257 @@ std::optional<InverseResult> parametric_inverse(const Matrix& matrix) {
   return result;
 }
 
+// --- SLD-05 [parametric_audit linhas matmul/linear]: eliminacao PARAMETRICA sobre Q(atomos) -----
+//
+// Dominio efetivo: entradas Rational literal ou Symbol livre (mesma fronteira de MAT-03/MAT-05).
+// A eliminacao roda sobre o CORPO DE FUNCOES RACIONAIS representado por pares num/den de
+// CanonPoly (internal/poly_canon — unica verdade aritmetica): Zero tem PROVA estrutural
+// (canon_is_zero); pivo "formalmente nao-nulo" NAO afirma nonzero incondicional — carrega a
+// condicao publicada Nonzero(pivô). Ausencia > palpite: orcamento esgotado, render falho,
+// det == 0 ou decisao de posto (MAT-04) => ausencia estruturada.
+// Fronteiras que SEGUEM barradas (e por que):
+//   * linear_solve retangular: consistencia/posto exigem comparar linhas cujos pivôs sao
+//     polinomios — decisão que vive em MAT-04 (pivô simbólico decidível pleno);
+//   * lu_factor: pivotamento parcial exige ORDEM por modulo entre simbolos (indecidivel);
+//   * linear_solve com n > kMat03MaxDim: custo combinatorio de Cramer vs flash (gap declarado);
+//   * determinant/LP: Bareiss/simplex exigem racionais exatos (contrato vigente).
+
+struct SymForm {                 // num/den sobre Q(atomos); den nunca e formalmente zero
+  CanonPoly num;
+  CanonPoly den;
+};
+
+using SymRow = std::vector<SymForm>;
+
+constexpr std::size_t kSld05Limit = 65536;   // teto de operacoes canonicas (ausencia, nao travamento)
+
+CanonPoly sld05_one() { return CanonPoly{{MonoKey{}, Rational{1}}}; }
+
+bool sld05_form_is_zero(const SymForm& form) { return canon_is_zero(form.num); }
+
+std::optional<SymForm> sld05_form_product(const SymForm& left, const SymForm& right,
+                                          CanonBudget& budget) {
+  auto num = canon_poly_mul(left.num, right.num, budget);
+  auto den = canon_poly_mul(left.den, right.den, budget);
+  if (!num || !den) return std::nullopt;
+  return SymForm{*num, *den};
+}
+
+std::optional<SymForm> sld05_form_quotient(const SymForm& left, const SymForm& right,
+                                           CanonBudget& budget) {
+  if (sld05_form_is_zero(right)) return std::nullopt;   // divisao por zero: ausencia
+  auto num = canon_poly_mul(left.num, right.den, budget);
+  auto den = canon_poly_mul(left.den, right.num, budget);
+  if (!num || !den) return std::nullopt;
+  return SymForm{*num, *den};
+}
+
+std::optional<SymForm> sld05_form_difference(const SymForm& left, const SymForm& right,
+                                             CanonBudget& budget) {
+  auto first = canon_poly_mul(left.num, right.den, budget);    // L − R sobre denominador comum
+  auto second = canon_poly_mul(right.num, left.den, budget);
+  auto den = canon_poly_mul(left.den, right.den, budget);
+  if (!first || !second || !den) return std::nullopt;
+  return SymForm{canon_poly_sub(*first, *second), *den};
+}
+
+struct ParametricRref {
+  std::vector<SymRow> rows;
+  std::vector<long long> pivots;            // colunas-pivo, 0-based
+  std::vector<CanonPoly> pivot_numerators;  // material das condicoes: Numerador(pivo) != 0
+  CanonAtoms atoms;                         // chave-atom -> Expressao original (render)
+  CanonBudget budget;
+};
+
+std::optional<SymForm> sld05_form_of(const Expression& entry, CanonAtoms& atoms,
+                                     CanonBudget& budget) {
+  const auto poly = canon_polynomial(entry, Assumptions{}, budget, &atoms);
+  if (!poly) return std::nullopt;
+  return SymForm{*poly, sld05_one()};
+}
+
+std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, ParametricRref& work) {
+  std::vector<SymRow> rows;
+  for (long long row = 1; row <= matrix.rows(); ++row) {
+    SymRow line;
+    for (long long column = 1; column <= matrix.cols(); ++column) {
+      const Expression entry = matrix.at(row, column);
+      if (!mat03_allowed_entry(entry)) return std::nullopt;
+      const auto form = sld05_form_of(entry, work.atoms, work.budget);
+      if (!form) return std::nullopt;
+      line.push_back(std::move(*form));
+    }
+    rows.push_back(std::move(line));
+  }
+  return rows;
+}
+
+// Zera a coluna-pivô da linha-alvo: target -= target[pivot_column]·source (source tem pivo 1).
+bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_column,
+                     CanonBudget& budget) {
+  const SymForm coefficient = target[pivot_column];
+  if (sld05_form_is_zero(coefficient)) return true;   // linha ja limpa nesta coluna
+  for (std::size_t index = 0; index < target.size(); ++index) {
+    auto scaled = sld05_form_product(coefficient, source[index], budget);
+    std::optional<SymForm> reduced;
+    if (scaled) reduced = sld05_form_difference(target[index], *scaled, budget);
+    if (!reduced) return false;
+    target[index] = *reduced;
+  }
+  return true;
+}
+
+// Um passo de Gauss-Jordan sobre formas: normaliza a linha-pivô (pivo vira 1) e limpa a coluna
+// nas demais linhas. Cada pivo registra seu Nonzero(numerador) como condicao publicada.
+bool sld05_pivot_step(ParametricRref& work, std::size_t column, std::size_t pivot_row) {
+  SymRow& source = work.rows[pivot_row];
+  const SymForm pivot = source[column];
+  for (SymForm& entry : source) {
+    auto normalized = sld05_form_quotient(entry, pivot, work.budget);
+    if (!normalized) return false;
+    entry = *normalized;
+  }
+  work.pivots.push_back(static_cast<long long>(column));
+  work.pivot_numerators.push_back(pivot.num);
+  for (std::size_t row = 0; row < work.rows.size(); ++row)
+    if (row != pivot_row && !sld05_clear_row(work.rows[row], source, column, work.budget))
+      return false;
+  return true;
+}
+
+std::optional<ParametricRref> sld05_rref(ParametricRref work) {
+  if (work.rows.empty()) return work;
+  const std::size_t columns = work.rows[0].size();
+  std::size_t pivot_row = 0;
+  for (std::size_t column = 0; column < columns && pivot_row < work.rows.size(); ++column) {
+    long long pivot = -1;
+    for (std::size_t row = pivot_row; row < work.rows.size(); ++row)
+      if (!sld05_form_is_zero(work.rows[row][column])) { pivot = static_cast<long long>(row); break; }
+    if (pivot < 0) continue;   // coluna livre: nenhum witness formal de nonzero abaixo
+    if (static_cast<std::size_t>(pivot) != pivot_row)
+      std::swap(work.rows[pivot_row], work.rows[static_cast<std::size_t>(pivot)]);
+    if (!sld05_pivot_step(work, column, pivot_row)) return std::nullopt;
+    ++pivot_row;
+  }
+  return work;
+}
+
+std::optional<Expression> sld05_render_form(const SymForm& form, const CanonAtoms& atoms) {
+  if (sld05_form_is_zero(form)) return number(0);
+  if (canon_is_zero(canon_poly_sub(form.num, form.den))) return number(1);   // x/x vale 1
+  const auto numerator = canon_render(form.num, atoms, CanonRenderOrder::DegreeDesc);
+  const auto denominator = canon_render(form.den, atoms, CanonRenderOrder::DegreeDesc);
+  if (!numerator || !denominator) return std::nullopt;
+  return *numerator / *denominator;
+}
+
+std::optional<Expression> sld05_conditions(const ParametricRref& work) {
+  Expression combined;
+  for (const CanonPoly& numerator : work.pivot_numerators) {
+    const auto subject = canon_render(numerator, work.atoms, CanonRenderOrder::DegreeDesc);
+    if (!subject) return std::nullopt;
+    const auto fact = cond_not_equal(*subject, number(0));
+    combined = combined.is_null() ? fact : cond_and({combined, fact});
+  }
+  return combined;
+}
+
+std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
+  std::vector<Vector> rows;
+  for (const SymRow& line : work.rows) {
+    Vector entries;
+    for (const SymForm& form : line) {
+      const auto rendered = sld05_render_form(form, work.atoms);
+      if (!rendered) return std::nullopt;
+      entries.push_back(*rendered);
+    }
+    rows.push_back(std::move(entries));
+  }
+  auto conditions = sld05_conditions(work);
+  if (!conditions) return std::nullopt;
+  RowReduceResult result;
+  result.rref = Matrix::from_rows(rows);
+  result.conditions = *conditions;
+  for (const long long column : work.pivots)
+    result.pivot_columns.push_back(column + 1);   // 1-based, coerente com o caminho racional
+  result.failure = FailureKind::None;
+  return result;
+}
+
+std::optional<RowReduceResult> parametric_row_reduce(const Matrix& matrix) {
+  ParametricRref work;
+  work.budget.limit = kSld05Limit;
+  const auto rows = sld05_symbolic_rows(matrix, work);
+  if (!rows) return std::nullopt;
+  work.rows = std::move(*rows);
+  auto reduced = sld05_rref(std::move(work));
+  if (!reduced) return std::nullopt;
+  return sld05_publish(*reduced);
+}
+
+std::optional<std::vector<CanonPoly>> sld05_sides(const Vector& rhs, Mat03Canon& canon) {
+  std::vector<CanonPoly> sides;
+  for (const Expression& entry : rhs) {
+    const auto poly = canon_polynomial(entry, Assumptions{}, canon.budget, &canon.atoms);
+    if (!poly) return std::nullopt;
+    sides.push_back(std::move(*poly));
+  }
+  return sides;
+}
+
+// Cramer sobre o kernel canonico: x_i = det(A com coluna i trocada por b) / det(A).
+std::optional<Vector> sld05_cramer(Mat03Canon& canon, const std::vector<CanonPoly>& sides,
+                                   const Expression& det_expression) {
+  Vector values;
+  for (std::size_t column = 0; column < sides.size(); ++column) {
+    PolyGrid replaced = canon.cells;
+    for (std::size_t row = 0; row < replaced.size(); ++row) replaced[row][column] = sides[row];
+    const auto numerator = mat03_det(replaced, canon.budget);
+    if (!numerator) return std::nullopt;
+    const auto rendered = canon_render(*numerator, canon.atoms, CanonRenderOrder::DegreeDesc);
+    if (!rendered) return std::nullopt;
+    values.push_back(*rendered / det_expression);
+  }
+  return values;
+}
+
+// Prova de publicacao: A·x − b == 0 como FUNCAO racional (oracle canonico, entrada a entrada).
+bool sld05_solution_proven(const Matrix& matrix, const Vector& particular, const Vector& rhs,
+                           CanonBudget& budget) {
+  std::vector<Vector> column(rhs.size(), Vector(1));
+  for (std::size_t row = 0; row < rhs.size(); ++row) column[row][0] = particular[row];
+  const Matrix candidates = Matrix::from_rows(column);
+  for (std::size_t row = 0; row < rhs.size(); ++row) {
+    const Expression product =
+        mat03_product_entry(matrix, candidates, static_cast<long long>(row), 0);
+    if (!canon_rat_functions_equal(product, rhs[row], Assumptions{}, budget)) return false;
+  }
+  return true;
+}
+
+std::optional<LinearSolution> parametric_linear_system(const Matrix& matrix, const Vector& rhs) {
+  if (matrix.rows() != matrix.cols()) return std::nullopt;   // retangular: fronteira MAT-04
+  auto canon = mat03_canonicalize(matrix);
+  if (!canon) return std::nullopt;
+  canon->budget.limit = kSld05Limit;   // Cramer + prova precisam de headroom alem da inversao pura
+  const auto sides = sld05_sides(rhs, *canon);
+  if (!sides) return std::nullopt;
+  const auto determinant = mat03_det(canon->cells, canon->budget);
+  if (!determinant || canon_is_zero(*determinant)) return std::nullopt;   // det == 0: posto é MAT-04
+  const auto det_expression = canon_render(*determinant, canon->atoms, CanonRenderOrder::DegreeDesc);
+  if (!det_expression) return std::nullopt;
+  const auto particular = sld05_cramer(*canon, *sides, *det_expression);
+  if (!particular) return std::nullopt;
+  if (!sld05_solution_proven(matrix, *particular, rhs, canon->budget)) return std::nullopt;
+  LinearSolution solution;
+  solution.particular = std::move(*particular);
+  solution.rank = static_cast<long long>(rhs.size());
+  solution.consistency = Consistency::Consistent;
+  solution.conditions = cond_not_equal(*det_expression, number(0));
+  solution.failure = FailureKind::None;
+  return solution;
+}
+
 }  // namespace
 
 const char* zero_kind_name(ZeroKind kind) {
@@ -429,7 +680,7 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   const auto coefficients = detail::try_rational_grid(matrix);
   const auto values = detail::try_rational_vector(rhs);
   if (!coefficients || !values)
-    return LinearSolution{};   // entrada nao racional: UNKNOWN honesto, nunca solucao inventada
+    return parametric_linear_system(matrix, rhs).value_or(LinearSolution{});   // SLD-05: condicional ou ausencia
   const detail::ExactGauss gauss = detail::rat_gauss_solve(*coefficients, *values);
   TRACE_STEP("linalg/gauss_verdict", to_expression(matrix),
              gauss.consistent ? rational_list(gauss.particular) : Expression(),
@@ -443,17 +694,17 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
 bool LinearSolution::unique() const {
   // F8: sem calculo concluido (failure!=None ou consistencia nao provada) nao ha unicidade a
   // alegar — um solution-set default com null_space vazio signfica "nada foi resolvido".
+  // SLD-05: solucao PUBLICADA SOB CONDICAO não alega unicidade incondicional — vale apenas no
+  // dominio onde conditions se sustentam (mesmo espirito de ConditionallyInvertible em MAT-03).
   return failure == FailureKind::None && consistency == Consistency::Consistent &&
-         null_space.empty();
+         null_space.empty() && conditions.is_null();
 }
 
 RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions&) {
   RowReduceResult result;
   const auto grid = detail::try_rational_grid(matrix);
-  if (!grid) {
-    result.failure = FailureKind::NotSupported;   // eliminacao exige pivô decidido (racional exato)
-    return result;
-  }
+  if (!grid)
+    return parametric_row_reduce(matrix).value_or(result);   // SLD-05: eliminacao sob condicao, senao ausencia
   const detail::RrefResult reduced = detail::rat_rref(*grid);
   result.rref = detail::grid_to_matrix(reduced.reduced);
   for (const long long column : reduced.pivots)

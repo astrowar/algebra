@@ -4,6 +4,8 @@
 // (o core ainda não tem substitute real; ver gap documentado no relatório da missão).
 #include "../harness.hpp"
 
+#include "internal/poly_canon.hpp"   // SLD-05: oracle canônico p/ provas paramétricas EXACTAS nos asserts (precedente: calculus_integral_series_test)
+
 #include <cmath>
 #include <map>
 #include <string>
@@ -422,13 +424,16 @@ void test_projecoes_solve_values_instance_reduce() {
 
 // ============ Cenários dourados da missão de inter-módulos (achados F*) ============
 
-// F8 (CRÍTICO): unique() só alega unicidade COM cálculo — failure==None e consistência provada.
+// F8 item 1: entrada SIMBÓLICA quadrada fecha CONDICIONALMENTE desde SLD-05 (antes: ausência);
+// a unicidade incondicional segue PROIBIDA enquanto houver condition publicada.
 void test_gr_f8_unicidade_so_com_calculo() {
   const Matrix symbolic = Matrix::from_rows({{X(), number(1)}, {number(2), Y()}});
-  const LinearSolution unknown = linear_solve(symbolic, Vector{number(1), number(1)});
-  check(unknown.failure == FailureKind::NotSupported && !unknown.unique() &&
-            unknown.particular.empty() && unknown.consistency == Consistency::Unknown,
-        "gr-F8: entrada não racional → NotSupported honesto e unique()==false");
+  const LinearSolution solved = linear_solve(symbolic, Vector{number(1), number(1)});
+  check(solved.failure == FailureKind::None && solved.consistency == Consistency::Consistent &&
+            solved.rank == 2 && solved.particular.size() == 2,
+        "gr-F8/SLD-05: entrada simbólica agora fecha condicionalmente (det=X·Y−2 ≠ 0)");
+  check(!solved.conditions.is_null() && !solved.unique(),
+        "gr-F8: sob CONDITION publicada não se alega unicidade incondicional (unique()==false)");
   const LinearSolution inconsistent = linear_solve(
       Matrix::from_rows({{number(1), number(1)}, {number(1), number(1)}}),
       Vector{number(1), number(2)});
@@ -789,6 +794,260 @@ void register_mat03_scenarios() {
   scenario("mat03-gaps-honestos", test_mat03_gaps_honestos);
 }
 
+// ============ SLD-05 — sistemas lineares paramétricos (símbolos livres nas entradas) ============
+
+// Canal (i): A·x − b ≡ 0 como FUNÇÃO RACIONAL sobre Q(átomos) — EXATO pelo oracle canônico
+// compartilhado (produto cruzado); sem float, sem palpite.
+bool sld05_residual_proven(const Matrix& matrix, const Vector& unknowns_x, const Vector& rhs) {
+  CanonBudget budget{65536};
+  for (std::size_t row = 0; row < rhs.size(); ++row) {
+    Expression accumulator;
+    for (std::size_t column = 0; column < unknowns_x.size(); ++column) {
+      const Expression term =
+          matrix.at(static_cast<long long>(row + 1), static_cast<long long>(column + 1)) *
+          unknowns_x[column];
+      accumulator = accumulator.is_null() ? term : accumulator + term;
+    }
+    if (!canon_rat_functions_equal(accumulator, rhs[row], Assumptions{}, budget)) return false;
+  }
+  return true;
+}
+
+// Canal (ii) INDEPENDENTE: atribuição racional de parâmetros deve reproduzir — em racionali­smo
+// exato avaliado com tolerância decimal explícita — o que a ELIMINAÇÃO RACIONAL (pins vigentes)
+// calcula no sistema vinculado. O caminho paramétrico nunca decide contra o racional.
+void sld05_cross_check(const Matrix& matrix, const Vector& rhs, const Vector& published,
+                       const std::map<std::string, Expression>& bindings) {
+  Vector bound_rhs;
+  for (const Expression& entry : rhs) {
+    Expression value = entry;
+    for (const auto& binding : bindings) value = subst_expr(value, symbol(binding.first), binding.second);
+    bound_rhs.push_back(value);
+  }
+  const LinearSolution reference = linear_solve(bind_params(matrix, bindings), bound_rhs);
+  std::map<std::string, double> values;
+  for (const auto& binding : bindings) {
+    const Rational value = binding.second.rational_value();
+    values[binding.first] = static_cast<double>(value.numerator().to_long_long()) /
+                            static_cast<double>(value.denominator().to_long_long());
+  }
+  bool matches = reference.failure == FailureKind::None &&
+                 reference.particular.size() == published.size();
+  for (std::size_t index = 0; matches && index < published.size(); ++index)
+    matches = matches && std::fabs(eval_double(published[index], values) -
+                                             eval_double(reference.particular[index], {})) < 1e-10;
+  check(matches, "SLD-05 (ii): atribuição racional coincide com a eliminação racional (<1e-10)");
+}
+
+// Contagem de fatos Nonzero na condição publicada (nós EvNotEqual em qualquer profundidade).
+std::size_t sld05_count_nonzero_facts(const Expression& conditions) {
+  if (conditions.is_null() || conditions.type() != NodeType::Fn) return 0;
+  std::size_t total = conditions.fn_kind() == FnKind::EvNotEqual ? 1 : 0;
+  for (const Expression& child : conditions.args()) total += sld05_count_nonzero_facts(child);
+  return total;
+}
+
+void test_sld05_audit_trigger() {
+  // CASE promovido da auditoria: linear_solve([[a,1],[0,b]], [1,2]) era ausência estruturada.
+  const Matrix system = Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}});
+  const Vector rhs{number(1), number(2)};
+  const LinearSolution solution = linear_solve(system, rhs);
+  check(solution.failure == FailureKind::None &&
+            solution.consistency == Consistency::Consistent && solution.rank == 2 &&
+            solution.null_space.empty() && solution.particular.size() == 2,
+        "SLD-05 GOLDEN: triangular [[a,1],[0,b]] fecha (era ausência NotSupported estruturada)");
+  check(condition_is_nonzero_of(solution.conditions, symbol("a") * symbol("b")),
+        "SLD-05 (i): condition carrega Nonzero(a·b) — fronteira exata de publicação (det ≠ 0)");
+  check(!solution.unique(),
+        "SLD-05/F8: sob condição NÃO se alega unicidade incondicional (unique()==false)");
+  check(sld05_residual_proven(system, solution.particular, rhs),
+        "SLD-05 (i): A·x − b ≡ 0 como função racional — prova EXATA via oracle canônico");
+  sld05_cross_check(system, rhs, solution.particular, {{"a", number(2)}, {"b", number(4)}});
+  if (solution.particular.size() == 2) {
+    const std::map<std::string, double> values{{"a", 2.0}, {"b", 4.0}};
+    check(std::fabs(eval_double(solution.particular[0], values) - 0.25) < 1e-10 &&
+              std::fabs(eval_double(solution.particular[1], values) - 0.5) < 1e-10,
+          "GOLDEN numérico: a=2,b=4 => x=(1/4, 1/2) dentro de 1e-10");
+  }
+}
+
+void test_sld05_geral_2x2() {
+  const Matrix system =
+      Matrix::from_rows({{symbol("m"), symbol("n")}, {symbol("p"), symbol("q")}});
+  const Vector rhs{symbol("e"), symbol("f")};
+  const LinearSolution solution = linear_solve(system, rhs);
+  check(solution.failure == FailureKind::None && solution.rank == 2 && !solution.unique(),
+        "SLD-05 GOLDEN: [[m,n],[p,q]]·x=(e,f) geral fecha condicionalmente (Cramer provado)");
+  check(condition_is_nonzero_of(solution.conditions,
+                                symbol("m") * symbol("q") - symbol("n") * symbol("p")),
+        "SLD-05 (i): condition carrega Nonzero(m·q − n·p) — det exato publicado");
+  check(sld05_residual_proven(system, solution.particular, rhs),
+        "SLD-05 (i): substituição de volta zera EXATO via canonicalização (oracle interno)");
+  // CROSS-GOLDEN: o pin racional vigente [[2,1],[1,3]]·x=(5,7)=(8/5,9/5) é recuperado pela
+  // mesma verdade paramétrica instanciada (verificação independente por eliminação racional).
+  sld05_cross_check(system, rhs, solution.particular,
+                    {{"m", number(2)}, {"n", number(1)}, {"p", number(1)}, {"q", number(3)},
+                     {"e", number(5)}, {"f", number(7)}});
+  if (solution.particular.size() == 2) {
+    const std::map<std::string, double> values{{"m", 2.0}, {"n", 1.0}, {"p", 1.0}, {"q", 3.0},
+                                               {"e", 5.0}, {"f", 7.0}};
+    check(std::fabs(eval_double(solution.particular[0], values) - 1.6) < 1e-10 &&
+              std::fabs(eval_double(solution.particular[1], values) - 1.8) < 1e-10,
+          "GOLDEN numérico: (m,n,p,q,e,f)=(2,1,1,3,5,7) => x=(8/5, 9/5) dentro de 1e-10");
+  }
+}
+
+void test_sld05_tres_por_tres() {
+  const Matrix system = Matrix::from_rows(
+      {{symbol("a"), number(1), number(0)}, {number(0), number(2), symbol("b")},
+       {number(1), number(0), number(3)}});
+  const Vector rhs{number(6), number(5), number(1)};
+  const LinearSolution solution = linear_solve(system, rhs);
+  check(solution.failure == FailureKind::None && solution.rank == 3 && solution.particular.size() == 3,
+        "SLD-05 GOLDEN: 3×3 paramétrico assimétrico fecha com posto 3 (teto kMat03MaxDim)");
+  check(condition_is_nonzero_of(solution.conditions, symbol("a") * number(6) + symbol("b")),
+        "SLD-05 (i): condition carrega Nonzero(6a+b) — mesmo det pinado por MAT-03");
+  check(sld05_residual_proven(system, solution.particular, rhs),
+        "SLD-05 (i): A·x − b ≡ 0 EXATO via oracle canônico (3 equações)");
+  sld05_cross_check(system, rhs, solution.particular, {{"a", number(1)}, {"b", number(2)}});
+  if (solution.particular.size() == 3) {
+    const std::map<std::string, double> values{{"a", 1.0}, {"b", 2.0}};
+    check(std::fabs(eval_double(solution.particular[0], values) - 2.875) < 1e-10 &&
+              std::fabs(eval_double(solution.particular[1], values) - 3.125) < 1e-10 &&
+              std::fabs(eval_double(solution.particular[2], values) + 0.625) < 1e-10,
+          "GOLDEN numérico: a=1,b=2 => x=(23/8, 25/8, −5/8) dentro de 1e-10");
+  }
+}
+
+// Declarações adiantadas: cenários curtos compõem casos menores (teto de 30 linhas por corpo).
+void sld05_rr_triangular_case();
+void sld05_rr_dependent_case();
+void sld05_rr_fraction_case();
+void sld05_domain_gaps();
+void sld05_structural_boundaries();
+
+void test_sld05_row_reduce_parametrico() {
+  sld05_rr_triangular_case();
+  sld05_rr_dependent_case();
+  sld05_rr_fraction_case();
+  const RowReduceResult composite = row_reduce(
+      Matrix::from_rows({{X() + Y(), number(0)}, {number(1), number(2)}}));
+  check(composite.failure == FailureKind::NotSupported,
+        "gap: entrada composta (Add) fora do domínio Racional|Symbol permanece ausência");
+}
+
+void sld05_rr_triangular_case() {
+  const RowReduceResult reduced = row_reduce(
+      Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}}));
+  check(reduced.failure == FailureKind::None && reduced.pivot_columns.size() == 2 &&
+            reduced.pivot_columns[0] == 1 && reduced.pivot_columns[1] == 2,
+        "SLD-05 GOLDEN row_reduce: [[a,1],[0,b]] reduz com pivôs 1-based [1,2] (era NotSupported)");
+  check(reduced.conditions.type() == NodeType::Fn &&
+            reduced.conditions.fn_kind() == FnKind::EvAnd &&
+            reduced.conditions.args().size() == 2 &&
+            condition_is_nonzero_of(reduced.conditions.args()[0], symbol("a")) &&
+            condition_is_nonzero_of(reduced.conditions.args()[1], symbol("b")),
+        "SLD-05 (i): condição é And(Nonzero(a), Nonzero(b)) — todo pivô simbólico carrega hipótese");
+  check(expr_equal(expand(reduced.rref.at(1, 1)), number(1)) &&
+            expr_equal(expand(reduced.rref.at(1, 2)), number(0)) &&
+            expr_equal(expand(reduced.rref.at(2, 1)), number(0)) &&
+            expr_equal(expand(reduced.rref.at(2, 2)), number(1)),
+        "rref sob hipótese é a identidade EXATA (pivôs unitários, colunas limpas)");
+}
+
+void sld05_rr_dependent_case() {
+  const RowReduceResult dependent = row_reduce(
+      Matrix::from_rows({{symbol("a"), symbol("a")}, {symbol("a"), symbol("a")}}));
+  check(dependent.failure == FailureKind::None && dependent.pivot_columns.size() == 1 &&
+            dependent.pivot_columns[0] == 1 && sld05_count_nonzero_facts(dependent.conditions) == 1 &&
+            condition_is_nonzero_of(dependent.conditions, symbol("a")),
+        "posto-condicional: [[a,a],[a,a]] reduz com um único pivô sob Nonzero(a)");
+  check(expr_equal(expand(dependent.rref.at(1, 1)), number(1)) &&
+            expr_equal(expand(dependent.rref.at(1, 2)), number(1)) &&
+            expr_equal(expand(dependent.rref.at(2, 1)), number(0)) &&
+            expr_equal(expand(dependent.rref.at(2, 2)), number(0)),
+        "rref [[1,1],[0,0]] EXATO sob hipótese (linha dependente zerada por prova formal)");
+}
+
+void sld05_rr_fraction_case() {
+  // Corpo fracionário REAL: [[a,1],[1,b]] cria denominadores durante a eliminação.
+  const RowReduceResult fractioned = row_reduce(
+      Matrix::from_rows({{symbol("a"), number(1)}, {number(1), symbol("b")}}));
+  check(fractioned.failure == FailureKind::None && fractioned.pivot_columns.size() == 2 &&
+            sld05_count_nonzero_facts(fractioned.conditions) == 2,
+        "corpo de frações: [[a,1],[1,b]] reduz com 2 pivôs condicionados (não há palpite)");
+  const RowReduceResult reference = row_reduce(
+      Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}));
+  const Matrix bound = bind_params(fractioned.rref, {{"a", number(2)}, {"b", number(3)}});
+  bool matches = reference.failure == FailureKind::None;
+  for (long long row = 1; matches && row <= 2; ++row)
+    for (long long column = 1; matches && column <= 2; ++column)
+      matches = std::fabs(eval_double(bound.at(row, column), {}) -
+                          eval_double(reference.rref.at(row, column), {})) < 1e-10;
+  check(matches, "SLD-05 (ii): a=2,b=3 reproduz o rref racional da identidade (<1e-10)");
+}
+
+void test_sld05_ausencias_adversariais() {
+  sld05_domain_gaps();
+  sld05_structural_boundaries();
+}
+
+void sld05_domain_gaps() {
+  const LinearSolution composite = linear_solve(
+      Matrix::from_rows({{X() + Y(), number(1)}, {number(0), symbol("b")}}),
+      Vector{number(1), number(1)});
+  check(composite.failure == FailureKind::NotSupported &&
+            composite.consistency == Consistency::Unknown && composite.particular.empty(),
+        "SLD-05 gap: composta (Add) fora do domínio Racional|Symbol => ausência atual honesta");
+  const LinearSolution approximated = linear_solve(
+      Matrix::from_rows({{approximate(Numeric{0.5}), number(1)}, {number(0), symbol("b")}}),
+      Vector{number(1), number(1)});
+  check(approximated.failure == FailureKind::NotSupported,
+        "SLD-05 gap: valor aproximado NS-05 permanece ausência estruturada");
+  const LinearSolution large = linear_solve(
+      Matrix::diagonal(Vector{symbol("a"), symbol("b"), symbol("c"), symbol("d")}),
+      Vector{number(1), number(1), number(1), number(1)});
+  check(large.failure == FailureKind::NotSupported,
+        "SLD-05 gap: n=4 paramétrico é teto documentado (kMat03MaxDim), nada fabricado");
+}
+
+void sld05_structural_boundaries() {
+  const LinearSolution singular_family = linear_solve(
+      Matrix::from_rows({{symbol("a"), symbol("a")}, {symbol("a"), symbol("a")}}),
+      Vector{number(1), number(2)});
+  check(singular_family.failure == FailureKind::NotSupported &&
+            singular_family.consistency == Consistency::Unknown &&
+            singular_family.particular.empty(),
+        "família singular (det≡0): posto/consistência dependem dos valores => AUSÊNCIA (fronteira MAT-04); "
+        "nunca decidir b1 vs b2 por palpite");
+  const LinearSolution rectangular = linear_solve(
+      Matrix::from_rows({{symbol("a"), number(1)}, {number(1), symbol("a")},
+                         {number(1), number(1)}}),
+      Vector{number(1), number(2)});
+  check(rectangular.failure == FailureKind::NotSupported,
+        "sistema SOBREDETERMINADO paramétrico: ausência (consistência exigiria comparar linhas com pivôs simbólicos — MAT-04)");
+  const LUFactors factored = lu_factor(
+      Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}}));
+  check(factored.failure == FailureKind::NotSupported,
+        "ADVERSARIAL: LU com pivotamento parcial exige ORDEM por módulo entre símbolos (indecidível) — "
+        "NotSupported estruturado, nunca escolha arbitrária");
+  // REGRESSÃO: caminho racional puro mantém contrato F8 intacto (unique()==true sem condições).
+  const LinearSolution rational = linear_solve(sample_2x2(), Vector{number(5), number(7)});
+  check(rational.unique() && rational.conditions.is_null() &&
+            expr_equal(rational.particular[0], number(-3)) &&
+            expr_equal(rational.particular[1], number(4)),
+        "REGRESSÃO SLD-05: [[1,2],[3,4]]·x=(5,7) => (−3,4) EXATO com unicidade pura");
+}
+
+// Registros SLD-05 agrupados para manter o corpo de main abaixo do teto de linhas.
+void register_sld05_scenarios() {
+  scenario("sld05-audit-trigger", test_sld05_audit_trigger);
+  scenario("sld05-geral-2x2", test_sld05_geral_2x2);
+  scenario("sld05-tres-por-tres", test_sld05_tres_por_tres);
+  scenario("sld05-row-reduce-parametrico", test_sld05_row_reduce_parametrico);
+  scenario("sld05-ausencias-adversariais", test_sld05_ausencias_adversariais);
+}
+
 }  // namespace
 
 int main() {
@@ -820,5 +1079,6 @@ int main() {
   scenario("gr-F9-ponte-matrix-expression-fixado", test_gr_f9_ponte_matrix_expression_fixado);
   register_mat05_scenarios();
   register_mat03_scenarios();
+  register_sld05_scenarios();
   return report("linalg valida");
 }
