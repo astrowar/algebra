@@ -475,6 +475,208 @@ void test_dec06_acucar_sem_kind() {
 }  // namespace — fecha o bloco T02/COR-03
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// TRG-04: trig_factor (fatoração de anel sobre átomos trig) e function_expand (expansão
+// real via machinery compartilhado). Dupla verificação por golden: estrutura canônica
+// pinada + verificação independente (expander pelo caminho distinto ou avaliação HOST
+// com tolerância 1e-10 da spec §7).
+// ---------------------------------------------------------------------------
+namespace {
+
+// Avaliação no host (<cmath>) para árvores limitadas a Symbol/Add/Mul/Pow(int)/Fn trig;
+// qualquer forma fora do alcance devolve NaN (o chamador trata NaN como ausência).
+double eval_host(const Expression& expression, double xv, double yv);
+
+double eval_host_pow(const Expression& node, double xv, double yv) {
+  const auto args = node.args();
+  if (args.size() != 2) return NAN;
+  const auto expo = args[1].try_rational();
+  if (!expo || !expo->is_integer()) return NAN;
+  const long long n = expo->numerator().to_long_long();
+  const double base = eval_host(args[0], xv, yv);
+  if (base != base) return NAN;
+  double acc = 1.0;
+  for (long long i = 0; i < (n < 0 ? -n : n); ++i) acc *= base;
+  return n < 0 ? 1.0 / acc : acc;
+}
+
+double eval_host_fn(const Expression& node, double xv, double yv) {
+  const auto args = node.args();
+  if (args.size() != 1) return NAN;
+  const double value = eval_host(args[0], xv, yv);
+  if (value != value) return value;
+  switch (node.fn_kind()) {
+    case FnKind::Sin:   return std::sin(value);
+    case FnKind::Cos:   return std::cos(value);
+    case FnKind::Tan:   return std::tan(value);
+    case FnKind::Sinh:  return std::sinh(value);
+    case FnKind::Cosh:  return std::cosh(value);
+    case FnKind::Tanh:  return std::tanh(value);
+    default:            return NAN;   // especiais (gamma...) fora do alcance: honesto
+  }
+}
+
+double eval_fold(const Expression& expression, bool is_add, double xv, double yv) {
+  double acc = is_add ? 0.0 : 1.0;
+  for (const Expression& child : expression.args()) {
+    const double part = eval_host(child, xv, yv);
+    if (part != part) return NAN;
+    acc = is_add ? acc + part : acc * part;
+  }
+  return acc;
+}
+
+double eval_host(const Expression& expression, double xv, double yv) {
+  if (expression.is_null()) return NAN;
+  switch (expression.type()) {
+    case NodeType::Symbol:
+      return std::string(expression.symbol_identity().text()) == "x"
+                 ? xv
+                 : (std::string(expression.symbol_identity().text()) == "y" ? yv : NAN);
+    case NodeType::Rational: {
+      const auto rat = expression.rational_value();
+      const double num = std::strtod(rat.numerator().to_decimal().c_str(), nullptr);
+      const double den = std::strtod(rat.denominator().to_decimal().c_str(), nullptr);
+      return den == 0.0 ? NAN : num / den;
+    }
+    case NodeType::Add: return eval_fold(expression, true, xv, yv);
+    case NodeType::Mul: return eval_fold(expression, false, xv, yv);
+    case NodeType::Pow:
+      return eval_host_pow(expression, xv, yv);
+    case NodeType::Fn: return eval_host_fn(expression, xv, yv);
+    default:           return NAN;
+  }
+}
+
+// Tolerância §7 para decimal/trig: 1e-10 explícito.
+bool close_1e10(double got, double expected) {
+  return got == got && std::fabs(got - expected) <= 1e-10;
+}
+
+Expression trg_x2_minus_s2() { return pow(cos(X()), 2) - pow(sin(X()), 2); }
+
+void check_trg04_factor_pins() {
+  check(trig_factor(trg_x2_minus_s2()) ==
+            mul({add({sin(X()), cos(X())}), add({number(-1) * sin(X()), cos(X())})}),
+        "TRG-04: cos²x−sin²x = (sin x+cos x)(cos x−sin x) (diferença de quadrados)");
+  check(trig_factor(mul({sin(X()), cos(X())}) + pow(sin(X()), 2)) ==
+            mul({sin(X()), add({sin(X()), cos(X())})}),
+        "TRG-04: sen x·cos x+sen²x = sen x·(sen x+cos x) (gcd de monômios) ");
+  check(trig_factor(pow(sinh(X()), 2) - pow(cosh(X()), 2)) ==
+            mul({add({sinh(X()), cosh(X())}), add({sinh(X()), number(-1) * cosh(X())})}),
+        "TRG-04: senha²−cosh² = (sinh+cosh)(sinh−cosh)");
+  check(trig_factor(pow(tan(X()), 2) - number(1)) ==
+            mul({add({number(-1), tan(X())}), add({number(1), tan(X())})}),
+        "TRG-04: tan²x−1 = (tan x−1)(tan x+1) (raiz racional ±1)");
+  check(trig_factor(number(3) * (sin(X()) + cos(X()))) ==
+            mul({number(3), add({sin(X()), cos(X())})}),
+        "TRG-04: conteúdo de Gauss preservado: 3(sen x+cos x)");
+}
+
+void check_trg04_factor_independent() {
+  const Expression source = trg_x2_minus_s2();
+  check(expand(trig_factor(source)) == expand(source),
+        "TRG-04 caminho distinto: expand(factor(p))==expand(p) (mesmo polinômio canônico)");
+  const Expression factored = trig_factor(source);
+  check(close_1e10(eval_host(factored, 0.7, 0), std::pow(std::cos(0.7), 2) - std::pow(std::sin(0.7), 2)) &&
+            close_1e10(eval_host(factored, 1.9, 0), std::pow(std::cos(1.9), 2) - std::pow(std::sin(1.9), 2)),
+        "TRG-04 host 1e-10: cos²−sen² fatorado bate com std trig em x=0.7 e 1.9");
+  // Identidade por caminho Distinto: senha²−cosh² = −1 (definição cosh²−senha²=1):
+  const Expression hyperbolic = trig_factor(pow(sinh(X()), 2) - pow(cosh(X()), 2));
+  check(close_1e10(eval_host(hyperbolic, 1.1, 0), -1.0) &&
+            close_1e10(eval_host(hyperbolic, -2.5, 0), -1.0),
+        "TRG-04 identidade distinta: o produto fatorado vale −1 em dois pontos (cosh²−sinh²=1)");
+}
+
+void check_trg04_factor_adversarial() {
+  const Expression sum = sin(X()) + cos(X());
+  check(trig_factor(sum) == sum, "TRG-04 ausencia: sen x+cos x é irredutível -> fiel");
+  check(trig_factor(gamma(X())) == gamma(X()),
+        "TRG-04 gate: gamma não é superfície trig -> fiel (domínio de futuros especiais)");
+  const Expression quad = pow(X(), 2) - pow(Y(), 2);
+  check(trig_factor(quad) == quad,
+        "TRG-04 gate: x²−y² álgebra pura pertence a factor(), aqui fica fiel");
+  const Expression reciprocal = number(1) / sin(X());
+  check(trig_factor(reciprocal) == reciprocal,
+        "TRG-04 ausencia: 1/sen x fora do domínio polinomial -> fiel");
+  const Expression symbolic_power = pow(sin(X()), symbol("n"));
+  check(trig_factor(symbolic_power) == symbolic_power,
+        "TRG-04 ausencia DEC-09: expoente simbólico não polynomializa -> fiel");
+}
+
+void check_trg04_contrast_product_vs_collapse() {
+  // ARBITRAGEM registrada (decisão A): a forma sai como PRODUTO de anel e NÃO colapsa.
+  // O colapso de ângulo-duplo tem porta estabelecida em simplify/trig_reduce/refine;
+  // trig_factor não cria segunda porta para a mesma identidade (documentado no código).
+  check(trig_factor(trg_x2_minus_s2()) != number(-1) * cos(number(2) * X()),
+        "TRG-04 arbitrado A: cos²−sen² sai como PRODUTO, nunca como −cos 2x nesta porta");
+  check(trig_reduce(pow(sin(X()), 2)) ==
+            mul({rational(1, 2), add({number(1), number(-1) * cos(number(2) * X())})}),
+        "referência: o colapso de ângulo-duplo vive estabelecido em trig_reduce");
+}
+
+void check_trg04_function_expand_pins() {
+  const Expression product = sin(add({X(), Y()})) * cos(add({X(), Y()}));
+  check(function_expand(product) ==
+            add({mul({number(-1), sin(X()), pow(sin(Y()), 2), cos(X())}),
+                 mul({sin(X()), cos(X()), pow(cos(Y()), 2)}),
+                 mul({number(-1), pow(sin(X()), 2), sin(Y()), cos(Y())}),
+                 mul({sin(Y()), pow(cos(X()), 2), cos(Y())})}),
+        "TRG-04: sen(x+y)·cos(x+y) expande por fórmulas de adição + distribuição");
+  check(function_expand(sin(add({X(), Y()}))) ==
+            add({mul({sin(X()), cos(Y())}), mul({sin(Y()), cos(X())})}),
+        "TRG-04: sen(x+y) = sen x cos y + cos x sen y via machinery local");
+  check(function_expand(pow(cos(X()) + sin(X()), 2)) ==
+            add({mul({number(2), sin(X()), cos(X())}), pow(sin(X()), 2), pow(cos(X()), 2)}),
+        "TRG-04: (cos x+sen x)² distribui sobre a forma expandida");
+}
+
+void check_trg04_function_expand_independent() {
+  const Expression product = sin(add({X(), Y()})) * cos(add({X(), Y()}));
+  const double got = eval_host(function_expand(product), 0.3, 0.7);
+  check(close_1e10(got, std::sin(1.0) * std::cos(1.0)),
+        "TRG-04 host 1e-10: sen(1)·cos(1) bate com a expansão em (x,y)=(0.3,0.7)");
+  const double square = eval_host(function_expand(pow(cos(X()) + sin(X()), 2)), 0.4, 0);
+  const double host_square = std::pow(std::cos(0.4) + std::sin(0.4), 2);
+  check(close_1e10(square, host_square),
+        "TRG-04 host 1e-10: (cos+sen)² expandido bate com o host em x=0.4");
+}
+
+void check_trg04_function_expand_adversarial() {
+  check(function_expand(gamma(X())) == gamma(X()),
+        "TRG-04 ausencia: especiais permanecem fiéis (sem tabela pronta nem palpite)");
+  const Expression quad = pow(X(), 2) - pow(Y(), 2);
+  check(function_expand(quad) == quad,
+        "TRG-04 gate: sem superfície trig a expansão fica fiel (distribuição genérica não é contrato aqui)");
+  const Expression root = sqrt(sin(X()));
+  check(function_expand(root) == root,
+        "TRG-04 ausencia: sqrt(sin x) fora do domínio polynomial -> intacto");
+  const Expression symbolic = pow(mul({sin(X()), cos(X())}), symbol("a"));
+  check(function_expand(symbolic) == symbolic,
+        "TRG-04 adversarial DEC-09: expoente simbólico NÃO se expande sem hypothesis");
+}
+
+}  // namespace
+
+void test_trg04_factor_real() {
+  check_trg04_factor_pins();
+  check_trg04_factor_independent();
+}
+
+void test_trg04_factor_adversarial() {
+  check_trg04_factor_adversarial();
+  check_trg04_contrast_product_vs_collapse();
+}
+
+void test_trg04_function_expand_real() {
+  check_trg04_function_expand_pins();
+  check_trg04_function_expand_independent();
+}
+
+void test_trg04_function_expand_adversarial() {
+  check_trg04_function_expand_adversarial();
+}
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes-trig", test_transformacoes_trig);
@@ -495,5 +697,9 @@ int main() {
   scenario("avaliacao-ausencias", test_avaliacao_ausencias_honestas);
   scenario("avaliacao-formas-intactas", test_avaliacao_formas_intactas);
   scenario("dec06-acucar-sem-kind", test_dec06_acucar_sem_kind);
+  scenario("trg04-factor-real", test_trg04_factor_real);
+  scenario("trg04-factor-adversarial", test_trg04_factor_adversarial);
+  scenario("trg04-function-expand-real", test_trg04_function_expand_real);
+  scenario("trg04-function-expand-adversarial", test_trg04_function_expand_adversarial);
   return report("algebra-trig-structural valida");
 }

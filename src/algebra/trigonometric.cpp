@@ -5,13 +5,18 @@
 #include "symmath/algebra/trigonometric.hpp"
 
 #include "internal/poly_canon.hpp"
+#include "symmath/algebra/expand.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
 
 #include <algorithm>
+#include <climits>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
+
+#include "algebra/expand_factor_detail.hpp"
 
 namespace symmath {
 
@@ -344,7 +349,121 @@ Expression to_trig_tree(const Expression& expr) {
 
 Expression trig_expand(const Expression& expression) { return expand_tree(expression); }
 
-Expression trig_factor(const Expression& expression) { return expression; }
+// --- TRG-04: trig_factor (fatoração de anel sobre átomos trigonométricos) -------------
+// INTERPRETAÇÃO DE CONTRATO (conservadora, arbitrada): trig_factor é FATORAÇÃO ALGÉBRICA pura —
+// a expressão entra como polinômio sobre ÁTOMOS opacos {sin t, cos t, tan t, sinh t, cosh t,
+// tanh t} e sai fatorada pelo pipeline canônico compartilhado (conteúdo de Gauss, try-division
+// por raízes racionais e diferença de quadrados multivariada — ef::factorize de factor.cpp) MAIS
+// extração do GCD de monômios (fator comum entre termos, ex.: s·c+s² -> s·(c+s)).
+// COLAPSAR ÂNGULO-DUPLO (cos²x−sin²x -> −cos 2x; 1−cos 2x -> 2sen²x) NÃO pertence a esta porta:
+// essas identidades já têm porta estabelecida em simplify/trig_reduce/refine (trig_identities);
+// criar uma segunda porta para a MESMA identidade seria drift futuro (fila: extensão aditiva
+// reservada, decisão registrada com o orquestrador). Soundness INCONDICIONAL: todas as regras são
+// identidades de anel — nenhuma exige hipótese de domínio (DEC-04/DEC-09 não participam).
+// Entrada não-trig ou fora do domínio polinomial permanece FIEL (D3, ausência honesta).
+namespace {
+
+bool trig_family(FnKind kind) {
+  switch (kind) {
+    case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
+    case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh:
+      return true;
+    default:
+      return false;
+  }
+}
+
+// Superfície trigonométrica em qualquer profundidade (gate conservador compartilhado com
+// function_expand: sem fn da família trig/hiperbólica a transformação fica fiel à entrada).
+bool has_trig_surface(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expression.type() == NodeType::Fn && trig_family(expression.fn_kind())) return true;
+  for (const Expression& child : expression.args())
+    if (has_trig_surface(child)) return true;
+  return false;
+}
+
+// Conteúdo monomial: expoente mínimo coordenada a coordenada por chave-átomo (gcd dos termos).
+// A AUSÊNCIA de uma chave num monômio vale expoente ZERO — omiti-la era o bug que fatorava
+// errado (mínimo precisa varrer o UNIVERSO de chaves contra TODOS os monômios).
+MonoKey monomial_content(const CanonPoly& poly) {
+  std::vector<std::string> keys;
+  for (const auto& entry : poly)
+    for (const auto& pair : entry.first) keys.push_back(pair.first);
+  std::sort(keys.begin(), keys.end());
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  MonoKey gcd;
+  for (const std::string& key : keys) {
+    int minimum = INT_MAX;
+    for (const auto& entry : poly) {
+      int exponent = 0;
+      for (const auto& pair : entry.first)
+        if (pair.first == key) exponent = pair.second;
+      minimum = std::min(minimum, exponent);
+    }
+    if (minimum > 0) gcd.emplace_back(key, minimum);
+  }
+  return gcd;
+}
+
+// Divide cada monômio pelo conteúdo (subtração coordenada; o resto é sempre >= 0 porque o
+// conteúdo é o mínimo por chave). Exato e puro — sem orçamento extra além do já gasto.
+CanonPoly strip_monomial(const CanonPoly& poly, const MonoKey& common) {
+  CanonPoly quotient;
+  for (const auto& entry : poly) {
+    MonoKey rest;
+    for (const auto& pair : entry.first) {
+      int removed = 0;
+      for (const auto& factor : common)
+        if (factor.first == pair.first) removed = factor.second;
+      if (pair.second - removed > 0) rest.emplace_back(pair.first, pair.second - removed);
+    }
+    quotient[rest] = entry.second;
+  }
+  return quotient;
+}
+
+void push_factored_pieces(std::vector<Expression>& parts, const std::vector<ef::FactorPiece>& pieces,
+                          const CanonAtoms& atoms) {
+  for (const ef::FactorPiece& piece : pieces) {
+    const Expression base = ef::rebuild(piece.poly, atoms);
+    if (base.is_null() || base == number(1)) continue;   // unidade: não aparece no produto
+    parts.push_back(piece.exponent > 1 ? make_pow(base, number(piece.exponent)) : base);
+  }
+}
+
+// Monta o produto final na ordem determinística: conteúdo racional -> gcd monomial -> peças.
+void collect_trig_factors(std::vector<Expression>& parts, const ef::FactorResult& factored,
+                          const MonoKey& common, const CanonAtoms& atoms) {
+  const Rational unit(static_cast<long long>(1));
+  if (!(factored.content == unit)) parts.push_back(canon_rat_expr(factored.content));
+  if (!common.empty())
+    parts.push_back(ef::rebuild(CanonPoly{{common, unit}}, atoms));
+  push_factored_pieces(parts, factored.pieces, atoms);
+}
+
+std::optional<Expression> trig_factor_form(const Expression& expression) {
+  if (!has_trig_surface(expression)) return std::nullopt;             // não-trig: domínio de factor()
+  const auto normalized = ef::normalize(expression, Assumptions{});
+  if (!normalized || canon_is_zero(normalized->poly)) return std::nullopt;   // ausências honestas
+  const MonoKey common = monomial_content(normalized->poly);
+  CanonBudget budget{ef::kDefaultBudget};
+  const CanonPoly quotient =
+      common.empty() ? normalized->poly : strip_monomial(normalized->poly, common);
+  const auto factored = ef::factorize(quotient, budget);
+  if (!factored) return std::nullopt;
+  std::vector<Expression> parts;
+  collect_trig_factors(parts, *factored, common, normalized->atoms);
+  if (parts.empty()) return std::nullopt;
+  return parts.size() == 1 ? parts.front() : std::optional<Expression>(make_mul(parts));
+}
+
+}  // namespace
+
+Expression trig_factor(const Expression& expression) {
+  const auto factored = trig_factor_form(expression);
+  return factored ? *factored : expression;   // fora do domínio/superfície => fiel à entrada (D3)
+}
 
 Expression trig_reduce(const Expression& expression) { return reduce_tree(expression); }
 
@@ -414,7 +533,19 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
 
 }  // namespace
 
-Expression function_expand(const Expression& expression) { return expression; }
+// TRG-04: function_expand REAL (contrato do brief): expansão guiada por funções que combina
+// (1) as fórmulas de adição profundas do machinery local (expand_tree — mesmo motor de
+// trig_expand, identidades clássicas EXATAS) e (2) o motor distributivo compartilhado
+// (expand de algebra/expand.hpp, forma canônica única via poly_canon). Proibido tabela de
+// respostas: cada passo é regra genérica já provada no repo. Gate conservador documentado:
+// só árvores COM superfície trigonométrica são expandidas; especiais (gamma etc.) seguem
+// fiéis — sua expansão é decisão futura registrada, não se fabrica aqui. Sem hipóteses de
+// domínio envolvidas (identidades incondicionais); formas fora do alcance ficam intactas.
+Expression function_expand(const Expression& expression) {
+  const Expression angles = expand_tree(expression);            // sen(a+b) -> sen a cos b + ...
+  if (!has_trig_surface(angles)) return angles;                 // sem superfície trig: fiel
+  return expand(angles);                                       // distribuição sobre a forma nova
+}
 
 // Sem hipóteses explícitas a transformacao de potencias permanece formal; so se aplica sob
 // guarda demonstrada (Positive&&Positive dos fatores, Integer(n)/expoente inteiro literal,
