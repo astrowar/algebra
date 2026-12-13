@@ -20,6 +20,7 @@
 #include "calc_detail.hpp"
 #include "integ_detail.hpp"
 #include "internal/poly_canon.hpp"
+#include "solver/solve_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
 #include "symmath/calculus/differentiate.hpp"
@@ -110,6 +111,8 @@ std::optional<Expression> row_affine_power_reduce(const Expression& e, const Exp
                                                  const calc_integ::IntegrationTrail& trail);
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
                                              const calc_integ::IntegrationTrail& trail);
+std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
+                                            const calc_integ::IntegrationTrail& trail);
 
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
@@ -560,19 +563,56 @@ std::optional<Expression> row_parts(const Expression& e, const Expression& x, in
 
 // Log/arcoTRIG SOLOS (∫ln x, ∫arctan x, ∫arcsen x): partes com dv = dx é o fechamento clássico
 // (G&R 2.72x para ln xⁿ; arcosenos por derivação confirmada). demais Fn: ausência.
+// Semente elegível para IBP-alone: Fn log/arcoTRIG direto OU sua potência INTEIRA positiva
+// ([7e] ∫log²x, ∫arcsen³x — famílias G&R 2.71x/2.8xx; u = semente, dv = dx). n ≤ 0: fora.
+std::optional<Expression> ibp_seed_node(const Expression& e) {
+  const auto is_supported_kind = [](FnKind kind) {
+    return kind == FnKind::Log || kind == FnKind::ArcTan ||
+           kind == FnKind::ArcSin || kind == FnKind::ArcCos;
+  };
+  if (e.type() == NodeType::Fn)
+    return is_supported_kind(e.fn_kind()) ? std::optional<Expression>{e} : std::nullopt;
+  if (e.type() != NodeType::Pow) return std::nullopt;
+  const auto args = e.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Fn) return std::nullopt;
+  if (!is_supported_kind(args[0].fn_kind())) return std::nullopt;
+  const auto power = args[1].try_rational();
+  if (!power || !power->is_integer() || power->is_negative() || power->is_zero())
+    return std::nullopt;
+  return e;
+}
+
+// [7b] Distribuição de recíproca COMO LINHA (não no colapso global — lá quebraria os pares
+// parciais 1/(x(x+1)), que exigem UM denominador único): pow(Mul, k≤−1) → Mul{pow(f_i,k)}
+// (sound no domínio comum) e re-entra na tabela. Deixa o composite ver 1/(x·log x) como
+// x⁻¹·(log x)⁻¹ ⇒ log(log x) pela jacobiana d(log x) = 1/x. Só dispara DEPOIS de row_rational
+// (parciais tenta primeiro); o trail corta re-entradas.
+std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
+                                              const calc_integ::IntegrationTrail& trail) {
+  if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
+  if (e.args()[0].type() != NodeType::Mul) return std::nullopt;
+  const auto power = e.args()[1].try_rational();
+  if (!power || !power->is_negative()) return std::nullopt;
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  std::vector<Expression> distributed;
+  for (const Expression& factor : e.args()[0].args())
+    distributed.push_back(make_pow(factor, canon_rat_expr(*power)));
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  return integrate_node(calc_detail::fold_exact(make_mul(distributed)), x, depth + 1, deeper);
+}
+
 std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x, int depth,
                                         const calc_integ::IntegrationTrail& trail) {
-  const FnKind kind = e.fn_kind();
-  const bool supported = kind == FnKind::Log || kind == FnKind::ArcTan ||
-                         kind == FnKind::ArcSin || kind == FnKind::ArcCos;
-  if (!supported || calc_integ::on_trail(trail, e)) return std::nullopt;
-  const Expression du = differentiate(e, x);
+  const auto seed = ibp_seed_node(e);
+  if (!seed || calc_integ::on_trail(trail, e)) return std::nullopt;
+  const Expression du = differentiate(*seed, x);
   if (du.is_null()) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
   const auto rest = integrate_node(fold_exact(make_mul({x, du})), x, depth + 1, deeper);
   if (!rest) return std::nullopt;
-  return fold_exact(make_add({make_mul({e, x}), scale_by(number(-1), *rest)}));
+  return fold_exact(make_add({make_mul({*seed, x}), scale_by(number(-1), *rest)}));
 }
 
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
@@ -594,6 +634,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto combined = row_exponent_combine(e, x, depth, trail)) return combined;
       if (const auto reduced = row_affine_power_reduce(e, x, depth, trail)) return reduced;
       if (const auto composite = row_composite(e, x)) return composite;
+      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
       if (const auto pair = row_derivative_pair(e, x)) return pair;
       if (const auto parts = row_parts(e, x, depth, trail)) return parts;
       if (const auto scaled = row_scaled(e, x, depth, trail)) return scaled;
@@ -602,7 +643,9 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
       if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
+      if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;   // [7e] log^n etc.
       if (const auto power = row_power(e, x)) return power;
       return row_expand_fallback(e, x, depth, trail);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
@@ -785,6 +828,118 @@ std::optional<Expression> row_power_reduction(const Expression& e, const Express
       canon_rat_mul(frame->tail_sign, canon_rat_add(n, canon_rat_neg(one))), n);
   if (!tail) return std::nullopt;
   return calc_detail::fold_exact(make_add({head, scale_by(canon_rat_expr(*tail), *inner)}));
+}
+
+// --- UNIDADE 6: LINHA √-QUADRÁTICA (G&R 2.2xx — formas √(a+bx+cx²)) --------------------------
+// Reconhece numer·Q^{−1/2} com Q quadrático denso [c,b,a]. Numerador NÃO-constante ⇒ divisão
+// euclidiana N = s·Q′ + r: a parcela s·Q′/√Q volta à tabela (composite de u-sub estrutura); a
+// constante cai na forma-padrão abaixo. Forma-padrão completa o quadrado em ARITMÉTICA RACIONAL
+// EXATA (verificação à mão: d/dx da primitiva = 1/√Q):
+//   a = k² > 0:  ∫dx/√Q = log(k·(x + b/2a) + √Q)/k               (valem TODO sinal de T);
+//   a = −k² < 0: ∫dx/√Q = asin(w/t)/k,  w = k·x − b/(2k),  t = √T > 0,  T = c − b²/(4a).
+// Raízes irracionais ⇒ AUSÊNCIA honesta (política fold_exact do módulo — nunca aproximação).
+using solver_detail::DensePoly;
+
+// Reconstroi c + b·var + a·var² a partir do denso crescente [c, b, a].
+Expression quadratic_from_coeffs(const DensePoly& q, const Expression& var) {
+  std::vector<Expression> terms;
+  if (!q.empty() && !q[0].is_zero()) terms.push_back(canon_rat_expr(q[0]));
+  if (q.size() > 1 && !q[1].is_zero())
+    terms.push_back(make_mul({canon_rat_expr(q[1]), var}));
+  if (q.size() > 2 && !q[2].is_zero())
+    terms.push_back(make_mul({canon_rat_expr(q[2]), make_pow(var, number(2))}));
+  return terms.empty() ? number(0) : calc_detail::fold_exact(make_add(terms));
+}
+
+// Forma-padrão com a > 0 (a = k²): log-form log(k·(x + b/2a) + √Q)/k.
+std::optional<Expression> sqrt_log_form(const DensePoly& q, const Expression& var,
+                                        const Rational& k, const Expression& root_expression) {
+  const auto intercept = canon_rat_div(q[1], canon_rat_mul(Rational{2}, q[2]));
+  const auto inverse = k.is_zero() ? std::nullopt : canon_rat_div(Rational{1}, k);
+  if (!intercept || !inverse) return std::nullopt;
+  const Expression completed = calc_detail::fold_exact(
+      make_mul({canon_rat_expr(k),
+                calc_detail::fold_exact(make_add({var, canon_rat_expr(*intercept)}))}));
+  const Expression inner = calc_detail::fold_exact(
+      make_add({completed, make_pow(root_expression, rational(1, 2))}));
+  return scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Log, {inner}));
+}
+
+// Forma-padrão ∫dx/√(ax²+bx+c): completa o quadrado e emite log-form (a>0) ou asin-form (a<0).
+std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expression& var) {
+  if (q.size() != 3 || q[2].is_zero()) return std::nullopt;   // grau ≠ 2: fora daqui
+  const Expression root_expression = quadratic_from_coeffs(q, var);
+  if (const auto k = rational_square_root(q[2])) return sqrt_log_form(q, var, *k, root_expression);
+  const auto k_neg = rational_square_root(canon_rat_neg(q[2]));   // −a = k² → asin-form
+  if (!k_neg || k_neg->is_zero()) return std::nullopt;
+  const auto b_over_4a =
+      canon_rat_div(canon_rat_mul(q[1], q[1]), canon_rat_mul(Rational{4}, q[2]));
+  if (!b_over_4a) return std::nullopt;
+  const Rational t_value = canon_rat_add(q[0], canon_rat_neg(*b_over_4a));
+  const auto t_root = (!t_value.is_negative() && !t_value.is_zero())
+                          ? rational_square_root(t_value)
+                          : std::nullopt;
+  if (!t_root) return std::nullopt;                           // T ≤ 0 ou √T irracional: ausência
+  const auto w_intercept = canon_rat_div(canon_rat_neg(q[1]), canon_rat_mul(Rational{2}, *k_neg));
+  const auto t_inverse = canon_rat_div(Rational{1}, *t_root);
+  const auto k_inverse = canon_rat_div(Rational{1}, *k_neg);
+  if (!w_intercept || !t_inverse || !k_inverse) return std::nullopt;
+  const Expression w = calc_detail::fold_exact(
+      make_add({make_mul({canon_rat_expr(*k_neg), var}), canon_rat_expr(*w_intercept)}));
+  const Expression argument =
+      calc_detail::fold_exact(make_mul({canon_rat_expr(*t_inverse), w}));
+  return scale_by(canon_rat_expr(*k_inverse), make_fn(FnKind::ArcSin, {argument}));
+}
+
+std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
+                                             const calc_integ::IntegrationTrail& trail) {
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(e, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(e);                  // Pow puro sem multiplicadores
+  Expression q_base;
+  std::size_t half_count = 0;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    const auto power = factor.type() == NodeType::Pow && factor.args().size() == 2
+                           ? factor.args()[1].try_rational()
+                           : std::nullopt;
+    if (power && *power == Rational{-1, 2}) {
+      ++half_count;
+      q_base = factor.args()[0];
+      continue;
+    }
+    rest.push_back(factor);
+  }
+  if (half_count != 1 || q_base.is_null()) return std::nullopt;
+  const auto dense_q = solver_detail::univariate_coeffs(q_base, x, Assumptions{});
+  if (!dense_q) return std::nullopt;
+  const Expression numer = rest.empty() ? number(1) : fold_exact(make_mul(rest));
+  if (free_of(numer, x)) {   // numerador CONSTANTE: forma-padrão ESCALADA por ele (não descartar!)
+    const auto standard = sqrt_standard_form(*dense_q, x);
+    if (!standard) return std::nullopt;
+    return scale_by(numer, *standard);
+  }
+  const auto dense_n = solver_detail::univariate_coeffs(numer, x, Assumptions{});
+  if (!dense_n || dense_n->size() > 2 || dense_q->size() != 3) return std::nullopt;
+  // N = s·Q′ + r com Q′ = b + 2a·x (álgebra linear exata 2×2).
+  const auto s = canon_rat_div((*dense_n)[1], canon_rat_mul(Rational{2}, (*dense_q)[2]));
+  if (!s) return std::nullopt;
+  const Rational r =
+      canon_rat_add(dense_n->empty() ? Rational{} : (*dense_n)[0], canon_rat_neg(canon_rat_mul(*s, (*dense_q)[1])));
+  const Expression prime = calc_detail::fold_exact(
+      make_add({canon_rat_expr((*dense_q)[1]),
+                make_mul({canon_rat_expr(canon_rat_mul(Rational{2}, (*dense_q)[2])), x})}));
+  const Expression root_pow = make_pow(q_base, rational(-1, 2));
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  const auto high = integrate_node(fold_exact(make_mul({canon_rat_expr(*s), prime, root_pow})),
+                                   x, depth + 1, deeper);
+  if (!high) return std::nullopt;
+  if (r.is_zero()) return high;
+  const auto low = integrate_node(scale_by(canon_rat_expr(r), root_pow), x, depth + 1, deeper);
+  if (!low) return std::nullopt;
+  return fold_exact(make_add({*high, *low}));
 }
 
 // Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.

@@ -152,8 +152,9 @@ int s_degree(const MonoKey& key, const std::string& s_key) {
 }
 
 // Um passo de redução: o monômio mais quente S^n·m (n ≥ q) sai de `poly` e entra como
-// Σβ∈rel c·(m·β)·S^{n−q}. A soma dos graus em S decresce estritamente (rel não contém S —
-// garantido pela recusa de colisão), logo o laço termina; o budget contém o custo.
+// Σβ∈rel c·(m·β)·S^{n−q} (o resíduo n−q em S É preservado — só n = q seria trivial).
+// A soma dos graus em S decresce estritamente (rel não contém S — garantido pela recusa
+// de colisão), logo o laço termina; o budget contém o custo.
 std::optional<CanonPoly> reduce_step(const CanonPoly& poly, const std::string& s_key, long long q,
                                      const CanonPoly& rel, CanonBudget& budget) {
   for (const auto& entry : poly) {
@@ -162,6 +163,7 @@ std::optional<CanonPoly> reduce_step(const CanonPoly& poly, const std::string& s
     MonoKey rest;
     for (const auto& atom : entry.first)
       if (atom.first != s_key) rest.emplace_back(atom);
+    if (degree > q) rest.emplace_back(s_key, static_cast<int>(degree - q));   // S^{n−q} preservado
     CanonPoly reduced;
     for (const auto& piece : rel) {
       if (!canon_budget_spend(budget, 1)) return std::nullopt;

@@ -905,11 +905,12 @@ void test_unidade2_torres_expoentes() {
   // proportional_scale agora normaliza FORMAS RACIONAIS, não só polinômios estritos).
   golden_case("2.721-2 log(x)/x", log(X()) / X(),
               make_mul({rational(1, 2), pow(log(X()), number(2))}));
-  // Ausências honestas que permanecem (razões citadas — unidade seguinte as endereça):
-  golden_absence("SR-27 x/sqrt(1+x)", X() / sqrt(addv({number(1), X()})),
-                 "requer normalização de radical (S²=b) na prova — gap declarado");
-  golden_absence("SR-31 1/sqrt(x^2+1)", number(1) / sqrt(addv({x2, number(1)})),
-                 "primitiva log-form exige relação S²=Q no oráculo — gap declarado");
+  // SR-27/SR-31 foram resolvidos: redução afim propõe, o oráculo confirma (relação S²=b).
+  golden_case("SR-27 x/sqrt(1+x)", X() / sqrt(addv({number(1), X()})),
+              addv({make_mul({rational(2, 3), pow(addv({number(1), X()}), rational(3, 2))}),
+                    make_mul({number(-2), sqrt(addv({number(1), X()}))})}));
+  golden_case("SR-31 1/sqrt(x^2+1)", number(1) / sqrt(addv({x2, number(1)})),
+              log(addv({X(), sqrt(addv({x2, number(1)}))})));
 }
 
 // --- UNIDADE 3: PROVADOR DE RADICAIS (integ_radical) ---------------------------------------
@@ -961,14 +962,33 @@ void unidade3_oracle_end_to_end() {
         "oráculo: ∫dx/√(1−x²) = arcsen(x) confirmado por derivação");
   // Já resolvido por técnica genérica existente (mantém passando): ∫x/√(x²+1) = √(x²+1).
   golden_case("2.02-14 fam x/sqrt(x^2+1)", X() / root_q, sqrt(q));
-  // Ausência TEMPORÁRIA: as linhas de integração que PROPÕEM as primitivas log-form ainda não
-  // existem (outra frente da missão — fora do escopo aqui); o oráculo já confirma acima.
-  golden_absence("SR-31 1/sqrt(x^2+1) [temp]", make_pow(q, rational(-1, 2)),
-                 "linha de integração log-form ainda não implementada — outra frente");
+}
+
+// Extensão: GRAUS em S além de q e expoentes NEGATIVOS (S⁻¹ cai no denominador via produto
+// cruzado; S^n com n>q reduz preservando o resíduo S^{n−q}): d/dx[(2/3)(1+x)^{3/2} − 2(1+x)^{1/2}]
+// ≡ x·(1+x)^{-1/2} ⇔ S − S⁻¹ ≟ x·S⁻¹ com S = √(1+x) — multiplica por S → S²−1 ≟ x → S²→1+x.
+void unidade3_extensao_graus() {
+  const Expression b = addv({number(1), X()});              // b = 1+x
+  const Expression half_b = make_pow(b, rational(1, 2));    // S
+  const Expression minus_half_b = make_pow(b, rational(-1, 2));
+  CanonBudget budget{4096};
+  const Expression lhs = addv({half_b, make_mul({number(-1), minus_half_b})});   // S − S⁻¹
+  const Expression rhs = make_mul({X(), minus_half_b});                          // x·S⁻¹
+  check(calc_integ::radical_forms_equal(lhs, rhs, X(), budget),
+        "provador-radical: S − S^(−1) ≡ x·S^(−1) (graus >q e negativos)");
+  check(!calc_integ::radical_forms_equal(lhs, addv({rhs, number(1)}), X(), budget),
+        "provador-radical adversarial: S − S^(−1) ≟ x·S^(−1)+1 → false (resto não-nulo)");
+  // Ponta-a-ponta pelo oráculo oficial: a mesma identidade via derivação da primitiva real.
+  const Expression primativa =
+      addv({make_mul({rational(2, 3), make_pow(b, rational(3, 2))}),
+            make_mul({number(-2), make_pow(b, rational(1, 2))})});
+  check(calc_detail::confirms_antiderivative(rhs, primativa, X()),
+        "oráculo: d/dx[(2/3)(1+x)^(3/2) − 2(1+x)^(1/2)] ≡ x/√(1+x)");
 }
 
 void test_unidade3_radical_oracle() {
   unidade3_direct_asserts();
+  unidade3_extensao_graus();
   unidade3_oracle_end_to_end();
 }
 
@@ -1031,6 +1051,51 @@ void test_unidade5_recorrencias_impares() {
                  "partes cíclico (I aparece 2× com sinal trocado) — resolução linear pendente");
 }
 
+// --- UNIDADE 6: LINHA √-QUADRÁTICA (G&R 2.01-17/18/19, 2.242-1, 2.252-1) --------------------
+// Completação de quadrado em aritmética racional exata; formas log (a=k²>0) e asin (a=−k²<0,
+// T=c−b²/(4a)>0). Numerador não-constante via N = s·Q′ + r (u-sub estrutural na parcela jacobiana).
+void test_unidade6_sqrt_quadraticas() {
+  const Expression x = X();
+  const auto x2 = pow(X(), number(2));
+  const auto inv_sqrt = [](const Expression& q) { return make_pow(q, rational(-1, 2)); };
+  // 2.01-17: ∫dx/√(1−x²) = arcsen(x); 2.01-18/19: log-forms com relação S²=b provada.
+  golden_case("2.01-17 1/sqrt(1-x^2)", inv_sqrt(addv({number(1), make_mul({number(-1), x2})})),
+              make_fn(FnKind::ArcSin, std::vector<Expression>{X()}));
+  const Expression qp = addv({x2, number(1)});
+  golden_case("2.01-18 1/sqrt(x^2+1)", inv_sqrt(qp),
+              log(addv({X(), sqrt(qp)})));
+  const Expression qm = addv({x2, number(-1)});
+  golden_case("2.01-19 1/sqrt(x^2-1)", inv_sqrt(qm),
+              log(addv({X(), sqrt(qm)})));
+  // 2.252-1: trinômio completo (completação (x+1)²+4 → k=1? a=1, b=2, c=5: u=x+1, T=4).
+  const Expression qt = addv({make_mul({number(2), X()}), number(5), x2});
+  golden_case("2.252-1 1/sqrt(x^2+2x+5)", inv_sqrt(qt),
+              log(addv({number(1), X(), sqrt(qt)})));
+  const Expression log_t = log(addv({number(1), X(), sqrt(qt)}));
+  golden_case("2.252-1 x/sqrt(x^2+2x+5)", X() * inv_sqrt(qt),
+              calc_detail::fold_exact(make_add({sqrt(qt), make_mul({number(-1), log_t})})));
+  // 2.242-1 (SR-27): Q afim via divisão euclidiana N=q·Q+r (unidade 2) + potência.
+  const Expression base1 = addv({number(1), X()});
+  golden_case("2.242-1 x/sqrt(1+x)", X() / sqrt(base1),
+              calc_detail::fold_exact(make_add(
+                  {make_mul({rational(2, 3), pow(base1, rational(3, 2))}),
+                   make_mul({number(-2), sqrt(base1)})})));
+}
+
+void test_unidade6_ausencias() {
+  const auto x2 = pow(X(), number(2));
+  // Ausências honestas da linha (razões citadas — política fold_exact/escopo):
+  golden_absence("U6 1/sqrt(2*x^2+1)", make_pow(addv({make_mul({number(2), x2}), number(1)}),
+                                                rational(-1, 2)),
+                 "√a irracional (a=2 não é quadrado perfeito) — ausência honesta");
+  golden_absence("U6 x^2/sqrt(x^2+1)",
+                 make_mul({x2, make_pow(addv({x2, number(1)}), rational(-1, 2))}),
+                 "numerador grau ≥ 2: redução completa sobre √Q pendente (família Hermite)");
+  golden_absence("U6 1/sqrt(-x^2-1)",
+                 make_pow(addv({make_mul({number(-1), x2}), number(-1)}), rational(-1, 2)),
+                 "forma sem domínio real (T ≤ 0 na asin-form) — ausência honesta");
+}
+
 void test_gr_definidas_ftc() {
   auto value_is = [](const Expression& f, Expression lo, Expression hi, Rational expected) {
     const IntegrationResult r =
@@ -1066,6 +1131,9 @@ int main() {
   return report("calculus-integral-series valida");
 }
 
+void register_scenario_groups();
+void register_unit_scenarios();
+
 void register_scenario_groups() {
   scenario("politicas-integration", test_politicas_integration);
   scenario("integracao-imediata", test_integracao_imediata);
@@ -1092,11 +1160,18 @@ void register_scenario_groups() {
   scenario("l8-fracoes-parciais", test_l8_fracoes_parciais);
   scenario("l9-divisao-impropria", test_l9_divisao_impropria);
   scenario("unidade2-torres-expoentes", test_unidade2_torres_expoentes);
-  scenario("unidade5-recorrencias-pares", test_unidade5_recorrencias_pares);
-  scenario("unidade5-recorrencias-impares", test_unidade5_recorrencias_impares);
+  register_unit_scenarios();
   scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
   register_gr_and_series_scenarios();
+}
+
+// Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
+void register_unit_scenarios() {
+  scenario("unidade5-recorrencias-pares", test_unidade5_recorrencias_pares);
+  scenario("unidade5-recorrencias-impares", test_unidade5_recorrencias_impares);
+  scenario("unidade6-sqrt-quadraticas", test_unidade6_sqrt_quadraticas);
+  scenario("unidade6-ausencias", test_unidade6_ausencias);
 }
 
 void register_gr_and_series_scenarios() {
