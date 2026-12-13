@@ -255,6 +255,35 @@ static void test_limit_status_decisions() {
         "a ausencia Unknown registra o MOTIVO por valor");
 }
 
+// series/terms + series/residual_order: termos gerados por cada caminho (polinômio rápido vs
+// derivação pública) e semântica do resíduo O(x)^ordem, auditáveis por valor.
+static void test_series_terms() {
+  group("series-terms");
+  trace_clear();
+  const SeriesData poly = taylor(add({pow(X(), number(2)), X()}), X(), 5);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(!poly.expression.is_null(), "série de polinômio fecha com expressão");
+  check(has_stage(steps, "series/terms") && has_stage(steps, "series/residual_order"),
+        "caminho rápido de polinômios registra termos + semântica do residual");
+  trace_clear();
+  // exp não reduz a racionais exatos em pontos arbitrários fora do catálogo? Em 0 todas as
+  // derivadas valem 1 (exato): termo a termo via derivação pública — o caminho genérico dispara.
+  const SeriesData generic = series(make_fn(FnKind::Exp, {X()}), X(), 3, number(0));
+  const std::vector<TraceStep> gsteps = trace_drain();
+  check(count_stage(gsteps, "series/terms") == 1,
+        "uma consulta = um passo series/terms (caminho vencedor explícito)");
+  check(has_stage(gsteps, "series/residual_order"), "residuo O(x)^3 registrado como passo");
+  trace_clear();
+  // Ausência honesta: sqrt fora da aritmética racional exata em ponto não-notável aborta a série.
+  const SeriesData absent =
+      series(make_fn(FnKind::Log, {add({X(), number(2)})}), X(), 3, number(7));
+  const std::vector<TraceStep> asteps = trace_drain();
+  check(absent.expression.is_null(), "log em ponto não-notável: ausência honesta (sem fabricar)");
+  check(has_stage(asteps, "series/terms") &&
+            !asteps.empty() && asteps.back().output.is_null(),
+        "a AUSÊNCIA da série também vira passo (com output nulo)");
+}
+
 int main() {
   scenario("infra-dreno", test_infra_dreno);
   scenario("numeric-bissecao", test_numeric_bissecao);
@@ -267,5 +296,6 @@ int main() {
   scenario("solve-stages", test_solve_stages);
   scenario("linalg-stages", test_linalg_stages);
   scenario("limit-status", test_limit_status_decisions);
+  scenario("series-terms", test_series_terms);
   return report("trace-steps valida");
 }

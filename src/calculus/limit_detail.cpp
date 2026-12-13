@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
+#include "internal/trace.hpp"
 #include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
 
 namespace symmath {
@@ -360,6 +361,9 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
   if (!rest) return result;
   const auto rv = up_eval(*rest, target);
   if (!rv || rv->is_zero()) return result;
+  TRACE_STEP("limit/pole_parity", internal::trace_expression(target), Expression(),
+             std::string("polo de multiplicidade ") + std::to_string(multiplicity) +
+                 ": lateral fecha sempre; dois lados so quando par (impar => DoesNotExist)");
   return lateral_sign(nv->sign() * rv->sign(), multiplicity, direction);
 }
 
@@ -402,6 +406,9 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   PointResult result;
   const EvVal direct = eval_at(expression, variable, target);
   if (direct.status == EvStatus::Value) {
+    TRACE_STEP("limit/exact_continuity", expression,
+               internal::trace_expression(direct.value),
+               "ponto de continuidade: avaliacao exata em Q pelo catalogo unico de pontos notaveis");
     result.status = LimitStatus::Exists;
     result.value = canon_rat_expr(direct.value);
     return result;
@@ -411,6 +418,9 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   if (reduced != expression) {
     const EvVal again = eval_at(reduced, variable, target);
     if (again.status == EvStatus::Value) {
+      TRACE_STEP("limit/rational_cancellation", expression,
+                 internal::trace_expression(again.value),
+                 "0/0 resolvido por cancelamento real (gcd da camada algebraica); var != alvo publicado sob Always");
       result.status = LimitStatus::Exists;
       result.value = canon_rat_expr(again.value);
       result.used_cancellation = true;
@@ -454,6 +464,11 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   int sign = lc_num.sign() * lc_den.sign();
   const bool neg_target = kind == ExtendedKind::NegInfinity;
   if (neg_target && (deg_num - deg_den) % 2 != 0) sign = -sign;
+  TRACE_STEP("limit/infinite_degree", expression, Expression(),
+             std::string("grau-vs-grau: ") + std::to_string(deg_num) + " vs " +
+                 std::to_string(deg_den) + " com coeficientes dominantes -> " +
+                 (deg_num < deg_den ? "0" : deg_num > deg_den ? "±infinito"
+                                                              : "razao dos lideres"));
   result.status = LimitStatus::Exists;
   result.value = deg_num > deg_den ? extreme_for(sign) : canon_rat_expr(*ratio);
   return result;

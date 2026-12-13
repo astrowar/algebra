@@ -6,6 +6,7 @@
 #include "symmath/calculus/limit.hpp"
 
 #include "calculus/limit_detail.hpp"
+#include "internal/trace.hpp"
 
 namespace symmath {
 
@@ -51,8 +52,11 @@ Assumptions conditions_for(const Expression& variable, const Expression& target,
 LimitResult apply_point(const Expression& expression, const LimitPoint& point,
                         ConditionPolicy policy, CanonBudget& budget) {
   const DirectionKind direction = point.direction.kind;
-  if (direction == DirectionKind::Complex || direction == DirectionKind::Angle)
+  if (direction == DirectionKind::Complex || direction == DirectionKind::Angle) {
+    TRACE_STEP("limit/direction_unsupported", expression, Expression(),
+               "direcao Complex/Angle sem algoritmo aqui: Unknown honesto, nunca palpite");
     return make_unknown();   // modos sem algoritmo aqui: ausencia honesta
+  }
   if (is_extended(point.target)) {
     const ExtendedKind kind = extended_kind_of(point.target);
     if (kind != ExtendedKind::PosInfinity && kind != ExtendedKind::NegInfinity)
@@ -66,6 +70,9 @@ LimitResult apply_point(const Expression& expression, const LimitPoint& point,
   LimitResult result = from_point(point_result);
   result.conditions = conditions_for(point.variable, point.target, point_result.used_cancellation,
                                      policy);
+  if (result.status == LimitStatus::Unknown && result.failure == FailureKind::None)
+    TRACE_STEP("limit/status_decision", expression, result.value,
+               "nenhuma regra cobriu a forma (continuidade/cancelamento/polo/grau): Unknown honesto");
   return result;
 }
 
@@ -105,6 +112,8 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
     return result;
   }
   if (limit_detail::oscillatory(expression, point.variable)) {
+    TRACE_STEP("limit/oscillatory_bounded", expression, Expression(),
+               "oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado): Bounded");
     LimitResult result;
     result.status = LimitStatus::Bounded;
     return result;
