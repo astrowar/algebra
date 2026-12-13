@@ -79,3 +79,11 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
   inline; registrar o item lá e, se o contexto local exigir, deixar apenas um ponteiro "T##".
 - Goldens de passos rodam no build-diagnóstico dedicado (ctest opcional `trace_steps`, padrão OFF
   no diário, ecoando SYMMATH_STRICT_CHECKS); portões de tamanho continuam medidos na release.
+
+## Regra de ouro do Git (decisão do usuário — NÃO NEGOCIÁVEL)
+SOMENTE o agente 'mantenedor-docs' executa operações git escritas (commit, push, add, stash,
+checkout, reset, clean, revert, cherry-pick, merge). Qualquer outro agente (orquestradores,
+workers, revisores) NUNCA toca em git: seu lote fica na working tree até o mantenedor commitar.
+Se um agente não-mantenedor encontrar estado git anômalo (reset externo, lote apagado, índice
+corrompido), NÃO conserta: reporta ao orquestrador com `git status`/`git reflog` colados no
+relatório. Violação desta regra já causou perda de trabalho nesta sessão (incidente reflog 09:14).
