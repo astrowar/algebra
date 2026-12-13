@@ -1,4 +1,4 @@
-// Dez cenários de física/mathematics escritos como consumidor externo da API.
+// Cenários de física/mathematics escritos como consumidor externo da API (contador no main).
 //
 // Objetivo diferente do api_shape_test: ali fixa-se contrato por símbolo; aqui valida-se USABILIDADE —
 // dá para resolver um problema de verdade escrevendo código direto, sem olhar o header a cada linha?
@@ -151,13 +151,13 @@ void scenario_taylor_series() {
 
 // 6. Limite clássico sin(x)/x → 1: o tipo diz o que se sabe, e a direção é escolha explícita.
 void scenario_classic_limit() {
-  const LimitPoint point{x, number(0)};
+  const LimitPoint point{x, number(0), Direction{}};
   const LimitResult result = limit(sin(x) / x, point);
   check(result.status == LimitStatus::Unknown, "limite não provado devolve status neutro");
   check(result.failure == FailureKind::None, "sem metodo e sem falha: apenas 'nao sei' honesto");
   check(!result.resolved(), "valor sem prova não é apresentado como resolução");
 
-  const LimitResult one_sided = limit(sin(x) / x, LimitPoint{x, number(0), Direction{DirectionKind::FromAbove}});
+  const LimitResult one_sided = limit(sin(x) / x, LimitPoint{x, number(0), Direction{DirectionKind::FromAbove, Expression()}});
   check(one_sided.status == LimitStatus::Unknown, "direção tipada entra sem ambiguidade");
 
   // Independente: o valor conhecido é 1; usamos na verificação de coerência das referências.
@@ -276,8 +276,291 @@ void scenario_complex_numbers() {
         "z·conj(z)=|z|²=25 comuta após fechamento (CM02/CX-14 old)");
 }
 
+// ===== Oscilador harmônico ANARMÔNICO — teoria de perturbação (cenário OSC-PT) =====
+// Referência física DERIVADA À MÃO e verificada independentemente antes de pinar (NUNCA lookup
+// na saída do produto): H = −(ħ²/2m)d²/dx² + ½mω²x² + λx⁴, energias até 2ª ordem em λ:
+//   E0(n) = ħω(n+½)
+//   E1(n) = +(3λħ²)/(4m²ω²)·(2n²+2n+1)      [⟨n|x⁴|n⟩ = (3/4)(2n²+2n+1) por álgebra de escadas]
+//   E2(n) = −(λ²ħ³)/(8m⁴ω⁵)·(34n³+51n²+59n+21)
+// Papel dos pins: coeficientes 3/4 e −1/8 e inteiros das séries entram como RACIONAIS/INTIROS EXATOS
+// (zero float na camada simbólica). A camada numérica usa m=ω=ħ=1, λ=1/50 e compara contra goldens
+// escritos à mão sobre denominador comum 20000 = 8·50² com IGUALDADE RACIONAL exata (trajetória
+// puramente racional => erro zero, BoundKind::Rigorous). O caminho por autovalores de uma matriz
+// hamiltoniana em diferenças finitas NÃO é suportado pelo produto hoje: eigensystem só conhece
+// charpoly fechado e grau ≥ 5 irredutível cai em Abel-Ruffini (pinado abaixo como ausência);
+// integrais gaussianas impróprias e polinômios de Hermite também viram itens DES na fila.
+namespace {
+
+// E0 — papel do pin: termo harmônico com o ½ exato de (n+½) multiplicando ħω.
+Expression osc_e0(const Expression& hb, const Expression& w, const Expression& n) {
+  return mul({hb, w, add({n, rational(1, 2)})});
+}
+
+// E1 — papel do pin: coeficiente EXATO 3/4 (verificado à mão via escadas: x=(a+a†)/√2 dá
+// ⟨n|x⁴|n⟩=(6n²+6n+3)/4=(3/4)(2n²+2n+1), mesma identidade conferida em examples/quartic_oscillator)
+// sobre a combinação dimensional λħ²/(m²ω²).
+Expression osc_e1(const Expression& hb, const Expression& mp, const Expression& w,
+                  const Expression& lam, const Expression& n) {
+  const Expression poly = add({mul({number(2), pow(n, number(2))}), mul({number(2), n}), number(1)});
+  return mul({rational(3, 4), lam, pow(hb, number(2)), pow(mp, number(-2)), pow(w, number(-2)), poly});
+}
+
+// E2 — papel do pin: coeficiente EXATO −1/8 sobre λ²ħ³/(m⁴ω⁵) e a série cúbica da 2ª ordem à mão.
+Expression osc_e2(const Expression& hb, const Expression& mp, const Expression& w,
+                  const Expression& lam, const Expression& n) {
+  const Expression poly =
+      add({mul({number(34), pow(n, number(3))}), mul({number(51), pow(n, number(2))}),
+           mul({number(59), n}), number(21)});
+  return mul({rational(-1, 8), mul({lam, lam}), pow(hb, number(3)), pow(mp, number(-4)),
+              pow(w, number(-5)), poly});
+}
+
+// Substituição concreta da referência numérica: m=ω=ħ=1, λ=1/50 (racional EXATO, não 0.02), n=k.
+std::vector<Replacement> osc_substitutions(long long k) {
+  return {Replacement{symbol("m"), number(1)}, Replacement{symbol("omega"), number(1)},
+          Replacement{symbol("hbar"), number(1)}, Replacement{symbol("lambda"), rational(1, 50)},
+          Replacement{symbol("n"), number(k)}};
+}
+
+// E(n) total SIMBÓLICO substituído em k: soma exata das três ordens antes de qualquer avaliação.
+Expression osc_total_at(long long k) {
+  const Expression mp = symbol("m"), w = symbol("omega"), hb = symbol("hbar");
+  const Expression lam = symbol("lambda"), n = symbol("n");
+  return substitute(add({osc_e0(hb, w, n), osc_e1(hb, mp, w, lam, n), osc_e2(hb, mp, w, lam, n)}),
+                    osc_substitutions(k));
+}
+
+// GOLDEN À MÃO (rota inteira independente): tudo sobre denominador único 20000 = 8·50²,
+// numeradores INTIROS: E0 → 20000k+10000; E1 = (3/200)·Q → 300·Q; E2 = −P/20000. Verificados um a
+// um à mão: N(0..5) = 10279, 31335, 53285, 75925, 99051, 122459 (ex.: N(0)=10000+300−21=10279).
+long long osc_level_scaled(long long k) {
+  const long long q = 2 * k * k + 2 * k + 1;               // 2n²+2n+1 (série de E1, à mão)
+  const long long p = ((34 * k + 51) * k + 59) * k + 21;   // Horner de 34n³+51n²+59n+21 (E2, à mão)
+  return (20000 * k + 10000) + 300 * q - p;
+}
+Rational osc_golden(long long k) { return Rational(osc_level_scaled(k), 20000); }
+
+// Camada numérica: n_value na trajetória racional devolve RIGOROUS com erro zero — nada de double.
+Approximation osc_evaluated(long long k) { return n_value(osc_total_at(k), 16); }
+
+// Pins simbólicos: parâmetros livres NÃO colapsam em número (ausência antes da substituição) e a
+// árvore substituída fecha nos DOIS goldens independentes (tabela literal + Horner inteiro).
+void osc_pin_niveis() {
+  const Expression livre = osc_e1(symbol("hbar"), symbol("m"), symbol("omega"), symbol("lambda"),
+                                  symbol("n"));
+  check(!livre.try_rational(), "E1 com parâmetros livres não colapsa em número (sem palpite)");
+  static const long long tabela[6] = {10279, 31335, 53285, 75925, 99051, 122459};
+  for (long long k = 0; k <= 5; ++k) {
+    const Approximation ap = osc_evaluated(k);
+    check(ap.exact() && ap.bound == BoundKind::Rigorous && ap.error.is_zero(),
+          "E(n) avaliada fecha em Rigorous com erro zero (nenhum float no caminho)");
+    check(ap.value == Rational(tabela[k], 20000) && ap.value == osc_golden(k),
+          "E0+E1+E2 bate com os DOIS goldens escritos à mão (igualdade racional EXATA)");
+  }
+}
+
+// Física independente do pin: λ>0 (quártico repulsivo) ABRE os níveis além de ħω e alarga os
+// espaçamentos com n — conferido em inteiros (gap > 20000 ⟺ gap > 1 em unidades de ω) e na ordem
+// real EXATA dos valores avaliados pelo SymMath.
+void osc_pin_anarmonicidade() {
+  long long gap_anterior = 0;
+  for (long long k = 0; k <= 4; ++k) {
+    const long long gap = osc_level_scaled(k + 1) - osc_level_scaled(k);
+    check(gap > 20000 && gap > gap_anterior,
+          "espaçamento Δ(n)>ħω e crescente em n: anarmonicidade positiva do potencial x⁴");
+    gap_anterior = gap;
+  }
+  for (long long k = 0; k <= 4; ++k)
+    check(osc_evaluated(k + 1).value > osc_evaluated(k).value,
+          "níveis avaliados por SymMath estritamente crescentes em Q (ordem real exata)");
+}
+
+// GAP 1 (DES: integrais impróprias gaussianas): elementos de matriz quânticos exigem ∫₋∞^∞ do tipo
+// e^(−x²)·polinômio; definite_integral pede bordas racionais ⇒ AUSÊNCIA tipada, nunca palpite π̂.
+void osc_pin_gap_integrais() {
+  const Expression var = symbol("x");
+  const numeric::BoundedValue gaussiana = numeric::definite_integral(
+      exp(mul({number(-1), pow(var, number(2))})), var, negative_infinity(), positive_infinity());
+  check(!gaussiana.converged && gaussiana.failure == FailureKind::NotSupported &&
+            !numeric::to_approximation(gaussiana).trustworthy(),
+        "∫₋∞^∞ e^(−x²): bordas infinitas fora de Q ⇒ NotSupported declarado (gap DES)");
+}
+
+// GAP 2 (DES: polinômios de Hermite): HermiteH não existe no catálogo nativo — a base φ_n só entra
+// como custom_function opaca, logo ⟨m|x⁴|n⟩ fechada permanece fora do produto (pin de ausência).
+void osc_pin_gap_hermite() {
+  bool found = false;
+  for (const auto& nome : catalog_fn_names())
+    found = found || std::string(nome) == "HermiteH";
+  check(!found && fn_kind_of("HermiteH") == FnKind::None,
+        "HermiteH ausente do catálogo nativo: base de Hermite é gap documentado, não simulada");
+}
+
+// GAP 3 (DES: autovalores numéricos iterativos): o caminho B (matriz hamiltoniana FD) morre aqui:
+// eigensystem publica só charpoly fechado e a companheira de t⁵−t−1 (irredutível: únicos candidatos
+// a raiz racional ±1 falham — p(1)=p(−1)=−1) devolve AUSÊNCIA honesta. Charpoly desta matriz foi
+// verificado à mão em t∈{−1,0,2} via n_value: −1, −1, 29 = t⁵−t−1.
+void osc_pin_gap_autovalores() {
+  const Matrix companheira = Matrix::from_rows(
+      {{number(0), number(0), number(0), number(0), number(1)},
+       {number(1), number(0), number(0), number(0), number(1)},
+       {number(0), number(1), number(0), number(0), number(0)},
+       {number(0), number(0), number(1), number(0), number(0)},
+       {number(0), number(0), number(0), number(1), number(0)}});
+  const EigenResult quintica = eigensystem(companheira);
+  check(quintica.pairs.empty() && quintica.failure == FailureKind::NotSupported,
+        "charpoly grau-5 irredutível: eigensystem declara ausência (bloqueia rota FD estrutural)");
+}
+
+void scenario_oscilador_anarmonico_perturbativo() {
+  osc_pin_niveis();
+  osc_pin_anarmonicidade();
+  osc_pin_gap_integrais();
+  osc_pin_gap_hermite();
+  osc_pin_gap_autovalores();
+}
+
+}  // namespace
+
+// 12. Cilindro rolando em plano inclinado (mecânica hamiltoniana): tradução passo-a-passo da
+// referência Mathematica do usuário:
+//   kinetic = (3/4) m x'[t]^2;   potential = m g (L - x[t]) Sin[theta];
+//   lagrangian = kinetic - potential;   momentum = D[lagrangian, x'[t]];
+//   velocity = Solve[p == (3/2) m v, v];
+//   hamiltonian = FullSimplify[p v - lagrangian /. x'[t] -> v /. First[velocity]];
+//   hamiltonEquations = {x'[t] == D[H, p], p'[t] == -D[H, x]};
+//   solution = DSolve[{eq1, eq2, x[0]==0, p[0]==0}, {x, p}, t];
+// Convênio documentado: x'[t] entra como átomo dedicado symbol("xd") — a API ainda não tem funções
+// de tempo x[t]/ODE simbólica, então o DSolve é DECOMPOSTO em integrações manuais do sistema
+// trivia-integrável (pdot constante). Os valores "esperados" (H, equações, p(t), x(t)) foram
+// derivados À MÃO a partir da referência e aqui apenas são CONFERIDOS por equivalent() e amostragem
+// numérica dupla — verificação independente, nunca tabela embutida.
+namespace {
+
+const Expression theta = symbol("theta");
+const Expression p_canon = symbol("p");      // momento canônico conjugado a x
+const Expression x_dot = symbol("xd");       // átomo de x'(t), convênio acima
+const Expression g_grav = symbol("g");
+const Expression L_inclinado = symbol("L");  // o L da referência (comprimento)
+
+// T − V montados exatamente como na referência: T=(3/4)m·xd², V=m·g·(L−x)·sinθ.
+Expression cilindro_lagrangiana() {
+  const Expression kinetic = mul({rational(3, 4), m, pow(x_dot, number(2))});
+  const Expression potential = mul({m, g_grav, L_inclinado - x, sin(theta)});
+  return kinetic - potential;
+}
+
+// Pinos da amostragem numérica dupla: m=3, g=981/100, θ≈π/6 escrito com precisão explícita.
+constexpr double kPiOver6 = 3.14159265358979323846 / 6.0;
+
+Expression cilindro_pinado(const Expression& base, double tempo) {
+  Expression pinado = substitute(base, m, rational(3, 1));
+  pinado = substitute(pinado, g_grav, rational(981, 100));
+  pinado = substitute(pinado, t, approximate(Numeric(tempo)));
+  return substitute(pinado, theta, approximate(Numeric(kPiOver6)));
+}
+
+// Canal SymMath da amostragem: árvore pinada reduzida pelo próprio núcleo (evaluate_numeric).
+Numeric cilindro_amostra(const Expression& base, double tempo) {
+  const Expression val = evaluate_numeric(cilindro_pinado(base, tempo));
+  check(val.type() == NodeType::Numeric, "amostra pinada reduz a aproximado no nucleo");
+  return Numeric{val.numeric_payload()};
+}
+
+}  // namespace
+
+// Etapas kinetic/potential/lagrangian/momentum da referência: D[L, xd] = (3/2) m·xd conferido por
+// equivalent() contra a forma derivada à mão.
+void cilindro_momentum() {
+  const Expression lagrangiana = cilindro_lagrangiana();
+  check(lagrangiana.type() == NodeType::Add, "L = T - V e soma tipada");
+  check(equivalent(differentiate(lagrangiana, x_dot), mul({rational(3, 2), m, x_dot})),
+        "momentum = D[L, xd] = (3/2) m xd (equivalencia conferida)");
+}
+
+// GAP (candidato DES): Solve[p == (3/2) m v, v]. O solver ainda NÃO suporta equações lineares
+// com coeficientes simbólicos: ausência honesta pinada como NotSupported, sem fingir resolução.
+void cilindro_isolar_velocity_gap() {
+  const SolutionSet sol = solve({cond_equal(p_canon, mul({rational(3, 2), m, x_dot}))}, {x_dot});
+  check(sol.empty() && sol.failure == FailureKind::NotSupported,
+        "GAP: Solve[p=(3/2)m v, v] declara NotSupported (item DES proposto no relatorio)");
+}
+
+// Hamiltoniano: H = FullSimplify[p·v − L[xd→v]] ≡ p²/(3m) + mg(L−x)sinθ, comparado POR equivalent().
+void cilindro_hamiltoniano() {
+  const Expression v_isolada = number(2) * p_canon / (number(3) * m);  // REPLACEMENT manual do Solve (gap)
+  const Expression energia =
+      p_canon * v_isolada - substitute(cilindro_lagrangiana(), x_dot, v_isolada);
+  const Expression esperado =
+      pow(p_canon, number(2)) / (number(3) * m) + mul({m, g_grav, L_inclinado - x, sin(theta)});
+  check(equivalent(energia, esperado), "H = p v - L|xd=2p/3m == p^2/(3m)+mg(L-x)sin(theta)");
+  check(equivalent(full_simplify(energia), esperado), "idem apos full_simplify (FullSimplify da ref)");
+}
+
+// Equações hamiltonianas: x' = ∂H/∂p = 2p/(3m) e p' = −∂H/∂x = mg·sinθ.
+void cilindro_equacoes_hamiltonianas() {
+  const Expression H = pow(p_canon, number(2)) / (number(3) * m)
+                     + mul({m, g_grav, L_inclinado - x, sin(theta)});
+  check(equivalent(differentiate(H, p_canon), number(2) * p_canon / (number(3) * m)),
+        "xd = dH/dp = 2p/(3m)");
+  check(equivalent(-differentiate(H, x), mul({m, g_grav, sin(theta)})),
+        "pdot = -dH/dx = mg sin(theta)");
+}
+
+// DSolve decomposto (sem ODE simbólica na API — gap): pdot = mg sinθ é constante, logo p(t) sai de
+// uma integral e x(t) de outra. A constante C→0 codifica os pins x(0)=0, p(0)=0; os resíduos por
+// differentiate reconfirmam as EOs sobre as soluções encontradas.
+void cilindro_solucao_com_pins() {
+  const IntegrationResult rp = integrate(mul({m, g_grav, sin(theta)}), t);
+  const Expression pt = substitute(rp.value, symbol("C"), number(0));  // C=0 codifica p(0)=0
+  check(rp.status == IntegrationStatus::Closed &&
+            equivalent(pt, mul({m, g_grav, t, sin(theta)})),
+        "p(t) = mg t sin(theta) (Closed, IC p(0)=0)");
+  check(equivalent(differentiate(pt, t), mul({m, g_grav, sin(theta)})),
+        "residuo da EO: pdot = mg sin(theta)");
+  const IntegrationResult rx = integrate(number(2) * pt / (number(3) * m), t);
+  const Expression xt = substitute(rx.value, symbol("C"), number(0));  // C=0 codifica x(0)=0
+  check(rx.status == IntegrationStatus::Closed &&
+            equivalent(xt, mul({rational(1, 3), g_grav, pow(t, number(2)), sin(theta)})),
+        "x(t) = (1/3) g t^2 sin(theta) (Closed, IC x(0)=0)");
+  check(equivalent(differentiate(xt, t), number(2) * pt / (number(3) * m)),
+        "residuo da EO: xd(t) = 2p(t)/(3m)");
+}
+
+// Verificação numérica independente dupla (padrão M-HOST): SymMath avaliado nos pins concretos
+// versus aritmética local std, tolerância explícita 1e-10; mais a aceleração (2/3) g sinθ emergindo
+// da diferença segunda de x_ref — cilindro SÓLIDO rolando sem escorregar.
+void cilindro_amostragem_numerica() {
+  const double s = std::sin(kPiOver6), gv = 9.81, mv = 3.0;
+  for (const double tv : {0.5, 2.0, 3.5}) {
+    check(cilindro_amostra(m * g_grav * t * sin(theta), tv)
+              .approximately_equal(Numeric(mv * gv * tv * s), 1e-10),
+          "amostra de p(t)=mg t sin(theta) dentro de 1e-10");
+    check(cilindro_amostra(rational(1, 3) * g_grav * pow(t, number(2)) * sin(theta), tv)
+              .approximately_equal(Numeric(gv * tv * tv * s / 3.0), 1e-10),
+          "amostra de x(t)=(1/3) g t^2 sin(theta) dentro de 1e-10");
+  }
+  const double h = 1e-3, tt = 1.0;
+  const auto xref = [gv, s](double q) { return gv * q * q * s / 3.0; };
+  const double acc = (xref(tt + h) - 2.0 * xref(tt) + xref(tt - h)) / (h * h);
+  check(std::fabs(acc - (2.0 / 3.0) * gv * s) <= 1e-7,
+        "aceleracao = (2/3) g sin(theta) — cilindro solido rolando");
+  check(cilindro_amostra(m * g_grav * t * sin(theta), 0.0).is_zero() &&
+            cilindro_amostra(rational(1, 3) * g_grav * pow(t, number(2)) * sin(theta), 0.0).is_zero(),
+        "pins x(0)=0, p(0)=0 do DSolve sao zero na avaliacao");
+}
+
+void scenario_cilindro_plano_inclinado() {
+  cilindro_momentum();
+  cilindro_isolar_velocity_gap();
+  cilindro_hamiltoniano();
+  cilindro_equacoes_hamiltonianas();
+  cilindro_solucao_com_pins();
+  cilindro_amostragem_numerica();
+}
+
 int main() {
-  std::cout << "SymMath " << symmath_version() << " — dez cenários de física/mathematics\n";
+  std::cout << "SymMath " << symmath_version() << " — cenarios de física/mathematics\n";
 
   scenario("lancamento-vertical", scenario_vertical_launch);
   scenario("periodo-de-mola", scenario_spring_period);
@@ -290,6 +573,8 @@ int main() {
   scenario("conversao-angular", scenario_angle_conversion);
   scenario("progressao-geometrica", scenario_geometric_progression);
   scenario("numeros-complexos", scenario_complex_numbers);
+  scenario("cilindro-plano-inclinado", scenario_cilindro_plano_inclinado);
+  scenario("oscilador-anarmonico-perturbativo", scenario_oscilador_anarmonico_perturbativo);
 
   return report("Cenarios de fisica/mathematics: usabilidade da API ok");
 }
