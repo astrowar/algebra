@@ -261,6 +261,71 @@ void test_gcd_parametrico() {
 }
 
 // ---------------------------------------------------------------------------
+// [ALG-04] collect/coefficient sob coeficientes paramétricos simples: o comportamento
+// auditado em docs/parametric_audit.md linhas 29-30 é DESIGN (corrigido na Fase 3);
+// este cenário PINA o comportamento real atual como goldens de regressão.
+// ---------------------------------------------------------------------------
+
+void test_collect_coeficiente_parametrico() {
+  const Expression pa = symbol("a");
+  const Expression pb = symbol("b");
+  const Expression quad = pa * pow(Xs(), 2) + pb * Xs();            // a·x² + b·x
+  const Expression mixed = pa * pow(Xs(), 2) + pa * Xs() + pb * Xs();  // a·x²+a·x+b·x
+
+  // degree independente dos coeficientes simbólicos (audit linha 29).
+  const DegreeResult deg = degree(quad, Xs());
+  check(deg.is_polynomial && !deg.is_zero && deg.degree == 2,
+        "ALG-04: degree(a*x^2+b*x, x) == 2 apesar dos coeficientes simbólicos");
+
+  // coefficient sem ordem == coeficiente de x^1; posicional n==2 devolve a (audit linha 30).
+  check(equivalent(coefficient(quad, Xs()), pb),
+        "ALG-04: coefficient(a*x^2+b*x, x) == b (ordem default = x^1)");
+  check(equivalent(coefficient(quad, Xs(), 1), pb),
+        "ALG-04: coefficient(a*x^2+b*x, x, 1) == b");
+  check(equivalent(coefficient(quad, Xs(), 2), pa),
+        "ALG-04: coefficient(a*x^2+b*x, x, 2) == a (forma posicional com parâmetro)");
+  check(coefficient(quad, Xs(), 0).is_null(),
+        "ALG-04: termo constante ausente em a*x^2+b*x -> NULL, não zero fabricado");
+  check(coefficient(quad, Xs(), 3).is_null(),
+        "ALG-04: ordem acima do grau -> ausência explícita");
+  // Validação numérica independente por substituição exata nos parâmetros.
+  const std::vector<Pt> coeff_pts = {Pt{{"x", Rational(7)}, {"a", Rational(-3)}, {"b", Rational(5)}}};
+  check_pointwise(coefficient(quad, Xs(), 2), pa, coeff_pts,
+                  "ALG-04 numérico: coeff(x^2) de a*x^2+b*x em a=-3,b=5,x=7 vale -3");
+
+  // coefficient_list mantém o perímetro univariado declarado: símbolos livres extras
+  // declaram ausência (mesma convenção do golden multivariado acima).
+  check(coefficient_list(quad, Xs()).empty(),
+        "ALG-04: coefficient_list(a*x^2+b*x, x) declara ausência (contrato univariado)");
+}
+
+void test_collect_parametrico_alg04() {
+  const Expression pa = symbol("a");
+  const Expression pb = symbol("b");
+  const Expression mixed = pa * pow(Xs(), 2) + pa * Xs() + pb * Xs();  // a·x²+a·x+b·x
+
+  // collect: agrupamento canônico sob coeficientes simbólicos.
+  check(equivalent(collect(mixed, Xs()), pa * pow(Xs(), 2) + (pa + pb) * Xs()),
+        "ALG-04: collect(a*x^2+a*x+b*x, x) == a*x^2+(a+b)*x (agrupamento por x)");
+  check(equivalent(collect(pa * Xs() + pb * Xs(), Xs()), (pa + pb) * Xs()),
+        "ALG-04: collect(a*x+b*x, x) == (a+b)*x (coeficientes paramétricos fundem)");
+  check(equivalent(collect(pa * pow(Xs(), 2) + number(2) * pa * pow(Xs(), 2), Xs()),
+                   number(3) * pa * pow(Xs(), 2)),
+        "ALG-04: collect(a*x^2+2*a*x^2, x) == 3*a*x^2 (fusão numérica sobre átomo-symbol)");
+  check(equivalent(collect((pa + pb) * Xs() - pb * Xs(), Xs()), pa * Xs()),
+        "ALG-04: collect((a+b)*x-b*x, x) == a*x (cancelamento canônico paramétrico)");
+  check(equivalent(collect(pa * Xs() + Ys(), Xs()), pa * Xs() + Ys()),
+        "ALG-04: collect(a*x+y, x) preserva o termo livre y");
+  // Fora do domínio polinomial: identidade honesta (a/x não é polinômio em x).
+  check(equivalent(collect(pa / Xs(), Xs()), pa / Xs()),
+        "ALG-04: collect(a/x, x) devolve a entrada (não-polinomial, identidade honesta)");
+  const std::vector<Pt> pts = {Pt{{"x", Rational(2)}, {"a", Rational(3)}, {"b", Rational(-1)}},
+                               Pt{{"x", Rational(-5)}, {"a", Rational(1)}, {"b", Rational(4)}}};
+  check_pointwise(collect(mixed, Xs()), pa * pow(Xs(), 2) + (pa + pb) * Xs(), pts,
+                  "ALG-04 numérico exato: collect agrupa sem alterar valores em 2 pontos");
+}
+
+// ---------------------------------------------------------------------------
 // Together / Apart (A05, A06, RF-06) — validação por substituição EXATA.
 // Assertion 'equivalent-on-original-domain' do CSV vira: igualdade numérica exata
 // nos pontos do domínio comum (denominadores não anulados).
@@ -480,6 +545,8 @@ int main() {
   scenario("collect-formas-e-sinais", test_collect);
   scenario("divisao-polimonial-e-gcd", test_divisao_e_gcd);
   scenario("gcd-parametrico-alg02", test_gcd_parametrico);
+  scenario("collect-coeficiente-parametrico-alg04", test_collect_coeficiente_parametrico);
+  scenario("collect-parametrico-alg04", test_collect_parametrico_alg04);
   scenario("together-apart", test_together_apart);
   scenario("cancel-formas", test_cancel_forms);
   scenario("dominio-guards", test_domain_guards);

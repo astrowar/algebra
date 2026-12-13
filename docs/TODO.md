@@ -28,9 +28,9 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
-| ALG-04 | `collect`/`coefficient` sob coeficientes paramétricos simples (auditoria classify GAP-declarado) | parametric_audit.md | EM ANDAMENTO |
 
 | INT-12 | Normalização MULTI-RADICAL: duas bases sqrt distintas no mesmo denominador (gap nomeado nas notas U6; ex.: 1/(√(1+x)·(1+x)) e formas Hermite-parciais com radicais) | docs/archive/notes_unit6_design.md linha 44-46 | PENDENTE |
+| ALG-05 | `polynomial_quotient/remainder` paramétricos: divide_full gateia com poly_univariate_in ("só x aparece") e devolve null até em divisão exata (x²−a²)/(x−a); machinery de canon já suporta átomos livres (prova: gcd ALG-02) — relaxar o gate exige cuidado c/ semântica compartilhada | verificação ALG-04 | PENDENTE |
 
 ## TRG — Trigonométricas/inversas/especiais
 
