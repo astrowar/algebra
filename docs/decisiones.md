@@ -415,9 +415,11 @@ componente (F13 propagate-failure é gap irmão).
 - **OPCAO_B — Convenção `x^0=1` documentada**: aceitar como definição total (como na maioria dos CAS); atualizar header/doc declarando a convenção e alinhar os literais (`0^0` passa a ser 1 ou segue recusado por coerência — decisão dentro da opção).
 - **OPCAO_C — Híbrido**: `x^0=1` para átomo/símbolo livre + literal 0 continua recusado, documentados ambos no contrato público.
 
-**Recomendação (1 linha).** OPCAO_C: convenção explícita no header para símbolos livres, recusa preservada para 0⁰ — menos mudança observável, consistência documentada.
+**RECOMENDAÇÃO (1 linha).** OPCAO_C: convenção explícita no header para símbolos livres, recusa preservada para 0⁰ — menos mudança observável, consistência documentada.
 
-- [ ] OPCAO_A — Exigir nonzero(x)
+**DECIDIDO PELO USUÁRIO — A.** Racional registrado: (1) C cria assimetria que o próprio EQU-002 descreveu (`equivalent(x^0,1)=true` mas `equivalent(0^0,1)=false`; substituir x=0 muda o resultado); (2) A é a única opção coerente com D01/D04 — domínio-honesto vale mais que conveniência; `x/x ≢ 1` sem condição e `x^0 ≢ 1` sem condição são o mesmo princípio. **Condição de aplicação: medir antes** — aplicar A num branch isolado, rodar goldens+suíte e contar quantos consumers dependem de `x^0→1` (provável: diff de potências, series); se poucos, fecha; se muitos, reverter para C COM a consequência escrita no header. Implementação permitida via só `Assumptions` de entrada (ausência sem hipótese; `true` com nonzero(x)) — não depende do canal da DEC-05 estar pronto.
+
+- [x] OPCAO_A — Exigir nonzero(x) *(decidido)*
 - [ ] OPCAO_B — Convenção total x^0=1 documentada
 - [ ] OPCAO_C — Híbrido documentado (recomendada)
 
@@ -430,13 +432,15 @@ componente (F13 propagate-failure é gap irmão).
 **Opções:**
 - **OPCAO_A — Domínio real declarado**: limites bilaterais checam domínio lateral; √x→0 bilateral vira condicional/Unknown honesto (alinha com gates positive() existentes).
 - **OPCAO_B — Convenção complexa documentada**: manter Exists=0 e declarar no header que avaliadores assumem ramo principal ℂ.
-- **OPCAO_C — Manter现状**: documentar ambiguidade no header como KnownLimitation até DEC-04 fechar.
+- **OPCAO_C — Manter o estado atual**: documentar ambiguidade no header como KnownLimitation até DEC-04 fechar.
 
-**Recomendação (1 linha).** OPCAO_A se DEC-04 consolidar domínio-real-first; senão C temporário.
+**RECOMENDAÇÃO (1 linha).** OPCAO_A se DEC-04 consolidar domínio-real-first; senão C temporário.
+
+**DECIDIDO PELO USUÁRIO — C agora, A depois.** Motivo distinto do texto: a DEC-04=B já usa hipóteses de intervalo (Greater/Less), mecanismo certo para decidir lado — logo A é compatível com ela e NÃO depende dela estar pronta; C é a escolha segura enquanto o domínio da biblioteca não está declarado. Duas ressalvas obrigatórias: (1) **documente de forma verificável** — golden pinando `limit(√x, x→0) = Exists 0` marcado como convenção temporária, para saber exatamente o que muda quando A chegar; (2) **checar consumidores** — se algum usa `limit` para validar domínio (ex.: oráculo de integração definida), o Exists 0 bilateral pode propagar; conferir antes de deixar como está.
 
 - [ ] OPCAO_A — Checar domínio lateral (real-first)
 - [ ] OPCAO_B — Declarar convenção ℂ no contrato
-- [ ] OPCAO_C — Conhecido-limitação temporário até DEC-04
+- [x] OPCAO_C — Conhecido-limitação temporário até DEC-04 *(decidido; A agendado depois, com golden pin da convenção + varredura de consumidores antes)*
 
 ---
 
@@ -449,9 +453,11 @@ componente (F13 propagate-failure é gap irmão).
 - **OPCAO_B — BranchLimited nomeado** quando a primitiva depende de ramo (alinha com DEC-04=B).
 - **OPCAO_C — Tratar junto com DEC-04(B)** quando a onda de branches pousar (evita duas mexidas no mesmo arquivo).
 
-**Recomendação (1 linha).** OPCAO_A agora (barato e fecha a assimetria), B/C quando DEC-04 executar.
+**RECOMENDAÇÃO (1 linha).** OPCAO_A agora (barato e fecha a assimetria), B/C quando DEC-04 executar.
 
-- [ ] OPCAO_A — Polos publicados como 1/x
+**DECIDIDO PELO USUÁRIO — A**, com duas exigências de implementação: (1) a raiz é `collect_poles` só visitar `Pow⁻¹` — tan é sin/cos internamente e os zeros de cos(x) vêm de DENTRO de uma função; adicionar 'tan à lista' falharia para `∫1/sin(x)` e `∫log(sin(x))`. Coletar de forma GERAL os **argumentos de funções com domínio restrito** (log, tan, sec, csc, cot, sqrt de índice ímpar). (2) Testes de vizinhos obrigatórios: `tan(2x+1)`, `tan(x)^2`, `1/cos(x)`, `1/sin(x)`, `log(sin(x))` — se só `tan(x)` literal ganhar condição, repete o padrão SOLV-003 (cobre instância, não família).
+
+- [x] OPCAO_A — Polos publicados como 1/x *(decidido; implementação geral por argumento-de-função, não por lista de funções)*
 - [ ] OPCAO_B — BranchLimited nomeado
 - [ ] OPCAO_C — Juntar com a onda DEC-04(B)
 
