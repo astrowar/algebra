@@ -170,6 +170,35 @@ static void test_differentiate_rules() {
         "log e potência registram as regras aninhadas (x²+1 dentro de log)");
 }
 
+// solve/<estagio>: deflação Ruffini + fórmula quadrática em (x−1)(x−2)(x−3); RootOf fallback
+// enumera root_of sob ClosedFormPolicy::RootObjects; Abel-Ruffini registra a ausência honesta.
+static void test_solve_stages() {
+  group("solve-stages");
+  trace_clear();
+  const Expression x = X();
+  const Expression cubic =
+      pow(x, number(3)) - mul({number(6), pow(x, number(2))}) + mul({number(11), x}) - number(6);
+  const SolutionSet solved = solve({cond_equal(cubic, number(0))}, {x});
+  const std::vector<TraceStep> steps = trace_drain();
+  check(solved.solutions.size() == 3, "cúbico (x−1)(x−2)(x−3) fecha com 3 soluções");
+  check(count_stage(steps, "solve/ruffini_deflation") >= 1,
+        "cada raiz racional removida por deflação gera um passo auditável");
+  check(has_stage(steps, "solve/quadratic_formula"),
+        "o resíduo grau≤2 (após deflação) fecha pela fórmula com passo próprio");
+  trace_clear();
+  SolveOptions radical_options;
+  radical_options.closed_form = ClosedFormPolicy::Radicals;
+  // x^5+x+1 é irredutível sobre Q (±1 não são raízes): sem deflação possível, o resíduo
+  // grau 5 sob Radicals cai em Abel-Ruffini.
+  solve({cond_equal(pow(x, number(5)) + x + number(1), number(0))}, {x}, Assumptions{},
+        radical_options);
+  const std::vector<TraceStep> quintic = trace_drain();
+  check(has_stage(quintic, "solve/not_supported"),
+        "grau>=5 sem raizes racionais sob Radicals registra Abel-Ruffini como ausencia honesta");
+  check(!has_stage(quintic, "solve/ruffini_deflation"),
+        "sem raiz racional sondada: nenhum passo de deflação invented");
+}
+
 int main() {
   scenario("infra-dreno", test_infra_dreno);
   scenario("numeric-bissecao", test_numeric_bissecao);
@@ -179,5 +208,6 @@ int main() {
   scenario("simplify-cancel-guard", test_simplify_cancel_guard);
   scenario("integrate-ln-trigger", test_integrate_ln_trigger);
   scenario("differentiate-rules", test_differentiate_rules);
+  scenario("solve-stages", test_solve_stages);
   return report("trace-steps valida");
 }

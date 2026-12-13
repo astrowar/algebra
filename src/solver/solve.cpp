@@ -25,6 +25,7 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 #include "linalg/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"
 #include "solver/solve_detail.hpp"
@@ -87,12 +88,16 @@ RootFinding root_failed(FailureKind kind) {
 
 // Grau <= 2 fecha com formula direta; dominio Real descarta complexos (analise completa).
 // DensePoly e em grau CRESCENTE: size - 1 == grau (size 3 => quadratica).
-std::vector<Expression> low_degree_roots(const DensePoly& coeffs, SolveDomain domain) {
+std::vector<Expression> low_degree_roots(const DensePoly& coeffs, const Expression& var,
+                                         SolveDomain domain) {
+  (void)var;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   if (coeffs.size() <= 1) return {};   // constante nao-nula: nenhuma raiz
   if (coeffs.size() == 2) {
     std::vector<Expression> linear_roots;
     const auto quotient = canon_rat_div(coeffs[0], coeffs[1]);
     if (quotient) linear_roots.push_back(canon_rat_expr(canon_rat_neg(*quotient)));
+    TRACE_STEP("solve/quadratic_formula", dense_to_expression(coeffs, var), list(linear_roots),
+               "linear: raiz unica por divisao exata em Q");
     return linear_roots;
   }
   std::vector<Expression> roots = solver_detail::quadratic_roots(coeffs[2], coeffs[1], coeffs[0]);
@@ -100,6 +105,8 @@ std::vector<Expression> low_degree_roots(const DensePoly& coeffs, SolveDomain do
     roots.erase(std::remove_if(roots.begin(), roots.end(),
                                [](const Expression& root) { return is_complex_number(root); }),
                 roots.end());
+  TRACE_STEP("solve/quadratic_formula", dense_to_expression(coeffs, var), list(roots),
+             "quadratica: formula direta (dominio Real descarta complexos)");
   return roots;
 }
 
@@ -131,6 +138,8 @@ RootFinding root_object_set(const DensePoly& original, const Expression& var) {
   RootFinding result;
   const Expression polynomial = dense_to_expression(original, var);
   const long long degree = static_cast<long long>(original.size()) - 1;
+  TRACE_STEP("solve/rootof_fallback", polynomial, Expression(),
+             "ClosedFormPolicy::RootObjects: enumeracao formal root_of(p,k), k=0..grau-1");
   for (long long index = 0; index < degree; ++index)
     result.roots.push_back(root_of(polynomial, index));
   return result;
@@ -139,9 +148,12 @@ RootFinding root_object_set(const DensePoly& original, const Expression& var) {
 // Ramo cubico de um resíduo SEM raizes racionais: classifica pelo discriminante e devolve o
 // conjunto daquele ramo. Sob Real o caso um-real fecha completo; sob Complex o par conjugado
 // falta (gap D28) => partial=true reportado ao chamador.
-RootFinding cubic_stuck_set(const DensePoly& coeffs, SolveDomain domain) {
+RootFinding cubic_stuck_set(const DensePoly& coeffs, const Expression& var, SolveDomain domain) {
+  (void)var;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   const auto form = depress_cubic(coeffs);
   if (!form) return root_failed(FailureKind::InvalidArgument);
+  TRACE_STEP("solve/cardano_cubic", dense_to_expression(coeffs, var), Expression(),
+             "resíduo cúbico sem raízes racionais: ramo Cardano (discriminante classifica o casus)");
   RootFinding result;
   switch (classify_cubic(*form)) {
     case CubicCase::ThreeRealTrig:
@@ -171,9 +183,12 @@ std::vector<Expression> without_complex_numbers(std::vector<Expression> roots) {
 // Ramo quartico: bicadraticas fecham por radicais aninhados; Demais tentam Ferrari com
 // resolvente racional quadrada. Sem isso (ou sob Real sem classificacao de realidade — Sturm)
 // a ausencia e honesta: NotSupported, nunca palpite.
-RootFinding quartic_stuck_set(const DensePoly& coeffs, SolveDomain domain,
+RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, SolveDomain domain,
                               std::size_t trial_limit) {
+  (void)var;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   RootFinding result;
+  TRACE_STEP("solve/ferrari_quartic", dense_to_expression(coeffs, var), Expression(),
+             "resíduo quártico: bicustrata por radicais aninhados ou Ferrari com resolvente");
   if (is_even_quartic(coeffs)) {
     const auto even = even_quartic_roots(coeffs, domain == SolveDomain::Real);
     if (!even) return root_failed(FailureKind::NotSupported);
@@ -195,10 +210,14 @@ RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
   if (policy == ClosedFormPolicy::RootObjects && domain != SolveDomain::Real)
     return root_object_set(original, var);
   RootFinding tail;
-  if (residual.size() == 4) tail = cubic_stuck_set(residual, domain);
+  if (residual.size() == 4) tail = cubic_stuck_set(residual, var, domain);
   else if (residual.size() == 5)
-    tail = quartic_stuck_set(residual, domain, trial_limit);
-  else return root_failed(FailureKind::NotSupported);   // grau >= 5 sob Radicals: Abel-Ruffini
+    tail = quartic_stuck_set(residual, var, domain, trial_limit);
+  else {
+    TRACE_STEP("solve/not_supported", dense_to_expression(residual, var), Expression(),
+               "grau >= 5 sob Radicals: Abel-Ruffini — ausencia honesta (gap declarado)");
+    return root_failed(FailureKind::NotSupported);
+  }
   if (tail.failure != FailureKind::None) return tail;
   RootFinding merged;
   merged.roots = ordered_merge(found, tail.roots);   // racionais exatos primeiro, depois simbolicos
@@ -206,14 +225,17 @@ RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
   return merged;
 }
 
+// Fechamento direto de grau <= 2 (o passo de tracing da fórmula vive em low_degree_roots).
+RootFinding low_degree_result(const DensePoly& coeffs, const Expression& var, SolveDomain domain) {
+  RootFinding result;
+  result.roots = low_degree_roots(coeffs, var, domain);
+  return result;
+}
+
 RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain domain,
                        ClosedFormPolicy policy, std::size_t trial_limit) {
   const DensePoly original = coeffs;
-  RootFinding result;
-  if (coeffs.size() <= 3) {   // grau <= 2: fechamento direto pela formula/linear
-    result.roots = low_degree_roots(coeffs, domain);
-    return result;
-  }
+  if (coeffs.size() <= 3) return low_degree_result(coeffs, var, domain);   // grau <= 2: fórmula
   std::set<Rational> tried;
   std::vector<Rational> found;
   while (coeffs.size() >= 4) {   // grau >= 3: sondagem por raizes racionais + deflacao
@@ -224,11 +246,15 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
     }
     const auto deflated = solver_detail::deflate_by_root(coeffs, *probe.root);
     if (!deflated) return root_failed(FailureKind::InvalidArgument);
+    TRACE_STEP("solve/ruffini_deflation", dense_to_expression(coeffs, var),
+               dense_to_expression(*deflated, var),
+               "raiz racional sondada e removida por divisao sintetica (deflação Ruffini)");
     tried.insert(*probe.root);
     found.push_back(*probe.root);
     coeffs = *deflated;
   }
-  result.roots = ordered_merge(found, low_degree_roots(coeffs, domain));
+  RootFinding result;
+  result.roots = ordered_merge(found, low_degree_roots(coeffs, var, domain));
   return result;
 }
 
