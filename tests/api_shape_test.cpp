@@ -1405,6 +1405,15 @@ void check_bounded_value_conversion() {
   check(!bracket.midpoint.is_null(), "expressão representativa presente após busca de bracket");
   const Approximation recovered = numeric::to_approximation(bracket);
   check(recovered.exact(), "x=0 recupera como conversão EXATA (Rigorous, erro zero)");
+  // DEC-07=B: nome canônico do conversor + leitura defensiva anti-zero-mágico.
+  const Approximation canonical = numeric::approximation_of(bracket);
+  check(canonical.value == recovered.value && canonical.bound == recovered.bound,
+        "approximation_of ≡ to_approximation (conversor canônico da DEC-07=B)");
+  check(trusted_value(canonical) && *trusted_value(canonical) == Rational(0),
+        "leitura defensiva devolve o valor quando confiável");
+  const Approximation untracked_default;
+  check(!trusted_value(untracked_default),
+        "leitura defensiva de aproximação não-confiável é ausência tipada (sem zero mágico)");
   check(numeric::definite_integral(sin(X()), X(), number(0), number(1)).converged,
         "integral numérica isolada em solver/numeric.hpp (Simpson ligado)");
 }

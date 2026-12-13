@@ -194,16 +194,18 @@ BoundedValue definite_integral(const Expression& expression, const Expression& v
   return bounded;
 }
 
-Approximation to_approximation(const BoundedValue& bounded) {
-  if (!bounded.converged) return Approximation{};       // não convergido jamais herda prova
+// Conversor canônico da DEC-07=B: a ÚNICA fórmula codificada de [lower,upper] → Approximation.
+// BoundKind é PRESERVADO — nenhuma promoção: nem Estimated→Rigorous, nem Unknown→Rigorous.
+Approximation approximation_of(const BoundedValue& bounded) {
+  if (!bounded.converged) return Approximation{};        // sem convergência jamais herda prova
   const auto mid = bounded.midpoint.try_rational();
   const auto lower = bounded.lower.try_rational();
   const auto upper = bounded.upper.try_rational();
-  if (!mid || !lower || !upper) return Approximation{};   // pontas não racionais: ausência honesta
-  const BoundKind kind =
-      bounded.bound == BoundKind::Unknown ? BoundKind::Rigorous : bounded.bound;
-  return Approximation{*mid, halved(rat_sub(*upper, *lower)), kind};
+  if (!mid || !lower || !upper) return Approximation{};  // pontas fora de Q: ausência honesta
+  return Approximation{*mid, halved(rat_sub(*upper, *lower)), bounded.bound};
 }
+
+Approximation to_approximation(const BoundedValue& bounded) { return approximation_of(bounded); }
 
 }  // namespace numeric
 

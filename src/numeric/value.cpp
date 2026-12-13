@@ -59,6 +59,11 @@ std::optional<Rational> exact_trajectory(const Expression& expression) {
 
 }  // namespace
 
+std::optional<Rational> trusted_value(const Approximation& approximation) {
+  if (!approximation.trustworthy()) return std::nullopt;
+  return std::optional<Rational>{approximation.value};
+}
+
 Approximation n_value(const Expression& expression, long long digits, const Assumptions&) {
   if (digits <= 0) reject("n_value: dígitos deve ser positivo");
   const auto exact = expression.is_null() ? std::nullopt : exact_trajectory(expression);

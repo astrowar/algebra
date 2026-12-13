@@ -586,6 +586,106 @@ void test_pins_grau_tres_e_projecao() {
         "NUM-04: bounded_roots permanece REAL-ONLY (ausência tipada, nunca im descartado mudo)");
 }
 
+// NUM-05 / DEC-07=OPCAO_B: conversor canônico approximation_of preserva BoundKind (Estimated
+// jamais promovido; proveniência sem marca continua Unknown) e a identidade error=(upper−lower)/2
+// vale em aritmética RACIONAL exata. Dupla verificação: M-EXAT à mão + M-HOST com tolerância da spec.
+void test_num05_conversor_preserva_boundkind() {
+  // Caminho RIGOROSO: bracketed_root de x²-2 bissecciona; conversão mantém Rigorous e o erro
+  // bate com a metade da largura EXATA (M-EXAT). M-HOST: raiz ≈ 1.4142135623 dentro de 1e-10.
+  const numeric::BoundedValue sqrt_two = numeric::bracketed_root(
+      cond_equal(pow(X(), 2) - number(2), number(0)), X(), number(1));
+  const Approximation rigorous = numeric::approximation_of(sqrt_two);
+  check(rigorous.trustworthy() && rigorous.bound == BoundKind::Rigorous,
+        "num05: bracketed_root converge em Rigorous e o conversor PRESERVA a proveniência");
+  check(approx_value(rigorous, Rational(1414213562373LL, 1000000000000LL), 10),
+        "num05: √2 ≈ 1.4142135623 dentro de 1e-10 (M-HOST)");
+  const auto lo = sqrt_two.lower.try_rational();
+  const auto hi = sqrt_two.upper.try_rational();
+  check(lo && hi && rat_sub(*hi, *lo) == rat_add(rigorous.error, rigorous.error),
+        "num05: error=(upper−lower)/2 EXATO em Q (M-EXAT, sem double no caminho)");
+  // Alias histórico: mesma resposta que o nome registrado na DEC-07.
+  const Approximation via_alias = numeric::to_approximation(sqrt_two);
+  check(via_alias.value == rigorous.value && via_alias.bound == rigorous.bound &&
+            via_alias.error == rigorous.error,
+        "num05: to_approximation ≡ approximation_of (alias aditivo do mesmo conversor)");
+
+  // Estimated JAMAIS promovido: Simpson em [0,1] de x² vale 1/3 EXATO por FTC (M-EXAT à mão);
+  // a conversão propaga Estimated e a testemunha contém 1/3 dentro de 1e-7 (spec: integrais).
+  const numeric::BoundedValue parabola =
+      numeric::definite_integral(pow(X(), 2), X(), number(0), one());
+  const Approximation estimated = numeric::approximation_of(parabola);
+  check(parabola.bound == BoundKind::Estimated && estimated.bound == BoundKind::Estimated,
+        "num05: Estimated de quadratura NUNCA é promovido a Rigorous pela conversão");
+  check(approx_value(estimated, Rational(1, 3), 7),
+        "num05: ∫₀¹ x² = 1/3 (FTC à mão) dentro de 1e-7 da testemunha estimada");
+}
+
+// Adversariais do conversor: nada de promoção silenciosa nem zero mágico na porta de saída.
+void test_num05_adversariais_do_conversor() {
+  // Convergida MAS sem proveniência marcada => Unknown preservado (nunca Rigorous fabricado).
+  numeric::BoundedValue unprovenanced;
+  unprovenanced.midpoint = number(5);
+  unprovenanced.lower = number(4);
+  unprovenanced.upper = number(6);
+  unprovenanced.converged = true;
+  const Approximation kept_unknown = numeric::approximation_of(unprovenanced);
+  check(kept_unknown.bound == BoundKind::Unknown && !kept_unknown.trustworthy() &&
+            kept_unknown.value == Rational(5),
+        "num05 adversarial: converged+Unknown permanece Unknown — prova não se fabrica");
+  // NÃO convergida com pontas racionais plausíveis => AUSÊNCIA (Unknown), nunca herança de prova.
+  numeric::BoundedValue unconverged = unprovenanced;
+  unconverged.converged = false;
+  check(!numeric::approximation_of(unconverged).trustworthy(),
+        "num05 adversarial: sem convergência a conversão devolve ausência tipada");
+  // Pontas fora de Q => ausência honesta (midpoint racional não salva intervalo não-racional).
+  numeric::BoundedValue irrational;
+  irrational.midpoint = number(1);
+  irrational.lower = mul({number(2), sqrt(number(2))});   // ponta irracional: fora da aritmética Q
+  irrational.upper = number(2);
+  irrational.converged = true;
+  check(!numeric::approximation_of(irrational).trustworthy(),
+        "num05 adversarial: cotas não racionais => ausência, nunca erro inventado");
+}
+
+// DEC-07=B item 3: os três contêineres distinguem VAZIO × NOT-SUPPORTED pelo canal tipado.
+void test_num05_canal_triplo_de_falha() {
+  // (1) bounded_roots: vazio-suportado (x²+1, sem raiz real) vs não-suportado (sen x).
+  const numeric::BoundedRootsOutcome no_real =
+      numeric::bounded_roots_outcome({pow(X(), 2) + one()}, {X()});
+  const numeric::BoundedRootsOutcome opaque = numeric::bounded_roots_outcome({sin(X())}, {});
+  check(no_real.roots.empty() && no_real.failure == FailureKind::None &&
+            no_real.status == NumericStatus::Converged,
+        "num05: varredura SEM raiz real = Converged+None (vazio legítimo declarado)");
+  check(opaque.roots.empty() && opaque.failure == FailureKind::NotSupported,
+        "num05: sen x não amostrável = NotSupported (distinto do vazio acima)");
+  // (2) bracketed_root: forma opaca perto da estimativa => NotSupported tipado.
+  const numeric::BoundedValue opaque_root =
+      numeric::bracketed_root(cond_equal(cos(X()), one()), X(), number(0));
+  check(!opaque_root.converged && opaque_root.failure == FailureKind::NotSupported &&
+            !numeric::to_approximation(opaque_root).trustworthy(),
+        "num05: cos(x)=1 não é amostrável => NotSupported (sem conversão fantasma)");
+  // (3) definite_integral: bordas fora de Q => NotSupported; ordem invertida => InvalidArgument.
+  const numeric::BoundedValue off_q =
+      numeric::definite_integral(pow(X(), 2), X(), sqrt(number(2)), one());
+  const numeric::BoundedValue reversed =
+      numeric::definite_integral(pow(X(), 2), X(), one(), number(0));
+  check(!off_q.converged && off_q.failure == FailureKind::NotSupported,
+        "num05: integral com borda ∉ Q = NotSupported (não colide com vazio convergido)");
+  check(!reversed.converged && reversed.failure == FailureKind::InvalidArgument,
+        "num05: limites invertidos = InvalidArgument (motivo distinto, também tipado)");
+}
+
+// DEC-07=B item 2: leitura defensiva trusted_value neutraliza o zero mágico do default.
+void test_num05_leitura_defensiva_anti_zero_magico() {
+  const Approximation magic_zero;
+  check(magic_zero.value.is_zero() && !magic_zero.trustworthy() && !trusted_value(magic_zero),
+        "num05: zero mágico neutralizado — trusted_value(default) = nullopt, nunca 0 solto");
+  const Approximation third = n_value(add({one(), rational(1, 3)}), 16);
+  const auto read_back = trusted_value(third);
+  check(read_back && *read_back == Rational(4, 3),
+        "num05: aproximação confiável expõe seu valor pela leitura defensiva");
+}
+
 }  // namespace
 
 int main() {
@@ -615,5 +715,8 @@ int main() {
   scenario("gr-F10-integral-e-fronteiras", test_f10_integral_e_fronteiras);
   scenario("sistemas-diagonais-e-produtos", test_sistemas_diagonais_e_produtos);
   scenario("sistemas-ausencias-honestas", test_sistemas_ausencias_honestas);
+  scenario("num05-conversor-preserva-boundkind", test_num05_conversor_preserva_boundkind);
+  scenario("num05-adversariais-do-conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
+  scenario("num05-canal-triplo-de-falha", test_num05_canal_triplo_de_falha); scenario("num05-leitura-defensiva-anti-zero-magico", test_num05_leitura_defensiva_anti_zero_magico);
   return report("numeric-solver valida");
 }

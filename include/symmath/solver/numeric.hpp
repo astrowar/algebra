@@ -73,12 +73,17 @@ struct BoundedRootsOutcome {
 SYMMATH_API BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equations,
                                           const std::vector<Expression>& unknowns);
 
-// ADITIVO (gap F10): conversor canônico BoundedValue → Approximation. DECISÃO registrada:
+// ADITIVO (gap F10 / DEC-07=B): conversor canônico BoundedValue → Approximation. DECISÃO
+// registrada em docs/decisiones.md §DEC-07:
 //   value = midpoint (somente quando RACIONAL; midpoint/cotas nulos ou não racionais => ausência
 //             tipada Approximation{} Unknown — nunca zero mágico);
-//   error = (upper − lower) / 2;
-//   bound = converged ? (bound != Unknown ? bound : Rigorous) : Unknown. Um valor NÃO convergido
-//   jamais herda Rigorous; Estimated conhecido (Simpson) é propagado, nunca promovido a prova.
+//   error = (upper − lower) / 2 em aritmética RACIONAL exata (canon_rat_*, sem double no caminho);
+//   bound PRESERVADO, jamais promovido: Rigorous→Rigorous; Estimated→Estimated NUNCA vira prova;
+//   convergência ausente OU proveniência sem marca => Unknown (ausência honesta).
+SYMMATH_API Approximation approximation_of(const BoundedValue& bounded);
+
+// Alias aditivo do conversor acima — mesma função, dois nomes de descoberta: mantém o símbolo
+// histórico intacto enquanto `approximation_of` pasa a ser o nome registrado na DEC-07.
 SYMMATH_API Approximation to_approximation(const BoundedValue& bounded);
 
 }  // namespace numeric

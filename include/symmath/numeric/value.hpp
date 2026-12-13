@@ -67,6 +67,13 @@ struct Approximation {
   SYMMATH_API bool exact() const { return bound == BoundKind::Rigorous && error.is_zero(); }
 };
 
+// Leitura defensiva ADITIVA (DEC-07=B / F10 item 2): o único caminho SONORO de sair um valor
+// daqui. O default Approximation{} tem value==Rational() — um ZERO MÁGICO para quem lê `.value`
+// sem checar `trustworthy()`. Esta função devolve std::nullopt em toda aproximação não
+// confiável: ausência tipada no lugar do zero silencioso. Quem usar `.value` diretamente assume
+// a checagem manual (pinada em goldens: default => nullopt; Rigorous/Estimated => o valor).
+SYMMATH_API std::optional<Rational> trusted_value(const Approximation& approximation);
+
 // Parte imaginária tem o mesmo rastreio: complexos não têm ordem total, então comparação aqui seria
 // mentira silenciosa (mesma filosofia de compare_values).
 struct ComplexApproximation {

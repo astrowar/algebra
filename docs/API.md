@@ -488,6 +488,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1290,6 +1293,7 @@ bound_kind_name
 n_value
 numeric_status_name
 numeric_warning_name
+trusted_value
 ```
 
 `solver/numeric.hpp`
@@ -1297,6 +1301,7 @@ numeric_warning_name
 ```
 BoundedRootsOutcome::BoundedRootsOutcome
 BoundedValue::BoundedValue
+approximation_of
 bounded_roots
 bounded_roots_outcome
 bracketed_root
@@ -1328,7 +1333,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 589._
+_Total de símbolos públicos listados: 591._
 
 ---
 
@@ -2913,6 +2918,7 @@ struct Approximation
   BoundKind bound = BoundKind::Unknown
   SYMMATH_API bool trustworthy() const
   SYMMATH_API bool exact() const
+SYMMATH_API std::optional<Rational> trusted_value(const Approximation& approximation)
 struct ComplexApproximation
 
 // --- ComplexApproximation ---
@@ -2968,6 +2974,7 @@ struct BoundedRootsOutcome
   FailureKind failure = FailureKind::NotSupported
 SYMMATH_API BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equations,
   const std::vector<Expression>& unknowns)
+SYMMATH_API Approximation approximation_of(const BoundedValue& bounded)
 SYMMATH_API Approximation to_approximation(const BoundedValue& bounded)
 ```
 
