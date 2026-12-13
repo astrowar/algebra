@@ -28,6 +28,7 @@
 #include "internal/poly_canon.hpp"
 #include "internal/trace.hpp"
 #include "num_detail.hpp"
+#include "solver/solve_detail.hpp"   // exact_sqrt (primitivas do solver, chamado sem edição)
 #include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
@@ -288,8 +289,9 @@ void consume_sample(ScanState& state, const Expression& func, const Expression& 
 }
 
 // Varredura de sinais em grade racional de passo 1/2 dentro da caixa de Cauchy. Zeros racionais
-// caem em células exatas; o que a grade NÃO vê (raízes complexas, múltiplas pareadas) simply fica
-// de fora — completude só é alegada pelo critério distinto==grau no chamador.
+// caem em células exatas; o que a grade NÃO vê (múltiplas pareadas, pares complexos de grau >= 3)
+// fica de fora — completude só é alegada pelo critério distinto==grau no chamador. Pares
+// complexos de QUADRÁTICAS (D-complex-2/NUM-04) fecham por fórmula em nroots, não pela grade.
 ScanOutcome run_scan(const Expression& func, const Expression& var, const Rational& bound,
                      const Rational& tol, long long& budget, bool traced) {
   ScanState state;
@@ -309,6 +311,39 @@ ScanOutcome run_scan(const Expression& func, const Expression& var, const Ration
     consume_sample(state, func, var, x, *fx, tol, budget, traced);
   }
   return ScanOutcome{state.roots, state.evaluations, state.stopped || budget <= 0};
+}
+
+// Par complexo conjugado fecha por FÓRMULA FECHADA quando √(-disc) ∈ Q (NUM-04/D-complex-2):
+// raízes (-b ± i√(-disc))/(2a) com ambas as partes racionais => testemunhas EXATAS (Rigorous,
+// erro zero), NÃO amostradas — complementam o que a grade de sinais jamais vê. Se a raiz cai
+// fora de Q (ex.: disc=-5): nada é acrescentado — a grade segue cega e a completude NÃO é
+// alegada (ausência honesta, nunca aproximação silenciosa).
+std::optional<std::pair<Rational, Rational>> quadratic_complex_pair(const CoeffMap& coeffs) {
+  const auto lead = coeffs.find(2);
+  if (lead == coeffs.end() || lead->second.is_zero()) return std::nullopt;
+  const Rational a = lead->second;
+  const Rational b = coeff_at(coeffs, 1);   // ausente na forma canônica == zero
+  const Rational c = coeff_at(coeffs, 0);
+  const Rational disc = rat_sub(canon_rat_mul(b, b),
+                                canon_rat_mul(Rational(4), canon_rat_mul(a, c)));
+  if (!disc.is_negative()) return std::nullopt;                     // só pares puramente complexos
+  const auto square = solver_detail::exact_sqrt(canon_rat_neg(disc));
+  if (!square) return std::nullopt;                                 // √(-disc) fora de Q: ausência
+  const auto denom = canon_rat_mul(a, Rational(2));
+  const auto re = canon_rat_div(canon_rat_neg(b), denom);
+  const auto im = canon_rat_div(*square, denom);
+  if (!re || !im) return std::nullopt;
+  return std::make_pair(*re, *im);
+}
+
+// Acrescenta o par (+im, -im — mesma ordem do conjugate_pair de solve_detail) ao resultado.
+void append_quadratic_pair(RootsResult& result, const CoeffMap& coeffs) {
+  const auto pair = quadratic_complex_pair(coeffs);
+  if (!pair) return;
+  for (const Rational& sign : {Rational(1), Rational(-1)})
+    result.roots.push_back(ComplexApproximation{
+        Approximation{pair->first, Rational(0), BoundKind::Rigorous},
+        Approximation{canon_rat_mul(sign, pair->second), Rational(0), BoundKind::Rigorous}});
 }
 
 // Newton racional: iteratas exatas em Q; converge quando |passo| <= tol. O bound fica Unknown — o
@@ -353,6 +388,7 @@ RootsResult nroots(const Expression& polynomial, const Expression& variable,
                decimal_unit(effective_digits(options)), budget, options.record_trace);
   RootsResult result;
   result.roots = scanned.roots;
+  if (view->first == 2) append_quadratic_pair(result, view->second);   // D-complex-2: grau 2
   fill_multiplicities(result, view->second);
   result.complete = !result.roots.empty() && sum_multiplicities(result) == view->first;
   result.status = scanned.stopped ? NumericStatus::EvaluationLimit : NumericStatus::Converged;

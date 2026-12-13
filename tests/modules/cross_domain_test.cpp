@@ -369,8 +369,22 @@ void test_numerico_sobre_complexos_e_integrais() {
   check(!complexo.trustworthy(), "n_value(3+4i): AUSÊNCIA honesta — ilha aproximada não cobre ℂ (CPL-04)");
 
   const RootsResult raizes = nroots(make_add({make_pow(X(), number(2)), number(1)}), X());
-  check(raizes.roots.empty() && !raizes.complete,
-        "nroots(x²+1): grade real cega para pares complexos e completude NUNCA alegada (NUM-04)");
+  // NUM-04/D-complex-2 FECHADO no caminho numérico: o par conjugado de x²+1 agora sai por
+  // fórmula fechada (√(-disc) ∈ Q) como testemunhas EXATAS ±i; a grade real continua cega —
+  // quem fecha é append_quadratic_pair em src/numeric/roots.cpp.
+  check(raizes.roots.size() == 2 && raizes.complete,
+        "nroots(x²+1): par ±i fecha por fórmula, completude alegada (Σ multiplicidades == grau)");
+  bool viu_mais_i = false;
+  bool viu_menos_i = false;
+  for (const auto& raiz : raizes.roots) {
+    check(raiz.re.value.is_zero() && raiz.re.error.is_zero() && raiz.im.error.is_zero() &&
+              raiz.re.bound == BoundKind::Rigorous && raiz.im.bound == BoundKind::Rigorous,
+          "nroots(x²+1): partes re/im EXATAS com cota Rigorous (forma complex_number(0,±1))");
+    if (raiz.im.value == Rational(1)) viu_mais_i = true;
+    if (raiz.im.value == Rational(-1)) viu_menos_i = true;
+  }
+  check(viu_mais_i && viu_menos_i,
+        "nroots(x²+1): testemunhas ∓i EXATAS coerentes com o nó Complex da frente-D");
 
   const FindRootResult bissecao =
       find_root_bracketed(make_add({complex_number(number(0), number(1)), X()}), X(),

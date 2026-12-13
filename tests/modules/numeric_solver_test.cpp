@@ -40,6 +40,10 @@ bool rational_near(const Rational& value, const Rational& center, const Rational
   return rat_sub(center, tolerance) <= value && value <= rat_add(center, tolerance);
 }
 
+Rational rat_abs_local(const Rational& value) {
+  return value.is_negative() ? rat_sub(Rational(0), value) : value;
+}
+
 const Expression cubic_minus_two_x_minus_one =
     pow(X(), 3) - mul({number(2), X()}) - number(1);
 
@@ -506,6 +510,82 @@ void test_sistemas_ausencias_honestas() {
         "equações que REUSAM variável (x=1 ∧ x=2 conflitam): ausência tipada, não palpite");
 }
 
+// NUM-04 / D-complex-2: pares conjugados de QUADRÁTICAS fecham por fórmula no caminho
+// numérico — a grade de bisseção é cega para eles, mas √(-disc) ∈ Q dá testemunhas EXATAS.
+void test_pares_complexos_exatos() {
+  const RootsResult pair = nroots(pow(X(), 2) + one(), X());
+  check(pair.status == NumericStatus::Converged && !is_failure(pair.failure) && pair.complete,
+        "NUM-04: x²+1 fecha COMPLETO via fórmula fechada do par ±i (grade não amostra nada)");
+  check(pair.roots.size() == 2, "par conjugado tem duas testemunhas complexas");
+  bool saw_plus_i = false;
+  bool saw_minus_i = false;
+  for (const auto& root : pair.roots) {
+    check(root.re.value.is_zero() && root.re.error.is_zero() &&
+              root.im.value.numerator().to_long_long() != 0 && root.im.error.is_zero() &&
+              root.re.bound == BoundKind::Rigorous && root.im.bound == BoundKind::Rigorous,
+          "NUM-04: partes re/im EXATAS (erro zero, cota Rigorous — forma complex_number(0,±1))");
+    if (root.re.value.is_zero() && root.im.value == Rational(1)) saw_plus_i = true;
+    if (root.re.value.is_zero() && root.im.value == Rational(-1)) saw_minus_i = true;
+  }
+  check(saw_plus_i && saw_minus_i, "raízes ∓i de x²+1 saem EXATAS como ±i (M-EXAT, tol N/A)");
+
+  // REGRESSÃO do caminho real: x²−2 segue pela bisseção (duas reais, im zero, completude provada).
+  const RootsResult real_pair = nroots(pow(X(), 2) - number(2), X());
+  check(real_pair.complete && real_pair.roots.size() == 2,
+        "REGRESSÃO: x²−2 mantém as duas raízes REAIS da bisseção ±√2 aproximada");
+  for (const auto& root : real_pair.roots)
+    check(root.im.value.is_zero() && root.im.error.is_zero(),
+          "REGRESSÃO: testemunha real carrega im=0 (fórmula não vaza em ramos reais)");
+}
+
+// Generalização exata da fórmula + ausência honesta quando a raiz cai fora de Q.
+void test_pares_complexos_generalizados() {
+  // x²+4 => ±2i (disc=-16, √16=4, /(2·1)=2). E parte real NÃO-nula exercitada:
+  // (x-1)²+4 = x²-2x+5 (disc=-16) => 1±2i com ambas as partes racionais.
+  const RootsResult wider = nroots(pow(X(), 2) + number(4), X());
+  bool saw_pos_2i = false;
+  bool saw_neg_2i = false;
+  for (const auto& root : wider.roots) {
+    if (root.re.value.is_zero() && root.im.value == Rational(2)) saw_pos_2i = true;
+    if (root.re.value.is_zero() && root.im.value == Rational(-2)) saw_neg_2i = true;
+  }
+  check(wider.complete && saw_pos_2i && saw_neg_2i, "x²+4 => ±2i EXATAS (fórmula generalizada)");
+  const RootsResult shifted = nroots(pow(add({X(), number(-1)}), 2) + number(4), X());
+  bool saw_one_pm = false;
+  for (const auto& root : shifted.roots)
+    if (root.re.value == Rational(1) && rat_sub(rat_abs_local(root.im.value), Rational(2)).is_zero())
+      saw_one_pm = true;
+  check(shifted.complete && saw_one_pm,
+        "(x-1)²+4 => 1±2i EXATAS (parte real não-nula exercitada)");
+
+  // Ausência honesta quando √(-disc) ∉ Q: x²+2 (disc=-8): a grade segue cega e a completude
+  // NÃO é alegada — nunca aproximação silenciosa do par imaginário irracional.
+  const RootsResult irrational_im = nroots(pow(X(), 2) + number(2), X());
+  check(irrational_im.roots.empty() && !irrational_im.complete &&
+            irrational_im.status == NumericStatus::Converged &&
+            irrational_im.failure == FailureKind::None,
+        "NUM-04: x²+2 (√8 fora de Q) permanece AUSENTE — sem chute nem aproximação silenciosa");
+}
+
+// Pins de fronteira: grau >= 3 fica INALTERADO (sem machinery complexo) e a projeção
+// BoundedValue (sem slot imaginário) permanece REAL-ONLY com ausência tipada.
+void test_pins_grau_tres_e_projecao() {
+  // (x²+1)(x−1) expõe só a raiz real 1; o par ±i fica fora e completude NÃO é alegada.
+  const Expression cubic_with_pair = mul({pow(X(), 2) + one(), add({X(), number(-1)})});
+  const RootsResult degree3 = nroots(cubic_with_pair, X());
+  check(degree3.roots.size() == 1 && !degree3.complete,
+        "GRAU>=3 sem machinery complexo: só a raiz real visível, completude NÃO alegada (pin)");
+  check(!degree3.roots.empty() && degree3.roots[0].re.value == Rational(1) &&
+            degree3.roots[0].re.error.is_zero() && degree3.roots[0].im.value.is_zero(),
+        "GRAU>=3: única testemunha é a real EXATA 1 com im=0 (comportamento anterior pinado)");
+
+  const numeric::BoundedRootsOutcome projection =
+      numeric::bounded_roots_outcome({pow(X(), 2) + one()}, {X()});
+  check(projection.roots.empty() && projection.status == NumericStatus::Converged &&
+            projection.failure == FailureKind::None,
+        "NUM-04: bounded_roots permanece REAL-ONLY (ausência tipada, nunca im descartado mudo)");
+}
+
 }  // namespace
 
 int main() {
@@ -515,6 +595,9 @@ int main() {
   scenario("raizes-numericas", test_raizes_numericas);
   scenario("varredura-de-sinais", test_varredura_de_sinais);
   scenario("raizes-incompletas-honestas", test_raizes_incompletas_honestas);
+  scenario("pares-complexos-exatos", test_pares_complexos_exatos);
+  scenario("pares-complexos-generalizados", test_pares_complexos_generalizados);
+  scenario("pins-grau-tres-e-projecao", test_pins_grau_tres_e_projecao);
   scenario("busca-local-e-ausencias", test_busca_local_e_ausencias);
   scenario("somas-finitas-exatas", test_somas_finitas_exatas);
   scenario("somas-ausentes-honestas", test_somas_ausentes_honestas);

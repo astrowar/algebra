@@ -2,7 +2,12 @@
 //
 // Os três pontos de entrada deixaram de ser stub e ligam-se ao machinery REAL do núcleo numérico:
 //   * bounded_roots[_outcome]  -> nroots (varredura de sinais + bisseção racional com cota RIGOROSA,
-//                                deflation de raízes múltiplas incluída);
+//                                deflation de raízes múltiplas incluída). Desde NUM-04/D-complex-2
+//                                nroots também fecha pares conjugados de QUADRÁTICAS (disc<0, raiz
+//                                em Q) por fórmula exata; a projeção cá continua sendo REAIS-ONLY:
+//                                testemunhas com im≠0 ficam fora (BoundedValue não tem slot
+//                                imaginário e include/ é fora do escopo desta missão — o conjunto
+//                                completo vive em symmath::nroots/RootsResult);
 //   * bracketed_root           -> expansão de bracket verificável por volta da estimativa + bisseção;
 //   * definite_integral        -> Simpson adaptativo de src/numeric/integrate.cpp (cota Estimated).
 // O canal de falha vive nos campos ADITIVOS de BoundedValue (failure/status/bound): "não suportado"
@@ -129,6 +134,11 @@ BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equatio
     const RootsResult swept = nroots(*func, *var);
     if (is_failure(swept.failure) && aggregate == FailureKind::None) aggregate = swept.failure;
     for (const auto& root : swept.roots) {
+      // D-complex-2: BoundedValue carrega só intervalo REAL; testemunha com parte imaginária
+      // viva NÃO é projetada aqui (ausência tipada — nunca se descarta o im em silêncio).
+      const bool purely_real = root.im.value.is_zero() && root.im.error.is_zero() &&
+                               root.im.bound == BoundKind::Rigorous;
+      if (!purely_real) continue;
       BoundedValue bounded = interval_of(root.re);
       bounded.status = NumericStatus::Converged;
       bounded.failure = FailureKind::None;

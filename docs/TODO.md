@@ -87,7 +87,6 @@ fixado por golden xd8).
 | NUM-01 | Trace da bisseção/nintegrate (sequência de intervalos/avaliações) ligando o record_trace declarado ao caminho real | NumericOptions.record_trace | EM ANDAMENTO (missão tracing-transversal, unidade NUMERIC em revisão) |
 | NUM-02 | Somas infinitas aceleradas: Euler–Maclaurin/Wynn/AlternatingSigns com convergence_verified honesto | fila #10; sum.cpp | PENDENTE |
 | NUM-03 | ODE acoplado + ordem>1 + métodos Adams/BDF; otimização com restrições | ode.cpp:12; fila #11 | PENDENTE |
-| NUM-04 | Raízes complexas no caminho NUMÉRICO (solve devolve complex_number; grade bisseção cega para elas) | complex_analysis D-complex-2 | EM ANDAMENTO |
 | NUM-05 | Double-policy para avaliadores numéricos (herdado F10/D29) | conformance decisões | AGUARDA-DECISÃO (DEC-07) |
 
 ## CPL — Complexos (fontes: complex_analysis.md D1–D9)
