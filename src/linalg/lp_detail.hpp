@@ -1,6 +1,11 @@
 // lp_detail.hpp — nucleo do simplex EXATO (aritmética canon_rat_* sobre Racionais; sem float).
 //
 // Unidade privada interna do modulo linalg, consumida por src/linalg/linear_programming.cpp.
+// REGRA DE ESCOPO (MAT-01): esta unidade e AGNOSTICA DE DOMINIO — recebe forma padronizada com
+// decisoes ja nao-negativas. Variaveis limitadas (VariableBounds) sao resolvidas NO DRIVER por
+// substitucao de bounded variable (shift x = l + y; split x = p - q para livres; upper bound como
+// linha AtMost extra) antes de alcancar build_standard_form — ver fronteira documentada no topo de
+// linear_programming.cpp. O simplex aqui continua cobrindo exatamente y >= 0 sem limites proprios.
 // Regra de selecao de pivo: BLAND (indice minimo em ambos os eixos) — garantia de terminação
 // sem anticycling extra. Status distingue Optimal / Infeasible / Unbounded como no header público.
 #pragma once

@@ -4,6 +4,7 @@
 // (o core ainda não tem substitute real; ver gap documentado no relatório da missão).
 #include "../harness.hpp"
 
+#include <algorithm>
 #include "internal/poly_canon.hpp"   // SLD-05: oracle canônico p/ provas paramétricas EXACTAS nos asserts (precedente: calculus_integral_series_test)
 
 #include <cmath>
@@ -300,6 +301,181 @@ void test_lp_optimal_infeasible_unbounded() {
         "min -x s.a. x>=1: UNBOUNDED detectado pela coluna melhorante");
   check(std::string(lp_status_name(LpStatus::Unbounded)) == "unbounded",
         "status de LP diagnosticável");
+}
+
+// --- MAT-01: variáveis limitadas (substituição padrão de bounded variable) ---------------
+
+Rational lp_value(const LpResult& result, std::size_t index) {
+  return result.solution[index].rational_value();
+}
+
+void test_lp_mat01_lower_bound_negativo() {
+  // GOLDEN A1: min x + y s.a. x + 2y >= 3, x >= -5 (bound explícito), y >= 0 (default nn).
+  // CÁLCULO À MÃO: na reta ativa x = 3 - 2y o custo vale 3 - y; minimizar => maximizar y,
+  // limitado por x >= -5 => 3 - 2y >= -5 => y <= 4 => ótimo (x,y) = (-5, 4), custo 3 - 4 = -1.
+  LinearProgram program;
+  program.cost = Vector{number(1), number(1)};
+  program.constraints = Matrix::from_rows({{number(1), number(2)}});
+  program.rhs = Vector{number(3)};
+  program.senses = {ConstraintSense::AtLeast};
+  program.bounds = {VariableBounds{1, number(-5), Expression()}};
+  const LpResult res = linear_programming(program);
+  check(res.status == LpStatus::Optimal && expr_equal(res.objective, number(-1)),
+        "MAT-01 GOLDEN A1: min x+y s.a. x+2y>=3, x>=-5 -> ótimo EXATO -1");
+  check(lp_value(res, 0) == Rational{-5} && lp_value(res, 1) == Rational{4},
+        "A1: ponto publicado (-5, 4) exato em Racional");
+  const Rational probe = canon_rat_add(lp_value(res, 0), lp_value(res, 1));
+  check(probe == res.objective.rational_value(),
+        "A1 verificação independente: custo avaliado no ponto == objetivo publicado");
+  check(canon_rat_add(lp_value(res, 0), canon_rat_mul(Rational{2}, lp_value(res, 1))) >=
+            Rational{3} &&
+            lp_value(res, 0) >= Rational{-5} && lp_value(res, 1) >= Rational{0},
+        "A1: ponto viável, com x+2y=3 e x=-5 saturados (aritmetica canônica)");
+}
+
+void test_lp_mat01_ub_ativo_dupla_restricao() {
+  // GOLDEN A2 (adversarial: DUPLA RESTRIÇÃO ATIVA): min x + y s.a. x + y >= 4 com x <= 3.
+  // CÁLCULO À MÃO: o custo empurra x+y até 4; a ub trava x <= 3 => ótimo (3,1), custo 4,
+  // com DUAS ativas: x+y=4 E x=3 (vértice definido por duas retas simultaneamente).
+  LinearProgram program;
+  program.cost = Vector{number(1), number(1)};
+  program.constraints = Matrix::from_rows({{number(1), number(1)}});
+  program.rhs = Vector{number(4)};
+  program.senses = {ConstraintSense::AtLeast};
+  program.bounds = {VariableBounds{1, Expression(), number(3)}};
+  const LpResult res = linear_programming(program);
+  check(res.status == LpStatus::Optimal && expr_equal(res.objective, number(4)),
+        "MAT-01 GOLDEN A2: ub ativa na ótima -> custo EXATO 4 em (3,1)");
+  check(lp_value(res, 0) == Rational{3} && lp_value(res, 1) == Rational{1},
+        "A2: ponto (3,1) exato — dupla restrição ativa x+y=4 e x=3");
+  check(canon_rat_add(lp_value(res, 0), lp_value(res, 1)) == Rational{4} &&
+            lp_value(res, 0) <= Rational{3},
+        "A2 verificação independente: ambas as restrições satisfeitas com igualdade na soma");
+}
+
+void test_lp_mat01_degenerado_e_fixada_inviavel() {
+  // GOLDEN B2 (adversarial: vértice DEGENERADO): max-x-y equiv. a min -x-y s.a. x+y<=4,
+  // x<=2 e y<=2 (ubs via bounds). CÁLCULO À MÃO: maximizar x+y com soma<=4 e cada<=2 força
+  // x=y=2 (único ótimo, custo -4); TRÊS desigualdades ativas em dimensão 2 => vértice
+  // degenerado (teste da razão com empate resolvido por Bland, terminância garantida).
+  LinearProgram program;
+  program.cost = Vector{number(-1), number(-1)};
+  program.constraints = Matrix::from_rows({{number(1), number(1)}});
+  program.rhs = Vector{number(4)};
+  program.senses = {ConstraintSense::AtMost};
+  program.bounds = {VariableBounds{1, Expression(), number(2)},
+                    VariableBounds{2, Expression(), number(2)}};
+  const LpResult res = linear_programming(program);
+  check(res.status == LpStatus::Optimal && expr_equal(res.objective, number(-4)),
+        "MAT-01 GOLDEN B2: problema degenerado fecha em -4");
+  check(lp_value(res, 0) == Rational{2} && lp_value(res, 1) == Rational{2},
+        "B2: único ótimo (2,2) — três restrições ativas num vértice 2D");
+  // PROVA B1: variável FIXADA x == 5 (lb==ub) contra a restrição x <= 3.
+  // CÁLCULO À MÃO: a única atribuição possível é x=5, que viola 5<=3 — INFEASÍVEL PROVADO
+  // pelo residual positivo das artificiais da fase 1 (resposta sonora, não ausência).
+  LinearProgram conflitante;
+  conflitante.cost = Vector{number(1)};
+  conflitante.constraints = Matrix::from_rows({{number(1)}});
+  conflitante.rhs = Vector{number(3)};
+  conflitante.senses = {ConstraintSense::AtMost};
+  conflitante.bounds = {VariableBounds{1, number(5), number(5)}};
+  check(linear_programming(conflitante).status == LpStatus::Infeasible,
+        "MAT-01 PROVA B1: variável fixa x=5 vs x<=3 -> INFEASÍVEL provado pela fase 1");
+}
+
+void test_lp_mat01_variaveis_livres_split() {
+  // GOLDEN C1: assume_nonnegative=false; min -x s.a. x <= 5 — sem lb default, x LIVRO vira
+  // par p - q (split). CÁLCULO À MÃO: max x sob x<=5 => x*=5, custo -5.
+  LinearProgram program;
+  program.cost = Vector{number(-1)};
+  program.constraints = Matrix::from_rows({{number(1)}});
+  program.rhs = Vector{number(5)};
+  program.senses = {ConstraintSense::AtMost};
+  program.assume_nonnegative = false;
+  const LpResult res = linear_programming(program);
+  check(res.status == LpStatus::Optimal && expr_equal(res.objective, number(-5)) &&
+            lp_value(res, 0) == Rational{5},
+        "MAT-01 GOLDEN C1: variável LIVRE (split p-q) min -x s.a. x<=5 -> x=5, custo -5");
+}
+
+void test_lp_mat01_ray_do_split_e_mix() {
+  // Ausência/PROVA C2: min x sobre x LIVRE sem restrição — direcao de descida explícita
+  // (aumenta q => x cai sem limite): UNBOUNDED certificado pela coluna melhorante do split.
+  LinearProgram livre;
+  livre.cost = Vector{number(1)};
+  livre.assume_nonnegative = false;
+  check(linear_programming(livre).status == LpStatus::Unbounded,
+        "MAT-01 PROVA C2: min x em R sem restrição -> UNBOUNDED provado pelo ray do split");
+  // GOLDEN C3 (shift + split + ub combinados): x em [-5, 2], y LIVRO; min -x - y s.a. y - x <= 0.
+  // CÁLCULO À MÃO: y <= x <= 2; maximizar x+y dá x*=2 e y*=x*=2; custo -(2+2) = -4.
+  LinearProgram mix;
+  mix.cost = Vector{number(-1), number(-1)};
+  mix.constraints = Matrix::from_rows({{number(-1), number(1)}});
+  mix.rhs = Vector{number(0)};
+  mix.senses = {ConstraintSense::AtMost};
+  mix.bounds = {VariableBounds{1, number(-5), number(2)}};
+  mix.assume_nonnegative = false;
+  const LpResult misto = linear_programming(mix);
+  check(misto.status == LpStatus::Optimal && expr_equal(misto.objective, number(-4)) &&
+            lp_value(misto, 0) == Rational{2} && lp_value(misto, 1) == Rational{2},
+        "MAT-01 GOLDEN C3: shift([-5,2]) + livre-split fecham em (2,2), custo -4");
+  check(lp_value(misto, 1) <= lp_value(misto, 0) && lp_value(misto, 0) <= Rational{2},
+        "C3 verificação independente: y<=x<=2 satisfeitas com ambas saturadas");
+}
+
+void test_lp_mat01_ausencias_honestas() {
+  // MAT-02 PERMANECE FORA: bound SIMBÓLICO e dado não racional seguem NotSupported (ausência
+  // honesta — nunca valor plausível). Ver também cross_domain XD-integrate (pin intacto).
+  LinearProgram simbolico;
+  simbolico.cost = Vector{number(1)};
+  simbolico.constraints = Matrix::from_rows({{number(1)}});
+  simbolico.rhs = Vector{number(1)};
+  simbolico.senses = {ConstraintSense::AtLeast};
+  simbolico.bounds = {VariableBounds{1, symbol("a"), Expression()}};
+  const LpResult com_simbolo = linear_programming(simbolico);
+  check(com_simbolo.status == LpStatus::Unknown && com_simbolo.failure == FailureKind::NotSupported,
+        "MAT-01/MAT-02: bound não racional -> ausência honesta (gap MAT-02)");
+  LinearProgram dados;
+  dados.cost = Vector{number(1)};
+  dados.constraints = Matrix::from_rows({{symbol("b")}});
+  dados.rhs = Vector{number(1)};
+  dados.senses = {ConstraintSense::AtLeast};
+  dados.bounds = {VariableBounds{1, number(0), Expression()}};
+  check(linear_programming(dados).failure == FailureKind::NotSupported,
+        "MAT-01/MAT-02: matriz com símbolo + bounds válidos -> ainda NotSupported");
+}
+
+void test_lp_mat01_limites_malformados_rejeitam() {
+  // Malformado (política D8/D17): índice fora do alcance e limites contraditórios LANÇAM.
+  // Visão MESCLADA também pega contradição ENTRE entries (x>=2 num, x<=1 noutro): lb>ub final.
+  LinearProgram fora;
+  fora.cost = Vector{number(1), number(1)};
+  fora.bounds = {VariableBounds{3, number(0), Expression()}};
+  EXPECT_REJECT(linear_programming(fora), "MAT-01: índice de bound fora do alcance REJEITA");
+  LinearProgram invertido;
+  invertido.cost = Vector{number(1)};
+  invertido.bounds = {VariableBounds{1, number(2), number(1)}};
+  EXPECT_REJECT(linear_programming(invertido), "MAT-01: lb>ub num mesmo entry REJEITA");
+  LinearProgram cruzado;
+  cruzado.cost = Vector{number(1)};
+  cruzado.bounds = {VariableBounds{1, number(2), Expression()},
+                    VariableBounds{1, Expression(), number(1)}};
+  EXPECT_REJECT(linear_programming(cruzado),
+                "MAT-01: x>=2 num entry e x<=1 noutro REJEITA (visão mesclada contradictória)");
+}
+
+void test_lp_mat01_limites_sem_restricoes() {
+  // DETERMINISMO D6: entries duplicados para a mesma variável — ÚLTIMO VENCE (documentado).
+  // CÁLCULO À MÃO: min x s.a. x >= 2 (sobrevivente do merge) => ótimo 2 no ponto x=2;
+  // sem linhas de restrição o domino é todo o cone deslocado — origem expandida é a ótima.
+  LinearProgram sobrescrito;
+  sobrescrito.cost = Vector{number(1)};
+  sobrescrito.bounds = {VariableBounds{1, number(0), Expression()},
+                        VariableBounds{1, number(2), Expression()}};
+  const LpResult res = linear_programming(sobrescrito);
+  check(res.status == LpStatus::Optimal && expr_equal(res.objective, number(2)) &&
+            lp_value(res, 0) == Rational{2},
+        "MAT-01 D6: bounds duplicados determinísticos (último vence): x>=2 -> ótimo 2");
 }
 
 void test_solver_linear_e_quadraticas() {
@@ -1048,8 +1224,20 @@ void register_sld05_scenarios() {
   scenario("sld05-ausencias-adversariais", test_sld05_ausencias_adversariais);
 }
 
-}  // namespace
+// MAT-01: cenários de variáveis limitadas (+ o trio clássico LP), agrupados para main() ≤ teto.
+void register_mat01_scenarios() {
+  scenario("lp-optimal-infeasible-unbounded", test_lp_optimal_infeasible_unbounded);
+  scenario("lp-mat01-lower-bound-negativo", test_lp_mat01_lower_bound_negativo);
+  scenario("lp-mat01-ub-ativa-dupla-restricao", test_lp_mat01_ub_ativo_dupla_restricao);
+  scenario("lp-mat01-degenerado-e-fixada-inviavel", test_lp_mat01_degenerado_e_fixada_inviavel);
+  scenario("lp-mat01-variaes-livres-split", test_lp_mat01_variaveis_livres_split);
+  scenario("lp-mat01-ray-do-split-e-mix", test_lp_mat01_ray_do_split_e_mix);
+  scenario("lp-mat01-ausencias-honestas", test_lp_mat01_ausencias_honestas);
+  scenario("lp-mat01-limites-malformados", test_lp_mat01_limites_malformados_rejeitam);
+  scenario("lp-mat01-limites-sem-restricoes", test_lp_mat01_limites_sem_restricoes);
+}
 
+}  // namespace
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
   scenario("matriz-por-valor", test_matriz_por_valor);
@@ -1067,7 +1255,6 @@ int main() {
   scenario("polinomio-caracteristico", test_polynomial_caracteristico);
   scenario("autovalores-irracionais", test_autovalores_irracionais);
   scenario("autovalores-racionais-e-gap", test_autovalores_racionais_e_gap);
-  scenario("lp-optimal-infeasible-unbounded", test_lp_optimal_infeasible_unbounded);
   scenario("solver-linear-e-quadraticas", test_solver_linear_e_quadraticas);
   scenario("solver-goldens-algebra-old", test_solver_goldens_algebra_old);
   scenario("solver-raizes-simbolicas-e-complexas", test_solver_raizes_simbolicas_e_complexas);
@@ -1077,6 +1264,7 @@ int main() {
   scenario("gr-F8-unicidade-so-com-calculo", test_gr_f8_unicidade_so_com_calculo);
   scenario("gr-F8-solucao-zera-equacao-via-substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
   scenario("gr-F9-ponte-matrix-expression-fixado", test_gr_f9_ponte_matrix_expression_fixado);
+  register_mat01_scenarios();
   register_mat05_scenarios();
   register_mat03_scenarios();
   register_sld05_scenarios();
