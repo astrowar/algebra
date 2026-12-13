@@ -106,7 +106,7 @@ if (is_unit(first.coefficient) && is_unit(second.coefficient)) return number(1);
 g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/build-audit-diag/libsymmath.a -o /tmp/c.exe && /tmp/c.exe   # WT=C:/dev/algebra-audit-clean @ 6bf671a
 ```
 
-### EQU-002 — S1 WRONG (classe domínio/fronteira) · equivalence · proven
+### EQU-002 — [RECLASSIFICADO por revisão humana: S1 → AGUARDANDO DEC-09, política x^0 opções A/B/C em docs/decisiones.md] · equivalence · proven
 
 **Entrada:** `equivalent(pow(x,0), 1)` sem hipóteses.
 
@@ -130,7 +130,7 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 
 **Reprodução:** `tools/audit/calc_probe.cpp` família H01-ftc-interior-pole + `tools/audit/verify_calculus.py` (--selftest valida o verificador).
 
-### CAL-002 — S1 WRONG (classe domínio/ramo) · calculus (limit) · proven
+### CAL-002 — [RECLASSIFICADO por revisão humana: S1 → AGUARDANDO DEC-10, convenção ℝ vs ℂ ligada a DEC-04] · calculus (limit) · proven
 
 **Entrada:** `limit(sqrt(x), x→0, TwoSided)` e `Direction::FromBelow`.
 
@@ -142,7 +142,7 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 
 **Controles corretos (H10 confirmado):** 1/x ±∞ laterais certos, two-sided DNE; 1/x² two-sided +∞; cancelamentos removíveis (x²−1)/(x−1) → 1@0 e 2@1; x/(x²−1)@1 pole ímpar lateral/two-sided certos; abs(x)/x two-sided → Unknown (honesto; Poderia ser DoesNotExist — nota S5).
 
-### CAL-003 — S2-candidato (omissão de condições de domínio) · calculus (oráculo/integ_detail) · proven
+### CAL-003 — [RECLASSIFICADO por revisão humana: confirmado como DEC-11, ver docs/decisiones.md] · calculus (oráculo/integ_detail) · proven
 
 **Entrada:** `integrate(tan(x), x, AntiderivativeDomain::Real)`.
 
@@ -169,6 +169,28 @@ H05: √(2x²+1), √(3−x²) ausentes (líder não-quadrado-perfeito); √(x²
 
 ### LIM-DOC-001 — S5 (doc/API) · limits
 `include/symmath/calculus/limit.hpp:44` documenta "Expression() para limites no infinito", mas `apply_point` (limit.cpp:63) exige alvo nó **Extended** (`positive_infinity()`/`negative_infinity()`); alvo nulo cai em Unknown silencioso. Inconsistência documentação×implementação (nenhum valor errado publicado; risco é usage-confusion). Proposta: corrigir comentário ou aceitar Expression() como +∞ — decisão humana.
+
+## RETOMADA PARCIAL (decisão do usuário pós-relatório)
+
+### (1b) Repetição dos S1 sob -O0 · resultado: VERDETOS IDÊNTICOS, nenhum assert/UB pega antes do valor errado
+Toolchain MinGW UCRT 16.2 **não possui runtime ASan/UBSan** (`-lasan`/`-lubsan` inexistentes; apenas headers de plugin) — sanitizadores indisponíveis documentados. Fallback executado: biblioteca recompilada manual (71 TU) em `6bf671a` com `-O0 -g -D_GLIBCXX_ASSERTIONS` (worktree ../algebra-audit-o0), probes linkados com os mesmos flags:
+
+| Achado | -Os/-DNDEBUG (original) | -O0 -g +_GLIBCXX_ASSERTIONS | Assert/UB pegou antes? |
+|---|---|---|---|
+| EQU-001 (CONF suite) | TRUE / simplify=1 | idêntico | NÃO (stderr limpo) |
+| EQU-002 (EQ-F6d) | true | true | NÃO |
+| CAL-001 (H01 ×3) | Closed −2/−2⁄3/0 | idêntico | NÃO |
+| CAL-002 (H02 sqrt) | Exists 0 bilateral/below | idêntico | NÃO |
+| SOLV-001 (controle fixed-verified @ f40f496) | raízes erradas (original) | ±√(4−z) corretas + condition nonzero no caso lídr-simbólico | n/a — **fixed-verified** |
+Conclusão: os cinco S1 são DEFEITOS LÓGICOS determinísticos (ramo errado de regra), não UB/memória — robustos entre níveis de otimização. Observação para o item (2): no build fixed, `solve(a·x²+b·x+c)` ainda sai `complete/conditions=0` enquanto o caso lídr-símbolo ganhou condition — verificar alcance do fix SOLV-002 na retomada da área solve.
+
+### (1c) EQU-HYP-001: PROMOIDO a S1 CONFIRMADO (pré-correção) · proven
+`tools/audit/eq_hyp_confirm.cpp` (build -O0 @6bf671a, rótulo PRÉ-CORREÇÃO): `flatten_add` não reordena (canon_flatten puro), logo a ordem de átomos é controlável pela construção — exatamente como o modelo estático previa:
+- **HYP-1:** `equivalent(−cosh²t + sinh²t, cosh(2t))` = **TRUE** (defeito: certo é −1; ramos dead-code por sinal confirmados também no hiperbólico);
+- **HYP-2:** a MESMA expressão ≡ −1 também é provada (caminho legítimo pythagorean) → o motor prova X≡−1 E X≡cosh(2t) simultaneamente (contradição transitiva interna — evidência adicional de unsoundness);
+- HYP-4: embrulhar com termo extra `w` EVITA o gatilho (ordem muda) — gatilho segue ordem-dependente;
+- CONTROLE circular reproduz o modelo (sin-primeiro dispara, cos-primeiro não).
+Severidade: S1 (same-root-cause de EQU-001, ramo hiperbólico de `collapse_hit`). Correção proposta no §7 item 1 cobre ambos os ramos.
 
 
 ## 4. Mapas de cobertura por família de regra
@@ -199,7 +221,17 @@ Top-5 hipóteses para a Fase B dinâmica (PENDENTES de autorização §9):
 
 ### Síntese final da corrida (status: CONCLUÍDA — budget de áreas atingido)
 - **Auditado:** 6bf671a2 (worktree limpo ../algebra-audit-clean); commits de auditoria nesta branch: 979d60e, 95a4c17, 336c29f, 43cdad0 (+este fechamento).
-- **Casos dinâmicos totais:** ~490 (equivalence 243 · calculus 215 · limits 25 · solve-probe mínimo + subset pegadinhas re-executado dentro das famílias F9/F10; contratos provas_100/pegadinhas_20 cobertos pelos binários module_equivalence_100/module_pegadinhas_20 já verdes no ctest do worktree limpo).
+- **Casos dinâmicos totais — RECONCILIADOS (retomada item 1a):** o headline anterior "~490" foi arbitrado contra os contadores reais dos artefatos:
+
+  | Área | Probe principal | Suíte de confirmação | Total |
+  |---|---|---|---|
+  | solve (parcial/congelado) | 4 (solve_probe0) | — | 4 |
+  | equivalence | 243 (F1 120 · F2 40 · F3 5 · F4 6 · F5 40 · F6 7 · F7 3 · F8 3 · F9 6 · F10 13) | 9 (eq_collapse_confirm CONF-1..9) | 252 |
+  | calculus | 215 (H01 8 · H02 4 · H10 11 · H03 5 · H04 3 · H05 3 · H06 3 · H07 2 · G1 40 · G2 30 · G3 30 · G4 30 · DIFF 46) | — | 215 |
+  | limits | 25 (LM1 6 · LM2 3 · LM3 4 · LM4 5 · LM5 5 · LM6 2) | — | 25 |
+  | **TOTAL** | **487** | **9** | **496** |
+
+  Arbitragem: "~490" = 487 probes-principais (ou 496 incluindo a suíte de confirmação de EQU-001). As frações por área usam DENOMINADORES DIFERENTES: "241/243 OK" é veredito do verifier de equivalência; "185 verificadas" em calculus é só a classe OK do verdict-tally (o total da família é 215: +3 DEFECT +11 ABSENCE +6 OK-status +6 OK-ext-review +3 REVIEW-domain-side +1 DOMAIN-CONDITION-MISSING). Nenhum número muda achados; apenas a aritmética do headline ficou explícita.
 - **Placar global:** 5× S1 confirmados (SOLV-001, EQU-001, EQU-002, CAL-001, CAL-002), 1× S2 confirmado (SOLV-002) + 1× S2-candidato (CAL-003), 1× S3 (SOLV-003), 1× hipótese pendente (EQU-HYP-001), mapas S5 documentados. Derivadas: sem defeitos (46 casos verificados). Limites: sem defeitos.
 - **Correções:** NÃO implementadas (report-only integral); SOLV-001/002 estão sob missão separada 'fix-solv001' autorizada pelo usuário.
 
