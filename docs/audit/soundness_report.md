@@ -29,6 +29,7 @@ _(preenchida conforme áreas concluem — ordem solve → equivalence → calcul
 | solve (PARCIAL — parada §9) | 1 | 1 | 1 | — | — | — |
 | equivalence (COMPLETA) | 2 | — | — | 1 | — | 241/243 casos OK |
 | calculus (COMPLETA) | 1 | 1* | — | — | 11 ausências mapeadas | 185+ verificados; *CAL-002 classe fronteira/ramo |
+| limits (COMPLETA) | 0 | 0 | — | — | ~15 famílias Unknown mapeadas | 25 casos: todos Exists corretos (incl. flip de sinal em −∞) |
 | integration | — | — | — | — | — | — |
 | limits | — | — | — | — | — | — |
 | derivatives | — | — | — | — | — | — |
@@ -159,6 +160,16 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 ### Mapas de ausência honesta (S5/informacional, §5.2/§6)
 H05: √(2x²+1), √(3−x²) ausentes (líder não-quadrado-perfeito); √(x²+2) RESOLVIDO e verificado. H06: 1/(1+2x²) ausente (gate √(B/A)); 1/(1−x²) resolvido via parciais COM condições corretas; (x+1)/(x²+1) resolvido. H07: parciais all-or-nothing confirmado ((x−1)(x²+x+1) ausente; produto linear completo resolvido). Definida ∫₀¹√x dx unevaluated虽 a indefinida fecha (gap de completude menor). d|2x| → null (cadeia/abs narrow trigger, diff_detail.cpp:178).
 
+### Área LIMITS — resultado: SEM DEFEITOS S1/S2/S3
+
+25 casos (§5.2: laterais ímpar/par, oscilatório, funções chatas exp(−1/x²)/xⁿ, indeterminadas 0·∞/1^∞/0^0/xˣ, infinitos com flip de sinal, removíveis, expoentes paramétricos):
+- Todos os `Exists` publicados estão CORRETOS: (3x+1)/(x−2)@+∞=3; (x²+1)/x@+∞=+∞ e @−∞=**−∞** (flip correto); x²/x@+∞=+∞; 1/(x−3) laterais ±∞; (x²−9)/(x−3)@3=6; polinômio@2=5.
+- `Bounded` para sin(1/x): claim sempre-seguro (portão exige topo Fn Sin/Cos; |sen|≤1 sempre). Produto (1/x)·cos(1/x) NÃO dispara o portão (fica Unknown) — sem over-claim.
+- Tudo o resto (arctan(1/x) laterais, sinc, chatas, indeterminadas, paramétricos, sqrt(x²+x)@−∞) → `Unknown` honesto = S5/compleitude, nunca palpite (regra 4 da casa respeitada).
+
+### LIM-DOC-001 — S5 (doc/API) · limits
+`include/symmath/calculus/limit.hpp:44` documenta "Expression() para limites no infinito", mas `apply_point` (limit.cpp:63) exige alvo nó **Extended** (`positive_infinity()`/`negative_infinity()`); alvo nulo cai em Unknown silencioso. Inconsistência documentação×implementação (nenhum valor errado publicado; risco é usage-confusion). Proposta: corrigir comentário ou aceitar Expression() como +∞ — decisão humana.
+
 
 ## 4. Mapas de cobertura por família de regra
 
@@ -185,6 +196,23 @@ Top-5 hipóteses para a Fase B dinâmica (PENDENTES de autorização §9):
 - Verificadores decidem substituição pontual/exata e contagem polinomial; identidade funcional de primitivas em pontos singulares isolados usa avaliação pontual (numeric-evidence quando transcendentais).
 
 ## 7. Follow-ups sugeridos (somente propostas)
+
+### Síntese final da corrida (status: CONCLUÍDA — budget de áreas atingido)
+- **Auditado:** 6bf671a2 (worktree limpo ../algebra-audit-clean); commits de auditoria nesta branch: 979d60e, 95a4c17, 336c29f, 43cdad0 (+este fechamento).
+- **Casos dinâmicos totais:** ~490 (equivalence 243 · calculus 215 · limits 25 · solve-probe mínimo + subset pegadinhas re-executado dentro das famílias F9/F10; contratos provas_100/pegadinhas_20 cobertos pelos binários module_equivalence_100/module_pegadinhas_20 já verdes no ctest do worktree limpo).
+- **Placar global:** 5× S1 confirmados (SOLV-001, EQU-001, EQU-002, CAL-001, CAL-002), 1× S2 confirmado (SOLV-002) + 1× S2-candidato (CAL-003), 1× S3 (SOLV-003), 1× hipótese pendente (EQU-HYP-001), mapas S5 documentados. Derivadas: sem defeitos (46 casos verificados). Limites: sem defeitos.
+- **Correções:** NÃO implementadas (report-only integral); SOLV-001/002 estão sob missão separada 'fix-solv001' autorizada pelo usuário.
+
+### Propostas ordenadas por severidade (NUNCA implementadas pela auditoria)
+1. **S1 EQU-001** — `trig_identities.cpp::collapse_hit`: trocar `is_unit(a)&&is_unit(b)` por checagem de sinal explícito (+1,+1 → 1; +sin²−cos² → −cos2t; −sin²+cos² → cos2t) espelhando o ramo hiperbólico; rever também o espelho hiperbólico (caso first<0,second>0 devolve `doubled` onde deveria ser −1). Impacto colateral positivo: conserta simplify/full_simplify.
+2. **S1 CAL-001** — `integrate.cpp::integrate_definite`: varredura de singularidade interior (ou verificação F-finita nas bordas do intervalo + sinal) antes de publicar Closed; usar os status já existentes Divergent/PrincipalValueOnly.
+3. **S1 CAL-002** — `limit_detail.cpp::eval_pow`: expoente fracionário com base 0 só fecha lateral quando o lado é real-definido; TwoSided sobre função unilateral → DoesNotExist ou condição.
+4. **S1/EQU-002** — `poly_canon.cpp::int_pow`: expoente 0 sobre base simbólica exige nonzero(base) ou deviation honesta (alinhar com a recusa de 0^0 nos literais e com pegadinha #18).
+5. **S2 SOLV-002** — já sob missão fix-solv001 (contrato Complete×Generic do header).
+6. **S2-cand CAL-003** — `collect_poles`: coletar zeros de denominadores dentro de Fn (cos de tan, sin de log…) ou emitir condição genérica pos/não-nulidade do argumento de log; decidir com o usuário se convenção documentada basta para tan.
+7. **S3/SOLV-003 + cobertura** — goldens paramétricos devem incluir vizinhos sem termo x (e complexos conjugados) — regressões naturais dos pinners de failures.jsonl.
+8. **S5 LIM-DOC-001** — alinhar doc×implementação do alvo-de-infinito em limit.hpp.
+9. Completude (informacional): mapa de ausências H05–H07 como backlog de técnicas (não defeitos).
 
 ### Commits desta corrida (canal mantenedor-docs)
 - `979d60e` — docs(audit): setup + SOLV-001/002/003 (incremental da parada §9); auditado em `6bf671a`; push origin/v2.
