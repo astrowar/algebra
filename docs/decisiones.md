@@ -58,11 +58,11 @@ Critérios: flash (44.046/65.536 B usados), zero mudança destrutiva na API púb
 | DEC-02 | `poly_canon`/`equivalent` com coeficientes ℚ(i) | CPL-05; XDO-05 (unificação das representações de i); complex_analysis D-complex-6 |
 | DEC-03 | `IntegrateOverRegion`: API dedicada ou remoção do enum | limpa "promessa órfã" no enum Operation; define forma da tabela §1.16 da conformidade |
 | DEC-04 | Política única de ramos (log/arcsin/potências, reais+complexas) | TRG-02; CPL-02; CPL-03 (arg); TRG-03 valores especiais π/2; D-complex-3/4 |
-| DEC-05 | Canal de condições downstream + tags F9 | COR-05; SLD-04; MAT-03; MAT-06; hipótese a≠0 da Bhaskara paramétrica (DEC-09/N1) |
+| DEC-05 | Canal de condições downstream + tags F9 | COR-05; SLD-04; MAT-03; MAT-06; hipótese a≠0 da Bhaskara paramétrica (ver N1) |
 | DEC-06 | Kinds Sec/Csc na AST | INT-06 (tanh²/SR-47); família sec/csc geral |
 | DEC-07 | Double-policy p/ avaliadores numéricos (F10/D29) | NUM-05; conversor BoundedValue↔Approximation; (opcional) ilha Complex D-complex-5 |
 | DEC-08 | Renome poly-canon→canonical-kernel | higiene de nome (conformance D02-c) |
-| N1 | Quadrática paramétrica ax²+bx+c: política de casus (Bhaskara simbólica, commit f1bea52 / SLD-02) | refinamento do SLD-02 recém-publicado; casus disc-sign; coopera com DEC-04/05 |
+| N1 | Quadrática paramétrica ax²+bx+c: política de casus (Bhaskara simbólica, commit f1bea52 / SLD-02) — alias: o briefing da missão chamava isto de "DEC-09", ID que NÃO existe em docs/TODO.md; a fonte única usa apenas N1 | refinamento do SLD-02 recém-publicado; casus disc-sign; coopera com DEC-04/05 |
 | N2 | WEIERSTRASS t=tan(x/2): escopo de sessão dedicada | INT-05 (SR-66/67) + SR-29 racionalizadora; família G&R 2.55x/2.21x |
 | N3 | Refino `fold_sum` (fusão via poly_canon antes do fold) | INT-04; fecha linha fold_sum/combine da parametric_audit |
 | N4 | Canais vetor/List públicos (derivada e limite sobre estruturas) | XDO-01; XDO-02 |
