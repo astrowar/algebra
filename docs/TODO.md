@@ -23,7 +23,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | INT-07 | Numerador não-unitário em formas atan (∫5/(1+x²)); escala proporcional na linha row_atan | relatório integracoes-tecnicas | PENDENTE |
 | INT-08 | L6-COMPLETA: recorrências trig/hiperbólicas restantes + sub-stituições combinadas (amostra já em 85% ≥ meta 80%; isto é extensão além da meta) | gr_sample / notes_unit7_design | PENDENTE (baixa prioridade pós-meta) |
 | INT-09 | L10 Euler/substituições algébricas racionais — fase exploratória (base: torres/lei de expoentes da U2) | roadmap #10 | PENDENTE |
-| INT-10 | Integráveis impróprias no caminho numérico: singularidade logarítmica em borda (∫₂³ln(x²−4) dx hoje diverge no Simpson; valor existe ≈0,5020) | probe de usuário 2026-12 | PENDENTE |
+| INT-10 | Integráveis impróprias no caminho numérico: singularidade logarítmica em borda (∫₂³ln(x²−4) dx hoje diverge no Simpson; valor existe ≈0,5020) | probe de usuário 2026-12 | EM ANDAMENTO |
 | INT-11 | Candidatos de esforço-médio da amostra G&R (pós-meta): precedências baratas SR-27/SR-86; recorrências sobre quadrática/√Q SR-14/SR-33; substituição racionalizadora u=√x (família 2.21x) SR-29 | docs/residual_inventory.md classe ESFORÇO-médio | PENDENTE |
 
 ## ALG — Álgebra estrutural
@@ -31,7 +31,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | ID | Item | Origem | Status |
 |----|------|--------|--------|
 | ALG-01 (=T01) | `numerator/denominator` com extração REAL de fração (gap F3b) | module_interaction_findings F3b | PENDENTE |
-| ALG-02 | `polynomial_gcd` sobre Q(parâmetros)[x] — coeficientes racionais em expressões (hoje só Q numérico) | parametric_audit.md linha gcd | PENDENTE |
+| ALG-02 | `polynomial_gcd` sobre Q(parâmetros)[x] — coeficientes racionais em expressões (hoje só Q numérico) | parametric_audit.md linha gcd | EM ANDAMENTO |
 | ALG-03 | Normalização radical √8→2√2 (forma canônica de radicais) | conformance §1.13 | PENDENTE |
 | ALG-04 | `collect`/`coefficient` sob coeficientes paramétricos simples (auditoria classify GAP-declarado) | parametric_audit.md | PENDENTE |
 
@@ -45,7 +45,7 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | TRG-02 | Ramos de inversas: arcsin(sin x)=x por intervalo principal; BranchLimited real no solve | INVERSE_TRIG_VALIDATION.md; fila #7 | AGUARDA-DECISÃO (DEC-04) |
 | TRG-03 | Valores especiais π/2: sin(π/2)=1 exige aritmética de constantes opacas (pi como Constant sem valor) | relatório transcendentes | PENDENTE |
 | TRG-04 | `trig_factor` e `function_expand` reais (fiéis à identidade hoje) | relatório transcendentes | PENDENTE |
-| TRG-05 | Extensão da `pythagorean_rule` (~8 linhas em trig_identities.cpp) marcada FALTA nas notas U5 — forma específica que trava um retail da amostra | docs/archive/notes_unit5_design.md:18 | PENDENTE |
+| TRG-05 | Extensão da `pythagorean_rule` (~8 linhas em trig_identities.cpp) marcada FALTA nas notas U5 — forma específica que trava um retail da amostra | docs/archive/notes_unit5_design.md:18 | EM ANDAMENTO |
 
 ## SLD — Solver/álgebra linear
 
