@@ -106,7 +106,7 @@ if (is_unit(first.coefficient) && is_unit(second.coefficient)) return number(1);
 g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/build-audit-diag/libsymmath.a -o /tmp/c.exe && /tmp/c.exe   # WT=C:/dev/algebra-audit-clean @ 6bf671a
 ```
 
-### EQU-002 — [RECLASSIFICADO por revisão humana: S1 → AGUARDANDO DEC-09, política x^0 opções A/B/C em docs/decisiones.md] · equivalence · proven
+### EQU-002 — [RECLASSIFICADO por revisão humana → DEC-09=A decidido (f9c93fe): x^0≡1 exige nonzero(x); comportamento atual VIOLA a política escolhida — correção pendente de lote] · equivalence · proven
 
 **Entrada:** `equivalent(pow(x,0), 1)` sem hipóteses.
 
@@ -130,7 +130,7 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 
 **Reprodução:** `tools/audit/calc_probe.cpp` família H01-ftc-interior-pole + `tools/audit/verify_calculus.py` (--selftest valida o verificador).
 
-### CAL-002 — [RECLASSIFICADO por revisão humana: S1 → AGUARDANDO DEC-10, convenção ℝ vs ℂ ligada a DEC-04] · calculus (limit) · proven
+### CAL-002 — [RECLASSIFICADO por revisão humana → DEC-10=C decidido (f9c93fe): KnownLimitation temporário documentado até DEC-04 fechar; opção A (checar domínio lateral) agendada depois com golden-pin da convenção] · calculus (limit) · proven
 
 **Entrada:** `limit(sqrt(x), x→0, TwoSided)` e `Direction::FromBelow`.
 
@@ -142,7 +142,7 @@ g++ -std=c++17 -I WT/include -I WT/src tools/audit/eq_collapse_confirm.cpp WT/bu
 
 **Controles corretos (H10 confirmado):** 1/x ±∞ laterais certos, two-sided DNE; 1/x² two-sided +∞; cancelamentos removíveis (x²−1)/(x−1) → 1@0 e 2@1; x/(x²−1)@1 pole ímpar lateral/two-sided certos; abs(x)/x two-sided → Unknown (honesto; Poderia ser DoesNotExist — nota S5).
 
-### CAL-003 — [RECLASSIFICADO por revisão humana: confirmado como DEC-11, ver docs/decisiones.md] · calculus (oráculo/integ_detail) · proven
+### CAL-003 — [RECLASSIFICADO por revisão humana → DEC-11=A decidido (f9c93fe): publicar condições de polos por argumento-de-função (não lista de funções) — defeito confirmado a corrigir em lote] · calculus (oráculo/integ_detail) · proven
 
 **Entrada:** `integrate(tan(x), x, AntiderivativeDomain::Real)`.
 
