@@ -149,6 +149,27 @@ static void test_integrate_ln_trigger() {
         "primitiva verificada por derivação: d/dx coincide com ln(x²−9)");
 }
 
+// differentiate/<regra>: regra aplicada por nó + cadeia; conferência numérica contra
+// trig do host em ponto racional (tolerância 1e-7 — regra da missão para derivadas).
+static void test_differentiate_rules() {
+  group("differentiate-rules");
+  trace_clear();
+  const Expression x = X();
+  const Expression d = differentiate(mul({x, make_fn(FnKind::Sin, {x})}), x);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(has_stage(steps, "differentiate/product"), "regra do produto registrada por valor");
+  check(has_stage(steps, "differentiate/sin"), "regra direta de sin registrada (nome via fn_kind_name)");
+  check(has_stage(steps, "differentiate/chain"), "recursão no filho (cadeia) registrada");
+  const auto value = num_detail::sample_double(d, x, Rational{2});
+  check(value && std::fabs(*value - (std::sin(2.0) + 2.0 * std::cos(2.0))) < 1e-7,
+        "d/dx[x·sen x] em x=2 coincide com sen 2 + 2·cos 2 (independente do trace)");
+  trace_clear();
+  differentiate(make_fn(FnKind::Log, {add({pow(x, number(2)), number(1)})}), x);
+  const std::vector<TraceStep> nested = trace_drain();
+  check(has_stage(nested, "differentiate/log") && has_stage(nested, "differentiate/power"),
+        "log e potência registram as regras aninhadas (x²+1 dentro de log)");
+}
+
 int main() {
   scenario("infra-dreno", test_infra_dreno);
   scenario("numeric-bissecao", test_numeric_bissecao);
@@ -157,5 +178,6 @@ int main() {
   scenario("simplify-candidates", test_simplify_candidates);
   scenario("simplify-cancel-guard", test_simplify_cancel_guard);
   scenario("integrate-ln-trigger", test_integrate_ln_trigger);
+  scenario("differentiate-rules", test_differentiate_rules);
   return report("trace-steps valida");
 }

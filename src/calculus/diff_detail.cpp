@@ -4,6 +4,7 @@
 
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 
 namespace symmath {
 
@@ -78,7 +79,10 @@ Expression tidy(const Expression& expression) {
 std::optional<Expression> diff_child(const Ctx& ctx, const Expression& inner) {
   auto result = diff_core(inner, *ctx.var, *ctx.hyp);
   if (!result) return std::nullopt;
-  return tidy(*result);
+  const Expression cleaned = tidy(*result);
+  TRACE_STEP("differentiate/chain", inner, cleaned,
+             "subderivada por recursao (regra da cadeia): no interno derivado e recolocado");
+  return cleaned;
 }
 
 // Soma de contributos ja calculados: descarta nulos e colapsa identidades obvias.
@@ -98,10 +102,17 @@ std::optional<Expression> diff_sum(const std::vector<Expression>& terms, const C
   std::vector<Expression> contributions;
   for (const Expression& term : terms) {
     auto derivative = diff_child(ctx, term);
-    if (!derivative) return std::nullopt;   // cadeia sobre forma desconhecida: ausencia
+    if (!derivative) {
+      TRACE_STEP("differentiate/sum", make_add(terms), Expression(),
+                 "cadeia sobre forma desconhecida: ausencia honesta da soma");
+      return std::nullopt;   // cadeia sobre forma desconhecida: ausencia
+    }
     contributions.push_back(*derivative);
   }
-  return sum_terms(contributions);
+  const auto total = sum_terms(contributions);
+  if (total) TRACE_STEP("differentiate/sum", make_add(terms), *total,
+                        "soma: cada termo derivado e contribuido");
+  return total;
 }
 
 // Regra do produto n-aria: soma dos produtos em que o i-esimo fator e derivado.
@@ -112,12 +123,20 @@ std::optional<Expression> diff_product(const std::vector<Expression>& factors, c
   std::vector<Expression> contributions;
   for (std::size_t i = 0; i < factors.size(); ++i) {
     auto derivative = diff_child(ctx, factors[i]);
-    if (!derivative) return std::nullopt;
+    if (!derivative) {
+      TRACE_STEP("differentiate/product", make_mul(factors), Expression(),
+                 "fator sem regra: ausencia honesta do produto");
+      return std::nullopt;
+    }
     std::vector<Expression> term = factors;
     term[i] = *derivative;
     contributions.push_back(make_mul(term));
   }
-  return sum_terms(contributions);
+  const auto total = sum_terms(contributions);
+  if (total)
+    TRACE_STEP("differentiate/product", make_mul(factors), *total,
+               "produto n-ario: soma dos produtos com o i-esimo fator derivado");
+  return total;
 }
 
 // Potencia: expoente RACIONAL usa a regra geral (inteiro cai no mesmo caminho); expoente
@@ -132,11 +151,18 @@ std::optional<Expression> diff_power(const Expression& base, const Expression& e
     if (!outer) return std::nullopt;
     const auto general = make_add({make_mul({*outer, log(base)}),
                                    make_mul({exponent, *inner, pow(base, number(-1))})});
-    return tidy(make_mul({make_pow(base, exponent), general}));
+    const Expression result = tidy(make_mul({make_pow(base, exponent), general}));
+    TRACE_STEP("differentiate/power", make_pow(base, exponent), result,
+               "expoente simbolico: forma logaritmica u^v * (v' ln u + v u'/u)");
+    return result;
   }
   if (exp_value->is_zero()) return number(0);
   const auto shifted = rational_minus_one(*exp_value);
-  return tidy(make_mul({canon_rat_expr(*exp_value), make_pow(base, canon_rat_expr(shifted)), *inner}));
+  const Expression result =
+      tidy(make_mul({canon_rat_expr(*exp_value), make_pow(base, canon_rat_expr(shifted)), *inner}));
+  TRACE_STEP("differentiate/power", make_pow(base, exponent), result,
+             "potencia de expoente racional: n*u^(n-1)*u'");
+  return result;
 }
 
 Expression square_of(const Expression& u) { return make_pow(u, number(2)); }
@@ -151,9 +177,37 @@ Expression reciprocal_of(const Expression& expression) { return pow(expression, 
 // Sem hipotese a derivacao e AUSENTE (palpite proibido pela politica de falhas).
 std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
   if (!same_var(u, *ctx.var)) return std::nullopt;
-  if (ctx.hyp->has_nonzero(*ctx.var)) return make_fn(FnKind::Sign, {u});
-  if (ctx.hyp->has_positive(*ctx.var)) return number(1);
+  if (ctx.hyp->has_nonzero(*ctx.var)) {
+    TRACE_STEP("differentiate/abs", u, make_fn(FnKind::Sign, {u}),
+               "hipotese nonzero: d|x| = sign(x)");
+    return make_fn(FnKind::Sign, {u});
+  }
+  if (ctx.hyp->has_positive(*ctx.var)) {
+    TRACE_STEP("differentiate/abs", u, number(1), "hipotese positive: d|x| = 1");
+    return number(1);
+  }
+  TRACE_STEP("differentiate/abs", u, Expression(),
+             "sem hipotese: derivacao AUSENTE (palpite proibido pela politica de falhas)");
   return std::nullopt;
+}
+
+// Fecho das regras de Fn: registra o passo (regra vencida ou ausência honesta) e aplica tidy.
+// Extraído para manter diff_fn abaixo do teto de 30 linhas da missão.
+std::optional<Expression> fn_rule_result(const Expression& expression,
+                                         std::optional<Expression> result) {
+  (void)expression;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
+  // O nome do estagio e construído DENTRO dos argumentos da macro: com o flag off ele
+  // evapora junto (nenhuma alocação no caminho shipped).
+  if (!result) {
+    TRACE_STEP(std::string("differentiate/") + std::string(fn_kind_name(expression.fn_kind())),
+               expression, Expression(), "FnKind fora das regras: ausencia honesta");
+    return std::nullopt;
+  }
+  const Expression final_form = tidy(*result);
+  TRACE_STEP(std::string("differentiate/") + std::string(fn_kind_name(expression.fn_kind())),
+             expression, final_form,
+             "regra direta por FnKind com regra da cadeia no argumento");
+  return final_form;
 }
 
 // Trig diretas/inversas, hiperbolicas, exp e log por regra da cadeia; demais FnKind
@@ -181,8 +235,7 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
     case FnKind::Abs:    return diff_abs(u, ctx);
     default:             return std::nullopt;
   }
-  if (!result) return std::nullopt;
-  return tidy(*result);
+  return fn_rule_result(expression, std::move(result));
 }
 
 }  // namespace
