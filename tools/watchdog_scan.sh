@@ -1,19 +1,21 @@
 #!/usr/bin/env bash
-# Vigilante de processos: lista candidatos a TRAVAMENTO (> LIMITE segundos de execução).
+# Vigilante de processos: lista candidatos a TRAVAMENTO acima do limite (segundos).
 # Uso: bash tools/watchdog_scan.sh [limite_s]   padrão 480 (8 min).
-# somente-leitura por padrão; --kill adiciona coluna KILL-candidato (não mate sozinho —
-# a decisão é do agente vigia para poder alertar o dono antes/atras).
+# Implementação via PowerShell/CIM: o `ps -eo` do MSYS NÃO existe nesta máquina e as
+# varreduras antigas retornavam falsos-limpos silenciosamente (incidente 2026-12-12).
 set -uo pipefail
 LIMITE=${1:-480}
-KILL=${2:-}
-ps -eo pid,etimes,args 2>/dev/null | awk -v limite="$LIMITE" -v kill_mode="$KILL" '
-  NR > 1 {
-    cmd = $3 " " $4 " " $5
-    if ($2 > limite && cmd ~ /(cmake|mingw32-make|make|g\+\+|gcc|cc1plus|collect2|ctest|python|bash|sh)/ &&
-        cmd !~ /watchdog_scan|agent/) {
-      printf "%s pid=%s etimes=%ss cmd=", (kill_mode=="--kill" ? "MATAR" : "SUSPEITO"), $1, $2
-      for (i=3; i<=NF && i<=9; i++) printf "%s ", $i
-      print ""
+
+powershell -NoProfile -Command "
+Get-CimInstance Win32_Process |
+  Where-Object { \$_.Name -match '^(make|cmake|cc1plus|g\+\+|gcc|collect2|ctest|python|py)\.exe\$' -or
+                (\$_.Name -eq 'bash.exe' -and \$_.CommandLine -match 'PI_BASH_COMMAND') } |
+  ForEach-Object {
+    \$age = [int]((Get-Date) - \$_.CreationDate).TotalSeconds
+    if (\$age -gt $LIMITE) {
+      \$cmd = (\$_.CommandLine | Out-String) -replace '\s+', ' '
+      if (\$cmd.Length -gt 130) { \$cmd = \$cmd.Substring(0, 130) }
+      'SUSPEITO name={0} pid={1} idade={2}s cmd={3}' -f \$_.Name, \$_.ProcessId, \$age, \$cmd
     }
-  }'
+  }"
 exit 0
