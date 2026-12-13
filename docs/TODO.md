@@ -45,7 +45,6 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 | TRG-02 | Ramos de inversas: arcsin(sin x)=x por intervalo principal; BranchLimited real no solve | INVERSE_TRIG_VALIDATION.md; fila #7 | AGUARDA-DECISÃO (DEC-04) |
 | TRG-03 | Valores especiais π/2: sin(π/2)=1 exige aritmética de constantes opacas (pi como Constant sem valor) | relatório transcendentes | PENDENTE |
 | TRG-04 | `trig_factor` e `function_expand` reais (fiéis à identidade hoje) | relatório transcendentes | PENDENTE |
-| TRG-05 | Extensão da `pythagorean_rule` (~8 linhas em trig_identities.cpp) marcada FALTA nas notas U5 — forma específica que trava um retail da amostra | docs/archive/notes_unit5_design.md:18 | EM ANDAMENTO |
 
 ## SLD — Solver/álgebra linear
 
@@ -71,6 +70,21 @@ Status: `PENDENTE` = gap real não coberto · `EM ANDAMENTO` = missão ativa · 
 
 Nota de posse: SLD-01 (eigen≥3+Sturm) e SLD-05 (entradas simbólicas em sistemas) são os itens
 domínio-linear já listados na seção SLD; aqui cobrem o que ficou FORA dessa dupla.
+
+## XDO — Domínios cruzados (fonte: docs/cross_domain_report.md)
+
+| ID | Item | Origem/evidência | Status |
+|----|------|------------------|--------|
+| XDO-01 | Canal público de derivada vetor/List (`differentiate(list(...))` é ausência honesta hoje; consumidor usa loop componente-a-componente — wrapper exigiria decisão de superfície) | cross_domain XD1d; probe tools/probe_cross_domain.cpp | AGUARDA-DECISÃO (superfície) |
+| XDO-02 | Canal público de limite sobre estruturas vetor-like (`limit(List)` = ausência estruturada; sem iterador componente análogo ao limit_nested escalar) | cross_domain XD6a | AGUARDA-DECISÃO (superfície) |
+| XDO-03 | Motor pleno de bordas simbólicas em integrais DEFINIDAS (hoje `integrate_iterated` fecha estágios com borda externa simbólica como forma FORMAL ConditionalUnchecked; FTC plena exige ε-δ/engine de limites + verificação de convergência por faixa) | cross_domain XD4; integrate.cpp staged_bound_difference | PENDENTE |
+| XDO-04 | Álgebra completa de séries compostas (reindexação de potências do ComposeSeries Wolfram); propagação atual é aproximada porém consistente pós-gr-X05 | series.cpp compose_series comentário de fase | PENDENTE (baixa prioridade) |
+| XDO-05 | Unificação das representações de i: nó `Complex(0,k)` (solver/formatador) vs átomo `constant("i")` (saída canônica de complex_expand/conjugate) — duas formas coexistem para o mesmo número; unificar depende de equivalência em ℚ(i) | cross_domain report caso 3; casa com CPL-05/DEC-02 | AGUARDA-DECISÃO (DEC-02) |
+
+Cross-referências (não duplicar): raízes complexas no caminho numérico → NUM-04; ilha aproximada
+complexa → CPL-04/NUM-05; LP com entradas não-racionais/símbolo-livre → MAT-02; "objetivo com
+integral dentro" só existe como RESULTADO de integrate (AST não tem nó Integral inerte — contrato
+fixado por golden xd8).
 
 ## NUM — Numérico
 

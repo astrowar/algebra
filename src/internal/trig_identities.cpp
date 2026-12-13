@@ -103,16 +103,23 @@ std::optional<Expression> hyperbolic_exp_rule(const Expression& node) {
   return mul({difference, pow(sum, number(-1))});
 }
 
-// Piragórica: cos²t → 1 − sin²t (vale para TODO argumento; direção determinística aplicada
-// de forma consistente nos dois lados de qualquer comparação).
+// Piragórica: cos²t → 1 − sin²t ; cosh²t → 1 + sinh²t (ambas valem para TODO argumento t;
+// direção determinística consistente nos dois lados de qualquer comparação; só expoente
+// LITERAL 2 sobre base Fn simples — sem isso a ausência é honesta. tanh² exigiria kind
+// Sec/Csc inexistente na AST: gap DEC-06 registrado, não forçado).
 std::optional<Expression> pythagorean_rule(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   const auto args = node.args();
-  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Cos)
+  if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].args().size() != 1)
     return std::nullopt;
-  if (args[0].args().size() != 1 || !is_number(args[1], 2)) return std::nullopt;
-  const Expression square = pow(make_fn(FnKind::Sin, {args[0].args()[0]}), number(2));
-  return add({number(1), negated(square)});
+  if (!is_number(args[1], 2)) return std::nullopt;
+  const Expression angle = args[0].args()[0];
+  const FnKind kind = args[0].fn_kind();
+  if (kind == FnKind::Cos)
+    return add({number(1), negated(pow(make_fn(FnKind::Sin, {angle}), number(2)))});
+  if (kind == FnKind::Cosh)
+    return add({number(1), pow(make_fn(FnKind::Sinh, {angle}), number(2))});
+  return std::nullopt;
 }
 
 // tan(x) = sin(x)/cos(x) (igual onde ambos são definidos; pólos de cos excluem os dois lados).
@@ -548,6 +555,12 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
 Expression trig_id_rewrite(const Expression& expression, const Assumptions& assumptions,
                            CanonBudget& budget) {
   if (expression.is_null() || !canon_budget_spend(budget, 1)) return expression;
+  // A piragórica PRECISA ver a forma nua Pow(Cos|Cosh t, 2): a descida dos filhos primeiro
+  // desdobraria sinh/cosh pelas definições exponenciais (hyperbolic_exp_rule) e destruíria o
+  // padrão. O resultado é renormalizado pela própria recursão; termina porque as bases
+  // parceiras (sin/sinh) não carregam regra quadrática nesta tabela.
+  if (auto hit = pythagorean_rule(expression))
+    return trig_id_rewrite(*hit, assumptions, budget);
   std::vector<Expression> children;
   bool changed = false;
   for (const Expression& arg : expression.args()) {

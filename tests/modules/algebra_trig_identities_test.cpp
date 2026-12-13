@@ -147,6 +147,34 @@ void test_identidades_pitagoricas_e_hiperbolicas() {
   check(!equivalent(add({s2, c2}), number(2)), "ADVERSARIAL: sen²+cos²≠2");
 }
 
+// --- grupo 3b: TRG-05 / U5 — piragórica hiperbólica cosh²→1+sinh² ------------------
+// Origem: docs/archive/notes_unit5_design.md:18 (FALTA registrada) + forma fechada de
+// ∫cosh²dx da família G&R 2.414 (primitiva conferida à mão por diferenciação).
+void test_pitagorica_hiperbolica_trg05() {
+  group("trg05-pitagorica-hyperbolica");
+  const Expression ch2 = pow(cosh(X()), number(2));
+  const Expression sh2 = pow(sinh(X()), number(2));
+  check(equivalent(ch2, add({number(1), sh2})), "cosh²x = 1 + senh²x (TRG-05/U5)");
+  check(equivalent(pow(cosh(add({X(), Y()})), number(2)),
+                   add({number(1), pow(sinh(add({X(), Y()})), number(2))})),
+        "cosh² vale para argumento composto x+y (universalidade em t)");
+  const Expression primitiva =
+      mul({rational(1, 2), add({X(), mul({sinh(X()), cosh(X())})})});
+  check(equivalent(expand(differentiate(primitiva, X())), ch2),
+        "d/dx[(x + sinh x·cosh x)/2] ≡ cosh²x (forma fechada de G&R 2.414)");
+  for (const double point : safe_points()) {
+    check_numeric(neval(add({number(1), sh2}), point), std::pow(std::cosh(point), 2),
+                  "1+senh²=cosh² confere com o host");
+  }
+  // Adversarial: a piragórica só dispara em base Fn Cos/Cosh com expoente LITERAL 2.
+  check(!equivalent(sh2, add({number(1), pow(cosh(X()), number(2))})),
+        "ADVERSARIAL: a regra NÃO dispara em sinh² (senh² ≠ 1+cosh²)");
+  check(refine(pow(cos(X()), number(3)), assumptions({})) == pow(cos(X()), number(3)),
+        "ADVERSARIAL: expoente ímpar cos³ permanece fiel (não dispara)");
+  check(!equivalent(pow(cosh(X()), X()), add({number(1), pow(sinh(X()), X())})),
+        "ADVERSARIAL: expoente não-literal não dispara a piragórica");
+}
+
 void test_identidades_logarithmicas() {
   group("identidades-log");
   Assumptions positive_x{positive(X())};
@@ -274,6 +302,7 @@ int main() {
   run(test_fabricas_publicas);
   run(test_valores_especiais);
   run(test_identidades_pitagoricas_e_hiperbolicas);
+  run(test_pitagorica_hiperbolica_trg05);
   run(test_identidades_logarithmicas);
   run(test_inversas_trigonometricas);
   run(test_expansao_adicao);

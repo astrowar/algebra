@@ -30,7 +30,8 @@ bool has_identity_surface(const Expression& expression);
 
 // Reescreve o nó (e descendentes) pelas identidades do pacote:
 //   incondicional:  tan=sin/cos, tanh=sinh/cosh, sinh/cosh/tanh via exp, valores especiais
-//           (sin(0)=0, cos(0)=1, exp(0)=1, log(1)=0...), tan(arctan x)=x, cos²→1−sin²;
+//           (sin(0)=0, cos(0)=1, exp(0)=1, log(1)=0...), tan(arctan x)=x,
+//           piragóricas cos²→1−sin² e cosh²→1+sinh² (disparam ANTES do desdobrar exponencial);
 //   sob hypotheses: log(a*b), log(a/b), log(a^r) exigem positive; log(exp x) exige real(x);
 //           exp(log x) exige positive(x); sin(arcsin x)/cos(arccos x) exigem -1<x<1 declarado.
 // Orçamento: cada visita desconta CanonBudget; esgotado devolve a entrada intacta.
