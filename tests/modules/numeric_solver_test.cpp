@@ -269,7 +269,18 @@ void test_otimizacao_local() {
       find_minimum(pow(X(), 2), {StartPoint{X(), one()}}, {cond_less(X(), number(1))});
   check(constrained.point.empty() && is_failure(constrained.failure),
         "restrições não implementadas => ausência (jamais mínimo inviável silencioso)");
+}
 
+// Bug corrigido (auditoria paramétrica): objetivo com PARÂMETRO simbólico é não-amostrável —
+// a amostra antiga descartava o operando desconhecido em silêncio (x²−b·x valia −1/4 como se
+// b=1). Contrato: ausência estruturada, nunca palpite sobre parâmetros livres.
+void test_objetivo_parametrico_ausente() {
+  const OptimizationResult parametric =
+      find_minimum(make_add({pow(X(), 2), make_mul({make_mul({number(-1), symbol("b")}), X()})}),
+                   {StartPoint{X(), one()}});
+  check(parametric.status == NumericStatus::NotConverged &&
+            is_failure(parametric.failure) && parametric.point.empty(),
+        "objetivo com símbolo livre => ausência honesta (sem descartar parâmetro como neutro)");
 }
 
 void test_ode_rk4() {
@@ -468,6 +479,7 @@ int main() {
   scenario("somas-ausentes-honestas", test_somas_ausentes_honestas);
   scenario("integrais-adaptativas", test_integrais_adaptativas);
   scenario("otimizacao-local", test_otimizacao_local);
+  scenario("otimizacao-parametrica-ausente", test_objetivo_parametrico_ausente);
   scenario("ode-rk4", test_ode_rk4);
   scenario("ode-limites-tipados", test_ode_limites_tipados);
   scenario("interpolante-valida", test_interpolante_valida);

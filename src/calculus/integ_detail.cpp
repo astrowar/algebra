@@ -9,6 +9,7 @@
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
 #include "solver/solve_detail.hpp"
+#include "symmath/algebra/expand.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -299,20 +300,169 @@ std::vector<Rational> all_rational_roots(const DensePoly& poly) {
   return roots;
 }
 
-// Walker recursivo: coleta nonzero(x − raiz) para cada denominador com raízes racionais.
+// --- camada paramétrica: aritmética polinomial em x com coeficientes Expressão -----------------
+// Polinômios em `var` com coeficientes LIVRES de var (parâmetros simbólicos). Coeficiente novo
+// passa por expand+fold (normalização única da camada compartilhada) para formas limpas;
+// zero estrutural é sempre try_rational-zero. Ausência honesta em tudo que não dobra.
+
+Expression canon_coeff(Expression value) {
+  return calc_detail::fold_exact(expand(value));
+}
+
+bool coeff_is_zero(const Expression& coeff) {
+  const auto value = coeff.try_rational();
+  return value && value->is_zero();
+}
+
+long long poly_degree(const ExprPoly& poly) {
+  for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
+    if (!coeff_is_zero(poly[static_cast<std::size_t>(i)])) return i;
+  return -1;
+}
+
+ExprPoly poly_trimmed(ExprPoly poly) {
+  while (!poly.empty() && coeff_is_zero(poly.back())) poly.pop_back();
+  return poly;
+}
+
+Expression at_coeff(const ExprPoly& poly, std::size_t index) {
+  return index < poly.size() ? poly[index] : number(0);
+}
+
+ExprPoly poly_add(const ExprPoly& left, const ExprPoly& right) {
+  const std::size_t size = std::max(left.size(), right.size());
+  ExprPoly out(size);
+  for (std::size_t i = 0; i < size; ++i)
+    out[i] = canon_coeff(make_add({at_coeff(left, i), at_coeff(right, i)}));
+  return poly_trimmed(std::move(out));
+}
+
+ExprPoly poly_sub(const ExprPoly& left, const ExprPoly& right) {
+  const std::size_t size = std::max(left.size(), right.size());
+  ExprPoly out(size);
+  for (std::size_t i = 0; i < size; ++i)
+    out[i] = canon_coeff(at_coeff(left, i) - at_coeff(right, i));
+  return poly_trimmed(std::move(out));
+}
+
+ExprPoly poly_mul(const ExprPoly& left, const ExprPoly& right) {
+  if (left.empty() || right.empty()) return {};
+  ExprPoly out(left.size() + right.size() - 1, number(0));
+  for (std::size_t i = 0; i < left.size(); ++i) {
+    if (coeff_is_zero(left[i])) continue;
+    for (std::size_t j = 0; j < right.size(); ++j)
+      if (!coeff_is_zero(right[j]))
+        out[i + j] = canon_coeff(
+            make_add({out[i + j], make_mul({left[i], right[j]})}));
+  }
+  return poly_trimmed(std::move(out));
+}
+
+// Leitura recursiva: free_of ⇒ constante; Add/Mul achatam e combinam; Pow inteiro ≥ 0 repete
+// produto; expoente negativo/fracionário/simbólico ou Fn de x ⇒ nullopt (ausência honesta).
+std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
+  if (calc_detail::free_of(e, var)) return ExprPoly{e};
+  std::vector<Expression> children;
+  NodeType kind = e.type();
+  if (kind == NodeType::Add || kind == NodeType::Mul) canon_flatten(e, kind, children);
+  else if (kind == NodeType::Pow) children = {e.args()[0]};
+  else if (kind == NodeType::Symbol && expr_equal(e, var)) return ExprPoly{number(0), number(1)};
+  else return std::nullopt;
+  std::optional<ExprPoly> acc;
+  for (const Expression& child : children) {
+    const auto part = read_poly(child, var);
+    if (!part) return std::nullopt;
+    if (kind == NodeType::Mul && !acc) acc = *part;
+    else if (kind == NodeType::Mul) acc = poly_mul(*acc, *part);
+    else acc = acc ? poly_add(*acc, *part) : *part;
+  }
+  if (kind != NodeType::Pow) return acc;
+  const auto power = e.args()[1].try_rational();
+  if (!power || !power->is_integer() || power->is_negative()
+      || !power->numerator().fits_long_long()) return std::nullopt;
+  const long long times = power->numerator().to_long_long();
+  if (times > 8) return std::nullopt;   // teto honesto de repetição (expansão combinatória)
+  ExprPoly acc_pow{number(1)};
+  for (long long i = 0; i < times; ++i) acc_pow = poly_mul(acc_pow, *acc);
+  return acc_pow;
+}
+
+// Raiz quadrada de um PRODUTO c·∏u_i^{2n}: agrupamento por base, todos os expoentes pares e
+// c quadrado perfeito racional; a identidade E² ≡ produto é PROVADA por expand antes de aceito.
+struct FactorTally {
+  Rational coefficient{1};
+  std::vector<std::pair<Expression, long long>> powers;
+};
+
+std::optional<FactorTally> tally_product(const Expression& product) {
+  std::vector<Expression> factors;
+  canon_flatten(product, NodeType::Mul, factors);
+  FactorTally tally;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) {
+      tally.coefficient = canon_rat_mul(tally.coefficient, *literal);
+      continue;
+    }
+    Expression base = factor;
+    long long exponent = 1;
+    if (factor.type() == NodeType::Pow) {
+      const auto power = factor.args()[1].try_rational();
+      if (!power || !power->is_integer() || power->is_negative()
+          || !power->numerator().fits_long_long()) return std::nullopt;
+      base = factor.args()[0];
+      exponent = power->numerator().to_long_long();
+    }
+    bool merged = false;
+    for (auto& entry : tally.powers)
+      if (expr_equal(entry.first, base)) { entry.second += exponent; merged = true; break; }
+    if (!merged) tally.powers.emplace_back(base, exponent);
+  }
+  return tally;
+}
+
+std::optional<Expression> assemble_square_root(const FactorTally& tally) {
+  for (const auto& [base, exponent] : tally.powers)
+    if (exponent % 2 != 0) return std::nullopt;
+  const auto coefficient_root = solver_detail::exact_sqrt(tally.coefficient);
+  if (!coefficient_root) return std::nullopt;
+  Expression root = canon_rat_expr(*coefficient_root);
+  for (const auto& [base, exponent] : tally.powers)
+    root = canon_coeff(make_mul({root, make_pow(base, number(exponent / 2))}));
+  return root;
+}
+
+// --- F4 sobre bases paramétricas ------------------------------------------------------------
+
+// Polos de uma base de Pow-negative: raízes racionais via DensePoly OU raízes simbólicas de
+// quadrática paramétrica com discriminante quadrado; ambas publicam nonzero(x − raiz).
+void collect_base_poles(const Expression& base, const Expression& var, Assumptions& conditions,
+                        std::size_t& found) {
+  if (const auto dense = solver_detail::univariate_coeffs(base, var, Assumptions{})) {
+    for (const Rational& root : all_rational_roots(*dense)) {
+      const Expression shifted = make_add({var, canon_rat_expr(canon_rat_neg(root))});
+      conditions = conditions.with(nonzero(shifted));
+      ++found;
+    }
+    return;
+  }
+  const auto quad = read_param_quadratic(base, var);
+  if (!quad || !quad->parameterized) return;
+  for (const Expression* root : {&quad->root_plus, &quad->root_minus}) {
+    if (found >= kMaxPoleConditions) return;
+    const Expression shifted = calc_detail::fold_exact(make_add({var, -(*root)}));
+    conditions = conditions.with(nonzero(shifted));
+    ++found;
+  }
+}
+
+// (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido.
 void collect_poles(const Expression& node, const Expression& var, Assumptions& conditions,
                    std::size_t& found) {
   if (node.is_null() || found >= kMaxPoleConditions) return;
   if (node.type() == NodeType::Pow && node.args().size() == 2) {
     if (const auto power = node.args()[1].try_rational())
       if (power->is_negative())
-        if (const auto dense =
-                solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
-          for (const Rational& root : all_rational_roots(*dense)) {
-            const Expression shifted = make_add({var, canon_rat_expr(canon_rat_neg(root))});
-            conditions = conditions.with(nonzero(shifted));
-            ++found;
-          }
+        collect_base_poles(node.args()[0], var, conditions, found);
   }
   for (const auto& arg : node.args()) collect_poles(arg, var, conditions, found);
 }
@@ -329,7 +479,14 @@ std::optional<ImproperSplit> split_improper(const Expression& numerator,
                                             const Expression& denominator,
                                             const Expression& var) {
   auto normalized = normalize_pair(numerator, denominator, var);
-  if (!normalized) return std::nullopt;
+  if (!normalized) {
+    // Caminho paramétrico: outros átomos (parâmetros livres) — divisão euclidiana com
+    // coeficientes Expressão, PROVADA por expand antes de ser aceita.
+    const auto num_poly = expr_poly_read(numerator, var);
+    const auto den_poly = expr_poly_read(denominator, var);
+    if (!num_poly || !den_poly) return std::nullopt;
+    return param_divide(*num_poly, *den_poly, var);
+  }
   const long long num_degree = degree_in_var(normalized->num);
   const long long den_degree = degree_in_var(normalized->den);
   if (den_degree < 1 || num_degree < den_degree) return std::nullopt;   // própria: fora daqui
@@ -412,6 +569,130 @@ std::optional<Assumptions> pole_conditions(const Expression& integrand, const Ex
   collect_poles(integrand, var, conditions, found);
   if (found == 0) return std::nullopt;
   return conditions;
+}
+
+// --- implementações da camada paramétrica (contrato no header) ---------------------------------
+
+std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var) {
+  if (e.is_null() || var.is_null()) return std::nullopt;
+  return read_poly(e, var);
+}
+
+Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var) {
+  std::vector<Expression> terms;
+  for (std::size_t power = 0; power < coeffs.size(); ++power)
+    if (!coeff_is_zero(coeffs[power]))
+      terms.push_back(power == 0
+                          ? coeffs[power]
+                          : canon_coeff(make_mul({coeffs[power], make_pow(var, number(power))})));
+  if (terms.empty()) return number(0);
+  return calc_detail::fold_exact(make_add(terms));
+}
+
+// Um passo da divisão longa: termo = r_deg/den_lead; subtrai term·x^shift·den. Estagnação de
+// grau (coeficiente dominante não invertível neste anel) aborta honestamente.
+bool division_step(ExprPoly& remainder, ExprPoly& quotient, const ExprPoly& denominator,
+                   long long den_degree) {
+  const long long rem_degree = poly_degree(remainder);
+  const Expression term =
+      canon_coeff(at_coeff(remainder, static_cast<std::size_t>(rem_degree))
+                  / at_coeff(denominator, static_cast<std::size_t>(den_degree)));
+  const std::size_t shift = static_cast<std::size_t>(rem_degree - den_degree);
+  ExprPoly shifted_den(shift, number(0));
+  shifted_den.insert(shifted_den.end(), denominator.begin(), denominator.end());
+  ExprPoly term_poly(shift, number(0));
+  term_poly.push_back(term);
+  remainder = poly_sub(remainder, poly_mul(term_poly, shifted_den));
+  quotient = poly_add(quotient, term_poly);
+  return poly_degree(remainder) < rem_degree;
+}
+
+std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
+                                          const ExprPoly& denominator,
+                                          const Expression& var) {
+  const long long den_degree = poly_degree(denominator);
+  if (den_degree < 1 || poly_degree(numerator) < den_degree) return std::nullopt;
+  ExprPoly quotient;
+  ExprPoly remainder = numerator;
+  int guard = 0;
+  while (poly_degree(remainder) >= den_degree && ++guard <= 32) {
+    if (!division_step(remainder, quotient, denominator, den_degree)) return std::nullopt;
+  }
+  const Expression whole = expr_poly_render(quotient, var);
+  const Expression rest = expr_poly_render(remainder, var);
+  const Expression proof = calc_detail::fold_exact(
+      expand(make_add({make_mul({whole, expr_poly_render(denominator, var)}), rest})));
+  const Expression target = calc_detail::fold_exact(expand(expr_poly_render(numerator, var)));
+  if (!expr_equal(proof, target)) return std::nullopt;   // identidade não provada: ausência
+  return ImproperSplit{whole, rest};
+}
+
+std::optional<Expression> symbolic_square_root(const Expression& radicand) {
+  if (radicand.is_null()) return std::nullopt;
+  const Expression norm = calc_detail::fold_exact(expand(radicand));
+  if (const auto value = norm.try_rational()) {
+    const auto root = solver_detail::exact_sqrt(*value);
+    return root ? std::optional<Expression>{canon_rat_expr(*root)} : std::nullopt;
+  }
+  if (norm.type() == NodeType::Pow && norm.args().size() == 2) {
+    const auto power = norm.args()[1].try_rational();
+    if (!power || !power->is_integer() || power->is_negative()
+        || !power->numerator().fits_long_long()) return std::nullopt;
+    const long long times = power->numerator().to_long_long();
+    if (times % 2 != 0) return std::nullopt;
+    const auto inner = symbolic_square_root(norm.args()[0]);
+    return inner ? std::optional<Expression>{
+                       calc_detail::fold_exact(make_pow(*inner, number(times / 2)))}
+                 : std::nullopt;
+  }
+  if (norm.type() == NodeType::Mul) {
+    const auto tally = tally_product(norm);
+    const auto root = tally ? assemble_square_root(*tally) : std::nullopt;
+    if (!root) return std::nullopt;
+    const Expression squared = calc_detail::fold_exact(expand(make_mul({*root, *root})));
+    return expr_equal(squared, norm) ? root : std::nullopt;   // prova E² ≡ radicando
+  }
+  return std::nullopt;
+}
+
+std::optional<ParamQuadratic> read_param_quadratic(const Expression& base, const Expression& var) {
+  const auto coeffs = expr_poly_read(base, var);
+  if (!coeffs || coeffs->size() != 3) return std::nullopt;
+  ParamQuadratic info;
+  info.coeffs = *coeffs;
+  info.parameterized = false;
+  for (const Expression& coeff : *coeffs)
+    if (!coeff.try_rational()) info.parameterized = true;
+  const Expression discriminant = canon_coeff(
+      make_mul({(*coeffs)[1], (*coeffs)[1]})
+      - make_mul({number(4), (*coeffs)[2], (*coeffs)[0]}));
+  const auto zero_disc = discriminant.try_rational();
+  if (expr_equal(discriminant, number(0))
+      || (zero_disc && zero_disc->is_zero())) return std::nullopt;   // raiz dupla: território Q
+  const auto root = symbolic_square_root(discriminant);
+  if (!root) return std::nullopt;
+  const auto zero_root = root->try_rational();
+  if (expr_equal(*root, number(0)) || (zero_root && zero_root->is_zero())) return std::nullopt;
+  const Expression twice_a = canon_coeff(make_mul({number(2), (*coeffs)[2]}));
+  const Expression minus_b = canon_coeff(-(*coeffs)[1]);
+  info.root_plus = canon_coeff((minus_b + *root) / twice_a);
+  info.root_minus = canon_coeff((minus_b - *root) / twice_a);
+  return info;
+}
+
+std::optional<Expression> reduce_param_quotient(const Expression& numerator,
+                                               const Expression& denominator) {
+  CanonBudget budget{kCanonBudget};
+  CanonAtoms atoms;
+  const auto numer_poly = canon_polynomial(expand(numerator), Assumptions{}, budget, &atoms);
+  const auto denom_poly = canon_polynomial(expand(denominator), Assumptions{}, budget, &atoms);
+  if (!numer_poly || !denom_poly) return std::nullopt;
+  const auto division = canon_poly_div(*numer_poly, *denom_poly, budget);
+  if (!division || !division->second.empty()) return std::nullopt;   // divisão não-exata: ausência
+  const auto rendered =
+      canon_render(division->first, atoms, CanonRenderOrder::DegreeDesc);
+  if (!rendered) return std::nullopt;
+  return calc_detail::fold_exact(*rendered);
 }
 
 }  // namespace calc_integ

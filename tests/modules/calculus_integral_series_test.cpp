@@ -769,10 +769,11 @@ void test_l9_divisao_impropria() {
   golden_case("2.101 resto constante", make_pow(addv({X(), number(1)}), number(2)) / X(),
               addv({make_mul({rational(1, 2), pow(X(), number(2))}),
                     make_mul({number(2), X()}), log(X())}));
-  // Univariado é pré-condição da divisão: átomo y restante mantém ausência honesta
-  // (a proposta multivariada cai no oráculo de derivação, que a REJEITA — jamais publica).
-  golden_absence("L9 parametrico em y", (X() + Y()) / addv({X(), number(1)}),
-                 "numerador com átomo y: univariado em x falha; oráculo rejeita propostas");
+  // Parâmetros simbólicos no caminho L9 (missão paramétrica): (x+y)/(x+1) = 1 + (y−1)/(x+1)
+  // ⇒ ∫ = x + (y−1)·log(x+1). A divisão euclidiana paramétrica prova q·den+r ≡ num via expand
+  // e o ORÁCULO de derivação confirma — o que antes era ausência honesta agora fecha.
+  golden_case("L9 parametrico em y", (X() + Y()) / addv({X(), number(1)}),
+              addv({X(), make_mul({addv({number(-1), Y()}), log(addv({X(), number(1)}))})}));
 }
 
 // --- NÍVEL L8: FRAÇÕES PARCIAIS SOBRE Q (G&R 2.102/2.103) ---------------------------------
@@ -1232,6 +1233,7 @@ int main() {
 
 void register_scenario_groups();
 void register_unit_scenarios();
+void test_camada_parametrica();
 
 void register_scenario_groups() {
   scenario("politicas-integration", test_politicas_integration);
@@ -1275,6 +1277,89 @@ void register_unit_scenarios() {
   scenario("unidade7-produto-quadrados-resolvido", test_unidade7_produto_quadrados_resolvido);
   scenario("unidade7-fechamento-orbite", test_unidade7_fechamento_orbite);
   scenario("unidade7-reciproca-e-log-potencias", test_unidade7_reciproca_log_pot);
+  scenario("camada-parametrica-integracao", test_camada_parametrica);
+}
+
+// --- Camada paramétrica (missão paramétrica A): frações parciais com coeficientes-símbolo ------
+// ∫dx/(x²−a²) fecha por parciais sobre raizes simbólicas ±a; ∫ln(x²−a²) fecha por partes +
+// divisão euclidiana paramétrica. Todo resultado passa pelo oráculo oficial de derivação.
+// ∫ln(x²+a²) permanece AUSÊNCIA honesta: discriminante −4a² não é quadrado estrutural em Q(a)
+// sem decisão de ramo (classificado como gap no relatório da missão).
+void parametric_sibling_and_poles() {
+  const Expression a = symbol("a");
+  const Expression trig = pow(X(), number(2)) - pow(a, number(2));
+  const Expression recip = make_pow(trig, number(-1));
+
+  // Sibling dourado: ∫dx/(x²−a²) — forma log com polos simbólicos; F4 publica nonzero(x±a).
+  const IntegrationResult sibling = integrate(recip, X(), antiderivative_only());
+  check(sibling.resolved(), "∫dx/(x²−a²) fecha sobre parâmetro simbólico 'a'");
+  check(derivation_oracle(recip, sibling.value),
+        "∫dx/(x²−a²) confirmada derivando (parciais simbólicas ±a)");
+  std::size_t poles = 0;
+  for (const auto& item : sibling.conditions.items())
+    if (item.kind == PredicateKind::Nonzero) ++poles;
+  check(poles == 2, "canal F4 publica os dois polos simbólicos nonzero(x±a)");
+}
+
+void parametric_trigger_and_gap() {
+  const Expression a = symbol("a");
+  const Expression trig = pow(X(), number(2)) - pow(a, number(2));
+  const Expression recip = make_pow(trig, number(-1));
+
+  // Caso-gatilho da missão: ∫ln(x²−a²)dx = x·ln(x²−a²) − 2x + a·ln((x+a)/(x−a)) + C.
+  // Conferido POR ORÁCULO: a forma correta carrega o coeficiente 'a' (o "2" do enunciado só
+  // vale para a=2 — verificação por derivação rejeitaria a forma literal do pedido).
+  const IntegrationResult trigger = integrate(log(trig), X(), antiderivative_only());
+  check(trigger.resolved(), "∫ln(x²−a²)dx fecha sobre parâmetro simbólico 'a'");
+  check(derivation_oracle(log(trig), trigger.value),
+        "∫ln(x²−a²) confirmada derivando (partes + divisão paramétrica)");
+
+  // Parte intermediária dourada: ∫2x²/(x²−a²)dx = 2x + a·ln(x−a) − a·ln(x+a).
+  const IntegrationResult parts_mid =
+      integrate(make_mul({number(2), pow(X(), number(2)), recip}), X(), antiderivative_only());
+  check(parts_mid.resolved(), "∫2x²/(x²−a²)dx fecha (divisão euclidiana paramétrica)");
+  check(derivation_oracle(make_mul({number(2), pow(X(), number(2)), recip}), parts_mid.value),
+        "∫2x²/(x²−a²) confirmada derivando");
+}
+
+void parametric_absence_and_regression() {
+  const Expression a = symbol("a");
+  // Gap declarado: ∫ln(x²+a²) — discriminante −4a² fora do quadrado estrutural (sem decisão
+  // de ramo publicável); ausência honesta preservada.
+  golden_absence("param-ln-x2-plus-a2",
+                 log(pow(X(), number(2)) + pow(a, number(2))),
+                 "discriminante −4a² não-quadrado-estrutural: sem decisão de ramo, ausência");
+
+  // Regressão racional: caminho puramente racional NÃO mudou (mesma forma G&R anterior).
+  golden_case("regressao 1/(x^2-4)", make_pow(pow(X(), number(2)) - number(4), number(-1)),
+              make_add({make_mul({rational(1, 4), log(addv({X(), number(-2)}))}),
+                        make_mul({rational(-1, 4), log(addv({X(), number(2)}))})}));
+}
+
+void parametric_absence_and_regression();
+void parametric_scale_goldens();
+
+void test_camada_parametrica() {
+  parametric_sibling_and_poles();
+  parametric_trigger_and_gap();
+  parametric_absence_and_regression();
+  parametric_scale_goldens();
+}
+
+// Siblings da escala simbólica (proporcionalidade monomial com s livre de x): o oráculo confirma
+// cada proposta; regressão controlada: "s" jamais depende da incógnita (free_of guard).
+void parametric_scale_goldens() {
+  const Expression a = symbol("a");
+  const Expression quad = pow(X(), number(2)) + pow(a, number(2));
+  const IntegrationResult log_row =
+      integrate(make_mul({number(2), a, X()}) / quad, X(), antiderivative_only());
+  check(log_row.resolved(), "∫2ax/(x²+a²)dx fecha (log-ratio com escala simbólica s=a)");
+  check(derivation_oracle(make_mul({number(2), a, X()}) / quad, log_row.value),
+        "∫2ax/(x²+a²) confirmada derivando");
+  const IntegrationResult exp_row = integrate(exp(make_mul({a, X()})), X(), antiderivative_only());
+  check(exp_row.resolved(), "∫e^{ax}dx fecha (substituição com jacobiana paramétrica)");
+  check(derivation_oracle(exp(make_mul({a, X()})), exp_row.value),
+        "∫e^{ax} confirmada derivando");
 }
 
 void register_gr_and_series_scenarios() {

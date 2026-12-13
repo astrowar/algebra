@@ -74,5 +74,45 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 // Canal informacional (finding F4): propagação downstream plena segue GAP documentado.
 std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var);
 
+// --- camada paramétrica: polinômio em `var` com coeficientes Expressão arbitrárias --------------
+// Acionada quando o caminho canônico de átomo único recusa (outros átomos = parâmetros livres).
+// Coeficientes são Expressões LIVRES de var; vetor vazio == identicamente zero. Nada de segunda
+// verdade: construção só pelas fábricas do núcleo + fold_exact; toda divisão é PROVADA por
+// expand(q·den + r ≡ num) antes de ser aceita (ausência honesta fora da dobra exata).
+using ExprPoly = std::vector<Expression>;
+
+// Lê `e` como polinômio em `var` (expoentes inteiros >= 0 de x; parâmetros viram coeficientes).
+std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var);
+
+// Reconstrói a Expressão soma_k coef_k·var^k (zeros omitidos; lista vazia => número zero).
+Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var);
+
+// Divisão euclidiana sobre ExprPoly: num = q·den + r com a identidade PROVADA via expand.
+// Resto sem grau menor que den (coeficiente dominante não invertível) => nullopt honesto.
+std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
+                                          const ExprPoly& denominator,
+                                          const Expression& var);
+
+// Raiz quadrada SIMBÓLICA estrutural: devolve E com E² ≡ radicand (PROVADO por expand) para os
+// padrões c·∏u_i^{2n} (c racional quadrado perfeito; expoentes pares). Senão nullopt — nunca
+// aproximação float.
+std::optional<Expression> symbolic_square_root(const Expression& radicand);
+
+// Quadrática paramétrica A·x²+B·x+C (coeficientes livres de var) cujo discriminante B²−4AC é um
+// quadrado estrutural E²: raízes r± = (−B±E)/(2A) prontas para parciais/log-form.
+struct ParamQuadratic {
+  ExprPoly coeffs;        // [C, B, A] crescente, size == 3
+  Expression root_plus;   // (−B + E)/(2A)
+  Expression root_minus;  // (−B − E)/(2A)
+  bool parameterized;     // true quando algum coeficiente NÃO é literal racional
+};
+std::optional<ParamQuadratic> read_param_quadratic(const Expression& base, const Expression& var);
+
+// Quociente EXATO de duas Expressões-polinômio nos parâmetros (camada canônica compartilhada):
+// devolve q com numer = q·denom provado (resto vazio) ou nullopt — usado para limpar os
+// coeficientes de parciais (ex.: 2a²/(2a) = a) sem aproximação.
+std::optional<Expression> reduce_param_quotient(const Expression& numerator,
+                                               const Expression& denominator);
+
 }  // namespace calc_integ
 }  // namespace symmath

@@ -239,6 +239,48 @@ std::optional<Rational> proportional_scale(const Expression& numer, const Expres
   return ratio;
 }
 
+// Escala SIMBÓLICA (parâmetro livre de x): caminho paramétrico da proporcionalidade — caso
+// MONOMIAL único em ambos os lados lido pela camada canônica (registro de átomos). A escala sai
+// da DIFERENÇA DE EXPOENTES dos monômios vezes a razão RACIONAL dos coeficientes (sem dividir
+// expressões simbólicas — forma limpa por construção, ex. ∫2ax/(x²+a²) ⇒ s = a). A corretude
+// matemática é papel do ORÁCULO oficial (verified_primitive confirma toda proposta — arquitetura
+// "a tabela propõe, a derivação confirma"); aqui vale só o critério estrutural.
+std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Rational& left_coeff,
+                                              const MonoKey& right_key, const Rational& right_coeff,
+                                              const CanonAtoms& atoms, const Expression& var) {
+  const auto coeff_ratio = canon_rat_div(left_coeff, right_coeff);
+  if (!coeff_ratio) return std::nullopt;
+  std::vector<Expression> factors{canon_rat_expr(*coeff_ratio)};
+  for (const auto source : {&left_key, &right_key}) {
+    const int sign = source == &left_key ? 1 : -1;
+    for (const auto& entry : *source) {
+      const auto atom = atoms.find(entry.first);
+      if (entry.second == 0 || atom == atoms.end()) continue;
+      factors.push_back(make_pow(atom->second, number(sign * entry.second)));
+    }
+  }
+  const Expression scale = calc_detail::fold_exact(make_mul(factors));
+  // A escala é uma CONSTANTE da substituição: fator com a própria incógnita invalida a dobra
+  // (caso x·sen x — seria um "s = x" espúrio que mataria a linha de partes por engano).
+  if (!calc_detail::free_of(scale, var)) return std::nullopt;
+  return scale;
+}
+
+std::optional<Expression> proportional_scale_expr(const Expression& numer,
+                                                 const Expression& den_prime,
+                                                 const Expression& var) {
+  if (const auto rational_scale = proportional_scale(numer, den_prime))
+    return canon_rat_expr(*rational_scale);
+  CanonBudget budget{512};
+  CanonAtoms atoms;
+  const auto lhs = canon_polynomial(expand(numer), Assumptions{}, budget, &atoms);
+  const auto rhs = canon_polynomial(expand(den_prime), Assumptions{}, budget, &atoms);
+  if (!lhs || !rhs || lhs->empty() || rhs->empty() || lhs->size() != 1 || rhs->size() != 1)
+    return std::nullopt;   // fora do caso monomial: permanece ausência das linhas racionais
+  return monomial_ratio_scale(lhs->begin()->first, lhs->begin()->second,
+                              rhs->begin()->first, rhs->begin()->second, atoms, var);
+}
+
 // Fórmula ∫f'/f = log(f) com f polinomial: cobre ∫dx/x, ∫dx/(ax+b) e ∫2x/(x²+1) (tsv R03-003).
 // O denominador é derivado pelo differentiate() PÚBLICO — nenhuma segunda verdade derivativa.
 std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x) {
@@ -250,9 +292,9 @@ std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x
                                : calc_detail::fold_exact(make_mul(shape.numerators));
   const Expression den_prime = differentiate(shape.denominator, x);
   if (den_prime.is_null()) return std::nullopt;
-  const auto scale = proportional_scale(numer, den_prime);
+  const auto scale = proportional_scale_expr(numer, den_prime, x);
   if (!scale) return std::nullopt;
-  return scale_by(canon_rat_expr(*scale), log(shape.denominator));
+  return scale_by(*scale, log(shape.denominator));
 }
 
 // Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
@@ -401,9 +443,9 @@ std::optional<Expression> composite_proposal(const std::vector<Expression>& fact
       rest.empty() ? number(1) : calc_detail::fold_exact(make_mul(rest));
   const Expression jacobian = differentiate(kernel.inner, x);
   if (jacobian.is_null()) return std::nullopt;
-  const auto scale = proportional_scale(remainder, jacobian);
+  const auto scale = proportional_scale_expr(remainder, jacobian, x);
   if (!scale) return std::nullopt;
-  return scale_by(canon_rat_expr(*scale), kernel.antiderivative);
+  return scale_by(*scale, kernel.antiderivative);
 }
 
 // Produto com UM núcleo tabelado K(g) cujo resto casa com a jacobiana: tenta CADA fator como
@@ -641,6 +683,55 @@ std::optional<Expression> row_identity_candidate(const Expression& e, const Expr
   return integrate_node(calc_detail::fold_exact(expand(rewritten)), x, depth + 1, deeper);
 }
 
+// --- LINHA PARAMÉTRICA: fração própria (Mx+N)/(Ax²+Bx+C) com coeficientes-parametra e -----------
+// discriminante B²−4AC = E² estruturalmente reconhecido: parciais sobre raízes simbólicas
+// r± = (−B±E)/(2A): s± = (M·r±+N)/((r±∓r...)·A); primitiva s₊·log(x−r₊) + s₋·log(x−r₋).
+// Casos PURAMENTE racionais deferem às linhas tradicionais (comportamento existente intacto);
+// toda proposta é confirmada pelo oráculo de derivação no topo (verified_primitive). Domínio:
+// polos publicáveis via F4 (nonzero(x−r±)) — política honesta de ramos preservada.
+// Normalização paramétrica: expand funde termos semelhantes QUE fold_exact não funde (a+b−b = a
+// exige normalização polinomial da camada compartilhada — poly_canon via expand).
+Expression param_canon(const Expression& value) {
+  return calc_detail::fold_exact(expand(value));
+}
+
+std::optional<Expression> share_of(const Expression& m, const Expression& n,
+                                   const Expression& root, const Expression& other,
+                                   const Expression& lead) {
+  const Expression lift = param_canon(make_add({make_mul({m, root}), n}));
+  const Expression span = param_canon(make_mul({param_canon(root - other), lead}));
+  // Forma limpa quando a divisão é exata sobre os parâmetros (2a²/(2a) = a); caso contrário
+  // mantém a forma de fração honesta — o oráculo decide em ambos os casos.
+  if (const auto reduced = calc_integ::reduce_param_quotient(lift, span)) return reduced;
+  return std::optional<Expression>{param_canon(lift / span)};
+}
+
+std::optional<Expression> log_of_shift(const Expression& var, const Expression& root) {
+  return std::optional<Expression>{log(param_canon(var - root))};
+}
+
+std::optional<Expression> row_param_quadratic(const Expression& e, const Expression& x) {
+  const auto reciprocal = split_reciprocal(e);
+  if (!reciprocal) return std::nullopt;
+  const auto quad = calc_integ::read_param_quadratic(reciprocal->denominator, x);
+  if (!quad || !quad->parameterized) return std::nullopt;
+  const Expression numer = reciprocal->numerators.empty()
+                               ? number(1)
+                               : calc_detail::fold_exact(make_mul(reciprocal->numerators));
+  const auto num_coeffs = calc_integ::expr_poly_read(numer, x);
+  if (!num_coeffs || num_coeffs->size() > 2) return std::nullopt;   // grau > 1: divisão primeiro
+  const Expression m = num_coeffs->size() == 2 ? (*num_coeffs)[1] : number(0);
+  const Expression n = num_coeffs->empty() ? number(0) : (*num_coeffs)[0];
+  const Expression lead = quad->coeffs[2];
+  const auto s_plus = share_of(m, n, quad->root_plus, quad->root_minus, lead);
+  const auto s_minus = share_of(m, n, quad->root_minus, quad->root_plus, lead);
+  if (!s_plus || !s_minus) return std::nullopt;
+  auto proposal = calc_detail::fold_exact(
+      make_add({scale_by(*s_plus, *log_of_shift(x, quad->root_plus)),
+                scale_by(*s_minus, *log_of_shift(x, quad->root_minus))}));
+  return proposal;
+}
+
 // Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
@@ -657,6 +748,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
       if (const auto split = row_reciprocal_split(e, x, depth, trail)) return split;
       if (const auto combined = row_exponent_combine(e, x, depth, trail)) return combined;
       if (const auto reduced = row_affine_power_reduce(e, x, depth, trail)) return reduced;
@@ -676,6 +768,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
       if (const auto atan_row = row_atan(e, x)) return atan_row;
       if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
       if (const auto split = row_reciprocal_split(e, x, depth, trail)) return split;
       if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
       if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
@@ -695,7 +788,14 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       }
       if (expr_equal(args[0], x)) return body;
       const auto affine = affine_shape(args[0], x);       // substituição linear simples
-      if (!affine) return std::nullopt;
+      if (!affine) {
+        // Jacobiana PARAMÉTRICA: ∫K(a·x)dx = K-primitiva/jacobiana quando 1 ≡ s·g′ com s
+        // simbólico (cobre ∫e^{ax} = e^{ax}/a). O oráculo confirma a proposta no topo.
+        const Expression jacobian = differentiate(args[0], x);
+        if (jacobian.is_null()) return std::nullopt;
+        const auto scale = proportional_scale_expr(number(1), jacobian, x);
+        return scale ? std::optional<Expression>{scale_by(*scale, *body)} : std::nullopt;
+      }
       return scale_by(canon_rat_expr(one_over(affine->slope)), *body);
     }
     default: return std::nullopt;                         // formas fora da tabela: ausência

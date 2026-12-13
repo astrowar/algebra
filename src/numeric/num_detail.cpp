@@ -55,6 +55,9 @@ double rational_double(const Rational& value) {
 }
 
 // Combina todos os operandos com um operador duplo determinístico (ordem de avaliação fixa).
+// Operando NÃO amostrável propaga AUSÊNCIA (nullopt): descartá-lo em silêncio transformaria
+// parâmetros simbólicos em elemento neutro — exatamente o "palpite" que o contrato do módulo
+// proíbe (find_minimum(x²−b·x) reportava −1/4 como se b=1).
 template <typename Eval, typename Step>
 std::optional<double> combine(const std::vector<Expression>& args, const Expression& var,
                               const Rational& point, Eval&& child, Step&& step) {
@@ -62,7 +65,7 @@ std::optional<double> combine(const std::vector<Expression>& args, const Express
   if (!acc) return acc;
   for (std::size_t i = 1; i < args.size(); ++i) {
     const auto next = child(args[i], var, point);
-    if (!next) return acc;
+    if (!next) return std::nullopt;
     acc = step(*acc, *next);
   }
   return acc;
