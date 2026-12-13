@@ -267,13 +267,15 @@ mais que o código e não vai para flash):
 | Métrica | Valor atual |
 | --- | --- |
 | código da lib (soma dos objetos, pre-link) | ~520 KB / 142 objetos |
-| `.text` vinculado no binário completo (`symmath_demo`) | ~197 KB (COMDAT funde repetidos) |
+| `.text` vinculado no binário (`symmath_demo`) | ~197 KB (COMDAT funde repetidos) |
 | `embedded_min.stripped.exe` (consumidor mínimo) | **43,0 KiB** |
-| `symmath_demo.stripped.exe` (exercita toda a superfície) | 219,5 KiB |
+| `symmath_demo.stripped.exe` (exemplos legados; NÃO exercita a superfície nova) | 219,5 KiB |
+| consumidor COMPLETO medido (integração simbólica ∫ln(x²−a²) + nintegrate + solve + Cardano + derivada/limite/série + linalg + complexos) | **339,0 KiB** stripped |
 
 O dado que importa para o ESP32: o consumidor mínimo continua em ~43 KiB MESMO com a biblioteca
 inteira implementada — `--gc-sections` + seções por função linkam apenas o que o programa usa.
-O crescimento ficou visível no demo (61 → 219,5 KiB) porque ele exercita todas as operações.
+Quem exercita TODA a superfície paga ~339 KiB (~33% do flash de 1 MiB); cada subsistema isolado
+custa menos — orce pela composição que seu firmware realmente chama.
 
 Três decisões apareceram aqui, e nenhuma é gosto:
 
