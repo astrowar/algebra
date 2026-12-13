@@ -20,6 +20,10 @@
 #include <utility>
 #include <vector>
 
+#ifndef M_PI
+#define M_PI 3.14159265358979323846   // portabilidade: nem toda libc define em modo estricto
+#endif
+
 using namespace symmath;
 using namespace symmath::testing;
 
@@ -664,6 +668,176 @@ void test_sistema_linear_alimentado_por_integral() {
         "sistema com entrada de integral (=4) resolve (1,1) EXATO com unicidade provada");
 }
 
+// =============================================================================
+// Cenário peco-infinito-quantizacao — partícula na caixa 1D (referência Mathematica do
+// usuário convertida ao fluxo da API). Física derivada À MÃO, usada só como verificação
+// independente — nunca como lookup no produto:
+//   ODE psi''(x) + k²ψ(x) = 0; solução geral psi = A·sin(kx) + B·cos(kx)
+//   ψ(0)=0 ⇒ B=0 ;  ψ(L)=0 ⇒ A·sin(kL)=0 ⇒ solução não-trivial exige k = nπ/L
+//   E(n) = ħ²k²/(2m) = n²π²ħ²/(2mL²)
+//   ψₙ(x) = √(2/L)·sin(nπx/L); normalização ∫₀ᴸ ψₙ² dx = 1 sob {L>0, n∈ℤ, n≥1}
+// Convenções documentadas: ħ não tem constante pública no núcleo → symbol("hbar");
+// π usa a factory pública pi(). Coeficientes simbólicos são EXATOS; floats apenas na
+// camada numérica com tolerâncias explícitas da spec.
+// =============================================================================
+
+Expression peco_psi_geral() {
+  // Família geral da ODE do poço: psi = A·sin(kx) + B·cos(kx), A,B,k simbólicos livres.
+  const Expression A = symbol("A"), B = symbol("B"), kk = symbol("k");
+  return add({mul({A, sin(mul({kk, X()}))}), mul({B, cos(mul({kk, X()}))})});
+}
+
+void peco_verifica_odo() {
+  // PIN FORTE e genérico: ψ''+k²ψ≡0 EXATO para A,B,k simbólicos prova a família inteira,
+  // não uma instância (anti-SOLV-003: nada de valores concretos escondendo o caso geral).
+  const Expression segunda = differentiate(differentiate(peco_psi_geral(), X()), X());
+  const Expression residuo = add({segunda, mul({symbol("k"), symbol("k"), peco_psi_geral()})});
+  check(equivalent(residuo, number(0)),
+        "peco-ODO: ψ''+k²ψ≡0 EXATO via equivalent() para A,B,k simbólicos (família inteira)");
+}
+
+void peco_bc_x0_ausencia_honesta() {
+  // GAP DES ('avaliação de trig em pontos especiais: sin(0)=0, cos(0)=1'): substitute aplica
+  // x→0 mas simplify NÃO dobra k·0 nem avalia sin/cos em 0, logo ψ(0)≡B ainda não é demonstrável.
+  // Pina a AUSÊNCIA honesta (ausência > palpite): quando o motor fechar isso, este golden deve
+  // ser convertido em assert positivo.
+  const Expression em_zero = simplify(substitute(peco_psi_geral(), {{X(), number(0)}}));
+  check(!equivalent(em_zero, symbol("B")),
+        "peco-BC(x=0): ausência honesta — sin(k·0)/cos(k·0) não colapsam; ψ(0)=B pendente (DES)");
+}
+
+void peco_bc_xL_colapso_exato() {
+  // Segunda BC com o B=0 implícito da primeira: ψ(L)|_{B=0} ≡ A·sin(kL) EXATAMENTE —
+  // é o colapso estrutural que produz o fator sin(kL) governante da quantização.
+  const Expression em_L = substitute(substitute(peco_psi_geral(), {{X(), symbol("L")}}),
+                                     {{symbol("B"), number(0)}});
+  check(equivalent(em_L, mul({symbol("A"), sin(mul({symbol("k"), symbol("L")}))})),
+        "peco-BC(x=L)|B=0: ψ(L)=A·sin(kL) EXATO (fator sin(kL) que força a quantização)");
+}
+
+void peco_solve_trig_ausencia() {
+  // GAP DES ('resolver equações trigêmetricas simbólicas p/ quantização'): solve(sin(kL)=0)
+  // não tem caminho transcendental-symbolic hoje. O valor k=nπ/L NÃO entra como resposta do
+  // solver — vive apenas na verificação independente deste teste. Pin da ausência observada.
+  const SolutionSet solv =
+      solve({cond_equal(sin(mul({symbol("k"), symbol("L")})), number(0))}, {symbol("k")});
+  check(solv.size() == 0 && solv.status == SolveStatus::Unknown &&
+            solv.failure == FailureKind::NotSupported,
+        "peco-solve: sin(kL)=0 devolve Unknown+NotSupported honesto (gap DES de trig-symbolic)");
+}
+
+struct PecoTriplo {
+  long long n;
+  long long L;
+};
+
+void peco_energia_simbolica_exata() {
+  // E(n) = n²π²ħ²/(2mL²) por factories (pow/pi/rational EXATOS). Em cada triplo concreto
+  // (ħ=m=1), simplify+equivalent conferem contra o coeficiente racional derivado à mão n²/(2L²).
+  const Expression hbar = symbol("hbar"), massa = symbol("m");
+  const Expression nn = symbol("n"), largura = symbol("L");
+  const Expression E = mul({pow(nn, number(2)), pow(pi(), number(2)), pow(hbar, number(2)),
+                            pow(mul({number(2), massa, pow(largura, number(2))}), number(-1))});
+  for (const PecoTriplo t : std::vector<PecoTriplo>{{2, 1}, {3, 2}, {5, 3}}) {
+    const Expression concreta =
+        simplify(substitute(E, {{nn, number(t.n)}, {largura, number(t.L)},
+                                {hbar, number(1)}, {massa, number(1)}}));
+    const Expression esperado =
+        mul({expression_of(Rational(t.n * t.n, 2 * t.L * t.L)), pow(pi(), number(2))});
+    check(equivalent(concreta, esperado),
+          "peco-Energia: E(n,L)=n²/(2L²)·π² EXATO vs derivação à mão (triplos (2,1),(3,2),(5,3))");
+  }
+}
+
+void peco_energia_referencia_decimal() {
+  // Âncoras decimais da derivação à mão (camada numérica; floats fora dos pins simbólicos):
+  //   n=2,L=1: E=4π²/2=2π²≈19.739208802178716 ; n=3,L=2: 9π²/8≈11.103304951225528 ;
+  //   n=5,L=3: 25π²/18≈13.707783890401886. Tolerância 1e-12 sobre aritmética host independente.
+  check(std::fabs(2.0 * M_PI * M_PI - 19.739208802178716) <= 1e-12 &&
+            std::fabs(9.0 * M_PI * M_PI / 8.0 - 11.103304951225528) <= 1e-12 &&
+            std::fabs(25.0 * M_PI * M_PI / 18.0 - 13.707783890401886) <= 1e-12,
+        "peco-referência-decimal: 2π², 9π²/8, 25π²/18 batem os valores derivados à mão (tol 1e-12)");
+}
+
+void peco_energia_numerica_ausencia() {
+  // GAP DES ('avaliação numérica de constantes π/e no caminho Numeric'): src/numeric/value.cpp
+  // declara π como ausência honesta; logo n_value(E concreta com pi) não é confiável hoje.
+  // Pin da ausência OBSERVADA (trusted_value==nulopt), não de um número inventado.
+  const Expression hbar = symbol("hbar"), massa = symbol("m");
+  const Expression nn = symbol("n"), largura = symbol("L");
+  const Expression E = mul({pow(nn, number(2)), pow(pi(), number(2)), pow(hbar, number(2)),
+                            pow(mul({number(2), massa, pow(largura, number(2))}), number(-1))});
+  const Expression concreta =
+      substitute(E, {{nn, number(2)}, {largura, number(1)}, {hbar, number(1)}, {massa, number(1)}});
+  check(!trusted_value(n_value(concreta, 16)).has_value(),
+        "peco-Energia-numérica: n_value sobre expressões com π = ausência honesta (gap DES)");
+}
+
+void peco_normalizacao_primitiva_oraculo() {
+  // PASSOS DE DERIVAÇÃO À MÃO (independentes, citados): reescala u=x/L (jacobiano du=dx/L)
+  // transforma ∫₀ᴸψₙ²dx em ∫₀¹2sin²(nπu)du, e sen²u=(1−cos2u)/2 dá o integrando
+  // f(u)=1−cos(2nπu). A linha de substituição linear fecha a PRIMITIVA PARAMÉTRICA da família
+  // inteira; o ORÁCULO DE DERIVAÇÃO (padrão G&R do repo) prova F'(u)−f(u)≡0 EXATO.
+  const Expression nn = symbol("n"), u = symbol("u");
+  const Expression forma =
+      add({number(1), mul({number(-1), cos(mul({number(2), nn, pi(), u}))})});
+  const IntegrationResult primitiva = integrate(forma, u, no_const());
+  check(primitiva.resolved() && primitiva.status == IntegrationStatus::Closed,
+        "peco-normalização: primitiva paramétrica 1−cos(2nπu) fecha Closed para n simbólico");
+  const Expression residuo =
+      add({differentiate(primitiva.value, u), mul({number(-1), forma})});
+  check(equivalent(residuo, number(0)),
+        "peco-normalização: oráculo F'(u)−f(u)≡0 EXATO (prova a família ∫ψₙ² sem instância)");
+}
+
+void peco_normalizacao_forma_literal_ausencia() {
+  // GAP DES ('integrais definidas trigonométricas paramétricas'): a forma LITERAL
+  // (2/L)·sin²(nπx/L) (divisão DENTRO do argumento trig) está fora da linha de substituição
+  // atual, e integrate_definite em faixas [0,L] não fecha. Ausência pinada como observada.
+  const Expression nn = symbol("n"), largura = symbol("L");
+  const Expression literal =
+      mul({number(2), pow(largura, number(-1)), pow(sin(mul({nn, pi(), X() / largura})),
+                                                    number(2))});
+  const IntegrationResult r = integrate(literal, X(), no_const());
+  const IntegrationResult d =
+      integrate_definite(literal, IteratedRange{X(), number(0), largura}, no_const());
+  check(!r.resolved() && !d.resolved() && r.failure == FailureKind::NotSupported,
+        "peco-normalização-literal: ∫(2/L)sin²(nπx/L) e sua definida [0,L] = ausência honesta (DES)");
+}
+
+void peco_normalizacao_numericos_controle() {
+  // CONTROLE M-HOST da quadratura (sem π): ∫₀¹sin²x dx = 1/2 − sin(2)/4 ≈ 0.2726762..., dentro
+  // de 1e-7 (tolerância da spec p/ integrais numéricos). Prova que o motor numérico é sadio e
+  // localiza o bloqueio da normalização física especificamente na avaliação de π.
+  const NIntegrationResult controle =
+      nintegrate(pow(sin(X()), number(2)), {IteratedRange{X(), number(0), number(1)}});
+  const auto valor = trusted_value(controle.value);
+  const double obtido = valor ? std::stod(valor->numerator().to_decimal()) /
+                                    std::stod(valor->denominator().to_decimal())
+                              : 0.0;
+  check(valor.has_value() &&
+            std::fabs(obtido - (0.5 - std::sin(2.0) / 4.0)) <= 1e-7,
+        "peco-quadratura-controle: nintegrate sin²[0,1]=1/2−sin2/4 within 1e-7 (motor sérico)");
+  const NIntegrationResult com_pi =
+      nintegrate(cos(mul({pi(), X()})), {IteratedRange{X(), number(0), number(1)}});
+  check(com_pi.status != NumericStatus::Converged && !trusted_value(com_pi.value).has_value(),
+        "peco-quadratura-com-pi: integrando c/ π não amostra — ausência honesta (mesmo gap DES)");
+}
+
+void test_peco_infinito_quantizacao() {
+  // Wrapper do cenário nomeado: cada bloco abaixo é um pin independente da derivação à mão.
+  peco_verifica_odo();
+  peco_bc_x0_ausencia_honesta();
+  peco_bc_xL_colapso_exato();
+  peco_solve_trig_ausencia();
+  peco_energia_simbolica_exata();
+  peco_energia_referencia_decimal();
+  peco_energia_numerica_ausencia();
+  peco_normalizacao_primitiva_oraculo();
+  peco_normalizacao_forma_literal_ausencia();
+  peco_normalizacao_numericos_controle();
+}
+
 }  // namespace
 
 int main() {
@@ -695,5 +869,6 @@ int main() {
   scenario("xd8-lp-rejeita-objetivo-simbolico", test_lp_rejeita_objetivo_simbolico_de_integrate);
   scenario("xd9-parametrico-ausencia-e-racional-exato", test_parametrico_ausencia_e_racional_exato);
   scenario("xd9-sistema-linear-alimentado-por-integral", test_sistema_linear_alimentado_por_integral);
+  scenario("peco-infinito-quantizacao", test_peco_infinito_quantizacao);
   return report("cross-domain valida");
 }
