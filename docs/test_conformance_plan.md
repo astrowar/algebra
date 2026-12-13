@@ -401,14 +401,14 @@ par L8/L9 começa pela divisão; Hermite/Risch exigem documento de design aprova
 | # | Item | Pré-requisito atendido? | Referências |
 | --- | --- | --- | --- |
 | 1 | **Fechar definidas elementares**: ligar primitivas já testadas (log, potências fracionárias) ao pipeline `integrate_definite` (hoje ∫₁²1/x e ∫₀¹√x devolvem ausência) | ✅ (I existe) | §1.12 ID-honestas |
-| 2 | **L9 — divisão imprópria no pipeline de integrate**: grau(num)≥grau(den) ⇒ polynomial_quotient+remainder automático antes de L8 | ✅ (F3 existe) | roadmap #9 |
-| 3 | **L8 — frações parciais gerais**: sobre Q (Ruffini ok), decomposição completa p/ denominadores fatorados; consome L9; publica restrição de domínio via canal do finding F4 | ✅ (L1 done; #2 acima) | roadmap #8; §1.6 F4 |
-| 4 | **L7 — integração por partes** heurística LIATE determinística: P(x)e^{ax}, xⁿln x, P(x)trig | ✅ (L2/L3 estáveis) | roadmap #7; G&R 2.322–2.323, 2.72x, 2.83–2.85 |
+| 2 | **L9 — divisão imprópria no pipeline de integrate**: grau(num)≥grau(den) ⇒ polynomial_quotient+remainder automático antes de L8 — ✅ IMPLEMENTADO (lote implementacao-ampla, commit 5039528) | ✅ (F3 existe) | roadmap #9 |
+| 3 | **L8 — frações parciais gerais**: sobre Q (Ruffini ok), decomposição completa p/ denominadores fatorados; consome L9; publica restrição de domínio via canal do finding F4 — ✅ IMPLEMENTADO parcial (cover-up lineares + quadrática única com √(4AC−B²) racional; múltiplas quadráticas seguem gap; commit 5039528) | ✅ (L1 done; #2 acima) | roadmap #8; §1.6 F4 |
+| 4 | **L7 — integração por partes** heurística LIATE determinística: P(x)e^{ax}, xⁿln x, P(x)trig — ✅ IMPLEMENTADO (LIATE determinístico; commit 5039528) | ✅ (L2/L3 estáveis) | roadmap #7; G&R 2.322–2.323, 2.72x, 2.83–2.85 |
 | 5 | **L6 — substituição trigonométrica** formas √(a²−x²), √(x²+a²), √(x²−a²) (+rota alternativa senh via factories prontas) | ✅ (transcendentes done) | roadmap #6 |
 | 6 | **L10 — Euler/algebrógicas racionais** (fase exploratória, após L6 estável) | #5 | roadmap #10 |
 | 7 | **Ramos de inversas**: arcsin(sin x)=x por ramos (intervalo principal); arccos(0)=π/2 conectando constante pi às identidades; solves com BranchLimited real | independentes dos itens 2–6 (podem andar ⇄ com 4–6) | INVERSE_TRIG_VALIDATION.md; §1.9 |
-| 8 | **Cardano/Ferrari + eigen≥3 + normalização radical**:ClosedFormPolicy Cubics/Quartics implementado; resolver cúbicos p/ eigen de grau 3; √8→2√2; quínticos ⇒ RootOf coerente | independentes (⇄) | §1.13/§1.14 gaps |
-| 9 | **Relações complexas via i**: e^{ix}=cos x+i·sen x, √(−1)=i com Complex completo no núcleo; desbloqueia nintegrate_contour | depende de Complex no core (decisão de superfície — NÃO criar header novo: usar API existente ou gap) | COMPLEX_VALIDATION.md |
+| 8 | **Cardano/Ferrari + eigen≥3 + normalização radical**:ClosedFormPolicy Cubics/Quartics implementado; resolver cúbicos p/ eigen de grau 3; √8→2√2; quínticos ⇒ RootOf coerente — ◑ PARCIAL (Cardano/Ferrari/RootOf k=0..deg−1 implementados, commit 58eab0b; eigen≥3 e normalização radical seguem gap) | independentes (⇄) | §1.13/§1.14 gaps |
+| 9 | **Relações complexas via i**: e^{ix}=cos x+i·sen x, √(−1)=i com Complex completo no núcleo; desbloqueia nintegrate_contour — ◑ PARCIAL (Q(i) fechado em expand/conjugate/abs exatos, docs/complex_analysis.md + commit 5c12346; relações transcendentes e contorno seguem gap D1–D9) | depende de Complex no core (decisão de superfície — NÃO criar header novo: usar API existente ou gap) | COMPLEX_VALIDATION.md; docs/complex_analysis.md |
 | 10 | **Somas infinitas aceleradas**: Euler–Maclaurin/Wynn/AlternatingSigns com convergence_verified honesto | independentes (⇄) | §1.15 |
 | 11 | **ODE acoplado + ordem>1 + Adams/BDF**; otimização com restrições | independentes (⇄) | src/numeric/ode.cpp:12 |
 | 12 | **Hermite Reduction** — SOMENTE APÓS documento de design aprovado pelo usuário | #3 maduro + fatoração Q | roadmap #11 |
