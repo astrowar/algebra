@@ -2,6 +2,7 @@
 // estrutural (numerator/denominator/part/substitute/evaluate_numeric).
 #include "../harness.hpp"
 
+#include <cmath>
 #include <complex>
 #include <cstdlib>
 #include <string>
@@ -301,6 +302,156 @@ void test_avaliacao_inerte() {
         "hipóteses não mutam o comportamento observável do stub");
 }
 
+// ---------------------------------------------------------------------------
+// T02/COR-03 goldens: evaluate_numeric REAL. Política completa documentada em
+// src/algebra/structural.cpp. Cada caso numérico novo traz (a) assert exato quando
+// inteiro/racional e (b) verificação INDEPENDENTE (partição alternativa, valor de tabela
+// documentado à mão ou série calculada dentro do próprio teste). Tolerâncias: mission_rules §7
+// — decimal/trig 1e-10; inteiros/racionais SEMPRE exatos.
+// ---------------------------------------------------------------------------
+namespace {
+
+// Série de Taylor LOCAL (caminho independente da libm): x − x³/3! + … até x¹⁷/17!.
+double taylor_sin_local(double x) {
+  double sum = 0.0;
+  double term = x;
+  for (int k = 0; k < 9; ++k) {
+    sum += term;
+    term *= -(x * x) / ((2.0 * k + 2.0) * (2.0 * k + 3.0));
+  }
+  return sum;
+}
+
+// Σ xⁿ/n!, n = 0..14 — para x=1 o resíduo é < 1e-11 (15!/15! termo).
+double taylor_exp_local(double x) {
+  double sum = 0.0;
+  double term = 1.0;
+  for (int n = 0; n < 15; ++n) {
+    sum += term;
+    term *= x / (n + 1);
+  }
+  return sum;
+}
+
+bool near_approx(const Expression& value, double expected, double tol = 1e-10) {
+  return is_approximate(value) && std::fabs(value.numeric_payload() - expected) <= tol;
+}
+
+void test_avaliacao_inteiros_exactos() {
+  // Origem: C:/dev/algebra_old/algebra/tests/expression_evaluate_tests.cpp (expect_eval).
+  check(evaluate_numeric(add({N(1), N(1)})) == N(2), "old '1+1' → 2 EXATO");
+  check(evaluate_numeric(add({N(2), mul({N(3), N(4)})})) == N(14),
+        "old '2*3+4'→10 generalizado: 2+3·4 = 14 à mão, EXATO (precedência real)");
+  check(evaluate_numeric(mul({N(-1), mul({N(-1), N(-1)})})) == N(-1),
+        "old '-(-(-1))' → −1 EXATO");
+  check(evaluate_numeric(add({N(2), mul({N(-1), N(-1)})})) == N(3),
+        "old '2--1'→3: 2−(−1) = 3 à mão, EXATO");
+  // VERIFICAÇÃO INDEPENDENTE: mesma soma por partição alternativa (caminho diferente).
+  check(evaluate_numeric(add({N(2), N(3)})) == evaluate_numeric(add({N(1), N(4)})),
+        "independente: (2+3) e (1+4) convergem ao MESMO Rational exato");
+  // Sobrecarga com Assumptions dobra literal puro igual (política F4 adiada, ver comentário
+  // na implementação).
+  check(evaluate_numeric(add({N(2), N(2)}), assumptions({real(X())})) == N(4),
+        "overload Assumptions: literal puro dobra; símbolo livre segue pinado");
+}
+
+void test_avaliacao_fracoes_exactas() {
+  // 1/2 · 2/3 = 2/6 = 1/3 à mão; redução gcd canônica exige denominador 3.
+  check(evaluate_numeric(mul({rational(1, 2), rational(2, 3)})) == rational(1, 3),
+        "1/2 · 2/3 = 1/3 EXATO (à mão), sem decimal");
+  // Independente: produto de inversos exatos fecha em 1.
+  check(evaluate_numeric(mul({rational(2, 5), rational(5, 2)})) == N(1),
+        "independente: (2/5)·(5/2) = 1 EXATO");
+  // Divisão aninhada: 1/(3/4) = 4/3 à mão.
+  check(evaluate_numeric(number(1) / (number(3) / number(4))) == rational(4, 3),
+        "1/(3/4) = 4/3 EXATO (à mão)");
+  check(evaluate_numeric(pow(rational(2, 3), N(3))) == rational(8, 27),
+        "(2/3)³ = 8/27 EXATO (à mão)");
+  check(evaluate_numeric(pow(pow(N(2), N(3)), N(2))) == number(64),
+        "(2³)² = 64 EXATO — torre dobrada bottom-up");
+  check(evaluate_numeric(pow(N(2), N(10))) == number(1024), "2¹⁰ = 1024 EXATO (à mão)");
+  check(!is_approximate(evaluate_numeric(pow(N(2), N(10)))),
+        "inteiro jamais vira decimal: tipo permanece Rational (D29)");
+  // Expoente negativo: (1/2)^-2 = 4 à mão; 2^-2 = 1/4 à mão.
+  check(evaluate_numeric(pow(rational(1, 2), N(-2))) == number(4),
+        "(1/2)⁻² = 4 EXATO (à mão)");
+  check(evaluate_numeric(pow(N(2), N(-2))) == rational(1, 4),
+        "2⁻² = 1/4 EXATO (à mão)");
+}
+
+void test_avaliacao_especiais_exactos() {
+  // sign/floor não têm fábrica pública dedicada: constroem-se via make_fn (API pública).
+  check(evaluate_numeric(make_fn(FnKind::Sign, {N(-5)})) == N(-1),
+        "sign(−5) = −1 EXATO (à mão)");
+  check(evaluate_numeric(symmath::abs(rational(-7, 2))) == rational(7, 2),
+        "|−7/2| = 7/2 EXATO (à mão)");
+  // Adversarial ao truncamento: floor(−3.5) = −4 (truncate daria −3); floor(3.5) = 3.
+  check(evaluate_numeric(make_fn(FnKind::Floor, {number(-7) / number(2)})) == N(-4),
+        "floor(−7/2) = −4 EXATO — piso, não truncate (adversarial)");
+  // Independente: mesma quantidade por árvore estruturalmente DIFERENTE.
+  check(evaluate_numeric(make_fn(FnKind::Floor, {number(-14) / number(4)})) == N(-4),
+        "independente: floor(−14/4) (árvore outra) = −4 também");
+  check(evaluate_numeric(make_fn(FnKind::Floor, {number(7) / number(2)})) == N(3),
+        "floor(7/2) = 3 EXATO");
+  // Determinismo C1: idempotência sobre árvore composta (1+2)³·2 = 54 à mão.
+  const Expression tree = mul({pow(add({N(1), N(2)}), N(3)), N(2)});
+  const Expression once = evaluate_numeric(tree);
+  check(once == N(54), "(1+2)³·2 = 54 EXATO (à mão)");
+  check(evaluate_numeric(once) == once, "C1: ev(ev(t)) == ev(t) (puro e determinístico)");
+}
+
+void test_avaliacao_aproximada_1e10() {
+  // sin(1): referência de tabela documentada à mão 0.8414709848078965 + série local.
+  const Expression s = evaluate_numeric(sin(N(1)));
+  check(near_approx(s, 0.8414709848078965), "sin(1) ≈ tabela, |Δ| ≤ 1e-10");
+  check(near_approx(s, taylor_sin_local(1.0)),
+        "independente: sin(1) confere com Taylor calculado no teste (libm não é testemunha)");
+  const Expression e_expr = evaluate_numeric(exp(N(1)));
+  check(near_approx(e_expr, 2.718281828459045), "exp(1) ≈ e de tabela, |Δ| ≤ 1e-10");
+  check(near_approx(e_expr, taylor_exp_local(1.0)),
+        "independente: exp(1) confere com Σ1/n! local");
+}
+
+void test_avaliacao_promocao_e_sqrt() {
+  // Exato⊗aproximado promove para approx explícito: 1 + approx(0.5) = approx(1.5).
+  const Expression mixed = evaluate_numeric(add({N(1), approximate(Numeric{0.5})}));
+  check(is_approximate(mixed) && near_approx(mixed, 1.5),
+        "1 + approx(0.5) = approx(1.5) ± 1e-10 (nó DISTINCT, nunca Rational)");
+  // √2 via PROPRIEDADE (verificação independente): o quadrado devolve 2 na tolerância.
+  const Expression root = evaluate_numeric(sqrt(number(2)));
+  check(near_approx(root, 1.4142135623730951), "√2 ≈ valor de tabela ± 1e-10");
+  check(near_approx(evaluate_numeric(mul({root, root})), 2.0),
+        "independente: (√2)² = 2 ± 1e-10 (checagem por propriedade)");
+  // Parte complexa dobra por dentro: (1+2) + 4i reconstrói como 3 + 4i EXATO.
+  const Expression cz = evaluate_numeric(complex_number(add({N(1), N(2)}), N(4)));
+  check(cz == complex_number(N(3), N(4)), "complex(1+2, 4) = 3+4i EXATO (à mão)");
+}
+
+void test_avaliacao_ausencias_honestas() {
+  // Divisão por zero e domínio violado: AUSÊNCIA (Expression()), nunca exceção nem palpite.
+  check(evaluate_numeric(number(5) / number(0)).is_null(), "5/0 → ausência honesta (null)");
+  check(evaluate_numeric(log(number(0))).is_null(), "log(0) fora do domínio → ausência");
+  check(evaluate_numeric(log(number(-1))).is_null(), "log(−1) fora do domínio real → ausência");
+  check(evaluate_numeric(arcsin(number(2))).is_null(), "arcsin(|x|>1) → ausência");
+  // Árvore com símbolo livre é IDENTIDADE por mais literais que contenha.
+  const Expression symbolic = add({sin(X()), N(2)});
+  check(evaluate_numeric(symbolic) == symbolic, "símbolo livre ⇒ identidade (nunca avalia)");
+}
+
+void test_avaliacao_formas_intactas() {
+  // Constante pi: sem valor conhecido no núcleo → folha INTACTA dentro da árvore.
+  const Expression with_pi = add({constant("pi"), N(1)});
+  check(evaluate_numeric(with_pi) == with_pi, "pi permanece intacta (não se fabrica valor)");
+  // Formas opacas não são atravessadas MESMO puramente literais (segurança/inércia).
+  const Expression held = hold(HoldKind::All, {add({N(1), N(2)})});
+  check(evaluate_numeric(held) == held, "Hold nunca é atravessado, mesmo puro");
+  check(evaluate_numeric(gamma(N(3))) == gamma(N(3)),
+        "Gamma adiada (gap registrado): permanece intacta mesmo sabendo que Γ(3)=2");
+  check(evaluate_numeric(pow(N(0), N(0))) == pow(N(0), N(0)),
+        "0⁰ decisão adiada (gap): intacto, nada de 1 silencioso");
+}
+
+}  // namespace — fecha o bloco T02/COR-03
 }  // namespace
 
 int main() {
@@ -315,5 +466,12 @@ int main() {
   scenario("partes-estruturais", test_partes_estruturais);
   scenario("comprimento-e-substituicao", test_comprimento_e_substituicao);
   scenario("avaliacao-inerte", test_avaliacao_inerte);
+  scenario("avaliacao-inteiros-exatos", test_avaliacao_inteiros_exactos);
+  scenario("avaliacao-fracoes-exatas", test_avaliacao_fracoes_exactas);
+  scenario("avaliacao-especiais-exatos", test_avaliacao_especiais_exactos);
+  scenario("avaliacao-aproximada-1e10", test_avaliacao_aproximada_1e10);
+  scenario("avaliacao-promocao-sqrt", test_avaliacao_promocao_e_sqrt);
+  scenario("avaliacao-ausencias", test_avaliacao_ausencias_honestas);
+  scenario("avaliacao-formas-intactas", test_avaliacao_formas_intactas);
   return report("algebra-trig-structural valida");
 }

@@ -2,14 +2,16 @@
 // substituicao profunda REAL via Replacement. numerator/denominator ganham EXTRACAO REAL de
 // fracao (T01/F3b): canon unico (internal/poly_canon + algebra/simplify_detail), denominador
 // reduzido por gcd quando ha UM atom compartilhado; fora do dominio racional -> NULL explicito
-// (politica registrada em docs/module_interaction_findings.md F3c). Stub honesto remanescente:
-// evaluate_numeric exige politicizacao numerica (T02) — ver docs/TODO.md.
+// (politica registrada em docs/module_interaction_findings.md F3c). evaluate_numeric agora e
+// REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
 #include "symmath/algebra/structural.hpp"
 
 #include "algebra/simplify_detail.hpp"
 
 #include "internal/node_build.hpp"
+#include "internal/poly_canon.hpp"
 
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -164,12 +166,268 @@ Expression substitute(const Expression& expression, const Expression& from,
   return substitute(expression, {Replacement{from, to}});
 }
 
-Expression evaluate_numeric(const Expression& expression) { return expression; }
+// ---------------------------------------------------------------------------
+// T02/COR-03 — POLITICIZAÇÃO NUMÉRICA de evaluate_numeric (decisão registrada aqui).
+//
+// O que conta como "literal puro": árvore SEM nenhum átomo Symbol. Qualquer símbolo livre
+// curto-circuta para identidade — nunca se inventa valor para o que é simbólico (pins:
+// tests/api_shape_test.cpp, tests/usage_scenarios_test.cpp, trig_structural pinam isso).
+// Descemos SOMENTE por Add/Mul/Pow/Fn/Complex; formas opacas (Hold, Inactive, Piecewise,
+// Lambda, Apply, Derivative, RootOf, List, Extended, funções custom) NUNCA são atravessadas,
+// mesmo puras — avaliação não abre involucros de segurança/inércia.
+//
+// Inteiros/racionais avaliam EXATAMENTE (+,-,*,potência inteira, divisão com denominador
+// não-nulo) via canon_rat_* de internal/poly_canon: NUNCA passa por double. Constantes pi/e/i
+// são folhas sem valor conhecido no núcleo: permanecem intactas dentro da árvore reconstruída.
+//
+// Como um valor aproximado é representado: ÚNICO caminho é o nó explícito approximate()
+// (ilha opt-in D29). Quando uma operação exige ponto flutuante — função transcendental sobre
+// literal, potência fracionária de base positiva, mistura com Numeric já na AST — devolvemos
+// approximate(Numeric); JAMAIS fabricamos um Rational falso a partir de um double. A escolha
+// conservadora (aproximar só quando unavoidable, com nó de tipo distinto) preserva a fronteira
+// exato/aproximado que numeric_value.hpp existe para proteger.
+//
+// Ausência honesta: pedido malformado (divisão por zero, log(x<=0), arcsin(|x|>1), resultado
+// NaN/Inf, expoente gigante fora do teto) devolve Expression() NO MÁXIMO NÍVEL — nunca exceção.
+// Subelementos apenas "não dobráveis" (pi, gamma(3), 0^0, exponencial enorme) ficam intactos.
+// Gaps adiados e documentados nos testes: aritmética complexa entre dois Complex, Gamma/Erf,
+// 0^0, racionais além de long long não sobem para double, derivada/integral numéricas vivem
+// no módulo numeric (fora daqui).
+// ---------------------------------------------------------------------------
 
-Expression evaluate_numeric(const Expression& expression, const Assumptions&) { return expression; }
+namespace {
 
-// GAP T02 (docs/TODO.md): avaliacao com controle de precision — pendente. A extracao real de
-// numerador/denominador (T01/F3b) foi RESOLVIDA acima via canon unico; este stub restante e
-// formalizado no relatorio da missao de inter-modulos.
+// Visão double defensiva: Numeric direto; Rational somente quando num e den cabem em
+// long long (fits_long_long evita o LANÇA de to_long_long fora do intervalo).
+struct DoubleView { bool ok = false; double value = 0.0; };
+
+DoubleView rational_to_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return {};
+  const double num = static_cast<double>(value.numerator().to_long_long());
+  const double den = static_cast<double>(value.denominator().to_long_long());
+  return {true, num / den};
+}
+
+DoubleView as_double(const Expression& value) {
+  if (value.type() == NodeType::Numeric) return {true, value.numeric_payload()};
+  const auto rat = value.try_rational();
+  return rat ? rational_to_double(*rat) : DoubleView{};
+}
+
+// Símbolo livre em qualquer profundidade torna a árvore NÃO pura (identidade garantida).
+bool has_free_symbol(const Expression& expression) {
+  if (expression.type() == NodeType::Symbol) return true;
+  for (const Expression& child : expression.args())
+    if (has_free_symbol(child)) return true;
+  return false;
+}
+
+// Um passo de acumulação soma/produto; false = "não dobra" (operandos não-numéricos ou
+// racional grande demais para double).
+bool linear_step(bool is_add, bool& approx_mode, Rational& exact_acc,
+                 double& approx_acc, const Expression& child) {
+  if (!approx_mode && child.type() == NodeType::Numeric) {
+    const DoubleView promoted = rational_to_double(exact_acc);
+    if (!promoted.ok) return false;
+    approx_acc = is_add ? approx_acc + promoted.value : approx_acc * promoted.value;
+    approx_mode = true;
+  }
+  if (child.type() == NodeType::Numeric) {
+    const double v = child.numeric_payload();
+    approx_acc = is_add ? approx_acc + v : approx_acc * v;
+    return true;
+  }
+  const auto rat = child.try_rational();
+  if (!rat) return false;
+  if (approx_mode) {
+    const DoubleView view = rational_to_double(*rat);
+    if (!view.ok) return false;
+    approx_acc = is_add ? approx_acc + view.value : approx_acc * view.value;
+    return true;
+  }
+  exact_acc = is_add ? canon_rat_add(exact_acc, *rat) : canon_rat_mul(exact_acc, *rat);
+  return true;
+}
+
+// Soma/produto de filhos JÁ avaliados. nullopt = "não dobra"; Expression vazia engatada =
+// "poison" (overflow do double) -> ausência no topo. Regra de promoção: o primeiro Numeric
+// promotes TODA a parcela exata acumulada para double (parcela exata nunca é descartada).
+std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>& children) {
+  if (children.empty()) return std::nullopt;
+  Rational exact_acc{};                 // neutro aditivo/multiplicativo (0 / 1)
+  if (!is_add) exact_acc = Rational{Integer{1}};
+  double approx_acc = is_add ? 0.0 : 1.0;
+  bool approx_mode = false;
+  for (const Expression& child : children)
+    if (!linear_step(is_add, approx_mode, exact_acc, approx_acc, child)) return std::nullopt;
+  if (!approx_mode) return canon_rat_expr(exact_acc);
+  if (!std::isfinite(approx_acc)) return Expression();   // overflow IEEE -> ausência
+  return approximate(Numeric{approx_acc});
+}
+
+// Potência EXATA de base racional por expoente INTEIRO. nullopt = leave intact
+// (expoente 0 — decisão 0^0 adiada — ou magnitude acima do teto, para não estourar custo).
+std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational& expo) {
+  const Integer& magnitude = expo.numerator().abs();
+  if (expo.is_zero() || magnitude.bit_length() > 13) return std::nullopt;  // |n| <= 8191
+  const unsigned exp = static_cast<unsigned>(magnitude.to_long_long());
+  const Integer num = base.numerator().pow(exp);
+  const Integer den = base.denominator().pow(exp);
+  if (expo.is_negative()) {
+    if (base.is_zero()) return Expression();               // divisão por zero -> ausência
+    return canon_rat_expr(Rational{den, num});             // (n/d)^-m = d^m/n^m
+  }
+  return canon_rat_expr(Rational{num, den});
+}
+
+// Pow pós-avaliação. Base racional + expoente inteiro => caminho exato acima; senão a ilha
+// double assume (transcendental/fracionária), exigindo domínio real e resultado finito.
+std::optional<Expression> fold_pow(const Expression& base, const Expression& expo) {
+  const auto integral = expo.try_rational();
+  if (base.type() == NodeType::Rational && integral && integral->is_integer())
+    return fold_rat_int_pow(base.rational_value(), *integral);
+  const DoubleView b = as_double(base);
+  const DoubleView x = as_double(expo);
+  if (!b.ok || !x.ok) return std::nullopt;
+  if (b.value == 0.0 && x.value == 0.0) return std::nullopt;   // 0^0 segue a política exata
+  const double result = std::pow(b.value, x.value);
+  if (!std::isfinite(result)) return Expression();        // NaN/Inf -> ausência honesta
+  return approximate(Numeric{result});
+}
+
+// Sign/Abs/Floor sobre racional: EXATOS (nenhum double entra; Floor usa comparação
+// racional, robusto ao sinal normalizado do denominador).
+std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
+  const auto rat = arg.try_rational();
+  if (!rat) return std::nullopt;
+  switch (kind) {
+    case FnKind::Sign: return number(rat->sign());
+    case FnKind::Abs:
+      return canon_rat_expr(rat->is_negative() ? canon_rat_neg(*rat) : *rat);
+    case FnKind::Floor: {
+      // Truncamento só erra para NEGATIVOS: trunc(-3.5) = -3 mas floor = -4. Para positivos
+      // trunc já é piso, então o ajuste só desce (nunca sobe).
+      const Integer quotient = rat->numerator() / rat->denominator();   // truncado
+      Rational floored{quotient};
+      if (floored > *rat) floored = canon_rat_add(floored, Rational{Integer{-1}});
+      return canon_rat_expr(floored);
+    }
+    default: return std::nullopt;
+  }
+}
+
+// Transcendentes sobre literal totalmente avaliado: domínio real verificado ANTES do cálculo;
+// violação (log(<=0), |arg|>1 em arco-seno/cosseno) ou resultado não-finito -> ausência.
+std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
+  const DoubleView v = as_double(arg);
+  if (!v.ok) return std::nullopt;
+  if (kind == FnKind::Log && v.value <= 0.0) return Expression();
+  const double magnitude = std::fabs(v.value);
+  if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && magnitude > 1.0)
+    return Expression();
+  double result = 0.0;
+  switch (kind) {
+    case FnKind::Sin: result = std::sin(v.value); break;
+    case FnKind::Cos: result = std::cos(v.value); break;
+    case FnKind::Tan: result = std::tan(v.value); break;
+    case FnKind::ArcSin: result = std::asin(v.value); break;
+    case FnKind::ArcCos: result = std::acos(v.value); break;
+    case FnKind::ArcTan: result = std::atan(v.value); break;
+    case FnKind::Sinh: result = std::sinh(v.value); break;
+    case FnKind::Cosh: result = std::cosh(v.value); break;
+    case FnKind::Tanh: result = std::tanh(v.value); break;
+    case FnKind::Exp: result = std::exp(v.value); break;
+    case FnKind::Log: result = std::log(v.value); break;
+    default: return std::nullopt;   // Gamma/Erf/relacionais/BigO: GAP adiado (documentado)
+  }
+  if (!std::isfinite(result)) return Expression();
+  return approximate(Numeric{result});
+}
+
+// Filhos avaliados bottom-up. false + null child = poison propagado para o topo.
+Expression eval_numeric_node(const Expression& expression);
+
+bool eval_children(const Expression& source, std::vector<Expression>& children,
+                   bool* changed) {
+  *changed = false;
+  for (const Expression& child : source.args()) {
+    const Expression evaluated = eval_numeric_node(child);
+    if (evaluated.is_null()) return false;
+    *changed = *changed || !(evaluated == child);
+    children.push_back(evaluated);
+  }
+  return true;
+}
+
+Expression eval_add_or_mul(const Expression& source) {
+  std::vector<Expression> children;
+  bool changed = false;
+  if (!eval_children(source, children, &changed)) return Expression();
+  if (auto folded = fold_linear(source.type() == NodeType::Add, children)) return *folded;
+  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+}
+
+Expression eval_pow_node(const Expression& source) {
+  std::vector<Expression> children;
+  bool changed = false;
+  if (!eval_children(source, children, &changed)) return Expression();
+  if (children.size() == 2) {
+    if (auto folded = fold_pow(children[0], children[1])) return *folded;
+  }
+  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+}
+
+Expression eval_fn_node(const Expression& source) {
+  std::vector<Expression> children;
+  bool changed = false;
+  if (!eval_children(source, children, &changed)) return Expression();
+  const auto kind = source.try_fn_kind();
+  const bool builtin = source.node()->fn_identity.empty();   // fn custom: forma opaca
+  if (kind && children.size() == 1 && builtin && *kind != FnKind::None) {
+    if (auto folded = fold_fn_exact(*kind, children[0])) return *folded;
+    if (auto folded = fold_fn_trans(*kind, children[0])) return *folded;
+  }
+  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+}
+
+Expression eval_complex_node(const Expression& source) {
+  std::vector<Expression> children;
+  bool changed = false;
+  if (!eval_children(source, children, &changed)) return Expression();
+  // Sem aritmética ENTRE Complex (gap registrado): só as partes internas dobram.
+  return changed ? Expression(rebuild_node(source, children, "evaluate_numeric")) : source;
+}
+
+// Despachante: nós avaliáveis descem; todo o resto (Hold/Inactive/List/Piecewise/Extended/
+// RootOf/Derivative/Lambda/Apply/Constant/Symbol/Rational/Numeric) retorna a entrada.
+Expression eval_numeric_node(const Expression& expression) {
+  switch (expression.type()) {
+    case NodeType::Add:
+    case NodeType::Mul: return eval_add_or_mul(expression);
+    case NodeType::Pow: return eval_pow_node(expression);
+    case NodeType::Fn: return eval_fn_node(expression);
+    case NodeType::Complex: return eval_complex_node(expression);
+    default: return expression;
+  }
+}
+
+}  // namespace
+
+Expression evaluate_numeric(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  // Símbolo livre em qualquer parte => identidade total (pin das suites api_shape/usage/trig).
+  if (has_free_symbol(expression)) return expression;
+  // Literal puro: dobra bottom-up; Expression() = AUSÊNCIA honesta de resultado numérico
+  // (divisão por zero, domínio violado, overflow) — nunca exceção, nunca palpite.
+  return eval_numeric_node(expression);
+}
+
+// Assumptions IGNORADAS de forma explícita: a política de hipóteses relevantes para avaliação
+// numérica é decisão ADIADA (GAP F4 — veja tests/modules/algebra_simplify_rational_test.cpp).
+// Literal puro dobra igual com ou sem hipóteses; árvore com símbolo livre é identidade de qualquer
+// forma, então nenhuma restrição atual muda o comportamento observável. Nada de suporte fingido.
+Expression evaluate_numeric(const Expression& expression, const Assumptions&) {
+  return evaluate_numeric(expression);
+}
 
 }  // namespace symmath

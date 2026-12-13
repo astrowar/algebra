@@ -536,6 +536,21 @@ void test_refine_hipoteses() {
         "RF-01 sem hipótese: a forma NÃO pode perder a restrição de domínio");
 }
 
+// T02/COR-03 (D7): inteiro grande atravessa evaluate_numeric EXATO — a politicização
+// numérica nunca contamina Rational com double, mesmo fora do intervalo de long long.
+void test_avaliacao_numerica_grande_d7() {
+  const Integer big = Integer::from_decimal("12345678901234567890123456789");
+  const Expression square = evaluate_numeric(mul({number(big), number(big)}));
+  check(square.type() == NodeType::Rational && !is_approximate(square),
+        "big·big permanece Rational (sem decimal — D29)");
+  // Independente: bate com a multiplicação Integer feita diretamente no teste.
+  check(square == number(big * big), "independente: big·big == big*big calculado à parte");
+  // Diferença exata por outro caminho: big² − big·big = 0 sem arredondamento.
+  check(evaluate_numeric(pow(number(big), N(2)) - mul({number(big), number(big)})) ==
+            number(0),
+        "big²−big² = 0 EXATO via evaluate_numeric (tolerância zero, mission §7)");
+}
+
 }  // namespace
 
 int main() {
@@ -554,5 +569,6 @@ int main() {
   scenario("candidatos-criterio", test_candidatos_criterio);
   scenario("refine-hipoteses", test_refine_hipoteses);
   scenario("gr-F4-F5-pipeline-nao-vazio", test_gr_f4_f5_pipeline_nao_vazio);
+  scenario("avaliacao-numerica-grande-d7", test_avaliacao_numerica_grande_d7);
   return report("algebra-simplify-rational valida");
 }
