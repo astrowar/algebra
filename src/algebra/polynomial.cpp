@@ -6,6 +6,11 @@
 // roda Euclides sobre Q(atomos-livres)[v] com coeficientes em fracao canonica (helpers
 // abaixo); convenção: MÔNICO em v, constante/coprimos -> null. Entradas puramente
 // racionais/univariadas mantêm o caminho histórico intacto.
+// [ALG-05] polynomial_quotient/remainder relaxaram o gate "só x": átomos-símbolo LIVRES viram
+// COEFICIENTES no domínio Q(átomos-livres)[variável] ((x^2-a^2)/(x-a) -> x+a, resto 0). A
+// identidade euclidiana num = q*den + r com deg(r) < deg(den) vale por canonicalização EXATA;
+// exige leading coefficient do divisor == Rational nao-nulo (atomos possivelmente nulos =>
+// nulidade condicional sem canal público de Assumptions => AUSENÇA honesta, nunca palpite).
 #include "symmath/algebra/polynomial.hpp"
 
 #include <algorithm>
@@ -38,8 +43,12 @@ std::optional<PolyContext> canonicalize(const Expression& expr) {
   if (!poly) return std::nullopt;
   CanonBudget atom_budget{kWorkBudget};
   auto atoms = collect_atoms(expr, atom_budget);
-  // Polinômio sem átomos (zero/constante) é legítimo: mapa vazio basta para renderizar.
-  if (!atoms && !canon_is_zero(*poly)) return std::nullopt;
+  // [ALG-05] Polinômio PURAMENTE NUMÉRICO (zero ou constante em Q, nenhum monômio com
+  // átomo) é legítimo sem registro: não há chave a reconstruir. Coleta falhando com
+  // monômios não-constantes continua sendo ausência honesta.
+  if (!atoms)
+    for (const auto& [mono, coeff] : *poly)
+      if (!mono.empty()) return std::nullopt;
   return PolyContext{*poly, atoms ? *atoms : AtomMap{}};
 }
 
@@ -295,18 +304,39 @@ std::optional<Expression> pv_render(const PVoly& poly, const std::string& key,
 }
 
 
+// [ALG-05] Leading coefficient do divisor na variável principal precisa ser um RATIONAL
+// nao-nulo: átomo/fracao paramétrica pode anular sob especialização e a divisão só valeria
+// CONDICIONALMENTE. Sem canal público para Assumptions nesta assinatura, a ausência é o
+// canal honesto (a condição vive fora: reexigir Nonzero(lead) via refine/rational_equivalent).
+bool pv_leading_is_rational(const PVoly& poly) {
+  const long long top = pv_degree(poly);
+  if (top < 0) return false;
+  const KFrac& lead = poly[static_cast<std::size_t>(top)];
+  if (!kf_den_is_one(lead)) return false;
+  return lead.num.size() == 1 && lead.num.begin()->first.empty();
+}
+
 std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
     const Expression& numerator, const Expression& denominator, const Expression& variable) {
   const auto key = atom_of(variable);
   const auto lhs = canonicalize(numerator);
   const auto rhs = canonicalize(denominator);
   if (!key || !lhs || !rhs || canon_is_zero(rhs->poly)) return {};
-  // Divisão suportada no domínio univariado da variável declarada (gap documentado no relatório).
-  if (!poly_univariate_in(lhs->poly, *key) || !poly_univariate_in(rhs->poly, *key)) return {};
+  // Funções elementares (sin, ...): fora do domínio polinomial declarado — mesmo pin da P05.
+  if (has_elementary_fn(numerator) || has_elementary_fn(denominator)) return {};
   CanonBudget budget{kWorkBudget};
-  const auto result = canon_poly_div(lhs->poly, rhs->poly, budget);
+  // Átomos != variável viram coeficientes em Frac(CanonPoly); outros símbolos são permitidos.
+  const auto left = pv_split(lhs->poly, *key, budget);
+  const auto right = pv_split(rhs->poly, *key, budget);
+  if (!left || !right || !pv_leading_is_rational(*right)) return {};
+  const auto result = pv_divrem(*left, *right, budget);
   if (!result) return {};
-  return {render_poly(result->first, lhs->atoms), render_poly(result->second, lhs->atoms)};
+  AtomMap atoms = lhs->atoms;
+  for (const auto& [atom_key, expr] : rhs->atoms) atoms.emplace(atom_key, expr);
+  const auto quotient = pv_render(result->first, *key, atoms, budget);
+  const auto remainder = pv_render(result->second, *key, atoms, budget);
+  if (!quotient || !remainder) return {};
+  return {quotient, remainder};
 }
 
 }  // namespace

@@ -743,6 +743,115 @@ void test_cor05_simplify_adversarial() {
         "GAP fijado (DEC-05 fase 2): expand sobre .expression recibe solo la forma pura");
 }
 
+// ---------------------------------------------------------------------------
+// [ALG-05] Quotient/remainder PARAMÉTRICO em Q(átomos-livres)[x]: símbolos livres extras
+// entram como COEFICIENTES (gate "só x" relaxado; canon MonoKey/atom_key).
+// DUPLA verificação por caso: (i) identidade euclidiana num = q*den + r provada por
+// canonicalização exata (equivalent = diferença canônica nula); (ii) substituição racional
+// EXATA nos parâmetros com tolerância zero (mission §7). Leading coefficient do divisor
+// possivelmente nulo ou forma fora do domínio => AUSENÇA honesta (null): a assinatura pública
+// não transporta Assumptions e ausência > palpite condicional.
+// ---------------------------------------------------------------------------
+
+// Identidade de divisão verificada DOS DOIS JEITOS: diferença canônica + pontos racionais.
+void check_division_identity(const Expression& numerator, const Expression& denominator,
+                             const Expression& quotient, const Expression& remainder,
+                             const std::vector<Pt>& points, const std::string& description) {
+  const Expression reconstructed = make_add({make_mul({quotient, denominator}), remainder});
+  check(equivalent(reconstructed, numerator), description + " [identidade via canonicalização]");
+  bool ok = true;
+  for (const Pt& point : points) {
+    const auto left = evaluate_exact(numerator, point);
+    const auto right = evaluate_exact(reconstructed, point);
+    ok = ok && left && right && *left == *right;
+  }
+  check(ok, description + " [avaliação racional EXATA — tolerância zero]");
+}
+
+void test_quociente_diferenca_quadrados_alg05() {
+  const Expression pa = symbol("a");
+
+  // Caso da spec: (x^2-a^2)/(x-a) -> x+a, resto ZERO (divisão EXATA paramétrica).
+  const Expression sq_diff = pow(Xs(), 2) - pow(pa, 2);
+  const Expression linear = Xs() - pa;
+  const Expression q1 = polynomial_quotient(sq_diff, linear, Xs());
+  const Expression r1 = polynomial_remainder(sq_diff, linear, Xs());
+  check(equivalent(q1, Xs() + pa), "ALG-05: quociente de (x^2-a^2)/(x-a) == x+a");
+  check(r1 == number(0), "ALG-05: resto da divisão exata é 0 legítimo (não ausência)");
+  const std::vector<Pt> pts = {{Pt{{"x", Rational(5)}, {"a", Rational(3)}}},
+                               Pt{{"x", Rational(-2)}, {"a", Rational(7)}},
+                               Pt{{"x", Rational(1, 2)}, {"a", Rational(-4)}}};
+  check_division_identity(sq_diff, linear, q1, r1, pts,
+                          "ALG-05: (x^2-a^2) = (x-a)*(x+a) + 0");
+}
+
+void test_divisao_resto_nao_nulo_alg05() {
+  const Expression pb = symbol("b");
+  const Expression pc = symbol("c");
+
+  // Resto NÃO-nulo paramétrico: (x^3+b)/(x-c) -> q=x^2+cx+c^2, r=b+c^3.
+  const Expression cubic_plus_b = pow(Xs(), 3) + pb;
+  const Expression x_minus_c = Xs() - pc;
+  const Expression q2 = polynomial_quotient(cubic_plus_b, x_minus_c, Xs());
+  const Expression r2 = polynomial_remainder(cubic_plus_b, x_minus_c, Xs());
+  check(equivalent(q2, make_add({pow(Xs(), 2), pc * Xs(), pow(pc, 2)})),
+        "ALG-05: quociente de (x^3+b)/(x-c) == x^2+c*x+c^2");
+  check(equivalent(r2, make_add({pb, pow(pc, 3)})),
+        "ALG-05: resto de (x^3+b)/(x-c) == b+c^3");
+  const DegreeResult rem_degree = degree(r2, Xs());
+  check(rem_degree.is_polynomial && !rem_degree.is_zero && rem_degree.degree == 0,
+        "ALG-05: grau_x(resto)=0 < grau_x(divisor)=1 (contrato euclidiano)");
+  const std::vector<Pt> pts = {{Pt{{"x", Rational(4)}, {"b", Rational(2)}, {"c", Rational(-1)}}},
+                               Pt{{"x", Rational(-3)}, {"b", Rational(5, 2)}, {"c", Rational(2)}}};
+  check_division_identity(cubic_plus_b, x_minus_c, q2, r2, pts,
+                          "ALG-05: (x^3+b) = (x-c)*(x^2+cx+c^2) + (b+c^3)");
+}
+
+void test_divisao_constante_alg05() {
+  const Expression pa = symbol("a");
+
+  // Divisor constante com líder RACIONAL (não anulável): (2*a*x^2+4*a*x+6)/2.
+  const Expression doubled =
+      number(2) * pa * pow(Xs(), 2) + number(4) * pa * Xs() + number(6);
+  const Expression q3 = polynomial_quotient(doubled, number(2), Xs());
+  const Expression r3 = polynomial_remainder(doubled, number(2), Xs());
+  check(equivalent(q3, pa * pow(Xs(), 2) + number(2) * pa * Xs() + number(3)),
+        "ALG-05: quociente de (2ax^2+4ax+6)/2 == a*x^2+2ax+3");
+  check(r3 == number(0), "ALG-05: resto da divisão por constante inteira é 0");
+  const std::vector<Pt> pts = {{Pt{{"x", Rational(3)}, {"a", Rational(-5)}}},
+                               Pt{{"x", Rational(-1, 3)}, {"a", Rational(7)}}};
+  check_division_identity(doubled, number(2), q3, r3, pts,
+                          "ALG-05: 2ax^2+4ax+6 = 2*(ax^2+2ax+3) + 0");
+}
+
+void test_divisao_parametrica_adversarial_alg05() {
+  const Expression pa = symbol("a");
+  const Expression pb = symbol("b");
+
+  // Leading coefficient POSSIVELMENTE nulo: (a*x+b)/(a*x-1) só divide sob a != 0; sem canal
+  // público de Assumptions na assinatura, a resposta honesta é AUSENÇA (nunca condição muda).
+  check(polynomial_quotient(pa * Xs() + pb, pa * Xs() - number(1), Xs()).is_null() &&
+        polynomial_remainder(pa * Xs() + pb, pa * Xs() - number(1), Xs()).is_null(),
+        "ALG-05 adversarial: divisor com líder 'a' anulável -> null honesto (condição não publicada)");
+  // Divisor CONSTANTE paramétrico (líder 'a'): mesma fronteira — anulação destrói o resultado.
+  check(polynomial_quotient(pa * pow(Xs(), 2), pa, Xs()).is_null(),
+        "ALG-05 adversarial: divisor constante paramétrico 'a' -> null (a pode anular)");
+  // Variável declarada fora dos operandos: divisor efetivamente constante em x... mas o
+  // líder vira o polinômio inteiro em coeficiente — ausência honesta também aqui.
+  check(polynomial_quotient(pow(Xs(), 2) + number(1), Xs() + pa, Ys()).is_null(),
+        "ALG-05 adversarial: variável 'y' ausente do divisor -> null (domínio declarado não bate)");
+
+  // Fora do domínio polinomial: Expoente fraco e Complex aproximado NS-05 seguem barrados.
+  check(polynomial_quotient(sqrt(Xs()), Xs(), Xs()).is_null(),
+        "ALG-05: sqrt(x) expoente fraco -> null (fora do domínio, fronteira intacta)");
+  check(polynomial_remainder(approximate(Numeric{0.5}) * pow(Xs(), 2), Xs(), Xs()).is_null(),
+        "ALG-05: coeficiente ~0.5 aproximado (NS-05) -> null (ausência, não arredondamento)");
+
+  // Regressão estrutural: nulidade segue nula com átomos livres presentes.
+  check(polynomial_quotient(pow(Xs(), 2) - pow(pa, 2), pa - pa, Xs()).is_null(),
+        "ALG-05 regressão: divisor canonicamente zero (a-a) -> null");
+}
+
 }  // namespace
 
 int main() {
@@ -752,6 +861,10 @@ int main() {
   scenario("collect-formas-e-sinais", test_collect);
   scenario("divisao-polimonial-e-gcd", test_divisao_e_gcd);
   scenario("gcd-parametrico-alg02", test_gcd_parametrico);
+  scenario("divisao-exata-parametrica-alg05", test_quociente_diferenca_quadrados_alg05);
+  scenario("divisao-resto-nao-nulo-alg05", test_divisao_resto_nao_nulo_alg05);
+  scenario("divisao-constante-alg05", test_divisao_constante_alg05);
+  scenario("divisao-parametrica-adversarial-alg05", test_divisao_parametrica_adversarial_alg05);
   scenario("collect-coeficiente-parametrico-alg04", test_collect_coeficiente_parametrico);
   scenario("collect-parametrico-alg04", test_collect_parametrico_alg04);
   scenario("together-apart", test_together_apart);
