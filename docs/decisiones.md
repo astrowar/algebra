@@ -18,6 +18,38 @@
 > - Portões relevantes p/ custo: flash embarcado hoje 44.046 B ≤ 65.536 B
 >   (`tools/size_budget.sh build-embed`); teto 200 KiB/módulo compilado.
 
+## REGISTRO DE ESCOLHAS DO USUÁRIO (foco ESP32 — 2026-12-13)
+
+Critérios: flash (44.046/65.536 B usados), zero mudança destrutiva na API pública, ausência > palpite.
+
+| Decisão | Escolhida | Observação do usuário |
+|---|---|---|
+| DEC-01 | **B** | wrapper ~40 linhas sobre canon_rat_functions_equal; não quebra D01/D04 |
+| DEC-02 | **A** (B depois) | só paga poly_canon se complexos-símbolo forem requisito no dispositivo; evitar D |
+| DEC-03 | **D** (ou C) | custo zero de flash; A é pior (+3–6 KiB); B viola regra aditiva |
+| DEC-04 | **B** | usa Greater/Less + BranchLimited existentes; evitar C (Piecewise imaturo) |
+| DEC-05 | **C em fases** | COR-05 primeiro (overloads, quase sem bytes); tag F9 adiada para DES-01 |
+| DEC-06 | **B** | fábricas açúcar sobre pow(fn,−1); sem enum novo |
+| DEC-07 | **B agora, C depois** | ⚠️ C exige flag default-off + confirmar dead-strip de sin/cos/sqrt via size_budget.sh (FPU do ESP32 clássico/S3 é single-precision; C3 sem FPU); evitar D |
+| DEC-08 | **A** | rename barato antes de qualquer outro lote tocar o módulo |
+| N1 | **A agora, B depois** | B depende da DEC-05 — ordem obrigatória |
+| N2 | **A** (diferir) | meta batida (85%); considerar C só pela família 2.55x |
+| N3 | **C** | subset seguro; subir para A se goldens de série ficarem verdes |
+| N4 | **A** | duas funções aditivas com falha nomeada por componente |
+
+### Ordem de execução determinada
+1. DEC-08 (rename antes de tudo)
+2. DEC-01(B) + DEC-06(B) — ganhos rápidos independentes
+3. N3(C) + N4(A) — correções pontuais/aditivas
+4. DEC-04(B) — destrava TRG-02
+5. DEC-05(C fases) → depois N1(B) — ordem obrigatória
+6. DEC-07(B); C só após avaliação
+7. DEC-02, N2, DEC-03 — adiados/só documentados
+
+### Guardas ESP32 obrigatórias
+- Regression-test de tamanho (`tools/size_budget.sh` + `module_budget.sh --check build-embed`) após cada decisão que toque poly_canon ou trig_identities (DEC-02, DEC-04, DEC-06, N3)
+- Custos estimados do documento são textuais: verificar medindo o build real antes de reportar como feito
+
 ## Índice — decisão → o que ela destrava
 
 | Decisão | Assunto | Destrava no TODO |
@@ -63,7 +95,7 @@ quebraria D01/D04 e a regra ausência>palpite. Qualquer promoção precisa de ca
 **Recomendação (1 linha).** OPCAO_B: promovent via API aditiva guardada — entrega a prova ao usuário sem tocar o contrato D01/D04 e reaproveita `GuardedExpression` já existente.
 
 - [ ] OPCAO_A — Manter contrato estrito; fixar golden; fechar COR-04 como POR-DESIGN
-- [ ] OPCAO_B — API aditiva `equivalent`-com-domínio sobre `canon_rat_functions_equal` (GuardedExpression-like)
+- [x] OPCAO_B — API aditiva `equivalent`-com-domínio sobre `canon_rat_functions_equal` (GuardedExpression-like)
 - [ ] OPCAO_C — Promover dentro do `equivalent()` booleano com semântica CommonDomain (⚠️ quebra D01/D04)
 - [ ] OPCAO_D — Expor só restrições de domínio, manter prova privada
 
@@ -89,7 +121,7 @@ canonicaliza `constant("i")` (cross_domain_report.md:59): duas representações 
 
 **Recomendação (1 linha).** OPCAO_B: relação i²=−1 no atom_key com redução cíclica — menor custo que coefficients plenos e único caminho que também destrava XDO-05.
 
-- [ ] OPCAO_A — Manter atom opaco; ℚ(i)-com-símbolo permanece gap formal
+- [x] OPCAO_A — Manter atom opaco; ℚ(i)-com-símbolo permanece gap formal
 - [ ] OPCAO_B — Atom-key com relação i²=−1 + redução cíclica em poly_canon
 - [ ] OPCAO_C — Coeficientes gaussianos plenos (p,q) no canon polinomial
 - [ ] OPCAO_D — Canal paralelo aditivo `complex_equivalent` sem tocar poly_canon
@@ -117,7 +149,7 @@ XDO-03). É a ÚNICA operação sem dona de teste dedicada (conformance §1.16).
 - [ ] OPCAO_A — Implementar já a API dedicada integrate_over com status tipado
 - [ ] OPCAO_B — Remover do enum (⚠️ exceção à regra aditiva de headers públicos)
 - [ ] OPCAO_C — Manter enum órfão com gap formal documentado (status quo+)
-- [ ] OPCAO_D — Congelar atrás de doc de design aprovado (padrão LONG-01/02)
+- [x] OPCAO_D — Congelar atrás de doc de design aprovado (padrão LONG-01/02)
 
 ---
 
@@ -150,7 +182,7 @@ existe na AST (`expression.hpp:37`).
 **Recomendação (1 linha).** OPCAO_B: ramos gated por hypothesis de intervalo (Greater/Less já existem), com BranchLimited genuíno no solve — é a única opção que realmente destrava TRG-02+CPL-02 sem Piecewise prematuro.
 
 - [ ] OPCAO_A — Convenção principal só documentada (contract-writing, sem machinery)
-- [ ] OPCAO_B — Ramos publicados sob hypotheses de intervalo; BranchLimited real no solve
+- [x] OPCAO_B — Ramos publicados sob hypotheses de intervalo; BranchLimited real no solve
 - [ ] OPCAO_C — Resolução em Piecewise na saída (aguarda DES-03)
 - [ ] OPCAO_D — Adiar globalmente; TRG-02/CPL-02 viram gaps formais definitivos
 
@@ -189,7 +221,7 @@ ou Long-03; decida-se aqui apenas o CANAL de condições.
 
 - [ ] OPCAO_A — Só premissa: overloads com Assumptions a montante, saídas puras
 - [ ] OPCAO_B — Só resultado guard: GuardedExpression produzido/consumido end-to-end
-- [ ] OPCAO_C — Canal duplo completo em fases (COR-05 primeiro, MAT-03/SLD-04 depois)
+- [x] OPCAO_C — Canal duplo completo em fases (COR-05 primeiro, MAT-03/SLD-04 depois)
 - [ ] OPCAO_D — Manter status quo; formalizar F4b como gap permanente
 
 ---
@@ -210,7 +242,7 @@ ou Long-03; decida-se aqui apenas o CANAL de condições.
 **Recomendação (1 linha).** OPCAO_B: açúcar-over-reciprocal destrava INT-06 e SR-47 com blast-radius mínimo e preserva a regra aditiva do enum — melhor relação valor/preço da mesa.
 
 - [ ] OPCAO_A — Enum FnKind::Sec/Csc(/Sech/Csch) de primeira classe
-- [ ] OPCAO_B — Fábricas açúcar sobre pow(fn,−1) + pythagorean estendida (sem enum novo)
+- [x] OPCAO_B — Fábricas açúcar sobre pow(fn,−1) + pythagorean estendida (sem enum novo)
 - [ ] OPCAO_C — Declarar FORA/POR-DESIGN; tanh² permanece ausência
 - [ ] OPCAO_D — Apenas Sech/Csch no enum (mínimo p/ tanh²)
 
@@ -240,7 +272,7 @@ default-off mantém dead-strip.
 **Recomendação (1 linha).** OPCAO_C: conversor honesto + policy opt-in default-off — responde NUM-05 sem abrir mão de D29 e consome COR-03; o slot imag (D) fica para decisão fatiada posterior.
 
 - [ ] OPCAO_A — Manter ilha D29 estrita; NUM-05 fechado como POR-DESIGN
-- [ ] OPCAO_B — Conversor BoundedValue→Approximation + FailureKind + traps (sem decimal policy)
+- [x] OPCAO_B — Conversor BoundedValue→Approximation + FailureKind + traps (sem decimal policy)
 - [ ] OPCAO_C — B + EvaluateNumericOptions{allow_approx} opt-in (default off)
 - [ ] OPCAO_D — C + Imag em Numeric (ilha complexa; casa D-complex-2/5 no mesmo lote)
 
@@ -265,7 +297,7 @@ via tools/regen. Nenhum símbolo de código referencia o label do módulo.
 
 **Recomendação (1 linha).** OPCAO_A: renomear agora (label de manifest é metadado barato e a janela livre é esta — o custo não cresce com o tempo, só o conflito potencial).
 
-- [ ] OPCAO_A — Renomear label agora (manifest+docs+regen)
+- [x] OPCAO_A — Renomear label agora (manifest+docs+regen)
 - [ ] OPCAO_B — Adiar e agrupar com o desfecho do DEC-02
 - [ ] OPCAO_C — Não renomear; nota explicativa em API.md
 - [ ] OPCAO_D — Dividir em dois labels/módulos
@@ -293,7 +325,7 @@ deve prometerr sobre CASUS e HIPÓTESES.
 
 **Recomendação (1 linha).** OPCAO_B conditioned em DEC-05 (B primeiro, depois B-da-Bhaskara): casus-discriminant-under-hypotheses é o próximo passo natural e só destrava após o canal de condições existir.
 
-- [ ] OPCAO_A — Manter par formal + Unknown (status quo de f1bea52)
+- [x] OPCAO_A — Manter par formal + Unknown (status quo de f1bea52)
 - [ ] OPCAO_B — Casus por sign-do-discriminant sob hypotheses (após DEC-05)
 - [ ] OPCAO_C — Raízes paramétricas via RootOf coerente (casa com SLD-03)
 - [ ] OPCAO_D — Recusar paramétrico sem hypotheses (conservar extremo)
@@ -318,7 +350,7 @@ decisão de escopo vale por dois (e por L10/Euler, INT-09, que herda torres/expo
 
 **Recomendação (1 linha).** OPCAO_C se o usuário quiser a família 2.55x agora; caso contrário OPCAO_A — B (framework pleno) só com sessão própria confirmada, pois é investimento pós-meta.
 
-- [ ] OPCAO_A — Diferir (meta atingida; INT-05 backlog formal)
+- [x] OPCAO_A — Diferir (meta atingida; INT-05 backlog formal)
 - [ ] OPCAO_B — Framework genérico de substituição (Weierstrass+racionalizadora+L10)
 - [ ] OPCAO_C — Weierstrass mirado no caso linear-fracionário (reusando parciais/composite)
 
@@ -347,7 +379,7 @@ BigO/Lambda/etc. — exactamente o gate de segurança necessário.
 
 - [ ] OPCAO_A — Fusão plena via poly_canon antes do fold (gate de canonicização)
 - [ ] OPCAO_B — Manter dedup; rebaixar INT-04 a POR-DESIGN documentado
-- [ ] OPCAO_C — Subset seguro: combinar só termos canonicizáveis (correção pontual)
+- [x] OPCAO_C — Subset seguro: combinar só termos canonicizáveis (correção pontual)
 
 ---
 
@@ -368,7 +400,7 @@ componente (F13 propagate-failure é gap irmão).
 
 **Recomendação (1 linha).** OPCAO_A: wrappers aditivos com propagação honesta de falha — barato e destrava os dois; o canal genérico (B) só merece existence se Matrix entrar no jogo (o que exige a tag F9/DES-01 primeiro).
 
-- [ ] OPCAO_A — Wrappers aditivos derive_vector/limit_vector com FailureKind propagado
+- [x] OPCAO_A — Wrappers aditivos derive_vector/limit_vector com FailureKind propagado
 - [ ] OPCAO_B — Canal genérico container-aware único (List hoje, Matrix amanhã)
 - [ ] OPCAO_C — Manter ausências; XDO-01/02 fechados como POR-DESIGN
 
