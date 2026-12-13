@@ -19,12 +19,12 @@
 | **A** | Aritmética básica | core-numbers, core-equivalence |
 | **P** | Potências/raízes/módulo | core-expression, core-numbers, algebra-poly-core |
 | **AL** | Álgebra/equações | algebra-expand-factor, algebra-simplify-rational, solver-symbolic, linalg (solve) |
-| **T** | Trigonometria | algebra-trig-structural, poly-canon (identidades), algebra-simplify-rational |
+| **T** | Trigonometria | algebra-trig-structural, canonical-kernel (identidades), algebra-simplify-rational |
 | **L** | Limites | calculus-derivative-limit |
 | **D** | Derivadas | calculus-derivative-limit |
 | **I** | Integrais indefinidas | calculus-integral-series, engine-runtime (regras) |
 | **ID** | Integrais definidas | calculus-integral-series (FTC), numeric-solver (nintegrate/Simpson) |
-| **IA** | Integrais avançadas | numeric-solver (contorno/impróprias), poly-canon/algebra (parciais — GAP) |
+| **IA** | Integrais avançadas | numeric-solver (contorno/impróprias), canonical-kernel/algebra (parciais — GAP) |
 | **V** | Validação numérica | core-numbers (Numeric), numeric-solver (BoundKind/rastreio) |
 
 ### 0.2 Métodos de verificação independente (legenda das tabelas)
@@ -130,7 +130,7 @@ Testes: `algebra_expand_factor_test.cpp`. Fonte: matriz old A01–A04, E6-xx, R2
 | ciclo | expand∘factor∘simplify idempotente + pureza | forma estável | M-EXAT | ✅ |
 | AL-extensão | fatoração de x²−2 sobre extensões radicais | GAP declarado em src/algebra/factor.cpp:126 — fora de Q não fatorado | — | ⚠️ (§2 ordem 8) |
 
-### 1.5 poly-canon (camada canônica compartilhada + identidades trig) — níveis T/D/I
+### 1.5 canonical-kernel (camada canônica compartilhada + identidades trig) — níveis T/D/I
 
 Sem arquivo de teste próprio: verificado PELOS consumidores (simplify, integração — leitura
 canônica determinística `canon_polynomial`/`coeff_of` em calculus_integral_series_test.cpp e
@@ -429,7 +429,7 @@ commit atômico, e novos asserts dourados adicionados ÀS tábuas deste plano ma
 | ID | Decisão | Contexto | Opções | Impacto no plano |
 | --- | --- | --- | --- | --- |
 | **D02-a/b** | Promover o cancelamento racional (`canon_rat_functions_equal`) ao `equivalent()` PÚBLICO? | Hoje equivalent() nega x/x≡1 (D01) e A05/A06 por contrato de domínio; o cancelamento existe e prova L1–L4 internamente. Promover torna A05/A06 `[REAL-testado]` na matriz pública | (a) manter contrato estrito + domain-report; (b) promover com restrição de domínio retornada (resolve F4 junto); (c) promoting só sob DomainPolicy::CommonDomain | Se (b)/(c): linhas A05/A06 e D02 migram para ✅ e L8 ganha base pública mais forte |
-| **D02-c** | Renomear módulo `poly-canon` → `canonical-kernel`? | O módulo contém poly_canon.cpp+E trig_identities.cpp; o nome atual esconde as identidades | rename em tools/modules.manifest + CMakeLists (tocar os dois juntos, âncoras mínimas) + docs | Puramente organizacional; não altera tabelas |
+| **D02-c** | Renomear módulo `poly-canon` → `canonical-kernel`? | O módulo contém poly_canon.cpp+E trig_identities.cpp; o nome atual esconde as identidades | rename em tools/modules.manifest + CMakeLists (tocar os dois juntos, âncoras mínimas) + docs | Puramente organizacional; não altera tabelas — RESUELTO: DEC-08/OPCAO_A aplicada (label do manifest = `canonical-kernel`; nomes de arquivo preservados) |
 | **D03** | `IntegrateOverRegion`: criar API dedicada ou remover do enum `Operation`? | A operação existe no enum/status mas as implementações reais (nintegrate multi-range, integrate_definite) não a usam; limites dependentes são GAP | (a) API dedicada integrate_over(expr, regions,...) com status tipado; (b) remover do enum e manter só as funções atuais; (c) manter enum órfão | Define se §1.16 vira tabela de caso formal ou desaparece |
 | **D04** (herdada) | Double-policy opcional para avaliadores numéricos (F10)? | sqrt(2)/cos(1) hoje = ausência por design D29 | manter ilha / converter explicitamente | Só se o alvo embarcado permitir |
 

@@ -152,7 +152,7 @@ fazia; esta mudança remove uma INCONSISTÊNCIA entre subsistemas). Goldens cobe
 CD03, CP01–CP07 (expoente inteiro), CS01, CS02, REP01–REP08, INT03, CM02/CM04/CM05 (vía
 conjugado). Distribuição com símbolos (`(x+i)(x−i) = x²+1`, CS05/CS06) NÃO entra — exige (b).
 (b) **Promover poly_canon a coeficientes em ℚ(i)** (chave de átomo com relação `i²=−1` ou
-coeficientes `(p,q) ∈ ℚ×ℚ`): pesado, toca core-integrity/poly-canon (dono compartilhado, outras
+coeficientes `(p,q) ∈ ℚ×ℚ`): pesado, toca core-integrity/canonical-kernel (dono compartilhado, outras
 frentes ativas) e mudaria `equivalent()` publicamente (contrato D01/D03). Fica como gap.
 
 **Custo.** (a) baixo — só `src/algebra/complex.cpp` + declarações aditivas. (b) alto.
@@ -224,7 +224,7 @@ usuário. Custo embarcado: zero bytes novos no Node; módulo dentro do teto 200 
 | D-complex-3 | Transcendentais/euler/De Moivre/ramos de argumento complexo | trig_identities.cpp:500-506; conformance §1.8 T-complex; old §§8-10 | GAP-FORMAL | decisão conjunta com fila #7 (I-ramos) |
 | D-complex-4 | `arg(z)` (e impressão polar) | old §7 CM08-10 "adiado"; bloqueado por π+ramos | GAP-FORMAL | junto de D-complex-3 |
 | D-complex-5 | Ilha aproximada complexa (`Numeric` sem imag) | numeric_value.hpp:23-53 | GAP-FORMAL | decisão D29 (usuário) |
-| D-complex-6 | `equivalent()` não prova identidades em ℚ(i) (`i²=−1` desconhecido; `(x+i)(x−i)≢x²+1`) | poly_canon.cpp:7,99-104 | GAP-FORMAL (mitigado pelo canal complex_expand p/ literais) | core-integrity/poly-canon (compartilhado) |
+| D-complex-6 | `equivalent()` não prova identidades em ℚ(i) (`i²=−1` desconhecido; `(x+i)(x−i)≢x²+1`) | poly_canon.cpp:7,99-104 | GAP-FORMAL (mitigado pelo canal complex_expand p/ literais) | core-integrity/canonical-kernel (compartilhado) |
 | D-complex-7 | Limite em direction Complex/Angle só nominal | limit.hpp:27; limit.cpp:79 | GAP-FORMAL | calculus (não-D) |
 | D-complex-8 | Sem predicado de domínio Complex em Assumptions | assumptions.hpp:21 | GAP-FORMAL | core-context |
 | D-complex-9 | Parser sem literal complexo (`3+2i` não parseia) | old Parte IX (decisão nível A) | GAP-FORMAL | borda/parser (decisão usuário) |
