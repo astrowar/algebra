@@ -73,4 +73,9 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
   `symmath::trace_drain()` (estagios `modulo/regra` com entrada/saída/nota). O coletador só existe
   nesse build opt-in; o caminho shipped mantém o contrato C1 (puro, sem estado global).
 - Instrumentação é observadora pura: nunca alterar semântica ao redor do ponto gravado.
-- Goldens de passos rodam no build-diagnóstico dedicado (ctest opcional `trace_steps`, padrão OFF no diário, ecoando SYMMATH_STRICT_CHECKS); portões de tamanho continuam medidos na release.
+
+## TODO unificado
+- A fonte única de trabalho pendente é docs/TODO.md. NÃO criar novos marcadores `TODO(...)`
+  inline; registrar o item lá e, se o contexto local exigir, deixar apenas um ponteiro "T##".
+- Goldens de passos rodam no build-diagnóstico dedicado (ctest opcional `trace_steps`, padrão OFF
+  no diário, ecoando SYMMATH_STRICT_CHECKS); portões de tamanho continuam medidos na release.

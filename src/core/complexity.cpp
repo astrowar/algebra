@@ -33,8 +33,8 @@ long long evaluate_cost(const ComplexityFunction& cost, const Expression& expres
   return cost ? cost(expression) : 0;
 }
 
-// TODO(Algebra Engine): usar o criterio para escolher entre candidatas (expandida,
-// fatorada, racional comum) respeitando o orcamento de recursos.
+// O criterio eh usado de verdade: best_candidate (algebra/simplify.cpp) escolhe entre as
+// candidatas pelo menor custo, respeitando o orcamento de recursos.
 
 namespace {
 

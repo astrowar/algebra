@@ -15,7 +15,7 @@ const char* failure_kind_name(FailureKind kind) {
 
 bool is_failure(FailureKind kind) { return kind != FailureKind::None; }
 
-// TODO(Rule Engine/Algebra Engine): operações de topo devem reportar NotSupported
+// T05 (docs/TODO.md): operações de topo devem reportar NotSupported
 // enquanto forem stub e ResourceLimit quando o orcamento as interromper, em vez de
 // devolver silenciosamente a expressao de entrada.
 

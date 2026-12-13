@@ -17,7 +17,7 @@ bool index_equal(const Index& left, const Index& right) {
   return left.kind == right.kind && left.start == right.start && left.stop == right.stop;
 }
 
-// TODO(Algebra Engine/structural): extrair de verdade respeitando o tipo de endereco
-// e devolvendo Expression nula quando fora de alcance.
+// A extracao de partes REAL vive em algebra/structural.cpp (contrato deste header);
+// Indices fora de alcance devolvem Expression nula la.
 
 }  // namespace symmath

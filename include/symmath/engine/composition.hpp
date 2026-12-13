@@ -39,7 +39,7 @@ SYMMATH_API using ExprMultiFunction = std::function<Expression(const std::vector
 // Mantem a distincao entre "dado simbolico" e "codigo executavel" (ver D10).
 SYMMATH_API ExprFunction apply_term(const Expression& function_term);
 
-// Aplica `function` a cada termo da AST. TODO(Transformation Engine): traversal real.
+// Aplica `function` a cada termo da AST (traversal real por niveis, ver engine-rewriting).
 SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction function);
 
 // Map[f, expr, levelspec]: aplica somente nos niveis enderecados (padrao {1}).
@@ -67,15 +67,15 @@ SYMMATH_API Expression nest_while(const Expression& expression, ExpressionPredic
 SYMMATH_API Expression fold_left(const Expression& initial, const std::vector<Expression>& elements,
                      ExprBinary operation);
 
-// Itera `function` enquanto o resultado mudar. TODO: criterio de parada e limites.
+// Itera `function` enquanto o resultado mudar (contrato de parada no topo deste header).
 SYMMATH_API Expression fixed_point(const Expression& expression, ExprFunction function);
 
 // Filtra os nos que satisfazem o predicado (pre-order), devolvendo uma copia.
 SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expression,
                                                ExpressionPredicate predicate);
 
-// MapThread[f, {l1, l2, ...}]: aplica f as posicoes correspondentes das listas.
-// TODO: exige no List na AST e tratamento de comprimentos desiguais.
+// MapThread[f, {l1, l2, ...}]: aplica f as posicoes correspondentes das listas
+// (listas desiguais sao tratada por aligned_lengths em composition.cpp).
 SYMMATH_API Expression map_thread(ExprMultiFunction function,
                       const std::initializer_list<Expression>& operand_lists);
 

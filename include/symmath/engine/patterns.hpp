@@ -131,7 +131,7 @@ struct RewriteRule {
   bool delayed = false;                                // ":>" avaliacao tardia
 };
 
-// Reescreve em profundidade (analoge de /.). TODO: traversa real com niveis.
+// Reescreve em profundidade (analoge de /.), traversal real com niveis (internal/walk).
 SYMMATH_API Expression replace_all(const Expression& expression,
                        const std::initializer_list<RewriteRule>& rules);
 

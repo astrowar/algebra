@@ -1,7 +1,7 @@
 // Operacoes estruturais: extracao de partes REAL (contrato escrito em core/index.hpp) e
 // substituicao profunda REAL via Replacement. Stubs honestos remanescentes: numerator/
-// denominator exigem extracao de fracao de verdade (GAP registrado) e evaluate_numeric
-// exige politizacao numerica (TODO Numeric).
+// denominator exigem extracao de fracao de verdade (T01) e evaluate_numeric
+// exige politicizacao numerica (T02) — ver docs/TODO.md.
 #include "symmath/algebra/structural.hpp"
 
 #include "internal/node_build.hpp"
@@ -111,8 +111,7 @@ Expression evaluate_numeric(const Expression& expression) { return expression; }
 
 Expression evaluate_numeric(const Expression& expression, const Assumptions&) { return expression; }
 
-// TODO(Numeric): avaliacao com controle de precision.
-// TODO(Algebra Engine): extracao real de numerador/denominador (fracao de verdade) e
-// evaluate_numeric — GAP formal registrado no relatorio da missao de inter-modulos.
+// GAP T01/T02 (docs/TODO.md): avaliacao com controle de precision e extracao real de
+// numerador/denominador (fracao de verdade) — formalizado no relatorio da missao de inter-modulos.
 
 }  // namespace symmath

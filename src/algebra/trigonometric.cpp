@@ -360,7 +360,7 @@ Expression power_expand(const Expression& expression, const Assumptions&) {
 
 Expression power_expand(const Expression& expression, bool allow_conditional) {
   if (!allow_conditional) return expression;
-  // TODO(Algebra Engine): exigir positive(x) && positive(y) ou expoente inteiro.
+  // GAP T03 (docs/TODO.md): exigir positive(x) && positive(y) ou expoente inteiro.
   return expression;
 }
 
