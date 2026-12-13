@@ -1,0 +1,90 @@
+id	gr	page	group	integrand	expected	nota
+SR-01	2.01-1	pagina_0113	basic-rational	x^3	x^4/4	
+SR-02	2.01-2	pagina_0113	basic-rational	1/x	log(x)	dominio x>0; bars de valor absoluto omitidas na tabela
+SR-03	2.01-3	pagina_0113	basic-rational	exp(x)	exp(x)	
+SR-04	2.02-8	pagina_0114	basic-rational	2*x*(x^2+1)^2	(x^2+1)^3/3	instancia f=x^2+1 n=2 de (f)^n f'
+SR-05	2.02-9	pagina_0114	basic-rational	(2*x+1)^2	(2*x+1)^3/6	instancia f=x a=2 b=1 n=2
+SR-06	2.02-12	pagina_0114	basic-rational	1/(x*(x+1))	log(x/(x+1))	f=x phi=x+1; ramo x>0
+SR-07	2.02-14	pagina_0114	basic-rational	x/sqrt(x^2+1)	log(x+sqrt(x^2+1))	f=x a=1; sem barras conforme 2.00
+SR-08	2.02-17	pagina_0114	basic-rational	1/(9+x^2)	1/3*arctan(x/3)	p=3 q=1 f=x
+SR-09	2.01-16	pagina_0113	basic-rational	1/(1-x^2)	1/2*log((1+x)/(1-x))	ramo -1<x<1; forma arctanh equivalete ate constante
+SR-10	2.103-1	pagina_0116	basic-rational	1/((x+2)^3)	-1/(2*(x+2)^2)	g=1 alpha=3 a=-2
+SR-11	2.172	pagina_0128	quadratic	1/(x^2+4*x+5)	arctan(x+2)	R=x^2+4x+5; Delta=4ac-b^2=4>0
+SR-12	2.175-1	pagina_0129	quadratic	x/(x^2+4*x+5)	1/2*log(x^2+4*x+5)-2*arctan(x+2)	a=5 b=4 c=1
+SR-13	2.175-4	pagina_0129	quadratic	x^2/(x^2+4*x+5)	x-2*log(x^2+4*x+5)+3*arctan(x+2)	
+SR-14	2.173-1	pagina_0129	quadratic	1/((x^2+4*x+5)^2)	(x+2)/(2*(x^2+4*x+5))+1/2*arctan(x+2)	reduz a 2.172
+SR-15	2.172	pagina_0128	quadratic	1/(x^2-4)	1/4*log((x-2)/(x+2))	Delta<0; ramos |x|>2 e |x|<2 diferem por constantes
+SR-16	2.175-1	pagina_0129	quadratic	x/(x^2-4)	1/2*log(x^2-4)	a=-4 b=0 c=1; ramo |x|>2
+SR-17	2.103-5	pagina_0116	quadratic	(2*x+1)/(x^2+4*x+5)	log(x^2+4*x+5)-3*arctan(x+2)	forma Mx+N sobre A+2Bx+Cx^2; AC>B^2
+SR-18	2.111-5	pagina_0118	binomial	x/(1+x)	x-log(x)	z1=1+x (a=b=1)
+SR-19	2.111-6	pagina_0118	binomial	x^2/(2+x)	x^2/2-2*x+4*log(2+x)	z1=2+x (a=2 b=1)
+SR-20	2.124-1	pagina_0120	binomial	1/(4+x^2)	1/2*arctan(x/2)	z2=4+x^2; ramo ab>0
+SR-21	2.126-3	pagina_0121	binomial	x^2/(1+x^3)	1/3*log(1+x^3)	z3=1+x^3
+SR-22	2.132-4	pagina_0122	binomial	x^3/(1+x^4)	1/4*log(1+x^4)	z4=1+x^4
+SR-23	2.145-2	pagina_0124	binomial	x/(1+x^2)	1/2*log(1+x^2)	
+SR-24	2.145-6	pagina_0125	binomial	x/(1-x^2)	-1/2*log(1-x^2)	ramo |x|<1
+SR-25	2.148-1	pagina_0126	binomial	1/(x*(1+x^2))	log(x/sqrt(1+x^2))	caso m=1 n=1; ramo x>0
+SR-26	2.222-1	pagina_0133	algebraic-sqrt	1/sqrt(1+x)	2*sqrt(1+x)	z=1+x (a=b=1)
+SR-27	2.242-1	pagina_0137	algebraic-sqrt	x/sqrt(1+x)	(2*x/3-4/3)*sqrt(1+x)	alpha=0 beta=1 z=1+x
+SR-28	2.242-4	pagina_0137	algebraic-sqrt	(1+x)*sqrt(1+x)	2/5*(1+x)^2*sqrt(1+x)	t=z=1+x (alpha=beta=a=b=1)
+SR-29	2.211	pagina_0132	algebraic-sqrt	1/((1+x)*sqrt(x))	2*arctan(sqrt(x))	z1=1+x; ramo ab>0
+SR-30	2.01-17	pagina_0113	algebraic-sqrt	1/sqrt(1-x^2)	arcsin(x)	ramo |x|<1
+SR-31	2.01-18	pagina_0113	algebraic-sqrt	1/sqrt(1+x^2)	log(x+sqrt(x^2+1))	arcsinh em forma logaritmica
+SR-32	2.01-19	pagina_0113	algebraic-sqrt	1/sqrt(x^2-1)	log(x+sqrt(x^2-1))	ramo x>1
+SR-33	2.271-3	pagina_0148	algebraic-sqrt	sqrt(4+x^2)	x/2*sqrt(4+x^2)+2*log(x+sqrt(4+x^2))	u=sqrt(a+cx^2) a=4 c=1; c>0
+SR-34	2.252-1	pagina_0142	algebraic-sqrt	1/sqrt(x^2+2*x+5)	log(x+1+sqrt(x^2+2*x+5))	quadrado completo (x+1)^2+4
+SR-35	2.252-1	pagina_0142	algebraic-sqrt	x/sqrt(x^2+2*x+5)	sqrt(x^2+2*x+5)-log(x+1+sqrt(x^2+2*x+5))	metodo Q raiz + lambda int dx/raiz; Q=1 lambda=-1
+SR-36	2.01-1	pagina_0113	algebraic-sqrt	sqrt(x)/x	2*sqrt(x)	potencia n=-1/2 em 2.01-1
+SR-37	2.414-1	pagina_0160	hyperbolic	sinh(x)	cosh(x)	a=1
+SR-38	2.414-2	pagina_0160	hyperbolic	sinh(x)^2	sinh(2*x)/4-x/2	a=1
+SR-39	2.414-3	pagina_0160	hyperbolic	sinh(x)^3	cosh(x)^3/3-cosh(x)	
+SR-40	2.414-4	pagina_0160	hyperbolic	sinh(x)^4	3*x/8-3/8*sinh(x)*cosh(x)+1/4*sinh(x)^3*cosh(x)	segunda forma da tabela
+SR-41	2.414-8	pagina_0161	hyperbolic	cosh(x)	sinh(x)	a=1
+SR-42	2.414-9	pagina_0161	hyperbolic	cosh(x)^2	x/2+sinh(2*x)/4	a=1
+SR-43	2.414-10	pagina_0161	hyperbolic	cosh(x)^3	sinh(x)+1/3*sinh(x)^3	
+SR-44	2.415-2	pagina_0161	hyperbolic	sinh(x)*cosh(x)	cosh(2*x)/4	equivale a sinh^2/2 ate constante
+SR-45	2.415-3	pagina_0161	hyperbolic	sinh(x)^2*cosh(x)	sinh(x)^3/3	
+SR-46	2.01-24	pagina_0113	hyperbolic	tanh(x)	log(cosh(x))	cosh x>0 sempre
+SR-47	2.424-3	pagina_0168	hyperbolic	tanh(x)^2	x-tanh(x)	n=1
+SR-48	2.447-3	pagina_0176	hyperbolic	sinh(x)/(cosh(x)-sinh(x))	-x/2+1/4*exp(2*x)	caso a=-b=1
+SR-49	2.448-3	pagina_0176	hyperbolic	cosh(x)/(cosh(x)-sinh(x))	x/2+1/4*exp(2*x)	caso a=b=1
+SR-50	2.01-5	pagina_0113	trig-powers	sin(x)	-cos(x)	
+SR-51	2.01-6	pagina_0113	trig-powers	cos(x)	sin(x)	
+SR-52	2.513-5	pagina_0202	trig-powers	sin(x)^2	x/2-1/2*sin(x)*cos(x)	formas equivalentes na tabela
+SR-53	2.513-6	pagina_0202	trig-powers	sin(x)^3	1/3*cos(x)^3-cos(x)	
+SR-54	2.513-7	pagina_0202	trig-powers	sin(x)^4	3*x/8-3/8*sin(x)*cos(x)+1/4*sin(x)^3*cos(x)	
+SR-55	2.513-11	pagina_0203	trig-powers	cos(x)^2	x/2+1/2*sin(x)*cos(x)	
+SR-56	2.513-12	pagina_0203	trig-powers	cos(x)^3	sin(x)-1/3*sin(x)^3	
+SR-57	2.513-17	pagina_0203	trig-powers	sin(x)*cos(x)^2	-1/3*cos(x)^3	
+SR-58	2.513-20	pagina_0203	trig-powers	sin(x)^2*cos(x)	1/3*sin(x)^3	
+SR-59	2.513-21	pagina_0203	trig-powers	sin(x)^2*cos(x)^2	x/8-sin(4*x)/32	
+SR-60	2.01-11	pagina_0113	trig-powers	tan(x)	-log(cos(x))	dominio cos x>0
+SR-61	2.527-3	pagina_0210	trig-powers	tan(x)^2	tan(x)-x	n=1
+SR-62	2.533-1	pagina_0211	trig-powers	sin(2*x)*cos(x)	-cos(3*x)/6-cos(x)/2	a=2 b=1
+SR-63	2.532-5	pagina_0211	trig-powers	sin(2*x)*cos(2*x)	-cos(4*x)/8	caso b=d; termo x/2*sin(b-d) anula
+SR-64	2.552-2	pagina_0220	trig-rational	cos(x)/(2+sin(x))	log(2+sin(x))	A=0 B=1 a=2 b=1
+SR-65	2.553-2	pagina_0221	trig-rational	sin(x)/(1+cos(x))	-log(1+cos(x))	A=0 B=1 a=b=1
+SR-66	2.551-3	pagina_0220	trig-rational	1/(5+4*sin(x))	2/3*arctan((5*tan(x/2)+4)/3)	ramo a^2>b^2; substituicao Weierstrass
+SR-67	2.553-3	pagina_0221	trig-rational	1/(5+3*cos(x))	1/2*arctan(tan(x/2)/2)	ramo a^2>b^2
+SR-68	2.663-1	pagina_0277	trig-exp	exp(x)*sin(x)	exp(x)*(sin(x)-cos(x))/2	a=b=1
+SR-69	2.663-3	pagina_0278	trig-exp	exp(x)*cos(x)	exp(x)*(cos(x)+sin(x))/2	a=b=1
+SR-70	2.663-2	pagina_0278	trig-exp	exp(x)*sin(x)^2	exp(x)/2-exp(x)*(1/2*cos(2*x)+sin(2*x))/5	a=b=1; segunda forma da tabela
+SR-71	2.664-1	pagina_0278	trig-exp	exp(x)*sin(x)*cos(2*x)	exp(x)/2*((sin(3*x)-3*cos(3*x))/10+(cos(x)-sin(x))/2)	a=1 b=1 c=2
+SR-72	2.666-1	pagina_0279	trig-exp	x*exp(x)*sin(x)	x*exp(x)*(sin(x)-cos(x))/2+exp(x)*cos(x)/2	p=1; primitiva exige partes repetidas
+SR-73	2.666-1	pagina_0279	trig-exp	x*exp(x)*cos(x)	x*exp(x)*(cos(x)+sin(x))/2-exp(x)*sin(x)/2	p=1; primitiva exige partes repetidas
+SR-74	2.711	pagina_0286	log-mix	log(x)	x*log(x)-x	m=1
+SR-75	2.711	pagina_0286	log-mix	log(x)^2	x*log(x)^2-2*x*log(x)+2*x	m=2 via recorrencia 2.711
+SR-76	2.723-1	pagina_0287	log-mix	x*log(x)	x^2*(log(x)/2-1/4)	n=1
+SR-77	2.723-1	pagina_0287	log-mix	x^2*log(x)	x^3*(log(x)/3-1/9)	n=2
+SR-78	2.721-2	pagina_0287	log-mix	log(x)/x	log(x)^2/2	m=1
+SR-79	2.721-3	pagina_0287	log-mix	1/(x*log(x))	log(log(x))	dominio x>1
+SR-80	2.733-1	pagina_0289	log-mix	log(x^2+1)	x*log(x^2+1)-2*x+2*arctan(x)	a=1
+SR-81	2.811	pagina_0290	inverse-trig	arcsin(x)	x*arcsin(x)+sqrt(1-x^2)	n=1 a=1 em 2.811
+SR-82	2.814-1	pagina_0291	inverse-trig	arccos(x)	x*arccos(x)-sqrt(1-x^2)	a=1
+SR-83	2.822-1	pagina_0291	inverse-trig	arctan(x)	x*arctan(x)-1/2*log(1+x^2)	a=1
+SR-84	2.822-3	pagina_0291	inverse-trig	x*arctan(x)	(x^2+1)/2*arctan(x)-x/2	a=1
+SR-85	2.833-3	pagina_0292	inverse-trig	x^2*arcsin(x)	x^3/3*arcsin(x)+(x^2+2)/9*sqrt(1-x^2)	sign(a)=1 |a|=1
+SR-86	2.837-1	pagina_0292	inverse-trig	x*arcsin(x)/sqrt(1-x^2)	x-sqrt(1-x^2)*arcsin(x)	
+SR-87	2.290	pagina_0153	elliptic	1/sqrt(1-x^4)		fora-de-escopo: P grau 4 sob raiz; nao elementar
+SR-88	2.291-1	pagina_0153	elliptic	1/sqrt(1-x^6)		fora-de-escopo: reduzida a integral eliptica em 2.291-1
+SR-89	2.583-1	pagina_0234	elliptic	sqrt(1-(1/4)*sin(x)^2)		fora-de-escopo: primitiva = E(x,k) com k=1/2 (Delta=sqrt(1-k^2 sin^2 x))
