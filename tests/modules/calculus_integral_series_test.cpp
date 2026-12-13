@@ -16,6 +16,7 @@
 #include "calculus/calc_detail.hpp"   // fold_exact: mesma camada compartilhada usada pela lib
 #include "internal/poly_canon.hpp"   // leitura canônica determinística nos asserts (precedente: algebra_simplify_rational_test)
 #include "calculus/integ_radical.hpp"  // provador de radicais (unidade privada do MESMO módulo)
+#include "calculus/integ_detail.hpp"   // canal F4: calc_integ::pole_conditions (pins DEC-11A)
 
 #include <optional>
 #include <string>
@@ -1411,6 +1412,66 @@ void test_cal001_gate_polo_interior() {
         "CAL-001 guard: polo REMOVÍVEL (x²/x em [−1,1]) não dispara o gate (cobertura preservada)");
 }
 
+// --- DEC-11=A docs/decisiones.md §DEC-11 / CAL-003 ------------------------------------------
+// Funções com domínio restrito publicam seus polos no canal F4 por decomposição DEFINICIONAL
+// (tan = sin/cos; recíprocos genuínos; borda de log em u=0) — família, não "adicionar tan à
+// lista" (anti-padrão SOLV-003). Vizinhos exigidos pela decisão: tan(2x+1), tan(x)^2,
+// 1/cos(x), 1/sin(x), log(sin(x)).
+void dec11_closed_family_pins() {
+  const IntegrationResult tan_res = integrate(tan(X()), X(), antiderivative_only());
+  check(tan_res.resolved() && derivation_oracle(tan(X()), tan_res.value) &&
+            tan_res.conditions.has_nonzero(cos(X())),
+        "DEC-11A: ∫tan dx fecha E publica nonzero(cos x) — assimetria CAL-003 fechada");
+  const Expression cot_integrand = cos(X()) / sin(X());
+  const IntegrationResult cot_res = integrate(cot_integrand, X(), antiderivative_only());
+  check(cot_res.resolved() && derivation_oracle(cot_integrand, cot_res.value) &&
+            cot_res.conditions.has_nonzero(sin(X())),
+        "DEC-11A: família cot (cos/sin) publica nonzero(sin x) sem tabela de casos prontos");
+}
+
+void dec11_neighbour_channel_pins() {
+  struct Neighbour { const char* id; Expression integrand; Expression source; };
+  const std::vector<Neighbour> neighbours{
+      {"tan^2", pow(tan(X()), number(2)), cos(X())},
+      {"1/cos", number(1) / cos(X()), cos(X())},
+      {"1/sin", number(1) / sin(X()), sin(X())},
+      {"log(sin)", log(sin(X())), sin(X())},
+      {"sec", sec(X()), cos(X())},
+      {"csc", csc(X()), sin(X())},
+      // 1/tan = cot: precisa cobrir BOTH zeros — sin (division) e cos (tan indefinido);
+      // CHANGES_REQUIRED do revisor: sem sin, x=π escapava do superconjunto.
+      {"1/tan", pow(tan(X()), number(-1)), sin(X())}};
+  for (const Neighbour& n : neighbours) {
+    const auto conds = calc_integ::pole_conditions(n.integrand, X());
+    check(conds && conds->has_nonzero(n.source),
+          std::string("DEC-11A vizinho ") + n.id + ": polo publicado como nonzero da fonte");
+  }
+}
+
+void dec11_guard_pins() {
+  // Ausência honesta preservada: integração que não dobra segue Unevaluated — a condição
+  // existe no canal mas NÃO transforma ausência de primitiva em resultado fabricado.
+  check(!integrate(pow(tan(X()), number(2)), X(), antiderivative_only()).resolved(),
+        "DEC-11A guard: ∫tan² permanece Unevaluated (condição ≠ fabricação de resultado)");
+  const Expression sqrt_recip = number(1) / sqrt(X());
+  const auto conds = calc_integ::pole_conditions(sqrt_recip, X());
+  check(conds && conds->has_nonzero(addv({X(), number(0)})),
+        "DEC-11A: 1/√x expõe nonzero(x) (corrente de potências aninhadas poe x=0 visível)");
+  const Expression affine = tan(make_add({make_mul({number(2), X()}), number(1)}));
+  const auto affine_conds = calc_integ::pole_conditions(affine, X());
+  check(affine_conds &&
+            affine_conds->has_nonzero(
+                cos(calc_detail::fold_exact(addv({make_mul({number(2), X()}), number(1)})))),
+        "DEC-11A: tan(2x+1) ⇒ nonzero(cos(2x+1)) — percorre args DENTRO da função");
+}
+
+void test_dec11_dominio_restrito() {
+  group("dec11-dominio-restrito");
+  dec11_closed_family_pins();
+  dec11_neighbour_channel_pins();
+  dec11_guard_pins();
+}
+
 }  // namespace
 
 void register_scenario_groups();
@@ -1426,7 +1487,10 @@ void register_scenario_groups();
 void register_unit_scenarios();
 void test_camada_parametrica();
 
-void register_scenario_groups() {
+// [HY-01 higiene] corpo original (31 statements) excedia o teto duro; dividido em helpers
+// por capítulo TEMÁTICO com a ORDEM EXATA dos scenario(...) preservada statement a statement.
+// O cenário DEC-11A é APÊNDICE no fim (não reordena nenhum registro existente).
+void register_scenario_groups_policies_gr() {
   scenario("politicas-integration", test_politicas_integration);
   scenario("integracao-imediata", test_integracao_imediata);
   scenario("ausencia-honesta", test_ausencia_honesta);
@@ -1442,6 +1506,9 @@ void register_scenario_groups() {
   scenario("gr-log-quadraticos", test_gr_log_quadraticos);
   scenario("gr-arctg-unitario", test_gr_arctg_unitario);
   scenario("gr-exponencial-231", test_gr_exponencial_231);
+}
+
+void register_scenario_groups_levels() {
   scenario("gr-hiperbolicas-241", test_gr_hiperbolicas_241);
   scenario("gr-trig-lineares-2531", test_gr_trig_lineares_2531);
   scenario("gr-combinacoes-202", test_gr_combinacoes_202);
@@ -1454,10 +1521,20 @@ void register_scenario_groups() {
   scenario("int02-multi-quadraticas", test_int02_multi_quadraticas);
   scenario("unidade2-torres-expoentes", test_unidade2_torres_expoentes);
   register_unit_scenarios();
+}
+
+void register_scenario_groups_tail() {
   scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
   scenario("cal001-gate-polo-interior", test_cal001_gate_polo_interior);
   register_gr_and_series_scenarios();
+  scenario("dec11-dominio-restrito", test_dec11_dominio_restrito);   // apêndice: ordem alheia intacta
+}
+
+void register_scenario_groups() {
+  register_scenario_groups_policies_gr();
+  register_scenario_groups_levels();
+  register_scenario_groups_tail();
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).

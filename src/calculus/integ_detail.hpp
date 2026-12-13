@@ -85,6 +85,10 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 // --- F4: condições de polo -------------------------------------------------------------------
 // Raízes RACIONAIS dos denominadores (nós Powexpo-negative) do integrando, publicadas como
 // hipóteses nonzero(x − raiz) — o canal existente de Assumptions (needs_conditions() observa).
+// [DEC-11=A docs/decisiones.md §DEC-11 / CAL-003] Generalizado: também coleta as FONTES de polo
+// das funções com domínio restrito em qualquer profundidade da AST — tan(u)→nonzero(cos u),
+// recíprocros 1/sin·1/cos(=sec)·1/sinh→nonzero(base), cot-family (tan^{-1})→nonzero(u),
+// log(u)→nonzero(u). Critério é a decomposição definicional, não lista de casos prontos.
 // Canal informacional (finding F4): propagação downstream plena segue GAP documentado.
 std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var);
 

@@ -610,15 +610,75 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
   }
 }
 
-// (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido.
+// [DEC-11=A docs/decisiones.md §DEC-11 / CAL-003] Fonte do polo de funções com domínio
+// restrito: cada linha é a decomposição DEFINICIONAL que gera o singular — tan = sin/cos (polo
+// nos zeros de cos); seu recíproco cot = cos/sin (polo nos zeros de sin); recíprocos genuínos
+// 1/sin, 1/cos (=sec açúcar DEC-06), 1/sinh; borda de log em u = 0. NÃO é tabela de respostas
+// prontas: formas fora daqui caem em ausência honesta (Cosh ≥ 1 nunca anula em R; arcos têm
+// domínio ACOTADO sem polo — onda ramos DEC-04 fora deste escopo).
+std::optional<Expression> restricted_pole_source(const Expression& node, bool reciprocal) {
+  if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
+  const Expression u = node.args()[0];
+  switch (node.fn_kind()) {
+    case FnKind::Tan:
+      // CHANGES_REQUIRED do revisor (DEC-11A): o recíproco de tan é cot = cos/sin ⇒ polos nos
+      // ZEROS DE SIN — devolver u deixaria lacuna no superconjunto (x=π com sin(π)=0 ficaria
+      // fora). Fix semântico escolhido sobre "consertar só o comentário": o canal precisa
+      // mentir menos sobre o domínio real.
+      return reciprocal ? std::optional<Expression>{make_fn(FnKind::Sin, {u})}
+                        : std::optional<Expression>{make_fn(FnKind::Cos, {u})};
+    case FnKind::Log:
+      return u;   // log(u): borda/polo em u=0 (positividade de ramo: gap DEC-04 documentado)
+    case FnKind::Sin:
+    case FnKind::Cos:
+    case FnKind::Sinh:
+      return reciprocal ? std::optional<Expression>{node} : std::nullopt;
+    default:
+      break;
+  }
+  return std::nullopt;
+}
+
+// Corrente de potências aninhadas: zeros de b^(e2) com e2 ≠ 0 SÃO os zeros de b — descer à
+// base profunda preserva o conjunto de singularidades (superconjunto honesto; cobre 1/√x =
+// pow(pow(x,1/2),-1), cujo polo x=0 antes escapava por expoente fracionário intermediário).
+Expression peel_power_base(const Expression& base) {
+  Expression current = base;
+  for (int depth = 0; depth < 4 && current.type() == NodeType::Pow &&
+       current.args().size() == 2; ++depth) {
+    const auto inner_exp = current.args()[1].try_rational();
+    if (!inner_exp || inner_exp->is_zero()) break;
+    current = current.args()[0];
+  }
+  return current;
+}
+
+// Publica nonzero(fonte) no canal F4 somente quando a fonte MENCIONA a variável de integração
+// (sem ruído sobre constantes), respeitando o teto e deduplicando structuralmente.
+void publish_restricted_pole(const std::optional<Expression>& source, const Expression& var,
+                             Assumptions& conditions, std::size_t& found) {
+  if (!source || calc_detail::free_of(*source, var)) return;
+  if (found >= kMaxPoleConditions) return;
+  const Expression folded = calc_detail::fold_exact(*source);
+  if (conditions.has_nonzero(folded)) return;
+  conditions = conditions.with(nonzero(folded));
+  ++found;
+}
+
+// (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido; + [DEC-11=A]
+// fontes de polo das funções de domínio restrito em qualquer profundidade da AST.
 void collect_poles(const Expression& node, const Expression& var, Assumptions& conditions,
                    std::size_t& found) {
   if (node.is_null() || found >= kMaxPoleConditions) return;
   if (node.type() == NodeType::Pow && node.args().size() == 2) {
     if (const auto power = node.args()[1].try_rational())
-      if (power->is_negative())
-        collect_base_poles(node.args()[0], var, conditions, found);
+      if (power->is_negative()) {
+        const Expression peeled = peel_power_base(node.args()[0]);
+        collect_base_poles(peeled, var, conditions, found);
+        publish_restricted_pole(restricted_pole_source(peeled, true), var, conditions, found);
+      }
   }
+  publish_restricted_pole(restricted_pole_source(node, false), var, conditions, found);
   for (const auto& arg : node.args()) collect_poles(arg, var, conditions, found);
 }
 
