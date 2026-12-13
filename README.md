@@ -260,14 +260,20 @@ cmake --build build-embed -j6
 bash tools/embedded_size.sh build-embed     # codigo proprio, binario vinculado e orcamento
 ```
 
-O que cada opção compra, medido nesta máquina (a coluna útil é a **stripped**: tabela de símbolo em
-COFF ocupa mais que o código e não vai para flash):
+O que cada opção compra, medido nesta máquina APÓS a implementação completa (re-medido em
+dez/2026 sobre o estado pusheado; a coluna útil é a **stripped**: tabela de símbolo em COFF ocupa
+mais que o código e não vai para flash):
 
-| Configuração | código da lib | símbolos ostream | `embedded_min` strippado | `symmath_demo` strippado |
-| --- | --- | --- | --- | --- |
-| default (debug) | — | 20 | — | ~800 KB (arquivo) |
-| `MinSizeRel` + seções/gc | 66 KB | 7 | 155 KB → 69 KB | 87 KB |
-| + `SYMMATH_NO_LIBC_FLOAT` | 66 KB | 0 | **43,5 KB** | **61 KB** |
+| Métrica | Valor atual |
+| --- | --- |
+| código da lib (soma dos objetos, pre-link) | ~520 KB / 142 objetos |
+| `.text` vinculado no binário completo (`symmath_demo`) | ~197 KB (COMDAT funde repetidos) |
+| `embedded_min.stripped.exe` (consumidor mínimo) | **43,0 KiB** |
+| `symmath_demo.stripped.exe` (exercita toda a superfície) | 219,5 KiB |
+
+O dado que importa para o ESP32: o consumidor mínimo continua em ~43 KiB MESMO com a biblioteca
+inteira implementada — `--gc-sections` + seções por função linkam apenas o que o programa usa.
+O crescimento ficou visível no demo (61 → 219,5 KiB) porque ele exercita todas as operações.
 
 Três decisões apareceram aqui, e nenhuma é gosto:
 
@@ -283,11 +289,13 @@ Três decisões apareceram aqui, e nenhuma é gosto:
 Toda formatação vive num único lugar — `src/internal/text.cpp` — e o teste `text_boundary` falha se
 alguém voltar a abrir um stream ou chamar snprintf fora dali.
 
-Onde o tamanho continua morando: o programa mínimo que consome a biblioteca ocupa ~43,5 KB (4,1% do flash),
-desses ~42 KB são `.text` do próprio demo. Os vetores seguintes são dependências, não nós da AST:
+Onde o tamanho continua morando: os ~43 KB do programa mínimo são o próprio caminho enlazado
+(construção de nós, formatação via `text.cpp`, shared_ptr/function/string do subset usado); os
+vetores seguintes de qualquer crescimento são dependências, não nós da AST:
 `shared_ptr` (blocos de controle instanciados para `Node`), `std::function` (regras/transformações) e
 `basic_string`. Reduzir isso exige trocar ponteiros compartilhados por arena/ponteiro intrusivo e
-callbacks por ponteiro de função + contexto — decisão de design, não flag de compilador.
+callbacks por ponteiro de função + contexto — decisão de design, não flag de compilador. A política
+contratual atual é o teto ABSOLUTO de 200 KiB compilados POR MÓDULO (`tools/module_budget.sh`).
 
 ## Política de tamanho (decisão registrada)
 
