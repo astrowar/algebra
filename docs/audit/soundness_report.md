@@ -290,5 +290,9 @@ Top-5 hipóteses para a Fase B dinâmica (PENDENTES de autorização §9):
 - `95a4c17` — área equivalence (EQU-001/002).
 - `336c29f` — Fase A estática de calculus.
 - `43cdad0` — área calculus (CAL-001/002/003 + H04 refutado).
-- `f5595e9` — área limits + síntese §9 + versionamento da missão canônica; worktree ../algebra-audit-clean removido pós-commit.
+- `f5595e9` — área limits + síntese §9 + versionamento da missão canônica.
+- `32dcf77` — pré-correção: EQU-HYP-001 confirmado + replays -O0 (retomada 1).
+- `3083805` — gerador solve_deep preparado; `1f0609a` — tags DEC com desfechos.
+- FIXED-VERIFIEDs: trig @`7f74405` (EQU-001/EQU-HYP) e SOLVE/calc @`d980b5c` (SOLV-001/002, CAL-001).
+- `611f492` — retomada item (2): SE1–SE5 oficiais + SOLV-D1/D2 + baseline regressões.
 - Correção de produto fora do escopo desta auditoria: fix SOLV-001/002 em missão separada autorizada (`f40f496`).
