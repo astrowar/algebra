@@ -462,6 +462,86 @@ void test_dec04_convencao_log_potencias() {
         "sob positive(x) sqrt(x²)=x fecha (mesma política dos guards positive das regras log)");
 }
 
+// --- grupo EQU-001: colapso de SINAIS das piragóricas ao quadrado -----------------------
+// Origem: regressão EQU-001/EQU-HYP, auditoria soundness (docs/audit/soundness_report.md +
+// docs/audit/failures.jsonl @47e1016): a ramificação circular de collapse_hit devolvia 1 para
+// TODAS as combinações de sinal (linhas 705-706 inalcançáveis) e o `return doubled` hiperbólico
+// caía errado em (−,+) e (−,−). Regras corretas nos 4 sinais:
+//   circular:   +sin²+cos²=1 ; −sin²−cos²=−1 ; +sin²−cos²=−cos(2t) ; −sin²+cos²=+cos(2t)
+//   hiperbólica:+cosh²+sinh²=cosh(2t) ; −cosh²−sinh²=−cosh(2t) ; cosh²−sinh²=1 ; −cosh²+sinh²=−1
+// FAMÍLIA DE PERMUTAÇÃO: cada identidade é provada nas DUAS ordens de operandos (o par canônico
+// nunca deve mudar o resultado do colapso — assimetria era parte do defeito).
+// Famílias auxiliares compartilhadas pelos três grupos EQU-001 (construção repetida entre
+// positivos/adversariais/numéricos ficaria >30 linhas por função — regra dura das mission_rules).
+struct Equ001Atoms {
+  Expression s2 = pow(sin(X()), number(2));
+  Expression c2 = pow(cos(X()), number(2));
+  Expression ch2 = pow(cosh(X()), number(2));
+  Expression sh2 = pow(sinh(X()), number(2));
+  Expression ns2 = mul({number(-1), s2});
+  Expression nc2 = mul({number(-1), c2});
+  Expression nch2 = mul({number(-1), ch2});
+  Expression nsh2 = mul({number(-1), sh2});
+};
+
+void test_equ001_colapso_circular() {
+  group("equ001-colapso-circular");
+  const Equ001Atoms a;
+  const Expression cos2x = make_fn(FnKind::Cos, {mul({number(2), X()})});
+  const auto negated = [](const Expression& e) { return mul({number(-1), e}); };
+  // POSITIVOS nas duas ordens de operandos (família de permutação):
+  check(equivalent(add({a.s2, a.c2}), number(1)) && equivalent(add({a.c2, a.s2}), number(1)),
+        "EQU-001: sen²+cos²≡1 nas duas ordens");
+  check(equivalent(add({a.ns2, a.nc2}), number(-1)) &&
+            equivalent(add({a.nc2, a.ns2}), number(-1)),
+        "EQU-001: −sen²−cos²≡−1 nas duas ordens");
+  check(equivalent(add({a.s2, a.nc2}), negated(cos2x)) &&
+            equivalent(add({a.nc2, a.s2}), negated(cos2x)),
+        "EQU-001: sen²−cos²≡−cos(2t) nas duas ordens");
+  check(equivalent(add({a.ns2, a.c2}), cos2x) && equivalent(add({a.c2, a.ns2}), cos2x),
+        "EQU-001: −sen²+cos²≡+cos(2t) nas duas ordens");
+  // ADVERSARIAIS: nenhuma combinação mista pode reclamar 1 (bug EQU-001 original).
+  check(!equivalent(add({a.s2, a.nc2}), number(1)), "ADVERSARIAL: sen²−cos²≢1 (bug EQU-001)");
+  check(!equivalent(add({a.ns2, a.c2}), number(1)), "ADVERSARIAL: −sen²+cos²≢1 (bug EQU-001)");
+  check(!equivalent(add({a.ns2, a.nc2}), number(1)), "ADVERSARIAL: −sen²−cos²≢1 (bug EQU-001)");
+}
+
+void test_equ001_colapso_hyperbolicas() {
+  group("equ001-colapso-hiperbolicas");
+  const Equ001Atoms a;
+  const Expression cosh2x = make_fn(FnKind::Cosh, {mul({number(2), X()})});
+  const auto negated = [](const Expression& e) { return mul({number(-1), e}); };
+  check(equivalent(add({a.ch2, a.sh2}), cosh2x) && equivalent(add({a.sh2, a.ch2}), cosh2x),
+        "EQU-HYP: cosh²+sinh²≡cosh(2t) nas duas ordens");
+  check(equivalent(add({a.nch2, a.nsh2}), negated(cosh2x)) &&
+            equivalent(add({a.nsh2, a.nch2}), negated(cosh2x)),
+        "EQU-HYP: −cosh²−sinh²≡−cosh(2t) nas duas ordens");
+  check(equivalent(add({a.ch2, a.nsh2}), number(1)) && equivalent(add({a.nsh2, a.ch2}), number(1)),
+        "EQU-HYP: cosh²−sinh²≡1 nas duas ordens");
+  check(equivalent(add({a.nch2, a.sh2}), number(-1)) &&
+            equivalent(add({a.sh2, a.nch2}), number(-1)),
+        "EQU-HYP: −cosh²+sinh²≡−1 nas duas ordens");
+  check(!equivalent(add({a.nch2, a.sh2}), number(1)), "ADVERSARIAL: −cosh²+sinh²≢1 (bug EQU-HYP)");
+  check(!equivalent(add({a.nch2, a.nsh2}), number(1)), "ADVERSARIAL: −cosh²−sinh²≢1 (bug EQU-HYP)");
+}
+
+void test_equ001_colapso_numerico() {
+  group("equ001-colapso-numerico");
+  const Equ001Atoms a;
+  for (const double point : safe_points()) {
+    check_numeric(neval(add({a.s2, a.nc2}), point), -std::pow(std::cos(point), 2) +
+                   std::pow(std::sin(point), 2), "sen²−cos² confere com o host");
+    check_numeric(neval(add({a.ns2, a.c2}), point), std::pow(std::cos(point), 2) -
+                   std::pow(std::sin(point), 2), "−sen²+cos² confere com o host");
+    check_numeric(neval(add({a.ns2, a.nc2}), point), -1.0, "−sen²−cos² confere com o host");
+    check_numeric(neval(add({a.ch2, a.sh2}), point), std::cosh(2.0 * point),
+                  "cosh²+sinh² confere com o host");
+    check_numeric(neval(add({a.nch2, a.nsh2}), point), -std::cosh(2.0 * point),
+                  "−cosh²−sinh² confere com o host");
+    check_numeric(neval(add({a.nch2, a.sh2}), point), -1.0, "−cosh²+sinh² confere com o host");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -480,5 +560,8 @@ int main() {
   run(test_dec04_provas_e_ausencias);
   run(test_dec04_verificacao_numerica);
   run(test_dec04_convencao_log_potencias);
+  run(test_equ001_colapso_circular);
+  run(test_equ001_colapso_hyperbolicas);
+  run(test_equ001_colapso_numerico);
   return report("MÓDULO TRANSCENDENTES OK");
 }
