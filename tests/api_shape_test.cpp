@@ -1904,12 +1904,8 @@ void test_numeric_axis_declarations() {
   program.senses = {ConstraintSense::AtLeast, ConstraintSense::Equal};
   program.bounds = {VariableBounds{1, number(0), Expression()}};
   const LpResult solved_program = linear_programming(program);
-  // MAT-01: este pin mudou de Unknown+NotSupported para Infeasible PROVADO. Contradição
-  // EXATA em Racional à mão: da igualdade 3x+4y=4 vem y=(4-3x)/4; substituindo em x+2y>=3:
-  // x + (4-3x)/2 >= 3 => (4-x)/2 >= 3 => x <= -2, contra x >= 0 (bound explícito + default nn).
-  // O simplex publica a prova via residual das artificiais da fase 1 (> 0), não ausência.
-  check(solved_program.status == LpStatus::Infeasible && solved_program.failure == FailureKind::None,
-        "LP com dados racionais + bounds fecha como INFEASÍVEL provado (MAT-01; era NotSupported)");
+  // MAT-01 (era pin de ausência): Infeasible PROVADO via fase 1 — 3x+4y=4 ⇒ y=(4-3x)/4 ⇒ x≤-2 contra x≥0.
+  check(solved_program.status == LpStatus::Infeasible && solved_program.failure == FailureKind::None, "LP+bounds fecha INFEASÍVEL provado (MAT-01)");
 
   // Opções nomeadas: cada tipo de opção é construído, para que a superfície declarada seja exercitada.
   const NumericOptions base_options;
