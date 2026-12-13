@@ -1,6 +1,225 @@
+// Sistemas lineares EXATOS: eliminacao de Gauss sobre racionais com decisao provada de posto.
+// Ver include/symmath/linalg/solve.hpp para o contrato (ZeroKind injetavel, consistencia em
+// dois eixos, ausencia estruturada em vez de palpite). Toda aritmetica vive em canon_rat_*
+// (internal/poly_canon) e a eliminacao em linalg/rat_detail.hpp — sem segunda verdade.
 #include "symmath/linalg/solve.hpp"
 
+#include <algorithm>
+#include <string>
+#include <utility>
+
+#include "internal/poly_canon.hpp"
+#include "linalg/rat_detail.hpp"
+#include "symmath/core/trap.hpp"
+
 namespace symmath {
+
+namespace {
+
+using detail::RatGrid;
+using detail::RatVec;
+
+Rational rsub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
+
+Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
+
+bool require_square(const Matrix& matrix, const char* context) {
+  if (matrix.rows() != matrix.cols()) reject(std::string(context) + ": exige matriz quadrada");
+  return true;
+}
+
+LinearSolution inconsistent_solution(long long rank) {
+  LinearSolution solution;
+  solution.consistency = Consistency::Inconsistent;
+  solution.rank = rank;
+  solution.failure = FailureKind::None;   // prova, nao ausencia: a inconsistencia FECHOU o problema
+  return solution;
+}
+
+LinearSolution gauss_solution(const detail::ExactGauss& gauss) {
+  if (!gauss.consistent) return inconsistent_solution(gauss.rank);
+  LinearSolution solution;
+  solution.consistency = Consistency::Consistent;
+  solution.rank = gauss.rank;
+  solution.particular = detail::grid_to_vector(gauss.particular);
+  for (const RatVec& basis : gauss.null_space)
+    solution.null_space.push_back(detail::grid_to_vector(basis));
+  solution.failure = FailureKind::None;
+  return solution;
+}
+
+// Solucao unica de sistema quadrado nao singular (usada por lu_solve).
+LinearSolution unique_solution(const RatVec& values) {
+  LinearSolution solution;
+  solution.consistency = Consistency::Consistent;
+  solution.rank = static_cast<long long>(values.size());
+  solution.particular = detail::grid_to_vector(values);
+  solution.failure = FailureKind::None;
+  return solution;
+}
+
+void swap_rows(RatGrid& grid, std::vector<long long>& permutation, std::size_t left,
+               std::size_t right) {
+  std::swap(grid[left], grid[right]);
+  std::swap(permutation[left], permutation[right]);
+}
+
+// Um passo do Doolittle com pivotamento parcial (maior modulo): zera a coluna abaixo do pivo
+// e guarda L[i][k] na posicao (i,k). Falso quando a coluna inteira e zero => SINGULAR provado.
+bool eliminate_lu_column(RatGrid& grid, std::vector<long long>& permutation, std::size_t column) {
+  const std::size_t n = grid.size();
+  std::size_t best = column;
+  for (std::size_t row = column; row < n; ++row)
+    if (rat_abs(grid[row][column]) > rat_abs(grid[best][column])) best = row;
+  if (grid[best][column].is_zero()) return false;
+  if (best != column) swap_rows(grid, permutation, column, best);
+  for (std::size_t row = column + 1; row < n; ++row) {
+    const auto factor = canon_rat_div(grid[row][column], grid[column][column]);
+    grid[row][column] = factor.value_or(Rational{});
+    if (!factor) continue;
+    for (std::size_t index = column + 1; index < n; ++index)
+      grid[row][index] = rsub(grid[row][index], canon_rat_mul(*factor, grid[column][index]));
+  }
+  return true;
+}
+
+struct LuWork {
+  RatGrid factored;                    // L unitária abaixo da diagonal, U acima
+  std::vector<long long> permutation;  // 0-based: linha ORIGINAL agora na posicao i
+  bool ok = false;
+};
+
+LuWork lu_decompose(RatGrid matrix) {
+  LuWork work;
+  work.factored = std::move(matrix);
+  const std::size_t n = work.factored.size();
+  work.permutation.resize(n);
+  for (std::size_t index = 0; index < n; ++index) work.permutation[index] = static_cast<long long>(index);
+  for (std::size_t column = 0; column < n; ++column)
+    if (!eliminate_lu_column(work.factored, work.permutation, column)) return LuWork{};
+  work.ok = true;
+  return work;
+}
+
+RatGrid lower_triangle_of(const RatGrid& factored) {
+  const std::size_t n = factored.size();
+  RatGrid lower(n, RatVec(n, Rational{}));
+  for (std::size_t row = 0; row < n; ++row) {
+    lower[row][row] = Rational{1};
+    for (std::size_t column = 0; column < row; ++column) lower[row][column] = factored[row][column];
+  }
+  return lower;
+}
+
+RatGrid upper_triangle_of(const RatGrid& factored) {
+  const std::size_t n = factored.size();
+  RatGrid upper(n, RatVec(n, Rational{}));
+  for (std::size_t row = 0; row < n; ++row)
+    for (std::size_t column = row; column < n; ++column) upper[row][column] = factored[row][column];
+  return upper;
+}
+
+RatVec forward_substitute(const RatGrid& lower, const RatVec& rhs) {
+  RatVec result(rhs.size());
+  for (std::size_t row = 0; row < rhs.size(); ++row) {
+    Rational accumulator = rhs[row];
+    for (std::size_t column = 0; column < row; ++column)
+      accumulator = rsub(accumulator, canon_rat_mul(lower[row][column], result[column]));
+    result[row] = accumulator;
+  }
+  return result;
+}
+
+RatVec back_substitute(const RatGrid& upper, const RatVec& rhs) {
+  RatVec result(rhs.size());
+  for (long long row = static_cast<long long>(rhs.size()) - 1; row >= 0; --row) {
+    const auto index = static_cast<std::size_t>(row);
+    Rational accumulator = rhs[row];
+    for (std::size_t column = index + 1; column < rhs.size(); ++column)
+      accumulator = rsub(accumulator, canon_rat_mul(upper[index][column], result[column]));
+    // A divisão pela diagonal vem DEPOIS da acumulação — não antes.
+    const auto quotient = canon_rat_div(accumulator, upper[index][index]);
+    result[index] = quotient.value_or(Rational{});
+  }
+  return result;
+}
+
+// --- Extracao de arrays de um sistema linear (coefficient_arrays) --------------------------
+
+int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std::string>>& keys) {
+  if (mono.size() != 1 || mono[0].second != 1) return -2;   // nao-linear:expoente ou tamanho errado
+  for (std::size_t index = 0; index < keys.size(); ++index)
+    if (keys[index] && mono[0].first == *keys[index]) return static_cast<int>(index);
+  return -1;   // átomo desconhecido: parametrico, fora do escopo deste extrator
+}
+
+bool extract_one_equation(const Expression& equation, const std::vector<std::optional<std::string>>& keys,
+                          CanonBudget& budget, RatVec& coefficients, Rational& constant) {
+  if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
+  const Expression difference = equation.args()[0] - equation.args()[1];
+  const auto poly = canon_polynomial(difference, Assumptions{}, budget);
+  if (!poly) return false;
+  for (const auto& [mono, coeff] : *poly) {
+    if (mono.empty()) { constant = canon_rat_add(constant, coeff); continue; }
+    const int column = find_unknown_column(mono, keys);
+    if (column < 0) return false;
+    coefficients[static_cast<std::size_t>(column)] =
+        canon_rat_add(coefficients[static_cast<std::size_t>(column)], coeff);
+  }
+  return true;
+}
+
+LinearSystem extract_linear_system(const std::vector<Expression>& equations,
+                                   const std::vector<std::optional<std::string>>& keys,
+                                   CanonBudget& budget) {
+  LinearSystem system;
+  const std::size_t count = keys.size();
+  RatGrid rows;
+  RatVec rhs(equations.size(), Rational{});
+  for (std::size_t index = 0; index < equations.size(); ++index) {
+    RatVec coefficients(count, Rational{});
+    Rational constant;
+    if (!extract_one_equation(equations[index], keys, budget, coefficients, constant)) {
+      system.failure = FailureKind::InvalidArgument;   // nao-linearidade é motivo estruturado
+      return system;
+    }
+    rows.push_back(std::move(coefficients));
+    rhs[index] = canon_rat_neg(constant);   // soma c_i x_i + c_0 = 0  =>  A x = -c_0
+  }
+  system.a = detail::grid_to_matrix(rows);
+  system.b = detail::grid_to_vector(rhs);
+  system.failure = FailureKind::None;
+  return system;
+}
+
+bool is_linear_unknowns(const std::vector<Expression>& unknowns) {
+  for (const Expression& unknown : unknowns)
+    if (unknown.is_null() || unknown.type() != NodeType::Symbol) return false;
+  for (std::size_t left = 0; left < unknowns.size(); ++left)
+    for (std::size_t right = left + 1; right < unknowns.size(); ++right)
+      if (unknowns[left] == unknowns[right]) return false;   // duplicatas: array ambiguo
+  return true;
+}
+
+// --- Bloco direito de [A|I] depois da reducao completa --------------------------------------
+
+RatGrid append_identity(RatGrid matrix) {
+  const std::size_t n = matrix.size();
+  for (std::size_t row = 0; row < n; ++row)
+    for (std::size_t column = 0; column < n; ++column)
+      matrix[row].push_back(column == row ? Rational{1} : Rational{});
+  return matrix;
+}
+
+RatGrid extract_inverse_block(const RatGrid& reduced, std::size_t n) {
+  RatGrid inverse_grid(n, RatVec(n, Rational{}));
+  for (std::size_t row = 0; row < n; ++row)
+    for (std::size_t column = 0; column < n; ++column)
+      inverse_grid[row][column] = reduced[row][n + column];
+  return inverse_grid;
+}
+
+}  // namespace
 
 const char* zero_kind_name(ZeroKind kind) {
   switch (kind) {
@@ -14,9 +233,9 @@ const char* zero_kind_name(ZeroKind kind) {
 ZeroKind default_zero_test(const Expression& value) {
   // Só literal decide. Símbolo exige prova, e prova vive em equivalent() — que hoje é igualdade
   // estrutural, logo devolve Unknown em vez de afirmar nonzero.
-  if (!value.is_null() && value.type() == NodeType::Rational)
-    return value.rational_value().is_zero() ? ZeroKind::Zero : ZeroKind::NonZero;
-  return ZeroKind::Unknown;
+  const auto rational = detail::try_rational_entry(value);
+  if (!rational) return ZeroKind::Unknown;
+  return rational->is_zero() ? ZeroKind::Zero : ZeroKind::NonZero;
 }
 
 const char* consistency_name(Consistency consistency) {
@@ -28,18 +247,82 @@ const char* consistency_name(Consistency consistency) {
   return "?";
 }
 
-LinearSolution linear_solve(const Matrix&, const Vector&, const LinalgOptions&) {
-  return LinearSolution{};
+LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const LinalgOptions&) {
+  if (static_cast<long long>(rhs.size()) != matrix.cols())
+    reject("linear_solve: tamanho do lado direito precisa igualar o numero de colunas");
+  const auto coefficients = detail::try_rational_grid(matrix);
+  const auto values = detail::try_rational_vector(rhs);
+  if (!coefficients || !values)
+    return LinearSolution{};   // entrada nao racional: UNKNOWN honesto, nunca solucao inventada
+  return gauss_solution(detail::rat_gauss_solve(*coefficients, *values));
 }
 
-LUFactors lu_factor(const Matrix&, const LinalgOptions&) { return LUFactors{}; }
+RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions&) {
+  RowReduceResult result;
+  const auto grid = detail::try_rational_grid(matrix);
+  if (!grid) {
+    result.failure = FailureKind::NotSupported;   // eliminacao exige pivô decidido (racional exato)
+    return result;
+  }
+  const detail::RrefResult reduced = detail::rat_rref(*grid);
+  result.rref = detail::grid_to_matrix(reduced.reduced);
+  for (const long long column : reduced.pivots)
+    result.pivot_columns.push_back(column + 1);   // 1-based, coerente com Index e Matrix::at
+  result.failure = FailureKind::None;
+  return result;
+}
 
-LinearSolution lu_solve(const LUFactors&, const Vector&) { return LinearSolution{}; }
+LUFactors lu_factor(const Matrix& matrix, const LinalgOptions&) {
+  require_square(matrix, "lu_factor");
+  LUFactors factors;
+  const auto grid = detail::try_rational_grid(matrix);
+  if (!grid) {
+    factors.failure = FailureKind::NotSupported;   // entrada simbolica: pivô indecidível aqui
+    return factors;
+  }
+  const LuWork work = lu_decompose(*grid);
+  if (!work.ok) {
+    factors.failure = FailureKind::InvalidArgument;   // coluna singular: fatoracao inexistente
+    return factors;
+  }
+  factors.lower = detail::grid_to_matrix(lower_triangle_of(work.factored));
+  factors.upper = detail::grid_to_matrix(upper_triangle_of(work.factored));
+  for (const long long original : work.permutation)
+    factors.permutation.push_back(original + 1);   // 1-based, como Index
+  factors.failure = FailureKind::None;
+  return factors;
+}
 
-RowReduceResult row_reduce(const Matrix&, const LinalgOptions&) { return RowReduceResult{}; }
+LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs) {
+  if (factors.failure != FailureKind::None || factors.upper.empty())
+    return LinearSolution{};   // propaga a ausencia da fatoracao, sem reprocessar
+  const auto values = detail::try_rational_vector(rhs);
+  if (!values || static_cast<long long>(values->size()) != factors.upper.rows())
+    reject("lu_solve: lado direito incompativel com a dimensao da fatoracao");
+  RatVec permuted(values->size());
+  for (std::size_t index = 0; index < values->size(); ++index)
+    permuted[index] = (*values)[static_cast<std::size_t>(factors.permutation[index] - 1)];
+  const auto lower = detail::try_rational_grid(factors.lower);
+  const auto upper = detail::try_rational_grid(factors.upper);
+  if (!lower || !upper) return LinearSolution{};
+  return unique_solution(back_substitute(*upper, forward_substitute(*lower, permuted)));
+}
 
-LinearSystem coefficient_arrays(const std::vector<Expression>&, const std::vector<Expression>&) {
-  return LinearSystem{};
+LinearSystem coefficient_arrays(const std::vector<Expression>& equations,
+                                const std::vector<Expression>& unknowns) {
+  LinearSystem system;
+  if (unknowns.empty() || !is_linear_unknowns(unknowns)) {
+    system.failure = FailureKind::InvalidArgument;
+    return system;
+  }
+  CanonBudget budget{4096};
+  std::vector<std::optional<std::string>> keys;
+  for (const Expression& unknown : unknowns) {
+    auto key = canon_atom_key(unknown, budget);
+    if (!key) { system.failure = FailureKind::InvalidArgument; return system; }
+    keys.push_back(std::move(key));
+  }
+  return extract_linear_system(equations, keys, budget);
 }
 
 const char* matrix_status_name(MatrixStatus status) {
@@ -52,8 +335,49 @@ const char* matrix_status_name(MatrixStatus status) {
   return "?";
 }
 
-InverseResult inverse(const Matrix&, const LinalgOptions&) { return InverseResult{}; }
+InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
+  require_square(matrix, "inverse");
+  InverseResult result;
+  const auto grid = detail::try_rational_grid(matrix);
+  if (!grid) {
+    result.failure = FailureKind::NotSupported;   // so invertibilidade PROVADA (racional exato)
+    return result;
+  }
+  const std::size_t n = grid->size();
+  const detail::RrefResult reduced = detail::rat_rref(append_identity(*grid));
+  // Só pivôs nas colunas de COEFICIENTES contam: um pivô no bloco direito não salva
+  // matriz singular (seria pivô em linha de coeficientes nulos).
+  const long long coeff_pivots = std::count_if(reduced.pivots.begin(), reduced.pivots.end(),
+                                               [&](long long column) {
+                                                 return column < static_cast<long long>(n);
+                                               });
+  if (coeff_pivots < static_cast<long long>(n)) {
+    result.status = MatrixStatus::Singular;       // posto menor que n e PROVA, nao palpite
+    result.failure = FailureKind::None;
+    return result;
+  }
+  result.value = detail::grid_to_matrix(extract_inverse_block(reduced.reduced, n));
+  result.status = MatrixStatus::Invertible;
+  result.failure = FailureKind::None;
+  return result;
+}
 
-DetResult determinant(const Matrix&, const LinalgOptions&) { return DetResult{}; }
+DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
+  require_square(matrix, "determinant");
+  DetResult result;
+  const auto grid = detail::try_rational_grid(matrix);
+  if (!grid) {
+    result.failure = FailureKind::NotSupported;   // Bareiss exige inteiros/racionais arbitrarios
+    return result;
+  }
+  const auto value = detail::rat_determinant(*grid);
+  if (!value) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  result.value = canon_rat_expr(*value);
+  result.failure = FailureKind::None;
+  return result;
+}
 
 }  // namespace symmath

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
 #include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
 
 namespace symmath {
@@ -16,20 +17,9 @@ bool same_var(const Expression& a, const Expression& b) { return expr_equal(a, b
 EvVal ev_value(const Rational& value) { return EvVal{EvStatus::Value, value}; }
 EvVal unsupported() { return EvVal{}; }
 
-// t^e EXATO para expoente inteiro pequeno; 0^(-k) eh INDETERMINADO (sonda de polo); fora
-// do intervalo o par vira ausencia honesta.
-std::optional<Rational> exact_power(const Rational& base, long long exponent) {
-  if (exponent == 0) return Rational(1);
-  const bool negative_exponent = exponent < 0;
-  const long long magnitude = negative_exponent ? -exponent : exponent;
-  if (magnitude > 64) return std::nullopt;
-  if (base.is_zero())
-    return negative_exponent ? std::nullopt : std::optional<Rational>(Rational(0));   // 0^-k ∉ Q
-  Integer numerator = base.numerator().pow(static_cast<unsigned>(magnitude));
-  Integer denominator = base.denominator().pow(static_cast<unsigned>(magnitude));
-  if (negative_exponent) return Rational(denominator, numerator);
-  return Rational(numerator, denominator);
-}
+// Potência exata de base racional com expoente inteiro: implementação ÚNICA vive em
+// numeric/num_detail::exact_power (sinal preservado por Integer::pow; sem flips locais —
+// um flip extra aqui invertia bases negativas de expoente ímpar). Delegação direta.
 
 bool status_is(const EvVal& value, EvStatus status) { return value.status == status; }
 
@@ -38,33 +28,11 @@ EvVal merge_status(const EvVal& left, const EvVal& right) {
   return left.status != EvStatus::Unsupported ? left : right;
 }
 
-// Tabela de valores EXATOS em pontos notaveis; ausente => Unsupported (honestidade de dominio).
+// Tabela de valores EXATOS em pontos notaveis: delega ao PONTO ÚNICO do projeto
+// (num_detail::fn_notable_value, consumido também por calc_detail::fold_exact); ausente =>
+// Unsupported (honestidade de dominio).
 std::optional<Rational> fn_exact_value(FnKind kind, const Rational& argument) {
-  const Rational zero(0), one(1);
-  switch (kind) {
-    case FnKind::Sin:
-    case FnKind::Tan:
-    case FnKind::Sinh:
-    case FnKind::Tanh:
-      if (argument.is_zero()) return zero;
-      return std::nullopt;
-    case FnKind::Cos:
-    case FnKind::Cosh:
-      if (argument.is_zero()) return one;
-      return std::nullopt;
-    case FnKind::Exp:
-      if (argument.is_zero()) return one;
-      return std::nullopt;
-    case FnKind::Log:
-      if (argument.is_one()) return zero;
-      return std::nullopt;
-    case FnKind::ArcSin:
-    case FnKind::ArcTan:
-      if (argument.is_zero()) return zero;
-      return std::nullopt;
-    default:
-      return std::nullopt;
-  }
+  return num_detail::fn_notable_value(kind, argument);
 }
 
 EvVal eval_add(const std::vector<Expression>& terms, const Expression& var, const Rational& target) {
@@ -100,7 +68,7 @@ EvVal eval_pow(const Expression& expression, const Expression& var, const Ration
     const long long power = exponent->numerator().to_long_long();
     if (base.value.is_zero() && power < 0)
       return EvVal{EvStatus::Indeterminate, Rational(0)};   // sonda de polo: n/0
-    const auto powered = exact_power(base.value, power);
+    const auto powered = num_detail::exact_power(base.value, power);
     if (powered) return ev_value(*powered);
     return unsupported();
   }
@@ -254,7 +222,7 @@ std::optional<Rational> up_eval(const CanonPoly& poly, const Rational& target) {
   Rational total(0);
   for (const auto& [mono, coeff] : poly) {
     const long long exponent = mono.empty() ? 0 : mono[0].second;
-    const auto powered = exact_power(target, exponent);
+    const auto powered = num_detail::exact_power(target, exponent);
     if (!powered) return std::nullopt;
     total = canon_rat_add(total, canon_rat_mul(coeff, *powered));
   }

@@ -1,5 +1,14 @@
 // Implementação dos tipos comuns do eixo numérico. Ver include/symmath/numeric/value.hpp.
+//
+// Política de n_value (D10/D29): só publica número quando a trajetória é EXATA e demonstrável
+// (aritmética racional + potências inteiras + pontos notáveis unificados em num_detail). O que não
+// reduz exatamente devolve ausência honesta (Approximation Unknown) — número sem rastreio é exatamente
+// o que este módulo existe para impedir. A ilha double (approximate()/Numeric) nunca entra na
+// trajetória exata; amostragens adaptativas vivem nos métodos de roots/integrate/etc.
 #include "symmath/numeric/value.hpp"
+
+#include "num_detail.hpp"
+#include "symmath/core/trap.hpp"
 
 namespace symmath {
 
@@ -37,9 +46,23 @@ const char* numeric_warning_name(NumericWarning warning) {
   return "?";
 }
 
-Approximation n_value(const Expression&, long long, const Assumptions&) {
-  // Política de stubs: nada de número sem origem. O chamador vê Unknown e decide.
-  return Approximation{};
+namespace {
+
+// Ausência estruturada: valor/zeros sem alegação nenhuma; o chamador vê Unknown e decide.
+Approximation absent() { return Approximation{}; }
+
+// Trajetória exata completa: var vazio significa "expressão fechada" (sem símbolo livre avaliável).
+std::optional<Rational> exact_trajectory(const Expression& expression) {
+  return num_detail::eval_exact(expression, Expression(), Rational(0));
+}
+
+}  // namespace
+
+Approximation n_value(const Expression& expression, long long digits, const Assumptions&) {
+  if (digits <= 0) reject("n_value: dígitos deve ser positivo");
+  const auto exact = expression.is_null() ? std::nullopt : exact_trajectory(expression);
+  if (!exact) return absent();   // pi, sqrt(2), transcendentes em pontos racionais: ausência honesta
+  return Approximation{*exact, Rational(0), BoundKind::Rigorous};
 }
 
 }  // namespace symmath

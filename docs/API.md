@@ -1,12 +1,13 @@
 # SymMath — Referência da API
 
-**Estágio:** Fases 1–4 concluídas — núcleo numérico/estrutural REAL (`Integer`/`Rational`,
-`equivalent()` e algebra sobre a camada canônica compartilhada `src/internal/poly_canon.{hpp,cpp}`),
-engine de reescrita real (Fase 2), álgebra simbólica real (Fase 3) e cálculo real (Fase 4:
-derivação formal, limites por avaliação exata, integração imediata validada por derivação,
-séries de Taylor com residual tipado). Solver/linalg/numeric seguem stub honesto.
-Os valores dourados assertivos vivem em `tests/modules/` (core_integrity, engine_matching/
-rewriting, algebra_*, calculus_derivative_limit, calculus_integral_series).
+**Estágio:** missão de implementação CONCLUÍDA (Fases 1–5) — todos os módulos matemáticos são
+reais: núcleo numérico/estrutural (Fase 1), engine de reescrita (Fase 2), álgebra simbólica
+(Fase 3) e cálculo (Fase 4) sobre a camada canônica compartilhada
+`src/internal/poly_canon.{hpp,cpp}`; solver/linalg/numeric (Fase 5) com provas por posto,
+Bareiss sobre Integer arbitrário, solve exato com deflação Ruffini e cotas `Rigorous` genuínas.
+Stubs honestos residuais e gaps documentados: `IntegrateOverRegion` (gap de API), `solve` grau≥3
+sem fatoração racional → `NotSupported`. Os valores dourados assertivos vivem em `tests/modules/`
+(core_integrity, engine_matching/rewriting, algebra_*, calculus_*, linalg, numeric_solver).
 Este documento substitui integralmente a versão anterior
 (arquivada em `docs/archive/API_v1_pre_reescrita.md`), que havia acumulado drift: falava de
 `long long` no corpo numérico quando já há inteiros arbitrários, de exceções como único canal de
@@ -380,7 +381,7 @@ aceita `u ∈ Vectors[n]` / `u ∈ Matrices[{m,n}]`, ou seja, incognita vetorial
 | Caminho | Papel |
 | --- | --- |
 | `include/symmath/core|algebra|engine|calculus|solver` | headers públicos (assinaturas no Apêndice E) |
-| `src/**` | implementações reais no núcleo/engine/algebra/calculus (Fases 1–4); stubs fiéis restantes (solver, linalg, numeric) |
+| `src/**` | implementações reais em TODOS os módulos matemáticos (Fases 1–5); resta apenas o que está documentado como gap |
 | `tests/api_shape_test.cpp` | contratos de forma e pureza (479 verificações) |
 | `tests/usage_scenarios_test.cpp` | cenários de uso — 20 fluxos completos (125 verificações) |
 | `tests/harness.hpp` | harness compartilhado, agnóstico ao modo de exceção |

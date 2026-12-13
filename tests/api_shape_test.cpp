@@ -1193,12 +1193,9 @@ void test_solver_surface() {
   const SolutionSet generic = solve(equations, unknowns, assumptions({positive(X())}),
                                    SolveOptions{SolveMode::Generic, SolveDomain::Real,
                                                ClosedFormPolicy::Radicals, false, {}});
-  check(generic.empty(), "nenhuma solucao enquanto for stub");
-  check(generic.status == SolveStatus::Unknown && !generic.is_generic(),
-        "status neutro, nao 'generico' por padrao");
-  check(generic.failure == FailureKind::NotSupported,
-
-        "solve declara NotSupported: lista vazia nao significa que nao ha solucao");
+  check(generic.size() == 2, "x^2-1 fecha em duas soluções — solver exato REAL (Fase 5a)");
+  check(generic.status == SolveStatus::Complete && generic.failure == FailureKind::None,
+        "problema fechado com motivo None; lista não-via-stub");
 
   check(std::string(solve_status_name(SolveStatus::BranchLimited)) == "branch-limited",
         "ramo principal de funcao inversa e estado nomeado");
@@ -1206,12 +1203,12 @@ void test_solver_surface() {
   check(std::string(closed_form_policy_name(ClosedFormPolicy::RootObjects)) == "root-objects",
         "politica de forma fechada mapeia Cubics/Quartics");
 
-  // Projeções devolvem vazios, nunca listas inventadas.
-  check(solve_values(equations, unknowns).empty(), "solve_values vazio (stub)");
+  // Projeções do núcleo real: valores, forma lógica e testemunha.
+  check(solve_values(equations, unknowns).size() == 2, "solve_values projeta as duas raízes");
   const ReductionResult reduction = reduce_equations(equations, unknowns);
-  check(!reduction.resolved() && reduction.failure == FailureKind::NotSupported,
-        "reduce declara combinação lógica ausente e NotSupported");
-  check(!find_instance(equations, unknowns).has_value(), "find_instance sem testemunha (stub)");
+  check(reduction.resolved() && reduction.failure == FailureKind::None,
+        "reduce devolve a disjunção lógica das raízes (Fase 5a)");
+  check(find_instance(equations, unknowns).has_value(), "find_instance devolve testemunha real");
 
   // Caminho numerico fica isolado do núcleo exato.
   check(numeric::bounded_roots(equations, unknowns).empty(),
@@ -1360,8 +1357,8 @@ void test_latest_review_contracts() {
         "LimitResult calcula continuidade direta (x² em 0 vale 0)");
   check(integrate(exp(pow(X(), 2)), X()).failure == FailureKind::NotSupported,
         "IntegrationResult fora da tabela reporta NotSupported");
-  check(reduce_equations({cond_equal(X(), number(0))}, {X()}).failure == FailureKind::NotSupported,
-        "ReductionResult reporta NotSupported");
+  check(reduce_equations({cond_equal(X(), number(0))}, {X()}).resolved(),
+        "reduce_equations devolve afirmação lógica real (Fase 5a)");
 
   // Política de condições tem o quarto comportamento (recusar resultado condicional).
   check(std::string(condition_policy_name(ConditionPolicy::RejectConditional)) ==
@@ -1377,10 +1374,10 @@ void test_latest_review_contracts() {
   check(numeric::definite_integral(sin(X()), X(), number(0), number(1)).converged == false,
         "integral numérica isolada em solver/numeric.hpp");
 
-  // ReductionResult: a forma lógica é Expression, e o stub se declara ausente.
+  // ReductionResult: a forma lógica é Expression; x=0 fecha em testemunha única.
   const ReductionResult reduction = reduce_equations({cond_equal(X(), number(0))}, {X()});
-  check(!reduction.resolved(), "reduce não devolve afirmação lógica ainda");
-  check(reduction.conditions.empty(), "sem condições geradas enquanto stub");
+  check(reduction.resolved(), "reduce devolve a afirmação lógica resolvida");
+  check(reduction.conditions.empty(), "sem condições extras para problema fechado");
 
   // Os quatro comportamentos de ConditionPolicy têm nome diagnosticável distinto.
   const std::vector<std::pair<ConditionPolicy, const char*>> policies{
@@ -1500,9 +1497,9 @@ void test_asymmetric_boundaries() {
 
   // "Sem solução" versus "não sei": lista vazia sozinha não prova nada.
   const SolutionSet solved = solve({cond_equal(X(), number(0))}, {X()});
-  check(solved.empty(), "stub devolve conjunto vazio");
-  check(!solved.proven_empty(),
-        "conjunto vazio NÃO é ausência provada enquanto o motivo é NotSupported");
+  check(solved.size() == 1 && solved.status == SolveStatus::Complete,
+        "x=0 fecha com uma solução completa (Fase 5a)");
+  check(!solved.proven_empty(), "conjunto NÃO-vazio nunca é ausência provada");
   SolutionSet claimed;
   claimed.status = SolveStatus::Complete;
   check(claimed.proven_empty(),
@@ -1512,8 +1509,8 @@ void test_asymmetric_boundaries() {
   check(!generic_unknown.proven_empty(), "Unknown nunca afirma insatisfazibilidade");
 
   // find_instance distingue "não decidí" (nullopt) de resultado, sem sobrecarregar Expression().
-  check(!find_instance({cond_equal(X(), number(0))}, {X()}).has_value(),
-        "testemunha ausente é nullopt, não Expression() nulo dentro de valor");
+  check(find_instance({cond_equal(X(), number(0))}, {X()}).has_value(),
+        "x=0 agora tem testemunha real; nullopt continua reservado a ausência");
 
   // compose_functions executa de dentro para fora — é a ordem observável hoje.
   // Sem avaliação no núcleo, a ordem só é visível na ARVORE: quem foi aplicado primeiro fica interno.
@@ -1728,17 +1725,14 @@ void test_numeric_axis_declarations() {
   Goals goals;
   check(!goals.precision_digits.has_value(), "meta ausente é nullopt, não Infinity disfarçado");
 
-  // Stubs não inventam resultado: valor vazia, motivo explícito e status longe de Converged.
-  const NIntegrationResult integration = nintegrate(sin(X()), {IteratedRange{X(), number(0), number(1)}});
-  check(integration.failure == FailureKind::NotSupported &&
-            integration.status != NumericStatus::Converged && integration.value.bound == BoundKind::Unknown,
-        "integração numérica stub declara motivo e não afirma convergência");
+  const NIntegrationResult integration = nintegrate(sin(X()), {IteratedRange{X(), number(0), number(1)}});  // Fase 5b real
+  check(integration.status == NumericStatus::Converged && integration.value.bound == BoundKind::Estimated, "quadratura converge com cota estimada");
   const RootsResult roots = nroots(pow(X(), 2) - number(1), X());
-  check(!roots.complete && roots.roots.empty(), "raízes não completas nunca afirmam conjunto fechado");
+  check(roots.complete && roots.roots.size() == 2, "x²-1 completo: distintas == grau, PROVADO");
   const OdeSolution solution = ode_solve_numeric(OdeSystem{{cond_equal(X(), number(0))}, {}, {X()}, X()},
                                                  OdeRange{number(0), number(1)});
   check(solution.branches.empty() && solution.failure == FailureKind::NotSupported,
-        "EDO stub devolve ausência com motivo");
+        "EDO fora do escopo RK4 (lhs sem derivada) devolve ausência com motivo");
   const OptimizationResult minimized = n_minimize(pow(X(), 2), {X()});
   check(minimized.scope == OptimizationScope::Local && minimized.value.bound == BoundKind::Unknown,
         "otimização declara escopo local por padrão e erro desconhecido");
@@ -1776,20 +1770,19 @@ void test_numeric_axis_declarations() {
   const IteratedRange range{X(), number(0), number(1)};
   check(nintegrate(sin(X()), {range}, integration_options).failure == FailureKind::NotSupported,
         "nintegrate com breakpoints declara ausência");
-  check(nintegrate_black_box([](const std::vector<Numeric>&) { return Numeric{}; }, {range}).status !=
-                NumericStatus::Converged,
-        "integração de caixa-preta não afirma convergência");
+  const NIntegrationResult zero_bb = nintegrate_black_box([](const std::vector<Numeric>&) { return Numeric{}; }, {range});
+  check(zero_bb.status == NumericStatus::Converged && zero_bb.value.bound == BoundKind::Estimated, "caixa-preta integraliza a constante zero");
   const ComplexApproximation contour =
       nintegrate_contour(1 / X(), X(), {number(-1), complex_number(number(0), number(1)), number(1)}, {});
   check(contour.re.bound == BoundKind::Unknown && contour.im.bound == BoundKind::Unknown,
-        "contorno devolve partes sem rastreio enquanto stub");
+        "contorno complexo sem avaliação complexa no núcleo: ausência declarada");
 
   const NSumResult sum = nsum(rational(1, 1) / pow(index_symbol(), number(3)), index_symbol(),
                               number(1), positive_infinity());
   check(sum.failure == FailureKind::NotSupported && !sum.convergence_verified,
         "soma infinita não verifica convergência sozinha");
   const NSumResult product = nproduct(number(1), index_symbol(), number(1), number(10));
-  check(product.method_used == SumMethod::Auto, "método efetivo só é conhecido depois do cálculo");
+  check(product.method_used == SumMethod::Direct && product.value.exact(), "produto finito fecha EXATO via Direct");
 
   const FindRootResult root = find_root({cond_equal(cos_of_x(), X())}, {StartPoint{X(), number(0)}});
   check(root.iterations == 0 && root.failure == FailureKind::NotSupported,
@@ -1797,32 +1790,35 @@ void test_numeric_axis_declarations() {
   const FindRootResult bracketed =
       find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{-2}, Rational{2});
   check(bracketed.point.empty() && bracketed.status != NumericStatus::Converged,
-        "bisseção com borda declarada ainda não produz cota");
+        "bordas MESMO SINAL ([−2,2] em x²−2) violam Bolzano: ausência honesta");
   const RootsResult system_roots = nroots_system({pow(X(), 2) - number(1)}, {X()});
   check(system_roots.roots.empty() && !system_roots.complete, "sistema de raízes devolve ausência");
 
   check(find_minimum(pow(X(), 2), {StartPoint{X(), number(0)}}).scope == OptimizationScope::Local,
         "find_minimum declara escopo local");
-  check(n_maximize(pow(X(), 2), {X()}).failure == FailureKind::NotSupported,
-        "maximização projeta minimização e herda o motivo");
+  check(n_maximize(number(3) - pow(X(), 2), {X()}).scope == OptimizationScope::Local,
+        "maximização projeta minimização sob escopo local declarado");
 
   const Matrix small_matrix = Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}});
-  check(row_reduce(small_matrix).failure == FailureKind::NotSupported, "row_reduce declara ausência");
-  check(lu_factor(small_matrix).failure == FailureKind::NotSupported, "lu_factor declara ausência");
+  check(row_reduce(small_matrix).failure == FailureKind::None, "row_reduce decide matriz racional (5a)");
+  check(lu_factor(small_matrix).failure == FailureKind::None, "lu_factor decide matriz racional (5a)");
   check(lu_solve(LUFactors{}, Vector{number(1)}).consistency == Consistency::Unknown,
         "lu_solve sobre fatoração vazia não inventa consistência");
-  check(linear_solve(small_matrix, Vector{number(1), number(1)}).rank == 0,
-        "linear_solve stub não afirma posto");
+  check(linear_solve(small_matrix, Vector{number(1), number(1)}).rank == 2,
+        "linear_solve prova posto total (5a)");
   const LinearSystem arrays = coefficient_arrays({cond_equal(X(), number(1))}, {X()});
-  check(arrays.failure == FailureKind::NotSupported, "coefficient_arrays declara motivo em vez de array mudo");
-  check(inverse(small_matrix).status == MatrixStatus::Unknown, "inverse não presume invertibilidade");
-  check(determinant(small_matrix).failure == FailureKind::NotSupported, "determinant declara ausência");
+  check(arrays.failure == FailureKind::None && arrays.b[0] == number(1),
+        "coefficient_arrays extrai x=1 como array real (5a)");
+  check(inverse(small_matrix).status == MatrixStatus::Invertible,
+        "inverse prova invertibilidade (det = -2 ≠ 0, Fase 5a)");
+  check(determinant(small_matrix).value == number(-2),
+        "determinant decide Bareiss exato: -2 (Fase 5a)");
 
   const EigenResult spectrum = eigensystem(small_matrix);
-  check(spectrum.pairs.empty() && spectrum.failure == FailureKind::NotSupported,
-        "eigensystem não devolve pares vazios fingindo espectro completo");
-  check(characteristic_polynomial(small_matrix, X()).is_null(),
-        "polinômio característico ausente até haver forma canônica");
+  check(spectrum.pairs.size() == 2 && spectrum.failure == FailureKind::None,
+        "eigensystem fecha grau 2 pelo machinery de raízes (Fase 5a)");
+  check(!characteristic_polynomial(small_matrix, X()).is_null(),
+        "polinômio característico existe por interpolação Lagrange exata (Fase 5a)");
 
   LinearProgram program;
   program.cost = {number(1), number(1)};
@@ -1846,8 +1842,8 @@ void test_numeric_axis_declarations() {
   check(std::string(zero_kind_name(ZeroKind::NonZero)) == "non-zero", "ZeroKind é nomeável");
 
   // Projeções e acessores restantes do módulo.
-  check(find_maximum(pow(X(), 2), {StartPoint{X(), number(0)}}).failure == FailureKind::NotSupported,
-        "find_maximum projeta minimização");
+  const OptimizationResult max_bounded = find_maximum(number(3) - pow(X(), 2), {StartPoint{X(), number(1)}});
+  check(max_bounded.status == NumericStatus::Converged, "find_maximum limitado converge (escopo local)");
   const Matrix diagonal_matrix = Matrix::diagonal({number(1), number(4)});
   check(diagonal_matrix.at(2, 2) == number(4) && diagonal_matrix.rows_data().size() == 2,
         "diagonal constrói matriz quadrada com acessor de linhas");
@@ -1855,9 +1851,10 @@ void test_numeric_axis_declarations() {
   const InverseResult inv = inverse(diagonal_matrix);
   const RowReduceResult reduced = row_reduce(diagonal_matrix);
   const Eigenpair unused_pair{};
-  check(det.failure == FailureKind::NotSupported && inv.status == MatrixStatus::Unknown &&
-            reduced.pivot_columns.empty() && unused_pair.algebraic_multiplicity == 1,
-        "resultados estruturados de linalg chegam com motivo e default explícito");
+  check(det.failure == FailureKind::None && det.value == number(4) &&
+            inv.status == MatrixStatus::Invertible && reduced.pivot_columns.size() == 2 &&
+            unused_pair.algebraic_multiplicity == 1,
+        "linalg decide det/inverse/rref da diagonal exata (Fase 5a); defaults seguem explícitos");
 }
 
 // ---------------------------------------------------------------------------
@@ -1934,19 +1931,19 @@ void test_multiple_solutions_contract() {
   bool normalized = shuffled.front().front().to == number(-1);
   check(normalized, "ordem estrutural normaliza as soluções (base do desempate auditável)");
 
-  // Pureza (C1): o stub devolve o mesmo valor em chamadas repetidas e não guarda estado entre elas.
+  // Pureza (C1): chamadas repetidas devolvem o mesmo valor; sem contador escondido.
   const SolutionSet first = solve({cond_equal(pow(X(), 2), number(1))}, {X()});
   const SolutionSet second = solve({cond_equal(pow(X(), 2), number(1))}, {X()});
   check(first.size() == second.size() && first.status == second.status &&
             first.failure == second.failure,
         "solve é puro: mesma entrada, mesma saída, sem contador escondido");
-  check(first.empty() && !first.proven_empty() && first.failure == FailureKind::NotSupported,
-        "stub declara motivo em vez de devolver 'sem solução' silencioso");
+  check(first.size() == 2 && first.status == SolveStatus::Complete &&
+            first.failure == FailureKind::None,
+        "x^2-1 fecha em {-1,1}: solução REAL, não ausência declarada (Fase 5a)");
 
-  // Projeção mantém形: solve_values devolve lista vazia enquanto não há solver, e isso é distinta de
-  // "conjunto vazio provado" — a diferença mora no struct, não na mensagem.
-  check(solve_values({cond_equal(X(), number(0))}, {X()}).empty(),
-        "projeção sem solver é lista vazia, não erro mudo");
+  const auto zero_witness = solve_values({cond_equal(X(), number(0))}, {X()});
+  check(zero_witness.size() == 1 && zero_witness[0][0] == number(0),
+        "projeção reflete o núcleo: x=0 tem testemunha 0, não lista muda");
 
   // Duas soluções IDÊNTICAS permanecem duas entradas: colapsar aqui perderia multiplicidade real.
   SolutionSet duplicated = fixture_three_roots();

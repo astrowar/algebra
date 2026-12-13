@@ -1,13 +1,17 @@
-# SymMath — Algebraic Calculations (Fases 1–4: núcleo + engine + algebra + calculus reais)
+# SymMath — Algebraic Calculations (missão de implementação concluída: Fases 1–5)
 
-O contrato público completo já existia como esqueleto; a **Fase 1** trocou de stub para implementação
-real o núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`, `node_invariants`), a
-**Fase 2** trocou o engine de reescrita (casamento real com bindings e `rewrite` iterativo com
-limites de recursos), a **Fase 3** trocou a álgebra simbólica (expansão, fatoração sobre Q, camada
-racional exata, `simplify` guiado por complexidade/hipóteses) e a **Fase 4** trocou o cálculo:
-derivação formal real, limites por avaliação exata + análise racional, integração imediata validada
-por derivação e séries de Taylor/Maclaurin com residual tipado — tudo sobre a camada canônica
-compartilhada (`src/internal/poly_canon`). A Fase 5 (solver/linalg/numeric) continua stub honesto.
+O contrato público completo começou como esqueleto e foi trocado, fase a fase, para implementação
+real: **Fase 1** núcleo numérico/estrutural (`Integer`/`Rational`, `equivalent()`,
+`node_invariants`); **Fase 2** engine de reescrita (casamento real com bindings, `rewrite`
+iterativo com limites); **Fase 3** álgebra simbólica (expansão, fatoração sobre Q, camada racional
+exata, `simplify` guiado por complexidade/hipóteses); **Fase 4** cálculo (derivação formal,
+limites exatos, integração imediata validada por derivação, séries com residual tipado);
+**Fase 5** solver/linalg/numeric (Gauss/RREF em Rational, Bareiss sobre Integer arbitrário,
+solve simbólico exato, eigen até grau 2, LP simplex Bland; bisseção com cota Rigorous genuína,
+Simpson adaptativo, RK4 rastreado e ponto único de pontos notáveis). Tudo sobre a camada canônica
+compartilhada (`src/internal/poly_canon`). Continuam stubs honestos apenas os itens listados na
+tabela abaixo + gaps documentados (`IntegrateOverRegion`; `solve` grau≥3 sem fatoração racional →
+`NotSupported`).
 
 ## Dois contratos que guiam o código
 
@@ -172,13 +176,15 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 | igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos; **Fase 3**: `simplify` guiado por `ComplexityFunction` + hipóteses (ex.: `x/x==1` só sob `Nonzero(x)`) | `full_simplify` |
 | hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`); **Fase 3**: camada racional exata real — `together`, `apart`, `cancel`/`cancel_with_domain`, `domain_restrictions` | `refine` segue honesto sem hipótese declarada |
 | formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`); **Fase 3**: `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` exatos sobre Q | — |
-| diagnóstico tipado (`Operation`, `StopReason`); **Fase 4**: `differentiate` real (regras formais: produto/cadeia/potências/trig/exp/log, ausência honesta fora delas), `limit` por avaliação exata + análise racional (status distingue "não existe"/"tem cotas"/"não sei"), integração imediata real validada por derivação (`integrate` com `ConstantPolicy`), séries `series`/Taylor-Maclaurin com residual `O(x^n)` tipado | `solve`, `nroots`, `linear_solve`, `eigen*`, `ode*`, `optimize*`; `IntegrateOverRegion` é gap declarado de API |
+| diagnóstico tipado (`Operation`, `StopReason`); **Fase 4**: `differentiate` real (regras formais: produto/cadeia/potências/trig/exp/log, ausência honesta fora delas), `limit` por avaliação exata + análise racional (status distingue "não existe"/"tem cotas"/"não sei"), integração imediata real validada por derivação (`integrate` com `ConstantPolicy`), séries `series`/Taylor-Maclaurin com residual `O(x^n)` tipado; **Fase 5**: linalg exato — Gauss/RREF e `linear_solve` em Rational com prova por posto, `inverse` com singularidade provada, `determinant` Bareiss sobre Integer arbitrário, LU, charpoly/eigensystem até grau 2, LP simplex (Bland) com Infeasible/Unbounded provados | `IntegrateOverRegion` é gap declarado de API |
+| **Fase 5**: solver simbólico `solve` exato (fatoração racional + deflação Ruffini, sistemas lineares racionais, `SolutionSet`+`Replacement`); grau≥3 sem fatoração → `NotSupported` documentado. Eixo numérico honesto — `n_value`, raízes por bisseção com Bolzano e cota `Approximation::Rigorous` genuína, Simpson adaptativo, somas finitas exatas, RK4 rastreado; ponto único de pontos notáveis (`num_detail::fn_notable_value`) | `eigen*` além do grau 2 (charpoly geral), otimização global |
 |  | `map_terms`, `compose`, `fixed_point`, `numerator`, `denominator`, `part`, `substitute`, `evaluate`, `transform` |
 
 Contrato dos stubs restantes: **identidade**. `f(e) == e` para toda operação algébrica não
 implementada; as que retornam escalar/lista devolvem `Expression()` nulo ou contêiner vazio.
-Assim testes e exemplos já são escrevíveis, e ligar o Algebra Engine nas fases seguintes
-não muda nenhuma chamada do lado do usuário.
+A missão de implementação está CONCLUÍDA: todos os algoritmos declarados em
+`declared_operations()` são reais ou têm gap documentado; nenhuma operação pública ficou sem
+verificação assertiva.
 
 ## Estrutura
 

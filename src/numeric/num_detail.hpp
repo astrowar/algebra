@@ -1,0 +1,55 @@
+// num_detail.hpp — helpers privados do módulo numeric-solver (FASE 5b).
+//
+// NÃO é API pública: vive sob src/numeric/ e pertence à linha numeric-solver do manifesto.
+// Concentra a mecânica que value/roots/integrate/sum/ode/optimize compartilham, sem segunda verdade:
+//   * aritmética exata de racionais → internal/poly_canon (canon_rat_*);
+//   * PONTOS NOTÁVEIS ÚNICOS → fn_notable_value() abaixo, consumida TAMBÉM por calculus
+//     (calc_detail::notable_fn_value e limit_detail::fn_exact_value delegam para cá): existe uma
+//     única tabela de valores exatos em pontos notáveis no projeto inteiro;
+//   * avaliação EXATA em ponto racional (trajetória determinística: racionais, potências inteiras,
+//     pontos notáveis) e amostragem double separada (método numérico vê AMOSTRAS, nunca provas).
+//
+// Dobra numérica na trajetória exata: proibida. O que não reduz exatamente devolve nullopt —
+// ausência honesta, nunca palpite. A amostragem double serve métodos adaptativos cujas cotas são
+// Estimated/Unknown por construção (D10/D29).
+#pragma once
+
+#include <optional>
+
+#include "symmath/core/expression.hpp"
+#include "symmath/core/rational_value.hpp"
+
+namespace symmath {
+namespace num_detail {
+
+// PONTO NOTÁVEIS ÚNICO do projeto: valor EXATO e RACIONAL de FnKind(kind) em argument quando o par
+// está no catálogo demonstrável {sen/tan/sinh/tanh/arcsen/arctan/abs/piso em 0 = 0; cos/cosh/exp em
+// 0 = 1; log em 1 = 0}. Fora do catálogo => nullopt (arccos(0)=pi/2 não é racional: fica de fora).
+std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument);
+
+// Avaliação EXATA de expr em var=ponto: só aritmética racional determinística + pontos notáveis.
+// Symbols livres, constantes (pi), Numeric (ilha opt-in), expoentes fracos e formas fora da
+// aritmética devolvem nullopt — quem chama decide o fallback honesto.
+std::optional<Rational> eval_exact(const Expression& expr, const Expression& var,
+                                   const Rational& point);
+
+// Amostragem DOUBLE da mesma árvore em ponto racional (-ilha- das funções elementares via cmath).
+// Retorna o valor mesmo quando não-finito (inf/NaN de polos é SINAL para os métodos, não erro);
+// nullopt apenas quando a forma não é amostrável. Quem usa trata não-finito como singularidade.
+std::optional<double> sample_double(const Expression& expr, const Expression& var,
+                                    const Rational& point);
+
+// Representante RACIONAL de um double com `digits` casas decimais (teto de 15 pela ilha double).
+// O denominador 10^digits mantém a perda de precisão VISÍVEL (D7) em vez de silenciosa. nullopt
+// para não-finito ou magnitude >= 1e12 (explosão de representação, ausência honesta).
+std::optional<Rational> rational_of_double(double value, long long digits);
+
+// Rational -> double quando numerador/denominador cabem em long long; nullopt fora disso.
+// Conversão de leitura para métodos que amostram em ponto flutuante (nunca entra em prova).
+std::optional<double> rational_to_double(const Rational& value);
+
+// Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
+std::optional<Rational> exact_power(Rational base, long long exponent);
+
+}  // namespace num_detail
+}  // namespace symmath

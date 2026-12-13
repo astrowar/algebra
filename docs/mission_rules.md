@@ -16,15 +16,17 @@ Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file be
    use reject()/reject_overflow()). Entrada inválida vira reject(). Zero dependências novas
    (nada de iostream/%f na library; std::function/vector/string já são aceitos).
 4. Sem estado global, sem cache implícito; funções puras e determinísticas (contrato C1).
-5. NÃO fazer git commit. NÃO rodar `tools/module_budget.sh --update` nem editar
-   tools/module_baseline.txt / tools/function_baseline.txt (o orquestrador gerencia baselines).
+5. NÃO fazer git commit. NÃO editar tools/function_baseline.txt (o orquestrador gerencia).
+   A baseline de módulos FOI REMOVIDA: a política atual é teto absoluto de 200 KiB compilados
+   POR MÓDULO (tools/module_budget.sh mede os objetos de build-embed; MAX_KB ajustável).
 6. Portões que VOCÊ deve manter verdes no seu build-dir:
    - cmake --build <seu-build-dir> -j6 && ctest --test-dir <seu-build-dir> -j6 (100%)
    - python tools/function_length.py --check (corpo >30 linhas falha; violações grandfathered
      não podem PIORAR)
-   - tools/module_budget.sh --check: durante implementação o módulo pode crescer além da baseline
-     congelada — isso é ESPERADO; capture o número final de linhas por módulo afetado e reporte.
-     Não é violação sua; o orquestrador rebaselineia após integrar.
+   - tools/module_budget.sh --check (mede bytes compilados por módulo via objetos do perfil
+     embarcado): o módulo pode EXCEDER durante implementação se passar de 200 KiB compilados —
+     capture os bytes finais por módulo afetado e reporte; particione apenas se estourar o teto.
+     O portão global de flash (64 KiB) foi REMOVIDO da política.
 7. Testes: transforme cenários de fidelidade de stub em asserts matemáticos dourados no seu
    arquivo de teste atribuído. Tolerâncias sempre explícitas: inteiro/racional exato; decimal/trig
    1e-10; derivada/integral numéricas 1e-7; complexo 1e-6. Cenários stub removidos devem virar
@@ -54,6 +56,6 @@ atual. Onde o caso antigo exigir API inexistente aqui, documente como gap, não 
 ## Formato do relatório final (self-contained, para o orquestrador)
 - O que foi implementado por arquivo (resumo algorítmico, 1-3 linhas/arquivo).
 - Casos dourados portados: contagem + origem (CSV id / arquivo old). Gaps documentados.
-- Linhas finais por módulo afetado (saída de tools/module_budget.sh) p/ rebaseline.
+- Bytes compilados por módulo afetado (saída de tools/module_report.txt) para registro.
 - Violações function_length que melhoraram (podem pedir --update pelo orquestrador).
 - Estado dos portões no seu build-dir e no modo default. Anything you skipped and why.

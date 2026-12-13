@@ -1,7 +1,184 @@
-// ESQUELETO: nenhum resolver existe; o contrato ja separa generico de completo.
+// Resolucao EXATA de equacoes polinomiais: o nucleo `solve` devolve SolutionSet com ligacoes
+// prontas para substitute(); as demais funcoes do header sao projeções finas deste mesmo nucleo.
+//
+// Escopo fechado desta unidade (gaps documentados no relatorio da missao):
+//   * uma incognita: qualquer grau — raizes racionais exatas + formula quadratica (radicais;
+//     disc < 0 vira complex_number); grau >= 3 exige fatoracao completa em raizes racionais
+//     (Cardano/Ferrari e Abel-Ruffini ficam fora: ausencia honesta, nunca fabricada);
+//   * multiplas incognitas: apenas sistemas LINEARES com coeficientes racionais (via
+//     coefficient_arrays + Gauss exato de linalg); familias parametricas exigem a forma logica
+//     de Reduce, ainda nao implementada;
+//   * coeficientes parametricos (simbolos alem da incognita) -> NotSupported;
+//   * dominio Integer -> NotSupported (isolamento de raizes inteiras não existe aqui).
 #include "symmath/solver/solve.hpp"
 
+#include <algorithm>
+#include <optional>
+#include <set>
+#include <utility>
+
+#include "internal/poly_canon.hpp"
+#include "linalg/rat_detail.hpp"
+#include "solver/solve_detail.hpp"
+#include "symmath/linalg/solve.hpp"
+
 namespace symmath {
+
+namespace {
+
+using detail::RatVec;
+using solver_detail::DensePoly;
+using solver_detail::RootFinding;
+
+bool valid_unknowns(const std::vector<Expression>& unknowns) {
+  if (unknowns.empty()) return false;
+  for (std::size_t index = 0; index < unknowns.size(); ++index) {
+    if (unknowns[index].is_null() || unknowns[index].type() != NodeType::Symbol) return false;
+    for (std::size_t other = index + 1; other < unknowns.size(); ++other)
+      if (unknowns[index] == unknowns[other]) return false;
+  }
+  return true;
+}
+
+bool is_equation(const Expression& equation) {
+  return !equation.is_null() && equation.type() == NodeType::Fn
+         && equation.fn_kind() == FnKind::EvEqual;
+}
+
+SolutionSet closed_set(std::vector<std::vector<Replacement>> solutions) {
+  SolutionSet result;
+  result.solutions = std::move(solutions);
+  result.status = SolveStatus::Complete;
+  result.failure = FailureKind::None;
+  return result;
+}
+
+SolutionSet failed_set(FailureKind kind) {
+  SolutionSet result;
+  result.failure = kind;
+  return result;
+}
+
+// Coeficiente inteiro do termo constante apos escala por MMC dos denominadores
+// (base do teorema das raizes racionais: p/q com p | a_0 e q | a_n).
+Integer scaled_constant(const DensePoly& coeffs) {
+  std::vector<Integer> denominators;
+  for (const Rational& coeff : coeffs) denominators.push_back(coeff.denominator());
+  const Integer scale = detail::integer_lcm(denominators);
+  return coeffs[0].numerator() * (scale / coeffs[0].denominator());
+}
+
+struct RationalSearch {
+  std::optional<Rational> root;
+  bool trial_limit_hit = false;   // teto de tentativas: ausencia honesta, nao lista truncada
+};
+
+RationalSearch next_rational_root(const DensePoly& poly, const std::set<Rational>& tried,
+                                  std::size_t trial_limit) {
+  RationalSearch search;
+  const Rational zero;
+  if (poly[0].is_zero() && !tried.count(zero)) {
+    search.root = zero;
+    return search;
+  }
+  const auto candidates = solver_detail::divisor_candidates(scaled_constant(poly), trial_limit);
+  if (!candidates) {
+    search.trial_limit_hit = true;
+    return search;
+  }
+  for (const Rational& divisor : *candidates)
+    for (const Rational& signed_divisor : {divisor, canon_rat_neg(divisor)})
+      if (!tried.count(signed_divisor) && solver_detail::poly_value(poly, signed_divisor).is_zero()) {
+        search.root = signed_divisor;
+        return search;
+      }
+  return search;
+}
+
+// Grau <= 2 fecha com formula direta; dominio Real descarta complexos (analise completa).
+// DensePoly e em grau CRESCENTE: size - 1 == grau (size 3 => quadratica).
+std::vector<Expression> low_degree_roots(const DensePoly& coeffs, SolveDomain domain) {
+  if (coeffs.size() <= 1) return {};   // constante nao-nula: nenhuma raiz
+  if (coeffs.size() == 2) {
+    std::vector<Expression> linear_roots;
+    const auto quotient = canon_rat_div(coeffs[0], coeffs[1]);
+    if (quotient) linear_roots.push_back(canon_rat_expr(canon_rat_neg(*quotient)));
+    return linear_roots;
+  }
+  std::vector<Expression> roots = solver_detail::quadratic_roots(coeffs[2], coeffs[1], coeffs[0]);
+  if (domain == SolveDomain::Real)
+    roots.erase(std::remove_if(roots.begin(), roots.end(),
+                               [](const Expression& root) { return is_complex_number(root); }),
+                roots.end());
+  return roots;
+}
+
+// Ordenacao deterministica: racionais em ordem crescente, depois os radicais/complexos na
+// ordem gerada. Raizationais repetidos (deflacao + resíduo quadrático) são descartados uma vez.
+std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
+                                      const std::vector<Expression>& rest) {
+  std::vector<Rational> all_rationals = rationals;
+  std::vector<Expression> symbolic;
+  for (const Expression& extra : rest) {
+    const auto value = detail::try_rational_entry(extra);
+    const bool known = value && std::find(all_rationals.begin(), all_rationals.end(), *value)
+                               != all_rationals.end();
+    if (!value) symbolic.push_back(extra);
+    else if (!known) all_rationals.push_back(*value);
+  }
+  std::sort(all_rationals.begin(), all_rationals.end());
+  all_rationals.erase(std::unique(all_rationals.begin(), all_rationals.end()), all_rationals.end());
+  std::vector<Expression> roots;
+  for (const Rational& value : all_rationals) roots.push_back(canon_rat_expr(value));
+  roots.insert(roots.end(), symbolic.begin(), symbolic.end());
+  return roots;
+}
+
+RootFinding find_roots(DensePoly coeffs, SolveDomain domain, std::size_t trial_limit) {
+  RootFinding result;
+  if (coeffs.size() <= 3) {   // grau <= 2: fechamento direto pela formula/linear
+    result.roots = low_degree_roots(coeffs, domain);
+    return result;
+  }
+  std::set<Rational> tried;
+  std::vector<Rational> found;
+  while (coeffs.size() >= 4) {   // grau >= 3: sondagem por raizes racionais + deflacao
+    const RationalSearch search = next_rational_root(coeffs, tried, trial_limit);
+    if (!search.root) {
+      result.failure = search.trial_limit_hit ? FailureKind::ResourceLimit
+                                              : FailureKind::NotSupported;
+      return result;   // Cardano/Ferrari e Abel-Ruffini: gap declarado, sem fabricacao
+    }
+    const auto deflated = solver_detail::deflate_by_root(coeffs, *search.root);
+    if (!deflated) {
+      result.failure = FailureKind::InvalidArgument;
+      return result;
+    }
+    tried.insert(*search.root);
+    found.push_back(*search.root);
+    coeffs = *deflated;
+  }
+  result.roots = ordered_merge(found, low_degree_roots(coeffs, domain));
+  return result;
+}
+
+std::optional<DensePoly> normalize_equation(const Expression& equation, const Expression& var,
+                                            const Assumptions& assumptions) {
+  const Expression difference = equation.args()[0] - equation.args()[1];
+  return solver_detail::univariate_coeffs(difference, var, assumptions);
+}
+
+std::vector<std::vector<Replacement>> wrap(const Expression& var,
+                                           const std::vector<Expression>& values) {
+  std::vector<std::vector<Replacement>> solutions;
+  for (const Expression& value : values) solutions.push_back({Replacement{var, value}});
+  return solutions;
+}
+
+SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const Expression& var,
+                                     SolveDomain domain, std::size_t trial_limit);
+
+}  // namespace
 
 const char* solve_domain_name(SolveDomain domain) {
   switch (domain) {
@@ -30,36 +207,150 @@ const char* closed_form_policy_name(ClosedFormPolicy policy) {
   return "?";
 }
 
-SolutionSet solve(const std::vector<Expression>&, const std::vector<Expression>&,
-                  const Assumptions&, const SolveOptions&) {
-  // TODO(Solver): passo 1 = linear exato (eliminacao gaussiana sobre racionais — depende de
-  // D7); passo 2 = polinomial univariada (factor + raizes racionais + formulas ate grau 4 +
-  // root_of acima disso); passo 3 = sistemas polinomiais (resultantes/Gröbner); passo 4 =
-  // transcendentais com condicoes de ramo (BranchLimited).
-  SolutionSet result;
-  result.failure = FailureKind::NotSupported;   // Política de stubs: nada de "sem solução" ambíguo — o motivo é explícito.
-  return result;
+namespace {
+
+SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const Expression& var,
+                                 const Assumptions& assumptions, const SolveOptions& options) {
+  std::vector<DensePoly> active;
+  for (const Expression& equation : equations) {
+    const auto poly = normalize_equation(equation, var, assumptions);
+    if (!poly) return failed_set(FailureKind::NotSupported);   // parametrica/transcendental
+    if (!poly->empty()) active.push_back(*poly);   // 0 = 0 nao impoe restricao
+  }
+  if (active.empty()) return closed_set({});   // sistema identico: ver semântica no relatorio
+  const std::size_t trial_limit = static_cast<std::size_t>(std::max<long long>(
+      options.limits.max_nodes, 64));
+  if (active.size() == 1) {
+    const RootFinding found = find_roots(active[0], options.domain, trial_limit);
+    if (found.failure != FailureKind::None) return failed_set(found.failure);
+    return closed_set(wrap(var, found.roots));
+  }
+  return intersect_rational_roots(active, var, options.domain, trial_limit);
 }
 
-std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>&,
-                                                  const std::vector<Expression>&,
-                                                  const Assumptions&, const SolveOptions&) {
-  // Projeção de solve(): devolve lista vazia enquanto não há solver.
-  return {};
+// Interseção de varias equações: só viável quando TODAS fecham em raizes racionais — a
+// satisfacao cruzada exige avaliacao exata (Horner), impossivel em raizes simbolicas ainda.
+SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const Expression& var,
+                                     SolveDomain domain, std::size_t trial_limit) {
+  std::vector<std::vector<Rational>> per_equation;
+  for (const DensePoly& poly : polys) {
+    const RootFinding found = find_roots(poly, domain, trial_limit);
+    if (found.failure != FailureKind::None) return failed_set(found.failure);
+    std::vector<Rational> values;
+    for (const Expression& root : found.roots) {
+      const auto value = detail::try_rational_entry(root);
+      if (!value) return failed_set(FailureKind::NotSupported);
+      values.push_back(*value);
+    }
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+    per_equation.push_back(std::move(values));
+  }
+  std::vector<Expression> shared;
+  for (const Rational& candidate : per_equation[0]) {
+    bool satisfies_all = true;
+    for (std::size_t index = 1; index < polys.size() && satisfies_all; ++index)
+      satisfies_all = solver_detail::poly_value(polys[index], candidate).is_zero();
+    if (satisfies_all) shared.push_back(canon_rat_expr(candidate));
+  }
+  return closed_set(wrap(var, shared));
 }
 
-ReductionResult reduce_equations(const std::vector<Expression>&, const std::vector<Expression>&,
-                                 const Assumptions&, const SolveOptions&) {
-  // Devolve combinação lógica (cond_and/cond_or/cond_not/cond_equal) em vez de lista.
+SolutionSet solve_linear_system(const std::vector<Expression>& equations,
+                                const std::vector<Expression>& unknowns) {
+  const LinearSystem arrays = coefficient_arrays(equations, unknowns);
+  if (arrays.failure != FailureKind::None) return failed_set(arrays.failure);
+  const auto grid = detail::try_rational_grid(arrays.a);
+  const auto rhs = detail::try_rational_vector(arrays.b);
+  if (!grid || !rhs) return failed_set(FailureKind::NotSupported);
+  const detail::ExactGauss gauss = detail::rat_gauss_solve(*grid, *rhs);
+  if (!gauss.consistent) return closed_set({});   // PROVA de inconsistência: proven_empty legítimo
+  if (gauss.rank != static_cast<long long>(unknowns.size()))
+    return failed_set(FailureKind::NotSupported);   // família paramétrica pede a forma de Reduce
+  std::vector<std::vector<Replacement>> solution;
+  solution.push_back({});
+  for (std::size_t index = 0; index < unknowns.size(); ++index)
+    solution[0].push_back(Replacement{unknowns[index], canon_rat_expr(gauss.particular[index])});
+  return closed_set(std::move(solution));
+}
+
+// Combina relacoes binarias em uma arvore logica deterministica (esquerda-aninhada).
+Expression fold_relations(const std::vector<Expression>& terms, bool disjunctive) {
+  Expression accumulator;
+  for (const Expression& term : terms) {
+    if (accumulator.is_null()) { accumulator = term; continue; }
+    accumulator = disjunctive ? cond_or({accumulator, term}) : cond_and({accumulator, term});
+  }
+  return accumulator;
+}
+
+// Forma logica completa (análogo de Reduce) projetada do mesmo SolutionSet:
+// uma incógnita -> disjunção das raízes; sistema linear único -> conjunção das ligações.
+Expression build_statement(const SolutionSet& solved, const std::vector<Expression>& unknowns) {
+  if (unknowns.size() == 1) {
+    std::vector<Expression> terms;
+    for (const std::vector<Replacement>& bindings : solved.solutions)
+      if (!bindings.empty()) terms.push_back(cond_equal(unknowns[0], bindings.front().to));
+    return fold_relations(terms, true);
+  }
+  if (solved.solutions.size() != 1) return Expression();
+  std::vector<Expression> terms;
+  for (const Replacement& binding : solved.solutions[0])
+    terms.push_back(cond_equal(binding.from, binding.to));
+  return fold_relations(terms, false);
+}
+
+}  // namespace
+
+SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+                  const Assumptions& assumptions, const SolveOptions& options) {
+  if (!valid_unknowns(unknowns)) return failed_set(FailureKind::InvalidArgument);
+  for (const Expression& equation : equations)
+    if (!is_equation(equation)) return failed_set(FailureKind::InvalidArgument);
+  if (options.domain == SolveDomain::Integer)
+    return failed_set(FailureKind::NotSupported);   // isolamento de INTEIRAS fora do escopo
+  if (equations.empty()) return closed_set({});
+  if (unknowns.size() == 1) return solve_single_unknown(equations, unknowns[0], assumptions, options);
+  return solve_linear_system(equations, unknowns);
+}
+
+std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
+                                                  const std::vector<Expression>& unknowns,
+                                                  const Assumptions& assumptions,
+                                                  const SolveOptions& options) {
+  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  std::vector<std::vector<Expression>> values;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) values.push_back({bindings.front().to});
+  return values;
+}
+
+ReductionResult reduce_equations(const std::vector<Expression>& equations,
+                                 const std::vector<Expression>& unknowns,
+                                 const Assumptions& assumptions, const SolveOptions& options) {
   ReductionResult result;
-  result.failure = FailureKind::NotSupported;   // honestidade de stub
+  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  if (solved.failure != FailureKind::None) {
+    result.failure = solved.failure;
+    return result;
+  }
+  result.statement = build_statement(solved, unknowns);
+  if (result.statement.is_null()) {
+    result.failure = FailureKind::NotSupported;   // disjuncao vazia nao tem nó-falso no nucleo
+    return result;
+  }
+  result.status = SolveStatus::Complete;
+  result.conditions = assumptions;
+  result.failure = FailureKind::None;
   return result;
 }
 
-std::optional<std::vector<Replacement>> find_instance(const std::vector<Expression>&,
-                                                     const std::vector<Expression>&,
-                                                     const Assumptions&, const SolveOptions&) {
-  return std::nullopt;
+std::optional<std::vector<Replacement>> find_instance(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options) {
+  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  if (solved.solutions.empty()) return std::nullopt;
+  return solved.solutions.front();
 }
 
 }  // namespace symmath

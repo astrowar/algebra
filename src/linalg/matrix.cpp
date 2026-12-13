@@ -1,10 +1,12 @@
 // Matriz imutavel — implementacao. Ver include/symmath/linalg/matrix.hpp para as decisoes de design.
 #include "symmath/linalg/matrix.hpp"
 
+#include <limits>
 #include <stdexcept>
 #include <string>
 
 #include "symmath/core/trap.hpp"
+#include "symmath/linalg/solve.hpp"
 
 namespace symmath {
 
@@ -96,7 +98,7 @@ Matrix Matrix::with_entry(long long row, long long column, const Expression& val
 
 Matrix Matrix::block(const Index& rows, const Index& columns) const {
   // Reusa Index: Position/FromEnd viram uma linha ou coluna unica, Span um intervalo inclusivo.
-  auto resolve = [this](const Index& index, long long extent, bool is_row) {
+  auto resolve = [this](const Index& index, long long extent) {
     switch (index.kind) {
       case IndexKind::Position:
         return std::vector<long long>{index.start};
@@ -116,8 +118,8 @@ Matrix Matrix::block(const Index& rows, const Index& columns) const {
     return selection;
   };
 
-  const auto selected_rows = resolve(rows, rows_, true);
-  const auto selected_columns = resolve(columns, cols_, false);
+  const auto selected_rows = resolve(rows, rows_);
+  const auto selected_columns = resolve(columns, cols_);
   for (const auto row : selected_rows)
     if (row < 1 || row > rows_) reject("Matrix::block: linha fora do alcance");
   for (const auto column : selected_columns)
@@ -228,12 +230,21 @@ Expression trace(const Matrix& matrix) {
 
 Matrix matrix_power(const Matrix& matrix, long long exponent) {
   if (matrix.rows() != matrix.cols()) reject("matrix_power: exige matriz quadrada");
-  if (exponent < 0)
-    reject("matrix_power: expoente negativo depende de inverse(), ainda nao implementado");
   if (exponent == 0) return Matrix::identity(matrix.rows());
-  Matrix result = Matrix::identity(matrix.rows());
   Matrix base = matrix;
-  for (long long remaining = exponent; remaining > 0; remaining >>= 1) {
+  long long magnitude = exponent;
+  if (exponent < 0) {
+    if (exponent == std::numeric_limits<long long>::min())
+      reject_overflow("matrix_power: -exponent estoura o intervalo de long long");
+    const InverseResult inverted = inverse(matrix);
+    if (inverted.status != MatrixStatus::Invertible)
+      reject("matrix_power: expoente negativo exige matriz invertivel");
+    if (exponent == -1) return inverted.value;   // A^-1 direto: forma racional limpa, sem AST
+    base = inverted.value;
+    magnitude = -exponent;   // A^-n = (A^-1)^n com expoente POSITIVO no laço
+  }
+  Matrix result = Matrix::identity(matrix.rows());
+  for (long long remaining = magnitude; remaining > 0; remaining >>= 1) {
     if (remaining & 1) result = matmul(result, base);
     if (remaining > 1) base = matmul(base, base);
   }

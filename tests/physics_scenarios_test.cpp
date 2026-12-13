@@ -67,8 +67,8 @@ void scenario_vertical_launch() {
 
   const SolutionSet landing_time = solve({cond_equal(height, number(0))}, {t},
                                          assumptions({positive(t)}));
-  check(landing_time.failure == FailureKind::NotSupported && !landing_time.proven_empty(),
-        "solve declara ausencia em vez de devolver 'sem solução' silencioso");
+  check(landing_time.size() == 2 && landing_time.failure == FailureKind::None,
+        "queda: par de raízes radicales EXATAS do polinômio quadrático (Fase 5a)");
   EXPECT_REJECT(differentiate(height, t, -1), "ordem negativa em differentiate é entrada invalida");
 }
 
@@ -173,10 +173,12 @@ void scenario_linear_system() {
   check(close(sx, 1.4) && close(sy, 1.2), "solução de referência confere com Cramer");
 
   const LinearSolution solved = linear_solve(coefficients, rhs);
-  check(solved.consistency == Consistency::Unknown && solved.rank == 0,
-        "linear_solve stub não afirma posto nem consistência");
-  check(inverse(coefficients).status == MatrixStatus::Unknown,
-        "inverse não presume invertibilidade");
+  check(solved.consistency == Consistency::Consistent && solved.rank == 2 && solved.unique(),
+        "linear_solve prova posto total e consistência (Fase 5a)");
+  check(solved.particular[0] == rational(7, 5) && solved.particular[1] == rational(6, 5),
+        "solução bate com Cramer independently: x=7/5, y=6/5 EXATOS");
+  check(inverse(coefficients).status == MatrixStatus::Invertible,
+        "inverse prova invertibilidade (det = 5 ≠ 0, Fase 5a)");
 
   // Imutabilidade observável: block/transpose não alteram a origem.
   const Matrix transposed = coefficients.transpose();

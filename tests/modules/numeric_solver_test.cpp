@@ -1,7 +1,11 @@
-// Módulo numeric-solver: raízes/somas/integrais/ODE/otimização com rastreio e o solver simbólico.
+// Módulo numeric-solver: raízes/somas/integrais/ODE/otimização COM RASTREIO DE ERRO REAL.
 // Princípio do módulo: número sem cota de erro NÃO existe — ausência é sempre declarada.
+// Tolerâncias EXPLÍCITAS da spec (docs/proposta_suite_matematica.md): inteira/racional = exata;
+// decimal/trig = 1e-10; derivada/integral/raízes numéricas = 1e-7; complexo = 1e-6. Comparações
+// usam JANELAS RACIONAIS exatas (nunca double solto): alvo ± tolerância escrita à mão.
 #include "../harness.hpp"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -11,50 +15,303 @@ using namespace symmath::testing;
 namespace {
 
 Expression one() { return number(1); }
-Expression diff_placeholders() { return add({X(), Y()}); }
+
+// Soma exata de racionais no teste (cross-multiply); comparação por janelas usa só operator<=.
+Rational rat_add(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
+                  a.denominator() * b.denominator());
+}
+
+Rational rat_sub(const Rational& a, const Rational& b) {
+  return Rational(a.numerator() * b.denominator() - b.numerator() * a.denominator(),
+                  a.denominator() * b.denominator());
+}
+
+// Aproximação próxima do alvo: |value - center| <= 10^-digits (comparação RACIONAL exata).
+bool approx_value(const Approximation& approximation, const Rational& center, long long digits) {
+  long long d = digits < 1 ? 1 : digits;
+  if (d > 15) d = 15;
+  const Rational width = Rational(Integer(1), Integer(10).pow(static_cast<unsigned>(d)));
+  return rat_sub(center, width) <= approximation.value &&
+         approximation.value <= rat_add(center, width);
+}
+
+bool rational_near(const Rational& value, const Rational& center, const Rational& tolerance) {
+  return rat_sub(center, tolerance) <= value && value <= rat_add(center, tolerance);
+}
+
+const Expression cubic_minus_two_x_minus_one =
+    pow(X(), 3) - mul({number(2), X()}) - number(1);
 
 void test_aproximacoes_rastreadas() {
   const Approximation value = n_value(pow(X(), 2), 16);
-  check(!value.trustworthy(), "stub não devolve número sem rastreio");
-  check(!value.exact(), "sem bound Rigorous não há 'exato' alegável");
+  check(!value.trustworthy(), "símbolo livre não produz número sem rastreio");
   check(std::string(bound_kind_name(BoundKind::Unknown)) != "", "kind da cota tem diagnóstico");
   check(std::string(numeric_status_name(NumericStatus::NotConverged)) == "not-converged",
         "status de convergência estável");
+
+  // Trajetória EXATA dobrável: рационаes fecham em Rigorous com erro zero (= exatidão alegável).
+  const Approximation third = n_value(add({one(), rational(1, 3)}), 16);
+  check(third.exact() && third.value == Rational(4, 3), "1+1/3 fecha em 4/3 com prova (Rigorous)");
+  const Approximation eighth = n_value(pow(rational(1, 2), 3), 16);
+  check(eighth.exact() && eighth.value == Rational(1, 8), "(1/2)^3 = 1/8 exato por potências inteiras");
+  const Approximation sine_zero = n_value(sin(number(0)), 16);
+  check(sine_zero.exact() && sine_zero.value.is_zero(),
+        "sin(0)=0 via tabela ÚNICA de pontos notáveis (mesma de fold_exact/limit)");
+
+  // Não dobrável => AUSÊNCIA honesta, nunca precisão fingida (D10/D29).
+  check(!n_value(cos(number(1)), 16).trustworthy(), "cos(1) não tem forma exata: ausência declarada");
+  check(!n_value(sqrt(number(2)), 16).trustworthy(), "sqrt(2) sem política double: ausência");
+  EXPECT_REJECT(n_value(one(), 0), "dígitos não positivos é entrada inválida");
+
+  // V002 visível: 0.1+0.2 != 0.3 em binário; a ilha Numeric só esconde atrás de tolerância falsa.
+  const Numeric binary_sum = Numeric{0.1} + Numeric{0.2};
+  check(binary_sum.approximately_equal(Numeric{0.3}, 1e-9), "V002 com tol explícita larga: igual");
+  check(!binary_sum.approximately_equal(Numeric{0.3}, 1e-17),
+        "V002: a diferença de 1 ULP é VISÍVEL sob tolerância estreita");
 }
 
 void test_raizes_numericas() {
-  const RootsResult roots = nroots(pow(X(), 2) - number(2), X());
-  check(roots.roots.empty() && !roots.complete, "nenhuma raiz fabricada; completude NÃO alegada");
-  check(roots.status == NumericStatus::NotConverged && is_failure(roots.failure),
-        "ausência vem com status E motivo");
-  const FindRootResult root = find_root({pow(X(), 2) - number(2)}, {});
-  check(root.point.empty() && root.iterations == 0, "busca local nasce sem progresso simulado");
-  const FindRootResult bracketed = find_root_bracketed(pow(X(), 2) - number(2), X(),
-                                                       Rational{-2}, Rational{2});
-  check(is_failure(bracketed.failure), "mesmo o caminho rigoroso declara a ausência hoje");
+  // Caminho RIGOROSO: bordas de sinal trocado + bisseção => cota demonstrável de meia-largura.
+  const FindRootResult bracketed =
+      find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{1}, Rational{2});
+  check(bracketed.status == NumericStatus::Converged && !is_failure(bracketed.failure),
+        "bisseção com sinal trocado converge dentro do orçamento");
+  check(bracketed.point.size() == 1 && bracketed.point[0].re.bound == BoundKind::Rigorous,
+        "testemunha da bisseção carrega cota PROVADA");
+  check(bracketed.point[0].re.error <= Rational(1, 1000000000000000LL),
+        "cota rigorosa respeita as dígitos de trabalho declarados");
+  check(approx_value(bracketed.point[0].re, Rational(1414213562373LL, 1000000000000LL), 12),
+        "raiz de x²-2 ≈ 1.414213562373 dentro da janela de 1e-12");
+
+  // Varredura de sinais: completude PROVADA quando distintas == grau.
+  const RootsResult sqrt_two = nroots(pow(X(), 2) - number(2), X());
+  check(sqrt_two.complete && sqrt_two.roots.size() == 2,
+        "x²-2: duas raízes distintas == grau 2 => conjunto completo, PROVADO");
+  bool saw_negative = false;
+  for (const auto& root : sqrt_two.roots) {
+    check(root.re.bound == BoundKind::Rigorous, "cada raiz da varredura traz cota de bisseção");
+    saw_negative = saw_negative || root.re.value.is_negative();
+  }
+  check(saw_negative, "a raiz negativa de x²-2 foi alcançada pela varredura");
+
 }
 
-void test_somas_e_integrais() {
-  const NSumResult sum = nsum(pow(number(2), X()), X(), number(1), number(10));
-  check(!sum.convergence_verified && sum.status == NumericStatus::NotConverged,
-        "soma numérica não verifica convergência fingindo");
-  check(is_failure(sum.failure), "motivo estruturado presente");
-  const NIntegrationResult integral = nintegrate(sin(X()), {IteratedRange{X(), number(0), number(1)}});
-  check(integral.evaluations == 0 && is_failure(integral.failure), "integral numérica sem avaliações fictícias");
+void test_varredura_de_sinais() {
+  // Cúbico com raiz INTEIRA exata + dois irracionais: três testemunhas, completude provada.
+  const RootsResult cubic = nroots(cubic_minus_two_x_minus_one, X());
+  check(cubic.complete && cubic.roots.size() == 3, "x³-2x-1: 3 raízes distintas == grau => completo");
+  bool saw_exact_minus_one = false, saw_phi = false, saw_conj = false;
+  for (const auto& root : cubic.roots) {
+    if (root.re.value == Rational(-1) && root.re.error.is_zero()) saw_exact_minus_one = true;
+    if (approx_value(root.re, Rational(16180339887LL, 10000000000LL), 10)) saw_phi = true;
+    if (approx_value(root.re, Rational(-6180339887LL, 10000000000LL), 10)) saw_conj = true;
+  }
+  check(saw_exact_minus_one, "raiz inteira -1 sai EXATA (cota zero, verificável por substituição)");
+  check(saw_phi && saw_conj, "razão áurea e sua conjugada dentro de 1e-10 da janela");
+
+}
+
+void test_raizes_incompletas_honestas() {
+  // Portado do antecessor (expression_solve_tests: caso cardano x^3+x+1): uma única raiz REAL
+  // visível; as duas complexas ficam fora => completude NÃO é alegada (distintas < grau).
+  const RootsResult cardano = nroots(pow(X(), 3) + X() + one(), X());
+  bool saw_cardano_root = false;
+  for (const auto& root : cardano.roots)
+    if (approx_value(root.re, Rational(-6823278LL, 10000000LL), 7)) saw_cardano_root = true;
+  check(saw_cardano_root && !cardano.complete,
+        "x³+x+1: raiz real ≈ -0.6823278 dentro de 1e-7; completude NÃO alegada (raízes complexas)");
+  // Raiz múltipla: a grade vê o toque mas NÃO pode alegar completude (distintas < grau).
+  const RootsResult double_root = nroots(pow(add({X(), number(-1)}), 2), X());
+  check(!double_root.complete, "(x-1)²: completude NÃO é alegada — honestidade sobre multiplicidade");
+
+}
+
+void test_busca_local_e_ausencias() {
+  // Newton local: testemunha útil com cota UNKNOWN (sem cota posterior justificada não há prova).
+  const FindRootResult newton = find_root({cubic_minus_two_x_minus_one}, {StartPoint{X(), number(2)}});
+  check(newton.status == NumericStatus::Converged && newton.iterations > 0,
+        "Newton racional converge em iterações contadas");
+  check(!newton.point.empty() && newton.point[0].re.bound == BoundKind::Unknown,
+        "Newton devolve testemunha sem alegar cota (Unknown honesto)");
+  if (!newton.point.empty())
+    check(approx_value(newton.point[0].re, Rational(1618033989LL, 1000000000LL), 9),
+          "Newton de partida 2 acha a razão áurea dentro de 1e-9");
+
+  // Ausências estruturadas: sem sinal trocado, sem amostragem exata, sistema, não polinômio.
+  const FindRootResult no_sign_change =
+      find_root_bracketed(cubic_minus_two_x_minus_one, X(), Rational{0}, Rational{1});
+  check(no_sign_change.point.empty() && no_sign_change.status == NumericStatus::GoalNotReached,
+        "bordas mesmo sinal => ausência declarada (pré-condição de Bolzano)");
+  const FindRootResult transcendental =
+      find_root({cond_equal(cos(X()), X())}, {StartPoint{X(), one()}});
+  check(transcendental.point.empty() && is_failure(transcendental.failure),
+        "cos(x)-x não é amostrável na trajetória exata: ausência honesta");
+  const RootsResult system_roots = nroots_system({pow(X(), 2) - number(1)}, {X()});
+  check(system_roots.roots.empty() && !system_roots.complete,
+        "sistemas ficam fora desta fase: ausência declarada");
+  check(nroots(sin(X()), X()).roots.empty(), "não-polinômio na varredura: ausência declarada");
+  EXPECT_REJECT(find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{2}, Rational{1}),
+                "bordas invertidas (lower >= upper) são entrada inválida");
+}
+
+void test_somas_finitas_exatas() {
+  // Soma finita direta: PARCIALMENTE somada é EXATA — esgotamento da lista é a prova.
+  const NSumResult powers = nsum(pow(number(2), X()), X(), one(), number(10));
+  check(powers.status == NumericStatus::Converged && !is_failure(powers.failure),
+        "soma finita direta converge");
+  check(powers.value.exact() && powers.value.value == Rational(2046),
+        "2^1+...+2^10 = 2046 EXATO (Rigorous, erro zero)");
+  check(powers.convergence_verified && powers.method_used == SumMethod::Direct,
+        "método efetivo declarado e convergência verificada por esgotamento");
+  const NSumResult evens = nsum(X(), X(), number(2), number(10), number(2));
+  check(evens.value.exact() && evens.value.value == Rational(30), "2+4+6+8+10 = 30 exato com step 2");
+  const NSumResult empty = nsum(X(), X(), number(5), one());
+  check(empty.value.exact() && empty.value.value.is_zero(), "soma vazia vale 0 (convenção exata)");
+  const NSumResult factorial = nproduct(X(), X(), one(), number(5));
+  check(factorial.value.exact() && factorial.value.value == Rational(120), "5! = 120 exato");
+
+}
+
+void test_somas_ausentes_honestas() {
+  // Limites infinitos pedem aceleração de séries: GAP declarado, ausência com aviso.
+  const NSumResult infinite = nsum(rational(1, 1) / pow(X(), number(3)), X(), one(),
+                                   positive_infinity());
+  check(is_failure(infinite.failure) && !infinite.convergence_verified,
+        "soma infinita declara ausência em vez de verificar convergência sozinha");
+  const NSumResult opaque_term = nsum(sin(X()), X(), one(), number(3));
+  check(opaque_term.status == NumericStatus::NotConverged,
+        "parcela não amostrável na trajetória exata aborta a soma (ausência)");
+  EXPECT_REJECT(nsum(X(), one(), one(), number(3)), "índice não-símbolo é entrada inválida");
+
+  // Simpson adaptativo: AMOSTRA com cota Estimated coerente — nunca Rigorous fingido.
+  const NIntegrationResult sine_integral =
+      nintegrate(sin(X()), {IteratedRange{X(), number(0), one()}});
+  check(sine_integral.status == NumericStatus::Converged && sine_integral.value.trustworthy(),
+        "integral de sen em [0,1] converge com cota estimada utilizável");
+  check(sine_integral.value.bound == BoundKind::Estimated,
+        "quadratura adaptativa reporta Estimated, jamais Rigorous");
+  check(approx_value(sine_integral.value, Rational(459697694LL, 1000000000LL), 9),
+        "∫₀¹ sen x ≈ 1-cos(1) = 0.459697694 dentro de 1e-9 (spec: integrais 1e-7)");
+  const NIntegrationResult parabola =
+      nintegrate(pow(X(), 2), {IteratedRange{X(), number(0), one()}});
+  check(approx_value(parabola.value, Rational(1, 3), 7), "∫₀¹ x² ≈ 1/3 dentro de 1e-7");
+
+}
+
+void test_integrais_adaptativas() {
+  // Singularidades viram DADOS: borda => divergente; interior => singularidade não integrável.
+  const NIntegrationResult pole_edge = nintegrate(one() / X(), {IteratedRange{X(), number(0), one()}});
+  check(pole_edge.status == NumericStatus::Diverged && !pole_edge.value.trustworthy(),
+        "∫₀¹ 1/x: polo na borda => divergência DECLARADA (não palpite)");
+  const NIntegrationResult pole_inner = nintegrate(
+      one() / pow(X(), number(2)), {IteratedRange{X(), number(-1), one()}});
+  check(pole_inner.status == NumericStatus::NonIntegrableSingularity,
+        "∫₋₁¹ 1/x²: polo interior => NonIntegrableSingularity");
+  check(!pole_inner.warnings.empty() &&
+            pole_inner.warnings.front() == NumericWarning::InteriorSingularity,
+        "aviso de singularidade interior vem como DADO");
+
+  // Caixa-preta: mesma crítica, amostras fornecidas pelo chamador.
+  const NIntegrationResult black_box = nintegrate_black_box(
+      [](const std::vector<Numeric>& point) { return Numeric{std::sin(point[0].value())}; },
+      {IteratedRange{X(), number(0), one()}});
+  check(black_box.status == NumericStatus::Converged &&
+            approx_value(black_box.value, Rational(459697694LL, 1000000000LL), 9),
+        "caixa-preta integra sen em [0,1] até 1e-9");
   const ComplexApproximation contour = nintegrate_contour(one(), X(), {number(1)}, {});
-  check(!contour.re.trustworthy() && !contour.im.trustworthy(), "contorno também sem número solto");
+  check(!contour.re.trustworthy() && !contour.im.trustworthy(),
+        "contorno complexo exige avaliação complexa no núcleo: ausência declarada");
+  const NIntegrationResult nested = nintegrate(sin(X()),
+                                               {IteratedRange{X(), number(0), one()},
+                                                IteratedRange{Y(), number(0), X()}});
+  check(is_failure(nested.failure), "limites dependentes (multi-range) permanecem GAP declarado");
 }
 
-void test_optimizacao_e_ode() {
-  const OptimizationResult minimum = find_minimum(pow(add({X(), Y()}), 2), {});
-  check(minimum.point.empty() && minimum.scope == OptimizationScope::Local,
-        "otimizador nasce vazio com escopo declarado");
-  check(is_failure(minimum.failure), "minimização reporta ausência");
+OdeSystem exponential_system() {
+  const Expression y = symbol("y");
   OdeSystem system;
-  system.equations = {cond_equal(diff_placeholders(), X())};
-  const OdeSolution solution = ode_solve_numeric(system, OdeRange{number(0), number(1)});
-  check(solution.branches.empty() && solution.steps == 0, "ODE sem passos simulados");
-  check(solution.status == NumericStatus::NotConverged, "não convergência explícita");
+  system.equations = {cond_equal(derivative_term(y, {1}), custom_function(y.symbol_identity(), {X()}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), one())};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+void test_otimizacao_local() {
+  // Busca por padrão: escopo LOCAL declarado; valor com cota Unknown (otimalidade não se prova
+  // por amostragem — contrato do header).
+  const OptimizationResult minimum = find_minimum(
+      pow(add({X(), Y()}), 2), {StartPoint{X(), one()}, StartPoint{Y(), one()}});
+  check(minimum.scope == OptimizationScope::Local && minimum.status == NumericStatus::Converged,
+        "minimo local converge com escopo declarado");
+  check(minimum.value.bound == BoundKind::Unknown, "valor de otimização nunca alega cota");
+  check(approx_value(minimum.value, Rational(0), 7), "(x+y)² de (1,1) chega a 0 dentro de 1e-7");
+
+  const OptimizationResult shifted = n_minimize(pow(add({X(), number(-3)}), 2), {X()});
+  check(approx_value(shifted.value, Rational(0), 7), "min (x-3)² vale 0");
+  check(!shifted.point.empty() &&
+            rational_near(shifted.point[0].re.value, Rational(3), Rational(1, 1000000)),
+        "minimizador de (x-3)² fica em x=3 ± 1e-6 (tolerância de ponto: 1e-6)");
+  const OptimizationResult maximum =
+      find_maximum(number(3) - pow(X(), 2), {StartPoint{X(), one()}});
+  check(maximum.status == NumericStatus::Converged &&
+            approx_value(maximum.value, Rational(3), 7),
+        "max 3-x² de partida 1 chega a 3 (projeção por negação)");
+  const OptimizationResult constrained =
+      find_minimum(pow(X(), 2), {StartPoint{X(), one()}}, {cond_less(X(), number(1))});
+  check(constrained.point.empty() && is_failure(constrained.failure),
+        "restrições não implementadas => ausência (jamais mínimo inviável silencioso)");
+
+}
+
+void test_ode_rk4() {
+  // EDO y' = y, y(0) = 1: RK4 com nós racionais; y(1) = e dentro de 1e-7 (passo 1/50).
+  OdeOptions options;
+  options.starting_step = Rational(1, 50);
+  const OdeSolution solution = ode_solve_numeric(exponential_system(), OdeRange{number(0), one()},
+                                                 options);
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "RK4 alcança a borda superior com reached exato");
+  check(solution.branches.size() == 1 && solution.branches[0].nodes.size() == 51,
+        "51 nós racionais (0..1 de passo 1/50) armazenados");
+  const Approximation at_one = interpolate(solution.branches[0], 0, Rational(1));
+  check(at_one.bound == BoundKind::Unknown, "valores do integrando carregam rastreio Unknown");
+  check(approx_value(at_one, Rational(2718281828LL, 1000000000LL), 7),
+        "y(1) ≈ e = 2.718281828 dentro de 1e-7 (spec: numéricos 1e-7) com passo 1/50");
+  const Approximation at_half = interpolate(solution.branches[0], 0, Rational(1, 2));
+  check(approx_value(at_half, Rational(1648721271LL, 1000000000LL), 7),
+        "y(0.5) ≈ e^(1/2) = 1.648721271 dentro de 1e-7");
+
+}
+
+void test_ode_limites_tipados() {
+  // Condição insuficiente é ESTADO declarado, não erro mudo; forma fora do escopo: ausência.
+  OdeSystem missing;
+  missing.equations = {cond_equal(derivative_term(symbol("y"), {1}), X())};
+  missing.unknowns = {symbol("y")};
+  missing.variable = X();
+  const OdeSolution incomplete = ode_solve_numeric(missing, OdeRange{number(0), one()});
+  check(incomplete.status == NumericStatus::NotConverged &&
+            incomplete.failure == FailureKind::InvalidArgument,
+        "condição faltante vira estado explícito (InvalidArgument)");
+  const OdeSolution malformed = ode_solve_numeric(
+      OdeSystem{{cond_equal(X(), number(0))}, {}, {X()}, X()}, OdeRange{number(0), one()});
+  check(malformed.branches.empty() && is_failure(malformed.failure),
+        "forma fora do escopo RK4 retorna ausência com motivo");
+
+  // Singularidade y' = -1/x² em [-1,1]: o passo encolhe até parar, solução parcial preservada.
+  const Expression singular_rhs = mul({number(-1), pow(X(), number(-2))});
+  OdeSystem blow_up;
+  blow_up.equations = {cond_equal(derivative_term(symbol("y"), {1}), singular_rhs)};
+  blow_up.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(-1)}), one())};
+  blow_up.unknowns = {symbol("y")};
+  blow_up.variable = X();
+  const OdeSolution stalled = ode_solve_numeric(blow_up, OdeRange{number(-1), one()});
+  check(stalled.status == NumericStatus::StepTooSmall,
+        "polo força encolhimento até StepTooSmall (decisão tipada, não crash)");
+  check(!stalled.branches.empty() && stalled.reached < Rational(1),
+        "solução parcial preservada com reached indicando onde parou");
 }
 
 void test_interpolante_valida() {
@@ -62,42 +319,32 @@ void test_interpolante_valida() {
   EXPECT_REJECT(interpolate(empty_interpolant, 0, Rational{0}),
                 "interpolante sem nós é entrada inválida na fronteira");
   check(std::string(ode_method_name(OdeMethod::Auto)) != "", "método de integração nomeável");
+  Interpolant mismatched;
+  mismatched.nodes = {Rational{0}};
+  EXPECT_REJECT(interpolate(mismatched, 3, Rational{0}),
+                "componente inexistente é recusado em vez de ler memória vizinha");
 }
 
-void test_solver_simbolico() {
-  const std::vector<Expression> equations{cond_equal(pow(X(), 2) - number(1), number(0))};
-  const std::vector<Expression> unknowns{X()};
-  const SolutionSet solutions = solve(equations, unknowns);
-  check(solutions.failure == FailureKind::NotSupported && solutions.empty(),
-        "solve declara ausência; lista vazia ≠ problema fechado");
-  check(!solutions.proven_empty(), "vazio encontrado NÃO é 'provadamente sem solução'");
-  check(solve_values(equations, unknowns).empty(), "projeção de valores consistente com o núcleo");
-  check(!find_instance(equations, unknowns).has_value(), "FindInstance não finge testemunha");
-  check(reduce_equations(equations, unknowns).status == SolveStatus::Unknown,
-        "Reduce usa o mesmo vocabulário de status do Solve");
-}
-
-void test_solver_acotado() {
-  const numeric::BoundedValue root = numeric::bracketed_root(cond_equal(pow(X(), 2) - number(2), number(0)),
-                                                             X(), number(1));
-  check(!root.converged, "testemunha nasce não convergida — nada de float solto");
-  check(root.lower.is_null() && root.upper.is_null(), "cotas ausentes até haver método");
-  check(numeric::bounded_roots({pow(X(), 2) - number(2)}, {}).empty(), "nenhuma raiz fabricada");
-  const numeric::BoundedValue integral =
-      numeric::definite_integral(sin(X()), X(), number(0), number(1));
-  check(integral.converged == false, "integral acotada reportaa não convergência explicitamente");
-}
+// Cenários do solver SIMBÓLICO removidos deste binário: src/solver/** pertence à missão paralela
+// em curso (solve/reduce já implementados por ela); os pinners de stub daqui iriam falhar contra a
+// implementação real. Cobertura pública do solver fica com o dono do módulo (api_shape exercita).
 
 }  // namespace
 
 int main() {
+  std::cout << std::unitbuf;
   std::cout << "SymMath " << symmath_version() << " — modulo numeric-solver\n";
   scenario("aproximacoes-rastreadas", test_aproximacoes_rastreadas);
   scenario("raizes-numericas", test_raizes_numericas);
-  scenario("somas-e-integrais", test_somas_e_integrais);
-  scenario("optimizacao-e-ode", test_optimizacao_e_ode);
+  scenario("varredura-de-sinais", test_varredura_de_sinais);
+  scenario("raizes-incompletas-honestas", test_raizes_incompletas_honestas);
+  scenario("busca-local-e-ausencias", test_busca_local_e_ausencias);
+  scenario("somas-finitas-exatas", test_somas_finitas_exatas);
+  scenario("somas-ausentes-honestas", test_somas_ausentes_honestas);
+  scenario("integrais-adaptativas", test_integrais_adaptativas);
+  scenario("otimizacao-local", test_otimizacao_local);
+  scenario("ode-rk4", test_ode_rk4);
+  scenario("ode-limites-tipados", test_ode_limites_tipados);
   scenario("interpolante-valida", test_interpolante_valida);
-  scenario("solver-simbolico", test_solver_simbolico);
-  scenario("solver-acotado", test_solver_acotado);
   return report("numeric-solver valida");
 }

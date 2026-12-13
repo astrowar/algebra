@@ -37,9 +37,10 @@ void scenario_kinematics() {
         "derivada REAL: v(t)=20−10t pela regra da potencia (fase 4a)");
 
   const SolutionSet apex = solve({cond_equal(velocity, number(0))}, {t});
-  check(apex.failure == FailureKind::NotSupported,
-        "o usuário consegue pedir o apice e recebe motivo explícito, não lista silenciosa");
-  check(apex.solutions.empty(), "nenhuma solução fabricada enquanto não há solver");
+  check(apex.size() == 1 && apex.solutions[0][0].to == number(2),
+        "apogeu t = v0/g = 2 resolvido pelo solver exato (Fase 5a)");
+  check(apex.status == SolveStatus::Complete,
+        "problema linear fechado com solução completa, sem motivo pendente");
 
   // A resposta esperada é verificável por aritmética exata agora que existe Integer (D7).
   const Integer exact_apex_time{2};                                // v0/g = 20/10
@@ -294,12 +295,13 @@ void scenario_solver_projections() {
   const SolveOptions options;
 
   const SolutionSet full = solve(equations, unknowns, none, options);
-  check(full.failure == FailureKind::NotSupported, "solve declara ausência de implementação");
-  check(solve_values(equations, unknowns, none, options).empty(),
-        "projeção de valores é consistente com o núcleo (vazia, não inventada)");
-  check(!find_instance(equations, unknowns, none, options).has_value(),
-        "FindInstance não finge testemunha");
-  check(reduce_equations(equations, unknowns, none, options).status == SolveStatus::Unknown,
+  check(full.size() == 2 && full.failure == FailureKind::None,
+        "solve fecha x^2-1 exatamemte (Fase 5a)");
+  check(solve_values(equations, unknowns, none, options).size() == 2,
+        "projeção de valores reflete o núcleo {-1, 1}");
+  check(find_instance(equations, unknowns, none, options).has_value(),
+        "FindInstance devolve testemunha real");
+  check(reduce_equations(equations, unknowns, none, options).status == SolveStatus::Complete,
         "Reduce usa o mesmo vocabulário de status do Solve");
 }
 

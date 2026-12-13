@@ -1,0 +1,61 @@
+// solve_detail.hpp — primitivas polinomiais do solver EXATO (unidade privada interna).
+//
+// NAO e API publica. Consumido por src/solver/solve.cpp (solver-symbolic) e por
+// src/linalg/eigen.cpp (autovalores ate grau 2 usam o MESMO machinery de raizes, conforme
+// registrado em API.md). Toda aritmetica passa por canon_rat_* (internal/poly_canon) e toda
+// normalizacao polinomial por canon_polynomial — nenhuma segunda verdade vive aqui.
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/core/rational_value.hpp"
+
+namespace symmath {
+namespace solver_detail {
+
+// Polinomio univariado denso: coeficientes em grau CRESCENTE; vazio == identicamente zero.
+using DensePoly = std::vector<Rational>;
+
+// Raiz de um polinomio de grau >= 1 com todos os coeficientes racionais.
+struct RootFinding {
+  std::vector<Expression> roots;   // ordem deterministica (ver solve.cpp)
+  FailureKind failure = FailureKind::None;
+};
+
+// Raiz quadrada exata de um racional quando ela existe (num e den ambos quadrados perfectos).
+std::optional<Rational> exact_sqrt(const Rational& value);
+
+// Raiz inteira floor por Newton sobre Integer arbitrario (sem int64 no caminho).
+Integer isqrt_floor(const Integer& value);
+
+// Divisores POSITIVOS de |value| em ordem crescente, com teto de tentativas (ResourceLimit
+// estourado devolve nullopt — ausencia honesta, nao lista truncada disfarçada).
+std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, std::size_t limit);
+
+// coeff * sqrt(radicand) como Arvore: coeffs == 0 -> nulo; radicand == 0 -> canon(expr);
+// coeffs == +-1 sem numeral espurio. Unica construcao de radicais deste modulo.
+std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand);
+
+// Formula quadratica exata para a x^2 + b x + c (a != 0): raizes racionais, radicales ou
+// complexas (complex_number). Filtragem por dominio é papel do chamador.
+std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c);
+
+// Normaliza `expr` como polinômio na variável `var`: nullopt quando há outro átomo
+// (parametro/transcendental) ou forma nao polynomializavel. Coeficientes sempre Rationais.
+std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
+                                           const Assumptions& assumptions);
+
+// Horner exato: valor do polinômio em x (grau crescente).
+Rational poly_value(const DensePoly& poly, const Rational& x);
+
+// Division por (x - root): quociente quando o resto é EXATAMENTE zero; caso contrario nullopt.
+std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root);
+
+}  // namespace solver_detail
+}  // namespace symmath

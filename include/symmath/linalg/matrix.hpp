@@ -80,7 +80,8 @@ SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector);
 SYMMATH_API Expression dot(const Vector& left, const Vector& right);
 SYMMATH_API Expression trace(const Matrix& matrix);
 
-// Quadratura por exponenciacao binaria. Expoente negativo exige inverse(): enquanto ela nao existe,
+// Quadratura por exponenciacao binaria. Expoente negativo usa inverse() EXATO: matriz nao
+// invertivel (provada ou nao decidida) continua entrada invalida, nunca resultado plausivel.
 // n < 0 e entrada invalida em vez de resultado plausivel.
 SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent);
 

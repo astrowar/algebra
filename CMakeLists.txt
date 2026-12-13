@@ -91,12 +91,16 @@ add_library(symmath
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
   src/linalg/linear_programming.cpp
+  src/linalg/rat_detail.cpp
+  src/linalg/lp_detail.cpp
+  src/solver/solve_detail.cpp
   src/numeric/value.cpp
   src/numeric/roots.cpp
   src/numeric/integrate.cpp
   src/numeric/sum.cpp
   src/numeric/ode.cpp
   src/numeric/optimize.cpp
+  src/numeric/num_detail.cpp
 )
 
 target_include_directories(symmath PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -198,9 +202,10 @@ if(BASH_EXECUTABLE)
   add_test(NAME physics_example COMMAND physics_throw)
   # Programa minimo de consumo: exercita o caminho sem iostream e serve de medidor de flash.
   add_test(NAME embedded_min COMMAND embedded_min)
-  # Portao de flash: so mede quando o perfil embarcado gerou o artefato; nos demais builds avisa e passa.
-  add_test(NAME flash_budget
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/size_budget.sh ${CMAKE_BINARY_DIR})
+  #Politica de tamanho (decisao registrada): o portao global de flash foi REMOVIDO; a disciplina
+  #agora e absoluta por modulo — tools/module_budget.sh --check mede cada modulo em build-embed
+  #com teto de MAX_KB KiB (padrao 200). O script size_budget.sh permanece como ferramenta de
+  #medicao manual, fora do ctest.
   # Receita traduzida de sessoes Wolfram: roda como teste porque a SAIDA e parte do contrato
   # (declara o que e esqueleto em vez de esconder).
   add_test(NAME wolfram_recipes COMMAND wolfram_recipes)

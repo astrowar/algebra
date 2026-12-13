@@ -1,0 +1,232 @@
+// num_detail.cpp — implementação dos helpers privados do eixo numérico. Ver num_detail.hpp.
+#include "num_detail.hpp"
+
+#include <cmath>
+#include <limits>
+#include <vector>
+
+#include "internal/poly_canon.hpp"
+
+namespace symmath {
+namespace num_detail {
+
+std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {
+  if (argument.is_zero()) {
+    switch (kind) {
+      case FnKind::Sin: case FnKind::Tan: case FnKind::Sinh: case FnKind::Tanh:
+      case FnKind::ArcSin: case FnKind::ArcTan: case FnKind::Abs: case FnKind::Floor:
+        return Rational(0);
+      case FnKind::Cos: case FnKind::Cosh: case FnKind::Exp:
+        return Rational(1);
+      default:
+        return std::nullopt;   // arccos(0)=pi/2 nao é racional: ausencia honesta
+    }
+  }
+  if (kind == FnKind::Log && argument.is_one()) return Rational(0);
+  return std::nullopt;
+}
+
+std::optional<Rational> exact_power(Rational base, long long exponent) {
+  if (exponent == 0) return Rational(1);
+  if (exponent > 64 || exponent < -64) return std::nullopt;
+  const bool negative_exponent = exponent < 0;
+  const unsigned magnitude = static_cast<unsigned>(negative_exponent ? -exponent : exponent);
+  if (base.is_zero() && negative_exponent) return std::nullopt;   // 0^-m: fora do dominio
+  Integer numerator = base.numerator().pow(magnitude);
+  Integer denominator = base.denominator().pow(magnitude);
+  if (negative_exponent) return Rational(denominator, numerator);
+  // Sinal de bases NEGATIVAS: Integer::pow já preserva o sinal (expoente ímpar fica negativo,
+  // par vira positivo) e Rational normaliza — qualquer flip extra aqui seria flip duplo.
+  return Rational(numerator, denominator);
+}
+
+namespace {
+
+bool same_var(const Expression& node, const Expression& var) {
+  return var.type() == NodeType::Symbol && node.type() == NodeType::Symbol &&
+         node.symbol_identity() == var.symbol_identity();
+}
+
+double rational_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+    return std::numeric_limits<double>::quiet_NaN();
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+// Combina todos os operandos com um operador duplo determinístico (ordem de avaliação fixa).
+template <typename Eval, typename Step>
+std::optional<double> combine(const std::vector<Expression>& args, const Expression& var,
+                              const Rational& point, Eval&& child, Step&& step) {
+  auto acc = child(args.front(), var, point);
+  if (!acc) return acc;
+  for (std::size_t i = 1; i < args.size(); ++i) {
+    const auto next = child(args[i], var, point);
+    if (!next) return acc;
+    acc = step(*acc, *next);
+  }
+  return acc;
+}
+
+std::optional<double> fn_double(FnKind kind, double arg) {
+  switch (kind) {
+    case FnKind::Sin: return std::sin(arg);
+    case FnKind::Cos: return std::cos(arg);
+    case FnKind::Tan: return std::tan(arg);
+    case FnKind::ArcSin: return std::asin(arg);
+    case FnKind::ArcCos: return std::acos(arg);
+    case FnKind::ArcTan: return std::atan(arg);
+    case FnKind::Sinh: return std::sinh(arg);
+    case FnKind::Cosh: return std::cosh(arg);
+    case FnKind::Tanh: return std::tanh(arg);
+    case FnKind::Exp: return std::exp(arg);
+    case FnKind::Log: return arg > 0.0 ? std::optional<double>(std::log(arg)) : std::nullopt;
+    case FnKind::Gamma: return std::tgamma(arg);
+    case FnKind::Abs: return std::fabs(arg);
+    case FnKind::Erf: return std::erf(arg);
+    case FnKind::Floor: return std::floor(arg);
+    default: return std::nullopt;
+  }
+}
+
+// Caminho EXATO por nó: Adição/Multiplicação reduzem via canon_rat_* (única aritmética racional do
+// projeto); o que foge da trajetória demonstrável devolve nullopt em vez de aproximar.
+std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
+                                  const Rational& point);
+
+std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
+                                      const Rational& point) {
+  const auto args = expr.args();
+  if (args.size() != 1 || !expr.node()->fn_identity.empty()) return std::nullopt;
+  const auto inner = eval_node(args[0], var, point);
+  if (!inner) return std::nullopt;
+  return fn_notable_value(expr.fn_kind(), *inner);
+}
+
+std::optional<Rational> eval_pow_exact(const Expression& expr, const Expression& var,
+                                       const Rational& point) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto base = eval_node(args[0], var, point);
+  const auto exponent = eval_node(args[1], var, point);
+  if (!base || !exponent) return std::nullopt;
+  if (!exponent->is_integer() || !exponent->numerator().fits_long_long())
+    return std::nullopt;   // expoente fraco: aproximação proibida na trajetória exata
+  return exact_power(*base, exponent->numerator().to_long_long());
+}
+
+std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
+                                  const Rational& point) {
+  if (expr.is_null()) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Add: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      Rational total;
+      for (const Expression& term : args) {
+        const auto value = eval_node(term, var, point);
+        if (!value) return std::nullopt;
+        total = canon_rat_add(total, *value);
+      }
+      return total;
+    }
+    case NodeType::Mul: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      Rational product(1);
+      for (const Expression& factor : args) {
+        const auto value = eval_node(factor, var, point);
+        if (!value) return std::nullopt;
+        product = canon_rat_mul(product, *value);
+      }
+      return product;
+    }
+    case NodeType::Pow: return eval_pow_exact(expr, var, point);
+    case NodeType::Fn: return eval_fn_exact(expr, var, point);
+    case NodeType::Rational: return expr.rational_value();
+    case NodeType::Symbol:
+      return same_var(expr, var) ? std::optional<Rational>(point) : std::nullopt;
+    default: return std::nullopt;   // Numeric/Constant/formas fora: ausência honesta
+  }
+}
+
+double double_sum(double a, double b) { return a + b; }
+double double_product(double a, double b) { return a * b; }
+
+std::optional<double> sample_node(const Expression& expr, const Expression& var,
+                                  const Rational& point);
+
+std::optional<double> sample_fn(const Expression& expr, const Expression& var,
+                                const Rational& point) {
+  const auto args = expr.args();
+  if (args.size() != 1 || !expr.node()->fn_identity.empty()) return std::nullopt;
+  const auto inner = sample_node(args[0], var, point);
+  if (!inner) return std::nullopt;
+  return fn_double(expr.fn_kind(), *inner);
+}
+
+std::optional<double> sample_pow(const Expression& expr, const Expression& var,
+                                 const Rational& point) {
+  const auto args = expr.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto base = sample_node(args[0], var, point);
+  const auto exponent = sample_node(args[1], var, point);
+  if (!base || !exponent) return std::nullopt;
+  return std::pow(*base, *exponent);   // inf/NaN de polos chegam como SINAL ao chamador
+}
+
+std::optional<double> sample_node(const Expression& expr, const Expression& var,
+                                  const Rational& point) {
+  if (expr.is_null()) return std::nullopt;
+  switch (expr.type()) {
+    case NodeType::Numeric: return expr.numeric_payload();
+    case NodeType::Add: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      return combine(args, var, point, sample_node, double_sum);
+    }
+    case NodeType::Mul: {
+      const auto args = expr.args();
+      if (args.empty()) return std::nullopt;
+      return combine(args, var, point, sample_node, double_product);
+    }
+    case NodeType::Pow: return sample_pow(expr, var, point);
+    case NodeType::Fn: return sample_fn(expr, var, point);
+    case NodeType::Rational: return rational_double(expr.rational_value());
+    case NodeType::Symbol:
+      return same_var(expr, var) ? std::optional<double>(rational_double(point)) : std::nullopt;
+    default: return std::nullopt;
+  }
+}
+
+}  // namespace
+
+std::optional<double> rational_to_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+    return std::nullopt;
+  return rational_double(value);
+}
+
+std::optional<Rational> eval_exact(const Expression& expr, const Expression& var,
+                                   const Rational& point) {
+  return eval_node(expr, var, point);
+}
+
+std::optional<double> sample_double(const Expression& expr, const Expression& var,
+                                    const Rational& point) {
+  return sample_node(expr, var, point);
+}
+
+std::optional<Rational> rational_of_double(double value, long long digits) {
+  if (!std::isfinite(value) || std::fabs(value) >= 1e12) return std::nullopt;
+  if (digits < 0) digits = 0;
+  if (digits > 15) digits = 15;   // teto da ilha double: pedir mais seria fingir precisão
+  const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
+  const double integral = std::trunc(value);
+  const long long fraction = std::llround((value - integral) * std::pow(10.0, digits));
+  const Integer numerator = Integer(integral) * scale + Integer(fraction);
+  return Rational(numerator, scale);
+}
+
+}  // namespace num_detail
+}  // namespace symmath

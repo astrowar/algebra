@@ -1,8 +1,9 @@
-// Módulo linalg: matriz exata por valor, sistemas lineares, autovalores e programação linear.
-// Tudo com motivo estruturado: singularidade provada ≠ palpite.
+// Módulo linalg (FASE 5): matriz exata por valor, sistemas/solvers EXATOS (Rational/Integer),
+// autovalores até grau 2 e LP por simplex racional. TUDO exato — nenhuma tolerância float nesta
+// fase. Validação das raízes do solver simbólico usa substituição privada + expand() canônico
+// (o core ainda não tem substitute real; ver gap documentado no relatório da missão).
 #include "../harness.hpp"
 
-#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,37 @@ namespace {
 
 Matrix sample_2x2() {
   return Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}});
+}
+
+Expression sym_z() { return symbol("z"); }
+
+// Substituição estrutural privada: único caminho de verificacao ate o core ter substitute real.
+Expression subst_expr(const Expression& expression, const Expression& from, const Expression& to) {
+  if (expr_equal(expression, from)) return to;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& child : expression.args()) {
+    const Expression replaced = subst_expr(child, from, to);
+    changed = changed || !(replaced == child);
+    children.push_back(replaced);
+  }
+  return changed ? rebuild(expression.type(), children) : expression;
+}
+
+// Raiz PROVA: p(r) reduzido por expand() deve ser EXATAMENTE zero (sem float, sem tolerancia).
+bool root_satisfies(const Expression& polynomial, const Expression& variable,
+                    const Expression& value) {
+  return expr_equal(expand(subst_expr(polynomial, variable, value)), number(0));
+}
+
+Expression poly_x2_minus_1() { return X() * X() - number(1); }
+
+bool matrices_equal(const Matrix& left, const Matrix& right) {
+  if (left.rows() != right.rows() || left.cols() != right.cols()) return false;
+  for (long long row = 1; row <= left.rows(); ++row)
+    for (long long column = 1; column <= left.cols(); ++column)
+      if (!expr_equal(expand(left.at(row, column)), right.at(row, column))) return false;
+  return true;
 }
 
 void test_matriz_por_valor() {
@@ -34,8 +66,9 @@ void test_matriz_operacoes() {
   check(expr_equal(transposed.at(1, 2), number(3)), "transpose troca linha por coluna");
   const Vector column{number(1), number(1)};
   const Vector product = matvec(sample_2x2(), column);
-  check(product.size() == 2 && !product[0].is_null(), "matvec devolve vetor de Expressões");
-  check(!dot(column, column).is_null(), "produto interno é Expressão, não double solto");
+  check(expr_equal(expand(product[0]), number(3)) && expr_equal(expand(product[1]), number(7)),
+        "matvec [[1,2],[3,4]]·(1,1) = (3,7) EXATO (via expand canonico)");
+  check(expr_equal(expand(dot(column, column)), number(2)), "produto interno (1,1)·(1,1) = 2");
   EXPECT_REJECT(Matrix::from_rows({{number(1), number(2)}, {number(3)}}),
                 "linhas de comprimentos diferentes não formam matriz");
 }
@@ -47,40 +80,331 @@ void test_ponte_ast() {
   check(!try_matrix(X()).has_value(), "expressão comum NÃO é matriz (sem coerção mágica)");
 }
 
-void test_sistemas_lineares() {
-  const LinearSolution solution = linear_solve(sample_2x2(), Vector{number(1), number(0)});
-  check(solution.consistency == Consistency::Unknown && is_failure(solution.failure),
-        "stub reporta UNKNOWN com motivo — nunca uma solução inventada");
-  check(solution.particular.empty(), "solução particular vazia quando não resolvido");
-  check(solution.rank == 0, "rank zero até haver eliminação real (sem alegação estrutural)");
-  const RowReduceResult reduced = row_reduce(sample_2x2());
-  check(is_failure(reduced.failure), "row_reduce declara ausência de implementação");
+void test_determinante_pequeno() {
   const DetResult det = determinant(sample_2x2());
-  check(is_failure(det.failure) && det.value.is_null(), "determinante não finge Bareiss ainda");
-  const InverseResult inv = inverse(Matrix::diagonal(Vector{number(0)}));
-  check(is_failure(inv.failure), "inversão declara ausência (singularidade real virá depois)");
+  check(det.failure == FailureKind::None && expr_equal(det.value, number(-2)),
+        "GOLDEN det[[1,2],[3,4]] = -2 (exato)");
+  const Matrix three_by_three = Matrix::from_rows(
+      {{number(1), number(2), number(3)}, {number(4), number(5), number(6)},
+       {number(7), number(8), number(10)}});
+  check(expr_equal(determinant(three_by_three).value, number(-3)),
+        "det 3x3 = -3 (expansão de Laplace confere)");
+  const DetResult singular = determinant(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}}));
+  check(expr_equal(singular.value, number(0)), "linhas dependentes: det = 0 PROVADO");
+}
+
+void test_determinante_fracoes_e_bareiss() {
+  const Matrix fractions = Matrix::from_rows({{rational(1, 2), rational(1, 3)},
+                                              {rational(1, 5), rational(1, 7)}});
+  check(expr_equal(determinant(fractions).value, rational(1, 210)),
+        "det com frações: 1/14 - 1/15 = 1/210 EXATO (sem float)");
+  // Bareiss com coeficiente > 2^63: inteiros arbitrários via Integer, sem overflow int64.
+  const Integer huge = Integer::from_decimal("12345678901234567890");
+  const Matrix big = Matrix::from_rows({{number(huge), number(3)}, {number(0), number(7)}});
+  check(expr_equal(determinant(big).value, number(huge * Integer{7})),
+        "Bareiss > 2^63: det = 7·12345678901234567890 exato");
+  EXPECT_REJECT(determinant(Matrix::from_rows({{number(1), number(2)}, {number(3)}})),
+                "determinante de matriz nao quadrada é entrada invalida");
+}
+
+void test_sistema_unico_3x3() {
+  // GOLDEN algebra_old S1: x+y+z=6, x-y=1, y-z=1 -> (3,2,1).
+  const Matrix system = Matrix::from_rows(
+      {{number(1), number(1), number(1)}, {number(1), number(-1), number(0)},
+       {number(0), number(1), number(-1)}});
+  const LinearSolution solution = linear_solve(system, Vector{number(6), number(1), number(1)});
+  check(solution.consistency == Consistency::Consistent && solution.unique(),
+        "S1: sistema unico com decisao de posto");
+  check(solution.rank == 3 && solution.particular.size() == 3, "posto 3 => solucao unica");
+  check(expr_equal(solution.particular[0], number(3)) &&
+            expr_equal(solution.particular[1], number(2)) &&
+            expr_equal(solution.particular[2], number(1)),
+        "GOLDEN S1: (x,y,z) = (3,2,1) EXATO — algebra_old Gauss n×n {3,2,1}");
+}
+
+void test_sistemas_fracoes_e_infinito() {
+  const Matrix fractions = Matrix::from_rows({{rational(1, 2), rational(1, 3)},
+                                              {rational(1, 5), rational(1, 7)}});
+  const LinearSolution unique = linear_solve(fractions, Vector{number(1), number(1)});
+  check(expr_equal(unique.particular[0], number(-40)) && expr_equal(unique.particular[1], number(63)),
+        "sistema de fracoes: (-40, 63) EXATO — fracoes se mantem reduzidas");
+  const Matrix dependent = Matrix::from_rows({{number(1), number(1)}, {number(2), number(2)}});
+  const LinearSolution infinite = linear_solve(dependent, Vector{number(3), number(6)});
+  check(infinite.consistency == Consistency::Consistent && infinite.rank == 1 && !infinite.unique(),
+        "linhas dependentes consistentes: posto 1, familia infinita expressa");
+  check(infinite.null_space.size() == 1, "base do nucleo tem cols - rank = 1 vetor");
+  const Vector kernel = infinite.null_space[0];
+  check(expr_equal(expand(matvec(dependent, kernel)[0]), number(0)) &&
+            expr_equal(expand(matvec(dependent, kernel)[1]), number(0)),
+        "vetor do nucleo satisfaz A·n = 0 EXATO");
+  check(expr_equal(expand(matvec(dependent, infinite.particular)[0]), number(3)),
+        "solucao particular satisfe: primeira equação vale 3");
+}
+
+void test_sistema_inconsistente() {
+  const Matrix rows = Matrix::from_rows({{number(1), number(1)}, {number(1), number(1)}});
+  const LinearSolution solution = linear_solve(rows, Vector{number(1), number(2)});
+  check(solution.consistency == Consistency::Inconsistent,
+        "0 = nonzero emergente da eliminacao e PROVA de inconsistencia");
+  check(solution.particular.empty(), "sem solucao particular quando inconsistente");
+  check(std::string(consistency_name(Consistency::Inconsistent)) == "inconsistent",
+        "status diagnosticável");
+}
+
+void test_inversao_round_trip() {
+  const InverseResult inverse_2x2 = inverse(sample_2x2());
+  check(inverse_2x2.status == MatrixStatus::Invertible && !inverse_2x2.value.empty(),
+        "[[1,2],[3,4]] invertivel com status honesto");
+  check(matrices_equal(matmul(sample_2x2(), inverse_2x2.value), Matrix::identity(2)),
+        "round-trip A·A^-1 = I EXATO (fracoes -2, 1, 3/2, -1/2 exatas)");
+  const Matrix three = Matrix::from_rows({{number(2), number(1), number(0)},
+                                          {number(0), number(2), number(1)},
+                                          {number(1), number(0), number(3)}});
+  check(matrices_equal(matmul(three, inverse(three).value), Matrix::identity(3)),
+        "round-trip 3x3 EXATO");
+}
+
+void test_inversao_singular_e_potencias() {
+  const InverseResult singular = inverse(
+      Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}}));
+  check(singular.status == MatrixStatus::Singular && singular.value.empty(),
+        "singularidade EXATA e PROVA: status Singular, nunca devolver a entrada");
+  const Matrix inverted_power = matrix_power(sample_2x2(), -1);
+  check(expr_equal(inverted_power.at(1, 1), number(-2)) &&
+            expr_equal(inverted_power.at(2, 1), rational(3, 2)),
+        "matrix_power(A,-1) usa inverse() EXATO: A^-1 = [-2,1;3/2,-1/2]");
+  check(expr_equal(expand(matrix_power(sample_2x2(), 3).at(1, 1)), number(37)),
+        "A^3[1,1] = 37 exato (via expand canonico da AST de matmul)");
+}
+
+void test_row_reduce_e_lu() {
+  const RowReduceResult reduced = row_reduce(sample_2x2());
+  check(reduced.failure == FailureKind::None && reduced.pivot_columns.size() == 2,
+        "RREF de matriz invertivel: dois pivôs");
+  check(expr_equal(reduced.rref.at(1, 1), number(1)) && expr_equal(reduced.rref.at(1, 2), number(0)),
+        "Echelon REDUZIDA com pivo unitário exato");
+  const RowReduceResult dependent = row_reduce(
+      Matrix::from_rows({{number(2), number(4)}, {number(-1), number(-2)}}));
+  check(dependent.pivot_columns.size() == 1 &&
+            expr_equal(dependent.rref.at(2, 1), number(0)) &&
+            expr_equal(dependent.rref.at(2, 2), number(0)),
+        "linha dependente zera sem palpite: [1,2;0,0]");
+  check(lu_factor(Matrix::from_rows({{number(4), number(3)}, {number(6), number(3)}})).failure
+            == FailureKind::None, "LU com pivotamento parcial conclui");
+  const Matrix a = Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}});
+  const Vector rhs{number(5), number(7)};
+  const LinearSolution direct = linear_solve(a, rhs);
+  const LinearSolution factored = lu_solve(lu_factor(a), rhs);
+  check(factored.particular.size() == direct.particular.size() &&
+            expr_equal(factored.particular[0], direct.particular[0]),
+        "lu_solve coincide com linear_solve");
+  check(expr_equal(direct.particular[0], rational(8, 5)) &&
+            expr_equal(direct.particular[1], rational(9, 5)),
+        "(x,y) = (8/5, 9/5) EXATO");
 }
 
 void test_zero_test_e_arrays() {
   check(default_zero_test(number(0)) == ZeroKind::Zero, "racional zero é PROVA de zero");
   check(default_zero_test(number(7)) == ZeroKind::NonZero, "racional não-zero também");
-  check(default_zero_test(X()) == ZeroKind::Unknown, "expressão genérica é desconhecida, não suposição");
-  check(std::string(zero_kind_name(ZeroKind::Unknown)) != "", "kind nomeável para diagnóstico");
-  const LinearSystem arrays = coefficient_arrays({cond_equal(add({X(), Y()}), number(0))}, {X(), Y()});
-  check(arrays.a.rows() >= 1 || is_failure(arrays.failure),
-        "equações lineares viram arrays OU declaram ausência");
+  check(default_zero_test(X()) == ZeroKind::Unknown, "símbolo é desconhecido, não suposição");
+  const LinearSystem arrays = coefficient_arrays({cond_equal(X() + Y() - number(1), number(0))},
+                                                 {X(), Y()});
+  check(arrays.failure == FailureKind::None && arrays.a.rows() == 1,
+        "equação linear x+y-1=0 vira array 1x2");
+  check(expr_equal(arrays.a.at(1, 1), number(1)) && expr_equal(arrays.b[0], number(1)),
+        "coeficientes (1,1) e lado direito 1 EXTRAÍDOS");
+  const LinearSystem nonlinear = coefficient_arrays({cond_equal(sin(X()), number(0))}, {X()});
+  check(is_failure(nonlinear.failure), "nao-linearidade e motivo estruturado, nao silencioso");
 }
 
-void test_autovalores_e_lp() {
+void test_polynomial_caracteristico() {
+  const Expression poly = characteristic_polynomial(sample_2x2(), X());
+  const Expression target = X() * X() - number(5) * X() - number(2);
+  check(!poly.is_null() && expr_equal(expand(poly), expand(target)),
+        "GOLDEN charpoly[[1,2],[3,4]] = x^2 - 5x - 2 EXATO (Bareiss + Lagrange)");
+  const Expression mono = characteristic_polynomial(Matrix::diagonal(Vector{number(7)}), X());
+  check(expr_equal(expand(mono), expand(X() - number(7))), "charpoly 1x1 = x - 7");
+  check(characteristic_polynomial(Matrix::from_rows({{sqrt(number(2))}}), X()).is_null(),
+        "entrada nao racional: ausencia honesta do polinomio");
+}
+
+void test_autovalores_irracionais() {
   const EigenResult eigen = eigensystem(sample_2x2());
-  check(eigen.pairs.empty() && is_failure(eigen.failure), "autovalores vazios com motivo explícito");
-  check(characteristic_polynomial(sample_2x2(), X()).is_null(),
-        "polinômio característico ausente até haver implementação");
+  check(eigen.pairs.size() == 2 && eigen.failure == FailureKind::None,
+        "[[1,2],[3,4]] fecha pelo machinery de raizes do solver");
+  const Expression half_sqrt = make_mul({rational(1, 2), sqrt(number(33))});
+  const Expression lambda_plus = rational(5, 2) + half_sqrt;
+  const Expression lambda_minus = rational(5, 2) - half_sqrt;
+  check(expr_equal(eigen.pairs[0].value, lambda_minus) &&
+            expr_equal(eigen.pairs[1].value, lambda_plus),
+        "GOLDEN: lambda = (5 -+ sqrt(33))/2 exatos (trace 5, det -2)");
+  check(eigen.pairs[0].algebraic_multiplicity == 1 && eigen.pairs[1].algebraic_multiplicity == 1,
+        "raizes distintas: multiplicidade algébrica 1 cada");
+  check(eigen.pairs[0].eigenspace_basis.size() == 1 &&
+            expr_equal(eigen.pairs[0].eigenspace_basis[0][0], number(2)),
+        "base geometrica (2, lambda-1) por construcao algebrica");
+}
+
+void test_autovalores_racionais_e_gap() {
+  const EigenResult diagonal = eigensystem(
+      Matrix::from_rows({{number(2), number(0)}, {number(0), number(5)}}));
+  check(diagonal.pairs.size() == 2 &&
+            expr_equal(diagonal.pairs[0].value, number(2)) &&
+            expr_equal(diagonal.pairs[1].value, number(5)),
+        "diag(2,5): autovalores racionais EXATOS em ordem crescente");
+  check(expr_equal(diagonal.pairs[0].eigenspace_basis[0][0], number(1)) &&
+            expr_equal(diagonal.pairs[0].eigenspace_basis[0][1], number(0)),
+        "autovetor de 2 e (1,0)");
+  const EigenResult jordan = eigensystem(
+      Matrix::from_rows({{number(1), number(1)}, {number(0), number(1)}}));
+  check(jordan.pairs.size() == 1 && jordan.pairs[0].algebraic_multiplicity == 2 &&
+            jordan.pairs[0].eigenspace_basis.size() == 1,
+        "bloco de Jordan: multiplicidade 2, espaco proprio REAL de dimensao 1");
+  const EigenResult cubic = eigensystem(Matrix::identity(3));
+  check(cubic.pairs.empty() && is_failure(cubic.failure),
+        "grau >= 3: gap HONESTO (NotSupported), nada fabricado");
+}
+
+void test_lp_optimal_infeasible_unbounded() {
   LinearProgram program;
   program.cost = Vector{number(1), number(1)};
-  const LpResult lp = linear_programming(program);
-  check(lp.status == LpStatus::Unknown && is_failure(lp.failure), "LP reporta UNKNOWN + motivo");
-  check(std::string(lp_status_name(LpStatus::Unbounded)) == "unbounded", "status de LP diagnosticável");
+  program.constraints = Matrix::from_rows({{number(1), number(1)}, {number(1), number(0)}});
+  program.rhs = Vector{number(2), number(5)};
+  program.senses = {ConstraintSense::AtLeast, ConstraintSense::AtMost};
+  const LpResult optimal = linear_programming(program);
+  check(optimal.status == LpStatus::Optimal && expr_equal(optimal.objective, number(2)),
+        "min x+y s.a. x+y>=2, x<=5: otimo EXATO 2 (simplex racional)");
+  const Rational x = optimal.solution[0].rational_value();
+  const Rational y = optimal.solution[1].rational_value();
+  const Rational sum(x.numerator() * y.denominator() + y.numerator() * x.denominator(),
+                     x.denominator() * y.denominator());
+  check(x >= Rational{0} && y >= Rational{0} && sum == Rational{2} && x <= Rational{5},
+        "vértice viável, nao-negativo e saturando x+y=2 (aritmetica canonica)");
+  LinearProgram infeasible;
+  infeasible.cost = Vector{number(1)};
+  infeasible.constraints = Matrix::from_rows({{number(1)}, {number(1)}});
+  infeasible.rhs = Vector{number(2), number(1)};
+  infeasible.senses = {ConstraintSense::AtLeast, ConstraintSense::AtMost};
+  check(linear_programming(infeasible).status == LpStatus::Infeasible,
+        "x>=2 e x<=1 ao mesmo tempo: INFEASIVEL provado pela fase 1");
+  LinearProgram unbounded;
+  unbounded.cost = Vector{number(-1)};
+  unbounded.constraints = Matrix::from_rows({{number(1)}});
+  unbounded.rhs = Vector{number(1)};
+  unbounded.senses = {ConstraintSense::AtLeast};
+  check(linear_programming(unbounded).status == LpStatus::Unbounded,
+        "min -x s.a. x>=1: UNBOUNDED detectado pela coluna melhorante");
+  check(std::string(lp_status_name(LpStatus::Unbounded)) == "unbounded",
+        "status de LP diagnosticável");
+}
+
+void test_solver_linear_e_quadraticas() {
+  const SolutionSet linear = solve({cond_equal(number(2) * X() + number(6), number(0))}, {X()});
+  check(linear.size() == 1 && linear.status == SolveStatus::Complete,
+        "GOLDEN algebra_old: 2x+6=0 fecha com uma solucao");
+  check(root_satisfies(number(2) * X() + number(6), X(), linear.solutions[0][0].to),
+        "raiz verificada por substituicao + expand EXATO");
+  const SolutionSet shifted = solve({cond_equal(X() - number(5), number(0))}, {X()});
+  check(expr_equal(shifted.solutions[0][0].to, number(5)), "x-5=0 -> x=5 exato");
+  const SolutionSet quadratic = solve({cond_equal(poly_x2_minus_1(), number(0))}, {X()});
+  check(quadratic.size() == 2, "GOLDEN missão: x^2-1=0 tem duas soluções");
+  check(expr_equal(quadratic.solutions[0][0].to, number(-1)) &&
+            expr_equal(quadratic.solutions[1][0].to, number(1)),
+        "ordem deterministica ascendente: {-1, 1}");
+  check(root_satisfies(poly_x2_minus_1(), X(), quadratic.solutions[0][0].to) &&
+            root_satisfies(poly_x2_minus_1(), X(), quadratic.solutions[1][0].to),
+        "cada solução SATISFAZ a equação (substitute+expand estrutural)");
+}
+
+void test_solver_goldens_algebra_old() {
+  struct GoldenCase { const char* source; Expression polynomial; std::vector<long long> roots; };
+  const std::vector<GoldenCase> cases{
+      {"expression_solve_tests: 3x-9", number(3) * X() - number(9), {3}},
+      {"expression_solve_tests: -4x+12", N(-4) * X() + number(12), {3}},
+      {"expression_solve_tests: x^2-5x+6", X() * X() - number(5) * X() + number(6), {2, 3}},
+      {"expression_solve_tests: x^2+2x+1 (dupla)", X() * X() + number(2) * X() + number(1), {-1}},
+      {"expression_solve_tests: x^3-6x^2+11x-6",
+       X() * X() * X() - number(6) * X() * X() + number(11) * X() - number(6), {1, 2, 3}},
+      {"expression_solve_tests: x^3+x^2-4x-4",
+       X() * X() * X() + X() * X() - number(4) * X() - number(4), {-2, -1, 2}},
+  };
+  for (const GoldenCase& golden : cases) {
+    const SolutionSet solved = solve({cond_equal(golden.polynomial, number(0))}, {X()});
+    bool matches = solved.size() == golden.roots.size();
+    for (std::size_t index = 0; matches && index < golden.roots.size(); ++index)
+      matches = expr_equal(solved.solutions[index][0].to, number(golden.roots[index]));
+    check(matches && solved.proven_empty() == false, std::string("GOLDEN portado: ") + golden.source);
+  }
+}
+
+void test_solver_raizes_simbolicas_e_complexas() {
+  const SolutionSet irrational = solve({cond_equal(X() * X() - number(2), number(0))}, {X()});
+  check(irrational.size() == 2, "x^2-2: duas raizes (disc 8 nao eh quadrado perfeito)");
+  // Gap documentado: radicando sem normalizacao de fatores quadraticos (sqrt(8), nao 2*sqrt(2)).
+  const Expression expected = make_mul({rational(1, 2), sqrt(number(8))});
+  check(expr_equal(irrational.solutions[1][0].to, expected),
+        "raiz radical exata: (1/2)*sqrt(8) como make_pow(base, rational(1,2))");
+  const SolutionSet complex_roots = solve({cond_equal(X() * X() + number(1), number(0))}, {X()});
+  check(complex_roots.size() == 2, "x^2+1: par complexo completo no dominio Complex");
+  check(is_complex_number(complex_roots.solutions[0][0].to) &&
+            expr_equal(complex_real_part(complex_roots.solutions[0][0].to), number(0)),
+        "raizes ±i em forma complex_number(0, i)");
+  SolveOptions real_options;
+  real_options.domain = SolveDomain::Real;
+  const SolutionSet real_only = solve({cond_equal(X() * X() + number(1), number(0))}, {X()},
+                                      Assumptions{}, real_options);
+  check(real_only.proven_empty(), "domínio Real: análise FECHADA sem raízes reais");
+}
+
+void test_solver_graus_superiores_e_gaps() {
+  const SolutionSet quintic = solve({cond_equal(pow(X(), 5) - number(1), number(0))}, {X()});
+  check(quintic.failure == FailureKind::NotSupported,
+        "x^5-1: raiz racional 1 deflectada, mas resíduo irreduzivel pede Cardano/RootOf — gap honesto");
+  const SolutionSet cubic_gap = solve({cond_equal(pow(X(), 3) - X() - number(1), number(0))}, {X()});
+  check(cubic_gap.failure == FailureKind::NotSupported,
+        "x^3-x-1 sem raizes racionais: Cardano fora do escopo — ausencia honesta");
+  const SolutionSet intersection = solve(
+      {cond_equal(poly_x2_minus_1(), number(0)), cond_equal(X() - number(1), number(0))}, {X()});
+  check(intersection.size() == 1 && expr_equal(intersection.solutions[0][0].to, number(1)),
+        "interseção x^2-1=0 e x-1=0 fecha exatamente em {1}");
+}
+
+void test_solver_sistemas_lineares_multipllos() {
+  // GOLDEN algebra_old solve_system: x+y+z-6, x-y-1, y-z-1 -> (3,2,1).
+  const SolutionSet system = solve(
+      {cond_equal(X() + Y() + sym_z() - number(6), number(0)),
+       cond_equal(X() - Y() - number(1), number(0)),
+       cond_equal(Y() - sym_z() - number(1), number(0))},
+      {X(), Y(), sym_z()});
+  check(system.size() == 1 && system.status == SolveStatus::Complete,
+        "sistema 3x3 unico vira UMA ligacao multipla");
+  check(expr_equal(system.solutions[0][0].to, number(3)) &&
+            expr_equal(system.solutions[0][1].to, number(2)),
+        "(x,y) = (3,2) EXATO via Gauss do solver");
+  const SolutionSet inconsistent = solve(
+      {cond_equal(X() + Y() - number(1), number(0)), cond_equal(X() + Y() - number(3), number(0))},
+      {X(), Y()});
+  check(inconsistent.proven_empty(), "0 = 2 emergente: proven_empty legitimo, nao silencio");
+  const SolutionSet parametric = solve({cond_equal(symbol("a") * X() + symbol("b"), number(0))}, {X()});
+  check(parametric.failure == FailureKind::NotSupported,
+        "coeficientes parametricos: NotSupported honesto (gap vs algebra_old)");
+  const SolutionSet invalid = solve({X() * X()}, {X()});
+  check(invalid.failure == FailureKind::InvalidArgument,
+        "equacao sem forma cond_equal e entrada invalida estruturada");
+}
+
+void test_projecoes_solve_values_instance_reduce() {
+  const std::vector<std::vector<Expression>> values =
+      solve_values({cond_equal(poly_x2_minus_1(), number(0))}, {X()});
+  check(values.size() == 2 && expr_equal(values[0][0], number(-1)),
+        "solve_values projeta {-1, 1} na forma vetorial");
+  const auto witness = find_instance({cond_equal(poly_x2_minus_1(), number(0))}, {X()});
+  check(witness.has_value() && root_satisfies(poly_x2_minus_1(), X(), witness->front().to),
+        "find_instance devolve TESTEMUNHA que satisfaz a equação");
+  const ReductionResult reduced = reduce_equations({cond_equal(poly_x2_minus_1(), number(0))}, {X()});
+  check(reduced.resolved() && reduced.statement.type() == NodeType::Fn &&
+            reduced.statement.fn_kind() == FnKind::EvOr,
+        "reduce_equations devolve disjuncao completa das soluções");
 }
 
 }  // namespace
@@ -90,8 +414,24 @@ int main() {
   scenario("matriz-por-valor", test_matriz_por_valor);
   scenario("matriz-operacoes", test_matriz_operacoes);
   scenario("ponte-ast", test_ponte_ast);
-  scenario("sistemas-lineares", test_sistemas_lineares);
+  scenario("determinante-pequeno", test_determinante_pequeno);
+  scenario("determinante-fracoes-bareiss", test_determinante_fracoes_e_bareiss);
+  scenario("sistema-unico-3x3", test_sistema_unico_3x3);
+  scenario("sistemas-fracoes-e-infinito", test_sistemas_fracoes_e_infinito);
+  scenario("sistema-inconsistente", test_sistema_inconsistente);
+  scenario("inversao-round-trip", test_inversao_round_trip);
+  scenario("inversao-singular-e-potencias", test_inversao_singular_e_potencias);
+  scenario("row-reduce-e-lu", test_row_reduce_e_lu);
   scenario("zero-test-e-arrays", test_zero_test_e_arrays);
-  scenario("autovalores-e-lp", test_autovalores_e_lp);
+  scenario("polinomio-caracteristico", test_polynomial_caracteristico);
+  scenario("autovalores-irracionais", test_autovalores_irracionais);
+  scenario("autovalores-racionais-e-gap", test_autovalores_racionais_e_gap);
+  scenario("lp-optimal-infeasible-unbounded", test_lp_optimal_infeasible_unbounded);
+  scenario("solver-linear-e-quadraticas", test_solver_linear_e_quadraticas);
+  scenario("solver-goldens-algebra-old", test_solver_goldens_algebra_old);
+  scenario("solver-raizes-simbolicas-e-complexas", test_solver_raizes_simbolicas_e_complexas);
+  scenario("solver-graus-superiores-e-gaps", test_solver_graus_superiores_e_gaps);
+  scenario("solver-sistemas-lineares-mult", test_solver_sistemas_lineares_multipllos);
+  scenario("projecoes-solve-values-instance-reduce", test_projecoes_solve_values_instance_reduce);
   return report("linalg valida");
 }

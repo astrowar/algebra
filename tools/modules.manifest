@@ -1,4 +1,4 @@
-# Manifesto de módulos do SymMath — 18 módulos lógicos, uma linha por módulo.
+# Manifesto de módulos do SymMath — 23 módulos lógicos, uma linha por módulo.
 # (particionamento mecânico: core-expression→core-nodes+node_build; core-integrity→core-equivalence;
 #  numeric-solver→solver-symbolic. Ver docs/mission_rules.md e relatório da missão.)
 # Formato: nome|padrao1|padrao2|...   (padrões = caminhos relativos com curingas bash)
@@ -11,7 +11,7 @@ core-numbers|src/core/integer.cpp|src/core/numeric_value.cpp|src/core/rational_v
 core-context|src/core/assumptions.cpp|src/core/attributes.cpp|src/core/complexity.cpp|include/symmath/core/assumptions.hpp|include/symmath/core/attributes.hpp|include/symmath/core/complexity.hpp
 core-format|src/core/format.cpp|src/internal/text.cpp|src/internal/text.hpp|include/symmath/core/format.hpp
 core-integrity|src/core/node_invariants.cpp|src/core/head.cpp|src/core/index.cpp|src/core/failure.cpp|src/core/trap.cpp|include/symmath/core/node_invariants.hpp|include/symmath/core/head.hpp|include/symmath/core/index.hpp|include/symmath/core/failure.hpp|include/symmath/core/trap.hpp|include/symmath/core/api.hpp
-core-equivalence|src/core/equivalence.cpp|include/symmath/core/equivalence.hpp
+core-equivalence|src/core/equivalence.cpp|src/core/equivalence_canon.cpp|src/core/equivalence_canon.hpp|include/symmath/core/equivalence.hpp
 algebra-expand-factor|src/algebra/expand.cpp|src/algebra/factor.cpp|src/algebra/expand_factor_detail.cpp|src/algebra/expand_factor_detail.hpp|include/symmath/algebra/expand.hpp|include/symmath/algebra/factor.hpp
 poly-canon|src/internal/poly_canon.cpp|src/internal/poly_canon.hpp
 algebra-poly-core|src/algebra/polynomial.cpp|src/algebra/rational.cpp|include/symmath/algebra/polynomial.hpp|include/symmath/algebra/rational.hpp
@@ -22,6 +22,8 @@ engine-rewriting|src/engine/rules.cpp|src/engine/definitions.cpp|src/internal/wa
 engine-runtime|src/engine/composition.cpp|src/engine/traversal.cpp|src/engine/limits.cpp|src/engine/status.cpp|src/engine/term_apply.cpp|src/engine/term_apply.hpp|include/symmath/engine/composition.hpp|include/symmath/engine/traversal.hpp|include/symmath/engine/limits.hpp|include/symmath/engine/status.hpp
 calculus-derivative-limit|src/calculus/differentiate.cpp|src/calculus/limit.cpp|src/calculus/diff_detail.hpp|src/calculus/diff_detail.cpp|src/calculus/limit_detail.hpp|src/calculus/limit_detail.cpp|include/symmath/calculus/differentiate.hpp|include/symmath/calculus/limit.hpp
 calculus-integral-series|src/calculus/integrate.cpp|src/calculus/series.cpp|src/calculus/calc_detail.hpp|src/calculus/calc_detail.cpp|include/symmath/calculus/integrate.hpp|include/symmath/calculus/series.hpp
-linalg|src/linalg/matrix.cpp|src/linalg/solve.cpp|src/linalg/eigen.cpp|src/linalg/linear_programming.cpp|include/symmath/linalg/matrix.hpp|include/symmath/linalg/solve.hpp|include/symmath/linalg/eigen.hpp|include/symmath/linalg/linear_programming.hpp
-numeric-solver|src/numeric/value.cpp|src/numeric/roots.cpp|src/numeric/integrate.cpp|src/numeric/sum.cpp|src/numeric/ode.cpp|src/numeric/optimize.cpp|include/symmath/numeric/value.hpp|include/symmath/numeric/roots.hpp|include/symmath/numeric/integrate.hpp|include/symmath/numeric/sum.hpp|include/symmath/numeric/ode.hpp|include/symmath/numeric/optimize.hpp|include/symmath/symmath.hpp
-solver-symbolic|src/solver/solve.cpp|src/solver/numeric.cpp|include/symmath/solver/solve.hpp|include/symmath/solver/numeric.hpp
+linalg|src/linalg/matrix.cpp|src/linalg/solve.cpp|src/linalg/eigen.cpp|src/linalg/rat_detail.hpp|src/linalg/rat_detail.cpp|include/symmath/linalg/matrix.hpp|include/symmath/linalg/solve.hpp|include/symmath/linalg/eigen.hpp
+linalg-lp|src/linalg/linear_programming.cpp|src/linalg/lp_detail.hpp|src/linalg/lp_detail.cpp|include/symmath/linalg/linear_programming.hpp
+numeric-solver|src/numeric/value.cpp|src/numeric/roots.cpp|src/numeric/integrate.cpp|src/numeric/sum.cpp|src/numeric/num_detail.hpp|src/numeric/num_detail.cpp|include/symmath/numeric/value.hpp|include/symmath/numeric/roots.hpp|include/symmath/numeric/integrate.hpp|include/symmath/numeric/sum.hpp|include/symmath/symmath.hpp
+numeric-methods|src/numeric/ode.cpp|src/numeric/optimize.cpp|include/symmath/numeric/ode.hpp|include/symmath/numeric/optimize.hpp
+solver-symbolic|src/solver/solve.cpp|src/solver/numeric.cpp|src/solver/solve_detail.hpp|src/solver/solve_detail.cpp|include/symmath/solver/solve.hpp|include/symmath/solver/numeric.hpp

@@ -5,6 +5,7 @@
 
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
+#include "numeric/num_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
 #include "symmath/calculus/differentiate.hpp"
@@ -74,20 +75,16 @@ Expression fold_product(std::vector<Expression> factors) {
   return rest.size() == 1 ? rest.front() : make_mul(rest);
 }
 
-// Potência exata de base racional com expoente INTEIRO limitado (|n| <= 64): fora disso ou em
-// raízes não perfeitas a estrutura é preservada — dobrar aqui exigiria aproximação (proibido).
+// Potência exata de base racional com expoente INTEIRO: o núcleo único é
+// num_detail::exact_power (sinal preservado por Integer::pow). Um flip de sinal LOCAL extra
+// aqui era BUG (flip duplo): (-2)^3 sairia positivo. Este adapter só converte a assinatura
+// (expoente como Rational arbitrário) e o tipo de saída (Expression).
 std::optional<Expression> exact_power(const Rational& base, const Rational& exponent) {
   const Integer& power = exponent.numerator();
   if (!(exponent.denominator() == Integer{1}) || !power.fits_long_long()) return std::nullopt;
-  const long long n = power.to_long_long();
-  if (n > 64 || n < -64) return std::nullopt;
-  if (base.is_zero() && n < 0) return std::nullopt;   // 0^-m: fora do domínio, sem palpite
-  const unsigned magnitude = n < 0 ? static_cast<unsigned>(-n) : static_cast<unsigned>(n);
-  Rational result(base.numerator().pow(magnitude), base.denominator().pow(magnitude));
-  if (n < 0) result = Rational(result.denominator(), result.numerator());
-  if ((n % 2) != 0 && base.is_negative())
-    result = Rational(-result.numerator(), result.denominator());
-  return canon_rat_expr(result);
+  const auto value = num_detail::exact_power(base, power.to_long_long());
+  if (!value) return std::nullopt;
+  return canon_rat_expr(*value);
 }
 
 Expression fold_pow(const Expression& expr) {
@@ -104,22 +101,15 @@ Expression fold_pow(const Expression& expr) {
   return make_pow(base, exponent);
 }
 
-// Pontos notáveis com valor RACIONAL exato: cos/sinh/cosh/exp em 0, sin/tan/tanh/arc* em 0,
-// log em 1. arccos(0) = pi/2 é constante (não racional) e fica de fora — honestidade.
+// Pontos notáveis com valor RACIONAL exato: TABELA ÚNICA vive em numeric/num_detail
+// (fn_notable_value); este adapter só converte Rational -> Expression. arccos(0) = pi/2 é constante
+// (não racional) e fica de fora — honestidade.
 std::optional<Expression> notable_fn_value(FnKind kind, const Expression& arg) {
   const auto point = arg.try_rational();
   if (!point) return std::nullopt;
-  if (point->is_zero()) {
-    switch (kind) {
-      case FnKind::Sin: case FnKind::Tan: case FnKind::Sinh: case FnKind::Tanh:
-      case FnKind::ArcSin: case FnKind::ArcTan: case FnKind::Abs: case FnKind::Floor:
-        return number(0);
-      case FnKind::Cos: case FnKind::Cosh: case FnKind::Exp: return number(1);
-      default: return std::nullopt;
-    }
-  }
-  if (kind == FnKind::Log && point->is_one()) return number(0);
-  return std::nullopt;
+  const auto value = num_detail::fn_notable_value(kind, *point);
+  if (!value) return std::nullopt;
+  return canon_rat_expr(*value);
 }
 
 Expression fold_fn(const Expression& expr) {

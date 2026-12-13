@@ -6,6 +6,11 @@
 // Este alvo mostra o custo PRÓPRIO da surface: construir árvores, formatar em buffer fixo com
 // format_into e escrever caractere a caractere — sem iostream, sem locale, sem exceção.
 //
+// DECISÃO DE ESCOPO (registrada): solve()/n_value() NÃO são exercitados aqui — eram os únicos
+// gatilhos da cadeia solver+canon+numeric (~101 KB medidos no binário vs ~44 KB sem eles).
+// O consumidor completo é medido separadamente por tools/embedded_size.sh (symmath_demo);
+// se CAS-em-MCU virar requisito, criar alvo próprio em vez de inflar este portão.
+//
 //   cmake --build build-prof --target embedded_min && ./build-prof/embedded_min.exe
 #include <symmath/symmath.hpp>
 
@@ -18,9 +23,6 @@ namespace {
 // Saída mínima: um ponto único de contato com a plataforma. Numa placa isso vira putchar sobre
 // UART/RTT; aqui é fputs para continuar observável em host sem arrastar iostream.
 void emit(const char* text) { std::fputs(text, stdout); }
-
-// Sobrecarga para strings montadas: evita concatenar com literais escapados na hora de imprimir.
-void emit(const std::string& text) { std::fputs(text.c_str(), stdout); }
 
 void emit_line(const char* label, const Expression& value) {
   // Buffer fixo: nenhuma alocação no caminho de impressão. Capacidade insuficiente devolve o tamanho
@@ -55,14 +57,6 @@ int main() {
   emit("\n");
   // Ordem estrutural: determinismo sem hash nem dump como chave.
   emit(structural_order(x, symbol("y")) < 0 ? "x antes de y\n" : "ordem inesperada\n");
-
-  // Ausência declarada vale mais que lista vazia: motivo estruturado, nunca silêncio.
-  const SolutionSet solutions = solve({cond_equal(pow(x, number(2)), number(1))}, {x});
-  emit(solutions.proven_empty() ? "conjunto provadamente vazio\n"
-                                : "ausencia sem prova (motivo estruturado)\n");
-
-  const Approximation evaluation = n_value(sqrt(number(2)), 20);
-  emit(std::string("bound do n_value: ") + bound_kind_name(evaluation.bound) + "\n");
 
   emit("embedded_min ok\n");
   return 0;

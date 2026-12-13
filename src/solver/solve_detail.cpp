@@ -1,0 +1,163 @@
+// solve_detail.cpp — implementacao das primitivas polinomiais. Ver solve_detail.hpp.
+#include "solver/solve_detail.hpp"
+
+#include <algorithm>
+
+#include "internal/poly_canon.hpp"
+
+namespace symmath {
+namespace solver_detail {
+
+namespace {
+
+Rational rat_sub(const Rational& a, const Rational& b) {
+  return canon_rat_add(a, canon_rat_neg(b));
+}
+
+}  // namespace
+
+Integer isqrt_floor(const Integer& value) {
+  if (value.is_zero()) return Integer{0};
+  // Cima inicial 2^ceil(bits/2) >= raiz; Newton com divisao truncada converge ao piso.
+  Integer guess = Integer{2}.pow(static_cast<unsigned>((value.bit_length() + 1) / 2));
+  while (true) {
+    const Integer next = (guess + value / guess) / Integer{2};
+    if (!(next < guess)) break;
+    guess = next;
+  }
+  while (guess * guess > value) guess = guess - Integer{1};
+  while ((guess + Integer{1}) * (guess + Integer{1}) <= value) guess = guess + Integer{1};
+  return guess;
+}
+
+std::optional<Rational> exact_sqrt(const Rational& value) {
+  if (value.is_negative()) return std::nullopt;
+  const Integer root_num = isqrt_floor(value.numerator());
+  const Integer root_den = isqrt_floor(value.denominator());
+  if (root_num * root_num != value.numerator() || root_den * root_den != value.denominator())
+    return std::nullopt;
+  return Rational(root_num, root_den);
+}
+
+std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, std::size_t limit) {
+  const Integer magnitude = value.abs();
+  if (magnitude.is_zero()) return std::vector<Rational>{};
+  std::vector<Rational> divisors;
+  std::size_t trials = 0;
+  for (Integer factor = Integer{1}; factor * factor <= magnitude; factor = factor + Integer{1}) {
+    if (++trials > limit) return std::nullopt;   // teto honesto, nunca lista silenciosamente curta
+    if (magnitude % factor == Integer{0}) {
+      const Integer cofactor = magnitude / factor;
+      divisors.push_back(Rational(factor));
+      if (cofactor != factor) divisors.push_back(Rational(cofactor));
+    }
+  }
+  std::sort(divisors.begin(), divisors.end());
+  return divisors;
+}
+
+std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand) {
+  if (coeff.is_zero()) return std::nullopt;
+  const auto root = exact_sqrt(radicand);
+  if (root) return canon_rat_expr(canon_rat_mul(coeff, *root));
+  const Expression sqrt_term = sqrt(canon_rat_expr(radicand));
+  if (coeff == Rational{1}) return sqrt_term;
+  if (coeff == Rational{-1}) return -sqrt_term;
+  return make_mul({canon_rat_expr(coeff), sqrt_term});
+}
+
+namespace {
+
+// re ± term sem numeral espurio: re == 0 devolve o termo direto (com sinal quando pedido).
+Expression combine_signed(const Rational& real_part, const Expression& term, bool plus) {
+  const Expression base = canon_rat_expr(real_part);
+  if (base == number(0)) return plus ? term : -term;
+  return plus ? base + term : base - term;
+}
+
+}  // namespace
+
+std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c) {
+  const Rational double_a = canon_rat_mul(a, Rational{2});
+  const Rational real_part = canon_rat_neg(canon_rat_div(b, double_a).value_or(Rational{}));
+  const Rational disc = rat_sub(canon_rat_mul(b, b), canon_rat_mul(Rational{4}, canon_rat_mul(a, c)));
+  if (disc.is_zero()) return {canon_rat_expr(real_part)};
+  const auto square = exact_sqrt(disc);
+  if (square) {
+    // exato >= 0 => re - offset < re + offset: ordem crescente já vem da fórmula; valores
+    // racionais saem por canon_rat_expr (sem árvore não-reduzida tipo mul(-1,1)).
+    const auto offset = canon_rat_div(*square, double_a);
+    if (!offset) return {};
+    const Rational lower = canon_rat_add(real_part, canon_rat_neg(*offset));
+    const Rational upper = canon_rat_add(real_part, *offset);
+    return {canon_rat_expr(lower), canon_rat_expr(upper)};
+  }
+  const auto half_over_a = canon_rat_div(Rational{1}, double_a);
+  if (!half_over_a) return {};
+  if (disc.is_negative()) {
+    const auto imag = signed_sqrt(*half_over_a, canon_rat_neg(disc));
+    if (!imag) return {};
+    // Coeficiente 1 vira `i` direto; caso contrário o numeral acompanha a unidade imaginária.
+    const Expression imaginary_part =
+        (*imag == number(1)) ? constant("i") : make_mul({*imag, constant("i")});
+    return {complex_number(canon_rat_expr(real_part), imaginary_part),
+            complex_number(canon_rat_expr(real_part), -imaginary_part)};
+  }
+  const auto radical = signed_sqrt(*half_over_a, disc);
+  if (!radical) return {};
+  // Ordem deterministica: raiz MENOR primeiro (re - |term|), como nos racionais.
+  return {combine_signed(real_part, *radical, false), combine_signed(real_part, *radical, true)};
+}
+
+std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
+                                           const Assumptions& assumptions) {
+  CanonBudget budget{4096};
+  const auto var_key = canon_atom_key(var, budget);
+  if (!var_key) return std::nullopt;
+  const auto poly = canon_polynomial(expr, assumptions, budget);
+  if (!poly) return std::nullopt;
+  DensePoly coeffs;
+  for (const auto& [mono, coeff] : *poly) {
+    if (mono.empty()) {
+      coeffs.resize(std::max(coeffs.size(), static_cast<std::size_t>(1)), Rational{});
+      coeffs[0] = canon_rat_add(coeffs[0], coeff);
+      continue;
+    }
+    if (mono.size() != 1 || mono[0].first != *var_key) return std::nullopt;  // outro átomo: parametrico
+    const long long degree = mono[0].second;
+    if (degree < 0 || degree > 1024) return std::nullopt;
+    coeffs.resize(static_cast<std::size_t>(degree) + 1, Rational{});
+    coeffs[static_cast<std::size_t>(degree)] =
+        canon_rat_add(coeffs[static_cast<std::size_t>(degree)], coeff);
+  }
+  while (!coeffs.empty() && coeffs.back().is_zero()) coeffs.pop_back();
+  return coeffs;
+}
+
+Rational poly_value(const DensePoly& poly, const Rational& x) {
+  Rational accumulator;
+  for (long long index = static_cast<long long>(poly.size()) - 1; index >= 0; --index) {
+    accumulator = canon_rat_add(canon_rat_mul(accumulator, x), poly[static_cast<std::size_t>(index)]);
+  }
+  return accumulator;
+}
+
+std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root) {
+  if (poly.size() < 2) return std::nullopt;
+  const std::size_t n = poly.size();
+  // Sintetico de Ruffini em ordem DECRESCENTE (a unica direção estável da recorrência),
+  // depois convertido de volta para grau crescente.
+  std::vector<Rational> quotient(n - 1);
+  quotient[0] = poly[n - 1];
+  for (std::size_t step = 1; step < n - 1; ++step)
+    quotient[step] = canon_rat_add(poly[n - 1 - step], canon_rat_mul(root, quotient[step - 1]));
+  if (!poly_value(poly, root).is_zero()) return std::nullopt;   // resto deve ser EXATAMENTE zero
+  DensePoly result(n - 1);
+  for (std::size_t index = 0; index < n - 1; ++index)
+    result[index] = quotient[n - 2 - index];
+  while (!result.empty() && result.back().is_zero()) result.pop_back();
+  return result;
+}
+
+}  // namespace solver_detail
+}  // namespace symmath
