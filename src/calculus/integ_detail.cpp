@@ -8,6 +8,7 @@
 
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
 #include "symmath/algebra/expand.hpp"
 
@@ -510,6 +511,8 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
   if (!factorization.supported) return std::nullopt;   // resíduo grau>=3: Cardano, fora do escopo
   auto covered = cover_up(*dense_den, *dense_num, factorization.groups, var);
   if (!covered) return std::nullopt;
+  TRACE_STEP("integrate/L8_cover_up", denominator, Expression(),
+             "fatoracao linear + coeficientes por cover-up (G&R 2.102): plano proprio montado");
   return assemble_plan(*covered);
 }
 

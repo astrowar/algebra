@@ -22,6 +22,7 @@
 #include "integ_closure.hpp"
 #include "integ_trigpow.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
@@ -131,7 +132,13 @@ std::optional<Expression> row_sum(const Expression& e, const Expression& x, int 
   std::vector<Expression> primitives;
   for (const auto& term : terms) {
     const auto part = integrate_node(term, x, depth + 1, trail);
-    if (!part) return std::nullopt;
+    if (!part) {
+      TRACE_STEP("integrate/term_recursion", term, Expression(),
+                 "linearidade: termo sem linha — ausencia honesta da soma");
+      return std::nullopt;
+    }
+    TRACE_STEP("integrate/term_recursion", term, *part,
+               "linearidade: termo da soma integralizado por recursao");
     primitives.push_back(*part);
   }
   return make_add(primitives);
@@ -294,7 +301,10 @@ std::optional<Expression> row_log_ratio(const Expression& e, const Expression& x
   if (den_prime.is_null()) return std::nullopt;
   const auto scale = proportional_scale_expr(numer, den_prime, x);
   if (!scale) return std::nullopt;
-  return scale_by(*scale, log(shape.denominator));
+  const Expression primitive = scale_by(*scale, log(shape.denominator));
+  TRACE_STEP("integrate/row_log_ratio", e, primitive,
+             "regra f'/f = log(f): numerador proporcional a d/dx do denominador");
+  return primitive;
 }
 
 // Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
@@ -509,17 +519,26 @@ std::optional<Expression> row_expand_fallback(const Expression& e, const Express
 // polinomial + parte inteira (G&R 2.101); próprio ⇒ frações parciais sobre Q (G&R 2.102/2.103).
 // Cada parte volta pela tabela via recursão; o ORÁCULO confirma no topo — proposta estrutural,
 // jamais resultado sem prova. Fora da dobra exata: nullopt (ausência honesta preservada).
-std::optional<Expression> improper_primitive(const calc_integ::ImproperSplit& split,
+std::optional<Expression> improper_primitive(const Expression& integrand,
+                                             const calc_integ::ImproperSplit& split,
                                              const Expression& den, const Expression& x, int depth,
                                              const calc_integ::IntegrationTrail& trail) {
+  (void)integrand;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   auto whole = integrate_node(split.quotient, x, depth + 1, trail);
   if (!whole) return std::nullopt;
   if (const auto literal = split.remainder.try_rational())
-    if (literal->is_zero()) return whole;                       // divisão exata: sem resto
+    if (literal->is_zero()) {
+      TRACE_STEP("integrate/L9_division", integrand, *whole,
+                 "divisao proprio-exata: quociente integral sem resto");
+      return whole;
+    }
   const Expression fraction = split.remainder / den;            // resto/den volta à tabela
   auto rest = integrate_node(fraction, x, depth + 1, trail);
   if (!rest) return std::nullopt;
-  return fold_exact(make_add({*whole, *rest}));
+  const Expression primitive = fold_exact(make_add({*whole, *rest}));
+  TRACE_STEP("integrate/L9_division", integrand, primitive,
+             "grau(num) >= grau(den): quociente + resto/den, partes recursivas (G&R 2.101)");
+  return primitive;
 }
 
 std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, const Expression& x,
@@ -527,7 +546,13 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
   std::vector<Expression> primitives;
   for (const Expression& term : plan.terms) {
     auto part = integrate_node(term, x, depth + 1, trail);
-    if (!part) return std::nullopt;
+    if (!part) {
+      TRACE_STEP("integrate/L8_partial_term", term, Expression(),
+                 "termo de parciais sem linha: ausencia honesta do plano");
+      return std::nullopt;
+    }
+    TRACE_STEP("integrate/L8_partial_term", term, *part,
+               "termo das fracoes parciais (G&R 2.102/2.103) integralizado");
     primitives.push_back(*part);
   }
   if (plan.quadratic) {
@@ -547,7 +572,7 @@ std::optional<Expression> row_rational(const Expression& e, const Expression& x,
                                ? number(1)
                                : fold_exact(make_mul(reciprocal->numerators));
   if (const auto split = calc_integ::split_improper(numer, reciprocal->denominator, x))
-    return improper_primitive(*split, reciprocal->denominator, x, depth, trail);
+    return improper_primitive(e, *split, reciprocal->denominator, x, depth, trail);
   const auto plan = calc_integ::plan_proper_rational(numer, reciprocal->denominator, x);
   if (!plan) return std::nullopt;
   return proper_primitive(*plan, x, depth, trail);
@@ -604,7 +629,10 @@ std::optional<Expression> row_parts(const Expression& e, const Expression& x, in
   deeper.push_back(e);
   const auto rest = integrate_node(fold_exact(make_mul({*v_prim, du})), x, depth + 1, deeper);
   if (!rest) return std::nullopt;
-  return fold_exact(make_add({make_mul({pick->u, *v_prim}), scale_by(number(-1), *rest)}));
+  const Expression primitive = fold_exact(make_add({make_mul({pick->u, *v_prim}), scale_by(number(-1), *rest)}));
+  TRACE_STEP("integrate/LIATE_pick", e, primitive,
+             "partes LIATE: u escolhida por classe, dv = resto; uv - integral de V du");
+  return primitive;
 }
 
 // Log/arcoTRIG SOLOS (∫ln x, ∫arctan x, ∫arcsen x): partes com dv = dx é o fechamento clássico
@@ -658,7 +686,10 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
   deeper.push_back(e);
   const auto rest = integrate_node(fold_exact(make_mul({x, du})), x, depth + 1, deeper);
   if (!rest) return std::nullopt;
-  return fold_exact(make_add({make_mul({*seed, x}), scale_by(number(-1), *rest)}));
+  const Expression primitive = fold_exact(make_add({make_mul({*seed, x}), scale_by(number(-1), *rest)}));
+  TRACE_STEP("integrate/ibp_alone", e, primitive,
+             "semente log/arcoTRIG^n com dv = dx: semente·x - integral de x·du");
+  return primitive;
 }
 
 // --- UNIDADE 7d/7c: candidatos de IDENTIDADE mecânica ---------------------------------------
@@ -1084,12 +1115,22 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
 std::optional<Expression> verified_primitive(const Expression& e, const Expression& x) {
   const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{});
   if (!candidate) return std::nullopt;
-  if (confirms_antiderivative(e, *candidate, x)) return candidate;
+  if (confirms_antiderivative(e, *candidate, x)) {
+    TRACE_STEP("integrate/oracle_confirm", e, *candidate,
+               "oraculo de derivacao confirmou a proposta (differentiate + expand + equivalent)");
+    return candidate;
+  }
   // Segunda perna: confirmação contra a forma COLAPSADA do integrando (identidade matemática
   // sob expoente externo inteiro — mesma regra de soundness da fusão canônica).
   const auto collapsed = collapse_tower(e);
   if (expr_equal(collapsed, e)) return std::nullopt;
-  if (!confirms_antiderivative(collapsed, *candidate, x)) return std::nullopt;
+  if (!confirms_antiderivative(collapsed, *candidate, x)) {
+    TRACE_STEP("integrate/oracle_confirm", e, Expression(),
+               "proposta REJEITADA: derivacao nao confirma nem na forma colapsada");
+    return std::nullopt;
+  }
+  TRACE_STEP("integrate/oracle_confirm", e, *candidate,
+             "oraculo confirmou contra a forma colapsada do integrando");
   return candidate;
 }
 

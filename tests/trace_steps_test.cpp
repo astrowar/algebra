@@ -7,6 +7,7 @@
 
 #include "internal/trace.hpp"
 #include "numeric/num_detail.hpp"   // rational_to_double: conferência independente do valor
+#include "calculus/calc_detail.hpp" // confirms_antiderivative: convenção do repo p/ primitivas
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -119,6 +120,35 @@ static void test_simplify_cancel_guard() {
         "nenhum candidato de cancelamento sem hypothesis cobre o denominador");
 }
 
+// CASO-GATILHO do usuário: ∫ln(x²−9)dx legível PASSO A PASSO — a sequência de estagios deve
+// mostrar o caminho completo (cover-up → linha f'/f nos termos de parciais → divisão L9 →
+// IBP-alone na semente log → oráculo confirmando), e a primitiva confere por derivação.
+static void test_integrate_ln_trigger() {
+  group("integrate-ln-trigger");
+  trace_clear();
+  const Expression poly = pow(X(), number(2)) + number(-9);
+  const Expression integrand = make_fn(FnKind::Log, {poly});
+  // ConstantPolicy::None: o oráculo confirma ANTES da constante ser incrustada; sem C a
+  // conferência por derivação é estruturalmente direta.
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const IntegrationResult result = integrate(integrand, X(), options);
+  const std::vector<TraceStep> steps = trace_drain();
+  check(result.status == IntegrationStatus::Closed,
+        "∫ln(x²−9) fecha em forma Closed (resultado, não só trace)");
+  for (const char* stage : {"integrate/L8_cover_up", "integrate/row_log_ratio",
+                            "integrate/L8_partial_term", "integrate/L9_division",
+                            "integrate/ibp_alone", "integrate/oracle_confirm"})
+    check(has_stage(steps, stage), std::string("estágio esperado no trajeto: ") + stage);
+  check(!steps.empty() && steps.back().stage == "integrate/oracle_confirm",
+        "oráculo confirma POR ÚLTIMO (proposta estrutural nunca publica sem prova)");
+  // Conferência por derivação na convenção do repo (mesma dos goldens G&R em
+  // calculus_integral_series_test.cpp): differentia + expand + camada canônica compartilhada,
+  // pois equivalent() público não prova cancelamento fracionário (D01/D04).
+  check(calc_detail::confirms_antiderivative(integrand, result.value, X()),
+        "primitiva verificada por derivação: d/dx coincide com ln(x²−9)");
+}
+
 int main() {
   scenario("infra-dreno", test_infra_dreno);
   scenario("numeric-bissecao", test_numeric_bissecao);
@@ -126,5 +156,6 @@ int main() {
   scenario("numeric-n-value", test_numeric_n_value);
   scenario("simplify-candidates", test_simplify_candidates);
   scenario("simplify-cancel-guard", test_simplify_cancel_guard);
+  scenario("integrate-ln-trigger", test_integrate_ln_trigger);
   return report("trace-steps valida");
 }
