@@ -81,6 +81,29 @@ SolutionSet failed_set(FailureKind kind) {
   return result;
 }
 
+// [REGRESSAO SOLV-D1 — auditoria de soundness] Quando TODAS as equações polinomiais normatizam
+// para zero IDÊNTICO (ex.: x²+2x+1=(x+1)²), o conjunto-solução são TODOS os x — família infinita
+// que o SolutionSet NÃO tem canal para expressar ("identemente satisfeita" é pré-requisito
+// nomeado do General Solution Manager / Bloco 5 de docs/missao_solver_engine.md; decisão
+// vinculante do usuário: nenhum símbolo público novo nesta correção). Fechar com Complete+vazio
+// publicaria proven_empty()==true — falsa completude alegando ausência onde a identidade é
+// satisfeita. Desfecho honesto: status Unknown (não-fechado ⇒ ausência ≠ fato), sem failure (a
+// entrada FOI processável) e a tautologia publicada via PredicateKind::Equal — mecanismo público
+// existente (restringe nada: vale para todo o espaço). O vazio-legítimo de verdade (contradição,
+// disc<0 sob Real) continua saindo por closed_set({}) intacto.
+SolutionSet identity_system_set(const std::vector<Expression>& equations) {
+  SolutionSet result;   // status fica no default Unknown; solutions vazio; failure None
+  std::vector<Assumption> tautologies;
+  for (const Expression& equation : equations)
+    tautologies.push_back(equal(equation.args()[0], equation.args()[1]));
+  result.conditions = Assumptions(std::move(tautologies));
+  TRACE_STEP("solve/identity_system", equations.empty() ? Expression() : equations.front(),
+             Expression(),
+             "SOLV-D1: sistema identicamente nulo (ou sem equações) — todo x satisfaz; sem canal "
+             "de família, tautologia publicada em conditions e status Unknown (proven_empty fica false)");
+  return result;
+}
+
 RootFinding root_failed(FailureKind kind) {
   RootFinding result;
   result.failure = kind;
@@ -426,7 +449,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
     if (!active.empty()) return failed_set(FailureKind::NotSupported);
     return refusal_solution(refused, var, assumptions, options);
   }
-  if (active.empty()) return closed_set({});   // sistema identico: ver semântica no relatorio
+  if (active.empty()) return identity_system_set(equations);   // SOLV-D1: TODO x satisfaz
   const std::size_t trial_limit = static_cast<std::size_t>(std::max<long long>(
       options.limits.max_nodes, 64));
   if (active.size() == 1) {
@@ -524,7 +547,10 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
     if (!is_equation(equation)) return failed_set(FailureKind::InvalidArgument);
   if (options.domain == SolveDomain::Integer)
     return failed_set(FailureKind::NotSupported);   // isolamento de INTEIRAS fora do escopo
-  if (equations.empty()) return closed_set({});
+  // SOLV-FOLLOWUP pinado pelo mesmo contrato da identidade: zero equações = zero restrições,
+  // logo TODO valor satisfaz — nunca Complete+vazio (proven_empty=false). Sem conditions a
+  // publicar (nenhuma equação); o canal pleno de família infinita continua sendo papel do GM.
+  if (equations.empty()) return identity_system_set(equations);
   if (unknowns.size() == 1) return solve_single_unknown(equations, unknowns[0], assumptions, options);
   return solve_linear_system(equations, unknowns);
 }

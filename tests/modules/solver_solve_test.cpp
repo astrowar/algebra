@@ -830,6 +830,118 @@ void regression_solv002_formal_conditions()
         "SOLV-002: líder racional não-nulo ⇒ sem valor especial de parâmetro ⇒ conditions vagas");
 }
 
+// Regressão SOLV-D1 — auditoria de soundness (docs/audit/failures.jsonl id SOLV-D1 +
+// docs/audit/soundness_report.md §RETOMADA ITEM(2)): a identidade x²+2x+1=(x+1)² tem TODO x
+// como solução; o motor devolvia Complete+vazio ⇒ proven_empty()==true — falsa completude que
+// alega "nenhuma solução" onde a identidade é satisfeita. O canal "identemente satisfeita"
+// (todo x) NÃO existe ainda (pré-requisito do General Solution Manager / Bloco 5 de
+// docs/missao_solver_engine.md — decisão vinculante: nenhum símbolo público novo aqui), logo o
+// desfecho honesto pineado é: status != Complete ⇒ proven_empty()==false, sem failure (a entrada
+// FOI processável), e a tautologia publicada em conditions via PredicateKind::Equal — mecanismo
+// público existente. RED pré-correção capturado no build-solvd1 (proven_empty=1 nos casos A/B).
+bool publishes_equal(const Assumptions& conditions, const Expression& lhs,
+                     const Expression& rhs) {
+  for (const Assumption& item : conditions.items())
+    if (item.kind == PredicateKind::Equal && item.lhs == lhs && item.rhs == rhs) return true;
+  return false;
+}
+
+void regression_solv_d1_identity_no_false_complete()
+{
+  group("regressao-solv-d1-identidade");
+  const Expression x = X();
+  const Expression lhs = x * x + number(2) * x + number(1);
+  const Expression rhs = (x + number(1)) * (x + number(1));
+  const SolutionSet solved = solve({cond_equal(lhs, rhs)}, {x});
+  check(!solved.proven_empty(),
+        "SOLV-D1: identidade NUNCA publica proven_empty — o conjunto-solução são TODOS os x");
+  check(solved.failure == FailureKind::None && solved.size() == 0,
+        "SOLV-D1: silêncio honesto — sem failure, sem valores enumeráveis (ausência ≠ fato)");
+  check(publishes_equal(solved.conditions, lhs, rhs),
+        "SOLV-D1: conditions PUBLICAM a tautologia Equal(lhs,rhs) — mecanismo público existente");
+  // Vizinho grau ≥3 (cubo perfeito): mesmo caminho honesto — nunca Complete+proven_empty.
+  const Expression xc = X();
+  const SolutionSet cubic_id = solve(
+      {cond_equal((xc + number(1)) * (xc + number(1)) * (xc + number(1)),
+                  xc * xc * xc + number(3) * xc * xc + number(3) * xc + number(1))},
+      {xc});
+  check(!cubic_id.proven_empty(),
+        "SOLV-D1: (x+1)³=x³+3x²+3x+1 — identidade grau≥3 também não pode alegar vazio");
+  check(publishes_equal(cubic_id.conditions, (xc + number(1)) * (xc + number(1)) * (xc + number(1)),
+                        xc * xc * xc + number(3) * xc * xc + number(3) * xc + number(1)),
+        "SOLV-D1: cubo perfeito publica Equal(lhs,rhs) nas conditions");
+}
+
+// Anti-regressões derivadas dos vizinhos da auditoria (mission SOLV-D1 item 3): o fechamento
+// LEGÍTIMO precisa sobreviver intacto à correção — raiz dupla colapsa como conjunto com
+// Complete e a raiz 0 sobrevive ao colapso (anti-raiz-perdida).
+void regression_solv_d1_neighbor_collapse()
+{
+  group("regressao-solv-d1-colapso");
+  const Expression x = X();
+  // Fator perfeito grau≥3 NÃO-identidade: x(x−1)² ⇒ Complete conjunto {0,1} (colapso ok).
+  const SolutionSet factored =
+      solve({cond_equal(x * (x - number(1)) * (x - number(1)), number(0))}, {x});
+  check(factored.status == SolveStatus::Complete && !factored.proven_empty() &&
+            close_to(evaluated(symbolic_roots_of(factored)), {0.0, 1.0}),
+        "SOLV-D1 vizinho: x(x−1)² fecha Complete {0,1} — colapso-de-conjunto preservado");
+  // Raiz dupla em zero: x²−3x ⇒ {0,3}; raiz dupla exata (x−1)²=0 ⇒ {1} única.
+  const SolutionSet zero_root = solve({cond_equal(x * x - number(3) * x, number(0))}, {x});
+  const SolutionSet double_root =
+      solve({cond_equal((x - number(1)) * (x - number(1)), number(0))}, {x});
+  check(zero_root.status == SolveStatus::Complete &&
+            close_to(evaluated(symbolic_roots_of(zero_root)), {0.0, 3.0}) &&
+            double_root.status == SolveStatus::Complete &&
+            close_to(evaluated(symbolic_roots_of(double_root)), {1.0}),
+        "SOLV-D1 vizinhos: x²−3x ⇒ {0,3} e (x−1)²=0 ⇒ {1} — multiplicidade=conjunto dedup");
+}
+
+// Metade contraste: proven_empty LEGÍTIMO permanece TRUE após a correção (disc<0 sob Real,
+// sistema contraditório), identidades misturadas não impõem restrição e sistemas multi-incógnita
+// com equação nula continuam honestos (jamais Complete+vazio).
+void regression_solv_d1_neighbor_legit_empty()
+{
+  group("regressao-solv-d1-vazios-legitimos");
+  const Expression x = X();
+  const SolutionSet real_negative =
+      solve({cond_equal((x - number(1)) * (x - number(1)) + number(1), number(0))}, {x}, {},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real_negative.proven_empty(),
+        "SOLV-D1 CONTRASTE: (x−1)²+1=0 sob Real mantém proven_empty LEGÍTIMO=true");
+  const SolutionSet contradicting =
+      solve({cond_equal(x, number(0)), cond_equal(x, number(1))}, {x});
+  check(contradicting.proven_empty(),
+        "SOLV-D1 CONTRASTE: sistema contraditório mantém proven_empty LEGÍTIMO=true");
+  // Identidade misturada: não impõe restrição — solve({identidade, x−2=0}) ⇒ {2}.
+  const Expression mix_lhs = x * x + number(2) * x + number(1);
+  const SolutionSet mixed = solve(
+      {cond_equal(mix_lhs, (x + number(1)) * (x + number(1))), cond_equal(x, number(2))}, {x});
+  check(mixed.status == SolveStatus::Complete && !mixed.proven_empty() &&
+            close_to(evaluated(symbolic_roots_of(mixed)), {2.0}),
+        "SOLV-D1 vizinho: identidade + x=2 ⇒ {2} (equação nula não restringe)");
+}
+
+// Pins do followup da mesma classe de falsa-completude: sistema multi-incógnita com linha
+// identemente nula e lista de equações VAZIA jamais publicam proven_empty (canal pleno fica no GM).
+void regression_solv_d1_followup_pins()
+{
+  group("regressao-solv-d1-followups");
+  const Expression x = X(), y = symbol("y");
+  const Expression lhs = x * x + number(2) * x + number(1);
+  // Sistema com equação identemente nula: rank-deficiente ⇒ ausência honesta.
+  const SolutionSet with_null_row = solve(
+      {cond_equal((x + number(1)) * (x + number(1)), lhs), cond_equal(x + y, number(2))}, {x, y});
+  check(!with_null_row.proven_empty(),
+        "SOLV-D1 vizinho: sistema com linha nula jamais publica proven_empty");
+  // [SOLV-FOLLOWUP pin] Lista de equações VAZIA: zero restrições = TODO valor satisfaz — mesmo
+  // desfecho honesto da identidade (status != Complete, proven_empty=false, sem failure). Antes
+  // do fix esta entrada publicava proven_empty=true; o canal pleno 'todo x' fica no GM/Bloco 5.
+  const SolutionSet vacuous = solve({}, {x});
+  check(!vacuous.proven_empty() && vacuous.failure == FailureKind::None &&
+            vacuous.status != SolveStatus::Complete && vacuous.conditions.empty(),
+        "SOLV-D1 followup: solve({},{x}) — ausência de restrições nunca vira vazio-provado");
+}
+
 // ============ SLD-03 — RootOf coerente end-to-end (normalização/parts/certificados) ============
 
 // Canal (i): normalização MÔNICA canônica — a equação escalada 2x⁵−2x−2 produz membros da
@@ -1013,6 +1125,14 @@ void register_sld03_scenarios() {
 
 }  // namespace
 
+// Registro único das regressões SOLV-D1 (mantém main# dentro do teto de linhas).
+void run_solvd1_regressions() {
+  run(regression_solv_d1_identity_no_false_complete);
+  run(regression_solv_d1_neighbor_collapse);
+  run(regression_solv_d1_neighbor_legit_empty);
+  run(regression_solv_d1_followup_pins);
+}
+
 int main() {
   run(golden_inherited_polynomials);
   run(golden_quadratic_contract);
@@ -1040,6 +1160,7 @@ int main() {
   run(regression_solv001_absent_b);
   run(regression_solv001_family_neighbors);
   run(regression_solv002_formal_conditions);
+  run_solvd1_regressions();
   run(register_sld03_scenarios);
   return report("solver_solve_test OK");
 }
