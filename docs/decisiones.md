@@ -463,5 +463,22 @@ componente (F13 propagate-failure é gap irmão).
 
 ---
 
+## PACOTE PÓS-QUESTIONÁRIO — decisões D1–D7 + bônus (registro formal)
+
+> Fonte: docs/questionario_decisoes.md + resposta textual do usuário. Vale como registro vinculante; ordens de execução abaixo prevalecem sobre filas antigas.
+
+- **D1 SOLVER-ENGINE — GO só F1+F2** (NÃO o total). DEC-S1=A (Replacement paramétrico) COM condição: família x=π/6+2πn, n∈ℤ sai `Partial`/`BranchLimited` sempre que não houver prova de completude — convenção menos explícita só é aceitável se o status carregar a informação. DEC-S2: coerente com DEC-09=A (hipótese nonzero explícita). DEC-S3=A (pipeline interno, zero API nova). Pré-requisito dentro da F2: **π não-opaco (TRG-03) primeiro**. Condição estrutural: auditoria completa do solve ANTES da F1 — confirmada como executada (retomada SE1–SE5 oficial com raízes estranhas/perdidas/multiplicidade/sistemas, ~490+36 casos, worktree limpo @ d980b5c; NÃO foi só o SOLV-001).
+- **D2 LTO — Fase 1 agora** (option SYMMATH_LTO default-OFF, guard GNU-não-MinGW); **Fase 2 só após hardware físico E high-water-mark**: frames "quase neutros" não bastam se inlining cross-TU muda profundidade em canon/derivação recursionais.
+- **D3 Onda S — S1→S2→S3**; S3 DEPOIS do desenho da arena (vizinho do D4, senão small-buffer refaz o trabalho); S4 FORA.
+- **D4 — high-water-mark AGORA e ANTES de D1**, dois requisitos: (1) medir em **xtensa/QEMU**, não só host (frames x86-64 não transferem); (2) **limite de profundidade configurável por orçamento (`SYMMATH_STACK_BUDGET`)** devolvendo ausência honesta antes de estourar — mitigação real; arena de bignum depois, guiada pelos números (RAM/tempo, não derruba chip).
+- **D5 DES-12 — (D)+(C)** híbrido; contrato escrito PRECISA listar QUAIS APIs usam identidade como recusa (sem isso vira doc genérica); (B) FrontierReport fica para F9/DES-01.
+- **D6 GAP-02 — (A)** move exact_sqrt a dono compartilhado; TIMING: só depois dos fixes de EQU-001 (landingado) e hipóteses de sinal em √ concluídos — nunca os mesmos arquivos simultaneamente. Racional: histórico de bugs de duplicação nesta base (EQU-001 é exemplo de lógica divergente entre ramos).
+- **D7 — manter rejeitada** (porta dupla = drift certo; caso de uso concreto reavalia).
+- **Bônus autorizados:** SR-14 flip barato CONDICIONAL a testes de vizinhos obrigatórios (Pow(base,−k) com k variável, base a·x+b — anti-SOLV-003) · SOLV-D1 isolado SIM e ANTES do engine (falsa completude = mesma classe do SOLV-002; propagaria p/ F1+F2) · sampler nintegrate (1,1M allocs/op) AUTORIZADO depois do high-water-mark, só pré-avaliando a árvore uma vez, sem mudar semântica numérica (F10 intacto).
+
+**ORDEM VINCULANTE:** (1) SOLV-D1 isolado [em curso] → (2) auditoria solve ✓ já concluída integralmente → (3) D4 high-water-mark xtensa/QEMU + SYMMATH_STACK_BUDGET → (4) D2 Fase 1 + D3 S1 → (5) D1 F1+F2 começando por π não-opaco → (6) D3 S2/S3 pós-arena-design, D6(A), bônus SR-14 e sampler.
+
+---
+
 *Gerado pela missão 'decisões-em-aberto'. Para decidir: edite este arquivo marcando `- [x]` na
 opção escolhida em cada seção. Nenhuma linha de código foi alterada na produção deste documento.*
