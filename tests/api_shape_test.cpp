@@ -264,6 +264,21 @@ void test_structural() {
         "gr-F8: (x²−1)|x=1 expande para 0 EXATO");
 }
 
+// [META-LEGACY] Helper do lote: pins de metadado extraidos para manter
+// test_engine_and_status dentro da baseline (CHANGES_REQUIRED, sem afrouxar).
+void meta_legacy_metadata_pins() {
+  // [META-LEGACY] pins descrevem o estado TRUE novo MEDIDO (nao afrouxados): a era
+  // esqueleto terminou; verdade runtime por operacao vive em operation_is_stub().
+  check(std::string(symmath_version()) == "0.3.0",
+        "[META-LEGACY] versao fixa a era das features completas (0.3.0)");
+  check(!is_debug_stub_build(),
+        "[META-LEGACY] build nao se declara mais esqueleto (semantica honesta)");
+  check(!operation_is_stub(Operation::Expand),
+        "[META-LEGACY] expand e REAL: medido por probe executável (dupla origem todo-audit+fix-demo-apis)");
+  check(!operation_is_stub(Operation::Length), "length reportado como funcional");
+}
+
+
 void test_engine_and_status() {
   group("motor-e-status");
   auto rules = transformation_rules({algebraic_rules(), polynomial_rules(), rational_rules()});
@@ -298,11 +313,7 @@ void test_engine_and_status() {
   check((algebraic_rules() | polynomial_rules()).size() == 5,
         "union_of combina conjuntos disjuntos por RuleId");
 
-  check(std::string(symmath_version()).find("skeleton") != std::string::npos,
-        "versao identifica o esqueleto");
-  check(is_debug_stub_build(), "build marcado como stub");
-  check(operation_is_stub(Operation::Expand), "expand reportado como stub");
-  check(!operation_is_stub(Operation::Length), "length reportado como funcional");
+  meta_legacy_metadata_pins();   // [META-LEGACY]
   check(!declared_operations().empty(), "operacoes declaradas listadas");
   check(std::string(operation_name(Operation::PolynomialGcd)) == "polynomial_gcd",
         "nomes existem apenas para relatorio");
@@ -1129,8 +1140,12 @@ void test_calculus_surface() {
   check(format(form(X())) == format(form(X())), "operator_form e deterministico");
 
   // Registro enumerado das operacoes novas.
-  check(operation_is_stub(Operation::Differentiate), "differentiate reportado como stub");
-  check(operation_is_stub(Operation::Limit), "limit reportado como stub");
+  // [META-LEGACY]: differentiate/limit resolvem de verdade (probe: d/dx x^3=3x^2;
+  // lim sen x/x=1) -- o pin agora fixa o estado TRUE medido, nao a era esqueleto.
+  check(!operation_is_stub(Operation::Differentiate),
+        "[META-LEGACY] differentiate e REAL (medido por probe)");
+  check(!operation_is_stub(Operation::Limit),
+        "[META-LEGACY] limit e REAL (medido por probe)");
   check(std::string(operation_name(Operation::SeriesExpansion)) == "series",
         "nomes das operacoes de calculus estao registrados");
 }

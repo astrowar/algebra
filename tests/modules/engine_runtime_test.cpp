@@ -446,12 +446,15 @@ void test_definitions_stop_on_first_match() {
 }
 
 void test_registro_de_operacoes() {
-  check(is_debug_stub_build(), "build atual se declara esqueleto (transparência)");
+  check(!is_debug_stub_build(), "[META-LEGACY] build nao se declara esqueleto (semântica honesta)");
   check(!declared_operations().empty(), "operações declaradas são enumeráveis");
-  check(operation_is_stub(Operation::Expand), "expand continua stub (fase algebra pendente)");
+  check(!operation_is_stub(Operation::Expand), "[META-LEGACY] expand é REAL (medido por probe executável)");
   check(!operation_is_stub(Operation::Transform), "transform agora e REAL (nao-stub)");
   check(!operation_is_stub(Operation::MapTerms), "map_terms agora e REAL");
   check(!operation_is_stub(Operation::Length), "length segue funcional");
+  // [META-LEGACY] As ausências honestas permanecem stub na tabela medida:
+  check(operation_is_stub(Operation::DefiniteIntegral),
+        "[META-LEGACY] integral definida ainda declara ausencia (NotSupported medido)");
   check(std::string(operation_name(Operation::Simplify)) == "simplify", "nome da operação estável");
   check(std::string(evaluation_strategy_name(EvaluationStrategy::LeftmostOutermost)) != "",
         "estratégia de avaliação tem nome diagnosticável");

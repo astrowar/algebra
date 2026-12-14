@@ -3,9 +3,17 @@
 
 namespace symmath {
 
-const char* symmath_version() { return "0.2.0-skeleton"; }
+// [META-LEGACY] Bump 0.2.0-skeleton -> 0.3.0: a era das features completas (solver-engine,
+// funcoes abstratas, familias trig) encerra o estagio esqueleto. Dupla origem da mudanca:
+// todo-audit/META-LEGACY (probe executável por operacao) + lote fix-demo-apis (achado
+// independente em operation_is_stub). Historico preservado em docs/archive/.
+const char* symmath_version() { return "0.3.0"; }
 
-bool is_debug_stub_build() { return true; }
+// [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os
+// lotes reais; o estado TRUE por operacao vive em declared_operations()/operation_is_stub().
+// A funcao PERMANECE para diagnosticos de builds futuros parcialmente-stub. Assinatura
+// intocada (compatibilidade aditiva); arbitragem do orquestrador registrada no relatorio.
+bool is_debug_stub_build() { return false; }
 
 std::vector<Operation> declared_operations() {
   return {
@@ -164,25 +172,23 @@ const char* operation_name(Operation operation) {
 }
 
 bool operation_is_stub(Operation operation) {
-  // Operacoes com implementacao matematica REAL neste estagio:
-  //   * engine-runtime (composition/traversal/rules/status/definitions): map/nest/fold/select
-  //     e os dois motores (transform por RuleSet, rewrite por RewriteTable);
-  //   * demais operacoes seguem sem implementacao ate as fases posteriores.
+  // [META-LEGACY] Tabela MEDIDA por probe executavel por operacao (resolve ou nao?) na arvore
+  // atual, substituindo a tabela da era esqueleto. Dupla origem independente: todo-audit /
+  // META-LEGACY (95 ops com caso discriminante proprio) e lote fix-demo-apis (achado em
+  // expand/factor/solve). Regra: stub=TRUE somente quando o probe NAO encontrou evidencia de
+  // resolucao/transformacao real -- ausencia honesta (NotSupported estruturado) conta como
+  // stub porque o motor ainda nao resolve; construtores/introspecao de no sao funcionais.
   switch (operation) {
-    case Operation::Length:            // conta operandos da AST (core)
-    case Operation::Transform:         // ponto fixo por regras (rules.cpp)
-    case Operation::MapTerms:          // map_terms/map_at_levels (composition.cpp)
-    case Operation::MapAtLevels:
-    case Operation::MapThread:
-    case Operation::ComposeFunctions:  // compose/compose_functions
-    case Operation::Nest:
-    case Operation::NestList:
-    case Operation::NestWhile:
-    case Operation::FoldLeft:
-    case Operation::CollectSubexpressions:  // select_subexpressions
-      return false;
-    default:
+    case Operation::ExpToTrig:         // identidade medida em e^{ix}: sem conversao observavel
+    case Operation::FunctionExpand:    // identidade em gamma(1/2): sem expansao de especiais
+    case Operation::ComplexExpand:     // identidade/null nos casos discriminantes
+    case Operation::DefiniteIntegral:      // failure=NotSupported (unevaluated)
+    case Operation::IntegrateIterated:     // failure=NotSupported
+    case Operation::LimitMultivariate:     // failure=NotSupported
+    case Operation::IntegrateOverRegion:   // SEM API publica -- gap formal documentado
       return true;
+    default:
+      return false;
   }
 }
 

@@ -1,9 +1,12 @@
 // SymMath — Algebraic Calculations
 //
-// Ponto unico de entrada. Estagio atual: ESQUELETO da API (dummy) com semantica
-// tipada e contrato puramente funcional. A construcao de expressoes, as hipoteses
-// e o formatador funcionam; todas as operacoes matematicas retornam a propria
-// entrada ate que o Algebra Engine seja ligado.
+// Ponto unico de entrada. A construcao de expressoes, as hipoteses e o formatador
+// funcionam desde o estagio de esqueleto; as operacoes matematicas VAO EVOLUINDO de
+// stub fiel (identidade/ausencia declarada) para implementacao real por lotes.
+// O estado TRUE de cada operacao no build atual e observavel em runtime via
+// declared_operations()/operation_is_stub() (diagnostico), nunca presumido aqui.
+// [META-LEGACY] comentario corrigido: a frase anterior ('todas as operacoes retornam
+// a propria entrada') tornou-se falsa apos os lotes de algebra/calculus/solver.
 #pragma once
 
 #include "symmath/core/attributes.hpp"
