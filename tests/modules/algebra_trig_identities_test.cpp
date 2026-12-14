@@ -542,6 +542,72 @@ void test_equ001_colapso_numerico() {
   }
 }
 
+// --- grupo TRG-03: aritmética de constantes opacas π — valores especiais -------------------
+// Contrato: docs/solver_engine_prep_f2.md §2 (TRG-03 = PRIMEIRO sub-lote da F2, decisão do
+// usuário). Tabela ESTRUTURAL para ângulo = k·(π/2), k∈ℚ sobre o átomo OPACO pi() — matching
+// contra os terminais canônicos (padrão DEC-04=B, inverse_composition_rule). Polos
+// (tan em ímpares de π/2) e k fora da tabela = AUSÊNCIA HONESTA (nunca palpite). Goldens
+// STRUCTURAIS via equivalent(): nunca decimais (DES-11 pendente: n_value RECUSA amostrar π).
+void trg03_positivos() {
+  const Expression pi_c = constant("pi");
+  const Expression half_pi = mul({rational(1, 2), pi_c});
+  // POSITIVOS: a tabela fecha em múltiplos racionais de π com valor racional.
+  check(equivalent(sin(half_pi), number(1)), "TRG-03, missao_solver_engine F2: sin(pi/2)=1");
+  check(equivalent(sin(mul({rational(-1, 2), pi_c})), number(-1)),
+        "TRG-03, missao_solver_engine F2: sin(-pi/2)=-1");
+  check(equivalent(cos(pi_c), number(-1)), "TRG-03, missao_solver_engine F2: cos(pi)=-1");
+  check(equivalent(cos(half_pi), number(0)), "TRG-03, missao_solver_engine F2: cos(pi/2)=0");
+  check(equivalent(tan(mul({rational(1, 4), pi_c})), number(1)),
+        "TRG-03, missao_solver_engine F2: tan(pi/4)=1");
+  check(equivalent(cos(number(0)), number(1)), "TRG-03, missao_solver_engine F2: cos(0)=1");
+  check(equivalent(sin(pi_c), number(0)), "TRG-03, missao_solver_engine F2: sin(pi)=0");
+  check(equivalent(tan(number(0)), number(0)), "TRG-03, missao_solver_engine F2: tan(0)=0");
+  check(equivalent(tan(mul({rational(-1, 4), pi_c})), number(-1)),
+        "TRG-03, missao_solver_engine F2: tan(-pi/4)=-1");
+}
+
+void trg03_periodo_e_forma_expandida() {
+  const Expression pi_c = constant("pi");
+  const Expression half_pi = mul({rational(1, 2), pi_c});
+  // Extensão trivialmente sound por aritmética modular de k (períodos 2π sen/cos, π tan):
+  check(equivalent(sin(mul({rational(5, 2), pi_c})), number(1)),
+        "TRG-03, missao_solver_engine F2: sin(5pi/2)=1 (k módulo período)");
+  check(equivalent(cos(mul({rational(3, 2), pi_c})), number(0)),
+        "TRG-03, missao_solver_engine F2: cos(3pi/2)=0 (k módulo período)");
+  // Forma expandida: somas de termos π-puros. Top-level o canon polinomial JÁ colapsa
+  // (fold_operates em trig_id_equal); aqui se pinada a cobertura da forma DENTRO de Fn.
+  check(equivalent(add({half_pi, half_pi}), pi_c),
+        "TRG-03, missao_solver_engine F2: pi/2+pi/2=pi (canon top-level já colapsa — regressão)");
+  check(equivalent(sin(add({half_pi, half_pi})), number(0)),
+        "TRG-03, missao_solver_engine F2: sin(pi/2+pi/2)=sin(pi)=0 (forma expandida)");
+}
+
+void trg03_negativos_ausencia_honesta() {
+  const Expression pi_c = constant("pi");
+  // NEGATIVOS obrigatórios: ausência > palpite. Cada pin compara com o valor MATEMATICAMENTE
+  // verdadeiro que fica FORA da tabela inicial — prova que ele NÃO dobra (precedente casa:
+  // golden "GAP sqrt(4)=2 não dobra" em test_dec06_pitagorica_com_reciproco).
+  check(!equivalent(sin(mul({rational(1, 3), pi_c})), mul({sqrt(number(3)), rational(1, 2)})),
+        "TRG-03 negativo, missao_solver_engine F2: sin(pi/3) NÃO colapsa (√3/2 fora da tabela)"
+  );
+  check(!equivalent(tan(mul({rational(1, 2), pi_c})), number(1)) &&
+            !equivalent(tan(mul({rational(1, 2), pi_c})), number(0)),
+        "TRG-03 negativo, missao_solver_engine F2: tan(pi/2) PERMANECE ausente (polo honesto)"
+  );
+  check(!equivalent(sin(mul({rational(1, 5), pi_c})),
+                    mul({rational(1, 4),
+                         sqrt(add({number(10), mul({number(-1), sqrt(number(5))})}))})),
+        "TRG-03 negativo, missao_solver_engine F2: sin(pi/5) não colapsa (√(10−2√5)/4 real,"
+        " permanência honesta como átomo)");
+}
+
+void test_trg03_valores_especiais() {
+  group("trg03-valores-especiais");
+  trg03_positivos();
+  trg03_periodo_e_forma_expandida();
+  trg03_negativos_ausencia_honesta();
+}
+
 }  // namespace
 
 int main() {
@@ -560,6 +626,7 @@ int main() {
   run(test_dec04_provas_e_ausencias);
   run(test_dec04_verificacao_numerica);
   run(test_dec04_convencao_log_potencias);
+  run(test_trg03_valores_especiais);
   run(test_equ001_colapso_circular);
   run(test_equ001_colapso_hyperbolicas);
   run(test_equ001_colapso_numerico);

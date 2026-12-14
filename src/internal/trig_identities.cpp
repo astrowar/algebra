@@ -7,6 +7,7 @@
 #include "symmath/core/equivalence.hpp"
 
 #include <algorithm>
+#include <climits>
 #include <map>
 #include <string>
 #include <utility>
@@ -57,8 +58,9 @@ std::vector<Expression> flatten_add(const Expression& expr) {
 
 // --- regras incondicionais -----------------------------------------------------
 
-// Valores especiais EXATOS e incondicionais. π/2 e afins exigiriam aritmética de constantes
-// opacas — fora do escopo (gap documentado no relatório).
+// Valores especiais EXATOS e incondicionais em ARGUMENTO NUMÉRICO. Os múltiplos racionais de π
+// (π/2, π, π/4…) vivem em pi_special_value_rule mais abaixo (TRG-03): ali o átomo pi() é
+// reconhecido estruturalmente, sem valor numérico no nó.
 std::optional<Expression> special_value_rule(const Expression& node) {
   const auto args = node.args();
   if (args.size() != 1 || !covered_kind(node.fn_kind())) return std::nullopt;
@@ -75,6 +77,84 @@ std::optional<Expression> special_value_rule(const Expression& node) {
     default:
       return std::nullopt;
   }
+}
+
+// --- TRG-03: constante opaca π — tabela estrutural de valores especiais ---------------------
+// Reconhece ângulo = u·π com u∈ℚ COLETADO da estrutura achatada (qualquer agrupamento de
+// racionais em volta do átomo pi()); a forma expandida (Add de termos π-puros) soma os
+// coeficientes racionais exatos. O que o canon polinomial JÁ colapsa não é reimplementado
+// (somas top-level caem em fold_operates/trig_id_equal); aqui só se lê localmente o que falta
+// para a tabela, sem inferência além da aritmética racional exata (ausência ≠ palpite).
+// Pilha: iteração rasa, sem recursão própria (diretriz docs/size_ledger.md §8).
+std::optional<Rational> pi_coefficient(const Expression& angle) {
+  std::vector<Expression> parts;
+  if (angle.type() == NodeType::Add) parts = flatten_add(angle);
+  else parts.push_back(angle);
+  Rational total(0);
+  for (const Expression& part : parts) {
+    Rational factor(1);
+    bool saw_pi = false;
+    for (const Expression& piece : flatten_mul(part)) {
+      const auto literal = piece.try_rational();
+      if (literal) factor = canon_rat_mul(factor, *literal);
+      else if (is_constant_named(piece, "pi")) saw_pi = true;
+      else return std::nullopt;   // símbolo livre ou outra folha: fora do domínio
+    }
+    if (!saw_pi || factor.is_zero()) return std::nullopt;   // zero segue na tabela numérica
+    total = canon_rat_add(total, factor);
+  }
+  return total.is_zero() ? std::nullopt : std::optional<Rational>(total);
+}
+
+// Resíduo EXATO mod período em [0, período): overflow guardado → ausência honesta.
+// value mod P com value = n/d: (n mod d·P)/d — numerador reduzido pelo módulo escalado,
+// denominador permanece d (Rational normaliza por gcd na fábrica).
+std::optional<Rational> periodic_residue(const Rational& value, int period) {
+  const long long denominator = value.denominator().to_long_long();
+  if (!value.numerator().fits_long_long() || denominator > LLONG_MAX / period)
+    return std::nullopt;
+  const long long scale = denominator * period;
+  long long rem = value.numerator().to_long_long() % scale;
+  if (rem < 0) rem += scale;
+  return Rational(rem, denominator);
+}
+
+// Dispara somente nos MARCAS racionais da tabela; qualquer outro resíduo é AUSÊNCIA honesta.
+std::optional<Expression> special_at(const Rational& residue, const Rational* marks,
+                                     const int* table, int count) {
+  for (int slot = 0; slot < count; ++slot)
+    if (residue == marks[slot]) return number(table[slot]);
+  return std::nullopt;
+}
+
+// Tabela fecha em múltiplos racionais de π com valor RACIONAL (sem double no caminho simbólico,
+// sem promotion Estimated→Rigorous). Períodos em unidades de π: sen/cos 2, tan 1; marcas nos
+// quartos. Polos (tan ≡ 1/2 mod 1) e k fora das marcas = ausência (nunca palpite, nunca infinito
+// fabricado). Zero superfície pública: helpers privados desta unidade.
+std::optional<Expression> pi_special_value_rule(const Expression& node) {
+  const auto args = node.args();
+  if (args.size() != 1) return std::nullopt;
+  const auto coefficient = pi_coefficient(args[0]);          // ângulo = u·π, u ∈ ℚ
+  if (!coefficient) return std::nullopt;
+  const FnKind kind = node.fn_kind();
+  const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
+  if (!residue) return std::nullopt;                         // fora do domínio Q: ausência
+  if (kind == FnKind::Sin) {
+    static const Rational marks[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)};
+    static const int table[] = {0, 1, 0, -1};                // u ≡ 0,½,1,³⁄₂ (mod 2)
+    return special_at(*residue, marks, table, 4);
+  }
+  if (kind == FnKind::Cos) {
+    static const Rational marks[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)};
+    static const int table[] = {1, 0, -1, 0};
+    return special_at(*residue, marks, table, 4);
+  }
+  if (kind == FnKind::Tan) {
+    static const Rational marks[] = {Rational(0), Rational(1, 4), Rational(3, 4)};
+    static const int table[] = {0, 1, -1};                   // u ≡ 0,¼,¾ (mod 1); polo = ausência
+    return special_at(*residue, marks, table, 3);
+  }
+  return std::nullopt;
 }
 
 // tan(arctan x) = x vale em todo R (arctan tem imagem em (−π/2, π/2)); a composição inversa
@@ -595,6 +675,7 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   if (auto hit = exp_product_rule(node, budget)) return hit;   // casa em nós Mul
   if (node.type() != NodeType::Fn || !covered_kind(node.fn_kind())) return std::nullopt;
   if (auto hit = special_value_rule(node)) return hit;
+  if (auto hit = pi_special_value_rule(node)) return hit;   // TRG-03: antes da Quociente de tan
   if (auto hit = inverse_rule(node)) return hit;
   if (node.fn_kind() == FnKind::Log && node.args().size() == 1 &&
       (node.args()[0].type() == NodeType::Mul || node.args()[0].type() == NodeType::Pow))

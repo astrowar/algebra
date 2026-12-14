@@ -31,6 +31,10 @@ bool has_identity_surface(const Expression& expression);
 // Reescreve o nó (e descendentes) pelas identidades do pacote:
 //   incondicional:  tan=sin/cos, tanh=sinh/cosh, sinh/cosh/tanh via exp, valores especiais
 //           (sin(0)=0, cos(0)=1, exp(0)=1, log(1)=0...), tan(arctan x)=x,
+//           [TRG-03] tabela estrutural de π: sin/cos/tan(k·π/2), k∈ℚ sobre o átomo opaco pi()
+//           (matching nos terminais canônicos, padrão DEC-04=B); somas Add de termos π-puros
+//           colapsam coeficientes racionais exatos; polos (tan ímpar de π/2) e k fora da tabela
+//           são AUSÊNCIA honesta — sem double no caminho simbólico, sem estado global;
 //           piragóricas cos²→1−sin² e cosh²→1+sinh² (disparam ANTES do desdobrar exponencial);
 //           [DEC-06=B] piragórica com recíproco: tanh²→1−cosh^{−2} (tanh²=(cosh²−1)/cosh²;
 //           o recíproco é açúcar Pow(fn,−1) — sec/csc/sech/csch não são kinds da AST).
