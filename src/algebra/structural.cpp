@@ -506,7 +506,7 @@ Expression evaluate_numeric(const Expression& expression) {
 }
 
 // Assumptions IGNORADAS de forma explícita: a política de hipóteses relevantes para avaliação
-// numérica é decisão ADIADA (GAP F4 — veja tests/modules/algebra_simplify_rational_test.cpp).
+// numérica é decisão ADIADA (GAP F4 — veja tests/algebra_simplify_rational_test.cpp).
 // Literal puro dobra igual com ou sem hipóteses; árvore com símbolo livre é identidade de qualquer
 // forma, então nenhuma restrição atual muda o comportamento observável. Nada de suporte fingido.
 Expression evaluate_numeric(const Expression& expression, const Assumptions&) {

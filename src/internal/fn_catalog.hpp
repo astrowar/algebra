@@ -14,7 +14,7 @@
 // FAIL-CLOSED PRESERVADO: kinds fora da tabela devolvem nullptr/predicados falsos — exatamente
 // a semântica dos `default: return nullopt` que os switches especializados tinham. Um kind novo
 // no enum não quebra build em consumidor algum; ele simplesmente permanece sem regras até
-// receber UMA entrada aqui (teste de trivalidez: tests/modules/internal_fn_catalog_test.cpp).
+// receber UMA entrada aqui (teste de trivalidez: tests/internal_fn_catalog_test.cpp).
 #pragma once
 
 #include <cstdint>

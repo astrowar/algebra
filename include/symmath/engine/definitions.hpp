@@ -60,7 +60,7 @@ SYMMATH_API RewriteRule rule_delayed(RuleId id, Pattern left,
 // LevelSpec passado em rewrite(), separando "quais regras" de "onde aplicar".
 //
 // [COR-01/F2b] CONTRATO DE Distinguibilidade do despacho (medido e pinado em
-// tests/modules/engine_{matching,rewriting}_test.cpp):
+// tests/engine_{matching,rewriting}_test.cpp):
 //   1) ORIGEN-SENSÍVEL: Identifier carrega Origin (User/Generated) e operator== o compara;
 //      regras registradas sob um token User NUNCA são consultadas por um símbolo/função
 //      Generated de MESMO texto (e vice-versa). Duas entradas por texto coexistem isoladas.

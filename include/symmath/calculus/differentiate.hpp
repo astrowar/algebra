@@ -60,7 +60,7 @@ SYMMATH_API Expression differentiate(const Expression& expression, const Express
 // --- canal componente-a-componente (decisao N4 = OPCAO_A) ---------------------------------
 //
 // `list(a, b, ...)` e um NO List da AST; differentiate(List) continua sendo AUSÊNCIA honesta
-// (pin XD1d em tests/modules/cross_domain_test.cpp: o canal escalar nao desce List).
+// (pin XD1d em tests/cross_domain_test.cpp: o canal escalar nao desce List).
 // O consumo vetor-like passa por AQUI, sem estado global (contrato C1): cada elemento recebe
 // D[elemento, variable] na ordem literal e o PRIMEIRO fora do dominio das regras bloqueia o
 // canal com motivo nomeado — nunca vazio mudo nem placeholder silencioso.

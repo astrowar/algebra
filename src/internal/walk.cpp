@@ -12,7 +12,7 @@ namespace {
 // early-return logo abaixo (rebuild_levels: "se replacement retorna, NÃO desce", walk.cpp l.~24):
 // o primeiro nó qualifying trocado ENCERRA aquela ramificação, então ancestrais trocados ENGOLEM
 // descendentes e, em cadeias, at_depth(k>=1) COLAPSA no comportamento de first_level/first-hit
-// (medição pinada: tests/modules/engine_rewriting_test.cpp, cenário ANCESTRAL-BLOCK).
+// (medição pinada: tests/engine_rewriting_test.cpp, cenário ANCESTRAL-BLOCK).
 // Para atingir um nível profundo isoladamente use replace_part (índice linear pré-order).
 bool qualifies(const LevelSpec& spec, long long depth) {
   if (depth == 0) return spec.include_self;

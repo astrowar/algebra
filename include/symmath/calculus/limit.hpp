@@ -70,7 +70,7 @@ struct LimitOptions {
 // `limit` nao checa dominio lateral: o ramo de continuidade exata
 // (src/calculus/limit_detail.cpp:409, com eval_pow:63) avalia direto ignorando a direcao,
 // entao limit(sqrt(x), x→0) publica Exists 0 tambem em TwoSided/FromBelow — sobre ℝ puro o
-// dominio e so a direita. Convenção pinada em tests/modules/calculus_derivative_limit_test.cpp
+// dominio e so a direita. Convenção pinada em tests/calculus_derivative_limit_test.cpp
 // (cenario "dec10-convencao-temporaria-bilateral-ramo"). Quando DEC-04/A chegar: esses casos
 // viram Unknown (falta de dominio lateral); 0+ = 0 e a rota de polos (+-∞/DoesNotExist)
 // permanecem inalterados.
@@ -92,7 +92,7 @@ SYMMATH_API LimitResult limit_multivariate(const Expression& expression,
 //
 // Análogo escalar de `limit_nested`: o mesmo LimitPoint vale para TODOS os elementos do nó
 // List e a ordem é literal. `limit(List, ...)` continua devolvendo ausência estruturada
-// (pin XD6a em tests/modules/cross_domain_test.cpp); o consumo vetor-like passa por AQUI.
+// (pin XD6a em tests/cross_domain_test.cpp); o consumo vetor-like passa por AQUI.
 // PROPAGAÇÃO HONESTA: o primeiro componente SEM valor (Unknown/DoesNotExist/Bounded ou falha
 // do caminho escalar) bloqueia o canal; os componentes já resolvidos permanecem reportáveis
 // em `components` (o bloqueante entra com seu próprio status — nada de palpite).

@@ -1,7 +1,7 @@
 // Motor de padrões REAL: casamento estrutural nó-a-nó com ligações consistentes e
 // reescrita por níveis via o walker compartilhado (internal/walk.hpp).
 //
-// CONTRATO DO CASAMENTO (documentado e testado em tests/modules/engine_rewriting_test.cpp):
+// CONTRATO DO CASAMENTO (documentado e testado em tests/engine_rewriting_test.cpp):
 //   * expressão nula nunca casa (ausência honesta, jamais um palpite);
 //   * Any(_) / OfType(t): qualquer subárvore / nó do tipo t; quando `parts` está preenchido
 //     (construção direta do struct Pattern) descrevem os ARGUMENTOS posicionais do nó —
