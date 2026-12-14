@@ -1,0 +1,156 @@
+/* test_session.c - sessao completa sobre o MOTOR DE TESTE: rotulos, ausencia,
+ * recusa, condicoes visiveis, erros com coluna, comandos de sessao e REPL. */
+#include "harness.h"
+#include "sym/session.h"
+#include "sym/util.h"
+#include "test_engine.h"
+#include <stdio.h>
+
+typedef struct {
+  char lines[32][512];
+  int n;
+} cap_io_s;
+
+static void cap_puts(void* user, const char* s) {
+  cap_io_s* c = (cap_io_s*)user;
+  if (c->n < 32) {
+    sm_cpy(c->lines[c->n], sizeof(c->lines[c->n]), s);
+    /* normaliza: puts pode receber bloco multi-linha; guarda como esta */
+  }
+  c->n++;
+}
+
+static bool has(const cap_io_s* c, const char* needle) {
+  int i;
+  size_t nl = sm_strlen(needle);
+  for (i = 0; i < c->n; i++) {
+    if (strstr(c->lines[i], needle) != NULL) {
+      (void)nl;
+      return true;
+    }
+  }
+  return false;
+}
+
+static cap_io_s g_cap;
+
+static sm_session make_session(sm_engine* eng) {
+  sm_session s;
+  sm_io io;
+  memset(&g_cap, 0, sizeof(g_cap));
+  io.user = &g_cap;
+  io.puts = cap_puts;
+  sm_session_init(&s, eng, io);
+  return s;
+}
+
+static void test_eval_and_labels(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "2x");
+  HT_CHECK(has(&g_cap, "[exato]"));
+  HT_CHECK(has(&g_cap, "2x"));
+  sm_session_run_line(&s, "numv(pi)");
+  HT_CHECK(has(&g_cap, "[aproximado]"));   /* aproximado rotulado, nunca exato */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "lim(f,x)");     /* aridade: lim exige 3 args */
+  HT_CHECK(has(&g_cap, "erro[aridade]"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "treduce(sin(x))");
+  HT_CHECK(has(&g_cap, "recusado: operacao nao suportada"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "intg(f,x)");
+  HT_CHECK(has(&g_cap, "ausente"));        /* ausencia nomeada, nunca 0/vazio */
+  HT_CHECK(!has(&g_cap, "[exato] 0"));
+}
+
+static void test_solve_conditions_visible(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "solve(x^2-1==0,x)");
+  HT_CHECK(has(&g_cap, "condicoes:"));
+  HT_CHECK(has(&g_cap, "parametro != 0"));  /* hipotese nunca descartada */
+  HT_CHECK(has(&g_cap, "resultados:"));
+  HT_CHECK(has(&g_cap, "1) x=1"));
+  HT_CHECK(has(&g_cap, "2) x=-1"));
+}
+
+static void test_equivalence_shortcut(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "sin(x)^2 + cos(x)^2 == 1");
+  HT_CHECK(has(&g_cap, "<decidido>"));
+}
+
+static void test_errors_with_column(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "1+");
+  HT_CHECK(has(&g_cap, "erro[sintaxe] coluna 3"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "(x");
+  HT_CHECK(has(&g_cap, "delimitador"));
+  HT_CHECK(has(&g_cap, "coluna 3"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "foo(x)");
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "a := 1");
+  HT_CHECK(has(&g_cap, "erro["));           /* ':=' nao suportado => erro claro */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "diff");
+  HT_CHECK(has(&g_cap, "aridade"));
+}
+
+static void test_session_commands(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "help");
+  HT_CHECK(has(&g_cap, "solve"));
+  sm_session_run_line(&s, "version");
+  HT_CHECK(has(&g_cap, "sm-ui"));
+  sm_session_run_line(&s, "format 2d");
+  HT_CHECK(s.ropts.mode == SYM_FMT_2D);
+  sm_session_run_line(&s, "format linear");
+  HT_CHECK(s.ropts.mode == SYM_FMT_LINEAR);
+  sm_session_run_line(&s, "width 40");
+  HT_CHECK(s.ropts.width == 40);
+  sm_session_run_line(&s, "width 99999");
+  HT_CHECK(has(&g_cap, "erro["));
+  sm_session_run_line(&s, "format xyz");
+  HT_CHECK(has(&g_cap, "erro["));
+  sm_session_run_line(&s, "quit");
+  HT_CHECK(s.quit_requested);
+}
+
+static void test_repl(void) {
+  sm_engine eng;
+  sm_session s;
+  static const unsigned char input[] = "2x\r\nquit\r\nnao-executa\r";
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_repl(&s, input, sizeof(input) - 1u);
+  HT_CHECK(has(&g_cap, "[exato] 2x"));
+  HT_CHECK(!has(&g_cap, "nao-executa")); /* quit encerra antes do resto */
+  HT_CHECK(s.edit.hist_n >= 1);
+}
+
+int main(void) {
+  HT_RUN(test_eval_and_labels);
+  HT_RUN(test_solve_conditions_visible);
+  HT_RUN(test_equivalence_shortcut);
+  HT_RUN(test_errors_with_column);
+  HT_RUN(test_session_commands);
+  HT_RUN(test_repl);
+  return HT_SUMMARY();
+}
