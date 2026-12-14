@@ -1732,6 +1732,84 @@ void test_matmul_fold_zero_diagonal_road002() {
         "R8: matriz racional · I mantém os racionais EXATOS (sem AST solta)");
 }
 
+// Agrupador de cenarios solver/Golden-GR (bloco contiguo movido para caber no teto de 30 linhas
+// da funcao-suite sem perder ordem nem nomes — padrao register_* ja usado nos lotes MAT/SLD).
+void register_solver_gr_scenarios() {
+  scenario("solver_linear_e_quadraticas", test_solver_linear_e_quadraticas);
+  scenario("solver_goldens_algebra_old", test_solver_goldens_algebra_old);
+  scenario("solver_raizes_simbolicas_e_complexas", test_solver_raizes_simbolicas_e_complexas);
+  scenario("solver_graus_superiores_e_gaps", test_solver_graus_superiores_e_gaps);
+  scenario("solver_sistemas_lineares_mult", test_solver_sistemas_lineares_multipllos);
+  scenario("projecoes_solve_values_instance_reduce", test_projecoes_solve_values_instance_reduce);
+  scenario("gr_f8_unicidade_so_com_calculo", test_gr_f8_unicidade_so_com_calculo);
+  scenario("gr_f8_solucao_zera_equacao_via_substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
+  scenario("gr_f9_ponte_matrix_expression_fixado", test_gr_f9_ponte_matrix_expression_fixado);
+}
+
+// [ROAD-007] Determinante SIMBOLICO: entradas polynomializaveis viram CanonPoly e o det fecha
+// pela mesma verdade aritmetica dos cofatores (mat03_det). Esperado por OUTRO meio:
+// (i) formula ad-bc escrita a mao; (ii) substituicao EXATA de racionais conferida contra
+// Bareiss racional (algoritmos distintos, mesmo resultado — sem float).
+void test_determinante_simbolico_road007() {
+  const Matrix abcd = Matrix::from_rows({{symbol("a"), symbol("b")}, {symbol("c"), symbol("d")}});
+  const DetResult geral = determinant(abcd);
+  const Expression formula = make_add({make_mul({symbol("a"), symbol("d")}),
+                                       make_mul({number(-1), symbol("b"), symbol("c")})});
+  check(geral.failure == FailureKind::None && expr_equal(expand(geral.value), expand(formula)),
+        "GOLDEN det[[a,b],[c,d]] = a·d − b·c EXATO (cofator canonico, ROAD-007)");
+  const Matrix diag_x = Matrix::from_rows({{X(), number(1)}, {number(0), X()}});
+  const DetResult polinomial = determinant(diag_x);
+  check(polinomial.failure == FailureKind::None &&
+            expr_equal(expand(polinomial.value), expand(make_pow(X(), number(2)))),
+        "det[[x,1],[0,x]] = x^2 EXATO (entradas polinomiais, nao só symbols)");
+  const DetResult singular = determinant(Matrix::from_rows({{X(), X()}, {X(), X()}}));
+  check(singular.failure == FailureKind::None && expr_equal(singular.value, number(0)),
+        "det[[x,x],[x,x]] = 0 PROVADO (canon zero renderiza 0 exato)");
+}
+
+void test_determinante_simbolico_conferencia_bareiss() {
+  // numeric-evidence (substituicao exata): cada avaliacao rational do det simbolico deve
+  // coincidir com o Bareiss racional da matriz substituida — dois algoritmos independentes.
+  const Matrix abcd = Matrix::from_rows({{symbol("a"), symbol("b")}, {symbol("c"), symbol("d")}});
+  const DetResult simbolico = determinant(abcd);
+  struct Ponto { long long an, bd, cn, dd; };
+  const std::vector<Ponto> pontos = {{3, 5, 7, 2}, {-1, 4, 6, 0}, {1, 3, 2, 5}};
+  bool tudo = simbolico.failure == FailureKind::None;
+  for (const Ponto& p : pontos) {
+    Expression avaliado = simbolico.value;
+    avaliado = subst_expr(avaliado, symbol("a"), number(p.an));
+    avaliado = subst_expr(avaliado, symbol("b"), number(p.bd));
+    avaliado = subst_expr(avaliado, symbol("c"), number(p.cn));
+    avaliado = subst_expr(avaliado, symbol("d"), number(p.dd));
+    const Matrix concreta = Matrix::from_rows(
+        {{number(p.an), number(p.bd)}, {number(p.cn), number(p.dd)}});
+    const DetResult bareiss = determinant(concreta);
+    tudo = tudo && expr_equal(expand(avaliado), bareiss.value);
+  }
+  check(tudo, "det simbolico avaliado em 3 pontos racionais EXATOS == Bareiss (outro meio)");
+}
+
+void test_determinante_simbolico_recusas() {
+  // Ausencia honesta tipada: fora do dominio polynomializavel ou acima do teto declarado.
+  const DetResult radical = determinant(Matrix::from_rows({{sqrt(X())}}));
+  check(radical.value.is_null() && radical.failure == FailureKind::NotSupported,
+        "entrada sqrt(x) NAO polynomializavel: ausencia NotSupported (sem fabricar raiz)");
+  const Matrix quatro = Matrix::from_rows(
+      {{symbol("w"), number(1), number(0), number(0)}, {number(0), symbol("w"), number(1), number(0)},
+       {number(0), number(0), symbol("w"), number(1)}, {number(1), number(0), number(0), symbol("w")}});
+  const DetResult grande = determinant(quatro);
+  check(grande.value.is_null() && grande.failure == FailureKind::NotSupported,
+        "dim 4 acima do teto kMat03MaxDim=3: ausencia honesta documentada (custo combinatorio)");
+  EXPECT_REJECT(determinant(Matrix::from_rows({{symbol("a"), symbol("b")}, {symbol("c")}})),
+                "simbolico continua exigindo matriz QUADRADA (reject nomeado)");
+}
+
+void register_determinante_simbolico_scenarios() {
+  scenario("determinante_simbolico_road007", test_determinante_simbolico_road007);
+  scenario("determinante_simbolico_conferencia_bareiss", test_determinante_simbolico_conferencia_bareiss);
+  scenario("determinante_simbolico_recusas", test_determinante_simbolico_recusas);
+}
+
 }  // namespace
 static int symmath_suite_linalg() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
@@ -1750,17 +1828,10 @@ static int symmath_suite_linalg() {
   scenario("polinomio_caracteristico", test_polynomial_caracteristico);
   scenario("autovalores_irracionais", test_autovalores_irracionais);
   scenario("autovalores_racionais_e_gap", test_autovalores_racionais_e_gap);
-  scenario("solver_linear_e_quadraticas", test_solver_linear_e_quadraticas);
-  scenario("solver_goldens_algebra_old", test_solver_goldens_algebra_old);
-  scenario("solver_raizes_simbolicas_e_complexas", test_solver_raizes_simbolicas_e_complexas);
-  scenario("solver_graus_superiores_e_gaps", test_solver_graus_superiores_e_gaps);
-  scenario("solver_sistemas_lineares_mult", test_solver_sistemas_lineares_multipllos);
-  scenario("projecoes_solve_values_instance_reduce", test_projecoes_solve_values_instance_reduce);
-  scenario("gr_f8_unicidade_so_com_calculo", test_gr_f8_unicidade_so_com_calculo);
-  scenario("gr_f8_solucao_zera_equacao_via_substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
-  scenario("gr_f9_ponte_matrix_expression_fixado", test_gr_f9_ponte_matrix_expression_fixado);
+  register_solver_gr_scenarios();
   scenario("matmul_fold_simbolicos_road002", test_matmul_fold_simbolicos_road002);
   scenario("matmul_fold_zero_diagonal_road002", test_matmul_fold_zero_diagonal_road002);
+  register_determinante_simbolico_scenarios();
   register_mat01_scenarios();
   register_mat05_scenarios();
   register_mat03_scenarios();

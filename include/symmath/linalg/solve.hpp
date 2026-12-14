@@ -104,6 +104,11 @@ struct DetResult {
 };
 
 // Bareiss para entradas inteiras/racionais: sem frações intermediárias, portanto exato.
+// [ROAD-007] Fora de Q-aritmética: quando TODAS as entradas são polynomializáveis (símbolos,
+// racionais, somas/produtos polinomiais; funções como sin(x) entram átomos OPAcos — sound porque
+// o det é identidade polinomial nas entradas), o caminho canônico publica o determinante por
+// cofatores sobre CanonPoly até dim 3 (teto declarado do MAT-03). Fora desse domínio mantém-se a
+// ausência honesta NotSupported — nunca palpite.
 SYMMATH_API DetResult determinant(const Matrix& matrix, const LinalgOptions& options = {});
 
 }  // namespace symmath

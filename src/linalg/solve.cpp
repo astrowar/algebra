@@ -998,11 +998,46 @@ InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
   return parametric_inverse(matrix).value_or(InverseResult{});
 }
 
+// [ROAD-007] Determinante SIMBOLICO: cada entrada vira CanonPoly (canon_polynomial e a unica
+// verdade canonica; atomos como sin(x) entram OPAcos — o determinante é identidade polinomial nas
+// entradas, logo trata-las como variaveis e SOUND) e o cofator fecha por mat03_det, a MESMA
+// aritmetica dos cofatores ja provada em parametric_linear_system. Fronteiras honestas: teto
+// kMat03MaxDim (custo combinatorio declarado do MAT-03) e entrada nao polynomializavel =>
+// ausencia NotSupported, nunca palpite.
+std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
+  const long long n = matrix.rows();
+  if (n < 1 || n > kMat03MaxDim) return std::nullopt;
+  Mat03Canon canon;
+  canon.budget.limit = kSld05Limit;
+  for (long long row = 0; row < n; ++row) {
+    std::vector<CanonPoly> line;
+    for (long long column = 0; column < n; ++column) {
+      auto cell = canon_polynomial(matrix.at(row + 1, column + 1), Assumptions{},
+                                   canon.budget, &canon.atoms);
+      if (!cell) return std::nullopt;
+      line.push_back(std::move(*cell));
+    }
+    canon.cells.push_back(std::move(line));
+  }
+  const auto determinant = mat03_det(canon.cells, canon.budget);
+  if (!determinant) return std::nullopt;
+  return canon_render(*determinant, canon.atoms, CanonRenderOrder::DegreeDesc);
+}
+
 DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
   require_square(matrix, "determinant");
   DetResult result;
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
+    // [ROAD-007] fora de Q-aritmética: tenta a rota canonica polynomial (simbolos/atomos opacos).
+    const auto symbolic = symbolic_determinant(matrix);
+    if (symbolic && !symbolic->is_null()) {
+      TRACE_STEP("linalg/det_symbolic", to_expression(matrix), internal::trace_expression(*symbolic),
+                 "determinante por cofatores sobre CanonPoly (mat03_det); atomes opacos sao sound");
+      result.value = *symbolic;
+      result.failure = FailureKind::None;
+      return result;
+    }
     result.failure = FailureKind::NotSupported;   // Bareiss exige inteiros/racionais arbitrarios
     return result;
   }

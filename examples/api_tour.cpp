@@ -574,8 +574,12 @@ void sec_linalg_determinantes() {
   const Matrix param = Matrix::from_rows({{x, number(1)}, {number(1), x}});
   const DetResult numerica = determinant(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}));
   const DetResult simbolica = determinant(param);
-  say("  determinant    => numerica=" + format(numerica.value) + " | simbolica: falta=" +
-      std::string(failure_kind_name(simbolica.failure)) + " (ausencia honesta, sem fabricar x^2-1)");
+  // [ROAD-007] o det simbolico AGORA fecha por cofatores canonicos (entradas polynomializaveis,
+  // dim <= 3); fora desse dominio a ausencia NotSupported continua sendo o contrato.
+  say("  determinant    => numerica=" + format(numerica.value) + " | simbolica=" +
+      (simbolica.failure == FailureKind::None
+           ? format(simbolica.value)
+           : std::string("falta=") + failure_kind_name(simbolica.failure)));
   const RowReduceResult rref = row_reduce(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}}));
   say("  row_reduce     => pivots=" + std::to_string(rref.pivot_columns.size()) + " rref=" + format(to_expression(rref.rref)));
   const LUFactors lu = lu_factor(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}));
@@ -592,7 +596,7 @@ void sec_linalg_determinantes() {
 //   parametrico    => consist=consistent cond=!=(add(pow(x,2),-1),0)
 //   inverse        => status=conditionally-invertible cond=!=(add(pow(x,2),-1),0) (det≠0 entra como premissa publica, MAT-03)
 //   inverse sing.  => status=singular falta=none
-//   determinant    => numerica=5 | simbolica: falta=not-supported (ausencia honesta, sem fabricar x^2-1)
+//   determinant    => numerica=5 | simbolica=add(pow(x,2),-1) (cofatores canonicos sobre CanonPoly, ROAD-007; fora de Q/dim>3 mantem ausencia not-supported)
 //   row_reduce     => pivots=1 rref=list(list(1,2),list(0,0))
 //   lu             => L=list(list(1,0),list(1/2,1)) U=list(list(2,1),list(0,5/2)) resolve=1 3
 //   coeff_arrays   => A=<null> falta=invalid-argument (xy+1 NAO e linear: recusa TIPADA, correta) roundtrip_try_matrix=sim
