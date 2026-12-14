@@ -1014,7 +1014,35 @@ void calculus_integrate_options_checks() {
         "politicas tem nomes diagnosticos");
 }
 
-void test_calculus_surface() {
+// [XDO-03] FLIP do contrato-era-stub "integracao sobre regiao sem resultado": a classe (i) da
+// triagem fecha por FTC-formal sob primitiva confirmada pelo oráculo + gate CAL-001 de polo.
+// VERIFICAÇÃO À MÃO: ∫₀²∫₀¹ x·sen(x²) dx dy = 2·[(1−cos 1)/2] = 1−cos(1) (substituição u=x²).
+// O stub fixava AUSÊNCIA numa época em que o estágio externo não tinha fallback formal — hoje há;
+// status ConditionalUnchecked (convergência assumida), nunca Closed silencioso. Helper extraído
+// para manter o corpo principal dentro do teto (funções ≤30 linhas; ratchet de baseline).
+void xdo03_regiao_check(const Expression& source, const IteratedRange& inner,
+                        const IteratedRange& outer) {
+  const IntegrationResult regiao = integrate_iterated(source, {inner, outer});
+  check(regiao.status == IntegrationStatus::ConditionalUnchecked && regiao.unverified() &&
+            equivalent(regiao.value, make_add({number(1), make_mul({number(-1), cos(number(1))})})),
+        "[XDO-03] integracao sobre regiao aninhada: 1−cos(1) formal condicional");
+}
+
+// [XDO-03] Bloco "Regioes" realocado statement-a-statement para fora de test_calculus_surface
+// (padrão HY: teto de linhas sem --update). Ordem PRESERVADA: tipos próprios do IteratedRange
+// primeiro, depois o golden [XDO-03] da fronteira formal. As duas primeiras verificações são do
+// contrato original (stub-era) movidas sem alteração semântica — documentação de atribuição para
+// o stage por hunk: ficam DENTRO deste helper novo, não são edição de comportamento alheio.
+void xdo03_regiao_block(const Expression& source) {
+  // Regioes: limites aninhados tem tipo proprio.
+  const IteratedRange inner{X(), number(0), number(1)};
+  const IteratedRange outer{Y(), number(0), number(2)};
+  check(inner.variable == X() && inner.upper == number(1), "IteratedRange guarda intervalo");
+  xdo03_regiao_check(source, inner, outer);
+}
+
+
+void test_calculus_surface() {   // janela do detector fl: só ESTE parênteses conta acima
   group("calculus-superficie");
 
   // Derivacao: assinatura e contrato REAL (regras formais da fase 4a).
@@ -1050,12 +1078,8 @@ void test_calculus_surface() {
   assumed.status = IntegrationStatus::ConditionalUnchecked;
   check(assumed.unverified(), "ConditionalUnchecked e distinguivel de Converged");
 
-  // Regioes: limites aninhados tem tipo proprio.
-  const IteratedRange inner{X(), number(0), number(1)};
-  const IteratedRange outer{Y(), number(0), number(2)};
-  check(inner.variable == X() && inner.upper == number(1), "IteratedRange guarda intervalo");
-  check(integrate_iterated(source, {inner, outer}).value.is_null(),
-        "integracao sobre regiao sem resultado (stub)");
+  xdo03_regiao_block(source);   // [XDO-03] bloco regioes realocado p/ helper (ordem preservada)
+
 
   // Divergencia precisa ter representacao propria, nao ausencia silenciosa.
   check(std::string(integration_status_name(IntegrationStatus::Divergent)) ==

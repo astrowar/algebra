@@ -37,6 +37,10 @@ IntegrateOptions no_const() {
   return options;
 }
 
+// Forward decls [XDO-03]: cenários definidos mais abaixo, junto à triagem probe-first.
+void test_xdo03_formais();
+void test_xdo03_gaps();
+
 // Aritmética racional EXATA do teste (cross-multiply; mesmo padrão de numeric_solver_test).
 Rational rat_add(const Rational& a, const Rational& b) {
   return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
@@ -1298,8 +1302,86 @@ void registrar_cenarios_matrizes_usuario() {
   scenario("series76-propriedades-ordem-70-76", test_series76_propriedades_ordem);
 }
 
+// ---------- XDO-03: FRONTIERAS SIMBÓLICAS DE FAIXAS (classe (i) demonstrada + gaps (ii)) ------
+// Triagem probe-first (.szwork/probe_xdo03.cpp): faixa única [0,a], valor paramétrico com
+// externas racionais, forma com singularidade dependente do parâmetro e polo colidindo com borda.
+// Publicação segue a disciplina da casa: FTC-formal F(b)−F(a) SOMENTE sob primitiva confirmada
+// pelo oráculo + prova de ausência de polo (gate CAL-001 reusado nas externas racionais) + guarda
+// estrutural de colisão de borda; status ConditionalUnchecked (nunca Closed sem prova plena).
+
+namespace {
+
+void test_xdo03_formais() {
+  const Expression a = symbol("a");
+  const Expression y = symbol("y");
+  // (A1) Faixa única [0,a]: forma F(a)−F(0) = a². Prova INDEPENDENTE via regra de Leibniz:
+  // d/da ∫₀^a f dx = f(a) ⇒ a derivada publicada deve coincidir com o integrando na borda (2a).
+  const IntegrationResult um_a =
+      integrate_iterated(make_mul({number(2), X()}), {IteratedRange{X(), number(0), a}});
+  check(um_a.status == IntegrationStatus::ConditionalUnchecked && um_a.unverified() &&
+            equivalent(um_a.value, make_pow(a, number(2))),
+        "[XDO-03/i] ∫₀^a 2x dx = a² formal (primitiva por oráculo; convergência assumida)");
+  check(equivalent(differentiate(um_a.value, a), make_mul({number(2), a})),
+        "[XDO-03/i] prova independente (Leibniz): d/da a² = 2a = integrando@borda");
+
+  // (B1) Externas RACIONAIS + acumulada paramétrica: à mão a²/2 − 1/6; publicado somente com o
+  // gate CAL-001 provando polo ausente em [0,1]. Leibniz independente: d/da = ∫₀¹ a dx = a.
+  const IntegrationResult b1 =
+      integrate_iterated(y, {IteratedRange{X(), number(0), number(1)},
+                             IteratedRange{y, X(), a}});
+  check(b1.status == IntegrationStatus::ConditionalUnchecked &&
+            equivalent(b1.value,
+                       make_add({make_mul({rational(1, 2), make_pow(a, number(2))}),
+                                 rational(-1, 6)})),
+        "[XDO-03/i] ∫₀¹∫_x^a y dy dx = a²/2 − 1/6 (golden à mão + gate CAL-001)");
+  check(equivalent(differentiate(b1.value, a), a),
+        "[XDO-03/i] prova independente (Leibniz): d/da = a = ∫₀¹ a dx");
+
+  check(equivalent(differentiate(b1.value, a), a),
+        "[XDO-03/i] prova independente (Leibniz): d/da = a = ∫₀¹ a dx");
+}
+
+void test_xdo03_gaps() {
+  const Expression a = symbol("a");
+  // (D1) Singularidade CRUZADA dependente do parâmetro: forma honesta log(a+1)−log(a); vale sob
+  // a>0 ou a<−1 (decisão de sinal = motor de limites, fora deste estágio — converge assumida).
+  const IntegrationResult d1 =
+      integrate_iterated(pow(X(), number(-1)),
+                         {IteratedRange{X(), a, make_add({a, number(1)})}});
+  check(d1.status == IntegrationStatus::ConditionalUnchecked &&
+            equivalent(d1.value, make_add({log(make_add({number(1), a})),
+                                           make_mul({number(-1), log(a)})})),
+        "[XDO-03/i] ∫_a^{a+1} dx/x = log(a+1)−log(a) — forma condicional honesta");
+  // Leibniz completo com fronteiras móveis: d/da = f(a+1)·1 − f(a)·1 = 1/(a+1) − 1/a.
+  const Expression leibniz = make_add({pow(make_add({number(1), a}), number(-1)),
+                                       make_mul({number(-1), pow(a, number(-1))})});
+  check(equivalent(differentiate(d1.value, a), leibniz),
+        "[XDO-03/i] prova independente (Leibniz com fronteiras móveis): d/da = 1/(a+1) − 1/a");
+
+  // GAP classe (ii) pinado COM RAZÃO nomeada (ausência ≠ nulo mudo): polo colidindo com a borda
+  // simbólica — log/add(a,−a) canonicamente zero dispara a guarda de colisão; resolver exige
+  // decisão de sinal do parâmetro (motor de limites/assumptions), nunca palpite aqui.
+  const IntegrationResult e1 =
+      integrate_iterated(pow(make_add({X(), make_mul({number(-1), a})}), number(-1)),
+                         {IteratedRange{X(), number(0), a}});
+  check(!e1.resolved() && e1.failure == FailureKind::NotSupported,
+        "[XDO-03/ii-GAP] ∫₀^a dx/(x−a): guarda recusa (polo NA borda; sinal de 'a' indeciso)");
+  // FTC plena ε-δ / convergência por faixa permanece fora do orçamento do lote: a forma publicada
+  // nunca se declara Closed — o rótulo carrega a informação (unverified()/conditions).
+  check(d1.status != IntegrationStatus::Closed && !e1.resolved(),
+        "[XDO-03/ii-GAP] FTC plena não provada: status jamais sobre-pinta Closed; polo-borda ausente");
+}
+
+}  // namespace
+
+void registrar_cenarios_xdo03() {
+  scenario("xdo03-formais-classe-i", test_xdo03_formais);
+  scenario("xdo03-gaps-nomeados", test_xdo03_gaps);
+}
+
 int main() {
   registrar_cenarios_base();
   registrar_cenarios_matrizes_usuario();
+  registrar_cenarios_xdo03();
   return report("cross-domain valida");
 }

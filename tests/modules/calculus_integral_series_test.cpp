@@ -381,6 +381,9 @@ void test_integrais_definidas() {
         "integrate_iterated de faixa única delega à definida");
 }
 
+// Forward decl [XDO-03]: golden Fubini definido logo após o cenário.
+void xdo03_fubini_formal();
+
 void test_definidas_honestas() {
   // Singularidade interior: ∫₋₁¹ dx/x NÃO atravessa o polo por FTC cega — log(−1) não dobra.
   // HISTÓRICO DO PIN (evolução anotada, precedente da casa): stub fixava AUSÊNCIA NotSupported →
@@ -397,12 +400,29 @@ void test_definidas_honestas() {
         "[XDO-07] PV de ∫₋₁¹ dx/x vale 0 por simetria (cancelamento ±log e dos polos)");
 
   // Mantém o contrato de ausência do cenário antigo: sin em [0,1] não tem valor exato dobrável
-  // (sin(1) é irracional simbólico) e múltiplas faixas iteradas seguem fora do estágio.
+  // (sin(1) é irracional simbólico).
   const IntegrationResult definite = integrate_definite(sin(X()), IteratedRange{X(), number(0), number(1)});
   check(is_failure(definite.failure) && !definite.resolved(), "definida com valor inexato reporta ausência");
+  xdo03_fubini_formal();   // [XDO-03] flip do pin "multi-faixa ausente" (golden helper abaixo)
+}
+
+// [XDO-03] FLIP do pin histórico "iterada multi-faixa declara ausência": a classe (i) da triagem
+// fecha por FTC-formal — crédito: o caminho INTERNO já publicava forma formal desde XD4; o que
+// faltava era o fallback do estágio EXTERNO racional (close_rational_outer), mesma disciplina da
+// linha "ordem trocada" vigente, com gate CAL-001 provando ausência de polo no intervalo fechado.
+// VERIFICAÇÃO INDEPENDENTE à mão: Fubini se aplica AQUI porque o integrando é SEPARÁVEL em produto
+// de funções das variáveis independentes sobre faixa retangular: e^{x+y}=e^x·e^y ⇒
+// ∫₀¹∫₀¹ = (∫₀¹eˣdx)(∫₀¹eʸdy) = (e−1)² = e²−2e+1. Isso NÃO generaliza para qualquer iterada
+// (não-separável exigiria estágios internos dependentes). Status permanece ConditionalUnchecked
+// (convergência assumida; unverified()=true) — Closed seria sobre-pintar.
+void xdo03_fubini_formal() {
   const IntegrationResult iterated = integrate_iterated(exp(addv({X(), Y()})),
       {IteratedRange{X(), number(0), number(1)}, IteratedRange{Y(), number(0), number(1)}});
-  check(iterated.value.is_null(), "iterada multi-faixa declara ausência (ordem: externa primeiro)");
+  check(iterated.status == IntegrationStatus::ConditionalUnchecked && iterated.unverified() &&
+            equivalent(iterated.value,
+                       make_add({exp(number(2)),
+                                 make_add({make_mul({number(-2), exp(number(1))}), number(1)})})),
+        "[XDO-03] iterada multi-faixa fecha (e−1)² = e²−2e+1 formal (Fubini: separável)");
 }
 
 void test_series_polino_maclaurin() {

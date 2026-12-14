@@ -1284,25 +1284,90 @@ std::optional<Expression> staged_bound_difference(const Expression& e, const Ite
   return fold_exact(make_add({at_upper, -at_lower}));
 }
 
+// --- [XDO-03] fronteira simbólica de faixa ---------------------------------------------
+// DEMONSTRAÇÃO DA GUARDA DE COLISÃO (anti-SOLV-003 genérico; estrutura, não lookup):
+// a forma formal F(b)−F(a) da FTC só é publicação honesta se a primitiva está DEFINIDA nas
+// bordas. Quando a substituição das bordas deixa alguma base de Log ou de potência recíproca
+// CANONICAMENTE ZERO (literal 0, ou identidade tipo add(a,−a) que a camada canônica funde em 0),
+// o valor blow-up NA borda: se o polo realmente colide depende de decisão de sinal/parâmetro
+// (motor de limites/assumptions — fora deste estágio), então RECUSAMOS aqui com ausência
+// estruturada em vez de publicar uma forma com singularidade na fronteira. A decisão "é
+// identicamente zero" vem da camada canônica COMPARTILHADA (canon_polynomial/canon_is_zero —
+// mesma verdade do resto do módulo, sem segundo normalizador); nada mais é avaliado.
+// POR QUE audit_poles/principal_value_form NÃO são reutilizados aqui: ambas exigem fronteiras
+// RACIONAIS para auditar o intervalo fechado (domínio XDO-07/CAL-001) — borda simbólica não
+// admite essa auditoria; a guarda de substituição cobre exatamente esse domínio disjunto.
+bool base_identically_zero(const Expression& base, CanonBudget& budget) {
+  const auto poly = canon_polynomial(base, Assumptions{}, budget);
+  return poly && canon_is_zero(*poly);
+}
+
+bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget) {
+  if (expression.is_null()) return false;
+  const auto args = expression.args();
+  if (!args.empty() && base_identically_zero(args[0], budget)) {
+    if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Log) return true;
+    if (expression.type() == NodeType::Pow && args.size() == 2)
+      if (const auto power = args[1].try_rational())
+        if (power->is_negative()) return true;   // 0^(−q): divergência literal na borda
+  }
+  for (const auto& arg : args)
+    if (pole_collides_with_bound(arg, budget)) return true;
+  return false;
+}
+
+// Resultado FTC-FORMAL sob primitiva CONFIRMADA PELO ORÁCULO: publica F(b)−F(a) como
+// ConditionalUnchecked — a MESMA semântica documentada do close_outer_stage vigente (convergência
+// assumida; forma provada por derivação em cada estágio; unverified()=true observa o rótulo).
+// Sem prova de fechamento (colisão de borda ou sem primitiva verificável) devolve nullopt:
+// AUSÊNCIA honesta, nunca ConditionalUnchecked por conveniência.
+std::optional<IntegrationResult> formal_stage_result(const Expression& accumulated,
+                                                     const IteratedRange& range) {
+  const auto difference = staged_bound_difference(accumulated, range);
+  if (!difference) return std::nullopt;
+  CanonBudget budget{1024};
+  if (pole_collides_with_bound(*difference, budget)) return std::nullopt;
+  IntegrationResult result;
+  result.status = IntegrationStatus::ConditionalUnchecked;
+  result.value = *difference;
+  TRACE_STEP("integrate/formal_boundary", accumulated, *difference,
+             "FTC-formal F(b)-F(a) sob primitiva confirmada pelo oráculo; convergência assumida");
+  return result;
+}
+
 bool rational_bounds(const IteratedRange& range) {
   return range.lower.try_rational().has_value() && range.upper.try_rational().has_value();
 }
 
+// Etapa externa com borda RACIONAL: tenta primeiro a definida pública (exata/PV/Divergent);
+// quando falha por valor NÃO dobrável (acumulada paramétrica), cai no caminho FTC-formal SOMENTE
+// com o gate CAL-001 provando ausência de polo no intervalo fechado — reuso direto de
+// has_interior_pole como verificação de continuidade de F sobre o intervalo (sem segunda verdade;
+// a mesma base de confiança que impediu a regressão ∫₋₁¹x⁻²dx = −2). Sem prova ⇒ propaga a
+// ausência ORIGINAL estruturada: publica apenas o que a prova fecha.
+IntegrationResult close_rational_outer(const Expression& accumulated, const IteratedRange& outer,
+                                       const IntegrateOptions& options) {
+  const IntegrationResult definite = integrate_definite(accumulated, outer, options);
+  if (definite.resolved()) return definite;
+  const auto lower = outer.lower.try_rational();
+  const auto upper = outer.upper.try_rational();
+  if (!lower || !upper) return definite;
+  if (calc_integ::has_interior_pole(accumulated, outer.variable, *lower, *upper)) return definite;
+  if (const auto formal = formal_stage_result(accumulated, outer)) return *formal;
+  return definite;   // propaga o motivo estruturado original
+}
+
 // Última etapa consome a acumulada na faixa MAIS EXTERNA (ranges.front(), feita por último —
-// ordem documentada no header). Bordas racionais seguem o caminho público exato; borda
-// simbólica que ainda depende de variável externa permanece como expressão formal
-// (ConditionalUnchecked: convergência assumida, forma provada por oráculo em cada estágio).
+// ordem documentada no header). Bordas racionais seguem o caminho público exato (com o fallback
+// demonstrado acima); borda simbólica produz a forma F(b)−F(a) sob primitiva verificada pelo
+// oráculo E guarda de colisão de borda (ConditionalUnchecked: convergência assumida).
 IntegrationResult close_outer_stage(const Expression& accumulated,
                                     const std::vector<IteratedRange>& ranges,
                                     const IntegrateOptions& options) {
   const IteratedRange& outer = ranges.front();
-  if (rational_bounds(outer)) return integrate_definite(accumulated, outer, options);
-  const auto difference = staged_bound_difference(accumulated, outer);
-  if (!difference) return missing(FailureKind::NotSupported);
-  IntegrationResult result;
-  result.status = IntegrationStatus::ConditionalUnchecked;
-  result.value = *difference;
-  return result;
+  if (rational_bounds(outer)) return close_rational_outer(accumulated, outer, options);
+  if (const auto formal = formal_stage_result(accumulated, outer)) return *formal;
+  return missing(FailureKind::NotSupported);
 }
 
 }  // namespace
@@ -1315,7 +1380,15 @@ IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const IntegrateOptions& options) {
   if (ranges.empty()) return missing(FailureKind::InvalidArgument);
-  if (ranges.size() == 1) return integrate_definite(expression, ranges.front(), options);
+  if (ranges.size() == 1) {
+    const IntegrationResult definite = integrate_definite(expression, ranges.front(), options);
+    // Fronteiras RACIONAIS preservam a delegação íntegra à definida (exata/PV/Divergent/ausência —
+    // pins vigentes). Borda SIMBÓLICA única ganha o caminho FTC-formal da classe (i): forma
+    // F(b)−F(a) sob primitiva confirmada pelo oráculo + guarda de colisão de borda.
+    if (definite.resolved() || rational_bounds(ranges.front())) return definite;
+    if (const auto formal = formal_stage_result(expression, ranges.front())) return *formal;
+    return missing(FailureKind::NotSupported);
+  }
   IntegrateOptions stage_options = options;
   stage_options.constants = ConstantPolicy::None;
   std::optional<Expression> accumulated = expression;
