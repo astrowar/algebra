@@ -96,6 +96,31 @@ void test_niveis_dourados() {
         "include_self permite reescrever a raiz antes de descer");
 }
 
+// --- ANCESTRAL-BLOCK: contrato documentado do early-return pós-substituição ---------------
+// Verdade MEDIDA (probe .szwork/probe_levelspec.cpp): em cadeias g(h(x)) = sin(cos(x)), o
+// primeiro nó qualifying trocado ENCERRA a ramificação (src/internal/walk.cpp, rebuild_levels —
+// "se replacement retorna, NÃO desce"), então at_depth(1) ≡ at_depth(2) ≡ every_level colapsam
+// no first-hit: TODOS produzem sin(f(x)); x no nível 2 jamais é visited. Contraste com a
+// referência EXTERNA Wolfram (Apply[f, sin(cos(x)), {2}] alcançaria os nós profundos isolados —
+// isso é referência documentada no comentário, NÃO expected deste produto). Quem precisa de
+// alcance posicional profundo usa replace_part (índice linear pré-order). Nada aqui afrouxa
+// assert: o pin fixa o comportamento real do motor como contrato.
+void test_ancestral_block_contrato() {
+  const Expression chain = sin(cos(X()));                 // raiz@0, cos@1, x@2
+  const Expression collapsed = sin(cf({X()}, "f"));       // sin(f(x)): ancestral trocado engole x
+  const Expression a3 = apply_at_levels(symbol("f"), chain, at_depth(1));
+  const Expression a4 = apply_at_levels(symbol("f"), chain, at_depth(2));
+  const Expression a5 = apply_at_levels(symbol("f"), chain, every_level());
+  check(expr_equal(a3, collapsed) && expr_equal(a4, a3) && expr_equal(a5, a3),
+        "ANCESTRAL-BLOCK [LEVELSPEC-DOC]: at_depth(k>=1) colapsa em first-hit em cadeias "
+        "(early-return de rebuild_levels bloqueia descendentes; A3=A4=A5=sin(f(x)))");
+  check(expr_equal(apply_at_levels(symbol("f"), chain, including_root()), cf({cos(X())}, "f")),
+        "ANCESTRAL-BLOCK: at_depth(0)/including_root trocam SÓ a raiz sem descer (A6/A7)");
+  RewriteRule seven = rule_immediate(9u, any(), number(7));
+  check(expr_equal(replace_at_levels(chain, {seven}, first_level()), sin(number(7))),
+        "ANCESTRAL-BLOCK: replace_at_levels obedece o MESMO bloqueio (cos trocado engole x)");
+}
+
 // --- Regras/fábricas (contratos de definitions.cpp já reais) -------------------
 void test_regras_imediatas_e_diferidas() {
   const RewriteRule immediate = rule_immediate(1u, of_type(NodeType::Add), number(0));
@@ -318,6 +343,7 @@ int main() {
   scenario("replace-all-ponto-fixo", test_replace_all_ponto_fixo);
   scenario("replace-part-dourado", test_replace_part_dourado);
   scenario("niveis-dourados", test_niveis_dourados);
+  scenario("ancestral-block-contrato", test_ancestral_block_contrato);
   scenario("regras-imediatas-e-diferidas", test_regras_imediatas_e_diferidas);
   scenario("tabela-por-valor", test_tabela_por_valor);
   scenario("rewrite-executavel", test_rewrite_executavel);

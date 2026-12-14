@@ -141,7 +141,11 @@ SYMMATH_API Expression replace_part(const Expression& expression, long long inde
 
 // Especificacao de niveis vem de engine/traversal.hpp (LevelSpec compartilhado).
 
-// Substituicao por nivel de aplicacao (analoge de Apply[f, expr, {2}]).
+// Substituicao por nivel de aplicacao — ANÁLOGO PARCIAL de Apply[f, expr, {n}] (Wolfram),
+// com contraste HONESTO declarado: em CADEIAS o nível aqui NÃO alcança descendentes de um nó
+// já trocado — o early-return pós-substituição (src/internal/walk.cpp, rebuild_levels) faz
+// ancestrais engolirem filhos, então at_depth(k>=1) colapsa em first-hit e o resultado pode
+// diferir do Apply[{k}] wolframiano (medição e golden: engine_rewriting_test ANCESTRAL-BLOCK).
 // Com depth == 0 equivale a trocar o cabecalho do no.
 SYMMATH_API Expression apply_at_levels(const Expression& function_term, const Expression& expression,
                            LevelSpec levels);

@@ -7,6 +7,13 @@ namespace symmath {
 
 namespace {
 
+// Qualificação CUMULATIVA dos níveis (1..depth; raiz só com include_self) — porém atenção: a
+// aplicação NÃO é a semântica wolframiana de Apply[f, expr, {n}] em cadeias. A autoridade é o
+// early-return logo abaixo (rebuild_levels: "se replacement retorna, NÃO desce", walk.cpp l.~24):
+// o primeiro nó qualifying trocado ENCERRA aquela ramificação, então ancestrais trocados ENGOLEM
+// descendentes e, em cadeias, at_depth(k>=1) COLAPSA no comportamento de first_level/first-hit
+// (medição pinada: tests/modules/engine_rewriting_test.cpp, cenário ANCESTRAL-BLOCK).
+// Para atingir um nível profundo isoladamente use replace_part (índice linear pré-order).
 bool qualifies(const LevelSpec& spec, long long depth) {
   if (depth == 0) return spec.include_self;
   if (spec.depth < 0) return true;             // -1: todos os niveis abaixo da raiz
