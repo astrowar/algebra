@@ -188,6 +188,20 @@ target_link_libraries(symmath_api_tour PRIVATE symmath)
 # Smoke test do tour: documentação viva que também valida que a superfície responde sem crash.
 add_test(NAME api_tour COMMAND symmath_api_tour)
 
+# TOURS POR FAMÍLIA (meta de flash ≤512 KB para o API Tour no ESP32, libstdc++ estático):
+# o monólito acima exercita TODA a superfície e mede ~985 KB stripped (proxy host estático —
+# docs/size_ledger.md §exemplos); os 7 alvos abaixo rodam UM cabeçalho examples/tour/tour_fam_*.hpp
+# cada e o gc-sections derruba os módulos que a família não toca, então CADA um cabe sob o orçamento.
+# Mesmas seções (extraídas verbatim do monólito em 22081aa): nenhum símbolo documentado sumiu.
+set(SYMMATH_TOUR_FAMILIES core algebra calculus analysis engine linalg numeric solver)
+foreach(tour_family IN ITEMS ${SYMMATH_TOUR_FAMILIES})
+  string(TOUPPER ${tour_family} tour_family_upper)
+  add_executable(tour_${tour_family} examples/tour/tour_family_main.cpp)
+  target_compile_definitions(tour_${tour_family} PRIVATE SYM_MATH_TOUR_FAMILY_${tour_family_upper})
+  target_link_libraries(tour_${tour_family} PRIVATE symmath)
+  add_test(NAME tour_${tour_family} COMMAND tour_${tour_family})
+endforeach()
+
 # Exemplo de física: formulação do problema + conferência externa da resposta
 add_executable(quartic_oscillator examples/quartic_oscillator.cpp)
 target_link_libraries(quartic_oscillator PRIVATE symmath)
@@ -416,7 +430,9 @@ endif()
 if(SYMMATH_EMBEDDED_FLAGS)
   target_compile_options(symmath PUBLIC -ffunction-sections -fdata-sections)
   foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
-                          embedded_min wolfram_recipes quartic_oscillator)
+                          embedded_min wolfram_recipes quartic_oscillator
+                          tour_core tour_algebra tour_calculus tour_analysis tour_engine
+                          tour_numeric tour_solver)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
     endif()
@@ -429,7 +445,9 @@ endif()
 find_program(STRIP_TOOL strip)
 if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
   foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
-                          embedded_min wolfram_recipes quartic_oscillator)
+                          embedded_min wolfram_recipes quartic_oscillator
+                          tour_core tour_algebra tour_calculus tour_analysis tour_engine
+                          tour_numeric tour_solver)
     if(TARGET ${target})
       add_custom_command(TARGET ${target} POST_BUILD
                          COMMAND ${STRIP_TOOL} --strip-all "$<TARGET_FILE:${target}>"
@@ -456,7 +474,9 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -DSYMMATH_NO_LIBC_FLOAT
     $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
   foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
-                          embedded_min wolfram_recipes quartic_oscillator)
+                          embedded_min wolfram_recipes quartic_oscillator
+                          tour_core tour_algebra tour_calculus tour_analysis tour_engine
+                          tour_numeric tour_solver)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
     endif()
@@ -471,7 +491,9 @@ if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(symmath PRIVATE -flto)
   foreach(lto_target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
-                              embedded_min wolfram_recipes quartic_oscillator)
+                              embedded_min wolfram_recipes quartic_oscillator
+                              tour_core tour_algebra tour_calculus tour_analysis tour_engine
+                              tour_numeric tour_solver)
     if(TARGET ${lto_target})
       target_compile_options(${lto_target} PRIVATE -flto)
       target_link_options(${lto_target} PRIVATE -flto)
