@@ -1,8 +1,8 @@
 # Schema dos casos da rede de testes (tabelas C++ canônicas)
 
-Os casos vivem como TABELAS C++ em `tests/net/net_corpus.hpp` (uma tabela estática por família:
+Os casos vivem como TABELAS C++ em `tests/net_corpus.hpp` (uma tabela estática por família:
 `table_equivalence`, `table_solve`, `table_calculus`, `table_series`, `table_algebra`,
-`table_holdout`), construídas pelas fábricas tipadas de `tests/net/case_runner.hpp`
+`table_holdout`), construídas pelas fábricas tipadas de `tests/case_runner.hpp`
 (`make_eq`, `make_solve`, `make_limit`, …). Antes existiram seis corpus JSONL em `tests/data/`
 carregados em runtime via `SYMMATH_NET_DATA_DIR`; foram migrados caso-a-caso na missão
 "simplificar" (saídas `--emit` provadamente BYTE-IDÊNTICAS nas 158 linhas) e os arquivos foram

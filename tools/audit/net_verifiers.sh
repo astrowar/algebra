@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # net_verifiers.sh — roda o binário consolidado symmath_net_regression em --emit (todas as famílias
-# das tabelas C++ de tests/net/net_corpus.hpp) e julga o JSONL resultante com o verificador
+# das tabelas C++ de tests/net_corpus.hpp) e julga o JSONL resultante com o verificador
 # independente SymPy/mpmath >= 50 dígitos. Chamado pelo ctest (net_external_verify) — ÚNICO gate
 # externo da casa. Antes: seis runners JSONL; hoje: UMA tabela canônica, UM caminho de emissão.
 # Uso: net_verifiers.sh <exe_symmath_net_regression> <python> <verify_net_cases.py>

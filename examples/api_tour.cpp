@@ -1,6 +1,6 @@
 // Tour da superfície pública SymMath — documentação executável COMPLETA do que existe hoje.
 // (Alvo único de exemplo "tour do estado atual": o antigo examples/demo.cpp — catálogo
-//  dois-por-operação — foi fundido aqui; os casos math dele já viviam em tests/modules e
+//  dois-por-operação — foi fundido aqui; os casos math dele já viviam na antiga tests/modules/ (hoje tests/ achatado) e
 //  neste tour, e o índice do registro tipado de Operation vive em sec_estados_catalogo.)
 //
 // Este arquivo não afirma resultados: ele mostra a FORMA das chamadas, imprime ao vivo o que o

@@ -38,7 +38,7 @@ citam; renomear alvo exige mover todas as citações no mesmo lote. Cosmético n
 uma string que aparece em golden/saída esperada, PARA-se nesse item e registra-se: saída observável
 não muda por causa de estética.
 
-**R5 — O corpus de rede (`tests/net/net_corpus.hpp`: `id`, `categoria`, campos `known_defect`,
+**R5 — O corpus de rede (`tests/net_corpus.hpp`: `id`, `categoria`, campos `known_defect`,
 `GAP`, `ausencia`) é imune a renomeação.** O runner reimprime esses campos no emit JSONL consumido
 por `tools/audit/verify_net_cases.py` (contrato documentado em `docs/tests/runner_schema.md`);
 renomear campo/valor interno do corpus quebra o verificador externo. Os tokens estruturais
@@ -88,7 +88,7 @@ de procedência NÃO prova ausência (BUG-17/DEC-15): assert também o status
 (nunca comparar dump como "conteúdo" quando o contrato é número).
 
 **M5 — Verificador externo: UM gate.** Casos que precisam de oráculo independente (SymPy/mpmath)
-entram na tabela `NetCase` (`tests/net/net_corpus.hpp`) e são julgados pelo gate único
+entram na tabela `NetCase` (`tests/net_corpus.hpp`) e são julgados pelo gate único
 `net_external_verify` via `--emit`. Caso novo needing oracle NÃO vira ctest solto nem script avulso.
 
 ---
@@ -128,8 +128,8 @@ lossy antigas permanecem testadas, mas os casos novos usam o canal completo (pre
 ## 4. Estrutura de arquivo de teste válido
 
 ```cpp
-// tests/modules/<familia>_<tema>_test.cpp
-#include "../harness.hpp"            // ou "harness.hpp" conforme profundidade
+// tests/<familia>_<tema>_test.cpp
+#include "harness.hpp"              // sempre direto: tests/ é um único diretório (ver §7)
 using namespace symmath::testing;    // check/check_dump/group/EXPECT_REJECT/X()/Y()/N()
 
 void test_<tema>() {                 // corpo ≤ 30 linhas (gate function_length vale aqui)
@@ -142,7 +142,9 @@ void test_<tema>() {                 // corpo ≤ 30 linhas (gate function_lengt
 SYM_MATH_REGISTER("<name>", "<family>", symmath_suite_<name>)
 ```
 
-Proibido: `main()` em arquivo de teste (só nos drivers `run_*.cpp`); contagem manual de verificações
+Proibido: `main()` em arquivo de teste (vive só nos entry-points `runner_*.cpp`; única exceção
+histórica: `trace_steps_test.cpp`, alvo autônomo do canal de diagnóstico SYMMATH_TRACE que não usa
+o filtro argv); contagem manual de verificações
 (o harness conta e imprime `suite_resumo`); segundo harness/cópia de helpers de contagem.
 
 ---
@@ -168,7 +170,40 @@ sink, refator) PROVAM saída byte-idêntica contra log de referência capturado 
 | Macros/funções de asserção, contadores | `tests/harness.hpp` |
 | Tolerâncias canônicas | `tests/harness.hpp` (`tol_decimal`/`tol_numeric`/`tol_complex`) |
 | Registro nome→família de suíte | linha `SYM_MATH_REGISTER` de cada arquivo + `CMakeLists.txt` |
-| Casos da rede (dados) | `tests/net/net_corpus.hpp` |
+| Casos da rede (dados) | `tests/net_corpus.hpp` |
 | Formato do emit/JSONL externo | `docs/tests/runner_schema.md` |
 | Cobertura por família | `docs/tests/coverage_map.md` |
 | Este documento (regras) | `tests/CONVENTIONS.md` |
+
+---
+
+## 7. Layout de `tests/` — UM diretório, UM padrão (decisão registrada)
+
+**Decisão:** todos os arquivos de teste vivem diretamente em `tests/`. Os antigos subdiretórios
+`tests/modules/`, `tests/net/` e `tests/regression/` foram EXTINTOS (movimento com `git mv`
+lote-a-lote; histórico preservado via `git log --follow`). Justificativa: nenhum subdir carregava
+informação estrutural — todo `.cpp` compila direto contra os include directories propagados da lib
+(`include/`, `src/`), e o que as pastas comunicavam (tipo de frente) já vive no NOME do arquivo e
+na linha `SYM_MATH_REGISTER`. Três convenções convivendo era exatamente a fricção que a decisão
+remove.
+
+**Nomenclatura resultante (uma linha por tipo de arquivo):**
+
+| Tipo | Padrão | Exemplo |
+|---|---|---|
+| Suíte auto-registrante | `<familia>_<tema>_test.cpp` | `linalg_test.cpp`, `core_format_test.cpp` |
+| Entry-point de binário | `runner_<sufixo-do-alvo>.cpp` (alvo = `symmath_<sufixo>`) | `symmath_math_tests` ↔ `runner_math_tests.cpp` |
+| Infraestrutura compartilhada | `*.hpp` (+ impl. de suítes em `*_test.cpp`) | `harness.hpp`, `case_runner.hpp`, `net_corpus.hpp` |
+| Regras deste doc | `CONVENTIONS.md` | — |
+
+**Suíte nova — criar arquivo × adicionar grupo:** o padrão é ADICIONAR um `group(...)` a um
+arquivo existente da mesma família/tema (ex.: caso novo de solver → `solver_solve_test.cpp`).
+Arquivo NOVO `<familia>_<tema>_test.cpp` só se justifica quando o tema não tem dono claro nos
+arquivos atuais; ao criar, listar o arquivo no `add_executable` do binário certo no CMakeLists
+(arquivos JÁ listados exigem zero edição de CMake) e registrar com `SYM_MATH_REGISTER` no fim do
+arquivo (R2). Runner só muda se nascer um QUARTO binário: aí `runner_<novo-sufixo>.cpp` segue a
+mesma tabela acima.
+
+**Binários e seus entry-points (estáveis, R3):** `symmath_contract_tests` ← `runner_contract_tests.cpp`;
+`symmath_math_tests` ← `runner_math_tests.cpp`; `symmath_net_regression` ← `runner_net_regression.cpp`
+(é este runner que também implementa `--emit ARQUIVO`, caminho do gate externo).

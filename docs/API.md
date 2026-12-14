@@ -6,7 +6,7 @@ reais: núcleo numérico/estrutural (Fase 1), engine de reescrita (Fase 2), álg
 `src/internal/poly_canon.{hpp,cpp}`; solver/linalg/numeric (Fase 5) com provas por posto,
 Bareiss sobre Integer arbitrário, solve exato com deflação Ruffini e cotas `Rigorous` genuínas.
 Stubs honestos residuais e gaps documentados: `IntegrateOverRegion` (gap de API), `solve` grau≥3
-sem fatoração racional → `NotSupported`. Os valores dourados assertivos vivem em `tests/modules/`
+sem fatoração racional → `NotSupported`. Os valores dourados assertivos vivem em `tests/`
 (core_integrity, engine_matching/rewriting, algebra_*, calculus_*, linalg, numeric_solver).
 Este documento substitui integralmente a versão anterior
 (arquivada em `docs/archive/API_v1_pre_reescrita.md`), que havia acumulado drift: falava de

@@ -217,10 +217,11 @@ include/symmath/
 src/{core,algebra,engine,calculus,linalg,numeric,solver}/*.cpp — implementações reais
 src/internal/            text (formatação única) · poly_canon (canonical-kernel) ·
                          trig_identities · walk · node_build · term_apply
-tests/ — TRÊS binários consolidados (registro automático de suítes + filtro argv no ctest):
+tests/ — layout achatado, UM padrão (ver tests/CONVENTIONS.md §7): suítes `<familia>_<tema>_test.cpp`,
+         entry-points `runner_*.cpp`; TRÊS binários consolidados (registro automático de suítes + filtro argv no ctest):
          symmath_contract_tests (api_shape/usage/physics + core_*), symmath_math_tests (demais
          families: algebra/engine/calculus/solver/adversarial/linalg/cross_domain) e
-         symmath_net_regression (regressão + corpus tabelado tests/net/net_corpus.hpp — fonte
+         symmath_net_regression (regressão + corpus tabelado tests/net_corpus.hpp — fonte
          canônica dos 158 casos da rede; sem JSONL em runtime). Goldens citam fontes por assert:
          G&R, spec dos 200 testes, algebra_old. Regras de nomenclatura/metodologia/usos das APIs:
          tests/CONVENTIONS.md (fonte única: R1–R6 nomenclatura, M1–M5 metodologia, A1–A5 APIs).

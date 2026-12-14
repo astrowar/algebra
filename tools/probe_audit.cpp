@@ -32,7 +32,7 @@
 //   * numeric/roots.hpp ........... nroots, find_root, RootsResult/FindRootResult
 //   * numeric/optimize.hpp ........ find_minimum, OptimizationResult
 //   * numeric/ode.hpp ............. OdeSystem/OdeRange/ode_solve_numeric, OdeSolution
-// Estilo de construção de AST follow tools/gr_probe.cpp e tests/modules/*.
+// Estilo de construção de AST follow tools/gr_probe.cpp e tests/*_test.cpp..
 // (solver_solve_test.cpp: solve({cond_equal(p, 0)}, {X()}); numeric_solver_test.cpp: OdeSystem
 //  com derivative_term/custom_function; gr_probe.cpp: IntegrateOptions.constants=None.)
 

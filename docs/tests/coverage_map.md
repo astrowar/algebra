@@ -1,7 +1,7 @@
 # Coverage map da rede de testes — missão "rede" (frentes 1–5)
 
 > **MISSÃO "simplificar" (lote atual):** os seis corpus `tests/data/*.jsonl` migraram para as
-> tabelas C++ de `tests/net/net_corpus.hpp` (casos-idênticos; emit provadamente byte-idêntico às
+> tabelas C++ de `tests/net_corpus.hpp` (casos-idênticos; emit provadamente byte-idêntico às
 > 158 linhas) e os 26 binários de teste colapsaram em 3 (`symmath_contract_tests`,
 > `symmath_math_tests`, `symmath_net_regression`) selecionados por filtro argv no ctest.
 > Contagem por família inalterada: equivalence 44, solve 19, calculus 29, series 8, algebra 8,
