@@ -31,7 +31,6 @@ Expression rational_list(const std::vector<Rational>& values) {
 using detail::RatGrid;
 using detail::RatVec;
 
-Rational rsub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
 
 Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
 
@@ -90,7 +89,7 @@ bool eliminate_lu_column(RatGrid& grid, std::vector<long long>& permutation, std
     grid[row][column] = factor.value_or(Rational{});
     if (!factor) continue;
     for (std::size_t index = column + 1; index < n; ++index)
-      grid[row][index] = rsub(grid[row][index], canon_rat_mul(*factor, grid[column][index]));
+      grid[row][index] = detail::rat_sub(grid[row][index], canon_rat_mul(*factor, grid[column][index]));
   }
   return true;
 }
@@ -136,7 +135,7 @@ RatVec forward_substitute(const RatGrid& lower, const RatVec& rhs) {
   for (std::size_t row = 0; row < rhs.size(); ++row) {
     Rational accumulator = rhs[row];
     for (std::size_t column = 0; column < row; ++column)
-      accumulator = rsub(accumulator, canon_rat_mul(lower[row][column], result[column]));
+      accumulator = detail::rat_sub(accumulator, canon_rat_mul(lower[row][column], result[column]));
     result[row] = accumulator;
   }
   return result;
@@ -148,7 +147,7 @@ RatVec back_substitute(const RatGrid& upper, const RatVec& rhs) {
     const auto index = static_cast<std::size_t>(row);
     Rational accumulator = rhs[row];
     for (std::size_t column = index + 1; column < rhs.size(); ++column)
-      accumulator = rsub(accumulator, canon_rat_mul(upper[index][column], result[column]));
+      accumulator = detail::rat_sub(accumulator, canon_rat_mul(upper[index][column], result[column]));
     // A divisão pela diagonal vem DEPOIS da acumulação — não antes.
     const auto quotient = canon_rat_div(accumulator, upper[index][index]);
     result[index] = quotient.value_or(Rational{});

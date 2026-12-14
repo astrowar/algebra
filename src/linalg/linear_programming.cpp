@@ -79,10 +79,6 @@ LpResult unsupported(const char* reason) {
   return result;
 }
 
-Rational rsub(const Rational& left, const Rational& right) {
-  return canon_rat_add(left, canon_rat_neg(right));
-}
-
 Rational signed_unit(int sign) {
   return sign > 0 ? Rational{1} : canon_rat_neg(Rational{1});
 }
@@ -254,7 +250,7 @@ void expand_matrix(const detail::RatGrid& matrix, const detail::RatVec& rhs,
     Rational right = rhs[row];
     for (const VariablePlan& variable : expansion.plan)
       if (!variable.split)
-        right = rsub(right, canon_rat_mul(matrix[row][variable.variable], variable.shift));
+        right = detail::rat_sub(right, canon_rat_mul(matrix[row][variable.variable], variable.shift));
     expansion.matrix.push_back(std::move(line));
     expansion.rhs.push_back(right);
   }
@@ -269,7 +265,7 @@ void append_upper_bound_rows(const BoundSet& bounds, Expansion& expansion) {
     line[variable.first_column] = Rational{1};
     Rational right = *bounds.upper[index];
     if (!variable.split)
-      right = rsub(right, variable.shift);            // y <= u - l
+      right = detail::rat_sub(right, variable.shift);            // y <= u - l
     else
       line[variable.first_column + 1] = canon_rat_neg(Rational{1});   // p - q <= u
     expansion.matrix.push_back(std::move(line));
@@ -294,7 +290,7 @@ detail::RatVec reconstruct(const detail::RatVec& values, const std::vector<Varia
   detail::RatVec original;
   for (const VariablePlan& variable : plan) {
     if (variable.split) {
-      original.push_back(rsub(values[variable.first_column], values[variable.first_column + 1]));
+      original.push_back(detail::rat_sub(values[variable.first_column], values[variable.first_column + 1]));
       continue;
     }
     original.push_back(canon_rat_add(variable.shift, values[variable.first_column]));

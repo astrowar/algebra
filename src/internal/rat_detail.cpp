@@ -12,10 +12,6 @@ namespace detail {
 
 namespace {
 
-Rational rat_sub(const Rational& a, const Rational& b) {
-  return canon_rat_add(a, canon_rat_neg(b));
-}
-
 // Normaliza a linha pelo pivo: pivo vira 1 (aritmetica canonica canon_rat_* — sem segunda verdade).
 void normalize_pivot_row(RatVec& row, std::size_t pivot_column) {
   const auto inverse = canon_rat_div(Rational{1}, row[pivot_column]);
@@ -107,6 +103,10 @@ Vector grid_to_vector(const RatVec& values) {
   result.reserve(values.size());
   for (const Rational& value : values) result.push_back(canon_rat_expr(value));
   return result;
+}
+
+Rational rat_sub(const Rational& a, const Rational& b) {
+  return canon_rat_add(a, canon_rat_neg(b));
 }
 
 Integer integer_lcm(const std::vector<Integer>& values) {

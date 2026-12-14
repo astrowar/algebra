@@ -11,7 +11,6 @@ namespace detail {
 
 namespace {
 
-Rational rsub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
 
 RatVec negated_row(const RatVec& row) {
   RatVec result;
@@ -32,7 +31,7 @@ Rational reduced_cost(const SimplexTableau& tableau, const RatVec& objective, st
   for (std::size_t row = 0; row < tableau.rows.size(); ++row) {
     const Rational weight = objective[tableau.basis[row]];
     if (!weight.is_zero())
-      accumulator = rsub(accumulator, canon_rat_mul(weight, tableau.rows[row][column]));
+      accumulator = detail::rat_sub(accumulator, canon_rat_mul(weight, tableau.rows[row][column]));
   }
   return accumulator;
 }
@@ -85,7 +84,7 @@ void pivot(SimplexTableau& tableau, std::size_t pivot_row, std::size_t entering)
     if (factor.is_zero()) continue;
     for (std::size_t column = 0; column < width; ++column)
       tableau.rows[row][column] =
-          rsub(tableau.rows[row][column], canon_rat_mul(factor, pivot_line[column]));
+          detail::rat_sub(tableau.rows[row][column], canon_rat_mul(factor, pivot_line[column]));
   }
   tableau.basis[pivot_row] = entering;
 }

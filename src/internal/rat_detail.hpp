@@ -50,6 +50,9 @@ struct RrefResult {
   long long rank = 0;
 };
 
+// Subtração racional canônica única (unifica rsub replicado em solve/lp_detail/linear_programming).
+Rational rat_sub(const Rational& a, const Rational& b);
+
 // Eliminacao completa (Gauss-Jordan) sobre racionais: pivô é escolhido por prova de nonzero.
 RrefResult rat_rref(RatGrid matrix);
 
