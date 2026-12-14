@@ -954,3 +954,34 @@ removem nada por si — fusão REAL exigiria remover `format()`/getters-que-devo
 (autorizado pelo dono); NÃO executado nesta rodada (registrar antes: qual símbolo sai, apêndices
 HY-07, consumers examples/tests) — pendente de coordenação com o agente de exemplos, pois o tour consome
 essas superfícies.
+
+### 9.10 Shim EH de link (ALTO IMPACTO — revisar primeiro) — MAIOR GANHO EMBED-EST da missão
+
+**O que é:** `src/internal/embedded_eh_shim.cpp` define `__cxa_demangle` (linkage C, retorno
+nullptr+status=-1 = ausência honesta) sob `SYMMATH_NO_EXCEPTIONS`, e o perfil embarcado ganha
+`-Wl,-u,__cxa_demangle` em `target_link_options(symmath PUBLIC …)` (CMakeLists). Sem o `-u` o
+membro do shim nem entra no link (arquivo estático só é escavado sob demanda) — descoberto na hora
+com map: `libstdc++.a(vterminate.o) (__cxa_demangle)` puxava `cp-demangle.o` (~58 KB de seções).
+
+**Medido (rebuild limpo, ambos alvos):**
+| Métrica | Antes | Depois | Δ |
+|---|---:|---:|---:|
+| EMBED-EST embedded_min.stripped | 230 414 | **171 534** | **−58 880** |
+| EMBED-EST api_tour.stripped | 983 566 | **924 686** | **−58 880** |
+| CANÔNICA embedded_min/api_tour | 45 070 / 798 734 | 45 070 / 798 734 | 0 (DLL não pagava o demangler) |
+| Soma objetos module_budget | 759 456 | 759 472 | +16 (obj do shim vazio fora do profile) |
+
+**Comportamento antigo→novo (explícito):** em CAMINHOS DE BUG que chamam std::terminate com exceção
+ativa, a saída deixa de imprimir o nome mangled do tipo ("terminate called after throwing an
+instance of 'X'" → "of unknown type"). Sob NO_EXCEPTIONS a library NUNCA lança (reject()/abort em
+core/trap.cpp); o handler verbose é código morto conceitual — nada de resultado matemático muda.
+Critério de reversão: remover o flag `-Wl,-u,__cxa_demangle` do bloco SYMMATH_EMBEDDED_PROFILE +
+apagar o shim = volta EXATA ao comportamento anterior. Provas: build-embed limpo rc=0 · binários
+rodam rc=0 · ctest contract/math/net 14/14 verde (host, exceções ligadas: shim compila VAZIO lá) ·
+module_budget/function_length rc=0. Registro no TODO §MED: LIBSIZE-EH-SHIM (ALTO).
+
+**Correção colateral necessária descoberta na rodada:** o blob de `tools/modules.manifest` em git
+estava com CRLF (contra `.gitattributes eol=lf`) desde um commit compartilhado anterior — isso
+quebrava o token final de cada padrão e o portão de cobertura textual passou a reportar "0 donos"
+para arquivos cuja última pattern era a única dono (rat_detail.cpp etc.). Normalizado para LF neste
+lote; portão verde de novo. Qualquer futura reescrita do manifest deve preservar LF.

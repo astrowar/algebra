@@ -85,6 +85,7 @@ add_library(symmath
   src/core/numeric_value.cpp
   src/core/rational_value.cpp
   src/core/trap.cpp
+  src/internal/embedded_eh_shim.cpp
   src/core/format.cpp
   src/core/head.cpp
   src/core/complexity.cpp
@@ -455,6 +456,14 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -fno-threadsafe-statics -fno-ident -fno-asynchronous-unwind-tables -fno-unwind-tables
     -DSYMMATH_NO_LIBC_FLOAT
     $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
+  # Shim EH de link sob NO_EXCEPTIONS: força a resolução de __cxa_demangle ANTES do archive da
+  # libstdc++, para que src/internal/embedded_eh_shim.cpp (definição forte) vença cp-demangle.o.
+  # Medido (EMBED-EST, docs/size_ledger.md §9.9): −58.880 B nos DOIS binários estáticos
+  # (embedded_min 230414→171534; api_tour 983566→924686). Sem o -Wl,-u o membro do shim nem entra
+  # no link (archive só é escavado sob demanda). Reversão completa = remover este flag + o shim.
+  if(SYMMATH_NO_EXCEPTIONS AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_link_options(symmath PUBLIC "-Wl,-u,__cxa_demangle")
+  endif()
   foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
