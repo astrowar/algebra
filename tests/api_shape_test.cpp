@@ -2321,6 +2321,30 @@ void test_dec15_provenance_surface() {
         "[DEC-15] find_instance_with_status: testemunha + failure/conditions espelhados do núcleo");
 }
 
+// [ROAD-007..010] Superfície pública dos fundamentos algébricos landeados: o gate de
+// cobertura de símbolos exercita AQUI; o esperado matemático vive em linalg_test e
+// algebra_expand_factor_test (cada valor conferido por OUTRO meio, lá).
+void test_algebra_fundamentos_road_surface() {
+  const Matrix simbolica = Matrix::from_rows({{symbol("a"), symbol("b")}, {symbol("c"), symbol("d")}});
+  const DetResult determinante = determinant(simbolica);
+  check(determinante.failure == FailureKind::None && !determinante.value.is_null(),
+        "det simbolo publica forma via cofatores canonicos (ROAD-007)");
+  const Expression um_menos = add({pow(X(), number(2)), number(-1)});          // x²-1
+  const Expression resultante = polynomial_resultant(um_menos, pow(X(), number(2)), X());
+  check(expr_equal(resultante, number(1)), "Res(x²-1, x²) = lc^deg·∏g(αᵢ) = 1·1·1 = 1 à mao (ROAD-008)");
+  const Expression quadrado = add({pow(X(), number(2)), mul({number(-3), X()}), number(2)});
+  const Expression discriminante = polynomial_discriminant(quadrado, X());
+  check(expr_equal(discriminante, number(1)), "disc(x²-3x+2) = b²-4ac = 1 à mao (ROAD-009)");
+  const SquareFreeResult decomposition = square_free_decomposition(
+      expand(mul({pow(add({X(), number(-1)}), number(2)), add({X(), number(1)})})), X());
+  check(decomposition.failure == FailureKind::None && !decomposition.parts.empty() &&
+            !decomposition.parts[0].factor.is_null(),
+        "SquareFreeResult carrega parts tipadas (ROAD-010)");
+  const SquareFreePart primeira = decomposition.parts.front();
+  check(primeira.multiplicity >= 1 && !primeira.factor.is_null(),
+        "SquareFreePart expoe multiplicity/factor como acessores nomeados");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2336,7 +2360,8 @@ static int symmath_suite_api_shape() {
     &test_decimal_formatting, &test_exactness_vs_floating_point, &test_numeric_axis_declarations, &test_multiple_solutions_contract,
     &test_vector_channels_surface, &test_frontier_reports_des12f,
     &test_frontier_reports_collect_simplify_des12f,
-    &test_abstract_function_surface_fase1, &test_dec15_provenance_surface};
+    &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
+    &test_algebra_fundamentos_road_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }
