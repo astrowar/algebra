@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "symmath/algebra/complex.hpp"          // complex_conjugate/real_part (bases reais)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
 #include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
@@ -68,13 +69,20 @@ std::vector<std::pair<Identifier, Expression>> fresh_constants(
   return constants;
 }
 
-// Combina termos SEMELHANTES sobre ADD/MUL com coeficientes racionais EXATOS (aritmética de
-// corpo via Integer, jamais aproximação). Duas normalizações além da Coleção básica:
-//   * expoentes de EXP se somam: exp(a)·exp(b) vira uma única entrada com argumento acumulado
-//     (identidade EXATA em todo ℂ, sem ambiguidade de ramo) — o colapso de e^{-2x}·e^{2x} é o que
-//     destrava a prova do fator integrante;
-//   * qualquer outro nó vira chave opaca — combina apenas o que o anel garante.
-// Conservador por contrato: coeficientes que não somam zero ⇒ false (ausência, nunca palpite).
+// ===== Combinador local de termos semelhantes (prova de resíduo) =====
+// Normalização polinomial LOCAL e conservadora: expande produtos sobre somas (axiomas do anel),
+// trata qualquer outra folha como átomo OPACO e acumula coeficientes racionais EXATOS via
+// Integer (corpo — nunca aproximação). Duas identidades extras, ambas exatas na semântica da
+// casa: exp(a)·exp(b) soma argumentos (sem ambiguidade de ramo) e pow(base racional positiva,
+// expoente racional) acumula/soma expoentes. Orçamento determinístico: estourado ⇒ false
+// (ausência tipada), jamás palpite. Full_simplify continua sendo a PRIMEIRA tentativa; isto é a
+// segunda camada porque ele deixa inertes casos como 2·(½p)−p ou (−√2)²−2 (medido na fase .4).
+struct AtomOrder {
+  bool operator()(const Expression& left, const Expression& right) const {
+    return structural_less(left, right);
+  }
+};
+
 struct FactorKeyOrder {
   bool operator()(const std::vector<Expression>& left,
                   const std::vector<Expression>& right) const {
@@ -102,13 +110,16 @@ bool exponent_map_less(const ExponentMap& left, const ExponentMap& right) {
 }
 
 struct FactorKey {
-  std::vector<Expression> plain;   // fatores-átomo fora de exp/racional
+  std::vector<Expression> plain;   // fatores-átomo fora de exp/racional/pow racional
   ExponentMap exps;                // contribuições canônicas dos argumentos de exp
+  ExponentMap radicals;            // potências racionais de bases racionais positivas
   bool operator<(const FactorKey& other) const {
     FactorKeyOrder order;
-    if (!order(plain, other.plain)) return false;
-    if (order(other.plain, plain)) return true;
-    return exponent_map_less(exps, other.exps);
+    if (order(plain, other.plain)) return true;
+    if (order(other.plain, plain)) return false;
+    if (exponent_map_less(exps, other.exps)) return true;
+    if (exponent_map_less(other.exps, exps)) return false;
+    return exponent_map_less(radicals, other.radicals);
   }
 };
 
@@ -117,13 +128,17 @@ Rational rational_product(const Rational& left, const Rational& right) {
                   left.denominator() * right.denominator());
 }
 
+std::optional<Rational> rational_integer_power(const Rational& base, long long exponent);
+
+Expression expression_of_rational(const Rational& value);
+
 Rational rational_sum(const Rational& left, const Rational& right) {
   const Integer cross = left.numerator() * right.denominator() +
                         right.numerator() * left.denominator();
   return Rational(cross, left.denominator() * right.denominator());
 }
 
-// Achata SOMAS recursivamente (Add é plano canônico da casa); demais nós são átomos.
+// Achata SOMAS recursivamente (Add é plano canônico da casa); demais nós são um termo só.
 void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
   if (expression.type() == NodeType::Add) {
     for (const Expression& term : expression.args()) flatten_sum(term, terms);
@@ -132,71 +147,288 @@ void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
   terms.push_back(expression);
 }
 
-// Fatora um termo: coeficiente racional × átomos opacos × acumulação de argumentos de exp.
-// exp(a)·exp(b) soma as contribuições de a e b no mesmo acumulador (idenidade exata do exp);
-// qualquer outro nó vira átomo opaco — seguro sob semântica de anel.
 void accumulate_exponent(const Expression& argument, ExponentMap& exponents);
 
-void factorize_term(const Expression& term, Rational& coefficient,
-                    std::vector<Expression>& plain, ExponentMap& exponents) {
-  if (term.type() == NodeType::Mul) {
-    for (const Expression& factor : term.args())
-      factorize_term(factor, coefficient, plain, exponents);
-    return;
+// Monômio parcial: coeficiente racional × chave (átomos + exponenciais + radicais).
+struct Monomial {
+  Rational coefficient{1};
+  std::vector<Expression> plain;
+  ExponentMap exps;
+  ExponentMap radicals;
+};
+
+void merge_exponent_maps(ExponentMap& target, const ExponentMap& addition) {
+  for (const auto& entry : addition) {
+    const Rational merged = rational_sum(target.count(entry.first) ? target[entry.first]
+                                                                   : Rational{0},
+                                         entry.second);
+    if (merged.is_zero()) target.erase(entry.first);   // expoente nulo SOME do monômio
+    else target[entry.first] = merged;
   }
-  if (auto value = term.try_rational()) {
-    coefficient = rational_product(coefficient, *value);
-    return;
-  }
-  if (term.type() == NodeType::Fn && term.fn_kind() == FnKind::Exp) {
-    accumulate_exponent(term.args().front(), exponents);
-    return;
-  }
-  plain.push_back(term);
 }
 
-// Um termo do argumento de exp entra no acumulador com sua chave de fatores e coeficiente;
-// exp aninhado dentro do próprio argumento fica OPACO (conservador: nunca inventa identidade).
-void accumulate_exponent(const Expression& argument, ExponentMap& exponents) {
-  std::vector<Expression> subterms;
-  flatten_sum(argument, subterms);
-  for (const Expression& subterm : subterms) {
-    Rational coefficient{1};
-    std::vector<Expression> plain;
-    ExponentMap nested;
-    factorize_term(subterm, coefficient, plain, nested);
-    if (!nested.empty()) {
-      plain.assign(1, subterm);
-      coefficient = Rational{1};
+// Zeras as entradas de expoente nulo que sobreviveram ao caminho-base (consistência de chave).
+void prune_zero_exponents(ExponentMap& exponents) {
+  std::vector<std::vector<Expression>> dead;
+  for (const auto& entry : exponents)
+    if (entry.second.is_zero()) dead.push_back(entry.first);
+  for (const auto& key : dead) exponents.erase(key);
+}
+
+// pow(base racional positivo, expoente racional): expoente INTEIRO dobra no coeficiente
+// (aritmética exata, sem ambiguidade); fração acumula em `radicals` para somar entre termos.
+bool factorize_rational_power(const Expression& term, Rational& coefficient,
+                              ExponentMap& radicals) {
+  const auto base = term.args()[0].try_rational();
+  const auto exponent = term.args()[1].try_rational();
+  if (!base || !exponent) return false;
+  if (exponent->denominator() == Integer{1}) {
+    const auto powered = rational_integer_power(*base, exponent->numerator().to_long_long());
+    if (!powered) return false;
+    coefficient = rational_product(coefficient, *powered);
+    return true;
+  }
+  if (base->is_negative() || base->is_zero()) return false;   // ramo: só base positiva
+  const std::vector<Expression> key{term.args()[0]};
+  radicals[key] = rational_sum(radicals[key], *exponent);
+  return true;
+}
+
+// Fatora um FATOR (nunca uma soma):Mul recursivo, racional dobra, exp acumula argumento,
+// pow racional cai em radicais; demais nós são átomos opacos.
+void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& budget) {
+  if (--budget == 0) return;   // estouro: resto fica inerte e a prova falha honestamente
+  if (factor.type() == NodeType::Mul) {
+    for (const Expression& inner : factor.args()) factorize_factor(inner, monomial, budget);
+    return;
+  }
+  if (auto value = factor.try_rational()) {
+    monomial.coefficient = rational_product(monomial.coefficient, *value);
+    return;
+  }
+  if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp) {
+    accumulate_exponent(factor.args().front(), monomial.exps);
+    return;
+  }
+  if (factor.type() == NodeType::Pow && factorize_rational_power(factor, monomial.coefficient,
+                                                                 monomial.radicals))
+    return;
+  monomial.plain.push_back(factor);
+}
+
+// Expansão distributiva COMPLETA: cada produto abre sobre todas as somas aninhadas.
+bool expand_monomials(const Expression& expression, std::vector<Monomial>& out,
+                      unsigned& budget) {
+  if (expression.type() == NodeType::Add) {
+    for (const Expression& term : expression.args())
+      if (!expand_monomials(term, out, budget)) return false;
+    return true;
+  }
+  if (expression.type() == NodeType::Mul) {
+    std::vector<Monomial> partial{Monomial{}};
+    for (const Expression& factor : expression.args()) {
+      std::vector<Monomial> factor_terms;
+      if (!expand_monomials(factor, factor_terms, budget)) return false;
+      std::vector<Monomial> merged;
+      for (const Monomial& left : partial)
+        for (const Monomial& right : factor_terms) {
+          Monomial product;
+          product.coefficient = rational_product(left.coefficient, right.coefficient);
+          product.plain = left.plain;
+          for (const Expression& atom : right.plain) product.plain.push_back(atom);
+          std::sort(product.plain.begin(), product.plain.end(), AtomOrder{});
+          product.exps = left.exps;
+          merge_exponent_maps(product.exps, right.exps);
+          product.radicals = left.radicals;
+          merge_exponent_maps(product.radicals, right.radicals);
+          merged.push_back(product);
+        }
+      partial.swap(merged);
+      if (partial.size() > 512u) return false;   // teto determinístico de expansão
     }
-    exponents[plain] = rational_sum(exponents[plain], coefficient);
+    for (Monomial& monomial : partial) out.push_back(monomial);
+    return true;
+  }
+  Monomial monomial;
+  factorize_factor(expression, monomial, budget);
+  out.push_back(monomial);
+  return true;
+}
+
+// Expoentes inteiros que sobreviverem aos radicais viram fator racional do coeficiente.
+void fold_integral_radicals(Monomial& monomial) {
+  std::vector<std::vector<Expression>> integral_keys;
+  for (const auto& entry : monomial.radicals) {
+    if (entry.second.denominator() != Integer{1}) continue;
+    const auto base = entry.first.front().try_rational();
+    if (!base) continue;
+    const auto powered = rational_integer_power(*base, entry.second.numerator().to_long_long());
+    if (!powered) continue;
+    monomial.coefficient = rational_product(monomial.coefficient, *powered);
+    integral_keys.push_back(entry.first);
+  }
+  for (const auto& key : integral_keys) monomial.radicals.erase(key);
+}
+
+// Um termo do argumento de exp entra no acumulador expandido distributivamente;
+// somas dentro do expoente ficam OPACAS (conservador: nunca inventa identidade nova).
+void accumulate_exponent(const Expression& argument, ExponentMap& exponents) {
+  std::vector<Monomial> terms;
+  unsigned budget = 256;
+  if (!expand_monomials(argument, terms, budget)) {
+    exponents[{argument}] = rational_sum(exponents[{argument}], Rational{1});
+    return;
+  }
+  for (const Monomial& monomial : terms) {
+    if (!monomial.plain.empty() || !monomial.exps.empty() || !monomial.radicals.empty()) {
+      FactorKey key;
+      key.plain = monomial.plain;
+      key.exps = monomial.exps;
+      key.radicals = monomial.radicals;
+      exponents[key.plain] = rational_sum(exponents[key.plain], monomial.coefficient);
+      continue;
+    }
+    exponents[std::vector<Expression>{}] =
+        rational_sum(exponents[std::vector<Expression>{}], monomial.coefficient);
   }
 }
 
 bool combined_coefficients_vanish(const Expression& residual) {
-  std::vector<Expression> terms;
-  flatten_sum(residual, terms);
+  std::vector<Monomial> monomials;
+  unsigned budget = 4096;
+  if (!expand_monomials(residual, monomials, budget)) return false;
   std::map<FactorKey, Rational> accumulated;
-  for (const Expression& term : terms) {
-    Rational coefficient{1};
-    std::vector<Expression> plain;
-    ExponentMap exponents;
-    factorize_term(term, coefficient, plain, exponents);
-    const FactorKey key{std::move(plain), std::move(exponents)};
-    accumulated[key] = rational_sum(accumulated[key], coefficient);
+  for (Monomial& monomial : monomials) {
+    fold_integral_radicals(monomial);
+    prune_zero_exponents(monomial.exps);
+    prune_zero_exponents(monomial.radicals);
+    const FactorKey key{monomial.plain, monomial.exps, monomial.radicals};
+    accumulated[key] = rational_sum(accumulated[key], monomial.coefficient);
   }
   for (const auto& entry : accumulated)
     if (!entry.second.is_zero()) return false;
   return true;
 }
 
-// Prova de resíduo: canoniza e exige igualdade estrutural com zero (canal medido na Fase 0);
-// falhando isso, tenta o combinador de termos semelhantes (mesmo padrão conservador).
+// ===== Normalização LOCAL de potências para a prova de resíduo (Fase .4) =====
+// Duas identidades EXATA under a semântica da casa (sqrt é pow(x,1/2), ramo principal):
+//   (1) ((n)^a)^b → n^{a·b} para base RACIONAL n>0 (real positivo ⇒ sem ambiguidade de ramo);
+//       fecha casos como (√2)² = 2 que full_simplify/expand deixam inertes (medido na fase);
+//   (2) (c·X)^k → c^k·X^k para expoente INTEIRO k pequeno: coeficiente racional dobra em
+//       aritmética exata (Integer::pow + sinal). Expoente fracionário SOBRE PRODUTO NÃO se
+//       distribui (falsaria em ℂ) — essa identidade deliberadamente NÃO é aplicada.
+std::optional<Rational> rational_integer_power(const Rational& base, long long exponent) {
+  if (exponent == 0) return Rational{1};
+  const bool negative_exponent = exponent < 0;
+  const unsigned magnitude = static_cast<unsigned>(negative_exponent ? -exponent : exponent);
+  Integer numerator = base.numerator().pow(magnitude);
+  const Integer denominator = base.denominator().pow(magnitude);
+  if (base.numerator().is_negative() && magnitude % 2u != 0u) numerator = -numerator;
+  const Rational forward(numerator, denominator);
+  if (!negative_exponent) return forward;
+  return Rational(forward.denominator(), forward.numerator());   // 1/r preserva o sinal de r
+}
+
+Expression expression_of_rational(const Rational& value) {
+  return rational(value.numerator(), value.denominator());
+}
+
+bool small_integer_exponent(const Expression& exponent, long long limit) {
+  const auto value = exponent.try_rational();
+  if (!value || value->denominator() != Integer{1}) return false;
+  const auto magnitude = value->numerator().is_negative() ? -value->numerator()
+                                                          : value->numerator();
+  return magnitude <= Integer(limit);
+}
+
+long long integer_exponent_value(const Expression& exponent) {
+  return exponent.try_rational()->numerator().to_long_long();
+}
+
+// Identidade (1): torre de potências sobre base racional positiva.
+std::optional<Expression> fold_power_tower(const Expression& base, const Expression& exponent) {
+  if (base.type() != NodeType::Pow) return std::nullopt;
+  const auto inner_base = base.args()[0].try_rational();
+  const auto inner_exponent = base.args()[1].try_rational();
+  const auto outer_exponent = exponent.try_rational();
+  if (!inner_base || !outer_exponent) return std::nullopt;
+  if (inner_base->is_zero() || inner_base->is_negative()) return std::nullopt;
+  const Rational merged = rational_product(*inner_exponent, *outer_exponent);
+  return make_pow(base.args()[0], expression_of_rational(merged));
+}
+
+// Identidade (2): potência inteira pequena sobre PRODUTO distribui nos fatores.
+std::optional<Expression> distribute_integer_power(const Expression& base,
+                                                  const Expression& exponent) {
+  if (base.type() != NodeType::Mul || !small_integer_exponent(exponent, 64))
+    return std::nullopt;
+  const long long power = integer_exponent_value(exponent);
+  Rational coefficient{1};
+  std::vector<Expression> factors;
+  for (const Expression& factor : base.args()) {
+    if (auto value = factor.try_rational()) coefficient = rational_product(coefficient, *value);
+    else factors.push_back(factor);
+  }
+  const auto powered = rational_integer_power(coefficient, power);
+  if (!powered) return std::nullopt;
+  std::vector<Expression> terms;
+  if (!powered->is_one() && !powered->is_zero())
+    terms.push_back(expression_of_rational(*powered));
+  const Expression unit_exponent = expression_of_rational(Rational(power, 1));
+  for (const Expression& factor : factors) terms.push_back(make_pow(factor, unit_exponent));
+  if (terms.empty()) return number(1);
+  if (terms.size() == 1) return terms[0];
+  return make_mul(terms);
+}
+
+// Reescreve somente Add/Mul/Pow/Fn (recursivo); demais nós voltam intactos.
+Expression normalize_powers(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  switch (expression.type()) {
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Fn: {
+      std::vector<Expression> arguments;
+      for (const Expression& argument : expression.args())
+        arguments.push_back(normalize_powers(argument));
+      return rebuild(expression.type(), arguments);
+    }
+    case NodeType::Pow: {
+      const Expression base = normalize_powers(expression.args()[0]);
+      const Expression exponent = normalize_powers(expression.args()[1]);
+      const auto exponent_value = exponent.try_rational();
+      if (exponent_value && exponent_value->is_one()) return base;          // n¹ = n
+      if (exponent_value && exponent_value->is_zero()) {                    // n⁰ = 1 (n ≠ 0;
+        const auto base_value = base.try_rational();                        // 0⁰ fica intacto:
+        if (base_value && !base_value->is_zero()) return number(1);         // DEC-09/EQU-002
+      }
+      if (auto folded = fold_power_tower(base, exponent))
+        return normalize_powers(*folded);
+      if (auto distributed = distribute_integer_power(base, exponent))
+        return normalize_powers(*distributed);
+      return rebuild(NodeType::Pow, {base, exponent});
+    }
+    default:
+      return expression;
+  }
+}
+
+bool residual_candidate_zero(const Expression& candidate) {
+  if (expr_equal(full_simplify(candidate), number(0))) return true;
+  return combined_coefficients_vanish(candidate);
+}
+
 bool residual_is_zero(const Expression& residual) {
   if (residual.is_null()) return false;
   const Expression simplified = full_simplify(residual);
   if (expr_equal(simplified, number(0))) return true;
-  return combined_coefficients_vanish(residual) || combined_coefficients_vanish(simplified);
+  const Expression normalized = normalize_powers(simplified);
+  if (residual_candidate_zero(normalized)) return true;
+  if (combined_coefficients_vanish(residual)) return true;
+  const Expression expanded = complex_expand(simplified);
+  if (expr_equal(expanded, simplified)) return false;
+  return residual_candidate_zero(full_simplify(expanded)) ||
+         residual_candidate_zero(normalize_powers(expanded));
 }
 
 Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {
@@ -366,6 +598,188 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
   return result;
 }
 
+// ===== FASE .4 — coeficientes constantes homogênea Σ p_k·y^(k) = 0 (p_k ∈ Q) =====
+// Rota: equação característica P(r)=Σ p_k r^k via solve() (raízes completas), multiplicidade
+// provada por substituição nas derivadas de P, base real canônica:
+//   * raiz real ρ, mult. m  →  x^j·e^{ρx}, j<m;
+//   * par complexo a±bi, mult. m  →  x^j·e^{ax}·cos(bx) e ·sin(bx), j<m.
+// Completeness por contagem: Σ multiplicity == grau é verificado mecanicamente; o status segue
+// Generic porque a INDEPENDÊNCIA LINEAR da base é teorema clássico não-provado-máquina aqui
+// (upgrade para Complete fica no backlog com gatilho declarado). Sem prova ⇒ ausência tipada.
+long long root_multiplicity(const Expression& polynomial, const Expression& symbol_r,
+                            const Expression& root, long long cap) {
+  long long multiplicity = 0;
+  Expression current = polynomial;
+  while (multiplicity < cap) {
+    if (!residual_is_zero(substitute(current, {{symbol_r, root}}))) break;
+    ++multiplicity;
+    current = differentiate(current, symbol_r);
+  }
+  return multiplicity;
+}
+
+// Coeficiente racional ADMITE formas não-colapsadas (mul(-1,4)): só o VALOR importa.
+std::optional<Rational> rational_coefficient(const Expression& expression) {
+  if (auto value = expression.try_rational()) return value;
+  return full_simplify(expression).try_rational();
+}
+
+bool rational_coefficients_valid(const OdeSpec& spec) {
+  if (spec.order < 1 || spec.coeffs.size() < 2) return false;
+  if (static_cast<long long>(spec.coeffs.size()) - 1 != spec.order) return false;
+  const auto leading = rational_coefficient(spec.coeffs.back());   // líder multiplica y^(n)
+  if (!leading || leading->is_zero()) return false;
+  for (const Expression& coefficient : spec.coeffs)
+    if (!rational_coefficient(coefficient)) return false;
+  return true;
+}
+
+// Cadeia real x^j·e^{ρx}; a exponencial é idêntica em todos os termos do par.
+void push_real_chain(std::vector<Expression>& basis, const Expression& root,
+                     long long multiplicity, const Expression& variable) {
+  const Expression exponential = exp(mul({root, variable}));
+  for (long long power = 0; power < multiplicity; ++power)
+    basis.push_back(power == 0 ? exponential
+                               : mul({pow(variable, power), exponential}));
+}
+
+// Par complexo a±bi → e^{ax}(cos bx, sin bx) × x^j. exp(0·x) é omitido quando a é racional
+// zero (pureza cosmética; a prova não depende disso).
+void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part,
+                     const Expression& imag_part, long long multiplicity,
+                     const Expression& variable) {
+  auto rational_a = real_part.try_rational();
+  const bool skip_exponential = rational_a && rational_a->is_zero();
+  const Expression exponential = exp(mul({real_part, variable}));
+  for (long long power = 0; power < multiplicity; ++power) {
+    const Expression polynomial_part =
+        power == 0 ? Expression() : pow(variable, power);
+    for (FnKind kind : {FnKind::Cos, FnKind::Sin}) {
+      Expression term = make_fn(kind, {mul({imag_part, variable})});
+      if (polynomial_part) term = mul({polynomial_part, term});
+      if (!skip_exponential) term = mul({exponential, term});
+      basis.push_back(term);
+    }
+  }
+}
+
+// Classifica as raízes do solve em cadeias reais/complexas; pares sem parceiro ou estrutura
+// incompleta devolvem false (ausência tipada pelo chamador, jamais família parcial fingida).
+bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots,
+                          const Expression& symbol_r, long long degree,
+                          const Expression& variable, std::vector<Expression>& basis) {
+  std::vector<bool> consumed(roots.solutions.size(), false);
+  for (std::size_t i = 0; i < roots.solutions.size(); ++i) {
+    if (consumed[i]) continue;                 // parceiros já procesçados no par
+    if (roots.solutions[i].size() != 1) return false;
+    const Expression root = roots.solutions[i][0].to;
+    const long long multiplicity = root_multiplicity(polynomial, symbol_r, root, degree + 1);
+    if (multiplicity == 0) return false;   // raiz não verificada ⇒ nada publicado
+    consumed[i] = true;
+    if (!is_complex_number(root)) {
+      push_real_chain(basis, root, multiplicity, variable);
+      continue;
+    }
+    bool paired = false;
+    for (std::size_t j = i + 1; j < roots.solutions.size(); ++j) {
+      if (consumed[j]) continue;
+      // Parceiro = mesmo real e imaginário oposto PROVADO (conj() canônico nem sempre volta a Complex).
+      const Expression candidate = roots.solutions[j][0].to;
+      const bool conjugates =
+          is_complex_number(candidate) &&
+          expr_equal(full_simplify(complex_real_part(candidate)),
+                     full_simplify(complex_real_part(root))) &&
+          residual_is_zero(full_simplify(complex_imaginary_part(candidate) +
+                                         complex_imaginary_part(root)));
+      if (conjugates) {
+        consumed[j] = true;
+        paired = true;
+        push_pair_chain(basis, complex_real_part(root), complex_imaginary_part(root),
+                        multiplicity, variable);
+        break;
+      }
+    }
+    if (!paired) return false;   // raiz complexa órfã: coeficientes reais não justificam par
+  }
+  return true;
+}
+
+// Roots da característica via solve: só aceitas em conjunto COMPLETE e sem falha — busca
+// parcial jamais vira base "completa" (lição SOLV-002).
+bool resolve_characteristic_roots(const Expression& characteristic, const Expression& symbol_r,
+                                  SolutionSet& roots) {
+  roots = solve({cond_equal(characteristic, number(0))}, {symbol_r});
+  return roots.status == SolveStatus::Complete && !is_failure(roots.failure);
+}
+
+// Família Σ C#k·base_k com nomes frescos publicados em ordem determinística.
+Expression assemble_constant_family(const OdeSpec& spec, const std::vector<Expression>& basis,
+                                    std::vector<Identifier>& names) {
+  auto constants = fresh_constants(spec.coeffs, static_cast<unsigned long long>(basis.size()));
+  std::vector<Expression> terms;
+  for (std::size_t k = 0; k < basis.size(); ++k) {
+    terms.push_back(mul({constants[k].second, basis[k]}));
+    names.push_back(constants[k].first);
+  }
+  return make_add(terms);
+}
+
+// Prova final: Σ p_k·y^(k) sobre a família publicada tem de ser identicamente zero.
+bool constant_coeffs_residual_proven(const OdeSpec& spec, const Expression& family,
+                                     const Expression& variable) {
+  std::vector<Expression> terms;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
+    terms.push_back(mul({spec.coeffs[k],
+                         nth_derivative(family, variable, static_cast<long long>(k))}));
+  return residual_is_zero(make_add(terms));
+}
+
+// Validação de entrada da classe: coeficientes racionais consistentes e homogeneous-only.
+FailureKind constant_coeffs_input_failure(const OdeSpec& spec) {
+  if (!rational_coefficients_valid(spec)) return FailureKind::InvalidArgument;
+  if (!spec.qx.is_null()) return FailureKind::NotSupported;   // não-homogênea é a fase .6
+  return FailureKind::None;
+}
+
+Expression characteristic_polynomial(const OdeSpec& spec, const Expression& symbol_r) {
+  std::vector<Expression> terms;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
+    terms.push_back(mul({spec.coeffs[k], pow(symbol_r, static_cast<long long>(k))}));
+  return make_add(terms);
+}
+
+SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  const FailureKind input_failure = constant_coeffs_input_failure(spec);
+  if (input_failure != FailureKind::None) {
+    result.failure = input_failure;
+    return result;
+  }
+  const Expression symbol_r = symbol("r");
+  const Expression characteristic = characteristic_polynomial(spec, symbol_r);
+  SolutionSet roots;
+  if (!resolve_characteristic_roots(characteristic, symbol_r, roots)) {
+    result.failure = roots.failure != FailureKind::None ? roots.failure : FailureKind::NotSupported;
+    return result;
+  }
+  std::vector<Expression> basis;
+  const bool basis_ok = characteristic_basis(characteristic, roots, symbol_r, spec.order,
+                                            variable, basis);
+  if (!basis_ok || basis.size() != spec.coeffs.size() - 1) {
+    result.failure = FailureKind::ResourceLimit;   // estrutura de raízes não-fechada/provada
+    return result;
+  }
+  result.family = assemble_constant_family(spec, basis, result.constants);
+  if (!constant_coeffs_residual_proven(spec, result.family, variable)) {
+    result.family = Expression();
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;   // independência da base não-provada máquina (backlog)
+  return result;
+}
+
 // Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
 OdeClass detect_class(const OdeSpec& spec) {
   if (!spec.fx.is_null() && spec.gy.is_null() && spec.px.is_null() && spec.qx.is_null() &&
@@ -389,7 +803,8 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
   }
   if (kind == OdeClass::Separable) return solve_separable(spec, variable);
   if (kind == OdeClass::FirstOrderLinear) return solve_first_order_linear(spec, variable);
-  result.failure = FailureKind::NotSupported;   // classes das fases .4.. .6 ainda nao landeadas
+  if (kind == OdeClass::ConstantCoefficients) return solve_constant_coefficients(spec, variable);
+  result.failure = FailureKind::NotSupported;   // classe da fase .6 ainda nao landeada
   return result;
 }
 

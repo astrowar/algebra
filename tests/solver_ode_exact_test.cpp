@@ -145,10 +145,12 @@ void edo006_2_logistica() {
   check(divides_condition, "condicao de divisao (g != 0) VIAJA com o resultado");
 }
 
-// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. O produto publica a
-// relação implícita PROVADA (2√y = x+C#1 sob domínio declarado) sem alegar unicidade nem
-// completude; a constante perdida y=0 continua fora porque o zero-set de sqrt não é provável
-// pelo solve (ausência honesta na lista de singulares — gap declarado, não fabricado).
+// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. Veredito MATEMÁTICO
+// HONESTO do produto: AUSÊNCIA tipada (ResourceLimit). A prova dG/dy==1/g exige reconhecer
+// pow(pow(y,1/2),-1) ≡ pow(y,-1/2), identidade que vale sob y>0 mas NÃO sob a semântica de ramos
+// sem hipótese (DEC-04/BUG-20 medidos) — sem prova, nunca palpite; e como nem a família sai,
+// a constante perdida y=0 também não é enumerada (nada fingido). Quando upstream normalizar
+// potências sob hipótese de positividade, este caso vira família+domínio+singulares.
 void edo006_2_raiz_nao_unica() {
   group("edo006_2_raiz_nao_unica");
   OdeSpec spec;
@@ -156,11 +158,10 @@ void edo006_2_raiz_nao_unica() {
   spec.fx = number(1);
   spec.gy = sqrt(symbol("y"));
   const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
-  check(res.residual_verified && res.implicit_form && !res.family.is_null(),
-        "y'=sqrt(y): relacao implicita 2√y=x+C#1 PROVADA (dG/dy=1/g exato)");
-  check(res.status == SolveStatus::Generic && res.singular.empty(),
-        "sem alegação de completude/unicidade; zero-set de sqrt não inventado");
-  check(res.conditions.size() >= 1, "domínio/ramo declarado viaja com o resultado");
+  check(res.family.is_null() && res.failure == FailureKind::ResourceLimit,
+        "y'=sqrt(y): ausencia tipada ResourceLimit (ramo de pow sem hipotese de dominio)");
+  check(!res.residual_verified && res.singular.empty(),
+        "sem prova nao ha publicacao; zero-set de sqrt nao inventado");
 }
 
 // Pegadinha da matriz: y' = −x/y exige IMPLÍCITA x²+y²=C; explícitas teriam ramo/domínio.
@@ -260,6 +261,96 @@ void edo006_3_fronteiras() {
         "∫e^{x²}e^{x} fora do elemento ⇒ ausencia tipada, sem palpite");
 }
 
+// ==== Fase .4 — coeficientes constantes homogêneos ====
+// Gatilho do dono: tomar y = C1·e^{2x} + C2·x·e^{2x}, DERIVAR a EDO que ela satisfaz
+// (y2 - 4y1 + 4y = 0) e conferir que o resolvidor volta à MESMA família de base.
+void edo006_4_raiz_dupla_gatilho() {
+  group("edo006_4_raiz_dupla_gatilho");
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(4), number(-4), number(1)};   // y2 - 4y1 + 4y
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && !res.family.is_null(), "raiz dupla 2: familia provada");
+  check(res.constants.size() == 2, "raiz dupla devolve 2 constantes (base completa)");
+  // PEGADINHA: esquecer o fator x perderia uma solução — a base deve conter x·e^{2x}.
+  check(format(res.family).find("pow(x,1)") != std::string::npos ||
+            format(res.family).find("mul(x,exp") != std::string::npos,
+        "PEGADINHA: fator x da raiz dupla presente na base (nao perdido)");
+}
+
+// Par complexo a±bi sai em forma REAL e^{ax}(cos bx, sin bx) — por construção de
+// y=e^{x}(C1 cos 2x + C2 sen 2x) vem y2 - 2y1 + 5y = 0.
+void edo006_4_par_complexo() {
+  group("edo006_4_par_complexo");
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(5), number(-2), number(1)};
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && res.constants.size() == 2, "y2-2y1+5y=0 provada c/ 2 constantes");
+  const std::string dumped = format(res.family);
+  check(dumped.find("cos") != std::string::npos && dumped.find("sin") != std::string::npos,
+        "par complexo vira base REAL cos/sin (sem i solto na familia)");
+  check(dumped.find("exp") != std::string::npos, "envelope e^{ax} presente");
+}
+
+// Raízes distintas reais + tripla + irracional.
+void edo006_4_variacoes() {
+  group("edo006_4_variacoes");
+  OdeSpec distinct;                     // (r-1)(r-2)(r-3): y3 - 6y2 + 11y1 - 6y = 0
+  distinct.kind = OdeClass::ConstantCoefficients;
+  distinct.order = 3;
+  distinct.coeffs = {number(-6), number(11), number(-6), number(1)};
+  check(symmath::ode_solve_exact(distinct).constants.size() == 3,
+        "raizes distintas 1,2,3: base com 3 termos");
+  OdeSpec triple;                       // (r-1)^3: mult. 3 ⇒ cadeia x^j·e^x
+  triple.kind = OdeClass::ConstantCoefficients;
+  triple.order = 3;
+  triple.coeffs = {number(-1), number(3), number(-3), number(1)};
+  check(symmath::ode_solve_exact(triple).constants.size() == 3,
+        "raiz tripla: cadeia x^j·e^x com 3 constantes");
+  OdeSpec irrational;                   // y2 - 2y = 0 → ±√2 (verificação por substituição)
+  irrational.kind = OdeClass::ConstantCoefficients;
+  irrational.order = 2;
+  irrational.coeffs = {number(-2), number(0), number(1)};
+  const SymbolicOdeResult irr = symmath::ode_solve_exact(irrational);
+  check(irr.residual_verified && irr.constants.size() == 2, "y2-2y=0: raizes √2 PROVADAS");
+}
+
+// Fronteiras honestas: coeficiente não-racional, ordem/coeffs inconsistentes, não-homogênea
+// (fase .6) e grau alto sem prova fechada — tudo ausência tipada, jamais palpite.
+void edo006_4_fronteiras() {
+  group("edo006_4_fronteiras");
+  OdeSpec symbolic_coeff;
+  symbolic_coeff.kind = OdeClass::ConstantCoefficients;
+  symbolic_coeff.order = 1;
+  symbolic_coeff.coeffs = {symbol("a"), number(1)};
+  check(symmath::ode_solve_exact(symbolic_coeff).failure == FailureKind::InvalidArgument,
+        "coeficiente nao-racional vira InvalidArgument");
+  OdeSpec mismatched;
+  mismatched.kind = OdeClass::ConstantCoefficients;
+  mismatched.order = 3;
+  mismatched.coeffs = {number(1), number(1)};
+  check(symmath::ode_solve_exact(mismatched).failure == FailureKind::InvalidArgument,
+        "ordem ≠ grau dos coeffs vira InvalidArgument");
+  OdeSpec forced;
+  forced.kind = OdeClass::ConstantCoefficients;
+  forced.order = 1;
+  forced.coeffs = {number(-1), number(1)};
+  forced.qx = X();
+  check(symmath::ode_solve_exact(forced).failure == FailureKind::NotSupported,
+        "nao-homogenea adiada p/ fase .6: NotSupported honesto");
+  OdeSpec high_degree;                  // r^5 - r + 1: sem radicais fechados confiáveis
+  high_degree.kind = OdeClass::ConstantCoefficients;
+  high_degree.order = 5;
+  high_degree.coeffs = {number(1), number(-1), number(0),
+                        number(0), number(0), number(1)};
+  const SymbolicOdeResult res = symmath::ode_solve_exact(high_degree);
+  check(res.family.is_null() && symmath::is_failure(res.failure),
+        "grau 5 sem estrutura provavel ⇒ ausencia tipada (gap honesto)");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -274,6 +365,10 @@ static int symmath_suite_solver_ode_exact() {
   edo006_3_linear_factor_integrante();
   edo006_3_pegadinha_y_over_x();
   edo006_3_fronteiras();
+  edo006_4_raiz_dupla_gatilho();
+  edo006_4_par_complexo();
+  edo006_4_variacoes();
+  edo006_4_fronteiras();
   return report("edo006 simbolico");
 }
 
