@@ -212,6 +212,16 @@ void check_expand_factor_goldens() {
         "factor_terms_list((x+1)^3): conteúdo 1, primitivo presente");
 }
 
+// [regressão API-apart] antes um pin fixava "apart recusa irredutível" (contrato stub):
+// x²−1 É fatorável sobre Q e o fallback de fatoração fecha em polos simples.
+void check_apart_factorizacao_q() {
+  const Expression decomposed = apart(number(1) / (pow(X(), 2) - number(1)), X());
+  const Expression reference = number(1) / (number(2) * (X() - number(1))) -
+                               number(1) / (number(2) * (X() + number(1)));
+  check(rational_equivalent(decomposed, reference, Assumptions{}).has_value(),
+        "apart(1/(x^2-1)) decompoe em 1/(2(x-1)) - 1/(2(x+1)) por fatoracao sobre Q");
+}
+
 void test_stub_contract() {
   group("contrato-stub");
   // Fase 3: expand/factor/simplify racionais são REAIS — as assersões fixam valores dourados
@@ -222,7 +232,8 @@ void test_stub_contract() {
   check(simplify(e1, assumptions({positive(X())})) == e1, "simplify com hipoteses");
   check(full_simplify(gamma(X()) * gamma(1 - X())) == (gamma(X()) * gamma(1 - X())),
         "full_simplify devolve a entrada");
-  check(apart(1 / (pow(X(), 2) - 1), X()) == (1 / (pow(X(), 2) - 1)), "apart recusa irredutível");
+  // [regressão API-apart]: x²−1 decompoe em polos simples (helper fora daqui, ≤15 linhas).
+  check_apart_factorizacao_q();
   check(domain_restrictions(cancel(X())).empty(), "domain_restrictions vazio");
   check(coefficient(pow(X(), 3), X(), 2).is_null(), "coefficient sem resultado");
   check_polynomial_rational_goldens();
@@ -1722,7 +1733,7 @@ void test_exactness_vs_floating_point() {
     if (step == 1000) bits_at_1000 = static_cast<long long>(bits);
   }
   check(always_fractional, "a iteração exata permanece em [0,1) sem acumular erro");
-  check(bits_at_62 == 63 && bits_at_96 == 97 && bits_at_1000 == 1001,
+  check(bits_at_62 == 63 && bits_at_96 == 97 && bits_at_500 == 501 && bits_at_1000 == 1001,
         "denominador cresce ~1 bit por passo: 1000 passos exigem 1001 bits");
 
   // Antes de caber em long long: a borda é o overflow declarado, não um valor trocado.

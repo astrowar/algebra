@@ -725,6 +725,37 @@ void test_cor02_complex_expand_truncamento() {
         "entrada nula segue sendo ausência (contrato pré-existente intacto)");
 }
 
+// ---------------------------------------------------------------------------
+// [regressão API-trig_reduce] Recomposição de somas pós-redução: cada potência par vira
+// meia-ângulo e a SOMA é recomposta via normalização canônica sobre átomos opacos, só quando
+// o nó-count cai estritamente (princípio candidata-menor). Vizinhos anti-colapso-falso:
+// ângulos DISTINTOS não dobram; sinais/hiperbólicas seguem as identidades corretas.
+// ---------------------------------------------------------------------------
+
+void test_trg_recomposicao_pitagorica() {
+  const Expression angle = mul({number(2), X()});
+  // Caso nomeado pelo usuário (demo): sin²x + cos²x fecha EXATAMENTE em 1.
+  check(trig_reduce(pow(sin(X()), 2) + pow(cos(X()), 2)) == number(1),
+        "API-trig_reduce: sen^2x+cos^2x recomposta em 1 EXATO");
+  check(trig_reduce(pow(cos(X()), 2) - pow(sin(X()), 2)) == cos(angle),
+        "API-trig_reduce: cos^2x-sen^2x recomposta em cos(2x)");
+  // Hiperbólicas: as mesma regra de sinal vale (EQU-HYP família).
+  check(trig_reduce(pow(sinh(X()), 2) - pow(cosh(X()), 2)) == number(-1),
+        "API-trig_reduce: sinh^2x-cosh^2x recomposta em -1");
+  check(trig_reduce(pow(sinh(X()), 2) + pow(cosh(X()), 2)) == cosh(angle),
+        "API-trig_reduce: sinh^2x+cosh^2x recomposta em cosh(2x)");
+  // Vizinho anti-colapso-falso: ângulos distintos NÃO podem dobrar em escalar.
+  const Expression distinct = trig_reduce(pow(sin(X()), 2) + pow(cos(Y()), 2));
+  check(distinct != number(1),
+        "API-trig_reduce: angulos distintos nao colapsam (ausencia honesta, nao palpite)");
+  check_dump(distinct, "add(mul(1/2,cos(mul(2,y))),mul(-1/2,cos(mul(2,x))),1)",
+             "API-trig_reduce: forma recomposta canonica com os dois atomos preservados");
+  // Controle: potências ISOLADAS mantêm a forma meia-ângulo pinada (recomposição so toca somas).
+  check(trig_reduce(pow(sin(X()), 2)) ==
+            mul({rational(1, 2), add({number(1), number(-1) * cos(angle)})}),
+        "API-trig_reduce controle: sen^2x isolado permanece (1-cos2x)/2");
+}
+
 }  // namespace
 
 int main() {
@@ -752,5 +783,6 @@ int main() {
   scenario("trg04-function-expand-real", test_trg04_function_expand_real);
   scenario("trg04-function-expand-adversarial", test_trg04_function_expand_adversarial);
   scenario("cor02-complex-expand-truncamento", test_cor02_complex_expand_truncamento);
+  scenario("trg-recomposicao-pitagorica", test_trg_recomposicao_pitagorica);
   return report("algebra-trig-structural valida");
 }

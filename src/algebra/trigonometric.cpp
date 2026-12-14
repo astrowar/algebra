@@ -22,6 +22,9 @@ namespace symmath {
 
 namespace {
 
+// Teto de orçamento da recomposição pós-redução (trig_reduce): contido, puro e determinístico.
+constexpr std::size_t kRecombineBudget = 4096;
+
 // Substitui filhos preservando o payload do nó (fn_identity incluído).
 Expression rebuild_with(const Expression& expr, const std::vector<Expression>& children) {
   Node copy = *expr.node();
@@ -152,6 +155,24 @@ Expression reduce_tree(const Expression& expr) {
     children.push_back(next);
   }
   return changed ? rebuild_with(expr, children) : expr;
+}
+
+// --- Recomposição de somas pós-redução -----------------------------------------------------
+// Após reduzir potências pares, somas como sen²x+cos²x ficam em ½(1−cos2x)+½(1+cos2x).
+// A recomposição trata cada átomo transcendental (cos2x...) como CONSTANTE OPACA e normaliza
+// como polinômio sobre esses átomos — aritmética racional exata funde os termos semelhantes.
+// Adoção somente quando o nó COUNT cai ESTITRITAMENTE (princípio candidata-menor do simplify):
+// empates mantêm a forma reduziída original, então pins individuais (sen²x isolado) não mudam.
+std::optional<Expression> recombine_sums(const Expression& reduced) {
+  if (reduced.type() != NodeType::Add) return std::nullopt;   // só somas recompoem
+  CanonAtoms registry;
+  CanonBudget budget{kRecombineBudget};
+  const auto poly = canon_polynomial(reduced, Assumptions{}, budget, &registry);
+  if (!poly) return std::nullopt;
+  const auto rendered = canon_render(*poly, registry, CanonRenderOrder::DegreeDesc);
+  if (!rendered || rendered->is_null()) return std::nullopt;
+  if (count_nodes(*rendered) >= count_nodes(reduced)) return std::nullopt;
+  return *rendered;
 }
 
 // --- trig_to_exp: definições exponenciais ----------------------------------------
@@ -465,7 +486,11 @@ Expression trig_factor(const Expression& expression) {
   return factored ? *factored : expression;   // fora do domínio/superfície => fiel à entrada (D3)
 }
 
-Expression trig_reduce(const Expression& expression) { return reduce_tree(expression); }
+Expression trig_reduce(const Expression& expression) {
+  const Expression reduced = reduce_tree(expression);
+  if (const auto recomposed = recombine_sums(reduced)) return *recomposed;
+  return reduced;   // sem ganho estrito: forma reduzida permanece (ausência honesta)
+}
 
 Expression trig_to_exp(const Expression& expression) { return to_exp_tree(expression); }
 

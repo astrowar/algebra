@@ -943,13 +943,88 @@ void test_cor02_simplify_truncamento_mascarado() {
 
 }  // namespace
 
-int main() {
-  std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
+// ---------------------------------------------------------------------------
+// [regressão API-collect / API-apart] Agrupamento REAL por potência + fatoração sobre Q
+// de polos simples. Casos nomeados pelo usuário ("pelo menos as APIs devem funcionar,
+// como o collect/apart"); vizinhos anti-SOLV-003 com coeficientes/graus/ordens variados.
+// Dupla verificação: pin estrutural (dump) onde a forma é o contrato + valor racional EXATO.
+// ---------------------------------------------------------------------------
+
+namespace {
+
+void test_api_collect_agrupamento_real() {
+  const Expression demo = collect(number(3) * pow(Xs(), 2) + number(2) * Xs() * Ys() +
+                                  number(5) * Xs(), Xs());
+  check_dump(demo, "add(mul(3,pow(x,2)),mul(add(mul(2,y),5),x))",
+             "API-collect: 3x^2+2xy+5x agrupa em x*(2y+5)+3x^2 (dump = contrato)");
+  const Expression pa = symbol("a");
+  const Expression pb = symbol("b");
+  check_dump(collect(pa * Xs() + pb * Xs(), Xs()), "mul(add(b,a),x)",
+             "API-collect: a*x+b*x -> x*(a+b) (coeficientes parametricos fundem)");
+  check_dump(collect(pa * pow(Xs(), 2) + Xs(), Xs()), "add(mul(a,pow(x,2)),x)",
+             "API-collect: coeficiente unitario omitido (a*x^2+x, sem mul(1,x))");
+  // Vizinho anti-SOLV-003: grau 3 com termo ausente; valores preservados EXATOS.
+  const Expression cubic = collect(pow(Xs(), 3) - pow(Xs(), 2) + number(2) * Xs(), Xs());
+  const std::vector<std::map<std::string, Rational>> samples = {
+      {{"x", Rational(2)}}, {{"x", Rational(-3)}}, {{"x", Rational(1, 2)}}};
+  check_pointwise(cubic, pow(Xs(), 3) - pow(Xs(), 2) + number(2) * Xs(), samples,
+                  "API-collect: grau 3 preserva valores EXATOS nos tres pontos");
+  // Fora do domínio polinomial: identidade honesta mantida (pin antigo NÃO muda).
+  check(collect(pa / Xs(), Xs()) == (pa / Xs()),
+        "API-collect: a/x continua identidade honesta (fora do dominio)");
+}
+
+void test_api_apart_fatoracao_q() {
+  const Expression quad = apart(number(1) / (pow(Xs(), 2) - number(1)), Xs());
+  check_dump(quad, "add(mul(1/2,pow(add(-1,x),-1)),mul(-1/2,pow(add(1,x),-1)))",
+             "API-apart: 1/(x^2-1) decompoe em polos simples via fatoracao sobre Q");
+  const std::vector<std::map<std::string, Rational>> samples = {
+      {{"x", Rational(2)}}, {{"x", Rational(-3)}}, {{"x", Rational(1, 2)}}};
+  const Expression ref = number(1) / (number(2) * (Xs() - number(1))) -
+                         number(1) / (number(2) * (Xs() + number(1)));
+  check_pointwise(quad, ref, samples, "API-apart: valores EXATOS vs 1/(2(x-1))-1/(2(x+1))");
+  // Vizinho 1: numerador nao-trivial (2x+3)/(x^2-1) = 5/(2(x-1)) - 1/(2(x+1)).
+  const Expression lin = apart((number(2) * Xs() + number(3)) / (pow(Xs(), 2) - number(1)), Xs());
+  const Expression lin_ref = number(5) / (number(2) * (Xs() - number(1))) +
+                             number(-1) / (number(2) * (Xs() + number(1)));
+  check_pointwise(lin, lin_ref, samples, "API-apart: numerador linear tambem decompoe EXATO");
+  // Vizinho 2: grau 3 com TRES polos (x^3-x = x(x-1)(x+1)); amostras fora dos polos.
+  const std::vector<std::map<std::string, Rational>> three_samples = {
+      {{"x", Rational(3)}}, {{"x", Rational(2)}}, {{"x", Rational(-5)}}};
+  const Expression cubic = apart(number(1) / (pow(Xs(), 3) - Xs()), Xs());
+  const Expression cubic_ref = number(-1) / Xs() + number(1) / (number(2) * (Xs() - number(1))) +
+                               number(1) / (number(2) * (Xs() + number(1)));
+  check_pointwise(cubic, cubic_ref, three_samples,
+                  "API-apart: 1/(x^3-x) fecha em 3 polos lineares EXATO");
+  // Polo REPETIDO fica fora da dobra de polos SIMPLES: identidade honesta (não finge).
+  check(apart(number(1) / pow(Xs() - number(1), 2), Xs()) ==
+            (number(1) / pow(Xs() - number(1), 2)),
+        "API-apart: polo repetido (x-1)^2 segue identidade honesta (gap documentado)");
+  // Conteudo racional (2x-2): dobrado no fator — valor EXATO preservado.
+  check_pointwise(apart(number(1) / (number(2) * Xs() - number(2)), Xs()),
+                  number(1) / (number(2) * Xs() - number(2)), three_samples,
+                  "API-apart: denominador escalado (2x-2) mantem valor EXATO");
+}
+
+}  // namespace
+
+void cenarios_regressao_api() {
+  scenario("api-collect-agrupamento-real", test_api_collect_agrupamento_real);
+  scenario("api-apart-fatoracao-q", test_api_apart_fatoracao_q);
+}
+
+// Ordem dos cenarios legados preservada; so cabe em funcao propria para o portão de comprimento.
+void cenarios_polinomios_legados() {
   scenario("polinomios-grau-expoente", test_degree_e_exponente);
   scenario("coeficientes-regras", test_coeficientes);
   scenario("collect-formas-e-sinais", test_collect);
   scenario("divisao-polimonial-e-gcd", test_divisao_e_gcd);
   scenario("gcd-parametrico-alg02", test_gcd_parametrico);
+}
+
+int main() {
+  std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
+  cenarios_polinomios_legados();
   scenario("divisao-exata-parametrica-alg05", test_quociente_diferenca_quadrados_alg05);
   scenario("divisao-resto-nao-nulo-alg05", test_divisao_resto_nao_nulo_alg05);
   scenario("divisao-constante-alg05", test_divisao_constante_alg05);
@@ -973,5 +1048,6 @@ int main() {
   scenario("cor05-simplify-adversarial", test_cor05_simplify_adversarial);
   scenario("cor02-collect-variavel-invalida", test_cor02_collect_variavel_invalida);
   scenario("cor02-simplify-truncamento-mascarado", test_cor02_simplify_truncamento_mascarado);
+  cenarios_regressao_api();
   return report("algebra-simplify-rational valida");
 }

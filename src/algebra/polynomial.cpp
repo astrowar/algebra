@@ -277,6 +277,22 @@ std::optional<PVoly> pv_gcd(const PVoly& a, const PVoly& b, CanonBudget& budget)
   return pv_monic(left, budget);
 }
 
+// Renderiza UMA fração de coeficiente K: tenta reduzir num/den quando a divisão é exata
+// (evita publicar (k·g)/(k)-forma); den == 1 vira o numerador direto.
+std::optional<Expression> kfrac_render(const KFrac& frac, const AtomMap& atoms,
+                                       CanonBudget& budget) {
+  KFrac acc = frac;
+  if (!kf_den_is_one(acc)) {
+    const auto reduced = canon_poly_div(acc.num, acc.den, budget);
+    if (reduced && canon_is_zero(reduced->second)) acc = KFrac{reduced->first, kf_zero().den};
+  }
+  const auto numerator = render_poly(acc.num, atoms);
+  const auto denominator = render_poly(acc.den, atoms);
+  if (!numerator || !denominator) return std::nullopt;
+  if (kf_den_is_one(acc)) return numerator;
+  return make_mul({*numerator, make_pow(*denominator, number(-1))});
+}
+
 // Polinômio mônico -> Expression: soma das frações coef·v^e como num/den único e render.
 // Fração FINAL é reduzida quando a divisão num/den é EXATA (resto zero) — evita publicar
 // ((k·g)/(k))-forma que equivalent() público não prova sem hipótese de domínio.
@@ -292,15 +308,7 @@ std::optional<Expression> pv_render(const PVoly& poly, const std::string& key,
     if (!next) return std::nullopt;
     acc = *next;
   }
-  if (!kf_den_is_one(acc)) {
-    const auto reduced = canon_poly_div(acc.num, acc.den, budget);
-    if (reduced && canon_is_zero(reduced->second)) acc = KFrac{reduced->first, kf_zero().den};
-  }
-  const auto numerator = render_poly(acc.num, atoms);
-  const auto denominator = render_poly(acc.den, atoms);
-  if (!numerator || !denominator) return std::nullopt;
-  if (kf_den_is_one(acc)) return numerator;
-  return make_mul({*numerator, make_pow(*denominator, number(-1))});
+  return kfrac_render(acc, atoms, budget);
 }
 
 
@@ -345,17 +353,58 @@ Expression collect(const Expression& expression, const Expression& variable) {
   return collect(expression, std::vector<Expression>{variable});
 }
 
+// --- [API-collect] AGRUPAMENTO REAL por potência da variável -------------------------
+// Cada expoente e recebe seu próprio coeficiente K renderizado à parte (fração dos átomos
+// restantes), multiplicado por v^e. É a regra genérica de Collect: coeficientes de uma mesma
+// potência se Fundem ANTES da renderização (pv_split acumula), então 2xy+5x -> x·(2y+5).
+std::optional<Expression> collected_term(const KFrac& coeff, long long power,
+                                         const Expression& variable, const AtomMap& atoms,
+                                         CanonBudget& budget) {
+  const auto rendered_coeff = kfrac_render(coeff, atoms, budget);
+  if (!rendered_coeff) return std::nullopt;
+  if (power == 0) return rendered_coeff;
+  const auto value = rendered_coeff->try_rational();
+  if (value && value->is_one())   // coeficiente unitario omitido (forma mais curta vence)
+    return power == 1 ? variable : make_pow(variable, number(power));
+  const Expression factor =
+      power == 1 ? variable : make_pow(variable, number(power));
+  return make_mul({*rendered_coeff, factor});
+}
+
+std::optional<Expression> collect_powers(const PolyContext& context, const std::string& key,
+                                         const Expression& variable) {
+  CanonBudget budget{kWorkBudget};
+  const auto powers = pv_split(context.poly, key, budget);
+  if (!powers) return std::nullopt;
+  std::vector<Expression> terms;
+  for (long long power = static_cast<long long>(powers->size()) - 1; power >= 0; --power)
+    if (!kf_is_zero((*powers)[static_cast<std::size_t>(power)])) {
+      const auto term = collected_term((*powers)[static_cast<std::size_t>(power)], power,
+                                       variable, context.atoms, budget);
+      if (!term) return std::nullopt;
+      terms.push_back(*term);
+    }
+  if (terms.empty()) return render_poly(context.poly, context.atoms);   // polinômio nulo
+  return terms.size() == 1 ? std::optional<Expression>(terms.front())
+                           : std::optional<Expression>(make_add(terms));
+}
+
+// Uma variável por passo: fora do domínio polinomial a identidade honesta é mantida (pin P-fraction);
+// falha de AGRUPAMENTO/renderização é AUSÊNCIA (convenção COR-02), nunca identidade disfarçada.
 Expression collect(const Expression& expression, const std::vector<Expression>& variables) {
-  const auto context = canonicalize(expression);
-  if (!context) return expression;                 // fora do domínio: identidade honesta
-  for (const Expression& variable : variables)
+  Expression current = expression;
+  for (const Expression& variable : variables) {
     // [COR-02] Variável NÃO atômica é entrada fora do domínio, não "nada a fazer": devolve AUSÊNCIA
-    // em vez da identidade silenciosa, alinhando com as irmãs coefficient()/exponent() que já
-    // devolvem Expression() para o mesmo argumento (pin 'identidade honesta' de a/x NÃO muda).
-    if (!atom_of(variable)) return Expression();
-  const auto rendered = render_poly(context->poly, context->atoms);
-  // [COR-02] Falha de RENDERIZAÇÃO também é "não decidiu": ausência em vez da identidade muda.
-  return rendered ? *rendered : Expression();
+    // em vez da identidade silenciosa, alinhando com as irmãs coefficient()/exponent().
+    const auto key = atom_of(variable);
+    if (!key) return Expression();
+    const auto context = canonicalize(current);
+    if (!context) continue;                             // fora do domínio: identidade honesta
+    const auto grouped = collect_powers(*context, *key, variable);
+    if (!grouped) return Expression();                  // renderização falhou: ausência muda
+    current = *grouped;
+  }
+  return current;
 }
 
 Expression coefficient(const Expression& expression, const Expression& variable) {

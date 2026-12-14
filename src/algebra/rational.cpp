@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include "algebra/expand_factor_detail.hpp"
 #include "algebra/simplify_detail.hpp"
 
 namespace symmath {
@@ -28,6 +29,7 @@ using algebra_detail::poly_univariate_in;
 using algebra_detail::rf_from_expr;
 using algebra_detail::rf_reduce;
 using algebra_detail::rf_to_expr;
+namespace ef = symmath::ef;
 
 constexpr std::size_t kWorkBudget = 4096;
 constexpr long long kMaxPoleCount = 8;   // trava anti-souffle na decomposicao
@@ -108,6 +110,7 @@ struct DenominatorShape {
   std::vector<LinearForm> forms;     // forma canonica correspondente (slope != 0)
 };
 
+
 std::optional<std::string> sole_symbol_key(const AtomMap& atoms) {
   std::optional<std::string> found;
   for (const auto& [key, expr] : atoms) {
@@ -145,6 +148,50 @@ std::optional<DenominatorShape> linear_shape(const Expression& denominator,
     shape.forms.push_back(*form);
   }
   return shape;
+}
+
+// [API-apart] Fallback de FATORACAO sobre Q: quando o denominador nao vem fatorado na
+// arvore, ef::factorize (try-division por raizes racionais — o MESMO motor generico de
+// factor()) decompo-e em polos simples. Regras de dominio honestas:
+//   · polos REPETIDOS (exponent > 1) ficam fora da dobra de polos SIMPLES -> ausencia;
+//   · fator nao-linear em `key` (inclui constante pura sem a variavel) -> ausencia;
+//   · conteudo racional e dobrado no PRIMEIRO fator para D == prod(factors) valer EXATO.
+std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominator,
+                                                      const std::string& key,
+                                                      const AtomMap& atoms,
+                                                      const Expression& variable) {
+  CanonBudget budget{ef::kDefaultBudget};
+  const auto factored = ef::factorize(denominator, budget);
+  if (!factored || factored->pieces.empty() || factored->content.is_zero()) return std::nullopt;
+  DenominatorShape shape;
+  bool content_dobrado = false;
+  for (const ef::FactorPiece& piece : factored->pieces) {
+    if (piece.exponent != 1) return std::nullopt;             // polo multiplo: fora da dobra
+    CanonPoly factor_poly = piece.poly;
+    Expression factor = ef::rebuild(factor_poly, atoms);
+    if (!content_dobrado && !factored->content.is_one()) {
+      factor_poly = ef::scale_poly(factor_poly, factored->content);
+      factor = ef::rebuild(factor_poly, atoms);
+    }
+    content_dobrado = true;
+    const auto form = as_linear(factor_poly, key, variable);   // exige slope != 0 em `key`
+    if (!form || factor.is_null()) return std::nullopt;
+    shape.factors.push_back(factor);
+    shape.forms.push_back(*form);
+  }
+  return shape;
+}
+
+// Caminho estructural primeiro (pins atuais intactos); falhou? entao tenta a fatoracao
+// sobre Q. Colisao de polos continua decidida pelo chamador (poles_are_distinct).
+std::optional<DenominatorShape> denominator_shape(const Expression& base,
+                                                  const CanonPoly& denominator,
+                                                  const std::string& key,
+                                                  const AtomMap& atoms) {
+  if (const auto structural = linear_shape(base, key, atoms)) return structural;
+  const auto variable = atoms.find(key);
+  if (variable == atoms.end()) return std::nullopt;
+  return rational_linear_shape(denominator, key, atoms, variable->second);
 }
 
 bool poles_are_distinct(const DenominatorShape& shape) {
@@ -219,7 +266,7 @@ Expression apart_common(const Expression& expression, const std::optional<std::s
   if (!poly_univariate_in(context->fn.num, *key)) return expression;   // residuos exigem polo numerico
   const auto base = matching_base(expression, context->fn.den);
   if (!base) return expression;
-  const auto shape = linear_shape(*base, *key, context->atoms);
+  const auto shape = denominator_shape(*base, context->fn.den, *key, context->atoms);
   if (!shape || !poles_are_distinct(*shape)) return expression;
   const long long degree = poly_degree_in(context->fn.den, *key);
   if (degree <= 0 || degree > static_cast<long long>(kMaxPoleCount)) return expression;
