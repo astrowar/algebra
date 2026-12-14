@@ -48,3 +48,10 @@ Varredura pediu triagem com regra 'bloqueou ⇒ pular, seguir, anotar'. Estado n
 | DEC-11=A | ANDANDO (posição normal) | collect_poles generalizado para argumentos de funções com domínio restrito; probe em .szwork/probe_dec11.cpp; ZERO edições de fonte ainda — reinício limpo confirmado pelo worker |
 
 Regra da varredura aplicada: nenhum item foi abandonado silenciosamente; bloqueios têm dono e cobrança registrada aqui.
+## VARREDURA #26 (00:12) — encerramentos formais por ausência de eco
+
+| Item | Disposition | Nota |
+|---|---|---|
+| suite-cross39 | ☠️ ENCERRADO via agent_stop | Missão principal COMPLETA e versionada (`8a2c4e7`: 171 cases pinadas, zero S1 medido); ultimato sem resposta; relatório-síntese opcional não entregue — nada se perdeu (probes reexecutáveis preservados em tmp/, comandos no dossier) |
+| implementacao-total | ☠️ Removida na varredura #23 | Sessão obsoleta pós-missão-absorvida; sem resposta à contenção |
+| Pendência humana única | DEC SZ-P4 | Iterativizar destruição (~6,5–13 KB → teto viável FreeRTOS) — recomendado pelo orquestrador; converte provisório→definitivo, libera hunks congelados do otimizador e janela do sampler |
