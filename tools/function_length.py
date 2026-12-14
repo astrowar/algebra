@@ -27,6 +27,31 @@ PREFER_LINES = 15     # aviso: acima disso merece revisão por redundância
 SKIP_PREFIXES = ("if", "for", "while", "switch", "catch", "else", "do", "namespace",
                  "class", "struct", "union", "enum", "extern", "template")
 
+# [HY-06] Palavras que MARCAM LINHA DE CHAMADA/FRASE, não de definição: candidatas assim são
+# descartadas na busca da assinatura (uma chamada colada acima do '{' já rotulava a função errada).
+CALL_LINE_PREFIXES = ("return", "if", "while", "for", "switch", "catch", "check(", "check_dump(",
+                      "EXPECT_", "assert(", "printf(", "fprintf(")
+
+
+def definition_name(lines, index):
+    """[HY-06] Nome da função pela PRÓPRIA assinatura, varrendo a janela de BAIXO-para-CIMA.
+
+    A janela inclui a linha atual (assinaturas com '{' na mesma linha são o caso clang-format do
+    repo). Cada candidata é descartada se termina em ';' (frase completa/chamada) ou começa com
+    prefixo de chamada/retorno; a primeira candidata plausível mais próxima do '{' vence — a
+    DEFINIÇÃO real. Sem candidata plausível mantém-se o fallback <anon>."""
+    window = range(index - 1, max(-1, index - 5), -1)      # linhas anteriores + a própria linha
+    for j in list(window) + [index]:
+        stripped = lines[j].strip()
+        if not stripped or stripped.endswith(";"):
+            continue
+        if any(stripped.startswith(prefix) for prefix in CALL_LINE_PREFIXES):
+            continue
+        match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", stripped)
+        if match:
+            return match.group(1)
+    return "<anon>"
+
 
 def neutralize(text):
     """Substitui conteúdo de strings/chars/comentários por espaços, preservando posições."""
@@ -104,9 +129,7 @@ desempilha entradas cujo limite foi atingido — funções aninhadas (bloco loca
             and not any(stripped.startswith(prefix + " ") or stripped == prefix
                         for prefix in SKIP_PREFIXES)
         if starts_here:
-            signature = " ".join(l.strip() for l in lines[max(0, index - 4):index])
-            match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)\s*\(", signature)
-            name = match.group(1) if match else "<anon>"
+            name = definition_name(lines, index)
             key = f"{name}#{name_counter.get(name, 0)}"
             name_counter[name] = name_counter.get(name, 0) + 1
             depth += opens - closes

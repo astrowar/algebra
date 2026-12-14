@@ -1,13 +1,13 @@
 examples/physics_throw.cpp main#0 40
 examples/quartic_oscillator.cpp step_closed_form#0 54
 examples/wolfram_recipes.cpp recipe_spherical_one_liner#0 51
-examples/wolfram_recipes.cpp return#0 45
-src/core/format.cpp dump_arguments#0 116
-src/engine/status.cpp is_debug_stub_build#0 52
+examples/wolfram_recipes.cpp recipe_orthogonal_ratio#0 45
+src/core/format.cpp dump#0 116
+src/engine/status.cpp declared_operations#0 52
 src/engine/status.cpp operation_name#0 98
 src/internal/text.cpp format_fixed#0 49
 src/linalg/matrix.cpp block#0 36
-tests/api_shape_test.cpp cos_of_x#0 165
+tests/api_shape_test.cpp test_numeric_axis_declarations#0 165
 tests/api_shape_test.cpp test_arbitrary_precision_integer#0 74
 tests/api_shape_test.cpp test_asymmetric_boundaries#0 48
 tests/api_shape_test.cpp test_calculus_surface#0 129
