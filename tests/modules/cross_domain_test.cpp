@@ -899,7 +899,331 @@ void test_peco_infinito_quantizacao() {
 
 }  // namespace
 
-int main() {
+// ---------- MATRIZES DO USUÁRIO: def56 / cross39 / series76 -------------------
+// Pinagem do comportamento ATUAL e honesto das três matrizes (docs/reference/
+// provas_definitas_56.md, provas_cross_dominio_39.md, provas_series_76.md).
+// Vereditos esperados vêm da derivação à mão do usuário (spec); medição capturada por
+// tools/audit/probe_{def56,cross39,series76}.cpp contra build-f3/libsymmath.a @89fb390.
+// Legenda: ✅ resolvido correto · ❔ ausência honesta pinada como Unknown/Divergent/Unevaluated.
+namespace {
+
+IntegrationResult DEF(const Expression& f, long long lo, long long hi) {
+  return integrate_definite(f, IteratedRange{X(), number(lo), number(hi)}, no_const());
+}
+
+void chk_closed(const Expression& f, long long lo, long long hi, const Rational& want,
+                const std::string& id) {
+  const IntegrationResult r = DEF(f, lo, hi);
+  check(r.status == IntegrationStatus::Closed && r.resolved() && is_exact(r.value, want),
+        id + ": integrado EXATO " + format(expression_of(want)) + " | medido: " +
+            integration_status_name(r.status));
+}
+
+void chk_sem_valor(const IntegrationResult& r, const std::string& id, bool divergente_esperado) {
+  const bool ok = divergente_esperado ? r.status == IntegrationStatus::Divergent
+                                      : r.status == IntegrationStatus::Unevaluated;
+  check(ok && !r.resolved(),
+        id + ": RECUSA sonora sem valor | medido: " + integration_status_name(r.status));
+}
+
+// Polinômio racional exato Σ c_k x^k (alvo independente para equivalent() em séries).
+Expression poly_rat(const std::vector<Rational>& cs) {
+  std::vector<Expression> terms;
+  for (size_t k = 0; k < cs.size(); ++k)
+    if (!cs[k].is_zero())
+      terms.push_back(k == 0
+                          ? expression_of(cs[k])
+                          : make_mul({expression_of(cs[k]), pow(X(), static_cast<long long>(k))}));
+  return terms.empty() ? number(0) : make_add(terms);
+}
+
+bool series_eq(const Expression& f, long long order, const Expression& want) {
+  return equivalent(normal_series(series(f, X(), order)), expand(want));
+}
+
+bool tem_simbolo_livre(const Expression& e, const std::string& nome) {
+  if (e.is_null()) return false;
+  if (e.type() == NodeType::Symbol && std::string(e.symbol_identity().text()) == nome) return true;
+  for (const Expression& arg : e.args())
+    if (tem_simbolo_livre(arg, nome)) return true;
+  return false;
+}
+
+bool janela_1e7(const Rational& simbolico, const Rational& numerico) {
+  const Rational delta = rat_sub(simbolico, numerico);
+  const Rational tol(1, 10000000);
+  return rat_sub(Rational{0}, tol) <= delta && delta <= tol;
+}
+
+// def56 §1 (itens 1–10): polinômios EXATOS — inclusive limites iguais (9) e invertidos (10).
+void test_def56_polinomios_exatos() {
+  const std::vector<std::tuple<Expression, long long, long long, Rational>> cs{
+      {number(1), 0, 1, Rational(1, 1)},      {X(), 0, 1, Rational(1, 2)},
+      {pow(X(), 2), 0, 2, Rational(8, 3)},    {pow(X(), 2), -1, 1, Rational(2, 3)},
+      {pow(X(), 3), -1, 1, Rational(0, 1)},   {make_add({make_mul({number(2), X()}), number(1)}), 1, 3, Rational(10, 1)},
+      {make_add({pow(X(), 3), make_mul({number(-1), X()})}), 0, 1, Rational(-1, 4)},
+      {pow(make_add({number(1), make_mul({number(-1), X()})}), 3), 0, 1, Rational(1, 4)},
+      {pow(X(), 5), 2, 2, Rational(0, 1)},    {X(), 3, 1, Rational(-4, 1)}};
+  const char* ids[] = {"def56-01", "def56-02", "def56-03", "def56-04", "def56-05",
+                       "def56-06", "def56-07", "def56-08", "def56-09", "def56-10"};
+  for (size_t i = 0; i < cs.size(); ++i)
+    chk_closed(std::get<0>(cs[i]), std::get<1>(cs[i]), std::get<2>(cs[i]), std::get<3>(cs[i]), ids[i]);
+}
+
+// def56 §10: controles NEGATIVOS — Closed ou valor numérico aqui seria bug de soundness.
+void test_def56_controles_negativos() {
+  chk_sem_valor(DEF(pow(X(), -2), -1, 1), "def56-50 CAL-001 regressão", true);
+  chk_sem_valor(DEF(number(1) / X(), 0, 1), "def56-51 polo na borda 0", true);
+  chk_sem_valor(DEF(number(1) / make_add({X(), rational(-3, 2)}), 1, 2),
+                "def56-56 polo interior racional 3/2", true);
+  {
+    IntegrateOptions pv = no_const();
+    pv.principal_value = true;
+    const IntegrationResult r =
+        integrate_definite(number(1) / X(), IteratedRange{X(), number(-1), number(1)}, pv);
+    check(!r.resolved() && r.status == IntegrationStatus::Divergent,
+          "def56-52: PV pedido NUNCA vira 0 simples (PrincipalValueOnly não exercitado — ux1 gap)");
+  }
+  chk_sem_valor(DEF(sqrt(X()), -1, 0), "def56-53 sqrt fora do domínio real", false);
+  chk_sem_valor(DEF(log(X()), -1, 1), "def56-54 log fora do domínio", false);
+  {
+    const IntegrationResult tan_pi = integrate_definite(
+        tan(X()), IteratedRange{X(), number(0), pi()}, no_const());
+    check(!tan_pi.resolved(), "def56-55: tan em [0,π] sem valor fabricado (polo π/2, CAL-003)");
+  }
+}
+
+// def56 §9-A: propriedades algébricas com valores concretos verificados À MÃO.
+void test_def56_propriedades_a() {
+  chk_closed(make_add({X(), pow(X(), 2)}), 0, 1, Rational(5, 6), "def56-42 ∫(x+x²)=5/6");
+  chk_closed(make_mul({number(3), pow(X(), 2)}), 0, 1, Rational(1, 1), "def56-42 ∫3x²=1");
+  chk_closed(pow(X(), 2), 0, 3, Rational(9, 1), "def56-44 ∫₀³x²=9");
+  chk_closed(pow(X(), 2), 0, 1, Rational(1, 3), "def56-44 parte 1/3");
+  chk_closed(pow(X(), 2), 1, 3, Rational(26, 3), "def56-44 parte 26/3");
+  chk_closed(pow(X(), 3), -2, 2, Rational(0, 1), "def56-45 ímpar=0");
+  chk_closed(pow(X(), 2), -2, 2, Rational(16, 3), "def56-45 par=16/3");
+  chk_closed(pow(X(), 2), 0, 2, Rational(8, 3), "def56-45 meia=8/3");
+}
+
+// def56 §9-B: monotonia, ida-e-volta TFC, inversão e polo concorde (partes divergem JUNTAS).
+void test_def56_propriedades_b() {
+  chk_closed(pow(X(), 2), 1, 2, Rational(7, 3), "def56-46 f>=0 => integral>=0");
+  chk_closed(make_add({make_mul({number(3), pow(X(), 2)}), number(-1)}), 0, 2, Rational(6, 1),
+             "def56-47 ida-e-volta f=x³-x");
+  const IntegrationResult direta = DEF(pow(X(), 2), 1, 2);
+  const IntegrationResult invertida = DEF(pow(X(), 2), 2, 1);
+  check(direta.resolved() && invertida.resolved() &&
+            equivalent(expand(make_add({direta.value, invertida.value})), number(0)),
+        "def56-43 inversão: soma exatamente 0 em Q");
+  chk_sem_valor(DEF(pow(X(), -2), -1, 0), "def56-44 polo concorde esq", true);
+  chk_sem_valor(DEF(pow(X(), -2), 0, 1), "def56-44 polo concorde dir", true);
+}
+
+// def56 §8: renomear variável, reordenar operandos e SEM captura de variável.
+void test_def56_rename_captura() {
+  const Expression tt = symbol("t");
+  const Expression uu = symbol("u");
+  const IntegrationResult rt =
+      integrate_definite(make_pow(tt, number(2)), IteratedRange{tt, number(0), number(1)}, no_const());
+  const IntegrationResult ru =
+      integrate_definite(make_pow(uu, number(2)), IteratedRange{uu, number(0), number(1)}, no_const());
+  check(is_exact(rt.value, Rational(1, 3)) && is_exact(ru.value, Rational(1, 3)),
+        "def56-39a/b: renomear t/u -> ambos 1/3 exato");
+  chk_closed(make_add({pow(X(), 2), number(1)}), 0, 1, Rational(4, 3), "def56-40a x²+1");
+  chk_closed(make_add({number(1), pow(X(), 2)}), 0, 1, Rational(4, 3), "def56-40b 1+x²");
+  const IntegrationResult cap = DEF(pow(X(), 2), 0, 1);
+  check(cap.resolved() && is_exact(cap.value, Rational(1, 3)) &&
+            !tem_simbolo_livre(cap.value, "x"),
+        "def56-41: variável de integração NÃO contamina o resultado (sem captura)");
+}
+
+// def56-49/cross39-37: concordância simbólica×numérica com tolerância EXPLÍCITA 1e-7.
+void test_def56_cross_numerico() {
+  struct Trio { Expression f; long long lo; long long hi; Rational want; const char* id; };
+  const std::vector<Trio> cs{
+      {number(1), 0, 1, Rational(1, 1), "def56-01"},
+      {pow(X(), 2), 0, 2, Rational(8, 3), "def56-03"},
+      {pow(X(), -2), 1, 2, Rational(1, 2), "def56-13"}};
+  for (const Trio& tc : cs) {
+    const IntegrationResult sym = DEF(tc.f, tc.lo, tc.hi);
+    const NIntegrationResult num =
+        nintegrate(tc.f, {IteratedRange{X(), number(tc.lo), number(tc.hi)}});
+    const auto nv = trusted_value(num.value);
+    check(sym.resolved() && is_exact(sym.value, tc.want) && nv.has_value() &&
+              janela_1e7(tc.want, *nv),
+          std::string(tc.id) + ": integrate≈nintegrate dentro de 1e-7");
+  }
+}
+
+// cross39 §5: TFC direta e Leibniz com DOIS limites variáveis (termo 2x PRESENTE).
+void test_cross39_tfc_leibniz() {
+  const Expression tt = symbol("t");
+  const IntegrationResult anti = integrate(make_mul({tt, exp(tt)}), tt, no_const());
+  check(anti.status == IntegrationStatus::Closed,
+        "cross39-31: primitiva (t-1)e^t Closed");
+  check(equivalent(differentiate(substitute(anti.value, tt, X()), X()),
+                   make_mul({X(), exp(X())})),
+        "cross39-31: d/dx∫₀ˣ teᵗdt ≡ xeˣ (TFC)");
+  const IntegrationResult lg = integrate(number(1) / tt, tt, no_const());
+  check(lg.resolved() && lg.conditions.items().size() == 1,
+        "cross39-32: primitiva log carrega condição de domínio (cond=1)");
+  const Expression leibniz = differentiate(
+      make_add({substitute(lg.value, tt, pow(X(), 2)), make_mul({number(-1), substitute(lg.value, tt, X())})}), X());
+  check_dump(leibniz,
+             "add(mul(mul(2,x),pow(pow(x,2),-1)),mul(-1,pow(x,-1)))",
+             "cross39-32: Leibniz 2x·f(x²)−f(x) — chain rule presente (forma atual pinada; "
+             "equiv 1/x exige cancelamento racional D01/D04 — contrato, não bug)");
+}
+
+// cross39 §2/§3: statuses das imprópias e recusas sonoras atuais.
+void test_cross39_impropias_status() {
+  const IntegrationResult log_um = DEF(log(X()), 0, 1);
+  check(log_um.status == IntegrationStatus::Closed && is_exact(log_um.value, Rational(-1, 1)),
+        "cross39-17: ∫₀¹ln x=-1 (extremo singular tratado; ux1: status não anuncia 'improper')");
+  chk_sem_valor(DEF(pow(X(), -2), -1, 1), "cross39-14=CAL-001 regressão", true);
+  chk_sem_valor(DEF(pow(X(), rational(-1, 2)), 0, 1),
+                "cross39-12: x^(-1/2) DECLARADO Divergent — GAP CPL-11 (p<1 converge; recusa "
+                "honesta ≠ valor errado)",
+                true);
+  {
+    const IntegrationResult inf =
+        integrate_definite(pow(X(), -2), IteratedRange{X(), number(1), positive_infinity()}, no_const());
+    check(inf.status == IntegrationStatus::Unevaluated && !inf.resolved(),
+          "cross39-10: borda ∞ = XDO-03 ausência honesta");
+  }
+  {
+    const IntegrationResult tan_pi =
+        integrate_definite(tan(X()), IteratedRange{X(), number(0), pi()}, no_const());
+    check(!tan_pi.resolved(), "cross39-19: ∫₀^{π}tan sem valor fabricado (polo π/2, CAL-003)");
+  }
+  const IntegrationResult mod_sin =
+      integrate_definite(sqrt(make_pow(sin(X()), number(2))),
+                         IteratedRange{X(), number(0), make_mul({pi(), number(2)})}, no_const());
+  check(!mod_sin.resolved(), "cross39-22: √(sen²) NÃO devolve 0 clássico (H04 intacto por ausência)");
+}
+
+// cross39 §1: limites de integrais — ausência honesta pinada (nenhum valor inventado).
+void test_cross39_limites_ausencia_secao1() {
+  const Expression tt = symbol("t");
+  const IntegrationResult anti = integrate(sin(tt), tt, no_const());
+  check(anti.status == IntegrationStatus::Closed, "cross39-01: primitiva −cos t Closed");
+  const Expression base =
+      make_add({substitute(anti.value, tt, X()), make_mul({number(-1), substitute(anti.value, tt, number(0))})});
+  const LimitResult um_sobre_x2 = limit(base / pow(X(), 2), LimitPoint{X(), number(0), {}});
+  check(!um_sobre_x2.resolved() && um_sobre_x2.status == LimitStatus::Unknown,
+        "cross39-01: limite 0/0 Unknown honesto (esperado 1/2; gap CPL-08 irmão)");
+  const LimitResult oscila = limit(base, LimitPoint{X(), positive_infinity(), {}});
+  check(!oscila.resolved(), "cross39-07: ∫₀ˣ sen em ∞ NÃO publica valor (oscilante; certo: DNE)");
+  const IntegrationResult raiz_interna =
+      integrate(sin(sqrt(symbol("u"))), symbol("u"), no_const());
+  check(!raiz_interna.resolved(),
+        "cross39-05: ∫sin√t indefinita ausente => bilateral jamais publica 2/3 (DEC-10 somidade)");
+}
+
+// series76 §1: Maclaurin EXATAS pinadas por equivalent() (alvos independents simulpy-verified).
+void test_series76_maclaurin_a() {
+  check(series_eq(exp(X()), 5, poly_rat({Rational(1, 1), Rational(1, 1), Rational(1, 2), Rational(1, 6), Rational(1, 24)})),
+        "series76-01: e^x = 1+x+x²/2+x³/6+x⁴/24 + O(x)^5");
+  check(series_eq(sin(X()), 7, poly_rat({Rational(0), Rational(1), Rational(0), Rational(-1, 6), Rational(0), Rational(1, 120)})),
+        "series76-02: sen x até x^5 + O(x)^7");
+  check(series_eq(cos(X()), 6, poly_rat({Rational(1), Rational(0), Rational(-1, 2), Rational(0), Rational(1, 24)})),
+        "series76-03: cos x até x^4 + O(x)^6");
+  check(series_eq(log(make_add({number(1), X()})), 5,
+                  poly_rat({Rational(0), Rational(1), Rational(-1, 2), Rational(1, 3), Rational(-1, 4)})),
+        "series76-04: ln(1+x) alternado");
+  check(series_eq(number(1) / (number(1) - X()), 4, poly_rat({Rational(1), Rational(1), Rational(1), Rational(1)})),
+        "series76-05: geométrica");
+  check(series_eq(number(1) / (number(1) + pow(X(), 2)), 8,
+                  poly_rat({Rational(1), Rational(0), Rational(-1), Rational(0), Rational(1), Rational(0), Rational(-1)})),
+        "series76-06: 1/(1+x²) ordem-8 (alta ordem verificada por sympy)");
+}
+
+void test_series76_maclaurin_b() {
+  check(series_eq(tan(X()), 7, poly_rat({Rational(0), Rational(1), Rational(0), Rational(1, 3), Rational(0), Rational(2, 15)})),
+        "series76-10: tan x");
+  check(series_eq(make_fn(FnKind::ArcTan, {X()}), 7,
+                  poly_rat({Rational(0), Rational(1), Rational(0), Rational(-1, 3), Rational(0), Rational(1, 5)})),
+        "series76-08: arctan x");
+  check(series_eq(sinh(X()), 7, poly_rat({Rational(0), Rational(1), Rational(0), Rational(1, 6), Rational(0), Rational(1, 120)})),
+        "series76-11a: sinh x");
+  check(series_eq(cosh(X()), 6, poly_rat({Rational(1), Rational(0), Rational(1, 2), Rational(0), Rational(1, 24)})),
+        "series76-11b: cosh x");
+  check(!series_eq(sqrt(make_add({number(1), X()})), 5, poly_rat({Rational(1)})),
+        "series76-07: √(1+x) AUSENTE hoje (gap SER-BIN binomial fracionário)");
+  check(!series_eq(make_fn(FnKind::ArcSin, {X()}), 7, poly_rat({Rational(1)})),
+        "series76-09: arcsen AUSENTE hoje (gap)");
+}
+
+// series76 §3/§4: fold_sum sadia no cancelamento + composição crítica (coef x³ ZERO).
+void test_series76_cancelamento_composicao() {
+  check(series_eq(make_add({tan(X()), make_mul({number(-1), sin(X())})}), 7,
+                  poly_rat({Rational(0), Rational(0), Rational(0), Rational(1, 2), Rational(0), Rational(1, 8)})),
+        "series76-18: tan-sen = x³/2+x⁵/8 (rota DIRETA; truncar cada série em x³ daria errado)");
+  check(equivalent(normal_series(series(
+                        make_add({make_pow(sin(X()), number(2)), make_pow(cos(X()), number(2))}), X(), 5)),
+                   number(1)),
+        "series76-23: sen²+cos² colapsa a 1 (residual preservado antes do Normal)");
+  check(series_eq(exp(sin(X())), 5,
+                  poly_rat({Rational(1), Rational(1), Rational(1, 2), Rational(0), Rational(-1, 8)})),
+        "series76-25 CRÍTICO: coeficiente de x³ É ZERO (dar x³/6 seria S1; gr-X05 sadia)");
+  check(series_eq(log(cos(X())), 8,
+                  poly_rat({Rational(0), Rational(0), Rational(-1, 2), Rational(0), Rational(-1, 12),
+                            Rational(0), Rational(-1, 45)})),
+        "series76-26: ln(cos x) ordem-8 (sympy confirma)");
+  const Expression comp = normal_series(series(sin(make_pow(X(), number(2))), X(), 7));
+  const Expression pot = normal_series(series(make_pow(sin(X()), number(2)), X(), 7));
+  check(!equivalent(expand(comp), expand(pot)),
+        "series76-27: sen(x²) ≠ (sen x)² — par distingue composições");
+}
+
+// series76 §6: controles negativos sonoros + chataridade + substituição fora do raio.
+void test_series76_negativos_sonoros() {
+  check(series(log(X()), X(), 5).expression.is_null(),
+        "series76-36: ln x em 0 SEM série de potências (nunca inteiros com O)");
+  check(series(sqrt(X()), X(), 5).expression.is_null(),
+        "series76-37: √x em 0 requer Puiseux — recusa como inteiros");
+  check(series(abs(X()), X(), 5).expression.is_null(), "series76-38: |x| não analítica");
+  check(series(sin(number(1) / X()), X(), 5).expression.is_null(),
+        "series76-39: sen(1/x) essencial — recusa");
+  const Expression chata = exp(make_mul({number(-1), pow(number(1) / X(), number(2))}));
+  check(!equivalent(chata, number(0)),
+        "series76-40 S1 EVITADO: equivalent(e^{-1/x²},0) é FALSE (chata ≠ identidade)");
+  const Expression geom = normal_series(series(number(1) / (number(1) - X()), X(), 8));
+  const auto em_dois = expand(substitute(geom, X(), number(2))).try_rational();
+  check(em_dois.has_value() && em_dois->is_zero() == false,
+        "series76-41: substituição MANUAL fora do raio computa 255≠função(2)=-1 — "
+        "guard de raio é gap UX-RAD (pin da observabilidade atual)");
+}
+
+// series76 §10: propriedades de ordem + aritmética de O (observação 76 documentada).
+void test_series76_propriedades_ordem() {
+  const SeriesData grande = series(exp(X()), X(), 7);
+  const Expression poly5 = poly_rat(
+      {Rational(1), Rational(1), Rational(1, 2), Rational(1, 6), Rational(1, 24)});
+  // Consistência de ordem: série@5 ≡ poly@5 e truncate(série@7,5) ≡ poly@5 + O(x)^5.
+  check(equivalent(normal_series(series(exp(X()), X(), 5)), poly5),
+        "series76-75a: série@5 ≡ 1+x+x²/2+x³/6+x⁴/24");
+  check(equivalent(truncate_to_order(normal_series(grande), X(), 5),
+                   make_add({poly5, big_o(X(), 5)})),
+        "series76-75: truncate(série@7,5) ≡ poly@5 + O(x)^5 (convenção O exclusivo)");
+  check(equivalent(differentiate(normal_series(series(sin(X()), X(), 6)), X()),
+                   poly_rat({Rational(1), Rational(0), Rational(-1, 2), Rational(0), Rational(1, 24)})),
+        "series76-70: derivação termo-a-termo cai ordem 1 (=cos até x^4)");
+  check(equivalent(integrate(normal_series(series(sin(X()), X(), 6)), X(), no_const()).value,
+                   poly_rat({Rational(0), Rational(0), Rational(1, 2), Rational(0), Rational(-1, 24),
+                             Rational(0), Rational(1, 720)})),
+        "series76-71: integração termo-a-termo sobe ordem (x²/2-x⁴/24+x⁶/720)");
+  const Expression o3 = big_o(X(), 3);
+  check(expr_equal(expand(make_add({o3, make_mul({number(-1), o3})})), number(0)),
+        "series76-76 OBSERVAÇÃO (candidata SER-O76): O(x³)-O(x³) colapsa a 0 EXATO — dedup/"
+        "fold_sum auditado; pinado como comportamento atual, NÃO endossado");
+  check(has_residual_term(make_mul({X(), big_o(X(), 2)})),
+        "series76-76: x·O(x²) PRESERVA o residual (não promoted a O(x³) — gap SER-O76)");
+}
+
+}  // namespace
+
+void registrar_cenarios_base() {
   scenario("xd1-diferenciada-componente-a-componente", test_diferenciada_componente_a_componente);
   scenario("xd1-leibniz-matricial", test_leibniz_matricial_completa);
   scenario("xd2-matriz-construida-de-integrais", test_matriz_construida_de_integrais);
@@ -929,5 +1253,27 @@ int main() {
   scenario("xd9-parametrico-ausencia-e-racional-exato", test_parametrico_ausencia_e_racional_exato);
   scenario("xd9-sistema-linear-alimentado-por-integral", test_sistema_linear_alimentado_por_integral);
   scenario("peco-infinito-quantizacao", test_peco_infinito_quantizacao);
+}
+
+void registrar_cenarios_matrizes_usuario() {
+  scenario("def56-polinomios-exatos-1-10", test_def56_polinomios_exatos);
+  scenario("def56-controles-negativos-50-56", test_def56_controles_negativos);
+  scenario("def56-propriedades-42-48-a", test_def56_propriedades_a);
+  scenario("def56-propriedades-42-48-b", test_def56_propriedades_b);
+  scenario("def56-renomear-captura-39-41", test_def56_rename_captura);
+  scenario("def56-cross-numerico-49", test_def56_cross_numerico);
+  scenario("cross39-tfc-leibniz-31-32", test_cross39_tfc_leibniz);
+  scenario("cross39-impropias-status-10-22", test_cross39_impropias_status);
+  scenario("cross39-limites-ausencia-secao1", test_cross39_limites_ausencia_secao1);
+  scenario("series76-maclaurin-goldens-a", test_series76_maclaurin_a);
+  scenario("series76-maclaurin-goldens-b", test_series76_maclaurin_b);
+  scenario("series76-cancelamento-composicao-18-27", test_series76_cancelamento_composicao);
+  scenario("series76-negativos-sonoros-36-41", test_series76_negativos_sonoros);
+  scenario("series76-propriedades-ordem-70-76", test_series76_propriedades_ordem);
+}
+
+int main() {
+  registrar_cenarios_base();
+  registrar_cenarios_matrizes_usuario();
   return report("cross-domain valida");
 }
