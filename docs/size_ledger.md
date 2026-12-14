@@ -985,3 +985,34 @@ estava com CRLF (contra `.gitattributes eol=lf`) desde um commit compartilhado a
 quebrava o token final de cada padrão e o portão de cobertura textual passou a reportar "0 donos"
 para arquivos cuja última pattern era a única dono (rat_detail.cpp etc.). Normalizado para LF neste
 lote; portão verde de novo. Qualquer futura reescrita do manifest deve preservar LF.
+
+### 9.11 Frente "generaliza-transcendentes" — lote GLD-01 (limites: técnica geral série+termo-líder)
+
+**Mudança:** `src/calculus/limit_detail.cpp` ganha `[GLD-01]` (`leading_term` +
+`leading_quotient_limit` + ganho em `finite_limit` após CPL-10): cociente dos líderes de Taylor
+(N=a·hⁿ, D=b·hᵐ ⇒ a/b se n=m, 0 se n>m, AUSÊNCIA honesta se n<m) via oráculo do próprio motor
+(differentiate público + eval_at exato — mesmo contrato de `series.cpp::derivative_terms`; zero
+tabela de formas famosas). CPL-08/CPL-09 (`squeeze_sin_linear`/`squeeze_exp_principal`)
+PERMANECEM como fast-path estrutural para coeficientes simbólicos (classe onde eval_at não reduz
+a Q; decisão registrada no código e na tabela de variantes da missão).
+
+**Delta medido (rebuild LIMPO nos dois lados, perfil contratual HY-03, MinSizeRel):**
+
+| Métrica | Base (`aad797f`, clone descartável tmp/hclim/base-repo) | Atual (+GLD-01) | Δ |
+|---|---|---|---|
+| Módulo `calculus-derivative-limit` (objeto compilado) | 42 400 B | 43 488 B | **+1 088 B** |
+| Total compilado (24 módulos) | 759 472 B | 760 560 B | +1 088 B |
+| `embedded_min.stripped.exe` (régua canônica) | 45 070 B | 45 070 B | 0 (fora do caminho mínimo) |
+| `symmath_api_tour.stripped.exe` (régua canônica) | 798 734 B | 799 758 B | **+1 024 B linkado real** |
+| `libsymmath.a` (archive) | 2 343 326 B | 2 346 068 B | +2 742 B (COMDAT funde no link) |
+
+**Recomendação ao dono:** +1,1 KB compilados / +1,0 KB linkados por 13 lacunas fechadas com valor
+exato (todos conferidos contra sympy.limit — referência externa): sin(coef·x)/(coef·x) com base do
+denominador escalada, denominador negativo (assimetria SHC-LIM-02 simetrizada), argumento
+não-linear sen(x²)/x→0, alvo deslocado, (sen x−x)/x³→−1/6, (cos x−1)/x²→−1/2, (eˣ−1−x)/x²→1/2,
+log(1+x)/x→1, sinh/tanh/cosh−1, tan x/x→1, (tan x−x)/x³→1/3, e⁻serie/x³→1/6. Vale manter: SIM
+(correção > bytes); atalhos como fast-path: MANTER até que eval_at cubra coeficientes simbólicos
+(LIM-GLD-GAPS no TODO). Comandos reproduzíveis: clone local do HEAD → configure/build embed HY-03
+nos dois lados → `bash tools/module_budget.sh report <dir>` + `bash tools/embedded_size.sh <dir>`.
+Portões do lote: ctest 29/29 (build-hclim Debug ALLOW_EXCEPTIONS), function_length rc=0,
+module_budget --check rc=0, regen_api_inventory/gen_api_surface --check rc=0 (HY-07; headers públicos intactos).
