@@ -15,6 +15,7 @@
 
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"
 #include "num_detail.hpp"
 
 namespace symmath {
@@ -84,7 +85,6 @@ struct SearchState {
   long long budget = 100000;
 };
 
-Rational halved(const Rational& value) { return canon_rat_div(value, Rational(2)).value_or(value); }
 
 Rational resolution_floor() { return decimal_unit(7); }   // resolução mínima da busca por padrão
 
@@ -134,7 +134,7 @@ std::optional<SearchState> run_pattern_search(const Expression& objective,
   state.best = *root_value;
   while (!below_resolution(state) && state.evaluations < state.budget)
     if (!sweep(state))
-      for (Rational& step : state.step) step = halved(step);
+      for (Rational& step : state.step) step = detail::rat_half(step);
   return state;
 }
 

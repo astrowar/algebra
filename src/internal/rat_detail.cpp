@@ -109,6 +109,10 @@ Rational rat_sub(const Rational& a, const Rational& b) {
   return canon_rat_add(a, canon_rat_neg(b));
 }
 
+Rational rat_half(const Rational& value) {
+  return canon_rat_div(value, Rational(2)).value_or(value);
+}
+
 Integer integer_lcm(const std::vector<Integer>& values) {
   Integer result{1};
   for (const Integer& value : values)

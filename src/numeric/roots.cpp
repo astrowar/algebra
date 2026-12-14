@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"
 #include "internal/trace.hpp"
 #include "num_detail.hpp"
 #include "solver/solve_detail.hpp"   // exact_sqrt (primitivas do solver, chamado sem edição)
@@ -43,7 +44,6 @@ using num_detail::free_symbol_ids;
 
 Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
 
-Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
 
 long long effective_digits(const NumericOptions& options) {
   long long digits = options.working_digits;
@@ -57,7 +57,6 @@ Rational decimal_unit(long long digits) {
   return Rational(Integer(1), scale);
 }
 
-Rational halved(const Rational& value) { return canon_rat_div(value, Rational(2)).value_or(value); }
 
 ComplexApproximation real_witness(const Rational& value, const Rational& error, BoundKind kind) {
   const Approximation re{value, error, kind};
@@ -113,10 +112,10 @@ BracketWitness bisect(const Expression& func, const Expression& var, Rational lo
                       Rational flo, const Rational& tol, long long& budget, bool traced) {
   const Rational two(2);
   BracketWitness witness;
-  witness.value = halved(canon_rat_add(lo, hi));
-  witness.error = halved(rat_sub(hi, lo));
-  while (!(rat_sub(hi, lo) <= tol) && budget > 0) {
-    const Rational mid = halved(canon_rat_add(lo, hi));
+  witness.value = detail::rat_half(canon_rat_add(lo, hi));
+  witness.error = detail::rat_half(detail::rat_sub(hi, lo));
+  while (!(detail::rat_sub(hi, lo) <= tol) && budget > 0) {
+    const Rational mid = detail::rat_half(canon_rat_add(lo, hi));
     const auto fmid = eval_exact(func, var, mid);
     --budget;
     witness.evaluations++;
@@ -133,10 +132,10 @@ BracketWitness bisect(const Expression& func, const Expression& var, Rational lo
       trace_bisection(traced, lo, hi, mid, *fmid, "mantem [lo,mid]: sinal troca em mid");
       hi = mid;
     }
-    witness.value = halved(canon_rat_add(lo, hi));
-    witness.error = halved(rat_sub(hi, lo));
+    witness.value = detail::rat_half(canon_rat_add(lo, hi));
+    witness.error = detail::rat_half(detail::rat_sub(hi, lo));
   }
-  witness.budget_hit = witness.budget_hit || !(rat_sub(hi, lo) <= tol);
+  witness.budget_hit = witness.budget_hit || !(detail::rat_sub(hi, lo) <= tol);
   return witness;
 }
 
@@ -324,7 +323,7 @@ std::optional<std::pair<Rational, Rational>> quadratic_complex_pair(const CoeffM
   const Rational a = lead->second;
   const Rational b = coeff_at(coeffs, 1);   // ausente na forma canônica == zero
   const Rational c = coeff_at(coeffs, 0);
-  const Rational disc = rat_sub(canon_rat_mul(b, b),
+  const Rational disc = detail::rat_sub(canon_rat_mul(b, b),
                                 canon_rat_mul(Rational(4), canon_rat_mul(a, c)));
   if (!disc.is_negative()) return std::nullopt;                     // só pares puramente complexos
   const auto square = solver_detail::exact_sqrt(canon_rat_neg(disc));
@@ -369,7 +368,7 @@ NewtonStep newton_once(NewtonState& state, const Expression& func, const Express
   const auto step = canon_rat_div(*fx, *dx);
   if (!step) return NewtonStep::Stalled;
   state.last_step = *step;
-  state.start = rat_sub(state.start, *step);
+  state.start = detail::rat_sub(state.start, *step);
   state.iterations++;
   return rat_abs(*step) <= tol ? NewtonStep::Converged : NewtonStep::Advance;
 }

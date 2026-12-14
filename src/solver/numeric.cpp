@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"
 #include "numeric/num_detail.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/numeric/integrate.hpp"
@@ -34,22 +35,14 @@ namespace {
 using num_detail::equation_as_function;
 using num_detail::free_symbol_ids;
 
-Rational rat_sub(const Rational& a, const Rational& b) {
-  return canon_rat_add(a, canon_rat_neg(b));
-}
-
-Rational rat_add(const Rational& a, const Rational& b) { return canon_rat_add(a, b); }
-Rational halved(const Rational& value) {
-  return canon_rat_div(value, Rational(2)).value_or(value);
-}
 
 // [lower, upper] simétrico em torno de value com raio = error; só para valor RASTREADO.
 BoundedValue interval_of(const Approximation& approximation) {
   BoundedValue bounded;
   if (!approximation.trustworthy()) return bounded;   // ausência explícita (defaults tipados)
   bounded.midpoint = canon_rat_expr(approximation.value);
-  bounded.lower = canon_rat_expr(rat_sub(approximation.value, approximation.error));
-  bounded.upper = canon_rat_expr(rat_add(approximation.value, approximation.error));
+  bounded.lower = canon_rat_expr(detail::rat_sub(approximation.value, approximation.error));
+  bounded.upper = canon_rat_expr(canon_rat_add(approximation.value, approximation.error));
   bounded.converged = true;
   bounded.bound = approximation.bound;
   return bounded;
@@ -81,8 +74,8 @@ SeedResult seed_bracket(const Expression& func, const Expression& var, const Rat
   SeedResult result;
   Rational width(1);
   for (int round = 0; round < 64; ++round) {
-    const Rational lo = rat_sub(estimate, width);
-    const Rational hi = rat_add(estimate, width);
+    const Rational lo = detail::rat_sub(estimate, width);
+    const Rational hi = canon_rat_add(estimate, width);
     const auto flo = num_detail::eval_exact(func, var, lo);
     const auto fhi = num_detail::eval_exact(func, var, hi);
     if (!flo || !fhi) { result.status = SeedStatus::NotSampleable; return result; }
@@ -202,7 +195,7 @@ Approximation approximation_of(const BoundedValue& bounded) {
   const auto lower = bounded.lower.try_rational();
   const auto upper = bounded.upper.try_rational();
   if (!mid || !lower || !upper) return Approximation{};  // pontas fora de Q: ausência honesta
-  return Approximation{*mid, halved(rat_sub(*upper, *lower)), bounded.bound};
+  return Approximation{*mid, detail::rat_half(detail::rat_sub(*upper, *lower)), bounded.bound};
 }
 
 Approximation to_approximation(const BoundedValue& bounded) { return approximation_of(bounded); }

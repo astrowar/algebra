@@ -53,6 +53,9 @@ struct RrefResult {
 // Subtração racional canônica única (unifica rsub replicado em solve/lp_detail/linear_programming).
 Rational rat_sub(const Rational& a, const Rational& b);
 
+// Metade EXATA de um racional (dono único do 'halved' replicado em 5 TUs numeric/solver).
+Rational rat_half(const Rational& value);
+
 // Eliminacao completa (Gauss-Jordan) sobre racionais: pivô é escolhido por prova de nonzero.
 RrefResult rat_rref(RatGrid matrix);
 

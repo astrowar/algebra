@@ -31,17 +31,6 @@ constexpr int kMaxRecDepth = 8;                 // profundidade máxima da recur
 
 Rational rr(long long value) { return Rational(value); }
 
-Rational rat_neg(const Rational& a) { return Rational(-a.numerator(), a.denominator()); }
-
-Rational rat_add(const Rational& a, const Rational& b) {
-  return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
-                  a.denominator() * b.denominator());
-}
-
-Rational rat_mul(const Rational& a, const Rational& b) {
-  return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
-}
-
 // Divisão exata em rationais; pressupõe divisor != 0 (chamadores garantem q > 0 / r != 0).
 Rational rat_div(const Rational& a, const Rational& b) {
   return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
@@ -84,7 +73,7 @@ bool rat_square_root(const Rational& r, Rational* out) {
 // --- Conteúdo de Gauss e escala ------------------------------------------------
 CanonPoly negate_poly(const CanonPoly& poly) {
   CanonPoly out;
-  for (const auto& entry : poly) out.emplace(entry.first, rat_neg(entry.second));
+  for (const auto& entry : poly) out.emplace(entry.first, canon_rat_neg(entry.second));
   return out;
 }
 
@@ -121,7 +110,7 @@ void split_content_and_primitive(const CanonPoly& poly, Rational* content, Canon
   // Convenção de sinal: o coeficiente do monômio líder fica positivo; o sinal vive no conteúdo.
   const CanonPoly::value_type* lead = select_leader(*primitive);
   if (lead != nullptr && lead->second.sign() < 0) {
-    *content = rat_neg(*content);
+    *content = canon_rat_neg(*content);
     *primitive = negate_poly(*primitive);
   }
 }
@@ -177,7 +166,7 @@ void strip_trailing_zeros(std::vector<Rational>* coeffs) {
 
 Rational horner(const std::vector<Rational>& coeffs, const Rational& x) {
   Rational acc;   // zero
-  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it) acc = rat_add(rat_mul(acc, x), *it);
+  for (auto it = coeffs.rbegin(); it != coeffs.rend(); ++it) acc = canon_rat_add(canon_rat_mul(acc, x), *it);
   return acc;
 }
 
@@ -232,10 +221,10 @@ bool divide_linear(const std::vector<Rational>& coeffs, long long q, long long p
   quotient[static_cast<std::size_t>(n - 1)] = rat_div(coeffs[static_cast<std::size_t>(n)], qr);
   for (long long k = n - 1; k >= 1; --k) {
     const auto idx = static_cast<std::size_t>(k);
-    const Rational stepped = rat_div(rat_add(coeffs[idx], rat_mul(rr(p), quotient[idx])), qr);
+    const Rational stepped = rat_div(canon_rat_add(coeffs[idx], canon_rat_mul(rr(p), quotient[idx])), qr);
     quotient[idx - 1] = stepped;
   }
-  if (!rat_add(coeffs[0], rat_mul(rr(p), quotient[0])).is_zero()) return false;
+  if (!canon_rat_add(coeffs[0], canon_rat_mul(rr(p), quotient[0])).is_zero()) return false;
   *out = quotient;
   return true;
 }
@@ -274,7 +263,7 @@ bool try_diff_squares(const CanonPoly& poly, SquarePair* out) {
   Rational lc, rc;
   if (!square_monomial(positive->first, positive->second, &out->left, &lc)) return false;
   // o termo negativo entra como (−v²): a raiz é de|magnitude|; o sinal vive em diff_minus.
-  const Rational magnitude = rat_neg(negative->second);
+  const Rational magnitude = canon_rat_neg(negative->second);
   if (!square_monomial(negative->first, magnitude, &out->right, &rc)) return false;
   out->left_coeff = lc;
   out->right_coeff = rc;
@@ -291,7 +280,7 @@ CanonPoly diff_plus(const SquarePair& sq) {
 CanonPoly diff_minus(const SquarePair& sq) {
   CanonPoly poly;
   poly.emplace(sq.left, sq.left_coeff);
-  poly.emplace(sq.right, rat_neg(sq.right_coeff));
+  poly.emplace(sq.right, canon_rat_neg(sq.right_coeff));
   return poly;
 }
 
@@ -381,14 +370,14 @@ Rational content_of(const CanonPoly& poly) {
 
 CanonPoly scale_poly(const CanonPoly& poly, const Rational& factor) {
   CanonPoly out;
-  for (const auto& entry : poly) out.emplace(entry.first, rat_mul(entry.second, factor));
+  for (const auto& entry : poly) out.emplace(entry.first, canon_rat_mul(entry.second, factor));
   return out;
 }
 
 Rational reciprocal(const Rational& r) { return reciprocal_of(r); }
 
 Rational scale_coefficient(const Rational& coeff, const Rational& factor) {
-  return rat_mul(coeff, factor);
+  return canon_rat_mul(coeff, factor);
 }
 
 std::optional<NormalizedPolynomial> normalize(const Expression& expr, const Assumptions& assumptions) {

@@ -4,17 +4,10 @@
 #include <algorithm>
 
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"
 
 namespace symmath {
 namespace solver_detail {
-
-namespace {
-
-Rational rat_sub(const Rational& a, const Rational& b) {
-  return canon_rat_add(a, canon_rat_neg(b));
-}
-
-}  // namespace
 
 Integer isqrt_floor(const Integer& value) {
   if (value.is_zero()) return Integer{0};
@@ -126,7 +119,7 @@ std::vector<Expression> conjugate_pair(const Expression& re_expr, const Expressi
 std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c) {
   const Rational double_a = canon_rat_mul(a, Rational{2});
   const Rational real_part = canon_rat_neg(canon_rat_div(b, double_a).value_or(Rational{}));
-  const Rational disc = rat_sub(canon_rat_mul(b, b), canon_rat_mul(Rational{4}, canon_rat_mul(a, c)));
+  const Rational disc = detail::rat_sub(canon_rat_mul(b, b), canon_rat_mul(Rational{4}, canon_rat_mul(a, c)));
   if (disc.is_zero()) return {canon_rat_expr(real_part)};
   const auto square = exact_sqrt(disc);
   if (square) {

@@ -36,6 +36,7 @@
 
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"
 #include "num_detail.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -261,9 +262,7 @@ void append_node(Interpolant& interpolant, const Rational& t, const std::vector<
 
 Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
 
-Rational halved(const Rational& value) { return canon_rat_div(value, Rational(2)).value_or(value); }
 
-Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_add(a, canon_rat_neg(b)); }
 
 double double_of(const Rational& value) {
   const auto converted = num_detail::rational_to_double(value);
@@ -292,7 +291,7 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
   const auto stages = rk4_stages(shape, walk.current, walk.state, walk.step,
                                  double_of(walk.step), walk.digits);
   if (!stages.ok) {
-    walk.step = halved(walk.step);
+    walk.step = detail::rat_half(walk.step);
     walk.shrinks++;
     if (rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
     return Advance::Shrink;
@@ -321,11 +320,11 @@ Approximation linear_interpolation(const Interpolant& solution, long long compon
   while (index + 1 < nodes.size() && !(point <= nodes[index + 1])) index++;
   if (point == nodes[index] || index + 1 >= nodes.size()) return values[index];
   const Approximation left = values[index], right = values[index + 1];
-  const Rational width = rat_sub(nodes[index + 1], nodes[index]);
-  const Rational offset = rat_sub(point, nodes[index]);
+  const Rational width = detail::rat_sub(nodes[index + 1], nodes[index]);
+  const Rational offset = detail::rat_sub(point, nodes[index]);
   const auto fraction = canon_rat_div(offset, width);
   if (!fraction) return left;
-  const Rational delta = rat_sub(right.value, left.value);
+  const Rational delta = detail::rat_sub(right.value, left.value);
   const Rational blended = canon_rat_add(left.value, canon_rat_mul(delta, *fraction));
   const Rational error = canon_rat_add(left.error, right.error);
   return Approximation{blended, error, BoundKind::Unknown};

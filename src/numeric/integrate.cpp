@@ -21,6 +21,7 @@
 // integrável profunda (cauda ~√eps acima da tolerância, ex. 1/√(1−x²)) ou oscillatórias ficam fora
 // da CERTIFICAÇÃO da escada e permanecem ausência honesta — nunca convergência fingida.
 #include "symmath/numeric/integrate.hpp"
+#include "internal/rat_detail.hpp"
 
 #include <cmath>
 #include <functional>
@@ -94,11 +95,7 @@ double interval_width(const Rational& a, const Rational& b) {
   return width.value_or(0.0);
 }
 
-Rational halved(const Rational& value) {
-  return canon_rat_div(value, Rational(2)).value_or(value);
-}
-
-Rational midpoint(const Rational& a, const Rational& b) { return halved(canon_rat_add(a, b)); }
+Rational midpoint(const Rational& a, const Rational& b) { return detail::rat_half(canon_rat_add(a, b)); }
 
 enum class Halt { Ok, Diverged, Singularity, Budget, Depth };
 
