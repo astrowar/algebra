@@ -317,3 +317,19 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     endif()
   endforeach()
 endif()
+
+# D2 Fase 1 (docs/lto_report.md §§6-7): LTO opt-in NO PERFIL EMBARCADO apenas. Guard GNU-não-MinGW
+# (link COFF comprovadamente quebra — lto_report §3.2); goldens byte-idênticos sob LTO (§3.1);
+# module_budget fica inválido sob LTO (objetos = IR), portões seguem no build não-LTO (§5.1).
+option(SYMMATH_LTO "LTO incremental no perfil embarcado (GNU não-MinGW)" OFF)
+if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
+   AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(symmath PRIVATE -flto)
+  foreach(lto_target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+                              embedded_min wolfram_recipes quartic_oscillator)
+    if(TARGET ${lto_target})
+      target_compile_options(${lto_target} PRIVATE -flto)
+      target_link_options(${lto_target} PRIVATE -flto)
+    endif()
+  endforeach()
+endif()
