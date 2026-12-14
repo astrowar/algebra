@@ -715,15 +715,74 @@ void peco_bc_xL_colapso_exato() {
         "peco-BC(x=L)|B=0: ψ(L)=A·sin(kL) EXATO (fator sin(kL) que força a quantização)");
 }
 
-void peco_solve_trig_ausencia() {
-  // GAP DES ('resolver equações trigêmetricas simbólicas p/ quantização'): solve(sin(kL)=0)
-  // não tem caminho transcendental-symbolic hoje. O valor k=nπ/L NÃO entra como resposta do
-  // solver — vive apenas na verificação independente deste teste. Pin da ausência observada.
+// M-host mínimo para o residual deste pin: só as fábricas que o gerador k=nπ/L emite
+// (Rational/Add/Mul/Pow racional/Sin/pi opaco). Tol explícita 1e-10 (mission_rules §7).
+double peco_eval(const Expression& node, bool* ok) {
+  *ok = true;
+  switch (node.type()) {
+    case NodeType::Rational:
+      return static_cast<double>(node.rational_value().numerator().to_long_long()) /
+             static_cast<double>(node.rational_value().denominator().to_long_long());
+    case NodeType::Constant:
+      if (node.symbol_identity() == Identifier("pi")) return std::acos(-1.0);
+      break;
+    case NodeType::Add:
+    case NodeType::Mul: {
+      const bool multiplicative = node.type() == NodeType::Mul;
+      double total = multiplicative ? 1.0 : 0.0;
+      for (const Expression& child : node.args()) {
+        const double value = peco_eval(child, ok);
+        total = multiplicative ? total * value : total + value;
+      }
+      return total;
+    }
+    case NodeType::Pow:
+      return std::pow(peco_eval(node.args()[0], ok),
+                      node.args()[1].rational_value().numerator().to_long_long());
+    case NodeType::Fn:
+      if (node.fn_kind() == FnKind::Sin) return std::sin(peco_eval(node.args()[0], ok));
+      break;
+    default: break;
+  }
+  *ok = false;
+  return std::nan("");
+}
+
+// Pin do test-box SUPERSEDED pelo sub-lote D (DES-09 fechado — família k=nπ/L entregue com
+// integer(n)∧nonzero(L); prep F2 §3 linha 'casos-gatilho'). O pin anterior fixava a AUSÊNCIA
+// honesta Unknown+NotSupported sob domain padrão; sob Real a máquina genérica agora entrega a
+// rede de zeros do poço infinito — SEM lookup de forma famosa (anti-SOLV-003): saiu por machinery
+// genérico. Verificação independente MANTIDA: substituir n,L→valores concretos e conferir o
+// residual da equação ORIGINAL sin(k·L)=0 (padrão XD9/MAT-05 ratificado na casa).
+void peco_solve_quantizacao_fechada() {
+  SolveOptions settings;
+  settings.domain = SolveDomain::Real;
   const SolutionSet solv =
-      solve({cond_equal(sin(mul({symbol("k"), symbol("L")})), number(0))}, {symbol("k")});
-  check(solv.size() == 0 && solv.status == SolveStatus::Unknown &&
-            solv.failure == FailureKind::NotSupported,
-        "peco-solve: sin(kL)=0 devolve Unknown+NotSupported honesto (gap DES de trig-symbolic)");
+      solve({cond_equal(sin(mul({symbol("k"), symbol("L")})), number(0))}, {symbol("k")},
+            Assumptions{}, settings);
+  const Expression expected_gen = pi() * symbol("n") / symbol("L");
+  check(solv.status == SolveStatus::Complete && solv.size() == 1 &&
+            solv.conditions.has_integer(symbol("n")) && solv.conditions.has_nonzero(symbol("L")),
+        "peco-solve: sin(kL)=0 Real ⇒ Complete k=nπ/L com integer(n)∧nonzero(L) "
+        "(pin de ausência superseded pelo sub-lote D)");
+  check(!solv.solutions.empty() && !solv.solutions.front().empty() &&
+            solv.solutions.front().front().to == expected_gen,
+        "peco-solve: gerador EXATO π·n/L (b ausente; divisão válida sob nonzero(L) publicado)");
+  // Verificação independente: k→nπ/L concreto e resíduo sin((nπ/L)·L)=0 em pares concretos.
+  bool residual_ok = !solv.solutions.empty();
+  for (const std::pair<long long, long long> t :
+       std::vector<std::pair<long long, long long>>{{3, 2}, {5, 3}}) {
+    if (!residual_ok) break;
+    const Expression instance = substitute(solv.solutions.front().front().to,
+                                           {{symbol("n"), number(t.first)},
+                                            {symbol("L"), number(t.second)}});
+    bool ok = false;
+    const double value = peco_eval(sin(mul({instance, number(t.second)})), &ok);
+    residual_ok = residual_ok && ok && std::fabs(value) <= 1e-10;
+  }
+  check(residual_ok,
+        "peco-solve: resíduo sin(k_inst·L)=0 ± 1e-10 em (n,L)=(3,2),(5,3) — verificação "
+        "independente mantida (substituir n,L→concreto e conferir residual)");
 }
 
 struct PecoTriplo {
@@ -829,7 +888,7 @@ void test_peco_infinito_quantizacao() {
   peco_verifica_odo();
   peco_bc_x0_ausencia_honesta();
   peco_bc_xL_colapso_exato();
-  peco_solve_trig_ausencia();
+  peco_solve_quantizacao_fechada();
   peco_energia_simbolica_exata();
   peco_energia_referencia_decimal();
   peco_energia_numerica_ausencia();

@@ -1,6 +1,7 @@
-// trig_solve.cpp — F2 sub-lotes B+C (docs/solver_engine_prep_f2.md §3 linhas 1–7): famílias
-// trig n∈ℤ sob domínio Real (gate feito no chamador): mono-termo sin/cos/tan(x)=c e argumento
-// afim sin/cos(a·x+b)=c com a,b concretos. Zero double no caminho simbólico: todo decisore é
+// trig_solve.cpp — F2 sub-lotes B+C+D (docs/solver_engine_prep_f2.md §3 linhas 1–8): famílias
+// trig n∈ℤ sob domínio Real (gate feito no chamador): mono-termo sin/cos/tan(x)=c, argumento
+// afim sin/cos(a·x+b)=c com a,b concretos E famílias de ZEROS c=0 com argumento simólico-
+// linear (sub-lote D, linha 'casos-gatilho'). Zero double no caminho simbólico: todo decisore é
 // aritmética Rational exata via canon_rat_*. Determinismo C1: gerador principal primeiro
 // (ramo principal do inverso), companheiro/de-escala depois; ordem canônica fixada nos pin de
 // forma dos testes. Stack (diretriz size_ledger §8 @7c424ce, citada conforme prep F2 §4): a
@@ -283,17 +284,174 @@ std::optional<SolutionSet> trig_affine_folder(const Expression& difference,
                       k_complete_note, k_branch_note);
 }
 
+// ==================== Sub-lote D (prep F2 §3 linha 'casos-gatilho'): família de ZEROS ==========
+// com argumento simólico-linear sin/cos(a·u+b)=0 onde a,b podem ser SÍMBOLOS livres.
+
+// Leitura linear estrutural aceitando coeficiente SIMBÓLICO: termo único q·u com q expressão
+// livre de u. Expoente ≠1 (Pow), múltiplas referências a u ou símbolo dentro de q ⇒ nullopt
+// (ausência honesta; forma não-reconhecida nunca vira palpite).
+std::optional<Expression> symbolic_slope_of(const Expression& term, const Expression& unknown) {
+  if (term == unknown) return number(1);
+  if (term.type() != NodeType::Mul) return std::nullopt;
+  Expression factor;
+  int atom_seen = 0;
+  for (const Expression& child : term.args()) {
+    if (child == unknown) { ++atom_seen; continue; }
+    factor = factor.is_null() ? child : factor * child;
+  }
+  if (atom_seen != 1 || factor.is_null()) return std::nullopt;
+  return factor;
+}
+
+struct SymbolicLinear { Expression slope; Expression offset; };
+
+// Lê o argumento como slope·u+offset com slope possivelmente SIMBÓLICO (o afim do sub-lote C
+// exigia coeficiente em Q exato — aqui a hipótese vira condition publicada nonzero(slope)).
+// Contrato da dobra: a incógnita aparece em EXATAMENTE UM termo (uma única vez, linearmente).
+std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
+                                                   const Expression& unknown) {
+  std::vector<Expression> parts;
+  canon_flatten(argument, NodeType::Add, parts);
+  SymbolicLinear slot{};
+  int slope_terms = 0;
+  for (const Expression& part : parts) {
+    if (!references_unknown(part, unknown)) {
+      slot.offset = slot.offset.is_null() ? part : slot.offset + part;
+      continue;
+    }
+    const auto slope = symbolic_slope_of(part, unknown);
+    if (++slope_terms > 1 || !slope || references_unknown(*slope, unknown)) return std::nullopt;
+    slot.slope = *slope;
+  }
+  return slope_terms == 1 ? std::optional<SymbolicLinear>(slot) : std::nullopt;
+}
+
+// Parâmetro inteiro da família SEM captura de binder: 'k' primeiro (convenção da casa), 'n'
+// fallback quando k é a própria incógnita (golden sin(kL)=0 ⇒ k=nπ/L) ou já ocorre nos dados
+// publicados. Ambos capturados ⇒ nullopt (ausência honesta; binder nunca inventado).
+std::optional<Expression> fresh_parameter(const Expression& unknown,
+                                          const SymbolicLinear& linear) {
+  for (const char* name : {"k", "n"}) {
+    const Expression candidate = symbol(name);
+    if (candidate == unknown) continue;
+    if (references_unknown(linear.slope, candidate)) continue;
+    if (!linear.offset.is_null() && references_unknown(linear.offset, candidate)) continue;
+    return candidate;
+  }
+  return std::nullopt;
+}
+
+bool mentions_symbol(const Expression& node) {
+  if (node.type() == NodeType::Symbol) return true;
+  for (const Expression& child : node.args())
+    if (mentions_symbol(child)) return true;
+  return false;
+}
+
+bool negative_power_of(const Expression& node) {
+  if (node.type() != NodeType::Pow || node.args().size() != 2) return false;
+  const auto exponent = node.args()[1].try_rational();
+  return exponent && exponent->is_negative();
+}
+
+void push_unique(std::vector<Expression>& found, const Expression& item) {
+  for (const Expression& seen : found) {
+    if (seen == item) return;
+  }
+  found.push_back(item);
+}
+
+// DEC-09=A: nenhum divisor que surge na divisão fica silencioso (precedente SOLV-002 publica
+// Nonzero(lider)). Fatores multiplicativos da slope publicam seu próprio nonzero; racionais
+// puros são não-nulos estruturais (Q decide) e NÃO ganham condition. O canon emite divisão
+// como pow(base,negativo) (CONS-01): toda base com símbolo publica nonzero(base).
+void collect_factors(const Expression& node, std::vector<Expression>& out) {
+  if (node.type() == NodeType::Mul) {
+    for (const Expression& child : node.args()) collect_factors(child, out);
+    return;
+  }
+  if (node.try_rational() || negative_power_of(node)) return;   // potências negativas: abaixo
+  push_unique(out, node);
+}
+
+// Travessia rasa da AST (size_ledger §8 @7c424ce — mesma diretriz do resto desta unidade).
+void collect_denominators(const Expression& node, std::vector<Expression>& out) {
+  if (negative_power_of(node) && mentions_symbol(node.args()[0])) {
+    push_unique(out, node.args()[0]);
+    return;
+  }
+  for (const Expression& child : node.args()) collect_denominators(child, out);
+}
+
+// Ordem DECLARADA de determinismo C1: integer(param) primeiro, depois nonzero dos fatores da
+// slope, depois denominadores simbólicos da slope e por fim os do offset (ordem de travessia).
+Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& linear) {
+  Assumptions conditions = Assumptions{}.with(integer(param));
+  std::vector<Expression> divisors;
+  collect_factors(linear.slope, divisors);
+  collect_denominators(linear.slope, divisors);
+  if (!linear.offset.is_null()) collect_denominators(linear.offset, divisors);
+  for (const Expression& divisor : divisors) conditions = conditions.with(nonzero(divisor));
+  return conditions;
+}
+
+// Gerador da rede de zeros (período π nos zeros): ângulo-base (cos ⇒ π/2; sin ⇒ 0) + π·param − b.
+Expression zeros_numerator(FnKind kind, const Expression& param, const SymbolicLinear& linear) {
+  Expression numerator =
+      kind == FnKind::Cos ? pi() / number(2) + pi() * param : pi() * param;
+  return linear.offset.is_null() ? numerator : numerator - linear.offset;
+}
+
+// COMPLETUDE PUBLICADA (mesmo rigor exigido das dobras B/C): para c=0 NÃO há checagem |c|≤1 —
+// 0 está SEMPRE no alcance das dobras acotadas; a completude da rede {base+π·k/a} para os zeros
+// de sin/cos é prova ESTRUTURAL análoga à sobrejetividade de tan aceita no ciclo C (todo zero
+// de sin/cos é da forma base+π·m com m∈ℤ — caracterização padrão dos zeros). A divisão por a é
+// válida sob nonzero(a) PUBLICADO como condition, cobrindo o caso degenerado a=0 (contrato
+// F1-2/DEC-09=A: Complete ⇔ condição publicada cobre o degenerado). Sem lookup de forma
+// famosa (anti-SOLV-003): tudo sai da machinery genérica de split+leitura linear.
+constexpr const char* k_zeros_complete_note =
+    "F2-D familia de ceros: c=0 dispensa bound |c|<=1 (0 sempre em alcance); rede de zeros "
+    "base+pi*k completa para sin/cos (analogia estrutural da sobrejetividade de tan, ciclo C); "
+    "divisao valida sob nonzero publicado => degenerado coberto (DEC-09=A)";
+
+std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
+                                             const Expression& unknown, FnKind kind) {
+  std::vector<Expression> rest;
+  Expression argument;
+  if (!split_trig_difference(difference, kind, unknown, true, rest, argument)) return std::nullopt;
+  // Escopo D é só ceros: o ADD canônico PRESERVA o termo 0 (CONS-01), então a checagem é
+  // "rhs literal vale zero em Q exato" (não rest.empty()); c≠0 ou não-decidido ⇒ recusa.
+  const auto literal = literal_rhs(rest);
+  const auto rhs = literal ? literal->try_rational() : std::nullopt;
+  if (!rhs || !rhs->is_zero()) return std::nullopt;   // c≠0 ou não-decidido em Q: recusa
+  const auto linear = read_symbolic_linear(argument, unknown);
+  if (!linear) return std::nullopt;
+  const auto param = fresh_parameter(unknown, *linear);
+  if (!param) return std::nullopt;   // binder capturado: ausência honesta, jamais fabricar
+  SolutionSet result;
+  result.solutions.push_back(
+      {Replacement{unknown, zeros_numerator(kind, *param, *linear) / linear->slope}});
+  result.conditions = zeros_conditions(*param, *linear);
+  result.status = SolveStatus::Complete;   // completude publicada no comentário acima + trace
+  TRACE_STEP("solve/zeros_family", difference, Expression(), k_zeros_complete_note);
+  return result;
+}
+
 }  // namespace
 
 std::optional<SolutionSet> trig_family_solution(const Expression& difference,
                                                const Expression& unknown) {
   // Ordem canônica do despacho: dobras mono-termo (argumento NUA) primeiro — são o caso mais
-  // específico — depois o argumento afim (que também casa a=1,b=0, mas sempre perde p/ o mono).
+  // específico — depois o argumento afim (que também casa a=1,b=0, mas sempre perde p/ o mono)
+  // e por último as famílias de ZEROS simólico-lineares (sub-lote D: só atingidas quando o
+  // afim concreto recusa, pois a/b simbólicos exigem nonzero publicado).
   if (const auto solved = trig_mono_folder(difference, unknown, FnKind::Sin)) return solved;
   if (const auto solved = trig_mono_folder(difference, unknown, FnKind::Cos)) return solved;
   if (const auto solved = trig_mono_folder(difference, unknown, FnKind::Tan)) return solved;
   if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Sin)) return solved;
-  return trig_affine_folder(difference, unknown, FnKind::Cos);
+  if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Cos)) return solved;
+  if (const auto solved = trig_zeros_folder(difference, unknown, FnKind::Sin)) return solved;
+  return trig_zeros_folder(difference, unknown, FnKind::Cos);
 }
 
 }  // namespace solver_detail

@@ -903,10 +903,131 @@ void register_fam_c_scenarios() {
   run(golden_fam_c_sin_zero_unfolded);
 }
 
-// Registradores das famílias trig B+C num único slot de main (corpo ≤30 linhas).
+// ==================== F2 sub-lote D, docs/solver_engine_prep_f2.md §3 linha 'casos-gatilho' =
+// Famílias de ZEROS com argumento simólico-linear: sin/cos(a·u+b)=0 sob domain Real onde u é a
+// incógnita aparecendo UMA única vez linearmente e a,b podem ser SÍMBOLOS livres (diferente do
+// afim do sub-lote C, que exigia coeficiente em Q). Rede de zeros espaçada por π: sin ⇒ u=(πk−b)/a;
+// cos ⇒ u=((π/2)+πk−b)/a. Condições OBRIGATÓRIAS publicadas: integer(param) ∧ nonzero(a) [e
+// denominadores simbólicos que surgirem] — DEC-09=A exige nonzero EXPLÍCITO (precedente SOLV-002;
+// política nonzero-explícito landeada em 4cc3b5c — a condição NÃO é opcional).
+// Completude: c=0 dispensa checagem |c|≤1 (0 sempre em alcance); a completude da rede π/a é prova
+// estrutural análoga à sobrejetividade de tan aceita no ciclo C. Pegadinha PINADA (não resolver):
+// sin(x)=sin(kx) com k símbolo livre é racional-dependente ⇒ nunca Complete.
+SolutionSet solve_real_for(const Expression& equation, const Expression& unknown) {
+  return solve({equation}, {unknown}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+void golden_fam_d_zeros_sin_symbolic_l() {
+  group("famD-zeros-sin-symbolic");   // GOLDEN obrigatório prep §3 linha 'sin(kL)=0' (DES-09)
+  // CASO-GATILHO REAL da quantização do poço infinito — sai por machinery genérico, NUNCA
+  // hardcode: solve(sin(k·L)=0,{k}) sob Real ⇒ k=nπ/L + integer(n)∧nonzero(L).
+  // Parâmetro da família é 'n' (não 'k'): a incógnita já é k e binder capturado seria sujo.
+  const Expression kk = symbol("k"), LL = symbol("L"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(sin(mul({kk, LL})), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 1,
+        "[F2 sub-lote D] sin(kL)=0 Real: Complete com gerador ÚNICO (rede de zeros período π)");
+  check(solved.conditions.has_integer(nn) && solved.conditions.has_nonzero(LL),
+        "[F2 sub-lote D] DEC-09=A: integer(n)∧nonzero(L) PUBLICADOS (denominador-zero coberto)");
+  const std::vector<Expression> gens = family_generators(solved);
+  // Pin de forma na MESMA cadeia de fábricas do gerador publicado (canonização confluinte).
+  check(gens.size() == 1 && gens[0] == pi() * nn / LL,
+        "[F2 sub-lote D] pin de forma: k = π·n/L (zeros espaçam por π; b ausente)");
+  // Verificação independente mantida: substituir n→concreto e L→concreto e conferir o residual
+  // da equação ORIGINAL sin(k·L)=0 nas instâncias (padrão M-host tol 1e-10 da casa).
+  for (long long n : {-2LL, 0LL, 1LL}) {
+    const Expression instance =
+        subst_symbol(subst_symbol(gens.empty() ? pi() : gens[0], Identifier("n"), number(n)),
+                     Identifier("L"), number(5));
+    bool ok = false;
+    const double value = eval_double_forward(sin(mul({instance, number(5)})), &ok);
+    check(ok && std::abs(value) <= kTol,
+          "[F2 sub-lote D] M-host: sin((nπ/5)·5[k→instância])=0 ± 1e-10 (resíduo da dobra)");
+  }
+}
+
+void golden_fam_d_zeros_cos_symbolic_ab() {
+  group("famD-zeros-cos-symbolic");   // prep §3: cos ⇒ {(π/2 − b)/a + π·k/a}, a,b símbolos livres
+  const Expression aa = symbol("a"), bb = symbol("b"), kk = symbol("k");
+  const SolutionSet solved =
+      solve_real_for(cond_equal(cos(mul({aa, X()}) + bb), number(0)), X());
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 1,
+        "[F2 sub-lote D] cos(a·x+b)=0 com a,b símbolos: Complete com gerador único (rede π)");
+  check(solved.conditions.has_integer(kk) && solved.conditions.has_nonzero(aa),
+        "[F2 sub-lote D] integer(k)∧nonzero(a) publicados; b entra só no numerador (sem divisor)");
+  // Mesma cadeia de fábricas do gerador published: ((π/2)+π·k−b)/a (ordem declarada C1).
+  const std::vector<Expression> gens = family_generators(solved);
+  const Expression expected = (pi() / number(2) + pi() * kk - bb) / aa;
+  check(gens.size() == 1 && gens[0] == expected,
+        "[F2 sub-lote D] pin de forma: x = ((π/2)+π·k−b)/a — b shiftado via aritmética exata");
+  if (gens.size() != 1) return;
+  for (long long n : {-2LL, 0LL, 1LL}) {
+    const Expression instance = subst_symbol(subst_symbol(subst_symbol(
+        gens[0], Identifier("k"), number(n)), Identifier("a"), number(3)),
+        Identifier("b"), number(7));
+    bool ok = false;
+    const double value = eval_double_forward(cos(mul({number(3), instance}) + number(7)), &ok);
+    check(ok && std::abs(value) <= kTol,
+          "[F2 sub-lote D] M-host: cos(3·x_inst+7[k,a,b→instância])=0 ± 1e-10 (resíduo)");
+  }
+}
+
+void golden_fam_d_zeros_negatives_and_gates() {
+  group("famD-negatives-gates");   // portas honestas da dobra de zeros
+  // NEGATIVO DEC-04=B preservado: SEM domain Real o comportamento ATUAL é o de antes do lote.
+  const SolutionSet default_domain =
+      solve({cond_equal(sin(mul({symbol("k"), symbol("L")})), number(0))}, {symbol("k")});
+  check(default_domain.size() == 0 && default_domain.status == SolveStatus::Unknown &&
+            default_domain.failure == FailureKind::NotSupported,
+        "[F2 sub-lote D] NEGATIVO: sem domain Real a ausência atual é preservada");
+  // Expoente fora do linear ⇒ recusa honesta (a dobra exige incógnita UMA vez LINEARMENTE).
+  const SolutionSet squared_arg =
+      solve_real_for(cond_equal(sin(mul({symbol("a"), pow(X(), number(2))})), number(0)), X());
+  check(squared_arg.solutions.empty() && squared_arg.status != SolveStatus::Complete,
+        "[F2 sub-lote D] NEGATIVO: sin(a·x²)=0 ⇒ não-publica família (não-linear)");
+  // Zeros de tan fora do escopo D (contrato próprio): mantém ausência honesta.
+  const SolutionSet tan_zeros =
+      solve_real_for(cond_equal(tan(mul({symbol("k"), symbol("L")})), number(0)), symbol("k"));
+  check(tan_zeros.solutions.empty() && !tan_zeros.proven_empty(),
+        "[F2 sub-lote D] NEGATIVO: tan(kL)=0 segue ausência honesta (escopo D = sin/cos)");
+}
+
+void golden_fam_d_pegadinha_rational_dependence() {
+  group("famD-pegadinha-racional-dependencia");
+  // PEGADINHA PINADA (prep F2 §3 linha 'racional-dependência') — NÃO resolver: k símbolo livre
+  // torna a estrutura racional-dependente (k∈ℚ decidida muda isoladas vs família). Ausência
+  // Sonora obrigatória: jamais Complete nem valores fabricados — a condição dura proíbe
+  // Complete aqui; lookup de forma famosa também é proibido (anti-SOLV-003).
+  // NÃO-resolvida POR DESIGN — dono futuro: solver-engine Bloco 2/GM (canal família-pleno com
+  // racional-dependência decidida): quando esse canal existir, esta dobra passa a poder publicar
+  // isoladas vs família conforme k∈ℚ; enquanto isso, a ausência é o comportamento correto.
+  const SolutionSet free_k =
+      solve_real_for(cond_equal(sin(X()), sin(mul({symbol("k"), X()}))), X());
+  check(free_k.status != SolveStatus::Complete && free_k.solutions.empty() &&
+            !free_k.proven_empty(),
+        "[F2 sub-lote D] pegadinha: sin(x)=sin(kx) k livre ⇒ AUSÊNCIA sonora (nunca Complete); "
+        "razão publicada: estrutura racional-dependente — k∈ℚ decidido muda isoladas vs família");
+  const SolutionSet free_m =
+      solve_real_for(cond_equal(sin(X()) - sin(mul({symbol("m"), X()})), number(0)), X());
+  check(free_m.status != SolveStatus::Complete && free_m.solutions.empty() &&
+            !free_m.proven_empty(),
+        "[F2 sub-lote D] pegadinha (forma diferença): sin(x)−sin(mx)=0 m livre ⇒ mesma ausência");
+}
+
+void register_fam_d_scenarios() {
+  run(golden_fam_d_zeros_sin_symbolic_l);
+  run(golden_fam_d_zeros_cos_symbolic_ab);
+  run(golden_fam_d_zeros_negatives_and_gates);
+  run(golden_fam_d_pegadinha_rational_dependence);
+}
+
+// Registradores das famílias trig B+D num único slot de main (corpo ≤30 linhas).
 void run_f2_family_registrations() {
   run(register_fam_b_scenarios);
   run(register_fam_c_scenarios);
+  run(register_fam_d_scenarios);
 }
 
 // N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas: cada casus prova
