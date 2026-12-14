@@ -397,7 +397,7 @@ detailamento vive no corpo do commit citado):
 | XDO-01/XDO-02 | `derive_vector`/`limit_vector` aditivos com FailureKind propagado (N4=A) | `999a214` |
 | HY-06 | tools/function_length.py rotula função pela própria assinatura (definition_name varre janela baixo→cima — tools/function_length.py:36); baseline COMPATÍVEL 33→33 c/ 4 chaves renomeadas e contagens idênticas (45/116/52/165); prova empírica .szwork/hy06_probe.cpp | `f4e0833` |
 | NUM-05 (=BUG-08) | opção B completa da DEC-07 (approximation_of + trusted_value + traps digits≤0 + distinções pinadas nos três contêineres) — âncora completa em §1.1 BUG-08; opção C segue viva em DEC-F3 | `1703957` |
-| NUM-PREC-DOC | comentário stub-defasado de `n_value` em include/symmath/numeric/value.hpp corrigido p/ descrever o comportamento REAL (Rigorous-só-exato em Q + ausência honesta fora de Q + rejection digits≤0) — **concluído-pendente-de-commit**: diff vive na working tree na base `f45fd61`; a linha de registro docs/reference/gap_numeros_wolfram.md §4 (NUM-PREC-DOC) resolve quando landear | diff não-commitado (referência `503e597`/`f45fd61`) |
+| NUM-PREC-DOC | comentário stub-defasado de `n_value` em include/symmath/numeric/value.hpp corrigido p/ descrever o comportamento REAL (Rigorous-só-exato em Q + ausência honesta fora de Q + rejection digits≤0) — **CONCLUÍDA**: commit `a2fa7e2` (+5/−2 comment-only); gates HY-07 rc=0 na ordem (regen_api_inventory → gen_api_surface, 340/340 símbolos); a linha de registro docs/reference/gap_numeros_wolfram.md §4 (NUM-PREC-DOC) resolve quando landear | `a2fa7e2` |
 
 ---
 
