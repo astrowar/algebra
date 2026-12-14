@@ -20,6 +20,10 @@ struct RewriteState {
 // de usuario — simbolo proprio ou funcao indefinida (Fn com fn_identity). Nos estruturais
 // (Add/Mul/Pow...) nao tem subject e ficam fora das definicoes; transformacoes anonimas
 // vivem no RuleSet, nunca aqui.
+// [COR-01/F2b] O retorno descarta o NodeType do no: Symbol/Constant/custom-Fn compartilham
+// um UNICO namespace por texto+ORIGEN do Identifier (design estilo Wolfram, documentado no
+// bloco de RewriteTable em definitions.hpp; pins: engine_rewriting_test cor01-*).
+// A sensibilidade a ORIGEN (User != Generated, sonda P4) mora em Identifier::operator==.
 std::optional<Identifier> subject_of(const Expression& node) {
   switch (node.type()) {
     case NodeType::Symbol:

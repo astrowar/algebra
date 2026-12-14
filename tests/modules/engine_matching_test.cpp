@@ -180,6 +180,65 @@ void test_determinismo_matching() {
         "casamento é determinístico e as ligações saem na mesma ordem");
 }
 
+// ---------------------------------------------------------------------------
+// [COR-01/F2b] Distinguibilidade dos canais no casamento — contenido, não só bool.
+// Dupla verificação: o canal que carrega a distinção é inspecionado E o contraste com
+// rota alternativa prova reconhecimento correto da origem divergente.
+// ---------------------------------------------------------------------------
+namespace {
+
+Expression sym_generated(const char* text) {
+  return symbol(Identifier{text, Identifier::Origin::Generated});
+}
+
+Pattern repeated_user_x() {
+  Pattern pattern;
+  pattern.kind = PatternKind::Any;
+  pattern.parts = {variable(Identifier{"x"}), variable(Identifier{"x"})};
+  return pattern;
+}
+
+// (F) Bindings distinguem por ORIGEN: x(User) e x#-style(Generated) NÃO unificam sob o
+// mesmo nome de padrão; a consistência de repetição exige expr_equal e os nós diferem.
+void check_cor01_origin_bindings() {
+  const Expression user_x = X();
+  const Expression gen_x = sym_generated("x");
+  check(match(add({user_x, user_x}), repeated_user_x()),
+        "COR-01(F): repetição User+User casa (consistência estrutural)");
+  check(!match(add({user_x, gen_x}), repeated_user_x()),
+        "COR-01(F) adversarial: User+Generated NÃO unificam — recusa honesta, sem match silencioso");
+  const MatchResult bindings =
+      match_with_bindings(user_x, variable(Identifier{"x"}));
+  check(bindings.matched() && bindings.bindings().size() == 1 &&
+            !bindings.bindings()[0].first.generated(),
+        "COR-01(F) conteúdo: a ligação carrega o Identifier com origin=User reconhecível");
+}
+
+// (A) Função custom vs fn nativa: canais existentes distinguem por conteúdo —
+// fn_identity vazio⇔não-vacío, is_custom_function, custom_function_name.
+void check_cor01_builtin_vs_custom_channels() {
+  const Expression builtin = sin(X());
+  const Expression defined = cf({X()}, "f");
+  check(!is_custom_function(builtin) && is_custom_function(defined),
+        "COR-01(A): is_custom_function distingue nativa de definida pelo usuário");
+  check(custom_function_name(builtin).empty() &&
+            std::string(custom_function_name(defined).text()) == "f",
+        "COR-01(A) conteúdo: fn_identity vazio na nativa, 'f' na definida pelo usuário — canal explícito");
+  const auto builtin_kind = builtin.try_fn_kind();
+  const auto defined_kind = defined.try_fn_kind();
+  check(builtin_kind && *builtin_kind == FnKind::Sin && defined_kind && *defined_kind == FnKind::None,
+        "COR-01(A) conteúdo: try_fn_kind revela Sin vs None — kinds distintos, não ambíguos");
+  EXPECT_REJECT(custom_function(Identifier{"sin"}, std::vector<Expression>{X()}),
+                "COR-01(A): nome do catálogo recusado na fábrica — colisão nem nasce");
+}
+
+}  // namespace
+
+void test_cor01_canais_distinguiveis() {
+  check_cor01_origin_bindings();
+  check_cor01_builtin_vs_custom_channels();
+}
+
 }  // namespace
 
 int main() {
@@ -192,5 +251,6 @@ int main() {
   scenario("alternativas-e-opcionais", test_alternativas_e_opcionais);
   scenario("curinga-guloso", test_curinga_guloso);
   scenario("determinismo-matching", test_determinismo_matching);
+  scenario("cor01-canais-distinguiveis", test_cor01_canais_distinguiveis);
   return report("engine-matching valida");
 }

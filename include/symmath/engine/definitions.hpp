@@ -58,6 +58,23 @@ SYMMATH_API RewriteRule rule_delayed(RuleId id, Pattern left,
 // Ordem de tentativa: insercao, salvo quando RewriteOptions::stop_on_first_match=true
 // (a primeira regra que casa vence). Recursao/percorrida NON pertence a tabela: vem do
 // LevelSpec passado em rewrite(), separando "quais regras" de "onde aplicar".
+//
+// [COR-01/F2b] CONTRATO DE Distinguibilidade do despacho (medido e pinado em
+// tests/modules/engine_{matching,rewriting}_test.cpp):
+//   1) ORIGEN-SENSÍVEL: Identifier carrega Origin (User/Generated) e operator== o compara;
+//      regras registradas sob um token User NUNCA são consultadas por um símbolo/função
+//      Generated de MESMO texto (e vice-versa). Duas entradas por texto coexistem isoladas.
+//      Evidência: sonda P3/P4/P4b — rules_for(gen)=0 para regra User; rota Generated dispara
+//      apenas sua própria regra (id auditável em RewriteOutcome::applied).
+//   2) NAMESPACE ÚNICO POR DESIGN (estilo Wolfram): symbol f e função custom f(x) compartilham
+//      a entrada 'f' — o lookup por subject descarta o NodeType do nó. Consequência medida
+//      (sonda P1): uma definição aridade-agnóstica (padrão sem partes posicionais) alcança
+//      tanto a chamada quanto o símbolo pelado e constantes homónimas (pi/e/i). A barreira
+//      prática é a ARIDADE estrita dos patterns: definição f(t_) NÃO toca o símbolo de 0 args.
+//      Separação real por kind exigiria estado novo em with_rule(Identifier) = decisão DES
+//      registrada na fila (não é comportamento acidental nem suporte implícito).
+//   3) Funções nativas do catálogo (sin/cos/...) NUNCA despacham definições: fn_identity
+//      vazio não tem subject; collisions de nome são recusadas na fábrica custom_function.
 class RewriteTable {
  public:
   SYMMATH_API RewriteTable() = default;

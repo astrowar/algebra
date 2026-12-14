@@ -190,6 +190,126 @@ void test_determinismo() {
         "replace_all é função pura: mesma entrada, mesma saída");
 }
 
+// ---------------------------------------------------------------------------
+// [COR-01/F2b] Canal de DEFINIÇÕES: lookup origen-sensible + namespace único símbolo↔função.
+// Cada golden confere el CONTEÚDO que carrega a distinção (id auditável em applied,
+// origin do Identifier, forma preservada) e usa rota independente onde possível.
+// Evidência medida nas sondas P1/P3/P4/P4b/E3/E4 do diagnóstico (findings F2/F11).
+// Zero mudança de comportamento: tudo aqui pinava o CONTRATO atual documentado.
+// ---------------------------------------------------------------------------
+namespace {
+
+const LevelSpec kAllLevels{-1, true};   // definições na própria expressão exigem including_root
+
+Expression sym_of_origin(const char* text, Identifier::Origin origin) {
+  return symbol(Identifier{text, origin});
+}
+
+Pattern one_arg_call() {
+  Pattern pattern;
+  pattern.kind = PatternKind::Any;
+  pattern.parts = {variable(Identifier{"t"})};
+  return pattern;
+}
+
+// (B) Duas entradas sob MESMO texto mas origens distintas coexistem isoladas; cada rota
+// construída reconhece sua PRÓPRIA regra pelo id auditável (verificação independente por
+// caminho distinto: rotas diferentes -> regras diferentes corretamente identificadas).
+void check_cor01_origem_sensible() {
+  const Identifier user_f{Identifier{"f"}};
+  const Identifier gen_f{Identifier{"f", Identifier::Origin::Generated}};
+  const RewriteTable both =
+      RewriteTable{}.with_rule(user_f, rule_immediate(1u, any(), number(7)))
+                        .with_rule(gen_f, rule_immediate(2u, any(), number(9)));
+  check(both.rules_for(user_f).size() == 1 && both.rules_for(gen_f).size() == 1,
+        "COR-01(B): duas entradas coexistem — mesmo texto, origins distintos, sem fusão");
+  const RewriteOutcome via_user =
+      rewrite(cf({X()}, "f"), both, RewriteOptions{}, kAllLevels);
+  const RewriteOutcome via_gen =
+      rewrite(custom_function(gen_f, std::vector<Expression>{X()}), both, RewriteOptions{}, kAllLevels);
+  check(expr_equal(via_user.expression, number(7)) && via_user.applied == std::vector<RuleId>{1u},
+        "COR-01(B) conteúdo: rota User dispara a regra id=1 (não a do vizinho Generated)");
+  check(expr_equal(via_gen.expression, number(9)) && via_gen.applied == std::vector<RuleId>{2u},
+        "COR-01(B) conteúdo: rota Generated dispara a regra id=2 — origem reconhecida");
+}
+
+// (B adversarial) Símbolo Generated NÃO empresta a regra User de mesmo texto: recusa honesta
+// com auditoria vazia (medida P4: dispatch mudo seria o bug silencioso que F11 descreve).
+void check_cor01_generated_nao_pede_emprestado() {
+  const RewriteTable user_only =
+      RewriteTable{}.with_rule(Identifier{"f"}, rule_immediate(1u, any(), number(7)));
+  const Expression generated = sym_of_origin("f", Identifier::Origin::Generated);
+  const RewriteOutcome outcome = rewrite(generated, user_only, RewriteOptions{}, kAllLevels);
+  check(outcome.expression == generated && outcome.applied.empty() && outcome.stabilized,
+        "COR-01(B) adversarial: origin Generated não herda regra User — forma intacta, applied vazio");
+}
+
+// (C guard + design) Namespace único por design estilo Wolfram: symbol f e função f(x)
+// compartilham a entrada 'f'. O GUARD prático é a aridade estrita dos patterns:
+// definição f(t_) NÃO toca o símbolo pelado (0 args); a definição aridade-agnóstica
+// dispara em ambos — comportamento pinado como CONTRATO, não como suporte implícito.
+void check_cor01_namespace_unico_guard() {
+  const RewriteTable arity_strict =
+      RewriteTable{}.with_rule(Identifier{"f"}, rule_immediate(5u, one_arg_call(), number(0)));
+  const Expression bare = symbol(Identifier{"f"});
+  const RewriteOutcome guarded = rewrite(bare, arity_strict, RewriteOptions{}, kAllLevels);
+  check(guarded.expression == bare && guarded.applied.empty() && guarded.stabilized,
+        "COR-01(C-guard): símbolo f com 0 args NÃO casa padrão f(t_) — aridade recusa");
+  const RewriteOutcome call = rewrite(cf({X()}, "f"), arity_strict, RewriteOptions{}, kAllLevels);
+  check(expr_equal(call.expression, number(0)),
+        "COR-01(C): a MESMA tabela reescreve a chamada f(x) — distinção por aridade, não por sorte");
+}
+
+// (C/D design documentado) Definição aridade-agnóstica (any()) dispara tanto na chamada
+// quanto no símbolo pelado E na constante homónima: namespace único POR DESIGN (P1/E3b
+// medidos). Pins capturam o contrato presente para que ninguém leia isto como suporte
+// implícito acidental; separação por kind exige decisão DES (fila registrada).
+void check_cor01_namespace_unico_design() {
+  const RewriteTable blunt =
+      RewriteTable{}.with_rule(Identifier{"f"}, rule_immediate(6u, any(), number(42)));
+  check(expr_equal(rewrite(symbol(Identifier{"f"}), blunt, RewriteOptions{}, kAllLevels).expression,
+                   number(42)),
+        "COR-01(C-design) fixado: any() sob 'f' TAMBÉM alcança o símbolo pelado (namespace único)");
+  check(expr_equal(rewrite(cf({X()}, "f"), blunt, RewriteOptions{}, kAllLevels).expression,
+                   number(42)),
+        "COR-01(C-design) fixado: a mesma entrada dispara na chamada — um subject, dois usos");
+  const Identifier pi_id = pi().symbol_identity();   // Identidade Constant catalog (texto+User)
+  const RewriteTable on_pi =
+      RewriteTable{}.with_rule(pi_id, rule_immediate(8u, any(), number(0)));
+  check(expr_equal(rewrite(add({pi(), number(1)}), on_pi, RewriteOptions{}, kAllLevels).expression,
+                   add({number(0), number(1)})),
+        "COR-01(D) fixado: regra sob identidade de pi() dispara em pi()+1 (mesma classe de despacho)");
+  const RewriteOutcome homonym =
+      rewrite(symbol(Identifier{"pi"}),
+              RewriteTable{}.with_rule(pi_id, rule_immediate(9u, one_arg_call(), number(0))),
+              RewriteOptions{}, kAllLevels);
+  check(homonym.applied.empty(),
+        "COR-01(D) guard: símbolo homónimo 'pi' protegido pela mesma barreira de aridade");
+}
+
+// (G) Regression pós-F2: ausência nunca se disfarça — head(nulo) rejeita na fábrica e
+// padrão nenhum casa sobre expressão nula.
+void check_cor01_absence_regression() {
+  EXPECT_REJECT(head(Expression()),
+                "COR-01(G): head(expressão nula) rejeita — F2 fechado, ausencia não vira literal");
+  check(!match(Expression(), any()) &&
+            !match_with_bindings(Expression(), any()).matched(),
+        "COR-01(G): expressão nula nunca casa — nem match nem bindings fabricatedos");
+}
+
+}  // namespace
+
+void test_cor01_origem_sensible() {
+  check_cor01_origem_sensible();
+  check_cor01_generated_nao_pede_emprestado();
+}
+
+void test_cor01_namespace_e_ausencias() {
+  check_cor01_namespace_unico_guard();
+  check_cor01_namespace_unico_design();
+  check_cor01_absence_regression();
+}
+
 }  // namespace
 
 int main() {
@@ -204,5 +324,7 @@ int main() {
   scenario("conjuntos-de-regras", test_conjuntos_de_regras);
   scenario("transform-dourado", test_transform_dourado);
   scenario("determinismo", test_determinismo);
+  scenario("cor01-origem-sensible", test_cor01_origem_sensible);
+  scenario("cor01-namespace-e-ausencias", test_cor01_namespace_e_ausencias);
   return report("engine-rewriting valida");
 }
