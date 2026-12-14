@@ -287,8 +287,8 @@ void limites_l4_a_l8() {
                sqrt(square(X()) + X()) - X(), pt_at(positive_infinity()));
   limit_absent("L6", "✅ esperado −1 (√(x²)=|x|=−x em x<0); o ingênuo daria 1 — core evita",
                sqrt(square(X()) + N(1)) / X(), pt_at(negative_infinity()));
-  limit_absent("L7", "✅ esperado 1/2 (fold_sum/BigO, N3 INT-04); Unknown — incompletude",
-               (tan(X()) - sin(X())) / pow(X(), N(3)), pt_at(N(0)));
+  limit_value("L7", "✅ [GLD-01] fechado: (tan x − sen x)/x³@0 = 1/2 (sympy); líder x³·(1/3+1/6)",
+               (tan(X()) - sin(X())) / pow(X(), N(3)), pt_at(N(0)), rational(1, 2));
   limit_absent("L8", "✅ esperado +∞ (contraste (1+1/x)^x→e); Unknown — incompletude",
                pow(N(1) + one_over(X()), square(X())), pt_at(positive_infinity()));
 }
@@ -491,15 +491,19 @@ void ex314_f_ordem_dois() {
 //   B e^x/x@0: numerador NÃO zera em 0 (balance s+S = 1 ≠ 0) — guarda do caminho inverso;
 //   C (e^{3x}−1+x²)/x@0: resíduo vivo-da-var fora do guard de ordem (mesmo grau que u exigiria
 //     análise assintótica); real é 3 mas publicar exigiria provar negligibilidade — ausência.
+// [GLD-01] Repin da incompletude: a técnica geral série+termo-líder (leading_quotient_limit)
+// fecha esta lacuna com valor EXATO — esperado calculado por OUTRO meio (sympy.limit, referência
+// numérica desta frente): (e^{3x}−1+x²)/x@0 = 3. O guard de ordem do CPL-09 continuou honesto
+// para sua própria classe; a rota geral cobre o resíduo vivo-da-var via derivação formal.
 void cpl09_adversariais() {
   limit_unknown("CPL09-A",
                 "(x·sen(1/x))/x@0: sem átomo Exp + não-analítica (oscilação D5) — recusa dupla",
                 X() * sin(one_over(X())) / X(), pt_at(N(0)));
   limit_unknown("CPL09-B", "e^x/x@0: numerador não zera (s+S=1≠0) — guarda do caminho inverso",
                 exp(X()) / X(), pt_at(N(0)));
-  limit_unknown("CPL09-C",
-                "(e^{3x}−1+x²)/x@0: resíduo vivo-da-var fora do guard de ordem — ausência honesta",
-                (exp(number(3) * X()) - N(1) + pow(X(), N(2))) / X(), pt_at(N(0)));
+  limit_value("CPL09-C",
+              "✅ [GLD-01] fechado: (e^{3x}−1+x²)/x@0 = 3 (sympy); cociente dos líderes de Taylor",
+              (exp(number(3) * X()) - N(1) + pow(X(), N(2))) / X(), pt_at(N(0)), number(3));
 }
 
 // [CPL-08] Adversariais que PERMANECEM ausentes COM RAZÃO declarada (fora-da-dobra explícito
@@ -509,8 +513,8 @@ void cpl09_adversariais() {
 //   M cos(a·x)/x@0: cos tem fator principal cos(0)=1≠0 ⇒ polo simples, DIVERGE — ausência certa;
 //   N sin(a·x)/y@0: variável distinta no denominador (gate DEC-11=A) ⇒ líquido ≠ 0, ausente;
 //   I sin(x)/x@x→2: guarda de zero estrutural bloqueia — lá o real é sen(2)/2; 1 seria insound;
-//   K sen²(x)/x²: potência-de-trig não é átomo trig (irmã CPL-09/futuro);
-//   L sen(x²)/x@0: real vale 0, porém fator principal QUADRÁTICO (power 2≠1) — fora da dobra.
+//   K sen²(x)/x²: FECHADO por [GLD-01] (potência-de-trig via termo-líder: n=m=2 ⇒ 1);
+//   L sen(x²)/x@0: FECHADO por [GLD-01] (fator principal quadrático: n=2>m=1 ⇒ 0).
 void cpl08_adversariais() {
   limit_absent("CPL08-D", "❌ sen(x)/x²@0: expoente líquido ≠ 0 ⇒ recusa (diverge de fato)",
                sin(X()) / pow(X(), N(2)), pt_at(N(0)));
@@ -522,10 +526,10 @@ void cpl08_adversariais() {
                sin(A() * X()) / Y(), pt_at(N(0)));
   limit_absent("CPL08-I", "❌ sen(x)/x@x→2: zero estrutural falha; 1 aqui seria INSOUND (real sen(2)/2)",
                sin(X()) / X(), pt_at(N(2)));
-  limit_absent("CPL08-K", "❔ sen²(x)/x²@0: potência-de-trig não é átomo (classe CPL-09/futuro)",
-               pow(sin(X()), N(2)) / pow(X(), N(2)), pt_at(N(0)));
-  limit_absent("CPL08-L", "❔ sen(x²)/x@0: real 0 mas fator principal quadrático — fora da dobra",
-               sin(pow(X(), N(2))) / X(), pt_at(N(0)));
+  limit_value("CPL08-K", "✅ [GLD-01] sen²(x)/x²@0 = 1 (sympy): termos líderes 1·x²/1·x²",
+               pow(sin(X()), N(2)) / pow(X(), N(2)), pt_at(N(0)), number(1));
+  limit_value("CPL08-L", "✅ [GLD-01] sen(x²)/x@0 = 0 (sympy): n=2 > m=1 ⇒ numerador anula o pólo",
+               sin(pow(X(), N(2))) / X(), pt_at(N(0)), number(0));
   // Caso-limite documentado (mesma CLASSE estrutural do L16 paramétrico): o argumento leva
   // parâmetro z além da variável; a regra publica z, e esse é o limite REAL para toda
   // interpretação fixa de z (z=0 dá 0, coerente) — NÃO é palpite; sinalizado ao revisor.
@@ -546,6 +550,63 @@ void ex314_todos() {
   cpl09_adversariais();
   ex314_f_ordem_dois();
   cpl08_adversariais();
+}
+
+// [GLD-01] Cobertura dedicada da técnica GERAL série+termo-líder (leading_quotient_limit em
+// src/calculus/limit_detail.cpp): cociente dos líderes de Taylor N=a·hⁿ / D=b·hᵐ ⇒ a/b (n=m)
+// ou 0 (n>m); divergente (n<m) permanece AUSÊNCIA honesta. Esperados calculados por OUTRO
+// meio — séries de Taylor à mão + sympy.limit como referência externa desta frente
+// (numeric-evidence; cada nota cita o valor verificado). Estas famílias ficavam em ausência
+// antes da rota geral (tabela de variantes ANTES→DEPOIS no relatório da missão).
+void gld01_familia_sen() {
+  limit_value("GLD-A02", "✅ sen(3x)/(2x)@0 = 3/2 (sympy): base do denominador com coeficiente",
+              sin(N(3) * X()) / (N(2) * X()), pt_at(N(0)), rational(3, 2));
+  limit_value("GLD-A06", "✅ sen(x)/(−3x)@0 = −1/3 (sympy): assimetria CPL-08↔CPL-09 simetrizada",
+              sin(X()) / (N(-3) * X()), pt_at(N(0)), rational(-1, 3));
+  limit_value("GLD-A07", "✅ sen(x²)/x@0 = 0 (sympy): argumento não-linear, n=2 > m=1",
+              sin(square(X())) / X(), pt_at(N(0)), N(0));
+  limit_value("GLD-A08", "✅ sen(3x−6)/(x−2)@2 = 3 (sympy): alvo deslocado, h = x−2",
+              sin(N(3) * X() - N(6)) / (X() - N(2)), LimitPoint{X(), N(2), {}}, N(3));
+  limit_value("GLD-A10", "✅ (sen x − x)/x³@0 = −1/6 (Taylor: sen = x − x³/6 + …), n=m=3",
+              (sin(X()) - X()) / pow(X(), N(3)), pt_at(N(0)), rational(-1, 6));
+  limit_unknown("GLD-A09", "❌ sen(x)/x²@0: n=1 < m=2 DIVERGE (±∞ laterais) — ausência honesta",
+                sin(X()) / pow(X(), N(2)), pt_at(N(0)));
+}
+
+void gld01_familia_exp_trig_hiperb() {
+  limit_value("GLD-B05", "✅ (cos x − 1)/x²@0 = −1/2 (sympy): cos = 1 − x²/2 + …", 
+              (cos(X()) - N(1)) / pow(X(), N(2)), pt_at(N(0)), rational(-1, 2));
+  limit_value("GLD-B06", "✅ (e^x − 1 − x)/x²@0 = 1/2 (sympy): resíduo do mesmo grau coberto",
+              (exp(X()) - N(1) - X()) / pow(X(), N(2)), pt_at(N(0)), rational(1, 2));
+  limit_value("GLD-B07", "✅ log(1+x)/x@0 = 1 (sympy): quociente diferencial de log em 1",
+              make_fn(FnKind::Log, {N(1) + X()}) / X(), pt_at(N(0)), N(1));
+  limit_value("GLD-B09", "✅ sinh(x)/x@0 = 1 (sympy): família hiperbólica via oráculo de derivação",
+              make_fn(FnKind::Sinh, {X()}) / X(), pt_at(N(0)), N(1));
+  limit_value("GLD-B10", "✅ tanh(x)/x@0 = 1 (sympy)",
+              make_fn(FnKind::Tanh, {X()}) / X(), pt_at(N(0)), N(1));
+  limit_value("GLD-B11", "✅ (cosh x − 1)/x²@0 = 1/2 (sympy)",
+              (make_fn(FnKind::Cosh, {X()}) - N(1)) / pow(X(), N(2)), pt_at(N(0)), rational(1, 2));
+  limit_value("GLD-B12", "✅ tan(x)/x@0 = 1 (sympy): sec²(0) = 1",
+              make_fn(FnKind::Tan, {X()}) / X(), pt_at(N(0)), N(1));
+  limit_value("GLD-B13", "✅ (tan x − x)/x³@0 = 1/3 (sympy): tan = x + x³/3 + …", 
+              (make_fn(FnKind::Tan, {X()}) - X()) / pow(X(), N(3)), pt_at(N(0)), rational(1, 3));
+  limit_value("GLD-B14", "✅ (e^x − 1 − x − x²/2)/x³@0 = 1/6 (sympy): e^x = 1+x+x²/2+x³/6+…", 
+              (exp(X()) - N(1) - X() - (N(1) / N(2)) * pow(X(), N(2))) / pow(X(), N(3)),
+              pt_at(N(0)), rational(1, 6));
+  limit_unknown("GLD-C01", "❌ (e^x − 1)/x²@0: n=1 < m=2 DIVERGE — ausência honesta (não ±∞)",
+                (exp(X()) - N(1)) / pow(X(), N(2)), pt_at(N(0)));
+}
+
+// Independência de direção registrada na regra GLD-01: paridade de hⁿ/hᵐ só afeta sinal/módulo,
+// o cociente dos líderes vale igualmente para TwoSided e laterais.
+void gld01_independencia_direcao() {
+  const Expression alvo = (cos(X()) - N(1)) / pow(X(), N(2));
+  limit_value("GLD-D01-acima", "✅ (cos x−1)/x²@0+ = −1/2 (lateral, mesma paridade)",
+              alvo, pt_at(N(0), DirectionKind::FromAbove), rational(-1, 2));
+  limit_value("GLD-D01-abaixo", "✅ (cos x−1)/x²@0− = −1/2 (lateral, mesma paridade)",
+              alvo, pt_at(N(0), DirectionKind::FromBelow), rational(-1, 2));
+  limit_value("GLD-D02-acima", "✅ sen(x)/x@0+ = 1 (lateral)",
+              sin(X()) / X(), pt_at(N(0), DirectionKind::FromAbove), N(1));
 }
 
 }  // namespace
@@ -689,6 +750,9 @@ static int symmath_suite_deriv_limit_pegadinhas() {
   scenario("limites_example_3_1_4_seis_casos_comportamento_atual_pinado", ex314_todos);
   scenario("limites_cpl_10_inf_inf_ordem_2_paridade_verificacoes_adversariais",
                cpl10_ordem_dois_suite);
+  scenario("limites_gld01_familia_sen_cociente_lideres", gld01_familia_sen);
+  scenario("limites_gld01_familia_exp_trig_hiperbolicas", gld01_familia_exp_trig_hiperb);
+  scenario("limites_gld01_independencia_direcao", gld01_independencia_direcao);
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
 }

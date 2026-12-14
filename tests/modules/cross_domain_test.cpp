@@ -1139,8 +1139,12 @@ void test_cross39_limites_ausencia_secao1() {
   const Expression base =
       make_add({substitute(anti.value, tt, X()), make_mul({number(-1), substitute(anti.value, tt, number(0))})});
   const LimitResult um_sobre_x2 = limit(base / pow(X(), 2), LimitPoint{X(), number(0), {}});
-  check(!um_sobre_x2.resolved() && um_sobre_x2.status == LimitStatus::Unknown,
-        "cross39-01: limite 0/0 Unknown honesto (esperado 1/2; gap CPL-08 irmão)");
+  // [GLD-01] Repin da incompletude: (1−cos x)/x²@0 vale 1/2 EXATO (sympy, referência externa;
+  // a própria nota antiga já documentava "esperado 1/2") — a técnica geral série+termo-líder
+  // fecha a lacuna que antes pinava como Unknown honesto.
+  check(um_sobre_x2.resolved() && um_sobre_x2.status == LimitStatus::Exists &&
+            um_sobre_x2.value == rational(1, 2),
+        "cross39-01: [GLD-01] limite (1−cos x)/x²@0 = 1/2 fechado pela rota geral de líderes");
   const LimitResult oscila = limit(base, LimitPoint{X(), positive_infinity(), {}});
   check(!oscila.resolved(), "cross39-07: ∫₀ˣ sen em ∞ NÃO publica valor (oscilante; certo: DNE)");
   const IntegrationResult raiz_interna =

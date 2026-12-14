@@ -766,6 +766,69 @@ std::optional<Expression> difference_of_reciprocals(const Expression& expression
   return canon_rat_expr(*value);
 }
 
+// --- [GLD-01] Técnica GERAL série+termo-líder: cociente dos líderes de Taylor ----------------
+// Uma regra única que SUBSUME CPL-08/CPL-09 como casos particulares e fecha a vizinhança que
+// eles mascaravam (SHC-LIM-01/02, §3 #4 do shortcut_masking_report): perto do alvo t, com
+// h = x − t, escreve N = a·hⁿ + O(hⁿ⁺¹) e D = b·hᵐ + O(hᵐ⁺¹) com a,b ≠ 0 EXATOS em Q e
+// publica  lim N/D = a/b (n=m) · 0 (n>m) · AUSÊNCIA honesta (n<m: divergente ±∞ lateral).
+// COEFICIENTES SAEM DO ORÁCULO DO PRÓPRIO MOTOR — itera differentiate() PÚBLICO e avalia cada
+// derivada EXATAMENTE no alvo (eval_at); é o MESMO contrato de derivative_terms() de
+// src/calculus/series.cpp (c_k = f⁽ᵏ⁾(t)/k!), nenhuma tabela de formas famosas ou derivada
+// hardcoded existe aqui. Fatoriais CANCELAM quando as ordens coincidem, logo o quociente BRUTO
+// das derivadas basta; aritmética integralmente em canon_rat_* (Q exato, zero ponto-flutuante).
+// INDEPENDÊNCIA DE DIREÇÃO: a paridade de hⁿ/hᵐ só afeta sinal/módulo; a/b e 0 valem para
+// TwoSided e laterais igualmente (mesmo argumento de sonoridade do CPL-10).
+// FAST-PATHS PERMANENTES ACIMA DESTA REGRA (decisão registrada): CPL-08/CPL-09 colapsam
+// coeficientes SIMBÓLICOS Estruturalmente (sin(a·x)/x → a), classe onde eval_at não reduz a Q
+// e por isso GLD-01 cai em ausência honesta — os dois ganchos sobrevivem como caminho rápido
+// estrutural sobre a rota geral coberta por testes; nada publicável divergente entre eles
+// (ambos computam o MESMO limite verdadeiro; podem só diferir em presença/forma).
+// FRONTEIRAS (ausências honestas): parâmetro não atribuível em Q ('a' simbólico), forma não
+// diferenciável pelo catálogo do motor, chatidão além de kMaxSeriesOrder, qualquer coeficiente
+// inexato/no-racional no caminho.
+constexpr long long kMaxSeriesOrder = 8;   // teto local: séries são consultas pequenas
+
+struct LeadingTerm {
+  long long order;    // n = primeira derivada não-nula avaliada exatamente no alvo
+  Rational lead;      // a = f⁽ⁿ⁾(t), NÃO-nulo por construção
+};
+
+std::optional<LeadingTerm> leading_term(const Expression& expression, const Expression& var,
+                                        const Rational& target) {
+  Expression derived = expression;
+  for (long long order = 0; order <= kMaxSeriesOrder; ++order) {
+    const EvVal value = eval_at(derived, var, target);
+    if (!status_is(value, EvStatus::Value)) return std::nullopt;   // inexatidão: ausência total
+    if (!value.value.is_zero()) return LeadingTerm{order, value.value};
+    const Expression next = differentiate(derived, var);
+    if (next.is_null()) return std::nullopt;                       // forma não diferenciável
+    derived = next;
+  }
+  return std::nullopt;   // chata até o teto: termo líder não demonstrado
+}
+
+// Reconstrói o numerador a partir dos fatores restantes (mesma política de embrulho do CPL-09:
+// fator único NÃO é reenrolado em Mul — o gate.contains_var de outra camada veria x aninhado).
+Expression rebuild_numerator(const std::vector<Expression>& rest) {
+  if (rest.empty()) return number(1);
+  return rest.size() == 1 ? rest[0] : make_mul(rest);
+}
+
+// Regra GLD-01: numerador por UM denominador recíproco simples; ordem de anulação igual ⇒ razão
+// dos líderes; numerador vence ⇒ 0; denominador vence ⇒ divergente ⇒ AUSÊNCIA (nunca palpite ±∞).
+std::optional<Expression> leading_quotient_limit(const Expression& expression, const Expression& var,
+                                                const Rational& target) {
+  const auto quotient = split_reciprocal_factor(expression);
+  if (!quotient) return std::nullopt;
+  const auto numerator = leading_term(rebuild_numerator(quotient->rest), var, target);
+  const auto denominator = leading_term(quotient->denominator, var, target);
+  if (!numerator || !denominator) return std::nullopt;
+  if (numerator->order < denominator->order) return std::nullopt;   // C/hᵏ: divergente, ausência
+  if (numerator->order > denominator->order) return number(0);      // numerador anula o pólo
+  const auto value = canon_rat_div(numerator->lead, denominator->lead);
+  return value ? std::optional<Expression>{canon_rat_expr(*value)} : std::nullopt;
+}
+
 }  // namespace
 
 std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable,
@@ -835,6 +898,18 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
     difference_result.status = LimitStatus::Exists;
     difference_result.value = *cancelled;
     return difference_result;
+  }
+  // [GLD-01] Técnica geral série+termo-líder: cociente dos líderes de Taylor de numerador e
+  // denominador em torno do alvo (N=a·hⁿ, D=b·hᵐ ⇒ a/b, 0 ou ausência se n<m). Subsume
+  // CPL-08/CPL-09 como casos particulares; eles permanecem acima como fast-path estrutural
+  // para coeficientes simbólicos (preconditions e decisão registradas na regra).
+  if (auto leading = leading_quotient_limit(expression, variable, target)) {
+    TRACE_STEP("limit/leading_quotient", expression, *leading,
+               "serie+termo-lider: N=a·h^n, D=b·h^m => a/b (n=m), 0 (n>m), ausencia (n<m)");
+    PointResult leading_result;
+    leading_result.status = LimitStatus::Exists;
+    leading_result.value = *leading;
+    return leading_result;
   }
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {
