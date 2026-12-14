@@ -24,6 +24,7 @@
 // (linkado contra build-conv40-exc/libsymmath.a; saída em /tmp/probe40.out).
 #include "../harness.hpp"
 
+#include <cmath>
 #include <string>
 
 using namespace symmath;
@@ -57,6 +58,15 @@ void notyet(const std::string& id, const char* note, const Expression& lhs, cons
 
 void absent(const std::string& id, const char* note, const Expression& produced) {
   check(produced.is_null(), id + " [ausência honesta] " + note);
+}
+
+// [CPL-08] Verificação INDEPENDENTE em aritmética do host: |sin(α·h)/h − α| = O(α³h²/6);
+// em h=1e-6 e α<=3 a truncação é ~1e-10 e o arredondamento double é ≪ tol (mission §7).
+void host_squeeze(const char* id, double alpha) {
+  const double h = 1e-6;
+  const double error = std::fabs(std::sin(alpha * h) / h - alpha);
+  check(error <= 1e-9, std::string(id) + " [CPL-08 verif. independente] host sin(a·h)/h->a, erro=" +
+                           std::to_string(error));
 }
 
 LimitPoint pt_at(const Expression& target, DirectionKind kind = DirectionKind::TwoSided) {
@@ -319,10 +329,14 @@ void limites_l15_l16() {
   limit_absent("L15-", "✅ esperado −π/2 em 0−; Unknown — incompletude formalizada",
                arco_inv, pt_at(N(0), DirectionKind::FromBelow));
 
-  limit_absent("L16", "✅ esperado a em sen(a·x)/x (vale até a=0); paramétrico Unknown",
-               sin(A() * X()) / X(), pt_at(N(0)));
-  limit_absent("L16-c", "✅ concreto a=2 esperado 2; Unknown — incompletude (esmagamento ausente)",
-               sin(N(2) * X()) / X(), pt_at(N(0)));
+  // [CPL-08] Esmagamento por fator principal RESOLVEU a classe sen(coef·x)/x (regra estrutural,
+  // sem lookup de forma famosa): o paramétrico publica o coeficiente como forma (a=0 dá 0,
+  // coerente com a fórmula) e o concreto prova o valor; dupla verificação numérica abaixo.
+  limit_value("L16", "[CPL-08] ✅ lim[x→0] sen(a·x)/x = a — regra genérica por fator principal",
+              sin(A() * X()) / X(), pt_at(N(0)), A());
+  limit_value("L16-c", "[CPL-08] ✅ concreto a=2: lim[x→0] sen(2x)/x = 2",
+              sin(N(2) * X()) / X(), pt_at(N(0)), N(2));
+  host_squeeze("L16-c-num", 2.0);
   limit_absent("L16-log", "⚠️(a>0) (a^x−1)/x → log(a); com positive(a) ainda Unknown (N1)",
                (pow(A(), X()) - N(1)) / X(), pt_at(N(0)));
 
@@ -395,11 +409,12 @@ void ex314_a_racional() {
               numerador / denominador, pt_at(rational(-5, 3)), rational(17, 56));
 }
 
-// EX314-b ❔ esperado à mão 1 (esmagamento padrão sen x/x). Obtido: Unknown honesto —
-// mesma família L3-smash/L16-c; nunca um número fabricado.
+// EX314-b ✅ RESOLVIDO pelo motor [CPL-08]: esmagamento estrutural por fator principal
+// sen(u)/u -> 1 (|sin u| <= |u|). Antes: Unknown honesto pinado na onda Ex3.1.4 (fd86277).
 void ex314_b_esmagamento() {
-  limit_unknown("EX314-b", "Example 3.1.4: lim[x→0] sin x/x = 1 esperado (esmagamento); ausente",
-                sin(X()) / X(), pt_at(N(0)));
+  limit_value("EX314-b", "[CPL-08] ✅ Example 3.1.4: lim[x→0] sin x/x = 1 — resolvido (fator principal)",
+              sin(X()) / X(), pt_at(N(0)), N(1));
+  host_squeeze("EX314-b-num", 1.0);
 }
 
 // EX314-c/d/e ❔ três classes de gap distintas (todas medidas Unknown, failure=None):
@@ -417,11 +432,48 @@ void ex314_cde_familia_exp() {
 }
 
 // EX314-f ❔ ∞−∞ exigindo expansão até ordem 2 — esperado à mão 1/2; irmão de L7/L12
-// (fold_sum/N3 INT-04 e BigO). Medido: Unknown honesto, nenhum palpite de 1/2.
+// (fold_sum/BigO N3 INT-04). Medido: Unknown honesto, nenhum palpite de 1/2.
 void ex314_f_ordem_dois() {
   const Expression difanca = one_over(log(X())) - one_over(X() - N(1));
   limit_unknown("EX314-f", "Example 3.1.4: lim[x→1+]1/ln x − 1/(x−1) = 1/2 esperado (ordem 2)",
                 difanca, pt_at(N(1), DirectionKind::FromAbove));
+}
+
+// [CPL-08] Adversariais que PERMANECEM ausentes COM RAZÃO declarada (fora-da-dobra explícito
+// ≠ gap escondido — cada linha nomeia a razão matemática da recusa da regra):
+//   D sin(x)/x²: expoente líquido −1 ≠ 0 ⇒ recusa (laterais ±∞ divergem de fato);
+//   E sen(x)/x@+∞: real vale 0 (limitado×decrescente), mas rota de infinito está fora da classe;
+//   M cos(a·x)/x@0: cos tem fator principal cos(0)=1≠0 ⇒ polo simples, DIVERGE — ausência certa;
+//   N sin(a·x)/y@0: variável distinta no denominador (gate DEC-11=A) ⇒ líquido ≠ 0, ausente;
+//   I sin(x)/x@x→2: guarda de zero estrutural bloqueia — lá o real é sen(2)/2; 1 seria insound;
+//   K sen²(x)/x²: potência-de-trig não é átomo trig (irmã CPL-09/futuro);
+//   L sen(x²)/x@0: real vale 0, porém fator principal QUADRÁTICO (power 2≠1) — fora da dobra.
+void cpl08_adversariais() {
+  limit_absent("CPL08-D", "❌ sen(x)/x²@0: expoente líquido ≠ 0 ⇒ recusa (diverge de fato)",
+               sin(X()) / pow(X(), N(2)), pt_at(N(0)));
+  limit_absent("CPL08-E", "❔ sen(x)/x@+∞: real 0; rota ∞ fora da classe CPL-08 (irmã L4)",
+               sin(X()) / X(), pt_at(positive_infinity()));
+  limit_absent("CPL08-M", "❌ cos(a·x)/x@0: cos(0)=1 ⇒ polo simples, diverge; ausência é CERTA",
+               cos(A() * X()) / X(), pt_at(N(0)));
+  limit_absent("CPL08-N", "❌ sen(a·x)/y@0: recusa pelo CHECK DE EXPOENTE LÍQUIDO (resíduo y⁻¹ não contém x ⇒ power_resíduo=0, líquido=+1≠0); gate de variável livre é a segunda linha de defesa sound",
+               sin(A() * X()) / Y(), pt_at(N(0)));
+  limit_absent("CPL08-I", "❌ sen(x)/x@x→2: zero estrutural falha; 1 aqui seria INSOUND (real sen(2)/2)",
+               sin(X()) / X(), pt_at(N(2)));
+  limit_absent("CPL08-K", "❔ sen²(x)/x²@0: potência-de-trig não é átomo (classe CPL-09/futuro)",
+               pow(sin(X()), N(2)) / pow(X(), N(2)), pt_at(N(0)));
+  limit_absent("CPL08-L", "❔ sen(x²)/x@0: real 0 mas fator principal quadrático — fora da dobra",
+               sin(pow(X(), N(2))) / X(), pt_at(N(0)));
+  // Caso-limite documentado (mesma CLASSE estrutural do L16 paramétrico): o argumento leva
+  // parâmetro z além da variável; a regra publica z, e esse é o limite REAL para toda
+  // interpretação fixa de z (z=0 dá 0, coerente) — NÃO é palpite; sinalizado ao revisor.
+  limit_value("CPL08-O", "✅ sen(x·z)/x@0 = z: parâmetro dentro do argumento (real p/ todo z fixo)",
+              sin(X() * Y()) / X(), pt_at(N(0)), Y());
+  // Golden D2(iii) arbitrado pelo orquestrador: coeficiente simbólico LIVRE no faturamento.
+  // Discussion D2: o PRODUTO dos coeficientes É a avaliação — para toda interpretação fixa de
+  // y o limite existe e vale 2y sem hipótese lateral; a substituição y=0 dá number(0),
+  // demonstrando coerência com a fórmula (não é afirmado, é estrutural).
+  limit_value("CPL08-D2iii", "✅ sen(2xy)/x@0 = 2y: coeficiente simbólico livre (discussão D2; y=0 → 0)",
+              sin(number(2) * X() * Y()) / X(), pt_at(N(0)), mul({N(2), Y()}));
 }
 
 void ex314_todos() {
@@ -429,6 +481,7 @@ void ex314_todos() {
   ex314_b_esmagamento();
   ex314_cde_familia_exp();
   ex314_f_ordem_dois();
+  cpl08_adversariais();
 }
 
 }  // namespace
@@ -443,7 +496,7 @@ void ex314_todos() {
 //   D16                    exige o açúcar DEC-06=B: 1+tan² ≟ cos⁻².
 //   D18                    exige regra de abs SEM hipótese (x·|x| é C¹ em todo R, derivada 2|x|).
 //   D19/D14                GAP FORMAL: sem DiracDelta e sem nó Integral na AST (NodeType).
-//   L1±/L3/L4-L8/L10-L12/L15±/L16/L17-c  exigem motor de limites assintótico (esmagamento,
+//   L1±/L3/L4-L8/L10-L12/L15±/L17-c  exigem motor de limites assintótico (esmagamento,
 //       conjugado, fold_sum/BigO N3 INT-04, expansão de potências irregulares). Todos devolvem
 //       Unknown/Bounded HONESTOS — nenhuma resposta errada emitida nessa frente.
 //   SONORITY CORRIGIDA NESTE LOTE (antes/depois assertados): L9 (x^x→Exists 0 fabricado,
@@ -451,8 +504,9 @@ void ex314_todos() {
 //   src/calculus/limit_detail.cpp::eval_pow; depois: ausência estruturada nos dois casos.
 //   PENDENTE DE DECISÃO (não bloqueante, leva-se ao usuário com GAP-01): differentiate(pow(a,x),x)
 //   devolve a fórmula sem hypothesis (exige a>0, casus N1); golden fixado só na direção positive(a).
-//   Example 3.1.4 (docs/reference/pegadinhas_limites_314.md): b/c/d/e/f ficam Unknown honestos
-//   (classes esmagamento, 1^∞, derivada exp, dominância exp×potência, ∞−∞ ordem 2); a fecha 17/56.
+//   Example 3.1.4 (docs/reference/pegadinhas_limites_314.md): b RESOLVIDO por [CPL-08]
+//   (esmagamento estrutural sen(coef·x)/x -> coef); c/d/e seguem Unknown honestos
+//   (classes 1^∞, derivada exp, dominância exp×potência); f segue ∞−∞ ordem 2; a fecha 17/56.
 void documented_gaps() {
   group("Gaps formais CONV-40a (D14/D19, L20 conjunto, exp-log L9+/L10-L12) — documentados");
   // Sem verificações de propósito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.

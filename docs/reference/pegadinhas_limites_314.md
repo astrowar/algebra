@@ -15,13 +15,23 @@ medido empiricamente pela API pública.
 | # | Caso | Esperado (derivação à mão) | Medido hoje | Status | Classe do gap |
 |---|------|---------------------------|-------------|--------|---------------|
 | a | lim_{x→−5/3} (3x²−7x−20)/(21x²+14x−35) | **17/56** exato em ℚ — 0/0 clássico; num=3(x−4)(x+5/3), den=7(x−1)(3x+5), cancelado (x−4)/(7(x−1)) → (−17/3)/(7·(−8/3)) = 17/56 | Exists, value=**17/56**, failure=None | ✅ FECHADO | — |
-| b | lim_{x→0} sin x / x | **1** (esmagamento padrão) | Unknown honesto, failure=None | ❔ ausente | esmagamento (irmão L3-smash/L16-c) |
+| b | lim_{x→0} sin x / x | **1** (esmagamento padrão) | **Exists, value=1** [CPL-08] | ✅ RESOLVIDO | — (regra por fator principal em src/calculus/limit_detail.cpp) |
 | c | lim_{x→∞} (1+z/x)^x, z simbólico | **e^z** (forma 1^∞) | Unknown honesto, failure=None | ❔ ausente | 1^∞ (vizinho L8/L11, exp-log N1) |
 | d | lim_{x→0} (e^{3x}−1)/x | **3** (derivada de e^{ax} em 0) | Unknown honesto, failure=None | ❔ ausente | derivada exponencial (vizinho L16-log) |
 | e | lim_{x→∞} e^{−2x}√x | **0** (dominância exponencial sobre potência) | Unknown honesto, failure=None | ❔ ausente | dominância e^{−ax}·x^p (vizinho L19) |
 | f | lim_{x→1⁺} (1/ln x − 1/(x−1)) | **1/2** (∞−∞ exigindo expansão até ordem 2) | Unknown honesto, failure=None | ❔ ausente | ∞−∞ ordem-2 (vizinho fold_sum/N3 INT-04, BigO; irmão L7/L12) |
 
 ## Observações de auditoria
+
+0. **[CPL-08] caso b RESOLVIDO pelo motor** (lote posterior a fd86277): regra genérica por
+   fator principal — expr = sin(u)·R com u = coef·x¹, R colapsável, expoente líquido zero e
+   zero estrutural do argumento no alvo; publica o produto dos coeficientes (sen(a·x)/x → a).
+   Sonoridade via |sin u| ≤ |u| e sen(u)/u → 1 — SEM tabela de formas famosas (classe
+   anti-SOLV-003 da casa; argumento completo comentado na implementação). Adversariais
+   pinados como Ausentes COM RAZÃO: sen(x)/x², sen(x)/x@+∞, cos(a·x)/x@0 (polo), sen(a·x)/y
+   (gate variável livre DEC-11=A), sen(x)/x@x→2 (guarda de zero estrutural), sen²(x)/x²,
+   sen(x²)/x (fator principal quadrático — classe futura). Pins virados resolvidos com rótulo
+   [CPL-08]: EX314-b, L16 paramétrico, L16-c (+ pins diretos nos binários de cenários).
 
 1. **Nenhum valor FABRICADO**: os cinco casos abertos devolvem `Unknown` + `FailureKind::None`
    — ausência estruturada, nunca palpite. Isso foi verificado caso a caso no probe, não presumido.
@@ -30,8 +40,8 @@ medido empiricamente pela API pública.
    de pegadinhas de derivadas. Cancelamento sem hypothesis continua NÃO provado em `equivalent()`.
 3. **Correção ao briefing**: (b) e (d) NÃO resolvem por substituição direta hoje (indeterminação
    0/0 exige regra própria); ambos estão pinados como Unknown honesto, não como valores.
-4. Gaps b–f **não** entram em `docs/TODO.md` automaticamente: proposta de linhas PENDENTE fica
-   para confirmação do autopiloto/orquestrador (ver relatório do worker). Classes propostas:
-   - [Ex3.1.4-b] motor de limites: esmagamento sen(ax)/x → a;
+4. Gaps c/d/e/f **não** entram em `docs/TODO.md` automaticamente (b saiu da lista — resolvido
+   por CPL-08; linhas remanescentes já syncadas centralmente pelo autopiloto como CPL-09/CPL-10):
+   - ~~[Ex3.1.4-b] motor de limites: esmagamento sen(ax)/x → a~~ **RESOLVIDO [CPL-08]**;
    - [Ex3.1.4-c/d/e] família exp-log: 1^∞ simbólico, (e^{ax}−1)/x → a, e^{−ax}·x^p → 0;
    - [Ex3.1.4-f] ∞−∞ ordem-2 via expansão assintótica (fold_sum/BigO N3).

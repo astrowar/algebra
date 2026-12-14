@@ -164,12 +164,13 @@ void scenario_error_paths() {
   EXPECT_REJECT(differentiate(X(), X(), -1),  "ordem negativa lança: pedido mal-formado, não resultado");
 
   // Entrada válida mas não suportada sai como ESTADO, não exceção.
+  // [CPL-08] sen x/x agora TEM método (esmagamento estrutural por fator principal): Exists 1.
   const LimitResult limit_result =
       limit(sin(X()) / X(), limit_point(X(), number(0)));
-  check(!is_failure(limit_result.failure) && limit_result.status == LimitStatus::Unknown,
-        "sem metodo para sen x/x: estado neutro, FailureKind nao fabricado");
-  check(limit_result.status != LimitStatus::DoesNotExist,
-        "'não sei' não é confundido com 'não existe'");
+  check(!is_failure(limit_result.failure) && limit_result.status == LimitStatus::Exists,
+        "[CPL-08] sen x/x sai de regra formal: Exists, FailureKind nao fabricado");
+  check(limit_result.value == number(1),
+        "[CPL-08] o valor publicado do esmagamento sen(x)/x é 1 exato");
 
   const ResourceLimits unlimited;
   check(unlimited.time_budget.count() == 0, "sem relógio por padrão → determinismo garantido (C1)");

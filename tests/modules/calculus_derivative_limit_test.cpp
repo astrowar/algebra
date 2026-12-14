@@ -315,9 +315,11 @@ void test_limites_honestos() {
   check(!oscillating.resolved(), "cotas não são valor: nada de número fabricado");
   check(oscillating.failure == FailureKind::None, "Bounded não é falha");
   check(oscillating.status != LimitStatus::DoesNotExist, "'não sei cotar valor' ≠ 'não existe'");
+  // [CPL-08] classe RESOLVIDA pelo motor: esmagamento estrutural por fator principal
+  // sen(u)/u -> 1 (sem lookup de forma famosa; regra em src/calculus/limit_detail.cpp).
   const LimitResult squeeze = limit(sin(X()) / X(), limit_point(X(), N(0)));
-  check(squeeze.status == LimitStatus::Unknown && !squeeze.resolved(),
-        "sen x / x pede esmagamento: Unknown honesto (valor real é 1, não provado aqui)");
+  check(squeeze.status == LimitStatus::Exists && squeeze.value == N(1),
+        "[CPL-08] sen x / x = 1 — esmagamento por fator principal resolveu a classe");
   const LimitResult outside = limit(make_fn(FnKind::ArcSin, {X()}), limit_point(X(), N(2)));
   check(outside.status == LimitStatus::Unknown && !outside.resolved(),
         "arcsen fora do domínio real em x→2: Unknown, nunca palpite");

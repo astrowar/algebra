@@ -151,16 +151,19 @@ void scenario_taylor_series() {
         "normal_series devolve a Maclaurin de eˣ sem o residual");
 }
 
-// 6. Limite clássico sin(x)/x → 1: o tipo diz o que se sabe, e a direção é escolha explícita.
+// 6. Limite clássico sin(x)/x → 1: [CPL-08] a classe agora TEM método (esmagamento por
+// fator principal, regra estrutural) — o tipo deixa de dizer "não sei" nesta família.
 void scenario_classic_limit() {
   const LimitPoint point{x, number(0), Direction{}};
   const LimitResult result = limit(sin(x) / x, point);
-  check(result.status == LimitStatus::Unknown, "limite não provado devolve status neutro");
-  check(result.failure == FailureKind::None, "sem metodo e sem falha: apenas 'nao sei' honesto");
-  check(!result.resolved(), "valor sem prova não é apresentado como resolução");
+  check(result.status == LimitStatus::Exists && result.value == number(1),
+        "[CPL-08] sen(x)/x = 1 resolvido por esmagamento estrutural");
+  check(result.failure == FailureKind::None, "valor sai de regra formal, sem falha declarada");
+  check(result.resolved(), "com regra formal a resolução é apresentada como valor");
 
   const LimitResult one_sided = limit(sin(x) / x, LimitPoint{x, number(0), Direction{DirectionKind::FromAbove, Expression()}});
-  check(one_sided.status == LimitStatus::Unknown, "direção tipada entra sem ambiguidade");
+  check(one_sided.status == LimitStatus::Exists && one_sided.value == number(1),
+        "direção tipada também vale: o 0+ do esmagamento é 1");
 
   // Independente: o valor conhecido é 1; usamos na verificação de coerência das referências.
   check(close(std::sin(1e-6) / 1e-6, 1.0, 1e-6), "referência numérica do limite é coerente");

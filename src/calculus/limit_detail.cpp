@@ -393,6 +393,134 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
   return false;
 }
 
+// --- Esmagamento por fator principal [CPL-08]: sin(monomio-linear) por monomio ------------
+// Estrutura, nao lookup: classe anti-SOLV-003 da casa — PROIBIDO tabela de formas famosas
+// ("sin(x)/x => 1" hardcoded seria falha grave). A regra sai da estrutura do fator principal:
+// atomo Sin cujo argumento colapsa em coeficientes livres-da-var X x^1, vezes um residuo que
+// tambem colapsa (coeficientes X x^-1); publica o produto dos coeficientes.
+// ARGUMENTO DE SONORIDADE (encadeamento aceito):
+//   * |sin u| <= |u| e sin(u)/u -> 1 quando u -> 0;
+//   * se o resto do quoiciente converge para L != 0 entao u != 0 eventualmente e o
+//     faturamento sin(u)/w = (sin(u)/u)·(u/w) vale limite-L;
+//   * quando L = 0, os zeros isolados de u dao sin(u)/w = 0, consistente com o limite.
+// Para monomio linear NAO se maquina serie: fold_sum/N3/BigO (classe das integrais) nao sao
+// necessarios aqui e reimplementa-los seria redundância (decisão registrada no relatório).
+// LIMITE CONHECIDO DECLARADO do faturamento: denominadores com sinal negativo no quociente
+// canônico (ex.: sin(x)/(-3x)@0, real -1/3) fogem do padrão faturado e seguem Ausentes —
+// ausência honesta, não falha sonora; fronteira registrada para o próximo leitor.
+// GATE DE VARIAVEL LIVRE (precedente DEC-11=A): toda ocorrencia da variavel do limite dentro
+// de u e do resíduo deve ser a própria variável (simbolo puro ou potencia inteira dela);
+// qualquer outro conteudo com a variavel derruba a regra para ausencia. Simbolos DISTINTOS
+// entram apenas como paramêtros multiplicativeos livres-da-var (e' o mesmo papel de 'a').
+
+bool is_sin_atom(const Expression& expression) {
+  return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Sin &&
+         expression.args().size() == 1 && expression.node()->fn_identity.empty();
+}
+
+struct FactorMono {
+  std::vector<Expression> coeff;
+  long long power = 0;
+};
+
+// Consome o fator como potencia inteira da propria variavel; falso => candidato a coeficiente.
+bool take_var_power(const Expression& factor, const Expression& var, long long* power) {
+  if (same_var(factor, var)) { *power += 1; return true; }
+  if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
+    const auto exponent = factor.args()[1].try_rational();
+    if (exponent && exponent->is_integer() && same_var(factor.args()[0], var) &&
+        exponent->numerator().fits_long_long()) {
+      *power += exponent->numerator().to_long_long();
+      return true;
+    }
+  }
+  return false;
+}
+
+std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors,
+                                           const Expression& var);
+
+// Absorve um fator achatando produto aninhado (sin(mul(3,x)) chega com o argumento Mul);
+// falso => conteudo com a variavel fora do padrão monomial (gate de variável livre).
+bool absorb_factor(const Expression& factor, const Expression& var, FactorMono* mono) {
+  if (factor.type() == NodeType::Mul) {
+    auto nested = collapse_factors(factor.args(), var);
+    if (!nested) return false;
+    mono->power += nested->power;
+    for (const Expression& coeff : nested->coeff) mono->coeff.push_back(coeff);
+    return true;
+  }
+  if (take_var_power(factor, var, &mono->power)) return true;
+  if (contains_var(factor, var)) return false;   // gate de variavel livre
+  mono->coeff.push_back(factor);
+  return true;
+}
+
+std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors,
+                                           const Expression& var) {
+  FactorMono mono;
+  for (const Expression& factor : factors)
+    if (!absorb_factor(factor, var, &mono)) return std::nullopt;
+  return mono;
+}
+
+// Combina os coeficientes publicados: racionais dobrados EXATOS via canon_rat_mul (única
+// verdade numérica do caminho),零 quando o produto é zero, símbolo/termo único devolvido
+// direto e cadeia make_mul apenas quando há mais de um fator não-racional restante.
+Expression combine_coefficients(std::vector<Expression> coeffs) {
+  Rational factor(1);
+  std::vector<Expression> rest;
+  for (Expression& coeff : coeffs) {
+    const auto as_rat = coeff.try_rational();
+    if (as_rat && as_rat->is_one()) continue;
+    if (as_rat) { factor = canon_rat_mul(factor, *as_rat); continue; }
+    rest.push_back(coeff);
+  }
+  if (factor.is_zero()) return number(0);
+  if (rest.empty()) return factor.is_one() ? number(1) : canon_rat_expr(factor);
+  if (rest.size() == 1 && factor.is_one()) return rest[0];
+  std::vector<Expression> terms;
+  if (!factor.is_one()) terms.push_back(canon_rat_expr(factor));
+  terms.insert(terms.end(), rest.begin(), rest.end());
+  return make_mul(terms);
+}
+
+// Zero estrutural no alvo: t=0 garante (u = coef*x); fora disso exige avaliacao exata 0 —
+// sem esta guarda, sin(x)/x em x->2 publicaria 1 (insound; o real la e sen(2)/2).
+bool structural_zero(const Expression& inner, const Expression& var, const Rational& target) {
+  if (target.is_zero()) return true;
+  const EvVal evaluated = eval_at(inner, var, target);
+  return status_is(evaluated, EvStatus::Value) && evaluated.value.is_zero();
+}
+
+bool find_single_sin(const std::vector<Expression>& factors, const Expression** atom,
+                     std::vector<Expression>* rest) {
+  for (const Expression& factor : factors) {
+    if (!is_sin_atom(factor)) { rest->push_back(factor); continue; }
+    if (*atom) return false;   // dois atomos Sen: fora da classe documentada
+    *atom = &factor;
+  }
+  return *atom != nullptr;
+}
+
+// Regra CPL-08: expr = sin(u)·R, u = coef·x^1, R colapsavel, expoente liquido zero e u(t)=0.
+std::optional<Expression> squeeze_sin_linear(const Expression& expression, const Expression& var,
+                                             const Rational& target) {
+  if (expression.type() != NodeType::Mul) return std::nullopt;
+  const auto factors = expression.args();
+  std::vector<Expression> rest;
+  const Expression* atom = nullptr;
+  if (!find_single_sin(factors, &atom, &rest)) return std::nullopt;
+  const auto inner = collapse_factors((*atom).args(), var);
+  const auto residue = collapse_factors(rest, var);
+  if (!inner || !residue || inner->power != 1 || inner->power + residue->power != 0)
+    return std::nullopt;
+  if (!structural_zero((*atom).args()[0], var, target)) return std::nullopt;
+  std::vector<Expression> coeffs = inner->coeff;
+  coeffs.insert(coeffs.end(), residue->coeff.begin(), residue->coeff.end());
+  return combine_coefficients(std::move(coeffs));
+}
+
 }  // namespace
 
 std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable,
@@ -431,6 +559,16 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
       result.used_cancellation = true;
       return result;
     }
+  }
+  // [CPL-08] Esmagamento por fator principal (0/0 com atomo Sen de fator linear):
+  // sen(a·x)/(b·x) -> a/b por sin(u)/u -> 1; fronteira exata nos comentarios da regra.
+  if (auto squeezed = squeeze_sin_linear(expression, variable, target)) {
+    TRACE_STEP("limit/squeeze_principal", expression, *squeezed,
+               "sin(coef*x) pelo fator principal x: sin(u)/u -> 1; publica produto dos coeficientes");
+    PointResult squeezed_result;
+    squeezed_result.status = LimitStatus::Exists;
+    squeezed_result.value = *squeezed;
+    return squeezed_result;
   }
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {

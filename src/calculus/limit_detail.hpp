@@ -6,6 +6,9 @@
 //   2) funcoes racionais univariadas sobre internal/poly_canon: 0/0 por cancelamento de raizes
 //      comuns, polos com paridade de multiplicidade (laterais), grau-vs-grau em +-infinito;
 //   3) oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado) -> Bounded.
+//   4) esmagamento por fator principal [CPL-08]: sin(coef·x)/(coef·x) -> produto dos coeficientes
+//      em alvo com zero estrutural do argumento (sen(u)/u -> 1; sem lookup de forma famosa —
+//      regra estrutural com argumento de sonoridade documentado na implementação).
 // Tudo que nao cai nesses dominios devolve Unknown sem valor — ausencia, nunca palpite.
 #pragma once
 
