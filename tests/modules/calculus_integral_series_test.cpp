@@ -382,16 +382,19 @@ void test_integrais_definidas() {
 }
 
 void test_definidas_honestas() {
-  // Singularidade interior: ∫₋₁¹ dx/x NÃO atravessa o polo — log(−1) não dobra, então a
-  // ausência é honesta (valor principal de Cauchy segue fora desta fase, documented gap).
+  // Singularidade interior: ∫₋₁¹ dx/x NÃO atravessa o polo por FTC cega — log(−1) não dobra.
+  // HISTÓRICO DO PIN (evolução anotada, precedente da casa): stub fixava AUSÊNCIA NotSupported →
+  // CAL-001 (@47e1016 S1) promovEU para DIVERGÊNCIA DECLARADA → [XDO-07] QV2 item 6 política C
+  // publica o VALOR PRINCIPAL DE CAUCHY: polo simples INTERIOR na fatia recíproca-linear ⇒
+  // PrincipalValueOnly + valor exato. Verificação independente À MÃO: simetria do PV em torno do
+  // polo — os termos ±log(e) dos dois lados cancelam e Ĝ(b)−Ĝ(a)=log|1|−log|−1|=log(1)=0.
   const IntegrationResult through_pole =
       integrate_definite(pow(X(), -1LL), IteratedRange{X(), number(-1), number(1)},
                          antiderivative_only());
-  // Regressão CAL-001 (auditoria soundness @47e1016, S1): promovido de AUSÊNCIA honesta para
-  // DIVERGÊNCIA DECLARADA — integral imprópria com polo interior é matematicamente Divergent;
-  // o cenário stub antigo fixava apenas a ausência (!resolved + failure).
-  check(through_pole.status == IntegrationStatus::Divergent && !through_pole.resolved(),
-        "∫₋₁¹ dx/x: Divergent declarado (CAL-001; era ausência NotSupported)");
+  check(through_pole.status == IntegrationStatus::PrincipalValueOnly && through_pole.resolved(),
+        "[XDO-07] ∫₋₁¹ dx/x: PrincipalValueOnly declarado (CAL-001→PV via política C implícita)");
+  check(through_pole.value.try_rational() == Rational(0),
+        "[XDO-07] PV de ∫₋₁¹ dx/x vale 0 por simetria (cancelamento ±log e dos polos)");
 
   // Mantém o contrato de ausência do cenário antigo: sin em [0,1] não tem valor exato dobrável
   // (sin(1) é irracional simbólico) e múltiplas faixas iteradas seguem fora do estágio.
@@ -1447,8 +1450,8 @@ void test_cal001_gate_polo_interior() {
   check(div_on(pow(X(), number(-4)), -1, 1), "CAL-001: ∫₋₁¹ x⁻⁴dx = Divergent (era Closed −2/3)");
   check(div_on(pow(X(), number(-3)), -1, 1), "CAL-001: ∫₋₁¹ x⁻³dx = Divergent (era Closed 0)");
   // VIZINHOS pedidos pelo orquestrador:
-  check(div_on(pow(addv({mul({number(2), X()}), number(-1)}), number(-1)), 0, 1),
-        "CAL-001: 1/(2x−1) em [0,1] (polo interior 1/2) = Divergent");
+  // [XDO-07] o caso 1/(2x−1) em [0,1] SAIOU daqui para test_xdo07_rota_valor_principal
+  // (política C QV2 item 6 flipou Divergent→PrincipalValueOnly; ver lá a demonstração Ĝ(b)−Ĝ(a)).
   check(div_on(pow(addv({X(), number(1)}), number(-2)), -1, 1),
         "CAL-001: 1/(x+1)² em [−1,1] (polo duplo NA BORDA −1) = Divergent");
   check(div_on(pow(X(), number(-1)), 0, 1),
@@ -1465,6 +1468,41 @@ void test_cal001_gate_polo_interior() {
                          IteratedRange{X(), number(-1), number(1)}, IntegrateOptions{});
   check(cancelled.resolved() && cancelled.status == IntegrationStatus::Closed,
         "CAL-001 guard: polo REMOVÍVEL (x²/x em [−1,1]) não dispara o gate (cobertura preservada)");
+}
+
+// --- [XDO-07 / QV2 item 6] ROTA DE VALOR PRINCIPAL DE CAUCHY — fatia recíproca-linear ----------.
+// Vizinhos OBRIGATÓRIOS da decisão humana (resolvidos ou Ausentes COM RAZÃO) + adversarial do
+// lote. Verificação independente: valores À MÃO comparados estruturalmente contra a forma publicada.
+void test_xdo07_rota_valor_principal() {
+  group("xdo07-rota-valor-principal");
+  const auto pv_of = [](const Expression& f, long long lo, long long hi) {
+    return integrate_definite(f, IteratedRange{X(), number(lo), number(hi)}, IntegrateOptions{});
+  };
+  const IntegrationResult assimetrica = pv_of(make_pow(X(), number(-1)), -2, 3);  // log|3|−log|−2| à mão
+  check(assimetrica.status == IntegrationStatus::PrincipalValueOnly &&
+            assimetrica.value == log(rational(3, 2)),
+        "[XDO-07] ∫₋₂³ dx/x PV = log(3/2) (polo simples interior 0; rota C sem flag)");
+  const IntegrationResult escalada = pv_of(mul({number(3), make_pow(X(), number(-1))}), -2, 4);  // 3·ln2 à mão
+  check(escalada.status == IntegrationStatus::PrincipalValueOnly &&
+            escalada.value == mul({number(3), log(number(2))}),
+        "[XDO-07] PV de ∫₋₂⁴ 3/x = 3·log(2) (escala trata via c/a)");
+  check(pv_of(pow(X(), number(-2)), -1, 1).status == IntegrationStatus::Divergent,
+        "[XDO-07] ∫₋₁¹ dx/x² NUNCA vira PV (ordem par: divergência genuína)");
+  // Pin flipado do CAL-001: polo SIMPLES interior sob opções DEFAULT; F=(1/2)log(2x−1) ⇒
+  // PV=(1/2)(log|L(1)|−log|L(0)|)=(1/2)(log1−log1)=0 — caso informativo da política C.
+  const IntegrationResult pin_cal001 =
+      pv_of(pow(addv({mul({number(2), X()}), number(-1)}), number(-1)), 0, 1);
+  check(pin_cal001.status == IntegrationStatus::PrincipalValueOnly &&
+            pin_cal001.value.try_rational() == Rational(0),
+        "[XDO-07] ∫₀¹ dx/(2x−1): polo 1/2 simples interior ⇒ PV=0 por Ĝ(b)−Ĝ(a)");
+  // Adversarial: polo simples interior + divergência ALSO na borda ⇒ sem upgrade silencioso.
+  const Expression mixto = add({make_pow(X(), number(-1)), make_pow(add({X(), number(-1)}), number(-1))});
+  check(pv_of(mixto, -1, 1).status == IntegrationStatus::Divergent,
+        "[XDO-07] adversarial 1/x+1/(x−1) em [−1,1]: borda barra o upgrade silencioso");
+  // Dois polos simples internos têm PV matemático (brackets cancelam) mas a fatia cobre UM factor.
+  const Expression dois_polos = add({make_pow(X(), number(-1)), make_pow(add({X(), rational(-1, 2)}), number(-1))});
+  check(pv_of(dois_polos, -1, 1).status == IntegrationStatus::Divergent,
+        "[XDO-07] dois polos simples internos seguem Divergent (fatia: um factor; gap declarado)");
 }
 
 // --- DEC-11=A docs/decisiones.md §DEC-11 / CAL-003 ------------------------------------------
@@ -1620,6 +1658,7 @@ void register_scenario_groups_tail() {
   scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);
   scenario("gr-definidas-ftc", test_gr_definidas_ftc);
   scenario("cal001-gate-polo-interior", test_cal001_gate_polo_interior);
+  scenario("xdo07-rota-valor-principal", test_xdo07_rota_valor_principal);
   register_gr_and_series_scenarios();
   scenario("dec11-dominio-restrito", test_dec11_dominio_restrito);   // apêndice: ordem alheia intacta
 }

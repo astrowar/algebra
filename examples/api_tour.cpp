@@ -364,7 +364,10 @@ void sec_integrais_indefinidas() {
 //   int e^(x^2)    => status=unevaluated falta=not-supported (ausencia nomeada, PROVEN_NONELEMENTARY reservado p/ prova formal)
 
 void sec_integrais_definidas() {
-  section("integrate_definite — DIVERGENCIA declarada (CAL-001), PV pedido continua Divergent");
+  // [XDO-07] QV2 item 6 (docs/decisiones.md §APÊNDICE): o gap ux1 está FECHADO — polo simples
+  // interior na fatia c/(a·x+b) publica PrincipalValueOnly + valor exato; política C cobre também
+  // o pedido geral sem flag. Borda/ordem-par seguem Divergent (CAL-001).
+  section("integrate_definite — DIVERGENCIA declarada (CAL-001) e PV de polo simples interior [XDO-07]");
   const IntegrationResult bordo = integrate_definite(number(1) / pow(x, number(2)), {IteratedRange{x, number(0), number(1)}});
   say("  int_0^1 1/x^2  => status=" + std::string(integration_status_name(bordo.status)) + " falta=" +
       std::string(failure_kind_name(bordo.failure)) + " (polo na borda: DIVERGE, declarado)");
@@ -372,7 +375,8 @@ void sec_integrais_definidas() {
   pv.principal_value = true;
   const IntegrationResult simetrica = integrate_definite(number(1) / x, {IteratedRange{x, number(-1), number(1)}}, pv);
   say("  PV pedido [-1,1] 1/x => status=" + std::string(integration_status_name(simetrica.status)) +
-      " resolvida=" + yes_no(simetrica.resolved()) + " (PrincipalValueOnly existe no enum mas NAO e emitido hoje — gap ux1 pinado)");
+      " resolvida=" + yes_no(simetrica.resolved()) + " valor=" + format(simetrica.value) +
+      " (gap ux1 FECHADO via QV2 item 6: vale apenas como valor principal de Cauchy)");
   const IntegrationResult iterada = integrate_iterated(x * y, {IteratedRange{x, number(0), number(1)}, IteratedRange{y, number(0), number(1)}});
   say("  iterada x*y    => " + format(iterada.value) + " status=" + std::string(integration_status_name(iterada.status)));
   const IntegrationResult arco = integrate(number(1) / (pow(x, number(2)) + number(1)), x);
@@ -380,7 +384,7 @@ void sec_integrais_definidas() {
 }
 // saída real:
 //   int_0^1 1/x^2  => status=divergent falta=none (polo na borda: DIVERGE, declarado)
-//   PV pedido [-1,1] 1/x => status=divergent resolvida=nao (PrincipalValueOnly existe no enum mas NAO e emitido hoje — gap ux1 pinado)
+//   PV pedido [-1,1] 1/x => status=principal-value-only resolvida=sim valor=0 (gap ux1 FECHADO via QV2 item 6: vale apenas como valor principal de Cauchy)
 //   iterada x*y    => 1/4 status=closed
 //   int 1/(1+x^2)  => add(arctan(x),C) status=closed
 

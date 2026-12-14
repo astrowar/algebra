@@ -1009,6 +1009,141 @@ bool has_interior_pole(const Expression& integrand, const Expression& var,
   return node_has_interior_pole(integrand, integrand, var, lower, upper);
 }
 
+// --- [XDO-07 / QV2 item 6] valor principal de Cauchy — auditoria + fatia recíproca-linear -----.
+//
+// DEMONSTRAÇÃO (anti-SOLV-003 versionada): para f = c/(a·x+b) com polo simples p=-b/a estritamente
+// interior a [lo,hi], a definição de PV é o limite SIMÉTRICO
+//   lim_e [ ∫_lo^{p-e} f + ∫_{p+e}^{hi} f ].
+// Com primitiva F(x) = (c/a)·log(a·x+b), os termos log(e) dos dois lados CANCELAM e sobra
+//   PV = (c/a)·( log|a·hi+b| - log|lo... |a·lo+b| ) = (c/a)·log( |L(hi)| / |L(lo)| ),  L(x)=a·x+b.
+// Generalização demonstrada para MÚLTIPLOS polos simples: somando segmentos entre singularidades
+// consecutivas, cada par adjacentes comparte o polo e seus termos ±log(e_k) cancelam nos brackets;
+// o resíduo telescopeia em Ĝ(hi)-Ĝ(lo) com Ĝ = primitiva continuada por log-valor-absoluto. Por
+// isso a rota publica o valor FECHADO exato via aritmética Rational + Log, sem engine de limites:
+// ordem PAR (ou expoente não-inteiro) NÃO cancela (F tem termo potência, não log) ⇒ permanece
+// Divergent; polo na BORDA nem entra na simetria ⇒ permanece Divergent. Sem prova constructiva
+// de simplicidade/interioridade (audit_poles) NADA é publicado: ausência > palpite.
+namespace {
+
+// Ordem positiva do expoente negativo INTEIRO que gera o polo; sentinel -1 quando o expoente
+// não é inteiro-inteiro (frações/negative não-inteiros nunca são "simples" ⇒ jamais PV).
+long long negative_integer_order(const Rational& power) {
+  const bool fits = power.is_integer() && power.numerator().fits_long_long();
+  return fits ? -power.numerator().to_long_long() : -1;
+}
+
+void bump_pole(std::vector<std::pair<Rational, long long>>& poles, const Rational& root,
+               long long order) {
+  for (auto& entry : poles)
+    if (entry.first == root) {
+      entry.second += order;
+      return;
+    }
+  poles.push_back({root, order});
+}
+
+void node_collect_poles(const Expression& node, const Expression& integrand,
+                        const Expression& var, const Rational& lower, const Rational& upper,
+                        PoleAudit& audit) {
+  if (node.is_null()) return;
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    if (const auto power = node.args()[1].try_rational())
+      if (power->is_negative())
+        if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+          for (const Rational& root : all_rational_roots(*dense))
+            if (lower <= root && root <= upper && residue_is_blown_up(integrand, var, root)) {
+              // Intervalos INCLUSIVOS (herda CAL-001): borda jamais entra na simetria do PV.
+              if (root == lower || root == upper) audit.boundary = true;
+              else bump_pole(audit.interior, root, negative_integer_order(*power));
+            }
+  }
+  for (const Expression& arg : node.args())
+    node_collect_poles(arg, integrand, var, lower, upper, audit);
+}
+
+}  // namespace
+
+PoleAudit audit_poles(const Expression& integrand, const Expression& var,
+                      const Rational& lower, const Rational& upper) {
+  PoleAudit audit;
+  node_collect_poles(integrand, integrand, var, lower, upper, audit);
+  return audit;
+}
+
+namespace {
+
+bool pv_audit_eligible(const PoleAudit& audit) {
+  if (audit.boundary || audit.interior.empty()) return false;
+  for (const auto& entry : audit.interior)
+    if (entry.second != 1) return false;   // ordem par/múltipla/não-inteira: divergência genuína
+  return true;
+}
+
+// Lê a forma c·(a·x+b)^(-1): Achata o Mul separando literais racionais do ÚNICO pow(-1) linear.
+struct ScaledReciprocal { Rational scale; Rational slope; Rational shift; };
+
+std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integrand,
+                                                        const Expression& var) {
+  std::vector<Expression> factors;
+  canon_flatten(integrand, NodeType::Mul, factors);
+  Rational scale(1);
+  const Expression* power_node = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
+      if (const auto exponent = factor.args()[1].try_rational())
+        if (exponent->is_negative()) {
+          if (power_node) return std::nullopt;   // dois polos: fora da fatia
+          power_node = &factor;
+          continue;
+        }
+    }
+    const auto literal = factor.try_rational();
+    if (!literal) return std::nullopt;           // numerador não-constante: fora da fatia
+    scale = canon_rat_mul(scale, *literal);
+  }
+  if (!power_node) return std::nullopt;
+  const auto dense = solver_detail::univariate_coeffs(power_node->args()[0], var, Assumptions{});
+  if (!dense || dense->size() != 2) return std::nullopt;   // base não-linear: fora da fatia
+  return ScaledReciprocal{scale, (*dense)[1], (*dense)[0]};
+}
+
+Rational abs_ratio(const Rational& value) {
+  return value.is_negative() ? canon_rat_neg(value) : value;
+}
+
+Expression build_pv_value(const ScaledReciprocal& slice, const Rational& lower,
+                          const Rational& upper) {
+  const auto lin_hi = canon_rat_add(canon_rat_mul(slice.slope, upper), slice.shift);
+  const auto lin_lo = canon_rat_add(canon_rat_mul(slice.slope, lower), slice.shift);
+  const auto ratio = canon_rat_div(abs_ratio(lin_hi), abs_ratio(lin_lo));
+  if (!ratio) return Expression();   // lin_lo anula em uma borda: já barrado pela auditoria
+  const auto scale_total = canon_rat_div(slice.scale, slice.slope);
+  if (!scale_total) return Expression();
+  if (*ratio == Rational(1)) return number(0);   // PV nulo por simetria (log 1 = 0)
+  const Expression logarithm = make_fn(FnKind::Log, {canon_rat_expr(*ratio)});
+  if (*scale_total == Rational(1)) return logarithm;
+  return calc_detail::fold_exact(make_mul({canon_rat_expr(*scale_total), logarithm}));
+}
+
+}  // namespace
+
+std::optional<Expression> principal_value_form(const Expression& integrand,
+                                               const Expression& var, const Rational& lower,
+                                               const Rational& upper, const PoleAudit& audit) {
+  if (!pv_audit_eligible(audit)) return std::nullopt;
+  const auto slice = match_scaled_reciprocal(integrand, var);
+  if (!slice) return std::nullopt;
+  // Cross-check de soundness: detector (audit) e matcher DEVERIAM concordar no polo.
+  const auto pole = canon_rat_div(canon_rat_neg(slice->shift), slice->slope);
+  if (!pole || audit.interior.size() != 1 || !(audit.interior[0].first == *pole))
+    return std::nullopt;
+  const Expression value = build_pv_value(*slice, lower, upper);
+  if (value.is_null()) return std::nullopt;
+  TRACE_STEP("integrate/principal_value", integrand, value,
+             "polo simples interior; PV=(c/a)*log(|L(hi)|/|L(lo)|) por cancelamento simetrico");
+  return value;
+}
+
 // --- implementações da camada paramétrica (contrato no header) ---------------------------------
 
 std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var) {

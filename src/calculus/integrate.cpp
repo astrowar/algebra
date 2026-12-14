@@ -12,9 +12,13 @@
 //   * convencao log: integrar 1/x devolve log(x) (ramo principal, valendo para x > 0). O nucleo
 //     nao carrega |x| dentro de Log nem dominios declarados; a convencao fica registrada aqui.
 //   * fora do escopo deliberado (gaps do relatorio): partes/reducao (x*sin x, 2x*e^(x^2)),
-//     fracoes parciais gerais, limites simbolicos e valor principal de Cauchy — tudo isso devolve
-//     ausencia estruturada, nunca palpite. Consequentemente options.principal_value/conditions
-//    /assumptions ainda nao tem efeito observavel nesta fase (documentado).
+//     fracoes parciais gerais, limites simbolicos — tudo isso devolve ausencia estruturada,
+//     nunca palpite. Consequentemente options.conditions/assumptions ainda nao tem efeito
+//     observavel nesta fase (documentado). [XDO-07 / QV2 item 6]: a rota PV da FTC definida passa
+//     a cobrir polo simples interior na fatia c/(a·x+b) publicando PrincipalValueOnly + valor
+//     exato — politica B (pedido explicito via options.principal_value) e C (pedido geral)
+//     publicam o MESMO status declarativo: o nome do enum É a condition informativa (nunca
+//     upgrade silencioso); o flag continua disponível como INTENÇÃO registrada do chamador.
 #include "symmath/calculus/integrate.hpp"
 
 #include "calc_detail.hpp"
@@ -1220,11 +1224,18 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
 // Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores
 // dobráveis exatamente. REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura
 // de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo
-// GENUÍNO em [a,b] inclusivo declara Divergent (status existente no enum). O valor principal de
-// Cauchy (options.principal_value) segue fora desta fase — gap documentado no header público.
+// GENUÍNO em [a,b] inclusivo declara Divergent (status existente no enum). [XDO-07 / QV2 item 6]
+// Antes do Divergent, a rota de VALOR PRINCIPAL DE CAUCHY tenta a fatia recíproca-linear com polo
+// SIMPLES INTERIOR: sucesso ⇒ PrincipalValueOnly + valor exato (demonstração anti-SOLV-003 no
+// comentário de principal_value_form); pedido explícito (options.principal_value, política B) e
+// implícito (política C) publicam o MESMO status declarativo — o rótulo PrincipalValueOnly É a
+// condition informativa, sem symbols novos nem upgrade silencioso. Fora da fatia (borda, ordem
+// par/não-inteira, numerador não-constante) segue Divergent exatamente como CAL-001 pinou.
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const IntegrateOptions& options) {
-  (void)options;   // a constante cancela em F(b)−F(a); políticas não alteram o valor numérico
+  (void)options.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
+                             // principal_value é intenção registrada — pela política C o status
+                             // declarativo sai igual com ou sem o flag (QV2 item 6).
   if (expression.is_null() || range.variable.is_null()) reject("integrate_definite: operando nulo");
   const auto primitive = verified_primitive(expression, range.variable);
   if (!primitive) return missing(FailureKind::NotSupported);
@@ -1233,6 +1244,14 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
   // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
   if (calc_integ::has_interior_pole(expression, range.variable, *lower, *upper)) {
+    const auto audit = calc_integ::audit_poles(expression, range.variable, *lower, *upper);
+    if (const auto pv_value = calc_integ::principal_value_form(
+            expression, range.variable, *lower, *upper, audit)) {
+      IntegrationResult principal;
+      principal.status = IntegrationStatus::PrincipalValueOnly;
+      principal.value = *pv_value;   // failure None: PV é resultado publicado, prova simbólica
+      return principal;              // (não é estimativa numérica — F10/D29 intactos)
+    }
     IntegrationResult divergent;
     divergent.status = IntegrationStatus::Divergent;   // failure None: divergência É o resultado
     return divergent;                                 // declarado, não uma tentativa falha

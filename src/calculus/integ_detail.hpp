@@ -105,6 +105,27 @@ std::optional<Assumptions> pole_conditions(const Expression& integrand, const Ex
 bool has_interior_pole(const Expression& integrand, const Expression& var,
                        const Rational& lower, const Rational& upper);
 
+// [XDO-07 / QV2 item 6] Auditoria de polos para a rota de VALOR PRINCIPAL DE CAUCHY:
+// classifica cada singularidade genuína do intervalo FECHADO em BORDA (lower/upper inclusivos)
+// ou INTERIOR com multiplicidade total (soma dos expoentes negativos das bases que anilham em r).
+// Expoente negativo NÃO-inteiro marca interior com sentinel k_exponente_nao_inteiro (-1): nunca
+// é "simples" e jamais ativa PV (ordem par/fractional permanece Divergent — ausência > palpite).
+struct PoleAudit {
+  bool boundary = false;
+  std::vector<std::pair<Rational, long long>> interior;   // (raiz, ordem total; -1 = não-inteira)
+};
+PoleAudit audit_poles(const Expression& integrand, const Expression& var,
+                      const Rational& lower, const Rational& upper);
+
+// Rota MECÂNICA do PV para a fatia recíproca-linear c/(a·x+b) com UM polo simples INTERIOR.
+// Retorna o valor nulo (ausência honesta) fora da classe: sem auditoria elegível (polo na borda,
+// ordem != 1, mais de um polo), base não-linear ou numerator não-constante — tudo isso segue
+// o caminho CAL-001 (Divergent). A demonstração da fórmula vive no comentário da implementação
+// (argumento anti-SOLV-003 versionado: regra genérica sobre FACTORES, nunca tabela de casos).
+std::optional<Expression> principal_value_form(const Expression& integrand, const Expression& var,
+                                               const Rational& lower, const Rational& upper,
+                                               const PoleAudit& audit);
+
 // --- camada paramétrica: polinômio em `var` com coeficientes Expressão arbitrárias --------------
 // Acionada quando o caminho canônico de átomo único recusa (outros átomos = parâmetros livres).
 // Coeficientes são Expressões LIVRES de var; vetor vazio == identicamente zero. Nada de segunda

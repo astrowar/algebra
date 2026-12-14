@@ -177,13 +177,14 @@ void test_canal_derivada_vetor_janela_numerica() {
 
 void test_canal_derivada_vetor_ausencias() {
   // Falha nomeada: primeiro componente fora do domínio das regras bloqueia o canal.
-  const Identifier f{"f"};
+  // [ABSTRACT] Fase 1 (QV2-7..10): fn do usuário passou a DERIVAR estruturalmente — o caso
+  // de bloqueio muda de vetor para gamma, que segue fora das regras de FnKind.
   const DerivativeVectorResult bloqueado = derive_vector(
-      list({make_pow(X(), number(2)), custom_function(f, {X()}), X()}), X());
+      list({make_pow(X(), number(2)), gamma(X()), X()}), X());
   check(!bloqueado.complete() && bloqueado.blocked_at.value() == 1 &&
             bloqueado.failure == FailureKind::NotSupported && bloqueado.derivatives.size() == 1 &&
             expr_equal(bloqueado.derivatives[0], make_mul({number(2), X()})),
-        "[N4=A] fn do usuário no índice 1 ⇒ NotSupported nomeado + parciais preservadas");
+        "[N4=A/Fase1] gamma no índice 1 ⇒ NotSupported nomeado + parciais preservadas");
   // Entradas degeneradas, ambas determinísticas e documentadas.
   const DerivativeVectorResult nao_lista = derive_vector(make_pow(X(), number(2)), X());
   check(!nao_lista.complete() && nao_lista.failure == FailureKind::InvalidArgument &&
@@ -970,19 +971,43 @@ void test_def56_polinomios_exatos() {
     chk_closed(std::get<0>(cs[i]), std::get<1>(cs[i]), std::get<2>(cs[i]), std::get<3>(cs[i]), ids[i]);
 }
 
+// [XDO-07 / QV2 item 6] def56-56 FLIPADO com OK prévio do orquestrador: linha histórica era
+// chk_sem_valor(..."polo interior racional 3/2"...) — sob política C este integrando ALSO cai na
+// fatia recíproca-linear c·(a·x+b)^(−1) e o CRITÉRIO DA DECISÃO É ESTRUTURAL (polo simples
+// interior tratável), não numérico: restringir a polos inteiros seria narrowing arbitrário.
+// Este pin exercita a GENERALIZAÇÃO LINEAR (base ax+b com a=1, b=−3/2 — não só x), distinguindo-o
+// dos três pins anteriores. Verificação à mão literal:
+//   Ĝ(b)−Ĝ(a) = log|2−3/2| − log|1−3/2| = log(1/2) − log(1/2) = log(1) = 0.
+void test_xdo07_def56_56_generalizacao_linear() {
+  group("xdo07-def56-56-generalizacao-linear");
+  const IntegrationResult pv_racional = integrate_definite(
+      number(1) / make_add({X(), rational(-3, 2)}), IteratedRange{X(), number(1), number(2)},
+      IntegrateOptions{});
+  check(pv_racional.status == IntegrationStatus::PrincipalValueOnly && pv_racional.resolved() &&
+            pv_racional.value.try_rational() == Rational(0),
+        "def56-56 [XDO-07]: polo interior RACIONAL 3/2 em base linear ⇒ PV=0 por simetria "
+        "(era recusa sonora; generalização linear coberta pela fatia)");
+}
+
 // def56 §10: controles NEGATIVOS — Closed ou valor numérico aqui seria bug de soundness.
 void test_def56_controles_negativos() {
   chk_sem_valor(DEF(pow(X(), -2), -1, 1), "def56-50 CAL-001 regressão", true);
   chk_sem_valor(DEF(number(1) / X(), 0, 1), "def56-51 polo na borda 0", true);
-  chk_sem_valor(DEF(number(1) / make_add({X(), rational(-3, 2)}), 1, 2),
-                "def56-56 polo interior racional 3/2", true);
+  // def56-56 SAIOU daqui (cresceu o teto de linhas do grupo): flipado com OK prévio em
+  // test_xdo07_def56_56_generalizacao_linear ([XDO-07], política C QV2 item 6).
   {
     IntegrateOptions pv = no_const();
     pv.principal_value = true;
     const IntegrationResult r =
         integrate_definite(number(1) / X(), IteratedRange{X(), number(-1), number(1)}, pv);
-    check(!r.resolved() && r.status == IntegrationStatus::Divergent,
-          "def56-52: PV pedido NUNCA vira 0 simples (PrincipalValueOnly não exercitado — ux1 gap)");
+    // [XDO-07] FLIP autorizado pelo orquestrador (QV2 item 6, política B explícita): este pin
+    // ANTICIPAVA o exercício — "PV pedido NUNCA vira 0 simples (PrincipalValueOnly não exercitado
+    // — ux1 gap)". O gap ux1 da fila canônica fica EXERCITADO por este cenário: PV pedido em
+    // polo simples interior publica PrincipalValueOnly + valor; NÃO é "0 simples" desonesto —
+    // o status declara que vale APENAS como valor principal de Cauchy (à mão: simetria ±log ⇒ 0).
+    check(r.status == IntegrationStatus::PrincipalValueOnly && r.resolved() &&
+              r.value.try_rational() == Rational(0),
+          "def56-52 [XDO-07]: PV pedido fecha gap ux1 => PrincipalValueOnly + 0 (não era Divergent)");
   }
   chk_sem_valor(DEF(sqrt(X()), -1, 0), "def56-53 sqrt fora do domínio real", false);
   chk_sem_valor(DEF(log(X()), -1, 1), "def56-54 log fora do domínio", false);
@@ -1225,6 +1250,7 @@ void test_series76_propriedades_ordem() {
 
 void registrar_cenarios_base() {
   scenario("xd1-diferenciada-componente-a-componente", test_diferenciada_componente_a_componente);
+  scenario("xdo07-def56-56-generalizacao-linear", test_xdo07_def56_56_generalizacao_linear);
   scenario("xd1-leibniz-matricial", test_leibniz_matricial_completa);
   scenario("xd2-matriz-construida-de-integrais", test_matriz_construida_de_integrais);
   scenario("xd2-cadeia-integral-bareiss", test_cadeia_integral_para_bareiss);
