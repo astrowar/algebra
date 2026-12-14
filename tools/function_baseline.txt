@@ -1,5 +1,3 @@
-examples/api_tour.cpp run_body#0 87
-examples/demo.cpp format#0 58
 examples/physics_throw.cpp main#0 40
 examples/quartic_oscillator.cpp step_closed_form#0 54
 examples/wolfram_recipes.cpp recipe_spherical_one_liner#0 51
