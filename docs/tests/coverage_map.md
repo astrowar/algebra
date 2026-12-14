@@ -1,0 +1,115 @@
+# Coverage map da rede de testes — missão "rede" (frentes 1–5)
+
+Estado medido em HEAD v2 (`adfea56`) + aditivos desta missão. Baseline ctest pré-existente:
+**37/37 verde**. Pós-missão: **48/48 verde** (10 alvos novos + api_tour do agente paralelo de
+reorg; nenhum alvo anterior alterado). Portões `module_budget`, `function_length`,
+`api_surface_signatures` verdes — os casos novos NÃO entram no alvo embarcado (todos host-only).
+
+## Inventário por família → dentro / fronteira / fora
+
+### SOLVE (net_solve.jsonl · 19 casos · runner `net_solve`)
+| classe | dentro | fronteira | fora (ausência pinada) |
+|---|---|---|---|
+| quadrática numérica | SLV-Q01/Q02 ±2, raiz dupla D2 | — | — |
+| paramétrica B ausente (SOLV-001 S1 corrigido) | SLV-R01..R08: ordem trocada, sinal invertido, c só, linear b·x+c, b·x | R06 a·x²=0 sob nonzero(a): {0,0} colapso D2 | — |
+| Bhaskara simbólica (SOLV-002 corrigido) | SLV-R05 publica Nonzero(a) | — | — |
+| identidade ≠ insatisfiabilidade (SOLV-D1) | SLV-D1/D1b status Unknown sem FACT | — | proven_empty jamais publicado |
+| trig family (SLVF-001 S1) | SLV-SLVF01 sin(k)=0 Real → BranchLimited sem raiz | SLV-V01/V02 tan(k), sin(2k)=1/2 (vizinhos anexados pela auditoria paralela) | família com parâmetro fresco pendente (D) |
+| cubica/quártica | SLV-S01/S02 ({±1,±i} Complex default) | contagem depende do domínio | grau≥5 → RootOf (fora) |
+
+### EQUIVALENCE (net_equivalence.jsonl · 44 casos · runner `net_equivalence`)
+| classe | dentro | fronteira | fora |
+|---|---|---|---|
+| colapso pitagórico (EQU-001 S1 corrigido) | EQN-R01 recusa + R02/R03/R04 vizinhos provados + propagação simplify (suíte C++ `regression_failures`) | R05 par de valor errado≠1 | — |
+| ramo hiperbólico (EQU-HYP-001 S1 corrigido) | EQN-R06 recusa, R07 ≡ −1 transitivo, R08 cosh²−sinh² | — | — |
+| expoente zero (EQU-002/N1) | EQN-R09/R11 recusa CRUA; EQN-R10 prova sob nonzero(x) | base composta | 0^0 literal sempre recusado |
+| contratos adversariais D01/D04 | EQN-D01/D04 false; rat_eq XDIV/CANCEL publicam domínio | A05/A06 via DEC-01(B) | promoção direta proibida |
+| paredes de soundness | EQN-S01..S12 (sin(x+y), (x+y)², √x²=x, log soma, i²…) todas FALSE | i átomo opaco (DEC-02 pendente) | — |
+| identidades que fecham | T01/T02/P01/P02, C1..C5 COND duplas | G01..G03 ângulo-duplo: GAP honesto (ausencia:true) | INT-06 sec/csc Kind |
+
+### CÁLCULUS (net_calculus.jsonl · 29 · suíte C++ cobre status/falha nomeada)
+| classe | dentro | fronteira | fora |
+|---|---|---|---|
+| polo interior (CAL-001 S1 corrigido) | CLM-ID01..ID05 Divergent/PV-only + ID06/ID07 vizinhos POSITIVOS fecham exato (1/2, −3/8) | ID09 log[0,1]=−1 fecha; ID09b log[1,2] GAP | region-integration (XDO) |
+| limites de polos H10 | CLM-P01 DoesNotExist, P02 +∞ | CLM-A01 sin(1/x) Bounded (status informativo legítimo) | L08 x·sin(1/x) holdout GAP |
+| convenção DEC-10 (CAL-002) | CLM-R01 sqrt bilateral Exists 0 PINADA até DEC-04/A | — | flip deliberado documentado |
+| derivadas fechadas | CLM-F01..F09 (cadeia, produto, quociente não-combinado removido→gap COR-04) | F07 forma combinada: GAP (ver lista atalhos) | d\|2x\| (diff_abs sem cadeia, S5) |
+| integrais definidas | ID08/ID11 polinômios/partes exatos | ID12 ∫sin GAP | exp/1/(1+x²) unevaluated (nintegrate cobre fora do runner) |
+| CAL-003 (tan conditions) | suíte C++: Nonzero(cos) publicado | irmão 1/x controle | — |
+
+### SÉRIES (net_series.jsonl · 8)
+SER-T01..T08 taylor exp/sin/cos/geom/log/tan/e^-x²/sin÷(1−x) — todos fecham via equivalent().
+Derivação termo-a-termo na suíte C++ `properties_net` (SERIE lei 7). N3(C) exercised.
+
+### ÁLGEBRA/RACIONAIS (net_algebra.jsonl · 8) — fonte: shortcut_failures.jsonl
+| id | caso | veredito @HEAD |
+|---|---|---|
+| ALGN-R01/R02 | apart Q(x) descartado (ALG-001 **S1**) | `[KNOWN-DEFECT:ALG-001]` ×2 — diverge exatamente 1 em x=4/2 (confirmado externamente dps=60) |
+| ALGN-V01/V02 | vizinhos positivos (denominador próprio; cancelamento) | passam (avaliação racional exata própria) |
+| ALGN-R03 | 0·(1/x)→0 sem canal de domínio (ALG-003 **S2-cand**) | `[KNOWN-DEFECT:ALG-003]` — core recusa D04, rules publicam |
+| ALGN-V03..V05 | guardas atuais (x·x⁻¹, x⁰, 2·0) | passam |
+
+### FUNÇÕES ABSTRATAS (abstract_functions_net · 18 checks)
+cadeia f(2x)/f(x²)/f(eˣ) com fator; sem colapso f(x)f(y); f≠g; ausência tipada n_value/trusted_value
+(F10); limite Unknown; even(sin)/odd(cos) RECUSADOS na fábrica [ABSTRACT-S2F]; gate ∫ímpar simétrico
+com odd(f) declarado = 0, sem hipótese ausência; placeholders DEC-C fase 3 (differentiable) só
+registrados — superfície NÃO inventada. EXPECT_REJECT sob NO_EXCEPTIONS registra a limitação
+(caminho embarcado trap-e-abort não é capturável in-process; o caminho com exceções asserta de fato).
+
+### PROPRIEDADES (properties_test · 50 checks)
+roundtrip d/dx↔∫ (3 famílias), expand∘factor fechamento, SIMETRIA+TRANSITIVIDADE de equivalent,
+simplify idempotente (5 exprs × 2 API), linearidade do derivador (3 pares), leis das definidas
+(homogeneidade, aditividade de intervalo e integrando, FTC≈nintegrate), derivação termo-a-termo
+de séries, renomear∘operadores comutam, usabilidade de status (laterais ±∞ estendidos ↔ PV-only).
+
+## Taxa holdout vs suíte original (medição @HEAD)
+
+| métrica | suíte original (108 casos net + 115 checks C++) | holdout cego (50) |
+|---|---|---|
+| erros sonoros (valor/status FALSO publicado) | **0** | **0** |
+| KNOWN-DEFECT hits (defeito catalogado, visível) | 3 (ALG-001×2, ALG-003) | 0 |
+| GAP de completude (recusa onde dá p/ provar) | 4 net + gaps C++ registrados | 7 (H-E07,H-L03,L06,L07,L08,L10,H-I04) |
+| taxa de PROVA (não-gap) | ≈ 93,5% dos net cases provados | **86%** (43/50) |
+| julgamento externo verify_net_cases.py | 158 linhas: defects=0, expectation-bad=0 | mesmo arquivo consolidado |
+
+Leitura: generalização do holdout ≈ suíte (−7pp em completude; SOUNDNESS idêntica = 100%).
+Gaps do holdout concentram-se em LIMITES não-algébricos (L03/L08 sanduíche) e TRIG especial
+(I04 π/4, E07 sec²) — famílias INT-04/TRG-03 já no roadmap.
+
+## Testes que passam POR CAUSA de atalho de família (para o agente de auditoria de atalhos)
+
+Estes casos ficam verdes via regra de família específica, não via prova geral — se a família
+regredir, eles falham; se um atalho for REMOVIDO sem substituto, eles também:
+1. EQN-R02/R03/R04, EQN-R08, EQN-T06 — colapso de famílias trig/hiperbólicas (`trig_identities.cpp`).
+2. EQN-A05/XDIV/CANCEL/ATOM, H-E10/E11 — kernel `canon_rat_functions_equal` (uma única verdade).
+3. CLM-F05 (d tan = cos⁻²) — família de regras de derivada de funções inversas.
+4. CLM-ID06/ID07/H-I01..I03 — regra de potência para definida (polo fora do intervalo).
+5. SER-T01..T08/H-T01..T04 — geradores de série por família (exp/sin/cos/geom/racional).
+6. ALGN-V01/V02 — `rational_rules` decompondo denominador próprio.
+7. SLV-Q01..Q03/S01/S03 — quartic/quadratic closed-form nativo (RootObjects).
+Observação correlacionada: `equivalent(mul(1,e), e)` NÃO normaliza multiplicação por 1 hoje
+(meção probe9) — casos que dependem disso usam forma canônica; reportar ao agente de atalhos
+como frente de completeness, não som.
+
+## Condições de parada encontradas (registro)
+
+1. **Alarme falso investigado e descartado**: `integrate_definite(x⁻²,[1,2])` appeared "divergent"
+   num probe meu com rótulo/intervalo trocados (integral degenerada [−1,−1]); re-medido direto →
+   Closed 1/2 correto. Nenhum defeito novo S1 além dos catalogados.
+2. **Sem teste que precisasse passar mexendo em src/include/** — nenhuma edição de produção foi
+   feita nesta missão.
+3. Limite de 300 casos/família: nenhuma família atingiu (máx: equivalence 44).
+4. COLISÃO de working tree: outro agente reorganizou o repo simultaneamente (docs/*, CMakeLists
+   api_tour, módulos de teste). Meus arquivos (tests/net, tests/regression, tests/data,
+   tools/audit/net_verifiers.sh + verify_net_cases.py, bloco aditivo do CMakeLists) permanecem
+   íntegros; o ctest global foi re-validado 48/48 após a mescla.
+5. Convenção DEC-10 temporária (sqrt bilateral) permanece pinada por golden de módulo — troca
+   futura é decisão deliberada, testada em CLM-R01 + cenários do módulo.
+
+## Como rodar
+
+```bash
+ctest --test-dir <build> -R "net_|regression_failures|properties_net|abstract"
+# verificador externo completo (selftest + julgamento das 158 linhas):
+ctest --test-dir <build> -R net_external_verify --output-on-failure
+```

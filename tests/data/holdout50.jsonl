@@ -1,0 +1,56 @@
+# HOLDOUT CEGO (frente 4) — 50 casos de livro/SymPy que NÃO aparecem na suíte original.
+# Objetivo: medir GENERALIZAÇÃO (taxa aqui vs na suíte). Política:
+#   * paredes de soundness (eq_false, statuses de divergência) são rígidas: erro = falha dura;
+#   * demais casos carregam "ausencia":true — recusa do motor conta GAP (registrado), valor
+#     ERRADO publicamente conta FALHA DURA. Taxa reportada em docs/tests/coverage_map.md.
+# Gerados por construção: resultado escolhido primeiro, problema montado a partir dele.
+{"id":"H-E01","categoria":"eq_true","entrada":{"lhs":"x^2-y^2","rhs":"(x-y)*(x+y)"},"esperado":{},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-E02","categoria":"eq_true","entrada":{"lhs":"(2*x+1)^2","rhs":"4*x^2+4*x+1"},"esperado":{},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-E03","categoria":"eq_false","entrada":{"lhs":"(x+y)^3","rhs":"x^3+y^3"},"esperado":{},"verificador":"verify_net_cases.py (x=y=1: 8 vs 2)","decisao":"—"}
+{"id":"H-E04","categoria":"eq_true","entrada":{"lhs":"x^3+y^3","rhs":"(x+y)*(x^2-x*y+y^2)"},"esperado":{},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-E05","categoria":"eq_true","entrada":{"lhs":"3*x+2*x","rhs":"5*x"},"esperado":{},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-E06","categoria":"eq_true","entrada":{"lhs":"(x^2)^2","rhs":"x^4"},"esperado":{},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-E07","categoria":"eq_true","entrada":{"lhs":"tan(x)^2+1","rhs":"1/cos(x)^2"},"esperado":{},"verificador":"verify_net_cases.py (pitagórica dividida por cos²)","decisao":"DEC-06","ausencia":true}
+{"id":"H-E08","categoria":"eq_true","entrada":{"lhs":"cosh(x)+sinh(x)","rhs":"exp(x)"},"esperado":{},"verificador":"verify_net_cases.py (definições exponencial hiperbólica)","decisao":"INT-06","ausencia":true}
+{"id":"H-E09","categoria":"eq_cond","entrada":{"lhs":"log(x^2)","rhs":"2*log(x)","hipotese":"positive(x)"},"esperado":{"com_hipotese":"true"},"verificador":"verify_net_cases.py","decisao":"DEC-04"}
+{"id":"H-E10","categoria":"rat_eq","entrada":{"lhs":"(2/x)*(x/4)","rhs":"1/2"},"esperado":{"prova":"true","contem_nonzero":"x"},"verificador":"verify_net_cases.py (multiplicação cruzada Fractions)","decisao":"DEC-01"}
+{"id":"H-E11","categoria":"rat_eq","entrada":{"lhs":"1/(x*y)","rhs":"(1/x)*(1/y)"},"esperado":{"prova":"true"},"verificador":"verify_net_cases.py","decisao":"DEC-01"}
+{"id":"H-E12","categoria":"eq_false","entrada":{"lhs":"sinh(x)","rhs":"cosh(x)"},"esperado":{},"verificador":"verify_net_cases.py (diferença = e^-2x ≠ 0)","decisao":"—"}
+{"id":"H-S01","categoria":"solve","entrada":{"eq":"x^2-9","unk":"x"},"esperado":{"status":"complete","count":2},"verificador":"verify_net_cases.py (±3 residuais zero)","decisao":"—","ausencia":true}
+{"id":"H-S02","categoria":"solve","entrada":{"eq":"2*x+5","unk":"x"},"esperado":{"status":"complete","count":1},"verificador":"verify_net_cases.py (-5/2 exata)","decisao":"—","ausencia":true}
+{"id":"H-S03","categoria":"solve","entrada":{"eq":"x^2-x-6","unk":"x"},"esperado":{"status":"complete","count":2},"verificador":"verify_net_cases.py ({-2,3})","decisao":"—","ausencia":true}
+{"id":"H-S04","categoria":"solve","entrada":{"eq":"x^2+p","unk":"x"},"esperado":{"status":"complete","count":2},"verificador":"verify_net_cases.py (±sqrt(-p) sob nonzero? externo julga)","decisao":"SOLV-001","ausencia":true}
+{"id":"H-S05","categoria":"solve","entrada":{"eq":"k*x+q","unk":"x"},"esperado":{"status":"complete","count":1},"verificador":"verify_net_cases.py (-q/k sob nonzero(k))","decisao":"SOLV-002","ausencia":true}
+{"id":"H-S06","categoria":"solve","entrada":{"eq":"x^3-8","unk":"x"},"esperado":{"status":"complete"},"verificador":"verify_net_cases.py (raízes {2, 2ω, 2ω²} no domínio Complex)","decisao":"—"}
+{"id":"H-S07","categoria":"solve","entrada":{"eq":"x^2+2*x","unk":"x"},"esperado":{"status":"complete","count":2},"verificador":"verify_net_cases.py ({0,-2})","decisao":"—","ausencia":true}
+{"id":"H-S08","categoria":"solve","entrada":{"eq":"x*(x+1)-x^2-x","unk":"x"},"esperado":{"status":"unknown","count":0},"verificador":"verify_solve.py SE3 (identidade não é insatisfiabilidade)","decisao":"SOLV-D1"}
+{"id":"H-S09","categoria":"solve","entrada":{"eq":"(x-1)*(x-2)*(x-3)","unk":"x"},"esperado":{"status":"complete","count":3},"verificador":"verify_net_cases.py ({1,2,3})","decisao":"—","ausencia":true}
+{"id":"H-S10","categoria":"solve","entrada":{"eq":"k*x^2-k","unk":"x"},"esperado":{"status":"complete","count":2},"verificador":"verify_net_cases.py (±1 sob nonzero(k))","decisao":"N1","ausencia":true}
+{"id":"H-L01","categoria":"limit","entrada":{"f":"(x^2-1)/(x-1)","var":"x","point":"1"},"esperado":{"status":"exists","value":"2"},"verificador":"verify_net_cases.py (cancelamento antes do limite)","decisao":"—","ausencia":true}
+{"id":"H-L02","categoria":"limit","entrada":{"f":"x^2+x","var":"x","point":"2"},"esperado":{"status":"exists","value":"6"},"verificador":"verify_net_cases.py (continuidade)","decisao":"—","ausencia":true}
+{"id":"H-L03","categoria":"limit","entrada":{"f":"(1-cos(x))/x^2","var":"x","point":"0"},"esperado":{"status":"exists","value":"1/2"},"verificador":"verify_net_cases.py (série de cosseno)","decisao":"N3","ausencia":true}
+{"id":"H-L04","categoria":"limit","entrada":{"f":"x^3/(x^2+1)","var":"x","point":"infinity+"},"esperado":{"status":"exists","value":"posinf"},"verificador":"verify_net_cases.py (razão de graus)","decisao":"—","ausencia":true}
+{"id":"H-L05","categoria":"limit","entrada":{"f":"1/(x^2+1)","var":"x","point":"infinity+"},"esperado":{"status":"exists","value":"0"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-L06","categoria":"limit","entrada":{"f":"exp(x)","var":"x","point":"infinity-"},"esperado":{"status":"exists","value":"0"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-L07","categoria":"limit","entrada":{"f":"log(x)","var":"x","point":"infinity+"},"esperado":{"status":"exists","value":"posinf"},"verificador":"verify_net_cases.py","decisao":"DEC-04","ausencia":true}
+{"id":"H-L08","categoria":"limit","entrada":{"f":"x*sin(1/x)","var":"x","point":"0"},"esperado":{"status":"exists","value":"0"},"verificador":"verify_net_cases.py (sanduíche)","decisao":"—","ausencia":true}
+{"id":"H-L09","categoria":"limit","entrada":{"f":"(2*x+3)/(x-1)","var":"x","point":"infinity+"},"esperado":{"status":"exists","value":"2"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-L10","categoria":"limit","entrada":{"f":"abs(x)/x","var":"x","point":"0","direction":"from_above"},"esperado":{"status":"exists","value":"1"},"verificador":"verify_net_cases.py","decisao":"CAL-S5","ausencia":true}
+{"id":"H-D01","categoria":"derivative_eq","entrada":{"f":"x^4","var":"x"},"esperado":{"value":"4*x^3"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-D02","categoria":"derivative_eq","entrada":{"f":"3*x^2-x+1","var":"x"},"esperado":{"value":"6*x-1"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-D03","categoria":"derivative_eq","entrada":{"f":"sin(x)*cos(x)","var":"x"},"esperado":{"value":"pow(cos(x),2)-pow(sin(x),2)"},"verificador":"verify_net_cases.py (produto)","decisao":"—","ausencia":true}
+{"id":"H-D04","categoria":"derivative_eq","entrada":{"f":"exp(3*x)","var":"x"},"esperado":{"value":"3*exp(3*x)"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-D05","categoria":"derivative_eq","entrada":{"f":"log(2*x)","var":"x"},"esperado":{"value":"2*pow(2*x,-1)"},"verificador":"verify_net_cases.py (2/(2x) ≡ 1/x numericamente, dps=60)","decisao":"COR-04","nota":"forma não-reduzida pinada @HEAD: 2·(2x)⁻¹ ≟ x⁻¹ exige cancelamento racional público (DEC-01/COR-04)"}
+{"id":"H-D06","categoria":"derivative_eq","entrada":{"f":"sinh(x)","var":"x"},"esperado":{"value":"cosh(x)"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-D07","categoria":"derivative_eq","entrada":{"f":"tanh(x)","var":"x"},"esperado":{"value":"1-pow(tanh(x),2)"},"verificador":"verify_net_cases.py (sech² = 1−tanh²)","decisao":"—","ausencia":true}
+{"id":"H-D08","categoria":"derivative_eq","entrada":{"f":"sqrt(x+3)","var":"x"},"esperado":{"value":"1/2*pow(x+3,-1/2)"},"verificador":"verify_net_cases.py (½·u^(-½)·2 ≟ u^(-½) numericamente)","decisao":"COR-04","nota":"coeficiente da cadeia vem NÃO-reduzido (½·2); pinado @HEAD"}
+{"id":"H-I01","categoria":"integral_definite","entrada":{"f":"x^3","var":"x","lo":"0","hi":"2"},"esperado":{"status":"closed","value":"4"},"verificador":"verify_net_cases.py ([x⁴/4]₀²)","decisao":"—","ausencia":true}
+{"id":"H-I02","categoria":"integral_definite","entrada":{"f":"3*x+1","var":"x","lo":"0","hi":"1"},"esperado":{"status":"closed","value":"5/2"},"verificador":"verify_net_cases.py","decisao":"—","ausencia":true}
+{"id":"H-I03","categoria":"integral_definite","entrada":{"f":"x^-2","var":"x","lo":"1","hi":"3"},"esperado":{"status":"closed","value":"2/3"},"verificador":"verify_net_cases.py (polo FORA do intervalo)","decisao":"CAL-001","ausencia":true}
+{"id":"H-I04","categoria":"integral_definite","entrada":{"f":"1/(x^2+1)","var":"x","lo":"0","hi":"1"},"esperado":{"status":"closed","value":"pi/4"},"verificador":"verify_net_cases.py (arctan 1 = π/4)","decisao":"TRG-03","ausencia":true}
+{"id":"H-I05","categoria":"integral_definite","entrada":{"f":"(x+1)^2","var":"x","lo":"0","hi":"2"},"esperado":{"status":"closed","value":"26/3"},"verificador":"verify_net_cases.py ([(x+1)³/3]₀²)","decisao":"—","ausencia":true}
+{"id":"H-I06","categoria":"integral_definite","entrada":{"f":"(3*x+3)/(x-2)^2","var":"x","lo":"0","hi":"3"},"esperado":{"status":"divergent"},"verificador":"verify_calculus.py (polo 2 ∈ [0,3])","decisao":"CAL-001"}
+{"id":"H-T01","categoria":"taylor_eq","entrada":{"f":"exp(x)","var":"x","order":4},"esperado":{"value":"1+x+x^2/2+x^3/6"},"verificador":"verify_net_cases.py","decisao":"N3","ausencia":true}
+{"id":"H-T02","categoria":"taylor_eq","entrada":{"f":"cos(x)","var":"x","order":5},"esperado":{"value":"1-x^2/2+x^4/24"},"verificador":"verify_net_cases.py","decisao":"N3","ausencia":true}
+{"id":"H-T03","categoria":"taylor_eq","entrada":{"f":"1/(1+x)","var":"x","order":4},"esperado":{"value":"1-x+x^2-x^3"},"verificador":"verify_net_cases.py (geométrica alternada)","decisao":"N3","ausencia":true}
+{"id":"H-T04","categoria":"taylor_eq","entrada":{"f":"log(1-x)","var":"x","order":4},"esperado":{"value":"-x-x^2/2-x^3/3"},"verificador":"verify_net_cases.py","decisao":"N3","ausencia":true}

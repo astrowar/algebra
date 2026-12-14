@@ -215,8 +215,56 @@ foreach(module IN LISTS SYMMATH_MODULE_TESTS)
   add_dependencies(check module_${module})
 endforeach()
 
-# Cheques de consistência doc/API: apêndice D regenerado e todo símbolo público exercitado.
+# --- Rede de testes da missão "rede" (ADITIVO: não toca os alvos existentes) ----------------
+#
+# Frente 1/3/5: suítes C++ diretas (regressão dos achados, propriedades matemáticas, funções
+# abstratas). Frentes 2/4: runners de casos JSON Lines (tests/data/*.jsonl), host-only —
+# NENHUM destes alvos entra no alvo embarcado (embedded_min) nem nos portões de módulo.
+add_executable(regression_failures tests/regression/failures_regression_test.cpp)
+target_link_libraries(regression_failures PRIVATE symmath)
+add_test(NAME regression_failures COMMAND regression_failures)
+add_dependencies(check regression_failures)
+
+add_executable(properties_net tests/regression/properties_test.cpp)
+target_link_libraries(properties_net PRIVATE symmath)
+add_test(NAME properties_net COMMAND properties_net)
+add_dependencies(check properties_net)
+
+add_executable(abstract_functions_net tests/regression/abstract_functions_net.cpp)
+target_link_libraries(abstract_functions_net PRIVATE symmath)
+add_test(NAME abstract_functions_net COMMAND abstract_functions_net)
+add_dependencies(check abstract_functions_net)
+
+set(SYMMATH_NET_AREAS equivalence solve calculus series algebra holdout)
+foreach(area IN LISTS SYMMATH_NET_AREAS)
+  add_executable(run_${area}_net tests/net/run_${area}_net.cpp)
+  target_link_libraries(run_${area}_net PRIVATE symmath)
+  target_compile_definitions(run_${area}_net PRIVATE
+      SYMMATH_NET_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+  add_test(NAME net_${area} COMMAND run_${area}_net)
+  add_dependencies(check run_${area}_net)
+endforeach()
+
+# Verificador EXTERNO independente (SymPy/mpmath >=50 dígitos): roda cada runner em --emit e
+# julga todas as linhas. Sai não-zero se houver DEFECT ou expectativa-ruim; GAP/UNKNOWN são
+# reportados sem falhar (ausência é comportamento legítimo da casa).
+# BASH_EXECUTABLE precisa ser descoberto ANTES do if abaixo: num configure FRESCO a variável
+# ainda estaria vazia e o teste nunca seria registrado (silenciosamente consertado só no segundo
+# configure, quando o find_program daqui embaixo já populou o cache — bug observado em configure limpo).
 find_program(BASH_EXECUTABLE bash)
+find_program(PY_VERIFY_EXECUTABLE NAMES python3 python)
+if(BASH_EXECUTABLE AND PY_VERIFY_EXECUTABLE)
+  add_test(NAME net_external_verify
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/audit/net_verifiers.sh
+                   $<TARGET_FILE:run_equivalence_net> $<TARGET_FILE:run_solve_net>
+                   $<TARGET_FILE:run_calculus_net> $<TARGET_FILE:run_series_net>
+                   $<TARGET_FILE:run_algebra_net> $<TARGET_FILE:run_holdout_net>
+                   ${PY_VERIFY_EXECUTABLE}
+                   ${CMAKE_SOURCE_DIR}/tools/audit/verify_net_cases.py)
+endif()
+
+# Cheques de consistência doc/API: apêndice D regenerado e todo símbolo público exercitado.
+# (BASH_EXECUTABLE já foi descoberto acima, antes do bloco net_external_verify.)
 if(BASH_EXECUTABLE)
   add_test(NAME api_docs_inventory
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
