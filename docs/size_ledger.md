@@ -905,3 +905,52 @@ linalg-espectral (eigensystem+lu_factor+linear_programming+mat04 ≈ 33 KB), sol
 +ferrari+find_roots+append_y_roots ≈ 20 KB). Fora de symmath: `d_print_comp_inner` 20 096 B
 (pretty-printer debug do libstdc++ estático — sumiria com toolchain sem debug info; no link dinâmico
 do host nem aparece no exe).
+
+### 9.9 Rodada pós-reordenação (TAMANHO primário; autorização de remoção de superfície)
+
+**Métrica dupla adotada (alinha com §10 do agente otimiza-tamanho-exemplos):**
+- CANÔNICA (build-embed host, libstdc++ DLL dinâmica): `stat -c %s build-embed/symmath_api_tour.stripped.exe`.
+- EMBED-EST (coluna honesta p/ flash real, link ESTÁTICO): idem em build-dir com
+  `-DCMAKE_EXE_LINKER_FLAGS="-static"`. Baselines medidos nesta rodada:
+  - CANÔNICA: embedded_min.stripped 45 070 B · api_tour.stripped **798 734 B**.
+  - EMBED-EST: embedded_min.stripped **230 414 B** · api_tour.stripped **983 566 B**.
+
+**Lote unificação inter-módulos (commit `78d5445`):** família `halved` ×5 TUs e `rat_sub` ×5 TUs
+fundidas em donos únicos `detail::rat_half`/`detail::rat_sub` (internal/rat_detail); expand_factor_detail
+deixa de replicar rat_neg/add/mul e consome canon_rat_* do poly_canon. Medido (rebuild limpo HY-03):
+soma de objetos 760 784→**759 456 B (−1 328)**; CANÔNICA intacta (45 070 / 798 734); ctest
+contract/math/net 14/14 verde; goldens intactos. Removido (lista p/ o dono): DEFINIÇÕES locais de
+`halved`(numeric/{integrate,ode,optimize,roots}, solver/numeric), `rat_sub`(numeric/{ode,roots},
+solver/{numeric,solve_detail}), `rat_add`(solver/numeric), `rat_neg/rat_add/rat_mul`
+(algebra/expand_factor_detail) — TODAS substituídas por chamadas ao dono único (nenhuma operação
+desapareceu da API pública).
+
+**Experimentos de flags (descartados por medição):**
+- `-fno-inline`: CANÔNICA PIORA embedded_min 45 070→**59 918 B** (+33%) → REJEITADO (inline do -Os
+  está a favor do link). Objetos ~inalterados.
+- `-fno-inline-small-functions`: sem efeito mensurável nas duas métricas → descarte.
+- `-Oz`: indisponível no GCC MinGW (só clang) → não aplicável nesta toolchain.
+
+**Análise COMDAT (diagnóstico da inflação 742 KiB objetos → ~189 KiB link dinâmico):** ~104 KB dos
+bytes de função são instantiations IDÊNTICAS repetidas entre TUs — quase todas template da stdlib
+(vector<unsigned>, vector<Expression>, shared_ptr refcount, Rb_tree<string,...>): o linker já as funde;
+não há ganho de FLASH em mexer, apenas cosmético na métrica de objeto. Duplicatas EXATAS entre módulos
+restantes após varredura textual completa: zero (as 5 encontradas foram unificadas acima ou já tinham
+dono único registrado).
+
+**MAIOR ALAVANCA EMBED-EST identificada (próxima rodada): máquina EH/demangle da libstdc++ estática.**
+Evidência: strings do embedded_min.estático contêm "terminate called after throwing an instance of"
+(handler `__gnu_cxx::__verbose_terminate_handler` VIVO no binário final) e o map de link mostra a cadeia
+vterminate.o → cp-demangle.o (~58 KB de seções), mais system_error/stdexcept/cow-string/string-inst
+(~40 KB somados). Sob NO_EXCEPTIONS+NO_IO isso é peso morto no caminho conceitual, mas entra via
+registration estática/refptr que o gc-sections COFF não coleta. Estimativa (rotulada): 60–90 KB do
+piso de 230 KB do EMBED-EST. Correção exige decisão de perfil/toolchain (runtime sem EH, shim
+operator-new/terminate, ou libc++/nosrc-static) — NÃO é edição de src isolada; registrado como
+candidato #1 com números para arbitragem.
+
+**Superfície std::string na API pública**: confirmada como vetor de instancias (string-inst+cow 40 KB
+no link full-estático); alternativas buffer-fornecido (format_into já existe) são aditivas e não
+removem nada por si — fusão REAL exigiria remover `format()`/getters-que-devolvem-string da superfície
+(autorizado pelo dono); NÃO executado nesta rodada (registrar antes: qual símbolo sai, apêndices
+HY-07, consumers examples/tests) — pendente de coordenação com o agente de exemplos, pois o tour consome
+essas superfícies.
