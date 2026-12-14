@@ -325,6 +325,7 @@ detailamento vive no corpo do commit citado):
 | df6ae23 | ancestral-block contrato documentado | `df6ae23` |
 | adfea56 | ABSTRACT-S2B gate ∫simétrico | `adfea56` |
 | f220b75 | XDO-03 iteração sobre região ConditionalUnchecked | `f220b75` |
+| SHC-DIF-01 | d\|qx\|=sign(qx)·q sob nonzero(x) p/ q∈ℚ\{0} (família \|q·x\| em diff_abs); guards de recusa mantidos (xy≠0/offset/base símbolo) | `afdfd1c` |
 | HY-04/HY-05 | regras operacionais (pinar fronteira pelo CANAL; rebuild limpo antes de atribuir falha) | corpo dos commits; regra vigente registrada aqui: HY-05 = antes de abrir item formal, rebuild limpo DO ALVO e recompare (falhas silenciosas 0xc0000409 podem ser artefato stale ODR) |
 
 ---
