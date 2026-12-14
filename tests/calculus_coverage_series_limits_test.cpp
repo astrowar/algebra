@@ -281,6 +281,100 @@ void cov_integral_termo_a_termo_gap() {
                  "extremos em Q; integração termo-a-termo é a técnica faltante)");
 }
 
+// --- [SER-CROSS-I] integração termo-a-termo pública de séries -------------------------------
+// A rota pública nova fecha o caso pinado acima SEM tocar integrate_definite (a FTC formal com
+// limite simbólico permanece recusando — os dois lotes são independentes, como reconciliado na
+// linha SER-CROSS-I do TODO). Esperados: SymPy 1.14 series(integrate(e^{-t^2},(t,0,x)),x,0,9)
+// e parciais exatos à mão conferidos com mpmath dps=60 (probe descartável desta rodada).
+void sercrossi_integracao_termo_a_termo() {
+  group("sercrossi_integracao_termo_a_termo");
+  const Expression x = X();
+  // M1 SymPy: series(e^{-t²},t,0,8) = 1−t²+t⁴/2−t⁶/6+O(t⁸); antiderivada vanecendo em 0:
+  // F(x)=x−x³/3+x⁵/10−x⁷/42+O(x⁹), c_k=(−1)^k/(k!(2k+1)).
+  const SeriesData integranda = taylor(exp(mul({number(-1), pow(x, 2)})), x, 8);
+  const SeriesData integral = integrate_series(integranda);
+  check(!integral.expression.is_null() && integral.order == 9 &&
+            has_residual_term(integral.expression),
+        "[SER-CROSS-I] ∫₀ˣe^{−t²}dt publica série com residual O(x⁹) — ordem 8+1: integrar "
+        "eleva TODO expoente em 1 (primeiro omitido vira 9)");
+  check(coeff_is(integral, 1, Rational{1}) && coeff_is(integral, 3, Rational(-1, 3)) &&
+            coeff_is(integral, 5, Rational(1, 10)) && coeff_is(integral, 7, Rational(-1, 42)),
+        "[SER-CROSS-I] F(x)=x−x³/3+x⁵/10−x⁷/42 (SymPy series(integrate(e^{-t²},(t,0,x)),x,0,9))");
+  // M1 à mão + mpmath quad dps=60: F(1/2)=4133/8960 EXATO (parciais o8 da série); o mpmath dá
+  // 0.46128100641… e |4133/8960−valor|≈8.68e-6 ≤ próximo termo 1/(216·2⁹)≈9.04e-6 (alternante).
+  const Approximation avaliada =
+      n_value(substitute(normal_series(integral), x, rational(1, 2)), 16);
+  check(avaliada.exact() && avaliada.value == Rational(4133, 8960),
+        "[SER-CROSS-I] F(1/2)=4133/8960 exato (n_value Rigorous erro-zero; trajectória em Q)");
+}
+
+void sercrossi_familias_e_recusas() {
+  group("sercrossi_familias_e_recusas");
+  const Expression x = X();
+  // M1 à mão: geométrica Σ_{k<4}xᵏ integrada = x+x²/2+x³/3+x⁴/4, resíduo O(x⁵) (SimPy confirma).
+  const Expression u_inv = pow(make_add({number(1), mul({number(-1), x})}), number(-1));
+  const SeriesData geo = integrate_series(taylor(u_inv, x, 4));
+  check(geo.order == 5 && coeff_is(geo, 1, Rational{1}) && coeff_is(geo, 2, Rational(1, 2)) &&
+            coeff_is(geo, 3, Rational(1, 3)) && coeff_is(geo, 4, Rational(1, 4)),
+        "[SER-CROSS-I] ∫1/(1−x) = x+x²/2+x³/3+x⁴/4 + O(x⁵) (antiderivada da geométrica, à mão)");
+  // Polo simples Laurent (T⁻¹): ∫du/u=log está FORA da família de monômios em Q — ausência
+  // honesta (M3), enquanto o controle mostra que a série 1/x@0 segue publicada (SER-LAU vivo).
+  const SeriesData polo = taylor(pow(x, number(-1)), x, 3);
+  check(!polo.expression.is_null(), "controle: 1/x@0 o3 é publicado como Laurent (SER-LAU vivo)");
+  check(integrate_series(polo).expression.is_null(),
+        "[SER-CROSS-I controle] T⁻¹ ⇒ ∫=log fora dos monômios: AUSÊNCIA (nunca palpite)");
+  // Coeficiente não-racional (TRG-03d: e em centro 1) também fica fora da família Q.
+  const SeriesData exp_centro_um = series(exp(x), x, 3, number(1));
+  check(!exp_centro_um.expression.is_null() &&
+            integrate_series(exp_centro_um).expression.is_null(),
+        "[SER-CROSS-I controle] coeficiente e (centro≠0) fora de Q: AUSÊNCIA honesta");
+}
+
+void sercrossi_ausencias_e_limites() {
+  group("sercrossi_ausencias_e_limites");
+  const Expression x = X();
+  // Ausências se propagam; infinito preserva o gap de série no infinito.
+  check(integrate_series(taylor(sqrt(x), x, 5)).expression.is_null(),
+        "[SER-CROSS-I controle] série inexistente (√x Puiseux) propaga AUSÊNCIA");
+  const SeriesData no_infinito = series(exp(x), x, 5, positive_infinity());
+  check(integrate_series(no_infinito).expression.is_null(),
+        "[SER-CROSS-I controle] expansão no infinito: AUSÊNCIA preservada (gap de série)");
+  // Entrada inválida: ordem manual negativa é rejeita NOMEADA; ordem no teto local (64) estoura
+  // ao somar +1 (reject_overflow — política consistente com series()).
+  SeriesData invalido;
+  invalido.order = -1;
+  EXPECT_REJECT(integrate_series(invalido), "[SER-CROSS-I] ordem negativa manual é entrada inválida");
+  const SeriesData no_teto = taylor(make_add({pow(x, 2), x}), x, 64);
+  EXPECT_REJECT(integrate_series(no_teto),
+                "[SER-CROSS-I] ordem 64 (teto local): +1 excede o teto → overflow nomeado");
+}
+
+// --- [SER-COEFF] acessor nomeado de coeficiente (M7 de gap_series_limites_wolfram) ----------
+void sercoeff_acessor_nomeado() {
+  group("sercoeff_acessor_nomeado");
+  const Expression x = X();
+  const SeriesData sine7 = taylor(sin(x), x, 7);
+  // M1/SymPy + probe S10 da matriz M7: c₃(sin,o7)=−1/6; zeros omitidos da árvore seguem sendo
+  // AUSÊNCIA (pass-through de coefficient(): null ≠ zero inventado).
+  const auto c3 = series_coefficient(sine7, 3);
+  const auto c3_como_racional = c3.is_null() ? std::optional<Rational>() : c3.try_rational();
+  check(c3_como_racional && *c3_como_racional == Rational(-1, 6),
+        "[SER-COEFF] c₃(sin,o7)=−1/6 via acessor nomeado (SymPy series; normaliza antes de ler)");
+  check(series_coefficient(sine7, 2).is_null() && series_coefficient(sine7, 9).is_null(),
+        "[SER-COEFF] c₂=0 omitido e k≥ordem: AUSÊNCIA (igualdade estrutural de coefficient())");
+  // BigO NÃO contamina: lido direto da árvore, c₀(via sin o7) seria O(x⁷) (medido no probe);
+  // o acessor normaliza e devolve ausência honesta para o termo constante zero.
+  check(series_coefficient(sine7, 0).is_null(),
+        "[SER-COEFF] c₀ sem termo constante = AUSÊNCIA (residual O(...) não vaza pelo acessor)");
+  // Ausência preserva ausência; índice negativo é recusa nomeada (política trap da casa).
+  check(series_coefficient(taylor(sqrt(x), x, 5), 1).is_null(),
+        "[SER-COEFF] série inexistente → acessor nulo (sem crash)");
+  const SeriesData no_infinito = series(exp(x), x, 5, positive_infinity());
+  check(series_coefficient(no_infinito, 0).is_null(),
+        "[SER-COEFF] série no infinito (ausente) → acessor nulo");
+  EXPECT_REJECT(series_coefficient(sine7, -1), "[SER-COEFF] índice negativo é entrada inválida");
+}
+
 // Números independentes: nintegrate vs mpmath e nsum finita/infinita — contenção por intervalos
 // racionais EXATOS (M2: nada de epsilon solto; a cota viajou junto com o valor).
 void cov_numericos_contra_oraculo_externo() {
@@ -324,6 +418,10 @@ static int symmath_suite_calculus_coverage_series_limits() {
   cov_derivadas_ordem_superior();
   cov_integral_primitiva_nao_elementar();
   cov_integral_termo_a_termo_gap();
+  sercrossi_integracao_termo_a_termo();
+  sercrossi_familias_e_recusas();
+  sercrossi_ausencias_e_limites();
+  sercoeff_acessor_nomeado();
   cov_numericos_contra_oraculo_externo();
   return report("cobertura-series-limites valida");
 }

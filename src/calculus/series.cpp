@@ -21,6 +21,7 @@
 #include "internal/trace.hpp"
 
 #include "symmath/calculus/differentiate.hpp"
+#include "symmath/algebra/polynomial.hpp"   // [SER-COEFF] coefficient() é o caminho único de leitura
 #include "symmath/core/trap.hpp"
 
 #include <optional>
@@ -338,6 +339,51 @@ Expression known_body(const Expression& expression) {
   return stripped.is_null() ? number(0) : stripped;
 }
 
+// --- [SER-CROSS-I] integração termo-a-termo em Q ---------------------------------------
+// Monômio c·base^e reconhecido ESTRUTURALMENTE na árvore publicada por series(): aceita as
+// formas emitidas pela casa (constante racional, base pura, potência inteira da base e produto
+// delas). Qualquer átomo estrangeiro ⇒ nullopt (ausência honesta, jamais palpite).
+struct MonoTerm {
+  Rational coeff;
+  long long exponent;
+};
+
+std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expression& base) {
+  if (child == base) return MonoTerm{Rational{1}, 1};
+  if (const auto q = child.try_rational()) return MonoTerm{*q, 0};
+  Rational acc(1);
+  long long exponent = 0;
+  bool seen = false;
+  std::vector<Expression> factors;
+  canon_flatten(child, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(child);
+  for (const Expression& factor : factors) {
+    if (factor == base) { exponent += 1; seen = true; continue; }
+    if (const auto q = factor.try_rational()) { acc = canon_rat_mul(acc, *q); seen = true; continue; }
+    if (factor.type() == NodeType::Pow && factor.args().size() == 2 && factor.args()[0] == base) {
+      const auto power = factor.args()[1].try_rational();
+      if (!power || !power->is_integer() || !power->numerator().fits_long_long()) return std::nullopt;
+      exponent += power->numerator().to_long_long();
+      seen = true;
+      continue;
+    }
+    return std::nullopt;
+  }
+  if (!seen) return std::nullopt;
+  return MonoTerm{acc, exponent};
+}
+
+// Integra um monômio: c/(e+1)·base^(e+1). Valor nulo dentro do optional = coeficiente zero
+// (omitido da árvore); nullopt do optional = fora da família (polo simples: ∫du/u=log).
+std::optional<Expression> integrate_monomial(const MonoTerm& term, const Expression& base) {
+  if (term.exponent == -1) return std::nullopt;
+  const long long next = term.exponent + 1;
+  const auto coeff = canon_rat_div(term.coeff, Rational(next));
+  if (!coeff || coeff->is_zero()) return Expression();
+  const Expression power = next == 1 ? base : make_pow(base, number(next));
+  return calc_detail::scale_by(canon_rat_expr(*coeff), power);
+}
+
 }  // namespace
 
 Expression normal_series(const SeriesData& data) {
@@ -396,6 +442,40 @@ bool has_residual_term(const Expression& expression) {
   for (const auto& argument : expression.args())
     if (has_residual_term(argument)) return true;
   return false;
+}
+
+SeriesData integrate_series(const SeriesData& data) {
+  SeriesData result;
+  result.variable = data.variable;
+  result.expansion_point = data.expansion_point;
+  if (data.at_infinity() || is_extended(data.expansion_point)) return result;  // gap do infinito
+  if (data.order < 0) reject("integrate_series: ordem negativa é entrada inválida");
+  if (data.order >= kMaxOrder)
+    reject_overflow("integrate_series: ordem acima do teto local após integrar (+1)");
+  const auto residual = find_residual(data.expression);
+  if (!residual) return result;                      // sem série/sem residual: ausência preservada
+  std::vector<Expression> children;
+  canon_flatten(known_body(data.expression), NodeType::Add, children);
+  std::vector<Expression> terms;
+  for (const Expression& child : children) {
+    const auto mono = monomial_on_base(child, residual->term);
+    if (!mono) return result;                       // forma fora de monômios em Q: ausência honrada
+    const auto integrated = integrate_monomial(*mono, residual->term);
+    if (!integrated.has_value()) return result;     // polo simples: log fora da família
+    if (!integrated->is_null()) terms.push_back(*integrated);
+  }
+  terms.push_back(big_o(residual->term, data.order + 1));
+  result.order = data.order + 1;                    // integrar eleva TODO expoente em 1
+  result.expression = calc_detail::fold_exact(make_add(terms));
+  TRACE_STEP("series/integrated", data.expression, result.expression,
+             "integracao termo-a-termo: c_k -> c_k/(k+1) sobre a base do residual; ordem +1");
+  return result;
+}
+
+Expression series_coefficient(const SeriesData& data, long long k) {
+  if (k < 0) reject("series_coefficient: índice negativo é entrada inválida");
+  if (data.expression.is_null()) return Expression();   // série inexistente: ausência preservada
+  return coefficient(normal_series(data), data.variable, k);
 }
 
 }  // namespace symmath

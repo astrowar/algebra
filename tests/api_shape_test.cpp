@@ -2345,6 +2345,22 @@ void test_algebra_fundamentos_road_surface() {
         "SquareFreePart expoe multiplicity/factor como acessores nomeados");
 }
 
+// [SER-CROSS-I/SER-COEFF] Pins de SUPERFÍCIE: os símbolos públicos novos existem e respondem
+// (ordem+1 com residual tipado; acessor nomeado passa por coefficient()). O esperado
+// matemático completo vive no módulo tests/calculus_coverage_series_limits_test.cpp — mesmo
+// padrão do lote ROAD-007..010 (commit 6829509): surface exercita, módulo julga.
+void test_series_integracao_surface() {
+  group("series_integracao_surface");
+  const Expression x = X();
+  const SeriesData integral = integrate_series(taylor(exp(x), x, 4));
+  check(integral.order == 5 && has_residual_term(integral.expression),
+        "integrate_series sobe a ordem em +1 e carrega residual O(x^5) tipado (SER-CROSS-I)");
+  const auto linear = series_coefficient(integral, 1);
+  check(!linear.is_null(), "series_coefficient le c_k via normalizacao (SER-COEFF pass-through)");
+  EXPECT_REJECT(series_coefficient(taylor(exp(x), x, 4), -1),
+                "índice negativo é recusa nomeada (trap da casa)");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2361,7 +2377,7 @@ static int symmath_suite_api_shape() {
     &test_vector_channels_surface, &test_frontier_reports_des12f,
     &test_frontier_reports_collect_simplify_des12f,
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
-    &test_algebra_fundamentos_road_surface};
+    &test_algebra_fundamentos_road_surface, &test_series_integracao_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

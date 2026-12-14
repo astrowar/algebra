@@ -50,4 +50,22 @@ SYMMATH_API Expression big_o(const Expression& term, long long order);
 
 SYMMATH_API bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore
 
+// [SER-CROSS-I] Integração termo-a-termo de série (FTC formal em Q): antiderivada formal que
+// vanece no ponto de expansão — cada monômio c·u^k vira c/(k+1)·u^(k+1) sobre a base u do
+// próprio residual O(u^n), e o resíduo sobe UMA ordem (integrar eleva todo expoente a 1).
+// Família coberta: coeficientes RACIONAIS exatos, incluindo polos Laurent inteiros (k≤−2).
+// Fora da família ⇒ AUSÊNCIA honesta (expressão nula): polo simples u⁻¹ (∫du/u=log),
+// coeficiente não-racional (ex.: e em centro ≠ 0), corpo já expandido em torno de centro ≠ 0
+// (formas estruturais reindexadas pelo fold — gap declarado) e expansão no infinito.
+// Ordem no teto local (64) estoura ao somar +1 → reject_overflow nomeado.
+SYMMATH_API SeriesData integrate_series(const SeriesData& data);
+
+// [SER-COEFF] Acessor nomeado do coeficiente c_k (M7 de docs/reference/
+// gap_series_limites_wolfram.md): delega para coefficient() da álgebra sobre normal_series(data)
+// — normalizar ANTES é necessário porque um nó BigO contamina coefficient() direto (medido:
+// c₀ lido da árvore crua devolve O(x^n)). Coeficiente zero omitido da árvore devolve AUSÊNCIA
+// (nulo), mesma semântica de coefficient(); índice negativo é recusa nomeada. Em centro ≠ 0 o
+// corpo é publicado já expandido na variável — leitura por potências da variável (pass-through).
+SYMMATH_API Expression series_coefficient(const SeriesData& data, long long k);
+
 }  // namespace symmath

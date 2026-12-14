@@ -517,6 +517,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -705,8 +708,10 @@ SeriesData::at_infinity
 big_o
 compose_series
 has_residual_term
+integrate_series
 normal_series
 series
+series_coefficient
 taylor
 truncate_to_order
 ```
@@ -1383,7 +1388,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 615._
+_Total de símbolos públicos listados: 617._
 
 ---
 
@@ -1758,6 +1763,8 @@ SYMMATH_API Expression truncate_to_order(const Expression& expression, const Exp
   long long order)
 SYMMATH_API Expression big_o(const Expression& term, long long order)
 SYMMATH_API bool has_residual_term(const Expression& expression)
+SYMMATH_API SeriesData integrate_series(const SeriesData& data)
+SYMMATH_API Expression series_coefficient(const SeriesData& data, long long k)
 ```
 
 ### `core/api.hpp`
