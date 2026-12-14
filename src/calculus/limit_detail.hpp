@@ -9,6 +9,9 @@
 //   4) esmagamento por fator principal [CPL-08]: sin(coef·x)/(coef·x) -> produto dos coeficientes
 //      em alvo com zero estrutural do argumento (sen(u)/u -> 1; sem lookup de forma famosa —
 //      regra estrutural com argumento de sonoridade documentado na implementação).
+//   5) fator principal de Exp [CPL-09]: (s·e^{cu·x}+S)/(dv·x) com S constante literal e s+S==0
+//      publica s·cu/dv — derivado do fator principal de Taylor de exp (e^u = 1+u+O(u²)); classes
+//      estruturalmente disjuntas da regra 4 (precedência documentada no código).
 // Tudo que nao cai nesses dominios devolve Unknown sem valor — ausencia, nunca palpite.
 #pragma once
 

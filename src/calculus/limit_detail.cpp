@@ -521,6 +521,144 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
   return combine_coefficients(std::move(coeffs));
 }
 
+// --- Fator principal de Exp [CPL-09] — família Ex3.1.4-d -------------------------------------
+// ESTRUTURA, nao lookup (classe anti-SOLV-003): nada de "(e^{ax}-1)/x => a" hardcoded nem tabela
+// de derivadas famosas como resposta. A regra sai do FATOR PRINCIPAL de Taylor do atomo Exp:
+//   e^u = 1 + u + O(u²) perto de u=0  (cota padrão |e^u - 1 - u| <= u²·e^{|u|}/2);
+// escrevendo o quociente como s·(e^u − 1)/w com w = dv·x¹ (resíduo estritamente constante),
+//   numer/den = s·dv^{-1}·[(e^u − 1)/u]·[u/x] ,
+// onde (e^u − 1)/u → 1 é o QUOCIENTE DIFERENCIAL de exp em 0 (fato formal, não entrada de
+// tabela) e u/x → cu pelo colapso monomial; produto de limites publica s·cu/dv.
+// PRE-CONDICOES explicitadas (R1 da campanha — falha qualquer uma ⇒ AUSÊNCIA honesta):
+//   (i) diferenciabilidade no entorno do alvo: a forma reconhecida vive dentro da dobra
+//       diferencável do motor (Add/Mul/Pow-int/Fn-Exp); gate contains_var à la DEC-11=A rejeita
+//       |x|, piecewise e afins — só potências inteiras da variável entram como base;
+//   (ii) zero ESTRUTURAL duplo cancelado: u(t)=0 (alvo zero ou avaliação exata zero) E o termo
+//       constante s+S == 0 EXATO em Q (S = resíduos LIVRES-da-var avaliáveis exatamente) — sem
+//       isso o numerador não zera e a regra não dispara (ex. e^x/x@0 fica Ausente);
+//   (iii) denominador monômio-linear com coeficiente RACIONAL não-nulo; resíduo do numerador
+//       apenas CONSTANTES literais (guarda de ordem: termo do mesmo grau que u, ex. +x em
+//       e^{3x}−1+x, contaminaria o fator principal e fica fora da classe documentada).
+// Coerência degenerada (R3): a=0 literal publica 0 — o fator principal cu vale 0, exatamente o
+// que a fórmula geral dá; nenhum caso especial hardcoded existe para isso.
+// PRECEDÊNCIA vs CPL-08 (escolha consciente registrada): classes estruturalmente DISJUNTAS —
+// esta regra exige um átomo Exp no numerador; sen(x)/x continua disparando em squeeze_sin_linear
+// (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
+bool is_exp_atom(const Expression& expression) {
+  return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp &&
+         expression.args().size() == 1 && expression.node()->fn_identity.empty();
+}
+
+struct ExpTerm {
+  Rational scale{1};                    // multiplicador RACIONAL externo do átomo (3 de 3·e^{3x})
+  std::vector<Expression> inner_args;   // argumentos do átomo Exp(u)
+};
+
+// Termo = fatores RACIONAIS × UM átomo Exp; qualquer outra forma (coeficiente-paramétrico
+// externo, segundo átomo, Fn misto) cai fora da classe documentada.
+std::optional<ExpTerm> as_exp_term(const Expression& term) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  ExpTerm extracted;
+  bool atom_seen = false;
+  for (const Expression& factor : factors) {
+    if (is_exp_atom(factor)) {
+      if (atom_seen) return std::nullopt;
+      extracted.inner_args = factor.args();
+      atom_seen = true;
+      continue;
+    }
+    const auto rational = factor.try_rational();
+    if (!rational) return std::nullopt;
+    extracted.scale = canon_rat_mul(extracted.scale, *rational);
+  }
+  return atom_seen ? std::optional<ExpTerm>{extracted} : std::nullopt;
+}
+
+// Um único fator recíproco Pow(den,-1) separa o quociente; dois polos ficam fora da classe.
+struct QuotientShape {
+  std::vector<Expression> rest;
+  Expression denominator;
+};
+
+std::optional<QuotientShape> split_reciprocal_factor(const Expression& expression) {
+  if (expression.type() != NodeType::Mul) return std::nullopt;
+  QuotientShape shape;
+  bool denominator_seen = false;
+  for (const Expression& factor : expression.args()) {
+    const auto power =
+        factor.type() == NodeType::Pow ? factor.args()[1].try_rational() : std::nullopt;
+    if (power && *power == Rational{-1}) {
+      if (denominator_seen) return std::nullopt;   // dois polos: fora da classe documentada
+      denominator_seen = true;
+      shape.denominator = factor.args()[0];
+      continue;
+    }
+    shape.rest.push_back(factor);
+  }
+  if (!denominator_seen) return std::nullopt;
+  return std::optional<QuotientShape>{shape};
+}
+
+// Coeficientes do monômio colapsado como escala RACIONAL única (guarda da pre-condição (ii)/(iii)).
+std::optional<Rational> rational_scale_of(const FactorMono& mono) {
+  Rational scale{1};
+  for (const Expression& coeff : mono.coeff) {
+    const auto rational = coeff.try_rational();
+    if (!rational) return std::nullopt;
+    scale = canon_rat_mul(scale, *rational);
+  }
+  return scale;
+}
+
+// Regra CPL-09: numer/den com numer = s·Exp(u) + S (S constante literal exata, s+S == 0),
+// u = cu·x¹ colapsável, den = dv·x¹ com dv racional ≠ 0 ⇒ publica s·cu/dv (fator principal de Exp).
+std::optional<Expression> squeeze_exp_principal(const Expression& expression, const Expression& var,
+                                               const Rational& target) {
+  const auto quotient = split_reciprocal_factor(expression);
+  if (!quotient) return std::nullopt;
+  // Um único fator numérateur já vem com a forma própria (embrulhá-lo em Mul reenrolaria o Add
+  // e o gate contains_var veria x DENTRO de mul(add(...)) — envolver só com >= 2 fatores).
+  const Expression numer = quotient->rest.size() == 1 ? quotient->rest[0]
+                            : quotient->rest.empty()
+                                ? number(1)
+                                : make_mul(quotient->rest);
+  const auto denominator = collapse_factors({quotient->denominator}, var);
+  if (!denominator || denominator->power != 1) return std::nullopt;
+  const auto den_scale = rational_scale_of(*denominator);
+  if (!den_scale || den_scale->is_zero()) return std::nullopt;
+  std::vector<Expression> terms;
+  if (numer.type() == NodeType::Add) canon_flatten(numer, NodeType::Add, terms);
+  else terms.push_back(numer);
+  std::optional<ExpTerm> exp_term;
+  Rational offset{0};
+  for (const Expression& term : terms) {
+    if (const auto extracted = as_exp_term(term)) {
+      if (exp_term) return std::nullopt;   // dois átomos Exp: fora da classe documentada
+      exp_term = extracted;
+      continue;
+    }
+    if (contains_var(term, var)) return std::nullopt;   // guarda de ordem: termo vivo cai fora
+    const EvVal constant = eval_at(term, var, target);  // resíduo livre-da-var avaliado EXATO
+    if (!status_is(constant, EvStatus::Value)) return std::nullopt;
+    offset = canon_rat_add(offset, constant.value);
+  }
+  if (!exp_term) return std::nullopt;
+  const Expression inner_expr = exp_term->inner_args.size() == 1
+                                    ? exp_term->inner_args[0]
+                                    : make_mul(exp_term->inner_args);
+  const auto inner = collapse_factors(exp_term->inner_args, var);
+  if (!inner || inner->power != 1) return std::nullopt;
+  if (!structural_zero(inner_expr, var, target)) return std::nullopt;
+  if (!canon_rat_add(exp_term->scale, offset).is_zero()) return std::nullopt;   // e^u não começa cancelado
+  const auto scale = canon_rat_div(exp_term->scale, *den_scale);
+  if (!scale) return std::nullopt;
+  std::vector<Expression> coeffs{canon_rat_expr(*scale)};
+  coeffs.insert(coeffs.end(), inner->coeff.begin(), inner->coeff.end());
+  return combine_coefficients(std::move(coeffs));
+}
+
 }  // namespace
 
 std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable,
@@ -565,6 +703,16 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   if (auto squeezed = squeeze_sin_linear(expression, variable, target)) {
     TRACE_STEP("limit/squeeze_principal", expression, *squeezed,
                "sin(coef*x) pelo fator principal x: sin(u)/u -> 1; publica produto dos coeficientes");
+    PointResult squeezed_result;
+    squeezed_result.status = LimitStatus::Exists;
+    squeezed_result.value = *squeezed;
+    return squeezed_result;
+  }
+  // [CPL-09] Fator principal de Exp (família Ex3.1.4-d): (e^{cu·x}−1)/(dv·x) -> cu/dv por
+  // e^u = 1+u+O(u²); pre-condições e precedência vs CPL-08 comentadas na regra.
+  if (auto squeezed = squeeze_exp_principal(expression, variable, target)) {
+    TRACE_STEP("limit/exp_principal", expression, *squeezed,
+               "(s·e^u+S)/w com s+S=0: fator principal de Taylor de exp; publica s·cu/dv");
     PointResult squeezed_result;
     squeezed_result.status = LimitStatus::Exists;
     squeezed_result.value = *squeezed;

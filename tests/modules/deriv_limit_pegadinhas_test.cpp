@@ -69,6 +69,16 @@ void host_squeeze(const char* id, double alpha) {
                            std::to_string(error));
 }
 
+// [CPL-09] Verificação INDEPENDENTE em aritmética do host: (e^{αh}−1)/h − α = α²h/2 + O(h²);
+// em h=5e-9 com α≤3 a truncação é ~2.3e-8 e o arredondamento double da subtração catastrófica
+// contribui ~2.2e-8 ⇒ total < 1e-7 (tolerância explícita da missão §7).
+void host_exp_principal(const char* id, double alpha) {
+  const double h = 5e-9;
+  const double error = std::fabs((std::exp(alpha * h) - 1.0) / h - alpha);
+  check(error <= 1e-7, std::string(id) + " [CPL-09 verif. independente] host (e^{a·h}−1)/h→a, erro=" +
+                           std::to_string(error));
+}
+
 LimitPoint pt_at(const Expression& target, DirectionKind kind = DirectionKind::TwoSided) {
   Direction direction;
   direction.kind = kind;
@@ -417,17 +427,35 @@ void ex314_b_esmagamento() {
   host_squeeze("EX314-b-num", 1.0);
 }
 
-// EX314-c/d/e ❔ três classes de gap distintas (todas medidas Unknown, failure=None):
-//   c) forma 1^∞ com expoente simbólico — esperado e^z; vizinho de L8/L11 (exp-log N1);
-//   d) derivada de e^{ax} em 0 — esperado 3; vizinho de L16-log;
-//   e) dominância exponencial — esperado 0 para e^{−2x}·√x; vizinho de L19.
+// EX314-c/e ❔ duas classes de gap FORMAL remanescentes (medidas Unknown, failure=None — razão
+// matemática explícita nas notas dos pins e no relatório CPL-09):
+//   c) forma 1^∞ com expoente simbólico — esperado e^z; REQUER análise do log-principal composto
+//      na fronteira infinita (substância t=1/x + série de log); o motor não tem machinery
+//      assintótico para essa fronteira ⇒ ausência honesta (não se publica e^0=1 disfarçado);
+//   e) dominância exponencial — esperado 0 para e^{−2x}·√x; é argumento de ORDEM comparativo de
+//      crescimento (e^{−ax} domina x^p só sob decisão sobre o sinal de a), não cociente de fator
+//      principal ⇒ fora da classe estrutural disponível.
+// EX314-d ✅ RESOLVIDO pelo motor [CPL-09]: fator principal de Taylor de exp —
+// (s·e^{cu·x}+S)/(dv·x) com s+S==0 publica s·cu/dv (e^u = 1+u+O(u²); quociente diferencial de
+// exp em 0). ANTES: Unknown honesto pinado na onda Ex3.1.4 (fd86277).
 void ex314_cde_familia_exp() {
   const Expression z = symbol("z");
-  limit_unknown("EX314-c", "Example 3.1.4: lim[x→∞](1+z/x)^x = e^z esperado (classe 1^∞)",
+  limit_unknown("EX314-c", "Example 3.1.4: lim[x→∞](1+z/x)^x = e^z esperado — GAP formal 1^∞ "
+                           "(log-principal na fronteira ∞ sem machinery assintótico)",
                 pow(number(1) + z / X(), X()), pt_at(positive_infinity()));
-  limit_unknown("EX314-d", "Example 3.1.4: lim[x→0](e^{3x}−1)/x = 3 esperado (derivada e^{ax})",
-                (exp(number(3) * X()) - N(1)) / X(), pt_at(N(0)));
-  limit_unknown("EX314-e", "Example 3.1.4: lim[x→∞]e^{−2x}√x = 0 esperado (dominância exp×pot)",
+  // [CPL-09] d resolvido: concreto 3, paramétrico A(), coerência degenerada a=0 → 0 (R3:
+  // o fator principal cu vale 0 — exatamente o que a fórmula geral dá, sem caso especial).
+  limit_value("EX314-d", "[CPL-09] ✅ Example 3.1.4: lim[x→0](e^{3x}−1)/x = 3 — resolvido "
+                         "(fator principal de Exp)",
+              (exp(number(3) * X()) - N(1)) / X(), pt_at(N(0)), N(3));
+  limit_value("EX314-d-param", "[CPL-09] ✅ paramétrico: lim[x→0](e^{a·x}−1)/x = a",
+              (exp(A() * X()) - N(1)) / X(), pt_at(N(0)), A());
+  limit_value("EX314-d-a0", "[CPL-09] ✅ coerência a=0: (e^{0·x}−1)/x → 0 pelo MESMO fator "
+                            "principal (cu=0) — degeneração documentada, não caso especial",
+              (exp(number(0) * X()) - N(1)) / X(), pt_at(N(0)), N(0));
+  host_exp_principal("EX314-d-num", 3.0);
+  limit_unknown("EX314-e", "Example 3.1.4: lim[x→∞]e^{−2x}√x = 0 esperado — GAP formal "
+                           "dominância exp×pot (argumento de ORDEM, fora da classe)",
                 exp(number(-2) * X()) * sqrt(X()), pt_at(positive_infinity()));
 }
 
@@ -437,6 +465,24 @@ void ex314_f_ordem_dois() {
   const Expression difanca = one_over(log(X())) - one_over(X() - N(1));
   limit_unknown("EX314-f", "Example 3.1.4: lim[x→1+]1/ln x − 1/(x−1) = 1/2 esperado (ordem 2)",
                 difanca, pt_at(N(1), DirectionKind::FromAbove));
+}
+
+// [CPL-09] Adversariais da regra de fator principal de Exp — cada um PERMANECE Ausente COM
+// RAZÃO nomeada (R1 da campanha: a regra não overclaim em forma fora da dobra):
+//   A (x·sin(1/x))/x@0: sem átomo Exp no numerador E função não-analítica no alvo (oscilação
+//     CONV-40/D5) — recusa dupla; real é 1 mas a classe estrutural não o cobre;
+//   B e^x/x@0: numerador NÃO zera em 0 (balance s+S = 1 ≠ 0) — guarda do caminho inverso;
+//   C (e^{3x}−1+x²)/x@0: resíduo vivo-da-var fora do guard de ordem (mesmo grau que u exigiria
+//     análise assintótica); real é 3 mas publicar exigiria provar negligibilidade — ausência.
+void cpl09_adversariais() {
+  limit_unknown("CPL09-A",
+                "(x·sen(1/x))/x@0: sem átomo Exp + não-analítica (oscilação D5) — recusa dupla",
+                X() * sin(one_over(X())) / X(), pt_at(N(0)));
+  limit_unknown("CPL09-B", "e^x/x@0: numerador não zera (s+S=1≠0) — guarda do caminho inverso",
+                exp(X()) / X(), pt_at(N(0)));
+  limit_unknown("CPL09-C",
+                "(e^{3x}−1+x²)/x@0: resíduo vivo-da-var fora do guard de ordem — ausência honesta",
+                (exp(number(3) * X()) - N(1) + pow(X(), N(2))) / X(), pt_at(N(0)));
 }
 
 // [CPL-08] Adversariais que PERMANECEM ausentes COM RAZÃO declarada (fora-da-dobra explícito
@@ -480,6 +526,7 @@ void ex314_todos() {
   ex314_a_racional();
   ex314_b_esmagamento();
   ex314_cde_familia_exp();
+  cpl09_adversariais();
   ex314_f_ordem_dois();
   cpl08_adversariais();
 }

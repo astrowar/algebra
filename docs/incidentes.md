@@ -55,3 +55,15 @@ Regra da varredura aplicada: nenhum item foi abandonado silenciosamente; bloquei
 | suite-cross39 | ☠️ ENCERRADO via agent_stop | Missão principal COMPLETA e versionada (`8a2c4e7`: 171 cases pinadas, zero S1 medido); ultimato sem resposta; relatório-síntese opcional não entregue — nada se perdeu (probes reexecutáveis preservados em tmp/, comandos no dossier) |
 | implementacao-total | ☠️ Removida na varredura #23 | Sessão obsoleta pós-missão-absorvida; sem resposta à contenção |
 | Pendência humana única | DEC SZ-P4 | Iterativizar destruição (~6,5–13 KB → teto viável FreeRTOS) — recomendado pelo orquestrador; converte provisório→definitivo, libera hunks congelados do otimizador e janela do sampler |
+
+## VARREDURA #32 (01:42) — CPL-09: worker oculto sem eco, tentativa de nome falhou
+
+| Evidência | Valor |
+|---|---|
+| probe_cpl09.exe (.szwork) | último toque 01:11 (~30 min parado) |
+| Hunks limit_detail.* + teste + apêndice | 01:01–01:06 |
+| Builds cpl09-{def,emb,exc} | rodados 01:07–01:10 |
+| Avisos ao autopiloto (#30, #31) | SEM ECO (2×) |
+| Probe 'autopiloto-todo.w-cpl09' | NOME INEXISTENTE no harness |
+
+Disposition aplicada: trabalho NÃO descartado nem stageado; aguardando eco do autopiloto com id real da sessão ou rastreamento por commandline CIM quando houver processo ativo. Se a próxima varredura trouxer silêncio triplo, o lote será tratado como handover formal (diffs citados acima = estado reconstruível).
