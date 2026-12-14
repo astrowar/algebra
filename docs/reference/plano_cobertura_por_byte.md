@@ -68,6 +68,25 @@ revisão). Gaps paramétricos `a·sen(a·x)/x@0` etc. = **DEC-25 adiado-com-gati
 - **Equivalência**: sem lacuna de técnica nas specs; recusas atuais (cancelamento sem hipótese etc.)
   são CONTRATO (contrato_des12). Nada a propor.
 
+### 1.5 Família numérica (entrada recebida por coordenação do agente `gap-numeros-wolfram`, HEAD `71b2b9b`)
+
+Incorporada aqui para completar o inventário das famílias pedidas no briefing; cada item julgado pela
+MESMA régua cobertura-por-byte deste plano (cases-corpus ativados ÷ bytes):
+
+| Input recebido | Estado hoje | Julgamento sob esta métrica |
+|---|---|---|
+| `Integer::bit_length/limbs/to_decimal` + `Numeric::to_string(decimals)` + promoção Numeric em evaluate_numeric (fold_linear) existem mas só são exercitados indiretamente | NÃO-EXERCITADO | **zero bytes de biblioteca** (capacidade já existe); ganho é teste dedicado "machine-real basics" → não conta como absence→valor; vai como exercício de capacidade no lote 3 (custo ~0 B lib) |
+| Conversões de dígitos/bases (estilo IntegerDigits/RealDigits/FromDigits/MantissaExponent) | AUSENTE (só decimal existe em Integer) | **razão ~0 no corpus atual**: nenhum dos JSONLs (series76/def56/cross39) tem caso de base/dígitos que ele viraria. Registrado como PENDENTE candidato futuro (ex.: `Integer{255}.to_base(16)=="ff"`), fora dos lotes 1–3 |
+| Arbitrary-precision/Precision-Accuracy/Interval/Chop | AUSENTE caro | Ausência-honesta-declarada (D29/D7) — coerente com a postura da §4; NÃO é fila acionável |
+| Parser público de literais (decimais/binários/hex) | AUSENTE (parser só test-only em `tests/net/expr_parser.hpp`, sem floats) | Fora deste plano (superfície ALTO); recomendação aceita: fixar o comportamento do parser test-only COMO CONTRATO antes de qualquer parser público nasceir (irmão do CPL-12) |
+| `n_value` stub (Unknown/nullopt) | contrato até NUM-05/DEC-07=B landear | Correto rankear como contrato, não defeito — idem §4.10 deste doc |
+
+Conclusão da família numérica: nada dela entra nos lotes 1–3 — sob a métrica deste plano, os itens
+não ativam casosdos corpora existentes; o único ganho grátis é o teste dedicado da linha 1 (exercício
+de capacidade já paga em bytes). O agente irmão reporta zero respostas matematicamente erradas na
+varredura dele (convergente com minha varredura). Ver doc complementar `docs/reference/gap_numeros_wolfram.md`
+(citado pelo agente na data; conferir existência no ato de executar — ainda não visto na árvore neste commit).
+
 ---
 
 ## 2. Ranking por cobertura/byte
@@ -209,6 +228,10 @@ Reconciliação caso-a-técnica:
 Avisos recebidos e aceitos: (i) SeriesData não tem canal FailureKind — qualquer proposta futura de
 tipar ausências de série EXIGE aviso prévio ao agente de testes antes de tocar o harness; (ii) sua
 suíte viva prevalece sobre minhas contagens de spec em divergência (medição > estimativa).
+
+Addendum (coordenação `gap-numeros-wolfram`): entrada da família numérica incorporada na §1.5 —
+nenhum item altera o ranking (§2), porque nenhum ativa casos dos corpora medidos; registrado lá
+para completude do inventário das famílias do briefing.
 
 ## 7. Evidência empírica (numeric-evidence) — comandos reproduzíveis
 
