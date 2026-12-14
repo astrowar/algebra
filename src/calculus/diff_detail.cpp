@@ -4,6 +4,7 @@
 
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 
 namespace symmath {
@@ -254,8 +255,38 @@ std::optional<Expression> diff_abstract_fn(const Expression& expression, const C
                         mul({derivative_term(expression, {1}), *inner}));
 }
 
-// Trig diretas/inversas, hiperbolicas, exp e log por regra da cadeia; demais FnKind
-// (gamma/erf/floor/sign/relacionais) estao FORA das regras: ausencia honesta.
+// [CAT-B] Consumidor UNIVERSAL do catálogo de famílias (TRA-30 migrado): monta a árvore a partir
+// da FORMA derivacional declarada em fn_catalog (dado), não de um switch por kind. Adicionar uma
+// família que reuse uma forma existente NÃO toca lógica aqui; forma genuinamente nova exige um
+// case no builder paramétrico (uma linha) — nunca uma busca por todo o motor.
+// Ordens de operando preservadas EXATAMENTE dos cases originais (saída byte-idêntica pinada pela suíte).
+std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const Expression& u,
+                                             const Expression& inner) {
+  const Expression partner_atom = make_fn(spec.deriv_partner, {u});
+  std::optional<Expression> result;
+  switch (spec.derivative) {
+    case internal::DerivShape::PartnerFirst:
+      result = mul({partner_atom, inner});
+      return spec.deriv_sign < 0 ? negated(*result) : result;
+    case internal::DerivShape::InnerInvSquare:
+      return mul({inner, pow(partner_atom, number(-2))});
+    case internal::DerivShape::InvSqrtSigned: {
+      result = mul({inner, inv_sqrt(u)});
+      return spec.deriv_sign < 0 ? negated(*result) : result;
+    }
+    case internal::DerivShape::ReciprocalU:
+      return mul({inner, reciprocal_of(u)});
+    case internal::DerivShape::ReciprocalOnePlusSq:
+      return mul({inner, reciprocal_of(add({number(1), square_of(u)}))});
+    case internal::DerivShape::None:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+// Trig diretas/inversas, hiperbolicas, exp e log por regra da cadeia via CATÁLOGO ([CAT-B]):
+// a relação por família vive em src/internal/fn_catalog.cpp (dono único); kinds fora da tabela
+// (gamma/erf/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
   if (!expression.node()->fn_identity.empty()) return diff_abstract_fn(expression, ctx);
   const auto args = expression.args();
@@ -263,23 +294,10 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
   const Expression& u = args[0];
   const auto inner = diff_child(ctx, u);
   if (!inner) return std::nullopt;
-  std::optional<Expression> result;
-  switch (expression.fn_kind()) {
-    case FnKind::Sin:    result = mul({cos(u), *inner}); break;
-    case FnKind::Cos:    result = negated(mul({sin(u), *inner})); break;
-    case FnKind::Tan:    result = mul({*inner, pow(cos(u), number(-2))}); break;
-    case FnKind::ArcSin: result = mul({*inner, inv_sqrt(u)}); break;
-    case FnKind::ArcCos: result = negated(mul({*inner, inv_sqrt(u)})); break;
-    case FnKind::ArcTan: result = mul({*inner, reciprocal_of(add({number(1), square_of(u)}))}); break;
-    case FnKind::Sinh:   result = mul({make_fn(FnKind::Cosh, {u}), *inner}); break;
-    case FnKind::Cosh:   result = mul({make_fn(FnKind::Sinh, {u}), *inner}); break;
-    case FnKind::Tanh:   result = mul({*inner, pow(make_fn(FnKind::Cosh, {u}), number(-2))}); break;
-    case FnKind::Exp:    result = mul({exp(u), *inner}); break;
-    case FnKind::Log:    result = mul({*inner, reciprocal_of(u)}); break;
-    case FnKind::Abs:    return diff_abs(u, ctx);
-    default:             return std::nullopt;
-  }
-  return fn_rule_result(expression, std::move(result));
+  if (expression.fn_kind() == FnKind::Abs) return diff_abs(u, ctx);   // rota estrutural própria
+  const internal::FnSpec* spec = internal::fn_spec(expression.fn_kind());
+  if (!spec || spec->derivative == internal::DerivShape::None) return std::nullopt;
+  return fn_rule_result(expression, catalog_derivative(*spec, u, *inner));
 }
 
 }  // namespace

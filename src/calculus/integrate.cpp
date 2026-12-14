@@ -26,6 +26,7 @@
 #include "integ_closure.hpp"
 #include "integ_trigpow.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
 
@@ -94,19 +95,17 @@ IntegrationResult resolved(Expression primitive, const IntegrateOptions& options
 
 // Primitiva elementar por FnKind sobre argumento QUALQUER (sem fator de cadeia): a linha direta
 // exige arg == x; a substituição linear simples divides pelo slope de arg = a*x + b.
+// [CAT-B] DADOS vindos do catálogo canônico (TRA-17 migrado): ∫sen=−cos, ∫cos=sen,
+// ∫tan=−log(cos), ∫exp=exp, ∫sinh=cosh, ∫cosh=sinh, ∫tanh=log(cosh) são linhas da tabela;
+// kinds sem has_primitive mantêm o default:nullopt antigo (ausência honesta). A identidade
+// tanh ≡ sinh/cosh é entregue pelo motor de identidades ao oráculo oficial (G&R 2.01-24/2.41).
 std::optional<Expression> elementary_primitive(FnKind kind, const Expression& arg) {
-  switch (kind) {
-    case FnKind::Sin:  return scale_by(number(-1), cos(arg));
-    case FnKind::Cos:  return sin(arg);
-    case FnKind::Tan:  return scale_by(number(-1), log(cos(arg)));   // ∫tan = -log(cos)
-    case FnKind::Exp:  return exp(arg);
-    case FnKind::Sinh: return make_fn(FnKind::Cosh, {arg});   // sem fábrica pública sinh/cosh
-    case FnKind::Cosh: return make_fn(FnKind::Sinh, {arg});   // construtores tipados do núcleo
-    // ∫tanh = log(cosh): identidade tanh ≡ sinh/cosh entregue pelo motor de identidades faz o
-    // oráculo oficial provar a derivação (d log(cosh u)·u' ≡ tanh·u'). G&R 2.01-24/2.41.
-    case FnKind::Tanh: return log(make_fn(FnKind::Cosh, {arg}));
-    default:           return std::nullopt;                          // fora da tabela: ausência
-  }
+  const auto* spec = internal::fn_spec(kind);
+  if (!spec || !spec->has_primitive) return std::nullopt;
+  const FnKind target = spec->prim_target == FnKind::None ? kind : spec->prim_target;
+  Expression result = make_fn(target, {arg});
+  if (spec->prim_outer == internal::PrimitiveOuter::Log) result = log(result);
+  return spec->prim_sign < 0 ? scale_by(number(-1), result) : result;
 }
 
 std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
@@ -1000,14 +999,15 @@ std::optional<ReductionFrame> reduction_frame(const Expression& e) {
   const long long n = exponent->numerator().to_long_long();
   if (n < 2) return std::nullopt;
   ReductionFrame frame{args[0], Expression{}, n, Rational{1}, Rational{1}};
-  switch (args[0].fn_kind()) {
-    case FnKind::Sin:  frame.partner = cos(args[0].args()[0]); frame.first_sign = Rational{-1}; break;
-    case FnKind::Cos:  frame.partner = sin(args[0].args()[0]); break;
-    case FnKind::Sinh: frame.partner = make_fn(FnKind::Cosh, {args[0].args()[0]});
-                      frame.tail_sign = Rational{-1}; break;
-    case FnKind::Cosh: frame.partner = make_fn(FnKind::Sinh, {args[0].args()[0]}); break;
-    default:           return std::nullopt;
-  }
+  // [CAT-B] Par relacional + sinais de redução vêm do catálogo canônico (TRA-20 — o exemplo
+  // canônico do anti-padrão citado pelo dono): Sin↔Cos com primeiro=−1, Sinh↔Cosh com
+  // cauda=−1 são DADOS (linha da tabela); a recorrência em row_power_reduction é a técnica
+  // genérica já escrita uma vez. Kinds sem par mantêm a ausência honesta do default antigo.
+  const auto* spec = internal::fn_spec(args[0].fn_kind());
+  if (!spec || !spec->has_reduction_pair) return std::nullopt;
+  frame.partner = make_fn(spec->reduction_partner, {args[0].args()[0]});
+  frame.first_sign = Rational{static_cast<int>(spec->reduction_first_sign)};
+  frame.tail_sign = Rational{static_cast<int>(spec->reduction_tail_sign)};
   return frame;
 }
 
