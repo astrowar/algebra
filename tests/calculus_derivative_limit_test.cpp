@@ -633,6 +633,56 @@ void test_canal_vetor_contratos_de_falha() {
 
 }  // namespace
 
+// [BUG-05b/DEC-24(3)] Canal ESTRUTURADO de leitura de ordens: a API antiga segue intocada
+// (silêncio documentado no pin gr-F6 acima); o overload aditivo reporta InvalidArgument com
+// motivo nomeado onde derivative_orders descartava em silêncio. Sem oráculo externo: o esperado
+// é a forma construída À MÃO com as fábricas públicas (mesmo padrão dos goldens abstratos).
+void test_bug05b_canal_ordens_estruturado() {
+  const Identifier f{"f"};
+  const Expression fu = custom_function(f, {X()});
+  std::vector<long long> orders{99};          // pré-preenchido: canal limpo antes de escrever
+  FailureKind failure = FailureKind::InvalidArgument;
+  const bool ok_misto = try_derivative_orders(derivative_of(fu, {1, 0}), orders, failure);
+  check(ok_misto && failure == FailureKind::None && orders.size() == 2 && orders[0] == 1 &&
+            orders[1] == 0,
+        "[BUG-05b] operador bem-formado: ordens exatas {1,0} + failure None (A5: canal antes do valor)");
+  const bool ok_comum = try_derivative_orders(sin(X()), orders, failure);
+  check(ok_comum && failure == FailureKind::None && orders.empty(),
+        "[BUG-05b] não-derivada: sucesso com ordens vazias (paridade com a API antiga, sem silêncio)");
+  const Expression simbolica = rebuild(NodeType::Derivative, {fu, list({symbol("n")})});
+  const bool ok_simbolo = try_derivative_orders(simbolica, orders, failure);
+  check(!ok_simbolo && orders.empty() && failure == FailureKind::InvalidArgument,
+        "[BUG-05b] ordem 'n' simbólica passa a reportar InvalidArgument (onde o pin gr-F6 media "
+        "descarte silencioso da API antiga)");
+}
+
+// Famílias de ordens INVÁLIDAS do canal estruturado: fracionária (a API antiga pegava o numerador
+// sem conferir denominador — leitura silenciosamente errada) e gigante fora do intervalo de
+// long long. Esperado = recusa nomeada; nada de valor fabricado.
+void test_bug05b_ordens_fora_do_dominio() {
+  const Identifier f{"f"};
+  const Expression fu = custom_function(f, {X()});
+  std::vector<long long> orders;
+  FailureKind failure;
+  const Expression fracionaria = rebuild(NodeType::Derivative, {fu, list({rational(1, 2)})});
+  check(!try_derivative_orders(fracionaria, orders, failure) &&
+            orders.empty() && failure == FailureKind::InvalidArgument,
+        "[BUG-05b] ordem fracionária 1/2 é fora-do-contrato: InvalidArgument (denominador≠1)");
+  const Expression gigante =
+      rebuild(NodeType::Derivative, {fu, list({rational(Integer{2}.pow(70), Integer{1})})});
+  check(!try_derivative_orders(gigante, orders, failure) && orders.empty() &&
+            failure == FailureKind::InvalidArgument,
+        "[BUG-05b] ordem 2^70 não cabe em long long: InvalidArgument (fora-do-intervalo)");
+}
+
+// [FL] Bloco N4A (três cenários de canal-vetor) extraído VERBATIM para helper — ordem de
+// execução e mensagens intactas; mesmo padrão do lote 941aeed (api_shape calculus_series_surface_checks).
+void canal_vetor_n4a_tail_scenarios() {
+  scenario("canal_vetor_oraculo_dobro_n4a", test_canal_derivada_vetor_oraculo_dobro);
+  scenario("canal_limite_vetor_oraculo_dobro_n4a", test_canal_limite_vetor_oraculo_dobro);
+  scenario("canal_vetor_contratos_de_falha_n4a", test_canal_vetor_contratos_de_falha);
+}
+
 static int symmath_suite_calculus_derivative_limit() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-derivative-limit\n";
   scenario("derivada_basica_old", test_derivada_basica_old);
@@ -659,9 +709,9 @@ static int symmath_suite_calculus_derivative_limit() {
   scenario("abstract_leibniz_fase1", test_abstract_leibniz_e_ponte_gapg1);
   scenario("abstract_ponte_substitute_gapg1", test_abstract_ponte_substitute_gapg1);
   scenario("abstract_ausencias_honestas_fase1", test_abstract_ausencias_honestas);
-  scenario("canal_vetor_oraculo_dobro_n4a", test_canal_derivada_vetor_oraculo_dobro);
-  scenario("canal_limite_vetor_oraculo_dobro_n4a", test_canal_limite_vetor_oraculo_dobro);
-  scenario("canal_vetor_contratos_de_falha_n4a", test_canal_vetor_contratos_de_falha);
+  canal_vetor_n4a_tail_scenarios();
+  scenario("bug05b_canal_ordens_estruturado", test_bug05b_canal_ordens_estruturado);
+  scenario("bug05b_ordens_fora_do_dominio", test_bug05b_ordens_fora_do_dominio);
   return report("calculus-derivative-limit valida");
 }
 

@@ -124,6 +124,43 @@ long long total_order(const Expression& operator_expression) {
   return sum;
 }
 
+// [BUG-05b/DEC-24(3)] Canal estruturado: mesma leitura de derivative_orders, mas cada forma que
+// lá era descartada em silêncio vira recusa nomeada InvalidArgument (canal antes do valor, A5).
+bool try_derivative_orders(const Expression& expression,
+                           std::vector<long long>& orders, FailureKind& failure) {
+  orders.clear();
+  if (!is_derivative(expression)) {   // não-operador: ordens vazias é a resposta exata (paridade)
+    failure = FailureKind::None;
+    return true;
+  }
+  const auto args = expression.args();
+  if (args.size() < 2 || !is_list(args[1])) {
+    failure = FailureKind::InvalidArgument;   // Derivative malformado: ilegível, nunca mudo
+    return false;
+  }
+  for (const auto& element : args[1].args()) {
+    // Não-Racional (símbolo 'n' etc.): fora-do-contrato — nunca vira ordem zero fabricated.
+    if (element.type() != NodeType::Rational) {
+      failure = FailureKind::InvalidArgument;
+      return false;
+    }
+    const auto order_value = element.rational_value();
+    // Fracionária (denominador ≠ 1): a API antiga pegava o numerador sem conferir.
+    if (order_value.denominator() != Integer{1}) {
+      failure = FailureKind::InvalidArgument;
+      return false;
+    }
+    const Integer numerator = order_value.numerator();
+    if (!numerator.fits_long_long()) {   // fora do intervalo representável: jamais truncar
+      failure = FailureKind::InvalidArgument;
+      return false;
+    }
+    orders.push_back(numerator.to_long_long());
+  }
+  failure = FailureKind::None;
+  return true;
+}
+
 ExprFunction operator_form(const Expression& operator_expression) {
   return [operator_expression](const Expression& argument) {
     return apply_function(operator_expression, {argument});

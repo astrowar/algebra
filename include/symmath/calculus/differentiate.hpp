@@ -93,6 +93,16 @@ SYMMATH_API Expression derivative_of(const Expression& function_term, const std:
 
 SYMMATH_API bool is_derivative_operator(const Expression& expression);
 SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression);
+
+// [BUG-05b/DEC-24(3)] Leitura de ordens com canal de falha NOMEADO (adição pura: a API antiga
+// segue intacta e silenciosa por contrato). true + orders preenchidas + failure None = leitura
+// exata (paridade com derivative_orders, incluindo ordens negativas e zero legítimas).
+// false + orders vazias + failure InvalidArgument quando qualquer elemento da lista de ordens:
+// não é Rational (ex.: símbolo 'n'), tem denominador ≠ 1 (fracionária — a API antiga pegava o
+// numerador sem conferir) ou não cabe em long long (fora-do-intervalo); também invalid para um
+// Derivative malformado (lista de ordens ilegível). Sem palpite: nada é truncado nem ignorado.
+SYMMATH_API bool try_derivative_orders(const Expression& expression,
+                                       std::vector<long long>& orders, FailureKind& failure);
 SYMMATH_API long long total_order(const Expression& operator_expression);
 SYMMATH_API ExprFunction operator_form(const Expression& operator_expression);   // analogo de OperatorForm
 

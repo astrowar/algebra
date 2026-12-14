@@ -2361,6 +2361,18 @@ void test_series_integracao_surface() {
                 "índice negativo é recusa nomeada (trap da casa)");
 }
 
+// [BUG-05b/DEC-24(3)] Pin de SUPERFÍCIE do canal estruturado de ordens (adição pura; o esperado
+// matemático completo vive em tests/calculus_derivative_limit_test.cpp — padrão ROAD-007..010).
+void test_derivative_orders_channel_surface() {
+  group("derivative_orders_canal");
+  std::vector<long long> orders;
+  FailureKind failure;
+  const bool ok = try_derivative_orders(derivative_of(custom_function(Identifier{"f"}, {X()}), {2}),
+                                        orders, failure);
+  check(ok && orders.size() == 1 && orders[0] == 2 && failure == FailureKind::None,
+        "try_derivative_orders lê ordens exatas com failure None (canal A5)");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2377,7 +2389,8 @@ static int symmath_suite_api_shape() {
     &test_vector_channels_surface, &test_frontier_reports_des12f,
     &test_frontier_reports_collect_simplify_des12f,
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
-    &test_algebra_fundamentos_road_surface, &test_series_integracao_surface};
+    &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
+    &test_derivative_orders_channel_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }
