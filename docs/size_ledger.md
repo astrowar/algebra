@@ -780,3 +780,92 @@ Veredito da rodada (§9.7 confirmado por execução): a meta "~400 KB" JÁ está
 importa para flash (link completo da superfície ~209 KB stripped; consumidor mínimo 45 KB). A soma
 de objetos (métrica do portão module_budget) só desce de forma mensurável via decisões de surface
 listadas em §9.7 — nenhuma foi tomada por este lote (exigem arbitragem humana registrada).
+
+---
+
+## 10. Missão "API Tour ≤512 KB no ESP32" (exemplos — sessão 2026-12-14, commits 22081aa/323173f/6118ff0/0230f75)
+
+Escopo: `examples/**` (território exclusivo do agente desta missão). Meta do dono: API Tour
+≤512 KiB deixando ROM ao software do usuário; cobertura/saída PROIBIDAS de enfraquecer.
+
+### 10.1 Descoberta estrutural que reconfigurou a medição (medido)
+
+No host MinGW o libstdc++ é **DLL dinâmica** (`objdump -p`: `libstdc++-6.dll` importada): a máquina
+iostream/locale vive FORA do exe e o ganho de removê-la fica invisível (tour embed-dinâmico:
+798 734→800 270 B stripped, oscilação). No ESP32 o libstdc++ entra **estático**, então o proxy
+honesto exige `-static`. Configurado estático, o custo real aparece: monólito com iostream
+**1 803 278 B stripped → 985 102 B** só removendo `<iostream>` (−818 176 B). Lição registrada:
+comparar exemplos em link dinâmico SUBESTIMA alavancas de lib padrão; usar build estático.
+
+### 10.2 Tabela antes→depois (MinSizeRel + perfil contratual HY-03, rebuild limpo, medido)
+
+Configurações: HOST = RelWithDebInfo-ish default com exceções ON; EMBED-DIN = os quatro flags
+canônicos, link dinâmico; EMBED-EST = mesmos flags + `-static` (mundo ESP32). Bytes STRIPPED
+(`strip --strip-all`; COFF .rdata/#auto-import não vão para flash):
+
+| Alvo | EMBED-EST antes | EMBED-EST depois | Δ | EMBED-DIN depois |
+|---|---:|---:|---:|---:|
+| symmath_api_tour (monólito) | 1 803 278* | **984 590** | −818 688 | 799 758 |
+| tour_core | — | **418 830** | novo | — |
+| tour_algebra | — | **382 478** | novo | — |
+| tour_calculus | — | **484 878** | novo | — |
+| tour_analysis | — | **342 030** | novo | — |
+| tour_engine | — | **300 558** | novo | — |
+| tour_linalg | — | **456 718** | novo | — |
+| tour_numeric | — | **364 558** | novo | — |
+| tour_solver | — | **476 686** | novo | — |
+| embedded_min | 230 414 | **230 414** | 0 (intocado) | 45 070 |
+| wolfram_recipes | 1 174 030 | **355 342** | −818 688 | 169 998 |
+| quartic_oscillator | 1 258 510 | **468 494** | −790 016 | 282 638 |
+| physics_throw | 1 298 958 | **445 966** | −852 992 | 259 598 |
+| demo_solve_verify | 1 362 446 | **535 054** | −827 392 | 345 614 |
+| demo_integral_quadrature | 1 510 414 | **681 998** | −828 416 | 492 558 |
+| demo_limit_two_routes | 1 280 526 | **478 222** | −802 304 | 288 270 |
+
+\* antes = fonte 48aaafb recompilada na lib atual (mesmo protocolo do depois). Raw dos binários
+também medido (tours por família 807–1 172 KB raw); a métrica de flash é a stripping.
+
+Alavancas isoladas (medidas uma a uma, monólito EMBED-EST): remoção iostream −818 176 B;
+gc-sections −47 616 B (link manual sem `--gc-sections`: 1 032 718 vs 985 102 stripped); strip
+(raw→stripped ≈ −47%); exceções/RTTI já vêm desligadas pelo perfil contratual nos TU dos exemplos
+(o portável `try/catch` do monólito compila só fora de NO_EXCEPTIONS); LTO **não mensurável neste
+host** (guard GNU-não-MinGW do repo — link COFF comprovadamente quebra; proposta §10.5).
+Refactor do corpo (buffers fixos/tabelas) NÃO aplicado além do necessário: std::string restante é
+interface pública (`format` devolve std::string) e o delta esperado é de KB, não de classes.
+
+### 10.3 Veredito da meta e piso físico (números, não opinião)
+
+Meta ≤512 KiB em UM binário de superfície COMPLETA: **alcançada: NÃO** — 984 590 B stripped.
+Piso físico argumentado: (i) a biblioteca compilada são 761 232 B de código em 24 módulos
+(`module_budget --check`, rebuild limpo) — exercitar TODA a superfície puxa essa code com dedup/COMDAT;
+(ii) o piso libstdc++-estático é ~230 KB (embedded_min: quase nada de symmath, 230 414 B stripped —
+templates string/vector/map + unwind stubs); (iii) medido: cobertura total = 984 590 B ≈ 761 KB de
+lib única + piso + strings literais do tour. Reduzir abaixo disso exigiria CORTAR cobertura (proibido)
+ou mudar src/include/libstdc++ (fora do escopo de examples). 
+
+Estratégia adotada (opção (a)+(b) da missão): **tours por família** — as mesmas 41 seções, extraídas
+VERBATIM (`examples/tour/tour_fam_<fam>.hpp`), cada alvo linka só a própria família e o gc-sections
+derruba o resto da lib. Os 8 binários cabem todos sob 512 KiB (maior: tour_calculus 484 878 B — ainda
+abaixo até de 512 000 B decimais). Monólito permanece como doc host rotulado. A divisão calculus em
+calculus+analysis foi DITADA pela medição (bloco único media 537 102 B > orçamento; sub-listas
+482 830/341 006 no probe, 484 878/342 030 no build final).
+
+### 10.4 Provas de integridade (regra: nada de cobertura enfraquecida)
+
+- Monólito pós-refactor: saída BYTE-IDÊNTICA ao log de referência (diff vazio) nas três configurações.
+- Tours por família: união das linhas `=>` das 8 saídas == linhas `=>` do monólito (diff vazio após
+  sort — mesmas operações, mesmos valores).
+- Demos/receitas/exemplos convertidos: diff vazio contra binários regenerados das fontes 48aaafb
+  linkados na lib atual (protocolo de dupla execução rc=0).
+- `tools/api_coverage.sh`: 561/561 símbolos públicos exercitados (antes e depois idêntico).
+- Gates do lote: ctest 37/37 (8 novos testes `tour_*`), function_length rc=0 (baseline intocado;
+  extrações privadas nos próprios arquivos), module_budget rc=0, HY-07 rc=0.
+- embedded_min INTACTO (referência do orçamento flash): 45 070 B stripped no perfil contratual.
+
+### 10.5 Pendências registradas (não executadas por estarem fora de examples/**)
+
+- LTO real (GNU-não-MinGW): medir delta em build Linux dedicado; opção `SYMMATH_LTO` já lista os
+  alvos tour_* desde 323173f.
+- Toolchain xtensa real: validar números deste ledger em hardware (proxy COFF ≠ ELF em densidade).
+- Se o dono quiser o MONÓLITO embarcado: exigiria decidir corte de superfície (decisão de design,
+  não de exemplo) — nada foi cortado aqui.
