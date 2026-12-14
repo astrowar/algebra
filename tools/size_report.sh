@@ -5,10 +5,10 @@
 # (e as flags de link usadas aqui) existe no Linux; além disso é lá que se mede o alvo real de um
 # MCU. Sem bloaty o script cai para `size`, que dá totais porém sem decomposição por TU.
 #
-# Uso: tools/size_report.sh [alvo]     (alvo padrão: symmath_demo)
+# Uso: tools/size_report.sh [alvo]     (alvo padrão: symmath_api_tour; o antigo symmath_demo foi fundido nele)
 set -euo pipefail
 
-TARGET="${1:-symmath_demo}"
+TARGET="${1:-symmath_api_tour}"
 BLOATY="${BLOATY:-/opt/bloaty/build/bloaty}"
 
 if [ ! -d build-size ]; then

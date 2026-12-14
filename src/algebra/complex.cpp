@@ -1,6 +1,6 @@
 // Aritmetica complexa LITERAL em Q(i): fechamento de expressoes explicitamente construidas
 // via complex_number/constant("i"), conjugado e modulo absolutos.
-// Design completo e gaps justificados em docs/complex_analysis.md (missao frente D).
+// Design completo e gaps justificados em docs/TODO.md §CPL (missao frente D).
 //
 // Politicas:
 //   * so fecha operandos LITERAIS com partes racionais (Constant "i" conta como (0,1));
@@ -300,7 +300,7 @@ Expression complex_expand(const Expression& expression) {
 }
 
 // As hipóteses viajam sem efeito colateral: o fechamento só toca operandos LITERAIS, que não
-// dependem das variáveis hipotecadas (docs/complex_analysis.md §7).
+// dependem das variáveis hipotecadas (docs/TODO.md §CPL §7).
 Expression complex_expand(const Expression& expression, const Assumptions&) {
   WalkCtx ctx{};
   const Expression expanded = walk(expression, ctx);

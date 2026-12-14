@@ -2,9 +2,9 @@
 // vetores/matrizes, matrizes construídas de integrais, complexos consumindo solve, integrais
 // aninhados em integrais, séries de composições transcendentes, limites sobre estruturas,
 // numérico sobre simbólico, otimização/LP sobre resultados de integrate e matrizes paramétricas.
-// Complementa docs/module_interaction_findings.md (que cobriu INTERFACES) sem duplicá-lo.
+// Complementa docs/TODO.md §BUG (que cobriu INTERFACES) sem duplicá-lo.
 //
-// IDs dourados gr-X01..X05 citam os bugs sonoros corrigidos nesta missão (docs/cross_domain_report.md):
+// IDs dourados gr-X01..X05 citam os bugs sonoros corrigidos nesta missão (docs/TODO.md §XDO):
 //   gr-X01 slot im de complex_number guarda coeficiente REAL (solve_detail/cardano_detail);
 //   gr-X02 testemunha raiz-complexa zera a equação via substitute(vector)+complex_expand;
 //   gr-X03 ponte SolutionSet→substitute (sobrecarga vetorial aditiva em structural.hpp);

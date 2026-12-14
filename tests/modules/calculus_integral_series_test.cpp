@@ -8,7 +8,7 @@
 //   * coeficientes de Maclaurin dourados À MÃO (spec da missão): sin = x − x³/6 + x⁵/120 + O(x⁷),
 //     cos = 1 − x²/2 + x⁴/24 + O(x⁶), exp = Σ xᵏ/k!, log(1+x) = Σ (−1)^(k+1) xᵏ/k.
 //
-// CRITÉRIO CENTRAL (docs/proposta_suite_matematica.md): cada integral é confirmada DERIVANDO o
+// CRITÉRIO CENTRAL (docs/TODO.md §COB-06): cada integral é confirmada DERIVANDO o
 // resultado com differentiate() público e comparando com o integrando via expand()+equivalent().
 // Racional/exato exige igualdade exata; sem tolerância numérica implícita em lugar algum.
 #include "../harness.hpp"
@@ -1056,7 +1056,7 @@ void l8_irreducible_absence_and_pole_channel() {
   golden_absence("L8 x^2-2 irredutivel em Q",
                  number(1) / addv({pow(X(), number(2)), number(-2)}),
                  "raizes irracionais + sqrt(8) fora da dobra rational exata — ausencia honesta");
-  // F4 (finding docs/module_interaction_findings.md): os POLOS racionais do denominador
+  // F4 (finding docs/TODO.md §BUG): os POLOS racionais do denominador
   // viram hipóteses publicáveis pelas Assumptions existentes (canal observável hoje;
   // propagação downstream plena permanece gap registrado no relatório).
   const IntegrationResult poles =
@@ -1272,7 +1272,7 @@ void test_unidade5_recorrencias_impares() {
                               make_fn(FnKind::Sin, {x})}),
                     make_mul({rational(2, 3), make_fn(FnKind::Sin, {x})})}));
   // [DEC-06=B · G&R 2.424-3] A ausência pinada aqui foi RESOLVIDA por decisão do usuário
-  // (docs/decisiones.md ## DEC-06 = OPCAO_B): o açúcar recíproco sobre pow(fn,−1) +
+  // (docs/TODO.md §DEC ## DEC-06 = OPCAO_B): o açúcar recíproco sobre pow(fn,−1) +
   // piragórica estendida fecham SR-47 — ∫tanh²x dx = x − tanh(x), PROVADO derivando.
   // O golden positivo vive em test_dec06_int06_reciprocos (scenario dec06-int06-reciprocos).
   // As ausências honestas do grupo migram para lá (tanh^n n≥3, ∫sec, argumento afim).
@@ -1525,7 +1525,7 @@ void test_xdo07_rota_valor_principal() {
         "[XDO-07] dois polos simples internos seguem Divergent (fatia: um factor; gap declarado)");
 }
 
-// --- DEC-11=A docs/decisiones.md §DEC-11 / CAL-003 ------------------------------------------
+// --- DEC-11=A docs/TODO.md §DEC §DEC-11 / CAL-003 ------------------------------------------
 // Funções com domínio restrito publicam seus polos no canal F4 por decomposição DEFINICIONAL
 // (tan = sin/cos; recíprocos genuínos; borda de log em u=0) — família, não "adicionar tan à
 // lista" (anti-padrão SOLV-003). Vizinhos exigidos pela decisão: tan(2x+1), tan(x)^2,
@@ -1880,7 +1880,7 @@ void int04_case_parentese_aninhado() {
 }
 
 void int04_case_residuos_assintoticos() {
-  // FRONTEIRA INTOCÁVEL (docs/parametric_audit.md / trace_design.md §4): O(...) segue absorvido
+  // FRONTEIRA INTOCÁVEL (docs/TODO.md §INT-PAR / trace_design.md §4): O(...) segue absorvido
   // estruturalmente — nunca vira 2·O(...). Goldens de AUSÊNCIA que fixam "não pode piorar".
   const Expression resid2 = big_o(X(), 2);
   check(expr_equal(calc_detail::fold_exact(addv({resid2, resid2})), resid2),
@@ -2078,7 +2078,7 @@ void test_int01_retail_u7() {
 // (torres/leis de expoentes, expoente racional afim, linhas √-quadráticas em denominador).
 // O que FALTA aqui é substituição com JACOBIANO EM EXPRESSÃO (reescrever a variável u=√x,
 // dx=2u du): isso é INFRA de framework, não regra nó-local sound — dono registrado:
-//   * INT-05/N2 (docs/decisiones.md ## N2, OPCAO_A diferida) + residual_inventory
+//   * INT-05/N2 (docs/TODO.md §DEC ## N2, OPCAO_A diferida) + residual_inventory
 //     "nova infraestrutura de subst" para a família 2.21x;
 //   * SR-29 fica como família SEPARADA na fila conforme coordenação.
 // Estes pins fixam o contrato ATUAL MEDIDO (Unevaluated honesto, nunca palpite) e servem de

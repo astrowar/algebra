@@ -261,7 +261,7 @@ void scenario_geometric_progression() {
 }
 
 void scenario_complex_numbers() {
-  // Consumidor externo da API de complexos (docs/complex_analysis.md §4): aritmética fechada,
+  // Consumidor externo da API de complexos (docs/TODO.md §CPL §4): aritmética fechada,
   // conjugado e módulo exatos — conferência independente com std::complex<double> local.
   using host_c = std::complex<double>;
   const Expression z = complex_number(number(3), number(4));

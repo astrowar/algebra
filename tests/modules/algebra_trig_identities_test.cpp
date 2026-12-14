@@ -1,5 +1,5 @@
 // Módulo transcendentes (camadas fábricas+identidades+expansões): testes DOURADOS da
-// especificação docs/proposta_suite_matematica.md nível T com VERIFICAÇÃO DUPLA:
+// especificação docs/TODO.md §COB-06 nível T com VERIFICAÇÃO DUPLA:
 //   (a) asserts simbólicos via equivalent()/igualdade estrutural/check_dump;
 //   (b) verificação numérica independente contra std::sin/cos/tanh/... do host (tol 1e-10,
 //       padrão da tabela de tolerâncias da spec).

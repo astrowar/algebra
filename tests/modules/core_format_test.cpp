@@ -42,7 +42,7 @@ void cpl07_case_denominador_preservado() {
              "CPL-07/adversarial: im NÃO-literal não colapsa nem inventa forma (D28)");
 }
 
-// AUSÊNCIA HONESTA do parser de literal complexo (D-complex-9, docs/complex_analysis.md:230):
+// AUSÊNCIA HONESTA do parser de literal complexo (D-complex-9, docs/TODO.md §CPL:230):
 // a AST NÃO carrega strings (contrato expression.hpp:7-9); a borda externa é somente
 // programática (fábricas complex_number/imaginary_unit + este formatador). NÃO existe leitor
 // textual string→AST na biblioteca — o único parser do repo vive FORA do build

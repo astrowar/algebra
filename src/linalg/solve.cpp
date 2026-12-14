@@ -395,7 +395,7 @@ std::optional<InverseResult> parametric_inverse(const Matrix& matrix) {
   return result;
 }
 
-// --- SLD-05 [parametric_audit linhas matmul/linear]: eliminacao PARAMETRICA sobre Q(atomos) -----
+// --- SLD-05 [auditoria paramétrica — consolidada em docs/TODO.md §INT-PAR]: eliminacao PARAMETRICA sobre Q(atomos) -----
 //
 // Dominio efetivo: entradas Rational literal ou Symbol livre (mesma fronteira de MAT-03/MAT-05).
 // A eliminacao roda sobre o CORPO DE FUNCOES RACIONAIS CanonRatForm (num/den de CanonPoly) e

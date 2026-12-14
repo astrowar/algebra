@@ -10,7 +10,7 @@ namespace symmath {
 SYMMATH_API Expression complex_expand(const Expression& expression);
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
 
-// --- Operacoes pontuais sobre Complex (aditivo; docs/complex_analysis.md §4) -----------------
+// --- Operacoes pontuais sobre Complex (aditivo; docs/TODO.md §CPL §4) -----------------
 //
 // Conjugado z̄: inverte o sinal da parte imaginária quando z é literal em Q(i) (inclui a
 // constante i), e distribui sobre soma/produto/potência inteira de operandos redutíveis

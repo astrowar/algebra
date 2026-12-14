@@ -61,7 +61,7 @@ printf '  TOTAL: %d bytes de codigo, %d de dados (%d objetos)\n' \
 
 echo
 echo "== contribuicao real no binario vinculado =="
-binary="$BUILD/symmath_demo.exe"
+binary="$BUILD/symmath_api_tour.exe"
 if [ -f "$binary" ]; then
   # No binário já vinculado as seções vêm agregadas (.text único): não há como atribuir função a
   # namespace aqui. O que esta seção diz é o total de código e dados que sobreviveram ao gc-sections —
@@ -71,13 +71,13 @@ if [ -f "$binary" ]; then
     $1 == ".text"  {code = $2}
     END { if (code != "") printf "  codigo vinculado total: %d bytes\n", code }'
 else
-  echo "  (vincule symmath_demo neste diretorio para ver esta secao)"
+  echo "  (vincule symmath_api_tour neste diretorio para ver esta secao; o antigo symmath_demo foi fundido nele)"
 fi
 
 echo
 echo "== binarios (stripped = o que cabe em flash) =="
-for artifact in "$BUILD"/embedded_min.stripped.exe "$BUILD"/symmath_demo.stripped.exe \
-                "$BUILD"/embedded_min.exe "$BUILD"/symmath_demo.exe; do
+for artifact in "$BUILD"/embedded_min.stripped.exe "$BUILD"/symmath_api_tour.stripped.exe \
+                "$BUILD"/embedded_min.exe "$BUILD"/symmath_api_tour.exe; do
   if [ -f "$artifact" ]; then
     printf '  %8d bytes  %s\n' "$(stat -c %s "$artifact")" "${artifact#"$BUILD"/}"
   fi

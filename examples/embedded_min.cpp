@@ -1,14 +1,15 @@
 // Menor programa possível que consome a biblioteca — o número que importa no ESP32.
 //
-// Por que este arquivo existe e não o symmath_demo: os exemplos de desenvolvimento imprimem com
-// std::cout, e iostream custa mais flash do que toda a biblioteca somada (medição: demo 198 KB,
-// programinha abaixo ~20 KB em perfil embarcado). Firmware real escreve por UART/RTT, não por stream.
+// Por que este arquivo existe e não um exemplo de desenvolvimento: os exemplos imprimem com
+// std::cout, e iostream custa mais flash do que toda a biblioteca somada (medição: demo legada
+// 198 KB, programinha abaixo ~20 KB em perfil embarcado). Firmware real escreve por UART/RTT, não
+// por stream. (O antigo symmath_demo foi fundido em symmath_api_tour — ambos são host-only.)
 // Este alvo mostra o custo PRÓPRIO da surface: construir árvores, formatar em buffer fixo com
 // format_into e escrever caractere a caractere — sem iostream, sem locale, sem exceção.
 //
 // DECISÃO DE ESCOPO (registrada): solve()/n_value() NÃO são exercitados aqui — eram os únicos
 // gatilhos da cadeia solver+canon+numeric (~101 KB medidos no binário vs ~44 KB sem eles).
-// O consumidor completo é medido separadamente por tools/embedded_size.sh (symmath_demo);
+// O consumidor completo é medido separadamente por tools/embedded_size.sh (symmath_api_tour);
 // se CAS-em-MCU virar requisito, criar alvo próprio em vez de inflar este portão.
 //
 //   cmake --build build-prof --target embedded_min && ./build-prof/embedded_min.exe

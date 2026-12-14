@@ -161,7 +161,7 @@ compilador xtensa (pendência da lto-missao).
 | build-wsl-lto (idem + `-flto` comp&link, IPO ON) | **26 824** | **20 279** | 840 | 40 |
 
 Delta LTO HONESTO (ambos com gc-sections): **−8 192 B (−20,7% do stripped; −20,6% do texto)**.
-XTENSA REAL medido pela missão irmã (docs/lto_report.md §§1–2, toolchain esp-13.2.0_20260203):
+XTENSA REAL medido pela missão irmã (docs/TODO.md §MED-SZ-P1 §§1–2, toolchain esp-13.2.0_20260203):
 controle honesto x-gcf = 192 276 B stripped (text 81 995); x-lto = 99 596 B (text 40 031) ⇒
 LTO incremental = −92 680 B (−48% sobre controle) — proporcionalmente ~2× o ganho do proxy x86.
 Verificado nos Kconfig do ESP-IDF master: CONFIG_COMPILER_LTO_* default n (baseline IDF real NÃO
@@ -203,7 +203,7 @@ serão reavaliados quando N3 executar).
 | # | Item | Status |
 |---|---|---|
 | 1 | Explicação COFF×ELF publicada (§1.1), incl. correção do erro de config do build-wsl | FEITO |
-| 2 | Controle xtensa sem LTO (-Os+gc) | FEITO pela lto-missao: x-gcf=192 276 B / text 81 995 (docs/lto_report.md §2) |
+| 2 | Controle xtensa sem LTO (-Os+gc) | FEITO pela lto-missao: x-gcf=192 276 B / text 81 995 (docs/TODO.md §MED-SZ-P1 §2) |
 | 3 | Profundidade máxima de recursão registrada (§2bis: integ_node max 4/teto 16; refine max 34/teto 256) + pior-caso estimado | FEITO |
 | 4 | Lista de chamadores lambda-capturante do C1 (só nintegrate/nintegrate_black_box; black-box captura ⇒ fn-ptr+ctx) | FEITO (§4) |
 | 5 | Perfil call-site das ~14k alocações do integrate 1/(x²−1): dominam expr_equal/normalize_container/leaf_key → C4 vira PROPOSTA | FEITO (§4) |
@@ -433,7 +433,7 @@ CONSEQUÊNCIA PARA A ORDEM APROVADA (decisão humana pendente):
   ~11 247 (80%) são temporários de Integer (storage vector<unsigned int>: ctor/divmod/operator-)
   durante normalização racional/polimonial; ~884 nós Expression; ~700 chaves Rb_tree de monômios
   (map<vector<pair<string,int>>,Rational>). reserve() NÃO ataca os 80% → sem código alterado,
-  conforme acordo; proposta registrada em docs/size_report.md.
+  conforme acordo; proposta registrada em docs/TODO.md §MED.
 - **C3 INVESTIGADO pelo .map (regra §4.8) — SEM CANDIDATOS**: relink dedicado com -Wl,-Map no WSL;
   text retido no link do consumer mínimo = 17 953 B, todo em módulos-core pequenos (integer.cpp
   5 858, expression.cpp 3 431, format.cpp 2 415…). gc-sections já removeu TODO inalcançável; nada
@@ -442,7 +442,7 @@ CONSEQUÊNCIA PARA A ORDEM APROVADA (decisão humana pendente):
   SYMMATH_TRACE, compilado a nada no embarcado). RAM estática do binário vinculado: .data 8 B +
   .bss 40 B — sem tabelas a converter, sem buffers sobredimensionados visíveis.
 - **MISSÃO ENCERRADA (fila C1..C5 exaurida; top-60 dos dois proxies analisado — §8)**: relatório
-  final escrito em docs/size_report.md. ACEITAS: 8f94d36 (C1) e 5853732 (C2), ambas
+  final escrito em docs/TODO.md §MED. ACEITAS: 8f94d36 (C1) e 5853732 (C2), ambas
   proxy-accepted com ack serial do mantenedor. Próxima onda (S1..S4 sobre sobreviventes do gc)
   depende de decisão humana.
 
@@ -461,7 +461,7 @@ CONSEQUÊNCIA PARA A ORDEM APROVADA (decisão humana pendente):
   (ii) hardware físico xtensa ⇒ faltam: nada além do acesso físico ao alvo;
   (iii) aceitar HWM estático rotulado como suficiente com risco assumido POR ESCRITO ⇒ falta a
   validação de frames pós-inlining inter-TU — exatamente o que -flto quebra (frames crescem).
-- **elo 3 LTO Fase 2** = a PROPOSTA documentada em docs/size_report.md §7 (documento de decisão;
+- **elo 3 LTO Fase 2** = a PROPOSTA documentada em docs/TODO.md §MED §7 (documento de decisão;
   flip NÃO aplicado). Frase literal exigida pelo usuário:
   "LTO Fase 2 PERMANECE GATED atrás do HWM-com-LTO; pulado para sampler racional diádico por
   bloqueio de tooling documentado".
@@ -554,7 +554,7 @@ sudo libsdl2. Frames×profundidades acima bastam para a CALIBRAGEM INICIAL do SY
   SZ-P4 permanece congelado PARADO-BY-DESIGN na tree (interino [PROVISÓRIO-TODO] seguro; dossier
   N*=202 na fila aguardando DEC humano); próximo elo da ordem vinculante INICIADO sem esperar o DEC:
   D2 Fase 1 — option CMake SYMMATH_LTO default-OFF no perfil embarcado apenas, guard GNU-não-MinGW
-  (~16 linhas após CMakeLists do bloco do perfil, receita docs/lto_report.md §7.1). Verificação:
+  (~16 linhas após CMakeLists do bloco do perfil, receita docs/TODO.md §MED-SZ-P1 §7.1). Verificação:
   default-OFF NÃO altera artefatos canônicos (grep flto = 0 em flags.make/link.txt de build-embed)
   e build-f3 rebuilda limpo; experimental WSL -DSYMMATH_LTO=ON reproduz EXATAMENTE o delta validado
   pelo lab: embedded_min.stripped 35 016 → 26 824 B (−8 192), saída do consumer OK. Goldens sob LTO

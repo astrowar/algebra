@@ -2,8 +2,8 @@
 
 > Documento de fechamento da missão executiva despachada pelo usuário/orquestrador. Escopo GO:
 > **F1 poly lacunas + F2 famílias trig n∈ℤ**; exp/log (F3) e EDO (F4/F5) ADIADOS por decisão
-> vinculante (docs/decisiones.md §PACOTE PÓS-QUESTIONÁRIO, D1/D5). Read-only plan-canônico:
-> docs/missao_solver_engine.md. Contratos de execução: docs/solver_engine_prep_f{1,2}.md.
+> vinculante (docs/TODO.md §DEC §PACOTE PÓS-QUESTIONÁRIO, D1/D5). Read-only plan-canônico:
+> docs/TODO.md §SLD-SOLV-F3..F5. Contratos de execução: docs/solver_engine_prep_f{1,2}.md.
 
 ## 1. Gates pré-execução (todos satisfeitos antes de qualquer edição)
 

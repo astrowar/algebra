@@ -3,7 +3,7 @@
 // "tem cotas" (oscilante) e "não sei".
 //
 // Fonte dourada: C:/dev/algebra_old/algebra/tests/expression_derivative_tests.cpp (basic /
-// advanced / general power rule), spec docs/proposta_suite_matematica.md níveis 05/06.
+// advanced / general power rule), spec docs/TODO.md §COB-06 níveis 05/06.
 // Validação independente: (a) check_form = expand-canônico + equivalent() do core; (b) diferença
 // central em double contra fórmula feita à mão. Tolerâncias explícitas: inteiro/racional EXATO;
 // identidades algébricas avaliadas numericamente 1e-10; derivada numérica da spec 1e-7.
@@ -217,7 +217,7 @@ void test_absencia_honesta() {
   check(differentiate(make_fn(FnKind::Erf, {X()}), X()).is_null(), "erf fora das regras: ausência");
   check(differentiate(make_fn(FnKind::Floor, {X()}), X()).is_null(), "floor fora das regras");
   const Expression custom = custom_function(Identifier("h"), {X()});
-  // [ABSTRACT] Fase 1 (docs/decisiones.md QV2-7..10): fn abstrata agora DERIVA estruturalmente
+  // [ABSTRACT] Fase 1 (docs/TODO.md §DEC QV2-7..10): fn abstrata agora DERIVA estruturalmente
   // (B3 permissivo); a pinagem antiga de ausência foi substituída pelo grupo dedicado abaixo.
   check(!differentiate(custom, X()).is_null(), "fn abstrata h(x): derivada estrutural existe (Fase 1)");
   check(differentiate(abs(X()), X()).is_null(), "|x| sem hipótese: ausente (palpite proibido)");
@@ -331,7 +331,7 @@ void test_limites_honestos() {
         "arcsen(0) = 0 por continuidade (tabela de pontos notáveis)");
 }
 
-// --- DEC-10 = OPCAO_C (docs/decisiones.md §DEC-10, origem CAL-002) ------------------------
+// --- DEC-10 = OPCAO_C (docs/TODO.md §DEC §DEC-10, origem CAL-002) ------------------------
 // [CONVENÇÃO TEMPORÁRIA DEC-10=C — MUDA QUANDO DEC-04/A CHEGAR]
 // Comportamento hoje: src/calculus/limit_detail.cpp:63 eval_pow (regra na linha 82: base zero +
 // expoente fracionário não-negativo ⇒ 0 SEM checar domínio lateral) e :409 finite_limit (ramo
@@ -434,7 +434,7 @@ void test_gr_f6_politicas_unificadas_e_ordens() {
 }
 
 // --- [ABSTRACT] Fase 1 funções abstratas — goldens 1–4, 14–16 da spec docs/reference/
-// proposta_funcoes_abstratas.md §6 + critério GAP-G1=(ii) (docs/decisiones.md QV2-7..10).
+// proposta_funcoes_abstratas.md §6 + critério GAP-G1=(ii) (docs/TODO.md §DEC QV2-7..10).
 // Verificação independente: assento esperado CONSTRUÍDO À MÃO com as fábricas públicas
 // (derivative_term/custom_function) e comparado estruturalmente — nunca via string.
 

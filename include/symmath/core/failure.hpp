@@ -28,7 +28,7 @@ SYMMATH_API const char* failure_kind_name(FailureKind kind);   // diagnostico
 SYMMATH_API bool is_failure(FailureKind kind);
 
 // [DES12-F] Canal ADJUNTO de recusa ESTRUTURADA na fronteira algébrica (decisão D5
-// SUPERADA PARCIALMENTE, docs/decisiones.md §PACOTE PÓS-QUESTIONÁRIO): as APIs de manipulação
+// SUPERADA PARCIALMENTE, docs/TODO.md §DEC §PACOTE PÓS-QUESTIONÁRIO): as APIs de manipulação
 // que hoje devolvem a própria entrada como recusa silenciosa ganham irmãs `*_report` que retornam
 // esta struct rica. Additive-only: nenhuma assinatura existente muda; o contrato R/A/L antigo
 // permanece vivo e pinado enquanto as APIs puras viverem.

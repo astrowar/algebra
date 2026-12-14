@@ -88,7 +88,7 @@ struct Node {
   ExtendedKind extended = ExtendedKind::Indeterminate;
   double numeric_payload = 0.0;    // quando type == Numeric: valor aproximado (D29)   // quando type == Extended
   std::vector<NodePtr> args;        // operandos; Pow usa exatamente 2
-  // QV2 elo 1 (arbitragem VIA D ratificada — docs/decisiones.md §APÊNDICE QV2 + fila SZ-P4):
+  // QV2 elo 1 (arbitragem VIA D ratificada — docs/TODO.md §DEC §APÊNDICE QV2 + fila SZ-P4):
   // DESTRUIÇÃO ITERATIVA da floresta de filhos, heap ±0 (worklist na PILHA, sem alocação
   // nova) colapsando a recursão proporcional à profundidade para O(1) por estrutura restante.
   // Critério-letra 'lista intrusiva reaproveitando os próprios nós' substituído por impossibilidade
@@ -205,7 +205,7 @@ SYMMATH_API Expression custom_function(Identifier name, const std::vector<Expres
 SYMMATH_API bool is_custom_function(const Expression& expression);
 SYMMATH_API Identifier custom_function_name(const Expression& expression);
 
-// Função ABSTRATA (Fase 1, DEC-A=A1 docs/decisiones.md QV2-7..10): termo funcional sem corpo,
+// Função ABSTRATA (Fase 1, DEC-A=A1 docs/TODO.md §DEC QV2-7..10): termo funcional sem corpo,
 // produzido como Fn com identidade e ZERO argumentos — assento pronto para derivative_term()
 // compor a regra da cadeia. Reusa o MESMO gate de nome de custom_function: colisões com o
 // catálogo nativo ("sin") ou nomes estruturais reservados são RECUSADAS com motivo nomeado.
@@ -298,7 +298,7 @@ SYMMATH_API Expression arcsin(const Expression& x);
 SYMMATH_API Expression arccos(const Expression& x);
 SYMMATH_API Expression arctan(const Expression& x);
 
-// Recíprocos trig/hiperbólicas — AÇÚCAR ESTRUCTURAL (DEC-06 = OPCAO_B, docs/decisiones.md).
+// Recíprocos trig/hiperbólicas — AÇÚCAR ESTRUCTURAL (DEC-06 = OPCAO_B, docs/TODO.md §DEC).
 // NINGÚN enumerador nuevo en FnKind: sec(x) es POR CONSTRUCCIÓN pow(cos(x), -1) y análogamente
 // csc/sech/csch sobre sin/cosh/sinh. Consecuencias documentadas:
 //   * El catálogo fn_kind_of/catalog_fn_names NO cambia: "sec" no es nombre de núcleo.

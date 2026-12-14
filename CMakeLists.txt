@@ -135,22 +135,16 @@ elseif(SYMMATH_NO_EXCEPTIONS AND MSVC)
 endif()
 
 # --- Executáveis ------------------------------------------------------------
-# EMBED-DEMO-GUARD: symmath_demo é artefato HOST de saída textual — usa o operator<< para
-# Rational (examples/demo.cpp ~:39, helper rat()) e quebra sob SYMMATH_NO_IO, que o perfil
-# EMBEDDED define por construção (CMakeLists option :24, propagada :126). Defecto pré-existente
-# desde o catálogo 5e538c8: build-embed ALL falhava exatamente aqui enquanto os SETE alvos irmãos
-# (api_tour/wolfram_recipes/quartic_oscillator/physics_throw/api_shape/usage/embedded_min — medidos
-# individualmente OK sob os quatro flags canônicos HY-03) seguem sonoros porque usam só format_into/
-# std::string. NÃO readmitir symmath_demo ao profile embarcado sem reescrever sua saída: exemplo
-# que imprime não é parte do consumer mínimo; "examples são fora do profile" é verdade estrutural,
-# não disfarce de demo silencioso (ausência > palpite vale também para configuração).
-if(NOT SYMMATH_NO_IO)
-  add_executable(symmath_demo examples/demo.cpp)
-  target_link_libraries(symmath_demo PRIVATE symmath)
-endif()
-
+# EMBED-EXAMPLES-GUARD: exemplos que imprimem são artefatos HOST — o perfil EMBEDDED define
+# SYMMATH_NO_IO por construção (option :24, propagada :126) e "examples fora do profile mínimo" é
+# verdade estrutural, não disfarce de demo silencioso. O antigo symmath_demo (examples/demo.cpp,
+# que quebrava sob NO_IO via operator<< para Rational) foi FUNDIDO em symmath_api_tour — alvo único
+# de tour executável, medido OK sob os quatro flags canônicos HY-03 porque usa só format/std::string.
+# Não readmitir um exemplo host-only ao profile embarcado sem reescrever sua saída.
 add_executable(symmath_api_tour examples/api_tour.cpp)
 target_link_libraries(symmath_api_tour PRIVATE symmath)
+# Smoke test do tour: documentação viva que também valida que a superfície responde sem crash.
+add_test(NAME api_tour COMMAND symmath_api_tour)
 
 # Exemplo de física: formulação do problema + conferência externa da resposta
 add_executable(quartic_oscillator examples/quartic_oscillator.cpp)
@@ -173,7 +167,7 @@ enable_testing()
 set(CHECK_JOBS 6 CACHE STRING "Número de testes simultâneos no alvo check")
 add_custom_target(check
                 COMMAND ${CMAKE_CTEST_COMMAND} -j${CHECK_JOBS}
-                DEPENDS symmath_api_test symmath_usage_test physics_throw wolfram_recipes quartic_oscillator
+                DEPENDS symmath_api_test symmath_usage_test physics_throw wolfram_recipes quartic_oscillator symmath_api_tour
                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
                 COMMENT "Rodando a suíte com $CHECK_JOBS jobs em paralelo",
                 USES_TERMINAL)
@@ -281,7 +275,7 @@ endif()
 # gc-sections só tem efeito depois que os alvos existem.
 if(SYMMATH_EMBEDDED_FLAGS)
   target_compile_options(symmath PUBLIC -ffunction-sections -fdata-sections)
-  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
@@ -294,7 +288,7 @@ endif()
 # ESSA medida que representa o que caberia no ESP32 — reportar o arquivo bruto superestima em ~2x.
 find_program(STRIP_TOOL strip)
 if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
-  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       add_custom_command(TARGET ${target} POST_BUILD
@@ -321,7 +315,7 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -fno-threadsafe-statics -fno-ident -fno-asynchronous-unwind-tables -fno-unwind-tables
     -DSYMMATH_NO_LIBC_FLOAT
     $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
-  foreach(target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
@@ -329,14 +323,14 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   endforeach()
 endif()
 
-# D2 Fase 1 (docs/lto_report.md §§6-7): LTO opt-in NO PERFIL EMBARCADO apenas. Guard GNU-não-MinGW
-# (link COFF comprovadamente quebra — lto_report §3.2); goldens byte-idênticos sob LTO (§3.1);
+# D2 Fase 1 (docs/TODO.md §MED-SZ-P1 §§6-7): LTO opt-in NO PERFIL EMBARCADO apenas. Guard GNU-não-MinGW
+# (link COFF comprovadamente quebra — docs/TODO.md §MED-SZ-P1-risks (antes lto_report §3.2)); goldens byte-idênticos sob LTO (§3.1);
 # module_budget fica inválido sob LTO (objetos = IR), portões seguem no build não-LTO (§5.1).
 option(SYMMATH_LTO "LTO incremental no perfil embarcado (GNU não-MinGW)" OFF)
 if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(symmath PRIVATE -flto)
-  foreach(lto_target IN ITEMS symmath_demo symmath_api_tour physics_throw symmath_usage_test
+  foreach(lto_target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
                               embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${lto_target})
       target_compile_options(${lto_target} PRIVATE -flto)

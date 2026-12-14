@@ -1,6 +1,6 @@
 // Módulo numeric-solver: raízes/somas/integrais/ODE/otimização COM RASTREIO DE ERRO REAL.
 // Princípio do módulo: número sem cota de erro NÃO existe — ausência é sempre declarada.
-// Tolerâncias EXPLÍCITAS da spec (docs/proposta_suite_matematica.md): inteira/racional = exata;
+// Tolerâncias EXPLÍCITAS da spec (docs/TODO.md §COB-06): inteira/racional = exata;
 // decimal/trig = 1e-10; derivada/integral/raízes numéricas = 1e-7; complexo = 1e-6. Comparações
 // usam JANELAS RACIONAIS exatas (nunca double solto): alvo ± tolerância escrita à mão.
 #include "../harness.hpp"

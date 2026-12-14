@@ -4,12 +4,14 @@
 
 **Documento ativo contém SOMENTE o que está vivo/pendente/aguardando. Histórico vive no git.**
 Todo bloco/pergunta/linha cujo assunto JÁ FOI DECIDIDO ou FECHADO (verificável por hash no git log
-ou registro em `docs/decisiones.md`/`docs/TODO.md`) é **REMOVIDO** do texto ativo — não rebaixado
+ou registro em `docs/TODO.md` — decisões consolidadas em §DEC) é **REMOVIDO** do texto ativo — não rebaixado
 com banner, não anotado com "RESOLVIDO:", simplesmente removido. Exceção pontual: no máximo UMA
 linha-pointer magra onde um consumidor externo (tools/código citam o arquivo) precisa de âncora.
-Documentos INTEIRAMENTE obsoletos vão para `docs/archive/` (move completo, não parcial). Registros
-canônicos de decisão (`docs/decisiones.md`) e logs incidentais (`docs/incidentes.md`) são a própria
-casa do histórico e mantêm seu conteúdo.
+Documentos INTEIRAMENTE obsoletos vão para `docs/archive/` (move completo, não parcial). EXCEÇÃO
+registrada: na unificação documental, os 13 documentos de pendências/bugs/features foram FUNDIDOS
+em `docs/TODO.md` e apagados da working tree (§PROC mapeia cada um → seção de destino; conteúdo
+íntegro recuperável no histórico git). Registros canônicos de decisão vivem agora em
+`docs/TODO.md §DEC`; logs incidentais (`docs/incidentes.md`) são a própria casa do histórico.
 
 >产出 desta missão de higiene: mapa vivo de todo documento com papel declarado + classificação
 >por seção. Convenções: **VIVA** = canônica/normativa, manter; **OBSOLETA** = superseded (apontar
@@ -27,28 +29,28 @@ casa do histórico e mantêm seu conteúdo.
 | `docs/mission_rules.md` | regras operacionais normativas | VIVA-canônica | manter intacto |
 | `docs/missao_worker.md` | ponteiro estável para briefings | VIVA-canônica | manter intacto |
 | `docs/TODO.md` | fonte única da fila pendente | VIVA-canônica | varredura 2 (política nova): TODAS as linhas CONCLUÍDAS removidas (~34 linhas + parágrafos de campanha encerrada); seções DEC/N1-N4/ordem/pacote/sincronização/triage REMOVIDAS → pointer magro p/ decisiones.md (single-source); GAP-02/TRG-04b/DES-12 têm status-vivo explícito; 283→170 linhas |
-| `docs/decisiones.md` | registro vinculante das escolhas DEC/N/D1–D7 | VIVA-canônica, cabeçalho OBSOLETO |HEADER falso "Nada aqui foi implementado" (todas marcadas e landeadas) → corrigido; rodapé truncado completado; ref ao questionário atualizada após arquivar |
+| `docs/decisiones.md` | registro vinculante das escolhas DEC/N/D1–D7 | VIVA-canônica, cabeçalho OBSOLETO |HEADER falso "Nada aqui foi implementado" (todas marcadas e landeadas) → corrigido; rodapé truncado completado; ref ao questionário atualizada após arquivar  **APAGADO na unificação → fundido em `docs/TODO.md §DEC` (+§DEC-F follow-ups; conteúdo íntegro no histórico git)** |
 | `docs/incidentes.md` | log persistente de incidentes | VIVA, seções POLLUINDO | COMPACTAÇÃO: séries de varreduras (#1–#38) → resumo com contagem + disposições vivas; INC-01..03, REG-01 (regra vigente) e REGISTRO PROCESSUAL (mecanismo ratificado) PRESERVADOS; incorpora WL-01 (watchdog_log) |
 | `docs/watchdog_log.md` | log de travamentos (vigia) | OBSOLETA-superseded por `docs/incidentes.md §WL-01` | conteúdo fundido; vira stub-ponteiro (3 linhas) |
-| `docs/integracao_roadmap.md` | roadmap L1–L12 de integração | SEMI-VIVA: coluna Estado = snapshot histórico | campanha G&R encerrada (79/89=88% medido; meta ≥80% batida) → banner de estado final; ref a notes_unit7 corrigida p/ archive |
-| `docs/residual_inventory.md` | inventário residuais G&R SR-* | VIVA (histórico de medições empilhadas legível) | manter; valor corrente canônico 79/89 já registrado inline; sem ação |
+| `docs/integracao_roadmap.md` | roadmap L1–L12 de integração | SEMI-VIVA: coluna Estado = snapshot histórico | campanha G&R encerrada (79/89=88% medido; meta ≥80% batida) → banner de estado final; ref a notes_unit7 corrigida p/ archive  **APAGADO na unificação → fundido em `docs/TODO.md §INT`** |
+| `docs/residual_inventory.md` | inventário residuais G&R SR-* | VIVA (histórico de medições empilhadas legível) | manter; valor corrente canônico 79/89 já registrado inline; sem ação  **APAGADO na unificação → fundido em `docs/TODO.md §COB-04` + §INT-11** |
 | `docs/notes_unit7_design.md` | notas de design U7 | OBSOLETA-superseded (U7 entregue; INT-01 CONCLUÍDO `2bf3869`; retails residuais migraram p/ TODO/residual_inventory) | MOVIDA → `docs/archive/notes_unit7_design.md` (precedente unit5/unit6); refs em integracao_roadmap + test_conformance_plan + TODO atualizadas. Zero refs em código/tools |
-| `docs/questionario_decisoes.md` | questionário D1–D7 p/ decisão humana | OBSOLETA-superseded: TODAS respondidas; registro vinculante = `docs/decisiones.md §PACOTE PÓS-QUESTIONÁRIO` (D1 executed→report_fecho; D2 fase1 `65a88f2`; D3 encerrada por medição; D4 HWM landeado `7c424ce`/`b311d4e`; D5 decidido híbrido (D)+(C); D6 decidida (A) c/ timing; D7 rejeitada mantida) | banner RESPOSTAS + MOVIDA → `docs/archive/`; ref "Fonte:" em decisiones.md atualizada |
-| `docs/size_report.md` | relatório final campanha tamanho (`ccfff78`) | VIVA (fechamento formal; tools citam) | manter intacto |
+| `docs/questionario_decisoes.md` | questionário D1–D7 p/ decisão humana | OBSOLETA-superseded: TODAS respondidas; registro vinculante = `docs/TODO.md §DEC` PACOTE (antes decisiones.md §PACOTE PÓS-QUESTIONÁRIO) (D1 executed→report_fecho; D2 fase1 `65a88f2`; D3 encerrada por medição; D4 HWM landeado `7c424ce`/`b311d4e`; D5 decidido híbrido (D)+(C); D6 decidida (A) c/ timing; D7 rejeitada mantida) | banner RESPOSTAS + MOVIDA → `docs/archive/`; ref "Fonte:" em decisiones.md atualizada |
+| `docs/size_report.md` | relatório final campanha tamanho (`ccfff78`) | VIVA (fechamento formal; tools citam) | manter intacto  **APAGADO na unificação → fundido em `docs/TODO.md §MED` (§7 vira SZ-P1-proto; histórico MED-HIST)** |
 | `docs/size_ledger.md` | trilha de medições da campanha | **EXCLUÍDO-WIP**: há modificação NÃO-COMMITADA na working tree (SZ-P4/gen_size_ledger) | fora desta missão por segurança absoluta — ver Recomendações |
-| `docs/lto_report.md` | relatório missão irmã LTO | VIVA (tools citam) | manter intacto |
+| `docs/lto_report.md` | relatório missão irmã LTO | VIVA (tools citam) | manter intacto  **APAGADO na unificação → fundido em `docs/TODO.md §MED-SZ-P1`** |
 | `docs/missao_otimizacao_tamanho.md` | canon da campanha tamanho (encerrada) | VIVA (referenciada por tools/jobs) | manter intacto |
 | `docs/missao_auditoria_soundness.md` | canon da auditoria soundness (report-only) | VIVA | manter intacto |
 | `docs/audit/soundness_report.md`, `failures.jsonl`, `phaseA_calculus.md` | evidência FROZEN da auditoria @ `6bf671a` + worktree limpo | FROZEN-evidência | não tocar (relatório é snapshot de reproduzibilidade); achados S1/S2 subsequentemente corrigidos (f40f496, 7f74405, 26b2416 etc. — rastreados no TODO) |
-| `docs/missao_solver_engine.md` | plano-canônico Solve Engine (5 blocos) | SEMI-VIVA: GO F1+F2 CONCLUÍDO (`cbd34f1`) | banner de estado no topo: F1+F2 fechadas → report_fecho; F3/F4/F5 ADIADOS (linha SOLV-F3/F4/F5 do TODO); corpo permanece como briefing futuro |
+| `docs/missao_solver_engine.md` | plano-canônico Solve Engine (5 blocos) | SEMI-VIVA: GO F1+F2 CONCLUÍDO (`cbd34f1`) | banner de estado no topo: F1+F2 fechadas → report_fecho; F3/F4/F5 ADIADOS (linha SOLV-F3/F4/F5 do TODO); corpo permanece como briefing futuro  **APAGADO na unificação → planos vivos F3–F5 fundidos em `docs/TODO.md §SLD` (SOLV-F3/F4a/F4b/F5); corpo completo no histórico git** |
 | `docs/solver_engine_prep_f1.md`, `_f2.md` | briefings de contrato read-only | semi-obsoletos MAS REFERENCIADOS POR CÓDIGO (`src/solver/trig_solve.{hpp,cpp}`, testes citam como origem de golden) | caminhos PRESERVADOS (mover quebraria proveniência); banner de uma linha "EXECUTADO — briefing consumado; citações de proveniência permanecem válidas" |
 | `docs/solver_engine_report_fecho.md` | report-síntese de fechamento GO F1+F2 | VIVA-canônica | manter intacto |
-| `docs/cross_domain_report.md` | relatório domínios cruzados (XD1–XD9) | VIVA (probe/testes citam casos XD*) | manter intacto |
-| `docs/parametric_audit.md` | auditoria paramétrica Parte B | VIVA (casos citados por testes/goldens) | manter intacto |
-| `docs/module_interaction_findings.md` | achados de interface F1–F13 | SEMI-VIVA: todos triados; correções landeadas na campanha correcao-interacoes (README) | banner de resolução: resquícios mapeados p/ fila (F2b→COR-01b humano; head()→COR-01c coordenação; F6→COR-06; F7→XDO-04; F9→DES-01/LONG-03; F10→NUM-05/DEC-07=B). Suíte proposta (§integração por par) = backlog não executado, registrado como tal |
-| `docs/complex_analysis.md` | análise complexos + gaps D-complex-1..9 | SEMI-VIVA | seção "Decisões que escapam para o usuário" desatualizada → status explícito: D-ℚ(i)=DEC-02=A (POR-DESIGN até requisito), D29-c=DEC-07 (B agora, C depois), política ramos=DEC-04=B (TRG-02 entregue `16a3444`) |
-| `docs/test_conformance_plan.md` | plano de conformidade v2 | SEMI-VIVA | §3 "DECISÕES PENDENTES" POLLUINTE (tudo decidido) → reescrita como tabela RESOLVIDAS: D02-a/b=DEC-01=B (`d5ffeea`), D02-c=DEC-08=A (`7ba71bb`), D03=DEC-03=D congelado, D04=DEC-07=B/C |
-| `docs/proposta_suite_matematica.md` | spec dos 200 testes (entrada) | VIVA-histórica (tolerâncias ainda canônicas; código cita) | manter intacto |
+| `docs/cross_domain_report.md` | relatório domínios cruzados (XD1–XD9) | VIVA (probe/testes citam casos XD*) | manter intacto  **APAGADO na unificação → fundido em `docs/TODO.md §XDO` + bugs gr-X01..X05 em §BUG 1.1** |
+| `docs/parametric_audit.md` | auditoria paramétrica Parte B | VIVA (casos citados por testes/goldens) | manter intacto  **APAGADO na unificação → fundido em `docs/TODO.md §INT-PAR` + §BUG 1.1** |
+| `docs/module_interaction_findings.md` | achados de interface F1–F13 | SEMI-VIVA: todos triados; correções landeadas na campanha correcao-interacoes (README) | banner de resolução: resquícios mapeados p/ fila (F2b→COR-01b humano; head()→COR-01c coordenação; F6→COR-06; F7→XDO-04; F9→DES-01/LONG-03; F10→NUM-05/DEC-07=B). Suíte proposta (§integração por par) = backlog não executado, registrado como tal  **APAGADO na unificação → F1–F13 fundidos em `docs/TODO.md §BUG`; suíte por par em §COB-02** |
+| `docs/complex_analysis.md` | análise complexos + gaps D-complex-1..9 | SEMI-VIVA | seção "Decisões que escapam para o usuário" desatualizada → status explícito: D-ℚ(i)=DEC-02=A (POR-DESIGN até requisito), D29-c=DEC-07 (B agora, C depois), política ramos=DEC-04=B (TRG-02 entregue `16a3444`)  **APAGADO na unificação → gaps D-complex-1..9 fundidos em `docs/TODO.md §CPL`** |
+| `docs/test_conformance_plan.md` | plano de conformidade v2 | SEMI-VIVA | §3 "DECISÕES PENDENTES" POLLUINTE (tudo decidido) → reescrita como tabela RESOLVIDAS: D02-a/b=DEC-01=B (`d5ffeea`), D02-c=DEC-08=A (`7ba71bb`), D03=DEC-03=D congelado, D04=DEC-07=B/C  **APAGADO na unificação → lacunas ⚠️ fundidas em `docs/TODO.md §COB` (+ponteiro de recuperação no topo da seção)** |
+| `docs/proposta_suite_matematica.md` | spec dos 200 testes (entrada) | VIVA-histórica (tolerâncias ainda canônicas; código cita) | manter intacto  **APAGADO na unificação → tolerâncias/critério fundidos em `docs/TODO.md §COB-06`** |
 | `docs/trace_design.md` | canon do tracing estruturado | VIVA-canônica | manter intacto |
 | `docs/API.md` | inventário de API regenerável | VIVA (tools/regen_api_inventory.sh + ctests api_docs_inventory/api_surface_signatures) | NÃO tocar (regenerável) |
 | `docs/reference/**` | dat-files de probes/testes/pins | FROZEN-data | NÃO tocar (probes/tools citam por caminho) |

@@ -218,7 +218,7 @@ e **obrigatoriamente** reporta `StopReason::TimeBudget`.
 
 | Artefato | sem flags extras | + `--gc-sections` | com exceções (referência) |
 | --- | --- | --- | --- |
-| `symmath_demo` | 112 KB | **69 KB** | 133 KB |
+| `symmath_demo` (legado; alvo fundido em `symmath_api_tour`) | 112 KB | **69 KB** | 133 KB |
 | `symmath_usage_test` | 164 KB | 116 KB | 202 KB |
 | `symmath_api_test` | 262 KB | 262 KB | 350 KB |
 

@@ -6,7 +6,7 @@
 // Fontes:
 //   * algebra_old/algebra/tests/expression_solve_tests.cpp — C1 x³+x+1, C2 x³−2, C3 x³−3x+1,
 //     C7 x⁴−4 ±√2, C8 x⁴+x²−4, C9 quintico honesto; goldens solve lineares/quadraticas;
-//   * docs/test_conformance_plan.md §1.13/§1.14 — goldens old expression_solve (x³−6x²+11x−6,
+//   * docs/TODO.md §COB §1.13/§1.14 — goldens old expression_solve (x³−6x²+11x−6,
 //     x³+x²−4x−4), root_of(x⁵−x−1);
 //   * missão frente-C — x⁴−4x²+2 = {±√(2±√2)} e Ferrari resolvente x⁴−2x²+8x−3 (z0=4).
 #include "../harness.hpp"
@@ -1340,7 +1340,7 @@ void regression_solv002_formal_conditions()
 // como solução; o motor devolvia Complete+vazio ⇒ proven_empty()==true — falsa completude que
 // alega "nenhuma solução" onde a identidade é satisfeita. O canal "identemente satisfeita"
 // (todo x) NÃO existe ainda (pré-requisito do General Solution Manager / Bloco 5 de
-// docs/missao_solver_engine.md — decisão vinculante: nenhum símbolo público novo aqui), logo o
+// docs/TODO.md §SLD-SOLV-F3..F5 — decisão vinculante: nenhum símbolo público novo aqui), logo o
 // desfecho honesto pineado é: status != Complete ⇒ proven_empty()==false, sem failure (a entrada
 // FOI processável), e a tautologia publicada em conditions via PredicateKind::Equal — mecanismo
 // público existente. RED pré-correção capturado no build-solvd1 (proven_empty=1 nos casos A/B).

@@ -245,7 +245,7 @@ void test_divisao_e_gcd() {
 // ---------------------------------------------------------------------------
 // [ALG-02] gcd paramétrico sobre Q(parâmetros)[x]: coeficientes em Fração canônica
 // de átomos livres; normalização MÔNICA na variável principal; constantes/coprimos
-// -> null honesto. Fontes: docs/parametric_audit.md linha gcd + contrato ALG-02.
+// -> null honesto. Fontes: docs/TODO.md §INT-PAR linha gcd + contrato ALG-02.
 // ---------------------------------------------------------------------------
 
 void test_gcd_parametrico() {
@@ -273,7 +273,7 @@ void test_gcd_parametrico() {
 
 // ---------------------------------------------------------------------------
 // [ALG-04] collect/coefficient sob coeficientes paramétricos simples: o comportamento
-// auditado em docs/parametric_audit.md linhas 29-30 é DESIGN (corrigido na Fase 3);
+// auditado em docs/TODO.md §INT-PAR linhas 29-30 é DESIGN (corrigido na Fase 3);
 // este cenário PINA o comportamento real atual como goldens de regressão.
 // ---------------------------------------------------------------------------
 
@@ -452,7 +452,7 @@ void test_simplify_identidades() {
   test_simplify_foldings();
 }
 
-// [DEC-09=A docs/decisiones.md §DEC-09] Pin extraído p/ helper (função ≤30 linhas).
+// [DEC-09=A docs/TODO.md §DEC §DEC-09] Pin extraído p/ helper (função ≤30 linhas).
 // Antes: simplify(pow(x,0)) == number(1) sem hipótese. Sem Nonzero(x) o kernel devolve AUSÊNCIA
 // e a forma canônica não colapsa (honestidade). Com nonzero(x) o par é PROVADO via equivalent
 // (EQ-28b em core_integrity); simplify ainda não o colapsa porque collect_canonical_transformation

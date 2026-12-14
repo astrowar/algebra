@@ -2258,7 +2258,7 @@ void test_frontier_reports_des12f() {
 
 // [DES12-F] Superfície do canal adjunto para collect/simplify (sub-lote L2): sucesso espelha
 // a API pura; recusas/cortes saem NAMED (InvalidArgument/ResourceLimit + reason literal).
-// [ABSTRACT] Fase 1 (docs/decisiones.md QV2-7..10): superfície da fábrica de função abstrata —
+// [ABSTRACT] Fase 1 (docs/TODO.md §DEC QV2-7..10): superfície da fábrica de função abstrata —
 // Fn+identidade sem argumentos, gate de nomes herdado; goldens matemáticos vivem em
 // tests/modules/calculus_derivative_limit_test.cpp (cena abstract-*).
 void test_abstract_function_surface_fase1() {

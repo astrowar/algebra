@@ -689,7 +689,7 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
   }
 }
 
-// [DEC-11=A docs/decisiones.md §DEC-11 / CAL-003] Fonte do polo de funções com domínio
+// [DEC-11=A docs/TODO.md §DEC §DEC-11 / CAL-003] Fonte do polo de funções com domínio
 // restrito: cada linha é a decomposição DEFINICIONAL que gera o singular — tan = sin/cos (polo
 // nos zeros de cos); seu recíproco cot = cos/sin (polo nos zeros de sin); recíprocos genuínos
 // 1/sin, 1/cos (=sec açúcar DEC-06), 1/sinh; borda de log em u = 0. NÃO é tabela de respostas

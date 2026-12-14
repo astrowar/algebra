@@ -1,10 +1,13 @@
 // Tour da superfície pública SymMath — documentação executável COMPLETA do que existe hoje.
+// (Alvo único de exemplo "tour do estado atual": o antigo examples/demo.cpp — catálogo
+//  dois-por-operação — foi fundido aqui; os casos math dele já viviam em tests/modules e
+//  neste tour, e o índice do registro tipado de Operation vive em sec_estados_catalogo.)
 //
 // Este arquivo não afirma resultados: ele mostra a FORMA das chamadas, imprime ao vivo o que o
 // motor devolve DE VERDADE, e declara ausências com um nome (FailureKind / IntegrationStatus /
 // NumericStatus / SolveStatus) em vez de silêncio. Os códigos citados nas decisões (CAL-001,
 // DEC-04=B, DEC-07=B, DEC-10=C, SLD-02/03, MAT-01..03, NUM-03, F2/DES-09) vivem em
-// docs/decisiones.md e docs/TODO.md.
+// docs/TODO.md §DEC e docs/TODO.md.
 //
 // Convenção deste arquivo: cada seção imprime ao vivo; logo abaixo, o comentário "saída real:"
 // cola o que o binário devolveu quando este tour foi gravado. Se uma linha divergir do
@@ -364,7 +367,7 @@ void sec_integrais_indefinidas() {
 //   int e^(x^2)    => status=unevaluated falta=not-supported (ausencia nomeada, PROVEN_NONELEMENTARY reservado p/ prova formal)
 
 void sec_integrais_definidas() {
-  // [XDO-07] QV2 item 6 (docs/decisiones.md §APÊNDICE): o gap ux1 está FECHADO — polo simples
+  // [XDO-07] QV2 item 6 (docs/TODO.md §DEC §APÊNDICE): o gap ux1 está FECHADO — polo simples
   // interior na fatia c/(a·x+b) publica PrincipalValueOnly + valor exato; política C cobre também
   // o pedido geral sem flag. Borda/ordem-par seguem Divergent (CAL-001).
   section("integrate_definite — DIVERGENCIA declarada (CAL-001) e PV de polo simples interior [XDO-07]");
@@ -844,6 +847,13 @@ void sec_estados() {
 void sec_estados_catalogo() {
   std::cout << "  operacoes      => declaradas=" << declared_operations().size() << " integrate_stub=" <<
       operation_is_stub(Operation::Integrate) << " (catalogo legado — o motor JA integra; ver relatorio)\n";
+  // Enumeracao completa do registro tipado de Operation (fundida de examples/demo.cpp :: print_index):
+  // '*' = ainda marcado como esqueleto no registro de diagnostico (registro ATUALIZADO-ATRASADO em
+  // relacao a implementacao real — o tour acima mostra o que cada operacao faz hoje, medido).
+  std::cout << "  catalogo         => ";
+  for (const Operation operation : declared_operations())
+    std::cout << operation_name(operation) << (operation_is_stub(operation) ? "* " : " ");
+  std::cout << "\n";
   say("  metadados       => versao=" + std::string(symmath_version()) + " stub_build=" +
       yes_no(is_debug_stub_build()) + " (strings LEGADAS do esqueleto — motor atual roda de verdade)");
   say("  indices          => " + std::string(index_kind_name(IndexKind::Span)) + " all==all?=" + yes_no(index_equal(all(), all())) +
@@ -854,8 +864,10 @@ void sec_estados_catalogo() {
 //   IntegrationStat. => divergent/principal-value-only unverified?=nao
 //   NumericStatus    => diverged | warning=convergence-not-verified
 //   SolveStatus      => branch-limited zero_test(0)=zero
-//   operacoes      => declaradas=95 integrate_stub=1 (catalogo legado — o motor JA integra; ver relatorio)
-//   metadados       => versao=0.2.0-skeleton stub_build=sim (strings LEGADAS do esqueleto — motor atual roda de verdade)
+//   operacoes      => declaradas=95 integrate_stub=0 (catalogo legado — o motor JA integra; ver relatorio)
+//   catalogo         => <enumeracao completa de declared_operations() com '*' nos esqueletos restantes;
+//                        colar do binário, não editar à mao>
+//   metadados       => versao=0.3.0 stub_build=nao (strings LEGADAS do esqueleto — motor atual roda de verdade)
 //   indices          => span all==all?=sim fn_catalog=24
 
 }  // namespace

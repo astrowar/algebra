@@ -47,7 +47,7 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
 //     emitidos na ordem de primeira aparição: x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x,
 //     x+(x+1) -> 2x+1 (o achatamento traz o +1 para fora do parêntese); cancelamento total
 //     faz o termo sumir (x + (-x) -> 0);
-//   * FRONTEIRA ASSINTÓTICA (docs/parametric_audit.md, docs/trace_design.md §4): termos que
+//   * FRONTEIRA ASSINTÓTICA (docs/TODO.md §INT-PAR, docs/trace_design.md §4): termos que
 //     contêm um nó O(...) (FnKind::BigO) NUNCA são fundidos — seguem a deduplicação estrutural
 //     pura de sempre, preservando a absorção O(x²)+O(x²) = O(x²) sobre a qual series e
 //     truncate_to_order dependem. Formas não-canonicalizáveis (expoente fraco etc.) também

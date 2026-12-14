@@ -85,7 +85,7 @@ SolutionSet failed_set(FailureKind kind) {
 // [REGRESSAO SOLV-D1 — auditoria de soundness] Quando TODAS as equações polinomiais normatizam
 // para zero IDÊNTICO (ex.: x²+2x+1=(x+1)²), o conjunto-solução são TODOS os x — família infinita
 // que o SolutionSet NÃO tem canal para expressar ("identemente satisfeita" é pré-requisito
-// nomeado do General Solution Manager / Bloco 5 de docs/missao_solver_engine.md; decisão
+// nomeado do General Solution Manager / Bloco 5 de docs/TODO.md §SLD-SOLV-F3..F5; decisão
 // vinculante do usuário: nenhum símbolo público novo nesta correção). Fechar com Complete+vazio
 // publicaria proven_empty()==true — falsa completude alegando ausência onde a identidade é
 // satisfeita. Desfecho honesto: status Unknown (não-fechado ⇒ ausência ≠ fato), sem failure (a

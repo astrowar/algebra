@@ -471,7 +471,7 @@ void rational_controls_without_premise() {
 // o capitulo continua nao provado vive nos controles sqrt sem hipotese acima.
 void documented_absences() { group("Ausencias documentadas [sqrt] - fora desta fase"); }
 
-// [ABSTRACT] Funções abstratas (Fase 1, docs/decisiones.md QV2-7..10): identidade por nome é
+// [ABSTRACT] Funções abstratas (Fase 1, docs/TODO.md §DEC QV2-7..10): identidade por nome é
 // INJETIVA na equivalência — f≠g e f(x)≠f(y) como átomos; a fusão f+f→2f já vale hoje.
 void abstract_function_identity_goldens() {
   const Identifier f{"f"}, g{"g"};

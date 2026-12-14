@@ -3,7 +3,7 @@
 > Briefing consumado (executado — `docs/solver_engine_report_fecho.md`); conservado porque o código cita seus §§ como proveniência de goldens.
 
 > **Status: PREPARAÇÃO READ-ONLY** (gate SOLV-D1 fechado em bc70a88 — nada implementado).
-> Plano-canônico: `docs/missao_solver_engine.md` §FASE 1 + §(c) Família POLY. Este doc é briefing
+> Plano-canônico: `docs/TODO.md §SLD-SOLV-F3..F5` §FASE 1 + §(c) Família POLY. Este doc é briefing
 > do worker F1 quando o gate abrir. ORDEM: só depois da F2-prep/TRG-03 conforme fila da missão
 > (F1 poly lacunas roda após os sub-lotes trig da F2 na ordem dada pelo orquestrador).
 

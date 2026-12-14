@@ -50,7 +50,7 @@ void test_equivalencia_canonica() {
           "PL-01 reexecução dá mesmo resultado (função pura, sem cache/estado)");
 }
 
-// [DEC-09=A docs/decisiones.md §DEC-09 / GAP-01] Pin extraído p/ helper (função ≤30 linhas).
+// [DEC-09=A docs/TODO.md §DEC §DEC-09 / GAP-01] Pin extraído p/ helper (função ≤30 linhas).
 // Antes deste lote o pin era: check(equivalent(pow(X(), 0), N(1)), "EQ-28 x^0 ≡ 1 ...") —
 // convenção do produto vazio SEM hypothesis. A política exige Nonzero(base): sem hipótese é
 // AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — mesmo princípio de x/x ≢ 1 sem condição);

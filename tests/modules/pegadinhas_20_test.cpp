@@ -137,7 +137,7 @@ void big_integer_exactness() {
         (ten_to_the_20 + N(1)) - ten_to_the_20, N(1));
 }
 
-// #18 — [DEC-09=A docs/decisiones.md §DEC-09 / GAP-01 — RESOLVIDO condicionalmente] Antes deste
+// #18 — [DEC-09=A docs/TODO.md §DEC §DEC-09 / GAP-01 — RESOLVIDO condicionalmente] Antes deste
 // lote o golden fixava [CONTRATO ATUAL]: equivalent(pow(x,0),1) devolvia true sem hipótese porque
 // int_pow tratava expoente 0 sem olhar x=0, onde 0^0 é indeterminado. Desde DEC-09=A o kernel exige
 // Nonzero(base): sem hypothesis é AUSÊNCIA honesta; com nonzero(x) declarado a identidade vale;

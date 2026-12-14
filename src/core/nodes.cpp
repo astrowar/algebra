@@ -143,7 +143,7 @@ bool is_custom_function(const Expression& expression) {
 
 // Fábrica aditiva da Fase 1 "funções abstratas": o assento é o MESMO nó Fn + fn_identity,
 // sem argumento — a delegação em custom_function garante o gate de nomes (reject_reserved_name)
-// e a procedência do Identifier. Ver DEC-A=A1 em docs/decisiones.md APÊNDICE QV2.
+// e a procedência do Identifier. Ver DEC-A=A1 em docs/TODO.md §DEC APÊNDICE QV2.
 Expression abstract_function(const Identifier& name) { return custom_function(name, {}); }
 
 Identifier custom_function_name(const Expression& expression) {

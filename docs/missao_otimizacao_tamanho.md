@@ -19,7 +19,7 @@ Reduzir, de forma MEDIDA e SEGURA, flash do alvo embarcado e RAM (estática, hea
 6. Ordem de avaliação e semântica de falha preservadas (abortar no primeiro nullopt; mesmo CanonBudget; mesma ordem dos operandos — afeta chave canônica de monômios).
 7. Uma mudança por vez. ⟦ADAP-A⟧ Commit individual via mantenedor-docs com GATE DE ACK: espera o hash da mudança N commitada antes de iniciar N+1 (evita revert em cascata no working tree). Este agente NUNCA escreve git diretamente.
 8. Medir no alvo; ⟦ADAP-B⟧ dois proxies lado a (§3.0). Host serve só triagem relativa.
-9. Não tocar arquivos de frentes ativas (manifest, TODO.md, decisiones.md) sem necessidade direta; conflito → parar e relatar.
+9. Não tocar arquivos de frentes ativas (manifest, TODO.md — decisões consolidadas no §DEC deste mesmo arquivo) sem necessidade direta; conflito → parar e relatar.
 10. Sem dependências novas, flags globais novas no build do repo, -ffast-math ou mudanças em resultados numéricos/ordenamento canônico.
 
 ⟦ADAP-E⟧ EXCLUSÕES TEMPORÁRIAS até as decisões marcadas executarem: poly_canon.cpp (DEC-02/08), trig_identities.cpp (DEC-04/06), calc_detail.cpp fold_sum (N3). Começar pelos módulos intocados por decisão; poly_canon por ÚLTIMO (fold_operands mora lá).
@@ -51,7 +51,7 @@ Ledger: arquivo:linha, categoria, ganho ESTIMADO, risco (baixo/médio/alto), reg
 
 ## 5. Classificação
 5.1 Risco baixo preferido: helper interno duplicado→helper único static/anônimo/template-inline; cópia→span/const&; imutável→constexpr/const; templates→corpo não-template compartilhado.
-5.2 Risco médio (verificação extra): unificar funções parecidas (confirmar EQUIVALÊNCIA incluindo budget, ordem, condição de falha); qualquer mudança em poly_canon/trig_identities/calc_detail(fold_sum)/oráculo — caminhos quentes COM regressão documentada (parametric_audit.md). [(de fora até as exclusões §2 liberarem)]
+5.2 Risco médio (verificação extra): unificar funções parecidas (confirmar EQUIVALÊNCIA incluindo budget, ordem, condição de falha); qualquer mudança em poly_canon/trig_identities/calc_detail(fold_sum)/oráculo — caminhos quentes COM regressão documentada (docs/TODO.md §INT-PAR, antes parametric_audit.md). [(de fora até as exclusões §2 liberarem)]
 5.3 Código interno pode usar API pública só com TODAS: sem ciclo de dependência; função pública estável+golden próprio; sem heap/nó Expression intermediário no caminho; aceita acumulador (RatZ) sem boxing; preserva saída antecipada/ordem/CanonBudget&; delta flash e alocações ≤0 medido. Falhou um → helper INTERNO compartilhado (try_fold template lambda inline, sem std::function). Extrair só se padrão aparece em ≥3 lugares.
 5.4 Proibido (relatar como proposta): mudar superfície pública; remover/silenciar modo de falha; trocar ℚ/bignum por double; alterar ordem canônica; reescritas amplas de quentes sem ganho medido anterior.
 
@@ -73,7 +73,7 @@ Aceitar só ≥64 B flash OU RAM mensurável sem custo. <64B+aumenta complexidad
 5 candidatos consecutivos rejeitados; top-60 analisado; teste falhou com causa não óbvia (não consertar teste); conflito com frente ativa; 15 commits aceitos (padrão) ou instrução posterior.
 ⟦ADAP-G⟧ Gate humano adicional: NÃO iniciar mudanças antes da revisão do usuário sobre docs/size_ledger.md publicado (baseline dual + ordem propuesta de candidatos).
 
-## 9. Relatório final docs/size_report.md
+## 9. Relatório final docs/TODO.md §MED
 Baseline→final dual-proxy (flash total, por módulo, .data/.bss, pico heap, alocações, pilha máx comparativa); ACEITAS (hash+delta por proxy, marca proxy-accepted); REJEITADAS com motivo; PROPOSTAS humanas (API pública; flash×RAM; LTO com delta medido no WSL; toolchain xtensa); candidatos não tratados por ganho/risco; alavancas fora de escopo apenas SUGERIDAS com estimativa.
 
 ## 10. Postura

@@ -70,7 +70,7 @@ void test_expand_distributivo_old_e6() {
 }
 
 void test_expand_potencias_interiras() {
-  // [DEC-09=A docs/decisiones.md §DEC-09] Antes: expand((x+1)^0) == number(1) sem hipótese.
+  // [DEC-09=A docs/TODO.md §DEC §DEC-09] Antes: expand((x+1)^0) == number(1) sem hipótese.
   // Sem Nonzero(x+1) o kernel devolve AUSÊNCIA e a forma não colapsa (honestidade de domínio).
   check(expand(pow(add({X(), N(1)}), N(0))) != number(1),
         "DEC-09=A: (x+1)^0 sem hypothesis NÃO vira 1 (ausência honesta)");

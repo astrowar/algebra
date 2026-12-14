@@ -3,7 +3,7 @@
 > Briefing consumado (executado — `docs/solver_engine_report_fecho.md`); conservado porque o código cita seus §§ como proveniência de goldens.
 
 > **Status: PREPARAÇÃO READ-ONLY** (gate D4/SOLV-D1 fechado em bc70a88 — nada implementado).
-> Plano-canônico: `docs/missao_solver_engine.md`. Decisão vinculante: `docs/decisiones.md` §PACOTE
+> Plano-canônico: `docs/TODO.md §SLD-SOLV-F3..F5`. Decisão vinculante: `docs/TODO.md §DEC` §PACOTE
 > PÓS-QUESTIONÁRIO (D1/D5). Este doc é briefing para os workers TRG-03 e F2 quando os gates abrirem.
 
 ## 0. Ordem interna obrigatória da F2 (decisão explícita do usuário)

@@ -11,7 +11,7 @@ Três perguntas regem tudo:
 3. **Generalização:** cada regra cobre a família matemática que seu gatilho implica, ou apenas a instância que um golden usa?
 
 ## 2. Regras duras (violar invalida a corrida)
-1. READ-ONLY no produto: nunca editar src/**, include/symmath/**, testes existentes, goldens, docs/TODO.md, docs/decisiones.md; nunca regenerar goldens.
+1. READ-ONLY no produto: nunca editar src/**, include/symmath/**, testes existentes, goldens, docs/TODO.md, docs/TODO.md §DEC; nunca regenerar goldens.
 2. Todo código novo em tools/audit/ (geradores, probes, verificadores) e toda saída em docs/audit/; nada disso linka na biblioteca nem no alvo embarcado.
 3. ⟦ADAP⟧ Regra de ouro do git: NUNCA executar escritas git (commit/push/add/stash/checkout/reset/clean/worktree). Pedir commits via agent_send ao 'mantenedor-docs'. Worktree limpo, se necessário, PEDIR ao mantenedor (ele executa; você usa).
 4. Ausência é resultado válido: nullopt/NotSupported/Unknown/false em caso difícil é GAP, nunca falha. Só resposta errada e falsa completude são defeitos.
@@ -21,7 +21,7 @@ Três perguntas regem tudo:
 8. Frentes ativas: se a working tree não compila (WIP de solver/algebra em voo), NÃO contornar editando. Auditar contra o último commit verde num worktree separado (PEDIDO ao mantenedor — ⟦ADAP⟧) ou esperar; reportar qual usou. Verificação rápida: cmake --build build-f3 antes de começar.
 9. Reprodutibilidade: todo achado traz entrada exata, saída do motor, saída do verificador, hash do commit e comando de reprodução.
 ⟦ADAP⟧ 10. Build host para esta auditoria: build-f3 (MinGW canônico) e/ou build-wsl (Linux) — math, não tamanho. Fallback numérico ≥50 dígitos: python3 + mpmath (pip install mpmath) ou boost::multiprecision se disponível; rotular numeric-evidence.
-⟦ADAP⟧ 11. Infra existente reutilizável: tools/probe_cross_domain.cpp e tools/probe_audit.cpp são o padrão de probe driver; docs/reference/provas_100_expressoes.md e docs/reference/pegadinhas_20_cas.md são os contracts-probes do §5.5 (vereditos esperados já documentados lá); tests/modules/*.cpp têm os goldens a mutar (§5.3); module_interaction_findings.md lista interfaces Previously-auditadas (não duplicar conclusões, mas CONFIRMAR dinamicamente as que afetam soundness).
+⟦ADAP⟧ 11. Infra existente reutilizável: tools/probe_cross_domain.cpp e tools/probe_audit.cpp são o padrão de probe driver; docs/reference/provas_100_expressoes.md e docs/reference/pegadinhas_20_cas.md são os contracts-probes do §5.5 (vereditos esperados já documentados lá); tests/modules/*.cpp têm os goldens a mutar (§5.3); docs/TODO.md §BUG (antes module_interaction_findings.md) lista interfaces Previously-auditadas (não duplicar conclusões, mas CONFIRMAR dinamicamente as que afetam soundness).
 
 ## 3. Setup
 - Registrar git rev-parse HEAD, versão/flags do compilador e o build usado (host, não embarcado).

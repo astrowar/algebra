@@ -64,7 +64,7 @@ void test_funcao_indefinida() {
   EXPECT_REJECT(custom_function(Identifier{"complex"}, {X()}), "nome de tipo nativo é recusado");
 }
 
-// [ABSTRACT] Fase 1 (DEC-A=A1, docs/decisiones.md QV2-7..10): fábrica aditiva da função
+// [ABSTRACT] Fase 1 (DEC-A=A1, docs/TODO.md §DEC QV2-7..10): fábrica aditiva da função
 // abstrata — assento Fn+fn_identity sem argumentos, delegando no MESMO gate de nomes.
 void test_abstract_function_fase1() {
   const Identifier f{"F"};

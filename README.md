@@ -17,11 +17,11 @@ correções de interação entre módulos (F1–F13: `expr_equal` com payload/fn
 por Index, `head(nulo)`=trap, `truncate` via Taylor real, `substitute` profundo simultâneo) e a
 implementação ampliada (integração geral L7–L9: partes LIATE, frações parciais cover-up, divisão
 imprópria; Cardano/Ferrari + RootOf tipado; complexos exatos em ℚ(i): `complex_expand`/
-`conjugate`/`abs` — ver `docs/complex_analysis.md`). Está CONCLUÍDA a missão de **cobertura da tabela G&R**: a amostra representativa versionada em
+`conjugate`/`abs` — ver `docs/TODO.md §CPL`). Está CONCLUÍDA a missão de **cobertura da tabela G&R**: a amostra representativa versionada em
 `tools/gr_sample.tsv` (89 casos das famílias elementares) fecha em **79/89 = 88% resolvida por
 técnicas genéricas** (medido pós-INT-01 `2bf3869`; re-medição de confirmação sem flips sobre HEAD
 `1fc9e46`). Meta declarada ≥80% ALCANÇADA E EXCEDIDA; residuais classificados em
-`docs/residual_inventory.md` (elípticas permanentemente fora por Liouville; teto real da amostra 86/89). Continuam stubs honestos apenas os itens listados na tabela abaixo + gaps
+`docs/TODO.md §COB-04` (elípticas permanentemente fora por Liouville; teto real da amostra 86/89). Continuam stubs honestos apenas os itens listados na tabela abaixo + gaps
 documentados (`IntegrateOverRegion`; valor principal de Cauchy; Weierstrass para racionais sen/cos;
 elípticas fora do escopo elementar — nunca palpite).
 
@@ -198,7 +198,7 @@ A missão de implementação está CONCLUÍDA e os lotes pós-missão foram revi
 todos os algoritmos declarados em `declared_operations()` são reais ou têm gap documentado; nenhuma
 operação pública ficou sem verificação assertiva. Fontes das tabelas douradas: G&R (Jeffrey,
 `docs/reference/integral_tables/`) + `algebra_old` (TSV/validações). Estado dos gates por módulo:
-`docs/test_conformance_plan.md`.
+`docs/TODO.md §COB`.
 
 ## Estrutura
 
@@ -220,11 +220,11 @@ src/internal/            text (formatação única) · poly_canon (canonical-ker
 tests/modules/*_test.cpp — um binário por módulo (goldens com fontes citadas por assert:
                            G&R, spec dos 200 testes, algebra_old); + api_shape/usage/physics
 docs/API.md                        — referencia completa (§1–§10 + apêndices A–E gerados)
-docs/test_conformance_plan.md      — gates stub→real por módulo + fila de gaps
-docs/integracao_roadmap.md         — técnicas L1–L12 e estado por nível
-docs/residual_inventory.md         — casos residuais da amostra G&R rumo à meta ≥80%
+docs/TODO.md                       — fonte ÚNICA de pendências: bugs §BUG, features §FEAT,
+                           decisões §DEC, lacunas de cobertura §COB, follow-ups de medição §MED
+                           (fundiu conformidade/roadmap/residuais/complexos/relatórios de missão;
+                           procedência e recuperação no git em §PROC)
 docs/reference/integral_tables/    — tabela Gradshteyn & Ryzhik transcrita (fonte dourada)
-docs/complex_analysis.md           — pontos relevantes de Complex + gaps D1–D9
 
 tools/module_budget.sh             — portão: ≤200 KiB compilados POR módulo (build-embed)
 tools/function_length.py           — portão: corpo >30 linhas = violação (>15 = aviso)
@@ -244,7 +244,7 @@ ctest) e `SYMMATH_SANITIZED_WSL` (ASan/UBSan/LSan dentro do WSL).
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build -j4
-./build/symmath_demo.exe      # imprime esperado-vs-obtido por operacao
+./build/symmath_api_tour.exe  # tour executavel da superficie publica (imprime saidas reais)
 cd build && ctest             # roda os testes de viabilidade
 ```
 
@@ -264,9 +264,9 @@ mais que o código e não vai para flash):
 | Métrica | Valor atual |
 | --- | --- |
 | código da lib (soma dos objetos, pre-link) | ~520 KB / 142 objetos |
-| `.text` vinculado no binário (`symmath_demo`) | ~197 KB (COMDAT funde repetidos) |
+| `.text` vinculado no binário (`symmath_demo`, legado — alvo fundido em `symmath_api_tour`) | ~197 KB (COMDAT funde repetidos) |
 | `embedded_min.stripped.exe` (consumidor mínimo) | **43,0 KiB** |
-| `symmath_demo.stripped.exe` (exemplos legados; NÃO exercita a superfície nova) | 219,5 KiB |
+| `symmath_demo.stripped.exe` (legado: exemplo fundido em `symmath_api_tour`; NÃO exercita a superfície nova) | 219,5 KiB |
 | consumidor COMPLETO medido (integração simbólica ∫ln(x²−a²) + nintegrate + solve + Cardano + derivada/limite/série + linalg + complexos) | **339,0 KiB** stripped |
 
 O dado que importa para o ESP32: o consumidor mínimo continua em ~43 KiB MESMO com a biblioteca
@@ -324,4 +324,4 @@ execução delas. Painel atual (espelho canônico em `docs/TODO.md` §GAP-DEC):
 6. **SZ-P1/SZ-P3**: LTO Fase 2 (aguarda hardware físico do usuário) e design heap/pilha dedicado.
 
 Decisões DEC-01..11 e o pacote D1–D7 estão TODAS tomadas e landeadas — registro vinculante em
-`docs/decisiones.md`; inventário documental vivo em `docs/audit/docs_inventario.md`.
+`docs/TODO.md §DEC`; inventário documental vivo em `docs/audit/docs_inventario.md`.
