@@ -121,6 +121,61 @@ void test_gr_f1_contrato_try_fn_kind() {
         "fn nativa reporta seu kind de catálogo");
 }
 
+// ============ CORE-DEPTH-ABORT — teto defensivo de profundidade da AST ============
+// Espelho DOCUMENTADO da constante privada em src/internal/node_build.cpp (kMaxExpressionDepth):
+// árvores com no a profundidade >= 512 não aceitam mais filhos; tentativa vira REJEIÇÃO
+// NOMEADA (reject_overflow), jamais abort por stack overflow nem resultado parcial silencioso.
+constexpr long long kDepthCeiling = 512;
+
+// Cadeia aninhada À ESQUERDA pura: e_{k+1} = Add(e_k, x); partindo de depth 1, apos n
+// somas a profundidade final é n+1 (montagem iterativa — construcao nunca foi o risco).
+Expression deep_chain(long long additions) {
+  Expression chain = X();
+  for (long long step = 0; step < additions; ++step) chain = chain + X();
+  return chain;
+}
+
+void test_depth_abort_dentro_do_limite() {
+  // Canal (ii) independente: dentro do limite a forma canônica segue saindo e confere com
+  // MONTAGEM À MÃO (6·x via make_mul), não obtida da função sob teste.
+  const Expression chain = deep_chain(5);   // profundidade final 6 — folga ampla
+  check(chain.type() == NodeType::Add && !chain.is_null(), "construção profunda DENTRO do limite succeede");
+  check(expr_equal(expand(chain), make_mul({number(6), X()})),
+        "CORE-DEPTH-ABORT: expand(cadeia esquerda 6x) = 6·x EXATO contra montagem à mão");
+  check_dump(chain, "add(add(add(add(add(x,x),x),x),x),x)",
+             "CORE-DEPTH-ABORT: forma textual pinada à mão (traversals seguem saudáveis abaixo do teto)");
+  {
+    const Expression near_ceiling = deep_chain(kDepthCeiling - 1);   // profundidade exata 512
+    check(count_nodes(near_ceiling) == 2 * kDepthCeiling - 1,
+          "CORE-DEPTH-ABORT: árvore NO TETO (profundidade 512, 1023 nós) constrói inteira");
+  }   // escopo explícito: DESTRUIÇÃO profunda (~Node recursivo em cadeia de 512) completa — risco #2.
+  check(true, "CORE-DEPTH-ABORT adversarial: destruição de árvore no teto sobrevive sem abortar o processo");
+}
+
+void test_depth_abort_acima_do_limite() {
+  Expression chain = deep_chain(kDepthCeiling - 1);   // profundidade exatamente 512: permitida
+  check(!chain.is_null() && chain.type() == NodeType::Add, "depth == teto constrói (fronteira INCLUSIVA)");
+  // Canal (i)+ausência nomeada: o nível além do teto é recusado por NOME (overflow), não abort.
+  EXPECT_REJECT(chain = chain + X(),
+                "CORE-DEPTH-ABORT: depth > teto => rejeição nomeada de limite (nunca stack-overflow/silêncio)");
+  check(chain.type() == NodeType::Add && count_nodes(chain) == 2 * kDepthCeiling - 1,
+        "a rejeição NÃO publica resultado parcial: prefixo anterior permanece íntegro e válido");
+}
+
+void test_depth_abort_largura_e_shallow() {
+  // REGRESSÃO do caminho LARGO (regime dos goldens COR-02): largura sem profundidade não regrediu.
+  std::vector<Expression> terms;
+  long long expected_sum = 0;
+  for (int k = 1; k <= 200; ++k) { terms.push_back(number(k)); expected_sum += k; }
+  const Expression wide = make_add(terms);            // 200 termos, profundidade 1
+  check(wide.type() == NodeType::Add && wide.args().size() == 200,
+        "CORE-DEPTH-ABORT: árvore LARGA (profundidade 1) intocada pelo teto");
+  check(expr_equal(expand(wide), number(expected_sum)),
+        "REGRESSÃO: expand(soma plana 1..200) = 20100 EXATO (soma independente por Gauss)");
+  // Shallow byte-idênticas: pins de forma existentes continuam válidos.
+  check_dump(X() + X(), "add(x,x)", "REGRESSÃO: shallow continua byte-idêntica ao pin existente");
+}
+
 }  // namespace
 
 int main() {
@@ -134,5 +189,8 @@ int main() {
   scenario("gr-F1-estendidos-e-payloads", test_gr_f1_estendidos_e_payloads);
   scenario("gr-F1-fn-identity", test_gr_f1_fn_identity);
   scenario("gr-F1-contrato-try-fn-kind", test_gr_f1_contrato_try_fn_kind);
+  scenario("core-depth-abort-dentro-do-limite", test_depth_abort_dentro_do_limite);
+  scenario("core-depth-abort-acima-do-limite", test_depth_abort_acima_do_limite);
+  scenario("core-depth-abort-largura-e-shallow", test_depth_abort_largura_e_shallow);
   return report("core-expression valida");
 }
