@@ -103,8 +103,11 @@ struct NumericOptions {
   bool record_trace = false;       // trace devolvido no resultado, não efeito colateral (C1)
 };
 
-// N[expr, n]: avaliação com dígitos declarados. Stub: devolve Unknown — número sem rastreio seria
-// exatamente o que este modulo existe para impedir.
+// N[expr, n]: avaliação com dígitos declarados. NÃO é stub: quando a trajetória do argumento é
+// EXATA em Q, devolve Approximation com BoundKind::Rigorous e error 0 (trajetória auditável via
+// trace); fora da aritmética exata (pi, sqrt(2), transcendentes em pontos racionais) devolve
+// ausência honesta (absent/Unknown) em vez de fabricar valor. digits <= 0 é rejeitado.
+// Implementação: src/numeric/value.cpp (n_value).
 SYMMATH_API Approximation n_value(const Expression& expression, long long digits,
                                   const Assumptions& assumptions = {});
 
