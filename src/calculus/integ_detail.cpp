@@ -37,10 +37,6 @@ constexpr std::size_t kMaxPoleConditions = 16;
 
 // --- utilidades densas (grau CRESCENTE, mesma convenção de solver_detail) ------------------
 
-Rational poly_at(const DensePoly& poly, const Rational& point) {
-  return solver_detail::poly_value(poly, point);
-}
-
 DensePoly scalar_times(const DensePoly& poly, const Rational& factor) {
   DensePoly out;
   out.reserve(poly.size());
@@ -149,7 +145,7 @@ RootProbe next_rational_root(const DensePoly& poly) {
       for (int sign = 0; sign < 2; ++sign) {
         if (++probes > kMaxRootProbes) return RootProbe{std::nullopt, true};
         const Rational candidate = sign == 0 ? *quotient : canon_rat_neg(*quotient);
-        if (poly_at(poly, candidate).is_zero()) return RootProbe{candidate, false};
+        if (solver_detail::poly_value(poly, candidate).is_zero()) return RootProbe{candidate, false};
       }
     }
   return probe;
@@ -208,9 +204,9 @@ struct CoverUpResult {
 bool emit_linear_family(DensePoly& current, const DensePoly& cofactor, const Rational& root,
                         int multiplicity, const Expression& var, CoverUpResult& result) {
   for (int power = multiplicity; power >= 1; --power) {
-    const Rational cofactor_at_root = poly_at(cofactor, root);
+    const Rational cofactor_at_root = solver_detail::poly_value(cofactor, root);
     if (cofactor_at_root.is_zero()) return false;
-    const auto coeff = canon_rat_div(poly_at(current, root), cofactor_at_root);
+    const auto coeff = canon_rat_div(solver_detail::poly_value(current, root), cofactor_at_root);
     if (!coeff) return false;
     if (!coeff->is_zero()) result.terms.push_back(linear_term(*coeff, root, power, var));
     current = poly_minus(current, scalar_times(cofactor, *coeff));
@@ -366,7 +362,7 @@ std::optional<std::vector<Rational>> cover_up_linear_factors(
   for (const Rational& root : roots) {
     const auto cofactor = solver_detail::deflate_by_root(g, root);
     if (!cofactor) return std::nullopt;
-    const auto value = canon_rat_div(poly_at(h, root), poly_at(*cofactor, root));
+    const auto value = canon_rat_div(solver_detail::poly_value(h, root), solver_detail::poly_value(*cofactor, root));
     if (!value) return std::nullopt;
     coeffs.push_back(*value);
   }
