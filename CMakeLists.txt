@@ -135,8 +135,19 @@ elseif(SYMMATH_NO_EXCEPTIONS AND MSVC)
 endif()
 
 # --- Executáveis ------------------------------------------------------------
-add_executable(symmath_demo examples/demo.cpp)
-target_link_libraries(symmath_demo PRIVATE symmath)
+# EMBED-DEMO-GUARD: symmath_demo é artefato HOST de saída textual — usa o operator<< para
+# Rational (examples/demo.cpp ~:39, helper rat()) e quebra sob SYMMATH_NO_IO, que o perfil
+# EMBEDDED define por construção (CMakeLists option :24, propagada :126). Defecto pré-existente
+# desde o catálogo 5e538c8: build-embed ALL falhava exatamente aqui enquanto os SETE alvos irmãos
+# (api_tour/wolfram_recipes/quartic_oscillator/physics_throw/api_shape/usage/embedded_min — medidos
+# individualmente OK sob os quatro flags canônicos HY-03) seguem sonoros porque usam só format_into/
+# std::string. NÃO readmitir symmath_demo ao profile embarcado sem reescrever sua saída: exemplo
+# que imprime não é parte do consumer mínimo; "examples são fora do profile" é verdade estrutural,
+# não disfarce de demo silencioso (ausência > palpite vale também para configuração).
+if(NOT SYMMATH_NO_IO)
+  add_executable(symmath_demo examples/demo.cpp)
+  target_link_libraries(symmath_demo PRIVATE symmath)
+endif()
 
 add_executable(symmath_api_tour examples/api_tour.cpp)
 target_link_libraries(symmath_api_tour PRIVATE symmath)
