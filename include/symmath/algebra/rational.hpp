@@ -8,6 +8,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 
 namespace symmath {
 
@@ -35,6 +36,16 @@ struct GuardedExpression {
 
 // Variante de cancel que devolve a forma e suas restricoes de dominio.
 SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression);
+
+// [DES12-F] Canal adjunto de recusa ESTRUTURADA (ver FrontierReport em core/failure.hpp).
+// Cada report devolve o MESMO resultado da API pura correspondente mais o MOTIVO estruturado
+// quando houve recusa: together/apart/cancel reportam InvalidArgument com `reason` nomeado nos
+// sitos de recusa catalogados no contrato DES-12 (§2.1); em sucesso, failure==None. A identidade
+// em `.expression` sob recusa e um ECO da entrada (precedencia D14), nunca um resultado.
+SYMMATH_API FrontierReport together_report(const Expression& expression);
+SYMMATH_API FrontierReport apart_report(const Expression& expression);
+SYMMATH_API FrontierReport apart_report(const Expression& expression, const Expression& variable);
+SYMMATH_API FrontierReport cancel_report(const Expression& expression);
 
 // [DEC-01(B)] Equivalencia como FUNCAO RACIONAL com dominio comum PUBLICADO.
 // Prova lhs == rhs por multiplicacao cruzada sobre o motor canonico compartilhado

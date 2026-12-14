@@ -1,5 +1,12 @@
 # Contrato DES-12 — Identidade vs ausência na fronteira das APIs algébricas
 
+> **STATUS DES12-FRONTIER (doc vivo):** a decisão D5 foi SUPERADA PARCIALMENTE pelo usuário
+> (`docs/decisiones.md` §PACOTE PÓS-QUESTIONÁRIO): a frente agora executa a peça (B) — sinalização
+> ESTRUTURADA de erro via `FrontierReport` + funções adjacentes `<api>_report`. As APIs JÁ MIGRADAS
+> estão marcadas **[MIGRADA DES12-F]** nas tabelas abaixo; o mecanismo, os sítios nomeados e o plano
+> de migração dos consumers vivem em §5. O contrato R/A/L antigo permanece VÁLIDO e pinado enquanto
+> as APIs puras viverem (compatibilidade aditiva absoluta).
+>
 > Lote **DES-12-CONTRATO** · decisão fundadora: pacote D5 = híbrido **(D)+(C)**
 > (`docs/decisiones.md` §PACOTE PÓS-QUESTIONÁRIO, linha "D5 DES-12"; fila: `docs/TODO.md`
 > linha DES-12/T05 e item "D5 contrato escrito" em Itens-com-condições). Este documento é a
@@ -51,9 +58,9 @@ Carriers alternativos JÁ disponíveis (quando a API os expõe — usar em prefe
 
 | API | Assinatura real | Quando devolve identidade | Carrier alternativo existente |
 | --- | --- | --- | --- |
-| `together` | `Expression together(const Expression&)` | fora do domínio racionalizável (`rational_form` falha) OU rebuild falha — `src/algebra/rational.cpp:286-291`, comentário "identidade honesta" | nenhum (sem options/Assumptions) |
-| `apart` (1 e 2 args) | `Expression apart(const Expression&[, const Expression& variable])` | SEIS pontos internos, todos → identidade: sem forma racional; sem símbolo único (na forma automática); numerador não-univariado; base não-case; forma/polos distintos falham; grau fora de `(0, kMaxPoleCount]`; divisão/parciais falham — `rational.cpp:261-283`. Gap medido nomeado na fila: `apart((x²+1)/(x²+x))` devolve intacto embora decomponha | nenhum na API pura; parciais internas ganharam INT-02 (múltiplas quadráticas) SEM mudar esta superfície |
-| `cancel` | `Expression cancel(const Expression&)` | fora do domínio OU redução falha — `rational.cpp:303-311` | **SIM**: `cancel_with_domain` → `GuardedExpression` (condição Nonzero publicada; goldens `api_shape_test.cpp:798`, `algebra_simplify_rational_test.cpp:377-384`); `domain_restrictions(expr)` |
+| `together` **[MIGRADA DES12-F]** | `Expression together(const Expression&)` | fora do domínio racionalizável (`rational_form` falha) OU rebuild falha — `src/algebra/rational.cpp:286-291`, comentário "identidade honesta" | nenhum na API pura; **canal adjunto `together_report` → FrontierReport (§5)** com reason `not_rationalizable`/`rebuild_failed` |
+| `apart` (1 e 2 args) **[MIGRADA DES12-F]** | `Expression apart(const Expression&[, const Expression& variable])` | SEIS pontos internos, todos → identidade: sem forma racional; sem símbolo único (na forma automática); numerador não-univariado; base não-case; forma/polos distintos falham; grau fora de `(0, kMaxPoleCount]`; divisão/parciais falham — `rational.cpp:261-283`. GAP ANTIGO RESOLVIDO E PINADO (lote DES12-F, probe+golden): `apart((x²+1)/(x²+x))` agora DECOMPÕE (`1/x − 2/(x+1)` exato) via fatoração sobre Q (`35eaba5`) — saiu da fronteira de recusa; canais `apart_report` nomeiam cada sítio remanescente (`no_unique_symbol`, `numerator_not_univariate`, `pole_shape_unsupported`, `variable_absent_from_denominator`, … §5) | nenhum na API pura; parciais internas ganharam INT-02 (múltiplas quadráticas) SEM mudar esta superfície |
+| `cancel` **[MIGRADA DES12-F]** | `Expression cancel(const Expression&)` | fora do domínio OU redução falha — `rational.cpp:303-311` | **SIM**: `cancel_with_domain` → `GuardedExpression` (condição Nonzero publicada; goldens `api_shape_test.cpp:798`, `algebra_simplify_rational_test.cpp:377-384`); `domain_restrictions(expr)`; **canal adjunto `cancel_report` (§5)** com reason `not_rationalizable`/`reduce_failed`/`rebuild_failed` |
 
 Pins que fixam R nesta família: `algebra_simplify_rational_test.cpp` (~L360 denominador quadrático
 irredutível estrutural; ~L365 factorização multivariada → identidade honesta — ambos rotulados
@@ -87,7 +94,7 @@ racionais não têm.
 
 | API | Classe | Comportamento hoje (fonte) |
 | --- | --- | --- |
-| `collect(e, var)` / `collect(e, vector)` | **R fora do domínio polinomial; A para variável inválida** | variável NÃO-atômica ⇒ AUSÊNCIA alinhada com coefficient/exponent [COR-02, `polynomial.cpp:394-398`]; fora do domínio (Numeric presente etc.) ⇒ identidade honesta (`:400-401`, pin `algebra_simplify_rational_test.cpp:~197`); falha de agrupamento/renderização ⇒ ausência (`:387-389`). ALG-04: coeficientes paramétricos Fundem via canon |
+| `collect(e, var)` / `collect(e, vector)` **[MIGRADA DES12-F]** | **R fora do domínio polinomial; A para variável inválida** | variável NÃO-atômica ⇒ AUSÊNCIA alinhada com coefficient/exponent [COR-02, `polynomial.cpp:394-398`]; fora do domínio (Numeric presente etc.) ⇒ identidade honesta (`:400-401`, pin `algebra_simplify_rational_test.cpp:~197`); falha de agrupamento/renderização ⇒ ausência (`:387-389`). ALG-04: coeficientes paramétricos Fundem via canon. Canal adjunto `collect_report` (§5) NOMEIA as três frentes (`non_atomic_variable`, `outside_polynomial_domain`, `collect_render_failed`) |
 | `coefficient(e, v, n)` | **A** | null sem resultado — pin `api_shape_test.cpp:227` |
 | `numerator` / `denominator` | **A/L** | extração REAL desde ALG-01 (`8254bf4`): `1/x`→num 1/den x (pin `api_shape_test.cpp:240`); fora do domínio → null, nunca identidade |
 | `polynomial_quotient`/`remainder` (paramétricas, ALG-05) | **A** | ausência explícita (`polynomial.cpp:101, 230, 270` — "nunca zero mágico"); identidade de divisão provada |
@@ -123,7 +130,7 @@ sem mudança de semantic.
 | API | Classe | Detalhe |
 | --- | --- | --- |
 | `expand` / `expand_all` (4 overloads) | **L** | motor distributivo real; identidade Legítima quando não há nada distributivo; assumptions aceitas |
-| `simplify` / `full_simplify` (6 overloads puros + guarded) | **L + corte→A** | busca de candidatas com `SimplifyOptions{cost, transformations, limits, scope}`; `ResourceLimits` CORTOU candidata ⇒ AUSÊNCIA (`choose_searched`, `simplify.cpp:263-266` [COR-02]); sem candidata melhor ⇒ identidade Legítima (pin `api_shape_test.cpp:221` "prefere a forma compacta") |
+| `simplify` / `full_simplify` (6 overloads puros + guarded) **[MIGRADA DES12-F]** | **L + corte→A** | busca de candidatas com `SimplifyOptions{cost, transformations, limits, scope}`; `ResourceLimits` CORTOU candidata ⇒ AUSÊNCIA (`choose_searched`, `simplify.cpp:263-266` [COR-02]); sem candidata melhor ⇒ identidade Legítima (pin `api_shape_test.cpp:221` "prefere a forma compacta"). Canais adjacentes `simplify_report`/`full_simplify_report` (§5): corte sai NAMED `ResourceLimit "candidate_search_truncated"`, entrada nula `InvalidArgument "null_expression"`; identidade classe-L permanece `None` |
 | `best_candidate` | **L + corte→A** | idem via CandidateSearch |
 | `candidate_forms` | lista observável | corte visível pelo TAMANHO da lista (pin existente; comentário em `simplify.cpp:291-294`) |
 | `simplify(GuardedExpression…)` | canal COR-05 | premissas consumidas + restrição repropagada; malformado ⇒ GuardedExpression{} |
@@ -144,16 +151,16 @@ sem mudança de semantic.
 
 | API | Classe congelada | Canal melhor disponível? | Flip futuro exige |
 | --- | --- | --- | --- |
-| together/apart/cancel | R | cancel: Guarded (sim); together/apart: nenhum | novo símbolo (B) |
+| together/apart/cancel | R **[MIGRADAS DES12-F §5]** | cancel: Guarded (sim); reports Frontier (§5) | novo símbolo (B — PARCIALMENTE entregue em §5) |
 | factor/factor_terms/factor_complete | R | Assumptions (sim) | novo símbolo (B) |
-| collect (fora-domínio) | R | variável-inválida já → A | — |
+| collect (fora-domínio) | R **[MIGRADA DES12-F §5]** | variável-inválida já → A; report nomeia ambas | — |
 | coefficient/numerator/denominator/quotient/remainder/gcd | A | já é o canal | — |
 | substitute(puro) | L | Guarded overload (COR-05) | — |
 | evaluate_numeric | L(símbolo)/A(violação) | — | — |
 | trig_expand/trig_reduce | R (D3) | — | mudança de semantic |
 | power_expand/refine | R→L condicional | Assumptions | — |
 | complex_expand | R + truncamento→A | — | — |
-| simplify/full_simplify/best_candidate | L + corte→A | CandidateSearch/COR-02 | — |
+| simplify/full_simplify/best_candidate | L + corte→A **[report MIGRADO §5]** | CandidateSearch/COR-02; report NOMEIA o corte | — |
 
 ## 4. Fronteiras — por que (D)+(C) é sonora e o que fica fora
 
@@ -185,5 +192,80 @@ sem mudança de semantic.
    em `algebra_simplify_rational_test.cpp` (collect + dois apart) apenas apontam para este documento;
    D01/D04 (core_integrity) e F10 (numeric) intocados, conforme mandato.
 
-*Gerado pelo lote DES-12-CONTRATO (sessão estudo-decisoes, REG-01). Nada aqui muda comportamento
-de código; toda afirmação de comportamento foi lida do código-fonte do HEAD do lote.*
+---
+
+## 5. Execução DES12-FRONTIER — sinalização estruturada (peça B entregue, aditiva)
+
+> Lote **DES12-FRONTIER** · gatilho: D5 SUPERADA PARCIALMENTE (`docs/decisiones.md`:"a Lib já está
+> madura o suficiente para retornar uma Expression que informa um erro ao invés de retornar a
+> identidade"). Mecanismo escolhido: opção (i) do briefing — struct rica adjunta reusando enums
+> EXISTENTES; a opção (ii) (Expressão-documental rotulada / nó-sentinel no AST) foi REJEITADA com
+> registro de prós/contras em `.szwork/des12f_design.md`: um sentinel colidiria em
+> `equivalent()`/`expr_equal`/canon e entraria como VALOR matemático em `substitute`/`expand` —
+extamente a poluição do AST que a decisão D5 temeu.
+
+### 5.1 O canal: `FrontierReport` (`include/symmath/core/failure.hpp`, aditivo)
+
+```cpp
+struct FrontierReport {
+  Expression expression;          // forma transformada; sob recusa, eco da entrada RECEBIDA
+  FailureKind failure = FailureKind::None;   // enum existente — NENHUM enum novo
+  const char* reason = nullptr;   // sítio de recusa NOMEADO (literal diagnóstico ASCII)
+  bool failed() const;            // is_failure(failure): cobre InvalidArgument E ResourceLimit
+};
+```
+
+Regra de precedência (mesma do `TransformResult`, D14): com `failed()==true`, apenas
+`failure`+`reason` são significativos; `.expression` devolve a árvore recebida para o consumidor
+não precisar recompor, mas nunca é resultado matemático. Mapeamento: `InvalidArgument` = recusa
+antiga-classe-R/A fora do domínio; `ResourceLimit` = corte por orçamento; `None` = sucesso (a
+identidade legítima classe-L permanece `None` — "procurei e nada mudou" não é erro). Pura e
+determinística (C1), NO_EXCEPTIONS-safe (não lança).
+
+### 5.2 API-a-API antes/depois (9 símbolos aditivos totais, zero assinaturas alteradas)
+
+| API antiga (contrato intacto, pinada) | Canal adjunto novo | Sítios nomeados (`reason`) |
+| --- | --- | --- |
+| `together(e)` → identidade | `together_report(e)` | `not_rationalizable`, `rebuild_failed` |
+| `apart(e[, v])` → identidade | `apart_report(e[, v])` | `not_rationalizable`, `no_unique_symbol`, `variable_absent_from_denominator`, `numerator_not_univariate`, `denominator_base_not_matched`, `pole_shape_unsupported`, `poles_not_distinct`, `degree_out_of_range`, `poly_division_failed`, `partial_fractions_failed` |
+| `cancel(e)` → identidade | `cancel_report(e)` | `not_rationalizable`, `reduce_failed`, `rebuild_failed` |
+| `collect(e, var/list)` → R+A mudos | `collect_report(e, var/list)` | `non_atomic_variable`, `outside_polynomial_domain`, `collect_render_failed` |
+| `simplify/full_simplify(e,…)` → A mudo no corte | `simplify_report(e[, assumptions[, options]])`, `full_simplify_report(e[, assumptions])` | `candidate_search_truncated` (ResourceLimit), `null_expression` |
+
+Notas semânticas registradas:
+- **Delegação por construção**: as APIs antigas e os reports leem do MESMO corpo interno
+  (`apart_tagged`/`together_tagged`/`cancel_tagged` em `rational.cpp`; `collect_internal` em
+  `polynomial.cpp`; `build_candidates`/`choose_best` em `simplify.cpp`) — comportamento old-contract
+  byte-idêntico garantido e PROVADO por goldens [DES12-F] (`.expression == api_antiga(input)` em
+  sucesso + pins negativos antigos ao lado de cada recusa nomeada).
+- **Collect multi-variável (política conservadora)**: se QUALQUER variável do vetor caiu fora do
+  domínio, o report marca a operação inteira `InvalidArgument "outside_polynomial_domain"` com eco
+  da entrada ORIGINAL (ausência > palpite: saída parcial não pode ser lida como coleta completa).
+  No caso univariado isto coincide exatamente com a identidade antiga.
+- **Orçamento canônico grosseiro**: esgotamento de `CanonBudget` dentro de `rf_from_expr` cai sob
+  `not_rationalizable` (o internals não expõe "corte" vs "forma") — gap honesto registrado, flip
+  futuro exigiria propagação de motivo no kernel canon (lote dedicado).
+- **Sítios pinados**: todos os `reason` acima que aparecem nos goldens foram conferidos por probe
+  executável ANTES do pin (valores reais capturados em `tmp/probe_des12f.cpp` durante o lote).
+
+### 5.3 Plano de migração dos consumers antigos
+
+1. Consumers hoje: tratam `saída == entrada` como recusa. Isso CONTINUA válido — as APIs puras
+   permanecem vivas e pinadas (compatibilidade aditiva absoluta deste lote).
+2. Novos consumers: usam `*_report` e checam `failed()` ANTES de interpretar `.expression`.
+3. Migração gradual: cada call-site troca `f(x) == x ? …` por `auto r = f_report(x); r.failed() ? …`
+   mantendo o mesmo resultado matemático (delegação pinada ⇒ troca sem risco de regressão).
+4. Flip definitivo (NÃO neste lote): promover a sinalização nas APIs puras exige mudança de
+   semantic + regen + OK do lead (regra-mestre §1); decisão humana/F9 pendente.
+
+### 5.4 O que NÃO migrou (e por quê)
+
+- `trig_expand`/`trig_reduce`/`power_expand`/`refine`/`complex_expand`: classe R/D3-fiel mantida por
+  design (premissas insuficientes ≠ erro; o canal correto é furnecer Assumptions). Candidates claros
+  para um lote FUTURO DES12-F-trig se o usuário pedir.
+- Família fatoração (`factor*`): já tem `Assumptions` + `FactorTermsResult` (melhor shape da casa);
+  migrar quando houver demanda medida.
+- Engine/numeric/solver: publicam carriers tipados próprios (`StopReason`, `NumericStatus`,
+  `SolutionSet`) — fora da ambiguidade identidade-vs-ausência (§2.6 do contrato original).
+
+*Gerado pelo lote DES-12-CONTRATO (sessão estudo-decisoes, REG-01) + extensão DES12-FRONTIER (§5).*

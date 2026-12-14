@@ -491,6 +491,12 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -533,6 +539,7 @@ coefficient
 coefficient_list
 coefficient_rules
 collect
+collect_report
 degree
 exponent
 monomial_list
@@ -549,17 +556,21 @@ Assumptions
 DomainRestriction::DomainRestriction
 GuardedExpression::GuardedExpression
 apart
+apart_report
 cancel
+cancel_report
 cancel_with_domain
 domain_restrictions
 rational_equivalent
 together
+together_report
 ```
 
 `algebra/simplify.hpp`
 
 ```
 Assumptions
+SimplifyOptions
 SimplifyOptions::SimplifyOptions
 SimplifyOptions::node_count_cost
 TransformationScope::TransformationScope
@@ -567,8 +578,10 @@ best_candidate
 candidate_forms
 default_transformations
 full_simplify
+full_simplify_report
 refine
 simplify
+simplify_report
 transformation_scope_name
 ```
 
@@ -857,6 +870,8 @@ tanh
 
 ```
 FailureKind::FailureKind
+FrontierReport::FrontierReport
+FrontierReport::failed
 failure_kind_name
 is_failure
 ```
@@ -1333,7 +1348,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 591._
+_Total de símbolos públicos listados: 600._
 
 ---
 
@@ -1389,6 +1404,9 @@ SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression)
 SYMMATH_API Expression collect(const Expression& expression, const Expression& variable)
 SYMMATH_API Expression collect(const Expression& expression,
   const std::vector<Expression>& variables)
+SYMMATH_API FrontierReport collect_report(const Expression& expression, const Expression& variable)
+SYMMATH_API FrontierReport collect_report(const Expression& expression,
+  const std::vector<Expression>& variables)
 SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable)
 SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable, long long n)
 SYMMATH_API std::vector<Expression> coefficient_list(const Expression& expression,
@@ -1433,6 +1451,10 @@ struct GuardedExpression
   Expression expression
   Assumptions conditions
 SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression)
+SYMMATH_API FrontierReport together_report(const Expression& expression)
+SYMMATH_API FrontierReport apart_report(const Expression& expression)
+SYMMATH_API FrontierReport apart_report(const Expression& expression, const Expression& variable)
+SYMMATH_API FrontierReport cancel_report(const Expression& expression)
 SYMMATH_API std::optional<GuardedExpression>
   rational_equivalent(const Expression& lhs, const Expression& rhs,
   const Assumptions& premises = Assumptions())
@@ -1469,6 +1491,11 @@ SYMMATH_API Expression best_candidate(const Expression& expression, const Assump
 SYMMATH_API Expression refine(const Expression& expression, const Assumptions& assumptions)
 SYMMATH_API GuardedExpression simplify(const GuardedExpression& guarded,
   const Assumptions& premises = Assumptions())
+SYMMATH_API FrontierReport simplify_report(const Expression& expression,
+  const Assumptions& assumptions = Assumptions(),
+  const SimplifyOptions& options = SimplifyOptions())
+SYMMATH_API FrontierReport full_simplify_report(const Expression& expression,
+  const Assumptions& assumptions = Assumptions())
 ```
 
 ### `algebra/structural.hpp`
@@ -1983,6 +2010,13 @@ None,
   ResourceLimit
 SYMMATH_API const char* failure_kind_name(FailureKind kind)
 SYMMATH_API bool is_failure(FailureKind kind)
+struct FrontierReport
+
+// --- FrontierReport ---
+  Expression expression
+  FailureKind failure = FailureKind::None
+  const char* reason = nullptr
+  SYMMATH_API bool failed() const
 ```
 
 ### `core/format.hpp`

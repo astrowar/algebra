@@ -1006,11 +1006,165 @@ void test_api_apart_fatoracao_q() {
                   "API-apart: denominador escalado (2x-2) mantem valor EXATO");
 }
 
-}  // namespace
+// ---------------------------------------------------------------------------
+// [DES12-F] Sinalizacao ESTRUTURADA na fronteira racional: o canal adjunto *_report devolve
+// o MESMO resultado da API pura (delegacao pinada) + motivo NOMEADO sob recusa.
+// Pins negativos mantêm o contrato R antigo EXPLICITO enquanto as APIs puras viverem.
+// Origem dos casos: sitos de recusa catalogados no contrato §2.1 (docs/reference/
+// contrato_des12_identidade_vs_ausencia.md); valores conferidos por probe antes do pin.
+// ---------------------------------------------------------------------------
 
+void frontier_sucesso_together_cancel_des12f() {
+  const Expression frac = (pow(Xs(), 2) - number(1)) / (Xs() - number(1));
+  // Sucesso: failure==None e a forma e IDENTICA a da API pura antiga (delegacao pinada).
+  const FrontierReport together_ok = together_report(frac);
+  check(!together_ok.failed() && together_ok.failure == FailureKind::None &&
+            together_ok.reason == nullptr && together_ok.expression == together(frac),
+        "[DES12-F] together_report sucesso: None + forma identica a API pura");
+  const FrontierReport cancel_ok = cancel_report(frac);
+  check(!cancel_ok.failed() && equivalent(cancel_ok.expression, Xs() + number(1)),
+        "[DES12-F] cancel_report((x^2-1)/(x-1)) == x+1 sem recusar");
+}
+
+// O gap medido no contrato (apart((x^2+1)/(x^2+x))) foi RESOLVIDO pela fatoracao sobre Q
+// (regressao API-apart 35eaba5): agora sai como SUCESSO decomposto, nao mais recusa.
+void frontier_apart_gap_resolvido_des12f() {
+  const Expression gap_input = (pow(Xs(), 2) + number(1)) / (pow(Xs(), 2) + Xs());
+  const FrontierReport apart_ok = apart_report(gap_input);
+  check(!apart_ok.failed() && apart_ok.reason == nullptr &&
+            apart_ok.expression == apart(gap_input),
+        "[DES12-F] apart_report((x^2+1)/(x^2+x)): sucesso None + forma identica a API pura "
+        "(gap do contrato resolvido via fatoracao Q)");
+  check_dump(apart_ok.expression, "add(pow(x,-1),mul(-2,pow(add(1,x),-1)))",
+             "[DES12-F] forma decomposta EXATA: 1/x - 2/(x+1)");
+  const std::vector<std::map<std::string, Rational>> samples = {
+      {{"x", Rational(2)}}, {{"x", Rational(-3)}}, {{"x", Rational(1, 2)}}};
+  const Expression ref = number(1) / Xs() - number(2) / (Xs() + number(1));
+  check_pointwise(apart_ok.expression, ref, samples,
+                  "[DES12-F] valores EXATOS vs 1/x - 2/(x+1) em amostras fora dos polos");
+}
+
+// Recusas NAMED: InvalidArgument + reason literal + .expression ecoa a entrada RECEBIDA
+// (regra de precedencia D14: sob recusa so failure/reason sao significativos).
+void frontier_recusas_dominio_des12f() {
+  const Expression approx_frac = approximate(Numeric{0.5}) * (pow(Xs(), 2) + number(1));
+  const FrontierReport domain_refusal = together_report(approx_frac);
+  check(domain_refusal.failed() && domain_refusal.failure == FailureKind::InvalidArgument &&
+            std::string(domain_refusal.reason) == "not_rationalizable" &&
+            domain_refusal.expression == approx_frac,
+        "[DES12-F] together_report fora-do-dominio: 'not_rationalizable' + eco da entrada");
+  // PIN NEGATIVO old-contract: a API pura antiga segue devolvendo identidade (classe R viva).
+  check(together(approx_frac) == approx_frac,
+        "[DES12-F] PIN NEGATIVO: together antiga mantem identidade honesta (contrato R vivo)");
+  const Expression two_vars = number(1) / (Xs() + Ys());
+  const FrontierReport symbol_refusal = apart_report(two_vars);
+  check(symbol_refusal.failed() && std::string(symbol_refusal.reason) == "no_unique_symbol" &&
+            symbol_refusal.expression == two_vars,
+        "[DES12-F] apart_report(1/(x+y)): 'no_unique_symbol' nomeado");
+  check(apart(two_vars) == two_vars,
+        "[DES12-F] PIN NEGATIVO: apart antiga mantem identidade honesta");
+}
+
+void frontier_recusas_apart_sitos_des12f() {
+  const FrontierReport univariate_refusal =
+      apart_report((Xs() * Ys() + Xs()) / (pow(Xs(), 2) - number(1)), Xs());
+  check(univariate_refusal.failed() &&
+            std::string(univariate_refusal.reason) == "numerator_not_univariate",
+        "[DES12-F] apart_report numerador multivariado: 'numerator_not_univariate'");
+  const FrontierReport pole_refusal = apart_report(number(1) / pow(Xs() - number(1), 2), Xs());
+  check(pole_refusal.failed() && std::string(pole_refusal.reason) == "pole_shape_unsupported",
+        "[DES12-F] apart_report polo repetido: 'pole_shape_unsupported' (mesma dobra de sempre)");
+  const FrontierReport absent_var_refusal =
+      apart_report(number(1) / (pow(Xs(), 2) - number(1)), Ys());
+  check(absent_var_refusal.failed() &&
+            std::string(absent_var_refusal.reason) == "variable_absent_from_denominator",
+        "[DES12-F] apart_report variavel ausente do denominador: nomeado");
+  const FrontierReport cancel_refusal =
+      cancel_report(approximate(Numeric{0.5}) * (pow(Xs(), 2) + number(1)));
+  check(cancel_refusal.failed() && std::string(cancel_refusal.reason) == "not_rationalizable",
+        "[DES12-F] cancel_report fora-do-dominio: 'not_rationalizable'");
+}
+
+void test_frontier_reports_racionais_des12f() {
+  frontier_sucesso_together_cancel_des12f();
+  frontier_apart_gap_resolvido_des12f();
+  frontier_recusas_dominio_des12f();
+  frontier_recusas_apart_sitos_des12f();
+}
+
+// ---------------------------------------------------------------------------
+// [DES12-F] Canal adjunto para collect (3 frentes silenciosas: variável não-atômica,
+// fora do domínio polinomial, renderização) e simplify/full_simplify (corte de orçamento
+// COR-02 + identidade legítima classe-L). Cases conferidos por probe antes do pin.
+// ---------------------------------------------------------------------------
+
+void frontier_collect_des12f() {
+  const Expression poly = number(3) * pow(Xs(), 2) + number(2) * Xs() * Ys() + number(5) * Xs();
+  const FrontierReport ok = collect_report(poly, Xs());
+  check(!ok.failed() && ok.reason == nullptr && ok.expression == collect(poly, Xs()),
+        "[DES12-F] collect_report sucesso: forma identica a API pura (caso nomeado pelo usuario)");
+  const Expression approx_frac = approximate(Numeric{0.5}) * (pow(Xs(), 2) + number(1));
+  const FrontierReport domain = collect_report(approx_frac, Xs());
+  check(domain.failed() && domain.failure == FailureKind::InvalidArgument &&
+            std::string(domain.reason) == "outside_polynomial_domain" &&
+            domain.expression == approx_frac,
+        "[DES12-F] collect_report fora-do-dominio: 'outside_polynomial_domain' + eco da entrada");
+  // PIN NEGATIVO old-contract: identidade honesta classe R segue viva na API pura.
+  check(collect(approx_frac, Xs()) == approx_frac,
+        "[DES12-F] PIN NEGATIVO: collect antiga mantém identidade honesta (contrato R vivo)");
+}
+
+void frontier_collect_variavel_invalida_des12f() {
+  const Expression poly = number(3) * pow(Xs(), 2) + number(5) * Xs();
+  const FrontierReport composed = collect_report(poly, Xs() + number(1));
+  check(composed.failed() && std::string(composed.reason) == "non_atomic_variable" &&
+            composed.expression == poly,
+        "[DES12-F] collect_report variavel composta: 'non_atomic_variable' nomeado");
+  // PIN NEGATIVO old-contract COR-02: a ausência mudo-explícita segue no canal antigo.
+  check(collect(poly, Xs() + number(1)).is_null(),
+        "[DES12-F] PIN NEGATIVO COR-02: variavel composta continua AUSÊNCIA na API pura");
+}
+
+void frontier_simplify_des12f() {
+  const Expression expanded_sq = expand(pow(Xs() + number(1), number(2)));
+  const FrontierReport ok = simplify_report(expanded_sq);
+  check(!ok.failed() && ok.expression == simplify(expanded_sq),
+        "[DES12-F] simplify_report sucesso espelha a API pura (L legitimo permanece None)");
+  SimplifyOptions tight;
+  tight.limits.max_nodes = 6;   // mesmo orçamento que COR-02 mediu como CORTADOR
+  const Expression src8 = pow(Xs() + number(1), number(8));
+  const FrontierReport cut = simplify_report(src8, Assumptions{}, tight);
+  check(cut.failed() && cut.failure == FailureKind::ResourceLimit &&
+            std::string(cut.reason) == "candidate_search_truncated" && cut.expression == src8,
+        "[DES12-F] corte de orçamento NAMED: ResourceLimit 'candidate_search_truncated'");
+  // PIN NEGATIVO old-contract COR-02: truncamento continua ausência muda na API pura.
+  check(simplify(src8, Assumptions{}, tight).is_null(),
+        "[DES12-F] PIN NEGATIVO COR-02: truncate segue Ausência explícita na API pura");
+}
+
+void frontier_simplify_ausencias_des12f() {
+  const FrontierReport nul = simplify_report(Expression());
+  check(nul.failed() && nul.failure == FailureKind::InvalidArgument &&
+            std::string(nul.reason) == "null_expression" && nul.expression.is_null(),
+        "[DES12-F] simplify_report entrada nula: InvalidArgument 'null_expression'");
+  const FrontierReport full = full_simplify_report(pow(Xs() + number(1), number(2)));
+  check(!full.failed() && !full.expression.is_null() && full.expression == full_simplify(
+            pow(Xs() + number(1), number(2))),
+        "[DES12-F] full_simplify_report converge sem recusa (espelha a API pura)");
+}
+
+void test_frontier_reports_collect_simplify_des12f() {
+  frontier_collect_des12f();
+  frontier_collect_variavel_invalida_des12f();
+  frontier_simplify_des12f();
+  frontier_simplify_ausencias_des12f();
+}
+
+}  // namespace
 void cenarios_regressao_api() {
   scenario("api-collect-agrupamento-real", test_api_collect_agrupamento_real);
   scenario("api-apart-fatoracao-q", test_api_apart_fatoracao_q);
+  scenario("frontier-reports-racionais-des12f", test_frontier_reports_racionais_des12f);
 }
 
 // Ordem dos cenarios legados preservada; so cabe em funcao propria para o portão de comprimento.
@@ -1047,6 +1201,8 @@ int main() {
   scenario("cor05-simplify-consume", test_cor05_simplify_consume);
   scenario("cor05-simplify-adversarial", test_cor05_simplify_adversarial);
   scenario("cor02-collect-variavel-invalida", test_cor02_collect_variavel_invalida);
+  scenario("frontier-reports-collect-simplify-des12f",
+           test_frontier_reports_collect_simplify_des12f);
   scenario("cor02-simplify-truncamento-mascarado", test_cor02_simplify_truncamento_mascarado);
   cenarios_regressao_api();
   return report("algebra-simplify-rational valida");

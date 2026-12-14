@@ -2198,6 +2198,45 @@ void test_vector_channels_surface() {
         "lista vazia é caso determinístico documentado: completo, zero componentes");
 }
 
+// [DES12-F] Superfície do canal adjunto de recusa estruturada (FrontierReport em
+// core/failure.hpp + família racional *_report): sucesso espelha a API pura byte-a-byte;
+// recusa sai NAMED (FailureKind::InvalidArgument + reason literal).
+void test_frontier_reports_des12f() {
+  const Expression frac = (pow(X(), 2) - 1) / (X() - 1);
+  const FrontierReport ok = cancel_report(frac);
+  check(!ok.failed() && ok.failure == FailureKind::None && ok.reason == nullptr &&
+            ok.expression == cancel(frac),
+        "[DES12-F] report em sucesso: None + forma identica a API pura");
+  const FrontierReport refusal = together_report(approximate(Numeric{0.5}) * X());
+  check(refusal.failed() && refusal.failure == FailureKind::InvalidArgument &&
+            std::string(refusal.reason) == "not_rationalizable",
+        "[DES12-F] recusa NAMED: InvalidArgument com reason diagnostico");
+  const FrontierReport apart_two = apart_report(number(1) / (X() + symbol("y")));
+  check(apart_two.failed() && std::string(apart_two.reason) == "no_unique_symbol" &&
+            !apart_two.expression.is_null(),
+        "[DES12-F] apart_report nomeia o sitio 'sem simbolo unico' e ecoa a entrada");
+}
+
+// [DES12-F] Superfície do canal adjunto para collect/simplify (sub-lote L2): sucesso espelha
+// a API pura; recusas/cortes saem NAMED (InvalidArgument/ResourceLimit + reason literal).
+void test_frontier_reports_collect_simplify_des12f() {
+  const Expression poly = number(3) * pow(X(), 2) + number(5) * X();
+  const FrontierReport collected = collect_report(poly, X());
+  check(!collected.failed() && collected.expression == collect(poly, X()),
+        "[DES12-F] collect_report sucesso espelha a API pura");
+  const FrontierReport composed = collect_report(poly, X() + number(1));
+  check(composed.failed() && composed.failure == FailureKind::InvalidArgument &&
+            std::string(composed.reason) == "non_atomic_variable",
+        "[DES12-F] collect_report variável composta: recusa NAMED");
+  const FrontierReport converged = simplify_report(pow(X() + number(1), number(2)));
+  check(!converged.failed() && converged.expression == simplify(pow(X() + number(1), number(2))),
+        "[DES12-F] simplify_report sucesso espelha a API pura");
+  const FrontierReport nul = simplify_report(Expression());
+  check(nul.failed() && std::string(nul.reason) == "null_expression" &&
+            full_simplify_report(pow(X(), 2)).failure == FailureKind::None,
+        "[DES12-F] simplify_report entrada nula NAMED + full_simplify_report exercitado");
+}
+
 // A suíte é uma TABELA de ponteiros: o orquestrador fica curto (portão de comprimento)
 // e a ordem dos grupos continua literal.
 int main() {
@@ -2213,7 +2252,8 @@ int main() {
     &test_core_gaps, &test_solver_surface, &test_known_limitations, &test_symbol_coverage,
     &test_latest_review_contracts, &test_structural_order, &test_asymmetric_boundaries, &test_matrices,
     &test_decimal_formatting, &test_exactness_vs_floating_point, &test_numeric_axis_declarations, &test_multiple_solutions_contract,
-    &test_vector_channels_surface};
+    &test_vector_channels_surface, &test_frontier_reports_des12f,
+    &test_frontier_reports_collect_simplify_des12f};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

@@ -85,5 +85,16 @@ std::optional<LinearForm> as_linear(const CanonPoly& poly, const std::string& at
                                     const Expression& variable);
 Rational linear_root(const LinearForm& form);   // raiz -intercept/slope (form já valida slope!=0)
 
+// --- [DES12-F] Recusa NOMEADA ----------------------------------------------------------
+// Resultado rotulado com o motivo estruturado da operacao que o produziu. reason==nullptr quando
+// a operacao concluiu dentro dos limites; caso contrario e um literal diagnostico ASCII que
+// nomeia o sitio de recusa (canal FrontierReport.publico). Permite que as APIs *_report e as
+// APIs puras antigas compartilhem UMA unica implementacao (fonte unica, sem logica duplicada):
+// a API pura ignora `reason`, o report o carrega.
+struct Tagged {
+  Expression expr;
+  const char* reason = nullptr;
+};
+
 }  // namespace algebra_detail
 }  // namespace symmath

@@ -22,6 +22,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/complexity.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 #include "symmath/engine/composition.hpp"  // ExprFunction
 #include "symmath/engine/limits.hpp"       // ResourceLimits
 
@@ -75,5 +76,16 @@ SYMMATH_API Expression refine(const Expression& expression, const Assumptions& a
 // Entrada malformada (expression nula) => ausencia explicita GuardedExpression{}.
 SYMMATH_API GuardedExpression simplify(const GuardedExpression& guarded,
                         const Assumptions& premises = Assumptions());
+
+// [DES12-F] Canal adjunto de recusa ESTRUTURADA (FrontierReport em core/failure.hpp) para a
+// família simplify/full_simplify: em sucesso, failure==None e a forma é idêntica à da API pura;
+// corte por ResourceLimits sai NAMED como ResourceLimit "candidate_search_truncated" (onde a API
+// pura devolve ausência muda via COR-02) e entrada nula como InvalidArgument "null_expression".
+// A identidade legítima classe-L ("procurei e nada mudou") permanece None — não é erro.
+SYMMATH_API FrontierReport simplify_report(const Expression& expression,
+                          const Assumptions& assumptions = Assumptions(),
+                          const SimplifyOptions& options = SimplifyOptions());
+SYMMATH_API FrontierReport full_simplify_report(const Expression& expression,
+                          const Assumptions& assumptions = Assumptions());
 
 }  // namespace symmath

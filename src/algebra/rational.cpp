@@ -29,6 +29,7 @@ using algebra_detail::poly_univariate_in;
 using algebra_detail::rf_from_expr;
 using algebra_detail::rf_reduce;
 using algebra_detail::rf_to_expr;
+using algebra_detail::Tagged;
 namespace ef = symmath::ef;
 
 constexpr std::size_t kWorkBudget = 4096;
@@ -258,56 +259,93 @@ std::optional<Expression> matching_base(const Expression& expression, const Cano
   return std::nullopt;
 }
 
-Expression apart_common(const Expression& expression, const std::optional<std::string>& forced_key) {
-  const auto context = rational_form(expression);
-  if (!context) return expression;
-  const std::optional<std::string> key = forced_key ? forced_key : sole_symbol_key(context->atoms);
-  if (!key || !poly_mentions(context->fn.den, *key)) return expression;
-  if (!poly_univariate_in(context->fn.num, *key)) return expression;   // residuos exigem polo numerico
-  const auto base = matching_base(expression, context->fn.den);
-  if (!base) return expression;
-  const auto shape = denominator_shape(*base, context->fn.den, *key, context->atoms);
-  if (!shape || !poles_are_distinct(*shape)) return expression;
-  const long long degree = poly_degree_in(context->fn.den, *key);
-  if (degree <= 0 || degree > static_cast<long long>(kMaxPoleCount)) return expression;
-  CanonPoly proper = context->fn.num;
-  if (poly_degree_in(context->fn.num, *key) >= degree) {
-    CanonBudget budget{kWorkBudget};
-    const auto step = canon_poly_div(context->fn.num, context->fn.den, budget);
-    if (!step) return expression;
-    proper = step->second;
+// [DES12-F] Parte propria num/den quando o grau do numerador exige divisao polinomial.
+// O motivo da falha sai NOMEADO por saida (nullptr = sucesso): fonte unica entre as APIs
+// apart antiga e apart_report.
+std::optional<CanonPoly> proper_part(const CanonPoly& num, const CanonPoly& den,
+                                     const std::string& key, long long degree,
+                                     const char** why) {
+  if (poly_degree_in(num, key) < degree) return num;
+  CanonBudget budget{kWorkBudget};
+  const auto step = canon_poly_div(num, den, budget);
+  if (!step) {
+    *why = "poly_division_failed";
+    return std::nullopt;
   }
-  const auto fractions = partial_fractions(proper, *shape, *key);
-  return fractions ? *fractions : expression;
+  return step->second;
+}
+
+// [DES12-F] Pipeline de parciais com recusa NOMEADA: cada sitio de rejeicao catalogado no
+// contrato DES-12 §2.1 carrega seu literal diagnostico em Tagged::reason; sucesso => reason==
+// nullptr. As APIs puras antigas ignoram o motivo (comportamento identico ao anterior por
+// construcao: mesmo corpo, mesma ordem de checagens); apart_report o empacota no canal adjunto.
+Tagged apart_tagged(const Expression& expression, const std::optional<std::string>& forced_key) {
+  const auto context = rational_form(expression);
+  if (!context) return Tagged{expression, "not_rationalizable"};
+  const std::optional<std::string> key = forced_key ? forced_key : sole_symbol_key(context->atoms);
+  if (!key) return Tagged{expression, "no_unique_symbol"};
+  if (!poly_mentions(context->fn.den, *key))
+    return Tagged{expression, "variable_absent_from_denominator"};
+  if (!poly_univariate_in(context->fn.num, *key))
+    return Tagged{expression, "numerator_not_univariate"};   // residuos exigem polo numerico
+  const auto base = matching_base(expression, context->fn.den);
+  if (!base) return Tagged{expression, "denominator_base_not_matched"};
+  const auto shape = denominator_shape(*base, context->fn.den, *key, context->atoms);
+  if (!shape) return Tagged{expression, "pole_shape_unsupported"};
+  if (!poles_are_distinct(*shape)) return Tagged{expression, "poles_not_distinct"};
+  const long long degree = poly_degree_in(context->fn.den, *key);
+  if (degree <= 0 || degree > static_cast<long long>(kMaxPoleCount))
+    return Tagged{expression, "degree_out_of_range"};
+  const char* division_failure = nullptr;
+  const auto proper = proper_part(context->fn.num, context->fn.den, *key, degree, &division_failure);
+  if (!proper) return Tagged{expression, division_failure};
+  const auto fractions = partial_fractions(*proper, *shape, *key);
+  return fractions ? Tagged{*fractions} : Tagged{expression, "partial_fractions_failed"};
+}
+
+// [DES12-F] Together/Cancel com os MESMOS sitos de recusa nomeados do contrato §2.1.
+Tagged together_tagged(const Expression& expression) {
+  const auto context = rational_form(expression);
+  if (!context) return Tagged{expression, "not_rationalizable"};
+  const auto result = rf_to_expr(context->fn, context->atoms);
+  return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
+}
+
+Tagged cancel_tagged(const Expression& expression) {
+  const auto context = rational_form(expression);
+  if (!context) return Tagged{expression, "not_rationalizable"};
+  CanonBudget budget{kWorkBudget};
+  const auto reduced = rf_reduce(context->fn, budget);
+  if (!reduced) return Tagged{expression, "reduce_failed"};
+  const auto result = rf_to_expr(*reduced, context->atoms);
+  return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
+}
+
+// Adapta o resultado rotulado interno ao canal publico adjunto: motivo presente => recusa
+// ESTRUTURADA InvalidArgument nomeada; ausencia de motivo => sucesso dentro dos limites.
+FrontierReport frontier_of(const Tagged& tagged) {
+  if (!tagged.reason) return FrontierReport{tagged.expr, FailureKind::None, nullptr};
+  return FrontierReport{tagged.expr, FailureKind::InvalidArgument, tagged.reason};
 }
 
 }  // namespace
 
 Expression together(const Expression& expression) {
-  const auto context = rational_form(expression);
-  if (!context) return expression;                 // fora do domínio racional: identidade honesta
-  const auto result = rf_to_expr(context->fn, context->atoms);
-  return result ? *result : expression;
+  return together_tagged(expression).expr;
 }
 
 Expression apart(const Expression& expression) {
-  return apart_common(expression, std::nullopt);
+  return apart_tagged(expression, std::nullopt).expr;
 }
 
 Expression apart(const Expression& expression, const Expression& variable) {
   CanonBudget budget{kWorkBudget};
   const auto key = canon_atom_key(variable, budget);
-  return apart_common(expression, key);
+  return apart_tagged(expression, key).expr;
 }
 
 Expression cancel(const Expression& expression) {
-  const auto context = rational_form(expression);
-  if (!context) return expression;
-  CanonBudget budget{kWorkBudget};
-  const auto reduced = rf_reduce(context->fn, budget);
-  if (!reduced) return expression;
-  const auto result = rf_to_expr(*reduced, context->atoms);
-  return result ? *result : expression;
+  return cancel_tagged(expression).expr;
 }
 
 GuardedExpression cancel_with_domain(const Expression& expression) {
@@ -349,6 +387,28 @@ std::optional<GuardedExpression> rational_equivalent(const Expression& lhs, cons
   note_denominator_conditions(guarded.conditions, lhs);
   note_denominator_conditions(guarded.conditions, rhs);
   return guarded;
+}
+
+// [DES12-F] Canais adjuntos de recusa NOMEADA (contrato docs/reference/
+// contrato_des12_identidade_vs_ausencia.md §5): cada report devolve o MESMO resultado da API
+// pura correspondente — mais o motivo estruturado quando houve recusa. As APIs antigas continuam
+// vivas com seu contrato R original; novos consumers migram para os reports.
+FrontierReport together_report(const Expression& expression) {
+  return frontier_of(together_tagged(expression));
+}
+
+FrontierReport apart_report(const Expression& expression) {
+  return frontier_of(apart_tagged(expression, std::nullopt));
+}
+
+FrontierReport apart_report(const Expression& expression, const Expression& variable) {
+  CanonBudget budget{kWorkBudget};
+  const auto key = canon_atom_key(variable, budget);
+  return frontier_of(apart_tagged(expression, key));
+}
+
+FrontierReport cancel_report(const Expression& expression) {
+  return frontier_of(cancel_tagged(expression));
 }
 
 }  // namespace symmath

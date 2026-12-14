@@ -364,4 +364,28 @@ Expression refine(const Expression& expression, const Assumptions& assumptions) 
   return choose_best(expression, options.cost, ordered_candidates(options, std::move(forms)));
 }
 
+// [DES12-F] Canal adjunto de recusa ESTRUTURADA (contrato DES-12 §5). Em sucesso, a forma é
+// IDÊNTICA à da API pura (mesmo build_candidates/choose_best — delegacao por construcao); o que
+// muda é o sinal: corte por ResourceLimits (hoje ausência mudo via COR-02 choose_searched) sai
+// NAMED como ResourceLimit e a entrada nula como InvalidArgument. A identidade legítima classe-L
+// permanece None: "procurei e nada mudou" não é erro.
+FrontierReport simplify_report(const Expression& expression, const Assumptions& assumptions,
+                               const SimplifyOptions& options) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  const CandidateSearch search = build_candidates(expression, assumptions, options);
+  if (search.truncated)
+    return FrontierReport{expression, FailureKind::ResourceLimit, "candidate_search_truncated"};
+  return FrontierReport{choose_best(search.origin, options.cost, search.forms),
+                        FailureKind::None, nullptr};
+}
+
+FrontierReport full_simplify_report(const Expression& expression,
+                                    const Assumptions& assumptions) {
+  SimplifyOptions extended;
+  // Mesmo criterio do par antigo: escopo Extended só sem lista propria de transformações.
+  extended.scope = TransformationScope::Extended;
+  return simplify_report(expression, assumptions, extended);
+}
+
 }  // namespace symmath

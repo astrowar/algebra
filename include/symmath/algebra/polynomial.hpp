@@ -8,12 +8,24 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 
 namespace symmath {
 
 // Agrupa termos pela(s) variavel(is) indicada(s).
 SYMMATH_API Expression collect(const Expression& expression, const Expression& variable);
 SYMMATH_API Expression collect(const Expression& expression,
+                   const std::vector<Expression>& variables);
+
+// [DES12-F] Canal adjunto de recusa ESTRUTURADA (FrontierReport em core/failure.hpp): as três
+// frentes que hoje são silenciosas (variável NÃO-atômica -> ausência mudo COR-02; fora do domínio
+// polinomial -> identidade classe R; falha de renderização -> ausência mudo) saem NAMED com o
+// MESMO resultado matemático da API pura. Sem recusa: failure==None e a forma é idêntica à da
+// API pura. Política conservadora documentada: se QUALQUER variável do vetor caiu fora do domínio,
+// o report marca InvalidArgument "outside_polynomial_domain" e `.expression` ecoa a entrada
+// ORIGINAL (ausência > palpite: o consumidor não trata saída parcial como coleta completa).
+SYMMATH_API FrontierReport collect_report(const Expression& expression, const Expression& variable);
+SYMMATH_API FrontierReport collect_report(const Expression& expression,
                    const std::vector<Expression>& variables);
 
 SYMMATH_API Expression coefficient(const Expression& expression, const Expression& variable);

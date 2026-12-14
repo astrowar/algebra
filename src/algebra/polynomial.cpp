@@ -391,20 +391,71 @@ std::optional<Expression> collect_powers(const PolyContext& context, const std::
 
 // Uma variável por passo: fora do domínio polinomial a identidade honesta é mantida (pin P-fraction);
 // falha de AGRUPAMENTO/renderização é AUSÊNCIA (convenção COR-02), nunca identidade disfarçada.
-Expression collect(const Expression& expression, const std::vector<Expression>& variables) {
-  Expression current = expression;
+namespace {
+
+// [DES12-F] Resultado duplo do pipeline de collect (fonte unica): os DOIS canais públicos leem
+// deste mesmo corpo — a API antiga preserva seu contrato EXATO (ausência mudo nas faltas duras,
+// identidade no skip de domínio) e o canal adjunto nomeia cada frente com FailedKind estruturado.
+struct CollectResult {
+  Expression collected;                 // forma agrupada (identidade preservada no skip de domínio)
+  bool domain_skipped = false;          // alguma variável caiu fora do domínio polinomial
+  const char* hard_failure = nullptr;   // non_atomic_variable / collect_render_failed (COR-02)
+};
+
+CollectResult collect_internal(const Expression& expression,
+                               const std::vector<Expression>& variables) {
+  CollectResult result;
+  result.collected = expression;
   for (const Expression& variable : variables) {
     // [COR-02] Variável NÃO atômica é entrada fora do domínio, não "nada a fazer": devolve AUSÊNCIA
     // em vez da identidade silenciosa, alinhando com as irmãs coefficient()/exponent().
     const auto key = atom_of(variable);
-    if (!key) return Expression();
-    const auto context = canonicalize(current);
-    if (!context) continue;                             // fora do domínio: identidade honesta
+    if (!key) {
+      result.hard_failure = "non_atomic_variable";
+      return result;
+    }
+    const auto context = canonicalize(result.collected);
+    if (!context) {
+      result.domain_skipped = true;                        // fora do domínio: identidade honesta
+      continue;
+    }
     const auto grouped = collect_powers(*context, *key, variable);
-    if (!grouped) return Expression();                  // renderização falhou: ausência muda
-    current = *grouped;
+    if (!grouped) {
+      result.hard_failure = "collect_render_failed";       // renderização falhou: ausência muda
+      return result;
+    }
+    result.collected = *grouped;
   }
-  return current;
+  return result;
+}
+
+FrontierReport frontier_collect(const CollectResult& result, const Expression& expression) {
+  if (result.hard_failure)
+    return FrontierReport{expression, FailureKind::InvalidArgument, result.hard_failure};
+  // Política conservadora documentada no header: qualquer variável fora do domínio marca a operação
+  // inteira como recusa com eco da entrada ORIGINAL (ausência > palpite: saída parcial não pode ser
+  // lida como coleta completa). No caso univariado isto coincide exatamente com a identidade antiga.
+  if (result.domain_skipped)
+    return FrontierReport{expression, FailureKind::InvalidArgument, "outside_polynomial_domain"};
+  return FrontierReport{result.collected, FailureKind::None, nullptr};
+}
+
+}  // namespace
+
+Expression collect(const Expression& expression, const std::vector<Expression>& variables) {
+  const CollectResult result = collect_internal(expression, variables);
+  return result.hard_failure ? Expression() : result.collected;   // contrato antigo intacto
+}
+
+// [DES12-F] Canais adjuntos de recusa NOMEADA (contrato DES-12 §5): mesmo resultado matemático
+// da API pura + motivo estruturado quando houve recusa.
+FrontierReport collect_report(const Expression& expression, const Expression& variable) {
+  return frontier_collect(collect_internal(expression, {variable}), expression);
+}
+
+FrontierReport collect_report(const Expression& expression,
+                              const std::vector<Expression>& variables) {
+  return frontier_collect(collect_internal(expression, variables), expression);
 }
 
 Expression coefficient(const Expression& expression, const Expression& variable) {
