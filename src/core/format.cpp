@@ -166,8 +166,42 @@ const char* predicate_label(PredicateKind kind) {
     case PredicateKind::Greater: return "greater";
     case PredicateKind::Less: return "less";
     case PredicateKind::Equal: return "equal";
+    case PredicateKind::Even: return "even";   // [ABSTRACT] fatia QV2-8
+    case PredicateKind::Odd: return "odd";
+    case PredicateKind::Periodic: return "periodic";
   }
   return "?";
+}
+
+// Corpo de um Assumption entre parênteses: args por kind. Extraído para manter
+// format(const Assumption&) pequena (portão de comprimento da missão).
+void dump_assumption_args(const Assumption& assumption, Buffer& out) {
+  switch (assumption.kind) {
+    case PredicateKind::Real:
+    case PredicateKind::Integer:
+    case PredicateKind::Positive:
+    case PredicateKind::Nonzero:
+      dump(assumption.subject, out);
+      break;
+    case PredicateKind::Even:
+    case PredicateKind::Odd:
+      dump(assumption.subject, out);   // [ABSTRACT] paridade sem argumentos
+      break;
+    case PredicateKind::Periodic:
+      dump(assumption.subject, out);   // [ABSTRACT] periodic(f,T): período no campo lhs
+      if (!assumption.lhs.is_null()) {
+        out.character(',');
+        dump(assumption.lhs, out);
+      }
+      break;
+    case PredicateKind::Greater:
+    case PredicateKind::Less:
+    case PredicateKind::Equal:
+      dump(assumption.lhs, out);
+      out.view(assumption.kind == PredicateKind::Equal ? "==" : ",");
+      dump(assumption.rhs, out);
+      break;
+  }
 }
 
 }  // namespace
@@ -199,21 +233,7 @@ std::string format(const Assumption& assumption) {
   Buffer out;
   out.view(predicate_label(assumption.kind));
   out.character('(');
-  switch (assumption.kind) {
-    case PredicateKind::Real:
-    case PredicateKind::Integer:
-    case PredicateKind::Positive:
-    case PredicateKind::Nonzero:
-      dump(assumption.subject, out);
-      break;
-    case PredicateKind::Greater:
-    case PredicateKind::Less:
-    case PredicateKind::Equal:
-      dump(assumption.lhs, out);
-      out.view(assumption.kind == PredicateKind::Equal ? "==" : ",");
-      dump(assumption.rhs, out);
-      break;
-  }
+  dump_assumption_args(assumption, out);
   out.character(')');
   return out.str();
 }

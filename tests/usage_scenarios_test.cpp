@@ -542,6 +542,22 @@ void scenario_approximate_value() {
                 "nome do tipo nativo é recusado em custom_function");
 }
 
+// [ABSTRACT] Superfície pública da fatia QV2-8 (predicados de paridade/periodicidade): o
+// cenário exercita as DECLARAÇÕES novas para o portão api_symbol_coverage; a semântica
+// matemática vive em tests/modules/algebra_simplify_rational_test.cpp ([ABSTRACT] paridade-*).
+void scenario_abstract_parity_surface() {
+  const Identifier f{"F"};
+  check(format(even(abstract_function(f))) == "even(F())", "paridade even declara sobre a função");
+  check(format(odd(custom_function(f, {X()}))) == "odd(F(x))",
+        "odd aceita forma aplicada ou abstrata — matching por identidade");
+  check(format(periodic(abstract_function(f), number(2))) == "periodic(F(),2)",
+        "periodic guarda T no campo lhs existente (zero struct nova)");
+  const Assumptions hyp{even(abstract_function(f)), odd(symbol("g")),
+                        periodic(abstract_function(f), N(2))};
+  check(hyp.has_even(custom_function(f, {X()})), "has_even casa mesmo entre formas aplicada/abstrata");
+  check(hyp.has_odd(symbol("g")) && !hyp.has_odd(X()), "has_odd por token; símbolos não-paridade ficam fora");
+}
+
 
 }  // namespace
 
@@ -568,6 +584,7 @@ int main() {
   scenario("armadilhas-de-cas-embarcado", scenario_embedded_cas_pitfalls);
   scenario("torre-numerica", scenario_number_tower);
   scenario("valor-aproximado", scenario_approximate_value);
+  scenario("[ABSTRACT] paridade-superficie-qv2-8", scenario_abstract_parity_surface);
 
   return report("cenários de uso viáveis");
 }

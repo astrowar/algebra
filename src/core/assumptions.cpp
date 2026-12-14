@@ -16,6 +16,9 @@ const char* predicate_kind_name(PredicateKind kind) {
     case PredicateKind::Greater: return "greater";
     case PredicateKind::Less: return "less";
     case PredicateKind::Equal: return "equal";
+    case PredicateKind::Even: return "even";
+    case PredicateKind::Odd: return "odd";
+    case PredicateKind::Periodic: return "periodic";
   }
   return "?";
 }
@@ -55,6 +58,32 @@ bool Assumptions::has_nonzero(const Expression& x) const {
   });
 }
 
+// [ABSTRACT] Token de função para matching por identidade: Fn custom → fn_identity;
+// Symbol/Constant → symbol_id; demais → vazio (match cai para igualdade estrutural).
+Identifier function_token_of(const Expression& e) {
+  if (is_custom_function(e)) return custom_function_name(e);
+  if (e.type() == NodeType::Symbol || e.type() == NodeType::Constant)
+    return e.symbol_identity();
+  return Identifier();
+}
+
+bool parity_item_matches(const Assumption& a, PredicateKind kind, const Expression& f) {
+  if (a.kind != kind) return false;
+  if (expr_equal(a.subject, f)) return true;
+  const Identifier declared = function_token_of(a.subject);
+  return !declared.empty() && declared == function_token_of(f);
+}
+
+bool Assumptions::has_even(const Expression& f) const {
+  return std::any_of(items_.begin(), items_.end(),
+                     [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Even, f); });
+}
+
+bool Assumptions::has_odd(const Expression& f) const {
+  return std::any_of(items_.begin(), items_.end(),
+                     [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Odd, f); });
+}
+
 // Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07.
 bool Assumptions::implies_positive(const Expression& x) const { return has_positive(x); }
 
@@ -87,8 +116,19 @@ SYMMATH_PREDICATE(real, PredicateKind::Real)
 SYMMATH_PREDICATE(integer, PredicateKind::Integer)
 SYMMATH_PREDICATE(positive, PredicateKind::Positive)
 SYMMATH_PREDICATE(nonzero, PredicateKind::Nonzero)
+SYMMATH_PREDICATE(even, PredicateKind::Even)
+SYMMATH_PREDICATE(odd, PredicateKind::Odd)
 
 #undef SYMMATH_PREDICATE
+
+// [ABSTRACT] QV2-8: período no campo lhs existente — zero mudança na struct pública.
+Assumption periodic(const Expression& f, const Expression& period) {
+  Assumption a;
+  a.kind = PredicateKind::Periodic;
+  a.subject = f;
+  a.lhs = period;
+  return a;
+}
 
 Assumption greater(const Expression& lhs, const Expression& rhs) {
   Assumption a;

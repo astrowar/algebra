@@ -503,6 +503,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -699,8 +702,10 @@ Assumption::Assumption
 Assumptions::Assumptions
 Assumptions::empty
 Assumptions::has_equal
+Assumptions::has_even
 Assumptions::has_integer
 Assumptions::has_nonzero
+Assumptions::has_odd
 Assumptions::has_positive
 Assumptions::has_real
 Assumptions::implies_positive
@@ -713,10 +718,13 @@ assumptions
 condition_policy_name
 conjunction
 equal
+even
 greater
 integer
 less
 nonzero
+odd
+periodic
 positive
 predicate_kind_name
 real
@@ -1355,7 +1363,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 601._
+_Total de símbolos públicos listados: 606._
 
 ---
 
@@ -1725,7 +1733,8 @@ SYMMATH_API bool has_residual_term(const Expression& expression)
 
 ```cpp
 enum class PredicateKind
-Real, Integer, Positive, Nonzero, Greater, Less, Equal
+Real, Integer, Positive, Nonzero, Greater, Less, Equal,
+  Even, Odd, Periodic
 SYMMATH_API const char* predicate_kind_name(PredicateKind kind)
 struct Assumption
 
@@ -1747,6 +1756,8 @@ struct Assumption
   SYMMATH_API bool has_integer(const Expression& n) const
   SYMMATH_API bool has_positive(const Expression& x) const
   SYMMATH_API bool has_nonzero(const Expression& x) const
+  SYMMATH_API bool has_even(const Expression& f) const
+  SYMMATH_API bool has_odd(const Expression& f) const
   SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const
   SYMMATH_API bool implies_positive(const Expression& x) const
 SYMMATH_API Assumptions conjunction(const Assumptions& a, const Assumptions& b)
@@ -1755,6 +1766,9 @@ SYMMATH_API Assumption real(const Expression& x)
 SYMMATH_API Assumption integer(const Expression& n)
 SYMMATH_API Assumption positive(const Expression& x)
 SYMMATH_API Assumption nonzero(const Expression& x)
+SYMMATH_API Assumption even(const Expression& f)
+SYMMATH_API Assumption odd(const Expression& f)
+SYMMATH_API Assumption periodic(const Expression& f, const Expression& period)
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs)
 SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs)
 SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs)

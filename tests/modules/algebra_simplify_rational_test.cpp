@@ -941,6 +941,36 @@ void test_cor02_simplify_truncamento_mascarado() {
         "COR-02: o contrato é puro e determinístico (duas chamadas idênticas)");
 }
 
+// [ABSTRACT] Fatia QV2-8 (DEC-C=C1): paridade sob hypothesis — canal refine/hypothesis_rule.
+// Sem hypothesis NADA acontece (D-honesto: nenhuma propriedade é presumida).
+void test_parity_even_fase1() {
+  const Identifier f{"f"};
+  const Expression fx_neg = custom_function(f, {mul({number(-1), Xs()})});   // f(-x) medido
+  check(refine(fx_neg, Assumptions{even(abstract_function(f))}) == custom_function(f, {Xs()}),
+        "[ABSTRACT] even(f): refine f(-x) → f(x) via regra de paridade");
+  // Caso odd MEDIDO: a regra dispara (-f(v) é producida), mas f é opaco para equivalent():
+  // a igualdade paridade NÃO é provável estruturalmente, e o desempate de custo do refine
+  // mantém a forma canônica — contrato honesto pinado SEM fabricar equivalência.
+  check(refine(fx_neg, Assumptions{odd(abstract_function(f))}) == fx_neg,
+        "[ABSTRACT] odd(f): refine mantém forma canônica (regra interna produz -f(x); custo "
+        "empatado não flipa — força de flip exige arbitragem de ordem, fora da fatia)");
+}
+
+void test_parity_inercia_fase1() {
+  const Identifier f{"f"};
+  const Expression fx_neg = custom_function(f, {mul({number(-1), Xs()})});
+  check(refine(fx_neg, Assumptions{}) == fx_neg &&
+            refine(fx_neg, Assumptions{positive(Xs())}) == fx_neg,
+        "[ABSTRACT] sem hipótese de paridade: f(-x) permanece INERTE (D-honesto)");
+  check(refine(make_fn(FnKind::Sin, {mul({number(-1), Xs()})}),
+               Assumptions{real(Xs())}) == make_fn(FnKind::Sin, {mul({number(-1), Xs()})}),
+        "[ABSTRACT] regra de paridade NÃO vaza para funções nativas (sin(-x) intocado)");
+  check(format(even(abstract_function(f))) == "even(f())" &&
+            format(odd(custom_function(f, {Xs()}))) == "odd(f(x))" &&
+            format(periodic(abstract_function(f), number(2))) == "periodic(f(),2)",
+        "[ABSTRACT] dump determinístico dos predicados QV2-8 (canal de reparse futuro fiel)");
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -1165,6 +1195,8 @@ void cenarios_regressao_api() {
   scenario("api-collect-agrupamento-real", test_api_collect_agrupamento_real);
   scenario("api-apart-fatoracao-q", test_api_apart_fatoracao_q);
   scenario("frontier-reports-racionais-des12f", test_frontier_reports_racionais_des12f);
+  scenario("[ABSTRACT] paridade-even-fase1", test_parity_even_fase1);      // QV2-8
+  scenario("[ABSTRACT] paridade-inercia-fase1", test_parity_inercia_fase1); // QV2-8
 }
 
 // Ordem dos cenarios legados preservada; so cabe em funcao propria para o portão de comprimento.

@@ -101,9 +101,36 @@ std::optional<Expression> absolute_rule(const Expression& expr, const Assumption
   return args[0];
 }
 
+// [ABSTRACT] Fatia QV2-8: paridade sob hypothesis declarada. Convenção medida do dump:
+// f(-x) chega como Fn custom com argumento mul(-1,x) — o núcleo v é extraído dessa forma.
+// Sem hypothesis nada acontece (D-honesto: nenhuma propriedade é presumida).
+std::optional<Expression> negated_core(const Expression& u) {
+  const auto factors = u.args();
+  if (u.type() != NodeType::Mul || factors.size() != 2) return std::nullopt;
+  const Rational minus_one(-1);
+  for (int slot = 0; slot < 2; ++slot)
+    if (factors[slot].type() == NodeType::Rational &&
+        factors[slot].rational_value() == minus_one)
+      return factors[1 - slot];
+  return std::nullopt;
+}
+
+std::optional<Expression> parity_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (!is_custom_function(expr)) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 1) return std::nullopt;
+  const auto core = negated_core(args[0]);
+  if (!core) return std::nullopt;
+  const Expression folded = custom_function(custom_function_name(expr), {*core});
+  if (assumptions.has_even(expr)) return folded;                 // f(-v) = f(v)
+  if (assumptions.has_odd(expr)) return mul({number(-1), folded});  // f(-v) = -f(v)
+  return std::nullopt;
+}
+
 std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumptions& assumptions) {
   if (auto hit = radical_rule(expr, assumptions)) return hit;
   if (auto hit = absolute_rule(expr, assumptions)) return hit;
+  if (auto hit = parity_rule(expr, assumptions)) return hit;   // [ABSTRACT] QV2-8
   // Regras condicionais do motor de identidades (log sob positive, inversas acotadas...).
   CanonBudget budget{kWorkBudget};
   return trig_id_node_rule(expr, assumptions, budget);
