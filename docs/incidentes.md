@@ -69,3 +69,15 @@ commits chore(incidentes):
 | Três chamadas paralelas para o mesmo micro-commit | Due dispatches simultâneos (orquestrador + dono do hunk) mais a resposta cruzada do mantenedor; índice já continha o path staged | Instrução anti-colisão explícita: executar UMA vez só, tratar as demais como cancelada/redundante e reportar qual execução estava no índice ⇒ **execução única confirmada, zero commit duplicado** | `4502228` |
 
 Mecanismo comum ratificado como disciplina da casa (aplica-se SIMETRICAMENTE aos dois lados): **(1)** numstat só se declara DEPOIS de medir a tree no estado final — descrição de intenção ≠ edição feita; **(2)** re-verificação no MOMENTO EXATO do stage com pára-reportar diante de qualquer mudança; **(3)** disclosure espontânea sem punição (INC-03 reforçado), porque é ela que permitiu cancelar uma chamada antes de produzir commit duplicado; **(4)** correção sempre À FRENTE com atribuição nomina e causa-raiz no corpo — nunca amend nem history rewrite sobre commit pushado. Valor da disciplina aparece justamente quando race de timing ou dossier aspiracional produziria texto que se contradiz no instante da entrada; nenhuma das três ocorrências vazou para origin/v2 sem correção versionada.
+
+## INC-04 (staging parcial — EOL/CRLF) — escrita git fora de padrão durante hunk-staging, RECUPERADA sem perda
+
+Contexto: commit `5e64eb1` (lote DES-12-CONTRATO) exigia staging PARCIAL de um path compartilhado com WIP de outra frente.
+
+| Evento | Detalhe | Consequência |
+|---|---|---|
+| Tentativa inicial | `git apply --cached` falhou porque o patch portou CRLF ao blob do índice | stage não aplicado; nenhum efeito colateral |
+| Sequência subsequente | um comando chegou a **sobrescrever a WIP da worktree via checkout-HEAD** | VIOLAÇÃO DA REGRA DE OURO na forma-reversível (INC-03 proíbe checkout/restore/stash/reset/clean a todos que não sejam o dono do commit — e mesmo ele só usa add/commit/push) |
+| Recuperação | patch completo preservado em `.szwork/full_test_diff.patch`; `cmp` diff-atual == patch-original verificado; stage final reconstruído deterministicamente (blob HEAD + 6 linhas verbatim da worktree com LF puro; zero CR medido no blob staged) | NENHUM dado do dono perdido nem alterado; condição de PARAR sobre hunk misturado nunca acionou no estado final |
+
+Regra reforçada (vale para TODOS os canais): a regra de ouro cobre também as formas que PAREDEM reversíveis — `checkout`, `restore`, `stash`, `reset`, `clean` são proibidos universalmente; reverter arquivo = edição manual de volta ou `git show HEAD:path > path`. Para staging parcial de path compartilhado o procedimento canônico é `git add -p` OU reconstrução determinística do blob a partir de fontes verificadas — nunca sobrescrever a worktree. Disclosure espontânea no corpo do commit foi tratada como padrão esperado desta casa (sem punição), exatamente como INC-03 estabeleceu; o valor do registro está em tornar o modo-falha visível para o próximo canal que precisar de hunk-staging.
