@@ -82,7 +82,7 @@ bool unit_product(const Rational& left, const Rational& right) {
 }
 
 // sqrt(x^2) -> x somente com positive(x): sem ela o resultado correto seria |x|.
-std::optional<Expression> radical_rule(const Expression& expr, const Assumptions& assumptions) {
+std::optional<Expression> power_radical_rule(const Expression& expr, const Assumptions& assumptions) {
   const auto args = expr.args();
   if (args.size() != 2 || args[0].type() != NodeType::Pow) return std::nullopt;
   const auto inner = args[0].args();
@@ -92,6 +92,27 @@ std::optional<Expression> radical_rule(const Expression& expr, const Assumptions
   if (!unit_product(inner[1].rational_value(), args[1].rational_value())) return std::nullopt;
   if (!assumptions.has_positive(inner[0])) return std::nullopt;
   return inner[0];
+}
+
+// [ROAD-001] sqrt(x·x) -> x sob positive(x): a forma PRODUTO do mesmo quadrado perfeito.
+// Mesma disciplina da forma pow: sem positive(x) o certo seria |x| — ausência honesta.
+// Base com outro conteúdo (x·y, x³, coeficiente) NÃO casa: recusa nomeada pelo retorno nulo.
+std::optional<Expression> product_square_rule(const Expression& expr, const Assumptions& assumptions) {
+  const auto args = expr.args();
+  if (args.size() != 2 || args[0].type() != NodeType::Mul ||
+      args[1].type() != NodeType::Rational)
+    return std::nullopt;
+  const Rational one_half(1, 2);
+  if (args[1].rational_value() != one_half) return std::nullopt;
+  const auto factors = args[0].args();
+  if (factors.size() != 2 || !(factors[0] == factors[1])) return std::nullopt;
+  if (!assumptions.has_positive(factors[0])) return std::nullopt;
+  return factors[0];
+}
+
+std::optional<Expression> radical_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (auto hit = power_radical_rule(expr, assumptions)) return hit;
+  return product_square_rule(expr, assumptions);
 }
 
 std::optional<Expression> absolute_rule(const Expression& expr, const Assumptions& assumptions) {

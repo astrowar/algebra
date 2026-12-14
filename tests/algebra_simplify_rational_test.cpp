@@ -563,6 +563,27 @@ void test_refine_hipoteses() {
         "RF-01 sem hipótese: a forma NÃO pode perder a restrição de domínio");
 }
 
+// ROAD-001 (triagem roadmap v0.4 §2.1): sqrt(x·x) -> x sob positive(x) na forma PRODUTO.
+// Esperado construído por definição (x>0 ⇒ raiz quadrada principal de x² é x), nunca da saída
+// do motor; casos onde a resposta correta é RECUSAR entram como igualdade com a entrada.
+void test_refine_produto_quadrado_road001() {
+  check(refine(sqrt(Xs() * Xs()), assumptions({positive(Xs())})) == Xs(),
+        "R01: refine(sqrt(x*x), positive(x)) == x (forma produto, resíduo do tour)");
+  check(refine(sqrt(Ys() * Ys()), assumptions({positive(Ys())})) == Ys(),
+        "R02: outra variável — a família, não só o caso pinado");
+  check(refine(number(2) * sqrt(Xs() * Xs()), assumptions({positive(Xs())})) ==
+            number(2) * Xs(),
+        "R03: escala por fora — 2·sqrt(x*x) = 2x sob positive(x)");
+  check(refine(sqrt(Xs() * Xs()), Assumptions()) == sqrt(Xs() * Xs()),
+        "R04 sem positive(x): permanece a entrada (o certo seria |x| — ausência honesta)");
+  check(refine(sqrt(Xs() * Ys()), assumptions({positive(Xs()), positive(Ys())})) ==
+            sqrt(Xs() * Ys()),
+        "R05 produto não-quadrado perfeito: recusa honesta");
+  check(refine(sqrt(Xs() * Xs() * Xs()), assumptions({positive(Xs())})) ==
+            sqrt(Xs() * Xs() * Xs()),
+        "R06 expoente ímpar não colapsa — recusa honesta");
+}
+
 // T02/COR-03 (D7): inteiro grande atravessa evaluate_numeric EXATO — a politicização
 // numérica nunca contamina Rational com double, mesmo fora do intervalo de long long.
 void test_avaliacao_numerica_grande_d7() {
@@ -1320,6 +1341,7 @@ static int symmath_suite_algebra_simplify_rational() {
   scenario("simplify_identidades", test_simplify_identidades);
   scenario("candidatos_criterio", test_candidatos_criterio);
   scenario("refine_hipoteses", test_refine_hipoteses);
+  scenario("refine_produto_quadrado_road001", test_refine_produto_quadrado_road001);
   scenario("gr_f4_f5_pipeline_nao_vazio", test_gr_f4_f5_pipeline_nao_vazio);
   scenario("avaliacao_numerica_grande_d7", test_avaliacao_numerica_grande_d7);
   scenario("rational_equivalent_dec01", test_rat_equiv_directas_a05_a06);
