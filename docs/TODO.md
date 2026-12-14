@@ -176,7 +176,7 @@ Nota de fechamento da campanha de tamanho: missão otimizacao-tamanho ENCERRADA 
 | DES-03 (=D15) | Semântica dos relacionais: faltam valor de verdade, dobra entre literais e impressão matemática | parcial | PENDENTE |
 | DES-04 (=D25) | Orçamento restrito completo: arena/nó compacto/traversal iterativo (tetos de bytes já existem) | parcial | PENDENTE (casa com LONG-03) |
 | DES-05 (=D27) | Identifier sem heap até o fim: `<sstream>` do formatador ainda pendente | parcial | PENDENTE |
-| SM-1 / **SOLV-D1** | Triado formalmente pela auditoria retomada: **S2 FALSE-COMPLETE**. A identidade de quadrática perfeita `x²+2x+1=(x+1)²` devolve solve `Complete` + `proven_empty==TRUE` alegando "vazio provado" quando TODO x é solução (o colapso de multiplicidade vira semântica-de-conjunto enganosa). PROPOSTA DO AUDITOR anexada: canal para "identemente satisfeita" — NÃO implementar ad-hoc: é PRÉ-REQUISITO nomeado do General Solution Manager / Bloco 5 de docs/missao_solver_engine.md, logo agenda junto com a execução do solver-engine OU como mini-correção isolada se o usuário liberar antes | auditoria pré-correção `f40f496`; probe solve_deep_probe.cpp; triagem SOLV-D1 da auditoria retomada | PENDENTE (candidato de correção; priorizar junto ao adendo HY-01 já atribuído) |
+| SM-1 / **SOLV-D1** | EM FRENTE PRÓPRIA (`fix-solvd1`, despachada pelo orquestrador — ordem 1 do pacote pós-questionário). Triado formalmente pela auditoria **retomada integralmente SE1–SE5 oficial** (NÃO restrita a SOLV-001): **S2 FALSE-COMPLETE**. A identidade de quadrática perfeita `x²+2x+1=(x+1)²` devolve solve `Complete` + `proven_empty==TRUE` alegando "vazio provado" quando TODO x é solução (o colapso de multiplicidade vira semântica-de-conjunto enganosa). PROPOSTA DO AUDITOR anexada: canal para "identemente satisfeita" — NÃO implementar ad-hoc: é PRÉ-REQUISITO nomeado do General Solution Manager / Bloco 5 de docs/missao_solver_engine.md, logo agenda junto com a execução do solver-engine OU como mini-correção isolada se o usuário liberar antes | auditoria pré-correção `f40f496`; probe solve_deep_probe.cpp; triagem SOLV-D1 da auditoria retomada | PENDENTE (candidato de correção; priorizar junto ao adendo HY-01 já atribuído) |
 | DES-06 | Integrais impróprias GAUSSIANAS em ℝ (`∫₋∞^∞ e^(−ax²)·pol(x)dx`): pré-requisito dos elementos de matriz quânticos ⟨m|xᵏ|n⟩ do oscilador anarmônico; hoje `definite_integral` exige bordas racionais ⇒ NotSupported honesto (pinado no cenário `oscilador-anarmonico-perturbativo`) | tests/physics_scenarios_test.cpp (cenário OSC-PT); examples/quartic_oscillator.cpp etapa 2 | PENDENTE |
 | DES-07 | Polinômios de HERMITE nativos (`H_n` fora do catálogo; base φₙ só entra como custom_function opaca, logo nenhuma integral de matriz fecha simbolicamente) | tests/physics_scenarios_test.cpp (pin de catálogo OSC-PT) | PENDENTE |
 | DES-08 | Autovalores NUMÉRICOS iterativos (Jacobi/QR p/ matriz simétrica): `eigensystem` só conhece charpoly fechado — grau ≥5 irredutível cai em Abel-Ruffini (companheira de t⁵−t−1 → NotSupported, pinado), o que bloqueia estruturalmente a rota hamiltoniana-FD do oscilador anarmônico | tests/physics_scenarios_test.cpp (pin OSC-PT); examples/quartic_oscillator.cpp resumo | PENDENTE |
@@ -209,6 +209,27 @@ Nota de fechamento da campanha de tamanho: missão otimizacao-tamanho ENCERRADA 
 ### Ordem de execução determinada (registrada em docs/decisiones.md)
 1. DEC-08 · 2. DEC-01(B)+DEC-06(B) · 3. N3(C)+N4(A) · 4. DEC-04(B) · 5. DEC-05(C fases)→N1(B) · 6. DEC-07(B) · 7. DEC-02/N2/DEC-03 adiados/só-doc.
 Guardas ESP32: size regression (size_budget.sh + module_budget --check build-embed) após todo lote que toca poly_canon/trig_identities; custos textuais do doc devem ser confirmados medindo o build real.
+
+### PACOTE PÓS-QUESTIONÁRIO — ORDEM VINCULANTE DO USUÁRIO (registrada em docs/decisiones.md)
+
+Ordem obrigatória; nenhum item é agendado fora desta sequência sem eco do orquestrador:
+
+| # | Item | Condição/estado registrado pelo usuário |
+|---|------|------------------------------------------|
+| 1 | **SOLV-D1 isolado** | Despachado pelo orquestrador como frente própria (`fix-solvd1`) — NÃO spawna duplicata nem agenda trabalho paralelo sobre a mesma semântica `proven_empty` |
+| 2 | **Auditoria solve** | ✓ CONCLUÍDA INTEGRALMENTE pela retomada oficial SE1–SE5 (NÃO apenas SOLV-001); linha anterior corrigida para refletir isso |
+| 3 | **D4 high-water-mark xtensa/QEMU + SYMMATH_STACK_BUDGET** | Otimizador assumiu; **ordem acima de tudo** nesta fase. Casa tematicamente com CORE-DEPTH-ABORT — DONOS ALINHADOS via agent_send para que o mecanismo de profundidade tenha UM dono e não diverja |
+| 4 | **D2 Fase 1 LTO opt-in + D3 S1** | Segue após HWM |
+| 5 | **D1 F1+F2 começando por TRG-03 π não-opaco** | Lead do engine será spawnado pelo orquestrador APÓS HWM+SOLV-D1; **F1/F2 NÃO são agendados antes do eco dele** |
+| 6 | **D3 S2/S3 pós-design-de-arena · D6(A) · bônus SR-14 · sampler** | Última faixa da fila |
+
+Itens com condições explícitas do usuário:
+- **SR-14 flip**: AUTORIZADO mas condicional a testes de vizinhos obrigatórios anti-SOLV-003 (Pow(base,−k) com k variável; base a·x+b) — o motor já está pronto desde `84af878`; falta roteamento em split_reciprocal (dono externo).
+- **Sampler nintegrate**: AUTORIZADO só APÓS HWM, pré-avaliando a árvore UMA vez, sem mudar semântica numérica (F10 intacto).
+- **D6(A)** move `exact_sqrt` a dono compartilhado: timing só após EQU-001 (✓ landed `7f74405`) E hipóteses de sinal em √ concluídas; NUNCA arquivos simultâneos com frente ativa no kernel.
+- **D7 mantida REJEITADA** (= TRG-04b extensão agressiva de trig_factor permanece AGUARDA-DECISÃO, não entra na fila).
+- **D5 contrato escrito DES-12**: o documento deve LISTAR quais APIs usam identidade como recusa — não pode virar doc genérica; agendar como tarefa curta quando a fila permitir.
+- **D2 Fase 2**: BLOQUEADA até hardware físico do usuário + números HWM.
 
 ### Sincronização com docs/decisiones.md (registro de escolhas do usuário)
 As decisões DEC-01..DEC-08 e as novas N1..N4 estão MARCADAS em docs/decisiones.md (seção
