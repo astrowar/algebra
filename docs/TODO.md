@@ -209,6 +209,21 @@ NOTA de escopo do lote core: ciclos de reescrita e limite de AST foram classific
 
 Fora do ranking (registro p/ não redescobrir): SER-INVERT/InverseSeries (~140–200 LOC) NÃO entra — zero casos nos corpora atuais que ele converta (plano §4; só tutorial Wolfram R6). Guard geral [UX-RAD] permanece proposta separada.
 
+### EDO — Equações diferenciais (bloco do `docs/roadmap_edo.txt`; triagem + lote `5f6f9e1`/`bcbfecd`)
+
+| ID | Item | Origem | Status |
+|----|------|--------|--------|
+| EDO-001 | Dormand–Prince 5(4) ADAPTATIVO: par embarcado b*=(1/12,0,10/21,5/12,0,1/42) DERIVADO resolvendo condições de ordem exatas sobre a matriz (não copiado de memória; erro local ∝ h⁵ confirmado), controlador safety 0.9/expoente −1/5, passos como racionais, tolerâncias abs/rel POR CHAMADA (COB-06) | roadmap_edo §2 + prioridade do dono #1 | **CONCLUÍDA `5f6f9e1`** (+5 280 B módulo numeric-methods medido HY-03; headroom 13% do teto) |
+| EDO-002a | BUG: `interpolate` recusava ponto interno em solução RETRÓGRADA (nós descendentes) — corrigido com monotonia nomeada; nó único e fora-do-domínio pinados como recusa legítima | probe P2 da Fase 0 | **CONCLUÍDA `5f6f9e1`** |
+| EDO-003 | Ordem global do RK4 PROVADA por refinamento (err(h)/err(h/2)>10) + tetos de Taylor independentes respeitados em h=1/10..1/80 | roadmap FASE 1 "testes de convergência" | **CONCLUÍDA `5f6f9e1`** |
+| EDO-002b | Eventos/cruzamentos no integrador adaptativo (reusar bisseção de `roots.cpp`) | roadmap_edo §6 | PENDENTE — est. +2–3 KiB + superfície pública nova `OdeEvent` (regen HY-07 + revisão) |
+| EDO-004 | Interpolação DENSE Hermite usando estágios já amostrados em cada aceitação | roadmap_edo §6 | PENDENTE — est. +1.5–2.5 KiB |
+| EDO-005 | Métodos IMPLÍCITOS/BDF p/ rigidez (laço implícito sobre `rat_gauss_solve` + jacobiana via diff*) | roadmap_edo §2 stiff + prioridade #3 | BACKLOG com número — est. ≥8–12 KiB (~3× o lote DP5); exige decisão de escopo antes. `OdeMethod::BDF` segue devolvendo `NotSupported` honestamente |
+| EDO-006 | Solucionador SIMBÓLICO de EDO (separáveis, linear 1ª/2ª ordem, coeficientes constantes, Laplace) — doc §3/§4 | roadmap_edo §3 | PENDENTE — dona do território `src/solver/**` é a frente roadmap-v04 |
+| EDO-007 | Adams-Bashforth/Moulton multistep (histórico+bootstrap) | roadmap_edo §2 | BACKLOG — enum segue `NotSupported` honesto |
+
+NOTAS de escopo do lote EDO: RK4 e sistemas/vetor-de-estado foram classificados JÁ-EXISTE (`run_rk4`, `coupled_shape` — golden V2); BVP (§5 shooting/FD/colocação) está FORA por contrato declarado em `include/symmath/numeric/ode.hpp:3`; Euler/Heun/RK3 nomeados deliberadamente NÃO adicionados (subsumidos pela composição/sistemas existentes + política TAMANHO); a API conceitual proposta no doc (`ODEProblem<double>`, lambdas de double) foi considerada PREMISSA-DIVERGENTE e adaptada aditivamente ao modelo da casa (Expression simbólico + ausência estruturada + `reject()`).
+
 ### CPL — Complexos (fontes fundidas: complex_analysis D1–D9 + ondas CPL-07..11 já landedas)
 
 | ID | Item | Classificação | Status |
