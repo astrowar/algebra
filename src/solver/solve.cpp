@@ -30,7 +30,7 @@
 #include "linalg/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"
 #include "solver/solve_detail.hpp"
-#include "solver/trig_solve.hpp"   // F2 sub-lote B: família mono-termo sin(x)=c (unidade privada)
+#include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)
 #include "symmath/linalg/solve.hpp"
 
 namespace symmath {
@@ -422,10 +422,11 @@ SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expre
                              const Assumptions& assumptions, const SolveOptions& options) {
   const auto closed = parametric_refusal_set(refused, var, assumptions, options.domain);
   if (closed) return *closed;
-  // F2 sub-lote B (gate ADITIVO, padrão N1/OPCAO_B da Bhaskara): só domain Real + única recusa
-  // casa a dobra mono-termo sin(x)−c; qualquer outra forma cai no fluxo DEC-04=B intacto.
+  // F2 sub-lotes B+C (gate ADITIVO, padrão N1/OPCAO_B da Bhaskara): só domain Real + única
+  // recusa casa as dobras trig (sin/cos/tan mono-termo e argumento afim concreto); qualquer
+  // outra forma cai no fluxo DEC-04=B intacto.
   if (refused.size() == 1 && options.domain == SolveDomain::Real) {
-    const auto family = solver_detail::sin_family_solution(refused.front(), var);
+    const auto family = solver_detail::trig_family_solution(refused.front(), var);
     if (family) return *family;
   }
   if (refused.size() == 1 && branch_ambiguous_equation(refused.front(), var)) {

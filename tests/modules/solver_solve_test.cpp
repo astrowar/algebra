@@ -27,7 +27,8 @@ using namespace symmath::testing;
 
 namespace {
 
-constexpr double kTol = 1e-10;   // avaliação numérica simbólica (spec da missão)
+constexpr double kTol = 1e-10;   // avaliação numérica simbólica (spec da missão
+constexpr double kPi = 3.14159265358979323846;   // M-host: π em double (as redes pinadas usam tol 1e-10)
 
 double to_double(const Rational& value) {
   return static_cast<double>(value.numerator().to_long_long()) /
@@ -58,6 +59,8 @@ double eval_fn(const Expression& node, bool* ok) {
     case FnKind::Cos: return std::cos(eval_double_forward(node.args()[0], ok));
     case FnKind::ArcCos: return std::acos(eval_double_forward(node.args()[0], ok));
     case FnKind::ArcSin: return std::asin(eval_double_forward(node.args()[0], ok));
+    case FnKind::ArcTan: return std::atan(eval_double_forward(node.args()[0], ok));   // F2 sub-lote C
+    case FnKind::Tan: return std::tan(eval_double_forward(node.args()[0], ok));       // F2 sub-lote C
     default: break;
   }
   return std::nan("");
@@ -628,19 +631,9 @@ void golden_fam_b_negatives_and_neighbors() {
   check(default_domain.status == SolveStatus::BranchLimited &&
             default_domain.solutions.empty() && !default_domain.proven_empty(),
         "[F2 sub-lote B] NEGATIVO DEC-04=B: SEM domain Real o comportamento ATUAL é preservado");
-  const SolutionSet cosine = solve({cond_equal(cos(X()), rational(1, 2))}, {X()}, Assumptions{},
-                                   options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
-  check(cosine.status == SolveStatus::BranchLimited && cosine.solutions.empty(),
-        "[F2 sub-lote B] vizinho ANTI-EXCESSO: cos(x)=1/2 NÃO coberto (sub-lote C) — ausência honesta");
-  const SolutionSet tangent = solve({cond_equal(tan(X()), number(1))}, {X()}, Assumptions{},
-                                    options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
-  check(tangent.status == SolveStatus::BranchLimited && tangent.solutions.empty(),
-        "[F2 sub-lote B] vizinho ANTI-EXCESSO: tan(x)=1 NÃO coberto (sub-lote C, período π)");
-  const SolutionSet affine = solve({cond_equal(sin(number(2) * X()), rational(1, 2))}, {X()},
-                                   Assumptions{},
-                                   options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
-  check(affine.failure == FailureKind::NotSupported && affine.solutions.empty(),
-        "[F2 sub-lote B] afim sin(2x)=1/2 fora da dobra mono-termo: recusa atual intacta");
+  // EVOLUCAO INTENCIONAL SUB-LOTE C (prep F2 §3 linhas 5–7): os pins de "NAO coberto"
+  // cos(x)=1/2 / tan(x)=1 / sin(2x)=1/2 deste grupo migraram para asserts resolvidos no
+  // cenário famB-evolucao-sub-lote-c — evolução intencional, não relaxamento.
   const SolutionSet mixed = solve({cond_equal(sin(X()), rational(1, 2)),
                                    cond_equal(tan(X()), number(1))},
                                   {X()}, Assumptions{},
@@ -655,6 +648,265 @@ void register_fam_b_scenarios() {
   run(golden_fam_b_sin_two_proven_empty);
   run(golden_fam_b_sin_symbolic_branchlimited);
   run(golden_fam_b_negatives_and_neighbors);
+}
+
+// ==================== F2 sub-lote C, docs/solver_engine_prep_f2.md §3 linhas 5–7 ==========
+// Famílias cos/tan mono-termo + argumento afim sob domain Real; mesmo porteiro DEC-S1=A do
+// sub-lote B (Complete ⇔ completude provada em Q exato; c símbolo ⇒ BranchLimited POPULADO).
+// Pegadinhas pinadas: período π da família tan (NÃO confundir com 2π) e escala de período do
+// argumento afim (sin(2x−π/3)=0 ⇒ rede π/6+πk/2). Verificação dupla: pin de FORMA (igualdade
+// estrutural sobre fábricas públicas, determinismo C1) + M-host std::cos/std::tan/std::sin tol
+// 1e-10 em k∈{−2,0,1} (DES-11: n_value recusa π — sem amostragem no Numeric).
+SolutionSet solve_cos_real(const Expression& rhs) {
+  return solve({cond_equal(cos(X()), rhs)}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+SolutionSet solve_tan_real(const Expression& rhs) {
+  return solve({cond_equal(tan(X()), rhs)}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+SolutionSet solve_affine_real(const Expression& equation) {
+  return solve({equation}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+// Instancia um gerador em k=n (símbolo livre reservado das famílias trig n∈ℤ).
+Expression generator_at_k(const Expression& generator, long long n) {
+  return subst_symbol(generator, Identifier("k"), number(n));
+}
+
+// Cobertura de rede (M-host): o alvo t_n pertence à UNIÃO dos geradores avaliados? As families
+// ± são publicadas não-colapsadas; a igualdade com a forma única da tabela prep é testada por
+// MATRÍCULA (cada alvo da rede deve ser atingido por algum gerador em algum k inteiro).
+bool lattice_hit(const std::vector<Expression>& generators, double target, long long span) {
+  for (const Expression& generator : generators)
+    for (long long n = -span; n <= span; ++n) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(generator, n), &ok);
+      if (ok && std::abs(value - target) <= kTol) return true;
+    }
+  return false;
+}
+
+// Evolução INTENCIONAL do sub-lote C sobre os pins ANTI-EXCESSO do ciclo B: cos/tan/afim
+// deixaram de ser vizinhos descobertos e viram famílias publicadas (prep F2 §3 linhas 5–7).
+// Dupla verificação completa nos cenários famC-cos/famC-tan/famC-affine; aqui ficam os
+// flips explícitos dos pins originais.
+void golden_fam_b_evolution_pins() {
+  group("famB-evolucao-sub-lote-c");
+  const SolutionSet cosine = solve_cos_real(rational(1, 2));
+  check(cosine.status == SolveStatus::Complete && cosine.size() == 2 &&
+            cosine.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B→C] evolucao intencional sub-lote C: familia cos entregue (prep F2 §3) — "
+        "cos(x)=1/2 Real fecha Complete com geradores ±arccos");
+  const SolutionSet tangent = solve_tan_real(number(1));
+  check(tangent.status == SolveStatus::Complete && tangent.size() == 1 &&
+            tangent.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B→C] evolucao intencional sub-lote C: familia tan entregue (periodo π) — "
+        "tan(x)=1 Real fecha Complete");
+  const SolutionSet affine =
+      solve_affine_real(cond_equal(sin(number(2) * X()), rational(1, 2)));
+  check(affine.status == SolveStatus::Complete && affine.size() == 2 &&
+            affine.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B→C] evolucao intencional sub-lote C: argumento afim entregue — "
+        "sin(2x)=1/2 Real fecha Complete com escala de período");
+}
+
+void golden_fam_c_cos_half_complete() {
+  group("famC-cos-half-complete");   // F2 sub-lote C, prep F2 §3 linha 5 (porteiro = DEC-S1=A)
+  const SolutionSet solved = solve_cos_real(rational(1, 2));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
+        "[F2 sub-lote C] cos(x)=1/2 Real fecha COMPLETE (|1/2|≤1 decidido em Q exato)");
+  check(solved.size() == 2 && !solved.proven_empty() &&
+            solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] DOIS geradores ±arccos + condition integer(k)");
+  // Determinismo C1 declarado: principal arccos(c)+2πk primeiro, companheiro par −arccos(c)+2πk
+  // depois (mesma forma-simétrica do par π−arcsin da família sin; união = par único com shift).
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 && gens[0] == arccos(rational(1, 2)) + shift &&
+            gens[1] == -arccos(rational(1, 2)) + shift,
+        "[F2 sub-lote C] determinismo C1: arccos(c)+2πk primeiro, −arccos(c)+2πk depois");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gen, n), &ok);
+      check(ok && std::abs(std::cos(value) - 0.5) <= kTol,
+            "[F2 sub-lote C] M-host: cos(generador[k→n])=1/2 ± 1e-10 (pin de forma rotulado)");
+    }
+}
+
+void golden_fam_c_cos_zero_and_proven_empty() {
+  group("famC-cos-zero-empty");   // F2 sub-lote C, prep F2 §3 linha 5: cos(x)=0 período π
+  const SolutionSet solved = solve_cos_real(number(0));
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] cos(x)=0 Real Complete (par simétrico ±π/2+2πk)");
+  const std::vector<Expression> gens = family_generators(solved);
+  // A tabela prep publica a forma ÚNICA {π/2+πk}; o motor entrega o par ±arccos NÃO-colapsado.
+  // Igualdade de conjuntos é provada por MATRÍCULA: cada zero π/2+nπ é atingido pela união.
+  const double half_pi = std::acos(-1.0) / 2.0;
+  bool full_lattice = true;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice && lattice_hit(gens, half_pi + static_cast<double>(n) * kPi, 3);
+  check(full_lattice,
+        "[F2 sub-lote C] cobertura de rede: zeros π/2+nπ todos atingidos pelo par ±π/2+2πk");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gen, n), &ok);
+      check(ok && std::abs(std::cos(value)) <= kTol,
+            "[F2 sub-lote C] M-host: cos(generador[k→n])=0 ± 1e-10");
+    }
+  // |c|>1 É PROVA em Q exato (mesmo porteiro do sub-lote B): Complete+vazio legítimo.
+  const SolutionSet outside = solve_cos_real(number(2));
+  check(outside.proven_empty() && outside.empty() &&
+            outside.status != SolveStatus::BranchLimited,
+        "[F2 sub-lote C] cos(x)=2 Real: |2|>1 provado ⇒ Complete+empty (anti-overclaim)");
+}
+
+void golden_fam_c_tan_one_complete() {
+  group("famC-tan-one-complete");   // F2 sub-lote C, prep F2 §3 linha 6: PERÍODO π (pegadinha)
+  const SolutionSet solved = solve_tan_real(number(1));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 1 && solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] tan(x)=1 Real fecha Complete com gerador ÚNICO + integer(k)");
+  // Pegadinha pinada: o translado é π·k, JAMAIS 2π·k (período de tan é π; confusão 2π daria
+  // pontos falsos). Polos implícitos: a família arctan(c)+πk nunca toca π/2+πm pois
+  // arctan(c)∈(−π/2,π/2) aberto e a translada por π preserva a distância ≢ π/2 (mod π) —
+  // exclusão de polos documentada conforme contrato prep §3 linha 'tan' (sem condition extra).
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 1 && gens[0] == arctan(number(1)) + pi() * k_parameter(),
+        "[F2 sub-lote C] pin de forma: arctan(1)+πk (período π, NÃO 2π)");
+  if (gens.size() == 1)
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gens[0], n), &ok);
+      check(ok && std::abs(std::tan(value) - 1.0) <= kTol,
+            "[F2 sub-lote C] M-host: tan(arctan(1)+πk[k→n])=1 ± 1e-10");
+    }
+  else
+    check(false, "[F2 sub-lote C] M-host: gerador único disponível para instanciar");
+  // c simbólico ⇒ BranchLimited POPULADO (decisão dura DEC-S1=A, mesmo porteiro de sin).
+  const SolutionSet symbolic = solve_tan_real(symbol("c"));
+  check(symbolic.status == SolveStatus::BranchLimited && symbolic.size() == 1 &&
+            symbolic.conditions.has_integer(k_parameter()) && !symbolic.proven_empty(),
+        "[F2 sub-lote C] tan(x)=c símbolo: família publicada mas BranchLimited (nunca Complete)");
+}
+
+void golden_fam_c_affine_sin_scaled() {
+  group("famC-affine-sin-scaled");   // GOLDEN OBRIGATÓRIO prep §3 linha 7
+  // sin(2x−π/3)=0 ⇒ x ∈ rede π/6+πk/2: a escala 1/a divide o período (2π/2 → π na variável u,
+  // e os zeros u=nπ viram espaçamento π/2 em x). Denominador publicado via aritmética Q EXATA:
+  // o gerador é ((arcsin(c)+2πk−b)/a), canônico via canon_rat_div/canon_rat_expr.
+  const Expression equation = cond_equal(sin(number(2) * X() - pi() / number(3)), number(0));
+  const SolutionSet solved = solve_affine_real(equation);
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 2 && solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] sin(2x−π/3)=0 Real: Complete com 2 ramos + integer(k)");
+  const std::vector<Expression> gens = family_generators(solved);
+  // Dupla verificação M-host: resíduo da equação ORIGINAL avaliado nas instâncias k→{−2,0,1}.
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      const Expression instance = generator_at_k(gen, n);
+      const Expression residual = sin(number(2) * instance - pi() / number(3));
+      bool ok = false;
+      const double value = eval_double_forward(residual, &ok);
+      check(ok && std::abs(value) <= kTol,
+            "[F2 sub-lote C] M-host: sin(2·gerador[k→n]−π/3)=0 ± 1e-10 (resíduo da dobra)");
+    }
+  // Cobertura da rede esperada π/6+nπ/2 (forma única da tabela prep) pela união dos ramos:
+  // âncoras explícitas π/6 e 2π/3 + varredura completa n∈[−3,3].
+  bool anchors = lattice_hit(gens, kPi / 6.0, 3) && lattice_hit(gens, 2.0 * kPi / 3.0, 3);
+  bool full_lattice = anchors;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice &&
+                   lattice_hit(gens, kPi / 6.0 + static_cast<double>(n) * kPi / 2.0, 3);
+  check(full_lattice,
+        "[F2 sub-lote C] GOLDEN prep §3: rede π/6+πk/2 coberta (âncoras π/6 e 2π/3 + varredura)");
+}
+
+void golden_fam_c_affine_families() {
+  group("famC-affine-families");   // F2 sub-lote C: c símbolo + afim-cos
+  // c símbolo concreto-free ⇒ BranchLimited POPULADO (mesmo porteiro DEC-S1=A do sub-lote B).
+  const SolutionSet symbolic =
+      solve_affine_real(cond_equal(sin(number(2) * X() - pi() / number(3)), symbol("c")));
+  check(symbolic.status == SolveStatus::BranchLimited && symbolic.size() == 2 &&
+            symbolic.conditions.has_integer(k_parameter()) && !symbolic.proven_empty(),
+        "[F2 sub-lote C] sin(2x−π/3)=c símbolo: família publicada, BranchLimited (DEC-S1=A)");
+  // Afim-cos: período escala idem; resíduo M-host de cos(2·g[k→n]−π/3)=−1 para c=−1... aqui
+  // usamos c=1: cos(2x−π/3)=1 ⇒ Complete, resíduo ± kTol.
+  const SolutionSet cosine =
+      solve_affine_real(cond_equal(cos(number(2) * X() - pi() / number(3)), number(1)));
+  check(cosine.status == SolveStatus::Complete && cosine.size() == 2,
+        "[F2 sub-lote C] cos(2x−π/3)=1 Real: Complete com ramo principal arccos(1)=0");
+  bool residual_ok = true;
+  for (const Expression& gen : family_generators(cosine))
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(
+          cos(number(2) * generator_at_k(gen, n) - pi() / number(3)), &ok);
+      residual_ok = residual_ok && ok && std::abs(value - 1.0) <= kTol;
+    }
+  check(residual_ok, "[F2 sub-lote C] M-host: cos(2·gerador[k→n]−π/3)=1 ± 1e-10");
+}
+
+void golden_fam_c_affine_absence() {
+  group("famC-affine-absence");   // F2 sub-lote C: portas honestas do argumento afim-símbólico
+  // AUSÊNCIA HONESTA (DEC-09=A): coeficiente ou termo constante SIMBÓLICO exigem hipótese
+  // EXPLÍTITA (nonzero(a) etc.) — fica pro sub-lote D; hoje NotSupported SEM publicar palpite.
+  const SolutionSet symbolic_a =
+      solve_affine_real(cond_equal(sin(symbol("a") * X()), rational(1, 2)));
+  check(symbolic_a.failure == FailureKind::NotSupported && symbolic_a.solutions.empty(),
+        "[F2 sub-lote C] NEGATIVO: sin(a·x)=1/2 com a símbolo ⇒ NotSupported (DEC-09=A/sub-lote D)");
+  const SolutionSet symbolic_b =
+      solve_affine_real(cond_equal(sin(number(2) * X() + symbol("b")), rational(1, 2)));
+  check(symbolic_b.failure == FailureKind::NotSupported && symbolic_b.solutions.empty(),
+        "[F2 sub-lote C] NEGATIVO: sin(2x+b)=1/2 com b símbolo ⇒ NotSupported (ausência honesta)");
+}
+
+void golden_fam_c_sin_zero_unfolded() {
+  group("famC-sin-zero-unfolded");   // pedido do revisor no ciclo B: golden c=0 NÃO-colapsado
+  // sin(x)=0 sob Real ⇒ Complete com geradores ESTRUTURAIS arcsin(0)+2πk e π−arcsin(0)+2πk
+  // NÃO-colapsados. Por que o não-colapso é aceitável: TRG-03 fecha valores especiais noutra
+  // camada (reescrita de identidades, gated por hypotheses) e a ENUMERAÇÃO completa da família
+  // precisa sobreviver intacta — colapsar arcsin(0)→0 aqui quebraria o pin de forma comum a
+  // todas as c e misturaria camadas (solver publica geradores; identidades fecham valores).
+  const SolutionSet solved = solve_sin_real(number(0));
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] sin(x)=0 Real: Complete com DOIS geradores não-colapsados");
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 && gens[0] == arcsin(number(0)) + shift &&
+            gens[1] == pi() - arcsin(number(0)) + shift,
+        "[F2 sub-lote C] pin de forma: {arcsin(0)+2πk, π−arcsin(0)+2πk} estruturais");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gen, n), &ok);
+      check(ok && std::abs(std::sin(value)) <= kTol,
+            "[F2 sub-lote C] M-host: sin(generador[k→n])=0 ± 1e-10 (pedido revisor ciclo B)");
+    }
+}
+
+void register_fam_c_scenarios() {
+  run(golden_fam_b_evolution_pins);
+  run(golden_fam_c_cos_half_complete);
+  run(golden_fam_c_cos_zero_and_proven_empty);
+  run(golden_fam_c_tan_one_complete);
+  run(golden_fam_c_affine_sin_scaled);
+  run(golden_fam_c_affine_families);
+  run(golden_fam_c_affine_absence);
+  run(golden_fam_c_sin_zero_unfolded);
+}
+
+// Registradores das famílias trig B+C num único slot de main (corpo ≤30 linhas).
+void run_f2_family_registrations() {
+  run(register_fam_b_scenarios);
+  run(register_fam_c_scenarios);
 }
 
 // N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas: cada casus prova
@@ -1284,6 +1536,6 @@ int main() {
   run(regression_solv002_formal_conditions);
   run_solvd1_regressions();
   run(register_sld03_scenarios);
-  run(register_fam_b_scenarios);
+  run_f2_family_registrations();
   return report("solver_solve_test OK");
 }
