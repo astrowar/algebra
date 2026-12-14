@@ -20,7 +20,11 @@
 //   falta=none       — FailureKind::None; qualquer outro nome é AUSÊNCIA DECLARADA com motivo.
 #include <symmath/symmath.hpp>
 
-#include <iostream>
+// Saída por stdout puro (cstdio): SEM iostream/locale nem operator<< — é o que mantém o tour
+// dentro do orçamento de flash do perfil embarcado (medição em docs/size_ledger.md §exemplos).
+// Bytes da saída IDÊNTICOS aos antigos std::cout: todo caractere vinha de operator<< sobre
+// std::string/const char*/numerais; aqui os mesmos fragmentos são concatenados e gravados.
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -31,8 +35,9 @@ namespace {
 const Expression x = symbol("x");
 const Expression y = symbol("y");
 
-void section(const char* title) { std::cout << "\n== " << title << "\n"; }
-void say(const std::string& line) { std::cout << line << "\n"; }
+void out(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
+void section(const char* title) { out(std::string("\n== ") + title + "\n"); }
+void say(const std::string& line) { out(line + "\n"); }
 
 // Rational não tem format(); numerator/denominator é a impressão canônica estável.
 std::string rat(const Rational& value) {
@@ -327,9 +332,9 @@ void sec_derivadas() {
   say("  3a derivada    => " + format(differentiate(sin(x), x, 3LL)));
   say("  mixed DiffVar  => " + format(differentiate(pow(x, number(2)) + sin(y * x), {diff_var(x), diff_var(y, number(2))})));
   const DerivativeVectorResult vetor = derive_vector(list({pow(x, number(2)), x * y}), x);
-  std::cout << "  derive_vector  => ";
-  for (const Expression& d : vetor.derivatives) std::cout << format(d) << " ";
-  std::cout << "| completa=" << yes_no(vetor.complete()) << " falta=" << std::string(failure_kind_name(vetor.failure)) << "\n";
+  std::string linha = "  derive_vector  => ";
+  for (const Expression& d : vetor.derivatives) linha += format(d) + " ";
+  say(linha + "| completa=" + yes_no(vetor.complete()) + " falta=" + failure_kind_name(vetor.failure));
   const Expression termo = derivative_term(sin(x), {1});
   say("  operador no   => " + format(termo) + " eh_derivada?=" + yes_no(is_derivative(termo)) +
       " ordens=" + std::to_string(derivative_orders(termo)[0]) + " total=" + std::to_string(total_order(termo)));
@@ -536,10 +541,10 @@ void sec_motor_niveis() {
 void sec_linalg_sistemas() {
   section("linalg — solve linear com RANK/CONSISTENCIA, inversa PARAMETRICA (MAT-03)");
   const LinearSolution sol = linear_solve(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}), {number(5), number(10)});
-  std::cout << "  linear_solve   => rank=" << sol.rank << " unica=" << yes_no(sol.unique()) <<
-      " consist=" << std::string(consistency_name(sol.consistency)) << " particular=";
-  for (const Expression& v : sol.particular) std::cout << format(v) << " ";
-  std::cout << "falta=" << std::string(failure_kind_name(sol.failure)) << "\n";
+  std::string linha = "  linear_solve   => rank=" + std::to_string(sol.rank) + " unica=" + yes_no(sol.unique()) +
+                      " consist=" + consistency_name(sol.consistency) + " particular=";
+  for (const Expression& v : sol.particular) linha += format(v) + " ";
+  say(linha + "falta=" + failure_kind_name(sol.failure));
   const Matrix param = Matrix::from_rows({{x, number(1)}, {number(1), x}});
   const LinearSolution cond = linear_solve(param, {number(1), number(0)});
   say("  parametrico    => consist=" + std::string(consistency_name(cond.consistency)) + " cond=" + format(cond.conditions));
@@ -601,16 +606,17 @@ void sec_matmul_valores() {
 void sec_espectro_lp() {
   section("eigen + LP — charpoly, RootOf p/ Auto, simplex MAT-01/02");
   const EigenResult simetrica = eigensystem(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}));
-  std::cout << "  eigen simetrico => pares=" << simetrica.pairs.size() << " falta=" << std::string(failure_kind_name(simetrica.failure));
+  std::string linha = "  eigen simetrico => pares=" + std::to_string(simetrica.pairs.size()) +
+                      " falta=" + failure_kind_name(simetrica.failure);
   for (const Eigenpair& par : simetrica.pairs)
-    std::cout << " [val=" << format(par.value) << " mult=" << par.algebraic_multiplicity << "]";
-  std::cout << "\n";
+    linha += " [val=" + format(par.value) + " mult=" + std::to_string(par.algebraic_multiplicity) + "]";
+  say(linha);
   say("  charpoly num   => " + format(characteristic_polynomial(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}), symbol("lambda"))));
   // rotacao 90°: autovalores ±i exigem radicals/RootOf — SLD em aksiomas reais; aqui sai i exato.
   const EigenResult rotacao = eigensystem(Matrix::from_rows({{number(0), number(-1)}, {number(1), number(0)}}));
-  std::cout << "  eigen rotacao  => ";
-  for (const Eigenpair& par : rotacao.pairs) std::cout << format(par.value) << " ";
-  std::cout << "falta=" << std::string(failure_kind_name(rotacao.failure)) << " (±i exatos em ClosedForm default)\n";
+  std::string rotulos = "  eigen rotacao  => ";
+  for (const Eigenpair& par : rotacao.pairs) rotulos += format(par.value) + " ";
+  say(rotulos + "falta=" + failure_kind_name(rotacao.failure) + " (±i exatos em ClosedForm default)");
 }
 
 void sec_lp_simplex() {
@@ -620,9 +626,9 @@ void sec_lp_simplex() {
   programa.rhs = {number(4), number(3), number(2)};
   programa.senses = {ConstraintSense::AtMost, ConstraintSense::AtMost, ConstraintSense::AtMost};
   const LpResult lp = linear_programming(programa);
-  std::cout << "  simplex        => status=" << std::string(lp_status_name(lp.status)) << " obj=" << format(lp.objective) << " sol=";
-  for (const Expression& v : lp.solution) std::cout << format(v) << " ";
-  std::cout << "falta=" << std::string(failure_kind_name(lp.failure)) << " (max 3x+2y s.t. x+y<=4)\n";
+  std::string linha = std::string("  simplex        => status=") + lp_status_name(lp.status) + " obj=" + format(lp.objective) + " sol=";
+  for (const Expression& v : lp.solution) linha += format(v) + " ";
+  say(linha + "falta=" + failure_kind_name(lp.failure) + " (max 3x+2y s.t. x+y<=4)");
 }
 // saída real:
 //   eigen simetrico => pares=2 falta=none [val=1 mult=1] [val=3 mult=1]
@@ -644,9 +650,9 @@ void sec_numeric_valores() {
       " cota=" + std::string(bound_kind_name(bissecao.point[0].re.bound)) + " val=" + rat(bissecao.point[0].re.value) +
       " erro<=" + rat(bissecao.point[0].re.error));
   const RootsResult cúbicas = nroots(pow(x, number(3)) - x, x);
-  std::cout << "  nroots x^3-x   => completo=" << yes_no(cúbicas.complete) << " st=" << std::string(numeric_status_name(cúbicas.status));
-  for (const ComplexApproximation& raiz : cúbicas.roots) std::cout << " (" << rat(raiz.re.value) << "," << rat(raiz.im.value) << ")";
-  std::cout << " mult=" << cúbicas.multiplicities.size() << "\n";
+  std::string linha = "  nroots x^3-x   => completo=" + yes_no(cúbicas.complete) + " st=" + numeric_status_name(cúbicas.status);
+  for (const ComplexApproximation& raiz : cúbicas.roots) linha += " (" + rat(raiz.re.value) + "," + rat(raiz.im.value) + ")";
+  say(linha + " mult=" + std::to_string(cúbicas.multiplicities.size()));
 }
 // saída real:
 //   n_value sqrt2   => exato=nao confiavel=nao cota=unknown (sem politica double: AUSENCIA declarada)
@@ -657,10 +663,10 @@ void sec_numeric_valores() {
 void sec_numeric_integral_sum() {
   section("numeric integral/sum — convergencia COM witnesses (avaliacoes, warnings); intervalos infinitos = ausencia");
   const NIntegrationResult finito = nintegrate(exp(-pow(x, number(2))), {IteratedRange{x, number(0), number(1)}});
-  std::cout << "  nintegrate [0,1] => " << rat(finito.value.value) << " st=" << std::string(numeric_status_name(finito.status))
-            << " avaliacoes=" << finito.evaluations;
-  for (const NumericWarning aviso : finito.warnings) std::cout << " warn=" << std::string(numeric_warning_name(aviso));
-  std::cout << " falta=" << std::string(failure_kind_name(finito.failure)) << "\n";
+  std::string linha = "  nintegrate [0,1] => " + rat(finito.value.value) + " st=" + numeric_status_name(finito.status) +
+                      " avaliacoes=" + std::to_string(finito.evaluations);
+  for (const NumericWarning aviso : finito.warnings) { linha += " warn="; linha += numeric_warning_name(aviso); }
+  say(linha + " falta=" + failure_kind_name(finito.failure));
   const NIntegrationResult infinito = nintegrate(exp(-pow(x, number(2))), {IteratedRange{x, negative_infinity(), positive_infinity()}});
   say("  nintegrate R     => st=" + std::string(numeric_status_name(infinito.status)) + " falta=" + std::string(failure_kind_name(infinito.failure)) +
       " (intervalo infinito fora do estagio atual: AUSENCIA com motivo)");
@@ -729,26 +735,26 @@ void sec_numeric_otimizacao() {
 void sec_solver_raizes_fechadas() {
   section("solver polinomios — Complete/RootObjects default, Radicals sob dominio Real");
   const SolutionSet simples = solve({cond_equal(pow(x, number(2)), number(1))}, {x});
-  std::cout << "  x^2=1        => tamanho=" << simples.size() << " st=" << std::string(solve_status_name(simples.status));
+  std::string linha = "  x^2=1        => tamanho=" + std::to_string(simples.size()) + " st=" + solve_status_name(simples.status);
   for (const std::vector<Replacement>& rep : simples.solutions)
-    for (const Replacement& r : rep) std::cout << " " << format(r.from) << "=" << format(r.to);
-  std::cout << "\n";
+    for (const Replacement& r : rep) linha += " " + format(r.from) + "=" + format(r.to);
+  say(linha);
   SolveOptions radicais;
   radicais.domain = SolveDomain::Real;
   radicais.closed_form = ClosedFormPolicy::Radicals;
   const SolutionSet raizes = solve({cond_equal(pow(x, number(2)), number(2))}, {x}, Assumptions{}, radicais);
-  std::cout << "  x^2=2 Real/Rad => ";
+  std::string radicais_txt = "  x^2=2 Real/Rad => ";
   for (const std::vector<Replacement>& rep : raizes.solutions)
-    for (const Replacement& r : rep) std::cout << format(r.to) << " ";
-  std::cout << "(±sqrt(2) canonicos, ALG-03)\n";
+    for (const Replacement& r : rep) radicais_txt += format(r.to) + " ";
+  say(radicais_txt + "(±sqrt(2) canonicos, ALG-03)");
 }
 
 void sec_solver_solve_values() {
   const auto valores = solve_values({cond_equal(pow(x, number(2)), number(1))}, {x});
-  std::cout << "  solve_values => ";
+  std::string valores_txt = "  solve_values => ";
   for (auto& familia : valores)
-    for (const Expression& v : familia) std::cout << format(v) << " ";
-  std::cout << "\n";
+    for (const Expression& v : familia) valores_txt += format(v) + " ";
+  say(valores_txt);
 }
 
 void sec_solver_rootof_familias() {
@@ -756,15 +762,16 @@ void sec_solver_rootof_familias() {
   const SolutionSet parametrica = solve({cond_equal(symbol("a") * pow(x, number(2)) + symbol("b") * x + symbol("c"), number(0))}, {x});
   say("  ax^2+bx+c     => tamanho=" + std::to_string(parametrica.size()) + " st=" + std::string(solve_status_name(parametrica.status)) +
       " (Bhaskara SIMBOLICA SLD-02, sem casus inventado)");
-  std::cout << "    raizes: ";
+  std::string raizes_txt = "    raizes: ";
   for (const std::vector<Replacement>& rep : parametrica.solutions)
-    for (const Replacement& r : rep) std::cout << format(r.to) << " ; ";
-  std::cout << "\n";
+    for (const Replacement& r : rep) raizes_txt += format(r.to) + " ; ";
+  say(raizes_txt);
   const SolutionSet quintico = solve({cond_equal(pow(x, number(5)) - x - number(1), number(0))}, {x});
-  std::cout << "  x^5-x-1     => tamanho=" << quintico.size() << " st=" << std::string(solve_status_name(quintico.status)) << " family: ";
+  std::string familia_txt = "  x^5-x-1     => tamanho=" + std::to_string(quintico.size()) +
+                            " st=" + solve_status_name(quintico.status) + " family: ";
   for (const std::vector<Replacement>& rep : quintico.solutions)
-    for (const Replacement& r : rep) std::cout << format(r.to) << " ";
-  std::cout << "\n";
+    for (const Replacement& r : rep) familia_txt += format(r.to) + " ";
+  say(familia_txt);
   say("  root_of node  => " + format(root_of(pow(x, number(5)) - x - number(1), 1)) +
       " eh_root?=" + yes_no(is_root_object(root_of(pow(x, number(5)) - x - number(1), 1))));
 }
@@ -774,11 +781,11 @@ void sec_solver_familias() {
   SolveOptions reais;
   reais.domain = SolveDomain::Real;
   const SolutionSet meia = solve({cond_equal(sin(x), rational(1, 2))}, {x}, Assumptions{}, reais);
-  std::cout << "  sin(x)=1/2 Real => tamanho=" << meia.size() << " st=" << std::string(solve_status_name(meia.status)) <<
-      " cond=" << format(meia.conditions) << " geradores:";
+  std::string geradores = "  sin(x)=1/2 Real => tamanho=" + std::to_string(meia.size()) + " st=" +
+                          solve_status_name(meia.status) + " cond=" + format(meia.conditions) + " geradores:";
   for (const std::vector<Replacement>& rep : meia.solutions)
-    for (const Replacement& r : rep) std::cout << " " << format(r.to);
-  std::cout << "\n";
+    for (const Replacement& r : rep) geradores += " " + format(r.to);
+  say(geradores);
   const SolutionSet fora = solve({cond_equal(sin(x), number(2))}, {x}, Assumptions{}, reais);
   say("  sin(x)=2 Real   => proven_empty=" + yes_no(fora.proven_empty()) + " st=" + std::string(solve_status_name(fora.status)) +
       " (|2|>1 EM Q exato: vazio PROVADO, anti-overclaim)");
@@ -833,9 +840,9 @@ void sec_solver_canal_numerico() {
 
 void sec_estados() {
   section("FailureKind/NumericStatus/status — ausencias sao CIDADAOES de primeira classe");
-  std::cout << "  FailureKind    => ";
-  for (int i = 0; i <= 3; ++i) std::cout << std::string(failure_kind_name(static_cast<FailureKind>(i))) << " ";
-  std::cout << "| is_failure(None)=" << yes_no(is_failure(FailureKind::None)) << "\n";
+  std::string kinds = "  FailureKind    => ";
+  for (int i = 0; i <= 3; ++i) { kinds += failure_kind_name(static_cast<FailureKind>(i)); kinds += " "; }
+  say(kinds + "| is_failure(None)=" + yes_no(is_failure(FailureKind::None)));
   say("  IntegrationStat. => divergent/principal-value-only unverified?=" +
       yes_no(IntegrationResult{}.unverified()));
   say("  NumericStatus    => " + std::string(numeric_status_name(NumericStatus::Diverged)) + " | warning=" +
@@ -845,15 +852,15 @@ void sec_estados() {
 }
 
 void sec_estados_catalogo() {
-  std::cout << "  operacoes      => declaradas=" << declared_operations().size() << " integrate_stub=" <<
-      operation_is_stub(Operation::Integrate) << " (catalogo legado — o motor JA integra; ver relatorio)\n";
+  say("  operacoes      => declaradas=" + std::to_string(declared_operations().size()) + " integrate_stub=" +
+      std::to_string(operation_is_stub(Operation::Integrate) ? 1 : 0) + " (catalogo legado — o motor JA integra; ver relatorio)");
   // Enumeracao completa do registro tipado de Operation (fundida de examples/demo.cpp :: print_index):
   // '*' = ainda marcado como esqueleto no registro de diagnostico (registro ATUALIZADO-ATRASADO em
   // relacao a implementacao real — o tour acima mostra o que cada operacao faz hoje, medido).
-  std::cout << "  catalogo         => ";
+  std::string catalogo_txt = "  catalogo         => ";
   for (const Operation operation : declared_operations())
-    std::cout << operation_name(operation) << (operation_is_stub(operation) ? "* " : " ");
-  std::cout << "\n";
+    catalogo_txt += std::string(operation_name(operation)) + (operation_is_stub(operation) ? "* " : " ");
+  say(catalogo_txt);
   say("  metadados       => versao=" + std::string(symmath_version()) + " stub_build=" +
       yes_no(is_debug_stub_build()) + " (strings LEGADAS do esqueleto — motor atual roda de verdade)");
   say("  indices          => " + std::string(index_kind_name(IndexKind::Span)) + " all==all?=" + yes_no(index_equal(all(), all())) +
@@ -889,11 +896,12 @@ std::vector<void (*)()> tour_secoes() {
 }
 
 int run_body() {
-  // unitbuf: saída linha-a-linha mesmo com pipe — tour é documentação viva, não benchmark.
-  std::cout.setf(std::ios::unitbuf);
-  std::cout << "SymMath " << symmath_version() << " — tour da superfície pública (saídas REAIS, coladas no código)\n";
+  // Saída via fwrite em stdout: um único processo escreve em ordem — o buffering do CRT preserva
+  // a sequência de bytes; fflush no fim garante visibilidade mesmo com pipe (papél do antigo unitbuf).
+  say(std::string("SymMath ") + symmath_version() + " — tour da superfície pública (saídas REAIS, coladas no código)");
   for (void (*secao)() : tour_secoes()) secao();
-  std::cout << "\nNada acima foi afirmado pela prosa: cada linha foi IMPRESSA pelo motor. Ver docs/API.md.\n";
+  out("\nNada acima foi afirmado pela prosa: cada linha foi IMPRESSA pelo motor. Ver docs/API.md.\n");
+  std::fflush(stdout);
   return 0;
 }
 
@@ -905,7 +913,7 @@ int main() {
   try {
     return run_body();
   } catch (const std::exception& error) {
-    std::cerr << "excecao nao esperada no exemplo: " << error.what() << "\n";
+    std::fprintf(stderr, "excecao nao esperada no exemplo: %s\n", error.what());
     return 1;
   }
 #endif
