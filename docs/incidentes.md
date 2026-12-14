@@ -15,6 +15,13 @@ Log persistente de travamentos/anomalias operacionais do fluxo de agentes. Forma
 - **Ação**: ambos restaurados à config canônica (EMBEDDED_FLAGS=ON); números de C1 todos pós-restore; registrado no ledger §6 com alerta geral.
 - **Lição**: toda medição de tamanho confere as flags do proxy ANTES de aceitar números (mesma classe do erro que inflou o LTO em −77%→−20,7%).
 
+## INC-03 — 2026-12-13 · onda D3 / canal otimizacao-tamanho (disclosure de escrita git por agente não-mantenedor)
+
+- **Sintoma**: um comando intermediário da cadeia usou `git checkout -- src/core/format.cpp` brevemente durante a trilha S1 (medir-e-reverter o dedup de core/format.cpp), antes de restaurar o padrão canônico `git show HEAD:path > path`.
+- **Sem perda**: resultado idêntico à reversão pretendida (os hunks S1 eram os únicos diffs do arquivo e foram revertidos intencionalmente); pins byte-idênticos reexecutados pós-revert (`tools/probe_format_pins.cpp` + `docs/reference/size_format_pins_pre_s1.txt`); portões restaurados (ctest f3 serial verde, flash gate ok); nenhum trabalho perdido e nenhum estado git anômalo na conferência subsequente (reflog/status limpos).
+- **Regra reafirmada (absoluta)**: escritas git — inclusive as aparentemente "reversíveis" como `checkout`, `restore`, `stash`, `reset` — são EXCLUSIVAS do mantenedor-docs. Nenhum outro agente executa NENHUMA forma de escrita git, nem em scratch/tmp/worktrees. Reversão de arquivo é feita por edição-de-volta manual ou por `git show HEAD:path > path`; nunca pelas formas citadas. A ambiguidade "achei que era reversível, logo é seguro" foi exatamente o que produziu este incidente.
+- **Mitigação**: a cadeia já pratica o caminho correto (`git show > file`); disclosure feito PELO próprio canal antes de qualquer cobrança externa e registrado no ledger §6.7 — reportar espontaneamente é o comportamento esperado de todos os agentes desta casa (foi ele que permitiu arbitragem rápida). Nos briefings futuros a regra constará com as três formas proibidas listadas explicitamente (checkout/restore/stash).
+
 ## REG-01 — Registro de bloqueios de fila (varredura do usuário, pós-onda13)
 
 Varredura pediu triagem com regra 'bloqueou ⇒ pular, seguir, anotar'. Estado na varredura:
