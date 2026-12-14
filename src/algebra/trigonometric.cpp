@@ -5,6 +5,7 @@
 #include "symmath/algebra/trigonometric.hpp"
 
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 #include "symmath/algebra/expand.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
@@ -79,9 +80,9 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
 std::optional<Expression> addition_rule(const Expression& node) {
   if (node.type() != NodeType::Fn || node.args().size() != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
-  const bool supported = kind == FnKind::Sin || kind == FnKind::Cos || kind == FnKind::Tan ||
-                         kind == FnKind::Sinh || kind == FnKind::Cosh || kind == FnKind::Tanh;
-  if (!supported) return std::nullopt;
+  // [CAT-C] porta de família via CATÁLOGO (TRA-04): trig6 = kTrigExpansionMates, declarado UMA
+  // vez em src/internal/fn_catalog.cpp — mesma lista do gate antigo e da duplicata trig_family().
+  if (!internal::fn_in_family(kind, internal::kTrigExpansionMates)) return std::nullopt;
   Expression left;
   Expression right;
   if (!is_two_term_sum(node.args()[0], left, right)) return std::nullopt;
@@ -385,13 +386,9 @@ Expression trig_expand(const Expression& expression) { return expand_tree(expres
 namespace {
 
 bool trig_family(FnKind kind) {
-  switch (kind) {
-    case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
-    case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh:
-      return true;
-    default:
-      return false;
-  }
+  // [CAT-C] duplicata literal do gate de addition_rule fundida no CATÁLOGO (TRA-04 ≡ TRA-09):
+  // UM critério consultável, mesmo conjunto {Sen,cos,tan,sinh,cosh,tanh} de antes.
+  return internal::fn_in_family(kind, internal::kTrigExpansionMates);
 }
 
 // Superfície trigonométrica em qualquer profundidade (gate conservador compartilhado com

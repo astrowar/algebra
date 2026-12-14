@@ -26,6 +26,7 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 #include "internal/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"
@@ -514,8 +515,9 @@ bool mentions_unknown(const Expression& node, const Expression& unknown) {
 bool principal_trig_of(const Expression& term, const Expression& unknown) {
   if (term.type() != NodeType::Fn || term.args().size() != 1 || term.args()[0] != unknown)
     return false;
-  const FnKind kind = term.fn_kind();
-  return kind == FnKind::Sin || kind == FnKind::Cos || kind == FnKind::Tan;
+  // [CAT-C] pertinência via CATÁLOGO (TRA-42): solver-trig3 = kCircularOnly {Sen,cos,tan},
+  // declarado UMA vez em src/internal/fn_catalog.cpp (mesmo conjunto do gate antigo).
+  return internal::fn_in_family(term.fn_kind(), internal::kCircularOnly);
 }
 
 bool branch_ambiguous_equation(const Expression& difference, const Expression& unknown) {

@@ -8,6 +8,7 @@
 
 #include "calc_detail.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
 #include "symmath/algebra/expand.hpp"
@@ -941,20 +942,15 @@ std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
   const auto args = factor.args();
   if (args.size() != 1) return std::nullopt;
   if (!calc_detail::affine_shape(args[0], var)) return std::nullopt;   // arg não afim: fora
-  switch (factor.fn_kind()) {
-    case FnKind::Log:     return Log;
-    case FnKind::ArcSin:
-    case FnKind::ArcCos:
-    case FnKind::ArcTan:  return InverseTrig;
-    case FnKind::Sin:
-    case FnKind::Cos:
-    case FnKind::Tan:
-    case FnKind::Sinh:
-    case FnKind::Cosh:
-    case FnKind::Tanh:    return Trig;
-    case FnKind::Exp:     return Exponential;
-    default:              return std::nullopt;
-  }
+  // [CAT-C] classe LIATE derivada da PERTINÊNCIA canônica (TRA-24): rótulos locais mantidos;
+  // quem diz quais kinds existem é o catálogo — sets disjointes, ordem de teste irrelevante.
+  const auto* spec = internal::fn_spec(factor.fn_kind());
+  const unsigned family = spec ? static_cast<unsigned>(spec->family) : 0u;
+  if (family & internal::kLogarithmic) return Log;
+  if (family & (internal::kInverseCircular | internal::kInverseTangent)) return InverseTrig;
+  if (family & internal::kTrigExpansionMates) return Trig;
+  if (family & internal::kExponential) return Exponential;
+  return std::nullopt;
 }
 
 namespace {

@@ -11,6 +11,7 @@
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/format.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 #include "internal/rat_detail.hpp"
 
 #include <algorithm>
@@ -38,15 +39,13 @@ std::size_t orbit_node_count(const Expression& node) {
 }
 
 // Guarda barata: a técnica só dispara quando há famílias transcendenciais no integrando.
+// [CAT-C] pertinência via CATÁLOGO (TRA-33): conjunto exp-family7 = kTranscendentalSurface,
+// declarado UMA vez em src/internal/fn_catalog.cpp (mesmos elementos, gate preservado).
 bool has_exp_family(const Expression& node) {
   if (node.is_null()) return false;
-  if (node.type() == NodeType::Fn) {
-    const auto kind = node.fn_kind();
-    if (kind == FnKind::Exp || kind == FnKind::Sin || kind == FnKind::Cos ||
-        kind == FnKind::Tan || kind == FnKind::Sinh || kind == FnKind::Cosh ||
-        kind == FnKind::Tanh)
-      return true;
-  }
+  if (node.type() == NodeType::Fn &&
+      internal::fn_in_family(node.fn_kind(), internal::kTranscendentalSurface))
+    return true;
   for (const Expression& arg : node.args())
     if (has_exp_family(arg)) return true;
   return false;

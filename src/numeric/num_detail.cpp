@@ -6,23 +6,25 @@
 #include <vector>
 
 #include "internal/poly_canon.hpp"
+#include "internal/fn_catalog.hpp"
 
 namespace symmath {
 namespace num_detail {
 
 std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {
+  // [CAT-C] Pontos notáveis via CATÁLOGO canônico (TRA-43 ≡ TRA-11: donos duplicados fundidos
+  // em src/internal/fn_catalog.cpp — mesmo dado, uma só verdade). Abs/Floor permanecem locais:
+  // são folds estruturais fora da noção de família transcendental (inventário §7.3).
   if (argument.is_zero()) {
-    switch (kind) {
-      case FnKind::Sin: case FnKind::Tan: case FnKind::Sinh: case FnKind::Tanh:
-      case FnKind::ArcSin: case FnKind::ArcTan: case FnKind::Abs: case FnKind::Floor:
-        return Rational(0);
-      case FnKind::Cos: case FnKind::Cosh: case FnKind::Exp:
-        return Rational(1);
-      default:
-        return std::nullopt;   // arccos(0)=pi/2 nao é racional: ausencia honesta
-    }
+    if (kind == FnKind::Abs || kind == FnKind::Floor) return Rational(0);
+    const auto* spec = internal::fn_spec(kind);
+    if (!spec) return std::nullopt;   // arccos(0)=pi/2 nao é racional: ausencia honesta
+    if (spec->at_zero == internal::NotableAtZero::Zero) return Rational(0);
+    if (spec->at_zero == internal::NotableAtZero::One) return Rational(1);
+    return std::nullopt;
   }
-  if (kind == FnKind::Log && argument.is_one()) return Rational(0);
+  const auto* spec = internal::fn_spec(kind);
+  if (spec && spec->log_at_one && argument.is_one()) return Rational(0);   // log(1) = 0
   return std::nullopt;
 }
 

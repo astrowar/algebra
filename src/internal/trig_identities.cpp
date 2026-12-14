@@ -2,6 +2,7 @@
 // Estrutura: (1) regras por nó; (2) driver bottom-up; (3) normalização racional exata;
 // (4) candidata menor para simplify. Toda aritmética usa Rational exato via poly_canon.
 #include "internal/trig_identities.hpp"
+#include "internal/fn_catalog.hpp"
 
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
@@ -33,15 +34,9 @@ Expression replace_children(const Expression& expr, const std::vector<Expression
 }
 
 bool covered_kind(FnKind kind) {
-  switch (kind) {
-    case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
-    case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
-    case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh:
-    case FnKind::Exp: case FnKind::Log:
-      return true;
-    default:
-      return false;
-  }
+  // [CAT-C] conjunto identities via CATÁLOGO (TRA-10): kIdentitySurface = os MESMOS kinds do
+  // switch antigo (trig6 + 3 arcos + Exp + Log) — mesma pertinência ⇒ mesmo casamento.
+  return internal::fn_in_family(kind, internal::kIdentitySurface);
 }
 
 std::vector<Expression> flatten_mul(const Expression& expr) {
@@ -63,20 +58,19 @@ std::vector<Expression> flatten_add(const Expression& expr) {
 // reconhecido estruturalmente, sem valor numérico no nó.
 std::optional<Expression> special_value_rule(const Expression& node) {
   const auto args = node.args();
-  if (args.size() != 1 || !covered_kind(node.fn_kind())) return std::nullopt;
-  switch (node.fn_kind()) {
-    case FnKind::Sin: case FnKind::Tan: case FnKind::Sinh: case FnKind::Tanh:
-    case FnKind::ArcSin: case FnKind::ArcTan:
-      return is_number(args[0], 0) ? std::optional<Expression>(number(0)) : std::nullopt;
-    case FnKind::Cos: case FnKind::Cosh: case FnKind::Exp:
-      return is_number(args[0], 0) ? std::optional<Expression>(number(1)) : std::nullopt;
-    case FnKind::Log:
-      if (is_number(args[0], 1)) return number(0);
-      if (is_constant_named(args[0], "e")) return number(1);
-      return std::nullopt;
-    default:
-      return std::nullopt;
+  // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
+  // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
+  const auto* spec = internal::fn_spec(node.fn_kind());
+  if (args.size() != 1 || !spec) return std::nullopt;
+  if (spec->at_zero != internal::NotableAtZero::Absent)
+    return is_number(args[0], 0)
+               ? std::optional<Expression>(number(spec->at_zero == internal::NotableAtZero::Zero ? 0 : 1))
+               : std::nullopt;
+  if (node.fn_kind() == FnKind::Log) {
+    if (spec->log_at_one && is_number(args[0], 1)) return number(0);
+    if (is_constant_named(args[0], "e")) return number(1);
   }
+  return std::nullopt;
 }
 
 // --- TRG-03: constante opaca π — tabela estrutural de valores especiais ---------------------
