@@ -217,8 +217,14 @@ include/symmath/
 src/{core,algebra,engine,calculus,linalg,numeric,solver}/*.cpp — implementações reais
 src/internal/            text (formatação única) · poly_canon (canonical-kernel) ·
                          trig_identities · walk · node_build · term_apply
-tests/modules/*_test.cpp — um binário por módulo (goldens com fontes citadas por assert:
-                           G&R, spec dos 200 testes, algebra_old); + api_shape/usage/physics
+tests/ — TRÊS binários consolidados (registro automático de suítes + filtro argv no ctest):
+         symmath_contract_tests (api_shape/usage/physics + core_*), symmath_math_tests (demais
+         families: algebra/engine/calculus/solver/adversarial/linalg/cross_domain) e
+         symmath_net_regression (regressão + corpus tabelado tests/net/net_corpus.hpp — fonte
+         canônica dos 158 casos da rede; sem JSONL em runtime). Goldens citam fontes por assert:
+         G&R, spec dos 200 testes, algebra_old.
+examples/demo_solve_verify.cpp, demo_integral_quadrature.cpp, demo_limit_two_routes.cpp —
+         demos de uso real self-verificando (rc) registrados no ctest como demo_*.
 docs/API.md                        — referencia completa (§1–§10 + apêndices A–E gerados)
 docs/TODO.md                       — fonte ÚNICA de pendências: bugs §BUG, features §FEAT,
                            decisões §DEC, lacunas de cobertura §COB, follow-ups de medição §MED

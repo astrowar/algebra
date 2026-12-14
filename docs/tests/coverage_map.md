@@ -1,5 +1,14 @@
 # Coverage map da rede de testes — missão "rede" (frentes 1–5)
 
+> **MISSÃO "simplificar" (lote atual):** os seis corpus `tests/data/*.jsonl` migraram para as
+> tabelas C++ de `tests/net/net_corpus.hpp` (casos-idênticos; emit provadamente byte-idêntico às
+> 158 linhas) e os 26 binários de teste colapsaram em 3 (`symmath_contract_tests`,
+> `symmath_math_tests`, `symmath_net_regression`) selecionados por filtro argv no ctest.
+> Contagem por família inalterada: equivalence 44, solve 19, calculus 29, series 8, algebra 8,
+> holdout 50 = 158 casos; suítes C++ com soma de verificações idêntica grupo-a-grupo
+> (633/132/109/455/731/224/706/625/175/319/179/115). Referências abaixo a `net_<x>.jsonl`
+> leem-se agora como tabela correspondente em `net_corpus.hpp`.
+
 Estado medido em HEAD v2 (`adfea56`) + aditivos desta missão. Baseline ctest pré-existente:
 **37/37 verde**. Pós-missão: **48/48 verde** (10 alvos novos + api_tour do agente paralelo de
 reorg; nenhum alvo anterior alterado). Portões `module_budget`, `function_length`,
@@ -109,7 +118,7 @@ como frente de completeness, não som.
 ## Como rodar
 
 ```bash
-ctest --test-dir <build> -R "net_|regression_failures|properties_net|abstract"
+ctest --test-dir <build> -R "net_|contract_|math_"
 # verificador externo completo (selftest + julgamento das 158 linhas):
 ctest --test-dir <build> -R net_external_verify --output-on-failure
 ```

@@ -1,9 +1,17 @@
-# Schema dos casos JSON Lines da rede de testes
+# Schema dos casos da rede de testes (tabelas C++ canônicas)
 
-Formato único compartilhado pelos runners C++ (`tests/net/run_<area>_net.cpp`) e pelo
-verificador externo independente (`tools/audit/verify_net_cases.py`). Uma linha JSON por caso;
-linhas vazias e comentários iniciados por `#` são ignorados. **Vírgulas finais não são aceitas**
-(JSONL puro — cada linha é um objeto completo).
+Os casos vivem como TABELAS C++ em `tests/net/net_corpus.hpp` (uma tabela estática por família:
+`table_equivalence`, `table_solve`, `table_calculus`, `table_series`, `table_algebra`,
+`table_holdout`), construídas pelas fábricas tipadas de `tests/net/case_runner.hpp`
+(`make_eq`, `make_solve`, `make_limit`, …). Antes existiram seis corpus JSONL em `tests/data/`
+carregados em runtime via `SYMMATH_NET_DATA_DIR`; foram migrados caso-a-caso na missão
+"simplificar" (saídas `--emit` provadamente BYTE-IDÊNTICAS nas 158 linhas) e os arquivos foram
+removidos — **esta tabela é a fonte canônica, não há segunda cópia**.
+
+O formato abaixo descreve os CAMPOS LÓGICOS do caso (agora representados pelos campos do struct
+`NetCase`). O mesmo formato lógico continua sendo o que o verificador externo independente
+(`tools/audit/verify_net_cases.py`) consome: o runner emite UMA linha JSON por caso no modo
+`--emit`, com chaves idênticas às do antigo JSONL.
 
 ## Campos obrigatórios
 
@@ -55,8 +63,9 @@ atom   := número[a[/b]] | símbolo | fn(...) | ( expr ) | |expr|
 ## Execução
 
 ```bash
-ctest -R "net_"                      # runners in-process + net_external_verify
-run_<area>_net --emit saida.jsonl    # emite {id,categoria,decisao,known_defect,entrada,
+ctest --test-dir <build> -R net_           # corpus tabelado in-process + net_external_verify
+./symmath_net_regression.exe corpus        # roda as seis famílias das tabelas
+./symmath_net_regression.exe --emit saida.jsonl   # {id,categoria,decisao,known_defect,entrada,
                                      #  esperado,engine,engine_ser(s-expr),pass,gap} por linha
 python tools/audit/verify_net_cases.py --selftest   # o verificador sabe falhar
 python tools/audit/verify_net_cases.py emit/all.jsonl
