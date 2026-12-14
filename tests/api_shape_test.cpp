@@ -2308,7 +2308,7 @@ void test_dec15_provenance_surface() {
         "[DEC-15] find_instance_with_status: testemunha + failure/conditions espelhados do núcleo");
 }
 
-int main() {
+static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
   const std::vector<void (*)()> suites{
@@ -2328,3 +2328,5 @@ int main() {
   return testing::report("API viavel: contratos do esqueleto ok");
 }
 
+
+SYM_MATH_REGISTER("api_shape", "scenarios", symmath_suite_api_shape)

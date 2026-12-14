@@ -254,7 +254,7 @@ void s5_absences_and_doc_mismatch() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_regression_failures() {
   scenario("SOLV-001 regressão", solv_001_parametric_instances);
   scenario("SOLV-001 raízes exatas", solv_001_exact_roots);
   scenario("SOLV-002 regressão", solv_002_parametric_lead);
@@ -270,3 +270,5 @@ int main() {
   std::cout << "\nfailures_regression: checks=" << checks() << " failures=" << failures() << "\n";
   return failures() == 0 ? 0 : 1;
 }
+
+SYM_MATH_REGISTER("regression_failures", "regressions", symmath_suite_regression_failures)

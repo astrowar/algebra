@@ -633,7 +633,7 @@ void test_canal_vetor_contratos_de_falha() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_calculus_derivative_limit() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-derivative-limit\n";
   scenario("derivada-basica-old", test_derivada_basica_old);
   scenario("derivada-missao-fisica", test_derivada_missao_fisica);
@@ -664,3 +664,5 @@ int main() {
   scenario("canal-vetor-contratos-de-falha-n4a", test_canal_vetor_contratos_de_falha);
   return report("calculus-derivative-limit valida");
 }
+
+SYM_MATH_REGISTER("calculus_derivative_limit", "calculus", symmath_suite_calculus_derivative_limit)

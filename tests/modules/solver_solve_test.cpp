@@ -2060,7 +2060,7 @@ void run_tail_registrations() {
   run(dec15_provenance_not_supported_e_partial);
 }
 
-int main() {
+static int symmath_suite_solver_solve() {
   run(golden_inherited_polynomials);
   run(golden_quadratic_contract);
   run(radical_canonical_form);
@@ -2091,3 +2091,5 @@ int main() {
   run_tail_registrations();
   return report("solver_solve_test OK");
 }
+
+SYM_MATH_REGISTER("solver_solve", "solver", symmath_suite_solver_solve)

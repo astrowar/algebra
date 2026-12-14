@@ -119,7 +119,7 @@ void test_ponteiros_estaveis() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_format() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-format\n";
   scenario("formas-canonicas", test_formas_canonicas);
   scenario("format-into-sem-alocacao", test_format_into_sem_alocacao);
@@ -131,3 +131,5 @@ int main() {
   scenario("cpl07-controles-i-opaco", cpl07_case_controles_i_opaco);
   return report("core-format valida");
 }
+
+SYM_MATH_REGISTER("core_format", "core", symmath_suite_core_format)

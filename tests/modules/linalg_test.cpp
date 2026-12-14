@@ -1692,7 +1692,7 @@ void register_sld05_and_sld01_scenarios() {
 }
 
 }  // namespace
-int main() {
+static int symmath_suite_linalg() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
   scenario("matriz-por-valor", test_matriz_por_valor);
   scenario("matriz-operacoes", test_matriz_operacoes);
@@ -1724,3 +1724,5 @@ int main() {
   register_sld05_and_sld01_scenarios();
   return report("linalg valida");
 }
+
+SYM_MATH_REGISTER("linalg", "linalg", symmath_suite_linalg)

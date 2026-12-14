@@ -202,7 +202,6 @@ add_executable(physics_throw examples/physics_throw.cpp)
 target_link_libraries(physics_throw PRIVATE symmath)
 
 enable_testing()
-
 # Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
 # inicialização de processo, então paralelizar vale mais que otimizar qualquer teste individual.
 # (CTestConfig.cmake NÃO seria lido em execução local — só em fluxo CDash — por isso o alvo.)
@@ -221,21 +220,66 @@ if(NOT DEFINED CHECK_JOBS)
 endif()
 add_custom_target(check
                 COMMAND ${CMAKE_CTEST_COMMAND} -j${CHECK_JOBS}
-                DEPENDS symmath_api_test symmath_usage_test physics_throw wolfram_recipes quartic_oscillator symmath_api_tour
+                DEPENDS symmath_contract_tests symmath_math_tests physics_throw wolfram_recipes quartic_oscillator symmath_api_tour
                 WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
                 COMMENT "Rodando a suíte com $CHECK_JOBS jobs em paralelo",
                 USES_TERMINAL)
 
 
-# A suíte de contratos compila nos DOIS modos: as verificações de entrada inválida usam EXPECT_REJECT,
+# A suíte de CONTRATOS compila nos DOIS modos: as verificações de entrada inválida usam EXPECT_REJECT,
 # que mede o lançamento quando há exceção e registra a limitação quando não há.
-add_executable(symmath_api_test tests/api_shape_test.cpp)
-target_link_libraries(symmath_api_test PRIVATE symmath)
-add_test(NAME api_shape COMMAND symmath_api_test)
+#
+# CONSOLIDAÇÃO (missão "simplificar"): os antigos alvos separados symmath_api_test, symmath_usage_test,
+# physics_math_test e os 7 testes core_* viraram UM executável com registro automático de suítes
+# (SYM_MATH_REGISTER em tests/harness.hpp). Cada arquivo de teste mantém seu id histórico de grupo;
+# o ctest seleciona grupos por filtro argv (nome ou família), preservando o paralelismo entre grupos.
+add_executable(symmath_contract_tests
+  tests/run_contract_tests.cpp
+  tests/api_shape_test.cpp
+  tests/usage_scenarios_test.cpp
+  tests/physics_scenarios_test.cpp
+  tests/modules/core_expression_test.cpp
+  tests/modules/core_symbols_test.cpp
+  tests/modules/core_numbers_test.cpp
+  tests/modules/core_context_test.cpp
+  tests/modules/core_format_test.cpp
+  tests/modules/core_integrity_test.cpp
+  tests/modules/core_stack_budget_test.cpp)
+target_link_libraries(symmath_contract_tests PRIVATE symmath)
+foreach(contract_group IN ITEMS api_shape usage_scenarios physics_scenarios core)
+  add_test(NAME contract_${contract_group} COMMAND symmath_contract_tests ${contract_group})
+  set_tests_properties(contract_${contract_group} PROPERTIES
+                       FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+endforeach()
+add_dependencies(check symmath_contract_tests)
 
-add_executable(symmath_usage_test tests/usage_scenarios_test.cpp)
-target_link_libraries(symmath_usage_test PRIVATE symmath)
-add_test(NAME usage_scenarios COMMAND symmath_usage_test)
+# CENÁRIOS MATEMÁTICOS: os 16 binários module_* restantes colapsam neste executável, um grupo
+# ctest por família (álgebra/engine/cálculo/solver/adversarial/linalg/cross-domain).
+add_executable(symmath_math_tests
+  tests/run_math_tests.cpp
+  tests/modules/algebra_expand_factor_test.cpp
+  tests/modules/algebra_simplify_rational_test.cpp
+  tests/modules/algebra_trig_structural_test.cpp
+  tests/modules/algebra_trig_identities_test.cpp
+  tests/modules/engine_matching_test.cpp
+  tests/modules/engine_rewriting_test.cpp
+  tests/modules/engine_runtime_test.cpp
+  tests/modules/calculus_derivative_limit_test.cpp
+  tests/modules/calculus_integral_series_test.cpp
+  tests/modules/deriv_limit_pegadinhas_test.cpp
+  tests/modules/numeric_solver_test.cpp
+  tests/modules/solver_solve_test.cpp
+  tests/modules/equivalence_100_test.cpp
+  tests/modules/pegadinhas_20_test.cpp
+  tests/modules/linalg_test.cpp
+  tests/modules/cross_domain_test.cpp)
+target_link_libraries(symmath_math_tests PRIVATE symmath)
+foreach(math_family IN ITEMS algebra engine calculus solver adversarial linalg cross_domain)
+  add_test(NAME math_${math_family} COMMAND symmath_math_tests ${math_family})
+  set_tests_properties(math_${math_family} PROPERTIES
+                       FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+endforeach()
+add_dependencies(check symmath_math_tests)
 
 # Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON), como
 # STRICT_CHECKS fora da execucao diaria. Verificam PASSOS, nao só resultados finais.
@@ -245,49 +289,30 @@ if(SYMMATH_TRACE)
   add_test(NAME trace_steps COMMAND trace_steps_test)
 endif()
 
-# Dez cenarios de fisica/mathematics escritos como consumidor externo: valida USABILIDADE da API,
-# com verificacao independente do calculo em aritmetica local.
-add_executable(physics_math_test tests/physics_scenarios_test.cpp)
-target_link_libraries(physics_math_test PRIVATE symmath)
-add_test(NAME physics_math_scenarios COMMAND physics_math_test)
+# Testes de física/mathematics como consumidor externo agora vivem no binário consolidado
+# symmath_contract_tests (grupo ctest contract_physics) — ver bloco acima.
 
-# Testes de VALIDACAO POR MODULO: um binário por módulo do manifesto (tools/modules.manifest).
-# Cada arquivo valida só o contrato do seu módulo; o portão de tamanho (module_budget --check)
-# garante que nenhum módulo cresça além da fatia contratual do sistema.
-set(SYMMATH_MODULE_TESTS
-    core_expression core_symbols core_numbers core_context core_format core_integrity
-    core_stack_budget
-    algebra_expand_factor algebra_simplify_rational algebra_trig_structural
-    algebra_trig_identities
-    engine_matching engine_rewriting engine_runtime calculus_derivative_limit
-    calculus_integral_series cross_domain linalg numeric_solver solver_solve
-    equivalence_100 pegadinhas_20 deriv_limit_pegadinhas)
-foreach(module IN LISTS SYMMATH_MODULE_TESTS)
-  add_executable(module_${module} tests/modules/${module}_test.cpp)
-  target_link_libraries(module_${module} PRIVATE symmath)
-  add_test(NAME module_${module} COMMAND module_${module})
-  add_dependencies(check module_${module})
-endforeach()
+# CONSOLIDAÇÃO: o antigo foreach que criava um binário por módulo do manifesto (23 alvos)
+# desapareceu: os 23 arquivos seguem existentes em tests/modules/ e se autorregistram
+# (SYM_MATH_REGISTER), mas linkam em symmath_contract_tests (core_*) e symmath_math_tests (resto).
+# O portão de tamanho (module_budget --check) continua medindo os OBJETOS DA BIBLIOTECA por
+# módulo do manifesto — nada ali muda com o colapso dos executáveis de teste.
 
-# --- Rede de testes da missão "rede" (ADITIVO: não toca os alvos existentes) ----------------
+# --- Rede de testes da missão "rede" -------------------------------------------------------
 #
-# Frente 1/3/5: suítes C++ diretas (regressão dos achados, propriedades matemáticas, funções
-# abstratas). Frentes 2/4: runners de casos JSON Lines (tests/data/*.jsonl), host-only —
-# NENHUM destes alvos entra no alvo embarcado (embedded_min) nem nos portões de módulo.
-add_executable(regression_failures tests/regression/failures_regression_test.cpp)
-target_link_libraries(regression_failures PRIVATE symmath)
-add_test(NAME regression_failures COMMAND regression_failures)
-add_dependencies(check regression_failures)
-
-add_executable(properties_net tests/regression/properties_test.cpp)
-target_link_libraries(properties_net PRIVATE symmath)
-add_test(NAME properties_net COMMAND properties_net)
-add_dependencies(check properties_net)
-
-add_executable(abstract_functions_net tests/regression/abstract_functions_net.cpp)
-target_link_libraries(abstract_functions_net PRIVATE symmath)
-add_test(NAME abstract_functions_net COMMAND abstract_functions_net)
-add_dependencies(check abstract_functions_net)
+# Frentes 1/3/5 (suítes C++ diretas: regressão dos achados, propriedades matemáticas, funções
+# abstratas) viraram o binário consolidado symmath_net_regression. Frentes 2/4 (casos JSON Lines)
+# serão migrados para tabelas C++ no próximo lote; por enquanto os runners por área permanecem
+# separados — NENHUM destes alvos entra no alvo embarcado (embedded_min) nem nos portões de módulo.
+add_executable(symmath_net_regression
+  tests/run_net_regression_tests.cpp
+  tests/regression/failures_regression_test.cpp
+  tests/regression/properties_test.cpp
+  tests/regression/abstract_functions_net.cpp)
+target_link_libraries(symmath_net_regression PRIVATE symmath)
+add_test(NAME net_regressions COMMAND symmath_net_regression regressions)
+set_tests_properties(net_regressions PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+add_dependencies(check symmath_net_regression)
 
 set(SYMMATH_NET_AREAS equivalence solve calculus series algebra holdout)
 foreach(area IN LISTS SYMMATH_NET_AREAS)
@@ -377,7 +402,7 @@ endif()
 # gc-sections só tem efeito depois que os alvos existem.
 if(SYMMATH_EMBEDDED_FLAGS)
   target_compile_options(symmath PUBLIC -ffunction-sections -fdata-sections)
-  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
+  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
@@ -390,7 +415,7 @@ endif()
 # ESSA medida que representa o que caberia no ESP32 — reportar o arquivo bruto superestima em ~2x.
 find_program(STRIP_TOOL strip)
 if(SYMMATH_EMBEDDED_PROFILE AND STRIP_TOOL)
-  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
+  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       add_custom_command(TARGET ${target} POST_BUILD
@@ -417,7 +442,7 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -fno-threadsafe-statics -fno-ident -fno-asynchronous-unwind-tables -fno-unwind-tables
     -DSYMMATH_NO_LIBC_FLOAT
     $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
-  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
+  foreach(target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
                           embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${target})
       target_link_options(${target} PRIVATE "-Wl,--gc-sections")
@@ -432,7 +457,7 @@ option(SYMMATH_LTO "LTO incremental no perfil embarcado (GNU não-MinGW)" OFF)
 if(SYMMATH_LTO AND SYMMATH_EMBEDDED_PROFILE AND NOT MINGW
    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(symmath PRIVATE -flto)
-  foreach(lto_target IN ITEMS symmath_api_tour physics_throw symmath_usage_test
+  foreach(lto_target IN ITEMS symmath_api_tour physics_throw symmath_contract_tests
                               embedded_min wolfram_recipes quartic_oscillator)
     if(TARGET ${lto_target})
       target_compile_options(${lto_target} PRIVATE -flto)

@@ -76,7 +76,7 @@ void test_ponte_com_ast() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_numbers() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-numbers\n";
   scenario("integer-aritmetica", test_integer_aritmetica);
   scenario("integer-divisao", test_integer_divisao);
@@ -86,3 +86,5 @@ int main() {
   scenario("ponte-com-ast", test_ponte_com_ast);
   return report("core-numbers valida");
 }
+
+SYM_MATH_REGISTER("core_numbers", "core", symmath_suite_core_numbers)

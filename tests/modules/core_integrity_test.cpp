@@ -332,7 +332,7 @@ void test_gr_f2_cabeca_ausencia_e_lookup() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_integrity() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-integrity\n";
   scenario("igualdade-estavel", test_igualdade_estavel);
   scenario("equivalencia-canonica", test_equivalencia_canonica);
@@ -352,3 +352,5 @@ int main() {
   scenario("gr-F2-cabeca-ausencia-e-lookup", test_gr_f2_cabeca_ausencia_e_lookup);
   return report("core-integrity valida");
 }
+
+SYM_MATH_REGISTER("core_integrity", "core", symmath_suite_core_integrity)

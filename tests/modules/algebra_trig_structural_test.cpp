@@ -758,7 +758,7 @@ void test_trg_recomposicao_pitagorica() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_algebra_trig_structural() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes-trig", test_transformacoes_trig);
   scenario("power-e-complex", test_power_e_complex);
@@ -786,3 +786,5 @@ int main() {
   scenario("trg-recomposicao-pitagorica", test_trg_recomposicao_pitagorica);
   return report("algebra-trig-structural valida");
 }
+
+SYM_MATH_REGISTER("algebra_trig_structural", "algebra", symmath_suite_algebra_trig_structural)

@@ -100,7 +100,7 @@ void test_gr_f11_gates_simetricos_pos_renomeacao() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_symbols() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-symbols\n";
   scenario("identifier-limites", test_identifier_limites);
   scenario("origens-e-ordenacao", test_origens_e_ordenacao);
@@ -112,3 +112,5 @@ int main() {
   scenario("gr-F11-gates-simetricos-pos-renomacao", test_gr_f11_gates_simetricos_pos_renomeacao);
   return report("core-symbols valida");
 }
+
+SYM_MATH_REGISTER("core_symbols", "core", symmath_suite_core_symbols)

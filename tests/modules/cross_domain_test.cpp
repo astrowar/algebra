@@ -1379,9 +1379,11 @@ void registrar_cenarios_xdo03() {
   scenario("xdo03-gaps-nomeados", test_xdo03_gaps);
 }
 
-int main() {
+static int symmath_suite_cross_domain() {
   registrar_cenarios_base();
   registrar_cenarios_matrizes_usuario();
   registrar_cenarios_xdo03();
   return report("cross-domain valida");
 }
+
+SYM_MATH_REGISTER("cross_domain", "cross_domain", symmath_suite_cross_domain)

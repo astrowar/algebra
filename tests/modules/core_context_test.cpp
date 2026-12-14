@@ -95,7 +95,7 @@ void test_complexidade() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_context() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-context\n";
   scenario("assumptions-consulta", test_assumptions_consulta);
   scenario("assumptions-imutaveis", test_assumptions_imutaveis);
@@ -106,3 +106,5 @@ int main() {
   scenario("complexidade", test_complexidade);
   return report("core-context valida");
 }
+
+SYM_MATH_REGISTER("core_context", "core", symmath_suite_core_context)

@@ -337,7 +337,7 @@ void test_cor01_namespace_e_ausencias() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace-all-cobrencia", test_replace_all_cobrencia);
   scenario("replace-all-ponto-fixo", test_replace_all_ponto_fixo);
@@ -354,3 +354,5 @@ int main() {
   scenario("cor01-namespace-e-ausencias", test_cor01_namespace_e_ausencias);
   return report("engine-rewriting valida");
 }
+
+SYM_MATH_REGISTER("engine_rewriting", "engine", symmath_suite_engine_rewriting)

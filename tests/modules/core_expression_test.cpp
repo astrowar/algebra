@@ -183,7 +183,7 @@ void test_depth_abort_largura_e_shallow() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_expression() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
   scenario("builders-e-operadores", test_builders_operadores);
   scenario("nos-estruturais", test_nos_estruturais);
@@ -199,3 +199,5 @@ int main() {
   scenario("core-depth-abort-largura-e-shallow", test_depth_abort_largura_e_shallow);
   return report("core-expression valida");
 }
+
+SYM_MATH_REGISTER("core_expression", "core", symmath_suite_core_expression)

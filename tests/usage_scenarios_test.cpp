@@ -570,7 +570,7 @@ void scenario_abstract_parity_surface() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_usage_scenarios() {
   std::cout << "SymMath " << symmath_version() << " — testes de cenários de uso\n";
 
   scenario("cinematica-1d", scenario_kinematics);
@@ -597,3 +597,5 @@ int main() {
 
   return report("cenários de uso viáveis");
 }
+
+SYM_MATH_REGISTER("usage_scenarios", "scenarios", symmath_suite_usage_scenarios)

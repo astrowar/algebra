@@ -169,7 +169,7 @@ void documented_gaps() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_pegadinhas_20() {
   scenario("Somas de potencias e identidades", sum_of_fourth_powers_and_brahmagupta);
   scenario("Quase-identidades e precedencia", near_miss_identities);
   scenario("Potencias e ramos", powers_and_branches);
@@ -181,3 +181,5 @@ int main() {
   documented_gaps();
   return report("OK: pegadinhas 20 (CONV-20a) verde — direcoes medidas separadamente");
 }
+
+SYM_MATH_REGISTER("pegadinhas_20", "adversarial", symmath_suite_pegadinhas_20)

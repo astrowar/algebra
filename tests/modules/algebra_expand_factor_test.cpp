@@ -337,7 +337,7 @@ void test_alg_budget_partial_golds() {
   check_budget_golden_multiplicity_heavy();
 }
 
-int main() {
+static int symmath_suite_algebra_expand_factor() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
   scenario("expand-csv-a01-a02", test_expand_csv_a01_a02);
   scenario("expand-distributivo-e6", test_expand_distributivo_old_e6);
@@ -353,3 +353,5 @@ int main() {
   scenario("alg-budget-parcial-golds", test_alg_budget_partial_golds);
   return report("algebra-expand-factor valida");
 }
+
+SYM_MATH_REGISTER("algebra_expand_factor", "algebra", symmath_suite_algebra_expand_factor)

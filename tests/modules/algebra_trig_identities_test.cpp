@@ -610,7 +610,7 @@ void test_trg03_valores_especiais() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_algebra_trig_identities() {
   run(test_fabricas_publicas);
   run(test_valores_especiais);
   run(test_identidades_pitagoricas_e_hiperbolicas);
@@ -632,3 +632,5 @@ int main() {
   run(test_equ001_colapso_numerico);
   return report("MÓDULO TRANSCENDENTES OK");
 }
+
+SYM_MATH_REGISTER("algebra_trig_identities", "algebra", symmath_suite_algebra_trig_identities)

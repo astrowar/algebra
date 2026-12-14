@@ -150,7 +150,7 @@ void pending_decision_placeholders() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_abstract_functions_net() {
   scenario("cadeia com coeficientes", chain_rule_coefficients);
   scenario("sem colapsos indevidos", no_wrong_collapses);
   scenario("ausência numérica tipada", numeric_absence_is_typed);
@@ -161,3 +161,5 @@ int main() {
   std::cout << "\nabstract_functions_net: checks=" << checks() << " failures=" << failures() << "\n";
   return failures() == 0 ? 0 : 1;
 }
+
+SYM_MATH_REGISTER("abstract_functions_net", "regressions", symmath_suite_abstract_functions_net)

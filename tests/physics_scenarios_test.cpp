@@ -573,7 +573,7 @@ void scenario_cilindro_plano_inclinado() {
   cilindro_amostragem_numerica();
 }
 
-int main() {
+static int symmath_suite_physics_scenarios() {
   std::cout << "SymMath " << symmath_version() << " — cenarios de física/mathematics\n";
 
   scenario("lancamento-vertical", scenario_vertical_launch);
@@ -592,3 +592,5 @@ int main() {
 
   return report("Cenarios de fisica/mathematics: usabilidade da API ok");
 }
+
+SYM_MATH_REGISTER("physics_scenarios", "scenarios", symmath_suite_physics_scenarios)

@@ -20,7 +20,6 @@ Expression X() { return symbol("x"); }
 Expression Y() { return symbol("y"); }
 Expression N(long long v) { return number(v); }
 Expression sq(const Expression& e) { return pow(e, static_cast<long long>(2)); }
-Expression R(long long n, long long d) { return rational(n, d); }
 
 struct DerivFamily { const char* tag; Expression f; };
 
@@ -294,7 +293,7 @@ void usability_status_contracts() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_properties_net() {
   scenario("roundtrip derivada/integral", roundtrip_derivative_integral);
   scenario("expand/factor", expand_factor_closure);
   scenario("leis de equivalent", equivalence_algebra_laws);
@@ -308,3 +307,5 @@ int main() {
   std::cout << "\nproperties_net: checks=" << checks() << " failures=" << failures() << "\n";
   return failures() == 0 ? 0 : 1;
 }
+
+SYM_MATH_REGISTER("properties_net", "regressions", symmath_suite_properties_net)

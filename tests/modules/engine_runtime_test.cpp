@@ -531,7 +531,7 @@ void test_gr_f13_mapeamento_e_estabilidades() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
   scenario("catalogo-identidades", test_catalog_identities);
   scenario("catalogo-funcoes", test_catalog_functions);
@@ -556,3 +556,5 @@ int main() {
   scenario("gr-F13-mapeamento-e-estabilidades", test_gr_f13_mapeamento_e_estabilidades);
   return report("engine-runtime valida");
 }
+
+SYM_MATH_REGISTER("engine_runtime", "engine", symmath_suite_engine_runtime)

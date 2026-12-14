@@ -241,7 +241,7 @@ void test_cor01_canais_distinguiveis() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_engine_matching() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-matching\n";
   scenario("padroes-e-kinds", test_padroes_e_kinds);
   scenario("igualdade-de-padrao", test_igualdade_de_padrao);
@@ -254,3 +254,5 @@ int main() {
   scenario("cor01-canais-distinguiveis", test_cor01_canais_distinguiveis);
   return report("engine-matching valida");
 }
+
+SYM_MATH_REGISTER("engine_matching", "engine", symmath_suite_engine_matching)

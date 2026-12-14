@@ -1305,7 +1305,7 @@ void cenarios_polinomios_legados() {
   scenario("gcd-parametrico-alg02", test_gcd_parametrico);
 }
 
-int main() {
+static int symmath_suite_algebra_simplify_rational() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
   cenarios_polinomios_legados();
   scenario("divisao-exata-parametrica-alg05", test_quociente_diferenca_quadrados_alg05);
@@ -1336,3 +1336,5 @@ int main() {
   cenarios_regressao_api();
   return report("algebra-simplify-rational valida");
 }
+
+SYM_MATH_REGISTER("algebra_simplify_rational", "algebra", symmath_suite_algebra_simplify_rational)

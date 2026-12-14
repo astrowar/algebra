@@ -671,7 +671,7 @@ void cpl10_ordem_dois_suite() {
   cpl10_adversariais();
 }
 
-int main() {
+static int symmath_suite_deriv_limit_pegadinhas() {
   scenario("Derivadas D1-D3 (log/aros/ramo)", derivadas_d1_a_d3);
   scenario("Derivadas D4-D6 (singularidades e oscilação)", derivadas_d4_a_d6);
   scenario("Derivadas D7-D10 (DEC-04 e casus N1)", derivadas_d7_a_d10);
@@ -692,3 +692,5 @@ int main() {
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
 }
+
+SYM_MATH_REGISTER("deriv_limit_pegadinhas", "calculus", symmath_suite_deriv_limit_pegadinhas)

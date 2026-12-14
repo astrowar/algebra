@@ -488,7 +488,7 @@ void abstract_function_identity_goldens() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_equivalence_100() {
   scenario("[ABSTRACT] identidade de funções abstratas", abstract_function_identity_goldens);
   scenario("1.9 propriedades dos reais [P]", real_properties);
   scenario("Cap.1 aritmetica literal [Q]", rational_arithmetic_first_half);
@@ -515,3 +515,5 @@ int main() {
   documented_absences();
   return report("OK: 100-expressoes conv100a ([P]+[Q]+negativos)+conv100b ([R] 83-92) verde");
 }
+
+SYM_MATH_REGISTER("equivalence_100", "adversarial", symmath_suite_equivalence_100)

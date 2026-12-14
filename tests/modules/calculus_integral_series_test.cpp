@@ -1628,7 +1628,7 @@ void test_dec11_dominio_restrito() {
 void register_scenario_groups();
 void register_gr_and_series_scenarios();
 
-int main() {
+static int symmath_suite_calculus_integral_series() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-integral-series\n";
   register_scenario_groups();
   return report("calculus-integral-series valida");
@@ -2186,3 +2186,5 @@ void register_gr_and_series_scenarios() {
   scenario("[ABSTRACT-S2B] integral-simetrico-odd", test_abstract_symmetric_odd_integral);
   scenario("[ABSTRACT-S2B] integral-simetrico-ausencias", test_abstract_symmetric_absences);
 }
+
+SYM_MATH_REGISTER("calculus_integral_series", "calculus", symmath_suite_calculus_integral_series)

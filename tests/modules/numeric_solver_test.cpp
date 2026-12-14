@@ -977,7 +977,7 @@ void register_num03_scenarios() {
   scenario("num03-condicoes-adversariais", test_num03_condicoes_adversariais);
 }
 
-int main() {
+static int symmath_suite_numeric_solver() {
   std::cout << std::unitbuf;
   std::cout << "SymMath " << symmath_version() << " — modulo numeric-solver\n";
   scenario("aproximacoes-rastreadas", test_aproximacoes_rastreadas);
@@ -1009,3 +1009,5 @@ int main() {
   register_num03_scenarios();
   return report("numeric-solver valida");
 }
+
+SYM_MATH_REGISTER("numeric_solver", "solver", symmath_suite_numeric_solver)

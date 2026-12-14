@@ -49,9 +49,11 @@ void test_helpers_orçamento() {
 
 }  // namespace
 
-int main() {
+static int symmath_suite_core_stack_budget() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-stack-budget\n";
   scenario("contrato-do-accessor", test_accessor_contrato);
   scenario("helpers-de-orcamento", test_helpers_orçamento);
   return report("core-stack-budget valida");
 }
+
+SYM_MATH_REGISTER("core_stack_budget", "core", symmath_suite_core_stack_budget)
