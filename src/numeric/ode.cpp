@@ -16,9 +16,12 @@
 //
 // AUDITORIA DE OdeOptions/NumericOptions (NUM-03, regra "campo prometido e ignorado"):
 //   honrado:  max_steps (cap), starting_step, max_step, working_digits (dígitos dos nós);
+//   EDO-001:   method=AdaptiveRungeKutta => Dormand–Prince RK5(4)7M com tolerâncias abs_tol/rel_tol
+//     por chamada (ausentes => derivadas dos dígitos, piso de certificação 12); tolerância
+//     não-positiva vira InvalidArgument; orçamento de tentativas ancora em limits.max_evaluations;
 //   CORRIGIDO: method — pedir Adams/BDF/ImplicitRungeKutta/Extrapolation devolve agora ausência
 //     estruturada NotSupported (antes rodava RK4 silencioso: fingir integração, classe do CPL-07);
-//     só Auto e ExplicitRungeKutta são aceitos; difference_order != 0 também vira ausência (não há
+//     só Auto, ExplicitRungeKutta e (EDO-001) AdaptiveRungeKutta são aceitos; difference_order != 0 também vira ausência (não há
 //     diferença discreta neste contrato);
 //   GAP documentado: goals.accuracy_digits (dígitos dos nós vinham só de working_digits; respeitar
 //     agora quando declarado <= teto), goals.precision_digits (nós já são racionais EXATOS — não há
@@ -30,6 +33,7 @@
 // jamais resultado mudo.
 #include "symmath/numeric/ode.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -50,6 +54,7 @@ const char* ode_method_name(OdeMethod method) {
     case OdeMethod::ExplicitRungeKutta: return "explicit-runge-kutta";
     case OdeMethod::ImplicitRungeKutta: return "implicit-runge-kutta";
     case OdeMethod::Extrapolation: return "extrapolation";
+    case OdeMethod::AdaptiveRungeKutta: return "adaptive-runge-kutta";
   }
   return "?";
 }
@@ -283,6 +288,10 @@ struct WalkState {
   long long steps = 0;
   long long shrinks = 0;
   Interpolant* interpolant = nullptr;
+  long long attempts = 0;                       // EDO-001: tentativas totais (aceitas+rejeitadas)
+  std::optional<Rational> step_ceiling;         // EDO-001: magnitude máxima por passo declarada
+  double tol_abs = 0.0;                         // EDO-001: tolerâncias da norma local (double)
+  double tol_rel = 0.0;
 };
 
 // Um passo RK4 sobre o ESTADO COMPLETO. Amostra não-finita (polo) => encolhe o passo; abaixo do
@@ -312,12 +321,19 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
 
 // Interpolação linear entre os nós que cercam `point`: valores em aritmética racional exata sobre
 // as amostras; o bound continua Unknown (viés da corda não tem prova aqui — honestidade D10).
+// Funciona nos DOIS sentidos de marcha: solução retrogressiva guarda nós descendentes (EDO-002a);
+// a razão offset/width carrega os sinais e o blend é idêntico. Monotonicidade é pré-condição
+// verificada no chamador (interpolate): nós ambíguos jamais chegam aqui.
 Approximation linear_interpolation(const Interpolant& solution, long long component,
                                    const Rational& point) {
   const std::vector<Rational>& nodes = solution.nodes;
   const std::vector<Approximation>& values = solution.values[static_cast<std::size_t>(component)];
+  if (nodes.size() == 1) return values.front();
+  const bool descendente = nodes.front() > nodes.back();
   std::size_t index = 0;
-  while (index + 1 < nodes.size() && !(point <= nodes[index + 1])) index++;
+  while (index + 1 < nodes.size() &&
+         (descendente ? nodes[index + 1] > point : !(point <= nodes[index + 1])))
+    index++;
   if (point == nodes[index] || index + 1 >= nodes.size()) return values[index];
   const Approximation left = values[index], right = values[index + 1];
   const Rational width = detail::rat_sub(nodes[index + 1], nodes[index]);
@@ -345,6 +361,7 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   if (options.max_step && rat_abs(*options.max_step) < magnitude) magnitude = rat_abs(*options.max_step);
   walk.current = initial.anchor;
   walk.step = canon_rat_mul(magnitude, Rational(walk.direction));
+  walk.step_ceiling = magnitude;
   const long long digits = node_digits(options);
   walk.min_step = decimal_unit(digits < 12 ? digits : 12);
   walk.digits = digits;
@@ -383,15 +400,244 @@ OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, con
   return solution;
 }
 
+// ============ EDO-001 Dormand–Prince 5(4): adaptativo com estimativa de erro LOCAL ============
+//
+// A MATRIZ DE ESTÁGIOS é a de Dormand–Prince (linhas verificáveis: somas das linhas reproduzem as
+// abscissas c_i EXATAMENTE — pinadas nos testes). O par embarcado NÃO vem de memória: o vetor de
+// ordem 4 b* = (1/12, 0, 10/21, 5/12, 0, 1/42) foi DERIVADO resolvendo as condições de ordem
+// Σ bᵢ·cᵢ^(k−1) = 1/k, k≤4, sobre essa mesma matriz — soma exata 1 e ordem comprovada por prova
+// algébrica (numeric-evidence no relatório). Sem 7º estágio: o peso dele em ambos os vetores é zero,
+// removê-lo é bytes grátis (prioridade TAMANHO do dono). Estimativa local = norma escalada
+// max_i |y5−y4|_i / (abs_tol + rel_tol·|y_i|) <= 1 aceita; controlador safety 0.9, expoente −1/5,
+// fator preso em [1/5, 5]. Passos saem do controlador em double e voltam a RACIONAIS com denominador
+// limitado a 10^15 (rational_of_double): nó temporal permanece racional exato e o denominador nunca
+// cresce sem limite entre rejeições sucessivas (bug medido no desenvolvimento: produto de frações
+// estoura a conversão e virava passo 0 em silêncio). Nós seguem BoundKind::Unknown: estimativa
+// local NÃO é cota global (F10/D10).
+struct DpPair { long long num; long long den; };
+
+const DpPair kDP_NODES[5] = {{1, 5}, {3, 10}, {4, 5}, {8, 9}, {1, 1}};   // abscissas c2..c6
+
+// Linha j combina os estágios k1..k(j+1); buracos zerados para forma uniforme 5x5.
+const DpPair kDP_ROWS[5][5] = {
+    {{1, 5}, {0, 1}, {0, 1}, {0, 1}, {0, 1}},                              // k2
+    {{3, 40}, {9, 40}, {0, 1}, {0, 1}, {0, 1}},                            // k3
+    {{44, 45}, {-56, 15}, {32, 9}, {0, 1}, {0, 1}},                        // k4
+    {{19372, 6561}, {-25360, 2187}, {64448, 6561}, {-212, 729}, {0, 1}},   // k5
+    {{9017, 3168}, {-355, 33}, {46732, 5247}, {49, 176}, {-5103, 18656}},  // k6
+};
+
+const DpPair kDP_B5[6] = {{35, 384}, {0, 1}, {500, 1113}, {125, 192}, {-2187, 6784}, {11, 84}};
+const DpPair kDP_B4[6] = {{1, 12}, {0, 1}, {10, 21}, {5, 12}, {0, 1}, {1, 42}};   // par embutido
+
+double dp_weight(const DpPair& pair) {
+  return static_cast<double>(pair.num) / static_cast<double>(pair.den);
+}
+
+Rational dp_rat(long long numerator, long long denominator) {
+  const auto quotient = canon_rat_div(Rational(numerator), Rational(denominator));
+  return quotient.value_or(Rational());   // tabelas acima têm denominadores não-nulos por contrato
+}
+
+// Tempo do nó do estágio: t + step·c_i em ARITMÉTICA RACIONAL exata (como o meio-passo do RK4).
+Rational dp_node_time(const Rational& t, const Rational& step, int stage) {
+  return canon_rat_add(t, canon_rat_mul(step, dp_rat(kDP_NODES[stage].num, kDP_NODES[stage].den)));
+}
+
+// Estado do estágio: state + h·Σ_j w(stage,j)·k[j] (combinação em double, como o RK4).
+std::vector<double> dp_stage_state(const std::vector<double>& state, double h,
+                                   const std::vector<std::vector<double>>& stages, int stage) {
+  std::vector<double> next(state.size());
+  for (std::size_t component = 0; component < state.size(); ++component) {
+    double acc = state[component];
+    for (int weight_index = 0; weight_index <= stage; ++weight_index)
+      acc += h * dp_weight(kDP_ROWS[stage][weight_index]) * stages[weight_index][component];
+    next[component] = acc;
+  }
+  return next;
+}
+
+// Avanço de solução: state + h·Σ_j b_j·k[j] (b = linha de ordem 5 ou do par embarcado).
+std::vector<double> dp_solution_vector(const std::vector<double>& state, double h,
+                                       const std::vector<std::vector<double>>& stages,
+                                       const DpPair* weights) {
+  std::vector<double> next(state.size());
+  for (std::size_t component = 0; component < state.size(); ++component) {
+    double acc = state[component];
+    for (int stage = 0; stage < 6; ++stage)
+      acc += h * dp_weight(weights[stage]) * stages[stage][component];
+    next[component] = acc;
+  }
+  return next;
+}
+
+// Norma local escalada: máximo sobre componentes de |y5−y4|/(abs+rel·|y5|). Exceder 1 rejeita.
+double dp_error_norm(const std::vector<double>& fifth, const std::vector<double>& fourth,
+                     double abs_tol, double rel_tol) {
+  double worst = 0.0;
+  for (std::size_t component = 0; component < fifth.size(); ++component)
+    worst = std::max(worst, std::fabs(fifth[component] - fourth[component]) /
+                                (abs_tol + rel_tol * std::fabs(fifth[component])));
+  return worst;
+}
+
+struct DpAttempt { std::vector<double> next; double error_ratio; };
+
+// Uma tentativa completa: 6 estágios amostrados via sample_slopes (nós racionais exatos); polo
+// (amostra não-finita) devolve nullopt e quem chama encolhe o passo, como no RK4.
+std::optional<DpAttempt> dp_attempt(const CoupledShape& shape, const Rational& t,
+                                    const std::vector<double>& state, const Rational& step,
+                                    double h, long long digits, const WalkState& walk) {
+  std::vector<std::vector<double>> stages(6);
+  const auto first = sample_slopes(shape, t, state, digits);
+  if (!first) return std::nullopt;
+  stages[0] = *first;
+  for (int stage = 1; stage < 6; ++stage) {
+    const auto slope = sample_slopes(shape, dp_node_time(t, step, stage - 1),
+                                     dp_stage_state(state, h, stages, stage - 1), digits);
+    if (!slope) return std::nullopt;
+    stages[stage] = *slope;
+  }
+  DpAttempt attempt;
+  attempt.next = dp_solution_vector(state, h, stages, kDP_B5);
+  const auto fourth = dp_solution_vector(state, h, stages, kDP_B4);
+  attempt.error_ratio = dp_error_norm(attempt.next, fourth, walk.tol_abs, walk.tol_rel);
+  return attempt;
+}
+
+// Passos ACEITOS no estado completo + nó armazenado (disciplina do RK4: overshoot aparado em
+// `current`; o valor carrega a evolução do passo inteiro).
+void dp_commit(WalkState& walk, const Rational& step, std::vector<double> next) {
+  walk.state = std::move(next);
+  walk.current = canon_rat_add(walk.current, step);
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  walk.steps++;
+}
+
+// Controlador clássico: safety·erro^(-1/5) preso em [1/5, 5]; erro<=zero significa passo perfeito.
+double dp_control_factor(double ratio) {
+  const double raw = ratio <= 0.0 ? 5.0 : 0.9 * std::pow(ratio, -0.2);
+  return std::min(5.0, std::max(0.2, raw));
+}
+
+int sign_of(const Rational& value) { return value.sign() < 0 ? -1 : 1; }
+
+// Reconstrói o passo como racional de denominador LIMITADO: mantém nós temporais racionais exatos
+// sem permitir que fatores sucessivos inflacionem denominadores sem limite (lição do bug medido).
+// O duplo JÁ carrega o sinal do passo — reverte-lo aqui invertia marcha retrograda (bug medido).
+Rational dp_resized_step(const Rational& step, double factor) {
+  const Rational resized = num_detail::rational_of_double(double_of(step) * factor, 15)
+                               .value_or(Rational());
+  return resized.is_zero() ? detail::rat_half(step) : resized;
+}
+
+// PASSO EFETIVO com CORTE DE FRONTEIRA: perto do alvo o passo é aparado para CAIR EXATAMENTE
+// sobre ele — sem corte, o nó final carrega estado evoluído além da borda rotulado como se fosse a
+// própria borda. nullopt marca o piso de conversão (parada honesta, nunca passo 0 silencioso).
+std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out) {
+  const Rational remaining = detail::rat_sub(walk.target, walk.current);
+  step_out = rat_abs(remaining) < rat_abs(walk.step)
+               ? canon_rat_mul(rat_abs(remaining), Rational(sign_of(walk.step)))
+               : walk.step;
+  return num_detail::rational_to_double(step_out);
+}
+
+Advance advance_dp(WalkState& walk, const CoupledShape& shape) {
+  Rational step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return Advance::Stalled;
+  const double h = *converted;
+  const auto attempt = dp_attempt(shape, walk.current, walk.state, step, h, walk.digits, walk);
+  if (!attempt) {                                     // polo: encolhe como no RK4 histórico
+    walk.step = detail::rat_half(step);
+    walk.shrinks++;
+    if (rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
+    return Advance::Shrink;
+  }
+  walk.attempts++;
+  if (attempt->error_ratio > 1.0) {                   // REJEITA: erro>1 ⇒ fator do controlador < 1
+    walk.step = dp_resized_step(step, dp_control_factor(attempt->error_ratio));
+    if (rat_abs(walk.step) < walk.min_step) return Advance::Stalled;
+    return Advance::Shrink;
+  }
+  dp_commit(walk, step, attempt->next);
+  double grown = dp_control_factor(attempt->error_ratio);
+  if (walk.step_ceiling && walk.current != walk.target) {
+    const double limit = double_of(*walk.step_ceiling) / std::fabs(h);
+    if (grown > limit) grown = limit;
+  }
+  walk.step = dp_resized_step(step, grown);
+  return Advance::Done;
+}
+
+// Tolerâncias POR CHAMADA (COB-06): declaradas explicitamente ou derivadas dos dígitos com piso de
+// certificação 12 — estágios em double não provam menos que isso; zero/negativo é InvalidArgument.
+bool read_tolerance(const OdeOptions& options, WalkState& walk) {
+  const long long certified = walk.digits < 12 ? walk.digits : 12;
+  const auto resolve = [&](const std::optional<Rational>& declared) -> std::optional<double> {
+    const Rational value = declared.value_or(decimal_unit(certified));
+    if (value.sign() <= 0) return std::nullopt;       // zero/negativo => ausência tipada
+    const auto converted = num_detail::rational_to_double(value);
+    if (!converted || !std::isfinite(*converted)) return std::nullopt;
+    return *converted;
+  };
+  const auto absolute = resolve(options.abs_tol);
+  const auto relative = resolve(options.rel_tol);
+  if (!absolute || !relative) return false;
+  walk.tol_abs = *absolute;
+  walk.tol_rel = *relative;
+  return true;
+}
+
+long long adaptive_attempt_cap(const OdeOptions& options, std::size_t components) {
+  const long long per_attempt = 6 * static_cast<long long>(components ? components : 1);
+  const long long cap = per_attempt > 0 ? options.limits.max_evaluations / per_attempt : 1;
+  return cap < 1 ? 1 : cap;
+}
+
+OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial,
+                         const OdeRange& range, const OdeOptions& options) {
+  OdeSolution solution;
+  Interpolant interpolant;
+  interpolant.values.resize(initial.values.size());
+  WalkState walk;
+  if (!prepare_walk(walk, initial, range, options, interpolant) || !read_tolerance(options, walk)) {
+    solution.status = NumericStatus::NotConverged;    // âncora inválida OU tolerância não-positiva
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  }
+  NumericStatus status = NumericStatus::Converged;
+  const long long attempt_cap = adaptive_attempt_cap(options, initial.values.size());
+  while (walk.current != walk.target && walk.steps < walk.step_cap && walk.attempts < attempt_cap) {
+    if (advance_dp(walk, shape) == Advance::Stalled) { status = NumericStatus::StepTooSmall; break; }
+  }
+  if (status == NumericStatus::Converged && walk.current != walk.target)
+    status = NumericStatus::EvaluationLimit;          // orçamento alcançado: ausência honesta
+  solution.branches.push_back(interpolant);
+  solution.status = status;
+  solution.reached = walk.current;
+  solution.steps = walk.steps;
+  solution.evaluations = walk.attempts * 6 * static_cast<long long>(initial.values.size());
+  solution.failure =
+      status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  return solution;
+}
+
 }  // namespace
 
 OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
                               const OdeOptions& options) {
   // NUM-03 (method-honesty): multistep/implícito/extrapolação NÃO existem no machinery — devolver
   // RK4 rotulado de outro método seria fingir integração (classe do CPL-07): ausência estruturada.
-  if (options.method != OdeMethod::Auto && options.method != OdeMethod::ExplicitRungeKutta)
-    return OdeSolution{};
+  // EDO-001: AdaptiveRungeKutta (Dormand–Prince 5(4)) existe agora e ganha rota própria.
   if (options.difference_order != 0) return OdeSolution{};   // ordem discreta não é este contrato
+  const bool adaptive = options.method == OdeMethod::AdaptiveRungeKutta;
+  if (!adaptive && options.method != OdeMethod::Auto &&
+      options.method != OdeMethod::ExplicitRungeKutta)
+    return OdeSolution{};
   const auto shape = coupled_shape(system);
   if (!shape) return OdeSolution{};                   // forma fora do escopo: ausência declarada
   const auto initial = read_initial(system, *shape);
@@ -401,15 +647,31 @@ OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
     incomplete.failure = FailureKind::InvalidArgument;
     return incomplete;
   }
-  return run_rk4(*shape, *initial, range, options);
+  return adaptive ? run_adaptive(*shape, *initial, range, options)
+                  : run_rk4(*shape, *initial, range, options);
+}
+
+// Monotonia dos nós em ordem de marcha (ascendente OU descendente, nunca alternância): é a pré-
+// condição da interpolação; violação é ENTRADA AMBÍGUA => recusa nomeada, jamais escolha muda.
+bool monotone_nodes(const std::vector<Rational>& nodes) {
+  for (std::size_t index = 1; index < nodes.size(); ++index)
+    if ((nodes[index - 1] < nodes[index]) != (nodes[0] < nodes[1]) || nodes[index] == nodes[index - 1])
+      return false;
+  return true;
 }
 
 Approximation interpolate(const Interpolant& solution, long long component, const Rational& point) {
   if (solution.nodes.empty()) reject("interpolate: interpolante sem nós");
   if (component < 0 || static_cast<std::size_t>(component) >= solution.values.size())
     reject("interpolate: componente fora do alcance");
-  if (point < solution.nodes.front() || point > solution.nodes.back())
+  const Rational lower = solution.nodes.front() < solution.nodes.back() ? solution.nodes.front()
+                                                                        : solution.nodes.back();
+  const Rational upper = solution.nodes.front() < solution.nodes.back() ? solution.nodes.back()
+                                                                        : solution.nodes.front();
+  if (point < lower || point > upper)
     reject("interpolate: ponto fora do domínio dos nós (sem extrapolação silenciosa)");
+  if (!monotone_nodes(solution.nodes))
+    reject("interpolate: nós não-monotônicos (direção de marcha ambígua)");
   return linear_interpolation(solution, component, point);
 }
 

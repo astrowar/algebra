@@ -957,6 +957,234 @@ void test_num03_method_honesty_e_ausencias() {
         "NUM-03 ausência B1: y'' directa -> NotSupported; canonização disponível por composição (V2)");
 }
 
+// ============ EDO-003 — ordem global de RK4 provada por refinamento (numeric-evidence) ============
+
+// Erro RACIONAL EXATO |y_num(1) − e| com passo 1/divisor. O alvo é truncado em 16 casas (erro
+// alvejado <= 1e-16, desprezível diante dos tetos abaixo >= 1.8e-9).
+Rational rk4_error_at(long long divisor) {
+  OdeOptions options;
+  options.starting_step = Rational(1, divisor);
+  const OdeSolution solution =
+      ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, options);
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-003: RK4 alcança a borda no estudo de convergência");
+  const Rational e_aprox(2718281828459045LL, 1000000000000000LL);
+  const Rational value = interpolate(solution.branches[0], 0, Rational(1)).value;
+  return rat_abs_local(rat_sub(value, e_aprox));
+}
+
+void test_ode_convergencia_rk4() {
+  // Esperado INDEPENDENTE da engine (resto de Taylor, nada copiado da saída do produto):
+  // para y'=y o erro LOCAL por passo é <= h^5·max|y^(5)|/120 = h^5·e/120 < h^5·3/120; a
+  // amplificação do fluxo escalar em [0,1] vale e < 3; logo o erro GLOBAL em x=1 com passo
+  // 1/d cumpre |erro| < 9·h^4/120 = 3/(40·d^4). Ordem 4 ⇒ err(d)/err(2d) -> 16 (> 10 aqui:
+  // um método de ordem <= 3 daria razão <= 8 e cairia nesta malha).
+  const Rational errors[4] = {rk4_error_at(10), rk4_error_at(20), rk4_error_at(40),
+                              rk4_error_at(80)};
+  for (std::size_t index = 0; index < 4; ++index) {
+    const long long divisor = 10LL << static_cast<unsigned>(index);   // 10, 20, 40, 80
+    const Rational ceiling =
+        Rational(3, 40 * divisor * divisor * divisor * divisor);       // 3/(40·d^4), cabe em int64
+    check(errors[index] <= ceiling,
+          "EDO-003: erro dentro do teto de Taylor independente 3/(40·d^4)");
+  }
+  check(errors[0] > canon_rat_mul(errors[1], Rational(10)) && errors[1] > canon_rat_mul(errors[2], Rational(10)) && errors[2] > canon_rat_mul(errors[3], Rational(10)),
+        "EDO-003: razões err(h)/err(h/2) > 10 confirmam ordem global 4 (ordem <= 3 daria <= 8)");
+}
+
+// ============ EDO-002a — interpolante RETROGRADO (nós descendentes) não pode recusa indevida ============
+
+OdeSolution backward_exponential_solution() {
+  OdeOptions options;
+  options.starting_step = Rational(1, 50);
+  return ode_solve_numeric(exponential_system(), OdeRange{number(-1), number(0)}, options);
+}
+
+void test_ode_interpolacao_retrograda() {
+  // Defeito medido (probe P2): integração de 0 até -1 CONVERGE (reached=-1 exato, nós guardados
+  // em ordem de marcha), mas interpolate punha o domínio como [front..back]=[0..-1] vazio e
+  // recusava ponto DENTRO da solução. Esperado independente: y'=y com y(0)=1 dá y(-1) = e^-1;
+  // corda entre vizinhos fica entre os vizinhos e a menos de 1e-4 de e^{-1/2} (resto da corda
+  // <= h²·max|y''|/8 = (1/50)²/8 < 3e-5 + erro dos nós ≪ 1e-7).
+  const OdeSolution solution = backward_exponential_solution();
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(-1),
+        "EDO-002a: integração retrograda converge até reached = -1 exato");
+  const Interpolant& branch = solution.branches[0];
+  check(branch.nodes.front() == Rational(0) && branch.nodes.back() == Rational(-1),
+        "EDO-002a: nós preservam a ordem de marcha (descendente) — dado estrutural");
+  check(interpolate(branch, 0, branch.nodes.front()).value == branch.values[0].front().value,
+        "EDO-002a: identidade no nó âncora (interpolate-em-nó devolve o armazenado)");
+  const Approximation destination = interpolate(branch, 0, Rational(-1));
+  check(approx_value(destination, Rational(367879441171442LL, 1000000000000000LL), 7),
+        "EDO-002a: y(-1) = e^-1 = 0.367879441171442 dentro de 1e-7 (alvo analítico à mão)");
+  const Approximation middle = interpolate(branch, 0, Rational(-1, 2));
+  check(rational_near(middle.value, Rational(606530659712633LL, 1000000000000000LL),
+                      Rational(1, 10000)),
+        "EDO-002a: corda em -1/2 dentro de 1e-4 de e^{-1/2} = 0.606530659712633");
+  // Controle negativo: FORA do domínio retrogrado continua sendo recusa (sem extrapolação).
+  EXPECT_REJECT(interpolate(branch, 0, Rational(1)),
+                "EDO-002a: ponto além das bordas da solução retrograda segue recusado");
+}
+
+void test_interpolante_nos_degenerados() {
+  // Nó único: só o próprio ponto é válido (identidade); qualquer outro é fora do domínio.
+  Interpolant single_node;
+  single_node.nodes = {Rational(5)};
+  single_node.values.resize(1);
+  single_node.values[0].push_back(Approximation{Rational(7), Rational(0), BoundKind::Unknown});
+  check(interpolate(single_node, 0, Rational(5)).value == Rational(7),
+        "EDO-002a: nó único devolve o valor armazenado no próprio nó");
+  EXPECT_REJECT(interpolate(single_node, 0, Rational(4)),
+                "EDO-002a: nó único fora do ponto permanece recusa (sem extrapolaração)");
+  // Nós NÃO monotonicos: ambiguidade de direção => recusa nomeada, jamais escolha silenciosa.
+  Interpolant mixed;
+  mixed.nodes = {Rational(0), Rational(1), Rational(-1)};
+  mixed.values.resize(1);
+  for (long long numerator : {1LL, 2LL, 3LL})
+    mixed.values[0].push_back(Approximation{Rational(numerator), Rational(0), BoundKind::Unknown});
+  EXPECT_REJECT(interpolate(mixed, 0, Rational(0)),
+                "EDO-002a: nós não-monotônicos => recusa nomeada (direção ambígua)");
+}
+
+// ============ EDO-001 — Dormand–Prince 5(4) adaptativo (numeric-evidence) ============
+
+// y' = rate·y, y(0)=1 ⇒ y(x) = e^{rate·x} (alvo analítico fechado, independente da engine).
+OdeSystem decay_system(long long rate) {
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(
+      derivative_term(y, {1}), mul({number(rate), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), one())};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+OdeOptions adaptive_options(long long digits) {
+  OdeOptions options;
+  options.method = OdeMethod::AdaptiveRungeKutta;
+  options.abs_tol = Rational(Integer(1), Integer(10).pow(static_cast<unsigned>(digits)));
+  options.rel_tol = Rational(Integer(1), Integer(10).pow(static_cast<unsigned>(digits)));
+  return options;
+}
+
+void test_ode_adaptativo_decaimento() {
+  // GOLDEN A1: y'=-2y em [0,1], tol 1e-10 ⇒ y(1)=e^-2 = 0.1353352832366127 dentro de 1e-7.
+  // Bound independente: fluxo CONTRATOR (λ<0) atenua injecções locais; erro global ≲ fator pequeno
+  // sobre a tolerância declarada ⇒ banda folgada é conservadora por construção.
+  const OdeSolution solution =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, adaptive_options(10));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-001 A1: DOPR5(4) alcança a borda com reached exato");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                     Rational(1353352832366127LL, 10000000000000000LL), 7),
+        "EDO-001 A1: y(1) = e^-2 = 0.1353352832366127 dentro de 1e-7 (alvo à mão)");
+  check(solution.branches[0].values[0].front().bound == BoundKind::Unknown,
+        "EDO-001 A1: nós seguem Unknown — estimativa local jamais promovida a cota (F10/D10)");
+  // CONTRATO C1 (pureza/determinismo): mesma entrada ⇒ saída idêntica, campo a campo.
+  const OdeSolution repeat =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, adaptive_options(10));
+  check(repeat.reached == solution.reached && repeat.steps == solution.steps &&
+            interpolate(repeat.branches[0], 0, Rational(1)).value ==
+                interpolate(solution.branches[0], 0, Rational(1)).value,
+        "EDO-001 C1: integração adaptativa é determinística (repetição dá saída idêntica)");
+  // Refinamento de tolerância nas bandas teóricas: fluxo dissipativo ⇒ erro ≤ ~tol.
+  const OdeSolution coarse =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, adaptive_options(6));
+  check(rational_near(interpolate(coarse.branches[0], 0, Rational(1)).value,
+                      Rational(1353352832366127LL, 10000000000000000LL), Rational(1, 1000000)),
+        "EDO-001 A2: tol 1e-6 mantém y(1) dentro de 1e-6 (banda teórica do controlador)");
+}
+
+void test_ode_adaptativo_invariante() {
+  // GOLDEN B1 (invariante físico independente): rotação x'=y, y'=-x PRESERVA x²+y² = 1.
+  // DOPR5(4) não conserva energia exatamente, mas a deriva por nó deve ficar abaixo da banda;
+  // isso verifica o integrador contra um fato geométrico que NÃO usa a solução fechada.
+  const OdeSolution solution =
+      ode_solve_numeric(harmonic_system(), OdeRange{number(0), one()}, adaptive_options(10));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-001 B1: sistema 2×2 adaptativo converge até a borda");
+  const Interpolant& branch = solution.branches[0];
+  bool inside_band = true;
+  for (std::size_t node = 0; node < branch.nodes.size(); ++node) {
+    const Rational x = branch.values[0][node].value;
+    const Rational y = branch.values[1][node].value;
+    const Rational radius_sq = canon_rat_add(canon_rat_mul(x, x), canon_rat_mul(y, y));
+    if (!rational_near(radius_sq, Rational(1), Rational(1, 1000000))) inside_band = false;
+  }
+  check(inside_band,
+        "EDO-001 B1: invariante x²+y² = 1 preservado em TODOS os nós (±1e-6, fato geométrico)");
+}
+
+void test_ode_adaptativo_retrogrado() {
+  // GOLDEN C1: integração para trás com controle adaptativo; y(-1) = e^-1 = 0.3678794411714423.
+  const OdeSolution base = backward_exponential_solution();          // RK4 retrogrado (EDO-002a)
+  check(base.status == NumericStatus::Converged,
+        "EDO-001 C0: base retrograda RK4 segue convergindo após o fix de interpolação");
+  const OdeSolution adaptive =
+      ode_solve_numeric(exponential_system(), OdeRange{number(-1), number(0)}, adaptive_options(10));
+  check(adaptive.status == NumericStatus::Converged && adaptive.reached == Rational(-1),
+        "EDO-001 C1: adaptativo retrogrado alcança -1 exato");
+  check(approx_value(interpolate(adaptive.branches[0], 0, Rational(-1)),
+                     Rational(367879441171442LL, 1000000000000000LL), 7),
+        "EDO-001 C1: y(-1) = e^-1 dentro de 1e-7 em solução descendente");
+}
+
+void test_ode_adaptativo_rigidez_honesta() {
+  // Rigidez MODERADA (λ=-30) o explícito resolve LENTAMENTE mas CORRETAMENTE. Contrato medido:
+  // tol absoluta 1e-10 domina perto de soluções ínfimas (|y|≪1), então o que a tolerância
+  // DECLARADA garante é erro ABSOLUTO da ordem de few×tol atenuado pelo fluxo contraction — banda
+  // independente: |y(1) − e^-30| ≤ 1e-11 (fator ≥ 100 sobre a escala de injeção local).
+  const OdeSolution moderate =
+      ode_solve_numeric(decay_system(-30), OdeRange{number(0), one()}, adaptive_options(10));
+  check(moderate.status == NumericStatus::Converged,
+        "EDO-001 D1: λ=-30 converge no explícito (custo de passos é honesto, não falsa prova)");
+  const Rational endpoint = interpolate(moderate.branches[0], 0, Rational(1)).value;
+  check(rational_near(endpoint,
+                      Rational(Integer(93576229697LL), Integer(10).pow(24)),   // e^-30 ≈ 9.3576e-14
+                      Rational(1, 100000000000LL)),
+        "EDO-001 D1: |y(1) − e^-30| ≤ 1e-11 na escala absoluta da tolerância declarada");
+  // RIGIDEZ SEVERA (λ=-3000) com teto de passos apertado: o correto é parada tipada HONESTA —
+  // jamás convergência fingida nem má-classificação como polo (classe BUG-18 já corrigida).
+  OdeOptions capped = adaptive_options(10);
+  capped.max_steps = 200;
+  const OdeSolution severe =
+      ode_solve_numeric(decay_system(-3000), OdeRange{number(0), one()}, capped);
+  check(severe.status != NumericStatus::Converged &&
+            (severe.status == NumericStatus::EvaluationLimit ||
+             severe.status == NumericStatus::StepTooSmall),
+        "EDO-001 D2: rigidez severa sob teto => parada tipada honesta (nunca Converged fingido)");
+  check(!severe.branches.empty() && severe.reached < Rational(1),
+        "EDO-001 D2: solução parcial preservada com reached indicando onde parou");
+}
+
+void test_ode_adaptativo_ausencias() {
+  // Tolerância zero/não-positiva é ENTRADA INVÁLIDA: estado explícito, jamais passo infinito.
+  OdeOptions zero_tol = adaptive_options(10);
+  zero_tol.abs_tol = Rational(0);
+  const OdeSolution invalid =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, zero_tol);
+  check(invalid.status == NumericStatus::NotConverged &&
+            invalid.failure == FailureKind::InvalidArgument && invalid.branches.empty(),
+        "EDO-001 E1: abs_tol=0 vira InvalidArgument estruturado");
+  OdeOptions negative = adaptive_options(10);
+  negative.rel_tol = Rational(-1);
+  check(ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, negative).failure ==
+            FailureKind::InvalidArgument,
+        "EDO-001 E1: rel_tol negativa vira InvalidArgument");
+  // Ordens discretas continuam fora do contrato contínuo mesmo no modo adaptativo.
+  OdeOptions discreto = adaptive_options(10);
+  discreto.difference_order = 2;
+  check(ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, discreto).failure ==
+            FailureKind::NotSupported,
+        "EDO-001 E2: difference_order != 0 segue NotSupported no adaptativo");
+  // O nome novo é distinguível dos anteriores (superfície honesta de método).
+  check(std::string(ode_method_name(OdeMethod::AdaptiveRungeKutta)) == "adaptive-runge-kutta" &&
+            std::string(ode_method_name(OdeMethod::ExplicitRungeKutta)) !=
+                std::string(ode_method_name(OdeMethod::AdaptiveRungeKutta)),
+        "EDO-001 E3: método adaptativo tem nome próprio estável");
+}
+
 void test_num03_condicoes_adversariais() {
   // Adversarial C1: duas equações mas UMA só condição => estado explícito InvalidArgument, jamais
   // resultado parcial silencioso (condições SUFICIENTES são pré-condição do tipo na Wolfram).
@@ -999,11 +1227,25 @@ void register_num02_scenarios() {
   scenario("num02_dois_metodos_concordam", test_num02_dois_metodos_concordam);
 }
 
+// Lote EDO (roadmap_edo.txt): namespace próprio declarado no relatório; registrado pelo NUM-03
+// sem consumir linha extra na função da suíte (teto de 30 linhas) — definido antes por isso.
+void register_odo_scenarios() {
+  scenario("edo003_convergencia_rk4", test_ode_convergencia_rk4);
+  scenario("edo002a_interpolacao_retrograda", test_ode_interpolacao_retrograda);
+  scenario("edo002a_nos_degenerados", test_interpolante_nos_degenerados);
+  scenario("edo001_adaptativo_decaimento", test_ode_adaptativo_decaimento);
+  scenario("edo001_adaptativo_invariante", test_ode_adaptativo_invariante);
+  scenario("edo001_adaptativo_retrogrado", test_ode_adaptativo_retrogrado);
+  scenario("edo001_adaptativo_rigidez_honesta", test_ode_adaptativo_rigidez_honesta);
+  scenario("edo001_adaptativo_ausencias", test_ode_adaptativo_ausencias);
+}
+
 void register_num03_scenarios() {
   scenario("num03_sistemas_acoplados", test_num03_sistemas_acoplados);
   scenario("num03_ordem_dois_composicao", test_num03_ordem_dois_por_composicao);
   scenario("num03_method_honesty_ausencias", test_num03_method_honesty_e_ausencias);
   scenario("num03_condicoes_adversariais", test_num03_condicoes_adversariais);
+  register_odo_scenarios();   // lote EDO junto daqui: mantém simmath_suite_numeric_solver sob o teto
 }
 
 static int symmath_suite_numeric_solver() {

@@ -33,7 +33,8 @@ struct OdeRange {
   Expression upper;
 };
 
-enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation };
+enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
+                      AdaptiveRungeKutta };   // AdaptiveRungeKuta = Dormand–Prince RK5(4)7M (EDO-001)
 
 SYMMATH_API const char* ode_method_name(OdeMethod method);
 
@@ -43,6 +44,12 @@ struct OdeOptions : NumericOptions {
   long long max_steps = 0;                     // 0 = sem teto próprio
   std::optional<Rational> starting_step;
   std::optional<Rational> max_step;
+  // Tolerâncias do ADAPTATIVO (EDO-001): explícitas POR CHAMADA, jamais globais (COB-06).
+  // Norma controlada: max_i |erro_local_i| / (abs_tol + rel_tol·|y_i|) <= 1 aceita o passo.
+  // Ausentes => derivadas dos dígitos do nó (teto de certificação documentado no .cpp).
+  // Não-finitas/não-positivas declaradas => InvalidArgument estruturado, nunca integração fingida.
+  std::optional<Rational> abs_tol;
+  std::optional<Rational> rel_tol;
 };
 
 // Solução aproximada: nós racionais por componente, como InterpolatingFunction, mas com o rastreio do
