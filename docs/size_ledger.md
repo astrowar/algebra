@@ -806,14 +806,7 @@ canônicos, link dinâmico; EMBED-EST = mesmos flags + `-static` (mundo ESP32). 
 | Alvo | EMBED-EST antes | EMBED-EST depois | Δ | EMBED-DIN depois |
 |---|---:|---:|---:|---:|
 | symmath_api_tour (monólito) | 1 803 278* | **984 590** | −818 688 | 799 758 |
-| tour_core | — | **418 830** | novo | — |
-| tour_algebra | — | **382 478** | novo | — |
-| tour_calculus | — | **484 878** | novo | — |
-| tour_analysis | — | **342 030** | novo | — |
-| tour_engine | — | **300 558** | novo | — |
-| tour_linalg | — | **456 718** | novo | — |
-| tour_numeric | — | **364 558** | novo | — |
-| tour_solver | — | **476 686** | novo | — |
+| ~~tour_core~~ … ~~tour_solver~~ | — | (fatia REVOGADA pelo dono; dados históricos: 300–485 KB cada) | — | — |
 | embedded_min | 230 414 | **230 414** | 0 (intocado) | 45 070 |
 | wolfram_recipes | 1 174 030 | **355 342** | −818 688 | 169 998 |
 | quartic_oscillator | 1 258 510 | **468 494** | −790 016 | 282 638 |
@@ -843,12 +836,26 @@ templates string/vector/map + unwind stubs); (iii) medido: cobertura total = 984
 lib única + piso + strings literais do tour. Reduzir abaixo disso exigiria CORTAR cobertura (proibido)
 ou mudar src/include/libstdc++ (fora do escopo de examples). 
 
-Estratégia adotada (opção (a)+(b) da missão): **tours por família** — as mesmas 41 seções, extraídas
-VERBATIM (`examples/tour/tour_fam_<fam>.hpp`), cada alvo linka só a própria família e o gc-sections
-derruba o resto da lib. Os 8 binários cabem todos sob 512 KiB (maior: tour_calculus 484 878 B — ainda
-abaixo até de 512 000 B decimais). Monólito permanece como doc host rotulado. A divisão calculus em
-calculus+analysis foi DITADA pela medição (bloco único media 537 102 B > orçamento; sub-listas
-482 830/341 006 no probe, 484 878/342 030 no build final).
+**REGRA DO DONO (pós-medicação): NÃO fatiar.** A fatia em 8 tours (`323173f`) foi REVOGADA pelo dono:
+o tour COMPLETO é a régua para embutir um front end futuro e medir quanto o front consome — quebrá-lo
+em partes não dá essa ideia. Revert cirúrgico `72657fc` removeu os alvos tour_* e restaurou o monólito
+único `examples/api_tour.cpp` (mesmo conteúdo do `22081aa`, iostream já removido). Estado FINAL:
+**UM binário, superfície completa, stripped**. Números finais medidos (rebuild limpo):
+perfil contratual HY-03 (link dinâmico, régua canônica da casa): **symmath_api_tour.stripped.exe =
+799 758 B**; coluna secundária honesta p/ flash real (link ESTÁTICO, `-DCMAKE_EXE_LINKER_FLAGS=-static`):
+**984 590 B**. Both acima de 512 KiB — teto físico de §10.3 mantido (lib compilada 761 232 B + piso
+libstdc++); a meta ≤512 KiB NÃO é alcançável com cobertura preservada num binário só, e a decisão do
+dono é manter a régua completa mesmo assim (o número serve de baseline p/ o front end).
+
+Comando reproduzível da régua canônica (alinha com otimiza-lib-tamanho, registrados mutuamente):
+```
+rm -rf <build-dir> && cmake -S . -B <build-dir> -G "MinGW Makefiles" \
+  -DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_PROFILE=ON \
+  -DSYMMATH_ALLOW_EXCEPTIONS=OFF -DSYMMATH_NO_IO=ON -DSYMMATH_EMBEDDED_FLAGS=ON \
+  && cmake --build <build-dir> -j20
+stat -c %s <build-dir>/symmath_api_tour.stripped.exe   # -> 799758 B
+# coluna estática (mundo ESP32): acrescentar -DCMAKE_EXE_LINKER_FLAGS="-static"  -> 984590 B
+```
 
 ### 10.4 Provas de integridade (regra: nada de cobertura enfraquecida)
 
@@ -869,3 +876,32 @@ calculus+analysis foi DITADA pela medição (bloco único media 537 102 B > orç
 - Toolchain xtensa real: validar números deste ledger em hardware (proxy COFF ≠ ELF em densidade).
 - Se o dono quiser o MONÓLITO embarcado: exigiria decidir corte de superfície (decisão de design,
   não de exemplo) — nada foi cortado aqui.
+
+### 10.6 Apêndice: top símbolos do link do tour (nm --size-sort, symmath_api_tour.exe embed-dinâmico pós-revert)
+
+Entrada direta para `otimiza-lib-tamanho` (autorização de fundir/remover superfície por tamanho):
+
+| bytes | símbolo |
+|---:|---|
+| 15 264 | `symmath::eigensystem(Matrix, ClosedFormPolicy)` |
+| 14 640 | `integrate_node` (anônimo em integrate.cpp) |
+| 10 784 | `calc_integ::plan_proper_rational` |
+| 10 176 | `trig_id_node_rule` |
+| 9 168 | `symmath::linear_programming` |
+| 7 904 | `solve_single_unknown` (solver_detail) |
+| 7 808 | `calc_detail::fold_exact` |
+| 7 696 | `limit_detail::finite_limit` |
+| 7 280 | `symmath::ode_solve_numeric` |
+| 6 864 | `diff_core` |
+| 6 528 | `apart_tagged` |
+| 6 224 | `calc_integ::basis_self_rule` |
+| 5 824 | `row_sqrt_quadratic` |
+| 5 680 | `ef::recurse_factor` |
+| 5 280 | `symmath::lu_factor` |
+
+Total symmath no link ≈ 368 KB de símbolos de texto visíveis; clusters dominantes: integrais
+(integrate_node+plan_proper_rational+fold_exact+basis_self_rule+closure_antiderivative ≈ 50 KB),
+linalg-espectral (eigensystem+lu_factor+linear_programming+mat04 ≈ 33 KB), solver (solve_single_unknown
++ferrari+find_roots+append_y_roots ≈ 20 KB). Fora de symmath: `d_print_comp_inner` 20 096 B
+(pretty-printer debug do libstdc++ estático — sumiria com toolchain sem debug info; no link dinâmico
+do host nem aparece no exe).
