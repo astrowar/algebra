@@ -222,7 +222,8 @@ tests/ — TRÊS binários consolidados (registro automático de suítes + filtr
          families: algebra/engine/calculus/solver/adversarial/linalg/cross_domain) e
          symmath_net_regression (regressão + corpus tabelado tests/net/net_corpus.hpp — fonte
          canônica dos 158 casos da rede; sem JSONL em runtime). Goldens citam fontes por assert:
-         G&R, spec dos 200 testes, algebra_old.
+         G&R, spec dos 200 testes, algebra_old. Regras de nomenclatura/metodologia/usos das APIs:
+         tests/CONVENTIONS.md (fonte única: R1–R6 nomenclatura, M1–M5 metodologia, A1–A5 APIs).
 examples/demo_solve_verify.cpp, demo_integral_quadrature.cpp, demo_limit_two_routes.cpp —
          demos de uso real self-verificando (rc) registrados no ctest como demo_*.
 docs/API.md                        — referencia completa (§1–§10 + apêndices A–E gerados)

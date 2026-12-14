@@ -122,3 +122,23 @@ ctest --test-dir <build> -R "net_|contract_|math_"
 # verificador externo completo (selftest + julgamento das 158 linhas):
 ctest --test-dir <build> -R net_external_verify --output-on-failure
 ```
+## Padronização de nomenclatura (lote "normalizar testes", 2026-12-14)
+
+`tests/CONVENTIONS.md` passou a ser a fonte única das regras; este mapa segue vale para os IDs de
+caso (EQN-/SLV-/CLM-/SER-/ALGN-/H-), que são contrato do emit e NÃO foram renomeados (R5). O que
+mudou é o rótulo interno dos grupos cunitários: 513 `group()`/`scenario()` converteram a
+snake_case ASCII minúsculo por normalização mecânica lossless (commit `418136e`; prova: contagens
+de verificações idênticas grupo-a-grupo e diff de conteúdo não-cabeçalho vazio contra o log de
+referência). Mapeamento exemplo→regra (o mapa completo vive no `git show 418136e`):
+
+| antes | depois | regra |
+|---|---|---|
+| `group("fabricas-transcendentes")` | `group("fabricas_transcendentes")` | R1 separador único `_` |
+| `group("ABSTRATA: predicado contraditório recusado (even(sin)) [ABSTRACT-S2F]")` | `group("abstrata_predicado_contraditorio_recusado_even_sin_abstract_s2f")` | R1 minúsculas+sem acentos, perda zero |
+| `group("CAL-001 regressão (polo interior na definida)")` | `group("cal_001_regressao_polo_interior_na_definida")` | R1 prefixo de ID preservado |
+| `SYM_MATH_REGISTER("algebra_expand_factor", "algebra", …)` | *(inalterado)* | R2 nome/família = âncoras do ctest |
+| alvos ctest `contract_*`/`math_*`/`net_*`/gates/demos | *(inalterados)* | R3docs citam; cosmético não renomeia |
+
+Tolerâncias canônicas agora vivem só em `tests/harness.hpp` (`tol_decimal`/`tol_numeric`/
+`tol_complex`, commit `57b79ad`); try/catch direto de teste virou `EXPECT_REJECT` (§A2). Nenhuma
+asserção, golden ou tolerância foi enfraquecida neste lote.

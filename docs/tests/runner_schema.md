@@ -73,3 +73,10 @@ python tools/audit/verify_net_cases.py emit/all.jsonl
 Vereditos externos: `OK`, `GAP` (gap_flag), `KNOWN-DEFECT-HIT` (sob marca), `EXPECTATION-BAD`
 (o caso está errado — corrige-se o DADO, nunca cala-se o verificador), `DEFECT` (motor publicou
 algo falso — alarme), `UNKNOWN` (fora do orçamento do julgador, rotulado).
+## Nomenclatura (padronização)
+
+Os campos deste schema (`id`, `categoria`, `known_defect`, tokens `GAP`/`[KNOWN-DEFECT:ID]`) são
+**imunes à regra R1 de nomenclatura** (`tests/CONVENTIONS.md`): o runner os reimprime verbatim no
+emit JSONL julgado por `tools/audit/verify_net_cases.py` — renomear campo/valor interno do corpus
+quebraria o verificador externo. Rótulos de GRUPO fora do corpus seguem R1 (snake_case ASCII);
+os ids do corpus mantêm seus prefixos históricos por área (EQN-, SLV-, CLM-, SER-, ALGN-, H-).
