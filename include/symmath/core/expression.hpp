@@ -88,6 +88,13 @@ struct Node {
   ExtendedKind extended = ExtendedKind::Indeterminate;
   double numeric_payload = 0.0;    // quando type == Numeric: valor aproximado (D29)   // quando type == Extended
   std::vector<NodePtr> args;        // operandos; Pow usa exatamente 2
+  // QV2 elo 1 (arbitragem VIA D ratificada — docs/decisiones.md §APÊNDICE QV2 + fila SZ-P4):
+  // DESTRUIÇÃO ITERATIVA da floresta de filhos, heap ±0 (worklist na PILHA, sem alocação
+  // nova) colapsando a recursão proporcional à profundidade para O(1) por estrutura restante.
+  // Critério-letra 'lista intrusiva reaproveitando os próprios nós' substituído por impossibilidade
+  // demonstrada (E1 DAG uso-compartilhado / E2 imutabilidade const observada / E3 UAF antes do
+  // irmão ler bytes) — objectivo QV2 preservado integralmente. Definição em expression.cpp.
+  SYMMATH_API ~Node();
 };
 
 class Expression {
@@ -197,6 +204,13 @@ SYMMATH_API ExtendedKind extended_kind_of(const Expression& expression);
 SYMMATH_API Expression custom_function(Identifier name, const std::vector<Expression>& arguments);
 SYMMATH_API bool is_custom_function(const Expression& expression);
 SYMMATH_API Identifier custom_function_name(const Expression& expression);
+
+// Função ABSTRATA (Fase 1, DEC-A=A1 docs/decisiones.md QV2-7..10): termo funcional sem corpo,
+// produzido como Fn com identidade e ZERO argumentos — assento pronto para derivative_term()
+// compor a regra da cadeia. Reusa o MESMO gate de nome de custom_function: colisões com o
+// catálogo nativo ("sin") ou nomes estruturais reservados são RECUSADAS com motivo nomeado.
+// Detecção pública é is_custom_function + args().empty(); nenhum enum novo foi tocado.
+SYMMATH_API Expression abstract_function(const Identifier& name);
 
 // --- Forma inerte ------------------------------------------------------------
 // Diferente de Hold: Inactive nunca avalia, mas permite inspecionar a estrutura interna.

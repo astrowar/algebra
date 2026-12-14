@@ -497,6 +497,12 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -786,6 +792,7 @@ HoldKind::HoldKind
 Node::Node
 NodeType::NodeType
 abs
+abstract_function
 add
 apply_function
 apply_to_args
@@ -1348,7 +1355,7 @@ solve_status_name
 solve_values
 ```
 
-_Total de símbolos públicos listados: 600._
+_Total de símbolos públicos listados: 601._
 
 ---
 
@@ -1880,6 +1887,7 @@ struct Node
   ExtendedKind extended = ExtendedKind::Indeterminate
   double numeric_payload = 0.0
   std::vector<NodePtr> args
+  SYMMATH_API ~Node()
 
 // --- Expression ---
   SYMMATH_API Expression() = default
@@ -1938,6 +1946,7 @@ SYMMATH_API ExtendedKind extended_kind_of(const Expression& expression)
 SYMMATH_API Expression custom_function(Identifier name, const std::vector<Expression>& arguments)
 SYMMATH_API bool is_custom_function(const Expression& expression)
 SYMMATH_API Identifier custom_function_name(const Expression& expression)
+SYMMATH_API Expression abstract_function(const Identifier& name)
 SYMMATH_API Expression inactive(const Expression& expression)
 SYMMATH_API bool is_inactive(const Expression& expression)
 SYMMATH_API Expression cond_equal(const Expression& left, const Expression& right)

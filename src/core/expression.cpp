@@ -125,6 +125,49 @@ FnKind fn_kind_of(std::string_view name) {
   return FnKind::None;
 }
 
+// QV2 elo 1 — DESTRUIÇÃO ITERATIVA da floresta de filhos (arbitragem VIA D ratificada;
+// ver declaração em include/symmath/core/expression.hpp para a impossibilidade demonstrada
+// do critério-letra intrusivo e as condições E1-E3 que esta implementação resolve).
+//
+// Heap ±0 POR CONSTRUÇÃO: a worklist é um array de shared_ptr VAZIOS na PILHA; mover posse
+// para dentro nunca aloca (assign sobre slot vazio = roubo de ponteiro). O único heap tocado
+// é o FREE dos buffers vector já alocados em construção — idêntico ao caminho anterior.
+//
+// Condições da arbitragem:
+//  (1) DAG-safe: cada aresta é movida EXATAMENTE UMA vez do seu vetor dono (pop/move na fonte);
+//  (2) posse movida nunca escrita em nó-const compartilhado: só drenamos quando use_count()==1
+//      (dono exclusivo PROVADO nesse instante — ninguém mais lê/escreve aquela floresta); nós
+//      genuinamente compartilhados mantém suas arestas e caem no teardown por refcount normal
+//      (status quo, acotado pelo teto de construção CORE-DEPTH);
+//  (3) lifetime-sound: todo filho extraído vive em posse real (slot da pilha) até sua liberação
+//      ordenada; nenhum acesso a memória já liberada (slots movidos-from ficam vazios);
+//  (4) overflow além de K => as arestas remanescentes PERMANEM no victim e sua própria liberação
+//      recursiva é ACOTADA pelo teto CORE-DEPTH — nunca pior que o status quo pré-VIA-D;
+//  (5) fluxo excepcional: nada neste corpo lança (moves de shared_ptr e pop_back não falham),
+//      de modo que o unwind RAII dos slots vacila-trivialmente sem vazamento/double-free.
+Node::~Node() {
+  constexpr std::size_t kCapacity = 64;
+  if (args.size() > kCapacity) return;   // cond. (4): status quo documentado
+
+  NodePtr pending[kCapacity];            // slots VAZIOS: pilha, zero heap
+  std::size_t top = 0;
+  for (NodePtr& child : args) pending[top++] = std::move(child);   // cond. (1)
+  args.clear();                          // libera o buffer (free, não alloc)
+
+  while (top != 0) {
+    --top;
+    NodePtr victim = std::move(pending[top]);   // posse real até aqui (cond. 3)
+    const auto& kids = victim->args;
+    if (kids.empty() || victim.use_count() != 1) continue;         // cond. (2)
+    auto& mutable_kids = const_cast<std::vector<NodePtr>&>(kids);  // dono exclusivo provado
+    while (!mutable_kids.empty() && top < kCapacity) {
+      pending[top++] = std::move(mutable_kids.back());             // cond. (1)
+      mutable_kids.pop_back();
+    }
+    // Fim do escopo: victim liberado com args já drenados => liberação O(1), sem recurse.
+  }
+}
+
 NodeType Expression::type() const {
   static const NodeType kDefault = NodeType::Rational;
   if (node_ == nullptr) return kDefault;
