@@ -364,6 +364,35 @@ void test_integrais_adaptativas() {
   check(is_failure(nested.failure), "limites dependentes (multi-range) permanecem GAP declarado");
 }
 
+// REGRESSÃO BUG-18: janela larga e suave converte SEM alegar NonIntegrableSingularity indevida
+// (critério local antigo era insatisfatível por ruído de arredondamento quando W ≳ 15·tol/eps).
+// Esperados obtidos independentemente via mpmath dps=60: ∫₀¹⁰⁰⁰ e^(−x) dx = 1−e^(−1000) ≈ 1;
+// ∫₀⁵⁰ dx/(1+x)² = 50/51 exato. CONTROLES negativos: janela larga NÃO afrouxa recusas reais.
+void test_bug18_janela_larga_convergente() {
+  const Expression x = X();
+  const NIntegrationResult wide_exp = nintegrate(make_fn(FnKind::Exp, {-x}),
+                                                {IteratedRange{x, number(0), number(1000)}});
+  check(wide_exp.status == NumericStatus::Converged && wide_exp.value.trustworthy(),
+        "BUG-18: ∫₀¹⁰⁰⁰ e^{−x} converge em janela larga — sem alegação de singularidade não-provada");
+  check(approx_value(wide_exp.value, Rational(1), 7),
+        "∫₀¹⁰⁰⁰ e^{−x} ≈ 1 dentro de 1e-7 (mpmath dps=60: 1−e^{−1000})");
+  check(wide_exp.value.bound == BoundKind::Estimated,
+        "quadratura segue Estimated em janela larga — amostragem nunca alega prova");
+  const NIntegrationResult tail = nintegrate(one() / pow(add({one(), x}), number(2)),
+                                             {IteratedRange{x, number(0), number(50)}});
+  check(tail.status == NumericStatus::Converged && approx_value(tail.value, Rational(50, 51), 7),
+        "∫₀⁵⁰ 1/(1+x)² = 50/51 dentro de 1e-7 (racional exato conhecido)");
+  // CONTROLES negativos: polos verdadeiros seguem nomeados como antes em janela larga.
+  const NIntegrationResult pole_edge_wide =
+      nintegrate(one() / x, {IteratedRange{x, number(0), number(1000)}});
+  check(pole_edge_wide.status == NumericStatus::Diverged && !pole_edge_wide.value.trustworthy(),
+        "controle ∫₀¹⁰⁰⁰ 1/x: polo real de borda permanece Diverged (INT-10 não afrouxa)");
+  const NIntegrationResult pole_inner_wide =
+      nintegrate(one() / pow(x, number(2)), {IteratedRange{x, number(-1000), number(1000)}});
+  check(pole_inner_wide.status == NumericStatus::NonIntegrableSingularity,
+        "controle ∫₋₁₀₀₀¹⁰⁰⁰ 1/x²: polo interior verdadeiro continua nomeado como singularidade");
+}
+
 // INT-10: integrais impróprias com singularidade LOGARÍTMICA em borda e valor finito — a escada
 // de cortes geométricos (eps = largura/16^k) + incremento decrescente CERTIFICA o valor com cota
 // Estimated; polos reais continuam Diverged (semântica preservada). Golden de alta precisão no host:
@@ -989,7 +1018,7 @@ static int symmath_suite_numeric_solver() {
   scenario("busca_local_e_ausencias", test_busca_local_e_ausencias);
   scenario("somas_finitas_exatas", test_somas_finitas_exatas);
   scenario("somas_ausentes_honestas", test_somas_ausentes_honestas);
-  scenario("integrais_adaptativas", test_integrais_adaptativas);
+  scenario("integrais_adaptativas", test_integrais_adaptativas); scenario("bug18_janela_larga_convergente", test_bug18_janela_larga_convergente);   // BUG-18 junto da família de integrais: main respeita o teto
   scenario("integrais_improprias_certificadas", test_integrais_improprias_certificadas);
   scenario("integrais_improprias_controles", test_integrais_improprias_controles);
   scenario("otimizacao_local", test_otimizacao_local);

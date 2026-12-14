@@ -11,8 +11,13 @@
 //     decaem até a tolerância, o valor impróprio é CERTIFICADO (cota Estimated com cauda limitada
 //     pelo último incremento); sinal de polo real (peso congelado, ex. 1/x) ou incrementos que não
 //     decaem => Diverged declarado como antes;
-//   * amostra não-finita estritamente no INTERIOR => NonIntegrableSingularity + aviso
-//     InteriorSingularity;
+//   * amostra NÃO-FINITA (valor calculado em ponto representável) estritamente no INTERIOR =>
+//     NonIntegrableSingularity + aviso InteriorSingularity; ponto fora da ilha long long
+//     (num/den > long long) é ruído de conversão, NÃO sinal de polo => exaustão de representação
+//     classifica como orçamento (BUG-18: nunca alegação de singularidade não-provada);
+//   * critério local tem PISO DE RUÍDO: gap ≤ 15·tol·w/W assenta em ulps de arredondamento quando
+//     W ≳ 15·tol/eps_double — sem piso, janelas largas subdividem infinitamente por impossibilidade
+//     numérica, não por divergência real;
 //   * orçamento/profundidade esgotados ou escada sem certificação => EvaluationLimit/RecursionLimit
 //     (+SlowConvergence) — ausência honesta na subclasse, jamais palpite.
 // GAPs declarados: apenas um IteratedRange com bordas racionais constantes (limites dependentes
@@ -25,6 +30,7 @@
 
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <utility>
 
 #include "num_detail.hpp"
@@ -108,6 +114,8 @@ struct QuadKernel {
   Rational domain_lo;
   Rational domain_hi;
   bool ladder = false;      // modo INT-10: falha de amostra vira AUSÊNCIA honesta, não classificação
+  bool rep_exhausted = false;  // amostra falhou EM PONTO fora da ilha long long: ausência de recurso,
+                               // jamais alegação de polo (BUG-18)
   bool trace = false;   //NumericOptions.record_trace: grava painel/subdivisão no canal de tracing
   double acc = 0.0;
   double err_sum = 0.0;
@@ -118,15 +126,23 @@ struct QuadKernel {
 std::optional<double> finite_sample(QuadKernel& kernel, const Rational& x) {
   const auto value = kernel.sample(x);
   kernel.evaluations++;
-  if (!value || !std::isfinite(*value)) return std::nullopt;
+  if (!value || !std::isfinite(*value)) {
+    // Ponto fora da ilha de representação (num/den > long long): a "amostra" é NaN de conversão,
+    // não sinal de polo — marca exaustão para mark_failure classificar como orçamento (ausência
+    // honesta), nunca como alegação de singularidade.
+    if (!value || !x.numerator().fits_long_long() || !x.denominator().fits_long_long())
+      kernel.rep_exhausted = true;
+    return std::nullopt;
+  }
   return value;
 }
 
 // Onde falhar classifica: tocar a borda do domínio => divergência declarada; interior => singularidade.
 // Na escada INT-10 a falha é de REPRESENTAÇÃO/amostragem em ponto já saneado => ausência de orçamento,
-// nunca alegação de polo (o corte já removeu as bordas reais do domínio).
+// nunca alegação de polo (o corte já removeu as bordas reais do domínio). Fora da ilha long long o
+// mesmo vale (BUG-18): NaN de conversão não prova singularidade — é limite de representação.
 void mark_failure(QuadKernel& kernel, const Rational& a, const Rational& b) {
-  if (kernel.ladder) { kernel.halt = Halt::Budget; return; }
+  if (kernel.ladder || kernel.rep_exhausted) { kernel.halt = Halt::Budget; return; }
   kernel.halt = (a == kernel.domain_lo || b == kernel.domain_hi) ? Halt::Diverged : Halt::Singularity;
 }
 
@@ -161,7 +177,13 @@ void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa,
   const double s2 = width / 12.0 * (fa + 4.0 * *fq + 2.0 * fm + 4.0 * *fr + fb);
   const double gap = std::fabs(s2 - s1);
   const double local_tol = kernel.tol_total * width / kernel.total_width;
-  if (gap <= 15.0 * local_tol) {
+  // Piso de ruído (BUG-18): s1/s2 assentam em ulps de arredondamento (~eps·|f|·width); com tol
+  // distribuída por largura (15·tol·w/W), janelas largas exigem precisão ABAIXO do ruído =>
+  // critério insatisfatível e subdivisão infinita. Aceitar dentro do ruído mantém a cota honesta:
+  // err_sum continua somando gap/15 de cada painel aceito.
+  const double noise_floor = 8.0 * std::numeric_limits<double>::epsilon() * width *
+                             (std::fabs(fa) + std::fabs(fm) + std::fabs(fb));
+  if (gap <= 15.0 * local_tol || gap <= noise_floor) {
     trace_panel(kernel, a, b, mid, true, depth, gap);
     kernel.acc += s2;
     kernel.err_sum += gap / 15.0;
@@ -370,7 +392,9 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
   if (!fa || !fb) return edge_scan_result(std::move(sample), lo, hi, options, !fa, !fb);
   const auto fm = finite_sample(kernel, midpoint(lo, hi));
   if (!fm) {
-    kernel.halt = Halt::Singularity;
+    // Polo real (valor inf em ponto representável) => Singularity; ponto fora da ilha long long
+    // => exaustão de representação (orçamento), jamais singularidade alegada (BUG-18).
+    kernel.halt = kernel.rep_exhausted ? Halt::Budget : Halt::Singularity;
     NIntegrationResult result;
     classify(result, kernel, options);
     return result;
