@@ -10,14 +10,19 @@
 #include <symmath/symmath.hpp>
 
 #include <cmath>
+#include <cstdio>
+// stdout puro (sem iostream): mantém o demo leve no caminho de link estático do ESP32 —
+// medição em docs/size_ledger.md. Doubles impressos por %g: mesmo formato default
+// (defaultfloat, precisão 6) que std::cout usava — saída byte-idêntica.
 #include <functional>
-#include <iostream>
 #include <string>
 #include <vector>
 
 using namespace symmath;
 
 namespace {
+
+void say(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
 
 struct RouteCheck {
   const char* name;
@@ -44,10 +49,12 @@ bool check_route(const RouteCheck& route, const LimitPoint& at_zero, bool& ok) {
       direct.status == LimitStatus::Exists && hopital.status == LimitStatus::Exists
       && equivalent(direct.value, hopital.value)
       && equivalent(direct.value, number(route.expected));
-  std::cout << route.name << "\n"
-            << "  rota A (limit):         " << describe(direct) << "\n"
-            << "  rota B (L'Hopital):     " << describe(hopital) << "\n"
-            << "  amostra externa f(1e-6): " << sampled << "\n";
+  char amostra_txt[40];
+  std::snprintf(amostra_txt, sizeof(amostra_txt), "%g", sampled);
+  say(std::string(route.name) + "\n" +
+      "  rota A (limit):         " + describe(direct) + "\n" +
+      "  rota B (L'Hopital):     " + describe(hopital) + "\n" +
+      "  amostra externa f(1e-6): " + amostra_txt + "\n");
   ok = ok && agrees_with_direct && close_to_sample;
   return agrees_with_direct;
 }
@@ -68,10 +75,10 @@ int main() {
   // Limite no infinito: (x^2+1)/(x^2-x) -> 1 (razões dominantes iguais).
   const LimitResult at_infinity =
       limit((pow(x, 2) + number(1)) / (pow(x, 2) - x), limit_point(x, positive_infinity()));
-  std::cout << "(x^2+1)/(x^2-x) @ +inf\n  " << describe(at_infinity) << "\n";
+  say(std::string("(x^2+1)/(x^2-x) @ +inf\n  ") + describe(at_infinity) + "\n");
   ok = ok && at_infinity.status == LimitStatus::Exists && equivalent(at_infinity.value, number(1));
 
-  std::cout << (ok ? "\nDEMO OK: as duas rotas simbólicas concordam entre si e com a amostra."
-                   : "\nDEMO FALHOU") << "\n";
+  say(std::string(ok ? "\nDEMO OK: as duas rotas simbólicas concordam entre si e com a amostra." : "\nDEMO FALHOU") + "\n");
+  std::fflush(stdout);
   return ok ? 0 : 1;
 }

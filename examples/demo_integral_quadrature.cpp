@@ -11,12 +11,16 @@
 #include <symmath/symmath.hpp>
 
 #include <cmath>
-#include <iostream>
+#include <cstdio>
+// stdout puro (sem iostream): mantém o demo leve no caminho de link estático do ESP32 —
+// medição em docs/size_ledger.md. Saída byte-idêntica à versão std::cout.
 #include <string>
 
 using namespace symmath;
 
 namespace {
+
+void say(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
 
 std::string rational_text(const Rational& value) {
   return value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
@@ -36,14 +40,14 @@ bool exact_routes(const Expression& f, const Expression& x) {
   closed_options.constants = ConstantPolicy::None;
   const IntegrationResult closed =
       integrate_definite(f, IteratedRange{x, number(0), number(2)}, closed_options);
-  std::cout << "(1) integrate_definite(3x^2+2x, [0,2]) = " << integration_status_name(closed.status)
-            << " -> " << format(closed.value) << "\n";
+  say(std::string("(1) integrate_definite(3x^2+2x, [0,2]) = ") + integration_status_name(closed.status) +
+      " -> " + format(closed.value) + "\n");
   const IntegrationResult primitive = integrate(f, x, IntegrateOptions{});
   const Expression fundamental =
       full_simplify(substitute(primitive.value, {{x, number(2)}})
                     - substitute(primitive.value, {{x, number(0)}}));
-  std::cout << "(2) TFC: primitiva " << format(primitive.value)
-            << ", F(2)-F(0) = " << format(fundamental) << "\n";
+  say(std::string("(2) TFC: primitiva ") + format(primitive.value) +
+      ", F(2)-F(0) = " + format(fundamental) + "\n");
   return closed.status == IntegrationStatus::Closed && closed.value == number(12)
          && equivalent(fundamental, number(12));
 }
@@ -52,9 +56,9 @@ bool exact_routes(const Expression& f, const Expression& x) {
 bool numeric_route_within_radius(const Expression& f, const Expression& x) {
   const NIntegrationResult numeric = nintegrate(f, {IteratedRange{x, number(0), number(2)}});
   const auto value = trusted_value(numeric.value);
-  std::cout << "(3) nintegrate: " << numeric_status_name(numeric.status) << " -> "
-            << (value ? rational_text(*value) : std::string("<nao confiavel>"))
-            << " +/- " << rational_text(numeric.value.error) << "\n";
+  say(std::string("(3) nintegrate: ") + numeric_status_name(numeric.status) + " -> " +
+      (value ? rational_text(*value) : std::string("<nao confiavel>")) +
+      " +/- " + rational_text(numeric.value.error) + "\n");
   const double distance = value ? std::abs(12.0 - as_double(*value)) : 1e300;
   return numeric.status == NumericStatus::Converged && value.has_value()
          && numeric.value.trustworthy() && distance <= as_double(numeric.value.error);
@@ -66,8 +70,8 @@ bool named_absence_route(const Expression& x) {
   gap_options.constants = ConstantPolicy::None;
   const IntegrationResult gap =
       integrate_definite(sqrt(x), IteratedRange{x, number(0), number(9)}, gap_options);
-  std::cout << "(bonus) integrate_definite(sqrt(x), [0,9]) = "
-            << integration_status_name(gap.status) << " (recusa nomeada, esperada)\n";
+  say(std::string("(bonus) integrate_definite(sqrt(x), [0,9]) = ") +
+      integration_status_name(gap.status) + " (recusa nomeada, esperada)\n");
   return gap.status == IntegrationStatus::Unevaluated;
 }
 
@@ -78,8 +82,8 @@ int main() {
   const Expression f = 3 * pow(x, 2) + 2 * x;
   const bool ok = exact_routes(f, x) && numeric_route_within_radius(f, x)
                   && named_absence_route(x);
-  std::cout << "conferencia: fechada==12 exato, TFC==12 via equivalent(), numerica dentro do raio.\n"
-            << (ok ? "\nDEMO OK: rotas fechada/TFC/numérica concordam em 12."
-                   : "\nDEMO FALHOU") << "\n";
+  say("conferencia: fechada==12 exato, TFC==12 via equivalent(), numerica dentro do raio.\n" +
+      std::string(ok ? "\nDEMO OK: rotas fechada/TFC/numérica concordam em 12." : "\nDEMO FALHOU") + "\n");
+  std::fflush(stdout);
   return ok ? 0 : 1;
 }
