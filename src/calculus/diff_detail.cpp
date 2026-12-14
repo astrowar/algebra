@@ -175,19 +175,45 @@ Expression reciprocal_of(const Expression& expression) { return pow(expression, 
 
 // |x|: derivavel apenas com hipotese declarada. nonzero -> sign(x); positive -> 1.
 // Sem hipotese a derivacao e AUSENTE (palpite proibido pela politica de falhas).
-std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
-  if (!same_var(u, *ctx.var)) return std::nullopt;
-  if (ctx.hyp->has_nonzero(*ctx.var)) {
-    TRACE_STEP("differentiate/abs", u, make_fn(FnKind::Sign, {u}),
-               "hipotese nonzero: d|x| = sign(x)");
-    return make_fn(FnKind::Sign, {u});
+// [SHC-DIF-01] Família |q·x| sob nonzero(x): d|qx|/dx = sign(q·x)·q para q∈ℚ\{0}. Prova por
+// ramo linear: x≠0 fixa o ramo; inclinação ±q conforme sign(qx) — vale para qualquer q real ≠0
+// (não só racional). Fora da dobra (u símbolo-composto, offset afim, u≠0 não provado pela
+// hipótese) permanece AUSÊNCIA honesta — nonzero(x) sozinho NÃO prova x·y≠0 nem qx+b≠0.
+std::optional<Rational> rational_slope_of(const Expression& u, const Expression& var) {
+  if (same_var(u, var)) return one_rational();
+  if (u.type() != NodeType::Mul) return std::nullopt;
+  Rational factor{1};
+  bool atom_seen = false;
+  for (const Expression& child : u.args()) {
+    if (same_var(child, var)) { atom_seen = true; continue; }
+    const auto piece = child.try_rational();
+    if (!piece) return std::nullopt;
+    factor = canon_rat_mul(factor, *piece);
   }
-  if (ctx.hyp->has_positive(*ctx.var)) {
+  if (!atom_seen || factor.is_zero()) return std::nullopt;
+  return factor;
+}
+
+std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
+  const Expression& var = *ctx.var;
+  if (ctx.hyp->has_nonzero(var)) {
+    const auto slope = rational_slope_of(u, var);
+    if (!slope) {
+      TRACE_STEP("differentiate/abs", u, Expression(),
+                 "nonzero(hyp) mas u fora da dobra q*var: ausencia honesta (prova nao existe)");
+      return std::nullopt;
+    }
+    const Expression result = tidy(make_mul({make_fn(FnKind::Sign, {u}), canon_rat_expr(*slope)}));
+    TRACE_STEP("differentiate/abs", u, result,
+               "hipotese nonzero: d|q*x| = sign(q*x)*q (SHC-DIF-01; q=1 colapsa p/ sign(x))");
+    return result;
+  }
+  if (ctx.hyp->has_positive(var) && same_var(u, var)) {
     TRACE_STEP("differentiate/abs", u, number(1), "hipotese positive: d|x| = 1");
     return number(1);
   }
   TRACE_STEP("differentiate/abs", u, Expression(),
-             "sem hipotese: derivacao AUSENTE (palpite proibido pela politica de falhas)");
+             "sem hipotese aplicavel: derivacao AUSENTE (palpite proibido pela politica de falhas)");
   return std::nullopt;
 }
 

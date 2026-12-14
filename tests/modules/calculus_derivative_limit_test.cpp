@@ -228,6 +228,37 @@ void test_absencia_honesta() {
         "|x| sob positive(x) deriva 1");
 }
 
+// [SHC-DIF-01] Família |q·x| sob nonzero(x) — d|qx|/dx = sign(q·x)·q para q∈ℚ\{0} (verificado
+// ponto-a-ponto: x≠0 fixa o ramo linear; inclinação ±q conforme sign(qx)). Casos onde a prova
+// NÃO existe permanecem Ausentes: |x·y| (nonzero(x) não prova xy≠0) e offset afim (pole em
+// −b/q fora do alcance da hipótese). Esperados calculados independentemente (ramo linear).
+void test_abs_slope_family_shc_dif01() {
+  const Assumptions hyp{nonzero(X())};
+  check_form(differentiate(abs(mul({N(2), X()})), X(), hyp),
+             mul({make_fn(FnKind::Sign, {mul({N(2), X()})}), N(2)}),
+             "[SHC-DIF-01/DER-G8] d|2x|/dx = sign(2x)·2 sob nonzero(x)");
+  check_form(differentiate(abs(mul({N(-3), X()})), X(), hyp),
+             mul({make_fn(FnKind::Sign, {mul({N(-3), X()})}), N(-3)}),
+             "[SHC-DIF-01] sinal oposto: d|-3x|/dx = sign(-3x)·(-3) sob nonzero(x)");
+  check_form(differentiate(abs(mul({X(), rational(1, 2)})), X(), hyp),
+             mul({make_fn(FnKind::Sign, {mul({X(), rational(1, 2)})}), rational(1, 2)}),
+             "[SHC-DIF-01] coeficiente fracionário: d|x/2|/dx = sign(x/2)/2 (ordem dos filhos livre)");
+  // Guardas de AUSÊNCIA honesta (a prova não existe sob nonzero(x)):
+  check(differentiate(abs(mul({X(), Y()})), X(), hyp).is_null(),
+        "[SHC-DIF-01/DER-E3] |x·y| segue ausente: nonzero(x) sozinho NÃO prova x·y≠0");
+  check(differentiate(abs(add({mul({N(2), X()}), N(1)})), X(), hyp).is_null(),
+        "[SHC-DIF-01] |2x+1| segue ausente: zero em x=-1/2 fora do alcance de nonzero(x)");
+  check(differentiate(abs(mul({N(2), X()})), X()).is_null(),
+        "[SHC-DIF-01] |2x| SEM hipótese permanece ausente (porta intocada)");
+  check(differentiate(abs(mul({symbol("a"), X()})), X(), hyp).is_null(),
+        "[SHC-DIF-01] |a·x| com 'a' símbolo segue ausente: a≠0 não provado");
+}
+
+void register_abs_scenarios() {
+  scenario("ausencia-honesta", test_absencia_honesta);
+  scenario("abs-slope-family-shc-dif01", test_abs_slope_family_shc_dif01);
+}
+
 void test_regras_usuario() {
   // Semântica escolhida: as definições do usuário REESCREVEM a função antes de derivar.
   const Identifier subject("h");
@@ -610,7 +641,7 @@ int main() {
   scenario("potencia-racional-e-geral", test_potencia_racional_e_geral);
   scenario("trig-inversas-exp-log", test_trig_inversas_exp_log);
   scenario("constantes-operadores-lineares", test_constantes_operadores_lineares);
-  scenario("ausencia-honesta", test_absencia_honesta);
+  register_abs_scenarios();
   scenario("regras-de-usuario", test_regras_usuario);
   scenario("operador-derivada-portado", test_operador_derivada_portado);
   scenario("limites-diretos", test_limites_diretos);
