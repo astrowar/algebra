@@ -2291,6 +2291,23 @@ void test_frontier_reports_collect_simplify_des12f() {
 
 // A suíte é uma TABELA de ponteiros: o orquestrador fica curto (portão de comprimento)
 // e a ordem dos grupos continua literal.
+// [DEC-15] Superfície do canal aditivo de procedência (BUG-17): as projeções antigas seguem
+// lossy por contrato; as _with_status distinguem Values de prova/recusa/busca parcial.
+void test_dec15_provenance_surface() {
+  const std::vector<Expression> equations{cond_equal(pow(X(), number(2)) - number(1), number(0))};
+  const std::vector<Expression> unknowns{X()};
+  SolveProvenance provenance;
+  check(solve_values_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                 provenance).size() == 2 &&
+            provenance.status == ProjectionStatus::Values,
+        "[DEC-15] solve_values_with_status: x^2-1 publica dois valores + status Values");
+  const auto witness = find_instance_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                                 provenance);
+  check(witness.has_value() && provenance.failure == FailureKind::None &&
+            provenance.conditions.empty(),
+        "[DEC-15] find_instance_with_status: testemunha + failure/conditions espelhados do núcleo");
+}
+
 int main() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2306,7 +2323,7 @@ int main() {
     &test_decimal_formatting, &test_exactness_vs_floating_point, &test_numeric_axis_declarations, &test_multiple_solutions_contract,
     &test_vector_channels_surface, &test_frontier_reports_des12f,
     &test_frontier_reports_collect_simplify_des12f,
-    &test_abstract_function_surface_fase1};
+    &test_abstract_function_surface_fase1, &test_dec15_provenance_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

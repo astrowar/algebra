@@ -1989,10 +1989,75 @@ void run_solvd1_regressions() {
 }
 
 // Registros SLD-03 + F2-famílias + F1-POLY consolidados (main# dentro do teto de linhas).
+// Helper local: evita ambiguidade de X() fora do namespace anônimo deste arquivo.
+Expression x15() { return symbol("x"); }
+
+// [DEC-15] Projeções com procedência (BUG-17) — caso central Values: x²−1 fecha em duas raízes
+// (esperado independente: ±1 por diferença de quadrados; substituição exata já pinada nos goldens
+// deste arquivo). Valores devolvidos IDÊNTICOS aos da projeção lossy correspondente.
+void dec15_provenance_values_e_testemunha() {
+  const std::vector<Expression> equations{cond_equal(pow(x15(), number(2)) - number(1), number(0))};
+  const std::vector<Expression> unknowns{x15()};
+  SolveProvenance provenance;
+  const auto values = solve_values_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                               provenance);
+  check(values.size() == 2 && provenance.status == ProjectionStatus::Values &&
+            provenance.failure == FailureKind::None,
+        "[DEC-15] x^2-1: status Values + failure None + dois valores publicados");
+  check(values == solve_values(equations, unknowns),
+        "[DEC-15] valores idênticos à projeção lossy (aditividade não muda extração)");
+  SolveProvenance witness_prov;
+  const auto witness = find_instance_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                                 witness_prov);
+  check(witness.has_value() && witness_prov.status == ProjectionStatus::Values,
+        "[DEC-15] testemunha presente ⇒ Values nas duas projeções");
+}
+
+// [DEC-15] ProvenEmpty: sistema INCONSISTENTE {x=0 ∧ x=1} — ausência PROVADA por aritmética
+// trivial (não existe x que satisfaça ambas). A API antiga devolvia {} / nullopt indistinguíveis.
+void dec15_provenance_proven_empty() {
+  const std::vector<Expression> equations{
+      cond_equal(x15(), number(0)), cond_equal(x15(), number(1))};
+  const std::vector<Expression> unknowns{x15()};
+  SolveProvenance provenance;
+  const auto values = solve_values_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                               provenance);
+  check(values.empty() && provenance.status == ProjectionStatus::ProvenEmpty &&
+            provenance.failure == FailureKind::None,
+        "[DEC-15] {x=0 ∧ x=1}: ProvenEmpty (prova de ausência distinguível de busca parcial)");
+  SolveProvenance witness_prov;
+  check(!find_instance_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                   witness_prov).has_value() &&
+            witness_prov.status == ProjectionStatus::ProvenEmpty,
+        "[DEC-15] find_instance_with_status ecoa a mesma prova via nullopt + ProvenEmpty");
+}
+
+// [DEC-15] NotSupported vs Partial: log(x)=0 está FORA do domínio suportado (recusa estruturada
+// espelhada — matematicamente x=1 é solução, o motor NÃO publicou); sen(x)=0 em modo Complete
+// devolve família branch-limited SEM valores publicados ⇒ Partial (vazio sem prova nem falha —
+// exatamente o leitor-enviesado que BUG-17 descreveu).
+void dec15_provenance_not_supported_e_partial() {
+  const std::vector<Expression> unknowns{x15()};
+  const std::vector<Expression> log_eq{cond_equal(log(x15()), number(0))};
+  SolveProvenance refused;
+  check(solve_values_with_status(log_eq, unknowns, Assumptions{}, SolveOptions{}, refused).empty() &&
+            refused.status == ProjectionStatus::NotSupported &&
+            refused.failure == FailureKind::NotSupported,
+        "[DEC-15] log(x)=0: recusa NOT-SUPPORTED espelhada (não confundir com ausência)");
+  const std::vector<Expression> sine_eq{cond_equal(sin(x15()), number(0))};
+  SolveProvenance partial;
+  check(solve_values_with_status(sine_eq, unknowns, Assumptions{}, SolveOptions{}, partial).empty() &&
+            partial.status == ProjectionStatus::Partial && partial.failure == FailureKind::None,
+        "[DEC-15] sen(x)=0 family branch-limited sem publicação: Partial honesto");
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
   register_f1_poly_scenarios();
+  run(dec15_provenance_values_e_testemunha);
+  run(dec15_provenance_proven_empty);
+  run(dec15_provenance_not_supported_e_partial);
 }
 
 int main() {

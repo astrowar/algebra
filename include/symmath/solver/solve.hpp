@@ -94,11 +94,32 @@ SYMMATH_API SolutionSet solve(const std::vector<Expression>& equations,
                   const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
+// [DEC-15] Canal de procedência das projeções (BUG-17): distingue VALORES PUBLICADOS,
+// PROVA de ausência, RECUSA estruturada e busca PARCIAL (vazio sem prova nem falha — o caso
+// que a API antiga tornava indistinguível). ADDITIVO: nada existente muda; `Values` registra
+// o que foi publicado e NÃO alega completude (para completude/ramo leia solve() direto).
+enum class ProjectionStatus { Values, ProvenEmpty, NotSupported, Partial };
+
+struct SolveProvenance {
+  ProjectionStatus status = ProjectionStatus::Partial;
+  FailureKind failure = FailureKind::None;   // espelha SolutionSet::failure
+  Assumptions conditions;                    // domínio paramétrico onde os valores valem
+};
+
 // Projeção: apenas os valores encontrados para cada incógnita.
+// LOSSY por contrato (BUG-17): `{}` aqui cobre tanto PROVA de ausência quanto busca parcial —
+// use solve_values_with_status quando precisar distinguir (DEC-15).
 SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                  const std::vector<Expression>& unknowns,
                                                  const Assumptions& assumptions = {},
                                                  const SolveOptions& options = {});
+
+// [DEC-15] Projeção com canal de procedência: o out-param recebe o mapeamento documentado no
+// header (soluções≠vazio→Values; proven_empty→ProvenEmpty; failure≠None→NotSupported espelhado;
+// resto→Partial). Valores devolvidos idênticos aos da projeção lossy correspondente.
+SYMMATH_API std::vector<std::vector<Expression>> solve_values_with_status(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
 
 // Projeção: condição lógica completa (análogo de Reduce) já que equações são Expressions.
 SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equations,
@@ -107,8 +128,15 @@ SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equa
                                  const SolveOptions& options = {});
 
 // Projeção: uma única testemunha, quando existir.
+// LOSSY por contrato (BUG-17): `nullopt` cobre tanto PROVA de ausência quanto "não decidí" —
+// use find_instance_with_status quando precisar distinguir (DEC-15).
 SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions = {}, const SolveOptions& options = {});
+
+// [DEC-15] Testemunha com canal de procedência (mesmo mapeamento de solve_values_with_status).
+SYMMATH_API std::optional<std::vector<Replacement>> find_instance_with_status(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
 
 }  // namespace symmath

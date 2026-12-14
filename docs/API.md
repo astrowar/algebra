@@ -506,6 +506,12 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1343,6 +1349,7 @@ to_approximation
 
 ```
 ClosedFormPolicy::ClosedFormPolicy
+ProjectionStatus::ProjectionStatus
 ReductionResult::ReductionResult
 ReductionResult::resolved
 SolutionSet::SolutionSet
@@ -1353,19 +1360,20 @@ SolutionSet::size
 SolveDomain::SolveDomain
 SolveMode::SolveMode
 SolveOptions::SolveOptions
+SolveProvenance::SolveProvenance
 SolveStatus::SolveStatus
 closed_form_policy_name
 find_instance
+find_instance_with_status
 reduce_equations
 solve
 solve_domain_name
 solve_status_name
 solve_values
+solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 606._
-
----
+_Total de símbolos públicos listados: 610._
 
 ---
 
@@ -3082,10 +3090,21 @@ struct SolutionSet
 SYMMATH_API SolutionSet solve(const std::vector<Expression>& equations,
   const std::vector<Expression>& unknowns,
   const Assumptions& assumptions = {}, const SolveOptions& options = {})
+enum class ProjectionStatus
+Values, ProvenEmpty, NotSupported, Partial
+struct SolveProvenance
+
+// --- SolveProvenance ---
+  ProjectionStatus status = ProjectionStatus::Partial
+  FailureKind failure = FailureKind::None
+  Assumptions conditions
 SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
   const std::vector<Expression>& unknowns,
   const Assumptions& assumptions = {},
   const SolveOptions& options = {})
+SYMMATH_API std::vector<std::vector<Expression>> solve_values_with_status(
+  const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+  const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance)
 SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equations,
   const std::vector<Expression>& unknowns,
   const Assumptions& assumptions = {},
@@ -3093,5 +3112,8 @@ SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equa
 SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
   const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
   const Assumptions& assumptions = {}, const SolveOptions& options = {})
+SYMMATH_API std::optional<std::vector<Replacement>> find_instance_with_status(
+  const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+  const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance)
 ```
 

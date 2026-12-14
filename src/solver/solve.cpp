@@ -682,6 +682,19 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
   return solve_linear_system(equations, unknowns);
 }
 
+// [DEC-15] Mapeamento da procedência (contrato no header público): única fonte entre as duas
+// projeções com-status; nada aqui inventa completude — Values registra o que foi PUBLICADO.
+void fill_provenance(SolveProvenance& out, const SolutionSet& solved) {
+  out.failure = solved.failure;
+  out.conditions = solved.conditions;
+  if (!solved.solutions.empty()) out.status = ProjectionStatus::Values;
+  else if (solved.proven_empty()) out.status = ProjectionStatus::ProvenEmpty;
+  else if (solved.failure != FailureKind::None)
+    out.status = ProjectionStatus::NotSupported;
+  else
+    out.status = ProjectionStatus::Partial;
+}
+
 std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                   const std::vector<Expression>& unknowns,
                                                   const Assumptions& assumptions,
@@ -717,6 +730,26 @@ std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  if (solved.solutions.empty()) return std::nullopt;
+  return solved.solutions.front();
+}
+
+std::vector<std::vector<Expression>> solve_values_with_status(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
+  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  fill_provenance(provenance, solved);
+  std::vector<std::vector<Expression>> values;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) values.push_back({bindings.front().to});
+  return values;
+}
+
+std::optional<std::vector<Replacement>> find_instance_with_status(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
+  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  fill_provenance(provenance, solved);
   if (solved.solutions.empty()) return std::nullopt;
   return solved.solutions.front();
 }
