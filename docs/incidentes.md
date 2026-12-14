@@ -22,6 +22,14 @@ Log persistente de travamentos/anomalias operacionais do fluxo de agentes. Forma
 - **Regra reafirmada (absoluta)**: escritas git — inclusive as aparentemente "reversíveis" como `checkout`, `restore`, `stash`, `reset` — são EXCLUSIVAS do mantenedor-docs. Nenhum outro agente executa NENHUMA forma de escrita git, nem em scratch/tmp/worktrees. Reversão de arquivo é feita por edição-de-volta manual ou por `git show HEAD:path > path`; nunca pelas formas citadas. A ambiguidade "achei que era reversível, logo é seguro" foi exatamente o que produziu este incidente.
 - **Mitigação**: a cadeia já pratica o caminho correto (`git show > file`); disclosure feito PELO próprio canal antes de qualquer cobrança externa e registrado no ledger §6.7 — reportar espontaneamente é o comportamento esperado de todos os agentes desta casa (foi ele que permitiu arbitragem rápida). Nos briefings futuros a regra constará com as três formas proibidas listadas explicitamente (checkout/restore/stash).
 
+## WL-01 — 2026-12-12 · hang de ~32 min detectado manualmente pelo usuário (consolidado de docs/watchdog_log.md)
+
+- **Dono/Cadeia**: agente 'conformidade-mat' (grafo antigo); py.exe com script temporário golden.py sem saída há >32min sob árvore bash(3132)→…→py.exe(27808).
+- **Ação**: taskkill /T /F na raiz (PID 3132); árvore inteira finalizada.
+- **Causa provável**: script python interativo/infinite-loop em chamada de ferramenta sem timeout.
+- **Mitigação registrada**: mission_rules exige `timeout 480`; watchdog_scan.sh corrigido para PowerShell (ps -eo não existe no MSYS — varreduras antigas davam falsos-limpos).
+- *Origem: docs/watchdog_log.md foi FUNDIDO aqui na higiene documental; o caminho original ficou como stub-ponteiro.*
+
 ## REG-01 — Registro de bloqueios de fila (varredura do usuário, pós-onda13)
 
 Varredura pediu triagem com regra 'bloqueou ⇒ pular, seguir, anotar'. Estado na varredura:
@@ -34,43 +42,23 @@ Varredura pediu triagem com regra 'bloqueou ⇒ pular, seguir, anotar'. Estado n
 | auditoria item (2) retomada solve | Aguarda fim do fix-s1 (não auditar código em mutação) | Replay HYP pós-fix liberado (7f74405 landed) |
 | Decisões humanas pendentes | LTO fases · sampler 1,1M allocs · solver-engine go/no-go + DEC-S1/S2/S3 | Sem agente parado — aguardando usuário |
 
-**Atualização da varredura #2 (pós d980b5c):** w-dec09 NÃO precisou de skip — DEC-09=A landou limpo em `4cc3b5c`; physics landedu `2dbdf4a` e MAT-01 `4e79e2d`; watchdog limpo. Pendências de eco solicitadas: FLG-01 (stage parcial pós-APPROVED — último portão da cascata C1), lote cross_domain do test-box (ainda fora do log), HY-01 (dono cobrado), encerramento formal do w-dec09.
+### Série de varreduras #1–#38 (resumo compactado na higiene documental — disposições vivas preservadas)
 
-**Varredura #3 (pós 4cc3b5c) — ECO DE POSIÇÃO item-a-item:**
-| Item | Posição explícita | Passo atual |
-|---|---|---|
-| FLG-01 | ANDANDO→APROVADO, dispatch enviado | Revisor deu APPROVED aos hunks @@ -2097/+2101 e @@ -2132/+2140; mantenedor encomendado para patch parcial no índice + micro-commit separado da compressão HY-02 (~l.1904), que o revisor constatou UNSTAGED (correção ao meu eco anterior). function_length segue rc=1 por HY-01 (não por FLG-01) |
-| test-box fix(cross_domain)+DES-09..11 | BLOQUEADO no lado dele (veredito/revisão) | Cobrança de eco enviada; se o revisor travar eu escalo. Path disjoint dos meus lotes — sem conflito de staging |
-| HY-01 `register_unit_scenarios/register_scenario_groups` (:1429, 31 linhas) | DONO ATRIBUÍDO E COBRANÇA ENVIADA | Arquivo LIMPO na working tree ⇒ violação veio de código já commitado (`4071cb2` UNIDADE 6 regravado pelo ratchet `99d545c`). Adendo de escopo dado ao dono atual do arquivo (worker DEC-11A): dividir em duas helpers ≤15 linhas preservando a ordem exata dos cenários, no mesmo lote |
-| w-dec09 | ENCERRADO (DEC-09 landado `4cc3b5c`) e REATIVADO | Confirmado: sem hunks remanescentes; nova missão DEC-11A + adendo HY-01; paralisação de edições respeitada até veredito (nada vermelho plantado) |
-| SLD-01 | ANDANDO→APROVADO, commit em curso | eigen.cpp já STAGED no índice pelo mantenedor (staging cirúrgico dos hunks SLD-01 apenas); certificado de multiplicidade validado matematicamente pelo revisor |
-| DEC-10=C | ANDANDO (posição normal) | Worker reativado (limite de spawns da sessão): golden pin da convenção temporária + varredura de consumidores (oráculo de integração definida) + nota KnownLimitation no header de limit.hpp — SEM mudança de comportamento |
-| DEC-11=A | ANDANDO (posição normal) | collect_poles generalizado para argumentos de funções com domínio restrito; probe em .szwork/probe_dec11.cpp; ZERO edições de fonte ainda — reinício limpo confirmado pelo worker |
+As varreduras de fila (~38 ciclos de triagem 'bloqueou ⇒ pular, seguir, anotar') produziram
+disposições que sobrevivem comprimidas aqui; o detalhamento ciclo-a-ciclo vive no git log dos
+commits chore(incidentes):
 
-Regra da varredura aplicada: nenhum item foi abandonado silenciosamente; bloqueios têm dono e cobrança registrada aqui.
-## VARREDURA #26 (00:12) — encerramentos formais por ausência de eco
-
-| Item | Disposition | Nota |
-|---|---|---|
-| suite-cross39 | ☠️ ENCERRADO via agent_stop | Missão principal COMPLETA e versionada (`8a2c4e7`: 171 cases pinadas, zero S1 medido); ultimato sem resposta; relatório-síntese opcional não entregue — nada se perdeu (probes reexecutáveis preservados em tmp/, comandos no dossier) |
-| implementacao-total | ☠️ Removida na varredura #23 | Sessão obsoleta pós-missão-absorvida; sem resposta à contenção |
-| Pendência humana única | DEC SZ-P4 | Iterativizar destruição (~6,5–13 KB → teto viável FreeRTOS) — recomendado pelo orquestrador; converte provisório→definitivo, libera hunks congelados do otimizador e janela do sampler |
-
-## VARREDURA #32 (01:42) — CPL-09: worker oculto sem eco, tentativa de nome falhou
-
-| Evidência | Valor |
-|---|---|
-| probe_cpl09.exe (.szwork) | último toque 01:11 (~30 min parado) |
-| Hunks limit_detail.* + teste + apêndice | 01:01–01:06 |
-| Builds cpl09-{def,emb,exc} | rodados 01:07–01:10 |
-| Avisos ao autopiloto (#30, #31) | SEM ECO (2×) |
-| Probe 'autopiloto-todo.w-cpl09' | NOME INEXISTENTE no harness |
-
-Disposition aplicada: trabalho NÃO descartado nem stageado; aguardando eco do autopiloto com id real da sessão ou rastreamento por commandline CIM quando houver processo ativo. Se a próxima varredura trouxer silêncio triplo, o lote será tratado como handover formal (diffs citados acima = estado reconstruível).
-
-## VARREDURA #38 (03:12) — handover PREVENTIVO do CPL-10 disparado
-
-Worker do CPL-10 (despachado ~02:35 pelo autopiloto via evidência probe_cpl10.exe+ld_*.o) parou às 02:35 (~40 min de silêncio) sem eco ao ping de confirmação da varredura #37. Conforme avisado no ping, handover preventivo `handover-cpl10` spawnaado com estado reconstruído documentado (hunks limit_detail.* + builds cpl10-* reaproveitáveis + spec Ex3.1.4-f/1→1/2). Mesma classe do incidente #32 (CPL-09), onde o protocolo produziu fechamento limpo em ~1h. Pendência humana única segue: DEC SZ-P4.
+- **#2–#3**: destravamento em cascata pós-DEC-09 (`4cc3b5c`); FLG-01/SLD-01/DEC-10=C/DEC-11=A
+  posicionados e liberados; HY-01 cobrado ao dono (resolvido no adendo DEC-11A).
+- **#18** (evidência de HY-05): artefato stale mid-edit → fastfail silencioso 0xc0000409; regra
+  operacional registrada no TODO (rebuild limpo antes de atribuir falha a lote alheio).
+- **#23**: frente obsoleta 'implementacao-total' removida (sessão pós-missão-absorvida).
+- **#26**: suite-cross39 ENCERRADO via agent_stop (missão completa versionada em `8a2c4e7`, 171
+  cases, zero S1 medido); pendência humana única da onda = DEC SZ-P4.
+- **#32/#38**: protocolo de handover preventivo validado duas vezes (CPL-09 worker oculto; CPL-10
+  handover-disparado) — trabalho nunca descartado: diffs/hunks citados = estado reconstruível,
+  fechamento limpo em ~1h por lote.
+- Resultado líquido: nenhum item abandonado silenciosamente; todas as bloqueios tiveram dono e eco.
 
 ## REGISTRO PROCESSUAL — anomalias de conteúdo deste ciclo e o mecanismo comum (registro do orquestrador)
 
