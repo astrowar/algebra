@@ -53,9 +53,17 @@ isolado), function_length rc=0, module_budget ok, goldens intactos (nenhum golde
 | C3 (dead code via .map) | Map do link dedicado: text retido 17 953 B todo em core pequeno; gc-sections já removeu 100% do inalcançável; nenhum símbolo morto por teste/registro sobrou. Nada a cortar. |
 | C5 (static não-const → const) | Único static mutável é o store de trace (guarda SYMMATH_TRACE, compilado a nada no embarcado); .data 8 B + .bss 40 B no binário vinculado. No-op comprovado. |
 | C6 (near-duplicates integ_*) | Skipado por decisão humana prévia: estimativa <64 B viola limiar (§7) e aumentaria complexidade. |
+| S1 (dedup interno de core/format.cpp) | MEDIDO E REVERTIDO: helpers explícitos SUBIRAM o símbolo afetado nos dois proxies (objeto format.cpp text COFF 3 008→3 152 = +144 B; ELF 3 223→3 482 = +259 B) com zero redução linkada — sob -Os o GCC já funde corpos idênticos; saídas pinadas byte-idênticas antes/depois (`tools/probe_format_pins.cpp` + `docs/reference/size_format_pins_pre_s1.txt`, pins commitados em `06696f2`). Lição: medir candidatos de dedup ANTES de escrevê-los. |
+| Sampler nintegrate (posição 6 da cadeia pós-HWM) | REJEITADO POR MEDIÇÃO SEM CÓDIGO ESCRITO: perfil das 1 134 599 allocs/op mostra compartilhamento DA AVALIAÇÃO DA ÁRVORE = **0,00%** (frames sample_node/sample_fn/rational_double/combine não alocam — recursão pura sobre referências); dominador real = **1 116 238 (98,4%) via `__new_allocator<unsigned int>::allocate` sob `Integer::divmod/operator=/operator-`** — aritmética bignum da REFINAÇÃO de intervalo por painel, não da amostragem. Pré-avaliar a árvore 'UMA vez' economizaria literalmente ZERO ⇒ §7 (<64 B efetivo + complexidade nova). Gate de pré-avaliação SATISFEITO pela medição mesma; item remanescente real virou P-SAMPLER-RATIONALS (§4). Artefatos: pin `docs/reference/size_char_baseline_c1c2.txt` (evals=1837/value exato) reexecutável. SZ-P4 permanece AGUARDANDO-DEC com bisseção N*=202 intacta. |
 
 ## 4. PROPOSTAS para decisão humana
 
+- **P-SAMPLER-RATIONALS** (linha GAP-DEC na fila do autopiloto, registrada com meu insumo integral):
+  atacar o dominador bignum da refinação de intervalo exige DECISÃO DE DESIGN sob bit-exatidão IEEE
+  e ordem canônica preservadas. Duas alternativas explicitamente rotuladas como decisão humana:
+  (i) representação de pontos de painel com profundidade racional limitada; (ii) memoização de
+  conversões/cálculos repetidos na refinação. Nenhum meio-termo inventado; nada disso toca destruição
+  recursiva ⇒ bisseção N*=202 do SZ-P4 permanece intacta e AGUARDANDO-DEC.
 - **P-LTO**: x86 incremental −8 192 B (−20,7%); **xtensa real incremental −92 680 B (−48% sobre
   controle -Os+gc)** — docs/lto_report.md §§1–2 (goldens byte-idênticos, UBSan limpo, MinGW
   comprovadamente incompatível com -flto; module_budget fica inválido sob LTO). Veredito da missão
