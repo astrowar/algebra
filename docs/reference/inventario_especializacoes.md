@@ -113,9 +113,9 @@ Formato de cada ponto: `file:line` — assinatura/bloco → **decide** → class
 Módulo DONO das identidades, consumido por `core/equivalence.cpp:46-51`
 (`transcendental_equivalence` → `has_identity_surface` + `trig_id_equal`). Blocos:
 
-**TRA-10** `:35-45` `covered_kind` — conjunto coberto pelo motor de identidades (10 kinds, inclui os 3 arcos). `CATÁLOGO` (membership). Duplica semanticamente gates de TRA-04/TRA-16 sem ser o mesmo conjunto — hoje há **três noções diferentes de "família"** (trig6 ⊂ identities10 ⊃ solver3), todas hardcoded.
+**TRA-10** `:35-45` `covered_kind` — conjunto coberto pelo motor de identidades (11 kinds: 9 trig/hiperbólicas/arcos + Exp + Log; corrigido pós-migração, pinado no teste CAT-SET-04). `CATÁLOGO` (membership). Duplica semanticamente gates de TRA-04/TRA-16 sem ser o mesmo conjunto — hoje há **três noções diferentes de "família"** (trig6 ⊂ identities11 ⊃ solver3), todas hardcoded.
 
-**TRA-11** `:64-80` `special_value_rule` (switch `:67`) — pontos notáveis incondicionais: f(0)=0 para odd, f(0)=1 para Cos/Cosh/Exp, log(1)=0, log(e)=1. `CATÁLOGO` puro (mesma tabela reaparece em `num_detail.cpp:13-26`, TRA-24 — dois donos do mesmo dado).
+**TRA-11** `:64-80` `special_value_rule` (switch `:67`) — pontos notáveis incondicionais: f(0)=0 para odd, f(0)=1 para Cos/Cosh/Exp, log(1)=0, log(e)=1. `CATÁLOGO` puro (mesma tabela reaparece em `num_detail.cpp:13-26`, TRA-43 — dois donos do mesmo dado). Nota pós-migração: a fusão (e2cb2a3) moveu só os dados de zero/um ao catálogo (`at_zero`/`log_at_one`); **log(e)=1 permanece LOCAL** em trig_identities por não ser dado de zero (decisão registrada no commit).
 
 **TRA-12** `:134-160` `pi_special_value_rule` — tabela estrutural de valores especiais em múltiplos racionais de π: **já é tabela** (`marks[]`/`table[]` por Sin/Cos/Tan, período tan=1π senão 2π em `:140`). `CATÁLOGO` — o template do futuro schema generalizado existe dentro deste arquivo.
 
@@ -254,7 +254,7 @@ Dois fatos agravantes medidos:
    esquecer um sítio não é visível nem mensurável sem varredura manual — exatamente o
    problema que este inventário documenta.
 2. **Quatro noções distintas de "família"**, todas hardcoded e com conjuntos diferentes:
-   trig6 (TRA-04/09), identities10 (TRA-10), exp-family7 (TRA-33), solver-trig3 (TRA-42).
+   trig6 (TRA-04/09), identities11 (TRA-10), exp-family7 (TRA-33), solver-trig3 (TRA-42).
    Adicionar uma família nova hoje exige decidir quatro vezes, em quatro arquivos, se ela
    pertence a cada conjunto — sem mecanismo que mantenha os critérios coerentes.
 
@@ -436,6 +436,34 @@ Informação recebida dele via agent_send (dia da varredura) e conferida na work
 
 ---
 
-*Gerado por agente de inventário (READ-ONLY no produto) sobre HEAD `aad797f`; comandos
+## 10. ADDENDUM PÓS-MIGRAÇÃO (estado atualizado; verificado sobre HEAD `a38b1d9`)
+
+As âncoras §1-§9 deste doc continuam válidas na base histórica `aad797f`. O agente
+`generaliza-transcendentes` executou os passos 1-4 da ordem §6; estado re-verificado
+por este agente (commits, contagens e novos âncoras lidos/grepados na data do addendum):
+
+| Commit | Conteúdo | Pontos do inventário migrados |
+|---|---|---|
+| `df58bac` | CAT-0: catálogo canônico `src/internal/fn_catalog.{hpp,cpp}` (módulo canonical-kernel; manifest+CMake) + teste `tests/modules/internal_fn_catalog_test.cpp` (set-equivalence CAT-SET-01..04 vs conjuntos pré-migração; fail-closed preservado: nullptr ≡ default:nullopt) | materialização do schema §5: campos `derivative`(DerivShape)/`reduction_partner`/`at_zero`/`has_primitive`/máscaras de família (`fn_catalog.hpp:70-84`) |
+| `f6ba677` (+docs `8e405f6`) | GLD-01 COMMITADO: técnica geral série+termo-líder em limites; ablação documentada: 9 pins dependem dos atalhos, ZERO flips p/ valor divergente | TRA-34/35 → **REVALIDADOS**: squeeze permanecem fast-path simbólico (decisão registrada); rota geral atrás. Chamadores atuais `limit_detail.cpp:873/:883`; GLD `:819` |
+| `31e2096` | CAT-B: switch de derivação vira builder paramétrico pela FORMA derivacional do catálogo; primitivas elementares e reduction_frame viram lookup | TRA-30 (nova âncora: `diff_detail.cpp:263` `catalog_derivative`, chamada `:300`), TRA-17 (`integrate.cpp:102`), TRA-20 (`:991`; recorrência genérica intocada) |
+| `e2cb2a3` | CAT-C: quatro noções de família fundidas numa tabela; notáveis duplicados fundidos; liate_rank via máscara | TRA-04/09 (`trigonometric.cpp:84` nota), TRA-33 (`integ_closure.cpp:44`), TRA-42 (`solve.cpp:515-519`), TRA-10 (`covered_kind` agora consulta catálogo), TRA-11/43 (`num_detail.cpp:22-27` lê `at_zero`/`log_at_one`; matching local permanece), TRA-24 (`integ_detail.cpp:936` via máscara) |
+| `a38b1d9` | COB-10 no TODO: passos 5-6 ADIADOS com registro (solver TR A-37..41 + fusão identidades TRA-13..16 — risco ALTO MUDA-CASAMENTO/EQ-23, exige arbitragem do dono) | pendências formais |
+
+**Contagens pós-lote (medidas nesta data, mesmos comandos da §0)**: R2 314→**277**; R1
+215→**180**. Delta de tamanho reportado pelo lote (ledger §9.12, rótulo do outro agente,
+não re-medido aqui): +96 B compilados / api_tour.stripped −512 B vs base; ctest 29/29 em
+cada commit, goldens intactos.
+
+Leitura para o dono: a meta "adicionar função = entrada de tabela" está PARCIALMENTE
+comprovada — passos 1-4 (membership, dados puros, derivação, primitivas/redução) já
+consultam UMA dona (`fn_catalog`); falta o passo 5 (solver) e o 6 (identidades) por risco
+de mudança de casamento. O teste de trivalidez da §8 passa a ter instrumento real:
+CAT-SET-01..04 pinam as máscaras; Estágio B (§8) pode ser incrementado adicionando um
+FnSpec de probe e assertindo publicação nos consumidores já migrados.
+
+---
+
+*Gerado por agente de inventário (READ-ONLY no produto) sobre HEAD `aad797f`; addendum §10 verificado sobre `a38b1d9`; comandos
 de reprodução em §0 e por seção. Números rotulados como medidos quando produzidos por
 grep/leitura nesta sessão; nenhuma referência de memória.*
