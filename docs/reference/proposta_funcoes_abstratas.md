@@ -238,10 +238,10 @@ A Fase 1 pode ser feita sem tocar nenhuma assinatura pública existente.
 **DEC-B. Política de diferenciabilidade (7.1).**
 - [ ] B1: permissiva (estilo Mathematica)
 - [ ] B2: conservadora (sempre publica differentiable(f) nas condições)
-- [ ] B3: híbrida (permissiva por padrão, modo estrito opcional) (recomendada)
+- [x] **B3: híbrida — DECIDIDA PELO USUÁRIO** (questionário v2 resposta 7: permissiva default na Fase 1; modo estrito posterior sem impacto de assinatura)
 
 **DEC-C. Onde vivem as propriedades.**
-- [ ] C1: predicados novos em Assumptions (recomendada, canal único)
+- [x] **C1-enumerada — DECIDIDA (resposta 8)** com fatia reduzida: só EVEN/ODD (+PERIODIC) nesta rodada; Continuous/Differentiable (campo de intervalo em Assumption) fica para quando houver consumidor. Property-paramétrico REFUTADO e aceito.
 - [ ] C2: tipo próprio de declaração de função
 
 > **Diretriz do usuário (fatia proposta)**: Real/Positive/Nonzero JÁ EXISTEM em PredicateKind — a parte da Fase 3 que cobre positive/nonzero(D01)/real não exige nada novo; falta even, odd, periodic, continuous, differentiable. Adicionar enumeradores é aditivo pela regra da casa mas OBSERVÁVEL: switches exaustivos geram -Wswitch e api_surface_signatures precisa regen. Fatia: **(1)** Even/Odd primeiro (algébricos puros, sem parâmetros, resolvem f(-x) e simetria de integrais); **(2)** Periodic (período como argumento); **(3)** Continuous/Differentiable por último (intervalo+ordem). Verificação pendente: Greater/Less já carregam limite como argumento? Se sim, intervalo reaproveita o formato; se não, considerar UM predicado paramétrico único (Property com tag+argumentos) em vez de quatro enumeradores novos.
@@ -252,7 +252,7 @@ A Fase 1 pode ser feita sem tocar nenhuma assinatura pública existente.
 3. Chave de átomo do poly_canon distingue fn_identity entre funções diferentes? expr_equal foi auditado (EQ-F7) mas o canon tem chave própria — golden f(x)+f(x)→2f(x) e f(x)·f(y) sem colapso.
 
 **DEC-D. Derivadas parciais na primeira entrega.**
-- [ ] D1: só uma variável (aridade 1) na Fase 1 (recomendada)
+- [x] **D1: só uma variável (aridade 1) na Fase 1 — DECIDIDA (resposta 9)**
 - [ ] D2: já suportar Derivative(n1,n2,...)
 
 ## 10. Resumo

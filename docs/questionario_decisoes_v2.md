@@ -4,6 +4,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 1. SZ-P4 / DEPTH-N\* — teto de profundidade da AST e destruição recursiva
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Bisseção empírica fechou N\*=202 (201 falha; 202 passa os sete binários sob perfil contratual completo). Construção é iterativa (não aninha); **destruição recursiva** (~Expression sobre owned children) custa ~32–64 B/nível ⇒ N\*=202 consome **~6,5–13 KB de pilha — INCOMPATÍVEL com task FreeRTOS de 3,5–4 KB e apertado numa de 8 KB**. Estado interino seguro na tree ([PROVISÓRIO-TODO] no accessor, canal stack_budget_max_depth funcionando desde b311d4e).
 
 | Opção | Prós | Contras |
@@ -17,6 +18,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 2. P-SAMPLER-RATIONALS — dominador de heap do nintegrate
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Medição fechada ANTES de escrever: pré-avaliação da árvore economizaria **zero** (compartilhamento de frames = 0,00% das 1.134.599 allocs/op). Dominador real: **98,4% via Integer::divmod→vector<unsigned>** — aritmética bignum da refinação de intervalo por painel (denominadores crescendo até escala decimal). Pin reexecutável exige reproduzir evals=1837 byte-idêntico em qualquer refactor.
 
 | Opção | Prós | Contras |
@@ -30,6 +32,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 3. SZ-P1 — LTO Fase 2 (ligar o opt-in já implementado)
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Option `SYMMATH_LTO` default-OFF landeda (65a88f2). Medições honestas: x86 incremental −8.192 B (−20,7%); **xtensa real −92.680 B (−48%)** sobre controle correto; goldens byte-idênticos nolto-vs-LTO; UBSan limpo; baseline IDF oficial NÃO inclui LTO (sem dupla-contagem); MinGW-LTO quebrado (irrelevante). Pendências: hardware físico do usuário não testou; pilha sob inlining cross-TU merece high-water-mark.
 
 | Opção | Prós | Contras |
@@ -43,6 +46,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 4. SLD-04 / XDO-06 — tag de origem List-vs-Matrix (gap F9)
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Encoding 0×0 ambíguo; replace_part/Index tipado adiado junto. Bloqueia o canal container-aware genérico (XDO-06/OPCAO_B de N4: traversal element-wise cobrindo List hoje e Matrix amanhã). Adiado explicitamente por você para DES-01/LONG-03 anteriormente.
 
 | Opção | Prós | Contras |
@@ -56,6 +60,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 5. COR-01b / COR-01c — namespace símbolo↔função no engine
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Namespace único símbolo↔função vs separação por kind exige guardar kind por entrada = **mudança de semântica pública** de `with_rule(Identifier)` + regen coordenado. COR-01c compartilha exatamente essa mesa semântica; escalonador recusou-se a destravar por conta própria.
 
 | Opção | Prós | Contras |
@@ -68,6 +73,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 6. XDO-07 — política de emissão do status `PrincipalValueOnly`
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** O enum existe mas NUNCA é emitido: pedido de valor principal em [-1,1] para 1/x sai `divergent` embora o PV de Cauchy exista e seja publicável (medido pelo tour, api_tour.cpp:375/:383). Distinto do DEC-11=A (que cobriu primitivas resolvidas).
 
 | Opção | Prós | Contras |
@@ -81,6 +87,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 7. DEC-B — política de diferenciabilidade em funções abstratas
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** d/dx f(x) devolve f'(x) sem checar nada estilo Mathematica. Recon confirmou: ausências honestas já são o comportamento natural do diff_detail (nullopt), e o canal de condições existe (GuardedExpression.conditions). Nada no código contradiz nenhuma das três.
 
 | Opção | Prós | Contras |
@@ -94,6 +101,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 8. DEC-C — onde vivem as propriedades (fatia Final)
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Real/Positive/Nonzero JÁ existem e são consumidos de verdade (Fase 3 parcial grátis). Falta even/odd/periodic/continuous/differentiable. Sua fatia orientada: Even/Odd → Periodic → Continuous/Differentiable. Verificação do recon: Greater/Less NÃO carregam campo de intervalo (Assumption{kind,subject,lhs,rhs} — lhs/rhs são lados da comparação); adicionar enumeradores dispara -Wswitch em 4 sítios + regen api_surface (custo pequeno e acotado). Property-paramétrico único foi avaliado e REFUTADO pelo recon (dois canais convivendo ferem o canal-único; perda de type-safety).
 
 | Opção | Prós | Contras |
@@ -106,6 +114,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 9. DEC-D — parciais na primeira entrega
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Identidade não carrega aridade (f(x) e f(x,y) distinguem-se só pelos args); guardas existentes assumem 1 argumento; derivative_term já suporta orders multi-variável NOS DADOS.
 
 | Opção | Prós | Contras |
@@ -118,6 +127,7 @@ Gerado pelo orquestrador para decisão humana. Responda por referência (ex.: "1
 ---
 
 ## 10. GAP-G1 — representação de f' COM argumento aplicado
+**Status: RESPONDIDA pelo usuário — ver §APÊNDICE QV2 em docs/decisiones.md (decisão vinculante).**
 **Contexto.** Revelado pelo recon: a fábrica derivative_term existe e o ODE numérico já a consome, mas NÃO há canal aplicado de Derivative-term a argumento. Como f'(x) deve existir estruturalmente?
 
 | Opção | Prós | Contras |

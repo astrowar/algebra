@@ -490,3 +490,21 @@ Este arquivo é IMUTÁVEL como registro de escolhas: decisões novas entram por 
 novo (nunca reutilizar ID — precedente registrado: alias obsoleto "DEC-09" da Bhaskara ≠ DEC-09
 atual). O questionário de origem (`docs/archive/questionario_decisoes.md`) foi ARQUIVADO: o registro
 vinculante do pacote pós-questionário é a seção §PACOTE PÓS-QUESTIONÁRIO acima.*
+---
+
+## APÊNDICE QV2 — Respostas ao questionário v2 (decisões vinculantes do usuário)
+
+Fonte: docs/questionario_decisoes_v2.md respondido pelo usuário. Ordem global decretada: **(1) destruição iterativa → HWM com LTO ligado → LTO Fase 2 → depois o resto.**
+
+1. **SZ-P4 = (c)** iterativizar destruição, com **(b)** margem maior como interina. Restrição técnica dura: destruição iterativa NÃO pode alocar no caminho de destruição (vector como pilha aloca justamente quando a memória aperta) — preferir LISTA INTRUSIVA reaproveitando os próprios nós (filhos movidos p/ cadeia ligada pelo ponteiro do nó que morre). Pós-(c): REFAZER a bisseção de N* — outras recursivas (integrate_node frame 1.328 B, canon, derivação) passam a ser o gargalo; o teto atual mediu destruição como limite.
+2. **P-SAMPLER-RATIONALS = (i)** profundidade racional limitada, DEPOIS do item 1. Duas condições: (a) DOIS pins definidos de antemão — byte-idêntico evals=1837 (casos sem truncamento) E novo pin com cota de erro provada (F10: Estimated nunca Rigorous); onde a profundidade corta, saída muda por construção; (b) avaliar painéis DIÁDICOS (denominadores potências de 2): mesma refinação, divmod vira deslocamento de bits.
+3. **LTO = esperar HWM, não hardware físico.** Sequência: (c) do item 1 → HWM com LTO LIGADO → Fase 2. HWM antes de (c) perderia sentido (frames mudam). Build ESP32 físico desejável como confirmação final, não bloqueio.
+4. **F9/DES-01 = (B) adiado conscientemente.** Tag NO NÓ custa RAM em todos os nós — recurso mais escasso; só vale com demanda concreta de Matrix. Se aparecer: tag nos BITS LIVRES de campo existente, não campo novo.
+5. **COR-01b/c = NO-GO.** Mudança de semântica pública; regra aditiva existe para isso. Pré-condição se revisitado: grep por usos de with_rule(Identifier) com consumidores auditados; saída aditiva correta = SOBRECARGA NOVA COM kind (antiga intocada), nunca alterar a existente.
+6. **XDO-07 = (B)+(C).** Vizinhos obrigatórios anti-SOLV-003: ∫₋₁¹1/x e ∫₋₂³1/x (assimétrico, PV=ln(3/2)) devem dar PV; ∫₋₁¹1/x² NUNCA emite PV; polo duplo/ordem par sem PV; PV só quando polo SIMPLES e interior.
+7. **DEC-B = B3** híbrida (permissiva default na Fase 1; estrito posterior sem impacto de assinatura).
+8. **DEC-C = C1-enumerada** fatia reduzida: entregar só EVEN/ODD (+PERIODIC) nesta rodada; Continuous/Differentiable com campo de intervalo em Assumption FICA PARA QUANDO HOUVER CONSUMIDOR (com B3 permissivo, nenhum dos dois é necessário agora).
+9. **DEC-D = D1** (aridade 1 na Fase 1; D2 futuro barato — derivative_term já suporta orders multi-variável nos dados).
+10. **GAP-G1 = (ii)** generalizar convenção ODE, COM CRITÉRIO DE ACEITAÇÃO CONCRETO: d/dx f(g(x)) sai como f'(g(x))·g'(x), impresso e REPARSIADO igual; f'(2) sai de substitute. Se não der sem remendo, (i) Apply-inert é mais uniforme. Orquestrador lê o rascunho .szwork/recon_funcoes_abstratas_fase1_contrato.md antes do fechamento.
+
+**Onda autorizada:** MAT-04, NUM-02, XDO-03, XDO-04. Segurados pelo usuário: SLD-05 (espera auditoria completa do solve — NOTA ORQUESTRADOR: retomada SE1–SE5 concluída e SOLV-D1 corrigido em 26b2416; hold permanece por escolha), INT-08/11/12 ('integ_detail/integrate com CAL-001/003 em aberto' — NOTA: CAL-001 landedu d980b5c, CAL-003/DEC-11A c9c48e7; hold válido por escolha, não bloqueio técnico), CPL-* (deps DEC-04/poly_canon). A ordem global acima prevalece sobre a fila.
