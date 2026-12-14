@@ -8,6 +8,11 @@
 #ifndef SYM_UI_PARSER_H
 #define SYM_UI_PARSER_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define SYM_UI_C_HEADER
+
 #include "sym/types.h"
 
 /* Kind dos nos. Atomo = NUM|SYM|FN_CALL. */
@@ -53,5 +58,9 @@ sm_u16 sm_parse(sm_parse_ctx* ctx, const char* text);
 /* Igualdade estrutural entre duas subarvores do MESMO ctx (usada por testes e
  * pela verificacao de ida-e-volta do renderizador). */
 bool sm_ast_equal(const sm_parse_ctx* a, sm_u16 ia, const sm_parse_ctx* b, sm_u16 ib);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SYM_UI_PARSER_H */

@@ -8,6 +8,11 @@
 #ifndef SYM_UI_LINEEDIT_H
 #define SYM_UI_LINEEDIT_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define SYM_UI_C_HEADER
+
 #include "sym/types.h"
 
 /* Códigos de controle aceitos alem dos bytes ASCII literais. */
@@ -48,5 +53,9 @@ bool sm_edit_feed(sm_edit* e, const sm_echo* io, unsigned char b, char* out, siz
 
 /* Historico: adiciona linha nao-vazia ao ring (usado pela sessao apos ENTER). */
 void sm_edit_history_push(sm_edit* e, const char* line);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SYM_UI_LINEEDIT_H */

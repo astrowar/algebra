@@ -16,6 +16,11 @@
 #ifndef SYM_UI_TYPES_H
 #define SYM_UI_TYPES_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define SYM_UI_C_HEADER
+
 #include <stddef.h>
 #include <stdbool.h>
 
@@ -59,5 +64,9 @@ typedef struct {
 } sm_error;
 
 static inline bool sm_err_ok(const sm_error* e) { return e->cat == SYM_ERR_NONE; }
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SYM_UI_TYPES_H */

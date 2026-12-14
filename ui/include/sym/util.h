@@ -4,6 +4,11 @@
 #ifndef SYM_UI_UTIL_H
 #define SYM_UI_UTIL_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define SYM_UI_C_HEADER
+
 #include "sym/types.h"
 
 size_t sm_strlen(const char* s);
@@ -28,5 +33,9 @@ bool sm_buf_puts(sm_buf* b, const char* s);
 bool sm_buf_ch(sm_buf* b, char c);
 bool sm_buf_int(sm_buf* b, long v); /* negativo aceito; sem ponto flutuante */
 bool sm_buf_ok(const sm_buf* b);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SYM_UI_UTIL_H */

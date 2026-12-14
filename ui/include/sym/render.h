@@ -9,6 +9,11 @@
 #ifndef SYM_UI_RENDER_H
 #define SYM_UI_RENDER_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define SYM_UI_C_HEADER
+
 #include "sym/types.h"
 #include "sym/parser.h"
 #include "sym/engine.h"
@@ -64,5 +69,9 @@ int sm_render_2d(const sm_parse_ctx* ctx, sm_u16 root, sm_grid* g, sm_u16 top);
  * Ausencia aparece como ausencia nomeada, nunca como zero ou string vazia.
  * Devolve bytes necessarios sem NUL (mesmo contrato de buffer). */
 size_t sm_render_result(char* buf, size_t cap, sm_status st, const sm_result* res);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SYM_UI_RENDER_H */

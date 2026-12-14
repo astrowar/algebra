@@ -8,6 +8,11 @@
 #ifndef SYM_UI_ENGINE_H
 #define SYM_UI_ENGINE_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+#define SYM_UI_C_HEADER
+
 #include "sym/types.h"
 
 /* Codigos de operacao. Espelham EXATAMENTE o catalogo confirmado na descoberta
@@ -56,5 +61,9 @@ typedef struct {
 } sm_engine;
 
 static inline bool sm_op_ok(sm_status s) { return s == SYM_OP_OK; }
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* SYM_UI_ENGINE_H */
