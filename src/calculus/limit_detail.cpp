@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
+#include "calc_detail.hpp"          // affine_shape: leitura ÚNICA da forma a·x+b
 #include "internal/trace.hpp"
 #include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
 #include "symmath/calculus/differentiate.hpp"   // [CPL-10] coeficientes assintóticos via o próprio motor
@@ -921,9 +922,46 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   return pole_route(parts->num, parts->den, *key, target, direction, budget);
 }
 
+// [DEF-INF] cauda exponencial fechada: f = c·e^{a·x+b} com u afim em x (a ≠ 0). Em ±∞ o expoente
+// diverge; e^t → 0 quando t→−∞, → +∞ quando t→+∞. Arg NÃO-affim (e^{−x²}) cai fora — ausência
+// honesta preservada; o coeficiente literal c só inverte o sinal do infinito.
+std::optional<Expression> exponential_tail(const Expression& expression, const Expression& variable,
+                                           ExtendedKind kind) {
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::Exp ||
+        factor.args().size() != 1)
+      return std::nullopt;
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;
+  if (scale.is_zero()) return number(0);
+  const int direction = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  if (shape->slope.sign() * direction < 0) return number(0);      // expoente → −∞: e^t → 0
+  return extreme_for(scale.is_negative() ? -1 : 1);               // expoente → +∞: ±∞
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
+  // [DEF-INF] cauda exponencial: f = c·e^{a·x+b} com expoente AFIN em x — em ±∞ o expoente
+  // diverge; e^t → 0 quando t→−∞ e → +∞ quando t→+∞ (única regra transcendental fechada deste
+  // ponto; arg não-affim como e^{−x²} segue Ausência honesta — sem claim assintótico novo).
+  if (const auto decay = exponential_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *decay;
+    TRACE_STEP("limit/exp_tail", expression, *decay,
+               "cauda exponencial: e^{a.x+b} em +-inf vale 0 (expoente->-inf) ou +inf (expoente->+inf)");
+    return result;
+  }
   auto parts = split_rat(expression, variable, budget);
   const auto key = canon_atom_key(variable, budget);
   if (!parts || !key || canon_is_zero(parts->den)) {

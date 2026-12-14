@@ -44,6 +44,47 @@ std::optional<Rational> exact_power(Rational base, long long exponent) {
 
 namespace {
 
+// Raiz n-ésima inteira EXATA de um inteiro (n >= 2): busca binária na magnitude com teto
+// 2^(bitlen/n + 1); o candidato é confirmado elevando-o de volta (proof-by-reconstruction —
+// nenhuma estimativa flutuante entra). Base negativa só tem raiz real em índice ÍMPAR.
+std::optional<Integer> integer_root(const Integer& value, unsigned degree) {
+  if (degree < 2) return value;
+  if (value.is_zero()) return Integer(0);
+  if (value.is_negative() && degree % 2 == 0) return std::nullopt;   // par sobre negativo: ℝ
+  const bool negative = value.is_negative();
+  const Integer magnitude = value.abs();
+  if (magnitude.bit_length() > 4096) return std::nullopt;            // teto de recursos: ausência
+  Integer low(0);
+  Integer high = Integer(2).pow(static_cast<unsigned>((magnitude.bit_length() + degree - 1) / degree + 1));
+  while (low < high) {
+    Integer mid = (low + high) / Integer(2);
+    if (mid.pow(degree) < magnitude) low = mid + Integer(1);
+    else high = mid;
+  }
+  if (low.pow(degree) != magnitude) return std::nullopt;   // não é potência perfeita: ausência
+  return negative ? -low : low;
+}
+
+}  // namespace
+
+std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent) {
+  const Integer& degree = exponent.denominator();
+  const Integer& power = exponent.numerator();
+  if (!power.fits_long_long() || degree > Integer(64)) return std::nullopt;
+  const auto root_num = integer_root(base.numerator(), static_cast<unsigned>(degree.to_long_long()));
+  const auto root_den = integer_root(base.denominator(), static_cast<unsigned>(degree.to_long_long()));
+  if (!root_num || !root_den || root_den->is_zero()) return std::nullopt;
+  const auto root = exact_power(Rational(*root_num, *root_den), power.to_long_long());
+  if (!root) return std::nullopt;
+  // Auto-conferência: (candidato)^n deve reproduzir base^m — defesa barata contra erro de sinal/raiz.
+  const auto raised = exact_power(*root, degree.to_long_long());
+  const auto target = exact_power(base, power.to_long_long());
+  if (!raised || !target || *raised != *target) return std::nullopt;
+  return root;
+}
+
+namespace {
+
 bool same_var(const Expression& node, const Expression& var) {
   return var.type() == NodeType::Symbol && node.type() == NodeType::Symbol &&
          node.symbol_identity() == var.symbol_identity();

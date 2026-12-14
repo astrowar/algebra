@@ -3,8 +3,9 @@
 // DECISÕES DOCUMENTADAS:
 //   * coeficientes via DERIVAÇÃO: o caminho genérico itera o differentiate() PÚBLICO e avalia
 //     cada derivada no ponto com dobra exata (calc_detail::eval_at). Escolha determinística;
-//     nenhum segundo mecanismo de derivação existe aqui. Se qualquer derivada não reduzir a um
-//     racional EXATO no ponto, a série aborta para ausência honesta (expression nula) — jamais
+//     nenhum segundo mecanismo de derivação existe aqui. Se qualquer derivada não reduzir a uma
+//     CONSTANTE EXATA definida no ponto — racional, ou composição numérica sem Fn aplicado como
+//     e¹=e ([TRG-03d]) — a série aborta para ausência honesta (expression nula): jamais
 //     coeficiente aproximado ou fabricado.
 //   * caminho rápido de POLINÔMIOS: leitura direta pela camada canônica compartilhada
 //     (poly_canon), exatos por construção e independentes do oráculo de derivação.
@@ -71,7 +72,39 @@ std::optional<std::vector<Expression>> polynomial_terms(const Expression& f, con
 }
 
 // Caminho genérico por derivações formais públicas avaliadas no ponto: c_k = f^(k)(x0)/k!.
-// Aborta (nullopt) na primeira derivada cujo valor no ponto não é racional exato.
+// Aborta (nullopt) na primeira derivada cujo valor no ponto NÃO for constante exata definida:
+// racional, ou composição numérica sem Fn aplicado (ex.: e¹=e em centro 1 — [TRG-03d]).
+// CORREÇÃO DE DEFITO (lote FASE-B): o termo linear usava `x` cru em vez de (x−x0) — expansão
+// em centro ≠ 0 saía matematicamente errada (f'(x0)·x em vez de f'(x0)·(x−x0)); Maclaurin não
+// mudada porque shift_term(x,0) dobra para x puro pela própria camada canônica.
+bool series_coefficient_ok(const Expression& value) {
+  if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
+  if (value.type() == NodeType::Fn) return false;          // fatia estreita TRG-03d: sem Fn aplicado
+  for (const Expression& arg : value.args())
+    if (!series_coefficient_ok(arg)) return false;
+  return true;
+}
+
+bool push_series_term(std::vector<Expression>& terms, const Expression& value,
+                      const Expression& shifted, long long k, const Rational& factorial) {
+  const Expression power = k == 1 ? shifted : make_pow(shifted, number(k));
+  if (const auto rational_value = value.try_rational()) {
+    if (rational_value->is_zero()) return true;            // coeficiente zero: omitido da árvore
+    const auto coeff = canon_rat_div(*rational_value, factorial);
+    if (!coeff) return false;
+    terms.push_back(scale_by(canon_rat_expr(*coeff), power));
+    return true;
+  }
+  // [TRG-03d] coeficiente constante não-racional exato (ex.: e¹=e): termo = value·(1/k!)·potência —
+  // estrutura preservada EXATA, nada aproximado; k=0 dispensa o inverso fatorial.
+  const auto inverse = canon_rat_div(Rational{1}, factorial);
+  if (!inverse) return false;
+  const Expression coeff =
+      k == 0 ? value : calc_detail::fold_exact(make_mul({value, canon_rat_expr(*inverse)}));
+  terms.push_back(scale_by(coeff, power));
+  return true;
+}
+
 std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
                                                         const Expression& x0, long long order) {
   const Expression shifted = shift_term(x, x0);
@@ -79,14 +112,9 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
   Expression derived = f;
   Rational factorial(1);
   for (long long k = 0; k < order; ++k) {
-    const auto value = calc_detail::eval_at(derived, x, x0).try_rational();
-    if (!value) return std::nullopt;                    // valor não-exato no ponto: ausência total
-    if (!value->is_zero()) {
-      const auto coeff = canon_rat_div(*value, factorial);
-      if (!coeff) return std::nullopt;
-      const Expression power = k == 1 ? x : make_pow(shifted, number(k));
-      terms.push_back(scale_by(canon_rat_expr(*coeff), power));
-    }
+    const Expression value = calc_detail::eval_at(derived, x, x0);
+    if (!series_coefficient_ok(value)) return std::nullopt;   // não-exato/indeterminado: ausência
+    if (!push_series_term(terms, value, shifted, k, factorial)) return std::nullopt;
     factorial = canon_rat_mul(factorial, Rational{k + 1});
     derived = differentiate(derived, x);
     if (derived.is_null()) return std::nullopt;              // derivação indisponível: ausência
@@ -115,6 +143,114 @@ std::optional<std::vector<Expression>> build_terms(const Expression& f, const Ex
   return terms;
 }
 
+// --- CANAL LAURENT EM POLO REAL (SER-LAU; contrato docs/reference/contrato_ser_lau_forma.md) ---
+//
+// f = g / Π b_i^{k_i} com k_i inteiro negativo:展开 as séries de Taylor RACIONAIS exatas de g e
+// h = Π b_i^{k_i} em x0, lê a valoração m de h (primeira derivada não-nula), divide as séries em
+// Q exato (recorrência c_j = (g_j − Σ u_i·c_{j−i})/u_0 com u = h/shift^m) e publica os termos
+// c_j·(x−x0)^{j−m}. Qualquer derivada sem valor racional exato aborta TUDO (ausência honrada —
+// mesma base de confiança da rota de Taylor); valoração não detectada na janela ⇒ ausência.
+
+// Coeficientes racionais EXATOS c_0..c_{n−1} de Taylor de f em x0 (derivação pública + dobra).
+std::optional<std::vector<Rational>> taylor_rational_coeffs(const Expression& f, const Expression& x,
+                                                            const Expression& x0, long long n) {
+  std::vector<Rational> coeffs;
+  Expression derived = f;
+  Rational factorial(1);
+  for (long long k = 0; k < n; ++k) {
+    const auto value = calc_detail::eval_at(derived, x, x0).try_rational();
+    if (!value) return std::nullopt;                    // valor não-exato: ausência total
+    const auto coeff = canon_rat_div(*value, factorial);
+    if (!coeff) return std::nullopt;
+    coeffs.push_back(*coeff);
+    factorial = canon_rat_mul(factorial, Rational{k + 1});
+    derived = differentiate(derived, x);
+    if (derived.is_null()) return std::nullopt;
+  }
+  return coeffs;
+}
+
+// Fator de denominador lido do topo do produto: (base, multiplicidade inteira positiva).
+struct DenomFactor {
+  Expression base;
+  long long power;
+};
+
+// Separa f em fatores do numerador × bases do denominador (Pow(base,−k), k inteiro ≥ 1).
+// NÃO-quociente ⇒ nullopt (rota de Taylor segue); expoente negativo NÃO-inteiro ⇒ nullopt
+// explícito (Puiseux fora do canal de inteiros — recusa nomeada, jamais palpite).
+std::optional<std::pair<std::vector<Expression>, std::vector<DenomFactor>>> quotient_shape(
+    const Expression& f) {
+  std::vector<Expression> factors;
+  canon_flatten(f, NodeType::Mul, factors);
+  if (factors.empty() && f.type() != NodeType::Pow) return std::nullopt;
+  if (factors.empty()) factors.push_back(f);
+  std::vector<Expression> numer;          // vazio ≡ numerador 1
+  std::vector<DenomFactor> denom;
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Pow && factor.args().size() == 2) {
+      const auto power = factor.args()[1].try_rational();
+      if (power && power->is_negative()) {
+        if (!power->is_integer()) return std::nullopt;   // Puiseux: fora deste canal
+        if (!power->numerator().fits_long_long()) return std::nullopt;
+        denom.push_back(DenomFactor{factor.args()[0], -power->numerator().to_long_long()});
+        continue;
+      }
+    }
+    numer.push_back(factor);
+  }
+  if (denom.empty()) return std::nullopt;
+  return std::pair{numer, denom};
+}
+
+// Produto das bases do denominador elevadas às multiplicidades (h de g/h).
+Expression denom_product(const std::vector<DenomFactor>& denom) {
+  std::vector<Expression> powers;
+  for (const DenomFactor& factor : denom)
+    powers.push_back(make_pow(factor.base, number(factor.power)));
+  return powers.size() == 1 ? powers.front() : make_mul(powers);
+}
+
+// Canal Laurent completo: termos c_j·(x−x0)^{j−m} para expoentes retidos (e < order).
+std::optional<std::vector<Expression>> laurent_terms(const Expression& f, const Expression& x,
+                                                     const Expression& x0, long long order) {
+  const auto shape = quotient_shape(f);
+  if (!shape) return std::nullopt;
+  const Expression h = denom_product(shape->second);
+  const auto h_coeff = taylor_rational_coeffs(h, x, x0, order + 2 * static_cast<long long>(kMaxOrder));
+  if (!h_coeff) return std::nullopt;
+  long long valuation = -1;
+  for (std::size_t k = 0; k < h_coeff->size(); ++k)
+    if (!(*h_coeff)[k].is_zero()) { valuation = static_cast<long long>(k); break; }
+  if (valuation < 0 || valuation > order) return std::nullopt;   // valoração fora da janela: ausência
+  const long long need = order + valuation;                      // nº de coeficientes de g usados
+  const auto g_coeff = taylor_rational_coeffs(
+      shape->first.empty() ? number(1)
+                           : (shape->first.size() == 1 ? shape->first.front()
+                                                       : make_mul(shape->first)),
+      x, x0, need);
+  if (!g_coeff) return std::nullopt;
+  const Expression shifted = shift_term(x, x0);
+  const Rational lead = (*h_coeff)[static_cast<std::size_t>(valuation)];   // ≠ 0 por construção
+  std::vector<Expression> terms;
+  std::vector<Rational> solved;
+  for (long long j = 0; j < need; ++j) {
+    Rational acc = (*g_coeff)[static_cast<std::size_t>(j)];
+    for (long long i = 1; i <= j; ++i) {
+      const auto u_i = (*h_coeff)[static_cast<std::size_t>(valuation + i)];
+      acc = canon_rat_add(acc, canon_rat_neg(canon_rat_mul(u_i, solved[static_cast<std::size_t>(j - i)])));
+    }
+    const auto coeff = canon_rat_div(acc, lead);
+    if (!coeff) return std::nullopt;
+    solved.push_back(*coeff);
+    if (coeff->is_zero()) continue;
+    const long long exponent = j - valuation;
+    const Expression power = exponent == 1 ? shifted : make_pow(shifted, number(exponent));
+    terms.push_back(calc_detail::scale_by(canon_rat_expr(*coeff), power));
+  }
+  return terms;
+}
+
 }  // namespace
 
 SeriesData series(const Expression& expression, const Expression& variable, long long order,
@@ -127,7 +263,14 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   if (order > kMaxOrder) reject_overflow("series: ordem acima do teto local");
   if (data.at_infinity() || is_extended(data.expansion_point)) return data;   // gap documentado
   if (order == 0) return data;              // nada é retido: sem termos, sem residual claim
-  const auto terms = build_terms(expression, variable, data.expansion_point, order);
+  // CANAL LAURENT tem precedência quando há forma de quociente (polo ou removível): a rota de
+  // Taylor pode até dobrar em formas degeneradas, mas só a divisão de séries dá a expansão certa.
+  std::optional<std::vector<Expression>> terms = laurent_terms(expression, variable,
+                                                               data.expansion_point, order);
+  if (terms)
+    TRACE_STEP("series/terms", expression, list(*terms),
+               "canal LAURENT: divisao de series de potencias em Q exato apos valoration de h");
+  if (!terms) terms = build_terms(expression, variable, data.expansion_point, order);
   if (!terms) return data;                  // avaliação inexata no ponto: ausência honesta
   std::vector<Expression> all = *terms;
   all.push_back(big_o(shift_term(variable, data.expansion_point), order));

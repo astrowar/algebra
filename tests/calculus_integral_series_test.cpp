@@ -399,10 +399,13 @@ void test_definidas_honestas() {
   check(through_pole.value.try_rational() == Rational(0),
         "[XDO-07] PV de ∫₋₁¹ dx/x vale 0 por simetria (cancelamento ±log e dos polos)");
 
-  // Mantém o contrato de ausência do cenário antigo: sin em [0,1] não tem valor exato dobrável
-  // (sin(1) é irracional simbólico).
+  // [DEF-EVAL] Repin da incompletude: sin em [0,1] agora publica a forma FECHADA 1−cos(1)
+  // (SymPy integrate(sin(x),(x,0,1)) = 1−cos(1); o valor simbólico é exato mesmo sem dobra racional).
   const IntegrationResult definite = integrate_definite(sin(X()), IteratedRange{X(), number(0), number(1)});
-  check(is_failure(definite.failure) && !definite.resolved(), "definida com valor inexato reporta ausência");
+  check(definite.status == IntegrationStatus::Closed &&
+            equivalent(expand(definite.value),
+                       expand(make_add({number(1), make_mul({number(-1), cos(number(1))})}))),
+        "definida com valor simbólico fecha por DEF-EVAL: ∫₀¹sen = 1−cos(1) (SymPy)");
   xdo03_fubini_formal();   // [XDO-03] flip do pin "multi-faixa ausente" (golden helper abaixo)
 }
 
@@ -418,10 +421,17 @@ void test_definidas_honestas() {
 void xdo03_fubini_formal() {
   const IntegrationResult iterated = integrate_iterated(exp(addv({X(), Y()})),
       {IteratedRange{X(), number(0), number(1)}, IteratedRange{Y(), number(0), number(1)}});
-  check(iterated.status == IntegrationStatus::ConditionalUnchecked && iterated.unverified() &&
+  // Alvo com euler() explícito: o colapso e¹=e ([TRG-03d]) transforma exp(1) em constante —
+  // mesma matemática ((e−1)² separável), representação atualizada do pin.
+  // [DEF-EVAL] Repin de status: o estágio externo agora fecha por FTC-exata (valor simbólico
+  // fechado sem símbolo livre sobre intervalo sem polo racional detectado — a MESMA base de
+  // confiança do Closed público: oráculo de derivação + gate CAL-001). O integrando é contínuo
+  // na faixa; Closed não sobrepinta aquí (a ressalva "convergência assumida" valia para a forma
+  // FORMAL antiga; o valor agora é F(b)−F(a) verificável).
+  check(iterated.status == IntegrationStatus::Closed && !iterated.unverified() &&
             equivalent(iterated.value,
                        make_add({exp(number(2)),
-                                 make_add({make_mul({number(-2), exp(number(1))}), number(1)})})),
+                                 make_add({make_mul({number(-2), euler()}), number(1)})})),
         "[XDO-03] iterada multi-faixa fecha (e−1)² = e²−2e+1 formal (Fubini: separável)");
 }
 
@@ -1444,12 +1454,18 @@ void test_gr_definidas_ftc() {
                  number(0), number(2), Rational(8, 3)),
         "∫₀² 4/(x+1)² = 8/3 exato");
   const IntegrateOptions none = antiderivative_only();
-  check(!integrate_definite(make_pow(X(), number(-1)), IteratedRange{X(), number(1), number(2)}, none)
-            .resolved(),
-        "∫₁² dx/x: log(2) irracional simbólico não dobra — ausência honesta");
-  check(!integrate_definite(make_pow(X(), rational(1, 2)), IteratedRange{X(), number(0), number(1)}, none)
-            .resolved(),
-        "∫₀¹ √x: fold exato só cobre expoente inteiro nos limites — ausência honesta");
+  // [DEF-EVAL] Repin: ∫₁² dx/x agora fecha em log(2) — SymPy integrate(1/x,(x,1,2))=log(2)
+  // (def56-14; decimal mpmath 0.693147180559945309417232121458 no tmp/evidence_fase_b.py).
+  const IntegrationResult um_sobre_x =
+      integrate_definite(make_pow(X(), number(-1)), IteratedRange{X(), number(1), number(2)}, none);
+  check(um_sobre_x.status == IntegrationStatus::Closed &&
+            equivalent(um_sobre_x.value, log(number(2))),
+        "∫₁² dx/x = log(2) fechado (DEF-EVAL; SymPy/def56-14)");
+  // [SER-BIN] Repin da incompletude: com a dobra de potências RACIONAIS exatas (raiz n-ésima
+  // exata + auto-conferência em num_detail::exact_rational_power), ∫₀¹√x fecha por FTC em 2/3
+  // (SymPy integrate(sqrt(x),(x,0,1))=2/3 — tmp/evidence_fase_b.py; numeric-evidence).
+  check(value_is(make_pow(X(), rational(1, 2)), number(0), number(1), Rational(2, 3)),
+        "∫₀¹ √x = 2/3 (SymPy; SER-BIN: dobra racional-exata nos limites)");
 }
 
 // --- REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): a FTC pública NÃO pode publicar

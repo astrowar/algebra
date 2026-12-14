@@ -106,6 +106,15 @@ std::optional<Assumptions> pole_conditions(const Expression& integrand, const Ex
 bool has_interior_pole(const Expression& integrand, const Expression& var,
                        const Rational& lower, const Rational& upper);
 
+// [DEF-INF] Gate da SEMI-RETA [edge, +∞) para integrais impróprias com borda infinita:
+// Pole ⇒ existe polo genuíno de expoente negativo INTEIRO r ≥ edge (divergência provada —
+// f ~ c/(x−r)^k, k∈ℕ ao redor de r); FractionalPole ⇒ só há blow-up de expoente NÃO-inteiro
+// (convergência possível, ex. x^(−1/2): ausência honesta, jamais Divergent sem prova);
+// Clear ⇒ nenhum blow-up na semi-reta sob o critério racional herdado de has_interior_pole.
+enum class RayPoleStatus { Clear, Pole, FractionalPole };
+RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var,
+                              const Rational& edge);
+
 // [XDO-07 / QV2 item 6] Auditoria de polos para a rota de VALOR PRINCIPAL DE CAUCHY:
 // classifica cada singularidade genuína do intervalo FECHADO em BORDA (lower/upper inclusivos)
 // ou INTERIOR com multiplicidade total (soma dos expoentes negativos das bases que anilham em r).

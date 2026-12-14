@@ -32,6 +32,7 @@
 
 #include "symmath/algebra/expand.hpp"
 #include "symmath/calculus/differentiate.hpp"
+#include "symmath/calculus/limit.hpp"
 #include "symmath/core/trap.hpp"
 
 #include <optional>
@@ -1221,6 +1222,46 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
   return result;
 }
 
+// [DEF-INF] integral imprópria com borda SUPERIOR +∞: ∫ₑ^∞ f = lim_{R→∞} F(R) − F(e) via limit()
+// PÚBLICO sobre a primitiva confirmada pelo oráculo. Gate da semi-reta (ray_pole_status): polo de
+// expoente INTEIRO ≥ e ⇒ Divergent PROVADO; blow-up fracionário ou limite não-finito ⇒ ausência
+// honesta (Bounded/Unknown/DNE não publicam valor — DEC-07). Borda inferior infinita e bordas
+// simbólicas seguem fora (ausência existente; custo/benefício medido no lote FASE-B).
+std::optional<IntegrationResult> improper_upper_limit(const Expression& expression,
+                                                      const Expression& primitive,
+                                                      const IteratedRange& range) {
+  if (!is_extended(range.upper) ||
+      extended_kind_of(range.upper) != ExtendedKind::PosInfinity)
+    return std::nullopt;
+  const auto edge = range.lower.try_rational();
+  if (!edge) return std::nullopt;
+  IntegrationResult outcome;
+  const calc_integ::RayPoleStatus poles =
+      calc_integ::ray_pole_status(expression, range.variable, *edge);
+  if (poles == calc_integ::RayPoleStatus::Pole) {
+    outcome.status = IntegrationStatus::Divergent;   // prova constructiva: blow-up inteiro na semi-reta
+    return outcome;
+  }
+  if (poles == calc_integ::RayPoleStatus::FractionalPole)
+    return std::nullopt;                             // x^(−1/2)-style: converge em ℝ; recusa honrada
+  const LimitResult tail = limit(primitive, limit_point(range.variable, positive_infinity()));
+  if (tail.status != LimitStatus::Exists || !tail.resolved()) return std::nullopt;
+  if (is_extended(tail.value)) {                     // F→±∞: integrais parciais não-limitadas
+    outcome.status = IntegrationStatus::Divergent;
+    return outcome;
+  }
+  const Expression at_edge = calc_detail::eval_at(primitive, range.variable, range.lower);
+  const auto tail_value = tail.value.try_rational();
+  const auto edge_value = at_edge.try_rational();
+  if (!tail_value || !edge_value) return std::nullopt;
+  outcome.status = IntegrationStatus::Closed;
+  outcome.value = canon_rat_expr(canon_rat_add(*tail_value, canon_rat_neg(*edge_value)));
+  TRACE_STEP("integration/def_inf", expression, outcome.value,
+             "DEF-INF: borda +inf via limit() da primitiva - F(edge), gate de polos na semi-reta");
+  return outcome;
+}
+
+
 // Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores
 // dobráveis exatamente. REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura
 // de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo
@@ -1249,6 +1290,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   }
   const auto primitive = verified_primitive(expression, range.variable);
   if (!primitive) return missing(FailureKind::NotSupported);
+  if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
   const auto lower = range.lower.try_rational();
   const auto upper = range.upper.try_rational();
   if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
@@ -1270,11 +1312,28 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   const Expression at_upper = calc_detail::eval_at(*primitive, range.variable, range.upper);
   const auto value_lower = at_lower.try_rational();
   const auto value_upper = at_upper.try_rational();
-  if (!value_lower || !value_upper) return missing(FailureKind::NotSupported);
-  IntegrationResult result;
-  result.status = IntegrationStatus::Closed;
-  result.value = canon_rat_expr(canon_rat_add(*value_upper, canon_rat_neg(*value_lower)));
-  return result;
+  if (value_lower && value_upper) {
+    IntegrationResult result;
+    result.status = IntegrationStatus::Closed;
+    result.value = canon_rat_expr(canon_rat_add(*value_upper, canon_rat_neg(*value_lower)));
+    return result;
+  }
+  // [DEF-EVAL] valor simbólico FECHADO: quando uma borda não dobra em racional (log 2, e−1,
+  // log(e)…), a FTC publica F(b)−F(a) como estrutura EXATA — desde que o resultado esteja bem
+  // definido em ℝ (is_closed_form: sem símbolo livre, sem log/potência fora do domínio). A mesma
+  // base de confiança da rota racional: oráculo de derivação + gate CAL-001 acima. Nada é
+  // aproximado; o que não fecha DomínioReal continua ausência honesta (def56-53/54 intactos).
+  const Expression closed_value =
+      fold_exact(make_add({at_upper, make_mul({number(-1), at_lower})}));
+  if (calc_detail::is_closed_form(closed_value)) {
+    IntegrationResult result;
+    result.status = IntegrationStatus::Closed;
+    result.value = closed_value;
+    TRACE_STEP("integration/def_eval", expression, closed_value,
+               "DEF-EVAL: F(b)-F(a) publicado como forma exata quando as bordas nao dobram em Racional");
+    return result;
+  }
+  return missing(FailureKind::NotSupported);
 }
 
 namespace {

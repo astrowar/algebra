@@ -129,21 +129,54 @@ void cov_serie_racionais_e_inversas() {
   check(coeff_absent(arc_tan, 0) && coeff_absent(arc_tan, 2), "arctan@0 o5: termos pares ausentes");
 }
 
-// Gaps de série medidos @HEAD (todos null): cada caso afirma a ausência e grava o esperado futuro.
+// Gaps de série medidos @HEAD: cada caso afirma a AUSÊNCIA e grava o esperado futuro — exceto
+// os já RESOLVIDOS pelo lote FASE-B ([SER-BIN] dobra de potências racionais exatas + canal
+// Laurent), que invertem de propósito (gatilho documentado no cabeçalho do arquivo).
 void cov_serie_gaps_capability() {
   group("cov_serie_gaps_documentados");
   const Expression x = X();
-  capability_gap("SER-BIN", taylor(sqrt(make_add({number(1), x})), x, 5).expression.is_null(),
-                 "√(1+x)@0 o5 = 1 + x/2 − x²/8 + x³/16 − 5x⁴/128 + O(x⁵)",
-                 "potência fracionária em Maclaurin cai em null (recusa onde Wolfram expande)");
-  capability_gap("SER-LAU", taylor(one_over(x), x, 3).expression.is_null(), "1/x@0 = a própria 1/x",
-                 "Laurent trivial em polo simples retorna null (pré-requisito de resíduos)");
-  capability_gap("SER-LAU", taylor(div_e(sin(x), x), x, 7).expression.is_null(),
-                 "sin(x)/x@0 o7 = 1 − x²/6 + x⁴/120 − x⁶/5040 + O(x⁷)",
-                 "singularidade removível sin(x)/x não tem expansão (0/0 na avaliação central)");
-  capability_gap("SER-TIGINV", taylor(arcsin(x), x, 7).expression.is_null(),
-                 "arcsin(x)@0 o7 = x + x³/6 + 3x⁵/40 + O(x⁷)",
-                 "assimetria medida: arctan expande e arcsin cai em null (nova linha p/ TODO §2 SER)");
+  // [SER-BIN] M1 SymPy 1.14: series(sqrt(1+x),x,0,5) = 1+x/2−x²/8+x³/16−5x⁴/128 + O(x⁵)
+  // (tmp/evidence_fase_b.py); fechado pela rota geral de derivação uma vez que pow(racional,
+  // racional) passa a dobrar quando a raiz é EXATA — sem segunda verdade binomial.
+  const SeriesData raiz_1p_x = taylor(sqrt(make_add({number(1), x})), x, 5);
+  check(coeff_is(raiz_1p_x, 0, Rational(1)) && coeff_is(raiz_1p_x, 1, Rational(1, 2)) &&
+            coeff_is(raiz_1p_x, 2, Rational(-1, 8)) && coeff_is(raiz_1p_x, 3, Rational(1, 16)) &&
+            coeff_is(raiz_1p_x, 4, Rational(-5, 128)),
+        "[SER-BIN resolvido] √(1+x)@0 o5 = 1+x/2−x²/8+x³/16−5x⁴/128 (SymPy series; gap virou gatilho)");
+  // [SER-BIN] M1 SymPy: series(sqrt(1+x²),x,0,6) = 1+x²/2−x⁴/8 + O(x⁶) — composição fracionária.
+  const SeriesData raiz_1px2 = taylor(sqrt(make_add({number(1), pow(x, 2)})), x, 6);
+  check(coeff_is(raiz_1px2, 0, Rational(1)) && coeff_is(raiz_1px2, 2, Rational(1, 2)) &&
+            coeff_is(raiz_1px2, 4, Rational(-1, 8)),
+        "[SER-BIN resolvido] √(1+x²)@0 o6 = 1+x²/2−x⁴/8 (SymPy series)");
+  // CONTROLE SONORO: √x em 0 exige Puiseux (expoente −1/2 na 1ª derivada blow-up) — permanece null.
+  check(taylor(sqrt(x), x, 5).expression.is_null(),
+        "[SER-BIN controle] √x@0 continua AUSENTE (Puiseux fora de inteiros; recusa honrada)");
+}
+
+// [SER-TIGINV→SER-BIN] M1 SymPy: series(asin(x),x,0,7) = x+x³/6+3x⁵/40 + O(x⁷) — a assimetria
+// arctan×arcsin morre junto: (1−x²)^(−1/2) em 0 vale 1 EXATO sob a dobra estendida.
+void cov_serie_arcsin_resolvido() {
+  group("cov_serie_arcsin_resolvido");
+  const SeriesData arco_seno = taylor(make_fn(FnKind::ArcSin, {X()}), X(), 7);
+  check(coeff_is(arco_seno, 1, Rational(1)) && coeff_is(arco_seno, 3, Rational(1, 6)) &&
+            coeff_is(arco_seno, 5, Rational(3, 40)),
+        "[SER-TIGINV resolvido] arcsin@0 o7 = x+x³/6+3x⁵/40 (SymPy; assimetria fechada)");
+}
+
+// Canal Laurent (SER-LAU): gaps 1/x e removível viram RESOLVIDOS (contrato em docs/reference/
+// contrato_ser_lau_forma.md; suíte completa de polos em cross_domain ser_lau_polos_reais).
+void cov_serie_laurent_resolvido() {
+  group("cov_serie_laurent_resolvido");
+  const Expression x = X();
+  // M1 SymPy: series(1/x,{x,0,3}) = 1/x e sin(x)/x@0 o7 = 1−x²/6+x⁴/120−x⁶/5040 + O(x⁷).
+  const SeriesData polo = taylor(div_e(number(1), x), x, 3);
+  check(!polo.expression.is_null() && has_residual_term(polo.expression),
+        "[SER-LAU resolvido] 1/x@0 não é mais null — série própria + residual publicados"
+        " (estrutura conferida em ser_lau_polos_reais; SymPy series)");
+  const SeriesData removivel = taylor(div_e(sin(x), x), x, 7);
+  check(coeff_is(removivel, 0, Rational(1)) && coeff_is(removivel, 2, Rational(-1, 6)) &&
+            coeff_is(removivel, 6, Rational(-1, 5040)),
+        "[SER-LAU resolvido] sen(x)/x@0 o7: 1−x²/6+…−x⁶/5040 (singularidade removível; SymPy)");
 }
 
 // --- LIMITES: formas 0/0 novas via técnica geral série+líder (GLD-01, commit f6ba677) ---------
@@ -284,6 +317,8 @@ static int symmath_suite_calculus_coverage_series_limits() {
   cov_serie_transcendentais_profundas();
   cov_serie_racionais_e_inversas();
   cov_serie_gaps_capability();
+  cov_serie_arcsin_resolvido();
+  cov_serie_laurent_resolvido();
   cov_limite_formas_indeterminadas();
   cov_limite_ausencias_honras_dec25_osc();
   cov_derivadas_ordem_superior();

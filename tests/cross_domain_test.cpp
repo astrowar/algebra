@@ -14,6 +14,8 @@
 // 1e-6; comparação por janelas RACIONAIS exatas (precedente numeric_solver_test.cpp).
 #include "harness.hpp"
 
+#include "symmath/core/constants.hpp"   // euler() no alvo independente de eˣ@1 ([TRG-03d])
+
 #include <cmath>
 #include <optional>
 #include <string>
@@ -37,9 +39,8 @@ IntegrateOptions no_const() {
   return options;
 }
 
-// Forward decls [XDO-03]: cenários definidos mais abaixo, junto à triagem probe-first.
-void test_xdo03_formais();
-void test_xdo03_gaps();
+// Forward decls [XDO-03]: removidas no lote FASE-B — as definições vivem no namespace anônimo
+// do corpus (mesma TU); referenciá-las direto não gera ambiguidade sem dupla declaração.
 
 // Aritmética racional EXATA do teste (cross-multiply; mesmo padrão de numeric_solver_test).
 Rational rat_add(const Rational& a, const Rational& b) {
@@ -1105,6 +1106,27 @@ void test_cross39_tfc_leibniz() {
 }
 
 // cross39 §2/§3: statuses das imprópias e recusas sonoras atuais.
+// Controles sonoras da borda ∞ (extraídas para manter o corpo ≤30 linhas — portão LONG).
+void def_inf_controles_somados() {
+  // Vizinho controlado: polo inteiro na semi-reta ⇒ Divergent PROVADO (ray_pole_status).
+  const IntegrationResult com_polo =
+      integrate_definite(pow(X(), -2), IteratedRange{X(), number(-1), positive_infinity()}, no_const());
+  check(com_polo.status == IntegrationStatus::Divergent && !com_polo.resolved(),
+        "cross39-10b: [DEF-INF] polo x=0 em [−1,∞) ⇒ Divergent declarado (blow-up provado)");
+  // Ausências honradas que PERMANECEM: sem primitiva elementar / limite não-fechado.
+  const IntegrationResult gaussiana = integrate_definite(
+      exp(make_mul({number(-1), pow(X(), number(2))})),
+      IteratedRange{X(), number(0), positive_infinity()}, no_const());
+  check(!gaussiana.resolved(),
+        "cross39-10c: [DEF-INF controle] ∫₀^∞ e^(−x²) sem primitiva elementar — ausência"
+        " (√π/2 exige ilha Complex CPL-04/DEC-02; nunca palpite)");
+  const IntegrationResult reciproco =
+      integrate_definite(make_mul({number(1), pow(X(), -1)}),
+                         IteratedRange{X(), number(1), positive_infinity()}, no_const());
+  check(!reciproco.resolved(),
+        "cross39-10d: [DEF-INF controle] ∫₁^∞ dx/x — lim log(x)@∞ não fecha: ausência honesta");
+}
+
 void test_cross39_impropias_status() {
   const IntegrationResult log_um = DEF(log(X()), 0, 1);
   check(log_um.status == IntegrationStatus::Closed && is_exact(log_um.value, Rational(-1, 1)),
@@ -1115,11 +1137,15 @@ void test_cross39_impropias_status() {
                 "honesta ≠ valor errado)",
                 true);
   {
+    // [DEF-INF] Repin da incompletude XDO-03: borda ∞ agora fecha pela rota F(+∞)−F(e) via
+    // limit() público + gate de polos na semi-reta. Esperado POR OUTRO MEIO: sympy 1.14
+    // integrate(x**-2,(x,1,oo)) = 1 (tmp/evidence_fase_b.py; rótulo numeric-evidence no doc).
     const IntegrationResult inf =
         integrate_definite(pow(X(), -2), IteratedRange{X(), number(1), positive_infinity()}, no_const());
-    check(inf.status == IntegrationStatus::Unevaluated && !inf.resolved(),
-          "cross39-10: borda ∞ = XDO-03 ausência honesta");
+    check(inf.status == IntegrationStatus::Closed && is_exact(inf.value, Rational(1, 1)),
+          "cross39-10: [DEF-INF] ∫₁^∞ x⁻² = 1 fechado (limite da primitiva − F(1); SymPy)");
   }
+  def_inf_controles_somados();
   {
     const IntegrationResult tan_pi =
         integrate_definite(tan(X()), IteratedRange{X(), number(0), pi()}, no_const());
@@ -1130,6 +1156,87 @@ void test_cross39_impropias_status() {
                          IteratedRange{X(), number(0), make_mul({pi(), number(2)})}, no_const());
   check(!mod_sin.resolved(), "cross39-22: √(sen²) NÃO devolve 0 clássico (H04 intacto por ausência)");
 }
+
+// ---------- [DEF-EVAL/DEF-INF] fechamento simbólico de integrais definidas ------------------
+// Esperados POR OUTRO MEIO: sympy 1.14 (tmp/evidence_fase_b.py — valores e decimais mpmath
+// dps=60 colados nos comentários). Comparação estrutural via equivalent() (M1/M2).
+namespace {
+
+IntegrationResult DEF_PT(const Expression& f, long long lo, long long hi) {
+  return integrate_definite(f, IteratedRange{X(), number(lo), number(hi)}, no_const());
+}
+
+void def_eval_logs_e_exponenciais() {
+  group("def_eval_formas_exatas");
+  const Expression x = X();
+  // M1 SymPy: ∫₁²ln x = −1+2·log(2) (~0.386294361119890618834464242916 mpmath dps60).
+  {
+    const IntegrationResult r = DEF_PT(log(x), 1, 2);
+    const Expression alvo = make_add({make_mul({number(2), log(number(2))}), number(-1)});
+    check(r.status == IntegrationStatus::Closed && equivalent(expand(r.value), expand(alvo)),
+          "def56-14: [DEF-EVAL] ∫₁²ln x = 2·log2−1 (SymPy; decimal mpmath 0.386294…)");
+  }
+  // M1 SymPy: ∫₀¹eˣ = e−1 (~1.71828182845904523536028747135).
+  {
+    const IntegrationResult r = DEF_PT(exp(x), 0, 1);
+    check(r.status == IntegrationStatus::Closed &&
+              equivalent(r.value, make_add({euler(), number(-1)})),
+          "def56-16: [DEF-EVAL] ∫₀¹eˣ = e−1 (SymPy; decimal mpmath 1.718281…)");
+  }
+  // M1 SymPy: ∫₀¹e^{2x} = (e²−1)/2 (~3.19452804946532511361521373029).
+  {
+    const IntegrationResult r = DEF_PT(exp(make_mul({number(2), x})), 0, 1);
+    const Expression alvo = make_mul({rational(1, 2), make_add({exp(number(2)), number(-1)})});
+    check(r.status == IntegrationStatus::Closed && equivalent(expand(r.value), expand(alvo)),
+          "def56-17: [DEF-EVAL] ∫₀¹e^{2x} = (e²−1)/2 (SymPy; decimal mpmath 3.194528…)");
+  }
+}
+
+void def_eval_racionais_e_controle() {
+  group("def_eval_racionais");
+  const Expression x = X();
+  // M1 SymPy: ∫₂³dx/(x²−1) = −log(4)/2+log(2)/2+log(3)/2 (~0.202732554054082190989006557732).
+  {
+    const IntegrationResult r =
+        DEF_PT(number(1) / (make_add({pow(x, number(2)), number(-1)})), 2, 3);
+    const Expression alvo = make_add({make_mul({rational(-1, 2), log(number(4))}),
+                                      make_mul({rational(1, 2), log(number(2))}),
+                                      make_mul({rational(1, 2), log(number(3))})});
+    check(r.status == IntegrationStatus::Closed && equivalent(expand(r.value), expand(alvo)),
+          "def56-29: [DEF-EVAL] ∫₂³dx/(x²−1) = (log2−log4+log3)/2 (SymPy; mpmath 0.202732…)");
+  }
+  // M1 SymPy: ∫₀¹x/(x²+1) = log(2)/2 (~0.346573590279972654708616060729).
+  {
+    const IntegrationResult r = DEF_PT(x / (make_add({pow(x, number(2)), number(1)})), 0, 1);
+    check(r.status == IntegrationStatus::Closed &&
+              equivalent(r.value, make_mul({rational(1, 2), log(number(2))})),
+          "def56-30: [DEF-EVAL] ∫₀¹x/(x²+1) = log2/2 (SymPy; mpmath 0.346573…)");
+  }
+  // CONTROLE DE DOMÍNIO: primitiva com log fora-do-real na borda permanece RECUSA (def56-54).
+  check(!DEF_PT(log(x), -1, 1).resolved(),
+        "def56-54 intacto: [DEF-EVAL controle] ∫₋₁¹ln x — log(−1) fora do domínio real");
+}
+
+void test_def_inf_cauda_exponencial() {
+  group("def_inf_borda_infinite");
+  const Expression x = X();
+  // M1 SymPy: ∫₀^∞ e^{−x} = 1 (cross39-16a) — cauda exponencial fecha o limite da primitiva.
+  const IntegrationResult um = integrate_definite(
+      exp(make_mul({number(-1), x})), IteratedRange{X(), number(0), positive_infinity()}, no_const());
+  check(um.status == IntegrationStatus::Closed && is_exact(um.value, Rational(1, 1)),
+        "cross39-16a: [DEF-INF] ∫₀^∞ e^(−x) = 1 (SymPy integrate(exp(-x),(x,0,oo)))");
+  // A regra-causa isolada: lim e^{−x}@+∞ = 0 (sem ela a primitiva −e^{−x} não fecharia).
+  const LimitResult cauda = limit(exp(make_mul({number(-1), x})),
+                                  limit_point(X(), positive_infinity()));
+  check(cauda.status == LimitStatus::Exists && cauda.resolved() &&
+            cauda.value.try_rational() && cauda.value.try_rational()->is_zero(),
+        "cauda exponencial: lim e^(−x)@+∞ = 0 (regra AFIM; e^{−x²} segue ausente)");
+  check(limit(exp(make_mul({number(-1), pow(x, number(2))})),
+              limit_point(X(), positive_infinity())).status != LimitStatus::Exists,
+        "cauda NÃO-affim: lim e^(−x²)@+∞ permanece fora da fatia (ausência honesta)");
+}
+
+}  // namespace
 
 // cross39 §1: limites de integrais — ausência honesta pinada (nenhum valor inventado).
 void test_cross39_limites_ausencia_secao1() {
@@ -1181,10 +1288,14 @@ void test_series76_maclaurin_b() {
         "series76-11a: sinh x");
   check(series_eq(cosh(X()), 6, poly_rat({Rational(1), Rational(0), Rational(1, 2), Rational(0), Rational(1, 24)})),
         "series76-11b: cosh x");
-  check(!series_eq(sqrt(make_add({number(1), X()})), 5, poly_rat({Rational(1)})),
-        "series76-07: √(1+x) AUSENTE hoje (gap SER-BIN binomial fracionário)");
-  check(!series_eq(make_fn(FnKind::ArcSin, {X()}), 7, poly_rat({Rational(1)})),
-        "series76-09: arcsen AUSENTE hoje (gap)");
+  check(series_eq(sqrt(make_add({number(1), X()})), 5,
+                  poly_rat({Rational(1), Rational(1, 2), Rational(-1, 8), Rational(1, 16),
+                            Rational(-5, 128)})),
+        "series76-07: √(1+x) = 1+x/2−x²/8+x³/16−5x⁴/128 (SymPy series; [SER-BIN] resolvido)");
+  check(series_eq(make_fn(FnKind::ArcSin, {X()}), 7,
+                  poly_rat({Rational(0), Rational(1), Rational(0), Rational(1, 6), Rational(0),
+                            Rational(3, 40)})),
+        "series76-09: arcsen = x+x³/6+3x⁵/40 (SymPy series; SER-TIGINV fundida em SER-BIN)");
 }
 
 // series76 §3/§4: fold_sum sadia no cancelamento + composição crítica (coef x³ ZERO).
@@ -1254,6 +1365,139 @@ void test_series76_propriedades_ordem() {
         "series76-76: x·O(x²) PRESERVA o residual (não promoted a O(x³) — gap SER-O76)");
 }
 
+// ---------- [SER-LAU] Canal Laurent em polo real + expansão em ponto ≠ 0 -----------------
+// Esperados POR OUTRO MEIO: sympy 1.14 series()/laurent (tmp/evidence_fase_b.py, colado no
+// comentário de cada caso); comparação estrutural via equivalent() (M1/M2 do CONVENTIONS).
+namespace {
+
+// alvo Laurent: Σ c_k·(x−x0)^{k+base} montado à mão a partir da saída SymPy.
+Expression lau_scale(const Rational& coeff, const Expression& body) {
+  if (coeff == Rational(1)) return body;
+  return make_mul({expression_of(coeff), body});
+}
+
+Expression laurent_target(const std::vector<std::pair<long long, Rational>>& cs,
+                          const Expression& shift = X()) {
+  std::vector<Expression> terms;
+  for (const auto& [exponent, coeff] : cs) {
+    if (coeff.is_zero()) continue;
+    if (exponent == 0) {                       // expoente zero é o COEFICIENTE (não pow(u,0)):
+      terms.push_back(expression_of(coeff));   // equivalent() exige nonzero(base) em u⁰ (EQN-R09)
+      continue;
+    }
+    const Expression power =
+        exponent == 1 ? shift : make_pow(shift, number(exponent));
+    terms.push_back(lau_scale(coeff, power));
+  }
+  return terms.empty() ? number(0) : make_add(terms);
+}
+
+bool lau_eq(const Expression& f, long long order, const Expression& want,
+            const Expression& point = Expression()) {
+  const SeriesData data = series(f, X(), order, point);
+  return !data.expression.is_null() &&
+         equivalent(expand(normal_series(data)), expand(want));
+}
+
+// Laurent: polos em zero (incl. o P0 do tour 1/sin) — corpo ≤30 linhas (portão LONG).
+void lau_polos_em_zero() {
+  group("ser_lau_polos_reais");
+  // M1 SymPy: series(1/x,{x,0,3}) = 1/x — a própria série NÃO é "sem série" (series76-31).
+  check(lau_eq(pow(X(), number(-1)), 3, pow(X(), number(-1))),
+        "[SER-LAU] series76-31: 1/x@0 o3 = 1/x (SymPy; normal_series descarta o residual)");
+  // Polo duplo: series(1/x²,{x,0,3}) = x^(−2) (SymPy).
+  check(lau_eq(pow(X(), number(-2)), 3, pow(X(), number(-2))),
+        "[SER-LAU] 1/x²@0 o3 = 1/x² (valoração m=2; SymPy series)");
+  // Removível: series(sin x/x,{x,0,7}) = 1 − x²/6 + x⁴/120 − x⁶/5040 + O(x⁷) (SymPy).
+  check(lau_eq(make_mul({sin(X()), pow(X(), number(-1))}), 7,
+               laurent_target({{0, Rational(1)}, {2, Rational(-1, 6)}, {4, Rational(1, 120)},
+                               {6, Rational(-1, 5040)}})),
+        "[SER-LAU] sin(x)/x@0 o7 = 1−x²/6+x⁴/120−x⁶/5040 (removível; SymPy series)");
+  // Tour P0: series(1/sin x,{x,0,7}) = 1/x + x/6 + 7x³/360 + 31x⁵/15120 + O(x⁷) (SymPy).
+  check(lau_eq(make_mul({number(1), pow(make_fn(FnKind::Sin, {X()}), number(-1))}), 7,
+               laurent_target({{-1, Rational(1)}, {1, Rational(1, 6)}, {3, Rational(7, 360)},
+                               {5, Rational(31, 15120)}})),
+        "[SER-LAU] 1/sin(x)@0 o7 = 1/x+x/6+7x³/360+31x⁵/15120 (P0 do tour; SymPy series)");
+  // Vizinho fraterno: cot = cos/sin → 1/x − x/3 − x³/45 + O(x⁵) (SymPy; series76-32 liberado).
+  check(lau_eq(make_mul({cos(X()), pow(make_fn(FnKind::Sin, {X()}), number(-1))}), 5,
+               laurent_target({{-1, Rational(1)}, {1, Rational(-1, 3)}, {3, Rational(-1, 45)}})),
+        "[SER-LAU] cot(x)@0 o5 = 1/x−x/3−x³/45 (bônus da mesma divisão; SymPy series)");
+}
+
+// Laurent: polo deslocado, Bernoulli de graça e controles sonoros de ausência.
+void lau_polo_deslocado_e_controles() {
+  group("ser_lau_deslocado");
+  // Polo FORA de zero: series(1/(1−x),{x,1,4}) = −1/(x−1) (SymPy) — parte negativa exata.
+  check(lau_eq(make_mul({number(1), pow(make_add({number(1), mul({number(-1), X()})}), number(-1))}),
+               4, make_mul({number(-1), pow(make_add({number(-1), X()}), number(-1))}), number(1)),
+        "[SER-LAU] 1/(1−x)@1 o4 = −1/(x−1) (polo deslocado; SymPy series)");
+  // Bernoulli de graça: series(x/(eˣ−1),{x,0,6}) = 1 − x/2 + x²/12 − x⁴/720 + O(x⁶) (SymPy).
+  check(lau_eq(make_mul({X(), pow(make_add({exp(X()), number(-1)}), number(-1))}), 6,
+               laurent_target({{0, Rational(1)}, {1, Rational(-1, 2)}, {2, Rational(1, 12)},
+                               {4, Rational(-1, 720)}})),
+        "[SER-LAU] x/(eˣ−1)@0 o6 = 1−x/2+x²/12−x⁴/720 (Bernoulli; SymPy series)");
+  // CONTROLES SONOROS: essenciais/Puiseux/fora-de-âmbito PERMANECEM ausentes (ausência ≠ defeito).
+  check(series(make_fn(FnKind::Sin, {pow(X(), number(-1))}), X(), 5).expression.is_null(),
+        "[SER-LAU controle] sen(1/x)@0 essencial — permanece null (recusa honrada)");
+  check(series(log(X()), X(), 5).expression.is_null(),
+        "[SER-LAU controle] log(x)@0 — permanece null (não é quociente; rota Taylor já recusa)");
+}
+
+void test_ser_lau_polos_e_ponto_arbitrario() {
+  lau_polos_em_zero();
+  lau_polo_deslocado_e_controles();
+}
+
+// Expansão em ponto ≠ 0 via dobra de potências racionais ([SER-BIN]) — sem relaxamento novo.
+void exp_ponto_quatro_sqrt() {
+  group("expansao_ponto_diferente_de_zero");
+  // series76-15 (SymPy): √x em x=4, o4 = 2+(x−4)/4−(x−4)²/64+(x−4)³/512 + O((x−4)⁴).
+  const Expression h = make_add({X(), number(-4)});
+  const Expression alvo = make_add({number(2),
+                                    make_mul({rational(1, 4), h}),
+                                    make_mul({rational(-1, 64), make_pow(h, number(2))}),
+                                    make_mul({rational(1, 512), make_pow(h, number(3))})});
+  check(equivalent(expand(normal_series(series(sqrt(X()), X(), 4, number(4)))), expand(alvo)),
+        "[SER-PT≠0] series76-15: √x@4 o4 = 2+(x−4)/4−(x−4)²/64+(x−4)³/512 (SymPy series)");
+  // Metadado fiel do ponto (contrato api_shape preservado): o resíduo vive em (x−4).
+  const SeriesData pt = series(sqrt(X()), X(), 4, number(4));
+  check(pt.expansion_point == number(4) && has_residual_term(pt.expression),
+        "[SER-PT≠0] ponto arbitrário registrado fielmente + residual tipado presente");
+  // REGRESSÃO do defeito encontrado no lote: termo linear em centro ≠ 0 usava x cru (saía
+  // 11+7x para f=(x+1)²+x em x=2). Correto: 11+7(x−2)+4(x−2)² ≡ f exata (grado 2 < ordem).
+  const Expression quad = make_add({make_pow(make_add({X(), number(1)}), number(2)), X()});
+  check(equivalent(expand(normal_series(series(quad, X(), 4, number(2)))), expand(quad)),
+        "[SER-PT≠0 DEFITO-corrigido] (x+1)²+x @2 o4 ≡ a própria função (termo linear em (x−2))");
+}
+
+// [TRG-03d] colapso e¹=e + coeficiente constante não-racional exato (fatia estreita).
+void trg03d_exp_em_um() {
+  group("trg03d_exp_centro_um");
+  // M1 SymPy: series(eˣ,x,1,5) = e·(1+(x−1)+(x−1)²/2+(x−1)³/6+(x−1)⁴/24) + O((x−1)⁵).
+  const Expression h1 = make_add({X(), number(-1)});
+  const Expression alvo_e = make_add({euler(),
+                                      make_mul({euler(), h1}),
+                                      make_mul({rational(1, 2), make_mul({euler(),
+                                        make_pow(h1, number(2))})}),
+                                      make_mul({rational(1, 6), make_mul({euler(),
+                                        make_pow(h1, number(3))})}),
+                                      make_mul({rational(1, 24), make_mul({euler(),
+                                        make_pow(h1, number(4))})})});
+  check(equivalent(expand(normal_series(series(exp(X()), X(), 5, number(1)))), expand(alvo_e)),
+        "[TRG-03d resolvido] eˣ@1 o5 = e(1+(x−1)+(x−1)²/2+(x−1)³/6+(x−1)⁴/24) (SymPy series)");
+  // CONTROLE da fatia estreita: cos@1 exige tabela de valores notáveis fora-de-zero — continua
+  // ausente honestamente (coeficientes cos(1)/sin(1) não colapsam; recusa ≠ defeito).
+  check(series(cos(X()), X(), 5, number(1)).expression.is_null(),
+        "[TRG-03d controle] cos@1 segue null (valores notáveis fora-de-zero pendentes)");
+}
+
+void test_expansao_ponto_arbitrario() {
+  exp_ponto_quatro_sqrt();
+  trg03d_exp_em_um();
+}
+
+}  // namespace
+
 }  // namespace
 
 void registrar_cenarios_base() {
@@ -1299,7 +1543,12 @@ void registrar_cenarios_matrizes_usuario() {
   scenario("cross39_tfc_leibniz_31_32", test_cross39_tfc_leibniz);
   scenario("cross39_impropias_status_10_22", test_cross39_impropias_status);
   scenario("cross39_limites_ausencia_secao1", test_cross39_limites_ausencia_secao1);
+  scenario("def_eval_logs_e_exponenciais", def_eval_logs_e_exponenciais);
+  scenario("def_eval_racionais_e_controle", def_eval_racionais_e_controle);
+  scenario("def_inf_cauda_exponencial", test_def_inf_cauda_exponencial);
   scenario("series76_maclaurin_goldens_a", test_series76_maclaurin_a);
+  scenario("ser_lau_polos_reais", test_ser_lau_polos_e_ponto_arbitrario);
+  scenario("expansao_ponto_diferente_de_zero", test_expansao_ponto_arbitrario);
   scenario("series76_maclaurin_goldens_b", test_series76_maclaurin_b);
   scenario("series76_cancelamento_composicao_18_27", test_series76_cancelamento_composicao);
   scenario("series76_negativos_sonoros_36_41", test_series76_negativos_sonoros);

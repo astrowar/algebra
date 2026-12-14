@@ -1002,6 +1002,39 @@ bool has_interior_pole(const Expression& integrand, const Expression& var,
   return node_has_interior_pole(integrand, integrand, var, lower, upper);
 }
 
+namespace {
+
+// Varredura da semi-reta [edge,+∞): mesmo critério racional de node_has_interior_pole (raízes
+// racionais das bases + resíduo que NÃO dobra), mas classify: expoente inteiro negativo ⇒
+// divergência PROVADA; expoente fracionário ⇒ apenas blow-up (convergência possível — recusa).
+RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
+                            const Expression& var, const Rational& edge,
+                            bool saw_fractional) {
+  if (node.is_null()) return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    if (const auto power = node.args()[1].try_rational())
+      if (power->is_negative())
+        if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
+          for (const Rational& root : all_rational_roots(*dense))
+            if (edge <= root && residue_is_blown_up(integrand, var, root))
+              if (!power->is_integer()) saw_fractional = true;
+              else return RayPoleStatus::Pole;
+  }
+  for (const Expression& arg : node.args()) {
+    const RayPoleStatus deeper = node_ray_scan(arg, integrand, var, edge, saw_fractional);
+    if (deeper == RayPoleStatus::Pole) return RayPoleStatus::Pole;
+    if (deeper == RayPoleStatus::FractionalPole) saw_fractional = true;
+  }
+  return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
+}
+
+}  // namespace
+
+RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var,
+                              const Rational& edge) {
+  return node_ray_scan(integrand, integrand, var, edge, false);
+}
+
 // --- [XDO-07 / QV2 item 6] valor principal de Cauchy — auditoria + fatia recíproca-linear -----.
 //
 // DEMONSTRAÇÃO (anti-SOLV-003 versionada): para f = c/(a·x+b) com polo simples p=-b/a estritamente

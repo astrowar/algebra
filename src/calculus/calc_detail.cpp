@@ -12,6 +12,7 @@
 #include "symmath/algebra/expand.hpp"
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
+#include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -287,14 +288,16 @@ Expression fold_product(std::vector<Expression> factors) {
   return rest.size() == 1 ? rest.front() : make_mul(rest);
 }
 
-// Potência exata de base racional com expoente INTEIRO: o núcleo único é
-// num_detail::exact_power (sinal preservado por Integer::pow). Um flip de sinal LOCAL extra
-// aqui era BUG (flip duplo): (-2)^3 sairia positivo. Este adapter só converte a assinatura
-// (expoente como Rational arbitrário) e o tipo de saída (Expression).
+// Potência exata de base racional: expoente INTEIRO usa num_detail::exact_power (sinal
+// preservado por Integer::pow — flip de sinal LOCAL seria flip duplo, BUG histórico); expoente
+// RACIONAL usa exact_rational_power (raiz n-ésima exata + auto-conferência), o que faz dobrar
+// potências como 4^(−1/2)=1/2 e destrava série/integrais em pontos onde a avaliação era exata.
 std::optional<Expression> exact_power(const Rational& base, const Rational& exponent) {
-  const Integer& power = exponent.numerator();
-  if (!(exponent.denominator() == Integer{1}) || !power.fits_long_long()) return std::nullopt;
-  const auto value = num_detail::exact_power(base, power.to_long_long());
+  if (!exponent.numerator().fits_long_long()) return std::nullopt;
+  const auto value =
+      exponent.denominator() == Integer{1}
+          ? num_detail::exact_power(base, exponent.numerator().to_long_long())
+          : num_detail::exact_rational_power(base, exponent);
   if (!value) return std::nullopt;
   return canon_rat_expr(*value);
 }
@@ -324,6 +327,29 @@ std::optional<Expression> notable_fn_value(FnKind kind, const Expression& arg) {
   return canon_rat_expr(*value);
 }
 
+// Identidades LOCAIS fora-de-zero (lote FASE-B): as três regras que o núcleo já podia provar e
+// não dobrava — log(e)=1 (borda em `euler()`), arctan(±1)=±π/4 (ramo principal sem ambiguidade;
+// fecha ∫₀¹dx/(x²+1)=π/4) e e¹=e (colapso de constantes em centro≠0, [TRG-03d]). A TABELA de
+// pontos notáveis RACIONAIS continua sendo dona única em num_detail::fn_notable_value; demais
+// valores notáveis fora-de-zero (sen(pi/2), cos(1)…) seguem AUSENTES — gap registrado no TODO.
+std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Expression>& children) {
+  if (children.size() != 1) return std::nullopt;
+  if (kind == FnKind::Log && children.front().type() == NodeType::Constant &&
+      std::string(children.front().symbol_identity().text()) == "e")
+    return number(1);
+  if (kind == FnKind::Exp && children.front().try_rational() &&
+      children.front().try_rational()->is_one())
+    return euler();
+  if (kind == FnKind::ArcTan)
+    if (const auto point = children.front().try_rational()) {
+      if (point->is_one()) return make_mul({rational(1, 4), pi()});
+      if (point->is_negative() && point->denominator() == Integer{1} &&
+          point->numerator() == Integer{-1})
+        return make_mul({rational(-1, 4), pi()});
+    }
+  return std::nullopt;
+}
+
 Expression fold_fn(const Expression& expr) {
   std::vector<Expression> children;
   for (const auto& arg : expr.args()) children.push_back(fold_exact(arg));
@@ -331,6 +357,7 @@ Expression fold_fn(const Expression& expr) {
   // dobrável — a regra é sobre o VALOR do argumento, não sobre ter mudado nesta passada.
   if (children.size() == 1)
     if (const auto value = notable_fn_value(expr.fn_kind(), children.front())) return *value;
+  if (const auto identity = local_identity_fold(expr.fn_kind(), children)) return *identity;
   bool changed = false;
   for (std::size_t i = 0; i < children.size(); ++i) changed = changed || children[i] != expr.args()[i];
   return changed ? Expression(rebuild_node(expr, children, "calc_subst")) : expr;
@@ -472,6 +499,38 @@ std::optional<AffineShape> affine_shape(const Expression& expr, const Expression
   shape.intercept = canon_rat_expr(intercept);
   return shape;
 }
+
+namespace {
+
+// Domínio REAL de um nó Pow racional: base q e expoente m/n.
+// q>0 sempre definido; q<0 exige expoente INTEIRO (ramo real); q=0 exige expoente positivo
+// (0^0 fica fora por soundness EQN-R09 — o núcleo não prova identidade sem nonzero(base)).
+bool pow_domain_real(const Rational& base, const Rational& power) {
+  if (base.is_zero()) return power.sign() > 0;
+  if (base.sign() > 0) return true;
+  return power.is_integer();                            // base negativa: expoente inteiro
+}
+
+bool closed_form_node(const Expression& node) {
+  if (node.is_null()) return false;
+  if (node.type() == NodeType::Symbol) return false;      // variável livre ≠ valor fechado
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    const auto base = node.args()[0].try_rational();
+    const auto power = node.args()[1].try_rational();
+    if (base && power && !pow_domain_real(*base, *power)) return false;
+  }
+  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && !node.args().empty()) {
+    const auto arg = node.args().front().try_rational();
+    if (arg && arg->sign() <= 0) return false;          // log(q≤0): fora do domínio real
+  }
+  for (const Expression& arg : node.args())
+    if (!closed_form_node(arg)) return false;
+  return true;
+}
+
+}  // namespace
+
+bool is_closed_form(const Expression& value) { return closed_form_node(value); }
 
 }  // namespace calc_detail
 }  // namespace symmath

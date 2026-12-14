@@ -64,15 +64,19 @@ bool numeric_route_within_radius(const Expression& f, const Expression& x) {
          && numeric.value.trustworthy() && distance <= as_double(numeric.value.error);
 }
 
-// Ausência honesta: sqrt ainda nao tem primitiva elementar publicada aqui.
-bool named_absence_route(const Expression& x) {
+// [SER-BIN/DEF-EVAL] Repin do bônus: sqrt(x) AGORA fecha — a dobra de potências racionais exatas
+// (raiz quadrada de racional) permite que F(b)−F(a) publique (2/3)·9^(3/2) = 18 EXATO
+// (SymPy integrate(sqrt(x),(x,0,9))=18; conferido em tmp/evidence_fase_b.py).
+bool rational_power_closes_route(const Expression& x) {
   IntegrateOptions gap_options;
   gap_options.constants = ConstantPolicy::None;
   const IntegrationResult gap =
       integrate_definite(sqrt(x), IteratedRange{x, number(0), number(9)}, gap_options);
+  const auto value = gap.value.try_rational();
   say(std::string("(bonus) integrate_definite(sqrt(x), [0,9]) = ") +
-      integration_status_name(gap.status) + " (recusa nomeada, esperada)\n");
-  return gap.status == IntegrationStatus::Unevaluated;
+      integration_status_name(gap.status) + " = " + (value ? rational_text(*value) : std::string("?")) +
+      " (fecha por SER-BIN; SymPy = 18)");
+  return gap.status == IntegrationStatus::Closed && value.has_value() && *value == Rational(18);
 }
 
 }  // namespace
@@ -81,7 +85,7 @@ int main() {
   const Expression x = symbol("x");
   const Expression f = 3 * pow(x, 2) + 2 * x;
   const bool ok = exact_routes(f, x) && numeric_route_within_radius(f, x)
-                  && named_absence_route(x);
+                  && rational_power_closes_route(x);
   say("conferencia: fechada==12 exato, TFC==12 via equivalent(), numerica dentro do raio.\n" +
       std::string(ok ? "\nDEMO OK: rotas fechada/TFC/numérica concordam em 12." : "\nDEMO FALHOU") + "\n");
   std::fflush(stdout);

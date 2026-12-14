@@ -122,7 +122,7 @@ const NetCase kCases[] = {
     make_integral("CLM-ID09b", CaseMeta{"INT-04", "verify_net_cases.py ([x log x - x]₁²)", "GAP medido @HEAD: mesma família unevaluated em [1,2]; valor externamente julgado", "", true}, "log(x)", "x", "1", "2", "", "closed", "2*log(2)-1"),
     make_integral("CLM-ID10", CaseMeta{"CAL-001", "verify_calculus.py", "polo na EXTREMITADE: divergente (não PV-only: lado único exclui PV bilat.)", "", false}, "1/x", "x", "0", "1", "", "divergent", ""),
     make_integral("CLM-ID11", CaseMeta{"—", "verify_net_cases.py ([x eˣ - eˣ]₀¹ = 0-(-1))", " partes: fechado e exato", "", false}, "x*exp(x)", "x", "0", "1", "", "closed", "1"),
-    make_integral("CLM-ID12", CaseMeta{"INT-04", "verify_calculus.py (ausência aceitável)", "GAP medido @HEAD: definida trig sem avaliação; numerica vive em nintegrate", "", true}, "sin(x)", "x", "0", "1", "", "unevaluated", ""),
+    make_integral("CLM-ID12", CaseMeta{"INT-04", "verify_calculus.py (sympy: integrate(sin(x),(x,0,1))=1-cos(1); [DEF-EVAL] repin do gap INT-04 — agora fecha por FTC-exata com valor simbólico)", "Repin: antes 'unevaluated' (ausência aceitável); fechado pelo lote FASE-B DEF-EVAL; decimal mpmath 0.459697694131860285440585536316", "", false}, "sin(x)", "x", "0", "1", "", "closed", "1-cos(1)"),
 };
 }  // namespace table_calculus
 
@@ -197,7 +197,7 @@ const NetCase kCases[] = {
     make_integral("H-I01", CaseMeta{"—", "verify_net_cases.py ([x⁴/4]₀²)", "", "", true}, "x^3", "x", "0", "2", "", "closed", "4"),
     make_integral("H-I02", CaseMeta{"—", "verify_net_cases.py", "", "", true}, "3*x+1", "x", "0", "1", "", "closed", "5/2"),
     make_integral("H-I03", CaseMeta{"CAL-001", "verify_net_cases.py (polo FORA do intervalo)", "", "", true}, "x^-2", "x", "1", "3", "", "closed", "2/3"),
-    make_integral("H-I04", CaseMeta{"TRG-03", "verify_net_cases.py (arctan 1 = π/4)", "", "", true}, "1/(x^2+1)", "x", "0", "1", "", "closed", "pi/4"),
+    make_integral("H-I04", CaseMeta{"TRG-03", "verify_net_cases.py (arctan 1 = π/4 via mpmath dps60 = 0.785398163397448309614538767882)", "[DEF-EVAL] fecha em π/4: dobra local arctan(±1)=±π/4 (ramo principal sem ambiguidade); demais valores notáveis fora-de-zero seguem gap TRG-03d", "", false}, "1/(x^2+1)", "x", "0", "1", "", "closed", "pi/4"),
     make_integral("H-I05", CaseMeta{"—", "verify_net_cases.py ([(x+1)³/3]₀²)", "", "", true}, "(x+1)^2", "x", "0", "2", "", "closed", "26/3"),
     make_integral("H-I06", CaseMeta{"CAL-001", "verify_calculus.py (polo 2 ∈ [0,3])", "", "", false}, "(3*x+3)/(x-2)^2", "x", "0", "3", "", "divergent", ""),
     make_taylor("H-T01", CaseMeta{"N3", "verify_net_cases.py", "", "", true}, "exp(x)", "x", 4, "1+x+x^2/2+x^3/6"),

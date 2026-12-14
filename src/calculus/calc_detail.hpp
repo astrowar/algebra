@@ -70,5 +70,11 @@ struct AffineShape {
 };
 std::optional<AffineShape> affine_shape(const Expression& expr, const Expression& var);
 
+// Valor FECHADO bem-definido em R: sem simbolo livre, sem log/potencia fora do dominio real
+// (log(q<=0), q^(-k) com q=0, 0^0, base negativa com expoente fracionario). Constantes como e,
+// pi ou e^1 NAO colapsam — permanecem estrutura EXATA; o predicado so responde "esta definido?".
+// Consumidores: publicacao DEF-EVAL de integrais definidas e coeficientes TRG-03d de series.
+bool is_closed_form(const Expression& value);
+
 }  // namespace calc_detail
 }  // namespace symmath

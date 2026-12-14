@@ -1017,9 +1017,13 @@ void calculus_integrate_options_checks() {
 void xdo03_regiao_check(const Expression& source, const IteratedRange& inner,
                         const IteratedRange& outer) {
   const IntegrationResult regiao = integrate_iterated(source, {inner, outer});
-  check(regiao.status == IntegrationStatus::ConditionalUnchecked && regiao.unverified() &&
-            equivalent(regiao.value, make_add({number(1), make_mul({number(-1), cos(number(1))})})),
-        "[XDO-03] integracao sobre regiao aninhada: 1−cos(1) formal condicional");
+  // [DEF-EVAL repin] o estágio externo agora publica a FTC-EXATA F(b)−F(a) como estrutura fechada
+  // (mesma base de confiança do Closed público: oráculo + gate CAL-001); ConditionalUnchecked
+  // era o contrato da forma FORMAL antiga. Valor conferido POR OUTRO MEIO: substituição u=x² à
+  // mão + SymPy integrate(x*sin(x^2),(x,0,1)) = (1−cos(1))/2 → região 2× = 1−cos(1).
+  check(regiao.status == IntegrationStatus::Closed && equivalent(regiao.value,
+            make_add({number(1), make_mul({number(-1), cos(number(1))})})),
+        "[XDO-03/DEF-EVAL] integracao sobre regiao aninhada fecha 1−cos(1) por FTC-exata");
 }
 
 // [XDO-03] Bloco "Regioes" realocado statement-a-statement para fora de test_calculus_surface
@@ -1060,7 +1064,13 @@ void test_calculus_surface() {   // janela do detector fl: só ESTE parênteses 
   check(indefinite.has_free_constant && !indefinite.needs_conditions(),
         "familia +C declarada; nenhuma condicao fabricada");
   const IntegrationResult definite = integrate_definite(source, IteratedRange{X(), number(0), number(1)});
-  check(definite.value.is_null(), "integral definida sem resultado exato dobrável (polo/símbolo)");
+  // [DEF-EVAL repin] ∫₀¹x·sen(x²) agora FECHA em (1−cos 1)/2 — valor simbólico exato publicado
+  // sem dobra racional (SymPy integrate(x*sin(x^2),(x,0,1)); verificado à mão por u=x²).
+  check(definite.status == IntegrationStatus::Closed &&
+            equivalent(expand(definite.value),
+                       make_mul({rational(1, 2),
+                                 make_add({number(1), make_mul({number(-1), cos(number(1))})})})),
+        "integral definida fecha por DEF-EVAL: ∫₀¹x·sen(x²) = (1−cos 1)/2 (SymPy)");
 
   calculus_integrate_options_checks();
 

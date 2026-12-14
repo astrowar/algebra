@@ -7,6 +7,8 @@
 // correção pontual não escape por ter testado só um caso.
 #include "harness.hpp"
 
+#include "symmath/core/constants.hpp"   // euler() no alvo dedicado de e (DEF-EVAL)
+
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -32,11 +34,35 @@ void roundtrip_one_family(const DerivFamily& family, const IntegrateOptions& cle
   const IntegrationResult primitive = definite.resolved() ? integrate(family.f, X(), clean)
                                                           : IntegrationResult{};
   if (!definite.resolved() || !primitive.resolved()) return;
+  // [DEF-EVAL repin] a comparação rota-a-rota exige NORMALIZAÇÃO pública das bordas (cos(0)/exp(0)
+  // não dobram fora do motor) — vale para resultados RACIONAIS dobráveis; formas simbólicas
+  // fechadas (e−1−cos 1 etc.) têm alvo independente explícito nos checks dedicados abaixo.
+  if (!definite.value.try_rational()) {
+    check(definite.status == IntegrationStatus::Closed &&
+              equivalent(differentiate(primitive.value, X()), expand(family.f)),
+          std::string("rota simbólica sonora: primitiva derivada confere com f (valor fechado ") +
+              family.tag + ")");
+    return;
+  }
   // Valor definido vs F(b)-F(a) da primitiva: mesma resposta por rotas diferentes.
   const Expression fa = full_simplify(substitute(primitive.value, {{X(), N(1)}}))
                     - full_simplify(substitute(primitive.value, {{X(), N(0)}}));
   check(equivalent(definite.value, fa),
         std::string("rotas concordam: integrada [") + family.tag + ",0,1] ≡ F(1)-F(0)");
+}
+
+// Alvo independente ([DEF-EVAL]): ∫₀¹(x²eˣ+sen x) = e−2 + (1−cos 1) = e−1−cos(1)
+// (SymPy integrate(x^2*exp(x)+sin(x),(x,0,1)); decimais mpmath dps60 no evidence do lote).
+void roundtrip_mista_alvo_dedicado() {
+  group("propriedade_roundtrip_misto");
+  IntegrateOptions clean;
+  clean.constants = ConstantPolicy::None;
+  const IntegrationResult r =
+      integrate_definite(sq(X()) * exp(X()) + sin(X()), IteratedRange{X(), N(0), N(1)}, clean);
+  const Expression alvo =
+      make_add({euler(), number(-1), make_mul({number(-1), cos(number(1))})});
+  check(r.status == IntegrationStatus::Closed && equivalent(expand(r.value), expand(alvo)),
+        "∫₀¹(x²eˣ+sen x) = e−1−cos(1) exato (SymPy; [DEF-EVAL])");
 }
 
 // ---------------------------------------------------------------------------
@@ -52,6 +78,7 @@ void roundtrip_derivative_integral() {
       {"exponencial mista x^2 e^x + sin(x)", sq(X()) * exp(X()) + sin(X())},
   };
   for (const DerivFamily& family : families) { roundtrip_one_family(family, clean); }
+  roundtrip_mista_alvo_dedicado();
 
   // Política nomeada: resultado carrega a constante livre explicitamente.
   const IntegrationResult with_c = integrate(differentiate(sq(X()), X()), X());
@@ -182,12 +209,19 @@ void definite_interval_additivity() {
             && equivalent(left.value + right.value, whole.value),
       "ADITIVIDADE DE INTERVALO: ∫₀¹+∫₁³ = ∫₀³ de x²");
 
-  // Aditividade no integrando — COM ausência honesta quando a família não fecha (medido HEAD):
-  // x²+sin não fecha definida; a lei exige igualdade OU ausência explícita, nunca valor errado.
+  // Aditividade no integrando — [DEF-EVAL repin]: x²+sen AGORA fecha (primitiva x³/3−cos x
+  // confirmada pelo oráculo); a guarda original só fazia sentido quando UM dos lados ficava
+  // aberto. Mantida como implicação (Closed composto exige o lado sin resolvido) + alvo
+  // independente: ∫₀¹(x²+sen) = 1/3+(1−cos 1) = 4/3−cos(1) (SymPy).
   const IntegrationResult summed = integrate_definite(sq(X()) + sin(X()), IteratedRange{X(), N(0), N(1)}, clean);
   const IntegrationResult alone_sin = integrate_definite(sin(X()), IteratedRange{X(), N(0), N(1)}, clean);
-  check(summed.status != IntegrationStatus::Closed || !alone_sin.resolved(),
-      "ADITIVIDADE DO INTEGRANDO: soma não-fechada não pode publicar valor parcial trapaceiro");
+  check(!(summed.status == IntegrationStatus::Closed && !alone_sin.resolved()),
+      "ADITIVIDADE DO INTEGRANDO: soma nunca publica valor parcial trapaceiro");
+  const Expression alvo_soma =
+      make_add({rational(4, 3), make_mul({number(-1), cos(number(1))})});
+  check(summed.status == IntegrationStatus::Closed &&
+            equivalent(expand(summed.value), expand(alvo_soma)),
+        "ADITIVIDADE DO INTEGRANDO: ∫₀¹(x²+sen) = 4/3−cos(1) (SymPy; DEF-EVAL fecha os dois lados)");
 }
 
 // Concordância FTC: rota simbólica vs quadratura de alta precisão (nintegrate).

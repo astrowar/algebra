@@ -53,6 +53,12 @@ std::optional<double> rational_to_double(const Rational& value);
 // Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
 std::optional<Rational> exact_power(Rational base, long long exponent);
 
+// Potência RACIONAL exata (b)^(m/n) com raiz EXATA de base racional: a raiz n-ésima de numerador
+// e denominador deve ser inteiro exato (base negativa só admite índice ímpar — único ramo real).
+// Auto-conferido elevando o candidato de volta a n. Teto simétrico ao inteiro: |m|,n <= 64.
+// Ausência honesta quando a raiz não é exata (√2 fica estrutural, jamais aproximado).
+std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent);
+
 // EvEqual(l,r) entra como l-r; expressão solta entra como f=0 pressuposto. Nulo => nullopt;
 // lados != 2 em igualdade também. Consumido por roots.find_root e solver/numeric.bracketed_root
 // (uma única leitura do contrato "equação ou função" entre os módulos numéricos).
