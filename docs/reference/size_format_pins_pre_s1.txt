@@ -1,0 +1,30 @@
+null                         | <null>
+symbol                       | x
+constant_pi                  | pi
+number_int                   | -42
+number_rat                   | mul(3,pow(4,-1))
+add                          | add(x,y)
+mul                          | mul(x,2)
+pow                          | pow(x,3)
+div_sugar                    | mul(1,pow(add(x,1),-1))
+pow_neg                      | pow(x,-2)
+sin                          | sin(x)
+atan2_custom_shape           | tan(x,y)
+numeric_payload              | ~1.500000
+complex_re_im                | 3+4i
+complex_neg_im               | 3+mul(-3,pow(4,-1))i
+complex_pure_im              | 0+xi
+extended                     | +infinity
+list                         | list(x,y)
+holdish_inactive             | inactive(add(x,x))
+derivative                   | cos(x)
+join_default                 | x ; y ; 1
+nested_deep                  | add(mul(pow(x,2),sin(y)),mul(1,pow(add(x,1),-1)))
+assump_positive              | positive(x)
+assump_greater               | greater(x,y)
+assump_equal                 | equal(x==y)
+assump_multi                 | real(x), nonzero(y), less(x,y)
+into_exact_cap               | 8
+into_one_less                | 8
+into_null_buf                | 8
+into_assump_required         | 30
