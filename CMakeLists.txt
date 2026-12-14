@@ -301,32 +301,32 @@ endif()
 # --- Rede de testes da missão "rede" -------------------------------------------------------
 #
 # Frentes 1/3/5 (suítes C++ diretas: regressão dos achados, propriedades matemáticas, funções
-# abstratas) viraram o binário consolidado symmath_net_regression. Frentes 2/4 (casos JSON Lines)
-# serão migrados para tabelas C++ no próximo lote; por enquanto os runners por área permanecem
-# separados — NENHUM destes alvos entra no alvo embarcado (embedded_min) nem nos portões de módulo.
+# abstratas) viraram o binário consolidado symmath_net_regression; as frentes JSON Lines foram
+# migradas para tabelas C++ (net_corpus.hpp). NENHUM destes alvos entra no alvo embarcado
+# (embedded_min) nem nos portões de módulo.
 add_executable(symmath_net_regression
   tests/run_net_regression_tests.cpp
+  tests/net/corpus_suites.cpp
   tests/regression/failures_regression_test.cpp
   tests/regression/properties_test.cpp
   tests/regression/abstract_functions_net.cpp)
 target_link_libraries(symmath_net_regression PRIVATE symmath)
 add_test(NAME net_regressions COMMAND symmath_net_regression regressions)
 set_tests_properties(net_regressions PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+# Corpus tabelado (tests/net/net_corpus.hpp): uma entrada ctest para as seis famílias históricas
+# (equivalence/solve/calculus/series/algebra/holdout) — o executável seleciona pelo filtro "corpus".
+add_test(NAME net_corpus COMMAND symmath_net_regression corpus)
+set_tests_properties(net_corpus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_net_regression)
 
-set(SYMMATH_NET_AREAS equivalence solve calculus series algebra holdout)
-foreach(area IN LISTS SYMMATH_NET_AREAS)
-  add_executable(run_${area}_net tests/net/run_${area}_net.cpp)
-  target_link_libraries(run_${area}_net PRIVATE symmath)
-  target_compile_definitions(run_${area}_net PRIVATE
-      SYMMATH_NET_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
-  add_test(NAME net_${area} COMMAND run_${area}_net)
-  add_dependencies(check run_${area}_net)
-endforeach()
+# Corpus migrados: os seis runners run_<area>_net e o foreach SYMMATH_NET_AREAS desapareceram —
+# os casos vivem em tests/net/net_corpus.hpp (tabela C++ canônica, sem SYMMATH_NET_DATA_DIR).
 
-# Verificador EXTERNO independente (SymPy/mpmath >=50 dígitos): roda cada runner em --emit e
-# julga todas as linhas. Sai não-zero se houver DEFECT ou expectativa-ruim; GAP/UNKNOWN são
-# reportados sem falhar (ausência é comportamento legítimo da casa).
+# Verificador EXTERNO independente (SymPy/mpmath >=50 dígitos): ÚNICO gate de verificação externa —
+# roda o binário consolidado em --emit (todas as famílias das tabelas C++) e julga todas as linhas.
+# Sai não-zero se houver DEFECT ou expectativa-ruim; GAP/UNKNOWN são reportados sem falhar
+# (ausência é comportamento legítimo da casa). Antes eram seis runners JSONL; hoje há UMA tabela
+# canônica em tests/net/net_corpus.hpp e UM caminho de emissão.
 # BASH_EXECUTABLE precisa ser descoberto ANTES do if abaixo: num configure FRESCO a variável
 # ainda estaria vazia e o teste nunca seria registrado (silenciosamente consertado só no segundo
 # configure, quando o find_program daqui embaixo já populou o cache — bug observado em configure limpo).
@@ -335,9 +335,7 @@ find_program(PY_VERIFY_EXECUTABLE NAMES python3 python)
 if(BASH_EXECUTABLE AND PY_VERIFY_EXECUTABLE)
   add_test(NAME net_external_verify
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/audit/net_verifiers.sh
-                   $<TARGET_FILE:run_equivalence_net> $<TARGET_FILE:run_solve_net>
-                   $<TARGET_FILE:run_calculus_net> $<TARGET_FILE:run_series_net>
-                   $<TARGET_FILE:run_algebra_net> $<TARGET_FILE:run_holdout_net>
+                   $<TARGET_FILE:symmath_net_regression>
                    ${PY_VERIFY_EXECUTABLE}
                    ${CMAKE_SOURCE_DIR}/tools/audit/verify_net_cases.py)
 endif()

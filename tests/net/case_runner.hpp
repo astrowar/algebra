@@ -1,76 +1,136 @@
-// Runner de casos JSON Lines para a rede de testes (frentes 1–4 da missão "rede de testes").
+// Runner de casos da rede de testes sobre TABELAS C++ (frentes 1–4 da missão "rede").
 //
-// Um binário por área (equivalence / solve / calculus / series / algebra / holdout) consome
-// este runner; os CASOS vivem em tests/data/*.jsonl. O runner:
+// Migração (missão "simplificar"): os casos viviam em tests/data/*.jsonl carregados em runtime
+// via SYMMATH_NET_DATA_DIR; agora vivem em tests/net/net_corpus.hpp como tabelas estáticas
+// tipadas dentro do próprio executável — sem caminho externo, sem parser de JSON, visíveis ao
+// CTest e ao depurador. O formato dos CASOS (campos por categoria, DSL, política de GAP e
+// KNOWN-DEFECT) é o documentado em docs/tests/runner_schema.md.
+//
+// O runner:
 //   1. executa o motor e compara com o `esperado` declarado (verificável DENTRO do processo);
 //   2. com --emit <arquivo>, imprime uma linha JSON por caso com a serialização s-expression
 //      do que o motor produziu, para o verificador EXTERNO tools/audit/verify_net_cases.py
-//      julgar com mpmath/SymPy >= 50 dígitos (padrão dos probes de auditoria).
+//      julgar com mpmath/SymPy >= 50 dígitos (padrão dos probes de auditoria). Formato de saída
+//      IDÊNTICO ao dos runners JSONL antigos (chave ordenada, mesmo escape) — diffs antes/depois.
 //
-// KNOWN-DEFECT: campo "known_defect":"ID" marca um caso cujo esperado é o valor CORRETO mas o
-// motor tem defeito provado (docs/audit/failures.jsonl ou shortcut_failures.jsonl). Quando o
-// caso falha, entra como "[KNOWN-DEFECT:ID]" no log (não é falha dura, mas é REPORTADO sempre —
-// nunca suprimido nem escondido). Se o defeito for corrigido, o caso passa a verificar direto.
-// AUSÊNCIA nunca falha o teste: recusar sem palpite é comportamento legítimo da casa.
+// KNOWN-DEFECT: campo known_defect marca um caso cujo esperado é o valor CORRETO mas o motor tem
+// defeito provado catalogado. Quando o caso falha, entra como "[KNOWN-DEFECT:ID]" no log (não é
+// falha dura, mas é REPORTADO sempre — nunca suprimido nem escondido). Se o defeito for corrigido,
+// o caso passa a verificar direto. AUSÊNCIA nunca falha o teste: recusar sem palpite é
+// comportamento legítimo da casa.
 #pragma once
 
 #include "../harness.hpp"
 #include "expr_parser.hpp"
-#include "json_mini.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <functional>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace symmath::testing::net {
 
-struct NetCase {
-  std::string id;
-  std::string categoria;
-  std::string decisao;          // DEC-xx / N-x / IDs de auditoria que o caso exercita
-  std::string verificador;      // nome do verificador independente responsável pela linha
-  std::string nota;
-  std::string known_defect;     // vazio = não marcado
-  bool ausencia = false;        // documenta ausência esperada; nunca falha o teste
-  JsonValue entrada;            // objeto "entrada"
-  JsonValue esperado;           // objeto "esperado"
+using S = std::string_view;   // campos de caso são literais estáticos: nada de alocação.
+
+struct CaseMeta {
+  S decisao;          // DEC-xx / N-x / IDs de auditoria que o caso exercita
+  S verificador;      // nome do verificador independente responsável pela linha
+  S nota;             // contexto humano (origem do achado, construção do caso)
+  S known_defect;     // vazio = não marcado
+  bool ausencia = false;   // documenta ausência esperada; nunca falha o teste
 };
 
-inline NetCase case_from_json(const JsonValue& value) {
+struct NetCase {
+  S id;
+  S categoria;
+  CaseMeta meta;
+  // entrada (view vazia = campo ausente no caso original)
+  S lhs, rhs, expr, f, var, point, direction, lo, hi, eq, unk, hypotheses, premises;
+  long long order = -1;       // taylor_eq: ordem (-1 = ausente, inválido para a categoria)
+  long long want_count = -1;  // solve: contagem esperada (-1 = ausente)
+  // esperado
+  S want_value, want_status, contain_nonzero;
+  bool want_proof = false;            // rat_eq: prova == "true"
+  bool proves_under_hypotheses = false;  // eq_cond: com_hipotese == "true"
+};
+
+// --- fábricas por categoria: Expressions construídas a partir dos CAMPOS tipados ------------
+// (C++17: sem inicialização designada — cada fábrica preenche os campos da sua categoria.)
+inline NetCase base_case(S id, S categoria, CaseMeta meta) {
   NetCase net_case;
-  net_case.id = value.get("id");
-  net_case.categoria = value.get("categoria");
-  net_case.decisao = value.get("decisao");
-  net_case.verificador = value.get("verificador");
-  net_case.nota = value.get("nota");
-  net_case.known_defect = value.get("known_defect");
-  net_case.ausencia = value.flag("ausencia");
-  auto entrada_it = value.object.find("entrada");
-  if (entrada_it != value.object.end()) net_case.entrada = entrada_it->second;
-  auto esperado_it = value.object.find("esperado");
-  if (esperado_it != value.object.end()) net_case.esperado = esperado_it->second;
-  if (net_case.id.empty()) symmath::reject("caso sem 'id'");
-  if (net_case.categoria.empty()) symmath::reject("caso sem 'categoria'");
+  net_case.id = id;
+  net_case.categoria = categoria;
+  net_case.meta = meta;
   return net_case;
 }
 
-inline std::vector<NetCase> load_cases(const std::string& path) {
-  std::ifstream file(path);
-  if (!file) symmath::reject("case_runner: não consigo abrir " + path);
-  std::vector<NetCase> cases;
-  std::string line;
-  while (std::getline(file, line)) {
-    const auto first_non_space = line.find_first_not_of(" \t\r");
-    if (first_non_space == std::string::npos || line[first_non_space] == '#') continue;
-    // Erro de linha malformada passa pelo ponto único da casa (core/trap.hpp): com exceções
-    // vira domain_error capturável no main; sem exceções vira trap nomeado (abort visível).
-    cases.push_back(case_from_json(JsonLineParser::parse_line(line)));
-  }
-  return cases;
+inline NetCase make_eq(S id, S cat, CaseMeta meta, S lhs, S rhs) {
+  NetCase c = base_case(id, cat, meta);
+  c.lhs = lhs; c.rhs = rhs;
+  return c;
 }
+
+inline NetCase make_eq_cond(S id, CaseMeta meta, S lhs, S rhs, S hypotheses, bool proves) {
+  NetCase c = base_case(id, "eq_cond", meta);
+  c.lhs = lhs; c.rhs = rhs; c.hypotheses = hypotheses; c.proves_under_hypotheses = proves;
+  return c;
+}
+
+inline NetCase make_rat_eq(S id, CaseMeta meta, S lhs, S rhs, bool proof,
+                           S premises = "", S contain_nonzero = "") {
+  NetCase c = base_case(id, "rat_eq", meta);
+  c.lhs = lhs; c.rhs = rhs; c.premises = premises;
+  c.want_proof = proof; c.contain_nonzero = contain_nonzero;
+  return c;
+}
+
+inline NetCase make_solve(S id, CaseMeta meta, S eq, S unk, S hypotheses,
+                          S status = "", long long count = -1) {
+  NetCase c = base_case(id, "solve", meta);
+  c.eq = eq; c.unk = unk; c.hypotheses = hypotheses;
+  c.want_status = status; c.want_count = count;
+  return c;
+}
+
+inline NetCase make_limit(S id, CaseMeta meta, S f, S var, S point, S direction,
+                          S hypotheses = "", S status = "", S value = "") {
+  NetCase c = base_case(id, "limit", meta);
+  c.f = f; c.var = var; c.point = point; c.direction = direction; c.hypotheses = hypotheses;
+  c.want_status = status; c.want_value = value;
+  return c;
+}
+
+inline NetCase make_integral(S id, CaseMeta meta, S f, S var, S lo, S hi, S hypotheses = "",
+                             S status = "", S value = "") {
+  NetCase c = base_case(id, "integral_definite", meta);
+  c.f = f; c.var = var; c.lo = lo; c.hi = hi; c.hypotheses = hypotheses;
+  c.want_status = status; c.want_value = value;
+  return c;
+}
+
+inline NetCase make_derivative(S id, CaseMeta meta, S f, S var, S value) {
+  NetCase c = base_case(id, "derivative_eq", meta);
+  c.f = f; c.var = var; c.want_value = value;
+  return c;
+}
+
+inline NetCase make_taylor(S id, CaseMeta meta, S f, S var, long long order, S value) {
+  NetCase c = base_case(id, "taylor_eq", meta);
+  c.f = f; c.var = var; c.order = order; c.want_value = value;
+  return c;
+}
+
+inline NetCase make_op(S id, S categoria, CaseMeta meta, S expr) {
+  NetCase c = base_case(id, categoria, meta);
+  c.expr = expr;
+  return c;
+}
+
+// --- hypothèse/direction/status parsers (inalterados da rede anterior) ----------------------
 
 // "positive(x); nonzero(a)" → Assumptions tipadas pela MESMA fábrica pública da API.
 inline std::vector<Assumption> hypothesis_items(const std::string& trimmed) {
@@ -87,7 +147,8 @@ inline std::vector<Assumption> hypothesis_items(const std::string& trimmed) {
   symmath::reject("hipotese desconhecida: " + kind);
 }
 
-inline Assumptions parse_hypotheses(const std::string& text) {
+inline Assumptions parse_hypotheses(std::string_view view) {
+  const std::string text{view};
   std::vector<Assumption> items;
   std::size_t start = 0;
   while (start <= text.size()) {
@@ -104,22 +165,22 @@ inline Assumptions parse_hypotheses(const std::string& text) {
   return Assumptions{items};
 }
 
-inline Direction parse_direction(const std::string& name) {
+inline Direction parse_direction(std::string_view name) {
   if (name.empty() || name == "two_sided") return Direction{DirectionKind::TwoSided, Expression()};
   if (name == "from_above") return Direction{DirectionKind::FromAbove, Expression()};
   if (name == "from_below") return Direction{DirectionKind::FromBelow, Expression()};
-  symmath::reject("direction desconhecida: " + name);
+  symmath::reject("direction desconhecida: " + std::string(name));
 }
 
-inline LimitStatus limit_status_by_name(const std::string& name) {
+inline LimitStatus limit_status_by_name(std::string_view name) {
   if (name == "exists") return LimitStatus::Exists;
   if (name == "does_not_exist") return LimitStatus::DoesNotExist;
   if (name == "bounded") return LimitStatus::Bounded;
   if (name == "unknown") return LimitStatus::Unknown;
-  symmath::reject("limit status desconhecido: " + name);
+  symmath::reject("limit status desconhecido: " + std::string(name));
 }
 
-inline IntegrationStatus integration_status_by_name(const std::string& name) {
+inline IntegrationStatus integration_status_by_name(std::string_view name) {
   if (name == "closed") return IntegrationStatus::Closed;
   if (name == "unresolved") return IntegrationStatus::Unresolved;
   if (name == "conditional") return IntegrationStatus::Conditional;
@@ -128,19 +189,20 @@ inline IntegrationStatus integration_status_by_name(const std::string& name) {
   if (name == "divergent") return IntegrationStatus::Divergent;
   if (name == "proven_non_elementary") return IntegrationStatus::ProvenNonElementary;
   if (name == "unevaluated") return IntegrationStatus::Unevaluated;
-  symmath::reject("integration status desconhecido: " + name);
+  symmath::reject("integration status desconhecido: " + std::string(name));
 }
 
-inline SolveStatus solve_status_by_name(const std::string& name) {
+inline SolveStatus solve_status_by_name(std::string_view name) {
   if (name == "complete") return SolveStatus::Complete;
   if (name == "generic") return SolveStatus::Generic;
   if (name == "branch_limited") return SolveStatus::BranchLimited;
   if (name == "unknown") return SolveStatus::Unknown;
-  symmath::reject("solve status desconhecido: " + name);
+  symmath::reject("solve status desconhecido: " + std::string(name));
 }
 
 // ---------------------------------------------------------------------------
-// Saída JSONL para o verificador externo (re-emite a linha do caso + o veredito do motor).
+// Emissão JSONL para o verificador externo — MESMO formato dos runners JSONL antigos:
+// chaves em ordem alfabética (como std::map), mesmo escape (" e \), números crus.
 inline std::string escape_json(const std::string& text) {
   std::string out;
   for (const char c : text) {
@@ -150,38 +212,74 @@ inline std::string escape_json(const std::string& text) {
   return out;
 }
 
-inline std::string dump_json(const JsonValue& value) {
-  switch (value.kind) {
-    case JsonValue::Kind::Null: return "null";
-    case JsonValue::Kind::Bool: return value.boolean ? "true" : "false";
-    case JsonValue::Kind::Number: return value.text;
-    case JsonValue::Kind::String: return "\"" + escape_json(value.text) + "\"";
-    case JsonValue::Kind::Array: {
-      std::string out = "[";
-      for (std::size_t i = 0; i < value.array.size(); ++i) {
-        if (i) out += ",";
-        out += dump_json(value.array[i]);
-      }
-      return out + "]";
-    }
-    case JsonValue::Kind::Object: {
-      std::string out = "{";
-      bool first = true;
-      for (const auto& [key, item] : value.object) {
-        if (!first) out += ",";
-        first = false;
-        out += "\"" + escape_json(key) + "\":" + dump_json(item);
-      }
-      return out + "}";
-    }
+using JsonField = std::pair<std::string, std::string>;   // chave → valor já serializado
+
+inline std::string json_object(std::vector<JsonField> fields) {
+  std::sort(fields.begin(), fields.end(),
+            [](const JsonField& a, const JsonField& b) { return a.first < b.first; });
+  std::string out = "{";
+  for (std::size_t i = 0; i < fields.size(); ++i) {
+    if (i) out += ",";
+    out += "\"" + escape_json(fields[i].first) + "\":" + fields[i].second;
   }
-  return "null";
+  return out + "}";
+}
+
+inline std::string json_str(S text) { return "\"" + escape_json(std::string(text)) + "\""; }
+
+// Reconstrói o objeto "entrada" de um caso com EXATAMENTE as chaves do caso original.
+inline std::string entrada_json(const NetCase& c) {
+  const S categoria = c.categoria;
+  std::vector<JsonField> fields;
+  const auto put = [&fields](const char* key, S value) { fields.emplace_back(key, json_str(value)); };
+  if (categoria == "eq_true" || categoria == "eq_false" || categoria == "rat_eq") {
+    put("lhs", c.lhs); put("rhs", c.rhs);
+    if (!c.premises.empty()) put("premissas", c.premises);
+  } else if (categoria == "eq_cond") {
+    put("lhs", c.lhs); put("rhs", c.rhs); put("hipotese", c.hypotheses);
+  } else if (categoria == "limit") {
+    put("f", c.f); put("var", c.var); put("point", c.point);
+    if (!c.direction.empty()) put("direction", c.direction);
+    if (!c.hypotheses.empty()) put("hipotese", c.hypotheses);
+  } else if (categoria == "integral_definite") {
+    put("f", c.f); put("var", c.var); put("lo", c.lo); put("hi", c.hi);
+    if (!c.hypotheses.empty()) put("hipotese", c.hypotheses);
+  } else if (categoria == "derivative_eq") {
+    put("f", c.f); put("var", c.var);
+  } else if (categoria == "taylor_eq") {
+    put("f", c.f); put("var", c.var);
+    fields.emplace_back("order", std::to_string(c.order));
+  } else if (categoria == "solve") {
+    put("eq", c.eq); put("unk", c.unk);
+    if (!c.hypotheses.empty()) put("hipotese", c.hypotheses);
+  } else {   // apart_eq / rule_domain_guard
+    put("expr", c.expr);
+  }
+  return json_object(std::move(fields));
+}
+
+// Reconstrói o objeto "esperado" com exatamente as chaves do caso original.
+inline std::string esperado_json(const NetCase& c) {
+  std::vector<JsonField> fields;
+  if (c.categoria == "eq_cond")
+    fields.emplace_back("com_hipotese", json_str(c.proves_under_hypotheses ? "true" : "refuse"));
+  if (c.categoria == "rat_eq") {
+    fields.emplace_back("prova", json_str(c.want_proof ? "true" : "false"));
+    if (!c.contain_nonzero.empty())
+      fields.emplace_back("contem_nonzero", json_str(c.contain_nonzero));
+  }
+  if (!c.want_status.empty())
+    fields.emplace_back("status", json_str(c.want_status));
+  if (c.want_count >= 0) fields.emplace_back("count", std::to_string(c.want_count));
+  if (!c.want_value.empty())
+    fields.emplace_back("value", json_str(c.want_value));
+  return json_object(std::move(fields));
 }
 
 struct CaseOutcome {
   bool pass = true;                // divergência motor×esperado (excluindo known-defect hits)
   bool known_defect_hit = false;   // motor falhou o esperado correto sob marca [KNOWN-DEFECT]
-  bool gap = false;                // ausência legítima aceita via "ausencia":true
+  bool gap = false;                // ausência legítima aceita via ausencia:true
   std::string engine;              // resumo compacto (log/emit)
   std::string engine_ser;          // s-expression do resultado (para verify_net_cases.py)
 };
@@ -195,15 +293,15 @@ class CaseVerdict {
   void operator()(bool condition, const std::string& description,
                   const std::function<bool()>& absent = nullptr) const {
     if (condition) { check(true, description); return; }
-    if (!net_case_.known_defect.empty()) {
+    if (!net_case_.meta.known_defect.empty()) {
       outcome_.known_defect_hit = true;
       outcome_.pass = false;
-      std::cout << "  [KNOWN-DEFECT:" << net_case_.known_defect << "] " << description << "\n"
+      std::cout << "  [KNOWN-DEFECT:" << net_case_.meta.known_defect << "] " << description << "\n"
                 << "    valor correto documentado; valida externamente via "
-                << net_case_.verificador << "\n";
+                << net_case_.meta.verificador << "\n";
       return;
     }
-    if (net_case_.ausencia && absent && absent()) {
+    if (net_case_.meta.ausencia && absent && absent()) {
       outcome_.gap = true;
       std::cout << "  GAP (completude): " << description
                 << "\n    ausência aceita pela casa; registrada para o coverage_map\n";
@@ -219,59 +317,58 @@ class CaseVerdict {
   CaseOutcome& outcome_;
 };
 
-// --- handlers por categoria (funções pequenas; dispatch em run_case abaixo) -------------
+// --- handlers por categoria (funções pequenas; dispatch em run_case abaixo) ---------------
 
 inline void handle_equivalence(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
   const bool want_true = (c.categoria == "eq_true");
-  const Expression lhs = parse_expression(c.entrada.get("lhs"));
-  const Expression rhs = parse_expression(c.entrada.get("rhs"));
+  const Expression lhs = parse_expression(c.lhs);
+  const Expression rhs = parse_expression(c.rhs);
   const bool got = equivalent(lhs, rhs);
   out.engine = got ? "true" : "false";
   out.engine_ser = "{\"lhs\":" + ser(lhs) + ",\"rhs\":" + ser(rhs) + "}";
   verdict(got == want_true,
-          "equivalent(" + c.entrada.get("lhs") + ", " + c.entrada.get("rhs") + ") == "
-              + (want_true ? "true" : "false") + (c.nota.empty() ? "" : " — " + c.nota),
+          "equivalent(" + std::string(c.lhs) + ", " + std::string(c.rhs) + ") == "
+              + (want_true ? "true" : "false")
+              + (c.meta.nota.empty() ? "" : " — " + std::string(c.meta.nota)),
           [&got]() { return !got; });
 }
 
 inline void handle_eq_cond(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  // DUPLA obrigatória: sem hipótese RECUSA; com hipótese segue `com_hipotese` (true|refuse).
-  const Expression lhs = parse_expression(c.entrada.get("lhs"));
-  const Expression rhs = parse_expression(c.entrada.get("rhs"));
-  const Assumptions hypotheses = parse_hypotheses(c.entrada.get("hipotese"));
+  // DUPLA obrigatória: sem hipótese RECUSA; com hipótese segue `proves_under_hypotheses`.
+  const Expression lhs = parse_expression(c.lhs);
+  const Expression rhs = parse_expression(c.rhs);
+  const Assumptions hypotheses = parse_hypotheses(c.hypotheses);
   const bool without = equivalent(lhs, rhs);
   const bool with = equivalent(lhs, rhs, hypotheses);
-  const bool want_with = (c.esperado.get("com_hipotese") == "true");
+  const bool want_with = c.proves_under_hypotheses;
   out.engine = std::string("sem_hyp=") + (without ? "true" : "false")
              + ",com_hyp=" + (with ? "true" : "false");
   out.engine_ser = "{\"lhs\":" + ser(lhs) + ",\"rhs\":" + ser(rhs) + "}";
-  verdict(!without, "COND sem hipotese recusa: " + c.entrada.get("lhs") + " vs " + c.entrada.get("rhs"));
+  verdict(!without, "COND sem hipotese recusa: " + std::string(c.lhs) + " vs " + std::string(c.rhs));
   verdict(with == want_with,
-          std::string("COND com hipotese[") + c.entrada.get("hipotese") + "] espera "
+          std::string("COND com hipotese[") + std::string(c.hypotheses) + "] espera "
               + (want_with ? "PROVA" : "RECUSA honesta (gap ausencia documentado)") + ": "
-              + c.entrada.get("lhs"),
+              + std::string(c.lhs),
           [want_with, with]() { return !want_with && !with; });
 }
 
 inline void handle_rat_eq(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
   // DEC-01(B): equivalência como função racional com domínio comum publicado.
-  const Expression lhs = parse_expression(c.entrada.get("lhs"));
-  const Expression rhs = parse_expression(c.entrada.get("rhs"));
-  const Assumptions premises = c.entrada.has("premissas")
-                                   ? parse_hypotheses(c.entrada.get("premissas"))
-                                   : Assumptions{};
+  const Expression lhs = parse_expression(c.lhs);
+  const Expression rhs = parse_expression(c.rhs);
+  const Assumptions premises = c.premises.empty() ? Assumptions{} : parse_hypotheses(c.premises);
   const auto proof = rational_equivalent(lhs, rhs, premises);
-  const bool want_proof = (c.esperado.get("prova") == "true");
+  const auto want_proof = c.want_proof;
   out.engine = proof ? ("provada, condicoes=" + std::to_string(proof->conditions.size()))
                      : "sem prova (nullopt)";
   verdict(static_cast<bool>(proof) == want_proof,
-          "rational_equivalent(" + c.entrada.get("lhs") + ", " + c.entrada.get("rhs")
+          "rational_equivalent(" + std::string(c.lhs) + ", " + std::string(c.rhs)
               + ") prova == " + (want_proof ? "true" : "false"));
-  if (!proof || !c.esperado.has("contem_nonzero")) return;
-  const Expression guard = parse_expression(c.esperado.get("contem_nonzero"));
+  if (!proof || c.contain_nonzero.empty()) return;
+  const Expression guard = parse_expression(c.contain_nonzero);
   out.engine += ",guard=" + std::string(proof->conditions.has_nonzero(guard) ? "presente" : "AUSENTE");
   verdict(proof->conditions.has_nonzero(guard),
-          "prova carrega condicao nonzero(" + c.esperado.get("contem_nonzero")
+          "prova carrega condicao nonzero(" + std::string(c.contain_nonzero)
               + ") — domínio comum não descartável");
 }
 
@@ -283,73 +380,69 @@ inline Expression parse_point(const std::string& point_text) {
 }
 
 inline void handle_limit(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  const Expression f = parse_expression(c.entrada.get("f"));
-  const LimitPoint lp{parse_expression(c.entrada.get("var")), parse_point(c.entrada.get("point")),
-                      parse_direction(c.entrada.get("direction"))};
-  const Assumptions assumptions = c.entrada.has("hipotese")
-                                      ? parse_hypotheses(c.entrada.get("hipotese"))
-                                      : Assumptions{};
+  const Expression f = parse_expression(c.f);
+  const LimitPoint lp{parse_expression(c.var), parse_point(std::string(c.point)),
+                      parse_direction(c.direction)};
+  const Assumptions assumptions = c.hypotheses.empty()
+                                      ? Assumptions{} : parse_hypotheses(c.hypotheses);
   const LimitResult result = limit(f, lp, assumptions);
-  const LimitStatus want_status = limit_status_by_name(c.esperado.get("status"));
+  const LimitStatus want_status = limit_status_by_name(c.want_status);
   out.engine = std::string("status=") + limit_status_name(result.status) + ",value=" + format(result.value);
   out.engine_ser = ser(result.value);
   verdict(result.status == want_status,
-          "limit status de " + c.entrada.get("f") + " == " + c.esperado.get("status")
+          "limit status de " + std::string(c.f) + " == " + std::string(c.want_status)
               + " (obtido " + std::string(limit_status_name(result.status)) + ")",
           [&result]() { return result.status == LimitStatus::Unknown || result.value.is_null(); });
-  if (want_status != LimitStatus::Exists || !c.esperado.has("value") || !result.resolved()) return;
-  const Expression expected = parse_expression(c.esperado.get("value"));
+  if (want_status != LimitStatus::Exists || c.want_value.empty() || !result.resolved()) return;
+  const Expression expected = parse_expression(c.want_value);
   out.engine += ",value_match=" + std::string(equivalent(result.value, expected) ? "true" : "false");
-  verdict(equivalent(result.value, expected), "valor do limite ≡ " + c.esperado.get("value"),
+  verdict(equivalent(result.value, expected), "valor do limite ≡ " + std::string(c.want_value),
           [&result]() { return result.value.is_null(); });
 }
 
 inline void handle_integral(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  if (c.entrada.has("hipotese")) options.assumptions = parse_hypotheses(c.entrada.get("hipotese"));
+  if (!c.hypotheses.empty()) options.assumptions = parse_hypotheses(c.hypotheses);
   const IntegrationResult result = integrate_definite(
-      parse_expression(c.entrada.get("f")),
-      IteratedRange{parse_expression(c.entrada.get("var")), parse_expression(c.entrada.get("lo")),
-                    parse_expression(c.entrada.get("hi"))},
+      parse_expression(c.f),
+      IteratedRange{parse_expression(c.var), parse_expression(c.lo), parse_expression(c.hi)},
       options);
-  const IntegrationStatus want_status = integration_status_by_name(c.esperado.get("status"));
+  const IntegrationStatus want_status = integration_status_by_name(c.want_status);
   out.engine = std::string("status=") + integration_status_name(result.status) + ",value=" + format(result.value);
   out.engine_ser = ser(result.value);
   verdict(result.status == want_status,
-          "integrate_definite status de " + c.entrada.get("f") + " [" + c.entrada.get("lo") + ","
-              + c.entrada.get("hi") + "] == " + c.esperado.get("status") + " (obtido "
+          "integrate_definite status de " + std::string(c.f) + " [" + std::string(c.lo) + ","
+              + std::string(c.hi) + "] == " + std::string(c.want_status) + " (obtido "
               + std::string(integration_status_name(result.status)) + ")",
           [&result]() {
             return result.status == IntegrationStatus::Unevaluated
                 || result.status == IntegrationStatus::Unresolved || result.value.is_null();
           });
-  if (want_status != IntegrationStatus::Closed || !c.esperado.has("value") || !result.resolved()) return;
-  const Expression expected = parse_expression(c.esperado.get("value"));
+  if (want_status != IntegrationStatus::Closed || c.want_value.empty() || !result.resolved()) return;
+  const Expression expected = parse_expression(c.want_value);
   out.engine += ",value_match=" + std::string(equivalent(result.value, expected) ? "true" : "false");
-  verdict(equivalent(result.value, expected), "valor ≡ " + c.esperado.get("value"),
+  verdict(equivalent(result.value, expected), "valor ≡ " + std::string(c.want_value),
           [&result]() { return result.value.is_null(); });
 }
 
 inline void handle_derivative(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  const Expression got = differentiate(parse_expression(c.entrada.get("f")),
-                                       parse_expression(c.entrada.get("var")));
+  const Expression got = differentiate(parse_expression(c.f), parse_expression(c.var));
   out.engine = "d/dx=" + format(got);
   out.engine_ser = ser(got);
-  verdict(equivalent(got, parse_expression(c.esperado.get("value"))),
-          "d/dx(" + c.entrada.get("f") + ") ≡ " + c.esperado.get("value"),
+  verdict(equivalent(got, parse_expression(c.want_value)),
+          "d/dx(" + std::string(c.f) + ") ≡ " + std::string(c.want_value),
           [&got]() { return is_derivative_operator(got); });
 }
 
 inline void handle_taylor(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  const long long order = c.entrada.object.at("order").integer;
-  const Expression got = normal_series(taylor(parse_expression(c.entrada.get("f")),
-                                              parse_expression(c.entrada.get("var")), order));
+  if (c.order < 0) symmath::reject("taylor_eq sem 'order': " + std::string(c.id));
+  const Expression got = normal_series(taylor(parse_expression(c.f), parse_expression(c.var), c.order));
   out.engine = "taylor=" + format(got);
   out.engine_ser = ser(got);
-  verdict(equivalent(got, parse_expression(c.esperado.get("value"))),
-          "taylor(" + c.entrada.get("f") + ", o" + std::to_string(order) + ") ≡ "
-              + c.esperado.get("value"),
+  verdict(equivalent(got, parse_expression(c.want_value)),
+          "taylor(" + std::string(c.f) + ", o" + std::to_string(c.order) + ") ≡ "
+              + std::string(c.want_value),
           [&got]() { return got.is_null() || has_residual_term(got); });
 }
 
@@ -378,24 +471,22 @@ inline void note_unclosed_residuals(const SolutionSet& result, const Expression&
 }
 
 inline void handle_solve(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  const Expression equation = parse_expression(c.entrada.get("eq"));
-  const Expression unk = parse_expression(c.entrada.get("unk"));
-  const Assumptions assumptions = c.entrada.has("hipotese")
-                                      ? parse_hypotheses(c.entrada.get("hipotese"))
-                                      : Assumptions{};
+  const Expression equation = parse_expression(c.eq);
+  const Expression unk = parse_expression(c.unk);
+  const Assumptions assumptions = c.hypotheses.empty()
+                                      ? Assumptions{} : parse_hypotheses(c.hypotheses);
   const SolutionSet result = solve({cond_equal(equation, number(0))}, {unk}, assumptions);
   out.engine = std::string("status=") + solve_status_name(result.status)
              + ",roots=" + std::to_string(result.size());
   out.engine_ser = solve_roots_ser(result, unk);
-  const std::string want_status = c.esperado.get("status");
-  if (!want_status.empty()) {
-    verdict(std::string(solve_status_name(result.status)) == want_status,
-            "solve status == " + want_status + " (obtido " + std::string(solve_status_name(result.status)) + ")");
+  if (!c.want_status.empty()) {
+    verdict(std::string(solve_status_name(result.status)) == c.want_status,
+            "solve status == " + std::string(c.want_status) + " (obtido "
+                + std::string(solve_status_name(result.status)) + ")");
   }
-  if (c.esperado.has("count")) {
-    const long long want_count = c.esperado.object.at("count").integer;
-    verdict(static_cast<long long>(result.size()) == want_count,
-            "solve devolve " + std::to_string(want_count) + " raiz(es) (obtido "
+  if (c.want_count >= 0) {
+    verdict(static_cast<long long>(result.size()) == c.want_count,
+            "solve devolve " + std::to_string(c.want_count) + " raiz(es) (obtido "
                 + std::to_string(result.size()) + ")",
             [&result]() { return result.empty() || result.status == SolveStatus::Unknown; });
   }
@@ -506,7 +597,7 @@ inline ApartPointVerdict apart_check(const Expression& original, const Expressio
 }
 
 inline void handle_apart(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  const Expression original = parse_expression(c.entrada.get("expr"));
+  const Expression original = parse_expression(c.expr);
   const Expression decomposed = apart(original);
   out.engine = "apart=" + format(decomposed);
   out.engine_ser = ser(decomposed);
@@ -516,12 +607,12 @@ inline void handle_apart(const NetCase& c, const CaseVerdict& verdict, CaseOutco
   if (points_verdict == ApartPointVerdict::NoEvidence) {
     out.engine += ";sem_ponto_exato_fechou:fallback_equivalent";
     verdict(equivalent(decomposed, original),
-            "apart(" + c.entrada.get("expr") + ") preserva a função original (Q(x) incluído)",
+            "apart(" + std::string(c.expr) + ") preserva a função original (Q(x) incluído)",
             [&decomposed]() { return decomposed.is_null(); });
     return;
   }
   verdict(points_verdict == ApartPointVerdict::Matched,
-          "apart(" + c.entrada.get("expr") + ") preserva a função original em pontos exatos"
+          "apart(" + std::string(c.expr) + ") preserva a função original em pontos exatos"
               + (note.empty() ? "" : " — diverge em " + note),
           [&decomposed]() { return decomposed.is_null(); });
 }
@@ -530,7 +621,7 @@ inline void handle_apart(const NetCase& c, const CaseVerdict& verdict, CaseOutco
 // após transform, o par (original, resultado) tem de CONTINUAR equivalente segundo equivalent()
 // (D01/D04/N1) OU a regra tem de se recusar com motivo estruturado.
 inline void handle_rule_guard(const NetCase& c, const CaseVerdict& verdict, CaseOutcome& out) {
-  const Expression original = parse_expression(c.entrada.get("expr"));
+  const Expression original = parse_expression(c.expr);
   const RuleSet rules = algebraic_rules();
   const TransformResult result = transform(original, rules);
   out.engine = std::string("after=") + format(result.expression) + ",failed="
@@ -538,27 +629,28 @@ inline void handle_rule_guard(const NetCase& c, const CaseVerdict& verdict, Case
              + ",aplicadas=" + std::to_string(result.applied.size());
   out.engine_ser = "{\"before\":" + ser(original) + ",\"after\":" + ser(result.expression) + "}";
   verdict(result.failed() || equivalent(original, result.expression),
-          "reescrita preserva contrato de domínio: " + c.entrada.get("expr") + " → "
+          "reescrita preserva contrato de domínio: " + std::string(c.expr) + " → "
               + format(result.expression) + " continua equivalent() ao original (ou recusa nomeada)");
 }
 
-template <typename CheckFn>
-CaseOutcome run_case(const NetCase& net_case, const CheckFn& /*report_check*/, bool /*verbose*/) {
+inline CaseOutcome run_case(const NetCase& net_case) {
   CaseOutcome outcome;
-  group(net_case.id + (net_case.decisao.empty() ? "" : " [" + net_case.decisao + "]"));
+  group(std::string(net_case.id)
+            + (net_case.meta.decisao.empty() ? "" : " [" + std::string(net_case.meta.decisao) + "]"));
   const CaseVerdict verdict(net_case, outcome);
-  const std::string& cat = net_case.categoria;
-  if (cat == "eq_true" || cat == "eq_false") handle_equivalence(net_case, verdict, outcome);
-  else if (cat == "eq_cond") handle_eq_cond(net_case, verdict, outcome);
-  else if (cat == "rat_eq") handle_rat_eq(net_case, verdict, outcome);
-  else if (cat == "limit") handle_limit(net_case, verdict, outcome);
-  else if (cat == "integral_definite") handle_integral(net_case, verdict, outcome);
-  else if (cat == "derivative_eq") handle_derivative(net_case, verdict, outcome);
-  else if (cat == "taylor_eq") handle_taylor(net_case, verdict, outcome);
-  else if (cat == "solve") handle_solve(net_case, verdict, outcome);
-  else if (cat == "apart_eq") handle_apart(net_case, verdict, outcome);
-  else if (cat == "rule_domain_guard") handle_rule_guard(net_case, verdict, outcome);
-  else symmath::reject("case_runner: categoria desconhecida '" + cat + "' no caso " + net_case.id);
+  const S categoria = net_case.categoria;
+  if (categoria == "eq_true" || categoria == "eq_false") handle_equivalence(net_case, verdict, outcome);
+  else if (categoria == "eq_cond") handle_eq_cond(net_case, verdict, outcome);
+  else if (categoria == "rat_eq") handle_rat_eq(net_case, verdict, outcome);
+  else if (categoria == "limit") handle_limit(net_case, verdict, outcome);
+  else if (categoria == "integral_definite") handle_integral(net_case, verdict, outcome);
+  else if (categoria == "derivative_eq") handle_derivative(net_case, verdict, outcome);
+  else if (categoria == "taylor_eq") handle_taylor(net_case, verdict, outcome);
+  else if (categoria == "solve") handle_solve(net_case, verdict, outcome);
+  else if (categoria == "apart_eq") handle_apart(net_case, verdict, outcome);
+  else if (categoria == "rule_domain_guard") handle_rule_guard(net_case, verdict, outcome);
+  else symmath::reject(std::string("case_runner: categoria desconhecida '") + std::string(categoria)
+                       + "' no caso " + std::string(net_case.id));
   return outcome;
 }
 
@@ -573,10 +665,10 @@ struct NetRunSummary {
 inline std::string emit_line(const NetCase& net_case, const CaseOutcome& outcome) {
   std::ostringstream line;
   line << "{\"id\":\"" << net_case.id << "\",\"categoria\":\"" << net_case.categoria << "\""
-       << ",\"decisao\":\"" << escape_json(net_case.decisao) << "\""
-       << ",\"known_defect\":\"" << escape_json(net_case.known_defect) << "\""
-       << ",\"entrada\":" << dump_json(net_case.entrada)
-       << ",\"esperado\":" << dump_json(net_case.esperado)
+       << ",\"decisao\":\"" << escape_json(std::string(net_case.meta.decisao)) << "\""
+       << ",\"known_defect\":\"" << escape_json(std::string(net_case.meta.known_defect)) << "\""
+       << ",\"entrada\":" << entrada_json(net_case)
+       << ",\"esperado\":" << esperado_json(net_case)
        << ",\"engine\":\"" << escape_json(outcome.engine) << "\""
        << ",\"engine_ser\":" << (outcome.engine_ser.empty() ? "{}" : outcome.engine_ser)
        << ",\"pass\":" << (outcome.pass ? "true" : "false")
@@ -588,80 +680,26 @@ inline NetRunSummary tally(const NetRunSummary& base, const NetCase& net_case,
                            const CaseOutcome& outcome, std::ofstream& emitted) {
   NetRunSummary summary = base;
   ++summary.total;
-  if (!outcome.pass && net_case.known_defect.empty()) ++summary.hard_failures;
+  if (!outcome.pass && net_case.meta.known_defect.empty()) ++summary.hard_failures;
   if (outcome.gap) ++summary.gaps;
   if (outcome.known_defect_hit) {
     ++summary.known_defect_hits;
-    summary.known_defect_ids.push_back(net_case.id + "→" + net_case.known_defect);
+    summary.known_defect_ids.push_back(std::string(net_case.id) + "→"
+                                       + std::string(net_case.meta.known_defect));
   }
   if (emitted.is_open()) emitted << emit_line(net_case, outcome) << "\n";
   return summary;
 }
 
-inline void print_summary(const NetRunSummary& summary, const std::string& path) {
-  std::cout << "\nRESUMO " << path << ": " << summary.total << " casos, "
+inline NetRunSummary print_summary(const NetRunSummary& summary, const std::string& family) {
+  std::cout << "\nRESUMO " << family << ": " << summary.total << " casos, "
             << summary.hard_failures << " falha(s) dura(s), "
             << summary.known_defect_hits << " hit(s) [KNOWN-DEFECT], "
             << summary.gaps << " gap(s) de completude\n";
   for (const std::string& hit : summary.known_defect_ids) {
     std::cout << "  [KNOWN-DEFECT] " << hit << "\n";
   }
-}
-
-// Driver completo. `emit_path` vazio ⇒ só ctest; senão grava JSONL p/ verify_net_cases.py.
-inline NetRunSummary run_file(const std::string& path, const std::string& emit_path) {
-  const std::vector<NetCase> cases = load_cases(path);
-  std::ofstream emitted;
-  if (!emit_path.empty()) {
-    emitted.open(emit_path);
-    if (!emitted) symmath::reject("case_runner: não consigo escrever " + emit_path);
-  }
-  NetRunSummary summary;
-  for (const NetCase& net_case : cases) {
-    const CaseOutcome outcome = run_case(net_case, &check, true);
-    summary = tally(summary, net_case, outcome, emitted);
-  }
-  print_summary(summary, path);
   return summary;
 }
 
 }  // namespace symmath::testing::net
-
-// Conveniência para os mains: retorna EXIT_FAILURE se houver falha dura.
-// Dois #define separados pelo #ifdef: diretivas preprocessadas não podem viver DENTRO de
-// um corpo de macro.
-#define SYMMATH_NET_MAIN_HEAD(cases_file_name)                                    \
-  int main(int argc, char** argv) {                                               \
-    using namespace symmath::testing::net;                                        \
-    std::string data_path = SYMMATH_NET_DATA_DIR "/";                            \
-    data_path += cases_file_name;                                                 \
-    std::string emit_path;                                                        \
-    for (int i = 1; i < argc; ++i) {                                              \
-      if (std::string(argv[i]) == "--emit" && i + 1 < argc) emit_path = argv[++i]; \
-    }
-
-#ifdef SYMMATH_NO_EXCEPTIONS
-// Sem exceções: erro de caso/dados é PROGRAMMING BUG — vira trap nomeado (abort visível),
-// exatamente como o produto trata entrada inválida (core/trap.hpp).
-#define SYMMATH_NET_MAIN_BODY(cases_file_name)                                   \
-  SYMMATH_NET_MAIN_HEAD(cases_file_name)                                         \
-  const NetRunSummary summary = run_file(data_path, emit_path);                  \
-  std::cout << "checks=" << symmath::testing::checks()                          \
-            << " failures=" << symmath::testing::failures() << "\n";             \
-  return summary.hard_failures == 0 ? 0 : 1;                                    \
-  }                                                                              // NOLINT
-#else
-#define SYMMATH_NET_MAIN_BODY(cases_file_name)                                   \
-  SYMMATH_NET_MAIN_HEAD(cases_file_name)                                         \
-  try {                                                                          \
-    const NetRunSummary summary = run_file(data_path, emit_path);                \
-    std::cout << "checks=" << symmath::testing::checks()                        \
-              << " failures=" << symmath::testing::failures() << "\n";          \
-    return summary.hard_failures == 0 ? 0 : 1;                                  \
-  } catch (const std::exception& error) {                                       \
-    std::cerr << "ERRO FATAL: " << error.what() << "\n";                        \
-    return 2;                                                                   \
-  }                                                                              \
-  }                                                                              // NOLINT
-#endif
-// (fim do arquivo — sem backslash pendurado)

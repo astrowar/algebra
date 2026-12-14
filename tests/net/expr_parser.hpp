@@ -1,6 +1,6 @@
-// Parser mínimo de expressões matemáticas para os casos em JSON Lines da rede de testes.
+// Parser mínimo de expressões matemáticas para os casos tabelados da rede de testes.
 //
-// Por que existir: os casos vivem em tests/data/*.jsonl como TEXTO (mesma DSL dos probes de
+// Por que existir: os casos vivem em tests/net/net_corpus.hpp como TEXTO (mesma DSL dos probes de
 // auditoria: "x^2+z-4", "-sqrt(4-z)", "1/3"). O runner C++ precisa converter esse texto em
 // Expression sem depender de format()/parse do próprio produto (independência do motor).
 //
@@ -250,7 +250,7 @@ class ExprParser {
   }
 };
 
-inline Expression parse_expression(const std::string& text) { return ExprParser(text).parse(); }
+inline Expression parse_expression(std::string_view view) { return ExprParser(std::string(view)).parse(); }
 
 // Serializador s-expression no MESMO esquema textual dos probes de auditoria
 // (tools/audit/eq_probe.cpp / calc_probe.cpp): ["tag",arg,arg,...]. Consumido diretamente

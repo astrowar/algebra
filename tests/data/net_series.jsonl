@@ -1,9 +1,0 @@
-# Rede de testes — SÉRIES (frentes 2 e 3): Taylor como série finita comparada por equivalent().
-{"id":"SER-T01","categoria":"taylor_eq","entrada":{"f":"exp(x)","var":"x","order":6},"esperado":{"value":"1+x+x^2/2+x^3/6+x^4/24+x^5/120"},"verificador":"verify_net_cases.py (coeficientes 1/n! exatos)","decisao":"N3","nota":""}
-{"id":"SER-T02","categoria":"taylor_eq","entrada":{"f":"sin(x)","var":"x","order":8},"esperado":{"value":"x-x^3/6+x^5/120-x^7/5040"},"verificador":"verify_net_cases.py","decisao":"N3","nota":""}
-{"id":"SER-T03","categoria":"taylor_eq","entrada":{"f":"cos(x)","var":"x","order":6},"esperado":{"value":"1-x^2/2+x^4/24"},"verificador":"verify_net_cases.py","decisao":"N3","nota":""}
-{"id":"SER-T04","categoria":"taylor_eq","entrada":{"f":"1/(1-x)","var":"x","order":5},"esperado":{"value":"1+x+x^2+x^3+x^4"},"verificador":"verify_net_cases.py (série geométrica)","decisao":"N3","nota":""}
-{"id":"SER-T05","categoria":"taylor_eq","entrada":{"f":"log(1+x)","var":"x","order":5},"esperado":{"value":"x-x^2/2+x^3/3-x^4/4"},"verificador":"verify_net_cases.py","decisao":"N3","nota":""}
-{"id":"SER-T06","categoria":"taylor_eq","entrada":{"f":"tan(x)","var":"x","order":5},"esperado":{"value":"x+x^3/3"},"verificador":"verify_net_cases.py","decisao":"SR-29/N2","nota":"WEIERSTRASS pendente não afeta Taylor baixo"}
-{"id":"SER-T07","categoria":"taylor_eq","entrada":{"f":"exp(-x^2)","var":"x","order":6},"esperado":{"value":"1-x^2+x^4/2"},"verificador":"verify_net_cases.py (substituição u=-x²)","decisao":"N3","nota":""}
-{"id":"SER-T08","categoria":"taylor_eq","entrada":{"f":"sin(x)/(1-x)","var":"x","order":5},"esperado":{"value":"x+x^2+5*x^3/6+5*x^4/6"},"verificador":"verify_net_cases.py (produto de séries)","decisao":"N3","nota":"medido @HEAD idêntico; regressão da composição"}
