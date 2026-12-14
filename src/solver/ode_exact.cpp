@@ -635,10 +635,18 @@ bool rational_coefficients_valid(const OdeSpec& spec) {
   return true;
 }
 
+// coef·var com unidades podadas: mul(1,x) sobrevive à normalização da casa e DESAJUSTA o
+// casamento de formas nos oráculos (medido na fase .6) — exp(mul(1,x)) ≠ exp(x) estruturalmente.
+Expression scaled_variable(const Expression& coefficient, const Expression& variable) {
+  const auto value = coefficient.try_rational();
+  if (value && value->is_one()) return variable;
+  return mul({coefficient, variable});
+}
+
 // Cadeia real x^j·e^{ρx}; a exponencial é idêntica em todos os termos do par.
 void push_real_chain(std::vector<Expression>& basis, const Expression& root,
                      long long multiplicity, const Expression& variable) {
-  const Expression exponential = exp(mul({root, variable}));
+  const Expression exponential = exp(scaled_variable(root, variable));
   for (long long power = 0; power < multiplicity; ++power)
     basis.push_back(power == 0 ? exponential
                                : mul({pow(variable, power), exponential}));
@@ -651,12 +659,12 @@ void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part
                      const Expression& variable) {
   auto rational_a = real_part.try_rational();
   const bool skip_exponential = rational_a && rational_a->is_zero();
-  const Expression exponential = exp(mul({real_part, variable}));
+  const Expression exponential = exp(scaled_variable(real_part, variable));
   for (long long power = 0; power < multiplicity; ++power) {
     const Expression polynomial_part =
         power == 0 ? Expression() : pow(variable, power);
     for (FnKind kind : {FnKind::Cos, FnKind::Sin}) {
-      Expression term = make_fn(kind, {mul({imag_part, variable})});
+      Expression term = make_fn(kind, {scaled_variable(imag_part, variable)});
       if (polynomial_part) term = mul({polynomial_part, term});
       if (!skip_exponential) term = mul({exponential, term});
       basis.push_back(term);
@@ -738,7 +746,6 @@ bool constant_coeffs_residual_proven(const OdeSpec& spec, const Expression& fami
 // Validação de entrada da classe: coeficientes racionais consistentes e homogeneous-only.
 FailureKind constant_coeffs_input_failure(const OdeSpec& spec) {
   if (!rational_coefficients_valid(spec)) return FailureKind::InvalidArgument;
-  if (!spec.qx.is_null()) return FailureKind::NotSupported;   // não-homogênea é a fase .6
   return FailureKind::None;
 }
 
@@ -749,6 +756,30 @@ Expression characteristic_polynomial(const OdeSpec& spec, const Expression& symb
   return make_add(terms);
 }
 
+// Base homogênea completa: raízes PROVADAS da característica + contagem Σmult==grau.
+// Compartilhada pela homogênea (.4) e pela não-homogênea via variação (.6).
+struct HomogeneousBasis {
+  bool ok = false;
+  FailureKind failure = FailureKind::None;
+  std::vector<Expression> basis;
+};
+
+HomogeneousBasis build_homogeneous_basis(const OdeSpec& spec, const Expression& variable) {
+  HomogeneousBasis built;
+  const Expression symbol_r = symbol("r");
+  const Expression characteristic = characteristic_polynomial(spec, symbol_r);
+  SolutionSet roots;
+  if (!resolve_characteristic_roots(characteristic, symbol_r, roots)) {
+    built.failure = roots.failure != FailureKind::None ? roots.failure : FailureKind::NotSupported;
+    return built;
+  }
+  built.ok = characteristic_basis(characteristic, roots, symbol_r, spec.order, variable,
+                                 built.basis) &&
+             built.basis.size() == spec.coeffs.size() - 1;
+  if (!built.ok) built.failure = FailureKind::ResourceLimit;   // estrutura de raízes não provada
+  return built;
+}
+
 SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   const FailureKind input_failure = constant_coeffs_input_failure(spec);
@@ -756,20 +787,12 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
     result.failure = input_failure;
     return result;
   }
-  const Expression symbol_r = symbol("r");
-  const Expression characteristic = characteristic_polynomial(spec, symbol_r);
-  SolutionSet roots;
-  if (!resolve_characteristic_roots(characteristic, symbol_r, roots)) {
-    result.failure = roots.failure != FailureKind::None ? roots.failure : FailureKind::NotSupported;
+  const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
+  if (!homogeneous.ok) {
+    result.failure = homogeneous.failure;
     return result;
   }
-  std::vector<Expression> basis;
-  const bool basis_ok = characteristic_basis(characteristic, roots, symbol_r, spec.order,
-                                            variable, basis);
-  if (!basis_ok || basis.size() != spec.coeffs.size() - 1) {
-    result.failure = FailureKind::ResourceLimit;   // estrutura de raízes não-fechada/provada
-    return result;
-  }
+  const std::vector<Expression>& basis = homogeneous.basis;
   result.family = assemble_constant_family(spec, basis, result.constants);
   if (!constant_coeffs_residual_proven(spec, result.family, variable)) {
     result.family = Expression();
@@ -779,6 +802,153 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
   result.residual_verified = true;
   result.status = SolveStatus::Generic;   // independência da base não-provada máquina (backlog)
   return result;
+}
+
+// ===== FASE .6 — não-homogênea por VARIAÇÃO DE PARÂMETROS =====
+// Divergência deliberada do método "coeficientes a determinar": a variacão reacha a MESMA
+// família com fração do código (reusa integrate/primitive + base homogênea da .4) e cobre
+// RESSONÂNCIA sem caso especial (o integral simplesmente não ressoa em forma fechada simples).
+// Ordem 1 reduz ao fator integrante já landeado; ordem ≥3 fica FORA (menores do Wronskiano —
+// backlog declarado), devolvendo NotSupported honesto.
+SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expression& variable);
+
+Expression wronskian_of_pair(const Expression& first, const Expression& second,
+                             const Expression& variable) {
+  return make_add({make_mul({first, differentiate(second, variable)}),
+                   make_mul({number(-1), make_mul({second, differentiate(first, variable)})})});
+}
+
+
+
+// Colapso PIRAGÓRICO local: sen²t+cos²t = 1 vale para TODO t (identidade universal, jamais
+// palpite). Necessário porque a simplificação da casa não o faz e o oráculo de integração casa
+// padrões sobre forma limpa — ∫sin·cos/(sin²+cos²) ficava unevaluated sem ele (medido .6).
+bool is_unit_power_of(const Expression& term, FnKind kind, Expression& angle) {
+  if (term.type() != NodeType::Pow || term.args().size() != 2) return false;
+  const auto exponent = term.args()[1].try_rational();
+  if (!exponent || *exponent != Rational(2, 1)) return false;
+  const Expression base = term.args()[0];   // cópia: args() devolve vetor temporário
+  if (base.type() != NodeType::Fn || base.fn_kind() != kind || base.args().size() != 1)
+    return false;
+  angle = base.args()[0];
+  return true;
+}
+
+Expression collapse_pythagorean(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  if (expression.type() != NodeType::Add) return expression;
+  std::vector<bool> used(expression.args().size(), false);
+  std::vector<Expression> kept;
+  for (std::size_t i = 0; i < expression.args().size(); ++i) {
+    if (used[i]) continue;
+    Expression angle_i;
+    if (!is_unit_power_of(expression.args()[i], FnKind::Sin, angle_i)) {
+      kept.push_back(collapse_pythagorean(expression.args()[i]));
+      continue;
+    }
+    bool paired = false;
+    for (std::size_t j = i + 1; j < expression.args().size(); ++j) {
+      if (used[j]) continue;
+      Expression angle_j;
+      if (!is_unit_power_of(expression.args()[j], FnKind::Cos, angle_j)) continue;
+      if (!expr_equal(angle_i, angle_j)) continue;
+      used[i] = used[j] = true;
+      kept.push_back(number(1));          // sen²+cos² → 1
+      paired = true;
+      break;
+    }
+    if (!paired) kept.push_back(expression.args()[i]);
+  }
+  return kept.size() == 1 ? kept[0] : make_add(kept);
+}
+
+// Primitivas da variacão: J1=∫y2·q/W e J2=∫y1·q/W em formas limpas (piragórico colapsado; o
+// Wronskiano cru com dupla negação quebrava o casamento do oráculo — medido na fase .6). O W é
+// propositalmente NÃO portão: sin²+cos²≠1 não colapsa na simplificação da casa, mas a família só
+// publica se o RESÍDUO provar zero — suficiência basta sob Generic (W identicamente nulo não
+// fecharia o resíduo).
+struct VariationPrimitives {
+  bool ok = false;
+  FailureKind failure = FailureKind::None;
+  Expression j_first;
+  Expression j_second;
+  Assumptions conditions;
+};
+
+VariationPrimitives variation_primitives(const OdeSpec& spec,
+                                         const HomogeneousBasis& homogeneous,
+                                         const Expression& variable) {
+  VariationPrimitives primitives;
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const Expression wronskian = collapse_pythagorean(
+      full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable)));
+  const Expression forcing = collapse_pythagorean(spec.qx);   // forma limpa p/ o oráculo
+  const IntegrationResult j_first =
+      integrate(make_mul({homogeneous.basis[1], forcing}) / wronskian, variable, options);
+  const IntegrationResult j_second =
+      integrate(make_mul({homogeneous.basis[0], forcing}) / wronskian, variable, options);
+  primitives.ok = integrable_step(j_first) && integrable_step(j_second);
+  if (!primitives.ok) {
+    primitives.failure = j_first.resolved() ? j_second.failure : j_first.failure;
+    if (primitives.failure == FailureKind::None) primitives.failure = FailureKind::NotSupported;
+    return primitives;
+  }
+  primitives.j_first = j_first.value;
+  primitives.j_second = j_second.value;
+  primitives.conditions = conjunction(j_first.conditions, j_second.conditions);
+  return primitives;
+}
+
+// Prova final da classe: Σ p_k·y^(k) − q ≡ 0 sobre a família publicada.
+bool nonhomogeneous_residual_proven(const OdeSpec& spec, const Expression& family,
+                                    const Expression& variable) {
+  std::vector<Expression> residual_terms;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
+    residual_terms.push_back(make_mul({spec.coeffs[k],
+                                      nth_derivative(family, variable,
+                                                     static_cast<long long>(k))}));
+  residual_terms.push_back(make_mul({number(-1), spec.qx}));
+  return residual_is_zero(make_add(residual_terms));
+}
+
+SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  const FailureKind gate = constant_coeffs_input_failure(spec);
+  if (gate != FailureKind::None) { result.failure = gate; return result; }
+  if (spec.order == 1) return solve_reduced_first_order(spec, variable);
+  if (spec.order != 2 || spec.qx.is_null()) {
+    result.failure = FailureKind::NotSupported;   // ordem ≥3 (menores do Wronskiano): backlog
+    return result;
+  }
+  const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
+  if (!homogeneous.ok) { result.failure = homogeneous.failure; return result; }
+  const VariationPrimitives primitives = variation_primitives(spec, homogeneous, variable);
+  if (!primitives.ok) { result.failure = primitives.failure; return result; }
+  const Expression particular =
+      make_add({make_mul({number(-1), make_mul({homogeneous.basis[0], primitives.j_first})}),
+                make_mul({homogeneous.basis[1], primitives.j_second})});
+  result.family = make_add({assemble_constant_family(spec, homogeneous.basis, result.constants),
+                            particular});
+  if (!nonhomogeneous_residual_proven(spec, result.family, variable)) {
+    result.family = Expression();
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  result.conditions = primitives.conditions;
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;
+  return result;
+}
+
+// y''+... de ordem 1 com forcing: normaliza pelo líder e cai no fator integrante landeado.
+SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expression& variable) {
+  OdeSpec reduced;
+  reduced.variable = spec.variable;
+  reduced.kind = OdeClass::FirstOrderLinear;
+  reduced.px = spec.coeffs.front() / spec.coeffs.back();
+  reduced.qx = spec.qx / spec.coeffs.back();
+  return solve_first_order_linear(reduced, variable);
 }
 
 // Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
@@ -804,7 +974,9 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
   }
   if (kind == OdeClass::Separable) return solve_separable(spec, variable);
   if (kind == OdeClass::FirstOrderLinear) return solve_first_order_linear(spec, variable);
-  if (kind == OdeClass::ConstantCoefficients) return solve_constant_coefficients(spec, variable);
+  if (kind == OdeClass::ConstantCoefficients)
+    return spec.qx.is_null() ? solve_constant_coefficients(spec, variable)
+                             : solve_nonhomogeneous(spec, variable);
   result.failure = FailureKind::NotSupported;   // classe da fase .6 ainda nao landeada
   return result;
 }

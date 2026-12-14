@@ -336,13 +336,13 @@ void edo006_4_fronteiras() {
   mismatched.coeffs = {number(1), number(1)};
   check(symmath::ode_solve_exact(mismatched).failure == FailureKind::InvalidArgument,
         "ordem ≠ grau dos coeffs vira InvalidArgument");
-  OdeSpec forced;
+  OdeSpec forced;                     // landeado na fase .6: ordem 1 com forcing fecha provado
   forced.kind = OdeClass::ConstantCoefficients;
   forced.order = 1;
   forced.coeffs = {number(-1), number(1)};
   forced.qx = X();
-  check(symmath::ode_solve_exact(forced).failure == FailureKind::NotSupported,
-        "nao-homogenea adiada p/ fase .6: NotSupported honesto");
+  check(symmath::ode_solve_exact(forced).residual_verified,
+        "nao-homogenea de ordem 1 agora RESOLVE ( regressivo da fronteira .4 )");
   OdeSpec high_degree;                  // r^5 - r + 1: sem radicais fechados confiáveis
   high_degree.kind = OdeClass::ConstantCoefficients;
   high_degree.order = 5;
@@ -461,6 +461,76 @@ void edo006_5_ivp_fronteiras() {
   check(none.failure == FailureKind::InvalidArgument, "IVP sem condições vira InvalidArgument");
 }
 
+// ==== Fase .6 — não-homogênea (variação de parâmetros, ressonância inclusa) ====
+void edo006_6_ressonancia_seno() {
+  group("edo006_6_ressonancia_seno");
+  // PEGADINHA da matriz: palpite A·sin x FALHA em y''+y=sin x; a solução carrega x·cos x.
+  OdeSpec spec;                       // por construção: y_p = -(x/2)cos x satisfaz a EDO
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(0), number(1)};
+  spec.qx = sin(X());
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && !res.family.is_null(),
+        "y''+y=sin x fecha com familia PROVADA (ressonancia sem caso especial)");
+  check(res.constants.size() == 2, "homogênea completa + particular sem constantes novas");
+  // Conferência independente (host stdlib): membro com C=0 deve satisfazer a EDO numericamente.
+  const std::vector<Replacement> zero_c{
+      {symbol(res.constants[0]), number(0)}, {symbol(res.constants[1]), number(0)}};
+  const Expression member = substitute(res.family, zero_c);
+  const double second = evaluate_numeric(substitute(differentiate(member, X(), 2), X(),
+                                                    rational(3, 5))).numeric_payload();
+  const double value = evaluate_numeric(substitute(member, X(), rational(3, 5))).numeric_payload();
+  const double residual_at_point = second + value - std::sin(0.6);
+  check(std::abs(residual_at_point) < 1e-9,
+        "membro C=0 satisfaz y''+y=sen x em x=3/5 contra stdlib (numeric-evidence)");
+}
+
+// Ressonância dupla: y=(C1+C2x)e^x + particular x²e^x/2 para y''−2y'+y=e^x.
+void edo006_6_ressonancia_dupla() {
+  group("edo006_6_ressonancia_dupla");
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(-2), number(1)};
+  spec.qx = exp(X());
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && res.constants.size() == 2,
+        "y''-2y'+y=e^x fecha provado (raiz dupla ressoante)");
+  check(format(res.family).find("pow(x,2)") != std::string::npos ||
+            format(res.family).find("pow(x, 2)") != std::string::npos,
+        "particular carrega x² (assinatura da ressonância dupla)");
+  // Ordem 1 com forcing reduz ao fator integrante landeado (y'+2y=x → e^{-2x}(C+x-1/2)-forma).
+  OdeSpec first_order;
+  first_order.kind = OdeClass::ConstantCoefficients;
+  first_order.order = 1;
+  first_order.coeffs = {number(2), number(1)};   // 2y + y' = x
+  first_order.qx = X();
+  const SymbolicOdeResult linear = symmath::ode_solve_exact(first_order);
+  check(linear.residual_verified && linear.constants.size() == 1,
+        "ordem 1 não-homogênea reduz ao fator integrante");
+}
+
+// Fronteiras honestas da classe não-homogênea.
+void edo006_6_fronteiras() {
+  group("edo006_6_fronteiras");
+  OdeSpec high_order;                 // ordem 3: menores do Wronskiano ficam no backlog
+  high_order.kind = OdeClass::ConstantCoefficients;
+  high_order.order = 3;
+  high_order.coeffs = {number(-6), number(11), number(-6), number(1)};
+  high_order.qx = X();
+  check(symmath::ode_solve_exact(high_order).failure == FailureKind::NotSupported,
+        "ordem 3 não-homogênea: NotSupported honesto (backlog declarado)");
+  OdeSpec non_elementary_forcing;     // primitiva não-elementar ⇒ ausência tipada
+  non_elementary_forcing.kind = OdeClass::ConstantCoefficients;
+  non_elementary_forcing.order = 1;
+  non_elementary_forcing.coeffs = {number(-1), number(1)};
+  non_elementary_forcing.qx = exp(pow(X(), 2));
+  const SymbolicOdeResult res = symmath::ode_solve_exact(non_elementary_forcing);
+  check(res.family.is_null() && symmath::is_failure(res.failure),
+        "forçante não-elementar ⇒ ausencia tipada, sem candidato plausível");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -482,6 +552,9 @@ static int symmath_suite_solver_ode_exact() {
   edo006_5_ivp_unica();
   edo006_5_ivp_inconsistente();
   edo006_5_ivp_fronteiras();
+  edo006_6_ressonancia_seno();
+  edo006_6_ressonancia_dupla();
+  edo006_6_fronteiras();
   return report("edo006 simbolico");
 }
 
