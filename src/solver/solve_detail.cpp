@@ -197,13 +197,17 @@ bool is_rational_one(const Expression& value) {
   return value.type() == NodeType::Rational && value.rational_value() == Rational{1};
 }
 
-// Termo estruturalmente nulo (0 puro ou produto com fator literal zero): nao vaza para os
-// coeficientes como espurio "-0" quando o equation vem de lhs - rhs.
+// Termo estruturalmente nulo (0 puro ou produto com fator literal zero em QUALQUER profundidade
+// aninhada — push_operand preserva Mul{Mul{0,x},x}): nao vaza para os coeficientes como espurio
+// "-0" nem contamina o slot de lider quando o equation vem de lhs - rhs.
 bool is_zero_term(const Expression& term) {
   if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
-  if (term.type() == NodeType::Mul)
-    for (const Expression& factor : term.args())
+  if (term.type() == NodeType::Mul) {
+    std::vector<Expression> factors;
+    canon_flatten(term, NodeType::Mul, factors);
+    for (const Expression& factor : factors)
       if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
+  }
   return false;
 }
 
@@ -417,21 +421,39 @@ std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
   return conditions.with(nonzero((*coeffs)[2]));
 }
 
-std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
-                                           const Assumptions& assumptions) {
-  CanonBudget budget{4096};
-  const auto var_key = canon_atom_key(var, budget);
-  if (!var_key) return std::nullopt;
-  const auto poly = canon_polynomial(expr, assumptions, budget);
-  if (!poly) return std::nullopt;
+// [F1-2] Caso degenerado grau-1 da Bhaskara formal: A·x+B=0 com A símbolo livre ⇒ raiz única
+// (-B)/A sob Nonzero(A) publicada. Fora do caso (grau≠1 ou lider zero/ausente) nullopt —
+// o chamador preserva a ausência anterior intacta (decisão documentada no hpp).
+std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& expr,
+                                                          const Expression& var) {
+  const auto coeffs = read_param_coeffs(expr, var);
+  if (!coeffs) return std::nullopt;
+  if (!(*coeffs)[2].is_null()) return std::nullopt;   // grau 2 pertence à Bhaskara formal (SLD-02)
+  const Expression& leading = (*coeffs)[1];
+  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;   // degenerado: ausência
+  const Expression b = (*coeffs)[0].is_null() ? number(0) : (*coeffs)[0];      // SOLV-001: B ausente = 0
+  ParametricLinearRoot result;
+  result.root = (-b) / leading;
+  std::vector<Expression> symbols;
+  collect_symbol_leaves(leading, symbols);   // líder com símbolo livre ⇒ caso degenerado possível
+  if (!symbols.empty()) result.conditions = result.conditions.with(nonzero(leading));
+  return result;
+}
+
+namespace {
+
+// Conversão ÚNICA CanonPoly -> DensePoly monovar (grau crescente, grau <= 1024): nullopt quando
+// algum monômio traz outro átomo (paramétrico) ou expoente fora do domínio. Compartilhada por
+// univariate_coeffs (fluxo polinomial) e pela redução racional F1-1 — sem segunda verdade.
+std::optional<DensePoly> dense_univariate_from(const CanonPoly& poly, const std::string& var_key) {
   DensePoly coeffs;
-  for (const auto& [mono, coeff] : *poly) {
+  for (const auto& [mono, coeff] : poly) {
     if (mono.empty()) {
       coeffs.resize(std::max(coeffs.size(), static_cast<std::size_t>(1)), Rational{});
       coeffs[0] = canon_rat_add(coeffs[0], coeff);
       continue;
     }
-    if (mono.size() != 1 || mono[0].first != *var_key) return std::nullopt;  // outro átomo: parametrico
+    if (mono.size() != 1 || mono[0].first != var_key) return std::nullopt;  // outro átomo: parametrico
     const long long degree = mono[0].second;
     if (degree < 0 || degree > 1024) return std::nullopt;
     coeffs.resize(static_cast<std::size_t>(degree) + 1, Rational{});
@@ -440,6 +462,63 @@ std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Express
   }
   while (!coeffs.empty() && coeffs.back().is_zero()) coeffs.pop_back();
   return coeffs;
+}
+
+}  // namespace
+
+std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
+                                           const Assumptions& assumptions) {
+  CanonBudget budget{4096};
+  const auto var_key = canon_atom_key(var, budget);
+  if (!var_key) return std::nullopt;
+  const auto poly = canon_polynomial(expr, assumptions, budget);
+  if (!poly) return std::nullopt;
+  return dense_univariate_from(*poly, *var_key);
+}
+
+namespace {
+
+// [F1-1] Teto honesto de coleta de denominadores (padrão kMaxPoleConditions do core de cálculo):
+// estourado ⇒ ausência por recurso, NUNCA lista truncada disfarçada de domínios completos.
+constexpr std::size_t kMaxRationalDenominators = 64;
+
+// Coleta genérica (anti-SOLV-003): toda base de potência de expoente INTEIRO NEGATIVO na AST é
+// um denominador original; dedup estrutural, ordem de primeira aparição, teto honesto.
+void collect_denominator_bases(const Expression& node, std::vector<Expression>& out,
+                               bool* overflow) {
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    const auto exponent = node.args()[1].try_rational();
+    if (exponent && exponent->is_integer() && exponent->is_negative()) {
+      const Expression base = node.args()[0];   // cópia: args() devolve vetor temporário
+      const bool seen = std::find(out.begin(), out.end(), base) != out.end();
+      if (!seen) {
+        if (out.size() >= kMaxRationalDenominators) *overflow = true;
+        else out.push_back(base);
+      }
+    }
+  }
+  for (const Expression& child : node.args()) collect_denominator_bases(child, out, overflow);
+}
+
+}  // namespace
+
+std::optional<RationalEquationForm> rational_equation_form(const Expression& difference,
+                                                           const Expression& var) {
+  CanonBudget budget{4096};
+  const auto var_key = canon_atom_key(var, budget);
+  if (!var_key) return std::nullopt;
+  std::vector<Expression> denominators;
+  bool overflow = false;
+  collect_denominator_bases(difference, denominators, &overflow);
+  if (overflow) return std::nullopt;   // teto estourado: ausência honesta, nunca truncamento
+  RationalEquationForm result;
+  result.denominators = std::move(denominators);
+  for (const Expression& denom : result.denominators)
+    if (is_structural_zero(denom)) result.zero_denominator = true;   // domínio vazio por construção
+  const auto form = canon_rational_form(difference, Assumptions{}, budget);
+  if (!form || canon_is_zero(form->den)) return result;   // não redutível: o chamador decide
+  result.numerator = dense_univariate_from(form->num, *var_key);
+  return result;
 }
 
 Rational poly_value(const DensePoly& poly, const Rational& x) {

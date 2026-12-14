@@ -583,8 +583,12 @@ void test_solver_sistemas_lineares_multipllos() {
       {X(), Y()});
   check(inconsistent.proven_empty(), "0 = 2 emergente: proven_empty legitimo, nao silencio");
   const SolutionSet parametric = solve({cond_equal(symbol("a") * X() + symbol("b"), number(0))}, {X()});
-  check(parametric.failure == FailureKind::NotSupported,
-        "coeficientes parametricos: NotSupported honesto (gap vs algebra_old)");
+  // [F1 sub-lote, missao_solver_engine] PIN ATUALIZADO (era: NotSupported "gap vs algebra_old"):
+  // o grau-1 paramétrico agora fecha — a·x+b=0 ⇒ x→−b/a sob Nonzero(a) publicada (DEC-09=A;
+  // precedentes SOLV-002/4cc3b5c; catálogo prep F1 §3).
+  check(parametric.failure == FailureKind::None && parametric.status == SolveStatus::Complete &&
+            parametric.size() == 1 && parametric.conditions.has_nonzero(symbol("a")),
+        "coeficientes parametricos: linear grau-1 fecha Completa com raiz −b/a + Nonzero(a)");
   const SolutionSet invalid = solve({X() * X()}, {X()});
   check(invalid.failure == FailureKind::InvalidArgument,
         "equacao sem forma cond_equal e entrada invalida estruturada");

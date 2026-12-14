@@ -299,6 +299,105 @@ std::optional<DensePoly> normalize_equation(const Expression& equation, const Ex
   return solver_detail::univariate_coeffs(difference, var, assumptions);
 }
 
+// [F1-1] Substituição estrutural var→value (ponte privada; o público é algebra/substitute —
+// camada de solver não depende de algebra). Usada só para AVALIAR candidatos contra os polos.
+std::vector<std::vector<Replacement>> wrap(const Expression& var,
+                                           const std::vector<Expression>& values);
+
+Expression replace_variable_node(const Expression& node, const Expression& var,
+                                 const Expression& value) {
+  if (node == var) return value;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (const Expression& child : node.args()) {
+    const Expression next = replace_variable_node(child, var, value);
+    changed = changed || next != child;
+    children.push_back(next);
+  }
+  return changed ? rebuild(node.type(), children) : node;
+}
+
+// Polo IDENTICAMENTE zero em root (como função racional nos átomos restantes): prova que o
+// candidato está fora do domínio publicado. nullopt do canon ⇒ indecidido (*decided=false —
+// o chamador degrada o status, nunca sobrepinta).
+bool root_at_pole(const Expression& root, const Expression& denom, const Expression& var,
+                  bool* decided) {
+  *decided = true;
+  CanonBudget budget{4096};
+  const auto form = canon_rational_form(replace_variable_node(denom, var, root), Assumptions{},
+                                        budget);
+  if (!form) { *decided = false; return false; }
+  return canon_is_zero(form->num);
+}
+
+// Domínio da solução: nonzero(denom_i) por denominador ORIGINAL coletado (anti-SOLV-003:
+// coletado via AST, jamais hardcode). Literais ≠ 0 já são não-nulos por aritmética (sem ruído).
+void publish_domain_condition(Assumptions* conditions, const Expression& denom) {
+  if (denom.type() == NodeType::Rational) return;
+  if (conditions->has_nonzero(denom)) return;   // dedup estrutural antes de publicar
+  *conditions = conditions->with(nonzero(denom));
+}
+
+// Filtra candidatos que caem IDENTICAMENTE no locus polo de algum denominador (raiz estranha
+// de domínio). Indecidido em algum polo ⇒ *all_decided=false (quem chama degrada p/ Unknown).
+std::vector<Expression> exclude_poles(const std::vector<Expression>& roots,
+                                      const std::vector<Expression>& denominators,
+                                      const Expression& var, bool* all_decided) {
+  std::vector<Expression> kept;
+  for (const Expression& root : roots) {
+    bool pole = false;
+    for (const Expression& denom : denominators) {
+      bool decided = true;
+      if (root_at_pole(root, denom, var, &decided)) pole = true;
+      *all_decided = *all_decided && decided;
+    }
+    if (!pole) kept.push_back(root);
+  }
+  return kept;
+}
+
+// Desfecho único do numerador P(x): vazio ⇒ identidade racional (canal SOLV-D1 intacto +
+// domínios); constante ≠ 0 ⇒ vazio LEGÍTIMO; grau ≥ 1 ⇒ fluxo existente de find_roots + filtro
+// de polos + condições de domínio publicadas.
+SolutionSet rational_numerator_set(const solver_detail::RationalEquationForm& form,
+                                   const Expression& equation, const Expression& var,
+                                   const SolveOptions& options) {
+  SolutionSet outcome;
+  if (!form.numerator || form.numerator->empty()) {
+    outcome = identity_system_set({equation});   // P≡0: todo x sob os domínios (proven_empty false)
+  } else if (form.numerator->size() == 1) {
+    outcome = closed_set({});                    // constante ≠ 0: conjunto realmente vazio
+  } else {
+    const std::size_t trial_limit = static_cast<std::size_t>(
+        std::max<long long>(options.limits.max_nodes, 64));
+    const RootFinding found =
+        find_roots(*form.numerator, var, options.domain, options.closed_form, trial_limit);
+    if (found.failure != FailureKind::None) return failed_set(found.failure);
+    bool all_decided = true;
+    const std::vector<Expression> kept =
+        exclude_poles(found.roots, form.denominators, var, &all_decided);
+    outcome = closed_set(wrap(var, kept));
+    if (!all_decided || found.partial)   // domínio indecidido em algum polo: ausência ≠ fato
+      outcome.status = SolveStatus::Unknown;
+  }
+  for (const Expression& denom : form.denominators) publish_domain_condition(&outcome.conditions, denom);
+  TRACE_STEP("solve/rational_reduce", equation, Expression(),
+             "F1-1: redução common-denominator exata ⇒ igualdade de numeradores P(x)=0 com "
+             "domínios nonzero(denom_i) publicados (anti-SOLV-003)");
+  return outcome;
+}
+
+std::optional<SolutionSet> rational_equation_set(const Expression& equation, const Expression& var,
+                                                 const SolveOptions& options) {
+  const Expression difference = equation.args()[0] - equation.args()[1];
+  const auto form = solver_detail::rational_equation_form(difference, var);
+  if (!form) return std::nullopt;   // fora do alcance reducente: camadas anteriores intactas
+  if (form->zero_denominator)
+    return failed_set(FailureKind::InvalidArgument);   // 1/0-like: recusa EXPLÍCITA, nunca silêncio
+  if (!form->numerator) return std::nullopt;           // não redutível a polinômio em var
+  return rational_numerator_set(*form, equation, var, options);
+}
+
 std::vector<std::vector<Replacement>> wrap(const Expression& var,
                                            const std::vector<Expression>& values) {
   std::vector<std::vector<Replacement>> solutions;
@@ -369,7 +468,21 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
   const auto cased = cased_parametric_set(refused.front(), var, assumptions, domain);
   if (cased) return cased;
   const auto roots = solver_detail::parametric_quadratic_roots(refused.front(), var);
-  if (!roots) return std::nullopt;
+  if (!roots) {
+    // [F1-2 sub-lote POLY] Grau-1 paramétrico: caso degenerado da Bhaskara formal — a·x+b=0 ⇒
+    // x→−b/a sob Nonzero(a) PUBLICADA (DEC-09=A coerente; precedentes SOLV-002/4cc3b5c). Sem
+    // símbolos na lider as conditions ficam vazias (não-nulidade provada por aritmética).
+    const auto linear = solver_detail::parametric_linear_root(refused.front(), var);
+    if (linear) {
+      SolutionSet solved = closed_set(wrap(var, {linear->root}));
+      solved.conditions = linear->conditions;
+      TRACE_STEP("solve/parametric_linear", refused.front(), list({linear->root}),
+                 "F1-2: linear paramétrica a·x+b=0 ⇒ −b/a com Nonzero(lider) cobrindo o "
+                 "degenerado (contrato Complete do header)");
+      return solved;
+    }
+    return std::nullopt;
+  }
   SolutionSet solved = closed_set(wrap(var, *roots));
   // SOLV-002: sob Complex o par fecha Complete — logo publica Nonzero(lider) quando há símbolos
   // livres em A (o caso degenerado A=0 passa a estar coberto pelas conditions, contrato do header).
@@ -455,6 +568,12 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
   }
   if (!refused.empty()) {
     if (!active.empty()) return failed_set(FailureKind::NotSupported);
+    // [F1-1 sub-lote POLY] Equações RACIONAIS simples: tenta a redução common-denominator
+    // exata ANTES das recusas gerais (única equação; sistema misto permanece como estava).
+    if (equations.size() == 1) {
+      const auto reduced = rational_equation_set(equations.front(), var, options);
+      if (reduced.has_value()) return *reduced;
+    }
     return refusal_solution(refused, var, assumptions, options);
   }
   if (active.empty()) return identity_system_set(equations);   // SOLV-D1: TODO x satisfaz

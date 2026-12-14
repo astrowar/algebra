@@ -14,6 +14,8 @@
 // esperada, para que ligar o Algebra Engine quebre aqui antes de quebrar em produção.
 #include "harness.hpp"
 
+#include "symmath/algebra/rational.hpp"   // [F1 sub-lote] rational_equivalent: prova de igualdade racional
+
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -478,12 +480,21 @@ void cilindro_momentum() {
         "momentum = D[L, xd] = (3/2) m xd (equivalencia conferida)");
 }
 
-// GAP (candidato DES): Solve[p == (3/2) m v, v]. O solver ainda NÃO suporta equações lineares
-// com coeficientes simbólicos: ausência honesta pinada como NotSupported, sem fingir resolução.
+// [F1 sub-lote, missao_solver_engine] Gatilho do plano FECHADO (era GAP/candidato DES pinado
+// como NotSupported): Solve[p == (3/2) m v, v] agora devolve o Replacement único v→−b/a sob
+// Nonzero(lider) publicada (grau-1 paramétrico F1-2; DEC-09=A coerente). Verificação por PROVA
+// racional (rational_equivalent): equivalent() público é apenas estrutural e não fecha formas distintas.
 void cilindro_isolar_velocity_gap() {
   const SolutionSet sol = solve({cond_equal(p_canon, mul({rational(3, 2), m, x_dot}))}, {x_dot});
-  check(sol.empty() && sol.failure == FailureKind::NotSupported,
-        "GAP: Solve[p=(3/2)m v, v] declara NotSupported (item DES proposto no relatorio)");
+  check(!sol.empty() && sol.failure == FailureKind::None &&
+            sol.status == SolveStatus::Complete,
+        "[F1 sub-lote] GATILHO CILINDRO: Solve[p=(3/2)m v, v] fecha COMPLETE com Replacement único");
+  const Expression root = sol.solutions.front().front().to;
+  check(rational_equivalent(root, number(2) * p_canon / (number(3) * m), Assumptions{}).has_value(),
+        "[F1 sub-lote] raiz ≡ 2p/(3m) POR PROVA racional — mesma forma do REPLACEMENT manual do Hamiltoniano");
+  const Expression residual = substitute(mul({rational(3, 2), m, x_dot}) - p_canon, x_dot, root);
+  check(rational_equivalent(residual, number(0), Assumptions{}).has_value(),
+        "[F1 sub-lote] resíduo: (3/2)m·root − p ≡ 0 POR PROVA racional (substituição exata)");
 }
 
 // Hamiltoniano: H = FullSimplify[p·v − L[xd→v]] ≡ p²/(3m) + mg(L−x)sinθ, comparado POR equivalent().

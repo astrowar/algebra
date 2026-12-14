@@ -307,6 +307,22 @@ void golden_parametric_bhaskara() {
         "2x²−3x+1 (instância 2,−3,1): raízes racionais EXATAS {1/2, 1}");
 }
 
+// [F1 sub-lote, missao_solver_engine] Pins da antiga ausência honesta atualizados pelo F1-2:
+//  0·x²+b·x+c colapsa p/ grau-1 (raiz −c/b + Nonzero(b)); a·x+b=0 fecha Completa com −b/a +
+//  Nonzero(a) (DEC-09=A coerente; precedentes SOLV-002/4cc3b5c). Detalhe no grupo f1 completo.
+void f1_updated_linear_pin_family() {
+  const Expression x = X();
+  const SolutionSet degen = solve(
+      {cond_equal(number(0) * x * x + symbol("b") * x + symbol("c"), number(0))}, {x});
+  check(degen.failure == FailureKind::None && degen.size() == 1 &&
+            degen.conditions.has_nonzero(symbol("b")),
+        "[F1 sub-lote] 0·x²+b·x+c colapsa p/ grau-1: raiz −c/b + Nonzero(b) publicada");
+  const SolutionSet linear = solve({cond_equal(symbol("a") * x + symbol("b"), number(0))}, {x});
+  check(linear.failure == FailureKind::None && linear.status == SolveStatus::Complete &&
+            linear.size() == 1,
+        "[F1 sub-lote] linear paramétrica fecha COMPLETE com raiz única −b/a (gap #7 fechado)");
+}
+
 void golden_parametric_mixed_and_absence() {
   const Expression x = X();
   const Expression a = symbol("a");
@@ -319,13 +335,7 @@ void golden_parametric_mixed_and_absence() {
   check(close_to(instantiate(mixed, {{0, number(3)}}),
                  {(-3 - std::sqrt(5.0)) / 2, (-3 + std::sqrt(5.0)) / 2}),
         "x²+3x+1 ≡ (−3±√5)/2 em 1e-10 (valor da forma mista)");
-  const SolutionSet degen = solve(
-      {cond_equal(number(0) * x * x + symbol("b") * x + symbol("c"), number(0))}, {x});
-  check(degen.failure == FailureKind::NotSupported && degen.empty(),
-        "adversarial: líder estruturalmente ZERO mantém ausência honesta (nunca chute)");
-  const SolutionSet linear = solve({cond_equal(symbol("a") * x + symbol("b"), number(0))}, {x});
-  check(linear.failure == FailureKind::NotSupported,
-        "linear paramétrica permanece NotSupported (gap declarado — fora do SLD-02)");
+  f1_updated_linear_pin_family();
   const SolutionSet real = solve({cond_equal(a * x * x + symbol("b") * x + symbol("c"), number(0))},
                                  {x}, Assumptions{},
                                  options(SolveDomain::Real, ClosedFormPolicy::Radicals));
@@ -1618,6 +1628,207 @@ void register_sld03_scenarios() {
   run(sld03_casus_irredutiveis_coerentes);
 }
 
+// ===== [F1 sub-lote, missao_solver_engine] Família POLY: racionais simples + grau-1 =====
+
+bool mentions_symbol_name(const Expression& node, const std::string& name) {
+  if (node.type() == NodeType::Symbol && node.symbol_identity() == Identifier(name)) return true;
+  for (const Expression& child : node.args())
+    if (mentions_symbol_name(child, name)) return true;
+  return false;
+}
+
+std::size_t count_nonzero_conditions_for(const Assumptions& conditions, const std::string& name) {
+  std::size_t total = 0;
+  for (const Assumption& item : conditions.items())
+    if (item.kind == PredicateKind::Nonzero && mentions_symbol_name(item.subject, name)) ++total;
+  return total;
+}
+
+// Catálogo prep §3 (linhas puras): 2x−6, x²−5, x⁵−x−1 (Radicals vs RootOf), regressão
+// pós-SOLV-D1 da identidade e sistema inconsistente — pins do catálogo FAMÍLIA POLY.
+void f1_catalog_polynomial_family() {
+  group("f1-catalogo-poly");
+  const SolutionSet lin = solve({cond_equal(number(2) * X() - number(6), number(0))}, {X()});
+  check(lin.status == SolveStatus::Complete && lin.failure == FailureKind::None &&
+            lin.conditions.empty() &&
+            close_to(evaluated(symbolic_roots_of(lin)), {3.0}),
+        "[F1 sub-lote] 2x−6=0 ⇒ {3} Complete cond=∅ (catálogo §3)");
+  const std::vector<Expression> quad =
+      symbolic_roots(X() * X() - number(5), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad.size() == 2 && quad[0] == -sqrt(number(5)) && quad[1] == sqrt(number(5)),
+        "[F1 sub-lote] x²−5=0 ⇒ ±√5 canônico Complete (subst exata estrutural)");
+  const SolutionSet quintic_radicals =
+      solve({cond_equal(pow(X(), 5) - X() - number(1), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Complex, ClosedFormPolicy::Radicals));
+  check(quintic_radicals.failure == FailureKind::NotSupported,
+        "[F1 sub-lote] x⁵−x−1 sob Radicals ⇒ NotSupported honesto (Abel-Ruffini)");
+  const std::vector<Expression> family =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(family.size() == 5,
+        "[F1 sub-lote] x⁵−x−1 sob RootObjects ⇒ count==grau (5 famílias, SLD-03 mantido)");
+  const SolutionSet identity_double =
+      solve({cond_equal(X() * X() + number(2) * X() + number(1), number(0))}, {X()});
+  check(!identity_double.proven_empty() && identity_double.failure == FailureKind::None,
+        "[F1 sub-lote] REGRESSÃO SOLV-D1 (auditoria soundness): x²+2x+1 — proven_empty()==false");
+  const SolutionSet contradicting =
+      solve({cond_equal(X(), number(0)), cond_equal(X(), number(1))}, {X()});
+  check(contradicting.proven_empty(),
+        "[F1 sub-lote] sistema inconsistente mantém proven_empty()==true LEGÍTIMO");
+}
+
+// Vizinhos obrigatórios prep: (x−a)²+b com b∈{−1, 0, símbolo} — pinados na forma EXPANDIDA
+// (x²−2ax+a²+b): a camada paramétrica lê TERMOS polinomiais (read_x_term não distribui produto
+// de somas), logo a forma FATOREADA não-expandida permanece NotSupported honesto (gap pré-
+// existente de reescrita, registrado no relatório — fora do escopo F1).
+void f1_neighbors_shifted_square() {
+  group("f1-vizinhos-quadrado-defaso");
+  const Expression x = X();
+  const Expression a = symbol("a"), s = symbol("s");
+  const SolutionSet neg_one =
+      solve_param(x * x - number(2) * a * x + a * a - number(1), Assumptions{});
+  check(neg_one.size() == 2 && neg_one.status == SolveStatus::Complete &&
+            close_to(roots_at_value(neg_one, a, number(2)), {1.0, 3.0}),
+        "[F1 sub-lote] vizinho b=−1: x²−2ax+(a²−1) ⇒ a±1 (a=2 ⇒ {1,3}) em 1e-10");
+  // b=0: sob Real(a) o discriminante normaliza em ZERO ⇒ casus raiz dupla fecha com raiz ÚNICA
+  // a (sem claim de sinal — D≡0 fecha por conta própria, machinery N1 existente).
+  const SolutionSet zero_b =
+      solve_param(x * x - number(2) * a * x + a * a, assumptions({real(a)}));
+  check(zero_b.size() == 1 && zero_b.status == SolveStatus::Complete &&
+            close_to(roots_at_value(zero_b, a, number(3)), {3.0}),
+        "[F1 sub-lote] vizinho b=0: x²−2ax+a²=0 ⇒ raiz dupla a única (a=3 ⇒ {3})");
+  const SolutionSet sym_b =
+      solve_param(x * x - number(2) * a * x + a * a + s, Assumptions{});
+  std::vector<Expression> sym_roots = symbolic_roots_of(sym_b);
+  if (sym_roots.size() == 2) {
+    for (Expression& root : sym_roots) {
+      root = subst_symbol(root, Identifier("a"), number(1));
+      root = subst_symbol(root, Identifier("s"), number(-4));
+    }
+  }
+  check(sym_b.size() == 2 && sym_b.status == SolveStatus::Complete &&
+            close_to(evaluated(sym_roots), {-1.0, 3.0}),
+        "[F1 sub-lote] vizinho b=símbolo: x²−2ax+(a²+s) com (a,s)=(1,−4) ⇒ {−1,3} em 1e-10");
+}
+
+// F1-1 GOLDEN DOURADO: x+1/x=2 — redução common-denominator ⇒ numerador x²−2x+1 tem raiz
+// DUPLA x=1; o fluxo quadrático pós-SOLV-D1 colapsa multiplicidade em conjunto ({1} única).
+// Comportamento REAL pinado À MÃO antes de fixar (não o idealizado de duas entradas).
+void f1_golden_rational_simple() {
+  group("f1-racional-simples");
+  const SolutionSet solved = solve({cond_equal(X() + number(1) / X(), number(2))}, {X()});
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete,
+        "[F1 sub-lote] x+1/x=2 fecha COMPLETE sem failure (era refusal/NotSupported)");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots.size() == 1 && roots[0] == number(1),
+        "[F1 sub-lote] x+1/x=2 ⇒ {1}: numerador x²−2x+1 de raiz dupla COLAPSA (SOLV-D1 sonoro)");
+  check(solved.conditions.has_nonzero(X()),
+        "[F1 sub-lote] domain nonzero(x) PUBLICADO (denominador original coletado da AST)");
+  bool ok = false;
+  const double value = eval_double_forward(roots.empty() ? X() : roots[0], &ok);
+  check(ok && std::abs(value + 1.0 / value - 2.0) <= kTol,
+        "[F1 sub-lote] verificação independente no host: r+1/r−2 ≈ 0 em 1e-10");
+}
+
+// Polo EXCLUDE root: a raiz do numerador pode cair no domínio excluído (equação clássica
+// 1/(x−1) = x/(x²−1): P=x−1, mas x=1 é polo dos dois lados) ⇒ vazio LEGÍTIMAMENTE provado;
+// condições de domínio publicadas, nada silenciado.
+void f1_golden_pole_exclusion() {
+  group("f1-racional-polo");
+  const Expression x = X();
+  const SolutionSet solved =
+      solve({cond_equal(number(1) / (x - number(1)), x / (x * x - number(1)))}, {x});
+  check(solved.failure == FailureKind::None && solved.proven_empty(),
+        "[F1 sub-lote] 1/(x−1)=x/(x²−1): raiz 1 do numerador é PROVA­MENTE polo ⇒ vazio legítimo");
+  check(solved.conditions.has_nonzero(x - number(1)) &&
+            solved.conditions.has_nonzero(x * x - number(1)),
+        "[F1 sub-lote] domínios nonzero(x−1)+nonzero(x²−1) publicados (anti-SOLV-003)");
+}
+
+// Identidade racional com denominadores de símbolos LIVRES: nunca prova vazio (canal SOLV-D1)
+// e publica o domínio do denominador simbólico como condition — degenerado coberto, não
+// silenciado.
+void f1_golden_rational_identity_domains() {
+  group("f1-racional-identidade-domínios");
+  const Expression a = symbol("a");
+  const SolutionSet solved = solve({cond_equal(a * X() / (a * X()), number(1))}, {X()});
+  check(!solved.proven_empty() && solved.failure == FailureKind::None && solved.solutions.empty(),
+        "[F1 sub-lote] (a·x)/(a·x)=1 — identidade racional jamais publica proven_empty");
+  check(solved.conditions.has_nonzero(a * X()),
+        "[F1 sub-lote] denominador com símbolo livre publica nonzero(a·x) — cobertura do "
+        "degenerado a·x=0 como CONDITION (nunca silenciada)");
+}
+
+// Denominador literal ZERO: domínio classicamente indefinido — recusa EXPLÍCITA tipada,
+// jamais silêncio nem palpite (leitura de "publicado, nunca silenciado": FailureKind próprio).
+void f1_golden_zero_denominator_degenerate() {
+  group("f1-racional-denominador-zero");
+  const SolutionSet solved = solve({cond_equal(number(1) / number(0), X())}, {X()});
+  check(solved.failure == FailureKind::InvalidArgument && solved.solutions.empty(),
+        "[F1 sub-lote] 1/0=x ⇒ recusa EXPLÍCITA InvalidArgument (domínio vazio por construção)");
+}
+
+// F1-2 GRAU-1 PARAMÉTRICO: a·x+b=0 com líder símbolo ⇒ x→−b/a sob Nonzero(a) publicada
+// (DEC-09=A: Complete só com condição cobrindo o degenerado a=0; precedentes SOLV-002).
+// Gatilho real do plano: padrão isolamento velocidade/momento p=(3/2)m·xd (test-cilindro).
+void f1_golden_parametric_linear() {
+  group("f1-linear-parametrica");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b");
+  const SolutionSet solved = solve({cond_equal(a * x + b, number(0))}, {x});
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 1,
+        "[F1 sub-lote] a·x+b=0 ⇒ Complete com raiz única sob Nonzero(a)");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots.size() == 1 && roots[0] == (-b) / a,
+        "[F1 sub-lote] raiz estrutural −b/a (forma canônica única)");
+  check(solved.conditions.has_nonzero(a),
+        "[F1 sub-lote] condition nonzero(a) cobre o degenerado a=0 (contrato Complete/SOLV-002)");
+  Expression linear_value = roots.empty() ? x : roots[0];
+  linear_value = subst_symbol(linear_value, Identifier("a"), number(2));
+  linear_value = subst_symbol(linear_value, Identifier("b"), number(-3));
+  bool linear_ok = false;
+  const double linear_val = eval_double_forward(linear_value, &linear_ok);
+  check(linear_ok && std::abs(linear_val - 1.5) <= kTol,
+        "[F1 sub-lote] valor independente: a=2,b=−3 ⇒ x=−b/a=3/2 em 1e-10");
+}
+
+// Gatilho real do plano (test-cilindro): solve({p=(3/2)m·xd},{xd}) — hoje devolve vazio+
+// NotSupported mesmo com nonzero(m); passa a devolver Replacement único com condição Nonzero(...)
+// sobre o parâmetro m (valor conferido À MÃO: (m,p)=(2,3) ⇒ x=1).
+void f1_golden_cylinder_trigger() {
+  group("f1-linear-parametrica");
+  const Expression m = symbol("m"), p = symbol("p"), xd = symbol("xd");
+  const SolutionSet cylinder =
+      solve({cond_equal(p, (number(3) / number(2)) * m * xd)}, {xd});
+  check(cylinder.failure == FailureKind::None && cylinder.status == SolveStatus::Complete &&
+            cylinder.size() == 1,
+        "[F1 sub-lote] GATILHO CILINDRO: p=(3/2)m·xd ⇒ Replacement único (gap #7 fechado)");
+  check(count_nonzero_conditions_for(cylinder.conditions, "m") == 1,
+        "[F1 sub-lote] cilindro: exatamente uma condição Nonzero cobrindo o parâmetro m");
+  Expression value = cylinder.size() == 1 ? cylinder.solutions.front().front().to : Expression();
+  if (!value.is_null()) {
+    value = subst_symbol(value, Identifier("m"), number(2));
+    value = subst_symbol(value, Identifier("p"), number(3));
+  }
+  bool ok = false;
+  const double evaluated_value = eval_double_forward(value, &ok);
+  check(ok && !value.is_null() && std::abs(evaluated_value - 1.0) <= kTol,
+        "[F1 sub-lote] cilindro valor: (m,p)=(2,3) ⇒ x=1 em 1e-10 (isolamento v=p/m)");
+}
+
+// Registros F1 agrupados para manter main() dentro do teto de linhas.
+void register_f1_poly_scenarios() {
+  run(f1_catalog_polynomial_family);
+  run(f1_neighbors_shifted_square);
+  run(f1_golden_rational_simple);
+  run(f1_golden_pole_exclusion);
+  run(f1_golden_rational_identity_domains);
+  run(f1_golden_zero_denominator_degenerate);
+  run(f1_golden_parametric_linear);
+  run(f1_golden_cylinder_trigger);
+}
+
 }  // namespace
 
 // Registro único das regressões SOLV-D1 (mantém main# dentro do teto de linhas).
@@ -1626,6 +1837,13 @@ void run_solvd1_regressions() {
   run(regression_solv_d1_neighbor_collapse);
   run(regression_solv_d1_neighbor_legit_empty);
   run(regression_solv_d1_followup_pins);
+}
+
+// Registros SLD-03 + F2-famílias + F1-POLY consolidados (main# dentro do teto de linhas).
+void run_tail_registrations() {
+  run(register_sld03_scenarios);
+  run_f2_family_registrations();
+  register_f1_poly_scenarios();
 }
 
 int main() {
@@ -1656,7 +1874,6 @@ int main() {
   run(regression_solv001_family_neighbors);
   run(regression_solv002_formal_conditions);
   run_solvd1_regressions();
-  run(register_sld03_scenarios);
-  run_f2_family_registrations();
+  run_tail_registrations();
   return report("solver_solve_test OK");
 }

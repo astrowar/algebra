@@ -72,6 +72,40 @@ std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expressi
 std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
                                                        const Expression& var);
 
+// [F1-2 sub-lote POLY] Linear simbólico grau-1 — caso degenerado da Bhaskara formal (SLD-02):
+// lê expr como A·x+B com coeficientes Expressões LIVRES de var; fecha apenas quando o grau em x
+// é exatamente 1 e a lider A não é estruturalmente zero. Devolve a raiz única (-B)/A montada
+// pelos operadores canônicos do core MAIS as conditions: Nonzero(A) quando A menciona símbolo
+// livre (caso degenerado A=0 coberto, DEC-09=A coerente com SOLV-002); vazio quando a lider é
+// literal (não-nulidade já provada por aritmética). nullopt fora do caso — quem chama preserva
+// a ausência anterior intacta (Bhaskara grau-2, dobra trig, NotSupported honesto).
+struct ParametricLinearRoot {
+  Expression root;        // (-B)/A em operadores canônicos (forma estrutural única)
+  Assumptions conditions; // Nonzero(lider) quando há símbolo livre; vazio caso contrário
+};
+std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& expr,
+                                                          const Expression& var);
+
+// [F1-1 sub-lote POLY] Equações RACIONAIS simples: leitura reducente de uma diferença
+// lhs−rhs como função racional exato (dono único: canon_rational_form/CONS-01) + coleta
+// genérica dos denominadores originais da AST (padrão anti-SOLV-003: bases de potências de
+// expoente inteiro negativo, primeira-aparição, teto honesto — nunca lookup de forma famosa).
+// Semântica dos campos:
+//   * zero_denominator: algum denominador coletado é LITERALMENTE zero ⇒ domínio classicamente
+//     vazio por construção (quem chama publica recusa explícita, jamais silencia);
+//   * numerator: P(x) denso em grau crescente restrito ao átomo var (coeficientes racionais);
+//     VAZIO <=> P≡0 (identidade racional nos domínios); nullopt <=> não redutiveis a polinômio
+//     em var (átimos livres extras/tetos) — quem chama preserva a camada anterior intacta;
+//   * denominators: denominadores originais (ordem de primeira aparição) para publicar as
+//     condições nonzero(denom_i) do domínio da solução.
+struct RationalEquationForm {
+  bool zero_denominator = false;
+  std::optional<DensePoly> numerator;
+  std::vector<Expression> denominators;
+};
+std::optional<RationalEquationForm> rational_equation_form(const Expression& difference,
+                                                           const Expression& var);
+
 // N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas. Exige no canal de
 // conditions: Nonzero(lider A), Real(cada simbolo livre dos coeficientes) e uma claim
 // Greater/Less/Equal casando D = B^2 - 4AC com zero ate normalizacao polinomial (ou D ≡ 0).
