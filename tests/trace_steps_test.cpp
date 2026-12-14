@@ -161,7 +161,7 @@ static void test_differentiate_rules() {
   check(has_stage(steps, "differentiate/sin"), "regra direta de sin registrada (nome via fn_kind_name)");
   check(has_stage(steps, "differentiate/chain"), "recursão no filho (cadeia) registrada");
   const auto value = num_detail::sample_double(d, x, Rational{2});
-  check(value && std::fabs(*value - (std::sin(2.0) + 2.0 * std::cos(2.0))) < 1e-7,
+  check(value && std::fabs(*value - (std::sin(2.0) + 2.0 * std::cos(2.0))) < tol_numeric,
         "d/dx[x·sen x] em x=2 coincide com sen 2 + 2·cos 2 (independente do trace)");
   trace_clear();
   differentiate(make_fn(FnKind::Log, {add({pow(x, number(2)), number(1)})}), x);

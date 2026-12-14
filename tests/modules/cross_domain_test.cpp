@@ -783,7 +783,7 @@ void peco_solve_quantizacao_fechada() {
                                             {symbol("L"), number(t.second)}});
     bool ok = false;
     const double value = peco_eval(sin(mul({instance, number(t.second)})), &ok);
-    residual_ok = residual_ok && ok && std::fabs(value) <= 1e-10;
+    residual_ok = residual_ok && ok && std::fabs(value) <= tol_decimal;
   }
   check(residual_ok,
         "peco-solve: resíduo sin(k_inst·L)=0 ± 1e-10 em (n,L)=(3,2),(5,3) — verificação "
@@ -880,7 +880,7 @@ void peco_normalizacao_numericos_controle() {
                                     std::stod(valor->denominator().to_decimal())
                               : 0.0;
   check(valor.has_value() &&
-            std::fabs(obtido - (0.5 - std::sin(2.0) / 4.0)) <= 1e-7,
+            std::fabs(obtido - (0.5 - std::sin(2.0) / 4.0)) <= tol_numeric,
         "peco-quadratura-controle: nintegrate sin²[0,1]=1/2−sin2/4 within 1e-7 (motor sérico)");
   const NIntegrationResult com_pi =
       nintegrate(cos(mul({pi(), X()})), {IteratedRange{X(), number(0), number(1)}});

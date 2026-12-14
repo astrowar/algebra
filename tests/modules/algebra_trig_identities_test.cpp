@@ -69,7 +69,7 @@ double neval(const Expression& expression, double x, double y = 0.0) {
   }
 }
 
-constexpr double kTrigTol = 1e-10;   // tolerância decimal/trig da spec
+constexpr double kTrigTol = tol_decimal;   // tolerância decimal/trig canônica (CONVENTIONS §M2)
 
 void check_numeric(const double obtained, const double expected, const std::string& what) {
   const double error = std::fabs(obtained - expected);

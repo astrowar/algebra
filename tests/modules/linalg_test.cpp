@@ -733,7 +733,7 @@ void check_eigen_claim(const Matrix& matrix, const Expression& lambda, const Vec
     if (expect_polynomial)
       check(expr_equal(expand(residual), number(0)),
             "MAT-05 (i): A·v − λ·v ≡ 0 EXATO por expand (residual polinomial)");
-    check(std::fabs(eval_double(residual, values)) < 1e-10,
+    check(std::fabs(eval_double(residual, values)) < tol_decimal,
           "MAT-05 (ii): A·v − λ·v ≈ 0 em atribuição racional (< 1e-10)");
   }
 }
@@ -821,8 +821,8 @@ void test_autovalores_parametricos_gerais() {
   const std::map<std::string, double> values{{"a", 1.0}, {"b", 2.0}, {"c", 3.0}, {"d", 4.0}};
   const double half_sqrt33 = std::sqrt(33.0) / 2.0;
   check(result.pairs.size() == 2 &&
-            std::fabs(eval_double(result.pairs[0].value, values) - (2.5 - half_sqrt33)) < 1e-10 &&
-            std::fabs(eval_double(result.pairs[1].value, values) - (2.5 + half_sqrt33)) < 1e-10,
+            std::fabs(eval_double(result.pairs[0].value, values) - (2.5 - half_sqrt33)) < tol_decimal &&
+            std::fabs(eval_double(result.pairs[1].value, values) - (2.5 + half_sqrt33)) < tol_decimal,
         "CROSS-GOLDEN: raízes paramétricas em (1,2,3,4) coincidem com (5−+√33)/2 pinned");
   if (result.pairs.size() != 2) return;
   for (const Eigenpair& pair : result.pairs)
@@ -838,8 +838,8 @@ void test_autovalores_parametric_slot_unico() {
   const std::map<std::string, double> slot_values{{"t", 1.0}};
   const double half_sqrt21 = std::sqrt(21.0) / 2.0;
   check(single.pairs.size() == 2 &&
-            std::fabs(eval_double(single.pairs[0].value, slot_values) - (2.5 - half_sqrt21)) < 1e-10 &&
-            std::fabs(eval_double(single.pairs[1].value, slot_values) - (2.5 + half_sqrt21)) < 1e-10,
+            std::fabs(eval_double(single.pairs[0].value, slot_values) - (2.5 - half_sqrt21)) < tol_decimal &&
+            std::fabs(eval_double(single.pairs[1].value, slot_values) - (2.5 + half_sqrt21)) < tol_decimal,
         "CROSS-GOLDEN: t=1 dá (5−+√21)/2 exatamente como a fórmula característica prevê");
   if (single.pairs.size() != 2) return;
   for (const Eigenpair& pair : single.pairs)
@@ -1046,7 +1046,7 @@ void sld05_cross_check(const Matrix& matrix, const Vector& rhs, const Vector& pu
                  reference.particular.size() == published.size();
   for (std::size_t index = 0; matches && index < published.size(); ++index)
     matches = matches && std::fabs(eval_double(published[index], values) -
-                                             eval_double(reference.particular[index], {})) < 1e-10;
+                                             eval_double(reference.particular[index], {})) < tol_decimal;
   check(matches, "SLD-05 (ii): atribuição racional coincide com a eliminação racional (<1e-10)");
 }
 
@@ -1076,8 +1076,8 @@ void test_sld05_audit_trigger() {
   sld05_cross_check(system, rhs, solution.particular, {{"a", number(2)}, {"b", number(4)}});
   if (solution.particular.size() == 2) {
     const std::map<std::string, double> values{{"a", 2.0}, {"b", 4.0}};
-    check(std::fabs(eval_double(solution.particular[0], values) - 0.25) < 1e-10 &&
-              std::fabs(eval_double(solution.particular[1], values) - 0.5) < 1e-10,
+    check(std::fabs(eval_double(solution.particular[0], values) - 0.25) < tol_decimal &&
+              std::fabs(eval_double(solution.particular[1], values) - 0.5) < tol_decimal,
           "GOLDEN numérico: a=2,b=4 => x=(1/4, 1/2) dentro de 1e-10");
   }
 }
@@ -1102,8 +1102,8 @@ void test_sld05_geral_2x2() {
   if (solution.particular.size() == 2) {
     const std::map<std::string, double> values{{"m", 2.0}, {"n", 1.0}, {"p", 1.0}, {"q", 3.0},
                                                {"e", 5.0}, {"f", 7.0}};
-    check(std::fabs(eval_double(solution.particular[0], values) - 1.6) < 1e-10 &&
-              std::fabs(eval_double(solution.particular[1], values) - 1.8) < 1e-10,
+    check(std::fabs(eval_double(solution.particular[0], values) - 1.6) < tol_decimal &&
+              std::fabs(eval_double(solution.particular[1], values) - 1.8) < tol_decimal,
           "GOLDEN numérico: (m,n,p,q,e,f)=(2,1,1,3,5,7) => x=(8/5, 9/5) dentro de 1e-10");
   }
 }
@@ -1123,9 +1123,9 @@ void test_sld05_tres_por_tres() {
   sld05_cross_check(system, rhs, solution.particular, {{"a", number(1)}, {"b", number(2)}});
   if (solution.particular.size() == 3) {
     const std::map<std::string, double> values{{"a", 1.0}, {"b", 2.0}};
-    check(std::fabs(eval_double(solution.particular[0], values) - 2.875) < 1e-10 &&
-              std::fabs(eval_double(solution.particular[1], values) - 3.125) < 1e-10 &&
-              std::fabs(eval_double(solution.particular[2], values) + 0.625) < 1e-10,
+    check(std::fabs(eval_double(solution.particular[0], values) - 2.875) < tol_decimal &&
+              std::fabs(eval_double(solution.particular[1], values) - 3.125) < tol_decimal &&
+              std::fabs(eval_double(solution.particular[2], values) + 0.625) < tol_decimal,
           "GOLDEN numérico: a=1,b=2 => x=(23/8, 25/8, −5/8) dentro de 1e-10");
   }
 }
@@ -1194,7 +1194,7 @@ void sld05_rr_fraction_case() {
   for (long long row = 1; matches && row <= 2; ++row)
     for (long long column = 1; matches && column <= 2; ++column)
       matches = std::fabs(eval_double(bound.at(row, column), {}) -
-                          eval_double(reference.rref.at(row, column), {})) < 1e-10;
+                          eval_double(reference.rref.at(row, column), {})) < tol_decimal;
   check(matches, "SLD-05 (ii): a=2,b=3 reproduz o rref racional da identidade (<1e-10)");
 }
 
@@ -1311,7 +1311,7 @@ void test_lp_mat02_parametric_equalidade() {
         "P1: vértice viável exato (x+y=3, nn) — ótimo por constância, não por pivô");
   // Verificação independente por ATRIBUIÇÃO racional: a:=2 => objetivo numérico 6 = 3·2 à mão.
   const double evaluated = eval_double(res.objective, {{"a", 2.0}});
-  check(std::fabs(evaluated - 6.0) < 1e-10,
+  check(std::fabs(evaluated - 6.0) < tol_decimal,
         "P1 verificação independente: avaliando o objetivo publicado em a=2 dá 6 (= 3·2 à mão)");
 }
 
@@ -1426,10 +1426,10 @@ void test_mat04_familia_publicada() {
             familia.null_space.size() == 1 && !familia.unique(),
         "MAT-04 GOLDEN M1: det≡0 vira FAMÍLIA provada (rank 1 + base do núcleo), F8 intacto");
   const std::map<std::string, double> a_dois{{"a", 2.0}};
-  check(std::fabs(eval_double(familia.particular[0], a_dois) - 2.0) < 1e-10 &&
-            std::fabs(eval_double(familia.particular[1], a_dois)) < 1e-10 &&
-            std::fabs(eval_double(familia.null_space[0][0], a_dois) + 1.0) < 1e-10 &&
-            std::fabs(eval_double(familia.null_space[0][1], a_dois) - 1.0) < 1e-10,
+  check(std::fabs(eval_double(familia.particular[0], a_dois) - 2.0) < tol_decimal &&
+            std::fabs(eval_double(familia.particular[1], a_dois)) < tol_decimal &&
+            std::fabs(eval_double(familia.null_space[0][0], a_dois) + 1.0) < tol_decimal &&
+            std::fabs(eval_double(familia.null_space[0][1], a_dois) - 1.0) < tol_decimal,
         "M1(ii): atribuição a=2 reproduz (2,0) e núcleo (−1,1) — cálculo à mão (<1e-10)");
 }
 
@@ -1514,7 +1514,7 @@ bool sld01_values_match(const EigenResult& result, const std::vector<double>& ex
   std::sort(got.begin(), got.end());
   if (got.size() != expected_sorted.size()) return false;
   for (std::size_t index = 0; index < got.size(); ++index)
-    if (std::fabs(got[index] - expected_sorted[index]) > 1e-10) return false;
+    if (std::fabs(got[index] - expected_sorted[index]) > tol_decimal) return false;
   return true;
 }
 
@@ -1645,7 +1645,7 @@ void test_sld01_ferrari_quartico_real() {
   // Invariante global: soma das raizes = 0 (= -a_3 da companion) dentro de 1e-10.
   double total = 0.0;
   for (const Eigenpair& pair : result.pairs) total += eval_double(pair.value, {});
-  check(std::fabs(total) < 1e-10, "SLD-01: soma das raizes ferrari = trace = 0 (<1e-10)");
+  check(std::fabs(total) < tol_decimal, "SLD-01: soma das raizes ferrari = trace = 0 (<1e-10)");
 }
 
 void test_sld01_ausencias_honestas() {

@@ -908,16 +908,10 @@ void test_pending_feedback_contracts() {
   // Colisões ficam impossíveis por construção: o usuário não consegue escrever x#1.
   EXPECT_REJECT(symbol("x#1"),  "symbol(\"x#1\") é recusado: marcador pertence ao gerador");
   // Construir Identifier de usuário com '#' é recusado na RAIZ do tipo (não só em symbol()),
-  // então a comparação precisa passar por verificação de rejeição.
-  bool user_marker_refused = false;
-#ifndef SYMMATH_NO_EXCEPTIONS
-  try { const Identifier forbidden{"x#1"}; (void)forbidden; }
-  catch (const std::domain_error&) { user_marker_refused = true; }
-#else
-  user_marker_refused = true;   // modo embarcado: a recusa encerra o processo (trap)
-#endif
-  check(user_marker_refused,
-        "marcador '#' é recusado já no construtor de Identifier");
+  // então a comparação precisa passar por verificação de rejeição. EXPECT_REJECT cobre os DOIS
+  // modos de compilação (CONVENTIONS §A2 — nada de try/catch direto em teste de produto).
+  EXPECT_REJECT({ const Identifier forbidden{"x#1"}; (void)forbidden; },
+                "marcador '#' é recusado já no construtor de Identifier");
 }
 
 // ---------------------------------------------------------------------------

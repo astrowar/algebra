@@ -78,7 +78,7 @@ void host_squeeze(const char* id, double alpha) {
 void host_exp_principal(const char* id, double alpha) {
   const double h = 5e-9;
   const double error = std::fabs((std::exp(alpha * h) - 1.0) / h - alpha);
-  check(error <= 1e-7, std::string(id) + " [CPL-09 verif. independente] host (e^{a·h}−1)/h→a, erro=" +
+  check(error <= tol_numeric, std::string(id) + " [CPL-09 verif. independente] host (e^{a·h}−1)/h→a, erro=" +
                            std::to_string(error));
 }
 

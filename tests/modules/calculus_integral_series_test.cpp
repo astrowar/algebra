@@ -106,8 +106,8 @@ double eval_double(const Expression& e, double xv) {
   }
 }
 
-constexpr double kIntegralNumericTol = 1e-7;   // mission_rules §7: integrais numéricas
-constexpr double kTrigHostTol = 1e-10;         // mission_rules §7: decimal/trig
+constexpr double kIntegralNumericTol = tol_numeric;   // mission_rules §7: integrais numéricas
+constexpr double kTrigHostTol = tol_decimal;         // mission_rules §7: decimal/trig
 
 // Pilar independente SEM diferenças finitas: deriva SIMBOLICAMENTE pela biblioteca e compara
 // os DOIS lados avaliados em double contra as funções do host (tol explícita).
@@ -970,7 +970,7 @@ void int02_numeric_cross_check() {
                  make_fn(FnKind::ArcTan, {make_mul({rational(1, 2), x})})})});
   const double exact_a = int02_eval_at(hand_a, 2, 1) - int02_eval_at(hand_a, 0, 1);
   const double quad_a = int02_simpson(number(1) / den, 32, 2, 1);
-  check(std::abs(exact_a - quad_a) < 1e-7,
+  check(std::abs(exact_a - quad_a) < tol_numeric,
         "INT-02 numerico: atan-form vs Simpson 1/(x^4+5x^2+4) em [0,2] (tol 1e-7)");
   // Forma À MÃO da parcela ímpar: log(x²+1)/6 − log(x²+4)/6 em [0,1].
   const Expression hand_o = make_add(
@@ -978,7 +978,7 @@ void int02_numeric_cross_check() {
        make_mul({rational(-1, 6), log(addv({number(4), x2}))})});
   const double exact_o = int02_eval_at(hand_o, 1, 1) - int02_eval_at(hand_o, 0, 1);
   const double quad_o = int02_simpson(x / den, 32, 1, 1);
-  check(std::abs(exact_o - quad_o) < 1e-7,
+  check(std::abs(exact_o - quad_o) < tol_numeric,
         "INT-02 numerico: log-form vs Simpson x/(x^4+5x^2+4) em [0,1] (tol 1e-7)");
 }
 

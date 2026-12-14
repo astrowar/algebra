@@ -27,7 +27,7 @@ using namespace symmath::testing;
 
 namespace {
 
-constexpr double kTol = 1e-10;   // avaliação numérica simbólica (spec da missão
+constexpr double kTol = tol_decimal;   // avaliação numérica simbólica (spec da missão
 constexpr double kPi = 3.14159265358979323846;   // M-host: π em double (as redes pinadas usam tol 1e-10)
 
 double to_double(const Rational& value) {
@@ -1194,7 +1194,7 @@ void run_f2_family_registrations() {
 // numérica INDEPENDENTE via instantiate() em atribuições racionais concretas (tolerâncias
 // mission_rules §7: real 1e-10 aqui; complexo 1e-6). Adversariais fixam o status quo de f1bea52:
 // sem hypothesis aplicável o par formal+Unknown NÃO regrediu nem vazou classificação.
-constexpr double kCplxTol = 1e-6;   // complexo conforme mission_rules §7
+constexpr double kCplxTol = tol_complex;   // complexo conforme mission_rules §7
 
 std::vector<Expression> symbolic_roots_of(const SolutionSet& solved) {
   std::vector<Expression> roots;

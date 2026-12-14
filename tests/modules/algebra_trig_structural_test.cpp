@@ -111,7 +111,7 @@ Expression cz(long long real_part, long long imaginary_part) {
 
 bool close_1e6(double left, double right) {   // tolerância complexo 1e-6 da spec da missão
   const double difference = left - right;
-  return (difference <= 1e-6) && (-difference <= 1e-6);
+  return (difference <= tol_complex) && (-difference <= tol_complex);
 }
 
 }  // namespace
@@ -333,7 +333,7 @@ double taylor_exp_local(double x) {
   return sum;
 }
 
-bool near_approx(const Expression& value, double expected, double tol = 1e-10) {
+bool near_approx(const Expression& value, double expected, double tol = tol_decimal) {
   return is_approximate(value) && std::fabs(value.numeric_payload() - expected) <= tol;
 }
 
@@ -550,7 +550,7 @@ double eval_host(const Expression& expression, double xv, double yv) {
 
 // Tolerância §7 para decimal/trig: 1e-10 explícito.
 bool close_1e10(double got, double expected) {
-  return got == got && std::fabs(got - expected) <= 1e-10;
+  return got == got && std::fabs(got - expected) <= tol_decimal;
 }
 
 Expression trg_x2_minus_s2() { return pow(cos(X()), 2) - pow(sin(X()), 2); }

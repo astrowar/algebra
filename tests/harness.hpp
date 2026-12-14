@@ -33,6 +33,13 @@
 
 namespace symmath::testing {
 
+// Tolerâncias canônicas da casa — ÚNICO lugar onde os números moram
+// (tests/CONVENTIONS.md §M2). Inteiros/racionais comparam por igualdade estrutural EXATA,
+// sem epsilon. Tolerância mais estrita que estas exige constexpr nomeado + justificativa.
+inline constexpr double tol_decimal = 1e-10;   // decimais/trig vs stdlib do host
+inline constexpr double tol_numeric = 1e-7;    // derivada/integral numéricas
+inline constexpr double tol_complex = 1e-6;    // componentes complexos
+
 inline int& checks() { static int value = 0; return value; }
 inline int& failures() { static int value = 0; return value; }
 inline std::string& current_group() { static std::string value; return value; }

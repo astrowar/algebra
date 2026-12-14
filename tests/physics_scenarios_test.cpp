@@ -273,8 +273,8 @@ void scenario_complex_numbers() {
       std::strtoll(parts[0].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
   const double got_im = static_cast<double>(
       std::strtoll(parts[1].rational_value().numerator().to_decimal().c_str(), nullptr, 10));
-  const bool close = std::abs(got_re - host_expected.real()) <= 1e-6 &&
-                     std::abs(got_im - host_expected.imag()) <= 1e-6;
+  const bool close = std::abs(got_re - host_expected.real()) <= tol_complex &&
+                     std::abs(got_im - host_expected.imag()) <= tol_complex;
   check(close, "(3+4i)² fecha contra std::complex (tolerância complexo 1e-6)");
   check(complex_expand(mul({z, complex_conjugate(z)})) == number(25) &&
             complex_expand(mul({complex_conjugate(z), z})) == number(25),
@@ -557,7 +557,7 @@ void cilindro_amostragem_numerica() {
   const double h = 1e-3, tt = 1.0;
   const auto xref = [gv, s](double q) { return gv * q * q * s / 3.0; };
   const double acc = (xref(tt + h) - 2.0 * xref(tt) + xref(tt - h)) / (h * h);
-  check(std::fabs(acc - (2.0 / 3.0) * gv * s) <= 1e-7,
+  check(std::fabs(acc - (2.0 / 3.0) * gv * s) <= tol_numeric,
         "aceleracao = (2/3) g sin(theta) — cilindro solido rolando");
   check(cilindro_amostra(m * g_grav * t * sin(theta), 0.0).is_zero() &&
             cilindro_amostra(rational(1, 3) * g_grav * pow(t, number(2)) * sin(theta), 0.0).is_zero(),

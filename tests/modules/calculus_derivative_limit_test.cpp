@@ -89,7 +89,7 @@ double central_difference(const Expression& function, double point) {
 void check_deriv_numeric(const Expression& function, const Expression& formula, double point,
                          const std::string& what) {
   const double error = std::fabs(central_difference(function, point) - neval(formula, point));
-  check(error <= 1e-7, what + " — erro=" + std::to_string(error));
+  check(error <= tol_numeric, what + " — erro=" + std::to_string(error));
 }
 
 Direction direction_of(DirectionKind kind) {
