@@ -552,10 +552,19 @@ void scenario_abstract_parity_surface() {
         "odd aceita forma aplicada ou abstrata — matching por identidade");
   check(format(periodic(abstract_function(f), number(2))) == "periodic(F(),2)",
         "periodic guarda T no campo lhs existente (zero struct nova)");
-  const Assumptions hyp{even(abstract_function(f)), odd(symbol("g")),
+  const Assumptions hyp{even(abstract_function(f)), odd(custom_function(Identifier{"g"}, {})),
                         periodic(abstract_function(f), N(2))};
   check(hyp.has_even(custom_function(f, {X()})), "has_even casa mesmo entre formas aplicada/abstrata");
-  check(hyp.has_odd(symbol("g")) && !hyp.has_odd(X()), "has_odd por token; símbolos não-paridade ficam fora");
+  check(hyp.has_odd(custom_function(Identifier{"g"}, {})) && !hyp.has_odd(X()),
+        "has_odd por token; expressões não-declaradas ficam fora");
+  // [ABSTRACT-S2F P1/P4] Recusas nominais: símbolo comum (colisão com inteiros pares) e
+  // função nativa do catálogo (sin é ímpar — contradizer identidade conhecida jamais calada).
+  EXPECT_REJECT(even(symbol("n")), "[ABSTRACT-S2F] paridade sobre símbolo comum é RECUSADA");
+  EXPECT_REJECT(even(sin(X())), "[ABSTRACT-S2F] predicado contra identidade de catálogo é RECUSADO");
+  EXPECT_REJECT(periodic(abstract_function(f), number(0)),
+                "[ABSTRACT-S2F] período zero é RECUSADO");
+  EXPECT_REJECT(periodic(abstract_function(f), number(-2)),
+                "[ABSTRACT-S2F] período negativo é RECUSADO");
 }
 
 

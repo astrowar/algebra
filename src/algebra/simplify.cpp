@@ -115,8 +115,16 @@ std::optional<Expression> negated_core(const Expression& u) {
   return std::nullopt;
 }
 
+// [ABSTRACT-S2F P4] Conflito DECLARADO: even(f) E odd(f) juntos implicam f≡0 classicamente —
+// dois comportamentos silenciosos são proibidos; com o par presente a regra de paridade fica
+// INERTE e o canal adjunto simplify_report publica a contradição NAMED.
+bool parity_conflicted(const Expression& f, const Assumptions& assumptions) {
+  return assumptions.has_even(f) && assumptions.has_odd(f);
+}
+
 std::optional<Expression> parity_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
+  if (parity_conflicted(expr, assumptions)) return std::nullopt;   // contradião => inerte
   const auto args = expr.args();
   if (args.size() != 1) return std::nullopt;
   const auto core = negated_core(args[0]);
@@ -127,10 +135,33 @@ std::optional<Expression> parity_rule(const Expression& expr, const Assumptions&
   return std::nullopt;
 }
 
+// [ABSTRACT-S2F P4] Fold periódico: f(x+T) → f(x) quando T é EXATAMENTE o período declarado
+// (structural em qualquer ordem de operandos). Múltiplos inteiros n·T exigem prova integer(n):
+// permanecem AUSENTES até existir canal (nunca se fabrica); T/2 não muda (nenhuma regra).
+bool periodic_declared_for(const Assumption& item, const Expression& f) {
+  // Fábrica garante subject Fn-custom; match por identidade (declaração abstrata × uso aplicado).
+  return item.kind == PredicateKind::Periodic && is_custom_function(item.subject) &&
+         is_custom_function(f) && custom_function_name(item.subject) == custom_function_name(f);
+}
+
+std::optional<Expression> periodic_fold_rule(const Expression& expr, const Assumptions& assumptions) {
+  if (!is_custom_function(expr)) return std::nullopt;
+  const auto args = expr.args();
+  if (args.size() != 1 || args[0].type() != NodeType::Add) return std::nullopt;
+  const auto parts = args[0].args();
+  if (parts.size() != 2) return std::nullopt;
+  for (int slot = 0; slot < 2; ++slot)
+    for (const Assumption& item : assumptions.items())
+      if (periodic_declared_for(item, expr) && expr_equal(item.lhs, parts[slot]))
+        return custom_function(custom_function_name(expr), {parts[1 - slot]});
+  return std::nullopt;
+}
+
 std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumptions& assumptions) {
   if (auto hit = radical_rule(expr, assumptions)) return hit;
   if (auto hit = absolute_rule(expr, assumptions)) return hit;
   if (auto hit = parity_rule(expr, assumptions)) return hit;   // [ABSTRACT] QV2-8
+  if (auto hit = periodic_fold_rule(expr, assumptions)) return hit;   // [ABSTRACT-S2F] f(x+T)=f(x)
   // Regras condicionais do motor de identidades (log sob positive, inversas acotadas...).
   CanonBudget budget{kWorkBudget};
   return trig_id_node_rule(expr, assumptions, budget);
@@ -381,14 +412,25 @@ Expression full_simplify(const Expression& expression) {
 Expression refine(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null()) return expression;
   const Expression rewritten = rewrite_with_hypotheses(expression, assumptions);
-  std::vector<Expression> forms{expression, rewritten};
+  std::vector<Expression> forms{expression};
   // Sob hipoteses que cobrem os denominadores, o cancelamento tambem e permitido aqui.
   if (guards_covered(expression, assumptions)) {
     const auto cancelled = cancel(expression);
     if (cancelled != expression) forms.push_back(cancelled);
   }
   const SimplifyOptions options;
-  return choose_best(expression, options.cost, ordered_candidates(options, std::move(forms)));
+  const Expression chosen =
+      choose_best(expression, options.cost, ordered_candidates(options, std::move(forms)));
+  // [ABSTRACT-S2F P4] Transformação SANSIONADA pela hypothesis vence em empate de custo
+  // exato (f(-x) vs -f(x) têm o mesmo multiset de nós; o seletor compartilhado prefere
+  // a origem em empate por contrato). Só adotamos quando NÃO é mais cara — local, sem
+  // tocar o chooser global; estritamente mais barata já venceria sozinha.
+  if (rewritten != expression && rewritten != chosen) {
+    const long long new_cost = evaluate_cost(options.cost, rewritten);
+    const long long keep_cost = safe_cost(options.cost, chosen);
+    if (new_cost >= 0 && (keep_cost < 0 || new_cost <= keep_cost)) return rewritten;
+  }
+  return chosen;
 }
 
 // [DES12-F] Canal adjunto de recusa ESTRUTURADA (contrato DES-12 §5). Em sucesso, a forma é
@@ -396,10 +438,23 @@ Expression refine(const Expression& expression, const Assumptions& assumptions) 
 // muda é o sinal: corte por ResourceLimits (hoje ausência mudo via COR-02 choose_searched) sai
 // NAMED como ResourceLimit e a entrada nula como InvalidArgument. A identidade legítima classe-L
 // permanece None: "procurei e nada mudou" não é erro.
+// [ABSTRACT-S2F P4] Contradição DECLARADA, nunca dois comportamentos silenciosos: even(f)+odd(f)
+// implicam f≡0 classicamente — o canal adjunto publica InvalidArgument NAMED (parity_rule fica
+// inerte na API pura; a report-aqui diz POR QUÊ nada aconteceu).
+std::optional<const char*> parity_contradiction(const Assumptions& assumptions) {
+  for (const Assumption& item : assumptions.items()) {
+    if (item.kind != PredicateKind::Even || item.subject.is_null()) continue;
+    if (assumptions.has_odd(item.subject)) return "parity_conflict_even_odd";
+  }
+  return std::nullopt;
+}
+
 FrontierReport simplify_report(const Expression& expression, const Assumptions& assumptions,
                                const SimplifyOptions& options) {
   if (expression.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  if (const auto conflict = parity_contradiction(assumptions))
+    return FrontierReport{expression, FailureKind::InvalidArgument, *conflict};
   const CandidateSearch search = build_candidates(expression, assumptions, options);
   if (search.truncated)
     return FrontierReport{expression, FailureKind::ResourceLimit, "candidate_search_truncated"};

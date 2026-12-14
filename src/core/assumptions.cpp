@@ -2,6 +2,8 @@
 // no formatador (core/format.hpp), nunca aqui.
 #include "symmath/core/assumptions.hpp"
 
+#include "symmath/core/trap.hpp"   // [ABSTRACT-S2F] reject() nas fabricas de paridade/periodicidade
+
 #include <algorithm>
 #include <vector>
 
@@ -20,7 +22,9 @@ const char* predicate_kind_name(PredicateKind kind) {
     case PredicateKind::Odd: return "odd";
     case PredicateKind::Periodic: return "periodic";
   }
-  return "?";
+  // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara -Wswitch/-Wreturn-type em TODOS
+  // os modos da casa (fail-loud) e só é alcançável num bug — nunca uma impressao silenciosa '?'.
+  __builtin_unreachable();
 }
 
 Assumptions Assumptions::with(const Assumption& item) const {
@@ -58,12 +62,10 @@ bool Assumptions::has_nonzero(const Expression& x) const {
   });
 }
 
-// [ABSTRACT] Token de função para matching por identidade: Fn custom → fn_identity;
-// Symbol/Constant → symbol_id; demais → vazio (match cai para igualdade estrutural).
+// [ABSTRACT-S2F P1] Token de função restrito a Fn custom: paridade NÃO declara sobre símbolos
+// comuns (colisão com "inteiros pares"); nativos do catálogo nem chegam aqui (fábrica recusa).
 Identifier function_token_of(const Expression& e) {
   if (is_custom_function(e)) return custom_function_name(e);
-  if (e.type() == NodeType::Symbol || e.type() == NodeType::Constant)
-    return e.symbol_identity();
   return Identifier();
 }
 
@@ -116,13 +118,35 @@ SYMMATH_PREDICATE(real, PredicateKind::Real)
 SYMMATH_PREDICATE(integer, PredicateKind::Integer)
 SYMMATH_PREDICATE(positive, PredicateKind::Positive)
 SYMMATH_PREDICATE(nonzero, PredicateKind::Nonzero)
-SYMMATH_PREDICATE(even, PredicateKind::Even)
-SYMMATH_PREDICATE(odd, PredicateKind::Odd)
+Assumption make_function_parity(PredicateKind kind, const Expression& f) {
+  // [ABSTRACT-S2F P1/P4] Só função ABSTRATA é sujeito legítimo de paridade: fn_identity
+  // presente. Símbolo comum fica FORA ("n par" de INTEIRO é outra propriedade — sem canal
+  // próprio hoje, recusado com motivo nomeado em vez deAmbiguidade silenciosa); função do
+  // catálogo tem identidade CONHECIDA pelo motor (sin ímpar etc.) e um predicado que a
+  // contradiz nunca entra calado — mesma classe do bug collapse_hit, barrada na entrada.
+  if (!is_custom_function(f))
+    reject("even/odd: sujeito precisa ser funcao abstrata (Fn com identidade); "
+           "paridade de INTEIRO nao tem canal proprio e funcoes do catalogo ja tem paridade conhecida");
+  Assumption a;
+  a.kind = kind;
+  a.subject = f;
+  return a;
+}
+
+Assumption even(const Expression& f) { return make_function_parity(PredicateKind::Even, f); }
+Assumption odd(const Expression& f) { return make_function_parity(PredicateKind::Odd, f); }
 
 #undef SYMMATH_PREDICATE
 
 // [ABSTRACT] QV2-8: período no campo lhs existente — zero mudança na struct pública.
+// [ABSTRACT-S2F P2] T racional precisa ser POSITIVO (período <=0 não é período; T=0 colapsaria
+// todo argumento). T Simbólico (pi etc.) é permitido sem prova aqui — o consumidor futuro valida.
 Assumption periodic(const Expression& f, const Expression& period) {
+  if (!is_custom_function(f))
+    reject("periodic: sujeito precisa ser funcao abstrata (Fn com identidade)");
+  if (const auto t = period.try_rational())
+    if (t->is_negative() || t->is_zero())
+      reject("periodic: periodo racional precisa ser positivo");
   Assumption a;
   a.kind = PredicateKind::Periodic;
   a.subject = f;

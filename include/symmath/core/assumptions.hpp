@@ -51,9 +51,11 @@ class Assumptions {
   SYMMATH_API bool has_integer(const Expression& n) const;
   SYMMATH_API bool has_positive(const Expression& x) const;
   SYMMATH_API bool has_nonzero(const Expression& x) const;
-  // [ABSTRACT] Paridade por IDENTIDADE DE FUNÇÃO: conta um item Even/Odd cujo subject declara o
-  // MESMO token de função que f (fn_identity de Fn custom ou symbol_id de Symbol) OU é igual
-  // estruturalmente — cobre as duas formas de declaração: even(abstract_function("f")) e even(f(x)).
+  // [ABSTRACT] Paridade por IDENTIDADE DE FUNÇÃO ABSTRATA ([ABSTRACT-S2F P1]: símbolo comum
+  // e função nativa do catálogo são RECUSADOS na fábrica — ambiguidade com "inteiros pares"
+  // e colisão com identidades conhecidas não entram caladas). Conta item Even/Odd cujo subject
+  // declara o MESMO token fn_identity que f OU é estruturalmente igual — cobre as duas formas
+  // de declaração: even(abstract_function("f")) e even(f(x)).
   SYMMATH_API bool has_even(const Expression& f) const;
   SYMMATH_API bool has_odd(const Expression& f) const;
   SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const;
@@ -76,9 +78,11 @@ SYMMATH_API Assumption integer(const Expression& n);
 SYMMATH_API Assumption positive(const Expression& x);
 SYMMATH_API Assumption nonzero(const Expression& x);
 // [ABSTRACT] Predicados de paridade/periodicidade da fatia QV2-8 (funções abstratas Fase 1):
-// even(f)/odd(f) declaram sobre a FUNÇÃO (symbol ou termo funcional abstrato); periodic(f,T)
-// guarda o período T no campo lhs do Assumption existente — sem campo novo na struct pública.
-// Consumidor desta fatia: regra de paridade em algebra/simplify (canal refine/hypothesis).
+// even(f)/odd(f)/periodic(f,T) exigem sujeito FN ABSTRATO (Fn com fn_identity) — símbolo comum
+// e função nativa do catálogo são RECUSADOS com motivo nomeado ([ABSTRACT-S2F P1/P4]).
+// T racional precisa ser positivo (P2); T simbólico (pi etc.) passa sem prova aqui.
+// Consumidor: regra de paridade/periodicidade em algebra/simplify (canal refine/hypothesis);
+// contradição even+odd fica NAMED em simplify_report (FrontierReport InvalidArgument).
 SYMMATH_API Assumption even(const Expression& f);
 SYMMATH_API Assumption odd(const Expression& f);
 SYMMATH_API Assumption periodic(const Expression& f, const Expression& period);

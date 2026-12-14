@@ -948,12 +948,12 @@ void test_parity_even_fase1() {
   const Expression fx_neg = custom_function(f, {mul({number(-1), Xs()})});   // f(-x) medido
   check(refine(fx_neg, Assumptions{even(abstract_function(f))}) == custom_function(f, {Xs()}),
         "[ABSTRACT] even(f): refine f(-x) → f(x) via regra de paridade");
-  // Caso odd MEDIDO: a regra dispara (-f(v) é producida), mas f é opaco para equivalent():
-  // a igualdade paridade NÃO é provável estruturalmente, e o desempate de custo do refine
-  // mantém a forma canônica — contrato honesto pinado SEM fabricar equivalência.
-  check(refine(fx_neg, Assumptions{odd(abstract_function(f))}) == fx_neg,
-        "[ABSTRACT] odd(f): refine mantém forma canônica (regra interna produz -f(x); custo "
-        "empatado não flipa — força de flip exige arbitragem de ordem, fora da fatia)");
+  // [ABSTRACT-S2F P4] Caso odd AGORA FLIPEA EXATO: a transformação sancionada pela hypothesis
+  // vence empate de custo (decisão humana do revisor sobre c19c8ff — substitui o pin antigo
+  // de manutenção-canônica; ordenamento canônico global intocado, preferência é local ao refine).
+  check(refine(fx_neg, Assumptions{odd(abstract_function(f))}) ==
+            mul({number(-1), custom_function(f, {Xs()})}),
+        "[ABSTRACT] odd(f): refine f(-x) → -f(x) EXATO (hypothesis-sancionada vence empate)");
 }
 
 void test_parity_inercia_fase1() {
@@ -969,6 +969,37 @@ void test_parity_inercia_fase1() {
             format(odd(custom_function(f, {Xs()}))) == "odd(f(x))" &&
             format(periodic(abstract_function(f), number(2))) == "periodic(f(),2)",
         "[ABSTRACT] dump determinístico dos predicados QV2-8 (canal de reparse futuro fiel)");
+}
+
+// [ABSTRACT-S2F P4] Tabela do usuário: fold periódico exato + contradição even+odd DECLARADA.
+void test_periodic_fold_s2f() {
+  const Identifier f{"f"};
+  const Assumptions per{periodic(abstract_function(f), number(2))};
+  check(refine(custom_function(f, {add({Xs(), number(2)})}), per) == custom_function(f, {Xs()}),
+        "[ABSTRACT-S2F] periodic(f,2): refine f(x+2) → f(x) (T exato declarado)");
+  check(refine(custom_function(f, {add({number(2), Xs()})}), per) == custom_function(f, {Xs()}),
+        "[ABSTRACT-S2F] fold estrutural em qualquer ordem de operandos (C1 determinístico)");
+  // T/2 NÃO muda e múltiplos n·T seguem AUSENTES até existir prova integer(n) — jamais fabricado.
+  check(refine(custom_function(f, {add({Xs(), number(1)})}), per) ==
+            custom_function(f, {add({Xs(), number(1)})}),
+        "[ABSTRACT-S2F] f(x+T/2) não muda (tabela do usuário)");
+  check(refine(custom_function(f, {add({Xs(), number(4)})}), per) ==
+            custom_function(f, {add({Xs(), number(4)})}),
+        "[ABSTRACT-S2F] f(x+2T) ausente: fold de múltiplo exige prova integer(n) (gap honesto)");
+}
+
+// [ABSTRACT-S2F P4] Contradição even(f)+odd(f): na API pura fica INERTE (nenhum comportamento
+// único silencioso); o canal adjunto simplify_report publica a contradição NAMED.
+void test_parity_conflict_s2f() {
+  const Identifier f{"f"};
+  const Expression fx_neg = custom_function(f, {mul({number(-1), Xs()})});
+  const Assumptions both{even(abstract_function(f)), odd(abstract_function(f))};
+  check(refine(fx_neg, both) == fx_neg,
+        "[ABSTRACT-S2F] even+odd juntos: paridade fica INERTE — nenhum fold escolhido em silêncio");
+  const FrontierReport report = simplify_report(fx_neg, both);
+  check(report.failed() && report.failure == FailureKind::InvalidArgument &&
+            std::string(report.reason) == "parity_conflict_even_odd",
+        "[ABSTRACT-S2F] contradião DECLARADA no canal adjunto (reason nomeado, não silêncio)");
 }
 
 }  // namespace
@@ -1197,6 +1228,8 @@ void cenarios_regressao_api() {
   scenario("frontier-reports-racionais-des12f", test_frontier_reports_racionais_des12f);
   scenario("[ABSTRACT] paridade-even-fase1", test_parity_even_fase1);      // QV2-8
   scenario("[ABSTRACT] paridade-inercia-fase1", test_parity_inercia_fase1); // QV2-8
+  scenario("[ABSTRACT-S2F] periodic-fold", test_periodic_fold_s2f);
+  scenario("[ABSTRACT-S2F] parity-conflict", test_parity_conflict_s2f);
 }
 
 // Ordem dos cenarios legados preservada; so cabe em funcao propria para o portão de comprimento.

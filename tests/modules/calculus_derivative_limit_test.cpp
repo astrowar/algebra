@@ -517,6 +517,12 @@ void test_abstract_ausencias_honestas() {
   // Ordem >1 sobre nó Derivative: gap documentado (propagação de ordens é fase posterior).
   check(differentiate(custom_function(f, {X()}), X(), 2).is_null(),
         "[ABSTRACT] ordem 2 ausente: nó Derivative ainda não propaga pela cadeia (gap)");
+  // [ABSTRACT-S2F P4] d/dx f(-x) — a CADEIA já acerta o sinal sozinha: sai -f'(-x)
+  // (medido). O passo além até f'(x) exige inferência even⇒f'-ímpar; sem motor de inferência
+  // é GAP formal documentado — jamais fabricado (regra da casa).
+  const Expression d_neg = differentiate(custom_function(f, {mul({number(-1), X()})}), X());
+  check(d_neg == mul({derivative_term(custom_function(f, {mul({number(-1), X()})}), {1}), N(-1)}),
+        "[ABSTRACT-S2F] d/dx f(-x) = -f'(-x) exato via cadeia (sinal correcto sem paridade)");
   // Testes 10/11 da spec: valor/limite permanecem AUSENTES sem corpo nem propriedade.
   const LimitResult lim = limit(custom_function(f, {X()}), limit_point(X(), N(0)), {});
   check(!lim.resolved(), "[ABSTRACT] T10: limit(f(x), x→0) continua sem avaliar");

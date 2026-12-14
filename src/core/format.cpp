@@ -170,7 +170,9 @@ const char* predicate_label(PredicateKind kind) {
     case PredicateKind::Odd: return "odd";
     case PredicateKind::Periodic: return "periodic";
   }
-  return "?";
+  // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara warning em todos os modos
+  // (fail-loud); alcançável apenas num bug — nunca impressao silenciosa '?'.
+  __builtin_unreachable();
 }
 
 // Corpo de um Assumption entre parênteses: args por kind. Extraído para manter
