@@ -1087,8 +1087,9 @@ void frontier_sucesso_together_cancel_des12f() {
         "[DES12-F] cancel_report((x^2-1)/(x-1)) == x+1 sem recusar");
 }
 
-// O gap medido no contrato (apart((x^2+1)/(x^2+x))) foi RESOLVIDO pela fatoracao sobre Q
-// (regressao API-apart 35eaba5): agora sai como SUCESSO decomposto, nao mais recusa.
+// O gap medido no contrato foi RESOLVIDO pela fatoracao sobre Q (regressao API-apart 35eaba5);
+// DESDE DEC-12 a decomposicao é COMPLETA: inclui o quociente Q(x) (repin autorizado no lote
+// da correção — forms antigas cristalizavam Q descartado, S1 medido em ALGN-R01/R02).
 void frontier_apart_gap_resolvido_des12f() {
   const Expression gap_input = (pow(Xs(), 2) + number(1)) / (pow(Xs(), 2) + Xs());
   const FrontierReport apart_ok = apart_report(gap_input);
@@ -1096,13 +1097,73 @@ void frontier_apart_gap_resolvido_des12f() {
             apart_ok.expression == apart(gap_input),
         "[DES12-F] apart_report((x^2+1)/(x^2+x)): sucesso None + forma identica a API pura "
         "(gap do contrato resolvido via fatoracao Q)");
-  check_dump(apart_ok.expression, "add(pow(x,-1),mul(-2,pow(add(1,x),-1)))",
-             "[DES12-F] forma decomposta EXATA: 1/x - 2/(x+1)");
+  check_dump(apart_ok.expression, "add(1,add(pow(x,-1),mul(-2,pow(add(1,x),-1))))",
+             "[DEC-12] forma decomposta EXATA COMPLETA: 1 + 1/x - 2/(x+1) (Q=1 incluído)");
   const std::vector<std::map<std::string, Rational>> samples = {
       {{"x", Rational(2)}}, {{"x", Rational(-3)}}, {{"x", Rational(1, 2)}}};
-  const Expression ref = number(1) / Xs() - number(2) / (Xs() + number(1));
+  const Expression ref = number(1) + number(1) / Xs() - number(2) / (Xs() + number(1));
   check_pointwise(apart_ok.expression, ref, samples,
-                  "[DES12-F] valores EXATOS vs 1/x - 2/(x+1) em amostras fora dos polos");
+                  "[DEC-12] valores EXATOS vs 1 + 1/x - 2/(x+1) em amostras fora dos polos"
+                  " (x=2: 5/6 = original (x^2+1)/(x^2+x))");
+}
+
+// [DEC-12] Decomposição COMPLETA Q(x)+Σ Kᵢ/(x−rᵢ). Esperado calculado À MÃO por cover-up em
+// racionais exatos (independente do motor): den=(x−1)(x−2)(x+3)=x³−7x+6; num−den=9x−5 ⇒
+// Q=1, R=9x−5; K(1)=(9−5)/((1−2)(1+3))=−1; K(2)=(18−5)/((2−1)(2+3))=13/5;
+// K(−3)=(−27−5)/((−3−1)(−3−2))=−8/5. Conferência externa: x=4 ⇒ 1−1/3+13/10−8/35=73/42
+// = original (73/42) — igualdade EXATA em cada amostra abaixo.
+void test_dec12_apart_quociente_cubico() {
+  const Expression e = (pow(Xs(), number(3)) + number(2) * Xs() + number(1)) /
+                       ((Xs() - number(1)) * (Xs() - number(2)) * (Xs() + number(3)));
+  const Expression ref = number(1) - number(1) / (Xs() - number(1)) +
+                         number(13) / (number(5) * (Xs() - number(2))) -
+                         number(8) / (number(5) * (Xs() + number(3)));
+  const std::vector<Pt> samples = {
+      {{"x", Rational(4)}}, {{"x", Rational(5)}}, {{"x", Rational(-1)}},
+      {{"x", Rational(0)}}, {{"x", Rational(7, 3)}}};
+  check_pointwise(apart(e), ref, samples,
+                  "[DEC-12] (x^3+2x+1)/((x-1)(x-2)(x+3)) = 1 - 1/(x-1) + 13/(5(x-2)) - "
+                  "8/(5(x+3)) EXATO nas amostras (Q=1 incluído)");
+  check_dump(apart(e),
+             "add(1,add(mul(-1,pow(add(x,mul(-1,1)),-1)),"
+             "mul(13/5,pow(add(x,mul(-1,2)),-1)),mul(-8/5,pow(add(x,3),-1))))",
+             "[DEC-12] dump canônico da decomposição completa (pino do dump REAL)");
+}
+
+// [DEC-12] Resto-zero e quociente negativo: família inteira da divisão polinomial.
+// (x²−1)/(x−1): divisão exata ⇒ só Q=x+1 (sem parcela fracionária restante).
+// (−2x²+3x)/(x²−1): q=−2 (pois −2x²+3x = −2(x²−1) + 3x−2), R=3x−2; K(1)=(3−2)/2=1/2;
+// K(−1)=(−3−2)/(−2)=5/2 ⇒ −2 + 1/(2(x−1)) + 5/(2(x+1)). Conferência: x=2 ⇒ −2/3 = original.
+void test_dec12_apart_divisao_exata_e_negativa() {
+  check_pointwise(apart((pow(Xs(), number(2)) - number(1)) / (Xs() - number(1))),
+                  Xs() + number(1), points_x({3, -2, 0}),
+                  "[DEC-12] divisão exata (resto zero): apart((x^2-1)/(x-1)) = x+1 sem resíduo");
+  const Expression neg = (number(-2) * pow(Xs(), number(2)) + number(3) * Xs()) /
+                         (pow(Xs(), number(2)) - number(1));
+  const Expression ref = number(-2) + number(1) / (number(2) * (Xs() - number(1))) +
+                         number(5) / (number(2) * (Xs() + number(1)));
+  check_pointwise(apart(neg), ref, points_x({2, 5, -4}),
+                  "[DEC-12] quociente NEGATIVO: (-2x^2+3x)/(x^2-1) = -2 + 1/(2(x-1)) + "
+                  "5/(2(x+1)) EXATO (x=2: -2/3)");
+}
+
+// [DEC-12] Guards de não-regressão: fração PRÓPRIA segue idêntica ao comportamento anterior
+// ((3x+2)/((x−1)(x+2)) = 5/(3(x−1)) + 4/(3(x+2)) por cover-up; nenhum Q inventado) e a
+// recusa anterior de numerador nulo permanece (sem peça ⇒ identidade da entrada recebida).
+void test_dec12_apart_propria_inalterada() {
+  const Expression proper = (number(3) * Xs() + number(2)) /
+                            ((Xs() - number(1)) * (Xs() + number(2)));
+  const Expression ref = number(5) / (number(3) * (Xs() - number(1))) +
+                         number(4) / (number(3) * (Xs() + number(2)));
+  check_pointwise(apart(proper), ref, points_x({0, 3, -5}),
+                  "[DEC-12] fração própria SEM quociente inalterada: 5/(3(x-1)) + 4/(3(x+2))");
+  const Expression y_case = (pow(Ys(), number(2)) + number(1)) / (pow(Ys(), number(2)) + Ys());
+  const Expression y_ref = number(1) + number(1) / Ys() - number(2) / (Ys() + number(1));
+  check_pointwise(apart(y_case, Ys()), y_ref, {{Pt{{"y", Rational(2)}}}, {Pt{{"y", Rational(-3)}}}},
+                  "[DEC-12] overload de variável (y): (y^2+1)/(y^2+y) = 1 + 1/y - 2/(y+1)");
+  const Expression null_num = number(0) / (Xs() - number(1));
+  check(apart(null_num) == null_num,
+        "[DEC-12] numerador nulo mantém a recusa anterior (identidade da entrada recebida)");
 }
 
 // Recusas NAMED: InvalidArgument + reason literal + .expression ecoa a entrada RECEBIDA
@@ -1226,6 +1287,9 @@ void cenarios_regressao_api() {
   scenario("api-collect-agrupamento-real", test_api_collect_agrupamento_real);
   scenario("api-apart-fatoracao-q", test_api_apart_fatoracao_q);
   scenario("frontier-reports-racionais-des12f", test_frontier_reports_racionais_des12f);
+  scenario("dec12-apart-quociente-cubico", test_dec12_apart_quociente_cubico);
+  scenario("dec12-apart-divisao-exata-e-negativa", test_dec12_apart_divisao_exata_e_negativa);
+  scenario("dec12-apart-propria-inalterada", test_dec12_apart_propria_inalterada);
   scenario("[ABSTRACT] paridade-even-fase1", test_parity_even_fase1);      // QV2-8
   scenario("[ABSTRACT] paridade-inercia-fase1", test_parity_inercia_fase1); // QV2-8
   scenario("[ABSTRACT-S2F] periodic-fold", test_periodic_fold_s2f);

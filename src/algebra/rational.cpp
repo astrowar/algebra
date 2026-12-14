@@ -259,20 +259,47 @@ std::optional<Expression> matching_base(const Expression& expression, const Cano
   return std::nullopt;
 }
 
-// [DES12-F] Parte propria num/den quando o grau do numerador exige divisao polinomial.
-// O motivo da falha sai NOMEADO por saida (nullptr = sucesso): fonte unica entre as APIs
-// apart antiga e apart_report.
-std::optional<CanonPoly> proper_part(const CanonPoly& num, const CanonPoly& den,
+// [DES12-F]/[DEC-12] Parte própria com o QUOCIENTE registrado: o contrato DEC-12 exige
+// publicar a decomposição COMPLETA Q(x)+Σ Kᵢ/(x−rᵢ). quotient nullopt <=> Q==0.
+struct ProperPart {
+  std::optional<CanonPoly> quotient;
+  CanonPoly remainder;   // vazio <=> divisão exata (resto zero)
+};
+
+std::optional<ProperPart> proper_part(const CanonPoly& num, const CanonPoly& den,
                                      const std::string& key, long long degree,
                                      const char** why) {
-  if (poly_degree_in(num, key) < degree) return num;
+  if (poly_degree_in(num, key) < degree) return ProperPart{std::nullopt, num};
   CanonBudget budget{kWorkBudget};
   const auto step = canon_poly_div(num, den, budget);
   if (!step) {
     *why = "poly_division_failed";
     return std::nullopt;
   }
-  return step->second;
+  ProperPart part;
+  if (!canon_is_zero(step->first)) part.quotient = step->first;
+  part.remainder = step->second;
+  return part;
+}
+
+// [DEC-12] Decomposição completa: parte própria + quociente quando não-nulo. Sem nenhuma peça
+// (numerador nulo) mantém-se a recusa anterior "partial_fractions_failed" (comportamento pinado).
+std::optional<Expression> assemble_decomposition(const ProperPart& part,
+                                                const DenominatorShape& shape,
+                                                const std::string& key, const AtomMap& atoms) {
+  std::vector<Expression> pieces;
+  if (part.quotient) {
+    CanonPoly one;
+    one.emplace(MonoKey{}, Rational(1));
+    const auto quotient_expr = rf_to_expr(RatFn{*part.quotient, one}, atoms);
+    if (!quotient_expr) return std::nullopt;
+    pieces.push_back(*quotient_expr);
+  }
+  const auto fractions = partial_fractions(part.remainder, shape, key);
+  if (fractions) pieces.push_back(*fractions);
+  if (pieces.empty()) return std::nullopt;
+  if (pieces.size() == 1) return pieces.front();
+  return make_add(pieces);
 }
 
 // [DES12-F] Pipeline de parciais com recusa NOMEADA: cada sitio de rejeicao catalogado no
@@ -299,8 +326,8 @@ Tagged apart_tagged(const Expression& expression, const std::optional<std::strin
   const char* division_failure = nullptr;
   const auto proper = proper_part(context->fn.num, context->fn.den, *key, degree, &division_failure);
   if (!proper) return Tagged{expression, division_failure};
-  const auto fractions = partial_fractions(*proper, *shape, *key);
-  return fractions ? Tagged{*fractions} : Tagged{expression, "partial_fractions_failed"};
+  const auto decomp = assemble_decomposition(*proper, *shape, *key, context->atoms);
+  return decomp ? Tagged{*decomp} : Tagged{expression, "partial_fractions_failed"};
 }
 
 // [DES12-F] Together/Cancel com os MESMOS sitos de recusa nomeados do contrato §2.1.
