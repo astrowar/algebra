@@ -609,3 +609,174 @@ marcadores fflush por etapa):
 - PENDÊNCIAS HONESTAS (sem proxy silencioso): HWM dinâmico xtensa/QEMU continua bloqueado
   (libSDL2 sem sudo, pool 404) até hardware físico ou sudo; `-fstack-usage` por TU sob `-flto`
   NÃO mede inlining inter-TU honestamente — remedição pós-LTO junto do HWM dinâmico.
+
+## 9. Inventário de consumidores de KB — rodada `libsize` (2026-12-14, base HEAD `57b79ad`)
+
+Missão "reduzir a API para ~400 KB": inventário Fase 0 (ranking/símbolos/usos/redundâncias/piso físico).
+Todas as medições abaixo saíram de build LIMPO (`rm -rf build-embed` + configure com os quatro flags
+HY-03) — regra da casa respeitada; nada aqui vem de build incremental.
+
+### 9.1 Baseline revalidado (medido, rebuild limpo)
+
+| Métrica | Valor medido | Nota |
+|---|---:|---|
+| Total compilado (portão module_budget, code+data) | **761 232 B (743 KiB)** em 24 módulos | código 744 640 + dados 16 592; todos ≤200 KiB/módulo |
+| Módulo mais pesado | calculus-integral-series 146 KiB | Follow-up: linalg 79 KiB |
+| `embedded_min.stripped.exe` (consumidor mínimo) | **45 070 B** no disco; seções text 39 976 + data 132 + bss 400 | gc-sections ativo via libsymmath.a |
+| Link FULL dos 73 objetos da lib + main vazio, stripped | **209 422 B** (text 201 448) | COMDAT funde repetidos; PE não descarta seção sob --gc-sections com objetos diretos |
+| Exe estático vazio (CRT MinGW) | **19 982 B** stripped | piso do harness de link, NÃO é custo da lib |
+| Contribuição líquida symmath+libstdc++ no link full | ≈ **189 KiB** | 209 422 − 19 982; rótulo estimativa por subtração |
+
+Leitura-chave (responde "onde estão os KB"): o número contratual de módulo (`module_budget`,
+743 KiB) é uma SOMA DE OBJETOS que superestima o footprint real por ~3,5×: templates/inline
+instantiating por TU viram CÓPIAS separadas nos objetos mas uma só cópia fundida (COMDAT) no link.
+O footprint linkado da superfície COMPLETA já vive abaixo de 400 KB neste proxy COFF (~209 KB);
+o consumidor mínimo vive em ~45 KB. Builds incrementais/stale já inflaram medições antes
+(incidente HY-03): este baseline é de build limpo.
+
+AVISO DE COABITAÇÃO: `examples/api_tour.cpp` na working tree NÃO compila sob o perfil contratual
+(WIP do agente `otimiza-tamanho-exemplos`; erros em :629/:746 etc.). O alvo `all` falha nele;
+alvo `symmath` e `embedded_min` constroem limpos (rc=0). Nada em src/** foi tocado por isso.
+
+### 9.2 Ranking por TU (top 20, bytes de objeto, medido)
+
+| # | TU | code B | módulo |
+|--:|----|-------:|--------|
+| 1 | src/calculus/integ_detail.cpp | 48 368 | calculus-integral-series |
+| 2 | src/calculus/integrate.cpp | 44 496 | calculus-integral-series |
+| 3 | src/linalg/solve.cpp | 37 744 | linalg |
+| 4 | src/internal/trig_identities.cpp | 35 520 | canonical-kernel |
+| 5 | src/linalg/eigen.cpp | 33 680 | linalg |
+| 6 | src/internal/poly_canon.cpp | 28 352 | canonical-kernel |
+| 7 | src/solver/solve.cpp | 24 240 | solver-symbolic |
+| 8 | src/calculus/limit_detail.cpp | 24 080 | calculus-derivative-limit |
+| 9 | src/algebra/polynomial.cpp | 23 824 | algebra-poly-core |
+| 10 | src/solver/cardano_detail.cpp | 22 944 | solver-symbolic |
+| 11 | src/algebra/trigonometric.cpp | 22 768 | algebra-trig-structural |
+| 12 | src/solver/solve_detail.cpp | 21 744 | solver-symbolic |
+| 13 | src/numeric/roots.cpp | 19 152 | numeric-solver |
+| 14 | src/linalg/linear_programming.cpp | 18 512 | linalg-lp |
+| 15 | src/calculus/calc_detail.cpp | 16 768 | calculus-integral-series |
+| 16 | src/algebra/rational.cpp | 16 560 | algebra-poly-core |
+| 17 | src/algebra/expand_factor_detail.cpp | 16 448 | algebra-expand-factor |
+| 18 | src/numeric/ode.cpp | 14 656 | numeric-methods |
+| 19 | src/algebra/simplify_detail.cpp | 14 448 | algebra-simplify-rational |
+| 20 | src/solver/trig_solve.cpp | 13 904 | solver-symbolic |
+
+Por módulo: calculus-integral-series 145 KiB · linalg 78 · numeric-solver 65 · solver-symbolic 64 ·
+canonical-kernel 62 · algebra-trig-structural 43 · calculus-derivative-limit 41 · algebra-poly-core 39 ·
+demais 16 módulos somam ~175 KiB.
+
+### 9.3 Top-20 símbolos (seções .text$, medido; pub = visível fora do TU)
+
+| # | Bytes | Visib. | TU (módulo) | Símbolo |
+|--:|------:|--------|-------------|---------|
+| 1 | 15 264 | público interno-de-TU | linalg/eigen.cpp (linalg) | `symmath::eigensystem` |
+| 2 | 14 640 | anon | calculus/integrate.cpp (calculus-integral-series) | `integrate_node` |
+| 3 | 10 784 | detail-XTU | calculus/integ_detail.cpp (calc-int series) | `calc_integ::plan_proper_rational` |
+| 4 | 10 176 | detail-XTU | internal/trig_identities.cpp (canonical-kernel) | `trig_id_node_rule` |
+| 5 | 9 168 | público | linalg/linear_programming.cpp (linalg-lp) | `linear_programming` |
+| 6 | 7 904 | anon | solver/solve.cpp (solver-symbolic) | `solve_single_unknown` |
+| 7 | 7 808 | detail-XTU | calculus/calc_detail.cpp (calc-int series) | `calc_detail::fold_exact` |
+| 8 | 7 696 | detail-XTU | calculus/limit_detail.cpp (calc-deriv-limit) | `limit_detail::finite_limit` |
+| 9 | 7 280 | público | numeric/ode.cpp (numeric-methods) | `ode_solve_numeric` |
+| 10 | 6 864 | detail-XTU | calculus/diff_detail.cpp (calc-deriv-limit) | `diff_core` |
+| 11 | 6 528 | anon | algebra/rational.cpp (algebra-poly-core) | `apart_tagged` |
+| 12 | 6 224 | detail-XTU | calculus/integ_trigpow.cpp (calc-int series) | `basis_self_rule` |
+| 13 | 5 824 | anon | calculus/integrate.cpp (calc-int series) | `row_sqrt_quadratic` |
+| 14 | 5 680 | anon | algebra/expand_factor_detail.cpp (alg-exp-factor) | `recurse_factor` |
+| 15 | 5 280 | público | linalg/solve.cpp (linalg) | `lu_factor` |
+| 16 | 4 576 | detail-XTU | calculus/integ_radical.cpp (calc-int series) | `radical_forms_equal` |
+| 17 | 3 904 | detail-XTU | calculus/integ_closure.cpp (calc-int series) | `closure_antiderivative` |
+| 18 | 3 744 | anon | numeric/integrate.cpp (numeric-solver) | `integrate_kernel` |
+| 19 | 3 648 | anon | numeric/sum.cpp (numeric-solver) | `sum_or_accelerated` |
+| 20 | 3 616 | anon | solver/solve.cpp (solver-symbolic) | `find_roots` |
+
+Nenhum dos top-20 é dead code (§9.4). Dados estáticos totais da lib: 16,5 KiB — tabelas grandes
+NÃO são o problema neste repo.
+
+### 9.4 Mapa de usos (quem chama os maiores consumidores)
+
+- varredura automática dos headers privados `src/**/*_detail.hpp`: **0 funções declaradas-sem-uso**
+  (todo helper de TU vizinho tem chamador em src/tests/examples).
+- grep dirigido dos top símbolos: todos têm callers vivos (ex.: `plan_proper_rational` ← integrate.cpp
+  dispatch; `fold_exact` ← simplify/diff/series, ~96 referências; `eigensystem` ← API pública +
+  examples/tests; `lu_factor` ← API pública linear_solve/inverse path).
+- Conclusão honesta: **não há dead code removível nos consumidores de KB** — as campañas anteriores
+  (C1/C2, ondas S1–S4, VIA-D) já removeram o trivial; o que resta é algoritmo coberto por golden.
+
+### 9.5 Redundâncias identificadas (com evidência; fusões exigem decisão)
+
+1. **RatZ × CanonRatForm (maior duplicata estrutural).** `src/internal/trig_identities.cpp:373-408`
+   reimplementa aritmética de fração racional (ratz_mul/ratz_add + família atom_key/fn_atom_key/
+   leaf_atom_key/pow_atom_key :410-470) sobre a máquina CanonPoly que `src/internal/poly_canon`
+   já fornece (canon_rat_form_*). O comentário :374-382 REGISTRA que a fusão foi avaliada e
+   RECUSADA: as chaves diferem de propósito (EQ-23 — ordem de operandos preservada; fogem-de-fusão
+   `S:text` sem @origin, literais `Q:n/d`), logo fundir muda QUAL expressão casa na prova = 
+   mudança semântica observável. Estimativa se o dono aceitasse o risco: **~6–10 KB compilados**
+   (rotulada estimativa). Risco: ALTO (semântica de identidade trig). Status: NÃO fusionar sem
+   arbitragem humana registrada.
+2. **Wrappers racionais one-liner replicados.** `rsub` idêntico em `src/linalg/solve.cpp:34` e
+   `src/linalg/lp_detail.cpp:14`; `rs/rm/sq/cube` em `src/solver/cardano_detail.cpp:21-33`.
+   Candidatos a um único header interno. Estimativa: ~0,5–1 KB (estimativa). Risco: BAIXO.
+3. **flatten_add ×2** (`src/internal/trig_identities.cpp:53` e `src/algebra/polynomial.cpp:122`
+   `flatten_add_terms` — mesmo corpo de 5 linhas). Estimativa: ~0,2–0,4 KB. Risco: BAIXO.
+4. **Wrapper-morto** `poly_at` (`src/calculus/integ_detail.cpp:40-42`) só delega a
+   `solver_detail::poly_value` — indireção sem ganho. Estimativa: ~0,2 KB. Risco: BAIXO.
+
+Verificações NEGATIVAS (o que NÃO é duplicado, evidência file:line): Bhaskara/quadráticas já são ÚNICAS
+(`solver_detail::quadratic_roots` consumida por eigen.cpp:92, cardano_detail.cpp:332/390); Gauss/rref
+já compartilhado (`internal/rat_detail` rat_rref consumido por solve.cpp:239, lp, eigen); diagnostics
+longos NÃO incham o código (varredura: apenas 1 literal ≥12 chars compartilhado entre TUs fora de
+paths de include); LU vs rref são algoritmos distintos legitimately separados.
+
+### 9.6 Técnicas custosas (medidas onde possível)
+
+- **Instantiations por TU**: a diferença 743 KiB (objetos) → ~189 KiB líquidos (link) É a medida
+  do quanto template/inline repetition custa em BYTES DE OBJETO. Só cosmético para flash (COMDAT),
+  mas infla qualquer métrica de objeto.
+- **Canonização por string-key** (poly_canon args_key/node_key, trig_id atom keys): caminhos de
+  construção `std::string` densos em `to_string`/concatenação — custo real em flash e heap; é o
+  motor de 62 KiB do canonical-kernel. Trocar por chave binária internaria seria refatoração grande (risco ALTO).
+- **Recursão de dispatch por nó** (integrate_node 14,6 KB; trig_id_node_rule 10,2 KB): árvores de
+  switch/if por família; cada ramo carrega seu próprio emitter. Compartilhamento exige tabela
+  de regras (design decision pré-existente mantém dispatch explícito por legibilidade).
+- Dados: 16,5 KiB totais — SEM tabelas gigantes; diagnóstico fecha aqui.
+
+### 9.7 Piso físico e veredito sobre "~400 KB"
+
+Dois números contratuais possíveis, respostas diferentes:
+
+1. **Footprint REAL linkado+stripped (o que cabe em flash):** JÁ ESTÁ ABAIXO DE 400 KB — link
+   completo da superfície ~209 KB; consumidor mínimo 45 KB (proxy COFF x86-64; xtensa diferirá mas
+   a razão se mantém; dado LTO histórico mostra −48% adicional gateado em hardware, SZ-P1).
+2. **Total compilado de objetos (métrica do portão module_budget):** 743 KiB hoje. Chegar a 400 KiB
+   EXIGIRIA remover ~343 KiB de código funcional — impossível sem perder surface/cobertura: os
+   top-20 símbolos são todos vivos (§9.4). Redução honesta sem perda funcional nesta rodada:
+   itens §9.5-2/3/4 (~1–2 KB) + micro-poda (medido lote a lote). Cada KB ADICIONAL abaixo disso
+   custa uma destas escolhas (todas exigem decisão do dono):
+   - fatiar famílias pesadas em compilação opt-in (LP ~25 KiB, ode/numeric-methods ~21 KiB,
+     série/Ferrari-cardano ~part de solver-symbolic 64 KiB);
+   - fundir RatZ→CanonRatForm (§9.5-1, muda semântica EQ-23, risco ALTO);
+   - ligar LTO (SZ-P1, gated atrás HWM-com-LTO/tooling).
+
+Piso realista sem perda de surface neste proxy: ~735–741 KiB compilados, depende do lote medido.
+
+### 9.8 Lote executado (Fase 1+, medido com rebuild limpo pós-lote)
+
+| Commit | Mudança | Efeito medido |
+|--------|---------|---------------|
+| `f45de07` | rsub triplicado (solve/lp_detail/linear_programming) → `detail::rat_sub` único em internal/rat_detail | total compilado 761 232→760 784 B (**−448**); linalg −64 B |
+| `ac7758c` | flatten_add_terms/flatten_factors manuais → `canon_flatten` (dono único poly_canon.hpp:94) | algebra-poly-core 40 848→40 624 B (−224) |
+| `6ca9b9e` | wrapper-morto poly_at removido (callers → solver_detail::poly_value direto) | Δ bytes ≈ 0 (GCC já inlineava; limpeza de fonte) |
+
+Gates do lote: build-embed limpo HY-03 rc=0 · `module_budget --check` verde (todos ≤200 KiB) ·
+ctest contract/math/net 6/6 verde (build-dir dedicado tmp/build-libsize) · function_length --check ok
+(33 baseline) · modo default sem warnings novos · embedded_min.stripped INTACTO em 45 070 B
+(os símbolos tocados não sobrevivem ao gc do consumidor mínimo). Tool novo: `tools/size_symbols.py`
+(reprodutibilidade do ranking §9.2/§9.3).
+
+Veredito da rodada (§9.7 confirmado por execução): a meta "~400 KB" JÁ está cumprida no número que
+importa para flash (link completo da superfície ~209 KB stripped; consumidor mínimo 45 KB). A soma
+de objetos (métrica do portão module_budget) só desce de forma mensurável via decisões de surface
+listadas em §9.7 — nenhuma foi tomada por este lote (exigem arbitragem humana registrada).
