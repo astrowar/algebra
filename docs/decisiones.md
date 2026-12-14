@@ -3,7 +3,11 @@
 > Documento de apoio à seção DEC de `docs/TODO.md`. Cada decisão traz contexto real
 > (código lido, não só docs), opções mutuamente exclusivas com prós/contras e custo
 > estimado, uma recomendação de UMA linha (o usuário decide) e checkboxes editáveis —
-> marque exatamente UMA opção por decisão (`- [x] OPCAO_X`). Nada aqui foi implementado.
+> marque exatamente UMA opção por decisão (`- [x] OPCAO_X`).
+>
+> **ESTADO (higiene documental):** TODAS as decisões DEC-01..DEC-11, N1–N4 e o pacote D1–D7 estão
+> MARCADAS e, na maioria, LANDEADAS — o rastreamento de execução vive em `docs/TODO.md` e no git
+> log; este arquivo é o registro vinculante das ESCOLHAS, não da fila.
 >
 > Legenda de precedentes internos citados ao longo do texto:
 > - **D01/D04 adversariais** (`tests/modules/core_integrity_test.cpp:104-116`): `x/x≢1` e
@@ -480,5 +484,8 @@ componente (F13 propagate-failure é gap irmão).
 
 ---
 
-*Gerado pela missão 'decisões-em-aberto'. Para decidir: edite este arquivo marcando `- [x]` na
-opção escolhida em cada seção. Nenhuma linha de código foi alterada na produção deste documento.*
+*Gerado pela missão 'decisões-em-aberto'; choices marcadas pelo usuário ao longo das campanhas.
+Este arquivo é IMUTÁVEL como registro de escolhas: decisões novas entram por seção apêndice com ID
+novo (nunca reutilizar ID — precedente registrado: alias obsoleto "DEC-09" da Bhaskara ≠ DEC-09
+atual). O questionário de origem (`docs/archive/questionario_decisoes.md`) foi ARQUIVADO: o registro
+vinculante do pacote pós-questionário é a seção §PACOTE PÓS-QUESTIONÁRIO acima.*

@@ -1,5 +1,12 @@
 # Missão DESIGN — Solve Engine completo (SymMath)
 
+> **STATUS (higiene documental):** GO só F1+F2 conforme decisão vinculante — **CONCLUÍDO**;
+> report-síntese canônico: `docs/solver_engine_report_fecho.md` (sub-lotes A/TRG-03 `a955f3e`,
+> B `884773c`, C `16a2c67`, D `94ce26b`, F1 poly `08a3ce8`, fechamento `cbd34f1`). FASE 3 (exp/log)
+> e FASE 4/5 (EDO/GM/Bloco-5) **ADIADAS** por decisão do usuário (linha SOLV-F3/F4/F5 no TODO);
+> este plano permanece válido como briefing futuro dessas frentes. Briefings de contrato
+> consumados: `docs/solver_engine_prep_f{1,2}.md` (caminhos citados por proveniência em código).
+
 > **Status: DOCUMENTO DE PLANEJAMENTO — read-only no produto.** Nada aqui foi implementado.
 > Este doc é o briefing para agentes workers futuros. Regras duras de `docs/mission_rules.md`
 > valem integralmente para qualquer worker que executar as fases abaixo (additive-only em

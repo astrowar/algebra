@@ -408,7 +408,7 @@ par L8/L9 começa pela divisão; Hermite/Risch exigem documento de design aprova
 | 2 | **L9 — divisão imprópria no pipeline de integrate**: grau(num)≥grau(den) ⇒ polynomial_quotient+remainder automático antes de L8 — ✅ IMPLEMENTADO (lote implementacao-ampla, commit 5039528) | ✅ (F3 existe) | roadmap #9 |
 | 3 | **L8 — frações parciais gerais**: sobre Q (Ruffini ok), decomposição completa p/ denominadores fatorados; consome L9; publica restrição de domínio via canal do finding F4 — ✅ IMPLEMENTADO parcial (cover-up lineares + quadrática única com √(4AC−B²) racional; múltiplas quadráticas seguem gap; commit 5039528) | ✅ (L1 done; #2 acima) | roadmap #8; §1.6 F4 |
 | 4 | **L7 — integração por partes** heurística LIATE determinística: P(x)e^{ax}, xⁿln x, P(x)trig — ✅ IMPLEMENTADO (LIATE determinístico; commit 5039528) | ✅ (L2/L3 estáveis) | roadmap #7; G&R 2.322–2.323, 2.72x, 2.83–2.85 |
-| 5 | **L6 — substituição trigonométrica** formas √(a²−x²), √(x²+a²), √(x²−a²) (+rota alternativa senh via factories prontas) — ◑ IMPLEMENTADO-NÚCLEO: PROVAS das formas √ (UNIDADE 3: `integ_radical.*`) **+ LINHAS √-quadráticas log/asin-form (UNIDADE 6, com fix de expoente negativo no provador — S^{n−q} preservado); recorrências trig/hiperbólicas da UNIDADE 5; sub-lotes U7b/7e, U7c/7d e U7e já entregues (recíproca distribuída + IBP-alone; hiperbólicas definicionais + dual-base + produto-soma; ANTIDERIVAÇÃO POR FECHAMENTO DE ÓRBITA com Gauss exato em Racionais via kernel compartilhado rat_gauss_solve — SR-68..73 resolvidos) — amostra **76/89 = 85% ≥ META 80%** re-medido nesta árvore; retails residuais seguem a fila U7 (parte cíclico trig-exp SR-68..73 → projeção ≥80%; design: docs/notes_unit7_design.md; inventário: docs/residual_inventory.md) | ✅ (transcendentes done) | roadmap #6; tools/gr_sample.tsv |
+| 5 | **L6 — substituição trigonométrica** formas √(a²−x²), √(x²+a²), √(x²−a²) (+rota alternativa senh via factories prontas) — ◑ IMPLEMENTADO-NÚCLEO: PROVAS das formas √ (UNIDADE 3: `integ_radical.*`) **+ LINHAS √-quadráticas log/asin-form (UNIDADE 6, com fix de expoente negativo no provador — S^{n−q} preservado); recorrências trig/hiperbólicas da UNIDADE 5; sub-lotes U7b/7e, U7c/7d e U7e já entregues (recíproca distribuída + IBP-alone; hiperbólicas definicionais + dual-base + produto-soma; ANTIDERIVAÇÃO POR FECHAMENTO DE ÓRBITA com Gauss exato em Racionais via kernel compartilhado rat_gauss_solve — SR-68..73 resolvidos) — amostra **76/89 = 85% ≥ META 80%** re-medido nesta árvore; retails residuais seguem a fila U7 (parte cíclico trig-exp SR-68..73 → projeção ≥80%; design: docs/archive/notes_unit7_design.md; inventário: docs/residual_inventory.md) | ✅ (transcendentes done) | roadmap #6; tools/gr_sample.tsv |
 | 6 | **L10 — Euler/algebrógicas racionais** (fase exploratória, após L6 estável) — ◑ base preparada: torres/lei de expoentes da UNIDADE 2 servem de alicerce para raízes de quadrática | #5 | roadmap #10 |
 | 7 | **Ramos de inversas**: arcsin(sin x)=x por ramos (intervalo principal); arccos(0)=π/2 conectando constante pi às identidades; solves com BranchLimited real | independentes dos itens 2–6 (podem andar ⇄ com 4–6) | INVERSE_TRIG_VALIDATION.md; §1.9 |
 | 8 | **Cardano/Ferrari + eigen≥3 + normalização radical**:ClosedFormPolicy Cubics/Quartics implementado; resolver cúbicos p/ eigen de grau 3; √8→2√2; quínticos ⇒ RootOf coerente — ◑ PARCIAL (Cardano/Ferrari/RootOf k=0..deg−1 implementados, commit 58eab0b; eigen≥3 e normalização radical seguem gap) | independentes (⇄) | §1.13/§1.14 gaps |
@@ -424,14 +424,18 @@ commit atômico, e novos asserts dourados adicionados ÀS tábuas deste plano ma
 
 ---
 
-## 3. DECISÕES PENDENTES do usuário
+## 3. DECISÕES — todas RESOLVIDAS (espelho de docs/decisiones.md; atualizado na higiene documental)
 
-| ID | Decisão | Contexto | Opções | Impacto no plano |
-| --- | --- | --- | --- | --- |
-| **D02-a/b** | Promover o cancelamento racional (`canon_rat_functions_equal`) ao `equivalent()` PÚBLICO? | Hoje equivalent() nega x/x≡1 (D01) e A05/A06 por contrato de domínio; o cancelamento existe e prova L1–L4 internamente. Promover torna A05/A06 `[REAL-testado]` na matriz pública | (a) manter contrato estrito + domain-report; (b) promover com restrição de domínio retornada (resolve F4 junto); (c) promoting só sob DomainPolicy::CommonDomain | Se (b)/(c): linhas A05/A06 e D02 migram para ✅ e L8 ganha base pública mais forte |
-| **D02-c** | Renomear módulo `poly-canon` → `canonical-kernel`? | O módulo contém poly_canon.cpp+E trig_identities.cpp; o nome atual esconde as identidades | rename em tools/modules.manifest + CMakeLists (tocar os dois juntos, âncoras mínimas) + docs | Puramente organizacional; não altera tabelas — RESUELTO: DEC-08/OPCAO_A aplicada (label do manifest = `canonical-kernel`; nomes de arquivo preservados) |
-| **D03** | `IntegrateOverRegion`: criar API dedicada ou remover do enum `Operation`? | A operação existe no enum/status mas as implementações reais (nintegrate multi-range, integrate_definite) não a usam; limites dependentes são GAP | (a) API dedicada integrate_over(expr, regions,...) com status tipado; (b) remover do enum e manter só as funções atuais; (c) manter enum órfão | Define se §1.16 vira tabela de caso formal ou desaparece |
-| **D04** (herdada) | Double-policy opcional para avaliadores numéricos (F10)? | sqrt(2)/cos(1) hoje = ausência por design D29 | manter ilha / converter explicitamente | Só se o alvo embarcado permitir |
+A seção nasceu com quatro decisões pendentes; todas foram marcadas pelo usuário e landeadas.
+Rastreamento vivo fica em `docs/TODO.md`; este espelho existe para quem lê o plano isoladamente.
+
+| ID | Decisão | Desfecho |
+| --- | --- | --- |
+| D02-a/b | Promover cancelamento racional ao `equivalent()` público? | **DEC-01=B**: API aditiva `rational_equivalent` sobre canon_rat_functions_equal (`d5ffeea`); A05/A06 provados; D01/D04 preservados. Linhas A05/A06 da matriz migram para ✅ via COR-04 |
+| D02-c | Renomear `poly-canon` → `canonical-kernel`? | **DEC-08=A** aplicada (`7ba71bb`; label do manifest = `canonical-kernel`, nomes de arquivo preservados) |
+| D03 | `IntegrateOverRegion`: API ou remover do enum? | **DEC-03=D**: congelado atrás de doc de design aprovado (padrão LONG-01/02); §1.16 permanece tabela de gap declarado |
+| D04 | Double-policy opcional p/ avaliadores (F10)? | **DEC-07=B agora, C depois**: conversor honesto `approximation_of(BoundedValue)` + FailureKind + traps (NUM-05); option opt-in default-off só após avaliação com guardas ESP32 |
+
 
 ---
 

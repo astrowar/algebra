@@ -17,14 +17,14 @@ correções de interação entre módulos (F1–F13: `expr_equal` com payload/fn
 por Index, `head(nulo)`=trap, `truncate` via Taylor real, `substitute` profundo simultâneo) e a
 implementação ampliada (integração geral L7–L9: partes LIATE, frações parciais cover-up, divisão
 imprópria; Cardano/Ferrari + RootOf tipado; complexos exatos em ℚ(i): `complex_expand`/
-`conjugate`/`abs` — ver `docs/complex_analysis.md`). Correções de interação entre módulos fecharam os
-findings F1–F13 (`expr_equal` com payload bit-exato/fn_identity, `part` real por Index, `head(nulo)`=trap,
-`substitute` profundo simultâneo, deflation de raízes múltiplas, sistemas diagonais/cartesianos, F10 ratificada).
-Está em curso a missão de **cobertura da tabela G&R**: amostra representativa versionada em
-`tools/gr_sample.tsv` (89 casos das famílias elementares), hoje em 65% resolvida por técnicas genéricas;
-a fila projetada (Unidades 6–7, `docs/residual_inventory.md`) projeta 84–86% — meta declarada ≥80%
-sem respostas pré-programadas, cada unidade passando pelo ciclo QC (portões → revisão de redundância →
-docs → commit/push). Continuam stubs honestos apenas os itens listados na tabela abaixo + gaps
+`conjugate`/`abs` — ver `docs/complex_analysis.md`). As correções de interação fecharam os findings F1–F13 (`expr_equal` com payload bit-exato/
+fn_identity, `part` real por Index, `truncate` via Taylor real, deflation de raízes múltiplas,
+sistemas diagonais/cartesianos, F10 ratificada) — resquícios remanescentes viraram itens da fila (`docs/TODO.md`: COR-01b/c, COR-06, XDO-04, DES-01).
+Está CONCLUÍDA a missão de **cobertura da tabela G&R**: a amostra representativa versionada em
+`tools/gr_sample.tsv` (89 casos das famílias elementares) fecha em **79/89 = 88% resolvida por
+técnicas genéricas** (medido pós-INT-01 `2bf3869`; re-medição de confirmação sem flips sobre HEAD
+`1fc9e46`). Meta declarada ≥80% ALCANÇADA E EXCEDIDA; residuais classificados em
+`docs/residual_inventory.md` (elípticas permanentemente fora por Liouville; teto real da amostra 86/89). Continuam stubs honestos apenas os itens listados na tabela abaixo + gaps
 documentados (`IntegrateOverRegion`; valor principal de Cauchy; Weierstrass para racionais sen/cos;
 elípticas fora do escopo elementar — nunca palpite).
 
@@ -186,13 +186,13 @@ de saída, o que permite trocar os stubs pelo Algebra Engine sem alterar chamada
 | construção da AST (`symbol`, `rational`, operadores `+ - * / ^`); **Fase 3**: expansão distributiva real `expand`/`expand_all` | — |
 | padrões como valor; **Fase 2**: casamento real `match`/`match_with_bindings` (qualificadores `any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence_any`, `satisfying`; bindings em ordem de captura; `MatchResult::made_from`) | `map_thread` devolve ausência explícita enquanto aguarda alinhamento posicional |
 | definições por símbolo: `RewriteTable` imutável + **Fase 2**: `rewrite(...)` iterativo real com estratégia/limites de recursos; `replace_all`/`replace_part`/`replace_at_levels`/`apply_at_levels` reais com traversal por níveis (ponto fixo ou tetos) | `transform(expr, RuleSet, ...)` declara `FailureKind` estruturado até o motor de baixo nível madurar |
-| termos de função (`lambda`, `apply_function`), sem beta-reduction; **Fase 3**: fatoração real sobre Q — `factor`/`factor_terms`/`factor_list`/`factor_complete` (conteúdo + trinômio + diferença de quadrados); **lote transcendentes**: motor de identidades `trig_identities` interno (`tan≡sin/cos`, reduções, valores especiais) consumido por `equivalent()`/`simplify` | `trig_factor`, `function_expand`, `power_expand` seguem fiéis à identidade |
+| termos de função (`lambda`, `apply_function`), sem beta-reduction; **Fase 3**: fatoração real sobre Q — `factor`/`factor_terms`/`factor_list`/`factor_complete` (conteúdo + trinômio + diferença de quadrados); **lote transcendentes**: motor de identidades `trig_identities` interno (`tan≡sin/cos`, reduções, valores especiais) consumido por `equivalent()`/`simplify` | `function_expand`, `power_expand` seguem fiéis à identidade (`trig_factor` REAL desde TRG-04 `7cb0773`) |
 | listas na AST (`List`), atributos e retenção; traversal completo (`map_terms`, `map_at_levels`, `nest*`, `fold_left`, `collect_subexpressions`, `compose_functions`) — real desde Fase 2 (finding F13) | — |
-| igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial + fallback transcendental), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos; **Fase 3**: `simplify` guiado por `ComplexityFunction` + hipóteses (ex.: `x/x==1` só sob `Nonzero(x)`), `full_simplify` real sobre o mesmo motor | promoção do cancelamento racional ao `equivalent()` público aguarda decisão D02 (oráculo confirma; core preserva adversariais D01/D04) |
+| igualdade estrutural e `count_nodes`; **Fase 1**: `equivalent()` (diferença canônica polinomial + fallback transcendental), `node_invariants` por NodeType, números `Integer`/`Rational`/`Numeric` exatos; **Fase 3**: `simplify` guiado por `ComplexityFunction` + hipóteses (ex.: `x/x==1` só sob `Nonzero(x)`), `full_simplify` real sobre o mesmo motor | D02 resolvido: DEC-01=B entregue — API aditiva `rational_equivalent` sobre canon_rat_functions_equal (`d5ffeea`); adversariais D01/D04 preservados |
 | hipoteses imutáveis (`positive(x)`, `real(z)`, conjunção `&&`); **Fase 3**: camada racional exata real — `together`, `apart`, `cancel`/`cancel_with_domain`, `domain_restrictions` | `refine` segue honesto sem hipótese declarada |
 | formatador dump-prefixado (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`); **Fase 3**: `collect`, `coefficient*`, `monomial_list`, `degree`, `polynomial_*` exatos sobre Q | — |
 | diagnóstico tipado (`Operation`, `StopReason`); **Fase 4**: `differentiate` real (regras formais: produto/cadeia/potências/trig/exp/log, ausência honesta fora delas), `limit` por avaliação exata + análise racional (status distingue "não existe"/"tem cotas"/"não sei"), integração real validada por derivação (`integrate` com `ConstantPolicy`) e, no lote ampliado, **integração geral L7–L9**: partes por LIATE determinístico, frações parciais cover-up (lineares + uma quadrática com √(4AC−B²) racional), divisão imprópria automática — tudo confirmado pelo oráculo oficial, com condições `nonzero(x−ri)` publicáveis via Assumptions (canal F4 parcial); `trig_expand`/`trig_reduce`/`trig_to_exp` reais; séries `series`/Taylor-Maclaurin com residual `O(x^n)` tipado; **Fase 5**: linalg exato — Gauss/RREF e `linear_solve` em Rational com prova por posto, `inverse` com singularidade provada, `determinant` Bareiss sobre Integer arbitrário, LU, charpoly/eigensystem até grau 2, LP simplex (Bland) com Infeasible/Unbounded provados; **lote complexos**: aritmética fechada em ℚ(i) — `complex_expand`/`complex_conjugate`/`complex_abs` exatos sem aproximação (D29) | `IntegrateOverRegion` é gap declarado de API; valor principal de Cauchy documentado |
-| **Fase 5**: solver simbólico `solve` exato (fatoração racional + deflação Ruffini, sistemas lineares racionais, `SolutionSet`+`Replacement`); no lote ampliado, **Cardano/Ferrari** para cúbicas/quárticas (casus irreducibilis trigonométrico) e **RootOf tipado** k=0..deg−1 para graus maiores (raízes racionais absorvidas — x⁵−1 completa); cross-validação numérico↔simbólico ≤1e-10 nos testes dourados. Eixo numérico honesto — `n_value`, raízes por bisseção com Bolzano e cota `Approximation::Rigorous` genuína (Estimated jamais promove por construção — F10 ratificada), deflation de raízes múltiplas via gcd(f,f′) com completude Σmultiplicidades==grau, sistemas diagonais (Newton racional) e desacoplados (cartesiano, teto ResourceLimit), Simpson adaptativo, somas finitas exatas, RK4 rastreado; ponto único de pontos notáveis (`num_detail::fn_notable_value`); conversor `to_approximation(BoundedValue)` (F10 ratificada) | `eigen*` além do grau 2 (charpoly geral/Sturm), otimização global com constraints, ODE acoplado/ordem≠1, substituição de Weierstrass (sessão dedicada), Euler/L6-completa/Hermite/Risch (fila §2 de `docs/test_conformance_plan.md`) |
+| **Fase 5**: solver simbólico `solve` exato (fatoração racional + deflação Ruffini, sistemas lineares racionais, `SolutionSet`+`Replacement`); no lote ampliado, **Cardano/Ferrari** para cúbicas/quárticas (casus irreducibilis trigonométrico) e **RootOf tipado** k=0..deg−1 para graus maiores (raízes racionais absorvidas — x⁵−1 completa); cross-validação numérico↔simbólico ≤1e-10 nos testes dourados. Eixo numérico honesto — `n_value`, raízes por bisseção com Bolzano e cota `Approximation::Rigorous` genuína (Estimated jamais promove por construção — F10 ratificada), deflation de raízes múltiplas via gcd(f,f′) com completude Σmultiplicidades==grau, sistemas diagonais (Newton racional) e desacoplados (cartesiano, teto ResourceLimit), Simpson adaptativo, somas finitas exatas, RK4 rastreado; ponto único de pontos notáveis (`num_detail::fn_notable_value`); conversor `to_approximation(BoundedValue)` (F10 ratificada) | Sturm/isolamento de raízes, otimização global com constraints, ordem>1 automática de ODE, substituição de Weierstrass (INT-05), composição geral trig/k=nπ/L pleno (GM/Bloco-5), Hermite/Risch LONG (fila §2 de `docs/test_conformance_plan.md`) — eigen≥3 ENTREGUE (SLD-01 `a5ee9d4`) e ODE vetorial acoplado RK4 ENTREGUE (NUM-03 `ae7b030`) |
 |  | `numerator`, `denominator` (extração real de fração = gap F3b), `map_thread`, `IntegrateOverRegion` (gap D03: API ou remover do enum), canal pleno de condições F4 a jusante |
 
 Contrato dos stubs restantes: **identidade**. `f(e) == e` para toda operação algébrica não
@@ -310,11 +310,21 @@ e `tools/watchdog_scan.sh` (processos >8min são candidatos a travamento).
 
 ## Próximo passo
 
-1. **Meta de cobertura G&R ≥80%** em curso: Unidades 6 (√-quadrática) e 7 (partes cíclico/recíproca/
-   produto-ângulo-duplo/def-exp/IBP-log²) projetam 84–86% da amostra de 89 casos; residuais classificados
-   em `docs/residual_inventory.md` (elípticas fora; Weierstrass e Sec/Csc exigem decisões de escopo).
-2. **Decisões pendentes do usuário** (§3 de `docs/test_conformance_plan.md`): D02 promoção do cancelamento
-   racional ao `equivalent()` público; D-ℚ(i) canônico; política única de ramos log/arcsin (destrava
-   arcsen(sin x)=x e valores especiais π/2); canal pleno F4; IntegrateOverRegion (API ou remover do enum).
-3. Fila longa após a meta: L6-completa/Euler → ramos de inversas ⇄ Sturm/classificação Real de RootOf ⇄
-   eigen≥3 → Hermite/Risch (doc de design antes).
+A fila de implementação está zerada para trabalho autônomo; o que resta são decisões humanas e a
+execução delas. Painel atual (espelho canônico em `docs/TODO.md` §GAP-DEC):
+
+1. **SZ-P4 — teto de profundidade da AST (N\*=202)**: escolher (a) reduzir casos profundos,
+   (b) aumentar stack FreeRTOS ou (c) iterativizar a destruição (~6,5–13 KB de pilha no perfil
+   contratual; detalhe no ledger §8).
+2. **P-SAMPLER-RATIONALS**: dominador bignum da refinação de intervalos (98,4% das allocs/op) —
+   decisão de design (i) profundidade racional limitada ou (ii) memoização de conversões.
+3. **COR-01b/COR-01c**: separação symbol↔function no RewriteTable e canal head() para funções de
+   usuário — aguardam decisão/coordenação de superfície pública.
+4. **Solver Engine — GM/Bloco-5** (+SLD-06): composição entre famílias; F3 (exp/log) e F4/F5
+   (EDO/GM) ADIADOS por decisão vinculante (`docs/solver_engine_report_fecho.md` §5).
+5. **Onda assintótica Ex3.1.4 c/e** (CPL-09): 1^∞ e dominância exp×potência exigem motor
+   assintótico novo — gap formal declarado.
+6. **SZ-P1/SZ-P3**: LTO Fase 2 (aguarda hardware físico do usuário) e design heap/pilha dedicado.
+
+Decisões DEC-01..11 e o pacote D1–D7 estão TODAS tomadas e landeadas — registro vinculante em
+`docs/decisiones.md`; inventário documental vivo em `docs/audit/docs_inventario.md`.

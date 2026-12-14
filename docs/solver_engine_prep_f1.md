@@ -1,5 +1,9 @@
 # Prep F1 — Polynomial: lacunas (racionais simples + grau-1 paramétrico) — RASCUNHO DE CONTRATO
 
+> **EXECUTADO (higiene documental):** briefing consumado — sub-lote F1 entregue em `08a3ce8`
+> (report: `docs/solver_engine_report_fecho.md`). Mantido no caminho original porque
+> `src/solver/trig_solve.*` e testes citam estes contratos como PROVENIÊNCIA de goldens.
+
 > **Status: PREPARAÇÃO READ-ONLY** (gate SOLV-D1 fechado em bc70a88 — nada implementado).
 > Plano-canônico: `docs/missao_solver_engine.md` §FASE 1 + §(c) Família POLY. Este doc é briefing
 > do worker F1 quando o gate abrir. ORDEM: só depois da F2-prep/TRG-03 conforme fila da missão
