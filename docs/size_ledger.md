@@ -487,3 +487,26 @@ mkdir out-small && for f in build-host-small/*.exe; do cp "$f" out-small/; \
   (gc+sectioning AUMENTA artefatos host +19%; testes referenciam toda API). Alavancas reais
   documentadas como procedimento manual (MinSizeRel + strip pós-build): −88% em cross_domain.
 
+
+## 8. D4 high-water-mark xtensa — primeira passada (frames reais esp-13.2.0; QEMU pendente)
+
+Ordem vinculante do usuário coloca D4 ANTES de D2/D3. Toolchain xtensa real do lab da missão
+irmã (esp-13.2.0_20260203) sob `-Os` + perfil contratual; `-fstack-usage` por TU (somente leitura
+de src/). Profundidades medidas no host são lógicas (corpus idêntico roda em qualquer ISA).
+
+| Família | Frame/nível XTENSA | Profundidade (medida/teto) | Pior caso estimado |
+|---|---|---|---|
+| integração simbólica | integrate_node 576 + row até 208 (+fold/cadeia) ≈ 0,9–1,2 KB | 4 observada / kMaxDepth=16 | 4 níveis ≈ 3,6–4,8 KB; teto ≈ 14–19 KB |
+| derivação | diff_core 336 B | corpus raso | proporcional à árvore |
+| canon | rat_of 352 / canon_polynomial 240 B | budget-limited | proporcional |
+| numérica refine | 208 B | 34 observada / teto 256 | 34 ≈ 7,1 KB; teórico 53 KB |
+| construção (node_build) | push_operand 144 / rebuild 64 B + cascata shared_ptr | — | frame raso; risco = N×~32–64 B no release recursivo (casa abort ~2500 níveis) |
+
+Leitura crítica: uma task FreeRTOS típica (3 584–8 192 B) comportava ~3–8 níveis da família
+simbólica — o tetos internos (16/256) foram calibrados para HOST, não para o alvo. Este é o número
+que o worker do CORE-DEPTH-ABORT consome via canal stack_budget (dona: esta frente; divisão de posse
+confirmada com autopiloto-todo: ele dono do limite local nó-a-nó consumindo meu teto).
+
+PENDENTE HWM DINÂMICO: qemu-xtensa baixado via idf_tools mas exige libSDL2 (sem sudo no WSL, pool
+archive 404 na distro); alternativa registrada: HWM real quando houver hardware físico do usuário ou
+sudo libsdl2. Frames×profundidades acima bastam para a CALIBRAGEM INICIAL do SYMMATH_STACK_BUDGET.
