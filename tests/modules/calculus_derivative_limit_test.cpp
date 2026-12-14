@@ -217,7 +217,9 @@ void test_absencia_honesta() {
   check(differentiate(make_fn(FnKind::Erf, {X()}), X()).is_null(), "erf fora das regras: ausência");
   check(differentiate(make_fn(FnKind::Floor, {X()}), X()).is_null(), "floor fora das regras");
   const Expression custom = custom_function(Identifier("h"), {X()});
-  check(differentiate(custom, X()).is_null(), "função indefinida sem regras: ausência");
+  // [ABSTRACT] Fase 1 (docs/decisiones.md QV2-7..10): fn abstrata agora DERIVA estruturalmente
+  // (B3 permissivo); a pinagem antiga de ausência foi substituída pelo grupo dedicado abaixo.
+  check(!differentiate(custom, X()).is_null(), "fn abstrata h(x): derivada estrutural existe (Fase 1)");
   check(differentiate(abs(X()), X()).is_null(), "|x| sem hipótese: ausente (palpite proibido)");
   const Assumptions hyp{nonzero(X())};
   const Expression with_sign = differentiate(abs(X()), X(), hyp);
@@ -233,8 +235,10 @@ void test_regras_usuario() {
       rule_immediate(7u, of_type(NodeType::Fn), mul({X(), X()}))}});
   const Expression custom = custom_function(subject, {X()});
   check_form(differentiate(custom, X(), table), mul({N(2), X()}), "h reescrita x² → deriva 2x");
-  check(differentiate(custom, X(), RewriteTable{}).is_null(),
-        "tabela vazia não inventa regra: ausência mantida");
+  // [ABSTRACT] Tabela vazia já NÃO significa ausência na Fase 1: o rewrite é identidade e a
+  // deriva estrutural f'(x) sai igual à sobrecarga plain (contrato QV2-7/10).
+  check(!differentiate(custom, X(), RewriteTable{}).is_null(),
+        "tabela vazia = identidade de rewrite + deriva estrutural (Fase 1, sem ausência muda)");
 }
 
 void test_operador_derivada_portado() {
@@ -400,14 +404,15 @@ void test_direcoes_e_status_portado() {
 void test_gr_f6_politicas_unificadas_e_ordens() {
   const Identifier f{"f"};
   const Expression fu = custom_function(f, {X()});
-  // Política UNIFICADA entre sobrecargas (F6 item 1): função do usuário sem regras é AUSÊNCIA
-  // estruturada em TODAS as sobrecargas — nenhuma devolve nulo onde as irmãs devolvem forma.
-  const Expression plain = differentiate(fu, X());
-  const Expression ordered = differentiate(fu, X(), 3);
-  const Expression with_rules = differentiate(fu, X(), RewriteTable{});
-  const Expression mixed_vars = differentiate(fu, {diff_var(X())});
-  check(plain.is_null() && ordered.is_null() && with_rules.is_null() && mixed_vars.is_null(),
-        "gr-F6: todas as sobrecargas concordam — ausência uniforme para fn do usuário");
+  // [ABSTRACT] Fase 1 (QV2-7/10): as sobrecargas de ordem 1 concordam em DEVOLVER D[f(x),(1)];
+  // ordem >1 segue ausência honesta até existir propagação de nó Derivative (gap abaixo).
+  const Expression expected_leaf = derivative_term(fu, {1});
+  check(differentiate(fu, X()) == expected_leaf &&
+            differentiate(fu, X(), RewriteTable{}) == expected_leaf &&
+            differentiate(fu, {diff_var(X())}) == expected_leaf,
+        "gr-F6/Fase1: sobrecargas de ordem 1 concordam em forma — D[f(x),(1)] para fn abstrata");
+  check(differentiate(fu, X(), 3).is_null(),
+        "gr-F6/Fase1: ordem 3 permanece ausente (propagação de nó Derivative é gap posterior)");
   check(differentiate(sin(X()), X()) == cos(X()),
         "gr-F6: enquanto isso as nativas derivam de verdade (ausência ≠ stub mudo)");
   EXPECT_REJECT(differentiate(X(), X(), -1), "gr-F6: ordem negativa em differentiate é trap");
@@ -426,6 +431,101 @@ void test_gr_f6_politicas_unificadas_e_ordens() {
       limit(add({approximate(Numeric{0.5}), X()}), limit_point(X(), N(0)), {});
   check(approximated.failure == FailureKind::InvalidArgument && !approximated.resolved(),
         "gr-F6: limit recusa aproximação (contrato documentado, antes não validado)");
+}
+
+// --- [ABSTRACT] Fase 1 funções abstratas — goldens 1–4, 14–16 da spec docs/reference/
+// proposta_funcoes_abstratas.md §6 + critério GAP-G1=(ii) (docs/decisiones.md QV2-7..10).
+// Verificação independente: assento esperado CONSTRUÍDO À MÃO com as fábricas públicas
+// (derivative_term/custom_function) e comparado estruturalmente — nunca via string.
+
+// Assento f'(arg) construído à mão: o MESMO caminho de fábrica que o motor usa.
+Expression df_at(const Expression& arg) {
+  return derivative_term(custom_function(Identifier("f"), {arg}), {1});
+}
+
+void test_abstract_cadeia_essenciais() {
+  const Identifier f{"f"};
+  const Expression fx = custom_function(f, {X()});
+  // T1/T2: d/dx f(x) = D[f(x),(1)]; d/dx f(2x) guarda o 2 (esquecer o 2 é ❌ da spec).
+  check(differentiate(fx, X()) == df_at(X()), "[ABSTRACT] T1: d/dx f(x) → assento f'(x)");
+  const Expression f2x = custom_function(f, {mul({N(2), X()})});
+  check(differentiate(f2x, X()) == mul({df_at(mul({N(2), X()})), N(2)}),
+        "[ABSTRACT] T2: d/dx f(2x) = f'(2x)·2 (o 2 NÃO Some)");
+  // T3: composição aninhada f(f(x)) → f'(f(x))·f'(x) por recursão da cadeia existente.
+  const Expression ff = differentiate(custom_function(f, {fx}), X());
+  check(ff == mul({df_at(fx), df_at(X())}), "[ABSTRACT] T3: d/dx f(f(x)) = f'(f(x))·f'(x)");
+  check_dump(ff, "mul(derivative(f(f(x)),list(1)),derivative(f(x),list(1)))",
+             "[ABSTRACT] T3 forma impressa determinística (canal de reparse futuro fiel)");
+}
+
+void test_abstract_formas_distintas() {
+  const Identifier f{"f"};
+  const Expression fx = custom_function(f, {X()});
+  // T4: f(x)² vs f(x²) — formas DIFERENTES (o 2 sai do expoente vs da cadeia interna).
+  const Expression sq = differentiate(pow(fx, N(2)), X());
+  const Expression inner = differentiate(custom_function(f, {pow(X(), N(2))}), X());
+  check(sq == mul({N(2), fx, df_at(X())}), "[ABSTRACT] T4a: d/dx f(x)² = 2·f(x)·f'(x)");
+  check(inner == mul({df_at(pow(X(), N(2))), mul({N(2), X()})}),
+        "[ABSTRACT] T4b: d/dx f(x²) = f'(x²)·2x");
+  check(!equivalent(sq, inner), "[ABSTRACT] T4: as duas formas NÃO são equivalentes (spec §6 #4)");
+  // V3 canônico: átomos opacos injetivos — f+f colapsa, f·f(y) não; f(2x) ≠ f(x).
+  check(simplify(add({fx, fx})) == mul({N(2), fx}), "[ABSTRACT] canon: f(x)+f(x) → 2·f(x) (spec #6)");
+  check(!equivalent(mul({fx, custom_function(f, {Y()})}), pow(fx, N(2))),
+        "[ABSTRACT] canon: f(x)·f(y) NÃO colapsa em f(x)² (spec #7)");
+  check(!equivalent(fx, custom_function(f, {mul({N(2), X()})})),
+        "[ABSTRACT] V3: f(x) e f(2x) são átomos distintos no canon");
+}
+
+void test_abstract_leibniz_e_ponte_gapg1() {
+  const Identifier f{"f"};
+  const Expression fx = custom_function(f, {X()});
+  // §5.1: Leibniz x·f(x) = f(x) + x·f'(x) via diff_product existente (Mul já recursa).
+  check(differentiate(mul({X(), fx}), X()) == add({fx, mul({X(), df_at(X())})}),
+        "[ABSTRACT] Leibniz: d/dx x·f(x) = f(x) + x·f'(x)");
+  // §5.2: f(0) é constante em x; f(y) independente também cai em 0 pela cadeia.
+  check(differentiate(custom_function(f, {N(0)}), X()) == N(0),
+        "[ABSTRACT] d/dx f(0) = 0 (constante em x)");
+  check(differentiate(custom_function(f, {Y()}), X()) == N(0),
+        "[ABSTRACT] d/dx f(y) = 0 para y independente de x");
+}
+
+void test_abstract_ponte_substitute_gapg1() {
+  const Identifier f{"f"};
+  const Expression fx = custom_function(f, {X()});
+  // GAP-G1=(ii) convenção ODE generalizada: substitute é a PONTE que produz f'(2) — o motor
+  // de substituição desce em Derivative preservando fn_identity sem qualquer remendo.
+  const Expression at_two = substitute(differentiate(fx, X()), X(), N(2));
+  check(at_two == derivative_term(custom_function(f, {N(2)}), {1}),
+        "[ABSTRACT] GAP-G1(ii): substitute(x→2) sobre f'(x) dá exatamente f'(2)");
+  // Golden 15: derivar∘substituir comuta com a regra da cadeia (x → x+1).
+  const Expression shifted = add({X(), N(1)});
+  check(substitute(differentiate(fx, X()), X(), shifted) ==
+            differentiate(custom_function(f, {shifted}), X()),
+        "[ABSTRACT] T15: d/dx∘(x↦x+1) comuta — mesma árvore nos dois caminhos");
+  // Golden 14: renomear f→h preserva o resultado estruturalmente (só a identidade muda).
+  const Expression renamed_h = differentiate(custom_function(Identifier("h"), {X()}), X());
+  check(renamed_h == derivative_term(custom_function(Identifier("h"), {X()}), {1}) &&
+            custom_function_name(renamed_h.args()[0]) == Identifier("h"),
+        "[ABSTRACT] T14: pipeline idêntico sob rename f→h (identidade transportada)");
+}
+
+void test_abstract_ausencias_honestas() {
+  const Identifier f{"f"};
+  // DEC-D=D1: aridade ≠ 1 não diferenciável aqui — ausência honesta, nunca erro mudo.
+  check(differentiate(custom_function(f, {X(), Y()}), X()).is_null(),
+        "[ABSTRACT] V1/D1: d/dx f(x,y) segue AUSENTE (aridade fora da Fase 1)");
+  // Ordem >1 sobre nó Derivative: gap documentado (propagação de ordens é fase posterior).
+  check(differentiate(custom_function(f, {X()}), X(), 2).is_null(),
+        "[ABSTRACT] ordem 2 ausente: nó Derivative ainda não propaga pela cadeia (gap)");
+  // Testes 10/11 da spec: valor/limite permanecem AUSENTES sem corpo nem propriedade.
+  const LimitResult lim = limit(custom_function(f, {X()}), limit_point(X(), N(0)), {});
+  check(!lim.resolved(), "[ABSTRACT] T10: limit(f(x), x→0) continua sem avaliar");
+  const Expression fv2 = custom_function(f, {N(2)});
+  check(evaluate_numeric(fv2) == fv2, "[ABSTRACT] T11: evaluate_numeric(f(2)) devolve identidade");
+  // Golden 16 (meia): ∫f' ainda não fecha como f (GAP-G2/integrate sem case Derivative).
+  const auto anti = integrate(derivative_term(custom_function(f, {X()}), {1}), X());
+  check(!anti.resolved() && anti.failure != FailureKind::None,
+        "[ABSTRACT] T16 parcial: ∫f'(x)dx permanece ausência com motivo nomeado (Fase 4)");
 }
 
 }  // namespace
@@ -517,6 +617,11 @@ int main() {
   scenario("aninhados-multivariados", test_aninhados_e_multivariados);
   scenario("direcoes-status-portado", test_direcoes_e_status_portado);
   scenario("gr-F6-politicas-unificadas-e-ordens", test_gr_f6_politicas_unificadas_e_ordens);
+  scenario("abstract-cadeia-essenciais-fase1", test_abstract_cadeia_essenciais);
+  scenario("abstract-formas-distintas-fase1", test_abstract_formas_distintas);
+  scenario("abstract-leibniz-fase1", test_abstract_leibniz_e_ponte_gapg1);
+  scenario("abstract-ponte-substitute-gapg1", test_abstract_ponte_substitute_gapg1);
+  scenario("abstract-ausencias-honestas-fase1", test_abstract_ausencias_honestas);
   scenario("canal-vetor-oraculo-dobro-n4a", test_canal_derivada_vetor_oraculo_dobro);
   scenario("canal-limite-vetor-oraculo-dobro-n4a", test_canal_limite_vetor_oraculo_dobro);
   scenario("canal-vetor-contratos-de-falha-n4a", test_canal_vetor_contratos_de_falha);

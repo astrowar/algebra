@@ -471,9 +471,25 @@ void rational_controls_without_premise() {
 // o capitulo continua nao provado vive nos controles sqrt sem hipotese acima.
 void documented_absences() { group("Ausencias documentadas [sqrt] - fora desta fase"); }
 
+// [ABSTRACT] Funções abstratas (Fase 1, docs/decisiones.md QV2-7..10): identidade por nome é
+// INJETIVA na equivalência — f≠g e f(x)≠f(y) como átomos; a fusão f+f→2f já vale hoje.
+void abstract_function_identity_goldens() {
+  const Identifier f{"f"}, g{"g"};
+  const Expression fx = custom_function(f, {X()});
+  const Expression gx = custom_function(g, {X()});
+  const Expression fy = custom_function(f, {Y()});
+  check(!equivalent(fx, gx), "[ABSTRACT] T8: equivalent(f(x), g(x)) = false — nomes distintos");
+  check(!equivalent(fx, fy), "[ABSTRACT] T9: equivalent(f(x), f(y)) = false — args distintos");
+  check(equivalent(add({fx, fx}), mul({N(2), fx})),
+        "[ABSTRACT] canon: f(x)+f(x) ≡ 2·f(x) — chave de átomo injetiva permite fusão");
+  check(!equivalent(mul({fx, fy}), pow(fx, N(2))),
+        "[ABSTRACT] canon: f(x)·f(y) NÃO colapsa em f(x)² (átomos opacos distintos)");
+}
+
 }  // namespace
 
 int main() {
+  scenario("[ABSTRACT] identidade de funções abstratas", abstract_function_identity_goldens);
   scenario("1.9 propriedades dos reais [P]", real_properties);
   scenario("Cap.1 aritmetica literal [Q]", rational_arithmetic_first_half);
   scenario("Cap.1 aritmetica literal [Q] item 25", rational_arithmetic_second_half);

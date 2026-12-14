@@ -210,10 +210,28 @@ std::optional<Expression> fn_rule_result(const Expression& expression,
   return final_form;
 }
 
+// Função ABSTRATA (Fase 1, DEC-A=A1 + GAP-G1=(ii) convenção ODE generalizada): a folha f(u)
+// sai como DERIVADA APLICADA derivative_term(f(u), {1}) — assento de f'(u) — e a cadeia já
+// existente multiplica por u'. Consequências pinadas: d/dx f(x)=D[f(x),(1)]; d/dx f(g(x))=
+// D[f(g(x)),(1)]·g'(x); substitute x→aproduz D[f(a),(1)] (=f'(a)) sem tocar o engine
+// (replace_deep desce em Derivative preservando fn_identity). Aridade ≠ 1 segue AUSÊNCIA
+// honesta (DEC-D=D1). Ordem >1 sobre nó Derivative continua ausente (gap documentado).
+std::optional<Expression> diff_abstract_fn(const Expression& expression, const Ctx& ctx) {
+  const auto args = expression.args();
+  if (args.size() != 1) return std::nullopt;   // D1: aridade 1; f(x,y) não diferenciável aqui
+  const auto inner = diff_child(ctx, args[0]);
+  if (!inner) return std::nullopt;
+  TRACE_STEP("differentiate/abstract_fn", expression,
+             mul({derivative_term(expression, {1}), *inner}),
+             "fn abstrata: D[f(u),(1)]·u' (convenção ODE generalizada, GAP-G1 ii)");
+  return fn_rule_result(expression,
+                        mul({derivative_term(expression, {1}), *inner}));
+}
+
 // Trig diretas/inversas, hiperbolicas, exp e log por regra da cadeia; demais FnKind
-// (gamma/erf/floor/sign/custom/relacionais) estao FORA das regras: ausencia honesta.
+// (gamma/erf/floor/sign/relacionais) estao FORA das regras: ausencia honesta.
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
-  if (!expression.node()->fn_identity.empty()) return std::nullopt;
+  if (!expression.node()->fn_identity.empty()) return diff_abstract_fn(expression, ctx);
   const auto args = expression.args();
   if (args.size() != 1) return std::nullopt;
   const Expression& u = args[0];

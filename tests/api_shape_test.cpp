@@ -2219,6 +2219,19 @@ void test_frontier_reports_des12f() {
 
 // [DES12-F] Superfície do canal adjunto para collect/simplify (sub-lote L2): sucesso espelha
 // a API pura; recusas/cortes saem NAMED (InvalidArgument/ResourceLimit + reason literal).
+// [ABSTRACT] Fase 1 (docs/decisiones.md QV2-7..10): superfície da fábrica de função abstrata —
+// Fn+identidade sem argumentos, gate de nomes herdado; goldens matemáticos vivem em
+// tests/modules/calculus_derivative_limit_test.cpp (cena abstract-*).
+void test_abstract_function_surface_fase1() {
+  const Identifier fa{"F"};
+  const Expression fsym = abstract_function(fa);
+  check(is_custom_function(fsym) && fsym.args().empty() && custom_function_name(fsym) == fa,
+        "[ABSTRACT] Fábrica: Fn com identidade e zero args; detecção = is_custom_function");
+  check(fsym.fn_kind() == FnKind::None && format(fsym) == "F()",
+        "[ABSTRACT] Não polui o catálogo; dump imprime identidade com lista vazia");
+  EXPECT_REJECT(abstract_function(Identifier{"sin"}), "[ABSTRACT] Colisão de catálogo RECUSADA");
+}
+
 void test_frontier_reports_collect_simplify_des12f() {
   const Expression poly = number(3) * pow(X(), 2) + number(5) * X();
   const FrontierReport collected = collect_report(poly, X());
@@ -2253,7 +2266,8 @@ int main() {
     &test_latest_review_contracts, &test_structural_order, &test_asymmetric_boundaries, &test_matrices,
     &test_decimal_formatting, &test_exactness_vs_floating_point, &test_numeric_axis_declarations, &test_multiple_solutions_contract,
     &test_vector_channels_surface, &test_frontier_reports_des12f,
-    &test_frontier_reports_collect_simplify_des12f};
+    &test_frontier_reports_collect_simplify_des12f,
+    &test_abstract_function_surface_fase1};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

@@ -64,6 +64,19 @@ void test_funcao_indefinida() {
   EXPECT_REJECT(custom_function(Identifier{"complex"}, {X()}), "nome de tipo nativo é recusado");
 }
 
+// [ABSTRACT] Fase 1 (DEC-A=A1, docs/decisiones.md QV2-7..10): fábrica aditiva da função
+// abstrata — assento Fn+fn_identity sem argumentos, delegando no MESMO gate de nomes.
+void test_abstract_function_fase1() {
+  const Identifier f{"F"};
+  const Expression fsym = abstract_function(f);
+  check(is_custom_function(fsym) && fsym.args().empty() && custom_function_name(fsym) == f,
+        "[ABSTRACT] Fábrica: Fn com identidade e zero args; detecção = is_custom_function");
+  EXPECT_REJECT(abstract_function(Identifier{"sin"}),
+                "[ABSTRACT] V2: abstract_function('sin') RECUSADA com motivo nomeado");
+  EXPECT_REJECT(abstract_function(Identifier{"add"}),
+                "[ABSTRACT] V2: nome estrutural reservado também é recusado");
+}
+
 // F11: gates simétricos — após renomeação alfa, o token pode continuar como símbolo E
 // receber/ser alvo de definição (o pipeline renomear→definir não é beco sem saída).
 void test_gr_f11_gates_simetricos_pos_renomeacao() {
@@ -95,6 +108,7 @@ int main() {
   scenario("simbolos", test_simbolos);
   scenario("constantes-e-catalogo", test_constantes_e_catalogo);
   scenario("funcao-indefinida", test_funcao_indefinida);
+  scenario("abstract-function-fase1", test_abstract_function_fase1);
   scenario("gr-F11-gates-simetricos-pos-renomacao", test_gr_f11_gates_simetricos_pos_renomeacao);
   return report("core-symbols valida");
 }
