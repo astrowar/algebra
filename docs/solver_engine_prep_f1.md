@@ -72,3 +72,15 @@
 - [ ] commit SOLV-D1 no log (fix-solvd1) — confirmado ausente em bc70a88
 - [ ] commit D4 SYMMATH_STACK_BUDGET (otimizacao-tamanho) — confirmado ausente em bc70a88
 - Ambos reportados ao orquestrador via agent_send na abertura.
+
+## 6. Alinhamentos registrados (eco do autopiloto-todo)
+
+- **DES-12/D5**: o usuário exige que o contrato escrito LISTE quais APIs usam identidade como
+  recusa. A F1 NÃO cria segundo padrão de recusa silenciosa: toda recusa nova publica
+  FailureKind explícito + condição publicada; o lote F1 coordena com o dono do COR-02 slice
+  (`4ce016c`, truncamento jamais publicado como sucesso) antes de fechar fronteiras de falha
+  em solve — alinhamento combinado via autopiloto-todo.
+- Superfícies verdes estáveis reutilizáveis pela F2 (verificadas pelo autopiloto no HEAD):
+  SLD-03 RootOf coerente (`dfc3d4a`), TRG-04 trig_factor por fatoração de anel (`7cb0773`;
+  extensão = TRG-04b AGUARDA-DECISÃO / D7 REJEITADA — fora do escopo), CPL-07 (recusa
+  string→AST pinada, não há parser textual), ALG-BUDGET-PARTIAL (`21b3463`).

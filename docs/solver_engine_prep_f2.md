@@ -87,6 +87,12 @@ amostrável no Numeric até lá).
 - Nova unidade privada `src/solver/trig_solve.{hpp,cpp}` (+manifesto+CMake, módulo
   solver-symbolic ~41 KiB de 200 KiB — folga confortável; particionar p/ `solver-trig` só
   se module_budget estourar, decisão no PR via medição).
+- **Diretriz de pilha (dados ledger §8 @ 7c424ce, frames xtensa reais)**: traversal raso/
+  iterativo onde possível e recursão propositalmente baixa na família trig (referência:
+  integrate_node ~0,9–1,2 KB/nível; push_operand 144 B/frame). Citar §8 no comentário do
+  código. Se alguma recursão profunda for inevitável, reportar ao autopiloto-todo para registro
+  bytes/nível na fila de unificação do limite defensivo AST (teto derivado do accessor
+  stack_budget_max_depth() passa a cobrir as famílias trig também).
 - Gate interno `solve.cpp::refusal_solution`: comportamento DEC-04=B atual vira fallback;
   aditivo gating por availability of hypotheses (padrão N1/OPCAO_B da Bhaskara).
 - Releitura de `tools/modules.manifest` + CMakeLists logo antes de editar (arquivo quente).
