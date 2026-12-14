@@ -520,6 +520,12 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -655,6 +661,7 @@ differentiate
 is_derivative_operator
 operator_form
 total_order
+try_derivative_orders
 ```
 
 `calculus/integrate.hpp`
@@ -1360,6 +1367,16 @@ definite_integral
 to_approximation
 ```
 
+`solver/ode_exact.hpp`
+
+```
+OdeClass::OdeClass
+OdeSpec::OdeSpec
+SymbolicOdeResult::SymbolicOdeResult
+ode_class_name
+ode_solve_exact
+```
+
 `solver/solve.hpp`
 
 ```
@@ -1388,7 +1405,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 617._
+_Total de símbolos públicos listados: 623._
 
 ---
 
@@ -1626,6 +1643,8 @@ SYMMATH_API DerivativeVectorResult derive_vector(const Expression& vector_expres
 SYMMATH_API Expression derivative_of(const Expression& function_term, const std::vector<long long>& orders)
 SYMMATH_API bool is_derivative_operator(const Expression& expression)
 SYMMATH_API std::vector<long long> derivative_orders(const Expression& expression)
+SYMMATH_API bool try_derivative_orders(const Expression& expression,
+  std::vector<long long>& orders, FailureKind& failure)
 SYMMATH_API long long total_order(const Expression& operator_expression)
 SYMMATH_API ExprFunction operator_form(const Expression& operator_expression)
 ```
@@ -3081,6 +3100,42 @@ SYMMATH_API BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expressi
   const std::vector<Expression>& unknowns)
 SYMMATH_API Approximation approximation_of(const BoundedValue& bounded)
 SYMMATH_API Approximation to_approximation(const BoundedValue& bounded)
+```
+
+### `solver/ode_exact.hpp`
+
+```cpp
+enum class OdeClass
+Unspecified,
+  DirectIntegrate,
+  Separable,
+  FirstOrderLinear,
+  ConstantCoefficients
+SYMMATH_API const char* ode_class_name(OdeClass kind)
+struct OdeSpec
+
+// --- OdeSpec ---
+  OdeClass kind = OdeClass::Unspecified
+  long long order = 1
+  Expression fx
+  Expression gy
+  Expression px
+  Expression qx
+  std::vector<Expression> coeffs
+  Expression variable
+  Expression unknown
+struct SymbolicOdeResult
+
+// --- SymbolicOdeResult ---
+  Expression family
+  bool implicit_form = false
+  std::vector<Identifier> constants
+  std::vector<Expression> singular
+  SolveStatus status = SolveStatus::Unknown
+  Assumptions conditions
+  FailureKind failure = FailureKind::None
+  bool residual_verified = false
+SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec)
 ```
 
 ### `solver/solve.hpp`

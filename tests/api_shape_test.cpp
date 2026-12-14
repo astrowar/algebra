@@ -11,6 +11,7 @@
 #include "harness.hpp"
 
 #include <symmath/symmath.hpp>
+#include <symmath/solver/ode_exact.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -2373,6 +2374,22 @@ void test_derivative_orders_channel_surface() {
         "try_derivative_orders lê ordens exatas com failure None (canal A5)");
 }
 
+// [EDO-006.1] Pin de SUPERFÍCIE do resolutor simbólico de EDOs (adição pura; o esperado
+// matemático por construção vive em tests/solver_ode_exact_test.cpp — padrão ROAD-007..010).
+void test_ode_exact_surface() {
+  group("ode_exact_superficie");
+  check(std::string(ode_class_name(OdeClass::ConstantCoefficients)) == "constant-coefficients",
+        "OdeClass tem nome diagnostico estavel");
+  OdeSpec spec;
+  spec.kind = OdeClass::DirectIntegrate;
+  spec.fx = X();
+  const SymbolicOdeResult res = ode_solve_exact(spec);
+  check(res.residual_verified && !res.family.is_null(), "ODE spec resolve y'=x com prova");
+  check(res.constants.size() == 1 && !res.constants[0].empty(),
+        "constante arbitraria nasce do gerador da casa");
+  check(res.status == SolveStatus::Generic, "status tipado viaja com o resultado");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2390,7 +2407,7 @@ static int symmath_suite_api_shape() {
     &test_frontier_reports_collect_simplify_des12f,
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
-    &test_derivative_orders_channel_surface};
+    &test_derivative_orders_channel_surface, &test_ode_exact_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }
