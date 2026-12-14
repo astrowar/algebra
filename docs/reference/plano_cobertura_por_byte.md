@@ -209,9 +209,13 @@ Achados para outras frentes (relatar, não colar aqui):
 
 ## 6. Coordenação e reconciliação com `testes-cobertura`
 
-Corte parcial recebido do agente irmão (HEAD `71b2b9b`, esperados via SymPy 1.14/mpmath ≥60 dps):
+Corte FINAL recebido e confirmado do agente irmão (lote commit `7ae53ad`, `tests/modules/calculus_coverage_series_limits_test.cpp`; ctest 29/29, gates rc=0; HEAD `71b2b9b`, esperados via SymPy 1.14/mpmath ≥60 dps):
 **25 casos medidos → PASS 17 / AUSENTE-HONRA 3 / FALTA-CAPACIDADE 5 / DEFITO 0**; zero valor errado
-publicado em caminho central (convergente com minha varredura: nenhum defeito encontrado).
+publicado em caminho central (convergente com minha varredura: nenhum defeito encontrado). Os 5 GAPs
+foram **pinados como `capability_gap()`** no teste — viram gatilho visível quando cada técnica do
+ranking (§2) for implementada (SER-BIN √(1+x); SER-LAU 1/x@0 e sen/x@o7; SER-CROSS-I ∫₀ˣe^{−t²}dt;
+arcsin@o7 mantido dentro de SER-BIN por decisão desta taxonomia, com a ASSIMETRIA arctan≠arcsin
+registrada como fato medido).
 
 Reconciliação caso-a-técnica:
 
@@ -219,7 +223,7 @@ Reconciliação caso-a-técnica:
 |---|---|---|---|
 | SER-BIN | 1 direto (√(1+x)); nota: limites c/ potência racional JÁ funcionam via GLD-01 | 4 diretos + 3 habilitados | Convergente; suas contagens ampliam as minhas: a minha inclui arcsin/√x@4/√(1+x²)/binomial-1/3 da série; sua observação GLD-01 reduz o RISCO (gap é do canal séries, não de diff) |
 | SER-LAU | 2 (1/x@0; sen/x@0 removível) | 2 núcleo (+4 upgradeáveis) | convergente; seu vizinho sen(x)/x@o7 soma à família divisão/removível |
-| SER-CROSS-I | 1 (∫₀ˣe^{−t²}dt) | 2–3 | Convergente (cross39-02 + rota L13 meus extras) |
+| SER-CROSS-I | 1 (∫₀ˣe^{−t²}dt); recusa-de-definida-dele é limite SUPERIOR simbólico pinado aqui | 2–3 | Convergente; NUANCE registrada: FTC exige AMBOS extremos em ℚ — cross39-02 fecha via SER-CROSS-I sozinho; DEF-EVAL só a complementa quando o limite for racional (lotes independentes, sem pré-requisito cruzado) |
 | arcsin isolado ("SER-TIGINV") | 1, "quase de graça (arctan já funciona)" | incluído no SER-BIN (-09) | Mantido DENTRO do SER-BIN (mesma regra de expoente −1/2 na 2ª derivada); se o executor provar que basta uma entrada de catálogo, o lote 1 fica MAIS barato — bom para a razão |
 | I01 ∫e^{−x²} primitiva | AUSENTE-HONRA bloqueado por decisão (CPL-04/DEC-02) | idem (§4.4) | Sem mudança: fora do plano |
 | L06 paramétrico / L07 Bounded | DEC-25 / LIM-OSC-WIDE, pináveis como ausência-honesta | idem (§1.3/§4.3) | Sem mudança |
