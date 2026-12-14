@@ -22,6 +22,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/rational_value.hpp"
+#include "symmath/calculus/integrate.hpp"   // [ABSTRACT-S2B] IteratedRange (tipo do contrato)
 
 namespace symmath {
 namespace calc_integ {
@@ -165,6 +166,13 @@ std::optional<ParamQuadratic> read_param_quadratic(const Expression& base, const
 // coeficientes de parciais (ex.: 2a²/(2a) = a) sem aproximação.
 std::optional<Expression> reduce_param_quotient(const Expression& numerator,
                                                const Expression& denominator);
+
+// [ABSTRACT-S2B] ∫₋ₐᵃ f = 0 sob hipótese odd(f) DECLARADA: fecha por simetria estrutural sem
+// primitiva; bordas simétricas por aritmética racional exata (ℚ); fora da dobra → nullopt honesto.
+// O chamador publica as hypotheses consumidas em result.conditions (carrier pré-existente).
+std::optional<Expression> symmetric_odd_value(const Expression& integrand,
+                                             const IteratedRange& range,
+                                             const Assumptions& hypotheses);
 
 }  // namespace calc_integ
 }  // namespace symmath

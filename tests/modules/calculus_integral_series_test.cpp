@@ -2105,6 +2105,72 @@ void test_int09_l10_ausencias_u_raiz() {
         "INT-09/fronteira: x^(−3/2) puro fecha sem substituição (ausência é de RACIONALIZAÇÃO, não de expoentes)");
 }
 
+// [ABSTRACT-S2B] ∫ simétrico de integrando ÍMPAR declarado fecha em 0 EXATO por simetria
+// estrutural (dossier .szwork/absf_s2b_dossier.md; hipóteses QV2-8 + pré-arbitragem do lead).
+// A integrabilidade fica DELEGADA à hypothesis publicada em conditions — nunca palpite.
+void test_abstract_symmetric_odd_integral() {
+  const Identifier f{"f"};
+  const Expression fx = custom_function(f, {X()});
+  IntegrateOptions odd_opt;
+  odd_opt.assumptions = Assumptions{odd(abstract_function(f))};
+  const IntegrationResult closed =
+      integrate_definite(fx, IteratedRange{X(), N(-2), N(2)}, odd_opt);
+  check(closed.resolved() && closed.status == IntegrationStatus::Closed &&
+            closed.value.try_rational() == Rational(0) && !closed.conditions.empty(),
+        "[ABSTRACT-S2B] ∫₋₂² f(x)dx = 0 EXATO sob odd(f): status Closed + value 0 + condition "
+        "publicada (integrabilidade delegada à hypothesis declarada)");
+  // [FIX S1 revisor] ARGUMENTO DESLOCADO NÃO FECHA: odd(f) vale para toda instância f(w),
+  // mas ∫₋₁¹ f(x+5)dx exige substituição que PRESERVE o intervalo — fora da dobra ⇒ AUSÊNCIA
+  // (contrexample medido: f=id daria 10≠0 sob odd(f); publicar Closed/0 seria valor errado).
+  const Expression shifted = custom_function(f, {add({X(), N(5)})});
+  check(!integrate_definite(shifted, IteratedRange{X(), N(-1), N(1)}, odd_opt).resolved(),
+        "[ABSTRACT-S2B/FIX-S1] argumento shift f(x+5) sob odd(f): AUSENTE — paridade não se "
+        "propaga sob deslocamento; jamais Closed/0 (re-pin STRENGTHENING padrão INT-03)");
+  // Vizinho HOMOGÊNEO prova a dobra de substituição: ∫₋₂² f(3x)dx = (1/3)∫[−6,6]f = 0 PROVADO.
+  const Expression scaled = custom_function(f, {mul({N(3), X()})});
+  const IntegrationResult homogeneous =
+      integrate_definite(scaled, IteratedRange{X(), N(-2), N(2)}, odd_opt);
+  check(homogeneous.resolved() && homogeneous.status == IntegrationStatus::Closed &&
+            homogeneous.value.try_rational() == Rational(0),
+        "[ABSTRACT-S2B] ∫₋₂² f(3x)dx = 0 EXATO: a·x homogêneo preserva simetria sob u=a·x "
+        "(imagem [−3c,3c] ainda simétrica — fechado PROVADO, não fabricado)");
+}
+
+// Ausências honestas do gate simétrico: sem hypothesis / sob even / borda assimétrica /
+// degenerado / produto não-declarável — TODAS NotSupported nomeadas, jamais valor fabricado.
+// O gap even→2∫₀ᵃ permanece formal (não existe nó de integral incomputada no AST).
+void test_abstract_symmetric_absences() {
+  const Identifier f{"f"};
+  const Expression fx = custom_function(f, {X()});
+  IntegrateOptions odd_opt;
+  odd_opt.assumptions = Assumptions{odd(abstract_function(f))};
+  IntegrateOptions even_opt;
+  even_opt.assumptions = Assumptions{even(abstract_function(f))};
+  const auto unnamed = integrate_definite(fx, IteratedRange{X(), N(-2), N(2)});
+  const auto under_even = integrate_definite(fx, IteratedRange{X(), N(-2), N(2)}, even_opt);
+  const auto asymmetric = integrate_definite(fx, IteratedRange{X(), N(-1), N(2)}, odd_opt);
+  const auto degenerate = integrate_definite(fx, IteratedRange{X(), N(0), N(0)}, odd_opt);
+  const auto product = integrate_definite(mul({fx, X()}), IteratedRange{X(), N(-2), N(2)}, odd_opt);
+  const auto shifted_integrand =
+      integrate_definite(custom_function(f, {add({X(), N(5)})}),
+                         IteratedRange{X(), N(-1), N(1)}, odd_opt);
+  const auto composed_integrand =
+      integrate_definite(custom_function(f, {make_fn(FnKind::Sin, {X()})}),
+                         IteratedRange{X(), N(-1), N(1)}, odd_opt);
+  // Segundo contrexample S1 do revisor: x² é PAR ⇒ f(x²) não é ímpar em x (f=id daria
+  // ∫₋₁¹x²dx=2/3≠0). Composição qualquer fica fora da dobra de substituição-simétrica.
+  const auto squared_integrand =
+      integrate_definite(custom_function(f, {pow(X(), N(2))}),
+                         IteratedRange{X(), N(-1), N(1)}, odd_opt);
+  check(!unnamed.resolved() && !under_even.resolved() && !asymmetric.resolved() &&
+            !degenerate.resolved() && !product.resolved() && !shifted_integrand.resolved() &&
+            !composed_integrand.resolved() && !squared_integrand.resolved() &&
+            unnamed.failure == FailureKind::NotSupported,
+        "[ABSTRACT-S2B] ausências honestas: sem-hyp/even/borda-assimétrica/[0,0]/produto/SHIFT/"
+        "COMPOSIÇÃO/f(x²) seguem AUSENTES com motivo nomeado (só variável e a·x fecham; gap "
+        "even→2∫₀ᵃ jamais fabricado; D-honesto)");
+}
+
 void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
@@ -2117,4 +2183,6 @@ void register_gr_and_series_scenarios() {
   scenario("int03-multiplicidad-cuadratica", test_int03_multiplicidad_cuadratica);
   scenario("int01-retail-u7", test_int01_retail_u7);
   scenario("int09-l10-ausencias-u-raiz", test_int09_l10_ausencias_u_raiz);
+  scenario("[ABSTRACT-S2B] integral-simetrico-odd", test_abstract_symmetric_odd_integral);
+  scenario("[ABSTRACT-S2B] integral-simetrico-ausencias", test_abstract_symmetric_absences);
 }

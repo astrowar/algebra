@@ -11,6 +11,7 @@
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
 #include "symmath/algebra/expand.hpp"
+#include "symmath/calculus/integrate.hpp"   // [ABSTRACT-S2B] IteratedRange (tipo do contrato público)
 
 #include <algorithm>
 #include <cstddef>
@@ -1266,6 +1267,42 @@ std::optional<Expression> reduce_param_quotient(const Expression& numerator,
       canon_render(division->first, atoms, CanonRenderOrder::DegreeDesc);
   if (!rendered) return std::nullopt;
   return calc_detail::fold_exact(*rendered);
+}
+
+// [ABSTRACT-S2B] ∫ simétrico de integrando ÍMPAR declarado: fecha em 0 EXATO sem primitiva —
+// a simetria é estrutural pura e a "integrabilidade nos limites" fica DELEGADA à hypothesis
+// odd(f) publicada pelo chamador em result.conditions (carrier pré-existente, zero símbolo novo).
+// Bordas simétricas por aritmética racional EXATA completa sobre ℚ (lower + upper == 0); fora
+// de ℚ ou sem hypothesis → nullopt honesto (nunca palpite). Par NÃO fecha aqui: existe gap formal
+// even→2∫₀ᵃ (sem nó de integral incomputada no AST) — ausência-com-motivo, jamais fabricado.
+// [ABSTRACT-S2B FIX S1 — auditoria do revisor] O predicado odd(f) vale para TODA instância
+// f(w) (paridade é da FUNÇÃO), mas o fechamento ∫₋꜀ᶜ f(g(x))dx = 0 exige que g PRESERVE o
+// intervalo simétrico: argumento = PRÓPRIA variável ou produto racional-homogêneo a·x sem termo
+// adicionado (sob u=a·x a imagem de [−c,c] permanece simétrica → fechado PROVADO). Shift/
+// composição/produto ⇒ nullopt honesto — contrexample: f=id daria ∫₋₁¹(x+5)dx=10≠0 sob odd(f).
+bool integrates_symmetric_argument(const Expression& arg, const Expression& var) {
+  if (expr_equal(arg, var)) return true;
+  const auto factors = arg.args();
+  if (arg.type() != NodeType::Mul || factors.size() != 2) return false;
+  for (int slot = 0; slot < 2; ++slot)
+    if (factors[slot].type() == NodeType::Rational && expr_equal(factors[1 - slot], var))
+      return true;   // a·x homogêneo (a racional qualquer ≠0; sinal negativo só espelha o intervalo)
+  return false;
+}
+
+std::optional<Expression> symmetric_odd_value(const Expression& integrand,
+                                             const IteratedRange& range,
+                                             const Assumptions& hypotheses) {
+  if (!hypotheses.has_odd(integrand)) return std::nullopt;
+  const auto args = integrand.args();
+  if (args.size() != 1 || !integrates_symmetric_argument(args[0], range.variable))
+    return std::nullopt;   // argumento deslocado: fora da dobra de substituição-simétrica
+  const auto lower = range.lower.try_rational();
+  const auto upper = range.upper.try_rational();
+  if (!lower || !upper) return std::nullopt;
+  if (canon_rat_add(*lower, *upper) != Rational(0)) return std::nullopt;   // bordas assimétricas
+  if (lower->is_zero() && upper->is_zero()) return std::nullopt;           // [0,0]: FTC resolve
+  return number(0);
 }
 
 }  // namespace calc_integ
