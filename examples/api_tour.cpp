@@ -385,6 +385,11 @@ void sec_integrais_definidas() {
   say("  PV pedido [-1,1] 1/x => status=" + std::string(integration_status_name(simetrica.status)) +
       " resolvida=" + yes_no(simetrica.resolved()) + " valor=" + format(simetrica.value) +
       " (gap ux1 FECHADO via QV2 item 6: vale apenas como valor principal de Cauchy)");
+  // Política C sob DEC/XDO-07: o pedido GERAL sem flag também é lido como PV (nao exige principal_value=true).
+  const IntegrationResult pv_livre = integrate_definite(number(1) / x, {IteratedRange{x, number(-1), number(1)}});
+  say("  sem flag [-1,1] 1/x => status=" + std::string(integration_status_name(pv_livre.status)) +
+      " resolvida=" + yes_no(pv_livre.resolved()) + " valor=" + format(pv_livre.value) +
+      " (politica C: ausencia de flag NÃO rebaixa para divergente)");
   const IntegrationResult iterada = integrate_iterated(x * y, {IteratedRange{x, number(0), number(1)}, IteratedRange{y, number(0), number(1)}});
   say("  iterada x*y    => " + format(iterada.value) + " status=" + std::string(integration_status_name(iterada.status)));
   const IntegrationResult arco = integrate(number(1) / (pow(x, number(2)) + number(1)), x);
@@ -393,6 +398,7 @@ void sec_integrais_definidas() {
 // saída real:
 //   int_0^1 1/x^2  => status=divergent falta=none (polo na borda: DIVERGE, declarado)
 //   PV pedido [-1,1] 1/x => status=principal-value-only resolvida=sim valor=0 (gap ux1 FECHADO via QV2 item 6: vale apenas como valor principal de Cauchy)
+//   sem flag [-1,1] 1/x => status=principal-value-only resolvida=sim valor=0 (politica C: ausencia de flag NÃO rebaixa para divergente)
 //   iterada x*y    => 1/4 status=closed
 //   int 1/(1+x^2)  => add(arctan(x),C) status=closed
 
@@ -409,6 +415,11 @@ void sec_limites() {
   // convencao temporária pinada — quando DEC-10=A chegar, este golden muda (e avisa).
   const LimitResult raiz = limit(sqrt(x), limit_point(x, number(0)));
   say("  lim sqrt 0 bilat=> " + format(raiz.value) + " " + std::string(limit_status_name(raiz.status)) + " <- DEC-10=C pin (convencao temporaria)");
+  // GLD-01: técnica GERAL — cociente dos líderes de Taylor (oráculo do próprio motor), não caso-especializado.
+  const LimitResult gld_seno = limit(sin(number(3) * x) / (number(2) * x), limit_point(x, number(0)));
+  say("  lim sen3x/2x   => " + format(gld_seno.value) + " " + std::string(limit_status_name(gld_seno.status)) + " (GLD-01: cociente de líderes)");
+  const LimitResult gld_tan = limit((tan(x) - x) / pow(x, number(3)), limit_point(x, number(0)));
+  say("  lim (tanx-x)/x^3 => " + format(gld_tan.value) + " " + std::string(limit_status_name(gld_tan.status)) + " (GLD-01 fecha vizinhanca CPL-08/09)");
   const LimitResult oscil = limit(sin(x), limit_point(x, positive_infinity()));
   say("  lim sin(+oo)   => status=" + std::string(limit_status_name(oscil.status)) + " (oscila: UNKNOWN honesto, nao 0)");
 }
@@ -423,6 +434,8 @@ void sec_limites_vetorial() {
 //   lim sin(x)/x   => 1 exists
 //   lim 1/x 0+     => +infinity exists dir=from-above
 //   lim sqrt 0 bilat=> 0 exists <- DEC-10=C pin (convencao temporaria)
+//   lim sen3x/2x   => 3/2 exists (GLD-01: cociente de líderes)
+//   lim (tanx-x)/x^3 => 1/3 exists (GLD-01 fecha vizinhanca CPL-08/09)
 //   lim sin(+oo)   => status=unknown (oscila: UNKNOWN honesto, nao 0)
 //   vetorial       => completa=nao bloqueada_em=1 comp0=1 comp1=does-not-exist
 
@@ -473,6 +486,7 @@ void sec_motor_regras() {
 }
 // saída real:
 //   rewrite f(x+y) => applied=32 iter=32 estabilizada=nao falhou=sim
+//   self-match sem bounded outcome audita o teto (max_iterations=32) em vez de travar
 //   (a regra atrasada f(u)->u^2 SELF-MATCHA no próprio resultado: o RewriteOutcome
 //    AUDITA o teto max_iterations=32 e declara failed=sim, em vez de travar)
 //   regra imediata => add(7,y) aplicada=1 estabilizada=sim
@@ -748,6 +762,9 @@ void sec_solver_raizes_fechadas() {
     for (const Replacement& r : rep) radicais_txt += format(r.to) + " ";
   say(radicais_txt + "(±sqrt(2) canonicos, ALG-03)");
 }
+// saída real:
+//   x^2=1        => tamanho=2 st=complete x=-1 x=1
+//   x^2=2 Real/Rad => mul(-1,pow(2,1/2)) pow(2,1/2) (±sqrt(2) canonicos, ALG-03)
 
 void sec_solver_solve_values() {
   const auto valores = solve_values({cond_equal(pow(x, number(2)), number(1))}, {x});
@@ -756,6 +773,8 @@ void sec_solver_solve_values() {
     for (const Expression& v : familia) valores_txt += format(v) + " ";
   say(valores_txt);
 }
+// saída real:
+//   solve_values => -1 1
 
 void sec_solver_rootof_familias() {
   // Quinticos e paramétricas: RootOf monicizado (SLD-03) + Bhaskara simbólica (SLD-02).
@@ -775,6 +794,11 @@ void sec_solver_rootof_familias() {
   say("  root_of node  => " + format(root_of(pow(x, number(5)) - x - number(1), 1)) +
       " eh_root?=" + yes_no(is_root_object(root_of(pow(x, number(5)) - x - number(1), 1))));
 }
+// saída real:
+//   ax^2+bx+c     => tamanho=2 st=complete (Bhaskara SIMBOLICA SLD-02, sem casus inventado)
+//     raizes: mul(add(mul(-1,b),mul(-1,pow(add(mul(b,b),mul(-1,mul(mul(4,a),c))),1/2))),pow(mul(2,a),-1)) ; mul(add(mul(-1,b),pow(add(mul(b,b),mul(-1,mul(mul(4,a),c))),1/2)),pow(mul(2,a),-1)) ;
+//   x^5-x-1     => tamanho=5 st=complete family: rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),0) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),1) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),2) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),3) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),4)
+//   root_of node  => rootof(add(add(pow(x,5),mul(-1,x)),mul(-1,1)),1) eh_root?=sim
 
 void sec_solver_familias() {
   section("familias trig n∈Z (F2/DES-09) — Complete SOB completude PROVADA; BranchLimited e diagnostico");
