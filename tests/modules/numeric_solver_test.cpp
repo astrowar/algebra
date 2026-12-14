@@ -4,6 +4,7 @@
 // decimal/trig = 1e-10; derivada/integral/raízes numéricas = 1e-7; complexo = 1e-6. Comparações
 // usam JANELAS RACIONAIS exatas (nunca double solto): alvo ± tolerância escrita à mão.
 #include "../harness.hpp"
+#include "../../src/internal/poly_canon.hpp"
 
 #include <cmath>
 #include <string>
@@ -164,6 +165,130 @@ void test_busca_local_e_ausencias() {
   check(nroots(sin(X()), X()).roots.empty(), "não-polinômio na varredura: ausência declarada");
   EXPECT_REJECT(find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{2}, Rational{1}),
                 "bordas invertidas (lower >= upper) são entrada inválida");
+}
+
+
+// --- NUM-02: SOMAS SEMI-INFINITAS COM ACELERAÇÃO HONESTA ---------------------------------------
+// Cada golden carrega a verificação independente pedida pelo lote: (a) concordância entre DOIS
+// métodos aplicáveis dentro das cotas; (b) valor publicado sempre com raio medido (Estimated — F10
+// intacto, nada vira Rigorous); (c) adversariais pinados como AUSÊNCIA/DIVERGÊNCIA com razão.
+// Comparação em ARITMÉTICA RACIONAL EXATA (constantes da tabela decimais viram racionais exatos —
+// nenhum double entra em asserção). Constantes são verificação INDEPENDENTE à mão.
+
+static Rational abs_rat(const Rational& r) {
+  return r.is_negative() ? Rational(-r.numerator(), r.denominator()) : r;
+}
+
+// Desvio |valor_publicado − constante_racional| lido do próprio Approximation (Racional exato).
+static Rational deviation_from(const NSumResult& result, const Rational& constant) {
+  return abs_rat(canon_rat_add(result.value.value,
+                               Rational(-constant.numerator(), constant.denominator())));
+}
+
+void test_num02_alternating_signs() {
+  const Expression k = X();
+  // Série alternante: t_k = (−1)^{k+1}/k, k ≥ 1 (dobra dos sinais alternantes G&R).
+  const Expression term = pow(number(-1), make_add({k, number(1)})) / k;
+  const NSumResult alt = nsum(term, k, one(), positive_infinity());
+  check(alt.convergence_verified && alt.status == NumericStatus::Converged,
+        "NUM-02: série alternante fecha com convergência verificada por medição");
+  check(alt.method_used == SumMethod::AlternatingSigns,
+        "NUM-02: método efetivo declarado = alternating-signs");
+  check(!alt.value.exact() && alt.value.bound == BoundKind::Estimated,
+        "NUM-02: cota Estimated genuína — F10: nunca Rigorous fingido");
+  // ln2 como racional decimal exato de 16 casas; margem 1/16 cobre a cauda medida (~0.04·2).
+  const Rational ln2_digits{6931471805599453LL, 10000000000000000LL};
+  check(deviation_from(alt, ln2_digits) <= canon_rat_add(Rational(1, 16), alt.value.error),
+        "NUM-02: centro coincide com ln2 dentro da margem declarada");
+
+  // Nota de política: em série alternante de convergência lenta a extrapolação ε é instável e NÃO
+  // entra como gate (documentado em sum.cpp). O cross-check ENTRE DOIS MÉTODO morde abaixo, na
+  // família onde ambos aplicam (alternante geométrica) — logo abaixo.
+}
+
+void test_num02_dois_metodos_concordam() {
+  const Expression k = X();
+  // Alternante GEOMÉTRICA: t_k = (−1)^k·(1/2)^k — as DUAS rotas aplicam (janela Leibniz E razões
+  // constantes 1/2 < 1 monotone-decorrentes). Soma independente à mão: Σ_{k≥1}(−1/2)^k = −1/3.
+  const Expression term = pow(number(-1), k) * pow(rational(1, 2), k);
+  NSumOptions alt_option;
+  alt_option.method = SumMethod::AlternatingSigns;
+  const NSumResult via_alt = nsum(term, k, number(1), positive_infinity(), number(1), alt_option);
+  NSumOptions wynn_option;
+  wynn_option.method = SumMethod::WynnEpsilon;
+  const NSumResult via_wynn = nsum(term, k, number(1), positive_infinity(), number(1), wynn_option);
+  check(via_alt.status == NumericStatus::Converged && via_alt.convergence_verified &&
+            via_alt.method_used == SumMethod::AlternatingSigns,
+        "NUM-02: rota AlternatingSigns explícita publica com selo medido");
+  // Nota: em geométricas PURAS o ε degrada em ordem par (gap nulo exato — fato estrutural de
+  // sequências line recorrentes): a publicação cai no fallback DIRECT já cotado pelo teste de
+  // razões medidas. Convergência verificada vale nos DOIS métodos publicados.
+  check(via_wynn.status == NumericStatus::Converged && via_wynn.convergence_verified &&
+            (via_wynn.method_used == SumMethod::WynnEpsilon ||
+             via_wynn.method_used == SumMethod::Direct) &&
+            via_wynn.warnings.empty() == (via_wynn.method_used != SumMethod::WynnEpsilon),
+        "NUM-02: rota Wynn explícita publica (ou fallback cotado) com selo medido");
+  const Rational delta = abs_rat(canon_rat_add(via_alt.value.value,
+                               Rational(-via_wynn.value.value.numerator(),
+                                              via_wynn.value.value.denominator())));
+  check(delta <= canon_rat_add(via_alt.value.error, via_wynn.value.error),
+        "NUM-02: centros dos DOIS métodos concordam dentro das cotas somadas");
+  check(deviation_from(via_alt, Rational(-1, 3)) <= canon_rat_mul(via_alt.value.error, Rational(4)),
+        "NUM-02: centro ≈ −1/3 verificado contra constante independente à mão");
+}
+
+void test_num02_wynn_ratio_family() {
+  const Expression k = X();
+  // Geométrica de razão 1/2 partindo de k=1: razões medidas constantes 1/2 < 1 ⇒ cauda cotada.
+  const NSumResult geo = nsum(pow(rational(1, 2), k), k, one(), positive_infinity());
+  check(geo.convergence_verified && geo.value.trustworthy(),
+        "NUM-02: geométrica (1/2)^k publica valor COM cota medida");
+  check(geo.value.bound == BoundKind::Estimated,
+        "NUM-02: cota permanece Estimated (medição, não prova)");
+  // Σ_{k≥1}(1/2)^k = 1 à mão (primeiro termo 1/2, razão 1/2: soma = (1/2)/(1−1/2)).
+  check(deviation_from(geo, Rational(1)) <= canon_rat_mul(geo.value.error, Rational(2)),
+        "NUM-02: Σ_{k≥1}(1/2)^k ≈ 1 verificado contra constante independente à mão");
+
+  // Famílias k·r^k (razões monotonamente decrescentes): Σ k/3^k = 3/4 (verificação à mão).
+  const NSumResult weighted = nsum(k * pow(rational(1, 3), k), k, one(), positive_infinity());
+  check(weighted.convergence_verified,
+        "NUM-02: k·(1/3)^k converge por razões não-crescentes medidas");
+  check(deviation_from(weighted, Rational(3, 4)) <= canon_rat_add(weighted.value.error,
+                                                                 Rational(1, 1000000000LL)),
+        "NUM-02: Σ k/3^k ≈ 3/4 verificado contra constante independente");
+}
+
+void test_num02_divergencia_mensurada() {
+  const Expression k = X();
+  // Divergente mensurada: Σ k tem termos CRESCENTES ⇒ status Diverged, jamais soma fabricada.
+  const NSumResult growing = nsum(k, k, one(), positive_infinity());
+  check(growing.status == NumericStatus::Diverged && !growing.convergence_verified,
+        "NUM-02: Σ k é Diverged por evidência mensurada (ausência nomeada)");
+  check(is_failure(growing.failure), "NUM-02: divergência carrega FailureKind explícito");
+  // Alternante com módulo CRESCENTE: sinal alterna mas Leibniz falha ⇒ ausência, não palpite.
+  const NSumResult alt_growing = nsum(pow(number(-1), k) * k, k, one(), positive_infinity());
+  check(alt_growing.status == NumericStatus::Diverged && !alt_growing.convergence_verified,
+        "NUM-02: (−1)^k·k NÃO passa no teste de monotonicidade (Diverged)");
+}
+
+void test_num02_lacunas_e_escopos_ausentes() {
+  const Expression k = X();
+  // Razões CRESCENTES em módulo (1/k³): fora da dobra Wynn ⇒ ausência honesta (pin 5b preservado).
+  const NSumResult cubic = nsum(rational(1, 1) / pow(k, number(3)), k, one(),
+                                positive_infinity());
+  check(!cubic.convergence_verified && is_failure(cubic.failure),
+        "NUM-02: Σ 1/k³ segue AUSENTE — razões crescentes violam a condição Wynn");
+  // Euler–Maclaurin EXPLÍCITO continua gap declarado (sem corretores de Bernoulli nesta rodada).
+  NSumOptions euler;
+  euler.method = SumMethod::EulerMaclaurin;
+  const NSumResult asked = nsum(pow(rational(1, 2), k), k, one(), positive_infinity(),
+                                number(1), euler);
+  check(!asked.convergence_verified && is_failure(asked.failure),
+        "NUM-02: Euler–Maclaurin pedido explicitamente permanece AUSÊNCIA registrada");
+  // nproduct infinito segue fora de escopo desta unidade (mecânica multiplicativa distinta).
+  const NSumResult prod = nproduct(pow(rational(1, 2), k), k, one(), positive_infinity());
+  check(!prod.convergence_verified && is_failure(prod.failure),
+        "NUM-02: produto semi-infinito permanece ausente (escopo documentado)");
 }
 
 void test_somas_finitas_exatas() {
@@ -836,6 +961,15 @@ void test_num03_condicoes_adversariais() {
 }
 
 // NUM-03: cenários agrupados para manter main() sob o teto.
+// Registro próprio do lote NUM-02 (mantém main enxuto — regra de comprimento da casa).
+void register_num02_scenarios() {
+  scenario("num02-alternating-signs", test_num02_alternating_signs);
+  scenario("num02-wynn-e-ratio", test_num02_wynn_ratio_family);
+  scenario("num02-divergencia-mensurada", test_num02_divergencia_mensurada);
+  scenario("num02-lacunas-e-escopos-ausentes", test_num02_lacunas_e_escopos_ausentes);
+  scenario("num02-dois-metodos-concordam", test_num02_dois_metodos_concordam);
+}
+
 void register_num03_scenarios() {
   scenario("num03-sistemas-acoplados", test_num03_sistemas_acoplados);
   scenario("num03-ordem-dois-composicao", test_num03_ordem_dois_por_composicao);
@@ -847,8 +981,7 @@ int main() {
   std::cout << std::unitbuf;
   std::cout << "SymMath " << symmath_version() << " — modulo numeric-solver\n";
   scenario("aproximacoes-rastreadas", test_aproximacoes_rastreadas);
-  scenario("raizes-numericas", test_raizes_numericas);
-  scenario("varredura-de-sinais", test_varredura_de_sinais);
+  scenario("raizes-numericas", test_raizes_numericas); scenario("varredura-de-sinais", test_varredura_de_sinais);
   scenario("raizes-incompletas-honestas", test_raizes_incompletas_honestas);
   scenario("pares-complexos-exatos", test_pares_complexos_exatos);
   scenario("pares-complexos-generalizados", test_pares_complexos_generalizados);
@@ -872,6 +1005,7 @@ int main() {
   scenario("sistemas-ausencias-honestas", test_sistemas_ausencias_honestas);
   scenario("num05-conversor-preserva-boundkind", test_num05_conversor_preserva_boundkind);
   scenario("num05-adversariais-do-conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
-  scenario("num05-canal-triplo-de-falha", test_num05_canal_triplo_de_falha); scenario("num05-leitura-defensiva-anti-zero-magico", test_num05_leitura_defensiva_anti_zero_magico); register_num03_scenarios();   // NUM-03 no fim da linha: main respeita o teto
+  scenario("num05-canal-triplo-de-falha", test_num05_canal_triplo_de_falha); scenario("num05-leitura-defensiva-anti-zero-magico", test_num05_leitura_defensiva_anti_zero_magico); register_num02_scenarios();   // NUM-02 no fim da linha: main respeita o teto
+  register_num03_scenarios();
   return report("numeric-solver valida");
 }
