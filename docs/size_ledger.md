@@ -1016,3 +1016,36 @@ log(1+x)/x→1, sinh/tanh/cosh−1, tan x/x→1, (tan x−x)/x³→1/3, e⁻seri
 nos dois lados → `bash tools/module_budget.sh report <dir>` + `bash tools/embedded_size.sh <dir>`.
 Portões do lote: ctest 29/29 (build-hclim Debug ALLOW_EXCEPTIONS), function_length rc=0,
 module_budget --check rc=0, regen_api_inventory/gen_api_surface --check rc=0 (HY-07; headers públicos intactos).
+
+### 9.12 Frente "generaliza-transcendentes" — lote CAT (catálogo canônico de famílias; passos 1-4 da migração do inventário)
+
+**Mudança:** novo `src/internal/fn_catalog.{hpp,cpp}` (módulo canonical-kernel) — dono único dos
+dados relacionais por FnKind (máscaras de família, par+sinais de redução, template derivacional,
+primitiva elementar, notável em zero), schema §5 de `docs/reference/inventario_especializacoes.md`
+(COB-09). Consumidores migrados: diff_detail (TRA-30), integrate primitive+reduction_frame
+(TRA-17/20 — o anti-padrão nominal do dono), gates trig6/exp7/trig3/identities11
+(TRA-04/09/33/42/10 — quatro noções hardcoded fundidas), liate_rank (TRA-24), pontos-notáveis
+duplicados fundidos (TRA-43 ≡ TRA-11). Passos 5-6 (solver chain TR A-37..41, fusão de identidades
+TRA-13..16) ADIADOS: risco ALTO MUDA-CASAMENTO (precedente EQ-23) — registrados para arbitragem.
+
+**Delta medido (rebuild LIMPO, perfil contratual HY-03; base = clone descartável de `aad797f`):**
+
+| Métrica | Base | +GLD-01 (§9.11) | +CAT completo | Δ lote total vs base |
+|---|---|---|---|---|
+| Total compilado (24 módulos) | 759 472 B | 760 560 B | **759 568 B** | **+96 B** |
+| calculus-derivative-limit | 42 400 | 43 488 | 42 896 | +496 |
+| calculus-integral-series | 149 712 | 149 712 | 148 864 | −848 |
+| canonical-kernel (+fn_catalog) | 65 568 | 65 568 | 65 984 | +416 |
+| `embedded_min.stripped.exe` | 45 070 | 45 070 | 45 070 | 0 |
+| `symmath_api_tour.stripped.exe` | 798 734 | 799 758 | **798 222** | **−512 B linkado real** |
+
+**Leitura:** a tabela canônica quase se paga — os switches/duplicatas removidos custam mais que a
+tabela; o tour STRIPPED ficou MENOR que a base apesar das duas frentes. Evidência colateral de
+centralização: varredura estática R2 (`grep -rn "FnKind::" src/`) 314→277 linhas e R1 (8 famílias)
+215→180 — as ocorrências remanescentes são fronteira legítima (expression.cpp nome↔kind),
+lógica-construção (nodes/format) e os pontos adiados (solver/identidades).
+
+**Provas:** ctest 29/29 em cada commit (goldens intactos); set-equivalence das máscaras pinada em
+tests/modules/internal_fn_catalog_test.cpp (expectativas independentes citando IDs TRA); probe de
+variantes de limites byte-idêntico pós-CAT; modo default (-Wall -Wextra -Wpedantic, NO_EXCEPTIONS)
+compila limpo rc=0; module_budget --check rc=0; HY-07 rc=0 (headers públicos intocados).
