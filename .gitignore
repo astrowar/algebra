@@ -13,3 +13,5 @@ tools/__pycache__/
 *.pyc
 tools/module_report.txt
 build*/
+tmp/*
+.szwork/*
