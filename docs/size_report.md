@@ -95,3 +95,41 @@ ctest build-f3 36/36 verde · function_length rc=0 · module_budget ≤200 KiB/m
 MinGW 44 046 ≤ 65 536 · goldens D01/D04 e adversariais intactos · nenhuma regra da seção 2 violada
 (additive-only preservado; nenhuma superfície pública alterada; nenhuma ausência/promessa invertida;
 ordem canônica intocada).
+## 7. PROPOSTA LTO Fase 2 — virada `SYMMATH_LTO` default-OFF → ON (documento de decisão; o flip NÃO está aplicado)
+
+Elo 3 da cadeia QV2 (§APÊNDICE QV2 de docs/decisiones.md). Evidência-base já landeada: D2 Fase 1
+(`65a88f2`) entregou a option CMake `SYMMATH_LTO` default-**OFF** com guard GNU-não-MinGW e delta
+validado no lab: embedded_min.stripped **35 016 → 26 824 B (−8 192, −23,4%)** no proxy WSL/ELF,
+reproduzido no experimental; goldens byte-idênticos sob LTO conforme docs/lto_report.md §3.1.
+ROTULAÇÃO DE PROXY (disciplina adaptação-B): esse delta é x86-64 Linux ELF / GCC do toolchain WSL;
+JAMAIS apresentado como footprint xtensa-alvo — o alvo real só pode ser medido quando houver
+hardware físico ou QEMU funcional.
+HWM pós-VIA-D (elo 2, estático xtensa esp-13.2.0 SEM LTO rotulado): destruição colapsada a
+~Node 560 B FIXO; dominator atual canon-construction ≈592 B/nível; frames mudaram de regime —
+medição HWM dinâmica pós-LTO segue PENDENTE (QEMU exige libSDL2 sem sudo; sem proxy silencioso).
+
+CONTEÚDO DO FLIP PROPOSTO (uma linha em CMakeLists.txt): `option(SYMMATH_LTO ...)` passa de OFF
+para ON **apenas dentro do bloco do perfil embarcado**; host/CI inalterados; MinGW segue sem LTO
+(documentado como limitação do toolchain local — proxy COFF continua sem `-flto`).
+
+PROTOCOLO DE VERIFICAÇÃO NA VIRADA (obrigatório antes de commitar o flip):
+1. build-embed + build-wsl com LTO ON: ctest FULL verde nos dois modos;
+2. goldens NUMÉRICOS (bisseção/Simpson/RK4/n_value com cotas) byte-idênticos EMPIRICAMENTE re-verificados nesta HEAD (não confiar apenas no §3.1 do lto_report);
+3. -fsanitize=address,undefined corrido sob flags equivalentes ao perfil (UB latente pode ser exposto por LTO);
+4. module_budget --check ≤ 200 KiB/módulo pós-virada; gate flash factual registrado (MinGW inalterado);
+5. HY-05 rebuild fresco dos artefatos canônicos após mudança de flag.
+
+RISCOS REGISTRADOS: (i) GCC xtensa tem histórico de avisos IRAM/ISR sob `-flto` — revisar warnings
+no build-alvo real quando houver hardware/QEMU; (ii) frames crescem sob inlining inter-TU — tetos
+defensivos do canal stack_budget foram auditados SEM LTO e devem ser re-auditados na virada (remedição
+junto do HWM dinâmico); (iii) tempo de build cresce (CI iterativo) — custo documentado, não bloqueante.
+
+DECLARAÇÃO EXPLÍCITA DE PENDÊNCIA (condição ratificada pelo orquestrador): a validação de frames
+PÓS-LTO está **PENDENTE** — `-fstack-usage` por TU sob `-flto` não mede inlining inter-TU
+honestamente e o HWM dinâmico está bloqueado por libSDL2/sudo/pool-404. A virada default-OFF→ON
+só ocorre APÓS essa validação **OU** decisão humana explícita assumindo o risco — NUNCA
+silenciosamente por ausência de medição.
+
+RECOMENDAÇÃO: aprovar a virada CONDICIONADA aos 5 itens acima verdes nesta HEAD; caso o item 2 falhe
+em qualquer golden, PARE e reporte (classe S1-latente-UB, protocolo de parada dura da casa). A decisão
+final é humana; este documento não aplica nada.
