@@ -241,7 +241,7 @@ Itens com condições explícitas do usuário:
 - **Sampler nintegrate**: AUTORIZADO só APÓS HWM, pré-avaliando a árvore UMA vez, sem mudar semântica numérica (F10 intacto).
 - **D6(A)** move `exact_sqrt` a dono compartilhado: timing só após EQU-001 (✓ landed `7f74405`) E hipóteses de sinal em √ concluídas; NUNCA arquivos simultâneos com frente ativa no kernel.
 - **D7 mantida REJEITADA** (= TRG-04b extensão agressiva de trig_factor permanece AGUARDA-DECISÃO, não entra na fila).
-- **D5 contrato escrito DES-12**: o documento deve LISTAR quais APIs usam identidade como recusa — não pode virar doc genérica; agendar como tarefa curta quando a fila permitir.
+- **D5 contrato escrito DES-12**: o documento deve LISTAR quais APIs usam identidade como recusa — não pode virar doc genérica; agendar como tarefa curta quando a fila permitir **DES-PATCHADO EM EXECUÇÃO**: decisão D5=(D)+(C) confirmada por `docs/decisiones.md:478`; despacho feito pelo orquestrador (lote **DES-12-CONTRATO**, sessão `estudo-decisoes` em renovação REG-01公告, HEAD base `896192d`) para escrever `docs/reference/contrato_des12_identidade_vs_ausencia.md` listando API-a-API as superfícies que usam identidade da entrada como sinal de recusa (fonte: docs/audit/docs_inventario.md @ `896192d` + pins atuais api_shape_test.cpp:225 e vizinhos) mais campo trailing OPCIONAL aditivo somente onde structs de options já existem — regen de API só se criar símbolo público novo (meu OK prévio exigido). O item deixa de ser pendência HUMANA e passa a ser execução sob autoridade existente.
 - **D2 Fase 2**: BLOQUEADA até hardware físico do usuário + números HWM.
 
 ### Sincronização com docs/decisiones.md (registro de escolhas do usuário)
