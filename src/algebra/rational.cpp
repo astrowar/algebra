@@ -122,19 +122,12 @@ std::optional<std::string> sole_symbol_key(const AtomMap& atoms) {
   return found;
 }
 
-void flatten_factors(const Expression& expr, std::vector<Expression>& out) {
-  if (expr.type() == NodeType::Mul)
-    for (const Expression& factor : expr.args()) flatten_factors(factor, out);
-  else
-    out.push_back(expr);
-}
-
 // Cada fator achatado deve ser linear na variável; potencias repetidas viram polos moveis.
 std::optional<DenominatorShape> linear_shape(const Expression& denominator,
                                              const std::string& variable_key,
                                              const AtomMap& atoms) {
   std::vector<Expression> raw;
-  flatten_factors(denominator, raw);
+  canon_flatten(denominator, NodeType::Mul, raw);
   if (raw.empty()) return std::nullopt;
   DenominatorShape shape;
   CanonBudget budget{kWorkBudget};

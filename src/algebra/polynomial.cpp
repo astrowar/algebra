@@ -119,13 +119,6 @@ long long exponent_of_variable(const MonoKey& mono, const std::string& key) {
   return 0;
 }
 
-void flatten_add_terms(const Expression& expr, std::vector<Expression>& out) {
-  if (expr.type() == NodeType::Add)
-    for (const Expression& term : expr.args()) flatten_add_terms(term, out);
-  else
-    out.push_back(expr);
-}
-
 // Um átomo compartilhado entre os dois operandos, caso exista exatamente um.
 std::optional<std::string> shared_atom_key(const CanonPoly& lhs, const CanonPoly& rhs) {
   const std::vector<std::string> left = sorted_variables(lhs);
@@ -514,7 +507,7 @@ std::vector<Expression> monomial_list(const Expression& expression) {
 
 std::vector<Expression> terms_list(const Expression& expression) {
   std::vector<Expression> terms;
-  flatten_add_terms(expression, terms);
+  canon_flatten(expression, NodeType::Add, terms);
   return terms;
 }
 
