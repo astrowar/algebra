@@ -469,7 +469,7 @@ componente (F13 propagate-failure é gap irmão).
 
 ## PACOTE PÓS-QUESTIONÁRIO — decisões D1–D7 + bônus (registro formal)
 
-> Fonte: docs/questionario_decisoes.md + resposta textual do usuário. Vale como registro vinculante; ordens de execução abaixo prevalecem sobre filas antigas.
+> Fonte: docs/archive/questionario_decisoes.md (arquado; respondido) + resposta textual do usuário. Vale como registro vinculante; ordens de execução abaixo prevalecem sobre filas antigas.
 
 - **D1 SOLVER-ENGINE — GO só F1+F2** (NÃO o total). DEC-S1=A (Replacement paramétrico) COM condição: família x=π/6+2πn, n∈ℤ sai `Partial`/`BranchLimited` sempre que não houver prova de completude — convenção menos explícita só é aceitável se o status carregar a informação. DEC-S2: coerente com DEC-09=A (hipótese nonzero explícita). DEC-S3=A (pipeline interno, zero API nova). Pré-requisito dentro da F2: **π não-opaco (TRG-03) primeiro**. Condição estrutural: auditoria completa do solve ANTES da F1 — confirmada como executada (retomada SE1–SE5 oficial com raízes estranhas/perdidas/multiplicidade/sistemas, ~490+36 casos, worktree limpo @ d980b5c; NÃO foi só o SOLV-001).
 - **D2 LTO — Fase 1 agora** (option SYMMATH_LTO default-OFF, guard GNU-não-MinGW); **Fase 2 só após hardware físico E high-water-mark**: frames "quase neutros" não bastam se inlining cross-TU muda profundidade em canon/derivação recursionais.

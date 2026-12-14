@@ -1,4 +1,16 @@
 # Questionário de decisões pendentes — SymMath
+
+> **RESPONDIDO — ARQUIVADO (higiene documental).** Todas as decisões D1–D7 deste questionário foram
+> marcadas pelo usuário; o REGISTRO VINCULANTE (com ordem de execução) vive em
+> **`docs/decisiones.md` §PACOTE PÓS-QUESTIONÁRIO**. Resumo do desfecho por item:
+> D1 = GO só F1+F2 (executado; report `docs/solver_engine_report_fecho.md`) · D2 = LTO Fase 1 agora
+> (`65a88f2`), Fase 2 aguarda hardware físico · D3 = onda S encerrada POR MEDIÇÃO (S1 revertido,
+> S2 sem alvo — linha SZ-P2 no TODO) · D4 = high-water-mark entregue (`7c424ce`+`b311d4e`; resíduo
+> humano = SZ-P4) · D5 = híbrido (D)+(C) para DES-12 ((B) só com F9/DES-01) · D6 = (A) com timing
+> pós-EQU-001+hipóteses-de-sinal · D7 = mantida REJEITADA. Bônus: SR-14 condicional ao roteamento;
+> SOLV-D1 isolado (`26b2416`); sampler nintegrate REJEITADO por medição (zero allocs economizados
+> ⇒ P-SAMPLER-RATIONALS na mesa humana). Texto original preservado íntegro como histórico.
+
 Gerado pelo orquestrador para decisão humana. Cada item: características do problema → opções → prós/contras → recomendação. Contexto fixo: ESP32 (flash ~1 MiB crítico, pilha FreeRTOS 3,5–8 KB por task), ausência > palpite, additive-only em headers públicos, goldens D01/D04 intocáveis, F10 (Estimated nunca Rigorous).
 
 ---
