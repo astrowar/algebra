@@ -887,6 +887,11 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   const auto values = detail::try_rational_vector(rhs);
   if (!coefficients || !values)
     return parametric_linear_system(matrix, rhs).value_or(LinearSolution{});   // SLD-05: condicional ou ausencia
+  // BUG-12 (LIN-RECT-UB): só o caminho QUADRADO alcança rat_gauss_solve/back_substitute — com
+  // m≠n rhs[row] indexaria fora de bounds. Portão no mesmo padrão de require_square de lu_factor;
+  // retangular SIMBÓLICO segue a ausência anterior de parametric_linear_system (não-regressão).
+  // A variante ACCEPT (rhs tamanho m com gate) permanece decisão humana registrada em §TODO.
+  require_square(matrix, "linear_solve");
   const detail::ExactGauss gauss = detail::rat_gauss_solve(*coefficients, *values);
   TRACE_STEP("linalg/gauss_verdict", to_expression(matrix),
              gauss.consistent ? rational_list(gauss.particular) : Expression(),

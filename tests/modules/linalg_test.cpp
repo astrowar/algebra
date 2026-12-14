@@ -146,6 +146,31 @@ void test_sistemas_fracoes_e_infinito() {
         "solucao particular satisfe: primeira equação vale 3");
 }
 
+// BUG-12 (LIN-RECT-UB): sistemas m×n com m≠n NÃO podem alcançar o Gauss racional-exato —
+// rhs[row] indexaria fora de bounds quando linhas > colunas (leitura OOB = UB). Correção
+// conservadora: rejeição estruturada no portão de linear_solve (mesmo padrão de require_square
+// já usado por lu_factor/determinant); a variante ACCEPT (rhs tamanho m com gate) permanece
+// decisão humana registrada em docs/TODO.md §BUG-12. Controles: quadrados intactos.
+void test_linear_solve_retangular_rejeitado() {
+  // m>n com rhs tamanho n (cols): exatamente o caminho que indexava OOB.
+  const Matrix wide = Matrix::from_rows({{number(1), number(2), number(3)},
+                                         {number(4), number(5), number(6)}});
+  EXPECT_REJECT(linear_solve(wide, Vector{number(1), number(2)}),
+                "BUG-12: sistema 2x3 RACIONAL é entrada invalida (nao alcanca rat_gauss_solve)");
+  // m<n com rhs tamanho n: tambem fora da dobra quadrada do Gauss com particular unica.
+  const Matrix tall = Matrix::from_rows({{number(1), number(2)},
+                                         {number(3), number(4)},
+                                         {number(5), number(6)}});
+  EXPECT_REJECT(linear_solve(tall, Vector{number(1), number(2)}),
+                "BUG-12: sistema 3x2 RACIONAL e entrada invalida pelo mesmo porteiro");
+  // CONTROLE POSITIVO: quadrados continuam resolvendo exatamente como antes.
+  const LinearSolution square = linear_solve(
+      Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}}),
+      Vector{number(5), number(6)});
+  check(square.consistency == Consistency::Consistent && square.unique(),
+        "BUG-12 controle: quadrado 2x2 segue consistente+unico (comportamento inalterado)");
+}
+
 void test_sistema_inconsistente() {
   const Matrix rows = Matrix::from_rows({{number(1), number(1)}, {number(1), number(1)}});
   const LinearSolution solution = linear_solve(rows, Vector{number(1), number(2)});
@@ -1662,6 +1687,8 @@ void register_sld05_and_sld01_scenarios() {
   scenario("mat04-familia-publicada", test_mat04_familia_publicada);
   scenario("mat04-lu-cheia-condicional", test_mat04_lu_cheia_condicional);
   scenario("mat04-adversariais-ausentes", test_mat04_adversariais_ausentes);
+  // BUG-12 (LIN-RECT-UB): fronteira retangular do caminho linear — mesma família de decisões.
+  scenario("linear-solve-retangular-rejeitado", test_linear_solve_retangular_rejeitado);
 }
 
 }  // namespace
