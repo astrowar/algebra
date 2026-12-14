@@ -201,6 +201,21 @@ target_link_libraries(wolfram_recipes PRIVATE symmath)
 add_executable(physics_throw examples/physics_throw.cpp)
 target_link_libraries(physics_throw PRIVATE symmath)
 
+# Demos de uso real (missão "simplificar"): fluxos completos verificados dentro do próprio
+# executável (rc != 0 se qualquer conferência falhar) — registrados no ctest como demo_*.
+# HOST-ONLY por construção (imprimem): NÃO entram nos loops de perfil embarcado abaixo.
+add_executable(demo_solve_verify examples/demo_solve_verify.cpp)
+target_link_libraries(demo_solve_verify PRIVATE symmath)
+add_test(NAME demo_solve_verify COMMAND demo_solve_verify)
+
+add_executable(demo_integral_quadrature examples/demo_integral_quadrature.cpp)
+target_link_libraries(demo_integral_quadrature PRIVATE symmath)
+add_test(NAME demo_integral_quadrature COMMAND demo_integral_quadrature)
+
+add_executable(demo_limit_two_routes examples/demo_limit_two_routes.cpp)
+target_link_libraries(demo_limit_two_routes PRIVATE symmath)
+add_test(NAME demo_limit_two_routes COMMAND demo_limit_two_routes)
+
 enable_testing()
 # Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
 # inicialização de processo, então paralelizar vale mais que otimizar qualquer teste individual.

@@ -1,0 +1,85 @@
+// Demo de uso real: INTEGRAL DEFINIDA FECHADA comparada contra QUADRATURA NUMÉRICA.
+//
+// Fluxo: para f(x) = 3x^2 + 2x em [0, 2] o usuário obtém três respostas independentes:
+//   (1) integrate_definite()  -> valor fechado EXATO (racional);
+//   (2) Teorema fundamental: primitiva integrate() avaliada nos extremos (a constante C cancela
+//       na diferença — demonstrado com o motor, não afiançado);
+//   (3) nintegrate()          -> quadratura adaptativa com RAIO de erro tipado (BoundKind);
+//       a rota fechada deve cair dentro do raio reportado pela numérica.
+// Bônus honesto: uma integral que o motor AINDA não resolve (sqrt) é mostrada como recusa nomeada
+// (Unevaluated) — ausência é comportamento legítimo da casa, não falha do demo.
+#include <symmath/symmath.hpp>
+
+#include <cmath>
+#include <iostream>
+#include <string>
+
+using namespace symmath;
+
+namespace {
+
+std::string rational_text(const Rational& value) {
+  return value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
+}
+
+// Conversão DEFENSIVA para double: vive AQUI (fora do núcleo exato), como em physics_throw.
+// Fora do intervalo de long long o demo devolve distância enorme — falha visível, não silêncio.
+double as_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return 1e300;
+  return static_cast<double>(value.numerator().to_long_long())
+         / static_cast<double>(value.denominator().to_long_long());
+}
+
+// Rotas (1) fechada e (2) Teorema fundamental do Cálculo — ambas EXatas.
+bool exact_routes(const Expression& f, const Expression& x) {
+  IntegrateOptions closed_options;
+  closed_options.constants = ConstantPolicy::None;
+  const IntegrationResult closed =
+      integrate_definite(f, IteratedRange{x, number(0), number(2)}, closed_options);
+  std::cout << "(1) integrate_definite(3x^2+2x, [0,2]) = " << integration_status_name(closed.status)
+            << " -> " << format(closed.value) << "\n";
+  const IntegrationResult primitive = integrate(f, x, IntegrateOptions{});
+  const Expression fundamental =
+      full_simplify(substitute(primitive.value, {{x, number(2)}})
+                    - substitute(primitive.value, {{x, number(0)}}));
+  std::cout << "(2) TFC: primitiva " << format(primitive.value)
+            << ", F(2)-F(0) = " << format(fundamental) << "\n";
+  return closed.status == IntegrationStatus::Closed && closed.value == number(12)
+         && equivalent(fundamental, number(12));
+}
+
+// Rota (3): quadratura com raio de erro tipado; a rota exata deve cair DENTRO do raio.
+bool numeric_route_within_radius(const Expression& f, const Expression& x) {
+  const NIntegrationResult numeric = nintegrate(f, {IteratedRange{x, number(0), number(2)}});
+  const auto value = trusted_value(numeric.value);
+  std::cout << "(3) nintegrate: " << numeric_status_name(numeric.status) << " -> "
+            << (value ? rational_text(*value) : std::string("<nao confiavel>"))
+            << " +/- " << rational_text(numeric.value.error) << "\n";
+  const double distance = value ? std::abs(12.0 - as_double(*value)) : 1e300;
+  return numeric.status == NumericStatus::Converged && value.has_value()
+         && numeric.value.trustworthy() && distance <= as_double(numeric.value.error);
+}
+
+// Ausência honesta: sqrt ainda nao tem primitiva elementar publicada aqui.
+bool named_absence_route(const Expression& x) {
+  IntegrateOptions gap_options;
+  gap_options.constants = ConstantPolicy::None;
+  const IntegrationResult gap =
+      integrate_definite(sqrt(x), IteratedRange{x, number(0), number(9)}, gap_options);
+  std::cout << "(bonus) integrate_definite(sqrt(x), [0,9]) = "
+            << integration_status_name(gap.status) << " (recusa nomeada, esperada)\n";
+  return gap.status == IntegrationStatus::Unevaluated;
+}
+
+}  // namespace
+
+int main() {
+  const Expression x = symbol("x");
+  const Expression f = 3 * pow(x, 2) + 2 * x;
+  const bool ok = exact_routes(f, x) && numeric_route_within_radius(f, x)
+                  && named_absence_route(x);
+  std::cout << "conferencia: fechada==12 exato, TFC==12 via equivalent(), numerica dentro do raio.\n"
+            << (ok ? "\nDEMO OK: rotas fechada/TFC/numérica concordam em 12."
+                   : "\nDEMO FALHOU") << "\n";
+  return ok ? 0 : 1;
+}
