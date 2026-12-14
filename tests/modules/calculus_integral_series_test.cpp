@@ -2014,6 +2014,38 @@ void test_int01_retail_u7() {
   int01_case_sr61_e_ausencias();
 }
 
+// --- INT-09/L10: AUSÊNCIAS honestas da família racionalizadora u=√x (exploração medida) -------
+// A classe L10 está COBERTA na amostra pelo machinery U2/U3/U6 + row_power/row_sqrt_quadratic
+// (torres/leis de expoentes, expoente racional afim, linhas √-quadráticas em denominador).
+// O que FALTA aqui é substituição com JACOBIANO EM EXPRESSÃO (reescrever a variável u=√x,
+// dx=2u du): isso é INFRA de framework, não regra nó-local sound — dono registrado:
+//   * INT-05/N2 (docs/decisiones.md ## N2, OPCAO_A diferida) + residual_inventory
+//     "nova infraestrutura de subst" para a família 2.21x;
+//   * SR-29 fica como família SEPARADA na fila conforme coordenação.
+// Estes pins fixam o contrato ATUAL MEDIDO (Unevaluated honesto, nunca palpite) e servem de
+// rede quando a infra chegar: o flip será regressão detectável, não mudança silenciosa.
+void test_int09_l10_ausencias_u_raiz() {
+  const Expression x = X();
+  const Expression root_x = pow(x, rational(1, 2));            // √x — átomo algébrico U2
+  // SR-29 / G&R 2.211: ∫dx/((1+x)·√x) = 2·arctan(√x) existe na tabela real, mas exige
+  // u=√x com jacobiano — sem essa infra, ausência estruturada (motivo matemático abaixo).
+  golden_absence("SR-29/G&R 2.211 1/((1+x)√x)",
+                 make_mul({number(1), pow(make_mul({addv({number(1), x}), root_x}), number(-1))}),
+                 "racionalizadora u=√x requer substituição c/ jacobiano em expressão (infra INT-05/N2)");
+  // Vizinha da mesma família: √x/(1+x) (primitiva 2√x−2·arctan√x só por u=√x).
+  golden_absence("2.21x vizinha √x/(1+x)",
+                 make_mul({root_x, pow(addv({number(1), x}), number(-1))}),
+                 "idem SR-29: radical dentro de estrutura não-monomial pede reescrita de variável");
+  golden_absence("2.21x vizinha 1/(1+√x)",
+                 make_mul({number(1), pow(addv({number(1), root_x}), number(-1))}),
+                 "idem SR-29: denominator com √x fora da linha de potência afim");
+  // CONTROLE POSITIVO da fronteira: potências PURAS de √x fecham SEM substituição (lei de
+  // expoentes U2 + row_power) — a ausência acima é específica de radical DENTRO de estrutura
+  // algébrica maior, não um bloqueio geral de expoentes fracionários.
+  check(integrate(pow(x, rational(-3, 2)), x, antiderivative_only()).resolved(),
+        "INT-09/fronteira: x^(−3/2) puro fecha sem substituição (ausência é de RACIONALIZAÇÃO, não de expoentes)");
+}
+
 void register_gr_and_series_scenarios() {
   scenario("series-polino", test_series_polino_maclaurin);
   scenario("series-transcendentais", test_series_transcendentais);
@@ -2025,4 +2057,5 @@ void register_gr_and_series_scenarios() {
   scenario("dec06-int06-reciprocos", test_dec06_int06_reciprocos);
   scenario("int03-multiplicidad-cuadratica", test_int03_multiplicidad_cuadratica);
   scenario("int01-retail-u7", test_int01_retail_u7);
+  scenario("int09-l10-ausencias-u-raiz", test_int09_l10_ausencias_u_raiz);
 }
