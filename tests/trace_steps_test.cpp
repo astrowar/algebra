@@ -36,7 +36,7 @@ NumericOptions traced_options() {
 }  // namespace
 
 static void test_infra_dreno() {
-  group("trace-infra");
+  group("trace_infra");
   check(trace_enabled(), "coletador ativo no build de diagnostico");
   trace_clear();
   TRACE_STEP("smoke/ping", Expression(), Expression(), "infraestrutura");
@@ -48,7 +48,7 @@ static void test_infra_dreno() {
 
 // numeric/bisection_step: sequencia de intervalos da bisseção em [1,2] para x²-2 (raiz sqrt(2)).
 static void test_numeric_bissecao() {
-  group("numeric-bissecao");
+  group("numeric_bissecao");
   trace_clear();
   const FindRootResult result = find_root_bracketed(pow(X(), 2) - number(2), X(), Rational{1},
                                                     Rational{2}, traced_options());
@@ -65,7 +65,7 @@ static void test_numeric_bissecao() {
 
 // numeric/simpson_accept|subdivide: painéis do Simpson em ∫₀¹x²dx = 1/3.
 static void test_numeric_simpson() {
-  group("numeric-simpson");
+  group("numeric_simpson");
   trace_clear();
   NIntegrateOptions options;
   options.record_trace = true;
@@ -81,7 +81,7 @@ static void test_numeric_simpson() {
 
 // numeric/exact_evaluation: trajetória exata vs ausência honesta em n_value.
 static void test_numeric_n_value() {
-  group("numeric-n-value");
+  group("numeric_n_value");
   trace_clear();
   const Approximation exact = n_value(rational(7, 2), 16);
   const Approximation absent = n_value(constant("pi"), 16);
@@ -94,7 +94,7 @@ static void test_numeric_n_value() {
 
 // simplify/candidate + simplify/decision: candidatas geradas e escolha por custo.
 static void test_simplify_candidates() {
-  group("simplify-candidates");
+  group("simplify_candidates");
   trace_clear();
   const Expression poly = add({add({X(), number(1)}), add({number(-1), X()})});
   const Expression result = simplify(poly);
@@ -109,7 +109,7 @@ static void test_simplify_candidates() {
 // simplify/cancel_skipped: S05/D01 — sem hypothesis o cancelamento fica FORA e o passo
 // registra o motivo em vez de sumir silenciosamente.
 static void test_simplify_cancel_guard() {
-  group("simplify-cancel-guard");
+  group("simplify_cancel_guard");
   trace_clear();
   const Expression frac = (pow(X(), number(2)) - number(1)) / add({X(), number(1)});
   simplify(frac);
@@ -124,7 +124,7 @@ static void test_simplify_cancel_guard() {
 // mostrar o caminho completo (cover-up → linha f'/f nos termos de parciais → divisão L9 →
 // IBP-alone na semente log → oráculo confirmando), e a primitiva confere por derivação.
 static void test_integrate_ln_trigger() {
-  group("integrate-ln-trigger");
+  group("integrate_ln_trigger");
   trace_clear();
   const Expression poly = pow(X(), number(2)) + number(-9);
   const Expression integrand = make_fn(FnKind::Log, {poly});
@@ -152,7 +152,7 @@ static void test_integrate_ln_trigger() {
 // differentiate/<regra>: regra aplicada por nó + cadeia; conferência numérica contra
 // trig do host em ponto racional (tolerância 1e-7 — regra da missão para derivadas).
 static void test_differentiate_rules() {
-  group("differentiate-rules");
+  group("differentiate_rules");
   trace_clear();
   const Expression x = X();
   const Expression d = differentiate(mul({x, make_fn(FnKind::Sin, {x})}), x);
@@ -173,7 +173,7 @@ static void test_differentiate_rules() {
 // solve/<estagio>: deflação Ruffini + fórmula quadrática em (x−1)(x−2)(x−3); RootOf fallback
 // enumera root_of sob ClosedFormPolicy::RootObjects; Abel-Ruffini registra a ausência honesta.
 static void test_solve_stages() {
-  group("solve-stages");
+  group("solve_stages");
   trace_clear();
   const Expression x = X();
   const Expression cubic =
@@ -202,7 +202,7 @@ static void test_solve_stages() {
 // linalg/pivot|no_pivot|rank_proof|gauss_verdict|bareiss_determinant: eliminação auditável
 // (proof-of-rank por valor) com conferência independente das respostas.
 static void test_linalg_stages() {
-  group("linalg-stages");
+  group("linalg_stages");
   trace_clear();
   const Matrix system = Matrix::from_rows({{number(1), number(1)}, {number(1), number(-1)}});
   const Vector rhs{number(2), number(0)};
@@ -227,7 +227,7 @@ static void test_linalg_stages() {
 // limit/<caminho>: decisão de status auditável por valor — cancelamento racional em 0/0,
 // paridade de polo (DoesNotExist) e ausência honesta (Unknown) com o motivo registrado.
 static void test_limit_status_decisions() {
-  group("limit-status");
+  group("limit_status");
   trace_clear();
   const Expression quotient = (pow(X(), number(2)) - number(1)) / (X() - number(1));
   const LimitResult cancelled = limit(quotient, limit_point(X(), N(1)));
@@ -258,7 +258,7 @@ static void test_limit_status_decisions() {
 // series/terms + series/residual_order: termos gerados por cada caminho (polinômio rápido vs
 // derivação pública) e semântica do resíduo O(x)^ordem, auditáveis por valor.
 static void test_series_terms() {
-  group("series-terms");
+  group("series_terms");
   trace_clear();
   const SeriesData poly = taylor(add({pow(X(), number(2)), X()}), X(), 5);
   const std::vector<TraceStep> steps = trace_drain();
@@ -285,17 +285,17 @@ static void test_series_terms() {
 }
 
 int main() {
-  scenario("infra-dreno", test_infra_dreno);
-  scenario("numeric-bissecao", test_numeric_bissecao);
-  scenario("numeric-simpson", test_numeric_simpson);
-  scenario("numeric-n-value", test_numeric_n_value);
-  scenario("simplify-candidates", test_simplify_candidates);
-  scenario("simplify-cancel-guard", test_simplify_cancel_guard);
-  scenario("integrate-ln-trigger", test_integrate_ln_trigger);
-  scenario("differentiate-rules", test_differentiate_rules);
-  scenario("solve-stages", test_solve_stages);
-  scenario("linalg-stages", test_linalg_stages);
-  scenario("limit-status", test_limit_status_decisions);
-  scenario("series-terms", test_series_terms);
+  scenario("infra_dreno", test_infra_dreno);
+  scenario("numeric_bissecao", test_numeric_bissecao);
+  scenario("numeric_simpson", test_numeric_simpson);
+  scenario("numeric_n_value", test_numeric_n_value);
+  scenario("simplify_candidates", test_simplify_candidates);
+  scenario("simplify_cancel_guard", test_simplify_cancel_guard);
+  scenario("integrate_ln_trigger", test_integrate_ln_trigger);
+  scenario("differentiate_rules", test_differentiate_rules);
+  scenario("solve_stages", test_solve_stages);
+  scenario("linalg_stages", test_linalg_stages);
+  scenario("limit_status", test_limit_status_decisions);
+  scenario("series_terms", test_series_terms);
   return report("trace-steps valida");
 }

@@ -31,7 +31,7 @@ Expression sq(const Expression& e) { return pow(e, static_cast<long long>(2)); }
 // porque o slot B AUSENTE era preenchido com coeficiente 1. Vizinhos cobertos aqui:
 // ordem trocada, sinal invertido, único parâmetro constante, linear paramétrica.
 void solv_001_parametric_instances() {
-  group("SOLV-001 regressão + vizinhos (B ausente / ordem / sinal / parâmetro)");
+  group("solv_001_regressao_vizinhos_b_ausente_ordem_sinal_parametro");
 
   const Expression x = X(), z = Z();
   struct Instance { const char* tag; Expression equation; };
@@ -55,7 +55,7 @@ void solv_001_parametric_instances() {
 }
 
 void solv_001_exact_roots() {
-  group("SOLV-001 vizinhos: raízes EXatas fecham por substituição");
+  group("solv_001_vizinhos_raizes_exatas_fecham_por_substituicao");
   const Expression x = X();
   // Raízes exatas quando o parâmetro SAI da equação: ±2 para x^2-4 (o polinômio que a falha
   // original confundia com x^2+z-4).
@@ -78,7 +78,7 @@ void solv_001_exact_roots() {
 // SOLV-002 (S2, corrigido): Bhaskara simbólica sem assumptions publicava Complete silencioso.
 // Contrato atual: líder simbólico publica Nonzero(líder) — o status reflete o espaço genérico.
 void solv_002_parametric_lead() {
-  group("SOLV-002 regressão (líder simbólico publica nonzero(a))");
+  group("solv_002_regressao_lider_simbolico_publica_nonzero_a");
   const Expression x = X();
   const SolutionSet result = solve({cond_equal(A() * sq(x) + B() * x + C(), N(0))}, {x});
   bool lead_guarded = false;
@@ -104,7 +104,7 @@ void solv_002_parametric_lead() {
 // era mentira: o conjunto-solução são TODOS os x. Correção: ausência honesta (Unknown), nunca
 // FACT de insolvência. Vizinho com ordem de termos trocada incluído.
 void solv_d1_identity_is_not_unsatisfiable() {
-  group("SOLV-D1 regressão (identidade ≠ 'sem solução')");
+  group("solv_d1_regressao_identidade_sem_solucao");
   const Expression x = X();
   const SolutionSet first = solve({cond_equal(sq(x) + N(2) * x + N(1), sq(x + N(1)))}, {x});
   check(!first.proven_empty(),
@@ -121,7 +121,7 @@ void solv_d1_identity_is_not_unsatisfiable() {
 // VIZINHOS legítimos (pirâmide completa, ordem trocada, forma correta −cos 2x) CONTINUAM
 // sendo provados — a correção não pode ter quebrado o caminho bom.
 void equ_001_pythagorean_sign() {
-  group("EQU-001 regressão (colapso pitagórico de sinal trocado) + propagação simplify");
+  group("equ_001_regressao_colapso_pitagorico_de_sinal_trocado_propagacao_simplify");
   const Expression x = X();
   const Expression lhs = sq(sin(x)) - sq(cos(x));
   check(!equivalent(lhs, N(1)), "EQU-001: sin²−cos² ≢ 1 (é −cos 2x)");
@@ -138,7 +138,7 @@ void equ_001_pythagorean_sign() {
 // EQU-HYP-001 (S1, corrigido): ramo hiperbólico cosh-primeiro caía em `doubled` onde deveria
 // ser −1. Construção controlada na ordem que disparava; consistência transitiva verificada.
 void equ_hyp_001_hyperbolic_branch() {
-  group("EQU-HYP-001 regressão (ramo hiperbólico cosh-primeiro)");
+  group("equ_hyp_001_regressao_ramo_hiperbolico_cosh_primeiro");
   const Expression t = T();
   // Ordem Cosh-primeiro é a construção controlada da auditoria (flatten_add não reordena).
   const Expression lhs = -(sq(cosh(t))) + sq(sinh(t));
@@ -151,7 +151,7 @@ void equ_hyp_001_hyperbolic_branch() {
 // EQU-002 (S1 → decisão N1): pow(x,0)≡1 SEM assumptions seria unsound (0^0). Com nonzero(x)
 // a identidade vale e o motor prova. A dupla cobre os dois lados do contrato.
 void equ_002_zero_exponent() {
-  group("EQU-002/N1 regressão (expoente zero sem nonzero(base))");
+  group("equ_002_n1_regressao_expoente_zero_sem_nonzero_base");
   const Expression x = X();
   check(!equivalent(pow(x, static_cast<long long>(0)), N(1)),
       "EQU-002: x^0 ≢ 1 sem hipótese (0^0 fora do domínio)");
@@ -167,7 +167,7 @@ void equ_002_zero_exponent() {
 // Closed. Todas as variantes agora reportam Divergent/PrincipalValueOnly — o status descreve
 // o CAMINHO, e rotas diferentes concordam.
 void cal_001_interior_pole() {
-  group("CAL-001 regressão (polo interior na definida)");
+  group("cal_001_regressao_polo_interior_na_definida");
   const Expression x = X();
   struct Variant { const char* tag; Expression f; };
   const std::vector<Variant> variants = {
@@ -196,7 +196,7 @@ void cal_001_interior_pole() {
 // CAL-003 (S2-candidato, corrigido): integrate(tan) sob domain=Real devolvia conditions VAZIAS
 // enquanto os irmãos Pow⁻¹ recebem nonzero. Regressão: a condição nonzero(cos) voltou.
 void cal_003_tan_domain_condition() {
-  group("CAL-003 regressão (condição nonzero(cos) em ∫tan)");
+  group("cal_003_regressao_condicao_nonzero_cos_em_tan");
   IntegrateOptions options;
   options.domain = AntiderivativeDomain::Real;
   options.constants = ConstantPolicy::None;
@@ -216,7 +216,7 @@ void cal_003_tan_domain_condition() {
 // bilateral publica Exists 0 ignorando domínio lateral. NÃO é defesa a defender: é a convenção
 // DECLARADA até DEC-04/A. O teste fixa a convenção atual para que a troca futura seja deliberada.
 void cal_002_sqrt_bilateral_convention() {
-  group("CAL-002 convenção DEC-10 (sqrt bilateral — muda quando DEC-04/A landear)");
+  group("cal_002_convencao_dec_10_sqrt_bilateral_muda_quando_dec_04_a_landear");
   const Expression x = X();
   const LimitResult two_sided = limit(sqrt(x), limit_point(x, N(0)));
   check(two_sided.status == LimitStatus::Exists && equivalent(two_sided.value, N(0)),
@@ -230,7 +230,7 @@ void cal_002_sqrt_bilateral_convention() {
 // CAL-S5-misc e LIM-DOC-001 (S5): ausências honestas pinadas como comportamento, não como gaps
 // silenciosos. Se um dia virarem valores, o teste avisa para AtUALIZAR o esperado (deliberação).
 void s5_absences_and_doc_mismatch() {
-  group("CAL-S5/LIM-DOC-001 ausências honestas (S5)");
+  group("cal_s5_lim_doc_001_ausencias_honestas_s5");
   const Expression x = X();
 
   // LIM-DOC-001: alvo Extension null dá Unknown silencioso; o alvo Extended funciona.
@@ -255,17 +255,17 @@ void s5_absences_and_doc_mismatch() {
 }  // namespace
 
 static int symmath_suite_regression_failures() {
-  scenario("SOLV-001 regressão", solv_001_parametric_instances);
-  scenario("SOLV-001 raízes exatas", solv_001_exact_roots);
-  scenario("SOLV-002 regressão", solv_002_parametric_lead);
-  scenario("SOLV-D1 regressão", solv_d1_identity_is_not_unsatisfiable);
-  scenario("EQU-001 regressão", equ_001_pythagorean_sign);
-  scenario("EQU-HYP-001 regressão", equ_hyp_001_hyperbolic_branch);
-  scenario("EQU-002/N1 regressão", equ_002_zero_exponent);
-  scenario("CAL-001 regressão", cal_001_interior_pole);
-  scenario("CAL-003 regressão", cal_003_tan_domain_condition);
-  scenario("CAL-002 convenção", cal_002_sqrt_bilateral_convention);
-  scenario("S5 ausências", s5_absences_and_doc_mismatch);
+  scenario("solv_001_regressao", solv_001_parametric_instances);
+  scenario("solv_001_raizes_exatas", solv_001_exact_roots);
+  scenario("solv_002_regressao", solv_002_parametric_lead);
+  scenario("solv_d1_regressao", solv_d1_identity_is_not_unsatisfiable);
+  scenario("equ_001_regressao", equ_001_pythagorean_sign);
+  scenario("equ_hyp_001_regressao", equ_hyp_001_hyperbolic_branch);
+  scenario("equ_002_n1_regressao", equ_002_zero_exponent);
+  scenario("cal_001_regressao", cal_001_interior_pole);
+  scenario("cal_003_regressao", cal_003_tan_domain_condition);
+  scenario("cal_002_convencao", cal_002_sqrt_bilateral_convention);
+  scenario("s5_ausencias", s5_absences_and_doc_mismatch);
 
   std::cout << "\nfailures_regression: checks=" << checks() << " failures=" << failures() << "\n";
   return failures() == 0 ? 0 : 1;

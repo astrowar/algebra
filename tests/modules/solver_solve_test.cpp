@@ -513,7 +513,7 @@ void cross_validation_quartic_and_bracket() {
 // à incógnita dependem da escolha do ramo inverso + periodicidade (família infinita): o solver
 // publica o diagnóstico sem fabricar valores.
 void dec04_branch_limited_cases() {
-  group("dec04-branch-limited");
+  group("dec04_branch_limited");
   const SolutionSet sine = solve({cond_equal(sin(X()), rational(1, 2))}, {X()});
   check(sine.status == SolveStatus::BranchLimited && sine.failure == FailureKind::None,
         "DEC-04: sin(x)=1/2 produz BranchLimited genuíno (ramo inverso+periodicidade)");
@@ -534,7 +534,7 @@ void dec04_branch_limited_cases() {
 // ANTI-overclaim obrigatório: soluções algébricas fecham Complete e NUNCA marcam
 // BranchLimited; formas fora do padrão g(x)=c seguem NotSupported (detecção conservadora).
 void dec04_branch_anti_overclaim() {
-  group("dec04-anti-overclaim");
+  group("dec04_anti_overclaim");
   const SolutionSet quadratic = solve({cond_equal(X() * X() - number(1), number(0))}, {X()});
   check(quadratic.status == SolveStatus::Complete && quadratic.size() == 2,
         "ANTI-OVERCLAIM: x²−1=0 fecha Complete com 2 raizes (não é branch-limited)");
@@ -581,7 +581,7 @@ double sin_at_k(const Expression& generator, long long n) {
 }
 
 void golden_fam_b_sin_half_complete() {
-  group("famB-sin-half-complete");   // F2 sub-lote B, missao_solver_engine
+  group("famb_sin_half_complete");   // F2 sub-lote B, missao_solver_engine
   const SolutionSet solved = solve_sin_real(rational(1, 2));
   check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
         "[F2 sub-lote B] sin(x)=1/2 Real fecha COMPLETE (|1/2|≤1 decidido em Q exato)");
@@ -609,7 +609,7 @@ void golden_fam_b_sin_half_complete() {
 }
 
 void golden_fam_b_sin_two_proven_empty() {
-  group("famB-sin-two-empty");   // F2 sub-lote B, missao_solver_engine
+  group("famb_sin_two_empty");   // F2 sub-lote B, missao_solver_engine
   const SolutionSet solved = solve_sin_real(number(2));
   check(solved.proven_empty() && solved.empty(),
         "[F2 sub-lote B] sin(x)=2 Real: |2|>1 É PROVA (Q exato) ⇒ Complete+vazio legítimo");
@@ -618,7 +618,7 @@ void golden_fam_b_sin_two_proven_empty() {
 }
 
 void golden_fam_b_sin_symbolic_branchlimited() {
-  group("famB-sin-symbolic-populated");   // F2 sub-lote B, missao_solver_engine
+  group("famb_sin_symbolic_populated");   // F2 sub-lote B, missao_solver_engine
   const Expression c = symbol("c");
   const SolutionSet solved = solve_sin_real(c);
   check(solved.status == SolveStatus::BranchLimited && solved.failure == FailureKind::None,
@@ -636,7 +636,7 @@ void golden_fam_b_sin_symbolic_branchlimited() {
 }
 
 void golden_fam_b_negatives_and_neighbors() {
-  group("famB-negatives-neighbors");   // F2 sub-lote B, missao_solver_engine
+  group("famb_negatives_neighbors");   // F2 sub-lote B, missao_solver_engine
   const SolutionSet default_domain = solve({cond_equal(sin(X()), rational(1, 2))}, {X()});
   check(default_domain.status == SolveStatus::BranchLimited &&
             default_domain.solutions.empty() && !default_domain.proven_empty(),
@@ -705,7 +705,7 @@ bool lattice_hit(const std::vector<Expression>& generators, double target, long 
 // Dupla verificação completa nos cenários famC-cos/famC-tan/famC-affine; aqui ficam os
 // flips explícitos dos pins originais.
 void golden_fam_b_evolution_pins() {
-  group("famB-evolucao-sub-lote-c");
+  group("famb_evolucao_sub_lote_c");
   const SolutionSet cosine = solve_cos_real(rational(1, 2));
   check(cosine.status == SolveStatus::Complete && cosine.size() == 2 &&
             cosine.conditions.has_integer(k_parameter()),
@@ -725,7 +725,7 @@ void golden_fam_b_evolution_pins() {
 }
 
 void golden_fam_c_cos_half_complete() {
-  group("famC-cos-half-complete");   // F2 sub-lote C, prep F2 §3 linha 5 (porteiro = DEC-S1=A)
+  group("famc_cos_half_complete");   // F2 sub-lote C, prep F2 §3 linha 5 (porteiro = DEC-S1=A)
   const SolutionSet solved = solve_cos_real(rational(1, 2));
   check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
         "[F2 sub-lote C] cos(x)=1/2 Real fecha COMPLETE (|1/2|≤1 decidido em Q exato)");
@@ -749,7 +749,7 @@ void golden_fam_c_cos_half_complete() {
 }
 
 void golden_fam_c_cos_zero_and_proven_empty() {
-  group("famC-cos-zero-empty");   // F2 sub-lote C, prep F2 §3 linha 5: cos(x)=0 período π
+  group("famc_cos_zero_empty");   // F2 sub-lote C, prep F2 §3 linha 5: cos(x)=0 período π
   const SolutionSet solved = solve_cos_real(number(0));
   check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
             solved.conditions.has_integer(k_parameter()),
@@ -778,7 +778,7 @@ void golden_fam_c_cos_zero_and_proven_empty() {
 }
 
 void golden_fam_c_tan_one_complete() {
-  group("famC-tan-one-complete");   // F2 sub-lote C, prep F2 §3 linha 6: PERÍODO π (pegadinha)
+  group("famc_tan_one_complete");   // F2 sub-lote C, prep F2 §3 linha 6: PERÍODO π (pegadinha)
   const SolutionSet solved = solve_tan_real(number(1));
   check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
             solved.size() == 1 && solved.conditions.has_integer(k_parameter()),
@@ -807,7 +807,7 @@ void golden_fam_c_tan_one_complete() {
 }
 
 void golden_fam_c_affine_sin_scaled() {
-  group("famC-affine-sin-scaled");   // GOLDEN OBRIGATÓRIO prep §3 linha 7
+  group("famc_affine_sin_scaled");   // GOLDEN OBRIGATÓRIO prep §3 linha 7
   // sin(2x−π/3)=0 ⇒ x ∈ rede π/6+πk/2: a escala 1/a divide o período (2π/2 → π na variável u,
   // e os zeros u=nπ viram espaçamento π/2 em x). Denominador publicado via aritmética Q EXATA:
   // o gerador é ((arcsin(c)+2πk−b)/a), canônico via canon_rat_div/canon_rat_expr.
@@ -839,7 +839,7 @@ void golden_fam_c_affine_sin_scaled() {
 }
 
 void golden_fam_c_affine_families() {
-  group("famC-affine-families");   // F2 sub-lote C: c símbolo + afim-cos
+  group("famc_affine_families");   // F2 sub-lote C: c símbolo + afim-cos
   // c símbolo concreto-free ⇒ BranchLimited POPULADO (mesmo porteiro DEC-S1=A do sub-lote B).
   const SolutionSet symbolic =
       solve_affine_real(cond_equal(sin(number(2) * X() - pi() / number(3)), symbol("c")));
@@ -864,7 +864,7 @@ void golden_fam_c_affine_families() {
 }
 
 void golden_fam_c_affine_absence() {
-  group("famC-affine-absence");   // F2 sub-lote C: portas honestas do argumento afim-símbólico
+  group("famc_affine_absence");   // F2 sub-lote C: portas honestas do argumento afim-símbólico
   // AUSÊNCIA HONESTA (DEC-09=A): coeficiente ou termo constante SIMBÓLICO exigem hipótese
   // EXPLÍTITA (nonzero(a) etc.) — fica pro sub-lote D; hoje NotSupported SEM publicar palpite.
   const SolutionSet symbolic_a =
@@ -878,7 +878,7 @@ void golden_fam_c_affine_absence() {
 }
 
 void golden_fam_c_sin_zero_unfolded() {
-  group("famC-sin-zero-unfolded");   // pedido do revisor no ciclo B: golden c=0 NÃO-colapsado
+  group("famc_sin_zero_unfolded");   // pedido do revisor no ciclo B: golden c=0 NÃO-colapsado
   // sin(x)=0 sob Real ⇒ Complete com geradores ESTRUTURAIS arcsin(0)+2πk e π−arcsin(0)+2πk
   // NÃO-colapsados. Por que o não-colapso é aceitável: TRG-03 fecha valores especiais noutra
   // camada (reescrita de identidades, gated por hypotheses) e a ENUMERAÇÃO completa da família
@@ -929,7 +929,7 @@ SolutionSet solve_real_for(const Expression& equation, const Expression& unknown
 }
 
 void golden_fam_d_zeros_sin_symbolic_l() {
-  group("famD-zeros-sin-symbolic");   // GOLDEN obrigatório prep §3 linha 'sin(kL)=0' (DES-09)
+  group("famd_zeros_sin_symbolic");   // GOLDEN obrigatório prep §3 linha 'sin(kL)=0' (DES-09)
   // CASO-GATILHO REAL da quantização do poço infinito — sai por machinery genérico, NUNCA
   // hardcode: solve(sin(k·L)=0,{k}) sob Real ⇒ k=nπ/L + integer(n)∧nonzero(L).
   // Parâmetro da família é 'n' (não 'k'): a incógnita já é k e binder capturado seria sujo.
@@ -958,7 +958,7 @@ void golden_fam_d_zeros_sin_symbolic_l() {
 }
 
 void golden_fam_d_zeros_cos_symbolic_ab() {
-  group("famD-zeros-cos-symbolic");   // prep §3: cos ⇒ {(π/2 − b)/a + π·k/a}, a,b símbolos livres
+  group("famd_zeros_cos_symbolic");   // prep §3: cos ⇒ {(π/2 − b)/a + π·k/a}, a,b símbolos livres
   const Expression aa = symbol("a"), bb = symbol("b"), kk = symbol("k");
   const SolutionSet solved =
       solve_real_for(cond_equal(cos(mul({aa, X()}) + bb), number(0)), X());
@@ -985,7 +985,7 @@ void golden_fam_d_zeros_cos_symbolic_ab() {
 }
 
 void golden_fam_d_zeros_negatives_and_gates() {
-  group("famD-negatives-gates");   // portas honestas da dobra de zeros
+  group("famd_negatives_gates");   // portas honestas da dobra de zeros
   // NEGATIVO DEC-04=B preservado: SEM domain Real o comportamento ATUAL é o de antes do lote.
   const SolutionSet default_domain =
       solve({cond_equal(sin(mul({symbol("k"), symbol("L")})), number(0))}, {symbol("k")});
@@ -1005,7 +1005,7 @@ void golden_fam_d_zeros_negatives_and_gates() {
 }
 
 void golden_fam_d_pegadinha_rational_dependence() {
-  group("famD-pegadinha-racional-dependencia");
+  group("famd_pegadinha_racional_dependencia");
   // PEGADINHA PINADA (prep F2 §3 linha 'racional-dependência') — NÃO resolver: k símbolo livre
   // torna a estrutura racional-dependente (k∈ℚ decidida muda isoladas vs família). Ausência
   // Sonora obrigatória: jamais Complete nem valores fabricados — a condição dura proíbe
@@ -1063,7 +1063,7 @@ Expression gen_of(const std::vector<Expression>& gens, std::size_t i) {
 }
 
 void golden_fam_e_sin_k_zero_no_capture() {
-  group("famE-BUG13-sin-k-zero");
+  group("fame_bug13_sin_k_zero");
   const Expression kk = symbol("k"), nn = symbol("n");
   const SolutionSet solved = solve_real_for(cond_equal(sin(kk), number(0)), kk);
   check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
@@ -1084,7 +1084,7 @@ void golden_fam_e_sin_k_zero_no_capture() {
 }
 
 void golden_fam_e_tan_k_zero() {
-  group("famE-BUG13-tan-k-zero");
+  group("fame_bug13_tan_k_zero");
   const Expression kk = symbol("k"), nn = symbol("n");
   const SolutionSet solved = solve_real_for(cond_equal(tan(kk), number(0)), kk);
   check(solved.status == SolveStatus::Complete && solved.size() == 1 &&
@@ -1100,7 +1100,7 @@ void golden_fam_e_tan_k_zero() {
 }
 
 void golden_fam_e_cos_k_zero() {
-  group("famE-BUG13-cos-k-zero");
+  group("fame_bug13_cos_k_zero");
   const Expression kk = symbol("k"), nn = symbol("n");
   const SolutionSet solved = solve_real_for(cond_equal(cos(kk), number(0)), kk);
   check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
@@ -1117,7 +1117,7 @@ void golden_fam_e_cos_k_zero() {
 }
 
 void golden_fam_e_affine_sin_two_k_half() {
-  group("famE-BUG13-affine-2k");   // vizinho SLV-V02: sin(2k)=1/2 sob unknown k
+  group("fame_bug13_affine_2k");   // vizinho SLV-V02: sin(2k)=1/2 sob unknown k
   const Expression kk = symbol("k"), nn = symbol("n");
   const SolutionSet solved =
       solve_real_for(cond_equal(sin(number(2) * kk), rational(1, 2)), kk);
@@ -1144,7 +1144,7 @@ void golden_fam_e_affine_sin_two_k_half() {
 }
 
 void golden_fam_e_unknown_n_neighbors() {
-  group("famE-BUG13-unknown-n");   // variante: incógnita nomeada 'n' → param 'k' livre
+  group("fame_bug13_unknown_n");   // variante: incógnita nomeada 'n' → param 'k' livre
   const Expression nn = symbol("n");
   const SolutionSet solved = solve_real_for(cond_equal(sin(nn), number(0)), nn);
   check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
@@ -1156,7 +1156,7 @@ void golden_fam_e_unknown_n_neighbors() {
 }
 
 void golden_fam_e_collision_absence() {
-  group("famE-BUG13-collision-absence");   // onde RECUSAR é a resposta correta
+  group("fame_bug13_collision_absence");   // onde RECUSAR é a resposta correta
   const Expression kk = symbol("k"), nn = symbol("n");
   // c simbólico já ocupando o fallback: k=incógnita e n=rhs ⇒ AMBOS capturados ⇒ jamais
   // fabricar binder; cai no fluxo DEC-04=B (BranchLimited sem publicar valores).
@@ -1233,7 +1233,7 @@ std::vector<double> conj_pair_values(const SolutionSet& solved,
 }
 
 void golden_n1_casus_positive() {
-  group("n1-casus-positive");
+  group("n1_casus_positive");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
   const Expression disc = b * b - number(4) * a * c;
@@ -1265,7 +1265,7 @@ void golden_n1_casus_positive() {
 }
 
 void golden_n1_casus_zero() {
-  group("n1-casus-zero");
+  group("n1_casus_zero");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b");
   const Expression disc = b * b - number(4) * a;   // c = 1
@@ -1294,7 +1294,7 @@ void golden_n1_casus_zero() {
 }
 
 void golden_n1_casus_negative() {
-  group("n1-casus-negative");
+  group("n1_casus_negative");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
   const Expression disc = b * b - number(4) * a * c;
@@ -1313,7 +1313,7 @@ void golden_n1_casus_negative() {
 
 // (ii) do casus D<0: verificação numérica INDEPENDENTE à mão sobre o mesmo par classificado.
 void golden_n1_casus_negative_values() {
-  group("n1-casus-negative");
+  group("n1_casus_negative");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
   const Expression disc = b * b - number(4) * a * c;
@@ -1339,7 +1339,7 @@ void golden_n1_casus_negative_values() {
 }
 
 void adversarial_n1_formal_status_quo() {
-  group("n1-adversarial-status-quo");
+  group("n1_adversarial_status_quo");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
   const Expression disc = b * b - number(4) * a * c;
@@ -1362,7 +1362,7 @@ void adversarial_n1_formal_status_quo() {
 }
 
 void adversarial_n1_missing_hypotheses() {
-  group("n1-adversarial-hypotheses");
+  group("n1_adversarial_hypotheses");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
   const Expression disc = b * b - number(4) * a * c;
@@ -1415,7 +1415,7 @@ bool residuals_all_zero(const std::vector<double>& values,
 
 void regression_solv001_absent_b()
 {
-  group("regressao-solv001-ausencia-b");
+  group("regressao_solv001_ausencia_b");
   const Expression x = X();
   const Expression z = symbol("z");
   const SolutionSet solved = solve_param(x * x + z - number(4), Assumptions{});
@@ -1436,7 +1436,7 @@ void regression_solv001_absent_b()
 // vizinho positivo (termo linear presente continua funcionando como antes).
 void regression_solv001_family_neighbors()
 {
-  group("regressao-solv001-familia");
+  group("regressao_solv001_familia");
   const Expression x = X();
   const Expression z = symbol("z");
   // Vizinho familiar: líder a≠1 com b ausente — 2x²+(z−8); z=6 ⇒ 2x²−2 ⇒ ±1 exatas.
@@ -1470,7 +1470,7 @@ void regression_solv001_family_neighbors()
 // Sem símbolos na liderança a equação é irredutivelmente quadrática ⇒ conditions vazias lícitas.
 void regression_solv002_formal_conditions()
 {
-  group("regressao-solv002-complete-conditions");
+  group("regressao_solv002_complete_conditions");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
   const SolutionSet bare = solve({cond_equal(a * x * x + b * x + c, number(0))}, {x});
@@ -1502,7 +1502,7 @@ bool publishes_equal(const Assumptions& conditions, const Expression& lhs,
 
 void regression_solv_d1_identity_no_false_complete()
 {
-  group("regressao-solv-d1-identidade");
+  group("regressao_solv_d1_identidade");
   const Expression x = X();
   const Expression lhs = x * x + number(2) * x + number(1);
   const Expression rhs = (x + number(1)) * (x + number(1));
@@ -1531,7 +1531,7 @@ void regression_solv_d1_identity_no_false_complete()
 // Complete e a raiz 0 sobrevive ao colapso (anti-raiz-perdida).
 void regression_solv_d1_neighbor_collapse()
 {
-  group("regressao-solv-d1-colapso");
+  group("regressao_solv_d1_colapso");
   const Expression x = X();
   // Fator perfeito grau≥3 NÃO-identidade: x(x−1)² ⇒ Complete conjunto {0,1} (colapso ok).
   const SolutionSet factored =
@@ -1555,7 +1555,7 @@ void regression_solv_d1_neighbor_collapse()
 // com equação nula continuam honestos (jamais Complete+vazio).
 void regression_solv_d1_neighbor_legit_empty()
 {
-  group("regressao-solv-d1-vazios-legitimos");
+  group("regressao_solv_d1_vazios_legitimos");
   const Expression x = X();
   const SolutionSet real_negative =
       solve({cond_equal((x - number(1)) * (x - number(1)) + number(1), number(0))}, {x}, {},
@@ -1579,7 +1579,7 @@ void regression_solv_d1_neighbor_legit_empty()
 // identemente nula e lista de equações VAZIA jamais publicam proven_empty (canal pleno fica no GM).
 void regression_solv_d1_followup_pins()
 {
-  group("regressao-solv-d1-followups");
+  group("regressao_solv_d1_followups");
   const Expression x = X(), y = symbol("y");
   const Expression lhs = x * x + number(2) * x + number(1);
   // Sistema com equação identemente nula: rank-deficiente ⇒ ausência honesta.
@@ -1601,7 +1601,7 @@ void regression_solv_d1_followup_pins()
 // Canal (i): normalização MÔNICA canônica — a equação escalada 2x⁵−2x−2 produz membros da
 // família structuralmente IDÊNTICOS aos de x⁵−x−1 resolvida diretamente (dedup de representações).
 void sld03_normalizacao_monica_dedup() {
-  group("sld03-normalizacao-monica");
+  group("sld03_normalizacao_monica");
   const std::vector<Expression> scaled =
       symbolic_roots(pow(X(), 5) * number(2) - X() * number(2) - number(2),
                      SolveDomain::Complex, ClosedFormPolicy::RootObjects);
@@ -1660,7 +1660,7 @@ void sld03_residual_check() {
 
 // Parts + resíduo não-raiz + comparação fora-da-forma sobre a família de x⁵−x−1.
 void sld03_parts_e_residuos() {
-  group("sld03-parts-residuos");
+  group("sld03_parts_residuos");
   sld03_parts_check();
   sld03_residual_check();
   const std::vector<Expression> family =
@@ -1713,7 +1713,7 @@ void sld03_certificados_reduciveis_e_ausencias() {
 // Tabela de certificados: irredutibilidade PROVADA quando o argumento fecha; ausência honesta
 // acima do provador barato (grau>=5) e sob teto de sondagem.
 void sld03_certificados_irredutibilidade() {
-  group("sld03-certificados-irredutibilidade");
+  group("sld03_certificados_irredutibilidade");
   sld03_certificados_irreduciveis();
   sld03_certificados_reduciveis_e_ausencias();
 }
@@ -1721,7 +1721,7 @@ void sld03_certificados_irredutibilidade() {
 // Adversarial comportamental: REDUTÍVEL nunca cai no caminho RootOf (deflaciona e publica
 // radicais/racionais); quíntico com raíz racional deflaciona e a família formal cobre todas.
 void sld03_redutivel_nunca_rootof() {
-  group("sld03-redutivel-deflaciona");
+  group("sld03_redutivel_deflaciona");
   const std::vector<Expression> rational_cubic =
       symbolic_roots(pow(X(), 3) - X() * X() * number(6) + X() * number(11) - number(6),
                      SolveDomain::Complex, ClosedFormPolicy::RootObjects);
@@ -1747,7 +1747,7 @@ void sld03_redutivel_nunca_rootof() {
 // Casus irredutíveis de grau 3/4 fecham pelo caminho RootOf coerente sob a política padrão
 // (enumeração formal completa sobre a forma canônica mônica).
 void sld03_casus_irredutiveis_coerentes() {
-  group("sld03-casus-coerentes");
+  group("sld03_casus_coerentes");
   const std::vector<Expression> cubic =
       symbolic_roots(pow(X(), 3) - X() - number(1), SolveDomain::Complex,
                      ClosedFormPolicy::RootObjects);
@@ -1796,7 +1796,7 @@ std::size_t count_nonzero_conditions_for(const Assumptions& conditions, const st
 // Catálogo prep §3 (linhas puras): 2x−6, x²−5, x⁵−x−1 (Radicals vs RootOf), regressão
 // pós-SOLV-D1 da identidade e sistema inconsistente — pins do catálogo FAMÍLIA POLY.
 void f1_catalog_polynomial_family() {
-  group("f1-catalogo-poly");
+  group("f1_catalogo_poly");
   const SolutionSet lin = solve({cond_equal(number(2) * X() - number(6), number(0))}, {X()});
   check(lin.status == SolveStatus::Complete && lin.failure == FailureKind::None &&
             lin.conditions.empty() &&
@@ -1831,7 +1831,7 @@ void f1_catalog_polynomial_family() {
 // de somas), logo a forma FATOREADA não-expandida permanece NotSupported honesto (gap pré-
 // existente de reescrita, registrado no relatório — fora do escopo F1).
 void f1_neighbors_shifted_square() {
-  group("f1-vizinhos-quadrado-defaso");
+  group("f1_vizinhos_quadrado_defaso");
   const Expression x = X();
   const Expression a = symbol("a"), s = symbol("s");
   const SolutionSet neg_one =
@@ -1864,7 +1864,7 @@ void f1_neighbors_shifted_square() {
 // DUPLA x=1; o fluxo quadrático pós-SOLV-D1 colapsa multiplicidade em conjunto ({1} única).
 // Comportamento REAL pinado À MÃO antes de fixar (não o idealizado de duas entradas).
 void f1_golden_rational_simple() {
-  group("f1-racional-simples");
+  group("f1_racional_simples");
   const SolutionSet solved = solve({cond_equal(X() + number(1) / X(), number(2))}, {X()});
   check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete,
         "[F1 sub-lote] x+1/x=2 fecha COMPLETE sem failure (era refusal/NotSupported)");
@@ -1883,7 +1883,7 @@ void f1_golden_rational_simple() {
 // 1/(x−1) = x/(x²−1): P=x−1, mas x=1 é polo dos dois lados) ⇒ vazio LEGÍTIMAMENTE provado;
 // condições de domínio publicadas, nada silenciado.
 void f1_golden_pole_exclusion() {
-  group("f1-racional-polo");
+  group("f1_racional_polo");
   const Expression x = X();
   const SolutionSet solved =
       solve({cond_equal(number(1) / (x - number(1)), x / (x * x - number(1)))}, {x});
@@ -1898,7 +1898,7 @@ void f1_golden_pole_exclusion() {
 // e publica o domínio do denominador simbólico como condition — degenerado coberto, não
 // silenciado.
 void f1_golden_rational_identity_domains() {
-  group("f1-racional-identidade-domínios");
+  group("f1_racional_identidade_dominios");
   const Expression a = symbol("a");
   const SolutionSet solved = solve({cond_equal(a * X() / (a * X()), number(1))}, {X()});
   check(!solved.proven_empty() && solved.failure == FailureKind::None && solved.solutions.empty(),
@@ -1911,7 +1911,7 @@ void f1_golden_rational_identity_domains() {
 // Denominador literal ZERO: domínio classicamente indefinido — recusa EXPLÍCITA tipada,
 // jamais silêncio nem palpite (leitura de "publicado, nunca silenciado": FailureKind próprio).
 void f1_golden_zero_denominator_degenerate() {
-  group("f1-racional-denominador-zero");
+  group("f1_racional_denominador_zero");
   const SolutionSet solved = solve({cond_equal(number(1) / number(0), X())}, {X()});
   check(solved.failure == FailureKind::InvalidArgument && solved.solutions.empty(),
         "[F1 sub-lote] 1/0=x ⇒ recusa EXPLÍCITA InvalidArgument (domínio vazio por construção)");
@@ -1921,7 +1921,7 @@ void f1_golden_zero_denominator_degenerate() {
 // (DEC-09=A: Complete só com condição cobrindo o degenerado a=0; precedentes SOLV-002).
 // Gatilho real do plano: padrão isolamento velocidade/momento p=(3/2)m·xd (test-cilindro).
 void f1_golden_parametric_linear() {
-  group("f1-linear-parametrica");
+  group("f1_linear_parametrica");
   const Expression x = X();
   const Expression a = symbol("a"), b = symbol("b");
   const SolutionSet solved = solve({cond_equal(a * x + b, number(0))}, {x});
@@ -1946,7 +1946,7 @@ void f1_golden_parametric_linear() {
 // NotSupported mesmo com nonzero(m); passa a devolver Replacement único com condição Nonzero(...)
 // sobre o parâmetro m (valor conferido À MÃO: (m,p)=(2,3) ⇒ x=1).
 void f1_golden_cylinder_trigger() {
-  group("f1-linear-parametrica");
+  group("f1_linear_parametrica");
   const Expression m = symbol("m"), p = symbol("p"), xd = symbol("xd");
   const SolutionSet cylinder =
       solve({cond_equal(p, (number(3) / number(2)) * m * xd)}, {xd});

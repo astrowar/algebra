@@ -97,12 +97,12 @@ void test_complexidade() {
 
 static int symmath_suite_core_context() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-context\n";
-  scenario("assumptions-consulta", test_assumptions_consulta);
-  scenario("assumptions-imutaveis", test_assumptions_imutaveis);
-  scenario("assumptions-derivacao", test_assumptions_derivacao);
-  scenario("power-expand-inferencia", test_power_expand_inferencia_golden);
+  scenario("assumptions_consulta", test_assumptions_consulta);
+  scenario("assumptions_imutaveis", test_assumptions_imutaveis);
+  scenario("assumptions_derivacao", test_assumptions_derivacao);
+  scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);
-  scenario("atributos-simbolo", test_atributos_simbolo);
+  scenario("atributos_simbolo", test_atributos_simbolo);
   scenario("complexidade", test_complexidade);
   return report("core-context valida");
 }

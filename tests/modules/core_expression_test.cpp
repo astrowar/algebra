@@ -185,18 +185,18 @@ void test_depth_abort_largura_e_shallow() {
 
 static int symmath_suite_core_expression() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
-  scenario("builders-e-operadores", test_builders_operadores);
-  scenario("nos-estruturais", test_nos_estruturais);
-  scenario("nos-especiais", test_nos_especiais);
-  scenario("estendidos-e-logicos", test_estendidos_e_logicos);
-  scenario("funcoes-indefinidas-e-lambda", test_funcoes_indefinidas_e_lambda);
-  scenario("pureza-construtiva", test_pureza_construtiva);
-  scenario("gr-F1-estendidos-e-payloads", test_gr_f1_estendidos_e_payloads);
-  scenario("gr-F1-fn-identity", test_gr_f1_fn_identity);
-  scenario("gr-F1-contrato-try-fn-kind", test_gr_f1_contrato_try_fn_kind);
-  scenario("core-depth-abort-dentro-do-limite", test_depth_abort_dentro_do_limite);
-  scenario("core-depth-abort-acima-do-limite", test_depth_abort_acima_do_limite);
-  scenario("core-depth-abort-largura-e-shallow", test_depth_abort_largura_e_shallow);
+  scenario("builders_e_operadores", test_builders_operadores);
+  scenario("nos_estruturais", test_nos_estruturais);
+  scenario("nos_especiais", test_nos_especiais);
+  scenario("estendidos_e_logicos", test_estendidos_e_logicos);
+  scenario("funcoes_indefinidas_e_lambda", test_funcoes_indefinidas_e_lambda);
+  scenario("pureza_construtiva", test_pureza_construtiva);
+  scenario("gr_f1_estendidos_e_payloads", test_gr_f1_estendidos_e_payloads);
+  scenario("gr_f1_fn_identity", test_gr_f1_fn_identity);
+  scenario("gr_f1_contrato_try_fn_kind", test_gr_f1_contrato_try_fn_kind);
+  scenario("core_depth_abort_dentro_do_limite", test_depth_abort_dentro_do_limite);
+  scenario("core_depth_abort_acima_do_limite", test_depth_abort_acima_do_limite);
+  scenario("core_depth_abort_largura_e_shallow", test_depth_abort_largura_e_shallow);
   return report("core-expression valida");
 }
 

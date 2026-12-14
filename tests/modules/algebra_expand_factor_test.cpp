@@ -339,18 +339,18 @@ void test_alg_budget_partial_golds() {
 
 static int symmath_suite_algebra_expand_factor() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
-  scenario("expand-csv-a01-a02", test_expand_csv_a01_a02);
-  scenario("expand-distributivo-e6", test_expand_distributivo_old_e6);
-  scenario("expand-potencias-interiras", test_expand_potencias_interiras);
-  scenario("expand-r27-produtos", test_expand_r27_produtos_de_potencias);
-  scenario("expand-sinais-e-mescla", test_expand_sinais_e_mescla);
-  scenario("expand-all-e-hipoteses", test_expand_all_e_hipoteses);
-  scenario("factor-diferenca-quadrados", test_factor_diferenca_quadrados);
-  scenario("factor-trinomio-racional", test_factor_trinomio_racional);
-  scenario("factor-irredutiveis-degenerados", test_factor_irredutiveis_e_degenerados);
-  scenario("factor-terms-a04", test_factor_terms_csv_a04);
-  scenario("ciclo-completo-e-pureza", test_ciclo_completo_e_pureza);
-  scenario("alg-budget-parcial-golds", test_alg_budget_partial_golds);
+  scenario("expand_csv_a01_a02", test_expand_csv_a01_a02);
+  scenario("expand_distributivo_e6", test_expand_distributivo_old_e6);
+  scenario("expand_potencias_interiras", test_expand_potencias_interiras);
+  scenario("expand_r27_produtos", test_expand_r27_produtos_de_potencias);
+  scenario("expand_sinais_e_mescla", test_expand_sinais_e_mescla);
+  scenario("expand_all_e_hipoteses", test_expand_all_e_hipoteses);
+  scenario("factor_diferenca_quadrados", test_factor_diferenca_quadrados);
+  scenario("factor_trinomio_racional", test_factor_trinomio_racional);
+  scenario("factor_irredutiveis_degenerados", test_factor_irredutiveis_e_degenerados);
+  scenario("factor_terms_a04", test_factor_terms_csv_a04);
+  scenario("ciclo_completo_e_pureza", test_ciclo_completo_e_pureza);
+  scenario("alg_budget_parcial_golds", test_alg_budget_partial_golds);
   return report("algebra-expand-factor valida");
 }
 

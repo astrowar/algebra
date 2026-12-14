@@ -573,27 +573,27 @@ void scenario_abstract_parity_surface() {
 static int symmath_suite_usage_scenarios() {
   std::cout << "SymMath " << symmath_version() << " — testes de cenários de uso\n";
 
-  scenario("cinematica-1d", scenario_kinematics);
-  scenario("pipeline-de-fracao", scenario_fraction_pipeline);
-  scenario("expand-fator-roundtrip", scenario_expand_factor_roundtrip);
-  scenario("regras-de-usuario", scenario_user_rules);
-  scenario("padroes-tres-valores", scenario_three_valued_matching);
-  scenario("renomeacao-alfa", scenario_alpha_renaming);
-  scenario("caminhos-de-erro", scenario_error_paths);
-  scenario("formas-inertes", scenario_inert_forms);
-  scenario("inteiros-grandes", scenario_bignum_through_pipeline);
-  scenario("caminho-numerico", scenario_numeric_path);
-  scenario("hipoteses-e-politicas", scenario_assumptions_and_policies);
+  scenario("cinematica_1d", scenario_kinematics);
+  scenario("pipeline_de_fracao", scenario_fraction_pipeline);
+  scenario("expand_fator_roundtrip", scenario_expand_factor_roundtrip);
+  scenario("regras_de_usuario", scenario_user_rules);
+  scenario("padroes_tres_valores", scenario_three_valued_matching);
+  scenario("renomeacao_alfa", scenario_alpha_renaming);
+  scenario("caminhos_de_erro", scenario_error_paths);
+  scenario("formas_inertes", scenario_inert_forms);
+  scenario("inteiros_grandes", scenario_bignum_through_pipeline);
+  scenario("caminho_numerico", scenario_numeric_path);
+  scenario("hipoteses_e_politicas", scenario_assumptions_and_policies);
   scenario("series", scenario_series);
-  scenario("projecoes-do-solver", scenario_solver_projections);
-  scenario("derivada-como-valor", scenario_derivative_as_value);
-  scenario("pureza-sob-uso", scenario_purity_under_composition);
-  scenario("orcamento-embarcado", scenario_embedded_budget);
-  scenario("impressao-sem-alocacao", scenario_zero_allocation_printing);
-  scenario("armadilhas-de-cas-embarcado", scenario_embedded_cas_pitfalls);
-  scenario("torre-numerica", scenario_number_tower);
-  scenario("valor-aproximado", scenario_approximate_value);
-  scenario("[ABSTRACT] paridade-superficie-qv2-8", scenario_abstract_parity_surface);
+  scenario("projecoes_do_solver", scenario_solver_projections);
+  scenario("derivada_como_valor", scenario_derivative_as_value);
+  scenario("pureza_sob_uso", scenario_purity_under_composition);
+  scenario("orcamento_embarcado", scenario_embedded_budget);
+  scenario("impressao_sem_alocacao", scenario_zero_allocation_printing);
+  scenario("armadilhas_de_cas_embarcado", scenario_embedded_cas_pitfalls);
+  scenario("torre_numerica", scenario_number_tower);
+  scenario("valor_aproximado", scenario_approximate_value);
+  scenario("abstract_paridade_superficie_qv2_8", scenario_abstract_parity_surface);
 
   return report("cenários de uso viáveis");
 }

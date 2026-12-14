@@ -78,12 +78,12 @@ void test_ponte_com_ast() {
 
 static int symmath_suite_core_numbers() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-numbers\n";
-  scenario("integer-aritmetica", test_integer_aritmetica);
-  scenario("integer-divisao", test_integer_divisao);
-  scenario("integer-ordem", test_integer_ordem);
-  scenario("racional-normalizacao", test_racional_normalizacao);
-  scenario("numeric-aproximado", test_numeric_aproximado);
-  scenario("ponte-com-ast", test_ponte_com_ast);
+  scenario("integer_aritmetica", test_integer_aritmetica);
+  scenario("integer_divisao", test_integer_divisao);
+  scenario("integer_ordem", test_integer_ordem);
+  scenario("racional_normalizacao", test_racional_normalizacao);
+  scenario("numeric_aproximado", test_numeric_aproximado);
+  scenario("ponte_com_ast", test_ponte_com_ast);
   return report("core-numbers valida");
 }
 

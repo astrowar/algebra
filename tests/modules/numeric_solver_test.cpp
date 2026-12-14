@@ -963,49 +963,49 @@ void test_num03_condicoes_adversariais() {
 // NUM-03: cenários agrupados para manter main() sob o teto.
 // Registro próprio do lote NUM-02 (mantém main enxuto — regra de comprimento da casa).
 void register_num02_scenarios() {
-  scenario("num02-alternating-signs", test_num02_alternating_signs);
-  scenario("num02-wynn-e-ratio", test_num02_wynn_ratio_family);
-  scenario("num02-divergencia-mensurada", test_num02_divergencia_mensurada);
-  scenario("num02-lacunas-e-escopos-ausentes", test_num02_lacunas_e_escopos_ausentes);
-  scenario("num02-dois-metodos-concordam", test_num02_dois_metodos_concordam);
+  scenario("num02_alternating_signs", test_num02_alternating_signs);
+  scenario("num02_wynn_e_ratio", test_num02_wynn_ratio_family);
+  scenario("num02_divergencia_mensurada", test_num02_divergencia_mensurada);
+  scenario("num02_lacunas_e_escopos_ausentes", test_num02_lacunas_e_escopos_ausentes);
+  scenario("num02_dois_metodos_concordam", test_num02_dois_metodos_concordam);
 }
 
 void register_num03_scenarios() {
-  scenario("num03-sistemas-acoplados", test_num03_sistemas_acoplados);
-  scenario("num03-ordem-dois-composicao", test_num03_ordem_dois_por_composicao);
-  scenario("num03-method-honesty-ausencias", test_num03_method_honesty_e_ausencias);
-  scenario("num03-condicoes-adversariais", test_num03_condicoes_adversariais);
+  scenario("num03_sistemas_acoplados", test_num03_sistemas_acoplados);
+  scenario("num03_ordem_dois_composicao", test_num03_ordem_dois_por_composicao);
+  scenario("num03_method_honesty_ausencias", test_num03_method_honesty_e_ausencias);
+  scenario("num03_condicoes_adversariais", test_num03_condicoes_adversariais);
 }
 
 static int symmath_suite_numeric_solver() {
   std::cout << std::unitbuf;
   std::cout << "SymMath " << symmath_version() << " — modulo numeric-solver\n";
-  scenario("aproximacoes-rastreadas", test_aproximacoes_rastreadas);
-  scenario("raizes-numericas", test_raizes_numericas); scenario("varredura-de-sinais", test_varredura_de_sinais);
-  scenario("raizes-incompletas-honestas", test_raizes_incompletas_honestas);
-  scenario("pares-complexos-exatos", test_pares_complexos_exatos);
-  scenario("pares-complexos-generalizados", test_pares_complexos_generalizados);
-  scenario("pins-grau-tres-e-projecao", test_pins_grau_tres_e_projecao);
-  scenario("busca-local-e-ausencias", test_busca_local_e_ausencias);
-  scenario("somas-finitas-exatas", test_somas_finitas_exatas);
-  scenario("somas-ausentes-honestas", test_somas_ausentes_honestas);
-  scenario("integrais-adaptativas", test_integrais_adaptativas);
-  scenario("integrais-improprias-certificadas", test_integrais_improprias_certificadas);
-  scenario("integrais-improprias-controles", test_integrais_improprias_controles);
-  scenario("otimizacao-local", test_otimizacao_local);
-  scenario("otimizacao-parametrica-ausente", test_objetivo_parametrico_ausente);
-  scenario("ode-rk4", test_ode_rk4);
-  scenario("ode-limites-tipados", test_ode_limites_tipados);
-  scenario("interpolante-valida", test_interpolante_valida);
-  scenario("gr-F10-bounded-roots-varredura", test_f10_bounded_roots_varredura);
-  scenario("gr-F10-bracketed-e-identidade-conversor", test_f10_bracketed_e_identidade_conversor);
-  scenario("gr-F10-integral-e-fronteiras", test_f10_integral_e_fronteiras);
-  scenario("gr-F10-ausencia-e-canal-tipado", test_f10_ausencia_e_canal_tipado);
-  scenario("sistemas-diagonais-e-produtos", test_sistemas_diagonais_e_produtos);
-  scenario("sistemas-ausencias-honestas", test_sistemas_ausencias_honestas);
-  scenario("num05-conversor-preserva-boundkind", test_num05_conversor_preserva_boundkind);
-  scenario("num05-adversariais-do-conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
-  scenario("num05-canal-triplo-de-falha", test_num05_canal_triplo_de_falha); scenario("num05-leitura-defensiva-anti-zero-magico", test_num05_leitura_defensiva_anti_zero_magico); register_num02_scenarios();   // NUM-02 no fim da linha: main respeita o teto
+  scenario("aproximacoes_rastreadas", test_aproximacoes_rastreadas);
+  scenario("raizes_numericas", test_raizes_numericas); scenario("varredura_de_sinais", test_varredura_de_sinais);
+  scenario("raizes_incompletas_honestas", test_raizes_incompletas_honestas);
+  scenario("pares_complexos_exatos", test_pares_complexos_exatos);
+  scenario("pares_complexos_generalizados", test_pares_complexos_generalizados);
+  scenario("pins_grau_tres_e_projecao", test_pins_grau_tres_e_projecao);
+  scenario("busca_local_e_ausencias", test_busca_local_e_ausencias);
+  scenario("somas_finitas_exatas", test_somas_finitas_exatas);
+  scenario("somas_ausentes_honestas", test_somas_ausentes_honestas);
+  scenario("integrais_adaptativas", test_integrais_adaptativas);
+  scenario("integrais_improprias_certificadas", test_integrais_improprias_certificadas);
+  scenario("integrais_improprias_controles", test_integrais_improprias_controles);
+  scenario("otimizacao_local", test_otimizacao_local);
+  scenario("otimizacao_parametrica_ausente", test_objetivo_parametrico_ausente);
+  scenario("ode_rk4", test_ode_rk4);
+  scenario("ode_limites_tipados", test_ode_limites_tipados);
+  scenario("interpolante_valida", test_interpolante_valida);
+  scenario("gr_f10_bounded_roots_varredura", test_f10_bounded_roots_varredura);
+  scenario("gr_f10_bracketed_e_identidade_conversor", test_f10_bracketed_e_identidade_conversor);
+  scenario("gr_f10_integral_e_fronteiras", test_f10_integral_e_fronteiras);
+  scenario("gr_f10_ausencia_e_canal_tipado", test_f10_ausencia_e_canal_tipado);
+  scenario("sistemas_diagonais_e_produtos", test_sistemas_diagonais_e_produtos);
+  scenario("sistemas_ausencias_honestas", test_sistemas_ausencias_honestas);
+  scenario("num05_conversor_preserva_boundkind", test_num05_conversor_preserva_boundkind);
+  scenario("num05_adversariais_do_conversor", test_num05_adversariais_do_conversor);  // DEC-07=B
+  scenario("num05_canal_triplo_de_falha", test_num05_canal_triplo_de_falha); scenario("num05_leitura_defensiva_anti_zero_magico", test_num05_leitura_defensiva_anti_zero_magico); register_num02_scenarios();   // NUM-02 no fim da linha: main respeita o teto
   register_num03_scenarios();
   return report("numeric-solver valida");
 }

@@ -163,21 +163,21 @@ void zero_exponent_dec09_conditional() {
 //        Q exato dentro de constant_pow (src/internal/poly_canon.cpp); virou golden provado acima.)
 //   #19 (x+i)(x-i) == x^2+1                   esperado ✅[GAP] DEC-02=A — ver declared_boundaries().
 void documented_gaps() {
-  group("Gaps formalizados CONV-20a (#4, #6, #19; #9 fechou em CONV-20d)");
+  group("gaps_formalizados_conv_20a_4_6_19_9_fechou_em_conv_20d");
   // Sem verificacoes de proposito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.
 }
 
 }  // namespace
 
 static int symmath_suite_pegadinhas_20() {
-  scenario("Somas de potencias e identidades", sum_of_fourth_powers_and_brahmagupta);
-  scenario("Quase-identidades e precedencia", near_miss_identities);
-  scenario("Potencias e ramos", powers_and_branches);
-  scenario("Inversas trig (DEC-04 pendente)", inverse_trig_branches);
-  scenario("Radicais e logs sob hipotese", radicals_and_logs_under_hypotheses);
-  scenario("Fronteiras declaradas (#16, #19)", declared_boundaries);
-  scenario("Exatidao além de 64 bits (#20)", big_integer_exactness);
-  scenario("#18 expoente zero condicional (DEC-09=A)", zero_exponent_dec09_conditional);
+  scenario("somas_de_potencias_e_identidades", sum_of_fourth_powers_and_brahmagupta);
+  scenario("quase_identidades_e_precedencia", near_miss_identities);
+  scenario("potencias_e_ramos", powers_and_branches);
+  scenario("inversas_trig_dec_04_pendente", inverse_trig_branches);
+  scenario("radicais_e_logs_sob_hipotese", radicals_and_logs_under_hypotheses);
+  scenario("fronteiras_declaradas_16_19", declared_boundaries);
+  scenario("exatidao_alem_de_64_bits_20", big_integer_exactness);
+  scenario("18_expoente_zero_condicional_dec_09_a", zero_exponent_dec09_conditional);
   documented_gaps();
   return report("OK: pegadinhas 20 (CONV-20a) verde — direcoes medidas separadamente");
 }

@@ -469,7 +469,7 @@ void rational_controls_without_premise() {
 // Este bloco NAO emite verificacoes de proposito: um check(true) seria cobertura fingida, e asserir
 // o comportamento atual documentaria ausencia como se fosse contrato matemático. A evidencia de que
 // o capitulo continua nao provado vive nos controles sqrt sem hipotese acima.
-void documented_absences() { group("Ausencias documentadas [sqrt] - fora desta fase"); }
+void documented_absences() { group("ausencias_documentadas_sqrt_fora_desta_fase"); }
 
 // [ABSTRACT] Funções abstratas (Fase 1, docs/TODO.md §DEC QV2-7..10): identidade por nome é
 // INJETIVA na equivalência — f≠g e f(x)≠f(y) como átomos; a fusão f+f→2f já vale hoje.
@@ -489,29 +489,29 @@ void abstract_function_identity_goldens() {
 }  // namespace
 
 static int symmath_suite_equivalence_100() {
-  scenario("[ABSTRACT] identidade de funções abstratas", abstract_function_identity_goldens);
-  scenario("1.9 propriedades dos reais [P]", real_properties);
-  scenario("Cap.1 aritmetica literal [Q]", rational_arithmetic_first_half);
-  scenario("Cap.1 aritmetica literal [Q] item 25", rational_arithmetic_second_half);
-  scenario("Cap.2-3 distributiva I [P]", distributive_terms_first_half);
-  scenario("Cap.2-3 distributiva II [P]", distributive_terms_second_half);
-  scenario("Cap.6 polinominos I [P]", polynomial_products_first_half);
-  scenario("Cap.6 polinominos II [P]", polynomial_products_second_half);
-  scenario("Cap.6 expoentes I [P]", polynomial_powers_and_combinations);
-  scenario("Cap.6 diferencas de quadrados [P]", polynomial_difference_squares);
-  scenario("Cap.7 fatoracao I [P]", factorization_small);
-  scenario("Cap.7 fatoracao II [P]", factorization_composed);
-  scenario("Cap.3-5 aplicacoes [P]", applications);
-  scenario("Cap.3-5 mistura [P]", mixture_problem);
-  scenario("Cap.10 completar quadrado [P]", completing_square);
-  scenario("Controles negativos (spec)", negative_controls_without_hypotheses);
-  scenario("Cap.8 racionais 83-84 cancelamento [R]", rational_cancellation_83_84);
-  scenario("Cap.8 racionais 86-87 expoente/fatoracao [R]", rational_exponent_and_factor_86_87);
-  scenario("Cap.8 racionais 85/88 recíprocos [R]", rational_reciprocal_sums_85_88);
-  scenario("Cap.8 racional 89 divisao de fracoes [R]", rational_fraction_division_89);
-  scenario("Cap.8 racionais 90-91 produto de polos [R]", rational_pole_products_90_91);
-  scenario("Cap.8 racional 92 quadrado perfeito [R]", rational_perfect_square_denominator_92);
-  scenario("Controles racionais sem premissa [R]", rational_controls_without_premise);
+  scenario("abstract_identidade_de_funcoes_abstratas", abstract_function_identity_goldens);
+  scenario("1_9_propriedades_dos_reais_p", real_properties);
+  scenario("cap_1_aritmetica_literal_q", rational_arithmetic_first_half);
+  scenario("cap_1_aritmetica_literal_q_item_25", rational_arithmetic_second_half);
+  scenario("cap_2_3_distributiva_i_p", distributive_terms_first_half);
+  scenario("cap_2_3_distributiva_ii_p", distributive_terms_second_half);
+  scenario("cap_6_polinominos_i_p", polynomial_products_first_half);
+  scenario("cap_6_polinominos_ii_p", polynomial_products_second_half);
+  scenario("cap_6_expoentes_i_p", polynomial_powers_and_combinations);
+  scenario("cap_6_diferencas_de_quadrados_p", polynomial_difference_squares);
+  scenario("cap_7_fatoracao_i_p", factorization_small);
+  scenario("cap_7_fatoracao_ii_p", factorization_composed);
+  scenario("cap_3_5_aplicacoes_p", applications);
+  scenario("cap_3_5_mistura_p", mixture_problem);
+  scenario("cap_10_completar_quadrado_p", completing_square);
+  scenario("controles_negativos_spec", negative_controls_without_hypotheses);
+  scenario("cap_8_racionais_83_84_cancelamento_r", rational_cancellation_83_84);
+  scenario("cap_8_racionais_86_87_expoente_fatoracao_r", rational_exponent_and_factor_86_87);
+  scenario("cap_8_racionais_85_88_reciprocos_r", rational_reciprocal_sums_85_88);
+  scenario("cap_8_racional_89_divisao_de_fracoes_r", rational_fraction_division_89);
+  scenario("cap_8_racionais_90_91_produto_de_polos_r", rational_pole_products_90_91);
+  scenario("cap_8_racional_92_quadrado_perfeito_r", rational_perfect_square_denominator_92);
+  scenario("controles_racionais_sem_premissa_r", rational_controls_without_premise);
   documented_absences();
   return report("OK: 100-expressoes conv100a ([P]+[Q]+negativos)+conv100b ([R] 83-92) verde");
 }

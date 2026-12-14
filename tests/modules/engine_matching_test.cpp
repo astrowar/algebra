@@ -243,15 +243,15 @@ void test_cor01_canais_distinguiveis() {
 
 static int symmath_suite_engine_matching() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-matching\n";
-  scenario("padroes-e-kinds", test_padroes_e_kinds);
-  scenario("igualdade-de-padrao", test_igualdade_de_padrao);
-  scenario("casamento-nuclear", test_casamento_nuclear);
-  scenario("ligacoes-consistentes", test_ligacoes_consistentes);
+  scenario("padroes_e_kinds", test_padroes_e_kinds);
+  scenario("igualdade_de_padrao", test_igualdade_de_padrao);
+  scenario("casamento_nuclear", test_casamento_nuclear);
+  scenario("ligacoes_consistentes", test_ligacoes_consistentes);
   scenario("predicados", test_predicados);
-  scenario("alternativas-e-opcionais", test_alternativas_e_opcionais);
-  scenario("curinga-guloso", test_curinga_guloso);
-  scenario("determinismo-matching", test_determinismo_matching);
-  scenario("cor01-canais-distinguiveis", test_cor01_canais_distinguiveis);
+  scenario("alternativas_e_opcionais", test_alternativas_e_opcionais);
+  scenario("curinga_guloso", test_curinga_guloso);
+  scenario("determinismo_matching", test_determinismo_matching);
+  scenario("cor01_canais_distinguiveis", test_cor01_canais_distinguiveis);
   return report("engine-matching valida");
 }
 

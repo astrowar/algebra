@@ -42,7 +42,7 @@ void roundtrip_one_family(const DerivFamily& family, const IntegrateOptions& cle
 // ---------------------------------------------------------------------------
 // Lei 1: d/dx ∫f = f  e  ∫ d/dx f = f (+C sob política nomeada).
 void roundtrip_derivative_integral() {
-  group("PROPRIEDADE: derivada/integral ida e volta");
+  group("propriedade_derivada_integral_ida_e_volta");
   IntegrateOptions clean;
   clean.constants = ConstantPolicy::None;
 
@@ -61,7 +61,7 @@ void roundtrip_derivative_integral() {
 // ---------------------------------------------------------------------------
 // Lei 2: expand(factor(p)) ≡ p e factor(expand(p·q)) ≡ expand(p·q) — fechamento Alg/CAN.
 void expand_factor_closure() {
-  group("PROPRIEDADE: expand/factor fecham um no outro");
+  group("propriedade_expand_factor_fecham_um_no_outro");
   const Expression x = X();
   struct Poly { const char* tag; Expression p; };
   const std::vector<Poly> polys = {
@@ -80,7 +80,7 @@ void expand_factor_closure() {
 // ---------------------------------------------------------------------------
 // Lei 3: equivalent é SIMÉTRICO e TRANSITIVO sobre os pares prováveis amostrados.
 void equivalence_algebra_laws() {
-  group("PROPRIEDADE: simetria e transitividade de equivalent");
+  group("propriedade_simetria_e_transitividade_de_equivalent");
   const Expression x = X();
   struct Pair { const char* tag; Expression a; Expression b; };
   const std::vector<Pair> pairs = {
@@ -111,7 +111,7 @@ void equivalence_algebra_laws() {
 // ---------------------------------------------------------------------------
 // Lei 4: simplify é IDEMPOTENTE — aplicar duas vezes não muda o resultado.
 void simplify_idempotence() {
-  group("PROPRIEDADE: simplify/full_simplify idempotentes");
+  group("propriedade_simplify_full_simplify_idempotentes");
   const Expression x = X();
   struct Expr { const char* tag; Expression e; };
   const std::vector<Expr> exprs = {
@@ -136,7 +136,7 @@ void simplify_idempotence() {
 // ---------------------------------------------------------------------------
 // Lei 5: derivação é LINEAR — d(af+bg) = a d f + b d g.
 void differentiation_linearity() {
-  group("PROPRIEDADE: linearidade do derivador");
+  group("propriedade_linearidade_do_derivador");
   const Expression x = X();
   struct Pair { const char* tag; Expression f; Expression g; };
   const std::vector<Pair> pairs = {
@@ -211,7 +211,7 @@ void definite_numeric_agreement(const IntegrationResult& base) {
 }
 
 void definite_integral_laws() {
-  group("PROPRIEDADE: leis das integrais definidas");
+  group("propriedade_leis_das_integrais_definidas");
   const IntegrationResult base = integrate_definite(sq(X()), IteratedRange{X(), N(0), N(3)}, DefOptionsClean());
   definite_homogeneity(base);
   definite_interval_additivity();
@@ -221,7 +221,7 @@ void definite_integral_laws() {
 // ---------------------------------------------------------------------------
 // Lei 7: derivação TERMO A TERMO de séries — d/dx taylor(f,n) ≡ taylor(d f, n−1).
 void series_termwise_differentiation() {
-  group("PROPRIEDADE: derivação termo a termo de séries");
+  group("propriedade_derivacao_termo_a_termo_de_series");
   const Expression x = X();
   struct Case { const char* tag; Expression f; long long order; Expression lower_series; };
   // Alvos construídos pela Lei: d/dx taylor(f,n) ≡ taylor(d f, n−1). Para sin a série
@@ -242,7 +242,7 @@ void series_termwise_differentiation() {
 // ---------------------------------------------------------------------------
 // Lei 8: renomear variável COMUTA com derivação e integração (alfa-equivalência).
 void renaming_commutes() {
-  group("PROPRIEDADE: renomear variável comuta com operadores");
+  group("propriedade_renomear_variavel_comuta_com_operadores");
   const Expression x = X(), y = Y();
   const std::vector<DerivFamily> families = {
       {"polinômio", sq(x) + N(2) * x + N(1)},
@@ -267,7 +267,7 @@ void renaming_commutes() {
 // ---------------------------------------------------------------------------
 // Lei 9: USABILIDADE — status descreve o caminho; erro nomeia causa; saída conecta entrada.
 void usability_status_contracts() {
-  group("USABILIDADE: status/caminho/conexão entre APIs");
+  group("usabilidade_status_caminho_conexao_entre_apis");
   const Expression x = X();
 
   // O enum de status de limite cobre o caminho completo usado pela auditoria.
@@ -294,15 +294,15 @@ void usability_status_contracts() {
 }  // namespace
 
 static int symmath_suite_properties_net() {
-  scenario("roundtrip derivada/integral", roundtrip_derivative_integral);
-  scenario("expand/factor", expand_factor_closure);
-  scenario("leis de equivalent", equivalence_algebra_laws);
-  scenario("simplify idempotente", simplify_idempotence);
+  scenario("roundtrip_derivada_integral", roundtrip_derivative_integral);
+  scenario("expand_factor", expand_factor_closure);
+  scenario("leis_de_equivalent", equivalence_algebra_laws);
+  scenario("simplify_idempotente", simplify_idempotence);
   scenario("linearidade", differentiation_linearity);
-  scenario("leis integrais definidas", definite_integral_laws);
-  scenario("séries termo a termo", series_termwise_differentiation);
-  scenario("renomear comuta", renaming_commutes);
-  scenario("usabilidade/status", usability_status_contracts);
+  scenario("leis_integrais_definidas", definite_integral_laws);
+  scenario("series_termo_a_termo", series_termwise_differentiation);
+  scenario("renomear_comuta", renaming_commutes);
+  scenario("usabilidade_status", usability_status_contracts);
 
   std::cout << "\nproperties_net: checks=" << checks() << " failures=" << failures() << "\n";
   return failures() == 0 ? 0 : 1;

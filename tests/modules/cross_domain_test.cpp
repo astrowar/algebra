@@ -983,7 +983,7 @@ void test_def56_polinomios_exatos() {
 // dos três pins anteriores. Verificação à mão literal:
 //   Ĝ(b)−Ĝ(a) = log|2−3/2| − log|1−3/2| = log(1/2) − log(1/2) = log(1) = 0.
 void test_xdo07_def56_56_generalizacao_linear() {
-  group("xdo07-def56-56-generalizacao-linear");
+  group("xdo07_def56_56_generalizacao_linear");
   const IntegrationResult pv_racional = integrate_definite(
       number(1) / make_add({X(), rational(-3, 2)}), IteratedRange{X(), number(1), number(2)},
       IntegrateOptions{});
@@ -1253,53 +1253,53 @@ void test_series76_propriedades_ordem() {
 }  // namespace
 
 void registrar_cenarios_base() {
-  scenario("xd1-diferenciada-componente-a-componente", test_diferenciada_componente_a_componente);
-  scenario("xdo07-def56-56-generalizacao-linear", test_xdo07_def56_56_generalizacao_linear);
-  scenario("xd1-leibniz-matricial", test_leibniz_matricial_completa);
-  scenario("xd2-matriz-construida-de-integrais", test_matriz_construida_de_integrais);
-  scenario("xd2-cadeia-integral-bareiss", test_cadeia_integral_para_bareiss);
-  scenario("xd3-raizes-complexas-repr-correta-grX01", test_raizes_complexas_repr_correcta);
-  scenario("xd3-par-cardano-e-disc-nao-quadrado", test_par_cardano_e_discriminante_nao_quadrado);
-  scenario("xd3-testemunha-zera-equacao-grX02X03", test_testemunha_complexa_zera_equacao);
-  scenario("xd3-identidades-modulo-conjugado", test_identidades_modulo_conjugado);
-  scenario("xd4-faixas-aninhadas-exatas-grX04", test_faixas_aninhadas_exatas);
-  scenario("xd4-aninhamento-honesto-e-limites", test_aninhamento_honesto_e_limites);
-  scenario("xd5-series-de-composicoes", test_series_de_composicoes);
-  scenario("xd5-truncate-residual-em-vetor", test_truncate_preserva_residual_em_vetor);
-  scenario("xd5-derivada-consistente-com-serie", test_derivada_consistente_com_serie);
-  scenario("xd5-compose-series-escala-composta-grX05", test_compose_series_escala_composta);
-  scenario("xd6-limite-sobre-list-ausencia", test_limite_sobre_list_ausencia_honesta);
-  scenario("xd1-canal-derivada-vetor-formas-n4a", test_canal_derivada_vetor_formas_exatas);
-  scenario("xd1-canal-derivada-vetor-janela-n4a", test_canal_derivada_vetor_janela_numerica);
-  scenario("xd1-canal-derivada-vetor-ausencias-n4a", test_canal_derivada_vetor_ausencias);
-  scenario("xd6-canal-limite-vetor-exatos-n4a", test_canal_limite_vetor_valores_exatos);
-  scenario("xd6-canal-limite-vetor-cancelamento-infinito-n4a",
+  scenario("xd1_diferenciada_componente_a_componente", test_diferenciada_componente_a_componente);
+  scenario("xdo07_def56_56_generalizacao_linear", test_xdo07_def56_56_generalizacao_linear);
+  scenario("xd1_leibniz_matricial", test_leibniz_matricial_completa);
+  scenario("xd2_matriz_construida_de_integrais", test_matriz_construida_de_integrais);
+  scenario("xd2_cadeia_integral_bareiss", test_cadeia_integral_para_bareiss);
+  scenario("xd3_raizes_complexas_repr_correta_grx01", test_raizes_complexas_repr_correcta);
+  scenario("xd3_par_cardano_e_disc_nao_quadrado", test_par_cardano_e_discriminante_nao_quadrado);
+  scenario("xd3_testemunha_zera_equacao_grx02x03", test_testemunha_complexa_zera_equacao);
+  scenario("xd3_identidades_modulo_conjugado", test_identidades_modulo_conjugado);
+  scenario("xd4_faixas_aninhadas_exatas_grx04", test_faixas_aninhadas_exatas);
+  scenario("xd4_aninhamento_honesto_e_limites", test_aninhamento_honesto_e_limites);
+  scenario("xd5_series_de_composicoes", test_series_de_composicoes);
+  scenario("xd5_truncate_residual_em_vetor", test_truncate_preserva_residual_em_vetor);
+  scenario("xd5_derivada_consistente_com_serie", test_derivada_consistente_com_serie);
+  scenario("xd5_compose_series_escala_composta_grx05", test_compose_series_escala_composta);
+  scenario("xd6_limite_sobre_list_ausencia", test_limite_sobre_list_ausencia_honesta);
+  scenario("xd1_canal_derivada_vetor_formas_n4a", test_canal_derivada_vetor_formas_exatas);
+  scenario("xd1_canal_derivada_vetor_janela_n4a", test_canal_derivada_vetor_janela_numerica);
+  scenario("xd1_canal_derivada_vetor_ausencias_n4a", test_canal_derivada_vetor_ausencias);
+  scenario("xd6_canal_limite_vetor_exatos_n4a", test_canal_limite_vetor_valores_exatos);
+  scenario("xd6_canal_limite_vetor_cancelamento_infinito_n4a",
            test_canal_limite_vetor_cancelamento_e_infinito);
-  scenario("xd6-canal-limite-vetor-ausencias-n4a", test_canal_limite_vetor_ausencias);
-  scenario("xd7-numerico-sobre-complexos-e-integrais", test_numerico_sobre_complexos_e_integrais);
-  scenario("xd7-validacao-cruzada-simpson-ftc", test_validacao_cruzada_simbolico_numerico);
-  scenario("xd7-otimizacao-consome-integrate", test_otimizacao_consome_resultado_de_integrate);
-  scenario("xd8-lp-rejeita-objetivo-simbolico", test_lp_rejeita_objetivo_simbolico_de_integrate);
-  scenario("xd9-parametrico-ausencia-e-racional-exato", test_parametrico_ausencia_e_racional_exato);
-  scenario("xd9-sistema-linear-alimentado-por-integral", test_sistema_linear_alimentado_por_integral);
-  scenario("peco-infinito-quantizacao", test_peco_infinito_quantizacao);
+  scenario("xd6_canal_limite_vetor_ausencias_n4a", test_canal_limite_vetor_ausencias);
+  scenario("xd7_numerico_sobre_complexos_e_integrais", test_numerico_sobre_complexos_e_integrais);
+  scenario("xd7_validacao_cruzada_simpson_ftc", test_validacao_cruzada_simbolico_numerico);
+  scenario("xd7_otimizacao_consome_integrate", test_otimizacao_consome_resultado_de_integrate);
+  scenario("xd8_lp_rejeita_objetivo_simbolico", test_lp_rejeita_objetivo_simbolico_de_integrate);
+  scenario("xd9_parametrico_ausencia_e_racional_exato", test_parametrico_ausencia_e_racional_exato);
+  scenario("xd9_sistema_linear_alimentado_por_integral", test_sistema_linear_alimentado_por_integral);
+  scenario("peco_infinito_quantizacao", test_peco_infinito_quantizacao);
 }
 
 void registrar_cenarios_matrizes_usuario() {
-  scenario("def56-polinomios-exatos-1-10", test_def56_polinomios_exatos);
-  scenario("def56-controles-negativos-50-56", test_def56_controles_negativos);
-  scenario("def56-propriedades-42-48-a", test_def56_propriedades_a);
-  scenario("def56-propriedades-42-48-b", test_def56_propriedades_b);
-  scenario("def56-renomear-captura-39-41", test_def56_rename_captura);
-  scenario("def56-cross-numerico-49", test_def56_cross_numerico);
-  scenario("cross39-tfc-leibniz-31-32", test_cross39_tfc_leibniz);
-  scenario("cross39-impropias-status-10-22", test_cross39_impropias_status);
-  scenario("cross39-limites-ausencia-secao1", test_cross39_limites_ausencia_secao1);
-  scenario("series76-maclaurin-goldens-a", test_series76_maclaurin_a);
-  scenario("series76-maclaurin-goldens-b", test_series76_maclaurin_b);
-  scenario("series76-cancelamento-composicao-18-27", test_series76_cancelamento_composicao);
-  scenario("series76-negativos-sonoros-36-41", test_series76_negativos_sonoros);
-  scenario("series76-propriedades-ordem-70-76", test_series76_propriedades_ordem);
+  scenario("def56_polinomios_exatos_1_10", test_def56_polinomios_exatos);
+  scenario("def56_controles_negativos_50_56", test_def56_controles_negativos);
+  scenario("def56_propriedades_42_48_a", test_def56_propriedades_a);
+  scenario("def56_propriedades_42_48_b", test_def56_propriedades_b);
+  scenario("def56_renomear_captura_39_41", test_def56_rename_captura);
+  scenario("def56_cross_numerico_49", test_def56_cross_numerico);
+  scenario("cross39_tfc_leibniz_31_32", test_cross39_tfc_leibniz);
+  scenario("cross39_impropias_status_10_22", test_cross39_impropias_status);
+  scenario("cross39_limites_ausencia_secao1", test_cross39_limites_ausencia_secao1);
+  scenario("series76_maclaurin_goldens_a", test_series76_maclaurin_a);
+  scenario("series76_maclaurin_goldens_b", test_series76_maclaurin_b);
+  scenario("series76_cancelamento_composicao_18_27", test_series76_cancelamento_composicao);
+  scenario("series76_negativos_sonoros_36_41", test_series76_negativos_sonoros);
+  scenario("series76_propriedades_ordem_70_76", test_series76_propriedades_ordem);
 }
 
 // ---------- XDO-03: FRONTIERAS SIMBÓLICAS DE FAIXAS (classe (i) demonstrada + gaps (ii)) ------
@@ -1375,8 +1375,8 @@ void test_xdo03_gaps() {
 }  // namespace
 
 void registrar_cenarios_xdo03() {
-  scenario("xdo03-formais-classe-i", test_xdo03_formais);
-  scenario("xdo03-gaps-nomeados", test_xdo03_gaps);
+  scenario("xdo03_formais_classe_i", test_xdo03_formais);
+  scenario("xdo03_gaps_nomeados", test_xdo03_gaps);
 }
 
 static int symmath_suite_cross_domain() {

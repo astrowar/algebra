@@ -572,7 +572,7 @@ void ex314_todos() {
 //   (esmagamento estrutural sen(coef·x)/x -> coef); c/d/e seguem Unknown honestos
 //   (classes 1^∞, derivada exp, dominância exp×potência); f segue ∞−∞ ordem 2; a fecha 17/56.
 void documented_gaps() {
-  group("Gaps formais CONV-40a (D14/D19, L20 conjunto, exp-log L9+/L10-L12) — documentados");
+  group("gaps_formais_conv_40a_d14_d19_l20_conjunto_exp_log_l9_l10_l12_documentados");
   // Sem verificações de propósito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.
 }
 
@@ -672,22 +672,22 @@ void cpl10_ordem_dois_suite() {
 }
 
 static int symmath_suite_deriv_limit_pegadinhas() {
-  scenario("Derivadas D1-D3 (log/aros/ramo)", derivadas_d1_a_d3);
-  scenario("Derivadas D4-D6 (singularidades e oscilação)", derivadas_d4_a_d6);
-  scenario("Derivadas D7-D10 (DEC-04 e casus N1)", derivadas_d7_a_d10);
-  scenario("Derivadas D11-D13 (família D01, contrato 0^0)", derivadas_d11_a_d13);
-  scenario("Derivadas D14-D15 (Leibniz gap, torre)", derivadas_d14_d15);
-  scenario("Derivadas D16-D18 (açúcares, ramos, C¹)", derivadas_d16_a_d18);
-  scenario("Derivadas D19-D20 (segunda derivada, átomo i)", derivadas_d19_d20);
-  scenario("Limites L1-L3 (laterais e oscilação)", limites_l1_a_l3);
-  scenario("Limites L4-L8 (armadilhas de infinito)", limites_l4_a_l8);
-  scenario("Limites L9-L11 (x^x corrigido; ∞^0 e constante)", limites_l9_a_l11);
-  scenario("Limites L12-L14 (contrastes D01/D04)", limites_l12_a_l14);
-  scenario("Limites L15-L16 (laterais e esmagamento)", limites_l15_l16);
-  scenario("Limites L17-L18 (casus N1; L18p corrigido)", limites_l17_l18);
-  scenario("Limites L19-L20 (função plana e multivariado)", limites_l19_a_l20);
-  scenario("Limites Example 3.1.4 (seis casos, comportamento atual pinado)", ex314_todos);
-  scenario("Limites [CPL-10] inf-inf ordem-2 (paridade, verificações, adversariais)",
+  scenario("derivadas_d1_d3_log_aros_ramo", derivadas_d1_a_d3);
+  scenario("derivadas_d4_d6_singularidades_e_oscilacao", derivadas_d4_a_d6);
+  scenario("derivadas_d7_d10_dec_04_e_casus_n1", derivadas_d7_a_d10);
+  scenario("derivadas_d11_d13_familia_d01_contrato_0_0", derivadas_d11_a_d13);
+  scenario("derivadas_d14_d15_leibniz_gap_torre", derivadas_d14_d15);
+  scenario("derivadas_d16_d18_acucares_ramos_c", derivadas_d16_a_d18);
+  scenario("derivadas_d19_d20_segunda_derivada_atomo_i", derivadas_d19_d20);
+  scenario("limites_l1_l3_laterais_e_oscilacao", limites_l1_a_l3);
+  scenario("limites_l4_l8_armadilhas_de_infinito", limites_l4_a_l8);
+  scenario("limites_l9_l11_x_x_corrigido_0_e_constante", limites_l9_a_l11);
+  scenario("limites_l12_l14_contrastes_d01_d04", limites_l12_a_l14);
+  scenario("limites_l15_l16_laterais_e_esmagamento", limites_l15_l16);
+  scenario("limites_l17_l18_casus_n1_l18p_corrigido", limites_l17_l18);
+  scenario("limites_l19_l20_funcao_plana_e_multivariado", limites_l19_a_l20);
+  scenario("limites_example_3_1_4_seis_casos_comportamento_atual_pinado", ex314_todos);
+  scenario("limites_cpl_10_inf_inf_ordem_2_paridade_verificacoes_adversariais",
                cpl10_ordem_dois_suite);
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");

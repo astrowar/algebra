@@ -255,8 +255,8 @@ void test_abs_slope_family_shc_dif01() {
 }
 
 void register_abs_scenarios() {
-  scenario("ausencia-honesta", test_absencia_honesta);
-  scenario("abs-slope-family-shc-dif01", test_abs_slope_family_shc_dif01);
+  scenario("ausencia_honesta", test_absencia_honesta);
+  scenario("abs_slope_family_shc_dif01", test_abs_slope_family_shc_dif01);
 }
 
 void test_regras_usuario() {
@@ -635,33 +635,33 @@ void test_canal_vetor_contratos_de_falha() {
 
 static int symmath_suite_calculus_derivative_limit() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-derivative-limit\n";
-  scenario("derivada-basica-old", test_derivada_basica_old);
-  scenario("derivada-missao-fisica", test_derivada_missao_fisica);
-  scenario("produto-quociente-cadeia", test_produto_quociente_cadeia_old);
-  scenario("potencia-racional-e-geral", test_potencia_racional_e_geral);
-  scenario("trig-inversas-exp-log", test_trig_inversas_exp_log);
-  scenario("constantes-operadores-lineares", test_constantes_operadores_lineares);
+  scenario("derivada_basica_old", test_derivada_basica_old);
+  scenario("derivada_missao_fisica", test_derivada_missao_fisica);
+  scenario("produto_quociente_cadeia", test_produto_quociente_cadeia_old);
+  scenario("potencia_racional_e_geral", test_potencia_racional_e_geral);
+  scenario("trig_inversas_exp_log", test_trig_inversas_exp_log);
+  scenario("constantes_operadores_lineares", test_constantes_operadores_lineares);
   register_abs_scenarios();
-  scenario("regras-de-usuario", test_regras_usuario);
-  scenario("operador-derivada-portado", test_operador_derivada_portado);
-  scenario("limites-diretos", test_limites_diretos);
-  scenario("limites-zero-sobre-zero", test_limites_zero_sobre_zero);
-  scenario("limites-laterais", test_limites_laterais);
-  scenario("limites-no-infinito", test_limites_no_infinito);
-  scenario("limites-honestos", test_limites_honestos);
-  scenario("dec10-convencao-temporaria-bilateral-ramo", test_dec10_convencao_temporaria);
-  scenario("dec10-adversarial-unilaterais-polo", test_dec10_adversarial_unilaterais);
-  scenario("aninhados-multivariados", test_aninhados_e_multivariados);
-  scenario("direcoes-status-portado", test_direcoes_e_status_portado);
-  scenario("gr-F6-politicas-unificadas-e-ordens", test_gr_f6_politicas_unificadas_e_ordens);
-  scenario("abstract-cadeia-essenciais-fase1", test_abstract_cadeia_essenciais);
-  scenario("abstract-formas-distintas-fase1", test_abstract_formas_distintas);
-  scenario("abstract-leibniz-fase1", test_abstract_leibniz_e_ponte_gapg1);
-  scenario("abstract-ponte-substitute-gapg1", test_abstract_ponte_substitute_gapg1);
-  scenario("abstract-ausencias-honestas-fase1", test_abstract_ausencias_honestas);
-  scenario("canal-vetor-oraculo-dobro-n4a", test_canal_derivada_vetor_oraculo_dobro);
-  scenario("canal-limite-vetor-oraculo-dobro-n4a", test_canal_limite_vetor_oraculo_dobro);
-  scenario("canal-vetor-contratos-de-falha-n4a", test_canal_vetor_contratos_de_falha);
+  scenario("regras_de_usuario", test_regras_usuario);
+  scenario("operador_derivada_portado", test_operador_derivada_portado);
+  scenario("limites_diretos", test_limites_diretos);
+  scenario("limites_zero_sobre_zero", test_limites_zero_sobre_zero);
+  scenario("limites_laterais", test_limites_laterais);
+  scenario("limites_no_infinito", test_limites_no_infinito);
+  scenario("limites_honestos", test_limites_honestos);
+  scenario("dec10_convencao_temporaria_bilateral_ramo", test_dec10_convencao_temporaria);
+  scenario("dec10_adversarial_unilaterais_polo", test_dec10_adversarial_unilaterais);
+  scenario("aninhados_multivariados", test_aninhados_e_multivariados);
+  scenario("direcoes_status_portado", test_direcoes_e_status_portado);
+  scenario("gr_f6_politicas_unificadas_e_ordens", test_gr_f6_politicas_unificadas_e_ordens);
+  scenario("abstract_cadeia_essenciais_fase1", test_abstract_cadeia_essenciais);
+  scenario("abstract_formas_distintas_fase1", test_abstract_formas_distintas);
+  scenario("abstract_leibniz_fase1", test_abstract_leibniz_e_ponte_gapg1);
+  scenario("abstract_ponte_substitute_gapg1", test_abstract_ponte_substitute_gapg1);
+  scenario("abstract_ausencias_honestas_fase1", test_abstract_ausencias_honestas);
+  scenario("canal_vetor_oraculo_dobro_n4a", test_canal_derivada_vetor_oraculo_dobro);
+  scenario("canal_limite_vetor_oraculo_dobro_n4a", test_canal_limite_vetor_oraculo_dobro);
+  scenario("canal_vetor_contratos_de_falha_n4a", test_canal_vetor_contratos_de_falha);
   return report("calculus-derivative-limit valida");
 }
 

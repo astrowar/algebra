@@ -339,19 +339,19 @@ void test_cor01_namespace_e_ausencias() {
 
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
-  scenario("replace-all-cobrencia", test_replace_all_cobrencia);
-  scenario("replace-all-ponto-fixo", test_replace_all_ponto_fixo);
-  scenario("replace-part-dourado", test_replace_part_dourado);
-  scenario("niveis-dourados", test_niveis_dourados);
-  scenario("ancestral-block-contrato", test_ancestral_block_contrato);
-  scenario("regras-imediatas-e-diferidas", test_regras_imediatas_e_diferidas);
-  scenario("tabela-por-valor", test_tabela_por_valor);
-  scenario("rewrite-executavel", test_rewrite_executavel);
-  scenario("conjuntos-de-regras", test_conjuntos_de_regras);
-  scenario("transform-dourado", test_transform_dourado);
+  scenario("replace_all_cobrencia", test_replace_all_cobrencia);
+  scenario("replace_all_ponto_fixo", test_replace_all_ponto_fixo);
+  scenario("replace_part_dourado", test_replace_part_dourado);
+  scenario("niveis_dourados", test_niveis_dourados);
+  scenario("ancestral_block_contrato", test_ancestral_block_contrato);
+  scenario("regras_imediatas_e_diferidas", test_regras_imediatas_e_diferidas);
+  scenario("tabela_por_valor", test_tabela_por_valor);
+  scenario("rewrite_executavel", test_rewrite_executavel);
+  scenario("conjuntos_de_regras", test_conjuntos_de_regras);
+  scenario("transform_dourado", test_transform_dourado);
   scenario("determinismo", test_determinismo);
-  scenario("cor01-origem-sensible", test_cor01_origem_sensible);
-  scenario("cor01-namespace-e-ausencias", test_cor01_namespace_e_ausencias);
+  scenario("cor01_origem_sensible", test_cor01_origem_sensible);
+  scenario("cor01_namespace_e_ausencias", test_cor01_namespace_e_ausencias);
   return report("engine-rewriting valida");
 }
 

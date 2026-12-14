@@ -1284,55 +1284,55 @@ void test_frontier_reports_collect_simplify_des12f() {
 
 }  // namespace
 void cenarios_regressao_api() {
-  scenario("api-collect-agrupamento-real", test_api_collect_agrupamento_real);
-  scenario("api-apart-fatoracao-q", test_api_apart_fatoracao_q);
-  scenario("frontier-reports-racionais-des12f", test_frontier_reports_racionais_des12f);
-  scenario("dec12-apart-quociente-cubico", test_dec12_apart_quociente_cubico);
-  scenario("dec12-apart-divisao-exata-e-negativa", test_dec12_apart_divisao_exata_e_negativa);
-  scenario("dec12-apart-propria-inalterada", test_dec12_apart_propria_inalterada);
-  scenario("[ABSTRACT] paridade-even-fase1", test_parity_even_fase1);      // QV2-8
-  scenario("[ABSTRACT] paridade-inercia-fase1", test_parity_inercia_fase1); // QV2-8
-  scenario("[ABSTRACT-S2F] periodic-fold", test_periodic_fold_s2f);
-  scenario("[ABSTRACT-S2F] parity-conflict", test_parity_conflict_s2f);
+  scenario("api_collect_agrupamento_real", test_api_collect_agrupamento_real);
+  scenario("api_apart_fatoracao_q", test_api_apart_fatoracao_q);
+  scenario("frontier_reports_racionais_des12f", test_frontier_reports_racionais_des12f);
+  scenario("dec12_apart_quociente_cubico", test_dec12_apart_quociente_cubico);
+  scenario("dec12_apart_divisao_exata_e_negativa", test_dec12_apart_divisao_exata_e_negativa);
+  scenario("dec12_apart_propria_inalterada", test_dec12_apart_propria_inalterada);
+  scenario("abstract_paridade_even_fase1", test_parity_even_fase1);      // QV2-8
+  scenario("abstract_paridade_inercia_fase1", test_parity_inercia_fase1); // QV2-8
+  scenario("abstract_s2f_periodic_fold", test_periodic_fold_s2f);
+  scenario("abstract_s2f_parity_conflict", test_parity_conflict_s2f);
 }
 
 // Ordem dos cenarios legados preservada; so cabe em funcao propria para o portão de comprimento.
 void cenarios_polinomios_legados() {
-  scenario("polinomios-grau-expoente", test_degree_e_exponente);
-  scenario("coeficientes-regras", test_coeficientes);
-  scenario("collect-formas-e-sinais", test_collect);
-  scenario("divisao-polimonial-e-gcd", test_divisao_e_gcd);
-  scenario("gcd-parametrico-alg02", test_gcd_parametrico);
+  scenario("polinomios_grau_expoente", test_degree_e_exponente);
+  scenario("coeficientes_regras", test_coeficientes);
+  scenario("collect_formas_e_sinais", test_collect);
+  scenario("divisao_polimonial_e_gcd", test_divisao_e_gcd);
+  scenario("gcd_parametrico_alg02", test_gcd_parametrico);
 }
 
 static int symmath_suite_algebra_simplify_rational() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
   cenarios_polinomios_legados();
-  scenario("divisao-exata-parametrica-alg05", test_quociente_diferenca_quadrados_alg05);
-  scenario("divisao-resto-nao-nulo-alg05", test_divisao_resto_nao_nulo_alg05);
-  scenario("divisao-constante-alg05", test_divisao_constante_alg05);
-  scenario("divisao-parametrica-adversarial-alg05", test_divisao_parametrica_adversarial_alg05);
-  scenario("collect-coeficiente-parametrico-alg04", test_collect_coeficiente_parametrico);
-  scenario("collect-parametrico-alg04", test_collect_parametrico_alg04);
-  scenario("together-apart", test_together_apart);
-  scenario("cancel-formas", test_cancel_forms);
-  scenario("dominio-guards", test_domain_guards);
-  scenario("simplify-identidades", test_simplify_identidades);
-  scenario("candidatos-criterio", test_candidatos_criterio);
-  scenario("refine-hipoteses", test_refine_hipoteses);
-  scenario("gr-F4-F5-pipeline-nao-vazio", test_gr_f4_f5_pipeline_nao_vazio);
-  scenario("avaliacao-numerica-grande-d7", test_avaliacao_numerica_grande_d7);
-  scenario("rational-equivalent-dec01", test_rat_equiv_directas_a05_a06);
-  scenario("rational-equivalent-dominio-dec01", test_rat_equiv_dominio_d01_d04);
-  scenario("rational-equivalent-ausencias-dec01", test_rat_equiv_ausencias);
-  scenario("cor05-substitute-viaja", test_cor05_substitute_viaja);
-  scenario("cor05-substitute-adversarial", test_cor05_substitute_adversarial);
-  scenario("cor05-simplify-consume", test_cor05_simplify_consume);
-  scenario("cor05-simplify-adversarial", test_cor05_simplify_adversarial);
-  scenario("cor02-collect-variavel-invalida", test_cor02_collect_variavel_invalida);
-  scenario("frontier-reports-collect-simplify-des12f",
+  scenario("divisao_exata_parametrica_alg05", test_quociente_diferenca_quadrados_alg05);
+  scenario("divisao_resto_nao_nulo_alg05", test_divisao_resto_nao_nulo_alg05);
+  scenario("divisao_constante_alg05", test_divisao_constante_alg05);
+  scenario("divisao_parametrica_adversarial_alg05", test_divisao_parametrica_adversarial_alg05);
+  scenario("collect_coeficiente_parametrico_alg04", test_collect_coeficiente_parametrico);
+  scenario("collect_parametrico_alg04", test_collect_parametrico_alg04);
+  scenario("together_apart", test_together_apart);
+  scenario("cancel_formas", test_cancel_forms);
+  scenario("dominio_guards", test_domain_guards);
+  scenario("simplify_identidades", test_simplify_identidades);
+  scenario("candidatos_criterio", test_candidatos_criterio);
+  scenario("refine_hipoteses", test_refine_hipoteses);
+  scenario("gr_f4_f5_pipeline_nao_vazio", test_gr_f4_f5_pipeline_nao_vazio);
+  scenario("avaliacao_numerica_grande_d7", test_avaliacao_numerica_grande_d7);
+  scenario("rational_equivalent_dec01", test_rat_equiv_directas_a05_a06);
+  scenario("rational_equivalent_dominio_dec01", test_rat_equiv_dominio_d01_d04);
+  scenario("rational_equivalent_ausencias_dec01", test_rat_equiv_ausencias);
+  scenario("cor05_substitute_viaja", test_cor05_substitute_viaja);
+  scenario("cor05_substitute_adversarial", test_cor05_substitute_adversarial);
+  scenario("cor05_simplify_consume", test_cor05_simplify_consume);
+  scenario("cor05_simplify_adversarial", test_cor05_simplify_adversarial);
+  scenario("cor02_collect_variavel_invalida", test_cor02_collect_variavel_invalida);
+  scenario("frontier_reports_collect_simplify_des12f",
            test_frontier_reports_collect_simplify_des12f);
-  scenario("cor02-simplify-truncamento-mascarado", test_cor02_simplify_truncamento_mascarado);
+  scenario("cor02_simplify_truncamento_mascarado", test_cor02_simplify_truncamento_mascarado);
   cenarios_regressao_api();
   return report("algebra-simplify-rational valida");
 }

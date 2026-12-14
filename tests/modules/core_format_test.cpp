@@ -121,14 +121,14 @@ void test_ponteiros_estaveis() {
 
 static int symmath_suite_core_format() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-format\n";
-  scenario("formas-canonicas", test_formas_canonicas);
-  scenario("format-into-sem-alocacao", test_format_into_sem_alocacao);
-  scenario("join-e-hipoteses", test_join_e_hipoteses);
-  scenario("nomes-de-diagnostico", test_nomes_de_diagnostico);
-  scenario("ponteiros-estaveis", test_ponteiros_estaveis);
-  scenario("cpl07-denominador-preservado", cpl07_case_denominador_preservado);
-  scenario("cpl07-borda-sem-leitor", cpl07_case_borda_sem_leitor);
-  scenario("cpl07-controles-i-opaco", cpl07_case_controles_i_opaco);
+  scenario("formas_canonicas", test_formas_canonicas);
+  scenario("format_into_sem_alocacao", test_format_into_sem_alocacao);
+  scenario("join_e_hipoteses", test_join_e_hipoteses);
+  scenario("nomes_de_diagnostico", test_nomes_de_diagnostico);
+  scenario("ponteiros_estaveis", test_ponteiros_estaveis);
+  scenario("cpl07_denominador_preservado", cpl07_case_denominador_preservado);
+  scenario("cpl07_borda_sem_leitor", cpl07_case_borda_sem_leitor);
+  scenario("cpl07_controles_i_opaco", cpl07_case_controles_i_opaco);
   return report("core-format valida");
 }
 

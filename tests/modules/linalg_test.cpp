@@ -865,12 +865,12 @@ void test_autovalores_parametricos_gaps() {
 
 // Registros MAT-05 agrupados para manter o corpo de main abaixo do teto de linhas.
 void register_mat05_scenarios() {
-  scenario("autovalores-parametricos-diag", test_autovalores_parametricos_diag);
-  scenario("autovalores-parametricos-triangulares", test_autovalores_parametricos_triangulares);
-  scenario("autovalores-parametric-tri-inferior", test_autovalores_parametric_triangulares_inferior);
-  scenario("autovalores-parametricos-gerais", test_autovalores_parametricos_gerais);
-  scenario("autovalores-parametric-slot-unico", test_autovalores_parametric_slot_unico);
-  scenario("autovalores-parametricos-gaps", test_autovalores_parametricos_gaps);
+  scenario("autovalores_parametricos_diag", test_autovalores_parametricos_diag);
+  scenario("autovalores_parametricos_triangulares", test_autovalores_parametricos_triangulares);
+  scenario("autovalores_parametric_tri_inferior", test_autovalores_parametric_triangulares_inferior);
+  scenario("autovalores_parametricos_gerais", test_autovalores_parametricos_gerais);
+  scenario("autovalores_parametric_slot_unico", test_autovalores_parametric_slot_unico);
+  scenario("autovalores_parametricos_gaps", test_autovalores_parametricos_gaps);
 }
 
 // ============ MAT-03 — inversao paramétrica e canal ConditionallyInvertible (DEC-05 fase 2) ============
@@ -998,11 +998,11 @@ void test_mat03_gaps_honestos() {
 
 // Registros MAT-03 agrupados para manter o corpo de main abaixo do teto de linhas.
 void register_mat03_scenarios() {
-  scenario("mat03-condicional-triangular", test_mat03_condicional_triangular);
-  scenario("mat03-geral-2x2", test_mat03_geral_2x2);
-  scenario("mat03-tres-por-tres", test_mat03_tres_por_tres);
-  scenario("mat03-singular-parametrico-regressao", test_mat03_singular_parametrico_e_regressao);
-  scenario("mat03-gaps-honestos", test_mat03_gaps_honestos);
+  scenario("mat03_condicional_triangular", test_mat03_condicional_triangular);
+  scenario("mat03_geral_2x2", test_mat03_geral_2x2);
+  scenario("mat03_tres_por_tres", test_mat03_tres_por_tres);
+  scenario("mat03_singular_parametrico_regressao", test_mat03_singular_parametrico_e_regressao);
+  scenario("mat03_gaps_honestos", test_mat03_gaps_honestos);
 }
 
 // ============ SLD-05 — sistemas lineares paramétricos (símbolos livres nas entradas) ============
@@ -1282,11 +1282,11 @@ void sld05_lu_conditional_boundaries() {
 
 // Registros SLD-05 agrupados para manter o corpo de main abaixo do teto de linhas.
 void register_sld05_scenarios() {
-  scenario("sld05-audit-trigger", test_sld05_audit_trigger);
-  scenario("sld05-geral-2x2", test_sld05_geral_2x2);
-  scenario("sld05-tres-por-tres", test_sld05_tres_por_tres);
-  scenario("sld05-row-reduce-parametrico", test_sld05_row_reduce_parametrico);
-  scenario("sld05-ausencias-adversariais", test_sld05_ausencias_adversariais);
+  scenario("sld05_audit_trigger", test_sld05_audit_trigger);
+  scenario("sld05_geral_2x2", test_sld05_geral_2x2);
+  scenario("sld05_tres_por_tres", test_sld05_tres_por_tres);
+  scenario("sld05_row_reduce_parametrico", test_sld05_row_reduce_parametrico);
+  scenario("sld05_ausencias_adversariais", test_sld05_ausencias_adversariais);
 }
 
 // ============ MAT-02 — LP paramétrico com custo simbólico certificado (rowspace Farkas) ============
@@ -1473,20 +1473,20 @@ void test_mat04_adversariais_ausentes() {
 // MAT-01/MAT-02: cenários de LP (trio clássico + variáveis limitadas + paramétrico provado),
 // agrupados para main() ≤ teto.
 void register_mat01_scenarios() {
-  scenario("lp-optimal-infeasible-unbounded", test_lp_optimal_infeasible_unbounded);
-  scenario("lp-mat01-lower-bound-negativo", test_lp_mat01_lower_bound_negativo);
-  scenario("lp-mat01-ub-ativa-dupla-restricao", test_lp_mat01_ub_ativo_dupla_restricao);
-  scenario("lp-mat01-degenerado-e-fixada-inviavel", test_lp_mat01_degenerado_e_fixada_inviavel);
-  scenario("lp-mat01-variaes-livres-split", test_lp_mat01_variaveis_livres_split);
-  scenario("lp-mat01-ray-do-split-e-mix", test_lp_mat01_ray_do_split_e_mix);
-  scenario("lp-mat01-ausencias-honestas", test_lp_mat01_ausencias_honestas);
-  scenario("lp-mat01-limites-malformados", test_lp_mat01_limites_malformados_rejeitam);
-  scenario("lp-mat01-limites-sem-restricoes", test_lp_mat01_limites_sem_restricoes);
-  scenario("lp-mat02-parametric-equalidade", test_lp_mat02_parametric_equalidade);
-  scenario("lp-mat02-linhas-forcadas-e-mista", test_lp_mat02_linhas_forcadas_e_mista);
-  scenario("lp-mat02-ausencias-indecidiveis", test_lp_mat02_ausencias_indecidiveis);
-  scenario("lp-mat02-inviabilidade-com-certificado", test_lp_mat02_inviabilidade_com_certificado);
-  scenario("lp-mat02-chave-ambigua-rejeitada", test_lp_mat02_chave_ambigua_rejeitada);
+  scenario("lp_optimal_infeasible_unbounded", test_lp_optimal_infeasible_unbounded);
+  scenario("lp_mat01_lower_bound_negativo", test_lp_mat01_lower_bound_negativo);
+  scenario("lp_mat01_ub_ativa_dupla_restricao", test_lp_mat01_ub_ativo_dupla_restricao);
+  scenario("lp_mat01_degenerado_e_fixada_inviavel", test_lp_mat01_degenerado_e_fixada_inviavel);
+  scenario("lp_mat01_variaes_livres_split", test_lp_mat01_variaveis_livres_split);
+  scenario("lp_mat01_ray_do_split_e_mix", test_lp_mat01_ray_do_split_e_mix);
+  scenario("lp_mat01_ausencias_honestas", test_lp_mat01_ausencias_honestas);
+  scenario("lp_mat01_limites_malformados", test_lp_mat01_limites_malformados_rejeitam);
+  scenario("lp_mat01_limites_sem_restricoes", test_lp_mat01_limites_sem_restricoes);
+  scenario("lp_mat02_parametric_equalidade", test_lp_mat02_parametric_equalidade);
+  scenario("lp_mat02_linhas_forcadas_e_mista", test_lp_mat02_linhas_forcadas_e_mista);
+  scenario("lp_mat02_ausencias_indecidiveis", test_lp_mat02_ausencias_indecidiveis);
+  scenario("lp_mat02_inviabilidade_com_certificado", test_lp_mat02_inviabilidade_com_certificado);
+  scenario("lp_mat02_chave_ambigua_rejeitada", test_lp_mat02_chave_ambigua_rejeitada);
 }
 
 // ============ SLD-01 — autovalores grau >= 3 racionais (charpoly geral + Cardano/Ferrari) ============
@@ -1671,53 +1671,53 @@ void test_sld01_ausencias_honestas() {
 
 // Registros SLD-01 agrupados para manter o corpo de main abaixo do teto de linhas.
 void register_sld01_scenarios() {
-  scenario("sld01-cubico-split-racional", test_sld01_cubico_split_racional);
-  scenario("sld01-jordan-defeituoso", test_sld01_jordan_defeituoso);
-  scenario("sld01-bloco-simetrico-mix", test_sld01_bloco_simetrico_mix);
-  scenario("sld01-radical-residuo-quadratico", test_sld01_radical_residuo_quadratico);
-  scenario("sld01-bicuadratica-e-multiplicidade", test_sld01_bicuadratica_e_multiplicidade);
-  scenario("sld01-ferrari-quartico-real", test_sld01_ferrari_quartico_real);
-  scenario("sld01-ausencias-honestas", test_sld01_ausencias_honestas);
+  scenario("sld01_cubico_split_racional", test_sld01_cubico_split_racional);
+  scenario("sld01_jordan_defeituoso", test_sld01_jordan_defeituoso);
+  scenario("sld01_bloco_simetrico_mix", test_sld01_bloco_simetrico_mix);
+  scenario("sld01_radical_residuo_quadratico", test_sld01_radical_residuo_quadratico);
+  scenario("sld01_bicuadratica_e_multiplicidade", test_sld01_bicuadratica_e_multiplicidade);
+  scenario("sld01_ferrari_quartico_real", test_sld01_ferrari_quartico_real);
+  scenario("sld01_ausencias_honestas", test_sld01_ausencias_honestas);
 }
 
 // Registros SLD-05+SLD-01+MAT-04 juntos: mantém main() dentro do teto de linhas (edição mínima).
 void register_sld05_and_sld01_scenarios() {
   register_sld05_scenarios();
   register_sld01_scenarios();
-  scenario("mat04-familia-publicada", test_mat04_familia_publicada);
-  scenario("mat04-lu-cheia-condicional", test_mat04_lu_cheia_condicional);
-  scenario("mat04-adversariais-ausentes", test_mat04_adversariais_ausentes);
+  scenario("mat04_familia_publicada", test_mat04_familia_publicada);
+  scenario("mat04_lu_cheia_condicional", test_mat04_lu_cheia_condicional);
+  scenario("mat04_adversariais_ausentes", test_mat04_adversariais_ausentes);
   // BUG-12 (LIN-RECT-UB): fronteira retangular do caminho linear — mesma família de decisões.
-  scenario("linear-solve-retangular-rejeitado", test_linear_solve_retangular_rejeitado);
+  scenario("linear_solve_retangular_rejeitado", test_linear_solve_retangular_rejeitado);
 }
 
 }  // namespace
 static int symmath_suite_linalg() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
-  scenario("matriz-por-valor", test_matriz_por_valor);
-  scenario("matriz-operacoes", test_matriz_operacoes);
-  scenario("ponte-ast", test_ponte_ast);
-  scenario("determinante-pequeno", test_determinante_pequeno);
-  scenario("determinante-fracoes-bareiss", test_determinante_fracoes_e_bareiss);
-  scenario("sistema-unico-3x3", test_sistema_unico_3x3);
-  scenario("sistemas-fracoes-e-infinito", test_sistemas_fracoes_e_infinito);
-  scenario("sistema-inconsistente", test_sistema_inconsistente);
-  scenario("inversao-round-trip", test_inversao_round_trip);
-  scenario("inversao-singular-e-potencias", test_inversao_singular_e_potencias);
-  scenario("row-reduce-e-lu", test_row_reduce_e_lu);
-  scenario("zero-test-e-arrays", test_zero_test_e_arrays);
-  scenario("polinomio-caracteristico", test_polynomial_caracteristico);
-  scenario("autovalores-irracionais", test_autovalores_irracionais);
-  scenario("autovalores-racionais-e-gap", test_autovalores_racionais_e_gap);
-  scenario("solver-linear-e-quadraticas", test_solver_linear_e_quadraticas);
-  scenario("solver-goldens-algebra-old", test_solver_goldens_algebra_old);
-  scenario("solver-raizes-simbolicas-e-complexas", test_solver_raizes_simbolicas_e_complexas);
-  scenario("solver-graus-superiores-e-gaps", test_solver_graus_superiores_e_gaps);
-  scenario("solver-sistemas-lineares-mult", test_solver_sistemas_lineares_multipllos);
-  scenario("projecoes-solve-values-instance-reduce", test_projecoes_solve_values_instance_reduce);
-  scenario("gr-F8-unicidade-so-com-calculo", test_gr_f8_unicidade_so_com_calculo);
-  scenario("gr-F8-solucao-zera-equacao-via-substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
-  scenario("gr-F9-ponte-matrix-expression-fixado", test_gr_f9_ponte_matrix_expression_fixado);
+  scenario("matriz_por_valor", test_matriz_por_valor);
+  scenario("matriz_operacoes", test_matriz_operacoes);
+  scenario("ponte_ast", test_ponte_ast);
+  scenario("determinante_pequeno", test_determinante_pequeno);
+  scenario("determinante_fracoes_bareiss", test_determinante_fracoes_e_bareiss);
+  scenario("sistema_unico_3x3", test_sistema_unico_3x3);
+  scenario("sistemas_fracoes_e_infinito", test_sistemas_fracoes_e_infinito);
+  scenario("sistema_inconsistente", test_sistema_inconsistente);
+  scenario("inversao_round_trip", test_inversao_round_trip);
+  scenario("inversao_singular_e_potencias", test_inversao_singular_e_potencias);
+  scenario("row_reduce_e_lu", test_row_reduce_e_lu);
+  scenario("zero_test_e_arrays", test_zero_test_e_arrays);
+  scenario("polinomio_caracteristico", test_polynomial_caracteristico);
+  scenario("autovalores_irracionais", test_autovalores_irracionais);
+  scenario("autovalores_racionais_e_gap", test_autovalores_racionais_e_gap);
+  scenario("solver_linear_e_quadraticas", test_solver_linear_e_quadraticas);
+  scenario("solver_goldens_algebra_old", test_solver_goldens_algebra_old);
+  scenario("solver_raizes_simbolicas_e_complexas", test_solver_raizes_simbolicas_e_complexas);
+  scenario("solver_graus_superiores_e_gaps", test_solver_graus_superiores_e_gaps);
+  scenario("solver_sistemas_lineares_mult", test_solver_sistemas_lineares_multipllos);
+  scenario("projecoes_solve_values_instance_reduce", test_projecoes_solve_values_instance_reduce);
+  scenario("gr_f8_unicidade_so_com_calculo", test_gr_f8_unicidade_so_com_calculo);
+  scenario("gr_f8_solucao_zera_equacao_via_substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
+  scenario("gr_f9_ponte_matrix_expression_fixado", test_gr_f9_ponte_matrix_expression_fixado);
   register_mat01_scenarios();
   register_mat05_scenarios();
   register_mat03_scenarios();

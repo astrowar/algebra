@@ -533,27 +533,27 @@ void test_gr_f13_mapeamento_e_estabilidades() {
 
 static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
-  scenario("catalogo-identidades", test_catalog_identities);
-  scenario("catalogo-funcoes", test_catalog_functions);
-  scenario("transform-ponto-fixo", test_transform_fixed_point);
-  scenario("transform-sem-regras-e-limite", test_transform_no_rules_and_iteration_limit);
-  scenario("transform-nos-e-ciclos", test_transform_node_and_cycle_limits);
-  scenario("transform-prioridade", test_transform_priority_and_cascade);
-  scenario("ruleset-combinacao", test_ruleset_combinacao);
-  scenario("map-golden", test_map_golden);
-  scenario("nest-golden", test_nest_golden);
-  scenario("compose-golden", test_compose_golden);
-  scenario("fold-fixed-point", test_fold_and_fixed_point);
-  scenario("select-map-thread", test_select_and_map_thread);
-  scenario("beta-reducao", test_beta_reduction);
+  scenario("catalogo_identidades", test_catalog_identities);
+  scenario("catalogo_funcoes", test_catalog_functions);
+  scenario("transform_ponto_fixo", test_transform_fixed_point);
+  scenario("transform_sem_regras_e_limite", test_transform_no_rules_and_iteration_limit);
+  scenario("transform_nos_e_ciclos", test_transform_node_and_cycle_limits);
+  scenario("transform_prioridade", test_transform_priority_and_cascade);
+  scenario("ruleset_combinacao", test_ruleset_combinacao);
+  scenario("map_golden", test_map_golden);
+  scenario("nest_golden", test_nest_golden);
+  scenario("compose_golden", test_compose_golden);
+  scenario("fold_fixed_point", test_fold_and_fixed_point);
+  scenario("select_map_thread", test_select_and_map_thread);
+  scenario("beta_reducao", test_beta_reduction);
   scenario("niveis", test_niveis);
   scenario("orcamento", test_orcamento);
-  scenario("definicoes-rewrite-goldens", test_definitions_rewrite_goldens);
-  scenario("definicoes-raiz", test_definitions_root_dispatch);
-  scenario("definicoes-stop-on-first", test_definitions_stop_on_first_match);
-  scenario("registro-de-operacoes", test_registro_de_operacoes);
-  scenario("gr-F13-composicao-executa-passos", test_gr_f13_composicao_executa_passos);
-  scenario("gr-F13-mapeamento-e-estabilidades", test_gr_f13_mapeamento_e_estabilidades);
+  scenario("definicoes_rewrite_goldens", test_definitions_rewrite_goldens);
+  scenario("definicoes_raiz", test_definitions_root_dispatch);
+  scenario("definicoes_stop_on_first", test_definitions_stop_on_first_match);
+  scenario("registro_de_operacoes", test_registro_de_operacoes);
+  scenario("gr_f13_composicao_executa_passos", test_gr_f13_composicao_executa_passos);
+  scenario("gr_f13_mapeamento_e_estabilidades", test_gr_f13_mapeamento_e_estabilidades);
   return report("engine-runtime valida");
 }
 

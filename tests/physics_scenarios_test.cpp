@@ -576,19 +576,19 @@ void scenario_cilindro_plano_inclinado() {
 static int symmath_suite_physics_scenarios() {
   std::cout << "SymMath " << symmath_version() << " — cenarios de física/mathematics\n";
 
-  scenario("lancamento-vertical", scenario_vertical_launch);
-  scenario("periodo-de-mola", scenario_spring_period);
-  scenario("juros-compostos", scenario_compound_interest);
-  scenario("area-sob-parabola", scenario_definite_area);
-  scenario("serie-de-taylor", scenario_taylor_series);
-  scenario("limite-classico", scenario_classic_limit);
-  scenario("sistema-linear-2x2", scenario_linear_system);
-  scenario("identidades-polinomiais", scenario_polynomial_identities);
-  scenario("conversao-angular", scenario_angle_conversion);
-  scenario("progressao-geometrica", scenario_geometric_progression);
-  scenario("numeros-complexos", scenario_complex_numbers);
-  scenario("cilindro-plano-inclinado", scenario_cilindro_plano_inclinado);
-  scenario("oscilador-anarmonico-perturbativo", scenario_oscilador_anarmonico_perturbativo);
+  scenario("lancamento_vertical", scenario_vertical_launch);
+  scenario("periodo_de_mola", scenario_spring_period);
+  scenario("juros_compostos", scenario_compound_interest);
+  scenario("area_sob_parabola", scenario_definite_area);
+  scenario("serie_de_taylor", scenario_taylor_series);
+  scenario("limite_classico", scenario_classic_limit);
+  scenario("sistema_linear_2x2", scenario_linear_system);
+  scenario("identidades_polinomiais", scenario_polynomial_identities);
+  scenario("conversao_angular", scenario_angle_conversion);
+  scenario("progressao_geometrica", scenario_geometric_progression);
+  scenario("numeros_complexos", scenario_complex_numbers);
+  scenario("cilindro_plano_inclinado", scenario_cilindro_plano_inclinado);
+  scenario("oscilador_anarmonico_perturbativo", scenario_oscilador_anarmonico_perturbativo);
 
   return report("Cenarios de fisica/mathematics: usabilidade da API ok");
 }

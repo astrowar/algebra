@@ -334,22 +334,22 @@ void test_gr_f2_cabeca_ausencia_e_lookup() {
 
 static int symmath_suite_core_integrity() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-integrity\n";
-  scenario("igualdade-estavel", test_igualdade_estavel);
-  scenario("equivalencia-canonica", test_equivalencia_canonica);
-  scenario("equivalencia-polinomial", test_equivalencia_polinomial);
-  scenario("nao-equivalencias", test_nao_equivalencias);
-  scenario("equivalencia-dominio", test_equivalencia_dominio);
-  scenario("torre-soundness-pins", test_tower_soundness_pins);
-  scenario("matriz-formulas", test_matriz_formulas);
-  scenario("equivalencia-budget", test_equivalencia_budget);
-  scenario("ordem-de-valores", test_ordem_de_valores);
-  scenario("ordem-estrutural", test_ordem_estrutural);
-  scenario("ordem-total-node-types", test_ordem_total_cobre_todos_node_types);
+  scenario("igualdade_estavel", test_igualdade_estavel);
+  scenario("equivalencia_canonica", test_equivalencia_canonica);
+  scenario("equivalencia_polinomial", test_equivalencia_polinomial);
+  scenario("nao_equivalencias", test_nao_equivalencias);
+  scenario("equivalencia_dominio", test_equivalencia_dominio);
+  scenario("torre_soundness_pins", test_tower_soundness_pins);
+  scenario("matriz_formulas", test_matriz_formulas);
+  scenario("equivalencia_budget", test_equivalencia_budget);
+  scenario("ordem_de_valores", test_ordem_de_valores);
+  scenario("ordem_estrutural", test_ordem_estrutural);
+  scenario("ordem_total_node_types", test_ordem_total_cobre_todos_node_types);
   scenario("invariantes", test_invariantes);
   scenario("cabecalhos", test_cabecalhos);
-  scenario("indices-e-traps", test_indices_e_traps);
-  scenario("motivos-de-falha", test_motivos_de_falha);
-  scenario("gr-F2-cabeca-ausencia-e-lookup", test_gr_f2_cabeca_ausencia_e_lookup);
+  scenario("indices_e_traps", test_indices_e_traps);
+  scenario("motivos_de_falha", test_motivos_de_falha);
+  scenario("gr_f2_cabeca_ausencia_e_lookup", test_gr_f2_cabeca_ausencia_e_lookup);
   return report("core-integrity valida");
 }
 

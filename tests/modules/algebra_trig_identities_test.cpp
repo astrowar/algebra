@@ -82,7 +82,7 @@ std::vector<double> safe_points() { return {0.3, -1.1, 2.0}; }
 // --- grupo 1: fábricas públicas -------------------------------------------------
 
 void test_fabricas_publicas() {
-  group("fabricas-transcendentes");
+  group("fabricas_transcendentes");
   check(sinh(X()) == make_fn(FnKind::Sinh, {X()}), "fábrica sinh produz Fn(Sinh)");
   check(cosh(X()) == make_fn(FnKind::Cosh, {X()}), "fábrica cosh produz Fn(Cosh)");
   check(tanh(X()) == make_fn(FnKind::Tanh, {X()}), "fábrica tanh produz Fn(Tanh)");
@@ -107,7 +107,7 @@ void test_fabricas_publicas() {
 // --- grupo 2: valores especiais exatos -------------------------------------------
 
 void test_valores_especiais() {
-  group("valores-especiais");
+  group("valores_especiais");
   check(equivalent(sin(number(0)), number(0)), "T-level: sin(0)=0");
   check(equivalent(cos(number(0)), number(1)), "T-level: cos(0)=1");
   check(equivalent(tan(number(0)), number(0)), "T-level: tan(0)=0");
@@ -151,7 +151,7 @@ void test_identidades_pitagoricas_e_hiperbolicas() {
 // Origem: docs/archive/notes_unit5_design.md:18 (FALTA registrada) + forma fechada de
 // ∫cosh²dx da família G&R 2.414 (primitiva conferida à mão por diferenciação).
 void test_pitagorica_hiperbolica_trg05() {
-  group("trg05-pitagorica-hyperbolica");
+  group("trg05_pitagorica_hyperbolica");
   const Expression ch2 = pow(cosh(X()), number(2));
   const Expression sh2 = pow(sinh(X()), number(2));
   check(equivalent(ch2, add({number(1), sh2})), "cosh²x = 1 + senh²x (TRG-05/U5)");
@@ -176,7 +176,7 @@ void test_pitagorica_hiperbolica_trg05() {
 }
 
 void test_identidades_logarithmicas() {
-  group("identidades-log");
+  group("identidades_log");
   Assumptions positive_x{positive(X())};
   Assumptions real_x{real(X())};
   const Expression product_log = log(mul({number(2), X()}));
@@ -195,7 +195,7 @@ void test_identidades_logarithmicas() {
 }
 
 void test_inversas_trigonometricas() {
-  group("inversas-trig");
+  group("inversas_trig");
   check(equivalent(tan(arctan(X())), X()), "tan(arctan x)=x incondicional");
   Assumptions bounded{greater(X(), number(-1)), less(X(), number(1))};
   check(equivalent(sin(arcsin(X())), X(), bounded), "sin(arcsin x)=x sob −1<x<1 declarado");
@@ -269,7 +269,7 @@ void test_simplificacao_com_identidades() {
 // --- grupo 6: domínio e recusas honestas ------------------------------------------
 
 void test_dominio_e_recusas() {
-  group("dominio-recusas");
+  group("dominio_recusas");
   EXPECT_REJECT(rational(1, 0), "denominador zero é recusado na fábrica (A016)");
   // Conversão para os imaginários exige Complex completo: sqrt(-1) NÃO vira i aqui.
   check(!equivalent(sqrt(number(-1)), constant("i")),
@@ -301,7 +301,7 @@ void test_dominio_e_recusas() {
 // estruturais EXATOS (açúcar ≡ pow por construção), impressão estável pinada e conferência
 // numérica independente contra o host (tol 1e-10, mission_rules §7).
 void test_dec06_fabricas_acucar() {
-  group("dec06-fabricas-acucar");
+  group("dec06_fabricas_acucar");
   check(sec(X()) == pow(cos(X()), number(-1)), "SEC: sec(x) ≡ pow(cos x,−1) pela própria construção");
   check(csc(X()) == pow(sin(X()), number(-1)), "CSC: csc(x) ≡ pow(sin x,−1)");
   check(sech(Y()) == pow(cosh(Y()), number(-1)), "SECH: sech(y) ≡ pow(cosh y,−1)");
@@ -336,7 +336,7 @@ void test_dec06_fabricas_acucar() {
 // da identidade hiperbólica já presente (cosh²−sinh²=1) dividida por cosh². Sem resposta
 // pré-programada: a prova sai do motor de identidades via equivalent().
 void test_dec06_pitagorica_com_reciproco() {
-  group("dec06-pitagorica-reciproca");
+  group("dec06_pitagorica_reciproca");
   const Expression t2 = pow(tanh(X()), number(2));
   const Expression s2 = pow(sech(X()), number(2));
   check(equivalent(t2, add({number(1), mul({number(-1), s2})})),
@@ -382,7 +382,7 @@ Assumptions acos_interval() {
 // Prova sob hypotheses explícitas + AUSÊNCIA sempre sem hypothesis + adversariais de
 // intervalo errado / par trocado (regra D3: ausência ≠ palpite).
 void test_dec04_provas_e_ausencias() {
-  group("dec04-ramos-principais");
+  group("dec04_ramos_principais");
   const Assumptions asin_tan{asin_tan_interval()};
   const Assumptions acos{acos_interval()};
   // (i-a) PROVA sob hypotheses explícitas.
@@ -416,7 +416,7 @@ void test_dec04_provas_e_ausencias() {
 // Verificação NUMÉRICA independente nos host libs (std::asin/sin/..., tol 1e-10): dentro dos
 // intervalos a identidade confere; FORA dela o host confirma que quebra (ausência é factual).
 void test_dec04_verificacao_numerica() {
-  group("dec04-verificacao-numerica");
+  group("dec04_verificacao_numerica");
   for (const double point : {-1.4, -0.3, 0.7, 1.4}) {   // pontos em (−π/2, π/2)
     check_numeric(std::asin(std::sin(point)), point, "arcsin(sin x)=x confere com o host dentro");
     check_numeric(std::atan(std::tan(point)), point, "arctan(tan x)=x confere com o host dentro");
@@ -436,7 +436,7 @@ void test_dec04_verificacao_numerica() {
 // de log/potências já pressupõem o ramo principal (corte em (−∞,0], guards real/positive);
 // aqui ficam PINADAS com goldens + dupla verificação, sem machinery novo.
 void test_dec04_convencao_log_potencias() {
-  group("dec04-convencao-log-potencias");
+  group("dec04_convencao_log_potencias");
   const Assumptions positive_x{positive(X())};
   check(equivalent(log(exp(X())), X(), assumptions({real(X())})),
         "CONVENÇÃO: log(exp x)=x sob real(x) (ramo principal do log)");
@@ -485,7 +485,7 @@ struct Equ001Atoms {
 };
 
 void test_equ001_colapso_circular() {
-  group("equ001-colapso-circular");
+  group("equ001_colapso_circular");
   const Equ001Atoms a;
   const Expression cos2x = make_fn(FnKind::Cos, {mul({number(2), X()})});
   const auto negated = [](const Expression& e) { return mul({number(-1), e}); };
@@ -507,7 +507,7 @@ void test_equ001_colapso_circular() {
 }
 
 void test_equ001_colapso_hyperbolicas() {
-  group("equ001-colapso-hiperbolicas");
+  group("equ001_colapso_hiperbolicas");
   const Equ001Atoms a;
   const Expression cosh2x = make_fn(FnKind::Cosh, {mul({number(2), X()})});
   const auto negated = [](const Expression& e) { return mul({number(-1), e}); };
@@ -526,7 +526,7 @@ void test_equ001_colapso_hyperbolicas() {
 }
 
 void test_equ001_colapso_numerico() {
-  group("equ001-colapso-numerico");
+  group("equ001_colapso_numerico");
   const Equ001Atoms a;
   for (const double point : safe_points()) {
     check_numeric(neval(add({a.s2, a.nc2}), point), -std::pow(std::cos(point), 2) +
@@ -602,7 +602,7 @@ void trg03_negativos_ausencia_honesta() {
 }
 
 void test_trg03_valores_especiais() {
-  group("trg03-valores-especiais");
+  group("trg03_valores_especiais");
   trg03_positivos();
   trg03_periodo_e_forma_expandida();
   trg03_negativos_ausencia_honesta();

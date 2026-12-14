@@ -1459,7 +1459,7 @@ void test_gr_definidas_ftc() {
 // polos removíveis (cancelamento tipo x²/x) dobram em valor finito e NÃO disparam.
 // Intervalos inclusivos: FTC exige continuidade no FECHADO — polo na borda também vira Divergent.
 void test_cal001_gate_polo_interior() {
-  group("cal001-gate-polo-interior");
+  group("cal001_gate_polo_interior");
   const auto div_on = [](const Expression& f, long long lo, long long hi) {
     const IntegrationResult r =
         integrate_definite(f, IteratedRange{X(), number(lo), number(hi)}, IntegrateOptions{});
@@ -1494,7 +1494,7 @@ void test_cal001_gate_polo_interior() {
 // Vizinhos OBRIGATÓRIOS da decisão humana (resolvidos ou Ausentes COM RAZÃO) + adversarial do
 // lote. Verificação independente: valores À MÃO comparados estruturalmente contra a forma publicada.
 void test_xdo07_rota_valor_principal() {
-  group("xdo07-rota-valor-principal");
+  group("xdo07_rota_valor_principal");
   const auto pv_of = [](const Expression& f, long long lo, long long hi) {
     return integrate_definite(f, IteratedRange{X(), number(lo), number(hi)}, IntegrateOptions{});
   };
@@ -1617,7 +1617,7 @@ void dec11_guard_pins() {
 }
 
 void test_dec11_dominio_restrito() {
-  group("dec11-dominio-restrito");
+  group("dec11_dominio_restrito");
   dec11_closed_family_pins();
   dec11_neighbour_channel_pins();
   dec11_guard_pins();
@@ -1642,45 +1642,45 @@ void test_camada_parametrica();
 // por capítulo TEMÁTICO com a ORDEM EXATA dos scenario(...) preservada statement a statement.
 // O cenário DEC-11A é APÊNDICE no fim (não reordena nenhum registro existente).
 void register_scenario_groups_policies_gr() {
-  scenario("politicas-integration", test_politicas_integration);
-  scenario("integracao-imediata", test_integracao_imediata);
-  scenario("ausencia-honesta", test_ausencia_honesta);
-  scenario("integrais-elementares", test_integrais_elementares);
-  scenario("substituicao-linear", test_substituicao_linear);
-  scenario("integrais-logaritimicas", test_integrais_logaritimicas);
-  scenario("integrais-arcotg", test_integrais_arcotg);
-  scenario("integrais-definidas", test_integrais_definidas);
-  scenario("definidas-honestas", test_definidas_honestas);
-  scenario("gr-substituicao-linear-201", test_gr_substituicao_linear_201);
-  scenario("gr-potencias-afins", test_gr_potencias_afins);
-  scenario("gr-log-lineares", test_gr_log_lineares);
-  scenario("gr-log-quadraticos", test_gr_log_quadraticos);
-  scenario("gr-arctg-unitario", test_gr_arctg_unitario);
-  scenario("gr-exponencial-231", test_gr_exponencial_231);
+  scenario("politicas_integration", test_politicas_integration);
+  scenario("integracao_imediata", test_integracao_imediata);
+  scenario("ausencia_honesta", test_ausencia_honesta);
+  scenario("integrais_elementares", test_integrais_elementares);
+  scenario("substituicao_linear", test_substituicao_linear);
+  scenario("integrais_logaritimicas", test_integrais_logaritimicas);
+  scenario("integrais_arcotg", test_integrais_arcotg);
+  scenario("integrais_definidas", test_integrais_definidas);
+  scenario("definidas_honestas", test_definidas_honestas);
+  scenario("gr_substituicao_linear_201", test_gr_substituicao_linear_201);
+  scenario("gr_potencias_afins", test_gr_potencias_afins);
+  scenario("gr_log_lineares", test_gr_log_lineares);
+  scenario("gr_log_quadraticos", test_gr_log_quadraticos);
+  scenario("gr_arctg_unitario", test_gr_arctg_unitario);
+  scenario("gr_exponencial_231", test_gr_exponencial_231);
 }
 
 void register_scenario_groups_levels() {
-  scenario("gr-hiperbolicas-241", test_gr_hiperbolicas_241);
-  scenario("gr-trig-lineares-2531", test_gr_trig_lineares_2531);
-  scenario("gr-combinacoes-202", test_gr_combinacoes_202);
-  scenario("l1-cancelamento-racional", test_l1_cancelamento_racional);
-  scenario("l2-linearidade", test_l2_linearidade);
-  scenario("l4-substituicao-generica", test_l4_substituicao_generica);
-  scenario("l7-partes-liate", test_l7_partes_liate);
-  scenario("l8-fracoes-parciais", test_l8_fracoes_parciais);
-  scenario("l9-divisao-impropria", test_l9_divisao_impropria);
-  scenario("int02-multi-quadraticas", test_int02_multi_quadraticas);
-  scenario("unidade2-torres-expoentes", test_unidade2_torres_expoentes);
+  scenario("gr_hiperbolicas_241", test_gr_hiperbolicas_241);
+  scenario("gr_trig_lineares_2531", test_gr_trig_lineares_2531);
+  scenario("gr_combinacoes_202", test_gr_combinacoes_202);
+  scenario("l1_cancelamento_racional", test_l1_cancelamento_racional);
+  scenario("l2_linearidade", test_l2_linearidade);
+  scenario("l4_substituicao_generica", test_l4_substituicao_generica);
+  scenario("l7_partes_liate", test_l7_partes_liate);
+  scenario("l8_fracoes_parciais", test_l8_fracoes_parciais);
+  scenario("l9_divisao_impropria", test_l9_divisao_impropria);
+  scenario("int02_multi_quadraticas", test_int02_multi_quadraticas);
+  scenario("unidade2_torres_expoentes", test_unidade2_torres_expoentes);
   register_unit_scenarios();
 }
 
 void register_scenario_groups_tail() {
-  scenario("unidade3-radical-oracle", test_unidade3_radical_oracle);
-  scenario("gr-definidas-ftc", test_gr_definidas_ftc);
-  scenario("cal001-gate-polo-interior", test_cal001_gate_polo_interior);
-  scenario("xdo07-rota-valor-principal", test_xdo07_rota_valor_principal);
+  scenario("unidade3_radical_oracle", test_unidade3_radical_oracle);
+  scenario("gr_definidas_ftc", test_gr_definidas_ftc);
+  scenario("cal001_gate_polo_interior", test_cal001_gate_polo_interior);
+  scenario("xdo07_rota_valor_principal", test_xdo07_rota_valor_principal);
   register_gr_and_series_scenarios();
-  scenario("dec11-dominio-restrito", test_dec11_dominio_restrito);   // apêndice: ordem alheia intacta
+  scenario("dec11_dominio_restrito", test_dec11_dominio_restrito);   // apêndice: ordem alheia intacta
 }
 
 void register_scenario_groups() {
@@ -1691,15 +1691,15 @@ void register_scenario_groups() {
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
 void register_unit_scenarios() {
-  scenario("unidade5-recorrencias-pares", test_unidade5_recorrencias_pares);
-  scenario("unidade5-recorrencias-impares", test_unidade5_recorrencias_impares);
-  scenario("unidade6-sqrt-quadraticas", test_unidade6_sqrt_quadraticas);
-  scenario("unidade6-ausencias", test_unidade6_ausencias);
-  scenario("unidade7-definicao-produto-soma", test_unidade7_definicao_produto_soma);
-  scenario("unidade7-produto-quadrados-resolvido", test_unidade7_produto_quadrados_resolvido);
-  scenario("unidade7-fechamento-orbite", test_unidade7_fechamento_orbite);
-  scenario("unidade7-reciproca-e-log-potencias", test_unidade7_reciproca_log_pot);
-  scenario("camada-parametrica-integracao", test_camada_parametrica);
+  scenario("unidade5_recorrencias_pares", test_unidade5_recorrencias_pares);
+  scenario("unidade5_recorrencias_impares", test_unidade5_recorrencias_impares);
+  scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas);
+  scenario("unidade6_ausencias", test_unidade6_ausencias);
+  scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
+  scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);
+  scenario("unidade7_fechamento_orbite", test_unidade7_fechamento_orbite);
+  scenario("unidade7_reciproca_e_log_potencias", test_unidade7_reciproca_log_pot);
+  scenario("camada_parametrica_integracao", test_camada_parametrica);
 }
 
 // --- Camada paramétrica (missão paramétrica A): frações parciais com coeficientes-símbolo ------
@@ -2172,19 +2172,19 @@ void test_abstract_symmetric_absences() {
 }
 
 void register_gr_and_series_scenarios() {
-  scenario("series-polino", test_series_polino_maclaurin);
-  scenario("series-transcendentais", test_series_transcendentais);
-  scenario("series-cos-exp-log", test_series_cos_exp_log);
-  scenario("series-degenerados", test_series_degenerados);
-  scenario("operacoes-serie", test_operacoes_serie);
-  scenario("gr-F7-residual-truncamento-e-traps", test_gr_f7_residual_truncamento_e_traps);
-  scenario("int04-fusao-termos-semelhantes", test_int04_fusao_termos_semelhantes);
-  scenario("dec06-int06-reciprocos", test_dec06_int06_reciprocos);
-  scenario("int03-multiplicidad-cuadratica", test_int03_multiplicidad_cuadratica);
-  scenario("int01-retail-u7", test_int01_retail_u7);
-  scenario("int09-l10-ausencias-u-raiz", test_int09_l10_ausencias_u_raiz);
-  scenario("[ABSTRACT-S2B] integral-simetrico-odd", test_abstract_symmetric_odd_integral);
-  scenario("[ABSTRACT-S2B] integral-simetrico-ausencias", test_abstract_symmetric_absences);
+  scenario("series_polino", test_series_polino_maclaurin);
+  scenario("series_transcendentais", test_series_transcendentais);
+  scenario("series_cos_exp_log", test_series_cos_exp_log);
+  scenario("series_degenerados", test_series_degenerados);
+  scenario("operacoes_serie", test_operacoes_serie);
+  scenario("gr_f7_residual_truncamento_e_traps", test_gr_f7_residual_truncamento_e_traps);
+  scenario("int04_fusao_termos_semelhantes", test_int04_fusao_termos_semelhantes);
+  scenario("dec06_int06_reciprocos", test_dec06_int06_reciprocos);
+  scenario("int03_multiplicidad_cuadratica", test_int03_multiplicidad_cuadratica);
+  scenario("int01_retail_u7", test_int01_retail_u7);
+  scenario("int09_l10_ausencias_u_raiz", test_int09_l10_ausencias_u_raiz);
+  scenario("abstract_s2b_integral_simetrico_odd", test_abstract_symmetric_odd_integral);
+  scenario("abstract_s2b_integral_simetrico_ausencias", test_abstract_symmetric_absences);
 }
 
 SYM_MATH_REGISTER("calculus_integral_series", "calculus", symmath_suite_calculus_integral_series)

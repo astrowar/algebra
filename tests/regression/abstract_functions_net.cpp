@@ -24,7 +24,7 @@ Identifier G() { return Identifier{"g"}; }
 // Testamos a ESTRUTURA hoje (fator 2 presente + operador derivada presente); quando um canal
 // de notação f' amadurecer, o esperado nominal entra sem mudar o esqueleto do teste.
 void chain_rule_coefficients() {
-  group("ABSTRATA: regra da cadeia — coeficiente interno aparece (DEC-A=A1)");
+  group("abstrata_regra_da_cadeia_coeficiente_interno_aparece_dec_a_a1");
   const Expression x = X();
   const Expression fx2 = custom_function(F(), {N(2) * x});
   const Expression derivative = differentiate(fx2, x);
@@ -56,7 +56,7 @@ void chain_rule_coefficients() {
 
 // f(x)·f(y) NÃO colapsa em f(xy); f e g são distintos. Soundness de identidade abstrata.
 void no_wrong_collapses() {
-  group("ABSTRATA: sem colapso indevido (f(x)f(y) ≠ f(xy); f ≠ g)");
+  group("abstrata_sem_colapso_indevido_f_x_f_y_f_xy_f_g");
   const Expression x = X(), y = Y();
   check(!equivalent(custom_function(F(), {x}) * custom_function(F(), {y}),
                     custom_function(F(), {x * y})),
@@ -73,7 +73,7 @@ void no_wrong_collapses() {
 // Ausência numérica honesta: n_value/trusted_value sobre função abstrata devolvem AUSÊNCIA
 // tipada (nullopt / bound Unknown), nunca um zero mágico.
 void numeric_absence_is_typed() {
-  group("ABSTRATA: avaliação numérica em ausência (DEC-07=F10)");
+  group("abstrata_avaliacao_numerica_em_ausencia_dec_07_f10");
   const Approximation approximation = n_value(custom_function(F(), {X()}), 30);
   check(!approximation.trustworthy(), "n_value(f(x)): bound Unknown — sem aproximação confiável");
   check(trusted_value(approximation) == std::nullopt,
@@ -83,7 +83,7 @@ void numeric_absence_is_typed() {
 
 // Limite em ausência: lim f(x)/x @0 é Unknown — o motor não chuta L'Hôpital sobre átomos.
 void limit_on_abstract_is_unknown() {
-  group("ABSTRATA: limite sobre função abstrata");
+  group("abstrata_limite_sobre_funcao_abstrata");
   const LimitResult result = limit(custom_function(F(), {X()}) / X(), limit_point(X(), N(0)));
   check(result.status == LimitStatus::Unknown || !result.resolved(),
       "lim f(x)/x@0: ausência honesta (sem valor inventado)");
@@ -94,7 +94,7 @@ void symmetric_integral_gates();   // definida abaixo; dividida para caber no po
 // Predicados contraditórios com o catálogo são RECUSADOS na entrada com motivo nomeado:
 // even(sin) contradiz a paridade conhecida do catálogo ([ABSTRACT-S2F P1/P4]).
 void contradictory_parities_rejected_at_entry() {
-  group("ABSTRATA: predicado contraditório recusado (even(sin)) [ABSTRACT-S2F]");
+  group("abstrata_predicado_contraditorio_recusado_even_sin_abstract_s2f");
   EXPECT_REJECT({ Assumptions rejected{even(sin(X()))}; (void)rejected; },
                 "even(sin(x)) é recusado na fábrica (paridade do catálogo é CONHECIDA)");
   EXPECT_REJECT({ Assumptions rejected{odd(cos(X()))}; (void)rejected; },
@@ -135,7 +135,7 @@ void symmetric_integral_gates() {
 // Casos esperado-AUSÊNCIA ligados a decisões pendentes: aqui ONLY-se registra a ausência
 // atual; quando a decisão landear, trocam de veredito sem reescrever o esqueleto.
 void pending_decision_placeholders() {
-  group("ABSTRATA: placeholders de decisões pendentes (não inventar superfície)");
+  group("abstrata_placeholders_de_decisoes_pendentes_nao_inventar_superficie");
   const Expression x = X();
   // Differentiable(f) como predicado (DEC-C/fase 3 da proposta): ainda NÃO existe em PredicateKind.
   // Registro mensurável: só os predicados documentados existem hoje.
@@ -151,12 +151,12 @@ void pending_decision_placeholders() {
 }  // namespace
 
 static int symmath_suite_abstract_functions_net() {
-  scenario("cadeia com coeficientes", chain_rule_coefficients);
-  scenario("sem colapsos indevidos", no_wrong_collapses);
-  scenario("ausência numérica tipada", numeric_absence_is_typed);
-  scenario("limite em ausência", limit_on_abstract_is_unknown);
-  scenario("paridades contraditórias recusadas", contradictory_parities_rejected_at_entry);
-  scenario("placeholders de decisões", pending_decision_placeholders);
+  scenario("cadeia_com_coeficientes", chain_rule_coefficients);
+  scenario("sem_colapsos_indevidos", no_wrong_collapses);
+  scenario("ausencia_numerica_tipada", numeric_absence_is_typed);
+  scenario("limite_em_ausencia", limit_on_abstract_is_unknown);
+  scenario("paridades_contraditorias_recusadas", contradictory_parities_rejected_at_entry);
+  scenario("placeholders_de_decisoes", pending_decision_placeholders);
 
   std::cout << "\nabstract_functions_net: checks=" << checks() << " failures=" << failures() << "\n";
   return failures() == 0 ? 0 : 1;

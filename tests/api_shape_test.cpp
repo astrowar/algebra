@@ -51,7 +51,7 @@ void test_symbol_identity() {
 #endif
 
 void test_arbitrary_precision_integer() {
-  group("inteiros-arbitrarios");
+  group("inteiros_arbitrarios");
 
   const Integer big_product = Integer{9223372036854775807LL} * Integer{9223372036854775807LL};
   check(!big_product.fits_long_long(), "produto de dois LLONG_MAX excede long long (D7 resolvido)");
@@ -223,7 +223,7 @@ void check_apart_factorizacao_q() {
 }
 
 void test_stub_contract() {
-  group("contrato-stub");
+  group("contrato_stub");
   // Fase 3: expand/factor/simplify racionais são REAIS — as assersões fixam valores dourados
   // (fontes: CSV A01–A07, algebra_old expression_expand/factor/collect), não mais identidade.
   const Expression e1 = pow(X() + 1, 3);
@@ -280,7 +280,7 @@ void meta_legacy_metadata_pins() {
 
 
 void test_engine_and_status() {
-  group("motor-e-status");
+  group("motor_e_status");
   auto rules = transformation_rules({algebraic_rules(), polynomial_rules(), rational_rules()});
   check(rules.size() == 6, "conjuntos predefinidos tem conteudo real (3+2+1 regras distintas)");
   TransformResult result = transform(pow(X() + 1, 2), rules);
@@ -350,7 +350,7 @@ void test_purity() {
 // ---------------------------------------------------------------------------
 
 void test_typed_representation() {
-  group("semantica-tipada");
+  group("semantica_tipada");
   check(rational(1, 2).rational_value() == Rational(1, 2), "numero e par de inteiros normalizado");
   check(rational(2, 4).rational_value() == Rational(1, 2), "literal armazenado reduzido");
   check(rational(4, -2).rational_value() == Rational(-2), "sinal normalizado no numerador");
@@ -369,7 +369,7 @@ void test_typed_representation() {
 // ---------------------------------------------------------------------------
 
 void test_functions_and_composition() {
-  group("funcoes-e-composicao");
+  group("funcoes_e_composicao");
 
   // lambda({x}, x^2 + 1) e um valor: pode ser guardado, comparado e aplicado.
   const Expression square = lambda({Identifier(std::string_view("x"))}, pow(X(), 2) + 1);
@@ -404,7 +404,7 @@ void test_functions_and_composition() {
 // ---------------------------------------------------------------------------
 
 void test_patterns() {
-  group("padroes-e-regras");
+  group("padroes_e_regras");
 
   const Identifier p{std::string_view("p")};
   // Padrao como valor: construivel, comparavel, sem string na semantica.
@@ -487,7 +487,7 @@ void test_patterns() {
 // ---------------------------------------------------------------------------
 
 void test_definitions() {
-  group("definicoes-e-avaliacao");
+  group("definicoes_e_avaliacao");
 
   const Identifier f{std::string_view("f")};
   const Pattern any_arg = any();
@@ -591,7 +591,7 @@ ExprFunction identity_fn();
 // ---------------------------------------------------------------------------
 
 void test_functional_operations() {
-  group("operacoes-funcionais");
+  group("operacoes_funcionais");
 
   // Listas como valores da AST: host de resultados multiplas.
   const Expression coefficients = list({number(1), number(2), number(3)});
@@ -671,7 +671,7 @@ void test_apply_semantics() {
 // ---------------------------------------------------------------------------
 
 void test_map_levels() {
-  group("map-por-niveis");
+  group("map_por_niveis");
 
   // Nivel e um valor tipado, nao uma lista de inteiros nem texto.
   check(level_spec_equal(first_level(), LevelSpec{1, false}), "padrao de Map eh nivel 1");
@@ -703,7 +703,7 @@ void test_map_levels() {
 // ---------------------------------------------------------------------------
 
 void test_part_addresses() {
-  group("part-enderecos");
+  group("part_enderecos");
 
   // O endereco declara a especie de selecao; nao e um inteiro solto.
   check(index_equal(position(2), Index{IndexKind::Position, 2, 0}), "position eh 1-based");
@@ -738,7 +738,7 @@ void test_part_addresses() {
 // ---------------------------------------------------------------------------
 
 void test_simplify_options() {
-  group("simplificacao-opcoes");
+  group("simplificacao_opcoes");
 
   // Criterio de complexidade e um valor comparavel.
   const ComplexityFunction count = node_count_cost();
@@ -797,7 +797,7 @@ void test_simplify_options() {
 // ---------------------------------------------------------------------------
 
 void test_feedback_contracts() {
-  group("contratos-feedback");
+  group("contratos_feedback");
 
   // 3.1 — invariantes de construcao verificaveis.
   check(node_invariants_hold(pow(X(), 2)), "Pow com dois operandos e valido");
@@ -842,7 +842,7 @@ void test_feedback_contracts() {
 // ---------------------------------------------------------------------------
 
 void test_pending_feedback_contracts() {
-  group("contratos-pendentes-feedback");
+  group("contratos_pendentes_feedback");
 
   // 3.3 — tres categorias de falha, com diagnostico enumerado.
   check(std::string(failure_kind_name(FailureKind::None)) == "none",
@@ -919,7 +919,7 @@ void test_pending_feedback_contracts() {
 // ---------------------------------------------------------------------------
 
 void test_feedback_contract_details() {
-  group("contratos-dos-feedbacks-anteriores");
+  group("contratos_dos_feedbacks_anteriores");
 
   // Variantes defensivas distinguem "nao eh Rational" de "eh zero".
   check(X().try_rational() == std::nullopt, "try_rational em simbolo nao-literal");
@@ -1037,7 +1037,7 @@ void xdo03_regiao_block(const Expression& source) {
 
 
 void test_calculus_surface() {   // janela do detector fl: só ESTE parênteses conta acima
-  group("calculus-superficie");
+  group("calculus_superficie");
 
   // Derivacao: assinatura e contrato REAL (regras formais da fase 4a).
   const Expression source = sin(pow(X(), 2)) * X();
@@ -1174,7 +1174,7 @@ void test_calculus_surface() {   // janela do detector fl: só ESTE parênteses 
 // ---------------------------------------------------------------------------
 
 void test_core_gaps() {
-  group("lacunas-do-nucleo");
+  group("lacunas_do_nucleo");
 
   // Valores estendidos: fora de Rational, porque ∞ não é racional.
   check(is_extended(positive_infinity()) && extended_kind_of(positive_infinity()) ==
@@ -1260,7 +1260,7 @@ void check_numeric_projection(const Expression& equation,
 }
 
 void test_solver_surface() {
-  group("solver-superficie");
+  group("solver_superficie");
 
   // Equacoes sao Expressions, nao Assumptions (D15 fechado nesse nível).
   const Expression equation = cond_equal(pow(X(), 2) - number(1), number(0));
@@ -1314,7 +1314,7 @@ void test_solver_surface() {
 // ---------------------------------------------------------------------------
 
 void test_known_limitations() {
-  group("limitacoes-conhecidas");
+  group("limitacoes_conhecidas");
   // ESTAS ASSERCOES FIXAM LIMITACOES ATUAIS, nao contratos. Quando a decisao abaixo mudar,
   // a correção é atualizar ESTE arquivo: falha aqui significa "decisão avançou", nunca
   // "regressão introduzida".
@@ -1350,7 +1350,7 @@ void check_transcendental_roundtrips() {
 
 
 void test_symbol_coverage() {
-  group("cobertura-simbolos");
+  group("cobertura_simbolos");
 
   // Catalogo completo de funcoes elementares: ida e volta nome <-> enumerador.
   const std::vector<std::pair<FnKind, const char*>> catalogue{
@@ -1463,7 +1463,7 @@ void check_bounded_value_conversion() {
 }
 
 void test_latest_review_contracts() {
-  group("contratos-do-ultimo-ciclo");
+  group("contratos_do_ultimo_ciclo");
 
   // Ordem negativa é entrada inválida, não silêncio.
   EXPECT_REJECT(differentiate(pow(X(), 2), X(), -1),
@@ -1519,7 +1519,7 @@ void test_latest_review_contracts() {
 // ---------------------------------------------------------------------------
 
 void test_structural_order() {
-  group("ordem-estrutural-total");
+  group("ordem_estrutural_total");
 
   // Reflexividade e antissimetria em uma amostra de formas distintas.
   const std::vector<Expression> sample{
@@ -1614,7 +1614,7 @@ void test_structural_order() {
 // ---------------------------------------------------------------------------
 
 void test_asymmetric_boundaries() {
-  group("fronteiras-de-contratos");
+  group("fronteiras_de_contratos");
 
   // "Sem solução" versus "não sei": lista vazia sozinha não prova nada.
   const SolutionSet solved = solve({cond_equal(X(), number(0))}, {X()});
@@ -1668,7 +1668,7 @@ void test_asymmetric_boundaries() {
 // ---------------------------------------------------------------------------
 
 void test_matrices() {
-  group("matrizes-como-valores");
+  group("matrizes_como_valores");
 
   const Matrix small = Matrix::from_rows({{X(), number(2)}, {number(3), Y()}});
   check(small.rows() == 2 && small.cols() == 2, "from_rows define dimensoes");
@@ -1745,7 +1745,7 @@ void test_matrices() {
 // ---------------------------------------------------------------------------
 
 void test_exactness_vs_floating_point() {
-  group("exatismo-versus-ponto-flutuante");
+  group("exatismo_versus_ponto_flutuante");
 
   // Iteração exata: x = num/den com den > 0; um passo é num <- 3*num, den <- 2*den, tira a parte
   // inteira pelo resto da divisão. Nenhum double entra aqui.
@@ -1811,7 +1811,7 @@ static Expression index_symbol() { return symbol("i"); }
 static Expression cos_of_x() { return custom_function(Identifier{"cosine_custom"}, {symbol("x")}); }
 
 void test_numeric_axis_declarations() {
-  group("eixo-numerico-declarado");
+  group("eixo_numerico_declarado");
 
   // Nomes diagnosticáveis de todos os enums novos: string não é semântica, mas precisa existir.
   check(std::string(bound_kind_name(BoundKind::Rigorous)) == "rigorous" &&
@@ -2014,7 +2014,7 @@ SolutionSet fixture_three_roots() {
 }  // namespace
 
 void test_multiple_solutions_contract() {
-  group("multiplas-solucoes-com-stub");
+  group("multiplas_solucoes_com_stub");
 
   const SolutionSet fixtures = fixture_three_roots();
   check(fixtures.size() == 3, "fixture carrega três linhas — o tipo suporta multiplicidade");
@@ -2081,7 +2081,7 @@ void test_multiple_solutions_contract() {
 // ---------------------------------------------------------------------------
 
 void test_declared_symbol_coverage() {
-  group("cobertura-simbolos-declarados");
+  group("cobertura_simbolos_declarados");
 
   // Tipos de resultado construídos diretamente: cada um carrega defaults que o chamador depende.
   const CoefficientRule rule{std::vector<long long>{2, 0}, number(3)};
@@ -2184,7 +2184,7 @@ void check_format_into_sem_alocacao() {
 }  // namespace
 
 void test_decimal_formatting() {
-  group("formatacao-decimal");
+  group("formatacao_decimal");
 
   check_decimal_basico();
   check_decimais_especiais_e_dump();

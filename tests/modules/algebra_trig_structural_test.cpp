@@ -760,30 +760,30 @@ void test_trg_recomposicao_pitagorica() {
 
 static int symmath_suite_algebra_trig_structural() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
-  scenario("transformacoes-trig", test_transformacoes_trig);
-  scenario("power-e-complex", test_power_e_complex);
-  scenario("complex-aritmetica-literal", test_complex_aritmetica_literal);
-  scenario("complex-potencias-e-simpl", test_complex_potencias_e_simplificacao);
-  scenario("complex-conjugado", test_complex_conjugado);
-  scenario("complex-modulo", test_complex_modulo);
-  scenario("complex-hospital-host", test_complex_hospital_host);
-  scenario("partes-estruturais", test_partes_estruturais);
-  scenario("comprimento-e-substituicao", test_comprimento_e_substituicao);
-  scenario("avaliacao-inerte", test_avaliacao_inerte);
-  scenario("avaliacao-inteiros-exatos", test_avaliacao_inteiros_exactos);
-  scenario("avaliacao-fracoes-exatas", test_avaliacao_fracoes_exactas);
-  scenario("avaliacao-especiais-exatos", test_avaliacao_especiais_exactos);
-  scenario("avaliacao-aproximada-1e10", test_avaliacao_aproximada_1e10);
-  scenario("avaliacao-promocao-sqrt", test_avaliacao_promocao_e_sqrt);
-  scenario("avaliacao-ausencias", test_avaliacao_ausencias_honestas);
-  scenario("avaliacao-formas-intactas", test_avaliacao_formas_intactas);
-  scenario("dec06-acucar-sem-kind", test_dec06_acucar_sem_kind);
-  scenario("trg04-factor-real", test_trg04_factor_real);
-  scenario("trg04-factor-adversarial", test_trg04_factor_adversarial);
-  scenario("trg04-function-expand-real", test_trg04_function_expand_real);
-  scenario("trg04-function-expand-adversarial", test_trg04_function_expand_adversarial);
-  scenario("cor02-complex-expand-truncamento", test_cor02_complex_expand_truncamento);
-  scenario("trg-recomposicao-pitagorica", test_trg_recomposicao_pitagorica);
+  scenario("transformacoes_trig", test_transformacoes_trig);
+  scenario("power_e_complex", test_power_e_complex);
+  scenario("complex_aritmetica_literal", test_complex_aritmetica_literal);
+  scenario("complex_potencias_e_simpl", test_complex_potencias_e_simplificacao);
+  scenario("complex_conjugado", test_complex_conjugado);
+  scenario("complex_modulo", test_complex_modulo);
+  scenario("complex_hospital_host", test_complex_hospital_host);
+  scenario("partes_estruturais", test_partes_estruturais);
+  scenario("comprimento_e_substituicao", test_comprimento_e_substituicao);
+  scenario("avaliacao_inerte", test_avaliacao_inerte);
+  scenario("avaliacao_inteiros_exatos", test_avaliacao_inteiros_exactos);
+  scenario("avaliacao_fracoes_exatas", test_avaliacao_fracoes_exactas);
+  scenario("avaliacao_especiais_exatos", test_avaliacao_especiais_exactos);
+  scenario("avaliacao_aproximada_1e10", test_avaliacao_aproximada_1e10);
+  scenario("avaliacao_promocao_sqrt", test_avaliacao_promocao_e_sqrt);
+  scenario("avaliacao_ausencias", test_avaliacao_ausencias_honestas);
+  scenario("avaliacao_formas_intactas", test_avaliacao_formas_intactas);
+  scenario("dec06_acucar_sem_kind", test_dec06_acucar_sem_kind);
+  scenario("trg04_factor_real", test_trg04_factor_real);
+  scenario("trg04_factor_adversarial", test_trg04_factor_adversarial);
+  scenario("trg04_function_expand_real", test_trg04_function_expand_real);
+  scenario("trg04_function_expand_adversarial", test_trg04_function_expand_adversarial);
+  scenario("cor02_complex_expand_truncamento", test_cor02_complex_expand_truncamento);
+  scenario("trg_recomposicao_pitagorica", test_trg_recomposicao_pitagorica);
   return report("algebra-trig-structural valida");
 }
 
