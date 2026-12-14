@@ -1049,3 +1049,15 @@ lógica-construção (nodes/format) e os pontos adiados (solver/identidades).
 tests/modules/internal_fn_catalog_test.cpp (expectativas independentes citando IDs TRA); probe de
 variantes de limites byte-idêntico pós-CAT; modo default (-Wall -Wextra -Wpedantic, NO_EXCEPTIONS)
 compila limpo rc=0; module_budget --check rc=0; HY-07 rc=0 (headers públicos intocados).
+
+### 10.7 Coabitação: demo_ode_adaptive (lote `bcbfecd` de impl-odo-roadmap, medido por mim)
+
+Autorizado por coabitação em examples/** sob as condições de tamanho da casa (§10): zero iostream
+(fwrite/snprintf), auto-verificação rc, funções ≤30 linhas — conferidas na releitura (grep iostream=0;
+demo rc=0 no perfil contratual; function_length rc=0). Medições minhas com rebuild limpo do perfil
+contratual HY-03: **stripped canônica (build-embed dinâmico) = 208 398 B**; coluna link estático
+(mundo ESP32) = **231 438 B** — ambos folga larga sob 512 KiB. O número 673 806 B reportado pelo autor
+é build HOST Debug+exceções (não é a régua; aqui fica rotulado para evitar leitura errada).
+Observação estrutural: demo_ode_adaptive NÃO está nas listas foreach de gc-sections/strip/LTO do
+CMakeLists (só add_executable/link/add_test) — os demos não são alvos do loop embarcado; se um dia
+entrarem na régua, acrescentar aos foreach.
