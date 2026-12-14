@@ -101,18 +101,48 @@ Expression symbolic_rhs(const std::vector<Expression>& rest) {
   return simplify(total.is_null() ? number(0) : number(0) - total);
 }
 
+// Dados publicados pela família — base do cheque de frescor do parâmetro (BUG-13):
+// termos restantes da diferença + valor rhs + offset afim opcional.
+std::vector<Expression> published_data(const std::vector<Expression>& rest,
+                                       const Expression& value,
+                                       const Expression& offset) {
+  std::vector<Expression> data{rest.begin(), rest.end()};
+  data.push_back(value);
+  if (!offset.is_null()) data.push_back(offset);
+  return data;
+}
+
+// Parâmetro fresco da família para as dobras B/C (mesmo padrão de frescor do sub-lote D):
+// 'k' primeiro (convenção da casa), 'n' fallback quando k é a própria incógnita OU já ocorre
+// nos dados publicados (rest/value/offset). Ambos capturados ⇒ nullopt ⇒ ausência honesta;
+// binder auto-referencial jamais se publica (BUG-13: gerador π·k na incógnita k criava ponto-
+// fixo espúrio sob Complete).
+std::optional<Expression> family_parameter(const Expression& unknown,
+                                           const std::vector<Expression>& data) {
+  for (const char* name : {"k", "n"}) {
+    const Expression candidate = symbol(name);
+    if (candidate == unknown) continue;
+    bool clash = false;
+    for (const Expression& item : data)
+      if (!item.is_null() && references_unknown(item, candidate)) { clash = true; break; }
+    if (!clash) return candidate;
+  }
+  return std::nullopt;
+}
+
 // Porteiro DEC-S1=A compartilhado pelas dobras B+C: c RACIONAL concreto ⇒ Complete (a prova
 // de completude é a publicação dos geradores ±/período sob bound provado em Q exato); caso
 // contrário BranchLimited POPULADO + condition integer(k). Sem enum novo: o status carrega a
 // informação (prep F2 §3, condição dura do usuário).
 SolutionSet gated_family(const Expression& difference, const Expression& value,
+                         const Expression& param,
                          std::vector<std::vector<Replacement>> generators, const char* stage,
                          const char* complete_note, const char* branch_note) {
   // Os parâmetros diagnósticos só o canal de tracing consome (evapora quando SYMMATH_TRACE off).
   (void)difference; (void)stage; (void)complete_note; (void)branch_note;
   SolutionSet result;
   result.solutions = std::move(generators);
-  result.conditions = Assumptions{}.with(integer(symbol("k")));
+  result.conditions = Assumptions{}.with(integer(param));
   result.status = value.type() == NodeType::Rational ? SolveStatus::Complete
                                                      : SolveStatus::BranchLimited;
   TRACE_STEP(stage, difference, Expression(),
@@ -249,8 +279,11 @@ std::optional<SolutionSet> trig_mono_folder(const Expression& difference,
     if (const auto empty = proved_out_of_range(literal, difference, family_stage(kind)))
       return empty;
   const Expression value = literal ? *literal : symbolic_rhs(rest);
-  const Expression shift = kind == FnKind::Tan ? pi() * symbol("k") : number(2) * pi() * symbol("k");
-  return gated_family(difference, value,
+  // BUG-13: parâmetro FRESCO — sem captura da incógnita nem de símbolos dos dados publicados.
+  const auto param = family_parameter(unknown, published_data(rest, value, Expression()));
+  if (!param) return std::nullopt;   // ambos capturados: ausência honesta, jamais fabricar
+  const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
+  return gated_family(difference, value, *param,
                       replacements_for(unknown, kind, value, shift), family_stage(kind),
                       k_complete_note, k_branch_note);
 }
@@ -272,15 +305,18 @@ std::optional<SolutionSet> trig_affine_folder(const Expression& difference,
   if (const auto empty = proved_out_of_range(literal, difference, "solve/affine_family"))
     return empty;
   const Expression value = literal ? *literal : symbolic_rhs(rest);
+  // BUG-13: mesma guarda de frescor do mono — offset concreta entra no cheque de colisão.
+  const auto param = family_parameter(unknown, published_data(rest, value, affine->offset));
+  if (!param) return std::nullopt;   // ambos capturados: ausência honesta
   const Expression scale = canon_rat_expr(*inverse);
   std::vector<std::vector<Replacement>> generators;
-  for (const Expression& angle : base_angles(kind, value, number(2) * pi() * symbol("k"))) {
+  for (const Expression& angle : base_angles(kind, value, number(2) * pi() * *param)) {
     // b ausente (offset nulo) NÃO entra na construção — push_operand rejeita operando nulo
     // (regra da casa); sem b o ramo é apenas a escala do ângulo-base.
     const Expression shifted = affine->offset.is_null() ? angle : angle - affine->offset;
     generators.push_back({Replacement{unknown, shifted * scale}});
   }
-  return gated_family(difference, value, std::move(generators), "solve/affine_family",
+  return gated_family(difference, value, *param, std::move(generators), "solve/affine_family",
                       k_complete_note, k_branch_note);
 }
 

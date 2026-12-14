@@ -1033,11 +1033,160 @@ void register_fam_d_scenarios() {
   run(golden_fam_d_pegadinha_rational_dependence);
 }
 
+// ==================== BUG-13 (=SLVF-001): parâmetro fresco nas dobras B/C =
+// solve(sin(k)=0,{k}) sob Real NÃO pode publicar geradores auto-referenciais (binder fixava
+// symbol("k") na PRÓPRIA incógnita ⇒ ponto-fixo π/(1−2π)≈−0,5946 com resíduo |sin|=0,56021 é
+// raiz FALSA sob Complete). Correção: as dobras mono/afim usam o padrão de parâmetro fresco do
+// sub-lote D ('k' primeiro, 'n' fallback); ambos capturados ⇒ ausência honesta. Esperado dos
+// casos calculado INDEPENDENTEMENTE via mpmath dps=60 (zeros sin/cos/tan e famílias afins).
+bool node_mentions(const Expression& node, const Expression& target) {
+  if (node == target) return true;
+  for (const Expression& child : node.args())
+    if (node_mentions(child, target)) return true;
+  return false;
+}
+
+// Resíduo da equação ORIGINAL em cada gerador instanciado no parâmetro da família m∈ℤ
+// (padrão M-host tol kTol=1e-10; substitui o param pelo inteiro antes de avaliar).
+template <typename Fn>
+double residual_at(Fn equation_fn, const Expression& generator,
+                   const char* param, long long m) {
+  const Expression instance = subst_symbol(generator, Identifier(param), number(m));
+  bool ok = false;
+  const double value = eval_double_forward(equation_fn(instance), &ok);
+  check(ok, "[BUG-13] gerador avaliável no host após param→inteiro");
+  return value;
+}
+
+Expression gen_of(const std::vector<Expression>& gens, std::size_t i) {
+  return gens.empty() ? number(0) : gens.at(i);
+}
+
+void golden_fam_e_sin_k_zero_no_capture() {
+  group("famE-BUG13-sin-k-zero");
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(sin(kk), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 2 && !solved.proven_empty(),
+        "[BUG-13] sin(k)=0 Real fecha Complete com 2 geradores (rede 2πm ∪ π+2πm = πℤ)");
+  check(solved.conditions.has_integer(nn),
+        "[BUG-13] condition integer(n): 'k' reservado vira o FALLBACK n quando k é a incógnita");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, kk),
+          "[BUG-13] ANTI-auto-referência: nenhum gerador menciona a própria incógnita k");
+  // Raizes verdadeiras k=π·m cobertas pela união {2πn, π+2πn}: resíduo da EQUAÇÃO ORIGINAL.
+  for (long long m : {-2LL, 0LL, 1LL})
+    for (std::size_t i = 0; i < gens.size() && i < 2; ++i)
+      check(std::abs(residual_at([](const Expression& e) { return sin(e); },
+                                 gen_of(gens, i), "n", m)) <= kTol,
+            "[BUG-13] M-host: sin(gerador[n→m])=0 ± 1e-10 (raiz Verdadeira, não o ponto-fixo espúrio)");
+}
+
+void golden_fam_e_tan_k_zero() {
+  group("famE-BUG13-tan-k-zero");
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(tan(kk), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.size() == 1 &&
+            solved.conditions.has_integer(nn),
+        "[BUG-13] tan(k)=0 Real: gerador ÚNICO π·n + integer(n) (período π preservado)");
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 1 && !node_mentions(gens[0], kk),
+        "[BUG-13] tan(k)=0: gerador não menciona a incógnita (sem self-reference π·k)");
+  for (long long m : {-2LL, 0LL, 1LL})
+    check(std::abs(residual_at([](const Expression& e) { return tan(e); },
+                               gen_of(gens, 0), "n", m)) <= kTol,
+          "[BUG-13] M-host: tan(π·m)=0 ± 1e-10 (mpmath dps=60: resíduo ≤ 2.5e-16)");
+}
+
+void golden_fam_e_cos_k_zero() {
+  group("famE-BUG13-cos-k-zero");
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(cos(kk), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(nn),
+        "[BUG-13] cos(k)=0 Real: Complete com rede ±π/2+2πn = π/2+πℤ e integer(n)");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, kk), "[BUG-13] cos(k)=0: geradores livres da incógnita");
+  for (long long m : {-2LL, 0LL, 1LL})
+    for (std::size_t i = 0; i < gens.size() && i < 2; ++i)
+      check(std::abs(residual_at([](const Expression& e) { return cos(e); },
+                                 gen_of(gens, i), "n", m)) <= kTol,
+            "[BUG-13] M-host: cos(gerador[n→m])=0 ± 1e-10");
+}
+
+void golden_fam_e_affine_sin_two_k_half() {
+  group("famE-BUG13-affine-2k");   // vizinho SLV-V02: sin(2k)=1/2 sob unknown k
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved =
+      solve_real_for(cond_equal(sin(number(2) * kk), rational(1, 2)), kk);
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(nn),
+        "[BUG-13] sin(2k)=1/2 Real: Complete c/ dois geradores afins e integer(n)");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, kk), "[BUG-13] sin(2k)=1/2: geradores livres da incógnita");
+  // Valores independentes (mpmath dps=60): raizes π/12+πm e 5π/12+πm; nos m=0 vale π/12 e 5π/12.
+  for (long long m : {-1LL, 0LL, 2LL})
+    for (std::size_t i = 0; i < gens.size() && i < 2; ++i)
+      check(std::abs(residual_at([&](const Expression& e) { return sin(number(2) * e); },
+                                   gen_of(gens, i), "n", m) - 0.5) <= kTol,
+            "[BUG-13] M-host: sin(2·gerador[n→m])=1/2 ± 1e-10");
+  bool ok0 = false, ok1 = false;
+  const double r0 = eval_double_forward(
+      subst_symbol(gen_of(gens, 0), Identifier("n"), number(0)), &ok0);
+  const double r1 = eval_double_forward(
+      subst_symbol(gen_of(gens, 1), Identifier("n"), number(0)), &ok1);
+  check(ok0 && std::abs(r0 - 0.2617993877991494) <= kTol &&
+            ok1 && std::abs(r1 - 1.3089969389957472) <= kTol,
+        "[BUG-13] pin numérico independente: geradores em n=0 são π/12 e 5π/12 (± 1e-10)");
+}
+
+void golden_fam_e_unknown_n_neighbors() {
+  group("famE-BUG13-unknown-n");   // variante: incógnita nomeada 'n' → param 'k' livre
+  const Expression nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(sin(nn), number(0)), nn);
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(symbol("k")),
+        "[BUG-13] sin(n)=0: 'k' permanece como parâmetro fresco (ordem k→n declarada)");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, nn), "[BUG-13] sin(n)=0: geradores livres da incógnita n");
+}
+
+void golden_fam_e_collision_absence() {
+  group("famE-BUG13-collision-absence");   // onde RECUSAR é a resposta correta
+  const Expression kk = symbol("k"), nn = symbol("n");
+  // c simbólico já ocupando o fallback: k=incógnita e n=rhs ⇒ AMBOS capturados ⇒ jamais
+  // fabricar binder; cai no fluxo DEC-04=B (BranchLimited sem publicar valores).
+  const SolutionSet captured = solve_real_for(cond_equal(sin(kk), nn), kk);
+  check(captured.status == SolveStatus::BranchLimited && captured.solutions.empty() &&
+            !captured.proven_empty(),
+        "[BUG-13] sin(k)=n: k e n capturados ⇒ ausência honesta (DEC-04=B), nunca Complete");
+  // Mesmo caso via forma simétrica: c=n dentro do argumento impossível — sin(k+n)... fora da
+  // dobra linear-mono; também deve permanecer ausência sonora.
+  const SolutionSet two_refs =
+      solve_real_for(cond_equal(sin(kk + nn), number(0)), kk);
+  check(two_refs.status != SolveStatus::Complete || two_refs.proven_empty(),
+        "[BUG-13] sin(k+n)=0: duas referências à incógnita ⇒ nunca Complete auto-referencial");
+}
+
+void register_fam_e_scenarios() {
+  run(golden_fam_e_sin_k_zero_no_capture);
+  run(golden_fam_e_tan_k_zero);
+  run(golden_fam_e_cos_k_zero);
+  run(golden_fam_e_affine_sin_two_k_half);
+  run(golden_fam_e_unknown_n_neighbors);
+  run(golden_fam_e_collision_absence);
+}
+
 // Registradores das famílias trig B+D num único slot de main (corpo ≤30 linhas).
 void run_f2_family_registrations() {
   run(register_fam_b_scenarios);
   run(register_fam_c_scenarios);
   run(register_fam_d_scenarios);
+  run(register_fam_e_scenarios);
 }
 
 // N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas: cada casus prova
