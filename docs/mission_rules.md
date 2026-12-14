@@ -4,8 +4,19 @@ Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file be
 
 ## Regras duras (não negociáveis)
 
+> **ATUALIZAÇÃO 2026-12-14 (autorização explícita do dono do projeto):** a regra 1 abaixo deixa
+> de ser eliminatória e passa a ser preferência forte: é permitido mudar pontualmente a API pública
+> quando necessário (ex.: dar canal de falha alterando a assinatura existente em vez de criar função
+> irmã duplicada; remover caminho duplo). Permanece a PREFÊNCIA por adição; toda alteração de API
+> existente exige, no MESMO commit: atualização dos consumidores no repo (grep completo, incluindo
+> `examples/`, `tests/`, `ui/adapter`), regeneração pelos scripts da casa (`bash tools/gen_api_surface.sh`,
+> `bash tools/regen_api_inventory.sh` — apêndices D/E nunca editados à mão), nota no commit descrevendo
+> o que mudou de contrato e por quê, marcação no TODO `API alterada — requer revisão de design` e
+> classificação **ALTO impacto** em commit isolado/revertível (reportar hash + consumidores tocados).
+
 1. NÃO alterar assinaturas em include/symmath/** nem criar headers públicos novos. Se uma
    implementação exigir assinatura nova: PARE esse item e documente como gap no relatório final.
+   *(Substituída pela autorização acima de 2026-12-14 — manter esta linha apenas como histórico.)*
 2. Corpo de função ≤ 30 linhas (duro); prefira ≤ 15. Extraia helpers privados (anonymous
    namespace no mesmo .cpp, ou arquivo privado novo sob o MESMO diretório, ex.:
    src/core/equivalence_canon.{hpp,cpp}). Arquivos novos DEVEM ser registrados em
