@@ -99,6 +99,8 @@ o catálogo real (não inventar `sqrt`).
   entra no manifest. Confirmei o escopo lendo o script.
 - ESTADO ATUAL DOS PORTÕES (baseline da missão, antes de eu escrever qualquer arquivo):
   - `python tools/function_length.py --check` → VERDE (exit 0).
-  - `bash tools/module_budget.sh --check` → VERMELHO por trabalho-em-progresso DE OUTRO AGENTE:
+  - `bash tools/module_budget.sh --check` → no início da missão estava VERMELHO por trabalho-em-progresso DE OUTRO AGENTE:
     "manifestacao ambigua: src/linalg/rat_detail.cpp tem 0 donos" (git status mostra `D
     src/linalg/rat_detail.cpp` + `M tools/modules.manifest` pendentes). NÃO é causa minha; reportado.
+    Atualização no fim da missão: o outro agente resolveu — ambos os portões da raiz
+    voltaram VERDES com meu código em `ui/` presente (function_length exit 0; module_budget ok).
