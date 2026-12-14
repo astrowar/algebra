@@ -369,6 +369,70 @@ void limites_l19_a_l20() {
 
 }  // namespace
 
+// --- Example 3.1.4 (texto didático do usuário): seis limites pinados no comportamento ATUAL --
+// Vereditos derivados À MÃO pelo orquestrador da missão e confirmados empiricamente pela API
+// pública (.szwork/probe_ex314.cpp linkado contra build-f3/libsymmath.a; saída em relatorio).
+// Nada aqui é lookup de src: casos novos NÃO alteram código do motor — fixam apenas o hoje.
+namespace {
+
+// Pin mais forte que limit_absent: status Unknown EXATO + failure None medido no probe.
+void limit_unknown(const std::string& id, const char* note, const Expression& expr,
+                   const LimitPoint& point) {
+  const LimitResult result = limit(expr, point);
+  check(result.status == LimitStatus::Unknown && !result.resolved() &&
+            result.failure == FailureKind::None,
+        id + " [ausência honesta] " + note);
+}
+
+// EX314-a ✅ FECHADO (caso 0/0 clássico): num e den compartilham raiz −5/3.
+// À mão: num=3(x−4)(x+5/3), den=7(x−1)(3x+5) → cancelado (x−4)/(7(x−1));
+// em −5/3: (−17/3)/(7·(−8/3)) = 17/56 EXATO em ℚ. O limite responde SEM exigir o
+// cancelamento estrutural D01/D04 (mesma lição do contraste L13/L14 deste arquivo).
+void ex314_a_racional() {
+  const Expression numerador = number(3) * pow(X(), N(2)) - number(7) * X() - number(20);
+  const Expression denominador = number(21) * pow(X(), N(2)) + number(14) * X() - number(35);
+  limit_value("EX314-a", "✅ Example 3.1.4: lim[x→−5/3](3x²−7x−20)/(21x²+14x−35)=17/56 exato",
+              numerador / denominador, pt_at(rational(-5, 3)), rational(17, 56));
+}
+
+// EX314-b ❔ esperado à mão 1 (esmagamento padrão sen x/x). Obtido: Unknown honesto —
+// mesma família L3-smash/L16-c; nunca um número fabricado.
+void ex314_b_esmagamento() {
+  limit_unknown("EX314-b", "Example 3.1.4: lim[x→0] sin x/x = 1 esperado (esmagamento); ausente",
+                sin(X()) / X(), pt_at(N(0)));
+}
+
+// EX314-c/d/e ❔ três classes de gap distintas (todas medidas Unknown, failure=None):
+//   c) forma 1^∞ com expoente simbólico — esperado e^z; vizinho de L8/L11 (exp-log N1);
+//   d) derivada de e^{ax} em 0 — esperado 3; vizinho de L16-log;
+//   e) dominância exponencial — esperado 0 para e^{−2x}·√x; vizinho de L19.
+void ex314_cde_familia_exp() {
+  const Expression z = symbol("z");
+  limit_unknown("EX314-c", "Example 3.1.4: lim[x→∞](1+z/x)^x = e^z esperado (classe 1^∞)",
+                pow(number(1) + z / X(), X()), pt_at(positive_infinity()));
+  limit_unknown("EX314-d", "Example 3.1.4: lim[x→0](e^{3x}−1)/x = 3 esperado (derivada e^{ax})",
+                (exp(number(3) * X()) - N(1)) / X(), pt_at(N(0)));
+  limit_unknown("EX314-e", "Example 3.1.4: lim[x→∞]e^{−2x}√x = 0 esperado (dominância exp×pot)",
+                exp(number(-2) * X()) * sqrt(X()), pt_at(positive_infinity()));
+}
+
+// EX314-f ❔ ∞−∞ exigindo expansão até ordem 2 — esperado à mão 1/2; irmão de L7/L12
+// (fold_sum/N3 INT-04 e BigO). Medido: Unknown honesto, nenhum palpite de 1/2.
+void ex314_f_ordem_dois() {
+  const Expression difanca = one_over(log(X())) - one_over(X() - N(1));
+  limit_unknown("EX314-f", "Example 3.1.4: lim[x→1+]1/ln x − 1/(x−1) = 1/2 esperado (ordem 2)",
+                difanca, pt_at(N(1), DirectionKind::FromAbove));
+}
+
+void ex314_todos() {
+  ex314_a_racional();
+  ex314_b_esmagamento();
+  ex314_cde_familia_exp();
+  ex314_f_ordem_dois();
+}
+
+}  // namespace
+
 // GAPS FORMALIZADOS (não assertados como verdade): vereditos esperados pela spec que o núcleo
 // hoje não alcança. Cada linha traz EXPECTADO/OBTIDO e a técnica-causda-raiz. Nada aqui vira
 // assert TRUE falso nem FALSE disfarçado de contrato.
@@ -387,6 +451,8 @@ void limites_l19_a_l20() {
 //   src/calculus/limit_detail.cpp::eval_pow; depois: ausência estruturada nos dois casos.
 //   PENDENTE DE DECISÃO (não bloqueante, leva-se ao usuário com GAP-01): differentiate(pow(a,x),x)
 //   devolve a fórmula sem hypothesis (exige a>0, casus N1); golden fixado só na direção positive(a).
+//   Example 3.1.4 (docs/reference/pegadinhas_limites_314.md): b/c/d/e/f ficam Unknown honestos
+//   (classes esmagamento, 1^∞, derivada exp, dominância exp×potência, ∞−∞ ordem 2); a fecha 17/56.
 void documented_gaps() {
   group("Gaps formais CONV-40a (D14/D19, L20 conjunto, exp-log L9+/L10-L12) — documentados");
   // Sem verificações de propósito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.
@@ -407,6 +473,7 @@ int main() {
   scenario("Limites L15-L16 (laterais e esmagamento)", limites_l15_l16);
   scenario("Limites L17-L18 (casus N1; L18p corrigido)", limites_l17_l18);
   scenario("Limites L19-L20 (função plana e multivariado)", limites_l19_a_l20);
+  scenario("Limites Example 3.1.4 (seis casos, comportamento atual pinado)", ex314_todos);
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
 }
