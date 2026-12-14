@@ -1,0 +1,50 @@
+// fn_catalog.cpp — tabela CANÔNICA de famílias transcendentes (dono único dos dados).
+//
+// Cada linha é a soma dos dados relacionais que antes viviam dispersos em switches por kind
+// (IDs TRA-nn do inventário docs/reference/inventario_especializacoes.md): DERIVAÇÃO sai do
+// template switch de diff_detail.cpp:267-281; PRIMITIVAS de integrate.cpp:97-109; par/sinais de
+// redução de integrate.cpp:992-1011; pertinências de trigonometric.cpp:82/integ_closure.cpp:41/
+// solve.cpp:514; notáveis de num_detail.cpp:13 e trig_identities.cpp:64.
+// Adicionar/remover uma família = EDITAR UMA LINHA AQUI + o enum/fábrica legítimos da fronteira
+// (TRA-01/02, fora do catálogo por decisão registrada). Ver testes/modules/internal_fn_catalog_test.cpp.
+#include "internal/fn_catalog.hpp"
+
+namespace symmath {
+namespace internal {
+
+namespace {
+
+constexpr FnSpec kNone = {FnKind::None, kFamilyNone, DerivShape::None, 1, FnKind::None, false,
+                          FnKind::None, PrimitiveOuter::None, 1, false, FnKind::None, 1, 1,
+                          NotableAtZero::Absent, false};
+
+const FnSpec kTable[] = {
+    // kind            family              deriv             sign partner   primitiva/target/outer/sign  redução/partner/first/tail      at_zero log@1
+    {FnKind::Sin,     kCircularTrig,      DerivShape::PartnerFirst,       +1, FnKind::Cos,  true,  FnKind::Cos,  PrimitiveOuter::None, -1, true,  FnKind::Cos,  -1, +1, NotableAtZero::Zero, false},
+    {FnKind::Cos,     kCircularTrig,      DerivShape::PartnerFirst,       -1, FnKind::Sin,  true,  FnKind::Sin,  PrimitiveOuter::None, +1, true,  FnKind::Sin,  +1, +1, NotableAtZero::One,  false},
+    {FnKind::Tan,     kCircularTrig,      DerivShape::InnerInvSquare,     +1, FnKind::Cos,  true,  FnKind::Cos,  PrimitiveOuter::Log,  -1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    {FnKind::ArcSin,  kInverseCircular,   DerivShape::InvSqrtSigned,      +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    {FnKind::ArcCos,  kInverseCircular,   DerivShape::InvSqrtSigned,      -1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    {FnKind::ArcTan,  kInverseTangent,    DerivShape::ReciprocalOnePlusSq, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    {FnKind::Sinh,    kHyperbolicTrig,    DerivShape::PartnerFirst,       +1, FnKind::Cosh, true,  FnKind::Cosh, PrimitiveOuter::None, +1, true,  FnKind::Cosh, +1, -1, NotableAtZero::Zero, false},
+    {FnKind::Cosh,    kHyperbolicTrig,    DerivShape::PartnerFirst,       +1, FnKind::Sinh, true,  FnKind::Sinh, PrimitiveOuter::None, +1, true,  FnKind::Sinh, +1, +1, NotableAtZero::One,  false},
+    {FnKind::Tanh,    kHyperbolicTrig,    DerivShape::InnerInvSquare,     +1, FnKind::Cosh, true,  FnKind::Cosh, PrimitiveOuter::Log,  +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    {FnKind::Exp,     kExponential,       DerivShape::PartnerFirst,       +1, FnKind::Exp,  true,  FnKind::Exp,  PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::One,  false},
+    {FnKind::Log,     kLogarithmic,       DerivShape::ReciprocalU,        +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, true},
+};
+
+}  // namespace
+
+const FnSpec* fn_spec(FnKind kind) {
+  for (const FnSpec& spec : kTable)
+    if (spec.kind == kind) return &spec;
+  return nullptr;
+}
+
+bool fn_in_family(FnKind kind, std::uint8_t mask) {
+  const FnSpec* spec = fn_spec(kind);
+  return spec != nullptr && (spec->family & mask) != 0;
+}
+
+}  // namespace internal
+}  // namespace symmath

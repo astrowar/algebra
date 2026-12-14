@@ -91,6 +91,7 @@ add_library(symmath
   src/core/complexity.cpp
   src/core/equivalence.cpp
   src/internal/poly_canon.cpp
+  src/internal/fn_catalog.cpp
   src/internal/trig_identities.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
@@ -281,6 +282,7 @@ add_executable(symmath_math_tests
   tests/modules/engine_rewriting_test.cpp
   tests/modules/engine_runtime_test.cpp
   tests/modules/calculus_derivative_limit_test.cpp
+  tests/modules/internal_fn_catalog_test.cpp
   tests/modules/calculus_integral_series_test.cpp
   tests/modules/deriv_limit_pegadinhas_test.cpp
   tests/modules/numeric_solver_test.cpp
