@@ -1367,6 +1367,8 @@ _Total de símbolos públicos listados: 606._
 
 ---
 
+---
+
 ## Apêndice E — Assinaturas reais extraídas dos headers
 
 Gerado por `tools/gen_api_surface.sh` via `tools/api_decls.awk`: estas linhas saíram dos
@@ -2490,6 +2492,8 @@ struct TransformResult
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules)
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
   const TransformOptions& options)
+SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
+  const TransformOptions& options, const Assumptions& assumptions)
 ```
 
 ### `engine/status.hpp`

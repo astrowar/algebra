@@ -111,5 +111,11 @@ struct TransformResult {
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules);
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
                           const TransformOptions& options);
+// [DEC-13] Overload ADITIVO: liga as hipóteses do chamador ao TransformContext::assumptions
+// (campo já existente). Os presets sonoros kMulZero/kReciprocalCancel/kPowZero consultam esse
+// canal: sem ele, bases simbólicas NÃO comprovadamente não-nulas são recusadas (ausência
+// preferível a palpite); literais numéricos ≠0 dispensam declaração.
+SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
+                          const TransformOptions& options, const Assumptions& assumptions);
 
 }  // namespace symmath

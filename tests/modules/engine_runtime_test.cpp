@@ -50,19 +50,47 @@ void test_catalog_identities() {
   const TransformResult product = transform(mul({N(0), Y()}), algebraic_rules());
   check(product.expression == N(0), "0*y -> 0 (mul_zero)");
 
+  // [DEC-13(a)] Polo potencial no outro fator ⇒ recusa de 0·(1/x); 0·(x+1) segue → 0.
+  const Expression pole_product = mul({N(0), make_pow(X(), rational(-1, 1))});
+  check(transform(pole_product, algebraic_rules()).expression == pole_product,
+        "[DEC-13] 0*(1/x): recusa nomeada por ausência (≢ 0 como funções — D04/core)");
+  check(transform(mul({N(0), X() + N(1)}), algebraic_rules()).expression == N(0),
+        "[DEC-13] 0*(x+1) sem polo: permanece 0");
+  check(transform(mul({N(0), make_pow(X() + N(1), rational(-1, 1))}), algebraic_rules()).expression
+            == mul({N(0), make_pow(X() + N(1), rational(-1, 1))}),
+        "[DEC-13] 0*(1/(x+1)): recusa (pole em fator composto)");
+
   const TransformResult unit = transform(mul({X(), N(1)}), algebraic_rules());
   check(unit.expression == X(), "x*1 -> x (mul_one)");
 
-  // Recíproco dentro do produto: x * x^-1 -> 1 (rational_rules).
+  // Recíproco dentro do produto: REPIN DEC-13 — x*x^-1 só vira 1 COM nonzero(x) declarado;
+  // sem hipótese a regra RECUSA (ausência preferível a palpite — base símbolo não-comprovada).
   const Expression inverse_pair = make_mul({X(), make_pow(X(), rational(-1, 1))});
-  check(transform(inverse_pair, rational_rules()).expression == N(1), "x*x^-1 -> 1");
+  check(transform(inverse_pair, rational_rules()).expression == inverse_pair,
+        "[DEC-13] x*x^-1 SEM hipótese: recusa (forma intacta, regra não aplicada)");
+  const Assumptions x_nonzero({nonzero(X())});
+  check(transform(inverse_pair, rational_rules(), TransformOptions{}, x_nonzero).expression == N(1),
+        "[DEC-13] x*x^-1 COM nonzero(x): cancela para 1 via overload aditivo");
+  const Expression literal_pair = make_mul({N(2), make_pow(N(2), rational(-1, 1))});
+  check(transform(literal_pair, rational_rules()).expression == N(1),
+        "[DEC-13] 2*2^-1 com literal ≠0 dispensa hipótese: 1");
 }
 
 void test_catalog_functions() {
   const TransformResult pow1 = transform(pow(X(), N(1)), polynomial_rules());
   check(pow1.expression == X(), "x^1 -> x (polynomial_rules)");
-  const TransformResult pow0 = transform(pow(X(), N(0)), polynomial_rules());
-  check(pow0.expression == N(1), "x^0 -> 1");
+  // REPIN DEC-13: x⁰→1 exige base comprovadamente não-nula; 0⁰ recusado em toda parte.
+  const TransformResult pow0_sem = transform(pow(X(), N(0)), polynomial_rules());
+  check(pow0_sem.expression == pow(X(), N(0)),
+        "[DEC-13] x^0 SEM hipótese: recusa (forma intacta)");
+  const Assumptions x_nonzero2({nonzero(X())});
+  check(transform(pow(X(), N(0)), polynomial_rules(), TransformOptions{}, x_nonzero2).expression
+            == N(1),
+        "[DEC-13] x^0 COM nonzero(x): 1");
+  check(transform(pow(N(0), N(0)), polynomial_rules()).expression == pow(N(0), N(0)),
+        "[DEC-13] 0^0 recusado (base literal zero não é comprovadamente não-nula)");
+  check(transform(pow(N(2), N(0)), polynomial_rules()).expression == N(1),
+        "[DEC-13] 2^0 com literal ≠0: 1 mesmo sem hipótese");
 
   const TransformResult sine = transform(sin(N(0)), trigonometric_rules());
   check(sine.expression == N(0), "sen(0) -> 0 (trigonometric_rules, catálogo do núcleo)");

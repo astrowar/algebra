@@ -11,8 +11,9 @@
 //     MaxIterations/NodeLimit/CycleDetected interrompem e reportam FailureKind::ResourceLimit
 //     (motor parado por politica de recursos != convergencia demonstrada);
 //   * RuleSet vazio -> NoRules sem falha: o motor existe, simplesmente nao ha o que aplicar;
-//   * TransformContext::assumptions chega por padrao (a API publica de transform nao expoe
-//     canal para assumptions do chamador — gap documentado no relatorio).
+//   * TransformContext::assumptions é ligado pelo overload aditivo de transform com
+//     Assumptions ([DEC-13]); as sobrecargas antigas seguem com colecao vazia (comportamento
+//     anterior por construcao) — os presets sonoros consultam esse canal.
 #include "symmath/core/failure.hpp"
 #include "symmath/core/trap.hpp"
 
@@ -37,6 +38,27 @@ bool integer_literal(const Expression& e, long long value) {
 }
 
 bool is_zero(const Expression& e) { return integer_literal(e, 0); }
+
+// [DEC-13(a)] Algum nó dentro de `expr` contém Pow com expoente negativo LITERAL?
+// Guarda estrutural mínima (heurística declarada no registro DEC-13): potencial polo em
+// outro fator de um produto por zero ⇒ recusa (0·(1/x) ≢ 0 como funções — D04/core).
+bool contains_negative_power(const Expression& expr) {
+  if (expr.type() == NodeType::Pow) {
+    const auto exponent = expr.args()[1].try_rational();
+    if (exponent && exponent->is_negative()) return true;
+  }
+  for (const Expression& arg : expr.args())
+    if (contains_negative_power(arg)) return true;
+  return false;
+}
+
+// [DEC-13(b)/(c)] Base COMPROVADAMENTE não-nula: literal numérico ≠0 sempre vale; fora
+// disso só declaração direta Nonzero no contexto (sem motor de inferência — contrato C1).
+bool proven_nonzero_base(const Expression& base, const TransformContext& ctx) {
+  const auto literal = base.try_rational();
+  if (literal && !literal->is_zero()) return true;
+  return ctx.assumptions.has_nonzero(base);
+}
 
 // Remove os elementos que satisfazem `drop`; nullopt se nada saiu (regra nao aplicada).
 // Elementos remanescentes unitarios deserreibam para o proprio operando (x+0 -> x, nao Add[x]).
@@ -94,8 +116,15 @@ Rule add_zero_rule() { return make_rule(kAddZero, drop_from_add(is_zero)); }
 Rule mul_zero_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
-    for (const Expression& factor : e.args())
-      if (is_zero(factor)) return RuleResult::produced(number(0));
+    const std::vector<Expression> factors = e.args();
+    for (std::size_t i = 0; i < factors.size(); ++i) {
+      if (!is_zero(factors[i])) continue;
+      // [DEC-13(a)] potencial polo nos DEMAIS fatores ⇒ recusa; 0·x→0 permanece intacto.
+      for (std::size_t j = 0; j < factors.size(); ++j)
+        if (j != i && contains_negative_power(factors[j]))
+          return RuleResult::not_applicable();
+      return RuleResult::produced(number(0));
+    }
     return RuleResult::not_applicable();
   };
   return make_rule(kMulZero, std::move(fn));
@@ -114,18 +143,22 @@ Rule pow_one_rule() {
 }
 
 Rule pow_zero_rule() {
-  RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
+  // [DEC-13(c)] x⁰→1 SOMENTE com base comprovadamente não-nula; 0⁰ recusado em toda parte
+  // (coerente com core/equivalent que já recusa — DEC-09=A alinhado ao engine aqui).
+  RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
     if (e.type() != NodeType::Pow) return RuleResult::not_applicable();
     const auto args = e.args();
-    return integer_literal(args[1], 0) ? RuleResult::produced(number(1))
-                                       : RuleResult::not_applicable();
+    if (!integer_literal(args[1], 0)) return RuleResult::not_applicable();
+    if (!proven_nonzero_base(args[0], ctx)) return RuleResult::not_applicable();
+    return RuleResult::produced(number(1));
   };
   return make_rule(kPowZero, std::move(fn));
 }
 
-// b * b^(-1) -> 1 dentro de um Mul: exige igualdade estrutural entre base e base do Pow.
+// b * b^(-1) -> 1 dentro de um Mul: exige igualdade estrutural entre base e base do Pow
+// E base comprovadamente não-nula ([DEC-13(b)]: símbolo sem hipótese ⇒ recusa).
 Rule reciprocal_cancel_rule() {
-  RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
+  RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
     const std::vector<Expression> factors = e.args();
     for (std::size_t i = 0; i < factors.size(); ++i) {
@@ -134,6 +167,7 @@ Rule reciprocal_cancel_rule() {
       if (!integer_literal(pair[1], -1)) continue;
       for (std::size_t j = 0; j < factors.size(); ++j) {
         if (j == i || factors[j] != pair[0]) continue;
+        if (!proven_nonzero_base(pair[0], ctx)) return RuleResult::not_applicable();
         std::vector<Expression> kept;
         for (std::size_t k = 0; k < factors.size(); ++k)
           if (k != i && k != j) kept.push_back(factors[k]);
@@ -201,8 +235,9 @@ std::optional<Expression> step_node(const Expression& node, const RuleSet& rules
 
 // Uma passada completa: walker pre-order (raiz incluida) + tetos verificados pelo chamador.
 Expression run_pass(const Expression& root, const RuleSet& rules, long long iteration,
-                    PassState& state) {
+                    PassState& state, const Assumptions& assumptions) {
   TransformContext ctx;
+  ctx.assumptions = assumptions;   // [DEC-13] canal declarado pelo chamador chega às regras
   ctx.iteration = iteration;
   ctx.nodes = count_nodes(root);
   return rewrite_levels(root, LevelSpec{-1, true},
@@ -291,6 +326,11 @@ TransformResult transform(const Expression& expression, const RuleSet& rules) {
 
 TransformResult transform(const Expression& expression, const RuleSet& rules,
                           const TransformOptions& options) {
+  return transform(expression, rules, options, Assumptions{});
+}
+
+TransformResult transform(const Expression& expression, const RuleSet& rules,
+                          const TransformOptions& options, const Assumptions& assumptions) {
   TransformResult out;
   out.expression = expression;
   out.nodes = count_nodes(expression);
@@ -307,7 +347,7 @@ TransformResult transform(const Expression& expression, const RuleSet& rules,
   Expression current = expression;
   for (long long iteration = 1;; ++iteration) {
     out.iterations = iteration;
-    current = run_pass(current, rules, iteration, state);
+    current = run_pass(current, rules, iteration, state, assumptions);
     out.nodes = count_nodes(current);
     if (over_node_budget(options, out.nodes)) {
       finish(out, StopReason::NodeLimit, FailureKind::ResourceLimit);
