@@ -446,6 +446,29 @@ CONSEQUÊNCIA PARA A ORDEM APROVADA (decisão humana pendente):
   proxy-accepted com ack serial do mantenedor. Próxima onda (S1..S4 sobre sobreviventes do gc)
   depende de decisão humana.
 
+### 6.x MAPEAMENTO EXPLÍCITO DOS ELOS DA ORDEM VINCULANTE (§APÊNDICE QV2) — trilha para leitura humana
+
+- **elo 1 destruição iterativa** ✅ landeado (`f1ec91c`, VIA D ratificada E1-E3; heap ±0 medido:
+  allocs=0 em cadeia 500 + DAG; stack-test 64 KB status-quo SEGFAULT rc=139 vs VIA-D rc=0) —
+  bisseção NOVA pós-VIA-D ✓ (N\*=509/510, dominator canon-construction; old N\*=202 preservada com
+  rótulo módulo-a-módulo, nunca substituída) e fechamento SZ-P4 ✓ (`afe40c1`) com [PROVISÓRIO-TODO]
+  512 vivo aguardando DEC humano.
+- **elo 2 HWM-com-LTO** ⛔ BLOQUEADO-HONESTAMENTE por tooling, causa registrada: QEMU dinâmico exige
+  libSDL2 sem sudo (+ pool 404 na distro) e `-fstack-usage` sob -flto NÃO mede inlining inter-TU
+  honestamente. O que existe hoje é HWM ESTÁTICO sem LTO rotulado como tal (~Node 560 B fixo ·
+  canon ≈592 B/nível · FreeRTOS 6–14 níveis, §8@`afe40c1`). Saídas propostas ao usuário:
+  (i) sudo libsdl2-2.0-0 no WSL ⇒ faltam: execução dinâmica do consumer sob pilha real de task;
+  (ii) hardware físico xtensa ⇒ faltam: nada além do acesso físico ao alvo;
+  (iii) aceitar HWM estático rotulado como suficiente com risco assumido POR ESCRITO ⇒ falta a
+  validação de frames pós-inlining inter-TU — exatamente o que -flto quebra (frames crescem).
+- **elo 3 LTO Fase 2** = a PROPOSTA documentada em docs/size_report.md §7 (documento de decisão;
+  flip NÃO aplicado). Frase literal exigida pelo usuário:
+  "LTO Fase 2 PERMANECE GATED atrás do HWM-com-LTO; pulado para sampler racional diádico por
+  bloqueio de tooling documentado".
+- **elo 4 sampler racional diádico** — ordem final com os dois pins pré-definidos (byte-idêntico
+  evals=1837 sem truncamento + novo pin com cota PROVADA de erro, F10 intacto); avaliação da rota
+  potências-de-2 ⇒ divmod vira shift contra o dominador bignum medido em 98,4% das allocs.
+
 
 ## 7. Artifacts host — potencial de encolher os exes de teste (dado medido; SEM flag nova)
 
