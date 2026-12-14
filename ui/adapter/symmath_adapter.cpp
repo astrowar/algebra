@@ -1,0 +1,838 @@
+/* symmath_adapter.cpp - UNICA parte fora de C99 da camada de texto.
+ *
+ * Direcao de dependencia permitida: este TU inclui os headers publicos da biblioteca
+ * a pasta include/symmath E os headers do nucleo C99 (sym/parser.h). A biblioteca NUNCA
+ * inclui nada daqui. O adaptador tradus: texto -> AST (parser do nucleo) -> Expression
+ * (construtores da biblioteca) -> operacao -> format/format_into -> sm_result textual.
+ *
+ * Mapeamento de falhas (contrato da trindade, ver docs/discovery.md):
+ *   ausencia matematica        -> Expression nulo    -> SYM_OP_ABSENT
+ *   entrada invalida (trap)    -> catch(...)         -> SYM_OP_INVALID_ARG
+ *   limite computacional       -> FailureKind/limits -> SYM_OP_RESOURCE_LIMIT
+ *   operacao nao implementada  -> FailureKind::NotSupported / ausente na tabela
+ *                                -> SYM_OP_NOT_SUPPORTED
+ * Regra de apresentacao: o status devolvido NUNCA afirma mais do que o motor disse.
+ */
+#include "sym/engine.h"
+
+#include <climits>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "sym/parser.h"
+#include "sym/util.h"
+
+#include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/factor.hpp"
+#include "symmath/algebra/rational.hpp"
+#include "symmath/algebra/simplify.hpp"
+#include "symmath/algebra/structural.hpp"
+#include "symmath/algebra/trigonometric.hpp"
+#include "symmath/calculus/differentiate.hpp"
+#include "symmath/calculus/integrate.hpp"
+#include "symmath/calculus/limit.hpp"
+#include "symmath/calculus/series.hpp"
+#include "symmath/core/constants.hpp"
+#include "symmath/core/equivalence.hpp"
+#include "symmath/core/expression.hpp"
+#include "symmath/core/format.hpp"
+#include "symmath/core/failure.hpp"
+#include "symmath/solver/solve.hpp"
+
+using namespace symmath;
+
+#ifndef LONG_MAX_C
+#define LONG_MAX_C LONG_MAX
+#endif
+
+namespace {
+
+/* ---------- utilidades de texto ---------- */
+
+std::string span_to_string(const sm_parse_ctx& ctx, const sm_node& nd) {
+  return std::string(ctx.src + nd.text_off, nd.text_len);
+}
+
+#define NULL_BOOL() ((bool*)0)
+
+bool copy_capped(const std::string& s, char* dst, size_t cap, bool* truncated) {
+  size_t i = 0;
+  if (truncated != NULL) {
+    *truncated = false;
+  }
+  if (cap == 0) {
+    return s.empty();
+  }
+  while (i + 1 < cap && i < s.size()) {
+    dst[i] = s[i];
+    i++;
+  }
+  dst[i] = '\0';
+  if (i < s.size() && truncated != NULL) {
+    *truncated = true;
+  }
+  return truncated == NULL || !*truncated;
+}
+
+/* Numero textual EXATO sem ponto flutuante no nucleo: digitos + '.' + expoente
+ * viram RACIONAL pela propria biblioteca (motor decide; aqui so transporta).
+ * Estouro de long e recusa honesta, nunca palpite. */
+Expression number_from_text(const std::string& t, bool* ok) {
+  *ok = true;
+  std::string digits;
+  long scale_exp = 0;
+  size_t i = 0;
+  bool seen_dot = false;
+  long frac_digits = 0;
+  for (; i < t.size(); i++) {
+    char c = t[i];
+    if (c >= '0' && c <= '9') {
+      digits += c;
+      if (seen_dot) {
+        frac_digits++;
+      }
+      continue;
+    }
+    if (c == '.') {
+      if (seen_dot) {
+        *ok = false;
+        return Expression();
+      }
+      seen_dot = true;
+      continue;
+    }
+    if (c == 'e' || c == 'E') {
+      break;
+    }
+    *ok = false;
+    return Expression();
+  }
+  if (digits.empty()) {
+    *ok = false;
+    return Expression();
+  }
+  if (i < t.size()) { /* expoente opcional */
+    i++;
+    long sign = 1;
+    if (i < t.size() && (t[i] == '+' || t[i] == '-')) {
+      if (t[i] == '-') {
+        sign = -1;
+      }
+      i++;
+    }
+    long exp_val = 0;
+    bool any = false;
+    for (; i < t.size(); i++) {
+      if (t[i] < '0' || t[i] > '9' || exp_val > 100000) {
+        *ok = false;
+        return Expression();
+      }
+      exp_val = exp_val * 10 + (t[i] - '0');
+      any = true;
+    }
+    if (!any) {
+      *ok = false;
+      return Expression();
+    }
+    scale_exp = sign * exp_val;
+  }
+  scale_exp -= frac_digits;
+  /* numerador = digits como long com guarda de estouro */
+  long num = 0;
+  for (size_t k = 0; k < digits.size(); k++) {
+    if (num > (LONG_MAX_C - (digits[k] - '0')) / 10) {
+      *ok = false;
+      return Expression();
+    }
+    num = num * 10 + (digits[k] - '0');
+  }
+  if (scale_exp >= 0) {
+    for (long k = 0; k < scale_exp; k++) {
+      if (num > LONG_MAX_C / 10) {
+        *ok = false;
+        return Expression();
+      }
+      num *= 10;
+    }
+    return rational(num, 1);
+  }
+  {
+    long den = 1;
+    for (long k = 0; k < -scale_exp; k++) {
+      if (den > LONG_MAX_C / 10) {
+        *ok = false;
+        return Expression();
+      }
+      den *= 10;
+    }
+    return rational(num, den);
+  }
+}
+
+/* ---------- AST do nucleo -> Expression da biblioteca ---------- */
+
+bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out);
+
+bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
+  bool ok = false;
+  Expression e = number_from_text(span_to_string(pc, nd), &ok);
+  if (!ok) {
+    return false;
+  }
+  *out = e;
+  return true;
+}
+
+bool convert_symbol(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
+  std::string name = span_to_string(pc, nd);
+  if (name == "pi") {
+    *out = pi();
+    return true;
+  }
+  if (name == "e") {
+    *out = euler();
+    return true;
+  }
+  if (name == "i") {
+    *out = imaginary_unit();
+    return true;
+  }
+  *out = symbol(name);
+  return true;
+}
+
+bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
+  std::vector<Expression> args;
+  unsigned j;
+  FnKind kind = fn_kind_of(span_to_string(pc, nd));
+  if (kind == FnKind::None) {
+    return false; /* catalogo fechado: nome fora vira recusa, nao palpite */
+  }
+  for (j = 0; j < nd.n_kids; j++) {
+    Expression a;
+    if (!convert(pc, pc.kids[nd.kids_off + j], &a)) {
+      return false;
+    }
+    args.push_back(a);
+  }
+  *out = make_fn(kind, args);
+  return true;
+}
+
+bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
+  const sm_node& nd = pc.nodes[idx];
+  Expression a, b;
+  switch (nd.kind) {
+    case SYM_N_NUM:
+      return convert_number(pc, nd, out);
+    case SYM_N_SYM:
+      return convert_symbol(pc, nd, out);
+    case SYM_N_FN:
+      return convert_fn(pc, nd, out);
+    case SYM_N_NEG:
+      if (!convert(pc, pc.kids[nd.kids_off], &a)) {
+        return false;
+      }
+      *out = -a;
+      return true;
+    case SYM_N_ADD:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = a + b;
+      return true;
+    case SYM_N_MUL:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = a * b;
+      return true;
+    case SYM_N_DIV:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = a / b;
+      return true;
+    case SYM_N_POW:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = a ^ b;
+      return true;
+    case SYM_N_EQ:
+      if (!convert(pc, pc.kids[nd.kids_off], &a) ||
+          !convert(pc, pc.kids[nd.kids_off + 1], &b)) {
+        return false;
+      }
+      *out = cond_equal(a, b);
+      return true;
+    case SYM_N_LIST: {
+      std::vector<Expression> items;
+      unsigned j;
+      for (j = 0; j < nd.n_kids; j++) {
+        Expression it;
+        if (!convert(pc, pc.kids[nd.kids_off + j], &it)) {
+          return false;
+        }
+        items.push_back(it);
+      }
+      *out = list(items);
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
+/* Parseia um argumento textual com o parser do NUCLEO (mesma gramatica dos dois
+ * lados — fonte unica de verdade). Retorna falso em erro de sintaxe/nome. */
+bool text_to_expr(const char* text, Expression* out, sm_err_cat* err_cat) {
+  static sm_parse_ctx ctx; /* ADVERTENCIA: adapter e usado pelo processo inteiro;
+                              o nucleo exige UM caller por sessao. O REPL usa uma
+                              sessao por processo, portanto valido; documentado. */
+  memset(&ctx, 0, sizeof(ctx));
+  sm_u16 root = sm_parse(&ctx, text);
+  if (root == (sm_u16)-1) {
+    *err_cat = ctx.err.cat;
+    return false;
+  }
+  if (!convert(ctx, root, out)) {
+    *err_cat = SYM_ERR_UNKNOWN_NAME;
+    return false;
+  }
+  return true;
+}
+
+/* Result -> text: usa format_into (sem alocacao dupla; contrato do proprio header). */
+bool expr_to_text(const Expression& e, sm_result* res, bool* too_big) {
+  std::size_t need = format_into(e, nullptr, 0);
+  *too_big = (need + 1u > SYM_UI_MAX_TEXT);
+  if (*too_big) {
+    return false;
+  }
+  std::string buf(need + 1u, '\0');
+  format_into(e, buf.data(), buf.size());
+  buf.resize(need);
+  copy_capped(buf, res->text, sizeof(res->text), NULL_BOOL());
+  return true;
+}
+
+sm_status map_failure(FailureKind f) {
+  switch (f) {
+    case FailureKind::NotSupported: return SYM_OP_NOT_SUPPORTED;
+    case FailureKind::InvalidArgument: return SYM_OP_INVALID_ARG;
+    case FailureKind::ResourceLimit: return SYM_OP_RESOURCE_LIMIT;
+    default: return SYM_OP_OK;
+  }
+}
+
+
+/* ---------- operacoes ---------- */
+
+sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc != 1 || !text_to_expr(argv[0], &e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (!expr_to_text(e, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  long order = 1;
+  Expression result;
+  if (argc < 2 || argc > 3) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (argc == 3) {
+    char* endp = NULL;
+    order = strtol(argv[2], &endp, 10);
+    if (endp == argv[2] || *endp != '\0' || order < 1) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  try {
+    result = differentiate(f, x, order);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG; /* trap/exception = entrada invalida, nunca palpite */
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (result.is_null()) {
+    return SYM_OP_ABSENT;
+  }
+  if (!expr_to_text(result, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status integrate_one(const IntegrationResult& r, sm_result* out, bool* too_big) {
+  sm_status fs = map_failure(r.failure);
+  if (fs != SYM_OP_OK) {
+    return fs;
+  }
+  out->n_entries = 1;
+  copy_capped(std::string(integration_status_name(r.status)), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  if (!r.resolved()) {
+    return SYM_OP_ABSENT;
+  }
+  out->exact = (r.status == IntegrationStatus::Closed);
+  if (!r.conditions.empty()) {
+    std::string conds = format(r.conditions);
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  if (!expr_to_text(r.value, out, too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc < 2 || argc > 4) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    if (argc == 2) {
+      IntegrateOptions opts;
+      return integrate_one(integrate(f, x, opts), out, &too_big);
+    }
+    Expression lo, hi;
+    if (!text_to_expr(argv[2], &lo, &cat) || !text_to_expr(argv[3], &hi, &cat)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    IteratedRange range{x, lo, hi};
+    IntegrateOptions opts;
+    return integrate_one(integrate_definite(f, range, opts), out, &too_big);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+}
+
+sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x, at;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  LimitResult r;
+  if (argc != 3) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat) ||
+      !text_to_expr(argv[2], &at, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    r = limit(f, limit_point(x, at));
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  copy_capped(std::string(limit_status_name(r.status)), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  {
+    sm_status fs = map_failure(r.failure);
+    if (fs != SYM_OP_OK) {
+      return fs;
+    }
+  }
+  if (!r.resolved()) {
+    return SYM_OP_ABSENT; /* ausencia OU DoesNotExist: canal de ausencia fiel */
+  }
+  out->exact = (r.status == LimitStatus::Exists);
+  if (!r.conditions.empty()) {
+    std::string conds = format(r.conditions);
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  if (!expr_to_text(r.value, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_series(const char* const* argv, int argc, sm_result* out) {
+  Expression f, x, at;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc != 4) {
+    return SYM_OP_INVALID_ARG;
+  }
+  if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat) ||
+      !text_to_expr(argv[2], &at, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    char* endp = NULL;
+    long n = strtol(argv[3], &endp, 10);
+    if (endp == argv[3] || *endp != '\0' || n < 1) {
+      return SYM_OP_INVALID_ARG;
+    }
+    try {
+      SeriesData data = series(f, x, n, at);
+      Expression poly = normal_series(data);
+      out->n_entries = 1;
+      out->exact = true;
+      if (poly.is_null()) {
+        return SYM_OP_ABSENT;
+      }
+      if (!expr_to_text(poly, out, &too_big)) {
+        return SYM_OP_RESOURCE_LIMIT;
+      }
+    } catch (...) {
+      return SYM_OP_INVALID_ARG;
+    }
+  }
+  return SYM_OP_OK;
+}
+
+/* Simplify/expand/factor/together/apart/cancel/trig: fronteira algébrica pura.
+ * Onde existe Irmae _report, a recusa ESTRUTURADA ([DES12-F]) vira status tipado
+ * e o motivo nomeado vira qualifier — nunca silencio. */
+template <typename Fn>
+sm_status run_frontier_report(Fn fn, const char* text_arg, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  FrontierReport rep;
+  if (!text_to_expr(text_arg, &e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    rep = fn(e);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  if (rep.failed()) {
+    sm_status fs = map_failure(rep.failure);
+    if (rep.reason != nullptr) {
+      copy_capped(std::string(rep.reason), out->qualifier, sizeof(out->qualifier),
+                  NULL_BOOL());
+    }
+    return fs; /* .expression sob recusa ecoa a ENTRADA: jamais e resultado */
+  }
+  if (rep.expression.is_null()) {
+    return SYM_OP_ABSENT;
+  }
+  if (!expr_to_text(rep.expression, out, &too_big)) {
+    return SYM_OP_RESOURCE_LIMIT;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
+  Expression e;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool too_big = false;
+  if (argc != 1 || !text_to_expr(argv[0], &e, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    Expression val = evaluate_numeric(e);
+    out->n_entries = 1;
+    if (val.is_null()) {
+      return SYM_OP_ABSENT;
+    }
+    if (!is_approximate(val)) {
+      /* o motor devolveu a propria entrada: nao houve avaliacao numerica.
+       * Rotular como aproximado afirmaria mais do que o motor disse. */
+      return SYM_OP_NOT_SUPPORTED;
+    }
+    out->approximate = true; /* ilha Numeric sempre APROXIMADO na apresentacao */
+    out->exact = false;
+    if (!expr_to_text(val, out, &too_big)) {
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
+  Expression l, r;
+  sm_err_cat cat = SYM_ERR_NONE;
+  bool decided = false;
+  if (argc != 2 || !text_to_expr(argv[0], &l, &cat) ||
+      !text_to_expr(argv[1], &r, &cat)) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    decided = equivalent(l, r);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  out->exact = true;
+  copy_capped(decided ? "verdadeiro" : "falso", out->text, sizeof(out->text),
+              NULL_BOOL());
+  copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+  return SYM_OP_OK;
+}
+
+sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
+  /* Formas: solve(eq,x) ou solve([eq1,eq2],[x,y]) */
+  std::vector<Expression> eqs, unk;
+  sm_parse_ctx ctx;
+  sm_u16 root;
+  bool too_big = false;
+  SolutionSet set;
+  if (argc < 2 || argc > 4) {
+    return SYM_OP_INVALID_ARG;
+  }
+  memset(&ctx, 0, sizeof(ctx));
+  root = sm_parse(&ctx, argv[0]);
+  if (root == (sm_u16)-1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    Expression head_e;
+    if (!convert(ctx, root, &head_e)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    if (is_list(head_e)) {
+      auto items = head_e.args();
+      eqs.assign(items.begin(), items.end());
+    } else {
+      eqs.push_back(head_e);
+    }
+  }
+  memset(&ctx, 0, sizeof(ctx));
+  root = sm_parse(&ctx, argv[1]);
+  if (root == (sm_u16)-1) {
+    return SYM_OP_INVALID_ARG;
+  }
+  {
+    Expression head_e;
+    if (!convert(ctx, root, &head_e)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    if (is_list(head_e)) {
+      auto items = head_e.args();
+      unk.assign(items.begin(), items.end());
+    } else {
+      unk.push_back(head_e);
+    }
+  }
+  if (unk.empty()) {
+    return SYM_OP_INVALID_ARG;
+  }
+  try {
+    SolveOptions opts; /* Complete por padrao: conjunto completo com condicoes */
+    set = solve(eqs, unk, Assumptions(), opts);
+  } catch (...) {
+    return SYM_OP_INVALID_ARG;
+  }
+  out->n_entries = 1;
+  {
+    sm_status fs = map_failure(set.failure);
+    if (fs != SYM_OP_OK) {
+      return fs;
+    }
+  }
+  copy_capped(std::string(solve_status_name(set.status)), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  if (!set.conditions.empty()) {
+    std::string conds = format(set.conditions);
+    copy_capped(conds, out->conditions, sizeof(out->conditions), NULL_BOOL());
+  }
+  if (set.proven_empty()) {
+    /* ausencia PROVADA != lista vazia silenciosa: fato declarado pelo motor */
+    out->exact = false;
+    copy_capped("sem solucoes (conjunto vazio provado)", out->text,
+                sizeof(out->text), NULL_BOOL());
+    out->n_entries = 1;
+    return SYM_OP_OK;
+  }
+  if (set.solutions.empty()) {
+    return SYM_OP_ABSENT; /* nada encontrado sem prova de vazio: ausencia honesta */
+  }
+  out->exact = (set.status == SolveStatus::Complete);
+  {
+    std::string joined;
+    size_t k;
+    for (k = 0; k < set.solutions.size(); k++) {
+      if (k > 0) {
+        joined += "\n";
+      }
+      const auto& sol = set.solutions[k];
+      size_t j;
+      for (j = 0; j < sol.size(); j++) {
+        if (j > 0) {
+          joined += ", ";
+        }
+        std::size_t need = format_into(sol[j].from, nullptr, 0);
+        std::string a(need + 1u, '\0');
+        format_into(sol[j].from, a.data(), a.size());
+        a.resize(need);
+        joined += a;
+        joined += "=";
+        need = format_into(sol[j].to, nullptr, 0);
+        std::string b(need + 1u, '\0');
+        format_into(sol[j].to, b.data(), b.size());
+        b.resize(need);
+        joined += b;
+      }
+      if (joined.size() + 1u > SYM_UI_MAX_TEXT) {
+        return SYM_OP_RESOURCE_LIMIT; /* nunca trunca no meio */
+      }
+    }
+    out->n_entries = (sm_u16)set.solutions.size();
+    copy_capped(joined, out->text, sizeof(out->text), &too_big);
+    if (too_big) {
+      return SYM_OP_RESOURCE_LIMIT;
+    }
+  }
+  return SYM_OP_OK;
+}
+
+sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
+                   sm_result* out) {
+  (void)user;
+  if (out == NULL) {
+    return SYM_OP_OK;
+  }
+  memset(out, 0, sizeof(*out));
+  out->n_entries = 1;
+  switch (op) {
+    case SYM_OP_EVAL: return op_eval(argv, argc, out);
+    case SYM_OP_DIFF: return op_diff(argv, argc, out);
+    case SYM_OP_INTEGRATE: return op_integrate(argv, argc, out);
+    case SYM_OP_LIMIT: return op_limit(argv, argc, out);
+    case SYM_OP_SERIES: return op_series(argv, argc, out);
+    case SYM_OP_SIMPLIFY:
+      return run_frontier_report<>([](const Expression& e) { return simplify_report(e); },
+                                   argv[0], out);
+    case SYM_OP_EXPAND: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = expand(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    case SYM_OP_FACTOR: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = factor(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    case SYM_OP_TOGETHER:
+      return run_frontier_report<>(
+          [](const Expression& e) { return together_report(e); }, argv[0], out);
+    case SYM_OP_APART:
+      return run_frontier_report<>(
+          [](const Expression& e) { return apart_report(e); }, argv[0], out);
+    case SYM_OP_CANCEL:
+      return run_frontier_report<>(
+          [](const Expression& e) { return cancel_report(e); }, argv[0], out);
+    case SYM_OP_NUMERIC: return op_numeric(argv, argc, out);
+    case SYM_OP_EQUIVALENT: return op_equivalent(argv, argc, out);
+    case SYM_OP_SOLVE: return op_solve(argv, argc, out);
+    case SYM_OP_TRIG_EXPAND: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = trig_expand(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    case SYM_OP_TRIG_REDUCE: {
+      try {
+        Expression e;
+        sm_err_cat cat = SYM_ERR_NONE;
+        bool big = false;
+        if (!text_to_expr(argv[0], &e, &cat)) {
+          return SYM_OP_INVALID_ARG;
+        }
+        out->exact = true;
+        Expression r = trig_reduce(e);
+        if (r.is_null()) {
+          return SYM_OP_ABSENT;
+        }
+        if (!expr_to_text(r, out, &big)) {
+          return SYM_OP_RESOURCE_LIMIT;
+        }
+        return SYM_OP_OK;
+      } catch (...) {
+        return SYM_OP_INVALID_ARG;
+      }
+    }
+    default:
+      return SYM_OP_NOT_SUPPORTED; /* operacao fora do contrato: nunca palpite */
+  }
+}
+
+}  // namespace
+
+extern "C" void symmath_engine_init(sm_engine* eng) {
+  eng->user = NULL;             /* stateless: sem heap, sem destroy */
+  eng->invoke = dispatch;
+  eng->destroy = NULL;
+}

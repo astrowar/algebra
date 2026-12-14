@@ -17,9 +17,13 @@ option(SMU_BUILD_ADAPTER "compila o adaptador C++ extern \"C\" para a biblioteca
 option(SMU_SANITIZE "sanitizers no host (fuzz/memoria)" OFF)
 
 if(MSVC)
-  add_compile_options(/W4 /WX)
+  add_compile_options($<$<COMPILE_LANGUAGE:C>:/W4> /WX)
 else()
-  add_compile_options(-std=c99 -pedantic -Wall -Wextra -Werror)
+  add_compile_options($<$<COMPILE_LANGUAGE:C>:-std=c99>
+                      $<$<COMPILE_LANGUAGE:C>:-pedantic>
+                      $<$<COMPILE_LANGUAGE:C>:-Wall>
+                      $<$<COMPILE_LANGUAGE:C>:-Wextra>
+                      $<$<COMPILE_LANGUAGE:C>:-Werror>)
   if(SMU_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
@@ -55,6 +59,7 @@ smu_test(test_render2d)
 smu_test(test_lineedit)
 smu_test(test_session)
 smu_test(test_fuzz)
+smu_test(test_portability)
 
 # Programa demonstrativo do nucleo com motor de teste (sem biblioteca): util para
 # medidas manuais de RAM/pilha/tamanho sem tocar no adaptador.
