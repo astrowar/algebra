@@ -19,20 +19,22 @@
 // solver/numeric.hpp e expressa incerteza em cotas racionais (BoundedValue), nao em float solto.
 #include <symmath/symmath.hpp>
 #include <cmath>
-#include <iomanip>
-#include <iostream>
-#include <sstream>
+// stdout puro (sem iostream/sstream/iomanip): mantém o exemplo leve no caminho de link
+// estático do ESP32 — medição em docs/size_ledger.md. %.4f reproduz exatamente
+// std::fixed+setprecision(4); saída byte-idêntica à versão std::cout.
+#include <cstdio>
 #include <string>
 using namespace symmath;
 namespace {
+void say(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
 struct Truth { double t_apex, h_max, t_ground; };
 Truth analytic(double g, double v0, double h0) {
   return {v0 / g, h0 + v0 * v0 / (2 * g), (v0 + std::sqrt(v0 * v0 + 2 * g * h0)) / g};
 }
 std::string num(double x) {
-  std::ostringstream out;
-  out << std::fixed << std::setprecision(4) << x;
-  return out.str();
+  char buf[64];
+  std::snprintf(buf, sizeof(buf), "%.4f", x);
+  return buf;
 }
 std::string describe(const SolutionSet& s) {
   // "sem solução" e "não resolvi" precisam ser distinguíveis na saída: proven_empty diz qual é.
@@ -48,9 +50,24 @@ void row(const std::string& what, const std::string& expected, const std::string
          bool stub_output = false) {
   // Sem este marcador, a saída do stub (devolve a entrada / nada resolvido) lê-se como
   // RESPOSTA ERRADA em vez de AUSÊNCIA.
-  std::cout << "\n" << what << "\n  esperado: " << expected << "\n  obtido:   " << got;
-  if (stub_output) std::cout << "    <- stub: nenhum cálculo executado";
-  std::cout << "\n";
+  std::string line = "\n" + what + "\n  esperado: " + expected + "\n  obtido:   " + got;
+  if (stub_output) line += "    <- stub: nenhum cálculo executado";
+  say(line + "\n");
+}
+// Extração do corpo de main (portão de comprimento): conta quantas das quatro perguntas o motor
+// REALMENTE resolveu — contado em vez de afirmado.
+int resolved_by_motor(const SolutionSet& apex, const SolutionSet& ground,
+                      const Expression& v, const Expression& h, const Expression& h_max) {
+  return static_cast<int>(apex.failure != FailureKind::NotSupported) +
+         static_cast<int>(ground.failure != FailureKind::NotSupported) +
+         static_cast<int>(v != h) + static_cast<int>(h_max != h);
+}
+// Autoverificação da resposta analítica (não depende do SymMath).
+bool analytic_check(long long g, long long v0, long long h0, const Truth& truth) {
+  const auto height = [&](double s) { return h0 + v0 * s - 0.5 * g * s * s; };
+  return std::fabs(height(truth.t_ground)) < 1e-9 &&
+         std::fabs((v0 - g * truth.t_apex)) < 1e-12 &&
+         std::fabs(height(truth.t_apex) - truth.h_max) < 1e-9;
 }
 }  // namespace
 int main() {
@@ -59,8 +76,8 @@ int main() {
   const Expression t = symbol("t");
   // h(t) = h0 + v0 t - (g/2) t^2
   const Expression h = number(h0) + v0 * t - (g / 2) * pow(t, 2);
-  std::cout << "Lancamento vertical: g=" << g << " m/s^2, v0=" << v0 << " m/s, h0=" << h0 << " m\n"
-            << "h(t) = " << format(h) << "\n";
+  say("Lancamento vertical: g=" + std::to_string(g) + " m/s^2, v0=" + std::to_string(v0) +
+      " m/s, h0=" + std::to_string(h0) + " m\nh(t) = " + format(h) + "\n");
   // (1) v(t) = dh/dt
   const Expression v = differentiate(h, t);
   row("(1) velocidade v(t)", "20 - 10 t", format(v), v == h);
@@ -79,19 +96,12 @@ int main() {
   row("(4) instante do impacto",
       "t = 2 + sqrt(7) = " + num(truth.t_ground) + " s   (forma fechada valida para estes dados)",
       describe(ground));
-  // Estado do motor, contado em vez de afirmado: quantas das quatro perguntas foram
-  // realmente resolvidas?
-  const int resolved = static_cast<int>(apex.failure != FailureKind::NotSupported) +
-                       static_cast<int>(ground.failure != FailureKind::NotSupported) +
-                       static_cast<int>(v != h) + static_cast<int>(h_max != h);
-  std::cout << "\nItens resolvidos pelo motor: " << resolved << "/4"
-            << "  (0 enquanto differentiate/solve/substitute são stubs)\n";
-  // Autoverificacao da resposta analitica (nao depende do SymMath).
-  auto height = [&](double s) { return h0 + v0 * s - 0.5 * g * s * s; };
-  const bool ok = std::fabs(height(truth.t_ground)) < 1e-9 &&
-                  std::fabs((v0 - g * truth.t_apex)) < 1e-12 &&
-                  std::fabs(height(truth.t_apex) - truth.h_max) < 1e-9;
-  std::cout << "\nConferencia analitica (h(t_impacto)=0, v(t_apice)=0, h(t_apice)=h_max): "
-            << (ok ? "ok" : "FALHOU") << "\n";
+  say("\nItens resolvidos pelo motor: " +
+      std::to_string(resolved_by_motor(apex, ground, v, h, h_max)) + "/4"
+      "  (0 enquanto differentiate/solve/substitute são stubs)\n");
+  const bool ok = analytic_check(g, v0, h0, truth);
+  say(std::string("\nConferencia analitica (h(t_impacto)=0, v(t_apice)=0, h(t_apice)=h_max): ") +
+      (ok ? "ok" : "FALHOU") + "\n");
+  std::fflush(stdout);
   return ok ? 0 : 1;
 }
