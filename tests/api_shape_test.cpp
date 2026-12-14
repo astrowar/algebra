@@ -1040,6 +1040,44 @@ void xdo03_regiao_block(const Expression& source) {
 }
 
 
+// [FL] Bloco SERIES (ponto de expansao/truncamento, residual Big-O e forma-operador de serie)
+// extraido para manter o corpo principal dentro do teto de linhas (regra dura do repo).
+// Statements movidos VERBATIM e na MESMA ordem: nenhuma verificacao/mensagem muda; apenas o
+// lugar do codigo muda (mesmo padrao dos helpers calculus_integrate_options_checks/xdo03 acima).
+void calculus_series_surface_checks(const Expression& source) {
+  // Series: truncamento com residual tipado, ponto arbitrário (inclusive no infinito).
+  const SeriesData expanded = series(source, X(), 3, number(1));
+  check(expanded.variable == X() && expanded.order == 3,
+        "SeriesData registra variável e a ordem PEDIDA — metadado da consulta, não resultado");
+  check(expanded.expansion_point == number(1), "ponto de expansão registrado fielmente");
+  check(series(source, X(), 4).expansion_point == number(0),
+        "ponto ausente vira 0 por padrao");
+  check(taylor(source, X(), 5).expansion_point == number(0), "taylor expande em zero");
+
+  const SeriesData asymptotic = series(source, X(), 6, positive_infinity());
+  check(asymptotic.at_infinity(), "expansao no infinito e reconhecivel pelo tipo");
+  check(!series(source, X(), 2).at_infinity(), "ponto finito nao eh tratado como infinito");
+
+  const Expression remainder = big_o(X(), 4);
+  check(remainder.type() == NodeType::Fn && remainder.fn_kind() == FnKind::BigO,
+        "residual O eh no Fn, nunca texto");
+  check(fn_kind_name(FnKind::BigO) == "O", "residual tem nome diagnostico");
+  check(expr_equal(big_o(X(), 4), make_fn(FnKind::BigO, {make_pow(X(), number(4))})),
+        "construcao do residual e deterministica");
+  check(has_residual_term(add({sin(X()), big_o(X(), 4)})),
+        "residual detectado dentro de uma soma");
+  check(!has_residual_term(sin(X())), "expressao comum nao tem residual");
+
+  // O stub devolve exatamente o que havia em SeriesData::expression (vazio aqui).
+  check(normal_series(expanded).is_null(), "normal_series nao inventa forma onde nao ha termos");
+  const SeriesData with_terms{source, X(), number(0), 3};
+  check(normal_series(with_terms) == source,
+        "normal_series preserva a parte conhecida enquanto nao trunca");
+  check(compose_series(source, sin(X())) == source, "compose_series sem residual devolve a externa");
+  check(has_residual_term(truncate_to_order(source, X(), 5)), "truncate acrescenta residual O(x)^5 tipado");
+}
+
+
 void test_calculus_surface() {   // janela do detector fl: só ESTE parênteses conta acima
   group("calculus_superficie");
 
@@ -1109,36 +1147,7 @@ void test_calculus_surface() {   // janela do detector fl: só ESTE parênteses 
   check(limit(source, two_sided, assumptions({positive(X())})).status == LimitStatus::Exists,
         "hipoteses alimentam a chamada; o calculo continua exato");
 
-  // Series: truncamento com residual tipado, ponto arbitrário (inclusive no infinito).
-  const SeriesData expanded = series(source, X(), 3, number(1));
-  check(expanded.variable == X() && expanded.order == 3,
-        "SeriesData registra variável e a ordem PEDIDA — metadado da consulta, não resultado");
-  check(expanded.expansion_point == number(1), "ponto de expansão registrado fielmente");
-  check(series(source, X(), 4).expansion_point == number(0),
-        "ponto ausente vira 0 por padrao");
-  check(taylor(source, X(), 5).expansion_point == number(0), "taylor expande em zero");
-
-  const SeriesData asymptotic = series(source, X(), 6, positive_infinity());
-  check(asymptotic.at_infinity(), "expansao no infinito e reconhecivel pelo tipo");
-  check(!series(source, X(), 2).at_infinity(), "ponto finito nao eh tratado como infinito");
-
-  const Expression remainder = big_o(X(), 4);
-  check(remainder.type() == NodeType::Fn && remainder.fn_kind() == FnKind::BigO,
-        "residual O eh no Fn, nunca texto");
-  check(fn_kind_name(FnKind::BigO) == "O", "residual tem nome diagnostico");
-  check(expr_equal(big_o(X(), 4), make_fn(FnKind::BigO, {make_pow(X(), number(4))})),
-        "construcao do residual e deterministica");
-  check(has_residual_term(add({sin(X()), big_o(X(), 4)})),
-        "residual detectado dentro de uma soma");
-  check(!has_residual_term(sin(X())), "expressao comum nao tem residual");
-
-  // O stub devolve exatamente o que havia em SeriesData::expression (vazio aqui).
-  check(normal_series(expanded).is_null(), "normal_series nao inventa forma onde nao ha termos");
-  const SeriesData with_terms{source, X(), number(0), 3};
-  check(normal_series(with_terms) == source,
-        "normal_series preserva a parte conhecida enquanto nao trunca");
-  check(compose_series(source, sin(X())) == source, "compose_series sem residual devolve a externa");
-  check(has_residual_term(truncate_to_order(source, X(), 5)), "truncate acrescenta residual O(x)^5 tipado");
+  calculus_series_surface_checks(source);   // [FL] bloco series/residuais realocado p/ helper (ordem preservada)
 
   // Operador de derivacao como valor (referencia de Derivative).
   const Expression f = symbol("f");
