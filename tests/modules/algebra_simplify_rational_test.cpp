@@ -199,6 +199,9 @@ void test_collect() {
   // por literal é aritmética em Q): agora usa-se a fronteira APROXIMADA (Numeric), que o normalizador
   // recusa por contrato — ausência != palpite.
   const Expression fraction = approximate(Numeric{0.5}) * (pow(Xs(), 2) + number(1));
+  // [DES-12] Classe R do contrato docs/reference/contrato_des12_identidade_vs_ausencia.md §2.3:
+  // identidade como RECUSA formalmente declarada (fora do domínio polinomial); variável inválida
+  // e falha de renderização seguem Ausência explícita — ver a tabela-síntese do contrato.
   check(collect(fraction, Xs()) == fraction,
         "collect recusa forma não-polinomial (~0.5*(x^2+1)) e devolve a entrada");
   // Efeito colateral ASSUMIDO e matematicamente correto: (x^2+1)/2 É polinômio sobre Q, então collect
@@ -355,6 +358,9 @@ void test_together_apart() {
       {{"x", Rational(2)}}, {{"x", Rational(-3)}}, {{"x", Rational(1, 2)}}, {{"x", Rational(7)}}};
   check_pointwise(decomposed, ref, samples, "A06: apart(1/(x(x+1))) == 1/x - 1/(x+1) exato");
   check(apart(simple) == decomposed, "apart sem variável detecta a única variável e coincide");
+  // [DES-12] Classe R declarada no contrato des12 §2.1: recusas estruturais de apart (quadrática
+  // irredutível / multivariado) são identity-by-refusal formal, não lacuna não-declarada; o canal
+  // melhor para quem precisa de domínio é GuardedExpression/cancel_with_domain.
   check(apart(number(1) / (pow(Xs(), 2) + number(1)), Xs()) ==
             (number(1) / (pow(Xs(), 2) + number(1))),
         "apart recusa denominador quadrático irredutível estruturalmente (gap documentado)");
