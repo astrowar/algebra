@@ -2388,6 +2388,11 @@ void test_ode_exact_surface() {
   check(res.constants.size() == 1 && !res.constants[0].empty(),
         "constante arbitraria nasce do gerador da casa");
   check(res.status == SolveStatus::Generic, "status tipado viaja com o resultado");
+  // [EDO-006.5] canal de IVP: condição inicial tipada + resolução por sistema linear exato.
+  const OdeInitialValue condition{0, number(0), number(1)};
+  const SymbolicIvResult ivp = ode_solve_ivp(spec, {condition});
+  check(ivp.determined && !ivp.solution.is_null() && !ivp.inconsistent,
+        "ode_solve_ivp fecha solução única com canais determinados/inconsistente distintos");
 }
 
 static int symmath_suite_api_shape() {

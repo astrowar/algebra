@@ -65,8 +65,35 @@ struct SymbolicOdeResult {
   bool residual_verified = false;       // true ⇔ substituição exata deu identicamente zero
 };
 
+// Condição inicial: y^(order)(point) = value (pontos/valores qualquer Expression; o sistema
+// linear resultante só fecha com coeficientes racionais — fora disso, ausência tipada).
+struct OdeInitialValue {
+  long long order = 0;
+  Expression point;
+  Expression value;
+};
+
+// Resultado do IVP sobre a família geral verificada. CANAIS DISTINTOS DE AUSÊNCIA:
+//   inconsistent    ⇒ sistema PROVADAMENTE sem solução (fato matemático, não silêncio);
+//   !determined     ⇒ busca parcial (ex.: sub-determinado — `general` é preservado íntegro);
+//   failure ≠ None  ⇒ recusa estruturada (entrada inválida / prova não fechou).
+struct SymbolicIvResult {
+  Expression solution;              // família com constantes resolvidas; null quando não única
+  Expression general;               // família geral verificada herdada (contexto/parcial)
+  bool determined = false;          // solução única EXATA (sistema consistente + núcleo vazio)
+  bool inconsistent = false;        // sem solução — determinado por linear_solve, nunca chutado
+  Assumptions conditions;           // domínio da família geral viaja com o resultado
+  FailureKind failure = FailureKind::None;
+};
+
 // Núcleo exato: resolve a classe pedida (ou detecta sob Unspecified) e publica a família
 // SOMENTE com residuo provadamente zero. Toda outra saída é ausência nomeada.
 SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec);
+
+// IVP: fixa as constantes da família geral por sistema LINEAR EXATO (coefficient_arrays +
+// linear_solve). Para cross-check independente contra o integrador numérico já existente
+// (numeric/ode.hpp), compare a solução publicada em pontos racionais dentro do domínio.
+SYMMATH_API SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
+                                           const std::vector<OdeInitialValue>& conditions);
 
 }  // namespace symmath

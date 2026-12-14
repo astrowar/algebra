@@ -20,6 +20,7 @@
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
 #include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
+#include "symmath/linalg/solve.hpp"            // coefficient_arrays + linear_solve (sistema das constantes)
 #include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
 #include "symmath/core/identifier_generator.hpp"
 
@@ -806,6 +807,156 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
   if (kind == OdeClass::ConstantCoefficients) return solve_constant_coefficients(spec, variable);
   result.failure = FailureKind::NotSupported;   // classe da fase .6 ainda nao landeada
   return result;
+}
+
+
+// ===== FASE .5 — problema de valor inicial =====
+// Dobra de SUBSTÂNCIA de constantes exata: exp(2·0)→1 exige fold de subárvores puramente
+// racionais (a casa não colapsa mul(2,0) nem exp(0) sozinha — medido na fase). Só o que o
+// corpo racional garante: somas/produtos/potências inteiras de racionais e e^0=1; qualquer
+// outra forma volta intacta (conservador).
+std::optional<Rational> rational_node_value(const Expression& expression);
+
+Expression fold_rational_constants(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  switch (expression.type()) {
+    case NodeType::Add:
+    case NodeType::Mul:
+    case NodeType::Pow: {
+      std::vector<Expression> arguments;
+      for (const Expression& argument : expression.args())
+        arguments.push_back(fold_rational_constants(argument));
+      const Expression rebuilt = rebuild(expression.type(), arguments);
+      if (auto value = rational_node_value(rebuilt)) return expression_of_rational(*value);
+      return rebuilt;
+    }
+    case NodeType::Fn:
+      if (expression.fn_kind() == FnKind::Exp && !expression.args().empty()) {
+        const Expression rebuilt =
+            make_fn(FnKind::Exp, {fold_rational_constants(expression.args()[0])});
+        if (auto value = rational_node_value(rebuilt)) return expression_of_rational(*value);
+        return rebuilt;
+      }
+      return expression;   // demais funções: intactas (conservador)
+    default:
+      return expression;
+  }
+}
+
+std::optional<Rational> rational_node_value(const Expression& expression) {
+  if (auto value = expression.try_rational()) return value;
+  if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul) {
+    Rational accumulator{expression.type() == NodeType::Add ? 0 : 1};
+    bool complete = true;
+    for (const Expression& argument : expression.args()) {
+      const auto part = rational_node_value(argument);
+      if (!part) { complete = false; break; }
+      accumulator = expression.type() == NodeType::Add
+                        ? rational_sum(accumulator, *part)
+                        : rational_product(accumulator, *part);
+    }
+    if (complete) return accumulator;
+    return std::nullopt;
+  }
+  if (expression.type() == NodeType::Pow && expression.args().size() == 2) {
+    const auto base = rational_node_value(expression.args()[0]);
+    const auto exponent = expression.args()[1].try_rational();
+    if (base && exponent && exponent->denominator() == Integer{1})
+      return rational_integer_power(*base, exponent->numerator().to_long_long());
+    return std::nullopt;
+  }
+  if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Exp) {
+    const auto argument = rational_node_value(expression.args().front());
+    if (argument && argument->is_zero()) return Rational{1};   // e^0 = 1 — sempre válido
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+// Equações do sistema: D^ord(family)(point) − value == 0, com constantes como unknowns.
+bool initial_value_equations(const SymbolicOdeResult& general,
+                             const std::vector<OdeInitialValue>& conditions,
+                             const Expression& variable,
+                             std::vector<Expression>& equations) {
+  for (const OdeInitialValue& condition : conditions) {
+    if (condition.order < 0 || condition.point.is_null() || condition.value.is_null())
+      return false;
+    const Expression derived = nth_derivative(general.family, variable, condition.order);
+    const Expression evaluated = substitute(derived, {{variable, condition.point}});
+    const Expression folded = fold_rational_constants(full_simplify(evaluated));
+    equations.push_back(cond_equal(full_simplify(folded), condition.value));
+  }
+  return true;
+}
+
+SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
+                                             const std::vector<OdeInitialValue>& conditions) {
+  SymbolicIvResult result;
+  const Expression variable = spec.variable ? spec.variable : symbol("x");
+  const SymbolicOdeResult general = ode_solve_exact(spec);
+  result.general = general.family;
+  result.conditions = general.conditions;
+  if (!general.residual_verified || general.family.is_null()) {
+    result.failure = general.failure != FailureKind::None ? general.failure
+                                                          : FailureKind::NotSupported;
+    return result;
+  }
+  if (conditions.empty()) {
+    result.failure = FailureKind::InvalidArgument;   // IVP sem condições não é IVP
+    return result;
+  }
+  std::vector<Expression> equations;
+  if (!initial_value_equations(general, conditions, variable, equations)) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  std::vector<Expression> unknowns;
+  for (const Identifier& constant : general.constants) unknowns.push_back(symbol(constant));
+  const LinearSystem system = coefficient_arrays(equations, unknowns);
+  if (system.failure != FailureKind::None) {
+    result.failure = system.failure;                 // coeficientes fora de Q ⇒ recusa nomeada
+    return result;
+  }
+  // Sistema AMPLIADO [A|b] via RREF exato: cobre sobredeterminado e subdeterminado com um
+  // único mecanismo (linear_solve exige quadrada por contrato — BUG-12/DEC-14).
+  std::vector<std::vector<Expression>> augmented_rows;
+  for (long long row = 0; row < system.a.rows(); ++row) {
+    std::vector<Expression> augmented_line(system.a.rows_data()[static_cast<std::size_t>(row)]);
+    augmented_line.push_back(system.b[static_cast<std::size_t>(row)]);
+    augmented_rows.push_back(augmented_line);
+  }
+  const RowReduceResult reduced = row_reduce(Matrix::from_rows(augmented_rows));
+  if (reduced.failure != FailureKind::None) {
+    result.failure = reduced.failure;
+    return result;
+  }
+  const long long columns = reduced.rref.cols();
+  for (long long row = 0; row < reduced.rref.rows(); ++row) {   // 0 = inconsistent?
+    bool coefficients_zero = true;
+    for (long long column = 1; column < columns; ++column)
+      if (!expr_equal(reduced.rref.at(row + 1, column), number(0))) coefficients_zero = false;
+    if (coefficients_zero && !expr_equal(reduced.rref.at(row + 1, columns), number(0))) {
+      result.inconsistent = true;                // FATO PROVADO: 0 = nonzero em RREF exata
+      return result;
+    }
+  }
+  if (static_cast<long long>(reduced.pivot_columns.size()) != static_cast<long long>(unknowns.size()))
+    return result;                              // subdeterminado: `general` preservado, nada fingido
+  std::vector<Replacement> replacements;
+  for (std::size_t index = 0; index < reduced.pivot_columns.size(); ++index) {
+    const long long column = reduced.pivot_columns[index] - 1;   // pivôs são 1-based (Index da casa)
+    if (column < 0 || column >= static_cast<long long>(unknowns.size())) continue;
+    replacements.push_back({unknowns[static_cast<std::size_t>(column)],
+                            reduced.rref.at(static_cast<long long>(index) + 1, columns)});
+  }
+  result.solution = substitute(general.family, replacements);
+  result.determined = true;
+  return result;
+}
+
+SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
+                               const std::vector<OdeInitialValue>& conditions) {
+  return solve_initial_value_problem(spec, conditions);
 }
 
 }  // namespace symmath

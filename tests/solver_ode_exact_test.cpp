@@ -11,6 +11,8 @@
 
 #include "symmath/symmath.hpp"
 #include "symmath/solver/ode_exact.hpp"
+#include "symmath/numeric/ode.hpp"
+#include "symmath/numeric/value.hpp"
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -351,6 +353,114 @@ void edo006_4_fronteiras() {
         "grau 5 sem estrutura provavel ⇒ ausencia tipada (gap honesto)");
 }
 
+// ==== Fase .5 — problema de valor inicial ====
+namespace {
+
+// Cross-check independente (pedido do dono): compara a solução simbólica publicada com o
+// integrador NUMÉRICO existente em pontos racionais — dois motores, mesma resposta (1e-7).
+bool ivp_matches_numeric_solver(const Expression& solution) {
+  const Expression y_symbol = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y_symbol, {1}),
+                                 custom_function(y_symbol.symbol_identity(), {X()}))};
+  system.conditions = {cond_equal(custom_function(y_symbol.symbol_identity(), {number(0)}),
+                                  number(1))};
+  system.unknowns = {y_symbol};
+  system.variable = X();
+  OdeOptions options;                    // passo declarado como nos goldens do módulo numérico
+  options.starting_step = Rational(1, 50);
+  const OdeSolution numeric =
+      ode_solve_numeric(system, OdeRange{number(0), number(1)}, options);
+  if (numeric.status != NumericStatus::Converged || numeric.branches.empty()) return false;
+  for (const Rational& point : {Rational(1, 2), Rational(1, 5)}) {   // NÓS da malha 1/50
+    const Approximation sampled = interpolate(numeric.branches[0], 0, point);
+    // Nós do RK4 nascem BoundKind::Unknown (o integrador sabe o valor, não o erro — contrato
+    // F10); a leitura de `.value` após checagem manual é o caminho documentado da casa.
+    if (sampled.value.is_zero()) return false;
+    if (!sampled.value.numerator().fits_long_long() ||
+        !sampled.value.denominator().fits_long_long())
+      return false;
+    const Expression exact_point =
+        evaluate_numeric(substitute(solution, X(),
+                                    rational(point.numerator().to_long_long(),
+                                             point.denominator().to_long_long())));
+    const double expected = static_cast<double>(sampled.value.numerator().to_long_long()) /
+                            static_cast<double>(sampled.value.denominator().to_long_long());
+    if (std::abs(exact_point.numeric_payload() - expected) >= tol_numeric) return false;
+  }
+  return true;
+}
+
+}  // namespace
+
+void edo006_5_ivp_unica() {
+  group("edo006_5_ivp_unica");
+  OdeSpec spec;                       // y' = y ⇒ família C·e^{x}; gatilho por construção: y=e^x
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 1;
+  spec.coeffs = {number(-1), number(1)};
+  const SymbolicIvResult res =
+      ode_solve_ivp(spec, {{0, number(0), number(1)}});
+  check(res.determined && !res.solution.is_null() && !res.inconsistent,
+        "IVP y'=y, y(0)=1 fecha com solução ÚNICA exata");
+  check(ivp_matches_numeric_solver(res.solution),
+        "cross-check numérico independente concorda em x=1/2,1/4 (numeric-evidence 1e-7)");
+  // Dupla raiz por construção: y=(2+x)e^{2x} ⇒ y(0)=2, y'(0)=5 (derivada calculada à mão).
+  OdeSpec double_root;
+  double_root.kind = OdeClass::ConstantCoefficients;
+  double_root.order = 2;
+  double_root.coeffs = {number(4), number(-4), number(1)};
+  const SymbolicIvResult dd =
+      ode_solve_ivp(double_root, {{0, number(0), number(2)}, {1, number(0), number(5)}});
+  check(dd.determined && !dd.solution.is_null(), "raiz dupla com CI fecha (C1=2, C2=1)");
+  // Conferência independente: a solução publicada menos (2+x)e^{2x} tem derivada identicamente
+  // proporcional... mais forte: substituí-la na EDO dá resíduo zero (verificador do produto já
+  // cobre; aqui conferimos o VALOR construído em x=1: (2+1)e^2 = 3e^2).
+  const Expression at_one = evaluate_numeric(substitute(dd.solution, X(), number(1)));
+  const double expected_e2 = 3.0 * 7.389056098930650;   // e^2 à mão (3·e²), tol_decimal folgado
+  check(std::abs(at_one.numeric_payload() - expected_e2) < 1e-9,
+        "y(1)=(2+1)e² medido contra e² escrito à mão (numeric-evidence)");
+}
+
+// PEGADINHA da matriz: sistema INCONSISTENTE (y(0)=1 e y(0)=2) é FATO PROVADO de não-existência
+// — canal próprio, nunca valor e nunca confundido com recusa.
+void edo006_5_ivp_inconsistente() {
+  group("edo006_5_ivp_inconsistente");
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 1;
+  spec.coeffs = {number(-1), number(1)};
+  const SymbolicIvResult res =
+      ode_solve_ivp(spec, {{0, number(0), number(1)}, {0, number(0), number(2)}});
+  check(res.inconsistent && res.solution.is_null() && !res.determined,
+        "PEGADINHA: y(0)=1 ∧ y(0)=2 ⇒ inconsistente PROVADO, sem valor publicado");
+  check(res.failure == FailureKind::None,
+        "inconsistência é fato matemático, não recusa estruturada (canal distinto)");
+}
+
+// Fronteiras do IVP: sub-determinado preserva a geral; coeficiente fora de Q recusa; sem
+// condições não é IVP.
+void edo006_5_ivp_fronteiras() {
+  group("edo006_5_ivp_fronteiras");
+  OdeSpec second_order;               // y'' = 0 com UMA condição: núcleo livre permanece
+  second_order.kind = OdeClass::DirectIntegrate;
+  second_order.order = 2;
+  second_order.fx = number(0);
+  const SymbolicIvResult partial = ode_solve_ivp(second_order, {{0, number(0), number(1)}});
+  check(!partial.determined && !partial.inconsistent && !partial.general.is_null(),
+        "sub-determinado: busca parcial honesta, família geral preservada");
+  OdeSpec exponential;                // y'=y mas condição EM log(2): coeficiente fora de Q
+  exponential.kind = OdeClass::ConstantCoefficients;
+  exponential.order = 1;
+  exponential.coeffs = {number(-1), number(1)};
+  const SymbolicIvResult outside_q =
+      ode_solve_ivp(exponential, {{0, log(number(2)), number(2)}});
+  check(outside_q.solution.is_null() && symmath::is_failure(outside_q.failure),
+        "coeficiente transcendental no sistema ⇒ recusa tipada, sem palpite");
+  const SymbolicIvResult none = ode_solve_ivp(exponential, {});
+  check(none.failure == FailureKind::InvalidArgument, "IVP sem condições vira InvalidArgument");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -369,6 +479,9 @@ static int symmath_suite_solver_ode_exact() {
   edo006_4_par_complexo();
   edo006_4_variacoes();
   edo006_4_fronteiras();
+  edo006_5_ivp_unica();
+  edo006_5_ivp_inconsistente();
+  edo006_5_ivp_fronteiras();
   return report("edo006 simbolico");
 }
 

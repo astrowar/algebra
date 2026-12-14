@@ -526,6 +526,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1371,10 +1374,13 @@ to_approximation
 
 ```
 OdeClass::OdeClass
+OdeInitialValue::OdeInitialValue
 OdeSpec::OdeSpec
+SymbolicIvResult::SymbolicIvResult
 SymbolicOdeResult::SymbolicOdeResult
 ode_class_name
 ode_solve_exact
+ode_solve_ivp
 ```
 
 `solver/solve.hpp`
@@ -1405,7 +1411,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 623._
+_Total de símbolos públicos listados: 626._
 
 ---
 
@@ -3135,7 +3141,24 @@ struct SymbolicOdeResult
   Assumptions conditions
   FailureKind failure = FailureKind::None
   bool residual_verified = false
+struct OdeInitialValue
+
+// --- OdeInitialValue ---
+  long long order = 0
+  Expression point
+  Expression value
+struct SymbolicIvResult
+
+// --- SymbolicIvResult ---
+  Expression solution
+  Expression general
+  bool determined = false
+  bool inconsistent = false
+  Assumptions conditions
+  FailureKind failure = FailureKind::None
 SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec)
+SYMMATH_API SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
+  const std::vector<OdeInitialValue>& conditions)
 ```
 
 ### `solver/solve.hpp`
