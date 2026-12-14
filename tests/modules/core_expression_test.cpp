@@ -2,6 +2,8 @@
 // Valida o CONTRATO do módulo (forma e imutabilidade), não matemática futura.
 #include "../harness.hpp"
 
+#include "internal/stack_budget.hpp"   // CANAL ÚNICO do teto (D4): leitura direta, sem espelho manual
+
 #include <cmath>
 #include <string>
 #include <vector>
@@ -122,10 +124,13 @@ void test_gr_f1_contrato_try_fn_kind() {
 }
 
 // ============ CORE-DEPTH-ABORT — teto defensivo de profundidade da AST ============
-// Espelho DOCUMENTADO da constante privada em src/internal/node_build.cpp (kMaxExpressionDepth):
-// árvores com no a profundidade >= 512 não aceitam mais filhos; tentativa vira REJEIÇÃO
-// NOMEADA (reject_overflow), jamais abort por stack overflow nem resultado parcial silencioso.
-constexpr long long kDepthCeiling = 512;
+// O teto é LIDO DO CANAL ÚNICO symmath::internal::stack_budget_max_depth() (src/internal/
+// stack_budget.hpp; dono: frente otimização-tamanho; calibração docs/size_ledger.md §8@7c424ce).
+// NÃO existe mais espelho manual de número: host exercita 512 auditado (folga 3,4x-6x do lote
+// CORE-DEPTH-ABORT), embarcado exercita o valor derivado de bytes-HWM (~16 níveis em task
+// FreeRTOS). Árvore com nó a profundidade >= teto não aceita mais filhos; tentativa vira
+// REJEIÇÃO NOMEADA (reject_overflow), jamais abort por stack overflow nem parcial silencioso.
+long long depth_ceiling() { return internal::stack_budget_max_depth(); }
 
 // Cadeia aninhada À ESQUERDA pura: e_{k+1} = Add(e_k, x); partindo de depth 1, apos n
 // somas a profundidade final é n+1 (montagem iterativa — construcao nunca foi o risco).
@@ -145,20 +150,20 @@ void test_depth_abort_dentro_do_limite() {
   check_dump(chain, "add(add(add(add(add(x,x),x),x),x),x)",
              "CORE-DEPTH-ABORT: forma textual pinada à mão (traversals seguem saudáveis abaixo do teto)");
   {
-    const Expression near_ceiling = deep_chain(kDepthCeiling - 1);   // profundidade exata 512
-    check(count_nodes(near_ceiling) == 2 * kDepthCeiling - 1,
-          "CORE-DEPTH-ABORT: árvore NO TETO (profundidade 512, 1023 nós) constrói inteira");
-  }   // escopo explícito: DESTRUIÇÃO profunda (~Node recursivo em cadeia de 512) completa — risco #2.
+    const Expression near_ceiling = deep_chain(depth_ceiling() - 1);   // profundidade exata no teto
+    check(static_cast<long long>(count_nodes(near_ceiling)) == 2 * depth_ceiling() - 1,
+          "CORE-DEPTH-ABORT: árvore NO TETO constrói inteira (teto lido do canal)");
+  }   // escopo explícito: DESTRUIÇÃO profunda (~Node recursivo em cadeia no teto) completa — risco #2.
   check(true, "CORE-DEPTH-ABORT adversarial: destruição de árvore no teto sobrevive sem abortar o processo");
 }
 
 void test_depth_abort_acima_do_limite() {
-  Expression chain = deep_chain(kDepthCeiling - 1);   // profundidade exatamente 512: permitida
+  Expression chain = deep_chain(depth_ceiling() - 1);   // profundidade exatamente no teto: permitida
   check(!chain.is_null() && chain.type() == NodeType::Add, "depth == teto constrói (fronteira INCLUSIVA)");
   // Canal (i)+ausência nomeada: o nível além do teto é recusado por NOME (overflow), não abort.
   EXPECT_REJECT(chain = chain + X(),
                 "CORE-DEPTH-ABORT: depth > teto => rejeição nomeada de limite (nunca stack-overflow/silêncio)");
-  check(chain.type() == NodeType::Add && count_nodes(chain) == 2 * kDepthCeiling - 1,
+  check(chain.type() == NodeType::Add && static_cast<long long>(count_nodes(chain)) == 2 * depth_ceiling() - 1,
         "a rejeição NÃO publica resultado parcial: prefixo anterior permanece íntegro e válido");
 }
 

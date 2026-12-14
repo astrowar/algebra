@@ -26,13 +26,25 @@ void test_accessor_contrato() {
   check(first <= 512,
         "teto nunca excede o máximo auditado no host (512, folga medida do lote CORE-DEPTH-ABORT)");
 #if defined(SYMMATH_NO_EXCEPTIONS) && defined(SYMMATH_NO_IO)
-  // Ramo EMBARCADO (controlado pelas macros contratuais do perfil): 2 304 B úteis / 144 B por
-  // nível (push_operand, pior frame das famílias rasas) = 16 níveis. Ver docs/size_ledger.md §8.
-  check(first == 16, "ramo embarcado devolve o teto derivado de bytes-HWM (16 níveis, ledger §8)");
+  // [PROVISÓRIO] Ramo embarcado TEMPORARIAMENTE no teto auditado do host (512): o valor derivado
+  // de bytes-HWM (16) foi medido INSUFICIENTE para cargas legítimas da biblioteca (bisseção: falha
+  // até N=128 em module_algebra_trig_structural). Recalibra-se quando a bisseção completar + HWM
+  // dinâmico xtensa landear; ver stack_budget.cpp e arbitragem pendente com autopiloto-todo.
+  check(first == 512, "ramo embarcado usa PROVISORIAMENTE o teto auditado (recalibração pendente)");
 #else
   // Ramo HOST: teto auditado com folga medida pelo lote CORE-DEPTH-ABORT (abortava >=~1859 com 3,4x).
   check(first == 512, "ramo host devolve o teto auditado (512 níveis)");
 #endif
+}
+
+// Helpers de orçamento (lote posterior de unificação bytes-HWM): consistência interna
+// reserved = depth × frame, frame positivo — sem juízo de valor absoluto por modo além do pin.
+void test_helpers_orçamento() {
+  const int depth = internal::stack_budget_max_depth();
+  const int frame = internal::stack_budget_frame_bytes();
+  check(frame > 0, "frame por nível é positivo em qualquer modo");
+  check(internal::stack_budget_reserved_bytes() == static_cast<long long>(depth) * frame,
+        "reserved_bytes = max_depth × frame por construção (leitura pronta p/ HWM, sem refazer conta)");
 }
 
 }  // namespace
@@ -40,5 +52,6 @@ void test_accessor_contrato() {
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-stack-budget\n";
   scenario("contrato-do-accessor", test_accessor_contrato);
+  scenario("helpers-de-orcamento", test_helpers_orçamento);
   return report("core-stack-budget valida");
 }

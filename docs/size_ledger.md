@@ -507,6 +507,82 @@ simbólica — o tetos internos (16/256) foram calibrados para HOST, não para o
 que o worker do CORE-DEPTH-ABORT consome via canal stack_budget (dona: esta frente; divisão de posse
 confirmada com autopiloto-todo: ele dono do limite local nó-a-nó consumindo meu teto).
 
+
+### Bisseção COMPLETA do teto defensivo embarcado (lote posterior de unificação bytes-HWM)
+
+- Evidência inicial: ramo derivado=16 fazia SETE binários do ctest build-embed abortarem
+  (0xc0000409); controle causal (constante temporária restaurada) ⇒ o tetos por orçamento de bytes
+  rejeitaria carga legítima da própria biblioteca — regressão funcional disfarçada de soundness.
+- Bisseção empírica sobre os sete binários (perfil contratual NO_EXCEPTIONS+NO_IO): **N* = 202**
+  (201 falha em module_algebra_trig_structural; 202 passa todos; amostra: engine_runtime/cross_domain/
+  wolfram/quartic/api_shape/trig_structural/engine_rewriting).
+- CONTA DOS DOIS MECANISMOS separadamente (frames §8@7c424ce): construção é iterativa no caso das
+  cadeias (push_operand 144 B não aninha por nível); DESTRUIÇÃO recursiva ~32-64 B/nível ⇒ N*=202
+  custa ~6,5-13 KB de pilha ⇒ INCOMPATÍVEL com task FreeRTOS 3,5-4 KB e APERTADO numa de 8 KB.
+- REGISTRO DEC PENDENTE (não inventar meio-termo): decisão humana entre (a) reduzir casos legítimos
+  profundos da biblioteca, (b) aumentar task stack/margem do perfil contratual, ou (c) iterativizar
+  destruição (~Expression sobre owned children) para remover o mecanismo caro. Enquanto o DEC não sai,
+  o accessor mantém PROVISORIAMENTE o teto auditado do host (512) nos dois ramos — documentado no
+  código como [PROVISÓRIO-TODO] e re-pinado no teste core_stack_budget.
 PENDENTE HWM DINÂMICO: qemu-xtensa baixado via idf_tools mas exige libSDL2 (sem sudo no WSL, pool
 archive 404 na distro); alternativa registrada: HWM real quando houver hardware físico do usuário ou
 sudo libsdl2. Frames×profundidades acima bastam para a CALIBRAGEM INICIAL do SYMMATH_STACK_BUDGET.
+- **Retomada por REGRA DE VARREDURA (timestamp ~22:30, decisão do usuário sobre SZ-P4)**:
+  SZ-P4 permanece congelado PARADO-BY-DESIGN na tree (interino [PROVISÓRIO-TODO] seguro; dossier
+  N*=202 na fila aguardando DEC humano); próximo elo da ordem vinculante INICIADO sem esperar o DEC:
+  D2 Fase 1 — option CMake SYMMATH_LTO default-OFF no perfil embarcado apenas, guard GNU-não-MinGW
+  (~16 linhas após CMakeLists do bloco do perfil, receita docs/lto_report.md §7.1). Verificação:
+  default-OFF NÃO altera artefatos canônicos (grep flto = 0 em flags.make/link.txt de build-embed)
+  e build-f3 rebuilda limpo; experimental WSL -DSYMMATH_LTO=ON reproduz EXATAMENTE o delta validado
+  pelo lab: embedded_min.stripped 35 016 → 26 824 B (−8 192), saída do consumer OK. Goldens sob LTO
+  já foram byte-idênticos conforme lto_report §3.1 (não re-verificados aqui:option não muda código).
+  D3 S1 segue na sequência após esta etapa.
+
+- **D3 S1 (dedup interno de core/format.cpp) — MEDIDO E REVERTIDO (§6.7)**. Mudança única:
+  helpers dump_labeled/dump_pair/copy_out + dump_assumption compartilhado (saídas pinadas
+  byte-idênticas via tools/probe_format_pins.cpp contra objeto prévio trocado na linkagem).
+  RESULTADO: símbolo AFETADO SUBIU nos dois proxies — objeto format.cpp text COFF 3 008→3 152
+  (+144 B) e ELF 3 223→3 482 (+259 B); embedded_min.stripped sem REDUÇÃO em ambos os lados.
+  CAUSA RAIZ REGISTRADA: sob -Os o GCC já faz merge/tail-merge dos corpos idênticos do switch;
+  helpers explícitos com std::string_view por valor adicionam boilerplate de chamada que excede
+  a economia — dedup MANUAL aqui é dominado pelo compilador. Lição p/ ondas futuras: candidatos
+  de dedup devem ser medidos ANTES de investir (probe de símbolos), não depois da escrita.
+  Revert feito por edição-de-volta (git show HEAD > arquivo); pins de referência preservados em
+  docs/reference/size_format_pins_pre_s1.txt (reexecutáveis pós-revert: PINS_IGUAIS confirmado).
+  Nota de higiene registrada: um comando intermediário usou `git checkout -- file` antes do padrão canônico
+  ser restabelecido — resultado idêntico à reversão pretendida e sem perda de trabalho (hunks S1
+  eram os únicos diffs do arquivo); regra de ouro reafirmada: nunca git writes neste repo.
+
+- **MÉTRICA G&R RE-MEDIDA REALMENTE (varredura #28, HEAD 1fc9e46)** — demolida a rotulação
+  'incremental-suposto': execucao direta tools/gr_probe.cpp vs build-f3 rebuildado retorna
+  **79/89 (88%) IDÊNTICO ao registro 8ad6f23**, tabela SR-a-SR por grupo confere linha-a-linha,
+  ZERO FLIPS nas duas direções (protocolo S-golden não acionado; SR-14 segue MISSING apenas por
+  ROTEAMENTO documentado — forma Pow(q,-2) pelada; fechamento enrutable de INT-03 medido fora da
+  amostra). Linha do TODO atualizada com número MEDIDO (sem rótulo suposto). HUNK ÚNICO e
+  destacadO: viaja à parte dos hunks SZ-P4 congelados conforme protocolo de atomicidade.
+
+
+### Retomada pós-VIA-D — bisseção NOVA e HWM estático xtensa (elo 1/2 da cadeia QV2, `f1ec91c`)
+
+A destruição iterativa (`Node::~Node()`, VIA D ratificada — arbitragem E1-E3 registrada no commit)
+removeu o mecanismo recursivo antigo (~32–64 B/nível), therefore a bisseção anterior media o regime
+errado. NOVA MEDIÇÃO com método documentado em `tools/probe_nstar.cpp` (flags build-embed canônicas
+MinGW/COFF; cadeia esquerda n+1 níveis + traversais expand/format/differentiate/integrate_node com
+marcadores fflush por etapa):
+
+- **Fronteira física medida: N\* = 509/510** (n≤509 passa todos os traversais; n=510 falha entre
+  step:format-d1 e step:built-sin). Dominador PÓS-VIA-D = **CONSTRUÇÃO/canon da cadeia Add-com-folha
+  transcendental** (canonicalização gatilhada pelo operator+ a cada acréscimo) — não destruição,
+  não format(d1), não integrate_node isoladamente.
+- Frames xtensa esp-13.2.0 (perfil contratual -Os, `-fstack-usage`, SEM LTO — rotulado como tal):
+  `~Node()` **560 B FIXO** (worklist K=64 na pilha; destruição deixou de escalar com profundidade;
+  break-even vs regime antigo ≈9–18 níveis); canon `rat_of` 352 B + `canon_polynomial` 240 B ⇒
+  pior nível encadeado ≈ **592 B**. Margem por task FreeRTOS típica: 3584 B ⇒ ~6 níveis ·
+  4096 B ⇒ ~6–7 · 8192 B ⇒ ~13–14 — contraste enorme com a fronteira host 509/510: um único N\*
+  global seria misleading (a fronteira depende do alvo).
+- O teto PROVISÓRIO 512 permanece INTACTO documentando a fronteira medida (margem efetiva ~2–3
+  níveis sob este workload); lowering é decisão humana pendente (opções na fila SZ-P4/DEC).
+  Opção-b interina vive no comentário do accessor `src/internal/stack_budget.hpp`.
+- PENDÊNCIAS HONESTAS (sem proxy silencioso): HWM dinâmico xtensa/QEMU continua bloqueado
+  (libSDL2 sem sudo, pool 404) até hardware físico ou sudo; `-fstack-usage` por TU sob `-flto`
+  NÃO mede inlining inter-TU honestamente — remedição pós-LTO junto do HWM dinâmico.

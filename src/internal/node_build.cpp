@@ -1,5 +1,6 @@
 // Definicoes dos helpers privados de construcao — ver internal/node_build.hpp.
 #include "internal/node_build.hpp"
+#include "internal/stack_budget.hpp"
 
 #include "symmath/core/trap.hpp"
 
@@ -22,16 +23,10 @@ namespace {
 // recursiva em ~3.2k; sem limite, N arbitrario aborta o processo).
 // Zero superfície pública nova: vive inteiro nesta unidade privada. O redesign maior
 // (arena/nó compacto/traversal iterativo) é DES-04/LONG-03 — decisão deliberada fora deste lote.
-constexpr long long kMaxExpressionDepth = 512;
-// [PROVISÓRIO — PONTE DE LINHA ÚNICA] Valor calibrado em CONTAGEM DE NÓS sob pilha HOST de
-// 8 KiB (MinGW-W64): folga ~3,4x sobre o walker mais frágil medido (format aborta >=~1859)
-// e ~6x sobre destruição/eqself/expand (abortam >=~3127-3218). OS FRAMES XTENSA REAIS DIFEREM:
-// -fstack-usage esp-13.2.0 mostra ~32 B/nível em destruição e ~1,0-1,5 KB/nível simbólico na
-// família de integração — numa tarefa FreeRTOS de 3,5-4 KB o alcance real é MUITO menor que
-// aqui; portanto este teto NÃO promete profundidade irrereal no alvo, é guarda host-side.
-// Quando o canal symmath::internal::stack_budget_max_depth() landear (dono: otimizacao-
-// tamanho, budget/HWM embarcado), TROCAR ESTE CONSTEXPR POR UMA ÚNICA LINHA dentro de
-// operand_at_depth_ceiling — nenhum outro call-site conhece o número.
+// [PONTE CONSUMIDA] O constexpr kMaxExpressionDepth que vivia aqui foi substituído pela leitura
+// DIRETA do canal único symmath::internal::stack_budget_max_depth() em operand_at_depth_ceiling —
+// nenhum número literal duplicado entre lib e testes por construção. Origem dos números por modo:
+// docs/size_ledger.md §8 (commit 7c424ce, frames esp-13.2.0) + src/internal/stack_budget.hpp.
 
 // True quando `operand` NÃO PODE ser filho: sua própria profundidade já esbarra no teto
 // (encaixá-lo criaria depth+1 > limite). DFS ITERATIVO com poda antecipada — qualquer nó
@@ -44,7 +39,7 @@ bool operand_at_depth_ceiling(const Expression& operand) {
   while (!stack.empty()) {
     const auto entry = stack.back();
     stack.pop_back();
-    if (entry.second >= kMaxExpressionDepth) return true;
+    if (entry.second >= internal::stack_budget_max_depth()) return true;
     for (const NodePtr& child : entry.first->args)
       stack.emplace_back(child.get(), entry.second + 1);
   }
