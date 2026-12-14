@@ -97,6 +97,7 @@ add_library(symmath
   src/internal/node_build.cpp
   src/internal/walk.cpp
   src/internal/trace.cpp
+  src/internal/stack_budget.cpp
   src/linalg/matrix.cpp
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
@@ -195,6 +196,7 @@ add_test(NAME physics_math_scenarios COMMAND physics_math_test)
 # garante que nenhum módulo cresça além da fatia contratual do sistema.
 set(SYMMATH_MODULE_TESTS
     core_expression core_symbols core_numbers core_context core_format core_integrity
+    core_stack_budget
     algebra_expand_factor algebra_simplify_rational algebra_trig_structural
     algebra_trig_identities
     engine_matching engine_rewriting engine_runtime calculus_derivative_limit
