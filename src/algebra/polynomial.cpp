@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "algebra/simplify_detail.hpp"
+#include "internal/rat_detail.hpp"   // [ROAD-008] Bareiss racional da matriz de Sylvester (dono único)
 
 namespace symmath {
 
@@ -614,6 +615,251 @@ Expression polynomial_gcd(const Expression& a, const Expression& b) {
                             ? parametric_gcd(*lhs, *rhs)
                             : shared_atom_gcd(*lhs, *rhs);
   return decided.value_or(Expression());
+}
+
+// --- [ROAD-008..010] Fundamentos algébricos sobre Q[x] ------------------------------------------
+// Fatia RACIONAL univariada: coeficientes ASCENDENTES (posição == expoente) + átomos para render.
+// Qualquer átomo != variável cai fora do domínio declarado → ausência honesta, nunca palpite.
+namespace {
+
+struct RationalSlice {
+  std::vector<Rational> coeffs;   // ascendente, sem cauda zero (grau = size-1)
+  AtomMap atoms;
+};
+
+std::optional<RationalSlice> rational_slice(const Expression& expr, const Expression& variable) {
+  const auto key = atom_of(variable);
+  const auto context = canonicalize(expr);
+  if (!key || !context) return std::nullopt;
+  RationalSlice slice{ {}, context->atoms };
+  long long degree = -1;
+  for (const auto& [mono, coeff] : context->poly) {
+    long long exponent = 0;
+    bool pura = true;
+    for (const auto& [atom, exp] : mono)
+      if (atom == *key) exponent = exp; else pura = false;
+    if (!pura || exponent < 0) return std::nullopt;   // fora de Q[v]: ausência
+    while (slice.coeffs.size() <= static_cast<std::size_t>(exponent))
+      slice.coeffs.push_back(Rational{});
+    slice.coeffs[static_cast<std::size_t>(exponent)] =
+        canon_rat_add(slice.coeffs[static_cast<std::size_t>(exponent)], coeff);
+    degree = std::max(degree, exponent);
+  }
+  if (degree < 0) return std::nullopt;                // polinômio nulo: nada a decidir
+  slice.coeffs.resize(static_cast<std::size_t>(degree) + 1);
+  return slice;
+}
+
+long long rat_deg(const std::vector<Rational>& poly) {
+  for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
+    if (!poly[static_cast<std::size_t>(i)].is_zero()) return i;
+  return -1;
+}
+
+std::vector<Rational> rat_derivative(const std::vector<Rational>& poly) {
+  std::vector<Rational> out;
+  for (std::size_t k = 1; k < poly.size(); ++k)
+    out.push_back(canon_rat_mul(poly[k], Rational(static_cast<long long>(k))));
+  if (out.empty()) out.push_back(Rational{});
+  return out;
+}
+
+// Divisão euclidiana COMUM sobre Q[v] (frações exatas; resto menor que o divisor).
+std::optional<std::pair<std::vector<Rational>, std::vector<Rational>>>
+rat_divrem(const std::vector<Rational>& numerator, const std::vector<Rational>& denominator) {
+  const long long top = rat_deg(numerator);
+  const long long bottom = rat_deg(denominator);
+  if (bottom < 0) return std::nullopt;
+  std::vector<Rational> remainder = numerator;
+  if (top < bottom) return std::make_pair(std::vector<Rational>{}, remainder);
+  std::vector<Rational> quotient(static_cast<std::size_t>(top - bottom) + 1);
+  const Rational lead = denominator[static_cast<std::size_t>(bottom)];
+  for (long long power = top; power >= bottom && !quotient.empty(); --power) {
+    const auto factor = canon_rat_div(remainder[static_cast<std::size_t>(power)], lead);
+    if (!factor) return std::nullopt;
+    quotient[static_cast<std::size_t>(power - bottom)] = *factor;
+    for (long long j = 0; j <= bottom; ++j) {
+      const auto term = canon_rat_mul(*factor, denominator[static_cast<std::size_t>(j)]);
+      remainder[static_cast<std::size_t>(power - bottom + j)] =
+          canon_rat_add(remainder[static_cast<std::size_t>(power - bottom + j)], canon_rat_neg(term));
+    }
+  }
+  while (!quotient.empty() && quotient.back().is_zero()) quotient.pop_back();
+  while (!remainder.empty() && remainder.back().is_zero()) remainder.pop_back();
+  return std::make_pair(quotient, remainder);
+}
+
+// Quociente EXATO: devolve nullopt se o divisor não divide (ausência > palpite).
+std::optional<std::vector<Rational>> rat_exact_quotient(const std::vector<Rational>& numerator,
+                                                        const std::vector<Rational>& denominator) {
+  const auto step = rat_divrem(numerator, denominator);
+  if (!step) return std::nullopt;
+  if (!step->second.empty()) return std::nullopt;
+  return step->first;
+}
+
+// Euclides mônico sobre Q[v]; guard evita laço indefinitely fora do orçamento.
+std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left,
+                                             std::vector<Rational> right) {
+  long long guard = static_cast<long long>(kWorkBudget) + 1;
+  while (rat_deg(right) >= 0) {
+    if (guard-- <= 0) return std::nullopt;
+    const auto step = rat_divrem(left, right);
+    if (!step) return std::nullopt;
+    left = right;
+    right = step->second;
+  }
+  if (rat_deg(left) < 0) return std::nullopt;         // ambos nulos: indeterminado
+  const Rational lead = left[static_cast<std::size_t>(rat_deg(left))];
+  for (auto& coeff : left) {
+    const auto scaled = canon_rat_div(coeff, lead);
+    if (!scaled) return std::nullopt;
+    coeff = *scaled;
+  }
+  return left;
+}
+
+// Renderiza coeficientes ascendentes em Q[v] como Expression (forma canônica única do módulo).
+std::optional<Expression> render_rational_poly(const std::vector<Rational>& coeffs,
+                                              const std::string& key, const AtomMap& atoms) {
+  CanonPoly poly;
+  for (std::size_t power = 0; power < coeffs.size(); ++power)
+    if (!coeffs[power].is_zero()) {
+      const MonoKey mono = power == 0 ? MonoKey{} : MonoKey{{key, static_cast<int>(power)}};
+      poly.emplace(mono, coeffs[power]);
+    }
+  if (poly.empty()) return number(0);
+  return render_poly(poly, atoms);
+}
+
+// Matriz de Sylvester de f (grau m) e g (grau n): n linhas com os coeficientes DESCENDENTES
+// de f deslocados uma linha cada, seguidas de m linhas análogas de g. det == Resultante.
+detail::RatGrid sylvester_grid(const std::vector<Rational>& f, const std::vector<Rational>& g) {
+  const long long m = rat_deg(f);
+  const long long n = rat_deg(g);
+  const auto size = static_cast<std::size_t>(m + n);
+  detail::RatGrid grid(size, detail::RatVec(size, Rational{}));
+  for (long long row = 0; row < n; ++row)
+    for (long long k = 0; k <= m; ++k)
+      grid[static_cast<std::size_t>(row)][static_cast<std::size_t>(row + k)] =
+          f[static_cast<std::size_t>(m - k)];
+  for (long long row = 0; row < m; ++row)
+    for (long long k = 0; k <= n; ++k)
+      grid[static_cast<std::size_t>(n + row)][static_cast<std::size_t>(row + k)] =
+          g[static_cast<std::size_t>(n - k)];
+  return grid;
+}
+
+// Resultante EXATO por Bareiss racional (internal/rat_detail: dono único da aritmética integral).
+std::optional<Rational> rational_resultant_value(const std::vector<Rational>& f,
+                                                 const std::vector<Rational>& g) {
+  if (rat_deg(f) < 1 || rat_deg(g) < 1) return std::nullopt;   // contrato: ambos grau >= 1
+  return detail::rat_determinant(sylvester_grid(f, g));
+}
+
+}  // namespace
+
+Expression polynomial_resultant(const Expression& a, const Expression& b, const Expression& variable) {
+  const auto left = rational_slice(a, variable);
+  const auto right = rational_slice(b, variable);
+  if (!left || !right) return Expression();               // fora de Q[v]: ausência honesta
+  const auto value = rational_resultant_value(left->coeffs, right->coeffs);
+  return value ? canon_rat_expr(*value) : Expression();
+}
+
+Expression polynomial_discriminant(const Expression& poly, const Expression& variable) {
+  const auto slice = rational_slice(poly, variable);
+  if (!slice || rat_deg(slice->coeffs) < 1) return Expression();   // exige grau >= 2 real
+  const auto& coeffs = slice->coeffs;
+  const long long n = rat_deg(coeffs);
+  std::vector<Rational> derivative;
+  for (std::size_t k = 1; k < coeffs.size(); ++k)
+    derivative.push_back(canon_rat_mul(coeffs[k], Rational(static_cast<long long>(k))));
+  const auto resultant = rational_resultant_value(coeffs, derivative);
+  if (!resultant) return Expression();
+  // disc(f) = (-1)^{n(n-1)/2}·Res(f,f')/lc(f) — definição clássica exata sobre Q.
+  Rational disc = *resultant;
+  if ((n * (n - 1) / 2) % 2 == 1) disc = canon_rat_neg(disc);
+  const auto scaled = canon_rat_div(disc, coeffs[static_cast<std::size_t>(n)]);
+  return scaled ? canon_rat_expr(*scaled) : Expression();
+}
+
+namespace {
+
+// Conteúdo RACIONAL canônico: escala pelo MMC dos denominadores e divide pelo MDC dos inteiros,
+// leaving a parte primitiva em Z[x]; f == content·prim exato (aritmética Integer/igcd donos únicos).
+std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_part(
+    const std::vector<Rational>& coeffs) {
+  Integer scale{1};
+  for (const Rational& coeff : coeffs) {
+    const Integer& den = coeff.denominator();
+    scale = scale / igcd(scale, den) * den;
+  }
+  Integer common{0};
+  for (const Rational& coeff : coeffs) {
+    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
+    common = igcd(common, numer < Integer{0} ? -numer : numer);
+  }
+  if (common.is_zero()) return std::nullopt;             // polinômio nulo (defensivo)
+  std::vector<Rational> prim;
+  for (const Rational& coeff : coeffs) {
+    const Integer numer = coeff.numerator() * (scale / coeff.denominator());
+    prim.push_back(Rational(numer / common));
+  }
+  return std::make_pair(Rational(common, scale), prim);
+}
+
+// Classes de deflação: h_{j+1} = gcd(h_j, h_j') com h_1 = gcd(prim, prim'); cada classe C_j é
+// S_j/S_{j+1} com S_j = ∏ fatores de multiplicidade >= j. Termina quando h fica constante.
+std::optional<std::vector<std::pair<long long, std::vector<Rational>>>>
+squarefree_classes(const std::vector<Rational>& primitive) {
+  std::vector<Rational> h = rat_gcd(primitive, rat_derivative(primitive)).value_or(std::vector<Rational>{});
+  std::vector<std::pair<long long, std::vector<Rational>>> classes;
+  if (rat_deg(h) < 1) {                                // gcd CONSTANTE: já square-free
+    classes.push_back({1, primitive});
+    return classes;
+  }
+  auto s_prev = rat_exact_quotient(primitive, h);
+  if (!s_prev) return std::nullopt;
+  long long guard = static_cast<long long>(primitive.size()) + 2;
+  long long multiplicity = 1;
+  while (rat_deg(h) >= 1) {
+    if (guard-- <= 0) return std::nullopt;              // laço fora do orçamento: ausência
+    const auto next_h = rat_gcd(h, rat_derivative(h));
+    if (!next_h) return std::nullopt;
+    auto s_next = rat_exact_quotient(h, *next_h);
+    if (!s_next) return std::nullopt;
+    const auto cls = rat_exact_quotient(*s_prev, *s_next);
+    if (!cls) return std::nullopt;
+    if (rat_deg(*cls) >= 1) classes.push_back({multiplicity, *cls});
+    s_prev = std::move(s_next);
+    h = *next_h;
+    ++multiplicity;
+  }
+  if (rat_deg(*s_prev) >= 1) classes.push_back({multiplicity, *s_prev});
+  return classes;
+}
+
+}  // namespace
+
+SquareFreeResult square_free_decomposition(const Expression& poly, const Expression& variable) {
+  SquareFreeResult result;
+  const auto key = atom_of(variable);
+  const auto slice = rational_slice(poly, variable);
+  if (!key || !slice) return result;                    // fora de Q[v]: ausência honesta
+  const auto primitive = rational_primitive_part(slice->coeffs);
+  if (!primitive || rat_deg(slice->coeffs) < 1) return result;   // constante/nulo: nada a decompor
+  const auto classes = squarefree_classes(primitive->second);
+  if (!classes) return result;
+  const auto& content = primitive->first;
+  if (!content.is_one()) result.content = canon_rat_expr(content);
+  for (const auto& [multiplicity, coeffs] : *classes) {
+    const auto factor = render_rational_poly(coeffs, *key, slice->atoms);
+    if (!factor) return SquareFreeResult{};            // renderização falhou: ausência muda
+    result.parts.push_back(SquareFreePart{multiplicity, *factor});
+  }
+  result.failure = FailureKind::None;
+  return result;
 }
 
 }  // namespace symmath

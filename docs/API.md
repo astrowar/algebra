@@ -514,6 +514,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -552,6 +555,8 @@ factor_terms_list
 ```
 CoefficientRule::CoefficientRule
 DegreeResult::DegreeResult
+SquareFreePart::SquareFreePart
+SquareFreeResult::SquareFreeResult
 coefficient
 coefficient_list
 coefficient_rules
@@ -560,9 +565,12 @@ collect_report
 degree
 exponent
 monomial_list
+polynomial_discriminant
 polynomial_gcd
 polynomial_quotient
 polynomial_remainder
+polynomial_resultant
+square_free_decomposition
 terms_list
 ```
 
@@ -1375,7 +1383,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 610._
+_Total de símbolos públicos listados: 615._
 
 ---
 
@@ -1459,6 +1467,22 @@ SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Ex
 SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
   const Expression& variable)
 SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b)
+SYMMATH_API Expression polynomial_resultant(const Expression& a, const Expression& b,
+  const Expression& variable)
+SYMMATH_API Expression polynomial_discriminant(const Expression& poly, const Expression& variable)
+struct SquareFreePart
+
+// --- SquareFreePart ---
+  long long multiplicity = 0
+  Expression factor
+struct SquareFreeResult
+
+// --- SquareFreeResult ---
+  Expression content
+  std::vector<SquareFreePart> parts
+  FailureKind failure = FailureKind::NotSupported
+SYMMATH_API SquareFreeResult square_free_decomposition(const Expression& poly,
+  const Expression& variable)
 ```
 
 ### `algebra/rational.hpp`
@@ -2827,7 +2851,8 @@ struct OdeRange
   Expression lower
   Expression upper
 enum class OdeMethod
-Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation
+Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
+  AdaptiveRungeKutta
 SYMMATH_API const char* ode_method_name(OdeMethod method)
 struct OdeOptions : NumericOptions
 
@@ -2837,6 +2862,8 @@ struct OdeOptions : NumericOptions
   long long max_steps = 0
   std::optional<Rational> starting_step
   std::optional<Rational> max_step
+  std::optional<Rational> abs_tol
+  std::optional<Rational> rel_tol
 struct Interpolant
 
 // --- Interpolant ---

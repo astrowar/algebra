@@ -61,4 +61,35 @@ SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const E
                                 const Expression& variable);
 SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b);
 
+// [ROAD-008] Resultante de DOIS polinômios sobre Q[v] (coeficientes racionais EXatos), via
+// matriz de Sylvester + Bareiss racional (internal/rat_detail — sem segunda verdade aritmética).
+// Contrato honesto: ambos os lados com grau >= 1 e coeficientes em Q; fora do domínio
+// (outro átomo livre, variável não atômica, grau zero) devolve AUSENÇA (null), nunca palpite.
+SYMMATH_API Expression polynomial_resultant(const Expression& a, const Expression& b,
+                                            const Expression& variable);
+
+// [ROAD-009] Discriminante de um polinômio sobre Q[v]: disc(f) = (-1)^{n(n-1)/2}·Res(f,f')/lc(f),
+// exatamente como a definição clássica (raiz dupla ⇒ 0). Exige grau >= 2 e coeficientes em Q;
+// fora do domínio devolve ausência (null) — sem inventar convenção para grau < 2.
+SYMMATH_API Expression polynomial_discriminant(const Expression& poly, const Expression& variable);
+
+// [ROAD-010] Decomposição square-free por CLASSES DE MULTIPLICIDADE sobre Q[v]: f =
+// content·∏ C_j^j, onde cada C_j reúne os fatores de multiplicidade exatamente j (refinar cada
+// C_j em irredutíveis é papel de factor(); aqui a divisão é por multiplicidade, algoritmo de
+// deflação por gcd(f,f')). Conteúdo RACIONAL vem no campo separado (recomposição fecha exata).
+// Fora de Q[v] ou grau < 1: parts vazio + failure nomeado (ausência honesta).
+struct SquareFreePart {
+  long long multiplicity = 0;
+  Expression factor;
+};
+
+struct SquareFreeResult {
+  Expression content;                    // racional; null quando o conteúdo é 1
+  std::vector<SquareFreePart> parts;     // ordenado por multiplicidade crescente
+  FailureKind failure = FailureKind::NotSupported;
+};
+
+SYMMATH_API SquareFreeResult square_free_decomposition(const Expression& poly,
+                                                       const Expression& variable);
+
 }  // namespace symmath

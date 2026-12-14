@@ -299,7 +299,7 @@ void check_budget_golden_reconstruction() {
         "ALG-BUDGET: x³−6x²+11x−6 fatora nos 3 lineares esperados (sem regressão)");
   const Expression product = mul({sub(X(), N(1)), sub(X(), N(2)), sub(X(), N(3))});
   check(expand(product) == expand(cubic),
-        "ALG-BUDGET multiplicação reversa: (x−1)(x−2)(x−3) ≡ cúbico canonicamente");
+        "ALG-BUDGET multiplicação reversa: (x−1)(x−2)(x−3) ≡ cubico canonicamente");
 }
 
 void check_budget_golden_multifactor8() {
@@ -337,6 +337,106 @@ void test_alg_budget_partial_golds() {
   check_budget_golden_multiplicity_heavy();
 }
 
+// [ROAD-008..010] Resultante, discriminante e decomposição square-free sobre Q[x].
+// Esperado por OUTRO meio: valores escritos à mão (fórmulas clássicas b²−4ac, −4p³−27q²,
+// Res = lc^deg·∏g(αᵢ)), cruzamentos entre MECANISMOS distintos (disc=0 ⟺ gcd(f,f') não trivial
+// via polynomial_gcd público;square-free recompõe f por expand) — nunca da saída do produto.
+void test_polynomial_resultant_road008() {
+  const Expression f1 = sub(X(), number(2));                 // x - 2, raiz 2 à mão
+  const Expression g1 = add({mul({number(3), X()}), number(1)}); // 3x + 1
+  const Expression res = polynomial_resultant(f1, g1, X());
+  check(!res.is_null() && expr_equal(res, number(7)),
+        "GOLDEN Res(x-2, 3x+1) = 1^1·g(2) = 7 EXATO (formulaclassicada)");
+  const Expression invertida = polynomial_resultant(g1, f1, X());
+  check(expr_equal(invertida, number(-7)),
+        "Res(g,f) = (-1)^{mn}·Res(f,g): -7 EXATO (antisimetria de Sylvester)");
+  const Expression quadros = sub(pow(X(), 2), number(4));    // x²-4, raízes ±1 dão (-3)(-3)
+  const Expression res2 = polynomial_resultant(sub(pow(X(), 2), number(1)), quadros, X());
+  check(expr_equal(res2, number(9)), "GOLDEN Res(x²-1, x²-4) = (-3)·(-3) = 9 EXATO");
+  const Expression compartilhado = expand(mul({sub(X(), number(1)), sub(X(), number(2))}));
+  const Expression vizinho = expand(mul({sub(X(), number(2)), sub(X(), number(3))}));
+  check(expr_equal(polynomial_resultant(compartilhado, vizinho, X()), number(0)),
+        "raiz comum (x-2) ⇒ Res = 0 PROVADO");
+}
+
+void test_polynomial_resultant_recusas_road008() {
+  // Ausência honesta tipada: coeficiente fora de Q, variável não atômica, grau não positivo.
+  check(polynomial_resultant(add({pow(X(), 2), symbol("y")}), pow(X(), 2), X()).is_null(),
+        "coeficiente y fora de Q[x]: ausencia (null), sem palpite");
+  check(polynomial_resultant(X(), X(), add({X(), number(1)})).is_null(),
+        "variável nao atômica: ausencia");
+  check(polynomial_resultant(number(5), X(), X()).is_null(),
+        "grau zero: contrato exige grau >= 1 dos dois lados");
+}
+
+void test_polynomial_discriminant_road009() {
+  const Expression q = add({sub(pow(X(), 2), mul({number(3), X()})), number(2)});   // x²-3x+2
+  check(expr_equal(polynomial_discriminant(q, X()), number(1)),
+        "GOLDEN disc(x²-3x+2) = 9-8 = 1 EXATO (b²-4ac à mao)");
+  const Expression q2 = add({mul({number(2), pow(X(), 2)}), mul({number(3), X()}), number(1)});
+  check(expr_equal(polynomial_discriminant(q2, X()), number(1)),
+        "disc(2x²+3x+1) = 9-8 = 1 EXATO (líder ≠ 1 entra pela fórmula exata)");
+  const Expression cubico = add({pow(X(), 3), mul({number(2), X()}), number(3)});  // x³+2x+3
+  check(expr_equal(polynomial_discriminant(cubico, X()), number(-275)),
+        "GOLDEN disc(x³+2x+3) = -4p³-27q² = -275 EXATO (cubico reduzido, p=2 q=3)");
+  const Expression dupla = expand(mul({pow(sub(X(), number(1)), number(2)), add({X(), number(1)})}));
+  check(expr_equal(polynomial_discriminant(dupla, X()), number(0)),
+        "raiz dupla (x-1)² ⇒ disc = 0 PROVADO");
+  // Cruzamento com OUTRO mecanismo: disc ≠ 0 ⟺ gcd(f, f') trivial via polynomial_gcd PÚBLICO
+  // (polynomial_gcd publica o 1 constante quando coprimos — pin do comportamento existente).
+  const Expression coprimos = polynomial_gcd(sub(pow(X(), 2), number(1)), mul({number(2), X()}));
+  check(!coprimos.is_null() && expr_equal(coprimos, number(1)),
+        "gcd(x²-1, 2x) = 1 constante → coprimos (casa com disc=1≠0)");
+  const Expression derivada = sub(sub(mul({number(3), pow(X(), 2)}), mul({number(2), X()})), number(1));
+  const Expression nao_trivial = polynomial_gcd(dupla, derivada);
+  check(!nao_trivial.is_null() && !expr_equal(nao_trivial, number(1)),
+        "gcd((x-1)²(x+1), 3x²-2x-1) NÃO trivial (casa com disc=0); derivada escrita à mao");
+  check(polynomial_discriminant(add({pow(X(), 2), mul({symbol("y"), X()})}), X()).is_null(),
+        "coeficiente fora de Q: ausencia no discriminante tambem");
+  check(polynomial_discriminant(sub(X(), number(1)), X()).is_null(),
+        "grau < 2: contrato exige grau ≥ 2 (ausencia, sem inventar convenção)");
+}
+
+void test_square_free_decomposition_road010() {
+  const Expression alvo =
+      expand(mul({pow(sub(X(), number(1)), number(2)), pow(sub(X(), number(2)), number(3))}));
+  const SquareFreeResult r = square_free_decomposition(alvo, X());
+  check(r.failure == FailureKind::None && r.parts.size() == 2 &&
+            r.parts[0].multiplicity == 2 &&
+            expr_equal(expand(sub(r.parts[0].factor, sub(X(), number(1)))), number(0)) &&
+            r.parts[1].multiplicity == 3 &&
+            expr_equal(expand(sub(r.parts[1].factor, sub(X(), number(2)))), number(0)),
+        "GOLDEN sqfree((x-1)²(x-2)³) = [(2,x-1),(3,x-2)] EXATO (expoentes à mao; diferença zero)");
+  Expression prod = number(1);
+  for (const auto& parte : r.parts)
+    prod = mul({prod, pow(parte.factor, number(parte.multiplicity))});
+  if (!r.content.is_null()) prod = mul({prod, r.content});
+  check(expr_equal(expand(sub(prod, alvo)), number(0)),
+        "recomposição: conteúdo × ∏ partes^mult == f EXATO (expand independente)");
+  const SquareFreeResult simples = square_free_decomposition(sub(pow(X(), 2), number(1)), X());
+  check(simples.failure == FailureKind::None && simples.parts.size() == 1 &&
+            simples.parts[0].multiplicity == 1 &&
+            expr_equal(expand(sub(simples.parts[0].factor,
+                                  sub(pow(X(), 2), number(1)))),
+                       number(0)),
+        "x²-1 já é square-free: UMA classe [(1, x²-1)] (refinar em irredutíveis é papel de factor)");
+}
+
+void test_square_free_content_e_recusas_road010() {
+  const SquareFreeResult conteudo =
+      square_free_decomposition(mul({number(4), pow(sub(X(), number(1)), number(2))}), X());
+  check(conteudo.failure == FailureKind::None && conteudo.parts.size() == 1 &&
+            conteudo.parts[0].multiplicity == 2 &&
+            expr_equal(expand(mul({conteudo.content, pow(conteudo.parts[0].factor, number(conteudo.parts[0].multiplicity))})),
+                       expand(mul({number(4), pow(sub(X(), number(1)), number(2))}))),
+        "conteúdo racional 4 sai como campo separado e a recomposição fecha EXATA");
+  const SquareFreeResult ruim = square_free_decomposition(sin(X()), X());
+  check(ruim.parts.empty() && ruim.failure == FailureKind::NotSupported,
+        "sin(x): ausencia NotSupported (fora de Q[x])");
+  check(square_free_decomposition(number(7), X()).failure == FailureKind::NotSupported,
+        "constante: ausencia honesta (nada a decompor)");
+}
+
 static int symmath_suite_algebra_expand_factor() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
   scenario("expand_csv_a01_a02", test_expand_csv_a01_a02);
@@ -351,6 +451,11 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("factor_terms_a04", test_factor_terms_csv_a04);
   scenario("ciclo_completo_e_pureza", test_ciclo_completo_e_pureza);
   scenario("alg_budget_parcial_golds", test_alg_budget_partial_golds);
+  scenario("resultant_road008", test_polynomial_resultant_road008);
+  scenario("resultant_recusas_road008", test_polynomial_resultant_recusas_road008);
+  scenario("discriminant_road009", test_polynomial_discriminant_road009);
+  scenario("square_free_road010", test_square_free_decomposition_road010);
+  scenario("square_free_content_recusas_road010", test_square_free_content_e_recusas_road010);
   return report("algebra-expand-factor valida");
 }
 
