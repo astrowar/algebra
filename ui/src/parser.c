@@ -1,0 +1,664 @@
+/* parser.c - nucleo de analise C99 puro. Ver sym/parser.h para o contrato.
+ *
+ * Gramatica canonica (detalhes e exemplos em ui/docs/grammar.md):
+ *   cmp    := addeq ['==' addeq]                 um unico '=='; '<' '>' nao suportados
+ *   addeq  := muleq (('+'|'-') muleq)*           binaria,associativa A ESQUERDA
+ *   muleq  := unary (('*'|'/') unary | IMPLICIT)* binaria,associativa A ESQUERDA
+ *   unary  := '-' unary | power                  '-x^2' = NEG(POW x 2)
+ *   power  := primary ['^' unary]                DIREITA; expoente aceita sinal
+ *   primary:= NUM | SYM | FN '(' args ')' | '(' expr ')' | '[' items ']'
+ *
+ * Multiplicacao implicita: entre termos consecutivos, token que INICIA fator
+ * (NUM, NAME, '(' ou '[') insere MUL. Excecoes testadas: nome do catalogo seguido
+ * de '(' eh APLICACAO; constante pi/e/i seguida de '(' eh produto implicito; outro
+ * nome seguido de '(' eh erro UNKNOWN_NAME (sugere '*' explicito).
+ *
+ * Estrutura da arvore (binaria exceto FN/LIST): ADD[MUL[...],...] esq-dir com
+ * subtracao representada como ADD[x, NEG y]; DIV[a,b]; POW[base,exp]; LIST n-aria.
+ */
+#include "sym/parser.h"
+#include "sym/util.h"
+
+typedef enum {
+  TK_END = 0,
+  TK_NUM,
+  TK_NAME,
+  TK_PLUS, TK_MINUS, TK_STAR, TK_SLASH, TK_CARET,
+  TK_LP, TK_RP, TK_LB, TK_RB,
+  TK_COMMA, TK_EQEQ,
+  TK_BAD
+} tk_type;
+
+/* Catalogo CONFIRMADO na descoberta (src/core/expression.cpp fn_kind_of). Nomes fora
+ * daqui seguem regras conservadoras: so Sao admitidos como simbolo ou erro. */
+static const char* const catalog_fns[] = {
+  "sin", "cos", "tan", "exp", "log", "gamma", "abs",
+  "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "erf", "floor", "sign"
+};
+static const char* const catalog_consts[] = { "pi", "e", "i" };
+
+#define NFNS ((int)(sizeof(catalog_fns) / sizeof(catalog_fns[0])))
+#define NCONSTS ((int)(sizeof(catalog_consts) / sizeof(catalog_consts[0])))
+
+static bool name_is_catalog_fn(const char* name, unsigned len) {
+  int k;
+  for (k = 0; k < NFNS; k++) {
+    size_t cl = sm_strlen(catalog_fns[k]);
+    int j;
+    bool same = true;
+    if (len != cl) {
+      continue;
+    }
+    for (j = 0; j < (int)cl; j++) {
+      if (name[j] != catalog_fns[k][j]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool name_is_const(const char* name, unsigned len) {
+  int k;
+  for (k = 0; k < NCONSTS; k++) {
+    size_t cl = sm_strlen(catalog_consts[k]);
+    int j;
+    bool same = true;
+    if (len != cl) {
+      continue;
+    }
+    for (j = 0; j < (int)cl; j++) {
+      if (name[j] != catalog_consts[k][j]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool is_digit(char c) { return c >= '0' && c <= '9'; }
+static bool is_alpha(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+}
+static bool is_alnum(char c) { return is_alpha(c) || is_digit(c); }
+
+/* --------------------------- tokenizacao --------------------------- */
+
+static void set_err(sm_parse_ctx* ctx, unsigned off, sm_err_cat cat, const char* msg) {
+  if (ctx->err.cat != SYM_ERR_NONE) {
+    return; /* primeiro erro vence */
+  }
+  ctx->err.cat = cat;
+  ctx->err.col = (sm_u16)(off + 1u);
+  sm_cpy(ctx->err.msg, sizeof(ctx->err.msg), msg);
+}
+
+static void push_tok(sm_parse_ctx* ctx, tk_type t, unsigned off, unsigned len) {
+  if (ctx->n_toks >= SYM_UI_MAX_TOKENS) {
+    set_err(ctx, off, SYM_ERR_SIZE, "too many tokens in line");
+    return;
+  }
+  ctx->tk_kind[ctx->n_toks] = (unsigned char)t;
+  ctx->tk_off[ctx->n_toks] = (sm_u16)off;
+  ctx->tk_len[ctx->n_toks] = (sm_u16)len;
+  ctx->n_toks++;
+}
+
+/* Varre um numeral; devolve fim do span ou n com erro gravado. */
+static unsigned scan_number(sm_parse_ctx* ctx, const char* s, unsigned n,
+                            unsigned start) {
+  unsigned i = start;
+  while (i < n && is_digit(s[i])) {
+    i++;
+  }
+  if (i < n && s[i] == '.') {
+    i++;
+    if (i >= n || !is_digit(s[i])) {
+      set_err(ctx, start, SYM_ERR_SYNTAX, "number: digits required after '.'");
+      return n;
+    }
+    while (i < n && is_digit(s[i])) {
+      i++;
+    }
+  }
+  if (i < n && (s[i] == 'e' || s[i] == 'E')) {
+    unsigned j = i + 1u;
+    if (j < n && (s[j] == '+' || s[j] == '-')) {
+      j++;
+    }
+    if (j < n && is_digit(s[j])) {
+      while (j < n && is_digit(s[j])) {
+        j++;
+      }
+      i = j;
+    } else {
+      set_err(ctx, start, SYM_ERR_SYNTAX, "number: digits required in exponent");
+      return n;
+    }
+  }
+  return i;
+}
+
+static void tokenize(sm_parse_ctx* ctx) {
+  const char* s = ctx->src;
+  unsigned n = (unsigned)sm_strlen(s);
+  unsigned i = 0;
+  while (i < n && ctx->err.cat == SYM_ERR_NONE) {
+    char c = s[i];
+    if (c == ' ' || c == '\t') {
+      i++;
+      continue;
+    }
+    if (is_digit(c)) {
+      unsigned end = scan_number(ctx, s, n, i);
+      if (ctx->err.cat != SYM_ERR_NONE) {
+        break;
+      }
+      push_tok(ctx, TK_NUM, i, end - i);
+      i = end;
+      continue;
+    }
+    if (is_alpha(c)) {
+      unsigned j = i;
+      while (j < n && is_alnum(s[j])) {
+        j++;
+      }
+      push_tok(ctx, TK_NAME, i, j - i);
+      i = j;
+      continue;
+    }
+    {
+      tk_type t = TK_BAD;
+      unsigned len = 1u;
+      switch (c) {
+        case '+': t = TK_PLUS; break;
+        case '-': t = TK_MINUS; break;
+        case '*': t = TK_STAR; break;
+        case '/': t = TK_SLASH; break;
+        case '^': t = TK_CARET; break;
+        case '(': t = TK_LP; break;
+        case ')': t = TK_RP; break;
+        case '[': t = TK_LB; break;
+        case ']': t = TK_RB; break;
+        case ',': t = TK_COMMA; break;
+        case '=':
+          if (i + 1u < n && s[i + 1u] == '=') {
+            t = TK_EQEQ;
+            len = 2u;
+          } else {
+            set_err(ctx, i, SYM_ERR_SYNTAX, "'=' alone: use '==' for equations");
+          }
+          break;
+        default:
+          set_err(ctx, i, SYM_ERR_SYNTAX, "unexpected character");
+          break;
+      }
+      if (ctx->err.cat != SYM_ERR_NONE) {
+        break;
+      }
+      push_tok(ctx, t, i, len);
+      i += len;
+    }
+  }
+  if (ctx->err.cat == SYM_ERR_NONE) {
+    push_tok(ctx, TK_END, n, 0);
+  }
+}
+
+/* ------------------------- construcao / recursao ------------------------- */
+
+typedef struct {
+  sm_parse_ctx* ctx;
+  unsigned at;
+  bool failed;
+  unsigned max_depth;
+  struct {
+    char ch;
+    unsigned col;
+  } open[SYM_UI_MAX_DEPTH + 2u]; /* delimitadores abertos, para mensagens quality */
+  unsigned n_open;
+} P;
+
+static tk_type cur(P* p) { return (tk_type)p->ctx->tk_kind[p->at]; }
+static unsigned tok_off(P* p) { return p->ctx->tk_off[p->at]; }
+static unsigned tok_len(P* p) { return p->ctx->tk_len[p->at]; }
+
+static void advance(P* p) {
+  if (p->ctx->tk_kind[p->at] != TK_END) {
+    p->at++;
+  }
+}
+
+static bool fail(P* p, unsigned off, sm_err_cat cat, const char* msg) {
+  if (!p->failed) {
+    set_err(p->ctx, off, cat, msg);
+    p->failed = true;
+  }
+  return true;
+}
+
+static bool depth_ok(P* p, unsigned off) {
+  if (p->max_depth > SYM_UI_MAX_DEPTH) {
+    return fail(p, off, SYM_ERR_DEPTH, "nesting too deep (limit exceeded)");
+  }
+  return false;
+}
+
+static sm_u16 mk_node(P* p, sm_u16 kind, unsigned off, unsigned len,
+                      sm_u16 k0, sm_u16 k1) {
+  sm_u16 idx;
+  sm_node* nd;
+  if (p->ctx->n_nodes >= SYM_UI_MAX_NODES || p->ctx->n_kids + 2u > SYM_UI_MAX_KIDS) {
+    fail(p, off, SYM_ERR_SIZE, "expression too large (node/child limit)");
+    return (sm_u16)-1;
+  }
+  idx = p->ctx->n_nodes++;
+  nd = &p->ctx->nodes[idx];
+  nd->kind = kind;
+  nd->text_off = (sm_u16)off;
+  nd->text_len = (sm_u16)len;
+  nd->kids_off = p->ctx->n_kids;
+  nd->n_kids = 0;
+  if (k0 != (sm_u16)-1) {
+    p->ctx->kids[p->ctx->n_kids++] = k0;
+    nd->n_kids++;
+  }
+  if (k1 != (sm_u16)-1) {
+    p->ctx->kids[p->ctx->n_kids++] = k1;
+    nd->n_kids++;
+  }
+  return idx;
+}
+
+static sm_u16 mk_node_n(P* p, sm_u16 kind, unsigned off, unsigned len,
+                        const sm_u16* kids, unsigned n) {
+  sm_u16 idx;
+  sm_node* nd;
+  unsigned j;
+  if (p->ctx->n_nodes >= SYM_UI_MAX_NODES ||
+      p->ctx->n_kids + n > SYM_UI_MAX_KIDS) {
+    fail(p, off, SYM_ERR_SIZE, "expression too large (node/child limit)");
+    return (sm_u16)-1;
+  }
+  idx = p->ctx->n_nodes++;
+  nd = &p->ctx->nodes[idx];
+  nd->kind = kind;
+  nd->text_off = (sm_u16)off;
+  nd->text_len = (sm_u16)len;
+  nd->kids_off = p->ctx->n_kids;
+  nd->n_kids = (sm_u16)n;
+  for (j = 0; j < n; j++) {
+    p->ctx->kids[p->ctx->n_kids++] = kids[j];
+  }
+  return idx;
+}
+
+static sm_u16 parse_cmp(P* p, unsigned d);
+static sm_u16 parse_add(P* p, unsigned d);
+static sm_u16 parse_mul(P* p, unsigned d);
+static sm_u16 parse_unary(P* p, unsigned d);
+static sm_u16 parse_power(P* p, unsigned d);
+static sm_u16 parse_primary(P* p, unsigned d);
+
+static void ds_push(P* p, char ch, unsigned col) {
+  if (p->n_open <= SYM_UI_MAX_DEPTH + 1u) {
+    p->open[p->n_open].ch = ch;
+    p->open[p->n_open].col = col;
+    p->n_open++;
+  }
+}
+
+static void ds_pop(P* p) {
+  if (p->n_open > 0) {
+    p->n_open--;
+  }
+}
+
+/* Mensagens de delimitador com QUAL caractere e ONDE abriu. */
+static bool err_delim_missing(P* p, char want) {
+  char msg[64];
+  sm_buf b;
+  sm_buf_init(&b, msg, sizeof(msg));
+  sm_buf_puts(&b, "missing closing '");
+  sm_buf_ch(&b, want);
+  sm_buf_puts(&b, "' (opened at column ");
+  sm_buf_int(&b, (long)(p->n_open > 0 ? p->open[p->n_open - 1u].col : 0u));
+  sm_buf_ch(&b, ')');
+  msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+  return fail(p, p->ctx->tk_off[p->at], SYM_ERR_DELIM, msg);
+}
+
+static bool err_delim_mismatch(P* p, char want) {
+  char msg[64];
+  sm_buf b;
+  sm_buf_init(&b, msg, sizeof(msg));
+  sm_buf_puts(&b, "expected '");
+  sm_buf_ch(&b, want);
+  sm_buf_puts(
+      &b, "' here but found a different closer (open delimiter: '");
+  sm_buf_ch(&b, p->n_open > 0 ? p->open[p->n_open - 1u].ch : '?');
+  sm_buf_puts(&b, "' at column ");
+  sm_buf_int(&b, (long)(p->n_open > 0 ? p->open[p->n_open - 1u].col : 0u));
+  sm_buf_ch(&b, ')');
+  msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+  return fail(p, p->ctx->tk_off[p->at], SYM_ERR_DELIM, msg);
+}
+
+static bool expect_close(P* p, char want) {
+  tk_type t = cur(p);
+  if ((want == ')' && t == TK_RP) || (want == ']' && t == TK_RB)) {
+    advance(p);
+    ds_pop(p);
+    return false;
+  }
+  if (t == TK_END) {
+    return err_delim_missing(p, want);
+  }
+  return err_delim_mismatch(p, want);
+}
+
+static sm_u16 parse_primary(P* p, unsigned d) {
+  tk_type t = cur(p);
+  unsigned off = tok_off(p);
+  if (depth_ok(p, off)) {
+    return (sm_u16)-1;
+  }
+  if (d > p->max_depth) {
+    p->max_depth = d;
+  }
+  switch (t) {
+    case TK_NUM: {
+      sm_u16 r = mk_node(p, SYM_N_NUM, off, tok_len(p), (sm_u16)-1, (sm_u16)-1);
+      advance(p);
+      return r;
+    }
+    case TK_NAME: {
+      unsigned len = tok_len(p);
+      const char* nm = p->ctx->src + off;
+      advance(p);
+      if (cur(p) == TK_LP) {
+        sm_u16 args[16];
+        unsigned na = 0;
+        advance(p);
+        ds_push(p, '(', off + 1u);
+        if (cur(p) == TK_RP) {
+          return fail(p, tok_off(p), SYM_ERR_ARITY,
+                      "function call needs at least one argument");
+        }
+        for (;;) {
+          sm_u16 a = parse_cmp(p, d + 1u);
+          if (p->failed || na >= 16u) {
+            return (sm_u16)-1;
+          }
+          args[na++] = a;
+          if (cur(p) != TK_COMMA) {
+            break;
+          }
+          advance(p);
+        }
+        if (expect_close(p, ')')) {
+          return (sm_u16)-1;
+        }
+        if (name_is_catalog_fn(nm, len)) {
+          return mk_node_n(p, SYM_N_FN, off, len, args, na);
+        }
+        if (name_is_const(nm, len)) {
+          /* constante aplicada: SEMANTICA invalida; reconstrui como produto? Nao:
+           * conservador — o termo era a constante; os argumentos viram MUL. */
+          sm_u16 all[17];
+          unsigned j;
+          all[0] = mk_node(p, SYM_N_SYM, off, len, (sm_u16)-1, (sm_u16)-1);
+          for (j = 0; j < na; j++) {
+            all[j + 1u] = args[j];
+          }
+          {
+            sm_u16 acc = all[0];
+            for (j = 1; j <= na; j++) {
+              acc = mk_node(p, SYM_N_MUL, 0, 0, acc, all[j]);
+            }
+            return acc;
+          }
+        }
+        return fail(p, off, SYM_ERR_UNKNOWN_NAME,
+                    "unknown function name: only the confirmed catalog is "
+                    "supported; use explicit '*' for products");
+      }
+      return mk_node(p, SYM_N_SYM, off, len, (sm_u16)-1, (sm_u16)-1);
+    }
+    case TK_LP: {
+      sm_u16 r;
+      advance(p);
+      ds_push(p, '(', off + 1u);
+      r = parse_cmp(p, d + 1u);
+      if (!p->failed && expect_close(p, ')')) {
+        return (sm_u16)-1;
+      }
+      return r;
+    }
+    case TK_LB: {
+      sm_u16 items[16];
+      unsigned ni = 0;
+      advance(p);
+      ds_push(p, '[', off + 1u);
+      if (cur(p) == TK_RB) {
+        return fail(p, tok_off(p), SYM_ERR_SYNTAX, "empty list not allowed");
+      }
+      for (;;) {
+        sm_u16 a = parse_cmp(p, d + 1u);
+        if (p->failed || ni >= 16u) {
+          return (sm_u16)-1;
+        }
+        items[ni++] = a;
+        if (cur(p) != TK_COMMA) {
+          break;
+        }
+        advance(p);
+      }
+      if (expect_close(p, ']')) {
+        return (sm_u16)-1;
+      }
+      return mk_node_n(p, SYM_N_LIST, off, 0, items, ni);
+    }
+    default:
+      return fail(p, off, SYM_ERR_SYNTAX, "unexpected token"), (sm_u16)-1;
+  }
+}
+
+static sm_u16 parse_power(P* p, unsigned d) {
+  sm_u16 base = parse_primary(p, d);
+  if (p->failed) {
+    return (sm_u16)-1;
+  }
+  if (cur(p) == TK_CARET) {
+    unsigned off = tok_off(p);
+    advance(p);
+    {
+      sm_u16 ex = parse_unary(p, d + 1u);
+      if (p->failed) {
+        return (sm_u16)-1;
+      }
+      return mk_node(p, SYM_N_POW, off, 0, base, ex);
+    }
+  }
+  return base;
+}
+
+static sm_u16 parse_unary(P* p, unsigned d) {
+  if (depth_ok(p, tok_off(p))) {
+    return (sm_u16)-1;
+  }
+  if (cur(p) == TK_MINUS) {
+    unsigned off = tok_off(p);
+    advance(p);
+    {
+      sm_u16 x = parse_unary(p, d + 1u);
+      if (p->failed) {
+        return (sm_u16)-1;
+      }
+      return mk_node(p, SYM_N_NEG, off, 0, x, (sm_u16)-1);
+    }
+  }
+  if (cur(p) == TK_PLUS) {
+    advance(p); /* '+' unario: ignorado, arvore identica a sem ele */
+  }
+  return parse_power(p, d);
+}
+
+static bool starts_factor(tk_type t) {
+  return t == TK_NUM || t == TK_NAME || t == TK_LP || t == TK_LB;
+}
+
+static sm_u16 parse_mul(P* p, unsigned d) {
+  sm_u16 acc = parse_unary(p, d);
+  if (p->failed) {
+    return (sm_u16)-1;
+  }
+  for (;;) {
+    tk_type t = cur(p);
+    sm_u16 rhs;
+    if (t == TK_STAR || t == TK_SLASH) {
+      unsigned off = tok_off(p);
+      advance(p);
+      rhs = parse_unary(p, d + 1u);
+      if (p->failed) {
+        return (sm_u16)-1;
+      }
+      acc = mk_node(p, t == TK_STAR ? SYM_N_MUL : SYM_N_DIV, off, 0, acc, rhs);
+      continue;
+    }
+    if (starts_factor(t)) {
+      /* multiplicacao IMPLICITIA (regra testada em tests/test_parser.c) */
+      rhs = parse_unary(p, d + 1u);
+      if (p->failed) {
+        return (sm_u16)-1;
+      }
+      acc = mk_node(p, SYM_N_MUL, tok_off(p), 0, acc, rhs);
+      continue;
+    }
+    break;
+  }
+  return acc;
+}
+
+static sm_u16 parse_add(P* p, unsigned d) {
+  sm_u16 acc = parse_mul(p, d);
+  if (p->failed) {
+    return (sm_u16)-1;
+  }
+  for (;;) {
+    tk_type t = cur(p);
+    if (t == TK_PLUS || t == TK_MINUS) {
+      unsigned off = tok_off(p);
+      advance(p);
+      {
+        sm_u16 rhs = parse_mul(p, d + 1u);
+        if (p->failed) {
+          return (sm_u16)-1;
+        }
+        if (t == TK_MINUS) {
+          sm_u16 neg = mk_node(p, SYM_N_NEG, off, 0, rhs, (sm_u16)-1);
+          if (p->failed) {
+            return (sm_u16)-1;
+          }
+          rhs = neg;
+        }
+        acc = mk_node(p, SYM_N_ADD, off, 0, acc, rhs);
+        continue;
+      }
+    }
+    break;
+  }
+  return acc;
+}
+
+static sm_u16 parse_cmp(P* p, unsigned d) {
+  sm_u16 lhs = parse_add(p, d);
+  if (p->failed) {
+    return (sm_u16)-1;
+  }
+  if (cur(p) == TK_EQEQ) {
+    unsigned off = tok_off(p);
+    advance(p);
+    {
+      sm_u16 rhs = parse_add(p, d + 1u);
+      if (p->failed) {
+        return (sm_u16)-1;
+      }
+      return mk_node(p, SYM_N_EQ, off, 0, lhs, rhs);
+    }
+  }
+  return lhs;
+}
+
+/* ------------------------------ API publica ------------------------------ */
+
+sm_u16 sm_parse(sm_parse_ctx* ctx, const char* text) {
+  P p;
+  sm_u16 root;
+  ctx->n_nodes = 0;
+  ctx->n_kids = 0;
+  ctx->n_toks = 0;
+  ctx->depth = 0;
+  ctx->err.cat = SYM_ERR_NONE;
+  ctx->err.col = 0;
+  ctx->err.open_col = 0;
+  ctx->err.open_char = '\0';
+  ctx->err.msg[0] = '\0';
+  ctx->src = text;
+  tokenize(ctx);
+  if (ctx->err.cat != SYM_ERR_NONE) {
+    return (sm_u16)-1;
+  }
+  p.ctx = ctx;
+  p.at = 0;
+  p.failed = false;
+  p.max_depth = 0;
+  p.n_open = 0;
+  root = parse_cmp(&p, 0u);
+  ctx->depth = (sm_u16)p.max_depth;
+  if (p.failed || cur(&p) != TK_END) {
+    if (!p.failed) {
+      fail(&p, tok_off(&p), SYM_ERR_SYNTAX, "trailing input after expression");
+    }
+    return (sm_u16)-1;
+  }
+  return root;
+}
+
+bool sm_ast_equal(const sm_parse_ctx* a, sm_u16 ia, const sm_parse_ctx* b, sm_u16 ib) {
+  const sm_node *na, *nb;
+  unsigned i;
+  if (ia == (sm_u16)-1 || ib == (sm_u16)-1) {
+    return ia == ib;
+  }
+  na = &a->nodes[ia];
+  nb = &b->nodes[ib];
+  if (na->kind != nb->kind || na->n_kids != nb->n_kids) {
+    return false;
+  }
+  if (na->text_len != nb->text_len) {
+    return false;
+  }
+  {
+    unsigned j;
+    for (j = 0; j < na->text_len; j++) {
+      if (a->src[na->text_off + j] != b->src[nb->text_off + j]) {
+        return false;
+      }
+    }
+  }
+  for (i = 0; i < na->n_kids; i++) {
+    if (!sm_ast_equal(a, a->kids[na->kids_off + i], b, b->kids[nb->kids_off + i])) {
+      return false;
+    }
+  }
+  return true;
+}
