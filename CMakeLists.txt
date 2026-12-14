@@ -290,6 +290,7 @@ add_executable(symmath_math_tests
   tests/calculus_integral_series_test.cpp
   tests/deriv_limit_pegadinhas_test.cpp
   tests/numeric_solver_test.cpp
+  tests/domain_composto_test.cpp
   tests/solver_solve_test.cpp
   tests/equivalence_100_test.cpp
   tests/pegadinhas_20_test.cpp
