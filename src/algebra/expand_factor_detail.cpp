@@ -5,8 +5,12 @@
 //   2) normalização/reconstrução sobre internal/poly_canon (sem segunda verdade estrutural);
 //   3) fatoração sobre Q: conteúdo de Gauss + divisão sintética por raízes racionais exatas +
 //      diferença de quadrados para formas multivariadas de dois termos.
-// Honestidade: limites (grau, coeficientes fora de long long, orçamento) interrompem a fatoração
-// e devolvem a forma remanescente como irredutível — ausência, nunca palpite.
+// Honestidade: limites NÃO-orçamento (grau, coeficientes fora de long long, teto de candidatos,
+// profundidade de diferenças) interrompem a varredura e devolvem a forma remanescente como
+// irredutível — cotas declaradas do algoritmo. JÁ A INTERRUPÇÃO POR ORÇAMENTO vira AUSÊNCIA
+// estruturada ([ALG-BUDGET-PARTIAL]): factorize devolve nullopt quando o laço de raízes morre
+// por canon_budget_spend, pois peça parcial rotulada completa é masking (precedente COR-02).
+// Ausência, nunca palpite.
 #include "algebra/expand_factor_detail.hpp"
 
 #include <cstddef>
@@ -189,8 +193,10 @@ std::vector<long long> divisors(long long m) {
 }
 
 // Teorema da raiz racional: p | termo constante, q | coeficiente líder (coeficientes inteiros).
+// `truncated` (opcional) registra que a varredura MORREU POR ORÇAMENTO antes de concluir —
+// distinto de "não há raiz": quem chama não pode publicar a forma remanescente como completa.
 bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
-                        std::pair<long long, long long>* pq) {
+                        std::pair<long long, long long>* pq, bool* truncated = nullptr) {
   std::vector<Rational> trimmed = coeffs;
   strip_trailing_zeros(&trimmed);
   if (trimmed.empty()) return false;
@@ -206,7 +212,10 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
   for (const int sign : {1, -1})
     for (const long long p : dp)
       for (const long long q : dq) {
-        if (!canon_budget_spend(budget, 1)) return false;
+        if (!canon_budget_spend(budget, 1)) {
+          if (truncated != nullptr) *truncated = true;   // corte por orçamento ≠ ausência de raiz
+          return false;
+        }
         const Rational root = rat_div(rr(static_cast<long long>(sign) * p), rr(q));
         if (horner(trimmed, root).is_zero()) { *pq = {sign * p, q}; return true; }
       }
@@ -296,7 +305,7 @@ CanonPoly linear_piece(const std::string& atom, long long q, long long p) {
 }
 
 void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudget& budget,
-                       std::vector<FactorPiece>* pieces) {
+                       std::vector<FactorPiece>* pieces, bool* truncated) {
   std::vector<Rational> coeffs;
   if (!to_dense(poly, atom, &coeffs)) { pieces->push_back({poly, 1}); return; }
   // Fator puro x^low primeiro: o deslocamento NÃO pode ser descartado (x³+x = x·(x²+1)).
@@ -310,9 +319,13 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
   }
   while (true) {
     strip_trailing_zeros(&coeffs);
-    if (coeffs.size() <= 2 || !canon_budget_spend(budget, 1)) break;   // linear ou limite: para
+    if (coeffs.size() <= 2) break;                          // linear: converge honestamente
+    if (!canon_budget_spend(budget, 1)) {                   // corte por orçamento: declara-se
+      if (truncated != nullptr) *truncated = true;
+      break;
+    }
     std::pair<long long, long long> pq;
-    if (!find_rational_root(coeffs, budget, &pq)) break;               // sem raiz racional: para
+    if (!find_rational_root(coeffs, budget, &pq, truncated)) break;   // sem raiz OU corte: para
     pieces->push_back({linear_piece(atom, pq.second, pq.first), 1});
     std::vector<Rational> next;
     if (!divide_linear(coeffs, pq.second, pq.first, &next)) break;     // defensivo: nunca ocorre
@@ -325,17 +338,17 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
 }
 
 void recurse_factor(const CanonPoly& poly, CanonBudget& budget, std::vector<FactorPiece>* pieces,
-                    int depth) {
+                    int depth, bool* truncated) {
   if (canon_is_zero(poly)) return;
   const std::map<std::string, long long> atoms = distinct_atoms(poly);
   if (atoms.size() == 1) {
-    univariate_factor(poly, atoms.begin()->first, budget, pieces);
+    univariate_factor(poly, atoms.begin()->first, budget, pieces, truncated);
     return;
   }
   SquarePair sq;
   if (depth < kMaxRecDepth && try_diff_squares(poly, &sq)) {
-    recurse_factor(diff_plus(sq), budget, pieces, depth + 1);
-    recurse_factor(diff_minus(sq), budget, pieces, depth + 1);
+    recurse_factor(diff_plus(sq), budget, pieces, depth + 1, truncated);
+    recurse_factor(diff_minus(sq), budget, pieces, depth + 1, truncated);
     return;
   }
   pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
@@ -402,7 +415,12 @@ std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget
                     primitive.begin()->second.is_one();
   if (!unit) {
     std::vector<FactorPiece> pieces;
-    recurse_factor(primitive, budget, &pieces, 0);
+    bool truncated = false;
+    recurse_factor(primitive, budget, &pieces, 0, &truncated);
+    // [ALG-BUDGET-PARTIAL / COR-02] busca interrompida POR ORÇAMENTO nunca se publica como
+    // fatoração completa: devolve-se AUSÊNCIA estruturada e o consumidor cai na identidade
+    // fiel (factor/trig_factor já mapeiam nullopt -> entrada intacta). Ausência > palpite.
+    if (truncated) return std::nullopt;
     result.pieces = merge_multiplicities(pieces);
   }
   return result;

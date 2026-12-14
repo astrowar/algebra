@@ -272,6 +272,71 @@ void test_ciclo_completo_e_pureza() {
 
 }  // namespace
 
+// ---------------------------------------------------------------------------
+// [ALG-BUDGET-PARTIAL / COR-02] Goldens do canal de truncamento por orçamento:
+// a correção em expand_factor_detail faz factorize devolver AUSÊNCIA quando o laço
+// de raízes morre por canon_budget_spend (peça parcial jamais publicada como completa).
+// O corte com budget injetado é demonstrado pela sonda externa tmp/probe_alg_budget.cpp
+// (antes: pieces=1/2 rotuladas completas; depois: nullopt) — a API pública não expõe
+// budget, então aqui pinamos as duas metades reversas do contrato.
+// ---------------------------------------------------------------------------
+namespace {
+
+long long three_pow(long long i) {   // 3^i (i ≤ 8: cabe em long long com folga)
+  long long acc = 1;
+  for (long long k = 0; k < i; ++k) acc *= 3;
+  return acc;
+}
+
+void check_budget_golden_reconstruction() {
+  // Fatoração completa montada À MÃO + multiplicação reversa (verificação independente,
+  // NÃO obtida da função sob teste): x³−6x²+11x−6 = (x−1)(x−2)(x−3).
+  const Expression cubic =
+      add({pow(X(), 3), neg(mul({N(6), pow(X(), 2)})), mul({N(11), X()}), N(-6)});
+  const std::vector<FactorEntry> entries = factor_list(cubic);
+  check(entries.size() == 3 && has_entry(entries, sub(X(), N(1)), 1) &&
+            has_entry(entries, sub(X(), N(2)), 1) && has_entry(entries, sub(X(), N(3)), 1),
+        "ALG-BUDGET: x³−6x²+11x−6 fatora nos 3 lineares esperados (sem regressão)");
+  const Expression product = mul({sub(X(), N(1)), sub(X(), N(2)), sub(X(), N(3))});
+  check(expand(product) == expand(cubic),
+        "ALG-BUDGET multiplicação reversa: (x−1)(x−2)(x−3) ≡ cúbico canonicamente");
+}
+
+void check_budget_golden_multifactor8() {
+  // Adversarial multi-raiz que CABE no budget default (medido: 1498/65536 unidades):
+  // ∏_{i=1..8}(2^i·x − 3^i) continua fatorando COMPLETO — o canal de ausência não
+  // pode regredir casos viáveis (a correção só dispara em corte real).
+  Expression source = number(1);
+  for (long long i = 1; i <= 8; ++i) {
+    const long long q = 1LL << i;
+    source = mul({source, add({mul({N(q), X()}), N(-three_pow(i))})});
+  }
+  check_factor_roundtrip(source, "ALG-BUDGET adversarial: ∏(2^ix−3^i) round-trip");
+  bool all_eight = true;
+  for (long long i = 1; i <= 8; ++i)
+    if (!has_entry(factor_list(source),
+                   add({mul({N(1LL << i), X()}), N(-three_pow(i))}), 1))
+      all_eight = false;
+  check(all_eight, "ALG-BUDGET: os 8 fatores lineares esperados estão todos na lista");
+}
+
+void check_budget_golden_multiplicity_heavy() {
+  // Peso alto dentro do fits-long-long: (2x−3)^12 fatore completo com multiplicidade.
+  const Expression base = add({mul({N(2), X()}), N(-3)});
+  const Expression power = pow(base, 12);
+  check(has_entry(factor_list(power), base, 12),
+        "ALG-BUDGET: (2x−3)^12 fatora completo (multiplicidade 12)");
+  check_factor_roundtrip(power, "ALG-BUDGET (2x−3)^12 round-trip");
+}
+
+}  // namespace
+
+void test_alg_budget_partial_golds() {
+  check_budget_golden_reconstruction();
+  check_budget_golden_multifactor8();
+  check_budget_golden_multiplicity_heavy();
+}
+
 int main() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
   scenario("expand-csv-a01-a02", test_expand_csv_a01_a02);
@@ -285,5 +350,6 @@ int main() {
   scenario("factor-irredutiveis-degenerados", test_factor_irredutiveis_e_degenerados);
   scenario("factor-terms-a04", test_factor_terms_csv_a04);
   scenario("ciclo-completo-e-pureza", test_ciclo_completo_e_pureza);
+  scenario("alg-budget-parcial-golds", test_alg_budget_partial_golds);
   return report("algebra-expand-factor valida");
 }

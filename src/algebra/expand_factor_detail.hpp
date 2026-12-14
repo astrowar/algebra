@@ -59,8 +59,12 @@ struct FactorResult {
 };
 
 // Fatoração sobre Q: conteúdo + try-division por raízes racionais (univariadas) + diferença de
-// quadrados (multivariada). nullopt apenas para polinômio identicamente nulo; limites honestos
-// (grau/coeficientes fora de alcance, orçamento) devolvem a forma parcialmente irredutível.
+// quadrados (multivariada). nullopt quando o polinômio é identicamente nulo OU quando a busca
+// foi INTERROMPIDA POR ORÇAMENTO no meio do caminho ([ALG-BUDGET-PARTIAL] — COR-02:
+// truncamento jamais se publica como fatoração completa; ausência nomeada > peça parcial).
+// LIMITES NÃO-ORÇAMENTO (grau/coeficientes fora de alcance, teto de candidatos por estágio,
+// profundidade de diferenças) seguem devolvendo a forma remanescente como irredutível —
+// são cotas declaradas do algoritmo, não interrupções silenciosas.
 std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget);
 
 }  // namespace ef
