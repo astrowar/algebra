@@ -24,7 +24,10 @@
 // (linkado contra build-conv40-exc/libsymmath.a; saída em /tmp/probe40.out).
 #include "../harness.hpp"
 
+#include "internal/poly_canon.hpp"   // [CPL-10] leitura canônica de coeficientes de série
+
 #include <cmath>
+#include <optional>
 #include <string>
 
 using namespace symmath;
@@ -312,8 +315,18 @@ void limites_l9_a_l11() {
 
 // L12-L14: ∞−∞ de ordem 1 e os contrastes com D01/D04 (o limite responde sem fold).
 void limites_l12_a_l14() {
-  limit_absent("L12", "✅ esperado 0 (∞−∞ cancelamento ordem 1: 1/sen x − 1/x); Unknown",
-               one_over(sin(X())) - one_over(X()), pt_at(N(0)));
+  // L12 ✅ RESOLVIDO [CPL-10 · SUB-LOTE DERIVADO — não estava no enunciado original do item].
+  // R3a: o 0 publicado é PROVA estrutural, não coincidência nem "zero mudo" da família D04:
+  // a cadeia é M(t)=0 automático (D1=sen x e D2=x zeram em 0), guard M'(0)=s1·a2+s2·a1 =
+  // 1·1+(−1)·1 = 0 EXATO em Q cancela o termo dominante 1/h; o primeiro coeficiente NÃO
+  // cancelado é (s1·c2+s2·c1)/2 = (1·0+(−1)·0)/2 = 0 (sen''(0)=0 e x''=0), logo o cociente
+  // dos líderes vale 0 legitimamente: E = O(h³)/O(h²) = O(h) → 0. Quem confere: sen x = x −
+  // x³/6 + O(x⁵) ⇒ (x−sen x)/(x·sen x) = (x³/6)/(x²) = x/6 → 0 — caminho formal distinto
+  // pinado no cenário CPL-10 (coeficiente −1/6 via série) + dupla verificação host em dois
+  // passos de h mostrando a QUEDA linear para 0 (não platô artificial).
+  limit_value("L12", "[CPL-10/sub-lote] ✅ 0 PROVADO (∞−∞ cancelamento ordem 1: 1/sen x − 1/x); "
+                     "M'(0)=0 e M''(0)=0 ⇒ cociente dos líderes = 0",
+              one_over(sin(X())) - one_over(X()), pt_at(N(0)), N(0));
 
   // L13 CONTRASTE com D01/D12: equivalent(x/x,1)=false, mas o LIMITE existe e é 1 — a ausência
   // de simplificação NÃO pode derrubar o limite. Este é um ✅ integralmente fechado hoje.
@@ -459,12 +472,16 @@ void ex314_cde_familia_exp() {
                 exp(number(-2) * X()) * sqrt(X()), pt_at(positive_infinity()));
 }
 
-// EX314-f ❔ ∞−∞ exigindo expansão até ordem 2 — esperado à mão 1/2; irmão de L7/L12
-// (fold_sum/BigO N3 INT-04). Medido: Unknown honesto, nenhum palpite de 1/2.
+// EX314-f ✅ RESOLVIDO [CPL-10]: ∞−∞ ordem-2 via coeficientes assintóticos diferenciais.
+// À mão: log(1+h) = h − h²/2 + O(h³) ⇒ 1/log(1+h) = 1/h + 1/2 + O(h); subtraindo 1/h resta 1/2.
+// A regra publica o cociente dos líderes de Taylor ((s1·c2+s2·c1)/(2·a1·a2)) usando as PRÓPRIAS
+// derivadas do motor — sem lookup de forma famosa (anti-SOLV-003). Guard M'(t)=0 EXATO cancela
+// o dominante antes de publicar. Verificação independente no host (log1p) abaixo, no cenário CPL-10.
 void ex314_f_ordem_dois() {
   const Expression difanca = one_over(log(X())) - one_over(X() - N(1));
-  limit_unknown("EX314-f", "Example 3.1.4: lim[x→1+]1/ln x − 1/(x−1) = 1/2 esperado (ordem 2)",
-                difanca, pt_at(N(1), DirectionKind::FromAbove));
+  limit_value("EX314-f", "[CPL-10] ✅ Example 3.1.4: lim[x→1+]1/ln x − 1/(x−1) = 1/2 — resolvido "
+                         "(expansão assintótica ordem-2 por derivadas do motor)",
+              difanca, pt_at(N(1), DirectionKind::FromAbove), rational(1, 2));
 }
 
 // [CPL-09] Adversariais da regra de fator principal de Exp — cada um PERMANECE Ausente COM
@@ -559,6 +576,101 @@ void documented_gaps() {
   // Sem verificações de propósito: ver comentario acima. Um check(TRUE) aqui seria cobertura fingida.
 }
 
+// --- [CPL-10] ∞−∞ ordem-2: paridade lateral (R2), verificação dupla (R3b) e ausências -------
+// Leitura canônica do coeficiente racional de x^exponent numa série (mesmo esquema do módulo
+// calculus-integral-series; camada compartilhada, sem segunda verdade sobre a forma).
+std::optional<Rational> cpl10_coeff(const Expression& poly, long long exponent) {
+  CanonBudget budget{4096};
+  const auto normalized = canon_polynomial(poly, Assumptions{}, budget);
+  const auto key = canon_atom_key(X(), budget);
+  if (!normalized || !key) return std::nullopt;
+  MonoKey target;
+  if (exponent != 0) target.emplace_back(*key, static_cast<int>(exponent));
+  const auto found = normalized->find(target);
+  if (found == normalized->end()) return std::nullopt;
+  return std::optional<Rational>{found->second};
+}
+
+// Verificação INDEPENDENTE no host com tolerâncias explícitas (§7 da missão):
+//  (i) EX314-f converge para 1/2 em DOIS passos de h (log1p evita a perda catastrófica do
+//      log(1+h) em double); truncação ~h/12 ⇒ erro total ≤ h/8 para h ≤ 1e-5;
+//  (ii) L12 mostra a QUEDA linear para 0 (erro ~h/6): e(h2)·100 < e(h1) descarta platô
+//      artificial — o 0 publicado é limite, não coincidência numérica.
+void cpl10_host_checks() {
+  for (const double h : {1e-3, 1e-5}) {
+    const double error = std::fabs(1.0 / std::log1p(h) - 1.0 / h - 0.5);
+    check(error <= h / 8.0, std::string("CPL10-host-f[h=") + std::to_string(h) + "] host →1/2, erro=" +
+                                std::to_string(error));
+  }
+  const double e1 = std::fabs(1.0 / std::sin(1e-2) - 1.0 / 1e-2);
+  const double e2 = std::fabs(1.0 / std::sin(1e-4) - 1.0 / 1e-4);
+  check(e1 <= 1e-2 && e2 <= 1e-4 && 100.0 * e2 < e1,
+        "CPL10-host-L12 queda linear para 0 (e~h/6): e(1e-2)=" + std::to_string(e1) +
+            " e(1e-4)=" + std::to_string(e2));
+}
+
+// Goldens de paridade (R2): o valor depende só de dados PARES h²/h² (Taylor simétrico em t),
+// logo a mesma forma vale nas duas laterais — exercitado explicitamente aqui.
+void cpl10_paridade() {
+  const Expression difanca = one_over(log(X())) - one_over(X() - N(1));
+  limit_value("CPL10-side-below", "[CPL-10/R2] ✅ mesmíssima forma em x→1−: paridade h²/h² torna "
+                                  "o cociente dos líderes independente da lateral",
+              difanca, pt_at(N(1), DirectionKind::FromBelow), rational(1, 2));
+  limit_value("CPL10-l12-bilateral", "[CPL-10/sub-lote] ✅ 1/sen x − 1/x → 0 BILATERAL (sen tem "
+                                     "zero simples em 0 nos dois lados)",
+              one_over(sin(X())) - one_over(X()), pt_at(N(0)), N(0));
+  // Caminho FORMAL DISTINTO para o 0 do L12 (R3b-ii): o motor de séries prova INDEPENDENTEMENTE
+  // sen x − x = −x³/6 + O(x⁵); então (x−sen x)/(x·sen x) = (x³/6+O(x⁵))/(x²+O(x⁴)) = x/6 → 0.
+  const SeriesData serie = taylor(sin(X()) - X(), X(), 5);
+  const auto coeff = cpl10_coeff(serie.expression, 3);
+  check(coeff && *coeff == Rational(-1, 6),
+        "[CPL-10/R3b-ii] série prova sen x − x = −x³/6 + O(x⁵) ⇒ caminho formal distinto → 0");
+  cpl10_host_checks();
+  // Checagem NEGATIVA (R3b): D04 intocado — publicar 0 num limite com recíprocos NÃO enfraquece
+  // equivalent(0·(1/x), 0): o contrato de domínio do core permanece exatamente como estava.
+  refuses("CPL10-D04-intacto", "checagem negativa: 0·(1/x) ≢ 0 segue NÃO provado publicamente",
+          mul({N(0), one_over(X())}), N(0));
+}
+
+// Pins adversariais das SEIS condições de ausência da regra CPL-10 (R3): cada guarda dispara
+// honestamente e o motivo matemático fica nomeado no comentário e na nota do assert.
+void cpl10_adversariais() {
+  // C1 denominador NÃO zera no alvo: log(0) é indefinido e x−1 → −1 ≠ 0 em t=0.
+  limit_unknown("CPL10-C1", "denominadores não zeram no alvo (log 0 indefinido; x−1 → −1)",
+                one_over(log(X())) - one_over(X() - N(1)), pt_at(N(0)));
+  // C2 potência recíproca ≠ −1 (zero de ordem ≠ 1): real de 1/sen²x − 1/x²@0 é 2/3 (clássico) —
+  // INCOMPLETUDE FORMALIZADA ACEITÁVEL: o limite EXISTE, a dobra ordem-2/recíproco-simples não
+  // cobre; ausência honesta, jamais "não existe".
+  limit_unknown("CPL10-C2", "Pow(recíproco)≠−1 fora da classe; real 2/3 existe — incompletude aceita",
+                make_pow(make_fn(FnKind::Sin, {X()}), number(-2)) - make_pow(X(), number(-2)),
+                pt_at(N(0)));
+  // C3 dominante NÃO cancelado: M'(1) = 2·1 + (−1)·1 = 1 ≠ 0 ⇒ comportamento C/h (real +∞
+  // divergente em 1+) — o motor CALA em vez de fabricar valor ou divergência aqui.
+  limit_unknown("CPL10-C3", "M'(t)≠0: dominante não cancelado (real +∞) — silêncio honesto",
+                number(2) * one_over(log(X())) - one_over(X() - N(1)),
+                pt_at(N(1), DirectionKind::FromAbove));
+  // C4 resíduo não-racional por termo (ordem-3): real de sen x/x³ − 1/x²@0 é −1/6 (medido no
+  // host) — INCOMPLETUDE FORMALIZADA ACEITÁVEL, nunca "não existe".
+  limit_unknown("CPL10-C4", "resíduo sen x não-racional: real −1/6 existe — dobra ordem-2 não cobre",
+                make_mul({make_fn(FnKind::Sin, {X()}), one_over(pow(X(), N(3)))}) -
+                    one_over(pow(X(), N(2))),
+                pt_at(N(0)));
+  // C5 mais que dois termos: três parcelas fogem da classe documentada (geralização futura).
+  limit_unknown("CPL10-C5", "três termos: fora da classe binária documentada",
+                one_over(log(X())) - one_over(X() - N(1)) + one_over(X()),
+                pt_at(N(1), DirectionKind::FromAbove));
+  // C6 avaliação inexata no alvo: x−√2 não avalia exatamente em Q (e não zera em t=1).
+  limit_unknown("CPL10-C6", "denominador x−√2 sem avaliação exata em Q no alvo",
+                one_over(log(X())) - one_over(X() - sqrt(number(2))),
+                pt_at(N(1), DirectionKind::FromAbove));
+}
+
+void cpl10_ordem_dois_suite() {
+  ex314_f_ordem_dois();   // flip já aplicado no corpo próprio (rótulo [CPL-10])
+  cpl10_paridade();
+  cpl10_adversariais();
+}
+
 int main() {
   scenario("Derivadas D1-D3 (log/aros/ramo)", derivadas_d1_a_d3);
   scenario("Derivadas D4-D6 (singularidades e oscilação)", derivadas_d4_a_d6);
@@ -575,6 +687,8 @@ int main() {
   scenario("Limites L17-L18 (casus N1; L18p corrigido)", limites_l17_l18);
   scenario("Limites L19-L20 (função plana e multivariado)", limites_l19_a_l20);
   scenario("Limites Example 3.1.4 (seis casos, comportamento atual pinado)", ex314_todos);
+  scenario("Limites [CPL-10] inf-inf ordem-2 (paridade, verificações, adversariais)",
+               cpl10_ordem_dois_suite);
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
 }

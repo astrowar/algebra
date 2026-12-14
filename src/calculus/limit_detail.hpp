@@ -12,6 +12,10 @@
 //   5) fator principal de Exp [CPL-09]: (s·e^{cu·x}+S)/(dv·x) com S constante literal e s+S==0
 //      publica s·cu/dv — derivado do fator principal de Taylor de exp (e^u = 1+u+O(u²)); classes
 //      estruturalmente disjuntas da regra 4 (precedência documentada no código).
+//   6) ∞−∞ ordem-2 [CPL-10]: diferença de dois recíprocos escalados s1/D1+s2/D2 com zero simples
+//      comum EXATO no alvo; guard M'(t)=s1·a2+s2·a1==0 em Q cancela o dominante e publica o
+//      cociente dos líderes de Taylor (coeficientes via as PRÓPRIAS derivadas do motor — sem
+//      lookup de formas famosas). Classes disjuntas das regras 4/5 pelo tipo do nó-raiz.
 // Tudo que nao cai nesses dominios devolve Unknown sem valor — ausencia, nunca palpite.
 #pragma once
 

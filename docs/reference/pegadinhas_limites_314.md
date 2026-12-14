@@ -21,7 +21,7 @@ medido empiricamente pela API pública.
 | c | lim_{x→∞} (1+z/x)^x, z simbólico | **e^z** (forma 1^∞) | Unknown honesto, failure=None | ❔ ausente | 1^∞ (vizinho L8/L11, exp-log N1) |
 | d | lim_{x→0} (e^{3x}−1)/x | **3** (derivada de e^{ax} em 0) | **Exists, value=3** [CPL-09] | ✅ RESOLVIDO | — (regra por fator principal de Exp em src/calculus/limit_detail.cpp; paramétrico (e^{ax}−1)/x→a e coerência a=0→0 também fecham) |
 | e | lim_{x→∞} e^{−2x}√x | **0** (dominância exponencial sobre potência) | Unknown honesto, failure=None | ❔ ausente | dominância e^{−ax}·x^p (vizinho L19) |
-| f | lim_{x→1⁺} (1/ln x − 1/(x−1)) | **1/2** (∞−∞ exigindo expansão até ordem 2) | Unknown honesto, failure=None | ❔ ausente | ∞−∞ ordem-2 (vizinho fold_sum/N3 INT-04, BigO; irmão L7/L12) |
+| f | lim_{x→1⁺} (1/ln x − 1/(x−1)) | **1/2** (∞−∞ exigindo expansão até ordem 2) | **Exists, value=1/2** [CPL-10] | ✅ RESOLVIDO | — (regra assintótica por coeficientes diferenciais em src/calculus/limit_detail.cpp; sub-lote derivado L12 → 0 também fechado) |
 
 ## Observações de auditoria
 
@@ -52,4 +52,14 @@ medido empiricamente pela API pública.
      **(e)** gap formal dominância — argumento de ORDEM comparativo de crescimento (decisão sobre
      o sinal do parâmetro + comparison of growth rates), não cociente de fator principal;
      publicar exigiria famous-form disfarçada ou motor assintótico novo (fora do orçamento CPL-09);
-   - [Ex3.1.4-f] ∞−∞ ordem-2 via expansão assintótica (fold_sum/BigO N3).
+   - ~~[Ex3.1.4-f] ∞−∞ ordem-2 via expansão assintótica~~ **RESOLVIDO [CPL-10]** pela regra
+   assintótica de diferença de recíprocos (`difference_of_reciprocals`): classe estrutural
+   s₁/D₁+s₂/D₂ com zero simples comum EXATO em t; guard M′(t)=s₁a₂+s₂a₁==0 em ℚ cancela o
+   dominante e publica o cociente dos líderes de Taylor (s₁c₂+s₂c₁)/(2·a₁a₂), com coeficientes
+   vindos das PRÓPRIAS derivadas do motor (differentiate público duas vezes + eval_at racional —
+   sem lookup de formas famosas, anti-SOLV-003). Paridade h²/h² ⇒ valor independente da lateral.
+   Sub-lote DERIVADO (crédito separado na fila): L12 (família 1/sen x − 1/x@0) fecha em 0 por
+   M″(0)=0 — prova estrutural pinada com dupla verificação host + caminho formal de séries.
+   Gaps formais remanescentes documentados como incompletude ACEITÁVEL (limite real existe, dobra
+   não cobre): ordem-3 com resíduo transcendental (sen x/x³ − 1/x²@0 = −1/6), potências recíprocas
+   ≠ −1 (1/sen²x − 1/x²@0 = 2/3), M′(t)≠0 (divergência), >2 termos, avaliações inexatas.

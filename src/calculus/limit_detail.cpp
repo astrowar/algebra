@@ -7,6 +7,7 @@
 #include "numeric/num_detail.hpp"   // tabela ÚNICA de pontos notáveis (compartilhada com calc_detail)
 #include "internal/trace.hpp"
 #include "symmath/algebra/rational.hpp"   // cancel():gcd real da camada algebraica
+#include "symmath/calculus/differentiate.hpp"   // [CPL-10] coeficientes assintóticos via o próprio motor
 
 namespace symmath {
 namespace limit_detail {
@@ -659,6 +660,112 @@ std::optional<Expression> squeeze_exp_principal(const Expression& expression, co
   return combine_coefficients(std::move(coeffs));
 }
 
+// --- ∞−∞ ordem-2 por coeficientes diferenciais [CPL-10] — família Ex3.1.4-f --------------
+// Classe: diferença de DOIS recíprocos escalados s1/D1 + s2/D2 (sinais já embutidos nos
+// escalares) cujos DENOMINADORES compartilham um zero SIMPLES exato no alvo — os dois termos
+// divergem e o termo dominante restante é isolado por expansão assintótica até ordem 2.
+// ESTRUTURA, nao lookup (classe anti-SOLV-003): nada de "1/ln x − 1/(x−1) => 1/2" nem tabela
+// de formas famosas hardcoded. Os coeficientes assintóticos SAEM das derivadas do PRÓPRIO motor
+// (differentiate público duas vezes, avaliadas EXATAMENTE no alvo por eval_at — sem segunda
+// verdade derivativa, mesma filosofia do oráculo de integração).
+// ARGUMENTO DE SONORIDADE (encadeamento aceito):
+//   * D_i(h) = a_i·h + (c_i/2)·h² + O(h³) perto de t, com a_i = D_i'(t) ≠ 0 (zero simples
+//     EXATO em Q ⇒ D_i não volta a zero em vizinhança perfurada: o quociente está definido);
+//   * numerador comum M = s1·D2 + s2·D1 satisfaz M(t) = 0 (ambos os denominadores zeram) e
+//     M'(t) = s1·a2 + s2·a1 == 0 — GUARD exato em Q análogo ao s+S==0 do CPL-09: sem ele o
+//     termo se comporta como C/h e vale AUSÊNCIA honesta (divergência/lateralidade);
+//   * com o guard, M = (M''(t)/2)·h² + O(h³) e D1·D2 = a1·a2·h² + O(h³), logo o quociente
+//     converge para (M''(t)/2)/(a1·a2): cociente dos coeficientes líderes de Taylor, aritmética
+//     racional exata em todo o caminho (canon_rat_*, zero ponto-flutuante);
+//   * a paridade par h²/h² torna o valor publicado INDEPENDENTE da lateral (vale para
+//     TwoSided/FromAbove/FromBelow igualmente);
+//   * fronteiras da classe (ausências honestas documentadas): resíduo não-racional em algum
+//     termo (ex. sen x/x³ — ordem 3, fora da dobra), zero de ordem ≠ 1 ou potência recíproca
+//     ≠ −1, mais/menos que dois termos, avaliação inexata no alvo, diferenciabilidade falhando
+//     (Expressão nula).
+// PRECEDÊNCIA vs CPL-08/CPL-09 (escolha consciente registrada — classes estruturalmente
+// DISJUNTAS pelo tipo do nó-raiz): CPL-08 reconhece Mul com átomo Sin + monômio-linear; CPL-09
+// reconhece Mul com átomo Exp sobre denominador recíproco linear; CPL-10 reconhece ADD de dois
+// recíprocos escalados. O gancho em finite_limit preserva as duas regras anteriores primeiro;
+// sobposição é IMPOSSÍVEL pela disjunção de tipos (Mul × Add), mas a ordem fica documentada.
+// Consequências registradas NO CÓDIGO (não só no relatório):
+//   * sen x/x³ − sen x/x² permanece AUSENTE: resíduos racionais por termo quebram a classe
+//     (assim como o próprio CPL-09 não cobre sen(x²)/x — fator principal quadrático);
+//   * 2/(x−1) − 1/(x−1)@1+ cai na rota DE CANCELAMENTO DE RAÍZES COMUNS (+∞ hoje) justamente
+//     porque o guard M'(t) = s1·a2 + s2·a1 = 3 ≠ 0 recusa publicar aqui — a rota racional
+//     pré-existente responde, sem preempção nem regressão.
+struct ReciprocalData {
+  Rational scale;      // s_i: multiplicador RACIONAL externo, não-nulo
+  Rational slope;      // a_i = D_i'(t), NÃO-nulo (zero simples exato)
+  Rational curvature;  // c_i = D_i''(t), pode ser zero
+};
+
+// Termo = fatores racionais × UM Pow(D,−1); dois polos ou resíduo vivo caem fora da classe.
+std::optional<std::pair<Rational, Expression>> split_scaled_pole(const Expression& term) {
+  std::vector<Expression> factors;
+  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  else factors.push_back(term);
+  Rational scale{1};
+  std::optional<Expression> denominator;
+  for (const Expression& factor : factors) {
+    const auto power =
+        factor.type() == NodeType::Pow ? factor.args()[1].try_rational() : std::nullopt;
+    if (power && *power == Rational{-1}) {
+      if (denominator) return std::nullopt;   // dois polos: fora da classe documentada
+      denominator = factor.args()[0];
+      continue;
+    }
+    const auto rational = factor.try_rational();
+    if (!rational) return std::nullopt;       // resíduo vivo (não-racional): fora da classe
+    scale = canon_rat_mul(scale, *rational);
+  }
+  if (!denominator || scale.is_zero()) return std::nullopt;
+  return std::make_pair(scale, *denominator);
+}
+
+// Dados exatos de um recíproco: zero estrutural em t, inclinação a_i ≠ 0 e curvatura c_i —
+// tudo via eval_at/differentiate do motor (Q exato; qualquer inexatidão ⇒ ausência).
+std::optional<ReciprocalData> reciprocal_term(const Expression& term, const Expression& var,
+                                              const Rational& target) {
+  const auto split = split_scaled_pole(term);
+  if (!split) return std::nullopt;
+  const EvVal zero = eval_at(split->second, var, target);
+  if (!status_is(zero, EvStatus::Value) || !zero.value.is_zero()) return std::nullopt;
+  const Expression slope_expr = differentiate(split->second, var);
+  if (slope_expr.is_null()) return std::nullopt;
+  const EvVal slope = eval_at(slope_expr, var, target);
+  if (!status_is(slope, EvStatus::Value) || slope.value.is_zero()) return std::nullopt;
+  const Expression curve_expr = differentiate(slope_expr, var);
+  if (curve_expr.is_null()) return std::nullopt;
+  const EvVal curvature = eval_at(curve_expr, var, target);
+  if (!status_is(curvature, EvStatus::Value)) return std::nullopt;
+  return ReciprocalData{split->first, slope.value, curvature.value};
+}
+
+// Regra CPL-10: soma de dois recíprocos com zero simples comum e primeiro grau cancelado
+// (guard M'(t)==0 exato) ⇒ publica (s1·c2 + s2·c1)/(2·a1·a2), cociente dos líderes não-
+// cancelados. Qualquer pré-condição falhando devolve nullopt — AUSÊNCIA, nunca palpite.
+std::optional<Expression> difference_of_reciprocals(const Expression& expression,
+                                                    const Expression& var, const Rational& target) {
+  if (expression.type() != NodeType::Add) return std::nullopt;
+  std::vector<Expression> terms;
+  canon_flatten(expression, NodeType::Add, terms);
+  if (terms.size() != 2) return std::nullopt;                 // exatamente dois termos: classe
+  const auto left = reciprocal_term(terms[0], var, target);
+  const auto right = reciprocal_term(terms[1], var, target);
+  if (!left || !right) return std::nullopt;
+  const Rational cancellation = canon_rat_add(canon_rat_mul(left->scale, right->slope),
+                                             canon_rat_mul(right->scale, left->slope));
+  if (!cancellation.is_zero()) return std::nullopt;   // dominante não cancelado: C/h, ausência
+  const Rational leading = canon_rat_add(canon_rat_mul(left->scale, right->curvature),
+                                         canon_rat_mul(right->scale, left->curvature));
+  const Rational denominator =
+      canon_rat_mul(canon_rat_mul(Rational(2), left->slope), right->slope);
+  const auto value = canon_rat_div(leading, denominator);
+  if (!value) return std::nullopt;
+  return canon_rat_expr(*value);
+}
+
 }  // namespace
 
 std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable,
@@ -717,6 +824,17 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
     squeezed_result.status = LimitStatus::Exists;
     squeezed_result.value = *squeezed;
     return squeezed_result;
+  }
+  // [CPL-10] ∞−∞ ordem-2 (família Ex3.1.4-f): diferença de dois recíprocos com zero simples
+  // comum e M'(t)==0 exato; coeficientes assintóticos vêm das próprias derivadas do motor.
+  // Pre-condições e argumento de sonoridade completos comentados na regra.
+  if (auto cancelled = difference_of_reciprocals(expression, variable, target)) {
+    TRACE_STEP("limit/asymptotic_difference", expression, *cancelled,
+               "s1/D1 + s2/D2 com zero simples comum e M'(t)=0: cociente dos líderes de Taylor");
+    PointResult difference_result;
+    difference_result.status = LimitStatus::Exists;
+    difference_result.value = *cancelled;
+    return difference_result;
   }
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {

@@ -67,3 +67,7 @@ Regra da varredura aplicada: nenhum item foi abandonado silenciosamente; bloquei
 | Probe 'autopiloto-todo.w-cpl09' | NOME INEXISTENTE no harness |
 
 Disposition aplicada: trabalho NÃO descartado nem stageado; aguardando eco do autopiloto com id real da sessão ou rastreamento por commandline CIM quando houver processo ativo. Se a próxima varredura trouxer silêncio triplo, o lote será tratado como handover formal (diffs citados acima = estado reconstruível).
+
+## VARREDURA #38 (03:12) — handover PREVENTIVO do CPL-10 disparado
+
+Worker do CPL-10 (despachado ~02:35 pelo autopiloto via evidência probe_cpl10.exe+ld_*.o) parou às 02:35 (~40 min de silêncio) sem eco ao ping de confirmação da varredura #37. Conforme avisado no ping, handover preventivo `handover-cpl10` spawnaado com estado reconstruído documentado (hunks limit_detail.* + builds cpl10-* reaproveitáveis + spec Ex3.1.4-f/1→1/2). Mesma classe do incidente #32 (CPL-09), onde o protocolo produziu fechamento limpo em ~1h. Pendência humana única segue: DEC SZ-P4.
