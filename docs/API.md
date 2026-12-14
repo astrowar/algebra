@@ -244,7 +244,9 @@ identificadores internados, traversal iterativo com pilha limitada, relógio inj
 | `SYMMATH_EMBEDDED_FLAGS` | OFF | `-ffunction-sections`/`-fdata-sections` + `--gc-sections` (~40% menos binário) |
 | `SYMMATH_STRICT_CHECKS` | OFF | inclui clang-tidy com baseline no ctest (~12 s) |
 | `SYMMATH_SANITIZED_WSL` | OFF | registra teste ASan/UBSan/LSan rodando no WSL |
-| `CHECK_JOBS` | 6 | jobs usados pelo alvo `check` |
+| `SYMMATH_DEV_OPT` | OFF | builds de host/dev: `-O2` só nos TUs da lib (suíte medida 67→~37 s; docs/build_performance.md); ignorado no perfil embarcado |
+| `SYMMATH_CCACHE` | OFF | usa ccache como launcher se encontrado (setup único: tools/setup_ccache.sh) |
+| `CHECK_JOBS` | núcleos lógicos (piso 4) | jobs usados pelo alvo `check` |
 
 Modo sem exceções aplica `-fno-exceptions -fno-rtti` (GCC/Clang) ou `/GR-` (MSVC) e define
 `SYMMATH_NO_EXCEPTIONS` publicamente, para que headers e testes saibam qual modo estão compilados.

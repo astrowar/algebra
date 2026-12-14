@@ -33,6 +33,38 @@ option(SYMMATH_SANITIZED_WSL
 # a macro compila a nada, custo zero (docs/trace_design.md).
 option(SYMMATH_TRACE
        "Build de diagnostico: coleta passos de derivacao via trace_drain() (nao e o caminho embarcado)" OFF)
+# Builds de DESENVOLVIMENTO/TESTES em host: otimiza SÓ os TUs da biblioteca. Medição desta sessão
+# (docs/build_performance.md): a lib em -O0 deixa os testes simbólicos pesados em dezenas de segundos;
+# -O2 só na lib derruba esse tempo sem tocar TUs de teste. O CAMINHO EMBARCADO nunca usa isto:
+# SYMMATH_EMBEDDED_PROFILE mantém seu próprio perfil de tamanho (regra HY-03) e esta opção é ignorada
+# quando ele está ligado. Semântica do produto inalterada; suite 100% verde medido.
+option(SYMMATH_DEV_OPT
+       "Host/dev: compila a lib com -O2 (testes mais rápidos); ignorado no perfil embarcado" OFF)
+# Cache de compilação entre build-dirs distintos: cada agente costuma criar um build-dir novo e
+# recompilar os mesmos ~113 TUs do zero. Com ccache encontrado, os objetos são herdados do cache
+# (medido: build da lib ~9 s com hits contra ~35-40 s sem). Degrada silenciosamente para compile
+# direto se o launcher não existir (ou se o usuário passar -DSYMMATH_CCACHE_EXECUTABLE=/caminho/
+# absoluto — em instalações winget o binário pode NÃO estar no PATH).
+# IMPORTANTE (medido): o ccache só acerta entre build-dirs distintos com a config da máquina
+# ajustada (`base_dir` + `hash_dir=false`; padrão true mete o nome do build-dir na chave e todo
+# dir novo erra cache). Rode UMA vez `bash tools/setup_ccache.sh` — explica o que muda e como
+# reverter (docs/build_performance.md §ccache). Wrapper por-build-dir foi testado e descartado:
+# o mingw32-make mangia aspas/barra ao invocar script .sh.
+option(SYMMATH_CCACHE
+       "Use ccache como compiler launcher se encontrado; sem ele, degrada silenciosamente" OFF)
+if(SYMMATH_CCACHE)
+  if(SYMMATH_CCACHE_EXECUTABLE)
+    find_program(SYMMATH_CCACHE_PROGRAM ${SYMMATH_CCACHE_EXECUTABLE} NO_DEFAULT_PATH)
+  else()
+    find_program(SYMMATH_CCACHE_PROGRAM NAMES ccache)
+  endif()
+  if(SYMMATH_CCACHE_PROGRAM)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${SYMMATH_CCACHE_PROGRAM}")
+    message(STATUS "ccache ativo: ${SYMMATH_CCACHE_PROGRAM} (rode tools/setup_ccache.sh uma vez para hits entre build-dirs)")
+  else()
+    message(STATUS "ccache NAO encontrado — compilando direto (degradacao silenciosa)")
+  endif()
+endif()
 
 if(MSVC)
   add_compile_options(/W4 /permissive-)
@@ -134,6 +166,16 @@ elseif(SYMMATH_NO_EXCEPTIONS AND MSVC)
   target_compile_options(symmath PUBLIC /GR-)
 endif()
 
+# Dev-opt SÓ na biblioteca (PRIVATE): TU de teste/examples seguem nas flags do build-type;
+# somente os objetos de symmath ganham -O2/-O3. Perfil embarcado fica intocado.
+if(SYMMATH_DEV_OPT AND NOT SYMMATH_EMBEDDED_PROFILE)
+  if(MSVC)
+    target_compile_options(symmath PRIVATE /O2)
+  else()
+    target_compile_options(symmath PRIVATE -O2)
+  endif()
+endif()
+
 # --- Executáveis ------------------------------------------------------------
 # EMBED-EXAMPLES-GUARD: exemplos que imprimem são artefatos HOST — o perfil EMBEDDED define
 # SYMMATH_NO_IO por construção (option :24, propagada :126) e "examples fora do profile mínimo" é
@@ -164,7 +206,19 @@ enable_testing()
 # Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
 # inicialização de processo, então paralelizar vale mais que otimizar qualquer teste individual.
 # (CTestConfig.cmake NÃO seria lido em execução local — só em fluxo CDash — por isso o alvo.)
-set(CHECK_JOBS 6 CACHE STRING "Número de testes simultâneos no alvo check")
+# O padrão acompanha a máquina (núcleos lógicos), com piso 4: nproc=20 medido nesta máquina deu
+# suíte inteira em 67 s (-j20) contra teto dominado pelos 3 alvos monolíticos; jobs altos demais
+# só contendem RAM/CPU nos bins pesados. Overrides explícitos no cache resistem a reconfigure.
+cmake_host_system_information(RESULT SYMMATH_NCORES QUERY NUMBER_OF_LOGICAL_CORES)
+if(NOT DEFINED CHECK_JOBS)
+  if(SYMMATH_NCORES GREATER 4)
+    set(SYMMATH_DEFAULT_CHECK_JOBS ${SYMMATH_NCORES})
+  else()
+    set(SYMMATH_DEFAULT_CHECK_JOBS 4)
+  endif()
+  set(CHECK_JOBS ${SYMMATH_DEFAULT_CHECK_JOBS} CACHE STRING
+      "Número de testes simultâneos no alvo check")
+endif()
 add_custom_target(check
                 COMMAND ${CMAKE_CTEST_COMMAND} -j${CHECK_JOBS}
                 DEPENDS symmath_api_test symmath_usage_test physics_throw wolfram_recipes quartic_oscillator symmath_api_tour

@@ -243,10 +243,13 @@ ctest) e `SYMMATH_SANITIZED_WSL` (ASan/UBSan/LSan dentro do WSL).
 
 ```sh
 cmake -S . -B build -G "MinGW Makefiles"
-cmake --build build -j4
+cmake --build build -j$(nproc)
 ./build/symmath_api_tour.exe  # tour executavel da superficie publica (imprime saidas reais)
 cd build && ctest             # roda os testes de viabilidade
 ```
+
+Builds de DEV/testes mais rápidos (medido: suíte 67 s → ~37 s; ver `docs/build_performance.md`):
+acrescente `-DSYMMATH_DEV_OPT=ON -DSYMMATH_CCACHE=ON` e use `-j$(nproc)` também no ctest.
 
 ### Perfil embarcado (ESP32, ~1 MiB de flash)
 

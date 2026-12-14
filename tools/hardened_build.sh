@@ -17,7 +17,7 @@ BUILD_DIR="${1:-build-hardened}"
 FLAGS="-O1 -g -D_GLIBCXX_ASSERTIONS -D_GLIBCXX_DEBUG -Wall -Wextra -Wpedantic"
 
 cmake -S . -B "$BUILD_DIR" -G "MinGW Makefiles" -DCMAKE_CXX_FLAGS="$FLAGS" >/dev/null
-cmake --build "$BUILD_DIR" -j4 2>&1 | grep -Ei "warning|error" || true
+cmake --build "$BUILD_DIR" -j"$(nproc 2>/dev/null || echo 4)" 2>&1 | grep -Ei "warning|error" || true
 
 "./$BUILD_DIR/symmath_api_test.exe"
 "./$BUILD_DIR/physics_throw.exe" > /dev/null && echo "physics_throw: ok"
