@@ -68,18 +68,47 @@ std::vector<std::pair<Identifier, Expression>> fresh_constants(
   return constants;
 }
 
-// Prova de resíduo, camada 2: combina termos SEMELHANTES sobre ADD/MUL com coeficientes
-// racionais EXATOS (a×b e a+b via Integer — aritmética de corpo, jamais aproximação). Serve
-// porque full_simplify NÃO COLAPSA cadeias 2·(½·p)−p nem p−p para expoentes fracionários (lacuna
-// medida na Fase 2; proposta de correção upstream no docs/TODO.md). Conservador por contrato:
-// qualquer fator fora de {Rational, átomo estrutural} vira chave opaca — combina apenas o que
-// o anel garante; se os coeficientes não somam zero, devolve false (ausência, nunca palpite).
+// Combina termos SEMELHANTES sobre ADD/MUL com coeficientes racionais EXATOS (aritmética de
+// corpo via Integer, jamais aproximação). Duas normalizações além da Coleção básica:
+//   * expoentes de EXP se somam: exp(a)·exp(b) vira uma única entrada com argumento acumulado
+//     (identidade EXATA em todo ℂ, sem ambiguidade de ramo) — o colapso de e^{-2x}·e^{2x} é o que
+//     destrava a prova do fator integrante;
+//   * qualquer outro nó vira chave opaca — combina apenas o que o anel garante.
+// Conservador por contrato: coeficientes que não somam zero ⇒ false (ausência, nunca palpite).
 struct FactorKeyOrder {
   bool operator()(const std::vector<Expression>& left,
                   const std::vector<Expression>& right) const {
     for (std::size_t i = 0; i < std::min(left.size(), right.size()); ++i)
       if (left[i] != right[i]) return structural_less(left[i], right[i]);
     return left.size() < right.size();
+  }
+};
+
+using ExponentMap = std::map<std::vector<Expression>, Rational, FactorKeyOrder>;
+
+bool exponent_map_less(const ExponentMap& left, const ExponentMap& right) {
+  FactorKeyOrder key_order;
+  auto it_left = left.begin();
+  auto it_right = right.begin();
+  while (it_left != left.end() && it_right != right.end()) {
+    if (!key_order(it_left->first, it_right->first)) return false;
+    if (key_order(it_right->first, it_left->first)) return true;
+    if (it_left->second < it_right->second) return true;
+    if (it_right->second < it_left->second) return false;
+    ++it_left;
+    ++it_right;
+  }
+  return it_left == left.end() && it_right != right.end();
+}
+
+struct FactorKey {
+  std::vector<Expression> plain;   // fatores-átomo fora de exp/racional
+  ExponentMap exps;                // contribuições canônicas dos argumentos de exp
+  bool operator<(const FactorKey& other) const {
+    FactorKeyOrder order;
+    if (!order(plain, other.plain)) return false;
+    if (order(other.plain, plain)) return true;
+    return exponent_map_less(exps, other.exps);
   }
 };
 
@@ -103,31 +132,57 @@ void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
   terms.push_back(expression);
 }
 
-// Fatora um termo em (coeficiente racional, lista ordenada de fatores-átomo); Mul é achatado
-// recursivamente. Qualquer nó vira átomo opaco — seguro sob semântica de anel.
-bool factorize_term(const Expression& term, Rational& coefficient,
-                    std::vector<Expression>& key) {
+// Fatora um termo: coeficiente racional × átomos opacos × acumulação de argumentos de exp.
+// exp(a)·exp(b) soma as contribuições de a e b no mesmo acumulador (idenidade exata do exp);
+// qualquer outro nó vira átomo opaco — seguro sob semântica de anel.
+void accumulate_exponent(const Expression& argument, ExponentMap& exponents);
+
+void factorize_term(const Expression& term, Rational& coefficient,
+                    std::vector<Expression>& plain, ExponentMap& exponents) {
   if (term.type() == NodeType::Mul) {
     for (const Expression& factor : term.args())
-      if (!factorize_term(factor, coefficient, key)) return false;
-    return true;
+      factorize_term(factor, coefficient, plain, exponents);
+    return;
   }
   if (auto value = term.try_rational()) {
     coefficient = rational_product(coefficient, *value);
-    return true;
+    return;
   }
-  key.push_back(term);
-  return true;
+  if (term.type() == NodeType::Fn && term.fn_kind() == FnKind::Exp) {
+    accumulate_exponent(term.args().front(), exponents);
+    return;
+  }
+  plain.push_back(term);
+}
+
+// Um termo do argumento de exp entra no acumulador com sua chave de fatores e coeficiente;
+// exp aninhado dentro do próprio argumento fica OPACO (conservador: nunca inventa identidade).
+void accumulate_exponent(const Expression& argument, ExponentMap& exponents) {
+  std::vector<Expression> subterms;
+  flatten_sum(argument, subterms);
+  for (const Expression& subterm : subterms) {
+    Rational coefficient{1};
+    std::vector<Expression> plain;
+    ExponentMap nested;
+    factorize_term(subterm, coefficient, plain, nested);
+    if (!nested.empty()) {
+      plain.assign(1, subterm);
+      coefficient = Rational{1};
+    }
+    exponents[plain] = rational_sum(exponents[plain], coefficient);
+  }
 }
 
 bool combined_coefficients_vanish(const Expression& residual) {
   std::vector<Expression> terms;
   flatten_sum(residual, terms);
-  std::map<std::vector<Expression>, Rational, FactorKeyOrder> accumulated;
+  std::map<FactorKey, Rational> accumulated;
   for (const Expression& term : terms) {
     Rational coefficient{1};
-    std::vector<Expression> key;
-    if (!factorize_term(term, coefficient, key)) return false;
+    std::vector<Expression> plain;
+    ExponentMap exponents;
+    factorize_term(term, coefficient, plain, exponents);
+    const FactorKey key{std::move(plain), std::move(exponents)};
     accumulated[key] = rational_sum(accumulated[key], coefficient);
   }
   for (const auto& entry : accumulated)
@@ -257,6 +312,60 @@ SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variabl
   return result;
 }
 
+// y' + p(x)·y = q(x): fator integrante μ=e^{∫p}; família y = e^{-I}·(C#1 + ∫q·e^{I}).
+// Prova dupla: dI/dx == p (o oráculo não é confiado cegamente) E o resíduo da EDO sobre a
+// família publicada é identicamente zero. μ=e^I nunca anula ⇒ nenhuma condição extra de divisão
+// é necessária (argumento matemático declarado); domínios de p e q VIAJAM das primitivas.
+// Resíduo da EDO linear sobre a família publicada: y'+p·y−q tem de ser identicamente zero.
+bool linear_residual_proven(const Expression& family, const OdeSpec& spec,
+                            const Expression& variable) {
+  return residual_is_zero(differentiate(family, variable) + spec.px * family - spec.qx);
+}
+
+// Primitivas do fator integrante: I=∫p e J=∫q·e^{I}; espelha a ausência do oráculo quando
+// qualquer lado não fecha (false ⇒ chamador publica ausencia tipada, nunca palpite).
+bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
+                            IntegrationResult& i_integral, IntegrationResult& j_integral) {
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  i_integral = integrate(spec.px, variable, options);
+  if (!integrable_step(i_integral)) return false;
+  j_integral = integrate(exp(i_integral.value) * spec.qx, variable, options);
+  return integrable_step(j_integral);
+}
+
+SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  if (spec.px.is_null() || spec.qx.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  IntegrationResult i_integral;
+  IntegrationResult j_integral;
+  if (!integrating_primitives(spec, variable, i_integral, j_integral)) {
+    result.failure = i_integral.resolved() ? j_integral.failure : i_integral.failure;
+    if (result.failure == FailureKind::None) result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  if (!residual_is_zero(differentiate(i_integral.value, variable) - spec.px)) {
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  auto constants = fresh_constants({spec.px, spec.qx}, 1);
+  result.family = make_mul({exp(-i_integral.value),
+                            make_add({constants[0].second, j_integral.value})});
+  result.constants.push_back(constants[0].first);
+  if (!linear_residual_proven(result.family, spec, variable)) {
+    result.family = Expression();
+    result.failure = FailureKind::ResourceLimit;   // sem prova, sem publicação
+    return result;
+  }
+  result.conditions = conjunction(i_integral.conditions, j_integral.conditions);
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;
+  return result;
+}
+
 // Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
 OdeClass detect_class(const OdeSpec& spec) {
   if (!spec.fx.is_null() && spec.gy.is_null() && spec.px.is_null() && spec.qx.is_null() &&
@@ -279,7 +388,8 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
     return solve_direct_integrate(spec, variable);
   }
   if (kind == OdeClass::Separable) return solve_separable(spec, variable);
-  result.failure = FailureKind::NotSupported;   // classes das fases .3.. .6 ainda nao landeadas
+  if (kind == OdeClass::FirstOrderLinear) return solve_first_order_linear(spec, variable);
+  result.failure = FailureKind::NotSupported;   // classes das fases .4.. .6 ainda nao landeadas
   return result;
 }
 

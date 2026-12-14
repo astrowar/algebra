@@ -5,6 +5,7 @@
 // Tolerâncias canônicas do harness: racionais exatos; decimal/trig 1e-10.
 #include "harness.hpp"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -144,9 +145,10 @@ void edo006_2_logistica() {
   check(divides_condition, "condicao de divisao (g != 0) VIAJA com o resultado");
 }
 
-// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. O produto RECUSA
-// esta forma hoje: a prova dG/dy==1/g exige colapsar pow(pow(y,1/2),-1) em pow(y,-1/2), lacuna
-// de normalização medida (proposta upstream no docs/TODO.md). Ausência tipada — jamais palpite.
+// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. O produto publica a
+// relação implícita PROVADA (2√y = x+C#1 sob domínio declarado) sem alegar unicidade nem
+// completude; a constante perdida y=0 continua fora porque o zero-set de sqrt não é provável
+// pelo solve (ausência honesta na lista de singulares — gap declarado, não fabricado).
 void edo006_2_raiz_nao_unica() {
   group("edo006_2_raiz_nao_unica");
   OdeSpec spec;
@@ -154,10 +156,11 @@ void edo006_2_raiz_nao_unica() {
   spec.fx = number(1);
   spec.gy = sqrt(symbol("y"));
   const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
-  check(res.family.is_null() && res.failure == FailureKind::ResourceLimit,
-        "y'=sqrt(y): ausencia tipada ResourceLimit (prova bloqueada por gap de normalizacao)");
-  check(!res.residual_verified && res.status != SolveStatus::Complete,
-        "sem prova nao ha publicacao nem completude alegada");
+  check(res.residual_verified && res.implicit_form && !res.family.is_null(),
+        "y'=sqrt(y): relacao implicita 2√y=x+C#1 PROVADA (dG/dy=1/g exato)");
+  check(res.status == SolveStatus::Generic && res.singular.empty(),
+        "sem alegação de completude/unicidade; zero-set de sqrt não inventado");
+  check(res.conditions.size() >= 1, "domínio/ramo declarado viaja com o resultado");
 }
 
 // Pegadinha da matriz: y' = −x/y exige IMPLÍCITA x²+y²=C; explícitas teriam ramo/domínio.
@@ -191,6 +194,72 @@ void edo006_2_ausencia() {
         "primitiva não-elementar ⇒ ausencia tipada, sem candidato plausível");
 }
 
+// Linear de 1ª ordem por fator integrante: y'+2y=2x+1 foi CONSTRUÍDA a partir de
+// y=C·e^{-2x}+x (d/dx:C e^{-2x}+x + 2(C e^{-2x}+x) = 2x+1). A família publicada deve ser
+// verificada e semanticamente coincidir com a construída (espotação numérica independente).
+void edo006_3_linear_factor_integrante() {
+  group("edo006_3_linear_factor_integrante");
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = number(2);
+  spec.qx = (2*X()) + 1;
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && !res.family.is_null(), "y'+2y=2x+1 resolve c/ prova de resíduo");
+  check(res.status == SolveStatus::Generic && res.constants.size() == 1,
+        "uma constante arbitrria; status conservador");
+  // Espotação SEMÂNTICA independente (numeric-evidence): com C#1=0 a solução particular deve
+  // coincidir com y=x nos pontos 2 e 5 — o esperado foi DERIVADO À MÃO, não lido do motor.
+  const std::vector<Replacement> zero_c{{symbol(res.constants[0]), number(0)}};
+  bool matches_construction = true;
+  for (const long long point : {2LL, 5LL}) {
+    const Expression sampled =
+        evaluate_numeric(substitute(substitute(res.family, zero_c), X(), number(point)));
+    matches_construction &=
+        std::abs(sampled.numeric_payload() - static_cast<double>(point)) < tol_decimal;
+  }
+  check(matches_construction, "C#1=0 ⇒ família coincide com y=x em x=2,5 (numeric-evidence)");
+}
+
+// Pegadinha da matriz: y' = y/x (⇔ y' − (1/x)y = 0). O resultado é C·x — a constante multiplica
+// FORA do exponencial (não e^C·x) e C=0 é permitido (solução trivial incluída na família).
+void edo006_3_pegadinha_y_over_x() {
+  group("edo006_3_pegadinha_y_over_x");
+  OdeSpec spec;
+  spec.kind = OdeClass::FirstOrderLinear;
+  spec.px = mul({number(-1), number(1) / X()});
+  spec.qx = number(0);
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && !res.family.is_null(), "y'=y/x resolve c/ prova (p=-1/x)");
+  // Semântica: C·e^{log x} == C·x — medido numericamente em x=3, C=1 e C=0 (numeric-evidence).
+  const std::vector<Replacement> one_c{{symbol(res.constants[0]), number(1)}};
+  const Expression at_three =
+      evaluate_numeric(substitute(substitute(res.family, one_c), X(), number(3)));
+  check(std::abs(at_three.numeric_payload() - 3.0) < tol_decimal,
+        "PEGADINHA: família é C·x (não e^C·x): C=1, x=3 ⇒ 3 exato via e^{log 3}");
+  const std::vector<Replacement> no_c{{symbol(res.constants[0]), number(0)}};
+  const Expression zero_at_three =
+      evaluate_numeric(substitute(substitute(res.family, no_c), X(), number(3)));
+  check(std::abs(zero_at_three.numeric_payload()) < tol_decimal,
+        "PEGADINHA: C=0 permitido (solução trivial y≡0 pertence à família)");
+}
+
+// Fronteira: p ou q ausentes ⇒ InvalidArgument; primitiva não-elementar ⇒ ausência tipada.
+void edo006_3_fronteiras() {
+  group("edo006_3_fronteiras");
+  OdeSpec missing_q;
+  missing_q.kind = OdeClass::FirstOrderLinear;
+  missing_q.px = X();
+  check(symmath::ode_solve_exact(missing_q).failure == FailureKind::InvalidArgument,
+        "q ausente vira InvalidArgument nomeado");
+  OdeSpec non_elementary;
+  non_elementary.kind = OdeClass::FirstOrderLinear;
+  non_elementary.px = number(1);
+  non_elementary.qx = exp(pow(X(), 2));
+  const SymbolicOdeResult res = symmath::ode_solve_exact(non_elementary);
+  check(res.family.is_null() && symmath::is_failure(res.failure),
+        "∫e^{x²}e^{x} fora do elemento ⇒ ausencia tipada, sem palpite");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -202,6 +271,9 @@ static int symmath_suite_solver_ode_exact() {
   edo006_2_raiz_nao_unica();
   edo006_2_implicita_circulo();
   edo006_2_ausencia();
+  edo006_3_linear_factor_integrante();
+  edo006_3_pegadinha_y_over_x();
+  edo006_3_fronteiras();
   return report("edo006 simbolico");
 }
 
