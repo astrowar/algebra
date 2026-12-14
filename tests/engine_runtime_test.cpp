@@ -1,0 +1,560 @@
+// Módulo engine-runtime: VALORES DOURADOS do motor de regras (transform), composição funcional
+// real (map/nest/fold/select/beta), limites de recursos com StopReason/FailureKind honestos e
+// registro de operações. Cenários portados de C:/dev/algebra_old/algebra/tests/
+// expression_rewrite_rules_tests.cpp (TR-*/RR-*), adaptados à API atual de RuleFunction.
+#include "harness.hpp"
+
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+// --- Fábricas locais ---------------------------------------------------------
+
+Expression inc(const Expression& e) { return e + N(1); }          // e -> e+1 (AST crua)
+Expression marker(const Expression& e) {                          // embrulha com identificador novo
+  return custom_function(Identifier("mk"), {e});
+}
+
+bool is_symbol_node(const Expression& e) { return e.type() == NodeType::Symbol; }
+
+// Produto exato de dois racionais (aritmética inteira, sem aproximação).
+Expression rational_product(const Expression& a, const Expression& b) {
+  const Rational ra = *a.try_rational();
+  const Rational rb = *b.try_rational();
+  return rational(ra.numerator() * rb.numerator(), ra.denominator() * rb.denominator());
+}
+
+// Regra pura: símbolo com identidade dada vira outra expressão (portado de TR-06 style).
+Rule rename_rule(unsigned id, std::string_view from, ExprFunction produce) {
+  return Rule{id, [from, produce](const Expression& e, const TransformContext&) -> RuleResult {
+    if (!e.try_symbol_identity()) return RuleResult::not_applicable();
+    if (std::string_view(e.symbol_identity().text()) != from) return RuleResult::not_applicable();
+    return RuleResult::produced(produce(e));
+  }};
+}
+
+RuleSet grow_rule() {
+  return RuleSet({rename_rule(3u, "x", [](const Expression&) { return inc(X()); })});
+}
+
+// --- Catálogo: identidades seguras dos conjuntos pré-definidos ----------------
+
+void test_catalog_identities() {
+  const TransformResult sum = transform(add({X(), N(0)}), algebraic_rules());
+  check(sum.expression == X() && sum.converged(), "x+0 -> x (algebraic_rules, ponto fixo)");
+
+  const TransformResult product = transform(mul({N(0), Y()}), algebraic_rules());
+  check(product.expression == N(0), "0*y -> 0 (mul_zero)");
+
+  // [DEC-13(a)] Polo potencial no outro fator ⇒ recusa de 0·(1/x); 0·(x+1) segue → 0.
+  const Expression pole_product = mul({N(0), make_pow(X(), rational(-1, 1))});
+  check(transform(pole_product, algebraic_rules()).expression == pole_product,
+        "[DEC-13] 0*(1/x): recusa nomeada por ausência (≢ 0 como funções — D04/core)");
+  check(transform(mul({N(0), X() + N(1)}), algebraic_rules()).expression == N(0),
+        "[DEC-13] 0*(x+1) sem polo: permanece 0");
+  check(transform(mul({N(0), make_pow(X() + N(1), rational(-1, 1))}), algebraic_rules()).expression
+            == mul({N(0), make_pow(X() + N(1), rational(-1, 1))}),
+        "[DEC-13] 0*(1/(x+1)): recusa (pole em fator composto)");
+
+  const TransformResult unit = transform(mul({X(), N(1)}), algebraic_rules());
+  check(unit.expression == X(), "x*1 -> x (mul_one)");
+
+  // Recíproco dentro do produto: REPIN DEC-13 — x*x^-1 só vira 1 COM nonzero(x) declarado;
+  // sem hipótese a regra RECUSA (ausência preferível a palpite — base símbolo não-comprovada).
+  const Expression inverse_pair = make_mul({X(), make_pow(X(), rational(-1, 1))});
+  check(transform(inverse_pair, rational_rules()).expression == inverse_pair,
+        "[DEC-13] x*x^-1 SEM hipótese: recusa (forma intacta, regra não aplicada)");
+  const Assumptions x_nonzero({nonzero(X())});
+  check(transform(inverse_pair, rational_rules(), TransformOptions{}, x_nonzero).expression == N(1),
+        "[DEC-13] x*x^-1 COM nonzero(x): cancela para 1 via overload aditivo");
+  const Expression literal_pair = make_mul({N(2), make_pow(N(2), rational(-1, 1))});
+  check(transform(literal_pair, rational_rules()).expression == N(1),
+        "[DEC-13] 2*2^-1 com literal ≠0 dispensa hipótese: 1");
+}
+
+void test_catalog_functions() {
+  const TransformResult pow1 = transform(pow(X(), N(1)), polynomial_rules());
+  check(pow1.expression == X(), "x^1 -> x (polynomial_rules)");
+  // REPIN DEC-13: x⁰→1 exige base comprovadamente não-nula; 0⁰ recusado em toda parte.
+  const TransformResult pow0_sem = transform(pow(X(), N(0)), polynomial_rules());
+  check(pow0_sem.expression == pow(X(), N(0)),
+        "[DEC-13] x^0 SEM hipótese: recusa (forma intacta)");
+  const Assumptions x_nonzero2({nonzero(X())});
+  check(transform(pow(X(), N(0)), polynomial_rules(), TransformOptions{}, x_nonzero2).expression
+            == N(1),
+        "[DEC-13] x^0 COM nonzero(x): 1");
+  check(transform(pow(N(0), N(0)), polynomial_rules()).expression == pow(N(0), N(0)),
+        "[DEC-13] 0^0 recusado (base literal zero não é comprovadamente não-nula)");
+  check(transform(pow(N(2), N(0)), polynomial_rules()).expression == N(1),
+        "[DEC-13] 2^0 com literal ≠0: 1 mesmo sem hipótese");
+
+  const TransformResult sine = transform(sin(N(0)), trigonometric_rules());
+  check(sine.expression == N(0), "sen(0) -> 0 (trigonometric_rules, catálogo do núcleo)");
+  const TransformResult cosine = transform(cos(N(0)), trigonometric_rules());
+  check(cosine.expression == N(1), "cos(0) -> 1");
+  const TransformResult tangent = transform(tan(N(0)), trigonometric_rules());
+  check(tangent.expression == N(0), "tan(0) -> 0");
+
+  const TransformResult imaginary = transform(complex_number(N(3), N(0)), complex_rules());
+  check(imaginary.expression == N(3), "complex(3,0) -> 3 (complex_rules)");
+
+  check(transform(exp(N(0)), special_function_rules()).expression == N(1), "exp(0) -> 1");
+  check(transform(log(N(1)), special_function_rules()).expression == N(0), "log(1) -> 0");
+  check(transform(abs(N(0)), special_function_rules()).expression == N(0), "abs(0) -> 0");
+}
+
+// --- Motor: ponto fixo composto + auditoria -----------------------------------
+
+void test_transform_fixed_point() {
+  const RuleSet rules = transformation_rules({algebraic_rules(), trigonometric_rules()});
+  check(rules.size() == 6, "union deduplicada por RuleId: 3+3 regras distintas");
+
+  // sen(0)+(x+0) -> 0+x (passada 1) -> x (passada 2): convergência real em dois rounds.
+  const Expression source = add({sin(N(0)), add({X(), N(0)})});
+  const TransformResult result = transform(source, rules);
+  check(result.expression == X(), "sen(0)+(x+0) converge para x");
+  check(result.converged() && !result.failed(), "convergência declarada sem falha");
+  check(result.stop_reason == StopReason::FixedPoint, "motivo de parada: FixedPoint");
+  check(!result.applied.empty(), "auditoria registra as regras aplicadas");
+  check(source == add({sin(N(0)), add({X(), N(0)})}), "entrada intacta (pureza C1)");
+}
+
+void test_transform_no_rules_and_iteration_limit() {
+  // Sem regras: o motor existe mas nada há para aplicar (NoRules não é falha).
+  const TransformResult none = transform(X(), RuleSet());
+  check(none.stop_reason == StopReason::NoRules && none.failure == FailureKind::None,
+        "RuleSet vazio -> NoRules sem FailureKind");
+  check(none.expression == X() && none.iterations == 0, "sem regras nada-itera e devolve entrada");
+
+  // Crescimento monótono x -> x+1: tetos interrompem com ResourceLimit honesto (portado RR-02).
+  TransformOptions capped;
+  capped.max_iterations = 4;
+  const TransformResult grown = transform(X(), grow_rule(), capped);
+  check(grown.stop_reason == StopReason::MaxIterations, "crescimento mono -> MaxIterations (RR-02)");
+  check(grown.failed() && grown.failure == FailureKind::ResourceLimit,
+        "limite interrompido reporta ResourceLimit");
+  check(grown.iterations == 4, "contador de iterações bate com o teto");
+  check(!grown.converged(), "motor interrompido nunca 'converge'");
+  // Passada truncada não existe: o resultado é o último estado COMPLETO (portado RR-03).
+  const Expression four_steps = add({add({add({add({X(), N(1)}), N(1)}), N(1)}), N(1)});
+  check(grown.expression == four_steps,
+        "orcamento esgotado devolve a forma do ultimo round completo (RR-03)");
+}
+
+void test_transform_node_and_cycle_limits() {
+  // Mesma regra, teto de nós apertado: NodeLimit distingue de MaxIterations.
+  TransformOptions tiny;
+  tiny.max_nodes = 5;
+  const TransformResult bloated = transform(X(), grow_rule(), tiny);
+  check(bloated.stop_reason == StopReason::NodeLimit, "crescimento pasa o tetso de nos -> NodeLimit");
+  check(bloated.failure == FailureKind::ResourceLimit, "NodeLimit tambem eh ResourceLimit");
+
+  // Ciclo de tres estados x->y->z->x:_cycle detectado, distinto de fixed point (portado RR-01).
+  TransformOptions cyclic_options;
+  cyclic_options.cycle_detection = true;
+  const std::vector<Rule> cycle_rules{
+      rename_rule(10u, "x", [](const Expression&) { return Y(); }),
+      rename_rule(11u, "y", [](const Expression&) { return symbol("z"); }),
+      rename_rule(12u, "z", [](const Expression&) { return X(); })};
+  const RuleSet cycle(cycle_rules);
+  const TransformResult loop = transform(X(), cycle, cyclic_options);
+  check(loop.stop_reason == StopReason::CycleDetected, "ciclo tripla -> CycleDetected (RR-01)");
+  check(loop.failure == FailureKind::ResourceLimit && !loop.converged(),
+        "ciclo nao eh ponto fixo: parada por politica de recursos");
+
+  // Sem deteccao de ciclo o MESMO conjunto para em MaxIterations (os vereditos sao distintos).
+  cyclic_options.cycle_detection = false;
+  const TransformResult unbounded = transform(X(), cycle, cyclic_options);
+  check(unbounded.stop_reason == StopReason::MaxIterations,
+        "cycle_detection=false -> MaxIterations no lugar de CycleDetected");
+}
+
+void test_transform_priority_and_cascade() {
+  // Parent antes dos filhos na mesma passada (portado TR-08): a regra do PAI vence e os
+  // filhos nao sao re-testados naquele round; o round seguinte confirma o ponto fixo.
+  Rule parent{1u, [](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.type() != NodeType::Add || e.args().size() != 2) return RuleResult::not_applicable();
+    if (e.args()[0] != X() || e.args()[1] != Y()) return RuleResult::not_applicable();
+    return RuleResult::produced(symbol("a"));
+  }};
+  Rule child{2u, [](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.try_symbol_identity() && e.symbol_identity().text() == "x")
+      return RuleResult::produced(symbol("b"));
+    return RuleResult::not_applicable();
+  }};
+  const TransformResult result = transform(add({X(), Y()}), RuleSet({parent, child}));
+  check(result.expression == symbol("a"), "regra do pai tem prioridade sobre a do filho (TR-08)");
+  check(result.converged(), "forma final estabiliza em ponto fixo");
+
+  // Reescrita de subarvore nao e re-percorrida na MESMA passada; o proximo round cuida
+  // (portado TR-09/RR-04: cadeia termina como FixedPoint quando a regra para de casar).
+  Rule x_to_y{3u, [](const Expression& e, const TransformContext&) -> RuleResult {
+    if (e.try_symbol_identity() && e.symbol_identity().text() == "x")
+      return RuleResult::produced(Y());
+    return RuleResult::not_applicable();
+  }};
+  const TransformResult chained = transform(custom_function(Identifier("f"), {X()}),
+                                            RuleSet({x_to_y}));
+  check(chained.expression == custom_function(Identifier("f"), {Y()}),
+        "f(x) -> f(y) numa passada; estabilidade no round seguinte (RR-04)");
+  check(chained.converged(), "regra que para de casar com a propria saida eh FixedPoint");
+}
+
+// --- Conjuntos de regras combináveis ------------------------------------------
+
+void test_ruleset_combinacao() {
+  const RuleSet base = algebraic_rules();
+  check(!base.empty() && base.size() == 3, "conjuntos predefinidos agora teem conteudo real");
+
+  const RuleSet duplicated = base | base;
+  check(duplicated.size() == base.size(), "union_of deduplica por RuleId (primeira ocorrencia)");
+
+  const RuleSet merged = transformation_rules({base, algebraic_rules(), trigonometric_rules()});
+  check(merged.size() == 6, "transformation_rules deduplica entre conjuntos sobrepostos");
+
+  const RuleSet extended = base.with_rule(rename_rule(99u, "q", [](const Expression&) { return X(); }));
+  check(extended.size() == base.size() + 1 && base.size() == 3,
+        "with_rule devolve conjunto NOVO; original intacto (imutabilidade)");
+
+  // Um mesmo id em dois conjuntos: a segunda ocorrencia e descartada coerentemente.
+  const RuleSet with_alias = transformation_rules(
+      {base, RuleSet({rename_rule(101u, "x", [](const Expression&) { return Y(); })})});
+  check(with_alias.size() == 3, "id 101 ja existe em algebraic_rules: alias descartado");
+}
+
+// --- Map por niveis ------------------------------------------------------------
+
+void test_map_golden() {
+  // Map[f, add(x,1)] atua nos ELEMENTOS (nivel 1): cada filho recebe f.
+  const Expression mapped = map_terms(add({X(), N(1)}), inc);
+  check(mapped == add({add({X(), N(1)}), add({N(1), N(1)})}),
+        "map_terms aplica f em cada子 no nivel 1 (golden estrutural)");
+
+  // Nivel 1: TODOS os filhos diretos da raiz sao envolvidos (add{x,y} e o literal 2).
+  const Expression source = pow(add({X(), Y()}), 2);
+  check(map_at_levels(source, marker, first_level()) ==
+            pow(marker(add({X(), Y()})), marker(N(2))),
+        "map_at_levels(first_level) envolve cada filho direto da raiz");
+
+  // Todos os niveis SEM a raiz: cada no nao-raiz e envolvido (pre-order, mais externo primeiro).
+  const Expression deep = map_at_levels(add({X(), N(1)}), marker, every_level());
+  check(deep == add({marker(X()), marker(N(1))}), "every_level cobre todos os nos nao-raiz");
+
+  // Identidade reconstrói a arvore igual (contrato de pureza preservado).
+  const Expression identity_fn_source = pow(X() + 1, 3);
+  ExprFunction identity = [](const Expression& e) { return e; };
+  check(map_terms(identity_fn_source, identity) == identity_fn_source,
+        "map_terms com identidade devolve forma estruturalmente igual");
+}
+
+// --- Encadeamento: compose / nest / nest_list / nest_while ----------------------
+
+void test_nest_golden() {
+  const Expression chained = nest(X(), 3, inc);
+  check(chained == add({add({add({X(), N(1)}), N(1)}), N(1)}),
+        "nest aplica f exatamente n vezes, na ordem");
+  check(nest(X(), 0, inc) == X(), "nest com contagem zero eh identidade");
+
+  const std::vector<Expression> history = nest_list(X(), 2, inc);
+  check(history.size() == 3, "nest_list devolve inicial + n etapas (n+1 entradas)");
+  check(history[0] == X() && history[1] == add({X(), N(1)}) && history[2] == add({add({X(), N(1)}), N(1)}),
+        "nest_list preserva cada etapa intermediaria em ordem");
+
+  // NestWhile para quando o predicado falha: lista cresce ate tamanho 3.
+  const Expression counted = nest_while(
+      list({N(0)}),
+      [](const Expression& e) { return e.args().size() < 3; },
+      [](const Expression& e) {
+        std::vector<Expression> parts = e.args();
+        parts.push_back(N(0));
+        return list(parts);
+      });
+  check(counted.args().size() == 3, "nest_while para quando keep_going falha");
+
+  EXPECT_REJECT(nest(X(), -1, inc), "nest com contagem negativa eh entrada invalida");
+}
+
+void test_compose_golden() {
+  const Expression source = X();
+  const auto square = [](const Expression& e) { return e * e; };
+  // compose(e, {f1,f2}) == f2(f1(e)): inc depois quadrado.
+  check(compose(source, {inc, square}) == square(add({X(), N(1)})),
+        "compose encadeia passos na ordem da lista");
+
+  ExprFunction composed_value = compose_functions(square, inc);
+  check(composed_value(X()) == square(add({X(), N(1)})),
+        "compose_functions(outer,inner)(e) == outer(inner(e)) como VALOR puro");
+
+  // Encadear três etapas é exatamente aplicar cada uma sobre o resultado anterior.
+  const Expression three = compose(source, {inc, inc, inc});
+  check(three == nest(source, 3, inc), "compose com N incs coincide com nest(N)");
+}
+
+void test_fold_and_fixed_point() {
+  // FoldLeft com aritmética exata de racionais: ((1*2)*3)*4 = 24 (golden matemático).
+  const Expression product = fold_left(N(1), {N(2), N(3), N(4)}, rational_product);
+  check(product == N(24), "fold_left multiplica acumulando exato: 1*2*3*4 = 24");
+  check(fold_left(N(5), {}, rational_product) == N(5), "lista vazia devolve o inicial");
+
+  // fixed_point: descascar um argumento Add por rodada ate estabilizar em x.
+  const auto peel_last = [](const Expression& e) {
+    const std::vector<Expression> parts = e.args();  // temporario nomeado: iteradores validos
+    if (e.type() != NodeType::Add || parts.size() < 2) return e;
+    std::vector<Expression> kept(parts.begin(), parts.end() - 1);
+    if (kept.size() == 1) return kept[0];
+    return make_add(kept);
+  };
+  const Expression peeled = fixed_point(add({X(), N(1), N(2)}), peel_last);
+  check(peeled == X(), "fixed_point para quando a funcao nao muda mais a forma");
+
+  // Alternância estrutural A->B->A: o bound contra ciclos devolve forma observável sem travar.
+  const auto alternate = [](const Expression& e) {
+    if (e.type() == NodeType::List) return make_add(e.args());
+    return list(e.args());
+  };
+  const Expression oscillation = fixed_point(list({X()}), alternate);
+  check(!oscillation.is_null(), "fixed_point termina mesmo sob alternancia (bound defensivo)");
+}
+
+void test_select_and_map_thread() {
+  // Pre-order incluindo a raiz: simbolos de pow(add(x,y),2) sao x e y, na ordem.
+  const std::vector<Expression> symbols =
+      select_subexpressions(pow(add({X(), Y()}), 2), is_symbol_node);
+  check(symbols.size() == 2 && symbols[0] == X() && symbols[1] == Y(),
+        "select_subexpressions coleta em pre-order");
+
+  const std::size_t everything =
+      select_subexpressions(pow(add({X(), Y()}), 2), [](const Expression&) { return true; }).size();
+  check(everything == count_nodes(pow(add({X(), Y()}), 2)),
+        "predicado sempre-true coleta TODOS os nos (raiz incluida)");
+
+  // MapThread alinha posicoes: pair(x,1), pair(y,2).
+  ExprMultiFunction pair_fn = [](const std::vector<Expression>& tuple) {
+    return custom_function(Identifier("pair"), tuple);
+  };
+  const Expression zipped = map_thread(pair_fn, {list({X(), Y()}), list({N(1), N(2)})});
+  check(zipped == list({custom_function(Identifier("pair"), {X(), N(1)}),
+                        custom_function(Identifier("pair"), {Y(), N(2)})}),
+        "map_thread alinha posicoes correspondentes das listas");
+
+  // Comprimentos desiguais ou operando nao-lista: ausencia honesta (Expression nula).
+  check(map_thread(pair_fn, {list({X()}), list({N(1), N(2)})}).is_null(),
+        "comprimentos desiguais -> ausencia (null)");
+  check(map_thread(pair_fn, {X(), list({N(1)})}).is_null(),
+        "operando que nao e List -> ausencia (null)");
+}
+
+// --- Reducao beta (apply_term) --------------------------------------------------
+
+void test_beta_reduction() {
+  const Expression square_term = lambda({Identifier("x")}, pow(X(), 2) + N(1));
+  const Expression applied = apply_term(square_term)(N(3));
+  check(applied == pow(N(3), 2) + N(1),
+        "beta: (lambda x. x^2+1)(3) == 3^2+1 (substituicao no corpo)");
+
+  // Capture avoidance: lambda(x, lambda(y, x+y))[y] renomeia o parâmetro interno.
+  const Expression binder = lambda({Identifier("x")},
+                                   lambda({Identifier("y")}, X() + Y()));
+  const Expression captured = apply_term(binder)(Y());
+  const Identifier renamed{std::string_view("y#0"), Identifier::Origin::Generated};
+  check(captured == lambda({renamed}, Y() + symbol(renamed)),
+        "captura evitada: (\u03bbx.\u03bby. x+y)(y) == \u03bby#0. y+y#0");
+
+  // Shadowing lexico: binding externo NAO toca ocorrencias do param interno homonimo.
+  const Expression shadowed = lambda({Identifier("w")}, lambda({Identifier("w")}, symbol(Identifier("w"))));
+  check(apply_term(shadowed)(symbol("z")) == lambda({Identifier("w")}, symbol(Identifier("w"))),
+        "parametro interno sombreado permanece intacto");
+
+  // Aplicacao parcial (arity incompativel) permanece como no Apply — gap documentado.
+  const Expression partial = lambda({Identifier("p"), Identifier("q")}, X() + Y());
+  check(apply_term(partial)(N(1)).type() == NodeType::Apply,
+        "aplicacao parcial nao reduz (Lambda exige arity exata)");
+
+  // Hold bloqueia reducao; Inactive nunca avalia.
+  const Expression held = apply_term(hold(HoldKind::All, {square_term}))(N(3));
+  check(held.type() == NodeType::Apply, "Hold impede beta-reducao");
+  const Expression inert = apply_term(inactive(square_term))(N(3));
+  check(inert.type() == NodeType::Apply, "Inactive nunca avalia");
+}
+
+// --- Níveis e limites -------------------------------------------------------------
+
+void test_niveis() {
+  check(level_spec_equal(every_level(), LevelSpec{-1, false}), "every_level codifica Infinity");
+  check(including_root().include_self && !first_level().include_self,
+        "incluir/excluir a raiz é diferença explícita no valor");
+  check(at_depth(0).include_self, "nivel 0 é a própria raiz");
+  check(!level_spec_equal(at_depth(1), at_depth(2)), "profundidades distintas distinguíveis");
+}
+
+void test_orcamento() {
+  const ResourceLimits unlimited;
+  check(unlimited.time_budget.count() == 0, "sem relógio por padrão → determinismo (C1)");
+  check(!unlimited.exceeds_memory(estimate_footprint(pow(X(), 3))), "zero significa sem teto");
+  ResourceLimits tight;
+  tight.memory_budget_bytes = estimate_footprint(X());
+  check(tight.exceeds_memory(estimate_footprint(pow(X(), 3))), "teto apertado detecta estouro");
+  check(!tight.exceeds_memory(estimate_footprint(X())), "cabe exatamente no teto (sem off-by-one)");
+  check(default_limits().time_budget.count() == 0 && default_limits().memory_budget_bytes == 0,
+        "limites padrão não têm relógio nem teto de memória");
+  check(std::string(limit_exceeded_name(LimitExceeded::MemoryBudget)) == "memory-budget",
+        "motivo de orçamento tem diagnóstico próprio");
+  check(std::string(stop_reason_name(StopReason::MaxIterations)) == "max-iterations",
+        "StopReason carrega diagnostico textual estavel");
+}
+
+// --- Definicoes: rewrite dirigido por tabela ----------------------------------------
+
+void test_definitions_rewrite_goldens() {
+  const Identifier v{std::string_view("v")};
+  // Sonda de integracao: os goldens exigem o matcher REAL da Fase 2a
+  // (engine/patterns.cpp). Enquanto ele nao estiver na arvore, o contrato verificável é o
+  // honesto: nenhuma regra casa -> a entrada estabiliza sem alteração.
+  const bool matcher_live = match(X(), any());
+
+  RewriteRule square_rule = rule_delayed(
+      7u, variable(v),
+      [&](const MatchResult& m) { return pow(m.bound(v), 2); });
+  const RewriteTable table = RewriteTable().with_rule(Identifier("x"), square_rule);
+  // Escopo RAIZ ONLY: com todos os niveis a regra re-casaria nos descendentes de x^2 e
+  // divergiria honestamente ate o teto (comportamento correto do motor).
+  const RewriteOutcome outcome = rewrite(X(), table, RewriteOptions{}, at_depth(0));
+
+  if (matcher_live) {
+    check(outcome.expression == pow(X(), 2), "rewrite aplica definicao do simbolo x: x -> x^2");
+    check(outcome.stabilized && !outcome.failed(), "motor declara estabilizacao honesta");
+    check(outcome.applied.size() >= 1, "auditoria registra a regra aplicada");
+  } else {
+    check(outcome.expression == X() && outcome.stabilized && outcome.applied.empty(),
+          "matcher pendente (Fase 2a): rewrite sem casamento estabiliza na entrada");
+  }
+
+  // Tabela vazia: nada acontece, mas o motor ESTABILIZOU (diferente de stub/NotSupported).
+  const RewriteOutcome idle = rewrite(pow(X(), 2), RewriteTable());
+  check(idle.expression == pow(X(), 2) && idle.stabilized, "tabela vazia estabiliza sem alterar");
+  check(idle.failure == FailureKind::None, "sem regras nao ha falha estruturada");
+}
+
+void test_definitions_root_dispatch() {
+  if (!match(X(), any())) return;  // matcher pendente (Fase 2a): golden adiado
+  // Dispatch na RAIZ: definicao de f vale para o proprio no f[x] (any casa; rhs imediato).
+  const Identifier fname{std::string_view("f")};
+  const RewriteTable def_f =
+      RewriteTable().with_rule(fname, rule_immediate(1u, any(), N(0)));
+  const RewriteOutcome rooted = rewrite(custom_function(fname, {X()}), def_f);
+  check(rooted.expression == N(0) && rooted.applied.size() >= 1,
+        "definicao despacha tambem na raiz: f[x] -> 0");
+}
+
+void test_definitions_stop_on_first_match() {
+  const Identifier v{std::string_view("v")};
+  const bool matcher_live = match(X(), any());
+  int second_calls = 0;
+  RewriteRule first{1u, variable(v),
+                    [&](const MatchResult& m) { return m.bound(v) + N(1); }};
+  RewriteRule second{2u, variable(v),
+                     [&](const MatchResult& m) { ++second_calls; return m.bound(v) + N(2); }};
+  RewriteOptions options;
+  options.stop_on_first_match = true;
+  const RewriteOutcome stopped =
+      rewrite(X(), RewriteTable().with_rule(Identifier("x"), first)
+                       .with_rule(Identifier("x"), second),
+              options, at_depth(0));
+  if (matcher_live) {
+    check(stopped.expression == X() + N(1) && second_calls == 0,
+          "stop_on_first_match: so a primeira regra casa");
+  } else {
+    check(stopped.expression == X() && second_calls == 0,
+          "matcher pendente: sem casamento nada roda (stop_on_first_match trivial)");
+  }
+}
+
+void test_registro_de_operacoes() {
+  check(!is_debug_stub_build(), "[META-LEGACY] build nao se declara esqueleto (semântica honesta)");
+  check(!declared_operations().empty(), "operações declaradas são enumeráveis");
+  check(!operation_is_stub(Operation::Expand), "[META-LEGACY] expand é REAL (medido por probe executável)");
+  check(!operation_is_stub(Operation::Transform), "transform agora e REAL (nao-stub)");
+  check(!operation_is_stub(Operation::MapTerms), "map_terms agora e REAL");
+  check(!operation_is_stub(Operation::Length), "length segue funcional");
+  // [META-LEGACY] As ausências honestas permanecem stub na tabela medida:
+  check(operation_is_stub(Operation::DefiniteIntegral),
+        "[META-LEGACY] integral definida ainda declara ausencia (NotSupported medido)");
+  check(std::string(operation_name(Operation::Simplify)) == "simplify", "nome da operação estável");
+  check(std::string(evaluation_strategy_name(EvaluationStrategy::LeftmostOutermost)) != "",
+        "estratégia de avaliação tem nome diagnosticável");
+}
+
+// F13: composição funcional EXECUTA os passos (o finding observava identidade silenciosa);
+// nest_list carrega o inicial; rotas iterativas estabilizam com limites documentados.
+void test_gr_f13_composicao_executa_passos() {
+  const ExprFunction s1 = [](const Expression& e) { return e + N(1); };
+  const ExprFunction s2 = [](const Expression& e) { return e + N(10); };
+  const ExprFunction s3 = [](const Expression& e) { return e + N(100); };
+  // compose(e,{f1,f2,f3}) == f3(f2(f1(e))) — contrato literal do header, agora observado.
+  const Expression expected =
+      make_add({make_add({make_add({X(), N(1)}), N(10)}), N(100)});
+  check(compose(X(), {s1, s2, s3}) == expected, "gr-F13: compose aplica os passos em ordem");
+  int calls = 0;
+  compose(X(), {inc, [&](const Expression& e) { ++calls; return e; }, inc});
+  check(calls == 1, "gr-F13: cada passo é chamado exatamente uma vez");
+  // nest/nest_list: histórico completo, mínimo coerente {e} para n=0.
+  const std::vector<Expression> history = nest_list(X(), 3, inc);
+  check(history.size() == 4 && history.front() == X() && history.back() == inc(inc(inc(X()))),
+        "gr-F13: nest_list carrega inicial + n etapas");
+  check(nest_list(X(), 0, inc) == std::vector<Expression>{X()},
+        "gr-F13: nest_list(e,0,f) == {e} (não vazio)");
+  EXPECT_REJECT(nest(X(), -1, inc), "gr-F13: contagem negativa é trap na fábrica");
+}
+
+void test_gr_f13_mapeamento_e_estabilidades() {
+  // map_terms REAL: aplica nos filhos de nível 1 (Map[f, expr, {1}]) — visita E transforma.
+  int visited = 0;
+  const Expression mapped = map_terms(add({X(), Y()}), [&](const Expression& e) {
+    ++visited;
+    return marker(e);
+  });
+  check(visited == 2 && mapped == make_add({marker(X()), marker(Y())}),
+        "gr-F13: map_terms percorre e transforma cada elemento de nível 1");
+  // select_subexpressions: pre-order, inclui a raiz quando o predicado vale.
+  const auto matches = select_subexpressions(add({X(), N(1)}), is_symbol_node);
+  check(matches.size() == 1 && matches.front() == X(),
+        "gr-F13: select filtra nos que satisfazem o predicado tipado");
+  // fixed_point: ciclo estrutural estabiliza na reaparecimento (sem loop infinito).
+  const Expression periodic = fixed_point(X(), marker);
+  check(!periodic.is_null(), "gr-F13: fixed_point devolve forma observável estável");
+  check(fixed_point(X(), inc) != X(), "gr-F13: fixed_point com progresso real não é identidade muda");
+}
+
+}  // namespace
+
+static int symmath_suite_engine_runtime() {
+  std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
+  scenario("catalogo_identidades", test_catalog_identities);
+  scenario("catalogo_funcoes", test_catalog_functions);
+  scenario("transform_ponto_fixo", test_transform_fixed_point);
+  scenario("transform_sem_regras_e_limite", test_transform_no_rules_and_iteration_limit);
+  scenario("transform_nos_e_ciclos", test_transform_node_and_cycle_limits);
+  scenario("transform_prioridade", test_transform_priority_and_cascade);
+  scenario("ruleset_combinacao", test_ruleset_combinacao);
+  scenario("map_golden", test_map_golden);
+  scenario("nest_golden", test_nest_golden);
+  scenario("compose_golden", test_compose_golden);
+  scenario("fold_fixed_point", test_fold_and_fixed_point);
+  scenario("select_map_thread", test_select_and_map_thread);
+  scenario("beta_reducao", test_beta_reduction);
+  scenario("niveis", test_niveis);
+  scenario("orcamento", test_orcamento);
+  scenario("definicoes_rewrite_goldens", test_definitions_rewrite_goldens);
+  scenario("definicoes_raiz", test_definitions_root_dispatch);
+  scenario("definicoes_stop_on_first", test_definitions_stop_on_first_match);
+  scenario("registro_de_operacoes", test_registro_de_operacoes);
+  scenario("gr_f13_composicao_executa_passos", test_gr_f13_composicao_executa_passos);
+  scenario("gr_f13_mapeamento_e_estabilidades", test_gr_f13_mapeamento_e_estabilidades);
+  return report("engine-runtime valida");
+}
+
+SYM_MATH_REGISTER("engine_runtime", "engine", symmath_suite_engine_runtime)

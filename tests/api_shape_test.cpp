@@ -181,7 +181,7 @@ void test_assumptions() {
   check(base.items()[0].kind == PredicateKind::Positive, "conteudo original preservado");
 
   // DEC-01(B): equivalência racional aditiva com domínio publicado (goldens completos:
-  // tests/modules/algebra_simplify_rational_test.cpp :: cenários *-dec01).
+  // algebra_simplify_rational_test.cpp :: cenários *-dec01).
   const auto proven = rational_equivalent(X() / X(), number(1));
   check(proven && proven->conditions.has_nonzero(X()),
         "DEC-01B: x/x == 1 provado como função racional; Nonzero(x) é publicado");
@@ -2254,7 +2254,7 @@ void test_frontier_reports_des12f() {
 // a API pura; recusas/cortes saem NAMED (InvalidArgument/ResourceLimit + reason literal).
 // [ABSTRACT] Fase 1 (docs/TODO.md §DEC QV2-7..10): superfície da fábrica de função abstrata —
 // Fn+identidade sem argumentos, gate de nomes herdado; goldens matemáticos vivem em
-// tests/modules/calculus_derivative_limit_test.cpp (cena abstract-*).
+// calculus_derivative_limit_test.cpp (cena abstract-*).
 void test_abstract_function_surface_fase1() {
   const Identifier fa{"F"};
   const Expression fsym = abstract_function(fa);

@@ -544,7 +544,7 @@ void scenario_approximate_value() {
 
 // [ABSTRACT] Superfície pública da fatia QV2-8 (predicados de paridade/periodicidade): o
 // cenário exercita as DECLARAÇÕES novas para o portão api_symbol_coverage; a semântica
-// matemática vive em tests/modules/algebra_simplify_rational_test.cpp ([ABSTRACT] paridade-*).
+// matemática vive em algebra_simplify_rational_test.cpp ([ABSTRACT] paridade-*).
 void scenario_abstract_parity_surface() {
   const Identifier f{"F"};
   check(format(even(abstract_function(f))) == "even(F())", "paridade even declara sobre a função");

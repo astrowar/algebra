@@ -251,17 +251,17 @@ add_custom_target(check
 # (SYM_MATH_REGISTER em tests/harness.hpp). Cada arquivo de teste mantém seu id histórico de grupo;
 # o ctest seleciona grupos por filtro argv (nome ou família), preservando o paralelismo entre grupos.
 add_executable(symmath_contract_tests
-  tests/run_contract_tests.cpp
+  tests/runner_contract_tests.cpp
   tests/api_shape_test.cpp
   tests/usage_scenarios_test.cpp
   tests/physics_scenarios_test.cpp
-  tests/modules/core_expression_test.cpp
-  tests/modules/core_symbols_test.cpp
-  tests/modules/core_numbers_test.cpp
-  tests/modules/core_context_test.cpp
-  tests/modules/core_format_test.cpp
-  tests/modules/core_integrity_test.cpp
-  tests/modules/core_stack_budget_test.cpp)
+  tests/core_expression_test.cpp
+  tests/core_symbols_test.cpp
+  tests/core_numbers_test.cpp
+  tests/core_context_test.cpp
+  tests/core_format_test.cpp
+  tests/core_integrity_test.cpp
+  tests/core_stack_budget_test.cpp)
 target_link_libraries(symmath_contract_tests PRIVATE symmath)
 foreach(contract_group IN ITEMS api_shape usage_scenarios physics_scenarios core)
   add_test(NAME contract_${contract_group} COMMAND symmath_contract_tests ${contract_group})
@@ -273,25 +273,25 @@ add_dependencies(check symmath_contract_tests)
 # CENÁRIOS MATEMÁTICOS: os 16 binários module_* restantes colapsam neste executável, um grupo
 # ctest por família (álgebra/engine/cálculo/solver/adversarial/linalg/cross-domain).
 add_executable(symmath_math_tests
-  tests/run_math_tests.cpp
-  tests/modules/algebra_expand_factor_test.cpp
-  tests/modules/algebra_simplify_rational_test.cpp
-  tests/modules/algebra_trig_structural_test.cpp
-  tests/modules/algebra_trig_identities_test.cpp
-  tests/modules/engine_matching_test.cpp
-  tests/modules/engine_rewriting_test.cpp
-  tests/modules/engine_runtime_test.cpp
-  tests/modules/calculus_derivative_limit_test.cpp
-  tests/modules/internal_fn_catalog_test.cpp
-  tests/modules/calculus_integral_series_test.cpp
-  tests/modules/deriv_limit_pegadinhas_test.cpp
-  tests/modules/numeric_solver_test.cpp
-  tests/modules/solver_solve_test.cpp
-  tests/modules/equivalence_100_test.cpp
-  tests/modules/pegadinhas_20_test.cpp
-  tests/modules/linalg_test.cpp
-  tests/modules/cross_domain_test.cpp
-  tests/modules/calculus_coverage_series_limits_test.cpp)
+  tests/runner_math_tests.cpp
+  tests/algebra_expand_factor_test.cpp
+  tests/algebra_simplify_rational_test.cpp
+  tests/algebra_trig_structural_test.cpp
+  tests/algebra_trig_identities_test.cpp
+  tests/engine_matching_test.cpp
+  tests/engine_rewriting_test.cpp
+  tests/engine_runtime_test.cpp
+  tests/calculus_derivative_limit_test.cpp
+  tests/internal_fn_catalog_test.cpp
+  tests/calculus_integral_series_test.cpp
+  tests/deriv_limit_pegadinhas_test.cpp
+  tests/numeric_solver_test.cpp
+  tests/solver_solve_test.cpp
+  tests/equivalence_100_test.cpp
+  tests/pegadinhas_20_test.cpp
+  tests/linalg_test.cpp
+  tests/cross_domain_test.cpp
+  tests/calculus_coverage_series_limits_test.cpp)
 target_link_libraries(symmath_math_tests PRIVATE symmath)
 foreach(math_family IN ITEMS algebra engine calculus solver adversarial linalg cross_domain)
   add_test(NAME math_${math_family} COMMAND symmath_math_tests ${math_family})
@@ -312,10 +312,10 @@ endif()
 # symmath_contract_tests (grupo ctest contract_physics) — ver bloco acima.
 
 # CONSOLIDAÇÃO: o antigo foreach que criava um binário por módulo do manifesto (23 alvos)
-# desapareceu: os 23 arquivos seguem existentes em tests/modules/ e se autorregistram
-# (SYM_MATH_REGISTER), mas linkam em symmath_contract_tests (core_*) e symmath_math_tests (resto).
-# O portão de tamanho (module_budget --check) continua medindo os OBJETOS DA BIBLIOTECA por
-# módulo do manifesto — nada ali muda com o colapso dos executáveis de teste.
+# desapareceu: os 23 arquivos seguem existentes em tests/ (layout achatado, ver CONVENTIONS §7)
+# e se autorregistram (SYM_MATH_REGISTER), mas linkam em symmath_contract_tests (core_*) e
+# symmath_math_tests (resto). O portão de tamanho (module_budget --check) continua medindo os
+# OBJETOS DA BIBLIOTECA por módulo do manifesto — nada ali muda com o colapso dos executáveis.
 
 # --- Rede de testes da missão "rede" -------------------------------------------------------
 #
@@ -324,28 +324,28 @@ endif()
 # migradas para tabelas C++ (net_corpus.hpp). NENHUM destes alvos entra no alvo embarcado
 # (embedded_min) nem nos portões de módulo.
 add_executable(symmath_net_regression
-  tests/run_net_regression_tests.cpp
-  tests/net/corpus_suites.cpp
-  tests/regression/failures_regression_test.cpp
-  tests/regression/properties_test.cpp
-  tests/regression/abstract_functions_net.cpp)
+  tests/runner_net_regression.cpp
+  tests/corpus_suites_test.cpp
+  tests/failures_regression_test.cpp
+  tests/properties_test.cpp
+  tests/abstract_functions_net_test.cpp)
 target_link_libraries(symmath_net_regression PRIVATE symmath)
 add_test(NAME net_regressions COMMAND symmath_net_regression regressions)
 set_tests_properties(net_regressions PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-# Corpus tabelado (tests/net/net_corpus.hpp): uma entrada ctest para as seis famílias históricas
+# Corpus tabelado (tests/net_corpus.hpp): uma entrada ctest para as seis famílias históricas
 # (equivalence/solve/calculus/series/algebra/holdout) — o executável seleciona pelo filtro "corpus".
 add_test(NAME net_corpus COMMAND symmath_net_regression corpus)
 set_tests_properties(net_corpus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
 add_dependencies(check symmath_net_regression)
 
 # Corpus migrados: os seis runners run_<area>_net e o foreach SYMMATH_NET_AREAS desapareceram —
-# os casos vivem em tests/net/net_corpus.hpp (tabela C++ canônica, sem SYMMATH_NET_DATA_DIR).
+# os casos vivem em tests/net_corpus.hpp (tabela C++ canônica, sem SYMMATH_NET_DATA_DIR).
 
 # Verificador EXTERNO independente (SymPy/mpmath >=50 dígitos): ÚNICO gate de verificação externa —
 # roda o binário consolidado em --emit (todas as famílias das tabelas C++) e julga todas as linhas.
 # Sai não-zero se houver DEFECT ou expectativa-ruim; GAP/UNKNOWN são reportados sem falhar
 # (ausência é comportamento legítimo da casa). Antes eram seis runners JSONL; hoje há UMA tabela
-# canônica em tests/net/net_corpus.hpp e UM caminho de emissão.
+# canônica em tests/net_corpus.hpp e UM caminho de emissão.
 # BASH_EXECUTABLE precisa ser descoberto ANTES do if abaixo: num configure FRESCO a variável
 # ainda estaria vazia e o teste nunca seria registrado (silenciosamente consertado só no segundo
 # configure, quando o find_program daqui embaixo já populou o cache — bug observado em configure limpo).

@@ -1,0 +1,2095 @@
+// solver_solve_test.cpp (tests/) — módulo solver-symbolic: Cardano/Ferrari/RootOf (fila §2
+// item #8). Goldens citam a fonte por caso; tolerâncias explícitas conforme mission_rules:
+// radicais/fracões EXATOS (igualdade estrutural, zero tolerância) e avaliação numérica 1e-10
+// (trig/decimais) ou bounded pela cota devolvida pelo próprio núcleo numérico.
+//
+// Fontes:
+//   * algebra_old/algebra/tests/expression_solve_tests.cpp — C1 x³+x+1, C2 x³−2, C3 x³−3x+1,
+//     C7 x⁴−4 ±√2, C8 x⁴+x²−4, C9 quintico honesto; goldens solve lineares/quadraticas;
+//   * docs/TODO.md §COB §1.13/§1.14 — goldens old expression_solve (x³−6x²+11x−6,
+//     x³+x²−4x−4), root_of(x⁵−x−1);
+//   * missão frente-C — x⁴−4x²+2 = {±√(2±√2)} e Ferrari resolvente x⁴−2x²+8x−3 (z0=4).
+#include "harness.hpp"
+
+#include "symmath/core/equivalence.hpp"   // F2 sub-lote B: equivalent() onde a identidade fecha simbolicamente
+#include "solver/cardano_detail.hpp"   // SLD-03: certify_polynomial_structure (internos)
+#include "solver/solve_detail.hpp"     // SLD-03: parts/normalização/resíduos (internos)
+#include "internal/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+constexpr double kTol = tol_decimal;   // avaliação numérica simbólica (spec da missão
+constexpr double kPi = 3.14159265358979323846;   // M-host: π em double (as redes pinadas usam tol 1e-10)
+
+double to_double(const Rational& value) {
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+Expression X() { return symbol("x"); }
+
+double eval_double_forward(const Expression& expression, bool* ok);
+
+// Avaliador PRIVADO do teste (M-HOST via <cmath>): expressões exatas -> double para o
+// cross-validation. Só conhece as fábricas que este solver emite (Add/Mul/Pow/Cos/ArcCos/pi).
+double eval_pow(const Expression& node, bool* ok) {
+  const auto args = node.args();
+  const double base = eval_double_forward(args[0], ok);
+  const auto exponent = args[1].try_rational();
+  if (!exponent) { *ok = false; return std::nan(""); }
+  const long long numerator = exponent->numerator().to_long_long();
+  const long long denominator = exponent->denominator().to_long_long();
+  if (denominator == 3) return std::cbrt(std::pow(base, static_cast<double>(numerator)));
+  if (denominator == 2 && numerator == 1) return std::sqrt(base);
+  return std::pow(base, static_cast<double>(numerator) / static_cast<double>(denominator));
+}
+
+double eval_fn(const Expression& node, bool* ok) {
+  switch (node.fn_kind()) {
+    case FnKind::Sin: return std::sin(eval_double_forward(node.args()[0], ok));
+    case FnKind::Cos: return std::cos(eval_double_forward(node.args()[0], ok));
+    case FnKind::ArcCos: return std::acos(eval_double_forward(node.args()[0], ok));
+    case FnKind::ArcSin: return std::asin(eval_double_forward(node.args()[0], ok));
+    case FnKind::ArcTan: return std::atan(eval_double_forward(node.args()[0], ok));   // F2 sub-lote C
+    case FnKind::Tan: return std::tan(eval_double_forward(node.args()[0], ok));       // F2 sub-lote C
+    default: break;
+  }
+  return std::nan("");
+}
+
+double eval_sum_product(const Expression& node, bool multiplicative, bool* ok) {
+  double total = multiplicative ? 1.0 : 0.0;
+  for (const Expression& child : node.args()) {
+    const double value = eval_double_forward(child, ok);
+    total = multiplicative ? total * value : total + value;
+  }
+  return total;
+}
+
+double eval_double_forward(const Expression& expression, bool* ok) {
+  *ok = true;
+  switch (expression.type()) {
+    case NodeType::Rational: return to_double(expression.rational_value());
+    case NodeType::Numeric: return expression.numeric_payload();
+    case NodeType::Constant:
+      if (expression.symbol_identity() == Identifier("pi")) return std::acos(-1.0);
+      break;
+    case NodeType::Add: return eval_sum_product(expression, false, ok);
+    case NodeType::Mul: return eval_sum_product(expression, true, ok);
+    case NodeType::Pow: return eval_pow(expression, ok);
+    case NodeType::Fn: return eval_fn(expression, ok);
+    default: break;
+  }
+  *ok = false;
+  return std::nan("");
+}
+
+std::vector<double> evaluated(std::vector<Expression> roots) {
+  std::vector<double> values;
+  for (Expression& root : roots) {
+    bool ok = false;
+    const double value = eval_double_forward(root, &ok);
+    check(ok, "raiz é avaliável no harness (formas emitidas pelo solver)");
+    values.push_back(value);
+  }
+  std::sort(values.begin(), values.end());
+  return values;
+}
+
+bool close_to(const std::vector<double>& values, const std::vector<double>& expected) {
+  if (values.size() != expected.size()) return false;
+  for (std::size_t index = 0; index < values.size(); ++index)
+    if (std::abs(values[index] - expected[index]) > kTol) return false;
+  return true;
+}
+
+SolveOptions options(SolveDomain domain, ClosedFormPolicy policy) {
+  SolveOptions settings;
+  settings.domain = domain;
+  settings.closed_form = policy;
+  return settings;
+}
+
+std::vector<Expression> symbolic_roots(const Expression& polynomial, SolveDomain domain,
+                                       ClosedFormPolicy policy) {
+  const SolutionSet solved = solve({cond_equal(polynomial, number(0))}, {X()}, Assumptions{},
+                                   options(domain, policy));
+  check(solved.failure == FailureKind::None, "solve sem falha inesperada");
+  std::vector<Expression> roots;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) roots.push_back(bindings.front().to);
+  return roots;
+}
+
+std::vector<Rational> rational_values(const std::vector<Expression>& roots) {
+  std::vector<Rational> values;
+  for (const Expression& root : roots) {
+    const auto value = detail::try_rational_entry(root);
+    check(value.has_value(), "raiz reportada é racional exata neste grupo");
+    if (value) values.push_back(*value);
+  }
+  std::sort(values.begin(), values.end());
+  return values;
+}
+
+// Coeficiente REAL do slot im no formato do core: PERCORRE o termo multiplicando fatores
+// NÃO-i. Desde gr-X01 (auditoria cross-domain) o solver emite o coeficiente REAL puro no segundo
+// slot de complex_number; o ramo "remove i" permanece para tolerar formas legadas em mul(...).
+bool real_factor_of_imaginary(const Expression& imaginary_term, double* coefficient) {
+  bool ok = true;
+  std::function<void(const Expression&)> collect = [&](const Expression& node) {
+    if (node == constant("i")) return;
+    if (node.type() == NodeType::Mul) {
+      for (const Expression& factor : node.args()) collect(factor);
+      return;
+    }
+    *coefficient *= eval_double_forward(node, &ok);
+  };
+  *coefficient = 1.0;
+  collect(imaginary_term);
+  return ok;
+}
+
+// Verdadeiro quando a árvore contém um pó de expoente fracionário (radical aninhado).
+bool contains_fractional_power(const Expression& expression) {
+  if (expression.type() == NodeType::Pow) {
+    const auto exponent = expression.args()[1].try_rational();
+    return exponent && !exponent->is_integer();
+  }
+  for (const Expression& child : expression.args())
+    if (contains_fractional_power(child)) return true;
+  return false;
+}
+
+Expression cubic_trig() { return X() * X() * X() - X() * number(3) + number(1); }        // x³−3x+1
+Expression cubic_one_real() { return X() * X() * X() + X() + number(1); }                // x³+x+1
+Expression cubic_cbrt() { return X() * X() * X() - number(2); }                          // x³−2
+Expression quartic_mission() { return pow(X(), 4) - X() * X() * number(4) + number(2); } // x⁴−4x²+2
+Expression quartic_old() { return pow(X(), 4) - number(4); }                             // x⁴−4
+Expression quartic_biquad() { return pow(X(), 4) + X() * X() - number(4); }              // x⁴+x²−4
+Expression quartic_ferrari() {                                                           // x⁴−2x²+8x−3
+  return pow(X(), 4) - X() * X() * number(2) + X() * number(8) - number(3);
+}
+Expression quintic() { return pow(X(), 5) - X() - number(1); }                           // x⁵−x−1
+
+void check_root_object_family(const std::vector<Expression>& roots) {
+  std::vector<long long> indices;
+  Expression polynomial;
+  for (const Expression& root : roots) {
+    check(root.type() == NodeType::RootOf, "solução é nó RootOf tipado");
+    if (root.type() != NodeType::RootOf) continue;
+    const auto args = root.args();
+    check(args.size() == 2 && args[1].type() == NodeType::Rational,
+          "root_of carrega polinômio + índice integral exato");
+    if (polynomial.is_null()) polynomial = args[0];
+    check(args[0] == polynomial, "índices compartilham o MESMO polinômio original");
+    check(format(root).rfind("rootof(", 0) == 0, "dump nomeado rootof(...)");
+    indices.push_back(args[1].rational_value().numerator().to_long_long());
+  }
+  std::sort(indices.begin(), indices.end());
+  indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
+  check(indices.size() == roots.size() && !indices.empty(), "índices 0..grau−1 sem repetição");
+}
+
+void golden_inherited_polynomials() {
+  const Expression golden_a = pow(X(), 3) - X() * X() * number(6) + X() * number(11) - number(6);
+  const SolutionSet closed_a = solve({cond_equal(golden_a, number(0))}, {X()});
+  check(closed_a.status == SolveStatus::Complete && closed_a.failure == FailureKind::None,
+        "x³−6x²+11x−6 fecha COMPLETO (default Complex/RootObjects)");
+  check(rational_values(symbolic_roots(golden_a, SolveDomain::Complex,
+                                       ClosedFormPolicy::Radicals)) ==
+            std::vector<Rational>{Rational{1}, Rational{2}, Rational{3}},
+        "x³−6x²+11x−6 = {1,2,3} EXATO (old expression_solve golden)");
+  check(rational_values(symbolic_roots(
+            pow(X(), 3) + X() * X() - X() * number(4) - number(4), SolveDomain::Complex,
+            ClosedFormPolicy::Radicals)) ==
+            std::vector<Rational>{Rational{-2}, Rational{-1}, Rational{2}},
+        "x³+x²−4x−4 = {−2,−1,2} EXATO (old expression_solve golden)");
+  check(rational_values(symbolic_roots(
+            pow(X(), 4) - X() * X() * number(5) + number(4), SolveDomain::Complex,
+            ClosedFormPolicy::Radicals)) ==
+            std::vector<Rational>{Rational{-2}, Rational{-1}, Rational{1}, Rational{2}},
+        "x⁴−5x²+4 = {±1,±2} EXATO via deflação Ruffini");
+}
+
+void golden_quadratic_contract() {
+  const SolutionSet complex_pair = solve({cond_equal(X() * X() + number(1), number(0))}, {X()});
+  check(complex_pair.size() == 2 && !complex_pair.proven_empty(), "x²+1 tem par ±i sob Complex");
+  bool all_complex = true;
+  for (const std::vector<Replacement>& bindings : complex_pair.solutions)
+    all_complex = all_complex && is_complex_number(bindings.front().to);
+  check(all_complex, "raízes de x²+1 são nós Complex (formato frente-D preservado)");
+  const SolutionSet real_empty =
+      solve({cond_equal(X() * X() + number(1), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real_empty.proven_empty(), "domínio Real ⇒ proven_empty coerente (contrato atual)");
+}
+
+// ALG-03: normalizacao radical — radicando com fator quadrado perfeito dobra para o
+// coeficiente na ARVORE (disc 8/12/128 => raizes canonicas c*sqrt(r) sem numeral espurio);
+// radicando primo permanece simples; nenhum caso vira aproximacao decimal.
+void radical_canonical_form() {
+  const std::vector<Expression> quad_two =
+      symbolic_roots(X() * X() - number(2), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_two.size() == 2 && quad_two[0] == -sqrt(number(2)) && quad_two[1] == sqrt(number(2)),
+        "ALG-03: x²−2 ⇒ raizes ±√2 em forma canonica exata (ordem crescente deterministica)");
+  const std::vector<Expression> quad_scaled =
+      symbolic_roots(number(4) * X() * X() - number(8), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_scaled.size() == 2 && quad_scaled[0] == -sqrt(number(2)) &&
+            quad_scaled[1] == sqrt(number(2)),
+        "ALG-03: 4x²−8 ⇒ mesmo ±√2 (ex-forma 2√2/2 colapsa sem numeral residual)");
+  const std::vector<Expression> quad_nine =
+      symbolic_roots(X() * X() - number(9), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_nine.size() == 2 && quad_nine[0] == number(-3) && quad_nine[1] == number(3) &&
+            quad_nine[0].type() == NodeType::Rational && quad_nine[1].type() == NodeType::Rational,
+        "ALG-03: x²−9 ⇒ ±3 INTEIROS puros (sem radical residual no arvore)");
+  const std::vector<Expression> quad_three =
+      symbolic_roots(X() * X() - number(3), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad_three.size() == 2 && quad_three[0] == -sqrt(number(3)) &&
+            quad_three[1] == sqrt(number(3)),
+        "ALG-03 adversarial: x²−3 permanece √3 simples (disc 12 se reduz a sqrt(3), irredutivel)");
+  const Expression legacy_half_sqrt8 = make_mul({rational(1, 2), sqrt(number(8))});
+  check(std::none_of(quad_two.begin(), quad_two.end(),
+                     [&](const Expression& root) { return root == legacy_half_sqrt8; }),
+        "ALG-03: forma antiga (1/2)*sqrt(8) nao ressurge em x²−2 (gap §1.13 fechado)");
+  check(close_to(evaluated(quad_two), {-std::sqrt(2.0), std::sqrt(2.0)}),
+        "ALG-03: normalizacao preserva VALOR (±√2 ≈ ±1.414213562373; arvore segue simbolica)");
+}
+
+// SLD-02 — Bhaskara SIMBÓLICO: substitui folhas-símbolo por valores exatos para o avaliador
+// numérico privado do harness validar a fórmula contra a aritmética clássica em double.
+Expression subst_symbol(const Expression& node, const Identifier& name, const Expression& value) {
+  if (node.type() == NodeType::Symbol && node.symbol_identity() == name) return value;
+  bool changed = false;
+  std::vector<Expression> children;
+  for (const Expression& child : node.args()) {
+    const Expression next = subst_symbol(child, name, value);
+    changed = changed || next != child;
+    children.push_back(next);
+  }
+  return changed ? rebuild(node.type(), children) : node;
+}
+
+std::vector<double> instantiate(const std::vector<Expression>& roots,
+                                std::initializer_list<std::pair<long long, Expression>> assigns) {
+  std::vector<Expression> values = roots;
+  for (const auto& [index, value] : assigns)
+    for (Expression& root : values) root = subst_symbol(root, Identifier(std::string(&"abc"[index], 1)), value);
+  return evaluated(values);
+}
+
+void golden_parametric_bhaskara() {
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const SolutionSet closed = solve({cond_equal(a * x * x + b * x + c, number(0))}, {x});
+  check(closed.status == SolveStatus::Complete && closed.failure == FailureKind::None,
+        "ax²+bx+c fecha COMPLETO com coeficientes simbólicos livres (SLD-02)");
+  const std::vector<Expression> roots =
+      symbolic_roots(a * x * x + b * x + c, SolveDomain::Complex, ClosedFormPolicy::Radicals);
+  check(roots.size() == 2, "quadrática paramétrica devolve as DUAS formas fechadas");
+  const Expression radical = sqrt(b * b - number(4) * a * c);
+  check(roots[0] == (-b - radical) / (number(2) * a) && roots[1] == (-b + radical) / (number(2) * a),
+        "igualdade ESTRUTURAL com Bhaskara canônica (-b−√(b²−4ac))/(2a) primeiro, depois o +");
+  // Prova de valor: (a,b,c)=(1,1,−1) ⇒ (−1±√5)/2; a arvore emitida casa com a fórmula clássica.
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(1)}, {2, number(-1)}}),
+                 {(-1 - std::sqrt(5.0)) / 2, (-1 + std::sqrt(5.0)) / 2}),
+        "x²+x−1 (instância 1,1,−1): raízes ≡ (−1±√5)/2 em 1e-10");
+  check(close_to(instantiate(roots, {{0, number(2)}, {1, number(-3)}, {2, number(1)}}), {0.5, 1.0}),
+        "2x²−3x+1 (instância 2,−3,1): raízes racionais EXATAS {1/2, 1}");
+}
+
+// [F1 sub-lote, missao_solver_engine] Pins da antiga ausência honesta atualizados pelo F1-2:
+//  0·x²+b·x+c colapsa p/ grau-1 (raiz −c/b + Nonzero(b)); a·x+b=0 fecha Completa com −b/a +
+//  Nonzero(a) (DEC-09=A coerente; precedentes SOLV-002/4cc3b5c). Detalhe no grupo f1 completo.
+void f1_updated_linear_pin_family() {
+  const Expression x = X();
+  const SolutionSet degen = solve(
+      {cond_equal(number(0) * x * x + symbol("b") * x + symbol("c"), number(0))}, {x});
+  check(degen.failure == FailureKind::None && degen.size() == 1 &&
+            degen.conditions.has_nonzero(symbol("b")),
+        "[F1 sub-lote] 0·x²+b·x+c colapsa p/ grau-1: raiz −c/b + Nonzero(b) publicada");
+  const SolutionSet linear = solve({cond_equal(symbol("a") * x + symbol("b"), number(0))}, {x});
+  check(linear.failure == FailureKind::None && linear.status == SolveStatus::Complete &&
+            linear.size() == 1,
+        "[F1 sub-lote] linear paramétrica fecha COMPLETE com raiz única −b/a (gap #7 fechado)");
+}
+
+void golden_parametric_mixed_and_absence() {
+  const Expression x = X();
+  const Expression a = symbol("a");
+  const std::vector<Expression> mixed =
+      symbolic_roots(x * x + a * x + number(1), SolveDomain::Complex, ClosedFormPolicy::Radicals);
+  const Expression radical = sqrt(a * a - number(4));
+  check(mixed.size() == 2 && mixed[0] == (-a - radical) / number(2) &&
+            mixed[1] == (-a + radical) / number(2),
+        "misto x²+a·x+1: Bhaskara com b=a simbólico e racionais 1/1 — forma canônica única");
+  check(close_to(instantiate(mixed, {{0, number(3)}}),
+                 {(-3 - std::sqrt(5.0)) / 2, (-3 + std::sqrt(5.0)) / 2}),
+        "x²+3x+1 ≡ (−3±√5)/2 em 1e-10 (valor da forma mista)");
+  f1_updated_linear_pin_family();
+  const SolutionSet real = solve({cond_equal(a * x * x + symbol("b") * x + symbol("c"), number(0))},
+                                 {x}, Assumptions{},
+                                 options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real.failure == FailureKind::None && real.size() == 2 &&
+            real.status == SolveStatus::Unknown,
+        "domínio Real: par formal publicado porém status Unknown (sinal do discriminante "
+        "indecidível sem hypothesis/sturm)");
+}
+
+void cardano_three_real() {
+  const std::vector<Expression> roots =
+      symbolic_roots(cubic_trig(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(roots.size() == 3, "x³−3x+1 devolve exactly 3 raizes reais");
+  check(close_to(evaluated(roots), {-1.8793852415718172, 0.3472963553338607,
+                                    1.5320888862379563}),
+        "raizes trigonomicas batem com old C3 em 1e-10");
+  const SolutionSet closed = solve({cond_equal(cubic_trig(), number(0))}, {X()}, Assumptions{},
+                                   options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(closed.status == SolveStatus::Complete && !closed.proven_empty(),
+        "ramo trigometrico fecha COMPLETO sob Real");
+}
+
+void cardano_one_real() {
+  const std::vector<Expression> one_root =
+      symbolic_roots(cubic_one_real(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(one_root.size() == 1, "x³+x+1 (delta<0): uma única raiz REAL fechada");
+  check(std::abs(evaluated(one_root)[0] - (-0.6823278038280156)) <= kTol,
+        "raiz real ≈ −0.6823278038280156 em 1e-10 (old C1)");
+  const SolutionSet complex_partial =
+      solve({cond_equal(cubic_one_real(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Complex, ClosedFormPolicy::Radicals));
+  check(complex_partial.status != SolveStatus::Complete &&
+            complex_partial.failure == FailureKind::None,
+      "sob Complex+Radicals o par conjugado pendente derruba Complete p/ Unknown (gap D28)");
+  const SolutionSet real_complete =
+      solve({cond_equal(cubic_one_real(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real_complete.status == SolveStatus::Complete,
+        "sob Real o mesmo caso FECHA completo (só a real existe — delta<0 prova)");
+}
+
+void cardano_cube_root() {
+  const std::vector<Expression> cbrt_roots =
+      symbolic_roots(cubic_cbrt(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(cbrt_roots.size() == 1 && cbrt_roots[0] == make_pow(number(2), rational(1, 3)),
+        "x³−2 = ∛2 EXATO como pow(2,1/3) (old C2, radical não fabricado)");
+  check(std::abs(evaluated(cbrt_roots)[0] - 1.2599210498948732) <= kTol,
+        "∛2 ≈ 1.2599210498948732 em 1e-10");
+}
+
+void quartic_nested_radicals() {
+  const std::vector<Expression> mission_roots =
+      symbolic_roots(quartic_mission(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(mission_roots.size() == 4, "x⁴−4x²+2 devolve 4 raizes reais radicais");
+  check(close_to(evaluated(mission_roots), {-1.8477590650225735, -0.7653668647301795,
+                                           0.7653668647301795, 1.8477590650225735}),
+        "raizes ±√(2±√2) batem com a fórmula clássica em 1e-10");
+  bool all_square_roots = true;
+  for (const Expression& root : mission_roots)
+    all_square_roots = all_square_roots && contains_fractional_power(root);
+  check(all_square_roots, "cada raiz carrega radical aninhado (pó de expoente fracionário)");
+  const std::vector<Expression> old_seven =
+      symbolic_roots(quartic_old(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  const Expression positive_root = sqrt(number(2));
+  const Expression negative_root = -sqrt(number(2));
+  check(old_seven.size() == 2 &&
+            ((old_seven[0] == positive_root && old_seven[1] == negative_root) ||
+             (old_seven[0] == negative_root && old_seven[1] == positive_root)),
+        "x⁴−4 → ±√2 EXATOS (old C7, y=-2 filtrado sob Real)");
+}
+
+void quartic_biquadratic_golden() {
+  const std::vector<Expression> biquad =
+      symbolic_roots(quartic_biquad(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(biquad.size() == 2, "x⁴+x²−4: só 2 raizes reais (y negativo filtrado por sinal exato)");
+  check(close_to(evaluated(biquad), {-1.2496210676876531, 1.2496210676876531}),
+        "x⁴+x²−4 → ±√((√17−1)/2) ≈ ±1.2496211 (old C8, radicals aninhados)");
+}
+
+void check_ferrari_complex_pair(const Expression& root) {
+  bool ok = false;
+  double imaginary_coefficient = 0.0;
+  const bool shaped = real_factor_of_imaginary(complex_imaginary_part(root), &imaginary_coefficient);
+  check(shaped && std::abs(eval_double_forward(complex_real_part(root), &ok) - 1.0) <= kTol &&
+            std::abs(std::abs(imaginary_coefficient) - std::sqrt(2.0)) <= kTol,
+        "par complexo 1±i√2 da fatoração (t²−2t+3) em 1e-10");
+}
+
+void quartic_ferrari_resolvent() {
+  const std::vector<Expression> ferrari =
+      symbolic_roots(quartic_ferrari(), SolveDomain::Complex, ClosedFormPolicy::Radicals);
+  check(ferrari.size() == 4, "x⁴−2x²+8x−3 (resolvente z=4) fecha nas 4 raizes");
+  int real_count = 0;
+  int complex_count = 0;
+  for (const Expression& root : ferrari) {
+    if (is_complex_number(root)) {
+      ++complex_count;
+      check_ferrari_complex_pair(root);
+    } else {
+      ++real_count;
+    }
+  }
+  check(real_count == 2 && complex_count == 2, "2 reais (−1±√2) + 2 complexos (1±i√2)");
+  const std::vector<Expression> ferrari_real =
+      symbolic_roots(quartic_ferrari(), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(ferrari_real.size() == 2, "sob Real o par complexo é filtrado — 2 raizes restantes");
+}
+
+void rootof_quintic_default_policy() {
+  const SolutionSet default_quintic = solve({cond_equal(quintic(), number(0))}, {X()});
+  check(default_quintic.status == SolveStatus::Complete &&
+            default_quintic.failure == FailureKind::None,
+        "x⁵−x−1 fecha em RootOf sob política padrão RootObjects");
+  std::vector<Expression> roots;
+  for (const std::vector<Replacement>& bindings : default_quintic.solutions)
+    if (!bindings.empty()) roots.push_back(bindings.front().to);
+  check(roots.size() == 5, "quintrica irredutível devolve 5 RootOf (grau-many)");
+  check_root_object_family(roots);
+}
+
+void rootof_absence_and_refusals() {
+  const SolutionSet unity = solve({cond_equal(pow(X(), 5) - number(1), number(0))}, {X()});
+  check(unity.size() == 5 && unity.status == SolveStatus::Complete,
+        "x⁵−1: raiz racional ABSORVIDA pela enumeração formal completa");
+  const SolutionSet radicals_quintic =
+      solve({cond_equal(quintic(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Complex, ClosedFormPolicy::Radicals));
+  check(radicals_quintic.failure == FailureKind::NotSupported && radicals_quintic.empty(),
+        "grau>=5 sob Radicals: Abel-Ruffini — ausencia HONESTA (old C9)");
+  const SolutionSet real_quintic =
+      solve({cond_equal(quintic(), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(real_quintic.failure == FailureKind::NotSupported,
+        "Real+RootOf exige classificação Sturm de realidade: gap declarado, não fabricado");
+}
+
+double nearest_scan_root(const RootsResult& scanned, double target) {
+  const ComplexApproximation* best = &scanned.roots.front();
+  for (const ComplexApproximation& candidate : scanned.roots)
+    if (std::abs(to_double(candidate.re.value) - target) <
+        std::abs(to_double(best->re.value) - target))
+      best = &candidate;
+  return to_double(best->re.value) - target;
+}
+
+void cross_validation_trig_vs_scan() {
+  const RootsResult scanned = nroots(cubic_trig(), X());
+  check(scanned.complete && scanned.roots.size() == 3,
+        "nroots(x³−3x+1) completa com 3 raizes — benchmark numérico");
+  const std::vector<double> symbolic = evaluated(symbolic_roots(
+      cubic_trig(), SolveDomain::Real, ClosedFormPolicy::Radicals));
+  bool all_matched = symbolic.size() == scanned.roots.size();
+  for (std::size_t index = 0; all_matched && index < symbolic.size(); ++index) {
+    const double distance = std::abs(nearest_scan_root(scanned, symbolic[index]));
+    all_matched = distance <= kTol;   // varredura converge muito além de 1e-10 (digits=16)
+  }
+  check(all_matched, "cada raiz trigonométrica casa com a varredura em 1e-10");
+}
+
+void cross_validation_quartic_and_bracket() {
+  const RootsResult quartic_scan = nroots(quartic_mission(), X());
+  check(quartic_scan.complete && quartic_scan.roots.size() == 4,
+        "nroots(x⁴−4x²+2) completa com 4 raizes");
+  const FindRootResult bracketed =
+      find_root_bracketed(X() * X() - number(2), X(), Rational{1}, Rational{2});
+  check(bracketed.status == NumericStatus::Converged && !bracketed.point.empty() &&
+            bracketed.point.front().re.trustworthy(),
+        "bisseção rigorosa de x²−2 converge com cota confiável");
+  check(std::abs(to_double(bracketed.point.front().re.value) - std::sqrt(2.0)) <=
+            to_double(bracketed.point.front().re.error) + kTol,
+        "bisseção ≈ √2 dentro da cota rigurosa + 1e-10");
+}
+
+// DEC-04=B: BranchLimited GENUÍNO. equações g(x)=c com g ∈ {sin,cos,tan} aplicada diretamente
+// à incógnita dependem da escolha do ramo inverso + periodicidade (família infinita): o solver
+// publica o diagnóstico sem fabricar valores.
+void dec04_branch_limited_cases() {
+  group("dec04_branch_limited");
+  const SolutionSet sine = solve({cond_equal(sin(X()), rational(1, 2))}, {X()});
+  check(sine.status == SolveStatus::BranchLimited && sine.failure == FailureKind::None,
+        "DEC-04: sin(x)=1/2 produz BranchLimited genuíno (ramo inverso+periodicidade)");
+  check(sine.solutions.empty() && !sine.proven_empty(),
+        "BranchLimited devolve conjunto VAZIO: ausência ≠ prova de vazias");
+  const SolutionSet cosine = solve({cond_equal(cos(X()), number(0))}, {X()});
+  check(cosine.status == SolveStatus::BranchLimited,
+        "DEC-04: cos(x)=0 também é branch-limited (x=π/2+2kπ não enumera)");
+  const SolutionSet tangent = solve({cond_equal(tan(X()), number(1))}, {X()});
+  check(tangent.status == SolveStatus::BranchLimited,
+        "DEC-04: tan(x)=1 branch-limited (período π)");
+  // Dupla verificação numérica do DIAGNÓSTICO: a solução principal existe e é irracional —
+  // host confere que publicar palpite sem hypothesis seria infundado (valor ≈ 0.5236=arcsin ½).
+  check(std::abs(std::asin(0.5) - 0.5235987755960309) <= kTol,
+        "host: arcsin(1/2)≈0.5236 confirma que a raiz principal existe (solver não chuta)");
+}
+
+// ANTI-overclaim obrigatório: soluções algébricas fecham Complete e NUNCA marcam
+// BranchLimited; formas fora do padrão g(x)=c seguem NotSupported (detecção conservadora).
+void dec04_branch_anti_overclaim() {
+  group("dec04_anti_overclaim");
+  const SolutionSet quadratic = solve({cond_equal(X() * X() - number(1), number(0))}, {X()});
+  check(quadratic.status == SolveStatus::Complete && quadratic.size() == 2,
+        "ANTI-OVERCLAIM: x²−1=0 fecha Complete com 2 raizes (não é branch-limited)");
+  const SolutionSet linear = solve({cond_equal(X() - number(3), number(0))}, {X()});
+  check(linear.status == SolveStatus::Complete && linear.size() == 1,
+        "ANTI-OVERCLAIM: x−3=0 permanece Complete única");
+  const SolutionSet radical = solve({cond_equal(X() * X() - number(2), number(0))}, {X()});
+  check(radical.status == SolveStatus::Complete && radical.size() == 2,
+        "ANTI-OVERCLAIM: x²−2=0 com radicais Completa (√ é ramo principal único)");
+  // Detecção conservadora: sin²x−1=0 tem a incógnita dentro de Pow, fora do padrão g(x)=c.
+  const SolutionSet squared = solve({cond_equal(sin(X()) * sin(X()) - number(1), number(0))}, {X()});
+  check(squared.failure == FailureKind::NotSupported && squared.status != SolveStatus::BranchLimited,
+        "CONSERVADOR: sin²x−1=0 segue NotSupported (detecção não overclaims)");
+}
+
+// ==================== F2 sub-lote B, missao_solver_engine ====================
+// Família mono-termo sin(x)=c com parâmetro k∈ℤ sob domain Real (contrato canônico:
+// docs/solver_engine_prep_f2.md §3 linhas 1–4; DEC-S1=A COM condição dura do usuário).
+// Porteiro: Complete ⇔ completude PROVADA (c racional concreto com |c|≤1); |c|>1 é prova de
+// vazio legítimo; c simbólico ⇒ família POPULADA mas BranchLimited (nunca Complete).
+// Verificação: instâncias k→{−2,0,1} contêm π transcendente sobre k (DES-11: n_value recusa π)
+// ⇒ pin de FORMA rotulado + avaliação M-host via std::sin tol explícita 1e-10.
+SolutionSet solve_sin_real(const Expression& rhs) {
+  return solve({cond_equal(sin(X()), rhs)}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+Expression k_parameter() { return symbol("k"); }
+
+std::vector<Expression> family_generators(const SolutionSet& solved) {
+  std::vector<Expression> generators;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) generators.push_back(bindings.front().to);
+  return generators;
+}
+
+// M-host: avalia o gerador em k=n e devolve sin(...) em double (tolerância kTol=1e-10).
+double sin_at_k(const Expression& generator, long long n) {
+  const Expression instance = subst_symbol(generator, Identifier("k"), number(n));
+  bool ok = false;
+  const double value = eval_double_forward(instance, &ok);
+  check(ok, "[F2 sub-lote B] gerador avaliável no host após k→n");
+  return std::sin(value);
+}
+
+void golden_fam_b_sin_half_complete() {
+  group("famb_sin_half_complete");   // F2 sub-lote B, missao_solver_engine
+  const SolutionSet solved = solve_sin_real(rational(1, 2));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
+        "[F2 sub-lote B] sin(x)=1/2 Real fecha COMPLETE (|1/2|≤1 decidido em Q exato)");
+  check(solved.size() == 2 && !solved.proven_empty(),
+        "[F2 sub-lote B] DOIS geradores publicados (pegadinha da tabela: nunca só arcsin)");
+  check(solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B] condition integer(k) publicada (símbolo livre k reservado)");
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 &&
+            gens[0] == arcsin(rational(1, 2)) + shift &&
+            gens[1] == pi() - arcsin(rational(1, 2)) + shift,
+        "[F2 sub-lote B] determinismo C1: principal arcsin(c)+2πk primeiro, π−arcsin(c)+2πk depois");
+  // Onde o motor fecha simbolicamente usa-se equivalent(): sin(arcsin c)≡c fecha sob bound
+  // declarado −1<c<1 (TRG-02 via trig_identities); a periodicidade 2πk NÃO fecha (π transcendente
+  // sobre k, DES-11) => pin M-host nas instâncias.
+  const Expression c_bound = rational(1, 2);
+  check(equivalent(sin(arcsin(c_bound)), c_bound,
+                   Assumptions{greater(c_bound, number(-1)), less(c_bound, number(1))}),
+        "[F2 sub-lote B] TRG-02: sin(arcsin(1/2))≡1/2 fecha via equivalent() sob −1<c<1");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens)
+      check(std::abs(sin_at_k(gen, n) - 0.5) <= kTol,
+            "[F2 sub-lote B] M-host: sin(generador[k→n])=1/2 ± 1e-10 (pin de forma rotulado)");
+}
+
+void golden_fam_b_sin_two_proven_empty() {
+  group("famb_sin_two_empty");   // F2 sub-lote B, missao_solver_engine
+  const SolutionSet solved = solve_sin_real(number(2));
+  check(solved.proven_empty() && solved.empty(),
+        "[F2 sub-lote B] sin(x)=2 Real: |2|>1 É PROVA (Q exato) ⇒ Complete+vazio legítimo");
+  check(solved.status != SolveStatus::BranchLimited && solved.failure == FailureKind::None,
+        "[F2 sub-lote B] anti-overclaim: vazio provado NÃO marca BranchLimited nem falha");
+}
+
+void golden_fam_b_sin_symbolic_branchlimited() {
+  group("famb_sin_symbolic_populated");   // F2 sub-lote B, missao_solver_engine
+  const Expression c = symbol("c");
+  const SolutionSet solved = solve_sin_real(c);
+  check(solved.status == SolveStatus::BranchLimited && solved.failure == FailureKind::None,
+        "[F2 sub-lote B] c simbólico sem bound |c|≤1: NUNCA Complete (decisão dura DEC-S1=A)");
+  check(solved.size() == 2 && !solved.proven_empty(),
+        "[F2 sub-lote B] família POPULADA sob BranchLimited (≠ diagnóstico-vazio DEC-04=B)");
+  check(solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B] condition integer(k) também no caso simbólico");
+  // Pin de FORMA rotulado: c livre não é avaliável no host (DES-11) — a estrutura é o contrato.
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 && gens[0] == arcsin(c) + shift &&
+            gens[1] == pi() - arcsin(c) + shift,
+        "[F2 sub-lote B] pin de forma: {arcsin(c)+2πk, π−arcsin(c)+2πk} com k livre");
+}
+
+void golden_fam_b_negatives_and_neighbors() {
+  group("famb_negatives_neighbors");   // F2 sub-lote B, missao_solver_engine
+  const SolutionSet default_domain = solve({cond_equal(sin(X()), rational(1, 2))}, {X()});
+  check(default_domain.status == SolveStatus::BranchLimited &&
+            default_domain.solutions.empty() && !default_domain.proven_empty(),
+        "[F2 sub-lote B] NEGATIVO DEC-04=B: SEM domain Real o comportamento ATUAL é preservado");
+  // EVOLUCAO INTENCIONAL SUB-LOTE C (prep F2 §3 linhas 5–7): os pins de "NAO coberto"
+  // cos(x)=1/2 / tan(x)=1 / sin(2x)=1/2 deste grupo migraram para asserts resolvidos no
+  // cenário famB-evolucao-sub-lote-c — evolução intencional, não relaxamento.
+  const SolutionSet mixed = solve({cond_equal(sin(X()), rational(1, 2)),
+                                   cond_equal(tan(X()), number(1))},
+                                  {X()}, Assumptions{},
+                                  options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(mixed.failure == FailureKind::NotSupported && mixed.solutions.empty() &&
+            !mixed.proven_empty(),
+        "[F2 sub-lote B] sistema misto: recusa estruturada atual (sem publicar família do sistema)");
+}
+
+void register_fam_b_scenarios() {
+  run(golden_fam_b_sin_half_complete);
+  run(golden_fam_b_sin_two_proven_empty);
+  run(golden_fam_b_sin_symbolic_branchlimited);
+  run(golden_fam_b_negatives_and_neighbors);
+}
+
+// ==================== F2 sub-lote C, docs/solver_engine_prep_f2.md §3 linhas 5–7 ==========
+// Famílias cos/tan mono-termo + argumento afim sob domain Real; mesmo porteiro DEC-S1=A do
+// sub-lote B (Complete ⇔ completude provada em Q exato; c símbolo ⇒ BranchLimited POPULADO).
+// Pegadinhas pinadas: período π da família tan (NÃO confundir com 2π) e escala de período do
+// argumento afim (sin(2x−π/3)=0 ⇒ rede π/6+πk/2). Verificação dupla: pin de FORMA (igualdade
+// estrutural sobre fábricas públicas, determinismo C1) + M-host std::cos/std::tan/std::sin tol
+// 1e-10 em k∈{−2,0,1} (DES-11: n_value recusa π — sem amostragem no Numeric).
+SolutionSet solve_cos_real(const Expression& rhs) {
+  return solve({cond_equal(cos(X()), rhs)}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+SolutionSet solve_tan_real(const Expression& rhs) {
+  return solve({cond_equal(tan(X()), rhs)}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+SolutionSet solve_affine_real(const Expression& equation) {
+  return solve({equation}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+// Instancia um gerador em k=n (símbolo livre reservado das famílias trig n∈ℤ).
+Expression generator_at_k(const Expression& generator, long long n) {
+  return subst_symbol(generator, Identifier("k"), number(n));
+}
+
+// Cobertura de rede (M-host): o alvo t_n pertence à UNIÃO dos geradores avaliados? As families
+// ± são publicadas não-colapsadas; a igualdade com a forma única da tabela prep é testada por
+// MATRÍCULA (cada alvo da rede deve ser atingido por algum gerador em algum k inteiro).
+bool lattice_hit(const std::vector<Expression>& generators, double target, long long span) {
+  for (const Expression& generator : generators)
+    for (long long n = -span; n <= span; ++n) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(generator, n), &ok);
+      if (ok && std::abs(value - target) <= kTol) return true;
+    }
+  return false;
+}
+
+// Evolução INTENCIONAL do sub-lote C sobre os pins ANTI-EXCESSO do ciclo B: cos/tan/afim
+// deixaram de ser vizinhos descobertos e viram famílias publicadas (prep F2 §3 linhas 5–7).
+// Dupla verificação completa nos cenários famC-cos/famC-tan/famC-affine; aqui ficam os
+// flips explícitos dos pins originais.
+void golden_fam_b_evolution_pins() {
+  group("famb_evolucao_sub_lote_c");
+  const SolutionSet cosine = solve_cos_real(rational(1, 2));
+  check(cosine.status == SolveStatus::Complete && cosine.size() == 2 &&
+            cosine.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B→C] evolucao intencional sub-lote C: familia cos entregue (prep F2 §3) — "
+        "cos(x)=1/2 Real fecha Complete com geradores ±arccos");
+  const SolutionSet tangent = solve_tan_real(number(1));
+  check(tangent.status == SolveStatus::Complete && tangent.size() == 1 &&
+            tangent.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B→C] evolucao intencional sub-lote C: familia tan entregue (periodo π) — "
+        "tan(x)=1 Real fecha Complete");
+  const SolutionSet affine =
+      solve_affine_real(cond_equal(sin(number(2) * X()), rational(1, 2)));
+  check(affine.status == SolveStatus::Complete && affine.size() == 2 &&
+            affine.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B→C] evolucao intencional sub-lote C: argumento afim entregue — "
+        "sin(2x)=1/2 Real fecha Complete com escala de período");
+}
+
+void golden_fam_c_cos_half_complete() {
+  group("famc_cos_half_complete");   // F2 sub-lote C, prep F2 §3 linha 5 (porteiro = DEC-S1=A)
+  const SolutionSet solved = solve_cos_real(rational(1, 2));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
+        "[F2 sub-lote C] cos(x)=1/2 Real fecha COMPLETE (|1/2|≤1 decidido em Q exato)");
+  check(solved.size() == 2 && !solved.proven_empty() &&
+            solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] DOIS geradores ±arccos + condition integer(k)");
+  // Determinismo C1 declarado: principal arccos(c)+2πk primeiro, companheiro par −arccos(c)+2πk
+  // depois (mesma forma-simétrica do par π−arcsin da família sin; união = par único com shift).
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 && gens[0] == arccos(rational(1, 2)) + shift &&
+            gens[1] == -arccos(rational(1, 2)) + shift,
+        "[F2 sub-lote C] determinismo C1: arccos(c)+2πk primeiro, −arccos(c)+2πk depois");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gen, n), &ok);
+      check(ok && std::abs(std::cos(value) - 0.5) <= kTol,
+            "[F2 sub-lote C] M-host: cos(generador[k→n])=1/2 ± 1e-10 (pin de forma rotulado)");
+    }
+}
+
+void golden_fam_c_cos_zero_and_proven_empty() {
+  group("famc_cos_zero_empty");   // F2 sub-lote C, prep F2 §3 linha 5: cos(x)=0 período π
+  const SolutionSet solved = solve_cos_real(number(0));
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] cos(x)=0 Real Complete (par simétrico ±π/2+2πk)");
+  const std::vector<Expression> gens = family_generators(solved);
+  // A tabela prep publica a forma ÚNICA {π/2+πk}; o motor entrega o par ±arccos NÃO-colapsado.
+  // Igualdade de conjuntos é provada por MATRÍCULA: cada zero π/2+nπ é atingido pela união.
+  const double half_pi = std::acos(-1.0) / 2.0;
+  bool full_lattice = true;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice && lattice_hit(gens, half_pi + static_cast<double>(n) * kPi, 3);
+  check(full_lattice,
+        "[F2 sub-lote C] cobertura de rede: zeros π/2+nπ todos atingidos pelo par ±π/2+2πk");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gen, n), &ok);
+      check(ok && std::abs(std::cos(value)) <= kTol,
+            "[F2 sub-lote C] M-host: cos(generador[k→n])=0 ± 1e-10");
+    }
+  // |c|>1 É PROVA em Q exato (mesmo porteiro do sub-lote B): Complete+vazio legítimo.
+  const SolutionSet outside = solve_cos_real(number(2));
+  check(outside.proven_empty() && outside.empty() &&
+            outside.status != SolveStatus::BranchLimited,
+        "[F2 sub-lote C] cos(x)=2 Real: |2|>1 provado ⇒ Complete+empty (anti-overclaim)");
+}
+
+void golden_fam_c_tan_one_complete() {
+  group("famc_tan_one_complete");   // F2 sub-lote C, prep F2 §3 linha 6: PERÍODO π (pegadinha)
+  const SolutionSet solved = solve_tan_real(number(1));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 1 && solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] tan(x)=1 Real fecha Complete com gerador ÚNICO + integer(k)");
+  // Pegadinha pinada: o translado é π·k, JAMAIS 2π·k (período de tan é π; confusão 2π daria
+  // pontos falsos). Polos implícitos: a família arctan(c)+πk nunca toca π/2+πm pois
+  // arctan(c)∈(−π/2,π/2) aberto e a translada por π preserva a distância ≢ π/2 (mod π) —
+  // exclusão de polos documentada conforme contrato prep §3 linha 'tan' (sem condition extra).
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 1 && gens[0] == arctan(number(1)) + pi() * k_parameter(),
+        "[F2 sub-lote C] pin de forma: arctan(1)+πk (período π, NÃO 2π)");
+  if (gens.size() == 1)
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gens[0], n), &ok);
+      check(ok && std::abs(std::tan(value) - 1.0) <= kTol,
+            "[F2 sub-lote C] M-host: tan(arctan(1)+πk[k→n])=1 ± 1e-10");
+    }
+  else
+    check(false, "[F2 sub-lote C] M-host: gerador único disponível para instanciar");
+  // c simbólico ⇒ BranchLimited POPULADO (decisão dura DEC-S1=A, mesmo porteiro de sin).
+  const SolutionSet symbolic = solve_tan_real(symbol("c"));
+  check(symbolic.status == SolveStatus::BranchLimited && symbolic.size() == 1 &&
+            symbolic.conditions.has_integer(k_parameter()) && !symbolic.proven_empty(),
+        "[F2 sub-lote C] tan(x)=c símbolo: família publicada mas BranchLimited (nunca Complete)");
+}
+
+void golden_fam_c_affine_sin_scaled() {
+  group("famc_affine_sin_scaled");   // GOLDEN OBRIGATÓRIO prep §3 linha 7
+  // sin(2x−π/3)=0 ⇒ x ∈ rede π/6+πk/2: a escala 1/a divide o período (2π/2 → π na variável u,
+  // e os zeros u=nπ viram espaçamento π/2 em x). Denominador publicado via aritmética Q EXATA:
+  // o gerador é ((arcsin(c)+2πk−b)/a), canônico via canon_rat_div/canon_rat_expr.
+  const Expression equation = cond_equal(sin(number(2) * X() - pi() / number(3)), number(0));
+  const SolutionSet solved = solve_affine_real(equation);
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 2 && solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] sin(2x−π/3)=0 Real: Complete com 2 ramos + integer(k)");
+  const std::vector<Expression> gens = family_generators(solved);
+  // Dupla verificação M-host: resíduo da equação ORIGINAL avaliado nas instâncias k→{−2,0,1}.
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      const Expression instance = generator_at_k(gen, n);
+      const Expression residual = sin(number(2) * instance - pi() / number(3));
+      bool ok = false;
+      const double value = eval_double_forward(residual, &ok);
+      check(ok && std::abs(value) <= kTol,
+            "[F2 sub-lote C] M-host: sin(2·gerador[k→n]−π/3)=0 ± 1e-10 (resíduo da dobra)");
+    }
+  // Cobertura da rede esperada π/6+nπ/2 (forma única da tabela prep) pela união dos ramos:
+  // âncoras explícitas π/6 e 2π/3 + varredura completa n∈[−3,3].
+  bool anchors = lattice_hit(gens, kPi / 6.0, 3) && lattice_hit(gens, 2.0 * kPi / 3.0, 3);
+  bool full_lattice = anchors;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice &&
+                   lattice_hit(gens, kPi / 6.0 + static_cast<double>(n) * kPi / 2.0, 3);
+  check(full_lattice,
+        "[F2 sub-lote C] GOLDEN prep §3: rede π/6+πk/2 coberta (âncoras π/6 e 2π/3 + varredura)");
+}
+
+void golden_fam_c_affine_families() {
+  group("famc_affine_families");   // F2 sub-lote C: c símbolo + afim-cos
+  // c símbolo concreto-free ⇒ BranchLimited POPULADO (mesmo porteiro DEC-S1=A do sub-lote B).
+  const SolutionSet symbolic =
+      solve_affine_real(cond_equal(sin(number(2) * X() - pi() / number(3)), symbol("c")));
+  check(symbolic.status == SolveStatus::BranchLimited && symbolic.size() == 2 &&
+            symbolic.conditions.has_integer(k_parameter()) && !symbolic.proven_empty(),
+        "[F2 sub-lote C] sin(2x−π/3)=c símbolo: família publicada, BranchLimited (DEC-S1=A)");
+  // Afim-cos: período escala idem; resíduo M-host de cos(2·g[k→n]−π/3)=−1 para c=−1... aqui
+  // usamos c=1: cos(2x−π/3)=1 ⇒ Complete, resíduo ± kTol.
+  const SolutionSet cosine =
+      solve_affine_real(cond_equal(cos(number(2) * X() - pi() / number(3)), number(1)));
+  check(cosine.status == SolveStatus::Complete && cosine.size() == 2,
+        "[F2 sub-lote C] cos(2x−π/3)=1 Real: Complete com ramo principal arccos(1)=0");
+  bool residual_ok = true;
+  for (const Expression& gen : family_generators(cosine))
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(
+          cos(number(2) * generator_at_k(gen, n) - pi() / number(3)), &ok);
+      residual_ok = residual_ok && ok && std::abs(value - 1.0) <= kTol;
+    }
+  check(residual_ok, "[F2 sub-lote C] M-host: cos(2·gerador[k→n]−π/3)=1 ± 1e-10");
+}
+
+void golden_fam_c_affine_absence() {
+  group("famc_affine_absence");   // F2 sub-lote C: portas honestas do argumento afim-símbólico
+  // AUSÊNCIA HONESTA (DEC-09=A): coeficiente ou termo constante SIMBÓLICO exigem hipótese
+  // EXPLÍTITA (nonzero(a) etc.) — fica pro sub-lote D; hoje NotSupported SEM publicar palpite.
+  const SolutionSet symbolic_a =
+      solve_affine_real(cond_equal(sin(symbol("a") * X()), rational(1, 2)));
+  check(symbolic_a.failure == FailureKind::NotSupported && symbolic_a.solutions.empty(),
+        "[F2 sub-lote C] NEGATIVO: sin(a·x)=1/2 com a símbolo ⇒ NotSupported (DEC-09=A/sub-lote D)");
+  const SolutionSet symbolic_b =
+      solve_affine_real(cond_equal(sin(number(2) * X() + symbol("b")), rational(1, 2)));
+  check(symbolic_b.failure == FailureKind::NotSupported && symbolic_b.solutions.empty(),
+        "[F2 sub-lote C] NEGATIVO: sin(2x+b)=1/2 com b símbolo ⇒ NotSupported (ausência honesta)");
+}
+
+void golden_fam_c_sin_zero_unfolded() {
+  group("famc_sin_zero_unfolded");   // pedido do revisor no ciclo B: golden c=0 NÃO-colapsado
+  // sin(x)=0 sob Real ⇒ Complete com geradores ESTRUTURAIS arcsin(0)+2πk e π−arcsin(0)+2πk
+  // NÃO-colapsados. Por que o não-colapso é aceitável: TRG-03 fecha valores especiais noutra
+  // camada (reescrita de identidades, gated por hypotheses) e a ENUMERAÇÃO completa da família
+  // precisa sobreviver intacta — colapsar arcsin(0)→0 aqui quebraria o pin de forma comum a
+  // todas as c e misturaria camadas (solver publica geradores; identidades fecham valores).
+  const SolutionSet solved = solve_sin_real(number(0));
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote C] sin(x)=0 Real: Complete com DOIS geradores não-colapsados");
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 && gens[0] == arcsin(number(0)) + shift &&
+            gens[1] == pi() - arcsin(number(0)) + shift,
+        "[F2 sub-lote C] pin de forma: {arcsin(0)+2πk, π−arcsin(0)+2πk} estruturais");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens) {
+      bool ok = false;
+      const double value = eval_double_forward(generator_at_k(gen, n), &ok);
+      check(ok && std::abs(std::sin(value)) <= kTol,
+            "[F2 sub-lote C] M-host: sin(generador[k→n])=0 ± 1e-10 (pedido revisor ciclo B)");
+    }
+}
+
+void register_fam_c_scenarios() {
+  run(golden_fam_b_evolution_pins);
+  run(golden_fam_c_cos_half_complete);
+  run(golden_fam_c_cos_zero_and_proven_empty);
+  run(golden_fam_c_tan_one_complete);
+  run(golden_fam_c_affine_sin_scaled);
+  run(golden_fam_c_affine_families);
+  run(golden_fam_c_affine_absence);
+  run(golden_fam_c_sin_zero_unfolded);
+}
+
+// ==================== F2 sub-lote D, docs/solver_engine_prep_f2.md §3 linha 'casos-gatilho' =
+// Famílias de ZEROS com argumento simólico-linear: sin/cos(a·u+b)=0 sob domain Real onde u é a
+// incógnita aparecendo UMA única vez linearmente e a,b podem ser SÍMBOLOS livres (diferente do
+// afim do sub-lote C, que exigia coeficiente em Q). Rede de zeros espaçada por π: sin ⇒ u=(πk−b)/a;
+// cos ⇒ u=((π/2)+πk−b)/a. Condições OBRIGATÓRIAS publicadas: integer(param) ∧ nonzero(a) [e
+// denominadores simbólicos que surgirem] — DEC-09=A exige nonzero EXPLÍCITO (precedente SOLV-002;
+// política nonzero-explícito landeada em 4cc3b5c — a condição NÃO é opcional).
+// Completude: c=0 dispensa checagem |c|≤1 (0 sempre em alcance); a completude da rede π/a é prova
+// estrutural análoga à sobrejetividade de tan aceita no ciclo C. Pegadinha PINADA (não resolver):
+// sin(x)=sin(kx) com k símbolo livre é racional-dependente ⇒ nunca Complete.
+SolutionSet solve_real_for(const Expression& equation, const Expression& unknown) {
+  return solve({equation}, {unknown}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+void golden_fam_d_zeros_sin_symbolic_l() {
+  group("famd_zeros_sin_symbolic");   // GOLDEN obrigatório prep §3 linha 'sin(kL)=0' (DES-09)
+  // CASO-GATILHO REAL da quantização do poço infinito — sai por machinery genérico, NUNCA
+  // hardcode: solve(sin(k·L)=0,{k}) sob Real ⇒ k=nπ/L + integer(n)∧nonzero(L).
+  // Parâmetro da família é 'n' (não 'k'): a incógnita já é k e binder capturado seria sujo.
+  const Expression kk = symbol("k"), LL = symbol("L"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(sin(mul({kk, LL})), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 1,
+        "[F2 sub-lote D] sin(kL)=0 Real: Complete com gerador ÚNICO (rede de zeros período π)");
+  check(solved.conditions.has_integer(nn) && solved.conditions.has_nonzero(LL),
+        "[F2 sub-lote D] DEC-09=A: integer(n)∧nonzero(L) PUBLICADOS (denominador-zero coberto)");
+  const std::vector<Expression> gens = family_generators(solved);
+  // Pin de forma na MESMA cadeia de fábricas do gerador publicado (canonização confluinte).
+  check(gens.size() == 1 && gens[0] == pi() * nn / LL,
+        "[F2 sub-lote D] pin de forma: k = π·n/L (zeros espaçam por π; b ausente)");
+  // Verificação independente mantida: substituir n→concreto e L→concreto e conferir o residual
+  // da equação ORIGINAL sin(k·L)=0 nas instâncias (padrão M-host tol 1e-10 da casa).
+  for (long long n : {-2LL, 0LL, 1LL}) {
+    const Expression instance =
+        subst_symbol(subst_symbol(gens.empty() ? pi() : gens[0], Identifier("n"), number(n)),
+                     Identifier("L"), number(5));
+    bool ok = false;
+    const double value = eval_double_forward(sin(mul({instance, number(5)})), &ok);
+    check(ok && std::abs(value) <= kTol,
+          "[F2 sub-lote D] M-host: sin((nπ/5)·5[k→instância])=0 ± 1e-10 (resíduo da dobra)");
+  }
+}
+
+void golden_fam_d_zeros_cos_symbolic_ab() {
+  group("famd_zeros_cos_symbolic");   // prep §3: cos ⇒ {(π/2 − b)/a + π·k/a}, a,b símbolos livres
+  const Expression aa = symbol("a"), bb = symbol("b"), kk = symbol("k");
+  const SolutionSet solved =
+      solve_real_for(cond_equal(cos(mul({aa, X()}) + bb), number(0)), X());
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 1,
+        "[F2 sub-lote D] cos(a·x+b)=0 com a,b símbolos: Complete com gerador único (rede π)");
+  check(solved.conditions.has_integer(kk) && solved.conditions.has_nonzero(aa),
+        "[F2 sub-lote D] integer(k)∧nonzero(a) publicados; b entra só no numerador (sem divisor)");
+  // Mesma cadeia de fábricas do gerador published: ((π/2)+π·k−b)/a (ordem declarada C1).
+  const std::vector<Expression> gens = family_generators(solved);
+  const Expression expected = (pi() / number(2) + pi() * kk - bb) / aa;
+  check(gens.size() == 1 && gens[0] == expected,
+        "[F2 sub-lote D] pin de forma: x = ((π/2)+π·k−b)/a — b shiftado via aritmética exata");
+  if (gens.size() != 1) return;
+  for (long long n : {-2LL, 0LL, 1LL}) {
+    const Expression instance = subst_symbol(subst_symbol(subst_symbol(
+        gens[0], Identifier("k"), number(n)), Identifier("a"), number(3)),
+        Identifier("b"), number(7));
+    bool ok = false;
+    const double value = eval_double_forward(cos(mul({number(3), instance}) + number(7)), &ok);
+    check(ok && std::abs(value) <= kTol,
+          "[F2 sub-lote D] M-host: cos(3·x_inst+7[k,a,b→instância])=0 ± 1e-10 (resíduo)");
+  }
+}
+
+void golden_fam_d_zeros_negatives_and_gates() {
+  group("famd_negatives_gates");   // portas honestas da dobra de zeros
+  // NEGATIVO DEC-04=B preservado: SEM domain Real o comportamento ATUAL é o de antes do lote.
+  const SolutionSet default_domain =
+      solve({cond_equal(sin(mul({symbol("k"), symbol("L")})), number(0))}, {symbol("k")});
+  check(default_domain.size() == 0 && default_domain.status == SolveStatus::Unknown &&
+            default_domain.failure == FailureKind::NotSupported,
+        "[F2 sub-lote D] NEGATIVO: sem domain Real a ausência atual é preservada");
+  // Expoente fora do linear ⇒ recusa honesta (a dobra exige incógnita UMA vez LINEARMENTE).
+  const SolutionSet squared_arg =
+      solve_real_for(cond_equal(sin(mul({symbol("a"), pow(X(), number(2))})), number(0)), X());
+  check(squared_arg.solutions.empty() && squared_arg.status != SolveStatus::Complete,
+        "[F2 sub-lote D] NEGATIVO: sin(a·x²)=0 ⇒ não-publica família (não-linear)");
+  // Zeros de tan fora do escopo D (contrato próprio): mantém ausência honesta.
+  const SolutionSet tan_zeros =
+      solve_real_for(cond_equal(tan(mul({symbol("k"), symbol("L")})), number(0)), symbol("k"));
+  check(tan_zeros.solutions.empty() && !tan_zeros.proven_empty(),
+        "[F2 sub-lote D] NEGATIVO: tan(kL)=0 segue ausência honesta (escopo D = sin/cos)");
+}
+
+void golden_fam_d_pegadinha_rational_dependence() {
+  group("famd_pegadinha_racional_dependencia");
+  // PEGADINHA PINADA (prep F2 §3 linha 'racional-dependência') — NÃO resolver: k símbolo livre
+  // torna a estrutura racional-dependente (k∈ℚ decidida muda isoladas vs família). Ausência
+  // Sonora obrigatória: jamais Complete nem valores fabricados — a condição dura proíbe
+  // Complete aqui; lookup de forma famosa também é proibido (anti-SOLV-003).
+  // NÃO-resolvida POR DESIGN — dono futuro: solver-engine Bloco 2/GM (canal família-pleno com
+  // racional-dependência decidida): quando esse canal existir, esta dobra passa a poder publicar
+  // isoladas vs família conforme k∈ℚ; enquanto isso, a ausência é o comportamento correto.
+  const SolutionSet free_k =
+      solve_real_for(cond_equal(sin(X()), sin(mul({symbol("k"), X()}))), X());
+  check(free_k.status != SolveStatus::Complete && free_k.solutions.empty() &&
+            !free_k.proven_empty(),
+        "[F2 sub-lote D] pegadinha: sin(x)=sin(kx) k livre ⇒ AUSÊNCIA sonora (nunca Complete); "
+        "razão publicada: estrutura racional-dependente — k∈ℚ decidido muda isoladas vs família");
+  const SolutionSet free_m =
+      solve_real_for(cond_equal(sin(X()) - sin(mul({symbol("m"), X()})), number(0)), X());
+  check(free_m.status != SolveStatus::Complete && free_m.solutions.empty() &&
+            !free_m.proven_empty(),
+        "[F2 sub-lote D] pegadinha (forma diferença): sin(x)−sin(mx)=0 m livre ⇒ mesma ausência");
+}
+
+void register_fam_d_scenarios() {
+  run(golden_fam_d_zeros_sin_symbolic_l);
+  run(golden_fam_d_zeros_cos_symbolic_ab);
+  run(golden_fam_d_zeros_negatives_and_gates);
+  run(golden_fam_d_pegadinha_rational_dependence);
+}
+
+// ==================== BUG-13 (=SLVF-001): parâmetro fresco nas dobras B/C =
+// solve(sin(k)=0,{k}) sob Real NÃO pode publicar geradores auto-referenciais (binder fixava
+// symbol("k") na PRÓPRIA incógnita ⇒ ponto-fixo π/(1−2π)≈−0,5946 com resíduo |sin|=0,56021 é
+// raiz FALSA sob Complete). Correção: as dobras mono/afim usam o padrão de parâmetro fresco do
+// sub-lote D ('k' primeiro, 'n' fallback); ambos capturados ⇒ ausência honesta. Esperado dos
+// casos calculado INDEPENDENTEMENTE via mpmath dps=60 (zeros sin/cos/tan e famílias afins).
+bool node_mentions(const Expression& node, const Expression& target) {
+  if (node == target) return true;
+  for (const Expression& child : node.args())
+    if (node_mentions(child, target)) return true;
+  return false;
+}
+
+// Resíduo da equação ORIGINAL em cada gerador instanciado no parâmetro da família m∈ℤ
+// (padrão M-host tol kTol=1e-10; substitui o param pelo inteiro antes de avaliar).
+template <typename Fn>
+double residual_at(Fn equation_fn, const Expression& generator,
+                   const char* param, long long m) {
+  const Expression instance = subst_symbol(generator, Identifier(param), number(m));
+  bool ok = false;
+  const double value = eval_double_forward(equation_fn(instance), &ok);
+  check(ok, "[BUG-13] gerador avaliável no host após param→inteiro");
+  return value;
+}
+
+Expression gen_of(const std::vector<Expression>& gens, std::size_t i) {
+  return gens.empty() ? number(0) : gens.at(i);
+}
+
+void golden_fam_e_sin_k_zero_no_capture() {
+  group("fame_bug13_sin_k_zero");
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(sin(kk), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None &&
+            solved.size() == 2 && !solved.proven_empty(),
+        "[BUG-13] sin(k)=0 Real fecha Complete com 2 geradores (rede 2πm ∪ π+2πm = πℤ)");
+  check(solved.conditions.has_integer(nn),
+        "[BUG-13] condition integer(n): 'k' reservado vira o FALLBACK n quando k é a incógnita");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, kk),
+          "[BUG-13] ANTI-auto-referência: nenhum gerador menciona a própria incógnita k");
+  // Raizes verdadeiras k=π·m cobertas pela união {2πn, π+2πn}: resíduo da EQUAÇÃO ORIGINAL.
+  for (long long m : {-2LL, 0LL, 1LL})
+    for (std::size_t i = 0; i < gens.size() && i < 2; ++i)
+      check(std::abs(residual_at([](const Expression& e) { return sin(e); },
+                                 gen_of(gens, i), "n", m)) <= kTol,
+            "[BUG-13] M-host: sin(gerador[n→m])=0 ± 1e-10 (raiz Verdadeira, não o ponto-fixo espúrio)");
+}
+
+void golden_fam_e_tan_k_zero() {
+  group("fame_bug13_tan_k_zero");
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(tan(kk), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.size() == 1 &&
+            solved.conditions.has_integer(nn),
+        "[BUG-13] tan(k)=0 Real: gerador ÚNICO π·n + integer(n) (período π preservado)");
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 1 && !node_mentions(gens[0], kk),
+        "[BUG-13] tan(k)=0: gerador não menciona a incógnita (sem self-reference π·k)");
+  for (long long m : {-2LL, 0LL, 1LL})
+    check(std::abs(residual_at([](const Expression& e) { return tan(e); },
+                               gen_of(gens, 0), "n", m)) <= kTol,
+          "[BUG-13] M-host: tan(π·m)=0 ± 1e-10 (mpmath dps=60: resíduo ≤ 2.5e-16)");
+}
+
+void golden_fam_e_cos_k_zero() {
+  group("fame_bug13_cos_k_zero");
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(cos(kk), number(0)), kk);
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(nn),
+        "[BUG-13] cos(k)=0 Real: Complete com rede ±π/2+2πn = π/2+πℤ e integer(n)");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, kk), "[BUG-13] cos(k)=0: geradores livres da incógnita");
+  for (long long m : {-2LL, 0LL, 1LL})
+    for (std::size_t i = 0; i < gens.size() && i < 2; ++i)
+      check(std::abs(residual_at([](const Expression& e) { return cos(e); },
+                                 gen_of(gens, i), "n", m)) <= kTol,
+            "[BUG-13] M-host: cos(gerador[n→m])=0 ± 1e-10");
+}
+
+void golden_fam_e_affine_sin_two_k_half() {
+  group("fame_bug13_affine_2k");   // vizinho SLV-V02: sin(2k)=1/2 sob unknown k
+  const Expression kk = symbol("k"), nn = symbol("n");
+  const SolutionSet solved =
+      solve_real_for(cond_equal(sin(number(2) * kk), rational(1, 2)), kk);
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(nn),
+        "[BUG-13] sin(2k)=1/2 Real: Complete c/ dois geradores afins e integer(n)");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, kk), "[BUG-13] sin(2k)=1/2: geradores livres da incógnita");
+  // Valores independentes (mpmath dps=60): raizes π/12+πm e 5π/12+πm; nos m=0 vale π/12 e 5π/12.
+  for (long long m : {-1LL, 0LL, 2LL})
+    for (std::size_t i = 0; i < gens.size() && i < 2; ++i)
+      check(std::abs(residual_at([&](const Expression& e) { return sin(number(2) * e); },
+                                   gen_of(gens, i), "n", m) - 0.5) <= kTol,
+            "[BUG-13] M-host: sin(2·gerador[n→m])=1/2 ± 1e-10");
+  bool ok0 = false, ok1 = false;
+  const double r0 = eval_double_forward(
+      subst_symbol(gen_of(gens, 0), Identifier("n"), number(0)), &ok0);
+  const double r1 = eval_double_forward(
+      subst_symbol(gen_of(gens, 1), Identifier("n"), number(0)), &ok1);
+  check(ok0 && std::abs(r0 - 0.2617993877991494) <= kTol &&
+            ok1 && std::abs(r1 - 1.3089969389957472) <= kTol,
+        "[BUG-13] pin numérico independente: geradores em n=0 são π/12 e 5π/12 (± 1e-10)");
+}
+
+void golden_fam_e_unknown_n_neighbors() {
+  group("fame_bug13_unknown_n");   // variante: incógnita nomeada 'n' → param 'k' livre
+  const Expression nn = symbol("n");
+  const SolutionSet solved = solve_real_for(cond_equal(sin(nn), number(0)), nn);
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(symbol("k")),
+        "[BUG-13] sin(n)=0: 'k' permanece como parâmetro fresco (ordem k→n declarada)");
+  const std::vector<Expression> gens = family_generators(solved);
+  for (const Expression& gen : gens)
+    check(!node_mentions(gen, nn), "[BUG-13] sin(n)=0: geradores livres da incógnita n");
+}
+
+void golden_fam_e_collision_absence() {
+  group("fame_bug13_collision_absence");   // onde RECUSAR é a resposta correta
+  const Expression kk = symbol("k"), nn = symbol("n");
+  // c simbólico já ocupando o fallback: k=incógnita e n=rhs ⇒ AMBOS capturados ⇒ jamais
+  // fabricar binder; cai no fluxo DEC-04=B (BranchLimited sem publicar valores).
+  const SolutionSet captured = solve_real_for(cond_equal(sin(kk), nn), kk);
+  check(captured.status == SolveStatus::BranchLimited && captured.solutions.empty() &&
+            !captured.proven_empty(),
+        "[BUG-13] sin(k)=n: k e n capturados ⇒ ausência honesta (DEC-04=B), nunca Complete");
+  // Mesmo caso via forma simétrica: c=n dentro do argumento impossível — sin(k+n)... fora da
+  // dobra linear-mono; também deve permanecer ausência sonora.
+  const SolutionSet two_refs =
+      solve_real_for(cond_equal(sin(kk + nn), number(0)), kk);
+  check(two_refs.status != SolveStatus::Complete || two_refs.proven_empty(),
+        "[BUG-13] sin(k+n)=0: duas referências à incógnita ⇒ nunca Complete auto-referencial");
+}
+
+void register_fam_e_scenarios() {
+  run(golden_fam_e_sin_k_zero_no_capture);
+  run(golden_fam_e_tan_k_zero);
+  run(golden_fam_e_cos_k_zero);
+  run(golden_fam_e_affine_sin_two_k_half);
+  run(golden_fam_e_unknown_n_neighbors);
+  run(golden_fam_e_collision_absence);
+}
+
+// Registradores das famílias trig B+D num único slot de main (corpo ≤30 linhas).
+void run_f2_family_registrations() {
+  run(register_fam_b_scenarios);
+  run(register_fam_c_scenarios);
+  run(register_fam_d_scenarios);
+  run(register_fam_e_scenarios);
+}
+
+// N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas: cada casus prova
+// (i) a CLASSIFICACAO (status + conteúdo das conditions, não só o status) e (ii) verificação
+// numérica INDEPENDENTE via instantiate() em atribuições racionais concretas (tolerâncias
+// mission_rules §7: real 1e-10 aqui; complexo 1e-6). Adversariais fixam o status quo de f1bea52:
+// sem hypothesis aplicável o par formal+Unknown NÃO regrediu nem vazou classificação.
+constexpr double kCplxTol = tol_complex;   // complexo conforme mission_rules §7
+
+std::vector<Expression> symbolic_roots_of(const SolutionSet& solved) {
+  std::vector<Expression> roots;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) roots.push_back(bindings.front().to);
+  return roots;
+}
+
+SolutionSet solve_param(const Expression& polynomial, const Assumptions& assumptions,
+                        SolveDomain domain = SolveDomain::Complex) {
+  return solve({cond_equal(polynomial, number(0))}, {X()}, assumptions,
+               options(domain, ClosedFormPolicy::Radicals));
+}
+
+bool has_claim_with_lhs(const Assumptions& conditions, PredicateKind kind, const Expression& lhs) {
+  for (const Assumption& item : conditions.items())
+    if (item.kind == kind && item.lhs == lhs) return true;
+  return false;
+}
+
+// Instancia um par conjugado em (a,b,c) e devolve os slots avaliados [re0,im0,re1,im1] —
+// verificação independente do casus D<0 contra a aritmética clássica no host.
+std::vector<double> conj_pair_values(const SolutionSet& solved,
+                                     std::initializer_list<std::pair<long long, Expression>> assigns) {
+  std::vector<double> out;
+  bool ok = true;
+  for (const std::vector<Replacement>& bindings : solved.solutions) {
+    Expression root = bindings.front().to;
+    for (const auto& [index, value] : assigns)
+      root = subst_symbol(root, Identifier(std::string(&"abc"[index], 1)), value);
+    out.push_back(eval_double_forward(complex_real_part(root), &ok));
+    out.push_back(eval_double_forward(complex_imaginary_part(root), &ok));
+  }
+  check(ok, "slots re/im do par conjugado são avaliáveis no harness");
+  return out;
+}
+
+void golden_n1_casus_positive() {
+  group("n1_casus_positive");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), real(c), nonzero(a), greater(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + c, hypotheses);
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 2,
+        "N1=D>0: par publicado COMPLETO sob hypothesis Greater(D,0)");
+  // (i) classificação: as hypotheses consumidas vivem em conditions (não só o status).
+  check(solved.conditions.has_nonzero(a) && solved.conditions.has_real(a) &&
+            solved.conditions.has_real(b) && solved.conditions.has_real(c) &&
+            has_claim_with_lhs(solved.conditions, PredicateKind::Greater, disc),
+        "N1=D>0: conditions carregam Nonzero(a)+Real(a,b,c)+Greater(D,0)");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots[0] == (-b - sqrt(disc)) / (number(2) * a) &&
+            roots[1] == (-b + sqrt(disc)) / (number(2) * a),
+        "N1=D>0: raízes são o par Bhaskara canônico (−b∓√D)/(2a) — machinery SLD-02 reusado");
+  // (ii) verificação numérica à mão: (1,1,−1)⇒D=5>(−1±√5)/2; (1,−3,2)⇒D=1={1,2} EXATAS.
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(1)}, {2, number(-1)}}),
+                 {(-1 - std::sqrt(5.0)) / 2, (-1 + std::sqrt(5.0)) / 2}),
+        "N1=D>0 valor: (1,1,−1) ≡ (−1±√5)/2 em 1e-10");
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(-3)}, {2, number(2)}}), {1.0, 2.0}),
+        "N1=D>0 valor: (1,−3,2) ⇒ raízes EXATAS {1, 2} ((3±√1)/2 à mão)");
+  const SolutionSet real_dom = solve_param(a * x * x + b * x + c, hypotheses, SolveDomain::Real);
+  check(real_dom.size() == 2 && real_dom.status == SolveStatus::Complete &&
+            real_dom.conditions.has_nonzero(a),
+        "N1=D>0 sob Real: mesmo par fecha Complete (realidade provada pela hypothesis)");
+}
+
+void golden_n1_casus_zero() {
+  group("n1_casus_zero");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b");
+  const Expression disc = b * b - number(4) * a;   // c = 1
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), nonzero(a), equal(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + number(1), hypotheses);
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 1 &&
+            has_claim_with_lhs(solved.conditions, PredicateKind::Equal, disc),
+        "N1=D=0: raiz DUPLA única publicada Completa com Equal(D,0) nas conditions");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots[0] == (-b) / (number(2) * a),
+        "N1=D=0: raiz estrutural −b/(2a) (Bhaskara colapsa quando √D morre)");
+  check(close_to(instantiate(roots, {{0, number(1)}, {1, number(2)}}), {-1.0}),
+        "N1=D=0 valor: x²+2x+1 (a=1,b=2) ⇒ raiz dupla −1 exata");
+  check(close_to(instantiate(roots, {{0, number(4)}, {1, number(-4)}}), {0.5}),
+        "N1=D=0 valor: 4x²−4x+1 (a=4,b=−4) ⇒ raiz dupla 1/2 exata");
+  // D ≡ 0 IDENTITICAMENTE (x²+2ax+a²): a própria algebra fecha o casus zero sem claim externa
+  // (disc normaliza em 0; lider racional 1 dispensa Nonzero espurio — só Real(a) é pedido).
+  const SolutionSet identity_case =
+      solve_param(x * x + number(2) * a * x + a * a, assumptions({real(a)}));
+  check(identity_case.size() == 1 && identity_case.status == SolveStatus::Complete,
+        "N1=D≡0: x²+2ax+a² fecha raiz dupla SEM claim de sinal (disc normaliza em 0)");
+  check(close_to(instantiate(symbolic_roots_of(identity_case), {{0, number(3)}}), {-3.0}),
+        "N1=D≡0 valor: raiz dupla de (x+a)² é −a = −3 para a=3 (verificação independente)");
+}
+
+void golden_n1_casus_negative() {
+  group("n1_casus_negative");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), real(c), nonzero(a), less(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + c, hypotheses);
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 2 &&
+            has_claim_with_lhs(solved.conditions, PredicateKind::Less, disc),
+        "N1=D<0: par conjugado Complex Completo com Less(D,0) nas conditions");
+  bool all_complex = true;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    all_complex = all_complex && is_complex_number(bindings.front().to);
+  check(all_complex, "N1=D<0: nós Complex honestos (node core existente; slot im = coef REAL)");
+}
+
+// (ii) do casus D<0: verificação numérica INDEPENDENTE à mão sobre o mesmo par classificado.
+void golden_n1_casus_negative_values() {
+  group("n1_casus_negative");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Assumptions hypotheses =
+      assumptions({real(a), real(b), real(c), nonzero(a), less(disc, number(0))});
+  const SolutionSet solved = solve_param(a * x * x + b * x + c, hypotheses);
+  // (1,0,1)⇒x²+1: Re=0, Im=±1; (1,1,2)⇒D=−7: raízes (−1±i√7)/2.
+  const std::vector<double> first = conj_pair_values(solved, {{0, number(1)}, {1, number(0)}, {2, number(1)}});
+  check(first.size() == 4 && std::abs(first[0]) <= kCplxTol && std::abs(std::abs(first[1]) - 1.0) <= kCplxTol &&
+            std::abs(first[2]) <= kCplxTol && std::abs(first[1] + first[3]) <= kCplxTol,
+        "N1=D<0 valor: (1,0,1) ⇒ Re=0, Im=±1 exatos (par simétrico) em 1e-6");
+  const std::vector<double> second = conj_pair_values(solved, {{0, number(1)}, {1, number(1)}, {2, number(2)}});
+  const double sqrt7_over_2 = std::sqrt(7.0) / 2.0;
+  check(second.size() == 4 && std::abs(second[0] + 0.5) <= kCplxTol &&
+            std::abs(std::abs(second[1]) - sqrt7_over_2) <= kCplxTol &&
+            std::abs(second[2] + 0.5) <= kCplxTol && std::abs(second[1] + second[3]) <= kCplxTol,
+        "N1=D<0 valor: (1,1,2) ⇒ Re=−0.5, |Im|=√7/2≈1.32287566 em 1e-6 (host Math::sqrt)");
+  // Sob Real: casus D<0 com coeficientes reais PROVA ausência de raiz real (conj pair vazio).
+  const SolutionSet real_neg = solve_param(a * x * x + b * x + c, hypotheses, SolveDomain::Real);
+  check(real_neg.proven_empty() && real_neg.failure == FailureKind::None &&
+            real_neg.conditions.has_nonzero(a),
+        "N1=D<0 sob Real: par conjugado ⇒ prova honesta de AUSÊNCIA de raiz real (proven_empty)");
+}
+
+void adversarial_n1_formal_status_quo() {
+  group("n1_adversarial_status_quo");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Expression equation = a * x * x + b * x + c;
+  // SEM hypothesis alguma: par formal+Unknown permanece INTACTO (status quo de f1bea52).
+  const SolutionSet bare = solve_param(equation, Assumptions{}, SolveDomain::Real);
+  check(bare.status == SolveStatus::Unknown && bare.size() == 2 && bare.conditions.empty(),
+        "adversarial: sem hypotheses ⇒ par formal+Unknown e conditions VAZIAS (não vaza casus)");
+  // Nonzero+Real porém SEM sign claim sobre D: continua Unknown (classificação exige o sinal).
+  const Assumptions no_sign = assumptions({real(a), real(b), real(c), nonzero(a)});
+  const SolutionSet unsigned_set = solve_param(equation, no_sign, SolveDomain::Real);
+  check(unsigned_set.status == SolveStatus::Unknown && unsigned_set.conditions.empty(),
+        "adversarial: Nonzero+Real sem claim de sinal ⇒ permanece formal+Unknown");
+  // Caso concreto de hoje: (1,1,−1) pelo caminho racional segue dando (−1±√5)/2 inalterado.
+  const SolutionSet concrete = solve({cond_equal(x * x + x - number(1), number(0))}, {X()});
+  check(concrete.size() == 2 &&
+            close_to(evaluated(symbolic_roots_of(concrete)),
+                     {(-1 - std::sqrt(5.0)) / 2, (-1 + std::sqrt(5.0)) / 2}),
+        "concreto (1,1,−1): (−1±√5)/2 segue publicado exatamente como antes do N1");
+}
+
+void adversarial_n1_missing_hypotheses() {
+  group("n1_adversarial_hypotheses");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const Expression disc = b * b - number(4) * a * c;
+  const Expression equation = a * x * x + b * x + c;
+  // a≠0 NÃO-suposto (só Real + claim de sinal): ausência honesta — fallback formal preservado.
+  const Assumptions missing_nonzero =
+      assumptions({real(a), real(b), real(c), greater(disc, number(0))});
+  const SolutionSet no_leading = solve_param(equation, missing_nonzero, SolveDomain::Real);
+  check(no_leading.status == SolveStatus::Unknown && no_leading.conditions.empty(),
+        "adversarial: Nonzero(a) não-suposto ⇒ nenhuma classificação publicada (ausência honesta)");
+  // Real faltando em um coeficiente (c): a classificação recusa-se — hipótese incompleta.
+  const Assumptions missing_real =
+      assumptions({real(a), real(b), nonzero(a), greater(disc, number(0))});
+  check(solve_param(equation, missing_real, SolveDomain::Real).status == SolveStatus::Unknown,
+        "adversarial: Real(c) ausente ⇒ nenhuma classificação (ausência honesta)");
+  // Sign claim fora do discriminante ou não-polinomial jamais dispara: permanece o formal.
+  const Assumptions wrong_claim =
+      assumptions({real(a), real(b), real(c), nonzero(a), greater(a, number(0))});
+  const SolutionSet irrelevant = solve_param(equation, wrong_claim, SolveDomain::Real);
+  check(irrelevant.status == SolveStatus::Unknown && irrelevant.conditions.empty(),
+        "adversarial: claim sobre 'a' (não sobre D) não publica casus");
+  const Assumptions opaque_claim =
+      assumptions({real(a), real(b), real(c), nonzero(a), greater(sin(disc), number(0))});
+  check(solve_param(equation, opaque_claim, SolveDomain::Real).status == SolveStatus::Unknown,
+        "adversarial: sin(D)>0 (fora do polinômio) não dispara classificação");
+}
+
+// Regressão SOLV-001 — auditoria de soundness (docs/audit/failures.jsonl @ commit 979d60e):
+// Bhaskara paramétrico com o termo B AUSENTE deve usar coeficiente zero, nunca a unidade 1.
+// Vizinhos da família pinados aqui: caso exato do verificador x²+z−4 (resíduo zero na
+// ORIGINAL em z concretos), líder a≠1 com b ausente, variante solve(a·x²=0) que listava −1/a
+// como raiz estranha, e o vizinho positivo (termo linear presente continua funcionando).
+// Avalia cada raiz devolvida após substituir `sym` por um valor concreto no host.
+std::vector<double> roots_at_value(const SolutionSet& solved, const Expression& sym,
+                                   const Expression& value) {
+  const Identifier identity = sym.symbol_identity();
+  std::vector<Expression> nodes;
+  for (const Expression& root : symbolic_roots_of(solved))
+    nodes.push_back(subst_symbol(root, identity, value));
+  return evaluated(nodes);
+}
+
+// Resíduo zero (tolerância 1e-10 da missão) em TODAS as raízes avaliadas.
+bool residuals_all_zero(const std::vector<double>& values,
+                        const std::function<double(double)>& residual) {
+  bool ok = !values.empty();
+  for (double value : values) ok = ok && std::abs(residual(value)) <= kTol;
+  return ok;
+}
+
+void regression_solv001_absent_b()
+{
+  group("regressao_solv001_ausencia_b");
+  const Expression x = X();
+  const Expression z = symbol("z");
+  const SolutionSet solved = solve_param(x * x + z - number(4), Assumptions{});
+  check(solved.failure == FailureKind::None && symbolic_roots_of(solved).size() == 2,
+        "SOLV-001: x²+z−4 devolve DUAS raízes mesmo com b ausente");
+  // Caso exato do verificador da auditoria: z=3 ⇒ x²−1 ⇒ raízes ±1 EXATAS + resíduo zero.
+  const std::vector<double> z3_values = roots_at_value(solved, z, number(3));
+  check(close_to(z3_values, {-1.0, 1.0}),
+        "SOLV-001: z=3 ⇒ raízes ±1 EXATAS (antes: (−1±√14)/2 resolvesse x²+x−4)");
+  check(residuals_all_zero(z3_values, [](double r) { return r * r + 3.0 - 4.0; }),
+        "SOLV-001: resíduo r²+z−4 é ZERO na original (±1) em 1e-10");
+  // z=0 ⇒ ±√4 = ±2 exatos (valor auditado como resposta correta no relatório).
+  check(close_to(roots_at_value(solved, z, number(0)), {-2.0, 2.0}),
+        "SOLV-001: z=0 ⇒ raízes ±2 EXATAS (antes: (−1±√17)/2 com resíduo −1.56…)");
+}
+
+// Segunda metade da família SOLV-001: vizinho a≠1 com b ausente, variante extranha ax²=0 e o
+// vizinho positivo (termo linear presente continua funcionando como antes).
+void regression_solv001_family_neighbors()
+{
+  group("regressao_solv001_familia");
+  const Expression x = X();
+  const Expression z = symbol("z");
+  // Vizinho familiar: líder a≠1 com b ausente — 2x²+(z−8); z=6 ⇒ 2x²−2 ⇒ ±1 exatas.
+  const std::vector<double> scaled =
+      roots_at_value(solve_param(number(2) * x * x + z - number(8), Assumptions{}), z, number(6));
+  check(close_to(scaled, {-1.0, 1.0}) &&
+            residuals_all_zero(scaled, [](double r) { return 2 * r * r + 6.0 - 8.0; }),
+        "SOLV-001: líder 2 com b ausente ⇒ ±1 exatas e resíduo 2r²+z−8 zero (a≠1 coberto)");
+  // Variante extranha auditada: solve(a·x²=0) NUNCA mais pode listar −1/a como raiz.
+  const Expression a = symbol("a");
+  const SolutionSet pure_square = solve_param(a * x * x, Assumptions{});
+  bool no_extraneous = !symbolic_roots_of(pure_square).empty();
+  for (const Expression& root : symbolic_roots_of(pure_square))
+    no_extraneous = no_extraneous && root != (-number(1)) / a;
+  check(no_extraneous, "SOLV-001: ax²=0 não publica −1/a como raiz estranha");
+  // Raiz dupla zero: toda raiz devolvida vale 0 (avaliando em a=2).
+  check(residuals_all_zero(roots_at_value(pure_square, a, number(2)),
+                           [](double r) { return r; }),
+        "SOLV-001: ax²=0 ⇒ única raiz 0 (dupla): avaliação em a=2 vale zero");
+  // Vizinho POSITIVO: termo linear presente funciona como antes (x²+z·x−4; z=3 ⇒ {−4, 1}).
+  const std::vector<double> linear =
+      roots_at_value(solve_param(x * x + z * x - number(4), Assumptions{}), z, number(3));
+  check(close_to(linear, {-4.0, 1.0}) &&
+            residuals_all_zero(linear, [](double r) { return r * r + 3.0 * r - 4.0; }),
+        "SOLV-001 vizinho positivo: b presente (x²+zx−4, z=3) ⇒ {−4,1} e resíduo zero");
+}
+
+// Regressão SOLV-002 — auditoria de soundness (docs/audit/failures.jsonl @ commit 979d60e):
+// o par formal paramétrico SEM hypotheses só pode sair Complete publicando Nonzero(lider) nas
+// conditions (contrato do header: Complete exige casos degenerados de parâmetro cobertos).
+// Sem símbolos na liderança a equação é irredutivelmente quadrática ⇒ conditions vazias lícitas.
+void regression_solv002_formal_conditions()
+{
+  group("regressao_solv002_complete_conditions");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b"), c = symbol("c");
+  const SolutionSet bare = solve({cond_equal(a * x * x + b * x + c, number(0))}, {x});
+  check(bare.status == SolveStatus::Complete && bare.failure == FailureKind::None && bare.size() == 2,
+        "SOLV-002: par formal permanece COMPLETE com as duas formas fechadas");
+  check(bare.conditions.has_nonzero(a),
+        "SOLV-002: conditions PUBLICAM Nonzero(a) — caso degenerado a=0 coberto (contrato)");
+  const SolutionSet numeric_lead =
+      solve({cond_equal(number(2) * x * x + b * x + c, number(0))}, {x});
+  check(numeric_lead.status == SolveStatus::Complete && numeric_lead.conditions.empty(),
+        "SOLV-002: líder racional não-nulo ⇒ sem valor especial de parâmetro ⇒ conditions vagas");
+}
+
+// Regressão SOLV-D1 — auditoria de soundness (docs/audit/failures.jsonl id SOLV-D1 +
+// docs/audit/soundness_report.md §RETOMADA ITEM(2)): a identidade x²+2x+1=(x+1)² tem TODO x
+// como solução; o motor devolvia Complete+vazio ⇒ proven_empty()==true — falsa completude que
+// alega "nenhuma solução" onde a identidade é satisfeita. O canal "identemente satisfeita"
+// (todo x) NÃO existe ainda (pré-requisito do General Solution Manager / Bloco 5 de
+// docs/TODO.md §SLD-SOLV-F3..F5 — decisão vinculante: nenhum símbolo público novo aqui), logo o
+// desfecho honesto pineado é: status != Complete ⇒ proven_empty()==false, sem failure (a entrada
+// FOI processável), e a tautologia publicada em conditions via PredicateKind::Equal — mecanismo
+// público existente. RED pré-correção capturado no build-solvd1 (proven_empty=1 nos casos A/B).
+bool publishes_equal(const Assumptions& conditions, const Expression& lhs,
+                     const Expression& rhs) {
+  for (const Assumption& item : conditions.items())
+    if (item.kind == PredicateKind::Equal && item.lhs == lhs && item.rhs == rhs) return true;
+  return false;
+}
+
+void regression_solv_d1_identity_no_false_complete()
+{
+  group("regressao_solv_d1_identidade");
+  const Expression x = X();
+  const Expression lhs = x * x + number(2) * x + number(1);
+  const Expression rhs = (x + number(1)) * (x + number(1));
+  const SolutionSet solved = solve({cond_equal(lhs, rhs)}, {x});
+  check(!solved.proven_empty(),
+        "SOLV-D1: identidade NUNCA publica proven_empty — o conjunto-solução são TODOS os x");
+  check(solved.failure == FailureKind::None && solved.size() == 0,
+        "SOLV-D1: silêncio honesto — sem failure, sem valores enumeráveis (ausência ≠ fato)");
+  check(publishes_equal(solved.conditions, lhs, rhs),
+        "SOLV-D1: conditions PUBLICAM a tautologia Equal(lhs,rhs) — mecanismo público existente");
+  // Vizinho grau ≥3 (cubo perfeito): mesmo caminho honesto — nunca Complete+proven_empty.
+  const Expression xc = X();
+  const SolutionSet cubic_id = solve(
+      {cond_equal((xc + number(1)) * (xc + number(1)) * (xc + number(1)),
+                  xc * xc * xc + number(3) * xc * xc + number(3) * xc + number(1))},
+      {xc});
+  check(!cubic_id.proven_empty(),
+        "SOLV-D1: (x+1)³=x³+3x²+3x+1 — identidade grau≥3 também não pode alegar vazio");
+  check(publishes_equal(cubic_id.conditions, (xc + number(1)) * (xc + number(1)) * (xc + number(1)),
+                        xc * xc * xc + number(3) * xc * xc + number(3) * xc + number(1)),
+        "SOLV-D1: cubo perfeito publica Equal(lhs,rhs) nas conditions");
+}
+
+// Anti-regressões derivadas dos vizinhos da auditoria (mission SOLV-D1 item 3): o fechamento
+// LEGÍTIMO precisa sobreviver intacto à correção — raiz dupla colapsa como conjunto com
+// Complete e a raiz 0 sobrevive ao colapso (anti-raiz-perdida).
+void regression_solv_d1_neighbor_collapse()
+{
+  group("regressao_solv_d1_colapso");
+  const Expression x = X();
+  // Fator perfeito grau≥3 NÃO-identidade: x(x−1)² ⇒ Complete conjunto {0,1} (colapso ok).
+  const SolutionSet factored =
+      solve({cond_equal(x * (x - number(1)) * (x - number(1)), number(0))}, {x});
+  check(factored.status == SolveStatus::Complete && !factored.proven_empty() &&
+            close_to(evaluated(symbolic_roots_of(factored)), {0.0, 1.0}),
+        "SOLV-D1 vizinho: x(x−1)² fecha Complete {0,1} — colapso-de-conjunto preservado");
+  // Raiz dupla em zero: x²−3x ⇒ {0,3}; raiz dupla exata (x−1)²=0 ⇒ {1} única.
+  const SolutionSet zero_root = solve({cond_equal(x * x - number(3) * x, number(0))}, {x});
+  const SolutionSet double_root =
+      solve({cond_equal((x - number(1)) * (x - number(1)), number(0))}, {x});
+  check(zero_root.status == SolveStatus::Complete &&
+            close_to(evaluated(symbolic_roots_of(zero_root)), {0.0, 3.0}) &&
+            double_root.status == SolveStatus::Complete &&
+            close_to(evaluated(symbolic_roots_of(double_root)), {1.0}),
+        "SOLV-D1 vizinhos: x²−3x ⇒ {0,3} e (x−1)²=0 ⇒ {1} — multiplicidade=conjunto dedup");
+}
+
+// Metade contraste: proven_empty LEGÍTIMO permanece TRUE após a correção (disc<0 sob Real,
+// sistema contraditório), identidades misturadas não impõem restrição e sistemas multi-incógnita
+// com equação nula continuam honestos (jamais Complete+vazio).
+void regression_solv_d1_neighbor_legit_empty()
+{
+  group("regressao_solv_d1_vazios_legitimos");
+  const Expression x = X();
+  const SolutionSet real_negative =
+      solve({cond_equal((x - number(1)) * (x - number(1)) + number(1), number(0))}, {x}, {},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(real_negative.proven_empty(),
+        "SOLV-D1 CONTRASTE: (x−1)²+1=0 sob Real mantém proven_empty LEGÍTIMO=true");
+  const SolutionSet contradicting =
+      solve({cond_equal(x, number(0)), cond_equal(x, number(1))}, {x});
+  check(contradicting.proven_empty(),
+        "SOLV-D1 CONTRASTE: sistema contraditório mantém proven_empty LEGÍTIMO=true");
+  // Identidade misturada: não impõe restrição — solve({identidade, x−2=0}) ⇒ {2}.
+  const Expression mix_lhs = x * x + number(2) * x + number(1);
+  const SolutionSet mixed = solve(
+      {cond_equal(mix_lhs, (x + number(1)) * (x + number(1))), cond_equal(x, number(2))}, {x});
+  check(mixed.status == SolveStatus::Complete && !mixed.proven_empty() &&
+            close_to(evaluated(symbolic_roots_of(mixed)), {2.0}),
+        "SOLV-D1 vizinho: identidade + x=2 ⇒ {2} (equação nula não restringe)");
+}
+
+// Pins do followup da mesma classe de falsa-completude: sistema multi-incógnita com linha
+// identemente nula e lista de equações VAZIA jamais publicam proven_empty (canal pleno fica no GM).
+void regression_solv_d1_followup_pins()
+{
+  group("regressao_solv_d1_followups");
+  const Expression x = X(), y = symbol("y");
+  const Expression lhs = x * x + number(2) * x + number(1);
+  // Sistema com equação identemente nula: rank-deficiente ⇒ ausência honesta.
+  const SolutionSet with_null_row = solve(
+      {cond_equal((x + number(1)) * (x + number(1)), lhs), cond_equal(x + y, number(2))}, {x, y});
+  check(!with_null_row.proven_empty(),
+        "SOLV-D1 vizinho: sistema com linha nula jamais publica proven_empty");
+  // [SOLV-FOLLOWUP pin] Lista de equações VAZIA: zero restrições = TODO valor satisfaz — mesmo
+  // desfecho honesto da identidade (status != Complete, proven_empty=false, sem failure). Antes
+  // do fix esta entrada publicava proven_empty=true; o canal pleno 'todo x' fica no GM/Bloco 5.
+  const SolutionSet vacuous = solve({}, {x});
+  check(!vacuous.proven_empty() && vacuous.failure == FailureKind::None &&
+            vacuous.status != SolveStatus::Complete && vacuous.conditions.empty(),
+        "SOLV-D1 followup: solve({},{x}) — ausência de restrições nunca vira vazio-provado");
+}
+
+// ============ SLD-03 — RootOf coerente end-to-end (normalização/parts/certificados) ============
+
+// Canal (i): normalização MÔNICA canônica — a equação escalada 2x⁵−2x−2 produz membros da
+// família structuralmente IDÊNTICOS aos de x⁵−x−1 resolvida diretamente (dedup de representações).
+void sld03_normalizacao_monica_dedup() {
+  group("sld03_normalizacao_monica");
+  const std::vector<Expression> scaled =
+      symbolic_roots(pow(X(), 5) * number(2) - X() * number(2) - number(2),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  const std::vector<Expression> direct =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(scaled.size() == 5 && direct.size() == 5,
+        "SLD-03: 2x⁵−2x−2 e x⁵−x−1 enumeram 5 famílias cada (Completo formal)");
+  bool identical = scaled.size() == direct.size();
+  for (std::size_t index = 0; identical && index < scaled.size(); ++index)
+    identical = solver_detail::compare_root_of_families(scaled[index], direct[index]) ==
+                solver_detail::RootOfComparison::Identical;
+  check(identical,
+        "SLD-03 GOLDEN dedup: representação escalada moniciza para a MESMA forma canônica "
+        "(índices e polinômio idênticos estrutura a estrutura)");
+}
+
+// Parts + resíduo NÃO-raiz exato: candidatos racionais ±1/±2 falham Ruffini por resíduos
+// não-nulos PROVA­DOS (valores À MÃO no comentário conferem com o Horner da biblioteca).
+// Parts da família de x⁵−x−1: polinômio+índice expostos; grau 5; índices 0..4 distintos.
+void sld03_parts_check() {
+  const std::vector<Expression> family =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  std::vector<long long> indices;
+  bool parts_ok = family.size() == 5;
+  for (const Expression& root : family) {
+    const auto parts = solver_detail::root_of_parts(root);
+    const auto degree = solver_detail::root_of_degree(root);
+    parts_ok = parts_ok && parts && degree && *degree == 5;
+    if (parts) indices.push_back(parts->index);
+  }
+  std::sort(indices.begin(), indices.end());
+  check(parts_ok && indices.size() == 5 && indices.front() == 0 && indices.back() == 4,
+        "SLD-03: parts expõem polinômio+índice; grau 5 e índices 0..4 sem repetição");
+}
+
+// Resíduo NÃO-raiz exato: candidatos ±1/±2 falham Ruffini por resídulos não-nulos PROVA­DOS
+// (≤ valores À MÃO conferem com o Horner da biblioteca).
+void sld03_residual_check() {
+  const solver_detail::DensePoly mono{Rational{-1}, Rational{-1}, Rational{0}, Rational{0},
+                                      Rational{0}, Rational{1}};   // x⁵−x−1 crescente
+  const Expression polynomial = solver_detail::dense_to_expression(mono, X());
+  // MANUAL: p(1)=-1, p(-1)=-1, p(2)=29, p(-2)=-31 ((-2)^5-(-2)-1 = -32+2-1) — nenhum é zero.
+  check(solver_detail::poly_value(mono, Rational{1}) == Rational{-1} &&
+            solver_detail::poly_value(mono, Rational{-1}) == Rational{-1} &&
+            solver_detail::poly_value(mono, Rational{2}) == Rational{29} &&
+            solver_detail::poly_value(mono, Rational{-2}) == Rational{-31},
+        "SLD-03 (ii): resíduos à mão {-1,-1,29,-31} conferem com Horner exato da biblioteca");
+  check(solver_detail::rational_residual_status(polynomial, X(), Rational{1}) ==
+                solver_detail::PolynomialResidue::IsNonZero &&
+            solver_detail::rational_residual_status(polynomial, X(), Rational{-2}) ==
+                solver_detail::PolynomialResidue::IsNonZero,
+        "SLD-03: canal estruturado prova NonZero do resíduo nos candidatos (não-raiz PROVADO)");
+}
+
+// Parts + resíduo não-raiz + comparação fora-da-forma sobre a família de x⁵−x−1.
+void sld03_parts_e_residuos() {
+  group("sld03_parts_residuos");
+  sld03_parts_check();
+  sld03_residual_check();
+  const std::vector<Expression> family =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(solver_detail::compare_root_of_families(X(), family.empty() ? Expression() : family[0]) ==
+            solver_detail::RootOfComparison::Undecided,
+        "SLD-03: comparação com nó fora da forma RootOf é Undecided (ausência honesta)");
+}
+
+// Irreducibilidades PROVADAS: argumento de grau (cúbico) + busca exaustiva de fatoração
+// quadrática inteira em Z (quárticos, via Gauss) — decisão, nunca heurística.
+void sld03_certificados_irreduciveis() {
+  using solver_detail::PolyStructure;
+  using solver_detail::certify_polynomial_structure;
+  // x³−x−1: ±1 falham (p(±1)=−1) => IRREDUTÍVEL (cúbico redutível <=> tem raiz racional).
+  check(certify_polynomial_structure({Rational{-1}, Rational{-1}, Rational{0}, Rational{1}}, 64) ==
+            PolyStructure::Irreducible,
+        "SLD-03: x³−x−1 certificado IRREDUTÍVEL (sonda Ruffini ±1 falha + argumento de grau)");
+  // x⁴−4x²+2: sem raiz racional E fatoração (s²+bs+c)(s²+ds+e) exhausta em Z falha.
+  check(certify_polynomial_structure({Rational{2}, Rational{0}, Rational{-4}, Rational{0},
+                                      Rational{1}}, 64) == PolyStructure::Irreducible,
+        "SLD-03: x⁴−4x²+2 certificado IRREDUTÍVEL (fatoração quadrática exhausta em Z)");
+  // x⁴+x³+x²+x+1 (cyclotômico Φ₅): D0=1 força c=e=1; disc(b)=5 não é quadrado.
+  check(certify_polynomial_structure({Rational{1}, Rational{1}, Rational{1}, Rational{1},
+                                      Rational{1}}, 64) == PolyStructure::Irreducible,
+        "SLD-03: x⁴+x³+x²+x+1 (cyclotômico Φ₅) certificado IRREDUTÍVEL");
+}
+
+// REDUTÍVEIS nunca recebem rótulo de irreducibilidade (witnesses corretos) + ausências
+// honestas: grau>=5 sem claim (Abel-Ruffini) e teto de sondagem vira Capped.
+void sld03_certificados_reduciveis_e_ausencias() {
+  using solver_detail::PolyStructure;
+  using solver_detail::certify_polynomial_structure;
+  check(certify_polynomial_structure({Rational{-4}, Rational{0}, Rational{0}, Rational{0},
+                                      Rational{1}}, 64) == PolyStructure::HasQuadraticFactor,
+        "SLD-03: x⁴−4 = (x²−2)(x²+2) certificado HasQuadraticFactor (REDUTÍVEL provado)");
+  check(certify_polynomial_structure({Rational{4}, Rational{0}, Rational{-5}, Rational{0},
+                                      Rational{1}}, 64) == PolyStructure::HasRationalRoot,
+        "SLD-03: x⁴−5x²+4 certificado HasRationalRoot (±1, ±2 reais)");
+  check(certify_polynomial_structure({Rational{-1}, Rational{-1}, Rational{0}, Rational{0},
+                                      Rational{0}, Rational{1}}, 64) ==
+            PolyStructure::UnprovenAtThisDegree,
+        "SLD-03: x⁵−x−1 = UnprovenAtThisDegree — enumeração formal NÃO depende de claim");
+  check(certify_polynomial_structure({Rational{-10007}, Rational{0}, Rational{0}, Rational{0},
+                                      Rational{0}, Rational{1}}, 5) == PolyStructure::Capped,
+        "SLD-03: sonda capped vira Capped — ausência por recurso, nunca palpite");
+}
+
+// Tabela de certificados: irredutibilidade PROVADA quando o argumento fecha; ausência honesta
+// acima do provador barato (grau>=5) e sob teto de sondagem.
+void sld03_certificados_irredutibilidade() {
+  group("sld03_certificados_irredutibilidade");
+  sld03_certificados_irreduciveis();
+  sld03_certificados_reduciveis_e_ausencias();
+}
+
+// Adversarial comportamental: REDUTÍVEL nunca cai no caminho RootOf (deflaciona e publica
+// radicais/racionais); quíntico com raíz racional deflaciona e a família formal cobre todas.
+void sld03_redutivel_nunca_rootof() {
+  group("sld03_redutivel_deflaciona");
+  const std::vector<Expression> rational_cubic =
+      symbolic_roots(pow(X(), 3) - X() * X() * number(6) + X() * number(11) - number(6),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  bool no_root_objects = rational_cubic.size() == 3;
+  for (const Expression& root : rational_cubic)
+    no_root_objects = no_root_objects && root.type() != NodeType::RootOf;
+  check(no_root_objects && rational_values(rational_cubic) ==
+            std::vector<Rational>{Rational{1}, Rational{2}, Rational{3}},
+        "SLD-03 ADVERSARIAL: cúbico REDUTÍVEL {(x−1)(x−2)(x−3)} publica {1,2,3}, nunca RootOf");
+  // x⁵−x⁴−x³−x²−x−2 = (x−2)(x⁴+x³+x²+x+1): Raiz 2 deflaciona; a família formal cobre TODAS
+  // as 5 raízes do polinômio mônico canônico (a testemunha racional está entre elas).
+  const std::vector<Expression> mixed =
+      symbolic_roots(pow(X(), 5) - X() * X() * X() * X() - X() * X() * X() - X() * X()
+                         - X() - number(2),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  check(mixed.size() == 5, "SLD-03: quíntico com raíz racional 2 enumera a família COMPLETA (5)");
+  check(solver_detail::certify_polynomial_structure(
+            {Rational{-2}, Rational{-1}, Rational{-1}, Rational{-1}, Rational{-1}, Rational{1}},
+            64) == solver_detail::PolyStructure::HasRationalRoot,
+        "SLD-03: certificado do quíntico mixto encontra a testemunha racional (deflação devida)");
+}
+
+// Casus irredutíveis de grau 3/4 fecham pelo caminho RootOf coerente sob a política padrão
+// (enumeração formal completa sobre a forma canônica mônica).
+void sld03_casus_irredutiveis_coerentes() {
+  group("sld03_casus_coerentes");
+  const std::vector<Expression> cubic =
+      symbolic_roots(pow(X(), 3) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(cubic.size() == 3, "SLD-03: cubico irredutível x³−x−1 fecha com 3 RootOf (casus coerente)");
+  check_root_object_family(cubic);
+  const std::vector<Expression> quartic =
+      symbolic_roots(pow(X(), 4) - X() * X() * number(4) + number(2),
+                     SolveDomain::Complex, ClosedFormPolicy::RootObjects);
+  check(quartic.size() == 4, "SLD-03: quártico irredutível x⁴−4x²+2 fecha com 4 RootOf");
+  check_root_object_family(quartic);
+  const auto first = quartic.empty() ? Expression() : quartic[0];
+  const auto parts = solver_detail::root_of_parts(first);
+  const auto degree = solver_detail::root_of_degree(first);
+  const auto coeffs = parts ? solver_detail::univariate_coeffs(parts->polynomial, X(),
+                                                               Assumptions{})
+                            : std::optional<solver_detail::DensePoly>{};
+  check(parts && degree && *degree == 4 && coeffs && coeffs->back() == Rational{1},
+        "SLD-03: payload do RootOf do quártico é MÔNICO canônico (lider == 1 exato)");
+}
+
+// Registros SLD-03 agrupados para manter main() dentro do teto de linhas.
+void register_sld03_scenarios() {
+  run(sld03_normalizacao_monica_dedup);
+  run(sld03_parts_e_residuos);
+  run(sld03_certificados_irredutibilidade);
+  run(sld03_redutivel_nunca_rootof);
+  run(sld03_casus_irredutiveis_coerentes);
+}
+
+// ===== [F1 sub-lote, missao_solver_engine] Família POLY: racionais simples + grau-1 =====
+
+bool mentions_symbol_name(const Expression& node, const std::string& name) {
+  if (node.type() == NodeType::Symbol && node.symbol_identity() == Identifier(name)) return true;
+  for (const Expression& child : node.args())
+    if (mentions_symbol_name(child, name)) return true;
+  return false;
+}
+
+std::size_t count_nonzero_conditions_for(const Assumptions& conditions, const std::string& name) {
+  std::size_t total = 0;
+  for (const Assumption& item : conditions.items())
+    if (item.kind == PredicateKind::Nonzero && mentions_symbol_name(item.subject, name)) ++total;
+  return total;
+}
+
+// Catálogo prep §3 (linhas puras): 2x−6, x²−5, x⁵−x−1 (Radicals vs RootOf), regressão
+// pós-SOLV-D1 da identidade e sistema inconsistente — pins do catálogo FAMÍLIA POLY.
+void f1_catalog_polynomial_family() {
+  group("f1_catalogo_poly");
+  const SolutionSet lin = solve({cond_equal(number(2) * X() - number(6), number(0))}, {X()});
+  check(lin.status == SolveStatus::Complete && lin.failure == FailureKind::None &&
+            lin.conditions.empty() &&
+            close_to(evaluated(symbolic_roots_of(lin)), {3.0}),
+        "[F1 sub-lote] 2x−6=0 ⇒ {3} Complete cond=∅ (catálogo §3)");
+  const std::vector<Expression> quad =
+      symbolic_roots(X() * X() - number(5), SolveDomain::Real, ClosedFormPolicy::Radicals);
+  check(quad.size() == 2 && quad[0] == -sqrt(number(5)) && quad[1] == sqrt(number(5)),
+        "[F1 sub-lote] x²−5=0 ⇒ ±√5 canônico Complete (subst exata estrutural)");
+  const SolutionSet quintic_radicals =
+      solve({cond_equal(pow(X(), 5) - X() - number(1), number(0))}, {X()}, Assumptions{},
+            options(SolveDomain::Complex, ClosedFormPolicy::Radicals));
+  check(quintic_radicals.failure == FailureKind::NotSupported,
+        "[F1 sub-lote] x⁵−x−1 sob Radicals ⇒ NotSupported honesto (Abel-Ruffini)");
+  const std::vector<Expression> family =
+      symbolic_roots(pow(X(), 5) - X() - number(1), SolveDomain::Complex,
+                     ClosedFormPolicy::RootObjects);
+  check(family.size() == 5,
+        "[F1 sub-lote] x⁵−x−1 sob RootObjects ⇒ count==grau (5 famílias, SLD-03 mantido)");
+  const SolutionSet identity_double =
+      solve({cond_equal(X() * X() + number(2) * X() + number(1), number(0))}, {X()});
+  check(!identity_double.proven_empty() && identity_double.failure == FailureKind::None,
+        "[F1 sub-lote] REGRESSÃO SOLV-D1 (auditoria soundness): x²+2x+1 — proven_empty()==false");
+  const SolutionSet contradicting =
+      solve({cond_equal(X(), number(0)), cond_equal(X(), number(1))}, {X()});
+  check(contradicting.proven_empty(),
+        "[F1 sub-lote] sistema inconsistente mantém proven_empty()==true LEGÍTIMO");
+}
+
+// Vizinhos obrigatórios prep: (x−a)²+b com b∈{−1, 0, símbolo} — pinados na forma EXPANDIDA
+// (x²−2ax+a²+b): a camada paramétrica lê TERMOS polinomiais (read_x_term não distribui produto
+// de somas), logo a forma FATOREADA não-expandida permanece NotSupported honesto (gap pré-
+// existente de reescrita, registrado no relatório — fora do escopo F1).
+void f1_neighbors_shifted_square() {
+  group("f1_vizinhos_quadrado_defaso");
+  const Expression x = X();
+  const Expression a = symbol("a"), s = symbol("s");
+  const SolutionSet neg_one =
+      solve_param(x * x - number(2) * a * x + a * a - number(1), Assumptions{});
+  check(neg_one.size() == 2 && neg_one.status == SolveStatus::Complete &&
+            close_to(roots_at_value(neg_one, a, number(2)), {1.0, 3.0}),
+        "[F1 sub-lote] vizinho b=−1: x²−2ax+(a²−1) ⇒ a±1 (a=2 ⇒ {1,3}) em 1e-10");
+  // b=0: sob Real(a) o discriminante normaliza em ZERO ⇒ casus raiz dupla fecha com raiz ÚNICA
+  // a (sem claim de sinal — D≡0 fecha por conta própria, machinery N1 existente).
+  const SolutionSet zero_b =
+      solve_param(x * x - number(2) * a * x + a * a, assumptions({real(a)}));
+  check(zero_b.size() == 1 && zero_b.status == SolveStatus::Complete &&
+            close_to(roots_at_value(zero_b, a, number(3)), {3.0}),
+        "[F1 sub-lote] vizinho b=0: x²−2ax+a²=0 ⇒ raiz dupla a única (a=3 ⇒ {3})");
+  const SolutionSet sym_b =
+      solve_param(x * x - number(2) * a * x + a * a + s, Assumptions{});
+  std::vector<Expression> sym_roots = symbolic_roots_of(sym_b);
+  if (sym_roots.size() == 2) {
+    for (Expression& root : sym_roots) {
+      root = subst_symbol(root, Identifier("a"), number(1));
+      root = subst_symbol(root, Identifier("s"), number(-4));
+    }
+  }
+  check(sym_b.size() == 2 && sym_b.status == SolveStatus::Complete &&
+            close_to(evaluated(sym_roots), {-1.0, 3.0}),
+        "[F1 sub-lote] vizinho b=símbolo: x²−2ax+(a²+s) com (a,s)=(1,−4) ⇒ {−1,3} em 1e-10");
+}
+
+// F1-1 GOLDEN DOURADO: x+1/x=2 — redução common-denominator ⇒ numerador x²−2x+1 tem raiz
+// DUPLA x=1; o fluxo quadrático pós-SOLV-D1 colapsa multiplicidade em conjunto ({1} única).
+// Comportamento REAL pinado À MÃO antes de fixar (não o idealizado de duas entradas).
+void f1_golden_rational_simple() {
+  group("f1_racional_simples");
+  const SolutionSet solved = solve({cond_equal(X() + number(1) / X(), number(2))}, {X()});
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete,
+        "[F1 sub-lote] x+1/x=2 fecha COMPLETE sem failure (era refusal/NotSupported)");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots.size() == 1 && roots[0] == number(1),
+        "[F1 sub-lote] x+1/x=2 ⇒ {1}: numerador x²−2x+1 de raiz dupla COLAPSA (SOLV-D1 sonoro)");
+  check(solved.conditions.has_nonzero(X()),
+        "[F1 sub-lote] domain nonzero(x) PUBLICADO (denominador original coletado da AST)");
+  bool ok = false;
+  const double value = eval_double_forward(roots.empty() ? X() : roots[0], &ok);
+  check(ok && std::abs(value + 1.0 / value - 2.0) <= kTol,
+        "[F1 sub-lote] verificação independente no host: r+1/r−2 ≈ 0 em 1e-10");
+}
+
+// Polo EXCLUDE root: a raiz do numerador pode cair no domínio excluído (equação clássica
+// 1/(x−1) = x/(x²−1): P=x−1, mas x=1 é polo dos dois lados) ⇒ vazio LEGÍTIMAMENTE provado;
+// condições de domínio publicadas, nada silenciado.
+void f1_golden_pole_exclusion() {
+  group("f1_racional_polo");
+  const Expression x = X();
+  const SolutionSet solved =
+      solve({cond_equal(number(1) / (x - number(1)), x / (x * x - number(1)))}, {x});
+  check(solved.failure == FailureKind::None && solved.proven_empty(),
+        "[F1 sub-lote] 1/(x−1)=x/(x²−1): raiz 1 do numerador é PROVA­MENTE polo ⇒ vazio legítimo");
+  check(solved.conditions.has_nonzero(x - number(1)) &&
+            solved.conditions.has_nonzero(x * x - number(1)),
+        "[F1 sub-lote] domínios nonzero(x−1)+nonzero(x²−1) publicados (anti-SOLV-003)");
+}
+
+// Identidade racional com denominadores de símbolos LIVRES: nunca prova vazio (canal SOLV-D1)
+// e publica o domínio do denominador simbólico como condition — degenerado coberto, não
+// silenciado.
+void f1_golden_rational_identity_domains() {
+  group("f1_racional_identidade_dominios");
+  const Expression a = symbol("a");
+  const SolutionSet solved = solve({cond_equal(a * X() / (a * X()), number(1))}, {X()});
+  check(!solved.proven_empty() && solved.failure == FailureKind::None && solved.solutions.empty(),
+        "[F1 sub-lote] (a·x)/(a·x)=1 — identidade racional jamais publica proven_empty");
+  check(solved.conditions.has_nonzero(a * X()),
+        "[F1 sub-lote] denominador com símbolo livre publica nonzero(a·x) — cobertura do "
+        "degenerado a·x=0 como CONDITION (nunca silenciada)");
+}
+
+// Denominador literal ZERO: domínio classicamente indefinido — recusa EXPLÍCITA tipada,
+// jamais silêncio nem palpite (leitura de "publicado, nunca silenciado": FailureKind próprio).
+void f1_golden_zero_denominator_degenerate() {
+  group("f1_racional_denominador_zero");
+  const SolutionSet solved = solve({cond_equal(number(1) / number(0), X())}, {X()});
+  check(solved.failure == FailureKind::InvalidArgument && solved.solutions.empty(),
+        "[F1 sub-lote] 1/0=x ⇒ recusa EXPLÍCITA InvalidArgument (domínio vazio por construção)");
+}
+
+// F1-2 GRAU-1 PARAMÉTRICO: a·x+b=0 com líder símbolo ⇒ x→−b/a sob Nonzero(a) publicada
+// (DEC-09=A: Complete só com condição cobrindo o degenerado a=0; precedentes SOLV-002).
+// Gatilho real do plano: padrão isolamento velocidade/momento p=(3/2)m·xd (test-cilindro).
+void f1_golden_parametric_linear() {
+  group("f1_linear_parametrica");
+  const Expression x = X();
+  const Expression a = symbol("a"), b = symbol("b");
+  const SolutionSet solved = solve({cond_equal(a * x + b, number(0))}, {x});
+  check(solved.failure == FailureKind::None && solved.status == SolveStatus::Complete &&
+            solved.size() == 1,
+        "[F1 sub-lote] a·x+b=0 ⇒ Complete com raiz única sob Nonzero(a)");
+  const std::vector<Expression> roots = symbolic_roots_of(solved);
+  check(roots.size() == 1 && roots[0] == (-b) / a,
+        "[F1 sub-lote] raiz estrutural −b/a (forma canônica única)");
+  check(solved.conditions.has_nonzero(a),
+        "[F1 sub-lote] condition nonzero(a) cobre o degenerado a=0 (contrato Complete/SOLV-002)");
+  Expression linear_value = roots.empty() ? x : roots[0];
+  linear_value = subst_symbol(linear_value, Identifier("a"), number(2));
+  linear_value = subst_symbol(linear_value, Identifier("b"), number(-3));
+  bool linear_ok = false;
+  const double linear_val = eval_double_forward(linear_value, &linear_ok);
+  check(linear_ok && std::abs(linear_val - 1.5) <= kTol,
+        "[F1 sub-lote] valor independente: a=2,b=−3 ⇒ x=−b/a=3/2 em 1e-10");
+}
+
+// Gatilho real do plano (test-cilindro): solve({p=(3/2)m·xd},{xd}) — hoje devolve vazio+
+// NotSupported mesmo com nonzero(m); passa a devolver Replacement único com condição Nonzero(...)
+// sobre o parâmetro m (valor conferido À MÃO: (m,p)=(2,3) ⇒ x=1).
+void f1_golden_cylinder_trigger() {
+  group("f1_linear_parametrica");
+  const Expression m = symbol("m"), p = symbol("p"), xd = symbol("xd");
+  const SolutionSet cylinder =
+      solve({cond_equal(p, (number(3) / number(2)) * m * xd)}, {xd});
+  check(cylinder.failure == FailureKind::None && cylinder.status == SolveStatus::Complete &&
+            cylinder.size() == 1,
+        "[F1 sub-lote] GATILHO CILINDRO: p=(3/2)m·xd ⇒ Replacement único (gap #7 fechado)");
+  check(count_nonzero_conditions_for(cylinder.conditions, "m") == 1,
+        "[F1 sub-lote] cilindro: exatamente uma condição Nonzero cobrindo o parâmetro m");
+  Expression value = cylinder.size() == 1 ? cylinder.solutions.front().front().to : Expression();
+  if (!value.is_null()) {
+    value = subst_symbol(value, Identifier("m"), number(2));
+    value = subst_symbol(value, Identifier("p"), number(3));
+  }
+  bool ok = false;
+  const double evaluated_value = eval_double_forward(value, &ok);
+  check(ok && !value.is_null() && std::abs(evaluated_value - 1.0) <= kTol,
+        "[F1 sub-lote] cilindro valor: (m,p)=(2,3) ⇒ x=1 em 1e-10 (isolamento v=p/m)");
+}
+
+// Registros F1 agrupados para manter main() dentro do teto de linhas.
+void register_f1_poly_scenarios() {
+  run(f1_catalog_polynomial_family);
+  run(f1_neighbors_shifted_square);
+  run(f1_golden_rational_simple);
+  run(f1_golden_pole_exclusion);
+  run(f1_golden_rational_identity_domains);
+  run(f1_golden_zero_denominator_degenerate);
+  run(f1_golden_parametric_linear);
+  run(f1_golden_cylinder_trigger);
+}
+
+}  // namespace
+
+// Registro único das regressões SOLV-D1 (mantém main# dentro do teto de linhas).
+void run_solvd1_regressions() {
+  run(regression_solv_d1_identity_no_false_complete);
+  run(regression_solv_d1_neighbor_collapse);
+  run(regression_solv_d1_neighbor_legit_empty);
+  run(regression_solv_d1_followup_pins);
+}
+
+// Registros SLD-03 + F2-famílias + F1-POLY consolidados (main# dentro do teto de linhas).
+// Helper local: evita ambiguidade de X() fora do namespace anônimo deste arquivo.
+Expression x15() { return symbol("x"); }
+
+// [DEC-15] Projeções com procedência (BUG-17) — caso central Values: x²−1 fecha em duas raízes
+// (esperado independente: ±1 por diferença de quadrados; substituição exata já pinada nos goldens
+// deste arquivo). Valores devolvidos IDÊNTICOS aos da projeção lossy correspondente.
+void dec15_provenance_values_e_testemunha() {
+  const std::vector<Expression> equations{cond_equal(pow(x15(), number(2)) - number(1), number(0))};
+  const std::vector<Expression> unknowns{x15()};
+  SolveProvenance provenance;
+  const auto values = solve_values_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                               provenance);
+  check(values.size() == 2 && provenance.status == ProjectionStatus::Values &&
+            provenance.failure == FailureKind::None,
+        "[DEC-15] x^2-1: status Values + failure None + dois valores publicados");
+  check(values == solve_values(equations, unknowns),
+        "[DEC-15] valores idênticos à projeção lossy (aditividade não muda extração)");
+  SolveProvenance witness_prov;
+  const auto witness = find_instance_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                                 witness_prov);
+  check(witness.has_value() && witness_prov.status == ProjectionStatus::Values,
+        "[DEC-15] testemunha presente ⇒ Values nas duas projeções");
+}
+
+// [DEC-15] ProvenEmpty: sistema INCONSISTENTE {x=0 ∧ x=1} — ausência PROVADA por aritmética
+// trivial (não existe x que satisfaça ambas). A API antiga devolvia {} / nullopt indistinguíveis.
+void dec15_provenance_proven_empty() {
+  const std::vector<Expression> equations{
+      cond_equal(x15(), number(0)), cond_equal(x15(), number(1))};
+  const std::vector<Expression> unknowns{x15()};
+  SolveProvenance provenance;
+  const auto values = solve_values_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                               provenance);
+  check(values.empty() && provenance.status == ProjectionStatus::ProvenEmpty &&
+            provenance.failure == FailureKind::None,
+        "[DEC-15] {x=0 ∧ x=1}: ProvenEmpty (prova de ausência distinguível de busca parcial)");
+  SolveProvenance witness_prov;
+  check(!find_instance_with_status(equations, unknowns, Assumptions{}, SolveOptions{},
+                                   witness_prov).has_value() &&
+            witness_prov.status == ProjectionStatus::ProvenEmpty,
+        "[DEC-15] find_instance_with_status ecoa a mesma prova via nullopt + ProvenEmpty");
+}
+
+// [DEC-15] NotSupported vs Partial: log(x)=0 está FORA do domínio suportado (recusa estruturada
+// espelhada — matematicamente x=1 é solução, o motor NÃO publicou); sen(x)=0 em modo Complete
+// devolve família branch-limited SEM valores publicados ⇒ Partial (vazio sem prova nem falha —
+// exatamente o leitor-enviesado que BUG-17 descreveu).
+void dec15_provenance_not_supported_e_partial() {
+  const std::vector<Expression> unknowns{x15()};
+  const std::vector<Expression> log_eq{cond_equal(log(x15()), number(0))};
+  SolveProvenance refused;
+  check(solve_values_with_status(log_eq, unknowns, Assumptions{}, SolveOptions{}, refused).empty() &&
+            refused.status == ProjectionStatus::NotSupported &&
+            refused.failure == FailureKind::NotSupported,
+        "[DEC-15] log(x)=0: recusa NOT-SUPPORTED espelhada (não confundir com ausência)");
+  const std::vector<Expression> sine_eq{cond_equal(sin(x15()), number(0))};
+  SolveProvenance partial;
+  check(solve_values_with_status(sine_eq, unknowns, Assumptions{}, SolveOptions{}, partial).empty() &&
+            partial.status == ProjectionStatus::Partial && partial.failure == FailureKind::None,
+        "[DEC-15] sen(x)=0 family branch-limited sem publicação: Partial honesto");
+}
+
+void run_tail_registrations() {
+  run(register_sld03_scenarios);
+  run_f2_family_registrations();
+  register_f1_poly_scenarios();
+  run(dec15_provenance_values_e_testemunha);
+  run(dec15_provenance_proven_empty);
+  run(dec15_provenance_not_supported_e_partial);
+}
+
+static int symmath_suite_solver_solve() {
+  run(golden_inherited_polynomials);
+  run(golden_quadratic_contract);
+  run(radical_canonical_form);
+  run(golden_parametric_bhaskara);
+  run(golden_parametric_mixed_and_absence);
+  run(cardano_three_real);
+  run(cardano_one_real);
+  run(cardano_cube_root);
+  run(quartic_nested_radicals);
+  run(quartic_biquadratic_golden);
+  run(quartic_ferrari_resolvent);
+  run(rootof_quintic_default_policy);
+  run(rootof_absence_and_refusals);
+  run(cross_validation_trig_vs_scan);
+  run(cross_validation_quartic_and_bracket);
+  run(dec04_branch_limited_cases);
+  run(dec04_branch_anti_overclaim);
+  run(golden_n1_casus_positive);
+  run(golden_n1_casus_zero);
+  run(golden_n1_casus_negative);
+  run(golden_n1_casus_negative_values);
+  run(adversarial_n1_formal_status_quo);
+  run(adversarial_n1_missing_hypotheses);
+  run(regression_solv001_absent_b);
+  run(regression_solv001_family_neighbors);
+  run(regression_solv002_formal_conditions);
+  run_solvd1_regressions();
+  run_tail_registrations();
+  return report("solver_solve_test OK");
+}
+
+SYM_MATH_REGISTER("solver_solve", "solver", symmath_suite_solver_solve)

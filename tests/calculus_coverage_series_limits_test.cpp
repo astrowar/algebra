@@ -1,0 +1,297 @@
+// COBERTURA MATEMÁTICA — casos curtos ainda não cobertos nas famílias séries/limites e vizinhas
+// óbvias (integrais definidas/somas numéricas, derivadas de ordem superior). Lote "cobertura hoje"
+// (dono: "crie testes e veja a cobertura deles hoje"); medido na HEAD do lote contra
+// docs/reference/gap_series_limites_wolfram.md (matriz 26 itens) sem tocar src/include.
+//
+// METODOLOGIA (CONVENTIONS.md):
+//   * M1 — TODO esperado foi calculado POR OUTRO MEIO, nunca da saída do motor: coeficientes de
+//     série e limites por derivação à mão conferidos com SymPy 1.14 (series/limit); integrais
+//     numéricas e somas por mpmath dps≥60 (quad / Sum.doit). As constantes abaixo citam o oráculo.
+//   * M3/A5 — toda ausência é AFIRMAÇÃO explícita com o canal de status quando existe
+//     (LimitStatus/FailureKind/IntegrationStatus/NumericStatus). Séries NÃO têm canal FailureKind
+//     (SeriesData carrega expression=nulo), então os gaps de série afirmam `.is_null()` com a
+//     técnica que os destravaria nomeada no descritor (precedente: series_degenerados).
+//   * M2 — tolerâncias só pelas constantes canônicas; caminhos racionais comparam EXATOS por
+//     igualdade estrutural (Rational), incluindo a contenção de intervalo das somas/approximações.
+//
+// CLASSIFICAÇÃO DO LOTE (medida; zero DEFITO):
+//   PASS              = o motor publica o valor correto (séries transcendentais profundas,
+//                       GLD-01 em formas 0/0 novas, derivadas de ordem alta/mistas, nintegrate,
+//                       nsum finita exata e infinita cotada).
+//   AUSENTE-HONRA     = recusa estruturada COM motivo/canal nomeado e contrato já declarado
+//                       (DEC-25 paramétrico, LIM-OSC-WIDE sub-cobertura, primitiva e^{−x²} presa
+//                       à ilha Complex CPL-04/DEC-02). Teste pinagens a AUSÊNCIA — nunca falha.
+//   FALTA-CAPACIDADE  = ausência honesta que expõe técnica ainda inexistente; marcada com
+//                       capability_gap(...) abaixo (o marcador documenta o esperado futuro; quando
+//                       a técnica chegar ESTE teste vira gatilho visível, não regressão silenciosa).
+#include "harness.hpp"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+Expression one_over(const Expression& u) { return pow(u, number(-1)); }
+Expression div_e(const Expression& a, const Expression& b) { return make_mul({a, one_over(b)}); }
+
+// Coeficiente racional de x^k lido pela API PÚBLICA sobre normal_series(...) — o residual O(...)
+// contamina coefficient() direto no termo constante (medido: coeff(0) devolve add(O(...),1));
+// normalizar antes é o caminho público canônico (M4: forma→dump, valor→estrutura).
+std::optional<Rational> serie_coeff(const SeriesData& data, long long k) {
+  if (data.expression.is_null()) return std::nullopt;
+  const auto got = coefficient(normal_series(data), X(), k);
+  if (got.is_null()) return std::nullopt;
+  return got.try_rational();
+}
+
+bool coeff_is(const SeriesData& data, long long k, const Rational& expected) {
+  const auto got = serie_coeff(data, k);
+  return got && *got == expected;
+}
+
+bool coeff_absent(const SeriesData& data, long long k) { return !serie_coeff(data, k).has_value(); }
+
+// Contenção exata de intervalo por multiplicação cruzada de INTEIROS ([c−r,c+r] toca [lo,hi]):
+// caminhos com oráculo externo comparam por igualdade estrutural, sem epsilon solto (M2).
+bool interval_overlap(const Rational& c, const Rational& r, const Rational& lo, const Rational& hi) {
+  const Integer numerator = c.numerator(), denominator = c.denominator();
+  const Integer radius_numerator = r.numerator(), radius_denominator = r.denominator();
+  const Integer shared = denominator * radius_denominator;
+  const Integer upper_sum = numerator * radius_denominator + radius_numerator * denominator;
+  const Integer lower_difference = numerator * radius_denominator - radius_numerator * denominator;
+  const bool above_lo = !(upper_sum * lo.denominator() < lo.numerator() * shared);
+  const bool below_hi = !(lower_difference * hi.denominator() > hi.numerator() * shared);
+  return above_lo && below_hi;
+}
+
+// Marcador capability_gap: afirma explicitamente a AUSÊNCIA observada hoje (M3) e registra o
+// ESPERADO FUTURO + técnica no descritor. Ausência NÃO enfraquece nem falha a suíte; quando a
+// técnica for implementada o check inverte de propósito (gatilho) e o caso migra p/ assert de valor.
+void capability_gap(const char* tecnica, bool ausencia_observada, const std::string& esperado_futuro,
+                    const std::string& descricao) {
+  check(ausencia_observada,
+        std::string("[capability-gap ") + tecnica + "] " + descricao + " — esperado futuro: " +
+            esperado_futuro);
+}
+
+// Limite publicado como Exists exige canal limpo ANTES do valor (A5): status primeiro.
+bool limit_exists_with(const Expression& expr, const Expression& target, const Rational& expected,
+                       Direction dir = {}) {
+  const LimitResult result = limit(expr, limit_point(X(), target, dir));
+  if (result.status != LimitStatus::Exists || !result.resolved()) return false;
+  const auto value = result.value.try_rational();
+  return value && *value == expected;
+}
+
+}  // namespace
+
+// --- SÉRIES: expansão profunda de funções já suportadas (PASS medido) ------------------------
+void cov_serie_transcendentais_profundas() {
+  group("cov_serie_taylor_profunda");
+  // M1 SymPy: series(sin,x,0,9) = x − x³/6 + x⁵/120 − x⁷/5040 + O(x⁹) — termo profundo novo.
+  const SeriesData sine9 = taylor(sin(X()), X(), 9);
+  check(coeff_is(sine9, 7, Rational(-1, 5040)) && coeff_is(sine9, 5, Rational(1, 120)),
+        "sin@0 o9: c₇=−1/5040 e c₅=1/120 (SymPy series; goldens anteriores paravam em o7)");
+  check(sine9.order == 9, "sin o9: metadado de ordem exclusivo honrado");
+
+  // M1 SymPy: tan = x + x³/3 + 2x⁵/15 + O(x⁶).
+  const SeriesData tangent = taylor(tan(X()), X(), 6);
+  check(coeff_is(tangent, 1, Rational{1}) && coeff_is(tangent, 3, Rational(1, 3)) &&
+            coeff_is(tangent, 5, Rational(2, 15)),
+        "tan@0 o6: x + x³/3 + 2x⁵/15 (paridade ímpar completa)");
+  check(coeff_absent(tangent, 2) && coeff_absent(tangent, 4), "tan@0 o6: termos pares ausentes");
+
+  // M1 SymPy: exp(sin x) = 1 + x + x²/2 − x⁴/8 + O(x⁵) (c₃=0 é omitido da árvore).
+  const SeriesData exp_sin = taylor(exp(sin(X())), X(), 5);
+  check(coeff_is(exp_sin, 0, Rational{1}) && coeff_is(exp_sin, 1, Rational{1}) &&
+            coeff_is(exp_sin, 2, Rational(1, 2)) && coeff_is(exp_sin, 4, Rational(-1, 8)),
+        "exp(sin x)@0 o5: 1 + x + x²/2 − x⁴/8 (composição via rota de derivação)")
+      ;
+  check(coeff_absent(exp_sin, 3), "exp(sin x)@0 o5: c₃=0 omitido (ausência ≠ zeros inventados)");
+}
+
+void cov_serie_racionais_e_inversas() {
+  group("cov_serie_geometrica_e_arctan");
+  // M1 à mão: 1/(1−x)@0 o6 = Σₖ xᵏ, k=0..5 (série geométrica formal).
+  const SeriesData geometrica = taylor(one_over(make_add({number(1), mul({number(-1), X()})})), X(), 6);
+  bool todos_um = true;
+  for (long long k = 0; k < 6; ++k) todos_um = todos_um && coeff_is(geometrica, k, Rational{1});
+  check(todos_um, "1/(1−x)@0 o6: coeficientes 1,1,1,1,1,1 (geométrica formal fechada)");
+
+  // M1 SymPy: arctan = x − x³/3 + O(x⁵) — trig inversa cuja rota de derivação JÁ funciona.
+  const SeriesData arc_tan = taylor(arctan(X()), X(), 5);
+  check(coeff_is(arc_tan, 1, Rational{1}) && coeff_is(arc_tan, 3, Rational(-1, 3)),
+        "arctan@0 o5: x − x³/3 (SymPy series(asin→tan invert); canal de Maclaurin vivo)");
+  check(coeff_absent(arc_tan, 0) && coeff_absent(arc_tan, 2), "arctan@0 o5: termos pares ausentes");
+}
+
+// Gaps de série medidos @HEAD (todos null): cada caso afirma a ausência e grava o esperado futuro.
+void cov_serie_gaps_capability() {
+  group("cov_serie_gaps_documentados");
+  const Expression x = X();
+  capability_gap("SER-BIN", taylor(sqrt(make_add({number(1), x})), x, 5).expression.is_null(),
+                 "√(1+x)@0 o5 = 1 + x/2 − x²/8 + x³/16 − 5x⁴/128 + O(x⁵)",
+                 "potência fracionária em Maclaurin cai em null (recusa onde Wolfram expande)");
+  capability_gap("SER-LAU", taylor(one_over(x), x, 3).expression.is_null(), "1/x@0 = a própria 1/x",
+                 "Laurent trivial em polo simples retorna null (pré-requisito de resíduos)");
+  capability_gap("SER-LAU", taylor(div_e(sin(x), x), x, 7).expression.is_null(),
+                 "sin(x)/x@0 o7 = 1 − x²/6 + x⁴/120 − x⁶/5040 + O(x⁷)",
+                 "singularidade removível sin(x)/x não tem expansão (0/0 na avaliação central)");
+  capability_gap("SER-TIGINV", taylor(arcsin(x), x, 7).expression.is_null(),
+                 "arcsin(x)@0 o7 = x + x³/6 + 3x⁵/40 + O(x⁷)",
+                 "assimetria medida: arctan expande e arcsin cai em null (nova linha p/ TODO §2 SER)");
+}
+
+// --- LIMITES: formas 0/0 novas via técnica geral série+líder (GLD-01, commit f6ba677) ---------
+void cov_limite_formas_indeterminadas() {
+  group("cov_limite_gld01_formas_novas");
+  // M1 SymPy limit() dos cinco casos; todos rationais exatos — comparação estrutural (M2).
+  const Expression x = X();
+  check(limit_exists_with(div_e(make_add({log(make_add({number(1), x})), mul({number(-1), x}),
+                                          mul({rational(1, 2), pow(x, 2)})}),
+                                pow(x, 3)),
+                           number(0), Rational(1, 3)),
+        "(log(1+x) − x + x²/2)/x³ @0 = 1/3 (SymPy limit; forma log-nova do GLD-01)");
+  check(limit_exists_with(div_e(make_add({exp(x), number(-1), mul({number(-1), x})}), pow(x, 2)),
+                           number(0), Rational(1, 2)),
+        "(eˣ − 1 − x)/x² @0 = 1/2 (SymPy limit; expoencial em 0/0)");
+  check(limit_exists_with(div_e(make_add({cos(x), number(-1), mul({rational(1, 2), pow(x, 2)}),
+                                          mul({rational(-1, 24), pow(x, 4)})}),
+                                pow(x, 6)),
+                           number(0), Rational(-1, 720)),
+        "(cos x − 1 + x²/2 − x⁴/24)/x⁶ @0 = −1/720 (sinal NEGATIVO confirmado por SymPy — o "
+        " erro de sinal '1/720' foi capturado pelo oráculo externo, M1)");
+  check(limit_exists_with(div_e(make_add({sec(x), number(-1), mul({rational(-1, 2), pow(x, 2)})}),
+                                pow(x, 4)),
+                           number(0), Rational(5, 24)),
+        "(sec x − 1 − x²/2)/x⁴ @0 = 5/24 (SymPy limit; sec via 1/cos na rota geral)");
+  check(limit_exists_with(div_e(make_add({pow(make_add({number(1), x}), rational(1, 3)), number(-1)}),
+                                x),
+                           number(0), Rational(1, 3)),
+        "((1+x)^{1/3} − 1)/x @0 = 1/3 (GLD-01 cobre expoente RACIONAL em limites mesmo sem "
+        " série de potências fracionárias — fronteira medida da matriz M12×L-b)");
+}
+
+// Ausências HONRAS pinadas (contrato, não defeito): DEC-25 e LIM-OSC-WIDE.
+void cov_limite_ausencias_honras_dec25_osc() {
+  group("cov_limite_ausencia_dec25_osc_wide");
+  // DEC-25 @41a2bdc (LIM-GLD-GAPS adiado-com-gatilho): paramétrico permanece Unknown estruturado
+  // — failure=None significa "Unknown não-fabricado", nunca Exists espúrio (probe L04 reproduzido).
+  const Expression a = symbol("a");
+  const LimitResult parametrico =
+      limit(div_e(mul({a, sin(mul({a, X()}))}), X()), limit_point(X(), number(0)));
+  check(parametrico.status == LimitStatus::Unknown && !parametrico.resolved() &&
+            parametrico.failure == FailureKind::None,
+        "DEC-25/LIM-GLD-GAPS: a·sen(a·x)/x @0 permanece Unknown estruturado (failure None — "
+        "adiado-com-gatilho, ausência-honesta definitiva enquanto não-gatilhado)");
+  // L-g/LIM-OSC-WIDE (gap-analysis Wolfram): o gate `oscillatory` só publica Bounded com fator
+  // Pow expoente-negativo; sen(x)@+∞ devolve Unknown honesto although |sen x|≤1 (sub-cobertura
+  // declarada, NÃO fabrication — Unknown ≠ falso). Flip futuro exigiria golden público.
+  const LimitResult oscilante = limit(sin(X()), limit_point(X(), positive_infinity()));
+  check(oscilante.status == LimitStatus::Unknown && !oscilante.resolved(),
+        "LIM-OSC-WIDE: sen(x)@+∞ permanece Unknown (gate oscillatory não classifica argumento "
+        "limitado-em-x como Bounded; ausência honesta declarada, não bug)");
+}
+
+// --- DERIVADAS de ordem superior e mistas ------------------------------------------------------
+void cov_derivadas_ordem_superior() {
+  group("cov_derivadas_ordem_alta_mistas");
+  // M1 SymPy diff(): d⁵/dx⁵ sen = cos (ciclo de período 4: 5≡1 mod 4).
+  check(equivalent(differentiate(sin(X()), X(), 5), cos(X())),
+        "d⁵/dx⁵ sen(x) = cos(x) (ciclo de derivação mod 4; SymPy diff verificado)");
+  // M1 SymPy: d⁴/dx⁴ e^{2x} = 16 e^{2x}.
+  check(equivalent(differentiate(exp(mul({number(2), X()})), X(), 4),
+                   make_mul({number(16), exp(mul({number(2), X()}))})),
+        "d⁴/dx⁴ e^{2x} = 16·e^{2x} (regra da cadeia iterada; SymPy diff verificado)");
+  // M1 regra do produto duas vezes: d²/dx² (x·sen x) = 2cos x − x·sen x.
+  check(equivalent(differentiate(make_mul({X(), sin(X())}), X(), 2),
+                   make_add({make_mul({number(2), cos(X())}),
+                             mul({number(-1), make_mul({X(), sin(X())})})})),
+        "d²/dx² (x·sen x) = 2·cos x − x·sen x (regra do produto aplicada duas vezes; SymPy diff)");
+  // M1 à mão: ∂²/∂x∂y (x·y²) = ∂/∂y(y²) = 2y — exato estrutural (Integer, sem epsilon).
+  check(equivalent(differentiate(make_mul({X(), pow(Y(), 2)}),
+                                 {diff_var(X()), diff_var(Y())}),
+                   mul({number(2), Y()})),
+        "∂²/∂x∂y (x·y²) = 2y (parciais mistas na ordem literal DiffVar; SymPy diff verificado)");
+}
+
+// --- INTEGRAIS: ausência não-elementar presa à ilha Complex + gap SER-CROSS-I -------------------
+void cov_integral_primitiva_nao_elementar() {
+  group("cov_integral_erf_ausencia_honesta");
+  // M1/SymPy: ∫e^{−x²}dx = √π·erf(x)/2 fora do mundo elementar. A engine RECUSA com motivo
+  // nomeado (unevaluated + NotSupported) — ausência honesta; a primitiva real depende da ilha
+  // Complex (NUM-CONTOUR/CPL-04/DEC-02), decisão pendente, não fila de implementação.
+  const IntegrationResult primitiva = integrate(exp(mul({number(-1), pow(X(), 2)})), X());
+  check(primitiva.status == IntegrationStatus::Unevaluated && !primitiva.resolved() &&
+            primitiva.failure == FailureKind::NotSupported,
+        "∫e^{−x²}dx: recusa ESTRUTURADA not-supported (sem primitiva elementar; erf preso à "
+        "ilha Complex CPL-04/DEC-02 — ausência-honesta com canal, nunca palpite)");
+}
+
+void cov_integral_termo_a_termo_gap() {
+  group("cov_integral_ser_cross_i_gap");
+  // Medido @HEAD: limite superior SIMBÓLIO derruba a FTC (try_rational falha → NotSupported).
+  // A técnica que fecha é SER-CROSS-I (proposta P3 da matriz gap): integrar monômio em Q e
+  // residual +1 ordem. Esperado futuro verificado por SymPy series(integrate(e^{−t²},(t,0,x))).
+  const Expression t = symbol("t");
+  const IntegrationResult definida_simbolica =
+      integrate_definite(exp(mul({number(-1), pow(t, 2)})), IteratedRange{t, number(0), X()});
+  capability_gap("SER-CROSS-I",
+                 definida_simbolica.status == IntegrationStatus::Unevaluated &&
+                     !definida_simbolica.resolved(),
+                 "∫₀ˣ e^{−t²}dt = x − x³/3 + x⁵/10 − x⁷/42 + O(x⁹)",
+                 "integrada com limite superior simbólico declara ausência (FTC exige ambos "
+                 "extremos em Q; integração termo-a-termo é a técnica faltante)");
+}
+
+// Números independentes: nintegrate vs mpmath e nsum finita/infinita — contenção por intervalos
+// racionais EXATOS (M2: nada de epsilon solto; a cota viajou junto com o valor).
+void cov_numericos_contra_oraculo_externo() {
+  group("cov_numericos_nintegrate_nsum");
+  // M1 mpmath dps=60: quad(e^{-u²},[0,1]) = 0.74682413281242702539… truncado em 17 casas;
+  // o intervalo [lo,hi] de largura 1e-17 contém o valor verdadeiro por arredondamento.
+  const Rational lo(74682413281242702LL, 100000000000000000LL);
+  const Rational hi(74682413281242703LL, 100000000000000000LL);
+  const NIntegrationResult area =
+      nintegrate(exp(mul({number(-1), pow(X(), 2)})), {IteratedRange{X(), number(0), number(1)}});
+  check(area.status == NumericStatus::Converged && area.value.trustworthy() &&
+            area.value.error <= Rational(1, 1000000000000LL) &&
+            interval_overlap(area.value.value, area.value.error, lo, hi),
+        "∫₀¹ e^{−x²}dx converge dentro do valor mpmath (contenção exata de intervalo ±error)");
+
+  // M1 à mão: Σ_{k=0..5} (1/2)^k = 63/32 EXATO (parciais de geométrica; caminho Direct Rigorous).
+  const Expression k = symbol("n");
+  const NSumResult parcial = nsum(pow(rational(1, 2), k), k, number(0), number(5));
+  check(parcial.status == NumericStatus::Converged && parcial.value.exact() &&
+            parcial.value.value == Rational(63, 32),
+        "Σ_{k=0..5}(1/2)^k = 63/32 exato (Rigorous com erro zero — esgotamento finito É prova)");
+
+  // M1 SymPy Sum(1/2^k,(k,0,oo)).doit() = 2; nsum publica Estimado HONESTO contendo 2 na cota.
+  const NSumResult infinito = nsum(pow(rational(1, 2), k), k, number(0), positive_infinity());
+  check(infinito.status == NumericStatus::Converged &&
+            infinito.value.bound == BoundKind::Estimated && infinito.convergence_verified &&
+            interval_overlap(infinito.value.value, infinito.value.error, Rational{2}, Rational{2}),
+        "Σ_{k=0..∞}(1/2)^k: Converged com cota Estimated contendo o valor exato 2 (semi-infinito "
+        "via razão medida q<1 — ausência de superfície simbólica nunca vira número fabricated)");
+}
+
+static int symmath_suite_calculus_coverage_series_limits() {
+  std::cout << "SymMath " << symmath_version() << " — cobertura series/limites/integrais\n";
+  cov_serie_transcendentais_profundas();
+  cov_serie_racionais_e_inversas();
+  cov_serie_gaps_capability();
+  cov_limite_formas_indeterminadas();
+  cov_limite_ausencias_honras_dec25_osc();
+  cov_derivadas_ordem_superior();
+  cov_integral_primitiva_nao_elementar();
+  cov_integral_termo_a_termo_gap();
+  cov_numericos_contra_oraculo_externo();
+  return report("cobertura-series-limites valida");
+}
+
+SYM_MATH_REGISTER("calculus_coverage_series_limits", "calculus",
+                  symmath_suite_calculus_coverage_series_limits)
