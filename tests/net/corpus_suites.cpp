@@ -57,20 +57,21 @@ int emit_all_corpus(const std::string& path) {
     std::cerr << "ERRO FATAL: não consigo escrever " << path << "\n";
     return 2;
   }
-#ifndef SYMMATH_NO_EXCEPTIONS
-  try {
-#else
-  {
-#endif
+  const auto body = [&]() -> int {
     const NetRunSummary summary = run_corpus_family("", &emitted);
     std::cout << "checks=" << checks() << " failures=" << failures()
               << " casos=" << summary.total << "\n";
     return summary.hard_failures == 0 ? 0 : 1;
+  };
 #ifndef SYMMATH_NO_EXCEPTIONS
+  try {
+    return body();
   } catch (const std::exception& error) {
     std::cerr << "ERRO FATAL: " << error.what() << "\n";
     return 2;
   }
+#else
+  return body();   // modo embarcado: erro de caso é trap nomeado, não capturável
 #endif
 }
 
