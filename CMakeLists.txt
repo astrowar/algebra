@@ -290,7 +290,8 @@ add_executable(symmath_math_tests
   tests/modules/equivalence_100_test.cpp
   tests/modules/pegadinhas_20_test.cpp
   tests/modules/linalg_test.cpp
-  tests/modules/cross_domain_test.cpp)
+  tests/modules/cross_domain_test.cpp
+  tests/modules/calculus_coverage_series_limits_test.cpp)
 target_link_libraries(symmath_math_tests PRIVATE symmath)
 foreach(math_family IN ITEMS algebra engine calculus solver adversarial linalg cross_domain)
   add_test(NAME math_${math_family} COMMAND symmath_math_tests ${math_family})
