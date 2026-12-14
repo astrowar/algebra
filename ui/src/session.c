@@ -446,7 +446,7 @@ sm_status sm_session_run_line(sm_session* s, const char* line) {
     const cmd_entry* ce = find_command(p, name_end);
     const char* after = skip_ws(p + name_end);
     if (after[0] == '(' && ce != NULL) {
-      const char* closer;
+      const char* closer = NULL;
       long depth = 0;
       const char* q = after;
       unsigned open_col = (unsigned)(after - p);

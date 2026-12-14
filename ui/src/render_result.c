@@ -81,9 +81,16 @@ static void emit(sm_buf* out, sm_status st, const sm_result* res) {
       }
       break;
     }
-    case SYM_OP_ABSENT:
-      sm_buf_puts(out, "ausente: o motor nao produziu resultado matematico\n");
+    case SYM_OP_ABSENT: {
+      sm_buf_puts(out, "ausente: o motor nao produziu resultado matematico");
+      if (res->qualifier[0] != '\0') {
+        sm_buf_puts(out, " <");
+        sm_buf_puts(out, res->qualifier);
+        sm_buf_puts(out, ">");
+      }
+      sm_buf_ch(out, '\n');
       break;
+    }
     case SYM_OP_NOT_SUPPORTED:
       sm_buf_puts(out, "recusado: operacao nao suportada pelo motor\n");
       break;

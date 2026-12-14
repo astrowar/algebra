@@ -1,0 +1,87 @@
+# Gramática da camada de texto (fonte: ui/src/parser.c + ui/src/session.c)
+
+## Expressões
+
+```
+cmp     := addeq ['==' addeq]              UM único '=='; '<' '>' NÃO suportados
+addeq   := muleq (('+'|'-') muleq)*        binária, associativa à ESQUERDA
+muleq   := unary (('*'|'/') unary | IMPLICIT)*   binária, à ESQUERDA; '/' gera DIV
+unary   := '-' unary | power               '-x^2' = -(x^2)  ('+' unário ignorado)
+power   := primary ['^' unary]             DIREITA; expoente aceita sinal (x^-2)
+primary := NUM | SIMBOLO | FUNCAO '(' args ')' | '(' expr ')' | '[' itens ']'
+```
+
+### Números (texto cru; valor decidido pelo MOTOR, nunca pelo núcleo)
+- inteiro `42`, decimal `1.5` (dígito antes do ponto obrigatório), expoente `1e3`,
+  `1E-3`; fração literal `3/4` é a operação de divisão (racionaliza no motor).
+- Inválidos com erro+coluna: `.5`, `1.`, `1e`, `1e+`.
+
+### Nomes suportados (catálogo CONFIRMADO na biblioteca — nada inventado)
+- Funções: `sin cos tan exp log gamma abs arcsin arccos arctan sinh cosh tanh erf
+  floor sign` (FnKind de `core/expression.hpp`).
+- Constantes: `pi e i` (identidade SEM valor numérico na biblioteca — ver discovery).
+- Qualquer outro nome é símbolo válido (`x`, `foo`, `xy`...).
+
+### Multiplicação implícita — regra EXPLÍCITA e testada
+Entre termos consecutivos, token que **inicia fator** (NUM, NAME, `(`, `[`) insere
+produto. Consequências testadas em `tests/test_parser.c`:
+- `2x` → `2*x`; `2(x+1)` → `2*(x+1)`; `x y` → `x*y`; `(x+1)(x-1)` → `(x+1)*(x-1)`.
+- Nome do catálogo seguido de `(` é **aplicação**, não produto: `sin(x)cos(x)` →
+  `sin(x)*cos(x)`.
+- Constante seguida de `(` é produto: `pi(x+1)` → `pi*(x+1)`.
+- Outro nome seguido de `(` é **erro de nome desconhecido** (conservador; mensagem
+  sugere `*` explícito): `sqrt(2)`, `foo(x)`, `arctan2(x,y)` recusados.
+
+### Delimitadores
+- `(` `[` sem fechador → erro `delimitador` dizendo QUAL fecha e ONDE abriu.
+- Fechador trocado → erro apontando o aberto esperado e sua coluna.
+- Chaves `{}` não são suportadas (erro `sintaxe` na coluna). Lista vazia `[]` e
+  vírgula final `[1,]` proibidas.
+
+### Precedência/associatividade confirmadas por goldens
+`-x^2`≡-(x²); `x^2^3`=x^(2³); `(x^2)^3` preservado; `a/b/c` esquerda;
+`a/(b*c)` com parênteses obrigatórios na renderização.
+
+## Comandos (sessão)
+
+Forma estilo função: `nome(arg1,arg2,...)`; argumentos separados por vírgulas no
+NÍVEL ZERO (parênteses/colchetes internos respeitados); cada argumento é validado
+pelo MESMO parser antes de chegar ao motor.
+
+| comando | aridade | mapeia para |
+|---|---|---|
+| `eval(e)` | 1 | SYM_OP_EVAL |
+| `diff(f,x[,n])` | 2–3 | differentiate |
+| `intg(f,x[,a,b])` | 2–4 | integrate / integrate_definite |
+| `lim(f,x,a)` | 3 | limit |
+| `series(f,x,a,n)` | 4 | series+taylor path |
+| `simplify(e) expand(e) factor(e) together(e) cancel(e) texp(e) treduce(e) numv(e)` | 1 | fronteira algébrica |
+| `apart(e[,x])` | 1–2 | apart |
+| `eq(l,r)` | 2 | equivalent |
+| `solve(eq,x)` / `solve([eq1,..],[x,y][,..])` | 2–4 | solve (Complete default) |
+
+Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
+
+Sessão: `help version format linear|2d width N height N clear quit exit`.
+
+## NÃO suportado (registrado, não adivinhado)
+- `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;
+  destravar exigiria expor `engine/definitions.hpp` na interface do motor.
+- `< > != and or not` em expressões; listas como valor de retorno; matrizes/linalg.
+- `sqrt` como função (não existe FnKind na biblioteca; use `x^(1/2)`).
+
+## Erros
+Toda mensagem: `erro[CATORIA] coluna N: msg`. Categorias: `sintaxe`,
+`delimitador`, `nome-desconhecido`, `aridade`, `profundidade`, `tamanho`. Coluna 1-based.
+
+## Renderização linear (regras por posição)
+- ADD: filho direito NEG vira sinal `-` com operando entre parênteses se composto
+  (`a-(b+c)`, `a-(-b)`); cadeia esquerda achata (igualdade por associatividade).
+- MUL/DIV: filhos à direita exigem precedência estritamente maior (`a/(b*c)`,
+  `(a+b)/c`, `a*b/c` reanalisável idêntico).
+- POW: base só sem parênteses se atômica (`(a/b)^2`, `(-x)^2` preservados); expoente
+  negativo composto ganha parênteses (`x^(-2)`).
+- Ida-e-volta: `render_linear(parse(s))` reanalisado produz a MESMA string (testado)
+  e a mesma árvore para o corpus curado sem parênteses redundantes; para chains
+  puramente associativas (`a+(b+c)`), a forma canônica normaliza a associação —
+  documentado em tests/test_render.c.

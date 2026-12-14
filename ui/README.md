@@ -1,0 +1,82 @@
+# SymMath UI — camada de entrada/saída em texto (C99 puro + adaptador opcional)
+
+Diretório **isolado** da biblioteca `symmath`: projeto CMake próprio, fora do manifest
+de módulos da raiz (`tools/modules.manifest` cobre apenas `src/` e `include/`) e fora
+do alcance do gate `tools/function_length.py` (que varre `src/ include/ examples/ tests/`).
+A dependência é SEMPRE unidirecional: o adaptador inclui headers da biblioteca; a
+biblioteca nunca inclui nada daqui.
+
+## Estrutura
+
+```
+ui/
+  CMakeLists.txt          projeto standalone (cmake -S ui -B ui/build)
+  include/sym/            headers públicos do núcleo (C99 puro, extern "C" pronto p/ C++)
+    config.h              TODOS os limites de compilação (-D sobrescreve)
+    types.h               tipos básicos + sm_status/sm_error (único ponto de larguras)
+    engine.h              INTERFACE DO MOTOR: tabela de ponteiros, texto+handles opacos
+    parser.h              AST plana (índices, sem ponteiros) + sm_parse
+    render.h              render linear, grade 2D por caixas, resultado rotulado
+    lineedit.h            editor de linha por fluxo de bytes (sem stdio)
+    session.h             loop de comandos reentrante
+    util.h                acumuladores de buffer com contrato anti-truncamento
+  src/                    núcleo C99 (zero header C++, zero stdio, zero malloc)
+  adapter/
+    symmath_adapter.cpp   ÚNICA parte fora de C99: liga o núcleo à biblioteca real
+    adapter_main.c        hospede stdio (REPL/--script/--selftest)
+  test_engine/            motor mínimo de teste (eco/resultados fixos) — permite
+                         testar TODO o núcleo sem a biblioteca (paralelismo)
+  tests/                  7 suítes C99 (harness próprio, sem frameworks)
+  examples/demo.c         demonstração/medida com motor de teste
+  tools/measure.sh        medidas: RAM estática, pilha (-fstack-usage), tamanho -Os
+  docs/                   discovery, grammar, interface_contract, porting, limits,
+                         measurements
+```
+
+## Como compilar e testar
+
+```sh
+cmake -S ui -B ui/build                 # núcleo + testes (C99 -pedantic -Werror)
+cmake --build ui/build
+ctest --test-dir ui/build               # 7 suítes
+
+# sanitizers (requer toolchain com libasan; no host usado: WSL/Ubuntu gcc)
+cmake -S ui -B ui/build-san -DSMU_SANITIZE=ON && cmake --build ui/build-san
+ctest --test-dir ui/build-san
+
+# adaptador contra a biblioteca real (library build HOST com exceções p/ diagnóstico)
+cmake -S . -B ui/build-sym -DSYMMATH_ALLOW_EXCEPTIONS=ON
+cmake --build ui/build-sym --target symmath
+cmake -S ui -B ui/build-adapter -DSMU_BUILD_ADAPTER=ON \
+      -DSYMMATH_INCLUDE=<repo>/include -DSYMMATH_LIB=<repo>/ui/build-sym/libsymmath.a
+cmake --build ui/build-adapter
+./ui/build-adapter/smu_adapter.exe --selftest     # integração: ausencia/recusa/rótulos
+```
+
+Flags do núcleo: `-std=c99 -pedantic -Wall -Wextra -Werror` (MSVC: `/W4 /WX`).
+
+## Configurações (sym/config.h, todos via -D)
+
+| macro | padrão | significado |
+|---|---|---|
+| SYM_UI_MAX_LINE | 512 | comprimento máx. de linha de entrada |
+| SYM_UI_MAX_NODES / MAX_KIDS | 256 / 512 | nós/filhas da AST por análise |
+| SYM_UI_MAX_DEPTH | 8 | profundidade recursiva máx. (pilha ~750 B/nível medido) |
+| SYM_UI_MAX_TOKENS | 192 | tokens por linha |
+| SYM_UI_MAX_TEXT / QUAL / ERRMSG | 256 / 32 / 96 | buffers de resultado/estado/mensagem |
+| SYM_UI_HISTORY_LINES | 8 | histórico do editor |
+| SYM_UI_GRID_MAX_W/H, DEF_W/H | 160/32, 80/24 | limites/padrão da grade 2D |
+| SYM_UI_MAX_ARGS | 8 | argumentos máximos por comando |
+
+Estourar qualquer limite produce **erro com coluna e categoria**, nunca estouro de
+buffer/pilha. ASCII por padrão; nenhuma saída depende de locale ou de ANSI (o editor
+redesenha com CR/espaços/backspace — funciona em terminal burro).
+
+## Garantias centrais
+
+- Núcleo sem `malloc`, sem globais mutáveis, reentrante por contexto; I/O só por
+  callbacks (`sm_io.puts`, `sm_echo.putc`).
+- Renderizador devolve o tamanho necessário e **não escreve truncado** quando o
+  buffer é pequeno (mesma filosofia do `format_into` da biblioteca).
+- Ausência sempre como ausência nomeada; aproximado nunca exibido como exato;
+  condições do motor nunca descartadas; recusa fala só o que o motor disse.

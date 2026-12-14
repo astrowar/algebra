@@ -22,11 +22,13 @@
 #define SYM_UI_MAX_KIDS 512u
 #endif
 
-/* Profundidade maxima do parser recursivo. ESTIMATIVA de pilha: ~120 bytes por
- * nivel no MinGW/x86_64; 32 niveis => ~4 KB, dentro do orcamento de 3,5-8 KB do
- * ESP32. Reduza para alvos menores; aumente conscientemente. */
+/* Profundidade maxima do parser recursivo. MEDIDO (-fstack-usage, MinGW/x64): a
+ * cadeia por nivel de aninhamento (cmp+add+mul+unary+power+primary) consome ~750
+ * bytes; com 8 niveis o pior caso fica em ~6,5 KB, dentro do orcamento de pilha
+ * 3,5-8 KB do ESP32. Aumente conscientemente se a plataforma permitir mais pilha;
+ * estourar produce erro COM POSICAO, nunca falha de pilha. */
 #ifndef SYM_UI_MAX_DEPTH
-#define SYM_UI_MAX_DEPTH 32u
+#define SYM_UI_MAX_DEPTH 8u
 #endif
 
 /* Tokens por linha de entrada. */
