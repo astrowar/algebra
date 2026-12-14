@@ -1,0 +1,60 @@
+/* sym_engine.h - interface do motor em TERMINO DE TEXTO E HANDLES OLOCOS.
+ *
+ * Regra de arquitetura: NENHUM tipo da biblioteca C++ aparece aqui. O motor recebe
+ * texto (expressoes como strings lineares) e devolve texto + estado tipado. Um
+ * adaptador C++ preenche esta tabela chamando a biblioteca; o nucleo C99 so chama
+ * atraves destes ponteiros. Operacao inexistente => SYM_OP_NOT_SUPPORTED, nunca palpite.
+ */
+#ifndef SYM_UI_ENGINE_H
+#define SYM_UI_ENGINE_H
+
+#include "sym/types.h"
+
+/* Codigos de operacao. Espelham EXATAMENTE o catalogo confirmado na descoberta
+ * (ui/docs/discovery.md); codigos ausentes aqui = nao suportados por contrato. */
+typedef enum {
+  SYM_OP_EVAL = 0,      /* avaliar/normalizar uma expressao              eval(e)        */
+  SYM_OP_DIFF,          /* derivar                                       diff(f,x[,n])  */
+  SYM_OP_INTEGRATE,     /* integrar; a/b nulos => indefinida             intg(f,x,a,b)  */
+  SYM_OP_LIMIT,         /* limite                                        lim(f,x,a)     */
+  SYM_OP_SERIES,        /* serie/taylor                                  series(f,x,a,n)*/
+  SYM_OP_SIMPLIFY,      /* simplificar                                   simplify(e)    */
+  SYM_OP_EXPAND,        /* expand                                        expand(e)      */
+  SYM_OP_FACTOR,        /* factor                                        factor(e)      */
+  SYM_OP_TOGETHER,      /* together                                     together(e)    */
+  SYM_OP_APART,         /* apart                                         apart(e[,x])   */
+  SYM_OP_CANCEL,        /* cancel                                        cancel(e)      */
+  SYM_OP_EQUIVALENT,    /* equivalencia decide VERDADE/FALSA             eq(l,r)        */
+  SYM_OP_NUMERIC,       /* avaliacao numerica APROXIMADA                 numv(e)        */
+  SYM_OP_SOLVE,         /* resolver equacao(s)                          solve(eq,x)     */
+  SYM_OP_TRIG_EXPAND,   /* trig_expand                                  texp(e)        */
+  SYM_OP_TRIG_REDUCE,   /* trig_reduce                                  treduce(e)     */
+  SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
+} sm_op;
+
+/* Resultado de uma operacao. text contem a linha canonica do resultado (ou o eco
+ * quando ABSENT, para diagnostico). qualifiers e conditions sao listas separadas
+ * por '\n'; o renderizador NUNCA as descarta. exact/approx rotulam o estado:
+ * aproximado nunca deve ser exibido como exato. */
+typedef struct {
+  char text[SYM_UI_MAX_TEXT];       /* resultado (linear canonico) ou vazio se ABSENT */
+  char qualifier[SYM_UI_MAX_QUAL];  /* rotulo do motor: "", "generic", "conditional-unchecked", ... */
+  char conditions[SYM_UI_MAX_TEXT]; /* condicoes/hipoteses ('\n'-separadas); "" se nenhuma */
+  bool exact;                       /* true somente se o motor garantiu forma exata fechada */
+  bool approximate;                 /* true se envolve valor aproximado (ilha Numeric/double) */
+  sm_u16 n_entries;                 /* entradas multiplas (ex.: cada solucao); 1 no caso comum */
+} sm_result;
+
+/* Tabela de funcoes. invoke recebe op + argv[] (textos crus JA divididos pela sessao,
+ * sem parenteses externos) e argc. out pode ser NULL quando o chamador so quer status. */
+typedef struct {
+  void* user; /* handle opaco do adaptador */
+  sm_status (*invoke)(void* user, sm_op op, const char* const* argv, int argc,
+                      sm_result* out);
+  /* opcional: libera recursos do handle; NULL = nada a liberar */
+  void (*destroy)(void* user);
+} sm_engine;
+
+static inline bool sm_op_ok(sm_status s) { return s == SYM_OP_OK; }
+
+#endif /* SYM_UI_ENGINE_H */
