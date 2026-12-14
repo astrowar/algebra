@@ -1,20 +1,32 @@
-# Inventário documental — higiene e consolidação (Fase 1)
+# Inventário documental — higiene e consolidação (Fases 1–2)
+
+## REGRA PERMANENTE DA CASA (determinação do usuário, registrada aqui como cânone)
+
+**Documento ativo contém SOMENTE o que está vivo/pendente/aguardando. Histórico vive no git.**
+Todo bloco/pergunta/linha cujo assunto JÁ FOI DECIDIDO ou FECHADO (verificável por hash no git log
+ou registro em `docs/decisiones.md`/`docs/TODO.md`) é **REMOVIDO** do texto ativo — não rebaixado
+com banner, não anotado com "RESOLVIDO:", simplesmente removido. Exceção pontual: no máximo UMA
+linha-pointer magra onde um consumidor externo (tools/código citam o arquivo) precisa de âncora.
+Documentos INTEIRAMENTE obsoletos vão para `docs/archive/` (move completo, não parcial). Registros
+canônicos de decisão (`docs/decisiones.md`) e logs incidentais (`docs/incidentes.md`) são a própria
+casa do histórico e mantêm seu conteúdo.
 
 >产出 desta missão de higiene: mapa vivo de todo documento com papel declarado + classificação
 >por seção. Convenções: **VIVA** = canônica/normativa, manter; **OBSOLETA** = superseded (apontar
 > substituto + hash quando aplicável) → mover para `docs/archive/`; **POLLUINDO** = duplicada/
 > verborrágica/log-processual → compactar; **FROZEN** = evidência/dat-file intocável;
 > **EXCLUÍDO-WIP** = tem escrita git não-commitada na working tree → fora desta missão.
-> Auditor: ciclo 'higiene-consolidação-documental' sobre HEAD `5381f80` (origin/v2).
+> Auditor: ciclo 'higiene-consolidação-documental' sobre HEAD `5381f80` (origin/v2);
+> varredura 2 (política acima) sobre HEAD `896192d`.
 
 ## Tabela mestra (documentos vivos)
 
 | Arquivo | Papel declarado | Classificação | Ação nesta missão |
 |---|---|---|---|
-| `README.md` | porta de entrada / mapa de capacidades | VIVA, parcialmente obsoleta | POLLUINDO no parágrafo inicial (F1–F13 dito duas vezes; métrica G&R "65%/84–86%" superada por 79/89 medido) → atualizado; "Próximo passo" рефrescado para o painel humano atual |
+| `README.md` | porta de entrada / mapa de capacidades | VIVA | varredura 1: duplicação F1–F13 removida + métrica G&R 79/89 + painel humano; varredura 2: sentença-duplicata residual REMOVIDA e anotações 'RESOLVIDO/' nas células stub viram estado vivo puro |
 | `docs/mission_rules.md` | regras operacionais normativas | VIVA-canônica | manter intacto |
 | `docs/missao_worker.md` | ponteiro estável para briefings | VIVA-canônica | manter intacto |
-| `docs/TODO.md` | fonte única da fila pendente | VIVA-canônica | micro-correções: linha "Mantido ativo: notes_unit7_design.md" (INT-01 concluído em `2bf3869`) e lista "Arquivos obsoletos arquivados" (+novas entradas). Corpo restante é gestão do autopiloto — não reescrito |
+| `docs/TODO.md` | fonte única da fila pendente | VIVA-canônica | varredura 2 (política nova): TODAS as linhas CONCLUÍDAS removidas (~34 linhas + parágrafos de campanha encerrada); seções DEC/N1-N4/ordem/pacote/sincronização/triage REMOVIDAS → pointer magro p/ decisiones.md (single-source); GAP-02/TRG-04b/DES-12 têm status-vivo explícito; 283→170 linhas |
 | `docs/decisiones.md` | registro vinculante das escolhas DEC/N/D1–D7 | VIVA-canônica, cabeçalho OBSOLETO |HEADER falso "Nada aqui foi implementado" (todas marcadas e landeadas) → corrigido; rodapé truncado completado; ref ao questionário atualizada após arquivar |
 | `docs/incidentes.md` | log persistente de incidentes | VIVA, seções POLLUINDO | COMPACTAÇÃO: séries de varreduras (#1–#38) → resumo com contagem + disposições vivas; INC-01..03, REG-01 (regra vigente) e REGISTRO PROCESSUAL (mecanismo ratificado) PRESERVADOS; incorpora WL-01 (watchdog_log) |
 | `docs/watchdog_log.md` | log de travamentos (vigia) | OBSOLETA-superseded por `docs/incidentes.md §WL-01` | conteúdo fundido; vira stub-ponteiro (3 linhas) |
@@ -41,6 +53,16 @@
 | `docs/API.md` | inventário de API regenerável | VIVA (tools/regen_api_inventory.sh + ctests api_docs_inventory/api_surface_signatures) | NÃO tocar (regenerável) |
 | `docs/reference/**` | dat-files de probes/testes/pins | FROZEN-data | NÃO tocar (probes/tools citam por caminho) |
 | `docs/archive/**` | depósito de obsoletos por decisão registrada | ARCHIVE | +3 entradas novas (notes_unit7, questionario_decisoes; watchdog vira stub apontando p/ incidentes) |
+
+## Avaliação move-vs-limpar (critério do usuário: doc INTEIRAMENTE obsoleto → archive completo)
+
+| Documento | Decisão | Motivo |
+|---|---|---|
+| `docs/integracao_roadmap.md` | MANTER no caminho (não arquivar) | `src/calculus/integrate.cpp:447` cita "nível 4" como âncora de comentário de código — mover quebraria proveniência sem coordenação de código (vedado nesta missão). Banner gordo substituído por UMA linha-pointer. **Recomendação:** arquivar num ciclo futuro após a coordenação atualizar o comentário |
+| `docs/size_report.md` + `docs/lto_report.md` | MANTER | relatórios-finais citados por tools; formato canônico de fechamento por missão |
+| `docs/missao_solver_engine.md` | MANTER (limpo) | briefing vigente de F3–F5 (adiado mas vivo no painel GM/Bloco-5); banner → 1 linha; FASE 0 (gates todos fechados) REMOVIDA |
+| `docs/solver_engine_prep_f{1,2}.md` | MANTER (limpo) | §§ citados como PROVENIÊNCIA de goldens em trig_solve/testes; banner → 1 linha |
+| `docs/module_interaction_findings.md` | MANTER corpo, banner REMOVIDO | achados F1–F13 são a evidência citada por comentários de código (`F4:` etc.); o banner-resolvido era poluição → removido; resquícios vivos já estão na fila do TODO |
 
 ## Candidatos de fusão avaliados e NÃO fundidos (com motivo)
 
@@ -86,6 +108,24 @@
 
 `4cc3b5c` `78e1ff4` `71b01f1` `00f1680` `cbd34f1` `26b2416` `89fb390` `8f7b975` `c9c48e7`
 `2bf3869` `ccfff78` `8ef4395` `d5ffeea` `5bc728d` `7ba71bb` `ae7b030` `65a88f2` — TODOS existem no histórico v2. ✔
+
+## Varredura 2 — política 'doc ativa = conteúdo vivo' (aplicada sobre 896192d)
+
+Remoções reais por arquivo (histórico preservado somente no git log):
+
+| Arquivo | O que saiu | Antes → Depois (linhas) |
+|---|---|---|
+| `docs/complex_analysis.md` | seção inteira "Decisões que escapam para o usuário" (4 perguntas já decididas) + banner | 251 → 230 |
+| `docs/test_conformance_plan.md` | §3 "DECISÕES" inteira (removida; apêndices renumerados §4→§3); §2 podada: linhas L9/L7 (implementadas) saíram, parciais ficaram só com o gap vivo, linha transversal fechada saiu | 458 → 435 |
+| `docs/module_interaction_findings.md` | banner STATUS F1–F13 resolvidos (resquícios vivos já no TODO) | 502 → 492 |
+| `README.md` | sentença-duplicata F1–F13 residual; anotações RESOLVIDO nas células stub (rational_equivalent/trig_factor/eigen≥3/ODE movidas p/ coluna Funciona ou removidas) | — |
+| `docs/TODO.md` | ~34 linhas CONCLUÍDAS + parágrafo "Concluídos nesta campanha" + "Nota de fechamento campanha tamanho" + seções DEC/N1–N4/ordem/pacote/sincronização/Triagem → pointer 1-linha p/ decisiones.md; DES-09 status só-gap-vivo | 283 → 170 |
+| `docs/residual_inventory.md` | medições superseded (58/89, 76/89, projeções U6/U7), linhas SR-61/SR-86 (resolvidos), nota de contagem antiga; curva reduzida ao valor corrente | 86 → 75 |
+| `docs/missao_solver_engine.md` | banner gordo → 1 linha; FASE 0 (pré-condições todas fechadas) removida | 519 → 502 |
+| `docs/solver_engine_prep_f{1,2}.md` | banners → 1 linha cada | +2/-4 totais |
+| `docs/integracao_roadmap.md` | banner gordo → 1 linha-pointer (âncora de código) | 36 → 32 |
+
+Estado geral pós-varredura 2: docs vivos (docs/*.md + README) = **7 817 linhas** (era 8 129 pré-missão, −312); nenhum bloco 'decidido/fechado' permanece anotado como pendente em documento ativo.
 
 ## Recomendações (para decisão da coordenação/humano)
 
