@@ -1,11 +1,6 @@
 # Missão DESIGN — Solve Engine completo (SymMath)
 
-> **STATUS (higiene documental):** GO só F1+F2 conforme decisão vinculante — **CONCLUÍDO**;
-> report-síntese canônico: `docs/solver_engine_report_fecho.md` (sub-lotes A/TRG-03 `a955f3e`,
-> B `884773c`, C `16a2c67`, D `94ce26b`, F1 poly `08a3ce8`, fechamento `cbd34f1`). FASE 3 (exp/log)
-> e FASE 4/5 (EDO/GM/Bloco-5) **ADIADAS** por decisão do usuário (linha SOLV-F3/F4/F5 no TODO);
-> este plano permanece válido como briefing futuro dessas frentes. Briefings de contrato
-> consumados: `docs/solver_engine_prep_f{1,2}.md` (caminhos citados por proveniência em código).
+> GO só F1+F2 EXECUTADO — report canônico: `docs/solver_engine_report_fecho.md`. Este plano vale para F3–F5 (adiado por decisão do usuário).
 
 > **Status: DOCUMENTO DE PLANEJAMENTO — read-only no produto.** Nada aqui foi implementado.
 > Este doc é o briefing para agentes workers futuros. Regras duras de `docs/mission_rules.md`
@@ -228,18 +223,6 @@ que condições de validity viajem entre blocos.
 
 Ordem = dependências técnicas + mapa de conflito (§e). Estimativas em LOC de src/include/testes
 e KiB compilados; cada fase termina com portões completos + ciclo revisao-redundancia→mantenedor.
-
-### FASE 0 — Pré-condições (NÃO são worker desta missão; são gates externos)
-
-| item | dono atual | por quê bloqueia |
-|---|---|---|
-| fix-s1-lote (EQU-001 collapse_hit trig + permutações; CAL-001) | agente ativo | F2 depende do motor de identidades sonoro (famílias trig validam via equivalent) |
-| fix-solv001 (SOLV-001 b-ausente; SOLV-002 complete-sem-condições) | agente idle dedicado | F1/F5 constroem sobre solve_detail/solve.cpp; contraditórios se rodarem em paralelo |
-| Retomada auditoria profunda solve (solve_deep_probe SE1–SE5) + decisão **SM-1** | auditoria-soundness + decisão humana | F5 depende da semântica correta de proven_empty; F1 pinna regressão pós-decisão |
-| COR-05 (canal nonzero downstream, DEC-05=C fase 1) | fila autopiloto-todo | cadeia registrada: DEC-05 → DEC-09(A) → DEC-11(A); F3/F5 usam Nonzero viajante |
-| Decisões humanas DEC-S1..S3 (seção 7) | usuário | veículos de superfície das F2/F3/F4 |
-
-Produção desta missão: este documento. Execução só após ack do orquestrador (go/no-go humano).
 
 ### FASE 1 — Polynomial: fechar contrato + consolidação (Bloco 1)
 

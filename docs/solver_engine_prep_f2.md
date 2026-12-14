@@ -1,8 +1,6 @@
 # Prep F2 — TRG-03 (π não-opaco) + famílias trig n∈ℤ — RASCUNHO DE CONTRATO
 
-> **EXECUTADO (higiene documental):** briefing consumado — TRG-03/F2 entregues (`a955f3e`,
-> `884773c`, `16a2c67`, `94ce26b`; report: `docs/solver_engine_report_fecho.md`). Mantido no caminho
-> original porque testes citam estes contratos como PROVENIÊNCIA de goldens.
+> Briefing consumado (executado — `docs/solver_engine_report_fecho.md`); conservado porque o código cita seus §§ como proveniência de goldens.
 
 > **Status: PREPARAÇÃO READ-ONLY** (gate D4/SOLV-D1 fechado em bc70a88 — nada implementado).
 > Plano-canônico: `docs/missao_solver_engine.md`. Decisão vinculante: `docs/decisiones.md` §PACOTE

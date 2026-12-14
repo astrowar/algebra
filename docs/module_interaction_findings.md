@@ -1,15 +1,5 @@
 # Achados de interação entre módulos (SymMath)
 
-> **STATUS (higiene documental):** F1–F13 foram triados e corrigidos/ratificados pela campanha
-> correcao-interacoes (resumo das entregas no README, parágrafo "implementação completa"). Os
-> resquícios deliberados migraram para a fila canônica `docs/TODO.md`:
-> F2b separação symbol↔function → **COR-01b** (aguarda decisão humana de superfície pública);
-> canal head() cego p/ funções de usuário → **COR-01c** (pendente-coordenação core);
-> F6 variáveis no DiffVar → **COR-06**; F7 resíduo de compose_series → **XDO-04**;
-> F9 tag de origem List/0×0 → adiada pelo usuário para **DES-01/LONG-03** (nota transversal
-> DEC-05); F10 ilha numérica → **DEC-07=B** em execução (**NUM-05**); F12 trap-embarcado → contrato
-> ratificado POR DESIGN. A suíte proposta (§integration_* por par de módulos) é BACKLOG NÃO
-> executado — os pins relevantes já existem dispersos nos binários de teste dos módulos donos.
 
 Data da investigação: sessão atual. Método: programas probe mínimos compilados e executados
 contra `build-f3/libsymmath.a` com `g++ -std=c++17 -I include -I src -DSYMMATH_NO_EXCEPTIONS`.

@@ -3,11 +3,7 @@
 Origem: ordem definida pelo usuário (12 níveis crescentes de dificuldade).
 Estado verificado pós-Fase 5 + leva G&R (commit 3673a11) + WIP transcendentes.
 
-> **ESTADO FINAL (campanha encerrada):** a coluna "Estado hoje" abaixo é um SNAPSHOT HISTÓRICO da
-> campanha G&R — não reeditá-la caso a caso. Medição final: **79/89 = 88%** (pós-INT-01 `2bf3869`,
-> confirmado por re-medição sem flips em HEAD `1fc9e46`); meta ≥80% batida. L1–L9 estão entregues;
-> L10 encerrado como exploração medida (INT-09); L11/L12 permanecem LONG (doc de design antes).
-> Fila viva de residuais: `docs/residual_inventory.md` + seções INT do `docs/TODO.md`.
+> Nota: campanha G&R encerrada — fila viva em `docs/TODO.md` + `docs/residual_inventory.md`; a coluna Estado abaixo é o snapshot da campanha.
 
 | # | Técnica | Estado hoje | Pré-requisito destravador | Missão dona |
 |--- | --- | --- | --- | --- |

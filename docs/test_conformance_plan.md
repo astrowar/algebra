@@ -405,50 +405,32 @@ par L8/L9 começa pela divisão; Hermite/Risch exigem documento de design aprova
 | # | Item | Pré-requisito atendido? | Referências |
 | --- | --- | --- | --- |
 | 1 | **Fechar definidas elementares**: ligar primitivas já testadas (log, potências fracionárias) ao pipeline `integrate_definite` (hoje ∫₁²1/x e ∫₀¹√x devolvem ausência) | ✅ (I existe) | §1.12 ID-honestas |
-| 2 | **L9 — divisão imprópria no pipeline de integrate**: grau(num)≥grau(den) ⇒ polynomial_quotient+remainder automático antes de L8 — ✅ IMPLEMENTADO (lote implementacao-ampla, commit 5039528) | ✅ (F3 existe) | roadmap #9 |
-| 3 | **L8 — frações parciais gerais**: sobre Q (Ruffini ok), decomposição completa p/ denominadores fatorados; consome L9; publica restrição de domínio via canal do finding F4 — ✅ IMPLEMENTADO parcial (cover-up lineares + quadrática única com √(4AC−B²) racional; múltiplas quadráticas seguem gap; commit 5039528) | ✅ (L1 done; #2 acima) | roadmap #8; §1.6 F4 |
-| 4 | **L7 — integração por partes** heurística LIATE determinística: P(x)e^{ax}, xⁿln x, P(x)trig — ✅ IMPLEMENTADO (LIATE determinístico; commit 5039528) | ✅ (L2/L3 estáveis) | roadmap #7; G&R 2.322–2.323, 2.72x, 2.83–2.85 |
-| 5 | **L6 — substituição trigonométrica** formas √(a²−x²), √(x²+a²), √(x²−a²) (+rota alternativa senh via factories prontas) — ◑ IMPLEMENTADO-NÚCLEO: PROVAS das formas √ (UNIDADE 3: `integ_radical.*`) **+ LINHAS √-quadráticas log/asin-form (UNIDADE 6, com fix de expoente negativo no provador — S^{n−q} preservado); recorrências trig/hiperbólicas da UNIDADE 5; sub-lotes U7b/7e, U7c/7d e U7e já entregues (recíproca distribuída + IBP-alone; hiperbólicas definicionais + dual-base + produto-soma; ANTIDERIVAÇÃO POR FECHAMENTO DE ÓRBITA com Gauss exato em Racionais via kernel compartilhado rat_gauss_solve — SR-68..73 resolvidos) — amostra **76/89 = 85% ≥ META 80%** re-medido nesta árvore; retails residuais seguem a fila U7 (parte cíclico trig-exp SR-68..73 → projeção ≥80%; design: docs/archive/notes_unit7_design.md; inventário: docs/residual_inventory.md) | ✅ (transcendentes done) | roadmap #6; tools/gr_sample.tsv |
+| 3 | **L8 — frações parciais gerais**: resíduo da classe vive em `docs/residual_inventory.md` (recorrências sobre √Q, substituição racionalizadora) | ✅ (L1 done) | roadmap #8; residual_inventory |
+| 5 | **L6 — substituição trigonométrica**: retails pós-U7 listados em `docs/residual_inventory.md`; amostra final medida 79/89 = 88% ≥ META | ✅ | roadmap #6; tools/gr_sample.tsv |
 | 6 | **L10 — Euler/algebrógicas racionais** (fase exploratória, após L6 estável) — ◑ base preparada: torres/lei de expoentes da UNIDADE 2 servem de alicerce para raízes de quadrática | #5 | roadmap #10 |
 | 7 | **Ramos de inversas**: arcsin(sin x)=x por ramos (intervalo principal); arccos(0)=π/2 conectando constante pi às identidades; solves com BranchLimited real | independentes dos itens 2–6 (podem andar ⇄ com 4–6) | INVERSE_TRIG_VALIDATION.md; §1.9 |
-| 8 | **Cardano/Ferrari + eigen≥3 + normalização radical**:ClosedFormPolicy Cubics/Quartics implementado; resolver cúbicos p/ eigen de grau 3; √8→2√2; quínticos ⇒ RootOf coerente — ◑ PARCIAL (Cardano/Ferrari/RootOf k=0..deg−1 implementados, commit 58eab0b; eigen≥3 e normalização radical seguem gap) | independentes (⇄) | §1.13/§1.14 gaps |
-| 9 | **Relações complexas via i**: e^{ix}=cos x+i·sen x, √(−1)=i com Complex completo no núcleo; desbloqueia nintegrate_contour — ◑ PARCIAL (Q(i) fechado em expand/conjugate/abs exatos, docs/complex_analysis.md + commit 5c12346; relações transcendentes e contorno seguem gap D1–D9) | depende de Complex no core (decisão de superfície — NÃO criar header novo: usar API existente ou gap) | COMPLEX_VALIDATION.md; docs/complex_analysis.md |
+| 8 | **Normalização radical** √8→2√2 (Cardano/Ferrari/RootOf/eigen≥3 já entregues) | independentes (⇄) | §1.13/§1.14 gaps |
+| 9 | **Relações transcendentes em ℂ**: e^{ix}=cos x+i·sen x, √(−1)=i no núcleo (gaps D1–D9 em `docs/complex_analysis.md`) | depende de Complex no core | COMPLEX_VALIDATION.md; docs/complex_analysis.md |
 | 10 | **Somas infinitas aceleradas**: Euler–Maclaurin/Wynn/AlternatingSigns com convergence_verified honesto | independentes (⇄) | §1.15 |
 | 11 | **ODE acoplado + ordem>1 + Adams/BDF**; otimização com restrições | independentes (⇄) | src/numeric/ode.cpp:12 |
 | 12 | **Hermite Reduction** — SOMENTE APÓS documento de design aprovado pelo usuário | #3 maduro + fatoração Q | roadmap #11 |
 | 13 | **Risch** — FORA DE ESCOPO ATUAL; decisão dedicada do usuário | 1–12 maduros; equivalent algebricamente completo | roadmap #12 |
-| — | Transversal: `substitute()` público no core (elimina subst privada dos testes, fecha F8), propagate-failure em compose/nest (F13), converter BoundedValue→Approximation (F10) | decisões de API pequenas | findings |
 
 Cada item vira missão própria com ciclo revisor→mantenedor, portões verdes (§ mission_rules),
 commit atômico, e novos asserts dourados adicionados ÀS tábuas deste plano marcados [REAL-testado].
 
 ---
 
-## 3. DECISÕES — todas RESOLVIDAS (espelho de docs/decisiones.md; atualizado na higiene documental)
+## 3. Apêndices de rastreabilidade
 
-A seção nasceu com quatro decisões pendentes; todas foram marcadas pelo usuário e landeadas.
-Rastreamento vivo fica em `docs/TODO.md`; este espelho existe para quem lê o plano isoladamente.
-
-| ID | Decisão | Desfecho |
-| --- | --- | --- |
-| D02-a/b | Promover cancelamento racional ao `equivalent()` público? | **DEC-01=B**: API aditiva `rational_equivalent` sobre canon_rat_functions_equal (`d5ffeea`); A05/A06 provados; D01/D04 preservados. Linhas A05/A06 da matriz migram para ✅ via COR-04 |
-| D02-c | Renomear `poly-canon` → `canonical-kernel`? | **DEC-08=A** aplicada (`7ba71bb`; label do manifest = `canonical-kernel`, nomes de arquivo preservados) |
-| D03 | `IntegrateOverRegion`: API ou remover do enum? | **DEC-03=D**: congelado atrás de doc de design aprovado (padrão LONG-01/02); §1.16 permanece tabela de gap declarado |
-| D04 | Double-policy opcional p/ avaliadores (F10)? | **DEC-07=B agora, C depois**: conversor honesto `approximation_of(BoundedValue)` + FailureKind + traps (NUM-05); option opt-in default-off só após avaliação com guardas ESP32 |
-
-
----
-
-## 4. Apêndices de rastreabilidade
-
-### 4.1 Fontes primárias consultadas (mission_rules §fonte)
+### 3.1 Fontes primárias consultadas (mission_rules §fonte)
 - C:/dev/algebra_old: FORMULA_MANIPULATION_TEST_MATRIX.csv (A01–A07, E6, R27–R32, S01–S05, T008/T01,
   NS-04..07, D01–D04, EQ/PL), algebra/tests/* (expression_solve_tests, equality_polynomial, solve_system),
   SQRT_/INVERSE_TRIG_/COMPLEX_VALIDATION.md, GENERAL_FORMULAS_INTEGRATION.md, formulas_gerais_2_02.tsv.
 - docs/reference/integral_tables/pagina_0032–0296.md (G&R versionado, commit 92df23d).
 - docs/module_interaction_findings.md (F1–F13; F4/F8/F9/F10/F12/F13 citados neste plano como gaps de interface).
 
-### 4.2 Estado dos gates (referência para quem implementar os gaps)
+### 3.2 Estado dos gates (referência para quem implementar os gaps)
 Todo lote novo deve entregar: suíte ctest 100% no build-dir de missão + modo default sem warnings,
 `python tools/function_length.py --check`, `tools/module_budget.sh --check` (< 200 KiB/módulo),
 e este plano atualizado marcando cada caso implementado como [REAL-testado] com seu G&R/matriz ID.

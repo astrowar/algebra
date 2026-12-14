@@ -228,25 +228,3 @@ usuário. Custo embarcado: zero bytes novos no Node; módulo dentro do teto 200 
 | D-complex-7 | Limite em direction Complex/Angle só nominal | limit.hpp:27; limit.cpp:79 | GAP-FORMAL | calculus (não-D) |
 | D-complex-8 | Sem predicado de domínio Complex em Assumptions | assumptions.hpp:21 | GAP-FORMAL | core-context |
 | D-complex-9 | Parser sem literal complexo (`3+2i` não parseia) | old Parte IX (decisão nível A) | GAP-FORMAL | borda/parser (decisão usuário) |
-
-## Decisões que escapam para o usuário
-
-> **STATUS (higiene documental):** estas perguntas JÁ FORAM DECIDIDAS pelo usuário —
-> 1. D-ℚ(i) → **DEC-02=A** (átomo `i` opaco; ℚ(i)-com-símbolo POR-DESIGN até requisito no
->    dispositivo; reabrir via DEC-02=B — `docs/decisiones.md`).
-> 2. D29-c (slot imag em Numeric) → **DEC-07=B agora, C depois** (conversor honesto na fase B;
->    option opt-in só após avaliação com guardas ESP32).
-> 3. Superfície conjugado/módulo → funções livres Mantidas (blast-radius mínimo); fusão em FnKind
->    não feita, sem demanda registrada.
-> Política de ramos única → **DEC-04=B** (hipóteses de intervalo + BranchLimited; TRG-02 entregue
-> em `16a3444`). O texto abaixo permanece como contexto histórico da época da análise.
-
-1. **D-ℚ(i):** promover `equivalent()`/poly_canon a coeficientes em ℚ(i) (resolve D-complex-6 de
-   ponta)? Toca core compartilhado e o contrato D01/D03 de `equivalent()`.
-2. **D29-c:** permitir `Numeric` complexo (slot imag aditivo)? Custo de payload no alvo
-   embarcado vs cobertura de validação numérica de raízes complexas (D-complex-2/5).
-3. **Superfície conjugado/módulo:** manter funções livres (`complex.hpp`) ou fundir no catálogo
-   `FnKind` depois (exige tocar expression.hpp + catalog + format + poly_canon atom_key
-   coordenadamente)? Esta missão optou pelas funções livres (blast-radius mínimo).
-4. **Política de ramos única** (log/arcsin/potências fracionárias reais E complexas juntas,
-   casa com fila #7): decidir antes de implementar D-complex-3/4.
