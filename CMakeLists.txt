@@ -106,6 +106,7 @@ add_library(symmath
   src/linalg/lp_detail.cpp
   src/solver/solve_detail.cpp
   src/solver/cardano_detail.cpp
+  src/solver/trig_solve.cpp
   src/numeric/value.cpp
   src/numeric/roots.cpp
   src/numeric/integrate.cpp

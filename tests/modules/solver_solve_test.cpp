@@ -11,6 +11,7 @@
 //   * missão frente-C — x⁴−4x²+2 = {±√(2±√2)} e Ferrari resolvente x⁴−2x²+8x−3 (z0=4).
 #include "../harness.hpp"
 
+#include "symmath/core/equivalence.hpp"   // F2 sub-lote B: equivalent() onde a identidade fecha simbolicamente
 #include "solver/cardano_detail.hpp"   // SLD-03: certify_polynomial_structure (internos)
 #include "solver/solve_detail.hpp"     // SLD-03: parts/normalização/resíduos (internos)
 #include "linalg/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
@@ -56,6 +57,7 @@ double eval_fn(const Expression& node, bool* ok) {
     case FnKind::Sin: return std::sin(eval_double_forward(node.args()[0], ok));
     case FnKind::Cos: return std::cos(eval_double_forward(node.args()[0], ok));
     case FnKind::ArcCos: return std::acos(eval_double_forward(node.args()[0], ok));
+    case FnKind::ArcSin: return std::asin(eval_double_forward(node.args()[0], ok));
     default: break;
   }
   return std::nan("");
@@ -533,6 +535,126 @@ void dec04_branch_anti_overclaim() {
   const SolutionSet squared = solve({cond_equal(sin(X()) * sin(X()) - number(1), number(0))}, {X()});
   check(squared.failure == FailureKind::NotSupported && squared.status != SolveStatus::BranchLimited,
         "CONSERVADOR: sin²x−1=0 segue NotSupported (detecção não overclaims)");
+}
+
+// ==================== F2 sub-lote B, missao_solver_engine ====================
+// Família mono-termo sin(x)=c com parâmetro k∈ℤ sob domain Real (contrato canônico:
+// docs/solver_engine_prep_f2.md §3 linhas 1–4; DEC-S1=A COM condição dura do usuário).
+// Porteiro: Complete ⇔ completude PROVADA (c racional concreto com |c|≤1); |c|>1 é prova de
+// vazio legítimo; c simbólico ⇒ família POPULADA mas BranchLimited (nunca Complete).
+// Verificação: instâncias k→{−2,0,1} contêm π transcendente sobre k (DES-11: n_value recusa π)
+// ⇒ pin de FORMA rotulado + avaliação M-host via std::sin tol explícita 1e-10.
+SolutionSet solve_sin_real(const Expression& rhs) {
+  return solve({cond_equal(sin(X()), rhs)}, {X()}, Assumptions{},
+               options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+}
+
+Expression k_parameter() { return symbol("k"); }
+
+std::vector<Expression> family_generators(const SolutionSet& solved) {
+  std::vector<Expression> generators;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) generators.push_back(bindings.front().to);
+  return generators;
+}
+
+// M-host: avalia o gerador em k=n e devolve sin(...) em double (tolerância kTol=1e-10).
+double sin_at_k(const Expression& generator, long long n) {
+  const Expression instance = subst_symbol(generator, Identifier("k"), number(n));
+  bool ok = false;
+  const double value = eval_double_forward(instance, &ok);
+  check(ok, "[F2 sub-lote B] gerador avaliável no host após k→n");
+  return std::sin(value);
+}
+
+void golden_fam_b_sin_half_complete() {
+  group("famB-sin-half-complete");   // F2 sub-lote B, missao_solver_engine
+  const SolutionSet solved = solve_sin_real(rational(1, 2));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
+        "[F2 sub-lote B] sin(x)=1/2 Real fecha COMPLETE (|1/2|≤1 decidido em Q exato)");
+  check(solved.size() == 2 && !solved.proven_empty(),
+        "[F2 sub-lote B] DOIS geradores publicados (pegadinha da tabela: nunca só arcsin)");
+  check(solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B] condition integer(k) publicada (símbolo livre k reservado)");
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 &&
+            gens[0] == arcsin(rational(1, 2)) + shift &&
+            gens[1] == pi() - arcsin(rational(1, 2)) + shift,
+        "[F2 sub-lote B] determinismo C1: principal arcsin(c)+2πk primeiro, π−arcsin(c)+2πk depois");
+  // Onde o motor fecha simbolicamente usa-se equivalent(): sin(arcsin c)≡c fecha sob bound
+  // declarado −1<c<1 (TRG-02 via trig_identities); a periodicidade 2πk NÃO fecha (π transcendente
+  // sobre k, DES-11) => pin M-host nas instâncias.
+  const Expression c_bound = rational(1, 2);
+  check(equivalent(sin(arcsin(c_bound)), c_bound,
+                   Assumptions{greater(c_bound, number(-1)), less(c_bound, number(1))}),
+        "[F2 sub-lote B] TRG-02: sin(arcsin(1/2))≡1/2 fecha via equivalent() sob −1<c<1");
+  for (long long n : {-2LL, 0LL, 1LL})
+    for (const Expression& gen : gens)
+      check(std::abs(sin_at_k(gen, n) - 0.5) <= kTol,
+            "[F2 sub-lote B] M-host: sin(generador[k→n])=1/2 ± 1e-10 (pin de forma rotulado)");
+}
+
+void golden_fam_b_sin_two_proven_empty() {
+  group("famB-sin-two-empty");   // F2 sub-lote B, missao_solver_engine
+  const SolutionSet solved = solve_sin_real(number(2));
+  check(solved.proven_empty() && solved.empty(),
+        "[F2 sub-lote B] sin(x)=2 Real: |2|>1 É PROVA (Q exato) ⇒ Complete+vazio legítimo");
+  check(solved.status != SolveStatus::BranchLimited && solved.failure == FailureKind::None,
+        "[F2 sub-lote B] anti-overclaim: vazio provado NÃO marca BranchLimited nem falha");
+}
+
+void golden_fam_b_sin_symbolic_branchlimited() {
+  group("famB-sin-symbolic-populated");   // F2 sub-lote B, missao_solver_engine
+  const Expression c = symbol("c");
+  const SolutionSet solved = solve_sin_real(c);
+  check(solved.status == SolveStatus::BranchLimited && solved.failure == FailureKind::None,
+        "[F2 sub-lote B] c simbólico sem bound |c|≤1: NUNCA Complete (decisão dura DEC-S1=A)");
+  check(solved.size() == 2 && !solved.proven_empty(),
+        "[F2 sub-lote B] família POPULADA sob BranchLimited (≠ diagnóstico-vazio DEC-04=B)");
+  check(solved.conditions.has_integer(k_parameter()),
+        "[F2 sub-lote B] condition integer(k) também no caso simbólico");
+  // Pin de FORMA rotulado: c livre não é avaliável no host (DES-11) — a estrutura é o contrato.
+  const Expression shift = number(2) * pi() * k_parameter();
+  const std::vector<Expression> gens = family_generators(solved);
+  check(gens.size() == 2 && gens[0] == arcsin(c) + shift &&
+            gens[1] == pi() - arcsin(c) + shift,
+        "[F2 sub-lote B] pin de forma: {arcsin(c)+2πk, π−arcsin(c)+2πk} com k livre");
+}
+
+void golden_fam_b_negatives_and_neighbors() {
+  group("famB-negatives-neighbors");   // F2 sub-lote B, missao_solver_engine
+  const SolutionSet default_domain = solve({cond_equal(sin(X()), rational(1, 2))}, {X()});
+  check(default_domain.status == SolveStatus::BranchLimited &&
+            default_domain.solutions.empty() && !default_domain.proven_empty(),
+        "[F2 sub-lote B] NEGATIVO DEC-04=B: SEM domain Real o comportamento ATUAL é preservado");
+  const SolutionSet cosine = solve({cond_equal(cos(X()), rational(1, 2))}, {X()}, Assumptions{},
+                                   options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(cosine.status == SolveStatus::BranchLimited && cosine.solutions.empty(),
+        "[F2 sub-lote B] vizinho ANTI-EXCESSO: cos(x)=1/2 NÃO coberto (sub-lote C) — ausência honesta");
+  const SolutionSet tangent = solve({cond_equal(tan(X()), number(1))}, {X()}, Assumptions{},
+                                    options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(tangent.status == SolveStatus::BranchLimited && tangent.solutions.empty(),
+        "[F2 sub-lote B] vizinho ANTI-EXCESSO: tan(x)=1 NÃO coberto (sub-lote C, período π)");
+  const SolutionSet affine = solve({cond_equal(sin(number(2) * X()), rational(1, 2))}, {X()},
+                                   Assumptions{},
+                                   options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(affine.failure == FailureKind::NotSupported && affine.solutions.empty(),
+        "[F2 sub-lote B] afim sin(2x)=1/2 fora da dobra mono-termo: recusa atual intacta");
+  const SolutionSet mixed = solve({cond_equal(sin(X()), rational(1, 2)),
+                                   cond_equal(tan(X()), number(1))},
+                                  {X()}, Assumptions{},
+                                  options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(mixed.failure == FailureKind::NotSupported && mixed.solutions.empty() &&
+            !mixed.proven_empty(),
+        "[F2 sub-lote B] sistema misto: recusa estruturada atual (sem publicar família do sistema)");
+}
+
+void register_fam_b_scenarios() {
+  run(golden_fam_b_sin_half_complete);
+  run(golden_fam_b_sin_two_proven_empty);
+  run(golden_fam_b_sin_symbolic_branchlimited);
+  run(golden_fam_b_negatives_and_neighbors);
 }
 
 // N1/OPCAO_B — CASUS por sign-do-discriminant sob hypotheses explicitas: cada casus prova
@@ -1162,5 +1284,6 @@ int main() {
   run(regression_solv002_formal_conditions);
   run_solvd1_regressions();
   run(register_sld03_scenarios);
+  run(register_fam_b_scenarios);
   return report("solver_solve_test OK");
 }
