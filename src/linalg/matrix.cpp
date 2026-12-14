@@ -8,9 +8,45 @@
 #include "symmath/core/trap.hpp"
 #include "symmath/linalg/solve.hpp"
 
+#include "internal/poly_canon.hpp"   // [ROAD-002] aritmética Rational compartilhada (canon_rat_*)
+
 namespace symmath {
 
 namespace {
+
+// [ROAD-002/SYM-005] Fold TRIVIAL das entradas do produto matricial: identidade e zero caem
+// como identidades definicionais (A·I=A, coluna nula ⇒ 0) e racionais puros combinam EXATOS
+// via canon_rat_* (única verdade aritmética da biblioteca). Nada além disso: normalização de
+// polinômios continua sendo papel exclusivo do poly_canon/expand — este fold NÃO redistribui
+// produtos nem reescreve formas (x·x⁻¹ permanece como está: ausência honesta de domínio).
+std::optional<Rational> exact_rational(const Expression& expr) {
+  if (!expr.is_null() && expr.type() == NodeType::Rational) return expr.rational_value();
+  return std::nullopt;
+}
+
+// Produto binário: lado zero anula, lado um desaparece, dois racionais combinam.
+Expression fold_product(const Expression& left_factor, const Expression& right_factor) {
+  const auto lv = exact_rational(left_factor);
+  const auto rv = exact_rational(right_factor);
+  if ((lv && lv->is_zero()) || (rv && rv->is_zero())) return number(0);
+  if (!lv && !rv) return make_mul({left_factor, right_factor});
+  Rational coeff(1);
+  if (lv) coeff = *lv;
+  if (rv) coeff = canon_rat_mul(coeff, *rv);
+  const bool folded_unit = coeff.is_one();
+  if (!lv) return folded_unit ? left_factor : make_mul({left_factor, canon_rat_expr(coeff)});
+  if (!rv) return folded_unit ? right_factor : make_mul({canon_rat_expr(coeff), right_factor});
+  return canon_rat_expr(coeff);
+}
+
+// Soma com fold: termos zero são descartados pelo chamador; racionais acumulam EXATOS.
+Expression accumulate_folded(Expression accumulator, const Expression& term) {
+  if (accumulator.is_null()) return term;
+  const auto av = exact_rational(accumulator);
+  const auto tv = exact_rational(term);
+  if (av && tv) return canon_rat_expr(canon_rat_add(*av, *tv));
+  return add({accumulator, term});
+}
 
 void require_dimensions(long long rows, long long cols, const char* context) {
   if (rows <= 0 || cols <= 0)
@@ -183,8 +219,10 @@ Matrix matmul(const Matrix& left, const Matrix& right) {
   return Matrix::from_function(left.rows(), right.cols(), [&](long long row, long long column) {
     Expression accumulator;
     for (long long k = 1; k <= left.cols(); ++k) {
-      const Expression term = left.at(row, k) * right.at(k, column);
-      accumulator = accumulator.is_null() ? term : accumulator + term;
+      const Expression term = fold_product(left.at(row, k), right.at(k, column));
+      const auto tv = exact_rational(term);
+      if (tv && tv->is_zero()) continue;                    // termo nulo não entra na soma
+      accumulator = accumulate_folded(accumulator, term);
     }
     return accumulator.is_null() ? number(0) : accumulator;
   });

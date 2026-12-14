@@ -605,15 +605,15 @@ void sec_matmul_valores() {
   say("  trace/dot      => " + format(trace(m)) + " | " + format(dot({x, y}, {number(2), number(3)})));
   say("  matvec/bloco   => " + format(matvec(m, {number(1), number(1)})[0]) + " | " + format(m.block(span(1, 1), all()).at(1, 1)));
   say("  identidade pow => " + format(matrix_power(Matrix::identity(2), 3).at(1, 1)) +
-      " matmul I mantem forma (sem colapso silencioso)");
-  say("  produto I      => " + format(matmul(m, Matrix::identity(2)).at(1, 1)) + " (dump fiel: matmul NAO colapsa a identidade nem soma x*1+2*0)");
+      " I³ colapsa para o racional 1 — fold de matmul derruba unidade/zero por célula (ROAD-002)");
+  say("  produto I      => " + format(matmul(m, Matrix::identity(2)).at(1, 1)) + " (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))");
 }
 // saída real:
 //   shape          => 2x2 at(1,1)=x try_at(9,9)?=nao
 //   trace/dot      => add(x,y) | add(mul(x,2),mul(y,3))
 //   matvec/bloco   => add(mul(x,1),mul(2,1)) | x
-//   identidade pow => add(mul(add(mul(1,1),mul(0,0)),add(mul(1,1),mul(0,0))),mul(add(mul(1,0),mul(0,1)),add(mul(0,1),mul(1,0)))) matmul I mantem forma (sem colapso silencioso)
-//   produto I      => add(mul(x,1),mul(2,0)) (dump fiel: matmul NAO colapsa a identidade nem soma x*1+2*0)
+//   identidade pow => 1 I³ colapsa para o racional 1 — fold de matmul derruba unidade/zero por célula (ROAD-002)
+//   produto I      => x (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))
 
 // ------------------------------------------------------------------ linalg: espectro e LP
 

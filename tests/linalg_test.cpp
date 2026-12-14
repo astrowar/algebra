@@ -1691,6 +1691,47 @@ void register_sld05_and_sld01_scenarios() {
   scenario("linear_solve_retangular_rejeitado", test_linear_solve_retangular_rejeitado);
 }
 
+// ---------------------------------------------------------------------------
+// ROAD-002/SYM-005: matmul faz fold canônico estrutural (identidade/zero/unidade e
+// racionais exatos). Esperado construído INDEPENDENTEMENTE por definição (A·I = A,
+// produtos diagonais célula a célula, colunas nulas ⇒ 0); módulo 100% racional EXATO.
+void test_matmul_fold_simbolicos_road002() {
+  const Matrix a = Matrix::from_rows({{symbol("a"), number(2)}, {number(3), symbol("b")}});
+  const Matrix ai = matmul(a, Matrix::identity(2));
+  check(expr_equal(ai.at(1, 1), symbol("a")) && expr_equal(ai.at(2, 2), symbol("b")),
+        "R1: A·I preserva entradas simbólicas colapsadas (sem add(x*1,y*0))");
+  check(expr_equal(ai.at(1, 2), number(2)) && expr_equal(ai.at(2, 1), number(3)),
+        "R2: A·I preserva entradas numéricas exatas");
+  const Matrix ia = matmul(Matrix::identity(2), a);
+  check(expr_equal(ia.at(1, 1), symbol("a")) && expr_equal(ia.at(2, 2), symbol("b")),
+        "R3: I·A também colapsa (identidade dos dois lados)");
+  const Matrix compound = Matrix::from_rows({{X() + Y()}});
+  const Matrix cp = matmul(compound, Matrix::identity(1));
+  check(expr_equal(cp.at(1, 1), X() + Y()),
+        "R4: entrada composta (x+y)·1 permanece a entrada — fator unidade cai");
+}
+
+void test_matmul_fold_zero_diagonal_road002() {
+  const Matrix zeros = Matrix::from_rows({{number(0), number(0)}, {number(0), number(0)}});
+  const Matrix a = Matrix::from_rows({{X(), number(2)}, {number(3), Y()}});
+  const Matrix az = matmul(a, zeros);
+  check(expr_equal(az.at(1, 1), number(0)) && expr_equal(az.at(2, 2), number(0)) &&
+            expr_equal(az.at(1, 2), number(0)) && expr_equal(az.at(2, 1), number(0)),
+        "R5: coluna nula ⇒ todas as entradas colapsam para o racional 0 EXATO");
+  const Matrix d1 = Matrix::from_rows({{symbol("p"), number(0)}, {number(0), symbol("q")}});
+  const Matrix d2 = Matrix::from_rows({{symbol("r"), number(0)}, {number(0), symbol("s")}});
+  const Matrix dd = matmul(d1, d2);
+  check(expr_equal(dd.at(1, 1), mul({symbol("p"), symbol("r")})) &&
+            expr_equal(dd.at(2, 2), mul({symbol("q"), symbol("s")})),
+        "R6: diagonal × diagonal = produto escalar por célula (termos zero caem)");
+  check(expr_equal(dd.at(1, 2), number(0)) && expr_equal(dd.at(2, 1), number(0)),
+        "R7: fora da diagonal colapsa para 0 (todos os termos são zero)");
+  const Matrix numeric = matmul(sample_2x2(), Matrix::identity(2));
+  check(expr_equal(numeric.at(1, 1), number(1)) && expr_equal(numeric.at(1, 2), number(2)) &&
+            expr_equal(numeric.at(2, 1), number(3)) && expr_equal(numeric.at(2, 2), number(4)),
+        "R8: matriz racional · I mantém os racionais EXATOS (sem AST solta)");
+}
+
 }  // namespace
 static int symmath_suite_linalg() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
@@ -1718,6 +1759,8 @@ static int symmath_suite_linalg() {
   scenario("gr_f8_unicidade_so_com_calculo", test_gr_f8_unicidade_so_com_calculo);
   scenario("gr_f8_solucao_zera_equacao_via_substitute", test_gr_f8_solucao_zera_equacao_via_substitute);
   scenario("gr_f9_ponte_matrix_expression_fixado", test_gr_f9_ponte_matrix_expression_fixado);
+  scenario("matmul_fold_simbolicos_road002", test_matmul_fold_simbolicos_road002);
+  scenario("matmul_fold_zero_diagonal_road002", test_matmul_fold_zero_diagonal_road002);
   register_mat01_scenarios();
   register_mat05_scenarios();
   register_mat03_scenarios();

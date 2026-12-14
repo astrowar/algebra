@@ -1696,10 +1696,10 @@ void test_matrices() {
   check(trace(identity_matrix).type() == NodeType::Add && count_nodes(trace(identity_matrix)) == 3,
         "traco é add(1,1): a soma so colapsa quando houver forma canonica");
   const Matrix product = matmul(small, identity_matrix);
-  // Multiplicar por identidade NÃO preserva a entrada estruturalmente: quem quer isso precisa de
-  // canonical(). O que existe hoje é a arvvore correta e verificável célula a célula.
-  check(product.at(1, 1).type() == NodeType::Add && product.rows() == 2 && product.cols() == 2,
-        "matmul devolve árvore sem simplificar (identidade nao colapsa)");
+  // ROAD-002/SYM-005 (repin autorizado pela triagem do roadmap v0.4): matmul agora aplica fold
+  // canônico estrutural — A·I preserva as entradas originais em vez de publicar add(x*1,y*0).
+  check(product.at(1, 1) == small.at(1, 1) && product.rows() == 2 && product.cols() == 2,
+        "matmul colapsa a identidade: A·I preserva as entradas (fold ROAD-002)");
   EXPECT_REJECT(matmul(small, Matrix::identity(4)),
                 "dimensao incompatibil e entrada invalida, nao resultado silencioso");
 
@@ -1710,8 +1710,8 @@ void test_matrices() {
         "dot produz arvore, nunca escalar solto");
 
   check((to_expression(matrix_power(small, 0)) == to_expression(identity_matrix)), "potencia zero eh identidade");
-  check(matrix_power(small, 1).rows() == small.rows(),
-        "potencia um tem as mesmas dimensões, mas nao colapsa para a matriz original");
+  check(matrix_power(small, 1).at(1, 1) == small.at(1, 1),
+        "potencia um colapsa para a matriz original via fold ROAD-002");
   EXPECT_REJECT(matrix_power(small, -1),
                 "expoente negativo depende de inverse() e ainda nao existe");
 
