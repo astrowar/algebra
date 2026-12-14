@@ -498,15 +498,34 @@ std::optional<Expression> sld05_render_form(const CanonRatForm& form, const Cano
   return *numerator / *denominator;
 }
 
-std::optional<Expression> sld05_conditions(const ParametricRref& work) {
+// Acrescenta Nonzero(render(numerator)) à condição acumulada; false se o render falhar.
+bool append_nonzero_fact(Expression* combined, const CanonPoly& numerator, const CanonAtoms& atoms) {
+  const auto subject = canon_render(numerator, atoms, CanonRenderOrder::DegreeDesc);
+  if (!subject) return false;
+  const auto fact = cond_not_equal(*subject, number(0));
+  *combined = combined->is_null() ? fact : cond_and({*combined, fact});
+  return true;
+}
+
+// Junta os fatos Nonzero(numerador de pivô) em uma condição publicada única (MAT-04 reusa isto).
+// Pivôs CONSTANTES NÃO geram fato: valor literal não-nulo vale incondicionalmente no corpo (se
+// fosse zero, a eliminação já teria recusado o pivô) — publicar "!=const" seria ruído ou, se o
+// renderizador de chave-vazia falhar, exposição indevida. Só conteúdo simbólico vira condição.
+std::optional<Expression> mat04_join_nonzero(const std::vector<CanonPoly>& numerators,
+                                             const CanonAtoms& atoms) {
   Expression combined;
-  for (const CanonPoly& numerator : work.pivot_numerators) {
-    const auto subject = canon_render(numerator, work.atoms, CanonRenderOrder::DegreeDesc);
-    if (!subject) return std::nullopt;
-    const auto fact = cond_not_equal(*subject, number(0));
-    combined = combined.is_null() ? fact : cond_and({combined, fact});
+  for (const CanonPoly& numerator : numerators) {
+    bool has_symbol_content = false;
+    for (const auto& term : numerator)
+      if (!term.first.empty()) has_symbol_content = true;
+    if (!has_symbol_content) continue;
+    if (!append_nonzero_fact(&combined, numerator, atoms)) return std::nullopt;
   }
   return combined;
+}
+
+std::optional<Expression> sld05_conditions(const ParametricRref& work) {
+  return mat04_join_nonzero(work.pivot_numerators, work.atoms);
 }
 
 std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
@@ -582,15 +601,243 @@ bool sld05_solution_proven(const Matrix& matrix, const Vector& particular, const
   return true;
 }
 
+// --- MAT-04: decisão PLENA sobre o corpo K = Frac(Q(S)) de funções racionais ------------------
+// CRITÉRIO (por que é prova e não heurística): as entradas vivem no CORPO DE FUNÇÕES RACIONAIS
+// sobre os símbolos livres; a eliminação de Gauss-Jordan computa a RREF canônica de K e o teste de
+// zero FORMAL (canon_rat_form_is_zero sobre par num/den) é um teste de IDENTIDADE POLINOMIAL —
+// decidível por canonicalização exata, sem nenhuma ordem/módulo entre símbolos. Cada bifurcação
+// da eliminação (qual coluna pivoteja, se surge linha 0 = nonzero) coincide com a verdade no corpo,
+// e cada denominador introduzido vira condição publicada Nonzero(numerador). Nenhum palpite de
+// escolha existe no caminho: ausência estruturada ocorre só fora do domínio (forma opaca, orçamento,
+// dimensão além do teto documentado).
+
+// Célula do ramo MAT-04: CANON POLYNOMIAL PERMISSIVO (qualquer forma polynomializável — soma/produto
+// de símbolos também; átomos opacos preservam somness por homomorfismo de substituição).
+// NÃO usa o predicado estreito de MAT-03: entradas compostas como 2a são domínio legítimo aqui.
+std::optional<CanonRatForm> mat04_cell(const Expression& entry, ParametricRref& work) {
+  const auto poly = canon_polynomial(entry, Assumptions{}, work.budget, &work.atoms);
+  if (!poly) return std::nullopt;
+  return canon_rat_form_from_poly(*poly);
+}
+
+// RREF da matriz AUMENTADA [A|b]: mesmo machinery de SLD-05, agora consumindo a última coluna como
+// lado direito — é ela que decide posto(A), inconsistência (pivô na coluna b) e família geral.
+std::optional<ParametricRref> mat04_augmented_rref(const Matrix& matrix, const Vector& rhs) {
+  ParametricRref work;
+  work.budget.limit = kSld05Limit;
+  for (long long row = 1; row <= matrix.rows(); ++row) {
+    SymRow line;
+    for (long long column = 1; column <= matrix.cols(); ++column) {
+      const auto cell = mat04_cell(matrix.at(row, column), work);
+      if (!cell) return std::nullopt;
+      line.push_back(*cell);
+    }
+    const auto side = mat04_cell(rhs[static_cast<std::size_t>(row - 1)], work);
+    if (!side) return std::nullopt;
+    line.push_back(*side);
+    work.rows.push_back(std::move(line));
+  }
+  return sld05_rref(std::move(work));
+}
+
+// Solução particular da RREF: variáveis-pivô recebem o valor normalizado da linha, livres vão a 0.
+std::optional<Vector> mat04_particular(const ParametricRref& work, std::size_t cols) {
+  Vector values(cols, number(0));
+  for (std::size_t pivot_index = 0; pivot_index < work.pivots.size(); ++pivot_index) {
+    const auto rendered = sld05_render_form(work.rows[pivot_index][cols], work.atoms);
+    if (!rendered) return std::nullopt;
+    values[static_cast<std::size_t>(work.pivots[pivot_index])] = *rendered;
+  }
+  return values;
+}
+
+// Base do núcleo a partir da RREF: para cada coluna livre f, v[f]=1 e v[coluna-pivô]=−entrada(f).
+std::optional<std::vector<Vector>> mat04_nullspace(const ParametricRref& work, std::size_t cols) {
+  std::vector<bool> is_pivot(cols, false);
+  for (const long long column : work.pivots) is_pivot[static_cast<std::size_t>(column)] = true;
+  std::vector<Vector> basis;
+  for (std::size_t free_column = 0; free_column < cols; ++free_column) {
+    if (is_pivot[free_column]) continue;
+    Vector vector(cols, number(0));
+    vector[free_column] = number(1);
+    for (std::size_t pivot_index = 0; pivot_index < work.pivots.size(); ++pivot_index) {
+      const CanonPoly negated = mat03_negated(work.rows[pivot_index][free_column].num);
+      CanonRatForm flipped{negated, work.rows[pivot_index][free_column].den};
+      const auto rendered = sld05_render_form(flipped, work.atoms);
+      if (!rendered) return std::nullopt;
+      vector[static_cast<std::size_t>(work.pivots[pivot_index])] = *rendered;
+    }
+    basis.push_back(std::move(vector));
+  }
+  return basis;
+}
+
+// Vereditopleto quando det ≡ 0 (MAT-03 barrava aqui): posto, consistência e família geral saem
+// PROVA DA RREF no corpo — cada publicação carrega seu Nonzero e passa pelo oráculo de resíduo.
+std::optional<LinearSolution> mat04_degenerate_verdict(const Matrix& matrix, const Vector& rhs) {
+  auto reduced = mat04_augmented_rref(matrix, rhs);
+  if (!reduced) return std::nullopt;
+  const std::size_t cols = static_cast<std::size_t>(matrix.cols());
+  auto conditions = sld05_conditions(*reduced);
+  if (!conditions) return std::nullopt;
+  bool rhs_pivoted = false;
+  LinearSolution solution;
+  solution.conditions = *conditions;
+  for (const long long column : reduced->pivots) {
+    if (column >= static_cast<long long>(cols)) rhs_pivoted = true;
+    else ++solution.rank;
+  }
+  if (rhs_pivoted) {
+    solution.consistency = Consistency::Inconsistent;   // linha 0 = nonzero: PROVA pela eliminação
+    solution.failure = FailureKind::None;
+    return solution;
+  }
+  CanonBudget budget{kSld05Limit};
+  const auto particular = mat04_particular(*reduced, cols);
+  const auto basis = mat04_nullspace(*reduced, cols);
+  if (!particular || !basis) return std::nullopt;
+  const Vector zeros(cols, number(0));
+  for (const Vector& vector : *basis)
+    if (!sld05_solution_proven(matrix, vector, zeros, budget)) return std::nullopt;
+  if (!sld05_solution_proven(matrix, *particular, rhs, budget)) return std::nullopt;
+  solution.particular = std::move(*particular);
+  solution.null_space = std::move(*basis);
+  solution.consistency = Consistency::Consistent;
+  solution.failure = FailureKind::None;
+  return solution;
+}
+
+// Renderiza uma linha de L e U: multipliers abaixo da diagonal, 1 na diagonal, linhas reduzidas em U.
+bool assign_rendered(Expression& target, const CanonRatForm& form, const ParametricRref& work) {
+  const auto rendered = sld05_render_form(form, work.atoms);
+  if (!rendered) return false;
+  target = *rendered;
+  return true;
+}
+
+bool mat04_render_lu_row(const ParametricRref& work,
+                         const std::vector<std::vector<CanonRatForm>>& multipliers,
+                         std::size_t row, std::size_t n, Vector& lower_line, Vector& upper_line) {
+  lower_line.assign(n, number(0));
+  upper_line.assign(n, number(0));
+  lower_line[row] = number(1);
+  for (std::size_t column = 0; column < row; ++column)
+    if (!assign_rendered(lower_line[column], multipliers[row][column], work)) return false;
+  for (std::size_t column = row; column < n; ++column)
+    if (!assign_rendered(upper_line[column], work.rows[row][column], work)) return false;
+  return true;
+}
+
+bool mat04_render_lu(const ParametricRref& work,
+                     const std::vector<std::vector<CanonRatForm>>& multipliers,
+                     long long n, std::vector<Vector>& lower_rows, std::vector<Vector>& upper_rows) {
+  for (long long row = 0; row < n; ++row) {
+    Vector lower_line, upper_line;
+    if (!mat04_render_lu_row(work, multipliers, static_cast<std::size_t>(row),
+                             static_cast<std::size_t>(n), lower_line, upper_line))
+      return false;
+    lower_rows.push_back(std::move(lower_line));
+    upper_rows.push_back(std::move(upper_line));
+  }
+  return true;
+}
+
+// PROVA da fatoracao: L.U == A entrada a entrada como funcao racional (oracle canonico).
+bool mat04_lu_proven(const Matrix& matrix, const LUFactors& factors, CanonBudget& budget) {
+  for (long long row = 1; row <= matrix.rows(); ++row)
+    for (long long column = 1; column <= matrix.cols(); ++column) {
+      std::vector<Vector> u_column;
+      for (long long source_row = 1; source_row <= matrix.rows(); ++source_row)
+        u_column.push_back(Vector{factors.upper.at(source_row, column)});   // MATRIZ COLUNA n×1
+      const Expression product =
+          mat03_product_entry(factors.lower, Matrix::from_rows(u_column), row - 1, 0);
+      if (!canon_rat_functions_equal(product, matrix.at(row, column), Assumptions{}, budget))
+        return false;
+    }
+  return true;
+}
+
+std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const ParametricRref& work,
+                                          const std::vector<CanonPoly>& conditions_material,
+                                          const std::vector<std::vector<CanonRatForm>>& multipliers,
+                                          long long n) {
+  const auto conditions = mat04_join_nonzero(conditions_material, work.atoms);
+  if (!conditions) return std::nullopt;
+  std::vector<Vector> lower_rows;
+  std::vector<Vector> upper_rows;
+  if (!mat04_render_lu(work, multipliers, n, lower_rows, upper_rows)) return std::nullopt;
+  LUFactors factors;
+  factors.lower = Matrix::from_rows(lower_rows);
+  factors.upper = Matrix::from_rows(upper_rows);
+  for (long long index = 1; index <= n; ++index) factors.permutation.push_back(index);
+  factors.conditions = *conditions;
+  CanonBudget proof_budget{kSld05Limit};   // oracle consome orcamento mutavel
+  if (!mat04_lu_proven(matrix, factors, proof_budget)) return std::nullopt;
+  factors.failure = FailureKind::None;
+  return factors;
+}
+
+bool mat04_doolittle_sweep(ParametricRref& work, long long n,
+                           std::vector<CanonPoly>& conditions_material,
+                           std::vector<std::vector<CanonRatForm>>& multipliers) {
+  for (long long index = 0; index < n; ++index) {
+    const auto i = static_cast<std::size_t>(index);
+    const CanonRatForm pivot = work.rows[i][i];
+    if (canon_rat_form_is_zero(pivot)) return false;   // troca exigiria ordem por modulo: ausencia
+    conditions_material.push_back(pivot.num);
+    for (long long below = index + 1; below < n; ++below) {
+      const auto j = static_cast<std::size_t>(below);
+      auto factor = canon_rat_form_quotient(work.rows[j][i], pivot, work.budget);
+      if (!factor) return false;
+      multipliers[j].push_back(*factor);
+      for (std::size_t column = i; column < work.rows[i].size(); ++column) {
+        auto product = canon_rat_form_product(*factor, work.rows[i][column], work.budget);
+        if (!product) return false;
+        auto cleared = canon_rat_form_difference(work.rows[j][column], *product, work.budget);
+        if (!cleared) return false;
+        work.rows[j][column] = *cleared;
+      }
+    }
+  }
+  return true;
+}
+
+// LU simbolica por DOOLITTLE sem permutacao: o pivo de cada passo e a diagonal; quando ela e
+// formalmente zero a fatoracao exige TROCA de linhas cuja escolha depende de ORDEM POR MODULO
+// entre elementos — indecidivel sem hipoteses => ausencia honesta (pin adversarial existente).
+// Publicacao sob condicao Nonzero(diagonal): L.U == A entrada a entrada via oracle canonico.
+std::optional<LUFactors> parametric_lu_factor(const Matrix& matrix) {
+  const long long n = matrix.rows();
+  if (n > kMat03MaxDim) return std::nullopt;   // teto declarado no espirito MAT-03 (custo vs flash)
+  ParametricRref work;
+  work.budget.limit = kSld05Limit;
+  work.rows.resize(static_cast<std::size_t>(n));
+  for (long long row = 0; row < n; ++row)
+    for (long long column = 0; column < n; ++column) {
+      const auto cell = mat04_cell(matrix.at(row + 1, column + 1), work);
+      if (!cell) return std::nullopt;
+      work.rows[static_cast<std::size_t>(row)].push_back(*cell);
+    }
+  std::vector<CanonPoly> conditions_material;
+  std::vector<std::vector<CanonRatForm>> multipliers(static_cast<std::size_t>(n));
+  if (!mat04_doolittle_sweep(work, n, conditions_material, multipliers)) return std::nullopt;
+  return mat04_publish_lu(matrix, work, conditions_material, multipliers, n);
+}
+
 std::optional<LinearSolution> parametric_linear_system(const Matrix& matrix, const Vector& rhs) {
-  if (matrix.rows() != matrix.cols()) return std::nullopt;   // retangular: fronteira MAT-04
+  if (matrix.rows() != matrix.cols()) return std::nullopt;   // retangular: fronteira pendente de arbitragem
   auto canon = mat03_canonicalize(matrix);
-  if (!canon) return std::nullopt;
+  // MAT-04: entradas COMPOSTAS (2a, a+b...) fora do literal estreito caem no caminho pleno —
+  // a RREF aumentada permissiva decide posto/consistência/família sem precisar do det de Cramer.
+  if (!canon) return mat04_degenerate_verdict(matrix, rhs);
   canon->budget.limit = kSld05Limit;   // Cramer + prova precisam de headroom alem da inversao pura
   const auto sides = sld05_sides(rhs, *canon);
-  if (!sides) return std::nullopt;
+  if (!sides) return mat04_degenerate_verdict(matrix, rhs);
   const auto determinant = mat03_det(canon->cells, canon->budget);
-  if (!determinant || canon_is_zero(*determinant)) return std::nullopt;   // det == 0: posto é MAT-04
+  if (!determinant) return std::nullopt;
+  // MAT-04: det == 0 deixa de ser ausencia — posto/consistencia/familia geral saem PROVADOS pela
+  // RREF no corpo (linha 0 = nonzero prova inconsistencia; pivôs faltantes gavam bases do nucleo).
+  if (canon_is_zero(*determinant)) return mat04_degenerate_verdict(matrix, rhs);
   const auto det_expression = canon_render(*determinant, canon->atoms, CanonRenderOrder::DegreeDesc);
   if (!det_expression) return std::nullopt;
   const auto particular = sld05_cramer(*canon, *sides, *det_expression);
@@ -677,7 +924,10 @@ LUFactors lu_factor(const Matrix& matrix, const LinalgOptions&) {
   LUFactors factors;
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
-    factors.failure = FailureKind::NotSupported;   // entrada simbolica: pivô indecidível aqui
+    // MAT-04: Doolittle condicional quando o pivô diagonal é decidível; troca de linhas exigiria
+    // ordem por módulo entre símbolos => permanece ausência honesta nesses casos.
+    if (const auto symbolic = parametric_lu_factor(matrix)) return *symbolic;
+    factors.failure = FailureKind::NotSupported;   // entrada simbólica: pivô indecidível aqui
     return factors;
   }
   const LuWork work = lu_decompose(*grid);

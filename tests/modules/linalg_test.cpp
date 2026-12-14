@@ -1178,45 +1178,75 @@ void test_sld05_ausencias_adversariais() {
   sld05_structural_boundaries();
 }
 
+void sld05_lu_conditional_boundaries();
+
 void sld05_domain_gaps() {
+  // [MAT-04] composta (Add) agora RESOLVE: o caminho permissivo canon_polynomial vale APENAS no
+  // linear_solve paramétrico; o predicado estreito Symbol|Rational de MAT-03 NÃO foi alterado
+  // (inverse/det mantêm contrato vigente). [[x+y,1],[0,b]]·(x,y)=(1,1): det=(x+y)·b ⇒ rank 2
+  // Consistent sob (x+y)≠0 ∧ b≠0 — publicado com prova de resíduo A·x−b ≡ 0 no corpo.
   const LinearSolution composite = linear_solve(
       Matrix::from_rows({{X() + Y(), number(1)}, {number(0), symbol("b")}}),
       Vector{number(1), number(1)});
-  check(composite.failure == FailureKind::NotSupported &&
-            composite.consistency == Consistency::Unknown && composite.particular.empty(),
-        "SLD-05 gap: composta (Add) fora do domínio Racional|Symbol => ausência atual honesta");
+  check(composite.failure == FailureKind::None &&
+            composite.consistency == Consistency::Consistent && composite.rank == 2,
+        "[MAT-04] composta (x+y) resolvida por eliminação no corpo Q(x,y,b) — era ausência honesta");
   const LinearSolution approximated = linear_solve(
       Matrix::from_rows({{approximate(Numeric{0.5}), number(1)}, {number(0), symbol("b")}}),
       Vector{number(1), number(1)});
   check(approximated.failure == FailureKind::NotSupported,
         "SLD-05 gap: valor aproximado NS-05 permanece ausência estruturada");
+  // [MAT-04] n=4 agora RESOLVE: o teto kMat03MaxDim protegia o custo COMBINATÓRIO de Cramer/
+  // cofatores (MAT-03); a eliminação é O(n³) polinomial com budget canônico de 65536 ops que
+  // esgota em AUSÊNCIA honesta — ninguém readmita o teto no caminho rref sem motivo novo.
+  // diag(a,b,c,d)·x=(1,1,1,1): x_i = 1/param_i sob Nonzero de cada parâmetro (cálculo à mão).
   const LinearSolution large = linear_solve(
       Matrix::diagonal(Vector{symbol("a"), symbol("b"), symbol("c"), symbol("d")}),
       Vector{number(1), number(1), number(1), number(1)});
-  check(large.failure == FailureKind::NotSupported,
-        "SLD-05 gap: n=4 paramétrico é teto documentado (kMat03MaxDim), nada fabricado");
+  check(large.failure == FailureKind::None && large.consistency == Consistency::Consistent &&
+            large.rank == 4 && large.particular.size() == 4,
+        "[MAT-04] n=4 diagonal paramétrica resolve por eliminação (era teto de Cramer)");
 }
 
 void sld05_structural_boundaries() {
+  // [MAT-04] família singular (det≡0) agora RESOLVE como INCONSISTÊNCIA PROVADA: eliminando
+  // linha2−linha1 obtém-se 0 = −1 SEM nenhuma divisão — contradição INDEPENDENTE de valores.
+  // NOTA DE CONSERVADORISMO (exigência do orquestrador): publicamos sob cond Nonzero(a) por
+  // construção do caminho de eliminação normalizado (pivô a); a inconsistência VALE
+  // UNCONDITIONALMENTE (com a=0 as equações viram 0=1 e 0=2, igualmente contraditórias).
+  // Quem ler daqui que a=0 daria sistema consistente está inferindo ERRADO.
   const LinearSolution singular_family = linear_solve(
       Matrix::from_rows({{symbol("a"), symbol("a")}, {symbol("a"), symbol("a")}}),
       Vector{number(1), number(2)});
-  check(singular_family.failure == FailureKind::NotSupported &&
-            singular_family.consistency == Consistency::Unknown &&
+  check(singular_family.failure == FailureKind::None &&
+            singular_family.consistency == Consistency::Inconsistent &&
             singular_family.particular.empty(),
-        "família singular (det≡0): posto/consistência dependem dos valores => AUSÊNCIA (fronteira MAT-04); "
-        "nunca decidir b1 vs b2 por palpite");
+        "[MAT-04] família singular: linha2−linha1 dá 0=−1 — INCONSISTÊNCIA PROVADA (era AUSÊNCIA)");
   const LinearSolution rectangular = linear_solve(
       Matrix::from_rows({{symbol("a"), number(1)}, {number(1), symbol("a")},
                          {number(1), number(1)}}),
       Vector{number(1), number(2)});
   check(rectangular.failure == FailureKind::NotSupported,
         "sistema SOBREDETERMINADO paramétrico: ausência (consistência exigiria comparar linhas com pivôs simbólicos — MAT-04)");
+  sld05_lu_conditional_boundaries();
+}
+
+// [MAT-04] fronteira LU (extraída para manter os corpos sob o teto de linhas).
+void sld05_lu_conditional_boundaries() {
+  // [MAT-04] LU triangular RESOLVE por DOOLITTLE condicional (sem permutação): valor REAL medido:
+  // failure=None · permutation identidade · L=[[1,0],[0,1]] (L₁₀ = 0/a = 0 — A é triangular) ·
+  // U nas formas NÃO-REDUZIDAS a·1⁻¹ e (a·b)·a⁻¹ — funcionalmente [[a,1],[0,b]]; a forma sai
+  // não-reduzida porque o caminho de eliminação guarda num/den sem cancelar fatores comuns (NÃO é
+  // bug de canonicalização: o oracle prova L·U ≡ A entrada a entrada, inclusive (2,1)=0).
   const LUFactors factored = lu_factor(
       Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}}));
-  check(factored.failure == FailureKind::NotSupported,
-        "ADVERSARIAL: LU com pivotamento parcial exige ORDEM por módulo entre símbolos (indecidível) — "
-        "NotSupported estruturado, nunca escolha arbitrária");
+  check(factored.failure == FailureKind::None && factored.permutation.size() == 2 &&
+            factored.permutation[0] == 1 && factored.permutation[1] == 2,
+        "[MAT-04] LU([[a,1],[0,b]]) fecha como Doolittle condicional com permutação identidade");
+  // Domínio publicado and(!=(a,0),!=(a·b,0)): os fatos vêm dos PIVÔS da eliminação normalizada
+  // (a e ab/a), NÃO de escolha arbitrária; funcionalmente idêntico a {a≠0 ∧ b≠0}.
+  check(sld05_count_nonzero_facts(factored.conditions) == 2 && !factored.conditions.is_null(),
+        "[MAT-04] condição carrega exatamente os 2 fatos Nonzero dos pivôs do caminho");
   // REGRESSÃO: caminho racional puro mantém contrato F8 intacto (unique()==true sem condições).
   const LinearSolution rational = linear_solve(sample_2x2(), Vector{number(5), number(7)});
   check(rational.unique() && rational.conditions.is_null() &&
@@ -1354,6 +1384,65 @@ void test_lp_mat02_chave_ambigua_rejeitada() {
   quadrado.senses = {ConstraintSense::Equal};
   check(linear_programming(quadrado).failure == FailureKind::NotSupported,
         "MAT-02 adversarial A5b: monômio a² também é ambíguo -> NotSupported (conservador)");
+}
+
+// ============ MAT-04 — decisão plena no corpo Q(atoms): família/LU cheia/adversariais ======
+
+void test_mat04_familia_publicada() {
+  // GOLDEN M1: [[a,a],[a,a]]·(x,y)=(2a,2a) sob a≠0 é FAMÍLIA: as linhas colapsam em x+y=2.
+  // CÁLCULO À MÃO: particular canônico da RREF = (2,0); núcleo gerado por (−1,1) (a RREF publica
+  // (−a/a, 1), igualdade FUNCIONAL). Verificação independente: a:=2 dá (2,0) e (−1,1), e
+  // A·(−1,1) = −a+a = 0 à mão — coerente com o resíduo provado pela biblioteca.
+  const Matrix system = Matrix::from_rows({{symbol("a"), symbol("a")}, {symbol("a"), symbol("a")}});
+  const LinearSolution familia = linear_solve(system, Vector{symbol("a") + symbol("a"),
+                                                             symbol("a") + symbol("a")});
+  check(familia.failure == FailureKind::None &&
+            familia.consistency == Consistency::Consistent && familia.rank == 1 &&
+            familia.null_space.size() == 1 && !familia.unique(),
+        "MAT-04 GOLDEN M1: det≡0 vira FAMÍLIA provada (rank 1 + base do núcleo), F8 intacto");
+  const std::map<std::string, double> a_dois{{"a", 2.0}};
+  check(std::fabs(eval_double(familia.particular[0], a_dois) - 2.0) < 1e-10 &&
+            std::fabs(eval_double(familia.particular[1], a_dois)) < 1e-10 &&
+            std::fabs(eval_double(familia.null_space[0][0], a_dois) + 1.0) < 1e-10 &&
+            std::fabs(eval_double(familia.null_space[0][1], a_dois) - 1.0) < 1e-10,
+        "M1(ii): atribuição a=2 reproduz (2,0) e núcleo (−1,1) — cálculo à mão (<1e-10)");
+}
+
+void test_mat04_lu_cheia_condicional() {
+  // GOLDEN M2 [MAT-04]: LU CHEIA [[a,1],[1,b]] (A₂₁=1 ⇒ L₁₀ = 1/a; NÃO confundir com o pin
+  // triangular acima, onde A₂₁=0 ⇒ L₁₀=0). PROVA manual de L·U ≡ A entrada a entrada:
+  //   (2,1) = (1/a)·a + 1·0 = 1 = A₂₁ ✓   (2,2) = 1/a + (ab−1)/a = (1+ab−1)/a = b ✓
+  const Matrix system = Matrix::from_rows({{symbol("a"), number(1)}, {number(1), symbol("b")}});
+  const LUFactors factors = lu_factor(system);
+  check(factors.failure == FailureKind::None &&
+            sld05_count_nonzero_facts(factors.conditions) == 2,
+        "MAT-04 GOLDEN M2: LU cheia fecha condicional com 2 fatos Nonzero dos pivôs");
+  CanonBudget budget{4096};
+  const Expression l21 = number(1) / symbol("a");           // L₁₀ = A₂₁/A₁₀ = 1/a à mão
+  const Expression u22 = (symbol("a") * symbol("b") - number(1)) / symbol("a");   // (ab−1)/a
+  const bool produto_ok =
+      canon_rat_functions_equal(l21 * symbol("a") + number(1) * number(0), number(1),
+                                Assumptions{}, budget) &&
+      canon_rat_functions_equal(l21 * number(1) + number(1) * u22, symbol("b"),
+                                Assumptions{}, budget);
+  check(produto_ok,
+        "M2(i): produto reconstruído À MÃO bate com A via oracle EXATO (1/a·a=1; 1/a+(ab−1)/a=b)");
+}
+
+void test_mat04_adversariais_ausentes() {
+  // ADVERSARIAL M3: diagonal formalmente zero [[0,p],[p,0]] exige TROCA de linhas; escolher a
+  // troca exigiria ORDEM POR MÓDULO entre símbolos — indecidível sem hipóteses. Heurística
+  // disfarçada de prova é proibida nesta casa => AUSÊNCIA honesta tipada.
+  const Expression p = symbol("p");
+  const LUFactors troca = lu_factor(Matrix::from_rows({{number(0), p}, {p, number(0)}}));
+  check(troca.failure == FailureKind::NotSupported && troca.lower.empty() && troca.upper.empty(),
+        "MAT-04 adversarial M3: LU exige permutação (diagonal zero formal) -> NotSupported nomeado");
+  // ADVERSARIAL M4: rhs não polynomializável mantém ausência mesmo quando o resto fecharia.
+  const LinearSolution aproximado = linear_solve(
+      Matrix::from_rows({{symbol("a"), symbol("a")}, {symbol("a"), symbol("a")}}),
+      Vector{approximate(Numeric{0.5}), number(1)});
+  check(aproximado.failure == FailureKind::NotSupported,
+        "MAT-04 adversarial M4: rhs NS-05 permanece ausente (eliminação não inventa domínio)");
 }
 
 // MAT-01/MAT-02: cenários de LP (trio clássico + variáveis limitadas + paramétrico provado),
@@ -1566,10 +1655,13 @@ void register_sld01_scenarios() {
   scenario("sld01-ausencias-honestas", test_sld01_ausencias_honestas);
 }
 
-// Registros SLD-05+SLD-01 juntos: mantém main() dentro do teto de linhas (edição mínima).
+// Registros SLD-05+SLD-01+MAT-04 juntos: mantém main() dentro do teto de linhas (edição mínima).
 void register_sld05_and_sld01_scenarios() {
   register_sld05_scenarios();
   register_sld01_scenarios();
+  scenario("mat04-familia-publicada", test_mat04_familia_publicada);
+  scenario("mat04-lu-cheia-condicional", test_mat04_lu_cheia_condicional);
+  scenario("mat04-adversariais-ausentes", test_mat04_adversariais_ausentes);
 }
 
 }  // namespace
