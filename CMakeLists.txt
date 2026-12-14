@@ -218,6 +218,10 @@ add_executable(demo_limit_two_routes examples/demo_limit_two_routes.cpp)
 target_link_libraries(demo_limit_two_routes PRIVATE symmath)
 add_test(NAME demo_limit_two_routes COMMAND demo_limit_two_routes)
 
+add_executable(demo_ode_adaptive examples/demo_ode_adaptive.cpp)
+target_link_libraries(demo_ode_adaptive PRIVATE symmath)
+add_test(NAME demo_ode_adaptive COMMAND demo_ode_adaptive)
+
 enable_testing()
 # Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
 # inicialização de processo, então paralelizar vale mais que otimizar qualquer teste individual.
