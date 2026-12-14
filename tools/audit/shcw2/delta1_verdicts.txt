@@ -1,0 +1,21 @@
+=== Delta 1 — verificação por variante ===
+A13-sin-a-x-over-x-0         symbolic-nohyp         REGISTRO               symbolic-nohyp: status=exists value=["sym", "a"]
+A13-sin-a-x-over-x-0         inst-a=2/1             VERIFICADO             exact-evidence: motor==2.0 [sympy.limit(sin(2*x)/x, x, 0)=2]
+A13-sin-a-x-over-x-0         inst-a=-7/3            VERIFICADO             exact-evidence: motor==-2.33333333333 [sympy.limit(sin(-7/3*x)/x, x, 0)=-7/3]
+A13-sin-a-x-over-x-0         inst-a=1/5             VERIFICADO             exact-evidence: motor==0.2 [sympy.limit(sin(1/5*x)/x, x, 0)=1/5]
+A13-sin-a-x-over-x-0         symbolic-hyp-pos-nonzero REGISTRO               symbolic-hyp-pos-nonzero: status=exists value=["sym", "a"]
+B09-exp-a-x-1-over-x-0       symbolic-nohyp         REGISTRO               symbolic-nohyp: status=exists value=["sym", "a"]
+B09-exp-a-x-1-over-x-0       inst-a=2/1             VERIFICADO             exact-evidence: motor==2.0 [sympy.limit((exp(2*x)-1)/x, x, 0)=2]
+B09-exp-a-x-1-over-x-0       inst-a=-7/3            VERIFICADO             exact-evidence: motor==-2.33333333333 [sympy.limit((exp(-7/3*x)-1)/x, x, 0)=-7/3]
+B09-exp-a-x-1-over-x-0       symbolic-hyp-pos       REGISTRO               symbolic-hyp-pos: status=exists value=["sym", "a"]
+B02-exp-ax-exp-bx-over-x-0   symbolic-nohyp         REGISTRO               symbolic-nohyp: status=unknown value=null
+B02-exp-ax-exp-bx-over-x-0   inst-a=2/1,b=-3/1      AUSÊNCIA-LACUNA        motor=unknown; existe forma fechada [sympy.limit((exp(2*x)-exp(-3*x))/x, x, 0)=5=5.0]
+B02-exp-ax-exp-bx-over-x-0   inst-a=7/3,b=1/1       AUSÊNCIA-LACUNA        motor=unknown; existe forma fechada [sympy.limit((exp(7/3*x)-exp(1*x))/x, x, 0)=4/3=1.33333333333]
+B02-exp-ax-exp-bx-over-x-0   symbolic-hyp-pos-a     REGISTRO               symbolic-hyp-pos-a: status=unknown value=null
+A16-1-z-x-pow-x-0            symbolic-nohyp-two     REGISTRO               symbolic-nohyp-two: status=unknown value=null
+A16-1-z-x-pow-x-0            inst-z=5/1             AUSÊNCIA-LACUNA        motor=unknown; existe forma fechada [sympy.limit((1+5/x)^x, x, 0+)=1=1.0]
+A16-1-z-x-pow-x-0            inst-z=1/2             AUSÊNCIA-LACUNA        motor=unknown; existe forma fechada [sympy.limit((1+1/2/x)^x, x, 0+)=1=1.0]
+A16-1-z-x-pow-x-0            inst-z=-5-above        DOMÍNIO-FORA-de-ℝ      motor ausente; forma indefinida em ℝ [sympy.limit((1+-5/x)^x, x, 0+)=1 [base negativa em 0+ -> fora de ℝ]] — ausência co
+A16-1-z-x-pow-x-0            symbolic-hyp-pos-z-above REGISTRO               symbolic-hyp-pos-z-above: status=unknown value=null
+=== tally === {'REGISTRO': 8, 'VERIFICADO': 5, 'AUSÊNCIA-LACUNA': 4, 'DOMÍNIO-FORA-de-ℝ': 1}
+SELFTEST OK: 5 claims corrompidos detectados (verificador não-mudo)

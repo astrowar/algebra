@@ -1,0 +1,9 @@
+P1 sin(x/2)=1/2        | status=unknown failure=not-supported nsol=0
+P2 sin(x*(1/2))=1/2    | status=complete failure=none nsol=2
+P3 sin(x/2-pi/3)=1/2   | status=unknown failure=not-supported nsol=0
+P4 sin(x*(1/2)-pi/3)=1/2 | status=complete failure=none nsol=2
+P5 sin(2x-pi/3)=1/2    | status=complete failure=none nsol=2
+P6 cos(x/2-pi/3)=1/2   | status=unknown failure=not-supported nsol=0
+FMT x/2      : mul(x,pow(2,-1))
+FMT x*(1/2)  : mul(x,1/2)
+FMT x/2-pi/3 : add(mul(x,pow(2,-1)),mul(-1,mul(pi,pow(3,-1))))

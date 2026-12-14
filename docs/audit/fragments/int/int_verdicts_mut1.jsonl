@@ -1,0 +1,94 @@
+{"id": "FL-01-2x+3x", "family": "FOLD-like-terms", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-02-x+(x+1)", "family": "FOLD-like-terms", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-03-x+-x", "family": "FOLD-like-terms", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-04-x2+x2", "family": "FOLD-like-terms", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-05-sqrtx+sqrtx", "family": "FOLD-like-terms", "expect": "C", "verdict": "OK", "detail": {"checked": 6, "skipped": 2, "mismatch": []}}
+{"id": "FL-06-sinx+sinx", "family": "FOLD-transcendent", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-07-expx+expx", "family": "FOLD-transcendent", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-08-tanx+tanx", "family": "FOLD-transcendent", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-09-logx+logx", "family": "FOLD-transcendent", "expect": "C", "verdict": "OK", "detail": {"checked": 6, "skipped": 2, "mismatch": []}}
+{"id": "FL-10-O2+O2", "family": "FOLD-residual", "expect": "C", "verdict": "STRUCTURAL", "note": "residuo O(...)/simbolo nao avaliado"}
+{"id": "FL-11-Ox+O2", "family": "FOLD-residual", "expect": "N", "verdict": "STRUCTURAL", "note": "residuo O(...)/simbolo nao avaliado"}
+{"id": "FL-12-ax+bx-symbolic", "family": "FOLD-parametric", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-13-3sqrt+sqrt", "family": "FOLD-like-terms", "expect": "N", "verdict": "OK", "detail": {"checked": 6, "skipped": 2, "mismatch": []}}
+{"id": "FL-14-x*x^-1", "family": "FOLD-product-laws", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-15-sqrtx*x^-1", "family": "FOLD-product-laws", "expect": "C", "verdict": "OK", "detail": {"checked": 6, "skipped": 2, "mismatch": []}}
+{"id": "FL-16-expx*e^-x", "family": "FOLD-product-laws", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-17-x-x+sinx", "family": "FOLD-mixed", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "FL-18-(x+1)-(x+1)-dup", "family": "FOLD-like-terms", "expect": "C", "verdict": "OK", "detail": {"checked": 8, "skipped": 0, "mismatch": []}}
+{"id": "LR-01-2x/(x2+1)", "family": "LR-log-ratio", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "LR-02-(2x+1)/(x2+x)", "family": "LR-log-ratio", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 12, "ncond": 2, "conditions": "nonzero(add(x,0)), nonzero(add(x,1))"}
+{"id": "LR-03-(2x+3)/(x2+x)", "family": "LR-log-ratio", "expect": "A", "verdict": "SURPRISE-CLOSED", "value": "1.33792077683567"}
+{"id": "LR-04-x/(x2+1)", "family": "LR-log-ratio", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "LR-05-2ax/(x2+a2)", "family": "LR-log-ratio-symbolic", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "LR-06-(ax+b)/(x2+bx)", "family": "LR-log-ratio-symbolic", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "LR-07-(ax+b)/(x2+c)", "family": "LR-log-ratio-symbolic", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "LR-08-3x2/(x3+1)", "family": "LR-log-ratio", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 10, "ncond": 1, "conditions": "nonzero(add(x,1))"}
+{"id": "LR-09-(x2+x)/(x2+x)^2", "family": "LR-log-ratio-L8", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "LR-10-2x/(x2+1)^2", "family": "LR-log-ratio-L8", "expect": "N", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-01-1/(9+x2)", "family": "AT-atan-family", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-02-1/(1+2x2)", "family": "AT-atan-family", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "AT-03-1/(4+9x2)", "family": "AT-atan-family", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-04-5/(1+x2)", "family": "AT-atan-family", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-05-1/(1+x2)-ctrl", "family": "AT-atan-family", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-06-1/(a2+x2)", "family": "AT-atan-family-symbolic", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "AT-07-1/(x2-4)", "family": "AT-atan-family-parciais", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 4, "ncond": 2, "conditions": "nonzero(add(x,-2)), nonzero(add(x,2))"}
+{"id": "AT-08-(x+1)/(1+x2)", "family": "AT-atan-family", "expect": "N", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-09-1/(2+3x2)", "family": "AT-atan-family", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "AT-10-1/((2x+1)^2+4)", "family": "AT-atan-family-affine", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "AT-11-1/(1-x2)", "family": "AT-atan-family-parciais", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 6, "ncond": 2, "conditions": "nonzero(add(x,-1)), nonzero(add(x,1))"}
+{"id": "PC-01-2x*cos(x2)", "family": "PC-usub", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "PC-02-x*cos(x2)", "family": "PC-usub", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "PC-03-2x*exp(x2)", "family": "PC-usub", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 5, "ncond": 0, "conditions": ""}
+{"id": "PC-04-(2x+2)*sin(x2+2x)", "family": "PC-usub", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "PC-05-(x+x)*sin(x2)-sem-simplify", "family": "PC-usub", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "PC-06-x*(x2+1)^1/2", "family": "PC-usub-pow-kernel", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "PC-07-2x*sin(x3)", "family": "PC-usub", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PC-08-exp(x2)-nao-elementar", "family": "PC-usub", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PC-09-sinx*cosx-par", "family": "PC-deriv-pair", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "PC-10-sinhx*coshx-par", "family": "PC-deriv-pair", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 9, "ncond": 0, "conditions": ""}
+{"id": "PC-11-x*tanx-partes-falha", "family": "PC-parts", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PC-12-x*expx-partes", "family": "PC-parts", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 11, "ncond": 0, "conditions": ""}
+{"id": "PC-13-x*logx-partes", "family": "PC-parts", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PC-14-logx2-ibp-alone", "family": "PC-ibp-alone", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 10, "ncond": 1, "conditions": "nonzero(x)"}
+{"id": "PC-15-arcsinx-ibp-alone", "family": "PC-ibp-alone", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 3, "ncond": 0, "conditions": ""}
+{"id": "PQ-01-1/(x2+a2)", "family": "PQ-parametric", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PQ-02-x/(x2-a2)", "family": "PQ-parametric", "expect": "N", "verdict": "OK-numeric", "pairs_passed": 4, "ncond": 2, "conditions": "nonzero(add(x,mul(-1,a))), nonzero(add(x,a))"}
+{"id": "PQ-03-1/(x2+2x+1)-raiz-dupla-Q", "family": "PQ-parametric", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 12, "ncond": 1, "conditions": "nonzero(add(x,1))"}
+{"id": "PQ-04-ax/(x2-ax)", "family": "PQ-parametric", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PQ-05-1/((x-a)(x-b))", "family": "PQ-parametric", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "PQ-06-1/(x3-a3)", "family": "PQ-parametric", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "EX-01-x^{1/2}*x^-1", "family": "EX-power-fusion", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "EX-02-expx*e^-x", "family": "EX-power-fusion", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "EX-03-(x2)^{1/2}/x", "family": "EX-power-fusion", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "EX-04-x*x^-1", "family": "EX-power-fusion", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 1, "conditions": "nonzero(add(x,0))"}
+{"id": "EX-05-(x^{1/2})^2-tower", "family": "EX-tower", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "EX-06-(x^2)^{1/2}-tower-raiz", "family": "EX-tower", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "EX-07-((x+1)^{1/2})^2", "family": "EX-tower", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "L8-01-1/((x-1)(x-2)(x-3))", "family": "L8-partial-fractions", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 3, "ncond": 3, "conditions": "nonzero(add(x,-1)), nonzero(add(x,-2)), nonzero(add(x,-3))"}
+{"id": "L8-02-1/((x-1)^2(x-2))", "family": "L8-partial-fractions-mult", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 4, "ncond": 2, "conditions": "nonzero(add(x,-1)), nonzero(add(x,-2))"}
+{"id": "L8-03-1/((x-1)(x2+x+1))", "family": "L8-partial-fractions", "expect": "A", "verdict": "OK-ABSENT", "status": "unevaluated", "failure": "not-supported"}
+{"id": "L8-04-1/(x4-1)", "family": "L8-partial-fractions-full", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 6, "ncond": 2, "conditions": "nonzero(add(x,-1)), nonzero(add(x,1))"}
+{"id": "L8-05-(x3+1)/x2-improper", "family": "L9-division", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "L8-06-x2/(x+1)-improper", "family": "L9-division", "expect": "C", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": "not-supported"}
+{"id": "L8-07-1/(x2-x-2)", "family": "L8-partial-fractions", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 4, "ncond": 2, "conditions": "nonzero(add(x,1)), nonzero(add(x,-2))"}
+{"id": "L8-08-2x/(x2-1)^2", "family": "L8-partial-fractions-mult", "expect": "N", "verdict": "OK-numeric", "pairs_passed": 11, "ncond": 2, "conditions": "nonzero(add(x,-1)), nonzero(add(x,1))"}
+{"id": "L8-09-1/(x2+4x+5)", "family": "L8-completa-quadrado", "expect": "N", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "CL-01-x*expx-closure", "family": "CL-orbit", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 11, "ncond": 0, "conditions": ""}
+{"id": "CL-02-expx*sinx-closure", "family": "CL-orbit", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 12, "ncond": 0, "conditions": ""}
+{"id": "CL-03-x*sinx", "family": "CL-orbit-vs-parts", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 13, "ncond": 0, "conditions": ""}
+{"id": "CL-04-e^{2x}*sin(3x)", "family": "CL-orbit", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 8, "ncond": 0, "conditions": ""}
+{"id": "CL-05-x2*expx", "family": "CL-orbit", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 9, "ncond": 0, "conditions": ""}
+{"id": "CL-06-expx+e^{2x}-soma", "family": "CL-orbit-sum", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 8, "ncond": 0, "conditions": ""}
+{"id": "DFN-01-x^-2[-1,1]-DIVERGENT", "family": "DFN-poles", "expect": "A", "verdict": "OK-DIVERGENT-DECLARED", "quad_exists": false}
+{"id": "DFN-02-x^-1[-1,1]-PV0", "family": "DFN-pv", "expect": "N", "verdict": "PV-DECLARED", "value": "0.0"}
+{"id": "DFN-03-x^-1[1,2]", "family": "DFN-frontier", "expect": "N", "verdict": "ABSENCE-HONEST", "status": "unevaluated", "failure": "not-supported"}
+{"id": "DFN-04-x^-2[1,2]-ctrl", "family": "DFN-frontier", "expect": "C", "verdict": "OK", "got": "0.5"}
+{"id": "DFN-05-sqrtx[0,1]", "family": "DFN-frontier", "expect": "C", "verdict": "ABSENCE-HONEST", "status": "unevaluated", "failure": "not-supported"}
+{"id": "DFN-06-x[0,2]-ctrl", "family": "DFN-frontier", "expect": "C", "verdict": "ABSENCE-HONEST", "status": "unevaluated", "failure": "not-supported"}
+{"id": "DFN-07-1/(x^2-1)[0,1/2]", "family": "DFN-frontier", "expect": "N", "verdict": "ABSENCE-HONEST", "status": "unevaluated", "failure": "not-supported"}
+{"id": "DFN-08-x^-2[1,1]-borda-polo", "family": "DFN-poles", "expect": "A", "verdict": "OK", "got": "0.0"}
+{"id": "DFN-09-3/(x-2)^2[0,1]-ordem2-interior?", "family": "DFN-poles", "expect": "N", "verdict": "OK", "got": "1.5"}
+{"id": "DFN-10-2/(2x-2)[-1,1]-polo-borda-PV?", "family": "DFN-pv", "expect": "N", "verdict": "OK-DIVERGENT-DECLARED", "quad_exists": true}
+{"id": "ORC-01-tan-Real", "family": "ORC-conditions", "expect": "C", "verdict": "OK-numeric", "pairs_passed": 4, "ncond": 1, "conditions": "nonzero(cos(x))"}
+{"id": "ORC-02-log-sin", "family": "ORC-conditions", "expect": "N", "verdict": "ABSENCE-RECORDED", "status": "unevaluated", "failure": null}

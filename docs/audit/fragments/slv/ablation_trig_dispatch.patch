@@ -1,0 +1,19 @@
+--- .szwork/shc-slv/solve.cpp.orig	2026-12-14 10:20:05.711864400 -0300
++++ src/solver/solve.cpp	2026-12-14 10:21:28.121354400 -0300
+@@ -538,10 +538,12 @@
+   // F2 sub-lotes B+C (gate ADITIVO, padrão N1/OPCAO_B da Bhaskara): só domain Real + única
+   // recusa casa as dobras trig (sin/cos/tan mono-termo e argumento afim concreto); qualquer
+   // outra forma cai no fluxo DEC-04=B intacto.
+-  if (refused.size() == 1 && options.domain == SolveDomain::Real) {
+-    const auto family = solver_detail::trig_family_solution(refused.front(), var);
+-    if (family) return *family;
+-  }
++  // [ABLAÇÃO SHC-SLV B2] dispatch trig DESLIGADO como evidência:
++  // if (refused.size() == 1 && options.domain == SolveDomain::Real) {
++  //   const auto family = solver_detail::trig_family_solution(refused.front(), var);
++  //   if (family) return *family;
++  // }
++  (void)0;
+   if (refused.size() == 1 && branch_ambiguous_equation(refused.front(), var)) {
+     TRACE_STEP("solve/branch_limited", refused.front(), Expression(),
+                "DEC-04=B: sin/cos/tan = c depende de ramo inverso + periodicidade: "

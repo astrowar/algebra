@@ -1,0 +1,65 @@
+[ 53%] Built target symmath
+[ 54%] Linking CXX executable symmath_api_tour.exe
+[ 55%] Linking CXX executable symmath_demo.exe
+[ 56%] Linking CXX executable embedded_min.exe
+[ 57%] Linking CXX executable wolfram_recipes.exe
+[ 58%] Linking CXX executable physics_throw.exe
+[ 59%] Linking CXX executable quartic_oscillator.exe
+[ 60%] Built target embedded_min
+[ 61%] Linking CXX executable symmath_api_test.exe
+[ 62%] Built target wolfram_recipes
+[ 63%] Built target physics_throw
+[ 63%] Built target quartic_oscillator
+[ 64%] Linking CXX executable symmath_usage_test.exe
+[ 65%] Linking CXX executable physics_math_test.exe
+[ 66%] Linking CXX executable module_core_expression.exe
+[ 67%] Built target symmath_demo
+[ 67%] Linking CXX executable module_core_symbols.exe
+[ 68%] Built target module_core_symbols
+[ 68%] Linking CXX executable module_core_numbers.exe
+[ 69%] Built target module_core_numbers
+[ 70%] Linking CXX executable module_core_context.exe
+[ 70%] Built target symmath_api_tour
+[ 71%] Linking CXX executable module_core_format.exe
+[ 72%] Built target module_core_context
+[ 72%] Built target module_core_expression
+[ 73%] Built target module_core_format
+[ 74%] Linking CXX executable module_core_integrity.exe
+[ 75%] Linking CXX executable module_core_stack_budget.exe
+[ 75%] Built target symmath_usage_test
+[ 75%] Built target physics_math_test
+[ 76%] Linking CXX executable module_algebra_expand_factor.exe
+[ 77%] Built target symmath_api_test
+[ 78%] Linking CXX executable module_algebra_simplify_rational.exe
+[ 79%] Built target module_core_stack_budget
+[ 79%] Linking CXX executable module_algebra_trig_structural.exe
+[ 80%] Linking CXX executable module_algebra_trig_identities.exe
+[ 81%] Linking CXX executable module_engine_matching.exe
+[ 81%] Built target module_core_integrity
+[ 81%] Built target module_algebra_expand_factor
+[ 82%] Linking CXX executable module_engine_rewriting.exe
+[ 83%] Linking CXX executable module_engine_runtime.exe
+[ 84%] Built target module_algebra_trig_structural
+[ 85%] Built target module_engine_matching
+[ 86%] Built target module_algebra_simplify_rational
+[ 86%] Built target module_algebra_trig_identities
+[ 87%] Linking CXX executable module_calculus_derivative_limit.exe
+[ 87%] Linking CXX executable module_calculus_integral_series.exe
+[ 88%] Linking CXX executable module_cross_domain.exe
+[ 88%] Linking CXX executable module_linalg.exe
+[ 88%] Built target module_engine_rewriting
+[ 89%] Linking CXX executable module_numeric_solver.exe
+[ 90%] Built target module_engine_runtime
+[ 91%] Linking CXX executable module_solver_solve.exe
+[ 92%] Built target module_linalg
+[ 93%] Built target module_calculus_integral_series
+[ 94%] Built target module_calculus_derivative_limit
+[ 95%] Linking CXX executable module_equivalence_100.exe
+[ 95%] Linking CXX executable module_pegadinhas_20.exe
+[ 95%] Linking CXX executable module_deriv_limit_pegadinhas.exe
+[ 96%] Built target module_numeric_solver
+[ 97%] Built target module_cross_domain
+[ 98%] Built target module_pegadinhas_20
+[ 99%] Built target module_solver_solve
+[ 99%] Built target module_equivalence_100
+[100%] Built target module_deriv_limit_pegadinhas

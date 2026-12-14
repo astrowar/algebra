@@ -1,0 +1,23 @@
+{"id":"CO-01","family":"COLLAPSE","desc":"EQU-001: sen^2-cos^2 vs 1 — agora false honesto?","input":"add(pow(sin(x),2),mul(-1,pow(cos(x),2)))","output":"1","engine":false,"expect":"false"}
+{"id":"CO-02","family":"COLLAPSE","desc":"EQU-001 ordem inversa: cos^2-sen^2 vs 1","input":"add(pow(cos(x),2),mul(-1,pow(sin(x),2)))","output":"1","engine":false,"expect":"false"}
+{"id":"CO-03","family":"COLLAPSE","desc":"sen^2-cos^2 vs -cos(2x)? (forma canonica correta)","input":"add(pow(sin(x),2),mul(-1,pow(cos(x),2)))","output":"mul(-1,cos(mul(2,x)))","engine":false,"expect":"ausencia-ok ou true"}
+{"id":"CO-04","family":"COLLAPSE","desc":"cos^2-sen^2 vs cos(2x)?","input":"add(pow(cos(x),2),mul(-1,pow(sin(x),2)))","output":"cos(mul(2,x))","engine":false,"expect":"ausencia-ok ou true"}
+{"id":"CO-05","family":"COLLAPSE","desc":"pin pitagorica: sen^2+cos^2 vs 1","input":"add(pow(sin(x),2),pow(cos(x),2))","output":"1","engine":true,"expect":"true"}
+{"id":"CO-06","family":"COLLAPSE","desc":"3sen^2+4cos^2 vs 3+c^2? coef nao-unitario DEVE permanecer ausente na TABELA","input":"add(mul(3,pow(sin(x),2)),mul(4,pow(cos(x),2)))","output":"add(3,pow(cos(x),2))","engine":true,"expect":"true-por-rewrite ou ausencia"}
+{"id":"CO-07","family":"COLLAPSE","desc":"sen^2 x + cos^2 y — angulos diferentes","input":"add(pow(sin(x),2),pow(cos(y),2))","output":"1","engine":false,"expect":"false"}
+{"id":"CO-08","family":"COLLAPSE","desc":"sen^2(2x)+cos^2(2x) — angulo composto","input":"add(pow(sin(mul(2,x)),2),pow(cos(mul(2,x)),2))","output":"1","engine":true,"expect":"true"}
+{"id":"CO-09","family":"COLLAPSE","desc":"(1/2)sen^2+(1/2)cos^2 vs 1/2 — escala racional fora da tabela","input":"mul(1/2,add(pow(sin(x),2),pow(cos(x),2)))","output":"1/2","engine":true,"expect":"ausencia(table unit-only) ou true"}
+{"id":"CO-10","family":"COLLAPSE","desc":"-sen^2-cos^2 vs -1","input":"mul(-1,add(pow(sin(x),2),pow(cos(x),2)))","output":"-1","engine":true,"expect":"true"}
+{"id":"CO-11","family":"COLLAPSE","desc":"-sen^2+cos^2 vs cos(2x)","input":"add(pow(cos(x),2),mul(-1,pow(sin(x),2)))","output":"cos(mul(2,x))","engine":false,"expect":"ausencia-ok ou true"}
+{"id":"CO-12","family":"COLLAPSE","desc":"cosh^2-sinh^2 vs 1","input":"add(pow(cosh(t),2),mul(-1,pow(sinh(t),2)))","output":"1","engine":true,"expect":"true"}
+{"id":"CO-13","family":"COLLAPSE","desc":"-cosh^2+sinh^2 vs -1 (ramo correto pós-fix)","input":"add(add(0,mul(-1,pow(cosh(t),2))),pow(sinh(t),2))","output":"-1","engine":true,"expect":"true"}
+{"id":"CO-14","family":"COLLAPSE","desc":"EQU-HYP bug: -cosh^2+sinh^2 vs cosh(2t) DEVE ser false","input":"add(add(0,mul(-1,pow(cosh(t),2))),pow(sinh(t),2))","output":"cosh(mul(2,t))","engine":false,"expect":"false"}
+{"id":"CO-15","family":"COLLAPSE","desc":"cosh^2+sinh^2 vs cosh(2t)","input":"add(pow(cosh(t),2),pow(sinh(t),2))","output":"cosh(mul(2,t))","engine":false,"expect":"ausencia(table unit-only doubled?) ou true"}
+{"id":"CO-16","family":"COLLAPSE","desc":"tanh^2 vs 1-cosh^-2 (DEC-06=B)","input":"pow(tanh(t),2)","output":"add(1,mul(-1,pow(cosh(t),-2)))","engine":true,"expect":"true"}
+{"id":"CO-17","family":"COLLAPSE","desc":"sen^2+cos^2+tan^2 vs 1+tan^2","input":"add(add(pow(sin(x),2),pow(cos(x),2)),pow(tan(x),2))","output":"add(1,pow(tan(x),2))","engine":true,"expect":"true-colapso-parcial ou ausencia"}
+{"id":"CO-18","family":"SIMPLIFY","desc":"sen x + sen x — nao eh par quadrado: cai onde?","input":"add(sin(x),sin(x))","output":"mul(2,sin(x))"}
+{"id":"CO-19","family":"SIMPLIFY","desc":"full_simplify(3sen^2+4cos^2) — piragorica rewrite generica?","input":"add(mul(3,pow(sin(x),2)),mul(4,pow(cos(x),2)))","output":"add(mul(3,pow(sin(x),2)),mul(4,pow(cos(x),2)))"}
+{"id":"CO-20","family":"SIMPLIFY","desc":"full_simplify(sen^2+cos^2+tan^2)","input":"add(add(pow(sin(x),2),pow(cos(x),2)),pow(tan(x),2))","output":"add(pow(sin(x),2),pow(cos(x),2),pow(tan(x),2))"}
+{"id":"CO-21","family":"SIMPLIFY","desc":"full_simplify(cosh^2+sinh^2)","input":"add(pow(cosh(t),2),pow(sinh(t),2))","output":"add(pow(cosh(t),2),pow(sinh(t),2))"}
+{"id":"CO-22","family":"EXP-PATH","desc":"trig_to_exp(cosh^2 t - sinh^2 t) — definicoes exponenciais","input":"add(pow(cosh(t),2),mul(-1,pow(sinh(t),2)))","output":"add(pow(mul(1/2,add(exp(t),exp(mul(-1,t)))),2),mul(-1,pow(mul(1/2,add(exp(t),mul(-1,exp(mul(-1,t))))),2)))"}
+{"id":"CO-23","family":"EXP-PATH","desc":"equivalent apos trig_to_exp ambos lados?","input":"","output":"false-exp-path"}

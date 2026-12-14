@@ -1,0 +1,55 @@
+{"id": "A01-sin2x/x@0=2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "A02-sin5x/3x@0=5/3", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~1.6666667"}
+{"id": "A03-sin-x/x@0=-1", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "A17-sin3x/7x@0=3/7", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.42857143"}
+{"id": "A18-sin7x/2x@0=7/2", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~3.5"}
+{"id": "A12-sin(x/2)/x@0=1/2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "A19-sin(x/3)/x@0=1/3", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "A04-sinx/-3x@0=-1/3-fronteira", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~-0.33333333"}
+{"id": "A05-sin2x/-x@0=-2-fronteira", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~-2.0"}
+{"id": "A06-sinx/x2@0-two=DNE", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; "}
+{"id": "A06a-sinx/x2@0-above=+inf", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado +inf"}
+{"id": "A06b-sinx/x2@0-below=-inf", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado -inf"}
+{"id": "A07-sin2x/sin3x@0=2/3", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.66666667"}
+{"id": "A08-sinx/sin2x@0=1/2", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.5"}
+{"id": "A09-tanx/x@0=1", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~1.0"}
+{"id": "A10-log1px/x@0=1", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~1.0"}
+{"id": "A11-sinx2/x@0=0", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.0"}
+{"id": "A15-cosx/x@0-two=DNE", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; "}
+{"id": "A15a-cosx/x@0-above=+inf", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado +inf"}
+{"id": "A21-(1-cosx)/x2@0=1/2", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.5"}
+{"id": "A14-sin2x/x@2=sen(2)/2", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~-0.37840125"}
+{"id": "A13-sin(ax)/x@0=a-param", "verdict": "UNVERIFIABLE-PARAMETRIC", "note": "simbolo livre em f/valor; Julgamento estrutural manual"}
+{"id": "A16-(1+z/x)^x@0-indet", "verdict": "UNVERIFIABLE-PARAMETRIC", "note": "simbolo livre em f/valor; Julgamento estrutural manual"}
+{"id": "B03-(e2x-1)/x@0=2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "B04-(ex-1)/2x@0=1/2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "B12-(e-3x-1)/x@0=-3", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "B08-(e^{x/2}-1)/x@0=1/2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "B13-(e2x-1)/x@0-below=2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "B05-(ex-1)/(-2x)@0=-1/2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "B01-(e3x-1)/(ex-1)@0=3", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~3.0"}
+{"id": "B02-(e^{ax}-e^{bx})/x@0=a-b", "verdict": "UNVERIFIABLE-PARAMETRIC", "note": "simbolo livre em f/valor; Julgamento estrutural manual"}
+{"id": "B06-(e3x-1+x)/x@0=4-guard-ordem", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~4.0"}
+{"id": "B07-ex/x@0-DNE-sem-cel", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; "}
+{"id": "B10-(e2x-1)/x2@0-two=DNE", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; "}
+{"id": "B11-(e^{sin x}-1)/x@0=1-nao-monomio", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~1.0"}
+{"id": "B14-(ex-1-x)/x2@0=1/2", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.5"}
+{"id": "B09-(e^{ax}-1)/x@0=a-param", "verdict": "UNVERIFIABLE-PARAMETRIC", "note": "simbolo livre em f/valor; Julgamento estrutural manual"}
+{"id": "C01-1/(x-1)-2/(x2-1)@1=1/2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "C10-1/x-1/(x+x2)@0=1", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "C07-1/(x-1)+1/(1-x)@1=0", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "C02-2/(x-1)-1/(2x-2)@1-above=+inf-preempcao", "verdict": "OK", "note": "numeric-evidence"}
+{"id": "C09-3/(x-1)-6/(3x-3)@1-above=+inf-preempcao", "verdict": "OK", "note": "numeric-evidence"}
+{"id": "C03-3-reciprocos-comuns@1-two=DNE", "verdict": "OK", "note": "numeric-evidence: lados discordam/explodem"}
+{"id": "C04-sqrt2-formas@1=0-escalar-irrac", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.0"}
+{"id": "C05-1/(x-1)2+1/(x-1)@1-two=+inf-ordem2", "verdict": "OK", "note": "numeric-evidence"}
+{"id": "C06-1/x2+1/x@0-two=+inf-slope-zero", "verdict": "OK", "note": "numeric-evidence"}
+{"id": "C08-1/(x-1)-1/x@1-above=+inf-zeros-distintos", "verdict": "OK", "note": "numeric-evidence"}
+{"id": "D01-(x2-1)/(x-1)@1=2-canon", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "D01b-(x2-1)/(x-1)@1-expandido", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "D02-x*sinx/x@0=0-cancel", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~0.0"}
+{"id": "D03a-sin2x/x@0=2", "verdict": "OK", "note": "numeric-evidence dps=60; extrapolação bate com claim"}
+{"id": "D03b-2sinx/x@0=2", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~2.0"}
+{"id": "D03c-sin2x/(2x)@0=1", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~1.0"}
+{"id": "D04-sin2x*ex/x@0=2-misto", "verdict": "GAP-absent-honest", "note": "Ausencia honesta; esperado~2.0"}
+{"id": "D05-2/(x-1)+1/(x-1)@1-above=+inf-merge", "verdict": "OK", "note": "numeric-evidence"}

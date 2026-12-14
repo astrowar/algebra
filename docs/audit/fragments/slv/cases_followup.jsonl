@@ -1,0 +1,8 @@
+{"id":"FU-01-sin-divx2-zero","status":"complete","failure":"none","nsol":1,"roots":["x=mul(mul(pi,k),pow(pow(2,-1),-1))"]}
+{"id":"FU-02-sin-mulhalf-x-zero","status":"complete","failure":"none","nsol":2,"roots":["x=mul(add(arcsin(0),mul(mul(2,pi),k)),2)","x=mul(add(add(pi,mul(-1,arcsin(0))),mul(mul(2,pi),k)),2)"]}
+{"id":"FU-03-cos-divx3-pio2-half","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
+{"id":"FU-04-sin-negx-half","status":"complete","failure":"none","nsol":2,"roots":["x=mul(add(arcsin(1/2),mul(mul(2,pi),k)),-1)","x=mul(add(add(pi,mul(-1,arcsin(1/2))),mul(mul(2,pi),k)),-1)"]}
+{"id":"FU-05-sin-decimal-x-half","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
+{"id":"FU-06-sin-irrational-a-x","status":"complete","failure":"none","nsol":1,"roots":["x=mul(mul(pi,k),pow(pow(2,1/2),-1))"]}
+{"id":"FU-07-sin-halfx-zero-domain-int","status":"unknown","failure":"not-supported","nsol":0,"roots":[]}
+{"id":"FU-08-sin-half-complex-explicit","status":"branch-limited","failure":"none","nsol":0,"roots":[]}

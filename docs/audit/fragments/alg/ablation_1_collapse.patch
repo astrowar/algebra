@@ -1,0 +1,20 @@
+diff --git a/src/internal/trig_identities.cpp b/src/internal/trig_identities.cpp
+index 75bfc01..a4d1be9 100644
+--- a/src/internal/trig_identities.cpp
++++ b/src/internal/trig_identities.cpp
+@@ -782,6 +782,7 @@ bool is_unit(const Rational& value) {
+ //   hiperbólica:+cosh²−sinh² → 1 ; −cosh²+sinh² → −1 ; ±(cosh²+sinh²) → ±cosh(2t)
+ std::optional<Expression> collapse_circular(const SquareHit& first, const SquareHit& second,
+                                             const Expression& doubled) {
++  if (true) return std::nullopt;  // ABLATION shc-alg: tabela de sinais desligada
+   if (!is_unit(first.coefficient) || !is_unit(second.coefficient)) return std::nullopt;
+   const bool first_pos = first.coefficient.sign() > 0;
+   const bool second_pos = second.coefficient.sign() > 0;
+@@ -791,6 +792,7 @@ std::optional<Expression> collapse_circular(const SquareHit& first, const Square
+ 
+ std::optional<Expression> collapse_hyper(const SquareHit& first, const SquareHit& second,
+                                          const Expression& doubled) {
++  if (true) return std::nullopt;  // ABLATION shc-alg: tabela de sinais desligada
+   if (!is_unit(first.coefficient) || !is_unit(second.coefficient)) return std::nullopt;
+   const int first_sign = first.coefficient.sign();
+   const int second_sign = second.coefficient.sign();

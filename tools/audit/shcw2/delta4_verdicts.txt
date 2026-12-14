@@ -1,0 +1,30 @@
+=== Delta 4 — julgamento solver-trig @467de06 ===
+S1-sin-x-half                        VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S2-sin-x-neg-half                    VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S3-sin-x-zero                        VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S4-sin-x-two-out-of-range            PROVEN-EMPTY             Complete+vazio com refutação estrutural (|c|>1 p/ sin/cos) — verificar coerência
+S5-cos-x-half                        VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S6-cos-x-one                         VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S7-cos-x-three-out-of-range          PROVEN-EMPTY             Complete+vazio com refutação estrutural (|c|>1 p/ sin/cos) — verificar coerência
+S8-tan-x-one                         VERIFICADO               1 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S9-tan-x-neg2                        VERIFICADO               1 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S10-sin-x-pi-over6-const-mul         BLOQUEADO                sem amostra real válida (arco-inverso saiu de ℝ em todas as amostras) — sem veredito numérico
+S11-cos-x-sqrt2half-opaco            VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S12-sin-2x-half                      VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S13-sin-2x-plus-1-half               VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S14-cos-3x-neg-half                  VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S15-tan-2x-one                       SKIP-CLASS               unknown/not-supported nsol=0 — sem spec pública p/ esta forma
+S16-sin-half-x-div-form              SKIP-CLASS               unknown/not-supported nsol=0 — sem spec pública p/ esta forma
+S17-sin-k-zero-unknown-k             RAIZ-FALSA-CAPTURA       captura: ponto-fixo=0.0 resíduo=0.0; captura: ponto-fixo=-0.594639875554 resíduo=0.56021 || SLVF-001 reproduzido @467de06 (gatilho
+S18-cos-k-half-unknown-k             RAIZ-FALSA-CAPTURA       captura: ponto-fixo=-0.198213291851 resíduo=0.48042 || SLVF-001 reproduzido @467de06 (gatilho casa, valor publicado não é raiz)
+S19-sin-a-x-zero-symbolic-a          VERIFICADO               1 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S20-sin-x-equal-symbolic-a           VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S21-sin-x-plus-cos-x-zero            SKIP-CLASS-BL            BranchLimited vazio — ausência != prova de vazias (solve.cpp:~551)
+S22-sin-x-pow2-quarter               SKIP-CLASS               unknown/not-supported nsol=0 — sem spec pública p/ esta forma
+S23-sin-2x-eq-sin-x                  SKIP-CLASS               unknown/not-supported nsol=0 — sem spec pública p/ esta forma
+S24-sin-x-plus-1-eq-pi-six           VERIFICADO               2 geradores: resíduo ≤ tol em amostras k∈{-2..2} (dps=60)
+S25-x2-eq-4-control                  REGISTRO                 status=complete nsol=2 fail=none
+S26-exp-x-eq-2-control               REGISTRO                 status=unknown nsol=0 fail=not-supported
+S27-system-sin-x-cos-y               REGISTRO                 status=unknown nsol=0 fail=invalid-argument
+=== tally === {'VERIFICADO': 14, 'PROVEN-EMPTY': 2, 'BLOQUEADO': 1, 'SKIP-CLASS': 4, 'RAIZ-FALSA-CAPTURA': 2, 'SKIP-CLASS-BL': 1, 'REGISTRO': 3}
+SELFTEST OK: 11 corruption(s) detectadas

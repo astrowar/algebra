@@ -1,0 +1,14 @@
+diff --git a/src/calculus/calc_detail.cpp b/src/calculus/calc_detail.cpp
+index 768a718..9b8b4b7 100644
+--- a/src/calculus/calc_detail.cpp
++++ b/src/calculus/calc_detail.cpp
+@@ -280,7 +280,8 @@ Expression fold_product(std::vector<Expression> factors) {
+     }
+     rest.push_back(folded);
+   }
+-  rest = merge_same_base_powers(rest);
++  // ABL-1 AUDITORIA: remocao deliberada da fusao a^m*a^n (evidencia de dependencia)
++  // rest = merge_same_base_powers(rest);
+   rest = merge_exp_factors(rest);
+   if (!product.is_one()) rest.insert(rest.begin(), canon_rat_expr(product));
+   if (rest.empty()) return number(1);

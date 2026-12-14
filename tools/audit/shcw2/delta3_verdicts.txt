@@ -1,0 +1,26 @@
+=== Delta 3 — B3 atalho × caminho geral ===
+F1-00-(x2+1)/(x2+x)                    DIVERGE-Q-S1             motor publica só a parte proper; ref-motor = Q(x)=1 (grau=0, EXATO); diferença em x=4: 1.0000000000000000000
+F1-01-(x2)/(x+1)                       DIVERGE-Q-S1             motor publica só a parte proper; ref-motor = Q(x)=x - 1 (grau=1, EXATO); diferença em x=4: 3.0000000000000000000
+F1-02-(x3-1)/(x-1)                     AUSÊNCIA-HONESTA         reason=partial_fractions_failed (recusa nomeada)
+F1-03-(2x2+3x+1)/(x+2)                 DIVERGE-Q-S1             motor publica só a parte proper; ref-motor = Q(x)=2*x - 1 (grau=1, EXATO); diferença em x=4: 7.0000000000000000000
+F1-04-(x4+x)/(x2-1)                    DIVERGE-Q-S1             motor publica só a parte proper; ref-motor = Q(x)=x**2 + 1 (grau=2, EXATO); diferença em x=4: 17.000000000000000000
+F1-05-(3x2-x)/x2                       AUSÊNCIA-HONESTA         reason=pole_shape_unsupported (recusa nomeada)
+F1-06-(x+1)/(x2+x)-proper-control      COINCIDE-CAMINHO-GERAL   motor==sp.apart completo [0.6666666666666666@x=3/2]
+F1-07-(2x+3)/(x2-1)-proper-control     COINCIDE-CAMINHO-GERAL   motor==sp.apart completo [4.8@x=3/2]
+F1-08-(x2+1)/(x+1)2-improper-repeated  AUSÊNCIA-HONESTA         reason=pole_shape_unsupported (recusa nomeada)
+F2-01-(ax+b)/(x2+bx)-disc-b2           AUSÊNCIA-LACUNA          motor=unevaluated/not-supported; sp.integrate fecha: (a - 1)*log(b + x) + log(x)
+F2-02-(ax+b)/(x2-b2)-diff-squares      VERIFICADO               oráculo de derivação: d/dx(motor)==integrando em 3 amostras racionais finitas (domínio respeitado)
+F2-03-1/(x2-a2)-PQ02-control-closes    VERIFICADO               oráculo de derivação: d/dx(motor)==integrando em 3 amostras racionais finitas (domínio respeitado)
+F2-04-x/(x2-a2)-control                VERIFICADO               oráculo de derivação: d/dx(motor)==integrando em 3 amostras racionais finitas (domínio respeitado)
+F2-05-1/(x2+a*x+1)                     AUSÊNCIA-LACUNA          motor=unevaluated/not-supported; sp.integrate fecha: (log(-a**2*sqrt(1/(a**2 - 4))/2 + a/2 + x + 2*sqrt(1/(a**2 - 4))) - log(a**2*
+F2-06-(2x+1)/(x2+x)-relacao-coef       VERIFICADO               oráculo de derivação: d/dx(motor)==integrando em 3 amostras racionais finitas (domínio respeitado)
+F2-07-(x+1)/(x2+x)-concrete            VERIFICADO               oráculo de derivação: d/dx(motor)==integrando em 3 amostras racionais finitas (domínio respeitado)
+F2-08-1/(x2-4)-concrete                VERIFICADO               oráculo de derivação: d/dx(motor)==integrando em 3 amostras racionais finitas (domínio respeitado)
+F3-01-(sin3x)/(2x)                     AUSÊNCIA-LACUNA          motor=unknown; [sympy.limit(+-)=3/2/3/2] (convergente); forma coberta pela técnica serie/termo-lider (§3#4)
+F3-02-(exp(x)-1-exp(-x))/(3x)          AUSÊNCIA-SEM-REF         motor=unknown; [sympy.limit(+-)=-oo/oo]: laterais discordantes ou sem ref
+F3-03-(1/cos(x)-1)/x2                  AUSÊNCIA-LACUNA          motor=unknown; [sympy.limit(+-)=1/2/1/2] (convergente); forma coberta pela técnica serie/termo-lider (§3#4)
+F3-04-tan(x)/x                         AUSÊNCIA-LACUNA          motor=unknown; [sympy.limit(+-)=1/1] (convergente); forma coberta pela técnica serie/termo-lider (§3#4)
+F3-05-(log(1+2x))/x                    AUSÊNCIA-LACUNA          motor=unknown; [sympy.limit(+-)=2/2] (convergente); forma coberta pela técnica serie/termo-lider (§3#4)
+F3-06-(sqrt(1+x)-1)/x                  AUSÊNCIA-LACUNA          motor=unknown; [sympy.limit(+)=1/2] (convergente); forma coberta pela técnica serie/termo-lider (§3#4)
+=== tally === {'DIVERGE-Q-S1': 4, 'AUSÊNCIA-HONESTA': 3, 'COINCIDE-CAMINHO-GERAL': 2, 'AUSÊNCIA-LACUNA': 7, 'VERIFICADO': 6, 'AUSÊNCIA-SEM-REF': 1}
+SELFTEST OK: 6 claims corrompidas detectadas como erradas

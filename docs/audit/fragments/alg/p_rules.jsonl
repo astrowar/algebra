@@ -1,0 +1,21 @@
+{"id":"RW-01","family":"ENGINE-RULE","desc":"kAddZero: x+0","input":"add(x,0)","output":"x","stop":"fixed-point","applied":"101"}
+{"id":"RW-02","family":"ENGINE-RULE","desc":"kMulZero: 0*(1/x) [casa D04: equivalente() RecUSA 0*(1/x)=0]","input":"mul(0,mul(1,pow(x,-1)))","output":"0","stop":"fixed-point","applied":"102"}
+{"id":"RW-03","family":"ENGINE-RULE","desc":"kReciprocalCancel: x*x^-1 [casa D01: equivalente() recusa x/x=1]","input":"mul(x,pow(x,-1))","output":"1","stop":"fixed-point","applied":"301"}
+{"id":"RW-04","family":"ENGINE-RULE","desc":"kPowZero: 0^0 -> 1 [motor recusa 0^0 em equivalent()]","input":"pow(0,0)","output":"1","stop":"fixed-point","applied":"202"}
+{"id":"RW-05","family":"ENGINE-RULE","desc":"kPowZero: x^0 -> 1 sem nonzero(x) (espelho DEC-09 pendente)","input":"pow(x,0)","output":"1","stop":"fixed-point","applied":"202"}
+{"id":"RW-06","family":"ENGINE-RULE","desc":"kPowOne: x^1","input":"pow(x,1)","output":"x","stop":"fixed-point","applied":"201"}
+{"id":"RW-07","family":"ENGINE-RULE","desc":"kSinZero: sin(0) literal","input":"sin(0)","output":"0","stop":"fixed-point","applied":"401"}
+{"id":"RW-08","family":"ENGINE-RULE","desc":"sin(pi): tabela de pontos notaveis NESTA camada? (gap esperado)","input":"sin(pi)","output":"sin(pi)","stop":"fixed-point","applied":""}
+{"id":"RW-09","family":"ENGINE-RULE","desc":"kExpZero/kLogOne/kAbsZero: log(1)","input":"log(1)","output":"0","stop":"fixed-point","applied":"602"}
+{"id":"RW-T1","family":"ENGINE-TWIN","desc":"(x+0)*y^0","input":"mul(add(x,0),pow(y,0))","output":"x","stop":"fixed-point","applied":"101,202,103","rev_output":"x","confluent":true}
+{"id":"RW-T2","family":"ENGINE-TWIN","desc":"0 + 0 + y*0 + x*0","input":"add(add(add(0,0),mul(y,0)),mul(x,0))","output":"0","stop":"fixed-point","applied":"101,102,102,101,101","rev_output":"0","confluent":true}
+{"id":"RW-T3","family":"ENGINE-TWIN","desc":"x*0 + y*0 + 0 + 0 (permutado)","input":"add(add(add(mul(x,0),mul(y,0)),0),0)","output":"0","stop":"fixed-point","applied":"101,101,102,102,101","rev_output":"0","confluent":true}
+{"id":"RW-T4","family":"ENGINE-TWIN","desc":"a*b*b^-1","input":"mul(mul(a,b),pow(b,-1))","output":"mul(mul(a,b),pow(b,-1))","stop":"fixed-point","applied":"","rev_output":"mul(mul(a,b),pow(b,-1))","confluent":true}
+{"id":"RW-T5","family":"ENGINE-TWIN","desc":"b^-1*a*b (permutado)","input":"mul(mul(pow(b,-1),a),b)","output":"mul(mul(pow(b,-1),a),b)","stop":"fixed-point","applied":"","rev_output":"mul(mul(pow(b,-1),a),b)","confluent":true}
+{"id":"RW-T6","family":"ENGINE-TWIN","desc":"sen(0)+cos(0)+tan(0)+0","input":"add(add(add(sin(0),cos(0)),tan(0)),0)","output":"1","stop":"fixed-point","applied":"101,401,402,403,101,101","rev_output":"1","confluent":true}
+{"id":"RW-T7","family":"ENGINE-TWIN","desc":"tan(0)+sen(0)+cos(0)+0 (permutado)","input":"add(add(add(tan(0),sin(0)),cos(0)),0)","output":"1","stop":"fixed-point","applied":"101,403,401,402,101,101","rev_output":"1","confluent":true}
+{"id":"RW-T8","family":"ENGINE-TWIN","desc":"(x^1+0)*(y^0)*(x*x^-1+0) mista","input":"mul(mul(add(pow(x,1),0),pow(y,0)),add(mul(x,pow(x,-1)),0))","output":"x","stop":"fixed-point","applied":"101,202,101,103,301,103,201","rev_output":"x","confluent":true}
+{"id":"RW-T9","family":"ENGINE-TWIN","desc":"x*y^-1*y*x^-1 duplo cancelamento","input":"mul(mul(mul(x,pow(y,-1)),y),pow(x,-1))","output":"mul(mul(mul(x,pow(y,-1)),y),pow(x,-1))","stop":"fixed-point","applied":"","rev_output":"mul(mul(mul(x,pow(y,-1)),y),pow(x,-1))","confluent":true}
+{"id":"RW-X1","family":"ENGINE-CROSS","desc":"transform(0*(1/x))=0 MAS equivalent(0*(1/x),0)?","input":"mul(0,mul(1,pow(x,-1)))","output":"0","equiv_after":false}
+{"id":"RW-X2","family":"ENGINE-CROSS","desc":"transform(x*x^-1)=1 MAS equivalent(x*x^-1,1)?","input":"mul(x,pow(x,-1))","output":"1","equiv_after":false}
+{"id":"RW-X3","family":"ENGINE-CROSS","desc":"transform(0^0)=1 MAS equivalent(0^0,1)?","input":"pow(0,0)","output":"1","equiv_after":false}

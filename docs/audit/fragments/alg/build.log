@@ -1,0 +1,172 @@
+[  1%] Building CXX object CMakeFiles/symmath.dir/src/core/expression.cpp.obj
+[  2%] Building CXX object CMakeFiles/symmath.dir/src/core/nodes.cpp.obj
+[  2%] Building CXX object CMakeFiles/symmath.dir/src/core/symbol.cpp.obj
+[  2%] Building CXX object CMakeFiles/symmath.dir/src/core/assumptions.cpp.obj
+[  3%] Building CXX object CMakeFiles/symmath.dir/src/core/attributes.cpp.obj
+[  4%] Building CXX object CMakeFiles/symmath.dir/src/core/constants.cpp.obj
+[  5%] Building CXX object CMakeFiles/symmath.dir/src/core/identifier.cpp.obj
+[  7%] Building CXX object CMakeFiles/symmath.dir/src/core/integer.cpp.obj
+[  7%] Building CXX object CMakeFiles/symmath.dir/src/core/identifier_generator.cpp.obj
+[  7%] Building CXX object CMakeFiles/symmath.dir/src/core/numeric_value.cpp.obj
+[  8%] Building CXX object CMakeFiles/symmath.dir/src/core/rational_value.cpp.obj
+[  9%] Building CXX object CMakeFiles/symmath.dir/src/core/trap.cpp.obj
+[  9%] Building CXX object CMakeFiles/symmath.dir/src/core/format.cpp.obj
+[ 10%] Building CXX object CMakeFiles/symmath.dir/src/core/head.cpp.obj
+[ 11%] Building CXX object CMakeFiles/symmath.dir/src/core/equivalence.cpp.obj
+[ 12%] Building CXX object CMakeFiles/symmath.dir/src/core/complexity.cpp.obj
+[ 12%] Building CXX object CMakeFiles/symmath.dir/src/internal/poly_canon.cpp.obj
+[ 13%] Building CXX object CMakeFiles/symmath.dir/src/internal/trig_identities.cpp.obj
+[ 14%] Building CXX object CMakeFiles/symmath.dir/src/core/node_invariants.cpp.obj
+[ 14%] Building CXX object CMakeFiles/symmath.dir/src/algebra/expand.cpp.obj
+[ 15%] Building CXX object CMakeFiles/symmath.dir/src/algebra/factor.cpp.obj
+[ 16%] Building CXX object CMakeFiles/symmath.dir/src/algebra/expand_factor_detail.cpp.obj
+[ 17%] Building CXX object CMakeFiles/symmath.dir/src/algebra/simplify.cpp.obj
+[ 17%] Building CXX object CMakeFiles/symmath.dir/src/algebra/simplify_detail.cpp.obj
+[ 18%] Building CXX object CMakeFiles/symmath.dir/src/algebra/rational.cpp.obj
+[ 19%] Building CXX object CMakeFiles/symmath.dir/src/algebra/trigonometric.cpp.obj
+[ 19%] Building CXX object CMakeFiles/symmath.dir/src/algebra/polynomial.cpp.obj
+[ 20%] Building CXX object CMakeFiles/symmath.dir/src/algebra/complex.cpp.obj
+[ 21%] Building CXX object CMakeFiles/symmath.dir/src/algebra/structural.cpp.obj
+[ 22%] Building CXX object CMakeFiles/symmath.dir/src/engine/composition.cpp.obj
+[ 22%] Building CXX object CMakeFiles/symmath.dir/src/engine/definitions.cpp.obj
+[ 24%] Building CXX object CMakeFiles/symmath.dir/src/engine/limits.cpp.obj
+[ 24%] Building CXX object CMakeFiles/symmath.dir/src/engine/patterns.cpp.obj
+[ 25%] Building CXX object CMakeFiles/symmath.dir/src/engine/rules.cpp.obj
+[ 25%] Building CXX object CMakeFiles/symmath.dir/src/engine/status.cpp.obj
+[ 26%] Building CXX object CMakeFiles/symmath.dir/src/engine/traversal.cpp.obj
+[ 27%] Building CXX object CMakeFiles/symmath.dir/src/engine/term_apply.cpp.obj
+[ 27%] Building CXX object CMakeFiles/symmath.dir/src/calculus/differentiate.cpp.obj
+[ 28%] Building CXX object CMakeFiles/symmath.dir/src/calculus/diff_detail.cpp.obj
+[ 29%] Building CXX object CMakeFiles/symmath.dir/src/calculus/integrate.cpp.obj
+[ 30%] Building CXX object CMakeFiles/symmath.dir/src/calculus/limit.cpp.obj
+[ 31%] Building CXX object CMakeFiles/symmath.dir/src/calculus/series.cpp.obj
+[ 31%] Building CXX object CMakeFiles/symmath.dir/src/calculus/limit_detail.cpp.obj
+[ 32%] Building CXX object CMakeFiles/symmath.dir/src/calculus/calc_detail.cpp.obj
+[ 32%] Building CXX object CMakeFiles/symmath.dir/src/calculus/integ_detail.cpp.obj
+[ 33%] Building CXX object CMakeFiles/symmath.dir/src/calculus/integ_radical.cpp.obj
+[ 34%] Building CXX object CMakeFiles/symmath.dir/src/calculus/integ_trigpow.cpp.obj
+[ 35%] Building CXX object CMakeFiles/symmath.dir/src/calculus/integ_closure.cpp.obj
+[ 35%] Building CXX object CMakeFiles/symmath.dir/src/solver/solve.cpp.obj
+[ 36%] Building CXX object CMakeFiles/symmath.dir/src/solver/numeric.cpp.obj
+[ 37%] Building CXX object CMakeFiles/symmath.dir/src/core/failure.cpp.obj
+[ 37%] Building CXX object CMakeFiles/symmath.dir/src/core/index.cpp.obj
+[ 38%] Building CXX object CMakeFiles/symmath.dir/src/internal/text.cpp.obj
+[ 39%] Building CXX object CMakeFiles/symmath.dir/src/internal/node_build.cpp.obj
+[ 40%] Building CXX object CMakeFiles/symmath.dir/src/internal/walk.cpp.obj
+[ 40%] Building CXX object CMakeFiles/symmath.dir/src/internal/trace.cpp.obj
+[ 41%] Building CXX object CMakeFiles/symmath.dir/src/internal/stack_budget.cpp.obj
+[ 42%] Building CXX object CMakeFiles/symmath.dir/src/linalg/matrix.cpp.obj
+[ 43%] Building CXX object CMakeFiles/symmath.dir/src/linalg/solve.cpp.obj
+[ 43%] Building CXX object CMakeFiles/symmath.dir/src/linalg/eigen.cpp.obj
+[ 44%] Building CXX object CMakeFiles/symmath.dir/src/linalg/linear_programming.cpp.obj
+[ 45%] Building CXX object CMakeFiles/symmath.dir/src/linalg/lp_detail.cpp.obj
+[ 45%] Building CXX object CMakeFiles/symmath.dir/src/linalg/rat_detail.cpp.obj
+[ 46%] Building CXX object CMakeFiles/symmath.dir/src/solver/solve_detail.cpp.obj
+[ 48%] Building CXX object CMakeFiles/symmath.dir/src/solver/trig_solve.cpp.obj
+[ 48%] Building CXX object CMakeFiles/symmath.dir/src/solver/cardano_detail.cpp.obj
+[ 48%] Building CXX object CMakeFiles/symmath.dir/src/numeric/value.cpp.obj
+[ 49%] Building CXX object CMakeFiles/symmath.dir/src/numeric/roots.cpp.obj
+[ 50%] Building CXX object CMakeFiles/symmath.dir/src/numeric/integrate.cpp.obj
+[ 50%] Building CXX object CMakeFiles/symmath.dir/src/numeric/sum.cpp.obj
+[ 51%] Building CXX object CMakeFiles/symmath.dir/src/numeric/ode.cpp.obj
+[ 52%] Building CXX object CMakeFiles/symmath.dir/src/numeric/optimize.cpp.obj
+[ 53%] Building CXX object CMakeFiles/symmath.dir/src/numeric/num_detail.cpp.obj
+[ 53%] Linking CXX static library libsymmath.a
+[ 53%] Built target symmath
+[ 54%] Building CXX object CMakeFiles/embedded_min.dir/examples/embedded_min.cpp.obj
+[ 55%] Building CXX object CMakeFiles/symmath_demo.dir/examples/demo.cpp.obj
+[ 56%] Building CXX object CMakeFiles/wolfram_recipes.dir/examples/wolfram_recipes.cpp.obj
+[ 56%] Building CXX object CMakeFiles/quartic_oscillator.dir/examples/quartic_oscillator.cpp.obj
+[ 56%] Building CXX object CMakeFiles/symmath_api_tour.dir/examples/api_tour.cpp.obj
+[ 57%] Building CXX object CMakeFiles/physics_throw.dir/examples/physics_throw.cpp.obj
+[ 58%] Linking CXX executable embedded_min.exe
+[ 60%] Linking CXX executable physics_throw.exe
+[ 60%] Linking CXX executable wolfram_recipes.exe
+[ 61%] Linking CXX executable quartic_oscillator.exe
+[ 61%] Built target embedded_min
+[ 62%] Building CXX object CMakeFiles/symmath_api_test.dir/tests/api_shape_test.cpp.obj
+[ 63%] Linking CXX executable symmath_demo.exe
+[ 64%] Linking CXX executable symmath_api_tour.exe
+[ 64%] Built target wolfram_recipes
+[ 64%] Building CXX object CMakeFiles/symmath_usage_test.dir/tests/usage_scenarios_test.cpp.obj
+[ 64%] Built target physics_throw
+[ 64%] Built target quartic_oscillator
+[ 64%] Building CXX object CMakeFiles/physics_math_test.dir/tests/physics_scenarios_test.cpp.obj
+[ 64%] Built target symmath_demo
+[ 64%] Building CXX object CMakeFiles/module_core_expression.dir/tests/modules/core_expression_test.cpp.obj
+[ 65%] Building CXX object CMakeFiles/module_core_symbols.dir/tests/modules/core_symbols_test.cpp.obj
+[ 65%] Built target symmath_api_tour
+[ 66%] Building CXX object CMakeFiles/module_core_numbers.dir/tests/modules/core_numbers_test.cpp.obj
+[ 67%] Linking CXX executable symmath_usage_test.exe
+[ 68%] Linking CXX executable module_core_expression.exe
+[ 69%] Linking CXX executable physics_math_test.exe
+[ 69%] Linking CXX executable module_core_symbols.exe
+[ 69%] Linking CXX executable module_core_numbers.exe
+[ 70%] Linking CXX executable symmath_api_test.exe
+[ 70%] Built target module_core_symbols
+[ 71%] Building CXX object CMakeFiles/module_core_context.dir/tests/modules/core_context_test.cpp.obj
+[ 71%] Built target module_core_numbers
+[ 71%] Built target module_core_expression
+[ 72%] Building CXX object CMakeFiles/module_core_format.dir/tests/modules/core_format_test.cpp.obj
+[ 72%] Built target symmath_usage_test
+[ 72%] Building CXX object CMakeFiles/module_core_integrity.dir/tests/modules/core_integrity_test.cpp.obj
+[ 73%] Building CXX object CMakeFiles/module_core_stack_budget.dir/tests/modules/core_stack_budget_test.cpp.obj
+[ 73%] Built target physics_math_test
+[ 74%] Linking CXX executable module_core_context.exe
+[ 74%] Building CXX object CMakeFiles/module_algebra_expand_factor.dir/tests/modules/algebra_expand_factor_test.cpp.obj
+[ 75%] Linking CXX executable module_core_format.exe
+[ 76%] Linking CXX executable module_core_stack_budget.exe
+[ 77%] Linking CXX executable module_core_integrity.exe
+[ 77%] Built target symmath_api_test
+[ 77%] Built target module_core_context
+[ 77%] Built target module_core_format
+[ 78%] Linking CXX executable module_algebra_expand_factor.exe
+[ 78%] Built target module_core_stack_budget
+[ 79%] Building CXX object CMakeFiles/module_algebra_simplify_rational.dir/tests/modules/algebra_simplify_rational_test.cpp.obj
+[ 79%] Building CXX object CMakeFiles/module_algebra_trig_identities.dir/tests/modules/algebra_trig_identities_test.cpp.obj
+[ 80%] Building CXX object CMakeFiles/module_engine_matching.dir/tests/modules/engine_matching_test.cpp.obj
+[ 81%] Building CXX object CMakeFiles/module_algebra_trig_structural.dir/tests/modules/algebra_trig_structural_test.cpp.obj
+[ 82%] Linking CXX executable module_algebra_trig_identities.exe
+[ 83%] Linking CXX executable module_algebra_simplify_rational.exe
+[ 84%] Linking CXX executable module_algebra_trig_structural.exe
+[ 84%] Linking CXX executable module_engine_matching.exe
+[ 84%] Built target module_core_integrity
+[ 84%] Built target module_algebra_expand_factor
+[ 84%] Building CXX object CMakeFiles/module_engine_rewriting.dir/tests/modules/engine_rewriting_test.cpp.obj
+[ 85%] Building CXX object CMakeFiles/module_engine_runtime.dir/tests/modules/engine_runtime_test.cpp.obj
+[ 85%] Built target module_engine_matching
+[ 85%] Built target module_algebra_simplify_rational
+[ 85%] Built target module_algebra_trig_identities
+[ 85%] Built target module_algebra_trig_structural
+[ 86%] Building CXX object CMakeFiles/module_calculus_integral_series.dir/tests/modules/calculus_integral_series_test.cpp.obj
+[ 87%] Building CXX object CMakeFiles/module_calculus_derivative_limit.dir/tests/modules/calculus_derivative_limit_test.cpp.obj
+[ 88%] Building CXX object CMakeFiles/module_cross_domain.dir/tests/modules/cross_domain_test.cpp.obj
+[ 89%] Building CXX object CMakeFiles/module_linalg.dir/tests/modules/linalg_test.cpp.obj
+[ 90%] Linking CXX executable module_engine_rewriting.exe
+[ 90%] Built target module_engine_rewriting
+[ 91%] Linking CXX executable module_engine_runtime.exe
+[ 92%] Building CXX object CMakeFiles/module_numeric_solver.dir/tests/modules/numeric_solver_test.cpp.obj
+[ 93%] Linking CXX executable module_calculus_derivative_limit.exe
+[ 93%] Built target module_engine_runtime
+[ 94%] Building CXX object CMakeFiles/module_solver_solve.dir/tests/modules/solver_solve_test.cpp.obj
+[ 95%] Linking CXX executable module_cross_domain.exe
+[ 95%] Linking CXX executable module_calculus_integral_series.exe
+[ 95%] Built target module_calculus_derivative_limit
+[ 95%] Linking CXX executable module_linalg.exe
+[ 95%] Building CXX object CMakeFiles/module_equivalence_100.dir/tests/modules/equivalence_100_test.cpp.obj
+[ 95%] Built target module_calculus_integral_series
+[ 95%] Built target module_cross_domain
+[ 96%] Linking CXX executable module_numeric_solver.exe
+[ 97%] Building CXX object CMakeFiles/module_pegadinhas_20.dir/tests/modules/pegadinhas_20_test.cpp.obj
+[ 97%] Built target module_linalg
+[ 98%] Building CXX object CMakeFiles/module_deriv_limit_pegadinhas.dir/tests/modules/deriv_limit_pegadinhas_test.cpp.obj
+[ 98%] Built target module_numeric_solver
+[ 99%] Linking CXX executable module_equivalence_100.exe
+[ 99%] Linking CXX executable module_pegadinhas_20.exe
+[100%] Linking CXX executable module_solver_solve.exe
+[100%] Linking CXX executable module_deriv_limit_pegadinhas.exe
+[100%] Built target module_pegadinhas_20
+[100%] Built target module_equivalence_100
+[100%] Built target module_solver_solve
+[100%] Built target module_deriv_limit_pegadinhas
+BUILD_EXIT=0

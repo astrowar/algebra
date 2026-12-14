@@ -1,0 +1,10 @@
+=== verificação por caso ===
+DER-G6-abs-x-nonzero               OK                     sign(x) correto nos pontos
+DER-G9-abs-x-times-x               OK                     exact-evidence: verificado em 2 ponto(s)
+=== tally === {'OK': 4}
+=== FAILS ===
+----
+SELFTEST n1 OK: DER-G9-abs-x-times-x corrompido detectado como FAIL
+SELFTEST OK: sign errado (positivo em x<0 e +1 no topo) detectado como FAIL
+SELFTEST OK: sign(0) => Skip (no-ditio em 0 honrado)
+SELFTEST TOTAL: 4 controles deFalha exercitados (verificador confiavel)

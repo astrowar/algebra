@@ -1,0 +1,40 @@
+p_collapse.cpp: In function 'int main()':
+p_collapse.cpp:57:50: error: expected '}' before ';' token
+   57 |            f(full_simplify(s2 + c2 + sq(tan(x))));
+      |                                                  ^
+p_collapse.cpp:56:11: note: to match this '{'
+   56 |   emit(Row{"CO-20", "SIMPLIFY", "full_simplify(sen^2+cos^2+tan^2)", f(s2 + c2 + sq(tan(x))),
+      |           ^
+p_collapse.cpp:57:50: error: expected ')' before ';' token
+   57 |            f(full_simplify(s2 + c2 + sq(tan(x))));
+      |                                                  ^
+      |                                                  )
+p_collapse.cpp:56:7: note: to match this '('
+   56 |   emit(Row{"CO-20", "SIMPLIFY", "full_simplify(sen^2+cos^2+tan^2)", f(s2 + c2 + sq(tan(x))),
+      |       ^
+p_collapse.cpp:59:55: error: expected '}' before ';' token
+   59 |            f(full_simplify(sq(cosh(t)) + sq(sinh(t))));
+      |                                                       ^
+p_collapse.cpp:58:11: note: to match this '{'
+   58 |   emit(Row{"CO-21", "SIMPLIFY", "full_simplify(cosh^2+sinh^2)", f(sq(cosh(t)) + sq(sinh(t))),
+      |           ^
+p_collapse.cpp:59:55: error: expected ')' before ';' token
+   59 |            f(full_simplify(sq(cosh(t)) + sq(sinh(t))));
+      |                                                       ^
+      |                                                       )
+p_collapse.cpp:58:7: note: to match this '('
+   58 |   emit(Row{"CO-21", "SIMPLIFY", "full_simplify(cosh^2+sinh^2)", f(sq(cosh(t)) + sq(sinh(t))),
+      |       ^
+p_collapse.cpp:63:83: error: expected '}' before ';' token
+   63 |            f(sq(cosh(t)) - sq(sinh(t))), f(trig_to_exp(sq(cosh(t)) - sq(sinh(t))));
+      |                                                                                   ^
+p_collapse.cpp:62:11: note: to match this '{'
+   62 |   emit(Row{"CO-22", "EXP-PATH", "trig_to_exp(cosh^2 t - sinh^2 t) — definicoes exponenciais",
+      |           ^
+p_collapse.cpp:63:83: error: expected ')' before ';' token
+   63 |            f(sq(cosh(t)) - sq(sinh(t))), f(trig_to_exp(sq(cosh(t)) - sq(sinh(t))));
+      |                                                                                   ^
+      |                                                                                   )
+p_collapse.cpp:62:7: note: to match this '('
+   62 |   emit(Row{"CO-22", "EXP-PATH", "trig_to_exp(cosh^2 t - sinh^2 t) — definicoes exponenciais",
+      |       ^

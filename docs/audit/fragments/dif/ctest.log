@@ -1,0 +1,79 @@
+Test project C:/dev/algebra-shc-dif/.szwork/shc-dif/build
+      Start  1: api_shape
+      Start  2: usage_scenarios
+      Start  3: physics_math_scenarios
+      Start  4: module_core_expression
+      Start  5: module_core_symbols
+      Start  6: module_core_numbers
+ 1/37 Test  #3: physics_math_scenarios .............   Passed    0.63 sec
+ 2/37 Test  #4: module_core_expression .............   Passed    0.59 sec
+      Start  7: module_core_context
+      Start  8: module_core_format
+ 3/37 Test  #5: module_core_symbols ................   Passed    0.65 sec
+      Start  9: module_core_integrity
+ 4/37 Test  #6: module_core_numbers ................   Passed    0.78 sec
+ 5/37 Test  #7: module_core_context ................   Passed    0.66 sec
+      Start 10: module_core_stack_budget
+      Start 11: module_algebra_expand_factor
+ 6/37 Test  #8: module_core_format .................   Passed    0.75 sec
+ 7/37 Test  #2: usage_scenarios ....................   Passed    1.63 sec
+      Start 12: module_algebra_simplify_rational
+      Start 13: module_algebra_trig_structural
+ 8/37 Test  #9: module_core_integrity ..............   Passed    1.24 sec
+ 9/37 Test #10: module_core_stack_budget ...........   Passed    0.95 sec
+      Start 14: module_algebra_trig_identities
+      Start 15: module_engine_matching
+10/37 Test #12: module_algebra_simplify_rational ...   Passed    2.72 sec
+      Start 16: module_engine_rewriting
+11/37 Test #13: module_algebra_trig_structural .....   Passed    2.47 sec
+12/37 Test #14: module_algebra_trig_identities .....   Passed    2.18 sec
+13/37 Test  #1: api_shape ..........................   Passed    4.54 sec
+      Start 17: module_engine_runtime
+      Start 18: module_calculus_derivative_limit
+      Start 19: module_calculus_integral_series
+14/37 Test #15: module_engine_matching .............   Passed    2.25 sec
+      Start 20: module_cross_domain
+15/37 Test #16: module_engine_rewriting ............   Passed    0.53 sec
+16/37 Test #17: module_engine_runtime ..............   Passed    0.39 sec
+17/37 Test #18: module_calculus_derivative_limit ...   Passed    0.25 sec
+      Start 21: module_linalg
+      Start 22: module_numeric_solver
+      Start 23: module_solver_solve
+18/37 Test #21: module_linalg ......................   Passed   15.11 sec
+      Start 24: module_equivalence_100
+19/37 Test #19: module_calculus_integral_series ....   Passed   15.50 sec
+      Start 25: module_pegadinhas_20
+20/37 Test #24: module_equivalence_100 .............   Passed    4.44 sec
+      Start 26: module_deriv_limit_pegadinhas
+21/37 Test #23: module_solver_solve ................   Passed   15.43 sec
+      Start 27: api_docs_inventory
+22/37 Test #25: module_pegadinhas_20 ...............   Passed    3.80 sec
+      Start 28: api_surface_signatures
+23/37 Test #26: module_deriv_limit_pegadinhas ......   Passed    2.76 sec
+      Start 29: physics_example
+24/37 Test #29: physics_example ....................   Passed    0.46 sec
+      Start 30: embedded_min
+25/37 Test #30: embedded_min .......................   Passed    0.18 sec
+      Start 31: wolfram_recipes
+26/37 Test #20: module_cross_domain ................   Passed   23.34 sec
+      Start 32: quartic_oscillator
+27/37 Test #31: wolfram_recipes ....................   Passed    0.37 sec
+      Start 33: api_symbol_coverage
+28/37 Test #32: quartic_oscillator .................   Passed    0.05 sec
+      Start 34: api_public_markers
+29/37 Test #33: api_symbol_coverage ................   Passed    1.01 sec
+      Start 35: text_boundary
+30/37 Test #34: api_public_markers .................   Passed    1.50 sec
+      Start 36: module_budget
+31/37 Test #35: text_boundary ......................   Passed    0.72 sec
+      Start 37: function_length
+32/37 Test #37: function_length ....................   Passed    1.07 sec
+33/37 Test #36: module_budget ......................   Passed    3.62 sec
+34/37 Test #28: api_surface_signatures .............   Passed   10.04 sec
+35/37 Test #27: api_docs_inventory .................   Passed   13.24 sec
+36/37 Test #22: module_numeric_solver ..............   Passed   70.77 sec
+37/37 Test #11: module_algebra_expand_factor .......   Passed   97.59 sec
+
+100% tests passed, 0 tests failed out of 37
+
+Total Test time (real) =  99.06 sec
