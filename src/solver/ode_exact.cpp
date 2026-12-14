@@ -19,7 +19,10 @@
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
 #include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
+#include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
 #include "symmath/core/identifier_generator.hpp"
+
+#include <map>
 
 namespace symmath {
 
@@ -65,10 +68,80 @@ std::vector<std::pair<Identifier, Expression>> fresh_constants(
   return constants;
 }
 
-// Prova de residuo: canoniza e exige igualdade estrutural com zero (canal medido na Fase 0).
+// Prova de resíduo, camada 2: combina termos SEMELHANTES sobre ADD/MUL com coeficientes
+// racionais EXATOS (a×b e a+b via Integer — aritmética de corpo, jamais aproximação). Serve
+// porque full_simplify NÃO COLAPSA cadeias 2·(½·p)−p nem p−p para expoentes fracionários (lacuna
+// medida na Fase 2; proposta de correção upstream no docs/TODO.md). Conservador por contrato:
+// qualquer fator fora de {Rational, átomo estrutural} vira chave opaca — combina apenas o que
+// o anel garante; se os coeficientes não somam zero, devolve false (ausência, nunca palpite).
+struct FactorKeyOrder {
+  bool operator()(const std::vector<Expression>& left,
+                  const std::vector<Expression>& right) const {
+    for (std::size_t i = 0; i < std::min(left.size(), right.size()); ++i)
+      if (left[i] != right[i]) return structural_less(left[i], right[i]);
+    return left.size() < right.size();
+  }
+};
+
+Rational rational_product(const Rational& left, const Rational& right) {
+  return Rational(left.numerator() * right.numerator(),
+                  left.denominator() * right.denominator());
+}
+
+Rational rational_sum(const Rational& left, const Rational& right) {
+  const Integer cross = left.numerator() * right.denominator() +
+                        right.numerator() * left.denominator();
+  return Rational(cross, left.denominator() * right.denominator());
+}
+
+// Achata SOMAS recursivamente (Add é plano canônico da casa); demais nós são átomos.
+void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
+  if (expression.type() == NodeType::Add) {
+    for (const Expression& term : expression.args()) flatten_sum(term, terms);
+    return;
+  }
+  terms.push_back(expression);
+}
+
+// Fatora um termo em (coeficiente racional, lista ordenada de fatores-átomo); Mul é achatado
+// recursivamente. Qualquer nó vira átomo opaco — seguro sob semântica de anel.
+bool factorize_term(const Expression& term, Rational& coefficient,
+                    std::vector<Expression>& key) {
+  if (term.type() == NodeType::Mul) {
+    for (const Expression& factor : term.args())
+      if (!factorize_term(factor, coefficient, key)) return false;
+    return true;
+  }
+  if (auto value = term.try_rational()) {
+    coefficient = rational_product(coefficient, *value);
+    return true;
+  }
+  key.push_back(term);
+  return true;
+}
+
+bool combined_coefficients_vanish(const Expression& residual) {
+  std::vector<Expression> terms;
+  flatten_sum(residual, terms);
+  std::map<std::vector<Expression>, Rational, FactorKeyOrder> accumulated;
+  for (const Expression& term : terms) {
+    Rational coefficient{1};
+    std::vector<Expression> key;
+    if (!factorize_term(term, coefficient, key)) return false;
+    accumulated[key] = rational_sum(accumulated[key], coefficient);
+  }
+  for (const auto& entry : accumulated)
+    if (!entry.second.is_zero()) return false;
+  return true;
+}
+
+// Prova de resíduo: canoniza e exige igualdade estrutural com zero (canal medido na Fase 0);
+// falhando isso, tenta o combinador de termos semelhantes (mesmo padrão conservador).
 bool residual_is_zero(const Expression& residual) {
   if (residual.is_null()) return false;
-  return expr_equal(full_simplify(residual), number(0));
+  const Expression simplified = full_simplify(residual);
+  if (expr_equal(simplified, number(0))) return true;
+  return combined_coefficients_vanish(residual) || combined_coefficients_vanish(simplified);
 }
 
 Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {
@@ -116,6 +189,74 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
   return result;
 }
 
+// y' = f(x)·g(y): separa em G(y) = ∫dy/g e F(x) = ∫f dx; publica a relação IMPLÍCITA
+// cond_equal(G, F + C#1) — sem fingir explicitabilidade quando G não é invertível em forma
+// fechada. As provas são dG/dy == 1/g e dF/dx == f (canônicas exatas), o que faz a relação ser
+// equivalente à EDO onde g ≠ 0 — condição que VIAJA no resultado. Constantes perdidas pela
+// divisão só entram se solve() PROVAR o conjunto de zeros de g (status Complete) e a substituição
+// conferir g(r) = 0; raízes não-racionais ficam de fora nesta fase (gap declarado).
+std::vector<Expression> singular_constants(const Expression& gy, const Expression& unknown) {
+  std::vector<Expression> singular;
+  const SolutionSet zeros = solve({cond_equal(gy, number(0))}, {unknown});
+  if (zeros.status != SolveStatus::Complete || is_failure(zeros.failure)) return singular;
+  for (const auto& solution : zeros.solutions) {
+    if (solution.size() != 1 || !expr_equal(solution[0].from, unknown)) continue;
+    if (!solution[0].to.try_rational()) continue;   // só constantes racionais publicáveis
+    bool known = false;
+    for (const Expression& seen : singular)
+      known |= expr_equal(seen, solution[0].to);
+    if (known) continue;
+    if (expr_equal(full_simplify(substitute(gy, {solution[0]})), number(0)))
+      singular.push_back(solution[0].to);
+  }
+  return singular;
+}
+
+// Primitivas dos dois lados da separação; false quando qualquer lado não fecha em forma
+// fechada (o chamador espelha a ausência do oráculo, nunca publica palpite).
+bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
+                          const Expression& variable, IntegrationResult& g_integral,
+                          IntegrationResult& f_integral) {
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  g_integral = integrate(number(1) / spec.gy, unknown_symbol, options);
+  f_integral = integrate(spec.fx, variable, options);
+  return integrable_step(g_integral) && integrable_step(f_integral);
+}
+
+SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  const Expression unknown_symbol = spec.unknown ? spec.unknown : symbol("y");
+  if (spec.fx.is_null() || spec.gy.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  IntegrationResult g_integral;
+  IntegrationResult f_integral;
+  if (!separable_primitives(spec, unknown_symbol, variable, g_integral, f_integral)) {
+    result.failure = g_integral.failure != FailureKind::None ? g_integral.failure
+                                                             : f_integral.failure;
+    return result;
+  }
+  // Prova da equivalência: derivadas das primitivas voltam EXATAMENTE a 1/g e f.
+  const Expression g_check = differentiate(g_integral.value, unknown_symbol) - number(1) / spec.gy;
+  const Expression f_check = differentiate(f_integral.value, variable) - spec.fx;
+  if (!residual_is_zero(g_check) || !residual_is_zero(f_check)) {
+    result.failure = FailureKind::ResourceLimit;   // sem prova, sem publicação
+    return result;
+  }
+  auto constants = fresh_constants({spec.fx, spec.gy}, 1);
+  result.family = cond_equal(g_integral.value, make_add({f_integral.value, constants[0].second}));
+  result.implicit_form = true;
+  result.constants.push_back(constants[0].first);
+  result.singular = singular_constants(spec.gy, unknown_symbol);
+  result.conditions = conjunction(g_integral.conditions, f_integral.conditions)
+                          .with(nonzero(spec.gy));
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;   // divisão perde ramos: completude NUNCA alegada
+  return result;
+}
+
 // Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
 OdeClass detect_class(const OdeSpec& spec) {
   if (!spec.fx.is_null() && spec.gy.is_null() && spec.px.is_null() && spec.qx.is_null() &&
@@ -137,7 +278,8 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
     }
     return solve_direct_integrate(spec, variable);
   }
-  result.failure = FailureKind::NotSupported;   // classes das fases .2.. .6 ainda nao landeadas
+  if (kind == OdeClass::Separable) return solve_separable(spec, variable);
+  result.failure = FailureKind::NotSupported;   // classes das fases .3.. .6 ainda nao landeadas
   return result;
 }
 

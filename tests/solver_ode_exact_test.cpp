@@ -98,8 +98,9 @@ void edo006_1_fronteiras() {
   separable_not_ready.kind = OdeClass::Separable;
   separable_not_ready.fx = X();
   separable_not_ready.gy = symbol("y");
-  check(symmath::ode_solve_exact(separable_not_ready).failure == FailureKind::NotSupported,
-        "classe Separable ainda nao implementada devolve NotSupported honesto");
+  // Fase .2 landeada: y'=x·y agora RESOLVE (implícita log(y)=x²/2+C) — ver na suíte .2.
+  check(!symmath::ode_solve_exact(separable_not_ready).family.is_null(),
+        "Separable implementado na fase .2 (elogio regressivo da fronteira .1)");
   check(std::string(symmath::ode_class_name(OdeClass::DirectIntegrate)) == "direct-integrate",
         "nome de classe diagnostico estavel");
 }
@@ -117,6 +118,79 @@ void edo006_1_sem_primitiva() {
         "y''=e^{x^2}: ausencia tipada, jamais candidato plausível");
 }
 
+// Pegadinha da matriz: separar por y(1−y) DIVIDE por g e perde y=0 e y=1 — o produto
+// recupera as duas por prova (solve Complete + substituição conferindo g(r)=0).
+void edo006_2_logistica() {
+  group("edo006_2_logistica");
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = number(1);
+  spec.gy = symbol("y") * (number(1) - symbol("y"));
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && res.implicit_form && !res.family.is_null(),
+        "y'=y(1-y): familia IMPLÍCITA declarada como tal, verificada");
+  check(res.status == SolveStatus::Generic, "separável nunca alega completude (ramos perdidos)");
+  bool has_zero = false;
+  bool has_one = false;
+  for (const Expression& constant_solution : res.singular) {
+    auto value = constant_solution.try_rational();
+    has_zero |= value.has_value() && *value == Rational{0};
+    has_one |= value.has_value() && *value == Rational{1};
+  }
+  check(has_zero && has_one, "PEGADINHA: constantes perdidas y=0 e y=1 recuperadas por prova");
+  bool divides_condition = false;
+  for (const auto& item : res.conditions.items())
+    divides_condition |= item.kind == PredicateKind::Nonzero;
+  check(divides_condition, "condicao de divisao (g != 0) VIAJA com o resultado");
+}
+
+// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. O produto RECUSA
+// esta forma hoje: a prova dG/dy==1/g exige colapsar pow(pow(y,1/2),-1) em pow(y,-1/2), lacuna
+// de normalização medida (proposta upstream no docs/TODO.md). Ausência tipada — jamais palpite.
+void edo006_2_raiz_nao_unica() {
+  group("edo006_2_raiz_nao_unica");
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = number(1);
+  spec.gy = sqrt(symbol("y"));
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.family.is_null() && res.failure == FailureKind::ResourceLimit,
+        "y'=sqrt(y): ausencia tipada ResourceLimit (prova bloqueada por gap de normalizacao)");
+  check(!res.residual_verified && res.status != SolveStatus::Complete,
+        "sem prova nao ha publicacao nem completude alegada");
+}
+
+// Pegadinha da matriz: y' = −x/y exige IMPLÍCITA x²+y²=C; explícitas teriam ramo/domínio.
+void edo006_2_implicita_circulo() {
+  group("edo006_2_implicita_circulo");
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = mul({number(-1), X()});
+  // y' = -x/y é separável com g(y) = 1/y (fator MULTIPLICATIVO de y'): G=∫y dy=y²/2.
+  spec.gy = number(1) / symbol("y");
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.residual_verified && res.implicit_form, "y'=-x/y: relação implícita verificada");
+  // Por construção: G(y) = y²/2 ⇒ dG/dy = y exato (energia conservada sem fingir ramo ±√).
+  check(expr_equal(full_simplify(differentiate(res.family.args()[0], symbol("y"))), symbol("y")),
+        "LHS da relação é y²/2: dG/dy = y exato");
+  bool division_condition = false;
+  for (const auto& item : res.conditions.items())
+    division_condition |= item.kind == PredicateKind::Nonzero;
+  check(division_condition, "divisão por g declara nonzero(g) no canal de condições");
+}
+
+// Ausência honesta: separável cuja primitiva em x não é elementar recusa sem palpite.
+void edo006_2_ausencia() {
+  group("edo006_2_ausencia");
+  OdeSpec spec;
+  spec.kind = OdeClass::Separable;
+  spec.fx = exp(pow(X(), 2));
+  spec.gy = symbol("y");
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(res.family.is_null() && symmath::is_failure(res.failure),
+        "primitiva não-elementar ⇒ ausencia tipada, sem candidato plausível");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -124,6 +198,10 @@ static int symmath_suite_solver_ode_exact() {
   edo006_1_dominio_e_elementar();
   edo006_1_fronteiras();
   edo006_1_sem_primitiva();
+  edo006_2_logistica();
+  edo006_2_raiz_nao_unica();
+  edo006_2_implicita_circulo();
+  edo006_2_ausencia();
   return report("edo006 simbolico");
 }
 
