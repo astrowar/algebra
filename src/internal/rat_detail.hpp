@@ -1,9 +1,11 @@
-// rat_detail.hpp — primitivas EXATAS de algebra linear (unidade privada interna do modulo linalg).
+// rat_detail.hpp — primitivas EXATAS de algebra linear (unidade interna COMPARTILHADA: INT-ADC,
+// promovida de src/linalg para src/internal por ter consumidores em linalg+solver+calculus;
+// módulo dedicado 'internal-linear' em tools/modules.manifest).
 //
 // NAO e API publica. Consome apenas Rational/Integer do core e a aritmética canonica
 // (canon_rat_* em internal/poly_canon.hpp) — nenhuma segunda verdade aritmetica vive aqui.
-// Quem consome: src/linalg/{solve,eigen,linear_programming}.cpp, lp_detail.* e o solver
-// simbolico (src/solver/solve.cpp), que reutiliza o mesmo nucleo de Gauss/Bareiss.
+// Quem consome: src/linalg/{solve,eigen,linear_programming}.cpp, lp_detail.*, o solver
+// simbolico (src/solver/solve.cpp) e src/calculus/integ_closure.cpp — mesmo núcleo Gauss/Bareiss.
 //
 // Por que so racionais decidem: zero_test injetado so prova Zero/NonZero sobre literais
 // racionais; eliminacao com pivôs desconhecidos exigiria normalizacao generica de Expressoes,

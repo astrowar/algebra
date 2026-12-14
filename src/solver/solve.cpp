@@ -27,7 +27,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/trace.hpp"
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"
 #include "solver/solve_detail.hpp"
 #include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)

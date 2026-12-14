@@ -1,5 +1,5 @@
 // rat_detail.cpp — implementacao das primitivas exatas. Ver rat_detail.hpp para o contrato.
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 
 #include <algorithm>
 #include <utility>

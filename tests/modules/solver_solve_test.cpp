@@ -14,7 +14,7 @@
 #include "symmath/core/equivalence.hpp"   // F2 sub-lote B: equivalent() onde a identidade fecha simbolicamente
 #include "solver/cardano_detail.hpp"   // SLD-03: certify_polynomial_structure (internos)
 #include "solver/solve_detail.hpp"     // SLD-03: parts/normalização/resíduos (internos)
-#include "linalg/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
+#include "internal/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
 
 #include <algorithm>
 #include <cmath>

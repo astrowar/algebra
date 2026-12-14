@@ -12,7 +12,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/trace.hpp"
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {

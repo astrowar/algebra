@@ -11,7 +11,7 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
-#include "linalg/rat_detail.hpp"   // integer_lcm + try_rational_entry (mesma biblioteca)
+#include "internal/rat_detail.hpp"   // integer_lcm + try_rational_entry (mesma biblioteca)
 
 namespace symmath {
 namespace solver_detail {

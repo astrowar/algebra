@@ -61,7 +61,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "linalg/lp_detail.hpp"
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 #include "symmath/core/trap.hpp"
 
 namespace symmath {

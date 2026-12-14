@@ -102,8 +102,8 @@ add_library(symmath
   src/linalg/solve.cpp
   src/linalg/eigen.cpp
   src/linalg/linear_programming.cpp
-  src/linalg/rat_detail.cpp
   src/linalg/lp_detail.cpp
+  src/internal/rat_detail.cpp
   src/solver/solve_detail.cpp
   src/solver/cardano_detail.cpp
   src/solver/trig_solve.cpp

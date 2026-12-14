@@ -14,7 +14,7 @@
 #include <optional>
 #include <vector>
 
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 #include "symmath/linalg/linear_programming.hpp"
 
 namespace symmath {

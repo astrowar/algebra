@@ -11,7 +11,7 @@
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/format.hpp"
 #include "internal/poly_canon.hpp"
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 
 #include <algorithm>
 #include <map>

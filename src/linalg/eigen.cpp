@@ -19,7 +19,7 @@
 #include <utility>
 
 #include "internal/poly_canon.hpp"
-#include "linalg/rat_detail.hpp"
+#include "internal/rat_detail.hpp"
 #include "solver/cardano_detail.hpp"   // SLD-01: deflacao Ruffini + Cardano/Ferrari (REUSO)
 #include "solver/solve_detail.hpp"
 #include "symmath/core/trap.hpp"
