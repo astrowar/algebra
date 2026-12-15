@@ -26,6 +26,9 @@
 //                       a técnica chegar ESTE teste vira gatilho visível, não regressão silenciosa).
 #include "harness.hpp"
 
+#include "calculus/calc_detail.hpp"   // fold_exact: camada compartilhada usada pela lib ([SER-NOTABLE])
+
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -163,8 +166,119 @@ void cov_serie_arcsin_resolvido() {
         "[SER-TIGINV resolvido] arcsin@0 o7 = x+x³/6+3x⁵/40 (SymPy; assimetria fechada)");
 }
 
+// --- [SER-TIGINV] controles negativos + fronteira medida ----------------------------------------
+// Refinamento de convergência até 1e-10 PERMANECE BLOQUEADO por defeito PRÉ-EXISTENTE medido em
+// HEAD (não desta linha): taylor(arcsin(x),x,n) trava para TODO n>=8 (probe tmp: o7 OK, o8..o29
+// hang sob timeout 15s; lib sem as mudanças de SER-NOTABLE — bisseção por reversão). Esperado
+// externo pronto para quando destravar (M1, mpmath dps=60): asin(1/2)=π/6=
+// 0.5235987755982988730771072305465838…; erros do oráculo o15≈5.4e-7 … o27≈5.4e-11.
+double arc_serie_em(const SeriesData& data, double ponto) {
+  double total = 0.0;
+  double potencia = 1.0;
+  for (long long k = 0; k < data.order; ++k) {
+    if (k > 0) potencia *= ponto;
+    const auto coeff = serie_coeff(data, k);
+    if (coeff)
+      total += static_cast<double>(coeff->numerator().to_long_long()) /
+                   static_cast<double>(coeff->denominator().to_long_long()) * potencia;
+  }
+  return total;
+}
+
+SeriesData arcsin_taylor(long long ordem) {
+  return taylor(make_fn(FnKind::ArcSin, {X()}), X(), ordem);
+}
+
+void cov_serie_tiginv_controles() {
+  group("cov_serie_tiginv_controles");
+  const SeriesData profunda = arcsin_taylor(7);
+  check(coeff_is(profunda, 1, Rational(1)) && coeff_is(profunda, 3, Rational(1, 6)) &&
+            coeff_is(profunda, 5, Rational(3, 40)) && profunda.expansion_point == number(0),
+        "[SER-TIGINV] arcsin@0 o7 re-pinado com metadado honesto: c₁=1, c₃=1/6, c₅=3/40, "
+        "ponto de expansão 0 (SymPy series(asin,x,0,7))");
+  // CONTROLE NEGATIVO dentro do raio-de-forma: em x=2 (>1) os coeficientes são formais e as
+  // parciais DIVERGEM — a série publica coeficientes sem alegar convergência ali (raio é gap nomeado).
+  const double fora5 = std::fabs(arc_serie_em(arcsin_taylor(5), 2.0));
+  const double fora7 = std::fabs(arc_serie_em(arcsin_taylor(7), 2.0));
+  check(fora7 > fora5,
+        "[SER-TIGINV controle] x=2 fora do radio |x|<=1: parciais crescem (divergem) — nenhuma "
+        "alegação de convergência fora do radio");
+  // Ausências honestas medida em probe: centro fora do domínio, ponto singular ±1 e argumento
+  // simbólico sem hipótese caem em expression nula (canal FailureKind não existe p/ séries).
+  const Expression a = symbol("a");
+  check(series(make_fn(FnKind::ArcSin, {X()}), X(), 5, number(2)).expression.is_null() &&
+            series(make_fn(FnKind::ArcSin, {X()}), X(), 5, number(1)).expression.is_null() &&
+            taylor(make_fn(FnKind::ArcSin, {make_add({a, X()})}), X(), 5).expression.is_null(),
+        "[SER-TIGINV controle] centro=2 (fora de [-1,1]), centro=1 (ponto singular) e argumento "
+        "simbólico seguem AUSENTES (recusa honrada, técnica que destravaria: hipóteses DEC-25)");
+}
+
 // Canal Laurent (SER-LAU): gaps 1/x e removível viram RESOLVIDOS (contrato em docs/reference/
 // contrato_ser_lau_forma.md; suíte completa de polos em cross_domain ser_lau_polos_reais).
+
+// --- [SER-NOTABLE] tabela de valores notáveis fora-de-zero (dobra do lado calculus) ------------
+// Cada entrada foi calculada POR OUTRO MEIO antes de pinar: SymPy 1.14 exato + mpmath dps=60
+// (tmp/evidence_tiginv_notable.py — saídas citadas por linha). Estruturais exatos (M2): a dobra
+// devolve numeral/racional×pi() e comparamos por igualdade estrutural, sem epsilon.
+Expression half_pi_atom() { return make_mul({rational(1, 2), pi()}); }
+
+void cov_notable_angulos_pio() {
+  group("cov_notable_angulos_pio");
+  const Expression x3_2 = mul({rational(3, 2), pi()});
+  check(calc_detail::fold_exact(sin(half_pi_atom())) == number(1) &&
+            calc_detail::fold_exact(sin(mul({number(-1), half_pi_atom()}))) == number(-1) &&
+            calc_detail::fold_exact(sin(pi())) == number(0) &&
+            calc_detail::fold_exact(sin(x3_2)) == number(-1),
+        "[SER-NOTABLE] sen(kπ/2): sen(π/2)=1, sen(−π/2)=−1, sen(π)=0, sen(3π/2)=−1 "
+        "(SymPy exatos; mpmath ±1.000…/0 a 55 dígitos)");
+  check(calc_detail::fold_exact(cos(half_pi_atom())) == number(0) &&
+            calc_detail::fold_exact(cos(pi())) == number(-1) &&
+            calc_detail::fold_exact(cos(x3_2)) == number(0),
+        "[SER-NOTABLE] cos(kπ/2): cos(π/2)=0, cos(π)=−1, cos(3π/2)=0 (SymPy exatos)");
+  check(calc_detail::fold_exact(tan(mul({rational(1, 4), pi()}))) == number(1) &&
+            calc_detail::fold_exact(tan(mul({rational(3, 4), pi()}))) == number(-1),
+        "[SER-NOTABLE] tan(π/4)=1 e tan(3π/4)=−1 (SymPy exatos)");
+}
+
+void cov_notable_inversas_padrao() {
+  group("cov_notable_inversas_padrao");
+  const Expression root2_2 = mul({rational(1, 2), sqrt(number(2))});   // √2/2
+  const Expression root3 = sqrt(number(3));
+  check(calc_detail::fold_exact(make_fn(FnKind::ArcSin, {number(1)})) == half_pi_atom() &&
+            calc_detail::fold_exact(make_fn(FnKind::ArcSin, {rational(-1, 2)})) ==
+                mul({rational(-1, 6), pi()}) &&
+            calc_detail::fold_exact(make_fn(FnKind::ArcSin, {root2_2})) ==
+                mul({rational(1, 4), pi()}),
+        "[SER-NOTABLE] arcsin: 1→π/2, −1/2→−π/6, √2/2→π/4 (SymPy exatos, ramo principal)");
+  check(calc_detail::fold_exact(make_fn(FnKind::ArcCos, {number(0)})) == half_pi_atom() &&
+            calc_detail::fold_exact(make_fn(FnKind::ArcCos, {number(-1)})) == pi() &&
+            calc_detail::fold_exact(make_fn(FnKind::ArcCos, {rational(-1, 2)})) ==
+                mul({rational(2, 3), pi()}),
+        "[SER-NOTABLE] arccos: 0→π/2, −1→π, −1/2→2π/3 (SymPy exatos)");
+  check(calc_detail::fold_exact(make_fn(FnKind::ArcTan, {root3})) == mul({rational(1, 3), pi()}) &&
+            calc_detail::fold_exact(make_fn(FnKind::ArcTan, {mul({rational(1, 3), root3})})) ==
+                mul({rational(1, 6), pi()}),
+        "[SER-NOTABLE] arctan: √3→π/3, √3/3→π/6 (SymPy exatos)");
+}
+
+void cov_notable_controles_negativos() {
+  group("cov_notable_controles_negativos");
+  const Expression polo = make_fn(FnKind::Tan, {half_pi_atom()});
+  const Expression sexto = sin(mul({rational(1, 6), pi()}));
+  const Expression unitario = cos(number(1));
+  const Expression simbolico = make_fn(FnKind::ArcSin, {X()});
+  check(calc_detail::fold_exact(polo) == polo && calc_detail::fold_exact(sexto) == sexto &&
+            calc_detail::fold_exact(unitario) == unitario &&
+            calc_detail::fold_exact(simbolico) == simbolico,
+        "[SER-NOTABLE controle] TAN POLO π/2, sen(π/6) (sextos fora dos marcas) e cos(1) "
+        "(sem forma fechada elementar) seguem AUSENTES — recusa honrada, jamais palpite");
+  capability_gap("SER-RAD", true,
+                 "acessador nomeado do raio de convergência em SeriesData (campo novo ⇒ regen "
+                 "HY-07 + revisão; card registrado no TODO SER)",
+                 "raio |x|<=1 de arcsen/arctan NÃO tem accessor público — ausência nomeada, "
+                 "prefiro ausencia a publicar raio chutado");
+}
+
 void cov_serie_laurent_resolvido() {
   group("cov_serie_laurent_resolvido");
   const Expression x = X();
@@ -412,6 +526,10 @@ static int symmath_suite_calculus_coverage_series_limits() {
   cov_serie_racionais_e_inversas();
   cov_serie_gaps_capability();
   cov_serie_arcsin_resolvido();
+  cov_serie_tiginv_controles();
+  cov_notable_angulos_pio();
+  cov_notable_inversas_padrao();
+  cov_notable_controles_negativos();
   cov_serie_laurent_resolvido();
   cov_limite_formas_indeterminadas();
   cov_limite_ausencias_honras_dec25_osc();
