@@ -242,6 +242,12 @@ Expression merge_exponent(const Expression& left_arg, const Expression& right_ar
   return sum;
 }
 
+// Âncora viva para fusão: nó Exp com argumento indexável em [0]. A dobra anterior pode ter
+// colapsado o âncora a escalar (exp(0)=1 dobra via ponto notável) — aí args()[0] é OOB.
+bool exp_anchor_alive(const Expression& e) {
+  return e.type() == NodeType::Fn && e.fn_kind() == FnKind::Exp && !e.args().empty();
+}
+
 std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
   std::vector<bool> consumed(rest.size(), false);
   std::vector<Expression> out;
@@ -255,6 +261,9 @@ std::vector<Expression> merge_exp_factors(std::vector<Expression> rest) {
     }
     Expression merged = *first;
     for (std::size_t j = i + 1; j < rest.size(); ++j) {
+      // Âncora morta (fusões zeraram expoente e fold dobrou exp(0)→1): parar de consumir;
+      // fatores restantes re-ancoram no nível externo e fundem entre si.
+      if (!exp_anchor_alive(merged)) break;
       auto other = exponential_node_of(rest[j]);
       if (!other || consumed[j] || exp_identity_of(*other) != exp_identity_of(*first))
         continue;

@@ -1701,10 +1701,13 @@ void register_scenario_groups_tail() {
   scenario("dec11_dominio_restrito", test_dec11_dominio_restrito);   // apêndice: ordem alheia intacta
 }
 
+void register_scenario_groups_bug_merge_oob();
+
 void register_scenario_groups() {
   register_scenario_groups_policies_gr();
   register_scenario_groups_levels();
   register_scenario_groups_tail();
+  register_scenario_groups_bug_merge_oob();   // apêndice: ordem alheia intacta
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
@@ -2409,4 +2412,98 @@ void register_gr_and_series_scenarios() {
   scenario("abstract_s2b_integral_simetrico_ausencias", test_abstract_symmetric_absences);
 }
 
+// ---------------------------------------------------------------------------
+// [BUG-MERGE-OOB] merge_exp_factors indexava args()[0] de um âncora que a própria dobra já
+// havia colapsado a escalar: quando expoentes se cancelam no produto, exp(0)=1 dobra via ponto
+// notável e o par seguinte indexava vetor vazio -> abort medido no Wronskiano 3×3 da fatia-1
+// EDO-009 (pilha gdb: calc_detail.cpp:262 <- fold_product <- row_log_ratio <- integrate_node).
+// Correção: âncora morta encerra o consumo; fatores restantes re-ancoram no nível externo.
+namespace {
+
+Expression expo_k(int k) {
+  const Expression x = X();
+  return k == 1 ? exp(x) : exp(make_mul({number(k), x}));
+}
+
+void test_merge_exps_ancora_morta() {
+  // Central: e^x·e^-x dobra a 1 e o e^{2x} seguinte sobrevive sem OOB (rc de abort pré-fix).
+  const auto a = calc_detail::fold_exact(
+      make_mul({expo_k(1), expo_k(-1), expo_k(2)}));
+  check(equivalent(a, expo_k(2)), "[BUG-MERGE-OOB] fold(e^x·e^-x·e^2x) ≡ e^{2x} sem OOB");
+  // Dois colapsos no mesmo produto + coefficiente: 2·e^{2x}·e^{-2x}·e^{3x} ≡ 2e^{3x}.
+  const auto b = calc_detail::fold_exact(
+      make_mul({number(2), expo_k(2), expo_k(-2), expo_k(3)}));
+  check(equivalent(b, make_mul({number(2), expo_k(3)})),
+        "[BUG-MERGE-OOB] fold(2·e^{2x}·e^{-2x}·e^{3x}) ≡ 2e^{3x}");
+  // Vizinhos que já funcionavam — comportamento preservado estruturalmente:
+  check(equivalent(calc_detail::fold_exact(make_mul({expo_k(1), expo_k(-1)})), number(1)),
+        "[BUG-MERGE-OOB] vizinho: fold(e^x·e^-x)=1 inalterado");
+  check(expr_equal(calc_detail::fold_exact(make_mul({expo_k(2), expo_k(-1)})), expo_k(1)),
+        "[BUG-MERGE-OOB] vizinho: fold(e^{2x}·e^-x)=e^x inalterado");
+  check(expr_equal(calc_detail::fold_exact(make_mul({expo_k(1), expo_k(2), expo_k(3)})),
+                   expo_k(6)),
+        "[BUG-MERGE-OOB] vizinho: fold(e^x·e^{2x}·e^{3x})=e^{6x} inalterado");
+}
+
+// det3 explícito do Wronskiano 3×3 (regra de Sarrus expandida por cofatores da 1ª linha).
+Expression det3w(const std::vector<std::vector<Expression>>& m) {
+  const auto& e = m;
+  return make_add({make_mul({e[0][0], e[1][1], e[2][2]}), make_mul({number(-1), e[0][1], e[1][0], e[2][2]}),
+                   make_mul({e[0][1], e[1][2], e[2][0]}), make_mul({number(-1), e[0][0], e[1][2], e[2][1]}),
+                   make_mul({e[0][2], e[1][0], e[2][1]}), make_mul({number(-1), e[0][2], e[1][1], e[2][0]})});
+}
+
+// det2 explícito dos cofatores 2×2 da última linha.
+Expression det2(const std::vector<std::vector<Expression>>& m) {
+  return make_add({make_mul({m[0][0], m[1][1]}), make_mul({number(-1), m[0][1], m[1][0]})});
+}
+
+// Integrando do cofator k da última linha × x / W (sinal (−1)^{(n−1)+k}, n = nº de linhas).
+Expression cofator_integrand(const std::vector<std::vector<Expression>>& rows,
+                             const Expression& w, std::size_t k) {
+  std::vector<std::vector<Expression>> minor_rows;
+  for (std::size_t r = 1; r < rows.size(); ++r) {
+    std::vector<Expression> kept;
+    for (std::size_t c = 0; c < rows[r].size(); ++c)
+      if (c != k) kept.push_back(rows[r][c]);
+    minor_rows.push_back(kept);
+  }
+  return make_mul({number((rows.size() - 1 + k) % 2 == 0 ? 1 : -1), det2(minor_rows), X()}) / w;
+}
+
+void test_wronskian3_fechabilidade() {
+  // Wronskiano 3×3 da base {e^x,e^{2x},e^{3x}} (variação de ordem ≥3, DEC-39+DEC-42):
+  // dourado independente = Vandermonde(1,2,3)=(2−1)(3−1)(3−2)=2 ⇒ W=2e^{6x}.
+  const Expression x = X();
+  const std::vector<Expression> basis = {expo_k(1), expo_k(2), expo_k(3)};
+  std::vector<std::vector<Expression>> rows(basis.size());
+  for (std::size_t d = 0; d < basis.size(); ++d)
+    for (std::size_t c = 0; c < basis.size(); ++c)
+      rows[d].push_back(differentiate(basis[c], x, static_cast<long long>(d)));
+  const Expression w = full_simplify(det3w(rows));
+  check(equivalent(w, make_mul({number(2), expo_k(6)})),
+        "[EDO-009] Wronskiano 3×3 {e^x,e^{2x},e^{3x}} ≡ 2e^{6x} (Vandermonde dourado)");
+  // Integrais cofator·x/W completam sem abort; se fecham, o oráculo de derivação confirma.
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  for (std::size_t k = 0; k < 3; ++k) {
+    const Expression integrand = cofator_integrand(rows, w, k);
+    const IntegrationResult piece = integrate(integrand, x, options);
+    if (piece.resolved())
+      check(derivation_oracle(integrand, piece.value),
+            "[EDO-009] integral cofator k=" + std::to_string(k) + " fechado passa no oráculo");
+    else
+      check(true, "[EDO-009] integral cofator k=" + std::to_string(k) +
+                      " completa com ausência honesta (sem crash) [gap W-fold declarado]");
+  }
+}
+
+}  // namespace
+
+void register_scenario_groups_bug_merge_oob() {
+  scenario("merge_exps_ancora_morta", test_merge_exps_ancora_morta);
+  scenario("wronskian3_fechabilidade", test_wronskian3_fechabilidade);
+}
+
 SYM_MATH_REGISTER("calculus_integral_series", "calculus", symmath_suite_calculus_integral_series)
+
