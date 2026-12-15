@@ -861,11 +861,21 @@ void golden_fam_c_tan_affine_core() {
         "[GAP-AB] GOLDEN: rede π/8+πk/2 coberta (âncoras exatas calculadas à parte, sem o motor)");
 }
 
+// [G1-unario] partição do corpo (portão function_length ≤30): resíduo do pin flipado.
+bool unary_minus_residual(const SolutionSet& solved) {
+  for (const Expression& gen : family_generators(solved)) {
+    bool ok = false;
+    const double value = eval_double_forward(tan((-number(3)) * generator_at_k(gen, 1)), &ok);
+    if (!ok || std::abs(value - 1.0) > kTol) return false;
+  }
+  return !family_generators(solved).empty();
+}
+
 void golden_fam_c_tan_affine_edges() {
   group("famc_tan_affine_edges");   // GAP-AB/SHC-054 [GAP-AB]: slope negativo + c=0
   // a<0: escala por −1/3 em Q exato; resíduo da equação ORIGINAL em k∈{−2,0,1}. Forma usada:
-  // literal racional number(−3) (canônico). O menos-UNÁRIO não dobrado (-number(3)) recusa em
-  // TODAS as dobras afins — fronteira pré-existente de canon do core, medida no probe deste lote.
+  // literal racional number(−3) (canônico). [G1-unario] O menos-UNÁRIO não dobrado (-number(3))
+  // deixou de recusar: este mini-lote do GAP-AB dobra o sinal via expand_all na leitura afim.
   const SolutionSet neg = solve_affine_real(cond_equal(tan(number(-3) * X()), number(1)));
   check(neg.status == SolveStatus::Complete && neg.size() == 1 &&
             neg.conditions.has_integer(k_parameter()),
@@ -880,12 +890,16 @@ void golden_fam_c_tan_affine_edges() {
     }
   check(residual_ok,
         "[GAP-AB] M-host: tan(−3·gerador[k→n])=1 ± 1e-10 (slope negativo, equação original)");
-  // NEGATIVO medido (não-regressão): coeficiente por menos-unário NÃO-canônico recusa na dobra
-  // TAN idêntico ao que sin/cos já recusavam antes deste lote (ausência > palpite; canon é core).
+  // [G1-unario] FLIPE deliberado deste mini-lote (pin NEGATIVO do GAP-AB substituído): o
+  // coeficiente por menos-unário NÃO dobrado agora entra na dobra afim com sinal dobrado.
   const SolutionSet unary =
       solve_affine_real(cond_equal(tan((-number(3)) * X()), number(1)));
-  check(unary.solutions.empty(),
-        "[GAP-AB] NEGATIVO: tan((−3)·x)=1 menos-unário não dobrado ⇒ recusa (mesma fronteira de sin/cos)");
+  check(unary.status == SolveStatus::Complete && unary.size() == 1 &&
+            unary.conditions.has_integer(k_parameter()),
+        "[G1-unario] FLIPE do pin GAP-AB: tan((−3)·x)=1 resolve (menos-unário não dobrado aceito)");
+  const bool unary_residual = unary_minus_residual(unary);   // [G1-unario] partição fl_check
+  check(unary_residual,
+        "[G1-unario][numeric-evidence] tan((−3)·gerador[k→1])=1 ± 1e-10 (equação original na forma não-canônica)");
 }
 
 void golden_fam_c_tan_affine_zero_rhs() {
@@ -970,6 +984,115 @@ void golden_fam_c_tan_affine_absence() {
       solve_affine_real(cond_equal(tan((X() - number(1)) * (X() - number(1))), number(1)));
   check(quad.failure == FailureKind::NotSupported && quad.solutions.empty(),
         "[GAP-AB] NEGATIVO: tan((x−1)²)=1 argumento não-linear ⇒ NotSupported (SLD-07 intacto)");
+}
+
+// ==================== [G1-unario] mini-lote do GAP-AB: menos-unário NÃO dobrado nas dobras afins =======
+// O canon emite −u como mul(-1,u) sem dobrar o sinal no nó (operator- em core/expression.cpp;
+// CONS-01/poly_canon dobra só coeficientes polinomiais). A fronteira era pré-existente e simétrica
+// entre sin/cos/tan (medida e pinada pelo GAP-AB); este lote fecha O LADO DO SOLVER: retry UMA vez
+// com expand_all quando a leitura estrutural recusa — dispara só após falha crua, portanto casos
+// hoje aceitos seguem caminho byte-idêntico. Esperados calculados À PARTE (M1): âncoras de rede
+// deduzidas à mão dos identidades de paridade/escalamento; resíduos na equação ORIGINAL (std::sin/
+// cos/tan do host, tol canônica kTol=1e-10 rotulada [numeric-evidence]); status/conditions são
+// decisão em Q exato (sem epsilon).
+
+void golden_g1_unario_sin_negado() {
+  group("g1_unario_sin_negado");   // [G1-unario/GAP-AB] coeficiente simples negado: sin(−(2x))=1/2
+  // Esperado À PARTE (M1): sin(−2x)=1/2 ⇔ −2x∈{π/6+2πn, 5π/6+2πn} ⇒ x∈{−π/12−πn} ∪ {−5π/12−πn}.
+  const SolutionSet solved =
+      solve_affine_real(cond_equal(sin(mul({number(-1), mul({number(2), X()})})), rational(1, 2)));
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            !solved.proven_empty() && solved.conditions.has_integer(k_parameter()),
+        "[G1-unario] sin(−(2x))=1/2 Real: Complete com DOIS geradores + integer(k) (canal M3 completo)");
+  bool residual_ok = true;   // resíduos da equação ORIGINAL via std::sin, tol declarada kTol=1e-10
+  for (long long n : {-2LL, -1LL, 0LL, 1LL})
+    for (const Expression& gen : family_generators(solved)) {
+      bool ok = false;
+      const double v = eval_double_forward(generator_at_k(gen, n), &ok);
+      residual_ok = residual_ok && ok && std::abs(std::sin(-2.0 * v) - 0.5) <= kTol;
+    }
+  check(residual_ok,
+        "[G1-unario][numeric-evidence] sin(−2·gerador[k→n])=1/2 ± 1e-10, n∈{−2..1} (equação original)");
+  bool lattice = true;   // rede esperada À PARTE: −π/12−πn e −5π/12−πn cobertas pela união
+  for (long long n = -3; n <= 3; ++n)
+    lattice = lattice && lattice_hit(family_generators(solved), -kPi / 12.0 - kPi * n, 3) &&
+              lattice_hit(family_generators(solved), -5.0 * kPi / 12.0 - kPi * n, 3);
+  check(lattice,
+        "[G1-unario] GOLDEN: rede −π/12−πn ∪ −5π/12−πn coberta (âncoras à parte, sem o motor)");
+}
+
+void golden_g1_unario_cos_composto() {
+  group("g1_unario_cos_composto");   // [G1-unario/GAP-AB] menos-unário sobre SOMA composta: cos(−(x+1))
+  // Esperado À PARTE (M1): cos é PAR ⇒ cos(−(x+1))=cos(x+1)=1/2 ⇔ x+1=±π/3+2πn ⇒ x=−1±π/3+2πn.
+  const SolutionSet solved =
+      solve_affine_real(cond_equal(cos(mul({number(-1), add({X(), number(1)})})), rational(1, 2)));
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(k_parameter()),
+        "[G1-unario] cos(−(x+1))=1/2 Real: Complete com dois geradores (sinal dobrado via expand_all)");
+  bool residual_ok = true;
+  for (long long n : {-2LL, -1LL, 0LL, 1LL})
+    for (const Expression& gen : family_generators(solved)) {
+      bool ok = false;
+      const double v = eval_double_forward(generator_at_k(gen, n), &ok);
+      residual_ok = residual_ok && ok && std::abs(std::cos(-(v + 1.0)) - 0.5) <= kTol;
+    }
+  check(residual_ok,
+        "[G1-unario][numeric-evidence] cos(−(gerador+1))=1/2 ± 1e-10 (equação original com o sinal)");
+  bool lattice = true;   // âncoras À PARTE: −1+π/3+2πn e −1−π/3+2πn
+  for (long long n = -2; n <= 2; ++n)
+    lattice = lattice && lattice_hit(family_generators(solved), -1.0 + kPi / 3.0 + 2.0 * kPi * n, 2) &&
+              lattice_hit(family_generators(solved), -1.0 - kPi / 3.0 + 2.0 * kPi * n, 2);
+  check(lattice,
+        "[G1-unario] GOLDEN: rede −1±π/3+2πn coberta (paridade cos(−t)=cos(t), âncoras à parte)");
+}
+
+void golden_g1_unario_tan_dobra() {
+  group("g1_unario_tan_dobra");   // [G1-unario/GAP-AB] TAN afim com menos-unário: escala e composto
+  // Esperado À PARTE (M1): tan(−3x)=1 ⇔ −3x=π/4+πn ⇒ x=−π/12−πn/3;
+  // tan(−(3x+π))=1 ⇔ −(3x+π)=π/4+πn ⇒ x=−5π/12−πn/3 (período π sob escala 1/a).
+  const SolutionSet simple =
+      solve_affine_real(cond_equal(tan(mul({number(-1), mul({number(3), X()})})), number(1)));
+  check(simple.status == SolveStatus::Complete && simple.size() == 1 &&
+            simple.conditions.has_integer(k_parameter()),
+        "[G1-unario] tan(−(3x))=1 Real: Complete com gerador ÚNICO (escala −1/3 em Q exato)");
+  bool residual_ok = false;
+  for (const Expression& gen : family_generators(simple)) {
+    bool ok = false;
+    const double v = eval_double_forward(generator_at_k(gen, 1), &ok);
+    residual_ok = ok && std::abs(std::tan(-3.0 * v) - 1.0) <= kTol;
+  }
+  check(residual_ok,
+        "[G1-unario][numeric-evidence] tan(−3·gerador[k→1])=1 ± 1e-10 (equação original)");
+  const SolutionSet composed = solve_affine_real(
+      cond_equal(tan(mul({number(-1), add({mul({number(3), X()}), pi()})})), number(1)));
+  bool compound = composed.status == SolveStatus::Complete && composed.size() == 1;
+  for (long long n = -2; n <= 2 && compound; ++n)
+    compound = lattice_hit(family_generators(composed), -5.0 * kPi / 12.0 - kPi * n / 3.0, 2);
+  check(compound,
+        "[G1-unario] GOLDEN: tan(−(3x+π))=1 → rede −5π/12−πn/3 coberta (âncoras à parte)");
+}
+
+void golden_g1_unario_ausencias() {
+  group("g1_unario_ausencias");   // [G1-unario/GAP-AB] portas honestas INTACTAS sob o retry
+  // O retry com expand_all NÃO pode virar porta para símbolos/non-linear (ausência > palpite).
+  const SolutionSet folded_sym = solve_affine_real(
+      cond_equal(sin(mul({number(-1), mul({symbol("a"), X()})})), rational(1, 2)));
+  check(folded_sym.failure == FailureKind::NotSupported && folded_sym.solutions.empty(),
+        "[G1-unario] NEGATIVO: sin(−(a·x))=1/2 coeficiente símbolo ⇒ NotSupported (retry não infere hipótese)");
+  const SolutionSet quad =
+      solve_affine_real(cond_equal(sin((X() - number(1)) * (X() - number(1))), rational(1, 2)));
+  check(quad.failure == FailureKind::NotSupported && quad.solutions.empty(),
+        "[G1-unario] NEGATIVO: sin((x−1)²)=1/2 argumento não-linear ⇒ NotSupported (SLD-07 intacto)");
+  // Refutação por range continua PROVADA na forma dobrada: |c|>1 decide em Q exato no gate do mono.
+  const SolutionSet beyond =
+      solve_affine_real(cond_equal(sin(mul({number(-1), mul({number(2), X()})})), number(2)));
+  check(beyond.status == SolveStatus::Complete && beyond.proven_empty(),
+        "[G1-unario] sin(−(2x))=2 Real: Complete+vazio PROVADO (|c|>1 refutado em Q exato)");
+  // Símbolo livre sem hypothesis ⇒ AUSÊNCIA nomeada, jamais palpite (regra M3: canal completo).
+  const SolutionSet free_sym =
+      solve_affine_real(cond_equal(tan((-number(3)) * symbol("y")), number(1)));
+  check(free_sym.solutions.empty(),
+        "[G1-unario] NEGATIVO: tan(−3y)=1 sem y na lista de incógnitas ⇒ ausência (nada publicado)");
 }
 
 void golden_fam_c_affine_sin_scaled() {
@@ -1079,6 +1202,10 @@ void register_fam_c_scenarios() {
   run(golden_fam_c_tan_affine_offset);
   run(golden_fam_c_tan_affine_guards);
   run(golden_fam_c_tan_affine_absence);
+  run(golden_g1_unario_sin_negado);   // [G1-unario] mini-lote GAP-AB: menos-unário dobrado nas dobras afins
+  run(golden_g1_unario_cos_composto);
+  run(golden_g1_unario_tan_dobra);
+  run(golden_g1_unario_ausencias);
   run(golden_fam_c_affine_sin_scaled);
   run(golden_fam_c_affine_families);
   run(golden_fam_c_affine_absence);
@@ -2993,11 +3120,13 @@ void register_sld07_scenarios() {
 }
 
 void run_f3_registrations();   // SOLV-F3 fatia-1 (definida mais abaixo)
+namespace { void register_faa_alpha_scenarios(); }   // DEC-47 GAP-AA-α (definida mais abaixo)
 void run_f3b_registrations();  // SOLV-F3 fatia-2 (definida mais abaixo)
 void run_dec37_registrations();   // DEC-37 GAP-I (definida mais abaixo)
 
 void run_tail_registrations() {
   run(register_sld03_scenarios);
+  run(register_faa_alpha_scenarios);   // DEC-47 GAP-AA-α fold harmônico de ZEROS
   run_f2_family_registrations();
   register_f1_poly_scenarios();
   run(dec15_provenance_values_e_testemunha);
@@ -3943,6 +4072,247 @@ void run_sld05_registrations() {
   run(sld05_controle_discriminante_perturbacao);
   run(sld05_regressao_grade_racional);
 }
+
+namespace {
+// ==================== DEC-47 GAP-AA-α: fold harmônico de ZEROS (coeficientes CONCRETOS) ========
+// A·sin(θ)+B·cos(θ)=0 com θ=a·x+b afim concreto (a,b∈Q∪{π}, a≠0) e A,B∈Q\{0} concretos ⇒
+// rede x=(arctan(−B/A)+π·k−b)/a. RED capturado ANTES de editar (tmp/exec-aa-alpha/
+// RED_pre_edit.txt): P27 sin(x)+cos(x)=0 era BranchLimited-vazio DEC-04=B; H1–H6 NotSupported.
+// Prova de completude (DEC-47 item 2, comentário-de-cabeçalho no production code): cosθ=0 ⇒
+// sinθ=±1 ⇒ lado esquerdo =±A≠0 ⇒ divisão por cos LEGÍTIMA ⇒ tanθ=−B/A em Q-exato; rede de
+// tan π-periódica == zeros π-periódicos (quadrante irrelevante p/ c=0); arctan nunca toca polo.
+// Âncoras independentes [numeric-evidence] M-host <cmath> congeladas no PRE_record.md §2;
+// discriminação de sinal: sin(π/4)+cos(π/4)=√2≠0 (rede errada seria refutada exato).
+// Resíduos SEMPRE na equação ORIGINAL (substituição do gerador instanciado), tol kTol=1e-10.
+constexpr double kFaaArctanHalf = 0.463647609000806;     // arctan(1/2)   [M-host]
+constexpr double kFaaArctanThree = 1.24904577239825;    // arctan(3)     [M-host]
+constexpr double kFaaH6AnchorZero = -0.240331445149393; // (arctan(−1/5)−π/6)/3 [M-host]
+
+// Resíduo M-host PRIVADO: gera x substituindo k→n e avalia o LHS ORIGINAL nesse ponto.
+// NaN (forma não avaliável) falha |r|<=kTol por construção — witness nunca vago.
+double harm_residual_at(const Expression& lhs, const Expression& gen, long long n) {
+  bool ok = false;
+  const Expression instance = generator_at_k(gen, n);
+  if (!eval_double_forward(instance, &ok)) return std::nan("");
+  return eval_double_forward(substitute(lhs, X(), instance), &ok);
+}
+
+bool harm_family_ok(const SolutionSet& solved) {
+  return solved.status == SolveStatus::Complete && !solved.proven_empty() &&
+         solved.conditions.has_integer(k_parameter());
+}
+
+// Resíduos em k∈{-2,0,1} na equação ORIGINAL para um gerador único (helper ≤ 30 linhas).
+bool faa_residuals_all(const Expression& lhs, const std::vector<Expression>& gens) {
+  if (gens.size() != 1) return false;
+  for (long long n : {-2LL, 0LL, 1LL})
+    if (std::fabs(harm_residual_at(lhs, gens[0], n)) > kTol) return false;
+  return true;
+}
+
+void golden_faa_alpha_zeros_core() {
+  group("faa_alpha_zeros_core");   // DEC-47 GAP-AA-α: núcleo P27 sin(x)+cos(x)=0 (TSV ciclo 8)
+  const SolutionSet solved = solve_real_for(cond_equal(sin(X()) + cos(X()), number(0)), X());
+  check(harm_family_ok(solved) && solved.size() == 1,
+        "[DEC-47 AA-α] sin(x)+cos(x)=0 Real: Complete PROVADO (cos!=0 forcado) + integer(k)");
+  const std::vector<Expression> gens = family_generators(solved);
+  if (gens.size() != 1) {
+    check(false, "[DEC-47 AA-α] gerador único disponível para instanciar");
+    return;
+  }
+  // Pin de FORMA (M4/D4): esperados À MÃO via fábricas (tanθ=−B/A=−1), nunca copia do motor.
+  check(gens[0] == arctan(number(-1)) + pi() * k_parameter(),
+        "[DEC-47 AA-α] pin de forma: gerador arctan(−1)+π·k construído à mão (M1)");
+  bool residual_ok = true;
+  for (long long n : {-2LL, -1LL, 0LL, 1LL})
+    residual_ok = residual_ok && std::fabs(harm_residual_at(sin(X()) + cos(X()), gens[0], n)) <= kTol;
+  check(residual_ok,
+        "[DEC-47 AA-α] M-host: sin(v)+cos(v)<=1e-10 no gerador[k→n] (equação ORIGINAL)");
+  // Âncora EXATA [exact]: rede −π/4+π·k calculada à parte (PRE_record §2), sem o motor.
+  bool full_lattice = true;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice && lattice_hit(gens, -kPi / 4.0 + static_cast<double>(n) * kPi, 3);
+  check(full_lattice,
+        "[DEC-47 AA-α] GOLDEN exato: rede −π/4+π·k coberta (âncoras à parte, PRE_record §2)");
+  // Discriminação de SINAL: x(0)=−π/4; a rede trocada (+π/4) daria resíduo √2 ≫ tol.
+  bool ok = false;
+  const double at_zero = eval_double_forward(generator_at_k(gens[0], 0), &ok);
+  check(ok && std::abs(at_zero + kPi / 4.0) <= kTol && std::abs(at_zero - kPi / 4.0) > 100 * kTol,
+        "[DEC-47 AA-α] discriminação de sinal: x(0)=−π/4 (não +π/4 — residuo √2 refutaria)");
+}
+
+void golden_faa_alpha_sign_combos() {
+  group("faa_alpha_sign_combos");   // DEC-47 §4.2: 4 combinações de sinal (erro de sinal = S1)
+  // Âncoras x(k=0) INDEPENDENTES (derivadas à mão + M-host, PRE_record §2): arctan(−1/2),
+  // +π/4 exato, arctan(3), arctan(1/2). Rótulo [numeric-evidence] nas não-exatas.
+  const std::vector<std::pair<Expression, double>> cases = {
+      {number(2) * sin(X()) + cos(X()), -kFaaArctanHalf},
+      {sin(X()) - cos(X()), kPi / 4.0},
+      {sin(X()) + number(-3) * cos(X()), kFaaArctanThree},
+      {number(-2) * sin(X()) + cos(X()), kFaaArctanHalf},
+  };
+  for (const auto& item : cases) {
+    const SolutionSet solved = solve_real_for(cond_equal(item.first, number(0)), X());
+    const std::vector<Expression> gens = family_generators(solved);
+    check(harm_family_ok(solved) && faa_residuals_all(item.first, gens),
+          "[DEC-47 AA-α] combinação de sinais: Complete + resíduo <=1e-10 na eq ORIGINAL");
+    bool anchor_ok = gens.size() == 1;
+    if (anchor_ok) {
+      bool ok = false;
+      const double at_zero = eval_double_forward(generator_at_k(gens[0], 0), &ok);
+      anchor_ok = ok && std::abs(at_zero - item.second) <= kTol;
+    }
+    check(anchor_ok, "[DEC-47 AA-α] âncora independente x(k=0) bate (arctan(−B/A) principal)");
+  }
+}
+
+void golden_faa_alpha_scaled_offset() {
+  group("faa_alpha_scaled_offset");   // DEC-47: dobra afim recém-publicada NÃO regride nem colide
+  // sin(2x)+cos(2x)=0: âncora EXATA x=−π/8+π·k/2; offset π/6+slope 3+A=5,B=1 com âncora
+  // NUMÉRICA x(0)=(arctan(−1/5)−π/6)/3 [M-host]; slope negativo −3 escala por −1/3 ∈ Q.
+  const Expression two_x = number(2) * X();
+  const Expression harm2 = sin(two_x) + cos(two_x);
+  const SolutionSet scaled = solve_real_for(cond_equal(harm2, number(0)), X());
+  const std::vector<Expression> gens = family_generators(scaled);
+  bool lattice = harm_family_ok(scaled) && gens.size() == 1;
+  for (long long n = -3; n <= 3; ++n)
+    lattice = lattice && lattice_hit(gens, -kPi / 8.0 + static_cast<double>(n) * kPi / 2.0, 3);
+  check(lattice, "[DEC-47 AA-α] sin(2x)+cos(2x)=0: rede EXATA −π/8+π·k/2 coberta (escala 1/2)");
+  check(faa_residuals_all(harm2, gens),
+        "[DEC-47 AA-α] M-host: sin(2v)+cos(2v)<=1e-10 (ângulo escalado, eq original)");
+  const Expression arg = number(3) * X() + pi() / number(6);
+  const Expression lhs = number(5) * sin(arg) + cos(arg);
+  const SolutionSet offset_case = solve_real_for(cond_equal(lhs, number(0)), X());
+  const std::vector<Expression> ogens = family_generators(offset_case);
+  check(harm_family_ok(offset_case) && faa_residuals_all(lhs, ogens),
+        "[DEC-47 AA-α] 5sin(3x+π/6)+cos(3x+π/6)=0: Complete + resíduo na eq original");
+  bool anchor_ok = ogens.size() == 1;
+  if (anchor_ok) {
+    bool ok = false;
+    const double at_zero = eval_double_forward(generator_at_k(ogens[0], 0), &ok);
+    anchor_ok = ok && std::abs(at_zero - kFaaH6AnchorZero) <= kTol;
+  }
+  check(anchor_ok, "[DEC-47 AA-α] âncora numérica x(0)=(arctan(−1/5)−π/6)/3 ± 1e-10 [M-host]");
+  const Expression neg = sin(number(-3) * X()) + cos(number(-3) * X());
+  const SolutionSet negcase = solve_real_for(cond_equal(neg, number(0)), X());
+  check(harm_family_ok(negcase) && faa_residuals_all(neg, family_generators(negcase)),
+        "[DEC-47 AA-α] sin(−3x)+cos(−3x)=0: escala −1/3 + resíduo na eq original");
+}
+
+void golden_faa_alpha_refusals_named() {
+  group("faa_alpha_refusals_named");   // DEC-47 proibições binding: recusa NOMEADA preservada
+  // Linhas medidas no probe pós-lote; half-slope é fronteira de LEITOR PRÉ-EXISTENTE
+  // (sin(x/2)=1/2 e tan(x/2)=1 também recusam — canon emite pow(2,-1); linear_coefficient
+  // exige nó Rational puro), não regressão deste lote.
+  const std::vector<std::pair<const char*, Expression>> refusals = {
+      {"produto-form GAP-AD", sin(X()) * cos(X())},
+      {"frequencia-mista", sin(X()) + cos(number(2) * X())},
+      {"coef-simbolo", symbol("a") * sin(X()) + cos(X())},
+      {"coef-A-zero", number(0) * sin(X()) + cos(X())},
+      {"coef-B-zero", sin(X()) + number(0) * cos(X())},
+      {"coef-irracional", pow(number(2), rational(1, 2)) * sin(X()) + cos(X())},
+      {"offset-simbolo", sin(number(2) * X() + symbol("b")) + cos(number(2) * X())},
+      {"arg-defasado-fora-do-alpha", sin(X()) + cos(X() + pi())},
+      {"half-slope-fronteira-de-leitor", sin(X() / number(2)) + cos(X() / number(2))},
+  };
+  for (const auto& item : refusals) {
+    const SolutionSet s = solve_real_for(cond_equal(item.second, number(0)), X());
+    check(s.failure == FailureKind::NotSupported && s.solutions.empty() &&
+              s.status != SolveStatus::Complete,
+          std::string("[DEC-47 AA-α] recusa nomeada: ") + item.first +
+              " => NotSupported + vazio (canal A5/M3, nunca publicacao)");
+  }
+  // β (c≠0) VETADO pela arbitragem: nenhuma das duas formas publica valores (medido pre-lote).
+  const SolutionSet beta_const = solve_real_for(cond_equal(sin(X()) + cos(X()), rational(1, 2)), X());
+  const SolutionSet beta_rhs = solve_real_for(cond_equal(number(2) * sin(X()) + cos(X()), number(1)), X());
+  check(beta_const.solutions.empty() && beta_const.status == SolveStatus::BranchLimited &&
+            beta_rhs.solutions.empty() && beta_rhs.failure == FailureKind::NotSupported,
+        "[DEC-47 AA-α] NEGATIVO β: c!=0 sem publicação (restante-const=>BranchLimited; rhs=>NS)");
+}
+
+// Resíduo do caso binder: a rede publicada em 'n' avaliada em n∈Z fecha na equação original
+// (witness nunca vago: NaN falha |r|<=kTol por construção).
+bool faa_binder_residual_ok(const SolutionSet& kb) {
+  if (kb.size() != 1) return false;
+  const Expression gen = family_generators(kb)[0];
+  for (long long n : {-1LL, 0LL, 1LL}) {
+    bool ok = false;
+    const double value = eval_double_forward(substitute(gen, symbol("n"), number(n)), &ok);
+    if (!ok || std::fabs(std::sin(value) + std::cos(value)) > kTol) return false;
+  }
+  return true;
+}
+
+void golden_faa_alpha_wrappers_binder() {
+  group("faa_alpha_wrappers_binder");   // DEC-47 §4.2: wrappers triviais + binder BUG-13
+  // +0 preservado pelo canon: MESMA família publicada (wrapper não pode mudar desfecho).
+  const Expression wrapped = sin(X()) + cos(X()) + number(0);
+  const SolutionSet wz = solve_real_for(cond_equal(wrapped, number(0)), X());
+  const std::vector<Expression> gens = family_generators(wz);
+  bool zero_wrap_ok = harm_family_ok(wz) && gens.size() == 1;
+  for (long long n : {-1LL, 0LL, 1LL})
+    zero_wrap_ok = zero_wrap_ok &&
+                   std::fabs(harm_residual_at(sin(X()) + cos(X()), gens.empty() ? X() : gens[0], n)) <= kTol;
+  check(zero_wrap_ok, "[DEC-47 AA-α] wrapper +0: mesma família Completa + resíduo (drift-zero)");
+  // *1 NÃO é simplificado pelo canon (mul(e,1) sobrevive — MEDIDO pre-lote): ausência honesta.
+  const SolutionSet mult1 =
+      solve_real_for(cond_equal((sin(X()) + cos(X())) * number(1), number(0)), X());
+  check(mult1.solutions.empty() && mult1.status != SolveStatus::Complete,
+        "[DEC-47 AA-α] wrapper *1: ausência honesta (canon preserva mul(e,1); resíduo declarado)");
+  // Binder BUG-13: incógnita 'k' ⇒ parâmetro 'n' LIVRE (precedente pinado DES-09 sin(kL)=0⇒nπ/L
+  // + fame_bug13_unknown_n): a rede publicada é a resposta CORRECTA (resíduo fecha em n∈Z).
+  const SolutionSet kb = solve_real_for(
+      cond_equal(sin(symbol("k")) + cos(symbol("k")), number(0)), symbol("k"));
+  check(kb.status == SolveStatus::Complete && kb.size() == 1 &&
+            kb.conditions.has_integer(symbol("n")),
+        "[DEC-47 AA-α] binder: unknown k => parametro livre 'n' + integer(n) (jamais k-na-incognita)");
+  check(faa_binder_residual_ok(kb),
+        "[DEC-47 AA-α] binder: sin(n_value)+cos(n_value)<=1e-10 (rede correta em n∈Z)");
+}
+
+void golden_faa_alpha_neighbors_preserved() {
+  group("faa_alpha_neighbors_intact");   // DEC-47: famílias vizinhas NÃO podem regredir
+  // γ (P28) intocado: sin(2x)−sin(x)=0 segue NotSupported (lattice/sum-to-product é outra fatia).
+  const SolutionSet gamma =
+      solve_real_for(cond_equal(sin(number(2) * X()) - sin(X()), number(0)), X());
+  check(gamma.failure == FailureKind::NotSupported && gamma.solutions.empty(),
+        "[DEC-47 AA-α] vizinho γ: sin(2x)-sin(x)=0 permanece NotSupported (fora do slice α)");
+  // Bordas legítimas do TSV ciclo 8 saem IGUAIS (medidas byte-idênticas pre vs pos nos corpus).
+  const SolutionSet cos_zero = solve_real_for(cond_equal(cos(X()), number(0)), X());
+  const SolutionSet tan_affine = solve_real_for(cond_equal(tan(number(2) * X()), number(1)), X());
+  const SolutionSet mono_half = solve_real_for(cond_equal(sin(X()), rational(1, 2)), X());
+  check(cos_zero.status == SolveStatus::Complete && cos_zero.size() == 2 &&
+            tan_affine.status == SolveStatus::Complete && tan_affine.size() == 1 &&
+            mono_half.status == SolveStatus::Complete && mono_half.size() == 2,
+        "[DEC-47 AA-α] vizinhos intactos: cos(x)=0 {2 gens}, tan(2x)=1 {1 gen}, sin(x)=1/2 {2 gens}");
+  // Porta Real :1110 intacta: domínio Complex NÃO publica a família (gate pré-existente).
+  const SolutionSet complex_gate =
+      solve({cond_equal(sin(X()) + cos(X()), number(0))}, {X()});
+  check(complex_gate.solutions.empty() && complex_gate.status != SolveStatus::Complete,
+        "[DEC-47 AA-α] porta Real: domínio Complex segue sem publicação (gate :1110 intacto)");
+  // Rename + permutação de operandos + acumulação de coeficientes (N2/N3/N7 medidos).
+  const SolutionSet renamed = solve_real_for(
+      cond_equal(sin(symbol("y")) + cos(symbol("y")), number(0)), symbol("y"));
+  const SolutionSet swapped = solve_real_for(cond_equal(cos(X()) + sin(X()), number(0)), X());
+  const Expression accumulated = number(2) * sin(X()) + number(-1) * sin(X()) + cos(X());
+  const SolutionSet acc = solve_real_for(cond_equal(accumulated, number(0)), X());
+  bool neig_ok = renamed.status == SolveStatus::Complete && renamed.size() == 1 &&
+                 swapped.status == SolveStatus::Complete && swapped.size() == 1 &&
+                 acc.status == SolveStatus::Complete &&
+                 faa_residuals_all(accumulated, family_generators(acc));
+  check(neig_ok, "[DEC-47 AA-α] rename y / operandos permutados / 2sin−sin+cos acumulam p/ A=1");
+}
+
+void register_faa_alpha_scenarios() {
+  run(golden_faa_alpha_zeros_core);
+  run(golden_faa_alpha_sign_combos);
+  run(golden_faa_alpha_scaled_offset);
+  run(golden_faa_alpha_refusals_named);
+  run(golden_faa_alpha_wrappers_binder);
+  run(golden_faa_alpha_neighbors_preserved);
+}
+
+}  // namespace
 
 static int symmath_suite_solver_solve() {
   run(golden_inherited_polynomials);

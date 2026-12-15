@@ -1,13 +1,14 @@
 // trig_solve.cpp — F2 sub-lotes B+C+D (docs/solver_engine_prep_f2.md §3 linhas 1–8): famílias
 // trig n∈ℤ sob domínio Real (gate feito no chamador): mono-termo sin/cos/tan(x)=c, argumento
 // afim sin/cos/tan(a·x+b)=c com a,b concretos E famílias de ZEROS c=0 com argumento simólico-
-// linear (sub-lote D, linha 'casos-gatilho'). Zero double no caminho simbólico: todo decisore é
-// aritmética Rational exata via canon_rat_*. Determinismo C1: gerador principal primeiro
-// (ramo principal do inverso), companheiro/de-escala depois; ordem canônica fixada nos pin de
-// forma dos testes. Stack (diretriz size_ledger §8 @7c424ce, citada conforme prep F2 §4): a
-// única recursão é a travessia da AST e a leitura do argumento afim (profundidade = árvore, sem
-// acumulação por nível do solver); nenhuma função recursora além disso — o teto defensivo
-// global CORE-DEPTH (eb3c0cc) já cobre as famílias trig.
+// linear (sub-lote D, linha 'casos-gatilho') + fold harmônico de PARES de ZEROS com coeficientes
+// CONCRETOS A·sin(θ)+B·cos(θ)=0 (DEC-47 GAP-AA-α, seção própria abaixo). Zero double no caminho
+// simbólico: todo decisore é aritmética Rational exata via canon_rat_*. Determinismo C1:
+// gerador principal primeiro (ramo principal do inverso), companheiro/de-escala depois; ordem
+// canônica fixada nos pin de forma dos testes. Stack (diretriz size_ledger §8 @7c424ce, citada
+// conforme prep F2 §4): a única recursão é a travessia da AST e a leitura do argumento afim
+// (profundidade = árvore, sem acumulação por nível do solver); nenhuma função recursora além
+// disso — o teto defensivo global CORE-DEPTH (eb3c0cc) já cobre as famílias trig.
 #include "solver/trig_solve.hpp"
 
 #include <vector>
@@ -15,6 +16,7 @@
 #include "internal/poly_canon.hpp"   // canon_flatten/canon_rat_* — mesma base do matcher DEC-04=B
 #include "internal/trace.hpp"
 #include "symmath/algebra/simplify.hpp"   // dobra de sinal exata da forma simbólica de c
+#include "symmath/algebra/expand.hpp"     // [G1] distribuição pública p/ retry do menos-unário não dobrado
 #include "symmath/core/constants.hpp"     // pi() opaco + is_constant_named (folhas permitidas em b)
 
 namespace symmath {
@@ -228,6 +230,19 @@ std::optional<AffineArgument> read_affine(const Expression& argument,
   return affine;
 }
 
+// [G1 mini-lote do GAP-AB] Menos-unário NÃO dobrado: o canon emite −u como mul(-1,u) sem dobrar
+// o sinal no nó (operator- em core/expression.cpp; CONS-01/poly_canon dobra só coeficientes
+// polinomiais), então coeficiente por menos-unário (mul(-1,mul(2,x)), mul(mul(-1,3),x), -(x+1))
+// cai fora da leitura estrutural acima. Retry UMA vez com expand_all — machinery pública da casa,
+// total e orçada (estouro devolve expansão parcial, nunca lança): essas formas colapsam em
+// coeficiente Rational legível (mul(-2,x), add(-1,mul(-1,x))). Dispara SÓ quando a leitura crua
+// já falhou ⇒ tudo que hoje é aceito segue o caminho byte-idêntico (drift-zero por construção);
+// símbolos/non-linear seguem caindo em nullopt (ausência > palpite, DEC-09=A/SLD-07).
+std::optional<AffineArgument> read_affine_folded(const Expression& argument,
+                                                const Expression& unknown) {
+  return read_affine(expand_all(argument), unknown);
+}
+
 // Ângulos-base por família (determinismo C1 declarado): sin → arcsin(c) primeiro e
 // π−arcsin(c) depois (par simétrico do sub-lote B); cos → arccos(c) e −arccos(c), união
 // equivalente ao par único com shift 2π; tan → gerador ÚNICO arctan(c) com período π
@@ -304,7 +319,8 @@ std::optional<SolutionSet> trig_affine_folder(const Expression& difference,
   Expression argument;
   if (!split_trig_difference(difference, kind, unknown, true, rest, argument))
     return std::nullopt;
-  const auto affine = read_affine(argument, unknown);   // a/b símbolo ⇒ sub-lote D
+  auto affine = read_affine(argument, unknown);   // a/b símbolo ⇒ sub-lote D
+  if (!affine) affine = read_affine_folded(argument, unknown);   // [G1]: retry c/ sinal dobrado via expand_all
   if (!affine) return std::nullopt;
   const auto inverse = canon_rat_div(Rational{1}, affine->coefficient);   // a≠0 estrutural
   if (!inverse) return std::nullopt;
@@ -330,6 +346,143 @@ std::optional<SolutionSet> trig_affine_folder(const Expression& difference,
   }
   return gated_family(difference, value, *param, std::move(generators), "solve/affine_family",
                       k_complete_note, k_branch_note);
+}
+
+// ==================== DEC-47 GAP-AA-α: fold harmônico de ZEROS (coeficientes CONCRETOS) =======
+// PROVA DE COMPLETUDE REGISTRADA PELA ARBITRAGEM (DEC-47 item 2 — comentário-de-cabeçalho
+// OBRIGATÓRIO, padrão k_zeros_complete_note): para QUALQUER solução real θ de
+// A·sin(θ)+B·cos(θ)=0 com A∈Q concreto A≠0: se cosθ=0 então sinθ=±1 e o lado esquerdo vale
+// ±A≠0 — contradição com a equação (=0). Logo cosθ≠0 é FORÇADO e a divisão por cosθ é
+// LEGÍTIMA: A·tanθ+B=0 ⇔ tanθ=−B/A ∈ Q-exato (A≠0 estrutural na leitura). Recíproco imediato:
+// todo θ com tanθ=−B/A satisfaz a equação multiplicando por cosθ≠0. A rede de tan é
+// π-periódica e os zeros são π-periódicos (sin(θ+π)=−sinθ e cos(θ+π)=−cosθ invertem ambos os
+// sinais ⇒ mesmo zero), logo o quadrante é IRRELEVANTE para c=0 e arctan basta — arctan nunca
+// toca o polo π/2+πm ((−π/2,π/2) aberto, mesmo argumento do mono em base_angles/:229–235).
+// Divisões por A e por a são estruturais em Q (A≠0 e a≠0 exigidos na leitura; canon_rat_div).
+// Status Complete JUSTIFICADO por esta prova — BranchLimited aqui seria sub-claim indevido.
+constexpr const char* k_harmonic_complete_note =
+    "DEC-47 GAP-AA-alpha: cos(theta)=0 forcado por A concreto !=0 => divisao por cos legitima; "
+    "tan(theta)=-B/A em Q-exato; rede de tan pi-periodica == zeros pi-periodicos (quadrante "
+    "irrelevante p/ c=0); arctan nunca toca polo => Complete provado (sem bound |c|<=1: c=0)";
+
+struct HarmonicTerm { FnKind kind; Rational coefficient; Expression argument; };
+
+// Lê um termo como COEFICIENTE racional × UM átomo Fn(sin|cos|outro) de argumentos size==1:
+// átomo nu ou Mul com filhos puramente racionais acumulados via canon_rat_mul (CONS-01: sinais
+// vêm como mul(-1,q) — nunca comparação de nós crus). Dois filhos Fn (produto-forma sin·cos é
+// GAP-AD, superfície nova fora deste fatia) ou filho não-racional (símbolo/Numeric/pow: DEC-09=A
+// exige hipótese explícita) ⇒ nullopt. Contagem por átomo segue o padrão canônico pós-SHC-050:
+// estrutura mal-lida jamais vira coeficiente somado.
+std::optional<HarmonicTerm> harmonic_term_of(const Expression& term) {
+  HarmonicTerm out{};
+  bool fn_seen = false;
+  Rational factor{1};
+  if (term.type() == NodeType::Fn) {
+    if (term.args().size() != 1) return std::nullopt;
+    out.kind = term.fn_kind();
+    out.argument = term.args()[0];
+    fn_seen = true;
+  } else {
+    if (term.type() != NodeType::Mul) return std::nullopt;
+    for (const Expression& child : term.args()) {
+      if (child.type() == NodeType::Fn) {
+        if (fn_seen || child.args().size() != 1) return std::nullopt;   // produto: fora
+        out.kind = child.fn_kind();
+        out.argument = child.args()[0];
+        fn_seen = true;
+        continue;
+      }
+      const auto piece = child.try_rational();
+      if (!piece) return std::nullopt;
+      factor = canon_rat_mul(factor, *piece);
+    }
+  }
+  if (!fn_seen) return std::nullopt;
+  out.coefficient = factor;
+  return std::optional<HarmonicTerm>(out);
+}
+
+struct HarmonicPair { Rational sine{0}; Rational cosine{0}; Expression argument; };
+struct HarmonicRead { HarmonicPair pair; std::vector<Expression> rest; };
+
+// Classifica a diferença achatada: coeficientes Sin/Cos somados em Q exato por kind (canon
+// PRESERVA termos duplicados — sin(x)+sin(x) SOMA em vez de colidir), exige o PAR genuíno
+// (ambos os kinds presentes) com coeficientes NÃO-NULOS — a prova cosθ≠0-forced nomeia A≠0;
+// formas degeneradas (coeficiente zero em qualquer lado) ficam FORA da dobra α e caem no fluxo
+// legado IDÊNTICO ao atual (recusa nomeada; design gap_aa_ac §4.2), e termos não-sinusoidais
+// vão para rest onde o cheque c=0 (literal_rhs) os julga. Argumentos estruturalmente DIFERENTES
+// entre os dois termos (frequência mista / offsets distintos) ⇒ nullopt: lattice é trabalho do
+// γ (sum-to-product), jamais palpite aqui.
+std::optional<HarmonicRead> read_harmonic(const Expression& difference) {
+  std::vector<Expression> terms;
+  canon_flatten(difference, NodeType::Add, terms);
+  HarmonicRead read{};
+  int seen_sin = 0;
+  int seen_cos = 0;
+  for (const Expression& term : terms) {
+    const auto piece = harmonic_term_of(term);
+    if (!piece || (piece->kind != FnKind::Sin && piece->kind != FnKind::Cos)) {
+      read.rest.push_back(term);
+      continue;
+    }
+    if (seen_sin + seen_cos > 0 && piece->argument != read.pair.argument)
+      return std::nullopt;   // frequência mista: fora da dobra α
+    read.pair.argument = piece->argument;
+    if (piece->kind == FnKind::Sin) {
+      read.pair.sine = seen_sin ? canon_rat_add(read.pair.sine, piece->coefficient)
+                                : piece->coefficient;
+      ++seen_sin;
+    } else {
+      read.pair.cosine = seen_cos ? canon_rat_add(read.pair.cosine, piece->coefficient)
+                                  : piece->coefficient;
+      ++seen_cos;
+    }
+  }
+  if (!seen_sin || !seen_cos) return std::nullopt;   // par genuíno exigido
+  if (read.pair.sine.is_zero() || read.pair.cosine.is_zero())
+    return std::nullopt;   // degenerado: recusa nomeada (prova exige A≠0; B=0 fora da dobra α)
+  return std::optional<HarmonicRead>(read);
+}
+
+// Numerador do gerador: ângulo-base arctan(−B/A) + π·param − b (b nulo NÃO entra na construção —
+// operandos nulos são recusados pela camada pública, regra da casa; espelho do afim folder).
+Expression harmonic_numerator(const Expression& param, const HarmonicPair& pair,
+                              const AffineArgument& affine) {
+  const auto ratio = canon_rat_div(canon_rat_neg(pair.cosine), pair.sine);   // −B/A em Q exato
+  if (!ratio) return Expression();   // inalcançável após o gate ≠0; ausência > palpite
+  Expression numerator = arctan(canon_rat_expr(*ratio)) + pi() * param;
+  return affine.offset.is_null() ? numerator : numerator - affine.offset;
+}
+
+std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& difference,
+                                                      const Expression& unknown) {
+  const auto read = read_harmonic(difference);
+  if (!read) return std::nullopt;                        // não é par harmônico concreto
+  const auto affine = read_affine(read->pair.argument, unknown);
+  if (!affine) return std::nullopt;                      // a/b símbolo ou não-linear: SLD-07 intacto
+  const auto literal = literal_rhs(read->rest);
+  const auto rhs = literal ? literal->try_rational() : std::nullopt;
+  if (!rhs || !rhs->is_zero()) return std::nullopt;      // c≠0 (fatia β vetada) ou rest simbólico
+  // Frescor BUG-13 estendido (design §3-AA-α): A, B e offset entram no cheque de colisão.
+  std::vector<Expression> data{read->rest.begin(), read->rest.end()};
+  data.push_back(canon_rat_expr(read->pair.sine));
+  data.push_back(canon_rat_expr(read->pair.cosine));
+  if (!affine->offset.is_null()) data.push_back(affine->offset);
+  const auto param = family_parameter(unknown, data);
+  if (!param) return std::nullopt;                       // binder capturado: ausência honesta
+  Expression generator = harmonic_numerator(*param, read->pair, *affine);
+  if (generator.is_null()) return std::nullopt;
+  if (!affine->coefficient.is_one()) {                   // escala por 1/a ∈ Q exato (a≠0)
+    const auto inverse = canon_rat_div(Rational{1}, affine->coefficient);
+    if (!inverse) return std::nullopt;
+    generator = generator * canon_rat_expr(*inverse);
+  }
+  SolutionSet result;
+  result.solutions.push_back({Replacement{unknown, generator}});
+  result.conditions = Assumptions{}.with(integer(*param));
+  result.status = SolveStatus::Complete;   // completude PROVADA no comentário-de-cabeçalho acima
+  TRACE_STEP("solve/harmonic_zeros_family", difference, Expression(), k_harmonic_complete_note);
+  return result;
 }
 
 // ==================== Sub-lote D (prep F2 §3 linha 'casos-gatilho'): família de ZEROS ==========
@@ -504,6 +657,11 @@ std::optional<SolutionSet> trig_family_solution(const Expression& difference,
   if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Sin)) return solved;
   if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Cos)) return solved;
   if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Tan)) return solved;   // GAP-AB/SHC-054
+  // Fold harmônico de ZEROS (DEC-47 GAP-AA-α): formas DISJUNTAS das dobras acima e das de zeros
+  // abaixo — split_trig_difference exige UM único nó Fn por diferença, enquanto o par harmônico
+  // exige DOIS kinds (sin E cos) sobre um argumento comum; a ordem é irrelevante matematicamente,
+  // mantida após o afim por legibilidade (caso mais específico antes dos famílias simbólicos).
+  if (const auto solved = trig_harmonic_zeros_folder(difference, unknown)) return solved;
   if (const auto solved = trig_zeros_folder(difference, unknown, FnKind::Sin)) return solved;
   return trig_zeros_folder(difference, unknown, FnKind::Cos);
 }
