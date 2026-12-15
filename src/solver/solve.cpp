@@ -755,10 +755,11 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
 //   R3 log(A)=c      ⇒ A−exp(c)=0 sob positive(A) DECLARADO — o domínio do log é a hipótese
 //                      que viaja fiel em conditions (precedente SLD-08.b/ca6cc11).
 //   R4 log(A)=log(B) ⇒ A=B sob positive(A)∧positive(B) declarados (injeção do log).
+//   R5 (fatia-2) pow(a,n)=c ⇒ n=log(c)/log(a) sob positive(a)∧nonzero(a−1); casuística de
+//        base NOMEADA: base-1 decide por aritmética, base-0/base-negativa recusam nomeadamente.
 // Corpus adversarial: positive NÃO-declarado/negativo ⇒ AUSÊNCIA NOMEADA, jamais valor
 // silencioso (F10); publicação de valor nunca alega Complete fora de Real (famílias de ramo);
 // fallback bounded_roots NÃO é consumido aqui (estimatório rotulado nunca promovido).
-// Fora da fatia (fatia-2): a^x=c com casuística base-1/base-zero, famílias, expoente possivelmente-nulo.
 namespace {
 
 bool is_outer_fn(const Expression& node, FnKind kind) {
@@ -910,6 +911,113 @@ std::optional<SolutionSet> log_side_route(const Expression& equation, const Expr
   return log_value_route(equation, var, lhs.args()[0], rhs, assumptions);
 }
 
+// R5: pow(a,n)=c — rota exponencial com CASUÍSTICA DE BASE (SOLV-F3 fatia-2 / DEC-28):
+//   base 1 literal  ⇒ decisão NOMEADA por aritmética: c=1 ⇒ identidade (todo n satisfaz;
+//                     tautologia SOLV-D1, jamais proven_empty falsa); c≠1 literal ⇒ vazio
+//                     PROVAado (1^n ≡ 1 ≠ c); c simbólico sem declaração ⇒ AUSÊNCIA NOMEADA.
+//   base 0 literal  ⇒ domínio dependente do sinal do expoente (0^n vale 0 para n>0, é
+//                     indefinido para n<0 e indeterminado em n=0): sem hypothesis sobre n não
+//                     há fecho nem canal de família ⇒ RECUSA nomeada (tratamento declarado).
+//   base racional negativa ⇒ potências reais multivaloradas/dependentes de ramo (classe S1:
+//                     fronteira é o SINAL DA BASE) ⇒ RECUSA nomeada.
+//   base simbólica   ⇒ exige positive(a)∧nonzero(a−1) DECLARADOS no canal de hypotheses; as
+//                     MESMAS declarações viajam em conditions (sem segunda verdade, DEC-09=A).
+// Depois do gate: a^n=c ⇔ n − log(c)/log(a)=0 fecha pelo grau-1 parametric_linear_root landed
+// (expoente possivelmente afim em var; nonzero(líder) cobre o degenerado, coerente DEC-S2).
+// RHS sob o gate positivo (imagem de a^n ⊆ (0,+∞)): c=0 ⇒ vazio PROVAado (a^n nunca anula);
+// c<0 ⇒ AUSÊNCIA NOMEADA; c simbólico sem positive(c) ⇒ AUSÊNCIA NOMEADA.
+std::optional<SolutionSet> power_unit_base_set(const Expression& equation,
+                                               const Expression& value) {
+  const auto literal = value.try_rational();
+  if (!literal)
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3 fatia-2: 1^n=c com c SIMBOLICO sem declaracao: 1^n identicamente 1 logo a "
+        "decisao exige c==1, indecidivel por contrato no-inference => ausencia nomeada");
+  if (literal->is_one()) {
+    TRACE_STEP("solve/power_unit_identity", equation, Expression(),
+               "SOLV-F3 fatia-2: 1^n=1 vale para todo expoente — identidade publicada como "
+               "tautologia (SOLV-D1); proven_empty permanece false (ausencia != identidade)");
+    return identity_system_set({equation});
+  }
+  TRACE_STEP("solve/power_unit_gap", equation, Expression(),
+             "SOLV-F3 fatia-2: 1^n ≡ 1 != c literal => conjunto vazio PROVADO por aritmetica "
+             "(vale em qualquer dominio — nenhum ramo usa a base unidade)");
+  return closed_set({});
+}
+
+// Casos do RHS sob o gate de base positiva: zero ⇒ prova de vacuidade; negativo e simbólico-sem-
+// declaração ⇒ ausência nomeada. nullopt ⇒ seguir ao fecho formal.
+std::optional<SolutionSet> power_rhs_decision(const Expression& equation, const Expression& value,
+                                              const Assumptions& assumptions) {
+  const auto literal = value.try_rational();
+  if (literal && literal->is_zero()) {
+    TRACE_STEP("solve/power_nonzero_range", equation, Expression(),
+               "SOLV-F3 fatia-2: a^n=0 com positive(a)∧a!=1: potência de base positiva nunca "
+               "anula ⇒ PROVA de conjunto vazio (qualquer dominio)");
+    return closed_set({});
+  }
+  if (literal && literal->is_negative())
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3 fatia-2: a^n=c com c NEGATIVO literal e positive(a)∧a!=1: imagem de a^n esta "
+        "em (0,+inf) em toda parte real => ausencia nomeada (nenhum valor publicado)");
+  if (!literal && !assumptions.has_positive(value))
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3 fatia-2: a^n=c com c SIMBOLICO sem positive(c) declarado: sinal indecidivel => "
+        "ausencia nomeada (hypothese nao declarada nunca publica valor — corpus adversarial)");
+  return std::nullopt;
+}
+
+std::optional<SolutionSet> power_value_route(const Expression& equation, const Expression& var,
+                                             const Expression& lhs, const Expression& rhs,
+                                             const Assumptions& assumptions) {
+  const Expression base = lhs.args()[0];
+  const Expression exponent = lhs.args()[1];
+  // Fora da fatia: RHS com a incógnita ou expoente constante (igualdade numérica, não exponencial).
+  if (mentions_unknown(rhs, var) || !mentions_unknown(exponent, var)) return std::nullopt;
+  const auto base_literal = base.try_rational();
+  if (base_literal) {
+    if (base_literal->is_zero())
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3 fatia-2: 0^n=c: dominio de 0^n depende do sinal do expoente (0 para n>0, "
+          "indefinido para n<0, indeterminado em 0) => recusa nomeada; sem hypothesis sobre n "
+          "nao ha fecho nem familia publicavel");
+    if (base_literal->is_one()) return power_unit_base_set(equation, rhs);
+    if (base_literal->is_negative())
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3 fatia-2: base RACIONAL NEGATIVA: (-b)^n e multivalorado fora dos inteiros "
+          "(classe S1: fronteira e o sinal da base) => ausencia nomeada, jamais ramos fabricados");
+  } else if (!assumptions.has_positive(base) ||
+             !assumptions.has_nonzero(base - number(1))) {
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3 fatia-2: a^n=c com base SIMBOLICA exige positive(a)∧nonzero(a-1) DECLARADOS: "
+        "positive garante imagem em (0,+inf), a!=1 garante log(a)!=0 na divisao => ausencia "
+        "nomeada (contrato DEC-28; nenhuma inferencia de nonzero/real puros)");
+  }
+  if (const auto decided = power_rhs_decision(equation, rhs, assumptions)) return *decided;
+  const Expression target = make_fn(FnKind::Log, {rhs}) / make_fn(FnKind::Log, {base});
+  auto solved = affine_target_set(exponent - target, var);
+  if (!solved) return std::nullopt;   // leitura paramétrica fora do grau-1: fluxo legado intacto
+  Assumptions traveled;
+  if (!base_literal) {
+    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, base));
+    merge_travel_conditions(&traveled, Assumptions({nonzero(base - number(1))}));
+  }
+  if (!rhs.try_rational())
+    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, rhs));
+  merge_travel_conditions(&solved->conditions, traveled);
+  TRACE_STEP("solve/power_value_route", equation, list({solved->solutions.front()[0].to}),
+             "SOLV-F3 fatia-2 R5: a^n=c sob positive(a)∧nonzero(a-1) => n-log(c)/log(a)=0 pelo "
+             "grau-1 parametric_linear_root landed (bases racionais decididas por aritmetica; "
+             "hipoteses simbolicas viajam em conditions)");
+  return solved;
+}
+
 // Porta ÚNICA do roteador (chamada só para equação simples): dispatch por função externa do
 // LHS; qualquer forma fora das quatro rotas devolve nullopt e o desfecho legado permanece
 // byte-idêntico. Real-first honesto: publicação de valor fora de Real rebaixa Complete →
@@ -925,6 +1033,8 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
     routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
   else if (is_outer_fn(lhs, FnKind::Log))
     routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
+  else if (lhs.type() == NodeType::Pow && lhs.args().size() == 2)
+    routed = power_value_route(equation, var, lhs, rhs, assumptions);   // [SOLV-F3 fatia-2]
   if (!routed.has_value()) return std::nullopt;
   SolutionSet solved = *routed;
   if (!solved.solutions.empty() && solved.status == SolveStatus::Complete &&

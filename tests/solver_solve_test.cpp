@@ -44,8 +44,12 @@ double eval_double_forward(const Expression& expression, bool* ok);
 double eval_pow(const Expression& node, bool* ok) {
   const auto args = node.args();
   const double base = eval_double_forward(args[0], ok);
+  if (!*ok) return std::nan("");
   const auto exponent = args[1].try_rational();
-  if (!exponent) { *ok = false; return std::nan(""); }
+  if (!exponent) {   // [SOLV-F3 fatia-2] expoente NÃO-racional (log-ratio): avalia em double
+    const double real_exponent = eval_double_forward(args[1], ok);
+    return *ok ? std::pow(base, real_exponent) : std::nan("");
+  }
   const long long numerator = exponent->numerator().to_long_long();
   const long long denominator = exponent->denominator().to_long_long();
   if (denominator == 3) return std::cbrt(std::pow(base, static_cast<double>(numerator)));
@@ -2735,6 +2739,7 @@ void register_sld07_scenarios() {
 }
 
 void run_f3_registrations();   // SOLV-F3 fatia-1 (definida mais abaixo)
+void run_f3b_registrations();  // SOLV-F3 fatia-2 (definida mais abaixo)
 
 void run_tail_registrations() {
   run(register_sld03_scenarios);
@@ -2758,6 +2763,7 @@ void run_tail_registrations() {
   run(sld08b_generic_index_and_witness);
   run(sld08b_negative_controls);
   run_f3_registrations();
+  run_f3b_registrations();
   register_sld07_scenarios();
 }
 
@@ -3018,6 +3024,244 @@ void run_f3_registrations() {
   run(f3_injetividade_log);
   run(f3_injetividade_log_afins);
   run(f3_exp_lider_simbolico);
+}
+
+// ================= SOLV-F3 fatia-2 (DEC-28) — R5: pow(a,n)=c com casuística de base ==========
+// Esperados INDEPENDENTES via oráculo externo tmp/exec-solve-f3-2/expected.py (SymPy 1.14 +
+// mpmath dps=60): solve(2^x−8)=[3]; solve(2^x−5)=[log(5)/log(2)]≟2.3219280948873623…;
+// solve(3^x−81)=[4]; solve(2^(2x−1)−8)=[2]; solve(2^(3x)−8)=[1]. Oráculo de derivação:
+// substituir a raiz na equação ORIGINAL e exigir resíduo ≤ tol_decimal (avaliador M-host estendido
+// para expoente não-racional). Corpus adversarial DEC-28/F10: positive/não-declarado ⇒ AUSÊNCIA
+// NOMEADA; base-1 decide por aritmética; base-0/base-negativa ⇒ recusa nomeada.
+
+Expression pw_of(const Expression& base, const Expression& exponent) {
+  return make_pow(base, exponent);
+}
+
+Expression c_sym() { return symbol("c"); }   // RHS simbólico padrão da fatia-2
+
+// Witness com substituição MULTI-símbolo via substitute da BIBLIOTECA (preserva nós Fn;
+// o subst_symbol privado degrada log(c)→(c)). Comparação à prova de NaN: exige avaliabilidade
+// explícita (close_to legítimo deixa NaN passar em `nan > tol` — não herdar o vácuo aqui).
+bool close_to_strict(const Expression& value, double expected) {
+  bool ok = false;
+  const double v = eval_double_forward(value, &ok);
+  return ok && std::fabs(v - expected) <= kTol;
+}
+
+Expression instantiate_pow_witness(const Expression& root, const Expression& base_from,
+                                  const Expression& base_value, const Expression& rhs_value) {
+  return substitute(root, {Replacement{base_from, base_value},
+                           Replacement{c_sym(), rhs_value}});
+}
+
+void f3b_pow_literal_base_goldens() {
+  group("f3b_pow_literal_base_goldens");
+  const Expression x = x_f3();
+  const SolutionSet eight = solve({cond_equal(pw_of(number(2), x), number(8))}, {x}, Assumptions{},
+                                  f3_real_options());
+  check(eight.size() == 1 && eight.status == SolveStatus::Complete &&
+            eight.failure == FailureKind::None,
+        "[SOLV-F3 R5] 2^x=8 fecha COMPLETE com raiz única sob Real (base∈Q>0∧≠1 decidida por "
+        "aritmética — precedente RAD-01); golden simétrico ao exp(x)=8 de fatia-1");
+  check(close_to(evaluated(solved_values(eight)), {3.0}),
+        "[SOLV-F3][numeric-evidence] 2^x=8 ⇒ x≡3 em 1e-10 (SymPy solve=[3]; mpmath dps=60)");
+  check(residual_zero(pw_of(number(2), x) - number(8), x, solved_values(eight)[0]),
+        "[SOLV-F3] oráculo de derivação: 2³−8 ≡ 0 substituído na equação ORIGINAL");
+  const SolutionSet eighty_one =
+      solve({cond_equal(pw_of(number(3), x), number(81))}, {x}, Assumptions{}, f3_real_options());
+  check(eighty_one.size() == 1 && close_to(evaluated(solved_values(eighty_one)), {4.0}),
+        "[SOLV-F3][numeric-evidence] 3^x=81 ⇒ x≡4 em 1e-10 (SymPy solve=[4])");
+  const SolutionSet five = solve({cond_equal(pw_of(number(2), x), number(5))}, {x}, Assumptions{},
+                                 f3_real_options());
+  check(five.size() == 1 && close_to(evaluated(solved_values(five)), {2.3219280948873623}),
+        "[SOLV-F3][numeric-evidence] 2^x=5 ⇒ x≡log(5)/log(2)≟2.3219280948873623 em 1e-10 "
+        "(SymPy [log(5)/log(2)]; mpmath dps=60: 2.3219280948873623478…)");
+  check(residual_zero(pw_of(number(2), x) - number(5), x, solved_values(five)[0]),
+        "[SOLV-F3] oráculo de derivação: 2^(log5/log2)−5 ≡ 0 em 1e-10 (mpmath: 6.2e-61 exato)");
+}
+
+void f3b_pow_expoente_afim() {
+  group("f3b_pow_expoente_afim");
+  const Expression x = x_f3();
+  const SolutionSet closed =
+      solve({cond_equal(pw_of(number(2), number(2) * x - number(1)), number(8))}, {x},
+            Assumptions{}, f3_real_options());
+  check(closed.size() == 1 && closed.conditions.items().empty(),
+        "[SOLV-F3 R5] 2^(2x−1)=8 publica raiz única SEM conditions: líder literal ⇒ "
+        "não-nulidade PROVADA por aritmética (contrato parametric_linear_root)");
+  check(close_to(evaluated(solved_values(closed)), {2.0}),
+        "[SOLV-F3][numeric-evidence] 2^(2x−1)=8 ⇒ x≡2 em 1e-10 (SymPy raiz real=[2])");
+  check(residual_zero(pw_of(number(2), number(2) * x - number(1)) - number(8), x,
+                      solved_values(closed)[0]),
+        "[SOLV-F3] oráculo de derivação: 2^(2·2−1)−8 = 0 EXATO na equação ORIGINAL");
+  const SolutionSet degenerate =
+      solve({cond_equal(pw_of(number(2), symbol("a") * x), c_sym())}, {x},
+            assumptions({positive(c_sym())}), f3_real_options());
+  const Expression degenerate_witness =
+      degenerate.solutions.empty()
+          ? Expression()
+          : instantiate_pow_witness(solved_values(degenerate)[0], symbol("a"), number(3),
+                                    number(8));
+  check(degenerate.conditions.has_nonzero(symbol("a")) &&
+            close_to_strict(degenerate_witness, 1.0),
+        "[SOLV-F3 R5/DEC-S2] 2^(a·x)=c publica Nonzero(a) cobrindo o expoente possivelmente‑nulo; "
+        "witness a=3,c=8: x≡1 em 1e-10 (SymPy solve(2^(3x)−8)=[1]; [numeric-evidence])");
+  check(residual_zero(pw_of(number(2), number(3) * x) - number(8), x, degenerate_witness),
+        "[SOLV-F3] oráculo de derivação do caso degenerado com witness a=3,c=8: "
+        "2^(3·1)−8 ≡ 0 EXATO na ORIGINAL");
+}
+
+void f3b_pow_base_simbolica_declorada() {
+  group("f3b_pow_base_simbolica_declorada");
+  const Expression x = x_f3();
+  const Expression a = symbol("a");
+  const SolutionSet closed =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x},
+            assumptions({positive(a), nonzero(a - number(1)), positive(c_sym())}),
+            f3_real_options());
+  const Expression witness = closed.solutions.empty()
+                                 ? Expression()
+                                 : instantiate_pow_witness(solved_values(closed)[0], symbol("a"),
+                                                          number(2), number(8));
+  check(closed.size() == 1 && closed.status == SolveStatus::Complete,
+        "[SOLV-F3 R5] a^x=c ∧ positive(a)∧nonzero(a−1)∧positive(c) DECLARADOS ⇒ raiz única "
+        "log(c)/log(a) sob Real (publicação gated pelo contrato do card DEC-28)");
+  check(closed.conditions.has_positive(a) &&
+            closed.conditions.has_nonzero(a - number(1)) && closed.conditions.has_positive(c_sym()),
+        "[SOLV-F3 R5] as TRÊ hypotheses viajam em conditions (positive(a), nonzero(a−1), "
+        "positive(c)) — sem segunda verdade; DEC-09=A coerente");
+  check(close_to_strict(witness, 3.0),
+        "[SOLV-F3][numeric-evidence] witness a=2,c=8: x≡log8/log2≡3 em 1e-10 (mpmath dps=60); "
+        "resíduo 2³−8=0 EXATO na ORIGINAL");
+  check(residual_zero(substitute(pw_of(a, x) - c_sym(),
+                                 {Replacement{a, number(2)}, Replacement{c_sym(), number(8)}}),
+                      x, witness),
+        "[SOLV-F3] oráculo de derivação com witness a=2,c=8: 2^(log8/log2)−8 ≡ 0");
+}
+
+void f3b_pow_casuistica_base_unidade() {
+  group("f3b_pow_casuistica_base_unidade");
+  const Expression x = x_f3();
+  const SolutionSet identity =
+      solve({cond_equal(pw_of(number(1), x), number(1))}, {x});
+  check(!identity.proven_empty() && identity.solutions.empty() &&
+            identity.failure == FailureKind::None,
+        "[SOLV-F3 fatia-2/DEC-28] 1^x=1: decisão NOMEADA por aritmética — identidade (todo x "
+        "satisfaz, tautologia SOLV-D1); proven_empty permanece FALSE (ausência ≠ identidade)");
+  const SolutionSet gap = solve({cond_equal(pw_of(number(1), x), number(5))}, {x});
+  check(gap.proven_empty() && gap.status == SolveStatus::Complete,
+        "[SOLV-F3 fatia-2] 1^x=5: 1^n ≡ 1 ≠ c ⇒ vazio PROVAado por aritmética (qualquer "
+        "domínio — nenhum ramo usa a base unidade; golden SymPy EmptySet)");
+  const SolutionSet symbolic = solve({cond_equal(pw_of(number(1), x), c_sym())}, {x});
+  check(symbolic.failure == FailureKind::NotSupported && symbolic.solutions.empty(),
+        "[SOLV-F3 fatia-2] 1^x=c simbólico sem declaração: decisao exige c==1, indecidível por "
+        "contrato no-inference ⇒ AUSÊNCIA NOMEADA");
+}
+
+void f3b_pow_base_zero_negativa_recusas() {
+  group("f3b_pow_base_zero_negativa_recusas");
+  const Expression x = x_f3();
+  const SolutionSet zero_base = solve({cond_equal(pw_of(number(0), x), number(5))}, {x},
+                                      Assumptions{}, f3_real_options());
+  check(zero_base.failure == FailureKind::NotSupported && zero_base.solutions.empty(),
+        "[SOLV-F3 fatia-2/DEC-28] 0^x=5: domínio de 0^n depende do sinal do expoente (0 para "
+        "n>0, indefinido n<0, indeterminado em 0) ⇒ RECUSA nomeada (tratamento declarado: sem "
+        "hypothesis sobre n não há fecho nem canal de família)");
+  const SolutionSet neg_base =
+      solve({cond_equal(pw_of(number(-2), x), number(8))}, {x}, Assumptions{}, f3_real_options());
+  check(neg_base.failure == FailureKind::NotSupported && neg_base.solutions.empty(),
+        "[SOLV-F3 fatia-2] (−2)^x=8: base racional NEGATIVA é multivalorado fora dos inteiros "
+        "(classe S1: fronteira é o SINAL da base) ⇒ AUSÊNCIA nomeada, ramos jamais fabricados");
+}
+
+void f3b_pow_rhs_adversarial() {
+  group("f3b_pow_rhs_adversarial");
+  const Expression x = x_f3();
+  const SolutionSet zero_rhs = solve({cond_equal(pw_of(number(2), x), number(0))}, {x});
+  check(zero_rhs.proven_empty() && zero_rhs.status == SolveStatus::Complete,
+        "[SOLV-F3 fatia-2] 2^x=0: potência de base positiva nunca anula ⇒ PROVA de conjunto "
+        "vazio (simétrico ao exp(x)=0 de fatia-1; vale em qualquer domínio)");
+  const SolutionSet neg_rhs = solve({cond_equal(pw_of(number(2), x), number(-2))}, {x});
+  check(neg_rhs.failure == FailureKind::NotSupported && neg_rhs.solutions.empty(),
+        "[SOLV-F3 fatia-2] 2^x=−2: imagem de 2^n ⊆ (0,+∞) em toda parte real ⇒ AUSÊNCIA "
+        "NOMEADA (nenhum valor publicado)");
+  const SolutionSet bare = solve({cond_equal(pw_of(number(2), x), c_sym())}, {x});
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty(),
+        "[SOLV-F3 fatia-2] 2^x=c sem positive(c) declarado ⇒ AUSÊNCIA NOMEADA (corpus "
+        "adversarial DEC-28/F10: hypothese não declarada nunca publica valor)");
+}
+
+void f3b_pow_hypotheses_adversariais() {
+  group("f3b_pow_hypotheses_adversariais");
+  const Expression x = x_f3();
+  const Expression a = symbol("a");
+  const SolutionSet bare = solve({cond_equal(pw_of(a, x), c_sym())}, {x});
+  const SolutionSet wrong_atom =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x}, assumptions({positive(symbol("k"))}));
+  const SolutionSet real_only =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x}, assumptions({real(a)}));
+  const SolutionSet nonzero_only =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x}, assumptions({nonzero(a)}));
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty() &&
+            wrong_atom.failure == FailureKind::NotSupported &&
+            real_only.failure == FailureKind::NotSupported &&
+            nonzero_only.failure == FailureKind::NotSupported && nonzero_only.solutions.empty(),
+        "[SOLV-F3 fatia-2] base simbólica sem positive(a)∧nonzero(a−1) — nu/átomo errado/"
+        "real puro/nonzero puro ⇒ AUSÊNCIA NOMEADA em TODOS (classificação WRONG do corpus: "
+        "hipótese que NÃO cobre o gate jamais publica — DEC-09=A)");
+  const SolutionSet pos_only =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x},
+            assumptions({positive(a), positive(c_sym())}), f3_real_options());
+  check(pos_only.failure == FailureKind::NotSupported && pos_only.solutions.empty(),
+        "[SOLV-F3 fatia-2] positive(a)∧positive(c) SEM nonzero(a−1): ausência nomeada — a base "
+        "unidade é exatamente o polo de log(a)=0;Declaração PARCIAL não basta (gate completo)");
+  SolveProvenance prov;
+  const auto values = solve_values_with_status({cond_equal(pw_of(a, x), c_sym())}, {x}, {}, {},
+                                               prov);
+  check(values.empty() && prov.status == ProjectionStatus::NotSupported,
+        "[SOLV-F3 fatia-2] canal de procedência registra NotSupported para a^x=c sem gates "
+        "(ausência é afirmação — mesma barra de fatia-1)");
+}
+
+void f3b_pow_fora_da_fatia_controles() {
+  group("f3b_pow_fora_da_fatia_controles");
+  const Expression x = x_f3();
+  const SolutionSet complex_domain =
+      solve({cond_equal(pw_of(number(2), x), number(8))}, {x});
+  check(complex_domain.failure == FailureKind::None && complex_domain.size() == 1 &&
+            complex_domain.status != SolveStatus::Complete,
+        "[SOLV-F3 fatia-2] sob Complex 2^x=8 publica o ramo principal mas NÃO alega Complete "
+        "(família log+2πik/log2 bloqueia completude — Real-first honesto herdados de fatia-1)");
+  const SolutionSet const_exp =
+      solve({cond_equal(pw_of(symbol("a"), number(3)), c_sym())}, {x},
+            assumptions({positive(c_sym())}), f3_real_options());
+  check(const_exp.failure == FailureKind::NotSupported && const_exp.solutions.empty(),
+        "[SOLV-F3 fatia-2] a³=c: expoente CONSTANTE sai da rota exponencial (não há incógnita "
+        "no expoente) ⇒ permanece desfecho legado intacto");
+  const SolutionSet radical_gate =
+      solve({cond_equal(sqrt(x), number(9))}, {x}, Assumptions{}, f3_real_options());
+  check(radical_gate.size() == 1 && close_to(evaluated(solved_values(radical_gate)), {81.0}) &&
+            radical_gate.status == SolveStatus::Complete,
+        "[SOLV-F3 fatia-2] CONTROLE POSITIVO: sqrt(x)=9 continua RAD-01 (raiz 81) — a porta nova "
+        "é ADITIVA e não capturou formas radicais pré-existentes");
+  const SolutionSet rhs_unknown =
+      solve({cond_equal(pw_of(number(2), x), pw_of(number(2), x + number(1)))}, {x}, Assumptions{},
+            f3_real_options());
+  check(rhs_unknown.failure == FailureKind::NotSupported && rhs_unknown.solutions.empty(),
+        "[SOLV-F3 fatia-2] 2^x=2^(x+1): RHS com a incógnita está FORA da fatia-2 (escopo fixado "
+        "pela DEC-28: families/injetividade de pow ficam para lote futuro) ⇒ ausência legada");
+}
+
+void run_f3b_registrations() {
+  run(f3b_pow_literal_base_goldens);
+  run(f3b_pow_expoente_afim);
+  run(f3b_pow_base_simbolica_declorada);
+  run(f3b_pow_casuistica_base_unidade);
+  run(f3b_pow_base_zero_negativa_recusas);
+  run(f3b_pow_rhs_adversarial);
+  run(f3b_pow_hypotheses_adversariais);
+  run(f3b_pow_fora_da_fatia_controles);
 }
 
 // ===================== SLD-05 — DEC-27: sistemas lineares simbólicos quadrados =====================
