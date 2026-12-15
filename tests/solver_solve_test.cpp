@@ -2756,6 +2756,249 @@ void run_tail_registrations() {
   register_sld07_scenarios();
 }
 
+// ===================== SLD-05 — DEC-27: sistemas lineares simbólicos quadrados =====================
+// Oráculo externo independente: tmp/exec-sld05/oracle_sld05.py (SymPy 1.14 linsolve + Cramer
+// exato À MÃO; numéricos rotulados numeric-evidence dps≥60):
+//   s2 {a·x+y=3, x−y=1} ⇒ x=4/(a+1), y=(3−a)/(a+1); a=9 ⇒ {2/5, −3/5}; a=5/2 ⇒ {8/7, 1/7}.
+//   s3 {a·x+y+z=6, x+b·y+z=3, x+y+a·z=5} ⇒ a=7,b=1/3: {−5/3, 39/2, −11/6} (À MÃO, resíduo
+//   verificado); a=2/3,b=−5/7: numeric-evidence {0.6716417910447762, 1.8805970149253732,
+//   3.671641791044776}. Esperados NUNCA vêm da saída do motor.
+namespace {
+
+std::vector<Expression> sld05_particular(const SolutionSet& solved) {
+  if (solved.solutions.size() != 1 || solved.solutions[0].empty()) {
+    check(false, "SLD-05: conjunto com UMA linha de solução preenchida");
+    return {};
+  }
+  std::vector<Expression> values;
+  for (const Replacement& binding : solved.solutions[0]) values.push_back(binding.to);
+  return values;
+}
+
+// Avaliação privada já pinada neste TU (M-host): substituições nomeadas + avaliador.
+struct Sld05Assign {
+  const char* name;
+  Expression value;
+};
+
+Expression sld05_substituir(const Expression& node, const std::vector<Sld05Assign>& assigns) {
+  Expression out = node;
+  for (const Sld05Assign& assign : assigns)
+    out = subst_symbol(out, Identifier(std::string(assign.name)), assign.value);
+  return out;
+}
+
+double sld05_eval_at(const Expression& expression, const std::vector<Sld05Assign>& subs) {
+  bool ok = false;
+  const double value = eval_double_forward(sld05_substituir(expression, subs), &ok);
+  check(ok, "forma publicada é avaliável pelo avaliador privado do harness");
+  return value;
+}
+
+std::vector<double> sld05_values(const SolutionSet& solved,
+                                 const std::vector<Sld05Assign>& subs) {
+  std::vector<double> out;
+  for (const Expression& value : sld05_particular(solved)) out.push_back(sld05_eval_at(value, subs));
+  return out;
+}
+
+SolutionSet sld05_cramer_two(const Expression& rhs_first) {
+  const Expression x = symbol("x"), y = symbol("y");
+  const Expression a = symbol("a");
+  return solve({cond_equal(a * x + y, rhs_first), cond_equal(x - y, number(1))}, {x, y});
+}
+
+}  // namespace
+
+void sld05_positiva_dois_por_dois() {
+  group("sld05_positivas_2x2");
+  const SolutionSet solved = sld05_cramer_two(number(3));
+  check(solved.status == SolveStatus::Complete && solved.failure == FailureKind::None,
+        "[DEC-27] sistema QUADRADO det não-nulo com átomos livres fecha COMPLETE (Q(atomos))");
+  check(!solved.conditions.empty() &&
+            solved.conditions.items().front().kind == PredicateKind::Nonzero,
+        "[DEC-27] nonzero(det) viaja no canal conditions existente (sem API nova)");
+  // SymPy linsolve: a=9 ⇒ x=2/5, y=−3/5 (numeric-evidence derivado do oráculo externo).
+  check(close_to(sld05_values(solved, {{"a", number(9)}}), {0.4, -0.6}),
+        "[DEC-27] a=9: x=4/(a+1)=2/5, y=(3−a)/(a+1)=−3/5 (oráculo SymPy à mão)");
+  check(close_to(sld05_values(solved, {{"a", rational(5, 2)}}),
+                 {1.1428571428571428, 0.14285714285714285}),
+        "[DEC-27] a=5/2: x=8/7, y=1/7 (oráculo SymPy; tolerância canônica tol_decimal)");
+}
+
+void sld05_positiva_tres_por_tres() {
+  group("sld05_positivas_3x3");
+  const Expression x = symbol("x"), y = symbol("y"), z = symbol("z"), a = symbol("a"), b = symbol("b");
+  const SolutionSet solved = solve({cond_equal(a * x + y + z, number(6)),
+                                    cond_equal(x + b * y + z, number(3)),
+                                    cond_equal(x + y + a * z, number(5))},
+                                   {x, y, z});
+  check(solved.status == SolveStatus::Complete && !solved.conditions.empty(),
+        "[DEC-27] 3×3 simbólico det=a²b−2a−b+2 ≠ 0 fecha COMPLETE sob nonzero(det)");
+  // Racionais EXATOS À MÃO: a=7,b=1/3 ⇒ x=−5/3, y=39/2, z=−11/6 (resíduos conferidos à mão).
+  check(close_to(sld05_values(solved, {{"a", number(7)}, {"b", rational(1, 3)}}),
+                 {-5.0 / 3.0, 19.5, -11.0 / 6.0}),
+        "[DEC-27] a=7,b=1/3: {−5/3, 39/2, −11/6} exatos à mão (M1)");
+  check(close_to(sld05_values(solved, {{"a", rational(2, 3)}, {"b", rational(-5, 7)}}),
+                 {0.6716417910447762, 1.8805970149253732, 3.671641791044776}),
+        "[DEC-27] a=2/3,b=−5/7: numeric-evidence SymPy dps≥60");
+}
+
+void sld05_vizinhos_renames_e_wrappers() {
+  group("sld05_vizinhos_renames_wrappers");
+  const Expression x = symbol("x"), y = symbol("y"), u = symbol("u"), v = symbol("v"), a = symbol("a");
+  const SolutionSet base = sld05_cramer_two(number(3));
+  // Incógnitas RENOMEADAS + equações PERMUTADAS: mesmos valores atômicos por variável.
+  const SolutionSet renomeado =
+      solve({cond_equal(u - v, number(1)), cond_equal(a * u + v, number(3))}, {u, v});
+  check(renomeado.solutions.size() == base.solutions.size() &&
+            close_to(sld05_values(renomeado, {{"a", number(9)}}),
+                     sld05_values(base, {{"a", number(9)}})),
+        "[DEC-27] rename u,v + permuta de linhas preserva os VALORES publicados");
+  // Wrapper trivial (e)+0 na primeira equação: forma estrutural IDÊNTICA (contrato D4).
+  const SolutionSet embrulhado = solve(
+      {cond_equal((a * x + y) + number(0), number(3)), cond_equal(x - y, number(1))}, {x, y});
+  check(embrulhado.solutions.size() == base.solutions.size() &&
+            !embrulhado.solutions.empty() &&
+            embrulhado.solutions[0][0].to == base.solutions[0][0].to &&
+            embrulhado.solutions[0][1].to == base.solutions[0][1].to,
+        "[DEC-27] wrapper (e)+0 não altera a estrutura publicada (D4)");
+}
+
+void sld05_vizinho_zero_e_espelho() {
+  group("sld05_vizinhos_zero_espelho");
+  const Expression x = symbol("x"), y = symbol("y"), a = symbol("a");
+  const SolutionSet base = sld05_cramer_two(number(3));
+  // Coeficiente ZERO explícito fora-da-diagonal + linha de sinal oposto: sistema DIFERENTE do
+  // base (y sai da primeira equação): {a·x=3, −x+y=−1} ⇒ x=3/a, y=(3−a)/a — À MÃO; a=9:
+  // x=1/3, y=−2/3 (resíduos: 9·(1/3)=3 ✓; −1/3−2/3=−1 ✓).
+  const SolutionSet zero_misto =
+      solve({cond_equal(a * x + number(0) * y, number(3)), cond_equal(-x + y, number(-1))}, {x, y});
+  check(close_to(sld05_values(zero_misto, {{"a", number(9)}}), {1.0 / 3.0, -2.0 / 3.0}),
+        "[DEC-27] coeficiente zero explícito + linha de sinal oposto fecham x=1/3, y=−2/3 à mão");
+  // Sinal oposto na MESMA equação do base: VALORES idênticos em pontos amostrados. A FORMA
+  // estrutural pode diferir: a rota Cramer/RREF landed (MAT-04, zona linalg) renderiza num/den
+  // sem cancelar fatores comuns entre reparametrizações — contrato de forma é por array de
+  // entrada idêntico, não sob reescrita equivalente (limitação documentada no PACKAGE).
+  const SolutionSet espelhado = solve(
+      {cond_equal(number(-1) * (a * x + y), number(-3)), cond_equal(x - y, number(1))}, {x, y});
+  check(close_to(sld05_values(espelhado, {{"a", number(9)}}),
+                 sld05_values(base, {{"a", number(9)}})) &&
+            close_to(sld05_values(espelhado, {{"a", number(2)}}),
+                     sld05_values(base, {{"a", number(2)}})),
+        "[DEC-27] espelhar equação por −1 preserva os VALORES publicados (a=9 e a=2)");
+}
+
+void sld05_vizinho_rhs_livre_det_literal() {
+  group("sld05_rhs_simbolo_det_literal");
+  const Expression x = symbol("x"), y = symbol("y"), a = symbol("a"), b = symbol("b");
+  // RHS símbolo livre: det=−2 LITERAL ≠ 0 ⇒ sem valor degenerado possível — conditions VAZIAS
+  // (precedente parametric_linear_root: hipótese só quando há símbolo livre no líder/det).
+  const SolutionSet solved = solve({cond_equal(x + y, a), cond_equal(x - y, number(1))}, {x, y});
+  check(solved.status == SolveStatus::Complete && solved.conditions.empty(),
+        "[DEC-27] det literal não-nulo ⇒ aritmética prova; nada de Nonzero publicável");
+  check(close_to(sld05_values(solved, {{"a", number(4)}}), {2.5, 1.5}),
+        "[DEC-27] a=4: x=(a+1)/2=5/2, y=(a−1)/2=3/2 (SymPy linsolve + à mão)");
+  // Parâmetros em ambos os lados (diagonal): det=a·b tem símbolos livres ⇒ Nonzero publicado.
+  const SolutionSet diag =
+      solve({cond_equal(a * x, number(2)), cond_equal(b * y, number(3))}, {x, y});
+  check(diag.status == SolveStatus::Complete && !diag.conditions.empty(),
+        "[DEC-27] diagonal paramétrica publica nonzero(a·b) no canal conditions");
+  check(close_to(sld05_values(diag, {{"a", number(4)}, {"b", number(2)}}), {0.5, 1.5}),
+        "[DEC-27] a=4,b=2: x=2/a=1/2, y=3/b=3/2 (SymPy linsolve)");
+}
+
+void sld05_negativos_recusa_nomeada() {
+  group("sld05_negativos_recusa");
+  const Expression x = symbol("x"), y = symbol("y"), a = symbol("a"), z = symbol("z");
+  const SolutionSet singular =
+      solve({cond_equal(a * x + y, number(1)), cond_equal(a * x + y, number(2))}, {x, y});
+  check(singular.failure == FailureKind::InvalidArgument && singular.solutions.empty() &&
+            !singular.proven_empty() && singular.conditions.empty(),
+        "[DEC-27] det≡0 (posto-deficiente simbólico): recusa NOMEADA legada preservada");
+  const SolutionSet nao_linear =
+      solve({cond_equal(x * y, number(1)), cond_equal(x + y, number(3))}, {x, y});
+  check(nao_linear.failure == FailureKind::InvalidArgument && nao_linear.solutions.empty(),
+        "[DEC-27] produto x·y é fora do slice linear: recusa nomeada (não-publicação)");
+  const SolutionSet retangular =
+      solve({cond_equal(a * x + y + z, number(0))}, {x, y, z});
+  check(retangular.failure == FailureKind::InvalidArgument && retangular.solutions.empty(),
+        "[DEC-27] sistema RETANGULAR simbólico permanece fora do slice: recusa nomeada");
+  // Grau 2 em incógnita (adversarial de auto-revisão): x² não é linear — recusa nomeada, nunca
+  // publicação com x² contado como coeficiente da coluna.
+  const SolutionSet quadratica =
+      solve({cond_equal(x * x + y, number(1)), cond_equal(x + y, number(2))}, {x, y});
+  check(quadratica.failure == FailureKind::InvalidArgument && quadratica.solutions.empty() &&
+            !quadratica.proven_empty(),
+        "[DEC-27 adversarial] x²+y=1 ∧ x+y=2: grau>1 na incógnita permanece recusa nomeada");
+  const SolutionSet familia =
+      solve({cond_equal(x + y, number(2)), cond_equal(2 * x + 2 * y, number(4))}, {x, y});
+  check(familia.failure == FailureKind::NotSupported && familia.solutions.empty(),
+        "[DEC-27] família infinita racional segue NotSupported (canal de forma lógica = GM)");
+}
+
+// Cobertura DISCRIMINANTE (regra canônica da sessão): o teste de resíduo/substituição-de-volta
+// só vale demonstrando que ele FALHA sob perturbação deliberada — aqui, a solução do sistema
+// PERTURBADO (RHS 3→4) substituída na equação ORIGINAL NÃO pode zerar o resíduo.
+void sld05_controle_discriminante_perturbacao() {
+  group("sld05_controle_discriminante");
+  const Expression x = symbol("x"), y = symbol("y"), a = symbol("a");
+  const SolutionSet limpo = sld05_cramer_two(number(3));
+  const SolutionSet sujo = sld05_cramer_two(number(4));
+  const auto original = std::vector<Sld05Assign>{{"a", number(9)}};
+  auto residual = [&](const SolutionSet& origem) {
+    const auto part = sld05_particular(origem);
+    if (part.size() < 2) return std::nan("");   // RED honesto: sem publicação não há resíduo
+    Expression equacao = subst_symbol(a * x + y - number(3), Identifier(std::string("x")), part[0]);
+    equacao = subst_symbol(equacao, Identifier(std::string("y")), part[1]);
+    return sld05_eval_at(equacao, original);
+  };
+  check(std::fabs(residual(limpo)) < kTol,
+        "[SLD-05 discrim.] solução LIMPA zerza o resíduo na equação original (a=9)");
+  check(std::fabs(residual(sujo)) > kTol,
+        "[SLD-05 discrim.] CONTROLE: solução do sistema PERTURBADO NÃO zerza — teste cai se cegar");
+}
+
+void sld05_regressao_grade_racional() {
+  group("sld05_regressao_grade_racional");
+  const Expression x = symbol("x"), y = symbol("y");
+  // Caminho racional PRE-intacto (DEC-27 condição 3): mesmos desfechos do corpus congelado.
+  const SolutionSet unica = solve({cond_equal(symbol("x") + symbol("y"), number(3)),
+                                  cond_equal(symbol("x") - symbol("y"), number(1))},
+                                  {symbol("x"), symbol("y")});
+  check(unica.solutions.size() == 1 && !unica.solutions[0].empty(),
+        "[DEC-27 reg.] par único racional publicado");
+  const auto primeiro = detail::try_rational_entry(
+      unica.solutions.empty() ? Expression() : unica.solutions[0][0].to);
+  const auto segundo = detail::try_rational_entry(
+      unica.solutions.empty() || unica.solutions[0].size() < 2
+          ? Expression()
+          : unica.solutions[0][1].to);
+  check(primeiro.value_or(Rational{}) == Rational{2} && segundo.value_or(Rational{}) == Rational{1},
+        "[DEC-27 reg.] grade racional byte-idêntica: {x+y=3, x−y=1} ⇒ x=2, y=1 EXATOS");
+  const SolutionSet inconsistente =
+      solve({cond_equal(x + y, number(1)), cond_equal(x + y, number(2))}, {x, y});
+  check(inconsistente.proven_empty(),
+        "[DEC-27 reg.] sistema racional inconsistente mantém proven_empty LEGÍTIMO=true");
+  const SolutionSet familia =
+      solve({cond_equal(x + y, number(2)), cond_equal(2 * x + 2 * y, number(4))}, {x, y});
+  check(familia.failure == FailureKind::NotSupported,
+        "[DEC-27 reg.] família racional continua NotSupported (dispatch não vaza p/ lá)");
+}
+
+// [SLD-05/DEC-27] Registro do lote paramétrico multi-incógnita (mantem o corpo da suíte
+// registradora dentro do teto de 30 linhas — gate function_length vale para testes).
+void run_sld05_registrations() {
+  run(sld05_positiva_dois_por_dois);
+  run(sld05_positiva_tres_por_tres);
+  run(sld05_vizinhos_renames_e_wrappers);
+  run(sld05_vizinho_zero_e_espelho);
+  run(sld05_vizinho_rhs_livre_det_literal);
+  run(sld05_negativos_recusa_nomeada);
+  run(sld05_controle_discriminante_perturbacao);
+  run(sld05_regressao_grade_racional);
+}
+
 static int symmath_suite_solver_solve() {
   run(golden_inherited_polynomials);
   run(golden_quadratic_contract);
@@ -2785,6 +3028,7 @@ static int symmath_suite_solver_solve() {
   run(regression_solv002_formal_conditions);
   run_solvd1_regressions();
   run_tail_registrations();
+  run_sld05_registrations();
   return report("solver_solve_test OK");
 }
 

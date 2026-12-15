@@ -10,9 +10,11 @@
 //     RootObjects (dominio nao-Real) — enumeração formal completa, indices 0..grau-1;
 //   * sob SolveDomain::Real raizes complexas são filtradas; um caso um-real fecha COMPLETO,
 //     enquanto o par complexo conjugado vira status Unknown (parcial honesto — gap D28);
-//   * multiplas incognitas: apenas sistemas LINEARES com coeficientes racionais (via
-//     coefficient_arrays + Gauss exato de linalg); familias parametricas exigem a forma logica
-//     de Reduce, ainda nao implementada;
+//   * multiplas incognitas: sistemas LINEARES com coeficientes racionais (via
+//     coefficient_arrays + Gauss exato de linalg) ou QUADRADOS E NAO-SINGULARES sobre
+//     Q(átomos-livres) fecha pelo dispatch paramétrico [SLD-05/DEC-27] (Cramer/RREF landed
+//     em linalg sob nonzero(det) publicada em conditions); familias parametricas exigem a
+//     forma logica de Reduce, ainda nao implementada;
 //   * coeficientes parametricos (simbolos alem da incognita): QUADRATICAS fecham pela formula
 //     simbolica de Bhaskara (SLD-02, lider nao-nulo estrutural); demais graus -> NotSupported;
 //   * dominio Integer -> NotSupported (isolamento de raizes inteiras não existe aqui);
@@ -842,10 +844,154 @@ SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const 
   return closed_set(wrap(var, shared));
 }
 
+// ===================== SLD-05/DEC-27: despacho paramétrico de sistemas QUADRADOS ==============
+// Fatia vinculante: coeficientes em Q(átomos-livres), matriz QUADRADA e det não-nulo fecham
+// COMPLETE sob nonzero(det) no canal conditions existente; posto-deficiente/família/não-linear/
+// retangular seguem com a recusa estruturada LEGADA EXATA (drift mínimo fora do slice).
+// A álgebra é REUSADA, nunca reimplementada: determinante por cofatores canônicos (ROAD-007)
+// e solução Cramer/RREF augmentada com prova por oráculo (MAT-04/SLD-05 em linalg) chegam
+// pelas APIs públicas determinant()/linear_solve() — dono único.
+namespace {
+
+// Mesmo teto de operações canônicas da camada SLD-05/MAT-04 em linalg (ausencia, nao travamento).
+constexpr std::size_t kSld05SolverCanonLimit = 65536;
+
+void sld05_accumulate(CanonPoly& target, MonoKey key, const Rational& coeff) {
+  Rational& slot = target[key];
+  slot = canon_rat_add(slot, coeff);
+}
+
+// Renderização sem termos nulos (dono único: canon_render com ordem da camada racional).
+std::optional<Expression> sld05_render(const CanonPoly& poly, const CanonAtoms& atoms) {
+  CanonPoly clean;
+  for (const auto& [mono, coeff] : poly)
+    if (!coeff.is_zero()) clean[mono] = coeff;
+  return canon_render(clean, atoms, CanonRenderOrder::DegreeDesc);
+}
+
+// Classifica os monômios de uma diferença: fator-incógnita vira coluna, átomo livre vira parte
+// do coeficiente (Q-átomos) e o monômio sem NENHUMA incógnita vai ao lado direito COM sua parte
+// livre preservada (ex.: −a contribui com b_i += +a). Dois átomos-incógnita no
+// MESMO monômio (ou expoente inválido) é NÃO-LINEAR => fora do slice DEC-27 (nullopt honesto).
+bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys,
+                     std::vector<CanonPoly>& coefficients, CanonPoly& free_side) {
+  for (const auto& [mono, coeff] : poly) {
+    MonoKey free_part;
+    int column = -1;
+    for (const auto& [atom, exponent] : mono) {
+      const auto hit = std::find(keys.begin(), keys.end(), atom);
+      if (hit == keys.end()) {
+        free_part.push_back({atom, exponent});
+        continue;
+      }
+      const int candidate = static_cast<int>(hit - keys.begin());
+      // Expoente EXATAMENTE 1: grau maior na incógnita é NÃO-LINEAR (fatia DEC-27 é linear).
+      if (exponent != 1 || (column >= 0 && column != candidate)) return false;
+      column = candidate;
+    }
+    if (column < 0) sld05_accumulate(free_side, free_part, coeff);
+    else sld05_accumulate(coefficients[static_cast<std::size_t>(column)], free_part, coeff);
+  }
+  return true;
+}
+
+// Uma equação EvEqual -> linha de coeficientes + termo independente com sinal trocado:
+// diff = lhs−rhs = Σ A_ij·x_j + F_i  =>  A·x = −F_i (mesma convenção de coefficient_arrays).
+std::optional<std::pair<Vector, Expression>> sld05_one_row(const Expression& equation,
+                                                           const std::vector<std::string>& keys,
+                                                           CanonAtoms& atoms, CanonBudget& budget) {
+  const auto poly = canon_polynomial(equation.args()[0] - equation.args()[1], Assumptions{},
+                                     budget, &atoms);
+  if (!poly) return std::nullopt;
+  std::vector<CanonPoly> coefficients(keys.size());
+  CanonPoly free_side;
+  if (!sld05_split_row(*poly, keys, coefficients, free_side)) return std::nullopt;
+  Vector entries;
+  for (CanonPoly& coefficient : coefficients) {
+    const auto rendered = sld05_render(coefficient, atoms);
+    if (!rendered) return std::nullopt;
+    entries.push_back(*rendered);
+  }
+  // A·x = −F: o lado direito carrega o termo livre da diferença COM SINAL TROcado.
+  CanonPoly rhs_poly;
+  for (const auto& [mono, coeff] : free_side) rhs_poly[mono] = canon_rat_neg(coeff);
+  const auto rhs = sld05_render(rhs_poly, atoms);
+  if (!rhs && !canon_is_zero(rhs_poly)) return std::nullopt;
+  return std::make_pair(entries, rhs.value_or(number(0)));
+}
+
+struct Sld05LinearForm {
+  Matrix a;
+  Vector b;
+};
+
+// Extração completa: exige QUADRADO (retangular está fora da fatia DEC-27) e linearidade pura.
+std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& equations,
+                                                 const std::vector<Expression>& unknowns) {
+  CanonBudget budget{kSld05SolverCanonLimit};
+  std::vector<std::string> keys;
+  for (const Expression& unknown : unknowns) {
+    const auto key = canon_atom_key(unknown, budget);
+    if (!key) return std::nullopt;
+    keys.push_back(*key);
+  }
+  CanonAtoms atoms;
+  std::vector<Vector> rows;
+  Vector rhs;
+  for (const Expression& equation : equations) {
+    auto row = sld05_one_row(equation, keys, atoms, budget);
+    if (!row) return std::nullopt;
+    rows.push_back(row->first);
+    rhs.push_back(row->second);
+  }
+  if (rows.size() != keys.size()) return std::nullopt;
+  return Sld05LinearForm{Matrix::from_rows(rows), rhs};
+}
+
+bool sld05_has_symbol(const Expression& node) {
+  if (node.type() == NodeType::Symbol) return true;
+  for (const Expression& child : node.args())
+    if (sld05_has_symbol(child)) return true;
+  return false;
+}
+
+// Publicação sob condição: só quando determinant() falha NO CAMINHO legítimo e o par
+// (matriz, lado direito) fecha Consistent com núcleo vazio pela machinery landed.
+std::optional<SolutionSet> sld05_parametric_square(const std::vector<Expression>& equations,
+                                                   const std::vector<Expression>& unknowns) {
+  const auto form = sld05_linear_form(equations, unknowns);
+  if (!form) return std::nullopt;                        // não-linear/não-polynomializável: legado
+  const DetResult det = determinant(form->a);            // cofatores canônicos (dono único)
+  if (det.failure != FailureKind::None || det.value.is_null()) return std::nullopt;
+  const auto literal = detail::try_rational_entry(det.value);
+  if (literal && literal->is_zero()) return std::nullopt;   // det ≡ 0: recusa nomeada de posto
+  const LinearSolution solved = linear_solve(form->a, form->b);
+  if (solved.failure != FailureKind::None || solved.consistency != Consistency::Consistent)
+    return std::nullopt;
+  if (solved.particular.size() != unknowns.size() || !solved.null_space.empty())
+    return std::nullopt;
+  std::vector<std::vector<Replacement>> solution(1);
+  for (std::size_t index = 0; index < unknowns.size(); ++index)
+    solution[0].push_back(Replacement{unknowns[index], solved.particular[index]});
+  SolutionSet result = closed_set(std::move(solution));
+  // nonzero(det) só quando há símbolo livre (precedente parametric_linear_root: lider literal
+  // tem não-nulidade já PROVADA por aritmética — nada a publicar).
+  if (sld05_has_symbol(det.value)) result.conditions = Assumptions{}.with(nonzero(det.value));
+  TRACE_STEP("solve/sld05_parametric_square", equations.front(), list(solved.particular),
+             "[DEC-27] sistema quadrado Q(atomos) fecha sob Cramer/RREF landed com nonzero(det)");
+  return result;
+}
+
+}  // namespace
+
 SolutionSet solve_linear_system(const std::vector<Expression>& equations,
                                 const std::vector<Expression>& unknowns) {
   const LinearSystem arrays = coefficient_arrays(equations, unknowns);
-  if (arrays.failure != FailureKind::None) return failed_set(arrays.failure);
+  if (arrays.failure != FailureKind::None) {
+    // [SLD-05/DEC-27] despacho ADITIVO: quadrados não-singulares em Q(átomos-livres) fecham sob
+    // conditions; tudo que ele não cobre recebe EXATAMENTE a recusa estruturada anterior.
+    return sld05_parametric_square(equations, unknowns).value_or(failed_set(arrays.failure));
+  }
   const auto grid = detail::try_rational_grid(arrays.a);
   const auto rhs = detail::try_rational_vector(arrays.b);
   if (!grid || !rhs) return failed_set(FailureKind::NotSupported);
