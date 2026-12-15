@@ -800,6 +800,10 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
   const LinearFactorization factorization = factor_linear_part(*dense_den);
   const auto covered = cover_up(*dense_den, *dense_num, factorization.groups, var);
   if (!covered) return std::nullopt;
+  // [OBS-TRACE-LINALG] restaurado: o refator INT-02 (765fec2) removeu este estágio silenciosamente
+  // e o golden integrate_ln_trigger só voltou a ser exercitado agora que o build -DSYMMATH_TRACE=ON compila.
+  TRACE_STEP("integrate/L8_cover_up", denominator, Expression(),
+             "fatoracao linear + coeficientes por cover-up (G&R 2.102): plano proprio montado");
   std::vector<QuadraticPiece> pieces;
   if (covered->tail_den.size() > 3) {
     if (const auto square = quad_square_pieces(covered->tail_num, covered->tail_den)) {
