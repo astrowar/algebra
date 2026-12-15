@@ -1188,6 +1188,90 @@ void golden_fam_e_collision_absence() {
         "[BUG-13] sin(k+n)=0: duas referências à incógnita ⇒ nunca Complete auto-referencial");
 }
 
+// ==================== SHC-050 (auditoria ciclo 8, S1 WRONG) — contagem de ocorrências do átomo ====
+// linear_coefficient lia mul(x,x) como "1·x" (atom_seen BOOL sem contar) e o afim folder
+// publicava Complete com NÃO-soluções para sin/cos(a·x²+b)=c (resíduos ≥0.97 vs ~1e-15 nas
+// famílias legítimas). Correção espelha symbolic_slope_of (sub-lote D, contador já canônico):
+// átomo duplicado sai da dobra ⇒ recusa nomeada (ausência é resultado válido nesta casa).
+// REFUTAÇÃO EXATA registrada pelo auditor: x₁=√(π/6) satisfaz sin(x₁²)=sin(π/6)=1/2 exato e
+// está FORA da rede publicada π·m — pertencer implicaria π=1/(6m²)∈ℚ, contradizendo a
+// transcendência de π (Lindemann, 1882). Recusa é, portanto, a resposta CERTA do caso.
+
+void golden_shc050_quad_atom_recusal() {
+  group("shc050_quad_atom_recusal");   // SHC-050: M1/M2/M4/M5/M7/M10/P25 — wrongful TSV ciclo 8
+  const std::vector<Expression> eqs = {
+      cond_equal(sin(mul({X(), X()})), rational(1, 2)),               // M1
+      cond_equal(cos(mul({X(), X()})), rational(1, 2)),               // M2
+      cond_equal(sin(mul({number(2), X(), X()})), rational(1, 2)),    // M4 coef mult-átomo
+      cond_equal(sin(add({mul({X(), X()}), X()})), rational(1, 2)),   // M5 coef FABRICADO 1+1
+      cond_equal(cos(mul({X(), X()})), number(0)),                    // M7 via zeros c=0
+      cond_equal(sin(add({mul({X(), X()}), pi()})), rational(1, 2)),  // M10 offset concreto
+      cond_equal(sin(mul({X(), X()})), number(0))};                   // P25 mesma mecânica
+  for (const Expression& eq : eqs) {
+    const SolutionSet solved = solve_real_for(eq, X());
+    check(solved.failure == FailureKind::NotSupported && solved.solutions.empty() &&
+              !solved.proven_empty(),
+          "[SHC-050] arg não-linear no afim/zeros: recusa NAMED (sem Complete + falsos geradores)");
+  }
+}
+
+void golden_shc050_exata_refutacao() {
+  group("shc050_exata_refutacao");   // esperados INDEPENDENTES: refutação exata via Lindemann
+  // x₁=√(π/6): sin(x₁²)=sin(π/6)=1/2 EXATO (tabela padrão) — solução REAL de sin(x²)=1/2.
+  // Pertencer à rede antiga π/6+2πk∪5π/6+2πk implicaria √(π/6)=π·m com m∈ℚ ⇒ π=1/(6m²)∈ℚ,
+  // falso por transcendência de π (Lindemann 1882): o conjunto COMPLETE publicado era FALSO.
+  const double x1 = std::sqrt(kPi / 6.0);
+  check(std::fabs(std::sin(x1 * x1) - 0.5) <= kTol,
+        "[SHC-050][numeric-evidence tol 1e-10 host <cmath>] x₁=√(π/6) resolve sin(x²)=1/2");
+  // Distância mínima de x₁ a TODOS os pontos da rede antiga em n∈[−3,3]: medida ~0.200 ≫ tol.
+  double min_dist = 1e9;
+  for (double anchor : {kPi / 6.0, 5.0 * kPi / 6.0})
+    for (int n = -3; n <= 3; ++n)
+      min_dist = std::min(min_dist, std::fabs(x1 - (anchor + 2.0 * kPi * n)));
+  check(min_dist >= 0.19,
+        "[SHC-050][numeric-evidence; limiar declarado 0.19, medido ~0.200] x₁ FORA da rede antiga");
+}
+
+void golden_shc050_vizinhos_adversariais() {
+  group("shc050_vizinhos_adversariais");   // família, não instância: rename/sinal/símbolo/wrapper
+  const Expression y = symbol("y");
+  const SolutionSet renamed = solve_real_for(cond_equal(sin(mul({y, y})), rational(1, 2)), y);
+  check(renamed.failure == FailureKind::NotSupported && renamed.solutions.empty(),
+        "[SHC-050] incógnita renomeada y: mesma recusa (cobertura de FAMÍLIA, não só 'x')");
+  const SolutionSet flipped =
+      solve_real_for(cond_equal(sin(mul({number(-1), X(), X()})), rational(1, 2)), X());
+  check(flipped.failure == FailureKind::NotSupported && flipped.solutions.empty(),
+        "[SHC-050] sinal negativo duplo −x·x: recusa (sinal/ordem não escapam da guarda)");
+  const SolutionSet coeff_sym =
+      solve_real_for(cond_equal(sin(mul({symbol("a"), X(), X()})), rational(1, 2)), X());
+  check(coeff_sym.failure == FailureKind::NotSupported && coeff_sym.solutions.empty(),
+        "[SHC-050] coeficiente símbolo dentro do produto a·x·x: recusa sem hypothesis (DEC-09=A)");
+  // CONTROLE POSITIVO: wrappers triviais colapsam na CANON e permanecem RESOLVIDOS — a guarda
+  // de contagem não matou a técnica legítima (sin(x·1)=sin(x) mono; idem sin(x+0)).
+  for (const Expression& wrapped : {sin(mul({X(), number(1)})), sin(add({X(), number(0)}))}) {
+    const SolutionSet solved = solve_real_for(cond_equal(wrapped, rational(1, 2)), X());
+    check(solved.status == SolveStatus::Complete && solved.size() == 2,
+          "[SHC-050] wrapper trivial permanece COMPLETE (controle positivo da guarda)");
+  }
+}
+
+void golden_shc050_afim_legitimo_preservado() {
+  group("shc050_afim_legitimo_preservado");   // vizinho honrado: afim Q-legítimo intacto pós-fix
+  const SolutionSet solved = solve_real_for(cond_equal(sin(number(2) * X()), rational(1, 2)), X());
+  check(solved.status == SolveStatus::Complete && solved.size() == 2 &&
+            solved.conditions.has_integer(k_parameter()),
+        "[SHC-050] sin(2x)=1/2 continua Complete (átomo único contado uma vez: guarda aditiva)");
+  bool residual_ok = true;
+  for (const Expression& gen : family_generators(solved))
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(sin(number(2) * generator_at_k(gen, n)), &ok);
+      residual_ok = residual_ok && ok && std::abs(value - 0.5) <= kTol;
+    }
+  check(residual_ok,
+        "[SHC-050] M-host: resíduo da EQUAÇÃO ORIGINAL sin(2·g[k→n])−1/2 ≤ tol_decimal");
+}
+
 void register_fam_e_scenarios() {
   run(golden_fam_e_sin_k_zero_no_capture);
   run(golden_fam_e_tan_k_zero);
@@ -1195,6 +1279,10 @@ void register_fam_e_scenarios() {
   run(golden_fam_e_affine_sin_two_k_half);
   run(golden_fam_e_unknown_n_neighbors);
   run(golden_fam_e_collision_absence);
+  run(golden_shc050_quad_atom_recusal);
+  run(golden_shc050_exata_refutacao);
+  run(golden_shc050_vizinhos_adversariais);
+  run(golden_shc050_afim_legitimo_preservado);
 }
 
 // Registradores das famílias trig B+D num único slot de main (corpo ≤30 linhas).

@@ -181,21 +181,26 @@ bool constant_leaf_allowed(const Expression& node) {
   return false;   // símbolos/Numeric/etc: fora da dobra concreta (sub-lote D)
 }
 
-// Lê um termo linear q·x (q∈Q): átomo nu ou Mul com UM filho == incógnita e demais racionais.
-// Expoente fraco ou coeficiente fora de Q ⇒ nullopt (DEC-09=A: nonzero(a) simbólico é hipótese
+// Lê um termo linear q·x (q∈Q): átomo nu ou Mul com EXATAMENTE UMA ocorrência da incógnita
+// e demais filhos racionais. Contagem de ocorrências espelha symbolic_slope_of (sub-lote D):
+// mul(x,x)/mul(2,x,x) NÃO são lineares — ler átomo duplicado como "1·x" publicava Complete
+// com geradores que não resolvem a equação dada (SHC-050, auditoria ciclo 8: sin(x²)=1/2 tem
+// solução real √(π/6) fora de qualquer rede π·m — Lindemann ⇒ recusa é a resposta correta).
+// Expoente ≠1 ou coeficiente fora de Q ⇒ nullopt (DEC-09=A: nonzero(a) simbólico é hipótese
 // explícita do sub-lote D, nunca inferida ad-hoc).
 std::optional<Rational> linear_coefficient(const Expression& term, const Expression& unknown) {
   if (term == unknown) return Rational{1};
   if (term.type() != NodeType::Mul) return std::nullopt;
   Rational factor{1};
-  bool atom_seen = false;
+  int atom_seen = 0;
   for (const Expression& child : term.args()) {
-    if (child == unknown) { atom_seen = true; continue; }
+    if (child == unknown) { ++atom_seen; continue; }
     const auto fraction = child.try_rational();
     if (!fraction) return std::nullopt;
     factor = canon_rat_mul(factor, *fraction);
   }
-  return atom_seen ? std::optional<Rational>(factor) : std::nullopt;
+  if (atom_seen != 1) return std::nullopt;   // 0: sem átomo; ≥2: não-linear (SHC-050)
+  return std::optional<Rational>(factor);
 }
 
 struct AffineArgument { Rational coefficient; Expression offset; };
