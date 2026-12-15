@@ -245,6 +245,10 @@ struct EulerShape {
   bool circular = false;
   bool alternating = false;
   Expression angle;
+  // Escalar RACIONAL literal raspado do expoente circular i·k·u (SHC-GAP-S): guarda k separado
+  // do coeficiente externo — foldé-los fazia sin(k·x) chegar com coef k/2 ≠ 1/2 e cair em recusa
+  // assimétrica vs hiperbólicos (que não passam por strip_imaginary). k volta AO ÂNGULO na montagem.
+  Rational scale{1};
 };
 
 // Termo ±Exp(u): raspa fatores racionais (sinal) e exige um único núcleo Exp.
@@ -277,9 +281,11 @@ bool contains_imaginary(const Expression& exponent) {
   return false;
 }
 
-// Remove o token i de mul(c,i,t): devolve t em `exponent` e acumula c no coeficiente externo.
+// Remove o token i de mul(c,i,t): devolve t em `exponent` e reporta o escalar literal raspado
+// em `scale` — SEM fundi-lo no coeficiente externo (SHC-GAP-S: o coef externo tem de continuar
+// sendo exatamente 1/2 para a identidade de Euler fechar; k volta ao ângulo na montagem).
 // Mal-formado (i sem resto) -> false (ausência honesta).
-bool strip_imaginary(Expression& exponent, Rational& coefficient) {
+bool strip_imaginary(Expression& exponent, Rational& scale) {
   std::vector<Expression> rest;
   Rational multiplier(1);
   for (const Expression& factor : flatten_factors(exponent)) {
@@ -288,7 +294,7 @@ bool strip_imaginary(Expression& exponent, Rational& coefficient) {
     if (literal) multiplier = canon_rat_mul(multiplier, *literal);
     else rest.push_back(factor);
   }
-  coefficient = canon_rat_mul(coefficient, multiplier);
+  scale = multiplier;   // k fica SEPARADO do coeficiente externo (que permanece o fator literal 1/2)
   if (rest.empty()) return false;
   exponent = rest.size() == 1 ? rest[0] : make_mul(rest);
   return true;
@@ -315,7 +321,7 @@ bool peel_summand(const Expression& sum, EulerShape& shape) {
   if (!expr_equal(second_exponent, negated_argument(first_exponent))) return false;
   shape.alternating = second_sign != first_sign;
   shape.circular = contains_imaginary(first_exponent);
-  if (shape.circular && !strip_imaginary(first_exponent, shape.coefficient)) return false;
+  if (shape.circular && !strip_imaginary(first_exponent, shape.scale)) return false;
   shape.angle = first_exponent;
   return true;
 }
@@ -342,14 +348,28 @@ std::optional<EulerShape> parse_euler(const Expression& node) {
   return shape;
 }
 
+// Ângulo escalado circular sin/cos(k·u): (e^{iku}∓e^{-iku})/(2i) ≡ sen/cos(k·u) vale
+// INCONDICIONALMENTE em ℂ (identidade de Euler pura — sem ramo nem periodicidade ambígua).
+// k precisa ser INTEIRO LITERAL ≠ 0: k fracionário/simbólico ou escala zero caem em AUSÊNCIA
+// nomeada (direção segura da casa — recusa sobre chute; nullopt vira forma exp intacta).
+std::optional<Expression> scaled_circular_angle(const EulerShape& shape) {
+  const Rational& k = shape.scale;
+  if (!k.is_integer() || k.is_zero()) return std::nullopt;
+  if (k.is_one()) return shape.angle;   // borda k=1: ângulo estruturalmente idêntico ao PRE
+  return make_mul({canon_rat_expr(k), shape.angle});
+}
+
 std::optional<Expression> assemble_trig(const EulerShape& shape) {
   const Rational expected_half = Rational(1, 2);
   if (shape.coefficient != expected_half) return std::nullopt;   // só a forma canônica exata
   // Consistência do fator 1/i com a espécie: só sen(o circular alternante) usa 1/(2i).
   const bool consistent = shape.inverted_i == (shape.circular && shape.alternating);
   if (!consistent) return std::nullopt;
-  if (shape.circular)
-    return make_fn(shape.alternating ? FnKind::Sin : FnKind::Cos, {shape.angle});
+  if (shape.circular) {
+    const auto angle = scaled_circular_angle(shape);
+    if (!angle) return std::nullopt;
+    return make_fn(shape.alternating ? FnKind::Sin : FnKind::Cos, {*angle});
+  }
   return make_fn(shape.alternating ? FnKind::Sinh : FnKind::Cosh, {shape.angle});
 }
 

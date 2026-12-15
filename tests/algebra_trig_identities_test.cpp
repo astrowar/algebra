@@ -623,6 +623,115 @@ void test_trg03_valores_especiais() {
   trg03_negativos_ausencia_honesta();
 }
 
+// --- grupo gap_s: round-trips de ângulos CIRCULARES escalados (SHC-GAP-S) -----------------
+// Esperado derivado À MÃO pela identidade de Euler, incondicional em ℂ para k inteiro literal:
+//   (e^{iku} − e^{−iku})/(2i) ≡ sin(k·u)  ·  (e^{iku} + e^{−iku})/2 ≡ cos(k·u)
+// Sem hipótese de ramo/periodicidade — é exatamente a definição de sen/cos. Verificação dupla
+// no padrão do TU: igualdade estrutural (contrato de FORMA, D4) + conferência numérica contra
+// std::sin/std::cos do host (M1/M2 — esperado INDEPENDENTE do motor).
+
+void test_gap_s_roundtrip_angulos_escalados() {
+  group("gap_s_roundtrip_angulos_escalados");
+  const Expression angulo2 = mul({number(2), X()});
+  check(exp_to_trig(trig_to_exp(sin(angulo2))) == sin(angulo2),
+        "SHC-GAP-S: roundtrip sen(2x) fecha — k inteiro viaja no ângulo (Euler incondicional)");
+  check(exp_to_trig(trig_to_exp(cos(mul({number(3), X()})))) == cos(mul({number(3), X()})),
+        "SHC-GAP-S: roundtrip cos(3x) fecha");
+  check(exp_to_trig(trig_to_exp(sin(Y()))) == sin(Y()),
+        "SHC-GAP-S: borda k=1 com variável renomeada permanece byte-fiel ao roundtrip pré-fix");
+  check(exp_to_trig(trig_to_exp(sin(mul({number(-2), X()})))) == sin(mul({number(-2), X()})),
+        "SHC-GAP-S: escala negativa sen(-2x) fecha — sinal do k viaja estruturalmente");
+  const Expression composto = mul({number(2), add({number(1), Y()})});
+  check(exp_to_trig(trig_to_exp(sin(composto))) == sin(composto),
+        "SHC-GAP-S: ângulo composto sen(2·(y+1)) fecha (escalar×Add preservado)");
+  // Controles discriminantes intra-família: hiperbólicos que já funcionavam NÃO podem regredir.
+  check(exp_to_trig(trig_to_exp(cosh(mul({number(2), X()})))) == cosh(mul({number(2), X()})),
+        "controle: cosh(2x) continua aceito pós-fix (hiperbólicos intocados)");
+  check(exp_to_trig(trig_to_exp(sinh(mul({number(3), Y()})))) == sinh(mul({number(3), Y()})),
+        "controle: sinh(3y) continua aceito pós-fix");
+  // Conferência numérica independente [numeric-evidence]: roundtrip avaliado vs std::sin/cos host.
+  for (const double point : safe_points()) {
+    check_numeric(neval(exp_to_trig(trig_to_exp(sin(angulo2))), point),
+                  std::sin(2.0 * point), "sen(2x) roundtrip confere com o host");
+    check_numeric(neval(exp_to_trig(trig_to_exp(cos(mul({number(3), X()})))), point),
+                  std::cos(3.0 * point), "cos(3x) roundtrip confere com o host");
+    check_numeric(neval(exp_to_trig(trig_to_exp(sin(mul({number(-2), X()})))), point),
+                  std::sin(-2.0 * point), "sen(-2x) roundtrip confere com o host (sinal)");
+  }
+}
+
+void test_gap_s_recusas_honestas_escalado() {
+  group("gap_s_recusas_honestas_escalado");
+  // Recusa é AFIRMAÇÃO (M3): forma exp produzida por trig_to_exp preservada EXATA.
+  // Átomo livre NÃO é escala racional: strip não raspa nada (k fica estrutural 1) e a identidade
+  // de Euler vale para TODO expoente complexo — roundtrip fecha como sin(a·x), idêntico ao PRE-fix
+  // (linha [irma]/[ALVO] simbólica do corpus de drift é byte-a-byte igual nas duas libs).
+  const Expression simbolica = trig_to_exp(sin(mul({symbol("a"), X()})));
+  check(exp_to_trig(simbolica) == sin(mul({symbol("a"), X()})),
+        "SHC-GAP-S: ângulo a·x com átomo livre roundtrip por identidade geral (PRE-idêntico)");
+  const Expression fracionaria = trig_to_exp(sin(mul({rational(1, 2), X()})));
+  check(exp_to_trig(fracionaria) == fracionaria,
+        "SHC-GAP-S: escala fracionária x/2 fora da família inteira ⇒ AUSÊNCIA nomeada (não chute)");
+  const Expression degenerada = trig_to_exp(sin(mul({number(0), X()})));
+  check(exp_to_trig(degenerada) == degenerada,
+        "SHC-GAP-S: escala zero degenerada ⇒ recusa (nunca colapso ad-hoc do coeficiente)");
+  // Coeficiente externo ARBITRÁRIO nunca publica: (e^{2ix}−e^{−2ix}) SEM o 1/(2i) vale 2·sen(2x),
+  // não sen(2x) — a guard coefficient==1/2 tem de continuar barrando mesmo com k inteiro válido
+  // (prova de que o fix NÃO faz colapso ad-hoc do coeficiente por conveniência).
+  const Expression expo = mul({constant("i"), number(2), X()});
+  const Expression par_sem_coef =
+      add({make_fn(FnKind::Exp, {expo}), make_fn(FnKind::Exp, {mul({number(-1), expo})})});
+  check(exp_to_trig(par_sem_coef) == par_sem_coef,
+        "SHC-GAP-S: par euler sem fator 1/2 permanece recusado (coef ≠ 1/2 ⇒ ausência)");
+}
+
+// --- grupo bug_msq_lifetime: BUG-MATCH-SQUARED-LIFETIME (segunda manifestação edo009f1) -----
+// RED medido (tmp/exec-match-squared/REPORT.md): pré-fix, match_squared guardava ponteiros para
+// o buffer do temporário de flatten_mul e dereferenciava após a destruição — UB lido sob
+// alocador de quarentena (bloco não-vivo em trig_identities.cpp:765; carimba original salva em
+// tmp/exec-edo009f1/iso2-suite-crash-stack.txt). O input aqui é a FORMA exata que exercita o
+// frame (Add com termos Mul(coef, Fn²), o shape que root_multiplicity→full_simplify injeta).
+// Pós-fix: estabilidade determinística sob repetição (chacoalha o estado do alocador) e as
+// regras irmãs de colapso permanecem intactas (controles positivos/negativos + host oracle).
+void bug_msq_estabilidade_do_shape_que_abortava() {
+  group("bug_msq_estabilidade_do_shape_que_abortava");
+  const Expression alvo = add({mul({number(2), pow(sin(X()), number(2))}),
+                               mul({number(3), pow(cos(X()), number(2))})});
+  for (int rodada = 0; rodada < 50; ++rodada)
+    check(full_simplify(alvo) == alvo,
+          "BUG-MATCH-SQUARED-LIFETIME: forma exata que abortava permanece estável sob"
+          " repetição (coeficientes 2,3 não unitários ⇒ ausência honesta de colapso)");
+  // Negativo discriminante: trocando UM coeficiente a expressão deixa de ser igual à original.
+  const Expression vizinha = add({mul({number(3), pow(sin(X()), number(2))}),
+                                  mul({number(3), pow(cos(X()), number(2))})});
+  check(!equivalent(alvo, vizinha),
+        "BUG-MATCH-SQUARED-LIFETIME: vizinho 3·sen²+3·cos² ≠ 2·sen²+3·cos² (ausência de fusão"
+        " indevida entre coeficientes distintos)");
+}
+
+void bug_msq_controles_de_regras_irmas() {
+  group("bug_msq_controles_de_regras_irmas");
+  // Controles POSITIVOS: o colapso piragráfico (caminho irmão exercitado pelo MESMO frame)
+  // precisa continuar disparando pós-fix — prova de que o fix não matou a técnica.
+  check(equivalent(add({pow(sin(X()), number(2)), pow(cos(X()), number(2))}), number(1)),
+        "BUG-MATCH-SQUARED-LIFETIME: sen²+cos²=1 segue colapsando (controle positivo)");
+  const Expression dupla =
+      full_simplify(add({mul({number(-1), pow(sin(X()), number(2))}),
+                         pow(cos(X()), number(2))}));
+  check(dupla == make_fn(FnKind::Cos, {mul({number(2), X()})}),
+        "BUG-MATCH-SQUARED-LIFETIME: −sen²+cos² colapsa para cos(2x) (ramo de sinal misto)");
+  // Conferência numérica independente [numeric-evidence]: esperado por std::sin/cos do host
+  // (M1/M2), nunca derivado da saída do motor.
+  for (const double point : safe_points()) {
+    check_numeric(neval(add({mul({number(2), pow(sin(X()), number(2))}),
+                             mul({number(3), pow(cos(X()), number(2))})}), point),
+                  2.0 * std::sin(point) * std::sin(point) + 3.0 * std::cos(point) * std::cos(point),
+                  "BUG-MATCH-SQUARED-LIFETIME: 2sen²+3cos² confere com o host em x=dado");
+    check_numeric(neval(make_fn(FnKind::Cos, {mul({number(2), X()})}), point),
+                  std::cos(2.0 * point), "controle: cos(2x) confere com o host");
+  }
+}
+
 }  // namespace
 
 static int symmath_suite_algebra_trig_identities() {
@@ -645,6 +754,10 @@ static int symmath_suite_algebra_trig_identities() {
   run(test_equ001_colapso_circular);
   run(test_equ001_colapso_hyperbolicas);
   run(test_equ001_colapso_numerico);
+  run(test_gap_s_roundtrip_angulos_escalados);
+  run(test_gap_s_recusas_honestas_escalado);
+  run(bug_msq_estabilidade_do_shape_que_abortava);
+  run(bug_msq_controles_de_regras_irmas);
   return report("MÓDULO TRANSCENDENTES OK");
 }
 
