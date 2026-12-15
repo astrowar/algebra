@@ -565,18 +565,34 @@ std::vector<Expression> unique_roots(std::vector<Expression> roots) {
   return out;
 }
 
-}  // namespace
+// [GAP-AO/SHC-080] Captura do testemunho VERIFICADO: escala + busca exaustiva + guarda de
+// expansão coeficiente-a-coefficiente. Extrator puro do corpo original de
+// rational_quartic_factor_roots (DEC-63 ii: refactor-behavior-preservante — os dois consumidores
+// passam pelo MESMO caminho, nada é recomputado nem reordenado aqui).
+struct VerifiedQuarticWitness {
+  ScaledQuartic scaled;
+  IntegerFactorPair factors;
+};
 
-std::optional<std::vector<Expression>> rational_quartic_factor_roots(
+std::optional<VerifiedQuarticWitness> verified_quartic_witness(
     const DensePoly& coeffs, std::size_t trial_limit) {
   if (coeffs.size() != 5 || coeffs[4].is_zero()) return std::nullopt;
   const ScaledQuartic scaled = scale_quartic_to_integers(coeffs);
   const FactorSearch search = search_quadratic_factor(scaled.poly, trial_limit);
   if (!search.witness || !factor_product_matches(scaled.poly, *search.witness))
     return std::nullopt;   // irredutível ou teto: ausência honesta, nunca palpite
+  return VerifiedQuarticWitness{scaled, *search.witness};
+}
+
+}  // namespace
+
+std::optional<std::vector<Expression>> rational_quartic_factor_roots(
+    const DensePoly& coeffs, std::size_t trial_limit) {
+  const auto witness = verified_quartic_witness(coeffs, trial_limit);
+  if (!witness) return std::nullopt;
   // Gauss: F(s)=L⁴·p(s/L) ⇒ raizes de p são as de L²x²+(bL)x+c e L²x²+(dL)x+e (Bhaskara exata).
-  const IntegerFactorPair& f = *search.witness;
-  const Rational lead(scaled.scale);
+  const IntegerFactorPair& f = witness->factors;
+  const Rational lead(witness->scaled.scale);
   const Rational quad_lead = canon_rat_mul(lead, lead);
   std::vector<Expression> roots = quadratic_roots(quad_lead, canon_rat_mul(f.b, lead), f.c);
   const std::vector<Expression> second =
@@ -584,6 +600,29 @@ std::optional<std::vector<Expression>> rational_quartic_factor_roots(
   if (roots.empty() || second.empty()) return std::nullopt;   // Bhaskara falhou: não publicar parcial
   roots.insert(roots.end(), second.begin(), second.end());
   return unique_roots(std::move(roots));
+}
+
+std::optional<RationalQuarticFactorization> rational_quartic_q_factors(
+    const DensePoly& coeffs, std::size_t trial_limit) {
+  const auto witness = verified_quartic_witness(coeffs, trial_limit);
+  if (!witness) return std::nullopt;
+  // Gauss: p(x) = F(Lx)/L⁴ = (x²+(b/L)x+c/L²)·(x²+(d/L)x+e/L²) — fatoração mônica sobre Q.
+  const IntegerFactorPair& f = witness->factors;
+  const Rational lead(witness->scaled.scale);
+  const Rational sq_lead = canon_rat_mul(lead, lead);
+  auto monic_from = [&](const Rational& lin, const Rational& cst) {
+    const auto gamma = canon_rat_div(cst, sq_lead);
+    const auto beta = canon_rat_div(lin, lead);
+    DensePoly poly(3);
+    poly[0] = gamma.value_or(Rational{});
+    poly[1] = beta.value_or(Rational{});
+    poly[2] = Rational{1};
+    return poly;
+  };
+  RationalQuarticFactorization out;
+  out.first = monic_from(f.b, f.c);
+  out.second = monic_from(f.d, f.e);
+  return out;
 }
 
 Expression dense_to_expression(const DensePoly& coeffs, const Expression& var) {

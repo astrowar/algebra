@@ -5,6 +5,10 @@
 // tmp/exec-gap-aj/independent_expected.txt (espelho desta sessão). Recusas mantidas são
 // AFIRMAÇÕES de canal (M3): failure NotSupported ou proven_empty tipado, nunca vazio mudo.
 #include "harness.hpp"
+// Acessoor interno do dono único sob teste diretamente (DEC-63 ii/iii: o TU exercita
+// rational_quartic_q_factors na unidade privada, caminho que a pública de solve cobre só
+// indiretamente — justificativa A3 da casa).
+#include "solver/cardano_detail.hpp"
 
 #include <complex>
 #include <cmath>
@@ -250,6 +254,60 @@ void gaj08_fora_do_escopo() {
         "coeficiente SIMBÓLICO sem hypothesis segue recusando (nenhuma fabricação paramétrica)");
 }
 
+// --- [GAP-AO/SHC-080 fatia-ii / DEC-63] acessoor de FATORES racionais mônicos do dono único ----
+// Esperados À MAO [exact]: p(x)=F(Lx)/L⁴ com witness inteiro (b,c,d,e) ⇒ fatores x²+(b/L)x+c/L².
+// Conferência independente: expansão do produto em Fraction está em
+// tmp/exec-gap-ao/independent_expected.txt (partes 1–2, MATCH nas quatro famílias).
+solver_detail::DensePoly dense_of(const std::initializer_list<long long> numerators,
+                                  const std::initializer_list<long long> denominators) {
+  solver_detail::DensePoly poly;
+  auto num_it = numerators.begin();
+  auto den_it = denominators.begin();
+  for (; num_it != numerators.end(); ++num_it, ++den_it)
+    poly.push_back(Rational(*num_it, *den_it));
+  return poly;
+}
+
+bool factors_match(std::optional<solver_detail::RationalQuarticFactorization> got,
+                   const solver_detail::DensePoly& expect_a,
+                   const solver_detail::DensePoly& expect_b) {
+  if (!got) return false;
+  const bool direct = got->first == expect_a && got->second == expect_b;
+  const bool swapped = got->first == expect_b && got->second == expect_a;
+  return direct || swapped;   // ordem dos fatores é detalhe interno; o PAR é o contrato
+}
+
+void gao01_acessor_fatores_racionais() {
+  group("gao01_acessor_fatores_racionais_monicos");
+  using solver_detail::rational_quartic_q_factors;
+  // x⁴+x²+1 monico ⇒ L=1: (x²+x+1)(x²−x+1) [expansão verificada à mao]
+  check(factors_match(rational_quartic_q_factors(dense_of({1, 0, 1, 0, 1}, {1, 1, 1, 1, 1}), 64),
+                      dense_of({1, 1, 1}, {1, 1, 1}), dense_of({1, -1, 1}, {1, 1, 1})),
+        "DEC-63: x⁴+x²+1 devolve o par mônico {(x²+x+1),(x²−x+1)} [exact à mao]");
+  // x⁴+4 ⇒ (x²+2x+2)(x²−2x+2) (Sophie Germain) [expansão à mao, MATCH no espelho]
+  check(factors_match(rational_quartic_q_factors(dense_of({4, 0, 0, 0, 1}, {1, 1, 1, 1, 1}), 64),
+                      dense_of({2, 2, 1}, {1, 1, 1}), dense_of({2, -2, 1}, {1, 1, 1})),
+        "DEC-63: x⁴+4 devolve o par mônico {(x²+2x+2),(x²−2x+2)} [exact à mao]");
+  // 4x⁴+1: L=4, F=s⁴+64=(s²−4s+8)(s²+4s+8) ⇒ p=(x²−x+½)(x²+x+½) [à mao]
+  check(factors_match(rational_quartic_q_factors(dense_of({1, 0, 0, 0, 4}, {1, 1, 1, 1, 1}), 64),
+                      dense_of({1, 1, 1}, {2, 1, 1}), dense_of({1, -1, 1}, {2, 1, 1})),
+        "DEC-63: 4x⁴+1 escala por L=4 e devolve {(x²+x+1/2),(x²−x+1/2)} [exact à mao]");
+}
+
+void gao02_acessor_recusas_tipadas() {
+  group("gao02_acessor_irredutiveis_e_fora_do_escopo");
+  using solver_detail::rational_quartic_q_factors;
+  // x⁴+4x²+2 IRREDUTÍVEL sobre Q (Eisenstein p=2) ⇒ nullopt; GAP-AI/AK permanecem fechados.
+  check(!rational_quartic_q_factors(dense_of({2, 0, 4, 0, 1}, {1, 1, 1, 1, 1}), 64).has_value(),
+        "DEC-63: irredutível Eisenstein-p=2 segue nullopt (ausência honesta, GAP-AI/AK fechados)");
+  // grau fora de 4: nullopt por construção do contrato (size!=5)
+  check(!rational_quartic_q_factors(dense_of({-1, 0, 0, 0, 0, 1}, {1, 1, 1, 1, 1, 1}), 64)
+             .has_value(),
+        "DEC-63: grau 5 fora do escopo da fatoração quártica: nullopt tipado");
+  check(!rational_quartic_q_factors(dense_of({1, 0, 1, 0, 0}, {1, 1, 1, 1}), 64).has_value(),
+        "DEC-63: lider zero (não-quártico) devolve nullopt, jamais palpite");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_quartic_factor() {
@@ -261,6 +319,8 @@ static int symmath_suite_solver_quartic_factor() {
   gaj06_lider_negativo_proporcional();
   gaj07_irredutiveis_permanecem_recusando();
   gaj08_fora_do_escopo();
+  gao01_acessor_fatores_racionais();
+  gao02_acessor_recusas_tipadas();
   return report("GAP-AJ quarticas redutiveis sobre Q");
 }
 

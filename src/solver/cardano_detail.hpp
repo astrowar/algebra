@@ -90,6 +90,20 @@ std::optional<std::vector<Expression>> ferrari_rational_factorization(
 std::optional<std::vector<Expression>> rational_quartic_factor_roots(
     const DensePoly& coeffs, std::size_t trial_limit);
 
+// [GAP-AO/SHC-080 fatia-ii] Fatoração EXPLÍCITA da quartica redutível sobre Q em DUAS quadráticas
+// MÔNICAS de coeficientes racionais: normalizar(p) == first·second com cada um na forma x²+βx+γ
+// (grau crescente, size==3). Reutiliza o MESMO testemunho verificado de
+// rational_quartic_factor_roots (escala por L + busca exaustiva + guarda de expansão
+// coeficiente-a-coefficiente); a técnica permanece DONA-ÚNICA aqui. O consumidor (rota de
+// integração, DEC-63 iii) deve reverificar localmente antes de publicar — nunca confiar no
+// testemunho sem verificação; fora do caso nullopt (ausência honesta, GAP-AI/AK fechados).
+struct RationalQuarticFactorization {
+  DensePoly first;   // mônico crescente [c/L², b/L, 1]
+  DensePoly second;  // mônico crescente [e/L², d/L, 1]
+};
+std::optional<RationalQuarticFactorization> rational_quartic_q_factors(
+    const DensePoly& coeffs, std::size_t trial_limit);
+
 // [SLD-03] Certificado de estrutura aritmetica (unidade privada): informa a POSSE de rotulos
 // RootOf sem alterar a emissao por si. Vereda sonoro:
 //   Irreducible          — PROVADO irredutivel sobre Q (graus 2-3: sem raiz racional basta por
