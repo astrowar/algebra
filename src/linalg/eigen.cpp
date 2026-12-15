@@ -23,6 +23,7 @@
 #include "solver/cardano_detail.hpp"   // SLD-01: deflacao Ruffini + Cardano/Ferrari (REUSO)
 #include "solver/solve_detail.hpp"
 #include "symmath/core/trap.hpp"
+#include "symmath/linalg/solve.hpp"    // DEC-51: determinant() e o DONO UNICO da aritmetica de cofator
 
 namespace symmath {
 
@@ -774,12 +775,56 @@ EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
   return result;
 }
 
+// [SHC-056/DEC-51] Gate de dominio Q(atomos-livres) do charpoly simbolico: um elemento
+// PARTICIPA se for Rational EXATO ou contiver ao menos um token Symbol livre (Fn-opacos como
+// sin(x) herdam o precedente SLD-05 + o determinante que ja os publica como atomos OPAcos).
+// Irracionais puramente NUMERICOS (radicais, pi/e, Numeric) PERMANECEM em recusa — alinhamento
+// com a politica decimal da casa; consumidor-medido pedindo isso volta ao arbitro.
+bool dec51_entry_participates(const Expression& entry) {
+  if (entry.is_null()) return false;
+  std::vector<Expression> pending{entry};
+  while (!pending.empty()) {
+    const Expression head = pending.back();
+    pending.pop_back();
+    if (head.type() == NodeType::Symbol) return true;
+    const auto nested = head.args();
+    pending.insert(pending.end(), nested.begin(), nested.end());
+  }
+  return entry.type() == NodeType::Rational;
+}
+
+// [SHC-056/DEC-51] det(tI - A) sobre a machinery canonica do DONO UNICO: determinant() roteia
+// para symbolic_determinant/mat03_det — teto kMat03MaxDim e orcamento VIAJAM com ela, nada aqui
+// reimprime algebra de cofator/Bareiss (padrao SLD-05). Fora do dominio => nullopt => ausencia.
+std::optional<Expression> symbolic_charpoly(const Matrix& matrix, const Expression& variable) {
+  const long long n = matrix.rows();
+  for (long long row = 1; row <= n; ++row)
+    for (long long column = 1; column <= n; ++column)
+      if (!dec51_entry_participates(matrix.at(row, column))) return std::nullopt;
+  std::vector<Vector> shifted(static_cast<std::size_t>(n),
+                              Vector(static_cast<std::size_t>(n)));
+  for (long long row = 0; row < n; ++row)
+    for (long long column = 0; column < n; ++column)
+      shifted[static_cast<std::size_t>(row)][static_cast<std::size_t>(column)] =
+          (row == column) ? variable - matrix.at(row + 1, column + 1)
+                          : -matrix.at(row + 1, column + 1);
+  const DetResult det_result = determinant(Matrix::from_rows(shifted));
+  if (!det_result.value.is_null() && det_result.failure == FailureKind::None)
+    return det_result.value;
+  return std::nullopt;
+}
+
 Expression characteristic_polynomial(const Matrix& matrix, const Expression& variable) {
   if (matrix.rows() != matrix.cols()) reject("characteristic_polynomial: exige matriz quadrada");
   if (variable.is_null() || variable.type() != NodeType::Symbol)
     reject("characteristic_polynomial: a variavel precisa ser um Symbol");
   const auto grid = detail::try_rational_grid(matrix);
-  if (!grid) return Expression();   // ausencia honesta: Bareiss/Lagrange exigem racionais exatos
+  if (!grid) {
+    // [SHC-056/DEC-51] rota Q(atomos-livres): det(tI-A) via machinery canonico; fora do dominio
+    // (irracionais puramente numericos / teto MAT-03) segue a ausencia honesta anterior.
+    if (const auto symbolic = symbolic_charpoly(matrix, variable)) return *symbolic;
+    return Expression();
+  }
   const long long degree = matrix.rows();
   detail::RatVec xs;
   detail::RatVec ys;

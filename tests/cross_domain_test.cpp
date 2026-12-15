@@ -630,6 +630,24 @@ void test_lp_rejeita_objetivo_simbolico_de_integrate() {
 
 namespace {
 
+// [DEC-51/SHC-056] Flip do pin de ausência para afirmação AFIRMATIVA no MESMO ponto histórico
+// (id/história preservados; era "AUSÊNCIA honesta (não fabrica coeficiente)"). Esperado INDEPENDENTE
+// portado à mão de tmp/exec-shc056/verify_shc056.py V2: t² − (a+b)t + ab. Gate binding DEC-51:
+// só Q(racionais+átomos-livres); irracionais puramente numéricos seguem recusados — o pin irmão
+// linalg_test.cpp:258 (√2) CONTINUA verde por construção. CHECK-de-COERÊNCIA vinculante: raízes
+// de charpoly == autovalores MAT-05 da MESMA matriz ({a,b}) — substituição simbólica zera exato.
+void check_dec51_charpoly_q_atomos_livres(const Matrix& simbolica) {
+  const Expression poly = characteristic_polynomial(simbolica, X());
+  const Expression target = make_add({make_pow(X(), number(2)),
+                                      make_mul({number(-1), X(), make_add({symbol("a"), symbol("b")})}),
+                                      make_mul({symbol("a"), symbol("b")})});
+  check(!poly.is_null() && equivalent(expand(poly), expand(target)),
+        "charpoly com símbolos livres: FECHA sob Q(átomos-livres) — era AUSÊNCIA firme até DEC-51, linhagem MAT-05");
+  check(equivalent(simplify(substitute(poly, X(), symbol("a"))), number(0)) &&
+            equivalent(simplify(substitute(poly, X(), symbol("b"))), number(0)),
+        "DEC-51 coerência: substituir os autovalores MAT-05 (a, b) em charpoly ZERA exato");
+}
+
 void test_parametrico_ausencia_e_racional_exato() {
   const Matrix simbolica = Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}});
   const EigenResult autovalores = eigensystem(simbolica);
@@ -644,8 +662,7 @@ void test_parametrico_ausencia_e_racional_exato() {
             expr_equal(autovalores.pairs[1].eigenspace_basis[0][0], number(1)) &&
             expr_equal(autovalores.pairs[1].eigenspace_basis[0][1], symbol("b") - symbol("a")),
         "MAT-05: autovetor de b é (1, b−a) verificado por substituição canônica");
-  check(characteristic_polynomial(simbolica, X()).is_null(),
-        "charpoly com símbolos livres: AUSÊNCIA honesta (não fabrica coeficiente)");
+  check_dec51_charpoly_q_atomos_livres(simbolica);
 
   const Matrix diagonal = Matrix::from_rows({{number(7), number(0)}, {number(0), number(3)}});
   check(equivalent(characteristic_polynomial(diagonal, X()),
