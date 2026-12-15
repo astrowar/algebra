@@ -22,6 +22,7 @@
 
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/algebra/polynomial.hpp"   // [SER-COEFF] coefficient() é o caminho único de leitura
+#include "symmath/algebra/expand.hpp"       // [SER-HANG] expand: base canônica antes da fusão
 #include "symmath/core/trap.hpp"
 
 #include <optional>
@@ -78,6 +79,175 @@ std::optional<std::vector<Expression>> polynomial_terms(const Expression& f, con
 // CORREÇÃO DE DEFITO (lote FASE-B): o termo linear usava `x` cru em vez de (x−x0) — expansão
 // em centro ≠ 0 saía matematicamente errada (f'(x0)·x em vez de f'(x0)·(x−x0)); Maclaurin não
 // mudada porque shift_term(x,0) dobra para x puro pela própria camada canônica.
+// --- COLEÇÃO GENUÍNA DE POTÊNCIAS (SER-HANG) ------------------------------------------------
+// Por que existe: derivative_terms diferencia `order` vezes a MESMA árvore. Quando a forma de
+// catálogo devolve potências eninhasdas (InvSqrtSigned, ex.: 1/sqrt(1−u²) de arcsin/arccos), cada
+// passo reescreve todos os termos anteriores e o tamanho cresce multiplicativamente (medido:
+// len 9→40→108→375→1374→5378 até k=5, ≈×4/ordem) — isso torna ordem alta inviável, não apenas
+// lenta. A coleta AchATA a soma em monômios c·∏ b_i^{e_i} e funde fatores de MESMA base somando
+// expoentes em Q exato: o tamanho passa a crescer LINEARMENTE por ordem (O(n²) no total).
+// Janela honesta: opera só sobre Add/Mul/Pow/Racionais e átomos Symbol/Constant/Fn; qualquer outra
+// forma devolve a ENTRADA intacta (ausência de coleção, jamais reconstrução palpite). Bases que não
+// são potência permanecem OPACAS — (a·b)^p nunca é decomposto, pois disso exigiria hipótese de
+// positividade (DEC-25); idem expoente simbólico.
+struct PowerPair {
+  Expression base;
+  Rational exponent;
+  // Igualdade estrutural da base + igualdade exata do expoente: é o critério de fusão.
+  friend bool operator==(const PowerPair& left, const PowerPair& right) {
+    return left.base == right.base && left.exponent == right.exponent;
+  }
+};
+
+// Base canônica de comparação: distribuir produtos sobre somas DENTRO da base antes de decidir se
+// duas bases são a mesma. Sem isso, x·x e x² ficam estruturalmente distintos e a fusão não dispara
+// em argumentos escalados (medido: arcsin(x/2) crescia ≈×3,5 por ordem). expand é identidade
+// algébrica exata (distributividade), então não altera VALOR nenhum — só a forma comparada.
+Expression canonical_base(const Expression& base) {
+  if (base.type() != NodeType::Add && base.type() != NodeType::Mul)
+    return base;
+  return calc_detail::fold_exact(expand(base));
+}
+
+// CONTEXTO DE RAMO: a coleção precisa do PONTO de expansão para decidir se um ninho pode ser
+// atravessado. Sem isso a identidade (b^q)^p = b^{qp} seria aplicada às cegas.
+struct BranchCtx {
+  Expression var;
+  Expression point;
+  std::vector<std::pair<Expression, bool>> positive{};   // memo: base -> b(ponto) > 0?
+};
+
+// Contexto pronto para um par (variável, ponto) — evita inicialização parcial em cada chamada.
+BranchCtx make_branch_ctx(const Expression& var, const Expression& point) {
+  return BranchCtx{var, point, {}};
+}
+
+// Base ESTRITAMENTE POSITIVA no ponto de expansão, medido pela mesma dobra exata da casa.
+// Valor não-racional, zero, negativo ou indeterminado ⇒ falso (recusa conservadora por padrão).
+bool base_positive_at(const Expression& base, BranchCtx& ctx) {
+  for (const auto& entry : ctx.positive)
+    if (entry.first == base) return entry.second;
+  const auto value = calc_detail::eval_at(base, ctx.var, ctx.point).try_rational();
+  const bool strictly_positive = value && !value->is_negative() && !value->is_zero();
+  ctx.positive.emplace_back(base, strictly_positive);
+  return strictly_positive;
+}
+
+// A base é analítica e de sinal constante perto do ponto quando b(ponto) > 0: aí o ramo principal
+// real vale e (b^q)^p = b^{qp} é identidade exata. Com b ≤ 0 no ponto ela FALHA.
+
+// Pares (base, expoente) de UM fator. `fractional` informa se expoente NÃO-inteiro já foi aplicado
+// ao longo do caminho. Quando a decomposição ATRAVESSA o ninho (a base retornada não é a base
+// inteira do fator) e houve expoente fracionário em qualquer nível, a identidade só vale se a base
+// ATÔMICA resultante for estritamente positiva no ponto: (b^q)^p = b^{qp} falha para b<0.
+// Medido: sqrt((x−2)²) verdadeiro é 2−x; sem essa guarda o coletor publicava 2+x (S1 da QA).
+std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, BranchCtx& ctx) {
+  const auto opaque = std::vector<PowerPair>{PowerPair{canonical_base(factor), Rational{1}}};
+  if (factor.type() != NodeType::Pow || factor.args().size() != 2)
+    return opaque;
+  const auto exponent = factor.args()[1].try_rational();
+  if (!exponent) return opaque;
+  const Expression base = factor.args()[0];
+  std::vector<PowerPair> merged = power_pairs(base, false, ctx);
+  if (merged.empty()) return opaque;
+  for (PowerPair& item : merged)
+    item.exponent = canon_rat_mul(item.exponent, *exponent);
+  const bool traversed = !(merged.size() == 1 && merged[0].base == canonical_base(base) &&
+                           merged[0].exponent.is_one() && !fractional);
+  if (traversed && (fractional || !exponent->is_integer()))
+    for (const PowerPair& item : merged)
+      if (!base_positive_at(item.base, ctx)) return opaque;   // ramo ambíguo: fica opaco
+  return merged;
+}
+
+// Toda a subárvore precisa estar DENTRO da janela; um único nó estranho aborta a coleção.
+bool collect_window_ok(const Expression& expr) {
+  switch (expr.type()) {
+    case NodeType::Rational:
+    case NodeType::Symbol:
+    case NodeType::Constant:
+    case NodeType::Pow:
+    case NodeType::Mul:
+    case NodeType::Add:
+    case NodeType::Fn:
+      break;
+    default:
+      return false;
+  }
+  for (const Expression& arg : expr.args())
+    if (!collect_window_ok(arg)) return false;
+  return true;
+}
+
+// Um termo-produto vira monômio: Racionais acumulam no coeficiente, o restante entra como pares.
+// Falso quando o teto de pares é atingido (patologia: quem chama devolve a entrada sem coleção).
+bool monomial_of(const Expression& term, Rational& coeff, std::vector<PowerPair>& powers,
+                 std::size_t pair_budget, BranchCtx& ctx) {
+  coeff = Rational{1};
+  std::vector<Expression> factors;
+  canon_flatten(term, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(term);
+  for (const Expression& factor : factors) {
+    if (factor.type() == NodeType::Rational) {
+      coeff = canon_rat_mul(coeff, factor.rational_value());
+      continue;
+    }
+    for (const PowerPair& pair : power_pairs(factor, false, ctx)) powers.push_back(pair);
+    if (powers.size() > pair_budget) return false;
+  }
+  return true;
+}
+
+Expression exponent_expr(const Rational& exponent) {
+  if (exponent.is_integer() && exponent.numerator().fits_long_long())
+    return number(exponent.numerator().to_long_long());
+  return canon_rat_expr(exponent);   // numerador grande: permanece exato, sem truncamento
+}
+
+Expression monomial_expr(const Rational& coeff, const std::vector<PowerPair>& powers) {
+  std::vector<Expression> factors;
+  if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
+  for (const PowerPair& pair : powers) {
+    if (pair.exponent.is_zero()) continue;
+    factors.push_back(pair.exponent.is_one() ? pair.base
+                                             : make_pow(pair.base, exponent_expr(pair.exponent)));
+  }
+  return factors.size() == 1 ? factors.front() : make_mul(factors);
+}
+
+// Coleta completa: achatada a soma, monômios com o MESMO multiconjunto (base,expoente) têm os
+// coeficientes somados, coeficiente zero sai da árvore. Fora da janela ou acima do teto de pares a
+// expressão ORIGINAL volta sem alteração.
+Expression collect_powers(const Expression& expr, BranchCtx ctx) {
+  constexpr std::size_t kPairBudget = 512;
+  if (!collect_window_ok(expr)) return expr;
+  std::vector<Expression> terms;
+  canon_flatten(expr, NodeType::Add, terms);
+  if (terms.empty()) terms.push_back(expr);
+  std::vector<Rational> coeffs;
+  std::vector<std::vector<PowerPair>> shapes;
+  for (const Expression& term : terms) {
+    Rational coeff;
+    std::vector<PowerPair> powers;
+    if (!monomial_of(term, coeff, powers, kPairBudget, ctx)) return expr;
+    bool merged = false;
+    for (std::size_t i = 0; i < shapes.size() && !merged; ++i)
+      if (shapes[i] == powers) {
+        coeffs[i] = canon_rat_add(coeffs[i], coeff);
+        merged = true;
+      }
+    if (!merged) {
+      coeffs.push_back(coeff);
+      shapes.push_back(powers);
+    }
+  }
+  std::vector<Expression> rebuilt;
+  for (std::size_t i = 0; i < coeffs.size(); ++i)
+    if (!coeffs[i].is_zero()) rebuilt.push_back(monomial_expr(coeffs[i], shapes[i]));
+  if (rebuilt.empty()) return number(0);
+  return rebuilt.size() == 1 ? rebuilt.front() : make_add(rebuilt);
+}
+
 bool series_coefficient_ok(const Expression& value) {
   if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
   if (value.type() == NodeType::Fn) return false;          // fatia estreita TRG-03d: sem Fn aplicado
@@ -119,6 +289,10 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
     factorial = canon_rat_mul(factorial, Rational{k + 1});
     derived = differentiate(derived, x);
     if (derived.is_null()) return std::nullopt;              // derivação indisponível: ausência
+    // Coleção de potências entre passos ([SER-HANG]): mantém a árvore derivada em tamanho linear
+    // para famílias cuja derivada de catálogo envolverá potências eninhaçadas. Não muda VALOR nenhum —
+    // só a representação intermediária; o coeficiente publicado continua sendo f^(k)(x0)/k! exato.
+    derived = collect_powers(derived, make_branch_ctx(x, x0));
   }
   return terms;
 }
@@ -167,6 +341,9 @@ std::optional<std::vector<Rational>> taylor_rational_coeffs(const Expression& f,
     factorial = canon_rat_mul(factorial, Rational{k + 1});
     derived = differentiate(derived, x);
     if (derived.is_null()) return std::nullopt;
+    // Mesma colecao de potencias ([SER-HANG]): o canal Laurent tambem diferencia a MESMA arvore
+    // ordem vezes (denominadores h e numeradores g). O VALOR dos coeficientes racionais nao muda.
+    derived = collect_powers(derived, make_branch_ctx(x, x0));
   }
   return coeffs;
 }

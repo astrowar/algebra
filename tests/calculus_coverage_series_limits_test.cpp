@@ -520,6 +520,278 @@ void cov_numericos_contra_oraculo_externo() {
         "via razão medida q<1 — ausência de superfície simbólica nunca vira número fabricated)");
 }
 
+// --- [SER-HANG] colecao genuina de potencias no laco de derivacao -----------------------------
+// Defeito medido em HEAD antes da correcao: derivative_terms diferencia a MESMA arvore `order`
+// vezes e, nas familias cuja derivada de catalogo envolve potencias eninhaçadas/produtos
+// compostos, o tamanho cresce multiplicativamente (medido ≈×4-6 por ordem). Efeitos:
+//   arcsin/arccos o8 19 s, o9 ~144 s, o15+ inviável; exp(-x²) o10 82 s; sin(x²) o10 49 s.
+// A correcao é um MECANISMO geral dentro de src/calculus/series.cpp (achatar a soma em monômios
+// c·∏ b_i^{e_i}, fundir fatores de mesma base somando expoentes em Q exato e canonicalizar bases
+// por expand); nenhuma função é nomeada. Por isso os controles abaixo incluem IRMÃOS que não são
+// arcsin/arccos — se o mecanismo só servisse à família original, estes grupos falhariam.
+//
+// Esperados: M1 SymPy 1.14 series(...) removendo O(...) e convertido para Fraction (Q exato, sem
+// epsilon), impressos nos comentários; comparados structuralmente pelo judicador abaixo.
+// Judicador EXATO de vetor de coeficientes: cada par (k, esperado) precisa existir e coincidir por
+// IGUALDADE ESTRUTURAL de Rational, e nenhum coeficiente racional EXTRA pode ter sido publicado
+// dentro da janela (zeros omitidos contam como ausência, política existente). É o MESMO judicador
+// exercitado nos controles negativos deste bloco: um judicador que não rejeita coeficiente errado
+// seria decorativo (regra de cobertura discriminante de docs/mission_rules.md).
+bool coeff_vector_is_var(const SeriesData& data, const Expression& var,
+                         std::initializer_list<std::pair<long long, Rational>> expected) {
+  if (data.expression.is_null()) return false;
+  std::size_t esperados = 0;
+  for (const auto& item : expected) {
+    const auto crua = coefficient(normal_series(data), var, item.first);
+    const auto obtido = crua.is_null() ? std::optional<Rational>() : crua.try_rational();
+    if (!obtido || *obtido != item.second) return false;
+    ++esperados;
+  }
+  // Contagem sobre coeficientes RACIONAIS: familias cujo c0 é nao-racional (arccos => pi/2,
+  // [TRG-03d]) teriam esse termo contado como "extra" indevido; ele é verificado aparte por forma.
+  std::size_t presentes = 0;
+  for (long long k = 0; k < data.order; ++k) {
+    const auto cru = coefficient(normal_series(data), var, k);
+    if (!cru.is_null() && cru.try_rational()) ++presentes;
+  }
+  return presentes == esperados;
+}
+
+// Versão curta sobre a variável canônica do TU (X()); mesma semântica, menos ruído de chamada.
+bool coeff_vector_is(const SeriesData& data,
+                     std::initializer_list<std::pair<long long, Rational>> expected) {
+  return coeff_vector_is_var(data, X(), expected);
+}
+
+// A ordem RESIDUAL declarada nunca excede a computada: nenhum expoente >= order sobrevive na
+// árvore publicada (lido pela API pública de coefficient(), não pelo metadado da consulta).
+bool sem_expoente_na_janela_residuo(const SeriesData& data) {
+  if (!has_residual_term(data.expression)) return false;
+  for (long long k = data.order; k < data.order + 3; ++k)
+    if (serie_coeff(data, k)) return false;
+  return true;
+}
+
+void serhang_arcsin_arccos_ordens_altas() {
+  group("serhang_arcsin_arccos_ordens_altas");
+  const Expression x = X();
+  const SeriesData asin8 = taylor(make_fn(FnKind::ArcSin, {x}), x, 8);
+  check(coeff_vector_is(asin8, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                                {7, Rational(5, 112)}}),
+        "[SER-HANG] arcsin@0 o8 publica os 4 termos de SymPy series(asin,x,0,8) sem travar "
+        "(antes: 19 181 ms medidos; agora ordens de milissegundos)");
+  const SeriesData asin16 = taylor(make_fn(FnKind::ArcSin, {x}), x, 16);
+  check(coeff_vector_is(asin16, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                                 {7, Rational(5, 112)}, {9, Rational(35, 1152)},
+                                 {11, Rational(63, 2816)}, {13, Rational(231, 13312)},
+                                 {15, Rational(143, 10240)}}),
+        "[SER-HANG] arcsin@0 o16 = ate x^15 com c9=35/1152, c11=63/2816, c13=231/13312, "
+        "c15=143/10240 (SymPy em Q exato; antes desta linha o15 era inviável)");
+  check(sem_expoente_na_janela_residuo(asin16),
+        "[SER-HANG] ordem residual declarada NAO excede a computada: resíduo O(x^16) presente e "
+        "nenhum expoente >= 16 sobrevivendo na árvore");
+}
+
+void serhang_arccos_mesmo_mecanismo() {
+  group("serhang_arccos_mesmo_mecanismo");
+  const Expression x = X();
+  // arccos cai pela MESMA forma de catálogo (InvSqrtSigned com sinal trocado): mesmo mecanismo,
+  // nenhum caminho paralelo por função. Esperados: SymPy series(acos,x,0,15) = pi/2 - serie de
+  // arcsin ate x^13 (c0=pi/2 sai do comparador racional e é verificado como forma aparte).
+  const SeriesData acos15 = taylor(make_fn(FnKind::ArcCos, {x}), x, 15);
+  check(!acos15.expression.is_null() &&
+            coeff_vector_is(acos15, {{1, Rational(-1)}, {3, Rational(-1, 6)},
+                                     {5, Rational(-3, 40)}, {7, Rational(-5, 112)},
+                                     {9, Rational(-35, 1152)}, {11, Rational(-63, 2816)},
+                                     {13, Rational(-231, 13312)}}),
+        "[SER-HANG] arccos@0 o15 publica os racionais de SymPy com sinal trocado (-x, -x³/6, ...)");
+  check(format(series_coefficient(acos15, 0)) == format(mul({rational(1, 2), pi()})),
+        "[SER-HANG] arccos@0 conserva o termo constante exato pi/2 (nao virou rational nem suma)");
+}
+
+void serhang_irmaos_nao_arcsin() {
+  group("serhang_irmaos_nao_arcsin");
+  const Expression x = X();
+  // PROVA DE GENERALIZAÇÃO: estas duas funções NÃO são arcsin/arccos — eram os casos que ainda
+  // travavam em HEAD (QA mediu exp(-x²) parando em o10 e sin(x²) em o11, ≈4,7× por ordem). Se o
+  // mecanismo colapsasse só o ninho InvSqrtSigned, estes checks ficariam lentos/ausentes.
+  const SeriesData exp_neg_o10 = taylor(exp(mul({number(-1), pow(x, 2)})), x, 10);
+  check(coeff_vector_is(exp_neg_o10, {{0, Rational{1}}, {2, Rational(-1)}, {4, Rational(1, 2)},
+                                      {6, Rational(-1, 6)}, {8, Rational(1, 24)}}),
+        "[SER-HANG irmão] e^{−x²}@0 o10 = 1−x²+x⁴/2−x⁶/6+x⁸/24 (SymPy em Q; produto composto com "
+        "expoente inteiro negativo: mesma colecao, familia estranha a arcsin)");
+  const SeriesData sin_x2_o11 = taylor(make_fn(FnKind::Sin, {pow(x, 2)}), x, 11);
+  check(coeff_vector_is(sin_x2_o11, {{2, Rational{1}}, {6, Rational(-1, 6)},
+                                      {10, Rational(1, 120)}}),
+        "[SER-HANG irmão] sen(x²)@0 o11 = x²−x⁶/6+x¹⁰/120 (SymPy em Q; composição trig com "
+        "argumento potência — segundo irmão medido, não o caso central)");
+  // Raiz DUPLA eninhaçada ((1+x)^{1/2})^{1/2} = (1+x)^{1/4}: atravessa ninhos de pow com
+  // expoente fracionário encadeado, outro caminho estrutural além do InvSqrtSigned.
+  const SeriesData raiz_dupla = taylor(pow(sqrt(make_add({number(1), x})), rational(1, 2)), x, 9);
+  check(coeff_vector_is(raiz_dupla, {{0, Rational{1}}, {1, Rational(1, 4)}, {2, Rational(-3, 32)},
+                                     {3, Rational(7, 128)}, {4, Rational(-77, 2048)},
+                                     {5, Rational(231, 8192)}, {6, Rational(-1463, 65536)},
+                                     {7, Rational(4807, 262144)},
+                                     {8, Rational(-129789, 8388608)}}),
+        "[SER-HANG irmão] (1+x)^{1/4}@0 o9 até −129789/8388608·x⁸ (SymPy em Q; ninho pow-pow "
+        "composto a mão, sem nome de função no mecanismo)");
+}
+
+void serhang_rota_laurent() {
+  group("serhang_rota_laurent");
+  const Expression x = X();
+  // O canal LAURENT diferencia h e g pela MESMA cadeia: 1/√(1−x²) tem denominador de expoente
+  // inteiro negativo na forma bruta e cai por lá. Esperado: derivada de arctanh (SymPy).
+  const SeriesData inv_sqrt = taylor(one_over(sqrt(make_add({number(1), mul({number(-1), pow(x, 2)})}))),
+                                    x, 7);
+  check(coeff_vector_is(inv_sqrt, {{0, Rational{1}}, {2, Rational(1, 2)}, {4, Rational(3, 8)},
+                                   {6, Rational(5, 16)}}),
+        "[SER-HANG] 1/√(1−x²)@0 o7 = 1+x²/2+3x⁴/8+5x⁶/16 (deriva de arctanh, SymPy em Q; rota "
+        "LAURENT — o mesmo mecanismo vale nos dois laços de derivação)");
+}
+
+void serhang_argumentos_vizinhos() {
+  group("serhang_argumentos_vizinhos");
+  const Expression x = X();
+  // Vizinhos de ARGUMENTO: escalado, sinal trocado e wrappers triviais precisam dar o MESMO vetor
+  // de coeficientes da forma canônica — a coleção não pode depender da forma como está escrito.
+  const SeriesData meio = taylor(make_fn(FnKind::ArcSin, {div_e(x, number(2))}), x, 9);
+  check(coeff_vector_is(meio, {{1, Rational(1, 2)}, {3, Rational(1, 48)}, {5, Rational(3, 1280)},
+                               {7, Rational(5, 14336)}}),
+        "[SER-HANG vizinho] arcsin(x/2)@0 o9 = x/2+x³/48+3x⁵/1280+5x⁷/14336 (SymPy em Q; antes "
+        "desta linha o27 travava >60 s)");
+  const SeriesData oposto = taylor(make_fn(FnKind::ArcSin, {mul({number(-1), x})}), x, 9);
+  check(coeff_vector_is(oposto, {{1, Rational(-1)}, {3, Rational(-1, 6)}, {5, Rational(-3, 40)},
+                                 {7, Rational(-5, 112)}}),
+        "[SER-HANG vizinho] arcsin(−x)@0 = −arcsin(x) coeficiente a coeficiente (ímpar, Sinal "
+        "trocado propagado de forma exata)");
+  const Expression envoltorio =
+      make_fn(FnKind::ArcSin, {make_add({x, number(0)})});
+  check(format(taylor(envoltorio, x, 15).expression) ==
+            format(taylor(make_fn(FnKind::ArcSin, {x}), x, 15).expression),
+        "[SER-HANG propriedade] wrapper trivial e+0 não altera a série publicada (forma idêntica)");
+  // Invariância de renomeamento: comparar o VETOR de coeficientes (não o texto — a variável muda).
+  const Expression y = symbol("y");
+  // ordem 16: retém expoentes < 16, então o último termo esperado é x^15 (a mesma janela do o16).
+  const SeriesData em_y = taylor(make_fn(FnKind::ArcSin, {y}), y, 16);
+  check(coeff_vector_is_var(em_y, y, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                               {7, Rational(5, 112)}, {9, Rational(35, 1152)},
+                               {11, Rational(63, 2816)}, {13, Rational(231, 13312)},
+                               {15, Rational(143, 10240)}}),
+        "[SER-HANG propriedade] renomear x por y preserva o vetor de coeficientes (invariância)");
+}
+
+void serhang_controles_discriminantes() {
+  group("serhang_controles_discriminantes");
+  const Expression x = X();
+  const SeriesData asin16 = taylor(make_fn(FnKind::ArcSin, {x}), x, 16);
+  // COBERTURA DISCRIMINANTE (prova de que o judicador acima FALHA quando a implementação erra):
+  // os mesmos vectores com um coeficiente perturbado e com um coeficiente removido devem ser
+  // REJEITADOS. Sem isto, um teste verde poderia passar mesmo com c7 errado.
+  check(!coeff_vector_is(asin16, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                                  {7, Rational(5 * 1000 + 1, 112 * 1000)},
+                                  {9, Rational(35, 1152)}, {11, Rational(63, 2816)},
+                                  {13, Rational(231, 13312)}, {15, Rational(143, 10240)}}),
+        "controle: o judicador REJEITA c7 perturbado em +1/1000 (cobertura discriminante, nao "
+        "decorativa)");
+  check(!coeff_vector_is(asin16, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                                  {9, Rational(35, 1152)}, {11, Rational(63, 2816)},
+                                  {13, Rational(231, 13312)}, {15, Rational(143, 10240)}}),
+        "controle: o judicador REJEITA o vetor com c7 OMITIDO (off-by-one de truncamento)");
+  check(!coeff_vector_is(asin16, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                                  {7, Rational(5, 112)}, {9, Rational(35, 1152)},
+                                  {11, Rational(63, 2816)}, {13, Rational(231, 13312)},
+                                  {15, Rational(143, 10240)}, {2, Rational{1}}}),
+        "controle: o judicador REJEITA um coeficiente EXTRA publicado dentro da janela");
+}
+
+void serhang_ausencias_intactas() {
+  group("serhang_ausencias_intactas");
+  const Expression x = X();
+  // Ausências que existiam antes continuam sendo ausência nomeada (nenhuma foi enfraquecida).
+  check(taylor(sqrt(x), x, 9).expression.is_null() &&
+            taylor(make_fn(FnKind::ArcSin, {make_add({symbol("a"), x})}), x, 9).expression.is_null() &&
+            taylor(make_fn(FnKind::ArcSin, {x}), x, 0).expression.is_null(),
+        "[SER-HANG controle] Puiseux √x@0, argumento simbólico e ordem 0 seguem AUSENTES após a "
+        "correção (recusa honrada preservada)");
+  check(series(make_fn(FnKind::ArcSin, {x}), x, 5, number(2)).expression.is_null() &&
+            series(make_fn(FnKind::ArcSin, {x}), x, 5, number(1)).expression.is_null(),
+        "[SER-HANG controle] centros fora de [−1,1] e o centro singular ±1 seguem AUSENTES na "
+        "ordem pinada hoje (sem alargamento semântico disfarçado de correção)");
+  EXPECT_REJECT(taylor(make_fn(FnKind::ArcSin, {x}), x, 65),
+                "[SER-HANG] ordem 65 acima do teto local (64) continua recusada por overflow "
+                "nomeado — o teto da família não mudou com a correção");
+}
+
+// --- [SER-HANG/RAMO] guarda de ramo do colapso de ninhos (S1 devolvido pela QA) ---------------
+// Achado: coletar pow(pow(b,q),p) como b^{q·p} é válido quando b é ESTITAMENTE POSITIVO perto do
+// ponto de expansão (ramo principal real: b^q = e^{q ln b}); para b ≤ 0 no ponto a identidade falha
+// e o valor publicado deixa de ser a função. Medido sem guarda: taylor(sqrt((x−2)²),x,5) verdadeiro
+// é 2−x (SymPy + mpmath dps=60 em x=1/2: 3/2) e o coletor publicava 2+x.
+// A guarda implementada é a opção (1): medir b no próprio ponto pela dobra exata da casa e só
+// atravessar o ninho com b > 0; expoentes inteiros em qualquer nível seguem sempre permitidos.
+Expression base_lineal(long long intercept) { return make_add({X(), number(intercept)}); }
+
+void serhang_ramo_ninho_base_negativa() {
+  group("serhang_ramo_ninho_base_negativa");
+  const Expression x = X();
+  // CASO A: ((x−2)²)^{1/2} = |x−2| NÃO é analítica em 0. SymPy series(sqrt((x-2)**2),x,0,7) =
+  // 2 − x (coeficientes c₀=2, c₁=−1). Publicar 2 + x seria o S1; publicar nada também é aceitável,
+  // mas valor trocado é defecto — por isso se afirma o vetor EXATO do oráculo, não só "não-nulo".
+  const SeriesData caso_a_3 = taylor(pow(pow(base_lineal(-2), number(2)), rational(1, 2)), x, 3);
+  const SeriesData caso_a_7 = taylor(pow(pow(base_lineal(-2), number(2)), rational(1, 2)), x, 7);
+  check(coeff_vector_is(caso_a_7, {{0, Rational{2}}, {1, Rational(-1)}}) &&
+            coeff_vector_is(caso_a_3, {{0, Rational{2}}, {1, Rational(-1)}}),
+        "[SER-HANG/RAMO controle] ((x−2)²)^{1/2}@0 = 2−x em o3 E o7 (SymPy; independe da ordem) — "
+        "NÃO pode virar 2+x, que era o S1");
+  // CASO C: mesma fronteira com base x−1/2 (raiz no meio da janela): SymPy dá 1/2 − x.
+  const Expression base_meio = make_add({x, rational(-1, 2)});
+  check(coeff_vector_is(taylor(pow(pow(base_meio, number(2)), rational(1, 2)), x, 7),
+                        {{0, Rational(1, 2)}, {1, Rational(-1)}}),
+        "[SER-HANG/RAMO controle] ((x−1/2)²)^{1/2}@0 = 1/2−x (SymPy; segunda instância da fronteira)");
+  // CASO G: expoente 3/2 inverte TODOS os termos ímpares sem guarda (medido: 8+12x−6x²+x³);
+  // correto é |x−2|³ = 8−12x+6x²−x³ (SymPy/Abs reescrito).
+  check(coeff_vector_is(taylor(pow(pow(base_lineal(-2), number(2)), rational(3, 2)), x, 7),
+                        {{0, Rational{8}}, {1, Rational(-12)}, {2, Rational{6}},
+                         {3, Rational(-1)}}),
+        "[SER-HANG/RAMO controle] ((x−2)²)^{3/2}@0 = 8−12x+6x²−x³ (SymPy; termos ímpares com o "
+        "sinal certo — sem guarda elesvinham invertidos)");
+  // CONTROLE DISCRIMINANTE: o judicador PRECISA rejeitar o valor errado que o defeito produzia.
+  // Sem este check, um teste verde não distinguiria "corrigido" de "desligado".
+  check(!coeff_vector_is(caso_a_7, {{0, Rational{2}}, {1, Rational{1}}}),
+        "controle: o judicador REJEITA o vetor 2+x do S1 (cobertura discriminante do guarding)");
+}
+
+void serhang_ramo_controles_positivos_colapsam() {
+  group("serhang_ramo_controles_positivos_colapsam");
+  const Expression x = X();
+  // PROVA DE QUE A GUARDA NÃO DESLIGOU A TÉCNICA: bases positivamente definidas no ponto continuam
+  // colapsando e continuam rápidas/exatas. Sem isto não há evidência de ganho preservado.
+  check(coeff_vector_is(taylor(pow(pow(make_add({number(3), x}), number(2)), rational(1, 2)), x, 7),
+                        {{0, Rational{3}}, {1, Rational{1}}}),
+        "[SER-HANG/RAMO controle+] ((x+3)²)^{1/2}@0 = 3+x (base positiva ⇒ identidade válida)");
+  check(coeff_vector_is(taylor(pow(pow(base_lineal(-2), number(4)), rational(1, 2)), x, 7),
+                        {{0, Rational{4}}, {1, Rational(-4)}, {2, Rational{1}}}),
+        "[SER-HANG/RAMO controle] ((x−2)⁴)^{1/2}@0 = 4−4x+x² (expoente par interno: forma correta)");
+  const SeriesData asin15 = taylor(make_fn(FnKind::ArcSin, {x}), x, 15);
+  check(coeff_vector_is(asin15, {{1, Rational{1}}, {3, Rational(1, 6)}, {5, Rational(3, 40)},
+                                 {7, Rational(5, 112)}, {9, Rational(35, 1152)},
+                                 {11, Rational(63, 2816)}, {13, Rational(231, 13312)}}),
+        "[SER-HANG/RAMO controle+] arcsin@0 o15 segue colapsando (base 1−x² vale 1>0 em 0) com os "
+        "coeficientes de SymPy — ganho de desempenho preservado pela guarda");
+  const SeriesData exp_o10 = taylor(exp(mul({number(-1), pow(x, 2)})), x, 10);
+  check(coeff_vector_is(exp_o10, {{0, Rational{1}}, {2, Rational(-1)}, {4, Rational(1, 2)},
+                                  {6, Rational(-1, 6)}, {8, Rational(1, 24)}}),
+        "[SER-HANG/RAMO controle+] e^{−x²}@0 o10 segue colapsando (irmão da QA medido)");
+  const SeriesData raiz_dupla = taylor(pow(sqrt(make_add({number(1), x})), rational(1, 2)), x, 9);
+  check(coeff_vector_is(raiz_dupla, {{0, Rational{1}}, {1, Rational(1, 4)}, {2, Rational(-3, 32)},
+                                     {3, Rational(7, 128)}, {4, Rational(-77, 2048)},
+                                     {5, Rational(231, 8192)}, {6, Rational(-1463, 65536)},
+                                     {7, Rational(4807, 262144)},
+                                     {8, Rational(-129789, 8388608)}}),
+        "[SER-HANG/RAMO controle+] (1+x)^{1/4}@0 colapsa igual (base 1+x vale 1>0 em 0)");
+}
+
 static int symmath_suite_calculus_coverage_series_limits() {
   std::cout << "SymMath " << symmath_version() << " — cobertura series/limites/integrais\n";
   cov_serie_transcendentais_profundas();
@@ -540,6 +812,15 @@ static int symmath_suite_calculus_coverage_series_limits() {
   sercrossi_familias_e_recusas();
   sercrossi_ausencias_e_limites();
   sercoeff_acessor_nomeado();
+  serhang_arcsin_arccos_ordens_altas();
+  serhang_arccos_mesmo_mecanismo();
+  serhang_irmaos_nao_arcsin();
+  serhang_rota_laurent();
+  serhang_argumentos_vizinhos();
+  serhang_controles_discriminantes();
+  serhang_ausencias_intactas();
+  serhang_ramo_ninho_base_negativa();
+  serhang_ramo_controles_positivos_colapsam();
   cov_numericos_contra_oraculo_externo();
   return report("cobertura-series-limites valida");
 }
