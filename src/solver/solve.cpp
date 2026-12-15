@@ -6,7 +6,8 @@
 //     quadratico pela formula; CUBICAS por Cardano (depressegamento + discriminante: casus
 //     irreducibilis trigometrico, um-real por radicais de cubo, multiplas racionais);
 //     QUARTICAS por forma bicadrática (radicais aninhados) ou Ferrari com resolvente racional
-//     quadrada (duas quadraticas); irredutiveis fecham em root_of(p,k) sob ClosedFormPolicy::
+//     quadrada (duas quadraticas); redutiveis sem raiz racional fecham pela fatoração-Q
+//     explícita + duas Bhaskara [GAP-AJ/SHC-065]; irredutiveis fecham em root_of(p,k) sob ClosedFormPolicy::
 //     RootObjects (dominio nao-Real) — enumeração formal completa, indices 0..grau-1;
 //   * sob SolveDomain::Real raizes complexas são filtradas; um caso um-real fecha COMPLETO,
 //     enquanto o par complexo conjugado vira status Unknown (parcial honesto — gap D28);
@@ -55,6 +56,7 @@ using solver_detail::even_quartic_roots;
 using solver_detail::ferrari_rational_factorization;
 using solver_detail::is_even_quartic;
 using solver_detail::probe_rational_root;
+using solver_detail::rational_quartic_factor_roots;
 
 bool valid_unknowns(const std::vector<Expression>& unknowns) {
   if (unknowns.empty()) return false;
@@ -219,7 +221,9 @@ std::vector<Expression> without_complex_numbers(std::vector<Expression> roots) {
 }
 
 // Ramo quartico: bicadraticas fecham por radicais aninhados; Demais tentam Ferrari com
-// resolvente racional quadrada. Sem isso (ou sob Real sem classificacao de realidade — Sturm)
+// resolvente racional quadrada. Quando os dois ramos acima falham, a fatoracao Q explicita
+// [GAP-AJ/SHC-065] fecha as redutiveis sem raiz racional (duas Bhaskara sobre fatores inteiros
+// verificados por expansao). Sem nada disso (ou sob Real sem classificacao de realidade — Sturm)
 // a ausencia e honesta: NotSupported, nunca palpite.
 RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, SolveDomain domain,
                               std::size_t trial_limit) {
@@ -229,13 +233,23 @@ RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, So
              "resíduo quártico: bicustrata por radicais aninhados ou Ferrari com resolvente");
   if (is_even_quartic(coeffs)) {
     const auto even = even_quartic_roots(coeffs, domain == SolveDomain::Real);
-    if (!even) return root_failed(FailureKind::NotSupported);
-    result.roots = *even;
-    return result;
+    if (even) {
+      result.roots = *even;
+      return result;
+    }
+  } else {
+    const auto ferrari = ferrari_rational_factorization(coeffs, trial_limit);
+    if (ferrari) {
+      result.roots = domain == SolveDomain::Real ? without_complex_numbers(*ferrari) : *ferrari;
+      return result;
+    }
   }
-  const auto ferrari = ferrari_rational_factorization(coeffs, trial_limit);
-  if (!ferrari) return root_failed(FailureKind::NotSupported);
-  result.roots = domain == SolveDomain::Real ? without_complex_numbers(*ferrari) : *ferrari;
+  const auto factored = rational_quartic_factor_roots(coeffs, trial_limit);
+  if (!factored) return root_failed(FailureKind::NotSupported);
+  TRACE_STEP("solve/q_factor_quartic", dense_to_expression(coeffs, var), list(*factored),
+             "[GAP-AJ] quartica redutivel em Q sem raizes racionais: duas Bhaskara sobre"
+             " fatoracao inteira verificada por expansao");
+  result.roots = domain == SolveDomain::Real ? without_complex_numbers(*factored) : *factored;
   return result;
 }
 

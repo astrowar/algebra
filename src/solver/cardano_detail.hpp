@@ -82,6 +82,14 @@ std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeff
 std::optional<std::vector<Expression>> ferrari_rational_factorization(
     const DensePoly& coeffs, std::size_t trial_limit);
 
+// [GAP-AJ/SHC-065] Quartica REDUTÍVEL sobre Q sem raizes racionais: fatoracao inteira explicita
+// (s^2+b s+c)(s^2+d s+e) por Gauss + duas formulas de Bhaskara nos fatores escalados por L.
+// O testemunho só vira raizes apos verificacao de expansao coeficiente-a-coeficiente contra o
+// polinomio ORIGINAL; fora do caso (irredutivel ou teto de sondagem) nullopt — a ausencia do
+// roteador (NotSupported) permanece intacta e nunca vira palpite.
+std::optional<std::vector<Expression>> rational_quartic_factor_roots(
+    const DensePoly& coeffs, std::size_t trial_limit);
+
 // [SLD-03] Certificado de estrutura aritmetica (unidade privada): informa a POSSE de rotulos
 // RootOf sem alterar a emissao por si. Vereda sonoro:
 //   Irreducible          — PROVADO irredutivel sobre Q (graus 2-3: sem raiz racional basta por

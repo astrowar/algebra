@@ -426,7 +426,13 @@ namespace {
 
 // Escala um quártico racional para MÔNICO INTEIRO: F(s) = L⁴·p(s/L), L = lcm(dos denominadores).
 // Por Gauss, as fatorações de p sobre Q correspondem às de F sobre Z com fatores mônicos inteiros.
-std::vector<Rational> scale_quartic_to_integers(const DensePoly& coeffs) {
+// O ESCALA L viaja junto: as raizes de p se recuperam dos fatores inteiros escalados por L².
+struct ScaledQuartic {
+  std::vector<Rational> poly;   // F(s) mônico inteiro, grau crescente
+  Integer scale;                // L
+};
+
+ScaledQuartic scale_quartic_to_integers(const DensePoly& coeffs) {
   const auto monic = normalize_monic(coeffs);   // escalares nao alteram redutibilidade
   std::vector<Integer> denominators;
   for (const Rational& coeff : *monic) denominators.push_back(coeff.denominator());
@@ -435,43 +441,72 @@ std::vector<Rational> scale_quartic_to_integers(const DensePoly& coeffs) {
   for (std::size_t index = 0; index < 5; ++index)
     scaled[index] = canon_rat_mul((*monic)[index],
                                   Rational(scale.pow(static_cast<unsigned>(4 - index))));
-  return scaled;
+  return ScaledQuartic{scaled, scale};
 }
 
+// Testemunha da fatoração F=(s²+bs+c)(s²+ds+e) em Z[s] (Gauss): os quatro coeficientes
+// INTEIROS que fecham as relações b+d=A; c+e+b·d=B; b·e+c·d=C; c·e=D0.
+struct IntegerFactorPair {
+  Rational b;
+  Rational c;
+  Rational d;   // A − b
+  Rational e;   // D0 / c
+};
+
 // Teste do par de constantes (c, e=D0/c) na fatoração F=(s²+bs+c)(s²+ds+e):
-// d=A−b; b(e−c)=C−A·c; c+e+b·d=B. Todos os candidatos são INTEIROS (Gauss).
-bool constant_pair_witness(const std::vector<Rational>& big, const Rational& c) {
+// d=A−b; b(e−c)=C−A·c; c+e+b·d=B. Todos os candidatos são INTEIROS (Gauss). Captura o
+// testemunho quando todas as relações fecham em aritmética racional EXATA.
+std::optional<IntegerFactorPair> find_factor_pair(const std::vector<Rational>& big,
+                                                 const Rational& c) {
   const Rational quad = big[3];
   const Rational lin = big[1];
   const auto e = canon_rat_div(big[0], c);
-  if (!e || !e->is_integer()) return false;
+  if (!e || !e->is_integer()) return std::nullopt;
   const auto numerator = canon_rat_div(canon_rat_add(lin, canon_rat_neg(canon_rat_mul(quad, c))),
                                        canon_rat_add(*e, canon_rat_neg(c)));
   if (*e != c) {
-    if (!numerator || !numerator->is_integer()) return false;
-    const auto d = canon_rat_add(quad, canon_rat_neg(*numerator));
-    const auto sum = canon_rat_add(canon_rat_add(c, *e), canon_rat_mul(*numerator, d));
-    return sum == big[2];   // c + e + b·d = B fecha a ultima relacao
+    if (!numerator || !numerator->is_integer()) return std::nullopt;
+    const Rational b = *numerator;
+    const Rational d = canon_rat_add(quad, canon_rat_neg(b));
+    const Rational sum = canon_rat_add(canon_rat_add(c, *e), canon_rat_mul(b, d));
+    if (sum != big[2]) return std::nullopt;   // c + e + b·d = B fecha a ultima relacao
+    return IntegerFactorPair{b, c, d, *e};
   }
   // e == c: exige C − A·c = 0 e b² − A·b + (B − 2c) = 0 com raiz INTEIRA.
-  if (!canon_rat_add(lin, canon_rat_neg(canon_rat_mul(quad, c))).is_zero()) return false;
+  if (!canon_rat_add(lin, canon_rat_neg(canon_rat_mul(quad, c))).is_zero()) return std::nullopt;
   const Rational disc = canon_rat_add(
       canon_rat_mul(quad, quad),
       canon_rat_neg(canon_rat_mul(Rational{4},
           canon_rat_add(big[2], canon_rat_neg(canon_rat_mul(Rational{2}, c))))));
   const auto root = exact_sqrt(disc);
-  return root.has_value() && root->is_integer();
+  if (!root.has_value() || !root->is_integer()) return std::nullopt;
+  // disc ≡ A² (mod 4) ⇒ √disc ≡ A (mod 2) ⇒ b inteiro; a guarda de expansão revalida mesmo isso.
+  const auto b_half = canon_rat_div(rs(quad, *root), Rational{2});
+  if (!b_half) return std::nullopt;
+  return IntegerFactorPair{*b_half, c, canon_rat_add(quad, canon_rat_neg(*b_half)), *e};
 }
 
-// Busca exaustiva sobre pares (c, D0/c) de divisores inteiros de |D0|; nullopt = teto (ausência).
-std::optional<bool> search_quadratic_factor(const std::vector<Rational>& big,
-                                            std::size_t trial_limit) {
+// Resultado da busca exaustiva: witness capturado OU prova de esgotamento sem testemunha.
+// exhausted=false significa TETO alcancado (ausência por recurso, nunca lista truncada).
+struct FactorSearch {
+  std::optional<IntegerFactorPair> witness;
+  bool exhausted = false;
+};
+
+// Busca exaustiva sobre pares (c, D0/c) de divisores inteiros de |D0|.
+FactorSearch search_quadratic_factor(const std::vector<Rational>& big,
+                                    std::size_t trial_limit) {
   const auto candidates = divisor_candidates(big[0].numerator().abs(), trial_limit);
-  if (!candidates) return std::nullopt;
+  if (!candidates) return FactorSearch{};
+  FactorSearch result;
+  result.exhausted = true;
   for (const Rational& magnitude : *candidates)
     for (const Rational& signed_value : {magnitude, canon_rat_neg(magnitude)})
-      if (constant_pair_witness(big, signed_value)) return true;
-  return false;
+      if (const auto pair = find_factor_pair(big, signed_value)) {
+        result.witness = pair;
+        return result;
+      }
+  return result;
 }
 
 }  // namespace
@@ -499,12 +534,56 @@ PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t 
   if (degree <= 1) return PolyStructure::UnprovenAtThisDegree;   // constante/grau<2: sem claim
   if (degree <= 3) return PolyStructure::Irreducible;   // REDUTIVEL <=> tem raiz racional (grau)
   if (degree == 4) {
-    const auto factorization = search_quadratic_factor(scale_quartic_to_integers(poly),
-                                                       trial_limit);
-    if (!factorization) return PolyStructure::Capped;
-    return *factorization ? PolyStructure::HasQuadraticFactor : PolyStructure::Irreducible;
+    const FactorSearch search =
+        search_quadratic_factor(scale_quartic_to_integers(poly).poly, trial_limit);
+    if (!search.exhausted) return PolyStructure::Capped;
+    return search.witness ? PolyStructure::HasQuadraticFactor : PolyStructure::Irreducible;
   }
   return PolyStructure::UnprovenAtThisDegree;   // grau >= 5: sem provador barato sound (gap)
+}
+
+namespace {
+
+// Guarda de expansão: o produto (s²+bs+c)(s²+ds+e) deve reproduzir F coeficiente-a-coeficiente.
+// Testemunho jamais publicado sem verificação — falso-positivo da busca fica inalcançável.
+bool factor_product_matches(const std::vector<Rational>& big, const IntegerFactorPair& f) {
+  const Rational bd = rm(f.b, f.d);
+  const Rational cross = canon_rat_add(rm(f.b, f.e), rm(f.c, f.d));   // b·e + c·d
+  const DensePoly product = {rm(f.c, f.e), cross,
+                             canon_rat_add(canon_rat_add(f.c, f.e), bd),
+                             canon_rat_add(f.b, f.d), Rational{1}};
+  for (std::size_t index = 0; index < big.size(); ++index)
+    if (product[index] != big[index]) return false;
+  return true;
+}
+
+// Dedup estrutural determinístico (ordem de primeira aparição preservada).
+std::vector<Expression> unique_roots(std::vector<Expression> roots) {
+  std::vector<Expression> out;
+  for (Expression& root : roots)
+    if (std::find(out.begin(), out.end(), root) == out.end()) out.push_back(root);
+  return out;
+}
+
+}  // namespace
+
+std::optional<std::vector<Expression>> rational_quartic_factor_roots(
+    const DensePoly& coeffs, std::size_t trial_limit) {
+  if (coeffs.size() != 5 || coeffs[4].is_zero()) return std::nullopt;
+  const ScaledQuartic scaled = scale_quartic_to_integers(coeffs);
+  const FactorSearch search = search_quadratic_factor(scaled.poly, trial_limit);
+  if (!search.witness || !factor_product_matches(scaled.poly, *search.witness))
+    return std::nullopt;   // irredutível ou teto: ausência honesta, nunca palpite
+  // Gauss: F(s)=L⁴·p(s/L) ⇒ raizes de p são as de L²x²+(bL)x+c e L²x²+(dL)x+e (Bhaskara exata).
+  const IntegerFactorPair& f = *search.witness;
+  const Rational lead(scaled.scale);
+  const Rational quad_lead = canon_rat_mul(lead, lead);
+  std::vector<Expression> roots = quadratic_roots(quad_lead, canon_rat_mul(f.b, lead), f.c);
+  const std::vector<Expression> second =
+      quadratic_roots(quad_lead, canon_rat_mul(f.d, lead), f.e);
+  if (roots.empty() || second.empty()) return std::nullopt;   // Bhaskara falhou: não publicar parcial
+  roots.insert(roots.end(), second.begin(), second.end());
+  return unique_roots(std::move(roots));
 }
 
 Expression dense_to_expression(const DensePoly& coeffs, const Expression& var) {
