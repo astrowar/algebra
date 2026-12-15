@@ -31,7 +31,13 @@ Repositório: C:/dev/algebra (C++17, MinGW UCRT, ctest). Read this whole file be
    A baseline de módulos FOI REMOVIDA: a política atual é teto absoluto de 200 KiB compilados
    POR MÓDULO (tools/module_budget.sh mede os objetos de build-embed; MAX_KB ajustável).
 6. Portões que VOCÊ deve manter verdes no seu build-dir:
-   - cmake --build <seu-build-dir> -j6 && ctest --test-dir <seu-build-dir> -j6 (100%)
+   - cmake --build <seu-build-dir> -j<N/3> && ctest --test-dir <seu-build-dir> -j4 -R "<familia_do_modulo>|vizinhos" (100% da camada rápida + módulo+dependentes)
+     REGRA DE CAMADAS: o executor NUNCA roda clean build nem a suíte inteira. Build é
+     INCREMENTAL no build-dir PERSISTENTE (um por frente/worktree); reconfigurar o CMake só
+     quando `CMakeLists.txt` ou `tools/modules.manifest` mudou. A suíte COMPLETA e o perfil real
+     (HY-03) são papel do ORQUESTRADOR, uma vez por integração, no estado mesclado.
+     NUNCA apague o build-dir: se o build parecer errado, REPORTE em vez de limpar.
+     Com 3 frentes paralelas na mesma máquina, o `-j` de cada uma divide os núcleos.
    - python tools/function_length.py --check (corpo >30 linhas falha; violações grandfathered
      não podem PIORAR)
    - tools/module_budget.sh --check (mede bytes compilados por módulo via objetos do perfil
