@@ -617,15 +617,26 @@ void audit_term(const Expression& term, AuditState& state) {
 
 // Prova de zero de um coeficiente coletado: full_simplify puro; expand como segunda chance
 // (distributividade sobre produtos mistos); depois o MESMO par sob a hipótese de domínio x>0 —
-// identidades com ramo (expoentes fracionários) só valem lá, e a casa passa a usá-las quando
-// BUG-19/20 landear. Nenhum outro atalho: o que reste NÃO está provado.
+// identidades com ramo (expoentes fracionários) só valem lá. [BUG-23] Composições profundas de
+// peso×mudança fracionária NÃO fecham numa única passagem (medição: balde do resíduo de y''+xy=0
+// exige uma segunda rodada simplify↔expand sob o domínio): ponto-fixo ACOTADO de até 3 rodadas
+// dobradas. Sound: só aceita igualdade ESTRUTURAL a 0 e cada round reusa exclusivamente as
+// candidatas existentes (sem nova verdade canônica); controles negativos (δ incoêrente, ν
+// simbólico) seguem não-fechando em qualquer rodada.
+constexpr int PROOF_ZERO_EXTRA_ROUNDS = 3;
+
 bool proof_zero(const Expression& coefficient, const Assumptions& domain) {
   const Expression simplified = full_simplify(coefficient);
   if (expr_equal(simplified, number(0))) return true;
   if (expr_equal(full_simplify(expand(simplified)), number(0))) return true;
-  const Expression assumed = full_simplify(coefficient, domain);
-  if (expr_equal(assumed, number(0))) return true;
-  return expr_equal(full_simplify(expand(assumed), domain), number(0));
+  Expression assumed = full_simplify(coefficient, domain);
+  for (int round = 0; round <= PROOF_ZERO_EXTRA_ROUNDS && !assumed.is_null(); ++round) {
+    if (expr_equal(assumed, number(0))) return true;
+    assumed = full_simplify(expand(assumed), domain);
+    if (expr_equal(assumed, number(0))) return true;
+    assumed = full_simplify(assumed, domain);
+  }
+  return false;
 }
 
 bool audit_proven(const AuditState& state) {

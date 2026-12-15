@@ -151,28 +151,82 @@ void edo008_2_mudanca_bessel_sobre_x2() {
         "Bessel/X² caseia direto na forma Laurent monizada (camada 1)");
 }
 
+// Família esperada da camada-peso montada À MÃO: C#1·x^a·J_ν(u) + C#2·x^a·Y_ν(u) com as
+// constantes publicadas — igualdade estrutural exata (helper dos grupos peso/Airy).
+Expression expected_weighted_bessel_pair(const SymbolicOdeResult& res, const Expression& order,
+                                         const Expression& weight, const Expression& argument) {
+  return make_add({make_mul({symbol(res.constants[0]),
+                             make_mul({weight, special_function(SpecialFunction::BesselJ,
+                                                                order, argument)})}),
+                   make_mul({symbol(res.constants[1]),
+                             make_mul({weight, special_function(SpecialFunction::BesselY,
+                                                                order, argument)})})});
+}
+
 void edo008_2_peso_y_menos_x_ao_quadrado() {
   group("edo008_2_peso_y_menos_x_ao_quadrado");
   // Camada 2 (peso+mudança): y''+x²y=0 ⇒ y=√x·{J_{±1/4}(x²/2), ...}. A identidade foi
   // confirmada INDEPENDENTEMENTE por mpmath dps60 (resíduo da substituição ~1e-21 nas pontas
-  // 1.3 e 2.1 — numeric-evidence fora do repo). Prova simbólica depende de full_simplify com
-  // expoente fracionário (BUG-19/20 na frente irmão): enquanto pendente, a saída HONESTA é
-  // ausência tipada ResourceLimit — jamais valor não provado. O teste passa nos dois mundos.
+  // 1.3 e 2.1 — numeric-evidence fora do repo). [BUG-23] O resíduo FECHA em HEAD (fix
+  // shifted_exponent `b630e03` + ponto-fixo acotado do auditório): o ramo dual antigamente
+  // tolerava ausência; agora a publicação verificada é OBRIGATÓRIA (pin estrito — regressão
+  // volta vermelha em vez de passar silenciosamente pelo outro mundo).
   OdeSpec spec;
   spec.kind = OdeClass::SpecialODE;
   spec.parameter = rational(1, 4);
   const Expression x = X();
   spec.coeffs = {pow(x, number(2)), number(0), number(1)};
   const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
-  if (!res.family.is_null()) {
-    const std::string dumped = format(res.family);
-    check(res.residual_verified && dumped.find("BesselJ") != std::string::npos &&
-              res.conditions.has_positive(x),
-          "peso √x·J_{1/4}(x²/2) publicado SOMENTE com resíduo verificado");
-  } else {
-    check(res.failure == FailureKind::ResourceLimit,
-          "peso devolve AUSÊNCIA tipada (ResourceLimit) enquanto BUG-19/20 pendente");
-  }
+  check(!res.family.is_null() && res.residual_verified && res.constants.size() == 2,
+        "peso √x·J_{1/4}(x²/2) PUBLICA família com resíduo provado zero ([BUG-23] fechado)");
+  if (res.family.is_null() || res.constants.size() != 2) return;
+  const Expression u = make_mul({rational(1, 2), pow(x, number(2))});
+  check(expr_equal(res.family,
+                   expected_weighted_bessel_pair(res, rational(1, 4),
+                                                pow(x, rational(1, 2)), u)),
+        "família é EXATAMENTE √x·{C#1J_{1/4}(x²/2)+C#2Y_{1/4}(x²/2)} (estrutura à mão)");
+  check(res.conditions.has_positive(x), "domínio declarado x>0 viaja com a camada-peso");
+}
+
+// Pegadinhas NEGATIVAS do grupo Airy: δ=a²−c²ν² incoêrente (ν=1/4 em vez de ±1/3) ⇒ resíduo
+// não fecha; ν simbólico sem hipótese ⇒ consistência não-provável. Ambos DEVEM recusar.
+void check_airy_negative_controls(const OdeSpec& spec) {
+  OdeSpec wrong_order = spec;
+  wrong_order.parameter = rational(1, 4);
+  const SymbolicOdeResult trapped = symmath::ode_solve_exact(wrong_order);
+  check(trapped.family.is_null() && trapped.failure == FailureKind::ResourceLimit &&
+            !trapped.residual_verified,
+        "y''+xy=0 com ν=1/4: AUSÊNCIA tipada (resíduo não fecha — honestidade > plausível)");
+  OdeSpec symbolic_order = spec;
+  symbolic_order.parameter = Nu();
+  const SymbolicOdeResult unknown = symmath::ode_solve_exact(symbolic_order);
+  check(unknown.family.is_null() && unknown.failure == FailureKind::ResourceLimit,
+        "y''+xy=0 com ν simbólico: AUSÊNCIA (δ inconsistente não provável)");
+}
+
+void edo008_3_airy_parametrica() {
+  group("edo008_3_airy_parametrica");
+  // EDO-008.3 (frente paramétrica): y''+xy=0 casa na dedução paramétrica (a=1/2, c=3/2,
+  // b=2/3, ν=1/3): base √x·{J_{1/3}(2x^{3/2}/3), Y_{1/3}(...)} — identidade conferida POR
+  // EVIDÊNCIA EXTERNA mpmath dps60 (resíduos ~1e-11 por diferenças finitas nas pontas
+  // x∈{0.9,1.7,2.5}; controle ν=1/4→resíduo NÃO-nulo — numeric-evidence fora do repo).
+  // Rotular Ai/Bi exige regra definidora Z''=z·Z no descritor — gap separado anotado no TODO.
+  const Expression x = X();
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.parameter = rational(1, 3);
+  spec.coeffs = {x, number(0), number(1)};
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(!res.family.is_null() && res.residual_verified && res.constants.size() == 2,
+        "y''+xy=0 caseia como ordem ±1/3 com resíduo PROVADO (porta destravada por BUG-23)");
+  if (res.family.is_null() || res.constants.size() != 2) return;
+  const Expression u = make_mul({rational(2, 3), pow(x, rational(3, 2))});
+  check(expr_equal(res.family,
+                   expected_weighted_bessel_pair(res, rational(1, 3),
+                                                pow(x, rational(1, 2)), u)),
+        "família é EXATAMENTE √x·{C#1J_{1/3}(⅔x^{3/2})+C#2Y_{1/3}(⅔x^{3/2})} (estrutura à mão)");
+  check(res.conditions.has_positive(x), "domínio declarado x>0 (ramo fracionário de x^{3/2})");
+  check_airy_negative_controls(spec);
 }
 
 // Helpers dos negativos: um por canal de recusa (checks/mensagens intactos).
@@ -337,6 +391,7 @@ int run_special_functions() {
   edo008_2_mudanca_bessel_sobre_x2();
   edo008_2_bessel_modificada();
   edo008_2_peso_y_menos_x_ao_quadrado();
+  edo008_3_airy_parametrica();
   edo008_negativos();
   edo008_numeric_evidence_meio_inteiro();
   return report("edo008 funcoes especiais");
