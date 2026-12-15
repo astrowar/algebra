@@ -822,6 +822,156 @@ void golden_fam_c_tan_one_complete() {
         "[F2 sub-lote C] tan(x)=c símbolo: família publicada mas BranchLimited (nunca Complete)");
 }
 
+// ==================== GAP-AB / SHC-054 (micro-lote DEC-47) ====================
+// Argumento AFIM de TAN entra na dobra do sub-lote C ao lado de sin/cos: tan(a·x+b)=c com
+// a,b∈Q concretos. MESMA machinery (split+read_affine+base_angles+canon_rat_div), com duas
+// diferenças estruturais já argumentadas no arquivo: (i) período π (nunca 2π — pegadinha prep
+// §3 linha 6, agora sob escala 1/a) e (ii) SEM refutação |c|>1, pois tan é sobrejetiva em ℝ
+// (espelho do gate do mono, trig_mono_folder). Exclusão de polos NÃO exige condition extra:
+// arctan(c)∈(−π/2,π/2) aberto + translação por π + escala por a≠0 preservam distância ≢ π/2
+// (mod π) — mesmo argumento estrutural pinado no mono. Corpus: âncoras de rede calculadas À
+// PARTE no host (não pelo motor); resíduos da equação ORIGINAL via std::tan tol 1e-10.
+
+void golden_fam_c_tan_affine_core() {
+  group("famc_tan_affine_core");   // GAP-AB/SHC-054 [GAP-AB]: núcleo P13 tan(2x)=1
+  const SolutionSet solved =
+      solve_affine_real(cond_equal(tan(number(2) * X()), number(1)));
+  check(solved.status == SolveStatus::Complete && solved.size() == 1 &&
+            !solved.proven_empty() && solved.conditions.has_integer(k_parameter()),
+        "[GAP-AB] tan(2x)=1 Real: Complete com gerador ÚNICO + integer(k) (tan não tem par ±)");
+  const std::vector<Expression> gens = family_generators(solved);
+  if (gens.size() != 1) {
+    check(false, "[GAP-AB] gerador único disponível para instanciar");
+    return;
+  }
+  bool residual_ok = true;   // bordas pedidas pelo lote: k∈{−2,−1,0,1}
+  for (long long n : {-2LL, -1LL, 0LL, 1LL}) {
+    bool ok = false;
+    const double value = eval_double_forward(generator_at_k(gens[0], n), &ok);
+    residual_ok = residual_ok && ok && std::abs(std::tan(2.0 * value) - 1.0) <= kTol;
+  }
+  check(residual_ok,
+        "[GAP-AB] M-host: tan(2·gerador[k→n])=1 ± 1e-10 para n∈{−2,−1,0,1} (equação original)");
+  // Rede esperada À PARTE (tan(2x)=1 ⇔ 2x=π/4+nπ ⇒ x=π/8+nπ/2): âncora independente do motor.
+  bool full_lattice = true;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice &&
+                   lattice_hit(gens, kPi / 8.0 + static_cast<double>(n) * kPi / 2.0, 3);
+  check(full_lattice,
+        "[GAP-AB] GOLDEN: rede π/8+πk/2 coberta (âncoras exatas calculadas à parte, sem o motor)");
+}
+
+void golden_fam_c_tan_affine_edges() {
+  group("famc_tan_affine_edges");   // GAP-AB/SHC-054 [GAP-AB]: slope negativo + c=0
+  // a<0: escala por −1/3 em Q exato; resíduo da equação ORIGINAL em k∈{−2,0,1}. Forma usada:
+  // literal racional number(−3) (canônico). O menos-UNÁRIO não dobrado (-number(3)) recusa em
+  // TODAS as dobras afins — fronteira pré-existente de canon do core, medida no probe deste lote.
+  const SolutionSet neg = solve_affine_real(cond_equal(tan(number(-3) * X()), number(1)));
+  check(neg.status == SolveStatus::Complete && neg.size() == 1 &&
+            neg.conditions.has_integer(k_parameter()),
+        "[GAP-AB] tan(−3x)=1 Real: Complete com gerador ÚNICO (escala −1/3 ∈ Q exato)");
+  bool residual_ok = true;
+  for (const Expression& gen : family_generators(neg))
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(
+          tan(number(-3) * generator_at_k(gen, n)), &ok);
+      residual_ok = residual_ok && ok && std::abs(value - 1.0) <= kTol;
+    }
+  check(residual_ok,
+        "[GAP-AB] M-host: tan(−3·gerador[k→n])=1 ± 1e-10 (slope negativo, equação original)");
+  // NEGATIVO medido (não-regressão): coeficiente por menos-unário NÃO-canônico recusa na dobra
+  // TAN idêntico ao que sin/cos já recusavam antes deste lote (ausência > palpite; canon é core).
+  const SolutionSet unary =
+      solve_affine_real(cond_equal(tan((-number(3)) * X()), number(1)));
+  check(unary.solutions.empty(),
+        "[GAP-AB] NEGATIVO: tan((−3)·x)=1 menos-unário não dobrado ⇒ recusa (mesma fronteira de sin/cos)");
+}
+
+void golden_fam_c_tan_affine_zero_rhs() {
+  group("famc_tan_affine_zero");   // GAP-AB/SHC-054 [GAP-AB]: zeros de tan(a·x) concretos
+  // c=0: zeros de tan(a·x) também são família concreta (c∈Q ⊃ {0}); rede nπ/(2a).
+  const SolutionSet zero = solve_affine_real(cond_equal(tan(number(2) * X()), number(0)));
+  check(zero.status == SolveStatus::Complete && zero.size() == 1 &&
+            !zero.proven_empty() && zero.conditions.has_integer(k_parameter()),
+        "[GAP-AB] tan(2x)=0 Real: Complete gerador ÚNICO (período π sob escala 1/2)");
+  bool zero_residual = true;
+  for (const Expression& gen : family_generators(zero))
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(tan(number(2) * generator_at_k(gen, n)), &ok);
+      zero_residual = zero_residual && ok && std::abs(value) <= kTol;
+    }
+  check(zero_residual, "[GAP-AB] M-host: tan(2·gerador[k→n])=0 ± 1e-10 (zeros, equação original)");
+}
+
+void golden_fam_c_tan_affine_offset() {
+  group("famc_tan_affine_offset");   // GAP-AB/SHC-054 [GAP-AB]: ângulo composto b≠0 literal
+  // tan(2x+π/6)=1 ⇒ x=(π/4+πk−π/6)/2 = π/24+πk/2: o offset concreto entra pela machinery do
+  // sub-lote C (folhas Racional/π já admitidas em read_affine); rede esperada À PARTE no host.
+  const SolutionSet solved =
+      solve_affine_real(cond_equal(tan(number(2) * X() + pi() / number(6)), number(1)));
+  check(solved.status == SolveStatus::Complete && solved.size() == 1 &&
+            !solved.proven_empty() && solved.conditions.has_integer(k_parameter()),
+        "[GAP-AB] tan(2x+π/6)=1 Real: Complete gerador ÚNICO (offset π dentro da dobra afim)");
+  bool residual_ok = true;
+  for (const Expression& gen : family_generators(solved))
+    for (long long n : {-2LL, 0LL, 1LL}) {
+      bool ok = false;
+      const double value = eval_double_forward(
+          tan(number(2) * generator_at_k(gen, n) + pi() / number(6)), &ok);
+      residual_ok = residual_ok && ok && std::abs(value - 1.0) <= kTol;
+    }
+  check(residual_ok,
+        "[GAP-AB] M-host: tan(2·gerador[k→n]+π/6)=1 ± 1e-10 (ângulo composto, equação original)");
+  bool full_lattice = true;
+  for (long long n = -3; n <= 3; ++n)
+    full_lattice = full_lattice &&
+                   lattice_hit(family_generators(solved),
+                               kPi / 24.0 + static_cast<double>(n) * kPi / 2.0, 3);
+  check(full_lattice,
+        "[GAP-AB] GOLDEN: rede π/24+πk/2 coberta (âncoras exatas à parte, sem o motor)");
+}
+
+void golden_fam_c_tan_affine_guards() {
+  group("famc_tan_affine_guards");   // GAP-AB/SHC-054 [GAP-AB]: guardas sem regressão
+  // Discriminador direto do gate: |c|>1 só refute nas dobras ACOTADAS; tan é sobrejetiva em ℝ,
+  // logo tan(2x)=2 fecha POPULADO (sem a guarda kind!=Tan isto viraria Complete+vazio FALSO).
+  const SolutionSet big = solve_affine_real(cond_equal(tan(number(2) * X()), number(2)));
+  check(big.status == SolveStatus::Complete && big.size() == 1 && !big.proven_empty(),
+        "[GAP-AB] tan(2x)=2 Real: Complete POPULADO — bound |c|≤1 não vale para tan (sobrejetiva)");
+  bool residual_ok = false;
+  for (const Expression& gen : family_generators(big)) {
+    bool ok = false;
+    const double value = eval_double_forward(tan(number(2) * generator_at_k(gen, 1)), &ok);
+    residual_ok = ok && std::abs(value - 2.0) <= kTol;
+  }
+  check(residual_ok, "[GAP-AB] M-host: tan(2·gerador[k→1])=2 ± 1e-10 (arctan(2) ≈ 1.10714872)");
+}
+
+void golden_fam_c_tan_affine_absence() {
+  group("famc_tan_affine_absence");   // GAP-AB/SHC-054 [GAP-AB]: portas honestas intactas
+  // c símbolo sem hypothesis ⇒ BranchLimited POPULADO (DEC-S1=A; inferência vedada).
+  const SolutionSet symc =
+      solve_affine_real(cond_equal(tan(number(2) * X()), symbol("c")));
+  check(symc.status == SolveStatus::BranchLimited && symc.size() == 1 &&
+            symc.conditions.has_integer(k_parameter()) && !symc.proven_empty(),
+        "[GAP-AB] tan(2x)=c símbolo: BranchLimited POPULADO (porteiro DEC-S1=A, nunca Complete)");
+  // Ausências honestas IRMÃS permanecem IDÊNTICAS (ausência > palpite, DEC-09=A/SLD-07).
+  const SolutionSet syma =
+      solve_affine_real(cond_equal(tan(symbol("a") * X()), number(1)));
+  check(syma.failure == FailureKind::NotSupported && syma.solutions.empty(),
+        "[GAP-AB] NEGATIVO: tan(a·x)=1 com a símbolo ⇒ NotSupported (hipótese exigida, sub-lote D)");
+  const SolutionSet symb =
+      solve_affine_real(cond_equal(tan(number(2) * X() + symbol("b")), number(1)));
+  check(symb.failure == FailureKind::NotSupported && symb.solutions.empty(),
+        "[GAP-AB] NEGATIVO: tan(2x+b)=1 com b símbolo ⇒ NotSupported (ausência honesta)");
+  const SolutionSet quad =
+      solve_affine_real(cond_equal(tan((X() - number(1)) * (X() - number(1))), number(1)));
+  check(quad.failure == FailureKind::NotSupported && quad.solutions.empty(),
+        "[GAP-AB] NEGATIVO: tan((x−1)²)=1 argumento não-linear ⇒ NotSupported (SLD-07 intacto)");
+}
+
 void golden_fam_c_affine_sin_scaled() {
   group("famc_affine_sin_scaled");   // GOLDEN OBRIGATÓRIO prep §3 linha 7
   // sin(2x−π/3)=0 ⇒ x ∈ rede π/6+πk/2: a escala 1/a divide o período (2π/2 → π na variável u,
@@ -923,6 +1073,12 @@ void register_fam_c_scenarios() {
   run(golden_fam_c_cos_half_complete);
   run(golden_fam_c_cos_zero_and_proven_empty);
   run(golden_fam_c_tan_one_complete);
+  run(golden_fam_c_tan_affine_core);
+  run(golden_fam_c_tan_affine_edges);
+  run(golden_fam_c_tan_affine_zero_rhs);
+  run(golden_fam_c_tan_affine_offset);
+  run(golden_fam_c_tan_affine_guards);
+  run(golden_fam_c_tan_affine_absence);
   run(golden_fam_c_affine_sin_scaled);
   run(golden_fam_c_affine_families);
   run(golden_fam_c_affine_absence);
