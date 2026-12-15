@@ -447,10 +447,15 @@ OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, con
 // ============ EDO-001 Dormand–Prince 5(4): adaptativo com estimativa de erro LOCAL ============
 //
 // A MATRIZ DE ESTÁGIOS é a de Dormand–Prince (linhas verificáveis: somas das linhas reproduzem as
-// abscissas c_i EXATAMENTE — pinadas nos testes). O par embarcado NÃO vem de memória: o vetor de
-// ordem 4 b* = (1/12, 0, 10/21, 5/12, 0, 1/42) foi DERIVADO resolvendo as condições de ordem
-// Σ bᵢ·cᵢ^(k−1) = 1/k, k≤4, sobre essa mesma matriz — soma exata 1 e ordem comprovada por prova
-// algébrica (numeric-evidence no relatório). Sem 7º estágio: o peso dele em ambos os vetores é zero,
+// abscissas c_i EXATAMENTE — pinadas nos testes). O par embarcado NÃO vem de memória: o vetor
+// b* = (1/12, 0, 10/21, 5/12, 0, 1/42) tem soma exata 1 e fecha as condições de ordem até ORDEM
+// ARBÓREA 3 sob checagem de árvore completa — a ordem 4 NÃO se sustenta para este par: o monômio
+// d0·d1³ dá coeficiente exato 1/24 contra 5/66 do b*, e Σ bᵢ·cᵢ⁴ = 119/600 ≠ 1/5 (refinamento
+// empírico [3.06 3.03 3.01 3.01]). Verificador PERMANENTE da família: `python tools/order_check.py`
+// (rc=0: DP5-b5=5, DP5-b4=3, RKF_B4=4 — a tool nunca fica órfã como fonte única). b* permanece
+// válido como ESTIMADOR LOCAL do controlador (erro local |y5−y4|); nada disto é defeito do
+// integrador — a garantia pública só afirma o que é provado (disciplina BoundKind::Unknown).
+// Sem 7º estágio: o peso dele em ambos os vetores é zero,
 // removê-lo é bytes grátis (prioridade TAMANHO do dono). Estimativa local = norma escalada
 // max_i |y5−y4|_i / (abs_tol + rel_tol·|y_i|) <= 1 aceita; controlador safety 0.9, expoente −1/5,
 // fator preso em [1/5, 5]. Passos saem do controlador em double e voltam a RACIONAIS com denominador
