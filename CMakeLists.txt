@@ -373,6 +373,11 @@ endif()
 if(BASH_EXECUTABLE)
   add_test(NAME api_docs_inventory
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/regen_api_inventory.sh --check)
+  # [OBS-TRACE-LINALG] gate: flag OFF evapora os args de TRACE_STEP — sem este gate um call site
+  # mal tipado do canal de trace nunca e exercitado pelo ctest diario (defeito nasceu assim).
+  add_test(NAME trace_gate
+           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/trace_gate.sh ${CMAKE_SOURCE_DIR})
+  set_tests_properties(trace_gate PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
   add_test(NAME api_surface_signatures
            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/gen_api_surface.sh --check)
   # Análise estática custa ~12 s por varredura completa; fica fora da execução diária e
