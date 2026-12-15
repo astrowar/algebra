@@ -3121,12 +3121,14 @@ void register_sld07_scenarios() {
 
 void run_f3_registrations();   // SOLV-F3 fatia-1 (definida mais abaixo)
 namespace { void register_faa_alpha_scenarios(); }   // DEC-47 GAP-AA-α (definida mais abaixo)
+namespace { void register_harmu_unario_scenarios(); }   // [HARM-UN] harmônico×menos-unário (definida mais abaixo)
 void run_f3b_registrations();  // SOLV-F3 fatia-2 (definida mais abaixo)
 void run_dec37_registrations();   // DEC-37 GAP-I (definida mais abaixo)
 
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run(register_faa_alpha_scenarios);   // DEC-47 GAP-AA-α fold harmônico de ZEROS
+  run(register_harmu_unario_scenarios);   // [HARM-UN] wire read_affine_folded no fold harmônico
   run_f2_family_registrations();
   register_f1_poly_scenarios();
   run(dec15_provenance_values_e_testemunha);
@@ -4213,7 +4215,8 @@ void golden_faa_alpha_refusals_named() {
       {"coef-irracional", pow(number(2), rational(1, 2)) * sin(X()) + cos(X())},
       {"offset-simbolo", sin(number(2) * X() + symbol("b")) + cos(number(2) * X())},
       {"arg-defasado-fora-do-alpha", sin(X()) + cos(X() + pi())},
-      {"half-slope-fronteira-de-leitor", sin(X() / number(2)) + cos(X() / number(2))},
+      // [DEC-53] entrada half-slope REMOVIDA daqui: era recusa pineada até DEC-53 sob fold
+      // harmônico×menos-unário; pin AFIRMATIVO discriminante: harmu_halfslope_dec53_pin.
   };
   for (const auto& item : refusals) {
     const SolutionSet s = solve_real_for(cond_equal(item.second, number(0)), X());
@@ -4313,6 +4316,168 @@ void register_faa_alpha_scenarios() {
 }
 
 }  // namespace
+
+// ==================== [HARM-UN] fold harmônico × menos-unário: wire read_affine_folded (follow-up AA-α §10.3) ====
+// A·sin(θ)+B·cos(θ)=0 com θ = −(a·x+b), sinal NÃO dobrado (canônico da casa emite −u como
+// mul({-1,u}), CONS-01). Esperados calculados À PARTE e congelados ANTES de editar
+// (tmp/exec-harm-unario/PRE_record.md §2): paridade sin(−t)=−sin t / cos(−t)=cos t converte para
+// ângulo positivo; a prova de completude do fold α (tanθ=−B/A, rede (base+πk−b)/a) é INVARIANTE
+// sob a↦−a ⇒ âncoras à mão batem com a rede publicada. Resíduos SEMPRE na equação ORIGINAL
+// (com o sinal), tol canônica kTol=1e-10 rotulada [numeric-evidence]; status/conditions são Q exato.
+// RED pinado pré-edição (PRE_corpus.txt): U1–U4 eram NotSupported+vazio; V1–V5 recusam idêntico.
+
+namespace {   // [HARM-UN] MESMO namespace anônimo do resto do TU (helpers X()/kTol/... visíveis)
+// Menos-unário não dobrado: mesma forma canônica usada pelos grupos g1_unario_* vizinhos.
+Expression harmu_neg(const Expression& u) { return mul({number(-1), u}); }
+
+void golden_harmu_neg_scaled_core() {
+  group("harmu_neg_scaled_core");   // [HARM-UN] caso central U1: sin(−(2x))+cos(−(2x))=0 (RED pinado)
+  const Expression arg = harmu_neg(mul({number(2), X()}));
+  const SolutionSet solved = solve_real_for(cond_equal(sin(arg) + cos(arg), number(0)), X());
+  check(harm_family_ok(solved) && solved.size() == 1,
+        "[HARM-UN] sin(−(2x))+cos(−(2x))=0 Real: Complete provado + integer(k) (retry wired)");
+  const std::vector<Expression> gens = family_generators(solved);
+  if (gens.size() != 1) {
+    check(false, "[HARM-UN] gerador único disponível para instanciar");
+    return;
+  }
+  // Rede [exact] À MÃO (PRE §2): por paridade ⇔ tan(2x)=1 ⇒ x = π/8 + π·m/2, sem o motor.
+  bool lattice = true;
+  for (long long n = -3; n <= 3; ++n)
+    lattice = lattice && lattice_hit(gens, kPi / 8.0 + static_cast<double>(n) * kPi / 2.0, 3);
+  check(lattice, "[HARM-UN] GOLDEN exato: rede π/8+π·k/2 coberta (âncoras à parte, PRE_record §2)");
+  check(faa_residuals_all(sin(arg) + cos(arg), gens),
+        "[HARM-UN][numeric-evidence] sin(−2v)+cos(−2v)<=1e-10 no gerador[k→n] (equação ORIGINAL)");
+  // Discriminação de SINAL: a rede correta dá x(0)=+π/8; a trocada (−π/8) deixaria resíduo √2 ≫ tol.
+  bool ok = false;
+  const double at_zero = eval_double_forward(generator_at_k(gens[0], 0), &ok);
+  check(ok && std::abs(at_zero - kPi / 8.0) <= kTol && std::abs(at_zero + kPi / 8.0) > 100 * kTol,
+        "[HARM-UN] discriminação de sinal: x(0)=+π/8 (não −π/8 — residuo √2 refutaria)");
+}
+
+void golden_harmu_compound_angles() {
+  group("harmu_compound_angles");   // [HARM-UN] ângulos negativos compostos: −(x+1) e −(3x+π)
+  const Expression c1 = harmu_neg(add({X(), number(1)}));            // -(x+1)
+  const SolutionSet s2 = solve_real_for(cond_equal(sin(c1) + cos(c1), number(0)), X());
+  bool lat2 = harm_family_ok(s2) && family_generators(s2).size() == 1;
+  for (long long n = -2; n <= 2 && lat2; ++n)   // rede [exact]: tan(x+1)=1 ⇒ x = π/4−1+π·m
+    lat2 = lattice_hit(family_generators(s2), kPi / 4.0 - 1.0 + kPi * n, 3);
+  check(lat2 && faa_residuals_all(sin(c1) + cos(c1), family_generators(s2)),
+        "[HARM-UN] sin(−(x+1))+cos(−(x+1))=0: rede π/4−1+π·k + resíduo na eq ORIGINAL (M1)");
+  const Expression c3 = harmu_neg(add({mul({number(3), X()}), pi()}));   // -(3x+pi)
+  const SolutionSet s3 = solve_real_for(cond_equal(sin(c3) + cos(c3), number(0)), X());
+  bool lat3 = harm_family_ok(s3) && family_generators(s3).size() == 1;
+  for (long long n = -3; n <= 3 && lat3; ++n)   // rede [exact]: 3x+π=π/4+πm ⇒ x = −π/4−π·m/3
+    lat3 = lattice_hit(family_generators(s3), -kPi / 4.0 - static_cast<double>(n) * kPi / 3.0, 3);
+  check(lat3 && faa_residuals_all(sin(c3) + cos(c3), family_generators(s3)),
+        "[HARM-UN] sin(−(3x+π))+cos(−(3x+π))=0: rede −π/4−π·k/3 + resíduo na eq ORIGINAL (M1)");
+}
+
+void golden_harmu_mixed_coeffs() {
+  group("harmu_mixed_coeffs");   // [HARM-UN] coeficientes mistos sobre ângulo negativo: 3sin−cos
+  const Expression arg = harmu_neg(mul({number(2), X()}));
+  const Expression lhs = mul({number(3), sin(arg)}) + mul({number(-1), cos(arg)});
+  const SolutionSet solved = solve_real_for(cond_equal(lhs, number(0)), X());
+  const std::vector<Expression> gens = family_generators(solved);
+  check(harm_family_ok(solved) && gens.size() == 1 && faa_residuals_all(lhs, gens),
+        "[HARM-UN] 3sin(−(2x))−cos(−(2x))=0: Complete + resíduo <=1e-10 na eq original (M-host)");
+  // Âncora [numeric-evidence] host atan (PRE §2): x(k=0) = −arctan(1/3)/2 ≈ −0.160165987429928.
+  constexpr double kHarmuArctanThirdHalf = 0.160875277198321;   // arctan(1/3)/2 [M-host python repr]
+  bool anchor_ok = gens.size() == 1;
+  if (anchor_ok) {
+    bool ok = false;
+    const double at_zero = eval_double_forward(generator_at_k(gens[0], 0), &ok);
+    anchor_ok = ok && std::abs(at_zero + kHarmuArctanThirdHalf) <= kTol;
+  }
+  check(anchor_ok,
+        "[HARM-UN][numeric-evidence] âncora independente x(k=0)=−arctan(1/3)/2 ± 1e-10 (host atan)");
+}
+
+void golden_harmu_parity_equivalence() {
+  group("harmu_parity_equivalence");   // [HARM-UN] PROPRIEDADE: rede de −(2x) == rede do equivalente por paridade
+  const Expression negarg = harmu_neg(mul({number(2), X()}));
+  const SolutionSet negcase = solve_real_for(cond_equal(sin(negarg) + cos(negarg), number(0)), X());
+  const SolutionSet parity_eq = solve_real_for(   // MESMA equação reescrita por paridade (M1, rota pura):
+      cond_equal(cos(number(2) * X()) - sin(number(2) * X()), number(0)), X());
+  bool same_lattice = harm_family_ok(negcase) && harm_family_ok(parity_eq) &&
+                      family_generators(negcase).size() == 1 &&
+                      family_generators(parity_eq).size() == 1;
+  for (long long n = -5; n <= 5 && same_lattice; ++n) {
+    bool ok = false;
+    const double v = eval_double_forward(generator_at_k(family_generators(negcase)[0], n), &ok);
+    same_lattice = ok && lattice_hit(family_generators(parity_eq), v, 5);
+  }
+  check(same_lattice,
+        "[HARM-UN] PROPRIEDADE: cada ponto da rede −(2x) cai na rede cos(2x)−sin(2x) (paridade, M1)");
+}
+
+void golden_harmu_refusals_intact() {
+  group("harmu_refusals_intact");   // [HARM-UN] portas honestas INTACTAS sob o retry (recusa nomeada)
+  const Expression u = harmu_neg(mul({number(2), X()}));
+  const std::vector<std::pair<const char*, Expression>> refusals = {
+      {"coef-A-zero", mul({number(0), sin(u)}) + cos(u)},                  // prova exige A!=0
+      {"coef-simbolo", sin(harmu_neg(mul({symbol("a"), X()}))) +
+                       cos(harmu_neg(mul({symbol("a"), X()})))},           // hipótese vedada DEC-09=A
+      {"produto-formas-GAPAD", sin(u) * cos(u)},                           // GAP-AD fora de escopo
+      {"nao-linear-neg-xsq", sin(harmu_neg(mul({X(), X()}))) +
+                             cos(harmu_neg(mul({X(), X()})))},             // SLD-07 intacto
+  };
+  for (const auto& item : refusals) {
+    const SolutionSet s = solve_real_for(cond_equal(item.second, number(0)), X());
+    check(s.failure == FailureKind::NotSupported && s.solutions.empty() &&
+              s.status != SolveStatus::Complete,
+          std::string("[HARM-UN] recusa nomeada: ") + item.first +
+              " => NotSupported + vazio (canal A5/M3, nunca publicacao)");
+  }
+  // β (c≠0) VETADO pela arbitragem AA-α: nenhuma publicação mesmo com sinal dobrado.
+  const SolutionSet beta = solve_real_for(cond_equal(sin(u) + cos(u), rational(1, 2)), X());
+  check(beta.solutions.empty() && beta.status != SolveStatus::Complete,
+        "[HARM-UN] NEGATIVO beta: c!=0 sem publicacao (vetado pela arbitracao AA-alpha)");
+}
+
+// Transformativa AFIRMATIVA DEC-53 do pin prévio da família faa_alpha (opção (a) da medição §6 do
+// REPORT): o caso sin(x/2)+cos(x/2)=0 ERA AUSÊNCIA/RECUSA firmemente pineada até DEC-53 sob fold
+// harmônico × menos-unário — quando o retry read_affine_folded ([HARM-UN], machinery do lote G1)
+// passou a dobrar sinal E converter pow(q,-1)→Q exato. Medido PRÉ-FLIP no estado corrente
+// (tmp/exec-harm-unario/PRE_FLIP_measurements.txt, HEAD 6c3d759+pacote): Complete + rede EXATA
+// −π/2+2π·m (por paridade tan(x/2)=−1 ⇒ x/2=−π/4+πm), resíduo M-host na eq ORIGINAL ≤3.33e-16.
+// NÃO ler a remoção em golden_faa_alpha_refusals_named como fechamento natural: é flip de contrato
+// sob DEC-53 registrada pelo orquestrador após abort nº31.
+void golden_harmu_halfslope_dec53_pin() {
+  group("harmu_halfslope_dec53_pin");   // [DEC-53] pin AFIRMATIVO discriminante do caso-flipped
+  const Expression lhs = sin(X() / number(2)) + cos(X() / number(2));
+  const SolutionSet solved = solve_real_for(cond_equal(lhs, number(0)), X());
+  check(harm_family_ok(solved) && solved.size() == 1,
+        "[DEC-53] half-slope no fold harmônico: Complete provado + integer(k) (flip pós-medido)");
+  const std::vector<Expression> gens = family_generators(solved);
+  bool anchor_ok = gens.size() == 1;
+  if (anchor_ok) {
+    bool lat = true;   // rede [exact] À MÃO: −π/2+2π·m (âncoras à parte, PRE_FLIP medido)
+    for (long long m = -3; m <= 3; ++m)
+      lat = lat && lattice_hit(gens, -kPi / 2.0 + 2.0 * kPi * static_cast<double>(m), 3);
+    check(lat, "[DEC-53] GOLDEN exato: rede −π/2+2π·m coberta (tan(x/2)=−1 por paridade)");
+    check(faa_residuals_all(lhs, gens),
+          "[DEC-53][numeric-evidence] sin(v/2)+cos(v/2)<=1e-10 no gerador[k→n] (eq ORIGINAL)");
+    // Discriminação de SINAL: x(k=0)=−π/2; a rede trocada (+π/2) daria resíduo √2 ≫ tol.
+    bool ok = false;
+    const double at_zero = eval_double_forward(generator_at_k(gens[0], 0), &ok);
+    anchor_ok = ok && std::abs(at_zero + kPi / 2.0) <= kTol &&
+                std::abs(at_zero - kPi / 2.0) > 100 * kTol;
+  }
+  check(anchor_ok,
+        "[DEC-53] âncora+discriminação: x(0)=−π/2 (não +π/2 — residuo √2 refutaria a rede trocada)");
+}
+
+void register_harmu_unario_scenarios() {
+  run(golden_harmu_neg_scaled_core);
+  run(golden_harmu_compound_angles);
+  run(golden_harmu_mixed_coeffs);
+  run(golden_harmu_parity_equivalence);
+  run(golden_harmu_refusals_intact);
+  run(golden_harmu_halfslope_dec53_pin);   // [DEC-53] transformativa afirme do pin half-slope
+}
+
+}  // namespace [HARM-UN]
 
 static int symmath_suite_solver_solve() {
   run(golden_inherited_polynomials);

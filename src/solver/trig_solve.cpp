@@ -458,7 +458,13 @@ std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& differen
                                                       const Expression& unknown) {
   const auto read = read_harmonic(difference);
   if (!read) return std::nullopt;                        // não é par harmônico concreto
-  const auto affine = read_affine(read->pair.argument, unknown);
+  // [HARM-UN] Retry ÚNICO com sinal dobrado via expand_all — MESMA machinery já publicada em
+  // trig_affine_folder ([G1]); dispara só quando a leitura crua recusa ⇒ aceitos hoje seguem o
+  // caminho byte-idêntico (drift-zero por construção). O menos-unário NÃO altera a prova acima:
+  // tan(θ)=−B/A e a rede (base+πk−b)/a são invariantes sob a↦−a (a≠0 estrutural); a paridade
+  // sin(−t)=−sin t / cos(−t)=cos t apenas reposiciona sinais lidos — mesma rede em Q exato.
+  auto affine = read_affine(read->pair.argument, unknown);
+  if (!affine) affine = read_affine_folded(read->pair.argument, unknown);   // [HARM-UN] menos-unário não dobrado
   if (!affine) return std::nullopt;                      // a/b símbolo ou não-linear: SLD-07 intacto
   const auto literal = literal_rhs(read->rest);
   const auto rhs = literal ? literal->try_rational() : std::nullopt;
