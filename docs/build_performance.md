@@ -111,3 +111,63 @@ Política de disco (dono do projeto, 2026-12-14): o repo não deve gerar >1 GB d
 build-dir de medição reutilizado por agente, `rm -rf` ao concluir, nada de matriz de variantes em
 disco. Portões (gtest-like doc gates) continuam válidos: DEV_OPT/ccache não tocam `build-embed` nem
 os portões de tamanho/perfil embarcado.
+---
+
+# Estado ATUAL (2026-12-15, pós-consolidação da suíte: 31 alvos)
+
+As seções acima foram medidas na era dos **48 alvos ctest** e permanecem válidas como histórico
+(especialmente as Alavancas 1–4 e o `setup_ccache.sh`). Esta seção mede o estado vigente e é a que
+orienta o dia a dia. Ambiente idêntico: MinGW UCRT GCC 16.2.0, cmake/ctest 4.3.3, ninja 1.13.2,
+ccache 4.14.2, **20 núcleos**.
+
+## Onde estão os minutos (medição `--output-junit`, suíte = 31 alvos)
+
+| Métrica | Valor medido |
+|---|---|
+| tempo SOMADO em série | **265,2 s** |
+| wall-time com `ctest -j20` | **71 s** (ganho de paralelismo ~3,7×) |
+| configure (dir novo) | **2 s** |
+| build completo do zero (`MinGW Makefiles`, `-j20`) | **19 s** |
+| rebuild incremental vazio | **1 s** |
+| tocar UM `.cpp` → rebuild | **7 s** |
+| tocar UM HEADER PÚBLICO → rebuild | **19–22 s** (recompila o projeto inteiro) |
+| mesmo header público, Ninja + ccache quente | **7 s**; rebuild vazio **0 s** |
+
+Conclusão medida: **o gargalo NÃO é compilar do zero** (19 s). São os testes — e, dentro deles, dois
+alvos monolíticos:
+
+| Alvo | Tempo | Fração |
+|---|---:|---:|
+| `math_solver` | 69,2 s | 26% |
+| `math_algebra` | 65,3 s | 25% |
+| `math_cross_domain` | 30,5 s | 12% |
+| `trace_gate` | 18,5 s | 7% |
+| `math_calculus` | 16,5 s | 6% |
+| `api_tour` | 11,0 s | 4% |
+| `module_budget` | 9,8 s | 4% |
+| `demo_ode_adaptive` | 9,7 s | 4% |
+| `api_surface_signatures` | 7,1 s | 3% |
+| demais 22 alvos | 38,6 s | 15% |
+
+`math_solver` + `math_algebra` sozinhos = metade do tempo. É a Alavanca 4 (particionar alvos
+monolíticos) continua sendo a maior ganho remanescente; hoje ela se materializa nos agregados por
+família `symmath_math_tests <familia>`, que rodam tudo em sequência dentro de um processo.
+
+## Camadas de teste (regra vigente — ver `docs/mission_rules.md` §6)
+
+| Camada | Quem roda | Seleção | Meta medida |
+|---|---|---|---|
+| Rápida | executor, a cada edição | `ctest -R "contract_core\|<familia>"` | segundos |
+| Módulo+dependentes | executor, antes de entregar | `ctest -R "<familia>\|<vizinhos>"` | <30 s |
+| Completa | ORQUESTRADOR, uma vez por integração, estado mesclado, perfil real | `ctest -jN` sem filtro | 71 s wall |
+| Noturna | periódica na principal | HY-03 + sanitizers + cache frio eventual | fora do crítico |
+
+Fora do caminho do executor por definição: `module_budget` (exige rebuild limpo HY-03) e
+`trace_gate` (varredura `-fsyntax-only` dos TUs instrumentados nos dois estados do toggle).
+
+## Consequência prática para cabeçalhos públicos
+
+Uma edição aditiva num cabeçalho público recompila o projeto inteiro (19–22 s medido; 7 s com
+ccache quente). Com várias frentes ativas, **agrupe mudanças de cabeçalho em lote** em vez de uma
+por tarefa, e rode o regen HY-07 uma única vez no fim do lote (`regen_api_inventory` ANTES de
+`gen_api_surface`). Isso vale mais que qualquer outra otimização neste repositório.

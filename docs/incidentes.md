@@ -121,3 +121,25 @@ Regra consolidada final desta campanha: dossiers citam números DECLARANDO A BAS
 | Regra derivada proposta pelo dono e RATIFICADA por mim | Edições em arquivos-de-mensagem fora do shell devem usar caminho Windows-explícito OU re-verificação pós-edição (grep/wc no arquivo FINAL) antes do commit | Mecanismo `git commit -F` continua obrigatório E validado (arquivo pré-verificado não-vazio ANTES do add, 4665 bytes neste caso); a re-verificação acrescenta a checagem de que a EDIÇÃO pretendida foi aplicada ao arquivo que será commitado |
 
 Consolidação das QUATRO ocorrências de procedimento desta campanha: três de corpo-não-versionado (`69b1875`, `abd7f63`, `f1ec91c`) resolvidas por arbitragem α com mecanismo estrutural `git commit -F`; esta quarta de ruído-textual resolvida por β. Padrão comum: nenhuma exigiu cirurgia sobre histórico pushado e todas foram reportadas espontaneamente pelo próprio canal — disclosure sem punição mantida como norma da casa.
+
+## INC-05 — 2026-12-15 · portão mecânico lido como "build do zero" (redação, não falha técnica)
+
+- **Sintoma**: ciclos de verificação de ~3 min por aceite de agente. Diagnóstico pedido pelo dono:
+  medir antes de otimizar, separando configure/compilação/link/testes.
+- **Medição** (`docs/build_performance.md`, seção 2026-12-15): suíte = 31 alvos → 265 s somados,
+  **71 s wall com `-j20`**; `math_solver` (69,2 s) + `math_algebra` (65,3 s) = metade. Compilação do
+  zero = **19 s**; rebuild vazio 1 s; um `.cpp` tocado 7 s; um HEADER PÚBLICO tocado **19–22 s**.
+  Logo a causa não era compilar: era a redação do portão ("build completo + suíte completa"), que o
+  agente lê como *clean build a cada ciclo*, e o ctest sem filtro a cada edição.
+- **Ação tomada**: `docs/mission_rules.md` §6 reescrito — executor roda build INCREMENTAL no
+  build-dir PERSISTENTE + camadas rápida/módulo+dependentes via `ctest -R`; proibições explícitas de
+  clean build e de suíte inteira (salvo risco ALTO declarado); "nunca apague o build-dir, reportar em
+  vez de limpar"; reconfigurar CMake só quando `CMakeLists.txt`/`tools/modules.manifest` mudou; com
+  N frentes paralelas o `-j` de cada uma divide os núcleos. Propagado para `README.md` (tabela de
+  camadas), `docs/missao_worker.md` (ponteiro canônico) e `docs/build_performance.md`.
+- **Desfecho**: regra vigente; ganho esperado por ciclo de verificação de ~71 s → segundos na camada
+  rápida, mantendo a suíte completa UMA vez por integração no estado mesclado.
+- **Lições registradas**: (1) portão mecânico deve nomear a CAMADA, nunca "completo" sem qualificar;
+  (2) medição precede otimização — a intuição ("é a compilação") estava errada em 3,7×; (3) editar
+  cabeçalho público custa recompILA integral: agrupar mudanças de header em lote e regerar HY-07 uma
+  vez; (4) alvos monolíticos por família são o teto de paralelismo — particionar segue pendente.

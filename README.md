@@ -259,6 +259,23 @@ cd build && ctest             # roda os testes de viabilidade
 Builds de DEV/testes mais rápidos (medido: suíte 67 s → ~37 s; ver `docs/build_performance.md`):
 acrescente `-DSYMMATH_DEV_OPT=ON -DSYMMATH_CCACHE=ON` e use `-j$(nproc)` também no ctest.
 
+### Camadas de teste (regra operacional — `docs/mission_rules.md` §6)
+
+O portão do dia a dia NÃO é "suíte inteira". Medido em 2026-12-15 (31 alvos): 265 s somados,
+71 s de wall com `-j20`, dos quais `math_solver` (69 s) + `math_algebra` (65 s) = metade.
+
+| Camada | Comando | Quem |
+|---|---|---|
+| Rápida (por edição) | `ctest --test-dir <build> -j4 -R "contract_core\|<familia>"` | executor |
+| Módulo+dependentes | `ctest --test-dir <build> -j4 -R "<familia>\|<vizinhos>"` | executor |
+| Completa (integração) | `ctest --test-dir <build> -jN` sem filtro | orquestrador, estado mesclado, perfil real |
+| Noturna | HY-03 + sanitizers + cache frio eventual | periódica na principal |
+
+Regras derivadas: build-dir PERSISTENTE reutilizado (nunca clean build; nunca apagar o build-dir —
+reportar se parecer errado); reconfigurar o CMake só quando `CMakeLists.txt` ou
+`tools/modules.manifest` mudou; como editar um cabeçalho público recompila tudo (19–22 s medido;
+7 s com ccache quente), **agrupe mudanças de cabeçalho em lote** e rode o regen HY-07 uma vez.
+
 ### Perfil embarcado (ESP32, ~1 MiB de flash)
 
 ```sh
