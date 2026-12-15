@@ -3,6 +3,8 @@
 #include "harness.hpp"
 
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -189,6 +191,107 @@ void test_complexidade() {
         "avaliação de custo é determinística (contrato funcional C1)");
 }
 
+// --- SHC-024 / GAP-N: corpus diferencial de bijeção nome<->kind ----------------------
+// Produto central do card: para CADA nome emitido por catalog_fn_names(), provar (a) kind único,
+// (b) reparse pela borda pública fn_kind_of, (c) roundtrip pela forma impressa por format().
+// Sem este corpus o fix reproduz a mascaragem que originou o card (api_shape_test enumera à mão
+// só a interseção; ABL-C4-1 provou que nenhum teste depende da ausência de and/or/not).
+
+// Amostra canônica POR KIND via fábricas públicas (A1): uma entrada por FnKind nomeado.
+std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
+  const Expression x = X();
+  return {{FnKind::Sin, sin(x)},          {FnKind::Cos, cos(x)},
+          {FnKind::Tan, tan(x)},          {FnKind::ArcSin, arcsin(x)},
+          {FnKind::ArcCos, arccos(x)},    {FnKind::ArcTan, arctan(x)},
+          {FnKind::Sinh, sinh(x)},        {FnKind::Cosh, cosh(x)},
+          {FnKind::Tanh, tanh(x)},        {FnKind::Exp, exp(x)},
+          {FnKind::Log, log(x)},          {FnKind::Gamma, gamma(x)},
+          {FnKind::Abs, symmath::abs(x)},
+          // erf/floor/sign: kinds do catálogo SEM fábrica declarada em header público — o
+          // caminho público para nó Fn é make_fn(kind, args).
+          {FnKind::Erf, make_fn(FnKind::Erf, {x})},
+          {FnKind::Floor, make_fn(FnKind::Floor, {x})},
+          {FnKind::Sign, make_fn(FnKind::Sign, {x})},
+          {FnKind::BigO, make_fn(FnKind::BigO, {x})},
+          {FnKind::EvEqual, cond_equal(x, N(1))},
+          {FnKind::EvNotEqual, cond_not_equal(x, N(1))},
+          {FnKind::EvLess, cond_less(x, N(0))},
+          {FnKind::EvGreater, cond_greater(x, N(0))},
+          {FnKind::EvAnd, cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
+          {FnKind::EvOr, cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
+          {FnKind::EvNot, cond_not(cond_less(x, N(0)))}};
+}
+
+// Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
+std::string shc024_head_token(const Expression& expression) {
+  const std::string printed = format(expression);
+  const auto paren = printed.find('(');
+  return paren == std::string::npos ? printed : printed.substr(0, paren);
+}
+
+void test_shc024_bijecao_nome_kind() {
+  group("shc024_bijecao_nome_kind");
+  // M1 (oráculo independente): a verdade é fn_kind_name — o MESMO switch que imprime; não há
+  // tabela paralela no teste. Se algum nome casa com != 1 kind ou fn_kind_of desvia, cai aqui.
+  const auto emitted = catalog_fn_names();
+  bool bijection_ok = !emitted.empty();
+  for (const auto name : emitted) {
+    int hits = 0;
+    FnKind found = FnKind::None;
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::BigO); ++k) {
+      const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
+      if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
+    }
+    if (hits != 1 || fn_kind_of(name) != found) bijection_ok = false;
+  }
+  check(bijection_ok,
+        "[SHC-024] cada nome EMITIDO casa com exatamente UM kind e fn_kind_of devolve esse kind"
+        " (incluindo and/or/not, ausentes na medição PRE)");
+  // O corpus cobre EXATAMENTE os nomes emitidos (cardinalidade + sobreposição), sem pinar contagem:
+  // enumeração futura nova força atualização do corpus — é o portão anti-mascaragem dinâmico.
+  const auto corpus = shc024_corpus();
+  bool covers_all = corpus.size() == emitted.size();
+  for (const auto& entry : corpus)
+    if (fn_kind_of(fn_kind_name(entry.first)) != entry.first) covers_all = false;
+  check(covers_all, "[SHC-024] corpus tem UMA amostra por nome emitido — cobertura total, não interseção");
+  // Fora do catálogo segue recusado: a bijeção não alarga o domínio (sec é açúcar DEC-06=B, não nome).
+  check(fn_kind_of("sec") == FnKind::None && fn_kind_of("cot") == FnKind::None &&
+            fn_kind_of("NaoExiste") == FnKind::None && fn_kind_of("") == FnKind::None,
+        "[SHC-024] nomes fora do catálogo continuam None (contrato de borda preservado)");
+}
+
+void test_shc024_roundtrip_format_impresso() {
+  group("shc024_roundtrip_format_impresso");
+  // (b)+(c) por entrada: o cabeçalho IMPRESSO por format() é reparseado pela borda pública
+  // fn_kind_of e recompõe a expressão original estruturalmente (make_fn com o kind lido de volta).
+  bool roundtrip_ok = true;
+  for (const auto& entry : shc024_corpus()) {
+    const std::string head = shc024_head_token(entry.second);
+    const std::string name(fn_kind_name(entry.first));
+    const Expression rebuilt = make_fn(fn_kind_of(head), entry.second.args());
+    if (head != name || fn_kind_of(head) != entry.first || !expr_equal(rebuilt, entry.second))
+      roundtrip_ok = false;
+  }
+  check(roundtrip_ok,
+        "[SHC-024] format -> token de cabecalho -> fn_kind_of -> make_fn recomposicao identica"
+        " para os 24 nomes medidos no catalogo");
+}
+
+void test_shc024_card_case_and_or_not() {
+  group("shc024_card_case_and_or_not");
+  // Os TRES casos literais do card (cases_cycle_004.tsv c4_g1_*).
+  const Expression x = X();
+  const Expression logic = cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))});
+  check(format(logic) == "and(==(x,1),not(<(x,0)))" &&
+            fn_kind_of("and") == FnKind::EvAnd && fn_kind_of("or") == FnKind::EvOr &&
+            fn_kind_of("not") == FnKind::EvNot,
+        "[SHC-024 c4_g1] os tres nomes antes mortos leem de volta pelo MESMO formato que os emite");
+  // Zona morta fechada: custom_function continua barrado, mas agora por DONO NATIVO legível
+  // (antes: emitido pelo format e inerte nos dois sentidos — nem núcleo nem usuário).
+  EXPECT_REJECT(custom_function(Identifier{"and"}, {X()}),
+                "[SHC-024 c4_deadzone] 'and' como custom ainda é colisão — mas agora com dono nativo EvAnd");
+}
+
 }  // namespace
 
 static int symmath_suite_core_context() {
@@ -204,6 +307,9 @@ static int symmath_suite_core_context() {
   scenario("dec33_o1_nomes_impressos", test_dec33_nomes_impressos);
   scenario("atributos_simbolo", test_atributos_simbolo);
   scenario("complexidade", test_complexidade);
+  scenario("shc024_bijecao_nome_kind", test_shc024_bijecao_nome_kind);
+  scenario("shc024_roundtrip_format_impresso", test_shc024_roundtrip_format_impresso);
+  scenario("shc024_card_case_and_or_not", test_shc024_card_case_and_or_not);
   return report("core-context valida");
 }
 

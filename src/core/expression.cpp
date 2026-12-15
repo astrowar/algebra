@@ -101,27 +101,16 @@ std::vector<std::string_view> catalog_fn_names() {
 }
 
 FnKind fn_kind_of(std::string_view name) {
-  if (name == "sin") return FnKind::Sin;
-  if (name == "cos") return FnKind::Cos;
-  if (name == "tan") return FnKind::Tan;
-  if (name == "exp") return FnKind::Exp;
-  if (name == "log") return FnKind::Log;
-  if (name == "gamma") return FnKind::Gamma;
-  if (name == "abs") return FnKind::Abs;
-  if (name == "arcsin") return FnKind::ArcSin;
-  if (name == "arccos") return FnKind::ArcCos;
-  if (name == "arctan") return FnKind::ArcTan;
-  if (name == "sinh") return FnKind::Sinh;
-  if (name == "cosh") return FnKind::Cosh;
-  if (name == "tanh") return FnKind::Tanh;
-  if (name == "erf") return FnKind::Erf;
-  if (name == "floor") return FnKind::Floor;
-  if (name == "sign") return FnKind::Sign;
-  if (name == "==") return FnKind::EvEqual;
-  if (name == "!=") return FnKind::EvNotEqual;
-  if (name == "<") return FnKind::EvLess;
-  if (name == ">") return FnKind::EvGreater;
-  if (name == "O") return FnKind::BigO;
+  // SHC-024/GAP-N: inversao DERIVADA do MESMO switch que imprime (simetrica de
+  // catalog_fn_names, mesma regra "nao ha uma segunda verdade sobre nomes"). Antes era uma
+  // cadeia de ifs manual que omitia exatamente "and"/"or"/"not" — roundtrip quebrado nos dois
+  // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
+  // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
+  for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
+       k <= static_cast<int>(FnKind::BigO); ++k) {
+    const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
+    if (!text.empty() && text == name) return static_cast<FnKind>(k);
+  }
   return FnKind::None;
 }
 
