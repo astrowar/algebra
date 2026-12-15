@@ -50,6 +50,63 @@ ExprFunction factor_transformation() {
   return [](const Expression& expression) { return factor(expression); };
 }
 
+// [BUG-19/BUG-20] Candidata de forma racional canônica: normaliza via internal/poly_canon
+// (canon_rational_form — ÚNICA verdade canônica num/den, com expoentes fracionários como
+// átomos OPAcos e fusão de torres ((u^r)^n) só com n INTEIRO, regra já ratificada na camada).
+// Efeito observável: p−p → 0 para p de expoente fracionário (cancelamento estrutural, sem
+// hipótese — homomorfismo de substituição sobre átomos) e pow(pow(y,1/2),-1) → pow(y,-1/2).
+// Sem custo de validade: é apenas mais uma candidata; o seletor de ComplexityFunction decide.
+bool unit_denominator(const CanonRatForm& form) {
+  return form.den.size() == 1 && form.den.begin()->first.empty() &&
+         form.den.begin()->second.is_one();
+}
+
+// Símbolo livre na subárvore (espelho do critério DEC-09 da camada polinomial).
+bool has_free_identifier(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expression.type() == NodeType::Symbol) return true;
+  for (const Expression& argument : expression.args())
+    if (has_free_identifier(argument)) return true;
+  return false;
+}
+
+// pow(u, 0) com símbolo livre em u: zero indeterminado quando u pode ser 0 (DEC-09/EQU-002).
+bool contains_undetermined_zero_power(const Expression& expression) {
+  if (expression.is_null()) return false;
+  if (expression.type() == NodeType::Pow) {
+    const auto args = expression.args();
+    const auto exponent = args.size() == 2 ? args[1].try_rational() : std::nullopt;
+    if (exponent && exponent->is_zero() && has_free_identifier(args[0])) return true;
+  }
+  for (const Expression& argument : expression.args())
+    if (contains_undetermined_zero_power(argument)) return true;
+  return false;
+}
+
+std::optional<Expression> rational_form_candidate(const Expression& expression) {
+  // [DEC-09=A] Tela de honestidade: se a árvore contém u^0 com símbolo livre, a forma
+  // racional normalizaria para 1 SEM Nonzero(u) — colapso que o contrato público proíbe.
+  // A camada canônica histórica mantém u^0=1 para as provas internas; aqui a candidata
+  // recusa (devolve identidade) em vez de publicar a decisão de ramo/zero.
+  if (contains_undetermined_zero_power(expression)) return std::nullopt;
+  CanonBudget budget{kWorkBudget};
+  CanonAtoms atoms;
+  const auto form = canon_rational_form(expression, Assumptions{}, budget, &atoms);
+  if (!form) return std::nullopt;
+  const auto numerator = canon_render(form->num, atoms, CanonRenderOrder::DegreeDesc);
+  if (!numerator || unit_denominator(*form)) return numerator;
+  const auto denominator = canon_render(form->den, atoms, CanonRenderOrder::DegreeDesc);
+  if (!denominator) return std::nullopt;
+  return make_mul({*numerator, make_pow(*denominator, number(-1))});
+}
+
+ExprFunction rational_canonical_transformation() {
+  return [](const Expression& expression) -> Expression {
+    const auto candidate = rational_form_candidate(expression);
+    return candidate ? *candidate : expression;
+  };
+}
+
 ExprFunction together_transformation() {
   return [](const Expression& expression) { return together(expression); };
 }
@@ -356,7 +413,8 @@ const char* transformation_scope_name(TransformationScope scope) {
 
 std::vector<ExprFunction> default_transformations(TransformationScope scope) {
   std::vector<ExprFunction> preset{collect_canonical_transformation(), expand_transformation(),
-                                   factor_transformation(), identity_transformation()};
+                                   factor_transformation(), identity_transformation(),
+                                   rational_canonical_transformation()};
   if (scope == TransformationScope::Extended) preset.push_back(together_transformation());
   return preset;
 }

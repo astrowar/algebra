@@ -452,6 +452,38 @@ void test_simplify_identidades() {
   test_simplify_foldings();
 }
 
+// [BUG-19] Cancelamento estrutural com expoente FRACIONÁRIO: antes, full_simplify reduzia
+// inteiros (x-x→0) mas devolvia a entrada para p-p quando p tinha expoente fracionário —
+// a candidata canônica só passava pela camada POLINOMIAL, que recusa potências fracas.
+// A correção rota pela forma racional canônica (canon_rational_form): átomos OPAcos +
+// homomorfismo de substituição provam zero estrutural SEM hipótese alguma (sound).
+void bug19_simplify_expoente_fracionario() {
+  const Expression y = Ys();
+  const Expression half_inv = pow(y, rational(-1, 2));
+  check(full_simplify(pow(Xs(), rational(1, 2)) - pow(Xs(), rational(1, 2))) == number(0),
+        "BUG-19: x^(1/2)-x^(1/2) -> 0 (expoente fracionário reduz como inteiro)");
+  check(full_simplify(half_inv - half_inv) == number(0), "BUG-19: p-p -> 0 para p=y^(-1/2)");
+  check(full_simplify(mul({number(2), mul({rational(1, 2), half_inv})}) - half_inv) == number(0),
+        "BUG-19: 2*(1/2*p)-p -> 0 (coeficiente racional aninhado fecha em Q exato)");
+  check(full_simplify(pow(Xs(), rational(1, 2)) - pow(Xs(), rational(1, 3))) != number(0),
+        "BUG-19 CONTROLE NEGATIVO: x^(1/2)-x^(1/3) NÃO zero (átomos opacos distintos)");
+}
+
+// [BUG-20] Normalização de torre de potências: 1/sqrt(y) canoniza para pow(y,-1/2) porque o
+// expoente externo é INTEIRO (fusão ((u^r)^n→u^{r·n}) sound sem hipótese — regra já ratificada
+// na camada rat_of_pow). CONTROLES: expoente externo fracionário NÃO funde sem positive(base)
+// (falsificável em ramos: ((-2)^2)^(1/2)=2≠-2); e refine sob hipótese continua como antes.
+void bug20_pow_aninhado_canonico() {
+  const Expression y = Ys();
+  check(expr_equal(full_simplify(number(1) / sqrt(y)), pow(y, rational(-1, 2))),
+        "BUG-20: 1/sqrt(y) -> pow(y,-1/2) (torre (y^(1/2))^-1 funde com expoente inteiro)");
+  check(!expr_equal(full_simplify(pow(pow(y, rational(1, 2)), rational(1, 2))),
+                    pow(y, rational(1, 4))),
+        "BUG-20 CONTROLE NEGATIVO: (y^(1/2))^(1/2) permanece ANINHADA sem positive(y)");
+  check(refine(pow(pow(y, rational(1, 2)), 2), Assumptions{}.with(positive(y))) == y,
+        "BUG-20 CONTROLE: refine((sqrt(y))^2, positive(y)) == y preservado (caminho antigo)");
+}
+
 // [DEC-09=A docs/TODO.md §DEC §DEC-09] Pin extraído p/ helper (função ≤30 linhas).
 // Antes: simplify(pow(x,0)) == number(1) sem hipótese. Sem Nonzero(x) o kernel devolve AUSÊNCIA
 // e a forma canônica não colapsa (honestidade). Com nonzero(x) o par é PROVADO via equivalent
@@ -1304,6 +1336,12 @@ void test_frontier_reports_collect_simplify_des12f() {
 }
 
 }  // namespace
+// [BUG-19/BUG-20] Cenários de regressão dos bloqueadores upstream das EDOs com raízes.
+void cenarios_bug1920() {
+  scenario("bug19_simplify_expoente_fracionario", bug19_simplify_expoente_fracionario);
+  scenario("bug20_pow_aninhado_canonico", bug20_pow_aninhado_canonico);
+}
+
 void cenarios_regressao_api() {
   scenario("api_collect_agrupamento_real", test_api_collect_agrupamento_real);
   scenario("api_apart_fatoracao_q", test_api_apart_fatoracao_q);
@@ -1315,6 +1353,7 @@ void cenarios_regressao_api() {
   scenario("abstract_paridade_inercia_fase1", test_parity_inercia_fase1); // QV2-8
   scenario("abstract_s2f_periodic_fold", test_periodic_fold_s2f);
   scenario("abstract_s2f_parity_conflict", test_parity_conflict_s2f);
+  cenarios_bug1920();   // [BUG-19/BUG-20] regressão dos bloqueadores upstream das EDOs
 }
 
 // Ordem dos cenarios legados preservada; so cabe em funcao propria para o portão de comprimento.
