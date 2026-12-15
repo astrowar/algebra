@@ -221,3 +221,26 @@ Consequencias operacionais obrigatorias:
    consumidores.
 4. Numstat declarado no COMMIT REQUEST e parte da pre-condicao de stage: divergencia dispara abort e
    reporte, nao remediacao silenciosa pelo mantenedor.
+
+## REGRA-ANCORA-CANONICA — portão de âncora HY-03 exige os QUATRO flags canônicos
+
+Originada em incidente medido em 2026-12-15 (duas medidas divergentes da mesma ponta `c99c799`, reconciliadas por
+causa-raiz no cache do CMake, sem força de igualdade): um portão paralelo configurou com
+`SYMMATH_EMBEDDED_FLAGS=OFF` (+`NO_IO=OFF`) e mediu `embedded_min.stripped` = 130 062 B e tour stripped = 922 126 B,
+contra 45 070 B (Δ=0) e 870 414 B da extração isolada com perfil canônico.
+
+Causa-raiz medida: `CMakeLists.txt:435-436` mostra que esse option é exatamente quem injeta
+`-ffunction-sections/-fdata-sections`; sem eles `--gc-sections` fica ÓRFÃO no link (presente, mas sem seções para
+coletar), o que produz binários MAIORES na mesma direção para os dois alvos simultaneamente — assinatura de
+configuração divergente, não de regressão de lote.
+
+Consequências obrigatórias:
+1. Toda medição de âncora (`embedded_min.stripped`, régua contratual 45 070 B Δ=0) deve confirmar PELO CACHE que os
+   quatro flags canônicos estão ativos (`EMBEDDED_PROFILE`, `EMBEDDED_FLAGS`, `NO_IO=ON`, exceptions OFF) antes de
+   declarar número;
+2. divergência de âncora dispara INVESTIGAÇÃO DE CAUSA-RAIZ (flags/cache/profile), nunca ajuste de configure para
+   "chegar" no número conhecido — isso produziria laudo sobre configuração que não é a contratual;
+3. dois alvos desviando NA MESMA DIREÇÃO aponta perfil, não regressão; alvos desviando em direções opostas merece
+   suspeita real de lote;
+4. a cadeia clean-do-integrador governa contabilidade (§11.1); números de portão paralelo ficam rotulados como tal e
+   reconciliados lado a lado, não sobrescritos.
