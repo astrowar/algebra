@@ -79,6 +79,18 @@ If something essential cannot be found, stop and ask.
 6. Work-in-progress limits: at most one task per executor, and at most 2 packages waiting for QA.
    When the QA queue is full, do not dispatch new code tasks. Dispatch neighbor-test writing,
    documentation, or a task in a disjoint zone instead.
+7. Capacity accounting (obrigatório a cada ciclo de despacho, medido não lembrado):
+   antes de enviar um BRIEF, conte o que está ATIVO agora e registre em `tmp/orch-integration/throughput_log.md`:
+   - executores vivos por zona (nome + dir de trabalho + último arquivo escrito);
+   - slots de QA usados / 2, e quantas frentes estão aguardando veredito;
+   - lacunas de capacidade: zonas livres sem frente ativa.
+   REGRA DE OCIOSIDADE: se há slot de QA livre E zona disjoint sem frente ativa, despache — rodar um
+   único executor enquanto a fila de QA está vazia é subutilização autoinfligida, não disciplina.
+   Não confunda "um agente listado como working" com progresso: progresso se comprova por frescor de
+   escrita no dir da frente ou por processo de compilação vivo; silêncio longo sem compilador é anomalia
+   a investigar, e só depois de investigada justifica matar e retomar.
+   Ao lançar frente nova sobre zona possivelmente escrita por outra frente, lance-a sobre extração
+   isolada (`git archive <hash>`) declarando o hash, nunca sobre build-dir da árvore viva.
 
 ## 5. Integration queue (one task at a time)
 1. The executor delivers a PACKAGE with the mechanical gate already passing on its branch.
@@ -210,6 +222,15 @@ semantics; it requires editing reference data; it needs files outside your zone 
 orchestrator has not granted; the baseline is red; 3 fix rounds did not converge; the description
 admits two incompatible implementations (list both, do not pick); or a resource limit would be
 exceeded.
+
+Blocking early vale mais que bloquear tarde: se ao ler o card/código você percebe que o escopo exige
+decisão ou superfície pública, reporte STOP-and-report NO PRIMEIRO TERÇO do turno, com as opções e os
+prós/contras medidos, em vez de gastar o turno inteiro construindo em cima de uma premissa que depois
+será devolvida. Quem bloqueia cedo libera o orquestrador para redirecionar a zona.
+
+Enquanto aguarda decisão, não idle: dentro da sua zona você pode escrever testes de vizinho/spec tests
+para a próxima fatia autorizada, medir orçamento de bytes do módulo alvo, e validar pré-condições do
+próximo card. Reporte o que fez junto com o BLOCKED, para que o tempo ocioso fique visível e auditável.
 
 ## 7. Handling a QA verdict
 - RETURNED: reproduce every finding first, then fix the cause, add the missing neighbor or
