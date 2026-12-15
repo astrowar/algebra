@@ -67,7 +67,9 @@ double eval_fn(const Expression& node, bool* ok) {
     case FnKind::ArcSin: return std::asin(eval_double_forward(node.args()[0], ok));
     case FnKind::ArcTan: return std::atan(eval_double_forward(node.args()[0], ok));   // F2 sub-lote C
     case FnKind::Tan: return std::tan(eval_double_forward(node.args()[0], ok));       // F2 sub-lote C
-    default: break;
+    default:
+      *ok = false;   // [TEST-WITNESS-VACUO-S2] fn desconhecido NÃO avalia: ok=false
+      break;
   }
   return std::nan("");
 }
@@ -113,8 +115,12 @@ std::vector<double> evaluated(std::vector<Expression> roots) {
 
 bool close_to(const std::vector<double>& values, const std::vector<double>& expected) {
   if (values.size() != expected.size()) return false;
-  for (std::size_t index = 0; index < values.size(); ++index)
+  for (std::size_t index = 0; index < values.size(); ++index) {
+    // [TEST-WITNESS-VACUO-S2] NaN nunca casa: `nan > tol` é sempre false e deixava o
+    // comparador passar vacuamente sobre witnesses que não avaliaram nada.
+    if (std::isnan(values[index]) || std::isnan(expected[index])) return false;
     if (std::abs(values[index] - expected[index]) > kTol) return false;
+  }
   return true;
 }
 
@@ -282,7 +288,11 @@ Expression subst_symbol(const Expression& node, const Identifier& name, const Ex
     changed = changed || next != child;
     children.push_back(next);
   }
-  return changed ? rebuild(node.type(), children) : node;
+  if (!changed) return node;
+  // [TEST-WITNESS-VACUO-S2] nós Fn preservam fn_kind: rebuild(Fn,...) perderia a identidade
+  // (log(c) virava (c) cru) e o witness degradado avaliava NaN contra os goldens.
+  if (node.type() == NodeType::Fn) return make_fn(node.fn_kind(), children);
+  return rebuild(node.type(), children);
 }
 
 std::vector<double> instantiate(const std::vector<Expression>& roots,
@@ -3253,6 +3263,47 @@ void f3b_pow_fora_da_fatia_controles() {
         "pela DEC-28: families/injetividade de pow ficam para lote futuro) ⇒ ausência legada");
 }
 
+// PINs do corretivo pós-publicação 7eb7ede (QA S3/S5):
+//  G9 — o gate é CONJUNÇÃO completa: {nonzero(a−1), positive(c)} SEM positive(a) tem que dar
+//       AUSÊNCIA NOMEADA; sem este pin, enfraquecer o gate pela metade permanece VERDE.
+//  Drift não-declarado integer(x) medido pela QA — pinável por medida: sob integer(x) a base
+//  literal 2 já é decidida por aritmética, logo o resultado é IDÊNTICO ao caso sem declaração
+//  (probe descartável tmp/exec-solve-f3-2/dbg_g9.cpp: st=unknown/not_supported/0 soluções no
+//  caso G9 e conds=[] com raiz idêntica no caso integer); o pin verifica que nenhuma hypothesis
+//  alheia vaza para conditions nem substitui positive(a) na base simbólica.
+void f3b_gate_pins_g9_e_drift_integer() {
+  group("f3b_gate_pins_g9_e_drift_integer");
+  const Expression x = x_f3();
+  const Expression a = symbol("a");
+  const SolutionSet g9 =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x},
+            assumptions({nonzero(a - number(1)), positive(c_sym())}), f3_real_options());
+  check(g9.failure == FailureKind::NotSupported && g9.solutions.empty(),
+        "[SOLV-F3 fatia-2/G9 PIN] a^x=c com {nonzero(a−1), positive(c)} SEM positive(a): o gate "
+        "é conjunção completa ⇒ AUSÊNCIA NOMEADA; remover positive(a) do gate NÃO pode manter "
+        "a suíte verde (publicação insound exposta por este pin)");
+  const SolutionSet integer_not_positive =
+      solve({cond_equal(pw_of(a, x), c_sym())}, {x},
+            assumptions({integer(a), nonzero(a - number(1)), positive(c_sym())}),
+            f3_real_options());
+  check(integer_not_positive.failure == FailureKind::NotSupported &&
+            integer_not_positive.solutions.empty(),
+        "[SOLV-F3 fatia-2/G9 PIN] integer(a) NÃO substitui positive(a) no gate da base: "
+        "declaração estranha nunca satisfaz hypothese de outro tipo (sem segunda verdade)");
+  const SolutionSet drift =
+      solve({cond_equal(pw_of(number(2), x), number(8))}, {x},
+            assumptions({integer(x)}), f3_real_options());
+  check(drift.size() == 1 && drift.status == SolveStatus::Complete &&
+            drift.conditions.items().empty() &&
+            close_to_strict(solved_values(drift)[0], 3.0),
+        "[SOLV-F3 fatia-2/drift-int PIN] 2^x=8 sob integer(x): base literal decidida por "
+        "aritmética ⇒ resultado IDÊNTICO ao caso sem declaração e NENHUMA hypothesis alheia "
+        "vaza para conditions (drift não-declarado pinado por medida, não só documentado)");
+  check(residual_zero(pw_of(number(2), x) - number(8), x, solved_values(drift)[0]),
+        "[SOLV-F3 fatia-2/drift-int PIN] oráculo de derivação sob integer(x): 2³−8 ≡ 0 EXATO "
+        "na equação ORIGINAL");
+}
+
 void run_f3b_registrations() {
   run(f3b_pow_literal_base_goldens);
   run(f3b_pow_expoente_afim);
@@ -3262,6 +3313,7 @@ void run_f3b_registrations() {
   run(f3b_pow_rhs_adversarial);
   run(f3b_pow_hypotheses_adversariais);
   run(f3b_pow_fora_da_fatia_controles);
+  run(f3b_gate_pins_g9_e_drift_integer);   // corretivo pós-7eb7ede (QA S3/S5)
 }
 
 // ===================== SLD-05 — DEC-27: sistemas lineares simbólicos quadrados =====================
