@@ -554,7 +554,7 @@ SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
 // y^{3/2}=8 tambem vale em -2±2√3·i sob ramo principal), logo apenas domain Real fecha
 // COMPLETE; nos demais dominios os valores publicados seguem PROVADOS por substituicao e o
 // status rebaixa para Unknown (ausencia de completude, nunca valor sob hypothese).
-SolutionSet shifted_root_set(const DensePoly& radicand, const Rational& value,
+std::optional<SolutionSet> shifted_root_set(const DensePoly& radicand, const Rational& value,
                              const Expression& equation, const Expression& var,
                              const SolveOptions& options, bool fractional_power) {
   DensePoly poly = radicand;
@@ -575,15 +575,60 @@ SolutionSet shifted_root_set(const DensePoly& radicand, const Rational& value,
   return solved;
 }
 
+// [SLD-08.b] RHS SIMBÓLICO sob hipótese DECLARADA no canal de Assumptions (precedente BUG-21
+// simplify / DEC-04): pow(y,1/q)=a com positive(a)/greater(a,c≥0) declarado ⇒ y=a^q.
+// Prova nos dois sentidos SOB a hipótese viajante:
+//   (=>) ramo principal: (y^{1/q})^q = y vale para todo y (exp(q·(1/q)·Log y) = y), elevar dá
+//        y = a^q sem ambiguidade de sinal — a unicidade vale até em ℂ (ramo principal é unívoco);
+//   (<=) y = a^q com a>0 real: (a^q)^{1/q} = exp((1/q)(q·ln a)) = a (identidade da fusão de
+//        torre BUG-21/canal positive — mesmo parâmetro que o motor já folda).
+// Escopo mínimo do card: radicando EXATAMENTE a incógnita e numerador p==1 (extrair a^q com q
+// ímpar/par para base positiva não exige machinery adicional). Sem declaração de positividade
+// (ou com nonzero/real puros) mantém-se a recusa nomeada RAD-01 — nenhuma segunda verdade:
+// o canal é o MESMO Assumptions que entra em solve(), encaminhado sem cópia semântica.
+bool radicand_is_unknown(const DensePoly& radicand) {
+  return radicand.size() == 2 && radicand[0].is_zero() && radicand[1].is_one();
+}
+
+// Conjunto viajante: copia os itens declarados SOBRE o símbolo do RHS (Positive/Greater/...);
+// nada além do declarado viaja (sem inferência — contrato do próprio Assumptions).
+Assumptions traveling_symbol_hypotheses(const Assumptions& assumptions, const Expression& symbol) {
+  std::vector<Assumption> items;
+  for (const Assumption& item : assumptions.items())
+    if (expr_equal(item.subject, symbol) || expr_equal(item.lhs, symbol)) items.push_back(item);
+  return Assumptions(std::move(items));
+}
+
+std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matched,
+                                                        const Expression& equation,
+                                                        const Expression& var,
+                                                        const Assumptions& assumptions) {
+  if (matched.numerator != 1 || !radicand_is_unknown(matched.radicand)) return std::nullopt;
+  const Expression rhs = equation.args()[1];
+  if (!assumptions.has_positive(rhs)) return std::nullopt;   // sem declaração: recusa segue intacta
+  const Expression value = make_pow(rhs, number(matched.index));
+  SolutionSet solved = closed_set(wrap(var, {value}));
+  solved.conditions = traveling_symbol_hypotheses(assumptions, rhs);
+  TRACE_STEP("solve/radical_symbolic_positive", equation, list({value}),
+             "SLD-08.b: pow(y,1/q)=a com positive(a)/greater(a,c>=0) DECLARADO => y=a^q com a "
+             "hipotese viajante em conditions (unicidade do ramo principal; prova no cabecalho)");
+  return solved;
+}
+
 std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
+                                           const Assumptions& assumptions,
                                            const SolveOptions& options) {
   const auto matched = read_pure_root_case(equation, var, options.limits);
   if (!matched) return std::nullopt;   // outra forma: desfecho anterior permanece intacto
-  if (!matched->rhs)
+  if (!matched->rhs) {
+    const auto hypothesized = symbolic_hypothesis_root_set(*matched, equation, var, assumptions);
+    if (hypothesized) return *hypothesized;
     return refuse_radical_rhs(
         equation,
-        "RAD-01: pow(u,1/q)=c com c SIMBOLICO: sinal indecidivel => ausencia nomeada (nao publica "
-        "raizes de u=c^q sob hypothese de signo do RHS nao declarada no canal de conditions)");
+        "RAD-01/SLD-08.b: pow(u,r)=c com c SIMBOLICO sem positive/greater(c,c>=0) declarado: "
+        "sinal indecidivel => ausencia nomeada (nao publica raizes de u=c^q sob hypothese de "
+        "signo do RHS nao declarada no canal de conditions)");
+  }
   if (matched->rhs->is_negative())
     return refuse_radical_rhs(
         equation,
@@ -747,7 +792,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       if (radical.has_value()) return *radical;
       // [RAD-01] Raiz com RHS literal não-nulo: pow(u,1/q)=c ⇒ raízes de u−c^q para c∈Q≥0
       // (hipótese decidida por aritmética; ausência nomeada caso contrário — ver helper).
-      const auto with_rhs = radical_rhs_set(equations.front(), var, options);
+      const auto with_rhs = radical_rhs_set(equations.front(), var, assumptions, options);
       if (with_rhs.has_value()) return *with_rhs;
     }
     return refusal_solution(refused, var, assumptions, options);

@@ -2368,6 +2368,82 @@ void sld08a_negative_controls() {
         "[SLD-08.a] parâmetro livre no radicando com p>1: ausência honesta (pin BUG-22 intacto)");
 }
 
+// [SLD-08.b] RHS simbólico sob hipótese DECLARADA: sqrt(y)=a com positive(a)/greater(a,0) no
+// canal Assumptions publica y=a² COM a hipótese viajante em conditions (Complete — ramo principal
+// unívoco, unicidade vale até em ℂ). Evidência independente: SymPy 1.14 solve(sqrt(y)-a, y)
+// sob positive(a) devolve [a**2] (probe tmp/sld08/probe_pre.py); conferência exata da forma
+// publicada: a=3 ⇒ pow(3,2)=9 e sqrt(9)-3 → 0 (mesma aritmética que rad01 pinou).
+void sld08b_symbolic_rhs_declared_hypothesis() {
+  const Expression y = symbol("y");
+  const Expression a = symbol("a");
+  const SolutionSet pos = solve({cond_equal(sqrt(y), a)}, {y}, assumptions({positive(a)}));
+  check(pos.status == SolveStatus::Complete && pos.failure == FailureKind::None &&
+            pos.solutions.size() == 1 && !pos.solutions.front().empty() &&
+            expr_equal(pos.solutions.front()[0].to, make_pow(a, number(2))) &&
+            pos.conditions.has_positive(a),
+        "[SLD-08.b] sqrt(y)=a ∧ positive(a) ⇒ {y=a²} Complete c/ positive(a) VIAJANTE em "
+        "conditions (sympy solve=[a²]; hipótese é a MESMA declaração, sem segunda verdade)");
+  const SolutionSet grt = solve({cond_equal(sqrt(y), a)}, {y}, assumptions({greater(a, number(0))}));
+  bool greater_traveled = false;
+  for (const Assumption& item : grt.conditions.items())
+    greater_traveled |= item.kind == PredicateKind::Greater && expr_equal(item.lhs, a);
+  check(grt.status == SolveStatus::Complete && grt.solutions.size() == 1 &&
+            expr_equal(grt.solutions.front()[0].to, make_pow(a, number(2))) && greater_traveled,
+        "[SLD-08.b] greater(a,0) também fecha (COR-07: a>c≥0 prova a>0) e o item GREATER viaja "
+        "fielmente (sem reescrita silenciosa da declaração)");
+}
+
+// [SLD-08.b] Parte 2: índice genérico q=3 e witness numérico da forma publicada.
+void sld08b_generic_index_and_witness() {
+  const Expression y = symbol("y");
+  const Expression a = symbol("a");
+  // Índice genérico q=3 sob positive(a): (<=) exige (a³)^{1/3}=a — válido para a>0 real.
+  const SolutionSet cube = solve({cond_equal(pow(y, rational(1, 3)), a)}, {y},
+                                 assumptions({positive(a)}));
+  check(cube.status == SolveStatus::Complete && cube.solutions.size() == 1 &&
+            expr_equal(cube.solutions.front()[0].to, make_pow(a, number(3))),
+        "[SLD-08.b] pow(y,1/3)=a ∧ positive(a) ⇒ {y=a³} (elevação a q válida no ramo "
+        "principal; reverte só com sinal declarado)");
+  bool ok = false;
+  const double residual = eval_double_forward(
+      substitute(sqrt(y) - number(3), {Replacement{y, make_pow(number(3), number(2))}}), &ok);
+  check(ok && std::fabs(residual) <= kTol &&
+            expr_equal(full_simplify(make_pow(number(3), number(2))), number(9)),
+        "[SLD-08.b][numeric-evidence] a=3 na forma publicada: pow(3,2)=9 exato em Q e "
+        "sqrt(9)-3 → 0 (mesma witnesses de rad01_y=9)");
+}
+
+// [SLD-08.b] Controles NEGATIVOS: nenhuma publicação sob hipótese NÃO declarada — sem hypothese,
+// símbolo errado, apenas nonzero/real, numerador≠1 (extração simbólica fora) ou radicando ≠
+// incógnita (sqrt(y²)=|y| não poderia publicar y=a² sem ser FALSO).
+void sld08b_negative_controls() {
+  const Expression y = symbol("y");
+  const Expression a = symbol("a");
+  const Expression b = symbol("b");
+  const SolutionSet bare = solve({cond_equal(sqrt(y), a)}, {y});
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty(),
+        "[SLD-08.b] sqrt(y)=a SEM hypothese permanece recusa nomeada RAD-01 (pin intacto)");
+  const SolutionSet wrong_sym = solve({cond_equal(sqrt(y), a)}, {y}, assumptions({positive(b)}));
+  check(wrong_sym.failure == FailureKind::NotSupported && wrong_sym.solutions.empty(),
+        "[SLD-08.b] positive(b) não cobre o RHS a: hipótese sobre OUTRO símbolo não publica");
+  const SolutionSet weak = solve({cond_equal(sqrt(y), a)}, {y}, assumptions({nonzero(a)}));
+  const SolutionSet weak_real = solve({cond_equal(sqrt(y), a)}, {y}, assumptions({real(a)}));
+  check(weak.failure == FailureKind::NotSupported && weak.solutions.empty() &&
+            weak_real.failure == FailureKind::NotSupported && weak_real.solutions.empty(),
+        "[SLD-08.b] nonzero(a)/real(a) sozinhos NÃO provam sinal: recusa mantida (DEC-09=A "
+        "coerente — canal nonzero puro segue recusando)");
+  const SolutionSet p_over_q =
+      solve({cond_equal(pow(y, rational(3, 2)), a)}, {y}, assumptions({positive(a)}));
+  check(p_over_q.failure == FailureKind::NotSupported && p_over_q.solutions.empty(),
+        "[SLD-08.b] pow(y,3/2)=a ∧ positive(a): publicação exigiria a^{2/3} SIMBÓLICO "
+        "(machinery ausente — card SLD-08.a literal): ausência nomeada, jamais valor fabricado");
+  const SolutionSet squared =
+      solve({cond_equal(sqrt(y * y), a)}, {y}, assumptions({positive(a)}));
+  check(squared.failure == FailureKind::NotSupported && squared.solutions.empty(),
+        "[SLD-08.b] sqrt(y²)=a ∧ positive(a): radicando ≠ incógnita (|y|=a tem ±a reais) — "
+        "publicar y=a² seria FALSO; porta mínima do card abstém");
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
@@ -2386,6 +2462,9 @@ void run_tail_registrations() {
   run(sld08a_numerator_gt_one_literal_rhs);
   run(sld08a_quadratic_radicand_case);
   run(sld08a_negative_controls);
+  run(sld08b_symbolic_rhs_declared_hypothesis);
+  run(sld08b_generic_index_and_witness);
+  run(sld08b_negative_controls);
 }
 
 static int symmath_suite_solver_solve() {
