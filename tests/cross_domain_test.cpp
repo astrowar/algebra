@@ -1236,6 +1236,51 @@ void test_def_inf_cauda_exponencial() {
         "cauda NÃO-affim: lim e^(−x²)@+∞ permanece fora da fatia (ausência honesta)");
 }
 
+// ---------- [DEC-34 / SHC-GAP-A] gate de valor da cauda +∞ ⇒ paridade com DEF-EVAL -----------
+// Antes do lote, improper_upper_limit exigia F(+∞) E F(borda) em ℚ; agora valores não-racionais
+// publicam fold_exact(tail − edge) sob is_closed_form — mesma rota da FTC finita. Esperados
+// POR OUTRO MEIO: SymPy 1.14 (tmp/dec34/oracle_dec34.py) + Gauss-Legendre PRÓPRIO dps=80
+// ([numeric-evidence], tmp/dec34/oracle_output.txt — mpmath.quad QUEBRADO neste host py3.14).
+void test_dec34_cauda_publicacao_nao_racional() {
+  group("dec34_cauda_parity_def_eval");
+  const Expression x = X();
+  // M1 SymPy: ∫₁^∞ e^{−x} = exp(−1) (~0.3678794411714423215955…; |erro GL| < 6e-82).
+  const IntegrationResult um_sobre_e = integrate_definite(
+      exp(make_mul({number(-1), x})), IteratedRange{X(), number(1), positive_infinity()}, no_const());
+  check(um_sobre_e.status == IntegrationStatus::Closed &&
+            equivalent(um_sobre_e.value, exp(number(-1))),
+        "dec34-a1: [DEC-34] ∫₁^∞ e^(−x) = exp(−1) publicado pela borda não-racional (SymPy; "
+        "numeric-evidence 0.367879441… dps80) — antes: ausência try_rational");
+  // Variante escalada exercita o fold sob coeficiente racional externo: ∫_{1/2}^∞ e^{−2x} = e^{−1}/2.
+  const IntegrationResult meio = integrate_definite(
+      exp(make_mul({number(-2), x})), IteratedRange{X(), rational(1, 2), positive_infinity()},
+      no_const());
+  check(meio.status == IntegrationStatus::Closed &&
+            equivalent(meio.value, make_mul({rational(1, 2), exp(number(-1))})),
+        "dec34-a2: [DEC-34] ∫_{1/2}^∞ e^(−2x) = exp(−1)/2 (à mão: F=borda −e^{−2x}/2 ⇒ "
+        "0−(−e^{−1}/2); confirma fold sob escala)");
+}
+
+void test_dec34_cauda_residuo_e_controles() {
+  group("dec34_cauda_residuo_controles");
+  const Expression x = X();
+  // RESÍDUO DEC-34-R1 (probe @e1d04a5 refuta a premissa do árbitro): limit(arctan x, +∞) devolve
+  // Unknown — limit_detail cobre Sin/Cos/Exp no infinito, ArcTan NÃO. Logo ∫₀^∞ dx/(1+x²)=π/2
+  // PERMANECE ausência mesmo com o gate aritmético relaxado (gates internos intactos por decisão:
+  // PROIBIDO publicar com limit != Exists). Pin vira publicação quando a regra de arco chegar.
+  const LimitResult arco_caudo = limit(arctan(x), limit_point(X(), positive_infinity()));
+  check(arco_caudo.status == LimitStatus::Unknown && !arco_caudo.resolved(),
+        "dec34-r1: [DEC-34-R1] lim arctan@+∞ = Unknown hoje — pré-condição da lacuna residual "
+        "pinada (arc-tangent limit rule fora do escopo DEC-34)");
+  const IntegrationResult atan_cauda = integrate_definite(
+      number(1) / (make_add({pow(x, number(2)), number(1)})),
+      IteratedRange{X(), number(0), positive_infinity()}, no_const());
+  check(atan_cauda.status == IntegrationStatus::Unevaluated &&
+            atan_cauda.failure == FailureKind::NotSupported && !atan_cauda.resolved(),
+        "dec34-n1: [DEC-34 controle] ∫₀^∞ dx/(1+x²) CONTINUA recusado (π/2 vale — oráculo "
+        "SymPy/Gauss-Legendre; falta limit(ArcTan@∞), não o gate aritmético; nunca palpite)");
+}
+
 }  // namespace
 
 // cross39 §1: limites de integrais — ausência honesta pinada (nenhum valor inventado).
@@ -1546,6 +1591,8 @@ void registrar_cenarios_matrizes_usuario() {
   scenario("def_eval_logs_e_exponenciais", def_eval_logs_e_exponenciais);
   scenario("def_eval_racionais_e_controle", def_eval_racionais_e_controle);
   scenario("def_inf_cauda_exponencial", test_def_inf_cauda_exponencial);
+  scenario("dec34_cauda_parity_def_eval", test_dec34_cauda_publicacao_nao_racional);
+  scenario("dec34_cauda_residuo_controles", test_dec34_cauda_residuo_e_controles);
   scenario("series76_maclaurin_goldens_a", test_series76_maclaurin_a);
   scenario("ser_lau_polos_reais", test_ser_lau_polos_e_ponto_arbitrario);
   scenario("expansao_ponto_diferente_de_zero", test_expansao_ponto_arbitrario);

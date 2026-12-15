@@ -1297,11 +1297,33 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
   return result;
 }
 
+namespace {
+
+// [DEC-34 / SHC-GAP-A] Paridade com a rota DEF-EVAL da FTC finita: quando F(+∞) ou F(borda)
+// não dobram em Racional, o valor da cauda é fundido como estrutura EXATA por fold_exact sob
+// is_closed_form — mesma base de confiança da FTC (oráculo de derivação já verificado a montante;
+// os gates desta função permanecem na mesma ordem). Racionais seguem a aritmética ℚ existente
+// SEM alteração alguma (sequência byte-idêntica; corpus PRE-vs-POST medido).
+std::optional<Expression> tail_minus_edge(const Expression& tail_value,
+                                          const Expression& edge_value) {
+  const auto tv = tail_value.try_rational();
+  const auto ev = edge_value.try_rational();
+  if (tv && ev)
+    return canon_rat_expr(canon_rat_add(*tv, canon_rat_neg(*ev)));   // caminho racional: inalterado
+  const Expression folded =
+      fold_exact(make_add({tail_value, make_mul({number(-1), edge_value})}));
+  if (calc_detail::is_closed_form(folded)) return folded;            // bem-definido em ℝ
+  return std::nullopt;                                               // fora do DomínioReal: ausência
+}
+
+}  // namespace
 // [DEF-INF] integral imprópria com borda SUPERIOR +∞: ∫ₑ^∞ f = lim_{R→∞} F(R) − F(e) via limit()
 // PÚBLICO sobre a primitiva confirmada pelo oráculo. Gate da semi-reta (ray_pole_status): polo de
 // expoente INTEIRO ≥ e ⇒ Divergent PROVADO; blow-up fracionário ou limite não-finito ⇒ ausência
 // honesta (Bounded/Unknown/DNE não publicam valor — DEC-07). Borda inferior infinita e bordas
 // simbólicas seguem fora (ausência existente; custo/benefício medido no lote FASE-B).
+// [DEC-34] só o requisito ARITMÉTICO final foi generalizado (tail_minus_edge acima); todos os
+// gates anteriores seguem INTACTOS e nesta ordem.
 std::optional<IntegrationResult> improper_upper_limit(const Expression& expression,
                                                       const Expression& primitive,
                                                       const IteratedRange& range) {
@@ -1326,11 +1348,10 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
     return outcome;
   }
   const Expression at_edge = calc_detail::eval_at(primitive, range.variable, range.lower);
-  const auto tail_value = tail.value.try_rational();
-  const auto edge_value = at_edge.try_rational();
-  if (!tail_value || !edge_value) return std::nullopt;
+  const auto closed_value = tail_minus_edge(tail.value, at_edge);
+  if (!closed_value) return std::nullopt;
   outcome.status = IntegrationStatus::Closed;
-  outcome.value = canon_rat_expr(canon_rat_add(*tail_value, canon_rat_neg(*edge_value)));
+  outcome.value = *closed_value;
   TRACE_STEP("integration/def_inf", expression, outcome.value,
              "DEF-INF: borda +inf via limit() da primitiva - F(edge), gate de polos na semi-reta");
   return outcome;
