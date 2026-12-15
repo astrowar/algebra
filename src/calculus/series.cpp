@@ -670,13 +670,71 @@ bool mentions_index(const Expression& node, const Expression& index) {
   return false;
 }
 
-// Leitura a·r^k: achatada a soma (multi-child sai fora da fatia) e o produto, exatamente UM fator
-// pow(r, index) com base livre do index é a razão; os demais fatores formam o coeficiente `a`.
-// Falha => nullopt (fora da família). Wrappers triviais ((e)*1, e+0) morrem no fold anterior.
+// Leitura a·r^{c·k}: achatada a soma (multi-child sai fora da fatia) e o produto, exatamente UM
+// fator potência-do-índice com base livre do index é a razão; os demais fatores formam o
+// coeficiente `a`. Falha => nullopt (fora da família). Wrappers triviais ((e)*1, e+0) morrem no
+// fold anterior.
+// [DEC-36 A2] REINDEXAÇÃO: quando o expoente é c·index, a soma pertence à MESMA família via a
+// razão EFETIVA s=r^c (composição pura: o gate DEC-32 continua sendo o mesmo, sobre s).
+// `scale` retém o inteiro-estrutural c (=1 para índice puro, comportamento pré-A2 intacto);
+// `scale_unproven` marca expoente c·index cujo c NÃO é inteiro-estrutural (fracionário/simbólico)
+// => AUSÊNCIA nomeada fail-closed. Por que só inteiro entra: reindexação toca o LATTICE DE
+// EXPOENTES e colide com as regras de ramo canônicas da missão — (b^{1/2})² ≠ b para b<0; com c
+// inteiro a identidade r^{ck}=(r^c)^k vale SEM ambiguidade de ramo até em base negativa (expoente
+// inteiro é bem-definido em ℂ principal), então a redução é exata por construção.
 struct GeometricReading {
   Expression coeff;
   Expression ratio;
+  long long scale = 1;
+  bool scale_unproven = false;
 };
+
+// Leitura do expoente escalado c·index: aceita APENAS produto (tipo Mul) = index × literais
+// racionais com multiplicador INTEIRO-estrutural, ou index × átomo simbólico (c declarado pelo
+// chamador não existe => ausência). Fracionário ou simbólico => NonStructural (ausência nomeada):
+// sem hypothesis declarável de integralidade na casa, c não-inteiro fica FORA da publicação
+// (padrão consolidado fail-closed). Formas OUTRAS (k+1, k·k, k²…) devolvem Plain e permanecem
+// exatamente no comportamento pré-A2 (fora-da-família nomeado) — o lote não toca afins.
+enum class ScaleRead { Plain, Structural, NonStructural };
+
+// Teto nomeado do eixo c [DEC-36 A2/S2]: padrão de budget da casa (espelho conceitual do
+// kSumIndexCap±64 de validated_start) MAS calibrado por medição: o ladder medido para r=½ é
+// c=1024→0.2 s, 2048→0.68 s, 4096→3.1 s publicados e travamento >60 s a partir de c≈20 000
+// (accumulation linear em rational_power é quadrático em bignum). O espelho estrito ±64 RECUSARIA
+// c ∈ (64,2048] que hoje publica em <1 s — regressão de capacidade legítima — logo o teto fica em
+// 2048 e tudo ACIMA sai por reject_overflow nomeado em vez de travar (QA mediu c=1e6 > 30 s).
+constexpr long long kMaxScaleCap = 2048;
+
+ScaleRead read_scaled_exponent(const Expression& expo, const Expression& index, Rational& scale) {
+  if (expo.type() != NodeType::Mul) return ScaleRead::Plain;
+  std::vector<Expression> parts;
+  canon_flatten(expo, NodeType::Mul, parts);
+  Rational mult(1);
+  bool index_seen = false;
+  bool symbolic_coeff = false;
+  for (const Expression& part : parts) {
+    if (expr_equal(part, index)) {
+      if (index_seen) return ScaleRead::Plain;   // k·k e afins: não é escala, segue intacto
+      index_seen = true;
+      continue;
+    }
+    const auto lit = part.try_rational();
+    if (!lit) symbolic_coeff = true;             // c simbólico: ausência nomeada
+    else mult = canon_rat_mul(mult, *lit);
+  }
+  if (!index_seen) return ScaleRead::Plain;
+  if (symbolic_coeff) return ScaleRead::NonStructural;
+  if (mult.is_one()) return ScaleRead::Plain;
+  if (!mult.is_integer()) return ScaleRead::NonStructural;
+  // Borde LLONG_MIN [S2]: a comparação ocorre em Q EXATO ANTES de qualquer conversão —
+  // LLONG_MIN cabe em fits_long_long, mas -(-2^63) dá UB em rational_power (count negativo)
+  // e o ciclo nunca termina. Fora do teto ⇒ trap nomeado, jamais publicação parcial ou trava.
+  const Rational bound(kMaxScaleCap);
+  if (mult < canon_rat_neg(bound) || bound < mult)
+    reject_overflow("series_sum: escala do expoente acima do teto local ±2048");
+  scale = mult;
+  return ScaleRead::Structural;
+}
 
 std::optional<GeometricReading> read_geometric(const Expression& folded_term,
                                                const Expression& index) {
@@ -691,11 +749,22 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
   std::vector<Expression> rest;
   bool ratio_seen = false;
   for (const Expression& factor : factors) {
-    const bool is_power_of_index = factor.type() == NodeType::Pow && factor.args().size() == 2 &&
-                                   expr_equal(factor.args()[1], index);
-    if (is_power_of_index) {
+    const bool is_pow = factor.type() == NodeType::Pow && factor.args().size() == 2;
+    const bool is_power_of_index = is_pow && expr_equal(factor.args()[1], index);
+    Rational scale(1);
+    bool scaled_hit = false;
+    if (is_pow && !is_power_of_index && mentions_index(factor.args()[1], index)) {
+      const ScaleRead scaled = read_scaled_exponent(factor.args()[1], index, scale);
+      if (scaled == ScaleRead::NonStructural) {   // c·index, c não-inteiro: ausência nomeada
+        reading.scale_unproven = true;
+        return reading;
+      }
+      scaled_hit = scaled == ScaleRead::Structural;
+    }
+    if (is_power_of_index || scaled_hit) {
       if (ratio_seen || mentions_index(factor.args()[0], index)) return std::nullopt;
       reading.ratio = factor.args()[0];
+      if (scaled_hit) reading.scale = scale.numerator().to_long_long();
       ratio_seen = true;
       continue;
     }
@@ -813,19 +882,30 @@ SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long lo
   return outcome;
 }
 
-// Gate DEC-32 aplicado a UM termo a·r^k já lido estruturalmente: mesma máquina que o caminho de
+// Gate DEC-32 aplicado a UM termo a·r^{c·k} já lido estruturalmente: mesma máquina que o caminho de
 // termo único e cada parte do split [DEC-36 A1] enfrenta — nenhuma parte tem gate mais frouxo.
+// [DEC-36 A2]: com c≠1 a razão EFETIVA s=r^c entra nos MESMOS gates DEC-32 — racionais decidem
+// |s|<1 por aritmética exata (DEC-32(i)); simbólicos exigem a band DECLARADA sobre s PRÓPRIA
+// (nada é inferido de bands sobre r: inferência é vedada pela política da casa — "só o declarado
+// pelo chamador viaja"). c não-inteiro-estrutural ⇒ AUSÊNCIA nomeada (ConvergedConditional+
+// NotSupported, value nulo): mesmo canal da hipótese insuficiente de DEC-32(ii).
 SeriesSumOutcome classify_reading(const GeometricReading& reading, long long start,
                                   const Assumptions& hypotheses) {
+  if (reading.scale_unproven)
+    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
   const auto ratio = reading.ratio.try_rational();
   const auto coeff = reading.coeff.try_rational();
   if (ratio && coeff) {
-    if (ratio->is_zero() && start <= 0)
-      // 0⁰ indeterminado em k=lower<=0: fora da fatia por construção (mapeamento no header).
+    const auto effective = rational_power(*ratio, reading.scale);   // scale=1: identidade
+    // r^c indefinida (0^{-k}) OU 0⁰ em k=lower<=0: fora da fatia por construção (mapeamento no header).
+    if (!effective || (effective->is_zero() && start <= 0))
       return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
-    return rational_path(*coeff, *ratio, start);
+    return rational_path(*coeff, *effective, start);
   }
-  return symbolic_path(reading.coeff, reading.ratio, start, hypotheses);
+  const Expression effective_ratio = reading.scale == 1
+      ? reading.ratio
+      : calc_detail::fold_exact(make_pow(reading.ratio, number(reading.scale)));
+  return symbolic_path(reading.coeff, effective_ratio, start, hypotheses);
 }
 
 // Condições MESCLAM no canal existente ([DEC-36 A1]): acrescenta hipóteses ainda ausentes

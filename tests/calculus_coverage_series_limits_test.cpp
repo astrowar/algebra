@@ -1172,6 +1172,202 @@ void sersum_dec36_split_misto_conditions_mescladas() {
         "[DEC-36 A1] ordem inversa dos somandos publica a MESMA árvore e mesmas conditions");
 }
 
+// --- [DEC-36 A2] REINDEXAÇÃO r^{c·k} em somas geométricas --------------------------------------
+// Esperados INDEPENDENTES: racionais à mão confirmados por somas parciais mpmath dps=60 em N=600
+// (sem quad nem nsum cru): tmp/exec-dec36-a2/oracle_dec36_a2.py -> oracle_output.txt
+// (|delta| ≤ 9.4e-60 em todos; cauda telescópica residual 0.0). Rótulo [numeric-evidence].
+// Regra de ramo: só c INTEIRO-ESTRUTURAL publica — com expoente inteiro a identidade
+// r^{ck}=(r^c)^k vale sem ambiguidade de ramo mesmo em base negativa; c fracionário/simbólico é
+// AUSÊNCIA nomeada fail-closed (não há hypothesis declarável de integralidade na casa).
+void sersum_dec36_a2_reindexacao_c_positiva() {
+  group("sersum_dec36_a2_reindexacao_c_positiva");
+  const Expression k = symbol("k");
+  const auto c2 = series_sum(pow(rational(1, 2), mul({number(2), k})), k);
+  const auto c2_a3 = series_sum(mul({number(3), pow(rational(1, 3), mul({number(2), k}))}), k);
+  check(sersum_value_is(c2, Rational(4, 3)) && sersum_value_is(c2_a3, Rational(27, 8)) &&
+            c2.conditions.size() == 0 && c2_a3.conditions.size() == 0,
+        "[DEC-36 A2] Σ(½)^{2k}=4/3 e Σ3·(⅓)^{2k}=27/8 EXATOS com ratio efetivo s=r² provado por "
+        "aritmética (conditions vazias-provadas; mpmath dps60 delta 0/9.3e-61)");
+  const auto l1 = series_sum(pow(rational(1, 2), mul({number(2), k})), k, number(1));
+  const auto lmenos1 = series_sum(pow(rational(1, 2), mul({number(2), k})), k, number(-1));
+  check(sersum_value_is(l1, Rational(1, 3)) && sersum_value_is(lmenos1, Rational(16, 3)),
+        "[DEC-36 A2] deslocamento sob reindexação: Σ_{k≥1}(½)^{2k}=1/3 e Σ_{k≥−1}=16/3 EXATOS "
+        "(à mão: s^L/(1−s) com s=¼; oráculo confirma os dois)");
+  const auto base_neg_par = series_sum(pow(rational(-1, 2), mul({number(2), k})), k);
+  check(sersum_value_is(base_neg_par, Rational(4, 3)),
+        "[DEC-36 A2/ramo] (-½)^{2k}=(¼)^k ⇒ 4/3: expoente INTEIRO torna a fusão segura até em "
+        "base negativa (identidade sem ambiguidade de ramo — regra SER-HANG respeitada)");
+  // DISCRIMINANTE: judicador rejeita a fórmula ingênua que NÃO eleva a razão a c e perturbações.
+  check(!sersum_value_is(c2, Rational{2}) && !sersum_value_is(c2, Rational(4, 9)),
+        "[DEC-36 A2 controle] judicador REJEITA 2 (esqueceu s=r²) e 4/9 (perturbação) no lugar "
+        "de 4/3 — falha sob expectativa errada");
+}
+
+void sersum_dec36_a2_reindexacao_c_negativa() {
+  group("sersum_dec36_a2_reindexacao_c_negativa");
+  const Expression k = symbol("k");
+  // c=−1 INVERTE convergência nos dois sentidos: base divergente converge e base convergente não.
+  const auto reviveu = series_sum(pow(number(2), mul({number(-1), k})), k);
+  const auto neg_base = series_sum(pow(number(-2), mul({number(-1), k})), k);
+  check(sersum_value_is(reviveu, Rational{2}) && sersum_value_is(neg_base, Rational(2, 3)),
+        "[DEC-36 A2] Σ2^(−k)=Σ(½)^k=2 e Σ(−2)^(−k)=Σ(−½)^k=2/3 EXATOS — base DIVERGENTE ressuscita "
+        "sob reindexação (à mão s=1/(−2)=−½; oráculo delta 0/7.8e-62)");
+  const auto destruida = series_sum(pow(rational(1, 2), mul({number(-1), k})), k);
+  check(destruida.value.is_null() && destruida.status == SeriesSumStatus::RefusedDivergent,
+        "[DEC-36 A2] Σ(½)^(−k) tem s=2 ⇒ RefusedDivergent: o gate DEC-32 incide sobre a RAZÃO "
+        "EFETIVA s=r^c, não sobre a base crua — Abel/Cesàro jamais publicado");
+  // DISCRIMINANTE: a fórmula ingênua a/(1−r)=1/(1−2)=−1 não pode sair; divergente não convence.
+  check(!sersum_is_converged(destruida) && !sersum_value_is(reviveu, Rational{-1}),
+        "[DEC-36 A2 controle] judicador REJEITA −1 (fórmula sem |s|<1) e classificar s=2 como "
+        "convergido — falha sob perturbação");
+}
+
+void sersum_dec36_a2_borda_e_degenerada() {
+  group("sersum_dec36_a2_borda_e_degenerada");
+  const Expression k = symbol("k");
+  const auto borda_um = series_sum(pow(number(1), mul({number(2), k})), k);
+  const auto borda_menos_um = series_sum(pow(number(-1), mul({number(2), k})), k);
+  check(borda_um.value.is_null() && borda_um.status == SeriesSumStatus::RefusedDivergent &&
+            borda_menos_um.value.is_null() &&
+            borda_menos_um.status == SeriesSumStatus::RefusedDivergent,
+        "[DEC-36 A2] bordas |s|=1 (1^{2k} e (−1)^{2k}=1^k) ⇒ RefusedDivergent com value NULO — "
+        "borda continua recusa nomeada após reindexação (DEC-32 intacto)");
+  const auto degenerada = series_sum(pow(rational(1, 4), mul({number(0), k})), k);
+  check(degenerada.value.is_null() &&
+            degenerada.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[DEC-36 A2] c=0 degrada para CONSTANTE (fold dissolve 0·k e r⁰): cai no canal de constante "
+        "pré-existente — mesma recusa nomeada do pin '½^k+5'");
+  const auto zero_pos = series_sum(pow(number(0), mul({number(2), k})), k);
+  const auto zero_neg = series_sum(pow(number(0), mul({number(-1), k})), k);
+  check(zero_pos.value.is_null() && zero_pos.failure == FailureKind::InvalidArgument &&
+            zero_neg.value.is_null() && zero_neg.failure == FailureKind::InvalidArgument,
+        "[DEC-36 A2] 0^{2k} (0⁰ em L=0) e 0^{−k} (indefinida) ⇒ RefusedOutOfFamily + "
+        "InvalidArgument — mesmo mapeamento do caminho sem escala");
+  check(!sersum_is_converged(degenerada),
+        "[DEC-36 A2 controle] judicador REJEITA classificar a constante degenerada como convergida");
+}
+
+void sersum_dec36_a2_c_nao_estrutural_absencia() {
+  group("sersum_dec36_a2_c_nao_estrutural_absencia");
+  const Expression k = symbol("k");
+  // c fracionário ou simbólico SEM hypothesis ⇒ AUSÊNCIA nomeada no canal da hipótese insuficiente
+  // (M3: afirma-se o CANAL completo — value nulo + ConvergedConditional + NotSupported).
+  const auto fracionaria = series_sum(pow(rational(1, 4), mul({rational(1, 2), k})), k);
+  const auto simbolica = series_sum(pow(rational(1, 4), mul({symbol("c"), k})), k);
+  check(fracionaria.value.is_null() &&
+            fracionaria.status == SeriesSumStatus::ConvergedConditional &&
+            fracionaria.failure == FailureKind::NotSupported && simbolica.value.is_null() &&
+            simbolica.status == SeriesSumStatus::ConvergedConditional &&
+            simbolica.failure == FailureKind::NotSupported,
+        "[DEC-36 A2] c=½ e c=símbolo ⇒ AUSÊNCIA nomeada (mesmo canal de DEC-32(ii)): reindexação "
+        "toca lattice de expoentes e colide com regras de ramo — sem integralidade declarável, "
+        "fail-closed. GAP declarado: Σ(¼)^{k/2}=Σ(½)^k=2 matematicamente (oráculo mediu 2.0) mas "
+        "NÃO publica — incompletude honesta, nunca palpite");
+  check(!sersum_is_converged(fracionaria) && !sersum_is_converged(simbolica),
+        "[DEC-36 A2 controle] judicador REJEITA classificar ausência-de-c como convergido");
+}
+
+void sersum_dec36_a2_simbolico_band_na_razao_efetiva() {
+  group("sersum_dec36_a2_simbolico_band_na_razao_efetiva");
+  const Expression k = symbol("k");
+  const Expression x = symbol("x");
+  const auto sem_hyp = series_sum(pow(x, mul({number(2), k})), k);
+  const Assumptions banda_x{less(x, number(1)), greater(x, number(-1))};
+  const auto inferencia = series_sum(pow(x, mul({number(2), k})), k, number(0), banda_x);
+  check(sem_hyp.value.is_null() && sem_hyp.failure == FailureKind::NotSupported &&
+            inferencia.value.is_null() && inferencia.failure == FailureKind::NotSupported,
+        "[DEC-36 A2] x^{2k} sem hypothesis E com band apenas sobre x ⇒ AUSÊNCIA: a implicação "
+        "|x|<1 ⇒ |x²|<1 é INFERÊNCIA, vedada pela política da casa ('só o declarado viaja') — a "
+        "band precisa incidir sobre a razão EFETIVA x²");
+  const Assumptions banda_x2{less(pow(x, number(2)), number(1)),
+                             greater(pow(x, number(2)), number(-1))};
+  const auto publicado = series_sum(pow(x, mul({number(2), k})), k, number(0), banda_x2);
+  check(sersum_is_converged(publicado) && publicado.conditions.size() == 2,
+        "[DEC-36 A2] x^{2k} sob band DECLARADA sobre x² ⇒ publica com as 2 condições viajando");
+  // Valor independente da forma: substituição x=¼ dá 1/(1−1/16)=16/15 (oráculo dps60, delta 0).
+  check_dump(publicado.value, "pow(add(1,mul(-1,pow(x,2))),-1)",
+             "[DEC-36 A2] forma canônica (1−x²)^-1 — substituição x=¼ fecha em 16/15 contra oracle");
+  check(!sersum_is_converged(inferencia),
+        "[DEC-36 A2 controle] judicador REJEITA publicar a partir de band sobre a base crua — "
+        "inferência entre expressões distintas permanece vedada");
+}
+
+void sersum_dec36_a2_split_convergente() {
+  group("sersum_dec36_a2_split_convergente");
+  const Expression k = symbol("k");
+  // O split A1 herda a reindexação de graça: cada somando passa pelo MESMO leitor ampliado.
+  const auto split =
+      series_sum(add({pow(rational(1, 2), mul({number(2), k})), pow(rational(1, 3), k)}), k);
+  check(sersum_value_is(split, Rational(17, 6)) && split.conditions.size() == 0,
+        "[DEC-36 A2+A1] Σ(½)^{2k}+Σ(⅓)^k=4/3+3/2=17/6 EXATO com conditions VAZIAS-provadas "
+        "(à mão; oráculo parcial dps60 delta 3.1e-61)");
+  const auto wrapper_mul =
+      series_sum(mul({pow(rational(1, 2), mul({number(2), k})), number(1)}), k);
+  const auto wrapper_add =
+      series_sum(add({pow(rational(1, 2), mul({number(2), k})), number(0)}), k);
+  check(sersum_value_is(wrapper_mul, Rational(4, 3)) &&
+            sersum_value_is(wrapper_add, Rational(4, 3)),
+        "[DEC-36 A2] wrappers triviais ((e)*1 e e+0) publicam o MESMO 4/3 da forma limpa");
+  // DISCRIMINANTE: publicação parcial de UMA parte cai vermelha.
+  check(!sersum_value_is(split, Rational(4, 3)),
+        "[DEC-36 A2 controle] judicador REJEITA 4/3 (só a parte reindexada) no lugar de 17/6");
+}
+
+void sersum_dec36_a2_split_recusas() {
+  group("sersum_dec36_a2_split_recusas");
+  const Expression k = symbol("k");
+  const auto div_domina =
+      series_sum(add({pow(rational(1, 2), mul({number(2), k})), pow(number(2), k)}), k);
+  const auto contamina =
+      series_sum(add({pow(rational(1, 2), mul({number(2), k})),
+                      pow(rational(1, 4), mul({rational(1, 2), k}))}),
+                  k);
+  check(div_domina.value.is_null() && div_domina.status == SeriesSumStatus::RefusedDivergent &&
+            contamina.value.is_null() &&
+            contamina.failure == FailureKind::NotSupported,
+        "[DEC-36 A2] parte divergente ⇒ RefusedDivergent do todo; parte de c fracionário ⇒ AUSÊNCIA "
+        "do todo (fail-closed propagado pelo split existente)");
+  const auto afim = series_sum(pow(rational(1, 2), add({k, number(1)})), k);
+  check(afim.value.is_null() && afim.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[DEC-36 A2 fronteira] expoente AFIM k+1 PERMANECE fora-da-família: o lote fixado cobre só "
+        "c·index, deslocamentos aditivos não entram (recusa pré-A2 intacta)");
+  check(!sersum_is_converged(div_domina),
+        "[DEC-36 A2 controle] judicador REJEITA convergência do split-divergente — falha sob "
+        "perturbação do estado");
+}
+
+// Teto do eixo c [DEC-36 A2/S2 — correção de RESOURCE do QA]: RED medido antes do conserto —
+// `timeout 30 red_s2.exe 1000000` saiu rc=124 sem saída (accumulation linear em rational_power
+// é quadrático em bignum); GREEN medido: recusa tipada em 0.3 ms. O próprio tempo da suíte é
+// evidência: um regresso ao travamento faria este grupo estourar o teto dos portões.
+void sersum_dec36_a2_teto_escala() {
+  group("sersum_dec36_a2_teto_escala");
+  const Expression k = symbol("k");
+  EXPECT_REJECT(series_sum(pow(rational(1, 2), mul({number(1000000), k})), k),
+                "[DEC-36 A2/S2] escala c=1e6 acima do teto local ±2048 ⇒ reject_overflow nomeado "
+                "e RÁPIDO (RED: travava >30 s; GREEN: 0.3 ms medidos) — jamais publicação parcial");
+  EXPECT_REJECT(series_sum(pow(rational(1, 2), mul({number(-1000000), k})), k),
+                "[DEC-36 A2/S2] escala negativa −1e6 cai no mesmo teto nomeado");
+  // Borde LLONG_MIN: comparação em Q EXATO antes de qualquer conversão a long long —
+  // -(-2^63) daria UB em rational_power (count negativo) e o ciclo nunca terminaria.
+  EXPECT_REJECT(
+      series_sum(pow(rational(1, 2), mul({rational(-9223372036854775807LL - 1, 1), k})), k),
+      "[DEC-36 A2/S2] LLONG_MIN como escala ⇒ recusa nomeada, nunca trava nem publica");
+  EXPECT_REJECT(series_sum(pow(rational(1, 2), mul({number(2049), k})), k),
+                "[DEC-36 A2/S2] c=2049 (teto+1) também recusado — fronteira apertada nos dois lados");
+  // Aceitação NO teto publica EXATO: esperado calculado por OUTRO MEIO — exponenciação binária
+  // de Integer (caminho independente da multiplicação racional repetida do motor):
+  // Σ(½)^{2048k} = q/(q−1) com q=2^2048 (à mão: a·s^L/(1−s) com s=2^-2048).
+  const auto borda = series_sum(pow(rational(1, 2), mul({number(2048), k})), k);
+  const Rational esperado(Integer{2}.pow(2048), Integer{2}.pow(2048) - Integer{1});
+  check(sersum_value_is(borda, esperado) && borda.conditions.size() == 0,
+        "[DEC-36 A2/S2] c=2048 (=teto) publica q/(q−1), q=2^2048, EXATO com conditions VAZIAS-"
+        "provadas — o teto NÃO quebra capacidade legítima dentro do budget medido (<1 s)");
+  check(!sersum_value_is(borda, Rational{2}),
+        "[DEC-36 A2/S2 controle] judicador REJEITA 2 na borda (fórmula ingênua que esqueceu "
+        "s=r^2048) — falha sob expectativa errada");
+}
+
 void cen_blocos_sersum_fatia_geometrica() {
   sersum_fatia_geometrica_convergida();
   sersum_wrappers_e_renomeada();
@@ -1185,6 +1381,14 @@ void cen_blocos_sersum_fatia_geometrica() {
   sersum_dec36_split_divergente_domina();
   sersum_dec36_split_simbolico_fail_closed();
   sersum_dec36_split_misto_conditions_mescladas();
+  sersum_dec36_a2_reindexacao_c_positiva();
+  sersum_dec36_a2_reindexacao_c_negativa();
+  sersum_dec36_a2_borda_e_degenerada();
+  sersum_dec36_a2_c_nao_estrutural_absencia();
+  sersum_dec36_a2_simbolico_band_na_razao_efetiva();
+  sersum_dec36_a2_split_convergente();
+  sersum_dec36_a2_split_recusas();
+  sersum_dec36_a2_teto_escala();
 }
 
 void cen_blocos_series_limites_base() {
