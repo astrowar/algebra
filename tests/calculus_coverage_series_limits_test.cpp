@@ -979,8 +979,9 @@ void sersum_divergentes_recusa_nomeada() {
 void sersum_fora_da_familia_recusa() {
   group("sersum_fora_da_familia_recusa");
   const Expression k = symbol("k");
-  // Famílias fora da estrutura a·r^k: harmônica, p-serie, transcendental do índice e SOMA de
-  // dois termos — todas saem RefusedOutOfFamily (ausência nomeada, jamais valor plausível).
+  // Famílias fora da estrutura a·r^k: harmônica, p-serie e transcendental do índice saem
+  // RefusedOutOfFamily (ausência nomeada, jamais valor plausível). Soma de duas geométricas
+  // convergentes era pinada aqui PRÉ-A1; DEC-36 (§3 docs/TODO.md) subordinou este contrato.
   const SeriesSumOutcome harmonica = series_sum(pow(k, number(-1)), k);
   const SeriesSumOutcome pserie = series_sum(pow(k, number(-2)), k);
   check(harmonica.value.is_null() && harmonica.status == SeriesSumStatus::RefusedOutOfFamily &&
@@ -988,11 +989,12 @@ void sersum_fora_da_familia_recusa() {
         "[SER-SUM] Σ1/n² e Σ1/n (p-series) ⇒ RefusedOutOfFamily — o card proíbe Abel/Cesàro "
         "e qualquer número plausível para famílias fora da fatia");
   const SeriesSumOutcome transcendentais = series_sum(make_fn(FnKind::Sin, {k}), k);
-  const SeriesSumOutcome dois_termos =
-      series_sum(add({pow(rational(1, 2), k), pow(rational(1, 3), k)}), k);
-  check(transcendentais.status == SeriesSumStatus::RefusedOutOfFamily &&
-            dois_termos.status == SeriesSumStatus::RefusedOutOfFamily,
-        "[SER-SUM] sen(k) e soma de DUAS geométricas ⇒ fora da fatia (leitor estrutural único)");
+  // ANTES da fatia A1 (DEC-36) uma soma de DUAS geométricas também caía aqui; a arbitragem
+  // DEC-36/docs/TODO.md §3 subordinou ESTE ponto: o par convergente agora publica (coberto em
+  // sersum_dec36_split_par_trinario). Permanecem pinadas as famílias REALMENTE fora da estrutura.
+  check(transcendentais.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[SER-SUM] sen(k) ⇒ fora da fatia (leitor estrutural único; soma de geométricas migrou "
+        "para o split DEC-36 A1)");
   // Entrada inválida é trap NOMEADA (política house: reject/reject_overflow, não exceção muda).
   EXPECT_REJECT(series_sum(pow(rational(1, 2), k), number(3)),
                 "[SER-SUM] índice não-símbolo é entrada inválida");
@@ -1056,6 +1058,120 @@ void sersum_coeficiente_nulo_e_rao_zero() {
         "[SER-SUM] Σ0^k (base 0, L=0): 0⁰ indeterminado ⇒ RefusedOutOfFamily nomeada, sem valor");
 }
 
+// --- [DEC-36 A1] SPLIT-LINEARIDADE em somas geométricas ------------------------------------------
+// Esperados INDEPENDENTES: racionais à mão (2+3/2=7/2; 2+3+5/6=35/6; 2+3/4=11/4; 1+1/2=3/2)
+// confirmados por mpmath dps=60 sem quad: tmp/exec-dec36-a1/oracle_dec36_a1.py (delta ~0).
+// Rótulo [numeric-evidence]. Forma do caso misto: dump canônico observado da formatter pública;
+// valor matemático conferido POR OUTRO MEIO pela substituição x=¼ ⇒ 2+1/(1−¼)=10/3 (oracle
+// dps=60, delta 3.1e-61). Contraste normativo: o pin pré-A1 "soma de DUAS geométricas ⇒ fora da
+// fatia" foi SUBERDADO pela arbitragem DEC-36 (docs/TODO.md §3) — a recusa nomeada continua
+// exemplar para parte DIVERGENTE/não-provada/estranha, publicada apenas quando cada parte passa.
+void sersum_dec36_split_par_trinario() {
+  group("sersum_dec36_split_par_trinario");
+  const Expression k = symbol("k");
+  const auto par = series_sum(add({pow(rational(1, 2), k), pow(rational(1, 3), k)}), k);
+  const auto trinario =
+      series_sum(add({pow(rational(1, 2), k), mul({number(2), pow(rational(1, 3), k)}),
+                      pow(rational(-1, 5), k)}),
+                  k);
+  check(sersum_value_is(par, Rational(7, 2)) && sersum_value_is(trinario, Rational(35, 6)) &&
+            sersum_is_converged(par) && sersum_is_converged(trinario) &&
+            par.conditions.size() == 0 && trinario.conditions.size() == 0,
+        "[DEC-36 A1] Σ(½)^k+Σ(⅓)^k=7/2 e trio=35/6 EXATOS com conditions VAZIAS-provadas "
+        "(mpmath dps60 oracle_output.txt + aritmética à mão: 2+3/2, 2+3+5/6)");
+  // DISCRIMINANTE: o judicador rejeita publicação PARCIAL (só uma parte) e expectativa perturbada.
+  check(!sersum_value_is(par, Rational{2}) && !sersum_value_is(par, Rational(3, 2)) &&
+            !sersum_value_is(par, Rational{7}),
+        "[DEC-36 A1 controle] judicador REJEITA 2 ou 3/2 (publicação parcial de UMA parte) e 7 "
+        "(perturbação) no lugar de 7/2 — falha sob expectativa errada");
+}
+
+void sersum_dec36_split_sinal_e_base_inferior() {
+  group("sersum_dec36_split_sinal_e_base_inferior");
+  const Expression k = symbol("k");
+  const auto negmix = series_sum(add({pow(rational(1, 2), k), pow(rational(-1, 3), k)}), k);
+  const auto deslocado =
+      series_sum(add({pow(rational(1, 2), k), pow(rational(1, 3), k)}), k, number(1));
+  check(sersum_value_is(negmix, Rational(11, 4)) && sersum_value_is(deslocado, Rational(3, 2)),
+        "[DEC-36 A1] Σ(½)^k+Σ(−⅓)^k=11/4 e Σ_{k≥1}(½^k+⅓^k)=3/2 EXATOS (à mão: 2+3/4 e 1+1/2; "
+        "oráculo mpmath dps60 confirma os dois)");
+  check(!sersum_value_is(negmix, Rational(13, 4)),
+        "[DEC-36 A1 controle] judicador REJEITA 13/4 (sinal da 2ª parte trocado) no lugar de 11/4");
+}
+
+void sersum_dec36_split_divergente_domina() {
+  group("sersum_dec36_split_divergente_domina");
+  const Expression k = symbol("k");
+  // UMA parte divergente ⇒ recusa DIVERGENTE nomeada do TODO nas duas posições — cancelamento
+  // entre partes nunca é calculado (DEC-36: σ(aₙ)+σ(bₙ) pode convergir classicamente; machinery
+  // de prova não existe aqui — classe vedada de resposta plausível sem prova).
+  const auto explode = series_sum(add({pow(number(2), k), pow(rational(1, 2), k)}), k);
+  const auto explode_atez = series_sum(add({pow(rational(1, 2), k), pow(number(3), k)}), k);
+  const auto borda = series_sum(add({pow(number(-1), k), pow(rational(1, 2), k)}), k);
+  check(explode.value.is_null() && explode.status == SeriesSumStatus::RefusedDivergent &&
+            explode_atez.value.is_null() && explode_atez.status == SeriesSumStatus::RefusedDivergent &&
+            borda.value.is_null() && borda.status == SeriesSumStatus::RefusedDivergent,
+        "[DEC-36 A1] 2^k+½^k, ½^k+3^k e (−1)^k+½^k (borda) ⇒ RefusedDivergent do TODO, value NULO "
+        "— jamais publicação parcial nem Abel/Cesàro silencioso");
+  check(!sersum_is_converged(explode) && !sersum_is_converged(borda),
+        "[DEC-36 A1 controle] judicador REJEITA classificar split-divergente como convergido");
+}
+
+void sersum_dec36_split_simbolico_fail_closed() {
+  group("sersum_dec36_split_simbolico_fail_closed");
+  const Expression k = symbol("k");
+  const Expression x = symbol("x");
+  // Parte simbólica SEM band (ou com meia band) ⇒ AUSÊNCIA do todo no mesmo canal do termo único
+  // (value nulo + ConvergedConditional + NotSupported): fail-closed consolidado pela própria série.
+  const auto sem_hyp = series_sum(add({pow(x, k), pow(rational(1, 2), k)}), k);
+  const auto meia = series_sum(add({pow(x, k), pow(rational(1, 2), k)}), k, number(0),
+                                  Assumptions{less(x, number(1))});
+  check(sem_hyp.value.is_null() && sem_hyp.status == SeriesSumStatus::ConvergedConditional &&
+            sem_hyp.failure == FailureKind::NotSupported && meia.value.is_null() &&
+            meia.status == SeriesSumStatus::ConvergedConditional &&
+            meia.failure == FailureKind::NotSupported,
+        "[DEC-36 A1] x^k+½^k sem hypothesis (ou meia band) ⇒ AUSÊNCIA do todo — par incompleto não "
+        "estabelece |x|<1, a parte provada NÃO publica sozinha");
+  // Parte fora-da-família (1/k) ou constante (5) contamina o todo: recusas nomeadas intactas.
+  const auto harmonica = series_sum(add({pow(rational(1, 2), k), pow(k, number(-1))}), k);
+  const auto constante = series_sum(add({pow(rational(1, 2), k), number(5)}), k);
+  check(harmonica.value.is_null() && harmonica.status == SeriesSumStatus::RefusedOutOfFamily &&
+            constante.value.is_null() && constante.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[DEC-36 A1] ½^k+1/k e ½^k+5 ⇒ RefusedOutOfFamily do todo (parte não-geométrica fail-closed)");
+  // Borda 0⁰ dentro do split: mesma recusa nomeada do termo único (base 0, limite inferior ≤0).
+  const auto zero_baixo = series_sum(add({pow(number(0), k), pow(rational(1, 2), k)}), k);
+  check(zero_baixo.value.is_null() &&
+            zero_baixo.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[DEC-36 A1] 0^k+½^k (0⁰ em L=0) ⇒ RefusedOutOfFamily do todo — mesmo canal do caso único");
+}
+
+void sersum_dec36_split_misto_conditions_mescladas() {
+  group("sersum_dec36_split_misto_conditions_mescladas");
+  const Expression k = symbol("k");
+  const Expression x = symbol("x");
+  const Assumptions completa{less(x, number(1)), greater(x, number(-1))};
+  const auto misto = series_sum(add({pow(x, k), pow(rational(1, 2), k)}), k, number(0), completa);
+  check(sersum_is_converged(misto) && misto.conditions.size() == 2,
+        "[DEC-36 A1] x^k+½^k sob band declarada ⇒ publicado com as 2 condições MESCLADAS (a parte "
+        "½ é provada por aritmética e não exige hipótese)");
+  // Forma = contrato de dump: soma canônica da constante exata + forma fechada simbólica.
+  // Valor independente: substituição x=¼ dá 2+1/(1−¼)=10/3 (mpmath dps60, delta 3.1e-61).
+  check_dump(misto.value, "add(2,pow(add(1,mul(-1,x)),-1))",
+             "[DEC-36 A1] forma mista 2 + (1−x)^-1 — substituição x=¼ fecha em 10/3 contra oracle");
+  // DISCRIMINANTE: a forma publicada NÃO pode ser só a parte simbólica (constante perdida) nem
+  // só a racional — qualquer publicação parcial cai vermelha.
+  check(!expr_equal(misto.value,
+                    pow(add({number(1), mul({number(-1), x})}), number(-1))) &&
+            !expr_equal(misto.value, number(2)),
+        "[DEC-36 A1 controle] judicador REJEITA a forma parcial (1−x)^-1 ou 2 isolados — falha "
+        "sob perda da parcela outra");
+  // Ordem inversa dos somandos: MESMO resultado (composição pura não depende da posição).
+  const auto invertido =
+      series_sum(add({pow(rational(1, 2), k), pow(x, k)}), k, number(0), completa);
+  check(expr_equal(invertido.value, misto.value) && invertido.conditions.size() == 2,
+        "[DEC-36 A1] ordem inversa dos somandos publica a MESMA árvore e mesmas conditions");
+}
+
 void cen_blocos_sersum_fatia_geometrica() {
   sersum_fatia_geometrica_convergida();
   sersum_wrappers_e_renomeada();
@@ -1064,6 +1180,11 @@ void cen_blocos_sersum_fatia_geometrica() {
   sersum_hypotheses_simbolicas();
   sersum_coeff_symbolico_sem_hypothesis();
   sersum_coeficiente_nulo_e_rao_zero();
+  sersum_dec36_split_par_trinario();
+  sersum_dec36_split_sinal_e_base_inferior();
+  sersum_dec36_split_divergente_domina();
+  sersum_dec36_split_simbolico_fail_closed();
+  sersum_dec36_split_misto_conditions_mescladas();
 }
 
 void cen_blocos_series_limites_base() {

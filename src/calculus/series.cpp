@@ -813,6 +813,122 @@ SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long lo
   return outcome;
 }
 
+// Gate DEC-32 aplicado a UM termo a·r^k já lido estruturalmente: mesma máquina que o caminho de
+// termo único e cada parte do split [DEC-36 A1] enfrenta — nenhuma parte tem gate mais frouxo.
+SeriesSumOutcome classify_reading(const GeometricReading& reading, long long start,
+                                  const Assumptions& hypotheses) {
+  const auto ratio = reading.ratio.try_rational();
+  const auto coeff = reading.coeff.try_rational();
+  if (ratio && coeff) {
+    if (ratio->is_zero() && start <= 0)
+      // 0⁰ indeterminado em k=lower<=0: fora da fatia por construção (mapeamento no header).
+      return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
+    return rational_path(*coeff, *ratio, start);
+  }
+  return symbolic_path(reading.coeff, reading.ratio, start, hypotheses);
+}
+
+// Condições MESCLAM no canal existente ([DEC-36 A1]): acrescenta hipóteses ainda ausentes
+// (dedup estructural via expr_equal); nada é inferido, só o declarado pelo chamador viaja.
+Assumptions merge_condition(Assumptions merged, const Assumptions& extra) {
+  for (const Assumption& item : extra.items()) {
+    bool present = false;
+    for (const Assumption& known : merged.items())
+      if (known.kind == item.kind && expr_equal(known.subject, item.subject) &&
+          expr_equal(known.lhs, item.lhs) && expr_equal(known.rhs, item.rhs))
+        present = true;
+    if (!present) merged = merged.with(item);
+  }
+  return merged;
+}
+
+// Publicação puramente racional do split: cada parte foi PROVADA por aritmética exata, logo as
+// conditions seguem VAZIAS-provadas (mesma política de rational_path).
+SeriesSumOutcome rational_outcome(const Rational& value) {
+  SeriesSumOutcome outcome;
+  outcome.value = canon_rat_expr(value);
+  outcome.status = SeriesSumStatus::ConvergedConditional;
+  outcome.failure = FailureKind::None;
+  return outcome;
+}
+
+// Acumulador do split: soma racional exata + partes simbólicas + condições mescladas.
+struct SplitAccumulator {
+  Rational total;   // default 0: acumulador exato
+  Assumptions merged;
+  std::vector<Expression> parts;
+  bool symbolic = false;
+};
+
+// Destino de uma parte dentro do split: Published (convergida), Unproven (ausência propaga ao
+// todo), Blocked (divergente ⇒ recusa nomeada DO TODO — cancelamento entre partes nunca é
+// calculado: σ(aₙ)+σ(bₙ) com uma parte divergente pode convergir classicamente e isso exigiria
+// machinery de prova que não existe aqui; classe vedada de "resposta plausível sem prova").
+enum class PartFate { Published, Unproven, Blocked };
+
+PartFate absorb_part(const SeriesSumOutcome& part, SplitAccumulator& acc) {
+  if (part.status == SeriesSumStatus::RefusedDivergent) return PartFate::Blocked;
+  if (part.value.is_null()) return PartFate::Unproven;
+  if (const auto rational_part = part.value.try_rational()) {
+    acc.total = canon_rat_add(acc.total, *rational_part);
+    return PartFate::Published;
+  }
+  acc.symbolic = true;
+  acc.parts.push_back(part.value);
+  acc.merged = merge_condition(std::move(acc.merged), part.conditions);
+  return PartFate::Published;
+}
+
+// Publicação mista (≥1 parte simbólica): árvore-soma com a constante racional EXATA fundida pela
+// camada canônica + as condições das partes simbólicas mescladas (parte racional prova nada).
+SeriesSumOutcome split_published(Rational total, std::vector<Expression> parts,
+                                 Assumptions merged) {
+  parts.insert(parts.begin(), canon_rat_expr(total));
+  SeriesSumOutcome outcome;
+  outcome.value = calc_detail::fold_exact(make_add(parts));
+  outcome.status = SeriesSumStatus::ConvergedConditional;
+  outcome.failure = FailureKind::None;
+  outcome.conditions = merged;
+  return outcome;
+}
+
+// [DEC-36 A1] SPLIT-LINEARIDADE em Σ(aₙ+bₙ+…): só publica quando TODAS as partes passam os gates
+// DEC-32 — racionais somam por aritmética exata (conditions vazias-provadas); partes simbólicas
+// viajam como árvore com conditions MESCLADAS. Composição pura: cada somando enfrenta exatamente
+// read_geometric+classify_reading do caminho de termo único (o fold anterior já achatou o Add).
+// QUALQUER parte divergente ⇒ RefusedDivergent do todo; qualquer parte não-provada ⇒ AUSÊNCIA do
+// todo; parte fora-da-família contamina o todo (fail-closed consolidado pela própria série).
+std::optional<SeriesSumOutcome> geometric_split(const Expression& folded, const Expression& index,
+                                                long long start, const Assumptions& hypotheses) {
+  std::vector<Expression> summands;
+  canon_flatten(folded, NodeType::Add, summands);
+  if (summands.size() < 2) return std::nullopt;   // caso único: caminho existente segue intacto
+  SplitAccumulator acc;
+  bool unproven = false;
+  for (const Expression& summand : summands) {
+    const auto reading = read_geometric(summand, index);
+    if (!reading)
+      return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::NotSupported);
+    const SeriesSumOutcome part = classify_reading(*reading, start, hypotheses);
+    // Parte fora-da-família (ex.: 0⁰ em base inferior ≤0) contamina o todo com o MESMO motivo
+    // nomeado do caminho de termo único — consistência de canal entre os dois caminhos.
+    if (part.status == SeriesSumStatus::RefusedOutOfFamily) return part;
+    switch (absorb_part(part, acc)) {
+      case PartFate::Blocked:
+        return named_refusal(SeriesSumStatus::RefusedDivergent, FailureKind::NotSupported);
+      case PartFate::Unproven:
+        unproven = true;   // continua varrendo: divergência domina a ausência em qualquer posição
+        break;
+      case PartFate::Published:
+        break;
+    }
+  }
+  if (unproven)
+    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
+  if (!acc.symbolic) return rational_outcome(acc.total);
+  return split_published(acc.total, acc.parts, acc.merged);
+}
+
 }  // namespace
 
 SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
@@ -829,20 +945,15 @@ SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
     outcome.failure = FailureKind::None;
     return outcome;
   }
+  // [DEC-36 A1] split-linearidade: o fold acima já achatou o Add; soma de somandos só publica se
+  // CADA parte passa os mesmos gates DEC-32 do termo único (composição pura, zero API nova).
+  if (const auto split = geometric_split(folded, index, start, hypotheses)) return *split;
   const auto reading = read_geometric(folded, index);
   if (!reading)
     return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::NotSupported);
   TRACE_STEP("series/sum", term, Expression(),
              "fatia GEOMETRICA: leitor estrutural a*r^k; divergente/recusa nunca publicam numero");
-  const auto ratio = reading->ratio.try_rational();
-  const auto coeff = reading->coeff.try_rational();
-  if (ratio && coeff) {
-    if (ratio->is_zero() && start <= 0)
-      // 0⁰ indeterminado em k=lower<=0: fora da fatia por construção (mapeamento no header).
-      return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
-    return rational_path(*coeff, *ratio, start);
-  }
-  return symbolic_path(reading->coeff, reading->ratio, start, hypotheses);
+  return classify_reading(*reading, start, hypotheses);
 }
 
 }  // namespace symmath
