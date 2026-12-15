@@ -57,6 +57,8 @@ double eval_fn(const Expression& node, bool* ok) {
   switch (node.fn_kind()) {
     case FnKind::Sin: return std::sin(eval_double_forward(node.args()[0], ok));
     case FnKind::Cos: return std::cos(eval_double_forward(node.args()[0], ok));
+    case FnKind::Exp: return std::exp(eval_double_forward(node.args()[0], ok));   // SOLV-F3 fatia-1
+    case FnKind::Log: return std::log(eval_double_forward(node.args()[0], ok));   // SOLV-F3 fatia-1
     case FnKind::ArcCos: return std::acos(eval_double_forward(node.args()[0], ok));
     case FnKind::ArcSin: return std::asin(eval_double_forward(node.args()[0], ok));
     case FnKind::ArcTan: return std::atan(eval_double_forward(node.args()[0], ok));   // F2 sub-lote C
@@ -2732,6 +2734,8 @@ void register_sld07_scenarios() {
   run(sld07_emission_order_invariance);
 }
 
+void run_f3_registrations();   // SOLV-F3 fatia-1 (definida mais abaixo)
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
@@ -2753,7 +2757,267 @@ void run_tail_registrations() {
   run(sld08b_symbolic_rhs_declared_hypothesis);
   run(sld08b_generic_index_and_witness);
   run(sld08b_negative_controls);
+  run_f3_registrations();
   register_sld07_scenarios();
+}
+
+// ================= SOLV-F3 fatia-1 (DEC-28) — roteador EXP/LOG sobre argumento afim ==========
+// Esperados calculados POR OUTRO MEIO (M1): SymPy 1.14 solve() com mpmath dps=60 concordando
+// (probe descartável tmp/exec-solve-f3/expected.py): solve(exp(x)-5)=[log(5)];
+// solve(exp(2x-4)-5)→log(5)/2+2; solve(log(x-1)-3)=[1+exp(3)]. Oráculo de derivação: substituir
+// a raiz publicada na equação ORIGINAL e exigir resíduo zero-exato em tol_decimal (M-host
+// <cmath>); raízes decimaisOnly recebem [numeric-evidence]. Corpus adversarial (DEC-28/F10):
+// positive NÃO-declarado/negativo ⇒ AUSÊNCIA NOMEADA, jamais valor silencioso.
+
+Expression x_f3() { return symbol("x"); }   // evita ambiguidade de X() fora do namespace anônimo
+Expression ex_of(const Expression& arg) { return make_fn(FnKind::Exp, {arg}); }
+Expression lg_of(const Expression& arg) { return make_fn(FnKind::Log, {arg}); }
+
+std::vector<Expression> solved_values(const SolutionSet& solved) {
+  std::vector<Expression> values;
+  for (const std::vector<Replacement>& bindings : solved.solutions)
+    if (!bindings.empty()) values.push_back(bindings.front().to);
+  return values;
+}
+
+bool residual_zero(const Expression& difference, const Expression& var, const Expression& value) {
+  bool ok = false;
+  const double residue =
+      eval_double_forward(substitute(difference, {Replacement{var, value}}), &ok);
+  return ok && std::fabs(residue) <= kTol;   // M2: tolerância decimal canônica (1e-10)
+}
+
+SolveOptions f3_real_options() {
+  return options(SolveDomain::Real, ClosedFormPolicy::Radicals);
+}
+
+void f3_exp_literal_positive() {
+  group("f3_exp_literal_positivo");
+  const Expression x = x_f3();
+  const SolutionSet closed = solve({cond_equal(ex_of(x), number(5))}, {x}, Assumptions{},
+                                   f3_real_options());
+  const std::vector<Expression> roots = solved_values(closed);
+  check(closed.status == SolveStatus::Complete && closed.failure == FailureKind::None &&
+            roots.size() == 1,
+        "[SOLV-F3 R1] exp(x)=5 fecha COMPLETE com raiz única sob Real (monotonia estrita)");
+  check(close_to(evaluated(roots), {1.6094379124341003}),
+        "[SOLV-F3][numeric-evidence] exp(x)=5 ⇒ x≡ln5 em 1e-10 (SymPy solve=[log(5)]; mpmath dps60)");
+  check(residual_zero(ex_of(x) - number(5), x, roots[0]),
+        "[SOLV-F3] oráculo de derivação: exp(ln5)−5 ≡ 0 ao substituir na equação ORIGINAL");
+}
+
+void f3_exp_affine_literal() {
+  group("f3_exp_afim_literal");
+  const Expression x = x_f3();
+  const Expression arg = number(2) * x - number(4);
+  const SolutionSet closed = solve({cond_equal(ex_of(arg), number(5))}, {x}, Assumptions{},
+                                   f3_real_options());
+  const std::vector<Expression> roots = solved_values(closed);
+  check(closed.size() == 1 && closed.status == SolveStatus::Complete &&
+            closed.failure == FailureKind::None,
+        "[SOLV-F3 R1] exp(2x−4)=5 publica raiz única (a,b∈ℚ; nonzero(a) PROVADO por aritmética)");
+  check(close_to(evaluated(roots), {2.8047189562170503}),
+        "[SOLV-F3][numeric-evidence] exp(2x−4)=5 ⇒ x≡(ln5+4)/2 em 1e-10 (SymPy log(5)/2+2)");
+  check(residual_zero(ex_of(arg) - number(5), x, roots[0]),
+        "[SOLV-F3] oráculo de derivação: exp(2·((ln5+4)/2)−4)−5 ≡ 0 em 1e-10");
+}
+
+void f3_exp_symbolic_and_provas() {
+  group("f3_exp_simbolico_e_provas");
+  const Expression x = x_f3();
+  const Expression c = symbol("c");
+  const SolutionSet pos = solve({cond_equal(ex_of(x), c)}, {x}, assumptions({positive(c)}),
+                                f3_real_options());
+  const std::vector<Expression> roots = solved_values(pos);
+  const Expression witness =
+      roots.empty() ? Expression() : subst_symbol(roots[0], Identifier("c"), number(3));
+  check(pos.status == SolveStatus::Complete && pos.conditions.has_positive(c) &&
+            close_to(evaluated({witness}), {1.0986122886681098}),
+        "[SOLV-F3 R1] exp(x)=c ∧ positive(c) ⇒ {x=log(c)} c/ positive(c) VIAGANTE; "
+        "witness c=3: ln3 em 1e-10 (SymPy; [numeric-evidence])");
+  const SolutionSet zero_rhs = solve({cond_equal(ex_of(x), number(0))}, {x});
+  check(zero_rhs.proven_empty(),
+        "[SOLV-F3] exp(x)=0: exp nunca anula ⇒ PROVA de conjunto vazio (Complete, qualquer domínio)");
+  const SolutionSet neg_rhs = solve({cond_equal(ex_of(x), number(-2))}, {x});
+  check(neg_rhs.failure == FailureKind::NotSupported && neg_rhs.solutions.empty(),
+        "[SOLV-F3] exp(x)=−2: recusa nomeada (log real de negativo não existe)");
+}
+
+void f3_exp_adversarial_ausencia() {
+  group("f3_exp_adversarial_ausencia");
+  const Expression x = x_f3();
+  const Expression c = symbol("c");
+  const SolutionSet bare = solve({cond_equal(ex_of(x), c)}, {x});
+  const SolutionSet wrong =
+      solve({cond_equal(ex_of(x), c)}, {x}, assumptions({nonzero(symbol("k"))}));
+  const SolutionSet weak_real = solve({cond_equal(ex_of(x), c)}, {x}, assumptions({real(c)}));
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty() &&
+            wrong.failure == FailureKind::NotSupported &&
+            weak_real.failure == FailureKind::NotSupported && weak_real.solutions.empty(),
+        "[SOLV-F3] exp(x)=c sem positive(c)/símbolo errado/nonzero/real puros: AUSÊNCIA "
+        "NOMEADA (nunca valor silencioso — corpus adversarial DEC-28/F10)");
+  SolveProvenance prov;
+  const auto values =
+      solve_values_with_status({cond_equal(ex_of(x), c)}, {x}, Assumptions{}, {}, prov);
+  check(values.empty() && prov.status == ProjectionStatus::NotSupported,
+        "[SOLV-F3] canal de procedência registra NotSupported (A5/M3: ausência é afirmação)");
+  const SolutionSet complex_domain = solve({cond_equal(ex_of(x), number(5))}, {x});
+  check(complex_domain.failure == FailureKind::None && complex_domain.size() == 1 &&
+            complex_domain.status != SolveStatus::Complete,
+        "[SOLV-F3] sob Complex exp(x)=5 publica o ramo principal mas NÃO alega Complete "
+        "(família 2πk/a bloqueia completude — Real-first honesto)");
+  const SolutionSet squared = solve({cond_equal(ex_of(x * x), number(5))}, {x});
+  check(squared.failure == FailureKind::NotSupported && squared.solutions.empty(),
+        "[SOLV-F3] exp(x²)=5: fora da fatia-1 (argumento não afim) — ausência legada intacta");
+}
+
+void f3_injetividade_exp_real() {
+  group("f3_injetividade_exp_real");
+  const Expression x = x_f3();
+  const SolutionSet closed = solve({cond_equal(ex_of(x), ex_of(number(2)))}, {x}, Assumptions{},
+                                   f3_real_options());
+  check(closed.size() == 1 && closed.status == SolveStatus::Complete &&
+            close_to(evaluated(solved_values(closed)), {2.0}),
+        "[SOLV-F3 R2] exp(x)=exp(2) ⇒ x=2 sob Real (injetividade; golden do catálogo F3)");
+  const SolutionSet affines =
+      solve({cond_equal(ex_of(x + number(1)), ex_of(number(2) * x - number(3)))}, {x},
+            Assumptions{}, f3_real_options());
+  check(affines.size() == 1 && close_to(evaluated(solved_values(affines)), {4.0}),
+        "[SOLV-F3 R2] exp(x+1)=exp(2x−3) ⇒ x=4 (A=B pela injetividade, grau-1 landed)");
+  const SolutionSet gap = solve({cond_equal(ex_of(x + number(2)), ex_of(x))}, {x}, Assumptions{},
+                                f3_real_options());
+  check(gap.proven_empty(),
+        "[SOLV-F3 R2] exp(x+2)=exp(x): diferença constante ≠ 0 ⇒ PROVA de conjunto vazio");
+  const SolutionSet same = solve({cond_equal(ex_of(x + number(1)), ex_of(x + number(1)))}, {x},
+                                 Assumptions{}, f3_real_options());
+  check(!same.proven_empty() && same.solutions.empty(),
+        "[SOLV-F3 R2] exp(x+1)=exp(x+1): identidade A≡B — nunca mente vaziedade (SOLV-D1)");
+}
+
+void f3_injetividade_exp_complex_ausencia() {
+  group("f3_injetividade_exp_complex_ausencia");
+  const Expression x = x_f3();
+  const SolutionSet opened = solve({cond_equal(ex_of(x), ex_of(number(2)))}, {x});
+  SolveProvenance prov;
+  const auto values = solve_values_with_status({cond_equal(ex_of(x), ex_of(number(2)))}, {x},
+                                               Assumptions{}, {}, prov);
+  check(opened.failure == FailureKind::NotSupported && opened.solutions.empty() &&
+            values.empty() && prov.status == ProjectionStatus::NotSupported,
+        "[SOLV-F3 R2] exp(x)=exp(2) sob Complex: núcleo 2πik mantém família aberta ⇒ AUSÊNCIA "
+        "NOMEADA (Real-first; família jamais fabricada)");
+}
+
+void f3_log_dominio_declado() {
+  group("f3_log_dominio_declado");
+  const Expression x = x_f3();
+  const Expression arg = x - number(1);
+  const SolutionSet closed =
+      solve({cond_equal(lg_of(arg), number(3))}, {x}, assumptions({positive(arg)}),
+            f3_real_options());
+  const std::vector<Expression> roots = solved_values(closed);
+  check(closed.size() == 1 && closed.failure == FailureKind::None &&
+            closed.conditions.has_positive(arg),
+        "[SOLV-F3 R3] log(x−1)=3 ∧ positive(x−1) ⇒ raiz única c/ positive(x−1) VIAGANTE");
+  check(close_to(evaluated(roots), {21.085536923187668}),
+        "[SOLV-F3][numeric-evidence] log(x−1)=3 ⇒ x≡1+e³ em 1e-10 (SymPy solve=[1+exp(3)])");
+  check(residual_zero(lg_of(arg) - number(3), x, roots[0]),
+        "[SOLV-F3] oráculo de derivação: log((1+e³)−1)−3 ≡ 0 em 1e-10");
+}
+
+void f3_log_zero_golden() {
+  group("f3_log_zero_golden");
+  const Expression x = x_f3();
+  const Expression arg = number(2) * x + number(1);
+  const SolutionSet closed =
+      solve({cond_equal(lg_of(arg), number(0))}, {x}, assumptions({positive(arg)}),
+            f3_real_options());
+  const std::vector<Expression> roots = solved_values(closed);
+  check(closed.size() == 1 && close_to(evaluated(roots), {0.0}),
+        "[SOLV-F3 R3] log(2x+1)=0 ⇒ x=0 (2x+1=e⁰=1 — esperado à mão por composição inversa)");
+  check(residual_zero(lg_of(arg), x, roots[0]),
+        "[SOLV-F3] oráculo de derivação: log(2·0+1)=log(1)=0 ≡ 0");
+}
+
+void f3_log_adversarial_ausencia() {
+  group("f3_log_adversarial_ausencia");
+  const Expression x = x_f3();
+  const SolutionSet bare = solve({cond_equal(lg_of(x), number(3))}, {x});
+  const SolutionSet wrong_sym =
+      solve({cond_equal(lg_of(x), number(3))}, {x}, assumptions({positive(symbol("y"))}));
+  const SolutionSet weak =
+      solve({cond_equal(lg_of(x), number(3))}, {x}, assumptions({nonzero(x)}));
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty() &&
+            wrong_sym.failure == FailureKind::NotSupported &&
+            weak.failure == FailureKind::NotSupported && weak.solutions.empty(),
+        "[SOLV-F3] log(x)=3 sem positive(x)/símbolo errado/nonzero puro: AUSÊNCIA NOMEADA "
+        "(domínio do log exige declaração — DEC-28 fatia-1)");
+}
+
+void f3_injetividade_log() {
+  group("f3_injetividade_log");
+  const Expression x = x_f3();
+  const Expression a = symbol("a");
+  const SolutionSet closed =
+      solve({cond_equal(lg_of(x), lg_of(a))}, {x}, assumptions({positive(x), positive(a)}),
+            f3_real_options());
+  check(closed.size() == 1 && closed.conditions.has_positive(x) &&
+            closed.conditions.has_positive(a),
+        "[SOLV-F3 R4] log(x)=log(a) ∧ positivos ⇒ {x=a} com AMBOS os positivos viajantes "
+        "(DEC-09: sem hypothesis não colapsa)");
+  const SolutionSet bare = solve({cond_equal(lg_of(x), lg_of(a))}, {x});
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty(),
+        "[SOLV-F3 R4] log(x)=log(a) SEM declarações: permanece recusa nomeada");
+}
+
+void f3_injetividade_log_afins() {
+  group("f3_injetividade_log_afins");
+  const Expression x = x_f3();
+  const SolutionSet affines =
+      solve({cond_equal(lg_of(x + number(1)), lg_of(number(2) * x - number(3)))}, {x},
+            assumptions({positive(x + number(1)), positive(number(2) * x - number(3))}),
+            f3_real_options());
+  check(affines.size() == 1 && close_to(evaluated(solved_values(affines)), {4.0}) &&
+            residual_zero(lg_of(x + number(1)) - lg_of(number(2) * x - number(3)), x,
+                          solved_values(affines)[0]),
+        "[SOLV-F3 R4] log(x+1)=log(2x−3) ∧ positivos ⇒ x=4 (resíduo log5−log5 ≡ 0)");
+  const SolutionSet gap =
+      solve({cond_equal(lg_of(x + number(2)), lg_of(x))}, {x},
+            assumptions({positive(x + number(2)), positive(x)}), f3_real_options());
+  check(gap.proven_empty(),
+        "[SOLV-F3 R4] log(x+2)=log(x): diferença constante ⇒ PROVA de vacuidade sob domínio");
+}
+
+void f3_exp_lider_simbolico() {
+  group("f3_exp_lider_simbolico");
+  const Expression x = x_f3();
+  const Expression a = symbol("a");
+  const SolutionSet closed =
+      solve({cond_equal(ex_of(a * x), number(5))}, {x}, Assumptions{}, f3_real_options());
+  const std::vector<Expression> roots = solved_values(closed);
+  const Expression witness =
+      roots.empty() ? Expression() : subst_symbol(roots[0], Identifier("a"), number(2));
+  check(closed.size() == 1 && closed.conditions.has_nonzero(a),
+        "[SOLV-F3 R1] exp(a·x)=5 publica Nonzero(a) cobrindo o degenerado (contrato do card "
+        "positive(c)∧nonzero(a); líder literal seria provado por aritmética)");
+  check(close_to(evaluated({witness}), {0.8047189562170501}),
+        "[SOLV-F3][numeric-evidence] a=2: x≡ln5/2 em 1e-10 (SymPy/mpmath dps60)");
+  check(residual_zero(ex_of(number(2) * x) - number(5), x, witness),
+        "[SOLV-F3] oráculo de derivação na witness a=2: exp(2·(ln5/2))−5 ≡ 0");
+}
+
+void run_f3_registrations() {
+  run(f3_exp_literal_positive);
+  run(f3_exp_affine_literal);
+  run(f3_exp_symbolic_and_provas);
+  run(f3_exp_adversarial_ausencia);
+  run(f3_injetividade_exp_real);
+  run(f3_injetividade_exp_complex_ausencia);
+  run(f3_log_dominio_declado);
+  run(f3_log_zero_golden);
+  run(f3_log_adversarial_ausencia);
+  run(f3_injetividade_log);
+  run(f3_injetividade_log_afins);
+  run(f3_exp_lider_simbolico);
 }
 
 // ===================== SLD-05 — DEC-27: sistemas lineares simbólicos quadrados =====================

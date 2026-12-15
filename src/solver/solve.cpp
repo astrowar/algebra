@@ -744,6 +744,197 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
   return trig_found;
 }
 
+// ==================== SOLV-F3 fatia-1 (DEC-28): ROTEADOR EXP/LOG sobre argumento afim ==========
+// Uma única equação com exp/log aplicados a argumento AFIM na incógnita fecha pelo grau-1
+// parametric_linear_root JÁ LANEADO (card DEC-28 — zero API pública nova):
+//   R1 exp(A)=c      ⇒ A−log(c)=0 sob positive(c) declarado (símblico, hipótese viajante)
+//                      ou c∈Q>0 decidido por aritmética (precedente RAD-01). c∈Q<0: AUSÊNCIA
+//                      NOMEADA; c=0: exp nunca anula ⇒ PROVA de vazias em qualquer domínio.
+//   R2 exp(A)=exp(B) ⇒ A=B — injetividade exp é REAL-only; em Complex o núcleo 2πk impede o
+//                      fechamento ⇒ recusa nomeada (Real-first honesto do catálogo F3).
+//   R3 log(A)=c      ⇒ A−exp(c)=0 sob positive(A) DECLARADO — o domínio do log é a hipótese
+//                      que viaja fiel em conditions (precedente SLD-08.b/ca6cc11).
+//   R4 log(A)=log(B) ⇒ A=B sob positive(A)∧positive(B) declarados (injeção do log).
+// Corpus adversarial: positive NÃO-declarado/negativo ⇒ AUSÊNCIA NOMEADA, jamais valor
+// silencioso (F10); publicação de valor nunca alega Complete fora de Real (famílias de ramo);
+// fallback bounded_roots NÃO é consumido aqui (estimatório rotulado nunca promovido).
+// Fora da fatia (fatia-2): a^x=c com casuística base-1/base-zero, famílias, expoente possivelmente-nulo.
+namespace {
+
+bool is_outer_fn(const Expression& node, FnKind kind) {
+  return node.type() == NodeType::Fn && node.args().size() == 1 && node.fn_kind() == kind;
+}
+
+SolutionSet refuse_exp_log_route(const Expression& equation, const char* reason) {
+  (void)equation;
+  (void)reason;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
+  TRACE_STEP("solve/exp_log_refusal", equation, Expression(), reason);
+  return failed_set(FailureKind::NotSupported);
+}
+
+void merge_travel_conditions(Assumptions* target, const Assumptions& extra) {
+  for (const Assumption& item : extra.items()) *target = target->with(item);
+}
+
+// Grau-1 subjacente (DEC-28): A − target = 0 fecha por parametric_linear_root landed. O leitor
+// paramétrico já garante grau ≤ 1 (grau ≥ 2 cai na Bhaskara de SLD-02, fora daqui); líder
+// literal ⇒ não-nulidade PROVADA por aritmética (sem condição); líder com símbolo ⇒
+// nonzero(líder) publicada cobrindo o degenerado (contrato do card: positive(c)∧nonzero(a)).
+std::optional<SolutionSet> affine_target_set(const Expression& difference, const Expression& var) {
+  const auto linear = solver_detail::parametric_linear_root(difference, var);
+  if (!linear) return std::nullopt;   // fora do grau-1 afim: fluxo legado permanece intacto
+  SolutionSet solved = closed_set(wrap(var, {linear->root}));
+  solved.conditions = linear->conditions;
+  return solved;
+}
+
+// R1: exp(A)=c — ver cabeçalho da seção. Cero/negativo literais decididos por aritmética;
+// símbolo exige positive declarado e a hipótese MESMA declaração viaja (sem segunda verdade).
+std::optional<SolutionSet> exp_value_route(const Expression& equation, const Expression& var,
+                                           const Expression& arg, const Expression& value,
+                                           const Assumptions& assumptions) {
+  const auto literal = value.try_rational();
+  if (literal && literal->is_zero()) {
+    TRACE_STEP("solve/exp_nonzero_rhs", equation, Expression(),
+               "SOLV-F3: exp(A)=0 não tem solução em NENHUM domínio — exp nunca anula "
+               "(prova de vacuidade, completa)");
+    return closed_set({});
+  }
+  if (literal && literal->is_negative())
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3: exp(A)=c com c NEGATIVO literal: exp é positiva em toda parte real => "
+        "ausencia nomeada (nao ha logaritmo real de negativo; nenhum valor publicado)");
+  if (!literal && !assumptions.has_positive(value))
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3: exp(A)=c com c SIMBOLICO sem positive(c) declarado: sinal indecidivel => "
+        "ausencia nomeada (nunca valor silencioso sob hypothese nao declarada)");
+  auto solved = affine_target_set(arg - make_fn(FnKind::Log, {value}), var);
+  if (!solved) return std::nullopt;
+  if (!literal)
+    merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, value));
+  TRACE_STEP("solve/exp_value_route", equation, list({solved->solutions.front()[0].to}),
+             "SOLV-F3 R1: exp(A)=c ⇒ A−log(c)=0 pelo grau-1 parametric_linear_root landed "
+             "(positive(c) declarado viaja; c∈Q>0 decidido por aritmetica)");
+  return solved;
+}
+
+// R3: log(A)=c — o domínio do log (positive(A)) é HIPÓTESE declarada que viaja em conditions.
+// Sem declaração mantém-se a ausência nomeada: publicar A=exp(c) exigiria presumir o domínio.
+std::optional<SolutionSet> log_value_route(const Expression& equation, const Expression& var,
+                                           const Expression& arg, const Expression& value,
+                                           const Assumptions& assumptions) {
+  if (!assumptions.has_positive(arg))
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3: log(A)=c sem positive(A) DECLARADO: o dominio do log e hipotese que precisa "
+        "viajar (DEC-28 fatia-1) => ausencia nomeada, nunca valor sob dominio presumido");
+  auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {value}), var);
+  if (!solved) return std::nullopt;
+  merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, arg));
+  TRACE_STEP("solve/log_value_route", equation, list({solved->solutions.front()[0].to}),
+             "SOLV-F3 R3: log(A)=c ∧ positive(A) ⇒ A−exp(c)=0 (grau-1 landed; dominio do log "
+             "viaja fiel em conditions — precedentes SLD-08.b)");
+  return solved;
+}
+
+// Desfecho compartilhado de injetividade f(A)=f(B) ⇔ A=B (f injective no contexto declarado):
+// diferença puramente racional classifica os casos DEGENERADOS com prova (A≡B identidade; A−B
+// constante ≠ 0 ⇒ vazio provado); demais fechas pelo grau-1 landed. Para o log os positivos
+// declarados nos DOIS argumentos são pré-condição e viagem em conditions.
+std::optional<SolutionSet> injectivity_route(const Expression& equation, const Expression& var,
+                                             const Expression& arg_a, const Expression& arg_b,
+                                             const Assumptions& assumptions,
+                                             const SolveOptions& options, bool log_injection) {
+  if (!log_injection && options.domain != SolveDomain::Real)
+    return refuse_exp_log_route(
+        equation,
+        "SOLV-F3: injetividade exp(A)=exp(B)⇔A=B vale sob REAL apenas: em Complex o nucleo "
+        "2·pi·k mantiene a familia aberta => ausencia nomeada (sem canal de familias)");
+  Assumptions traveled;
+  if (log_injection) {
+    if (!assumptions.has_positive(arg_a) || !assumptions.has_positive(arg_b))
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3: log(A)=log(B) sem positive(A)∧positive(B) declarados: a injecao do log "
+          "exige dominio => ausencia nomeada (DEC-09 coerencia: sem hypothesis nao colapsa)");
+    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_a));
+    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_b));
+  }
+  const Expression difference = arg_a - arg_b;
+  const auto coeffs = solver_detail::univariate_coeffs(difference, var, Assumptions{});
+  if (coeffs && coeffs->empty()) {   // A ≡ B: todo x satisfaz (sem canal de família — SOLV-D1)
+    SolutionSet identity = identity_system_set({equation});
+    merge_travel_conditions(&identity.conditions, traveled);
+    TRACE_STEP("solve/injectivity_identity", equation, Expression(),
+               "SOLV-F3: injetividade colapsa A−B≡0 — identidade sob as hypothesis viajantes");
+    return identity;
+  }
+  if (coeffs && coeffs->size() == 1) {   // diferença CONSTANTE ≠ 0: A≠B ⇒ vazio PROVAado
+    SolutionSet empty = closed_set({});
+    empty.conditions = traveled;
+    TRACE_STEP("solve/injectivity_constant_gap", equation, Expression(),
+               "SOLV-F3: A−B constante ≠ 0 — injetividade separa os lados: PROVA de conjunto "
+               "vazio (complete; hypothesis de dominio se houver viajam)");
+    return empty;
+  }
+  auto solved = affine_target_set(difference, var);
+  if (!solved) return std::nullopt;
+  merge_travel_conditions(&solved->conditions, traveled);
+  TRACE_STEP("solve/injectivity_route", equation, list({solved->solutions.front()[0].to}),
+             "SOLV-F3 R2/R4: f(A)=f(B) com f injective no contexto declarado ⇒ A=B pelo "
+             "grau-1 parametric_linear_root landed");
+  return solved;
+}
+
+std::optional<SolutionSet> exp_side_route(const Expression& equation, const Expression& var,
+                                          const Expression& lhs, const Expression& rhs,
+                                          const Assumptions& assumptions,
+                                          const SolveOptions& options) {
+  if (is_outer_fn(rhs, FnKind::Exp))
+    return injectivity_route(equation, var, lhs.args()[0], rhs.args()[0], assumptions, options,
+                             false);
+  if (mentions_unknown(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
+  return exp_value_route(equation, var, lhs.args()[0], rhs, assumptions);
+}
+
+std::optional<SolutionSet> log_side_route(const Expression& equation, const Expression& var,
+                                          const Expression& lhs, const Expression& rhs,
+                                          const Assumptions& assumptions,
+                                          const SolveOptions& options) {
+  if (is_outer_fn(rhs, FnKind::Log))
+    return injectivity_route(equation, var, lhs.args()[0], rhs.args()[0], assumptions, options,
+                             true);
+  if (mentions_unknown(rhs, var)) return std::nullopt;
+  return log_value_route(equation, var, lhs.args()[0], rhs, assumptions);
+}
+
+// Porta ÚNICA do roteador (chamada só para equação simples): dispatch por função externa do
+// LHS; qualquer forma fora das quatro rotas devolve nullopt e o desfecho legado permanece
+// byte-idêntico. Real-first honesto: publicação de valor fora de Real rebaixa Complete →
+// Unknown (famílias de ramo: periodicidade 2πk do exp, multivalorado do log complexo).
+std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, const Expression& var,
+                                                const Assumptions& assumptions,
+                                                const SolveOptions& options) {
+  if (equation.args().size() != 2) return std::nullopt;
+  const Expression lhs = equation.args()[0];
+  const Expression rhs = equation.args()[1];
+  std::optional<SolutionSet> routed;
+  if (is_outer_fn(lhs, FnKind::Exp))
+    routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
+  else if (is_outer_fn(lhs, FnKind::Log))
+    routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
+  if (!routed.has_value()) return std::nullopt;
+  SolutionSet solved = *routed;
+  if (!solved.solutions.empty() && solved.status == SolveStatus::Complete &&
+      options.domain != SolveDomain::Real)
+    solved.status = SolveStatus::Unknown;
+  return solved;
+}
+
+}  // namespace
+
 // Desfecho único das recusas do canon: Bhaskara paramétrico (SLD-02), depois diagnóstico de
 // ramo DEC-04=B, senão NotSupported honesto.
 SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expression& var,
@@ -796,6 +987,11 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       // (hipótese decidida por aritmética; ausência nomeada caso contrário — ver helper).
       const auto with_rhs = radical_rhs_set(equations.front(), var, assumptions, options);
       if (with_rhs.has_value()) return *with_rhs;
+      // [SOLV-F3 fatia-1/DEC-28] Roteador exp/log sobre argumento afim (porta ADITIVA: fora
+      // das quatro rotas devolve nullopt e o fluxo de recusa legado permanece intacto).
+      const auto transcendental =
+          exp_log_equation_set(equations.front(), var, assumptions, options);
+      if (transcendental.has_value()) return *transcendental;
     }
     return refusal_solution(refused, var, assumptions, options);
   }
