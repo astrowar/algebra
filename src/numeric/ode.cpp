@@ -319,23 +319,28 @@ struct WalkState {
   double tol_rel = 0.0;
 };
 
+// Declaração adiantada: o CORTE DE FRONTEIRA é o MESMO mecanismo já validado nas famílias
+// adaptativas (`dp_effective_step`, definido mais abaixo) — a rota legada RK4 passa a REUSÁ-LO em vez
+// de carregar uma cópia (BUG-SHC-029 / GAP-O).
+std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out);
+Advance shrink_after_pole(WalkState& walk, const Rational& step);
+
 // Um passo RK4 sobre o ESTADO COMPLETO. Amostra não-finita (polo) => encolhe o passo; abaixo do
 // mínimo => parada com a solução parcial preservada nos nós (StepTooSmall é decisão do chamador).
+// BUG-SHC-029: quem manda é o passo EFETIVO, aparado sobre o alvo quando resta menos do que um
+// passo — sem o corte, o nó publicado carregava o estado evoluído ATÉ t+h sob o rótulo da borda.
 Advance advance_once(WalkState& walk, const CoupledShape& shape) {
-  const auto stages = rk4_stages(shape, walk.current, walk.state, walk.step,
-                                 double_of(walk.step), walk.digits);
-  if (!stages.ok) {
-    walk.step = detail::rat_half(walk.step);
-    walk.shrinks++;
-    if (rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
-    return Advance::Shrink;
-  }
-  const double h = double_of(walk.step);
+  Rational step = walk.step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return Advance::Stalled;
+  const auto stages = rk4_stages(shape, walk.current, walk.state, step, *converted, walk.digits);
+  if (!stages.ok) return shrink_after_pole(walk, step);
+  const double h = *converted;
   for (std::size_t component = 0; component < walk.state.size(); ++component)
     walk.state[component] +=
         h / 6.0 * (stages.k1[component] + 2.0 * stages.k2[component] +
                    2.0 * stages.k3[component] + stages.k4[component]);
-  walk.current = canon_rat_add(walk.current, walk.step);
+  walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;

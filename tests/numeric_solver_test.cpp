@@ -1984,6 +1984,148 @@ void test_rmult_enum_append_only() {
 }
 
 
+// ============ BUG-SHC-029 / GAP-O — CORTE DE FRONTEIRA na rota RK4 legada (span NÃO divisível) ============
+//
+// Defeito medido pelo auditor (ciclo SHC 5; casos F1–F4/F6/F10–F12 em
+// tmp/briefs/reports/cases_cycle_005.tsv): a rota run_rk4 avançava o passo INTEIRO e aparava só
+// `current`, publicando o estado evoluído ATÉ t+h sob o rótulo temporal da borda `target` com status
+// Converged. Gatilho: method ∈ {Auto, ExplicitRungeKutta} AND span não múltiplo do passo.
+//
+// ESPERADO INDEPENDENTE (M1): série de Taylor de e^x em Fraction EXATO (~80 termos, zero libs
+// numéricas — mpmath.quad está quebrado no host), truncada em 15 casas (padrão da casa):
+//   e^{7/20}  = 1.419067548593257…   e^{-7/20}  = 0.704688089718713…
+//   e^{13/40} = 1.384030645980751…   e^{37/100} = 1.447734614663324…
+//   e^{2/5}   = 1.491824697641270…   (controle de span DIVISÍVEL, mesmo argumento de e^{7/20}? NÃO:
+//                                     2/5 = 0.4 é o alvo do controle, distinta borda)
+//   y'=x+y, y(0)=1 ⇒ y(x)=2eˣ−x−1 (fator integrante à mão) ⇒ y(7/20) = 2e^{7/20}−7/20−1
+//                                          = 1.488135097186514…
+// BANDA derivada À MÃO (não copiada da saída do produto): para y'=y com L=1, o erro global do RK4
+// cumpre |e| ≤ h⁴·max|y⁽⁵⁾|·(e^{LT}−1)/(120·L); em T=7/20 com h=1/10 isso dá
+// (1e-4)·1.419·0.419/120 < 5e-7; a linha densa soma resto Hermite ≤ |y⁗|h⁴/384 ≈ 2.3e-8. Banda
+// 1e-6 cobre os dois com folga ≥2× e fica ~5 ordens abaixo do defeito medido (dif 0.0727).
+// No sistema FORÇADO a mesma fórmula com max|y⁽⁵⁾| = 2e^{7/20} < 2.84 dá ~1e-6 de teto teórico; ali
+// usa-se banda 2e-6 (2× sobre o próprio teto, ainda ~4 orders abaixo da dif medida 0.0955).
+const Rational shc029_band(1, 1000000);
+const Rational shc029_forced_band(1, 500000);
+const Rational shc029_exp_7_20(1419067548593257LL, 1000000000000000LL);
+const Rational shc029_exp_neg_7_20(704688089718713LL, 1000000000000000LL);
+const Rational shc029_exp_13_40(1384030645980751LL, 1000000000000000LL);
+const Rational shc029_exp_37_100(1447734614663324LL, 1000000000000000LL);
+const Rational shc029_exp_2_5(1491824697641270LL, 1000000000000000LL);
+const Rational shc029_forced_7_20(1488135097186514LL, 1000000000000000LL);
+
+OdeOptions frontier_options(long long divisor, OdeMethod method) {
+  OdeOptions options;
+  options.method = method;
+  options.starting_step = Rational(1, divisor);
+  return options;
+}
+
+// A rota legada atende os DOIS rótulos que caem em run_rk4: Auto (histórico) e o nomeado explícito.
+void test_shc029_fronteira_nao_divisivel() {
+  // span [0,7/20] = 0.35 com passo 1/10 NÃO é múltiplo do passo (3 passos inteiros + meio passo).
+  const OdeRange range{number(0), rational(7, 20)};
+  for (OdeMethod method : {OdeMethod::Auto, OdeMethod::ExplicitRungeKutta}) {
+    const OdeSolution solution =
+        ode_solve_numeric(exponential_system(), range, frontier_options(10, method));
+    check(solution.status == NumericStatus::Converged && solution.reached == Rational(7, 20),
+          "BUG-SHC-029: fronteira não-divisível alcança reached = 7/20 exato (estrutura)");
+    const Interpolant& branch = solution.branches[0];
+    check(branch.nodes.back() == Rational(7, 20),
+          "BUG-SHC-029: último nó temporal é exatamente a borda declarada (sem overshoot rotulado)");
+    const Approximation at_edge = interpolate(branch, 0, Rational(7, 20));
+    check(rational_near(at_edge.value, shc029_exp_7_20, shc029_band),
+          "BUG-SHC-029: y(7/20) vale e^{7/20} (Taylor Fraction) e NÃO a trajetória em t=0.4");
+  }
+  // Variante de malha mais grossa (passo 1/20 sobre span 37/100): mesmo gatilho, outra geometria.
+  const OdeSolution wide = ode_solve_numeric(
+      exponential_system(), OdeRange{number(0), rational(37, 100)},
+      frontier_options(20, OdeMethod::ExplicitRungeKutta));
+  check(wide.status == NumericStatus::Converged && wide.reached == Rational(37, 100),
+        "BUG-SHC-029: span 37/100 com passo 1/20 também alcança a borda exata");
+  check(rational_near(interpolate(wide.branches[0], 0, Rational(37, 100)).value,
+                      shc029_exp_37_100, shc029_band),
+        "BUG-SHC-029: y(37/100) vale e^{37/100} (dif medida antes do fix: 0.044)");
+}
+
+void test_shc029_retrograda_nao_divisivel() {
+  // Marcha RETRÓGRADA (âncora na borda superior): o defecto tinha simetria idêntica (dif 0.0344).
+  const OdeSolution solution = ode_solve_numeric(
+      exponential_system(), OdeRange{rational(-7, 20), number(0)},
+      frontier_options(10, OdeMethod::Auto));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(-7, 20),
+        "BUG-SHC-029 retrógrada: reached = -7/20 exato (estrutura)");
+  const Interpolant& branch = solution.branches[0];
+  check(branch.nodes.front() == Rational(0) && branch.nodes.back() == Rational(-7, 20),
+        "BUG-SHC-029 retrógrada: nós descendentes cercam exatamente [-7/20, 0]");
+  check(rational_near(interpolate(branch, 0, Rational(-7, 20)).value, shc029_exp_neg_7_20,
+                      shc029_band),
+        "BUG-SHC-029 retrógrada: y(-7/20) vale e^{-7/20} (Taylor Fraction) e NÃO e^{-0.4}");
+}
+
+void test_shc029_sistema_inhomogeneo_nao_divisivel() {
+  // Não é só escalar: o forçado y' = x + y, y(0)=1 tem solução fechada 2eˣ−x−1 (à mão).
+  const OdeSolution solution = ode_solve_numeric(
+      forced_linear_system(), OdeRange{number(0), rational(7, 20)},
+      frontier_options(10, OdeMethod::ExplicitRungeKutta));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(7, 20),
+        "BUG-SHC-029 sistema: fronteira não-divisível alcança reached = 7/20 exato");
+  check(rational_near(interpolate(solution.branches[0], 0, Rational(7, 20)).value,
+                      shc029_forced_7_20, shc029_forced_band),
+        "BUG-SHC-029 sistema: y(7/20) vale 2e^{7/20}−7/20−1 (dif medida antes do fix: 0.0955)");
+}
+
+void test_shc029_denso_subintervalo_final() {
+  // A corrupção se espalhava PARA DENTRO do último sub-intervalo parcial [3/10, 7/20]: a Hermite
+  // cúbica usa os dois nós do passo, e o nó direito carregava estado evoluído até t=0.4.
+  const OdeSolution solution =
+      ode_solve_numeric(exponential_system(), OdeRange{number(0), rational(7, 20)},
+                        frontier_options(10, OdeMethod::Auto));
+  const Approximation inside = interpolate(solution.branches[0], 0, Rational(13, 40));
+  check(rational_near(inside.value, shc029_exp_13_40, shc029_band),
+        "BUG-SHC-029 denso: y(13/40) dentro do último sub-intervalo vale e^{13/40} (err medida 3.6e-2)");
+  check(inside.bound == BoundKind::Unknown,
+        "BUG-SHC-029 denso: leitura mantém rastreio Unknown (não alega prova de resto — D10)");
+  // Controle: span DIVISÍVEL ([0,2/5]) segue inalterado — o corte não pode mexer na grade cheia.
+  const OdeSolution divisible = ode_solve_numeric(
+      exponential_system(), OdeRange{number(0), rational(2, 5)},
+      frontier_options(10, OdeMethod::Auto));
+  check(divisible.status == NumericStatus::Converged &&
+            divisible.reached == Rational(2, 5) &&
+            rational_near(interpolate(divisible.branches[0], 0, Rational(2, 5)).value,
+                          shc029_exp_2_5, shc029_band),
+        "BUG-SHC-029 controle: span divisível [0,2/5] continua valendo e^{2/5} (grade cheia intacta)");
+}
+
+// CONTROLE DE INTEGRIDADE das famílias adaptativas no MESMO span não-divisível, nos DOIS sentidos
+// de marcha: nelas o corte de fronteira já existia (`dp_effective_step`) e o drift deste fix deve
+// ser ZERO. Erros medidos: DP5 4e-16 / RKF45 4e-13 / Adams 7e-8 frente; retrograda 6e-16/2e-13/6e-8.
+void test_shc029_controles_familias_intactas() {
+  const OdeRange range{number(0), rational(7, 20)};
+  const OdeRange retro_range{rational(-7, 20), number(0)};
+  const struct Family { OdeMethod method; const char* label; } families[3] = {
+      {OdeMethod::AdaptiveRungeKutta, "adaptive DP5"},
+      {OdeMethod::RungeKuttaFehlberg45, "RKF45"},
+      {OdeMethod::Adams, "Adams"}};
+  for (const auto& family : families) {
+    const OdeSolution solution =
+        ode_solve_numeric(exponential_system(), range, frontier_options(10, family.method));
+    check(solution.status == NumericStatus::Converged && solution.reached == Rational(7, 20) &&
+              rational_near(interpolate(solution.branches[0], 0, Rational(7, 20)).value,
+                            shc029_exp_7_20, shc029_band),
+          std::string("BUG-SHC-029 integridade: ") + family.label +
+              " continua batendo e^{7/20} no span não-divisível (drift esperado ZERO)");
+    const OdeSolution backward = ode_solve_numeric(exponential_system(), retro_range,
+                                                  frontier_options(10, family.method));
+    check(backward.status == NumericStatus::Converged &&
+              backward.reached == Rational(-7, 20) &&
+              rational_near(interpolate(backward.branches[0], 0, Rational(-7, 20)).value,
+                            shc029_exp_neg_7_20, shc029_band),
+          std::string("BUG-SHC-029 integridade retrógrada: ") + family.label +
+              " também cobre a marcha inversa em span não-divisível (sem variante do defeito)");
+  }
+}
+
 void register_odo_rmult_scenarios() {
   scenario("rmult_tabela_exata_e_controles", test_rmult_tabela_exata_e_controles);
   scenario("rmult_ordem_empirica", test_rmult_ordem_empirica);
@@ -2015,6 +2157,15 @@ void register_edo007_scenarios() {
   scenario("ado007_residuo_na_equacao", test_ado007_residuo_na_equacao);
 }
 
+void register_shc029_scenarios() {
+  scenario("shc029_fronteira_nao_divisivel", test_shc029_fronteira_nao_divisivel);
+  scenario("shc029_retrograda_nao_divisivel", test_shc029_retrograda_nao_divisivel);
+  scenario("shc029_sistema_inhomogeneo_nao_divisivel",
+           test_shc029_sistema_inhomogeneo_nao_divisivel);
+  scenario("shc029_denso_subintervalo_final", test_shc029_denso_subintervalo_final);
+  scenario("shc029_controles_familias_intactas", test_shc029_controles_familias_intactas);
+}
+
 void register_num03_scenarios() {
   scenario("num03_sistemas_acoplados", test_num03_sistemas_acoplados);
   scenario("num03_ordem_dois_composicao", test_num03_ordem_dois_por_composicao);
@@ -2023,6 +2174,7 @@ void register_num03_scenarios() {
   register_odo_scenarios();   // lote EDO junto daqui: mantém simmath_suite_numeric_solver sob o teto
   register_edo007_scenarios();   // EDO-007 multistep junto daqui: mesma disciplina de teto
   register_odo_rmult_scenarios();   // EDO-R-MULT (DEC-35) RKF 4(5) junto daqui: mesma disciplina
+  register_shc029_scenarios();      // BUG-SHC-029/GAP-O (corte de fronteira RK4) junto daqui
 }
 
 static int symmath_suite_numeric_solver() {
