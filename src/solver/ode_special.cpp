@@ -144,10 +144,12 @@ Expression number_of_rational(const Rational& value) {
 
 // Expoente deslocado por inteiro com aritmética EXATA quando o expoente é racional — evita
 // lixo sintático tipo add(-1,-1) que o simplificador da casa NÃO dobra (medido na fase EDO-008).
+// [BUG-21] A soma era (p+d)/q — ERRADA para expoente fracionário: shifted(1/2,−1) virava 0/2=0
+// ( Nó x^0 contaminava toda a árvore do resíduo de y''+x²y=0). Correto: p+d·q sobre q.
 Expression shifted_exponent(const Expression& exponent, long long delta) {
   if (const auto value = exponent.try_rational())
-    return number_of_rational(Rational(value->numerator().to_long_long() + delta,
-                                       value->denominator().to_long_long()));
+    return number_of_rational(
+        rational_plus(*value, Rational(delta)));
   return full_simplify(make_add({exponent, number(delta)}));
 }
 
