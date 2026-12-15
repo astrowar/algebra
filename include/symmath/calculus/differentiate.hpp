@@ -106,4 +106,29 @@ SYMMATH_API bool try_derivative_orders(const Expression& expression,
 SYMMATH_API long long total_order(const Expression& operator_expression);
 SYMMATH_API ExprFunction operator_form(const Expression& operator_expression);   // analogo de OperatorForm
 
+// --- parciais mistas como operador [BUG-05c/COR-06] ------------------------------------------
+//
+// O Derivative canonico guarda SO ordens: ∂³f/∂x²∂y colapsava em derivative(f,list(2,1)) sem
+// saber quanto a quê — as variáveis do DiffVar perdiam-se (COR-06). Este canal ADITIVO preserva
+// a informação reusando o nó EXISTENTE com forma autodescritiva:
+//     Derivative[f, list(list(x, 2), list(y, 1))]   (= ∂³f/∂x²∂y)
+// pares (variável, ordem) na lista canônica; ZERO mudança de representação de nó (DES-01/LONG-03
+// intocados; precedente da fábrica dedicada: BUG-07 `989d2fe`). Política de ordens espelha as
+// sobrecargas irmãs de differentiate(expr, initializer_list<DiffVar>): negativa = reject() trap;
+// fracionária/simbólica/fora-do-intervalo = AUSÊNCIA honesta (Expression()); todas zero ou lista
+// vazia = identidade por construção. Variável repetida é legítima (parciais iteradas);
+// domínio sintático não se verifica aqui — operador é syntático.
+SYMMATH_API Expression mixed_partial_of(const Expression& function_term,
+                                        const std::vector<DiffVar>& entries);
+
+// Leitor NOMEADO da forma acima: true + entries preenchidas + failure None quando o nó é
+// Derivative bem-formado com lista de pares (paridade por construção: round-trip exato pela
+// fábrica). false + failure InvalidArgument quando NÃO há canal para esta forma: operador só-de-
+// ordens (as variáveis ali simplesmente não existem — jamais fabricar), nó malformado ou qualquer
+// par ilegível (ordem não-Rational/fracionária/fora-do-intervalo/negativa, variável nula).
+// Symmetricamente, try_derivative_orders recusa um nó misto (elementos não-Rational): nenhuma
+// rota lê ordens cruas de cima de variáveis sem declarar a perda.
+SYMMATH_API bool try_mixed_partial(const Expression& operator_expression,
+                                   std::vector<DiffVar>& entries, FailureKind& failure);
+
 }  // namespace symmath

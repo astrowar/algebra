@@ -683,6 +683,105 @@ void canal_vetor_n4a_tail_scenarios() {
   scenario("canal_vetor_contratos_de_falha_n4a", test_canal_vetor_contratos_de_falha);
 }
 
+// [BUG-05c/COR-06] Parciais mistas na rota de COMPUTACAO: goldens conferidos por meio
+// independente (construção exata à mão + SymPy diff; âncora numérica cruzada com mpmath
+// dps=60 abaixo). Ordem literal dos DiffVars; em funções suaves a ordem não altera o
+// resultado (Schwarz pinado em gr-F6 já cobria x·y²; aqui cubre três famílias).
+void test_bug05c_parciais_mistas_valores() {
+  const Expression poly = differentiate(mul({pow(X(), N(2)), pow(Y(), N(3))}),
+                                        {diff_var(X()), diff_var(Y())});
+  check_form(poly, mul({N(6), X(), pow(Y(), N(2))}),
+             "[BUG-05c] ∂²(x²·y³)/∂x∂y = 6xy² — construção verificada via SymPy");
+  const Expression trig = differentiate(mul({sin(X()), Y()}), {diff_var(Y()), diff_var(X())});
+  check_form(trig, cos(X()),
+             "[BUG-05c] ∂²(sin x·y)/∂y∂x = cos x — SymPy (ordem irrelevante aqui)");
+  const Expression explog = differentiate(mul({exp(X()), log(Y())}),
+                                          {diff_var(X()), diff_var(Y())});
+  check_form(explog, mul({exp(X()), one_over(Y())}),
+             "[BUG-05c] ∂²(eˣ·ln y)/∂x∂y = eˣ/y — SymPy");
+}
+
+// [numeric-evidence @ (x,y)=(4/5,13/5)] Âncora RACIONAL EXATA: 6xy² = 4056/125 = 32.448 —
+// mpmath dps=60 confirma sem resíduo (tmp/probe da sessão BUG-05c); nada de epsilon: racional
+// compara por igualdade estrutural estrita.
+void test_bug05c_ancora_numerica_exata() {
+  const Expression poly = differentiate(mul({pow(X(), N(2)), pow(Y(), N(3))}),
+                                        {diff_var(X()), diff_var(Y())});
+  const Expression evaluated = evaluate_numeric(
+      substitute(poly, {Replacement{X(), rational(4, 5)}, Replacement{Y(), rational(13, 5)}}));
+  check(evaluated == rational(4056, 125),
+        "[BUG-05c][numeric-evidence] 6·(4/5)·(13/5)² = 4056/125 (mpmath dps60: 32.448 exato)");
+}
+
+// [BUG-05c/COR-06] Canal DEDICADO de parciais mistas como operador: forma autodescritiva
+// Derivative[f,{{x,2},{y,1}}] sobre o nó existente (DES-01 intocado) + leitor nomeado +
+// recusas simétricas. O legado só-de-ordens permanece byte-idêntico (golden de dump).
+void test_bug05c_canal_operador_misto() {
+  const Expression f = symbol("f");
+  const Expression op = mixed_partial_of(f, {diff_var(X(), N(2)), diff_var(Y())});
+  std::vector<DiffVar> entries;
+  FailureKind failure = FailureKind::None;
+  check(try_mixed_partial(op, entries, failure) && failure == FailureKind::None &&
+            entries.size() == 2 && entries[0].variable == X() && entries[1].variable == Y() &&
+            entries[0].order == N(2) && entries[1].order == N(1),
+        "[BUG-05c] round-trip exato x↦2, y↦1: informação de variável sobrevive ao nó");
+  const Expression other =
+      mixed_partial_of(f, {diff_var(symbol("u"), N(2)), diff_var(symbol("v"))});
+  check(!(op == other),
+        "[BUG-05c] ∂³/∂x²∂y e ∂³/∂u²∂v distinguíveis (antes: nós idênticos — COR-06 fechado)");
+  const Expression legacy = derivative_of(f, {2, 1});
+  entries.clear();
+  check(!try_mixed_partial(legacy, entries, failure) && entries.empty() &&
+            failure == FailureKind::InvalidArgument,
+        "[BUG-05c] operador só-de-ordens: recusa NOMEADA no canal de variáveis (nunca inventar)");
+  std::vector<long long> orders;
+  check(!try_derivative_orders(op, orders, failure) && orders.empty() &&
+            failure == FailureKind::InvalidArgument,
+        "[BUG-05c] try_derivative_orders recusa nó PAR-cruco: zero fabricado silenciosamente proibido");
+  char dump[96] = {};
+  format_into(legacy, dump, sizeof(dump));
+  check(std::string(dump) == "derivative(f,list(2,1))",
+        "[BUG-05c] golden de NÃO-regressão: dump do operador legado byte-idêntico");
+}
+
+// [BUG-05c] Fábrica/leitor adversariais: políticas espelham as sobrecargas irmãs de
+// differentiate(expr, initializer_list<DiffVar>) — negativa = trap; fracionária/simbólica/
+// fora-do-intervalo/nula = AUSÊNCIA honesta; identidades por construção.
+void test_bug05c_fabrica_e_leitor_adversariais() {
+  const Expression f = symbol("f");
+  std::vector<DiffVar> entries;
+  FailureKind failure = FailureKind::None;
+  const std::vector<DiffVar> variavel_nula{DiffVar{Expression(), N(1)}};
+  check(mixed_partial_of(f, {diff_var(X(), rational(1, 2))}).is_null() &&
+            mixed_partial_of(f, {diff_var(X(), symbol("n"))}).is_null() &&
+            mixed_partial_of(f, variavel_nula).is_null(),
+        "[BUG-05c] fracionária/simbólica/variável-nula na fábrica: ausência honesta");
+  check(mixed_partial_of(f, {diff_var(X(), N(0))}) == f && mixed_partial_of(f, {}) == f,
+        "[BUG-05c] ordens todas zero / lista vazia: identidade por construção (irmã)");
+  EXPECT_REJECT(mixed_partial_of(f, {diff_var(X(), N(-1))}),
+                "[BUG-05c] ordem negativa na fábrica = trap consistente das irmãs");
+  const Expression par_malformado =
+      rebuild(NodeType::Derivative, {f, list({list({X(), N(1), N(2)})})});
+  const Expression ordem_negativa_armazenada =
+      rebuild(NodeType::Derivative, {f, list({list({X(), N(-1)})})});
+  check(!try_mixed_partial(par_malformado, entries, failure) && entries.empty() &&
+            failure == FailureKind::InvalidArgument &&
+            !try_mixed_partial(ordem_negativa_armazenada, entries, failure) &&
+            failure == FailureKind::InvalidArgument,
+        "[BUG-05c] leitor: par/trio malformado e ordem negativa armazenada = recusa nomeada");
+}
+
+// Cenários de ordem/canais landedos depois da suíte principal (BUG-05b/05c): mantêm o
+// registrador abaixo do teto de 30 linhas (precedente: canal_vetor_n4a_tail_scenarios).
+void bug05_tail_scenarios() {
+  scenario("bug05b_canal_ordens_estruturado", test_bug05b_canal_ordens_estruturado);
+  scenario("bug05b_ordens_fora_do_dominio", test_bug05b_ordens_fora_do_dominio);
+  scenario("bug05c_parciais_mistas_valores", test_bug05c_parciais_mistas_valores);
+  scenario("bug05c_ancora_numerica_exata", test_bug05c_ancora_numerica_exata);
+  scenario("bug05c_canal_operador_misto", test_bug05c_canal_operador_misto);
+  scenario("bug05c_fabrica_e_leitor_adversariais", test_bug05c_fabrica_e_leitor_adversariais);
+}
+
 static int symmath_suite_calculus_derivative_limit() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-derivative-limit\n";
   scenario("derivada_basica_old", test_derivada_basica_old);
@@ -710,8 +809,7 @@ static int symmath_suite_calculus_derivative_limit() {
   scenario("abstract_ponte_substitute_gapg1", test_abstract_ponte_substitute_gapg1);
   scenario("abstract_ausencias_honestas_fase1", test_abstract_ausencias_honestas);
   canal_vetor_n4a_tail_scenarios();
-  scenario("bug05b_canal_ordens_estruturado", test_bug05b_canal_ordens_estruturado);
-  scenario("bug05b_ordens_fora_do_dominio", test_bug05b_ordens_fora_do_dominio);
+  bug05_tail_scenarios();
   return report("calculus-derivative-limit valida");
 }
 

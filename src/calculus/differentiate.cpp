@@ -52,6 +52,15 @@ DerivativeVectorResult blocked(DerivativeVectorResult result, std::size_t index,
   return result;
 }
 
+// [BUG-05c] Par (variável, ordem canônica) de uma entrada mista; ausência honesta para
+// variável nula / ordem não-inteira / fora-do-intervalo. Negativa já foi tratada pelo chamador.
+std::optional<Expression> mixed_pair(const DiffVar& entry) {
+  if (entry.variable.is_null()) return std::nullopt;
+  const auto order = integral_order(entry.order);
+  if (!order || *order < 0) return std::nullopt;   // defensiva: chamador rejeita negativo antes
+  return list({entry.variable, number(*order)});
+}
+
 }  // namespace
 
 Expression differentiate(const Expression& expression, const Expression& variable) {
@@ -165,6 +174,63 @@ ExprFunction operator_form(const Expression& operator_expression) {
   return [operator_expression](const Expression& argument) {
     return apply_function(operator_expression, {argument});
   };
+}
+
+// [BUG-05c/COR-06] Canal ADITIVO de parciais mistas como operador: preserva as variáveis em forma
+// autodescritiva Derivative[f, {{x,2},{y,1}}] sobre o nó EXISTENTE (rebuild público; DES-01 intocado).
+Expression mixed_partial_of(const Expression& function_term, const std::vector<DiffVar>& entries) {
+  std::vector<Expression> pairs;
+  bool all_zero = true;
+  for (const DiffVar& entry : entries) {
+    const auto order = integral_order(entry.order);
+    if (!order)
+      return Expression();   // fracionária/simbólica/fora-do-intervalo: ausência honesta (irmãs)
+    if (*order < 0)
+      reject("mixed_partial_of: ordem negativa — use integrate(); ordem zero eh identidade");
+    auto pair = mixed_pair(entry);
+    if (!pair) return Expression();
+    if (*order != 0) all_zero = false;
+    pairs.push_back(*pair);
+  }
+  if (entries.empty() || all_zero) return function_term;   // identidade por construção
+  return rebuild(NodeType::Derivative, {function_term, list(pairs)});
+}
+
+// [BUG-05c/COR-06] Leitor nomeado do canal misto: só lê a forma com variáveis declaradas.
+// Operador só-de-ordens é recusa InvalidArgument NOMEADA — jamais inventar variável nem ler ordens
+// cruas de cima de pares (simetria com try_derivative_orders, que recusa este nó).
+bool try_mixed_partial(const Expression& operator_expression,
+                       std::vector<DiffVar>& entries, FailureKind& failure) {
+  entries.clear();
+  failure = FailureKind::None;
+  if (!is_derivative(operator_expression)) {
+    failure = FailureKind::InvalidArgument;   // sem nó-misto: não há canal de variáveis aqui
+    return false;
+  }
+  const auto args = operator_expression.args();
+  if (args.size() < 2 || !is_list(args[1])) {
+    failure = FailureKind::InvalidArgument;
+    return false;
+  }
+  for (const auto& element : args[1].args()) {
+    if (!is_list(element) || element.args().size() != 2) {
+      failure = FailureKind::InvalidArgument;   // incl. operador só-de-ordens (Rational ≠ par)
+      return false;
+    }
+    const auto parts = element.args();
+    const auto value = parts[1].try_rational();
+    if (parts[0].is_null() || !value || value->denominator() != Integer{1}) {
+      failure = FailureKind::InvalidArgument;
+      return false;
+    }
+    const Integer numerator = value->numerator();
+    if (!numerator.fits_long_long() || numerator.to_long_long() < 0) {
+      failure = FailureKind::InvalidArgument;
+      return false;
+    }
+    entries.push_back(DiffVar{parts[0], parts[1]});
+  }
+  return true;
 }
 
 // [N4=A] Canal vetor-like: D[elemento, variable] elemento a elemento, na ordem literal do List.

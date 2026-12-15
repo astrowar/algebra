@@ -2483,6 +2483,22 @@ void test_bug07_replace_part_index_surface() {
         "replace_part(Index): from_end(1) conta a partir do fim");
 }
 
+// [BUG-05c (=F6/c)] Pin de SUPERFÍCIE do canal dedicado de parciais mistas (adição pura;
+// a matemática dourada + adversariais vivem em tests/calculus_derivative_limit_test.cpp).
+void test_bug05c_mixed_partial_surface() {
+  group("bug05c_canal_parciais_mistas");
+  const Expression f = symbol("f");
+  const Expression op = mixed_partial_of(f, {diff_var(X(), number(2)), diff_var(Y())});
+  std::vector<DiffVar> entries;
+  FailureKind failure = FailureKind::None;
+  check(is_derivative(op) && try_mixed_partial(op, entries, failure) &&
+            failure == FailureKind::None && entries.size() == 2,
+        "mixed_partial_of publica forma autodescritiva legível por try_mixed_partial");
+  check(!try_mixed_partial(derivative_of(f, {1, 1}), entries, failure) &&
+            failure == FailureKind::InvalidArgument,
+        "canal de variáveis recusa operador só-de-ordens com motivo estruturado");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2502,7 +2518,8 @@ static int symmath_suite_api_shape() {
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
     &test_special_function_surface, &test_composition_channel_surface,
-    &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface};
+    &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface,
+    &test_bug05c_mixed_partial_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

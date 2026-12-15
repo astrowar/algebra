@@ -544,6 +544,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -677,9 +680,11 @@ derive_vector
 diff_var
 differentiate
 is_derivative_operator
+mixed_partial_of
 operator_form
 total_order
 try_derivative_orders
+try_mixed_partial
 ```
 
 `calculus/integrate.hpp`
@@ -1441,7 +1446,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 641._
+_Total de símbolos públicos listados: 643._
 
 ---
 
@@ -1683,6 +1688,10 @@ SYMMATH_API bool try_derivative_orders(const Expression& expression,
   std::vector<long long>& orders, FailureKind& failure)
 SYMMATH_API long long total_order(const Expression& operator_expression)
 SYMMATH_API ExprFunction operator_form(const Expression& operator_expression)
+SYMMATH_API Expression mixed_partial_of(const Expression& function_term,
+  const std::vector<DiffVar>& entries)
+SYMMATH_API bool try_mixed_partial(const Expression& operator_expression,
+  std::vector<DiffVar>& entries, FailureKind& failure)
 ```
 
 ### `calculus/integrate.hpp`
