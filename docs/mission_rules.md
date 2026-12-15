@@ -197,3 +197,27 @@ COROLÁRIO OPERACIONAL (refina a regra acima — distinguir por TIPO DE EXPOENTE
 Invariante auditável por grep: `is_integer()` junto a `canon_tower_read`/`merged_power_factor`/`rat_of_pow`.
 Achado correlato S5 (observacional, sem valor falso envolvido): `equivalent` não prova identidades de ramo único
 (`√u·√u ≡ u`, `(√x)² ≡ x`) por conservadorismo — incompletude documentada, não soma defeituosa.
+
+## REGRA-PIN-ATOMICO — pin de superfície publica vive no mesmo commit que o header que declara o simbolo
+
+Originada em incidente medido em 2026-12-15 10:46 (canal git parou ANTES do stage e reportou em vez de
+consertar, exatamente como deve): o TU compartilhado `tests/api_shape_test.cpp` carregava simultaneamente o
+pin de duas frentes vivas (DEC-33 core-axioms e DEC-32 series), com numstat real 49/1 contra 26/1 declarado.
+Stagear aquele TU publicaria codigo referenciando `series_sum`/`SeriesSumStatus`, que existem apenas na
+working tree suja e NAO em HEAD (`git grep ... HEAD -- include/symmath src` vazio; `git show HEAD:tests/
+api_shape_test.cpp | grep -c series_sum` = 0) — ou seja build quebrada para todos. Mesma classe de
+atomicidade do lote COB-02 ("registro nunca sem o fonte"), agora entre pin-de-superfice e o header que
+declara o simbolo.
+
+Consequencias operacionais obrigatorias:
+1. Pin de superficie de fatia nova entra NO MESMO commit que o header que declara o simbolo (par atomico,
+   igual TU+CMakeLists do COB-02). Nunca antes, nunca depois.
+2. Enquanto um TU de teste tiver DOIS donos vivos simultaneos, stage nominal desse TU e arriscado por
+   construcao: o orquestrador deve publicar as frentes em sequencia ou exigir que a segunda frente
+   aguarde, em vez de isolar blocos alheios dentro do arquivo.
+3. Isolar bloco de outra frente removendo linhas da working tree dela esta PROIBIDO: regra dura de
+   reportar anomalia em vez de limpar arquivo estrangeiro. A saida correta é serializar (esperar a outra
+   frente aterrissar) ou abortar o lote aditivo-inerte — esperar nao danifica nada quando o lote tem zero
+   consumidores.
+4. Numstat declarado no COMMIT REQUEST e parte da pre-condicao de stage: divergencia dispara abort e
+   reporte, nao remediacao silenciosa pelo mantenedor.
