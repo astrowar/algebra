@@ -822,6 +822,77 @@ void serhang_limites_residual_pinados() {
 // Blocos de execução da suíte, agrupados por família: a função de registro só orquestra. Cada bloco
 // chama os grupos NA ORDEM ORIGINAL — nenhum cenário foi removido, reordenado ou enfraquecido; o
 // objetivo é exclusivamente manter o corpo do registro dentro do teto duro de linhas.
+// --- [SER-HANG/FRONTEIRA] limites residuais medidos viram CONTRATO pinado --------------------
+// Cada bloco abaixo began por probe público MEDIDO (tmp/exec-calculus/probe_frontiers.cpp e
+// probe_irr.cpp) antes de qualquer assert: o que a engine faz HOJE nessas fronteiras fica escrito
+// como contrato verificável, para que uma edição futura não transforme limite em valor fabricado.
+// Regra dura 1: onde a resposta honesta é ausência, afirma-se AUSÊNCIA — nunca se normaliza o
+// comportamento duvidoso e nunca se pinava valor sem prova de ramo/sinal.
+bool ausencia_em_ordens(const Expression& f, const Expression& var, long long ordem) {
+  for (long long n = 3; n <= ordem; ++n)
+    if (!taylor(f, var, n).expression.is_null()) return false;
+  return true;
+}
+
+void serhang_fronteira_base_nula_e_ramo() {
+  group("serhang_fronteira_base_nula_e_ramo");
+  const Expression x = X();
+  // Base que ANULA no ponto: ((x²)^{1/2}) = |x| NÃO é analítica em 0, e ((x²)^{-1/2}) tem polo.
+  // Medido: as duas devolvem expression nula em o3 e o5 — ausência nomeada, hoje e antes do lote.
+  check(ausencia_em_ordens(pow(pow(x, number(2)), rational(1, 2)), x, 5),
+        "[SER-HANG/FRONTEIRA] ((x²)^{1/2})@0 = |x| permanece AUSENTE em o3/o5 (não-analítica em 0; "
+        "recusa honrada, mesma nos dois lados do lote — medido por probe)");
+  check(ausencia_em_ordens(pow(pow(x, number(2)), rational(-1, 2)), x, 5),
+        "[SER-HANG/FRONTEIRA] ((x²)^{−1/2})@0 permanece AUSENTE em o3/o5 (polo na base); "
+        "ausência ≠ sucesso silencioso");
+  // Páginas de ramo que SIM publicam, com o sinal certo medido contra SymPy 1.14:
+  // sqrt((4−x²)²)=4−x² (base positiva em 0 ⇒ colapso legítimo) e sqrt((x−4)²)=4−x
+  // (base negativa em 0 ⇒ guarda recusa o colapso e o valor ainda sai correto).
+  const SeriesData pos = taylor(pow(pow(make_add({number(4), mul({number(-1), pow(x, 2)})}),
+                                        number(2)), rational(1, 2)), x, 5);
+  check(coeff_vector_is(pos, {{0, Rational{4}}, {2, Rational(-1)}}),
+        "[SER-HANG/FRONTEIRA] ((4−x²)²)^{1/2}@0 o5 = 4−x² (SymPy; base positiva no ponto colapsa)");
+  const SeriesData neg = taylor(pow(pow(make_add({x, number(-4)}), number(2)), rational(1, 2)), x, 5);
+  check(coeff_vector_is(neg, {{0, Rational{4}}, {1, Rational(-1)}}),
+        "[SER-HANG/FRONTEIRA] ((x−4)²)^{1/2}@0 o5 = 4−x (SymPy; base negativa no ponto NÃO colapsa "
+        "e o valor publicado continua certo)");
+  // CONTROLE DISCRIMINANTE: os judicadores precisam REJEITAR as variantes de sinal trocado — sem
+  // isso um verde não distinguiria "ramo certo" de "valor inventado".
+  check(!coeff_vector_is(pos, {{0, Rational{4}}, {2, Rational{1}}}) &&
+            !coeff_vector_is(neg, {{0, Rational{4}}, {1, Rational{1}}}),
+        "controle: o judicador rejeita 4+x² e 4+x (variantes erradas das duas páginas de ramo)");
+}
+
+void serhang_fronteira_base_irracional() {
+  group("serhang_fronteira_base_irracional");
+  const Expression x = X();
+  // Guarda conservadora medida: quando a base vale em 0 um número NÃO-racional (aqui sqrt(2)), o
+  // colapso é recusado. Hoje a série nonetheless PUBLICA estrutura simbólica; o que falta é o canal
+  // numérico confiável. Pinamos exatamente esse par (publica forma + avaliação ausente) para que
+  // ninguém leia `.value` sem checagem nem assuma que a forma colapsou.
+  const Expression base = make_add({sqrt(number(2)), pow(x, number(2))});
+  const SeriesData irracional = taylor(pow(pow(base, number(2)), rational(1, 2)), x, 5);
+  const auto avaliacao = trusted_value(n_value(substitute(normal_series(irracional), x,
+                                                          rational(1, 2)), 12));
+  check(!irracional.expression.is_null() && !avaliacao.has_value(),
+        "[SER-HANG/FRONTEIRA] ninho de base IRRACIONAL em 0: forma publicada, mas n_value/"
+        "trusted_value devolve NULLOPT (medido) — a avaliação não existe, logo nada de número aqui");
+  // CONTROLE positivo da mesma forma com base racional positiva: dá o EXATO 15/4 (=4−(1/2)²).
+  const SeriesData racional = taylor(pow(pow(make_add({number(4), mul({number(-1), pow(x, 2)})}),
+                                            number(2)), rational(1, 2)), x, 5);
+  const auto valor = trusted_value(n_value(substitute(normal_series(racional), x,
+                                                      rational(1, 2)), 12));
+  check(valor && *valor == Rational(15, 4),
+        "[SER-HANG/FRONTEIRA controle+] idêntica forma com base RACIONAL positiva avalia 15/4 exato "
+        "(SymPy: 4−1/4) — a ausência acima é específica da base irracional, não recusa genérica");
+  // tan(x²): LIMITE DE CUSTO medido e rotulado (numeric-evidence) — o8 fecha em ~0,5 s e está
+  // pinado em serhang_limites_residual_pinados; o10 custa ~5,7 s e o12 ~87 s. Não se pinagem tempo
+  // em teste unitário: o contrato matemático é o que se fixa, o custo fica declarado aqui.
+  check(coeff_vector_is(taylor(make_fn(FnKind::Tan, {pow(x, number(6))}), x, 7), {{6, Rational{1}}}),
+        "[SER-HANG/FRONTEIRA] tan(x⁶)@0 o7 = x⁶ (SymPy; único expoente < 7) — a fronteira trig "
+        "composta cara fica pinada só pela MATEMÁTICA, jamais por assert de tempo");
+}
+
 void cen_blocos_series_limites_base() {
   cov_serie_transcendentais_profundas();
   cov_serie_racionais_e_inversas();
@@ -854,6 +925,8 @@ void cen_blocos_colecao_potencias() {
   serhang_ramo_ninho_base_negativa();
   serhang_ramo_controles_positivos_colapsam();
   serhang_limites_residual_pinados();
+  serhang_fronteira_base_nula_e_ramo();
+  serhang_fronteira_base_irracional();
 }
 
 static int symmath_suite_calculus_coverage_series_limits() {
