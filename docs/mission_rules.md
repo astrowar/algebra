@@ -117,3 +117,57 @@ antes de REPORTAR bytes, faça rebuild LIMPO do build-alvo (`rm -rf <build-dir>`
 com as flags do perfil correspondente, ou build-dir dedicado novo). Números de handoff sem
 rebuild limpo devem virar rotulados "incremental-suposto" e nunca bloquear portões nem
 escalas sozinhos.
+
+## Regra de cobertura DISCRIMINANTE (registrada pela orquestracao 2026-12-15, finding S4 do lote EDO-007)
+Todo teste de RESÍDIO / substituição-de-volta / verificação de identidade só conta como cobertura se vier
+acompanhado de EVIDÊNCIA DE QUE ELE FALHA sob perturbação deliberada. Procedure: corromper o coeficiente,
+a rota ou a constante envolvida num snapshot de referência e mostrar o cenário específico caindo para vermelho.
+Resíduo medido contra grandezas ARMAZENADAS pelo próprio integrador/engine é AUTORREFERENTE e NÃO vale:
+caso concreto — `ado007_residuo_na_equacao` comparava inclinações guardadas pelo próprio RK/Adams, logo
+`y'+y ≡ 0` por construção e o teste permanecia VERDE com um coeficiente AB4 corrupto enquanto outros 12
+cenários falhavam (reprodução literal da QA em `tmp/qa/evidence/ado007_negctl_s4.txt`: stencil corrompido
+`kAB4 = {55,-58,37,-9}`, saída "Verificacoes: 257, falhas: 12" sem nenhum FALHOU sob
+`[ado007_residuo_na_equacao]`; o drift cross-librária do mesmo lote fica em
+`tmp/qa/evidence/drift_{pristine,package}.txt`). A regra alcança a classe inteira:
+FTC/integrate↔series, limites, solves, derivadas parciais mistas, resíduos de ODE.
+Corolário já praticado nesta sessão: antes de REPORTAR divergência do motor, julgar se o ESPERADO está certo —
+vários falsos positivos desta rodada eram bug de probe (sinal, polaridade de controle, expressão construída
+diferente da descrita). Ausência declarada sem método declarado também não vale: inacessibilidade exige varredura
+sem truncamento + enumeração `SYMMATH_API`, porque grep com `head` inventa ausência.
+
+## Regra de IDENTIDADE com CONDIÇÃO DE RAMO declarada (registrada pela orquestracao 2026-12-15, S1 do lote SER-HANG)
+Todo colapso/reescrita de identidade algébrica sobre POTÊNCIA (`(b^q)^p → b^{q·p}`, raízes, fold de torre) deve
+declarar e testar a CONDIÇÃO DE RAMO sob a qual vale. Para base negativa no ponto de expansão `(b^q)^p = |b|^{qp}`:
+fundir expoentes sem guarda troca o valor publicado por outro — caso concreto medido:
+`taylor(pow(pow(x-2,2),1/2), x, 5)` = `sqrt((x-2)^2)` = `|x-2|`; SymPy dá `2-x`, HEAD sem o lote dava `2-x`
+(CORRETO) e o pacote publicou `2+x` (FALSO, sinal trocado; mpmath dps=60 em x=1/2: verdadeiro 1.5, PRE 1.5, POST 2.5).
+A fronteira é o SINAL DA BASE NO PONTO/ENTORNO, não a forma do ninho nem a ordem: bases positivas colapsam legitimamente,
+bases negativas exigem AUSÊNCIA nomeada `<NULL>` (a função nem é analítica ali). Ordens diferentes erram igual.
+
+Corolários obrigatórios para lotes que tocam identidade/canonicidade:
+1. **Corpus diferencial PRE-vs-POST sistemático**: rode o MESMO corpus nas duas libs e diffie as saídas completas.
+   A lacuna que custou este S1 foi testar apenas `pow(pow(x-a,1/2),2)` (seguro, NULL) e NÃO a ordem invertida
+   `pow(pow(x-a,2),1/2)` (ferida). Um corpus diferencial pega a classe automaticamente; enumerar casos à mão não pega.
+2. **Adversarial de ramo**: todo teste adversarial de potência precisa incluir base COM SINAL NEGATIVO no ponto de
+   expansão, mais os controles positivos que DEVEMM continuar colapsando (prova de que a guarda não matou a técnica).
+3. Não reverter/desligar genericamente um mecanismo validado por causa de um defecto de fronteira: corregir a CAUSA
+   (guarda de ramo) mantendo o ganho onde a identidade vale.
+
+Nota de estado do lote SER-HANG (2026-12-15): **RETURNED pela QA com S1** — linha principal NÃO foi afetada porque o
+defecto só existia no pacote não-publicado (PRE estava correto). Correção em curso na zona do executor: guarda de ramo
+em `power_pairs`. Ver card SER-HANG em docs/TODO.md e veredito em tmp/qa/verdicts/verdict_serhang_stop.md.
+
+**LANDEADO `b5bbdfc` com QA APPROVED no redelivery.** Varredura da classe de defecto fora de `series.cpp` (29 probes,
+`tmp/qa/branch_sweep/verdict_branch_sweep.md`) mostra que a classe NÃO SE REPLICA: cada outra casa que multiplica
+expoentes ou extrai raiz tem uma das três guardas — expoente EXTERNO inteiro (`poly_canon rat_of_pow`/`canon_tower_read`,
+`trig_identities.cpp:508`), hypothesis `positive(base)` declarada (`fold_same_base_powers:754`), ou recusa nomeada quando
+o sinal não é decidível por aritmética literal (`solve radical_rhs_set`, dupla; `signed_sqrt`; filtro de candidatas;
+`integ_radical:96`). Nenhuma publicação falsa em 29 casos.
+
+COROLÁRIO OPERACIONAL (refina a regra acima — distinguir por TIPO DE EXPOENTE EXTERNO):
+- expoente externo INTEIRO ⇒ colapso de torre permitido INCONDICIONALMENTE ((√u)²≡u em ℂ principal); exigir `positive`
+  aqui criaria lacuna artificial e travaria integrais/simplifies legítimos;
+- expoente externo FRACIONÁRIO ⇒ exige `positive(base)` NO PONTO ou recusa nomeada. É exatamente a configuração do S1.
+Invariante auditável por grep: `is_integer()` junto a `canon_tower_read`/`merged_power_factor`/`rat_of_pow`.
+Achado correlato S5 (observacional, sem valor falso envolvido): `equivalent` não prova identidades de ramo único
+(`√u·√u ≡ u`, `(√x)² ≡ x`) por conservadorismo — incompletude documentada, não soma defeituosa.
