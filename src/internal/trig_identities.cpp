@@ -640,13 +640,21 @@ std::optional<Expression> exp_product_rule(const Expression& node, CanonBudget& 
   return others.size() == 1 ? others[0] : make_mul(others);
 }
 
-// (e^t)^r = e^(r*t) para expoente racional (ramos complexos fora do escopo:文档 gap).
-std::optional<Expression> exp_power_rule(const Expression& node, CanonBudget& budget) {
+// (e^t)^r = e^(r*t). Expoente INTEIRO é ungated: (e^z)^2 ≡ e^{2z} vale em ℂ e o fold depende
+// desta regra. r NÃO-inteiro exige real(t) DECLARADO: sem isso Log(e^t)=t−2πik pode trocar o
+// sinal do valor publicado (z=3πi: (−1)^{1/2}=i correto vs e^{3πi/2}=−i; SHC-037/DEC-40).
+// Sem hypothesis a regra NÃO dispara — ausência honesta (refiners não têm canal FailureKind:
+// guardar e recusar são o mesmo evento). A condição afiada é modular (k·r∈ℤ) e vive como
+// candidato GAP-R — aqui não há predicado de faixa-de-Im, e inventá-la seria superfície nova.
+std::optional<Expression> exp_power_rule(const Expression& node, const Assumptions& assumptions,
+                                         CanonBudget& budget) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   const auto args = node.args();
   if (args.size() != 2 || args[0].type() != NodeType::Fn || args[0].fn_kind() != FnKind::Exp ||
-      args[0].args().size() != 1 || !args[1].try_rational())
-    return std::nullopt;
+      args[0].args().size() != 1) return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (!exponent) return std::nullopt;
+  if (!exponent->is_integer() && !assumptions.has_real(args[0].args()[0])) return std::nullopt;
   if (!canon_budget_spend(budget, 2)) return std::nullopt;
   return make_fn(FnKind::Exp, {mul({args[1], args[0].args()[0]})});
 }
@@ -665,7 +673,7 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
                                             CanonBudget& budget) {
   if (node.is_null() || !canon_budget_spend(budget, 2)) return std::nullopt;
   if (auto hit = pythagorean_rule(node)) return hit;   // casa em nós Pow
-  if (auto hit = exp_power_rule(node, budget)) return hit;
+  if (auto hit = exp_power_rule(node, assumptions, budget)) return hit;
   if (auto hit = exp_product_rule(node, budget)) return hit;   // casa em nós Mul
   if (node.type() != NodeType::Fn || !covered_kind(node.fn_kind())) return std::nullopt;
   if (auto hit = special_value_rule(node)) return hit;

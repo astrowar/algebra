@@ -432,6 +432,17 @@ void test_dec04_verificacao_numerica() {
         "fora: atan(tan 3.5)≠3.5 (pole em π/2) — confere com o host");
 }
 
+// Núcleo numérico do grupo dec04 (asserts字字-preservados pelo repin DEC-40; extraído apenas
+// para caber no teto de 30 linhas do corpo — regra dura das mission_rules / CONVENTIONS §4).
+void dec04_host_confere() {
+  for (const double point : {0.3, 1.7}) {
+    check_numeric(std::pow(std::exp(point), 0.5), std::exp(0.5 * point),
+                  "(e^x)^(1/2)=e^(x/2) confere com o host");
+    check_numeric(std::log(std::pow(point, 0.5)), 0.5 * std::log(point),
+                  "log(x^(1/2))=(1/2)·log x confere com o host em x>0");
+  }
+}
+
 // Convenção ÚNICA de ramo principal estendida (coerência DEC-04 item 3): as regras condicionais
 // de log/potências já pressupõem o ramo principal (corte em (−∞,0], guards real/positive);
 // aqui ficam PINADAS com goldens + dupla verificação, sem machinery novo.
@@ -446,16 +457,20 @@ void test_dec04_convencao_log_potencias() {
         "CONVENÇÃO: exp(log x)=x sob positive(x) (mesmo ramo principal)");
   check(equivalent(log(pow(X(), rational(1, 2))), mul({rational(1, 2), log(X())}), positive_x),
         "CONVENÇÃO: log(a^r)=r·log a sob positive(a) (expoente fracionário)");
-  // Potência fracionária de exponencial funde sob convenção REAL documentada (e^t>0 sempre):
-  check(equivalent(pow(exp(X()), rational(1, 2)), exp(mul({rational(1, 2), X()}))),
-        "CONVENÇÃO: (e^x)^(1/2)=e^(x/2) para expoente racional (domínio real; ramos complexos=CPL-02)");
-  for (const double point : {0.3, 1.7}) {
-    check_numeric(std::pow(std::exp(point), 0.5), std::exp(0.5 * point),
-                  "(e^x)^(1/2)=e^(x/2) confere com o host");
-    check_numeric(std::log(std::pow(point, 0.5)), 0.5 * std::log(point),
-                  "log(x^(1/2))=(1/2)·log x confere com o host em x>0");
-  }
-  // Ausência honesta de fusão INSOUND sem hypothesis (consistente com pegadinha old #15/#16):
+  // [RepIN DEC-40 · BUG-SHC-037] Este pin amarrava o colapso INCONDICIONAL "(e^t)^r→e^{rt}" com
+  // "domínio real" só em comentário. Prova exata: Log(e^t)=t−2πik ⇒ z=3πi dá e^{3πi}=−1, correto
+  // (−1)^{1/2}=i; o colapso publicava e^{3πi/2}=−i (troca de sinal; Im(t)∈(π,3π] tem LHS=−RHS).
+  // r NÃO-inteiro agora exige real(t); sem declaração ⇒ AUSÊNCIA honesta (refiner não tem canal
+  // FailureKind: guardar = recusar). Refinação afiada modular k·r∈ℤ registrada como GAP-R.
+  const Assumptions real_x{real(X())};
+  check(equivalent(pow(exp(X()), rational(1, 2)), exp(mul({rational(1, 2), X()})), real_x),
+        "CONVENÇÃO (repin DEC-40): (e^x)^(1/2)=e^(x/2) sob real(x), expoente fracionário");
+  check(!equivalent(pow(exp(X()), rational(1, 2)), exp(mul({rational(1, 2), X()}))),
+        "ADVERSARIAL DE AUSÊNCIA (pin TRANSITÓRIO do evento sucessor DEC-40): (e^x)^(1/2) sem "
+        "real(x) fica ausente — espelho literal do negativo log∘exp acima (CPL-02/GAP-R)");
+  check(equivalent(pow(exp(X()), number(2)), exp(mul({number(2), X()}))),
+        "DEC-40: expoente INTEIRO segue ungated — fold (e^z)²=e^{2z} preservado sem hypothesis");
+  dec04_host_confere();   // duplo-check numérico do host (pins preservados, ver helper acima)
   check(!equivalent(sqrt(pow(X(), number(2))), X()),
         "ADVERSARIAL: sqrt(x²)=x SEM hypothesis fica ausente (o certo seria |x|)");
   check(equivalent(sqrt(pow(X(), number(2))), X(), positive_x),
