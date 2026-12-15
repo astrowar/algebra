@@ -1456,6 +1456,8 @@ _Total de símbolos públicos listados: 646._
 
 ---
 
+---
+
 ## Apêndice E — Assinaturas reais extraídas dos headers
 
 Gerado por `tools/gen_api_surface.sh` via `tools/api_decls.awk`: estas linhas saíram dos
@@ -2982,6 +2984,7 @@ struct Interpolant
 // --- Interpolant ---
   std::vector<Rational> nodes
   std::vector<std::vector<Approximation>> values
+  std::vector<std::vector<Approximation>> derivs
 struct OdeSolution
 
 // --- OdeSolution ---

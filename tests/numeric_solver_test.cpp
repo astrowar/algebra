@@ -1227,6 +1227,8 @@ void register_num02_scenarios() {
   scenario("num02_dois_metodos_concordam", test_num02_dois_metodos_concordam);
 }
 
+void test_odo004_dense_hermite();   // definida junto do lote EDO-004 abaixo
+
 // Lote EDO (roadmap_edo.txt): namespace próprio declarado no relatório; registrado pelo NUM-03
 // sem consumir linha extra na função da suíte (teto de 30 linhas) — definido antes por isso.
 void register_odo_scenarios() {
@@ -1238,6 +1240,43 @@ void register_odo_scenarios() {
   scenario("edo001_adaptativo_retrogrado", test_ode_adaptativo_retrogrado);
   scenario("edo001_adaptativo_rigidez_honesta", test_ode_adaptativo_rigidez_honesta);
   scenario("edo001_adaptativo_ausencias", test_ode_adaptativo_ausencias);
+  scenario("edo004_dense_hermite", test_odo004_dense_hermite);
+}
+
+// ============ EDO-004 — interpolação DENSE Hermite cúbica (estágios já amostrados) ============
+
+// e^{1/4} e e^{-3/4} truncados em 13 casas (alvo analítico independente da engine; numeric-evidence
+// conferido contra mpmath dps>=60: exp(1/4)=1.2840254166877…, exp(-3/4)=0.4723665527339…).
+void test_odo004_dense_hermite() {
+  // Passo fixo 1/10 do RK4: pontos FORA da grade exercitam a Hermite cúbica dentro do passo.
+  // Bandas independently derivadas: resto da Hermite cúbica ≤ |y⁗|·h⁴/384 ≈ e·10⁻⁴/384 < 1e-6;
+  // erro global dos nósRK4 ≤ 3/(40·10⁴) = 7.5e-6 (teto de Taylor do EDO-003); soma < 1e-4 com folga.
+  // CONTROLE ELIMINATÓRIO da upgrade: a corda velha daria erro ≈ h²/8·|y''| ≈ 8.5e-3 ≫ banda —
+  // um interpolante sem linha densa NÃO passa aqui. interpolate não recebe o sistema: provar
+  // semanticamente que densidade vem dos estágios guardados, nunca recomputação da integração.
+  OdeOptions options;
+  options.starting_step = Rational(1, 10);
+  const OdeSolution solution =
+      ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, options);
+  check(solution.status == NumericStatus::Converged,
+        "EDO-004: base RK4 converge no estudo denso");
+  const Approximation quarter = interpolate(solution.branches[0], 0, Rational(1, 4));
+  check(quarter.bound == BoundKind::Unknown,
+        "EDO-004: valor denso mantém rastreio Unknown (sem prova de resto local — D10)");
+  check(rational_near(quarter.value, Rational(12840254166877LL, 10000000000000LL),
+                      Rational(1, 10000)),
+        "EDO-004 A: y(1/4) = e^(1/4) fora da grade dentro de 1e-4 (banda Hermite+nós, corda falharia)");
+  // Retrogrado: nós descendentes também ganham densidade (width carrega o sinal).
+  OdeOptions backward_options;
+  backward_options.starting_step = Rational(1, 10);
+  const OdeSolution backward =
+      ode_solve_numeric(exponential_system(), OdeRange{number(-1), number(0)}, backward_options);
+  check(rational_near(interpolate(backward.branches[0], 0, Rational(-3, 4)).value,
+                      Rational(4723665527339LL, 10000000000000LL), Rational(1, 10000)),
+        "EDO-004 B: y(-3/4) = e^(-3/4) fora da grade em marcha retrograda dentro de 1e-4");
+  // Adversarial: fora do domínio continua RECUSA nomeada mesmo com linha densa presente.
+  EXPECT_REJECT(interpolate(solution.branches[0], 0, Rational(2)),
+                "EDO-004 C: ponto além das bordas segue recusado com linha densa disponível");
 }
 
 void register_num03_scenarios() {

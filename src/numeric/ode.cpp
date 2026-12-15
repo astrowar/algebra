@@ -27,10 +27,12 @@
 //     agora quando declarado <= teto), goals.precision_digits (nós já são racionais EXATOS — não há
 //     precisão a exigir), record_trace (OdeSolution não tem canal de trace; adicionar campo público
 //     é decisão coordenada — gap formal).
-// GAPs declarados restantes: ordens != 1 directas, Adams/BDF/extrapolação (multistep exige histórico
-// + bootstrapping + estimativa de erro local honesta; F10 proíbe promover Estimated), condição
-// múltipla POR componente ou âncora não-racional. Forma fora do escopo devolve ausência estruturada,
-// jamais resultado mudo.
+// GAPs declarados restantes: ordens != 1 directas, BDF/extrapolação/implícito (multistep Adams é
+// lote EDO-007 próprio), condição múltipla POR componente ou âncora não-racional. Forma fora do
+// escopo devolve ausência estruturada, jamais resultado mudo.
+// EDO-004: interpolação DENSE Hermite cúbica em `interpolate` usando as derivadas nodais guardadas
+// dos estágios JÁ amostrados em cada aceitação (zero novas avaliações, sem recomputar); linhas
+// densas ausentes/desalinhadas caem na corda linear histórica.
 #include "symmath/numeric/ode.hpp"
 
 #include <algorithm>
@@ -265,6 +267,19 @@ void append_node(Interpolant& interpolant, const Rational& t, const std::vector<
   }
 }
 
+// EDO-004 DENSE: guarda a derivada nodal g(x_i,y_i) AMOSTRADA nos estágios já computados na
+// aceitação (zero novas avaliações). Guard implícito: só escreve quando `derivs` foi INICIALIZADO
+// (âncora amostrável em prepare_walk) — inacionável mantém o interpolante na corda histórica.
+void append_slope(Interpolant& interpolant, const std::vector<double>& slopes, long long digits) {
+  for (std::size_t component = 0;
+       component < slopes.size() && component < interpolant.derivs.size(); ++component) {
+    const auto value = rational_of_double(slopes[component], digits);
+    const Approximation tracked{value.value_or(Rational()), value ? decimal_unit(digits) : Rational(0),
+                                BoundKind::Unknown};
+    interpolant.derivs[component].push_back(tracked);
+  }
+}
+
 Rational rat_abs(const Rational& value) { return value.is_negative() ? canon_rat_neg(value) : value; }
 
 
@@ -315,6 +330,7 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, stages.k4, walk.digits);   // EDO-004: k4 é a reta no nó direito
   walk.steps++;
   return Advance::Done;
 }
@@ -324,16 +340,22 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
 // Funciona nos DOIS sentidos de marcha: solução retrogressiva guarda nós descendentes (EDO-002a);
 // a razão offset/width carrega os sinais e o blend é idêntico. Monotonicidade é pré-condição
 // verificada no chamador (interpolate): nós ambíguos jamais chegam aqui.
-Approximation linear_interpolation(const Interpolant& solution, long long component,
-                                   const Rational& point) {
-  const std::vector<Rational>& nodes = solution.nodes;
-  const std::vector<Approximation>& values = solution.values[static_cast<std::size_t>(component)];
-  if (nodes.size() == 1) return values.front();
+// Índice do passo que cerca `point` (monotonicidade é pré-condição verificada no chamador).
+std::size_t bracket_index(const std::vector<Rational>& nodes, const Rational& point) {
   const bool descendente = nodes.front() > nodes.back();
   std::size_t index = 0;
   while (index + 1 < nodes.size() &&
          (descendente ? nodes[index + 1] > point : !(point <= nodes[index + 1])))
     index++;
+  return index;
+}
+
+Approximation linear_interpolation(const Interpolant& solution, long long component,
+                                   const Rational& point) {
+  const std::vector<Rational>& nodes = solution.nodes;
+  const std::vector<Approximation>& values = solution.values[static_cast<std::size_t>(component)];
+  if (nodes.size() == 1) return values.front();
+  const std::size_t index = bracket_index(nodes, point);
   if (point == nodes[index] || index + 1 >= nodes.size()) return values[index];
   const Approximation left = values[index], right = values[index + 1];
   const Rational width = detail::rat_sub(nodes[index + 1], nodes[index]);
@@ -349,7 +371,8 @@ Approximation linear_interpolation(const Interpolant& solution, long long compon
 // Caminho de integração: âncora precisa ser UMA das bordas do intervalo; passo inicial vem de
 // starting_step/max_step ou do padrão 1/10, limitado por max_step quando declarado.
 bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange& range,
-                  const OdeOptions& options, Interpolant& interpolant) {
+                  const OdeOptions& options, Interpolant& interpolant,
+                  const CoupledShape& shape) {
   const auto lo = range.lower.try_rational();
   const auto hi = range.upper.try_rational();
   if (!lo || !hi) return false;
@@ -370,6 +393,12 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   walk.step_cap = options.max_steps > 0 ? options.max_steps : options.limits.max_evaluations / 4;
   walk.interpolant = &interpolant;
   append_node(interpolant, walk.current, walk.state, walk.digits);
+  // EDO-004: âncorta a linha DENSE com a derivada da própria âncora (amostrada, sem novo método).
+  const auto anchor_slope = sample_slopes(shape, walk.current, walk.state, digits);
+  if (anchor_slope) {
+    interpolant.derivs.resize(initial.values.size());
+    append_slope(interpolant, *anchor_slope, digits);
+  }
   return true;
 }
 
@@ -379,7 +408,7 @@ OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, con
   Interpolant interpolant;
   interpolant.values.resize(initial.values.size());
   WalkState walk;
-  if (!prepare_walk(walk, initial, range, options, interpolant)) {
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
     solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
     solution.failure = FailureKind::InvalidArgument;
     return solution;
@@ -481,7 +510,11 @@ double dp_error_norm(const std::vector<double>& fifth, const std::vector<double>
   return worst;
 }
 
-struct DpAttempt { std::vector<double> next; double error_ratio; };
+struct DpAttempt {
+  std::vector<double> next;
+  std::vector<double> right;   // EDO-004: estágio de abscissa c=1 — a reta no nó direito do passo
+  double error_ratio = 0.0;
+};
 
 // Uma tentativa completa: 6 estágios amostrados via sample_slopes (nós racionais exatos); polo
 // (amostra não-finita) devolve nullopt e quem chama encolhe o passo, como no RK4.
@@ -500,6 +533,7 @@ std::optional<DpAttempt> dp_attempt(const CoupledShape& shape, const Rational& t
   }
   DpAttempt attempt;
   attempt.next = dp_solution_vector(state, h, stages, kDP_B5);
+  attempt.right = stages[5];
   const auto fourth = dp_solution_vector(state, h, stages, kDP_B4);
   attempt.error_ratio = dp_error_norm(attempt.next, fourth, walk.tol_abs, walk.tol_rel);
   return attempt;
@@ -507,13 +541,15 @@ std::optional<DpAttempt> dp_attempt(const CoupledShape& shape, const Rational& t
 
 // Passos ACEITOS no estado completo + nó armazenado (disciplina do RK4: overshoot aparado em
 // `current`; o valor carrega a evolução do passo inteiro).
-void dp_commit(WalkState& walk, const Rational& step, std::vector<double> next) {
+void dp_commit(WalkState& walk, const Rational& step, std::vector<double> next,
+               const std::vector<double>& right_slope) {
   walk.state = std::move(next);
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, right_slope, walk.digits);   // EDO-004: estágio c=1 já amostrado
   walk.steps++;
 }
 
@@ -563,7 +599,7 @@ Advance advance_dp(WalkState& walk, const CoupledShape& shape) {
     if (rat_abs(walk.step) < walk.min_step) return Advance::Stalled;
     return Advance::Shrink;
   }
-  dp_commit(walk, step, attempt->next);
+  dp_commit(walk, step, attempt->next, attempt->right);
   double grown = dp_control_factor(attempt->error_ratio);
   if (walk.step_ceiling && walk.current != walk.target) {
     const double limit = double_of(*walk.step_ceiling) / std::fabs(h);
@@ -604,7 +640,7 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
   Interpolant interpolant;
   interpolant.values.resize(initial.values.size());
   WalkState walk;
-  if (!prepare_walk(walk, initial, range, options, interpolant) || !read_tolerance(options, walk)) {
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape) || !read_tolerance(options, walk)) {
     solution.status = NumericStatus::NotConverged;    // âncora inválida OU tolerância não-positiva
     solution.failure = FailureKind::InvalidArgument;
     return solution;
@@ -660,6 +696,37 @@ bool monotone_nodes(const std::vector<Rational>& nodes) {
   return true;
 }
 
+// EDO-004: linha DENSE completa quando TODAS as componentes têm derivadas alinhadas aos nós.
+bool dense_available(const Interpolant& solution, long long component) {
+  return static_cast<std::size_t>(component) < solution.derivs.size() &&
+         solution.derivs[static_cast<std::size_t>(component)].size() == solution.nodes.size();
+}
+
+// Hermite cúbica no passo [node_i, node_{i+1}] com valores nas bordas + derivadas nodais guardadas
+// dos estágios já amostrados na aceitação. Aritmética racional EXATA; o bound permanece Unknown
+// (resto local não é provado aqui — honestidade D10/F10). Nos dois sentidos de marcha: width
+// carrega o sinal e t = offset/width ∈ [0,1] mantém as bases cúbicas válidas.
+Approximation hermite_segment(const Interpolant& solution, long long component,
+                              std::size_t index, const Rational& point) {
+  const std::vector<Approximation>& y = solution.values[static_cast<std::size_t>(component)];
+  const std::vector<Approximation>& m = solution.derivs[static_cast<std::size_t>(component)];
+  const Rational width = detail::rat_sub(solution.nodes[index + 1], solution.nodes[index]);
+  const auto t = canon_rat_div(detail::rat_sub(point, solution.nodes[index]), width);
+  if (!t) return y[index];
+  const Rational s = *t, s2 = canon_rat_mul(s, s), s3 = canon_rat_mul(s2, s);
+  const Rational h00 = canon_rat_add(Rational(1), canon_rat_mul(s2,
+                        canon_rat_add(canon_rat_mul(s, Rational(2)), Rational(-3))));
+  const Rational h10 = canon_rat_add(s, canon_rat_mul(s2, canon_rat_add(s, Rational(-2))));
+  const Rational blended =
+      canon_rat_add(canon_rat_mul(h00, y[index].value),
+                    canon_rat_mul(canon_rat_add(Rational(1), canon_rat_neg(h00)), y[index + 1].value));
+  const Rational tangentas = canon_rat_mul(width, canon_rat_add(
+      canon_rat_mul(h10, m[index].value),
+      canon_rat_mul(detail::rat_sub(s3, s2), m[index + 1].value)));
+  return Approximation{canon_rat_add(blended, tangentas),
+                       canon_rat_add(y[index].error, y[index + 1].error), BoundKind::Unknown};
+}
+
 Approximation interpolate(const Interpolant& solution, long long component, const Rational& point) {
   if (solution.nodes.empty()) reject("interpolate: interpolante sem nós");
   if (component < 0 || static_cast<std::size_t>(component) >= solution.values.size())
@@ -672,6 +739,12 @@ Approximation interpolate(const Interpolant& solution, long long component, cons
     reject("interpolate: ponto fora do domínio dos nós (sem extrapolação silenciosa)");
   if (!monotone_nodes(solution.nodes))
     reject("interpolate: nós não-monotônicos (direção de marcha ambígua)");
+  if (dense_available(solution, component)) {
+    const std::size_t index = bracket_index(solution.nodes, point);
+    if (point != solution.nodes[index] && index + 1 < solution.nodes.size())
+      return hermite_segment(solution, component, index, point);
+    return solution.values[static_cast<std::size_t>(component)][index];
+  }
   return linear_interpolation(solution, component, point);
 }
 

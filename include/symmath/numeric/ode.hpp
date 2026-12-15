@@ -57,6 +57,11 @@ struct OdeOptions : NumericOptions {
 struct Interpolant {
   std::vector<Rational> nodes;
   std::vector<std::vector<Approximation>> values;
+  // EDO-004 (ADIÇÃO): derivadas nodais g(x_i, y_i) guardadas a partir dos estágios JÁ amostrados em
+  // cada aceitação do integrador; habilitam interpolação Hermite cúbica DENSE dentro do passo sem
+  // recomputar. Alinhadas com `nodes`; vazias/desalinhadas => interpolate cai na corda linear
+  // histórica (compatibilidade estrita).
+  std::vector<std::vector<Approximation>> derivs;
 };
 
 struct OdeSolution {
