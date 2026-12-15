@@ -2216,6 +2216,20 @@ void rad01_concurrent_branch_same_target() {
 
 // [RAD-01] Controles NEGATIVOS/adversariais: tudo recusa com motivo nomeado no trace
 // (solve/radical_rhs_refusal), jamais publica valor sob hipótese não declarada.
+// [SLD-08.a substitui o pin RAD-01 "card futuro"] pow(y,3/2)=8 agora PUBLICA y=4 (prova por
+// substituicao) sob dominio default Complex com status Unknown: o ramo principal abriga pontos
+// complexos alem de Q (-2±2√3·i), logo Complete so fecha em Real (ver sld08a_*).
+void repin_p_over_q_default_domain() {
+  const Expression y = symbol("y");
+  const SolutionSet p_over_q = solve({cond_equal(pow(y, rational(3, 2)), number(8))}, {y});
+  check(p_over_q.failure == FailureKind::None && p_over_q.solutions.size() == 1 &&
+            !p_over_q.solutions.front().empty() &&
+            expr_equal(p_over_q.solutions.front()[0].to, number(4)) &&
+            p_over_q.status != SolveStatus::Complete && !p_over_q.proven_empty(),
+        "[SLD-08.a substitui o pin RAD-01] pow(y,3/2)=8 default: publica y=4 provado, status "
+        "Unknown (ramos complexos fora de Q impedem Complete; nada sob hypothese nao declarada)");
+}
+
 void rad01_negative_controls_named_refusals() {
   const Expression y = symbol("y");
   const SolutionSet neg_rhs = solve({cond_equal(sqrt(y), number(-3))}, {y});
@@ -2239,9 +2253,7 @@ void rad01_negative_controls_named_refusals() {
       solve({cond_equal(sqrt(symbol("a") * y), number(3))}, {y});
   check(parametric.failure == FailureKind::NotSupported && parametric.solutions.empty(),
         "[RAD-01] sqrt(a·y)=3: parâmetro livre no radicando permanece ausência honesta (pin BUG-22 intacto)");
-  const SolutionSet p_over_q = solve({cond_equal(pow(y, rational(3, 2)), number(8))}, {y});
-  check(p_over_q.failure == FailureKind::NotSupported && p_over_q.solutions.empty(),
-        "[RAD-01] pow(y,3/2)=8: numerador≠1 (extração de raiz p/q) fora do lote — card futuro, ausência intacta");
+  repin_p_over_q_default_domain();   // [SLD-08.a] pin antigo "card futuro" reconvertido acima
 }
 
 // [RAD-01] Vizinhos estruturais: base que pode ser negativa fecha PORQUE o alvo c^q≥0 força o
@@ -2268,6 +2280,94 @@ void rad01_neighbors_and_identity() {
         "[RAD-01] sqrt(9)=2: vazio PROVADO (proven_empty=true — ausencia vira fato por prova)");
 }
 
+// [SLD-08.a] Numerador ≠ 1: pow(u,p/q)=c com c∈Q≥0 literal fecha pela MESMA porta RAD-01 via
+// t = raiz p-ésima NÃO-NEGATIVA de c^q EXATA em Q (monotonicidade de k↦k^{p/q} em [0,∞); base
+// negativa fora do ramo principal). Evidência independente desta rodada: SymPy 1.14 solveset(ℝ)
+// + mpmath dps60 (probe descartável tmp/sld08/probe_pre.py). ATENÇÃO: a missão citou
+// "pow(y,3/2)=8 → y=512"; conferido POR OUTRO MEIO isso é FALSO (512^{3/2}≈11585.24):
+// solveset(ℝ)={4} e 4^{3/2}=8 exato — o valor publicado é o verificado, não o texto da missão.
+void sld08a_numerator_gt_one_literal_rhs() {
+  const Expression y = symbol("y");
+  const SolutionSet p32 = solve({cond_equal(pow(y, rational(3, 2)), number(8))}, {y}, {},
+                                options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  bool ok = false;
+  const double residual = eval_double_forward(
+      substitute(pow(y, rational(3, 2)) - number(8), {Replacement{y, number(4)}}), &ok);
+  check(p32.status == SolveStatus::Complete && p32.failure == FailureKind::None &&
+            p32.solutions.size() == 1 && !p32.solutions.front().empty() &&
+            expr_equal(p32.solutions.front()[0].to, number(4)) && p32.conditions.empty(),
+        "[SLD-08.a] pow(y,3/2)=8 Real ⇒ {y=4} Complete sem conditions (sympy solveset(ℝ)={4}; "
+        "o '512' da missão foi REFUTADO por prova independente: 512^{3/2}≈11585.24)");
+  check(ok && std::fabs(residual) <= kTol,
+        "[SLD-08.a][numeric-evidence] substituição na ORIGINAL em y=4: 4^{3/2}-8 → 0 "
+        "(mpmath dps60: resíduo 0; exato em Q: √4=2, 2³=8)");
+  // q PAR com raiz REAL irracional: pow(y,2/3)=4 ⇒ só {8}: −8 satisfaria sob convenção de
+  // raiz real COM PRESERVAÇÃO DE SINAL, mas o ramo principal do engine da (-8)^{2/3} complexo
+  // (sympy: N((-8)**(2/3)) = -2+3.46i ≠ 4) — jamais publicar −8 sem hipótese de ramo declarada.
+  const SolutionSet p23 = solve({cond_equal(pow(y, rational(2, 3)), number(4))}, {y}, {},
+                                options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  bool saw_minus_eight = false;
+  for (const auto& sol : p23.solutions)
+    saw_minus_eight |= expr_equal(sol.front().to, number(-8));
+  check(p23.status == SolveStatus::Complete && p23.solutions.size() == 1 &&
+            !p23.solutions.front().empty() &&
+            expr_equal(p23.solutions.front()[0].to, number(8)) && !saw_minus_eight,
+        "[SLD-08.a] pow(y,2/3)=4 Real ⇒ SÓ {y=8} (ramo principal; sympy ℝ dá {-8,8} mas "
+        "(-8)^{2/3} principal é complexo — divergência de ramo documentada, sem palpite)");
+}
+
+// [SLD-08.a] Parte 2: radicando GRAU 2 com p=3 — pow(x²-5x+4,3/2)=8 ⇒ u=∛(8²)=4 exato em Q
+// ⇒ x²-5x=0 ⇒ {0,5}; conferência por aritmética inteira exata (4³=64=8² nas duas pontas).
+void sld08a_quadratic_radicand_case() {
+  const SolutionSet quad = solve(
+      {cond_equal(pow(x15() * x15() - number(5) * x15() + number(4), rational(3, 2)), number(8))},
+      {x15()}, {}, options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  bool saw_zero = false;
+  bool saw_five = false;
+  for (const auto& sol : quad.solutions) {
+    auto value = sol.front().to.try_rational();
+    saw_zero |= value.has_value() && *value == Rational{0};
+    saw_five |= value.has_value() && *value == Rational{5};
+  }
+  check(quad.status == SolveStatus::Complete && quad.solutions.size() == 2 && saw_zero && saw_five,
+        "[SLD-08.a] pow(x²-5x+4,3/2)=8 ⇒ {0,5} (u=∛64=4 exato em Q; radicando(0)=radicando(5)=4, "
+        "4³=64=8² por aritmética inteira exata)");
+}
+
+// [SLD-08.a] Controles NEGATIVOS: tudo recusa nomeada ou rebaixa status — nenhum caso publica
+// valor sob hipótese não declarada, e nenhum Complete além do que a prova sustenta.
+void sld08a_negative_controls() {
+  const Expression y = symbol("y");
+  // Raiz p-ésima de c^q NÃO-exata em Q (solução real irracional genuína ∛4): ausência nomeada —
+  // o engine não fabrica radical simbólico para publicar (sympy confirma {2^{2/3}} como única).
+  const SolutionSet irrational =
+      solve({cond_equal(pow(y, rational(3, 2)), number(2))}, {y}, {},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(irrational.failure == FailureKind::NotSupported && irrational.solutions.empty() &&
+            !irrational.proven_empty() && irrational.conditions.empty(),
+        "[SLD-08.a] pow(y,3/2)=2: t=∛4 irracional em Q ⇒ AUSÊNCIA nomeada (ausência ≠ vazio "
+        "provado; a solução real existe mas exige radical simbólico fora da porta)");
+  const SolutionSet neg_rhs =
+      solve({cond_equal(pow(y, rational(3, 2)), number(-8))}, {y}, {},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(neg_rhs.failure == FailureKind::NotSupported && neg_rhs.solutions.empty() &&
+            !neg_rhs.proven_empty(),
+        "[SLD-08.a] pow(y,3/2)=-8: RHS negativo literal permanece recusa nomeada (t≥0 nunca <0)");
+  const SolutionSet symbolic = solve({cond_equal(pow(y, rational(3, 2)), symbol("a"))}, {y});
+  check(symbolic.failure == FailureKind::NotSupported && symbolic.solutions.empty(),
+        "[SLD-08.a] pow(y,3/2)=a sem hypothesis: recusa nomeada (nem sinal nem extração fecham)");
+  const SolutionSet multi = solve(
+      {cond_equal(pow(y, rational(3, 2)) + sqrt(y), number(16))}, {y}, {},
+      options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(multi.failure == FailureKind::NotSupported && multi.solutions.empty(),
+        "[SLD-08.a] múltiplos radicais concorrentes com p>1: forma fora da porta — sem palpite");
+  const SolutionSet parametric =
+      solve({cond_equal(pow(symbol("a") * y, rational(3, 2)), number(8))}, {y}, {},
+            options(SolveDomain::Real, ClosedFormPolicy::Radicals));
+  check(parametric.failure == FailureKind::NotSupported && parametric.solutions.empty(),
+        "[SLD-08.a] parâmetro livre no radicando com p>1: ausência honesta (pin BUG-22 intacto)");
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
@@ -2283,6 +2383,9 @@ void run_tail_registrations() {
   run(rad01_concurrent_branch_same_target);
   run(rad01_negative_controls_named_refusals);
   run(rad01_neighbors_and_identity);
+  run(sld08a_numerator_gt_one_literal_rhs);
+  run(sld08a_quadratic_radicand_case);
+  run(sld08a_negative_controls);
 }
 
 static int symmath_suite_solver_solve() {

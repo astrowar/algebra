@@ -479,10 +479,16 @@ std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Ex
 // dispensa positive/nonneg): conditions ficam VAZIAS, o que é MAIS forte que publicar hypothese
 // redundante. c simbolico (sinal indecidivel) ou c<0 literal => AUSENCIA NOMEADA: nunca publicar
 // valor sob hypothese de signo nao declarada (DEC-04/DEC-10).
+// [SLD-08.a] Generalizacao p/q (Rational normalizado garante gcd(p,q)=1): pow(u,p/q)=c com
+// p>=2 fecha pela MESMA porta via t = raiz p-esima nao-negativa de c^q EXATA em Q — nos dois
+// sentidos por monotonicidade de k↦k^{p/q} em [0,∞) (base negativa cai fora do ramo principal:
+// valor nao-real != c real). t irracional/inexato em Q => recusa nomeada; sob dominio Complex o
+// status rebaixa para Unknown (ramos complexos de y^{p/q}=c existe alem das raizes reais).
 struct PureRootCase {
   DensePoly radicand;            // u denso em grau crescente (coeficientes todos racionais)
   std::optional<Rational> rhs;   // c literal se legivel; nullopt => simbolo (sinal indecidivel)
-  long long index;               // expoente == 1/index, index >= 2 (fracionario puro)
+  long long index;               // expoente == numerator/index >= 1/2 (Rational normalizado: gcd=1)
+  long long numerator;           // [SLD-08.a] p do expoente p/q (p==1: porta RAD-01 pura intacta)
 };
 
 std::optional<PureRootCase> read_pure_root_case(const Expression& equation, const Expression& var,
@@ -491,20 +497,49 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
   const Expression lhs = equation.args()[0];
   if (lhs.type() != NodeType::Pow || lhs.args().size() != 2) return std::nullopt;
   const auto exponent = lhs.args()[1].try_rational();
-  if (!exponent || exponent->sign() <= 0 || exponent->numerator() != Integer{1})
-    return std::nullopt;   // numerador != 1: extracao de raiz p/q fora do lote (card futuro)
+  if (!exponent || exponent->sign() <= 0) return std::nullopt;   // expoente nao-fracionario positivo
   const Integer denominator = exponent->denominator();
   const long long budget = std::max<long long>(limits.iterations, 2);
   if (denominator < Integer{2} || !denominator.fits_long_long() ||
       denominator.to_long_long() > budget)
     return std::nullopt;   // indice nao-fracionario nem dentro do orcamento: fluxo anterior intacto
+  const Integer numerator = exponent->numerator();
+  if (!numerator.fits_long_long()) return std::nullopt;   // p gigante: ausencia honesta, sem palpite
   const auto coeffs = solver_detail::univariate_coeffs(lhs.args()[0], var, Assumptions{});
   if (!coeffs || coeffs->empty()) return std::nullopt;   // radicando nao-polinomial: fluxo intacto
   PureRootCase matched;
   matched.radicand = *coeffs;
   matched.rhs = equation.args()[1].try_rational();
   matched.index = denominator.to_long_long();   // seguro: fits_long_long+orcamento ja conferidos
+  matched.numerator = numerator.to_long_long();   // seguro: fits_long_long conferido acima
   return matched;
+}
+
+// [SLD-08.a] Raiz n-esima EXATA de inteiro nao-negativo por busca binaria monotona (k^n é
+// crescente em k>=1): devolve o nullo quando nao existe raiz exata ou o orcamento esgota.
+// Aritmetica inteira arbitraria via Integer::pow — nenhuma segunda verdade, nenhum float.
+std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, long long budget) {
+  if (value.is_zero()) return Integer{0};
+  if (value.is_negative() || degree < 2) return std::nullopt;
+  Integer low{1}, high = value;
+  for (long long spent = 0; low <= high && spent <= budget; ++spent) {
+    const Integer mid = (low + high) / Integer{2};
+    const Integer power = mid.pow(degree);
+    if (power == value) return mid;
+    if (power < value) low = mid + Integer{1};
+    else high = mid - Integer{1};
+  }
+  return std::nullopt;   // orcamento esgotado ou raiz nao-exata: ausencia honesta, nao truncamento
+}
+
+// [SLD-08.a] Raiz n-esima racional de Rational >= 0 normalizado (par num/den exato); nullopt
+// quando qualquer lado nao extrai em Q (a real pode existir irracional — recusa nomeada depois).
+std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree, long long budget) {
+  if (value.is_negative()) return std::nullopt;   // defensivo: caller so passa c^q com c>=0
+  const auto num = integer_nth_root(value.numerator(), degree, budget);
+  const auto den = integer_nth_root(value.denominator(), degree, budget);
+  if (!num || !den) return std::nullopt;
+  return Rational(*num, *den);
 }
 
 SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
@@ -512,6 +547,32 @@ SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
   (void)reason;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   TRACE_STEP("solve/radical_rhs_refusal", equation, Expression(), reason);
   return failed_set(FailureKind::NotSupported);
+}
+
+// Cauda compartilhada RAD-01/SLD-08.a: publica as raizes de u - value. Com fractional_power
+// (expoente p/q com p>=2) o ramo principal abriga pontos de ramo complexos FORA de Q (ex.:
+// y^{3/2}=8 tambem vale em -2±2√3·i sob ramo principal), logo apenas domain Real fecha
+// COMPLETE; nos demais dominios os valores publicados seguem PROVADOS por substituicao e o
+// status rebaixa para Unknown (ausencia de completude, nunca valor sob hypothese).
+SolutionSet shifted_root_set(const DensePoly& radicand, const Rational& value,
+                             const Expression& equation, const Expression& var,
+                             const SolveOptions& options, bool fractional_power) {
+  DensePoly poly = radicand;
+  poly[0] = canon_rat_add(poly[0], canon_rat_neg(value));
+  if (std::all_of(poly.begin(), poly.end(), [](const Rational& coef) { return coef.is_zero(); }))
+    return identity_system_set({equation});   // u == value identico: todo x satisfaz (SOLV-D1)
+  const RootFinding found = find_roots(std::move(poly), var, options.domain, options.closed_form,
+                                       static_cast<std::size_t>(
+                                           std::max<long long>(options.limits.max_nodes, 64)));
+  if (found.failure != FailureKind::None) return failed_set(found.failure);
+  SolutionSet solved = closed_set(wrap(var, found.roots));
+  if (found.partial) solved.status = SolveStatus::Unknown;   // par pendente: sem Complete
+  if (fractional_power && options.domain != SolveDomain::Real)
+    solved.status = SolveStatus::Unknown;   // [SLD-08.a] pontos de ramo complexos: sem Complete
+  TRACE_STEP("solve/radical_nonzero_rhs", equation, list(found.roots),
+             "RAD-01/SLD-08: pow(u,p/q)=c com c∈Q>=0 decidido por aritmetica <=> raizes de u-t "
+             "(t = raiz p-esima racional de c^q quando p>=2; equivalencia provada no cabecalho)");
+  return solved;
 }
 
 std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
@@ -528,23 +589,21 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
         equation,
         "RAD-01: pow(u,1/q)=c com c NEGATIVO literal: a raiz principal nunca vale c<0 => ausencia "
         "nomeada (sem publicacao de valor; c=0 cai no irmao zero-set BUG-22)");
-  // c >= 0 aritmeticamente decidido: publica as raizes de u - c^q (prova no cabecalho do tipo).
+  // c >= 0 aritmeticamente decidido: publica as raizes de u - t (prova no cabecalho do tipo).
   const Rational target(matched->rhs->numerator().pow(static_cast<unsigned>(matched->index)),
                         matched->rhs->denominator().pow(static_cast<unsigned>(matched->index)));
-  DensePoly poly = matched->radicand;
-  poly[0] = canon_rat_add(poly[0], canon_rat_neg(target));
-  if (std::all_of(poly.begin(), poly.end(), [](const Rational& coef) { return coef.is_zero(); }))
-    return identity_system_set({equation});   // u == c^q identico: todo x satisfaz (SOLV-D1)
-  const RootFinding found = find_roots(std::move(poly), var, options.domain, options.closed_form,
-                                       static_cast<std::size_t>(
-                                           std::max<long long>(options.limits.max_nodes, 64)));
-  if (found.failure != FailureKind::None) return failed_set(found.failure);
-  SolutionSet solved = closed_set(wrap(var, found.roots));
-  if (found.partial) solved.status = SolveStatus::Unknown;   // par pendente: sem Complete
-  TRACE_STEP("solve/radical_nonzero_rhs", equation, list(found.roots),
-             "RAD-01: pow(u,1/q)=c com c∈Q>=0 decidido por aritmetica <=> raizes de u-c^q "
-             "(elevar a q + ramo principal; equivalencia provada no cabecalho do helper)");
-  return solved;
+  if (matched->numerator == 1)   // porta RAD-01 pura: t = c^q direto (bytes semanticos intactos)
+    return shifted_root_set(matched->radicand, target, equation, var, options, false);
+  // [SLD-08.a] p >= 2: u^{p/q}=c <=> u = t com t = raiz p-esima NAO-NEGATIVA de c^q em Q
+  // (monotonicidade de k↦k^{p/q} em [0,∞) fecha os dois sentidos; base<0 cai fora do ramo).
+  const auto root = rational_nth_root(target, static_cast<unsigned>(matched->numerator),
+                                      std::max<long long>(options.limits.iterations, 2));
+  if (!root)
+    return refuse_radical_rhs(
+        equation,
+        "SLD-08.a: pow(u,p/q)=c com p>=2 e raiz p-esima de c^q NAO-EXATA em Q => ausencia nomeada "
+        "(a solucao real pode ser irracional; sem fabricacao de radical simbolico)");
+  return shifted_root_set(matched->radicand, *root, equation, var, options, true);
 }
 
 // SLD-02: uma ÚNICA recusa do canon fecha quando a camada quadrática paramétrica a aceita.
