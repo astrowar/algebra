@@ -2051,6 +2051,74 @@ void dec15_provenance_not_supported_e_partial() {
         "[DEC-15] sen(x)=0 family branch-limited sem publicação: Partial honesto");
 }
 
+// [BUG-22] Zero-set de radicais no canal cond_equal: pow(u,r)=0 com r racional>0 equivale a
+// u=0 SEM hipótese de base (|u^r|=|u|^r≠0 para u≠0 em qualquer ramo — ausência de positive/
+// nonneg é proposital: o zero-set não precisa delas). Esperados por construção: raízes do
+// radicando derivadas à mão (x²−4 ⇒ ±2; x+3 ⇒ −3) e conferidas por substituição exata.
+void bug22_radical_zero_set_positivos() {
+  const SolutionSet y_eq = solve({cond_equal(sqrt(symbol("y")), number(0))}, {symbol("y")});
+  check(y_eq.status == SolveStatus::Complete && y_eq.solutions.size() == 1 &&
+            !y_eq.solutions.front().empty() &&
+            expr_equal(y_eq.solutions.front()[0].to, number(0)),
+        "[BUG-22] sqrt(y)=0 ⇒ {y=0} Complete (zero-set fecha por prova, sem hipótese)");
+  const SolutionSet quad =
+      solve({cond_equal(pow(x15() * x15() - number(4), rational(1, 2)), number(0))}, {x15()});
+  bool has_minus_two = false;
+  bool has_plus_two = false;
+  for (const auto& sol : quad.solutions) {
+    auto value = sol.front().to.try_rational();
+    has_minus_two |= value.has_value() && *value == Rational{-2};
+    has_plus_two |= value.has_value() && *value == Rational{2};
+  }
+  check(quad.status == SolveStatus::Complete && has_minus_two && has_plus_two,
+        "[BUG-22] sqrt(x^2-4)=0 ⇒ {x=-2, x=2} (raizes do radicando; verificáveis por substituição)");
+  // Conferência independente (substituição exata): cada candidato anula o radicando.
+  for (const auto& candidate : {number(-2), number(2)})
+    check(expr_equal(full_simplify(candidate * candidate - number(4)), number(0)),
+          "[BUG-22] verifier externo: (±2)^2-4=0 exato");
+  const SolutionSet shift = solve({cond_equal(sqrt(x15() + number(3)), number(0))}, {x15()});
+  check(shift.status == SolveStatus::Complete && shift.solutions.size() == 1 &&
+            !shift.solutions.front().empty() &&
+            expr_equal(shift.solutions.front()[0].to, number(-3)),
+        "[BUG-22] sqrt(x+3)=0 ⇒ {x=-3} (radicando afim)");
+}
+
+// [BUG-22] Controles NEGATIVOS: onde a recusa deve PERMANECER (ausência honesta intacta).
+void bug22_radical_zero_set_controles_negativos() {
+  const SolutionSet neg_exp =
+      solve({cond_equal(pow(symbol("y"), rational(-1, 2)), number(0))}, {symbol("y")});
+  check(neg_exp.failure == FailureKind::NotSupported && neg_exp.solutions.empty(),
+        "[BUG-22] pow(y,-1/2)=0: expoente negativo segue NotSupported (0^-n explode)");
+  const SolutionSet transcendental =
+      solve({cond_equal(pow(sin(symbol("y")), rational(1, 2)), number(0))}, {symbol("y")});
+  check(transcendental.failure == FailureKind::NotSupported &&
+            transcendental.solutions.empty(),
+        "[BUG-22] sqrt(sin y)=0: radicando nao-polinomial permanece ausente (ramas infinitos)");
+  const SolutionSet rhs_nonzero = solve({cond_equal(sqrt(symbol("y")), number(3))},
+                                        {symbol("y")});
+  check(rhs_nonzero.failure == FailureKind::NotSupported && rhs_nonzero.solutions.empty(),
+        "[BUG-22] sqrt(y)=3: fora do zero-set literal — sem publicação (analise de ramo dedicada)");
+  const SolutionSet parametric = solve(
+      {cond_equal(pow(x15() * symbol("a") + number(1), rational(1, 2)), number(0))}, {x15()});
+  check(parametric.failure == FailureKind::NotSupported && parametric.solutions.empty(),
+        "[BUG-22] sqrt(a·x+1)=0: parametro livre no radicando permanece ausencia honesta");
+}
+
+// [BUG-22] Consistencia estrutural das escritas da mesma raiz: sqrt(x) e pow(x,1/2) são o
+// MESMO nó (golden pinado — divergências futuras viram DEFITO, não drift silencioso).
+void bug22_formas_equivalentes_raiz() {
+  check(expr_equal(sqrt(x15()), make_pow(x15(), rational(1, 2))),
+        "[BUG-22] sqrt(x) == pow(x,1/2) estruturalmente (mesma fábrica)");
+  check(format(make_pow(x15(), rational(1, 2))) == format(sqrt(x15())),
+        "[BUG-22] formatação coincide entre as duas escritas");
+  const SolutionSet via_sqrt = solve({cond_equal(sqrt(x15()), number(0))}, {x15()});
+  const SolutionSet via_pow =
+      solve({cond_equal(make_pow(x15(), rational(1, 2)), number(0))}, {x15()});
+  check(via_sqrt.solutions.size() == 1 && via_pow.solutions.size() == 1 &&
+            expr_equal(via_sqrt.solutions.front()[0].to, via_pow.solutions.front()[0].to),
+        "[BUG-22] zero-set idêntico pelas duas escritas (sem segunda verdade canônica)");
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
@@ -2058,6 +2126,9 @@ void run_tail_registrations() {
   run(dec15_provenance_values_e_testemunha);
   run(dec15_provenance_proven_empty);
   run(dec15_provenance_not_supported_e_partial);
+  run(bug22_radical_zero_set_positivos);
+  run(bug22_radical_zero_set_controles_negativos);
+  run(bug22_formas_equivalentes_raiz);
 }
 
 static int symmath_suite_solver_solve() {

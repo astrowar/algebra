@@ -440,6 +440,35 @@ const char* closed_form_policy_name(ClosedFormPolicy policy) {
 
 namespace {
 
+// [BUG-22] ZERO-SET DE RADICAIS: pow(u, r) = 0 com r RACIONAL > 0 e u polinomial na incognita
+// equivale a u = 0 SEM hipotese sobre a base — para u != 0 vale |u^r| = |u|^r != 0 em QUALQUER
+// ramo (log definido no nao-nulo); logo as raizes de u sao exatamente os zeros, completa por
+// prova. Expoente <= 0 (0^-n explode; u^0 pertence a DEC-09/DEC-13), RHS != 0 literal ou
+// radicando nao-polinomial seguem o fluxo anterior intacto (ausencia honesta).
+std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Expression& var,
+                                            const SolveOptions& options) {
+  if (equation.args().size() != 2) return std::nullopt;
+  const auto rhs = equation.args()[1].try_rational();
+  if (!rhs || !rhs->is_zero()) return std::nullopt;   // so zero-set literal (outros RHS: ausente)
+  const Expression lhs = equation.args()[0];
+  if (lhs.type() != NodeType::Pow || lhs.args().size() != 2) return std::nullopt;
+  const auto exponent = lhs.args()[1].try_rational();
+  if (!exponent || exponent->sign() <= 0) return std::nullopt;
+  const auto coeffs = solver_detail::univariate_coeffs(lhs.args()[0], var, Assumptions{});
+  if (!coeffs || coeffs->empty()) return std::nullopt;
+  const std::size_t trial_limit = static_cast<std::size_t>(
+      std::max<long long>(options.limits.max_nodes, 64));
+  const RootFinding found = find_roots(*coeffs, var, options.domain, options.closed_form,
+                                       trial_limit);
+  if (found.failure != FailureKind::None) return failed_set(found.failure);
+  SolutionSet solved = closed_set(wrap(var, found.roots));
+  if (found.partial) solved.status = SolveStatus::Unknown;   // par conjugado pendente: sem Complete
+  TRACE_STEP("solve/radical_zero_set", equation, list(found.roots),
+             "BUG-22: pow(u,r)=0 (r racional>0) <=> u=0 sem hipotese de base (|u^r|=|u|^r ne 0 "
+             "para u!=0 em qualquer ramo): raizes do radicando completas por prova");
+  return solved;
+}
+
 // SLD-02: uma ÚNICA recusa do canon fecha quando a camada quadrática paramétrica a aceita.
 // Sistemas mistos ou multiplas recusas permanecem NotSupported (interseção de radicais
 // simbolicos exigiria avaliar equalidade — sem canal de conditions, gap declarado).
@@ -575,6 +604,10 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
     if (equations.size() == 1) {
       const auto reduced = rational_equation_set(equations.front(), var, options);
       if (reduced.has_value()) return *reduced;
+      // [BUG-22] Zero-set de radicais (mesma porta aditiva da redução racional única):
+      // pow(u,r)=0 ⇒ raizes de u, sem hipótese de base (prova no cabeçalho do helper).
+      const auto radical = radical_zero_set(equations.front(), var, options);
+      if (radical.has_value()) return *radical;
     }
     return refusal_solution(refused, var, assumptions, options);
   }
