@@ -2338,6 +2338,31 @@ void test_frontier_reports_collect_simplify_des12f() {
         "[DES12-F] simplify_report entrada nula NAMED + full_simplify_report exercitado");
 }
 
+// [DEC-33 O1] Pin da superfície pública ADITIVA: predicados de propriedade de função no canal
+// de hipóteses (APPEND-ONLY em PredicateKind; fábricas com escopo obrigatório validado na fábrica).
+// Zero consumidores neste lote — o pin fixa nomes, aridades, dump e recusas nomeadas.
+void test_dec33_o1_function_predicate_surface() {
+  group("dec33_o1_function_predicate_surface");
+  const Expression f = abstract_function(Identifier{"F"});
+  check((int)PredicateKind::Injective == 10 && (int)PredicateKind::Increasing == 11 &&
+        (int)PredicateKind::Decreasing == 12 && (int)PredicateKind::Periodic == 9,
+        "[DEC-33 Q1] append-only: Periodic segue 9, novos entram 10/11/12");
+  check(format(injective(f, X())) == "injective(F(),x)",
+        "[DEC-33] domínio no campo lhs existente: dump injective(f,d)");
+  check(format(increasing_on(f, N(0), N(1))) == "increasing(F(),0,1)",
+        "[DEC-33] intervalos nos campos lhs/rhs existentes: dump increasing/decreasing");
+  EXPECT_REJECT(injective(f, Expression()),
+                "[DEC-33 Q4] claim global SEM escopo é recusada nomeadamente (não há canal)");
+  EXPECT_REJECT(increasing_on(f, Expression(), N(1)),
+                "[DEC-33 Q4] monotonicidade sem intervalo completo é recusada nomeadamente");
+  check(format(decreasing_on(f, N(0), N(1))) == "decreasing(F(),0,1)",
+        "[DEC-33] aridade/rotulo de decreasing_on pinado");
+  const Assumptions hyp{injective(f, X()), decreasing_on(f, N(0), N(1))};
+  check(hyp.has_injective(custom_function(Identifier{"F"}, {X()})) &&
+        hyp.has_decreasing(custom_function(Identifier{"F"}, {})) && !hyp.has_increasing(X()),
+        "[DEC-33] consultas has_* seguem o padrão has_even/has_odd (ausência responde false)");
+}
+
 // A suíte é uma TABELA de ponteiros: o orquestrador fica curto (portão de comprimento)
 // e a ordem dos grupos continua literal.
 // [DEC-15] Superfície do canal aditivo de procedência (BUG-17): as projeções antigas seguem
@@ -2606,7 +2631,7 @@ static int symmath_suite_api_shape() {
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
     &test_special_function_surface, &test_composition_channel_surface,
     &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface,
-    &test_bug05c_mixed_partial_surface};
+    &test_bug05c_mixed_partial_surface, &test_dec33_o1_function_predicate_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

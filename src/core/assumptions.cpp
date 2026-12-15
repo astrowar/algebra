@@ -21,6 +21,10 @@ const char* predicate_kind_name(PredicateKind kind) {
     case PredicateKind::Even: return "even";
     case PredicateKind::Odd: return "odd";
     case PredicateKind::Periodic: return "periodic";
+    // [DEC-33 O1] Append-only: nomes seguem a convenção dos existentes.
+    case PredicateKind::Injective: return "injective";
+    case PredicateKind::Increasing: return "increasing";
+    case PredicateKind::Decreasing: return "decreasing";
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara -Wswitch/-Wreturn-type em TODOS
   // os modos da casa (fail-loud) e só é alcançável num bug — nunca uma impressao silenciosa '?'.
@@ -86,6 +90,23 @@ bool Assumptions::has_odd(const Expression& f) const {
                      [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Odd, f); });
 }
 
+// [DEC-33 O1] Consultas no MESMO padrão de has_even/has_odd (matching por token fn_identity ou
+// igualdade estrutural via parity_item_matches): puras, imutáveis, sem inferência.
+bool Assumptions::has_injective(const Expression& f) const {
+  return std::any_of(items_.begin(), items_.end(),
+                     [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Injective, f); });
+}
+
+bool Assumptions::has_increasing(const Expression& f) const {
+  return std::any_of(items_.begin(), items_.end(),
+                     [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Increasing, f); });
+}
+
+bool Assumptions::has_decreasing(const Expression& f) const {
+  return std::any_of(items_.begin(), items_.end(),
+                     [&](const Assumption& a) { return parity_item_matches(a, PredicateKind::Decreasing, f); });
+}
+
 // Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07.
 bool Assumptions::implies_positive(const Expression& x) const { return has_positive(x); }
 
@@ -135,6 +156,44 @@ Assumption make_function_parity(PredicateKind kind, const Expression& f) {
 
 Assumption even(const Expression& f) { return make_function_parity(PredicateKind::Even, f); }
 Assumption odd(const Expression& f) { return make_function_parity(PredicateKind::Odd, f); }
+
+// [DEC-33 O1] Escopo OBRIGATÓRIO validado na fábrica: sujeito e escopo nulos => reject() nomeado
+// (canal da casa; nunca exceção, nunca valor silencioso). Claim global sem escopo é S1 esperando
+// acontecer — sin não é injetora em R, exp não é injetora em C — logo o escopo é condição de
+// existência do item. Sujeito NATIVO é permitido AQUI (ao contrário da paridade): propriedade com
+// escopo declarado é axioma legítimo do usuário (sin é injetora em qualquer intervalo monótono).
+Assumption injective(const Expression& f, const Expression& domain) {
+  if (f.is_null()) reject("injective: sujeito nulo");
+  if (domain.is_null())
+    reject("injective: dominio explicito obrigatorio (claim global sem escopo recusada)");
+  Assumption a;
+  a.kind = PredicateKind::Injective;
+  a.subject = f;
+  a.lhs = domain;   // escopo no campo lhs existente — zero mudança de struct (padrão periodic)
+  return a;
+}
+
+// Núcleo compartilhado das duas fábricas de monotonicidade: exige os DOIS limites não-nulos.
+// Ordem/validez do intervalo NÃO são julgadas aqui (consumidor futuro valida — este lote declara).
+Assumption make_monotone(PredicateKind kind, const char* nome, const Expression& f,
+                         const Expression& lo, const Expression& hi) {
+  if (f.is_null()) reject(std::string(nome) + ": sujeito nulo");
+  if (lo.is_null() || hi.is_null())
+    reject(std::string(nome) + ": intervalo exige os dois limites nao-nulos (escopo obrigatorio)");
+  Assumption a;
+  a.kind = kind;
+  a.subject = f;
+  a.lhs = lo;
+  a.rhs = hi;
+  return a;
+}
+
+Assumption increasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
+  return make_monotone(PredicateKind::Increasing, "increasing", f, lo, hi);
+}
+Assumption decreasing_on(const Expression& f, const Expression& lo, const Expression& hi) {
+  return make_monotone(PredicateKind::Decreasing, "decreasing", f, lo, hi);
+}
 
 #undef SYMMATH_PREDICATE
 

@@ -22,7 +22,13 @@ enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equa
                            // [ABSTRACT] Fatia reduzida QV2-8 (DEC-C=C1): paridade + periodicidade.
                            // Even/Odd: sem argumentos (subject é a função). Periodic: período no
                            // campo lhs EXISTENTE (zero mudança de struct; ratificado pelo lead).
-                           Even, Odd, Periodic };
+                           Even, Odd, Periodic,
+                           // [DEC-33 O1] Propriedades de função com ESCOPO OBRIGATÓRIO: APPEND-ONLY
+                           // (valores 0..9 acima são estáveis bit-a-bit — format/switch atuais
+                           // seguem válidos). Injetividade usa o campo lhs como domínio;
+                           // monotonicidade usa lhs/rhs como limites do intervalo. Nada aqui
+                           // infere: só o que foi declarado pelo chamador existe.
+                           Injective, Increasing, Decreasing };
 
 SYMMATH_API const char* predicate_kind_name(PredicateKind kind);
 
@@ -58,6 +64,11 @@ class Assumptions {
   // de declaração: even(abstract_function("f")) e even(f(x)).
   SYMMATH_API bool has_even(const Expression& f) const;
   SYMMATH_API bool has_odd(const Expression& f) const;
+  // [DEC-33 O1] Consultas de propriedades de função no padrão has_even/has_odd: casam pelas duas
+  // formas de declaração (token fn_identity OU igualdade estrutural). Puras — nada é inferido.
+  SYMMATH_API bool has_injective(const Expression& f) const;
+  SYMMATH_API bool has_increasing(const Expression& f) const;
+  SYMMATH_API bool has_decreasing(const Expression& f) const;
   SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const;
 
   // Sem motor de inferencia: devolve apenas o que foi declarado diretamente.
@@ -86,6 +97,17 @@ SYMMATH_API Assumption nonzero(const Expression& x);
 SYMMATH_API Assumption even(const Expression& f);
 SYMMATH_API Assumption odd(const Expression& f);
 SYMMATH_API Assumption periodic(const Expression& f, const Expression& period);
+// [DEC-33 O1] Propriedades de função com escopo OBRIGATÓRIO VALIDADO NA FÁBRICA:
+// injective(f, domain) exige domínio explícito (não-nulo); increasing_on/decreasing_on(f, lo, hi)
+// exigem os dois limites não-nulos. Escopo nulo => reject() nomeado, nunca valor silencioso:
+// sin NÃO é injetora em R e exp NÃO é injetora em C — claim global sem escopo é S1 esperando
+// acontecer, e por isso nem existe overload sem escopo. O sujeito pode ser função nativa DESDE
+// QUE o escopo seja declarado (axioma do usuário, ao contrário da paridade de catálogo conhecida).
+SYMMATH_API Assumption injective(const Expression& f, const Expression& domain);
+SYMMATH_API Assumption increasing_on(const Expression& f, const Expression& lo,
+                                    const Expression& hi);
+SYMMATH_API Assumption decreasing_on(const Expression& f, const Expression& lo,
+                                    const Expression& hi);
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs);
 SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs);
 SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs);

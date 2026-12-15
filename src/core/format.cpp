@@ -169,6 +169,10 @@ const char* predicate_label(PredicateKind kind) {
     case PredicateKind::Even: return "even";   // [ABSTRACT] fatia QV2-8
     case PredicateKind::Odd: return "odd";
     case PredicateKind::Periodic: return "periodic";
+    // [DEC-33 O1] Append-only na convenção existente.
+    case PredicateKind::Injective: return "injective";
+    case PredicateKind::Increasing: return "increasing";
+    case PredicateKind::Decreasing: return "decreasing";
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara warning em todos os modos
   // (fail-loud); alcançável apenas num bug — nunca impressao silenciosa '?'.
@@ -176,6 +180,19 @@ const char* predicate_label(PredicateKind kind) {
 }
 
 // Corpo de um Assumption entre parênteses: args por kind. Extraído para manter
+// [DEC-33 O1] Propriedades de função com escopo: injective imprime subject+escopo(lhs);
+// monotonicidade imprime subject+limites(lhs,rhs) — todos garantidos não-nulos pela fábrica.
+// Extraído para manter dump_assumption_args no portão duro de linhas (padrão do lote c19c8ff).
+void dump_scoped_fn_predicate(const Assumption& assumption, Buffer& out) {
+  dump(assumption.subject, out);
+  out.character(',');
+  dump(assumption.lhs, out);
+  if (assumption.kind != PredicateKind::Injective) {
+    out.character(',');
+    dump(assumption.rhs, out);
+  }
+}
+
 // format(const Assumption&) pequena (portão de comprimento da missão).
 void dump_assumption_args(const Assumption& assumption, Buffer& out) {
   switch (assumption.kind) {
@@ -183,18 +200,18 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
     case PredicateKind::Integer:
     case PredicateKind::Positive:
     case PredicateKind::Nonzero:
-      dump(assumption.subject, out);
-      break;
-    case PredicateKind::Even:
+    case PredicateKind::Even:   // [ABSTRACT] paridade imprime só o subject
     case PredicateKind::Odd:
-      dump(assumption.subject, out);   // [ABSTRACT] paridade sem argumentos
+      dump(assumption.subject, out);
       break;
     case PredicateKind::Periodic:
       dump(assumption.subject, out);   // [ABSTRACT] periodic(f,T): período no campo lhs
-      if (!assumption.lhs.is_null()) {
-        out.character(',');
-        dump(assumption.lhs, out);
-      }
+      if (!assumption.lhs.is_null()) { out.character(','); dump(assumption.lhs, out); }
+      break;
+    case PredicateKind::Injective:       // [DEC-33 O1] escopo obrigatório validado na fábrica:
+    case PredicateKind::Increasing:      // subject+escopo(lhs) ou subject+limites(lhs,rhs)
+    case PredicateKind::Decreasing:
+      dump_scoped_fn_predicate(assumption, out);
       break;
     case PredicateKind::Greater:
     case PredicateKind::Less:

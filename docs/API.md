@@ -556,6 +556,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -765,8 +768,11 @@ truncate_to_order
 Assumption::Assumption
 Assumptions::Assumptions
 Assumptions::empty
+Assumptions::has_decreasing
 Assumptions::has_equal
 Assumptions::has_even
+Assumptions::has_increasing
+Assumptions::has_injective
 Assumptions::has_integer
 Assumptions::has_nonzero
 Assumptions::has_odd
@@ -781,9 +787,12 @@ PredicateKind::PredicateKind
 assumptions
 condition_policy_name
 conjunction
+decreasing_on
 equal
 even
 greater
+increasing_on
+injective
 integer
 less
 nonzero
@@ -1462,7 +1471,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 650._
+_Total de símbolos públicos listados: 656._
 
 ---
 
@@ -1869,7 +1878,8 @@ SYMMATH_API SeriesSumOutcome series_sum(const Expression& term, const Expression
 ```cpp
 enum class PredicateKind
 Real, Integer, Positive, Nonzero, Greater, Less, Equal,
-  Even, Odd, Periodic
+  Even, Odd, Periodic,
+  Injective, Increasing, Decreasing
 SYMMATH_API const char* predicate_kind_name(PredicateKind kind)
 struct Assumption
 
@@ -1893,6 +1903,9 @@ struct Assumption
   SYMMATH_API bool has_nonzero(const Expression& x) const
   SYMMATH_API bool has_even(const Expression& f) const
   SYMMATH_API bool has_odd(const Expression& f) const
+  SYMMATH_API bool has_injective(const Expression& f) const
+  SYMMATH_API bool has_increasing(const Expression& f) const
+  SYMMATH_API bool has_decreasing(const Expression& f) const
   SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const
   SYMMATH_API bool implies_positive(const Expression& x) const
 SYMMATH_API Assumptions conjunction(const Assumptions& a, const Assumptions& b)
@@ -1904,6 +1917,11 @@ SYMMATH_API Assumption nonzero(const Expression& x)
 SYMMATH_API Assumption even(const Expression& f)
 SYMMATH_API Assumption odd(const Expression& f)
 SYMMATH_API Assumption periodic(const Expression& f, const Expression& period)
+SYMMATH_API Assumption injective(const Expression& f, const Expression& domain)
+SYMMATH_API Assumption increasing_on(const Expression& f, const Expression& lo,
+  const Expression& hi)
+SYMMATH_API Assumption decreasing_on(const Expression& f, const Expression& lo,
+  const Expression& hi)
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs)
 SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs)
 SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs)

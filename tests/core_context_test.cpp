@@ -49,6 +49,102 @@ void test_assumptions_derivacao() {
         "impressão de hipótese existe (forma é contrato do formatador)");
 }
 
+// [DEC-33 O1] Predicados de propriedade de função no canal de hipóteses:
+// Injective/Increasing/Decreasing APPEND-ONLY em PredicateKind + fábricas com ESCOPO
+// OBRIGATÓRIO validado na fábrica (escopo nulo => recusa nomeada, nunca valor silencioso).
+// Este lote tem ZERO consumidores: afirmação-only (declara/consulta/imutabilidade);
+// o contrato "nao ha inferencia neste estagio" do cabeçalho permanece literal.
+void test_dec33_enum_append_only() {
+  group("dec33_o1_enum_append_only");
+  // Discriminante contra reordenação/renumeração: valores numéricos ANTIGOS ficam idênticos
+  // bit-a-bit (dump PRE-lote medido em tmp/probe-dec33/enum_PRE.txt: Real=0..Periodic=9;
+  // precedente landed c19c8ff append Even/Odd/Periodic sem tocar os anteriores).
+  check((int)PredicateKind::Real == 0 && (int)PredicateKind::Integer == 1 &&
+        (int)PredicateKind::Positive == 2 && (int)PredicateKind::Nonzero == 3 &&
+        (int)PredicateKind::Greater == 4 && (int)PredicateKind::Less == 5 &&
+        (int)PredicateKind::Equal == 6 && (int)PredicateKind::Even == 7 &&
+        (int)PredicateKind::Odd == 8 && (int)PredicateKind::Periodic == 9,
+        "[DEC-33 Q1] APPEND-ONLY: os dez valores antigos mantêm seus números exatos");
+  check((int)PredicateKind::Injective == 10 && (int)PredicateKind::Increasing == 11 &&
+        (int)PredicateKind::Decreasing == 12,
+        "[DEC-33 Q1] novos kinds ENTRAM NO FIM da enumeração (10/11/12)");
+  check(std::string(predicate_kind_name(PredicateKind::Injective)) == "injective" &&
+        std::string(predicate_kind_name(PredicateKind::Increasing)) == "increasing" &&
+        std::string(predicate_kind_name(PredicateKind::Decreasing)) == "decreasing" &&
+        std::string(predicate_kind_name(PredicateKind::Periodic)) == "periodic",
+        "[DEC-33] nomes impressos seguem a convenção dos existentes (even/odd/periodic)");
+}
+
+void test_dec33_escopo_obrigatorio() {
+  group("dec33_o1_escopo_recusa_nomeada");
+  // M1/A2: toda recusa é AFIRMAÇÃO via EXPECT_REJECT (canal nomeado, ambos os modos).
+  // Impossibilidade de claim GLOBAL: não existe overload injective(f)/increasing_on(f,I) sem
+  // escopo — a sintaxe já impede; o canal runtime prova o caso escopo-explícito-nulo.
+  const Expression f = abstract_function(Identifier{"F"});
+  EXPECT_REJECT(injective(f, Expression()),
+                "[DEC-33 Q4] injective SEM domínio explícito é RECUSADA (claim global = S1: "
+                "sin não é injetora em R e exp não é injetora em C)");
+  EXPECT_REJECT(injective(Expression(), X()), "[DEC-33 O1] sujeito nulo é recusado na fábrica");
+  EXPECT_REJECT(increasing_on(f, Expression(), N(1)),
+                "[DEC-33 Q4] increasing_on exige lhs (limite inferior) não-nulo");
+  EXPECT_REJECT(increasing_on(f, N(0), Expression()),
+                "[DEC-33 Q4] increasing_on exige rhs (limite superior) não-nulo");
+  EXPECT_REJECT(increasing_on(Expression(), N(0), N(1)),
+                "[DEC-33 O1] increasing_on com sujeito nulo é recusado");
+  EXPECT_REJECT(decreasing_on(f, Expression(), N(1)),
+                "[DEC-33 Q4] decreasing_on exige lhs não-nulo");
+  EXPECT_REJECT(decreasing_on(f, N(0), Expression()),
+                "[DEC-33 Q4] decreasing_on exige rhs não-nulo");
+  EXPECT_REJECT(decreasing_on(Expression(), N(0), N(1)),
+                "[DEC-33 O1] decreasing_on com sujeito nulo é recusado");
+}
+
+void test_dec33_consultas_puras() {
+  group("dec33_o1_consultas_puras");
+  const Expression f = abstract_function(Identifier{"F"});
+  const Assumptions base = assumptions({injective(f, X())});
+  // Espelha has_even/has_odd: casa pelas DUAS formas de declaração (token fn_identity ou igualdade estrutural).
+  check(base.has_injective(custom_function(Identifier{"F"}, {X()})),
+        "[DEC-33] has_injective casa entre forma aplicada e forma abstrata (padrão has_even)");
+  check(!base.has_injective(X()) && !base.has_increasing(custom_function(Identifier{"F"}, {})),
+        "consultas ausentes respondem false, não lixo");
+  const Assumptions extended = base.with(increasing_on(f, N(0), X()));
+  check(extended.has_increasing(custom_function(Identifier{"F"}, {})) &&
+        !base.has_increasing(custom_function(Identifier{"F"}, {})),
+        "imutável: with() ativa a consulta só no NOVO valor (original intacto)");
+  const Assumptions joined = base && assumptions({decreasing_on(f, N(0), X())});
+  check(joined.has_decreasing(custom_function(Identifier{"F"}, {})) &&
+        joined.has_injective(custom_function(Identifier{"F"}, {})),
+        "conjunção compõe coleções: só o declarado existe, sem inference extra");
+  // Par contraditório increasing+decreasing no MESMO intervalo: no padrão parity_contradiction o
+  // canal NOMEADO vive no consumidor (simplify); aqui, sem consumidor neste lote, a dupla fica
+  // declarada e INERTE — limite residual documentado, nada colapsa nem recalcula.
+  const Assumptions contradicted =
+      assumptions({increasing_on(f, N(0), X()), decreasing_on(f, N(0), X())});
+  check(contradicted.has_increasing(custom_function(Identifier{"F"}, {})) &&
+        contradicted.has_decreasing(custom_function(Identifier{"F"}, {})),
+        "[DEC-33] par contraditório convive como declaração pura (zero consumidores = inerte)");
+  // Função nativa COM escopo declarado é expressível (axioma do usuário); sem escopo não há canal.
+  check(assumptions({injective(sin(X()), X())}).has_injective(sin(X())),
+        "[DEC-33] sin injetora SOB domínio declarado entra como axioma (só com escopo)");
+}
+
+void test_dec33_nomes_impressos() {
+  group("dec33_o1_nomes_impressos");
+  // Goldens calculados à mão (M1): rótulo do kind + args nos campos existentes.
+  // subject abstrato F imprime "F()" (contrato pinado em api_shape); domínio x imprime "x".
+  const Expression f = abstract_function(Identifier{"F"});
+  check(format(injective(f, X())) == "injective(F(),x)",
+        "[DEC-33] dump de injective(f, dominio): escopo no campo lhs visível");
+  check(format(increasing_on(f, N(0), X())) == "increasing(F(),0,x)",
+        "[DEC-33] dump de increasing_on(f, lo, hi)");
+  check(format(decreasing_on(f, N(1), X())) == "decreasing(F(),1,x)",
+        "[DEC-33] dump de decreasing_on(f, lo, hi)");
+  // Golden calculado à mão: dump canônico de soma é a forma crua add(lhs,rhs).
+  check(format(injective(f, add({X(), N(1)}))) == "injective(F(),add(x,1))",
+        "domínio simbólico (qualquer expressão não-nula) imprime sem perda");
+}
+
 void test_power_expand_inferencia_golden() {
   // Golden COR-07: Greater(x,0) agora alimenta a guarda do power_expand.
   const Expression result =
@@ -102,6 +198,10 @@ static int symmath_suite_core_context() {
   scenario("assumptions_derivacao", test_assumptions_derivacao);
   scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);
+  scenario("dec33_o1_enum_append_only", test_dec33_enum_append_only);
+  scenario("dec33_o1_escopo_recusa", test_dec33_escopo_obrigatorio);
+  scenario("dec33_o1_consultas", test_dec33_consultas_puras);
+  scenario("dec33_o1_nomes_impressos", test_dec33_nomes_impressos);
   scenario("atributos_simbolo", test_atributos_simbolo);
   scenario("complexidade", test_complexidade);
   return report("core-context valida");
