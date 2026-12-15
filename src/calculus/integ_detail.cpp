@@ -1017,8 +1017,11 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
         if (const auto dense = solver_detail::univariate_coeffs(node.args()[0], var, Assumptions{}))
           for (const Rational& root : all_rational_roots(*dense))
             if (edge <= root && residue_is_blown_up(integrand, var, root))
-              if (!power->is_integer()) saw_fractional = true;
-              else return RayPoleStatus::Pole;
+              if (!power->is_integer()) {
+                saw_fractional = true;
+              } else {
+                return RayPoleStatus::Pole;
+              }
   }
   for (const Expression& arg : node.args()) {
     const RayPoleStatus deeper = node_ray_scan(arg, integrand, var, edge, saw_fractional);
