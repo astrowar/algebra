@@ -770,6 +770,14 @@ std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& fac
 std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions& assumptions,
                                        CanonBudget& budget, CanonAtoms* registry) {
   const auto args = expr.args();
+  // [BUG-22] Fold LITERAL: base 0 com expoente RACIONAL > 0 vale 0 em QUALQUER ramo
+  // (0^{p/q}=0 e incondicional p/ p/q>0). Expoente <= 0 segue intacto (0^0 pertence a
+  // DEC-09/DEC-13 — recusado em toda parte; 0^{-n} permanece ausencia honesta); base
+  // simbolica nao e tocada aqui (zero-set de radicais vive no canal cond_equal do solver).
+  if (args.size() == 2 && base_is_zero_literal(args[0])) {
+    const auto value = args[1].try_rational();
+    if (value && value->sign() > 0) return CanonRatForm{CanonPoly{}, poly_one()};
+  }
   long long exponent = 0;
   if (args.size() != 2 || args[1].type() != NodeType::Rational ||
       !rat_is_integer_exp(args[1].rational_value(), &exponent)) {

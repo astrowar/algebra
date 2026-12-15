@@ -147,17 +147,15 @@ void edo006_2_logistica() {
   check(divides_condition, "condicao de divisao (g != 0) VIAJA com o resultado");
 }
 
-// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. Veredito MATEMÁTICO
-// HONESTO do produto: AUSÊNCIA tipada (ResourceLimit). A prova dG/dy==1/g exige reconhecer
-// pow(pow(y,1/2),-1) ≡ pow(y,-1/2), identidade que vale sob y>0 mas NÃO sob a semântica de ramos
-// sem hipótese (DEC-04/BUG-20 medidos) — sem prova, nunca palpite; e como nem a família sai,
-// a constante perdida y=0 também não é enumerada (nada fingido). Quando upstream normalizar
-// potências sob hipótese de positividade, este caso vira família+domínio+singulares.
-// PIN ATUALIZADO (lote BUG-19/20, hashes 11e07fa/a832641): com full_simplify corrigido,
-// y'=√y PASSA A PUBLICAR a relação implícita verificada 2·y^{1/2} = x + C#1 — o que este grupo
-// pinava como ausência tipada era o defeito upstream, não contrato. O esperado abaixo foi MEDIDO
-// empiricamente após o landeamento (probe), nunca copiado da spec. singular PERMANECE vazio: o
-// zero-set de cond_equal(√y,0) é gap nomeado do solver (TODO §1.1) — y=0 NÃO é afirmado.
+// Pegadinha da matriz: y' = raiz(y) tem solução singular y=0 e NÃO é única. Histórico:
+// o veredito anterior (ausência tipada ResourceLimit) era o defeito upstream BUG-19/20,
+// corrigido em a832641; o zero-set de radicais (BUG-22) fecha a segunda metade (singular).
+// PIN ATUALIZADO (lote BUG-22): com o zero-set de radicais habilitado em solve (porta aditiva
+// cond_equal: pow(u,r)=0 <=> u=0 sem hipótese de base, |u^r|=|u|^r≠0 p/ u≠0 em qualquer ramo)
+// e o fold literal pow(0,r)=0 (r racional>0) na forma racional canônica, a constante perdida
+// y=0 passa a ser PUBLICADA por prova — o mesmo mecanismo do vizinho y'=y(1−y) (solve Complete
+// + substituição conferindo g(r)=0; src/solver/ode_exact.cpp singular_constants). O canal
+// nonzero(g) VIAJA junto: a família implícita continua válida apenas onde g≠0.
 void edo006_2_raiz_nao_unica() {
   group("edo006_2_raiz_nao_unica");
   OdeSpec spec;
@@ -177,8 +175,18 @@ void edo006_2_raiz_nao_unica() {
   bool division_condition = false;
   for (const auto& item : res.conditions.items())
     division_condition |= item.kind == PredicateKind::Nonzero;
-  check(division_condition && res.singular.empty(),
-        "divisão por g declara nonzero(g); zero-set de √y segue AUSÊNCIA nomeada (gap §1.1)");
+  check(division_condition, "divisão por g declara nonzero(g) no canal de condições");
+  // SOLUÇÃO SINGULAR y=0 por prova (não palpite): o zero-set solve(cond_equal(√y,0))=
+  // {y=0} fecha Complete e a substituição confere g(0)=full_simplify(√0)=0 (fold literal).
+  bool has_zero = false;
+  for (const Expression& constant_solution : res.singular) {
+    auto value = constant_solution.try_rational();
+    has_zero |= value.has_value() && *value == Rational{0};
+  }
+  check(has_zero, "PEGADINHA: solução singular y=0 recuperada por prova (zero-set de √y)");
+  // Conferência independente do verificador interno: substituir y=0 na EDO dá 0−√0=0.
+  check(expr_equal(full_simplify(number(0) - sqrt(number(0))), number(0)),
+        "verifier externo: y=0 satisfaz y'=√y (0−0=0 exato)");
 }
 
 // Pegadinha da matriz: y' = −x/y exige IMPLÍCITA x²+y²=C; explícitas teriam ramo/domínio.

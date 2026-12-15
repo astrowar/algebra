@@ -1392,12 +1392,31 @@ void test_frontier_reports_collect_simplify_des12f() {
 }
 
 }  // namespace
+// [BUG-22] Fold LITERAL pow(0, r) = 0 para r RACIONAL > 0 na forma racional canônica:
+// 0^{p/q}=0 é incondicional p/ p/q>0 (qualquer ramo). CONTROLES: expoente <= 0 NÃO folda
+// (0^0 pertence a DEC-09/DEC-13 — recusado em toda parte; 0^{-n} permanece ausência honesta);
+// base simbólica não é tocada pelo fold.
+void bug22_fold_literal_zero() {
+  check(expr_equal(full_simplify(pow(number(0), rational(1, 2))), number(0)),
+        "BUG-22: pow(0,1/2) -> 0 (fold literal sound para expoente racional positivo)");
+  check(expr_equal(full_simplify(pow(number(0), rational(3, 2))), number(0)),
+        "BUG-22: pow(0,3/2) -> 0 (numerador positivo também)");
+  check(!expr_equal(full_simplify(pow(number(0), number(-1))), number(0)) &&
+            !expr_equal(full_simplify(pow(number(0), number(-1))), number(1)),
+        "BUG-22 CONTROLE NEGATIVO: pow(0,-1) NÃO publica valor (ausência honesta mantida)");
+  check(!expr_equal(full_simplify(pow(number(0), number(0))), number(1)),
+        "BUG-22 CONTROLE NEGATIVO: pow(0,0) NÃO colapsa p/ 1 (DEC-13: 0^0 recusado em toda parte)");
+  check(!expr_equal(full_simplify(pow(Ys(), number(0))), number(1)),
+        "BUG-22 CONTROLE NEGATIVO: pow(u,0) com u livre segue intacto (pin DEC-09=A)");
+}
+
 // [BUG-19/BUG-20/BUG-21] Cenários de regressão dos bloqueadores upstream das EDOs com raízes.
 void cenarios_bug1920() {
   scenario("bug19_simplify_expoente_fracionario", bug19_simplify_expoente_fracionario);
   scenario("bug20_pow_aninhado_canonico", bug20_pow_aninhado_canonico);
   scenario("bug21_fusao_positivos", bug21_fusao_positivos);
   scenario("bug21_fusao_controles_negativos", bug21_fusao_controles_negativos);
+  scenario("bug22_fold_literal_zero", bug22_fold_literal_zero);
 }
 
 void cenarios_regressao_api() {
