@@ -74,6 +74,32 @@ void test_replace_part_dourado() {
   EXPECT_REJECT(replace_part(source, 0, Expression()), "substituto nulo é entrada inválida");
 }
 
+// --- [BUG-07 (=F9)] replace_part pela política D-index (Index tipado, base 1 canônica) -------
+void test_bug07_replace_part_index_tipado() {
+  // pow(add(x,y),2): pré-order = [Pow, Add, x, y, 2]; esperados construídos À MÃO.
+  const Expression source = pow(add({X(), Y()}), 2);
+  // Paridade de espaço de endereçamento: position(n) ≡ face legada no índice n−1 (mesma ordem
+  // pré-order da árvore inteira; position(1) == raiz — a única diferença é a BASE declarada).
+  bool parity = true;
+  for (long long n = 1; n <= 5 && parity; ++n)
+    parity = expr_equal(replace_part(source, position(n), N(7)),
+                        replace_part(source, n - 1, N(7)));
+  check(parity, "BUG-07: position(n) casa byte a byte com a face legada no índice n−1");
+  check(expr_equal(replace_part(source, position(1), N(5)), N(5)),
+        "BUG-07: position(1) é a raiz — troca a árvore inteira (base 1, sem índice cru)");
+  check(expr_equal(replace_part(source, position(3), N(5)), pow(add({N(5), Y()}), 2)),
+        "BUG-07: position(3) troca o primeiro operando de Add");
+  check(expr_equal(replace_part(source, from_end(1), N(9)), pow(add({X(), Y()}), N(9))),
+        "BUG-07: from_end(1) troca a última parte pré-order (o expoente)");
+  check(expr_equal(replace_part(source, from_end(5), N(5)), N(5)),
+        "BUG-07: from_end(size) coincide com position(1) — mesma raiz por construção");
+  EXPECT_REJECT(replace_part(source, position(6), N(5)), "posição fora do alcance é inválida");
+  EXPECT_REJECT(replace_part(source, from_end(6), N(5)), "from_end fora do alcance é inválido");
+  EXPECT_REJECT(replace_part(source, all(), N(5)), "All é seleção múltipla: recusa nomeada");
+  EXPECT_REJECT(replace_part(source, span(1, 2), N(5)), "Span é seleção múltipla: recusa nomeada");
+  EXPECT_REJECT(replace_part(source, position(2), Expression()), "substituto nulo é inválido");
+}
+
 // --- apply_at_levels e replace_at_levels ---------------------------------------
 void test_niveis_dourados() {
   const Expression nested = pow(add({X(), Y()}), 2);
@@ -342,6 +368,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
   scenario("replace_all_ponto_fixo", test_replace_all_ponto_fixo);
   scenario("replace_part_dourado", test_replace_part_dourado);
+  scenario("bug07_replace_part_index_tipado", test_bug07_replace_part_index_tipado);
   scenario("niveis_dourados", test_niveis_dourados);
   scenario("ancestral_block_contrato", test_ancestral_block_contrato);
   scenario("regras_imediatas_e_diferidas", test_regras_imediatas_e_diferidas);

@@ -25,6 +25,7 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/core/identifier.hpp"
+#include "symmath/core/index.hpp"        // Index tipado da face D-index de replace_part [BUG-07]
 #include "symmath/engine/rules.hpp"      // RuleId
 #include "symmath/engine/traversal.hpp"  // LevelSpec
 
@@ -135,8 +136,21 @@ struct RewriteRule {
 SYMMATH_API Expression replace_all(const Expression& expression,
                        const std::initializer_list<RewriteRule>& rules);
 
-// Substituicao posicional (analoge de ReplacePart): indice linear de nivel.
+// Substituição posicional (análogo de ReplacePart): índice linear pré-order da árvore INTEIRA
+// (posição(1) == raiz) — o MESMO espaço de endereçamento da face legada abaixo, agora com a base
+// 1-based canônica da casa.
 SYMMATH_API Expression replace_part(const Expression& expression, long long index,
+                        const Expression& replacement);
+
+// [BUG-07 (=F9)] Face TIPADA pela política D-index (core/index.hpp — a convenção já estabelecida
+// em Matrix::at/part/block, nada de inteiro cru com base implícita):
+//   position(n)  → enésima parte DA ÁRVORE EM PRÉ-ORDER, base 1 (position(1) == raiz;
+//                  equivale à face legada no índice n−1 — paridade verificável por teste);
+//   from_end(n)  → contada do fim (from_end(1) == última parte);
+//   all()/span() → seleção múltipla: replace_part é substituição ÚNICA, logo entrada inválida
+//                  (recusa nomeada — nunca uma das interpretações caladas);
+// fora do alcance ou substituto nulo → entrada inválida (reject), como na face legada.
+SYMMATH_API Expression replace_part(const Expression& expression, const Index& index,
                         const Expression& replacement);
 
 // Especificacao de niveis vem de engine/traversal.hpp (LevelSpec compartilhado).

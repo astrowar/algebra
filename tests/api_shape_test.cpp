@@ -2472,6 +2472,17 @@ void test_bug07_bridge_channel_surface() {
         "try_matrix_report publica a matriz da forma autodescritiva");
 }
 
+// [BUG-07 (=F9)] Pin de SUPERFÍCIE da face D-index de replace_part (adição pura; os
+// matemáticos dourados + recusas nomeadas vivem em tests/engine_rewriting_test.cpp).
+void test_bug07_replace_part_index_surface() {
+  group("replace_part_d_index");
+  const Expression source = pow(add({X(), Y()}), 2);
+  check(expr_equal(replace_part(source, position(1), number(5)), number(5)),
+        "replace_part(Index): position(1) é a raiz — base 1 canônica, sem índice cru");
+  check(expr_equal(replace_part(source, from_end(1), number(9)), pow(add({X(), Y()}), number(9))),
+        "replace_part(Index): from_end(1) conta a partir do fim");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2491,7 +2502,7 @@ static int symmath_suite_api_shape() {
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
     &test_special_function_surface, &test_composition_channel_surface,
-    &test_bug07_bridge_channel_surface};
+    &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

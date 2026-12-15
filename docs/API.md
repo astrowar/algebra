@@ -541,6 +541,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -2528,6 +2531,8 @@ struct RewriteRule
 SYMMATH_API Expression replace_all(const Expression& expression,
   const std::initializer_list<RewriteRule>& rules)
 SYMMATH_API Expression replace_part(const Expression& expression, long long index,
+  const Expression& replacement)
+SYMMATH_API Expression replace_part(const Expression& expression, const Index& index,
   const Expression& replacement)
 SYMMATH_API Expression apply_at_levels(const Expression& function_term, const Expression& expression,
   LevelSpec levels)
