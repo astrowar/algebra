@@ -153,6 +153,11 @@ void edo006_2_logistica() {
 // sem hipótese (DEC-04/BUG-20 medidos) — sem prova, nunca palpite; e como nem a família sai,
 // a constante perdida y=0 também não é enumerada (nada fingido). Quando upstream normalizar
 // potências sob hipótese de positividade, este caso vira família+domínio+singulares.
+// PIN ATUALIZADO (lote BUG-19/20, hashes 11e07fa/a832641): com full_simplify corrigido,
+// y'=√y PASSA A PUBLICAR a relação implícita verificada 2·y^{1/2} = x + C#1 — o que este grupo
+// pinava como ausência tipada era o defeito upstream, não contrato. O esperado abaixo foi MEDIDO
+// empiricamente após o landeamento (probe), nunca copiado da spec. singular PERMANECE vazio: o
+// zero-set de cond_equal(√y,0) é gap nomeado do solver (TODO §1.1) — y=0 NÃO é afirmado.
 void edo006_2_raiz_nao_unica() {
   group("edo006_2_raiz_nao_unica");
   OdeSpec spec;
@@ -160,10 +165,20 @@ void edo006_2_raiz_nao_unica() {
   spec.fx = number(1);
   spec.gy = sqrt(symbol("y"));
   const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
-  check(res.family.is_null() && res.failure == FailureKind::ResourceLimit,
-        "y'=sqrt(y): ausencia tipada ResourceLimit (ramo de pow sem hipotese de dominio)");
-  check(!res.residual_verified && res.singular.empty(),
-        "sem prova nao ha publicacao; zero-set de sqrt nao inventado");
+  check(!res.family.is_null() && res.implicit_form && res.residual_verified &&
+            res.status == SolveStatus::Generic && res.constants.size() == 1,
+        "y'=sqrt(y): publica IMPLÍCITA 2·y^(1/2)=x+C#1 com resíduo provado (BUG-19/20 fixos)");
+  if (res.family.is_null()) return;
+  // Verificação independente da forma: d/dy(2√y)=y^(-1/2) e o lado x só depende de x — a relação
+  // implica y' = 1/y^(-1/2) = √y exatamente onde y≠0 (condição nonzero(y^{1/2}) VIAJA).
+  const Expression lhs_derivative = full_simplify(differentiate(res.family.args()[0], symbol("y")));
+  check(expr_equal(lhs_derivative, pow(symbol("y"), rational(-1, 2))),
+        "LHS da relação derivada é y^(-1/2) exato (regra da cadeia fecha y'=√y)");
+  bool division_condition = false;
+  for (const auto& item : res.conditions.items())
+    division_condition |= item.kind == PredicateKind::Nonzero;
+  check(division_condition && res.singular.empty(),
+        "divisão por g declara nonzero(g); zero-set de √y segue AUSÊNCIA nomeada (gap §1.1)");
 }
 
 // Pegadinha da matriz: y' = −x/y exige IMPLÍCITA x²+y²=C; explícitas teriam ramo/domínio.
