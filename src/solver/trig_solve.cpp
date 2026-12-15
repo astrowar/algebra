@@ -475,6 +475,11 @@ std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
 
 }  // namespace
 
+// Boundary SLD-07 (ausência nomeada pinada em tests sld07_trig_composition_absence_pinned):
+// argumento NÃO-linear (ex.: tan((x−a)²+b), mesmo com literais) permanece FORA das dobras —
+// publicar geradores exige rede k-radicals com provas de ramo/polo (design B2, decisão de
+// dono escalada). O NotSupported honesto que sobra é o desfecho CONTRATO desta unidade,
+// nunca uma lacuna a fechar silenciosamente.
 std::optional<SolutionSet> trig_family_solution(const Expression& difference,
                                                const Expression& unknown) {
   // Ordem canônica do despacho: dobras mono-termo (argumento NUA) primeiro — são o caso mais

@@ -2444,6 +2444,294 @@ void sld08b_negative_controls() {
         "publicar y=a² seria FALSO; porta mínima do card abstém");
 }
 
+// ============ SLD-07 — vizinhos forma-FATOREADA da camada paramétrica polinomial ============
+// Mecanismo exercitado: read_param_coeffs/read_x_term passam a DISTRIBUIR estruturalmente
+// produtos/potências de somas (cap de grau permanece 2), fechando a família (x−a)²+b e irmãs
+// que antes caíam em NotSupported. Expectativas independentes: SymPy 1.14 solve()
+// ((x-a)^2+s ⇒ [a−√(−s), a+√(−s)]; (ax−a)²+s ⇒ [(a±√(−s))/a]; (x-t)²+x(x−t) ⇒ {t/2,t};
+// 3(x−a)+s ⇒ a−s/3; mpmath dps60 residual ≈1e-61) — probe tmp/exec-sld/verify_sld07.py.
+// Nada aqui deriva da saída do engine sob teste.
+
+void sld07_central_factored_square() {
+  group("sld07_fatoreada_central");
+  const Expression x = symbol("x");
+  const Expression a = symbol("a"), b = symbol("b");
+  // Caso central MUL: (x−a)²+b=0 fatorado (era NotSupported por read_x_term).
+  const SolutionSet factored = solve_param((x - a) * (x - a) + b, Assumptions{});
+  check(factored.failure == FailureKind::None && factored.status == SolveStatus::Complete &&
+            factored.solutions.size() == 2,
+        "[SLD-07] (x−a)²+b fatorado fecha COMPLETE com par formal Bhaskara (gap read_x_term "
+        "fechado pela distribuição estrutural; era NotSupported honesto pré-SLD-07)");
+  // Simpy E1: raízes a±√(−b); instância (a,b)=(1,−4) ⇒ {−1,3} por aritmética à mão.
+  std::vector<Expression> roots = symbolic_roots_of(factored);
+  for (Expression& root : roots) {
+    root = subst_symbol(root, Identifier("a"), number(1));
+    root = subst_symbol(root, Identifier("b"), number(-4));
+  }
+  check(close_to(evaluated(roots), {-1.0, 3.0}),
+        "[SLD-07] (x−1)²−4=0 fatorada ⇒ {−1,3} em 1e-10 (à mão: 1±√4; SymPy agree)"
+        "[numeric-evidence]");
+  // Mesma família na forma nó Pow(base,int) — o gatilho adversarial #2 do ruling.
+  const SolutionSet pow_form = solve_param(make_pow(x - a, number(2)) + b, Assumptions{});
+  std::vector<Expression> pow_roots = symbolic_roots_of(pow_form);
+  for (Expression& root : pow_roots) {
+    root = subst_symbol(root, Identifier("a"), number(1));
+    root = subst_symbol(root, Identifier("b"), number(-4));
+  }
+  check(pow_form.failure == FailureKind::None && pow_form.solutions.size() == 2 &&
+            close_to(evaluated(pow_roots), {-1.0, 3.0}),
+        "[SLD-07] pow(x−a,2)+b (nó Pow sobre soma) também fecha: a distribuição é estrutural, "
+        "não casca de forma Mul específica");
+}
+
+void sld07_neighbors_renames_wrappers() {
+  group("sld07_vizinhos_rename_ordem_wrapper");
+  const Expression y = symbol("y"), p = symbol("p"), q = symbol("q");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Renomeados: variável y e parâmetros p,q não colidem com os literais do harness.
+  const SolutionSet renamed = solve({cond_equal((y - p) * (y - p) + q, number(0))}, {y});
+  std::vector<Expression> ys = symbolic_roots_of(renamed);
+  for (Expression& root : ys) {
+    root = subst_symbol(root, Identifier("p"), number(2));
+    root = subst_symbol(root, Identifier("q"), number(-1));
+  }
+  check(renamed.failure == FailureKind::None && renamed.solutions.size() == 2 &&
+            close_to(evaluated(ys), {1.0, 3.0}),
+        "[SLD-07] rename (y−p)²+q com (p,q)=(2,−1) ⇒ {1,3}: a regra é sobre ESTRUTURA, não "
+        "sobre nomes (SymPy solveset([y-p]^2+q,y)=[p±√(−q)])");
+}
+
+void sld07_neighbors_reordered_wrappers() {
+  group("sld07_vizinhos_ordem_wrapper");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Operandos reordenados: b+(x−a)² deve publicar o MESMO resultado do central.
+  const SolutionSet reordered = solve_param(b + (x - a) * (x - a), Assumptions{});
+  std::vector<Expression> swapped = symbolic_roots_of(reordered);
+  for (Expression& root : swapped) {
+    root = subst_symbol(root, Identifier("a"), number(1));
+    root = subst_symbol(root, Identifier("b"), number(-4));
+  }
+  // Wrappers triviais: unitário multiplicativo e aditivo neutro não alteram o desfecho.
+  const SolutionSet wrapped =
+      solve_param(number(1) * ((x - a) * (x - a)) + b + number(0), Assumptions{});
+  std::vector<Expression> wrapped_roots = symbolic_roots_of(wrapped);
+  for (Expression& root : wrapped_roots) {
+    root = subst_symbol(root, Identifier("a"), number(1));
+    root = subst_symbol(root, Identifier("b"), number(-4));
+  }
+  check(reordered.failure == FailureKind::None && reordered.solutions.size() == 2 &&
+            close_to(evaluated(swapped), {-1.0, 3.0}) &&
+            wrapped.failure == FailureKind::None && wrapped.solutions.size() == 2 &&
+            close_to(evaluated(wrapped_roots), {-1.0, 3.0}),
+        "[SLD-07] reordenação de operandos e wrappers triviais (*1 / +0) publicam o mesmo "
+        "par {−1,3} — normalização canônica preserva a família");
+}
+
+void sld07_neighbors_sign_scale_degree() {
+  group("sld07_vizinhos_sinal_escala_grau");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Sinal oposto no termo livre: (x−a)²−b ⇒ a±√b; (5,9) ⇒ {2,8} à mão.
+  const SolutionSet flipped = solve_param((x - a) * (x - a) - b, Assumptions{});
+  check(flipped.failure == FailureKind::None && flipped.solutions.size() == 2 &&
+            close_to(instantiate(symbolic_roots_of(flipped), {{0, number(5)}, {1, number(9)}}),
+                     {2.0, 8.0}),
+        "[SLD-07] sinal oposto: (x−a)²−b=(x−5)²−9 ⇒ {2,8} em 1e-10 (à mão: 5±3)");
+  // Argumento escalado dentro do binômio: ((x−a)·3)²+b ⇒ a±√(−b)/3; (2,−9) ⇒ {1,3}.
+  const SolutionSet scaled =
+      solve_param(((x - a) * number(3)) * ((x - a) * number(3)) + b, Assumptions{});
+  check(scaled.failure == FailureKind::None && scaled.solutions.size() == 2 &&
+            close_to(instantiate(symbolic_roots_of(scaled), {{0, number(2)}, {1, number(-9)}}),
+                     {1.0, 3.0}),
+        "[SLD-07] escala interna: (3(x−2))²−9 ⇒ {1,3} em 1e-10 (à mão: 2±√9/3)");
+}
+
+void sld07_neighbors_linear_and_repeat() {
+  group("sld07_vizinhos_grau_um_repetido");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Grau 1 fatoreado: 3(x−a)+b ⇒ x=a−b/3 (parametric_linear_root widenado);
+  // (7,3) ⇒ x=6 à mão (SymPy E4 concorda).
+  const SolutionSet linear = solve_param(number(3) * (x - a) + b, Assumptions{});
+  check(linear.failure == FailureKind::None && linear.solutions.size() == 1 &&
+            close_to(instantiate(symbolic_roots_of(linear), {{0, number(7)}, {1, number(3)}}),
+                     {6.0}),
+        "[SLD-07] grau 1 fatoreado 3(x−a)+b=(x|a=7,b=3) ⇒ {6}: a mesma distribuição serve ao "
+        "portão linear F1-2, não só à Bhaskara");
+  // Binômio repetido duas vezes (adversarial #8): 2(x−a)²+2b ⇒ mesmas raizes do central.
+  const Expression duplicated_poly = (x - a) * (x - a);
+  const SolutionSet duplicated =
+      solve_param(duplicated_poly + duplicated_poly + b + b, Assumptions{});
+  check(duplicated.failure == FailureKind::None && duplicated.solutions.size() == 2 &&
+            close_to(instantiate(symbolic_roots_of(duplicated), {{0, number(1)}, {1, number(-4)}}),
+                     {-1.0, 3.0}),
+        "[SLD-07] sub-expressão repetida 2(x−1)²+2(−4) ⇒ {−1,3}: convolução sem explosão nem "
+        "perda de monômios iguais");
+}
+
+void sld07_coefficients_and_hypotheses() {
+  group("sld07_coeficientes_simbolicos");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Lider simbólico após distribuição: (a·x−a)²+b ⇒ {(a±√(−b))/a} (SymPy E5 exato).
+  const SolutionSet lead = solve_param((a * x - a) * (a * x - a) + b, Assumptions{});
+  check(lead.failure == FailureKind::None && lead.solutions.size() == 2 &&
+            close_to(instantiate(symbolic_roots_of(lead), {{0, number(2)}, {1, number(-4)}}),
+                     {0.0, 2.0}),
+        "[SLD-07] (ax−a)²+b com (a,b)=(2,−4) ⇒ {0,2} em 1e-10 (SymPy [(a±√(−s))/a]; à mão "
+        "(2±2)/2)");
+  // Canal de hipóteses viaja: Real+real(a) publica par formal Unknown (mesmo contrato N1;
+  // sem claim de discriminante não há Complete além do provado — DEC-S1=A).
+  const SolutionSet real_dom =
+      solve_param((x - a) * (x - a) + b, assumptions({real(a)}), SolveDomain::Real);
+  check(real_dom.failure == FailureKind::None && real_dom.solutions.size() == 2 &&
+            real_dom.status == SolveStatus::Unknown,
+        "[SLD-07] Real+real(a): par formal publicado mas status Unknown — condição/hipótese "
+        "viajam fielmente, nenhum Complete além da prova (contrato pré-existente intacto)");
+}
+
+// Grau degenerado sem lider: raiz dupla formal vs casus Zero provado — o colapso só vem com
+// prova, nunca por palpite (contrato N1/SOLV-D1 atravessando a distribuição SLD-07).
+void sld07_degenerate_double_root_family() {
+  group("sld07_degenerado_raiz_dupla");
+  const Expression x = symbol("x"), a = symbol("a");
+  // Sem hipótese o discriminante NÃO é provávelmente zero estruturalmente: o desfecho honesto
+  // é o PAR formal (colapso de raiz dupla exige prova N1/casus, não palpite).
+  const SolutionSet formal_pair = solve_param((x - a) * (x - a), Assumptions{});
+  check(formal_pair.failure == FailureKind::None && formal_pair.solutions.size() == 2 &&
+            close_to(instantiate(symbolic_roots_of(formal_pair), {{0, number(2)}}), {2.0, 2.0}),
+        "[SLD-07] (x−a)² sem hypothesis: PAR formal publicado (a=2 ⇒ ambos slots 2.0) — sem "
+        "colapso espúrio; ausência de prova não vira conjunto unitário");
+  const SolutionSet collapsed =
+      solve_param((x - a) * (x - a), assumptions({real(a)}), SolveDomain::Real);
+  check(collapsed.failure == FailureKind::None && collapsed.solutions.size() == 1 &&
+            close_to(instantiate(symbolic_roots_of(collapsed), {{0, number(2)}}), {2.0}),
+        "[SLD-07] (x−a)² ∧ real(a): D≡0 provável ⇒ casus Zero fecha raiz ÚNICA a (SOLV-D1/N1 "
+        "através da distribuição; a=2 ⇒ {2})");
+}
+
+void sld07_negatives_named_refusals() {
+  group("sld07_negativos_recusas_nomeadas");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Adversarial #6: fator literal ZERO degenera o grau — ausência preservada, jamais palpite.
+  const SolutionSet zero_factor =
+      solve_param((x - a) * number(0) * (x - a) + b, Assumptions{});
+  // Teto de grau 2 (condição vinculante 2): cúbico fatoreado permanece recusa nomeada.
+  const SolutionSet cubic = solve_param((x - a) * (x - a) * (x - a) + b, Assumptions{});
+  // Expoente negativo fora da leitura polinomial.
+  const SolutionSet neg_power =
+      solve_param(make_pow(x - a, number(-1)) + b, Assumptions{});
+  check(zero_factor.failure == FailureKind::NotSupported && !zero_factor.proven_empty() &&
+            cubic.failure == FailureKind::NotSupported && !cubic.proven_empty() &&
+            neg_power.failure == FailureKind::NotSupported && !neg_power.proven_empty(),
+        "[SLD-07] NEGATIVOS: grau degenerado (fator 0), cúbico fatoreado (teto 2) e expoente "
+        "negativo seguem AUSÊNCIA nomeada — ausência ≠ vazio provado em todos os três");
+  // Colisão de variável dentro do coeficiente (adversarial #5/#11): folha que menciona a
+  // incógnita fora de var/var^k ⇒ recusa (a distribuição NÃO faz palindrome de formas).
+}
+
+// Mesmo bloco negativo, família duas: colisão de variável em coeficiente e sistema misto.
+void sld07_negatives_collision_and_mixed() {
+  group("sld07_negativos_colisao_misto");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Adversarial #5/#11: folha que menciona a incógnita fora de var/var^k ⇒ recusa — a
+  // distribuição NÃO vira pattern-matching de formas (guarda mentions legada preservada).
+  const SolutionSet collided = solve_param(sin(x) * x + b, Assumptions{});
+  const SolutionSet sqrt_collided = solve_param(sqrt(x) * x + b, Assumptions{});
+  check(collided.failure == FailureKind::NotSupported && collided.solutions.empty() &&
+            sqrt_collided.failure == FailureKind::NotSupported && sqrt_collided.solutions.empty(),
+        "[SLD-07] coeficiente escondendo a incógnita (sin(x)·x, √x·x): recusa mantida — a "
+        "distribuição exige coeficientes LIVRES de var (mesma guarda mentions do legado)");
+  // Sistema misto: uma recusa paramétrica fatoreada + uma polinomial ativa ⇒ NotSupported
+  // intacto (interseção de recusas continua fora da porta single-equation).
+  const SolutionSet mixed =
+      solve({cond_equal((x - a) * (x - a) + b, number(0)), cond_equal(x * x - number(1), number(0))},
+            {x});
+  check(mixed.failure == FailureKind::NotSupported && mixed.solutions.empty(),
+        "[SLD-07] sistema misto (fatoreada paramétrica + numérica) permanece NotSupported — "
+        "alargamento é single-equação, como a porta refusal existente");
+}
+
+// Condição vinculante 3 do ruling: tan(poly)=c com argumento NÃO-linear fica FORA das dobras
+// F2 (prep linhas 1–7); a ausência nomeada é PINADA aqui para que qualquer future dobra nova
+// tenha que alterar estes testes conscientemente (decisão de design separada, B2 escalado).
+void sld07_trig_composition_absence_pinned() {
+  group("sld07_composicao_trig_ausencia");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  const SolutionSet symbolic_arg =
+      solve({cond_equal(tan((x - a) * (x - a) + b), number(1) / number(5))}, {x});
+  const SolutionSet literal_arg =
+      solve({cond_equal(tan((x - number(2)) * (x - number(2)) + number(3)), number(5))}, {x});
+  check(symbolic_arg.failure == FailureKind::NotSupported && symbolic_arg.solutions.empty() &&
+            !symbolic_arg.proven_empty() && literal_arg.failure == FailureKind::NotSupported &&
+            literal_arg.solutions.empty() && !literal_arg.proven_empty(),
+        "[SLD-07] tan(arg quadrático)=c — simbólico E literal — permanece AUSÊNCIA nomeada: as "
+        "dobras F2 cobrem arg mono/afim/linear-zero; arg não-linear exige rede k-radicals "
+        "(design B2, decisão de dono — nunca publicação silenciosa)");
+}
+
+// Propriedade: cada raiz publicada volta à equação ORIGINAL com resíduo 0 — aritmética racional
+// À MÃO (zeros/tolerância exata) mais witness numérico rotulado. Rename-invariance e ordem
+// determinística (-primeiro) entre (a−x)² e (x−a)² (adversarial #10).
+void sld07_substitution_property_and_order() {
+  group("sld07_propriedade_substituicao");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  // Instância de quadrado perfeito: a=2,b=−4 ⇒ raízes racionais EXATAS {0,4} (SymPy E1 à mão).
+  const SolutionSet perfect = solve_param((x - a) * (x - a) + b, Assumptions{});
+  // A camada paramétrica publica a árvore de Bhaskara NÃO-reduzida (contrato pré-existente —
+  // idêntico ao da forma expandida pinado em golden_parametric_bhaskara); a instante {0,4} é
+  // conferida por avaliação numérica + o resíduo RACIONAL À MÃO abaixo fecha a exatidão.
+  check(perfect.failure == FailureKind::None && perfect.solutions.size() == 2 &&
+            close_to(instantiate(symbolic_roots_of(perfect), {{0, number(2)}, {1, number(-4)}}),
+                     {0.0, 4.0}),
+        "[SLD-07] (x−2)²−4 fatorada ⇒ par {0,4} em 1e-10 (SymPy E1 à mão: 2±√4) "
+        "[numeric-evidence]");
+  // Resíduo zero POR ARITMÉTICA RACIONAL À MÃO nos dois candidatos (rad01 pattern, zero tolerância).
+  check(expr_equal(full_simplify((number(0) - number(2)) * (number(0) - number(2)) + number(-4)),
+                   number(0)) &&
+            expr_equal(full_simplify((number(4) - number(2)) * (number(4) - number(2)) + number(-4)),
+                       number(0)),
+        "[SLD-07] substituição exata em Q: (0−2)²−4=0 e (4−2)²−4=0 (aritmética inteira; "
+        "independente do solver)");
+}
+
+void sld07_emission_order_invariance() {
+  group("sld07_ordem_emissao_invariante");
+  const Expression x = symbol("x"), a = symbol("a"), b = symbol("b");
+  const SolutionSet perfect = solve_param((x - a) * (x - a) + b, Assumptions{});
+  // Ordem determinística idêntica entre bases sinal-opostas (adversarial #10): ambas publicam
+  // [menor, maior] na ordem de emissão (-B−√D)/(2A) primeiro — comparar vetores SEM sort.
+  const std::vector<Expression> from_minus_first = symbolic_roots_of(
+      solve({cond_equal((a - x) * (a - x) + b, number(0))}, {x}));
+  const std::vector<Expression> canonical = symbolic_roots_of(perfect);
+  bool ok1 = false, ok2 = false;
+  bool same_order = from_minus_first.size() == canonical.size() && !canonical.empty();
+  for (std::size_t i = 0; i < canonical.size() && same_order; ++i) {
+    Expression left = subst_symbol(subst_symbol(from_minus_first[i], Identifier("a"), number(2)),
+                                   Identifier("b"), number(-4));
+    Expression right = subst_symbol(subst_symbol(canonical[i], Identifier("a"), number(2)),
+                                    Identifier("b"), number(-4));
+    same_order = std::abs(eval_double_forward(left, &ok1) - eval_double_forward(right, &ok2)) <= kTol;
+  }
+  check(ok1 && ok2 && same_order,
+        "[SLD-07] rename/sinal-invariância: (a−x)²+b e (x−a)²+b publicam o MESMO par na MESMA "
+        "ordem de emissão [numeric-evidence 1e-10]");
+}
+
+// Registro próprio da família SLD-07 (mesmo padrão de register_f1_poly_scenarios: mantém o
+// corpo agregador dentro do teto de 30 linhas).
+void register_sld07_scenarios() {
+  run(sld07_central_factored_square);
+  run(sld07_neighbors_renames_wrappers);
+  run(sld07_neighbors_reordered_wrappers);
+  run(sld07_neighbors_sign_scale_degree);
+  run(sld07_neighbors_linear_and_repeat);
+  run(sld07_coefficients_and_hypotheses);
+  run(sld07_negatives_named_refusals);
+  run(sld07_negatives_collision_and_mixed);
+  run(sld07_degenerate_double_root_family);
+  run(sld07_trig_composition_absence_pinned);
+  run(sld07_substitution_property_and_order);
+  run(sld07_emission_order_invariance);
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
@@ -2465,6 +2753,7 @@ void run_tail_registrations() {
   run(sld08b_symbolic_rhs_declared_hypothesis);
   run(sld08b_generic_index_and_witness);
   run(sld08b_negative_controls);
+  register_sld07_scenarios();
 }
 
 static int symmath_suite_solver_solve() {

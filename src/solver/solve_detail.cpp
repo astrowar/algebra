@@ -204,6 +204,96 @@ bool is_zero_term(const Expression& term) {
   return false;
 }
 
+// SLD-07 — DISTRIBUIÇÃO ESTRUTURAL de somas/produtos/potências em monômios (grau ≤ 2) com
+// coeficientes livres de var. Mecanismo: convolução por fator; expoente inteiro não-negativo
+//iterado até k_max_power_exponent (teto declarado contra auto-multiplicação sem fim). Boundary
+// da regra: grau > 2, expoente fora de Z≥0 e folha que menciona var fora de var^k ⇒ nullopt —
+// ausencia honesta, jamais palpite nem pattern-matching de forma famosa (anti-SOLV-003).
+using Monomials = std::vector<std::pair<long long, std::vector<Expression>>>;
+
+constexpr long long k_max_power_exponent = 64;
+
+std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var);
+
+std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomials& right) {
+  Monomials product;
+  for (const auto& l : left)
+    for (const auto& r : right) {
+      if (l.first + r.first > 2) return std::nullopt;
+      std::vector<Expression> factors = l.second;
+      factors.insert(factors.end(), r.second.begin(), r.second.end());
+      product.emplace_back(l.first + r.first, std::move(factors));
+    }
+  return product;
+}
+
+std::optional<Monomials> read_power_monomials(const Expression& node, const Expression& var) {
+  const auto exponent = node.args()[1].try_rational();
+  if (!exponent || !exponent->is_integer() || exponent->is_negative()) return std::nullopt;
+  const long long n = exponent->numerator().to_long_long();
+  if (n > k_max_power_exponent) return std::nullopt;
+  const auto base = read_poly_monomials(node.args()[0], var);
+  if (!base) return std::nullopt;
+  Monomials power{{{0, {}}}};
+  for (long long i = 0; i < n; ++i) {
+    const auto next = convolve_monomials(power, *base);
+    if (!next) return std::nullopt;
+    power = std::move(*next);
+  }
+  return power;
+}
+
+std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var) {
+  std::vector<Expression> factors;
+  canon_flatten(node, NodeType::Mul, factors);
+  Monomials product{{{0, {}}}};
+  for (const Expression& factor : factors) {
+    const auto read = read_poly_monomials(factor, var);
+    if (!read) return std::nullopt;
+    const auto next = convolve_monomials(product, *read);
+    if (!next) return std::nullopt;
+    product = std::move(*next);
+  }
+  return product;
+}
+
+std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var) {
+  if (node.type() == NodeType::Add) {
+    std::vector<Expression> parts;
+    canon_flatten(node, NodeType::Add, parts);
+    Monomials sum;
+    for (const Expression& part : parts) {
+      const auto read = read_poly_monomials(part, var);
+      if (!read) return std::nullopt;
+      sum.insert(sum.end(), read->begin(), read->end());
+    }
+    return sum;
+  }
+  if (node.type() == NodeType::Mul) return read_product_monomials(node, var);
+  if (node.type() == NodeType::Pow && node.args().size() == 2)
+    return read_power_monomials(node, var);
+  if (node == var) return Monomials{{{1, {}}}};
+  if (!mentions(node, var)) return Monomials{{{0, {node}}}};
+  return std::nullopt;
+}
+
+// Le UM somaendo como lista de monомios: caminho LEGADO primeiro (arvores pre-existentes saem
+// byte-identicas — determinismo C1); so quando ele recusa a distribuicao estrutural entra,
+// fechando a familia fatoreada (x-a)^2+b etc. sem alterar nenhum desfecho anterior.
+std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
+    const Expression& term, const Expression& var) {
+  if (const auto single = read_x_term(term, var))
+    return std::vector<std::pair<long long, Expression>>{{single->first, single->second}};
+  const auto distributed = read_poly_monomials(term, var);
+  if (!distributed) return std::nullopt;
+  std::vector<std::pair<long long, Expression>> monomials;
+  for (const auto& [degree, factors] : *distributed)
+    monomials.emplace_back(degree, factors.empty()   ? number(1)
+                                                   : factors.size() == 1 ? factors.front()
+                                                                         : make_mul(factors));
+  return monomials;
+}
+
 // Coeficientes [C, B, A] crescente como Expressões livres de var (null == coeficiente AUSENTE
 // ⇒ zero; nunca unidade — regressão SOLV-001). Nullopt fora da leitura parametrica quadratica.
 std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
@@ -213,10 +303,12 @@ std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
   std::vector<Expression> coeffs(3);   // grau crescente; null == coeficiente zero ausente
   for (const Expression& term : terms) {
     if (is_zero_term(term)) continue;
-    const auto read = read_x_term(term, var);
-    if (!read) return std::nullopt;
-    Expression& slot = coeffs[static_cast<std::size_t>(read->first)];
-    slot = slot.is_null() ? read->second : make_add({slot, read->second});
+    const auto monomials = term_monomials(term, var);
+    if (!monomials) return std::nullopt;
+    for (const auto& [degree, coeff] : *monomials) {
+      Expression& slot = coeffs[static_cast<std::size_t>(degree)];
+      slot = slot.is_null() ? coeff : make_add({slot, coeff});
+    }
   }
   return coeffs;
 }
