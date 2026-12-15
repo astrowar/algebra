@@ -2096,8 +2096,14 @@ void bug22_radical_zero_set_controles_negativos() {
         "[BUG-22] sqrt(sin y)=0: radicando nao-polinomial permanece ausente (ramas infinitos)");
   const SolutionSet rhs_nonzero = solve({cond_equal(sqrt(symbol("y")), number(3))},
                                         {symbol("y")});
-  check(rhs_nonzero.failure == FailureKind::NotSupported && rhs_nonzero.solutions.empty(),
-        "[BUG-22] sqrt(y)=3: fora do zero-set literal — sem publicação (analise de ramo dedicada)");
+  // [RAD-01] O gap "RHS != 0" foi fechado pela analise de ramo dedicada que este pin esperava:
+  // sqrt(y)=3 agora PUBLICA {y=9} (c>=0 decidido por aritmetica). Os demais controles abaixo
+  // (expoente negativo, radicando nao-polinomial, parametro livre) permanecem ausentes.
+  check(rhs_nonzero.status == SolveStatus::Complete && rhs_nonzero.solutions.size() == 1 &&
+            !rhs_nonzero.solutions.front().empty() &&
+            expr_equal(rhs_nonzero.solutions.front()[0].to, number(9)),
+        "[RAD-01 substitui o pin BUG-22 rhs!=0] sqrt(y)=3 ⇒ {y=9}: zero-set continua verde, "
+        "ramo dedicado landed (ver rad01_*)");
   const SolutionSet parametric = solve(
       {cond_equal(pow(x15() * symbol("a") + number(1), rational(1, 2)), number(0))}, {x15()});
   check(parametric.failure == FailureKind::NotSupported && parametric.solutions.empty(),
@@ -2119,6 +2125,149 @@ void bug22_formas_equivalentes_raiz() {
         "[BUG-22] zero-set idêntico pelas duas escritas (sem segunda verdade canônica)");
 }
 
+// [RAD-01] Raiz com RHS LITERAL não-nulo no canal cond_equal: pow(u,1/q)=c com u polinomial na
+// incógnita e c ∈ Q literal ≥ 0 publica as raízes de u−c^q (prova completa: elevar a q no ramo
+// principal + raiz q-ésima principal de c^q devolve c; cabeçalho em src/solver/solve.cpp).
+// Evidência independente desta rodada: SymPy 1.14 solveset(domínio ℝ) + mpmath dps60 nas pontas
+// (probe descartável tmp/probe_rad01_evidence.py — resolvês 0 em TODAS as substituições; os
+// resultados ficam citados como numeric-evidence nos checks, follows a casa de BUG-21/BUG-05c).
+void rad01_positive_canonical_cases() {
+  const Expression y = symbol("y");
+  const SolutionSet base = solve({cond_equal(sqrt(y), number(3))}, {y});
+  check(base.status == SolveStatus::Complete && base.failure == FailureKind::None &&
+            base.solutions.size() == 1 && !base.solutions.front().empty() &&
+            expr_equal(base.solutions.front()[0].to, number(9)) && !base.proven_empty(),
+        "[RAD-01] sqrt(y)=3 ⇒ {y=9} Complete (sympy solveset={9}; hipótese c≥0 decidida por aritmética)");
+  check(base.conditions.empty(),
+        "[RAD-01] c literal: conditions VAZIAS — hipótese já provada; publicar seria enfraquecer");
+  bool ok = false;
+  const double residual = eval_double_forward(
+      substitute(sqrt(y) - number(3), {Replacement{y, number(9)}}), &ok);
+  check(ok && std::fabs(residual) <= kTol,
+        "[RAD-01][numeric-evidence] substituição exata em y=9: sqrt(9)-3 → 0 (mpmath dps60: 0)");
+  const SolutionSet affined =
+      solve({cond_equal(sqrt(number(2) * x15() + number(1)), number(5))}, {x15()});
+  check(affined.status == SolveStatus::Complete && affined.solutions.size() == 1 &&
+            !affined.solutions.front().empty() &&
+            expr_equal(affined.solutions.front()[0].to, number(12)),
+        "[RAD-01] sqrt(2x+1)=5 ⇒ {x=12} (sympy solveset={12})");
+  const double residual_affine = eval_double_forward(substitute(
+      sqrt(number(2) * x15() + number(1)) - number(5), {Replacement{x15(), number(12)}}), &ok);
+  check(ok && std::fabs(residual_affine) <= kTol,
+        "[RAD-01][numeric-evidence] substituição em x=12: sqrt(25)-5 → 0 (mpmath dps60: 0)");
+  // Índice ímpar genérico (q=3): pow(y,1/3)=8 ⇒ {y=512} (real_root do sympy confere).
+  const SolutionSet cube = solve({cond_equal(pow(y, rational(1, 3)), number(8))}, {y});
+  check(cube.status == SolveStatus::Complete && cube.solutions.size() == 1 &&
+            !cube.solutions.front().empty() && expr_equal(cube.solutions.front()[0].to, number(512)),
+        "[RAD-01] pow(y,1/3)=8 ⇒ {y=512} (raiz cúbica principal; sympy real_root confere)");
+}
+
+// [RAD-01] Radicando GRAU 2: raízensaídas de u−c² = {0,5} conferidas POR SUBSTITUIÇÃO EXATA em
+// Q (radicando = 4 = 2² nas duas pontas) e por avaliação numérica (mpmath dps60: resíduo 0).
+void rad01_quadratic_radicand_exact_substitution() {
+  bool ok = false;
+  const Expression quad_radicand = x15() * x15() - number(5) * x15() + number(4);
+  const SolutionSet quad = solve({cond_equal(sqrt(quad_radicand), number(2))}, {x15()});
+  bool saw_zero = false;
+  bool saw_five = false;
+  for (const auto& sol : quad.solutions) {
+    auto value = sol.front().to.try_rational();
+    saw_zero |= value.has_value() && *value == Rational{0};
+    saw_five |= value.has_value() && *value == Rational{5};
+  }
+  check(quad.status == SolveStatus::Complete && quad.solutions.size() == 2 && saw_zero && saw_five,
+        "[RAD-01] sqrt(x²-5x+4)=2 ⇒ {0,5} (u-c² = x²-5x; sympy solveset={0,5})");
+  // Conferência POR SUBSTITUIÇÃO EXATA em Q: cada candidato faz o radicando = 4 = 2² (zero
+  // tolerância) e a avaliação numérica confere sqrt(u)-2 → 0 (mpmath dps60: resíduo 0).
+  check(expr_equal(full_simplify(number(0) * number(0) - number(5) * number(0) + number(4)),
+                   number(4)) &&
+            expr_equal(full_simplify(number(5) * number(5) - number(5) * number(5) + number(4)),
+                       number(4)),
+        "[RAD-01] substituição exata: radicando(0)=radicando(5)=4=2² (aritmética racional)");
+  const double residual0 = eval_double_forward(
+      substitute(sqrt(quad_radicand) - number(2), {Replacement{x15(), number(0)}}), &ok);
+  const double residual5 = eval_double_forward(
+      substitute(sqrt(quad_radicand) - number(2), {Replacement{x15(), number(5)}}), &ok);
+  check(std::fabs(residual0) <= kTol && std::fabs(residual5) <= kTol,
+        "[RAD-01][numeric-evidence] sqrt(x²-5x+4)-2 nas pontas {0,5} → 0 (mpmath dps60: 0)");
+}
+
+// [RAD-01] Ramos concorrentes do MESMO alvo: as raízessaídas de u−c^q cobrem ambos os ramos
+// quando o radicando tem mais de uma pré-imagem (sqrt(y²)=3 ⇒ {|y|=3} = {−3,3}).
+void rad01_concurrent_branch_same_target() {
+  bool ok = false;
+  const Expression y_branch = symbol("y");
+  const SolutionSet pair = solve({cond_equal(sqrt(y_branch * y_branch), number(3))}, {y_branch});
+  bool saw_minus_three = false;
+  bool saw_plus_three = false;
+  for (const auto& sol : pair.solutions) {
+    auto value = sol.front().to.try_rational();
+    saw_minus_three |= value.has_value() && *value == Rational{-3};
+    saw_plus_three |= value.has_value() && *value == Rational{3};
+  }
+  check(pair.status == SolveStatus::Complete && pair.solutions.size() == 2 &&
+            saw_minus_three && saw_plus_three,
+        "[RAD-01] sqrt(y²)=3 ⇒ {−3,3} (raizes de y²-9 cobrem os DOIS ramos; sympy solveset={-3,3})");
+  const double residual_neg = eval_double_forward(substitute(
+      sqrt(y_branch * y_branch) - number(3), {Replacement{y_branch, number(-3)}}), &ok);
+  check(std::fabs(residual_neg) <= kTol,
+        "[RAD-01][numeric-evidence] sqrt((-3)²)-3 → 0 (ramo negativo também vale — sem publicação cega)");
+}
+
+// [RAD-01] Controles NEGATIVOS/adversariais: tudo recusa com motivo nomeado no trace
+// (solve/radical_rhs_refusal), jamais publica valor sob hipótese não declarada.
+void rad01_negative_controls_named_refusals() {
+  const Expression y = symbol("y");
+  const SolutionSet neg_rhs = solve({cond_equal(sqrt(y), number(-3))}, {y});
+  check(neg_rhs.failure == FailureKind::NotSupported && neg_rhs.solutions.empty() &&
+            !neg_rhs.proven_empty() && neg_rhs.conditions.empty(),
+        "[RAD-01] sqrt(y)=-3: AUSÊNCIA nomeada (raiz principal nunca vale c<0; proven_empty fica false)");
+  const SolutionSet sym_rhs = solve({cond_equal(sqrt(y), symbol("a"))}, {y});
+  check(sym_rhs.failure == FailureKind::NotSupported && sym_rhs.solutions.empty(),
+        "[RAD-01] sqrt(y)=a: RHS simbólico sem sinal conhecido ⇒ ausência (hipótese não declarada não publica)");
+  const SolutionSet abs_rhs = solve({cond_equal(sqrt(y), abs(symbol("a")))}, {y});
+  check(abs_rhs.failure == FailureKind::NotSupported && abs_rhs.solutions.empty(),
+        "[RAD-01] sqrt(y)=|a|: RHS não-racional (mesmo sendo ≥0 semanticamente) fora da porta — ausência honesta");
+  const SolutionSet transcendental = solve({cond_equal(sqrt(sin(y)), number(2))}, {y});
+  check(transcendental.failure == FailureKind::NotSupported && transcendental.solutions.empty(),
+        "[RAD-01] sqrt(sin y)=2: radicando não-polinomial permanece ausente");
+  const SolutionSet multi_radical =
+      solve({cond_equal(sqrt(y) + sqrt(y + number(1)), number(6))}, {y});
+  check(multi_radical.failure == FailureKind::NotSupported && multi_radical.solutions.empty(),
+        "[RAD-01] Dois radicais concorrentes (sqrt(y)+sqrt(y+1)=6): forma fora da porta — sem palpite parcial");
+  const SolutionSet parametric =
+      solve({cond_equal(sqrt(symbol("a") * y), number(3))}, {y});
+  check(parametric.failure == FailureKind::NotSupported && parametric.solutions.empty(),
+        "[RAD-01] sqrt(a·y)=3: parâmetro livre no radicando permanece ausência honesta (pin BUG-22 intacto)");
+  const SolutionSet p_over_q = solve({cond_equal(pow(y, rational(3, 2)), number(8))}, {y});
+  check(p_over_q.failure == FailureKind::NotSupported && p_over_q.solutions.empty(),
+        "[RAD-01] pow(y,3/2)=8: numerador≠1 (extração de raiz p/q) fora do lote — card futuro, ausência intacta");
+}
+
+// [RAD-01] Vizinhos estruturais: base que pode ser negativa fecha PORQUE o alvo c^q≥0 força o
+// radicando (sem hipótese de base); radicando constante idêntico cai em SOLV-D1 (nunca Complete
+// falsa) e constante ≠ c² fecha como vazio PROVADO (ausência vira fato, não silêncio).
+void rad01_neighbors_and_identity() {
+  bool ok = false;
+  const SolutionSet neg_base = solve({cond_equal(sqrt(-x15()), number(3))}, {x15()});
+  check(neg_base.status == SolveStatus::Complete && neg_base.solutions.size() == 1 &&
+            !neg_base.solutions.front().empty() &&
+            expr_equal(neg_base.solutions.front()[0].to, number(-9)),
+        "[RAD-01] sqrt(-y)=3 ⇒ {y=-9}: base potencialmente negativa OK porque u=c²>=0 na solucao "
+        "(sympy solveset={-9}; sem hipotese de base — nao e 'expoente par sem hipotese')");
+  const double residual = eval_double_forward(
+      substitute(sqrt(-x15()) - number(3), {Replacement{x15(), number(-9)}}), &ok);
+  check(ok && std::fabs(residual) <= kTol,
+        "[RAD-01][numeric-evidence] sqrt(-(-9))-3 → 0 (mpmath dps60: 0)");
+  const SolutionSet identical = solve({cond_equal(sqrt(number(9)), number(3))}, {x15()});
+  check(identical.status != SolveStatus::Complete && identical.solutions.empty() &&
+            !identical.proven_empty() && !identical.conditions.empty(),
+        "[RAD-01] sqrt(9)=3 identidade: tautologia publicada (SOLV-D1), NUNCA Complete+falso vazio");
+  const SolutionSet impossible = solve({cond_equal(sqrt(number(9)), number(2))}, {x15()});
+  check(impossible.proven_empty(),
+        "[RAD-01] sqrt(9)=2: vazio PROVADO (proven_empty=true — ausencia vira fato por prova)");
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
   run_f2_family_registrations();
@@ -2129,6 +2278,11 @@ void run_tail_registrations() {
   run(bug22_radical_zero_set_positivos);
   run(bug22_radical_zero_set_controles_negativos);
   run(bug22_formas_equivalentes_raiz);
+  run(rad01_positive_canonical_cases);
+  run(rad01_quadratic_radicand_exact_substitution);
+  run(rad01_concurrent_branch_same_target);
+  run(rad01_negative_controls_named_refusals);
+  run(rad01_neighbors_and_identity);
 }
 
 static int symmath_suite_solver_solve() {

@@ -469,6 +469,84 @@ std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Ex
   return solved;
 }
 
+// [RAD-01] RAIZ COM RHS LITERAL NAO-NULO: pow(u,1/q)=c com u POLINOMIAL racional em var e
+// c ∈ Q literal >= 0. Prova (ramo principal; nenhuma hipotese livre sobra):
+//   (=>) elevando ambos os lados a q: (u^{1/q})^q = u vale no ramo principal, logo TODA solucao
+//        satisfaz o polinomio deslocado u - c^q;
+//   (<=) a raiz q-ésima principal de c^q com c >= 0 devolve EXATAMENTE c (aritmetica rational
+//        exata: toda raiz de u - c^q confere na equacao ORIGINAL por substituicao em Q).
+// A hipotese c>=0 e DECIDIDA POR ARITMETICA (c é literal — como no zero-set BUG-22, que tambem
+// dispensa positive/nonneg): conditions ficam VAZIAS, o que é MAIS forte que publicar hypothese
+// redundante. c simbolico (sinal indecidivel) ou c<0 literal => AUSENCIA NOMEADA: nunca publicar
+// valor sob hypothese de signo nao declarada (DEC-04/DEC-10).
+struct PureRootCase {
+  DensePoly radicand;            // u denso em grau crescente (coeficientes todos racionais)
+  std::optional<Rational> rhs;   // c literal se legivel; nullopt => simbolo (sinal indecidivel)
+  long long index;               // expoente == 1/index, index >= 2 (fracionario puro)
+};
+
+std::optional<PureRootCase> read_pure_root_case(const Expression& equation, const Expression& var,
+                                                const ResourceLimits& limits) {
+  if (equation.args().size() != 2) return std::nullopt;
+  const Expression lhs = equation.args()[0];
+  if (lhs.type() != NodeType::Pow || lhs.args().size() != 2) return std::nullopt;
+  const auto exponent = lhs.args()[1].try_rational();
+  if (!exponent || exponent->sign() <= 0 || exponent->numerator() != Integer{1})
+    return std::nullopt;   // numerador != 1: extracao de raiz p/q fora do lote (card futuro)
+  const Integer denominator = exponent->denominator();
+  const long long budget = std::max<long long>(limits.iterations, 2);
+  if (denominator < Integer{2} || !denominator.fits_long_long() ||
+      denominator.to_long_long() > budget)
+    return std::nullopt;   // indice nao-fracionario nem dentro do orcamento: fluxo anterior intacto
+  const auto coeffs = solver_detail::univariate_coeffs(lhs.args()[0], var, Assumptions{});
+  if (!coeffs || coeffs->empty()) return std::nullopt;   // radicando nao-polinomial: fluxo intacto
+  PureRootCase matched;
+  matched.radicand = *coeffs;
+  matched.rhs = equation.args()[1].try_rational();
+  matched.index = denominator.to_long_long();   // seguro: fits_long_long+orcamento ja conferidos
+  return matched;
+}
+
+SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
+  (void)equation;
+  (void)reason;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
+  TRACE_STEP("solve/radical_rhs_refusal", equation, Expression(), reason);
+  return failed_set(FailureKind::NotSupported);
+}
+
+std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
+                                           const SolveOptions& options) {
+  const auto matched = read_pure_root_case(equation, var, options.limits);
+  if (!matched) return std::nullopt;   // outra forma: desfecho anterior permanece intacto
+  if (!matched->rhs)
+    return refuse_radical_rhs(
+        equation,
+        "RAD-01: pow(u,1/q)=c com c SIMBOLICO: sinal indecidivel => ausencia nomeada (nao publica "
+        "raizes de u=c^q sob hypothese de signo do RHS nao declarada no canal de conditions)");
+  if (matched->rhs->is_negative())
+    return refuse_radical_rhs(
+        equation,
+        "RAD-01: pow(u,1/q)=c com c NEGATIVO literal: a raiz principal nunca vale c<0 => ausencia "
+        "nomeada (sem publicacao de valor; c=0 cai no irmao zero-set BUG-22)");
+  // c >= 0 aritmeticamente decidido: publica as raizes de u - c^q (prova no cabecalho do tipo).
+  const Rational target(matched->rhs->numerator().pow(static_cast<unsigned>(matched->index)),
+                        matched->rhs->denominator().pow(static_cast<unsigned>(matched->index)));
+  DensePoly poly = matched->radicand;
+  poly[0] = canon_rat_add(poly[0], canon_rat_neg(target));
+  if (std::all_of(poly.begin(), poly.end(), [](const Rational& coef) { return coef.is_zero(); }))
+    return identity_system_set({equation});   // u == c^q identico: todo x satisfaz (SOLV-D1)
+  const RootFinding found = find_roots(std::move(poly), var, options.domain, options.closed_form,
+                                       static_cast<std::size_t>(
+                                           std::max<long long>(options.limits.max_nodes, 64)));
+  if (found.failure != FailureKind::None) return failed_set(found.failure);
+  SolutionSet solved = closed_set(wrap(var, found.roots));
+  if (found.partial) solved.status = SolveStatus::Unknown;   // par pendente: sem Complete
+  TRACE_STEP("solve/radical_nonzero_rhs", equation, list(found.roots),
+             "RAD-01: pow(u,1/q)=c com c∈Q>=0 decidido por aritmetica <=> raizes de u-c^q "
+             "(elevar a q + ramo principal; equivalencia provada no cabecalho do helper)");
+  return solved;
+}
+
 // SLD-02: uma ÚNICA recusa do canon fecha quando a camada quadrática paramétrica a aceita.
 // Sistemas mistos ou multiplas recusas permanecem NotSupported (interseção de radicais
 // simbolicos exigiria avaliar equalidade — sem canal de conditions, gap declarado).
@@ -608,6 +686,10 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       // pow(u,r)=0 ⇒ raizes de u, sem hipótese de base (prova no cabeçalho do helper).
       const auto radical = radical_zero_set(equations.front(), var, options);
       if (radical.has_value()) return *radical;
+      // [RAD-01] Raiz com RHS literal não-nulo: pow(u,1/q)=c ⇒ raízes de u−c^q para c∈Q≥0
+      // (hipótese decidida por aritmética; ausência nomeada caso contrário — ver helper).
+      const auto with_rhs = radical_rhs_set(equations.front(), var, options);
+      if (with_rhs.has_value()) return *with_rhs;
     }
     return refusal_solution(refused, var, assumptions, options);
   }
