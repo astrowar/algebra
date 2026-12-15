@@ -2750,6 +2750,7 @@ void register_sld07_scenarios() {
 
 void run_f3_registrations();   // SOLV-F3 fatia-1 (definida mais abaixo)
 void run_f3b_registrations();  // SOLV-F3 fatia-2 (definida mais abaixo)
+void run_dec37_registrations();   // DEC-37 GAP-I (definida mais abaixo)
 
 void run_tail_registrations() {
   run(register_sld03_scenarios);
@@ -2774,6 +2775,7 @@ void run_tail_registrations() {
   run(sld08b_negative_controls);
   run_f3_registrations();
   run_f3b_registrations();
+  run_dec37_registrations();   // [DEC-37 GAP-I] composições mesma-função-externa
   register_sld07_scenarios();
 }
 
@@ -2796,7 +2798,14 @@ std::vector<Expression> solved_values(const SolutionSet& solved) {
   return values;
 }
 
+// [DEC-37 bônus] Guarda NOMINAL para indexação [0]: sob regressão um conjunto vazio não pode
+// degenerar em UB/abort opaco — devolve raiz NULA e o check concerned falha de forma legível.
+Expression first_root(const std::vector<Expression>& roots) {
+  return roots.empty() ? Expression() : roots[0];
+}
+
 bool residual_zero(const Expression& difference, const Expression& var, const Expression& value) {
+  if (value.is_null()) return false;   // [DEC-37 bônus] sem raiz publicada NÃO há resíduo a zerar
   bool ok = false;
   const double residue =
       eval_double_forward(substitute(difference, {Replacement{var, value}}), &ok);
@@ -2818,7 +2827,7 @@ void f3_exp_literal_positive() {
         "[SOLV-F3 R1] exp(x)=5 fecha COMPLETE com raiz única sob Real (monotonia estrita)");
   check(close_to(evaluated(roots), {1.6094379124341003}),
         "[SOLV-F3][numeric-evidence] exp(x)=5 ⇒ x≡ln5 em 1e-10 (SymPy solve=[log(5)]; mpmath dps60)");
-  check(residual_zero(ex_of(x) - number(5), x, roots[0]),
+  check(residual_zero(ex_of(x) - number(5), x, first_root(roots)),
         "[SOLV-F3] oráculo de derivação: exp(ln5)−5 ≡ 0 ao substituir na equação ORIGINAL");
 }
 
@@ -2834,7 +2843,7 @@ void f3_exp_affine_literal() {
         "[SOLV-F3 R1] exp(2x−4)=5 publica raiz única (a,b∈ℚ; nonzero(a) PROVADO por aritmética)");
   check(close_to(evaluated(roots), {2.8047189562170503}),
         "[SOLV-F3][numeric-evidence] exp(2x−4)=5 ⇒ x≡(ln5+4)/2 em 1e-10 (SymPy log(5)/2+2)");
-  check(residual_zero(ex_of(arg) - number(5), x, roots[0]),
+  check(residual_zero(ex_of(arg) - number(5), x, first_root(roots)),
         "[SOLV-F3] oráculo de derivação: exp(2·((ln5+4)/2)−4)−5 ≡ 0 em 1e-10");
 }
 
@@ -2936,7 +2945,7 @@ void f3_log_dominio_declado() {
         "[SOLV-F3 R3] log(x−1)=3 ∧ positive(x−1) ⇒ raiz única c/ positive(x−1) VIAGANTE");
   check(close_to(evaluated(roots), {21.085536923187668}),
         "[SOLV-F3][numeric-evidence] log(x−1)=3 ⇒ x≡1+e³ em 1e-10 (SymPy solve=[1+exp(3)])");
-  check(residual_zero(lg_of(arg) - number(3), x, roots[0]),
+  check(residual_zero(lg_of(arg) - number(3), x, first_root(roots)),
         "[SOLV-F3] oráculo de derivação: log((1+e³)−1)−3 ≡ 0 em 1e-10");
 }
 
@@ -2950,7 +2959,7 @@ void f3_log_zero_golden() {
   const std::vector<Expression> roots = solved_values(closed);
   check(closed.size() == 1 && close_to(evaluated(roots), {0.0}),
         "[SOLV-F3 R3] log(2x+1)=0 ⇒ x=0 (2x+1=e⁰=1 — esperado à mão por composição inversa)");
-  check(residual_zero(lg_of(arg), x, roots[0]),
+  check(residual_zero(lg_of(arg), x, first_root(roots)),
         "[SOLV-F3] oráculo de derivação: log(2·0+1)=log(1)=0 ≡ 0");
 }
 
@@ -2994,7 +3003,7 @@ void f3_injetividade_log_afins() {
             f3_real_options());
   check(affines.size() == 1 && close_to(evaluated(solved_values(affines)), {4.0}) &&
             residual_zero(lg_of(x + number(1)) - lg_of(number(2) * x - number(3)), x,
-                          solved_values(affines)[0]),
+                          first_root(solved_values(affines))),
         "[SOLV-F3 R4] log(x+1)=log(2x−3) ∧ positivos ⇒ x=4 (resíduo log5−log5 ≡ 0)");
   const SolutionSet gap =
       solve({cond_equal(lg_of(x + number(2)), lg_of(x))}, {x},
@@ -3076,7 +3085,7 @@ void f3b_pow_literal_base_goldens() {
         "aritmética — precedente RAD-01); golden simétrico ao exp(x)=8 de fatia-1");
   check(close_to(evaluated(solved_values(eight)), {3.0}),
         "[SOLV-F3][numeric-evidence] 2^x=8 ⇒ x≡3 em 1e-10 (SymPy solve=[3]; mpmath dps=60)");
-  check(residual_zero(pw_of(number(2), x) - number(8), x, solved_values(eight)[0]),
+  check(residual_zero(pw_of(number(2), x) - number(8), x, first_root(solved_values(eight))),
         "[SOLV-F3] oráculo de derivação: 2³−8 ≡ 0 substituído na equação ORIGINAL");
   const SolutionSet eighty_one =
       solve({cond_equal(pw_of(number(3), x), number(81))}, {x}, Assumptions{}, f3_real_options());
@@ -3087,7 +3096,7 @@ void f3b_pow_literal_base_goldens() {
   check(five.size() == 1 && close_to(evaluated(solved_values(five)), {2.3219280948873623}),
         "[SOLV-F3][numeric-evidence] 2^x=5 ⇒ x≡log(5)/log(2)≟2.3219280948873623 em 1e-10 "
         "(SymPy [log(5)/log(2)]; mpmath dps=60: 2.3219280948873623478…)");
-  check(residual_zero(pw_of(number(2), x) - number(5), x, solved_values(five)[0]),
+  check(residual_zero(pw_of(number(2), x) - number(5), x, first_root(solved_values(five))),
         "[SOLV-F3] oráculo de derivação: 2^(log5/log2)−5 ≡ 0 em 1e-10 (mpmath: 6.2e-61 exato)");
 }
 
@@ -3103,7 +3112,7 @@ void f3b_pow_expoente_afim() {
   check(close_to(evaluated(solved_values(closed)), {2.0}),
         "[SOLV-F3][numeric-evidence] 2^(2x−1)=8 ⇒ x≡2 em 1e-10 (SymPy raiz real=[2])");
   check(residual_zero(pw_of(number(2), number(2) * x - number(1)) - number(8), x,
-                      solved_values(closed)[0]),
+                      first_root(solved_values(closed))),
         "[SOLV-F3] oráculo de derivação: 2^(2·2−1)−8 = 0 EXATO na equação ORIGINAL");
   const SolutionSet degenerate =
       solve({cond_equal(pw_of(number(2), symbol("a") * x), c_sym())}, {x},
@@ -3295,11 +3304,11 @@ void f3b_gate_pins_g9_e_drift_integer() {
             assumptions({integer(x)}), f3_real_options());
   check(drift.size() == 1 && drift.status == SolveStatus::Complete &&
             drift.conditions.items().empty() &&
-            close_to_strict(solved_values(drift)[0], 3.0),
+            close_to_strict(first_root(solved_values(drift)), 3.0),
         "[SOLV-F3 fatia-2/drift-int PIN] 2^x=8 sob integer(x): base literal decidida por "
         "aritmética ⇒ resultado IDÊNTICO ao caso sem declaração e NENHUMA hypothesis alheia "
         "vaza para conditions (drift não-declarado pinado por medida, não só documentado)");
-  check(residual_zero(pw_of(number(2), x) - number(8), x, solved_values(drift)[0]),
+  check(residual_zero(pw_of(number(2), x) - number(8), x, first_root(solved_values(drift))),
         "[SOLV-F3 fatia-2/drift-int PIN] oráculo de derivação sob integer(x): 2³−8 ≡ 0 EXATO "
         "na equação ORIGINAL");
 }
@@ -3314,6 +3323,138 @@ void run_f3b_registrations() {
   run(f3b_pow_hypotheses_adversariais);
   run(f3b_pow_fora_da_fatia_controles);
   run(f3b_gate_pins_g9_e_drift_integer);   // corretivo pós-7eb7ede (QA S3/S5)
+}
+
+// ================= DEC-37 (GAP-I) — mesma-função-externa composta exp(g)=exp(h)/log(g)=log(h) ======
+// Esperados INDEPENDENTES (M1): fatoração À MÃO em Q — x²−3x=x(x−3) ⇒ {0,3}; x³−x=x(x−1)(x+1)
+// ⇒ {−1,0,1}; x²−2x−3=(x−3)(x+1) ⇒ {−1,3}. Raiz irracional por oráculo host (mpmath dps=60:
+// polyroots([1,0,−1,−1]) real = ρ=1.32471795724474602596… ⇒ 1.324717957244746 [numeric-evidence]).
+// Semântica vinculante (docs/TODO.md §3 DEC-37): publicação = EXATAMENTE o que o machinery poly
+// enumera sobre g−h com status/conditions/provenance HERDADOS verbatim; nunca raiz-principal nem
+// upgrade de status (classe S1 proibida). Corpus adversarial: Complex⇒recusa nomeada 2πik;
+// log sem positivos⇒ausência; g≡h⇒identidade SOLV-D1; g−h sem raízes⇒proven_empty.
+
+void dec37_exp_composta_raizes_herdadas() {
+  group("dec37_exp_composta_raizes_herdadas");
+  const Expression x = x_f3();
+  const Expression sq = x * x;
+  const SolutionSet closed =
+      solve({cond_equal(ex_of(sq), ex_of(number(3) * x))}, {x}, Assumptions{}, f3_real_options());
+  check(closed.status == SolveStatus::Complete && closed.failure == FailureKind::None &&
+            closed.conditions.items().empty(),
+        "[DEC-37] exp(x²)=exp(3x) sob Real fecha COMPLETE pelo machinery poly da diferença x²−3x "
+        "(conjunto-completo com status herdado; líder literal ⇒ sem conditions à publicar)");
+  check(rational_values(solved_values(closed)) ==
+            std::vector<Rational>{Rational{0}, Rational{3}},
+        "[DEC-37] publicação é EXATAMENTE {0,3} — fatoração à mão x·(x−3); jamais raiz-principal");
+  bool residue_ok = true;
+  for (const Expression& root : solved_values(closed))
+    residue_ok = residue_ok && residual_zero(ex_of(sq) - ex_of(number(3) * x), x, root);
+  check(residue_ok,
+        "[DEC-37] oráculo de derivação: exp(r²)−exp(3r) ≡ 0 para CADA raiz publicada na ORIGINAL");
+  SolveProvenance prov;
+  const auto published = solve_values_with_status(
+      {cond_equal(ex_of(sq), ex_of(number(3) * x))}, {x}, Assumptions{}, f3_real_options(), prov);
+  check(prov.status == ProjectionStatus::Values && published.size() == 2,
+        "[DEC-37] canal de procedência registra Values com as DUAS soluções (A5/M3: valor prova‑se "
+        "pelo canal completo, não só pela lista)");
+}
+
+void dec37_exp_composta_grau3_e_parcial() {
+  group("dec37_exp_composta_grau3_e_parcial");
+  const Expression x = x_f3();
+  const SolutionSet cubic = solve(
+      {cond_equal(ex_of(make_pow(x, number(3))), ex_of(x))}, {x}, Assumptions{}, f3_real_options());
+  check(cubic.status == SolveStatus::Complete && cubic.failure == FailureKind::None &&
+            rational_values(solved_values(cubic)) ==
+                std::vector<Rational>{Rational{-1}, Rational{0}, Rational{1}},
+        "[DEC-37] exp(x³)=exp(x): grau≥3 HERDA Ruffini+Bhaskara do machinery — {−1,0,1} à mão "
+        "(x·(x−1)·(x+1); SymPy solveset(exp(x³)−exp(x)) concorda)");
+  const SolutionSet sole_real = solve(
+      {cond_equal(ex_of(make_pow(x, number(3))), ex_of(x + number(1)))}, {x}, Assumptions{},
+      f3_real_options());
+  check(sole_real.solutions.size() == 1 && sole_real.failure == FailureKind::None,
+        "[DEC-37] exp(x³)=exp(x+1) sob Real: diferença x³−x−1 (disc<0) tem raiz REAL ÚNICA — "
+        "mesmo desfecho do machinery poly PURO medido no controle (herança verbatim)");
+  check(close_to(evaluated(solved_values(sole_real)), {1.324717957244746}),
+        "[DEC-37][numeric-evidence] raiz real ≡ constante plástica ρ em 1e-10 (host mpmath "
+        "dps=60: polyroots([1,0,−1,−1]) = 1.324717957244746025960908854478…)");
+}
+
+void dec37_exp_composta_desfechos_limites() {
+  group("dec37_exp_composta_desfechos_limites");
+  const Expression x = x_f3();
+  const Expression sq = x * x;
+  const SolutionSet gap =
+      solve({cond_equal(ex_of(sq + number(1)), ex_of(x))}, {x}, Assumptions{}, f3_real_options());
+  check(gap.proven_empty() && gap.status == SolveStatus::Complete &&
+            gap.failure == FailureKind::None,
+        "[DEC-37] exp(x²+1)=exp(x): diferença x²+1 SEM raízes reais ⇒ proven_empty PRESERVADO "
+        "(discrepancia ⟹ vazio provado, não ausência)");
+  const SolutionSet same =
+      solve({cond_equal(ex_of(sq + number(1)), ex_of(sq + number(1)))}, {x}, Assumptions{},
+            f3_real_options());
+  check(!same.proven_empty() && same.solutions.empty() && same.failure == FailureKind::None,
+        "[DEC-37] exp(x²+1)=exp(x²+1): g≡h ⇒ identidade SOLV-D1 — jamais mente vaziedade");
+  SolveProvenance prov;
+  const auto values = solve_values_with_status(
+      {cond_equal(ex_of(sq), ex_of(number(3) * x))}, {x}, Assumptions{}, {}, prov);
+  check(values.empty() && prov.status == ProjectionStatus::NotSupported,
+        "[DEC-37] exp(x²)=exp(3x) sob Complex: núcleo 2πik mantém família aberta ⇒ AUSÊNCIA "
+        "NOMEADA pelo gate fatia‑1 intacto (Real-first honesto; recusa é afirmação — A5/M3)");
+}
+
+void dec37_log_composta_dominio() {
+  group("dec37_log_composta_dominio");
+  const Expression x = x_f3();
+  const Expression left_arg = x * x;
+  const Expression right_arg = number(2) * x + number(3);   // x²−2x−3=(x−3)(x+1) ⇒ {−1,3} à mão
+  const SolutionSet closed =
+      solve({cond_equal(lg_of(left_arg), lg_of(right_arg))}, {x},
+            assumptions({positive(left_arg), positive(right_arg)}), f3_real_options());
+  check(closed.status == SolveStatus::Complete && closed.failure == FailureKind::None &&
+            rational_values(solved_values(closed)) ==
+                std::vector<Rational>{Rational{-1}, Rational{3}},
+        "[DEC-37] log(x²)=log(2x+3) ∧ positivos ⇒ {−1,3} HERDADOS (fatoração à mão; ambos "
+        "válidos no domínio: log(1)=log(1) e log(9)=log(9))");
+  check(closed.conditions.has_positive(left_arg) && closed.conditions.has_positive(right_arg),
+        "[DEC-37] positive(A)∧positive(B) DECLARADOS viajam VERBATIM em conditions (DEC-09=A; "
+        "sem segunda verdade)");
+  bool residue_ok = true;
+  for (const Expression& root : solved_values(closed))
+    residue_ok = residue_ok && residual_zero(lg_of(left_arg) - lg_of(right_arg), x, root);
+  check(residue_ok,
+        "[DEC-37] oráculo de derivação: log(r²)−log(2r+3) ≡ 0 para CADA raiz na ORIGINAL");
+  const SolutionSet bare =
+      solve({cond_equal(lg_of(left_arg), lg_of(right_arg))}, {x}, Assumptions{}, f3_real_options());
+  check(bare.failure == FailureKind::NotSupported && bare.solutions.empty(),
+        "[DEC-37] log(x²)=log(2x+3) SEM positivos declarados: AUSÊNCIA NOMEADA (domínio do log "
+        "é hipótese que precisa viajar — gate fatia‑1 intacto)");
+}
+
+void dec37_log_composta_heranca_unknown() {
+  group("dec37_log_composta_heranca_unknown");
+  const Expression x = x_f3();
+  const Expression arg_a = make_pow(x, number(3));
+  const Expression arg_b = x + number(1);
+  const SolutionSet closed =
+      solve({cond_equal(lg_of(arg_a), lg_of(arg_b))}, {x},
+            assumptions({positive(arg_a), positive(arg_b)}));
+  check(closed.failure == FailureKind::None && closed.solutions.size() == 3 &&
+            closed.status != SolveStatus::Complete,
+        "[DEC-37] log(x³)=log(x+1) fora de Real: machinery poly enumera a família root_of mas a "
+        "porta fatia‑1 REBAIXA Complete→Unknown — status herdado, jamais promovido (classe S1 "
+        "proibida; sinal/completude indevidos fora de Real)");
+  check(closed.conditions.has_positive(arg_a) && closed.conditions.has_positive(arg_b),
+        "[DEC-37] positivos declarados viajam VERBATIM em conditions na publicação não-Real");
+}
+
+void run_dec37_registrations() {
+  run(dec37_exp_composta_raizes_herdadas);
+  run(dec37_exp_composta_grau3_e_parcial);
+  run(dec37_exp_composta_desfechos_limites);
+  run(dec37_log_composta_dominio);
+  run(dec37_log_composta_heranca_unknown);
 }
 
 // ===================== SLD-05 — DEC-27: sistemas lineares simbólicos quadrados =====================

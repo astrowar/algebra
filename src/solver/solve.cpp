@@ -840,10 +840,74 @@ std::optional<SolutionSet> log_value_route(const Expression& equation, const Exp
   return solved;
 }
 
+// [DEC-37 GAP-I] Diferença POLINOMIAL GENUÍNA de grau >= 2 com coeficientes racionais (g,h
+// polinomiais): a publicação é EXATAMENTE o que o machinery poly enumera sobre g−h —
+// find_roots (fórmula fechada grau ≤ 2; sondagem racional + deflação Ruffini e Cardano/root_of
+// conforme a política do chamador). Status/conditions/provenance são HERDADOS VERBATIM do
+// RootFinding (partial permanece Unknown — gap D28); jamais raiz-principal nem upgrade de
+// status além do herdado (classe S1 explicitamente fora desta fatia).
+std::optional<SolutionSet> polynomial_difference_set(const Expression& equation,
+                                                     const Expression& var,
+                                                     const solver_detail::DensePoly& coeffs,
+                                                     const Assumptions& traveled,
+                                                     const SolveOptions& options) {
+  (void)equation;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
+  const std::size_t trial_limit = static_cast<std::size_t>(
+      std::max<long long>(options.limits.max_nodes, 64));
+  const RootFinding found =
+      find_roots(coeffs, var, options.domain, options.closed_form, trial_limit);
+  if (found.failure != FailureKind::None) return failed_set(found.failure);
+  SolutionSet solved = closed_set(wrap(var, found.roots));
+  if (found.partial) solved.status = SolveStatus::Unknown;   // parcialidade herdada, nunca promovida
+  merge_travel_conditions(&solved.conditions, traveled);
+  TRACE_STEP("solve/injectivity_poly_difference", equation, Expression(),
+             "DEC-37: injetividade colapsa para g−h polinomial genuíno — conjunto completo "
+             "enumera pelo machinery poly existente (status/conditions herdados verbatim)");
+  return solved;
+}
+
+// Pré-condição da injetividade do log: positive(A)∧positive(B) DECLARADOS e as MESMAS
+// hipóteses viajam em conditions (DEC-09=A). nullopt quando falta qualquer positivo — quem
+// chama mantém a ausência nomeada intacta.
+std::optional<Assumptions> log_domain_travel(const Assumptions& assumptions,
+                                             const Expression& arg_a, const Expression& arg_b) {
+  if (!assumptions.has_positive(arg_a) || !assumptions.has_positive(arg_b)) return std::nullopt;
+  Assumptions traveled;
+  merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_a));
+  merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_b));
+  return traveled;
+}
+
+// Casos DEGENERADOS da diferença racional com prova: A≡B ⇒ identidade (SOLV-D1, jamais vaziedade
+// falsa); constante ≠ 0 ⇒ vazio PROVAado. nullopt fora dos dois casos (grau ≥ 1 genuíno segue
+// o fluxo próprio da porta — grau-1 landed ou machinery poly [DEC-37]).
+std::optional<SolutionSet> rational_degenerate_set(
+    const Expression& equation,
+    const std::optional<solver_detail::DensePoly>& coeffs, const Assumptions& traveled) {
+  if (!coeffs) return std::nullopt;
+  if (coeffs->empty()) {   // A ≡ B: todo x satisfaz (sem canal de família — SOLV-D1)
+    SolutionSet identity = identity_system_set({equation});
+    merge_travel_conditions(&identity.conditions, traveled);
+    TRACE_STEP("solve/injectivity_identity", equation, Expression(),
+               "SOLV-F3: injetividade colapsa A−B≡0 — identidade sob as hypothesis viajantes");
+    return identity;
+  }
+  if (coeffs->size() == 1) {   // diferença CONSTANTE ≠ 0: A≠B ⇒ vazio PROVAado
+    SolutionSet empty = closed_set({});
+    empty.conditions = traveled;
+    TRACE_STEP("solve/injectivity_constant_gap", equation, Expression(),
+               "SOLV-F3: A−B constante ≠ 0 — injetividade separa os lados: PROVA de conjunto "
+               "vazio (complete; hypothesis de dominio se houver viajam)");
+    return empty;
+  }
+  return std::nullopt;
+}
+
 // Desfecho compartilhado de injetividade f(A)=f(B) ⇔ A=B (f injective no contexto declarado):
 // diferença puramente racional classifica os casos DEGENERADOS com prova (A≡B identidade; A−B
-// constante ≠ 0 ⇒ vazio provado); demais fechas pelo grau-1 landed. Para o log os positivos
-// declarados nos DOIS argumentos são pré-condição e viagem em conditions.
+// constante ≠ 0 ⇒ vazio provado); grau ≥ 2 genuíno herda o machinery poly por completo
+// [DEC-37]; grau-1 segue o fast-path landed intacto. Para o log os positivos declarados nos
+// DOIS argumentos são pré-condição e viagem em conditions.
 std::optional<SolutionSet> injectivity_route(const Expression& equation, const Expression& var,
                                              const Expression& arg_a, const Expression& arg_b,
                                              const Assumptions& assumptions,
@@ -855,31 +919,20 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
         "2·pi·k mantiene a familia aberta => ausencia nomeada (sem canal de familias)");
   Assumptions traveled;
   if (log_injection) {
-    if (!assumptions.has_positive(arg_a) || !assumptions.has_positive(arg_b))
+    const auto domain = log_domain_travel(assumptions, arg_a, arg_b);
+    if (!domain)
       return refuse_exp_log_route(
           equation,
           "SOLV-F3: log(A)=log(B) sem positive(A)∧positive(B) declarados: a injecao do log "
           "exige dominio => ausencia nomeada (DEC-09 coerencia: sem hypothesis nao colapsa)");
-    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_a));
-    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_b));
+    traveled = *domain;
   }
   const Expression difference = arg_a - arg_b;
   const auto coeffs = solver_detail::univariate_coeffs(difference, var, Assumptions{});
-  if (coeffs && coeffs->empty()) {   // A ≡ B: todo x satisfaz (sem canal de família — SOLV-D1)
-    SolutionSet identity = identity_system_set({equation});
-    merge_travel_conditions(&identity.conditions, traveled);
-    TRACE_STEP("solve/injectivity_identity", equation, Expression(),
-               "SOLV-F3: injetividade colapsa A−B≡0 — identidade sob as hypothesis viajantes");
-    return identity;
-  }
-  if (coeffs && coeffs->size() == 1) {   // diferença CONSTANTE ≠ 0: A≠B ⇒ vazio PROVAado
-    SolutionSet empty = closed_set({});
-    empty.conditions = traveled;
-    TRACE_STEP("solve/injectivity_constant_gap", equation, Expression(),
-               "SOLV-F3: A−B constante ≠ 0 — injetividade separa os lados: PROVA de conjunto "
-               "vazio (complete; hypothesis de dominio se houver viajam)");
-    return empty;
-  }
+  if (const auto degenerate = rational_degenerate_set(equation, coeffs, traveled))
+    return *degenerate;
+  if (coeffs && coeffs->size() >= 2)
+    return polynomial_difference_set(equation, var, *coeffs, traveled, options);   // DEC-37
   auto solved = affine_target_set(difference, var);
   if (!solved) return std::nullopt;
   merge_travel_conditions(&solved->conditions, traveled);
