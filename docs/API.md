@@ -3005,7 +3005,7 @@ struct OdeRange
   Expression upper
 enum class OdeMethod
 Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
-  AdaptiveRungeKutta
+  AdaptiveRungeKutta, RungeKuttaFehlberg45
 SYMMATH_API const char* ode_method_name(OdeMethod method)
 struct OdeOptions : NumericOptions
 

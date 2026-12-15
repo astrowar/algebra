@@ -33,8 +33,12 @@ struct OdeRange {
   Expression upper;
 };
 
+// APPEND-ONLY (DEC-35): `RungeKuttaFehlberg45` entra DEPOIS de todos os valores existentes — a
+// ordem e os números dos enumeradores legados não mudam um bit. Nenhum slot morto foi reservado:
+// Bogacki-Shampine 3(2) segue FORA deste lote porque sua tabela pública foi medida INVÁLIDA
+// (ordem empírica ~1) e exigiria derivação de coeficientes antes de existir corpo.
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
-                      AdaptiveRungeKutta };   // AdaptiveRungeKuta = Dormand–Prince RK5(4)7M (EDO-001)
+                      AdaptiveRungeKutta, RungeKuttaFehlberg45 };   // AdaptiveRungeKuta = Dormand–Prince RK5(4)7M (EDO-001); RungeKuttaFehlberg45 = RKF 4(5) de Fehlberg com par embarcado 4(5) e controlador adaptativo próprio (EDO-R-MULT/DEC-35)
 
 SYMMATH_API const char* ode_method_name(OdeMethod method);
 
@@ -50,6 +54,10 @@ struct OdeOptions : NumericOptions {
   // Não-finitas/não-positivas declaradas => InvalidArgument estruturado, nunca integração fingida.
   std::optional<Rational> abs_tol;
   std::optional<Rational> rel_tol;
+  // Tolerâncias do ADAPTATIVO valem para `AdaptiveRungeKutta` E para `RungeKuttaFehlberg45`
+  // (EDO-R-MULT): mesma estimativa local escalada, mesmo controlador; sem elas vale a derivada dos
+  // dígitos com piso de certificação documentado no .cpp. Os métodos fixos (RK4 clássico, Adams)
+  // continuam NÃO prometendo tolerância nenhuma.
 };
 
 // Solução aproximada: nós racionais por componente, como InterpolatingFunction, mas com o rastreio do

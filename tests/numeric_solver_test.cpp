@@ -1686,6 +1686,316 @@ void test_ado007_residuo_na_equacao() {
         "EDO-007 CONTROLE NEGATIVO (S4): série fabricada com offset +1/1000 reprova no mesmo julgado — poder discriminante demonstrado");
 }
 
+// ============ EDO-R-MULT / DEC-35 — RKF 4(5) de Fehlberg (segunda família adaptativa) ==========
+//
+// Os coeficientes abaixo foram TRANSCRITOS AQUI de forma independente (tabela de Fehlberg, a mesma
+// que o MATLAB ode23 usa em ordem 4) e são provados por identidade interna em aritmética racional
+// EXATA: soma de linha == abscissa do estágio alimentado, Σb = 1 e momentos Σ b_i·c_i^k = 1/(k+1).
+// ARMADILHA registrada: a soma da linha que alimenta k5 é 12/13, NÃO 12/16 (=3/4) — valor comum em
+// tabelas secundárias e INCONSISTENTE com as próprias identidades.
+// COBERTURA DISCRIMINANTE: dois controles negativos intra-cenário derrubam os juízes (linha
+// corrompida quebra a identidade de nó; peso corrompido quebra Σ/momento). A ordem DENTRO DO
+// PRODUTO é provada por comportamento (refinamento sob passo capado), pois as tabelas de produção
+// vivem em namespace anônimo do .cpp e não são alcançáveis daqui.
+
+struct RatPair { long long num; long long den; };
+
+const RatPair rmult_c[6] = {{0, 1}, {1, 4}, {3, 8}, {12, 13}, {1, 1}, {1, 2}};
+const RatPair rmult_rows[5][5] = {
+    {{1, 4}, {0, 1}, {0, 1}, {0, 1}, {0, 1}},
+    {{3, 32}, {9, 32}, {0, 1}, {0, 1}, {0, 1}},
+    {{1932, 2197}, {-7200, 2197}, {7296, 2197}, {0, 1}, {0, 1}},
+    {{439, 216}, {-8, 1}, {3680, 513}, {-845, 4104}, {0, 1}},
+    {{-8, 27}, {2, 1}, {-3544, 2565}, {1859, 4104}, {-11, 40}},
+};
+const RatPair rmult_b5[6] = {{16, 135}, {0, 1}, {6656, 12825}, {28561, 56430}, {-9, 50}, {2, 55}};
+const RatPair rmult_b4[6] = {{25, 216}, {0, 1}, {1408, 2565}, {2197, 4104}, {-1, 5}, {0, 1}};
+
+Rational rmult_pair(RatPair pair) {
+  return canon_rat_div(Rational(pair.num), Rational(pair.den)).value_or(Rational());
+}
+
+// Soma da linha s == abscissa c_{s+1} (EXATO): é a consistência que faltava na tabela BS3(2).
+bool rmult_row_sums(const RatPair rows[5][5]) {
+  for (int stage = 0; stage < 5; ++stage) {
+    Rational sum(0);
+    for (int column = 0; column < 5; ++column) sum = canon_rat_add(sum, rmult_pair(rows[stage][column]));
+    if (sum != rmult_pair(rmult_c[stage + 1])) return false;
+  }
+  return true;
+}
+
+// Σb = 1 e momentos Σ b_i·c_i^k = 1/(k+1) para k < order (todos EXATOS em Fraction-like ℚ).
+bool rmult_moments(const RatPair* weights, int order) {
+  Rational total(0);
+  for (int stage = 0; stage < 6; ++stage) total = canon_rat_add(total, rmult_pair(weights[stage]));
+  if (total != Rational(1)) return false;
+  for (int moment = 1; moment < order; ++moment) {
+    Rational acc(0);
+    for (int stage = 0; stage < 6; ++stage) {
+      Rational power(1);                              // c_i^k FRESCA por estágio (não produto acumulado)
+      const Rational base = rmult_pair(rmult_c[stage]);
+      for (int exponent = 0; exponent < moment; ++exponent) power = canon_rat_mul(power, base);
+      acc = canon_rat_add(acc, canon_rat_mul(rmult_pair(weights[stage]), power));
+    }
+    const auto target = canon_rat_div(Rational(1), Rational(moment + 1));
+    if (!target || acc != *target) return false;
+  }
+  return true;
+}
+
+void test_rmult_tabela_exata_e_controles() {
+  check(rmult_row_sums(rmult_rows),
+        "EDO-R-MULT: soma de cada linha vale EXATAMENTE a abscissa do estágio (12/13, não 12/16)");
+  check(rmult_moments(rmult_b5, 5) && rmult_moments(rmult_b4, 4),
+        "EDO-R-MULT: Σb=1 e momentos até ordem 5 (b5) / ordem 4 (par embarcado) EXATOS");
+  // CONTROLE NEGATIVO 1: um coeficiente de linha corrompido (-8 -> -7) DEVE quebrar a identidade.
+  RatPair corrupted_rows[5][5];
+  for (int stage = 0; stage < 5; ++stage)
+    for (int column = 0; column < 5; ++column) corrupted_rows[stage][column] = rmult_rows[stage][column];
+  corrupted_rows[4][1] = RatPair{-7, 1};
+  check(!rmult_row_sums(corrupted_rows),
+        "EDO-R-MULT controle: linha corrupta derruba o juiz de consistência (teste SABE falhar)");
+  // CONTROLE NEGATIVO 2: um peso corrompido DEVE quebrar Σ/momento.
+  RatPair corrupted_weights[6];
+  for (int stage = 0; stage < 6; ++stage) corrupted_weights[stage] = rmult_b5[stage];
+  corrupted_weights[4] = RatPair{-9, 51};
+  check(!rmult_moments(corrupted_weights, 5),
+        "EDO-R-MULT controle: peso corrompido derruba o juiz de momento (teste SABE falhar)");
+}
+
+OdeOptions rkf_options(long long digits, long long divisor = 0, long long ceiling = 0) {
+  OdeOptions options;
+  options.method = OdeMethod::RungeKuttaFehlberg45;
+  options.abs_tol = options.rel_tol = Rational(Integer(1), Integer(10).pow(static_cast<unsigned>(digits)));
+  if (divisor > 0) options.starting_step = Rational(1, divisor);
+  if (ceiling > 0) options.max_step = Rational(1, ceiling);   // passo CAPADO => malha uniforme
+  return options;
+}
+
+// Erro RACIONAL |y_num(1) − e^-2| sob passo capado 1/divisor (alvo mpmath dps=60 truncado em 16
+// casas, padrão da casa; piso de truncamento dos nós ~1e-15 é desprezível aqui). O teto é um teto:
+// a marcha pode terminar num passo aparado sobre a borda, logo o número de passos NÃO é pinado.
+Rational rkf_error_at(long long divisor) {
+  const OdeSolution solution = ode_solve_numeric(
+      decay_system(-2), OdeRange{number(0), one()}, rkf_options(6, divisor, divisor));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-R-MULT: passo capado alcança a borda exata na malha de refinamento");
+  const Rational alvo(1353352832366127LL, 10000000000000000LL);   // e^-2 ≈ 0.1353352832366127
+  return rat_abs_local(rat_sub(interpolate(solution.branches[0], 0, Rational(1)).value, alvo));
+}
+
+void test_rmult_ordem_empirica() {
+  // NUMERIC-EVIDENCE da ordem 5 global: razão err(h)/err(h/2) → 32 = 2⁵. Banda (20,52) EXCLUI
+  // ordem ≤4 (daria ~16) e ordem ≥6 (daria ~64). Razões medidas nesta malha: ~32.8–33.6.
+  const Rational erros[3] = {rkf_error_at(8), rkf_error_at(16), rkf_error_at(32)};
+  for (std::size_t index = 0; index < 2; ++index)
+    check(erros[index] > canon_rat_mul(erros[index + 1], Rational(20)) &&
+              erros[index] < canon_rat_mul(erros[index + 1], Rational(52)),
+          "EDO-R-MULT refinamento: err(h)/err(h/2) entre 20 e 52 — assíntota ≈32 compatível com ORDEM 5");
+}
+
+void test_rmult_golden_decaimento() {
+  // GOLDEN central: y'=-2y em [0,1], tol 1e-10 ⇒ y(1)=e^-2 dentro de 1e-7 (§M2 tol_decimal/numeric).
+  const OdeSolution solution =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, rkf_options(10));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-R-MULT GOLDEN: RKF 4(5) alcança a borda com reached exato");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                     Rational(1353352832366127LL, 10000000000000000LL), 7),
+        "EDO-R-MULT GOLDEN: y(1) = e^-2 = 0.1353352832366127 dentro de 1e-7 (alvo independente)");
+  check(solution.branches[0].values[0].front().bound == BoundKind::Unknown,
+        "EDO-R-MULT: nós seguem Unknown — estimativa local nunca vira cota (F10/D10)");
+  // GOLDEN de MEIO-PASSO (S4-1 da QA): 1/2 NÃO é nó nesta malha, logo o valor sai da linha Hermite
+  // DENSE — que só é correta porque famílias sem FSAL REAMOSTRAM f(t+h,y_{n+1}) em right_slope_of.
+  // Alvos independentes truncados em 15 casas: e^-1 = 0.367879441171442, e^-0.5 = 0.606530659712633.
+  // Erros medidos hoje: 3.3e-9 no meio-passo e 4.3e-9 no quarto — banda 1e-7 pega a deriva de 1.7e-5
+  // que a REMOÇÃO da reamostra de borda produziria (controle demonstrado no PACKAGE do lote).
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1, 2)),
+                     Rational(367879441171442LL, 1000000000000000LL), 7) &&
+            !solution.branches[0].derivs.empty(),
+        "EDO-R-MULT GOLDEN de meio-passo: y(1/2) = e^-1 dentro de 1e-7 VIA linha densa (não é nó)");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1, 4)),
+                     Rational(606530659712633LL, 1000000000000000LL), 7),
+        "EDO-R-MULT GOLDEN de meio-passo: y(1/4) = e^-0.5 dentro de 1e-7 (segundo ponto denso)");
+  // ERRATA medida: o controlador compartilhado faz esta família gastar MENOS amostras que o DP5 na
+  // MESMA tolerância declarada (328 vs 1362 medidos neste lote). Assert é relacional, não literal.
+  const OdeSolution dopr =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, adaptive_options(10));
+  check(solution.evaluations < dopr.evaluations && solution.steps < dopr.steps,
+        "EDO-R-MULT: mesmo problema/tolerância ⇒ menos passos e menos amostras que AdaptiveRungeKutta");
+}
+
+void test_rmult_invariante_acoplado() {
+  // FATO GEOMÉTRICO independente da solução fechada: x'=y, y'=-x preserva x²+y² = 1.
+  const OdeSolution solution =
+      ode_solve_numeric(harmonic_system(), OdeRange{number(0), one()}, rkf_options(10));
+  check(solution.status == NumericStatus::Converged,
+        "EDO-R-MULT B1: sistema 2×2 acoplado converge no RKF 4(5)");
+  const Interpolant& branch = solution.branches[0];
+  bool inside_band = true;
+  for (std::size_t node = 0; node < branch.nodes.size(); ++node) {
+    const Rational x = branch.values[0][node].value;
+    const Rational y = branch.values[1][node].value;
+    const Rational radius_sq = canon_rat_add(canon_rat_mul(x, x), canon_rat_mul(y, y));
+    if (!rational_near(radius_sq, Rational(1), Rational(1, 1000000))) inside_band = false;
+  }
+  check(inside_band,
+        "EDO-R-MULT B1: invariante x²+y² = 1 preservado em TODOS os nós (±1e-6, fato geométrico)");
+}
+
+OdeSystem constant_zero_system() {
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), number(0))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(3))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+OdeSystem null_init_decay() {
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+                                 mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(0))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+OdeSystem mild_stiff_pair() {   // λ = (-1, -1000): rigidez LEVE, razões de escala 1000
+  const Expression y = symbol("y");
+  const Expression z = symbol("z");
+  OdeSystem system;
+  system.equations = {
+      cond_equal(derivative_term(y, {1}), mul({number(-1), custom_function(y.symbol_identity(), {X()})})),
+      cond_equal(derivative_term(z, {1}),
+                 mul({number(-1000), custom_function(z.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1)),
+                       cond_equal(custom_function(z.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y, z};
+  system.variable = X();
+  return system;
+}
+
+void test_rmult_corpus_adversarial() {
+  // Adversarial A1/A2: problema constante e init nulo exigem VALOR EXATO (sem erro de truncamento).
+  const OdeSolution constant =
+      ode_solve_numeric(constant_zero_system(), OdeRange{number(0), one()}, rkf_options(10));
+  check(constant.status == NumericStatus::Converged && !constant.branches.empty(),
+        "EDO-R-MULT adversarial: y'=0 converge com ramo publicado");
+  if (constant.branches.empty()) return;                 // recusa nomeada já reportada acima
+  check(interpolate(constant.branches[0], 0, Rational(1)).value == Rational(3),
+        "EDO-R-MULT adversarial: y'=0 mantém init EXATO em todos os nós (3/1 sem deriva)");
+  const OdeSolution nullish =
+      ode_solve_numeric(null_init_decay(), OdeRange{number(0), one()}, rkf_options(10));
+  check(!nullish.branches.empty() && nullish.status == NumericStatus::Converged &&
+            interpolate(nullish.branches[0], 0, Rational(1)).value == Rational(0),
+        "EDO-R-MULT adversarial: init nulo permanece exatamente zero (solução trivial)");
+}
+
+void test_rmult_rigidez_leve() {
+  // Adversarial A3: rigidez LEVE — componente lenta vale e^-1 e a rápida decai a ~0 (não explode).
+  const OdeSolution stiff =
+      ode_solve_numeric(mild_stiff_pair(), OdeRange{number(0), one()}, rkf_options(10));
+  check(stiff.status == NumericStatus::Converged && stiff.branches.size() == 1 &&
+            stiff.branches[0].values.size() == 2,
+        "EDO-R-MULT adversarial: sistema rígido leve publica duas componentes");
+  if (stiff.branches.size() != 1 || stiff.branches[0].values.size() != 2) return;
+  check(approx_value(interpolate(stiff.branches[0], 0, Rational(1)),
+                     Rational(367879441171442LL, 1000000000000000LL), 7),
+        "EDO-R-MULT adversarial: componente lenta y(1) = e^-1 em sistema rígido leve");
+  check(rational_near(interpolate(stiff.branches[0], 1, Rational(1)).value, Rational(0),
+                      Rational(1, 10000000000)),
+        "EDO-R-MULT adversarial: componente rápida λ=-1000 decai para ~0 (|y| ≤ 1e-10)");
+}
+
+void test_rmult_passo_grande_e_retrogrado() {
+  // Adversarial A4: passo inicial GRANDE demais para a tolerância — o controlador encolhe e ainda
+  // chega à borda (nunca publicar borda alcançada sem evoluir o passo inteiro).
+  const OdeSolution coarse_start =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, rkf_options(10, 2));
+  check(coarse_start.status == NumericStatus::Converged &&
+            coarse_start.steps > 1 && coarse_start.reached == Rational(1),
+        "EDO-R-MULT adversarial: passo inicial 1/2 encolhe e alcança a borda (não estaciona)");
+  check(approx_value(interpolate(coarse_start.branches[0], 0, Rational(1)),
+                     Rational(1353352832366127LL, 10000000000000000LL), 7),
+        "EDO-R-MULT adversarial: y(1) = e^-2 apesar do passo inicial grande");
+  // Adversarial A5: marcha retrograda y'=-y de 0 até -1 vale y(-1) = e^{+1} = 2.718281828459045.
+  const OdeSolution backward =
+      ode_solve_numeric(decay_system(-1), OdeRange{number(-1), number(0)}, rkf_options(10));
+  check(backward.status == NumericStatus::Converged && backward.reached == Rational(-1),
+        "EDO-R-MULT adversarial: integração para trás alcança -1 exato");
+  check(approx_value(interpolate(backward.branches[0], 0, Rational(-1)),
+                     Rational(2718281828459045LL, 1000000000000000LL), 7),
+        "EDO-R-MULT adversarial: y(-1) = e^{+1} = 2.718281828459045 dentro de 1e-7");
+}
+
+void test_rmult_ausencias_honestas() {
+  // Negativos: fora do contrato contínuo a ausência é estruturada, jamais número plausível.
+  OdeOptions discreto = rkf_options(10);
+  discreto.difference_order = 2;
+  check(ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, discreto).failure ==
+            FailureKind::NotSupported,
+        "EDO-R-MULT negativo: difference_order != 0 segue NotSupported no RKF 4(5)");
+  OdeOptions zero_tol = rkf_options(10);
+  zero_tol.abs_tol = Rational(0);
+  check(ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, zero_tol).failure ==
+            FailureKind::InvalidArgument,
+        "EDO-R-MULT negativo: abs_tol=0 vira InvalidArgument (nunca passo infinito fingido)");
+  OdeOptions starved = rkf_options(10);
+  starved.max_steps = 20;
+  const OdeSolution short_run =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, starved);
+  check(short_run.status != NumericStatus::Converged && short_run.reached < Rational(1),
+        "EDO-R-MULT negativo: teto de passos dá parada tipada com solução parcial (nunca Converged)");
+  OdeOptions bdf;                                  // método sem corpo continua ausente (NUM-03/CPL-07)
+  bdf.method = OdeMethod::BDF;
+  check(ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, bdf).failure ==
+            FailureKind::NotSupported,
+        "EDO-R-MULT negativo: BDF segue recusado nomeadamente (nenhum rótulo falso novo)");
+}
+
+void test_rmult_enum_append_only() {
+  // DEC-35 (append-only): os SETE valores legados mantêm números bit-a-bit idênticos e o novo valor
+  // entra depois de todos. Dump medido antes/depois pelo orquestrador: auto=0 … adaptive=6, novo=7.
+  check(OdeMethod::Auto == static_cast<OdeMethod>(0) && OdeMethod::Adams == static_cast<OdeMethod>(1) &&
+            OdeMethod::BDF == static_cast<OdeMethod>(2) &&
+            OdeMethod::ExplicitRungeKutta == static_cast<OdeMethod>(3),
+        "EDO-R-MULT append-only: Auto/Adams/BDF/ExplicitRungeKutta conservam 0..3");
+  check(OdeMethod::ImplicitRungeKutta == static_cast<OdeMethod>(4) &&
+            OdeMethod::Extrapolation == static_cast<OdeMethod>(5) &&
+            OdeMethod::AdaptiveRungeKutta == static_cast<OdeMethod>(6) &&
+            OdeMethod::RungeKuttaFehlberg45 == static_cast<OdeMethod>(7),
+        "EDO-R-MULT append-only: Implicit/Extrapolation/Adaptive conservam 4..6 e o novo vale 7");
+  check(std::string(ode_method_name(OdeMethod::RungeKuttaFehlberg45)) == "runge-kutta-fehlberg-45" &&
+            std::string(ode_method_name(OdeMethod::RungeKuttaFehlberg45)) !=
+                std::string(ode_method_name(OdeMethod::AdaptiveRungeKutta)),
+        "EDO-R-MULT: nome kebab próprio estável e distinguível do adaptativo anterior");
+  // Contrato C1: determinismo campo a campo (mesma entrada ⇒ mesma saída, incluindo contagens).
+  const OdeSolution once = ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, rkf_options(10));
+  const OdeSolution twice = ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, rkf_options(10));
+  check(once.steps == twice.steps && once.evaluations == twice.evaluations &&
+            interpolate(once.branches[0], 0, Rational(1, 2)).value ==
+                interpolate(twice.branches[0], 0, Rational(1, 2)).value,
+        "EDO-R-MULT C1: integração é determinística (repetição dá saída idêntica campo a campo)");
+}
+
+
+void register_odo_rmult_scenarios() {
+  scenario("rmult_tabela_exata_e_controles", test_rmult_tabela_exata_e_controles);
+  scenario("rmult_ordem_empirica", test_rmult_ordem_empirica);
+  scenario("rmult_golden_decaimento", test_rmult_golden_decaimento);
+  scenario("rmult_invariante_acoplado", test_rmult_invariante_acoplado);
+  scenario("rmult_corpus_adversarial", test_rmult_corpus_adversarial);
+  scenario("rmult_rigidez_leve", test_rmult_rigidez_leve);
+  scenario("rmult_passo_grande_e_retrogrado", test_rmult_passo_grande_e_retrogrado);
+  scenario("rmult_ausencias_honestas", test_rmult_ausencias_honestas);
+  scenario("rmult_enum_append_only", test_rmult_enum_append_only);
+}
+
 void register_edo007_scenarios() {
   scenario("ado007_pece_decaimento", test_ado007_pece_decaimento);
   scenario("ado007_acordo_com_adaptativo", test_ado007_acordo_com_adaptativo);
@@ -1712,6 +2022,7 @@ void register_num03_scenarios() {
   scenario("num03_condicoes_adversariais", test_num03_condicoes_adversariais);
   register_odo_scenarios();   // lote EDO junto daqui: mantém simmath_suite_numeric_solver sob o teto
   register_edo007_scenarios();   // EDO-007 multistep junto daqui: mesma disciplina de teto
+  register_odo_rmult_scenarios();   // EDO-R-MULT (DEC-35) RKF 4(5) junto daqui: mesma disciplina
 }
 
 static int symmath_suite_numeric_solver() {

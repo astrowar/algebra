@@ -2610,6 +2610,31 @@ void test_bug05c_mixed_partial_surface() {
         "canal de variáveis recusa operador só-de-ordens com motivo estruturado");
 }
 
+// EDO-R-MULT / DEC-35 — superfície pública do integrador RKF 4(5). REGRA-PIN-ATOMICO: este bloco
+// viaja no MESMO commit do enumerador em include/symmath/numeric/ode.hpp. Congela os SETE nomes
+// kebab legados junto porque string pública é âncora citada por docs/tests (convenções R3/R4): sem
+// pin aqui, um rename acidental passaria funcional e quebraria consumidor externo em silêncio.
+void test_odo_rmult_enum_surface() {
+  group("odo_rmult_enum_append_only");
+  check((int)OdeMethod::Auto == 0 && (int)OdeMethod::Adams == 1 && (int)OdeMethod::BDF == 2 &&
+            (int)OdeMethod::ExplicitRungeKutta == 3 && (int)OdeMethod::ImplicitRungeKutta == 4 &&
+            (int)OdeMethod::Extrapolation == 5 && (int)OdeMethod::AdaptiveRungeKutta == 6 &&
+            (int)OdeMethod::RungeKuttaFehlberg45 == 7,
+        "[EDO-R-MULT/DEC-35] append-only: legados 0..6 bit-a-bit intactos e o novo entra em 7");
+  check(std::string(ode_method_name(OdeMethod::Auto)) == "auto" &&
+            std::string(ode_method_name(OdeMethod::Adams)) == "adams" &&
+            std::string(ode_method_name(OdeMethod::BDF)) == "bdf" &&
+            std::string(ode_method_name(OdeMethod::ExplicitRungeKutta)) == "explicit-runge-kutta" &&
+            std::string(ode_method_name(OdeMethod::ImplicitRungeKutta)) == "implicit-runge-kutta" &&
+            std::string(ode_method_name(OdeMethod::Extrapolation)) == "extrapolation" &&
+            std::string(ode_method_name(OdeMethod::AdaptiveRungeKutta)) == "adaptive-runge-kutta",
+        "[EDO-R-MULT/DEC-35] nomes kebab LEGADOS congelados sem mudança de grafia");
+  check(std::string(ode_method_name(OdeMethod::RungeKuttaFehlberg45)) == "runge-kutta-fehlberg-45" &&
+            std::string(ode_method_name(OdeMethod::RungeKuttaFehlberg45)) !=
+                std::string(ode_method_name(OdeMethod::AdaptiveRungeKutta)),
+        "[EDO-R-MULT/DEC-35] RKF 4(5) tem nome kebab próprio estável e distinguível");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2631,7 +2656,8 @@ static int symmath_suite_api_shape() {
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
     &test_special_function_surface, &test_composition_channel_surface,
     &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface,
-    &test_bug05c_mixed_partial_surface, &test_dec33_o1_function_predicate_surface};
+    &test_bug05c_mixed_partial_surface, &test_dec33_o1_function_predicate_surface,
+    &test_odo_rmult_enum_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

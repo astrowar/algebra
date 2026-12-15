@@ -25,7 +25,10 @@
 //     logo NÃO promete tolerância nenhuma (pedir é aceitável; prometer seria fingir);
 //   CORRIGIDO: method — pedir BDF/ImplicitRungeKutta/Extrapolation devolve ausência
 //     estruturada NotSupported (antes rodava RK4 silencioso: fingir integração, classe do CPL-07);
-//     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta e (EDO-007) Adams são aceitos;
+//     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta, (EDO-007) Adams e (EDO-R-MULT/DEC-35)
+//     RungeKuttaFehlberg45 são aceitos; BDF/ImplicitRungeKutta/Extrapolation seguem SEM corpo e
+//     devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
+//     medida inválida, ver o bloco das tabelas mais abaixo — superfície não nasce sem corpo);
 //     difference_order != 0 também vira ausência (não há
 //     diferença discreta neste contrato);
 //   GAP documentado: goals.accuracy_digits (dígitos dos nós vinham só de working_digits; respeitar
@@ -63,6 +66,7 @@ const char* ode_method_name(OdeMethod method) {
     case OdeMethod::ImplicitRungeKutta: return "implicit-runge-kutta";
     case OdeMethod::Extrapolation: return "extrapolation";
     case OdeMethod::AdaptiveRungeKutta: return "adaptive-runge-kutta";
+    case OdeMethod::RungeKuttaFehlberg45: return "runge-kutta-fehlberg-45";   // EDO-R-MULT (DEC-35)
   }
   return "?";
 }
@@ -465,6 +469,52 @@ const DpPair kDP_ROWS[5][5] = {
 const DpPair kDP_B5[6] = {{35, 384}, {0, 1}, {500, 1113}, {125, 192}, {-2187, 6784}, {11, 84}};
 const DpPair kDP_B4[6] = {{1, 12}, {0, 1}, {10, 21}, {5, 12}, {0, 1}, {1, 42}};   // par embutido
 
+// ============ EDO-R-MULT (DEC-35): RKF 4(5) de Fehlberg sobre o MESMO machinery adaptativo ============
+//
+// DECISÃO VINCULANTE (DEC-35 = opção B do STOP-and-report): só ESTA família entra no lote.
+// `BogackiShampine32` NÃO foi reservado no enum — a tabela que circula foi medida INVÁLIDA nesta
+// frente (ordem empírica ~1 sob DUAS convenções de tempo de nó e momento de ordem 3 FALSE), logo
+// exige derivação de coeficientes antes de existir superfície. Superfície só nasce junto com corpo.
+//
+// As tabelas abaixo são EXATAS (inteiros num/den) e auto-verificáveis por identidade interna:
+//   * cada linha soma EXATAMENTE à abscissa do estágio que alimenta (sum(kRKF_ROWS[s]) ==
+//     kRKF_NODES[s]), mesma disciplina dos pins do DP5;
+//   * Σb5 = Σb4 = 1 e os momentos Σ b_i·c_i^k = 1/(k+1) fecham até ordem 5 (b5) e ordem 4 (par);
+//   * ORDEM EMPÍRICA medida por refinamento em y'=-y contra exp(-1): taxa log2 ≈ 5.03–5.11 para
+//     b5 e 4.07–4.27 para o par embarcado; controle negativo com um coeficiente corrupto cai a
+//     ~1 (prova de que a medição consegue falhar).
+// ARMADILHA registrada: a soma da linha que alimenta o estágio k5 vale 12/13, NÃO o 12/16 (=3/4)
+// frequentemente publicado em tabelas secundárias. 12/13 é o valor CONSISTENTE (reproduzido pelas
+// identidades acima e pela ordem empírica); copiar 12/16 quebraria a coluna de nós.
+typedef const DpPair (*RkfRows)[5];
+struct RkFamily {
+  const DpPair* nodes;              // abscissas c2..c6 na convenção histórica deste arquivo
+  RkfRows rows;                     // linha s combina estágios 0..s-1 e alimenta o estágio s+1
+  const DpPair* high;               // estimador de ordem alta (usada como solução publicada)
+  const DpPair* low;                // par embarcado de ordem baixa (base da estimativa local)
+  int stages;                       // estágios amostrados por tentativa
+  bool last_stage_at_target;        // true quando o último estágio já cai em t+h (FSAL do DP5)
+};
+
+const DpPair kRKF_NODES[5] = {{1, 4}, {3, 8}, {12, 13}, {1, 1}, {1, 2}};   // c2..c6
+
+const DpPair kRKF_ROWS[5][5] = {
+    {{1, 4}, {0, 1}, {0, 1}, {0, 1}, {0, 1}},                                // k2
+    {{3, 32}, {9, 32}, {0, 1}, {0, 1}, {0, 1}},                              // k3
+    {{1932, 2197}, {-7200, 2197}, {7296, 2197}, {0, 1}, {0, 1}},             // k4
+    {{439, 216}, {-8, 1}, {3680, 513}, {-845, 4104}, {0, 1}},                // k5
+    {{-8, 27}, {2, 1}, {-3544, 2565}, {1859, 4104}, {-11, 40}},              // k6
+};
+
+const DpPair kRKF_B5[6] = {{16, 135}, {0, 1}, {6656, 12825}, {28561, 56430}, {-9, 50}, {2, 55}};
+const DpPair kRKF_B4[6] = {{25, 216}, {0, 1}, {1408, 2565}, {2197, 4104}, {-1, 5}, {0, 1}};
+
+// Família = tabelas + política de linha densa. O machinery de passo é compartilhado e a ordem dos
+// operadores em double NÃO muda para nenhuma das duas famílias (DP5 passa a própria família), logo
+// os valores publicados dele não mudam um bit — drift-zero medido por corpus congelado PRE-vs-POST.
+const RkFamily kDP_FAMILY = {kDP_NODES, kDP_ROWS, kDP_B5, kDP_B4, 6, true};
+const RkFamily kRKF_FAMILY = {kRKF_NODES, kRKF_ROWS, kRKF_B5, kRKF_B4, 6, false};
+
 double dp_weight(const DpPair& pair) {
   return static_cast<double>(pair.num) / static_cast<double>(pair.den);
 }
@@ -475,18 +525,21 @@ Rational dp_rat(long long numerator, long long denominator) {
 }
 
 // Tempo do nó do estágio: t + step·c_i em ARITMÉTICA RACIONAL exata (como o meio-passo do RK4).
-Rational dp_node_time(const Rational& t, const Rational& step, int stage) {
-  return canon_rat_add(t, canon_rat_mul(step, dp_rat(kDP_NODES[stage].num, kDP_NODES[stage].den)));
+Rational stage_node_time(const Rational& t, const Rational& step, int stage,
+                         const RkFamily& family) {
+  return canon_rat_add(t,
+                       canon_rat_mul(step, dp_rat(family.nodes[stage].num, family.nodes[stage].den)));
 }
 
 // Estado do estágio: state + h·Σ_j w(stage,j)·k[j] (combinação em double, como o RK4).
-std::vector<double> dp_stage_state(const std::vector<double>& state, double h,
-                                   const std::vector<std::vector<double>>& stages, int stage) {
+std::vector<double> stage_state_from_rows(const std::vector<double>& state, double h,
+                                          const std::vector<std::vector<double>>& stages, int stage,
+                                          const RkFamily& family) {
   std::vector<double> next(state.size());
   for (std::size_t component = 0; component < state.size(); ++component) {
     double acc = state[component];
     for (int weight_index = 0; weight_index <= stage; ++weight_index)
-      acc += h * dp_weight(kDP_ROWS[stage][weight_index]) * stages[weight_index][component];
+      acc += h * dp_weight(family.rows[stage][weight_index]) * stages[weight_index][component];
     next[component] = acc;
   }
   return next;
@@ -524,25 +577,40 @@ struct DpAttempt {
 
 // Uma tentativa completa: 6 estágios amostrados via sample_slopes (nós racionais exatos); polo
 // (amostra não-finita) devolve nullopt e quem chama encolhe o passo, como no RK4.
-std::optional<DpAttempt> dp_attempt(const CoupledShape& shape, const Rational& t,
-                                    const std::vector<double>& state, const Rational& step,
-                                    double h, long long digits, const WalkState& walk) {
-  std::vector<std::vector<double>> stages(6);
+// Uma tentativa completa: `family.stages` estágios amostrados via sample_slopes (nós racionais
+// exatos); polo (amostra não-finita) devolve nullopt e quem chama encolhe o passo, como no RK4.
+std::optional<DpAttempt> stepper_attempt(const CoupledShape& shape, const Rational& t,
+                                         const std::vector<double>& state, const Rational& step,
+                                         double h, long long digits, const WalkState& walk,
+                                         const RkFamily& family) {
+  std::vector<std::vector<double>> stages(static_cast<std::size_t>(family.stages));
   const auto first = sample_slopes(shape, t, state, digits);
   if (!first) return std::nullopt;
   stages[0] = *first;
-  for (int stage = 1; stage < 6; ++stage) {
-    const auto slope = sample_slopes(shape, dp_node_time(t, step, stage - 1),
-                                     dp_stage_state(state, h, stages, stage - 1), digits);
+  for (int stage = 1; stage < family.stages; ++stage) {
+    const auto slope = sample_slopes(shape, stage_node_time(t, step, stage - 1, family),
+                                     stage_state_from_rows(state, h, stages, stage - 1, family),
+                                     digits);
     if (!slope) return std::nullopt;
-    stages[stage] = *slope;
+    stages[static_cast<std::size_t>(stage)] = *slope;
   }
   DpAttempt attempt;
-  attempt.next = dp_solution_vector(state, h, stages, kDP_B5);
-  attempt.right = stages[5];
-  const auto fourth = dp_solution_vector(state, h, stages, kDP_B4);
-  attempt.error_ratio = dp_error_norm(attempt.next, fourth, walk.tol_abs, walk.tol_rel);
+  attempt.next = dp_solution_vector(state, h, stages, family.high);
+  attempt.right = stages[static_cast<std::size_t>(family.stages - 1)];
+  const auto lower = dp_solution_vector(state, h, stages, family.low);
+  attempt.error_ratio = dp_error_norm(attempt.next, lower, walk.tol_abs, walk.tol_rel);
   return attempt;
+}
+
+// Reta nodal à DIREITA do passo: quem é FSAL usa o estágio já amostrado em t+h (custo zero). Quem
+// NÃO é (RKF45 tem último estágio em c=1/2) precisa amostrar f(t+h, y_{n+1}) — sem isso a linha
+// Hermite guardaria a reta de OUTRO ponto rotulada como borda do passo.
+std::optional<std::vector<double>> right_slope_of(const RkFamily& family, const CoupledShape& shape,
+                                                 const WalkState& walk, const Rational& step,
+                                                 const std::vector<double>& next,
+                                                 const std::vector<double>& stored) {
+  if (family.last_stage_at_target) return stored;
+  return sample_slopes(shape, canon_rat_add(walk.current, step), next, walk.digits);
 }
 
 // Passos ACEITOS no estado completo + nó armazenado (disciplina do RK4: overshoot aparado em
@@ -587,25 +655,33 @@ std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_ou
   return num_detail::rational_to_double(step_out);
 }
 
-Advance advance_dp(WalkState& walk, const CoupledShape& shape) {
+// Polo em qualquer ponto do passo (num estágio interno OU na reta de borda): encolhe pela metade e
+// informa se ainda há marcha. Piso alcançado ou encolhimentos sem fim => Stalled (parada honesta,
+// jamais passo 0 silencioso). Uniformiza os dois sítios que antes duplicavam este bloco.
+Advance shrink_after_pole(WalkState& walk, const Rational& step) {
+  walk.step = detail::rat_half(step);
+  walk.shrinks++;
+  if (rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
+  return Advance::Shrink;
+}
+
+Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFamily& family) {
   Rational step;
   const auto converted = dp_effective_step(walk, step);
   if (!converted || *converted == 0.0) return Advance::Stalled;
   const double h = *converted;
-  const auto attempt = dp_attempt(shape, walk.current, walk.state, step, h, walk.digits, walk);
-  if (!attempt) {                                     // polo: encolhe como no RK4 histórico
-    walk.step = detail::rat_half(step);
-    walk.shrinks++;
-    if (rat_abs(walk.step) < walk.min_step || walk.shrinks > 512) return Advance::Stalled;
-    return Advance::Shrink;
-  }
+  const auto attempt =
+      stepper_attempt(shape, walk.current, walk.state, step, h, walk.digits, walk, family);
+  if (!attempt) return shrink_after_pole(walk, step);
+  const auto right = right_slope_of(family, shape, walk, step, attempt->next, attempt->right);
+  if (!right) return shrink_after_pole(walk, step);
   walk.attempts++;
   if (attempt->error_ratio > 1.0) {                   // REJEITA: erro>1 ⇒ fator do controlador < 1
     walk.step = dp_resized_step(step, dp_control_factor(attempt->error_ratio));
     if (rat_abs(walk.step) < walk.min_step) return Advance::Stalled;
     return Advance::Shrink;
   }
-  dp_commit(walk, step, attempt->next, attempt->right);
+  dp_commit(walk, step, attempt->next, *right);
   double grown = dp_control_factor(attempt->error_ratio);
   if (walk.step_ceiling && walk.current != walk.target) {
     const double limit = double_of(*walk.step_ceiling) / std::fabs(h);
@@ -634,14 +710,16 @@ bool read_tolerance(const OdeOptions& options, WalkState& walk) {
   return true;
 }
 
-long long adaptive_attempt_cap(const OdeOptions& options, std::size_t components) {
-  const long long per_attempt = 6 * static_cast<long long>(components ? components : 1);
+long long adaptive_attempt_cap(const OdeOptions& options, std::size_t components, int stages) {
+  const long long per_attempt =
+      static_cast<long long>(stages) * static_cast<long long>(components ? components : 1);
   const long long cap = per_attempt > 0 ? options.limits.max_evaluations / per_attempt : 1;
   return cap < 1 ? 1 : cap;
 }
 
 OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial,
-                         const OdeRange& range, const OdeOptions& options) {
+                         const OdeRange& range, const OdeOptions& options,
+                         const RkFamily& family) {
   OdeSolution solution;
   Interpolant interpolant;
   interpolant.values.resize(initial.values.size());
@@ -652,9 +730,13 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
     return solution;
   }
   NumericStatus status = NumericStatus::Converged;
-  const long long attempt_cap = adaptive_attempt_cap(options, initial.values.size());
+  const long long attempt_cap =
+      adaptive_attempt_cap(options, initial.values.size(), family.stages);
   while (walk.current != walk.target && walk.steps < walk.step_cap && walk.attempts < attempt_cap) {
-    if (advance_dp(walk, shape) == Advance::Stalled) { status = NumericStatus::StepTooSmall; break; }
+    if (advance_stepper(walk, shape, family) == Advance::Stalled) {
+      status = NumericStatus::StepTooSmall;
+      break;
+    }
   }
   if (status == NumericStatus::Converged && walk.current != walk.target)
     status = NumericStatus::EvaluationLimit;          // orçamento alcançado: ausência honesta
@@ -662,7 +744,14 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
   solution.status = status;
   solution.reached = walk.current;
   solution.steps = walk.steps;
-  solution.evaluations = walk.attempts * 6 * static_cast<long long>(initial.values.size());
+  // Amostras escalares totais: estágios por tentativa MAIS a amostra extra de borda que famílias
+  // sem FSAL gastam por passo aceito (RKF45 tem último estágio em c=1/2 e precisa dela para a linha
+  // densa). Contar só os estágios subnotaria o custo real desta frente.
+  const long long per_step =
+      family.last_stage_at_target ? 0 : static_cast<long long>(walk.steps);
+  solution.evaluations =
+      (walk.attempts * static_cast<long long>(family.stages) + per_step) *
+      static_cast<long long>(initial.values.size());
   solution.failure =
       status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
   return solution;
@@ -857,7 +946,8 @@ OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
   if (options.difference_order != 0) return OdeSolution{};   // ordem discreta não é este contrato
   const bool adaptive = options.method == OdeMethod::AdaptiveRungeKutta;
   const bool adams = options.method == OdeMethod::Adams;    // slot do enum JÁ existia (preenchido)
-  if (!adaptive && !adams && options.method != OdeMethod::Auto &&
+  const bool rkf45 = options.method == OdeMethod::RungeKuttaFehlberg45;   // EDO-R-MULT (DEC-35)
+  if (!adaptive && !adams && !rkf45 && options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
     return OdeSolution{};
   const auto shape = coupled_shape(system);
@@ -870,7 +960,8 @@ OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
     return incomplete;
   }
   if (adams) return run_adams(*shape, *initial, range, options);
-  return adaptive ? run_adaptive(*shape, *initial, range, options)
+  if (rkf45) return run_adaptive(*shape, *initial, range, options, kRKF_FAMILY);
+  return adaptive ? run_adaptive(*shape, *initial, range, options, kDP_FAMILY)
                   : run_rk4(*shape, *initial, range, options);
 }
 
