@@ -1264,21 +1264,34 @@ void test_dec34_cauda_publicacao_nao_racional() {
 void test_dec34_cauda_residuo_e_controles() {
   group("dec34_cauda_residuo_controles");
   const Expression x = X();
-  // RESÍDUO DEC-34-R1 (probe @e1d04a5 refuta a premissa do árbitro): limit(arctan x, +∞) devolve
-  // Unknown — limit_detail cobre Sin/Cos/Exp no infinito, ArcTan NÃO. Logo ∫₀^∞ dx/(1+x²)=π/2
-  // PERMANECE ausência mesmo com o gate aritmético relaxado (gates internos intactos por decisão:
-  // PROIBIDO publicar com limit != Exists). Pin vira publicação quando a regra de arco chegar.
+  // HISTÓRIA (pin transitório preservado): este bloco pinava a lacuna DEC-34-R1 (limit(arctan,+∞)
+  // Unknown ⇒ ∫₀^∞ dx/(1+x²) barrado no gate limit==Exists) COM A CONDIÇÃO DO FLIP GRAVADA
+  // ("Pin vira publicação quando a regra de arco chegar"). A condição foi EXECUTADA pela regra
+  // arctan_tail ([DEC-34-R1], src/calculus/limit_detail.cpp) neste commit — repin AUTORIZADO por
+  // DEC-34-R2. Oráculo dps=80: |atan(T)∓π/2|≤1/T + GL-64 err=2.6e-49 (tmp/dec34r1/oracle_output.txt).
   const LimitResult arco_caudo = limit(arctan(x), limit_point(X(), positive_infinity()));
-  check(arco_caudo.status == LimitStatus::Unknown && !arco_caudo.resolved(),
-        "dec34-r1: [DEC-34-R1] lim arctan@+∞ = Unknown hoje — pré-condição da lacuna residual "
-        "pinada (arc-tangent limit rule fora do escopo DEC-34)");
+  check(arco_caudo.status == LimitStatus::Exists && arco_caudo.resolved() &&
+            equivalent(arco_caudo.value, mul({rational(1, 2), constant("pi")})),
+        "dec34-r1: [DEC-34-R1/R2] FLIPADO — lim arctan@+∞ = π/2 publicado (ramo principal Real, "
+        "unconditional; era Unknown até arctan_tail entrar neste commit)");
+  const LimitResult arco_neg = limit(arctan(x), limit_point(X(), negative_infinity()));
+  check(arco_neg.status == LimitStatus::Exists && arco_neg.resolved() &&
+            equivalent(arco_neg.value, mul({rational(-1, 2), constant("pi")})),
+        "dec34-r1-neg: [DEC-34-R2] par simétrico — lim arctan@−∞ = −π/2 (simetria ímpar do ramo "
+        "principal; mesma borda que o pin transitório declarou)");
   const IntegrationResult atan_cauda = integrate_definite(
       number(1) / (make_add({pow(x, number(2)), number(1)})),
       IteratedRange{X(), number(0), positive_infinity()}, no_const());
-  check(atan_cauda.status == IntegrationStatus::Unevaluated &&
-            atan_cauda.failure == FailureKind::NotSupported && !atan_cauda.resolved(),
-        "dec34-n1: [DEC-34 controle] ∫₀^∞ dx/(1+x²) CONTINUA recusado (π/2 vale — oráculo "
-        "SymPy/Gauss-Legendre; falta limit(ArcTan@∞), não o gate aritmético; nunca palpite)");
+  check(atan_cauda.status == IntegrationStatus::Closed && atan_cauda.resolved() &&
+            equivalent(atan_cauda.value, mul({rational(1, 2), constant("pi")})),
+        "dec34-n1: [DEC-34-R1/R2] FLIPADO — ∫₀^∞ dx/(1+x²) = π/2 Closed: a cauda arctan destravou "
+        "o gate interno limit==Exists do fold generalizado (GL64 dps80 [numeric-evidence])");
+  // GUARDA da QA (atendida): o flip NÃO carrega outras classes — log@+∞ e sin@∞ permanecem sem
+  // valor publicado (PASSA-A-SER-PROIBIDO da DEC-34-R2; ausências nominais reafirmadas aqui).
+  check(limit(log(x), limit_point(X(), positive_infinity())).status == LimitStatus::Unknown,
+        "dec34-guard-log: [DEC-34-R2] lim log@+∞ PERMANECE Unknown (log@∞ fora desta fatia)");
+  check(limit(sin(x), limit_point(X(), positive_infinity())).status == LimitStatus::Unknown,
+        "dec34-guard-sin: [DEC-34-R2] lim sin@∞ PERMANECE sem valor publicado (oscilante)");
 }
 
 }  // namespace

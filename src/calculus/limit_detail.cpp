@@ -949,6 +949,48 @@ std::optional<Expression> exponential_tail(const Expression& expression, const E
   return extreme_for(scale.is_negative() ? -1 : 1);               // expoente → +∞: ±∞
 }
 
+// [DEC-34-R1] cauda de arco-tangente: f = c·arctan(u) com u AFIM em x (inclinação ≠ 0). Em ±∞ o
+// argumento diverge e o RAMO PRINCIPAL unívoco do arctan em ℝ fecha o limite: +π/2 em +∞ e −π/2
+// em −∞, girado pelo sinal da inclinação. UNCONDITIONAL em Real SEM hypothesis do chamador:
+// ±π/2 são fatos incondicionais da análise real — ramo principal não depende de corte como log
+// (diferente do DEC-29) — logo condições vazias-provadas na publicação; NADA de BranchLimited.
+// Gate estrutural NO PADRÃO dos átomos Sen (:419)/Exp (:550): átomo ArcTan de arg único com
+// fn_identity vazio, fatores externos racionais concretos (estilo FactorMono) e affine_shape com
+// slope ≠ 0. ARGUMENTO OPCAO ⇒ AUSÊNCIA honesta, jamais palpite: arg não-affim (x²), coeficiente
+// simbólico ('a' não atribuível em Q), variável distinta ou inclinação zero seguem Unknown.
+// Domínio: este módulo é REAL por contrato (include/symmath/calculus/limit.hpp); direções
+// Complex/Angle são barradas ANTES daqui em limit.cpp::apply_point (medido: sin@0 resolve sob
+// TwoSided e cai em Unknown sob Complex — a barra precede todo dispatch), coerência com o gate
+// Real da injetividade exp (solve.cpp SOLV-F3): fora de ℝ não se publica limite de arctan.
+// Classe disjunta de exponential_tail ([DEF-INF]) pelo fn_kind (Exp × ArcTan); ordem registrada
+// mesmo assim depois dela.
+std::optional<Expression> arctan_tail(const Expression& expression, const Expression& variable,
+                                      ExtendedKind kind) {
+  std::vector<Expression> factors;
+  canon_flatten(expression, NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(expression);
+  Rational scale(1);
+  const Expression* tail = nullptr;
+  for (const Expression& factor : factors) {
+    const auto literal = factor.try_rational();
+    if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (tail || factor.type() != NodeType::Fn || factor.fn_kind() != FnKind::ArcTan ||
+        factor.args().size() != 1 || !factor.node()->fn_identity.empty())
+      return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
+    tail = &factor;
+  }
+  if (!tail) return std::nullopt;
+  const auto shape = calc_detail::affine_shape(tail->args()[0], variable);
+  if (!shape || shape->slope.is_zero()) return std::nullopt;   // opaco/invariante: ausência
+  if (scale.is_zero()) return number(0);
+  const int side = kind == ExtendedKind::PosInfinity ? 1 : -1;
+  const auto signed_coeff =
+      canon_rat_div(canon_rat_mul(scale, Rational(shape->slope.sign() * side)), Rational(2));
+  if (!signed_coeff) return std::nullopt;   // inalcançável (denominador=2): guarda honesta
+  std::vector<Expression> terms{canon_rat_expr(*signed_coeff), constant("pi")};
+  return combine_coefficients(std::move(terms));
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -960,6 +1002,16 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     result.value = *decay;
     TRACE_STEP("limit/exp_tail", expression, *decay,
                "cauda exponencial: e^{a.x+b} em +-inf vale 0 (expoente->-inf) ou +inf (expoente->+inf)");
+    return result;
+  }
+  // [DEC-34-R1] cauda de arco-tangente: c·arctan(a·x+b) fecha em c·(±π/2) pelo ramo principal
+  // unívoco em Real — regra UNCONDITIONAL (sem hypothesis do chamador); gates de ausência e o
+  // argumento de sonoridade completos comentados na regra.
+  if (const auto arcto = arctan_tail(expression, variable, kind)) {
+    result.status = LimitStatus::Exists;
+    result.value = *arcto;
+    TRACE_STEP("limit/arctan_tail", expression, *arcto,
+               "cauda arctan: c·arctan(a.x+b) em +-inf vale c·(+/-pi/2) (ramo principal Real)");
     return result;
   }
   auto parts = split_rat(expression, variable, budget);

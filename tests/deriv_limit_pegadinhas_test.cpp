@@ -732,6 +732,109 @@ void cpl10_ordem_dois_suite() {
   cpl10_adversariais();
 }
 
+// --- [DEC-34-R1/R2 fatia-2] caudas de arco-tangente em ±∞ ------------------------------
+// M1 (esperado calculado POR OUTRO MEIO): ±π/2 À MÃO — ramo principal ímpar atan(−x)=−atan(x),
+// fato incondicional da análise real em todo ℝ (não é convenção de ramo como log/DEC-29).
+// Oráculo independente dps=80 (tmp/dec34r1/oracle_output.txt, rotulado [numeric-evidence]):
+// assíntota |atan(T)∓π/2| ≤ 1/T para T=1e20/1e40 + simetria ímpar exata + composição
+// ∫₀^∞ dx/(1+x²)=π/2 por Gauss-Legendre PRÓPRIO GL-64 com erro 2.6e-49. WORKAROUND DECLARADO:
+// mpmath.quad quebrado neste host (py3.14×mpmath1.3) e sem numpy — mesma família de contorno
+// dos executores anteriores da missão DEC-34.
+// Formas canônicas pinadas por medição pré-land (M4 — dump é contrato; probe_forms_complex /
+// form_neg1 em tmp/dec34r1): mul(1/2,pi), mul(-1/2,pi), mul(3/2,pi), mul(-3/2,pi), pi, mul(-1,pi).
+void dec34r1_caudeas_simetricas() {
+  group("dec34r1_arctan_caudeas");
+  const Expression x = X();
+  const Expression neg_half_pi = mul({rational(-1, 2), constant("pi")});
+  limit_value("DEC34R1-pos", "[DEC-34-R1] ✅ lim[x→+∞] arctan x = π/2 — ramo principal unívoco em "
+                             "Real, UNCONDITIONAL sem hypothesis do chamador (oráculo dps80/GL64)",
+              arctan(x), pt_at(positive_infinity()), half_pi());
+  limit_value("DEC34R1-neg", "[DEC-34-R1] ✅ simetria ímpar: lim[x→−∞] arctan x = −π/2 (fato "
+                             "incondicional, não convenção de ramo)",
+              arctan(x), pt_at(negative_infinity()), neg_half_pi);
+  limit_value("DEC34R1-affim-offset", "[DEC-34-R1] ✅ offset afim não muda a cauda: lim[x→−∞] arctan(x+7) "
+                                      "= −π/2 (inclinação positiva ⇒ lado domina)",
+              arctan(make_add({x, number(7)})), pt_at(negative_infinity()), neg_half_pi);
+}
+
+// Escala RACIONAL concreta nos DOIS papéis — semântica medida e conferida À MÃO:
+//  * escala INTERNA (arg a·x): substituição u=a·x ⇒ a cauda depende só do SINAL da inclinação
+//    (mesma lição do offset afim) — atan(3x)@±∞ = ±π/2, jamais 3·π/2 (palpite refutado pelo probe);
+//  * escala EXTERNA (multiplicador c do átomo): publica c·(±1)/2·π por aritmética canon_rat_*
+//    exata; coeficientes 3/2 e −1 exercitam os dois ramos de combine_coefficients.
+void dec34r1_escala_racional() {
+  const Expression tres_x = mul({number(3), X()});
+  const Expression neg_half_pi = mul({rational(-1, 2), constant("pi")});
+  limit_value("DEC34R1-arg-3", "[DEC-34-R1] ✅ escala INTERNA não altera a cauda: lim[x→+∞] arctan(3x) "
+                               "= π/2 (u=3x à mão; só o sinal da inclinação importa)",
+              arctan(tres_x), pt_at(positive_infinity()), half_pi());
+  limit_value("DEC34R1-arg-3-neg", "[DEC-34-R1] ✅ simétrico: lim[x→−∞] arctan(3x) = −π/2",
+              arctan(tres_x), pt_at(negative_infinity()), neg_half_pi);
+  limit_value("DEC34R1-arg-menos2", "[DEC-34-R1] ✅ inclinação negativa gira o lado: "
+                                    "lim[x→+∞] arctan(−2x) = −π/2",
+              arctan(mul({number(-2), X()})), pt_at(positive_infinity()), neg_half_pi);
+  limit_value("DEC34R1-c3-pos", "[DEC-34-R1] ✅ escala EXTERNA c=3: c·(+1)/2·π = 3π/2 (canon_rat_*)",
+              mul({number(3), arctan(X())}), pt_at(positive_infinity()),
+              mul({rational(3, 2), constant("pi")}));
+  limit_value("DEC34R1-c3-neg", "[DEC-34-R1] ✅ escala EXTERNA c=3 em −∞: −3π/2",
+              mul({number(3), arctan(X())}), pt_at(negative_infinity()),
+              mul({rational(-3, 2), constant("pi")}));
+  limit_value("DEC34R1-cmenos2", "[DEC-34-R1] ✅ escala externa −2 com coeficiente UNITÁRIO "
+                                 "resultante (−2)(+1)/2 = −1 ⇒ caminho make_mul(−1,π)",
+              mul({number(-2), arctan(X())}), pt_at(positive_infinity()),
+              mul({rational(-1, 1), constant("pi")}));
+}
+
+// Adversariais das AUSÊNCIAS nominais ratificadas na DEC-34-R2 (cada uma permanece Unknown COM
+//razão matemática nomeada — ausência > palpite; nenhuma delas pode virar publicação nesta fatia):
+//   A1 arg não-affim atan(x²): real vale +π/2 nos dois infinitos, mas a classe documentada é
+//      afim — incompletude formalizada ACEITÁVEL, jamais DNE disfarçado;
+//   A2 coeficiente simbólico atan(a·x): 'a' não atribuível em Q (casus partido a<0/a>0/a=0);
+//   A3 variável distinta atan(y): argumento invariante em x (o real é atan(y), não ±π/2);
+//   A4 direção Complex: gate Real mantido (limit.cpp::apply_point barra antes de qualquer regra —
+//      coerência com a injetividade exp SOLV-F3; medido em probe_forms_complex);
+//   A5 atan(1/x)@0 bilateral/0+: alvo FINITO fora do alcance de uma regra de ±∞ (L15± intactos,
+//      arg não-affim em 0 continua recusado pela mesma razão).
+void dec34r1_adversariais() {
+  limit_unknown("DEC34R1-A1", "[DEC-34-R2 proibido] atan(x²)@+∞: arg NÃO-affim fora da classe — "
+                              "real +π/2 existe, incompletude formalizada aceita",
+                arctan(square(X())), pt_at(positive_infinity()));
+  limit_unknown("DEC34R1-A2", "[DEC-34-R2 proibido] atan(a·x)@+∞: coeficiente simbólico 'a' — casus "
+                              "partido (sinal não provável em Q)",
+                arctan(mul({A(), X()})), pt_at(positive_infinity()));
+  limit_unknown("DEC34R1-A3", "[DEC-34-R2] atan(y)@x→+∞: argumento invariante na variável do limite",
+                arctan(Y()), pt_at(positive_infinity()));
+  {
+    Direction complex_dir;
+    complex_dir.kind = DirectionKind::Complex;
+    const LimitResult result = limit(arctan(X()), limit_point(X(), positive_infinity(), complex_dir));
+    check(result.status == LimitStatus::Unknown && !result.resolved() &&
+              result.failure == FailureKind::None,
+          "[DEC-34-R2 proibido] atan@+∞ sob direção Complex: gate Real mantido (barra anterior às "
+          "regras em apply_point; coerente com SOLV-F3)");
+  }
+  limit_absent("DEC34R1-A5", "[DEC-34-R2] atan(1/x)@0 bilateral segue ausente (L15 INTACTO: alvo "
+                             "finito fora da classe ±∞)",
+               arctan(one_over(X())), pt_at(N(0)));
+}
+
+// INTEGRAÇÃO COMPOSICIONAL (demonstração exigida pela DEC-34-R1): a cauda publicada destrava o
+// gate interno limit==Exists de improper_upper_limit e a rota DEF-EVAL/fold generalizado (fatia-1)
+// fecha ∫₀^∞ dx/(1+x²) = π/2 Closed. ORÁCULO no mesmo diff (condição binding da DEC-34-R2):
+// Gauss-Legendre próprio GL-64 err=2.6e-49 ([numeric-evidence] tmp/dec34r1/oracle_output.txt) —
+// valor calculado por meio INDEPENDENTE do motor sob teste (M1/M5).
+void dec34r1_composicao_integral() {
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const IntegrationResult cauda = integrate_definite(
+      one_over(make_add({square(X()), number(1)})), IteratedRange{X(), number(0), positive_infinity()},
+      options);
+  check(cauda.status == IntegrationStatus::Closed && cauda.resolved() &&
+            equivalent(cauda.value, mul({rational(1, 2), constant("pi")})),
+        "[DEC-34-R1] ✅ composição: ∫₀^∞ dx/(1+x²) = π/2 Closed — cauda arctan destravou o gate "
+        "limit==Exists do fold generalizado (GL64 err 2.6e-49 [numeric-evidence])");
+}
+
 static int symmath_suite_deriv_limit_pegadinhas() {
   scenario("derivadas_d1_d3_log_aros_ramo", derivadas_d1_a_d3);
   scenario("derivadas_d4_d6_singularidades_e_oscilacao", derivadas_d4_a_d6);
@@ -753,6 +856,10 @@ static int symmath_suite_deriv_limit_pegadinhas() {
   scenario("limites_gld01_familia_sen_cociente_lideres", gld01_familia_sen);
   scenario("limites_gld01_familia_exp_trig_hiperbolicas", gld01_familia_exp_trig_hiperb);
   scenario("limites_gld01_independencia_direcao", gld01_independencia_direcao);
+  scenario("limites_dec34r1_arctan_caudeas_simetricas_inf", dec34r1_caudeas_simetricas);
+  scenario("limites_dec34r1_arctan_escala_racional", dec34r1_escala_racional);
+  scenario("limites_dec34r1_arctan_adversariais_ausencias_nominais", dec34r1_adversariais);
+  scenario("limites_dec34r1_composicao_integral_impropria", dec34r1_composicao_integral);
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
 }
