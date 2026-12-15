@@ -135,6 +135,15 @@ seu TU — o canal git PAROU antes de stagear e reportou em vez de contornar (re
 Consequência operacional: quem EMITE um request re-mede no momento de emitir; quem EXECUTA re-confere no momento do
 stage; e ambos citam horário da medição junto ao número. Medição sem timestamp vale como indício, nunca como prova.
 
+**Corolário de ISOLAMENTO do portão sobre linha publicada (registrado 2026-12-15):** enquanto qualquer frente tiver
+escritura viva na working tree compartilhada, o portão de confirmação de um commit PUBLICADO roda sobre extração
+isolada (`git archive <hash>` para dir dedicado), nunca reusando build-dir na árvore corrente. Caso real: o portão
+pós-commit de `206691a` produziu suíte verde num instante e, minutos depois, FL rc=1 por violação nova em TU de outra
+frente além de link-failure `undefined reference` capturando função ainda não definida de uma terceira frente — alvo em
+movimento, veredito inutilizável para QUALQUER dos lados. Red estrangeiro tem dono nomeado e vira finding do PACKAGE
+deste dono (§9), não bloqueio do portão do commit. Reuso de build-dir na árvore viva só é legítimo com árvore
+quiesscente, declarada como tal por quem mede.
+
 ## Regra de cobertura DISCRIMINANTE (registrada pela orquestracao 2026-12-15, finding S4 do lote EDO-007)
 Todo teste de RESÍDIO / substituição-de-volta / verificação de identidade só conta como cobertura se vier
 acompanhado de EVIDÊNCIA DE QUE ELE FALHA sob perturbação deliberada. Procedure: corromper o coeficiente,

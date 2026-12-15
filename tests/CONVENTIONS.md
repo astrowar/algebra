@@ -207,3 +207,29 @@ mesma tabela acima.
 **Binários e seus entry-points (estáveis, R3):** `symmath_contract_tests` ← `runner_contract_tests.cpp`;
 `symmath_math_tests` ← `runner_math_tests.cpp`; `symmath_net_regression` ← `runner_net_regression.cpp`
 (é este runner que também implementa `--emit ARQUIVO`, caminho do gate externo).
+
+---
+
+## Forma simplificada obrigatória em demos e exemplos (decisão do dono, 2026-12-15)
+
+**Regra:** todo resultado IMPRESSO por um exemplo ou demo (`examples/**`) deve sair na forma MAIS
+SIMPLIFICADA disponível publicamente — `full_simplify` quando o escopo pede, `simplify` quando a forma
+canônica basta. Motivo declarado pelo dono: a saída crua do AST (`add(add(15,mul(20,t)),mul(-1,mul(5,pow(t,2))))`)
+não comunica resultado; comunicação é parte da função de um exemplo.
+
+Três condições que preservam a transparência sem abrir mão da regra:
+1. **Nunca ocultar fato estrutural.** Se a forma simplificada DESCARTA informação relevante (ausência virando
+   número, condição desaparecendo, aproximado parecendo exato), o exemplo deve imprimir a informação junto —
+   simplificação não pode fabular honestidade (regra dura 1 continua valendo para exemplos).
+2. **Saída crua só com rótulo explícito.** Quando um exemplo QUER mostrar a estrutura interna de propósito
+   (demo de representação, dump de nó), a linha deve dizer isso no próprio texto ("forma crua do AST:"), nunca
+   parecer o resultado final.
+3. **Critérios de aceitação intactos.** As conferências analíticas (`h(t_apice)=0`, resíduo, conference ok) e os
+   asserts continuam exatamente como estão; a regra altera APRESENTAÇÃO, não verificação. Exemplo registrado em
+   ctest (`physics_example`) precisa continuar passando; `tools/embedded_size.sh` mede `symmath_api_tour.exe`
+   stripped, então delta de tamanho desse binário deve ser reportado, não presumido zero.
+
+Escopo atual: `examples/api_tour.cpp`, `physics_throw.cpp`, `quartic_oscillator.cpp`, `wolfram_recipes.cpp`,
+`embedded_min.cpp`, `demo_solve_verify.cpp`, `demo_integral_quadrature.cpp`, `demo_limit_two_routes.cpp`,
+`demo_ode_adaptive.cpp`. `ui/adapter/**` imprime expressões (`format(r.conditions)` em :401/:468/:661) e segue a
+mesma regra quando sua zona for tocada — reportar antes de editar, pois é zona compartilhada.

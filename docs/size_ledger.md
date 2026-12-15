@@ -1061,3 +1061,31 @@ contratual HY-03: **stripped canônica (build-embed dinâmico) = 208 398 B**; co
 Observação estrutural: demo_ode_adaptive NÃO está nas listas foreach de gc-sections/strip/LTO do
 CMakeLists (só add_executable/link/add_test) — os demos não são alvos do loop embarcado; se um dia
 entrarem na régua, acrescentar aos foreach.
+
+### 11.1 Cadeia AUTORITATIVA limpa pós-lotes `0f9c583`/`08a693c` (integrador, extração isolada de `08a693c`)
+
+Regra de contabilidade registrada nesta rodada: **entre lotes usa-se SEMPRE a cadeia clean-do-integrador**;
+números reportados por executors são referências internas de delta e vão rotuladas como incrementais-supostos,
+nunca como régua (a regra de higiene da casa veio do incidente 121 KB vs 44 KB — número incremental não pode
+bloquear nem escalar sozinho).
+
+| módulo | pré-SLD-07 | pós-SLD-07 (`604c07c`… ) | pós-SLD-05 (`0f9c583`) | Δ real SLD-05 |
+|---|---|---|---|---|
+| `solver-symbolic` | 135 216 B | 140 624 B | **147 040 B** | **+6 416 B** |
+
+| módulo | gate fronteira anterior | pós-INT-PAR(c) (`08a693c`) | Δ real | teto | headroom |
+|---|---|---|---|---|---|
+| `calculus-integral-series` | 168 544 B | **171 968 B** | **+3 424 B** | 200 KiB | ~28 KiB |
+
+Causa-raiz das divergências encontradas nesta rodada (não eram perfil nem flag): os relatos incrementais dos
+executors ancoraram em **referências obsoletas herdadas dos cards** — sld05 ancorou no valor defasado 133 776 B
+do TODO e intparc em 163 808 B. Ambas as classes de erro (referência velha + estado incremental do dir) ficam
+documentadas aqui para que o próximo lote não repita a leitura.
+
+Confirmações agregadas na mesma extração: total compilado do modo embed 903 312 B OK; `embedded_min.stripped`
+**45 070 B com Δ=0** contra a âncora (regra da missão mantida — este é o alvo cujo tamanho NÃO deve se mover);
+suíte 31/31 alvos, binário-wide **3842 verificações / 0 falhas** (≥ o baseline 3756 da sessão — nada diminuiu).
+
+Corolário operacional registrado: portão de confirmação de commit publicado roda sobre extração ISOLADA
+(`git archive <hash>`), nunca sobre build-dir da árvore viva enquanto outras frentes escrevem — caso contrário o
+rc mede composição que não é a publicada (a frente `examples` tinha oito arquivos WIP durante este ciclo).
