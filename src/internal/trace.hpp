@@ -44,6 +44,12 @@ inline Expression trace_expression(const Rational& value) {
   return rational(value.numerator(), value.denominator());
 }
 
+// Faceta identidade: Expression ja preenche o campo input/output de TraceStep como esta.
+// Reusa o Core existente (sem segunda representacao); resolve os call sites que ja tem
+// Expression pronto, ex.: src/linalg/solve.cpp determinant/det_symbolic. O overload de
+// Rational permanece por correspondencia exata,logo nenhum site existente muda.
+inline Expression trace_expression(const Expression& value) { return value; }
+
 // Ponto de gravacao usado pela macro. Nunca lancca: em modo diagnostico falhar ao tracer nao pode
 // derrubar a operacao auditada (contrato de ausencia explicita vale para o RESULTADO, nao o trace).
 SYMMATH_API void trace_record(std::string stage, const Expression& input,
