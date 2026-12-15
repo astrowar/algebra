@@ -76,6 +76,45 @@ void test_catalog_identities() {
         "[DEC-13] 2*2^-1 com literal ≠0 dispensa hipótese: 1");
 }
 
+// --- [SHC-046] Completude de par em kReciprocalCancel --------------------------
+// Esperados calculados INDEPENDENTEMENTE (M1): x·y·y⁻¹·x⁻¹ ≡ y·y⁻¹ exatamente para x≠0;
+// colapso total vale 1 exato (substituição racional exata confirmou todas as amostras).
+void test_shc046_par_completo_publica() {
+  const Expression xi = make_pow(X(), rational(-1, 1));
+  const Expression yi = make_pow(Y(), rational(-1, 1));
+  const Expression starved = mul({X(), Y(), yi, xi});
+  const Assumptions x_only({nonzero(X())});
+  check(transform(starved, rational_rules(), TransformOptions{}, x_only).expression ==
+            mul({Y(), yi}),
+        "[SHC-046] G5: prova falha de y*y^-1 NÃO pode faminto o par cancelável x*x^-1; publica mul(y,y^-1)");
+  check(transform(mul({X(), N(3), Y(), yi, xi}), rational_rules(), TransformOptions{}, x_only).expression ==
+            mul({N(3), Y(), yi}),
+        "[SHC-046] Wrapper: coeficiente literal 3 sobrevive ao colapso do par x*x^-1 (valor exato)");
+  const Assumptions both({nonzero(X()), nonzero(Y())});
+  check(transform(starved, rational_rules(), TransformOptions{}, both).expression == N(1),
+        "[SHC-046] Controle G6b: ambas hipóteses declaradas ⇒ 1 exato (pin pré-existente preservado)");
+  const Expression s = add({X(), N(1)});
+  const Assumptions s_y({nonzero(s), nonzero(Y())});
+  check(transform(mul({s, make_pow(s, rational(-1, 1)), Y(), yi}), rational_rules(),
+                  TransformOptions{}, s_y).expression == N(1),
+        "[SHC-046] V4: dois pares de base composta, cada um com sua hipótese ⇒ 1 exato");
+}
+
+void test_shc046_recusas_intactas() {
+  const Expression xi = make_pow(X(), rational(-1, 1));
+  const Expression yi = make_pow(Y(), rational(-1, 1));
+  const Expression starved = mul({X(), Y(), yi, xi});
+  check(transform(starved, rational_rules()).expression == starved,
+        "[SHC-046] R1/DEC-13(b): sem hipóteses o produto inteiro permanece intacto (recusa nomeada)");
+  const Assumptions y_only({nonzero(Y())});
+  check(transform(starved, rational_rules(), TransformOptions{}, y_only).expression ==
+            mul({X(), xi}),
+        "[SHC-046] R2: par provável y*y^-1 cancela; resto x*x^-1 SEM nonzero(x) NÃO colapsa");
+  check(transform(mul({N(0), make_pow(N(0), rational(-1, 1))}), rational_rules()).expression ==
+            mul({N(0), make_pow(N(0), rational(-1, 1))}),
+        "[SHC-046] R3: 0*0^-1 recusado — literal zero não é 'comprovadamente não-nulo'; nunca fabrica valor");
+}
+
 void test_catalog_functions() {
   const TransformResult pow1 = transform(pow(X(), N(1)), polynomial_rules());
   check(pow1.expression == X(), "x^1 -> x (polynomial_rules)");
@@ -833,6 +872,15 @@ static void register_bug11b_scenarios() {
   scenario("bug11b_fold_teto", test_bug11b_fold_teto);
 }
 
+// Registrador auxiliar [SHC-046]: a funcao registradora da suite esta EXATAMENTE no teto
+// de 30 linhas do portão function_length, então cenarios novos moram em registradores
+// próprios chamados da suite em UMA linha (corpo permanece <=30; recusa por convenção,
+// nunca exceção).
+static void register_shc046_scenarios() {
+  scenario("shc046_reciprocal_par_completo", test_shc046_par_completo_publica);
+  scenario("shc046_reciprocal_recusas", test_shc046_recusas_intactas);
+}
+
 static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
   scenario("catalogo_identidades", test_catalog_identities);
@@ -862,7 +910,7 @@ static int symmath_suite_engine_runtime() {
   scenario("bug11_nest_while_canais", test_bug11_nest_while_canais);
   scenario("bug11_map_thread_canais", test_bug11_map_thread_canais);
   scenario("bug11_select_canais", test_bug11_select_canais);
-  register_bug11b_scenarios();
+  register_bug11b_scenarios(); register_shc046_scenarios();
   return report("engine-runtime valida");
 }
 

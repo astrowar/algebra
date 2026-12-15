@@ -157,6 +157,8 @@ Rule pow_zero_rule() {
 
 // b * b^(-1) -> 1 dentro de um Mul: exige igualdade estrutural entre base e base do Pow
 // E base comprovadamente não-nula ([DEC-13(b)]: símbolo sem hipótese ⇒ recusa).
+// [SHC-046] A falha de prova de UM par pula apenas esse par (continue), nunca aborta
+// os demais: completude de par — pares subsequentes canceláveis ainda publicam.
 Rule reciprocal_cancel_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
@@ -167,7 +169,7 @@ Rule reciprocal_cancel_rule() {
       if (!integer_literal(pair[1], -1)) continue;
       for (std::size_t j = 0; j < factors.size(); ++j) {
         if (j == i || factors[j] != pair[0]) continue;
-        if (!proven_nonzero_base(pair[0], ctx)) return RuleResult::not_applicable();
+        if (!proven_nonzero_base(pair[0], ctx)) continue;  // [SHC-046] skip do par, nao fome global
         std::vector<Expression> kept;
         for (std::size_t k = 0; k < factors.size(); ++k)
           if (k != i && k != j) kept.push_back(factors[k]);
