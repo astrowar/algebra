@@ -1735,14 +1735,14 @@ void test_matrices() {
   EXPECT_REJECT(matrix_power(small, -1),
                 "expoente negativo depende de inverse() e ainda nao existe");
 
-  // Pontes com a AST: lista aninhada ida e volta, com ausencia explícita quando nao é matriz.
   const Expression as_list = to_expression(small);
-  check(is_list(as_list) && length(as_list) == 2, "matriz vira List de Lists");
+  // Nó autodescritivo [BUG-07]: tag + dimensões exatas viajam com a matriz.
+  check(is_custom_function(as_list) && as_list.args().size() == 3 && as_list.args()[0] == number(2) &&
+            as_list.args()[1] == number(2), "matriz vira nó Matrix(r,c,dados)");
   const auto recovered = try_matrix(as_list);
   check(recovered.has_value() && recovered->at(2, 1) == number(3), "try_matrix reconstrói a matriz");
-  check(!try_matrix(sin(X())).has_value(), "escalar nao é matriz: ausencia, nao trap");
-  check(!try_matrix(list({list({X()}), list({X(), Y()})})).has_value(),
-        "larguras diferentes sao ausencia em vez de matriz irregular");
+  check(!try_matrix(sin(X())).has_value() && !try_matrix(list({list({X()}), list({X(), Y()})})).has_value(),
+        "escalar e larguras irregulares sao ausencia, nunca matriz/trap — [BUG-07]");
 
   // Construção por função pura: ordem determinística linha a linha.
   long long calls = 0;

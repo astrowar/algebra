@@ -68,11 +68,15 @@ class Matrix {
   long long cols_ = 0;
 };
 
-// Ponte para a AST: matriz vira List aninhada, que ja e tipo do nucleo. Nula quando vazia, para nao
-// inventar list() de zero elementos onde o chamador esperava ausencia.
+// Ponte para a AST ([BUG-07]): matriz vira nó AUTODESCRITIVO Matrix(r, c, dados) — o nó Fn
+// existente com identificador "Matrix" carrega as dimensões, então a forma 0×0 legítima
+// (ex. block(span(2,1), all())) sobrevive à travessia SEM colapsar em ausência (ausência ≠
+// neutro mágico). A tag é o que impede uma List-aninhada de OUTRO módulo (coleções de
+// soluções de solver) de ser relida como matriz por forma estrutural.
 SYMMATH_API Expression to_expression(const Matrix& matrix);
 
-// Reconstrói de uma lista aninhada; nullo quando a arvore nao for List de Lists retangular.
+// Reconstrói a forma autodescritiva acima; nullo quando a árvore não for esse nó com payload
+// válido (ausência estruturada, nunca trap — dados de fora passam pelas variantes try_*).
 SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value);
 
 SYMMATH_API Matrix matmul(const Matrix& left, const Matrix& right);

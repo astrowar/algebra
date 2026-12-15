@@ -53,6 +53,10 @@ void require_dimensions(long long rows, long long cols, const char* context) {
     reject(std::string(context) + ": exige dimensoes positivas");
 }
 
+// Tag da ponte Matrix↔Expression ([BUG-07]): token reservado pela convenção do módulo — o gate
+// de custom_function já recusa colisões com o catálogo nativo ("Matrix" não está nele).
+constexpr std::string_view kBridgeTag = "Matrix";
+
 // Coordenadas aqui sao SEMPRE 1-based (mesma convencao do Index); o deslocamento para 0-based
 // acontece unica e exclusivamente neste ponto.
 Expression entry_or_null(const std::vector<Vector>& data, long long row, long long column) {
@@ -183,18 +187,63 @@ Matrix Matrix::transpose() const {
 }
 
 Expression to_expression(const Matrix& matrix) {
-  if (matrix.empty()) return Expression();
-  std::vector<Expression> lines;
+  // [BUG-07] Nó AUTODESCRITIVO Matrix(r,c,dados): a tag de origem vive no próprio nó Fn
+  // existente (custom_function — nenhuma mudança de representação, DES-01 intocado). Com as
+  // dimensões viajando explícitas, uma matriz 0×0 legítima (ex. block(span(2,1), all()))
+  // sobrevive à travessia SEM colapsar em ausência, e uma List-aninhada de outro módulo
+  // nunca é confundida com matriz por forma estrutural.
+  std::vector<Expression> data;
+  data.reserve(static_cast<std::size_t>(matrix.rows()));
   for (long long row = 1; row <= matrix.rows(); ++row) {
     std::vector<Expression> line;
     for (long long column = 1; column <= matrix.cols(); ++column)
       line.push_back(matrix.at(row, column));
-    lines.push_back(list(line));
+    data.push_back(list(line));
   }
-  return list(lines);
+  return custom_function(Identifier(kBridgeTag),
+                         {number(matrix.rows()), number(matrix.cols()), list(data)});
 }
 
-std::optional<Matrix> try_matrix(const Expression& value) {
+namespace {
+
+bool is_bridge_node(const Expression& value) {
+  return is_custom_function(value) && custom_function_name(value).text() == kBridgeTag;
+}
+
+// Leitura da forma autodescritiva: contagens declaradas DEVEM ser structuralmente iguais a
+// number(rows)·number(cols) derivadas dos dados (sem segunda verdade aritmética — a mesma fábrica
+// number() valida escrita e leitura). Invariante de from_rows: zero linhas ⇒ zero colunas,
+// portanto payload vazio só representa a forma 0×0.
+std::optional<Matrix> read_tagged_matrix(const Expression& value) {
+  if (!is_bridge_node(value)) return std::nullopt;
+  const auto args = value.args();
+  if (args.size() != 3 || !is_list(args[2])) return std::nullopt;
+  const auto data = args[2].args();
+  std::vector<Vector> rows;
+  rows.reserve(data.size());
+  std::size_t width = 0;
+  bool first = true;
+  for (const auto& line : data) {
+    if (!is_list(line)) return std::nullopt;
+    if (first) {
+      width = line.args().size();
+      first = false;
+    } else if (line.args().size() != width) {
+      return std::nullopt;
+    }
+    rows.push_back(line.args());
+  }
+  const long long declared_rows = static_cast<long long>(data.size());
+  const long long declared_cols = first ? 0 : static_cast<long long>(width);
+  if (args[0] != number(declared_rows) || args[1] != number(declared_cols))
+    return std::nullopt;
+  return Matrix::from_rows(rows);
+}
+
+// LEIURA LEGADA (List-aninhada sem tag): mantida apenas até o sub-item 1 de BUG-07 landear —
+// é exatamente o caminho ambíguo que relê coleções de soluções como matriz; ausência aqui é
+// estruturada, nunca trap.
+std::optional<Matrix> read_bare_matrix(const Expression& value) {
   if (!is_list(value)) return std::nullopt;
   std::vector<Vector> rows;
   std::size_t width = 0;
@@ -211,6 +260,13 @@ std::optional<Matrix> try_matrix(const Expression& value) {
   }
   if (first) return std::nullopt;
   return Matrix::from_rows(rows);
+}
+
+}  // namespace
+
+std::optional<Matrix> try_matrix(const Expression& value) {
+  if (auto tagged = read_tagged_matrix(value)) return tagged;
+  return read_bare_matrix(value);   // leitura LEGADA de List-aninhada — ver BUG-07 sub-item 1
 }
 
 Matrix matmul(const Matrix& left, const Matrix& right) {

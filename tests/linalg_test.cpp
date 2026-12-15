@@ -80,7 +80,8 @@ void test_matriz_operacoes() {
 
 void test_ponte_ast() {
   const Expression bridged = to_expression(sample_2x2());
-  check(is_list(bridged), "matriz vira List aninhada — tipo já existente no núcleo");
+  check(is_custom_function(bridged) && custom_function_name(bridged).text() == "Matrix",
+        "matriz vira nó autodescritivo Matrix(r,c,dados) — [BUG-07] tag de origem no próprio nó");
   check(try_matrix(bridged).has_value(), "ponte reversível");
   check(!try_matrix(X()).has_value(), "expressão comum NÃO é matriz (sem coerção mágica)");
 }
@@ -674,20 +675,29 @@ void test_gr_f8_solucao_zera_equacao_via_substitute() {
         "gr-F8: substitute público aplica a solução e a equação fecha em 0 EXATO");
 }
 
-// F9: contratos atuais da ponte Matrix↔Expression fixados; os pontos que exigem decisão
-// de design (tag de origem, encoding 0×0) ficam como GAP explícito, não política inventada.
+// F9: contratos atuais da ponte Matrix↔Expression fixados; o resíduo de design restante
+// (recusa nomeada da forma ambígua) fica como GAP explícito, não política inventada.
 void test_gr_f9_ponte_matrix_expression_fixado() {
   // GAP F9-1: sem tag de origem no List, uma coleção de soluções é relida como matriz.
+  // [BUG-07 sub-item 2 landed a tag; a RECUSA nomeada da leitura nua vem no sub-item 1.]
   const Expression solution_like = list({list({number(1)}), list({number(-1)})});
   const auto reread = try_matrix(solution_like);
   check(reread.has_value() && reread->rows() == 2 && reread->cols() == 1,
-        "GAP F9 fixado: {{1},{-1}} relido como 2×1 até existir tag de origem (decisão adiada)");
+        "GAP F9 fixado: {{1},{-1}} nu ainda relido como 2×1 até o sub-item 1 de BUG-07");
   check(!try_matrix(list({number(1), number(2)})).has_value(),
         "vetor plano continua recusado (exige pares linha a linha)");
-  // GAP F9-2: forma 0×0 legítima vira ausência na ponte — encoding decision pendente.
-  check(to_expression(Matrix{}).is_null() &&
-            to_expression(Matrix{}.block(span(2, 1), all())).is_null(),
-        "GAP F9 fixado: matriz vazia/0×0 bridgeia para ausência (decisão de encoding adiada)");
+  // [BUG-07 sub-item 2] 0×0 legítimo sobrevive à ponte: forma preservada, NÃO ausência.
+  const Expression zero_block = to_expression(Matrix{}.block(span(2, 1), all()));
+  check(!zero_block.is_null() && is_custom_function(zero_block) &&
+            zero_block.args().size() == 3 && zero_block.args()[0] == number(0) &&
+            zero_block.args()[1] == number(0),
+        "BUG-07: block(span(2,1),all()) bridgeia como Matrix(0,0,{}) — legítimo ≠ null");
+  const auto back_zero = try_matrix(zero_block);
+  check(back_zero.has_value() && back_zero->rows() == 0 && back_zero->cols() == 0,
+        "BUG-07: 0×0 relido como 0×0 exato (dimensões preservadas pela tag)");
+  const auto back_default = try_matrix(to_expression(Matrix{}));
+  check(back_default.has_value() && back_default->empty(),
+        "BUG-07: Matrix{} preserva a forma vazia pela ponte");
   // [stub-ok] imutabilidade sob composição da ponte.
   const Matrix original = Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}});
   const Matrix updated = original.with_entry(1, 1, number(99));
