@@ -792,8 +792,37 @@ void serhang_ramo_controles_positivos_colapsam() {
         "[SER-HANG/RAMO controle+] (1+x)^{1/4}@0 colapsa igual (base 1+x vale 1>0 em 0)");
 }
 
-static int symmath_suite_calculus_coverage_series_limits() {
-  std::cout << "SymMath " << symmath_version() << " — cobertura series/limites/integrais\n";
+// --- [SER-HANG/LIMITE] fronteira declarada do mecanismo (limitação implícita => contrato pinado)
+// Os três limites residuais que o PACKAGE declarou deixam de ser silêncios: cada caso abaixo fixa
+// a janela BARATA onde a família funciona hoje e declara por escrito onde ela NÃO é capability.
+// Nada aqui alega ordem alta: as ordens cobertas são as que completam em milissegundos medidos.
+void serhang_limites_residual_pinados() {
+  group("serhang_limites_residual_pinados");
+  const Expression x = X();
+  // trig composto de alta ordem: tan(x²) fecha barato até o6 (55 ms medido); o10 já custa ~5,7 s
+  // e o12 ~97 s — LIMITE RESIDUAL declarado, não regressão (PRE era pior). Pinamos a janela boa.
+  check(coeff_vector_is(taylor(make_fn(FnKind::Tan, {pow(x, number(2))}), x, 8),
+                        {{2, Rational{1}}, {6, Rational(1, 3)}}),
+        "[SER-HANG/LIMITE] tan(x²)@0 o8 = x²+x⁶/3 (SymPy em Q; janela barata pinada — ordens "
+        "altas seguem caras e NÃO são capability declarada)");
+  // produtos de bases DISTINTAS não-monomiais: ((1−x²)²)^{-3/2} abre correto em ordem baixa (8 ms),
+  // mas o crescimento superexponencial persiste nas DUAS libs (rc=124 medido PRE e POST em o7).
+  const Expression triplo =
+      pow(pow(make_add({number(1), mul({number(-1), pow(x, 2)})}), number(2)), rational(-3, 2));
+  check(coeff_vector_is(taylor(triplo, x, 5), {{0, Rational{1}}, {2, Rational{3}}, {4, Rational{6}}}),
+        "[SER-HANG/LIMITE] ((1−x²)²)^{−3/2}@0 o5 = 1+3x²+6x⁴ (SymPy em Q) — janela correta; as "
+        "ordens altas permanecem SUPEREXPOENCIAIS em PRE e POST (limite do mecanismo: ele funde "
+        "fatores da MESMA base, não trata produtos de bases distintas)");
+  check(coeff_vector_is(taylor(make_fn(FnKind::Cos, {pow(x, number(3))}), x, 9),
+                        {{0, Rational{1}}, {6, Rational(-1, 2)}}),
+        "[SER-HANG/LIMITE] cos(x³)@0 o9 = 1−x⁶/2 (SymPy em Q; composição trig com potência ímpar "
+        "fecha na janela coberta)");
+}
+
+// Blocos de execução da suíte, agrupados por família: a função de registro só orquestra. Cada bloco
+// chama os grupos NA ORDEM ORIGINAL — nenhum cenário foi removido, reordenado ou enfraquecido; o
+// objetivo é exclusivamente manter o corpo do registro dentro do teto duro de linhas.
+void cen_blocos_series_limites_base() {
   cov_serie_transcendentais_profundas();
   cov_serie_racionais_e_inversas();
   cov_serie_gaps_capability();
@@ -812,6 +841,9 @@ static int symmath_suite_calculus_coverage_series_limits() {
   sercrossi_familias_e_recusas();
   sercrossi_ausencias_e_limites();
   sercoeff_acessor_nomeado();
+}
+
+void cen_blocos_colecao_potencias() {
   serhang_arcsin_arccos_ordens_altas();
   serhang_arccos_mesmo_mecanismo();
   serhang_irmaos_nao_arcsin();
@@ -821,6 +853,13 @@ static int symmath_suite_calculus_coverage_series_limits() {
   serhang_ausencias_intactas();
   serhang_ramo_ninho_base_negativa();
   serhang_ramo_controles_positivos_colapsam();
+  serhang_limites_residual_pinados();
+}
+
+static int symmath_suite_calculus_coverage_series_limits() {
+  std::cout << "SymMath " << symmath_version() << " — cobertura series/limites/integrais\n";
+  cen_blocos_series_limites_base();
+  cen_blocos_colecao_potencias();
   cov_numericos_contra_oraculo_externo();
   return report("cobertura-series-limites valida");
 }
