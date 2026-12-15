@@ -1849,6 +1849,168 @@ void register_determinante_simbolico_scenarios() {
 }
 
 }  // namespace
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// [DEC-48 censo #1] Aritmetica aditiva/escalar publica + COMUTADOR.
+// Esperados INDEPENDENTES [exact]: aritmetica racional/inteira calculada a mao (ver
+// tmp/exec-linalg-arith/REPORT.md); nunca derivada da saida do codigo sob teste. O matmul nao
+// se verifica (MAT-NOTA docs/TODO.md): o oraculo aqui e aritmética separada + controles
+// discriminantes por caso (uma publicacao errada troca valores concretos e fica vermelha).
+Matrix eval_at(const Matrix& matrix,
+               const std::vector<std::pair<Expression, Expression>>& substituicoes) {
+  std::vector<Vector> linhas;
+  for (long long linha = 1; linha <= matrix.rows(); ++linha) {
+    Vector valores;
+    for (long long coluna = 1; coluna <= matrix.cols(); ++coluna) {
+      Expression valor = matrix.at(linha, coluna);
+      for (const auto& par : substituicoes) valor = subst_expr(valor, par.first, par.second);
+      valores.push_back(expand(valor));
+    }
+    linhas.push_back(valores);
+  }
+  return Matrix::from_rows(linhas);
+}
+
+Matrix eval_xy(const Matrix& matrix, long long valor_x, long long valor_y) {
+  return eval_at(matrix, {{X(), number(valor_x)}, {Y(), number(valor_y)}});
+}
+void test_dec48_soma_sub_exatos() {
+  const Matrix a = sample_2x2();   // [[1,2],[3,4]]
+  const Matrix b = Matrix::from_rows({{number(5), number(6)}, {number(7), number(8)}});
+  const Matrix sum_expected = Matrix::from_rows(
+      {{number(6), number(8)}, {number(10), number(12)}});              // (1+5,2+6;3+7,4+8) a mao
+  const Matrix sub_expected = Matrix::from_rows(
+      {{number(-4), number(-4)}, {number(-4), number(-4)}});            // (1-5;...) a mao
+  check(matrices_equal(matrix_add(a, b), sum_expected), "A+B EXATO [exact] (esperado a mao)");
+  check(matrices_equal(matrix_sub(a, b), sub_expected), "A-B EXATO [exact] (esperado a mao)");
+  check(!matrices_equal(matrix_add(a, b), a),
+        "controle discriminante: soma ≠ lhs — largar o lado direito ficaria vermelho");
+  check(matrices_equal(matrix_add(b, a), sum_expected), "soma e comutativa em operandos exatos");
+  check(a.at(1, 1) == number(1) && b.at(2, 2) == number(8),
+        "C1: argumentos permanecem intactos (imutabilidade)");
+}
+
+void test_dec48_fold_e_escalar() {
+  const Matrix diagonal_simbolica =
+      Matrix::from_rows({{X(), number(0)}, {number(0), Y()}});
+  const Matrix complementar =
+      Matrix::from_rows({{number(0), number(0)}, {number(1), number(1)}});
+  const Matrix folded = matrix_add(diagonal_simbolica, complementar);
+  check(expr_equal(folded.at(1, 1), X()) && expr_equal(folded.at(2, 1), number(1)),
+        "fold definicional (política ROAD-002): zero some definicionalmente (x+0→x, 0+1→1)");
+  check(expr_equal(folded.at(1, 2), number(0)), "0+0 permanece number(0) (nao colapsa para ausente)");
+  check(matrices_equal(eval_xy(folded, 3, 4),
+            Matrix::from_rows({{number(3), number(0)}, {number(1), number(5)}})),
+        "fold avaliado em x=3,y=4 = [[3,0],[1,5]] [exact]: y+1→5 medido a mao");
+  const Matrix escalada = matrix_scale(number(3), sample_2x2());
+  check(matrices_equal(escalada, Matrix::from_rows(
+            {{number(3), number(6)}, {number(9), number(12)}})),
+        "3·[[1,2],[3,4]]=[[3,6],[9,12]] EXATO [exact] (esperado a mao)");
+  const Matrix anulada = matrix_scale(number(0), diagonal_simbolica);
+  check(anulada.at(1, 1) == number(0) && anulada.at(2, 2) == number(0),
+        "escalar ZERO anula toda a matriz simbólica para number(0)");
+  check(matrices_equal(matrix_scale(number(1), sample_2x2()), sample_2x2()),
+        "escalar UM preserva entradas estruturalmente");
+}
+
+
+void test_dec48_negacao_e_escalar_simbolico() {
+  const Matrix mista = Matrix::from_rows({{number(1), number(-2)}, {number(0), number(3)}});
+  check(matrices_equal(matrix_negate(mista),
+            Matrix::from_rows({{number(-1), number(2)}, {number(0), number(-3)}})),
+        "-(mista) EXATO [exact]: sinais trocados entrada a entrada (esperado a mao)");
+  check(matrices_equal(matrix_negate(matrix_negate(mista)), mista),
+        "--A = A (controle: negação unica sem inversao ficaria vermelho)");
+  const Matrix diagonal = Matrix::from_rows({{X(), number(0)}, {number(0), Y()}});
+  const Matrix escalada_simbolica = matrix_scale(symbol("k"), diagonal);
+  const Matrix concretizada = eval_at(
+      escalada_simbolica, {{symbol("k"), number(3)}, {X(), number(3)}, {Y(), number(4)}});
+  check(matrices_equal(concretizada,
+            Matrix::from_rows({{number(9), number(0)}, {number(0), number(12)}})),
+        "k·diag(x,y) avaliado em k=3,x=3,y=4 = diag(9,12) [exact] (3·3 e 3·4 medidos a mao)");
+}
+
+void test_dec48_commutator_par_medido() {
+  const Matrix a = sample_2x2();   // [[1,2],[3,4]]
+  const Matrix b = Matrix::from_rows({{number(0), number(1)}, {number(0), number(0)}});
+  const Matrix ab = matmul(a, b);  // medido a mao: [[0,1],[0,3]]
+  const Matrix ba = matmul(b, a);  // medido a mao: [[3,4],[0,0]]
+  check(ab.at(1, 2) == number(1) && ba.at(1, 2) == number(4),
+        "[DEC-48] par AB≠BA MEDIDO: (AB)12=1 contra (BA)12=4 — valores concretos distintos");
+  check(matrices_equal(commutator(a, b),
+            Matrix::from_rows({{number(-3), number(-3)}, {number(0), number(3)}})),
+        "[exact] [A,B]=AB−BA=[[-3,-3],[0,3]] — cada entrada medida a mao, nunca presumida");
+  check(expr_equal(expand(trace(commutator(a, b))), number(0)),
+        "tr([A,B])=0 apos expand (trace legado nao folda; MAT-NOTA) — segundo oraculo independente");
+  check(matrices_equal(commutator(b, a),
+            Matrix::from_rows({{number(3), number(3)}, {number(0), number(-3)}})),
+        "[exact] [B,A]=-[A,B] medido: sinal inverte entrada a entrada");
+}
+
+void test_dec48_commutator_simbolico() {
+  const Matrix a = Matrix::from_rows({{X(), number(0)}, {number(0), Y()}});
+  const Matrix b = Matrix::from_rows({{number(0), number(1)}, {number(1), number(0)}});
+  const Matrix c = commutator(a, b);
+  // Medido a mao: AB=[[0,x],[y,0]], BA=[[0,0],[x,0]] ⇒ [A,B]=[[0,x-y],[y-x,0]].
+  check(c.at(1, 2) != number(0),
+        "controle discriminante: (1,2)≠0 — publicar BA no lugar de AB ficaria vermelho");
+  check(matrices_equal(eval_xy(c, 5, 2),
+            Matrix::from_rows({{number(0), number(3)}, {number(-3), number(0)}})),
+        "[exact] [A,B] em x=5,y=2 = [[0,3],[-3,0]] (substituicao independente)");
+  check(matrices_equal(eval_xy(c, 1, 4),
+            Matrix::from_rows({{number(0), number(-3)}, {number(3), number(0)}})),
+        "[exact] [A,B] em x=1,y=4 = [[0,-3],[3,0]] — segundo ponto, anti-ponto-fixo");
+}
+
+void test_dec48_recusas_nomeadas() {
+  const Matrix dois_por_tres =
+      Matrix::from_rows({{number(1), number(2), number(3)}, {number(4), number(5), number(6)}});
+  const Matrix tres_por_dois =
+      Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}, {number(5), number(6)}});
+  EXPECT_REJECT(matrix_add(dois_por_tres, tres_por_dois),
+                "[DEC-48] formas transpose 2x3+3x2 RECUSAM — dimensao errada nunca publica");
+  EXPECT_REJECT(matrix_add(sample_2x2(), dois_por_tres),
+                "[DEC-48] mesmas linhas mas colunas diferentes RECUSA");
+  EXPECT_REJECT(commutator(dois_por_tres, sample_2x2()),
+                "[DEC-48] comutador exige lado QUADRADO (esquerdo 2x3 recusa)");
+  EXPECT_REJECT(commutator(sample_2x2(), Matrix::identity(3)),
+                "[DEC-48] comutador de ordens quadradas diferentes RECUSA");
+  EXPECT_REJECT(matrix_scale(Expression{}, sample_2x2()),
+                "[DEC-48] escalar ausente RECUSA em vez de publicar nulo calado");
+}
+
+void test_dec48_bordas() {
+  const Matrix cinco_um_por_um = Matrix::from_rows({{number(5)}});
+  const Matrix sete_um_por_um = Matrix::from_rows({{number(7)}});
+  check(matrix_add(cinco_um_por_um, sete_um_por_um).at(1, 1) == number(12),
+        "borda 1x1: 5+7=12 [exact]");
+  check(matrices_equal(commutator(cinco_um_por_um, sete_um_por_um),
+            Matrix::from_rows({{number(0)}})),
+        "comutador 1x1 e sempre [[0]] — escalares comutam (medido: 35-35)");
+  const Matrix linha = Matrix::from_rows({{number(1), number(2), number(3)}});
+  check(matrices_equal(matrix_scale(number(2), linha),
+            Matrix::from_rows({{number(2), number(4), number(6)}})),
+        "borda 1xN: 2·[1,2,3]=[2,4,6] [exact]");
+  const Matrix vazia;
+  check(matrix_add(vazia, vazia).empty() && matrix_add(vazia, vazia).rows() == 0,
+        "0x0 ⊕ 0x0 = 0x0 — forma definida, nao ausencia colapsada");
+  EXPECT_REJECT(matrix_add(vazia, sample_2x2()),
+                "[DEC-48] 0x0 contra 2x2 e divergencia de forma: RECUSA");
+}
+
+void register_dec48_arith_scenarios() {
+  scenario("dec48_soma_sub_exatos", test_dec48_soma_sub_exatos);
+  scenario("dec48_fold_e_escalar", test_dec48_fold_e_escalar);
+  scenario("dec48_negacao_e_escalar_simbolico", test_dec48_negacao_e_escalar_simbolico);
+  scenario("dec48_commutator_par_medido", test_dec48_commutator_par_medido);
+  scenario("dec48_commutator_simbolico", test_dec48_commutator_simbolico);
+  scenario("dec48_recusas_nomeadas", test_dec48_recusas_nomeadas);
+  scenario("dec48_bordas", test_dec48_bordas);
+}
+
+}  // namespace
 static int symmath_suite_linalg() {
   std::cout << "SymMath " << symmath_version() << " — modulo linalg\n";
   scenario("matriz_por_valor", test_matriz_por_valor);
@@ -1874,6 +2036,7 @@ static int symmath_suite_linalg() {
   register_mat05_scenarios();
   register_mat03_scenarios();
   register_sld05_and_sld01_scenarios();
+  register_dec48_arith_scenarios();
   return report("linalg valida");
 }
 

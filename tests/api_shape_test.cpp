@@ -2635,6 +2635,23 @@ void test_odo_rmult_enum_surface() {
         "[EDO-R-MULT/DEC-35] RKF 4(5) tem nome kebab próprio estável e distinguível");
 }
 
+// [DEC-48 censo #1] Pin de SUPERFÍCIE da aritmética aditiva/escalar + comutador. REGRA-PIN-
+// ATOMICO: este bloco viaja no MESMO commit que include/symmath/linalg/matrix.hpp declara
+// matrix_add/matrix_sub/matrix_scale/matrix_negate/commutator. Fixa nomes e aridades; a
+// matemática dourada + recusas vive em tests/linalg_test.cpp.
+void test_dec48_matrix_arith_surface() {
+  group("dec48_matrix_arithmetic_surface");
+  const Matrix a = Matrix::from_rows({{number(1), number(2)}, {number(3), number(4)}});
+  const Matrix b = Matrix::diagonal({number(5), number(6)});
+  check(matrix_add(a, b).at(1, 1) == number(6) && matrix_sub(b, a).at(2, 2) == number(2),
+        "[DEC-48] matrix_add/matrix_sub existem e aceitam (Matrix, Matrix)");
+  check(matrix_scale(number(2), a).at(1, 2) == number(4) && matrix_negate(a).at(1, 1) == number(-1),
+        "[DEC-48] matrix_scale aceita (Expression, Matrix); matrix_negate aceita (Matrix)");
+  const Matrix c = commutator(a, b);
+  check(c.rows() == 2 && c.cols() == 2,
+        "[DEC-48] commutator devolve Matrix para operandos quadrados de mesma ordem");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2657,7 +2674,7 @@ static int symmath_suite_api_shape() {
     &test_special_function_surface, &test_composition_channel_surface,
     &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface,
     &test_bug05c_mixed_partial_surface, &test_dec33_o1_function_predicate_surface,
-    &test_odo_rmult_enum_surface};
+    &test_odo_rmult_enum_surface, &test_dec48_matrix_arith_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

@@ -340,4 +340,74 @@ Matrix matrix_power(const Matrix& matrix, long long exponent) {
   return result;
 }
 
+namespace {
+
+// [DEC-48] Aritmetica aditiva/escalar publica. Politicas de dimensao/fold e a politica D-index
+// estao declaradas no comentario-contrato do header (include/symmath/linalg/matrix.hpp).
+void require_same_shape(const Matrix& left, const Matrix& right, const char* operation) {
+  if (left.rows() != right.rows() || left.cols() != right.cols())
+    reject(std::string(operation) + ": exige dimensoes identicas (nao ha broadcast implicito)");
+}
+
+// Soma elementar com o MESMO fold definicional do matmul: zero some, racionais combinam EXATOS,
+// simbolicos viram no de composicao sem canonicalizacao (MAT-NOTA vale aqui tambem).
+Expression fold_sum(const Expression& left_term, const Expression& right_term) {
+  const auto lv = exact_rational(left_term);
+  const auto rv = exact_rational(right_term);
+  if (lv && lv->is_zero()) return right_term;
+  if (rv && rv->is_zero()) return left_term;
+  return accumulate_folded(left_term, right_term);
+}
+
+// Inversao aditiva de UMA entrada: racionais negam EXATOS; simbolicos usam o operator- canonico.
+Expression negate_entry(const Expression& entry) {
+  const auto value = exact_rational(entry);
+  if (value) return canon_rat_expr(canon_rat_neg(*value));
+  return -entry;
+}
+
+// Binarya elementar sobre formas JA validadas iguais; forma vazia curta-circita para forma vazia.
+Matrix map_pair(const Matrix& left, const Matrix& right,
+                const std::function<Expression(Expression, Expression)>& combine) {
+  if (left.empty() || right.empty()) return Matrix{};
+  return Matrix::from_function(left.rows(), left.cols(), [&](long long row, long long column) {
+    return combine(left.at(row, column), right.at(row, column));
+  });
+}
+
+}  // namespace
+
+Matrix matrix_add(const Matrix& left, const Matrix& right) {
+  require_same_shape(left, right, "matrix_add");
+  return map_pair(left, right, [](const Expression& a, const Expression& b) { return fold_sum(a, b); });
+}
+
+Matrix matrix_sub(const Matrix& left, const Matrix& right) {
+  require_same_shape(left, right, "matrix_sub");
+  return map_pair(left, right, [](const Expression& a, const Expression& b) {
+    return fold_sum(a, negate_entry(b));
+  });
+}
+
+Matrix matrix_scale(const Expression& scalar, const Matrix& matrix) {
+  if (scalar.is_null()) reject("matrix_scale: escalar ausente nao multiplica matriz");
+  if (matrix.empty()) return Matrix{};
+  return Matrix::from_function(matrix.rows(), matrix.cols(), [&](long long row, long long column) {
+    return fold_product(scalar, matrix.at(row, column));
+  });
+}
+
+Matrix matrix_negate(const Matrix& matrix) {
+  if (matrix.empty()) return Matrix{};
+  return Matrix::from_function(matrix.rows(), matrix.cols(),
+                               [&](long long row, long long column) { return negate_entry(matrix.at(row, column)); });
+}
+
+Matrix commutator(const Matrix& left, const Matrix& right) {
+  if (left.rows() != left.cols()) reject("commutator: lado esquerdo precisa ser quadrado");
+  if (right.rows() != right.cols()) reject("commutator: lado direito precisa ser quadrado");
+  if (left.rows() != right.rows()) reject("commutator: exige ordem igual nos dois lados");
+  return matrix_sub(matmul(left, right), matmul(right, left));   // AB-BA, nunca BA-AB
+}
+
 }  // namespace symmath

@@ -110,4 +110,37 @@ SYMMATH_API Expression trace(const Matrix& matrix);
 // n < 0 e entrada invalida em vez de resultado plausivel.
 SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent);
 
+// ---------------------------------------------------------------------------
+// [DEC-48 censo #1] Aritmetica aditiva/escalar publica + COMUTADOR [A,B]=AB-BA.
+// Bloco ADITIVO: nada acima muda; valores legados permanecem bit-a-bit.
+//
+// CONTRATO DE SEMANTICA (vinculante para este bloco — risco nomeado da decisao e a
+// ambiguidade indexacional virar wrong-value silencioso; politica adotada e explicitada):
+//   * POLITICA D-INDEX: este bloco NAO introduce nenhuma coordenada posicional nova — todas
+//     as operacoes sao de matriz inteira (sem indice cru na assinatura). Leituras elementares
+//     internas usam at(), que PERMANECE base 1 (mesma convencao de Index/core/index.hpp e do
+//     resto do modulo). Nenhuma porta nova aceita numero de linha/coluna, logo a classe de
+//     erro "indice 0-based publicado como 1-based" nao tem porta aqui.
+//   * DIMENSOES: matrix_add/matrix_sub exigem rows E cols identicas; divergencia (inclusive
+//     formas transpose, ex. 2x3 + 3x2) e entrada invalida → reject() com motivo nomeado —
+//     jamais broadcast/padding silencioso. Forma 0x0 com 0x0 e definida (devolve 0x0);
+//     forma vazia contra nao-vazia e divergencia (reject).
+//   * FOLD (mesma politica do matmul/ROAD-002): entradas do tipo Rational iguais a zero
+//     desaparecem definicionalmente; racionais puros combinam EXATOS via canon_rat_* (unica
+//     verdade aritmetica da biblioteca). Entradas simbolicas permanecem NOS de composicao
+//     (add/mul) SEM canonicalizacao — nota MAT-NOTA (docs/TODO.md): estes resultados sao
+//     composicao estrutural, nao prova de igualdade; equivalencia exige expand+equivalent a jusante.
+//   * matrix_scale: o escalar pode ser qualquer Expression (incluindo simbolo livre). Escalar
+//     racional 0 anula TODA a matriz para number(0); racional 1 preserva as entradas
+//     estruturalmente. Zero NAO-racional nao e detectavel (ausencia de conhecimento de dominio —
+//     ausencia honesta, nunca palpite).
+//   * commutator(A,B) = A·B − B·A: exige OS DOIS lados QUADRADOS e de mesma ordem (divergencia
+//     → reject). Composto sobre maquina de matmul (semantica publica ja pinada, com fold
+//     trivial); o resultado NAO e simplificado nem expandido.
+SYMMATH_API Matrix matrix_add(const Matrix& left, const Matrix& right);
+SYMMATH_API Matrix matrix_sub(const Matrix& left, const Matrix& right);
+SYMMATH_API Matrix matrix_scale(const Expression& scalar, const Matrix& matrix);
+SYMMATH_API Matrix matrix_negate(const Matrix& matrix);
+SYMMATH_API Matrix commutator(const Matrix& left, const Matrix& right);
+
 }  // namespace symmath
