@@ -122,6 +122,13 @@ std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
                                                 const Assumptions& assumptions,
                                                 CanonBudget& budget);
 
+// [BUG-19/BUG-20] Idem, gravando cada átomo (inclusive opacos) em `registry` quando não nula:
+// permite RECONSTRUIR a forma canônica como Expression concreta sem segunda verdade de chaves
+// (mesmo padrão da extensão p3a-expand-factor de canon_polynomial). Registro é subproduto.
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                CanonBudget& budget, CanonAtoms* registry);
+
 // Prova por produto cruzado: l ≡ r ⟺ num_l*den_r − num_r*den_l ≡ 0. É MAIS forte que
 // equivalent() publico (cancela frações k*f'/f ≡ numer/f destravando o oráculo de integração),
 // mas os contratos de domínio do core (D01 x/x, D04 0*(1/x)) permanecem INALTERADOS: a forma
