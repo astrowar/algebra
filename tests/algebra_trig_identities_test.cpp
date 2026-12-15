@@ -820,6 +820,34 @@ void bug_msq_dec54r1_pino_shape_gatilho_sob_asan_declarado() {
 #endif
 }
 
+// --- SHC-087 / DEC-58-B: pino regressivo do busy-loop em exp_arg_add --------------------
+// RED pré-fix medido (tmp/exec-shc087/RED_pre.txt): refine/equivalent de Mul com >=2 fatores
+// Exp de bases estruturalmente distintas congelava em RC=124 (~10 s, processo isolado).
+// Esperados [exact] pela lei de expoentes e^x·e^y=e^(x+y) em todo C (contrato incondicional
+// declarado na própria fonte), conferido independentemente por tmp/exec-shc087/verify_shc087.py.
+void shc087_exp_prod_multi_base_funde_sem_travar() {
+  group("shc087_exp_prod_multi_base_funde_sem_busy_loop");
+  const Expression y = symbol("y");
+  check(refine(mul({exp(X()), exp(y)}), assumptions({})) == exp(add({X(), y})),
+        "SHC-087/DEC-58-B: refine(e^x·e^y) fecha em e^(x+y) — pré-fix era busy-loop RC=124");
+  check(equivalent(mul({exp(X()), exp(y)}), exp(add({X(), y}))),
+        "SHC-087/DEC-58-B: equivalent() PROVA a identidade verdadeira (rota trig_id_rewrite"
+        " tambem congelava pre-fix)");
+  check(!equivalent(mul({exp(X()), exp(y)}), exp(add({X(), mul({number(-1), y})}))),
+        "SHC-087/DEC-58-B: negativo discriminante — e^x·e^y≠e^(x−y); a fusao NÃO prova"
+        " igualdade falsa vizinha");
+  check(refine(mul({exp(X()), exp(X()), exp(y)}), assumptions({})) ==
+            exp(add({mul({number(2), X()}), y})),
+        "SHC-087/DEC-58-B: tripla mista e^x·e^x·e^y fecha em e^(2x+y) (coeficientes somam)");
+  check(refine(mul({exp(X()), exp(mul({rational(1, 2), X()}))}), assumptions({})) ==
+            exp(mul({rational(3, 2), X()})),
+        "SHC-087/DEC-58-B: coeficiente fracionário e^x·e^(x/2)=e^(3x/2) continua fechando");
+  check(refine(mul({exp(X()), exp(X())}), assumptions({})) == exp(mul({number(2), X()})),
+        "SHC-087/DEC-58-B: controle mesma-base drift-zero — e^x·e^x segue publicando e^(2x)");
+  check(refine(add({exp(X()), exp(y)}), assumptions({})) == add({exp(X()), exp(y)}),
+        "SHC-087/DEC-58-B: ADD-no-topo intocado (fora da regra de produto)");
+}
+
 }  // namespace
 
 static int symmath_suite_algebra_trig_identities() {
@@ -849,6 +877,7 @@ static int symmath_suite_algebra_trig_identities() {
   run(bug_msq_estabilidade_do_shape_que_abortava);
   run(bug_msq_controles_de_regras_irmas);
   run(bug_msq_dec54r1_pino_shape_gatilho_sob_asan_declarado);
+  run(shc087_exp_prod_multi_base_funde_sem_travar);
   return report("MÓDULO TRANSCENDENTES OK");
 }
 

@@ -599,7 +599,9 @@ Expression exp_arg_add(const Expression& left, const Expression& right, CanonBud
       bool same = terms[i].factors.size() == terms[j].factors.size();
       for (std::size_t k = 0; same && k < terms[i].factors.size(); ++k)
         if (!expr_equal(terms[i].factors[k], terms[j].factors[k])) same = false;
-      if (!same) continue;
+      // Bases fatoriais DISTINTAS não fundem: sem o ++j o laço interno giraria para sempre
+      // (busy-loop SHC-087/DEC-58; gatilho: Mul com >=2 fatores Exp de bases estruturalmente distintas).
+      if (!same) { ++j; continue; }
       terms[i].coefficient = canon_rat_add(terms[i].coefficient, terms[j].coefficient);
       terms.erase(terms.begin() + static_cast<long>(j));
     }
