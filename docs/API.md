@@ -535,6 +535,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1066,12 +1069,15 @@ reject_overflow
 `engine/composition.hpp`
 
 ```
+CompositionOutcome::CompositionOutcome
+CompositionOutcome::failed
 Expression
 apply_term
 bool
 compose
 compose_functions
 fixed_point
+fixed_point_with_status
 fold_left
 map_at_levels
 map_terms
@@ -1079,7 +1085,10 @@ map_thread
 nest
 nest_list
 nest_while
+nest_while_with_status
 select_subexpressions
+try_map_thread
+try_select_subexpressions
 ```
 
 `engine/definitions.hpp`
@@ -1423,7 +1432,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 632._
+_Total de símbolos públicos listados: 638._
 
 ---
 
@@ -2373,6 +2382,26 @@ SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expr
   ExpressionPredicate predicate)
 SYMMATH_API Expression map_thread(ExprMultiFunction function,
   const std::initializer_list<Expression>& operand_lists)
+struct CompositionOutcome
+
+// --- CompositionOutcome ---
+  Expression expression
+  bool converged = false
+  long long steps_used = 0
+  FailureKind failure = FailureKind::None
+  const char* reason = nullptr
+  SYMMATH_API bool failed() const
+SYMMATH_API CompositionOutcome fixed_point_with_status(const Expression& expression,
+  ExprFunction function)
+SYMMATH_API CompositionOutcome nest_while_with_status(const Expression& expression,
+  ExpressionPredicate keep_going,
+  ExprFunction function)
+SYMMATH_API bool try_map_thread(ExprMultiFunction function,
+  const std::initializer_list<Expression>& operand_lists,
+  std::vector<Expression>& results, FrontierReport& report)
+SYMMATH_API bool try_select_subexpressions(const Expression& expression,
+  ExpressionPredicate predicate,
+  std::vector<Expression>& matches, FrontierReport& report)
 ```
 
 ### `engine/definitions.hpp`

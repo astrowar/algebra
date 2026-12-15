@@ -2424,6 +2424,40 @@ void test_special_function_surface() {
         "canônica de Bessel resolve pela classe SpecialODE com prova de resíduo");
 }
 
+// [BUG-11 (=F13)/DEC-24(5)] Pin de SUPERFÍCIE do canal de falha das rotas iterativas (adição
+// pura; o esperado matemático completo vive em tests/engine_runtime_test.cpp — padrão ROAD-007..010).
+void test_composition_channel_surface() {
+  group("composition_canal_falha");
+  const auto identity_fn = [](const Expression& e) { return e; };
+  const CompositionOutcome stable = fixed_point_with_status(X(), identity_fn);
+  check(stable.converged && !stable.failed() && stable.steps_used == 1 &&
+            stable.failure == FailureKind::None && stable.reason == nullptr,
+        "fixed_point_with_status reporta sucesso explícito na identidade");
+  const CompositionOutcome idle =
+      nest_while_with_status(X(), [](const Expression&) { return false; }, identity_fn);
+  check(idle.converged && idle.steps_used == 0 && !idle.failed(),
+        "nest_while_with_status converge sem consumir aplicações quando predicado falha");
+  const ExprMultiFunction zip_fn = [](const std::vector<Expression>& t) { return list(t); };
+  std::vector<Expression> results;
+  FrontierReport rep;
+  check(try_map_thread(zip_fn, {list({X()})}, results, rep) && !rep.failed() &&
+            results.size() == 1 && results.front() == list({X()}),
+        "try_map_thread reporta sucesso com zip exato");
+  check(!try_map_thread(zip_fn, {X()}, results, rep) &&
+            rep.failure == FailureKind::InvalidArgument && rep.reason != nullptr &&
+            std::string(rep.reason) == "map_thread_operand_not_a_list" && results.empty(),
+        "try_map_thread recusa operando não-lista com motivo nomeado");
+  std::vector<Expression> matches;
+  check(try_select_subexpressions(X(), [](const Expression&) { return true; }, matches, rep) &&
+            !rep.failed() && matches.size() == 1,
+        "try_select_subexpressions reporta sucesso com correspondência");
+  check(!try_select_subexpressions(Expression(), [](const Expression&) { return false; },
+                                   matches, rep) &&
+            rep.failure == FailureKind::InvalidArgument &&
+            std::string(rep.reason) == "select_null_expression" && matches.empty(),
+        "try_select_subexpressions recusa entrada nula com motivo nomeado");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2442,7 +2476,7 @@ static int symmath_suite_api_shape() {
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
-    &test_special_function_surface};
+    &test_special_function_surface, &test_composition_channel_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

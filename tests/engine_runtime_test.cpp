@@ -529,6 +529,131 @@ void test_gr_f13_mapeamento_e_estabilidades() {
   check(fixed_point(X(), inc) != X(), "gr-F13: fixed_point com progresso real não é identidade muda");
 }
 
+// --- [BUG-11 (=F13)] Canal de falha nomeado das rotas iterativas ------------------------
+// Positivos reportam sucesso EXPLÍCITO; negativos devolvem AUSÊNCIA NOMEADA (FailureKind + reason
+// literal), nunca identidade/vazio silencioso indistinguível de sucesso. Goldens de não-regressão:
+// as assinaturas ANTIGAS saem byte-idênticas (comparadas contra o canal — mesmo núcleo por dentro).
+void test_bug11_fp_positivo_golden() {
+  const auto peel_last = [](const Expression& e) {
+    const std::vector<Expression> parts = e.args();
+    if (e.type() != NodeType::Add || parts.size() < 2) return e;
+    std::vector<Expression> kept(parts.begin(), parts.end() - 1);
+    if (kept.size() == 1) return kept[0];
+    return make_add(kept);
+  };
+  const CompositionOutcome peeled = fixed_point_with_status(add({X(), N(1), N(2)}), peel_last);
+  check(peeled.converged && !peeled.failed() && peeled.reason == nullptr &&
+            peeled.failure == FailureKind::None,
+        "bug11+: fixed_point convergido reporta sucesso explícito (sem falha nem motivo)");
+  check(peeled.expression == X() && peeled.steps_used == 3,
+        "bug11+: forma final x e 3 aplicações consumidas (2 transformações + 1 confirmação)");
+  check(fixed_point(add({X(), N(1), N(2)}), peel_last) == peeled.expression,
+        "bug11 golden: assinatura antiga idêntica ao .expression do canal");
+}
+
+void test_bug11_fp_overflow_e_ciclo() {
+  // Negativo overflow: teto de iterações — ausência NAMED (ResourceLimit), contagens exatas.
+  const CompositionOutcome over = fixed_point_with_status(X(), inc);
+  check(!over.converged && over.failed() && over.failure == FailureKind::ResourceLimit,
+        "bug11-: overflow de iterações ⇒ failed()+ResourceLimit (não disfarçado de sucesso)");
+  check(std::string(over.reason) == "fixed_point_iteration_ceiling_exceeded" &&
+            over.steps_used == 32,
+        "bug11-: motivo nomeia o sítio da parada; 32 aplicações (teto default)");
+  check(over.expression == nest(X(), 32, inc) && fixed_point(X(), inc) == over.expression,
+        "bug11-: forma == nest(x,32) recalculado por rota irmã; antiga idêntica ao canal");
+  // Negativo ciclo: toggle x<->y reaparece estruturalmente — ausência via converged=false+motivo.
+  const auto toggle = [](const Expression& e) -> Expression {
+    if (e.type() != NodeType::Symbol) return e;
+    return format(e) == "y" ? X() : Y();
+  };
+  const CompositionOutcome cyc = fixed_point_with_status(X(), toggle);
+  check(!cyc.converged && cyc.failed() && cyc.failure == FailureKind::None &&
+            std::string(cyc.reason) == "fixed_point_structural_cycle",
+        "bug11-: ciclo devolve ausência nomeada (failed() true mesmo com failure None)");
+  check(cyc.expression == X() && fixed_point(X(), toggle) == cyc.expression,
+        "bug11 golden: ciclo estabiliza na reaparecimento (x); antiga idêntica");
+}
+
+void test_bug11_fp_functor_adversarial() {
+  // Functor devolve ausência nula — recusa InvalidArgument nomeada (≠ null silencioso antigo).
+  const CompositionOutcome nul =
+      fixed_point_with_status(X(), [](const Expression&) { return Expression(); });
+  check(nul.failed() && nul.failure == FailureKind::InvalidArgument &&
+            std::string(nul.reason) == "fixed_point_functor_returns_absence" &&
+            nul.expression.is_null(),
+        "bug11-: functor-nulo devolve InvalidArgument nomeado");
+  // Functor que LANÇA propaga — nunca engolido como identidade/ausência muda.
+#ifndef SYMMATH_NO_EXCEPTIONS
+  bool thrown = false;
+  try {
+    fixed_point_with_status(X(), [](const Expression&) -> Expression {
+      throw std::runtime_error("functor explode");
+    });
+  } catch (const std::runtime_error&) { thrown = true; }
+  check(thrown, "bug11-: exceção do functor propaga pelo canal (não vira sucesso mudo)");
+#endif
+}
+
+void test_bug11_nest_while_canais() {
+  const auto keep_lt3 = [](const Expression& e) { return e.args().size() < 3; };
+  const auto grow = [](const Expression& e) {
+    std::vector<Expression> parts = e.args();
+    parts.push_back(N(0));
+    return list(parts);
+  };
+  const CompositionOutcome counted = nest_while_with_status(list({N(0)}), keep_lt3, grow);
+  check(counted.converged && !counted.failed() && counted.steps_used == 2 &&
+            counted.expression.args().size() == 3 &&
+            nest_while(list({N(0)}), keep_lt3, grow) == counted.expression,
+        "bug11+: nest_while converge em 2 passos com sucesso explícito; antiga idêntica");
+  int keep_calls = 0;
+  const CompositionOutcome lim =
+      nest_while_with_status(X(), [&](const Expression&) { ++keep_calls; return true; }, inc);
+  check(!lim.converged && lim.failed() && lim.failure == FailureKind::ResourceLimit &&
+            std::string(lim.reason) == "nest_while_predicate_holds_at_iteration_limit",
+        "bug11-: teto de nest_while devolve ResourceLimit nomeado");
+  check(keep_calls == 32 && lim.steps_used == 32 && lim.expression == nest(X(), 32, inc),
+        "bug11-: 32 avaliações do predicado/aplicações; forma == nest(x,32)");
+}
+
+void test_bug11_map_thread_canais() {
+  const ExprMultiFunction pair_fn = [](const std::vector<Expression>& t) { return list(t); };
+  std::vector<Expression> results;
+  FrontierReport rep;
+  const bool ok = try_map_thread(pair_fn, {list({X(), Y()}), list({N(1), N(2)})}, results, rep);
+  check(ok && !rep.failed() && rep.failure == FailureKind::None && results.size() == 2 &&
+            results[0] == list({X(), N(1)}) && results[1] == list({Y(), N(2)}),
+        "bug11+: map_thread alinha posições (zip coluna-a-coluna) e reporta sucesso");
+  check(map_thread(pair_fn, {list({X(), Y()}), list({N(1), N(2)})}) == rep.expression,
+        "bug11 golden: antiga == report.expression no sucesso");
+  check(!try_map_thread(pair_fn, {list({X()}), list({N(1), N(2)})}, results, rep) &&
+            rep.failed() && rep.failure == FailureKind::InvalidArgument &&
+            std::string(rep.reason) == "map_thread_lists_length_mismatch" && results.empty(),
+        "bug11-: listas desalinhadas ⇒ InvalidArgument nomeado (não vazio silencioso)");
+  check(!try_map_thread(pair_fn, {X(), list({N(1)})}, results, rep) &&
+            std::string(rep.reason) == "map_thread_operand_not_a_list" && results.empty() &&
+            map_thread(pair_fn, {list({X()}), list({N(1), N(2)})}).is_null() &&
+            map_thread(pair_fn, {X(), list({N(1)})}).is_null(),
+        "bug11-: operando não-lista tem motivo distinto; antigas seguem null nas malformações");
+}
+
+void test_bug11_select_canais() {
+  std::vector<Expression> matches;
+  FrontierReport rep;
+  check(try_select_subexpressions(add({X(), N(1)}), is_symbol_node, matches, rep) &&
+            !rep.failed() && matches.size() == 1 && matches.front() == X() &&
+            select_subexpressions(add({X(), N(1)}), is_symbol_node) == matches,
+        "bug11+: select coleta pre-order com sucesso explícito; antiga idêntica");
+  check(try_select_subexpressions(X(), [](const Expression&) { return false; }, matches, rep) &&
+            matches.empty() && !rep.failed(),
+        "bug11+: seleção vazia legítima permanece sucesso (classe-L)");
+  check(!try_select_subexpressions(Expression(), is_symbol_node, matches, rep) &&
+            rep.failed() && rep.failure == FailureKind::InvalidArgument &&
+            std::string(rep.reason) == "select_null_expression" && matches.empty() &&
+            select_subexpressions(Expression(), is_symbol_node).empty(),
+        "bug11-: entrada nula ⇒ InvalidArgument nomeado (≠ vazio-legítimo); antiga segue {}");
+}
+
 }  // namespace
 
 static int symmath_suite_engine_runtime() {
@@ -554,6 +679,12 @@ static int symmath_suite_engine_runtime() {
   scenario("registro_de_operacoes", test_registro_de_operacoes);
   scenario("gr_f13_composicao_executa_passos", test_gr_f13_composicao_executa_passos);
   scenario("gr_f13_mapeamento_e_estabilidades", test_gr_f13_mapeamento_e_estabilidades);
+  scenario("bug11_fp_positivo_golden", test_bug11_fp_positivo_golden);
+  scenario("bug11_fp_overflow_e_ciclo", test_bug11_fp_overflow_e_ciclo);
+  scenario("bug11_fp_functor_adversarial", test_bug11_fp_functor_adversarial);
+  scenario("bug11_nest_while_canais", test_bug11_nest_while_canais);
+  scenario("bug11_map_thread_canais", test_bug11_map_thread_canais);
+  scenario("bug11_select_canais", test_bug11_select_canais);
   return report("engine-runtime valida");
 }
 

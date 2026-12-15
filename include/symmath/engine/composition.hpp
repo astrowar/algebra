@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"  // FailureKind/FrontierReport — canal BUG-11
 #include "symmath/engine/traversal.hpp"  // LevelSpec
 
 namespace symmath {
@@ -78,5 +79,42 @@ SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expr
 // (listas desiguais sao tratada por aligned_lengths em composition.cpp).
 SYMMATH_API Expression map_thread(ExprMultiFunction function,
                       const std::initializer_list<Expression>& operand_lists);
+
+// [BUG-11 (=F13)/DEC-24(5)] Canal de falha NOMEADO para as rotas ITERATIVAS — adicao pura:
+// as assinaturas acima permanecem INTACTAS com o comportamento de hoje (o nucleo compartilhado
+// garante paridade por construcao; padrao DEC-15/DES12-F). Criterio de sucesso destas rotas e
+// `converged`: failed() = !converged || failure != None, logo ausencia JAMAIS se disfarca de
+// sucesso (diferente do FrontierReport, onde classe-L legitima fica em None — aqui o ponto fixo
+// / predicado precisam ser ATINGIDOS). Sob SYMMATH_NO_EXCEPTIONS o canal nao lana nada: o
+// resultado estruturado carrega FailureKind + literal ASCII diagnostico (ausencia nomeada).
+struct CompositionOutcome {
+  Expression expression;              // ultima forma observavel (contrato igual a API pura)
+  bool converged = false;             // true <=> ponto fixo atingido / predicado falso antes do teto
+  long long steps_used = 0;           // aplicacoes de `function` consumidas
+  FailureKind failure = FailureKind::None;  // categorizacao (None != sucesso: ver `converged`)
+  const char* reason = nullptr;       // sitio da parada; nullptr quando convergiu
+  SYMMATH_API bool failed() const { return !converged || is_failure(failure); }
+};
+
+SYMMATH_API CompositionOutcome fixed_point_with_status(const Expression& expression,
+                                                        ExprFunction function);
+
+SYMMATH_API CompositionOutcome nest_while_with_status(const Expression& expression,
+                                                       ExpressionPredicate keep_going,
+                                                       ExprFunction function);
+
+// MapThread com canal NOMEADO: false => operandos nem todas listas (reason
+// "map_thread_operand_not_a_list") ou tamanhos desalinhados ("map_thread_lists_length_mismatch"),
+// results limpo; true => zip exato das posicoes (results), report.failure None (lista vazia
+// alinhada e sucesso legitimo, paridade com a API antiga).
+SYMMATH_API bool try_map_thread(ExprMultiFunction function,
+                                const std::initializer_list<Expression>& operand_lists,
+                                std::vector<Expression>& results, FrontierReport& report);
+
+// Select com canal NOMEADO: entrada nula e recusa InvalidArgument ("select_null_expression");
+// correspondencias ZERO permanecem sucesso legitimo (classe-L: procurei e nada achei != erro).
+SYMMATH_API bool try_select_subexpressions(const Expression& expression,
+                                           ExpressionPredicate predicate,
+                                           std::vector<Expression>& matches, FrontierReport& report);
 
 }  // namespace symmath
