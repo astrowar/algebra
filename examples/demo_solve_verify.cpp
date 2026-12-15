@@ -22,11 +22,15 @@ namespace {
 
 void say(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
 
+// Regra do dono (tests/CONVENTIONS.md §Forma simplificada): resultados impressos saem na forma
+// mais simplificada publicamente; as verificacoes continuam com as expressoes originais.
+std::string simp(const Expression& e) { return format(simplify(e)); }
+
 std::string root_list(const SolutionSet& solutions) {
   std::string out;
   for (const auto& solution : solutions.solutions)
     for (const Replacement& replacement : solution)
-      out += "  " + format(replacement.from) + " = " + format(replacement.to) + "\n";
+      out += "  " + simp(replacement.from) + " = " + simp(replacement.to) + "\n";
   return out;
 }
 
@@ -41,7 +45,7 @@ int main() {
   const Expression x = symbol("x");
   // (x-1)(x-2)(x-3) expandido: raízes racionais 1, 2, 3.
   const Expression poly = pow(x, 3) - 6 * pow(x, 2) + 11 * x - 6;
-  say("Equacao: " + format(poly) + " = 0\n");
+  say("Equacao: " + simp(poly) + " = 0\n");
 
   const SolutionSet solutions = solve({cond_equal(poly, number(0))}, {x});
   say(std::string("solve status=") + solve_status_name(solutions.status) + ", raizes=" +
@@ -51,14 +55,14 @@ int main() {
   for (const auto& solution : solutions.solutions) {
     for (const Replacement& replacement : solution) {
       const bool zero = residual_is_exact_zero(poly, replacement.to);
-      say(std::string("  resíduo em ") + format(replacement.to) + ": " +
+      say(std::string("  resíduo em ") + simp(replacement.to) + ": " +
           (zero ? "0 EXATO" : "NAO-ZERO <<<") + "\n");
       ok = ok && zero;
     }
   }
 
   const bool factor_agrees = equivalent(expand(factor(poly)), poly);
-  say("factor(" + format(poly) + ") = " + format(factor(poly)) + "\n" +
+  say("factor(" + format(poly) + ") = " + simp(factor(poly)) + "\n" +
       "expand(factor(p)) equivalente a p: " + (factor_agrees ? "sim" : "NAO <<<") + "\n");
   ok = ok && factor_agrees;
 

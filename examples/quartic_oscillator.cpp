@@ -27,6 +27,10 @@ namespace {
 
 void say(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
 
+// Regra do dono (tests/CONVENTIONS.md §Forma simplificada): resultados calculados impressos saem
+// na forma mais simplificada publicamente; dumps estruturais propositorios seguem crus com rotulo.
+std::string simp(const Expression& e) { return format(simplify(e)); }
+
 const Identifier z{"z"};
 const Identifier alpha{"alpha"};
 
@@ -70,7 +74,7 @@ void step_basis() {
   // operador tipado, mas a avaliacao é futura. Mostramos a forma, nao o resultado.
   const Expression phi_1 = harmonic_eigenfunction(1);
   const Expression laplacian_term = derivative_of(phi_1, {2});
-  say("  Derivative[2][phi_1] construida: " + format(laplacian_term) + "\n");
+  say("  Derivative[2][phi_1] construida (AST cru do operador tipado, nao avaliado): " + format(laplacian_term) + "\n");
   say(std::string("    operacao declarada como esqueleto: ") +
       (operation_is_stub(Operation::Differentiate) ? "sim" : "nao") + "\n\n");
 }
@@ -92,12 +96,12 @@ void step_matrix_elements() {
   // delta_{mn} vira Piecewise condicional, e a linha da matriz vira List ordenada.
   const Expression m_index = number(2), n_index = number(1);
   const Expression delta = piecewise({{cond_equal(m_index, n_index), number(1)}}, number(0));
-  say("  delta_{2,1} via piecewise: " + format(delta) + "\n");
+  say("  delta_{2,1} via piecewise (AST condicional cru, nao avaliado): " + format(delta) + "\n");
   std::vector<Expression> row;
   for (long long column = 0; column < 4; ++column)
     row.push_back(piecewise({{cond_equal(m_index, number(column)),
                               (number(2 * column + 1) * delta)}}));
-  say("  linha da matriz como List: " + format(list(row)) + "\n");
+  say("  linha da matriz como List (AST cruo, estrutura da demonstracao): " + format(list(row)) + "\n");
   say(std::string("    is_list=") + (is_list(list(row)) ? "true" : "false") +
       "; tamanho declarado pela arvore=" + std::to_string(length(list(row))) + "\n\n");
 }
@@ -132,7 +136,7 @@ void step_operator_algebra() {
   const Expression one_over_sqrt_two = pow(number(2), rational(-1, 2));
   for (long long n = 1; n <= 4; ++n) {
     const Expression entry = mul({one_over_sqrt_two, sqrt(number(n + 1))});
-    say("  <" + std::to_string(n - 1) + "|x|" + std::to_string(n) + "> = " + format(entry) + "\n");
+    say("  <" + std::to_string(n - 1) + "|x|" + std::to_string(n) + "> = " + simp(entry) + "\n");
   }
   // Potencias de X (X^2, X^4) sao composição iterada: nest_list expressa exatamente isso, e o
   // contrato publicado pede n+1 itens. Aqui mostramos a limitacao atual, sem fingir a lista.
@@ -146,7 +150,7 @@ void step_pt_term() {
   say("== etapa 5: potencial PT-simétrico V(x) = x^4 + i*alpha*x\n");
   const Expression imaginary_alpha = complex_number(number(0), symbol(alpha));
   const Expression potential = add({pow(symbol_z(), 4), imaginary_alpha * symbol_z()});
-  say("  potencial: " + format(potential) + "\n");
+  say("  potencial: " + simp(potential) + "\n");
   say(std::string("    eh complexo? ") + (is_complex_number(imaginary_alpha) ? "sim" : "nao") +
       "; parte real=" + format(complex_real_part(imaginary_alpha)) +
       ", imaginaria=" + format(complex_imaginary_part(imaginary_alpha)) + "\n");
@@ -174,7 +178,7 @@ void step_time_dependent() {
   say("  equacao como arvore: " + format(equation) + "  (" + std::to_string(count_nodes(equation)) +
       " nos)\n");
   say(std::string("  condicao inicial psi(x,0)=exp(-8x^2): ") +
-      format(exp(mul({number(-8), pow(symbol("x"), 2)}))) + "\n");
+      simp(exp(mul({number(-8), pow(symbol("x"), 2)}))) + "\n");
   say("    solucao de EDP: FORA DO ESCOPO — nenhum solver de PDE existe.\n\n");
 }
 
@@ -215,14 +219,14 @@ void print_pentadiagonal_bands(int n) {
   const Expression band4 =
       pow(mul({number(n + 1), number(n + 2), number(n + 3), number(n + 4)}), rational(1, 2)) /
       number(4);
-  say("  n=" + std::to_string(n) + ": <x^4|n>=" + format(diagonal_x4) +
-      "  <x^2|n>=" + format(diagonal_x2) +
-      "  <x^4|n+2>=" + format(band2) +
-      "  <x^4|n+4>=" + format(band4) + "\n");
+  say("  n=" + std::to_string(n) + ": <x^4|n>=" + simp(diagonal_x4) +
+      "  <x^2|n>=" + simp(diagonal_x2) +
+      "  <x^4|n+2>=" + simp(band2) +
+      "  <x^4|n+4>=" + simp(band4) + "\n");
   // O elemento H[n,n+2] simplifica de forma não obvia: (2n+3)s/2 - s/2 = (n+1)*s.
   say("      H[" + std::to_string(n) + "," + std::to_string(n + 2) +
       "] = (n+1) sqrt((n+1)(n+2)) = " +
-      format(mul({number(n + 1), sqrt(mul({number(n + 1), number(n + 2)}))})) + "\n");
+      simp(mul({number(n + 1), sqrt(mul({number(n + 1), number(n + 2)}))})) + "\n");
 }
 
 // Verificação independente em double: mesma matriz do roteiro (X de dimensão width, X^2, X^4).

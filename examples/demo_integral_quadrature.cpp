@@ -22,6 +22,10 @@ namespace {
 
 void say(const std::string& line) { std::fwrite(line.data(), 1, line.size(), stdout); }
 
+// Regra do dono (tests/CONVENTIONS.md §Forma simplificada): resultados impressos saem na forma
+// mais simplificada publicamente; as verificacoes continuam com as expressoes originais.
+std::string simp(const Expression& e) { return format(simplify(e)); }
+
 std::string rational_text(const Rational& value) {
   return value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
 }
@@ -41,13 +45,13 @@ bool exact_routes(const Expression& f, const Expression& x) {
   const IntegrationResult closed =
       integrate_definite(f, IteratedRange{x, number(0), number(2)}, closed_options);
   say(std::string("(1) integrate_definite(3x^2+2x, [0,2]) = ") + integration_status_name(closed.status) +
-      " -> " + format(closed.value) + "\n");
+      " -> " + simp(closed.value) + "\n");
   const IntegrationResult primitive = integrate(f, x, IntegrateOptions{});
   const Expression fundamental =
       full_simplify(substitute(primitive.value, {{x, number(2)}})
                     - substitute(primitive.value, {{x, number(0)}}));
-  say(std::string("(2) TFC: primitiva ") + format(primitive.value) +
-      ", F(2)-F(0) = " + format(fundamental) + "\n");
+  say(std::string("(2) TFC: primitiva ") + simp(primitive.value) +
+      ", F(2)-F(0) = " + simp(fundamental) + "\n");
   return closed.status == IntegrationStatus::Closed && closed.value == number(12)
          && equivalent(fundamental, number(12));
 }

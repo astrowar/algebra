@@ -33,7 +33,8 @@ struct RouteCheck {
 };
 
 std::string describe(const LimitResult& result) {
-  return std::string(limit_status_name(result.status)) + " -> " + format(result.value);
+  // Forma mais simplificada publicamente para o valor calculado (regra do dono).
+  return std::string(limit_status_name(result.status)) + " -> " + format(simplify(result.value));
 }
 
 bool check_route(const RouteCheck& route, const LimitPoint& at_zero, bool& ok) {

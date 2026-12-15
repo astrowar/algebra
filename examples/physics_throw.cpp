@@ -36,6 +36,9 @@ std::string num(double x) {
   std::snprintf(buf, sizeof(buf), "%.4f", x);
   return buf;
 }
+// Regra do dono (tests/CONVENTIONS.md §Forma simplificada): todo resultado IMPRESSO sai na
+// forma mais simplificada publicamente. As comparacoes continuam com as expressoes originais.
+std::string simp(const Expression& e) { return format(simplify(e)); }
 std::string describe(const SolutionSet& s) {
   // "sem solução" e "não resolvi" precisam ser distinguíveis na saída: proven_empty diz qual é.
   std::string out = std::string("status=") + solve_status_name(s.status) +
@@ -43,7 +46,7 @@ std::string describe(const SolutionSet& s) {
                     ", solucoes=" + std::to_string(s.size()) +
                     ", ausencia_provada=" + (s.proven_empty() ? "sim" : "nao");
   for (const auto& solution : s.solutions)
-    for (const Replacement& r : solution) out += "  [" + format(r.from) + " -> " + format(r.to) + "]";
+    for (const Replacement& r : solution) out += "  [" + simp(r.from) + " -> " + simp(r.to) + "]";
   return out;
 }
 void row(const std::string& what, const std::string& expected, const std::string& got,
@@ -77,16 +80,16 @@ int main() {
   // h(t) = h0 + v0 t - (g/2) t^2
   const Expression h = number(h0) + v0 * t - (g / 2) * pow(t, 2);
   say("Lancamento vertical: g=" + std::to_string(g) + " m/s^2, v0=" + std::to_string(v0) +
-      " m/s, h0=" + std::to_string(h0) + " m\nh(t) = " + format(h) + "\n");
+      " m/s, h0=" + std::to_string(h0) + " m\nh(t) = " + simp(h) + "\n");
   // (1) v(t) = dh/dt
   const Expression v = differentiate(h, t);
-  row("(1) velocidade v(t)", "20 - 10 t", format(v), v == h);
+  row("(1) velocidade v(t)", "20 - 10 t", simp(v), v == h);
   // (2) apice: v(t) = 0
   const SolutionSet apex = solve({cond_equal(v, number(0))}, {t});
   row("(2) instante do apice", "t = " + num(truth.t_apex) + " s", describe(apex));
   // (3) altura maxima: h no instante do apice (v0/g, racional exato)
   const Expression h_max = substitute(h, t, rational(v0, g));
-  row("(3) altura maxima", num(truth.h_max) + " m", format(h_max), h_max == h);
+  row("(3) altura maxima", num(truth.h_max) + " m", simp(h_max), h_max == h);
   // (4) impacto: h(t) = 0 com t > 0, em R, com radicais (a outra raiz e negativa)
   SolveOptions options;
   options.domain = SolveDomain::Real;

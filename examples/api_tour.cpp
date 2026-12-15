@@ -18,6 +18,10 @@
 // Leitura da saída:
 //   pow(add(x,1),3)  — dump estruturado da árvore (add/mul/pow são nós tipados, sem colapso);
 //   falta=none       — FailureKind::None; qualquer outro nome é AUSÊNCIA DECLARADA com motivo.
+// REGRA DO DONO (tests/CONVENTIONS.md §Forma simplificada): resultados CALCULADOS saem na forma
+// MAIS SIMPLIFICADA publicamente (helper simp = format(simplify(...))). Seções cujo título ou
+// rótulo declara estrutura/AST/motor/patterns/catálogo/hipóteses imprimem a forma CRUA de
+// propósito — cada uma rotula isso no próprio texto (condição 2 da regra).
 #include <symmath/symmath.hpp>
 
 // Saída por stdout puro (cstdio): SEM iostream/locale nem operator<< — é o que mantém o tour
@@ -46,6 +50,13 @@ std::string rat(const Rational& value) {
 }
 
 std::string yes_no(bool value) { return value ? "sim" : "nao"; }
+
+// Forma MAIS SIMPLIFICADA publicamente para resultados calculados (regra do dono,
+// tests/CONVENTIONS.md §Forma simplificada). Dumps estruturais deliberados (construcao,
+// hold/inactive, lambdas, hipoteses, condicoes publicadas como fatos, ilhas aproximadas,
+// catalogos, saidas nomeadas por operacao expand/factor/trig) seguem crus via format():
+// cada secao declara essa finalidade no proprio titulo ou rotulo.
+std::string simp(const Expression& e) { return format(simplify(e)); }
 
 // ------------------------------------------------------------------ construção e forma
 
@@ -131,7 +142,7 @@ void sec_complexos() {
   const Expression um_mais_i = complex_number(number(1), imaginary_unit());
   say("  1+i            => " + format(um_mais_i) + " re=" + format(complex_real_part(um_mais_i)) +
       " im=" + format(complex_imaginary_part(um_mais_i)));
-  say("  conjugado/mod  => " + format(complex_conjugate(um_mais_i)) + " | " + format(complex_abs(um_mais_i)));
+  say("  conjugado/mod  => " + simp(complex_conjugate(um_mais_i)) + " | " + simp(complex_abs(um_mais_i)));
   // NAO colapsa para -1: a checagem de identidade pi-transcendente ainda nao existe (gap declarado).
   say("  e^(i*pi)       => " + format(exp(pi() * imaginary_unit())) + " (NAO colapsa: ver gap acima)");
   say("  ilha numerica  => " + format(approximate(Numeric{2.5})) + " approx?=" +
@@ -140,7 +151,7 @@ void sec_complexos() {
 }
 // saída real:
 //   1+i            => 1+ii re=1 im=i
-//   conjugado/mod  => 1+mul(-1,i)i | pow(add(pow(1,2),pow(i,2)),1/2)
+//   conjugado/mod  => 1+mul(-1,i)i | pow(add(1,pow(i,2)),1/2)
 //   e^(i*pi)       => exp(mul(pi,i)) (NAO colapsa: ver gap acima)
 //   ilha numerica  => ~2.500000 approx?=sim payload=2.500000
 //   constantes     => pi, e pi_nomeada?=sim
@@ -201,12 +212,12 @@ void sec_racional_guardado() {
   say("  rational_equiv => tem_prova=" + yes_no(equi.has_value()) +
       (equi ? " cond=" + format(equi->conditions) : ""));
   const GuardedExpression cancelado = cancel_with_domain(frac);
-  say("  cancel_domain  => " + format(cancelado.expression) + " cond=" + format(cancelado.conditions));
+  say("  cancel_domain  => " + simp(cancelado.expression) + " cond=" + format(cancelado.conditions));
   say("  domain_restr.  => " + std::to_string(domain_restrictions(frac).size()) + " restricao(oes) publicada(s)");
   const Expression soma = together(add({mul({number(1), pow(x, number(-1))}), mul({number(1), pow(y, number(-1))})}));
-  say("  together/apart => " + format(soma) + " | " + format(apart(soma, x)));
-  say("  num/denom      => " + format(numerator(soma)) + " / " + format(denominator(soma)) +
-      " cancel(x^2*x^-2)=" + format(cancel(mul({pow(x, number(2)), pow(x, number(-2))}))));
+  say("  together/apart => " + simp(soma) + " | " + simp(apart(soma, x)));
+  say("  num/denom      => " + simp(numerator(soma)) + " / " + simp(denominator(soma)) +
+      " cancel(x^2*x^-2)=" + simp(cancel(mul({pow(x, number(2)), pow(x, number(-2))}))));
 }
 // saída real:
 //   rational_equiv => tem_prova=sim cond=nonzero(add(x,mul(-1,1)))
@@ -218,14 +229,14 @@ void sec_racional_guardado() {
 void sec_guarded_pipeline() {
   section("guarded pipeline — substituicao/simplificacao PROPAGAM a condicao (nao a descartam)");
   const GuardedExpression guardado{(x * x - number(1)) / (x - number(1)), assumptions({nonzero(x - number(1))})};
-  say("  simplify(guard) => " + format(simplify(guardado).expression));
+  say("  simplify(guard) => " + simp(simplify(guardado).expression));
   const GuardedExpression outro{add({mul({number(1), pow(x, number(-1))}), y}), assumptions({nonzero(x)})};
   const GuardedExpression trocado = substitute(outro, {{x, number(1)}});
-  say("  substitute(g.)  => " + format(trocado.expression) + " cond=" + format(trocado.conditions));
+  say("  substitute(g.)  => " + simp(trocado.expression) + " cond=" + format(trocado.conditions));
 }
 // saída real:
 //   simplify(guard) => add(x,1)
-//   substitute(g.)  => add(mul(1,pow(1,-1)),y) cond=nonzero(1)
+//   substitute(g.)  => add(1,y) cond=nonzero(1)
 
 // ------------------------------------------------------------------ estrutura e substituição
 
@@ -236,10 +247,10 @@ void sec_estrutura() {
       format(part_path(raiz_quadrado, {position(1), position(1)})));
   say("  first/last/len => " + format(first(add({x, y}))) + " " + format(last(add({x, y}))) +
       " len=" + std::to_string(length(add({x, y, symbol("z")}))));
-  say("  substitute     => " + format(substitute(pow(x, number(2)) + number(1), {{x, y}})));
+  say("  substitute     => " + simp(substitute(pow(x, number(2)) + number(1), {{x, y}})));
   RewriteRule zera_pow = rule_immediate(7u, of_type(NodeType::Pow), number(42));
-  say("  replace_all    => " + format(replace_all(pow(x, number(2)), {zera_pow})));
-  say("  eval_numeric   => " + format(evaluate_numeric(add({number(1), rational(1, 2)}))) +
+  say("  replace_all    => " + simp(replace_all(pow(x, number(2)), {zera_pow})));
+  say("  eval_numeric   => " + simp(evaluate_numeric(add({number(1), rational(1, 2)}))) +
       " head_add=" + std::string(node_type_name(expression_head(add({x, y})))));
 }
 // saída real:
@@ -328,38 +339,38 @@ void sec_simplificacao() {
 
 void sec_derivadas() {
   section("differentiate — operador FIRST-CLASS: derivada e no da arvore, nao string");
-  say("  d/dx sin(x^2)  => " + format(differentiate(sin(pow(x, number(2))), x)));
-  say("  3a derivada    => " + format(differentiate(sin(x), x, 3LL)));
-  say("  mixed DiffVar  => " + format(differentiate(pow(x, number(2)) + sin(y * x), {diff_var(x), diff_var(y, number(2))})));
+  say("  d/dx sin(x^2)  => " + simp(differentiate(sin(pow(x, number(2))), x)));
+  say("  3a derivada    => " + simp(differentiate(sin(x), x, 3LL)));
+  say("  mixed DiffVar  => " + simp(differentiate(pow(x, number(2)) + sin(y * x), {diff_var(x), diff_var(y, number(2))})));
   const DerivativeVectorResult vetor = derive_vector(list({pow(x, number(2)), x * y}), x);
   std::string linha = "  derive_vector  => ";
-  for (const Expression& d : vetor.derivatives) linha += format(d) + " ";
+  for (const Expression& d : vetor.derivatives) linha += simp(d) + " ";
   say(linha + "| completa=" + yes_no(vetor.complete()) + " falta=" + failure_kind_name(vetor.failure));
   const Expression termo = derivative_term(sin(x), {1});
-  say("  operador no   => " + format(termo) + " eh_derivada?=" + yes_no(is_derivative(termo)) +
+  say("  operador no (AST cru, nodo first-class) => " + format(termo) + " eh_derivada?=" + yes_no(is_derivative(termo)) +
       " ordens=" + std::to_string(derivative_orders(termo)[0]) + " total=" + std::to_string(total_order(termo)));
-  say("  operator_form => " + format(operator_form(termo)(cos(x))));
+  say("  operator_form (estrutura do apply) => " + format(operator_form(termo)(cos(x))));
 }
 // saída real:
-//   d/dx sin(x^2)  => mul(cos(pow(x,2)),mul(2,x))
+//   d/dx sin(x^2)  => mul(2,cos(pow(x,2)),x)
 //   3a derivada    => mul(-1,cos(x))
-//   mixed DiffVar  => add(add(mul(mul(-1,mul(mul(cos(mul(y,x)),x),x)),y),mul(-1,mul(sin(mul(y,x)),x))),mul(-1,mul(sin(mul(y,x)),x)))
+//   mixed DiffVar  => add(mul(-2,sin(mul(y,x)),x),mul(-1,cos(mul(y,x)),pow(x,2),y))
 //   derive_vector  => mul(2,x) y | completa=sim falta=none
-//   operador no   => derivative(sin(x),list(1)) eh_derivada?=sim ordens=1 total=1
-//   operator_form => apply(derivative(sin(x),list(1)),cos(x))
+//   operador no (AST cru, nodo first-class) => derivative(sin(x),list(1)) eh_derivada?=sim ordens=1 total=1
+//   operator_form (estrutura do apply) => apply(derivative(sin(x),list(1)),cos(x))
 
 // ------------------------------------------------------------------ integrais
 
 void sec_integrais_indefinidas() {
   section("integrate — primitivas FECHADAS com política de constante C e condicoes de dominio");
   const IntegrationResult seno = integrate(sin(x), x);
-  say("  int sin        => " + format(seno.value) + " status=" + std::string(integration_status_name(seno.status)) +
+  say("  int sin        => " + simp(seno.value) + " status=" + std::string(integration_status_name(seno.status)) +
       " livre_const=" + yes_no(seno.has_free_constant));
   const IntegrationResult recip = integrate(number(1) / x, x);
-  say("  int 1/x        => " + format(recip.value) + " cond=" + format(recip.conditions) +
+  say("  int 1/x        => " + simp(recip.value) + " cond=" + format(recip.conditions) +
       " precisa_cond=" + yes_no(recip.needs_conditions()));
   const IntegrationResult tg = integrate(tan(x), x);
-  say("  int tan        => " + format(tg.value) + " cond=" + format(tg.conditions) + " (DEC-11A: polos publicados como cond)");
+  say("  int tan        => " + simp(tg.value) + " cond=" + format(tg.conditions) + " (DEC-11A: polos publicados como cond)");
   // AUSENCA HONESTA: e^{x^2} nao tem primitiva elementar — o modulo diz, nao fabrica.
   const IntegrationResult gauss = integrate(exp(x * x), x);
   say("  int e^(x^2)    => status=" + std::string(integration_status_name(gauss.status)) + " falta=" +
@@ -383,17 +394,17 @@ void sec_integrais_definidas() {
   pv.principal_value = true;
   const IntegrationResult simetrica = integrate_definite(number(1) / x, {IteratedRange{x, number(-1), number(1)}}, pv);
   say("  PV pedido [-1,1] 1/x => status=" + std::string(integration_status_name(simetrica.status)) +
-      " resolvida=" + yes_no(simetrica.resolved()) + " valor=" + format(simetrica.value) +
+      " resolvida=" + yes_no(simetrica.resolved()) + " valor=" + simp(simetrica.value) +
       " (gap ux1 FECHADO via QV2 item 6: vale apenas como valor principal de Cauchy)");
   // Política C sob DEC/XDO-07: o pedido GERAL sem flag também é lido como PV (nao exige principal_value=true).
   const IntegrationResult pv_livre = integrate_definite(number(1) / x, {IteratedRange{x, number(-1), number(1)}});
   say("  sem flag [-1,1] 1/x => status=" + std::string(integration_status_name(pv_livre.status)) +
-      " resolvida=" + yes_no(pv_livre.resolved()) + " valor=" + format(pv_livre.value) +
+      " resolvida=" + yes_no(pv_livre.resolved()) + " valor=" + simp(pv_livre.value) +
       " (politica C: ausencia de flag NÃO rebaixa para divergente)");
   const IntegrationResult iterada = integrate_iterated(x * y, {IteratedRange{x, number(0), number(1)}, IteratedRange{y, number(0), number(1)}});
-  say("  iterada x*y    => " + format(iterada.value) + " status=" + std::string(integration_status_name(iterada.status)));
+  say("  iterada x*y    => " + simp(iterada.value) + " status=" + std::string(integration_status_name(iterada.status)));
   const IntegrationResult arco = integrate(number(1) / (pow(x, number(2)) + number(1)), x);
-  say("  int 1/(1+x^2)  => " + format(arco.value) + " status=" + std::string(integration_status_name(arco.status)));
+  say("  int 1/(1+x^2)  => " + simp(arco.value) + " status=" + std::string(integration_status_name(arco.status)));
 }
 // saída real:
 //   int_0^1 1/x^2  => status=divergent falta=none (polo na borda: DIVERGE, declarado)
@@ -407,19 +418,19 @@ void sec_integrais_definidas() {
 void sec_limites() {
   section("limit — Direction tipada e a CONVENCAO DEC-10=C pinada como golden");
   const LimitResult sinc = limit(sin(x) / x, limit_point(x, number(0)));
-  say("  lim sin(x)/x   => " + format(sinc.value) + " " + std::string(limit_status_name(sinc.status)));
+  say("  lim sin(x)/x   => " + simp(sinc.value) + " " + std::string(limit_status_name(sinc.status)));
   const LimitResult lateral = limit(number(1) / x, limit_point(x, number(0), Direction{DirectionKind::FromAbove, Expression()}));
-  say("  lim 1/x 0+     => " + format(lateral.value) + " " + std::string(limit_status_name(lateral.status)) +
+  say("  lim 1/x 0+     => " + simp(lateral.value) + " " + std::string(limit_status_name(lateral.status)) +
       " dir=" + std::string(direction_kind_name(DirectionKind::FromAbove)));
   // DEC-10=C: ramo principal complexo assume; bilateral sqrt→0 devolve Exists=0 e ISSO e a
   // convencao temporária pinada — quando DEC-10=A chegar, este golden muda (e avisa).
   const LimitResult raiz = limit(sqrt(x), limit_point(x, number(0)));
-  say("  lim sqrt 0 bilat=> " + format(raiz.value) + " " + std::string(limit_status_name(raiz.status)) + " <- DEC-10=C pin (convencao temporaria)");
+  say("  lim sqrt 0 bilat=> " + simp(raiz.value) + " " + std::string(limit_status_name(raiz.status)) + " <- DEC-10=C pin (convencao temporaria)");
   // GLD-01: técnica GERAL — cociente dos líderes de Taylor (oráculo do próprio motor), não caso-especializado.
   const LimitResult gld_seno = limit(sin(number(3) * x) / (number(2) * x), limit_point(x, number(0)));
-  say("  lim sen3x/2x   => " + format(gld_seno.value) + " " + std::string(limit_status_name(gld_seno.status)) + " (GLD-01: cociente de líderes)");
+  say("  lim sen3x/2x   => " + simp(gld_seno.value) + " " + std::string(limit_status_name(gld_seno.status)) + " (GLD-01: cociente de líderes)");
   const LimitResult gld_tan = limit((tan(x) - x) / pow(x, number(3)), limit_point(x, number(0)));
-  say("  lim (tanx-x)/x^3 => " + format(gld_tan.value) + " " + std::string(limit_status_name(gld_tan.status)) + " (GLD-01 fecha vizinhanca CPL-08/09)");
+  say("  lim (tanx-x)/x^3 => " + simp(gld_tan.value) + " " + std::string(limit_status_name(gld_tan.status)) + " (GLD-01 fecha vizinhanca CPL-08/09)");
   const LimitResult oscil = limit(sin(x), limit_point(x, positive_infinity()));
   say("  lim sin(+oo)   => status=" + std::string(limit_status_name(oscil.status)) + " (oscila: UNKNOWN honesto, nao 0)");
 }
@@ -427,7 +438,7 @@ void sec_limites() {
 void sec_limites_vetorial() {
   const LimitVectorResult vetor = limit_vector(list({sin(x) / x, number(1) / x}), limit_point(x, number(0)));
   say("  vetorial       => completa=" + yes_no(vetor.complete()) + " bloqueada_em=" +
-      std::to_string(vetor.blocked_at.value_or(0)) + " comp0=" + format(vetor.components[0].value) +
+      std::to_string(vetor.blocked_at.value_or(0)) + " comp0=" + simp(vetor.components[0].value) +
       " comp1=" + std::string(limit_status_name(vetor.components[1].status)));
 }
 // saída real:
@@ -444,17 +455,17 @@ void sec_limites_vetorial() {
 void sec_series() {
   section("series — residual O(x^n) e NO TIPADO (FnKind::BigO, CPL-10), truncamento Auditavel");
   const SeriesData seno = series(sin(x), x, 8);
-  say("  series sin@0   => " + format(seno.expression) + " at_inf=" + yes_no(seno.at_infinity()));
-  say("  taylor e^x     => " + format(taylor(exp(x), x, 5).expression));
-  say("  truncate       => " + format(truncate_to_order(sin(x), x, 3)) + " residual?=" +
+  say("  series sin@0   => " + simp(seno.expression) + " at_inf=" + yes_no(seno.at_infinity()));
+  say("  taylor e^x     => " + simp(taylor(exp(x), x, 5).expression));
+  say("  truncate       => " + simp(truncate_to_order(sin(x), x, 3)) + " residual?=" +
       yes_no(has_residual_term(truncate_to_order(sin(x), x, 3))));
-  say("  normal_series  => " + format(normal_series(taylor(sin(x), x, 7))) + " (descarta o O(x^7))");
-  say("  compose_series => " + format(compose_series(add({x, big_o(x, 3)}), add({pow(x, number(2)), big_o(x, 5)}))) +
+  say("  normal_series  => " + simp(normal_series(taylor(sin(x), x, 7))) + " (descarta o O(x^7))");
+  say("  compose_series => " + simp(compose_series(add({x, big_o(x, 3)}), add({pow(x, number(2)), big_o(x, 5)}))) +
       " (propaga o residual minimo)");
   // Laurent 1/sin em torno de 0 AINDA nao e produzido: ausencia null, nao serie errada.
   const SeriesData laurent = series(number(1) / sin(x), x, 3);
-  say("  Laurent 1/sin  => " + format(laurent.expression) + " null?=" + yes_no(laurent.expression.is_null()) + " (ausencia honesta)");
-  say("  ponto 1/no-inf => expansion_point=1: " + format(series(exp(x), x, 3, number(1)).expression) +
+  say("  Laurent 1/sin  => " + simp(laurent.expression) + " null?=" + yes_no(laurent.expression.is_null()) + " (ausencia honesta)");
+  say("  ponto 1/no-inf => expansion_point=1: " + simp(series(exp(x), x, 3, number(1)).expression) +
       " | at_inf(inf)=" + yes_no(series(exp(x), x, 4, positive_infinity()).at_infinity()));
 }
 // saída real:
@@ -464,7 +475,7 @@ void sec_series() {
 //   normal_series  => add(x,mul(-1/6,pow(x,3)),mul(1/120,pow(x,5))) (descarta o O(x^7))
 //   compose_series => add(pow(x,2),O(pow(x,3))) (propaga o residual minimo)
 //   Laurent 1/sin  => <null> null?=sim (ausencia honesta)
-//   ponto 1/no-inf => expansion_point=1: <null> | at_inf(inf)=sim
+//   ponto 1/no-inf => expansion_point=1: add(mul(1/2,e,pow(x,2)),mul(1/2,e),O(pow(add(-1,x),3))) | at_inf(inf)=sim
 
 // ------------------------------------------------------------------ motor: regras
 
@@ -557,7 +568,7 @@ void sec_linalg_sistemas() {
   const LinearSolution sol = linear_solve(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}), {number(5), number(10)});
   std::string linha = "  linear_solve   => rank=" + std::to_string(sol.rank) + " unica=" + yes_no(sol.unique()) +
                       " consist=" + consistency_name(sol.consistency) + " particular=";
-  for (const Expression& v : sol.particular) linha += format(v) + " ";
+  for (const Expression& v : sol.particular) linha += simp(v) + " ";
   say(linha + "falta=" + failure_kind_name(sol.failure));
   const Matrix param = Matrix::from_rows({{x, number(1)}, {number(1), x}});
   const LinearSolution cond = linear_solve(param, {number(1), number(0)});
@@ -576,16 +587,16 @@ void sec_linalg_determinantes() {
   const DetResult simbolica = determinant(param);
   // [ROAD-007] o det simbolico AGORA fecha por cofatores canonicos (entradas polynomializaveis,
   // dim <= 3); fora desse dominio a ausencia NotSupported continua sendo o contrato.
-  say("  determinant    => numerica=" + format(numerica.value) + " | simbolica=" +
+  say("  determinant    => numerica=" + simp(numerica.value) + " | simbolica=" +
       (simbolica.failure == FailureKind::None
-           ? format(simbolica.value)
+           ? simp(simbolica.value)
            : std::string("falta=") + failure_kind_name(simbolica.failure)));
   const RowReduceResult rref = row_reduce(Matrix::from_rows({{number(1), number(2)}, {number(2), number(4)}}));
-  say("  row_reduce     => pivots=" + std::to_string(rref.pivot_columns.size()) + " rref=" + format(to_expression(rref.rref)));
+  say("  row_reduce     => pivots=" + std::to_string(rref.pivot_columns.size()) + " rref=" + simp(to_expression(rref.rref)));
   const LUFactors lu = lu_factor(Matrix::from_rows({{number(2), number(1)}, {number(1), number(3)}}));
   const LinearSolution resolvido = lu_solve(lu, {number(5), number(10)});
-  say("  lu             => L=" + format(to_expression(lu.lower)) + " U=" + format(to_expression(lu.upper)) +
-      " resolve=" + (resolvido.particular.empty() ? "?" : format(resolvido.particular[0]) + " " + format(resolvido.particular[1])));
+  say("  lu             => L=" + simp(to_expression(lu.lower)) + " U=" + simp(to_expression(lu.upper)) +
+      " resolve=" + (resolvido.particular.empty() ? "?" : simp(resolvido.particular[0]) + " " + simp(resolvido.particular[1])));
   const LinearSystem arrays = coefficient_arrays({x * y + number(1), x - y}, {x, y});
   say("  coeff_arrays   => A=" + format(to_expression(arrays.a)) + " falta=" + std::string(failure_kind_name(arrays.failure)) +
       " (xy+1 NAO e linear: recusa TIPADA, correta)" +
@@ -605,17 +616,17 @@ void sec_matmul_valores() {
   section("matrizes como valores — matmul/trace/dot/matvec/bloco/indice base-1");
   const Matrix m = Matrix::from_rows({{x, number(2)}, {number(3), y}});
   say("  shape          => " + std::to_string(m.rows()) + "x" + std::to_string(m.cols()) +
-      " at(1,1)=" + format(m.at(1, 1)) + " try_at(9,9)?=" + yes_no(m.try_at(9, 9).has_value()));
-  say("  trace/dot      => " + format(trace(m)) + " | " + format(dot({x, y}, {number(2), number(3)})));
-  say("  matvec/bloco   => " + format(matvec(m, {number(1), number(1)})[0]) + " | " + format(m.block(span(1, 1), all()).at(1, 1)));
-  say("  identidade pow => " + format(matrix_power(Matrix::identity(2), 3).at(1, 1)) +
+      " at(1,1)=" + simp(m.at(1, 1)) + " try_at(9,9)?=" + yes_no(m.try_at(9, 9).has_value()));
+  say("  trace/dot      => " + simp(trace(m)) + " | " + simp(dot({x, y}, {number(2), number(3)})));
+  say("  matvec/bloco   => " + simp(matvec(m, {number(1), number(1)})[0]) + " | " + simp(m.block(span(1, 1), all()).at(1, 1)));
+  say("  identidade pow => " + simp(matrix_power(Matrix::identity(2), 3).at(1, 1)) +
       " I³ colapsa para o racional 1 — fold de matmul derruba unidade/zero por célula (ROAD-002)");
-  say("  produto I      => " + format(matmul(m, Matrix::identity(2)).at(1, 1)) + " (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))");
+  say("  produto I      => " + simp(matmul(m, Matrix::identity(2)).at(1, 1)) + " (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))");
 }
 // saída real:
 //   shape          => 2x2 at(1,1)=x try_at(9,9)?=nao
 //   trace/dot      => add(x,y) | add(mul(x,2),mul(y,3))
-//   matvec/bloco   => add(mul(x,1),mul(2,1)) | x
+//   matvec/bloco   => add(2,x) | x
 //   identidade pow => 1 I³ colapsa para o racional 1 — fold de matmul derruba unidade/zero por célula (ROAD-002)
 //   produto I      => x (A·I = A exato célula a célula — fold ROAD-002; sem add(x*1,y*0))
 
@@ -627,13 +638,13 @@ void sec_espectro_lp() {
   std::string linha = "  eigen simetrico => pares=" + std::to_string(simetrica.pairs.size()) +
                       " falta=" + failure_kind_name(simetrica.failure);
   for (const Eigenpair& par : simetrica.pairs)
-    linha += " [val=" + format(par.value) + " mult=" + std::to_string(par.algebraic_multiplicity) + "]";
+    linha += " [val=" + simp(par.value) + " mult=" + std::to_string(par.algebraic_multiplicity) + "]";
   say(linha);
-  say("  charpoly num   => " + format(characteristic_polynomial(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}), symbol("lambda"))));
+  say("  charpoly num   => " + simp(characteristic_polynomial(Matrix::from_rows({{number(2), number(1)}, {number(1), number(2)}}), symbol("lambda"))));
   // rotacao 90°: autovalores ±i exigem radicals/RootOf — SLD em aksiomas reais; aqui sai i exato.
   const EigenResult rotacao = eigensystem(Matrix::from_rows({{number(0), number(-1)}, {number(1), number(0)}}));
   std::string rotulos = "  eigen rotacao  => ";
-  for (const Eigenpair& par : rotacao.pairs) rotulos += format(par.value) + " ";
+  for (const Eigenpair& par : rotacao.pairs) rotulos += simp(par.value) + " ";
   say(rotulos + "falta=" + failure_kind_name(rotacao.failure) + " (±i exatos em ClosedForm default)");
 }
 
@@ -644,13 +655,13 @@ void sec_lp_simplex() {
   programa.rhs = {number(4), number(3), number(2)};
   programa.senses = {ConstraintSense::AtMost, ConstraintSense::AtMost, ConstraintSense::AtMost};
   const LpResult lp = linear_programming(programa);
-  std::string linha = std::string("  simplex        => status=") + lp_status_name(lp.status) + " obj=" + format(lp.objective) + " sol=";
-  for (const Expression& v : lp.solution) linha += format(v) + " ";
+  std::string linha = std::string("  simplex        => status=") + lp_status_name(lp.status) + " obj=" + simp(lp.objective) + " sol=";
+  for (const Expression& v : lp.solution) linha += simp(v) + " ";
   say(linha + "falta=" + failure_kind_name(lp.failure) + " (max 3x+2y s.t. x+y<=4)");
 }
 // saída real:
 //   eigen simetrico => pares=2 falta=none [val=1 mult=1] [val=3 mult=1]
-//   charpoly num   => add(mul(add(mul(1,lambda),-4),lambda),3)
+//   charpoly num   => mul(add(-1,lambda),add(-3,lambda))
 //   eigen rotacao  => 0+1i 0-1i falta=none (±i exatos em ClosedForm default)
 //   simplex        => status=optimal obj=-11 sol=3 1 falta=none (max 3x+2y s.t. x+y<=4)
 
@@ -755,7 +766,7 @@ void sec_solver_raizes_fechadas() {
   const SolutionSet simples = solve({cond_equal(pow(x, number(2)), number(1))}, {x});
   std::string linha = "  x^2=1        => tamanho=" + std::to_string(simples.size()) + " st=" + solve_status_name(simples.status);
   for (const std::vector<Replacement>& rep : simples.solutions)
-    for (const Replacement& r : rep) linha += " " + format(r.from) + "=" + format(r.to);
+    for (const Replacement& r : rep) linha += " " + simp(r.from) + "=" + simp(r.to);
   say(linha);
   SolveOptions radicais;
   radicais.domain = SolveDomain::Real;
@@ -763,7 +774,7 @@ void sec_solver_raizes_fechadas() {
   const SolutionSet raizes = solve({cond_equal(pow(x, number(2)), number(2))}, {x}, Assumptions{}, radicais);
   std::string radicais_txt = "  x^2=2 Real/Rad => ";
   for (const std::vector<Replacement>& rep : raizes.solutions)
-    for (const Replacement& r : rep) radicais_txt += format(r.to) + " ";
+    for (const Replacement& r : rep) radicais_txt += simp(r.to) + " ";
   say(radicais_txt + "(±sqrt(2) canonicos, ALG-03)");
 }
 // saída real:
@@ -774,7 +785,7 @@ void sec_solver_solve_values() {
   const auto valores = solve_values({cond_equal(pow(x, number(2)), number(1))}, {x});
   std::string valores_txt = "  solve_values => ";
   for (auto& familia : valores)
-    for (const Expression& v : familia) valores_txt += format(v) + " ";
+    for (const Expression& v : familia) valores_txt += simp(v) + " ";
   say(valores_txt);
 }
 // saída real:
@@ -787,22 +798,22 @@ void sec_solver_rootof_familias() {
       " (Bhaskara SIMBOLICA SLD-02, sem casus inventado)");
   std::string raizes_txt = "    raizes: ";
   for (const std::vector<Replacement>& rep : parametrica.solutions)
-    for (const Replacement& r : rep) raizes_txt += format(r.to) + " ; ";
+    for (const Replacement& r : rep) raizes_txt += simp(r.to) + " ; ";
   say(raizes_txt);
   const SolutionSet quintico = solve({cond_equal(pow(x, number(5)) - x - number(1), number(0))}, {x});
   std::string familia_txt = "  x^5-x-1     => tamanho=" + std::to_string(quintico.size()) +
                             " st=" + solve_status_name(quintico.status) + " family: ";
   for (const std::vector<Replacement>& rep : quintico.solutions)
-    for (const Replacement& r : rep) familia_txt += format(r.to) + " ";
+    for (const Replacement& r : rep) familia_txt += simp(r.to) + " ";
   say(familia_txt);
-  say("  root_of node  => " + format(root_of(pow(x, number(5)) - x - number(1), 1)) +
+  say("  root_of node (AST cru do RootOf)  => " + format(root_of(pow(x, number(5)) - x - number(1), 1)) +
       " eh_root?=" + yes_no(is_root_object(root_of(pow(x, number(5)) - x - number(1), 1))));
 }
 // saída real:
 //   ax^2+bx+c     => tamanho=2 st=complete (Bhaskara SIMBOLICA SLD-02, sem casus inventado)
-//     raizes: mul(add(mul(-1,b),mul(-1,pow(add(mul(b,b),mul(-1,mul(mul(4,a),c))),1/2))),pow(mul(2,a),-1)) ; mul(add(mul(-1,b),pow(add(mul(b,b),mul(-1,mul(mul(4,a),c))),1/2)),pow(mul(2,a),-1)) ;
+//     raizes: mul(add(mul(-1,b),mul(-1,pow(add(mul(-4,a,c),pow(b,2)),1/2))),pow(mul(2,a),-1)) ; mul(add(mul(-1,b),pow(add(mul(-4,a,c),pow(b,2)),1/2)),pow(mul(2,a),-1)) ;
 //   x^5-x-1     => tamanho=5 st=complete family: rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),0) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),1) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),2) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),3) rootof(add(-1,mul(-1,x),mul(1,pow(x,5))),4)
-//   root_of node  => rootof(add(add(pow(x,5),mul(-1,x)),mul(-1,1)),1) eh_root?=sim
+//   root_of node (AST cru do RootOf)  => rootof(add(add(pow(x,5),mul(-1,x)),mul(-1,1)),1) eh_root?=sim
 
 void sec_solver_familias() {
   section("familias trig n∈Z (F2/DES-09) — Complete SOB completude PROVADA; BranchLimited e diagnostico");
@@ -812,7 +823,7 @@ void sec_solver_familias() {
   std::string geradores = "  sin(x)=1/2 Real => tamanho=" + std::to_string(meia.size()) + " st=" +
                           solve_status_name(meia.status) + " cond=" + format(meia.conditions) + " geradores:";
   for (const std::vector<Replacement>& rep : meia.solutions)
-    for (const Replacement& r : rep) geradores += " " + format(r.to);
+    for (const Replacement& r : rep) geradores += " " + simp(r.to);
   say(geradores);
   const SolutionSet fora = solve({cond_equal(sin(x), number(2))}, {x}, Assumptions{}, reais);
   say("  sin(x)=2 Real   => proven_empty=" + yes_no(fora.proven_empty()) + " st=" + std::string(solve_status_name(fora.status)) +
@@ -830,10 +841,10 @@ void sec_solver_familias_diag() {
   say("  reduce_equations=> " + format(reducao.statement) + " st=" + std::string(solve_status_name(reducao.status)) +
       " resolved=" + yes_no(reducao.resolved()) + " (ausencia honesta enquanto o reducer nao implementa)");
   const auto instancia = find_instance({cond_equal(pow(x, number(2)), number(2))}, {x});
-  say("  find_instance   => tem=" + yes_no(instancia.has_value()) + (instancia ? " -> " + format((*instancia)[0].to) : ""));
+  say("  find_instance   => tem=" + yes_no(instancia.has_value()) + (instancia ? " -> " + simp((*instancia)[0].to) : ""));
 }
 // saída real:
-//   sin(x)=1/2 Real => tamanho=2 st=complete cond=integer(k) geradores: add(arcsin(1/2),mul(mul(2,pi),k)) add(add(pi,mul(-1,arcsin(1/2))),mul(mul(2,pi),k))
+//   sin(x)=1/2 Real => tamanho=2 st=complete cond=integer(k) geradores: add(mul(2,pi,k),arcsin(1/2)) add(mul(-1,arcsin(1/2)),pi,mul(2,pi,k))
 //   sin(x)=2 Real   => proven_empty=sim st=complete (|2|>1 EM Q exato: vazio PROVADO, anti-overclaim)
 //   sin(x)=0 Compl. => st=branch-limited tamanho=0 (DEC-04=B: conjunto VAZIO = ausencia != prova de vazias)
 //   eq racional     => tamanho=1 st=complete cond=nonzero(add(x,mul(-1,1))) (x≠1 publicado, COR-05)

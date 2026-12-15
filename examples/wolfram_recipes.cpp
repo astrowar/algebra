@@ -82,7 +82,7 @@ void recipe_orthogonal_ratio() {
   // Recursao: monta R_{k+1} - 1/(1 - x R_k) e tenta o FullSimplify da sessao.
   const Expression recursion_gap =
       closed_forms[1] - 1 / (1 - x * closed_forms[0]);
-  say("  lacuna da recursao (R1 - 1/(1-x R0)): " + format(recursion_gap) + "\n");
+  say("  lacuna da recursao (R1 - 1/(1-x R0)), AST cru da diferenca: " + format(recursion_gap) + "\n");
 
   SimplifyOptions options;
   options.scope = TransformationScope::Extended;
@@ -108,7 +108,7 @@ void recipe_root_difference_identity() {
   const Expression polynomial = pow(symbol("x"), 5) - symbol("x");
   std::vector<Expression> roots;
   for (long long index = 1; index <= 5; ++index) roots.push_back(root_of(polynomial, index));
-  say("  raizes: root_of(x^5 - x, k) para k = 1..5 — primeira: " + format(roots[0]) + "\n");
+  say("  raizes: root_of(x^5 - x, k) para k = 1..5 — primeira (forma simplificada): " + format(simplify(roots[0])) + "\n");
 
   // Soma_k [ r_k - sum_{j != k} 1/(r_k - r_j) ]: construimos o TERMO, pois RootReduce nao existe
   // aqui. A arvore sai tipada e auditavel; a reducao a zero é trabalho futuro.
@@ -167,7 +167,7 @@ void recipe_spherical_one_liner() {
 
   const Expression target = custom_function(Identifier{"f"}, {rational(1, 2)});
   const Expression replaced = replace_all(target, {normalize_root});
-  say("  regra atrasada aplicada a f[1/2]: " + format(replaced) +
+  say("  regra atrasada aplicada a f[1/2] (saida BRUTA da traversia — observacao do mecanismo, nao resultado reduzido): " + format(replaced) +
     (replaced == target ? "   [inerte: a traversia ainda nao percorre a arvore]" : "") +
     "\n");
 
