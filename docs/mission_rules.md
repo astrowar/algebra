@@ -118,6 +118,23 @@ com as flags do perfil correspondente, ou build-dir dedicado novo). Números de 
 rebuild limpo devem virar rotulados "incremental-suposto" e nunca bloquear portões nem
 escalas sozinhos.
 
+**Corolário de higiene de LEITURA (registrado 2026-12-15 por dois incidentes independentes nesta sessão):** quando o
+RC de um comando É o dado que fundamenta uma alegação ("portão verde", "sem violação"), NUNCA deixe esse comando passar
+por pipe (`| tail`, `| grep`, `| head`) antes de ler o código: o `$?` medido é do último elemento do pipeline, não da
+ferramenta. Dois casos reais no mesmo dia — um gate de tamanho lido como rc=0 por causa de `| tail`, e um `git add`
+lido como ADD_EXIT=1 por causa de `| grep -v warning`. Regra prática: redirecionar para arquivo e depois inspecionar, ou
+usar `set -o pipefail`; e ao reportar medidas, citar o COMANDO literal que produziram o número. Mesma classe de erro do
+grep truncado com `head` que inventou ausência de artefato: medição mal lida vale menos que nenhuma medição.
+
+**Corolário de PRAZO DE VALIDADE da medição (registrado 2026-12-15, terceira instância da classe nesta sessão):**
+uma confirmação de estado vale somente até alguém escrever de novo. Três casos reais no mesmo dia provam a regra:
+(a) dump POST congelado antes da última edição de produção no SER-HANG; (b) TU de teste tocado APÓS a medição do
+portão de camada, gerando violação nova publicada e exigindo fix-forward `bc4489f`; (c) composição de lote
+documental verificada como "zero código pendente" que deixou de sê-lo 7 s depois, quando uma frente paralela escreveu
+seu TU — o canal git PAROU antes de stagear e reportou em vez de contornar (registro em tmp/mantenedor/_anomaly_tu.txt).
+Consequência operacional: quem EMITE um request re-mede no momento de emitir; quem EXECUTA re-confere no momento do
+stage; e ambos citam horário da medição junto ao número. Medição sem timestamp vale como indício, nunca como prova.
+
 ## Regra de cobertura DISCRIMINANTE (registrada pela orquestracao 2026-12-15, finding S4 do lote EDO-007)
 Todo teste de RESÍDIO / substituição-de-volta / verificação de identidade só conta como cobertura se vier
 acompanhado de EVIDÊNCIA DE QUE ELE FALHA sob perturbação deliberada. Procedure: corromper o coeficiente,
