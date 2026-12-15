@@ -52,8 +52,10 @@ bool term_invariants_hold(const Expression& expression) {
   }
 }
 
-// Operadores/estruturas compostas. Add/Mul exigem arity >= 1 (soma/produto de nada nao tem
-// semantica); LIST aceita aridade zero (sequencia vazia e um valor legitimo).
+// Operadores/estruturas compostas. Add/Mul exigem arity >= 1 no contrato-de-ESPÉCIE (a detecção
+// reporta a violação estrutural); atenção [DEC-52/GAP-AM]: isto NÃO é recusa — na convenção de
+// anel a camada canônica publica add({})≡0 / mul({})≡1 como identidades (ver contrato declarado
+// em node_invariants.hpp). LIST aceita aridade zero (sequencia vazia e um valor legitimo).
 bool structural_invariants_hold(const Expression& expression) {
   const std::size_t arity = expression.args().size();
   switch (expression.type()) {
@@ -85,9 +87,11 @@ bool special_invariants_hold(const Expression& expression) {
     case NodeType::Derivative:
       return args.size() == 2 && is_list(args[1]);        // funcao + lista de ordens
     case NodeType::RootOf:
-      // Polinomio + indice numerico EXATO (root_of guarda o índice como Rational integral).
+      // Polinomio + indice numerico EXATO (root_of guarda o índice como Rational integral) e
+      // NAO-NEGATIVO: indice negativo não nomeia raiz alguma ([DEC-52/SHC-075] gate no detector,
+      // regime único de aridade — fábricas permanecem permissivas por blast-radius da DEC-52).
       return args.size() == 2 && args[1].type() == NodeType::Rational &&
-             args[1].rational_value().is_integer();
+             args[1].rational_value().is_integer() && !args[1].rational_value().is_negative();
     case NodeType::Complex:
       // Par real+imaginario; a prova de REAISIDADE dos operandos e D28 (existe aiantes de mim).
       return args.size() == 2;

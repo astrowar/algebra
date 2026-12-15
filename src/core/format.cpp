@@ -26,6 +26,63 @@ namespace {
 using text::Buffer;
 
 void dump_arguments(const Expression& expression, Buffer& out);
+void dump(const Expression& expression, Buffer& out);
+
+// [DEC-52/SHC-073 · guard-no-dump] Ramos de aridade fixa NÃO descartam operandos em silêncio:
+// excedente vira RECUSA-NOMEADA rotulada (o dump passaria a representar outra árvore que a real);
+// FALTA permanece no caminho contratual vigente (abort determinístico defensível medido rc≠0).
+// Espelha a disciplina dos acessores complex_real_part/imaginary_part do mesmo módulo.
+void view_arity_rejection(NodeType type, std::size_t actual, Buffer& out) {
+  out.character('<');
+  out.view(node_type_name(type));
+  out.view("-fora-de-arity:");
+  out.integer(static_cast<long long>(actual));
+  out.character('>');
+}
+
+// Pow/Derivative/RootOf compartilham a forma rótulo(a,b); o comentário do Derivative (args[1] é a
+// lista de ordens) vale para todos os três e vive aqui, no único ponto que as serve.
+void dump_two_operand_call(const Expression& expression, Buffer& out) {
+  const auto args = expression.args();
+  if (args.size() > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
+    view_arity_rejection(expression.type(), args.size(), out);
+    return;
+  }
+  // tamanho < 2 cai no index direto e mantém o abort contratual atual (não blindar — DEC-52).
+  out.view(node_type_name(expression.type()));
+  out.character('(');
+  dump(args[0], out);
+  out.character(',');
+  dump(args[1], out);   // Derivative: lista de ordens; RootOf: índice; Pow: expoente
+  out.character(')');
+}
+
+// Complex conserva a notação matemática legível; só o excedente de partes é interceptado.
+void dump_complex_node(const Expression& expression, Buffer& out) {
+  const auto parts = expression.args();
+  if (parts.size() > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
+    view_arity_rejection(expression.type(), parts.size(), out);
+    return;
+  }
+  // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. Só colapsamos com
+  // literais conhecidos; inferir zero de expressão genérica exigiria prova (D28).
+  const Expression& re = parts[0];
+  const Expression& im = parts[1];
+  const bool im_literal_zero = im.type() == NodeType::Rational && im.rational_value().is_zero();
+  if (im_literal_zero) {
+    dump(re, out);
+    return;
+  }
+  dump(re, out);
+  if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
+    out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
+    out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
+  } else {
+    out.character('+');
+    dump(im, out);
+  }
+  out.character('i');
+}
 
 void dump(const Expression& expression, Buffer& out) {
   if (expression.is_null()) {
@@ -46,17 +103,19 @@ void dump(const Expression& expression, Buffer& out) {
       out.character('(');
       dump_arguments(expression, out);
       break;
-    case NodeType::Pow: {
-      const auto args = expression.args();
-      out.view("pow(");
-      dump(args[0], out);
-      out.character(',');
-      dump(args[1], out);
-      out.character(')');
+    case NodeType::Pow:
+    case NodeType::Derivative:
+    case NodeType::RootOf:
+      dump_two_operand_call(expression, out);
       break;
-    }
     case NodeType::Fn: {
       // Função do catálogo imprime o nome tipado; função do usuário imprime sua identidade.
+      // [DEC-52/SHC-073] Fn sem NENHUMA das duas fontes era impressa com cabeçalho vazio —
+      // "(args)", string-lossy; agora a ausência sai rotulada. Fn bem-formado sempre tem uma.
+      if (!is_custom_function(expression) && expression.fn_kind() == FnKind::None) {
+        out.view("<fn-sem-cabecalho>");
+        break;
+      }
       out.view(is_custom_function(expression)
                    ? std::string_view(custom_function_name(expression).text())
                    : std::string_view(fn_kind_name(expression.fn_kind())));
@@ -68,24 +127,9 @@ void dump(const Expression& expression, Buffer& out) {
       out.view("hold(");
       dump_arguments(expression, out);
       break;
-    case NodeType::Derivative: {
-      const auto args = expression.args();
-      out.view("derivative(");
-      dump(args[0], out);
-      out.character(',');
-      dump(args[1], out);   // lista de ordens
-      out.character(')');
+    case NodeType::Complex:
+      dump_complex_node(expression, out);
       break;
-    }
-    case NodeType::RootOf: {
-      const auto args = expression.args();
-      out.view("rootof(");
-      dump(args[0], out);
-      out.character(',');
-      dump(args[1], out);
-      out.character(')');
-      break;
-    }
     case NodeType::Numeric: {
       // Marca explicitamente que é aproximado: "~" evita confusão com exato.
       const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimals);
@@ -97,28 +141,6 @@ void dump(const Expression& expression, Buffer& out) {
       }
       out.character('~');
       out.view(digits);
-      break;
-    }
-    case NodeType::Complex: {
-      // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. Só colapsamos com
-      // literais conhecidos; inferir zero de expressão genérica exigiria prova (D28).
-      const auto parts = expression.args();
-      const Expression& re = parts[0];
-      const Expression& im = parts[1];
-      const bool im_literal_zero = im.type() == NodeType::Rational && im.rational_value().is_zero();
-      if (im_literal_zero) {
-        dump(re, out);
-        break;
-      }
-      dump(re, out);
-      if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
-        out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
-        out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
-      } else {
-        out.character('+');
-        dump(im, out);
-      }
-      out.character('i');
       break;
     }
     case NodeType::Extended:

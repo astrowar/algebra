@@ -260,7 +260,8 @@ void test_invariantes() {
         "Hold sem literal de modo é inválido");
   check(!node_invariants_hold(rebuild(NodeType::Add, {})) &&
         !node_invariants_hold(rebuild(NodeType::Mul, {})),
-        "Add/Mul exigem arity >= 1 (soma/produto de nada não tem semântica)");
+        "Add/Mul exigem arity >= 1 no contrato-de-ESPÉCIE (detecção intacta); a camada canônica "
+        "publiciza add({})≡0 / mul({})≡1 como identidades de anel — convenção DECLARADA em DEC-52/GAP-AM");
   check(node_invariants_hold(add({X()})) && node_invariants_hold(mul({X()})),
         "arity 1 é legítimo para Add/Mul");
   check(node_invariants_hold(list(std::vector<Expression>{})), "List aceita sequência vazia");
@@ -330,6 +331,36 @@ void test_gr_f2_cabeca_ausencia_e_lookup() {
         "regra sob o mesmo token+origin é encontrada");
 }
 
+// --- DEC-52/GAP-AM · Convenção-de-aridade-vazia DECLARADA (forma-c: documentar, não endurecer) --
+// Esperado [exact] por álgebra de anel, derivada à mão antes de editar: soma vazia é a identidade
+// aditiva (0) e produto vazio é a identidade multiplicativa (1). A detecção estrutural acima
+// CONTINUA reportando violação — as duas verdades convivem e agora estão documentadas; recusa é
+// contrato para AUSÊNCIA-de-suporte, nunca para identidade-algébrica-provada. Sem repin de
+// comportamento (DEC-52 Q2 mediu zero pins-de-invalidade vivos).
+void test_dec52_convencao_aridade_vazia() {
+  group("dec52_convencao_aridade_vazia");
+  check(equivalent(make_add({}), number(0)),
+        "DEC-52/GAP-AM: soma vazia ≡ 0 na canon/equivalência (identidade de anel; detector intacto)");
+  check(equivalent(make_mul({}), number(1)),
+        "DEC-52/GAP-AM: produto vazio ≡ 1 na canon/equivalência (identidade de anel)");
+  check_dump(expand(make_mul({make_add({}), X()})), "0",
+             "DEC-52/GAP-AM: contexto propaga a convenção — (soma vazia)·x expande para 0");
+}
+
+// --- DEC-52/SHC-075 · índice de RootOf fora-do-domínio (gate NO invariante, regime único) -------
+// Fábricas permanecem permissivas (blast-radius vetado pela DEC-52); o DETECTOR passa a nomear
+// índice negativo como violação. Discriminantes: k=0 na fronteira permanece válido; bem-formado
+// k=2 já está pineado acima (intocado).
+void test_dec52_rootof_indice_negativo() {
+  group("dec52_rootof_indices");
+  check(!node_invariants_hold(root_of(pow(X(), 5), -2)),
+        "DEC-52/SHC-075: root_of(p,-2) viola o invariante (detecção apenas; fábrica intocada)");
+  check(node_invariants_hold(root_of(pow(X(), 5), 0)),
+        "DEC-52/SHC-075: k=0 segue válido (fronteira do gate k>=0)");
+  check(node_invariants_hold(root_of(pow(X(), 5), 3)),
+        "DEC-52/SHC-075: k positivo maior segue válido (gate não estreitou o legítimo)");
+}
+
 }  // namespace
 
 static int symmath_suite_core_integrity() {
@@ -350,6 +381,8 @@ static int symmath_suite_core_integrity() {
   scenario("indices_e_traps", test_indices_e_traps);
   scenario("motivos_de_falha", test_motivos_de_falha);
   scenario("gr_f2_cabeca_ausencia_e_lookup", test_gr_f2_cabeca_ausencia_e_lookup);
+  scenario("dec52_convencao_aridade_vazia", test_dec52_convencao_aridade_vazia);
+  scenario("dec52_rootof_indices", test_dec52_rootof_indice_negativo);
   return report("core-integrity valida");
 }
 

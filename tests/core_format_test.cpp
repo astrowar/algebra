@@ -117,6 +117,47 @@ void test_ponteiros_estaveis() {
   check(fn_kind_of("NaoExiste") == FnKind::None, "nome fora do catálogo mapeia para None");
 }
 
+// --- DEC-52/SHC-073 · guard-no-dump: excedente de aridade nunca é descartado em silêncio ------
+// Recusa-nomeada espelha a disciplina dos acessores complex_real_part/imaginary_part do mesmo
+// módulo (não lê além do que o nó carrega). Esperados à mão [exact]: contrato-de-espécie fixa
+// Pow/Derivative/RootOf/Complex == 2 operandos; bem-formado permanece byte-idêntico (drift-zero).
+// O caso FALTA fora daqui de propósito: abort determinístico contratual derrubaria o runner —
+// evidência medida por subprocesso isolado (tmp/exec-dec52/, PRE e POST).
+void dec52_case_excedente_recusado() {
+  group("dec52_guard_no_dump");
+  check_dump(rebuild(NodeType::Pow, {X(), X(), X()}), "<pow-fora-de-arity:3>",
+             "DEC-52/SHC-073: pow(x,x,x) excedente vira recusa-nomeada (antes: 'pow(x,x)' lossy)");
+  check_dump(rebuild(NodeType::Derivative, {X(), list({number(1)}), X()}),
+             "<derivative-fora-de-arity:3>",
+             "DEC-52/SHC-073: derivative excedente vira recusa-nomeada (3º operando não some)");
+  check_dump(rebuild(NodeType::RootOf, {pow(X(), 5), number(2), X()}),
+             "<rootof-fora-de-arity:3>",
+             "DEC-52/SHC-073: rootof excedente vira recusa-nomeada");
+  check_dump(rebuild(NodeType::Complex, {number(1), number(2), number(3)}),
+             "<complex-fora-de-arity:3>",
+             "DEC-52/SHC-073: complex com 3 partes vira recusa-nomeada (antes: '1+2i' lossy)");
+}
+
+// Wrappers triviais BEM-FORMADOS: NÃO podem regredir — a guarda só toca o malformado.
+void dec52_case_bem_formados_intactos() {
+  group("dec52_wrappers_intactos");
+  check_dump(pow(X(), 3), "pow(x,3)", "DEC-52: wrapper bem-formado pow intacto");
+  check_dump(root_of(pow(X(), 5), 2), "rootof(pow(x,5),2)",
+             "DEC-52: wrapper bem-formado rootof intacto");
+  check_dump(derivative_term(X(), {1}), "derivative(x,list(1))",
+             "DEC-52: wrapper bem-formado derivative intacto");
+  check_dump(complex_number(number(3), number(-4)), "3-4i",
+             "DEC-52: complexo bem-formado mantém notação legível");
+  check_dump(sin(X()), "sin(x)", "DEC-52: Fn de catálogo intacto (tem cabeçalho tipado)");
+  const Expression headless = rebuild(NodeType::Fn, {make_fn(FnKind::Sin, {}), X()});
+  check(!node_invariants_hold(headless),
+        "DEC-52: Nó Fn sem cabeçalho nem identidade já era inválido na detecção estrutural");
+  check(format(headless) == "<fn-sem-cabecalho>",
+        "DEC-52/SHC-073: Fn-sem-cabeçalho recebe AUSÊNCIA rotulada (antes: '(sin(),x)')");
+  check(format(make_fn(FnKind::None, {X()})) == "<fn-sem-cabecalho>",
+        "DEC-52/SHC-073: make_fn(None,{x}) também sai rotulado (antes: '(x)')");
+}
+
 }  // namespace
 
 static int symmath_suite_core_format() {
@@ -129,6 +170,8 @@ static int symmath_suite_core_format() {
   scenario("cpl07_denominador_preservado", cpl07_case_denominador_preservado);
   scenario("cpl07_borda_sem_leitor", cpl07_case_borda_sem_leitor);
   scenario("cpl07_controles_i_opaco", cpl07_case_controles_i_opaco);
+  scenario("dec52_guard_no_dump", dec52_case_excedente_recusado);
+  scenario("dec52_wrappers_intactos", dec52_case_bem_formados_intactos);
   return report("core-format valida");
 }
 
