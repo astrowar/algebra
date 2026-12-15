@@ -117,4 +117,38 @@ SYMMATH_API bool try_select_subexpressions(const Expression& expression,
                                            ExpressionPredicate predicate,
                                            std::vector<Expression>& matches, FrontierReport& report);
 
+// [BUG-11b (=F13)] Canal de falha NOMEADO para as rotas de composicao SEM iteracao deterministica
+// (compose / nest_list / fold_left) — adicao pura no mesmo padrao do lote anterior: as assinaturas
+// puras acima permanecem INTACTAS (inclusive seus traps historicos de contagem negativa) e cada irma
+// `_with_status` reutiliza CompositionOutcome — sem enum paralelo, sem segunda verdade. Semantica:
+// converged=true <=> todas as aplicacoes planejadas decorreram e a forma final foi observada;
+// failed() = !converged || failure != None, logo ausencia JAMAIS se disfarca de sucesso. Motivos
+// ASCII distintos por caso (lista vazia != functor-nulo != ausencia devolvida != teto != entrada
+// nula). Sob SYMMATH_NO_EXCEPTIONS o canal nao lana nada (functor vazio e detectado antes de ser
+// chamado); excecoes de functors de usuario continuam PROPAGANDO (regra da casa).
+// ENTRADA NAO-APLICAVEL (aridade errada de um passo) SO é detectavel AO avaliar: este canal NAO
+// pre-inspeciona — declarado em vez de avaliado em silencio (avaliar o passo É o contrato da rota).
+
+// compose com canal: lista de passos vazia -> InvalidArgument "compose_empty_step_list";
+// passo incapaz (std::function vazio) -> "compose_null_functor"; passo devolve ausencia ->
+// "compose_step_returns_absence". Em recusa, expression ecoa a ultima forma valida observada.
+SYMMATH_API CompositionOutcome compose_with_status(const Expression& expression,
+                    const std::initializer_list<ExprFunction>& steps);
+
+// nest_list com canal: contagem negativa -> InvalidArgument "nest_list_negative_times";
+// times > teto de iteracoes -> ResourceLimit "nest_list_iteration_ceiling_exceeded" (recusado
+// ANTES de avaliar qualquer passo); functor incapaz -> "nest_list_null_functor"; ausencia devolvida
+// -> "nest_list_functor_returns_absence". history carrega inicial + etapas validas executadas
+// (nunca recebe a ausencia); times==0 permanece {e} com sucesso explicito (paridade gr-F13).
+SYMMATH_API CompositionOutcome nest_list_with_status(const Expression& expression, long long times,
+                    ExprFunction function, std::vector<Expression>& history);
+
+// fold_left com canal: inicial nulo -> InvalidArgument "fold_left_null_initial"; operacao incapaz
+// -> "fold_left_null_operation"; elementos alem do teto -> ResourceLimit
+// "fold_left_iteration_ceiling_exceeded"; elemento nulo -> "fold_left_null_element"; a operacao
+// devolve ausencia -> "fold_left_operation_returns_absence". Lista de elementos VAZIA e sucesso
+// legitimo classe-L (fold definido, 0 aplicacoes, expression == inicial) — decisao registrada.
+SYMMATH_API CompositionOutcome fold_left_with_status(const Expression& initial,
+                    const std::vector<Expression>& elements, ExprBinary operation);
+
 }  // namespace symmath

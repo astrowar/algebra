@@ -654,7 +654,184 @@ void test_bug11_select_canais() {
         "bug11-: entrada nula ⇒ InvalidArgument nomeado (≠ vazio-legítimo); antiga segue {}");
 }
 
+// --- [BUG-11b (=F13)] Canal de falha de compose / nest_list / fold_left ------------------------
+// Adição pura: as assinaturas ANTIGAS ficam byte-idênticas (código textual intacto; goldens
+// comparam antiga vs canal nas formas válidas). Cada ausência ganha motivo ASCII DISTINTO —
+// lista-vazia ≠ functor-nulo ≠ ausencia-devolvida ≠ teto ≠ entrada-nula (lição do lote anterior).
+void test_bug11b_compose_sucesso_golden() {
+  const Expression x_plus_two = make_add({make_add({X(), N(1)}), N(1)});  // construção À MÃO
+  const CompositionOutcome ok = compose_with_status(X(), {inc, inc});
+  check(ok.converged && !ok.failed() && ok.failure == FailureKind::None && ok.reason == nullptr &&
+            ok.steps_used == 2 && ok.expression == x_plus_two,
+        "bug11b+: compose reporta sucesso explícito e consome exatamente 2 passos");
+  check(compose(X(), {inc, inc}) == ok.expression,
+        "bug11b golden: assinatura antiga idêntica ao canal no sucesso");
+  const CompositionOutcome empty = compose_with_status(X(), {});
+  check(empty.failed() && empty.failure == FailureKind::InvalidArgument && empty.steps_used == 0 &&
+            std::string(empty.reason) == "compose_empty_step_list",
+        "bug11b-: lista de passos vazia ⇒ ausência nomeada (≠ identidade silenciosa)");
+  check(compose(X(), {}) == X(),
+        "bug11b golden: API antiga continua devolvendo a entrada na lista vazia");
+}
+
+void test_bug11b_compose_recusas() {
+  int calls_after = 0;
+  const CompositionOutcome nul =
+      compose_with_status(X(), {inc, ExprFunction(), [&](const Expression& e) { ++calls_after; return e; }});
+  check(nul.failed() && nul.failure == FailureKind::InvalidArgument &&
+            std::string(nul.reason) == "compose_null_functor" && nul.steps_used == 1 &&
+            calls_after == 0 && nul.expression == inc(X()),
+        "bug11b-: functor nulo interrompe nomeado SEM avaliar passos posteriores");
+  const CompositionOutcome absent =
+      compose_with_status(X(), {inc, [](const Expression&) { return Expression(); }, inc});
+  check(absent.failed() && absent.failure == FailureKind::InvalidArgument &&
+            std::string(absent.reason) == "compose_step_returns_absence" &&
+            absent.steps_used == 1 && absent.expression == inc(X()),
+        "bug11b-: passo que devolve ausência tem motivo DISTINTO do functor-nulo");
+#ifndef SYMMATH_NO_EXCEPTIONS
+  bool thrown = false;
+  try { compose(X(), {inc, ExprFunction()}); } catch (const std::bad_function_call&) { thrown = true; }
+  check(thrown, "bug11b golden: API antiga segue lancando bad_function_call em functor nulo");
+  thrown = false;
+  try {
+    compose_with_status(X(), {[](const Expression&) -> Expression { throw std::runtime_error("boom"); }});
+  } catch (const std::runtime_error&) { thrown = true; }
+  check(thrown, "bug11b-: exceção de functor propaga pelo canal (nunca engolida)");
+#endif
+}
+
+void test_bug11b_nest_list_sucesso_golden() {
+  const Expression x_plus_three =
+      make_add({make_add({make_add({X(), N(1)}), N(1)}), N(1)});  // construção À MÃO
+  std::vector<Expression> hist;
+  const CompositionOutcome ok = nest_list_with_status(X(), 3, inc, hist);
+  check(ok.converged && !ok.failed() && ok.steps_used == 3 && ok.expression == x_plus_three &&
+            hist.size() == 4 && hist.front() == X() && hist.back() == x_plus_three,
+        "bug11b+: nest_list reporta sucesso com histórico inicial+3 etapas e contagem exata");
+  check(nest_list(X(), 3, inc) == hist,
+        "bug11b golden: assinatura antiga idêntica ao history do canal");
+  const CompositionOutcome zero = nest_list_with_status(X(), 0, inc, hist);
+  check(zero.converged && zero.steps_used == 0 && hist == std::vector<Expression>{X()},
+        "bug11b+: times==0 permanece {e} com sucesso explícito (paridade gr-F13)");
+  const CompositionOutcome edge = nest_list_with_status(X(), 32, inc, hist);
+  check(edge.converged && edge.steps_used == 32 && hist.size() == 33,
+        "bug11b+: borda times==teto (32) é sucesso exato no limite");
+}
+
+void test_bug11b_nest_list_recusas() {
+  int calls = 0;
+  const auto counted = [&calls](const Expression& e) { ++calls; return inc(e); };
+  std::vector<Expression> hist;
+  const CompositionOutcome neg = nest_list_with_status(X(), -1, counted, hist);
+  check(neg.failed() && neg.failure == FailureKind::InvalidArgument &&
+            std::string(neg.reason) == "nest_list_negative_times" && neg.steps_used == 0 &&
+            calls == 0,
+        "bug11b-: contagem negativa é recusa nomeada sem avaliar nenhum passo");
+  EXPECT_REJECT(nest_list(X(), -1, inc), "bug11b golden: API antiga mantém trap na contagem negativa");
+  const CompositionOutcome over = nest_list_with_status(X(), 33, counted, hist);
+  check(over.failed() && over.failure == FailureKind::ResourceLimit &&
+            std::string(over.reason) == "nest_list_iteration_ceiling_exceeded" &&
+            over.steps_used == 0 && calls == 0 && hist.size() == 1 && hist.front() == X(),
+        "bug11b-: teto (33 > 32) recusa ANTES de avaliar — overflow não vira execução silenciosa");
+  const CompositionOutcome nf = nest_list_with_status(X(), 3, ExprFunction(), hist);
+  check(nf.failed() && nf.failure == FailureKind::InvalidArgument &&
+            std::string(nf.reason) == "nest_list_null_functor" && nf.steps_used == 0,
+        "bug11b-: functor nulo tem motivo DISTINTO do teto/contagem");
+  int seen = 0;
+  const auto flip = [&seen](const Expression& e) {
+    if (++seen == 2) return Expression();
+    return inc(e);
+  };
+  const CompositionOutcome ab = nest_list_with_status(X(), 3, flip, hist);
+  check(ab.failed() && ab.failure == FailureKind::InvalidArgument &&
+            std::string(ab.reason) == "nest_list_functor_returns_absence" && ab.steps_used == 1 &&
+            hist.size() == 2 && !hist.back().is_null(),
+        "bug11b-: ausencia devolvida interrompe nomeada; history nunca recebe a ausencia");
+}
+
+void test_bug11b_fold_sucesso_golden() {
+  const ExprBinary sum = [](const Expression& a, const Expression& b) { return make_add({a, b}); };
+  const std::vector<Expression> elems{N(1), N(2), N(3), N(4), N(5)};
+  // Esperado À MÃO: ((0+1)+2)+3)+4)+5 na forma crua da casa.
+  const Expression manual =
+      make_add({make_add({make_add({make_add({make_add({number(0), number(1)}), number(2)}),
+                          number(3)}), number(4)}), number(5)});
+  const CompositionOutcome ok = fold_left_with_status(number(0), elems, sum);
+  check(ok.converged && !ok.failed() && ok.steps_used == 5 && ok.expression == manual,
+        "bug11b+: fold reporta sucesso com 5 aplicações e forma exata construída à mão");
+  // numeric-evidence: 0+1+2+3+4+5 = 15 (à mão; conferido com SymPy dps60 nesta rodada).
+  const Approximation folded_value = n_value(ok.expression, 16);
+  check(folded_value.exact() && folded_value.value == Rational(15),
+        "numeric-evidence: fold 0..5 fecha em 15 exato (Rigorous, erro zero)");
+  check(fold_left(number(0), elems, sum) == ok.expression,
+        "bug11b golden: assinatura antiga idêntica ao canal no sucesso");
+  const CompositionOutcome none = fold_left_with_status(number(7), {}, sum);
+  check(none.converged && !none.failed() && none.steps_used == 0 &&
+            none.expression == number(7) && none.reason == nullptr,
+        "bug11b+: elementos vazios são sucesso classe-L legítimo (fold definido, 0 aplicações)");
+  check(fold_left(number(7), {}, sum) == none.expression,
+        "bug11b golden: antiga segue devolvendo o inicial na lista vazia");
+}
+
+void test_bug11b_fold_recusas() {
+  const ExprBinary sum = [](const Expression& a, const Expression& b) { return make_add({a, b}); };
+  const std::vector<Expression> elems{N(1), N(2), N(3), N(4), N(5)};
+  const CompositionOutcome null_initial = fold_left_with_status(Expression(), elems, sum);
+  check(null_initial.failed() && null_initial.failure == FailureKind::InvalidArgument &&
+            std::string(null_initial.reason) == "fold_left_null_initial" &&
+            null_initial.steps_used == 0,
+        "bug11b-: inicial nulo é recusa nomeada (≠ eco mudo do initial)");
+  const CompositionOutcome null_op = fold_left_with_status(number(0), elems, ExprBinary());
+  check(null_op.failed() && null_op.failure == FailureKind::InvalidArgument &&
+            std::string(null_op.reason) == "fold_left_null_operation" && null_op.steps_used == 0,
+        "bug11b-: operação incapaz tem motivo próprio");
+  const CompositionOutcome null_element =
+      fold_left_with_status(number(0), {N(1), Expression(), N(2)}, sum);
+  check(null_element.failed() && null_element.failure == FailureKind::InvalidArgument &&
+            std::string(null_element.reason) == "fold_left_null_element" &&
+            null_element.steps_used == 1,
+        "bug11b-: elemento nulo interrompe nomeado após exatamente 1 aplicação");
+  const CompositionOutcome op_absent =
+      fold_left_with_status(number(0), elems, [](const Expression&, const Expression&) {
+        return Expression();
+      });
+  check(op_absent.failed() && op_absent.failure == FailureKind::InvalidArgument &&
+            std::string(op_absent.reason) == "fold_left_operation_returns_absence" &&
+            op_absent.steps_used == 0,
+        "bug11b-: operação que devolve ausência tem motivo DISTINTO dos demais");
+#ifndef SYMMATH_NO_EXCEPTIONS
+  bool thrown = false;
+  try { fold_left(number(0), elems, ExprBinary()); } catch (const std::bad_function_call&) { thrown = true; }
+  check(thrown, "bug11b golden: API antiga segue lancando bad_function_call em operação nula");
+#endif
+}
+
+void test_bug11b_fold_teto() {
+  const ExprBinary sum = [](const Expression& a, const Expression& b) { return make_add({a, b}); };
+  std::vector<Expression> ones;
+  for (int i = 0; i < 33; ++i) ones.push_back(N(1));
+  const CompositionOutcome over = fold_left_with_status(number(0), ones, sum);
+  check(over.failed() && over.failure == FailureKind::ResourceLimit &&
+            std::string(over.reason) == "fold_left_iteration_ceiling_exceeded" &&
+            over.steps_used == 0,
+        "bug11b-: elementos além do teto (33 > 32) ⇒ ResourceLimit antes de avaliar");
+  ones.pop_back();
+  const CompositionOutcome edge = fold_left_with_status(number(0), ones, sum);
+  check(edge.converged && edge.steps_used == 32,
+        "bug11b+: borda 32 elementos é sucesso exato no limite");
+}
+
 }  // namespace
+
+static void register_bug11b_scenarios() {
+  scenario("bug11b_compose_sucesso_golden", test_bug11b_compose_sucesso_golden);
+  scenario("bug11b_compose_recusas", test_bug11b_compose_recusas);
+  scenario("bug11b_nest_list_sucesso_golden", test_bug11b_nest_list_sucesso_golden);
+  scenario("bug11b_nest_list_recusas", test_bug11b_nest_list_recusas);
+  scenario("bug11b_fold_sucesso_golden", test_bug11b_fold_sucesso_golden);
+  scenario("bug11b_fold_recusas", test_bug11b_fold_recusas);
+  scenario("bug11b_fold_teto", test_bug11b_fold_teto);
+}
 
 static int symmath_suite_engine_runtime() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-runtime\n";
@@ -685,6 +862,7 @@ static int symmath_suite_engine_runtime() {
   scenario("bug11_nest_while_canais", test_bug11_nest_while_canais);
   scenario("bug11_map_thread_canais", test_bug11_map_thread_canais);
   scenario("bug11_select_canais", test_bug11_select_canais);
+  register_bug11b_scenarios();
   return report("engine-runtime valida");
 }
 

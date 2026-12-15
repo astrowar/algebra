@@ -7,6 +7,9 @@
 // [BUG-11/DEC-24(5)] As rotas ITERATIVAS ganharam irmaS com canal de falha NOMEADO
 // (*_with_status / try_*): mesmo nucleo compartilhado => a API antiga permanece byte-idêntica
 // por construcao; o struct CompositionOutcome carrega converged/steps_used/FailureKind/reason.
+// [BUG-11b (=F13)] compose/nest_list/fold_left (rotas NAO iterativas) ganharam irmaS
+// *_with_status por ADICAO pura: as APIs puras ficam textualmente intactas e cada nucleo
+// nomeia a propria ausencia (FailureKind + reason ASCII); ver include/.../composition.hpp.
 #include "engine/term_apply.hpp"
 
 #include "internal/walk.hpp"
@@ -128,6 +131,81 @@ Expression zip_positions(ExprMultiFunction function,
   return list(results);
 }
 
+// [BUG-11b (=F13)] Nucleos com canal estruturado das rotas NAO iterativas — adicao pura: as APIs
+// puras de compose/nest_list/fold_left permanecem com o codigo historico intacto (inclusive os
+// traps de contagem negativa); aqui a ausencia vira FailureKind + reason ASCII nomeados.
+// Recusaveis comuns: functor incapaz (!std::function) detectado ANTES de ser chamado (regra
+// NO_EXCEPTIONS: nunca chamar alvo vazio); ausencia devolvida pelo functor => InvalidArgument;
+// excecoes de funtores de usuario propagam sem catch (regra da casa).
+CompositionOutcome compose_core(const Expression& expression,
+                                const std::initializer_list<ExprFunction>& steps) {
+  CompositionOutcome outcome;
+  outcome.expression = expression;
+  if (steps.size() == 0) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "compose_empty_step_list";
+    return outcome;
+  }
+  Expression current = expression;
+  long long applied = 0;
+  for (const ExprFunction& step : steps) {
+    if (!step) {
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "compose_null_functor";
+      break;
+    }
+    Expression next = step(current);
+    if (next.is_null()) {
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "compose_step_returns_absence";
+      break;
+    }
+    current = next;
+    ++applied;
+  }
+  outcome.expression = current;
+  outcome.steps_used = applied;
+  outcome.converged = !is_failure(outcome.failure);
+  return outcome;
+}
+
+CompositionOutcome nest_list_core(const Expression& expression, long long times,
+                                  const ExprFunction& function, std::vector<Expression>& history) {
+  const ResourceLimits limits = default_limits();
+  CompositionOutcome outcome;
+  outcome.expression = expression;
+  history.assign(1, expression);  // minimo coerente {e}; recusas antes do loop nao avaliam nada
+  if (times < 0) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "nest_list_negative_times";
+    return outcome;
+  }
+  if (times > limits.iterations) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "nest_list_iteration_ceiling_exceeded";
+    return outcome;
+  }
+  if (!function) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "nest_list_null_functor";
+    return outcome;
+  }
+  for (long long step = 0; step < times; ++step) {
+    Expression next = function(history.back());
+    if (next.is_null()) {
+      outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "nest_list_functor_returns_absence";
+      return outcome;  // history nunca recebe a ausencia: so etapas validas executadas
+    }
+    history.push_back(next);
+  }
+  outcome.expression = history.back();
+  outcome.steps_used = times;
+  outcome.converged = true;  // times==0 -> {e} com sucesso explicito (paridade gr-F13)
+  return outcome;
+}
+
 }  // namespace
 
 ExprFunction apply_term(const Expression& function_term) {
@@ -189,6 +267,70 @@ Expression fold_left(const Expression& initial, const std::vector<Expression>& e
   Expression accumulator = initial;
   for (const Expression& element : elements) accumulator = operation(accumulator, element);
   return accumulator;
+}
+
+// [BUG-11b] Recusas estruturais antes de avaliar; lista vazia e sucesso classe-L (fold definido
+// com 0 aplicacoes, expression == inicial) — decisao registrada no header e nos testes.
+CompositionOutcome fold_left_core(const Expression& initial,
+                                  const std::vector<Expression>& elements,
+                                  const ExprBinary& operation) {
+  const ResourceLimits limits = default_limits();
+  CompositionOutcome outcome;
+  outcome.expression = initial;
+  if (initial.is_null()) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "fold_left_null_initial";
+    return outcome;
+  }
+  if (!operation) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "fold_left_null_operation";
+    return outcome;
+  }
+  if (elements.size() > static_cast<std::size_t>(limits.iterations)) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "fold_left_iteration_ceiling_exceeded";
+    return outcome;
+  }
+  Expression accumulator = initial;
+  long long applied = 0;
+  for (const Expression& element : elements) {
+    if (element.is_null()) {
+      outcome.steps_used = applied;
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "fold_left_null_element";
+      return outcome;
+    }
+    Expression next = operation(accumulator, element);
+    if (next.is_null()) {
+      outcome.steps_used = applied;
+      outcome.failure = FailureKind::InvalidArgument;
+      outcome.reason = "fold_left_operation_returns_absence";
+      return outcome;
+    }
+    accumulator = next;
+    ++applied;
+  }
+  outcome.expression = accumulator;
+  outcome.steps_used = applied;
+  outcome.converged = true;
+  return outcome;
+}
+
+CompositionOutcome compose_with_status(const Expression& expression,
+                                       const std::initializer_list<ExprFunction>& steps) {
+  return compose_core(expression, steps);
+}
+
+CompositionOutcome nest_list_with_status(const Expression& expression, long long times,
+                                         ExprFunction function, std::vector<Expression>& history) {
+  return nest_list_core(expression, times, function, history);
+}
+
+CompositionOutcome fold_left_with_status(const Expression& initial,
+                                         const std::vector<Expression>& elements,
+                                         ExprBinary operation) {
+  return fold_left_core(initial, elements, operation);
 }
 
 Expression fixed_point(const Expression& expression, ExprFunction function) {

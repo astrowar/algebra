@@ -2458,6 +2458,35 @@ void test_composition_channel_surface() {
         "try_select_subexpressions recusa entrada nula com motivo nomeado");
 }
 
+// [BUG-11b (=F13)] Pin de SUPERFÍCIE do canal de falha de compose/nest_list/fold_left (adição
+// pura sobre CompositionOutcome; a matemática dourada vive em tests/engine_runtime_test.cpp).
+void test_composition_noniterative_channel_surface() {
+  group("composition_canal_falha_b11b");
+  const auto step = [](const Expression& e) { return e + number(1); };
+  const CompositionOutcome composed = compose_with_status(X(), {step, step});
+  check(composed.converged && !composed.failed() && composed.steps_used == 2,
+        "compose_with_status reporta sucesso explícito com contagem de passos exata");
+  check(compose_with_status(X(), {}).failed() &&
+            std::string(compose_with_status(X(), {}).reason) == "compose_empty_step_list",
+        "compose_with_status nomeia a lista de passos vazia");
+  std::vector<Expression> history;
+  const CompositionOutcome nested = nest_list_with_status(X(), 2, step, history);
+  check(nested.converged && nested.steps_used == 2 && history.size() == 3,
+        "nest_list_with_status reporta sucesso com histórico inicial+n etapas");
+  check(nest_list_with_status(X(), -1, step, history).failed() &&
+            std::string(nest_list_with_status(X(), -1, step, history).reason) ==
+                "nest_list_negative_times",
+        "nest_list_with_status nomeia a contagem negativa sem avaliar");
+  const ExprBinary sum = [](const Expression& a, const Expression& b) { return a + b; };
+  const CompositionOutcome folded = fold_left_with_status(number(0), {number(1)}, sum);
+  check(folded.converged && !folded.failed() && folded.steps_used == 1,
+        "fold_left_with_status reporta sucesso explícito");
+  check(fold_left_with_status(number(0), {number(1)}, ExprBinary()).failed() &&
+            std::string(fold_left_with_status(number(0), {number(1)}, ExprBinary()).reason) ==
+                "fold_left_null_operation",
+        "fold_left_with_status nomeia a operação incapaz");
+}
+
 // [BUG-07 (=F9)] Pin de SUPERFÍCIE do canal de recusa nomeada da ponte Matrix↔Expression
 // (adição pura no padrão DEC-15/DES12-F; a matemática dourada vive em tests/linalg_test.cpp).
 void test_bug07_bridge_channel_surface() {
