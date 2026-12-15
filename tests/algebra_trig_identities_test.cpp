@@ -375,8 +375,11 @@ Assumptions asin_tan_interval() {
   return Assumptions{greater(X(), number(-1) * half_pi), less(X(), half_pi)};
 }
 
+// [repin SHC-086/DEC-58] hi era mul({number(2), "pi"}) enquanto o consumidor descreve "sob
+// 0<x<π": o argumento mentia sobre si mesmo, e o guarda exigia hi==2π estruturalmente (logo
+// toda publicação era insound). Agora helper e descrição dizem a mesma coisa.
 Assumptions acos_interval() {
-  return Assumptions{greater(X(), number(0)), less(X(), mul({number(2), constant("pi")}))};
+  return Assumptions{greater(X(), number(0)), less(X(), constant("pi"))};
 }
 
 // Prova sob hypotheses explícitas + AUSÊNCIA sempre sem hypothesis + adversariais de
@@ -392,7 +395,8 @@ void test_dec04_provas_e_ausencias() {
         "refine aplica arcsin(sin x)=x sob o intervalo principal");
   check(equivalent(arctan(tan(X())), X(), asin_tan),
         "arctan(tan x)=x sob −π/2<x<π/2 (polos excluídos pelo intervalo aberto)");
-  check(equivalent(arccos(cos(X())), X(), acos), "arccos(cos x)=x sob 0<x<π");
+  check(equivalent(arccos(cos(X())), X(), acos),
+        "arccos(cos x)=x sob 0<x<π (repin DEC-58: o intervalo agora é o que a descrição sempre disse)");
   // (i-b) AUSÊNCIA sempre sem hypothesis — nunca palpite.
   check(!equivalent(arcsin(sin(X())), X()), "ADVERSARIAL: arcsin(sin x) sem hypothesis fica ausente");
   check(!equivalent(arctan(tan(X())), X()), "ADVERSARIAL: arctan(tan x) sem hypothesis fica ausente");
@@ -411,6 +415,56 @@ void test_dec04_provas_e_ausencias() {
   check(!equivalent(arcsin(sin(X())), X(),
                     assumptions({greater(X(), number(-1) * mul({rational(1, 2), constant("pi")}))})),
         "GAP: só lower bound não basta (intervalo fechado exigiria <= na API)");
+}
+
+// [SHC-086 · repin-R2-integral DEC-58] Negativos discriminantes: o refutado-exato-do-laudo
+// vira AUSÊNCIA-TIPADA sob o MESMO par de hypotheses (0,2π) que antes publicava-e-provava TRUE.
+// Borda x=π: a identidade VALE na borda ([exact]: arccos(cos π)=π), mas a API só tem desigualdade
+// estrita => permanece fora, consistente com as irmãs arcsin/arctan (gap declarado na regra-fonte).
+void test_shc086_arccos_repin_negativos() {
+  group("dec04_arccos_repin_negativos");
+  const Expression t3 = mul({rational(3, 2), constant("pi")});
+  const Expression t5 = mul({rational(5, 4), constant("pi")});
+  const Expression two_pi = mul({number(2), constant("pi")});
+  const Assumptions under_two_pi_t3{greater(t3, number(0)), less(t3, two_pi)};
+  check(!equivalent(arccos(cos(t3)), t3, under_two_pi_t3),
+        "[SHC-086/DEC-58] arccos(cos(3π/2))=3π/2 vira AUSÊNCIA-TIPADA sob (0,2π) — o laudo mediu "
+        "TRUE aqui; refutado [exact]: cos(3π/2)=0 ⇒ arccos(0)=π/2 ≠ 3π/2 (coef. 3/2≠1/2 em Q)");
+  check(!equivalent(arccos(cos(t5)), t5,
+                    assumptions({greater(t5, number(0)), less(t5, two_pi)})),
+        "[SHC-086/DEC-58] arccos(cos(5π/4))=5π/4 também ausente — [numeric-evidence tol 1e-12: "
+        "cos(5π/4)=-√2/2 ⇒ arccos=3π/4≠5π/4]");
+  const double pi_c = 3.14159265358979323846;   // constante do host, independente do motor (M1)
+  check(std::fabs(std::acos(std::cos(3.0 * pi_c / 2.0)) - pi_c / 2.0) < kTrigTol,
+        "[numeric-evidence tol kTrigTol=1e-10] host confirma arccos(cos(3π/2))=π/2, não 3π/2");
+  check(std::fabs(std::acos(std::cos(5.0 * pi_c / 4.0)) - 3.0 * pi_c / 4.0) < kTrigTol,
+        "[numeric-evidence tol kTrigTol=1e-10] host confirma arccos(cos(5π/4))=3π/4, não 5π/4");
+  check(std::fabs(std::acos(std::cos(pi_c)) - pi_c) < kTrigTol,
+        "borda x=π: identidade VALE ([numeric-evidence] host) — ausência vem da API sem ≤, não da "
+        "matemática (fronteira DEC-58: aberta-consistente-com-as-irmãs arcsin/arctan)");
+  check(!equivalent(arccos(cos(X())), X(), assumptions({greater(X(), number(0))})),
+        "GAP borda-aberta: só lower bound não basta — símbolo sob (0,+∞) fica ausente (espelho :411)");
+}
+
+// [SHC-086/DEC-58] Família AFIRMATIVA preservada pós-flip + wrappers triviais + arg não-linear:
+// a regra cobre a família (ângulo genérico em (0,π)), não só a instância-testada x.
+void test_shc086_arccos_familia_afirmativa() {
+  group("dec04_arccos_repin_familia");
+  const Assumptions inside_pi{greater(X(), number(0)), less(X(), constant("pi"))};
+  check(!equivalent(arccos(cos(add({X(), number(0)}))), X(), inside_pi),
+        "[SHC-086/DEC-58] wrapper trivial add(x,0): a regrastructural casa com o ângulo ESCRITO; "
+        "sem normalização prévia ⇒ AUSÊNCIA honesta (medido: não publica ≠ valor errado)");
+  const Expression sq = pow(X(), number(2));
+  check(equivalent(arccos(cos(sq)), sq,
+                   assumptions({greater(sq, number(0)), less(sq, constant("pi"))})),
+        "[SHC-086/DEC-58] arg-não-linear x² fecha sob hipótese ACERCA do próprio ângulo (família)");
+  check(!equivalent(arccos(cos(sq)), sq, inside_pi),
+        "[SHC-086/DEC-58] hipóteses em x NÃO bastam para ângulo x² (alvo trocado fica ausente)");
+  check(!equivalent(arccos(cos(X())), X()),
+        "[SHC-086/DEC-58] símbolo-sem-hypothesis permanece ausente (ausência ≠ palpite, D3)");
+  const Expression two_pi = mul({number(2), constant("pi")});
+  check(!equivalent(arccos(cos(two_pi)), two_pi),
+        "[SHC-086/DEC-58] múltiplo-de-2π concreto nunca fecha por esta regra (corpus de borda)");
 }
 
 // Verificação NUMÉRICA independente nos host libs (std::asin/sin/..., tol 1e-10): dentro dos
@@ -782,6 +836,8 @@ static int symmath_suite_algebra_trig_identities() {
   run(test_dec06_fabricas_acucar);
   run(test_dec06_pitagorica_com_reciproco);
   run(test_dec04_provas_e_ausencias);
+  run(test_shc086_arccos_repin_negativos);
+  run(test_shc086_arccos_familia_afirmativa);
   run(test_dec04_verificacao_numerica);
   run(test_dec04_convencao_log_potencias);
   run(test_trg03_valores_especiais);

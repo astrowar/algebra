@@ -295,8 +295,8 @@ std::optional<Expression> inverse_composition_rule(const Expression& node,
       break;
     case FnKind::ArcCos:
       if (args[0].fn_kind() == FnKind::Cos &&
-          bounded_by(angle, number(0), make_mul({number(2), pi()}), assumptions))
-        return angle;                       // arccos(cos x)=x sob 0<x<π
+          bounded_by(angle, number(0), pi(), assumptions))
+        return angle;                       // arccos(cos x)=x sob 0<x<π [repin SHC-086/DEC-58]
       break;
     case FnKind::ArcTan:
       if (args[0].fn_kind() == FnKind::Tan &&
