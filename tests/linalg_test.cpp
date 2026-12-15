@@ -675,17 +675,45 @@ void test_gr_f8_solucao_zera_equacao_via_substitute() {
         "gr-F8: substitute público aplica a solução e a equação fecha em 0 EXATO");
 }
 
-// F9: contratos atuais da ponte Matrix↔Expression fixados; o resíduo de design restante
-// (recusa nomeada da forma ambígua) fica como GAP explícito, não política inventada.
-void test_gr_f9_ponte_matrix_expression_fixado() {
-  // GAP F9-1: sem tag de origem no List, uma coleção de soluções é relida como matriz.
-  // [BUG-07 sub-item 2 landed a tag; a RECUSA nomeada da leitura nua vem no sub-item 1.]
+// [BUG-07] Helpers privados por grupo de cenário (corpo ≤30; mesmos asserts/cenários).
+void check_bug07_forma_ambigua_recusada() {
+  // {{1},{−1}} nu tem a MESMA forma de uma matriz 2×1 (coleção de soluções de solver): agora
+  // vira ausência em try_matrix e recusa NOMEADA em try_matrix_report — nenhuma interpretação
+  // silenciosa sob hipótese não declarada.
   const Expression solution_like = list({list({number(1)}), list({number(-1)})});
-  const auto reread = try_matrix(solution_like);
-  check(reread.has_value() && reread->rows() == 2 && reread->cols() == 1,
-        "GAP F9 fixado: {{1},{-1}} nu ainda relido como 2×1 até o sub-item 1 de BUG-07");
+  check(!try_matrix(solution_like).has_value(),
+        "BUG-07: {{1},{-1}} sem tag NÃO é mais relido como matriz 2×1");
+  const MatrixReadReport ambiguous = try_matrix_report(solution_like);
+  check(ambiguous.failed() && ambiguous.failure == FailureKind::InvalidArgument &&
+            std::string_view(ambiguous.reason) == "list_without_matrix_origin_tag" &&
+            !ambiguous.matrix.has_value(),
+        "BUG-07: forma ambígua recusada com motivo NOMEADO (sem escolha silenciosa)");
   check(!try_matrix(list({number(1), number(2)})).has_value(),
-        "vetor plano continua recusado (exige pares linha a linha)");
+        "vetor plano continua recusado (ausência estruturada)");
+}
+
+void check_bug07_canal_nomeado_adversarial() {
+  // Negativos adversariais do canal nomeado: payload malformado e não-List.
+  const MatrixReadReport malformed = try_matrix_report(
+      custom_function(Identifier("Matrix"), {number(2), number(1), list({})}));
+  check(malformed.failed() && std::string_view(malformed.reason) == "matrix_tag_payload_malformed",
+        "BUG-07: nó Matrix com dimensões incoerentes vs payload → recusa nomeada");
+  const MatrixReadReport not_list = try_matrix_report(X());
+  check(not_list.failed() && std::string_view(not_list.reason) == "expression_not_a_list",
+        "BUG-07: escalar → recusa nomeada expression_not_a_list");
+  // Positivo: leitura legítima com sucesso explícito; esperados construídos À MÃO
+  // (I₂: diagonal 1, fora da diagonal 0 — construction exata, sem copiar do engine).
+  const MatrixReadReport good = try_matrix_report(to_expression(Matrix::identity(2)));
+  check(!good.failed() && good.reason == nullptr && good.matrix.has_value() &&
+            good.matrix->at(2, 2) == number(1) && good.matrix->at(2, 1) == number(0),
+        "BUG-07: nó Matrix(2,2) legítimo publica a matriz lida (Identity conferida à mão)");
+}
+
+// F9: contratos da ponte Matrix↔Expression pós-[BUG-07] fixados — leitura só pela forma
+// autodescritiva; a forma ambígua é RECUSADA com motivo nomeado, nunca relida calada.
+void test_gr_f9_ponte_matrix_expression_fixado() {
+  check_bug07_forma_ambigua_recusada();
+  check_bug07_canal_nomeado_adversarial();
   // [BUG-07 sub-item 2] 0×0 legítimo sobrevive à ponte: forma preservada, NÃO ausência.
   const Expression zero_block = to_expression(Matrix{}.block(span(2, 1), all()));
   check(!zero_block.is_null() && is_custom_function(zero_block) &&

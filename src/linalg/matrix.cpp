@@ -240,33 +240,28 @@ std::optional<Matrix> read_tagged_matrix(const Expression& value) {
   return Matrix::from_rows(rows);
 }
 
-// LEIURA LEGADA (List-aninhada sem tag): mantida apenas até o sub-item 1 de BUG-07 landear —
-// é exatamente o caminho ambíguo que relê coleções de soluções como matriz; ausência aqui é
-// estruturada, nunca trap.
-std::optional<Matrix> read_bare_matrix(const Expression& value) {
-  if (!is_list(value)) return std::nullopt;
-  std::vector<Vector> rows;
-  std::size_t width = 0;
-  bool first = true;
-  for (const auto& line : value.args()) {
-    if (!is_list(line)) return std::nullopt;         // List escalar no lugar de linha: nao e matriz
-    if (first) {
-      width = line.args().size();
-      first = false;
-    } else if (line.args().size() != width) {
-      return std::nullopt;                            // larguras diferentes: ausencias, nao trap
-    }
-    rows.push_back(line.args());
-  }
-  if (first) return std::nullopt;
-  return Matrix::from_rows(rows);
-}
-
 }  // namespace
 
+// LEIURA LEGADA de List-aninhada sem tag ELIMINADA ([BUG-07] sub-item 1): a forma nua é
+// estruturalmente idêntica à de uma coleção de soluções de solver — reler calado publicaria
+// resultado sob hipótese não declarada. A única forma legível é o nó autodescritivo acima;
+// demais entradas viram ausência em try_matrix e recusa NOMEADA em try_matrix_report.
+
+MatrixReadReport try_matrix_report(const Expression& value) {
+  MatrixReadReport report;
+  if (auto matrix = read_tagged_matrix(value)) {
+    report.matrix = std::move(matrix);
+    return report;
+  }
+  report.failure = FailureKind::InvalidArgument;
+  if (is_bridge_node(value)) report.reason = "matrix_tag_payload_malformed";
+  else if (is_list(value)) report.reason = "list_without_matrix_origin_tag";
+  else report.reason = "expression_not_a_list";
+  return report;
+}
+
 std::optional<Matrix> try_matrix(const Expression& value) {
-  if (auto tagged = read_tagged_matrix(value)) return tagged;
-  return read_bare_matrix(value);   // leitura LEGADA de List-aninhada — ver BUG-07 sub-item 1
+  return try_matrix_report(value).matrix;
 }
 
 Matrix matmul(const Matrix& left, const Matrix& right) {

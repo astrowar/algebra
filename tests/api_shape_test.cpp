@@ -2458,6 +2458,20 @@ void test_composition_channel_surface() {
         "try_select_subexpressions recusa entrada nula com motivo nomeado");
 }
 
+// [BUG-07 (=F9)] Pin de SUPERFÍCIE do canal de recusa nomeada da ponte Matrix↔Expression
+// (adição pura no padrão DEC-15/DES12-F; a matemática dourada vive em tests/linalg_test.cpp).
+void test_bug07_bridge_channel_surface() {
+  group("bridge_matriz_autodescritiva");
+  const MatrixReadReport ambiguous = try_matrix_report(list({list({number(1)}), list({number(-1)})}));
+  check(ambiguous.failed() && ambiguous.failure == FailureKind::InvalidArgument &&
+            std::string(ambiguous.reason) == "list_without_matrix_origin_tag",
+        "try_matrix_report nomeia a ambiguidade List-sem-tag em vez de reler calado");
+  const Expression bridged = to_expression(Matrix::identity(3));
+  const MatrixReadReport good = try_matrix_report(bridged);
+  check(!good.failed() && good.matrix.has_value() && good.matrix->rows() == 3,
+        "try_matrix_report publica a matriz da forma autodescritiva");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2476,7 +2490,8 @@ static int symmath_suite_api_shape() {
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
-    &test_special_function_surface, &test_composition_channel_surface};
+    &test_special_function_surface, &test_composition_channel_surface,
+    &test_bug07_bridge_channel_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

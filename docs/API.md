@@ -538,6 +538,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1254,6 +1257,8 @@ Matrix::rows_data
 Matrix::transpose
 Matrix::try_at
 Matrix::with_entry
+MatrixReadReport::MatrixReadReport
+MatrixReadReport::failed
 dot
 matmul
 matrix_power
@@ -1261,6 +1266,7 @@ matvec
 to_expression
 trace
 try_matrix
+try_matrix_report
 ```
 
 `linalg/solve.hpp`
@@ -1432,7 +1438,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 638._
+_Total de símbolos públicos listados: 641._
 
 ---
 
@@ -2801,6 +2807,14 @@ using Vector = std::vector<Expression>
   SYMMATH_API const std::vector<Vector>& rows_data() const
 SYMMATH_API Expression to_expression(const Matrix& matrix)
 SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value)
+struct MatrixReadReport
+
+// --- MatrixReadReport ---
+  std::optional<Matrix> matrix
+  FailureKind failure = FailureKind::None
+  const char* reason = nullptr
+  SYMMATH_API bool failed() const
+SYMMATH_API MatrixReadReport try_matrix_report(const Expression& value)
 SYMMATH_API Matrix matmul(const Matrix& left, const Matrix& right)
 SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector)
 SYMMATH_API Expression dot(const Vector& left, const Vector& right)

@@ -23,6 +23,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"   // FailureKind — canal de recusa nomeada [BUG-07]
 #include "symmath/core/index.hpp"
 
 namespace symmath {
@@ -77,7 +78,27 @@ SYMMATH_API Expression to_expression(const Matrix& matrix);
 
 // Reconstrói a forma autodescritiva acima; nullo quando a árvore não for esse nó com payload
 // válido (ausência estruturada, nunca trap — dados de fora passam pelas variantes try_*).
+//
+// [BUG-07] A leitura LEGADA de List-aninhada sem tag foi ELIMINADA: uma coleção de soluções
+// de solver (`{{1},{−1}}`) tem a MESMA forma estrutural de uma matriz 2×1 e não há como
+// distingui-las por estrutura — ler calado escolheria uma interpretação sob hipótese NÃO
+// declarada. Quem precisa do motivo da recusa usa try_matrix_report.
 SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value);
+
+// Canal ADJUNTO de recusa ESTRUTURADA com motivo NOMEADO (precedente DES12-F/FrontierReport):
+// em vez de ausência anônima, cada recusa nomeia a classe com literal ASCII —
+//   list_without_matrix_origin_tag : List sem tag — ambígua entre solução/matriz;
+//   expression_not_a_list          : nem List (escalar/símbolo/aplicação comum);
+//   matrix_tag_payload_malformed   : nó Matrix(...) com payload inválido (aridade/dimensões/dados).
+// Em sucesso (failure == None, reason == nullptr) `matrix` contém o valor lido.
+struct MatrixReadReport {
+  std::optional<Matrix> matrix;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  SYMMATH_API bool failed() const { return is_failure(failure); }
+};
+
+SYMMATH_API MatrixReadReport try_matrix_report(const Expression& value);
 
 SYMMATH_API Matrix matmul(const Matrix& left, const Matrix& right);
 SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector);
