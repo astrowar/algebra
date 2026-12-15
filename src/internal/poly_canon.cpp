@@ -692,6 +692,79 @@ std::optional<CanonRatForm> rat_of_product(const std::vector<Expression>& factor
   return acc;
 }
 
+// --- [BUG-21] Fusão base^a·base^b → base^{a+b} com expoentes RACIONAIS da MESMA base --------
+// SOMNESSSE: vale INCONDICIONALMENTE DENTRO do domínio declarado positive(base): lá todas as
+// convenções de potência coincidem (x^r = e^{r·ln x}), a soma de expoentes é EXATA
+// (canon_rat_add) e positive ⇒ nonzero — cobre base=0 e a armadilha DEC-09/x^0 (u^0=1 só com
+// Nonzero(u); a hipótese positiva o fornece). SEM hypothesis não funde: fora de ℝ⁺ as
+// convenções de ramo podem divergir entre fatores (raiz real ímpar × principal), exatamente a
+// regra pré-ratificada da fusão de torres BUG-20 (expoente fracionário exige positive(base)).
+struct PowGroup {
+  std::vector<std::size_t> slots; // TODAS as posições dos fatores da mesma base na saída
+  Expression base;         // base comum (estrutura igual via expr_equal)
+  Rational sum{0};         // soma exata dos expoentes do grupo
+  bool fraction_seen;      // só com ≥1 expoente NÃO-inteiro o grupo commita (inteiros já
+                           // fundem via int_pow — goldens inteiros intactos)
+};
+
+// Fator participável do grupo: Pow com expoente Racional, ou Symbol/Constant como expoente
+// IMPLÍCITO 1 (sem isto x^(1/2)·x NÃO case com pow(x,3/2) direto e a chave-átomo fragmenta —
+// medida no resíduo de y''+x²y=0: x^{-1/2}·x⁹ vs x^{1/2}·x⁸ continuam átomos distintos).
+std::optional<std::pair<Expression, Rational>> rational_pow_parts(const Expression& factor) {
+  if (factor.type() == NodeType::Symbol || factor.type() == NodeType::Constant)
+    return std::make_pair(factor, Rational{1});
+  if (factor.type() != NodeType::Pow) return std::nullopt;
+  const auto args = factor.args();
+  if (args.size() != 2) return std::nullopt;
+  const auto exponent = args[1].try_rational();
+  if (!exponent) return std::nullopt;
+  return std::make_pair(args[0], *exponent);
+}
+
+bool base_is_zero_literal(const Expression& base) {
+  const auto value = base.try_rational();
+  return value && value->is_zero();   // 0^{a}·0^{b}: fora do domínio mesmo sob hypothesis
+}
+
+// Fator fundido: soma 1 devolve a base (MESMA chave-átomo de um x direto — fecha a prova
+// x^(1/2)·x^(1/2) ≡ x); soma 0 devolve 1 (sound sob positive ⇒ nonzero); senão pow(base, Σ).
+Expression merged_power_factor(const Expression& base, const Rational& total) {
+  if (total.is_one()) return base;
+  if (total.is_zero()) return number(1);
+  return make_pow(base, canon_rat_expr(total));
+}
+
+// Achata grupos de mesma base nos fatores já achatados de um Mul (O(n²); n é o aridade —
+// contida pela construção da AST). Gate por grupo: positive(base) DECLARADA + base ≠ literal 0.
+std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& factors,
+                                              const Assumptions& assumptions) {
+  std::vector<Expression> out = factors;
+  std::vector<PowGroup> groups;
+  for (std::size_t index = 0; index < factors.size(); ++index) {
+    const auto parts = rational_pow_parts(factors[index]);
+    if (!parts) continue;
+    PowGroup* group = nullptr;
+    for (PowGroup& candidate : groups)
+      if (expr_equal(candidate.base, parts->first)) group = &candidate;
+    if (group == nullptr) {
+      groups.push_back(PowGroup{std::vector<std::size_t>{index}, parts->first,
+                                parts->second, !parts->second.is_integer()});
+      continue;
+    }
+    if (!assumptions.has_positive(group->base) || base_is_zero_literal(group->base)) continue;
+    group->slots.push_back(index);
+    group->sum = canon_rat_add(group->sum, parts->second);
+    group->fraction_seen = group->fraction_seen || !parts->second.is_integer();
+  }
+  // Commit: PRIMEIRO slot recebe o fator fundido; demais viram 1 (absorvidos pelo produto).
+  for (PowGroup& group : groups)
+    if (group.slots.size() >= 2 && group.fraction_seen) {
+      out[group.slots.front()] = merged_power_factor(group.base, group.sum);
+      for (std::size_t i = 1; i < group.slots.size(); ++i) out[group.slots[i]] = number(1);
+    }
+  return out;
+}
+
 // u^m com expoente inteiro: m >= 0 eleva num e den; m < 0 inverte (u^-m = den^m/num^m).
 // Um denominador resultante ZERO (0^-m) é recusa honesta — divisão por zero nunca publica.
 std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions& assumptions,
@@ -752,7 +825,10 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
     case NodeType::Mul: {
       std::vector<Expression> factors;
       canon_flatten(expr, NodeType::Mul, factors);
-      return rat_of_product(factors, assumptions, budget, registry);
+      // [BUG-21] fusão de potências fracionárias da mesma base sob positive(base) DECLARADA
+      // (camada única: a forma normalizada já nasce com os expoentes somados — sem segunda verdade).
+      return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, budget,
+                            registry);
     }
     case NodeType::Pow:
       return rat_of_pow(expr, assumptions, budget, registry);

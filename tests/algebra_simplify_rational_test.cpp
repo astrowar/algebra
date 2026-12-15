@@ -484,6 +484,62 @@ void bug20_pow_aninhado_canonico() {
         "BUG-20 CONTROLE: refine((sqrt(y))^2, positive(y)) == y preservado (caminho antigo)");
 }
 
+// [BUG-21] Fusão base^a·base^b → base^{a+b} com expoentes RACIONAIS — SOMENTE sob a hipótese
+// DECLARADA positive(base) (canal Assumptions; dentro de ℝ⁺ todas as convenções de potência
+// coincidem, logo a identidade é incondicional no domínio declarado).
+void bug21_fusao_positivos() {
+  const Expression x = Xs();
+  const Expression y = Ys();
+  const auto pos_x = Assumptions().with(positive(x));
+  const auto pos_y = Assumptions().with(positive(y));
+  // POSITIVOS: fusão com soma exata via canon_rat_add (numerically-evidence: em x=4, √x·√x=4).
+  const Expression root_sq = make_mul({pow(x, rational(1, 2)), pow(x, rational(1, 2))});
+  check(expr_equal(full_simplify(root_sq, pos_x), x),
+        "BUG-21: x^(1/2)*x^(1/2) -> x SOB positive(x) (identidade confirmada por mpmath dps60)");
+  check(expr_equal(full_simplify(make_add({root_sq, make_mul({number(-1), x})}), pos_x),
+                   number(0)),
+        "BUG-21: x^(1/2)*x^(1/2) - x -> 0 SOB positive(x) (prova fechada)");
+  check(expr_equal(full_simplify(
+            make_mul({pow(y, rational(1, 3)), pow(y, rational(2, 3))}), pos_y),
+            y), "BUG-21: y^(1/3)*y^(2/3) -> y SOB positive(y) (denominadores distintos fundem)");
+  check(expr_equal(full_simplify(
+            make_mul({number(2), pow(x, rational(1, 3)), pow(x, rational(2, 3))}), pos_x),
+            make_mul({number(2), x})),
+        "BUG-21: 2*x^(1/3)*x^(2/3) -> 2*x SOB positive(x) (coeficiente racional intacto)");
+  check(expr_equal(full_simplify(
+            make_mul({pow(x, rational(1, 2)), pow(x, rational(-1, 2))}), pos_x),
+            number(1)), "BUG-21: x^(1/2)*x^(-1/2) -> 1 SOB positive(x) (soma zero; x>0 ⇒ x≠0)");
+  check_pointwise(full_simplify(root_sq, pos_x), x, points_x({4}),
+                  "numeric-evidence: valor da forma fundida em x=4 (raiz exata 2·2=4)");
+}
+
+// CONTROLES NEGATIVOS do BUG-21: onde a fusão NÃO pode publicar — sem hypothesis, bases
+// distintas, expoente simbólico, base negativa e o canal nonzero puro (DEC-09=A intocado —
+// assimetria deliberada: nonzero NÃO reabre a fusão).
+void bug21_fusao_controles_negativos() {
+  const Expression x = Xs();
+  const Expression y = Ys();
+  const auto pos_x = Assumptions().with(positive(x));
+  const Expression root_sq = make_mul({pow(x, rational(1, 2)), pow(x, rational(1, 2))});
+  check(!expr_equal(full_simplify(root_sq), x),
+        "BUG-21 CONTROLE NEGATIVO: SEM hypothesis x^(1/2)*x^(1/2) NÃO funde (ramos/convenções)");
+  check(!expr_equal(
+            full_simplify(make_mul({pow(x, rational(1, 2)), pow(y, rational(1, 2))}),
+                          pos_x.with(positive(y))),
+            make_mul({x, y})),
+        "BUG-21 CONTROLE NEGATIVO: bases DISTINTAS jamais fundem (√x·√y ≠ x·y)");
+  check(!expr_equal(full_simplify(make_mul({pow(make_mul({number(-1), x}), rational(1, 2)),
+                                            pow(make_mul({number(-1), x}), rational(1, 2))}),
+                                  pos_x),
+                    make_mul({number(-1), x})),
+        "BUG-21 CONTROLE NEGATIVO: base (-x) com expoente 1/2 NÃO funde sob positive(x)");
+  check(!expr_equal(full_simplify(make_mul({pow(x, symbol("n")), pow(x, symbol("m"))}), pos_x),
+                    pow(x, make_add({symbol("n"), symbol("m")}))),
+        "BUG-21 CONTROLE NEGATIVO: expoente SIMBÓLOCO (não-racional) nunca funde");
+  check(!expr_equal(full_simplify(root_sq, Assumptions().with(nonzero(x))), x),
+        "BUG-21 CONTROLE NEGATIVO: canal nonzero(puro) NÃO reabre a fusão (DEC-09=A intacto)");
+}
+
 // [DEC-09=A docs/TODO.md §DEC §DEC-09] Pin extraído p/ helper (função ≤30 linhas).
 // Antes: simplify(pow(x,0)) == number(1) sem hipótese. Sem Nonzero(x) o kernel devolve AUSÊNCIA
 // e a forma canônica não colapsa (honestidade). Com nonzero(x) o par é PROVADO via equivalent
@@ -1336,10 +1392,12 @@ void test_frontier_reports_collect_simplify_des12f() {
 }
 
 }  // namespace
-// [BUG-19/BUG-20] Cenários de regressão dos bloqueadores upstream das EDOs com raízes.
+// [BUG-19/BUG-20/BUG-21] Cenários de regressão dos bloqueadores upstream das EDOs com raízes.
 void cenarios_bug1920() {
   scenario("bug19_simplify_expoente_fracionario", bug19_simplify_expoente_fracionario);
   scenario("bug20_pow_aninhado_canonico", bug20_pow_aninhado_canonico);
+  scenario("bug21_fusao_positivos", bug21_fusao_positivos);
+  scenario("bug21_fusao_controles_negativos", bug21_fusao_controles_negativos);
 }
 
 void cenarios_regressao_api() {
