@@ -835,6 +835,130 @@ void dec34r1_composicao_integral() {
         "limit==Exists do fold generalizado (GL64 err 2.6e-49 [numeric-evidence])");
 }
 
+// --- [DEC-36 fatia B] generalização multi-singular aditiva da regra ∞−∞ ordem-2 -------------
+// A regra generalizada cobre N>=2 termos s_i/D_i com zero SIMPLES exato no alvo e guard
+// SOMA(s_i/a_i)==0; publica SOMA(-s_i·c_i/(2·a_i²)). Para N=2 coincide ALGEBRICAMENTE com o
+// CPL-10 original (guard equivalente cruzando por a1·a2≠0; valores iguais sob o guard) — logo
+// nenhum pin existente muda (oráculo vinculante DEC-36).
+// M1 (esperado calculado POR OUTRO MEIO): Taylor à mão + oráculo independente mpmath dps=120
+// (tmp/dec36b/oracle_dec36b.py → tmp/dec36b/oracle_output.txt, rotulado [numeric-evidence]).
+// WORKAROUND DECLARADO: mpmath.quad QUEBRADO neste host (py3.14×mpmath1.3) e SEM numpy —
+// avaliação direta em h arbitrário com banda de truncagem O(h) derivada À MÃO.
+// À mão T1@1+: 2/ln(1+h)=2/h+1−h/6…; −1/h; −1/(e^h−1)=−1/h+1/2−h/12… ⇒ soma=3/2+O(h).
+void dec36b_triplas_verificadas_acima() {
+  group("dec36b_generalizacao_multisingular_triplas");
+  const Expression log_x = make_fn(FnKind::Log, {X()});
+  const Expression t1 = number(2) * one_over(log_x) - one_over(X() - N(1)) -
+                        one_over(make_fn(FnKind::Exp, {X() - N(1)}) - N(1));
+  limit_value("DEC36B-T1-acima", "[DEC-36-B] ✅ TRIPLA multi-singular: lim[x→1+] 2/ln x − 1/(x−1) "
+                                 "− 1/(e^{x−1}−1) = 3/2 (Taylor à mano + mpmath dps120 "
+                                 "[numeric-evidence]); três polos transcendentais disjuntos cancelados "
+                                 "por expansão aditiva",
+              t1, pt_at(N(1), DirectionKind::FromAbove), rational(3, 2));
+  limit_value("DEC36B-T1-abaixo", "[DEC-36-B] ✅ mesma tripla em x→1−: dados parietais (Taylor em t) "
+                                  "tornam o cociente independente da lateral (precedente CPL10-side-below)",
+              t1, pt_at(N(1), DirectionKind::FromBelow), rational(3, 2));
+}
+
+// À mão T2@0: 1/ln(1+h)=1/h+1/2−h/12…; −2/h; 1/(e^h−1)=1/h−1/2+h/12… ⇒ 0+O(h³) (termos de h
+// também casam). T3@0 é par JÁ coberto pelo CPL-10 original (drift zero esperado): vale como
+// PROVA de SUBSUMÇÃO da rota geral sobre a estreita, não como capacidade nova.
+void dec36b_triplas_e_par_verificadas() {
+  const Expression t2 = one_over(make_fn(FnKind::Log, {N(1) + X()})) - number(2) / X() +
+                        one_over(make_fn(FnKind::Exp, {X()}) - N(1));
+  limit_value("DEC36B-T2-bilateral", "[DEC-36-B] ✅ TRIPLA: lim[x→0] 1/ln(1+x) − 2/x + 1/(e^x−1) = 0 "
+                                     "(Taylor à mão: 1/2−1/2=0; mpmath dps120 [numeric-evidence])",
+              t2, pt_at(N(0)), N(0));
+  const Expression t3 = one_over(make_fn(FnKind::Exp, {X()}) - N(1)) - one_over(X());
+  limit_value("DEC36B-T3-par", "[DEC-36-B] ✅ PAR transcendental-exp (série de Bernoulli "
+                               "1/(e^h−1)=1/h−1/2+h/12…): lim[x→0] 1/(e^x−1) − 1/x = −1/2 — linha já "
+                               "publicada pelo CPL-10 ANTES da generalização (drift zero, subsumida)",
+              t3, pt_at(N(0)), rational(-1, 2));
+}
+
+// Wrapper estrutural TRIVIAL: o MESMO T1 escrito com operadores `/` (que produzem
+// mul(s, Pow(D,−1))) precisa sair com o mesmo valor — prova que a leitura é estrutural e não
+// depende da fábrica usada (M4: forma canônica × valor).
+void dec36b_wrapper_trivial() {
+  const Expression t1_operadores =
+      number(2) / make_fn(FnKind::Log, {X()}) - 1 / (X() - N(1)) - 1 / (exp(X() - N(1)) - N(1));
+  limit_value("DEC36B-T1-wrapper", "[DEC-36-B] ✅ wrapper trivial (operadores / em vez de factories): "
+                                   "mesma tripla ⇒ mesmo 3/2 (leitura estrutural)",
+              t1_operadores, pt_at(N(1), DirectionKind::FromAbove), rational(3, 2));
+}
+
+// Polos COINCIDENTES (não-disjuntos): sen e tan compartilham todos os zeros — a técnica permanece
+// SOM porque expande cada 1/D_i INDEPENDENTEMENTE (nunca funde frações): 1/sen − 1/tan =
+// (1−cos)/sen = tan(x/2) → 0 (à mão; mpmath confirma erro=h/2). Escala R1 prova homogeneidade.
+void dec36b_polos_coincidentes() {
+  const Expression p1 = one_over(make_fn(FnKind::Sin, {X()})) -
+                        one_over(make_fn(FnKind::Tan, {X()}));
+  limit_value("DEC36B-P1-coincidentes", "[DEC-36-B] ✅ polos NÃO-disjuntos (sen/tan partilham zeros): "
+                                        "lim[x→0] 1/sen x − 1/tan x = 0 — expansão independente por "
+                                        "denominador permanece sonora (verdade (1−cos)/sen=tan(x/2))",
+              p1, pt_at(N(0)), N(0));
+  const Expression r1 = number(2) * one_over(make_fn(FnKind::Sin, {X()})) - number(2) / X();
+  limit_value("DEC36B-R1-escala", "[DEC-36-B] ✅ homogeneidade: 2/sen x − 2/x = 2·(1/sen x − 1/x) → 0 "
+                                  "(guard Σs_i/a_i escala junto)",
+              r1, pt_at(N(0)), N(0));
+}
+
+// Guardas REFUSED-NAMED da classe generalizada: cada recusa nomeia a razão matemática.
+//   F-guard: 1/sen(2x) − 1/sen x tem guard 1/2 − 1 = −1/2 ≠ 0 ⇒ C/h real DIVERGE — silêncio certo;
+//   F-ordem2: cos x − 1 tem zero de ORDEM 2 em 0 (inclinação 0) ⇒ fora da dobra simples;
+//   F-misto:   tripla T1 + termo REGULAR 1/x sai da classe ∞−∞ PURA (todo termo deve divergir);
+//              o oráculo vinculante (pin C5 afirma ausência da tripla-com-regular) BINDA fail-closed.
+// Vizinhos adversariais medidos na sonda tmp/dec36b/probe_adversarial.cpp (oráculo
+// tmp/dec36b/oracle_adv.txt [numeric-evidence]): alvo DESLOCADO t=2 fecha com Taylor à mão
+// (2/sen(h)−1/h−1/(e^h−1) = +1/2+O(h)); coeficiente simbólico 'a' e variável distinta seguem
+// AUSÊNCIA nomeada (casus partido / gate de variável livre) — não são lacuna escondida.
+void dec36b_vizinhos_adversariais() {
+  const Expression tripla_t2 = number(2) * one_over(make_fn(FnKind::Sin, {X() - N(2)})) -
+                               one_over(X() - N(2)) -
+                               one_over(make_fn(FnKind::Exp, {X() - N(2)}) - N(1));
+  limit_value("DEC36B-VIZ-alvo-2", "[DEC-36-B] ✅ tripla em alvo DESLOCADO t=2: 2/sen(x−2) − 1/(x−2) "
+                                   "− 1/(e^{x−2}−1) = 1/2 (Taylor à mão + mpmath dps120 "
+                                   "[numeric-evidence]); h = x−2 exercise a tradução do alvo",
+              tripla_t2, pt_at(N(2), DirectionKind::FromAbove), rational(1, 2));
+  limit_unknown("DEC36B-VIZ-simbolico", "[DEC-36-B] ❌ 1/sen(a·x) − 1/x@0: coeficiente simbólico 'a' "
+                                        "— casus partido (sinal de inclinação não decidível em Q), "
+                                        "ausência nomeada coerente com a casa",
+                one_over(make_fn(FnKind::Sin, {A() * X()})) - one_over(X()), pt_at(N(0)));
+  limit_unknown("DEC36B-VIZ-var-distinta", "[DEC-36-B] ❌ 1/sen(y) − 1/x@0: denominador na variável "
+                                           "DISTINTA y — gate de variável livre mantido",
+                one_over(make_fn(FnKind::Sin, {Y()})) - one_over(X()), pt_at(N(0)));
+}
+
+void dec36b_guardas_refused_named() {
+  limit_unknown("DEC36B-F-guard", "[DEC-36-B] ❌ 1/sen(2x) − 1/sen x@0: guard Σs_i/a_i = −1/2 ≠ 0 ⇒ "
+                                  "dominante C/h REAL diverge — ausência é CERTA, não lacuna",
+                one_over(make_fn(FnKind::Sin, {N(2) * X()})) -
+                    one_over(make_fn(FnKind::Sin, {X()})),
+                pt_at(N(0)));
+  limit_unknown("DEC36B-F-ordem2", "[DEC-36-B] ❌ 1/(cos x−1) − 1/x²@0: cos x−1 tem zero de ordem 2 "
+                                   "(inclinação 0) ⇒ dobra simples recusa nominalmente (irmão do pin "
+                                   "CPL10-C2, agora em TRÊS termos)",
+                one_over(make_fn(FnKind::Cos, {X()}) - N(1)) - one_over(pow(X(), N(2))),
+                pt_at(N(0)));
+  const Expression misto = number(2) * one_over(make_fn(FnKind::Log, {X()})) -
+                           one_over(X() - N(1)) -
+                           one_over(make_fn(FnKind::Exp, {X() - N(1)}) - N(1)) + one_over(X());
+  limit_unknown("DEC36B-F-misto", "[DEC-36-B] ❌ tripla + termo REGULAR 1/x@1+: fora da classe ∞−∞ "
+                                  "PURA (todo somando deve divergir); verdade real 5/2 medida no "
+                                  "oráculo [numeric-evidence] — fail-closed vinculado pelo pin C5 "
+                                  "existente (classe mista fica registrada como candidata GAP-G)",
+                misto, pt_at(N(1), DirectionKind::FromAbove));
+}
+
+void dec36b_generalizacao_suite() {
+  dec36b_triplas_verificadas_acima();
+  dec36b_triplas_e_par_verificadas();
+  dec36b_wrapper_trivial();
+  dec36b_polos_coincidentes();
+  dec36b_vizinhos_adversariais();
+  dec36b_guardas_refused_named();
+}
+
 static int symmath_suite_deriv_limit_pegadinhas() {
   scenario("derivadas_d1_d3_log_aros_ramo", derivadas_d1_a_d3);
   scenario("derivadas_d4_d6_singularidades_e_oscilacao", derivadas_d4_a_d6);
@@ -860,6 +984,7 @@ static int symmath_suite_deriv_limit_pegadinhas() {
   scenario("limites_dec34r1_arctan_escala_racional", dec34r1_escala_racional);
   scenario("limites_dec34r1_arctan_adversariais_ausencias_nominais", dec34r1_adversariais);
   scenario("limites_dec34r1_composicao_integral_impropria", dec34r1_composicao_integral);
+  scenario("limites_dec36b_generalizacao_multisingular_aditiva", dec36b_generalizacao_suite);
   documented_gaps();
   return report("OK: pegadinhas derivadas+limites 40 (CONV-40a) verde — direcoes medidas separadamente");
 }

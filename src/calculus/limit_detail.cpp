@@ -662,9 +662,10 @@ std::optional<Expression> squeeze_exp_principal(const Expression& expression, co
 }
 
 // --- ∞−∞ ordem-2 por coeficientes diferenciais [CPL-10] — família Ex3.1.4-f --------------
-// Classe: diferença de DOIS recíprocos escalados s1/D1 + s2/D2 (sinais já embutidos nos
-// escalares) cujos DENOMINADORES compartilham um zero SIMPLES exato no alvo — os dois termos
-// divergem e o termo dominante restante é isolado por expansão assintótica até ordem 2.
+// Classe [DEC-36-B: generalizada de DOIS para N>=2 — ver a regra difference_of_reciprocals]:
+// soma de recíprocos escalados s_i/D_i (sinais já embutidos nos escalares) cujos DENOMINADORES
+// compartilham um zero SIMPLES exato no alvo — todos os termos divergem e o cancelamento do
+// dominante é isolado por expansão aditiva multi-singular até o termo constante.
 // ESTRUTURA, nao lookup (classe anti-SOLV-003): nada de "1/ln x − 1/(x−1) => 1/2" nem tabela
 // de formas famosas hardcoded. Os coeficientes assintóticos SAEM das derivadas do PRÓPRIO motor
 // (differentiate público duas vezes, avaliadas EXATAMENTE no alvo por eval_at — sem segunda
@@ -682,7 +683,8 @@ std::optional<Expression> squeeze_exp_principal(const Expression& expression, co
 //     TwoSided/FromAbove/FromBelow igualmente);
 //   * fronteiras da classe (ausências honestas documentadas): resíduo não-racional em algum
 //     termo (ex. sen x/x³ — ordem 3, fora da dobra), zero de ordem ≠ 1 ou potência recíproca
-//     ≠ −1, mais/menos que dois termos, avaliação inexata no alvo, diferenciabilidade falhando
+//     ≠ −1, SOMENTE um somando na soma, qualquer somando regular/não-divergente (classe ∞−∞
+//     PURA; mistas ficam candidatas GAP-G), avaliação inexata no alvo, diferenciabilidade falhando
 //     (Expressão nula).
 // PRECEDÊNCIA vs CPL-08/CPL-09 (escolha consciente registrada — classes estruturalmente
 // DISJUNTAS pelo tipo do nó-raiz): CPL-08 reconhece Mul com átomo Sin + monômio-linear; CPL-09
@@ -743,28 +745,52 @@ std::optional<ReciprocalData> reciprocal_term(const Expression& term, const Expr
   return ReciprocalData{split->first, slope.value, curvature.value};
 }
 
-// Regra CPL-10: soma de dois recíprocos com zero simples comum e primeiro grau cancelado
-// (guard M'(t)==0 exato) ⇒ publica (s1·c2 + s2·c1)/(2·a1·a2), cociente dos líderes não-
-// cancelados. Qualquer pré-condição falhando devolve nullopt — AUSÊNCIA, nunca palpite.
+// Regra CPL-10 [DEC-36 FATIA-B — GENERALIZADA para expansão aditiva multi-singular]:
+// soma de N>=2 recíprocos escalados s_i/D_i, CADA UM com zero SIMPLES exato no alvo
+// (D_i(t)=0, a_i=D_i'(t)≠0 em Q, curvatura c_i=D_i''(t) avaliada exatamente).
+// Guarda geral: Σ s_i/a_i == 0 EXATO cancela o dominante h⁻¹; o constante restante é
+// Σ −s_i·c_i/(2·a_i²) e é ISSO que se publica (aritmética canon_rat_* integral, Q exato).
+// SUBSUME O ORIGINAL (não duplica): para N=2, Σ s_i/a_i = (s₁a₂+s₂a₁)/(a₁a₂) — guard
+// EQUIVALENTE ao M'(t)=s₁a₂+s₂a₁==0 antigo (a_i≠0 permite cruzar por a₁a₂); e sob o guard,
+// −s₁c₁/(2a₁²) − s₂c₂/(2a₂²) = (s₁c₂+s₂c₁)/(2a₁a₂) (substituindo s₂=−s₁a₂/a₁ e somando:
+// diferença ×2a₁²a₂² = −s₁a₂(c₁a₂+a₁c₂) + s₁a₂(c₂a₁+a₂c₁) = 0). Logo nenhum valor publicado
+// muda — oráculo vinculante "pins verdes byte-a-byte" satisfazido POR CONSTRUÇÃO.
+// SONORIDADE COM POLOS COINCIDENTES (classe de risco mapeada pela arbitragem): sen/tan/etc.
+// podem compartilhar TODOS os zeros no alvo; a técnica permanece SOM porque expande cada
+// 1/D_i INDEPENDENTEMENTE a partir das próprias derivadas do motor — frações nunca são fundidas,
+// então não existe intersecção de polos a resolver. A fronteira fail-closed declarada é outra:
+// qualquer somando fora da dobra (termo REGULAR que não diverge, potência ≠ −1, zero de ordem
+// ≠ 1, resíduo não-racional, avaliação inexata em Q) derruba o TODO para AUSÊNCIA nomeada —
+// jamis publicação parcial (mesma disciplina RefusedDivergent da DEC-36 fatia-A1; mantém o pin
+// CPL10-C5 verde e registra classes mistas como candidatas GAP-G com esperados medidos).
+// Paridade lateral preservada: todos os coeficientes vêm de Taylor PAR em t (derivadas avaliadas
+// no ponto), logo o valor é independente da direção — mesmo argumento do original.
 std::optional<Expression> difference_of_reciprocals(const Expression& expression,
                                                     const Expression& var, const Rational& target) {
   if (expression.type() != NodeType::Add) return std::nullopt;
   std::vector<Expression> terms;
   canon_flatten(expression, NodeType::Add, terms);
-  if (terms.size() != 2) return std::nullopt;                 // exatamente dois termos: classe
-  const auto left = reciprocal_term(terms[0], var, target);
-  const auto right = reciprocal_term(terms[1], var, target);
-  if (!left || !right) return std::nullopt;
-  const Rational cancellation = canon_rat_add(canon_rat_mul(left->scale, right->slope),
-                                             canon_rat_mul(right->scale, left->slope));
-  if (!cancellation.is_zero()) return std::nullopt;   // dominante não cancelado: C/h, ausência
-  const Rational leading = canon_rat_add(canon_rat_mul(left->scale, right->curvature),
-                                         canon_rat_mul(right->scale, left->curvature));
-  const Rational denominator =
-      canon_rat_mul(canon_rat_mul(Rational(2), left->slope), right->slope);
-  const auto value = canon_rat_div(leading, denominator);
-  if (!value) return std::nullopt;
-  return canon_rat_expr(*value);
+  if (terms.size() < 2) return std::nullopt;                 // >=2 somandos: classe multi-singular
+  std::vector<ReciprocalData> parts;
+  for (const Expression& term : terms) {
+    const auto data = reciprocal_term(term, var, target);
+    if (!data) return std::nullopt;              // somando fora da dobra: AUSÊNCIA do todo (C5)
+    parts.push_back(*data);
+  }
+  Rational guard{0};                             // Σ s_i/a_i == 0 cancela o dominante h⁻¹
+  Rational total{0};                            // constante publicada: Σ −s_i·c_i/(2·a_i²)
+  for (const ReciprocalData& part : parts) {
+    const auto share = canon_rat_div(part.scale, part.slope);
+    if (!share) return std::nullopt;             // inalcançável (inclinação ≠ 0): guarda honesta
+    guard = canon_rat_add(guard, *share);
+    const auto piece =
+        canon_rat_div(canon_rat_mul(part.scale, part.curvature),
+                      canon_rat_mul(Rational(2), canon_rat_mul(part.slope, part.slope)));
+    if (!piece) return std::nullopt;             // inalcançável (denominador 2·a_i² ≠ 0)
+    total = canon_rat_add(total, canon_rat_mul(*piece, Rational(-1)));
+  }
+  if (!guard.is_zero()) return std::nullopt;     // dominante não cancelado: C/h ⇒ ausência
+  return canon_rat_expr(total);
 }
 
 // --- [GLD-01] Técnica GERAL série+termo-líder: cociente dos líderes de Taylor ----------------
@@ -889,12 +915,14 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
     squeezed_result.value = *squeezed;
     return squeezed_result;
   }
-  // [CPL-10] ∞−∞ ordem-2 (família Ex3.1.4-f): diferença de dois recíprocos com zero simples
-  // comum e M'(t)==0 exato; coeficientes assintóticos vêm das próprias derivadas do motor.
-  // Pre-condições e argumento de sonoridade completos comentados na regra.
+  // [CPL-10 · DEC-36-B] ∞−∞ ordem-N (família Ex3.1.4-f): soma de recíprocos com zero simples
+  // comum e guard Σs_i/a_i==0 exato; coeficientes assintóticos vêm das próprias derivadas do
+  // motor. Pre-condições, prova de subsumição do par original e argumento de sonoridade com
+  // polos coincidentes comentados na regra.
   if (auto cancelled = difference_of_reciprocals(expression, variable, target)) {
     TRACE_STEP("limit/asymptotic_difference", expression, *cancelled,
-               "s1/D1 + s2/D2 com zero simples comum e M'(t)=0: cociente dos líderes de Taylor");
+               "s_i/D_i multi-singular com zero simples comum e soma(s_i/a_i)=0: "
+               "constante -soma(s_i*c_i/(2*a_i^2))");
     PointResult difference_result;
     difference_result.status = LimitStatus::Exists;
     difference_result.value = *cancelled;
