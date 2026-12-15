@@ -45,15 +45,16 @@ void check_derivative_rule_bessel_j(const Expression& x, const Expression& nu) {
 }
 
 void check_derivative_rule_bessel_k(const Expression& x, const Expression& nu) {
-  // K tem sinais trocados: K'_ν = −K_{ν−1} + (ν/x)K_ν (campo que audita a família modificada).
+  // K tem primeiros sinais trocados: K'_ν = −K_{ν−1} − (ν/x)K_ν — FIXADO POR EVIDÊNCIA mpmath
+  // dps30 (K'_0 = −K_1 exato; K_{ν+1}=K_{ν−1}+(2ν/x)K_ν). Campo que audita a família modificada.
   const Expression k = special_function(SpecialFunction::ModifiedBesselK, nu, x);
   const Expression expected_k =
       make_add({make_mul({number(-1),
                           special_function(SpecialFunction::ModifiedBesselK,
                                            make_add({nu, number(-1)}), x)}),
-                make_mul({nu, pow(x, number(-1)), k})});
+                make_mul({number(-1), nu, pow(x, number(-1)), k})});
   check(expr_equal(full_simplify(special_derivative(k, x)), full_simplify(expected_k)),
-        "K'_ν = −K_{ν−1} + (ν/x)K_ν (sinais da família modificada)");
+        "K'_ν = −K_{ν−1} − (ν/x)K_ν (sinais da família modificada)");
 }
 
 void check_derivative_rule_chain_and_registry(const Expression& x, const Expression& nu) {
@@ -232,6 +233,31 @@ void check_negative_ivp_singular_point() {
         "IVP em x=0 sobre Bessel: AUSÊNCIA tipada, jamais valor inventado");
 }
 
+void edo008_2_bessel_modificada() {
+  group("edo008_2_bessel_modificada");
+  // Família modificada: x²y''+x·y'−(x²+ν²)y=0 ⇒ monizado Q=−1−ν²/x²: coeficiente quadrático
+  // NEGATIVO seleciona o par {I_ν, K_ν} (regra de derivada com sinais próprios do descritor).
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.parameter = Nu();
+  const Expression x = X();
+  spec.coeffs = {make_add({make_mul({number(-1), pow(x, number(2))}),
+                           make_mul({number(-1), pow(Nu(), number(2))})}),
+                 x, pow(x, number(2))};
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(!res.family.is_null() && res.residual_verified && res.constants.size() == 2,
+        "Bessel modificada caseia com prova de resíduo");
+  if (res.family.is_null() || res.constants.size() != 2) return;
+  const Expression expected =
+      make_add({make_mul({symbol(res.constants[0]),
+                          special_function(SpecialFunction::ModifiedBesselI, Nu(), x)}),
+                make_mul({symbol(res.constants[1]),
+                          special_function(SpecialFunction::ModifiedBesselK, Nu(), x)})});
+  check(expr_equal(res.family, expected),
+        "família é EXATAMENTE C#1·I_ν(x)+C#2·K_ν(x) (sinal − na forma canônica troca o par)");
+  check(res.conditions.has_positive(X()), "domínio x>0 viaja também na família modificada");
+}
+
 void edo008_negativos() {
   group("edo008_negativos");
   check_negative_residual_inconsistency();
@@ -309,6 +335,7 @@ int run_special_functions() {
   edo008_1_forma_canonica();
   edo008_2_escala_tres_x();
   edo008_2_mudanca_bessel_sobre_x2();
+  edo008_2_bessel_modificada();
   edo008_2_peso_y_menos_x_ao_quadrado();
   edo008_negativos();
   edo008_numeric_evidence_meio_inteiro();

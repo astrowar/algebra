@@ -40,22 +40,25 @@ namespace symmath {
 namespace {
 
 // ===== Descritor: DADO CONSTANTE por família (centenas de bytes, não kilobytes) =====
-// Sinais da regra de derivada  d/dx Z_ν(x) = s₁·Z_{ν−1}(x) + s₂·(ν/x)·Z_ν(x)  e o TIPO da
-// recorrência de ordem usada pelo normalizador:
-//   soma       (J,Y): Z_{k−1} + Z_{k+1} = (2k/x)·Z_k
-//   diferença  (I,K): Z_{k−1} − Z_{k+1} = (2k/x)·Z_k
+// Sinais da regra de derivada  d/dx Z_ν(x) = s₁·Z_{ν−1}(x) + s₂·(ν/x)·Z_ν(x), o TIPO da
+// recorrência de ordem usada pelo normalizador e seu sinal rs:
+//   soma       (J,Y): Z_{k−1} + Z_{k+1} = (+2k/x)·Z_k          (rs irrelevante)
+//   diferença  (I,K): Z_{k−1} − Z_{k+1} = rs·(2k/x)·Z_k,  rs(I)=+1, rs(K)=−1.
+// Os sinais de K foram FIXADOS POR EVIDÊNCIA mpmath dps30 (identidades (A)/(B)/(C) em z=1):
+//   K'_ν = −(K_{ν−1}+K_{ν+1})/2 = −K_{ν−1} − (ν/x)K_ν  e  K_{ν+1} = K_{ν−1} + (2ν/x)K_ν.
 struct SpecialRule {
   const char* token;
   short first_sign;   // s₁ (coeficiente de Z_{ν−1})
   short second_sign;  // s₂ (coeficiente de (ν/x)·Z_ν)
   bool difference;    // tipo da recorrência
+  short rec_sign;     // rs da recorrência de diferença (+1 I, −1 K)
 };
 
 constexpr SpecialRule RULE_TABLE[] = {
-    {"BesselJ", 1, -1, false},          // J'_ν  =  J_{ν−1} − (ν/x)J_ν
-    {"BesselY", 1, -1, false},          // Y'_ν  =  Y_{ν−1} − (ν/x)Y_ν
-    {"ModifiedBesselI", 1, -1, true},   // I'_ν  =  I_{ν−1} − (ν/x)I_ν
-    {"ModifiedBesselK", -1, 1, true},   // K'_ν  = −K_{ν−1} + (ν/x)K_ν
+    {"BesselJ", 1, -1, false, 1},        // J'_ν  =  J_{ν−1} − (ν/x)J_ν
+    {"BesselY", 1, -1, false, 1},        // Y'_ν  =  Y_{ν−1} − (ν/x)Y_ν
+    {"ModifiedBesselI", 1, -1, true, 1}, // I'_ν  =  I_{ν−1} − (ν/x)I_ν
+    {"ModifiedBesselK", -1, -1, true, -1},  // K'_ν = −K_{ν−1} − (ν/x)K_ν
 };
 
 int rule_index_of(SpecialFunction kind) {
@@ -520,12 +523,10 @@ Expression recurrence_coefficient(long long level, const Expression& parameter,
 }
 
 // Colapso de Z_{param+k} na janela {Z_param, Z_{param+1}} via a recorrência da família.
-// Com âncora m (nível da recorrência) e subindo (k<0) ou descendo (k≥2), as duas formas se
-// unificam num padrão único derivado algebraicamente da identidade reposicionada:
-//   termo com coeficiente ±c(m) no nível âncora∓... + termo livre ±1 em k±2:
-//     soma     (J,Y): Z_k = ±c·Z_{k∓1} − Z_{k∓2}   (livre sempre −1)
-//     diferença(I,K): k<0 ⇒ Z_k = c·Z_{k+1} + Z_{k+2};  k≥2 ⇒ Z_k = Z_{k−2} − c·Z_{k−1}
-// Cada linha é a recorrência Z_{m−1}±Z_{m+1}=c(m)Z_m resolvida para Z_k (álgebra exata).
+// Com âncora m (nível da recorrência) e subindo (k<0) ou descendo (k≥2), as formas se unificam:
+//   soma (J,Y):      sobe Z_k = c·Z_{k+1} − Z_{k+2};  desce Z_k = c·Z_{k−1} − Z_{k−2}
+//   diferença (I,K): sobe Z_k = rs·c·Z_{k+1} + Z_{k+2};  desce Z_k = Z_{k−2} − rs·c·Z_{k−1}
+// Cada linha é a recorrência Z_{m−1}±Z_{m+1}=rs·c(m)·Z_m resolvida para Z_k (álgebra exata).
 std::vector<std::pair<long long, Expression>> reduce_order(
     long long offset, const Expression& parameter, const Expression& argument, int index,
     unsigned depth, unsigned& budget) {
@@ -536,7 +537,8 @@ std::vector<std::pair<long long, Expression>> reduce_order(
   const long long anchor = ascending ? offset + 1 : offset - 1;
   const long long free_offset = ascending ? offset + 2 : offset - 2;
   Expression coefficient = recurrence_coefficient(anchor, parameter, argument);
-  if (rule.difference && !ascending) coefficient = make_mul({number(-1), coefficient});
+  const bool negate = rule.difference && (ascending ? rule.rec_sign < 0 : rule.rec_sign > 0);
+  if (negate) coefficient = make_mul({number(-1), coefficient});
   const Expression free_sign = number(rule.difference ? 1 : -1);
   std::vector<std::pair<long long, Expression>> reduced;
   for (const auto& step : std::vector<std::pair<long long, Expression>>{
@@ -570,16 +572,23 @@ void flatten_mul_factors(const Expression& expression, std::vector<Expression>& 
   factors.push_back(expression);
 }
 
-void audit_term(const Expression& term, AuditState& state) {
-  std::vector<Expression> factors;
-  flatten_mul_factors(term, factors);
-  std::vector<Expression> plain;
-  std::vector<std::pair<int, Expression>> atoms;
+// Classifica os fatores achatados de um termo: átomos Z registrados vs fatores opacos.
+void split_term_factors(const std::vector<Expression>& factors,
+                        std::vector<Expression>& plain,
+                        std::vector<std::pair<int, Expression>>& atoms) {
   for (const Expression& factor : factors) {
     const int index = atom_family_index(factor);
     if (index >= 0) atoms.push_back({index, factor});
     else plain.push_back(factor);
   }
+}
+
+void audit_term(const Expression& term, AuditState& state) {
+  std::vector<Expression> factors;
+  flatten_mul_factors(term, factors);
+  std::vector<Expression> plain;
+  std::vector<std::pair<int, Expression>> atoms;
+  split_term_factors(factors, plain, atoms);
   if (atoms.empty()) {
     state.strays.push_back(term);
     return;
@@ -590,10 +599,14 @@ void audit_term(const Expression& term, AuditState& state) {
     const Expression& atom = atom_entry.second;
     const auto arguments = atom.args();
     const auto offset = order_offset(arguments[0], state.parameter);
-    if (!offset) { state.ok = false; return; }
+    if (!offset) {
+      state.ok = false; return;
+    }
     auto collapsed =
         reduce_order(*offset, state.parameter, arguments[1], index, 64, state.budget);
-    if (collapsed.empty()) { state.ok = false; return; }
+    if (collapsed.empty()) {
+      state.ok = false; return;
+    }
     for (const auto& term_at_window : collapsed)
       push_bucket(state, index, arguments[1], term_at_window.first,
                   make_mul({term_at_window.second, plain_product}));
@@ -619,10 +632,14 @@ bool audit_proven(const AuditState& state) {
     Expression total = entry.second[0];
     for (std::size_t i = 1; i < entry.second.size(); ++i)
       total = make_add({total, entry.second[i]});
-    if (!proof_zero(total, state.domain)) return false;
+    if (!proof_zero(total, state.domain)) {
+      return false;
+    }
   }
   for (const Expression& stray : state.strays)
-    if (!proof_zero(stray, state.domain)) return false;
+    if (!proof_zero(stray, state.domain)) {
+      return false;
+    }
   return true;
 }
 
@@ -636,7 +653,9 @@ bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
   state.domain = Assumptions().with(greater(variable, number(0)));
   const Expression first = special_derivative(family, variable);
   const Expression second = special_derivative(first, variable);
-  if (first.is_null() || second.is_null()) return false;
+  if (first.is_null() || second.is_null()) {
+    return false;
+  }
   std::vector<Expression> residual_terms;
   residual_terms.push_back(make_mul({spec.coeffs[0], family}));
   residual_terms.push_back(make_mul({spec.coeffs[1], first}));
@@ -644,7 +663,9 @@ bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
   DistributeCtx ctx;
   std::vector<Expression> terms;
   distribute_sum(make_add(residual_terms), terms, ctx);
-  if (!ctx.ok) return false;
+  if (!ctx.ok) {
+    return false;
+  }
   for (const Expression& term : terms) audit_term(term, state);
   return audit_proven(state);
 }
