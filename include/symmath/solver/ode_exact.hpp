@@ -32,7 +32,10 @@ enum class OdeClass {
   DirectIntegrate,        // y^(n) = f(x)  — n primitivas sucessivas          (EDO-006.1)
   Separable,              // y' = f(x)·g(y)                                   (EDO-006.2)
   FirstOrderLinear,       // y' + p(x)·y = q(x) — fator integrante            (EDO-006.3)
-  ConstantCoefficients    // soma p_k·y^(k) = q(x), p_k ∈ Q                   (EDO-006.4/.5/.6)
+  ConstantCoefficients,   // soma p_k·y^(k) = q(x), p_k ∈ Q                   (EDO-006.4/.5/.6)
+  SpecialODE              // Σ c_k(x)·y^(k) = 0 casada com função especial DEFINIDA por EDO (EDO-008):
+                          //   coeffs[] passa a ser função c_k(x) (Expression arbitrário, não R);
+                          //   `parameter` carrega a ordem da família (ex.: ν de Bessel); homogênea.
 };
 
 SYMMATH_API const char* ode_class_name(OdeClass kind);   // diagnostico
@@ -47,9 +50,12 @@ struct OdeSpec {
   Expression gy;                   // g(y): fator-y de Separable
   Expression px;                   // p(x): coeficiente de y em FirstOrderLinear
   Expression qx;                   // q(x): forcante (FirstOrderLinear / ConstantCoefficients)
-  std::vector<Expression> coeffs;  // ConstantCoefficients: p_0..p_n multiplicando y^(k)
+  std::vector<Expression> coeffs;  // p_0..p_n multiplicando y^(k): Racionais (ConstantCoefficients)
+                                   // ou funções c_k(x) (SpecialODE — EDO-008)
   Expression variable;             // variavel independente (nula => symbol("x"))
   Expression unknown;              // simbolo dependente (nulo => symbol("y"))
+  Expression parameter;            // EDO-008 (SpecialODE): parâmetro da família (ordem ν de Bessel).
+                                   // Ignorado pelas demais classes; obrigatório em SpecialODE.
 };
 
 // Resultado da family-general. Quando `implicit_form` é true, `family` é cond_equal(G_y, F_x+C):
@@ -86,13 +92,45 @@ struct SymbolicIvResult {
   FailureKind failure = FailureKind::None;
 };
 
+// ===== EDO-008 — funções especiais DEFINIDAS pela própria EDO ======================
+// Uma função especial aqui NÃO tem corpo elementar: ela É "a solução da EDO canônica com
+// certo comportamento em 0". O registro é DADO CONSTANTE (descritor por família: regra de
+// derivada + recorrência de ordem + domínio); o termo Z(ν,x) é um Fn custom de arity 2
+// ([ordem, argumento]) — a MESMA construção de abstract_function/custom_function, agora COM
+// propriedades. Sem o descritor o verificador de resíduo não audita nada simbolicamente:
+// a regra de derivada é o campo que faz a prova fechar.
+enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK };
+
+SYMMATH_API const char* special_function_name(SpecialFunction kind);   // diagnostico
+
+// Termo Z(ν, x): nó Fn custom com identidade registrada (gate de nomes da casa se aplica).
+SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& order,
+                                        const Expression& argument);
+SYMMATH_API bool is_special_function(const Expression& expression);
+SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);  // None se não é
+
+// Derivação RECURSIVA aplicando a regra de derivada do descritor (regra da cadeia no argumento;
+// produtos/sumos/potências padrão). Nós nativos caem no `differentiate` da casa; qualquer forma
+// fora do descritor devolve Expression nula (ausência tipada, nunca palpite).
+SYMMATH_API Expression special_derivative(const Expression& expression,
+                                          const Expression& variable);
+
 // Núcleo exato: resolve a classe pedida (ou detecta sob Unspecified) e publica a família
 // SOMENTE com residuo provadamente zero. Toda outra saída é ausência nomeada.
+// EDO-008 (SpecialODE): casamento EM CAMADAS — (1) forma canônica/Laurent direta,
+// (2) transformações paramétricas dentro da classe (escala x→kx, peso x^a, mudança x→x^c:
+// y''+((1−2a)/x)y'+[(bc)²x^{2c−2}+(a²−c²ν²)/x²]y=0 ⇒ y=x^a·{J_ν,Y_ν}(b·x^c)),
+// (3) AUSÊNCIA honesta — sem forma conhecida nada é fabricado. A família publicada é SEMPRE
+// {Z_ν, segunda-kind}(valida para ν geral); {J_ν, J_{−ν}} NUNCA é publicada como completa
+// (colapsa para base dependente quando ν∈ℤ — pegadinha documentada no TODO EDO-008).
 SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec);
 
 // IVP: fixa as constantes da família geral por sistema LINEAR EXATO (coefficient_arrays +
 // linear_solve). Para cross-check independente contra o integrador numérico já existente
 // (numeric/ode.hpp), compare a solução publicada em pontos racionais dentro do domínio.
+// EDO-008: sobre famílias SpecialODE a resposta é NotSupported honesto — fixar constantes
+// exige AVALIAR Z(ν,ponto), e avaliação numérica é opt-in desligada por decisão do dono
+// (CI em ponto singular regular como x=0 cai exatamente aqui: ausência, nunca valor).
 SYMMATH_API SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
                                            const std::vector<OdeInitialValue>& conditions);
 

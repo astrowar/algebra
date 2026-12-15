@@ -24,6 +24,8 @@
 #include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
 #include "symmath/core/identifier_generator.hpp"
 
+#include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
+
 #include <map>
 
 namespace symmath {
@@ -35,6 +37,7 @@ const char* ode_class_name(OdeClass kind) {
     case OdeClass::Separable: return "separable";
     case OdeClass::FirstOrderLinear: return "first-order-linear";
     case OdeClass::ConstantCoefficients: return "constant-coefficients";
+    case OdeClass::SpecialODE: return "special-ode";
   }
   return "?";
 }
@@ -974,6 +977,7 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
   }
   if (kind == OdeClass::Separable) return solve_separable(spec, variable);
   if (kind == OdeClass::FirstOrderLinear) return solve_first_order_linear(spec, variable);
+  if (kind == OdeClass::SpecialODE) return special::solve_special_ode(spec);
   if (kind == OdeClass::ConstantCoefficients)
     return spec.qx.is_null() ? solve_constant_coefficients(spec, variable)
                              : solve_nonhomogeneous(spec, variable);
@@ -1064,6 +1068,12 @@ bool initial_value_equations(const SymbolicOdeResult& general,
 SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
                                              const std::vector<OdeInitialValue>& conditions) {
   SymbolicIvResult result;
+  if (spec.kind == OdeClass::SpecialODE) {
+    // EDO-008: fixar constantes exige AVALIAR Z(ν,ponto); avaliação numérica é opt-in desligada
+    // (decisão do dono). CI em ponto singular regular (x=0) cai aqui: AUSÊNCIA, nunca valor.
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
   const Expression variable = spec.variable ? spec.variable : symbol("x");
   const SymbolicOdeResult general = ode_solve_exact(spec);
   result.general = general.family;

@@ -2395,6 +2395,35 @@ void test_ode_exact_surface() {
         "ode_solve_ivp fecha solução única com canais determinados/inconsistente distintos");
 }
 
+// [EDO-008] superfície das funções especiais definidas por EDO: descritor consultável +
+// derivação com regra de derivada + classe SpecialODE via ode_solve_exact (adições aditivas).
+void test_special_function_surface() {
+  group("special_function_superficie");
+  const Expression nu = symbol("nu");
+  check(std::string(special_function_name(SpecialFunction::BesselJ)) == "BesselJ" &&
+            std::string(special_function_name(SpecialFunction::None)) == "none",
+        "SpecialFunction tem nome diagnostico estavel");
+  const Expression j = special_function(SpecialFunction::BesselY, nu, X());
+  check(is_special_function(j) && special_function_kind(j) == SpecialFunction::BesselY,
+        "termo Z(ν,x) nasce registrado e é consultável pelo kind");
+  const Expression derived = special_derivative(j, X());
+  const Expression expected_rule =
+      make_add({special_function(SpecialFunction::BesselY, make_add({nu, number(-1)}), X()),
+                make_mul({number(-1), nu, pow(X(), number(-1)), j})});
+  check(expr_equal(full_simplify(derived), full_simplify(expected_rule)),
+        "special_derivative aplica a regra do descritor (cadeia sobre o argumento)");
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.parameter = nu;
+  spec.coeffs = {make_add({pow(X(), number(2)), make_mul({number(-1), pow(nu, number(2))})}),
+                 X(), pow(X(), number(2))};
+  check(std::string(ode_class_name(OdeClass::SpecialODE)) == "special-ode",
+        "OdeClass::SpecialODE tem nome diagnostico");
+  const SymbolicOdeResult res = ode_solve_exact(spec);
+  check(res.residual_verified && !res.family.is_null(),
+        "canônica de Bessel resolve pela classe SpecialODE com prova de resíduo");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2412,7 +2441,8 @@ static int symmath_suite_api_shape() {
     &test_frontier_reports_collect_simplify_des12f,
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
-    &test_derivative_orders_channel_surface, &test_ode_exact_surface};
+    &test_derivative_orders_channel_surface, &test_ode_exact_surface,
+    &test_special_function_surface};
   for (void (*suite)() : suites) testing::run(suite);
   return testing::report("API viavel: contratos do esqueleto ok");
 }

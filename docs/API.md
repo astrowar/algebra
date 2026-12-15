@@ -532,6 +532,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1379,11 +1382,17 @@ to_approximation
 OdeClass::OdeClass
 OdeInitialValue::OdeInitialValue
 OdeSpec::OdeSpec
+SpecialFunction::SpecialFunction
 SymbolicIvResult::SymbolicIvResult
 SymbolicOdeResult::SymbolicOdeResult
+is_special_function
 ode_class_name
 ode_solve_exact
 ode_solve_ivp
+special_derivative
+special_function
+special_function_kind
+special_function_name
 ```
 
 `solver/solve.hpp`
@@ -1414,7 +1423,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 626._
+_Total de símbolos públicos listados: 632._
 
 ---
 
@@ -3119,7 +3128,8 @@ Unspecified,
   DirectIntegrate,
   Separable,
   FirstOrderLinear,
-  ConstantCoefficients
+  ConstantCoefficients,
+  SpecialODE
 SYMMATH_API const char* ode_class_name(OdeClass kind)
 struct OdeSpec
 
@@ -3133,6 +3143,7 @@ struct OdeSpec
   std::vector<Expression> coeffs
   Expression variable
   Expression unknown
+  Expression parameter
 struct SymbolicOdeResult
 
 // --- SymbolicOdeResult ---
@@ -3159,6 +3170,15 @@ struct SymbolicIvResult
   bool inconsistent = false
   Assumptions conditions
   FailureKind failure = FailureKind::None
+enum class SpecialFunction
+None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK
+SYMMATH_API const char* special_function_name(SpecialFunction kind)
+SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& order,
+  const Expression& argument)
+SYMMATH_API bool is_special_function(const Expression& expression)
+SYMMATH_API SpecialFunction special_function_kind(const Expression& expression)
+SYMMATH_API Expression special_derivative(const Expression& expression,
+  const Expression& variable)
 SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec)
 SYMMATH_API SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
   const std::vector<OdeInitialValue>& conditions)

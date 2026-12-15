@@ -142,6 +142,7 @@ add_library(symmath
   src/solver/cardano_detail.cpp
   src/solver/trig_solve.cpp
   src/solver/ode_exact.cpp
+  src/solver/ode_special.cpp
   src/numeric/value.cpp
   src/numeric/roots.cpp
   src/numeric/integrate.cpp
@@ -298,7 +299,8 @@ add_executable(symmath_math_tests
   tests/linalg_test.cpp
   tests/cross_domain_test.cpp
   tests/calculus_coverage_series_limits_test.cpp
-  tests/solver_ode_exact_test.cpp)
+  tests/solver_ode_exact_test.cpp
+  tests/special_functions_test.cpp)
 target_link_libraries(symmath_math_tests PRIVATE symmath)
 foreach(math_family IN ITEMS algebra engine calculus solver adversarial linalg cross_domain)
   add_test(NAME math_${math_family} COMMAND symmath_math_tests ${math_family})
