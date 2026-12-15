@@ -553,6 +553,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -741,13 +744,17 @@ limit_vector
 Expression
 SeriesData::SeriesData
 SeriesData::at_infinity
+SeriesSumOutcome::SeriesSumOutcome
+SeriesSumStatus::SeriesSumStatus
 big_o
 compose_series
 has_residual_term
 integrate_series
 normal_series
+number
 series
 series_coefficient
+series_sum
 taylor
 truncate_to_order
 ```
@@ -1455,7 +1462,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 646._
+_Total de símbolos públicos listados: 650._
 
 ---
 
@@ -1838,6 +1845,18 @@ SYMMATH_API Expression big_o(const Expression& term, long long order)
 SYMMATH_API bool has_residual_term(const Expression& expression)
 SYMMATH_API SeriesData integrate_series(const SeriesData& data)
 SYMMATH_API Expression series_coefficient(const SeriesData& data, long long k)
+enum class SeriesSumStatus
+ConvergedConditional, RefusedDivergent, RefusedOutOfFamily
+struct SeriesSumOutcome
+
+// --- SeriesSumOutcome ---
+  Expression value
+  SeriesSumStatus status = SeriesSumStatus::RefusedOutOfFamily
+  FailureKind failure = FailureKind::NotSupported
+  Assumptions conditions
+SYMMATH_API SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
+  const Expression& lower = number(0),
+  const Assumptions& hypotheses = {})
 ```
 
 ### `core/api.hpp`

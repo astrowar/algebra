@@ -893,6 +893,179 @@ void serhang_fronteira_base_irracional() {
         "composta cara fica pinada só pela MATEMÁTICA, jamais por assert de tempo");
 }
 
+// --- [SER-SUM-slice] fatia geométrica de somas infinitas (DEC-32 @8d5e073) --------------------------
+// Oráculo INDEPENDENTE do motor: tmp/exec-series/oracle_geom_sum.py — mpmath dps=80 comparando
+// soma parcial S_200 vs limite previsto a/(1−r) + prova telescópica EXATA em Q
+// (L − S_N == a·r^(N+1)/(1−r); saída "telescópica-exata-em-Q: PASS" em oracle_output.txt).
+// Valores abaixo vêm DELE / à mão, nunca da saída do motor (M1). Rótulo [numeric-evidence].
+
+bool sersum_is_converged(const SeriesSumOutcome& outcome) {
+  return !outcome.value.is_null() && outcome.status == SeriesSumStatus::ConvergedConditional &&
+         outcome.failure == FailureKind::None;
+}
+
+bool sersum_value_is(const SeriesSumOutcome& outcome, const Rational& expected) {
+  const auto got = outcome.value.try_rational();
+  return got && *got == expected;
+}
+
+void sersum_fatia_geometrica_convergida() {
+  group("sersum_fatia_geometrica_convergida");
+  const Expression k = symbol("k");
+  // M1 [numeric-evidence] mpmath dps=80 (oracle_output.txt): Σ(1/2)^k = 2 exato (S_200=2.0,
+  // cauda ~6.2e-61, resíduo telescópico 0); Σ2·(1/3)^k = 3; Σ5·(−2/5)^k = 25/7 (à mão:
+  // 5/(1+2/5)=25/7); Σ(−1/3)^k = 3/4 (à mão: 1/(1+1/3)=3/4).
+  check(sersum_value_is(series_sum(pow(rational(1, 2), k), k), Rational{2}) &&
+            sersum_value_is(series_sum(mul({number(2), pow(rational(1, 3), k)}), k),
+                            Rational{3}),
+        "[SER-SUM] Σ(1/2)^k=2 e Σ2·(1/3)^k=3 EXATOS (oráculo mpmath dps80 + telescópica em Q)");
+  check(sersum_value_is(series_sum(mul({number(5), pow(rational(-2, 5), k)}), k),
+                        Rational(25, 7)) &&
+            sersum_value_is(series_sum(pow(rational(-1, 3), k), k), Rational(3, 4)),
+        "[SER-SUM] razão negativa/fracionária: Σ5·(−2/5)^k=25/7 e Σ(−1/3)^k=3/4 (à mão)");
+  const auto convergeu = series_sum(pow(rational(1, 2), k), k);
+  check(sersum_is_converged(convergeu) && convergeu.conditions.size() == 0,
+        "[DEC-32(i)] |r|<1 literal PROVADO por aritmética: conditions VAZIAS-provadas, "
+        "failure=None (nada a declarar pelo chamador)");
+  // COBERTURA DISCRIMINANTE: o judicador acima REJEITA expectativa perturbada — não é decorativo.
+  check(!sersum_value_is(convergeu, Rational(7, 3)),
+        "[SER-SUM controle] judicador REJEITA 7/3 no lugar de 2 (falha sob perturbação)");
+}
+
+void sersum_wrappers_e_renomeada() {
+  group("sersum_wrappers_e_renomeada");
+  const Expression k = symbol("k");
+  const Expression limpo = pow(rational(1, 2), k);
+  // Wrappers triviais: o fold canônico anterior ao leitor os dissolve — resultado IDÊNTICO.
+  check(sersum_value_is(series_sum(mul({limpo, number(1)}), k), Rational{2}) &&
+            sersum_value_is(series_sum(add({limpo, number(0)}), k), Rational{2}),
+        "[SER-SUM] wrappers (e)*1 e e+0 publicam o MESMO 2 da forma limpa");
+  // Variável renomeada: n no lugar de k — estrutura-idêntica, mesmo valor.
+  const Expression n = symbol("n");
+  check(sersum_value_is(series_sum(pow(rational(1, 2), n), n), Rational{2}),
+        "[SER-SUM] índice renomeado k→n: mesmo 2 (invariância de renomeação)");
+  // Base inferior L≠0: Σ_{k≥1}(1/2)^k = 2−1 = 1 e Σ_{k≥−2}(1/2)^k = 4+2+… = 8 (à mão:
+  // a·r^L/(1−r) com a=1: (1/2)/½=1 e (1/2)^(−2)/½ = 4·2 = 8).
+  check(sersum_value_is(series_sum(limpo, k, number(1)), Rational{1}) &&
+            sersum_value_is(series_sum(limpo, k, number(-2)), Rational{8}),
+        "[SER-SUM] deslocamento da base: Σ_{k≥1}=1 e Σ_{k≥−2}=8 EXATOS (fórmula a·r^L/(1−r))");
+}
+
+void sersum_divergentes_recusa_nomeada() {
+  group("sersum_divergentes_recusa_nomeada");
+  const Expression k = symbol("k");
+  // Borda r=1: parciais crescem sem limite → RECUSA nomeada, jamais número (DEC-32).
+  const auto borda_um = series_sum(pow(number(1), k), k);
+  // Borda r=−1: oscila 1,0,1,0… SEM limite — Abel/Cesàro (½) é PROIBIDO sem declaração.
+  const auto borda_menos_um = series_sum(pow(number(-1), k), k);
+  check(borda_um.value.is_null() && borda_um.status == SeriesSumStatus::RefusedDivergent &&
+            borda_menos_um.value.is_null() &&
+            borda_menos_um.status == SeriesSumStatus::RefusedDivergent,
+        "[SER-SUM] bordas r=±1 ⇒ RefusedDivergent com value NULO (Abel 1/2 nunca publicado)");
+  // |r|>1 divergente explode: recusa também nomeada, sem palpite.
+  const auto divergente = series_sum(pow(number(2), k), k);
+  const auto oscilante_explosivo = series_sum(pow(number(-2), k), k);
+  check(divergente.value.is_null() && divergente.status == SeriesSumStatus::RefusedDivergent &&
+            oscilante_explosivo.value.is_null() &&
+            oscilante_explosivo.status == SeriesSumStatus::RefusedDivergent,
+        "[SER-SUM] r=2 e r=−2 (divergentes) ⇒ Recusa DIVERGENTE nomeada — [numeric-evidence] "
+        "mpmath: S_200≈3.2e60 crescendo (oracle_output.txt)");
+  // Controle negativo do judicador: um outcome DIVERGENTE NÃO pode satisfazer o predicado
+  // de convergência (prova que sersum_is_converged falha sob o estado errado).
+  check(!sersum_is_converged(divergente),
+        "[SER-SUM controle] judicador REJEITA classificar divergente como convergido");
+}
+
+void sersum_fora_da_familia_recusa() {
+  group("sersum_fora_da_familia_recusa");
+  const Expression k = symbol("k");
+  // Famílias fora da estrutura a·r^k: harmônica, p-serie, transcendental do índice e SOMA de
+  // dois termos — todas saem RefusedOutOfFamily (ausência nomeada, jamais valor plausível).
+  const SeriesSumOutcome harmonica = series_sum(pow(k, number(-1)), k);
+  const SeriesSumOutcome pserie = series_sum(pow(k, number(-2)), k);
+  check(harmonica.value.is_null() && harmonica.status == SeriesSumStatus::RefusedOutOfFamily &&
+            pserie.value.is_null() && pserie.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[SER-SUM] Σ1/n² e Σ1/n (p-series) ⇒ RefusedOutOfFamily — o card proíbe Abel/Cesàro "
+        "e qualquer número plausível para famílias fora da fatia");
+  const SeriesSumOutcome transcendentais = series_sum(make_fn(FnKind::Sin, {k}), k);
+  const SeriesSumOutcome dois_termos =
+      series_sum(add({pow(rational(1, 2), k), pow(rational(1, 3), k)}), k);
+  check(transcendentais.status == SeriesSumStatus::RefusedOutOfFamily &&
+            dois_termos.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[SER-SUM] sen(k) e soma de DUAS geométricas ⇒ fora da fatia (leitor estrutural único)");
+  // Entrada inválida é trap NOMEADA (política house: reject/reject_overflow, não exceção muda).
+  EXPECT_REJECT(series_sum(pow(rational(1, 2), k), number(3)),
+                "[SER-SUM] índice não-símbolo é entrada inválida");
+  EXPECT_REJECT(series_sum(pow(rational(1, 2), k), k, rational(1, 2)),
+                "[SER-SUM] limite inferior não-inteiro é entrada inválida");
+  EXPECT_REJECT(series_sum(pow(rational(1, 2), k), k, number(65)),
+                "[SER-SUM] limite inferior acima do teto local ±64 estoura o budget");
+}
+
+void sersum_hypotheses_simbolicas() {
+  group("sersum_hypotheses_simbolicas");
+  const Expression k = symbol("k");
+  const Expression x = symbol("x");
+  // Ratio simbólico SEM hypothesis ⇒ AUSÊNCIA nomeada (M3: afirma-se o canal, não só o vazio).
+  const SeriesSumOutcome sem_hyp = series_sum(pow(x, k), k);
+  check(sem_hyp.value.is_null() && sem_hyp.status == SeriesSumStatus::ConvergedConditional &&
+            sem_hyp.failure == FailureKind::NotSupported,
+        "[DEC-32(ii)] Σx^k sem hypothesis ⇒ AUSÊNCIA nomeada (ConvergedConditional+NotSupported, "
+        "value nulo) — nunca valor silencioso");
+  // Meia hipótese (só less) NÃO publica: o sandbox |r|<1 exige o PAR completo.
+  const SeriesSumOutcome meia = series_sum(pow(x, k), k, number(0),
+                                          Assumptions{less(x, number(1))});
+  check(meia.value.is_null() && meia.failure == FailureKind::NotSupported,
+        "[DEC-32(ii)] meia hypothesis (só less(x,1)) ⇒ AUSÊNCIA mantida — par incompleto não "
+        "estabelece |r|<1");
+  // Hypothesis band completa ⇒ publica a forma fechada simbólica; condições VIAJAM no outcome.
+  const Assumptions completa{less(x, number(1)), greater(x, number(-1))};
+  const SeriesSumOutcome com_band = series_sum(pow(x, k), k, number(0), completa);
+  check(!com_band.value.is_null() && sersum_is_converged(com_band) &&
+            com_band.conditions.size() == 2,
+        "[DEC-32(ii)] Σx^k sob band declarada ⇒ 1/(1−x) publicado com as 2 condições viajando");
+  check_dump(com_band.value, "pow(add(1,mul(-1,x)),-1)",
+             "[SER-SUM] forma fechada simbólica canônica a/(1−r) = (1−x)^-1 (forma é contrato)");
+}
+
+void sersum_coeff_symbolico_sem_hypothesis() {
+  group("sersum_coeff_symbolico_sem_hypothesis");
+  const Expression k = symbol("k");
+  // Coeficiente simbólico sob razão DECIDIDA por aritmética: letra de DEC-32(ii) ("átomo livre
+  // em r OU a") — sem hypothesis, AUSÊNCIA; a leitura de borda vai reportada ao QA no PACKAGE.
+  const SeriesSumOutcome coeff_symbolico = series_sum(mul({symbol("a"), pow(rational(1, 2), k)}),
+                                                      k);
+  check(coeff_symbolico.value.is_null() &&
+            coeff_symbolico.failure == FailureKind::NotSupported,
+        "[DEC-32(ii) letra] coeficiente simbólico sem hypothesis ⇒ AUSÊNCIA nomeada (fail-closed; "
+            "a identidade a/(1−r) vale ∀a, mas a decisão exige hypothesis — ver PACKAGE)");
+}
+
+void sersum_coeficiente_nulo_e_rao_zero() {
+  group("sersum_coeficiente_nulo_e_rao_zero");
+  const Expression k = symbol("k");
+  // a=0: TODOS os termos são identicamente nulos — converge a 0 NÃO importa |r| (mapeamento
+  // documentado no header; prova elementar direta, independe da razão).
+  const SeriesSumOutcome nulo = series_sum(mul({number(0), pow(number(7), k)}), k);
+  check(sersum_value_is(nulo, Rational{0}) && sersum_is_converged(nulo),
+        "[SER-SUM] Σ0·7^k = 0 CONVERGIDO mesmo com |r|=7>1 (termos identicamente nulos)");
+  // razão 0 na base L≤0: 0⁰ indeterminado em k=lower ⇒ fora da fatia por construção.
+  const SeriesSumOutcome zero_baixo = series_sum(pow(number(0), k), k);
+  check(zero_baixo.value.is_null() &&
+            zero_baixo.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[SER-SUM] Σ0^k (base 0, L=0): 0⁰ indeterminado ⇒ RefusedOutOfFamily nomeada, sem valor");
+}
+
+void cen_blocos_sersum_fatia_geometrica() {
+  sersum_fatia_geometrica_convergida();
+  sersum_wrappers_e_renomeada();
+  sersum_divergentes_recusa_nomeada();
+  sersum_fora_da_familia_recusa();
+  sersum_hypotheses_simbolicas();
+  sersum_coeff_symbolico_sem_hypothesis();
+  sersum_coeficiente_nulo_e_rao_zero();
+}
+
 void cen_blocos_series_limites_base() {
   cov_serie_transcendentais_profundas();
   cov_serie_racionais_e_inversas();
@@ -934,6 +1107,7 @@ static int symmath_suite_calculus_coverage_series_limits() {
   cen_blocos_series_limites_base();
   cen_blocos_colecao_potencias();
   cov_numericos_contra_oraculo_externo();
+  cen_blocos_sersum_fatia_geometrica();
   return report("cobertura-series-limites valida");
 }
 

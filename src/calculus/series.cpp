@@ -655,4 +655,194 @@ Expression series_coefficient(const SeriesData& data, long long k) {
   return coefficient(normal_series(data), data.variable, k);
 }
 
+// --- [SER-SUM-slice] fatia geométrica de somas infinitas (DEC-32 @8d5e073) -------------------------
+// Leitor ESTRUTURAL privado: reconhece SOMENTE a forma a·r^k sobre o símbolo `index`. Nada de motor
+// CAS genérico — qualquer outra estrutura devolve recusa nomeada (jamais valor plausível).
+// Oráculo externo independente do motor: tmp/exec-series/oracle_geom_sum.py (mpmath dps=80 + prova
+// telescópica exata em Q) — rótulo [numeric-evidence] nos testes que consome os valores.
+namespace {
+
+// O nó menciona estruturalmente o símbolo do somatório?
+bool mentions_index(const Expression& node, const Expression& index) {
+  if (expr_equal(node, index)) return true;
+  for (const Expression& arg : node.args())
+    if (mentions_index(arg, index)) return true;
+  return false;
+}
+
+// Leitura a·r^k: achatada a soma (multi-child sai fora da fatia) e o produto, exatamente UM fator
+// pow(r, index) com base livre do index é a razão; os demais fatores formam o coeficiente `a`.
+// Falha => nullopt (fora da família). Wrappers triviais ((e)*1, e+0) morrem no fold anterior.
+struct GeometricReading {
+  Expression coeff;
+  Expression ratio;
+};
+
+std::optional<GeometricReading> read_geometric(const Expression& folded_term,
+                                               const Expression& index) {
+  std::vector<Expression> summands;
+  canon_flatten(folded_term, NodeType::Add, summands);
+  if (summands.empty()) summands.push_back(folded_term);
+  if (summands.size() > 1) return std::nullopt;             // soma de termos: fora da fatia
+  std::vector<Expression> factors;
+  canon_flatten(summands.front(), NodeType::Mul, factors);
+  if (factors.empty()) factors.push_back(summands.front());
+  GeometricReading reading{};
+  std::vector<Expression> rest;
+  bool ratio_seen = false;
+  for (const Expression& factor : factors) {
+    const bool is_power_of_index = factor.type() == NodeType::Pow && factor.args().size() == 2 &&
+                                   expr_equal(factor.args()[1], index);
+    if (is_power_of_index) {
+      if (ratio_seen || mentions_index(factor.args()[0], index)) return std::nullopt;
+      reading.ratio = factor.args()[0];
+      ratio_seen = true;
+      continue;
+    }
+    if (mentions_index(factor, index)) return std::nullopt;  // index fora de expoente único
+    rest.push_back(factor);
+  }
+  if (!ratio_seen) return std::nullopt;                      // termo constante: sem razão legível
+  const auto coeff_factors =
+      rest.empty() ? std::vector<Expression>{number(1)} : rest;
+  reading.coeff = calc_detail::fold_exact(make_mul(coeff_factors));
+  return reading;
+}
+
+// |r|<1 declarado pelo chamador? Exige o PAR completo less(r,1) ∧ greater(r,−1) com igualdade
+// estrutural — meia hipótese não publica nada (corpus adversarial de hypotheses da missão).
+bool band_declared(const Expression& ratio, const Assumptions& hypotheses) {
+  bool below_one = false;
+  bool above_minus_one = false;
+  for (const Assumption& item : hypotheses.items()) {
+    if (item.kind == PredicateKind::Less && expr_equal(item.lhs, ratio) &&
+        expr_equal(item.rhs, number(1)))
+      below_one = true;
+    if (item.kind == PredicateKind::Greater && expr_equal(item.lhs, ratio) &&
+        expr_equal(item.rhs, number(-1)))
+      above_minus_one = true;
+  }
+  return below_one && above_minus_one;
+}
+
+// Par de hipóteses que PROVAM |r|<1 (viaja em conditions quando a publicação é simbólica).
+Assumptions band_assumptions(const Expression& ratio) {
+  return Assumptions{less(ratio, number(1)), greater(ratio, number(-1))};
+}
+
+// Potência inteira de racional EXATA (r^L com L>=0; L<0 exige r≠0 — nullopt nomeia a impossibilidade).
+std::optional<Rational> rational_power(const Rational& base, long long exponent) {
+  Rational acc(1);
+  const std::size_t count = static_cast<std::size_t>(exponent < 0 ? -exponent : exponent);
+  const Rational unit(1);
+  for (std::size_t i = 0; i < count; ++i)
+    acc = canon_rat_mul(acc, base);
+  if (exponent >= 0) return acc;
+  return canon_rat_div(unit, acc);
+}
+
+// Valor fechado a·r^L/(1−r) em ARITMÉTICA RACIONAL EXATA (r decides por cálculo, DEC-32(i)).
+// nullopt => denominador 1−r==0 (impossível sob |r|<1; defensivo) ou r^L indefinida.
+std::optional<Expression> rational_closed_form(const Rational& a, const Rational& r, long long start) {
+  const auto shifted = rational_power(r, start);
+  if (!shifted) return std::nullopt;
+  const auto numerator = canon_rat_mul(a, *shifted);
+  const auto denominator = canon_rat_add(Rational(1), canon_rat_neg(r));
+  const auto value = canon_rat_div(numerator, denominator);
+  if (!value) return std::nullopt;
+  return canon_rat_expr(*value);
+}
+
+// Valor fechado SIMBÓLICO a·r^L/(1−r) como árvore canônica (só sob hipóteses declaradas).
+Expression symbolic_closed_form(const Expression& a, const Expression& r, long long start) {
+  const Expression powered =
+      start == 0 ? a : calc_detail::fold_exact(make_mul({a, make_pow(r, number(start))}));
+  const Expression denominator =
+      calc_detail::fold_exact(make_add({number(1), make_mul({number(-1), r})}));
+  return calc_detail::fold_exact(make_mul({powered, make_pow(denominator, number(-1))}));
+}
+
+// Recusa nomeada com o canal preenchido: value nulo SEMPRE (divergente nunca vira número).
+SeriesSumOutcome named_refusal(SeriesSumStatus status, FailureKind failure) {
+  SeriesSumOutcome outcome;
+  outcome.status = status;
+  outcome.failure = failure;
+  return outcome;
+}
+
+constexpr long long kSumIndexCap = 64;   // teto local do índice inicial (espelho de kMaxOrder)
+
+long long validated_start(const Expression& lower) {
+  const auto start = lower.try_rational();
+  if (!start || !start->is_integer() || !start->numerator().fits_long_long())
+    reject("series_sum: limite inferior deve ser um inteiro");
+  const long long value = start->numerator().to_long_long();
+  if (value < -kSumIndexCap || value > kSumIndexCap)
+    reject_overflow("series_sum: limite inferior acima do teto local ±64");
+  return value;
+}
+
+// Caminho RACIONAL (DEC-32(i)): a e r LITERAIS decidem por aritmética exata — |r|<1 publica
+// a/(1−r) com conditions VAZIAS-provadas; |r|>=1 (bordas ±1 inclusas) é RefusedDivergent sempre.
+// Coeficiente simbólico NÃO entra aqui: DEC-32(ii) exige hypothesis para átomo livre em ANY parte
+// do termo — esse caso desce para symbolic_path mesmo com razão racional convergente.
+SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long start) {
+  const Rational magnitude = r.is_negative() ? canon_rat_neg(r) : r;
+  if (!(magnitude < Rational(1)))
+    return named_refusal(SeriesSumStatus::RefusedDivergent, FailureKind::NotSupported);
+  const auto closed = rational_closed_form(a, r, start);
+  if (!closed) return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
+  SeriesSumOutcome outcome;
+  outcome.value = *closed;
+  outcome.status = SeriesSumStatus::ConvergedConditional;
+  outcome.failure = FailureKind::None;
+  return outcome;
+}
+
+// Caminho SIMBÓLICO (DEC-32(ii)): publica a/(1−r) SOMENTE com o par |r|<1 declarado; sem ele,
+// AUSÊNCIA nomeada (value nulo + NotSupported) — jamais valor silencioso.
+SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long long start,
+                               const Assumptions& hypotheses) {
+  if (!band_declared(r, hypotheses))
+    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
+  SeriesSumOutcome outcome;
+  outcome.value = symbolic_closed_form(a, r, start);
+  outcome.status = SeriesSumStatus::ConvergedConditional;
+  outcome.failure = FailureKind::None;
+  outcome.conditions = band_assumptions(r);
+  return outcome;
+}
+
+}  // namespace
+
+SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
+                            const Expression& lower, const Assumptions& hypotheses) {
+  if (index.type() != NodeType::Symbol)
+    reject("series_sum: o índice do somatório deve ser um símbolo");
+  const long long start = validated_start(lower.is_null() ? number(0) : lower);
+  const Expression folded = calc_detail::fold_exact(term);   // wrappers triviais ((e)*1, e+0) morrem aqui
+  if (const auto zero = folded.try_rational(); zero && zero->is_zero()) {
+    // TODOS os termos são identicamente nulos: Σ 0 = 0 convergido não importa a razão (prova direta).
+    SeriesSumOutcome outcome;
+    outcome.value = number(0);
+    outcome.status = SeriesSumStatus::ConvergedConditional;
+    outcome.failure = FailureKind::None;
+    return outcome;
+  }
+  const auto reading = read_geometric(folded, index);
+  if (!reading)
+    return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::NotSupported);
+  TRACE_STEP("series/sum", term, Expression(),
+             "fatia GEOMETRICA: leitor estrutural a*r^k; divergente/recusa nunca publicam numero");
+  const auto ratio = reading->ratio.try_rational();
+  const auto coeff = reading->coeff.try_rational();
+  if (ratio && coeff) {
+    if (ratio->is_zero() && start <= 0)
+      // 0⁰ indeterminado em k=lower<=0: fora da fatia por construção (mapeamento no header).
+      return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
+    return rational_path(*coeff, *ratio, start);
+  }
+  return symbolic_path(reading->coeff, reading->ratio, start, hypotheses);
+}
+
 }  // namespace symmath

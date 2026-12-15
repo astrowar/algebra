@@ -2397,6 +2397,28 @@ void test_series_integracao_surface() {
                 "índice negativo é recusa nomeada (trap da casa)");
 }
 
+// [SER-SUM-slice/DEC-32] Pins de SUPERFÍCIE da fatia geométrica de somas infinitas (adição pura;
+// o esperado matemático completo vive em tests/calculus_coverage_series_limits_test.cpp — padrão
+// ROAD-007..010/SER-CROSS-I: surface exercita, módulo julga).
+void test_series_sum_surface() {
+  group("series_sum_surface");
+  const Expression k = symbol("k");
+  const SeriesSumOutcome convergiu = series_sum(pow(rational(1, 2), k), k);
+  check((int)SeriesSumStatus::ConvergedConditional == 0 &&
+            (int)SeriesSumStatus::RefusedDivergent == 1 &&
+            (int)SeriesSumStatus::RefusedOutOfFamily == 2,
+        "[DEC-32] SeriesSumStatus: os três estados existem na ordem autorizada");
+  check(!convergiu.value.is_null() && convergiu.failure == FailureKind::None,
+        "series_sum publica forma fechada para |r|<1 literal (surface pass-through)");
+  const SeriesSumOutcome divergente = series_sum(pow(number(2), k), k);
+  check(divergente.value.is_null() && divergente.status == SeriesSumStatus::RefusedDivergent &&
+            divergente.conditions.empty(),
+        "series_sum devolve value NULO para divergente (contrato DEC-32: jamais número)");
+  const SeriesSumOutcome fora = series_sum(pow(k, number(-1)), k);
+  check(fora.value.is_null() && fora.status == SeriesSumStatus::RefusedOutOfFamily,
+        "series_sum recusa nominalmente família fora da fatia (RefusedOutOfFamily nomeado)");
+}
+
 // [BUG-05b/DEC-24(3)] Pin de SUPERFÍCIE do canal estruturado de ordens (adição pura; o esperado
 // matemático completo vive em tests/calculus_derivative_limit_test.cpp — padrão ROAD-007..010).
 void test_derivative_orders_channel_surface() {
@@ -2580,6 +2602,7 @@ static int symmath_suite_api_shape() {
     &test_frontier_reports_collect_simplify_des12f,
     &test_abstract_function_surface_fase1, &test_dec15_provenance_surface,
     &test_algebra_fundamentos_road_surface, &test_series_integracao_surface,
+    &test_series_sum_surface,
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
     &test_special_function_surface, &test_composition_channel_surface,
     &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface,

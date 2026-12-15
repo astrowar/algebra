@@ -13,7 +13,9 @@
 #pragma once
 #include "symmath/core/api.hpp"
 
+#include "symmath/core/assumptions.hpp"   // [SER-SUM] Assumptions viaja como conditions do outcome
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"       // [SER-SUM] FailureKind nomeia a recusa
 
 namespace symmath {
 
@@ -67,5 +69,45 @@ SYMMATH_API SeriesData integrate_series(const SeriesData& data);
 // (nulo), mesma semântica de coefficient(); índice negativo é recusa nomeada. Em centro ≠ 0 o
 // corpo é publicado já expandido na variável — leitura por potências da variável (pass-through).
 SYMMATH_API Expression series_coefficient(const SeriesData& data, long long k);
+
+// [SER-SUM-slice] Fatia geométrica de somas infinitas: Σ_{k≥lower} a·r^k → forma fechada EXATA
+// a/(1−r) CONDITIONALMENTE (|r|<1). CONTRATO DE HONESTIDADE (DEC-32): divergentes NUNCA viram
+// número — |r|≥1 (incluindo as bordas r=±1: divergente / oscilante) saem como RefusedDivergent
+// com value nulo; Abel/Cesàro é proibido sem declaração explícita. Famílias fora da estrutura
+// a·r^k (harmônica, 1/n², n!, alternante geral...) saem como RefusedOutOfFamily — ausência
+// nomeada, jamais valor plausível.
+// SEMÂNTICA DE PUBLICAÇÃO (DEC-32, coerente com DEC-09/DEC-S2):
+//   * r racional LITERAL decide-se por aritmética exata: |r|<1 provado ⇒ publica o valor exato
+//     com conditions VAZIAS-provadas (nada a declarar — precedentes solve.cpp nonzero-literal);
+//   * átomo livre em r OU em a (letra de DEC-32(ii)) exige hypothesis DECLARADA do chamador que
+//     prove a convergência (par less(r,1) ∧ greater(r,−1): sandbox de |r|<1); a hipótese declarada
+//     viaja em `conditions`. Sem declaração/insuficiente ⇒ AUSÊNCIA nomeada
+//     (value nulo + FailureKind), nunca valor silencioso. Observação reportada ao QA no PACKAGE:
+//     a convergência matematicamente depende só da razão; a letra da decisão cobre também o
+//     coeficiente simbólico, e a implementação segue a letra (fail-closed).
+// RAIO DA FAMÍLIA (UX-RAD parcial): nesta fatia a condição é |r|<1 sobre a RAZÃO literal/declarada;
+// acessor público de raio de convergência segue no card SER-RAD separado (NÃO inclua aqui).
+enum class SeriesSumStatus { ConvergedConditional, RefusedDivergent, RefusedOutOfFamily };
+
+struct SeriesSumOutcome {
+  Expression value;        // nulo = AUSÊNCIA nomeada (nunca um divergente disfarçado)
+  SeriesSumStatus status = SeriesSumStatus::RefusedOutOfFamily;
+  FailureKind failure = FailureKind::NotSupported;   // motivo nominal da recusa/ausência
+  Assumptions conditions;  // condições sob as quais o valor vale (viajam do chamador/prova)
+};
+
+// Soma Σ_{k≥lower} term(k) na fatia geométrica. `index` é o símbolo do somatório, `lower` sua base
+// (default 0; inteira, teto local ±64 — fora disso reject/reject_overflow nomeados). Leitor
+// ESTRUTURAL privado em series.cpp — não é um motor CAS genérico de somas.
+// MAPEAMENTOS DE AUSÊNCIA (todos com value nulo; nunca valor silencioso):
+//   * hipóteses INSUFICIENTES para um ratio simbólico ⇒ status ConvergedConditional (a família é
+//     condicional) + FailureKind::NotSupported — a condição |r|<1 não foi estabelecida;
+//   * razão LITERAL zero ⇒ RefusedOutOfFamily nomeada: 0⁰ fica indeterminado em k=lower quando
+//     lower≤0, fora da fatia por construção;
+//   * coeficiente literal ZERO ⇒ publica 0 COMVERGIDO mesmo com |r|≥1: todos os termos são
+//     identicamente nulos, logo a convergência NÃO depende da razão (prova elementar direta).
+SYMMATH_API SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
+                                        const Expression& lower = number(0),
+                                        const Assumptions& hypotheses = {});
 
 }  // namespace symmath
