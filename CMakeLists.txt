@@ -127,7 +127,6 @@ add_library(symmath
   src/solver/numeric.cpp
   src/core/failure.cpp
   src/core/index.cpp
-  src/core/parse.cpp
   src/internal/text.cpp
   src/internal/node_build.cpp
   src/internal/walk.cpp
@@ -268,8 +267,7 @@ add_executable(symmath_contract_tests
   tests/core_context_test.cpp
   tests/core_format_test.cpp
   tests/core_integrity_test.cpp
-  tests/core_stack_budget_test.cpp
-  tests/core_parse_test.cpp)
+  tests/core_stack_budget_test.cpp)
 target_link_libraries(symmath_contract_tests PRIVATE symmath)
 foreach(contract_group IN ITEMS api_shape usage_scenarios physics_scenarios core)
   add_test(NAME contract_${contract_group} COMMAND symmath_contract_tests ${contract_group})
