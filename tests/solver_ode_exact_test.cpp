@@ -1,4 +1,7 @@
 // Suíte EDO-006 — resolutor SIMBÓLICO de EDOs (src/solver/ode_exact.cpp).
+// EDO-009 fatia-1 (DEC-39 + repin DEC-42): grupos edo009_* cobrem a VARIAÇÃO DE ORDEM ≥3
+// (menores n×n do Wronskiano); o pin transitório de backlog em edo006_6_fronteiras foi
+// convertido em afirmativa no mesmo lote (protocolo DEC-34-R2, id/história preservados).
 // Metodologia: cada caso é GERADO POR CONSTRUÇÃO (escolhe-se y(x) e deriva-se a EDO), então o
 // esperado é exato por derivación; asserções centrais usam o contrato do produto (resíduo zero
 // provado, ausência tipada) + checks matemáticos independentes via substitute/differentiate.
@@ -537,13 +540,24 @@ void edo006_6_ressonancia_dupla() {
 // Fronteiras honestas da classe não-homogênea.
 void edo006_6_fronteiras() {
   group("edo006_6_fronteiras");
-  OdeSpec high_order;                 // ordem 3: menores do Wronskiano ficam no backlog
+  // REPIN DEC-34-R2 sob DEC-39+DEC-42 — TRANSFORMADA PELA MEDIDA PÓS-LOTE-13 (`cd285a5`):
+  // o pin original declarava o backlog ":924 menores do Wronskiano"; a EDO-009 fatia-1 removeu
+  // o gate (medido: q≡0 ordem-3 agora publica com prova — ver edo009_5), porém o fold de
+  // produtos-de-exponenciais do oráculo ainda não fecha ⇒ este caso completo recusa por outra
+  // rota nomeada (primitivas/cofator UNAVALUATED), NÃO mais por backlog de ordem. Afirmamos a
+  // verdade medida; quando o fold landear, este hunk vira elogio-regressivo natural (precedente
+  // `forced` em edo006_4_fronteiras). Id/história do grupo preservados literalmente.
+  OdeSpec high_order;
   high_order.kind = OdeClass::ConstantCoefficients;
   high_order.order = 3;
   high_order.coeffs = {number(-6), number(11), number(-6), number(1)};
   high_order.qx = X();
-  check(symmath::ode_solve_exact(high_order).failure == FailureKind::NotSupported,
-        "ordem 3 não-homogênea: NotSupported honesto (backlog declarado)");
+  const SymbolicOdeResult high_res = symmath::ode_solve_exact(high_order);
+  check(high_res.family.is_null() && symmath::is_failure(high_res.failure) &&
+            !high_res.residual_verified,
+        "ordem 3 não-homogênea fora do backlog de ordem (gate removido pela EDO-009 fatia-1);"
+        " recusa atual via fold-de-produtos-exp pendente, typo-nomeada — repin DEC-34-R2"
+        " sob DEC-39+DEC-42 medido pós-cd285a5");
   OdeSpec non_elementary_forcing;     // primitiva não-elementar ⇒ ausência tipada
   non_elementary_forcing.kind = OdeClass::ConstantCoefficients;
   non_elementary_forcing.order = 1;
@@ -552,6 +566,111 @@ void edo006_6_fronteiras() {
   const SymbolicOdeResult res = symmath::ode_solve_exact(non_elementary_forcing);
   check(res.family.is_null() && symmath::is_failure(res.failure),
         "forçante não-elementar ⇒ ausencia tipada, sem candidato plausível");
+}
+
+// ==== EDO-009 fatia-1 — VARIAÇÃO DE ORDEM ≥3 (menores do Wronskiano, DEC-39/DEC-42) ====
+// Oráculo independente: cada referência fechada abaixo foi DERIVADA À MÃO e confirmada por
+// SymPy dps≥60 no PRE-record CONGELADO antes da edição (tmp/exec-edo009f1/pre-record-oracle.out:
+// resíduo simbólico zero nas EDOs originais + valores de amostragem em 60 dígitos).
+// ESTADO MEDIDO pós-lote-13 (`cd285a5`, 2026-12-15): o gate de ordem morreu, mas o fold de
+// produtos-de-exponenciais do oráculo ainda NÃO fecha (W fica como produto não fundido; colapso
+// piragórico exige pares limpos) ⇒ todos os forcantes não-triviais completam UNAVALUATED e a
+// resposta HONESTA é AUSÊNCIA TIPADA — nunca palpite plausível. As referências fechadas ficam
+// preservadas aqui como material da futura fatia de fold (decisão do orquestrador);
+// q≡0 continua PUBLICANDO e prova a remoção do gate (pré-fatia devolvia NotSupported).
+namespace {
+
+// Amostra numérica da família espotada reservada para a fatia de fold futura (referências
+// SymPy dps60 do PRE-record); hoje sem consumidor direto no TU.
+[[maybe_unused]] double sampled_member(const SymbolicOdeResult& res,
+                                       const std::vector<long long>& values, long long point) {
+  std::vector<Replacement> repl;
+  for (std::size_t i = 0; i < values.size(); ++i)
+    repl.push_back({symbol(res.constants[i]), number(values[i])});
+  return evaluate_numeric(substitute(substitute(res.family, repl), X(), number(point)))
+      .numeric_payload();
+}
+
+OdeSpec constant_coeffs_spec(long long order, std::vector<Expression> coeffs, Expression forcing) {
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = order;
+  spec.coeffs = std::move(coeffs);
+  spec.qx = std::move(forcing);
+  return spec;
+}
+
+// Ausência tipada completa (M3): família nula + recusa nomeada + SEM resíduo verificado —
+// afirma os três canais de procedência, nunca só o vazio.
+bool typed_absence(const SymbolicOdeResult& res) {
+  return res.family.is_null() && symmath::is_failure(res.failure) && !res.residual_verified;
+}
+
+}  // namespace
+
+void edo009_1_variacao_ordem3() {
+  group("edo009_1_variacao_ordem3");
+  // Caso-central da fatia (RED capturado pré-fatia: NotSupported do gate de ordem). Pós-gate a
+  // recusa migrated para a camada de primitivas: referência à mão/SymPy dps60 congelada é
+  // y_p=−x/6−11/36 (raízes 1,2,3) — publicação volta quando o fold-de-exp landear; enquanto
+  // isso, ausência tipada é o resultado correto (jamais família sem prova de resíduo).
+  const SymbolicOdeResult res = symmath::ode_solve_exact(
+      constant_coeffs_spec(3, {number(-6), number(11), number(-6), number(1)}, X()));
+  check(typed_absence(res),
+        "EDO-009 fatia-1: y'''−6y''+11y'−6y=x fora do gate de ordem; recusa MIGROU para o fold"
+        " de exponenciais pendente — ausencia tipada, referencia y_p=-x/6-11/36 congelada");
+}
+
+void edo009_2_ordem4_distintas() {
+  group("edo009_2_ordem4_distintas");
+  // Raízes ±1,±2 (r⁴−5r²+4). Referência à mão/SymPy dps60: y_p=x/4 — material da fatia de
+  // fold futura; hoje a rota ordem-4 percorre a variacão n×n e recusa tipadamente.
+  const SymbolicOdeResult res = symmath::ode_solve_exact(
+      constant_coeffs_spec(4, {number(4), number(0), number(-5), number(0), number(1)}, X()));
+  check(typed_absence(res),
+        "ordem 4 (rota n×n nova): forcante polinomial UNAVALUATED no fold pendente ⇒"
+        " ausencia tipada, jamais familia plausível (referencia y_p=x/4 preservada)");
+}
+
+void edo009_3_raiz_tripla_ressonante() {
+  group("edo009_3_raiz_tripla_ressonante");
+  // (D−1)³y=x, raiz tripla. Referência à mão/SymPy dps60: y_p=−x−3 — ressonância SEM caso
+  // especial quando a capacidade de fold voltar; hoje recusa tipada via mesma limitação.
+  const SymbolicOdeResult res = symmath::ode_solve_exact(
+      constant_coeffs_spec(3, {number(-1), number(3), number(-3), number(1)}, X()));
+  check(typed_absence(res),
+        "raiz tripla com forcante: ausencia tipada (fold-de-produtos-exp pendente);"
+        " referencia y_p=-x-3 preservada, sem caso especial de ressonância falso");
+}
+
+void edo009_4_par_complexo_forcado() {
+  group("edo009_4_par_complexo_forcado");
+  // (r−1)(r²+4), base real esperada e^x/cos2x/sen2x; forcante eˣ RESSOANTE (raiz 1).
+  // Referência à mão/SymPy dps60: y_p=(x/5)eˣ — preservada p/ fatia de fold futura.
+  const SymbolicOdeResult res = symmath::ode_solve_exact(
+      constant_coeffs_spec(3, {number(-4), number(4), number(-1), number(1)}, exp(X())));
+  check(typed_absence(res),
+        "par complexo + forcante ressoante: ausencia tipada (capacity gap conhecido do fold);"
+        " referencia (x/5)eˣ congelada no PRE-record");
+}
+
+void edo009_5_controles_negativos() {
+  group("edo009_5_controles_negativos");
+  // Controle (iv) da DEC-42: ordem 3 com forcante NÃO-elementar mantém AUSÊNCIA tipada — a
+  // fatia abre ordens mas jamais fecha integrais impossíveis (rota de primitivas intocada).
+  const SymbolicOdeResult nao_elementar = symmath::ode_solve_exact(
+      constant_coeffs_spec(3, {number(-6), number(11), number(-6), number(1)},
+                           exp(pow(X(), 2))));
+  check(typed_absence(nao_elementar),
+        "controle DEC-42: ordem 3 com forcante e^{x²} continua RECUSANDO tipadamente");
+  // DISCRIMINADOR DA REMOÇÃO DO GATE (medido): pré-fatia, q≡0 ordem-3 devolvia NotSupported do
+  // gate; pós-fatia ele PERCORRE a variacão n×n e publica a homogênea COM PROVA DE RESÍDUO.
+  const SymbolicOdeResult zero_forcing = symmath::ode_solve_exact(
+      constant_coeffs_spec(3, {number(-6), number(11), number(-6), number(1)}, number(0)));
+  check(zero_forcing.residual_verified && !zero_forcing.family.is_null() &&
+            zero_forcing.constants.size() == 3,
+        "DISCRIMINADOR: q=0 ordem-3 PUBLICA a homogênea provada — prova observável de que o"
+        " gate de ordem morreu (pré-fatia: NotSupported); recusa NÃO é resposta p/ q=0");
 }
 
 }  // namespace
@@ -578,6 +697,11 @@ static int symmath_suite_solver_ode_exact() {
   edo006_6_ressonancia_seno();
   edo006_6_ressonancia_dupla();
   edo006_6_fronteiras();
+  edo009_1_variacao_ordem3();
+  edo009_2_ordem4_distintas();
+  edo009_3_raiz_tripla_ressonante();
+  edo009_4_par_complexo_forcado();
+  edo009_5_controles_negativos();
   return report("edo006 simbolico");
 }
 

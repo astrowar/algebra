@@ -811,8 +811,9 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
 // Divergência deliberada do método "coeficientes a determinar": a variacão reacha a MESMA
 // família com fração do código (reusa integrate/primitive + base homogênea da .4) e cobre
 // RESSONÂNCIA sem caso especial (o integral simplesmente não ressoa em forma fechada simples).
-// Ordem 1 reduz ao fator integrante já landeado; ordem ≥3 fica FORA (menores do Wronskiano —
-// backlog declarado), devolvendo NotSupported honesto.
+// Ordem 1 reduz ao fator integrante já landeado; ordem ≥3 entrou na EDO-009 fatia-1 (DEC-39:
+// menores n×n por cofatores locais; DEC-42: repin do pin de backlog no mesmo lote). O gate
+// antigo `spec.order != 2` foi removido — recusa estruturada sobrevive onde o RESÍDUO não fecha.
 SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expression& variable);
 
 Expression wronskian_of_pair(const Expression& first, const Expression& second,
@@ -915,22 +916,101 @@ bool nonhomogeneous_residual_proven(const OdeSpec& spec, const Expression& famil
   return residual_is_zero(make_add(residual_terms));
 }
 
-SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& variable) {
-  SymbolicOdeResult result;
-  const FailureKind gate = constant_coeffs_input_failure(spec);
-  if (gate != FailureKind::None) { result.failure = gate; return result; }
-  if (spec.order == 1) return solve_reduced_first_order(spec, variable);
-  if (spec.order != 2 || spec.qx.is_null()) {
-    result.failure = FailureKind::NotSupported;   // ordem ≥3 (menores do Wronskiano): backlog
-    return result;
+// ===== EDO-009 fatia-1 — VARIAÇÃO DE ORDEM ≥3 (menores do Wronskiano, DEC-39/DEC-42) =====
+// Linhas da matriz de Wronskiano geral: linha d traz a d-ésima derivada de cada base.
+std::vector<std::vector<Expression>> wronskian_rows(const std::vector<Expression>& basis,
+                                                    const Expression& variable) {
+  std::vector<std::vector<Expression>> rows;
+  for (std::size_t degree = 0; degree < basis.size(); ++degree) {
+    std::vector<Expression> row;
+    for (const Expression& member : basis)
+      row.push_back(differentiate(member, variable, static_cast<long long>(degree)));
+    rows.push_back(row);
   }
-  const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
-  if (!homogeneous.ok) { result.failure = homogeneous.failure; return result; }
-  const VariationPrimitives primitives = variation_primitives(spec, homogeneous, variable);
-  if (!primitives.ok) { result.failure = primitives.failure; return result; }
-  const Expression particular =
-      make_add({make_mul({number(-1), make_mul({homogeneous.basis[0], primitives.j_first})}),
-                make_mul({homogeneous.basis[1], primitives.j_second})});
+  return rows;
+}
+
+// Determinante LOCAL por expansão de Laplace na primeira linha (ordens pequenas desta classe;
+// aritmética exata em Expression. O teste-de-zero ring-oriented de linalg não é reusado aqui).
+Expression local_determinant(const std::vector<std::vector<Expression>>& matrix) {
+  if (matrix.size() <= 1) return matrix.empty() ? number(1) : matrix[0][0];
+  std::vector<Expression> terms;
+  for (std::size_t column = 0; column < matrix[0].size(); ++column) {
+    std::vector<std::vector<Expression>> smaller;
+    for (std::size_t row = 1; row < matrix.size(); ++row) {
+      std::vector<Expression> kept;
+      for (std::size_t col = 0; col < matrix[row].size(); ++col)
+        if (col != column) kept.push_back(matrix[row][col]);
+      smaller.push_back(kept);
+    }
+    const Expression sign = number(column % 2 == 0 ? 1 : -1);
+    terms.push_back(make_mul({sign, matrix[0][column], local_determinant(smaller)}));
+  }
+  return make_add(terms);
+}
+
+// Integrando da k-ésima primitiva: cofator da ÚLTIMA linha na coluna k vezes q/W, sinal
+// (−1)^{(n−1)+k}. Para n=2 ISTO REDUZ à regra fixa −y₁J₁+y₂J₂ da fase .6 (mesma matemática,
+// agora gerada por uma só técnica — generalização preferida a regra por família testada).
+Expression variation_cofactor_term(const std::vector<std::vector<Expression>>& rows,
+                                   std::size_t column, const Expression& wronskian,
+                                   const Expression& forcing) {
+  const std::size_t last_row = rows.size() - 1;
+  std::vector<std::vector<Expression>> minor_rows;
+  for (std::size_t row = 0; row < last_row; ++row) {
+    std::vector<Expression> kept;
+    for (std::size_t col = 0; col < rows[row].size(); ++col)
+      if (col != column) kept.push_back(rows[row][col]);
+    minor_rows.push_back(kept);
+  }
+  const Expression sign = number((last_row + column) % 2 == 0 ? 1 : -1);
+  return make_mul({sign, local_determinant(minor_rows), forcing}) / wronskian;
+}
+
+struct HighOrderVariation {
+  bool ok = false;
+  FailureKind failure = FailureKind::None;
+  Expression particular;
+  Assumptions conditions;
+};
+
+// Particular ordem ≥3: Σ y_k·∫(cofactor_k·q/W). Toda primitiva precisa fechar — UMA recusa
+// tipada contamina o todo (mesma disciplina das duas primitivas da fase .6). O W continua
+// propositalmente NÃO portão (:869-873): só o RESÍDUO prova suficiência.
+HighOrderVariation high_order_variation(const OdeSpec& spec,
+                                        const HomogeneousBasis& homogeneous,
+                                        const Expression& variable) {
+  HighOrderVariation built;
+  IntegrateOptions options;
+  options.constants = ConstantPolicy::None;
+  const auto rows = wronskian_rows(homogeneous.basis, variable);
+  const Expression wronskian = collapse_pythagorean(full_simplify(local_determinant(rows)));
+  const Expression forcing = collapse_pythagorean(spec.qx);
+  std::vector<Expression> terms;
+  Assumptions conditions;
+  for (std::size_t k = 0; k < homogeneous.basis.size(); ++k) {
+    const IntegrationResult piece =
+        integrate(variation_cofactor_term(rows, k, wronskian, forcing), variable, options);
+    if (!integrable_step(piece)) {
+      built.failure = piece.failure != FailureKind::None ? piece.failure
+                                                         : FailureKind::NotSupported;
+      return built;
+    }
+    terms.push_back(make_mul({homogeneous.basis[k], piece.value}));
+    conditions = conjunction(conditions, piece.conditions);
+  }
+  built.particular = make_add(terms);
+  built.conditions = conditions;
+  built.ok = true;
+  return built;
+}
+
+// Cauda comum das duas variações: família geral + particular e prova de resíduo na EDO
+// ORIGINAL; publicação apenas sob Generic (completude nunca alegada — lição SOLV-002).
+SymbolicOdeResult publish_variation(SymbolicOdeResult result, const OdeSpec& spec,
+                                    const HomogeneousBasis& homogeneous,
+                                    const Expression& particular,
+                                    const Assumptions& conditions, const Expression& variable) {
   result.family = make_add({assemble_constant_family(spec, homogeneous.basis, result.constants),
                             particular});
   if (!nonhomogeneous_residual_proven(spec, result.family, variable)) {
@@ -938,10 +1018,50 @@ SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& va
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
-  result.conditions = primitives.conditions;
+  result.conditions = conditions;
   result.residual_verified = true;
   result.status = SolveStatus::Generic;
   return result;
+}
+
+// Ordem 2: regra fixa J1/J2 da fase .6 preservada VERBATIM (drift byte-a-byte dos grupos
+// edo006_* é critério de aceite da fatia-1 — caminho compartilhado intocado por construção).
+SymbolicOdeResult second_order_variation_result(const OdeSpec& spec,
+                                                const HomogeneousBasis& homogeneous,
+                                                const Expression& variable) {
+  SymbolicOdeResult result;
+  const VariationPrimitives primitives = variation_primitives(spec, homogeneous, variable);
+  if (!primitives.ok) { result.failure = primitives.failure; return result; }
+  const Expression particular =
+      make_add({make_mul({number(-1), make_mul({homogeneous.basis[0], primitives.j_first})}),
+                make_mul({homogeneous.basis[1], primitives.j_second})});
+  return publish_variation(std::move(result), spec, homogeneous, particular,
+                           primitives.conditions, variable);
+}
+
+SymbolicOdeResult high_order_variation_result(const OdeSpec& spec,
+                                              const HomogeneousBasis& homogeneous,
+                                              const Expression& variable) {
+  SymbolicOdeResult result;
+  const HighOrderVariation variation = high_order_variation(spec, homogeneous, variable);
+  if (!variation.ok) { result.failure = variation.failure; return result; }
+  return publish_variation(std::move(result), spec, homogeneous, variation.particular,
+                           variation.conditions, variable);
+}
+
+SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& variable) {
+  SymbolicOdeResult result;
+  const FailureKind gate = constant_coeffs_input_failure(spec);
+  if (gate != FailureKind::None) { result.failure = gate; return result; }
+  if (spec.order == 1) return solve_reduced_first_order(spec, variable);
+  if (spec.order < 2 || spec.qx.is_null()) {
+    result.failure = FailureKind::NotSupported;   // qx ausente não é forcing desta classe (defensivo)
+    return result;
+  }
+  const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
+  if (!homogeneous.ok) { result.failure = homogeneous.failure; return result; }
+  if (spec.order == 2) return second_order_variation_result(spec, homogeneous, variable);
+  return high_order_variation_result(spec, homogeneous, variable);
 }
 
 // y''+... de ordem 1 com forcing: normaliza pelo líder e cai no fator integrante landeado.
