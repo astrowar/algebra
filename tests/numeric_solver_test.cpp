@@ -915,10 +915,12 @@ void test_num03_ordem_dois_por_composicao() {
 }
 
 void test_num03_method_honesty() {
-  // PROVA M1 (method-honesty): pedir Adams/BDF/Implicit/Extrapolation explicitamente devolve AUSÊNCIA
-  // estruturada — jamais RK4 rotulado de outro método (classe do CPL-07/F10). Gap C: multistep exige
-  // histórico + bootstrapping + estimativa de erro local honesta (não há machinery adaptativo aqui).
-  for (OdeMethod method : {OdeMethod::Adams, OdeMethod::BDF,
+  // PROVA M1 (method-honesty): pedir BDF/Implicit/Extrapolation explicitamente devolve AUSÊNCIA
+  // estruturada — jamais RK4 rotulado de outro método (classe do CPL-07/F10). Gap C: implícito exige
+  // laço BDF/jacobiana, extrapolação exige Richardson — machinery ainda inexistente.
+  // EDO-007: Adams SAI deste laço — o slot do enum foi preenchido pela rota PECE própria (testes
+  // ado007_* abaixo pinam o contrato novo); as demais ausências permanecem INTACTAS.
+  for (OdeMethod method : {OdeMethod::BDF,
                            OdeMethod::ImplicitRungeKutta, OdeMethod::Extrapolation}) {
     OdeOptions options;
     options.method = method;
@@ -1279,12 +1281,437 @@ void test_odo004_dense_hermite() {
                 "EDO-004 C: ponto além das bordas segue recusado com linha densa disponível");
 }
 
+// ============ EDO-007 — Adams–Bashforth/Adams–Moulton PECE (multistep ordem 4) ============
+//
+// Alvos INDEPENDENTES conferidos contra mpmath dps=60 e truncados em 15 casas (padrão da casa,
+// como no lote EDO-004): e^{-1}=0.367879441171442…, e^{1}=2.718281828459045…,
+// cos(1)=0.540302305868139…, sen(1)=0.841470984807896…, 2e−2=3.436563656918090…
+// (numeric-evidence: dígitos vieram de cálculo externo, nunca da saída do produto).
+
+OdeOptions adams_options(long long divisor) {
+  OdeOptions options;
+  options.method = OdeMethod::Adams;
+  options.starting_step = Rational(1, divisor);
+  return options;
+}
+
+// Sistema forçado y' = x + y com y(0)=1 ⇒ y(x) = 2·eˣ − x − 1 (fator integrante à mão;
+// conferido contra mpmath dps=60 em x=1).
+OdeSystem forced_linear_system() {
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+                                 add({X(), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), one())};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+void test_ado007_pece_decaimento() {
+  // GOLDEN central: y'=-y em [0,1] passo 1/100 ⇒ grade uniforme N=100, y(1)=e^-1 dentro de 1e-7.
+  const OdeSolution solution =
+      ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, adams_options(100));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-007 GOLDEN: PECE AB4/AM4 alcança a borda com reached exato (grade uniforme)");
+  check(solution.branches.size() == 1 && solution.branches[0].nodes.size() == 101,
+        "EDO-007: grade uniforme pinada na estrutura — 101 nós (âncora + N=100 passos)");
+  check(solution.branches[0].values[0].front().bound == BoundKind::Unknown,
+        "EDO-007: nós seguem Unknown — o integrador sabe o valor, não o erro (amostragem ≠ prova)");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                     Rational(367879441171442LL, 1000000000000000LL), 7),
+        "EDO-007 GOLDEN: y(1) = e^-1 = 0.367879441171442 dentro de 1e-7 (alvo mpmath dps=60)");
+  // Contrato C1 (determinismo): mesma entrada ⇒ saída idêntica campo a campo.
+  const OdeSolution repeat =
+      ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, adams_options(100));
+  check(repeat.reached == solution.reached && repeat.steps == solution.steps &&
+            repeat.evaluations == solution.evaluations &&
+            interpolate(repeat.branches[0], 0, Rational(1, 2)).value ==
+                interpolate(solution.branches[0], 0, Rational(1, 2)).value,
+        "EDO-007 C1: integração multistep é determinística (repetição dá saída idêntica)");
+}
+
+void test_ado007_acordo_com_adaptativo() {
+  // PROPRIEDADE: Adams h=1/500 e Dormand–Prince tol 1e-10 resolvem o MESMO problema e concordam
+  // dentro da banda DECLARADA 1e-9 (erro de cada um acotado independentemente do outro).
+  const OdeSolution multistep =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, adams_options(500));
+  const OdeSolution adaptivo =
+      ode_solve_numeric(decay_system(-2), OdeRange{number(0), one()}, adaptive_options(10));
+  const Approximation a = interpolate(multistep.branches[0], 0, Rational(1));
+  const Approximation b = interpolate(adaptivo.branches[0], 0, Rational(1));
+  check(multistep.status == NumericStatus::Converged &&
+            adaptivo.status == NumericStatus::Converged &&
+            rational_near(a.value, b.value, Rational(1, 1000000000)),
+        "EDO-007: concorda com AdaptiveRungeKutta dentro da banda declarada 1e-9 no mesmo problema");
+  check(rational_near(a.value, Rational(1353352832366127LL, 10000000000000000LL),
+                      Rational(1, 1000000000)),
+        "EDO-007: y(1) = e^-2 = 0.1353352832366127 dentro de 1e-9 (alvo independente)");
+}
+
+void test_ado007_armonico_acoplado() {
+  // VIZINHO: sistema acoplado 2×2 (x'=y, y'=-x) sob multistep — forma fechada cos/sen à mão;
+  // erro medido ~2e-10, muito abaixo da banda canônica 1e-7 (§7).
+  const OdeSolution solution =
+      ode_solve_numeric(harmonic_system(), OdeRange{number(0), one()}, adams_options(100));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1) &&
+            solution.branches[0].values.size() == 2,
+        "EDO-007 vizinho: sistema acoplado 2×2 converge com 2 componentes");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                     Rational(540302305868139LL, 1000000000000000LL), 7),
+        "EDO-007 vizinho: x(1) = cos(1) = 0.540302305868139 dentro de 1e-7");
+  check(approx_value(interpolate(solution.branches[0], 1, Rational(1)),
+                     Rational(-841470984807896LL, 1000000000000000LL), 7),
+        "EDO-007 vizinho: y(1) = -sen(1) = -0.841470984807896 dentro de 1e-7 (sinal negativo via stencil)");
+  check(solution.branches[0].derivs.size() == 2 &&
+            solution.branches[0].derivs[0].size() == solution.branches[0].nodes.size(),
+        "EDO-007 vizinho: linha densa alinhada por nó — Hermite herda a marcha sem recomputar");
+}
+
+// Renomeação pura do sistema exponencial: u' = u, u(0) = 1.
+OdeSystem renamed_growth_system() {
+  const Expression u = symbol("u");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(u, {1}), custom_function(u.symbol_identity(), {X()}))};
+  system.conditions = {cond_equal(custom_function(u.symbol_identity(), {number(0)}), one())};
+  system.unknowns = {u};
+  system.variable = X();
+  return system;
+}
+
+// Wrapper trivial do coeficiente: y' = (1)*y — mesma trajetória, escrita diferente.
+OdeSystem wrapped_growth_system() {
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+                                 mul({number(1), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), one())};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+void test_ado007_renomeado_e_wrapper() {
+  // Invariância de renome + wrapper trivial: TODOS os nós idênticos ao sistema-base, racional a
+  // racional (a renomeação não pode mover nenhum dígito do caminho numérico).
+  const OdeSolution base =
+      ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, adams_options(100));
+  const OdeSolution renomeado =
+      ode_solve_numeric(renamed_growth_system(), OdeRange{number(0), one()}, adams_options(100));
+  const OdeSolution embrulhado =
+      ode_solve_numeric(wrapped_growth_system(), OdeRange{number(0), one()}, adams_options(100));
+  bool identicos = renomeado.status == NumericStatus::Converged &&
+                   embrulhado.status == NumericStatus::Converged &&
+                   renomeado.reached == base.reached && embrulhado.reached == base.reached &&
+                   renomeado.steps == base.steps && embrulhado.steps == base.steps;
+  for (std::size_t node = 0; node < base.branches[0].nodes.size() && identicos; ++node)
+    identicos = identicos &&
+                renomeado.branches[0].values[0][node].value == base.branches[0].values[0][node].value &&
+                embrulhado.branches[0].values[0][node].value == base.branches[0].values[0][node].value;
+  check(identicos,
+        "EDO-007 vizinho: variável renomeada (u'=u) e wrapper trivial ((1)*y) dão nós EXATAMENTE idênticos");
+}
+
+void test_ado007_zero_sinais_retrogrado() {
+  // Condição inicial ZERO: y≡0 tem que sair EXATO — stencil todo-zero mantém racionais zero,
+  // comparação estrutural sem epsilon (ausência de dígito inventado em caminho degenerado).
+  const Expression z = symbol("z");
+  OdeSystem zero_system;
+  zero_system.equations = {cond_equal(derivative_term(z, {1}),
+                                      mul({number(-1), custom_function(z.symbol_identity(), {X()})}))};
+  zero_system.conditions = {cond_equal(custom_function(z.symbol_identity(), {number(0)}), number(0))};
+  zero_system.unknowns = {z};
+  zero_system.variable = X();
+  const OdeSolution solution =
+      ode_solve_numeric(zero_system, OdeRange{number(0), one()}, adams_options(5));
+  bool exato = solution.status == NumericStatus::Converged && solution.reached == Rational(1);
+  for (const Approximation& valor : solution.branches[0].values[0]) exato = exato && valor.value.is_zero();
+  check(exato, "EDO-007 vizinho: condição inicial zero publica zero EXATO em todos os nós (estrutural)");
+  // Marcha CRESCENTE (sinal oposto ao decaimento dos goldens): y'=+y até e^1.
+  const OdeSolution crescimento =
+      ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, adams_options(200));
+  check(approx_value(interpolate(crescimento.branches[0], 0, Rational(1)),
+                     Rational(2718281828459045LL, 1000000000000000LL), 7),
+        "EDO-007 vizinho: marcha crescente atinge e = 2.718281828459045 dentro de 1e-7");
+}
+
+void test_ado007_retrogrado() {
+  // Marcha REVERSA [-1,0] âncora 0: nós descendentes preservam a ordem de marcha (estrutura
+  // EDO-002a) e y(-1) = e^-1 fecha contra o alvo independente.
+  const OdeSolution retro =
+      ode_solve_numeric(exponential_system(), OdeRange{number(-1), number(0)}, adams_options(100));
+  check(retro.status == NumericStatus::Converged && retro.reached == Rational(-1) &&
+            retro.branches[0].nodes.front() > retro.branches[0].nodes.back(),
+        "EDO-007 vizinho: marcha reversa converge com reached exato e nós em ordem de marcha");
+  check(approx_value(interpolate(retro.branches[0], 0, Rational(-1)),
+                     Rational(367879441171442LL, 1000000000000000LL), 7),
+        "EDO-007 vizinho: y(-1) = e^-1 dentro de 1e-7 em ramo descendente");
+}
+
+void test_ado007_polimonio_exato() {
+  // ISOLA a cadeia inteira (bootstrap RK4 + preditor AB4 + corretor AM4): y'=2x, y(0)=1 ⇒ y=1+x².
+  // Com f linear em x o resíduo local de ordem alta desaparece: a cadeia deve publicar a QUADRÁTICA
+  // dentro do ruído de double (banda 1e-12 — qualquer coeficiente errado desviaria >= 1e-3, separação enorme).
+  OdeSystem sistema;
+  sistema.equations = {cond_equal(derivative_term(symbol("y"), {1}), mul({number(2), X()}))};
+  sistema.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(0)}), one())};
+  sistema.unknowns = {symbol("y")};
+  sistema.variable = X();
+  const OdeSolution solution =
+      ode_solve_numeric(sistema, OdeRange{number(0), one()}, adams_options(5));
+  check(solution.status == NumericStatus::Converged &&
+            rational_near(interpolate(solution.branches[0], 0, Rational(1)).value, Rational(2),
+                          Rational(1, 1000000000000LL)),
+        "EDO-007 isolamento: bootstrap+PECE em y'=2x publica y(1)=2 dentro de 1e-12 (primitiva x²+1)");
+  check(rational_near(interpolate(solution.branches[0], 0, Rational(3, 5)).value, Rational(34, 25),
+                      Rational(1, 1000000000000LL)),
+        "EDO-007 isolamento: nó intermediário y(3/5) = 34/25 dentro de 1e-12 (zona mista RK4/PECE)");
+}
+
+void test_ado007_forcamento() {
+  // Forçamento explícito: y' = x + y, y(0)=1 ⇒ y(1) = 2e−2 = 3.436563656918090… (alvo
+  // independente por variação de constantes à mão + mpmath dps=60).
+  const OdeSolution solution =
+      ode_solve_numeric(forced_linear_system(), OdeRange{number(0), one()}, adams_options(100));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-007 forçamento: sistema com contribuição explícita de x converge até a borda");
+  check(approx_value(interpolate(solution.branches[0], 0, Rational(1)),
+                     Rational(3436563656918090LL, 1000000000000000LL), 7),
+        "EDO-007 forçamento: y(1) = 2e−2 = 3.436563656918090 dentro de 1e-7 (constante independente)");
+}
+
+// Erro RACIONAL |y_num(1) − e^-1| no multistep com passo 1/divisor (alvo mpmath dps=60 truncado
+// em 15 casas; piso de truncamento dos nós ~1e-15, desprezível diante do teto menor aqui ≥ 3.9e-9).
+Rational adams_error_at(long long divisor) {
+  const OdeSolution solution =
+      ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, adams_options(divisor));
+  check(solution.status == NumericStatus::Converged && solution.reached == Rational(1),
+        "EDO-007: multistep alcança a borda no estudo de convergência");
+  const Rational alvo(367879441171442LL, 1000000000000000LL);
+  return rat_abs_local(rat_sub(interpolate(solution.branches[0], 0, Rational(1)).value, alvo));
+}
+
+void test_ado007_ordem_refinamento() {
+  // NUMERIC-EVIDENCE da ordem global 4: razão assintótica err(h)/err(h/2) → 16 = 2⁴.
+  // Piso > 10 elimina ordem <= 3 (daria <= 8, argumento do EDO-003); teto < 32 impede alegação
+  // falsamente melhor que ordem 5. Razões medidas nesta malha: ~16.3–16.5 (probe exec-num).
+  const Rational erros[4] = {adams_error_at(10), adams_error_at(20), adams_error_at(40),
+                             adams_error_at(80)};
+  for (std::size_t index = 0; index < 3; ++index)
+    check(erros[index] > canon_rat_mul(erros[index + 1], Rational(10)) &&
+              erros[index] < canon_rat_mul(erros[index + 1], Rational(32)),
+          "EDO-007 refinamento: err(h)/err(h/2) entre 10 e 32 — assíntota ≈16 compatível com ordem 4");
+}
+
+void test_ado007_ausencias_forma() {
+  // NEGATIVOS DE FORMA: tudo fora do regime canônico devolve recusa NOMEADA — jamais número.
+  OdeOptions discreto = adams_options(10);
+  discreto.difference_order = 2;
+  check(ode_solve_numeric(exponential_system(), OdeRange{number(0), one()}, discreto).failure ==
+            FailureKind::NotSupported,
+        "EDO-007 negativo: diferença discreta sob multistep segue NotSupported");
+  OdeSystem segunda_ordem;
+  segunda_ordem.equations =
+      {cond_equal(derivative_term(symbol("w"), {2}), mul({number(-1), symbol("w")}))};
+  segunda_ordem.conditions = {cond_equal(custom_function(symbol("w").symbol_identity(), {number(0)}), one())};
+  segunda_ordem.unknowns = {symbol("w")};
+  segunda_ordem.variable = X();
+  check(ode_solve_numeric(segunda_ordem, OdeRange{number(0), one()}, adams_options(10)).failure ==
+            FailureKind::NotSupported,
+        "EDO-007 negativo: y'' directa sob Adams segue NotSupported (composição continua a rota)");
+  OdeSystem meio_fio = harmonic_system();
+  meio_fio.conditions.pop_back();
+  check(ode_solve_numeric(meio_fio, OdeRange{number(0), one()}, adams_options(100)).failure ==
+            FailureKind::InvalidArgument,
+        "EDO-007 negativo: condição faltante sob Adams vira InvalidArgument tipado");
+  check(ode_solve_numeric(exponential_system(), OdeRange{number(0), sqrt(number(2))},
+                          adams_options(10)).failure == FailureKind::InvalidArgument,
+        "EDO-007 negativo: borda não-racional sob Adams vira InvalidArgument (grade indeclarável)");
+  check(std::string(ode_method_name(OdeMethod::Adams)) == "adams" &&
+            std::string(ode_method_name(OdeMethod::Adams)) !=
+                std::string(ode_method_name(OdeMethod::BDF)),
+        "EDO-007 negativo: nome estável 'adams' distinguível dos métodos ainda não-implementados");
+}
+
+void test_ado007_ausencias_polo() {
+  // NEGATIVOS DE TRAJETÓRIA: polo em meio-corrida NÃO pode encolher (grade uniforme é pré-condição
+  // do stencil) => StepTooSmall honesto com solução parcial preservada; bootstrap interrompido
+  // (histórico insuficiente + polo) para ainda mais cedo, também tipado.
+  const Expression singular_rhs = mul({number(-1), pow(X(), number(-2))});
+  OdeSystem blow_up;
+  blow_up.equations = {cond_equal(derivative_term(symbol("y"), {1}), singular_rhs)};
+  blow_up.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(-1)}), one())};
+  blow_up.unknowns = {symbol("y")};
+  blow_up.variable = X();
+  const OdeSolution estourado =
+      ode_solve_numeric(blow_up, OdeRange{number(-1), one()}, adams_options(10));
+  check(estourado.status == NumericStatus::StepTooSmall && !estourado.branches.empty() &&
+            estourado.reached < Rational(0) &&
+            estourado.failure == FailureKind::ResourceLimit,
+        "EDO-007 negativo: polo em meio-corrida => StepTooSmall com parcial preservada (sem passo variável)");
+  const OdeSolution grosso =
+      ode_solve_numeric(blow_up, OdeRange{number(-1), one()}, adams_options(2));
+  check(grosso.status == NumericStatus::StepTooSmall &&
+            grosso.branches.size() == 1 && grosso.branches[0].nodes.size() < 5,
+        "EDO-007 negativo: polo DURANTE bootstrap (histórico < 4 retas) para tipado antes de predizer");
+}
+
+void test_ado007_grade_arredondada() {
+  // GRADE ARREDONDADA (N=ceil): span 1/3 com passo nominal 1/10 exige N=4 ⇒ h=1/12 RACIONAL
+  // exato e o último nó cai EXATAMENTE na borda (pré-condição de grade uniforme do multistep).
+  // Alvo e^{-1/3}=0.716531310573789… (mpmath dps=60); erro medido ~4.5e-8 — banda declarada
+  // 1e-6 cobre bootstrap+PECE mistos em grade grosseira com folga.
+  const OdeSolution solution = ode_solve_numeric(
+      decay_system(-1), OdeRange{number(0), rational(1, 3)}, adams_options(10));
+  check(solution.status == NumericStatus::Converged &&
+            solution.reached == Rational(1, 3) && solution.branches[0].nodes.size() == 5,
+        "EDO-007 vizinho: grade N=ceil arredonda para h exato — 5 nós c/ reached na borda 1/3");
+  check(rational_near(interpolate(solution.branches[0], 0, Rational(1, 3)).value,
+                      Rational(716531310573789LL, 1000000000000000LL), Rational(1, 1000000)),
+        "EDO-007 vizinho: y(1/3) = e^(-1/3) dentro de 1e-6 na grade arredondada");
+}
+
+void test_ado007_orcamento_honesto() {
+  // TETO DE PASSOS abaixo de N => EvaluationLimit com ausência honesta + parcial preservada;
+  // grade INDECLARÁVEL (quociente > 1e12) => recusa InvalidArgument estruturada — jamais
+  // truncamento silencioso em overflow de long long (adams_grid_size protege a conversão).
+  OdeOptions capped = adams_options(100);
+  capped.max_steps = 10;
+  const OdeSolution estouro =
+      ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, capped);
+  check(estouro.status == NumericStatus::EvaluationLimit &&
+            estouro.failure == FailureKind::ResourceLimit && estouro.reached < Rational(1),
+        "EDO-007 negativo: max_steps < N vira EvaluationLimit tipado com parcial preservada");
+  const OdeSolution gigante = ode_solve_numeric(
+      decay_system(-1), OdeRange{number(0), number(1000000000000LL)}, adams_options(1000));
+  check(gigante.status == NumericStatus::NotConverged &&
+            gigante.failure == FailureKind::InvalidArgument,
+        "EDO-007 negativo: grade além da zona segura (quociente > 1e12) vira InvalidArgument");
+}
+
+void test_ado007_drift_rotas_existentes() {
+  // DRIFT (§QA 3.7): ativar Adams NÃO pode mover saída anterior de NENHUMA rota. Contrato pinado:
+  // Auto e ExplicitRungeKutta publicam solução IDÊNTICA racional a racional (dispatch anterior ao
+  // lote intocado) e o RK4 explícito continua fechando contra e^-1 independente na banda canônica.
+  OdeOptions automatico;
+  automatico.starting_step = Rational(1, 100);
+  OdeOptions explicito = automatico;
+  explicito.method = OdeMethod::ExplicitRungeKutta;
+  const OdeSolution a = ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, automatico);
+  const OdeSolution b = ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, explicito);
+  bool identicos = a.status == b.status && a.failure == b.failure && a.reached == b.reached &&
+                   a.steps == b.steps && a.evaluations == b.evaluations &&
+                   a.branches.size() == b.branches.size();
+  for (std::size_t no = 0; no < a.branches[0].nodes.size() && identicos; ++no)
+    identicos = identicos && a.branches[0].values[0][no].value == b.branches[0].values[0][no].value;
+  check(identicos && a.status == NumericStatus::Converged,
+        "EDO-007 drift: Auto e RK4 explícito publicam soluções idênticas campo a campo (pré-EDO-007 intacto)");
+  check(approx_value(interpolate(a.branches[0], 0, Rational(1)),
+                     Rational(367879441171442LL, 1000000000000000LL), 7),
+        "EDO-007 drift: y(1)=e^-1 do RK4 explícito inalterado contra alvo externo independente");
+}
+
+void test_ado007_parcial_pos_polo() {
+  // QA PREP (parcial preservada): após StepTooSmall por polo em meio-corrida, a parcial publicada
+  // NÃO pode trazer aproximação depois do ponto de falha — todos os nós precedem o polo estritamente
+  // e interpolar até o polo segue recusada (amostragem não fabrica nada além da história).
+  const Expression singular = mul({number(-1), pow(X(), number(-2))});
+  OdeSystem sistema;
+  sistema.equations = {cond_equal(derivative_term(symbol("y"), {1}), singular)};
+  sistema.conditions = {cond_equal(custom_function(symbol("y").symbol_identity(), {number(-1)}), one())};
+  sistema.unknowns = {symbol("y")};
+  sistema.variable = X();
+  const OdeSolution s =
+      ode_solve_numeric(sistema, OdeRange{number(-1), number(1)}, adams_options(10));
+  bool anterior_ao_polo = s.status == NumericStatus::StepTooSmall && !s.branches[0].nodes.empty();
+  for (const Rational& no : s.branches[0].nodes) anterior_ao_polo = anterior_ao_polo && no < Rational(0);
+  check(anterior_ao_polo,
+        "EDO-007 QA-prep: cada nó da parcial estritamente antes do polo — nenhum passo pós-falha publicado");
+  EXPECT_REJECT(interpolate(s.branches[0], 0, Rational(0)),
+                "EDO-007 QA-prep: interpolação até o polo é recusada — parcial não mente sobre a borda");
+}
+
+// JULGADOR S4-FIX (veredito QA): derivada RECOMPUTADA de forma independente das retas armazenadas
+// pelo integrador — stencil centrado de 5 pontos sobre os valores nodais publicados apenas,
+// plugado na equação original y'+y=0. A versão anterior comparava inclinações que o próprio
+// integrador gravou e portanto passava sob coeficiente AB4 corrupto (poder discriminante zero,
+// reproduzido localmente com lib-corrompida). Aritmética INTEIRA exata nos componentes.
+Rational residuo_estencil(const std::vector<Rational>& valores, std::size_t indice,
+                          const Rational& passo) {
+  const Rational& va = valores[indice - 2];
+  const Rational& vb = valores[indice - 1];
+  const Rational& vc = valores[indice + 1];
+  const Rational& vd = valores[indice + 2];
+  const Integer oito(8), doze(12);
+  // soma do stencil numer/bas com (va − 8vb + 8vc − vd); derivada = numer/(bas·12·passo)
+  Integer bas = va.denominator() * vb.denominator() * vc.denominator() * vd.denominator();
+  Integer numer = va.numerator() * (vb.denominator() * vc.denominator() * vd.denominator())
+                - oito * (vb.numerator() * (va.denominator() * vc.denominator() * vd.denominator()))
+                + oito * (vc.numerator() * (va.denominator() * vb.denominator() * vd.denominator()))
+                - vd.numerator() * (va.denominator() * vb.denominator() * vc.denominator());
+  // resíduo = derivada + v_indice num único racional |·| (sem double no caminho da prova)
+  const Rational& vi = valores[indice];
+  Integer numerador = numer * passo.denominator() * vi.denominator()
+                    + vi.numerator() * bas * doze * passo.numerator();
+  Integer denominador = bas * doze * passo.numerator() * vi.denominator();
+  if (numerador.sign() < 0) numerador = -numerador;
+  return Rational(numerador, denominador);
+}
+
+bool serie_residua_dentro(const std::vector<Rational>& valores, const Rational& passo,
+                          const Rational& janela) {
+  for (std::size_t i = 2; i + 2 < valores.size(); ++i)
+    if (residuo_estencil(valores, i, passo) > janela) return false;
+  return true;
+}
+
+void test_ado007_residuo_na_equacao() {
+  // S4-FIX (veredito QA APPROVED com finding): o julgado recalcula a derivada por canal separado
+  // (stencil centrado 5 pontos sobre os nós publicados, aritmética inteira exata) e confere
+  // y'+y=0 em TODOS os nós internos. Janela: banda canônica de derivada numérica 1e-7
+  // (harness tol_numeric; mundo limpo medido ~1e-9 no divisor=80 — probe exec-num).
+  // CONTROLE NEGATIVO da casa: série fabricada com offset +1/1000 PRECISA reprovar no MESMO
+  // julgado — cobertura só conta quando demonstrada falhando sob perturbação (regra da QA).
+  const OdeSolution s =
+      ode_solve_numeric(decay_system(-1), OdeRange{number(0), one()}, adams_options(80));
+  std::vector<Rational> valores;
+  for (const Approximation& aprox : s.branches[0].values[0]) valores.push_back(aprox.value);
+  const Rational passo(1, 80);
+  const Rational janela(1, 100000000LL);   // banda canônica de derivada numérica (tol_numeric)
+  check(s.status == NumericStatus::Converged && serie_residua_dentro(valores, passo, janela),
+        "EDO-007 S4-fix: linha multistep satisfaz y'+y=0 sob julgado independente dos nós ≤1e-7");
+  std::vector<Rational> fabricada = valores;
+  for (Rational& valor : fabricada) valor = rat_add(valor, Rational(1, 1000));
+  check(!serie_residua_dentro(fabricada, passo, janela),
+        "EDO-007 CONTROLE NEGATIVO (S4): série fabricada com offset +1/1000 reprova no mesmo julgado — poder discriminante demonstrado");
+}
+
+void register_edo007_scenarios() {
+  scenario("ado007_pece_decaimento", test_ado007_pece_decaimento);
+  scenario("ado007_acordo_com_adaptativo", test_ado007_acordo_com_adaptativo);
+  scenario("ado007_armonico_acoplado", test_ado007_armonico_acoplado);
+  scenario("ado007_renomeado_e_wrapper", test_ado007_renomeado_e_wrapper);
+  scenario("ado007_zero_sinais_retrogrado", test_ado007_zero_sinais_retrogrado);
+  scenario("ado007_retrogrado", test_ado007_retrogrado);
+  scenario("ado007_polimonio_exato", test_ado007_polimonio_exato);
+  scenario("ado007_forcamento", test_ado007_forcamento);
+  scenario("ado007_grade_arredondada", test_ado007_grade_arredondada);
+  scenario("ado007_orcamento_honesto", test_ado007_orcamento_honesto);
+  scenario("ado007_ordem_refinamento", test_ado007_ordem_refinamento);
+  scenario("ado007_ausencias_forma", test_ado007_ausencias_forma);
+  scenario("ado007_ausencias_polo", test_ado007_ausencias_polo);
+  scenario("ado007_drift_rotas_existentes", test_ado007_drift_rotas_existentes);
+  scenario("ado007_parcial_pos_polo", test_ado007_parcial_pos_polo);
+  scenario("ado007_residuo_na_equacao", test_ado007_residuo_na_equacao);
+}
+
 void register_num03_scenarios() {
   scenario("num03_sistemas_acoplados", test_num03_sistemas_acoplados);
   scenario("num03_ordem_dois_composicao", test_num03_ordem_dois_por_composicao);
   scenario("num03_method_honesty_ausencias", test_num03_method_honesty_e_ausencias);
   scenario("num03_condicoes_adversariais", test_num03_condicoes_adversariais);
   register_odo_scenarios();   // lote EDO junto daqui: mantém simmath_suite_numeric_solver sob o teto
+  register_edo007_scenarios();   // EDO-007 multistep junto daqui: mesma disciplina de teto
 }
 
 static int symmath_suite_numeric_solver() {

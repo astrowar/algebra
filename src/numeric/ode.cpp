@@ -19,16 +19,22 @@
 //   EDO-001:   method=AdaptiveRungeKutta => Dormand–Prince RK5(4)7M com tolerâncias abs_tol/rel_tol
 //     por chamada (ausentes => derivadas dos dígitos, piso de certificação 12); tolerância
 //     não-positiva vira InvalidArgument; orçamento de tentativas ancora em limits.max_evaluations;
-//   CORRIGIDO: method — pedir Adams/BDF/ImplicitRungeKutta/Extrapolation devolve agora ausência
+//   EDO-007:   method=Adams => PECE AB4(55,−59,37,−9)/AM4(9,19,−5,1) sobre /24 com bootstrap RK4 e
+//     grade uniforme N=ceil(|span|/nominal) (ver run_adams mais abaixo); abs_tol/rel_tol são do
+//     controlador ADAPTATIVO e permanecem INERTES aqui — Adams não tem estimativa de erro local,
+//     logo NÃO promete tolerância nenhuma (pedir é aceitável; prometer seria fingir);
+//   CORRIGIDO: method — pedir BDF/ImplicitRungeKutta/Extrapolation devolve ausência
 //     estruturada NotSupported (antes rodava RK4 silencioso: fingir integração, classe do CPL-07);
-//     só Auto, ExplicitRungeKutta e (EDO-001) AdaptiveRungeKutta são aceitos; difference_order != 0 também vira ausência (não há
+//     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta e (EDO-007) Adams são aceitos;
+//     difference_order != 0 também vira ausência (não há
 //     diferença discreta neste contrato);
 //   GAP documentado: goals.accuracy_digits (dígitos dos nós vinham só de working_digits; respeitar
 //     agora quando declarado <= teto), goals.precision_digits (nós já são racionais EXATOS — não há
 //     precisão a exigir), record_trace (OdeSolution não tem canal de trace; adicionar campo público
 //     é decisão coordenada — gap formal).
-// GAPs declarados restantes: ordens != 1 directas, BDF/extrapolação/implícito (multistep Adams é
-// lote EDO-007 próprio), condição múltipla POR componente ou âncora não-racional. Forma fora do
+// GAPs declarados restantes: ordens != 1 directas, BDF/extrapolação/implícito, passo variável no
+// multistep Adams (coeficientes exigem grade uniforme — polo em meio-corrida vira StepTooSmall),
+// condição múltipla POR componente ou âncora não-racional. Forma fora do
 // escopo devolve ausência estruturada, jamais resultado mudo.
 // EDO-004: interpolação DENSE Hermite cúbica em `interpolate` usando as derivadas nodais guardadas
 // dos estágios JÁ amostrados em cada aceitação (zero novas avaliações, sem recomputar); linhas
@@ -662,16 +668,196 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
   return solution;
 }
 
+// ============ EDO-007 Adams–Bashforth/Adams–Moulton PECE (multistep de ordem 4) ============
+//
+// Design registrado no card EDO-007 (docs/TODO.md): preditor AB4(55,−59,37,−9)/24 e corretor
+// AM4(9,19,−5,1)/24 sobre QUATRO inclinações nodais consecutivas (PECE clássico: prediz com o
+// histórico, avalia no nó PREDITO, corrige, REAMOSTRA no nó aceito — o histórico sempre carrega
+// a reta consistente g(x_i,y_i)). Histórico < 4 => BOOTSTRAP por RK4 na MESMA grade. Coeficientes
+// multistep exigem GRADE UNIFORME: o passo efetivo é span/N com N = ceil(|span|/nominal) — racional
+// exato e o último nó cai EXATAMENTE sobre o alvo; polo em meio-corrida não responde encolhendo
+// (quebraria o stencil) ⇒ StepTooSmall honesto com a solução parcial preservada (passo variável é
+// gap DECLARADO do método, não defeito silente). Nós seguem BoundKind::Unknown: o integrador sabe
+// o valor, não o erro — amostragem não é prova, nada aqui certifica.
+
+// Combinação pondendada Σ w_k·f_k sobre todas as componentes, escalada por h/24 (AB4 e AM4
+// compartilham o denominador — o /24 vive AQUI, uma vez só).
+void abam_blend(std::vector<double>& state, double h, const long long* weights,
+                const std::vector<const std::vector<double>*>& terms) {
+  for (std::size_t component = 0; component < state.size(); ++component) {
+    double accumulator = 0.0;
+    for (std::size_t index = 0; index < terms.size(); ++index)
+      accumulator += static_cast<double>(weights[index]) * (*terms[index])[component];
+    state[component] += h / 24.0 * accumulator;
+  }
+}
+
+const long long kAB4[4] = {55, -59, 37, -9};   // aplicados a f_n, f_{n−1}, f_{n−2}, f_{n−3}
+const long long kAM4[4] = {9, 19, -5, 1};      // aplicados a f_{n+1}, f_n, f_{n−1}, f_{n−2}
+
+struct AdamsRun {
+  std::vector<std::vector<double>> history;   // retas nodais g(x_i,y_i), antiga → nova (janela ≤ 4)
+  long long evaluations = 0;                  // amostras escalares totais, componentes incluídas
+};
+
+void adams_remember(AdamsRun& run, const std::vector<double>& slope) {
+  run.history.push_back(slope);
+  if (run.history.size() > 4) run.history.erase(run.history.begin());
+}
+
+// Preditor AB4: state + h/24·(55·f_n − 59·f_{n−1} + 37·f_{n−2} − 9·f_{n−3}).
+std::vector<double> abam_predict(const std::vector<double>& state, double h, const AdamsRun& run) {
+  std::vector<double> next = state;
+  const std::vector<const std::vector<double>*> window = {
+      &run.history[3], &run.history[2], &run.history[1], &run.history[0]};
+  abam_blend(next, h, kAB4, window);
+  return next;
+}
+
+// Corretor AM4: state + h/24·(9·f_{n+1} + 19·f_n − 5·f_{n−1} + f_{n−2}); f_{n+1} vem do nó
+// PREDITO (PECE clássico — o estágio de avaliação usa a previsão, nunca o valor corrigido).
+std::vector<double> abam_correct(const std::vector<double>& state, double h, const AdamsRun& run,
+                                 const std::vector<double>& fresh) {
+  std::vector<double> next = state;
+  const std::vector<const std::vector<double>*> window = {&fresh, &run.history[3],
+                                                         &run.history[2], &run.history[1]};
+  abam_blend(next, h, kAM4, window);
+  return next;
+}
+
+// Aceita um passo da grade: tempo avança em racional EXATO, overshoot defensivo aparado (na grade
+// uniforme ele não acontece — span = N·passo exato), nó + reta densa armazenados como no RK4.
+void adams_commit(WalkState& walk, const std::vector<double>& next, const std::vector<double>& slope,
+                  AdamsRun& run) {
+  walk.state = next;
+  walk.current = canon_rat_add(walk.current, walk.step);
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, slope, walk.digits);
+  adams_remember(run, slope);
+  walk.steps++;
+}
+
+// Um passo RK4 NA GRADE MULTISTEP (bootstrap enquanto o histórico tem menos de 4 retas) MAIS a reta
+// nodal amostrada no extremo novo — os estágios internos não são a reta f_n do nó. Amostra
+// não-finita (polo) antes de completar o nó => false: quem chama para HONESTAMENTE tipado.
+bool adams_bootstrap_step(WalkState& walk, const CoupledShape& shape, AdamsRun& run) {
+  const auto stages = rk4_stages(shape, walk.current, walk.state, walk.step,
+                                 double_of(walk.step), walk.digits);
+  if (!stages.ok) return false;
+  run.evaluations += static_cast<long long>(4) * static_cast<long long>(walk.state.size());
+  std::vector<double> next(walk.state.size());
+  const double sixth = double_of(walk.step) / 6.0;
+  for (std::size_t component = 0; component < next.size(); ++component)
+    next[component] = walk.state[component] + sixth *
+        (stages.k1[component] + 2.0 * stages.k2[component] +
+         2.0 * stages.k3[component] + stages.k4[component]);
+  const auto slope = sample_slopes(shape, canon_rat_add(walk.current, walk.step), next, walk.digits);
+  if (!slope) return false;
+  run.evaluations += static_cast<long long>(walk.state.size());
+  adams_commit(walk, next, *slope, run);
+  return true;
+}
+
+// Um passo PECE com histórico cheio: prediz (AB4), avalia no nó previsto (E), corrige (AM4) e
+// REAMOSTRA no nó aceito — o histórico carrega sempre a reta g(x_{n+1},y_{n+1}) consistente.
+bool adams_pece_step(WalkState& walk, const CoupledShape& shape, AdamsRun& run) {
+  const double h = double_of(walk.step);
+  const Rational t_next = canon_rat_add(walk.current, walk.step);
+  const auto predicted = abam_predict(walk.state, h, run);
+  const auto slope_pred = sample_slopes(shape, t_next, predicted, walk.digits);
+  if (!slope_pred) return false;
+  run.evaluations += static_cast<long long>(walk.state.size());
+  const auto corrected = abam_correct(walk.state, h, run, *slope_pred);
+  const auto slope_final = sample_slopes(shape, t_next, corrected, walk.digits);
+  if (!slope_final) return false;
+  run.evaluations += static_cast<long long>(walk.state.size());
+  adams_commit(walk, corrected, *slope_final, run);
+  return true;
+}
+
+// Grade uniforme do multistep: N = ceil(|span|/|nominal|), contido na zona segura de long long —
+// quociente fora dela (ou conversão impossível) torna a grade INDECLARÁVEL: ausência estruturada,
+// jamais truncamento silencioso em overflow.
+std::optional<long long> adams_grid_size(const WalkState& walk) {
+  const auto span = num_detail::rational_to_double(rat_abs(detail::rat_sub(walk.target, walk.current)));
+  const auto magnitude = num_detail::rational_to_double(rat_abs(walk.step));
+  if (!span || !magnitude || *magnitude <= 0.0 || *span / *magnitude > 1e12) return std::nullopt;
+  return std::max<long long>(1, static_cast<long long>(std::ceil(*span / *magnitude)));
+}
+
+enum class AdamsStart { Ready, Invalid, PoleAtAnchor };
+
+// Prepara a corrida multistep: o walk herdado do RK4 (âncora, direção, cap, linha densa) MAIS a
+// grade uniforme (passo = span/N racional exato) e a primeira reta do histórico. Estados de saída:
+// Invalid (âncora/bordas/conversão inválidas), PoleAtAnchor (polo NA âncora: marcha impossível),
+// Ready. Toda falha viaja como ESTADO tipado — nenhum passo fabricado.
+AdamsStart adams_prime(WalkState& walk, AdamsRun& run, const CoupledShape& shape,
+                       const InitialValues& initial, const OdeRange& range,
+                       const OdeOptions& options, Interpolant& interpolant) {
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) return AdamsStart::Invalid;
+  const auto grid = adams_grid_size(walk);
+  if (!grid) return AdamsStart::Invalid;
+  const auto exact = canon_rat_div(detail::rat_sub(walk.target, walk.current), Rational(*grid));
+  if (!exact) return AdamsStart::Invalid;
+  walk.step = *exact;
+  const auto anchor_slope = sample_slopes(shape, walk.current, walk.state, walk.digits);
+  if (!anchor_slope) return AdamsStart::PoleAtAnchor;
+  adams_remember(run, *anchor_slope);
+  run.evaluations += static_cast<long long>(walk.state.size());
+  return AdamsStart::Ready;
+}
+
+OdeSolution run_adams(const CoupledShape& shape, const InitialValues& initial, const OdeRange& range,
+                      const OdeOptions& options) {
+  OdeSolution solution;
+  Interpolant interpolant;
+  interpolant.values.resize(initial.values.size());
+  WalkState walk;
+  AdamsRun run;
+  const AdamsStart start = adams_prime(walk, run, shape, initial, range, options, interpolant);
+  if (start != AdamsStart::Ready) {
+    solution.status = start == AdamsStart::Invalid ? NumericStatus::NotConverged
+                                                   : NumericStatus::StepTooSmall;
+    solution.failure = start == AdamsStart::Invalid ? FailureKind::InvalidArgument
+                                                    : FailureKind::ResourceLimit;
+    solution.branches.push_back(interpolant);
+    solution.reached = walk.current;
+    return solution;
+  }
+  NumericStatus status = NumericStatus::Converged;
+  while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    const bool advanced = run.history.size() < 4
+        ? adams_bootstrap_step(walk, shape, run)
+        : adams_pece_step(walk, shape, run);
+    if (!advanced) { status = NumericStatus::StepTooSmall; break; }
+  }
+  if (status == NumericStatus::Converged && walk.current != walk.target)
+    status = NumericStatus::EvaluationLimit;          // teto de passos alcançado: ausência honesta
+  solution.branches.push_back(interpolant);
+  solution.status = status;
+  solution.reached = walk.current;
+  solution.steps = walk.steps;
+  solution.evaluations = run.evaluations;
+  solution.failure =
+      status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  return solution;
+}
+
 }  // namespace
 
 OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
                               const OdeOptions& options) {
-  // NUM-03 (method-honesty): multistep/implícito/extrapolação NÃO existem no machinery — devolver
-  // RK4 rotulado de outro método seria fingir integração (classe do CPL-07): ausência estruturada.
-  // EDO-001: AdaptiveRungeKutta (Dormand–Prince 5(4)) existe agora e ganha rota própria.
+  // NUM-03 (method-honesty): implícito/extrapolação NÃO existem no machinery — devolver RK4 rotulado
+  // de outro método seria fingir integração (classe do CPL-07): ausência estruturada.
+  // EDO-001: AdaptiveRungeKutta (Dormand–Prince 5(4)) existe e ganha rota própria.
+  // EDO-007: Adams (multistep PECE AB4/AM4 c/ bootstrap RK4) existe e ganha rota própria.
   if (options.difference_order != 0) return OdeSolution{};   // ordem discreta não é este contrato
   const bool adaptive = options.method == OdeMethod::AdaptiveRungeKutta;
-  if (!adaptive && options.method != OdeMethod::Auto &&
+  const bool adams = options.method == OdeMethod::Adams;    // slot do enum JÁ existia (preenchido)
+  if (!adaptive && !adams && options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
     return OdeSolution{};
   const auto shape = coupled_shape(system);
@@ -683,6 +869,7 @@ OdeSolution ode_solve_numeric(const OdeSystem& system, const OdeRange& range,
     incomplete.failure = FailureKind::InvalidArgument;
     return incomplete;
   }
+  if (adams) return run_adams(*shape, *initial, range, options);
   return adaptive ? run_adaptive(*shape, *initial, range, options)
                   : run_rk4(*shape, *initial, range, options);
 }
