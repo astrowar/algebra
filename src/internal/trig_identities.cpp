@@ -753,8 +753,13 @@ bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
   Rational coefficient(1);
   const Expression* body = &term;
   if (term.type() == NodeType::Mul) {
+    // [BUG-MATCH-SQUARED-LIFETIME] flatten_mul devolve o vetor POR VALOR: endereços tirados
+    // dos elementos morreriam com o temporário ao fim do range-for — `body` leria memória
+    // liberada (UB medido sob alocador de quarentena: bloco não-vivo em trig_identities.cpp:765).
+    // O armazenamento NOMEADO mantém os fatores vivos até o uso final de `body`.
+    const std::vector<Expression> factors = flatten_mul(term);
     std::vector<const Expression*> rest;
-    for (const Expression& factor : flatten_mul(term)) {
+    for (const Expression& factor : factors) {
       const auto rational_factor = factor.try_rational();
       if (rational_factor) coefficient = canon_rat_mul(coefficient, *rational_factor);
       else rest.push_back(&factor);
