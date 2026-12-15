@@ -47,15 +47,17 @@ std::optional<ImproperSplit> split_improper(const Expression& numerator,
 // Plano de um quociente PRÓPRIO phi/den: termos elementares A/(x−a)^j prontos para recursão
 // e os termos quadráticos pendentes (Mx+N)/(Ax²+Bx+C), UM ou VÁRIOS (INT-02).
 // FRONTIER DO DOMÍNIO (INT-02 — documented boundary): a decomposição multi-fator cobre
-// denominadores cujo resíduo após a extração das raízes racionais é da forma c·∏(x²−rᵢ) com
-// rᵢ ∈ Q DISTINTOS e não-nulos — i.e., resíduo puramente em potências PARES de x que se fatora
-// COMPLETO em raízes racionais pela substituição u=x² (teorema das raízes racionais + Ruffini,
-// machinery existente). Fora disso devolve ausência estruturada (nullopt), nunca palpite:
-//   * termos ímpares no resíduo ⇒ exigiria fatoração quártica geral sobre Q (resolvente cúbica
-//     com radicais simbólicos — fora do domínio racional exato deste módulo);
+// denominadores com resíduo FATORÁVEL sobre Q após a extração das raízes racionais.
+//   * termos ímpares / quarticas gerais sem raiz racional: COBERTOS por [DEC-63/GAP-AO] via
+//     dono único solver_detail::rational_quartic_q_factors + PROVA LOCAL dense_mul no consumidor
+//     (parciais (Mx+N)/(Ax²+Bx+C)); cada parcela fecha EM PRIMITIVA somente se 4AC−B² tem sqrt
+//     RACIONAL EXATO — caso contrário o plano inteiro volta a ausência estruturada (ex.: √3 barra
+//     a primitiva de 1/(x⁴+x²+1); fold-a-radical-simbólico = capacidade NOVA pendente de
+//     arbitragem — gatilho-de-abertura registrado na card GAP-AO);
 //   * raiz repetida em u ⇒ fator quadrático com POTÊNCIA p≥2 — [INT-03: FECHADO para p=2 via
 //     square_quadratic_factor + recorrência de U_k; p≥3 exige raíz exata de índice p — gap];
-//   * fatorização incompleta em Q (raízes irracionais/Galois de u) ⇒ Cardano/galois, fora.
+//   * fatorização incompleta em Q (irredutíveis/Galois; Eisenstein-like segue nullopt —
+//     GAP-AI/GAP-AK permanecem FECHADOS) ⇒ Cardano/galois, fora.
 // O fechamento EM PRIMITIVA de cada parcela segue o domínio de quadratic_antiderivative abaixo.
 struct QuadraticPiece {
   std::vector<Rational> quad;   // quadrática em grau CRESCENTE [C, B, A] (size == 3)

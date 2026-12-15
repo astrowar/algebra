@@ -11,6 +11,7 @@
 #include "internal/fn_catalog.hpp"
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
+#include "solver/cardano_detail.hpp"   // [DEC-63/GAP-AO] dono único da fatoração-Q de quarticas
 #include "symmath/algebra/expand.hpp"
 #include "symmath/calculus/integrate.hpp"   // [ABSTRACT-S2B] IteratedRange (tipo do contrato público)
 
@@ -488,6 +489,87 @@ std::optional<std::vector<QuadraticPiece>> quad_square_pieces(
   return pieces;
 }
 
+// --- [DEC-63/GAP-AO fatia-ii] Quartica GERALMENTE fatorável sobre Q sem raizes racionais --------
+// O dono único solver_detail::rational_quartic_q_factors fornece os fatores mônicos; o consumidor
+// REVERIFICA tudo localmente antes de aceitar qualquer coisa (DEC-63 cláusula iii):
+//   (1) d1·d2 ≡ den (líder absorbido no primeiro fator — determinístico);
+//   (2) phi ≡ P1·d2 + P2·d1 resolvido em Q EXATO e PROVADO coefficiente-a-coefficiente.
+// Irredutível/teto/grau-fora ⇒ nullopt: a recusa permanece válida (GAP-AI/AK fechados).
+
+// Solução exata de sistema linear M·v=b sobre Q (dimensões miúdas); posto < colunas ⇒ nullopt
+// (sistema singular/subdeterminado: ausência estruturada; consistência final fica para a prova).
+std::optional<std::vector<Rational>> solve_linear_exact(std::vector<std::vector<Rational>> matrix,
+                                                        std::vector<Rational> rhs) {
+  const std::size_t rows = matrix.size();
+  const std::size_t cols = rows == 0 ? 0 : matrix[0].size();
+  std::vector<std::size_t> pivot_col(rows, cols);
+  std::size_t rank = 0;
+  for (std::size_t col = 0; col < cols && rank < rows; ++col) {
+    std::size_t sel = rows;
+    for (std::size_t r = rank; r < rows; ++r)
+      if (!matrix[r][col].is_zero()) { sel = r; break; }
+    if (sel == rows) continue;
+    std::swap(matrix[sel], matrix[rank]);
+    std::swap(rhs[sel], rhs[rank]);
+    const Rational pv = matrix[rank][col];   // não-nulo por seleção ⇒ divisão sempre definida
+    for (auto& value : matrix[rank]) value = canon_rat_div(value, pv).value_or(Rational{});
+    rhs[rank] = canon_rat_div(rhs[rank], pv).value_or(Rational{});
+    for (std::size_t r = 0; r < rows; ++r) {
+      if (r == rank || matrix[r][col].is_zero()) continue;
+      const Rational f = matrix[r][col];
+      for (std::size_t c = col; c < cols; ++c)
+        matrix[r][c] = canon_rat_add(matrix[r][c], canon_rat_neg(canon_rat_mul(f, matrix[rank][c])));
+      rhs[r] = canon_rat_add(rhs[r], canon_rat_neg(canon_rat_mul(f, rhs[rank])));
+    }
+    pivot_col[rank] = col;
+    ++rank;
+  }
+  if (rank < cols) return std::nullopt;
+  std::vector<Rational> solution(cols);
+  for (std::size_t r = 0; r < cols; ++r) solution[pivot_col[r]] = rhs[r];
+  return solution;
+}
+
+std::optional<std::vector<QuadraticPiece>> generic_quartic_pieces(
+    const DensePoly& numerator, const DensePoly& den) {
+  if (den.size() != 5) return std::nullopt;
+  const auto fact = solver_detail::rational_quartic_q_factors(den, kMaxRootProbes);
+  if (!fact) return std::nullopt;                      // irredutível/teto: ausência honesta
+  DensePoly first = fact->first;                       // mônico [c/L², b/L, 1]
+  first = scalar_times(first, den[4]);                 // líder absorvido: den = (LC·q1)·q2
+  const DensePoly second = fact->second;
+  if (dense_mul(first, second) != trim_dense(DensePoly(den))) return std::nullopt;  // PROVA 1/2
+  const DensePoly phi = trim_dense(numerator);
+  if (phi.size() >= den.size()) return std::nullopt;  // impróprio: L9 resolve primeiro
+  std::vector<std::vector<Rational>> system(5, std::vector<Rational>(4));
+  for (std::size_t eq = 0; eq < 5; ++eq) {
+    system[eq][0] = dense_coeff_at(second, eq);                  // b1·second
+    system[eq][1] = eq >= 1 ? dense_coeff_at(second, eq - 1) : Rational{};   // a1·x·second
+    system[eq][2] = dense_coeff_at(first, eq);                   // b2·first
+    system[eq][3] = eq >= 1 ? dense_coeff_at(first, eq - 1) : Rational{};    // a2·x·first
+  }
+  std::vector<Rational> rhs(5);
+  for (std::size_t eq = 0; eq < 5; ++eq)
+    rhs[eq] = eq < phi.size() ? phi[eq] : Rational{};
+  const auto coeffs = solve_linear_exact(system, rhs);
+  if (!coeffs) return std::nullopt;                    // singular: ausência estruturada
+  // Atribuição EXPLÍCITA (armadilha de aggregate-init evitada): colunas do sistema são
+  // [b₁,a₁ | b₂,a₂] com b=constante(n_coeff), a=inclinação(m_coeff).
+  QuadraticPiece piece_first;
+  piece_first.quad = first;
+  piece_first.n_coeff = (*coeffs)[0];
+  piece_first.m_coeff = (*coeffs)[1];
+  QuadraticPiece piece_second;
+  piece_second.quad = second;
+  piece_second.n_coeff = (*coeffs)[2];
+  piece_second.m_coeff = (*coeffs)[3];
+  const std::vector<QuadraticPiece> pieces{piece_first, piece_second};
+  const DensePoly lhs = dense_add(dense_mul({pieces[0].n_coeff, pieces[0].m_coeff}, second),
+                                  dense_mul({pieces[1].n_coeff, pieces[1].m_coeff}, first));
+  if (lhs != phi) return std::nullopt;                 // PROVA 2/2: identidade NÃO fecha: ausência
+  return pieces;
+}
+
 // --- montagem das Expressões da parte quadrática (G&R 2.103-5) ------------------------------
 
 // Q(x) = A·x² + B·x + C lido de piece.quad (grau CRESCENTE).
@@ -791,6 +873,32 @@ std::optional<ImproperSplit> split_improper(const Expression& numerator,
   return ImproperSplit{*quotient, *remainder};
 }
 
+// Dispatch da cauda quadrática em ordem determinística: INT-03 quadrado-perfeito → INT-02 u=x² →
+// DEC-63/GAP-AO quartica geral. Os caminhos legados disparam ANTES (drift-zero estrutural byte-a-
+// byte vs pré-DEC-63); os três esgotados ⇒ ausência estruturada.
+std::optional<std::vector<QuadraticPiece>> tail_quadratic_pieces(const DensePoly& num,
+                                                                const DensePoly& den,
+                                                                const Expression& denominator) {
+  (void)denominator;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
+  if (const auto square = quad_square_pieces(num, den)) {
+    TRACE_STEP("integrate/L8_quad_square", denominator, Expression(),
+               "denominador = quadrado de quadrática irredutível — parciais com multiplicidade");
+    return square;
+  }
+  if (const auto multi = multi_quadratic_pieces(num, den)) {
+    TRACE_STEP("integrate/L8_multi_quad", denominator, Expression(),
+               "denom com multiplos fatores quadraticos irredutiveis em Q (G&R 2.102/2.103)");
+    return multi;
+  }
+  if (const auto generic = generic_quartic_pieces(num, den)) {
+    TRACE_STEP("integrate/L8_generic_quartic", denominator, Expression(),
+               "quartica redutivel em Q sem raizes racionais — fatoracao do dono unico com prova"
+               " local dense_mul (DEC-63/GAP-AO)");
+    return generic;
+  }
+  return std::nullopt;                                // fronteira documentada: ausência honesta
+}
+
 std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
                                                const Expression& denominator,
                                                const Expression& var) {
@@ -806,17 +914,9 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
              "fatoracao linear + coeficientes por cover-up (G&R 2.102): plano proprio montado");
   std::vector<QuadraticPiece> pieces;
   if (covered->tail_den.size() > 3) {
-    if (const auto square = quad_square_pieces(covered->tail_num, covered->tail_den)) {
-      pieces = std::move(*square);           // [INT-03] q² irredutível com multiplicidade (2.173)
-      TRACE_STEP("integrate/L8_quad_square", denominator, Expression(),
-                 "denominador = quadrado de quadrática irredutível — parciais com multiplicidade");
-    } else {
-      const auto tail = multi_quadratic_pieces(covered->tail_num, covered->tail_den);
-      if (!tail) return std::nullopt;        // fronteira documentada: ausência honesta
-      pieces = std::move(*tail);
-      TRACE_STEP("integrate/L8_multi_quad", denominator, Expression(),
-                 "denom com multiplos fatores quadraticos irredutiveis em Q (G&R 2.102/2.103)");
-    }
+    const auto tail = tail_quadratic_pieces(covered->tail_num, covered->tail_den, denominator);
+    if (!tail) return std::nullopt;                   // fronteira documentada: ausência honesta
+    pieces = std::move(*tail);
   }
   return assemble_plan(*covered, pieces);
 }

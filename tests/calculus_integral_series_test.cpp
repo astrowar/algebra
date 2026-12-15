@@ -1006,16 +1006,99 @@ void int02_documented_absences() {
   // −½·arctan(−x) (lider negativo na cauda quadrática) e a identidade ímpar arctan(−u)=−arctan(u)
   // não é provada pelo oráculo — GAP PRÉ-EXISTENTE (re-medido: já estava UNRESOLVED antes do
   // INT-02 nos builds anteriores); ausência honesta pinada até normalização de sinal do atan.
-    // x⁴+x²+1 = (x²+x+1)(x²−x+1) ATÉ FATORA sobre Q, mas via resolvente quártica (não é G(x²)
-  // com G decomponível): fronteira documentada da rota u=x² — ausência estruturada honesta.
+  // [DEC-63/GAP-AO fatia-ii — RACIONAL REPARADO no mesmo commit (padrão DEC-41/palavra-do-repo-
+  // honesta-nos-dois-lados)]: x⁴+x²+1 FATORA sobre Q ((x²+x+1)(x²−x+1), dono único e85c8e1 +
+  // wiring DEC-63) — os PARCIAIS existem em Q; porém 4AC−B²=3 ⇒ a PRIMITIVA exige sqrt(3):
+  // fold-a-radical-simbólico é capacidade NOVA pendente de arbitragem (flip pré-negado pela
+  // DEC-63; gatilho-de-abertura registrado na card GAP-AO). AUSÊNCIA permanece contrato.
   golden_absence("INT-02 fronteira 1/(x^4+x^2+1)", number(1) / addv({number(1), x2, x4}),
-                 "fatoracao de quartico geral exige resolvente cubica — fora do dominio racional exato");
+                 "parciais existem em Q pos-DEC-63; dobra da primitiva exige sqrt(3) irracional — gap de fold-a-radical nomeado");
   golden_absence("INT-02 gap 2.143-5 1/(1-x^4)", number(1) / addv({number(1), x4}),
                  "cauda com lider negativo publica arctan(-x): identidade impar nao provada (gap pre-existente)");
   // Raiz REPETIDA em u ((x²+1)²) ⇒ POTÊNCIA p≥2 de quadrática irreduzível: território INT-03,
   // onda seguinte (recorrência estilo G&R 2.148-3) — gap deixado de propósito, nao fabricado.
   golden_absence("INT-03 gap 1/(x^2+1)^2", number(1) / pow(addv({number(1), x2}), number(2)),
                  "raiz -1 repetida em u: potencia p>=2 de quadtica e escopo INT-03 (onda seguinte)");
+}
+
+// --- [DEC-63/GAP-AO fatia-ii] fatoração-Q no lado INTEGRAÇÃO (dono-único via shared request) ------
+// Esperados positivos calculados À MÃO (sistema linear em Q + expansão verificada:
+// tmp/exec-gap-ao/independent_expected.txt partes 1–4; resíduos de derivada ≤1e-31 @ dps=60,
+// conferência independente mpmath sem numpy/quad quebrado). Negativos são AFIRMAÇÕES de canal
+// tipado (M3). O caso √3 PERMANECE ausente — flip pré-negado pela DEC-63 até arbitragem própria.
+void gaofam_x4_mais_4() {
+  group("gaofam01_quartic_fatoravel_publica_x4_mais_4");
+  const Expression x = X();
+  const Expression x2 = pow(x, number(2));
+  const Expression x4 = pow(x, number(4));
+  const Expression den = addv({number(4), x4});
+  // Forma À MÃO (t=√(4·1·2−2²)=2 racional): (1/16)[ln(x²+2x+2)−ln(x²−2x+2)]+(1/8)[atan(x+1)+atan(x−1)]
+  const Expression hand = make_add(
+      {make_mul({rational(1, 16), log(addv({number(2), make_mul({number(2), x}), x2}))}),
+       make_mul({rational(-1, 16), log(addv({number(2), make_mul({number(-2), x}), x2}))}),
+       make_mul({rational(1, 8), make_fn(FnKind::ArcTan, {addv({number(1), x})})}),
+       make_mul({rational(1, 8), make_fn(FnKind::ArcTan, {addv({number(-1), x})})})});
+  golden_case("DEC-63 1/(x^4+4)", number(1) / den, hand);
+  const double hand_val = int02_eval_at(hand, 1, 1) - int02_eval_at(hand, 0, 1);
+  const double quad_val = int02_simpson(number(1) / den, 32, 1, 1);
+  check(std::abs(hand_val - quad_val) < tol_numeric,
+        "DEC-63 numerico: forma-à-mão vs Simpson 1/(x^4+4) em [0,1] (tol 1e-7; ref 0.238983…)");
+}
+
+void gaofam_vizinhos_lider_e_wrapper() {
+  group("gaofam02_vizinhos_lider_nao_monico_wrapper");
+  const Expression x = X();
+  const Expression x2 = pow(x, number(2));
+  const Expression x4 = pow(x, number(4));
+  // 4x⁴+1 (líder não-mônico, L=4): peças em Q PROVADAS; t∈{4,1} racionais ⇒ fecha.
+  // Soundness independente via oráculo-de-derivação; os números à mão conferidos por
+  // Simpson-vs-referência (a forma dos LOGs difere da publicada só por constante aditiva —
+  // (4q₁)(4q₂)/(q₁q₂)=16 ⇒ equivalentes sob a política +C; verificado dps=60 ≤1e-31).
+  const Expression integrand = number(1) / addv({number(1), make_mul({number(4), x4})});
+  const IntegrationResult r = integrate(integrand, X(), antiderivative_only());
+  check(r.resolved() && derivation_oracle(integrand, r.value),
+        "DEC-63 1/(4x^4+1): fecha e o oráculo de derivação confirma (t=racional em ambos fatores)");
+  // Forma À MÃO (resíduo de derivada ≤1e-31 @ dps=60; ref int[0,1]=0.709790723…):
+  const Expression hand_ref = make_add(
+      {make_mul({rational(1, 8), log(addv({number(2), make_mul({number(4), x}),
+                                          make_mul({number(4), x2})}))}),
+       make_mul({rational(-1, 8), log(addv({rational(1, 2), make_mul({number(-1), x}), x2}))}),
+       make_mul({rational(1, 4), make_fn(FnKind::ArcTan, {addv({number(1), make_mul({number(2), x})})})}),
+       make_mul({rational(1, 4), make_fn(FnKind::ArcTan, {addv({number(-1), make_mul({number(2), x})})})})});
+  const double exact_ref = int02_eval_at(hand_ref, 1, 1) - int02_eval_at(hand_ref, 0, 1);
+  const double quad_val = int02_simpson(integrand, 32, 1, 1);
+  check(std::abs(exact_ref - quad_val) < tol_numeric,
+        "DEC-63 numerico: forma-à-mão vs Simpson 1/(4x^4+1) em [0,1] (tol 1e-7)");
+  // Wrapper trivial REAL medido fechando: mul(number(1), x⁴) no denominador — MESMA classe.
+  golden_case("DEC-63 wrapper den mul-1", number(1) / addv({number(4), make_mul({number(1), x4})}),
+              make_add({make_mul({rational(1, 16), log(addv({number(2), make_mul({number(2), x}), x2}))}),
+                        make_mul({rational(-1, 16), log(addv({number(2), make_mul({number(-2), x}), x2}))}),
+                        make_mul({rational(1, 8), make_fn(FnKind::ArcTan, {addv({number(1), x})})}),
+                        make_mul({rational(1, 8), make_fn(FnKind::ArcTan, {addv({number(-1), x})})})}));
+}
+
+void gaofam_recusas_intactas() {
+  group("gaofam03_recusas_tipadas_intactas");
+  const Expression x = X();
+  const Expression x2 = pow(x, number(2));
+  // x⁴+4x²+2 IRREDUTÍVEL sobre Q (Eisenstein p=2) ⇒ recusa tipada; GAP-AI/AK fechados.
+  golden_absence("DEC-63 irredutivel Eisenstein p=2", number(1) / addv({number(2), make_mul({number(4), x2}), pow(x, number(4))}),
+                 "x^4+4x^2+2 irreducevel por Eisenstein(p=2): nenhuma fatoracao-Q existe (GAP-AI/AK fechados)");
+  // Coeficiente fracionário com testemunho Gauss válido MAS t=sqrt(15/4) irracional:
+  // parciais existem em Q; a dobra da primitiva barra — ausência honesta renomeada (fronteira DEC-63).
+  golden_absence("DEC-63 coef-fracionario_sqrt_irracional",
+                 number(1) / addv({number(2), make_mul({rational(1, 2), x}),
+                                   make_mul({rational(11, 4), x2}), pow(x, number(4))}),
+                 "x^4+(11/4)x^2+x/2+2 fatora em Q mas 4AC-B^2=15/4: primitiva exigiria sqrt(15)/2 — gap de fold-a-radical");
+  // Grau 5 fora do escopo da fatoração quártica: recusa intacta.
+  golden_absence("DEC-63 grau5_fora_do_escopo", number(1) / addv({number(1), x, pow(x, number(5))}),
+                 "grau 5 sem raiz racional: fora do escopo da fatoracao-quartica (Abel-Ruffini)");
+}
+
+void test_gaofam_dec63() {
+  gaofam_x4_mais_4();
+  gaofam_vizinhos_lider_e_wrapper();
+  gaofam_recusas_intactas();
 }
 
 // --- NÍVEL L8: FRAÇÕES PARCIAIS SOBRE Q (G&R 2.102/2.103) ---------------------------------
@@ -1708,6 +1791,7 @@ void register_scenario_groups() {
   register_scenario_groups_levels();
   register_scenario_groups_tail();
   register_scenario_groups_bug_merge_oob();   // apêndice: ordem alheia intacta
+  scenario("gaofam_quartic_fatoravel_dec63", test_gaofam_dec63);   // apêndice DEC-63/GAP-AO no fim
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
