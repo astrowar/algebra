@@ -193,6 +193,9 @@ void test_assumptions() {
 // Goldens polinomiais/racionais definidos no fim do arquivo (estabilidade de índice).
 void check_polynomial_rational_goldens();
 
+// Gate de sincronia enum <-> catalogo declarado_operations() (definido no fim do bloco META).
+void catalog_synchrony_gate();
+
 // Goldens de expand/factor (Fase 3) extraídos para caber no teto de corpo.
 void check_expand_factor_goldens() {
   const Expression e1 = pow(X() + 1, 3);
@@ -318,6 +321,38 @@ void test_engine_and_status() {
   check(!declared_operations().empty(), "operacoes declaradas listadas");
   check(std::string(operation_name(Operation::PolynomialGcd)) == "polynomial_gcd",
         "nomes existem apenas para relatorio");
+  catalog_synchrony_gate();
+}
+
+// Sincronia enum <-> catalogo: cada Operation do header deve aparecer UMA vez em
+// declared_operations() e ter nome proprio. Sem este gate, adicionar um valor ao enum
+// nao obriga a tocar o catalogo (o compiler so forcebra em operation_name, que e exaustivo),
+// e a lista poderia ficar silenciosamente defasada.
+void catalog_synchrony_gate() {
+  static const char* const kExpected[] = {
+      "expand",           "expand_all",       "factor",
+      "factor_terms",     "factor_list",      "factor_complete",
+      "factor_terms_list"};
+  std::vector<std::string> names;
+  for (const Operation op : declared_operations()) {
+    const char* n = operation_name(op);
+    if (n == nullptr || *n == '\0') {
+      check(false, "catalogo: operacao sem nome");
+      continue;
+    }
+    names.emplace_back(n);
+  }
+  // unicidade: dois entries com o mesmo nome indicam duplicata no vetor
+  std::vector<std::string> sorted_names = names;
+  std::sort(sorted_names.begin(), sorted_names.end());
+  const bool unique =
+      std::adjacent_find(sorted_names.begin(), sorted_names.end()) == sorted_names.end();
+  check(unique, "catalogo: nomes de operacao unicos (sem entrada duplicada)");
+  // cobertura minima das familias canônicas: se alguma sumir, o catalogo defasou
+  for (const char* expected : kExpected) {
+    check(std::find(names.begin(), names.end(), expected) != names.end(),
+          std::string("catalogo cobre familia canonica: ") + expected);
+  }
 }
 
 // ---------------------------------------------------------------------------
