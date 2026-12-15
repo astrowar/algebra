@@ -732,6 +732,40 @@ void bug_msq_controles_de_regras_irmas() {
   }
 }
 
+// --- DEC-54-R1 opcao (a): pino regressivo do shape-gatilho de match_squared ------------
+// [DECLARACAO OBRIGATORIA DA DEC-54-R1] Este grupo so vira GATE discriminante sob:
+//   (i) build quarentena-dev (o MESMO mecanismo que mediu o RED original de 7a583f7), ou
+//   (ii) sanitizer externo (ASAN/WSL) detectado abaixo via __SANITIZE_ADDRESS__/__has_feature.
+// Em MinGW/UCRT puro o alocador padrao PRESERVA bytes liberados: o loop abaixo passa MESMO
+// com o bug reinstalado -- cobertura-de-aparencia NAO vale como prova de ausencia de UAF
+// fora dessas condicoes (ver tmp/investigate-uaf/REPORT.md, secao RED/GREEN).
+#if defined(__SANITIZE_ADDRESS__)
+#  define SYMMATH_DEC54R1_SANITIZER_ATIVO 1
+#elif defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define SYMMATH_DEC54R1_SANITIZER_ATIVO 1
+#  endif
+#endif
+#ifndef SYMMATH_DEC54R1_SANITIZER_ATIVO
+#  define SYMMATH_DEC54R1_SANITIZER_ATIVO 0
+#endif
+
+void bug_msq_dec54r1_pino_shape_gatilho_sob_asan_declarado() {
+  group("bug_msq_dec54r1_pino_discrimina_apenas_com_quarentena_dev_ou_asan");
+  const Expression alvo = add({mul({number(2), pow(sin(X()), number(2))}),
+                               mul({number(3), pow(cos(X()), number(2))})});
+  for (int rodada = 0; rodada < 50; ++rodada)
+    check(full_simplify(alvo) == alvo,
+          "DEC-54-R1: pino do shape-gatilho exato da classe Mul{coef*sen^2, coef*cos^2}"
+          " (body-dangling pos-bloco em match_squared); sob ASAN/quarentena-dev este laco"
+          " e gate REAL - um UAF reinstalado aborta aqui");
+#if !SYMMATH_DEC54R1_SANITIZER_ATIVO
+  std::cout << "[AVISO-DECLARADO] bug_msq_dec54r1: sem quarentena-dev nem sanitizer externo"
+               " nesta execucao; o alocador padrao preserva bytes liberados, logo este grupo"
+               " NAO discrimina reintroducao do UAF (DEC-54-R1, opcao-a-com-declaracao)\n";
+#endif
+}
+
 }  // namespace
 
 static int symmath_suite_algebra_trig_identities() {
@@ -758,6 +792,7 @@ static int symmath_suite_algebra_trig_identities() {
   run(test_gap_s_recusas_honestas_escalado);
   run(bug_msq_estabilidade_do_shape_que_abortava);
   run(bug_msq_controles_de_regras_irmas);
+  run(bug_msq_dec54r1_pino_shape_gatilho_sob_asan_declarado);
   return report("MÓDULO TRANSCENDENTES OK");
 }
 
