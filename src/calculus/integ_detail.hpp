@@ -183,5 +183,25 @@ std::optional<Expression> symmetric_odd_value(const Expression& integrand,
                                              const IteratedRange& range,
                                              const Assumptions& hypotheses);
 
+// --- [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC: rede de polos TRANSCENDENTAIS --------
+// A varredura racional (has_interior_pole) só enxerga nós Pow com base de raízes RACIONAIS; os
+// zeros das primitivas do catálogo (∫tan = −log cos ⇒ polo em π/2+kπ; 1/cos, 1/sin, cot-family)
+// são TRANSCENDENTAIS e lhe eram invisíveis — S1 medido pelo AUDITOR ciclo-12 (T01: ∫₀²tan saía
+// Closed atravessando π/2). DEC-55 vincula: a FTC só publica Closed com continuidade-no-fechado
+// PROVADA; a rede vem da CATALOGAÇÃO (famílias kCircularTrig de internal/fn_catalog, dono único),
+// com comparação EXATA contra enclausuramento racional de π (zero ponto-flutuante, zero
+// amostragem — amostragem-probabilística-publicando-Closed está VETADA pela decisão).
+enum class TransPoleVerdict {
+  Clear,      // continuidade no fechado PROVADA: nenhum ponto da rede intersecta [lower, upper]
+  Pole,       // interseção PROVADA com ordem de polo INTEIRA: divergência imprópria demonstrada
+  Uncertain,  // interseção/não-interseção NÃO decidível nos limites declarados ⇒ chamador recusa
+};
+// Veredicto da rede-de-polos transcendental do integrando sobre o intervalo RACIONAL FECHADO.
+TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
+                                             const Rational& lower, const Rational& upper);
+// Presença estrutural de nó-de-risco da catalogação (para rotas de borda SIMBÓLICA, onde a
+// auditoria de intervalo não existe: qualquer presença ⇒ continuidade não provável ⇒ recusa).
+bool has_catalog_pole_risk(const Expression& integrand);
+
 }  // namespace calc_integ
 }  // namespace symmath

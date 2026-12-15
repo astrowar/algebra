@@ -1317,6 +1317,35 @@ std::optional<Expression> tail_minus_edge(const Expression& tail_value,
 }
 
 }  // namespace
+
+namespace {
+
+// [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da
+// catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de
+// raízes RACIONAIS). S1 do AUDITOR ciclo-12: ∫₀²tan saía Closed = −log(cos 2) atravessando o polo
+// π/2 ∈ (0,2) — a impropria DIVERGE. DEC-55 vincula: Closed só com continuidade-no-fechado
+// PROVADA; interseção provada com ordem inteira ⇒ Divergent (mesmo canal honesto do gate CAL-001);
+// não-decidido na enclausuração exata de π ⇒ RECUSA-NOMEADA NotSupported (ConditionalUnchecked foi
+// REJEITADO para esta classe; amostragem-probabilística VETADA).
+std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expression,
+                                                          const Expression& var,
+                                                          const Rational& lower,
+                                                          const Rational& upper) {
+  using calc_integ::TransPoleVerdict;
+  const TransPoleVerdict verdict =
+      calc_integ::transcendental_pole_verdict(expression, var, lower, upper);
+  if (verdict == TransPoleVerdict::Clear) return std::nullopt;   // continuidade provada: segue
+  IntegrationResult outcome;
+  if (verdict == TransPoleVerdict::Pole)
+    outcome.status = IntegrationStatus::Divergent;   // polo de ordem inteira: divergência É o resultado
+  else
+    outcome = missing(FailureKind::NotSupported);    // recusa nomeada: continuidade não provável
+  TRACE_STEP("integration/dec55_trans_guard", expression, outcome.value,
+             "DEC-55: guard transcendentais da FTC (rede pi/2+pi*k via catalogacao)");
+  return outcome;
+}
+
+}  // namespace
 // [DEF-INF] integral imprópria com borda SUPERIOR +∞: ∫ₑ^∞ f = lim_{R→∞} F(R) − F(e) via limit()
 // PÚBLICO sobre a primitiva confirmada pelo oráculo. Gate da semi-reta (ray_pole_status): polo de
 // expoente INTEIRO ≥ e ⇒ Divergent PROVADO; blow-up fracionário ou limite não-finito ⇒ ausência
@@ -1390,6 +1419,10 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   const auto lower = range.lower.try_rational();
   const auto upper = range.upper.try_rational();
   if (!lower || !upper) return missing(FailureKind::NotSupported);   // limites simbólicos: engine
+  // Gate DEC-55/SHC-078: malha de polos transcendentes (tan, 1/sin, 1/cos, cot) antes do gate
+  // racional — sem ela a FTC publicava Closed atravessando π/2 (S1 ciclo-12 T01..T10/R01/R04/R06).
+  if (const auto guarded = transcendental_pole_gate(expression, range.variable, *lower, *upper))
+    return *guarded;
   // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
   if (calc_integ::has_interior_pole(expression, range.variable, *lower, *upper)) {
     const auto audit = calc_integ::audit_poles(expression, range.variable, *lower, *upper);
@@ -1488,6 +1521,10 @@ bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget)
 // AUSÊNCIA honesta, nunca ConditionalUnchecked por conveniência.
 std::optional<IntegrationResult> formal_stage_result(const Expression& accumulated,
                                                      const IteratedRange& range) {
+  // [DEC-55] borda SIMBÓLICA não admite auditoria de intervalo racional: qualquer nó-de-risco da
+  // catalogação (tan, recíprocos de sin/cos/tan) deixa a continuidade não-provável ⇒ recusa; CU
+  // está VETADO para esta classe (não entrega número atravessando polo de Fn).
+  if (calc_integ::has_catalog_pole_risk(accumulated)) return std::nullopt;
   const auto difference = staged_bound_difference(accumulated, range);
   if (!difference) return std::nullopt;
   CanonBudget budget{1024};
@@ -1518,6 +1555,11 @@ IntegrationResult close_rational_outer(const Expression& accumulated, const Iter
   const auto upper = outer.upper.try_rational();
   if (!lower || !upper) return definite;
   if (calc_integ::has_interior_pole(accumulated, outer.variable, *lower, *upper)) return definite;
+  // [DEC-55] mesma cegueira no estágio iterado: malha transcendental não-auditada aqui derrubaria
+  // a continuidade assumida do ConditionalUnchecked — sem prova de ausência, propaga a ausência.
+  if (calc_integ::transcendental_pole_verdict(accumulated, outer.variable, *lower, *upper) !=
+      calc_integ::TransPoleVerdict::Clear)
+    return definite;
   if (const auto formal = formal_stage_result(accumulated, outer)) return *formal;
   return definite;   // propaga o motivo estruturado original
 }

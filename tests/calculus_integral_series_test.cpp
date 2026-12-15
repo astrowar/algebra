@@ -2498,11 +2498,133 @@ void test_wronskian3_fechabilidade() {
   }
 }
 
+// --- [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC sobre a malha de polos TRANSCENDENTAIS ----
+// S1 do AUDITOR ciclo-12 (T01): integrate_definite(tan, [0,2]) publicava Closed = −log(cos 2)
+// atravessando o polo π/2 ∈ (0,2) — a impropria DIVERGE (parciais do auditor crescem ~log(1/ε);
+// PV real = −log|cos 2| = 0.87671710853; valor publicado velava esse valor menos iπ).
+// DEC-55 vincula: só publica Closed com continuidade-no-fechado PROVADA; rede-de-polos via
+// catalogação (tan: π/2+kπ; recíprocos de sin/cos/tan); amostragem VETADA; ConditionalUnchecked
+// REJEITADO para a classe; recusa-nomeada é o canal honesto quando a decisão não fecha.
+namespace {
+
+IntegrationResult dec55_def(const Expression& f, const Expression& lo, const Expression& hi) {
+  return integrate_definite(f, IteratedRange{X(), lo, hi}, IntegrateOptions{});
+}
+
+Expression dec55_tan_of(const Expression& arg) { return make_fn(FnKind::Tan, {arg}); }
+
+// Recusa NOMEADA (M3): ausência COM canal de procedência assertado — nunca nulo silencioso.
+bool dec55_is_named_refusal(const IntegrationResult& r) {
+  return !r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+         r.failure == FailureKind::NotSupported;
+}
+
+// Valor fechado vs independente do host (Python math, tolerância canônica de integrais M2).
+bool dec55_value_matches(const IntegrationResult& r, double expected) {
+  return r.resolved() && std::fabs(eval_double(r.value, 0.0) - expected) <= kIntegralNumericTol;
+}
+
+}  // namespace
+
+void test_dec55_repre_s1_removido() {
+  group("dec55_repre_s1_removido");
+  // RED LITERAL da auditoria (T01) — comando original preservado no espelho tmp/exec-shc078/.
+  const IntegrationResult repro = dec55_def(dec55_tan_of(X()), number(0), number(2));
+  check(repro.status == IntegrationStatus::Divergent && !repro.resolved(),
+        "[DEC-55] ∫₀²tan dx = Divergent (era Closed −log(cos 2); polo π/2∈(0,2) "
+        "[numeric-evidence AUDITOR T01: parciais 2,30→27,63 ≈ log(10¹²)])");
+  // Vizinhos diretos da mesma malha {π/2+kπ}: cada intervalo cruza polo interior PROVADO.
+  check(dec55_def(dec55_tan_of(X()), number(0), number(4)).status == IntegrationStatus::Divergent,
+        "[DEC-55] T05: ∫₀⁴tan dx Divergent (polos π/2 e 3π/2; largura ≥ π fecha por short-circuit)");
+  check(dec55_def(dec55_tan_of(X()), number(-2), number(2)).status == IntegrationStatus::Divergent,
+        "[DEC-55] R01: ∫₋₂²tan dx Divergent (dois polos ±π/2 interiores)");
+  check(dec55_def(make_mul({number(2), dec55_tan_of(X())}), number(0), number(2))
+            .status == IntegrationStatus::Divergent,
+        "[DEC-55] T09: wrapper 2·tan não remove o polo (Divergent)");
+}
+
+void test_dec55_vizinhos_afins_e_recusas() {
+  group("dec55_vizinhos_afins_e_recusas");
+  const Expression x = X();
+  check(dec55_def(dec55_tan_of(make_mul({number(2), x})), number(0), number(2))
+            .status == IntegrationStatus::Divergent,
+        "[DEC-55] T10: ∫₀²tan(2x) dx Divergent (imagem [0,4]; polos π/2, 3π/2)");
+  check(dec55_def(dec55_tan_of(make_add({x, number(1)})), number(0), number(2))
+            .status == IntegrationStatus::Divergent,
+        "[DEC-55] R06: ∫₀²tan(x+1) dx Divergent (polo π/2−1≈0,5708 interior; afim deslocado)");
+  const Expression sec_like =
+      make_mul({number(-1), make_fn(FnKind::Sin, {x}), make_pow(make_fn(FnKind::Cos, {x}), number(-2))});
+  check(dec55_def(sec_like, number(0), number(2)).status == IntegrationStatus::Divergent,
+        "[DEC-55] T06: −sin/cos² Divergent em [0,2] (zero transcendental de cos em π/2)");
+  // Recusa-nomeada onde a decisão NÃO fecha nos limites exatos (fail-closed DEC-55 item 1):
+  const Expression banda_pi_2 = rational(15707963267948966LL, 10000000000000000LL);   // π/2−1,9e-17
+  check(dec55_is_named_refusal(dec55_def(dec55_tan_of(x), number(0), banda_pi_2)),
+        "[DEC-55] borda a 1,9e-17 de π/2: dentro da banda de enclausuração ⇒ recusa-nomeada "
+        "(continuidade não PROVADA; jamais Closed)");
+  check(dec55_is_named_refusal(dec55_def(dec55_tan_of(make_pow(x, number(2))), number(0), number(1))),
+        "[DEC-55] tan(x²): argumento não-afim-racional fora da dobra decidível ⇒ recusa-nomeada");
+  check(dec55_is_named_refusal(
+            dec55_def(dec55_tan_of(make_add({make_mul({symbol("a"), x}), number(0)})),
+                      number(0), number(1))),
+        "[DEC-55] coeficiente simbólico 'a': malha indecidível em ℚ ⇒ recusa-nomeada");
+}
+
+void test_dec55_controles_drift_zero() {
+  group("dec55_controles_drift_zero");
+  const Expression x = X();
+  // Controles SEM polo interior DEVEM continuar publicando os MESMES valores (drift-zero DEC-55).
+  // Esperados independentes: Python math (host), tol canônica tol_numeric (M2) — [numeric-evidence].
+  const IntegrationResult c13 = dec55_def(dec55_tan_of(x), number(0), number(1));
+  check(c13.status == IntegrationStatus::Closed && dec55_value_matches(c13, 0.6156264703860141),
+        "[DEC-55] controle T03: ∫₀¹tan dx segue Closed = −log(cos 1) ≈ 0,6156264703860141 (host)");
+  const IntegrationResult c15 =
+      dec55_def(dec55_tan_of(make_add({x, number(1)})), number(0), rational(1, 2));
+  check(c15.status == IntegrationStatus::Closed &&
+            dec55_value_matches(c15, 2.0331571835924205),
+        "[DEC-55] controle afim: ∫₀^{1/2}tan(x+1) dx Closed ≈ 2,0331571835924205 (imagem [1,3/2], "
+        "π/2 a 0,07 — fora da banda ⇒ Clear provado)");
+  const Expression sec_like =
+      make_mul({number(-1), make_fn(FnKind::Sin, {x}), make_pow(make_fn(FnKind::Cos, {x}), number(-2))});
+  const IntegrationResult c16 = dec55_def(sec_like, number(0), number(1));
+  check(c16.status == IntegrationStatus::Closed && dec55_value_matches(c16, -0.8508157176809255),
+        "[DEC-55] controle R03: ∫₀¹−sin/cos² dx segue Closed = 1−sec(1) ≈ −0,8508157176809255");
+  const IntegrationResult c17 = dec55_def(make_fn(FnKind::Tanh, {x}), number(0), number(1));
+  check(c17.status == IntegrationStatus::Closed &&
+            equivalent(c17.value, make_fn(FnKind::Log, {make_fn(FnKind::Cosh, {number(1)})})),
+        "[DEC-55] tanh (hiperbólica) SEM zero real na reta: log(cosh 1) segue Closed [exact: "
+        "F(1)−F(0)=log(cosh 1)−log(cosh 0); guard não toca kHyperbolicTrig do catálogo]");
+}
+
+void test_dec55_estagio_simbolico_sem_cu() {
+  group("dec55_estagio_simbolico_sem_cu");
+  const Expression x = X();
+  const IteratedRange simbolico{x, symbol("a"), symbol("b")};
+  // DEC-55 item 4 + brecha do estágio iterado (:1520 medida pelo laudo): CU está VETADO para a
+  // classe — antes, ∫ₐᵇtan publicava ConditionalUnchecked = F(b)−F(a) atravessando a malha.
+  const IntegrationResult tan_stage =
+      integrate_iterated(dec55_tan_of(x), {simbolico}, IntegrateOptions{});
+  check(dec55_is_named_refusal(tan_stage),
+        "[DEC-55] ∫ₐᵇtan com borda simbólica: recusa-nomeada (era ConditionalUnchecked — vetado)");
+  // Controles da MESMA rota sem nó-de-risco: a semantics CU documentada permanece intacta.
+  const IntegrationResult sin_stage =
+      integrate_iterated(make_fn(FnKind::Sin, {x}), {simbolico}, IntegrateOptions{});
+  check(sin_stage.unverified() && sin_stage.resolved(),
+        "[DEC-55] controle: ∫ₐᵇsen mantém ConditionalUnchecked (rota FTC-formal sem risco de catálogo)");
+}
+
+void register_scenario_groups_dec55() {
+  scenario("dec55_repre_s1_removido", test_dec55_repre_s1_removido);
+  scenario("dec55_vizinhos_afins_e_recusas", test_dec55_vizinhos_afins_e_recusas);
+  scenario("dec55_controles_drift_zero", test_dec55_controles_drift_zero);
+  scenario("dec55_estagio_simbolico_sem_cu", test_dec55_estagio_simbolico_sem_cu);
+}
+
 }  // namespace
 
 void register_scenario_groups_bug_merge_oob() {
   scenario("merge_exps_ancora_morta", test_merge_exps_ancora_morta);
   scenario("wronskian3_fechabilidade", test_wronskian3_fechabilidade);
+  register_scenario_groups_dec55();   // apêndice DEC-55/SHC-078: ordem alheia intacta
 }
 
 SYM_MATH_REGISTER("calculus_integral_series", "calculus", symmath_suite_calculus_integral_series)

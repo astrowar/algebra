@@ -1340,5 +1340,169 @@ std::optional<Expression> symmetric_odd_value(const Expression& integrand,
   return number(0);
 }
 
+// --- [DEC-55 / SHC-078 fatia-i] Rede de polos transcendentais — detecção EXATA por enclausuração ---
+//
+// DONO-DOS-DADOS: as famílias vêm de internal/fn_catalog (kCircularTrig); a malha de cada kind é
+// consequência definicional do catálogo: tan tem polos simples em π/2+kπ (InnerInvSquare ⇒ cos no
+// denominador), zeros de sin são kπ, zeros de cos são π/2+kπ. Unifica-se tudo como múltiplos
+// π·n/2 com PARIDADE de n declarada: ímpar ⇔ malha {π/2+kπ}; par arbitrário ⇔ malha {kπ}.
+// Decisão WITHOUT float: π é enclausurado por RACIONAIS exatos (kPiLo < π < kPiHi, dígitos
+// decimais conferidos no host) e toda comparação vira aritmética Integer arbitrária via
+// canon_rat_* — determinística, portátil, sem amostragem (VETADA pela DEC-55 item 2). Fronteira:
+// quando o veredicto cai na faixa de incerteza da enclausuração (~1e-15 escalada), o resultado é
+// Uncertain — o chamador RECUSA (fail-closed honesto), jamais publica Closed.
+namespace {
+
+const Rational kPiLo{3141592653589793LL, 1000000000000000LL};   // [exact] < π (π=3.141592653589793 23846…)
+const Rational kPiHi{3141592653589794LL, 1000000000000000LL};   // [exact] > π
+
+enum class PoleSide { Below, Above, Unsure };   // π·m </> fronteira x
+
+// Compara π·m com x usando a enclausuração racional EXATA: decided só quando BOTH bounds
+// concordam; m<0 espelha o problema invertendo Less↔Greater (π(−m) </> −x).
+PoleSide pi_scaled_side(const Rational& m, const Rational& x) {
+  if (m.is_zero()) return x.is_negative() ? PoleSide::Above
+                     : (x.is_zero() ? PoleSide::Unsure : PoleSide::Below);
+  const bool flip = m.is_negative();
+  const Rational am = flip ? canon_rat_neg(m) : m;
+  const Rational ax = flip ? canon_rat_neg(x) : x;
+  const Rational lo = canon_rat_mul(am, kPiLo);
+  const Rational hi = canon_rat_mul(am, kPiHi);
+  if (flip) {
+    if (hi < ax) return PoleSide::Above;
+    if (lo > ax) return PoleSide::Below;
+    return PoleSide::Unsure;
+  }
+  if (hi < x) return PoleSide::Below;
+  if (lo > x) return PoleSide::Above;
+  return PoleSide::Unsure;
+}
+
+struct RiskNode {
+  bool odd_lattice;    // true: malha ímpar {π/2+kπ}; false: malha completa {kπ}
+  Expression arg;      // argumento da fn-de-risco (espera-se afim racional em var)
+  bool integer_order;  // expoente negativo INTEIRO ⇒ divergência provada; fracionário ⇒ pode convergir
+};
+
+// Nó-de-risco da catalogação: Tan nu (polo próprio) e recíprocos Pow(sin|cos|tan, expoente
+// negativo) — os zeros dessas funções são exatamente as singularidades dos recíprocos. Hiperbólicas
+// ficam FORA por dado de catálogo: cosh ≥ 1 > 0 e sinh só anula em imaginários (sem zero real).
+void collect_risk_node(const Expression& node, std::vector<RiskNode>& out) {
+  if (node.is_null()) return;
+  if (node.type() == NodeType::Fn && node.args().size() == 1 &&
+      internal::fn_in_family(node.fn_kind(), internal::kCircularTrig)) {
+    if (node.fn_kind() == FnKind::Tan)
+      out.push_back(RiskNode{true, node.args()[0], true});   // polos simples de tan: π/2+kπ
+  }
+  if (node.type() == NodeType::Pow && node.args().size() == 2) {
+    if (const auto power = node.args()[1].try_rational())
+      if (power->is_negative()) {
+        const Expression base = node.args()[0];   // cópia: args() devolve vetor temporário
+        if (base.type() == NodeType::Fn && base.args().size() == 1 &&
+            internal::fn_in_family(base.fn_kind(), internal::kCircularTrig)) {
+          if (base.fn_kind() == FnKind::Cos)
+            out.push_back(RiskNode{true, base.args()[0], power->is_integer()});   // zeros π/2+kπ
+          else if (base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Tan)
+            out.push_back(RiskNode{false, base.args()[0], power->is_integer()});  // zeros kπ
+        }
+      }
+  }
+  for (const Expression& child : node.args()) collect_risk_node(child, out);
+}
+
+enum class LatticeHit { Hit, Miss, Unsure };
+
+constexpr int kScanCap = 4096;      // teto defensivo de candidatos (largura < π ⇒ ~3 na prática)
+
+Rational lattice_multiple(const Integer& n) { return Rational(n, Integer{2}); }
+
+// Varredura DA malha sobre [lo_img, hi_img]: pontos espaçados π; sem short-circuit de largura
+// restam poucos candidatos. Hit exige lados decididos nos dois extremos; qualquerlado Unsure
+// contamina o intervalo inteiro para Unsure (fail-closed: nunca Miss sem cobertura decidida).
+LatticeHit scan_lattice(bool odd_lattice, const Rational& lo_img, const Rational& hi_img) {
+  Integer step{2};
+  Integer two{2};
+  Integer n{0};
+  const auto seed = canon_rat_div(canon_rat_mul(lo_img, Rational{2}), kPiHi);   // ≈ 2·lo/π
+  if (!seed || !seed->numerator().fits_long_long())
+    return LatticeHit::Unsure;   // borda astronomica fora do alcance exato prático: recusa
+  n = seed->numerator() / seed->denominator();   // truncamento EXATO de Integer (sem float)
+  n = n - Integer{4};                           // margem: cobertura do erro de enclausuração do seed
+  const Integer rem = n % two;
+  const bool even = rem.is_zero();
+  if (odd_lattice == even) n = n - Integer{1};  // parity da malha: ímpar ⇔ {π/2+kπ}
+  int corrections = 0;
+  while (pi_scaled_side(lattice_multiple(n), lo_img) == PoleSide::Below) {
+    if (++corrections > kScanCap) return LatticeHit::Unsure;
+    n = n + step;
+  }
+  bool unsure = false;
+  for (int scanned = 0; scanned < kScanCap; ++scanned) {
+    const PoleSide lower_side = pi_scaled_side(lattice_multiple(n), lo_img);
+    const PoleSide upper_side = pi_scaled_side(lattice_multiple(n), hi_img);
+    if (lower_side == PoleSide::Below) { n = n + step; continue; }      // ponto abaixo do intervalo
+    if (upper_side == PoleSide::Above)
+      return unsure ? LatticeHit::Unsure : LatticeHit::Miss;          // cobertura completa acima
+    if (lower_side == PoleSide::Unsure || upper_side == PoleSide::Unsure) unsure = true;
+    else return LatticeHit::Hit;                                      // interior PROVADO nos dois lados
+    n = n + step;
+  }
+  return LatticeHit::Unsure;
+}
+
+// Argumento CONSTANTE a=0: a singularidade exigiria b ∈ ℚ coincidir com ponto da malha — os
+// pontos π·n/2 com n≠0 são irracionais, logo NUNCA igualam b [exact: π irracional]. Exceção:
+// malha completa contém 0; b=0 faz o fator recíproco indefinido em todo o intervalo ⇒ recusa.
+TransPoleVerdict constant_argument_verdict(const RiskNode& r, const Rational& b) {
+  if (!r.odd_lattice && b.is_zero()) return TransPoleVerdict::Uncertain;
+  return TransPoleVerdict::Clear;
+}
+
+// Classificação de UM nó-de-risco: imagem do argumento afim a·x+b sobre [lo,hi] (Rationais
+// exatos) contra a malha. Fora da dobra afim-racional ⇒ Uncertain (não decidível aqui ⇒ recusa).
+TransPoleVerdict classify_risk_node(const RiskNode& r, const Expression& var,
+                                    const Rational& lo, const Rational& hi) {
+  const auto dense = solver_detail::univariate_coeffs(r.arg, var, Assumptions{});
+  if (!dense || dense->size() > 2) return TransPoleVerdict::Uncertain;
+  const Rational b = dense->empty() ? Rational{} : (*dense)[0];
+  const Rational a = dense->size() < 2 ? Rational{} : (*dense)[1];
+  if (a.is_zero()) return constant_argument_verdict(r, b);
+  const Rational pa = canon_rat_add(canon_rat_mul(a, lo), b);
+  const Rational pb = canon_rat_add(canon_rat_mul(a, hi), b);
+  const Rational lo_img = pa < pb ? pa : pb;
+  const Rational hi_img = pa < pb ? pb : pa;   // min/max da imagem (a pode ser negativo)
+  const Rational width = canon_rat_add(hi_img, canon_rat_neg(lo_img));
+  if (!(width < kPiHi))   // largura ≥ π PROVADA ⇒ fecha conteúdo de malha de espaçamento π
+    return r.integer_order ? TransPoleVerdict::Pole : TransPoleVerdict::Uncertain;
+  switch (scan_lattice(r.odd_lattice, lo_img, hi_img)) {
+    case LatticeHit::Hit:
+      return r.integer_order ? TransPoleVerdict::Pole : TransPoleVerdict::Uncertain;
+    case LatticeHit::Unsure: return TransPoleVerdict::Uncertain;
+    case LatticeHit::Miss:  return TransPoleVerdict::Clear;
+  }
+  return TransPoleVerdict::Uncertain;
+}
+
+}  // namespace
+
+TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
+                                             const Rational& lower, const Rational& upper) {
+  std::vector<RiskNode> risks;
+  collect_risk_node(integrand, risks);
+  bool saw_uncertain = false;
+  for (const RiskNode& risk : risks) {
+    const TransPoleVerdict verdict = classify_risk_node(risk, var, lower, upper);
+    if (verdict == TransPoleVerdict::Pole) return TransPoleVerdict::Pole;
+    if (verdict == TransPoleVerdict::Uncertain) saw_uncertain = true;
+  }
+  return saw_uncertain ? TransPoleVerdict::Uncertain : TransPoleVerdict::Clear;
+}
+
+bool has_catalog_pole_risk(const Expression& integrand) {
+  std::vector<RiskNode> risks;
+  collect_risk_node(integrand, risks);
+  return !risks.empty();
+}
+
 }  // namespace calc_integ
 }  // namespace symmath
