@@ -13,8 +13,9 @@
 //     nao carrega |x| dentro de Log nem dominios declarados; a convencao fica registrada aqui.
 //   * fora do escopo deliberado (gaps do relatorio): partes/reducao (x*sin x, 2x*e^(x^2)),
 //     fracoes parciais gerais, limites simbolicos — tudo isso devolve ausencia estruturada,
-//     nunca palpite. Consequentemente options.conditions/assumptions ainda nao tem efeito
-//     observavel nesta fase (documentado). [XDO-07 / QV2 item 6]: a rota PV da FTC definida passa
+//     nunca palpite. Consequentemente options.conditions segue sem efeito observável nesta fase
+//     (documentado); EXCEÇÃO [DEC-29]: options.domain==Real + assumptions.nonzero(parametro) gated
+//     a rota atan de discriminante negativo simbólico (row_atan_symbolic mais abaixo). [XDO-07 / QV2 item 6]: a rota PV da FTC definida passa
 //     a cobrir polo simples interior na fatia c/(a·x+b) publicando PrincipalValueOnly + valor
 //     exato — politica B (pedido explicito via options.principal_value) e C (pedido geral)
 //     publicam o MESMO status declarativo: o nome do enum É a condition informativa (nunca
@@ -110,18 +111,18 @@ std::optional<Expression> elementary_primitive(FnKind kind, const Expression& ar
 }
 
 std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
-                                         const calc_integ::IntegrationTrail& trail);
+                                         const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 Expression collapse_tower(const Expression& node);
 std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
-                                               const calc_integ::IntegrationTrail& trail);
+                                               const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
-                                                 const calc_integ::IntegrationTrail& trail);
+                                                 const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail);
+                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
-                                            const calc_integ::IntegrationTrail& trail);
+                                            const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
-                                              const calc_integ::IntegrationTrail& trail);
+                                              const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
@@ -130,12 +131,12 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
 
 // ∫(f+g) = ∫f + ∫g: soma achatada, recursão por termo; qualquer termo sem linha → ausência.
 std::optional<Expression> row_sum(const Expression& e, const Expression& x, int depth,
-                                  const calc_integ::IntegrationTrail& trail) {
+                                  const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   std::vector<Expression> terms;
   canon_flatten(e, NodeType::Add, terms);
   std::vector<Expression> primitives;
   for (const auto& term : terms) {
-    const auto part = integrate_node(term, x, depth + 1, trail);
+    const auto part = integrate_node(term, x, depth + 1, trail, options);
     if (!part) {
       TRACE_STEP("integrate/term_recursion", term, Expression(),
                  "linearidade: termo sem linha — ausencia honesta da soma");
@@ -151,7 +152,7 @@ std::optional<Expression> row_sum(const Expression& e, const Expression& x, int 
 // Escalares constantes saem do produto; UM núcleo não-constant é recursivo. Dois núcleos
 // (produto genuíno, ex. x·sin x) exigiria partes — fora do escopo: ausência honesta.
 std::optional<Expression> row_scaled(const Expression& e, const Expression& x, int depth,
-                                     const calc_integ::IntegrationTrail& trail) {
+                                     const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
   std::vector<Expression> constants;
@@ -165,7 +166,7 @@ std::optional<Expression> row_scaled(const Expression& e, const Expression& x, i
     core = factor;
   }
   if (!core || core->type() == NodeType::Rational) return std::nullopt;   // constante pura
-  const auto primitive_core = integrate_node(*core, x, depth + 1, trail);
+  const auto primitive_core = integrate_node(*core, x, depth + 1, trail, options);
   if (!primitive_core) return std::nullopt;
   return scale_by(calc_detail::fold_exact(make_mul(constants)), *primitive_core);
 }
@@ -420,7 +421,7 @@ std::optional<ScaledQuadratic> scaled_quadratic_denominator(const Expression& de
 // [INT-07] numerador RACIONAL constante k entra como escala proporcional: ∫k·du/(A+B·u²) =
 // k·primitiva unitária (ex. ∫5/(1+x²)dx = 5·atan(x)); numerador POLINOMIAL não-constante
 // continua caindo fora daqui — o caminho correto é log-ratio/parciais (outra linha da tabela).
-std::optional<Expression> row_atan(const Expression& e, const Expression& x) {
+std::optional<Expression> row_atan_numeric(const Expression& e, const Expression& x) {
   const auto reciprocal = split_reciprocal(e);
   if (!reciprocal) return std::nullopt;
   std::optional<Rational> head;                              // numerador constante dobrado em k
@@ -445,6 +446,79 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x) {
   TRACE_STEP("integrate/row_atan", e, primitive,
              "regra atan generalizada A+B·u²: numerador constante dobra a escala (INT-07)");
   return primitive;   // atan: sem fábrica pública no núcleo
+}
+
+// --- [DEC-29] Discriminante simbólico NEGATIVO: rota atan da soma-de-quadrados ---------------------
+// den ≡ A·u² + b² com A racional QUADRADO PERFEITO k² > 0 (quadratic_term_shape exige positivo;
+// k = √A via rational_square_root — lead não-quadrado permanece AUSÊNCIA honesta, mesma política
+// da perna numérica), u afim em x (slope ≠ 0) e b NÃO-racional livre de x (ex.: x²+a²,
+// discriminante −4A·b² sem raiz em Q(a)). Primitiva N·atan(k·u/b)/(k·slope·b): derivada é
+// exatamente N/(A·(u²+b²)) para todo b≠0 — o sinal de b entra ÍMPAR em atan(k·u/b) e PAREADO no
+// coeficiente, logo a forma vale ∀b real≠0 (adversarial b<0 coberto por teste). GATE DECLARADO
+// do chamador (DEC-29): AntiderivativeDomain::Real + nonzero(b) em IntegrateOptions.assumptions.
+// Sem os dois, esta linha devolve nullopt e a AUSÊNCIA nomeada anterior permanece contrato
+// (golden param-ln-x2-plus-a2 intocado; ConditionalUnchecked REJEITADO).
+struct SymbolicSquareDen {
+  Rational root_lead;   // k = √A > 0 racional exato (lead quadrado perfeito)
+  Expression affine;    // u = base afim em x (o que está ao quadrado)
+  Rational slope;       // coeficiente linear de u em x
+  Expression square;    // b = base do termo quadrado simbólico, livre de x
+};
+
+std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
+                                                          const Expression& x) {
+  if (den.type() != NodeType::Add || den.args().size() != 2) return std::nullopt;
+  const auto& terms = den.args();
+  const Rational two{2};
+  for (int slot = 0; slot < 2; ++slot) {
+    const auto quad = quadratic_term_shape(terms[slot]);
+    const auto affine =
+        quad ? calc_detail::affine_shape(quad->first, x) : std::nullopt;
+    if (!quad || !affine || affine->slope.is_zero()) continue;
+    const auto lead_root = rational_square_root(quad->second);
+    if (!lead_root) continue;                               // lead não-quadrado: ausência honesta
+    const auto& other = terms[1 - slot];
+    if (other.type() != NodeType::Pow || other.args().size() != 2) continue;
+    const auto power = other.args()[1].try_rational();
+    if (!power || *power != two) continue;
+    const Expression base = other.args()[0];
+    if (base.try_rational() || !calc_detail::free_of(base, x)) continue;   // numeral: linha antiga
+    return SymbolicSquareDen{*lead_root, quad->first, affine->slope, base};
+  }
+  return std::nullopt;
+}
+
+std::optional<Expression> row_atan_symbolic(const Expression& e, const Expression& x,
+                                            const IntegrateOptions& options) {
+  if (options.domain != AntiderivativeDomain::Real) return std::nullopt;
+  const auto reciprocal = split_reciprocal(e);
+  if (!reciprocal) return std::nullopt;
+  const auto den = read_symbolic_square_den(reciprocal->denominator, x);
+  if (!den) return std::nullopt;
+  if (!options.assumptions.has_nonzero(den->square)) return std::nullopt;
+  Expression numerator = number(1);                       // constante livre de x (ex.: −2a² da IBP)
+  for (const Expression& factor : reciprocal->numerators) {
+    if (!calc_detail::free_of(factor, x)) return std::nullopt;
+    numerator = calc_detail::fold_exact(make_mul({numerator, factor}));
+  }
+  const Rational scale_divisor = one_over(canon_rat_mul(den->slope, den->root_lead));
+  const Expression inverse_square = make_pow(den->square, number(-1));
+  const Expression inner = calc_detail::fold_exact(
+      make_mul({canon_rat_expr(den->root_lead), inverse_square, den->affine}));
+  Expression primitive =
+      scale_by(canon_rat_expr(scale_divisor), make_fn(FnKind::ArcTan, {inner}));
+  primitive = calc_detail::fold_exact(make_mul({primitive, inverse_square, numerator}));
+  TRACE_STEP("integrate/row_atan_symbolic", e, primitive,
+             "DEC-29: discriminante negativo A·u²+b² → atan(√A·u/b)/(√A·slope·b) sob nonzero(b)+Real");
+  return primitive;
+}
+
+// Dispatcher da linha atan: a perna NUMÉRICA (discriminante positivo racional) mantém precedência
+// byte-idêntica; a perna simbólica só sai sob o gate declarado do chamador (DEC-29).
+std::optional<Expression> row_atan(const Expression& e, const Expression& x,
+                                   const IntegrateOptions& options) {
+  if (const auto numeric = row_atan_numeric(e, x)) return numeric;
+  return row_atan_symbolic(e, x, options);
 }
 
 // --- NÍVEL L4: substituição direta genérica u-sub f(g(x))·g′(x) --------------------------
@@ -545,12 +619,12 @@ std::optional<Expression> row_derivative_pair(const Expression& e, const Express
 // (x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade + regra de potência fecham). Técnica algébrica genérica:
 // nenhuma forma específica é casada. Ciclos evitados pela trilha (integrandos já vistos abortam).
 std::optional<Expression> row_expand_fallback(const Expression& e, const Expression& x, int depth,
-                                              const calc_integ::IntegrationTrail& trail) {
+                                              const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   const Expression expanded = expand(e);
   if (expanded.is_null() || expr_equal(expanded, e)) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  return integrate_node(expanded, x, depth + 1, deeper);
+  return integrate_node(expanded, x, depth + 1, deeper, options);
 }
 
 // --- NÍVEL L9/L8: pipeline de quociente racional -----------------------------------------------
@@ -561,9 +635,9 @@ std::optional<Expression> row_expand_fallback(const Expression& e, const Express
 std::optional<Expression> improper_primitive(const Expression& integrand,
                                              const calc_integ::ImproperSplit& split,
                                              const Expression& den, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail) {
+                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   (void)integrand;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
-  auto whole = integrate_node(split.quotient, x, depth + 1, trail);
+  auto whole = integrate_node(split.quotient, x, depth + 1, trail, options);
   if (!whole) return std::nullopt;
   if (const auto literal = split.remainder.try_rational())
     if (literal->is_zero()) {
@@ -572,7 +646,7 @@ std::optional<Expression> improper_primitive(const Expression& integrand,
       return whole;
     }
   const Expression fraction = split.remainder / den;            // resto/den volta à tabela
-  auto rest = integrate_node(fraction, x, depth + 1, trail);
+  auto rest = integrate_node(fraction, x, depth + 1, trail, options);
   if (!rest) return std::nullopt;
   const Expression primitive = fold_exact(make_add({*whole, *rest}));
   TRACE_STEP("integrate/L9_division", integrand, primitive,
@@ -581,10 +655,10 @@ std::optional<Expression> improper_primitive(const Expression& integrand,
 }
 
 std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, const Expression& x,
-                                           int depth, const calc_integ::IntegrationTrail& trail) {
+                                           int depth, const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   std::vector<Expression> primitives;
   for (const Expression& term : plan.terms) {
-    auto part = integrate_node(term, x, depth + 1, trail);
+    auto part = integrate_node(term, x, depth + 1, trail, options);
     if (!part) {
       TRACE_STEP("integrate/L8_partial_term", term, Expression(),
                  "termo de parciais sem linha: ausencia honesta do plano");
@@ -604,17 +678,17 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
 }
 
 std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
-                                       const calc_integ::IntegrationTrail& trail) {
+                                       const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   const auto reciprocal = split_reciprocal(e);
   if (!reciprocal) return std::nullopt;
   const Expression numer = reciprocal->numerators.empty()
                                ? number(1)
                                : fold_exact(make_mul(reciprocal->numerators));
   if (const auto split = calc_integ::split_improper(numer, reciprocal->denominator, x))
-    return improper_primitive(e, *split, reciprocal->denominator, x, depth, trail);
+    return improper_primitive(e, *split, reciprocal->denominator, x, depth, trail, options);
   const auto plan = calc_integ::plan_proper_rational(numer, reciprocal->denominator, x);
   if (!plan) return std::nullopt;
-  return proper_primitive(*plan, x, depth, trail);
+  return proper_primitive(*plan, x, depth, trail, options);
 }
 
 // --- NÍVEL L7: integração por partes LIATE determinística --------------------------------------
@@ -656,17 +730,17 @@ std::optional<PartsPick> pick_liate(const Expression& e, const Expression& x) {
 // Passos por partes com trilha anti-ciclo: integrandos já vistos no caminho abortam a busca
 // (sen x·cos x é circular sob LIATE) em vez de girar até o teto de profundidade.
 std::optional<Expression> row_parts(const Expression& e, const Expression& x, int depth,
-                                    const calc_integ::IntegrationTrail& trail) {
+                                    const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   const auto pick = pick_liate(e, x);
   if (!pick) return std::nullopt;
-  const auto v_prim = integrate_node(pick->v, x, depth + 1, trail);
+  const auto v_prim = integrate_node(pick->v, x, depth + 1, trail, options);
   if (!v_prim) return std::nullopt;
   const Expression du = differentiate(pick->u, x);
   if (du.is_null()) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  const auto rest = integrate_node(fold_exact(make_mul({*v_prim, du})), x, depth + 1, deeper);
+  const auto rest = integrate_node(fold_exact(make_mul({*v_prim, du})), x, depth + 1, deeper, options);
   if (!rest) return std::nullopt;
   const Expression primitive = fold_exact(make_add({make_mul({pick->u, *v_prim}), scale_by(number(-1), *rest)}));
   TRACE_STEP("integrate/LIATE_pick", e, primitive,
@@ -701,7 +775,7 @@ std::optional<Expression> ibp_seed_node(const Expression& e) {
 // x⁻¹·(log x)⁻¹ ⇒ log(log x) pela jacobiana d(log x) = 1/x. Só dispara DEPOIS de row_rational
 // (parciais tenta primeiro); o trail corta re-entradas.
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
-                                              const calc_integ::IntegrationTrail& trail) {
+                                              const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   if (e.type() != NodeType::Pow || e.args().size() != 2) return std::nullopt;
   if (e.args()[0].type() != NodeType::Mul) return std::nullopt;
   const auto power = e.args()[1].try_rational();
@@ -712,18 +786,18 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
     distributed.push_back(make_pow(factor, canon_rat_expr(*power)));
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  return integrate_node(calc_detail::fold_exact(make_mul(distributed)), x, depth + 1, deeper);
+  return integrate_node(calc_detail::fold_exact(make_mul(distributed)), x, depth + 1, deeper, options);
 }
 
 std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x, int depth,
-                                        const calc_integ::IntegrationTrail& trail) {
+                                        const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   const auto seed = ibp_seed_node(e);
   if (!seed || calc_integ::on_trail(trail, e)) return std::nullopt;
   const Expression du = differentiate(*seed, x);
   if (du.is_null()) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  const auto rest = integrate_node(fold_exact(make_mul({x, du})), x, depth + 1, deeper);
+  const auto rest = integrate_node(fold_exact(make_mul({x, du})), x, depth + 1, deeper, options);
   if (!rest) return std::nullopt;
   const Expression primitive = fold_exact(make_add({make_mul({*seed, x}), scale_by(number(-1), *rest)}));
   TRACE_STEP("integrate/ibp_alone", e, primitive,
@@ -743,14 +817,14 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
 // prova. Ambos seguem o padrão fallback: reescrita sonora → recursa com trilha; sem mudança
 // estrutural, ausência honesta.
 std::optional<Expression> row_identity_candidate(const Expression& e, const Expression& x, int depth,
-                                                const calc_integ::IntegrationTrail& trail) {
+                                                const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   const Expression rewritten =
       calc_integ::power_basis_normalize(calc_integ::hyperbolic_definition_pass(e));
   if (expr_equal(rewritten, e)) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  return integrate_node(calc_detail::fold_exact(expand(rewritten)), x, depth + 1, deeper);
+  return integrate_node(calc_detail::fold_exact(expand(rewritten)), x, depth + 1, deeper, options);
 }
 
 // --- LINHA PARAMÉTRICA: fração própria (Mx+N)/(Ax²+Bx+C) com coeficientes-parametra e -----------
@@ -806,47 +880,47 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
 // regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
 // x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
 std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
-                                         const calc_integ::IntegrationTrail& trail) {
+                                         const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
   // que as linhas vejam formas únicas; identidade matemática sob expoente externo inteiro.
   const Expression e = collapse_tower(e_in);
   if (e.is_null() || depth > kMaxDepth) return std::nullopt;
   if (free_of(e, x)) return row_constant(e, x);
   switch (e.type()) {
-    case NodeType::Add: return row_sum(e, x, depth, trail);
+    case NodeType::Add: return row_sum(e, x, depth, trail, options);
     case NodeType::Mul:
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
-      if (const auto atan_row = row_atan(e, x)) return atan_row;
-      if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto atan_row = row_atan(e, x, options)) return atan_row;
+      if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
-      if (const auto split = row_reciprocal_split(e, x, depth, trail)) return split;
-      if (const auto combined = row_exponent_combine(e, x, depth, trail)) return combined;
-      if (const auto reduced = row_affine_power_reduce(e, x, depth, trail)) return reduced;
+      if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
+      if (const auto combined = row_exponent_combine(e, x, depth, trail, options)) return combined;
+      if (const auto reduced = row_affine_power_reduce(e, x, depth, trail, options)) return reduced;
       if (const auto composite = row_composite(e, x)) return composite;
-      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
+      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
       if (const auto pair = row_derivative_pair(e, x)) return pair;
-      if (const auto parts = row_parts(e, x, depth, trail)) return parts;
-      if (const auto scaled = row_scaled(e, x, depth, trail)) return scaled;
+      if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
+      if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
       if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
         // [7e] órbita fechada sob D + coeficientes indeterminados exatos (G&R 2.66x): o valor
         // volta ao fluxo geral e continua sendo confirmado pelo oráculo oficial.
         return closure;
       }
-      if (const auto expanded = row_expand_fallback(e, x, depth, trail)) return expanded;
-      return row_identity_candidate(e, x, depth, trail);
+      if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
+      return row_identity_candidate(e, x, depth, trail, options);
     case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
       if (const auto ratio = row_log_ratio(e, x)) return ratio;
-      if (const auto atan_row = row_atan(e, x)) return atan_row;
-      if (const auto rational = row_rational(e, x, depth, trail)) return rational;
+      if (const auto atan_row = row_atan(e, x, options)) return atan_row;
+      if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
       if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
-      if (const auto split = row_reciprocal_split(e, x, depth, trail)) return split;
-      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail)) return sqrt_row;
-      if (const auto reduced = row_power_reduction(e, x, depth, trail)) return reduced;
-      if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;   // [7e] log^n etc.
+      if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
+      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
+      if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
+      if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
       if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh
       if (const auto power = row_power(e, x)) return power;
-      if (const auto expanded = row_expand_fallback(e, x, depth, trail)) return expanded;
-      return row_identity_candidate(e, x, depth, trail);
+      if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
+      return row_identity_candidate(e, x, depth, trail, options);
     case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
       return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
     case NodeType::Fn: {
@@ -854,8 +928,8 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       if (args.size() != 1) return std::nullopt;
       const auto body = elementary_primitive(e.fn_kind(), args[0]);
       if (!body) {
-        if (const auto alone = ibp_alone_row(e, x, depth, trail)) return alone;
-        return row_expand_fallback(e, x, depth, trail);
+        if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
+        return row_expand_fallback(e, x, depth, trail, options);
       }
       if (expr_equal(args[0], x)) return body;
       const auto affine = affine_shape(args[0], x);       // substituição linear simples
@@ -897,7 +971,7 @@ Expression collapse_tower(const Expression& node) {
 // Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio
 // comum; o oráculo confirma). x·√x = x^{3/2}; (1+x)·(1+x)^{1/2} = (1+x)^{3/2} ⇒ linha de potência.
 std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
-                                               const calc_integ::IntegrationTrail& trail) {
+                                               const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
   std::vector<std::pair<Expression, Rational>> groups;   // (base, soma dos expoentes)
@@ -933,14 +1007,14 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
   if (!combined) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  return integrate_node(calc_detail::fold_exact(make_mul(merged)), x, depth + 1, deeper);
+  return integrate_node(calc_detail::fold_exact(make_mul(merged)), x, depth + 1, deeper, options);
 }
 
 // Redução afim N·Q^p (Q = a·x+b, p racional): divisão euclidiana exata N = q·Q + r separa em
 // q·Q^{p+1} + r·Q^p; fecha quando o quociente é CONSTANTE (família G&R 2.24x: ∫x/√(1+x) etc.).
 // Quociente de grau ≥ 1 permanece ausência honesta (território de redução completa/Hermite).
 std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
-                                                 const calc_integ::IntegrationTrail& trail) {
+                                                 const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
   std::vector<Expression> rest;
@@ -966,11 +1040,11 @@ std::optional<Expression> row_affine_power_reduce(const Expression& e, const Exp
   deeper.push_back(e);
   const auto high = integrate_node(
       scale_by(split->quotient, make_pow(base, canon_rat_expr(canon_rat_add(*exponent, one)))),
-      x, depth + 1, deeper);
+      x, depth + 1, deeper, options);
   if (!high) return std::nullopt;
   const auto low = integrate_node(scale_by(split->remainder,
                                           make_pow(base, canon_rat_expr(*exponent))),
-                                  x, depth + 1, deeper);
+                                  x, depth + 1, deeper, options);
   if (!low) return std::nullopt;
   return fold_exact(make_add({*high, *low}));
 }
@@ -1013,7 +1087,7 @@ std::optional<ReductionFrame> reduction_frame(const Expression& e) {
 }
 
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail) {
+                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   const auto frame = reduction_frame(e);
   if (!frame) return std::nullopt;
   const Rational n(frame->power);
@@ -1030,7 +1104,7 @@ std::optional<Expression> row_power_reduction(const Expression& e, const Express
   const auto inner = integrate_node(
       frame->power == 2 ? number(1)
                         : make_pow(frame->f, number(frame->power - 2)),
-      x, depth + 1, deeper);
+      x, depth + 1, deeper, options);
   if (!inner) return std::nullopt;
   const auto tail = canon_rat_div(
       canon_rat_mul(frame->tail_sign, canon_rat_add(n, canon_rat_neg(one))), n);
@@ -1100,7 +1174,7 @@ std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expressio
 }
 
 std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
-                                             const calc_integ::IntegrationTrail& trail) {
+                                             const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
@@ -1142,10 +1216,10 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
   const auto high = integrate_node(fold_exact(make_mul({canon_rat_expr(*s), prime, root_pow})),
-                                   x, depth + 1, deeper);
+                                   x, depth + 1, deeper, options);
   if (!high) return std::nullopt;
   if (r.is_zero()) return high;
-  const auto low = integrate_node(scale_by(canon_rat_expr(r), root_pow), x, depth + 1, deeper);
+  const auto low = integrate_node(scale_by(canon_rat_expr(r), root_pow), x, depth + 1, deeper, options);
   if (!low) return std::nullopt;
   return fold_exact(make_add({*high, *low}));
 }
@@ -1153,8 +1227,9 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
 // Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.
 // Preprocessamento canônico: colapso de torres ANTES das linhas; confirmação SEMPRE contra o
 // integrando original (collapse é identidade matemática sob expoente externo inteiro).
-std::optional<Expression> verified_primitive(const Expression& e, const Expression& x) {
-  const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{});
+std::optional<Expression> verified_primitive(const Expression& e, const Expression& x,
+                                             const IntegrateOptions& options = {}) {
+  const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{}, options);
   if (!candidate) return std::nullopt;
   if (confirms_antiderivative(e, *candidate, x)) {
     TRACE_STEP("integrate/oracle_confirm", e, *candidate,
@@ -1211,7 +1286,7 @@ const char* integration_status_name(IntegrationStatus status) {
 IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const IntegrateOptions& options) {
   if (expression.is_null() || variable.is_null()) reject("integrate: operando nulo");
-  const auto primitive = verified_primitive(expression, variable);
+  const auto primitive = verified_primitive(expression, variable, options);
   if (!primitive) return missing(FailureKind::NotSupported);   // Unevaluated honesto
   IntegrationResult result = resolved(*primitive, options);
   // F4 (docs/TODO.md §BUG): raízes racionais dos denominadores viram hipóteses

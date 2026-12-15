@@ -18,6 +18,7 @@
 #include "calculus/integ_radical.hpp"  // provador de radicais (unidade privada do MESMO módulo)
 #include "calculus/integ_detail.hpp"   // canal F4: calc_integ::pole_conditions (pins DEC-11A)
 
+#include <cmath>
 #include <optional>
 #include <string>
 #include <vector>
@@ -1653,6 +1654,7 @@ static int symmath_suite_calculus_integral_series() {
 void register_scenario_groups();
 void register_unit_scenarios();
 void test_camada_parametrica();
+void test_dec29_ln_x2_mais_a2();
 
 // [HY-01 higiene] corpo original (31 statements) excedia o teto duro; dividido em helpers
 // por capítulo TEMÁTICO com a ORDEM EXATA dos scenario(...) preservada statement a statement.
@@ -1716,6 +1718,7 @@ void register_unit_scenarios() {
   scenario("unidade7_fechamento_orbite", test_unidade7_fechamento_orbite);
   scenario("unidade7_reciproca_e_log_potencias", test_unidade7_reciproca_log_pot);
   scenario("camada_parametrica_integracao", test_camada_parametrica);
+  scenario("dec29_ln_x2_mais_a2", test_dec29_ln_x2_mais_a2);   // apêndice DEC-29 no fim (não reordena)
 }
 
 // --- Camada paramétrica (missão paramétrica A): frações parciais com coeficientes-símbolo ------
@@ -1798,6 +1801,209 @@ void parametric_scale_goldens() {
   check(exp_row.resolved(), "∫e^{ax}dx fecha (substituição com jacobiana paramétrica)");
   check(derivation_oracle(exp(make_mul({a, X()})), exp_row.value),
         "∫e^{ax} confirmada derivando");
+}
+
+// --- [DEC-29] ∫ln(x²+a²) sob hipótese DECLARADA nonzero(a) + domínio Real ---------------------------
+// Decisão arbitral DEC-29 (docs/TODO.md): a forma x·ln(x²+a²) − 2x + 2a·atan(x/a) (+C) é
+// publicada SOMENTE quando o chamador declara nonzero(a) via IntegrateOptions.assumptions e
+// AntiderivativeDomain::Real; SEM declaração, a AUSÊNCIA nomeada anterior permanece contrato
+// (golden param-ln-x2-plus-a2 intocado). ConditionalUnchecked foi REJEITADO — nada aqui publica
+// soma não-provada: toda proposta passa pelo oráculo de derivação antes de sair.
+// Referências EXTERNAS (M1): mpmath dps=60 rodado fora do engine — diff(F,x)−f deu residual
+// 0 (<1e-60) em a=-3, a=3, a=1/2, a=-15/2 e x=±; valores pinados abaixo são essas referências
+// arredondadas para double (rótulo numeric-evidence). Segunda perna independente: recomputação
+// pela stdlib do host (<cmath>) no mesmo ponto — nunca esperada copiada da saída do motor.
+namespace {
+
+Expression symbol_a() { return symbol("a"); }
+
+Expression ln_x2_plus_a2() {
+  return log(addv({pow(X(), number(2)), pow(symbol_a(), number(2))}));
+}
+
+IntegrateOptions dec29_options() {
+  IntegrateOptions options = antiderivative_only();
+  options.domain = AntiderivativeDomain::Real;
+  options.assumptions = Assumptions{nonzero(symbol_a())};
+  return options;
+}
+
+// Forma DEC-29 construída À MÃO pelas fábricas (não copiada da saída do motor).
+Expression dec29_form() {
+  const Expression a = symbol_a();
+  const Expression inner = make_mul({make_pow(a, number(-1)), X()});
+  return addv({make_mul({ln_x2_plus_a2(), X()}), make_mul({number(-2), X()}),
+               make_mul({number(2), a, make_fn(FnKind::ArcTan, {inner})})});
+}
+
+// Avaliação dupla da AST publicada com a E x substituídos por racionais exatos (substituição
+// profunda simultânea + evaluate_numeric — padrão já usado neste TU em int02_eval_at).
+double dec29_eval_at(const Expression& e, long long an, long long ad, long long xn, long long xd) {
+  const Expression substituted =
+      substitute(e, {{symbol_a(), rational(an, ad)}, {X(), rational(xn, xd)}});
+  const Expression value = evaluate_numeric(substituted);
+  if (const auto exact = value.try_rational())
+    return static_cast<double>(exact->numerator().to_long_long()) /
+           static_cast<double>(exact->denominator().to_long_long());
+  return numeric_value_of(value).value();
+}
+
+// Recomputação HOST independente do engine (stdlib <cmath>): valida que a constante pinada
+// corresponde ao FECHADO escrito à mão, não a um artefato de avaliação do motor.
+double dec29_host_f(double xv, double av) {
+  return xv * std::log(xv * xv + av * av) - 2.0 * xv + 2.0 * av * std::atan(xv / av);
+}
+
+// Ponto do corpus adversarial de sinal: (a racional, x racional, referência mpmath dps=60).
+struct Dec29Point { long long an, ad, xn, xd; double reference; };
+constexpr Dec29Point kDec29Refs[] = {
+  {-3, 1, 7, 10, 1.5505586284972575},      // a NEGATIVO: sinal entra ímpar em atan(x/a)
+  {-3, 1, 13, 10, 2.9335483162535925},
+  {3, 1, 2, 5, 0.8812476652544597},
+  {1, 2, 9, 10, -0.6838601602858621},      // a fracionário positivo
+  {-15, 2, 2, 1, 8.106041020951644},
+  {3, 1, -11, 10, -2.4643731594155419},    // x negativo
+};
+
+// M2: tolerância MAIS ESTRITA que tol_decimal exige constexpr nomeado com justificativa — as
+// referências são mpmath dps=60 arredondadas para double (erro de conversão <1e-15 relativo);
+// magnitudes O(10⁰..10¹), logo 1e-12 absoluto tem folga de ~10³ sobre o erro de dupla volta.
+constexpr double kDec29MpmathTol = 1e-12;
+
+void dec29_closed_form_checks() {
+  const IntegrationResult r = integrate(ln_x2_plus_a2(), X(), dec29_options());
+  check(r.resolved() && r.status == IntegrationStatus::Closed,
+        "DEC-29: ∫ln(x²+a²) fecha sob nonzero(a)+Real declarado (status Closed pós-oráculo)");
+  check(equivalent(r.value, calc_detail::fold_exact(expand(dec29_form()))),
+        "DEC-29: forma canônica = x·ln(x²+a²) − 2x + 2a·atan(x/a) construída à mão");
+  check(derivation_oracle(ln_x2_plus_a2(), r.value),
+        "DEC-29: oráculo de derivação confirma F′−f≡0 simbolicamente");
+  const Expression plus = addv({pow(X(), number(2)), pow(symbol_a(), number(2))});
+  const IntegrationResult rec = integrate(make_pow(plus, number(-1)), X(), dec29_options());
+  check(rec.resolved() && derivation_oracle(make_pow(plus, number(-1)), rec.value),
+        "DEC-29 peça técnica: rota atan de discriminante negativo simbólico ∫dx/(x²+a²) fecha");
+}
+
+void dec29_sign_adversarial_numeric() {
+  const IntegrationResult r = integrate(ln_x2_plus_a2(), X(), dec29_options());
+  if (!r.resolved()) {
+    check(false, "DEC-29 pré-condição: primitiva publicada para o corpus de pontos");
+    return;
+  }
+  for (const Dec29Point& p : kDec29Refs) {
+    const double engine_value = dec29_eval_at(r.value, p.an, p.ad, p.xn, p.xd);
+    check(std::fabs(engine_value - p.reference) < kDec29MpmathTol,
+          "DEC-29 adversarial de sinal: primitiva publicada == referência mpmath dps=60");
+    const double host_value = dec29_host_f(p.xn / static_cast<double>(p.xd),
+                                           p.an / static_cast<double>(p.ad));
+    check(std::fabs(host_value - p.reference) < kDec29MpmathTol,
+          "DEC-29: recomputação host (<cmath>) reproduz a referência externa (perna M1)");
+  }
+}
+
+// Variante CORROMPIDA da forma DEC-29 para o controle discriminante (regra S4): todo resíduo só
+// conta como cobertura se demonstradamente FALHA sob perturbação deliberada.
+Expression dec29_perturbed(long long coefficient, bool sign_flip, bool drop_linear,
+                          bool multiply_inside) {
+  const Expression a = symbol_a();
+  const Expression inner = make_mul({multiply_inside ? a : make_pow(a, number(-1)), X()});
+  Expression out = addv({make_mul({number(sign_flip ? -coefficient : coefficient), a,
+                                   make_fn(FnKind::ArcTan, {inner})})});
+  if (!drop_linear) out = addv({out, make_mul({number(-2), X()})});
+  return addv({out, make_mul({ln_x2_plus_a2(), X()})});
+}
+
+void dec29_discriminant_control() {
+  const Expression f = ln_x2_plus_a2();
+  check(!derivation_oracle(f, dec29_perturbed(3, false, false, false)),
+        "controle discriminante DEC-29/S4: coeficiente corrompido 2→3 CAI no oráculo");
+  check(!derivation_oracle(f, dec29_perturbed(2, true, false, false)),
+        "controle discriminante DEC-29/S4: sinal trocado em 2a·atan CAI no oráculo");
+  check(!derivation_oracle(f, dec29_perturbed(2, false, true, false)),
+        "controle discriminante DEC-29/S4: termo linear −2x removido CAI no oráculo");
+  check(!derivation_oracle(f, dec29_perturbed(2, false, false, true)),
+        "controle discriminante DEC-29/S4: atan(x·a) no lugar de atan(x/a) CAI no oráculo");
+}
+
+void dec29_absence_with(const IntegrateOptions& options, const char* desc) {
+  const IntegrationResult r = integrate(ln_x2_plus_a2(), X(), options);
+  check(!r.resolved() && r.status == IntegrationStatus::Unevaluated && is_failure(r.failure), desc);
+}
+
+void dec29_negatives_and_gate() {
+  dec29_absence_with(antiderivative_only(),
+                     "DEC-29 negativo: sem declaração, AUSÊNCIA nomeada permanece contrato");
+  IntegrateOptions real_only = antiderivative_only();
+  real_only.domain = AntiderivativeDomain::Real;
+  dec29_absence_with(real_only, "DEC-29 negativo: Real sem nonzero(a) segue AUSENTE (gate completo)");
+  IntegrateOptions nonzero_only = antiderivative_only();
+  nonzero_only.assumptions = Assumptions{nonzero(symbol_a())};
+  dec29_absence_with(nonzero_only, "DEC-29 negativo: nonzero(a) sem domain Real segue AUSENTE");
+  const Expression plus = addv({pow(X(), number(2)), pow(symbol_a(), number(2))});
+  const IntegrationResult rec = integrate(make_pow(plus, number(-1)), X(), antiderivative_only());
+  check(!rec.resolved() && rec.status == IntegrationStatus::Unevaluated,
+        "DEC-29 negativo: ∫dx/(x²+a²) sem hipótese permanece ausente");
+  // a=0 literal: a rota ln(x²) existente PERMANECE contrato sob opções DEC-29 (forma PRE pinada).
+  const Expression legacy =
+      calc_detail::fold_exact(expand(addv({make_mul({log(pow(X(), number(2))), X()}),
+                                          make_mul({number(-2), X()})})));
+  const IntegrationResult zero = integrate(log(pow(X(), number(2))), X(), dec29_options());
+  check(zero.resolved() && equivalent(zero.value, legacy),
+        "DEC-29 negativo: a=0 literal continua pela rota ln(x²) antiga (contrato PRE pinado)");
+}
+
+bool dec29_oracle_wrt(const Expression& e, const Expression& prim, const Expression& v) {
+  const auto derived = calc_detail::fold_exact(expand(differentiate(prim, v)));
+  const auto target = calc_detail::fold_exact(expand(e));
+  if (expr_equal(derived, target) || equivalent(derived, target)) return true;
+  CanonBudget budget{4096};
+  if (canon_rat_functions_equal(derived, target, Assumptions{}, budget)) return true;
+  return calc_detail::confirms_antiderivative(e, prim, v);
+}
+
+void dec29_family_neighbors() {
+  const Expression a = symbol_a();
+  const Expression scaled = make_pow(addv({make_mul({number(4), pow(X(), number(2))}),
+                                           pow(a, number(2))}), number(-1));
+  const IntegrationResult r_scaled = integrate(scaled, X(), dec29_options());
+  check(r_scaled.resolved() && derivation_oracle(scaled, r_scaled.value),
+        "DEC-29 família: ∫dx/(4x²+a²) fecha sob gate (lead A≠1, discrim −16a²)");
+  const Expression shifted =
+      make_pow(addv({make_pow(addv({X(), number(1)}), number(2)), pow(a, number(2))}),
+               number(-1));
+  const IntegrationResult r_shifted = integrate(shifted, X(), dec29_options());
+  check(r_shifted.resolved() && derivation_oracle(shifted, r_shifted.value),
+        "DEC-29 família: ∫dx/((x+1)²+a²) fecha sob gate (base afim deslocada)");
+  const Expression fy = log(addv({pow(Y(), number(2)), pow(a, number(2))}));
+  const IntegrationResult ry = integrate(fy, Y(), dec29_options());
+  check(ry.resolved() && dec29_oracle_wrt(fy, ry.value, Y()),
+        "DEC-29 família: variável renomeada y fecha sob o mesmo gate (parâmetro 'a')");
+}
+
+void dec29_sibling_drift_guard() {
+  const Expression minus = pow(X(), number(2)) - pow(symbol_a(), number(2));
+  const IntegrationResult gated_log = integrate(log(minus), X(), dec29_options());
+  const IntegrationResult plain_log = integrate(log(minus), X(), antiderivative_only());
+  check(gated_log.resolved() && plain_log.resolved() &&
+            equivalent(gated_log.value, plain_log.value),
+        "DEC-29 drift zero: irmão ∫ln(x²−a²) idêntico com/sem hipótese (gate não vaza)");
+  const IntegrationResult gated_rec = integrate(make_pow(minus, number(-1)), X(), dec29_options());
+  const IntegrationResult plain_rec = integrate(make_pow(minus, number(-1)), X(), antiderivative_only());
+  check(gated_rec.resolved() && plain_rec.resolved() &&
+            equivalent(gated_rec.value, plain_rec.value),
+        "DEC-29 drift zero: irmão ∫dx/(x²−a²) idêntico com/sem hipótese (gate não vaza)");
+}
+
+}  // namespace
+
+void test_dec29_ln_x2_mais_a2() {
+  group("dec29_ln_x2_mais_a2");
+  dec29_closed_form_checks();
+  dec29_sign_adversarial_numeric();
+  dec29_discriminant_control();
+  dec29_negatives_and_gate();
+  dec29_family_neighbors();
+  dec29_sibling_drift_guard();
 }
 
 // --- [INT-04] Fusão de termos semelhantes (refino de calc_detail::fold_sum) --------------------------
