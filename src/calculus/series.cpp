@@ -687,6 +687,10 @@ struct GeometricReading {
   Expression ratio;
   long long scale = 1;
   bool scale_unproven = false;
+  // [DEC-36 A3] fator linear do índice (k como FATOR do produto): a soma pertence à família
+  // ARITMÉTICO-GEOMÉTRICA Σ k·r^k — mesma leitura de razão/expoente de A2, fechado diferente.
+  // k² e afins (índice duas vezes ou em base de potência) seguem fora da fatia (nullopt).
+  bool poly_factor = false;
 };
 
 // Leitura do expoente escalado c·index: aceita APENAS produto (tipo Mul) = index × literais
@@ -749,6 +753,13 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
   std::vector<Expression> rest;
   bool ratio_seen = false;
   for (const Expression& factor : factors) {
+    if (expr_equal(factor, index)) {                     // [DEC-36 A3] peso linear k do somatório
+      // k·k e afins defensivos: o fold canônico normalmente já fundiu k*k em k² antes daqui,
+      // mas a recusa nomeada fica declarada caso flatten algum dia preserve fatores duplicados.
+      if (reading.poly_factor) return std::nullopt;
+      reading.poly_factor = true;
+      continue;
+    }
     const bool is_pow = factor.type() == NodeType::Pow && factor.args().size() == 2;
     const bool is_power_of_index = is_pow && expr_equal(factor.args()[1], index);
     Rational scale(1);
@@ -822,6 +833,37 @@ std::optional<Expression> rational_closed_form(const Rational& a, const Rational
   return canon_rat_expr(*value);
 }
 
+// Valor fechado ARITMÉTICO-GEOMÉTRICO Σ_{k>=start} a·k·q^k em Q EXATO (séries formais:
+// q^start·(q + start·(1−q))/(1−q)²). nullopt => r^L indefinida ou denominador nulo (defensivo;
+// |q|<1 já garante (1−q)² ≠ 0 antes desta chamada).
+std::optional<Expression> rational_poly_closed_form(const Rational& a, const Rational& q,
+                                                    long long start) {
+  const auto powered = rational_power(q, start);
+  if (!powered) return std::nullopt;
+  const Rational one_minus_q = canon_rat_add(Rational(1), canon_rat_neg(q));
+  const Rational bracket = canon_rat_add(q, canon_rat_mul(Rational(start), one_minus_q));
+  const auto numerator = canon_rat_mul(canon_rat_mul(a, *powered), bracket);
+  const auto denominator = canon_rat_mul(one_minus_q, one_minus_q);
+  const auto value = canon_rat_div(numerator, denominator);
+  if (!value) return std::nullopt;
+  return canon_rat_expr(*value);
+}
+
+// Valor fechado SIMBÓLICO Σ_{k>=start} a·k·s^k como árvore canônica (só sob hipóteses declaradas).
+// Para start=0 colapsa na identidade clássica s/(1−s)² (derivada da geométrica); start≠0 mantém
+// o bracket completo s+start·(1−s) — nenhum passo algétrico extra é avaliado além do fold.
+Expression symbolic_poly_closed_form(const Expression& a, const Expression& s, long long start) {
+  const Expression one_minus_s =
+      calc_detail::fold_exact(make_add({number(1), make_mul({number(-1), s})}));
+  const Expression bracket = start == 0
+      ? s
+      : calc_detail::fold_exact(make_add({s, make_mul({number(start), one_minus_s})}));
+  const Expression numer = start == 0
+      ? calc_detail::fold_exact(make_mul({a, s}))
+      : calc_detail::fold_exact(make_mul({a, make_pow(s, number(start)), bracket}));
+  return calc_detail::fold_exact(make_mul({numer, make_pow(one_minus_s, number(-2))}));
+}
+
 // Valor fechado SIMBÓLICO a·r^L/(1−r) como árvore canônica (só sob hipóteses declaradas).
 Expression symbolic_closed_form(const Expression& a, const Expression& r, long long start) {
   const Expression powered =
@@ -855,11 +897,13 @@ long long validated_start(const Expression& lower) {
 // a/(1−r) com conditions VAZIAS-provadas; |r|>=1 (bordas ±1 inclusas) é RefusedDivergent sempre.
 // Coeficiente simbólico NÃO entra aqui: DEC-32(ii) exige hypothesis para átomo livre em ANY parte
 // do termo — esse caso desce para symbolic_path mesmo com razão racional convergente.
-SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long start) {
+SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long start,
+                               bool poly) {
   const Rational magnitude = r.is_negative() ? canon_rat_neg(r) : r;
   if (!(magnitude < Rational(1)))
     return named_refusal(SeriesSumStatus::RefusedDivergent, FailureKind::NotSupported);
-  const auto closed = rational_closed_form(a, r, start);
+  const auto closed = poly ? rational_poly_closed_form(a, r, start)
+                           : rational_closed_form(a, r, start);
   if (!closed) return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
   SeriesSumOutcome outcome;
   outcome.value = *closed;
@@ -871,11 +915,12 @@ SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long s
 // Caminho SIMBÓLICO (DEC-32(ii)): publica a/(1−r) SOMENTE com o par |r|<1 declarado; sem ele,
 // AUSÊNCIA nomeada (value nulo + NotSupported) — jamais valor silencioso.
 SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long long start,
-                               const Assumptions& hypotheses) {
+                               const Assumptions& hypotheses, bool poly) {
   if (!band_declared(r, hypotheses))
     return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
   SeriesSumOutcome outcome;
-  outcome.value = symbolic_closed_form(a, r, start);
+  outcome.value = poly ? symbolic_poly_closed_form(a, r, start)
+                       : symbolic_closed_form(a, r, start);
   outcome.status = SeriesSumStatus::ConvergedConditional;
   outcome.failure = FailureKind::None;
   outcome.conditions = band_assumptions(r);
@@ -900,12 +945,12 @@ SeriesSumOutcome classify_reading(const GeometricReading& reading, long long sta
     // r^c indefinida (0^{-k}) OU 0⁰ em k=lower<=0: fora da fatia por construção (mapeamento no header).
     if (!effective || (effective->is_zero() && start <= 0))
       return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
-    return rational_path(*coeff, *effective, start);
+    return rational_path(*coeff, *effective, start, reading.poly_factor);
   }
   const Expression effective_ratio = reading.scale == 1
       ? reading.ratio
       : calc_detail::fold_exact(make_pow(reading.ratio, number(reading.scale)));
-  return symbolic_path(reading.coeff, effective_ratio, start, hypotheses);
+  return symbolic_path(reading.coeff, effective_ratio, start, hypotheses, reading.poly_factor);
 }
 
 // Condições MESCLAM no canal existente ([DEC-36 A1]): acrescenta hipóteses ainda ausentes

@@ -1368,6 +1368,172 @@ void sersum_dec36_a2_teto_escala() {
         "s=r^2048) — falha sob expectativa errada");
 }
 
+// --- [DEC-36 A3] FATIA ARITMÉTICO-GEOMÉTRICA Σ k·r^k (candidato registrado na DEC-36) -----------
+// Esperados INDEPENDENTES: derivação por série formal em Fraction + prova de residual exato
+// R_N = fechada - parcial(N) -> 0 (tmp/exec-series-kpoly/oracle_kpoly.py -> oracle_output.txt);
+// cross-check numerico mpmath dps=80 (sem quad nem nsum cru): |delta| <= 2.1e-81 em todos.
+// Rotulo [numeric-evidence]. Formula (a mao, series formais): soma_{k>=n} k*q^k =
+// q^n*(q + n*(1-q))/(1-q)^2 para |q|<1. Identidade classica de confirmacao independente:
+// soma k*x^k = x/(1-x)^2 e a derivada da geometrica - substituicao x=1/4 da 4/9 (oracle).
+void sersum_dec36_a3_kpoly_convergida() {
+  group("sersum_dec36_a3_kpoly_convergida");
+  const Expression k = symbol("k");
+  // M1 [numeric-evidence] oracle_output.txt: soma k*(1/2)^k=2, 2k*(1/3)^k=3/2, k*(-1/2)^k=-2/9,
+  // 5k*(-2/5)^k=-50/49 - EXATOS por aritmetica rational; conditions VAZIAS-provadas.
+  check(sersum_value_is(series_sum(mul({k, pow(rational(1, 2), k)}), k), Rational{2}) &&
+            sersum_value_is(series_sum(mul({number(2), k, pow(rational(1, 3), k)}), k),
+                            Rational(3, 2)),
+        "[DEC-36 A3] soma k*(1/2)^k=2 e 2k*(1/3)^k=3/2 EXATOS com conditions VAZIAS-provadas "
+        "(residuo exato em Q + mpmath dps80 delta<=2.1e-81)");
+  check(sersum_value_is(series_sum(mul({k, pow(rational(-1, 2), k)}), k), Rational(-2, 9)) &&
+            sersum_value_is(series_sum(mul({number(5), k, pow(rational(-2, 5), k)}), k),
+                            Rational(-50, 49)),
+        "[DEC-36 A3] razao negativa/fracionaria: k*(-1/2)^k=-2/9 e 5k*(-2/5)^k=-50/49 (a mao: "
+        "q/(1-q)^2 com q=-1/2 e 5q/(1-q)^2 com q=-2/5; oracle confere os dois)");
+  // DISCRIMINANTE: judicador REJEITA a formula ingenua q/(1-q)^2 SEM o peso k...
+  check(!sersum_value_is(series_sum(mul({k, pow(rational(1, 3), k)}), k), Rational(3, 2)),
+        "[DEC-36 A3 controle] judicador REJEITA 3/2 (formula SEM peso k = geometrica pura de "
+        "q=1/3) no lugar de 3/4 - falha sob expectativa errada");
+}
+
+void sersum_dec36_a3_base_inferior_e_composicao() {
+  group("sersum_dec36_a3_base_inferior_e_composicao");
+  const Expression k = symbol("k");
+  // Deslocamento pela formula completa: soma_{k>=1} k*(1/2)^k = 2 (termo k=0 e nulo) e
+  // soma_{k>=-1} k*(1/2)^k = 0 (-1*(1/2)^(-1) = -2 cancela exatamente a cauda >=0). Oracle confirma.
+  check(sersum_value_is(series_sum(mul({k, pow(rational(1, 2), k)}), k, number(1)), Rational{2}) &&
+            sersum_value_is(series_sum(mul({k, pow(rational(1, 2), k)}), k, number(-1)),
+                            Rational{0}),
+        "[DEC-36 A3] base inferior: soma_{k>=1} k*(1/2)^k=2 e soma_{k>=-1}=0 EXATOS (formula "
+        "q^n*(q+n*(1-q))/(1-q)^2; a mao -2+soma_{k>=0}=0; oraculo residuo-exato nos dois)");
+  // Composicao com a reindexacao A2: k*(1/2)^{2k} tem razao EFETIVA s=1/4 => 4/9;
+  // com start=-1 => -32/9 (oracle delta 0).
+  const auto reidx = series_sum(mul({k, pow(rational(1, 2), mul({number(2), k}))}), k);
+  const auto reidx_baixo =
+      series_sum(mul({k, pow(rational(1, 2), mul({number(2), k}))}), k, number(-1));
+  check(sersum_value_is(reidx, Rational(4, 9)) && sersum_value_is(reidx_baixo, Rational(-32, 9)) &&
+            reidx.conditions.size() == 0,
+        "[DEC-36 A3+A2] k*(1/2)^{2k}: s=1/4 => 4/9 e soma_{k>=-1} = -32/9 EXATOS (gate DEC-32 "
+        "incide sobre s; a mao q=1/4: (1/4)/(9/16)=4/9 e 4*(1/4-3/4)*16/9=-32/9)");
+  // Wrappers triviais e renomeacao: mesmo valor publicado da forma limpa.
+  const Expression limpo = mul({k, pow(rational(1, 2), k)});
+  const Expression n = symbol("n");
+  check(sersum_value_is(series_sum(mul({limpo, number(1)}), k), Rational{2}) &&
+            sersum_value_is(series_sum(add({limpo, number(0)}), k), Rational{2}) &&
+            sersum_value_is(series_sum(mul({n, pow(rational(1, 2), n)}), n), Rational{2}),
+        "[DEC-36 A3] wrappers ((e)*1, e+0) e indice renomeado k->n publicam o MESMO 2 (invariancia)");
+  // DISCRIMINANTE: formulas parciais (esqueceram o termo n*(1-q) ou o shift) caem vermelhas.
+  check(!sersum_value_is(reidx_baixo, Rational(4, 9)) && !sersum_value_is(reidx_baixo, Rational{2}),
+        "[DEC-36 A3 controle] judicador REJEITA 4/9 e 2 no lugar de -32/9 (perda do shift "
+        "negativo) - falha sob perturbacao");
+}
+
+void sersum_dec36_a3_divergentes_bordas() {
+  group("sersum_dec36_a3_divergentes_bordas");
+  const Expression k = symbol("k");
+  // Termos k*r^k CRESCEM mais que r^k puro nas bordas: recusa DIVERGENTE nomeada sempre
+  // (Abel/Cesaro 1/2 ou -1/4 jamais publicados; [numeric-evidence] termos sem limite medidos).
+  const auto borda_um = series_sum(mul({k, pow(number(1), k)}), k);
+  const auto borda_menos_um = series_sum(mul({k, pow(number(-1), k)}), k);
+  check(borda_um.value.is_null() && borda_um.status == SeriesSumStatus::RefusedDivergent &&
+            borda_menos_um.value.is_null() &&
+            borda_menos_um.status == SeriesSumStatus::RefusedDivergent,
+        "[DEC-36 A3] bordas k*1^k e k*(-1)^k => RefusedDivergent com value NULO - Abel nem "
+        "Cesaro silencioso (termos +-299 em N=300 medidos pelo oracle)");
+  const auto explode = series_sum(mul({k, pow(number(2), k)}), k);
+  const auto oscila_explode = series_sum(mul({k, pow(number(-2), k)}), k);
+  // Base 0 com limite inferior POSITIVO: todos os termos sao identicamente nulos (0^k=0 para
+  // k>=1) - publica 0 por prova direta, mesma política do coeficiente nulo do mapeamento de header.
+  const auto zero_pos = series_sum(mul({k, pow(number(0), k)}), k, number(1));
+  check(sersum_value_is(zero_pos, Rational{0}) && sersum_is_converged(zero_pos),
+        "[DEC-36 A3] soma_{k>=1} k*0^k = 0 CONVERGIDO (termos identicamente nulos; a recusa "
+        "InvalidArgument vale apenas quando 0^0 cairia na base inferior <=0)");
+  check(explode.value.is_null() && explode.status == SeriesSumStatus::RefusedDivergent &&
+            oscila_explode.value.is_null() &&
+            oscila_explode.status == SeriesSumStatus::RefusedDivergent,
+        "[DEC-36 A3] r=+-2 (divergentes) => recusa DIVERGENTE nomeada, sem palpite");
+  check(!sersum_is_converged(explode) && !sersum_is_converged(borda_um),
+        "[DEC-36 A3 controle] judicador REJEITA classificar divergente/borda como convergido");
+}
+
+void sersum_dec36_a3_simbolicas_band() {
+  group("sersum_dec36_a3_simbolicas_band");
+  const Expression k = symbol("k");
+  const Expression x = symbol("x");
+  // DEC-32(ii) letra: ratio simbolico SEM hypothesis => AUSENCIA nomeada no canal existente;
+  // meia band NAO publica; band completa sobre x => publica x/(1-x)^2 com as 2 condicoes viajando.
+  const auto sem_hyp = series_sum(mul({k, pow(x, k)}), k);
+  const auto meia = series_sum(mul({k, pow(x, k)}), k, number(0), Assumptions{less(x, number(1))});
+  check(sem_hyp.value.is_null() && sem_hyp.status == SeriesSumStatus::ConvergedConditional &&
+            sem_hyp.failure == FailureKind::NotSupported && meia.value.is_null() &&
+            meia.failure == FailureKind::NotSupported,
+        "[DEC-36 A3] soma k*x^k sem hypothesis (ou meia band) => AUSENCIA nomeada (mesmo canal "
+        "de DEC-32(ii)) - nunca valor silencioso");
+  const Assumptions banda{less(x, number(1)), greater(x, number(-1))};
+  const auto publicado = series_sum(mul({k, pow(x, k)}), k, number(0), banda);
+  check(sersum_is_converged(publicado) && publicado.conditions.size() == 2,
+        "[DEC-36 A3] soma k*x^k sob band declarada => publicado com as 2 condicoes MESCLADAS");
+  // Forma e contrato (D4): identidade classica x/(1-x)^2 (derivada da geometrica). Valor
+  // independente por substituicao: x=1/4 => (1/4)/(9/16)=4/9 (oracle dps80, delta 0).
+  check_dump(publicado.value, "mul(x,pow(add(1,mul(-1,x)),-2))",
+             "[DEC-36 A3] forma canonica x*(1-x)^-2 - substituicao x=1/4 fecha em 4/9 contra oracle");
+  check(!sersum_is_converged(meia),
+        "[DEC-36 A3 controle] judicador REJEITA publicar a partir de band incompleta");
+}
+
+void sersum_dec36_a3_fora_da_familia_registrados() {
+  group("sersum_dec36_a3_fora_da_familia_registrados");
+  const Expression k = symbol("k");
+  // k^2 sai da fatia linear: soma k^2*(1/2)^k = 6 E verdade matematica ([numeric-evidence]
+  // oracle mediu 6.0) mas a fatia cobre so peso linear em k - AUSENCIA honesta, candidato
+  // nomeado na DEC-36 com esperado medido. Grafia explicita k*k pinada junto (fold funde em k^2).
+  const SeriesSumOutcome quadratica =
+      series_sum(mul({pow(k, number(2)), pow(rational(1, 2), k)}), k);
+  const SeriesSumOutcome qq_explicita = series_sum(mul({k, k, pow(rational(1, 2), k)}), k);
+  check(quadratica.value.is_null() && qq_explicita.value.is_null() &&
+            quadratica.status == SeriesSumStatus::RefusedOutOfFamily &&
+            qq_explicita.status == SeriesSumStatus::RefusedOutOfFamily,
+        "[DEC-36 A3 fronteira] k^2*(1/2)^k (k^2 e k*k explicito) => RefusedOutOfFamily - esperado "
+        "6 MEDIDO pelo oracle mas NAO publicado (peso polinomial geral e candidato futuro nomeado)");
+  // -ln2: harmonica alternada = ln2 ~ 0.693147 ([numeric-evidence] oracle dps80 delta 0); familia
+  // COM 1/k fora da fatia e ln2 exigiria constante nova - gap registrado, ausencia pinada.
+  const SeriesSumOutcome harmonica_alt =
+      series_sum(mul({pow(number(-1), add({k, number(1)})), pow(k, number(-1))}), k);
+  check(harmonica_alt.value.is_null(),
+        "[DEC-36 A3 gap registrado] harmonica alternada (-ln2) => ausencia - familia com 1/k fora "
+        "da fatia; esperado ln2 medido no oracle, publicacao exige lote proprio");
+  // Regra de ramo SER-HANG: expoente fracionario c*k sobre base negativa NAO publica mesmo com
+  // o fator linear presente (fail-closed de A2 intacto).
+  const SeriesSumOutcome ramo =
+      series_sum(mul({k, pow(rational(-1, 4), mul({rational(1, 2), k}))}), k);
+  check(ramo.value.is_null() && ramo.status == SeriesSumStatus::ConvergedConditional &&
+            ramo.failure == FailureKind::NotSupported,
+        "[DEC-36 A3/SER-HANG] k*(-1/4)^{k/2} (c fracionario) => AUSENCIA nomeada - regra de "
+        "ramo fail-closed nao contornada pelo fator polinomial");
+  check(!sersum_is_converged(quadratica) && !sersum_is_converged(ramo),
+        "[DEC-36 A3 controle] judicador REJEITA classificar as ausencias como convergidas");
+}
+
+void sersum_dec36_a3_split_interacao() {
+  group("sersum_dec36_a3_split_interacao");
+  const Expression k = symbol("k");
+  // O split A1 herda a fatia A3 de graca: cada somando passa pelo MESMO leitor ampliado.
+  const auto mixto =
+      series_sum(add({mul({k, pow(rational(1, 2), k)}), pow(rational(1, 3), k)}), k);
+  check(sersum_value_is(mixto, Rational(7, 2)) && mixto.conditions.size() == 0,
+        "[DEC-36 A3+A1] soma[k*(1/2)^k+(1/3)^k]=2+3/2=7/2 EXATO com conditions VAZIAS-provadas "
+        "(a mao; composicao pura dos gates DEC-32)");
+  // Parte divergente domina o todo: cancelamento/plausibilidade NUNCA e calculado (DEC-36).
+  const auto div_domina =
+      series_sum(add({mul({k, pow(number(2), k)}), mul({k, pow(rational(1, 2), k)})}), k);
+  check(div_domina.value.is_null() && div_domina.status == SeriesSumStatus::RefusedDivergent,
+        "[DEC-36 A3+A1] k*2^k+k*(1/2)^k => RefusedDivergent do TODO - publicacao parcial vedada, "
+        "nenhum Abel/Cesaro plausivel entre partes");
+  check(!sersum_value_is(mixto, Rational{2}) && !sersum_is_converged(div_domina),
+        "[DEC-36 A3 controle] judicador REJEITA 2 (so a parte A3) e convergencia do split "
+        "divergente - falha sob perturbacao");
+}
+
 void cen_blocos_sersum_fatia_geometrica() {
   sersum_fatia_geometrica_convergida();
   sersum_wrappers_e_renomeada();
@@ -1389,6 +1555,12 @@ void cen_blocos_sersum_fatia_geometrica() {
   sersum_dec36_a2_split_convergente();
   sersum_dec36_a2_split_recusas();
   sersum_dec36_a2_teto_escala();
+  sersum_dec36_a3_kpoly_convergida();
+  sersum_dec36_a3_base_inferior_e_composicao();
+  sersum_dec36_a3_divergentes_bordas();
+  sersum_dec36_a3_simbolicas_band();
+  sersum_dec36_a3_fora_da_familia_registrados();
+  sersum_dec36_a3_split_interacao();
 }
 
 void cen_blocos_series_limites_base() {
