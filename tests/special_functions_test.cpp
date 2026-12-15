@@ -384,11 +384,118 @@ void edo008_numeric_evidence_meio_inteiro() {
   check_half_integer_probe(3, Rational(81475674641406498LL, 1000000000000000000LL));
 }
 
+// ===== GAP-AL/SHC-064 — canonicalização pré-leitura Laurent =====
+// O MESMO objeto matemático recebe o MESMO veredito sob formas SINTÁTICAS diferentes: potências
+// INTEIRAS aninhadas (pow(pow(x,2),-1)), produtos aninhados (mul(1,...)) e wrappers triviais
+// denotam x^(−2); só expoentes inteiros compõem sem hipótese extra, logo formas fracionárias ou
+// fora-da-classe CONTINUAM recusando (ausência honesta preservada — recusa nunca vira falha de TU).
+
+// Bessel monizada y''+(1/x)y'+(1−c₀)x⁰y=0 com c₀ em qualquer forma-sintaxe dada.
+OdeSpec laurent_shape_spec(const Expression& parameter, const Expression& c0) {
+  OdeSpec spec;
+  spec.kind = OdeClass::SpecialODE;
+  spec.parameter = parameter;
+  const Expression x = X();
+  spec.coeffs = {c0, pow(x, number(-1)), number(1)};
+  return spec;
+}
+
+// ===== GAP-AL/SHC-064
+void edo008_2_canon_nu_um_duas_formas() {
+  group("edo008_2_canon_nu_um_duas_formas");
+  // ν=1 explícito: a MESMA EDO-de-Bessel monizada em duas sintaxes deve dar o MESMO veredito
+  // (preenchia o achado cycle-10: direto publicava, aninhado recusava). Esperado [exact]:
+  // y''+(1/x)y'+(1−1/x²)y=0 é a canônica de Bessel dividida por x² com ν=1 ⇒ {J₁, Y₁}.
+  const Expression x = X();
+  const Expression one = rational(1, 1);
+  const OdeSpec direto =
+      laurent_shape_spec(one, make_add({number(1), make_mul({number(-1), pow(x, number(-2))})}));
+  const OdeSpec aninhado = laurent_shape_spec(
+      one, make_add({number(1),
+                     make_mul({number(-1), make_mul({number(1), pow(pow(x, number(2)), number(-1))})})}));
+  const SymbolicOdeResult r_direto = symmath::ode_solve_exact(direto);
+  const SymbolicOdeResult r_aninhado = symmath::ode_solve_exact(aninhado);
+  check(!r_direto.family.is_null() && r_aninhado.family.is_null() == false,
+        "nu=1: ambas as formas PUBLICAM (assimetria GAP-AL fechada)");
+  check(expr_equal(r_direto.family, r_aninhado.family),
+        "nu=1: família é IDÊNTICA entre as duas sintaxes (veredito segue o objeto, não a AST)");
+  if (r_aninhado.family.is_null() || r_aninhado.constants.size() != 2) return;
+  const Expression expected =
+      make_add({make_mul({symbol(r_aninhado.constants[0]),
+                          special_function(SpecialFunction::BesselJ, one, x)}),
+                make_mul({symbol(r_aninhado.constants[1]),
+                          special_function(SpecialFunction::BesselY, one, x)})});
+  check(expr_equal(r_aninhado.family, expected),
+        "família é EXATAMENTE C#1·J₁(x)+C#2·Y₁(x) (montada à mão — [exact])");
+  check(r_aninhado.conditions.has_positive(X()), "domínio declarado x>0 viaja na forma aninhada");
+}
+
+void edo008_2_canon_wrappers_e_aninhado_generico() {
+  group("edo008_2_canon_wrappers_e_aninhado_generico");
+  // Vizinhos da família com ν GENERAL: wrapper +0, x·1 dentro da base e potência aninhada devem
+  // publicar a MESMA família canônica {J_ν, Y_ν} da forma direta já pineada em outro grupo.
+  const Expression x = X();
+  const Expression direct_c0 =
+      make_add({number(1), make_mul({number(-1), pow(Nu(), number(2)), pow(x, number(-2))})});
+  const Expression x_wrapper =
+      make_add({number(1), make_mul({number(-1), pow(Nu(), number(2)),
+                                     pow(make_mul({x, number(1)}), number(-2))})});
+  const Expression x_nested =
+      make_add({number(1), make_mul({number(-1), pow(Nu(), number(2)),
+                                     pow(pow(x, number(2)), number(-1))})});
+  const std::vector<OdeSpec> wrapped = {
+      laurent_shape_spec(Nu(), make_add({direct_c0, number(0)})),   // wrapper expr+0
+      laurent_shape_spec(Nu(), x_wrapper),                          // x·1 dentro da base
+      laurent_shape_spec(Nu(), x_nested)};                          // potência aninhada
+  for (std::size_t i = 0; i < wrapped.size(); ++i) {
+    const SymbolicOdeResult res = symmath::ode_solve_exact(wrapped[i]);
+    check(!res.family.is_null() && res.residual_verified && res.constants.size() == 2,
+          "forma canonicizada publicada com resíduo provado (wrapper/aninhado índice " +
+              std::to_string(i) + ")");
+    if (res.family.is_null() || res.constants.size() != 2) continue;
+    const Expression expected =
+        make_add({make_mul({symbol(res.constants[0]),
+                            special_function(SpecialFunction::BesselJ, Nu(), x)}),
+                  make_mul({symbol(res.constants[1]),
+                            special_function(SpecialFunction::BesselY, Nu(), x)})});
+    check(expr_equal(res.family, expected),
+          "família é EXATAMENTE C#1·J_ν(x)+C#2·Y_ν(x) para toda sintaxe equivalente");
+  }
+}
+
+void edo008_2_canon_recusas_permanecem() {
+  group("edo008_2_canon_recusas_permanecem");
+  // NEGATIVOS: canonicalização NÃO vira publicação-indecorosa. (a) grau>2 aninhado tira o suporte
+  // de {2c−2,−2} ⇒ NotSupported; (b) expoente fracionário aninhado não compõe sem hipótese ⇒
+  // NotSupported; (c) ν simbólico ausente dos coeficientes ⇒ δ inconsistente ⇒ AUSÊNCIA tipada
+  // (recusa-honesta que PERMANECE — medido PRE e POST idênticos: resource-limit nas duas formas).
+  const Expression x = X();
+  const OdeSpec grau_seis = laurent_shape_spec(
+      Nu(), make_add({number(1), make_mul({number(-1), pow(pow(x, number(-2)), number(3))})}));
+  check(symmath::ode_solve_exact(grau_seis).failure == FailureKind::NotSupported,
+        "pow(pow(x,-2),3): recusa nomeada NotSupported (suporte fora da classe)");
+  const OdeSpec fracionario = laurent_shape_spec(
+      Nu(), make_add({number(1),
+                      make_mul({number(-1), pow(pow(x, number(2)), rational(-1, 2))})}));
+  check(symmath::ode_solve_exact(fracionario).failure == FailureKind::NotSupported,
+        "(x²)^(−1/2): recusa nomeada (expoente fracionário não compõe sem positive)");
+  const OdeSpec descompasso =
+      laurent_shape_spec(Nu(), make_add({number(1), make_mul({number(-1), pow(x, number(-2))})}));
+  const SymbolicOdeResult descompasso_res = symmath::ode_solve_exact(descompasso);
+  check(descompasso_res.family.is_null() &&
+            descompasso_res.failure == FailureKind::ResourceLimit &&
+            !descompasso_res.residual_verified,
+        "ν simbólico fora dos coeficientes: AUSÊNCIA tipada mantida (δ não proof — honestidade)");
+}
+
 int run_special_functions() {
   edo008_1_regras_de_derivada();
   edo008_1_forma_canonica();
   edo008_2_escala_tres_x();
   edo008_2_mudanca_bessel_sobre_x2();
+  edo008_2_canon_nu_um_duas_formas();
+  edo008_2_canon_wrappers_e_aninhado_generico();
+  edo008_2_canon_recusas_permanecem();
   edo008_2_bessel_modificada();
   edo008_2_peso_y_menos_x_ao_quadrado();
   edo008_3_airy_parametrica();

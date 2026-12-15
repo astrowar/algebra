@@ -23,6 +23,7 @@
 #include "solver/ode_special.hpp"
 
 #include <algorithm>
+#include <climits>
 #include <map>
 #include <optional>
 #include <string_view>
@@ -226,6 +227,10 @@ Expression fn_derivative(const Expression& expression, const Expression& variabl
 // ===== Casamento: leitura Laurent dos coeficientes c_k(x) =====
 // Suporta SOMENTE Laurent em x (potências inteiras, coeficientes racionais exatos); qualquer
 // outra forma faz o casamento DECLINAR (camada 3: ausência — nunca forçar forma semblante).
+// CANONICALIZAÇÃO PRÉ-LEITURA (GAP-AL/SHC-064): potências INTEIRAS aninhadas/triviais
+// (pow(pow(x,2),-1), pow(x*1,-2)) denotam o MESMO objeto-matemático de pow(x,e); a leitura
+// normaliza a forma antes de parsear. Compostos inteiros valem em R\{0} SEM hipótese extra;
+// racional ≠ 1 na base ou expoente fracionário ⇒ ausência honesta (nunca muda o significado).
 
 using LaurentMap = std::map<long long, Expression>;
 
@@ -234,7 +239,59 @@ struct LaurentParse {
   LaurentMap terms;
 };
 
-// Fator único: racional dobra o coeficiente; potências INTEIRAS de x somam expoente; demais
+// Multiplicação/soma long long SEM wrap-around: estouro ⇒ ausência honesta, jamais rolagem.
+bool checked_long_product(long long left, long long right, long long& out) {
+  if (left == 0 || right == 0) { out = 0; return true; }
+  if (left > 0) {
+    if (right > LLONG_MAX / left || right < LLONG_MIN / left) return false;
+  } else {
+    if (left < LLONG_MIN / right || left > LLONG_MAX / right) return false;
+  }
+  out = left * right;
+  return true;
+}
+
+bool checked_long_sum(long long left, long long right, long long& out) {
+  if (right > 0 && left > LLONG_MAX - right) return false;
+  if (right < 0 && left < LLONG_MIN - right) return false;
+  out = left + right;
+  return true;
+}
+
+// expression == variable^n com n INTEIRO, através de cadeias de potências e produtos triviais:
+// x, pow(x,−2), pow(pow(x,2),−1) (=x^(2·−1)), pow(x*1,−2), mul interno x*x (=x²).
+// Expoente fracionário ou racional ≠ 1 dentro da base ⇒ false (ausência: fora do som inteiro).
+bool integer_x_power(const Expression& expression, const Expression& variable,
+                     long long& power, unsigned& budget) {
+  if (--budget == 0) return false;
+  if (expr_equal(expression, variable)) { power = 1; return true; }
+  if (expression.type() == NodeType::Pow) {
+    const auto step = expression.args()[1].try_rational();
+    if (!step || step->denominator() != Integer{1}) return false;
+    if (!step->numerator().fits_long_long()) return false;
+    long long base_power = 0;
+    if (!integer_x_power(expression.args()[0], variable, base_power, budget)) return false;
+    return checked_long_product(base_power, step->numerator().to_long_long(), power);
+  }
+  if (expression.type() == NodeType::Mul) {
+    long long sum = 0;
+    for (const Expression& part : expression.args()) {
+      if (auto value = part.try_rational()) {
+        if (*value != Rational{1}) return false;   // racional ≠ 1 na base: não é potência de x
+        continue;
+      }
+      long long part_power = 0;
+      if (!integer_x_power(part, variable, part_power, budget)) return false;
+      if (!checked_long_sum(sum, part_power, sum)) return false;
+    }
+    power = sum;
+    return true;
+  }
+  return false;
+}
+
+// Fator único: racional dobra o coeficiente; potências INTEIRAS de x (diretas OU canonicamente
+// aninhadas) somam expoente; muls aninhados achatam (mul(1,...) folda no coeficiente); demais
 // nós (ν, ν², ...) são ÁTOMOS OPACOS que multiplicam o coeficiente — Laurent genuíno em x com
 // coeficientes em Q(atomos). Estruturas fora disso (sombras dentro de produto) ⇒ falha honesta.
 bool monomial_factor(const Expression& factor, const Expression& variable, Expression& coefficient,
@@ -244,15 +301,14 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
     coefficient = make_mul({coefficient, number_of_rational(*value)});
     return true;
   }
-  if (expr_equal(factor, variable)) {
-    ++exponent;
+  long long chain_power = 0;
+  if (integer_x_power(factor, variable, chain_power, budget)) {
+    exponent += chain_power;
     return true;
   }
-  if (factor.type() == NodeType::Pow && expr_equal(factor.args()[0], variable)) {
-    const auto power = factor.args()[1].try_rational();
-    if (!power || power->denominator() != Integer{1}) return false;
-    if (!power->numerator().fits_long_long()) return false;
-    exponent += power->numerator().to_long_long();
+  if (factor.type() == NodeType::Mul) {
+    for (const Expression& sub_factor : factor.args())
+      if (!monomial_factor(sub_factor, variable, coefficient, exponent, budget)) return false;
     return true;
   }
   coefficient = make_mul({coefficient, factor});   // átomo opaco do coeficiente
@@ -284,7 +340,16 @@ LaurentParse laurent_of(const Expression& expression, const Expression& variable
     for (const Expression& term : expression.args()) {
       const LaurentParse part = laurent_of(term, variable);
       if (!part.ok) return LaurentParse();
-      for (const auto& entry : part.terms) accumulator[entry.first] = entry.second;
+      for (const auto& entry : part.terms) {
+        const auto slot = accumulator.find(entry.first);
+        // Coeficientes do MESMO expoente se SOMAM (axiomas do anel): canonicalização pré-
+        // Laurent nunca descarta termo (add(c·x^e, d·x^e) = (c+d)·x^e).
+        if (slot == accumulator.end()) {
+          accumulator.emplace(entry.first, entry.second);
+        } else {
+          slot->second = make_add({slot->second, entry.second});
+        }
+      }
     }
     parsed.ok = true;
     parsed.terms = accumulator;
