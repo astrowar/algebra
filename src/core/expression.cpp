@@ -216,6 +216,13 @@ bool Expression::operator==(const Expression& other) const {
   return expr_equal(*this, other);
 }
 
+// [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho.
+Expression::~Expression() = default;
+Expression::Expression(const Expression&) = default;
+Expression::Expression(Expression&&) = default;
+Expression& Expression::operator=(const Expression&) = default;
+Expression& Expression::operator=(Expression&&) = default;
+
 namespace {
 
 Expression build_add(const std::vector<Expression>& terms) {

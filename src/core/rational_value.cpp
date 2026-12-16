@@ -8,6 +8,13 @@
 
 namespace symmath {
 
+// [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho.
+Rational::~Rational() = default;
+Rational::Rational(const Rational&) = default;
+Rational::Rational(Rational&&) = default;
+Rational& Rational::operator=(const Rational&) = default;
+Rational& Rational::operator=(Rational&&) = default;
+
 Rational::Rational(const Integer& numerator) : numerator_(numerator), denominator_{1} {}
 
 Rational::Rational(const Integer& numerator, const Integer& denominator) {

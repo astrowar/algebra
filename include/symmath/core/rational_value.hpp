@@ -12,6 +12,12 @@ namespace symmath {
 class Rational {
  public:
   SYMMATH_API Rational() = default;                                   // zero = 0/1
+  // [ROM-01] Membros especiais fora de linha (definidos com = default em rational_value.cpp).
+  SYMMATH_API ~Rational();
+  SYMMATH_API Rational(const Rational&);
+  SYMMATH_API Rational(Rational&&);
+  SYMMATH_API Rational& operator=(const Rational&);
+  SYMMATH_API Rational& operator=(Rational&&);
   SYMMATH_API Rational(const Integer& numerator);                     // n/1
   SYMMATH_API Rational(const Integer& numerator, const Integer& denominator);
 

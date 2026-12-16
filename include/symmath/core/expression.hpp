@@ -104,6 +104,15 @@ struct Node {
 class Expression {
  public:
   SYMMATH_API Expression() = default;
+  // [ROM-01] Conjunto completo de membros especiais fora de linha (definidos com = default em
+  // expression.cpp): declara-los explicitamente preserva o jogo total de copia/movimento e
+ // concentra os corpos gerados em uma unica unidade de traducao. Aditivo: nenhuma declaracao
+  // existente foi alterada ou removida.
+  SYMMATH_API ~Expression();
+  SYMMATH_API Expression(const Expression&);
+  SYMMATH_API Expression(Expression&&);
+  SYMMATH_API Expression& operator=(const Expression&);
+  SYMMATH_API Expression& operator=(Expression&&);
   SYMMATH_API explicit Expression(NodePtr node) : node_(std::move(node)) {}
 
   SYMMATH_API bool is_null() const { return node_ == nullptr; }

@@ -93,6 +93,13 @@ std::vector<std::uint32_t> mul_magnitude(const std::vector<std::uint32_t>& a,
 
 }  // namespace
 
+// [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho.
+Integer::~Integer() = default;
+Integer::Integer(const Integer&) = default;
+Integer::Integer(Integer&&) = default;
+Integer& Integer::operator=(const Integer&) = default;
+Integer& Integer::operator=(Integer&&) = default;
+
 Integer::Integer(long long value) {
   if (value == 0) return;
   negative_ = value < 0;

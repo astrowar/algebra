@@ -30,6 +30,13 @@ struct IntegerDivision;
 class Integer {
  public:
   SYMMATH_API Integer() = default;                       // zero
+  // [ROM-01] Membros especiais fora de linha (definidos com = default em integer.cpp).
+  // A copia aloca limbs: nao e noexcept incondicional (igual ao gerado implicitamente).
+  SYMMATH_API ~Integer();
+  SYMMATH_API Integer(const Integer&);
+  SYMMATH_API Integer(Integer&&);
+  SYMMATH_API Integer& operator=(const Integer&);
+  SYMMATH_API Integer& operator=(Integer&&);
   SYMMATH_API explicit Integer(long long value);         // explícito: numeral escrito vira Integer por decisão
   SYMMATH_API explicit Integer(long long magnitude, bool negative);   // conveniência interna/documentada
 
