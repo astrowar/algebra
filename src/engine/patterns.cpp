@@ -330,9 +330,14 @@ Expression rewrite_pass(const Expression& root, const std::vector<RewriteRule>& 
   });
 }
 
-// Ponto fixo acotado: para quando duas passadas coincidem, quando o teto de iterações/nós
-// de ResourceLimits chega, ou quando a regra volta a casar com o próprio resultado (limite
-// documentado — substituições crescentes param no teto de nós, devolvendo a última forma).
+// Ponto fixo acotado: para quando duas passadas coincidem. Os DOIS tetos de ResourceLimits
+// (nós/iterações) são hoje CANAL-HONESTO (SHC-152, auditoria c26): antes devolviam a última forma
+// SILENCIOSAMENTE — ausência-disfarçada-de-conclusão medida (regra doubling: 1023 nós sem sinal)
+// enquanto o canal-geral rewrite() reporta o MESMO limite como FailureKind::ResourceLimit.
+// Harmonização-local: recusa-nomeada via reject ([[noreturn]]; mesma família-de-mensagens dos
+// irmãos fixed_point_* "node_ceiling_exceeded"/"iteration_ceiling_exceeded"). SOMENTE o ponto-de-
+// parada muda: mecânica-de-reescrita e semântica-das-ocorrências intactas; substituições
+// crescentes param com recusa tipada, jamais com totalidade-falsa-por-silêncio.
 Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
                              const LevelSpec& levels) {
   const ResourceLimits limits = default_limits();
@@ -340,11 +345,17 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
   for (long long pass = 0; pass < limits.iterations; ++pass) {
     Expression next = rewrite_pass(current, rules, levels);
     if (next == current) return next;
-    // Teto verificado ANTES de adotar: a forma devolvida nunca ultrapassa max_nodes.
-    if (limits.exceeds(count_nodes(next))) return current;
+    // Teto verificado ANTES de adotar: nunca publicar forma acima do limite — nem truncada em
+    // silêncio (SHC-152). Árvore-de-ENTRADA já acima do teto não é tocada aqui: só a forma
+    // CRESCENTE-next é que dispara a recusa.
+    if (limits.exceeds(count_nodes(next)))
+      reject("replace_all/replace_at_levels: node_ceiling_exceeded — teto de nos de"
+             " ResourceLimits excedido sem convergencia (o canal-geral rewrite() reporta o"
+             " mesmo limite como ResourceLimit)");
     current = std::move(next);
   }
-  return current;
+  reject("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
+         " ResourceLimits esgotadas sem convergencia");
 }
 
 Identifier head_identifier(const Expression& term) {

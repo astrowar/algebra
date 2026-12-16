@@ -47,11 +47,16 @@ void test_replace_all_ponto_fixo() {
         "qualquer nó vira 7; raiz vencida => forma final number(7)");
 
   // Crescimento controlado: x -> x+1 repete até o teto (limite documentado, não laço infinito).
+  // SHC-152 (auditoria c26): pré-fix o teto PARAVA-SILENCIOSAMENTE devolvendo a última forma
+  // (medido: regra doubling → 1023 nós sem sinal = ausência-disfarçada-de-conclusão);
+  // harmonizado para o canal-honesto com a MESMA política ResourceLimits do canal-geral:
+  // recusa-nomeada [[noreturn]] nos dois perfis contratuais. Em builds NO_EXCEPTIONS o macro
+  // segue a convenção da casa ([nao-verificavel-sem-excecoes] — precedência replace_part).
   const RewriteRule grow = rule_delayed(6u, variable(Identifier{"a"}),
                                         [](const MatchResult& m) { return m.bound(Identifier{"a"}) + N(1); });
-  const Expression grown = replace_all(X(), {grow});
-  check(count_nodes(grown) > 30 && count_nodes(grown) <= 1024,
-        "regra autorreprodutiva para no tetos de ResourceLimits, determinística");
+  EXPECT_REJECT(replace_all(X(), {grow}),
+                "regra autorreprodutiva acima dos tetos => RECUSA-NOMEADA (SHC-152; antes:"
+                " truncamento silencioso medido pelo auditor c26)");
 
   // Sem regras: árvore NOVA com o mesmo conteúdo estrutural.
   const Expression source = pow(add({X(), Y()}), 2);
@@ -444,6 +449,42 @@ void test_shc150_substituicao_unica() {
 
 }  // namespace
 
+// --- [SHC-152] Truncamento canônico-HONESTO em replace_all/replace_at_levels -----------------
+// Defeito-medido (auditoria ciclo-26, tmp/briefs/reports/shc_cycle_026_engine_machinery_map.md
+// §Técnica-3): ponto fixo parava no teto SEM SINAL (medido reproduzido por este executor antes
+// do fix: regra doubling nó→nó·nó ⇒ replace_all devolvia 1023 nós silenciosamente,
+// tmp/exec-shc-152/repro.exe), enquanto o canal-geral rewrite() reporta o mesmo limite como
+// FailureKind::ResourceLimit. Harmonização-local: recusa-nomeada via reject ([[noreturn]],
+// carrier-canônico das faces puras — mesma família-de-mensagens dos irmãos fixed_point_*
+// "node_ceiling_exceeded"/"iteration_ceiling_exceeded"). Semântica-das-todas-ocorrências e
+// mecânica-intactas: muda SOMENTE o ponto-de-parada.
+void shc152_canal_honesto_truncamento() {
+  group("shc152_canal_honesto_truncamento");
+  // REGRA-central medida-auditor (doubling). Contagem FORA-do-engine escrita à mão: árvore-inicial
+  // 1 nó; k passadas ⇒ 2^k−1 nós; teto max_nodes=1024 ⇒ a forma seguinte (2^11−1=2047) excede
+  // ⇒ recusa-nomeada (pré-fix: 1023 silencioso como se fosse conclusão — S3/S2 por fronteira).
+  const RewriteRule doubling = rule_delayed(7u, variable(Identifier{"a"}),
+      [](const MatchResult& m) { return m.bound(Identifier{"a"}) * m.bound(Identifier{"a"}); });
+  EXPECT_REJECT(replace_all(X(), {doubling}),
+                "SHC-152 CENTRAL: regra doubling acima do teto => recusa-nomeada"
+                " (RED pre-fix: devolvia 1023 nos SILENCIOSOS)");
+  // Wrapper/composição: a MESMA política vale na face de níveis (irmã-directa do caminho).
+  EXPECT_REJECT(replace_at_levels(add({X(), Y()}), {doubling}, LevelSpec{-1, true}),
+                "SHC-152 face-níveis: replace_at_levels também recusa-nomeada no teto");
+  // NEGATIVO nomeado (drift-zero): árvore-ESTÁTICA-já-acima-do-teto com regras que NÃO casam
+  // devolve INTACTA byte-idêntica — o canal-honesto só fala quando TRUNCARIA, nunca sobre
+  // entrada-grande-per-se. Contagem À MÃO fora do engine: t₀=1 nó; t_{n+1}=2·tₙ+1 (Add com dois
+  // filhos-espelho) ⇒ após 10 doublings t₁₀=2¹¹−1=2047 posições > 1024.
+  Expression big = X();
+  for (int level = 0; level < 10; ++level) big = add({big, big});
+  check(count_nodes(big) == 2047,
+        "SHC-152 premissa independentemente contada: árvore estática tem exatamente 2047 nós");
+  const Expression untouched = replace_all(big, {});
+  check(expr_equal(untouched, big) && count_nodes(untouched) == 2047,
+        "SHC-152 NEGATIVO: árvore-grande-estática sem regras-com-crescimento sai INTACTA"
+        " (canal-honesto não confunde entrada-grande com truncamento)");
+}
+
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
@@ -451,6 +492,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("replace_part_dourado", test_replace_part_dourado);
   scenario("bug07_replace_part_index_tipado", test_bug07_replace_part_index_tipado);
   scenario("shc150_substituicao_unica", test_shc150_substituicao_unica);
+  scenario("shc152_canal_honesto_truncamento", shc152_canal_honesto_truncamento);
   scenario("niveis_dourados", test_niveis_dourados);
   scenario("ancestral_block_contrato", test_ancestral_block_contrato);
   scenario("regras_imediatas_e_diferidas", test_regras_imediatas_e_diferidas);

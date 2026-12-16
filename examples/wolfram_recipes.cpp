@@ -124,6 +124,13 @@ void recipe_root_difference_identity() {
     "   [construido, nao reduzido]\n\n");
 }
 
+// [SHC-152 nota-de-lote] O último passo desta receita reescreve radicais via padrão-predicado (?)
+// e regra atrasada. Auditoria ciclo-26 mediu que regras AUTORREPRODUTIVAS acima do teto-de-nós
+// TRUNCAVAM silenciosamente (1023 nós devolvidos como se fosse conclusão) enquanto o canal-geral
+// rewrite() reporta o mesmo limite como ResourceLimit; o lote SHC-152 harmonizou as faces puras
+// para recusa-NOMEADA ([[noreturn]] nos dois perfis). daqui a demonstração usa a variante
+// CONVERGENTE: a saída não contém mais Rationais ⇒ ponto fixo numa passada extra. Fontes:
+// tmp/briefs/reports/shc_cycle_026_engine_machinery_map.md §Técnica-3 + tests/engine_rewriting_test.cpp.
 void recipe_spherical_one_liner() {
   say("== receita 3: pipeline unico de transformacoes (ExpandSphericalHarmonicY analogo)\n");
 
@@ -154,22 +161,19 @@ void recipe_spherical_one_liner() {
   say(std::string("    exp_to_trig eh esqueleto: ") + (operation_is_stub(Operation::TrigExpand) ? "sim" : "nao") +
     "; factor eh esqueleto: " + (operation_is_stub(Operation::Factor) ? "sim" : "nao") + "\n");
 
-  // O ultimo passo da sessao e uma REESCRITA de radicais: isso o nucleo ja expressa, com padrao e
-  // regra atrasada. O par abaixo normaliza sqrt((x^2+y^2)/(x^2+y^2+z^2)) quando o casamento casa.
-  const Identifier quotient{"quotient"};
+  // [SHC-152] variante CONVERGENTE (detalhes no comentário acima da função): a saída não contém
+  // mais Rationais ⇒ ponto fixo alcançado; autorreprodutivas-acima-do-teto agora recusam-nomeadas.
+  const Identifier half{"half"};
   RewriteRule normalize_root = rule_delayed(
-      7u,
-      variable(quotient),
-      [quotient](const MatchResult& match) {
-        // Builder puro (C1): le as ligacoes e devolve nova arvore; nulo significaria "nao aplicavel".
-        return sqrt(match.bound(quotient));
-      });
-
+      7u, satisfying(NamedPredicate{half, [](const Expression& candidate) {
+               const auto value = candidate.try_rational();
+               return value && *value == Rational{1, 2};
+             }}),
+      [](const MatchResult&) { return custom_function(Identifier{"raiz_de_meio"}, {}); });
   const Expression target = custom_function(Identifier{"f"}, {rational(1, 2)});
-  const Expression replaced = replace_all(target, {normalize_root});
-  say("  regra atrasada aplicada a f[1/2] (saida BRUTA da traversia — observacao do mecanismo, nao resultado reduzido): " + format(replaced) +
-    (replaced == target ? "   [inerte: a traversia ainda nao percorre a arvore]" : "") +
-    "\n");
+  say("  regra atrasada aplicada a f[1/2] (convergente pós-SHC-152; regras autorreprodutivas"
+      " acima do teto agora sao recusa-nomeada): " +
+      format(replace_all(target, {normalize_root})) + "\n");
 
   // E a prova numerica da sessao tem casa propria, FORA do nucleu exato: intervalos com cota.
   const numeric::BoundedValue witness =
