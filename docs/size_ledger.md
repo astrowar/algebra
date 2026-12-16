@@ -886,3 +886,195 @@ survive independently (`std::map<std::string,Rational>`, `std::map<std::vector<M
    515.6 KiB after this branch.
 4. Do not merge anything else from this branch: ROM-09b, the `ast_arg_view` extension and the ROM-15
    interpreter are recorded as measured refusals and were reverted or never wired.
+
+## 12. PUBLIC API SLIMMING (owner directive: public-API breaking changes are ALLOWED, flash is the only objective)
+
+Owner policy for this round (explicit white card): the public API MAY break — `std::vector` in
+signatures, `std::function` in callbacks and `shared_ptr<const Node>` as the public representation of
+`Expression` are no longer protected by the additive-only house rule while the mathematical basics keep
+working (`rom_probe` exit 0 plus a validated core). Adopted items are committed on `v2`; refusals are
+recorded with data; nothing was pushed. Mathematical invariants still hold in full: honest absence,
+named refusals, exactness, conditions and provenance were untouched, and every consumer's stdout stayed
+byte-identical (no golden or pin was re-issued because no observable divergence occurred).
+
+### 12.1 Measurement setup (reproducible)
+
+Toolchain and profiles are the ones pinned in §10.1 (MinGW-W64 GCC 16.2.0, CMake, GNU binutils; host
+`build-rom-host` Release, embedded `build-rom-embed` MinSizeRel + `SYMMATH_EMBEDDED_FLAGS` +
+`SYMMATH_EMBEDDED_PROFILE`). Consumers: `tmp/rom/rom_probe.cpp` (verbatim brief section 5 probe, no
+`ROM_PROBE_ONE`) and `tmp/size-cs/app_cs.cpp`. Both are built through
+`tmp/rom/build_probe.sh <profile> <tag>` and `tmp/rom/build_app_rom.sh <out>` against
+`build-rom-embed/libsymmath.a`; both record a linker map (`tmp/rom/build_app_map.sh`).
+
+Two size columns are reported, exactly as in §11.1:
+
+1. `stripped` — `strip --strip-all` then `stat -c %s` (the README convention and the primary column of
+   §8–§10);
+2. `sections` — `.text + .data + .rdata` from `objdump -h` of the stripped binary. This column is
+   necessary here because PE file sizes quantize in alignment steps: several adoptions below moved real
+   bytes while leaving the file size unchanged or moving it by one step.
+
+Attribution tooling added for this round (measurement only, under `tmp/`, not part of the product):
+
+- `tmp/rom/map_surface.py <map>` — reads a GNU ld map, handles both input-section line forms produced
+  by `-ffunction-sections`, demangles with `c++filt` and buckets every retained function into
+  algorithm / container-signature / std-container body / std::function / CRT classes;
+- `tmp/rom/map_inventory.py <map>` — same source, category view used for the Phase-A table;
+- `tmp/rom/obj_weights.sh <lib> <out>` — pre-link code weight per member object, so a change can be
+  attributed to a translation unit without relinking;
+- `tmp/rom/nm_classify.py`, `tmp/rom/sec_classify.py` — two earlier attempts kept for honesty: COFF
+  symbols mostly carry NO size field (111 of 4,972 defined symbols do), and the final image has one
+  merged `.text`, so neither can attribute bytes per function. The map-based tools replaced them.
+
+Baseline at `db1ba78` (HEAD before this round), reproduced exactly before any edit:
+
+| Consumer | Exit | stripped B | sections B |
+|---|---:|---:|---:|
+| rom_probe (embedded) | 0 | 483,854 | 469,992 |
+| app_cs (embedded recipe) | 0 | 463,886 | 451,032 |
+
+Pre-existing failures reproduced before editing: host ctest 13/13; embedded ctest 12/13 with the single
+documented `contract_core` `SYMMATH_NO_LIBC_FLOAT` failure (16 assertion lines).
+
+### 12.2 PHASE A — inventory of what the public surface costs a consumer
+
+Measured on `probe_base_phase3.map` (483,854 B stripped; 423,998 B attributed to named function
+sections after removing duplicate map entries):
+
+| Category | Bytes | Share of image | Functions |
+|---|---:|---:|---:|
+| SymMath algorithm bodies with light signatures | 235,648 | 48.7% | 1,045 |
+| SymMath bodies whose SIGNATURE carries containers (`vector<Expression/Rational/Integer>`, initializer lists, `shared_ptr`, strings) | 119,024 | 24.6% | 400 |
+| SymMath bodies whose signature carries nested containers (`flat_ordered_map<vector<pair<string,int>>, …>`, `map<string, …>`, `vector<vector<Rational>>`) | 49,296 | 10.2% | 158 |
+| std container machinery actually emitted (member bodies, `_Vector_base`, allocators) | 13,456 | 2.8% | 153 |
+| string machinery (`basic_string`, `char_traits`) | 5,888 | 1.2% | 60 |
+| `std::function` machinery | 1,584 | 0.3% | 27 |
+| application TU itself (everything the public headers forced inline) | 1,344 | 0.3% | 14 |
+
+Targeted sub-measurements that decide the experiment ranking:
+
+1. **`shared_ptr<const Node>` representation**: ALL shared-pointer machinery in the image — control
+   blocks, `_Sp_counted_base`, vtables, `__shared_ptr` operators, `push_operand`/`adopt` glue — totals
+   **1,856 B** across 34 sections. The node representation is therefore NOT a size driver, which is the
+   decisive datum for ROM-PAS-4 below.
+2. **Container corps are already deduplicated**: ROM-02's `extern template` work means the linked image
+   contains no `std::vector<symmath::…>` member bodies at all; what remains is call-site glue. Removing
+   one more user of a container does not remove its bodies (§11.3 measured the same effect for ROM-09b).
+3. **`flat_ordered_map`** (private header, result of ROM-09a): its own member instantiations cost
+   **1,232 B**; the 35 KB of sections whose signatures mention the type are algorithm bodies of other
+   modules that merely pass it around. Flattening further cannot reclaim them.
+4. **`std::function`**, by object: `algebra/simplify.cpp.obj` 1,408 B, `core/complexity.cpp.obj` 80 B,
+   `solver/solve.cpp.obj` 32 B, consumer TU 64 B (the `ZeroTest` default member initializer).
+5. **Consumer-side inline weight** (object compiled from the consumer alone): rom_probe 5,872 B of
+   `.text`, of which ~800 B are library-induced instantiations (`IntegrationResult` copy/destructor,
+   `SolutionSet` destructor, `vector<Assumption>` destructor, `IteratedRange` destructor, `operator*`
+   overloads); `examples/api_tour.cpp` reaches 86,656 B but almost all of it is the tour's own code
+   (~3.1 KB of vector/string instantiations).
+6. **Largest linked objects** (post-gc-sections): `integ_detail` 56.6 KB, `solver/solve` 51.4 KB,
+   `integrate` 48.5 KB, `trig_identities` 25.6 KB, `poly_canon` 24.7 KB, `limit_detail` 22.9 KB.
+
+**Phase-A conclusion (this reframes the whole round).** The public API surface is NOT where the bytes
+are. Everything the surface forces onto a consumer — containers in signatures, `std::function`, the
+`shared_ptr` representation, inline public definitions — sums to roughly 20 KB of which most survives as
+long as ANY reachable code uses it, so the realistic reclaimable ceiling for the entire phase is well
+under 20 KB and plausibly 2–4 KB. The mass is SymMath's own algorithm code that the exercised capability
+set makes reachable (48.7% of the image), plus ~25 KB of CRT formatting code that the CONSUMER pulls
+through `printf` (see 12.5). Experiments below were therefore ranked by measured ceiling, not by hope.
+
+### 12.3 Experiment log (one isolated commit each; savings = before − after, signed)
+
+| Revision | Change | Consumer | Before B | After B | Saved B | Breaking changes | Tests | Decision |
+|---|---|---|---:|---:|---:|---|---|---|
+| `0e5faa7` | ROM-PAS-6: out-of-line special members for `IntegrationResult`, `LimitResult`, `SolutionSet`, `ReductionResult` | rom_probe / app_cs | 483,854 / 463,886 (sections 469,992 / 451,032) | 483,342 / 463,374 (sections 469,288 / 450,456) | **+512 / +512** (sections +704 / +576) | none (declarations only; types stay aggregates) | host 13/13; embed 12/13 (known); probe exit 0; all 13 example binaries byte-identical | KEEP |
+| `4995fdd` | ROM-PAS-2: transformation callbacks without `std::function` on the public face (`RewriteFunctor` = free function + `void*` context) | rom_probe / app_cs | 483,342 / 463,374 (sections 469,288 / 450,456) | 482,830 / 462,350 (sections 468,568 / 449,736) | **+512 / +512** (sections +720 / +512) | YES — `SimplifyOptions::transformations` is now `std::vector<RewriteFunctor>` | same green set; one test call site migrated | KEEP |
+| — | ROM-PAS-1: direct-operand reads replacing `args()` temporaries at the remaining read-only sites of `calc_detail.cpp` | `calc_detail.cpp.obj` pre-link weight | 17,200 B | 17,248 B | **−48** | would have been none | compiled clean | REVERTED, refused with data |
+
+Cumulative result of the two adopted commits, verified by a FRESH configure+build of `v2`
+(`build-rom-final-embed2`, clean tree at the second commit):
+
+| Consumer | Baseline stripped B (`db1ba78`) | Final stripped B | Delta B | Delta % | Sections delta B |
+|---|---:|---:|---:|---:|---:|
+| rom_probe (embedded profile) | 483,854 | **482,830** | −1,024 | −0.21% | −1,424 |
+| app_cs (embedded recipe) | 463,886 | **462,350** | −1,536 | −0.33% | −1,296 |
+
+The fresh link reproduces the incremental numbers exactly (probe 482,830 / 468,568 sections; app_cs
+462,350 / 449,736 sections). Isolation note: ROM-PAS-6 was measured alone by reverting the ROM-PAS-2
+files and rebuilding; ROM-PAS-2's contribution above is the combined measurement minus the isolated
+ROM-PAS-6 measurement (arithmetic difference, labeled as such).
+
+Per-target survey of ALL repository binaries between `db1ba78` and the final revision (section sums,
+identical toolchain and flags): every one of the thirteen example/test binaries is UNCHANGED (delta
+0 B). The gain is concentrated in consumers that copy or destroy integration/limit/solve results by
+value and that use the simplify transformation preset, i.e. exactly the two benchmark consumers. This
+is recorded so the magnitude is not overstated.
+
+### 12.4 Refusals with measurement (each was either spiked or bounded by an inventory number)
+
+| ID | Candidate (phase item) | Measured evidence | Verdict |
+|---|---|---|---|
+| PAS-1 | Accessor views replacing `args()` at the remaining 322 internal read sites (public count/at exposure included) | Converted nine read-only sites in `calc_detail.cpp` to `ast_arg_count`/`ast_arg_at` loops and rebuilt: object grew **+48 B** (17,200 → 17,248). At `-Oz` the temporary vector plus references beats index arithmetic plus N refcount acquisitions. Confirms §11.4 with a second, independent spike on different code. Making `args()` itself return a view would additionally require auditing every site that sorts, mutates or stores the returned vector. | REFUSED with data (spiked, reverted) |
+| PAS-2b | Convert the remaining callback faces (`ZeroTest` in `linalg/solve.hpp`, `ComplexityFunction` in `core/complexity.hpp`) | Ceiling measured directly: 80 B in `complexity.cpp.obj`, 32 B in `solver/solve.cpp.obj`, 64 B in each consumer TU (the `LinalgOptions::zero_test` default member initializer instantiates `std::function` there although no implementation ever reads it). Total ceiling ≈ 180 B per consumer, i.e. below the stop rule; `ComplexityFunction` conversion additionally touches every `simplify(...)` call site with a custom cost. | REFUSED (below threshold; recorded to stop re-testing) |
+| PAS-3 | Flat matrix input (`span`/pointer+count at the edges, `Matrix` storing contiguous rows) | Inventory bound: consumer-side cost of nested `vector<vector<Rational>>` shapes is **80 B** in the probe TU; the 12,096 B of bodies whose signatures mention nested vectors are solver/rat_detail ALGORITHMS whose size is set by their mathematics, not by the container shape. `matrix.cpp.obj` contributes 1,200 B pre-link. No by-value vector parameter exists among linked functions (census: 0), so there is no hidden copy to remove either. | REFUSED (ceiling below threshold; refactor risk unsupported by data) |
+| PAS-4 | ROM-12 revisited with breaking permission: arena backend (`NodeId` = u32) inside the heaviest path, converted at the public boundary | Decisive datum measured this round: the ENTIRE `shared_ptr` machinery in the image is **1,856 B** (34 sections, including control blocks, vtables and the `push_operand`/`adopt` glue). An arena backend must coexist with the public `Expression` at every boundary (conditions, provenance and auxiliary expressions all escape), so it carries BOTH representations through the heaviest path while attacking a category worth under 2 KB — smaller than the adapter overhead that §11.4 already estimated as comparable to the whole retained Phase-2 increment (3.4 KB). Lifetime would additionally need checkpoint/promotion machinery at operation boundaries. | REFUSED, structural refusal strengthened with a measurement (no prototype shipped) |
+| PAS-5 | ROM-13-style tagged handles / small-value encoding in the handle | Depends on PAS-4, whose refusal stands; independently it adds a SECOND arithmetic path, which the brief explicitly warns grows Flash. No prerequisite mechanism exists to encode into. | REFUSED (prerequisite refused) |
+| PAS-7 | Duplicate-literal merging for libstdc++ assertion strings | Census of the stripped image: 298 string literals ≥ 8 characters, 188 unique, **3,537 B of duplicated literal bytes** — dominated by `vector::_M_realloc_append`, "cannot create std::vector larger than max_size()", `vector::_M_range_check…`, `basic_string: construction from null is not valid`. Each copy is attached to inline `std::vector` growth code instantiated per translation unit (present once in each of ~40 library objects) and is emitted unconditionally by libstdc++ for C++ > 201103L. Reclaiming it requires either dropping `std::vector` internally (ROM-11, refused twice) or a linker-level merge that COFF + GNU ld does not perform; lld could fold but loses `--gc-sections` (+130 KiB, §9.3 item 1). | REFUSED with data (no source-level lever on this toolchain) |
+| — | Unity build, lld ICF, clang++, catalogs, ROM-09b, `ast_arg_view` iteration, ROM-15 VM, ROM-11 STL pool | Not retried: each is already a recorded refusal with data in §8.3, §9.3 or §11.4, and nothing in this round produced new evidence about them. | NOT RETRIED (per owner instruction) |
+
+### 12.5 Largest single finding of the round: consumer I/O discipline (measured, not yet applied to the pinned probe)
+
+`rom_probe.cpp` prints with `std::printf("%s …")`. On this toolchain that pulls the MinGW formatting
+engine into the link even though `SYMMATH_NO_LIBC_FLOAT` is defined: `__mingw_pformat` (3,277 B),
+`__gdtoa` (5,494 B) and `__pformat_emit_xfloat` (1,245 B) are present in the final image. A spike copy
+of the probe with identical output written through `std::fputs` measures:
+
+| Variant | Exit | stripped B | sections B | stdout |
+|---|---:|---:|---:|---|
+| pinned probe (`printf`) | 0 | 482,830 | 468,568 | baseline |
+| spike (`fputs`, `tmp/rom/rom_probe_fputs.cpp`) | 0 | **456,718** | **444,312** | byte-identical |
+
+**Saving: 26,112 B stripped / 24,256 B sections — 5.4% of the image, larger than every library-side
+experiment of this phase combined.** The pinned baseline was deliberately NOT changed (comparability
+with §10.2/§11.3 requires the brief's probe verbatim); the finding belongs in the migration guide:
+an embedded consumer that formats with `fputs`/`fwrite`/`std::string` writes instead of `printf` starts
+~24 KiB lower. `app_cs.cpp` already follows this discipline (it uses `fwrite`), which is consistent with
+its smaller image and with the zero effect seen on the other examples.
+
+### 12.6 Test status, divergences and migration
+
+- Host (`build-rom-host`, Release): ctest **13/13 passed** before and after both commits.
+- Embedded (`build-rom-embed`, and again in the fresh `build-rom-final-embed2`): ctest **12/13**; the sole
+  failure is the documented PRE-EXISTING `contract_core` case under `SYMMATH_NO_LIBC_FLOAT`, with the
+  same 16 assertion lines as the baseline — nothing new, nothing masked, no golden touched.
+- Independent behavioral check beyond the suite: every one of the thirteen repository binaries was built
+  from `db1ba78` in a separate worktree and from the final revision, executed, and diffed — **all
+  thirteen stdout streams and exit codes are byte-identical** across the two revisions. `rom_probe` and
+  `app_cs` likewise produce identical stdout at both revisions, both exit 0.
+- Divergences introduced: NONE observable. No status name, condition, provenance, identifier, precision
+  decision or refusal channel changed. DEC-35 append-only was respected (no enumerator renamed or removed).
+
+Migration required by the adopted breaking change (ROM-PAS-2):
+
+1. `SimplifyOptions::transformations` is now `std::vector<RewriteFunctor>` where
+   `RewriteFunctor { Expression (*call)(const Expression&, void* context); void* context; }`.
+2. A capturing lambda migrates to a free function plus the address of its captured state as `context`;
+   a capture-less lambda migrates to `call` alone. Expressive power is unchanged.
+3. `default_transformations(scope)` still exists as an adapter over the same preset and order, so code
+   that only introspects the preset keeps compiling; new code should use
+   `default_rewrite_functors(scope)` + `apply_rewrite(functor, expression)`, whose absent-functor case
+   answers with a null `Expression` (absence stays named, never guessed).
+4. Only one call site in the repository needed a textual change
+   (`tests/algebra_simplify_rational_test.cpp`, the custom identity transformation).
+
+### 12.7 Recommendation
+
+1. Push the two commits (`0e5faa7`, `4995fdd`): they are small, individually measured positive on both
+   benchmark consumers, behaviorally inert across all thirteen repository binaries, and carry exactly one
+   documented migration item.
+2. Do not expect public-API slimming to move the flash target further: Phase A shows the surface accounts
+   for ≲20 KB of a 483 KB image and most of that survives as long as any reachable code uses it. Every
+   remaining candidate measured in 12.4 lands below the 1 KiB stop rule.
+3. Apply the 12.5 finding to shipped consumers first — it is worth 24 KiB, five times the total of this
+   phase's library-side work, and costs nothing but avoiding `printf` in application output paths.
+4. Crossing any larger threshold still requires the pending INT-SZ-5 / R3 capability-tiering decision
+   (integration families, PV path, trig solve families, trig identity engine): the algorithmic mass
+   measured in 12.2 is reachable because it is exercised.
