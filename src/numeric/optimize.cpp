@@ -32,6 +32,7 @@ namespace {
 
 using num_detail::rational_of_double;
 using num_detail::sample_double;
+using num_detail::rational_to_double;
 
 Rational decimal_unit(long long digits) {
   const Integer scale = Integer(10).pow(static_cast<unsigned>(digits));
@@ -78,7 +79,7 @@ struct SearchState {
   std::vector<Expression> vars;
   std::vector<Rational> point;
   std::vector<Rational> step;
-  double best = 0.0;          // melhor valor visto at� aqui (amostra double)
+  double best = 0.0;          // melhor valor visto at� aqui (amostra double)
   const Expression* objective;
   NumericOptions options;
   long long evaluations = 0;
@@ -97,10 +98,25 @@ bool sweep(SearchState& state) {
       candidate[i] = canon_rat_add(candidate[i], delta);
       const auto value = objective_at(*state.objective, state.vars, candidate);
       state.evaluations++;
-      if (value && *value < state.best - 1e-15) {
-        state.point[i] = candidate[i];
-        state.best = *value;
-        improved = true;
+      // [SHC-213] SCALE-AWARE acceptance (card SHC-213, cycle-43 map §SHC-213): the former ABSOLUTE
+      // threshold (best - 1e-15) froze descent for objectives whose whole landscape lives below the
+      // constant (measured OP2: min x^2*10^-16 from start 1 converged at the START point although a
+      // strictly descending direction existed everywhere within budget; control at 10^-10 descended).
+      // The floor is now RELATIVE to the magnitude currently involved and derived from the SAME
+      // working-precision machinery that governs every other number in this module (value_digits ->
+      // decimal_unit -> rational_to_double): one unit of the last published place AT THAT MAGNITUDE.
+      // No new constant is invented; exact ties and sub-unit wiggles remain rejected, so the
+      // strict-improvement discipline is preserved. Severity classification stays reserved to owner.
+      if (value) {
+        const double magnitude = std::max(std::fabs(state.best), std::fabs(*value));
+        const std::optional<double> unit =
+            rational_to_double(decimal_unit(value_digits(state.options)));
+        const double acceptance_floor = unit ? *unit * magnitude : 0.0;
+        if (*value < state.best - acceptance_floor) {
+          state.point[i] = candidate[i];
+          state.best = *value;
+          improved = true;
+        }
       }
     }
   }
@@ -187,7 +203,15 @@ OptimizationResult extremum_via_negation(const Expression& objective,
                                          const NumericOptions& options) {
   OptimizationResult result =
       find_minimum(make_mul({number(-1), objective}), starts, constraints, options);
-  if (result.status == NumericStatus::Converged && !result.point.empty())
+  // [SHC-214] Sign alignment on EVERY path that carries a negation-derived value (card SHC-214,
+  // cycle-43 map §SHC-214): the former Converged-only flip left the EvaluationLimit face publishing
+  // the NEGATED-problem value (measured OP4: max 3-x^2 from 1 with max_evaluations=18 stopped at
+  // EvaluationLimit and published -3 while the objective at that very point equals +3). The sign is
+  // a property of the route (this function minimizes -f), not of the status, so it is restored
+  // whenever a point/value was produced at all; absence results (empty points) stay untouched.
+  // Status/failure channels keep telling the consumer the budget truth. Severity stays owner-reserved;
+  // this is the card's minimal honesty fix, not a policy decision.
+  if (!result.point.empty())
     result.value.value = canon_rat_neg(result.value.value);   // volta ao sinal do problema original
   return result;
 }

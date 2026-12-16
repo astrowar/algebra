@@ -2337,11 +2337,57 @@ void f1_fixforward_posicao_da_raiz_varredura() {
         "substituição-e-distinta-de-zero (defeito-medido-publicava-função-valor-0-até-o-conversor)");
 }
 
+// --- [SHC-213 / SHC-214 · BATCH-opt-fixes] optimizer honesty pins (formal English) -------------
+// Expected values re-measured pre-pin against the pristine library (tmp/exec-batch-optfix/probe_iso.cpp):
+// member 1 wall min x^2*10^-16 from start 1 stalled at pt=1 under the ABSOLUTE acceptance epsilon;
+// member 2 max-at-EvaluationLimit published the negated-problem value. Both RED cases flip green
+// below; the discriminating control (10^-10) and the ordinary corpus stay byte-identical.
+void shc213_scale_aware_acceptance() {
+  group("shc213_scale_aware_acceptance");
+  const Expression tiny = make_mul({make_mul({rational(1, 10000000000000000LL), pow(X(), number(2))})});
+  const OptimizationResult wall = find_minimum(tiny, {StartPoint{X(), number(1)}});
+  check(wall.status == NumericStatus::Converged && !wall.point.empty() &&
+            wall.point[0].re.value.is_zero(),
+        "[SHC-213][CONTRACT] min x^2*1e-16 from start 1 now DESCENDS to the true minimum: the "
+        "scale-aware floor (one unit of the last working-precision place at the involved magnitude, "
+        "derived from the module's own value_digits/decimal_unit machinery) replaces the absolute "
+        "constant that froze descent below it");
+  const Expression control =
+      make_mul({make_mul({rational(1, 10000000000LL), pow(X(), number(2))})});
+  const OptimizationResult descends = find_minimum(control, {StartPoint{X(), number(1)}});
+  check(descends.point.size() == 1 && descends.point[0].re.value.is_zero(),
+        "[SHC-213] discriminating control at 1e-10 keeps descending exactly as before (no regression)");
+  const OptimizationResult quadratic = find_minimum(pow(X(), number(2)), {StartPoint{X(), number(2)}});
+  check(quadratic.status == NumericStatus::Converged && quadratic.point[0].re.value.is_zero(),
+        "[SHC-213] ordinary quadratic corpus unchanged: min x^2 from 2 still reaches 0");
+}
+
+void shc214_maximization_sign_alignment() {
+  group("shc214_maximization_sign");
+  NumericOptions budgeted;
+  budgeted.limits.max_evaluations = 2;
+  const OptimizationResult limited =
+      n_maximize(make_mul({number(3), X()}), std::vector<Expression>{X()}, {}, budgeted);
+  check(limited.status == NumericStatus::EvaluationLimit &&
+            limited.failure == FailureKind::ResourceLimit && !limited.point.empty() &&
+            limited.value.value == Rational(3),
+        "[SHC-214][CONTRACT] maximization under EvaluationLimit publishes the ORIGINAL-problem sign "
+        "(+3 here): the sign is a property of the negation route, not of the status; absence results "
+        "stay untouched and the status channel keeps telling the budget truth");
+  const OptimizationResult converged =
+      find_maximum(number(3) - pow(X(), number(2)), {StartPoint{X(), one()}});
+  check(converged.status == NumericStatus::Converged &&
+            approx_value(converged.value, Rational(3), 7),
+        "[SHC-214] Converged maximization path unchanged (max 3-x^2 still arrives at 3)");
+}
+
 void register_honestidade_s1() {
   shc177_recusa_polo_interior();   // [SHC-176+177] S1-soundness numeric junto da família de raízes
   shc176_guard_massa_subflow();     // [SHC-176+177] guard-de-massa junto da família de integrais
   f1_fixforward_posicao_da_raiz_bracket();   // [SHC-176+177-fixforward] F1 qa-s1fix: posição-da-raiz
   f1_fixforward_posicao_da_raiz_varredura(); // [SHC-176+177-fixforward] F1: varredura+wrapper DEC-07
+  shc213_scale_aware_acceptance();   // [BATCH-opt-fixes] member 1
+  shc214_maximization_sign_alignment();   // [BATCH-opt-fixes] member 2
 }
 
 void register_ratpower_scenarios() {
