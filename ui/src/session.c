@@ -785,20 +785,49 @@ static bool run_session_cmd(sm_session* s, const char* line) {
   cmd_hit hit;
   long v = 0;
   unsigned tcol;
+  bool was_colon = false;
+  /* CLI-complete 5: formas style-Python ':cmd' equivalem as sem dois-pontos.
+   * Comando desconhecido com ':' recebe recusa NOMEADA (nao escorrega para a
+   * gramatica de expressoes, onde ':' nao existe). */
+  if (line[0] == ':') {
+    const char* q = skip_ws(line + 1);
+    if (*q == '\0') {
+      emit_err(s, SYM_ERR_SYNTAX, 0, "':' expects a session command (try :help)");
+      return true;
+    }
+    line = q;
+    was_colon = true;
+  }
   if (cmd_prefix(line, "help", &hit)) {
     tcol = (unsigned)(hit.tail - line);
     if (*hit.tail != '\0') {
       emit_err(s, SYM_ERR_SYNTAX, tcol, "unexpected trailing text after 'help'");
       return true;
     }
+    /* Ajuda por familias: apenas nomes do catalogo CONFIRMADO (parser.c) e os
+     * comandos que a sessao de fato despacha. Nada alem do exposto em engine.h. */
     s->io.puts(s->io.user,
-               "comandos: eval diff intg lim series simplify expand factor "
-               "together apart cancel texp treduce numv eq solve\n"
+               "comandos por familia (catalogo confirmado):\n"
+               "  algebraica: simplify expand factor together apart cancel "
+               "texp treduce numv\n"
+               "  calculo:    diff(f,x[,n]) intg(f,x[,a,b]) lim(f,x,a) "
+               "series(f,x,a,n)\n"
+               "  equacoes:   eq(l,r) solve(eq,x) solve([eq1,..],[x,y])\n"
+               "  avaliacao:  eval(e); linha isolada tambem avalia; "
+               "lhs == rhs decide equivalencia\n"
+               "funcoes: sin cos tan exp log gamma abs arcsin arccos arctan "
+               "sinh cosh tanh erf floor sign\n"
+               "constantes: pi e i (simbolos; o motor decide valores)\n"
                "sessao: help version format linear|2d width N height N clear "
-               "quit exit vars hist\n"
-               "atalhos: expressao = eval(...); lhs == rhs = eq(lhs,rhs); "
-               "nome = expr vincula; '_' = ultimo resultado\n"
-               "nao suportado: atribuicao := , funcao abstrata, matrizes\n");
+               "quit exit vars hist banner\n");
+    s->io.puts(s->io.user,
+               "formas com dois-pontos: :help :vars :hist :clear :quit ... "
+               "equivalem sem ':'\n"
+               "atalhos: nome = expr vincula a sessao; '_' = ultimo resultado\n"
+               "exemplos: diff(sin(x),x) | intg(1/x,x) | solve(x^2-1==0,x) | "
+               "simplify((x+1)^2) | texp(sin(x))\n"
+               "nao suportado: := , funcao abstrata f(x):= , matrizes; "
+               "sqrt use x^(1/2)\n");
     return true;
   }
   if (cmd_prefix(line, "version", &hit)) {
@@ -926,6 +955,24 @@ static bool run_session_cmd(sm_session* s, const char* line) {
       return true;
     }
     s->ropts.height = (sm_u16)v;
+    return true;
+  }
+  if (was_colon) {
+    /* ':alguma-coisa' que nao casa: recusa nomeada em vez de cair na
+     * gramatica de expressoes (onde ':' nem existe). */
+    char msg[80];
+    sm_buf b;
+    const char* q = line;
+    unsigned n = 0;
+    sm_buf_init(&b, msg, sizeof(msg));
+    sm_buf_puts(&b, "unknown session command '");
+    while (q[n] != '\0' && q[n] != ' ' && q[n] != '\t') {
+      sm_buf_ch(&b, q[n]);
+      n++;
+    }
+    sm_buf_puts(&b, "' (try :help)");
+    msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+    emit_err(s, SYM_ERR_SYNTAX, 0, msg);
     return true;
   }
   return false;

@@ -107,3 +107,21 @@ Tests: `tests/test_session.c::test_session_variables`.
 
 Tests: `tests/test_lineedit.c::test_ctrl_c_clears_line`,
 `tests/test_session.c::test_hist_command`.
+## 5. Session commands: colon forms and family help
+
+- Every session command accepts an optional `:` prefix (Python style):
+  `:help`, `:vars`, `:hist`, `:clear`, `:quit`, `:exit`, ... behave exactly as
+  their bare forms; the plain forms keep working unchanged (compatibility).
+- An unknown colon command (`:foo`) is a NAMED refusal
+  (`unknown session command 'foo' (try :help)`) instead of falling through to
+  the expression grammar where `:` does not lex. A lone `:` says what it
+  expects.
+- `help` was rewritten around families built ONLY from the confirmed catalog
+  and actually-dispatched commands (nothing beyond `engine.h`): algebraic
+  (simplify expand factor together apart cancel texp treduce numv), calculus
+  (diff intg lim series), equations (eq solve), evaluation (eval + shortcuts),
+  the closed function list, constants pi/e/i, session commands, examples such
+  as `diff(sin(x),x)` and `solve(x^2-1==0,x)`, plus the honest unsupported
+  list (`:=`, abstract functions, matrices; use `x^(1/2)` for sqrt).
+
+Tests: `tests/test_session.c::test_colon_command_forms`.

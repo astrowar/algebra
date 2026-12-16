@@ -304,6 +304,28 @@ static void test_hist_command(void) {
   HT_CHECK(has(&g_cap, "historico vazio"));
 }
 
+static void test_colon_command_forms(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, ":help");
+  HT_CHECK(has(&g_cap, "diff(sin(x),x)"));    /* exemplos por familia */
+  HT_CHECK(has(&g_cap, "arctan"));            /* funcoes do catalogo confirmado */
+  sm_session_run_line(&s, ":quit");
+  HT_CHECK(s.quit_requested);
+  s = make_session(&eng);
+  sm_session_run_line(&s, ":foo");
+  HT_CHECK(has(&g_cap, "unknown session command 'foo'"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, ":");
+  HT_CHECK(has(&g_cap, "expects a session command"));
+  /* formas sem dois-pontos seguem funcionando (compatibilidade) */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "help");
+  HT_CHECK(has(&g_cap, "solve"));
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -313,6 +335,7 @@ int main(void) {
   HT_RUN(test_multiline_continuation);
   HT_RUN(test_session_variables);
   HT_RUN(test_hist_command);
+  HT_RUN(test_colon_command_forms);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   return HT_SUMMARY();
