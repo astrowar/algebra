@@ -177,3 +177,22 @@ Tests: `tests/test_session.c::test_banner`.
 
 Tests: `tests/test_session.c::test_c_style_source` (splitter semantics, limits,
 simulated host loop with cross-fragment bindings and failure counting).
+
+## 7. Tab completion — DEFERRED (registered follow-up, per mission priority)
+
+Deferred by decision, not by accident: the line editor works on a raw byte
+stream with no notion of names, while completions need session state
+(bindings change per session) plus the closed catalog. A correct design needs
+either an injected completer callback in `sm_edit` (new core surface + redraw
+cycling semantics) or host-side readline-style editing (outside the C99 core).
+Both are larger than the priorities-1-to-6 budget of this mission; the feature
+is therefore recorded here as a documented follow-up. Nothing about TAB is
+guessed today: the byte is ignored, as before. Suggested shape when picked up:
+optional `sm_edit_set_completer()` in `sym/lineedit.h` fed by session.c with
+catalog+bindings prefix matching, cycle-on-repeat, tested in test_lineedit.
+
+## Follow-ups also noted along the way
+
+- Interactive console ergonomics on Windows (raw mode / VT processing so arrow
+  keys reach the byte stream in conhost): host-level concern, unchanged by this
+  mission; the editor already decodes ESC [ A/B/C/D when the bytes arrive.

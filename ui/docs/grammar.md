@@ -85,3 +85,18 @@ Toda mensagem: `erro[CATORIA] coluna N: msg`. Categorias: `sintaxe`,
   e a mesma árvore para o corpus curado sem parênteses redundantes; para chains
   puramente associativas (`a+(b+c)`), a forma canônica normaliza a associação —
   documentado em tests/test_render.c.
+## Extensoes da missao CLI-complete (ver docs/cli_extensions.md)
+
+Adicoes na camada de SESSAO/REPL (o parser e a gramatica de expressoes acima
+permanecem EXATAMENTE como documentado):
+
+- Atribuicao de sessao `nome = expr` ('=' simples no nivel de linha; `==`
+  segue sendo equivalencia). Nome colide com catalogo/comandos => recusa
+  nomeada. O binding guarda a fonte; referencias expandem recursivamente.
+- `_` = ultimo resultado avaliavel (expressao simples ou eval() com sucesso).
+- Continuacao multilinha no REPL: delimitadores abertos => prompt '... ';
+  run_line direto continua ESTRITO (linha unica).
+- Formas `:cmd` equivalem assem sem dois-pontos; comandos novos: vars, hist,
+  banner. Sugestoes de nomes proximos do catalogo em erros
+  nome-desconhecido (sufixo de apresentacao; mensagens do parser intactas).
+- Modo `smu_adapter -c "codigo"` com multiplas instrucoes (';' / quebras).

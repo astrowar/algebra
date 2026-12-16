@@ -54,3 +54,21 @@ status de integração/limite/solve, motivo nomeado do FrontierReport, "decidido
   reanalisa cada argumento com o parser do NÚCLEO (fonte única de gramática) e
   constrói Expressions com os construtores públicos; converte decimais em RACIONAIS
   exatos (sem ponto flutuante no transporte; estouro ⇒ recusa honesta).
+## Nota da missao CLI-complete (adições sem alterar o contrato do motor)
+
+- O nucleo ganhou utilitarios de texto PURos sobre a interface existente:
+  `sm_scan_delims`/`sm_session_eof` (continuacao multilinha no REPL),
+  `sm_split_instructions` (divisao de fonte estilo `python -c`) e os accessors
+  read-only do catalogo FECHADO em `sym/parser.h`. Nenhum sm_op novo existe:
+  a tabela de operacoes continua espelhando somente o catalogo confirmado.
+- Bindings de sessao e `_` guardam TEXTO-FONTE; toda referencia expande para
+  `(fonte)` com resolucao recursiva e deteccao de ciclo ANTES de chegar ao
+  motor — o motor continua sendo a unica fonte de valores numericos.
+- Contrato do modo `smu_adapter -c "<codigo>"` (hospede): multiplas instrucoes
+  separadas por ';' ou quebras compartilham UMA sessao; resultados de fragmentos
+  bem-sucedidos vao para stdout; a saida de um fragmento com falha vai para
+  stderr mantendo o formato `erro[categoria] coluna N: ...`; exit 0 em sucesso
+  (ausencia matematica ABSENT conta como resultado honesto exibido), exit 1 em
+  falha de avaliacao (parse, recusa NOT_SUPPORTED, INVALID_ARG, RESOURCE_LIMIT,
+  abortado), exit 2 em problemas de uso/capacidade. `-c` e `--script` sao
+  mutuamente exclusivos (exit 2 com erro nomeado). Detalhes em cli_extensions.md.

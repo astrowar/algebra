@@ -33,6 +33,32 @@ ui/
                          measurements
 ```
 
+## Modo CLI completo (missao CLI-complete)
+
+O `smu_adapter` agora se comporta como um REPL "nivel terminal":
+
+- **Continuacao multilinha**: parenteses/colchetes abertos geram prompt `... `
+  em vez de erro; EOF com delimitador aberto = erro honesto nomeado.
+- **Variaveis de sessao**: `a = x^2` vincula; `eval(a*3)` resolve a cadeia
+  inteira; `:vars` lista; `clear` limpa. Colisoes com o catalogo sao recusa
+  nomeada. `_` = ultimo resultado avaliavel (`_ + 1`).
+- **Historico**: setas ja existiam no editor; Ctrl+C limpa a linha sem sair;
+  `hist`/`:hist` numera as entradas.
+- **Comandos** aceitam forma com dois-pontos (`:help :vars :hist :banner
+  :clear :quit`); `:help` lista familias com exemplos do catalogo confirmado.
+- **Banner** no inicio do REPL interativo: versao + rev do git + contagem do
+  catalogo + dica `:help` (nao em --script/--selftest).
+- **Sugestoes**: nomes proximos do catalogo recebem `; did you mean 'X'?`
+  (distancia de edicao curta; sem candidato proximo, nada de palpite).
+- **`-c` estilo Python**: `smu_adapter -c "a=x^2; b=a*3; eval(b)"` executa
+  multiplas instrucoes (';' ou quebras), resultados no stdout, erros no stderr,
+  exit 0/1/2 documentado; mutuamente exclusivo com `--script`.
+- Completacao TAB: ADIADA e registrada como follow-up em
+  `docs/cli_extensions.md` (prioridade 1-6 veio primeiro).
+
+Detalhes completos, testes por feature e decisoes registradas:
+`docs/cli_extensions.md`.
+
 ## Como compilar e testar
 
 ```sh

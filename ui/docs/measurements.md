@@ -40,3 +40,24 @@ util.c.obj           text=748 data=0 bss=0
   => hospede deve fornecer >= 16 KB de pilha quando o adaptador esta ligado ( registrado em porting.md ).
 - Sem malloc obrigatorio em nenhum caminho: toda memoria vive nas estruturas fornecidas pelo chamador
   (sm_session 13,9 KB medido; reducível reduzindo os maximos de compilacao em sym/config.h).
+
+## Missao CLI-complete — baseline vs depois (host MinGW/x64, mesmo toolchain)
+
+Baseline ANTES das features (commit 7b57df6, binario salvo e re-stripado no fim):
+
+| medida | antes | depois | delta |
+|---|---|---|---|
+| smu_adapter.exe (tamanho de arquivo) | 7.572.520 B | 7.589.084 B | +16.564 B |
+| smu_adapter stripped (total program size) | 2.375.636 B | 2.439.388 B | +63.752 B |
+| ... text | 2.365.744 B | 2.380.248 B | +14.504 B (features do nucleo+host) |
+| ... bss | 9.504 B | 58.688 B | +49.184 B (estaticos do host -c: captura 16 KB + fragmentos 64x512 B; nao Sao do nucleo) |
+| sizeof(sm_session) | 13.952 B | 18.520 B | +4.568 B (acc 1025 + subs 1024 + vars 8x280 + last/have_last) |
+
+Pilha por funcao (-fstack-usage, depois): emit_result 1136 (inalterada),
+sm_session_run_line 976 (+224: try_assign/expansao usam buffers estaticos da
+sessao, nao pilha), run_session_cmd 656, sm_session_repl 784, emit_err 352
+(+96: buffer de mensagem com sufixo de sugestao). O pior caso global da sessao
+continua abaixo do orcamento registrado (~2,5 KB sem motor; >=16 KB com adaptador).
+
+Nota de honestidade: o delta de bss eh escolha do HOSPEDE (adapter_main.c) para
+rotear stdout/stderr do modo -c; o nucleo C99 continua sem globais mutaveis.
