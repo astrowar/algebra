@@ -28,6 +28,20 @@ Expression content_expression(const Rational& content) {
   return rational(content.numerator(), content.denominator());
 }
 
+// Shared product assembly for factor() and factor_report(): content (when != 1) times the
+// primitive factors, rebuilt through the atom registry. Single source of the rendering order.
+Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& atoms) {
+  std::vector<Expression> factors;
+  if (!(factored.content == Rational(static_cast<long long>(1))))
+    factors.push_back(content_expression(factored.content));
+  for (const auto& piece : factored.pieces) {
+    const Expression base = ef::rebuild(piece.poly, atoms);
+    if (base.is_null() || base == number(1)) continue;   // unit: never appears in the product
+    factors.push_back(piece.exponent > 1 ? make_pow(base, number(piece.exponent)) : base);
+  }
+  return assemble(factors);
+}
+
 std::optional<Expression> factor_polynomial(const Expression& expression,
                                             const Assumptions& assumptions) {
   const auto normalized = ef::normalize(expression, assumptions);
@@ -36,15 +50,28 @@ std::optional<Expression> factor_polynomial(const Expression& expression,
   CanonBudget budget{ef::kDefaultBudget};
   const auto factored = ef::factorize(normalized->poly, budget);
   if (!factored) return std::nullopt;
-  std::vector<Expression> factors;
-  if (!(factored->content == Rational(static_cast<long long>(1))))
-    factors.push_back(content_expression(factored->content));
-  for (const auto& piece : factored->pieces) {
-    const Expression base = ef::rebuild(piece.poly, normalized->atoms);
-    if (base.is_null() || base == number(1)) continue;   // unidade: não aparece no produto
-    factors.push_back(piece.exponent > 1 ? make_pow(base, number(piece.exponent)) : base);
-  }
-  return assemble(factors);
+  return assemble_pieces(*factored, normalized->atoms);
+}
+
+// [SHC-195] Report-channel implementation: identical mathematics to factor(), but every scan
+// interruption is NAMED instead of being published as a completed search over Q.
+FrontierReport factor_report_impl(const Expression& expression, const Assumptions& assumptions) {
+  const auto normalized = ef::normalize(expression, assumptions);
+  // Precedent DES12-F/collect_report: normalization absence (non-polynomial domain or its own
+  // resource limit) maps to InvalidArgument "outside_polynomial_domain".
+  if (!normalized)
+    return FrontierReport{expression, FailureKind::InvalidArgument, "outside_polynomial_domain"};
+  if (canon_is_zero(normalized->poly)) return FrontierReport{number(0), FailureKind::None, nullptr};
+  CanonBudget budget{ef::kDefaultBudget};
+  const char* abort_reason = nullptr;
+  const auto factored = ef::factorize(normalized->poly, budget, &abort_reason);
+  if (!factored)
+    return FrontierReport{expression, FailureKind::ResourceLimit,
+                          abort_reason != nullptr ? abort_reason : "scan_interrupted_by_budget"};
+  if (abort_reason != nullptr)
+    return FrontierReport{expression, FailureKind::ResourceLimit, abort_reason};
+  // Completed scan: the assembled form (possibly an honest identity — class-L, failure None).
+  return FrontierReport{assemble_pieces(*factored, normalized->atoms), FailureKind::None, nullptr};
 }
 
 // Chave-átomo da variável em factor_terms: exige que `variable` normalize a um átomo puro
@@ -121,6 +148,14 @@ Expression factor(const Expression& expression, const Assumptions& assumptions) 
 }
 
 Expression factor(const Expression& expression) { return factor(expression, Assumptions{}); }
+
+FrontierReport factor_report(const Expression& expression, const Assumptions& assumptions) {
+  return factor_report_impl(expression, assumptions);
+}
+
+FrontierReport factor_report(const Expression& expression) {
+  return factor_report(expression, Assumptions{});
+}
 
 Expression factor_complete(const Expression& expression, const Assumptions& assumptions) {
   // Fatoração completa SOBRE Q. GAP documentado: extensões algébricas radicais (ex. x²−2 como

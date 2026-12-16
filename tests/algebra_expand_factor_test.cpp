@@ -337,6 +337,55 @@ void test_alg_budget_partial_golds() {
   check_budget_golden_multiplicity_heavy();
 }
 
+// [SHC-195] Interruption-honesty channel for factor(): the additive `factor_report` sibling
+// (DES12-F pattern) must NAME every scan-abort class that previously masqueraded as a completed
+// search over Q. Pins below label report literals and refusal shape as [CONTRACT] per DIR-2;
+// the pure factor() identity fallback on interrupted scans stays byte-identical ([CONTRACT]).
+void check_factor_report_abort_class(const Expression& input, const char* expected_reason,
+                                     const std::string& label) {
+  const FrontierReport report = factor_report(input);
+  check(report.failed() && report.failure == FailureKind::ResourceLimit,
+        label + ": [CONTRACT] failure=ResourceLimit on scan interruption");
+  check(report.reason != nullptr && std::string(report.reason) == expected_reason,
+        label + ": [CONTRACT] named reason == " + expected_reason);
+  // D14 precedence rule: under refusal, `.expression` echoes the received input.
+  check(expr_equal(report.expression, input),
+        label + ": [CONTRACT] expression field echoes the received input (D14)");
+  // Legacy contract intact: the pure API still reconstructs the input faithfully
+  // (product-minus-input expands to zero; pre-fix rendering behavior preserved).
+  check(expr_equal(expand(sub(factor(input), input)), number(0)),
+        label + ": [CONTRACT] pure factor() keeps the pre-fix faithful reconstruction");
+}
+
+void test_factor_report_interruption_shc195() {
+  // W-A09 (audit cycle 38): leading coefficient 1.024e19 beyond long long; the exact
+  // factorization (3200000000x-3)(3200000000x+3) exists but the scan wall aborts first.
+  const Expression w_a09 =
+      add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
+  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09");
+  // W-A11: (x-4000000000)^2 expanded; constant term 1.6e19 beyond the long long wall.
+  const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
+  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11");
+  // W-A13: 4096-pair candidate cap aborts; (x-1)(x+963761198400) factors exactly (ABL-2 proof).
+  const Expression w_a13 =
+      add({pow(X(), 2), mul({N(963761198399), X()}), N(-963761198400)});
+  check_factor_report_abort_class(w_a13, "root_candidate_cap_exceeded", "SHC-195 W-A13");
+  // Degree-ceiling class: monomial above kMaxFactorDegree (512) refuses via the to_dense wall.
+  // (pow keeps a single Power node; nested multiplication would hit the defensive AST depth limit.)
+  check_factor_report_abort_class(pow(X(), number(600)) - number(1), "degree_ceiling_exceeded",
+                                  "SHC-195 degree_above_ceiling");
+  // [CONTRACT] Ordinary inputs unaffected: a completed factorization reports failure=None and
+  // its expression equals the pure factor() output exactly (channel agreement, no drift).
+  const Expression control = pow(X(), 2) - mul({number(5), X()}) + number(6);
+  const FrontierReport success = factor_report(control);
+  check(!success.failed() && expr_equal(success.expression, factor(control)),
+        "SHC-195 [CONTRACT] ordinary factorization: report agrees with the pure API byte-wise");
+  // [CONTRACT] A fully scanned but irreducible input is an honest identity (class-L, not failure).
+  const FrontierReport irreducible = factor_report(pow(X(), 2) + number(1));
+  check(!irreducible.failed() && irreducible.reason == nullptr,
+        "SHC-195 [CONTRACT] full scan of x^2+1: honest identity carries failure=None");
+}
+
 // [ROAD-008..010] Resultante, discriminante e decomposição square-free sobre Q[x].
 // Esperado por OUTRO meio: valores escritos à mão (fórmulas clássicas b²−4ac, −4p³−27q²,
 // Res = lc^deg·∏g(αᵢ)), cruzamentos entre MECANISMOS distintos (disc=0 ⟺ gcd(f,f') não trivial
@@ -507,6 +556,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("factor_terms_a04", test_factor_terms_csv_a04);
   scenario("ciclo_completo_e_pureza", test_ciclo_completo_e_pureza);
   scenario("alg_budget_parcial_golds", test_alg_budget_partial_golds);
+  scenario("factor_report_interruption_shc195", test_factor_report_interruption_shc195);
   scenario("resultant_road008", test_polynomial_resultant_road008);
   scenario("resultant_recusas_road008", test_polynomial_resultant_recusas_road008);
   scenario("discriminant_road009", test_polynomial_discriminant_road009);

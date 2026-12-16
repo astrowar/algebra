@@ -31,6 +31,11 @@ constexpr int kMaxRecDepth = 8;                 // profundidade máxima da recur
 
 Rational rr(long long value) { return Rational(value); }
 
+// Records the first named scan-abort reason; first abort wins [SHC-195].
+void mark_abort(const char** slot, const char* reason) {
+  if (slot != nullptr && *slot == nullptr) *slot = reason;
+}
+
 // Divisão exata em rationais; pressupõe divisor != 0 (chamadores garantem q > 0 / r != 0).
 Rational rat_div(const Rational& a, const Rational& b) {
   return Rational(a.numerator() * b.denominator(), a.denominator() * b.numerator());
@@ -184,8 +189,10 @@ std::vector<long long> divisors(long long m) {
 // Teorema da raiz racional: p | termo constante, q | coeficiente líder (coeficientes inteiros).
 // `truncated` (opcional) registra que a varredura MORREU POR ORÇAMENTO antes de concluir —
 // distinto de "não há raiz": quem chama não pode publicar a forma remanescente como completa.
+// [SHC-195] `abort` (opcional) names the non-budget abort class that stopped the scan early.
 bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
-                        std::pair<long long, long long>* pq, bool* truncated = nullptr) {
+                        std::pair<long long, long long>* pq, bool* truncated = nullptr,
+                        const char** abort = nullptr) {
   std::vector<Rational> trimmed = coeffs;
   strip_trailing_zeros(&trimmed);
   if (trimmed.empty()) return false;
@@ -194,10 +201,16 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
     if (!coeff.is_integer()) return false;   // limite honesto: varredor exige inteiros
   const Integer a0 = trimmed.front().numerator();
   const Integer an = trimmed.back().numerator();
-  if (!a0.fits_long_long() || !an.fits_long_long()) return false;
+  if (!a0.fits_long_long() || !an.fits_long_long()) {
+    mark_abort(abort, "coefficient_outside_long_long");   // [SHC-195] named wall class
+    return false;
+  }
   const std::vector<long long> dp = divisors(a0.abs().to_long_long());
   const std::vector<long long> dq = divisors(an.to_long_long());
-  if (dp.size() * dq.size() * 2 > static_cast<std::size_t>(kMaxRootCandidates)) return false;
+  if (dp.size() * dq.size() * 2 > static_cast<std::size_t>(kMaxRootCandidates)) {
+    mark_abort(abort, "root_candidate_cap_exceeded");   // [SHC-195] named count-cap class
+    return false;
+  }
   for (const int sign : {1, -1})
     for (const long long p : dp)
       for (const long long q : dq) {
@@ -294,9 +307,14 @@ CanonPoly linear_piece(const std::string& atom, long long q, long long p) {
 }
 
 void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudget& budget,
-                       std::vector<FactorPiece>* pieces, bool* truncated) {
+                       std::vector<FactorPiece>* pieces, bool* truncated,
+                       const char** abort = nullptr) {
   std::vector<Rational> coeffs;
-  if (!to_dense(poly, atom, &coeffs)) { pieces->push_back({poly, 1}); return; }
+  if (!to_dense(poly, atom, &coeffs)) {
+    mark_abort(abort, "degree_ceiling_exceeded");   // [SHC-195] named degree-wall class
+    pieces->push_back({poly, 1});
+    return;
+  }
   // Fator puro x^low primeiro: o deslocamento NÃO pode ser descartado (x³+x = x·(x²+1)).
   long long low = 0;
   while (low < static_cast<long long>(coeffs.size()) && coeffs[static_cast<std::size_t>(low)].is_zero()) ++low;
@@ -314,7 +332,7 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
       break;
     }
     std::pair<long long, long long> pq;
-    if (!find_rational_root(coeffs, budget, &pq, truncated)) break;   // sem raiz OU corte: para
+    if (!find_rational_root(coeffs, budget, &pq, truncated, abort)) break;   // sem raiz OU corte: para
     pieces->push_back({linear_piece(atom, pq.second, pq.first), 1});
     std::vector<Rational> next;
     if (!divide_linear(coeffs, pq.second, pq.first, &next)) break;     // defensivo: nunca ocorre
@@ -327,17 +345,17 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
 }
 
 void recurse_factor(const CanonPoly& poly, CanonBudget& budget, std::vector<FactorPiece>* pieces,
-                    int depth, bool* truncated) {
+                    int depth, bool* truncated, const char** abort = nullptr) {
   if (canon_is_zero(poly)) return;
   const std::map<std::string, long long> atoms = distinct_atoms(poly);
   if (atoms.size() == 1) {
-    univariate_factor(poly, atoms.begin()->first, budget, pieces, truncated);
+    univariate_factor(poly, atoms.begin()->first, budget, pieces, truncated, abort);
     return;
   }
   SquarePair sq;
   if (depth < kMaxRecDepth && try_diff_squares(poly, &sq)) {
-    recurse_factor(diff_plus(sq), budget, pieces, depth + 1, truncated);
-    recurse_factor(diff_minus(sq), budget, pieces, depth + 1, truncated);
+    recurse_factor(diff_plus(sq), budget, pieces, depth + 1, truncated, abort);
+    recurse_factor(diff_minus(sq), budget, pieces, depth + 1, truncated, abort);
     return;
   }
   pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
@@ -395,7 +413,8 @@ Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms) {
   return rendered ? *rendered : Expression();
 }
 
-std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget) {
+std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
+                                      const char** abort_reason) {
   FactorResult result;
   if (canon_is_zero(poly)) return std::nullopt;
   CanonPoly primitive;
@@ -405,11 +424,15 @@ std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget
   if (!unit) {
     std::vector<FactorPiece> pieces;
     bool truncated = false;
-    recurse_factor(primitive, budget, &pieces, 0, &truncated);
+    const char* abort = nullptr;
+    recurse_factor(primitive, budget, &pieces, 0, &truncated, &abort);
     // [ALG-BUDGET-PARTIAL / COR-02] busca interrompida POR ORÇAMENTO nunca se publica como
     // fatoração completa: devolve-se AUSÊNCIA estruturada e o consumidor cai na identidade
     // fiel (factor/trig_factor já mapeiam nullopt -> entrada intacta). Ausência > palpite.
     if (truncated) return std::nullopt;
+    // [SHC-195] non-budget abort classes are reported through the optional channel without
+    // changing any legacy return value (the pure APIs keep publishing the honest remainder).
+    if (abort_reason != nullptr) *abort_reason = abort;
     result.pieces = merge_multiplicities(pieces);
   }
   return result;

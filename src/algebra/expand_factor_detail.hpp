@@ -65,7 +65,15 @@ struct FactorResult {
 // LIMITES NÃO-ORÇAMENTO (grau/coeficientes fora de alcance, teto de candidatos por estágio,
 // profundidade de diferenças) seguem devolvendo a forma remanescente como irredutível —
 // são cotas declaradas do algoritmo, não interrupções silenciosas.
-std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget);
+// [SHC-195] When `abort_reason` is non-null, the first non-budget scan-abort class encountered
+// during the scan is recorded through it as a named diagnostic literal
+// (`coefficient_outside_long_long`, `root_candidate_cap_exceeded`, `degree_ceiling_exceeded`);
+// it remains null otherwise. This lets the report-channel sibling (`factor_report`) name
+// interrupted scans instead of presenting a partial result as a complete factorization over Q.
+// Control flow and return values are unchanged: non-budget ceilings still publish the remaining
+// form as irreducible for the pure APIs (byte-identical legacy behavior).
+std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
+                                      const char** abort_reason = nullptr);
 
 }  // namespace ef
 }  // namespace symmath

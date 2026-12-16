@@ -8,6 +8,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 
 namespace symmath {
 
@@ -38,5 +39,19 @@ struct FactorTermsResult {
 };
 
 SYMMATH_API FactorTermsResult factor_terms_list(const Expression& expression);
+
+// [SHC-195] Report sibling of factor() following the DES12-F additive pattern: names scan
+// interruptions instead of silently returning the input. FailureKind::ResourceLimit with a named
+// reason when the rational-root scan was interrupted (budget exhaustion:
+// "scan_interrupted_by_budget" or "divisor_enumeration_over_budget"; coefficient outside the
+// long long range: "coefficient_outside_long_long"; root-candidate cap exceeded:
+// "root_candidate_cap_exceeded"; degree ceiling exceeded: "degree_ceiling_exceeded");
+// FailureKind::InvalidArgument ("outside_polynomial_domain") when the input is not
+// polynomializable. Otherwise failure == None: an honest identity (fully scanned but
+// irreducible over Q) is class-L, not a failure. On refusal `expression` echoes the received
+// input per the D14 precedence rule; it must never be interpreted as a mathematical result.
+SYMMATH_API FrontierReport factor_report(const Expression& expression);
+SYMMATH_API FrontierReport factor_report(const Expression& expression,
+                                         const Assumptions& assumptions);
 
 }  // namespace symmath
