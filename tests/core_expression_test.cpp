@@ -1,0 +1,212 @@
+// core_expression — família "core".
+// Espelho estrutural de docs/tests/core.md §tests/core_expression_test.cpp: construção da AST,
+// operadores, nós especiais, pureza construtiva e o teto defensivo de profundidade. Aqui vivem
+// os achados críticos F1/F1b (payloads discriminantes na igualdade) e o lote CORE-DEPTH-ABORT
+// (recusa-nomeada acima do teto, lido do canal único D4). O arquivo valida o CONTRATO do módulo
+// — forma e imutabilidade —, não matemática futura. Regras: tests/CONVENTIONS.md.
+#include "harness.hpp"
+
+#include "internal/stack_budget.hpp"   // canal ÚNICO do teto de profundidade (D4): leitura direta, sem espelho manual
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+// --- Construção básica ------------------------------------------------------------------------
+// Por quê (guia §cenários básicos): fábricas públicas tipadas (A1) são o caminho normal; os
+// operadores são açúcar que delega nelas — make_add==add e afins pinam essa identidade.
+void test_builders_operadores() {
+  check_dump(add({X(), N(1)}), "add(x,1)", "add constructor direto");
+  check(make_add({X(), Y()}) == add({X(), Y()}), "make_add == add");
+  check(make_mul({X(), Y()}) == mul({X(), Y()}), "make_mul == mul");
+  check_dump(pow(X(), 3), "pow(x,3)", "pow com expoente inteiro");
+  check(((X() + 1) * (X() - 1)).type() == NodeType::Mul, "operador * produz Mul diretamente");
+  check((N(1) / X()).type() == NodeType::Mul, "divisão é produto por potência negativa");
+}
+
+// Acessores estruturais: o ciclo type/args/head/rebuild fecha em reconstruir-é-igual.
+void test_nos_estruturais() {
+  const Expression expression = add({X(), Y()});
+  check(expression.type() == NodeType::Add, "type() reporta o nó direto");
+  check(expression.args().size() == 2, "args() devolve operandos diretos");
+  check(count_nodes(pow(add({X(), N(1)}), 3)) == 5, "count_nodes conta a árvore completa (5 nós, à mão)");
+  check(expression_head(add({X(), N(1)})) == NodeType::Add, "expression_head expõe o cabeçalho tipado");
+  check(rebuild(NodeType::Add, expression.args()) == expression, "rebuild reconstrói o mesmo nó");
+}
+
+// Nós especiais: list/hold/inactive são espécies próprias e distinguíveis entre si.
+void test_nos_especiais() {
+  check(is_list(list({X(), Y()})) && list({X(), Y()}).args().size() == 2, "list é nó próprio");
+  const Expression held = hold(HoldKind::All, {X()});
+  check(held.type() == NodeType::Hold && is_held(held), "hold preserva forma e variante tipada");
+  check(hold_kind_of(held) == HoldKind::All, "hold_kind_of recupera a variante (HoldKind::All)");
+  check(inactive(pow(X(), 2)).type() == NodeType::Inactive, "inactive é nó próprio");
+  check(is_inactive(inactive(X())), "is_inactive distingue inactive de hold");
+}
+
+// Estendidos, lógicos e piecewise: valor condicional tipado; pares incompletos são RECUSADOS.
+void test_estendidos_e_logicos() {
+  check(is_extended(positive_infinity()), "infinito estendido é nó Extended próprio");
+  check(extended_kind_of(indeterminate()) == ExtendedKind::Indeterminate, "indeterminado distinguível");
+  check(std::string(extended_kind_name(ExtendedKind::PosInfinity)) != "", "kind tem diagnóstico");
+  const Expression logic = cond_and({cond_equal(X(), N(0)), cond_greater(X(), N(0))});
+  check(!logic.is_null() && is_conditional(logic), "cond_and monta valor lógico tipado");
+  check(is_conditional(cond_not(cond_less(X(), Y()))), "negrelacional continua condicional");
+  EXPECT_REJECT(piecewise({cond_greater(X(), N(0))}), "pares incompletos são recusados na construção");
+  const Expression cases = piecewise({cond_greater(X(), N(0)), N(1)}, N(-1));
+  check(is_piecewise(cases), "pares completos produzem nó Piecewise reconhecível");
+  check(!is_held(cases) && !is_inactive(cases), "piecewise não se confunde com hold/inactive");
+}
+
+// Função indefinida e lambda: identidade viaja no nó; apply usa os argumentos do ALVO.
+void test_funcoes_indefinidas_e_lambda() {
+  const Identifier f{Identifier{"f"}};
+  const Expression custom = custom_function(f, {X(), Y()});
+  check(is_custom_function(custom), "custom_function é nó Fn com identidade");
+  check(custom_function_name(custom) == f, "identidade recuperável por função dedicada");
+  const Expression applied = apply_to_args(custom, list({X(), Y()}));
+  check(applied.type() == NodeType::Apply, "apply_to_args usa os ARGUMENTOS do alvo");
+  const Expression lam = lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)}));
+  check(lam.type() == NodeType::Lambda, "lambda construída com parâmetros tipados");
+}
+
+// Pureza construtiva (contrato funcional C1): consumers não mutam o argumento; sem estado global.
+void test_pureza_construtiva() {
+  const Expression source = pow(add({X(), N(1)}), 3);
+  const std::string before = format(source);
+  for (int repeat = 0; repeat < 3; ++repeat)
+    expand(simplify(factor(source)));          // três rounds de consumers sobre a MESMA origem
+  check(format(source) == before, "três consumer rounds deixaram a origem byte-idêntica");
+  check(symbol("x") == symbol("x"), "construção é determinística (sem estado global)");
+}
+
+// --- Finding F1 (CRÍTICO): operator==/expr_equal lê os payloads discriminantes -----------------
+// structural_order já usava os payloads; a igualdade agora ACOMPANHA essa disciplina. +∞ nunca
+// pode conflitar com Indeterminate; payload Numeric discrimina dentro e fora de nó composto.
+void test_gr_f1_estendidos_e_payloads() {
+  check(positive_infinity() != indeterminate(), "gr-F1: +inf != Indeterminate");
+  check(negative_infinity() != positive_infinity(), "gr-F1: -inf != +inf");
+  check(complex_infinity() != positive_infinity(), "gr-F1: complex-inf != +inf");
+  check(positive_infinity() == positive_infinity(), "gr-F1: +inf é igual a si mesmo");
+  const Expression half = approximate(Numeric{0.5});
+  const Expression quarter = approximate(Numeric{0.25});
+  check(half != quarter, "gr-F1: approx(0.5) != approx(0.25)");
+  check(half == approximate(Numeric{0.5}), "gr-F1: payload idêntico permanece igual (roundtrip)");
+  check(add({half}) != add({quarter}), "gr-F1: payload discrimina dentro de nó composto");
+  const double nan_value = std::nan("");
+  check(approximate(Numeric{nan_value}) == approximate(Numeric{nan_value}),
+        "gr-F1: NaN com bits idênticos é igual (reflexividade contratual, equivalence.hpp)");
+  check(approximate(Numeric{nan_value}) != approximate(Numeric{0.0}), "gr-F1: NaN != zero");
+}
+
+// F1 (continuação): fn_identity é discriminante e a igualdade segue structural_order nos casos
+// adversariais do finding (order==0 ⇔ == sobre payloads Numeric e fn_identity).
+void test_gr_f1_fn_identity() {
+  const Identifier f{"f"}, g{"g"};
+  check(custom_function(f, {X()}) != custom_function(g, {X()}), "gr-F1: f[x] != g[x]");
+  check(custom_function(f, {X()}) == custom_function(f, {X()}), "gr-F1: f[x] == f[x] (roundtrip)");
+  check(custom_function(f, {X()}) != custom_function(f, {Y()}), "gr-F1: argumentos seguem comparados");
+  const Expression half = approximate(Numeric{0.5});
+  const Expression quarter = approximate(Numeric{0.25});
+  check(structural_order(positive_infinity(), indeterminate()) != 0,
+        "structural_order sempre distinguiu extendeds");
+  check((structural_order(half, quarter) == 0) == (half == quarter),
+        "gr-F1: order==0 ⇔ == sobre payloads Numeric");
+  check((structural_order(custom_function(f, {X()}), custom_function(g, {X()})) == 0) ==
+            (custom_function(f, {X()}) == custom_function(g, {X()})),
+        "gr-F1: order==0 ⇔ == sobre fn_identity");
+}
+
+// Contrato F1b: custom fn É Fn com FnKind::None EXPLÍCITO — tratar None como "catálogo
+// desconhecido" não pode confundir com nó malformado (try_fn_kind ausente em não-Fn).
+void test_gr_f1_contrato_try_fn_kind() {
+  const Identifier f{"f"};
+  check(custom_function(f, {X()}).try_fn_kind().has_value() &&
+            custom_function(f, {X()}).fn_kind() == FnKind::None,
+        "contrato F1b: custom fn é Fn com FnKind::None explícito");
+  check(!X().try_fn_kind().has_value(), "try_fn_kind ausente em não-Fn (distingue malformed)");
+  check(sin(X()).try_fn_kind().has_value() && sin(X()).fn_kind() == FnKind::Sin,
+        "fn nativa reporta seu kind de catálogo");
+}
+
+// --- CORE-DEPTH-ABORT: teto defensivo de profundidade ------------------------------------------
+// O teto é LIDO DO CANAL ÚNICO internal::stack_budget_max_depth() (D4; calibração
+// docs/size_ledger.md §8) — não existe espelho manual de número. Nó a profundidade >= teto não
+// aceita mais filhos: a tentativa vira REJEIÇÃO NOMEADA (reject_overflow), jamais abort por
+// stack overflow nem parcial silencioso. Host exercita o teto auditado (512).
+long long depth_ceiling() { return internal::stack_budget_max_depth(); }
+
+// Cadeia aninhada À ESQUERDA pura: e_{k+1} = Add(e_k, x); após n somas a profundidade é n+1.
+Expression deep_chain(long long additions) {
+  Expression chain = X();
+  for (long long step = 0; step < additions; ++step) chain = chain + X();
+  return chain;
+}
+
+// Canal (ii): dentro do limite a forma canônica sai e confere contra MONTAGEM À MÃO (M1), não
+// contra a saída da função sob teste. Fronteira INCLUSIVA + destruição recursiva (risco #2).
+void test_depth_abort_dentro_do_limite() {
+  const Expression chain = deep_chain(5);   // profundidade final 6 — folga ampla
+  check(chain.type() == NodeType::Add && !chain.is_null(), "construção profunda DENTRO do limite sucede");
+  check(expr_equal(expand(chain), make_mul({number(6), X()})),
+        "CORE-DEPTH-ABORT: expand(cadeia esquerda) = 6·x EXATO contra montagem à mão (M1)");
+  check_dump(chain, "add(add(add(add(add(x,x),x),x),x),x)",
+             "CORE-DEPTH-ABORT: forma textual pinada à mão (traversals saudáveis abaixo do teto)");
+  {
+    const Expression near_ceiling = deep_chain(depth_ceiling() - 1);   // profundidade EXATA no teto
+    check(static_cast<long long>(count_nodes(near_ceiling)) == 2 * depth_ceiling() - 1,
+          "CORE-DEPTH-ABORT: árvore NO TETO constrói inteira (teto lido do canal, INCLUSIVO)");
+  }   // escopo explícito: DESTRUIÇÃO profunda (~Node recursivo na cadeia do topo) acontece aqui
+  check(true, "CORE-DEPTH-ABORT adversarial: destruição de árvore no teto sobrevive sem abortar");
+}
+
+// Canal (i) + ausência nomeada: um nível além do teto é RECUSADO por nome; o prefixo anterior
+// permanece íntegro — a rejeição nunca publica resultado parcial.
+void test_depth_abort_acima_do_limite() {
+  Expression chain = deep_chain(depth_ceiling() - 1);   // profundidade exatamente no teto: permitida
+  check(!chain.is_null() && chain.type() == NodeType::Add, "depth == teto constrói (fronteira INCLUSIVA)");
+  EXPECT_REJECT(chain = chain + X(),
+                "CORE-DEPTH-ABORT: depth > teto => rejeição nomeada de limite (nunca abort/silêncio)");
+  check(chain.type() == NodeType::Add && static_cast<long long>(count_nodes(chain)) == 2 * depth_ceiling() - 1,
+        "a rejeição NÃO publica parcial: prefixo anterior permanece íntegro e válido");
+}
+
+// REGRESSÃO do regime dos goldens COR-02: largura sem profundidade não regrediu (200 termos,
+// prof. 1); soma de Gauss 1..200 = 20100 calculada à mão (M1) fecha o expand EXATO.
+void test_depth_abort_largura_e_shallow() {
+  std::vector<Expression> terms;
+  long long expected_sum = 0;
+  for (int k = 1; k <= 200; ++k) { terms.push_back(number(k)); expected_sum += k; }
+  const Expression wide = make_add(terms);            // 200 termos, profundidade 1
+  check(wide.type() == NodeType::Add && wide.args().size() == 200,
+        "CORE-DEPTH-ABORT: árvore LARGA (profundidade 1) intocada pelo teto");
+  check(expr_equal(expand(wide), number(expected_sum)),
+        "REGRESSÃO: expand(soma plana 1..200) = 20100 EXATO (soma de Gauss, M1)");
+  check_dump(X() + X(), "add(x,x)", "REGRESSÃO: shallow continua byte-idêntica ao pin existente");
+}
+
+}  // namespace
+
+static int symmath_suite_core_expression() {
+  std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
+  scenario("builders_e_operadores", test_builders_operadores);
+  scenario("nos_estruturais", test_nos_estruturais);
+  scenario("nos_especiais", test_nos_especiais);
+  scenario("estendidos_e_logicos", test_estendidos_e_logicos);
+  scenario("funcoes_indefinidas_e_lambda", test_funcoes_indefinidas_e_lambda);
+  scenario("pureza_construtiva", test_pureza_construtiva);
+  scenario("gr_f1_estendidos_e_payloads", test_gr_f1_estendidos_e_payloads);
+  scenario("gr_f1_fn_identity", test_gr_f1_fn_identity);
+  scenario("gr_f1_contrato_try_fn_kind", test_gr_f1_contrato_try_fn_kind);
+  scenario("core_depth_abort_dentro_do_limite", test_depth_abort_dentro_do_limite);
+  scenario("core_depth_abort_acima_do_limite", test_depth_abort_acima_do_limite);
+  scenario("core_depth_abort_largura_e_shallow", test_depth_abort_largura_e_shallow);
+  return report("core-expression valida");
+}
+
+SYM_MATH_REGISTER("core_expression", "core", symmath_suite_core_expression)

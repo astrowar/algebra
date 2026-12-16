@@ -233,18 +233,23 @@ enable_testing()
 # seleção sempre pelo ctest; nenhum runner bespoke). Editar um arquivo do módulo M recompila/
 # relinca SOMENTE o executável de M; a suíte completa fica reservada ao portão periódico
 # (protocolo de dois níveis inalterado).
+# [REWRITE-CORE] Poda temporária: os fontes das demais famílias foram apagados no commit 7febeaa
+# e só o módulo core foi reescrito até aqui (a partir de docs/tests/core.md). Quem reescrever cada
+# família readiciona seu alvo/aqui (R3: nomes ctest estáveis — contract_*/math_* preservados nos
+# blocos comentados abaixo para servir de receita).
 set(SYMMATH_MODULE_TEST_TARGETS
-    symmath_contract_api_shape
-    symmath_contract_usage_scenarios
-    symmath_contract_physics_scenarios
+    # symmath_contract_api_shape      # aguarda reescrita de tests/api_shape_test.cpp
+    # symmath_contract_usage_scenarios # aguarda reescrita de tests/usage_scenarios_test.cpp
+    # symmath_contract_physics_scenarios # aguarda reescrita de tests/physics_scenarios_test.cpp
     symmath_contract_core
-    symmath_math_algebra
-    symmath_math_engine
-    symmath_math_calculus
-    symmath_math_solver
-    symmath_math_adversarial
-    symmath_math_linalg
-    symmath_math_cross_domain)
+    # symmath_math_algebra            # aguarda reescrita dos tests/algebra_*
+    # symmath_math_engine             # aguarda reescrita dos tests/engine_*
+    # symmath_math_calculus           # aguarda reescrita dos tests/calculus_* (+ pegadinhas/sr14/c35)
+    # symmath_math_solver             # aguarda reescrita dos tests/solver_* (+ numeric_layer c33/c34, funnel c29)
+    # symmath_math_adversarial        # aguarda reescrita (equivalence_100/pegadinhas_20/oracle_sound_c28)
+    # symmath_math_linalg             # aguarda reescrita de tests/linalg_test.cpp
+    # symmath_math_cross_domain       # aguarda reescrita (cross_domain/domain_composto/integration_pair)
+    )
 # Alvo `check`: roda a suíte em paralelo sem exigir flag no comando. Cada teste paga ~0,4 s só de
 # inicialização de processo, então paralelizar vale mais que otimizar qualquer teste individual.
 # (CTestConfig.cmake NÃO seria lido em execução local — só em fluxo CDash — por isso o alvo.)
@@ -276,31 +281,13 @@ add_custom_target(check
 # missão "simplificar"). Os grupos mantêm seus nomes de ctest (`contract_<grupo>`); cada executável
 # leva o main genérico (runner_contract_tests.cpp) + apenas os TUs daquele grupo, que seguem se
 # autorregistrando via SYM_MATH_REGISTER em tests/harness.hpp (filtro argv = nome do grupo).
-add_executable(symmath_contract_api_shape
-  tests/runner_contract_tests.cpp
-  tests/api_shape_test.cpp)
-target_link_libraries(symmath_contract_api_shape PRIVATE symmath)
-add_test(NAME contract_api_shape COMMAND symmath_contract_api_shape api_shape)
-set_tests_properties(contract_api_shape PROPERTIES
-                     FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_contract_usage_scenarios
-  tests/runner_contract_tests.cpp
-  tests/usage_scenarios_test.cpp)
-target_link_libraries(symmath_contract_usage_scenarios PRIVATE symmath)
-add_test(NAME contract_usage_scenarios COMMAND symmath_contract_usage_scenarios usage_scenarios)
-set_tests_properties(contract_usage_scenarios PROPERTIES
-                     FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_contract_physics_scenarios
-  tests/runner_contract_tests.cpp
-  tests/physics_scenarios_test.cpp)
-target_link_libraries(symmath_contract_physics_scenarios PRIVATE symmath)
-add_test(NAME contract_physics_scenarios COMMAND symmath_contract_physics_scenarios physics_scenarios)
-set_tests_properties(contract_physics_scenarios PROPERTIES
-                     FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+# [REWRITE-CORE] Fontes apagados em 7febeaa — alvo reativado junto com a reescrita da família
+# (nomes ctest contract_api_shape/contract_usage_scenarios/contract_physics_scenarios preservados,
+# R3; runner compartilhado tests/runner_contract_tests.cpp já restaurado pelo módulo core).
 
 # Grupo core: as nove camadas-core/history tsv (inclui output_serialization_c36, família "core").
+# Módulo REESCRITO do zero a partir de docs/tests/core.md (suíte antiga removida em 7febeaa):
+# um arquivo por área do guia, tabelas declarativas + loop onde há repetição.
 add_executable(symmath_contract_core
   tests/runner_contract_tests.cpp
   tests/core_expression_test.cpp
@@ -310,8 +297,8 @@ add_executable(symmath_contract_core
   tests/core_format_test.cpp
   tests/core_integrity_test.cpp
   tests/core_stack_budget_test.cpp
-  tests/core_foundation_c30_test.cpp   # [cases-c30] camada-core tsv ciclo-30 (aditivo)
-  tests/output_serialization_c36_test.cpp)   # [cases-c36] output/serialization layer tsv cycle-36 (additive)
+  tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30
+  tests/output_serialization_c36_test.cpp)    # [cases-c36] output/serialization layer tsv ciclo-36
 target_link_libraries(symmath_contract_core PRIVATE symmath)
 add_test(NAME contract_core COMMAND symmath_contract_core core)
 set_tests_properties(contract_core PROPERTIES
@@ -322,86 +309,23 @@ add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 # executável único; o split por família (SYM_MATH_REGISTER families) devolve UM executável POR
 # FAMÍLIA, registrado sob o MESMO nome ctest (`math_<família>`). Uma mudança de poucas linhas em
 # um módulo recompila/relinca só o executável daquele módulo.
-add_executable(symmath_math_algebra
-  tests/runner_math_tests.cpp
-  tests/algebra_expand_factor_test.cpp
-  tests/algebra_simplify_rational_test.cpp
-  tests/algebra_trig_structural_test.cpp
-  tests/algebra_trig_identities_test.cpp
-  tests/algebra_part_substitute_c27_test.cpp)
-target_link_libraries(symmath_math_algebra PRIVATE symmath)
-add_test(NAME math_algebra COMMAND symmath_math_algebra algebra)
-set_tests_properties(math_algebra PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_math_engine
-  tests/runner_math_tests.cpp
-  tests/engine_matching_test.cpp
-  tests/engine_rewriting_test.cpp
-  tests/engine_runtime_test.cpp)
-target_link_libraries(symmath_math_engine PRIVATE symmath)
-add_test(NAME math_engine COMMAND symmath_math_engine engine)
-set_tests_properties(math_engine PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_math_calculus
-  tests/runner_math_tests.cpp
-  tests/calculus_derivative_limit_test.cpp
-  tests/internal_fn_catalog_test.cpp
-  tests/calculus_integral_series_test.cpp
-  tests/deriv_limit_pegadinhas_test.cpp
-  tests/series_limits_c35_test.cpp   # [cases-c35] deltas séries/convergência tsv ciclo-35 (aditivo)
-  tests/sr14_pow_reciprocal_flip_test.cpp   # [SR-14] flip Pow(base,-k) split-reciprocal (prod-change)
-  tests/calculus_coverage_series_limits_test.cpp)
-target_link_libraries(symmath_math_calculus PRIVATE symmath)
-add_test(NAME math_calculus COMMAND symmath_math_calculus calculus)
-set_tests_properties(math_calculus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_math_solver
-  tests/runner_math_tests.cpp
-  tests/numeric_solver_test.cpp
-  tests/numeric_layer_c33_test.cpp   # [cases-c33] camada-numérica tsv ciclo-33 (aditivo)
-  tests/numeric_layer_c34_test.cpp   # [cases-c34] superfícies-residuais tsv ciclo-34 (aditivo)
-  tests/solver_solve_test.cpp
-  tests/solver_systems_multi_test.cpp
-  tests/solver_ode_exact_test.cpp
-  tests/solver_quartic_factor_test.cpp
-  tests/special_functions_test.cpp
-  tests/solver_funnel_c29_test.cpp)   # [cases-c27..c29] tsvs ciclos 27-29 (aditivo)
-target_link_libraries(symmath_math_solver PRIVATE symmath)
-add_test(NAME math_solver COMMAND symmath_math_solver solver)
-set_tests_properties(math_solver PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_math_adversarial
-  tests/runner_math_tests.cpp
-  tests/equivalence_100_test.cpp
-  tests/pegadinhas_20_test.cpp
-  tests/oracle_sound_c28_test.cpp)
-target_link_libraries(symmath_math_adversarial PRIVATE symmath)
-add_test(NAME math_adversarial COMMAND symmath_math_adversarial adversarial)
-set_tests_properties(math_adversarial PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_math_linalg
-  tests/runner_math_tests.cpp
-  tests/linalg_test.cpp)
-target_link_libraries(symmath_math_linalg PRIVATE symmath)
-add_test(NAME math_linalg COMMAND symmath_math_linalg linalg)
-set_tests_properties(math_linalg PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-
-add_executable(symmath_math_cross_domain
-  tests/runner_math_tests.cpp
-  tests/cross_domain_test.cpp
-  tests/domain_composto_test.cpp
-  tests/integration_pair_suites_test.cpp)
-target_link_libraries(symmath_math_cross_domain PRIVATE symmath)
-add_test(NAME math_cross_domain COMMAND symmath_math_cross_domain cross_domain)
-set_tests_properties(math_cross_domain PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+# [REWRITE-CORE] Poda temporária: os sete alvos math_* e seus fontes foram apagados em 7febeaa;
+# cada família readiciona seu bloco ao ser reescrita (receita intacta em git show
+# 7febeaa~1:CMakeLists.txt; nomes ctest math_<família> são âncoras R2/R3, não renomear).
+# symmath_net_regression / runner_net_regression.cpp também foi apagado — junto com o gate
+# externo net_external_verify (que consome $<TARGET_FILE:symmath_net_regression>): quem reescrever
+# a frente "regressions" restaura ambos de uma vez. O restante da infraestrutura compartilhada
+# (tests/net_corpus.hpp, tools/audit/*) permanece no lugar.
 add_dependencies(check ${SYMMATH_MODULE_TEST_TARGETS})
 
 # Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON), como
 # STRICT_CHECKS fora da execucao diaria. Verificam PASSOS, nao só resultados finais.
+# [REWRITE-CORE] tests/trace_steps_test.cpp foi apagado em 7febeaa — alvo comentado até a
+# reescrita (nome ctest trace_steps é âncora R3; receita em git show 7febeaa~1:CMakeLists.txt).
 if(SYMMATH_TRACE)
-  add_executable(trace_steps_test tests/trace_steps_test.cpp)
-  target_link_libraries(trace_steps_test PRIVATE symmath)
-  add_test(NAME trace_steps COMMAND trace_steps_test)
+  # add_executable(trace_steps_test tests/trace_steps_test.cpp)
+  # target_link_libraries(trace_steps_test PRIVATE symmath)
+  # add_test(NAME trace_steps COMMAND trace_steps_test)
 endif()
 
 # Testes de física/mathematics como consumidor externo agora vivem nos alvos por grupo
@@ -419,20 +343,10 @@ endif()
 # abstratas) viraram o binário consolidado symmath_net_regression; as frentes JSON Lines foram
 # migradas para tabelas C++ (net_corpus.hpp). NENHUM destes alvos entra no alvo embarcado
 # (embedded_min) nem nos portões de módulo.
-add_executable(symmath_net_regression
-  tests/runner_net_regression.cpp
-  tests/corpus_suites_test.cpp
-  tests/failures_regression_test.cpp
-  tests/properties_test.cpp
-  tests/abstract_functions_net_test.cpp)
-target_link_libraries(symmath_net_regression PRIVATE symmath)
-add_test(NAME net_regressions COMMAND symmath_net_regression regressions)
-set_tests_properties(net_regressions PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-# Corpus tabelado (tests/net_corpus.hpp): uma entrada ctest para as seis famílias históricas
-# (equivalence/solve/calculus/series/algebra/holdout) — o executável seleciona pelo filtro "corpus".
-add_test(NAME net_corpus COMMAND symmath_net_regression corpus)
-set_tests_properties(net_corpus PROPERTIES FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
-add_dependencies(check symmath_net_regression)
+# [REWRITE-CORE] Fontes apagados em 7febeaa: symmath_net_regression + runner_net_regression.cpp
+# + corpus_suites/failures_regression/properties/abstract_functions_net somem juntos; o gate
+# externo net_external_verify (abaixo) depende deste alvo e sai com ele — restaurar tudo numa
+# única retomada (receita em git show 7febeaa~1:CMakeLists.txt).
 
 # Corpus migrados: os seis runners run_<area>_net e o foreach SYMMATH_NET_AREAS desapareceram —
 # os casos vivem em tests/net_corpus.hpp (tabela C++ canônica, sem SYMMATH_NET_DATA_DIR).
@@ -447,13 +361,14 @@ add_dependencies(check symmath_net_regression)
 # configure, quando o find_program daqui embaixo já populou o cache — bug observado em configure limpo).
 find_program(BASH_EXECUTABLE bash)
 find_program(PY_VERIFY_EXECUTABLE NAMES python3 python)
-if(BASH_EXECUTABLE AND PY_VERIFY_EXECUTABLE)
-  add_test(NAME net_external_verify
-           COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/audit/net_verifiers.sh
-                   $<TARGET_FILE:symmath_net_regression>
-                   ${PY_VERIFY_EXECUTABLE}
-                   ${CMAKE_SOURCE_DIR}/tools/audit/verify_net_cases.py)
-endif()
+# [REWRITE-CORE] net_external_verify comentado junto com symmath_net_regression (alvo ausente).
+# if(BASH_EXECUTABLE AND PY_VERIFY_EXECUTABLE)
+#   add_test(NAME net_external_verify
+#            COMMAND ${BASH_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/audit/net_verifiers.sh
+#                    $<TARGET_FILE:symmath_net_regression>
+#                    ${PY_VERIFY_EXECUTABLE}
+#                    ${CMAKE_SOURCE_DIR}/tools/audit/verify_net_cases.py)
+# endif()
 
 # Cheques de consistência doc/API: apêndice D regenerado e todo símbolo público exercitado.
 # (BASH_EXECUTABLE já foi descoberto acima, antes do bloco net_external_verify.)

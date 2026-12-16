@@ -1,0 +1,319 @@
+// core_context — família "core".
+// Espelho estrutural de docs/tests/core.md §tests/core_context_test.cpp: hipóteses
+// (Assumptions), predicados de propriedade de função (lote DEC-33/O1), atributos de símbolo e
+// função de complexidade. Tudo é VALOR IMUTÁVEL: with() devolve cópia, jamais muta o original.
+// Inclui o corpus diferencial de bijeção nome↔kind do card SHC-024/GAP-N. Regras:
+// tests/CONVENTIONS.md (recusas via EXPECT_REJECT; ausência afirmada explicitamente).
+#include "harness.hpp"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace symmath;
+using namespace symmath::testing;
+
+namespace {
+
+// --- Grupo dec33_o1_enum_append_only ------------------------------------------------------------
+// Por quê: garante que a extensão da enumeração PredicateKind foi APPEND-ONLY (DEC-33 Q1) — os
+// valores antigos mantêm números exatos (dump PRE medido: Real=0..Periodic=9), novos kinds
+// entram no fim. Preserva golden/saídas binárias e precedentes de renumeração segura.
+void test_dec33_enum_append_only() {
+  // Discriminante contra reordenação/renumeração silenciosa (valores medidos pré-lote).
+  check((int)PredicateKind::Real == 0 && (int)PredicateKind::Integer == 1 &&
+        (int)PredicateKind::Positive == 2 && (int)PredicateKind::Nonzero == 3 &&
+        (int)PredicateKind::Greater == 4 && (int)PredicateKind::Less == 5 &&
+        (int)PredicateKind::Equal == 6 && (int)PredicateKind::Even == 7 &&
+        (int)PredicateKind::Odd == 8 && (int)PredicateKind::Periodic == 9,
+        "[DEC-33 Q1] APPEND-ONLY: os dez valores antigos mantêm seus números exatos");
+  check((int)PredicateKind::Injective == 10 && (int)PredicateKind::Increasing == 11 &&
+        (int)PredicateKind::Decreasing == 12,
+        "[DEC-33 Q1] novos kinds ENTRAM NO FIM da enumeração (10/11/12)");
+  check(std::string(predicate_kind_name(PredicateKind::Injective)) == "injective" &&
+        std::string(predicate_kind_name(PredicateKind::Increasing)) == "increasing" &&
+        std::string(predicate_kind_name(PredicateKind::Decreasing)) == "decreasing" &&
+        std::string(predicate_kind_name(PredicateKind::Periodic)) == "periodic",
+        "[DEC-33] nomes impressos seguem a convenção dos existentes (even/odd/periodic)");
+}
+
+// --- Grupo dec33_o1_escopo_recusa_nomeada -------------------------------------------------------
+// Por quê: predicados de propriedade de função NÃO admitem claim GLOBAL (S1: sin não é injetora
+// em R, exp não é injetora em C) — o escopo é OBRIGATÓRIO e sua ausência vira recusa nomeada
+// via EXPECT_REJECT (A2: cobre os dois modos de compilação), nunca valor silencioso.
+void test_dec33_escopo_recusa_nomeada() {
+  const Expression f = abstract_function(Identifier{"F"});
+  EXPECT_REJECT(injective(f, Expression()),
+                "[DEC-33 Q4] injective SEM domínio explícito é RECUSADA (claim global proibido)");
+  EXPECT_REJECT(injective(Expression(), X()), "[DEC-33 O1] sujeito nulo é recusado na fábrica");
+  EXPECT_REJECT(increasing_on(f, Expression(), N(1)),
+                "[DEC-33 Q4] increasing_on exige lhs (limite inferior) não-nulo");
+  EXPECT_REJECT(increasing_on(f, N(0), Expression()),
+                "[DEC-33 Q4] increasing_on exige rhs (limite superior) não-nulo");
+  EXPECT_REJECT(increasing_on(Expression(), N(0), N(1)),
+                "[DEC-33 O1] increasing_on com sujeito nulo é recusado");
+  EXPECT_REJECT(decreasing_on(f, Expression(), N(1)),
+                "[DEC-33 Q4] decreasing_on exige lhs não-nulo");
+  EXPECT_REJECT(decreasing_on(f, N(0), Expression()),
+                "[DEC-33 Q4] decreasing_on exige rhs não-nulo");
+  EXPECT_REJECT(decreasing_on(Expression(), N(0), N(1)),
+                "[DEC-33 O1] decreasing_on com sujeito nulo é recusado");
+}
+
+// --- Grupo dec33_o1_consultas_puras -------------------------------------------------------------
+// Por quê: afirmação-only — o lote tem ZERO consumidores; declara/consulta/imutabilidade, sem
+// inferência ("não há inferência neste estágio"). Consultas ausentes respondem false, não lixo.
+void test_dec33_consultas_puras() {
+  const Expression f = abstract_function(Identifier{"F"});
+  const Assumptions base = assumptions({injective(f, X())});
+  // Espelha has_even/has_odd: casa entre forma aplicada (fn_identity) e abstrata.
+  check(base.has_injective(custom_function(Identifier{"F"}, {X()})),
+        "[DEC-33] has_injective casa entre forma aplicada e forma abstrata (padrão has_even)");
+  check(!base.has_injective(X()) && !base.has_increasing(custom_function(Identifier{"F"}, {})),
+        "consultas ausentes respondem false, não lixo");
+  const Assumptions extended = base.with(increasing_on(f, N(0), X()));
+  check(extended.has_increasing(custom_function(Identifier{"F"}, {})) &&
+        !base.has_increasing(custom_function(Identifier{"F"}, {})),
+        "imutável: with() ativa a consulta só no NOVO valor (original intacto)");
+  const Assumptions joined = base && assumptions({decreasing_on(f, N(0), X())});
+  check(joined.has_decreasing(custom_function(Identifier{"F"}, {})) &&
+        joined.has_injective(custom_function(Identifier{"F"}, {})),
+        "conjunção compõe coleções: só o declarado existe, sem inference extra");
+  // Par contraditório increasing+decreasing no MESMO intervalo: sem consumidor, a dupla fica
+  // declarada e INERTE — limite residual documentado; nada colapsa nem recalcula.
+  const Assumptions contradicted =
+      assumptions({increasing_on(f, N(0), X()), decreasing_on(f, N(0), X())});
+  check(contradicted.has_increasing(custom_function(Identifier{"F"}, {})) &&
+        contradicted.has_decreasing(custom_function(Identifier{"F"}, {})),
+        "[DEC-33] par contraditório convive como declaração pura (zero consumidores = inerte)");
+  // Função nativa COM escopo declarado entra como axioma do usuário (só com escopo).
+  check(assumptions({injective(sin(X()), X())}).has_injective(sin(X())),
+        "[DEC-33] sin injetora SOB domínio declarado entra como axioma (só com escopo)");
+}
+
+// --- Grupo dec33_o1_nomes_impressos -------------------------------------------------------------
+// Por quê: goldens calculados à mão (M1) pinam a forma impressa dos novos predicados nos campos
+// existentes (escopo visível em lhs). Subject abstrato F imprime "F()" (contrato api_shape).
+void test_dec33_nomes_impressos() {
+  const Expression f = abstract_function(Identifier{"F"});
+  check(format(injective(f, X())) == "injective(F(),x)",
+        "[DEC-33] dump de injective(f, dominio): escopo no campo lhs visível");
+  check(format(increasing_on(f, N(0), X())) == "increasing(F(),0,x)",
+        "[DEC-33] dump de increasing_on(f, lo, hi)");
+  check(format(decreasing_on(f, N(1), X())) == "decreasing(F(),1,x)",
+        "[DEC-33] dump de decreasing_on(f, lo, hi)");
+  check(format(injective(f, add({X(), N(1)}))) == "injective(F(),add(x,1))",
+        "domínio simbólico (qualquer expressão não-nula) imprime sem perda");
+}
+
+// --- Cenários runner: hipóteses básica, imutabilidade, derivação COR-07 --------------------------
+
+// Contexto consultável por predicado específico; ausente responde false; kind diagnosticável.
+void test_assumptions_consulta() {
+  const Assumptions context = assumptions({positive(X()), nonzero(X())});
+  check(!context.empty(), "hipótese é valor consultável");
+  check(context.has_positive(X()) && context.has_nonzero(X()), "consultas por predicado específicas");
+  check(!context.has_real(X()), "predicados ausentes respondem false, não lixo");
+  check(std::string(predicate_kind_name(PredicateKind::Positive)) == "positive",
+        "kind do predicado tem diagnóstico estável");
+}
+
+// with()/operator&&/conjunction produzem conjunção POR VALOR — o original jamais muda.
+void test_assumptions_imutaveis() {
+  const Assumptions base = assumptions({real(X())});
+  const Assumptions extended = base.with(positive(X()));
+  check(base.size() == 1 && extended.size() == 2, "with() devolve NOVO valor, original intacto");
+  check(!base.has_positive(X()) && extended.has_positive(X()), "isolamento entre os dois valores");
+  const Assumptions joined = base && assumptions({nonzero(X())});
+  check(joined.size() == 2 && conjunction(base, assumptions({integer(N(1))})).size() == 2,
+        "operador&& e conjunction produzem conjunção por valor (sizes 1→2)");
+}
+
+// COR-07: única inferência sound — greater(x,c) com c racional >= 0 prova positive(x);
+// adversariais (cota negativa ou simbólica) ficam fiéis à AUSÊNCIA honesta.
+void test_assumptions_derivacao() {
+  const Assumptions declared = assumptions({positive(X())});
+  check(declared.implies_positive(X()), "positivo declarado implica positivo (consulta direta)");
+  const Assumptions ordered = assumptions({greater(X(), N(0))});
+  check(ordered.implies_positive(X()) && ordered.has_positive(X()),
+        "greater(x,0) alimenta a guarda de positivity (inferência sound, COR-07)");
+  const Assumptions ordered_positive_bound = assumptions({greater(X(), rational(3, 2))});
+  check(ordered_positive_bound.has_positive(X()), "greater(x, 3/2) também prova positive(x)");
+  const Assumptions negative_bound = assumptions({greater(X(), N(-1))});
+  check(!negative_bound.has_positive(X()) && !negative_bound.implies_positive(X()),
+        "adversarial: greater(x,-1) NÃO prova positivity");
+  const Assumptions symbolic_bound = assumptions({greater(X(), Y())});
+  check(!symbolic_bound.has_positive(X()), "cota não-racional nada prova (ausência honesta)");
+  const Assumptions eq = assumptions({equal(X(), N(2))});
+  check(eq.has_equal(X(), N(2)), "igualdade parametrizada é consultável");
+  check(!eq.has_positive(X()), "igualdade não-relacionada permanece intacta sobre positivity");
+  check(!format(less(X(), Y())).empty(),
+        "impressão de hipótese existe (forma é contrato do formatador)");
+}
+
+// Golden COR-07: sob greater(x,0)&&positive(y), (x·y)^½ expande para √x·√y; com greater(x,-1)
+// fica fiel à entrada (adversarial).
+void test_power_expand_inferencia_golden() {
+  const Expression scoped =
+      power_expand(pow(mul({X(), Y()}), rational(1, 2)),
+                   assumptions({greater(X(), N(0)), positive(Y())}));
+  check(scoped == mul({sqrt(X()), sqrt(Y())}),
+        "power_expand: (x·y)^½ = √x·√y sob greater(x,0)&&positive(y) (golden COR-07)");
+  check(power_expand(pow(mul({X(), Y()}), rational(1, 2)),
+                     assumptions({greater(X(), N(-1)), positive(Y())})) ==
+            pow(mul({X(), Y()}), rational(1, 2)),
+        "adversarial: greater(x,-1) deixa power_expand fiel à entrada");
+}
+
+// Diagnóstico estável das políticas de condições.
+void test_politicas() {
+  check(std::string(condition_policy_name(ConditionPolicy::RejectConditional)) == "reject-conditional",
+        "política de condições tem nome diagnosticável");
+}
+
+// Atributos de símbolo: valor imutável — without() devolve NOVO valor.
+void test_atributos_simbolo() {
+  const SymbolAttributes attrs = attributes({Attribute::Orderless, Attribute::Flat});
+  check(attrs.has(Attribute::Orderless) && attrs.has(Attribute::Flat), "atributos declarados reconhecidos");
+  check(!attrs.has(Attribute::Listable), "atributo ausente responde false");
+  const SymbolAttributes narrowed = attrs.without(Attribute::Flat);
+  check(narrowed.has(Attribute::Orderless) && !narrowed.has(Attribute::Flat),
+        "without() devolve valor novo com um atributo a menos");
+  check(std::string(attribute_name(Attribute::Orderless)) != "", "nome do atributo para relatório");
+}
+
+// Função de complexidade: custo cresce com a árvore; avaliação determinística (contrato C1).
+void test_complexidade() {
+  const ComplexityFunction by_nodes = node_count_cost();
+  const ComplexityFunction by_leaves = leaf_count_cost();
+  const Expression flat = add({X(), Y(), N(1)});
+  const Expression nested = pow(add({X(), Y()}), 3);
+  check(evaluate_cost(by_nodes, flat) > evaluate_cost(by_nodes, X()), "custo cresce com a árvore");
+  check(evaluate_cost(by_nodes, nested) == evaluate_cost(by_leaves, nested),
+        "hoje node_count_cost ≡ leaf_count_cost (declarado no código)");
+  const ComplexityFunction penalized = with_penalty(by_nodes,
+      [](const Expression& e) { return e.type() == NodeType::Pow ? 100 : 0; });
+  check(evaluate_cost(penalized, nested) > evaluate_cost(by_nodes, nested),
+        "with_penalty compõe de forma injetável (sem heurística escondida)");
+  check(evaluate_cost(by_nodes, X()) == evaluate_cost(by_nodes, X()),
+        "avaliação de custo é determinística (contrato funcional C1)");
+}
+
+// --- SHC-024 / GAP-N: corpus diferencial de bijeção nome↔kind ------------------------------------
+// Produto central do card: para CADA nome emitido por catalog_fn_names(), provar (a) kind único,
+// (b) reparse pela borda pública fn_kind_of, (c) roundtrip pela forma impressa de format().
+// Sem este corpus o fix reproduz a mascaragem que originou o card (and/or/not eram emitidos pelo
+// format e inertes nos dois sentidos). Amostra canônica POR KIND via fábricas públicas (A1).
+std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
+  const Expression x = X();
+  return {{FnKind::Sin, sin(x)},          {FnKind::Cos, cos(x)},
+          {FnKind::Tan, tan(x)},          {FnKind::ArcSin, arcsin(x)},
+          {FnKind::ArcCos, arccos(x)},    {FnKind::ArcTan, arctan(x)},
+          {FnKind::Sinh, sinh(x)},        {FnKind::Cosh, cosh(x)},
+          {FnKind::Tanh, tanh(x)},        {FnKind::Exp, exp(x)},
+          {FnKind::Log, log(x)},          {FnKind::Gamma, gamma(x)},
+          {FnKind::Abs, symmath::abs(x)},
+          // erf/floor/sign/bigO: kinds SEM fábrica declarada em header público — o caminho
+          // público para nó Fn é make_fn(kind, args).
+          {FnKind::Erf, make_fn(FnKind::Erf, {x})},
+          {FnKind::Floor, make_fn(FnKind::Floor, {x})},
+          {FnKind::Sign, make_fn(FnKind::Sign, {x})},
+          {FnKind::BigO, make_fn(FnKind::BigO, {x})},
+          {FnKind::EvEqual, cond_equal(x, N(1))},
+          {FnKind::EvNotEqual, cond_not_equal(x, N(1))},
+          {FnKind::EvLess, cond_less(x, N(0))},
+          {FnKind::EvGreater, cond_greater(x, N(0))},
+          {FnKind::EvAnd, cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
+          {FnKind::EvOr, cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
+          {FnKind::EvNot, cond_not(cond_less(x, N(0)))}};
+}
+
+// Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
+std::string shc024_head_token(const Expression& expression) {
+  const std::string printed = format(expression);
+  const auto paren = printed.find('(');
+  return paren == std::string::npos ? printed : printed.substr(0, paren);
+}
+
+// (a) Cada nome EMITIDO casa com exatamente UM FnKind e fn_kind_of(name) devolve esse kind.
+// Oráculo independente: fn_kind_name é o MESMO switch que imprime — sem tabela paralela no teste.
+void test_shc024_bijecao_nome_kind() {
+  const auto emitted = catalog_fn_names();
+  bool bijection_ok = !emitted.empty();
+  for (const auto name : emitted) {
+    int hits = 0;
+    FnKind found = FnKind::None;
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::BigO); ++k) {
+      const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
+      if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
+    }
+    if (hits != 1 || fn_kind_of(name) != found) bijection_ok = false;
+  }
+  check(bijection_ok,
+        "[SHC-024] cada nome EMITIDO casa com exatamente UM kind e fn_kind_of devolve esse kind"
+        " (incluindo and/or/not, ausentes na medição PRE)");
+  // Cardinalidade + sobreposição: cobertura total DINÂMICA — enumeração nova força atualizar o
+  // corpus (portão anti-mascaragem), sem pinar contagem.
+  const auto corpus = shc024_corpus();
+  bool covers_all = corpus.size() == emitted.size();
+  for (const auto& entry : corpus)
+    if (fn_kind_of(fn_kind_name(entry.first)) != entry.first) covers_all = false;
+  check(covers_all, "[SHC-024] corpus tem UMA amostra por nome emitido — cobertura total, não interseção");
+  // Fora do catálogo segue recusado: sec/cot são açúcar DEC-06=B, não nomes do catálogo.
+  check(fn_kind_of("sec") == FnKind::None && fn_kind_of("cot") == FnKind::None &&
+            fn_kind_of("NaoExiste") == FnKind::None && fn_kind_of("") == FnKind::None,
+        "[SHC-024] nomes fora do catálogo continuam None (contrato de borda preservado)");
+}
+
+// (b)+(c): cabeçalho IMPRESSO por format() é reparseado por fn_kind_of e make_fn recompõe a
+// expressão original estruturalmente (expr_equal) — emissor e leitor consistentes byte a byte.
+void test_shc024_roundtrip_format_impresso() {
+  bool roundtrip_ok = true;
+  for (const auto& entry : shc024_corpus()) {
+    const std::string head = shc024_head_token(entry.second);
+    const std::string name(fn_kind_name(entry.first));
+    const Expression rebuilt = make_fn(fn_kind_of(head), entry.second.args());
+    if (head != name || fn_kind_of(head) != entry.first || !expr_equal(rebuilt, entry.second))
+      roundtrip_ok = false;
+  }
+  check(roundtrip_ok,
+        "[SHC-024] format → token de cabeçalho → fn_kind_of → make_fn recomposição idêntica"
+        " para os 24 nomes medidos no catálogo");
+}
+
+// Os TRÊS casos literais do card (cases_cycle_004.tsv c4_g1_*): and/or/not leem de volta pelo
+// MESMO formato que os emite; custom_function("and") continua barrado — agora por dono NATIVO
+// legível (EvAnd), fechando a zona morta do card.
+void test_shc024_card_case_and_or_not() {
+  const Expression x = X();
+  const Expression logic = cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))});
+  check(format(logic) == "and(==(x,1),not(<(x,0)))" &&
+            fn_kind_of("and") == FnKind::EvAnd && fn_kind_of("or") == FnKind::EvOr &&
+            fn_kind_of("not") == FnKind::EvNot,
+        "[SHC-024 c4_g1] os três nomes antes mortos leem de volta pelo MESMO formato que os emite");
+  EXPECT_REJECT(custom_function(Identifier{"and"}, {X()}),
+                "[SHC-024 c4_deadzone] 'and' como custom ainda é colisão — mas agora com dono EvAnd");
+}
+
+}  // namespace
+
+static int symmath_suite_core_context() {
+  std::cout << "SymMath " << symmath_version() << " — modulo core-context\n";
+  scenario("dec33_o1_enum_append_only", test_dec33_enum_append_only);
+  scenario("dec33_o1_escopo_recusa_nomeada", test_dec33_escopo_recusa_nomeada);
+  scenario("dec33_o1_consultas_puras", test_dec33_consultas_puras);
+  scenario("dec33_o1_nomes_impressos", test_dec33_nomes_impressos);
+  scenario("assumptions_consulta", test_assumptions_consulta);
+  scenario("assumptions_imutaveis", test_assumptions_imutaveis);
+  scenario("assumptions_derivacao", test_assumptions_derivacao);
+  scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
+  scenario("politicas", test_politicas);
+  scenario("atributos_simbolo", test_atributos_simbolo);
+  scenario("complexidade", test_complexidade);
+  scenario("shc024_bijecao_nome_kind", test_shc024_bijecao_nome_kind);
+  scenario("shc024_roundtrip_format_impresso", test_shc024_roundtrip_format_impresso);
+  scenario("shc024_card_case_and_or_not", test_shc024_card_case_and_or_not);
+  return report("core-context valida");
+}
+
+SYM_MATH_REGISTER("core_context", "core", symmath_suite_core_context)
