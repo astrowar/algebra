@@ -1182,3 +1182,118 @@ that would occupy flash — the static archive and all nine production executabl
 byte-identical before and after (`embedded_min.stripped.exe`, `symmath_api_tour.stripped.exe`,
 `physics_throw.stripped.exe`, `quartic_oscillator.stripped.exe`, `wolfram_recipes.stripped.exe`,
 `demo_*`, `libsymmath.a`). This phase added zero bytes of flash.
+
+### 13.4 Owner extension: locate and remove the dependency (unified behaviour in every profile)
+
+Owner instruction following §13.1–§13.3: **locate and clean up those dependencies**. Interpretation
+applied: decimal-digit publication through libc float is a frontend responsibility, so the library is
+unified on honest-no-digits behaviour in ALL profiles, which removes the `#ifdef` bifurcation as a source
+of tension. Breaking API changes were accepted by the owner for this item.
+
+#### Inventory of every decimal-formatting / libc-float site in `src/` + `include/`
+
+| Site | Role | Action taken |
+|---|---|---|
+| `src/internal/text.cpp` — `reserva_formatada()` calling `std::snprintf(buffer, …, "%.*f", …)` | The ONLY libc floating-point formatting call in the whole library; the digit-publishing fallback above the integer-arithmetic reach | REMOVED together with its `#ifndef SYMMATH_NO_LIBC_FLOAT` guard and its `#include <cstdio>` |
+| `src/internal/text.cpp` — `format_fixed()`, two call sites that routed out-of-range values into that fallback (`decimals > 18 \|\| !within_exact_range(value)`, and the SHC-186 u64 scale guard) | Decision points where digits were published or refused | Both now answer `false` directly: one honest-absence rule, no profile branch |
+| `src/internal/text.cpp` — hand-written integer path (`kScale[19]`, u64 narrowing, digit loop) plus `Buffer::integer`, `Integer::to_decimal`, `Buffer::rational` | Diagnostic minimum: exact digits, rationals, integers | KEPT unchanged (they never touched libc float) |
+| `src/core/numeric_value.cpp:11-15` — `Numeric::to_string(unsigned)` | Public face translating a refusal into the empty string | KEPT unchanged (already the honest channel) |
+| `src/core/format.cpp:133-141` — dump face of `NodeType::Numeric` | Translates the empty string into the named label `<numeric-fora-de-range>` | KEPT unchanged; stale comment about the build-profile facility corrected |
+| `src/internal/text.hpp` header contract | Documented "exactly ONE snprintf contact" | Comment corrected to state there is now NO libc textual contact |
+| `src/*/…` — 23 uses of `std::to_string(...)` (simplify diagnostics, `limit_detail`, `poly_canon`, `rat_detail`, `trig_identities`, `linalg/solve`, `numeric/integrate`) | Integer/enumeration diagnostics only | NOT TOUCHED (no float conversion involved; verified by argument types and by symbol census) |
+| No other site | Grepped: no `%f/%e/%g` format string, no `strtod`/`atof`/`to_chars`, no stream insertion of doubles anywhere in `src/` or `include/` | Nothing to clean |
+
+Result: `grep -rn "SYMMATH_NO_LIBC_FLOAT\|%.\*f\|snprintf" src include` returns comment text only — no
+conditional code and no libc float-formatting call remains.
+
+#### Decision about the `-DSYMMATH_NO_LIBC_FLOAT` compile definition
+
+The definition is RETAINED but INERT. Rationale: no conditional code references it any more, so keeping it
+changes no byte; removing it would invalidate every historical measurement and build recipe recorded in
+this ledger (and in `README.md`, `SYMMATH_ROM_IMPLEMENTATION.md`) that names the flag as part of the
+embedded recipe. The comment at the definition records explicitly that it gates nothing and that observable
+behaviour is identical with or without it. Eliminating the line is a purely cosmetic follow-up if a future
+round wants the recipe restated.
+
+#### Measured impact
+
+Method: two dedicated build directories per profile (`tmp/profile_probe/build_{pre,post}_{embed,host}`),
+configured identically to the pinned build dirs, built from the same revision with and without the
+production change. Note on hashes: on this toolchain a relink of unchanged sources produces a different
+PE image (the `TimeDateStamp` field moves), so cross-directory HASH comparison is not valid evidence;
+byte SIZE per target and the linked-image contents are used instead. Within a single build directory the
+hashes are stable, which is why the §13.3 verification could compare them.
+
+| Artifact (embedded profile, `.stripped`) | pre | post | delta |
+|---|---:|---:|---:|
+| `symmath_api_tour.stripped.exe` | 784,398 | 784,398 | 0 |
+| `physics_throw.stripped.exe` | 275,470 | 275,470 | 0 |
+| `quartic_oscillator.stripped.exe` | 297,486 | 297,486 | 0 |
+| `demo_integral_quadrature.stripped.exe` | 349,198 | 349,198 | 0 |
+| `demo_solve_verify.stripped.exe` | 259,086 | 259,086 | 0 |
+| `demo_limit_two_routes.stripped.exe` | 210,446 | 210,446 | 0 |
+| `wolfram_recipes.stripped.exe` | 157,198 | 157,198 | 0 |
+| `demo_ode_adaptive.stripped.exe` | 106,510 | 106,510 | 0 |
+| `embedded_min.stripped.exe` | 48,654 | 48,654 | 0 |
+| `libsymmath.a` (archive bytes) | 3,461,212 | 3,461,212 | 0 |
+
+**Embedded flash delta = 0 B, exactly as expected**: the embedded profile already compiled the fallback
+out, and `text.cpp.obj` is byte-size identical before and after (5,543 B in both). `nm` finds no
+`__gdtoa` / `__pformat_emit_*` symbol in either image, so nothing was gained or lost on flash.
+
+| Artifact (HOST Release, non-stripped) | pre | post | delta |
+|---|---:|---:|---:|
+| `symmath_api_tour.exe` | 2,759,600 | 2,725,870 | **−33,730** |
+| `embedded_min.exe` | 938,981 | 905,425 | **−33,556** |
+| `libsymmath.a` | 4,227,518 | 4,227,022 | −496 |
+| `text.cpp.obj` | 8,515 | 8,020 | −495 |
+| `nm` census of `__gdtoa`/`__pformat*` in `symmath_api_tour.exe` | 7 symbols | **0 symbols** | −7 |
+
+The real gain of this item is therefore HOST-side and structural: the host image loses ~33 KiB of printf
+float machinery, and the profile-dependent behavioural split disappears. Pinned cs application
+(`tmp/size-cs/app_cs.cpp`, built with `tmp/size-cs/build_app.sh` against the embedded-profile archive):
+stripped **451,598 B before and after**, exit code 0 in both, stdout byte-identical in both.
+
+#### Behavioural unification proof (independent probe)
+
+`tmp/profile_probe/probe.cpp` prints all channels relevant to the policy for 30 labelled inputs and was
+linked four times: against the pre-change EMBEDDED archive, the pre-change HOST archive, the post-change
+HOST archive, and (unchanged) compared with the embedded output.
+
+* Pre-change: HOST vs EMBEDDED differ on exactly 16 of the 30 outputs — precisely the 16 assertions that
+  `contract_core` reported as failing in the embedded profile before this mission (N06, N08–N12, BND2,
+  E2E1, D6a/b/c/e, D18a, H1/H2/H3). Outputs: `tmp/profile_probe/host_pre_actual.txt`.
+* Post-change: HOST output is byte-identical to the EMBEDDED output —
+  `diff tmp/profile_probe/embed_actual.txt tmp/profile_probe/host_post_actual.txt` reports no difference.
+
+Product-visible effect on registered examples: NONE. All nine example/demo binaries print byte-identical
+stdout in both profiles, before and after this change (`tmp/profile_probe/stdout_{pre,post}/`), because none
+of them prints a magnitude outside the integer-arithmetic reach. No documented stdout divergence was
+therefore necessary.
+
+#### Re-pinned contract cases (universal expectation, no `#ifdef` left in tests)
+
+| File | Case | New expectation (all profiles) | Kept byte-exact inside the reach |
+|---|---|---|---|
+| `tests/output_serialization_c36_test.cpp` | `c36_numeric_magnitudes_pos_guard` | N06/N08–N12 publish `<numeric-fora-de-range>` + explicit "no false `~0.000000`" tripwire | N02 `~3.141593`, N04, N05 |
+| `tests/output_serialization_c36_test.cpp` | `c36_u64_ceiling_e2e` | BND2 → empty string; E2E1 → named absence label + tripwire | BND1 `18446744072999.999488` |
+| `tests/core_format_test.cpp` | `shc186_guard_d6` | `format(approximate(Numeric{1e15}))` → named label; `to_string(6)` → empty; ceiling+2 → empty; explicit collapse tripwire | exact ceiling `18446744073709.000704` |
+| `tests/core_format_test.cpp` | `shc186_guard_d18_drift` | `to_string(18)` at \|x\|=19 → empty + tripwire | 18.0 at d=18, 0.3333, `~-2.500000` |
+| `tests/core_format_test.cpp` | `shc186_canal_honesto_janela_arredondamento` | 1e30 → named label; 2^64 window → empty label on both faces + tripwire | `~0.500000` drift pins |
+
+Each former per-profile `#if defined(SYMMATH_NO_LIBC_FLOAT)` block was collapsed into one universal
+expectation; the SHC-186 anti-collapse criterion (no value of the false-zero class is ever published) is
+asserted explicitly in every affected case, so the original defect stays dead by construction rather than
+by accident.
+
+### 13.5 Test status after the unification
+
+| Profile | Command | Result |
+|---|---|---|
+| Embedded (MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE) | `ctest -j20` in `build-rom-final-embed3` | **13/13 passed** (was 12/13) |
+| Host (Release) | `ctest -j20` in `build-rom-final-host` | **13/13 passed** |
+| Pinned cs app | `tmp/size-cs/build_app.sh` + run | exit 0, stdout byte-identical to the recorded baseline |
+
+Known unrelated observation: configuring the project emits a pre-existing CMake syntax warning at
+`CMakeLists.txt:274` (`$CHECK_JOBS` instead of `${CHECK_JOBS}`); it is untouched here because it belongs to
+no file edited by this mission.

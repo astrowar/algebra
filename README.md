@@ -313,10 +313,12 @@ Três decisões apareceram aqui, e nenhuma é gosto:
   engano, e a saída passa a ser `format_into(expr, buffer, capacidade)`.
 * **Perfil de compilador** (`SYMMATH_EMBEDDED_PROFILE`): `-fno-threadsafe-statics`, `-fno-ident`, sem
   tabelas de desempilhamento. Sozinho derrubou o `symmath_demo` de 332 KB para 198 KB de arquivo.
-* **`SYMMATH_NO_LIBC_FLOAT`**: `%.*f` puxa `__gdtoa` e a família `__pformat_emit_*`, que sozinhos pesavam
-  ~25 KB no binário final — mais que metade da biblioteca. O formatador passou a escrever os dígitos por
-  aritmética inteira (`src/internal/text.cpp`) e o snprintf ficou atrás de uma guarda, só como reserva
-  documentada para magnitude fora do intervalo exato.
+* **Publicação de dígitos decimais** (`docs/size_ledger.md §13`, PROFILE POLICY): `%.*f` puxa `__gdtoa` e a
+  família `__pformat_emit_*`, que sozinhos pesavam ~25 KB no binário final — mais que metade da biblioteca.
+  O formatador escreve os dígitos por aritmética inteira (`src/internal/text.cpp`) e a reserva com snprintf
+  foi REMOVIDA: dígitos decimais para apresentação são responsabilidade do FRONTEND. Fora do alcance da
+  aritmética inteira a biblioteca publica AUSÊNCIA honesta (rótulo nomeado no dump, string vazia em
+  `Numeric::to_string`), nunca um valor falso — e esse comportamento é IDÊNTICO em todos os perfis.
 
 Toda formatação vive num único lugar — `src/internal/text.cpp` — e o teste `text_boundary` falha se
 alguém voltar a abrir um stream ou chamar snprintf fora dali.
