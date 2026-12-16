@@ -1568,6 +1568,9 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
 // dentro do intervalo não giram sinal e escapam da bisseção (ex.: (x²−2)² em [1,2], pole duplo em
 // √2 ≈ 1.414); um cofator de grau alto cujo orçamento de avalações estoura também fica indeciso.
 // Ambos seguem Inconclusive => recusa nomeada NotSupported no consumidor abaixo (Diretiva-8).
+// [OAD-103] That registered frontier is now HONORED at the walk level: budget exhaustion marks the
+// audit Inconclusive (fail-closed) instead of returning an empty, silent audit; and the budget is
+// CUMULATIVE across sibling nodes (kPoleWalkBudget node visits per call), not per-depth branch.
 // Exemplo aterrado: x⁴−7x²+10 = (x²−2)(x²−5) em [11/10,23/10] gira de sinal entre os dois polos
 // irracionais internos ⇒ Divergent (pin shc248_grau4_bissecao_polo_interno_diverge), tratamento
 // uniforme com os graus <=2 e com os polos racionais — DEC-FUT-01 passo (2), igual ao WL medido.
@@ -1766,6 +1769,13 @@ struct AlgebraicBaseAudit {
   bool inconclusive = false;    // some polynomial base could NOT be decided (consumers fail closed)
 };
 
+// [OAD-103] Declared pole-walk budget: total NODE VISITS across the whole walk (siblings accumulate;
+// the old pass-by-value scheme decayed by DEPTH only, so wide products never exercised the cut).
+// Exhaustion now marks the audit INCONCLUSIVE (fail-closed): the consumer refuses with the named
+// NotSupported channel instead of silently dropping the proof obligation.
+inline constexpr int kPoleWalkBudget = 64;
+struct PoleWalkBudget { int remaining = kPoleWalkBudget; };
+
 void absorb_audit(AlgebraicBaseAudit& target, const AlgebraicBaseAudit& child) {
   target.proven_pole = target.proven_pole || child.proven_pole;
   target.inconclusive = target.inconclusive || child.inconclusive;
@@ -1797,9 +1807,18 @@ AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression
 
 AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Expression& var,
                                                const Rational& lo, const Rational& hi,
-                                               int budget_remaining) {
+                                               PoleWalkBudget& budget) {
   AlgebraicBaseAudit audit;
-  if (node.is_null() || budget_remaining <= 0) return audit;
+  if (node.is_null()) return audit;                        // null node contributes nothing
+  if (budget.remaining <= 0) {
+    // [OAD-103] FAIL-CLOSED on exhaustion: the former empty-audit return was fail-open — it erased
+    // both proven_pole AND inconclusive, violating the DEC-FUT-01 registered frontier ("a high-degree
+    // cofactor whose evaluation budget overflows is also undecided ... Inconclusive => named refusal").
+    // Precedent for a named warning/refusal: NIntegrate::slwcon / NIntegrate::ncvb.
+    audit.inconclusive = true;
+    return audit;
+  }
+  --budget.remaining;                                     // one visit consumes one unit GLOBALLY
   if (node.type() == NodeType::Mul) {
     // Sibling-aware face: for each direct negative-power child, the numerator is the product of the
     // remaining factors; a lone remaining factor stands alone (empty product is the unit). Such
@@ -1829,7 +1848,7 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
         absorb_audit(audit, verdict_from_base(*dense, numerator, var, lo, hi));
         continue;                                        // consumed; skip generic descent
       }
-      absorb_audit(audit, audit_polynomial_base_roots(factor, var, lo, hi, budget_remaining - 1));
+      absorb_audit(audit, audit_polynomial_base_roots(factor, var, lo, hi, budget));
     }
     return audit;
   }
@@ -1841,7 +1860,7 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
         absorb_audit(audit, verdict_from_base(*dense, number(1), var, lo, hi));
   }
   for (const Expression& arg : node.args())
-    absorb_audit(audit, audit_polynomial_base_roots(arg, var, lo, hi, budget_remaining - 1));
+    absorb_audit(audit, audit_polynomial_base_roots(arg, var, lo, hi, budget));
   return audit;
 }
 
@@ -1873,8 +1892,10 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
   // [SHC-248] Widening: the rational-only scan gains the exact polynomial placement audit above; a
   // PROVEN interior/or-edge root joins the existing Divergent/PV routing, and an INCONCLUSIVE one
   // refuses with the named NotSupported channel instead of letting DEF-EVAL launder divergence into
-  // a Closed publication (Diretiva-8: publish only what was proven).
-  const AlgebraicBaseAudit widened = audit_polynomial_base_roots(expression, var, lower, upper, 64);
+  // a Closed publication (Diretiva-8: publish only what was proven). [OAD-103] Budget exhaustion
+  // inside the walk reports INCONCLUSIVE (fail-closed) through this same named channel.
+  PoleWalkBudget budget;
+  const AlgebraicBaseAudit widened = audit_polynomial_base_roots(expression, var, lower, upper, budget);
   if (calc_integ::has_interior_pole(expression, var, lower, upper) || widened.proven_pole) {
     if (principal_value_opt_in) {
       // [DEC-FUT-01 etapa 3] rota larga opt-in: substitui a fatia recíproca-linear por completo
@@ -1957,8 +1978,9 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
   if (algebraic_inconclusive) {                        // [SHC-248] fail-closed named refusal
     TRACE_STEP("integration/cal001_widening", expression, Expression(),
-               "SHC-248: polo algébrico interior nao decidivel exatamente - recusa nomeada "
-               "NotSupported em vez de publicacao Closed");
+               "SHC-248/DEC-FUT-01/OAD-103: polo algébrico interior nao decidivel exatamente ou "
+               "orcamento do walk de polos estourado - recusa nomeada NotSupported em vez de "
+               "publicacao Closed");
     return missing(FailureKind::NotSupported);
   }
   const Expression at_lower = calc_detail::eval_at(*primitive, range.variable, range.lower);
@@ -2082,8 +2104,9 @@ IntegrationResult close_rational_outer(const Expression& accumulated, const Iter
   // [SHC-248] Same blindness reached this continuity proof: proven OR undecidable algebraic poles both
   // propagate the original structural absence instead of publishing ConditionalUnchecked formally.
   {
+    PoleWalkBudget budget;
     const AlgebraicBaseAudit widened =
-        audit_polynomial_base_roots(accumulated, outer.variable, *lower, *upper, 64);
+        audit_polynomial_base_roots(accumulated, outer.variable, *lower, *upper, budget);
     if (widened.proven_pole || widened.inconclusive) return definite;
   }
   // [DEC-55] mesma cegueira no estágio iterado: malha transcendental não-auditada aqui derrubaria

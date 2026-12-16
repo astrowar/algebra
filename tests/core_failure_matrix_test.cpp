@@ -186,6 +186,28 @@ void test_paridade_runtime_linalg_numeric() {
         "literal de ausencia de capacidade esta normatizado");
 }
 
+// --- 3b. [OAD-103] paridade da recusa nomeada de calculus (canal TIPADO, zero literais) ---------
+// Calculus normatiza ausência por canal tipado (enum + *_name()), regra 4 do bloco normativo: o
+// motivo novo (estouro do orcamento do walk de polos -> Inconclusive -> recusa NotSupported
+// nomeada) NÃO cria literal runtime; a sincronização exigida é a linha da tabela citando a face.
+// Este pin caracteriza essa sincronização: remover a citação voluntariamente quebra o teste.
+void test_matriz_calculus_recusa_nomeada_sincronizada() {
+  const std::string table = failure_matrix_as_text();
+  check(table.find("[OAD-103]") != std::string::npos,
+        "[OAD-103] a norma calculus registra a recusa nomeada por estouro do orcamento do walk");
+  bool found_line = false;
+  for_each_failure_matrix_entry([&](const FailureMatrixEntry& entry) {
+    if (entry.family != FailureFamily::Calculus || entry.kind != FailureKind::NotSupported)
+      return;
+    found_line = true;
+    check(entry.reason == nullptr,
+          "[OAD-103] calculus permanece CANAL TIPADO — zero literais novos na norma");
+    check(std::string(entry.producer).find("budget") != std::string::npos,
+          "[OAD-103] a linha calculus/NotSupported declara quem publica o motivo do estouro");
+  });
+  check(found_line, "existe linha calculus/NotSupported na tabula para sincronizar");
+}
+
 // --- 4. utilitario de diagnostico ------------------------------------------------------
 void test_matriz_utilitario_diagnostico() {
   const std::string table = failure_matrix_as_text();
@@ -210,6 +232,7 @@ static int symmath_suite_core_failure_matrix() {
   scenario("paridade_runtime_algebra", test_paridade_runtime_algebra);
   scenario("paridade_runtime_engine", test_paridade_runtime_engine);
   scenario("paridade_runtime_linalg_numeric", test_paridade_runtime_linalg_numeric);
+  scenario("matriz_calculus_recusa_nomeada_sincronizada", test_matriz_calculus_recusa_nomeada_sincronizada);
   scenario("utilitario_diagnostico", test_matriz_utilitario_diagnostico);
   return report("core-failure-matrix valida");
 }

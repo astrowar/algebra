@@ -148,8 +148,14 @@ std::optional<Expression> principal_value_form(const Expression& integrand, cons
 //   * j = 1 e r interno       => os termos ±log(e) de cada lado CANCELAM; contribui
 //                                A·log(|hi−r| / |lo−r|) (forma exata, aritmética Rational pura);
 //   * j = 1 e r externo        => FTC direta; MESMA fórmula de valor (bases de mesmo sinal);
-//   * j >= 2 interno ou r em BORDA => divergência GENUÍNA mesmo com PV (o cancelamento local só
-//                                mata o termo log; potências de ordem >= 2 explodem como e^(1-j));
+//   * [OAD-101] interior pole of ODD order j >= 3 => CONVERGES: the symmetric exclusion cancels
+//                                the divergent fragment exactly ((−e)^(1−j) = e^(1−j) when 1−j is
+//                                even); the route publishes the EXACT value G(hi) − G(lo) of the
+//                                antiderivative difference (WL-measured witnesses: PV ∫₋₁² x⁻³ = 3/8;
+//                                PV ∫₋₁¹ x⁻⁵ = 0);
+//   * EVEN j >= 2 interior or r on an EDGE => genuine divergence even under the PV (with 1−j odd
+//                                the divergent term does NOT cancel: G(r−e) − G(r+e) =
+//                                2·e^(1−j)/(1−j));
 //   * cauda quadrática irredutível sobre Q => GAP registrado (v1): sem localização/valor de polos
 //                                irracionais nem primitiva L8 ampla => Unsupported nomeado.
 // VEREDITO: Closed publica o valor EXATO (status PrincipalValueOnly no consumidor); Divergent

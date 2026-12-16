@@ -265,8 +265,18 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
     for (const std::vector<Replacement>& solution : roots.solutions) {
       if (solution.size() != 1 || !expr_equal(solution[0].from, auxiliary)) continue;
       if (!solution[0].to.try_rational()) continue;   // raizes nao racionais ficam de fora (gap declarado)
-      const Expression candidate = make_mul({solution[0].to, y_variable});
-      if (!relation_proven(cond_equal(y_variable, candidate), slope, x_variable, y_variable)) continue;
+      // [OAD-102] The line lost to the division by (F(v)−v) is y = r·x (dependent times the
+      // INDEPENDENT variable); the old code multiplied by y_variable, publishing "y = r·y" —
+      // a tautology when r = 1 — while the true lines y = ±x were silently omitted.
+      const Expression candidate = make_mul({solution[0].to, x_variable});
+      // [OAD-102] Honest-absence policy: a singular solution is published ONLY when verified by
+      // DIRECT SUBSTITUTION into the original ODE — the candidate's derivative minus the slope
+      // field evaluated at the candidate must canonicalize to zero. Unverifiable => omitted
+      // (never published unverified; precedent: DSolve prefers omission over false claims).
+      const Expression substituted_slope =
+          full_simplify(substitute(slope, {Replacement{y_variable, candidate}}));
+      const Expression residual = differentiate(candidate, x_variable) - substituted_slope;
+      if (!residual_zero(residual)) continue;         // not verifiable today: omit honestly
       bool known = false;
       for (const Expression& seen : result.singular) known |= expr_equal(seen, candidate);
       if (!known) result.singular.push_back(candidate);

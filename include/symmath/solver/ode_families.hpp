@@ -84,11 +84,15 @@ struct OdeHomogeneousSpec {
   Expression dependent;       // dependente (nula => symbol("y")); usada so na relacao publicada
 };
 
-// Contrato: publica a relacao implicita em (x,y) com residual_verified=true somente quando a
+// Contract: publica a relacao implicita em (x,y) com residual_verified=true somente quando a
 // derivada total fecha; caso contrario ausencia ResourceLimit ("nao provei"). Dominio que VIAJA:
 // x ≠ 0 (a separacao divide por x) e F(v) − v ≠ 0 no ramo escolhido. Solucoes perdidas pela divisao
 // (raizes racionais v₀ de F(v) − v = 0 ⇒ y = v₀·x) entram em `singular` APENAS quando cada uma e
-// re-verificada pelo mesmo teste de derivada total — nunca por lista decorativa.
+// verificada por SUBSTITUIÇÃO DIRETA na EDO original: d/dx(y_candidate) − F(y_candidate/x) tem de
+// canonicalizar a zero ([OAD-102]; o teste antigo de derivada total sobre R(x,y)=0 só aceitaria
+// tautologias para retas). Never verifiable today => OMITTED, never published unverified
+// (honest absence; precedent: DSolve prefers omission over false claims). A linha perdida é sempre
+// y = v₀·x — dependente vezes a INDEPENDENTE; jamais "y = v₀·y".
 // Ausencia: F(v) ausente ou contaminada com x/y ⇒ InvalidArgument; primitiva impossivel ⇒ espelho
 // do oraculo; raiz irracional de F(v)−v fica de fora (mesmo gap declarado do nucleo EDO-006.2).
 // Exemplo: F(v) = 1 + v  (y' = 1 + y/x) ⇒ y/x − log(x) = C#1.

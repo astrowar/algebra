@@ -315,6 +315,29 @@ void test_decfut01_pv_polo_na_borda_diverge() {
         "nao existe em extremos do intervalo)");
 }
 
+// [OAD-101] Interior pole of ODD order >= 3 CONVERGES under the symmetric exclusion: for A·x^(-j)
+// with j odd, 1−j is even and G(−e) − G(+e) cancels exactly, leaving the antiderivative difference
+// G(hi) − G(lo). WL-measured golden: Integrate[1/x^3,{x,-1,2},PrincipalValue->True] = 3/8.
+// Hand derivation: G(x) = −1/(2x²); [G(−e)−G(−1)] + [G(2)−G(e)] = 1/2 − 1/8 = 3/8 (e cancels).
+void test_oad101_pv_odd_pole_interior_fecha() {
+  const IntegrationResult r = definite_pv(pow(X(), -3), N(-1), N(2));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "OAD-101: PV-integral x^-3 em [-1,2] (polo IMPAR ordem 3 interno) => PrincipalValueOnly — "
+        "a exclusao simetrica CANCELA o fragmento divergente (1-j par); jamais Divergent");
+  check(value_equals_rational(r, 3, 8),
+        "OAD-101: valor EXATO 3/8 (golden WL medido no kernel 12.3; aritmetica Rational pura)");
+}
+
+// [OAD-101] Odd-order interior pole on a symmetric interval: x^-5 in [-1,1] has an odd integrand,
+// so the PV is exactly 0. WL-measured golden: Integrate[1/x^5,{x,-1,1},PrincipalValue->True] = 0.
+void test_oad101_pv_odd_pole_simetrico_zero() {
+  const IntegrationResult r = definite_pv(pow(X(), -5), N(-1), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "OAD-101: PV-integral x^-5 em [-1,1] (ordem 5 impar) => PrincipalValueOnly com valor 0");
+  check(value_equals_rational(r, 0, 1),
+        "OAD-101: valor EXATO 0 (integrando ímpar; golden WL medido)");
+}
+
 // (d) NAO-regressao FORTE: default SEM o flag continua EXATAMENTE como antes do card — gemeos
 // SHC-248 seguem Divergent, golden segue Divergent e a fatia antiga c/(ax+b) segue publicando
 // PrincipalValueOnly pela política C (byte-idêntico; pin CLM-ID04 do corpus cobre o valor 0).
@@ -332,6 +355,60 @@ void test_decfut01_pv_default_inalterado() {
             && value_equals_rational(fatia, 0, 1),
         "DEC-FUT-01(3): política C intacta — slice 1/x em [-1,1] publica PrincipalValueOnly 0 "
         "com ou sem a existencia da rota nova");
+}
+
+// [OAD-103] Sibling accumulation + fail-closed budget: a FLAT face whose irrational-root pole sits
+// behind many monomial siblings. Pre-fix the budget decayed by DEPTH only, so every sibling saw the
+// full 64 and the pole stayed PROVEN (measured Divergent up to m=60 — RED evidence
+// tmp/audit_ode/fix/wide_face_scan_pre.out). Post-fix visits accumulate GLOBALLY: past the cap the
+// audit reports Inconclusive and the consumer refuses with the named NotSupported channel — the
+// proof obligation is never dropped silently, and a Closed/Divergent publication never leaks.
+void test_oad103_wide_face_sibling_accumulation() {
+  const IteratedRange range{X(), N(1), N(2)};   // pole sqrt(2) interior
+  auto wide_face = [&range](int monomials) {
+    std::vector<Expression> terms;
+    for (int i = 0; i < monomials; ++i)
+      terms.push_back(mul({N(i % 5 + 1), X()}));
+    terms.push_back(N(1) / (mul({X(), X()}) - N(2)));
+    return integrate_definite(make_add(terms), range, Assumptions{}, IntegrateOptions{});
+  };
+  const IntegrationResult within_budget = wide_face(20);
+  check(status_is(within_budget, IntegrationStatus::Divergent),
+        "[OAD-103] m=20: polo irracional PROVADO dentro do orcamento cumulativo => Divergent "
+        "publicado (fronteira de acumulação medida: flip entre m=20 e m=21)");
+  const IntegrationResult over_budget = wide_face(21);
+  check(over_budget.status == IntegrationStatus::Unevaluated
+            && over_budget.failure == FailureKind::NotSupported && !over_budget.resolved(),
+        "[OAD-103] m=21: estouro do orcamento => Inconclusive => recusa NOMEADA NotSupported "
+        "(fail-closed; precedentes de avisos nomeados: NIntegrate slwcon/ncvb) — nunca silencio "
+        "nem publicacao atraves do polo");
+}
+
+// [OAD-103] Frontier characterization on the auditor's deep-nesting witness (tmp/audit_ode/probes/
+// budget_deep_nesting): dive-first descent still proves the pole at depth 68 and refuses from depth
+// 69 onward — but post-fix the refusal is the NAMED Inconclusive channel, not an empty silent audit
+// (the DEC-FUT-01 registered frontier is honored). Under no circumstance may this shape publish
+// Closed or Divergent past the cut.
+void test_oad103_frontier_profundidade_characterization() {
+  auto buried = [](int shells) {
+    Expression e = N(1) / (mul({X(), X()}) - N(2));   // pole at ±sqrt(2)
+    for (int i = 0; i < shells; ++i)
+      e = make_add({e, mul({N(i % 5 + 1), X()})});
+    return e;
+  };
+  const IteratedRange range{X(), N(1), N(2)};
+  const IntegrationResult proven = integrate_definite(buried(63), range, Assumptions{},
+                                                      IntegrateOptions{});
+  check(status_is(proven, IntegrationStatus::Divergent),
+        "[OAD-103] profundidade 68 (k=63): polo ainda PROVADO antes do corte => Divergent");
+  for (const int shells : {64, 100}) {
+    const IntegrationResult cut = integrate_definite(buried(shells), range, Assumptions{},
+                                                     IntegrateOptions{});
+    check(cut.status == IntegrationStatus::Unevaluated
+              && cut.failure == FailureKind::NotSupported && !cut.resolved(),
+          "[OAD-103] profundidade >= 69 (k>=64): corte do orcamento => recusa nomeada NotSupported, "
+          "JAMAIS Closed/Divergent apos o corte");
+  }
 }
 
 }  // namespace
@@ -358,6 +435,11 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("decfut01_pv_polo_duplo_interno_diverge", test_decfut01_pv_polo_duplo_interno_diverge);
   scenario("decfut01_pv_polo_na_borda_diverge", test_decfut01_pv_polo_na_borda_diverge);
   scenario("decfut01_pv_default_inalterado", test_decfut01_pv_default_inalterado);
+  scenario("oad101_pv_odd_pole_interior_fecha", test_oad101_pv_odd_pole_interior_fecha);
+  scenario("oad101_pv_odd_pole_simetrico_zero", test_oad101_pv_odd_pole_simetrico_zero);
+  scenario("oad103_wide_face_sibling_accumulation", test_oad103_wide_face_sibling_accumulation);
+  scenario("oad103_frontier_profundidade_characterization",
+           test_oad103_frontier_profundidade_characterization);
   return report("auditoria de polos em integral definida valida");
 }
 

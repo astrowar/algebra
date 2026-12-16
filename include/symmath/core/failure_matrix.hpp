@@ -245,7 +245,9 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     {FailureFamily::Calculus, FailureKind::InvalidArgument, nullptr,
      "differentiate: DerivativeVector::blocked_at + FailureKind; integrate: ranges vazios"},
     {FailureFamily::Calculus, FailureKind::NotSupported, nullptr,
-     "integrate: Unevaluated honesto; series: RefusedDivergent/RefusedOutOfFamily"},
+     "integrate: Unevaluated honesto; series: RefusedDivergent/RefusedOutOfFamily; integrate: named "
+     "refusal on undecidable pole placement and pole-walk budget exhaustion [SHC-248][DEC-FUT-01]"
+     "[OAD-103]"},
     {FailureFamily::Calculus, FailureKind::ResourceLimit, nullptr,
      "series/truncate_to_order: corte por ordem orcada reportado por FailureKind"},
 };

@@ -1297,8 +1297,17 @@ std::optional<Expression> principal_value_form(const Expression& integrand,
 //                          dos dois lados do polo se cancelam na exclusion local simétrica (a
 //                          demonstração telescópica viva no comentário de principal_value_form);
 //                          para r externo é FTC direta — MESMA fórmula (bases de mesmo sinal).
-//   j>=2 em BORDA/interno => Divergent PROVADO mesmo com PV: exclusão simétrica mata só o termo
-//                          log; potências de ordem >= 2 comportam como e^(1−j) -> infinito.
+//   [OAD-101] Interior pole of EVEN order j >= 2 => Divergent PROVADO even under the PV: with
+//                          1−j odd, G(r−ε) − G(r+ε) = 2·ε^(1−j)/(1−j) → unbounded; the symmetric
+//                          exclusion does not cancel the power term. The old comment "ordem >= 2
+//                          explode" was only ever true for EVEN orders.
+//   [OAD-101] Interior pole of ODD order j >= 3 => CONVERGES: with 1−j even, (−ε)^(1−j) = ε^(1−j),
+//                          so the divergent fragment G(r−ε) − G(r+ε) cancels exactly and the PV
+//                          value equals the plain antiderivative difference G(hi) − G(lo) — the same
+//                          Rational arithmetic already computed for exterior roots below.
+//                          Hand witness (WL-measured): PV ∫₋₁² x⁻³ dx = 3/8; PV ∫₋₁¹ x⁻⁵ dx = 0.
+//   j>=2 em BORDA          => Divergent PROVADO mesmo com PV (the boundary has no symmetric
+//                          exclusion to begin with; unchanged by OAD-101).
 //   cauda quadrática       => GAP v1 registrado ( Unsupported ): polos irracionais de um fator
 //                          irredutível ficam sem localização/valor alcançável hoje (card follow-up).
 // MEDICÃO WL que calibrou o critério (tmp/verify_pv_measure.out): residuos DESIGUAIS casam
@@ -1497,7 +1506,11 @@ PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
     const bool on_edge = element->root == lower || element->root == upper;
     if (on_edge) return PvVerdict::Divergent;          // borda fora da simetria local do PV
     const bool interior = lower < element->root && element->root < upper;
-    if (interior && element->power != 1) return PvVerdict::Divergent;   // ordem >= 2 explode
+    // [OAD-101] Parity discipline: the symmetric exclusion cancels the divergent fragment ONLY when
+    // 1−j is even (odd j). Even-order interior poles keep the proven divergence; odd-order interior
+    // poles fall through to the antiderivative-difference branch below, which IS their PV value.
+    if (interior && element->power != 1 && element->power % 2 == 0)
+      return PvVerdict::Divergent;   // even order >= 2: G(r−e) − G(r+e) unbounded, proved
     if (element->power == 1) {
       // Valor telescópico A·log(|hi−r| / |lo−r|): cancelamento ±log(e) no polo interno,
       // FTC direta no externo — mesma fórmula nos dois casos (bases de sinais iguais lá fora).

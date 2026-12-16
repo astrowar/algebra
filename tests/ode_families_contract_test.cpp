@@ -15,7 +15,9 @@
 #include <symmath/solver/ode_families.hpp>
 #include <symmath/solver/ode_exact.hpp>
 
+#include <algorithm>
 #include <string>
+#include <vector>
 
 namespace symmath::testing {
 namespace {
@@ -118,6 +120,50 @@ void suite_ode_families_homogeneous() {
     check(is_failure(result.failure),
           "[CHARACTERIZATION] F(v)=(v^2+1)/(v^2+v) devolve ausencia tipada (oraculo nao fecha)");
     check(result.family.is_null(), "[CHARACTERIZATION] ausencia nao carrega familia");
+  });
+
+  run([] {
+    // [OAD-102][CONTRACT] Singular lines lost to the division by (F(v)−v): for F(v)=v³ the lost
+    // lines are y = r·x with r ∈ {−1, 0, 1} — DEPENDENT times INDEPENDENT variable. Each is
+    // published only after direct-substitution verification (residue zero), so all three appear;
+    // the old tautology class "y = r·y" must NEVER come back (no entry may mention the
+    // dependent variable y at all).
+    const Expression v = symbol("v");
+    OdeHomogeneousSpec spec{make_pow(v, number(3))};
+    const SymbolicOdeResult result = ode_solve_homogeneous(spec);
+    check(result.residual_verified && !is_failure(result.failure),
+          "[OAD-102] F(v)=v^3 publica a familia geral verificada");
+    check(result.singular.size() == 3,
+          "[OAD-102] retas verdadeiras perdidas y=-x, y=0, y=x publicadas (witness a mao: "
+          "residuos 0,0,0 medidos tambem via WolframScript)");
+    std::vector<std::string> forms;
+    for (const Expression& singular : result.singular) forms.push_back(format(singular));
+    std::sort(forms.begin(), forms.end());
+    bool all_lines_in_x = true;
+    bool exact_forms = forms.size() == 3 && forms[0] == "mul(-1,x)" &&
+                       forms[1] == "mul(0,x)" && forms[2] == "mul(1,x)";
+    for (const Expression& singular : result.singular)
+      if (format(singular).find('y') != std::string::npos) all_lines_in_x = false;
+    check(all_lines_in_x,
+          "[OAD-102] nenhuma singular menciona a dependente y — a tautologia 'y = r*y' nunca volta");
+    check(exact_forms,
+          "[CHARACTERIZATION] formas exatas medidas: mul(-1,x), mul(0,x), mul(1,x) = y=-x, 0, x");
+  });
+
+  run([] {
+    // [OAD-102][CHARACTERIZATION] Root-2 frontier, WITNESS CORRECTED: for F(v)=(v−2)(v²+1) the
+    // equation F(v)−v = v³−2v²−2 has NO rational root (2 gives 8−8−2 = −2 ≠ 0), and y=2x does
+    // not solve the ODE (direct substitution: (2x)' − F(2x/x) = 2 − 0 = 2 ≠ 0 — WL-checked).
+    // Honest behavior under the new policy: nothing published, general family refuses because the
+    // oracle cannot close the primitive — absence over publication, never a decorative list.
+    const Expression v = symbol("v");
+    const Expression f = make_mul({(v - number(2)), (make_pow(v, number(2)) + number(1))});
+    OdeHomogeneousSpec spec{f};
+    const SymbolicOdeResult result = ode_solve_homogeneous(spec);
+    check(result.singular.empty(),
+          "[OAD-102] raizes sem racional em F(v)-v nao publicam singular decorativa (gap declarado)");
+    check(is_failure(result.failure),
+          "[OAD-102] ausencia tipada quando o oraculo nao fecha a primitiva — omite honestamente");
   });
 }
 
