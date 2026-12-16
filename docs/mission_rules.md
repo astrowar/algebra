@@ -300,3 +300,18 @@ The orchestrator MUST use the QA pipeline efficiently and avoid triggering unnec
 **Fundamental principle:** QA validates meaningful units of work, not individual trivial edits. The orchestrator coordinates implementation tasks and consolidates small changes so that full builds and test suites run at appropriate intervals, reducing redundant builds and wasted computation without compromising quality.
 
 Operational reconciliation with existing routing (§4.6 overflow): this directive REINFORCES the overflow rule — comment/doc/metadata deltas merge into the next coherent batch instead of consuming a gate slot; production/classification/soundness-relevant changes keep early adversarial validation (rule 5 above dominates line counts). Practical consequence currently applied: HARDEN-s186 (two small test tweaks) is held to join the next small-queue batch (candidate companions: SHC-046 early-return fix, SLD-08c named refusal) under ONE consolidated gate+QA cycle instead of three separate ones.
+
+---
+
+## Test Execution Efficiency Directive (owner, binding, recorded 2026-12-16)
+
+Owner statement: compilation and test execution consume too much time — the project's biggest bottleneck. Binding rules:
+
+1. **Module-targeted testing:** after a change, run ONLY the tests of the module(s) affected by the change (`ctest -R <family>` with the registered runner families: math_algebra / math_engine / math_calculus / math_solver / math_linalg / math_cross_domain / api_* / core / ui equivalents). Never spend a full-suite run on iterating one member of a batch.
+2. **Periodic full suite:** the COMPLETE test suite runs on a TIME CADENCE of every two-to-three hours, not per package. The orchestrator maintains the timestamp of the last full run (throughput log, entry "FULL-GATE") and schedules the next within that window.
+3. **Between full gates**, a landed change is verified by: targeted module suites (both exception profiles when production code touched) + function_length rc=0 + API appendix checks (canonical order D-first, E-last) + scope hygiene (git stat). Adversarial QA for production/classification changes remains obligatory but executes its own TARGETED corpora; it does not require extra full-suite runs.
+4. **Regression clause (risk preservation):** if a later periodic full gate exposes a regression attributable to a change that passed its targeted verification, the change is fixed-forward immediately and the incident is registered; targeted green stands as delivered-evidence, full-gate red as discovered-later-evidence — honesty preserved in both directions.
+5. **Auditor adaptation:** audit missions keep their dependency-map value but bound full-suite usage to AT MOST ONE run per cycle (B2 ablation mapping); dependency inference prefers grep plus targeted runs otherwise. Cadence conflicts are reported, not silently resolved.
+6. **Build discipline unchanged and reinforced:** incremental builds in persistent trees; never clean-build; never delete an in-use build directory; measured-purpose deletion only.
+
+Recorded hashes of reference durations at adoption time: full ctest Debug ≈ 450–500 s; executor iteration loop previously paid that cost per member — the directive removes it from the inner loop.
