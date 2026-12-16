@@ -1475,6 +1475,8 @@ _Total de símbolos públicos listados: 656._
 
 ---
 
+---
+
 ## Apêndice E — Assinaturas reais extraídas dos headers
 
 Gerado por `tools/gen_api_surface.sh` via `tools/api_decls.awk`: estas linhas saíram dos
@@ -2886,6 +2888,11 @@ SYMMATH_API Vector matvec(const Matrix& matrix, const Vector& vector)
 SYMMATH_API Expression dot(const Vector& left, const Vector& right)
 SYMMATH_API Expression trace(const Matrix& matrix)
 SYMMATH_API Matrix matrix_power(const Matrix& matrix, long long exponent)
+SYMMATH_API Matrix matrix_add(const Matrix& left, const Matrix& right)
+SYMMATH_API Matrix matrix_sub(const Matrix& left, const Matrix& right)
+SYMMATH_API Matrix matrix_scale(const Expression& scalar, const Matrix& matrix)
+SYMMATH_API Matrix matrix_negate(const Matrix& matrix)
+SYMMATH_API Matrix commutator(const Matrix& left, const Matrix& right)
 ```
 
 ### `linalg/solve.hpp`
