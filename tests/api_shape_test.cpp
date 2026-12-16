@@ -2652,6 +2652,37 @@ void test_dec48_matrix_arith_surface() {
         "[DEC-48] commutator devolve Matrix para operandos quadrados de mesma ordem");
 }
 
+// --- [SHC-156 sync] pins-aditivos pós-SHC-150: semântica posicional-canônica em compartilhamentos --
+// Adaptados dos cenários-de-compartilhamento do QA adversarial s150 (probe_shared 50/50 verde; ver
+// tmp/qa-s150/VEREDITO.md): sub-árvore-compartilhada sob DOIS pais troca SOMENTE no ordinal-alvo
+// (a face-legada trocava todas-as-posições-do-mesmo-NodePtr); paridade Position(n)≡FromEnd(size+1−n)
+// ≍ face-legada(n−1) por construção da base canônica. replace_all/apply_at_levels MANTÊM multi-
+// ocorrências por design-distinto — pinado aqui como contraste-explícito (não-regressão da arbitragem).
+void test_shc156_sync_posicional_em_compartilhamento() {
+  group("shc156_sync_posicional");
+  const Expression folha = X();
+  const Expression arvore = make_add({make_mul({number(2), folha}), make_mul({number(3), folha})});
+  // posição 3 = folha "2", posição 4 = a folha-COMPARTILHADA X(): trocar os ordinais individualmente
+  // NÃO pode tocar o irmão mul(3,X()) que reusa o MESMO NodePtr — substituição ÚNICA sob DAG.
+  const Expression unica =
+      replace_part(replace_part(arvore, position(3), number(7)), position(4), number(9));
+  check(format(unica) == "add(mul(7,9),mul(3,x))",
+        "[SHC-156] NodePtr-compartilhado sob DAG: trocas posicional-unica por ordinal deixam o irmão "
+        "reusante intacto (medido-exato pós-SHC-150; face-legada trocaria todas-as-posições)");
+  // Paridade por construção da base-canônica: Position(n) ≡ FromEnd(size+1−n) ≍ face-legada(n−1)
+  // (prova-de-byte-idêntica completa pertence ao QA s150; aqui um pin-exemplo em árbol de tamanho 7:
+  // pré-order [add,mul,2,x,mul,3,x] ⇒ position(2) ≡ from_end(6)).
+  const Expression parity_a = replace_part(arvore, position(2), number(5));
+  const Expression parity_b = replace_part(arvore, from_end(6), number(5));
+  check(format(parity_a) == format(parity_b) && !parity_a.is_null(),
+        "[SHC-156] paridade D-index: position(2) ≡ from_end(6) na MESMA arvore (Position(n)≡FromEnd(size+1-n))");
+  const Expression multi = replace_all(make_add({sin(X()), cos(X())}),
+                                       {RewriteRule{9u, of_type(NodeType::Fn), [](const MatchResult&) { return number(0); }}});
+  check(format(multi) == "add(0,0)",
+        "[SHC-156 contraste] replace_all MANTÉM substituição-MÚLTIPLA por design-distinto da face-unica");
+}
+
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2673,6 +2704,7 @@ static int symmath_suite_api_shape() {
     &test_derivative_orders_channel_surface, &test_ode_exact_surface,
     &test_special_function_surface, &test_composition_channel_surface,
     &test_bug07_bridge_channel_surface, &test_bug07_replace_part_index_surface,
+    &test_shc156_sync_posicional_em_compartilhamento,   // [SHC-156] sync pós-SHC-150
     &test_bug05c_mixed_partial_surface, &test_dec33_o1_function_predicate_surface,
     &test_odo_rmult_enum_surface, &test_dec48_matrix_arith_surface};
   for (void (*suite)() : suites) testing::run(suite);

@@ -148,6 +148,24 @@ valores estendidos (`Extended`), forma inerte (`Hold`, `Inactive`), `Piecewise` 
 **Operando nulo é entrada inválida** (D17): construtores lançam/trapam. Ausência é coisa de *retorno*,
 nunca de operando — essa linha separa "não tenho resultado" de "você me pediu algo malformado".
 
+### Substituição posicional (`replace_part`) — semântica-canônica pós-SHC-150
+
+`engine/patterns.hpp:replace_part(expr, index, substituto)` faz **substituição ÚNICA**: o índice
+endereça UMA parte da árvore em pré-order e somente aquela parte é trocada. Isso vale inclusive sob
+compartilhamento real de nós — como `Expression` aponta para um nó compartilhado (`shared_ptr<const Node>`),
+um reuso do mesmo `NodePtr` em dois ramos NÃO acopla as trocas: cada ordinal endereça seu próprio
+percorrido (SHC-150; medição-exata pinada em `tests/api_shape_test.cpp::shc156_sync_posicional`).
+A face tipada D-index usa a base 1-based canônica da casa:
+
+- `position(n)` ≡ face-legada no índice `n−1`; `position(1)` é a raiz;
+- paridade por construção: `position(n)` ≡ `from_end(size+1−n)` (`from_end(1)` é a última parte);
+- `all()`/`span()` são seleção múltipla — entrada inválida com recusa-nomeada (nunca uma das
+  interpretações caladas); fora-do-alcance ou substituto-nulo → recusa tipada (canal único `reject()`).
+
+**Contraste-explicito por design-distinto:** `replace_all`, `apply_at_levels` e `replace_at_levels`
+**MANTÊM substituição-de-múltiplas-ocorrências** (análogos de `/.` e `Apply[...,levels]`) — não são
+regressões da unicidade-acima; o par-de-contrastes está pinado na mesma suíte de testes.
+
 ### Números (`Rational` + `Integer`) — decisão D7
 
 `Rational` guarda dois `Integer` normalizados: denominador positivo, mdc 1, zero com denominador 1.
