@@ -282,3 +282,21 @@ The official language of this repository is English. All repository-related comm
 **Fundamental principle:** every written contribution must be understandable to another developer or researcher without requiring them to infer intentions, interpret informal expressions, or guess the meaning of imprecise terminology.
 
 Operational consequences already in force: hyphen-glued shorthand tokens are prohibited in prose (write full words); legacy Portuguese documents are HISTORICAL and are revised into English only when actively touched; published history (commits, reports, goldens) is never rewritten — compliance applies to all NEW content.
+
+---
+
+## QA Execution Efficiency and Task Batching (owner directive, binding, recorded 2026-12-16)
+
+The orchestrator MUST use the QA pipeline efficiently and avoid triggering unnecessary full QA executions for trivial changes. The QA pipeline performs a complete build and executes the full test suite; this is expensive and is reserved for meaningful units of work rather than individual minor modifications. Binding rules:
+
+1. **Batch small tasks:** when multiple small independent tasks are available, group two or three of them into a single implementation batch before requesting QA.
+2. **Avoid premature QA execution:** do not trigger the full QA pipeline after every minor change, especially changes of only a few lines of code or documentation.
+3. **Consider actual scope:** changes involving only comments, formatting, documentation, metadata, or similarly non-functional elements generally do not justify an immediate full QA execution.
+4. **Accumulate meaningful changes:** prefer requesting QA after completing a coherent set of related modifications rather than after each isolated step.
+5. **Preserve correctness:** batching must never compromise correctness or safety. Changes involving critical logic, mathematical correctness, formal proofs, public interfaces, or potentially destabilizing behavior may require earlier validation.
+6. **Use engineering judgment:** the decision considers the nature, complexity, risk, and cumulative impact of changes, not merely the number of modified lines.
+7. **Do not accumulate indefinitely:** once a meaningful implementation batch is complete, request QA.
+
+**Fundamental principle:** QA validates meaningful units of work, not individual trivial edits. The orchestrator coordinates implementation tasks and consolidates small changes so that full builds and test suites run at appropriate intervals, reducing redundant builds and wasted computation without compromising quality.
+
+Operational reconciliation with existing routing (§4.6 overflow): this directive REINFORCES the overflow rule — comment/doc/metadata deltas merge into the next coherent batch instead of consuming a gate slot; production/classification/soundness-relevant changes keep early adversarial validation (rule 5 above dominates line counts). Practical consequence currently applied: HARDEN-s186 (two small test tweaks) is held to join the next small-queue batch (candidate companions: SHC-046 early-return fix, SLD-08c named refusal) under ONE consolidated gate+QA cycle instead of three separate ones.
