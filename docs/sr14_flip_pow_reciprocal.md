@@ -41,7 +41,7 @@ patch against pristine):
 - **Total drift-zero** on the legacy paths without hypotheses: corpora p3/p6 byte-identical to baseline
   (including the anti-SOLV-003 neighbors: (−x)^(−2/−3), (√x)^(−3/−4), (x+1)^(−3/2) — all resolved by the
   intact legacy routes).
-- The hypothesis gate is non-vacuous: the same input WITHOUT nonzero remains an absence (characterization pin).
+- The hypothesis gate is non-vacuous: the same input WITHOUT nonzero remains an absence (contract pin — promoted from characterization per SR-14 finding N-2, qa-batchsmall1 note N3 reconciliation).
 
 ## Deduplication / read-only localization first (as ordered)
 Instance 2.173-1 is ALREADY asserted in `tests/calculus_integral_series_test.cpp:2546-2566` (∫dx/(x²+4x+5)²
