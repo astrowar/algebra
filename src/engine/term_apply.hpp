@@ -23,4 +23,18 @@ Expression beta_reduce(const Expression& application);
 // apply_term materializado: aplica `function_term` ao argumento e reduz o que for reduzivel.
 Expression term_apply(const Expression& function_term, const Expression& argument);
 
+// [BATCH-engine-diag / SHC-205] Outcome channel with a NAMED exceedance signal. Measured defect class:
+// the private round ceiling used to leak silent partial residuals through the public functor — callers
+// could not distinguish "reduced" from "stopped at the internal ceiling". The pure face now answers with
+// honest absence (null) on ceiling exceedance; this sibling names the stop for consumers that need the
+// observable form plus the reason. Public wrapper: apply_term_with_status reuses CompositionOutcome
+// (no parallel enum, no second truth — same convention as the composition *_with_status family).
+struct TermApplyOutcome {
+  Expression expression;        // last observable form (equals the pure result below the ceiling)
+  bool converged = false;       // true <=> reduction stabilized before the internal ceiling
+  long long rounds_used = 0;    // beta rounds consumed
+};
+
+TermApplyOutcome term_apply_outcome(const Expression& function_term, const Expression& argument);
+
 }  // namespace symmath

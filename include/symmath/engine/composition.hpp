@@ -40,6 +40,7 @@ SYMMATH_API using ExprMultiFunction = std::function<Expression(const std::vector
 // Mantem a distincao entre "dado simbolico" e "codigo executavel" (ver D10).
 SYMMATH_API ExprFunction apply_term(const Expression& function_term);
 
+
 // Aplica `function` a cada termo da AST (traversal real por niveis, ver engine-rewriting).
 SYMMATH_API Expression map_terms(const Expression& expression, ExprFunction function);
 
@@ -142,6 +143,16 @@ SYMMATH_API CompositionOutcome compose_with_status(const Expression& expression,
 // (nunca recebe a ausencia); times==0 permanece {e} com sucesso explicito (paridade gr-F13).
 SYMMATH_API CompositionOutcome nest_list_with_status(const Expression& expression, long long times,
                     ExprFunction function, std::vector<Expression>& history);
+// [BATCH-engine-diag / SHC-205, ADDITIVE] Outcome sibling of apply_term following the established
+// *_with_status convention (reuses CompositionOutcome; no parallel enum, no second truth):
+//   * below the internal beta-round ceiling the result is identical to the pure functor;
+//   * on ceiling exceedance the pure apply_term answers with honest absence (null), while this face
+//     keeps the last observable form and names the stop: converged=false, failure=ResourceLimit and a
+//     reason string pointing at the round ceiling. Consumers needing the residual-plus-reason use
+//     this face; refusal beats publication under owner directive DIR-8.
+SYMMATH_API CompositionOutcome apply_term_with_status(const Expression& function_term,
+                                                      const Expression& argument);
+
 
 // fold_left com canal: inicial nulo -> InvalidArgument "fold_left_null_initial"; operacao incapaz
 // -> "fold_left_null_operation"; elementos alem do teto -> ResourceLimit

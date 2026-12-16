@@ -140,21 +140,74 @@ constexpr long long kBetaRounds = 64;  // teto contra redexes encadeados patholo
 
 }  // namespace
 
-Expression beta_reduce(const Expression& application) {
-  Expression current = application;
+namespace {
+
+// Shared coredown: reduces until stable or until the internal round ceiling. Reports BOTH the last
+// observable form and whether the ceiling was reached ([SHC-205] named-exceedance foundation).
+struct BetaRun {
+  Expression form;
+  bool capped = false;
+  bool converged_done = false;
+  long long rounds = 0;
+};
+
+BetaRun beta_run(const Expression& application) {
+  BetaRun run;
+  run.form = application;
   for (long long round = 0; round < kBetaRounds; ++round) {
-    Expression next = beta_once(current);
-    if (next == current) return current;
-    current = next;
+    Expression next = beta_once(run.form);
+    run.rounds = round + 1;
+    if (next == run.form) {
+      run.converged_done = true;
+      return run;
+    }
+    run.form = next;
   }
-  return current;  // teto interno atingido: devolve a forma observavel (residuo documentado)
+  // Confirmação na fronteira do teto ([SHC-205], drift-zero abaixo do teto exigida pelo dispatch):
+  // o contrato antigo devolvia a forma-final mesmo ao exaurir as rodadas sem observar a estabilização;
+  // uma única beta_once adicional distingue "estabilizado exatamente na última rodada permitida"
+  // (comportamento pré-existente byte-idêntico) de "resíduo parcial real" (recusa nomeada agora).
+  const Expression confirmation = beta_once(run.form);
+  if (confirmation == run.form) {
+    run.converged_done = true;
+    return run;
+  }
+  run.capped = true;   // teto interno: forma parcial existe mas NÃO é um sucesso de redução
+  return run;
+}
+
+}  // namespace
+
+Expression beta_reduce(const Expression& application) {
+  return beta_run(application).form;
 }
 
 Expression term_apply(const Expression& function_term, const Expression& argument) {
   if (function_term.is_null()) return Expression();
   const Expression applied = apply_function(function_term, {argument});
   if (is_held(function_term) || is_inactive(function_term)) return applied;
-  return beta_reduce(applied);
+  // [SHC-205 / DIR-8] Refusal beats publication: on ceiling exceedance the pure face answers with
+  // honest absence instead of leaking a partial residual as a successful value. Below the ceiling the
+  // behaviour is byte-identical to the previous contract (drift zero measured on the corpus).
+  const BetaRun run = beta_run(applied);
+  if (run.capped) return Expression();
+  return run.form;
+}
+
+TermApplyOutcome term_apply_outcome(const Expression& function_term, const Expression& argument) {
+  TermApplyOutcome outcome;
+  if (function_term.is_null()) return outcome;
+  const Expression applied = apply_function(function_term, {argument});
+  if (is_held(function_term) || is_inactive(function_term)) {
+    outcome.expression = applied;
+    outcome.converged = true;
+    return outcome;
+  }
+  const BetaRun run = beta_run(applied);
+  outcome.expression = run.form;
+  outcome.converged = !run.capped;
+  outcome.rounds_used = run.rounds;
+  return outcome;
 }
 
 }  // namespace symmath

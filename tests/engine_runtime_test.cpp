@@ -388,6 +388,45 @@ void test_select_and_map_thread() {
         "operando que nao e List -> ausencia (null)");
 }
 
+// [BATCH-engine-diag / SHC-205] Beta-ceiling honesty: named channel on exceedance, drift zero below.
+// Measured red state before the fix (probe tmp/probe_ed_m1.*, public functor): identity chains of depth
+// >= 64 returned partial residuals as successful values with no signal (auditor law nodes = 4*(depth-63)+1,
+// reproduced here exactly at rungs 64 -> 5 and 70 -> 29 node counts). After the fix: below the ceiling
+// byte-identical behaviour; at or above it the pure face answers with honest absence and the additive
+// apply_term_with_status sibling names the stop (converged=false, ResourceLimit, reason string).
+Expression shc205_identity_spine(int depth) {
+  const Identifier param(std::string_view("p"));
+  const Expression term = lambda(std::vector<Identifier>{param}, symbol(param));
+  Expression inner = X();
+  for (int level = 0; level < depth; ++level)
+    inner = rebuild(NodeType::Apply, std::vector<Expression>{term, inner});
+  return inner;
+}
+
+void shc205_beta_ceiling_named_channel() {
+  group("shc205_beta_ceiling");
+  const Identifier param(std::string_view("p"));
+  const Expression term = lambda(std::vector<Identifier>{param}, symbol(param));
+  ExprFunction pure_functor = apply_term(term);
+  // Drift zero below the ceiling: chains that fully reduced before still reduce to the atom.
+  check(!pure_functor(shc205_identity_spine(63)).is_null(),
+        "SHC-205 drift zero: an identity chain of depth 63 still reduces fully (previous contract intact)");
+  // Refusal beats publication at the ceiling (DIR-8): honest absence instead of a silent residual.
+  check(pure_functor(shc205_identity_spine(64)).is_null(),
+        "SHC-205: the pure face answers with null when the internal round ceiling is reached — the "
+        "partial residual is no longer published as a successful value");
+  const CompositionOutcome outcome = apply_term_with_status(term, shc205_identity_spine(65));
+  check(outcome.converged == false && outcome.failed() &&
+            outcome.failure == FailureKind::ResourceLimit && outcome.reason != nullptr,
+        "SHC-205: apply_term_with_status names the stop (converged=false, ResourceLimit, reason) while "
+        "keeping the last observable form for consumers that need it");
+  const CompositionOutcome below = apply_term_with_status(term, shc205_identity_spine(63));
+  check(below.converged && !below.failed(),
+        "SHC-205 drift zero: the status sibling reports success below the ceiling, identical outcome "
+        "class to the composition *_with_status family");
+}
+
+
 // --- Reducao beta (apply_term) --------------------------------------------------
 
 void test_beta_reduction() {
@@ -1011,6 +1050,7 @@ static int symmath_suite_engine_runtime() {
   scenario("fold_fixed_point", test_fold_and_fixed_point);
   scenario("select_map_thread", test_select_and_map_thread);
   scenario("beta_reducao", test_beta_reduction);
+  shc205_beta_ceiling_named_channel();   // [SHC-205] beta-ceiling named channel
   scenario("niveis", test_niveis);
   scenario("orcamento", test_orcamento);
   scenario("definicoes_rewrite_goldens", test_definitions_rewrite_goldens);

@@ -214,6 +214,25 @@ ExprFunction apply_term(const Expression& function_term) {
   };
 }
 
+CompositionOutcome apply_term_with_status(const Expression& function_term,
+                                          const Expression& argument) {
+  // [SHC-205] Named-exceedance channel: mirrors the *_with_status family semantics (expression keeps
+  // the last observable form; converged/failure/reason carry the truth about the stop).
+  CompositionOutcome outcome;
+  if (function_term.is_null()) return outcome;
+  const TermApplyOutcome run = term_apply_outcome(function_term, argument);
+  outcome.expression = run.expression;
+  outcome.converged = run.converged;
+  outcome.steps_used = run.rounds_used;
+  if (!run.converged) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "beta reduction reached the internal round ceiling (kBetaRounds)";
+  } else {
+    outcome.failure = FailureKind::None;
+  }
+  return outcome;
+}
+
 Expression map_terms(const Expression& expression, ExprFunction function) {
   return map_at_levels(expression, std::move(function), first_level());
 }
