@@ -507,22 +507,33 @@ struct PureRootCase {
   long long numerator;           // [SLD-08.a] p do expoente p/q (p==1: porta RAD-01 pura intacta)
 };
 
+// [SLD-08c] Outcome of the shape read above, so the caller can name the one blocking condition that
+// is a declared resource ceiling instead of letting it fall into the anonymous generic route.
+enum class PureRootRead { NotPureRoot, IndexAboveIterationCeiling };
+
 std::optional<PureRootCase> read_pure_root_case(const Expression& equation, const Expression& var,
-                                                const ResourceLimits& limits) {
+                                                const ResourceLimits& limits,
+                                                PureRootRead* ceiling = nullptr) {
+  if (ceiling != nullptr) *ceiling = PureRootRead::NotPureRoot;
   if (equation.args().size() != 2) return std::nullopt;
   const Expression lhs = equation.args()[0];
   if (lhs.type() != NodeType::Pow || lhs.args().size() != 2) return std::nullopt;
   const auto exponent = lhs.args()[1].try_rational();
   if (!exponent || exponent->sign() <= 0) return std::nullopt;   // expoente nao-fracionario positivo
   const Integer denominator = exponent->denominator();
-  const long long budget = std::max<long long>(limits.iterations, 2);
-  if (denominator < Integer{2} || !denominator.fits_long_long() ||
-      denominator.to_long_long() > budget)
-    return std::nullopt;   // indice nao-fracionario nem dentro do orcamento: fluxo anterior intacto
+  if (denominator < Integer{2} || !denominator.fits_long_long()) return std::nullopt;
   const Integer numerator = exponent->numerator();
   if (!numerator.fits_long_long()) return std::nullopt;   // p gigante: ausencia honesta, sem palpite
   const auto coeffs = solver_detail::univariate_coeffs(lhs.args()[0], var, Assumptions{});
   if (!coeffs || coeffs->empty()) return std::nullopt;   // radicando nao-polinomial: fluxo intacto
+  const long long budget = std::max<long long>(limits.iterations, 2);
+  if (denominator.to_long_long() > budget) {
+    // The index is the ONLY blocker here: every other RAD-01 condition was readable. Reporting the
+    // ceiling lets the caller publish a NAMED refusal; the returned value stays nullopt either way,
+    // so no solution is ever fabricated and neighbouring shapes keep their previous route.
+    if (ceiling != nullptr) *ceiling = PureRootRead::IndexAboveIterationCeiling;
+    return std::nullopt;
+  }
   PureRootCase matched;
   matched.radicand = *coeffs;
   matched.rhs = equation.args()[1].try_rational();
@@ -634,8 +645,20 @@ std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matc
 std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
                                            const Assumptions& assumptions,
                                            const SolveOptions& options) {
-  const auto matched = read_pure_root_case(equation, var, options.limits);
-  if (!matched) return std::nullopt;   // outra forma: desfecho anterior permanece intacto
+  PureRootRead read = PureRootRead::NotPureRoot;
+  const auto matched = read_pure_root_case(equation, var, options.limits, &read);
+  if (!matched) {
+    // [SLD-08c] Index above the declared iteration ceiling: route through the established named
+    // refusal family (same stage and same FailureKind as the other RAD-01 refusals, no new channel),
+    // instead of dropping into the generic NotSupported route that records nothing.
+    if (read == PureRootRead::IndexAboveIterationCeiling)
+      return refuse_radical_rhs(
+          equation,
+          "RAD-01/SLD-08.c: pow(u,1/q)=c with q > limits.iterations: the index exceeds the declared "
+          "iteration ceiling, so the exact q-th root of c^q is not attempted => named absence (no "
+          "solution published; raise SolveOptions::limits.iterations to widen the ceiling)");
+    return std::nullopt;   // outra forma: desfecho anterior permanece intacto
+  }
   if (!matched->rhs) {
     const auto hypothesized = symbolic_hypothesis_root_set(*matched, equation, var, assumptions);
     if (hypothesized) return *hypothesized;
