@@ -99,4 +99,18 @@
 #define SYM_UI_MAX_VARS 8u
 #endif
 
+/* ---- Forma legivel da saida (render_pretty.c) ---- */
+
+/* PADRAO de apresentacao (decisao do dono, registrada): 1 = infix legivel por padrao
+ * (2*x, 1/(x + 1), x^2 - a^2); 0 = sintaxe canonica do motor (add/mul/div/pow).
+ *
+ * WHY o legivel eh o padrao: quem usa um REPL le expressoes, nao arvores; a canonica continua a
+ * um comando de distancia ('format canonical') e segue sendo o formato usada pelos pins que
+ * documentam a saida bruta da engine. Nenhum dado se perde nessa escolha: a construcao nao
+ * reconhecida pelo leitor devolve o texto original verbatim (ver render_pretty.c).
+ * Sobrescrevivel por -D / pela opcao CMake SMU_PRETTY_DEFAULT (que define explicitamente 0 ou 1). */
+#ifndef SYM_UI_PRETTY_DEFAULT
+#define SYM_UI_PRETTY_DEFAULT 1
+#endif
+
 #endif /* SYM_UI_CONFIG_H */

@@ -15,9 +15,42 @@ set(CMAKE_C_EXTENSIONS OFF)
 
 option(SMU_BUILD_ADAPTER "compila o adaptador C++ extern \"C\" para a biblioteca" OFF)
 option(SMU_SANITIZE "sanitizers no host (fuzz/memoria)" OFF)
+# [CMDLET-STATIC] Exe autocontido por PADRAO sob MinGW: sem isto o link traz libstdc++/libgcc/
+# libwinpthread de C:/dev/<mingw>/bin e o binario passa a exigir aquele diretorio no PATH. Fora do
+# PATH o loader aborta antes do primeiro byte de saida com 0xC0000135 (STATUS_DLL_NOT_FOUND), que se
+# ve como "nao faz nada" (duplo clique: dialog GUI; console ja aberto: janela que morre calada).
+# Evidencia medida em HEAD 1d27f98: o MESMO smu_adapter.exe dinâmico retorna -1073741515 com
+# PATH=C:\Windows\System32, e a variante estatica roda 'selftest ok' nesse mesmo PATH limpo.
+# Custo: 7.58 MB -> 9.98 MB de arquivo (runtime embutido). ldd do estatico so lista DLLs de sistema
+# (ntdll/KERNEL32/KERNELBASE/ucrtbase/apphelp); suite completa 10/10 verde no build estatico.
+# Desligue com -DSMU_STATIC_LINK=OFF se quiser um link dinamico tradicional.
+option(SMU_STATIC_LINK "link estatico do runtime MinGW (exe autocontido, dispensa PATH)" ON)
+# [PRETTY] Opcao CMake que CHEGA ao compilador: sem este mapeamento o -DSYM_UI_PRETTY_DEFAULT na
+# linha de comando do cmake ficaria sozinho (medido: o REPL continuava publicando a canonica).
+# LIGADO por padrao por decisao do dono: um REPL legivel vence uma arvore de chamadas. O desligamento
+# precisa definir 0 explicitamente — senao o #ifndef de config.h voltaria com o padrao legivel e o
+# -DSMU_PRETTY_DEFAULT=OFF nao faria nada (armadilha de flag que so se ve no binario, nao no configure).
+option(SMU_PRETTY_DEFAULT "publica resultados em infix legivel por padrao ('format canonical' reverte)" ON)
+if(SMU_PRETTY_DEFAULT)
+  add_compile_definitions(SYM_UI_PRETTY_DEFAULT=1)
+else()
+  add_compile_definitions(SYM_UI_PRETTY_DEFAULT=0)
+endif()
 
 if(MSVC)
   add_compile_options($<$<COMPILE_LANGUAGE:C>:/W4> /WX)
+  # [ASAN-MSVC] O SMU_SANITIZE so tinha forma GNU; sob MSVC o flag equivalente e /fsanitize=address
+  # (AddressSanitizer do toolset 14.5x). Sem este ramo a opcao era Aceita e IGNORADA — pior que
+  # ausente, porque faz creer que houve instrumentacao. /INCREMENTAL:NO e obrigatorio: o ASan nao
+  # aceita link incremental. Deteccao de VAZAMENTO em Windows eh limitada (LSan nao existe nessa
+  # plataforma); o que este build cobre e uso-after-free, out-of-bounds e duplo free.
+  if(SMU_SANITIZE)
+    # [ASAN-MSVC / FLAG-COMPAT] Sem /RTCc: as checagens de runtime do MSVC conflitam com qualquer
+    # nivel de otimizacao (D8016 medido em RelWithDebInfo: '/O2' e '/RTCc' sao incompativeis) e o
+    # AddressSanitizer ja cobre out-of-bounds/use-after-free/duplo-free com mais precisao.
+    add_compile_options(/fsanitize=address /Zi)
+    add_link_options(/fsanitize=address /INCREMENTAL:NO)
+  endif()
 else()
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-std=c99>
                       $<$<COMPILE_LANGUAGE:C>:-pedantic>
@@ -28,6 +61,13 @@ else()
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
   endif()
+  # Guard MINGW: -static e a forma GNU; sob clang-mingw/msvc o flag nao existe (a ausencia fica
+  # nomeada aqui em vez de virar erro de link misterioso). Sanitizers exigem runtime dinamico e
+  # anulam a opcao — as duas coisas juntas nao sao uma combinacao suportada.
+  if(SMU_STATIC_LINK AND MINGW AND NOT SMU_SANITIZE)
+    string(APPEND CMAKE_EXE_LINKER_FLAGS " -static")
+    string(APPEND CMAKE_SHARED_LINKER_FLAGS " -static")
+  endif()
 endif()
 
 add_library(sym_ui_core STATIC
@@ -35,6 +75,7 @@ add_library(sym_ui_core STATIC
   src/parser.c
   src/render_linear.c
   src/render_2d.c
+  src/render_pretty.c
   src/render_result.c
   src/lineedit.c
   src/session.c)
@@ -55,6 +96,7 @@ endfunction()
 
 smu_test(test_parser)
 smu_test(test_render)
+smu_test(test_render_pretty)
 smu_test(test_render2d)
 smu_test(test_lineedit)
 smu_test(test_session)
@@ -97,6 +139,25 @@ if(SMU_BUILD_ADAPTER)
   endif()
   set_target_properties(smu_adapter PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
   add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)
+
+  # [CMDLET] Instalacao como comando: o executavel estatico (SMU_STATIC_LINK) nao carrega DLL
+  # nenhuma de toolchain, entao copia-lo para uma pasta do PATH o torna invocavel por nome em
+  # qualquer diretorio. O nome curto vem de um SHIM de texto (smu.cmd), nao de uma segunda copia
+  # do binario: duplicar ~10 MB por conveniencia de teclado inflaria a instalacao e criaria duas
+  # versoes que podem divergir. O shim repassa argv sem interpretacao (%*) e resolve o proprio
+  # caminho via %~dp0, entao funciona moveido/de qualquer diretorio corrente.
+  # NAO ha instalacao implicita: 'cmake --install' continua sendo decisao explicita de quem constroi.
+  install(TARGETS smu_adapter RUNTIME DESTINATION bin)
+  # Caminho literal 'bin' de proposito: o projeto nao inclui GNUInstallDirs, entao
+  # CMAKE_INSTALL_BINDIR nao existe e uma referencia a ele expandiria para vazio (bug observado:
+  # o exe ia para <prefix>/bin e o shim para <prefix>/). Mesma string nos dois sitos, sempre junto.
+  install(CODE [[
+    # Duas gravacoes separadas em vez de uma com sequencias \r\n: no nivel de escaping deste comando
+    # o retorno de carro duplicava (^M^M observada no primeiro teste). Linha a linha com \n simples,
+    # verificado que cmd.exe executa o pass-through sem problema.
+    file(WRITE "${CMAKE_INSTALL_PREFIX}/bin/smu.cmd" "@echo off\n")
+    file(APPEND "${CMAKE_INSTALL_PREFIX}/bin/smu.cmd" "%~dp0smu_adapter.exe %*\n")
+  ]])
 
   # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins (CTest obligation: registered via
   # add_test under the same guarded profile; links sym_ui_core + libsymmath like the adapter itself).

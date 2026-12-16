@@ -81,6 +81,52 @@ cmake --build ui/build-adapter
 ```
 
 Estado medido em HEAD: `ctest --test-dir ui/build-adapter` → 10/10 verde.s
+
+### Exe autocontido (`SMU_STATIC_LINK`, padrão ON sob MinGW)
+
+O adaptador é linkado **estaticamente** por padrão quando o compilador é MinGW
+(`-static`), então o `.exe` não depende de `libstdc++-6.dll` / `libgcc_s_seh-1.dll` /
+`libwinpthread-1.dll` nem do diretório do toolchain estar no `PATH`: pode ser executado por
+duplo clique, movido para qualquer pasta ou invocado como comando com PATH limpo.
+
+Sem essa opção o behaviour observado era: `smu_adapter.exe` com
+`PATH=C:\Windows\System32` aborta no loader com exit `-1073741515`
+(`0xC0000135` = `STATUS_DLL_NOT_FOUND`) **sem produzir nenhuma saída** — sintomaticamente
+"o REPL não faz nada". Medido em HEAD `1d27f98`: dinâmico falha nesse PATH; o binário
+estático imprime `selftest ok` e sai com `0`. Custo do auto-contimento: 7,58 MB → 9,98 MB.
+
+```sh
+cmake -S ui -B ui/build-adapter -DSMU_BUILD_ADAPTER=ON ... # já vem estático (MinGW)
+ldd ui/build-adapter/smu_adapter.exe                      # só DLLs de sistema
+set PATH=C:\Windows\System32 && smu_adapter.exe --selftest # roda sem toolchain no PATH
+cmake -S ui -B ui/build-dyn -DSMU_STATIC_LINK=OFF ...      # link dinâmico tradicional
+```
+
+`SMU_SANITIZE=ON` anula o link estático (sanitizers exigem runtime dinâmico); sob MSVC a opção
+é inerte (`-static` é flag GNU).
+
+### Instalar como comando (`smu`)
+
+Com o exe autocontido, instalá-lo numa pasta do `PATH` o torna invocável por nome de qualquer
+direório. O alvo instalado é `smu_adapter.exe`; o nome curto vem de um **shim de texto**
+(`smu.cmd`, gerado na instalação) que repassa `argv` com `%*` e resolve o próprio caminho com
+`%~dp0` — não há uma segunda cópia de ~10 MB que poderia divergir do original.
+
+```sh
+cmake -S ui -B ui/build-adapter -DSMU_BUILD_ADAPTER=ON \
+      -DSYMMATH_INCLUDE=<repo>/include -DSYMMATH_LIB=<repo>/ui/build-sym/libsymmath.a \
+      -DCMAKE_INSTALL_PREFIX=<pasta cujo bin/ esta no PATH>
+cmake --build ui/build-adapter && cmake --install ui/build-adapter
+```
+
+A instalação cai em `<prefix>/bin/` (literal `bin`, pois o projeto não inclui `GNUInstallDirs`).
+Nesta máquina `C:\Users\astro\bin` já consta no `PATH`, então `-DCMAKE_INSTALL_PREFIX=C:/Users/astro`
+basta — sem tocar no `PATH`. Verificado em HEAD `1d27f98` com
+`PATH=C:\Windows\System32;C:\Users\astro\bin` a partir do diretório `C:\`:
+`where smu` → `C:\Users\astro\bin\smu.cmd`; `smu --selftest` → exit 0; entrada por pipe
+(`echo intg(1/x,x) | smu`) → `[exato] <closed> add(log(x),C)`, exit 0.
+
+Não existe instalação implícita: `cmake --install` só roda quando quem constrói decide.
 ```
 
 Flags do núcleo: `-std=c99 -pedantic -Wall -Wextra -Werror` (MSVC: `/W4 /WX`).
@@ -97,6 +143,8 @@ Flags do núcleo: `-std=c99 -pedantic -Wall -Wextra -Werror` (MSVC: `/W4 /WX`).
 | SYM_UI_HISTORY_LINES | 8 | histórico do editor |
 | SYM_UI_GRID_MAX_W/H, DEF_W/H | 160/32, 80/24 | limites/padrão da grade 2D |
 | SYM_UI_MAX_ARGS | 8 | argumentos máximos por comando |
+| SYM_UI_PRETTY_DEFAULT | 0 | 1 = publicar resultados em infix legível por padrão (`format pretty`) |
+| SYM_UI_PRETTY_MAX_NODES / MAX_DEPTH | 512 / 20 | limites da arena do leitor de forma legível |
 
 Estourar qualquer limite produce **erro com coluna e categoria**, nunca estouro de
 buffer/pilha. ASCII por padrão; nenhuma saída depende de locale ou de ANSI (o editor

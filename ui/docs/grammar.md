@@ -62,7 +62,7 @@ pelo MESMO parser antes de chegar ao motor.
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
 
-Sessão: `help version format linear|2d width N height N clear quit exit`.
+Sessão: `help version format linear|2d|pretty|canonical width N height N clear quit exit`.
 
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;
@@ -85,6 +85,34 @@ Toda mensagem: `erro[CATORIA] coluna N: msg`. Categorias: `sintaxe`,
   e a mesma árvore para o corpus curado sem parênteses redundantes; para chains
   puramente associativas (`a+(b+c)`), a forma canônica normaliza a associação —
   documentado em tests/test_render.c.
+## Forma legível da saída (`format pretty`) — render_pretty.c
+
+O motor publica a árvore em sintaxe de chamada; `format pretty` reescreve essa mesma árvore em
+infix com parênteses mínimos pela precedência. `format canonical` volta ao formato de referência.
+O padrão vem de `SYM_UI_PRETTY_DEFAULT` (0 = canônico), então nenhum pin existente muda de bytes.
+
+| canônica | legível |
+|---|---|
+| `mul(2,x)` | `2*x` → na prática `2 * x` |
+| `div(1,add(x,1))` | `1/(x + 1)` |
+| `pow(div(a,b),2)` | `(a/b)^2` |
+| `neg(add(x,1))` | `-(x + 1)` |
+| `add(pow(x,2),mul(-1,pow(a,2)))` | `x^2 - a^2` (produto por −1 vira subtração) |
+| `nonzero(add(pow(x,2),mul(-1,pow(a,2))))` | `nonzero(x^2 - a^2)` |
+
+Regras e garantias:
+- Precedência no mesmo eixo do renderizador linear (ADD < MUL/DIV < NEG < POW < átomo); soma dentro
+  de soma e produto dentro de produto não ganham parênteses (associatividade).
+- Escopo: apenas os campos que são expressões (`text`, `conditions`). Rótulos de estado
+  (`[exato]`, `<closed>`, `condicoes:`) e o veredicto do motor **não** passam por aqui.
+- Falha honesta: qualquer construção não reconhecida devolve o texto original **verbatim**; nunca se
+  inventa uma leitura. Limite estrutural estourado segue a mesma regra.
+- Reentrante: sem malloc nem estado global (arena na pilha), como o resto do núcleo.
+
+Testes: `tests/test_render_pretty.c` (goldens à mão, contrato de buffer e fallback verbatim) e
+`tests/test_regressions_c45.cpp` (ponta-a-ponta contra libsymmath: integral real → `log(x^2 - a^2)`
+e condição `nonzero(x^2 - a^2)`).
+
 ## Extensoes da missao CLI-complete (ver docs/cli_extensions.md)
 
 Adicoes na camada de SESSAO/REPL (o parser e a gramatica de expressoes acima

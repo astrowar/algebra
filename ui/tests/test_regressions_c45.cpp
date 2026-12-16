@@ -228,5 +228,28 @@ int main() {
     HT_CHECK(strstr(out.qualifier, "degree_ceiling_exceeded") != nullptr);   /* library reason intact */
   }
 
-  return HT_SUMMARY();
+  /* --- [PRETTY][CONTRACT] A forma legivel traduz a arvore REAL sem tocar o veredicto do motor.
+   * Vive neste TU (e nao em test_session.c) por razao estrutural: o motor de teste do nucleo devolve
+   * textos fixos ("TECO-diff", "x=1\nx=-1") que nunca contem sintaxe canonica, logo ali nao ha o que
+   * reescrever. Aqui libsymmath esta linkada, entao o integral real chega com add/mul/pow e o pin mede
+   * a traducao de verdade. O rotulo de estado e as conditions continuam vindo de sm_render_result:
+   * apresentacao nao altera veredicto, apenas a leitura da expressao. --------------------------------- */
+  {
+    char out[4 * SYM_UI_MAX_TEXT + 64];
+    sm_result res{};
+    sm_status st = invoke_list(SYM_OP_INTEGRATE, {"log(x^2-a^2)", "x"}, &res);
+    HT_CHECK(st == SYM_OP_OK);
+    size_t n = sm_render_result(out, sizeof(out), st, &res);
+    HT_CHECK(n + 1u <= sizeof(out));
+    HT_CHECK(strstr(out, "[exato]") != nullptr);                       /* rotulo intacto */
+    HT_CHECK(strstr(out, "add(mul(log(add(pow(x,2),mul(-1,pow(a,2)))),x)") != nullptr);
+    HT_CHECK(sm_render_pretty(res.text, out, sizeof(out)) > 0u);       /* mesma engine, outra leitura */
+    HT_CHECK(strstr(out, "log(x^2 - a^2)") != nullptr);
+    {
+      char cond[SYM_UI_MAX_TEXT];
+      size_t cn = sm_render_pretty(res.conditions, cond, sizeof(cond));
+      HT_CHECK(cn + 1u <= sizeof(cond));
+      HT_CHECK(strcmp(cond, "nonzero(x^2 - a^2)") == 0);               /* condicao legivel e exata */
+    }
+  }  return HT_SUMMARY();
 }
