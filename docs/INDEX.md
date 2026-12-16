@@ -42,7 +42,7 @@ Always qualify: write "owner D#" or "mesa D#". Documents below follow this rule.
 
 1. Executor delivers a **PACKAGE** (commit + fragment + evidence).
 2. Orchestrator runs the **merged gate** on a pristine extraction (`git archive <hash> | tar -x -C <dir>`; both projects lib + ui when applicable).
-3. **QA routing by risk:** production or classification changes → adversarial QA; tests/docs/comment-only low-risk → mechanical gate suffices (documented overflow rule).
+3. **QA routing by risk AND batching (owner directive 2026-12-16, recorded in docs/mission_rules.md):** production or classification changes → adversarial QA with early validation preserved (critical logic, mathematical correctness, public interfaces never wait for a batch); tests/docs/comment-only low-risk → mechanical gate suffices, and such trivial deltas are BATCHED two-to-three per coherent implementation cycle instead of triggering the full pipeline per edit; do not accumulate indefinitely — a completed meaningful batch gets its consolidated gate+QA.
 4. Verdict APPROVED → **permanent**; RETURNED → fix-forward loop; S1 in core path → stop, report, wait (owner).
 5. Index registers the permanence. History never rewritten; corrections are new commits.
 
