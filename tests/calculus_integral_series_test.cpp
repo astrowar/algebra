@@ -1824,6 +1824,72 @@ void test_shc138v2_f1_subfamilia_fold() {
 }
 
 
+Expression addv_probe_loc(std::initializer_list<Expression> terms) { return make_add(std::vector<Expression>(terms)); }
+
+// --- [SHC-141-prep] CLUSTER-definedade-pré-publicação (família SHC-141..144, ciclo-24) ----------
+// Marcador canônico ESPERADO-FALHAR-ATE-LAND (padrão pós-ba34044): a arbitragem-do-dono (gate-
+// central-compartilhável-vs-guards-locais) NÃO caiu; estas propriedades valem sob QUALQUER
+// implementation-futura. RED-próprio medido pré-spec no HEAD atual (probe tmp/probe_s141prep.*,
+// drift-pós-84e6885 re-medido linha-a-linha contra shc_cycle_024_cases.tsv):
+//   G1  integrate(exp(x)/(x-x))          → Closed exp(x)·pow(0,-1)+C  [LIVE, SHC-141]
+//   A2  series(log(x²−1)−log(x−1),·,3,0) → x − x²/2 + O(x³)           [LIVE, SHC-142]
+//   I1  series((x−x)^0)                  → 1 + O(x³)                   [LIVE, SHC-144]
+//   I2  integrate((x−x)^0)               → Closed x+C                  [LIVE]
+//   I3  limit((x−x)^0, x→0)              → Exists 1                    [LIVE]
+//   I4  definite (x−x)^0 [0,1]           → Closed 1                    [LIVE]
+constexpr bool kClusterDefinedLandado = false;
+
+void pending_cluster_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kClusterDefinedLandado) {
+    check(condition, description);
+    return;
+  }
+  std::cout << "  PENDENTE-cluster-definedade (esperado-falhar-ate-land; arbitragem SHC-141..144): "
+            << description << "\n";
+}
+
+void shc141prep_cluster_definedade_pendentes() {
+  group("shc141prep_cluster");
+  const Expression x = X();
+  const IntegrationResult g1 = integrate(make_mul({make_fn(FnKind::Exp, {x}), number(1) / make_add({x, -x})}), x);
+  pending_cluster_check(g1.status != IntegrationStatus::Closed || g1.value.is_null(),
+      "[SHC-141-prep (i)] G1 exp(x)/(x-x): nenhuma porta publica Closed-portando-átomo-div-zero");
+  const IntegrationResult i2 = integrate(make_pow(make_add({x, -x}), number(0)), x);
+  pending_cluster_check(i2.status != IntegrationStatus::Closed || i2.value.is_null(),
+      "[SHC-144-prep (i)] I2 integrate((x-x)^0): política 0⁰-respeitada cross-camadas");
+  const IntegrationResult i4 = integrate_definite(make_pow(make_add({x, -x}), number(0)),
+                                                  IteratedRange{x, number(0), number(1)});
+  pending_cluster_check(i4.status != IntegrationStatus::Closed || i4.value.is_null(),
+      "[SHC-144-prep (i)] I4 definite (x-x)^0 [0,1]: idem na FTC-definida");
+}
+
+
+void shc141prep_cluster_series_limits_e_controles_duros() {
+  group("shc141prep_series_limits");
+  const Expression x = X();
+  const Expression par_log = log(make_add({make_pow(x, number(2)), number(-1)})) - log(addv_probe_loc({x, number(-1)}));
+  const SeriesData a2 = series(par_log, x, 3, number(0));
+  pending_cluster_check(a2.expression.is_null(),
+      "[SHC-142-prep (i)+(ii)] A2 série-do-par-cancelado: gate-de-definedade-anterior-ao-fold "
+      "(contraste A9-solo-recusa-honesta e B7-limits-unknown preservados como controles abaixo)");
+  const SeriesData i1 = series(make_pow(make_add({x, -x}), number(0)), x, 3, number(0));
+  pending_cluster_check(i1.expression.is_null(),
+      "[SHC-144-prep (i)] I1 série de (x-x)^0: fold_pow não dobra 0⁰ antes de gate");
+  // CONTROLES-DUROS-verdes-hoje (não-regressão sob QUALQUER vencedor da arbitragem):
+  const SeriesData a9 = series(log(make_add({make_pow(x, number(2)), number(-1)})), x, 3, number(0));
+  check(a9.expression.is_null(), "[SHC-141-prep (iii)] A9 contraste: série de log(x²−1)-SOZINHA segue recusando");
+  const LimitResult b7 = limit(par_log, limit_point(x, number(0)));
+  check(b7.status != LimitStatus::Exists, "[SHC-141-prep (iii)] B7 contraste: limits RECUSA o par que A2 publica");
+  check(integrate(number(1) / make_add({x, -x}), x).status != IntegrationStatus::Closed,
+        "[SHC-141-prep (iii)] guard-landed SHC-138(v1+v2) INTACTO: 1/(x-x) segue recusada");
+  check(integrate(number(1) / sin(number(0)), x).status != IntegrationStatus::Closed,
+        "[SHC-141-prep (iii)] guard-landed SHC-138v2 INTACTO: 1/sin(0) (F1) segue recusada");
+  check(integrate(make_pow(make_add({make_pow(x, number(2)), make_mul({number(4), x}), number(5)}), rational(-1, 2)), x).status == IntegrationStatus::Closed,
+        "[SHC-141-prep (iii)] vizinho-legítimo SHC-137-intacto: 1/√(x²+4x+5) segue fechando");
+}
+
+
 static int symmath_suite_calculus_integral_series() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-integral-series\n";
   register_scenario_groups();
@@ -1896,6 +1962,7 @@ void register_unit_scenarios() {
   scenario("unidade5_recorrencias_impares", test_unidade5_recorrencias_impares);
   scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas); scenario("shc137_recusa_degeneradas", test_shc137_recusa_degeneradas_definidas);   // [SHC-137] irmãs-c23 viraram recusa-tipada
   scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante); scenario("shc138v2_f1_subfamilia", test_shc138v2_f1_subfamilia_fold);   // [SHC-138/v2] átomos div-zero pré+pós-fold
+  scenario("shc141prep_cluster", shc141prep_cluster_definedade_pendentes); scenario("shc141prep_cluster_sl", shc141prep_cluster_series_limits_e_controles_duros);   // [SHC-141-prep] cluster-definedade família 141..144
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);
