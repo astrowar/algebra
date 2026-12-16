@@ -72,4 +72,8 @@ std::ostream& operator<<(std::ostream& os, const Rational& value) {
 
 #endif  // SYMMATH_NO_IO
 
+
 }  // namespace symmath
+
+// [ROM-02] Instancia explicita de std::vector<Rational> (par com o extern template do header).
+template class std::vector<symmath::Rational>;

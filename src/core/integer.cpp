@@ -340,4 +340,8 @@ std::ostream& operator<<(std::ostream& os, const Integer& value) {
 
 #endif  // SYMMATH_NO_IO
 
+
 }  // namespace symmath
+
+// [ROM-02] Instancia explicita de std::vector<Integer> (par com o extern template do header).
+template class std::vector<symmath::Integer>;

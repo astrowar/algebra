@@ -471,3 +471,8 @@ std::size_t count_nodes(const Expression& e) {
 }
 
 }  // namespace symmath
+
+// [ROM-02] Instancias explicitas dos vetores do nucleo (par com os extern template dos headers);
+// fora do namespace symmath, como exige a regra de instancia explicita para templates da std.
+template class std::vector<symmath::Expression>;
+template class std::vector<symmath::NodePtr>;

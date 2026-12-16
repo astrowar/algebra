@@ -395,3 +395,8 @@ SYMMATH_API std::size_t count_nodes(const Expression& e);
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);  // via formatador
 
 }  // namespace symmath
+
+// [ROM-02] Extern template: uma instancia explicita vive em src/core (expression.cpp /
+// nodes.cpp); os TUs consumidores param de materializar os corpos dos membros na propria unidade.
+extern template class std::vector<symmath::Expression>;
+extern template class std::vector<symmath::NodePtr>;

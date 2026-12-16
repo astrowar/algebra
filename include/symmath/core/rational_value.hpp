@@ -68,6 +68,11 @@ SYMMATH_API std::ostream& operator<<(std::ostream& os, const Rational& value);
 
 }  // namespace symmath
 
+// [ROM-02] Extern template: a instancia explicita vive em src/core/rational_value.cpp.
+// A especializacao historica de vector<uint32_t> foi OMITIDA de proposito: argument type sem
+// definicao do programa e uso fragil para biblioteca padrao (regra do brief, ROM-02).
+extern template class std::vector<symmath::Rational>;
+
 namespace std {
 template <>
 struct hash<symmath::Rational> {

@@ -108,6 +108,9 @@ struct IntegerDivision { Integer quotient; Integer remainder; };
 
 }  // namespace symmath
 
+// [ROM-02] Extern template: a instancia explicita vive em src/core/integer.cpp.
+extern template class std::vector<symmath::Integer>;
+
 namespace std {
 template <>
 struct hash<symmath::Integer> {
