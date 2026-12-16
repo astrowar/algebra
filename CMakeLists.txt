@@ -295,6 +295,7 @@ add_executable(symmath_math_tests
   tests/deriv_limit_pegadinhas_test.cpp
   tests/numeric_solver_test.cpp
   tests/numeric_layer_c33_test.cpp   # [cases-c33] camada-numérica tsv ciclo-33 (aditivo)
+  tests/numeric_layer_c34_test.cpp   # [cases-c34] superfícies-residuais tsv ciclo-34 (aditivo)
   tests/domain_composto_test.cpp
   tests/solver_solve_test.cpp
   tests/solver_systems_multi_test.cpp
