@@ -859,14 +859,6 @@ void test_feedback_contracts() {
   ExprFunction square_fn = apply_term(square);
   check(expr_equal(square_fn(number(3)), pow(number(3), 2)),
         "apply_term reduz beta: (lambda x. x^2)(3) == 3^2");
-  // [SHC-205 public-surface pin] apply_term_with_status: the additive outcome sibling of apply_term.
-  // Below the internal beta-round ceiling it reports plain success; the deep-ceiling behavior contract
-  // lives in engine_runtime_test (shc205_beta_ceiling_named_channel). This face keeps every public
-  // symbol referenced by tests as the coverage tool requires.
-  const CompositionOutcome simple_outcome = apply_term_with_status(square, number(4));
-  check(simple_outcome.converged && !simple_outcome.failed() &&
-            expr_equal(simple_outcome.expression, pow(number(4), 2)),
-        "apply_term_with_status reduces below the ceiling and reports success with the observable form");
 
   // 3.5 — dominio junto do valor.
   const GuardedExpression guarded = cancel_with_domain((pow(X(), 2) - 1) / (X() - 1));
@@ -2700,6 +2692,20 @@ void test_shc156_sync_posicional_em_compartilhamento() {
 }
 
 
+// [SHC-205 public-surface pin, standalone so no existing test body grows past its length baseline]
+// apply_term_with_status: the additive outcome sibling of apply_term. Below the internal beta-round
+// ceiling it reports plain success; the deep-ceiling contract lives in engine_runtime_test
+// (shc205_apply_term... see shc205_beta_ceiling_named_channel). Keeping the public symbol referenced by
+// the default corpus satisfies tools/api_coverage.sh.
+void shc205_apply_term_with_status_surface() {
+  group("shc205_apply_term_surface");
+  auto square = lambda({Identifier(std::string_view("x"))}, pow(X(), 2));
+  const CompositionOutcome simple_outcome = apply_term_with_status(square, number(4));
+  check(simple_outcome.converged && !simple_outcome.failed() &&
+            expr_equal(simple_outcome.expression, pow(number(4), 2)),
+        "apply_term_with_status reduces below the ceiling and reports success with the observable form");
+}
+
 static int symmath_suite_api_shape() {
   std::cout << "SymMath " << symmath_version()
             << " — teste de viabilidade da API\n";
@@ -2725,6 +2731,7 @@ static int symmath_suite_api_shape() {
     &test_bug05c_mixed_partial_surface, &test_dec33_o1_function_predicate_surface,
     &test_odo_rmult_enum_surface, &test_dec48_matrix_arith_surface};
   for (void (*suite)() : suites) testing::run(suite);
+  shc205_apply_term_with_status_surface();   // [SHC-205] public-surface coverage pin
   return testing::report("API viavel: contratos do esqueleto ok");
 }
 
