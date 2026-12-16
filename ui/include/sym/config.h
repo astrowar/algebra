@@ -109,6 +109,24 @@
  * documentam a saida bruta da engine. Nenhum dado se perde nessa escolha: a construcao nao
  * reconhecida pelo leitor devolve o texto original verbatim (ver render_pretty.c).
  * Sobrescrevivel por -D / pela opcao CMake SMU_PRETTY_DEFAULT (que define explicitamente 0 ou 1). */
+/* ---- Hipoteses declaradas na sessao (comando 'assume') ---- */
+
+/* Quantidade maxima de predicados mantidos. Estourar produz erro [tamanho] NOMEADO, nunca
+ * substituicao silenciosa da primeira entrada. */
+#ifndef SYM_UI_MAX_ASSUMPTIONS
+#define SYM_UI_MAX_ASSUMPTIONS 8u
+#endif
+
+/* Comprimento maximo de UM predicado guardado ("a > 0"). Mesma disciplina: excedente e recusado. */
+/* Comprimento do slot de transporte de hipoteses ("a>0;b!=0"). Excedente e recusado por nome. */
+#ifndef SYM_UI_ASSUME_SPEC_LEN
+#define SYM_UI_ASSUME_SPEC_LEN 256u
+#endif
+
+#ifndef SYM_UI_ASSUME_TERM_LEN
+#define SYM_UI_ASSUME_TERM_LEN 64u
+#endif
+
 #ifndef SYM_UI_PRETTY_DEFAULT
 #define SYM_UI_PRETTY_DEFAULT 1
 #endif

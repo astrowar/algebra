@@ -58,6 +58,14 @@ typedef struct {
    * saindo. Quem decide eh o hospede (Windows: ENABLE_ECHO_INPUT); sem essa afirmacao fica falso =
    * comportamento historico integral, entao testes/scripts/pipes nao mudam um byte. */
   bool echo_external;
+  /* [ASSUME] Predicados declarados pelo usuario ('a > 0', 'b != 0'), na forma textual exatamente
+   * como foram escritos. Vao ao motor como um slot EXTRA de argv nas portas que ja aceitam
+   * Assumptions (integrate/integrate_definite): contrato por argc, sem mudar a assinatura publica.
+   * IMPORTANTE (honestidade registrada): hoje NENHUMA regra de integracao consome estas hipoteses —
+   * verified_primitive(expr,var) nao as recebe. ate la o comando muda o que e PASSADO, nao o resultado;
+   * a regra que ramifica quadratica por sinal e a peca seguinte desta missao. */
+  char assume_preds[SYM_UI_MAX_ASSUMPTIONS][SYM_UI_ASSUME_TERM_LEN];
+  sm_u16 n_assume;
   char acc_open_ch;          /* primeiro abrir ainda sem fechador no EOF */
   unsigned acc_open_col;     /* coluna (0-based) desse abrir na linha de entrada */
   unsigned acc_line_no;      /* ordinal (1-based) da linha onde o abrir ocorreu */

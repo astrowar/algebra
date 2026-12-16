@@ -62,7 +62,33 @@ pelo MESMO parser antes de chegar ao motor.
 
 Atalhos: linha = expressão ⇒ `eval`; `lhs == rhs` no nível zero ⇒ `eq(lhs,rhs)`.
 
-Sessão: `help version format linear|2d|pretty|canonical width N height N clear quit exit`.
+Sessão: `help version format linear|2d|pretty|canonical assume[clear] width N height N clear quit exit`.
+
+## Hipóteses declaradas (`assume`) — peça 1 da missao de hipóteses
+
+```
+assume a > 0        ; declara 'a positivo' (rhs == 0 vira positive(), forma mais forte)
+assume b != 0       ; declara 'b nao nulo'
+assume t < 1        ; relacao generica
+assume              ; lista o que esta declarado (ausencia e nomeada: "nenhuma declarada")
+assume clear        ; limpa tudo
+```
+
+Gramática desta fatia: `nome OP numero|nome`, com OP ∈ {`>`, `<`, `!=`}. Nada de aritmética no lado
+direito e nenhuma inferência: só o que foi escrito existe — mesma disciplina das hipóteses da
+biblioteca. Sintaxe inválida vira `erro[sintaxe] coluna N`; capacidade estourada vira
+`erro[tamanho]` (limite `SYM_UI_MAX_ASSUMPTIONS`, padrão 8), nunca substituição silenciosa.
+
+Transporte: as hipóteses viajam como **slot extra de argv** nas portas que já aceitam `Assumptions`
+(`integrate`/`integrate_definite`), então `intg(f,x)` + hipóteses vira argc 3 e `intg(f,x,lo,hi)` +
+hipóteses vira argc 5. O adaptador converte em `positive/greater/less/nonzero` e recusa spec mal
+formada pelo canal nomeado de entrada inválida.
+
+**Estado honesto do efeito:** hoje NENHUMA regra de integração consome estas hipóteses —
+`verified_primitive(expr,var)` recebe apenas expressão e variável. Ou seja: `assume a > 0` muda o que
+é *passado* ao motor, não (ainda) o resultado; `intg(1/(x*x+a),x)` continua recusando com
+`no_verified_primitive` até existir a regra que ramifica quadrática por sinal (peça 2). Documentar isto
+aqui é parte da entrega: um comando que parece ativo e não altera nada precisa dizer isso na cara.
 
 ## NÃO suportado (registrado, não adivinhado)
 - `a := expr` (atribuição) e definição de funções abstratas — erro de sintaxe claro;

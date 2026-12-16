@@ -64,6 +64,17 @@ static void test_integral_readability(void) {
          "120 * sin(x) * x + 120 * cos(x) + C");
 }
 
+/* [REGRESSAO-FRAÇÃO] Modulo fracionário do fator negativo precisa sobreviver INTEIRO. Este par de
+ * goldens nasceu de um erro publicado na tela do dono: canonical add(mul(1/8,pi),mul(-1/2,arctan(1/2)))
+ * saía como '1/8 * pi - arctan(1/2)' (-0.0709) onde o valor correto é 0.1609 — leitura ERRADA sob
+ * rótulo [exato]. O leitor copiava só dígitos e parava na barra, tratando '1/2' como unitário. */
+static void test_fractional_negative_coefficients(void) {
+  golden("add(mul(1/8,pi),mul(-1/2,arctan(1/2)))", "1/8 * pi - 1/2 * arctan(1/2)");
+  golden("add(y,mul(-1/2,x))", "y - 1/2 * x");
+  golden("add(y,mul(-3/4,sin(x)))", "y - 3/4 * sin(x)");
+  golden("add(pow(x,2),mul(-1,pow(a,2)))", "x^2 - a^2");   /* unitário continua sem '1 * ' */
+}
+
 /* [REGRESSAO-COEFF] Coeficientes NEGATIVOS com modulo != 1 preservam seu valor na saida.
  * Este par de goldens existe porque a primeira versao da regra de subtracao assumia fator '-1'
  * e descartava o modulo: 'mul(-20,sin(x),pow(x,3))' saía como '- sin(x) * x^3', publicando uma
@@ -214,6 +225,7 @@ int main(void) {
   HT_RUN(test_integral_readability);
   HT_RUN(test_negative_product_becomes_subtraction);
   HT_RUN(test_negative_coefficients_survive);
+  HT_RUN(test_fractional_negative_coefficients);
   HT_RUN(test_fallback_is_verbatim);
   HT_RUN(test_buffer_contract);
   HT_RUN(test_no_numeric_literal_disappears);

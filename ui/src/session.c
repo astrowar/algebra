@@ -42,7 +42,10 @@ typedef struct {
 static const cmd_entry commands[] = {
   CMD("eval", SYM_OP_EVAL, 1, 1),
   CMD("diff", SYM_OP_DIFF, 2, 3),
-  CMD("intg", SYM_OP_INTEGRATE, 2, 4),
+  /* [ASSUME] max 5: 4 argumentos canonicos + 1 slot opcional de hipoteses.
+   * O ADAPTADOR continua sendo quem recusa forma invalida (argc 3 virou spec, nao limite
+   * unico): alargar aqui apenas deixa a sessao entregar o slot ao motor. */
+  CMD("intg", SYM_OP_INTEGRATE, 2, 5),
   CMD("lim", SYM_OP_LIMIT, 3, 3),
   CMD("series", SYM_OP_SERIES, 4, 4),
   CMD("simplify", SYM_OP_SIMPLIFY, 1, 1),
@@ -396,6 +399,195 @@ static bool split_args(sm_session* s, const char* inner, unsigned inner_len,
   return true;
 }
 
+/* ---- [ASSUME] predicados declarados pelo usuario ------------------------------------------
+ * Forma aceita: 'nome OP numero|nome' com OP em {'>', '<', '!='}. Nada de inferencia: so o que foi
+ * escrito existe (mesma disciplina das hipoteses da biblioteca). Validacao e textual e proposital —
+ * a CAMADA DE TEXTO nao decide matematica; quem interpreta é o motor, que recebe o slot extra. */
+
+
+/* Imprime as hipoteses ativas. Ausencia e nomeada, nunca silencio: lista vazia diz que esta vazia. */
+static void emit_assumptions(sm_session* s) {
+  /* Uma gravacao por linha em vez de tres puts por item: o hospede escreve menos, e a captura de
+   * testes (que conta blocos) continua cabendo sem inflar limites artificiais. */
+  sm_u16 i;
+  char buf[SYM_UI_ASSUME_TERM_LEN + 8u];
+  if (s->n_assume == 0u) {
+    s->io.puts(s->io.user, "hipoteses: nenhuma declarada\n");
+    return;
+  }
+  s->io.puts(s->io.user, "hipoteses:\n");
+  for (i = 0; i < s->n_assume; i++) {
+    size_t w = 0;
+    buf[w++] = ' ';
+    buf[w++] = ' ';
+    {
+      size_t k = 0;
+      while (s->assume_preds[i][k] != '\0' && w + 1u < sizeof(buf)) {
+        buf[w++] = s->assume_preds[i][k++];
+      }
+    }
+    buf[w++] = '\n';
+    buf[w] = '\0';
+    s->io.puts(s->io.user, buf);
+  }
+}
+
+/* Monta o slot de argv que leva as hipoteses ao motor ("a>0;b!=0"). Retorna falso se nao couber —
+ * o chamador recusa por NOME em vez de mandar spec truncada. */
+static bool build_assume_spec(const sm_session* s, char* out, size_t cap) {
+  size_t w = 0;
+  unsigned i;
+  if (s->n_assume == 0u) {
+    return false;
+  }
+  out[0] = '\0';
+  for (i = 0; i < s->n_assume; i++) {
+    const char* pred = s->assume_preds[i];
+    const char* p = pred;
+    while (*p != '\0' && *p != ' ' && *p != '	') {
+      p++;
+    }
+    while (*p == ' ' || *p == '	') {
+      p++;
+    }
+    {
+      /* normaliza para 'nomeOPlado': espacos fora, sem inventar sintaxe nova */
+      size_t name_len = (size_t)(pred < p ? p - pred : 0);
+      size_t k;
+      if (w + 1u + name_len + 4u >= cap) {
+        return false;
+      }
+      for (k = 0; k < name_len; k++) {
+        out[w++] = pred[k];
+      }
+      if (i > 0) {
+        out[w++] = ';';
+      }
+      /* operador compactado */
+      if (p[0] == '!' && p[1] == '=') {
+        out[w++] = '!';
+        out[w++] = '=';
+        p += 2;
+      } else {
+        out[w++] = p[0];
+        p += 1;
+      }
+      while (*p == ' ' || *p == '	') {
+        p++;
+      }
+      {
+        size_t r = 0;
+        while (*p != '\0' && r + 1u < 32u) {
+          if (*p == ' ' || *p == '	') {
+            break;
+          }
+          out[w++] = *p++;
+          r++;
+        }
+      }
+    }
+  }
+  out[w] = '\0';
+  return true;
+}
+
+/* Processa 'assume ...'. Retorna true quando o comando foi reconhecido (sucesso ou erro nomeado). */
+static bool run_assume(sm_session* s, const char* rest, unsigned col) {
+  char sym[SYM_UI_ASSUME_TERM_LEN];
+  char op[3];
+  char rhs[SYM_UI_ASSUME_TERM_LEN];
+  const char* p = skip_ws(rest);
+  unsigned slen = 0;
+  unsigned olen = 0;
+  unsigned rlen = 0;
+  size_t i;
+  if (*p == '\0') {
+    emit_assumptions(s);
+    return true;
+  }
+  if (sm_streq(p, "clear")) {
+    s->n_assume = 0;
+    s->io.puts(s->io.user, "hipoteses limpas\n");
+    emit_assumptions(s);
+    return true;
+  }
+  /* nome */
+  while (*p != '\0' && *p != ' ' && *p != '	' && slen + 1u < sizeof(sym)) {
+    sym[slen++] = *p++;
+  }
+  p = skip_ws(p);
+  /* operador */
+  if (*p == '!' && p[1] == '=') {
+    op[0] = '!';
+    op[1] = '=';
+    olen = 2;
+    p += 2;
+  } else if (*p == '>' || *p == '<') {
+    op[0] = *p;
+    olen = 1;
+    p += 1;
+  } else {
+    emit_err(s, SYM_ERR_SYNTAX, col,
+             "assume expects 'nome > 0', 'nome < termo' ou 'nome != 0' (use 'assume clear')");
+    return true;
+  }
+  p = skip_ws(p);
+  /* lado direito: numero ou simbolo (nada de aritmetica nesta fatia) */
+  while ((*p != '\0' && *p != ' ' && *p != '	') && rlen + 1u < sizeof(rhs)) {
+    rhs[rlen++] = *p++;
+  }
+  p = skip_ws(p);
+  if (*p != '\0') {
+    emit_err(s, SYM_ERR_SYNTAX, col, "unexpected trailing text after the assumption");
+    return true;
+  }
+  if (slen == 0 || rlen == 0) {
+    emit_err(s, SYM_ERR_SYNTAX, col, "empty side of the assumption");
+    return true;
+  }
+  {
+    bool numeric = true;
+    size_t k;
+    for (k = 0; k < rlen; k++) {
+      bool ok = (rhs[k] >= '0' && rhs[k] <= '9') || rhs[k] == '.' ||
+                (k == 0 && (rhs[k] == '-' || rhs[k] == '+'));
+      if (!ok) {
+        numeric = false;
+        break;
+      }
+    }
+    if (!numeric && !ident_start(rhs[0])) {
+      emit_err(s, SYM_ERR_SYNTAX, col,
+               "right-hand side must be a number or a name (arithmetic is not part of this slice)");
+      return true;
+    }
+  }
+  if (s->n_assume >= SYM_UI_MAX_ASSUMPTIONS) {
+    emit_err(s, SYM_ERR_SIZE, col, "assumption capacity exceeded");
+    return true;
+  }
+  {
+    char term[SYM_UI_ASSUME_TERM_LEN];
+    size_t w = 0;
+    for (i = 0; i < slen; i++) {
+      term[w++] = sym[i];
+    }
+    term[w++] = ' ';
+    for (i = 0; i < olen; i++) {
+      term[w++] = op[i];
+    }
+    term[w++] = ' ';
+    for (i = 0; i < rlen; i++) {
+      term[w++] = rhs[i];
+    }
+    term[w] = '\0';
+    sm_cpy(s->assume_preds[s->n_assume], sizeof(s->assume_preds[0]), term);
+    s->n_assume++;
+  }
+  emit_assumptions(s);
+  return true;
+}
+
 /* Executa um comando estilo funcao ja identificado. */
 static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
                           unsigned open_paren, const char* closer) {
@@ -418,8 +610,28 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
              "wrong number of arguments for this command");
     return SYM_OP_ABORTED;
   }
-  st = s->engine->invoke(s->engine->user, ce->op, (const char* const*)argv,
-                         (int)argc, &res);
+  /* [ASSUME] Hipoteses viajam como SLOT EXTRA de argv nas portas que ja aceitam Assumptions na
+   * biblioteca (integrate/integrate_definite). Contrato por argc, sem tocar a assinatura publica do
+   * motor: intg(f,x) + hipoteses -> argc 3; intg(f,x,lo,hi) + hipoteses -> argc 5. Quem interpreta é
+   * o adaptador; aqui so se transporte o que o usuario escreveu. Sem hipoteses nada muda no argv. */
+  {
+    const char* argv_ext[SYM_UI_MAX_ARGS + 1u];
+    char spec[SYM_UI_ASSUME_SPEC_LEN];
+    unsigned n_argv = argc;
+    unsigned i;
+    for (i = 0; i < argc && i < SYM_UI_MAX_ARGS; i++) {
+      argv_ext[i] = argv[i];
+    }
+    if (s->n_assume > 0u && ce->op == SYM_OP_INTEGRATE) {
+      if (!build_assume_spec(s, spec, sizeof(spec))) {
+        emit_err(s, SYM_ERR_SIZE, open_paren, "assumption spec exceeds the transport buffer");
+        return SYM_OP_ABORTED;
+      }
+      argv_ext[n_argv++] = spec;
+    }
+    st = s->engine->invoke(s->engine->user, ce->op, (const char* const*)argv_ext,
+                           (int)n_argv, &res);
+  }
   emit_result(s, st, &res);
   s->cmd_count++;
   if (st == SYM_OP_OK && ce->op == SYM_OP_EVAL) {
@@ -1123,6 +1335,12 @@ static bool run_session_cmd(sm_session* s, const char* line) {
     s->quit_requested = true;
     return true;
   }
+  /* [ASSUME] declaracao de hipoteses. Va antes da gramatica de expressoes: 'a > 0' nao é uma
+   * chamada de funcao e o parser de expressao recusaria o '>' (a gramatica so tem '=='). */
+  if (cmd_prefix(line, "assume", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    return run_assume(s, hit.tail, tcol);
+  }
   if (cmd_prefix(line, "format", &hit)) {
     tcol = (unsigned)(hit.tail - line);
     if (sm_streq(hit.tail, "linear")) {
@@ -1426,6 +1644,7 @@ void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io) {
   s->pctx.err.msg[0] = '\0';
   sm_edit_init(&s->edit);
   s->echo_external = false; /* conservador: sem hospede afirmando o contrario, o nucleo ecoa */
+  s->n_assume = 0; /* [ASSUME] sessao comeca sem hipoteses declaradas */
   sm_render_opts_init(&s->ropts);
   s->prompt[0] = '\0';
   s->show_conditions = true;

@@ -436,27 +436,124 @@ sm_status integrate_one(const IntegrationResult& r, sm_result* out, bool* too_bi
   return SYM_OP_OK;
 }
 
+/* [ASSUME] Traduz o slot textual de hipoteses ("a>0;b!=0") em Assumptions da biblioteca.
+ * Regras desta fatia (registradas para nao virarem magica):
+ *   'nome >  rhs'  -> greater(nome, rhs)     ('rhs' == 0 vira positive(), forma mais forte do vocabulario)
+ *   'nome <  rhs'  -> less(nome, rhs)
+ *   'nome != rhs'  -> nonzero(nome)          (rhs precisa ser 0; outra forma ainda nao é vocabulário)
+ * Qualquer outra coisa devolve false e a porta recusa pelo canal NOMEADO de entrada invalida:
+ * hipotese mal escrita nunca e ignorada em silencio. */
+bool parse_assume_spec(const char* spec, Assumptions* out) {
+  std::vector<Assumption> items;
+  const char* p = spec;
+  while (*p != ' ') {
+    const char* semi = p;
+    while (*semi != ' ' && *semi != ';') {
+      semi++;
+    }
+    std::string one(p, semi);
+    /* localiza o operador dentro do fragmento */
+    size_t op_pos = std::string::npos;
+    size_t op_len = 0;
+    {
+      size_t neq = one.find("!=");
+      size_t gt = one.find('>');
+      size_t lt = one.find('<');
+      if (neq != std::string::npos) {
+        op_pos = neq;
+        op_len = 2;
+      } else if (gt != std::string::npos) {
+        op_pos = gt;
+        op_len = 1;
+      } else if (lt != std::string::npos) {
+        op_pos = lt;
+        op_len = 1;
+      }
+    }
+    if (op_pos == std::string::npos) {
+      return false;
+    }
+    std::string lhs = one.substr(0, op_pos);
+    std::string rhs = one.substr(op_pos + op_len);
+    auto trim = [](std::string& t) {
+      size_t b = t.find_first_not_of(" 	");
+      size_t e = t.find_last_not_of(" 	");
+      t = (b == std::string::npos) ? std::string() : t.substr(b, e - b + 1);
+    };
+    trim(lhs);
+    trim(rhs);
+    Expression l, r;
+    sm_err_cat cat = SYM_ERR_NONE;
+    if (lhs.empty() || rhs.empty() || !text_to_expr(lhs.c_str(), &l, &cat) ||
+        !text_to_expr(rhs.c_str(), &r, &cat)) {
+      return false;
+    }
+    if (op_len == 2) {
+      Rational zero(0);
+      const auto rz = r.try_rational();
+      if (!rz.has_value() || rz->is_zero()) {
+        items.push_back(nonzero(l));
+      } else {
+        return false; /* '!= expressao' fora do vocabulario desta fatia: recusa nomeada */
+      }
+    } else if (one[op_pos] == '>') {
+      const auto rz = r.try_rational();
+      if (rz.has_value() && rz->is_zero()) {
+        items.push_back(positive(l));
+      } else {
+        items.push_back(greater(l, r));
+      }
+    } else {
+      items.push_back(less(l, r));
+    }
+    p = (*semi == ' ') ? semi : semi + 1;
+  }
+  if (items.empty()) {
+    return false;
+  }
+  /* Assumptions é imutavel por contrato (nada de add()): a atribuicao por MOVES o vector coletado
+   * para o parametro de saida — uma única via, sem destruir/reconstruir na mão. */
+  *out = Assumptions(std::move(items));
+  return true;
+}
+
 sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
   Expression f, x;
   sm_err_cat cat = SYM_ERR_NONE;
   bool too_big = false;
-  if (argc < 2 || argc > 4) {
+  /* [ASSUME] Contrato de argc desta porta, DOCUMENTADO e fechado:
+   *   2 -> integrate(f,x)                                   sem hipoteses
+   *   3 -> integrate(f,x,@spec)                             COM hipoteses (slot extra)
+   *   4 -> integrate_definite(f,x,lo,hi)                    sem hipoteses
+   *   5 -> integrate_definite(f,x,lo,hi,@spec)              COM hipoteses
+   * Qualquer outro argc (ou spec mal formado) cai no canal nomeado de entrada invalida — nunca
+   * leitura alem do contrato nem silencio sobre argumento ignorado (heranca direta do SHC-221). */
+  if (argc < 2 || argc > 5) {
     return SYM_OP_INVALID_ARG;
+  }
+  Assumptions assumed;
+  bool have_assumptions = false;
+  if (argc == 3 || argc == 5) {
+    if (!parse_assume_spec(argv[argc - 1], &assumed)) {
+      return SYM_OP_INVALID_ARG;
+    }
+    have_assumptions = true;
+    (void)have_assumptions;
   }
   if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &x, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
   try {
-    if (argc == 2) {
+    if (argc == 2 || argc == 3) {
       IntegrateOptions opts;
-      return integrate_one(integrate(f, x, Assumptions{}, opts), out, &too_big);
+      return integrate_one(integrate(f, x, assumed, opts), out, &too_big);
     }
     // [SHC-221 / BATCH-ui-fixes member 1] Bound argument consumption by argc AT THE DOOR: the
     // former code read argv[3] whenever argc > 2, so an argc==3 call consumed an UNINITIALIZED
     // POINTER beyond the array (canary proof: the published value depended on the garbage slot).
     // Arity 3 is not a documented form (intg(f,x) indefinite or intg(f,x,a,b) definite); it now
     // refuses with the named invalid-input channel instead of reading past the contract.
-    if (argc != 4) {
+    if (argc != 4 && argc != 5) {
       return SYM_OP_INVALID_ARG;
     }
     Expression lo, hi;
@@ -465,7 +562,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     }
     IteratedRange range{x, lo, hi};
     IntegrateOptions opts;
-    return integrate_one(integrate_definite(f, range, Assumptions{}, opts), out, &too_big);
+    return integrate_one(integrate_definite(f, range, assumed, opts), out, &too_big);
   } catch (...) {
     return SYM_OP_INVALID_ARG;
   }

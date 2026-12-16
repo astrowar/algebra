@@ -7,13 +7,16 @@
 #include <stdio.h>
 
 typedef struct {
-  char lines[32][512];
+  /* [ASSUME] 64 blocos: um 'assume' imprime cabecalho + N itens e o teste de capacidade emite ~44;
+   * com 32 o bloco do erro final simplesmente nao cabia na captura (o produto estava correto — medido
+   * no binario: 'erro[tamanho] coluna 8'). Alargar a captura, nao o produto. */
+  char lines[64][512];
   int n;
 } cap_io_s;
 
 static void cap_puts(void* user, const char* s) {
   cap_io_s* c = (cap_io_s*)user;
-  if (c->n < 32) {
+  if (c->n < 64) {
     sm_cpy(c->lines[c->n], sizeof(c->lines[c->n]), s);
     /* normaliza: puts pode receber bloco multi-linha; guarda como esta */
   }
@@ -566,7 +569,71 @@ static void test_echo_channel_suppresses_insertion_only(void) {
   }
 }
 
-int main(void) {
+/* [ASSUME] Pin de comando: declaracao, listagem, ausencia nomeada, limpeza e recusa por sintaxe.
+ * Registra tambem o contrato de transporte: sem hipoteses o argv nao muda UM bit (as portas que nao
+ * aceitam Assumptions recebem exatamente o argc antigo). */
+static void test_assume_command(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+
+  /* caso 1: ausencia e nomeada desde o comeco */
+  {
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume");
+    HT_CHECK(has(&g_cap, "nenhuma declarada"));
+    HT_CHECK(s.n_assume == 0u);
+  }
+  /* caso 2: declara, lista, e persiste entre linhas */
+  {
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume a > 0");
+    HT_CHECK(s.n_assume == 1u);
+    HT_CHECK(has(&g_cap, "hipoteses:"));
+    HT_CHECK(has(&g_cap, "a > 0"));
+    sm_session_run_line(&s, "assume b != 0");
+    HT_CHECK(s.n_assume == 2u);
+    sm_session_run_line(&s, "assume");
+    HT_CHECK(has(&g_cap, "b != 0")); /* estado visivel sem comando extra */
+  }
+  /* caso 3: clear limpa e diz que limpou */
+  {
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume a > 0");
+    sm_session_run_line(&s, "assume clear");
+    HT_CHECK(s.n_assume == 0u);
+    HT_CHECK(has(&g_cap, "hipoteses limpas"));
+    HT_CHECK(has(&g_cap, "nenhuma declarada"));
+  }
+  /* caso 4: sintaxe invalida e recusada COM coluna — nunca aceita em silencio */
+  {
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume a");
+    HT_CHECK(has(&g_cap, "erro[sintaxe]"));
+    HT_CHECK(s.n_assume == 0u);
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume a ~ 0");
+    HT_CHECK(has(&g_cap, "erro[sintaxe]"));
+    s = make_session(&eng);
+    sm_session_run_line(&s, "assume a > 0 sobrando");
+    HT_CHECK(has(&g_cap, "erro[sintaxe]"));
+    HT_CHECK(s.n_assume == 0u);
+  }
+  /* caso 5: capacidade estourada produce erro [tamanho], nunca substituicao silenciosa */
+  {
+    char line[64];
+    unsigned i;
+    s = make_session(&eng);
+    for (i = 0; i < SYM_UI_MAX_ASSUMPTIONS; i++) {
+      snprintf(line, sizeof(line), "assume v%u > 0", i);
+      sm_session_run_line(&s, line);
+    }
+    HT_CHECK(s.n_assume == SYM_UI_MAX_ASSUMPTIONS);
+    sm_session_run_line(&s, "assume extra > 0");
+    HT_CHECK(s.n_assume == SYM_UI_MAX_ASSUMPTIONS); /* nao cresceu */
+    HT_CHECK(has(&g_cap, "erro[tamanho]"));
+  }
+}int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
   HT_RUN(test_equivalence_shortcut);
@@ -582,5 +649,6 @@ int main(void) {
   HT_RUN(test_repl);
   HT_RUN(test_ctrl_c_cancels_continuation);
   HT_RUN(test_echo_channel_suppresses_insertion_only);
+  HT_RUN(test_assume_command);
   return HT_SUMMARY();
 }

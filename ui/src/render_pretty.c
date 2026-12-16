@@ -560,31 +560,49 @@ static unsigned neg_product_tail(const pk_arena* a, unsigned idx) {
 }
 
 /* Imprime o MODULO do fator negativo que abre o produto e devolve true quando escreveu algo.
- * Sem esta peca o coeficiente sumia da saida (ver BUGFIX-COEFF acima): canonical
- * mul(-20,sin(x),pow(x,3)) impresso como '- sin(x) * x^3'. */
+ *
+ * [BUGFIX-FRACTION] A versao anterior copiava apenas DIGITOS apos o sinal e parava no '/': o modulo
+ * '1/2' era lido como '1' (unitario) e descartado, e '3/4' virava '3'. Medido na tela do dono com a
+ * primitiva de intg(1/(x*x+4),x,1,2): canonical add(mul(1/8,pi),mul(-1/2,arctan(1/2))) saía como
+ * '1/8 * pi - arctan(1/2)', ou seja -0.0709 onde o valor correto e 0.1609 — PUBLICACAO ERRADA sob
+ * rotulo [exato]. Regra agora: o modulo é o TOKEN NUMERICO inteiro (digitos, ponto e fracao); só o
+ * valor exatamente '1' omite-se, porque ai o sinal ja representa a operacao ('x - a^2'). */
 static bool emit_negative_factor_magnitude(const pk_arena* a, unsigned idx, sm_buf* out) {
   unsigned first = kid_at(a, idx, 0);
   unsigned short off = a->nodes[first].off;
   unsigned short len = a->nodes[first].len;
+  char mag[32];
+  unsigned n = 0;
   unsigned i = 1u; /* pula o sinal '-' */
-  char digits[24];
-  unsigned ndig = 0;
-  while (i < len && ndig + 1u < sizeof(digits)) {
+  bool slash_seen = false;
+  while (i < len && n + 1u < sizeof(mag)) {
     char c = a->src[(size_t)off + i];
-    if (c < '0' || c > '9') {
-      break; /* forma nao reconhecida (ex.: fracao): para no que foi lido */
+    if (c >= '0' && c <= '9') {
+      mag[n++] = c;
+      i++;
+      continue;
     }
-    digits[ndig++] = c;
-    i++;
+    if (c == '.') {
+      mag[n++] = c;
+      i++;
+      continue;
+    }
+    if (c == '/' && !slash_seen) { /* fracao simples: uma barra, seguida de digitos */
+      slash_seen = true;
+      mag[n++] = c;
+      i++;
+      continue;
+    }
+    break; /* forma nao reconhecida: para no que foi lido */
   }
-  digits[ndig] = '\0';
-  if (ndig == 0u) {
-    return false; /* nada reconhecivel: o sinal ja foi escrito sozinho */
+  mag[n] = '\0';
+  if (n == 0u) {
+    return false; /* nada reconhecivel: o sinal sozinho ja foi escrito */
   }
-  if (ndig == 1u && digits[0] == '1') {
-    return false; /* modulo unitario escreve 'x - a^2', nunca 'x - 1*a^2' */
+  if (n == 1u && mag[0] == '1') {
+    return false; /* modulo unitario: escreve-se 'x - a^2', nunca 'x - 1*a^2' */
   }
-  sm_buf_puts(out, digits);
+  sm_buf_puts(out, mag);
   return true;
 }
 
