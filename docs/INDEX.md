@@ -41,7 +41,7 @@ Always qualify: write "owner D#" or "mesa D#". Documents below follow this rule.
 ## Lifecycle states (house protocol)
 
 1. Executor delivers a **PACKAGE** (commit + fragment + evidence).
-2. Orchestrator runs the **merged gate** on a pristine extraction (`git archive <hash> | tar -x -C <dir>`; both projects lib + ui when applicable).
+2. Orchestrator runs the **merged gate** — TWO-TIER per the owner Test Execution Efficiency directive (docs/mission_rules.md): TIER-1 (per package, cheap): targeted module suites via `ctest -R <family>` on pristine extraction + function_length rc=0 + API appendix checks (canonical order D-first, E-last) + scope hygiene (`git show --stat`). TIER-2 (periodic, every 2–3 hours by timestamp tracked in the throughput log; entry `FULL-GATE`): full build both profiles + complete ctest. Regression clause: a Tier-2 red attributable to a Tier-1-green change triggers immediate fix-forward plus registered incident.
 3. **QA routing by risk AND batching (owner directive 2026-12-16, recorded in docs/mission_rules.md):** production or classification changes → adversarial QA with early validation preserved (critical logic, mathematical correctness, public interfaces never wait for a batch); tests/docs/comment-only low-risk → mechanical gate suffices, and such trivial deltas are BATCHED two-to-three per coherent implementation cycle instead of triggering the full pipeline per edit; do not accumulate indefinitely — a completed meaningful batch gets its consolidated gate+QA.
 4. Verdict APPROVED → **permanent**; RETURNED → fix-forward loop; S1 in core path → stop, report, wait (owner).
 5. Index registers the permanence. History never rewritten; corrections are new commits.
