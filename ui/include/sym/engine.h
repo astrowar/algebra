@@ -3,7 +3,12 @@
  * Regra de arquitetura: NENHUM tipo da biblioteca C++ aparece aqui. O motor recebe
  * texto (expressoes como strings lineares) e devolve texto + estado tipado. Um
  * adaptador C++ preenche esta tabela chamando a biblioteca; o nucleo C99 so chama
- * atraves destes ponteiros. Operacao inexistente => SYM_OP_NOT_SUPPORTED, nunca palpite.
+ * atraves destes ponteiros.
+ * [UIF-O1 documentation alignment / BATCH-micro-hardening member 2] Precision note on the contract:
+ * an unknown operation id carrying no arguments at all returns SYM_OP_INVALID_ARG because the uniform
+ * entry guard runs before the operation table, so such already-invalid calls never reach the
+ * NOT_SUPPORTED default; every OTHER non-catalogued operation id still yields SYM_OP_NOT_SUPPORTED,
+ * never a guess.
  */
 #ifndef SYM_UI_ENGINE_H
 #define SYM_UI_ENGINE_H
