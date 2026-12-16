@@ -478,6 +478,12 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   if (order > kMaxOrder) reject_overflow("series: ordem acima do teto local");
   if (data.at_infinity() || is_extended(data.expansion_point)) return data;   // gap documentado
   if (order == 0) return data;              // nada é retido: sem termos, sem residual claim
+  // [CLUSTER-harm small3 / N-3] Entry-point placement: a constant-literal pair log(-1) - log(-1) is
+  // folded away inside the term builders before the per-coefficient gate ever runs (measured: the
+  // series returned only the O(x^3) residual). Counting invalid-domain logarithm atoms here places the
+  // refusal before any folding path; the per-coefficient gate inside derivative_terms stays as second
+  // line of defense for derived trees.
+  if (carries_duplicate_invalid_log(expression, variable, data.expansion_point)) return data;
   // CANAL LAURENT tem precedência quando há forma de quociente (polo ou removível): a rota de
   // Taylor pode até dobrar em formas degeneradas, mas só a divisão de séries dá a expansão certa.
   std::optional<std::vector<Expression>> terms = laurent_terms(expression, variable,

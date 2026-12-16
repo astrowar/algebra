@@ -2001,6 +2001,28 @@ void cluster_harm_small3_folded_exponent_refusal() {
         "sibling so no representation escapes the zero-to-the-zero policy");
 }
 
+void cluster_harm_small3_entry_point_pair_gate() {
+  group("cluster_harm_small3_n3");
+  const SeriesData constant_pair = series(log(number(-1)) - log(number(-1)), X(), 3, number(0));
+  check(constant_pair.expression.is_null(),
+        "CLUSTER-harm small3/N-3: the constant-literal log(-1) - log(-1) series is refused at the entry "
+        "gate, before any folding path can cancel the pair");
+  const SeriesData legit = series(log(make_add({number(1), X()})), X(), 3, number(0));
+  check(!legit.expression.is_null(),
+        "CLUSTER-harm small3 drift zero: the legitimate log(1+x) series still publishes after moving "
+        "the pair count to the entry point");
+  // Registered observation WITHOUT assertion (deliberate skip per dispatch): limit() of the CONSTANT
+  // literal pair log(-1) - log(-1) at x -> 0 measures Exists 0 — the same cancellation class, but on a
+  // neighbouring face outside this batch's assigned scope; fixing it would expand the member beyond the
+  // dispatched N-3 position. Recorded in tmp/orch-integration/frag-batch-small3.md for owner triage.
+  // (The B7 drift-zero contrast above uses the VARIABLE-domain pair, whose limit status stays unknown.)
+  const Expression pair_var = log(make_add({make_pow(X(), number(2)), number(-1)})) - log(make_add({X(), number(-1)}));
+  const LimitResult lim = limit(pair_var, limit_point(X(), number(0)));
+  check(lim.status != LimitStatus::Exists,
+        "CLUSTER-harm small3 drift zero: limit() keeps refusing the variable-domain log pair "
+        "(contrast B7 never published; constant-literal neighbour registered separately)");
+}
+
 
 
 // --- [CLUSTER-harm / owner directive DIR-2 characterization] B-03 fixes now landed: the pow(0,0) guard
@@ -2140,6 +2162,7 @@ void register_unit_scenarios() {
   scenario("shc163prep_zero_elevado_a_zero", shc163prep_zero_elevado_a_zero_literal);   // [PREP-mesa] SHC-163: 0⁰-literal (c28)
   cluster_harm_pow_zero_zero_integrate();   // [CLUSTER-harm] B-03 pow(0,0) guard landed
   cluster_harm_small3_folded_exponent_refusal();   // [CLUSTER-harm small3/N-2] folded-exponent sibling
+  cluster_harm_small3_entry_point_pair_gate();       // [CLUSTER-harm small3/N-3] entry-point pair gate
   cluster_harm_log_pair_gate_pre_fold();     // [CLUSTER-harm] B-03 pre-folding log-pair gate landed
   scenario("prep_mesa3_shc178i", prep_mesa3_shc178_i_classificacao_divergida_falsa); scenario("prep_mesa3_shc178ii", prep_mesa3_shc178_ii_payload_zeroed_com_status_convergido); scenario("prep_mesa3_o5_stale", prep_mesa3_o5_cota_verificada_na_borda_stale);   // [PREP-mesa3] pins 178-i/ii + O5-stale-verifier
   scenario("unidade6_ausencias", test_unidade6_ausencias);
