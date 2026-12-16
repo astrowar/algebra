@@ -50,6 +50,15 @@ Expression normalize_container(
     const Expression& root,
     const std::function<std::optional<Expression>(const Expression&)>& self_rule);
 
+// [ROM-08] Shared pre-order log scan for the duplicate-literal-invalid-log refusal family.
+// Counts logarithm nodes whose argument folds to a negative rational (outside the real domain).
+// ONE traversal owner for the integration and limit sites, which previously carried verbatim
+// copies of the same closure. Series keeps its own predicate (it evaluates at an expansion point)
+// and therefore does not consume this helper. The counter is a plain reference: no std::function
+// allocation or type-erasure table is instantiated for a recursion that only reads the tree.
+// Returns the number of occurrences found; callers decide the refusal threshold.
+long long count_literal_invalid_log_nodes(const Expression& root);
+
 // eval_at(e, x, p) == fold_exact(subst_var(e, x, p)): melhor esforço EXATO de avaliar em p.
 // Quem precisa de garantia checava o resultado (ex.: try_rational() em coeficientes de série).
 Expression eval_at(const Expression& expr, const Expression& var, const Expression& point);

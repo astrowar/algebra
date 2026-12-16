@@ -617,5 +617,20 @@ bool closed_form_node(const Expression& node) {
 
 bool is_closed_form(const Expression& value) { return closed_form_node(value); }
 
+// [ROM-08] Shared traversal owner for the duplicate-literal-invalid-log family (integration and
+// limit). Semantics are exactly those of the two former local closures: every Log node with one
+// operand whose argument folds to a negative rational counts, null nodes contribute nothing, and
+// the walk covers the whole subtree. The refusal threshold stays with the caller.
+long long count_literal_invalid_log_nodes(const Expression& root) {
+  if (root.is_null()) return 0;
+  long long occurrences = 0;
+  if (root.type() == NodeType::Fn && root.fn_kind() == FnKind::Log && ast_arg_count(root) == 1) {
+    const auto arg = calc_detail::fold_exact(ast_arg_at(root, 0)).try_rational();
+    if (arg && arg->is_negative()) ++occurrences;
+  }
+  for (const Expression& child : root.args()) occurrences += count_literal_invalid_log_nodes(child);
+  return occurrences;
+}
+
 }  // namespace calc_detail
 }  // namespace symmath

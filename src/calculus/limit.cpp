@@ -122,16 +122,9 @@ namespace {
 // documented at the integration site; existing refusal channel reused (InvalidArgument structured result).
 bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expression) {
   if (expression.is_null()) return false;
-  int occurrences = 0;
-  std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
-    if (node.is_null()) return;
-    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
-      const auto arg = calc_detail::fold_exact(ast_arg_at(node, 0)).try_rational();
-      if (arg && arg->is_negative()) ++occurrences;
-    }
-    for (const Expression& child : node.args()) count_logs(child);
-  };
-  count_logs(expression);
+  // [ROM-08] Shared traversal owner in calc_detail (identical body to the integration site);
+  // threshold stays here.
+  const long long occurrences = calc_detail::count_literal_invalid_log_nodes(expression);
   return occurrences >= 2;
 }
 }  // namespace

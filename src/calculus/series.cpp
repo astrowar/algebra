@@ -285,6 +285,24 @@ bool push_series_term(std::vector<Expression>& terms, const Expression& value,
 // outside the real domain; two occurrences of such an atom within one derived tree are exactly the
 // configuration the fold launders. Local named refusal through the existing channel of this function
 // (std::nullopt = honest absence); no capacity added, nothing published where it should not be.
+// [ROM-08] Local traversal owner for the series gate: same shape as calc_detail's shared scan but a
+// different predicate (the argument is evaluated AT THE EXPANSION POINT before the sign test), so it
+// is not merged with the integration/limit site. Plain recursion over the tree: no std::function
+// type-erasure state is instantiated for this walk.
+long long series_count_literal_invalid_log_nodes(const Expression& node,
+                                                 const Expression& x,
+                                                 const Expression& x0) {
+  if (node.is_null()) return 0;
+  long long occurrences = 0;
+  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
+    const auto arg_at_point = calc_detail::eval_at(ast_arg_at(node, 0), x, x0).try_rational();
+    if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
+  }
+  for (const Expression& child : node.args())
+    occurrences += series_count_literal_invalid_log_nodes(child, x, x0);
+  return occurrences;
+}
+
 bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
                                    const Expression& x0) {
   if (e.is_null()) return false;
@@ -292,22 +310,7 @@ bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
     const auto arg_at_point = calc_detail::eval_at(ast_arg_at(e, 0), x, x0).try_rational();
     if (arg_at_point && arg_at_point->is_negative()) return true;   // átomo inválido: conta-as-ocorrências
   }
-  int occurrences = 0;
-  // Deliberately conservative design, registered here: TWO occurrences of ANY log-of-negative-rational
-  // in the same derived tree are sufficient to refuse. Identical pairs are the measured fold-laundry
-  // configuration; distinct invalid pairs are jointly undefined over the reals as well (owner directive
-  // DIR-8: refusal beats publication). No argument-identity map is needed: the total count suffices and
-  // invents no semantics.
-  std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
-    if (node.is_null()) return;
-    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
-      const auto arg_at_point = calc_detail::eval_at(ast_arg_at(node, 0), x, x0).try_rational();
-      if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
-    }
-    for (const Expression& child : node.args()) count_logs(child);
-  };
-  count_logs(e);
-  return occurrences >= 2;
+  return series_count_literal_invalid_log_nodes(e, x, x0) >= 2;
 }
 
 std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
