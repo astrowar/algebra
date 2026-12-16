@@ -326,3 +326,9 @@ Owner directive: "adote essa politica mais agressiva" — adopting the aggressiv
 2. **Commit hygiene unchanged:** explicit staging of own paths only; re-check `git status` per file before staging (concurrent executors); formal English commit messages naming the task/card/member; atomic-revert notes in the message when applicable.
 3. **Gates remain separate:** a sub-step commit is DELIVERED-EVIDENCE, not PERMANENCE. Tier-1 targeted verification at package time still decides permanence; regression clause applies if a later gate indicts an early-committed sub-step (fix-forward + incident register).
 4. **Intent:** the live tree stays close to committed truth at all times; `git status` noise is minimized; nothing is lost to session drops; review granularity improves. Published history is still never rewritten (no force-push, no amend of pushed commits — new corrective commits instead).
+
+---
+
+## CTest Obligation (owner directive, binding, 2026-12-16)
+
+**Use of CTest is obligatory.** Every test target — current and future, including per-module targets created by the INFRA-TEST-SPEED task — registers through `add_test` so that selection always works via `ctest -R <family>` (or explicit test names). Bespoke runner scripts or direct-binary invocation are NOT sanctioned gate or CI mechanisms; running a test binary directly is allowed only inside ad-hoc probe/evidence tooling (auditors' probes, QA harnesses measuring specific behaviors), never as the project's testing interface. Rationale recorded with the directive: module-scoped execution must remain fast WITHOUT fragmenting the single authoritative test interface.
