@@ -9,10 +9,12 @@
  * Formal English per the Language and Communication Guidelines. */
 #include "harness.h"
 
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 
 #include "sym/engine.h"
+#include "sym/render.h"   /* [SHC-227 pins] renderer face of the seam chain */
 
 extern "C" void symmath_engine_init(sm_engine* eng);
 
@@ -91,6 +93,57 @@ int main() {
     /* The library reason is echoed but TRUNCATED by the fixed-width qualifier buffer
    (SYM_UI_MAX_QUAL): assert the echoed prefix that the door actually carries. */
     HT_CHECK(strstr(out.qualifier, "variable_absent_from_denom") != nullptr);
+  }
+
+  /* --- [SHC-226][CONTRACT] The factor door routes through factor_report: interrupted scans and
+   * degree ceilings reach the user as typed statuses with named reasons instead of a misleading
+   * "[exato] ... OK" over an input echo (cycle-46 map B-1; severity classification stays
+   * owner-reserved). Legitimate factorizations keep publishing unchanged (controls). -------- */
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^600-1"}, &out) == SYM_OP_RESOURCE_LIMIT);
+    HT_CHECK(std::strlen(out.text) == 0);   /* the refused report echoes the INPUT, never publishes it */
+    HT_CHECK(strstr(out.qualifier, "degree_ceiling_exceeded") != nullptr);
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^2-1"}, &out) == SYM_OP_OK);
+    HT_CHECK_STR(out.text, "mul(add(-1,x),add(1,x))");   /* legitimate factorization unchanged */
+  }
+  {
+    sm_result out{};
+    HT_CHECK(invoke_list(SYM_OP_FACTOR, {"x^3-x"}, &out) == SYM_OP_OK);
+    HT_CHECK_STR(out.text, "mul(x,add(-1,x),add(1,x))");
+  }
+
+  /* --- [SHC-227][CONTRACT] A named reason produced by an inner layer keeps its name at the
+   * renderer boundary across EVERY typed refusal (previously only ABSENT carried one).
+   * Drift-zero on ABSENT-with-empty-qualifier rendering is asserted byte-for-byte. ---------- */
+  {
+    sm_result out{};
+    const sm_status st = invoke_list(SYM_OP_APART, {"tan(x)"}, &out);
+    char buf[512];
+    sm_render_result(buf, sizeof(buf), st, &out);
+    HT_CHECK(st == SYM_OP_INVALID_ARG);
+    HT_CHECK(strstr(buf, "<variable_absent_from_denom") != nullptr);
+  }
+  {
+    for (sm_status st : {SYM_OP_NOT_SUPPORTED, SYM_OP_INVALID_ARG, SYM_OP_RESOURCE_LIMIT,
+                         SYM_OP_ABSENT}) {
+      sm_result out{};
+      std::memset(&out, 0, sizeof(out));
+      std::snprintf(out.qualifier, sizeof(out.qualifier), "NAMED_REASON_X");
+      char buf[512];
+      sm_render_result(buf, sizeof(buf), st, &out);
+      HT_CHECK(strstr(buf, "NAMED_REASON_X") != nullptr);
+    }
+  }
+  {
+    sm_result out{};
+    std::memset(&out, 0, sizeof(out));
+    char buf[512];
+    sm_render_result(buf, sizeof(buf), SYM_OP_ABSENT, &out);
+    HT_CHECK_STR(buf, "ausente: o motor nao produziu resultado matematico\n");   /* drift-zero */
   }
 
   return HT_SUMMARY();
