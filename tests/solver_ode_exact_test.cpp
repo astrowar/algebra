@@ -851,6 +851,89 @@ static int symmath_suite_solver_ode_pitagorico() {
   return report("edo006 pitagorico-oraculo-v2");
 }
 
+// --- [cases-c17] Conversão-a-regressão das linhas-dependentes-de-SHC-110 de
+// tmp/briefs/reports/cases_cycle_017.tsv (C17-07/C17-08/C17-09). O card SHC-110 AGUARDA a
+// arbitragem-de-severidade-do-dono: publicação-formalmente-autoconsistente sob a semântica-opaca
+// do residual-da-casa CONTRA o contra-exemplo externo (Sympy dsolve medido nesta frente:
+// y''=y → C₁·e^{−x}+C₂·e^{x}; y'=y → C₁·e^{x}; y'=y² → −1/(C₁+x)). Este lote NÃO pinne nenhuma
+// leitura como intencional nem classifica como defeito: marcador canônico ESPERADO-FALHAR-ATE-
+// LAND (padrão instituído em ba34044/SHC-104 e-reusado no SHC-093A) — hoje imprime PENDENTE e
+// nunca falha. No commit-da-arbitragem: vencedor-A (S1 wrong-value ⇒ guarda-de-pureza landear)
+// flipa kShc110PurezaLandada e os checks viram assert-duro na direção da recusa-tipada;
+// vencedor-B (semântica-current é contrato) mesmo flag flipa com o condicional reescrito para
+// publicação-com-prova. Controles-duros (válidos sob AMBOS os vencedores) ficam duros desde já.
+constexpr bool kShc110PurezaLandada = false;
+
+void pending_shc110_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kShc110PurezaLandada) {
+    check(condition, description);
+    return;
+  }
+  std::cout << "  PENDENTE-SHC-110 (esperado-falhar-ate-land; arbitragem de severidade pendente): "
+            << description << "\n";
+}
+
+// Canal M3 tipado: publicação-COM-prova OU ausência-tipada — jamais silêncio/null-bruto.
+bool typed_channel_m3(const SymbolicOdeResult& res) {
+  return (res.family.is_null() && symmath::is_failure(res.failure)) ||
+         (!res.family.is_null() && res.residual_verified);
+}
+
+void cases_c17_shc110_direct_integrate() {
+  group("cases_c17_shc110_direct_integrate");
+  OdeSpec second_order;               // [C17-07] y''=y auto-detect (spec default, fx=y)
+  second_order.order = 2;
+  second_order.fx = symbol("y");
+  const SymbolicOdeResult res = symmath::ode_solve_exact(second_order);
+  pending_shc110_check(typed_absence(res),
+      "[cases-c17/C17-07·SHC-110] y''=y auto-detect: leitura-A espera AUSÊNCIA-TIPADA"
+      " (contra-exemplo Sympy externo C₁·e^{−x}+C₂·e^{x}; família-medida x²y/2+C₁+C₂x ≠ solução"
+      " padrão); leitura-B mantém a publicação-atual rv=1 sob semântica-opaca do residual");
+  check(typed_channel_m3(res),
+        "[cases-c17 controle-duro ambos-leituras] canal M3 tipado em y''=y (C17-07)");
+  const SymbolicOdeResult again = symmath::ode_solve_exact(second_order);
+  check(symmath::format(again.family) == symmath::format(res.family),
+        "[cases-c17 controle-duro ambos-leituras] determinismo C1: duas chamadas, mesma saída"
+        " (C17-07)");
+  OdeSpec first_order;                // [C17-09] y'=y explicit DirectIntegrate (fx menciona y)
+  first_order.kind = OdeClass::DirectIntegrate;
+  first_order.order = 1;
+  first_order.fx = symbol("y");
+  const SymbolicOdeResult linear = symmath::ode_solve_exact(first_order);
+  pending_shc110_check(typed_absence(linear),
+      "[cases-c17/C17-09·SHC-110] y'=y: mesma dualidade — Sympy externo C₁·e^{x}; medida-atual"
+      " publica C₁+x·y rv=1 sob leitura-B");
+  check(typed_channel_m3(linear),
+        "[cases-c17 controle-duro ambos-leituras] canal M3 tipado em y'=y (C17-09)");
+}
+
+void cases_c17_shc110_separable() {
+  group("cases_c17_shc110_separable");
+  OdeSpec spec;                       // [C17-08] y'=y² mal-escrito como spec Separable (fx=y, gy=y)
+  spec.kind = OdeClass::Separable;
+  spec.fx = symbol("y");
+  spec.gy = symbol("y");
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  pending_shc110_check(typed_absence(res),
+      "[cases-c17/C17-08·SHC-110] separável com dependente-em-fx/gy: leitura-A espera"
+      " AUSÊNCIA-TIPADA (Sympy externo: y=−1/(C₁+x); medida-atual publica ===(log(y),xy+C₁)"
+      "+singular{0} rv=1 formalmente-autoconsistente); leitura-B mantém a publication-atual"
+      " sob semântica-opaca do residual");
+  check(typed_channel_m3(res),
+        "[cases-c17 controle-duro ambos-leituras] canal M3 tipado no separável (C17-08)");
+  const SymbolicOdeResult again = symmath::ode_solve_exact(spec);
+  check(symmath::format(again.family) == symmath::format(res.family),
+        "[cases-c17 controle-duro ambos-leituras] determinismo C1 no separável (C17-08)");
+}
+
+// Terceiro registro no MESMO TU (portão function_length ≤30 por corpo).
+static int symmath_suite_solver_cases_c17() {
+  cases_c17_shc110_direct_integrate();
+  cases_c17_shc110_separable();
+  return report("cases c17 dependentes-shc110");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -885,3 +968,4 @@ static int symmath_suite_solver_ode_exact() {
 
 SYM_MATH_REGISTER("solver_ode_exact", "solver", symmath_suite_solver_ode_exact)
 SYM_MATH_REGISTER("solver_ode_pitagorico", "solver", symmath_suite_solver_ode_pitagorico)
+SYM_MATH_REGISTER("solver_cases_c17", "solver", symmath_suite_solver_cases_c17)
