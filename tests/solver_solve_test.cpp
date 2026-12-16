@@ -17,6 +17,7 @@
 #include "solver/cardano_detail.hpp"   // SLD-03: certify_polynomial_structure (internos)
 #include "solver/solve_detail.hpp"     // SLD-03: parts/normalização/resíduos (internos)
 #include "internal/rat_detail.hpp"   // try_rational_entry (mesma biblioteca; testes usam internals)
+#include "internal/trace.hpp"        // [SLD-08c/BATCH-test-pins] stage face only in diagnostic builds (-DSYMMATH_TRACE=ON)
 
 #include <algorithm>
 #include <cmath>
@@ -3275,8 +3276,94 @@ namespace { void register_harmu_unario_scenarios(); }   // [HARM-UN] harmônico�
 void run_f3b_registrations();  // SOLV-F3 fatia-2 (definida mais abaixo)
 void run_dec37_registrations();   // DEC-37 GAP-I (definida mais abaixo)
 
+// --- [SLD-08c / BATCH-test-pins member 2] permanent pins for the production ceiling refusal ------
+// Modeled on the QA probe tmp/orch-integration/qa-batchsmall1/evidence/probe_qa_sld08c.cpp (31/31,
+// sabotage-proven); every expected value below RE-MEASURED pre-pin against the pristine library
+// (tmp/exec-batch-testpins/probe_members.cpp): all seven ceiling faces publish status=unknown with
+// failure=not-supported, zero solutions, proven_empty=false. Labels are contract pins; the stage-face
+// checks live under SYMMATH_TRACE because TRACE_STEP expands to a no-op in shipped builds.
+namespace {
+
+const std::vector<const char*>& sld08c_ceiling_labels() {
+  static const std::vector<const char*> labels{
+      "q33", "q64_poly_radicand", "q64_symbolic_rhs", "q64_domain_real", "q64_mode_generic",
+      "p3_over_q64", "quadratic_radicand_q64"};
+  return labels;
+}
+
+std::vector<SolutionSet> sld08c_seven_ceiling_faces() {
+  const Expression y = symbol("y");
+  SolveOptions real_options;
+  real_options.domain = SolveDomain::Real;
+  SolveOptions generic_options;
+  generic_options.mode = SolveMode::Generic;
+  return {solve({cond_equal(pow(y, rational(1, 33)), number(8))}, {y}),
+          solve({cond_equal(pow(make_add({y, number(1)}), rational(1, 64)), number(8))}, {y}),
+          solve({cond_equal(pow(y, rational(1, 64)), symbol("z"))}, {y}),
+          solve({cond_equal(pow(y, rational(1, 64)), number(8))}, {y}, Assumptions{}, real_options),
+          solve({cond_equal(pow(y, rational(1, 64)), number(8))}, {y}, Assumptions{}, generic_options),
+          solve({cond_equal(pow(y, rational(3, 64)), number(8))}, {y}),
+          solve({cond_equal(pow(make_add({make_pow(y, number(2)), make_mul({number(-5), y})}),
+                                   rational(1, 64)), number(8))}, {y})};
+}
+
+}  // namespace
+
+void sld08c_ceiling_faces_named_refusal() {
+  group("sld08c_ceiling_faces");
+  const auto faces = sld08c_seven_ceiling_faces();
+  const auto& labels = sld08c_ceiling_labels();
+  for (std::size_t i = 0; i < faces.size(); ++i) {
+    check(faces[i].failure == FailureKind::NotSupported && faces[i].solutions.empty() &&
+              !faces[i].proven_empty(),
+          std::string("[SLD-08c][CONTRACT] ceiling face ") + labels[i] +
+              ": named absence (not-supported channel, zero fabricated solutions, not proven-empty)");
+  }
+}
+
+void sld08c_controls_widening_characterization() {
+  group("sld08c_controls_and_widening");
+  const Expression y = symbol("y");
+  const SolutionSet control = solve({cond_equal(pow(y, rational(1, 3)), number(8))}, {y});
+  const SolutionSet boundary = solve({cond_equal(pow(y, rational(1, 32)), number(8))}, {y});
+  check(control.solutions.size() == 1 && control.failure == FailureKind::None &&
+            boundary.solutions.size() == 1 && boundary.failure == FailureKind::None,
+        "[SLD-08c][CHARACTERIZATION] controls q=3 and boundary q=32 each publish exactly one "
+        "solution — the ceiling does not over-refuse legitimate faces");
+  SolveOptions wide;
+  wide.limits.iterations = 64;
+  const SolutionSet widened =
+      solve({cond_equal(pow(make_add({y, number(1)}), rational(1, 64)), number(8))}, {y}, Assumptions{}, wide);
+  check(widened.solutions.size() == 1 && widened.failure == FailureKind::None,
+        "[SLD-08c][CHARACTERIZATION cause-proof] widening limits.iterations to 64 RE-PUBLISHES the "
+        "refused face — encodes that the refusal is the declared ceiling, never a dead end");
+}
+
+void sld08c_stage_face_diagnostic_builds() {
+  group("sld08c_stage_face");
+#if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+  trace_clear();
+  const Expression y = symbol("y");
+  solve({cond_equal(pow(y, rational(1, 33)), number(8))}, {y});
+  bool refusal_seen = false;
+  for (const TraceStep& step : trace_drain())
+    refusal_seen = refusal_seen || step.stage == std::string("solve/radical_rhs_refusal");
+  check(refusal_seen,
+        "[SLD-08c][CONTRACT] ceiling face carries the named stage solve/radical_rhs_refusal "
+        "(diagnostic build only; sibling RAD-01 shares the same stage name and channel class)");
+#else
+  check(true,
+      "[SLD-08c] stage face solve/radical_rhs_refusal verifiable ONLY in diagnostic builds "
+      "(-DSYMMATH_TRACE=ON); outcome face pinned above in every profile (limitation registered "
+      "without faking coverage — house convention)");
+#endif
+}
+
 void run_tail_registrations() {
   run(register_sld03_scenarios);
+  sld08c_ceiling_faces_named_refusal();   // [SLD-08c / BATCH-test-pins member 2]
+  sld08c_controls_widening_characterization();
+  sld08c_stage_face_diagnostic_builds();
   run(register_faa_alpha_scenarios);   // DEC-47 GAP-AA-α fold harmônico de ZEROS
   run(register_harmu_unario_scenarios);   // [HARM-UN] wire read_affine_folded no fold harmônico
   run_f2_family_registrations();
