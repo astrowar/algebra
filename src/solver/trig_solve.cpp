@@ -167,15 +167,19 @@ std::optional<SolutionSet> proved_out_of_range(const std::optional<Expression>& 
 }
 
 // Folhas admitidas no termo constante b do argumento afim: Racionais e π (Constant "pi").
-// Potências CONCRETAS valem também: o canônico emite divisão como pow(q,-1) (CONS-01),
-// ex.: −π/3 = mul(-1, mul(pi, pow(3,-1))). Símbolos/Numeric/etc ⇒ recusa: DEC-09=A exige
-// hipótese EXPLÍCITA para coeficientes/divisores simbólicos — afim-símbólico fica pro
-// sub-lote D (ausência honesta).
+// Potências valem quando a BASE é concreta: o canônico emite divisão como pow(q,-1) (CONS-01),
+// ex.: −π/3 = mul(-1, mul(pi, pow(3,-1))). [SHC-052 reconciliação comentário-vs-comportamento:
+// o porteiro TAMBÉM aceita expoente NÃO-concreto — pow(2,s) com s símbolo passa (medido: probe
+// tmp/probe_shc052.*, sin(x+2^s)=0 Completa publicando o gerador portador de 2^s). Publicação
+// universalmente VÁLIDA (zeros de sen(A)=A=πn ⇒ x=πn−2^s para TODO s), logo nada foi estreitado;
+// o comentário agora declara o alcance REAL (>o declarado antes). Símbolos NUOS/Numeric/etc ⇒
+// recusa segue: DEC-09=A exige hipótese EXPLÍCITA para coeficientes/divisores simbólicos —
+// afim-símbólico fica pro sub-lote D (ausência honesta).
 bool constant_leaf_allowed(const Expression& node) {
   if (node.type() == NodeType::Rational || is_constant_named(node, "pi")) return true;
   if (node.type() == NodeType::Pow && node.args().size() == 2 &&
       (node.args()[0].type() == NodeType::Rational || is_constant_named(node.args()[0], "pi")))
-    return true;   // pow(concreto, expoente): valor fixo, sem símbolo na base
+    return true;   // base concreta; expoente pode ser símbolo (SHC-052: alcance real declarado)
   if (node.type() == NodeType::Add || node.type() == NodeType::Mul)
     for (const Expression& child : node.args())
       if (!constant_leaf_allowed(child)) return false;
