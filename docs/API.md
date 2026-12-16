@@ -559,6 +559,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1292,9 +1295,14 @@ Matrix::try_at
 Matrix::with_entry
 MatrixReadReport::MatrixReadReport
 MatrixReadReport::failed
+commutator
 dot
 matmul
+matrix_add
+matrix_negate
 matrix_power
+matrix_scale
+matrix_sub
 matvec
 to_expression
 trace
@@ -1471,9 +1479,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 656._
-
----
+_Total de símbolos públicos listados: 661._
 
 ---
 
