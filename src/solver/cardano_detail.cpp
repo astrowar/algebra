@@ -181,6 +181,12 @@ RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational
     probe.capped = true;   // teto honesto: ausencia de prova, nunca lista silenciosamente curta
     return probe;
   }
+  // SHC-146-ff (ACHADO F-1 qa-s146): dedup por fração REDUZIDA antes das avaliações — o produto
+  // |p|·|q| repetia muito quando gcd(p,q)>1 (ex.: 720720x³+x²+x−720720 pagou ~115k avaliações
+  // Rational exatas numa AUSÊNCIA-sem-raiz; default solve 22.7s-debug vs 29ms pré-SHC-146).
+  // canon_rat_div já reduz ⇒ conjunto de candidatos IDÊNTICO módulo duplicatas; primeira-ocorrência
+  // mantém-se (ordem determinística preservada); Capped/nulo/tried-set intocados.
+  std::set<Rational> emitted;
   for (const Rational& numerator : *numerators)
     for (const Rational& denominator : *denominators) {
       const auto divided = canon_rat_div(numerator, denominator);
@@ -188,6 +194,7 @@ RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational
         probe.capped = true;
         return probe;
       }
+      if (!emitted.insert(*divided).second) continue;   // fração-reduzida-já-emitida: sem reavaliação
       for (const Rational& signed_candidate : {*divided, canon_rat_neg(*divided)})
         if (!tried.count(signed_candidate) &&
             poly_value(poly, signed_candidate).is_zero()) {

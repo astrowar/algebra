@@ -9,6 +9,8 @@
 //   * docs/TODO.md §COB §1.13/§1.14 — goldens old expression_solve (x³−6x²+11x−6,
 //     x³+x²−4x−4), root_of(x⁵−x−1);
 //   * missão frente-C — x⁴−4x²+2 = {±√(2±√2)} e Ferrari resolvente x⁴−2x²+8x−3 (z0=4).
+#include <chrono>
+
 #include "harness.hpp"
 
 #include "symmath/core/equivalence.hpp"   // F2 sub-lote B: equivalent() onde a identidade fecha simbolicamente
@@ -2246,6 +2248,61 @@ void shc146_teorema_raizes_completo() {
         "SHC-146 conferência independente: 2·(½)³−(½)²+2·(½)−1 = 0 estrutural (raiz ½ real)");
 }
 
+// --- [SHC-146-ff] dedup por fração REDUZIDA do laço ±p/q (ACHADO F-1 qa-s146: produto-de-listas
+// pagava custo-combinatório em AUSÊNCIAS com muitos-divisores; 720720x³+x²+x−720720 default
+// solve medido 22.66s-debug pré / ~3.0s pós). Propriedade pinada: candidato-ÚNICO-preservado —
+// raízes seguem sendo encontradas mesmo quando o par-mesmo-fração chega primeiro via duplicata
+// (k·a/k·b, gcd>1) e some depois da redução.
+void shc146ff_dedup_preserva_raizes() {
+  group("shc146ff_dedup");
+  using solver_detail::probe_rational_root;
+  using solver_detail::RationalProbe;
+  using solver_detail::DensePoly;
+  const std::set<Rational> nenhum;
+  // Q = 4·(2x−1)³ = −4+24x−48x²+32x³: a₀-lado {1,2,4} × an-lado {1,2,4,8} ⇒ ½ aparece via
+  // (1,2), (2,4) E (4,8); sem-dedup só a PRIMEIRA ocorrência avaliaria — mas as outras duas
+  // avaliações-exatas repetidas eram o desperdício-medido. Raiz-tripla precisa sobrevivrer.
+  const RationalProbe triplo = probe_rational_root(
+      DensePoly{Rational{-4}, Rational{24}, Rational{-48}, Rational{32}}, nenhum, 64);
+  check(!triplo.capped && triplo.root.has_value() && *triplo.root == Rational{1, 2},
+        "SHC-146-ff: raiz-tripla ½ de 4·(2x−1)³ detectada apesar das duplicatas 2/4 e 4/8 (verificado à-mão: 4−12+12−4=0)");
+  const RationalProbe repete = probe_rational_root(
+      DensePoly{Rational{-4}, Rational{24}, Rational{-48}, Rational{32}}, nenhum, 64);
+  check(repete.root == triplo.root && repete.capped == triplo.capped,
+        "SHC-146-ff determinismo: segunda chamada idêntica à primeira (ordem/franções estáveis)");
+  // Vizinho grau-2 com líder-muito-divisor: 12x²−5x−2=(3x−2)(4x+1) ⇒ raiz 2/3 também passa
+  // por (2,3)≡... p|2: {1,2}, q|12: muitos — cobertura-preservada por construção do set.
+  const RationalProbe quad = probe_rational_root(
+      DensePoly{Rational{-2}, Rational{-5}, Rational{12}}, nenhum, 64);
+  check(!quad.capped && (quad.root == Rational{2, 3} || quad.root == Rational{-1, 4}),
+        "SHC-146-ff vizinho grau-2: 12x²−5x−2 mantém raiz racional detectada (2/3 ou −1/4)");
+}
+
+void shc146ff_capped_e_worstcase_guard() {
+  group("shc146ff_capped_guard");
+  using solver_detail::probe_rational_root;
+  using solver_detail::RationalProbe;
+  using solver_detail::DensePoly;
+  const std::set<Rational> nenhum;
+  // Distribuição-de-recusa-CAPPED preservada: limite-apertado segue CAPPED honesto (mesma regra
+  // POR-LADO de antes; dedup NÃO encurta nem relaxa nenhum limiar).
+  const RationalProbe apertado = probe_rational_root(
+      DensePoly{Rational{-1}, Rational{0}, Rational{0}, Rational{123456}}, nenhum, 10);
+  check(apertado.capped && !apertado.root.has_value(),
+        "SHC-146-ff: teto-honesto intocado — 123456x³−1 com limit=10 segue CAPPED-sem-raiz");
+  // Guard-de-regressão-PERFORMANCE (wall-clock tolerância-LARGA marcada ESTIMATE-margin:
+  // pré-fix medido 22662ms-debug, pós-fix 2900–3000ms-debug, QA-release 8485→~725ms; limiar
+  // folgado pega explosão ≥4× sem flakear máquina-lenta; resultado-exato pinado à parte).
+  const Expression eq = cond_equal(pow(X(), 3) * number(720720) + pow(X(), 2) + X() - number(720720),
+                                  number(0));
+  const auto t0 = std::chrono::steady_clock::now();
+  const SolutionSet r = solve({eq}, std::vector<Expression>{X()});
+  const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  check(r.size() == 3 && ms < 12000.0,
+        "SHC-146-ff worst-case ausente-de-raiz-racional não explode (ESTIMATE-margin wall-guard; "
+        "medido pós-fix ~3.0s-debug vs 22.7s pré)");
+}
+
 void register_sld03_scenarios() {
   run(sld03_normalizacao_monica_dedup);
   run(sld03_parts_e_residuos);
@@ -2253,6 +2310,8 @@ void register_sld03_scenarios() {
   run(sld03_redutivel_nunca_rootof);
   run(sld03_casus_irredutiveis_coerentes);
   run(shc146_teorema_raizes_completo);
+  run(shc146ff_dedup_preserva_raizes);      // [SHC-146-ff] dedup-preserva-raízes
+  run(shc146ff_capped_e_worstcase_guard);   // [SHC-146-ff] distribuição-Capped + wall-guard
 }
 
 // ===== [F1 sub-lote, missao_solver_engine] Família POLY: racionais simples + grau-1 =====
