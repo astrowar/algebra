@@ -560,8 +560,14 @@ void test_registro_de_operacoes() {
   check(!operation_is_stub(Operation::MapTerms), "map_terms agora e REAL");
   check(!operation_is_stub(Operation::Length), "length segue funcional");
   // [META-LEGACY] As ausências honestas permanecem stub na tabela medida:
-  check(operation_is_stub(Operation::DefiniteIntegral),
-        "[META-LEGACY] integral definida ainda declara ausencia (NotSupported medido)");
+  // [SHC-206 authorized repin] The old assertion pinned the STALE claim; measured witnesses now say
+  // the operations resolve exactly, so the diagnostic reports them functional (table updated in the
+  // same commit; see status.cpp for the measured justification and control legs).
+  check(!operation_is_stub(Operation::DefiniteIntegral) && !operation_is_stub(Operation::IntegrateIterated),
+        "SHC-206: definite and iterated integration report FUNCTIONAL because representative integrals "
+        "resolve exactly (witnesses 1/2 and 1/4, sympy-exact); the stale absence claim is corrected");
+  check(operation_is_stub(Operation::LimitMultivariate),
+        "SHC-206 control leg: multivariate limits remain honest stubs (genuinely unsupported today)");
   check(std::string(operation_name(Operation::Simplify)) == "simplify", "nome da operação estável");
   check(std::string(evaluation_strategy_name(EvaluationStrategy::LeftmostOutermost)) != "",
         "estratégia de avaliação tem nome diagnosticável");

@@ -156,9 +156,14 @@ bool operation_is_stub(Operation operation) {
     case Operation::ExpToTrig:         // identidade medida em e^{ix}: sem conversao observavel
     case Operation::FunctionExpand:    // identidade em gamma(1/2): sem expansao de especiais
     case Operation::ComplexExpand:     // identidade/null nos casos discriminantes
-    case Operation::DefiniteIntegral:      // failure=NotSupported (unevaluated)
-    case Operation::IntegrateIterated:     // failure=NotSupported
-    case Operation::LimitMultivariate:     // failure=NotSupported
+    // [BATCH-engine-diag / SHC-206] DefiniteIntegral and IntegrateIterated LEFT this list: the table
+    // claimed absence while representative integrals resolve exactly on the current tree (measured
+    // witnesses probe tmp/probe_ed_m2.*: definite integral of x over [0,1] = 1/2 closed; iterated
+    // integral of x*y over [0,1]x[0,1] = 1/4 closed — both sympy-exact per the cycle-41 auditor).
+    // The stale entries dated from before the calculus layer landed; the diagnostic must match the
+    // measured truth. Control leg verified separately: LimitMultivariate stays stub (genuinely
+    // unsupported) and IntegrateOverRegion keeps its documented no-public-API gap.
+    case Operation::LimitMultivariate:     // failure=NotSupported (control leg re-verified)
     case Operation::IntegrateOverRegion:   // SEM API publica -- gap formal documentado
       return true;
     default:
