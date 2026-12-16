@@ -60,9 +60,27 @@ namespace {
 // que metade da biblioteca (medido no binário: gdtoa ~5,5 KB + emit_float/xfloat ~4 KB). Um visor de
 // calculadora imprime poucas casas de números pequenos; vale escrever os dígitos na mão.
 //
-// Limites honestos: o caminho exato cobre magnitude até 1e18 com até 18 casas (onde um unsigned long
-// long basta). Fora disso devolve ao snprintf de reserva, que continua existindo ISOLADO nesta função.
+// Limites honestos (SHC-186 re-meditados): o caminho exato multiplica |x|·10^d+0.5 em u64, logo só
+// cobre |x| ≤ floor((2^64−1)/10^d) — p/ex.: d=6 ⇒ ≈1.84e13; d=18 ⇒ |x|<19. Acima do teto REAL (não o
+// 1e18 declarado antigamente-aqui, que media só a largura sem o fator-de-escala): reserva SNPRINTF
+// documentada abaixo — dígito VERDADEIRO quando cabe no buffer, "?"/"" visível quando não (nunca zero
+// silencioso: defecto-medido-c36 '~0.000000' para 1e15 morto nesta guarda).
 bool within_exact_range(double value) { return value >= -1e18 && value <= 1e18; }
+
+// Reserva de formatação fora do alcance da aritmética-inteira-exata (decimals alto, magnitude grande OU
+// teto-de-escala SHC-186): libc %.*f imprime os dígitos verdadeiros; sem facility-de-float-no-build ou
+// buffer-insuficiente ⇒ false (o chamador publica o canal-honesto-existing '?'(dump)/""(to_string)).
+bool reserva_formatada(double value, unsigned decimals, std::string& out) {
+#ifndef SYMMATH_NO_LIBC_FLOAT
+  char buffer[64];
+  const int written = std::snprintf(buffer, sizeof(buffer), "%.*f", static_cast<int>(decimals), value);
+  if (written <= 0 || static_cast<std::size_t>(written) >= sizeof(buffer)) return false;
+  out.assign(buffer, static_cast<std::size_t>(written));
+  return true;
+#else
+  return false;   // sem facility de float no build: melhor "não sei" do que dígito errado
+#endif
+}
 
 }  // namespace
 
@@ -75,18 +93,7 @@ bool format_fixed(double value, unsigned decimals, std::string& out) {
     out = value > 0 ? "inf" : "-inf";
     return true;
   }
-  if (decimals > 18 || !within_exact_range(value)) {
-#ifndef SYMMATH_NO_LIBC_FLOAT
-    // Reserva documentada: fora do intervalo coberto por aritmética inteira, o libc entra aqui — e só aqui.
-    char buffer[64];
-    const int written = std::snprintf(buffer, sizeof(buffer), "%.*f", static_cast<int>(decimals), value);
-    if (written <= 0 || static_cast<std::size_t>(written) >= sizeof(buffer)) return false;
-    out.assign(buffer, static_cast<std::size_t>(written));
-    return true;
-#else
-    return false;   // sem facility de float no build: melhor "não sei" do que dígito errado
-#endif
-  }
+  if (decimals > 18 || !within_exact_range(value)) return reserva_formatada(value, decimals, out);
 
   // Potências de 10 tabeladas: evita pow() (outra dependência de float) e mantém o arredondamento em
   // um único sítio. Arredonda em meio-para-cima, que é o comportamento esperado do visor.
@@ -98,6 +105,14 @@ bool format_fixed(double value, unsigned decimals, std::string& out) {
 
   const bool negative = value < 0;
   const double magnitude = negative ? -value : value;
+  // GUARDA-DE-ESCALA [SHC-186]: antes de estreitar em u64, exige que |x|·10^d+0.5 caiba em u64; senão
+  // a parte-inteira COLAPSAVA-A-ZERO-silenciosamente (medido-c36: approximate(1e15)→'~0.000000'; borda
+  // d=6 teto=floor((2^64−1)/10^6)=18446744073709 OK / +2ulp vira '0.000000'; d=18 mente-em-|x|≥19).
+  // Disparando: reserva-documentada-imprime-o-dígito-verdadeiro — o marcador '~'(aproximado) sobrevive
+  // porque é-posto-POR-CIMA-pelo-chamador(dump), intocado-nesta-camada.
+  constexpr double kU64UpperExclusive = 18446744073709551616.0;   // 2^64 como double (fronteira-exata)
+  if (magnitude * static_cast<double>(kScale[decimals]) + 0.5 >= kU64UpperExclusive)
+    return reserva_formatada(value, decimals, out);
   unsigned long long total =
       static_cast<unsigned long long>(magnitude * static_cast<double>(kScale[decimals]) + 0.5);
 

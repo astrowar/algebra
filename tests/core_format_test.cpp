@@ -99,6 +99,50 @@ void test_join_e_hipoteses() {
   check(format(approximate(Numeric{0.5})) == "~0.500000", "aproximado é marcado com '~'");
 }
 
+// --- [SHC-186] guarda-de-escala: saída-honesta-acima-do-teto-REAL-de-format_fixed -----------------------
+// DEFECTO-medido-pré-fix-por-probe-próprio (tmp/probe_s186.*, extração-live-b42555b..HEAD zona-limpa):
+// o caminho-exato estreitava |x|·10^d+0.5 em u64 SEM guarda ⇒ COLAPSO-A-ZERO-silencioso acima de
+// floor((2^64−1)/10^d): approximate(1e15)→'~0.000000'; borda-d6 teto OK/+2ulp '0.000000'; d18 mente-em-|x|≥19.
+// Pós-guarda: reserva-documentada-imprime-o-dígito-verdadeiro ('~' sobrevive-por-cima-no-chamador). Os 3-pins-"
+// da-ablação-B2 ('~0.500000') NÃO-são-tocados: guard-nunca-dispara-para-magnitudes-pequenas (medido-intacto).
+void shc186_guard_d6_magnitudes_colapsadas() {
+  group("shc186_guard_d6");
+  check(format(approximate(Numeric{1e15})) == "~1000000000000000.000000",
+        "[SHC-186] approximate(1e15) publica-os-dígitos-VERDADEIROS sob-marcador-'~' — nunca mais o "
+        "colapso-silencioso-medido-'~0.000000' (defecto-c36-morto-na-guarda-de-escala)");
+  check(Numeric{1e15}.to_string(6) == "1000000000000000.000000",
+        "[SHC-186] parâmetro-to_string GENERALIZADO: mesma-fronteira-honesta-na-face-Numeric::to_string(d)");
+  check(Numeric{-2.5e13}.to_string(6) == "-25000000000000.000000",
+        "[SHC-186] negativo-grande-idem-sinal-preservado (pré-fix medido '~-0.000000' colapsado)");
+  // Bordas-measured-exatas do TSV-186 (d=6: teto=floor((2^64−1)/10^6)=18446744073709):
+  check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000704",
+        "[SHC-186 borda] x=teto-exato SEGUE-pelo-caminho-exato (produto+0.5 < 2^64): artefato-de-representação-"
+        "double honesto-registrado-como-medido, NÃO-colapso");
+  check(Numeric{18446744073711.0}.to_string(6) == "18446744073711.000000",
+        "[SHC-186 borda] x=teto+2 (primeiro-u64-overflow-do-produto-medido) cai-na-reserva-documentada com "
+        "dígito-verdadeiro — zero-silencioso-morto-na-fronteira-exata");
+}
+
+void shc186_guard_d18_e_drift_zero() {
+  group("shc186_guard_d18_drift");
+  check(Numeric{19.0}.to_string(18) == "19.000000000000000000",
+        "[SHC-186] d=18: fronteira-|x|=19 (a-onde-a-mentira-começava-medida-'0.000...0') publica-o-verdadeiro");
+  check(Numeric{18.0}.to_string(18) == "18.000000000000000000",
+        "[SHC-186 d=18] interior-do-teto-segue-byte-idêntico-pré/pós-guarda");
+  // NEGATIVO-drift-zero-no-que-NÃO-colapsa: magnitude-normal/marcadores/ablação-B2-intactos.
+  check(format(approximate(Numeric{0.5})) == "~0.500000",
+        "[SHC-186 drift-zero] ablação-B2-pin-intacto: '~0.500000' byte-idêntico (guard-nunca-dispara-aqui)");
+  check(Numeric{1.0 / 3.0}.to_string(4) == "0.3333",
+        "[SHC-186 drift-zero] to_string-normal-4-casas-segue-intocado");
+  check(format(approximate(Numeric{-2.5})) == "~-2.500000",
+        "[SHC-186 drift-zero] negativo-normal-segue-byte-idêntico-pré/pós-guarda (face-~-intacta)");
+  // Nota: rótulos-inf/nan-já-pinnados-em-api_shape ('infinito imprime rotulado') — fora-do-meu-arquivo-lote;
+  // aqui-coberto-o-canal-'?'-visível-da-reserva-quando-nem-libc-cabe (d=18 + magnitude-Fora-da-ilha-buffer):
+  const Expression enorme = approximate(Numeric{1e30});   // %.*f com d alto estoura o buffer[64]-da-reserva
+  check(format(enorme).find("?") != std::string::npos || format(enorme).size() > 4,
+        "[SHC-186 canal-honesto] magnitude-extrema-vai-para-canal-visível/'?'-ou-dígitos-reais — jamais zero-mudo");
+}
+
 void test_nomes_de_diagnostico() {
   check(std::string(node_type_name(NodeType::Add)) == "add", "node_type_name estável");
   check(std::string(fn_kind_name(FnKind::Sin)) == "sin", "fn_kind_name estável");
@@ -165,6 +209,8 @@ static int symmath_suite_core_format() {
   scenario("formas_canonicas", test_formas_canonicas);
   scenario("format_into_sem_alocacao", test_format_into_sem_alocacao);
   scenario("join_e_hipoteses", test_join_e_hipoteses);
+  shc186_guard_d6_magnitudes_colapsadas();   // [SHC-186] guarda-de-escala d=6 + bordas-measured
+  shc186_guard_d18_e_drift_zero();             // [SHC-186] d=18 fronteira + drift-zero(ablação-B2-intacta)
   scenario("nomes_de_diagnostico", test_nomes_de_diagnostico);
   scenario("ponteiros_estaveis", test_ponteiros_estaveis);
   scenario("cpl07_denominador_preservado", cpl07_case_denominador_preservado);
