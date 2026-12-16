@@ -53,3 +53,41 @@ Tests: `tests/test_session.c::test_multiline_continuation`.
   base message already states that only the confirmed catalog exists.
 
 Tests: `tests/test_session.c::test_unknown_name_suggestions`.
+
+## 2. Session variables (`name = expr`)
+
+- Grammar addition at the session layer (parser untouched): a line shaped as
+  `IDENT [spaces] '=' EXPR` (single `=`; `==` remains equivalence) binds the
+  literal left-hand name to the right-hand SOURCE text.
+- Collision policy: binding over any closed-catalog function/constant,
+  calculation command or session command is a NAMED refusal
+  (`reserved name 'X': cannot bind ...`); `_ = ...` is refused too because the
+  underscore slot is assigned automatically.
+- Persistence and semantics: the binding stores the raw source (max
+  `SYM_UI_MAX_TEXT`, overflow is a named size error). On every later use the
+  reference expands to `(source)` before parsing — dynamic scope: bindings are
+  resolved at USE time, so the engine still evaluates everything fresh each
+  line. Table capacity `SYM_UI_MAX_VARS` (default 8); full table is a named
+  size error suggesting `clear`. `clear` now also wipes bindings and `_`.
+- Evaluation of the assignment itself: the RHS is evaluated once by the engine
+  and its result displayed; a non-OK engine status binds nothing.
+- A right-hand side using command-call syntax (`q = treduce(sin(x))`) is an
+  honest parser refusal: commands are whole-line forms, not expressions.
+- Listing: session command `vars` prints one `name = source` per line plus the
+  implicit `_` slot when set.
+
+## 3. Underscore `_` (last evaluable result)
+
+- `_` denotes the source text of the last SUCCESSFUL plain evaluation: bare
+  expression lines and `eval(e)` with OK status. Comparison shortcuts (`==`)
+  and other commands do not touch it.
+- What is stored is the post-expansion effective text (what was actually fed
+  to the engine), wrapped in parentheses on each reference; chains therefore
+  nest predictably and exceeding the storage limit keeps the previous value
+  with a NAMED size error (never truncation).
+- Referencing `_` before any successful evaluation is a named
+  `nome-desconhecido` error (`'_' has no value yet ...`), never a guess.
+- Expansion covers whole lines, so bindings work inside command arguments too
+  (e.g. `diff(a,x)` after `a = x^2`).
+
+Tests: `tests/test_session.c::test_session_variables`.

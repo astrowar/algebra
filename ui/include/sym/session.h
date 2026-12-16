@@ -23,6 +23,17 @@ typedef struct {
   void (*puts)(void* user, const char* s); /* string sem NL obrigatorio */
 } sm_io;
 
+/* Binding de sessao "nome = expressao" (missao CLI-complete 2+3). Guardamos o
+ * TEXTO-FONTE da expressao, nunca a saida do motor: o dump canonico prefixado
+ * (add(x,mul(2,y))) nao eh gramatica infix e nao pode ser reanalisado. Toda
+ * referencia a um binding expande para "(fonte)" ANTES de chegar ao motor, que
+ * continua decidindo todo valor a cada uso. O slot '_' (ultimo resultado
+ * avaliavel) usa armazenamento proprio fora deste vetor. */
+typedef struct {
+  char name[SYM_UI_MAX_NAME];
+  char expr[SYM_UI_MAX_TEXT];
+} sm_binding;
+
 typedef struct {
   const sm_engine* engine;   /* tabela do motor (adaptador C++ ou test engine) */
   sm_io io;                  /* saida */
@@ -45,6 +56,12 @@ typedef struct {
   char acc_open_ch;          /* primeiro abrir ainda sem fechador no EOF */
   unsigned acc_open_col;     /* coluna (0-based) desse abrir na linha de entrada */
   unsigned acc_line_no;      /* ordinal (1-based) da linha onde o abrir ocorreu */
+  /* ---- CLI-complete 2+3: bindings de sessao e '_' ---- */
+  sm_binding vars[SYM_UI_MAX_VARS]; /* bindings 'nome = fonte' do usuario */
+  sm_u16 n_vars;                     /* entradas usadas em vars */
+  char last[SYM_UI_MAX_TEXT];        /* fonte do ultimo sucesso de avaliacao ('_') */
+  bool have_last;                    /* false ate o primeiro sucesso: '_' sem valor */
+  char subs[2u * SYM_UI_MAX_LINE];   /* scratch: linha apos expansao de bindings */
 } sm_session;
 
 /* Escaneia delimitadores de um texto. Retorna:

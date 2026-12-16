@@ -219,6 +219,76 @@ static void test_multiline_continuation(void) {
   }
 }
 
+static void test_session_variables(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+
+  /* atribuicao persiste e referencia posterior funciona */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "a = x+1");
+  HT_CHECK(has(&g_cap, "[exato]"));           /* RHS avaliada e apresentada */
+  HT_CHECK(s.n_vars == 1u);
+  sm_session_run_line(&s, "a*2");
+  HT_CHECK(has(&g_cap, "[exato] (x+1)*2"));   /* expansao parentizada segura */
+  sm_session_run_line(&s, "vars");
+  HT_CHECK(has(&g_cap, "a = x+1"));
+
+  /* '_' = ultimo resultado avaliavel, reutilizavel */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "2x");
+  sm_session_run_line(&s, "_ + 1");
+  HT_CHECK(has(&g_cap, "[exato] (2x) + 1")); /* espacos da linha sao preservados */
+  sm_session_run_line(&s, "eval(3y)");        /* eval tambem preenche '_' */
+  sm_session_run_line(&s, "_*2");
+  HT_CHECK(has(&g_cap, "[exato] (3y)*2"));
+
+  /* '_' sem valor anterior = erro nomeado, nunca palpite */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "_ + 1");
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  HT_CHECK(has(&g_cap, "has no value yet"));
+
+  /* colisao com catalogo/comando = recusa NOMEADA */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "sin = 2");
+  HT_CHECK(has(&g_cap, "reserved name 'sin'"));
+  sm_session_run_line(&s, "pi = 3");
+  HT_CHECK(has(&g_cap, "reserved name 'pi'"));
+  sm_session_run_line(&s, "solve = 1");
+  HT_CHECK(has(&g_cap, "reserved name 'solve'"));
+  sm_session_run_line(&s, "_ = 5");
+  HT_CHECK(has(&g_cap, "reserved for the last-result slot"));
+  HT_CHECK(s.n_vars == 0u); /* nada foi vinculado nas recusas */
+
+  /* '==' continua sendo equivalencia, nao atribuicao */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "x == x");
+  HT_CHECK(has(&g_cap, "<decidido>"));
+  HT_CHECK(s.n_vars == 0u);
+
+  /* RHS com sintaxe de COMANDO nao eh expressao: recusa honesta do parser,
+   * nada vinculado (comandos so valem como linha inteira). */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "q = treduce(sin(x))");
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  HT_CHECK(s.n_vars == 0u);
+
+  /* clear limpa bindings; lista vazia fala que esta vazia */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "b = 7");
+  sm_session_run_line(&s, "clear");
+  HT_CHECK(s.n_vars == 0u && !s.have_last);
+  sm_session_run_line(&s, "vars");
+  HT_CHECK(has(&g_cap, "sem bindings"));
+
+  /* identificores maiores nao colidem com bindings curtos (token maximal) */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "ab = 4");
+  sm_session_run_line(&s, "abc + ab"); /* 'abc' livre; apenas 'ab' expande */
+  HT_CHECK(has(&g_cap, "[exato] abc + (4)"));
+}
+
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -226,6 +296,7 @@ int main(void) {
   HT_RUN(test_errors_with_column);
   HT_RUN(test_unknown_name_suggestions);
   HT_RUN(test_multiline_continuation);
+  HT_RUN(test_session_variables);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
   return HT_SUMMARY();

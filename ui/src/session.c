@@ -18,6 +18,10 @@
 #include "sym/session.h"
 #include "sym/util.h"
 
+/* Adiantamento: o slot '_' e preenchido por run_call/run_bare, definidos antes
+ * do bloco de bindings (CLI-complete 2+3). */
+static void set_last_result(sm_session* s, const char* eff);
+
 typedef struct {
   const char* name;
   sm_u16 len;
@@ -325,6 +329,10 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
                          (int)argc, &res);
   emit_result(s, st, &res);
   s->cmd_count++;
+  if (st == SYM_OP_OK && ce->op == SYM_OP_EVAL) {
+    /* CLI-complete 3: eval(e) com sucesso preenche o slot '_' */
+    set_last_result(s, argv[0]);
+  }
   return st;
 }
 
@@ -336,6 +344,322 @@ static bool validate_expr(sm_session* s, const char* text) {
     emit_parser_err(s);
     return false;
   }
+  return true;
+}
+
+/* ---- CLI-complete 2+3: bindings de sessao e '_' ------------------------- */
+
+/* Nomes de comandos de sessao aceitos sem parenteses (tabela unica usada por
+ * colisao-de-nome, sugestoes e listagem). */
+static const char* const session_cmds[] = {
+  "help", "version", "format", "width", "height", "clear", "quit", "exit", "vars"
+};
+#define N_SESSION_CMDS ((int)(sizeof(session_cmds) / sizeof(session_cmds[0])))
+
+static bool span_same(const char* a, unsigned la, const char* b) {
+  size_t lb = sm_strlen(b);
+  unsigned j;
+  if (la != (unsigned)lb) {
+    return false;
+  }
+  for (j = 0; j < la; j++) {
+    if (a[j] != b[j]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/* Nome reservado = catalogo fechado (funcoes/constantes via accessors do
+ * parser), comandos de calculo ou comandos de sessao. Binding sobre nome
+ * reservado e recusa NOMEADA (sem colisao silenciosa com o catalogo). */
+static bool reserved_name(const char* nm, unsigned len) {
+  int k;
+  for (k = 0; k < (int)sm_catalog_fn_count(); k++) {
+    if (span_same(nm, len, sm_catalog_fn_name((unsigned)k))) {
+      return true;
+    }
+  }
+  for (k = 0; k < (int)sm_catalog_const_count(); k++) {
+    if (span_same(nm, len, sm_catalog_const_name((unsigned)k))) {
+      return true;
+    }
+  }
+  for (k = 0; k < N_COMMANDS; k++) {
+    if (span_same(nm, len, commands[k].name)) {
+      return true;
+    }
+  }
+  for (k = 0; k < N_SESSION_CMDS; k++) {
+    if (span_same(nm, len, session_cmds[k])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static const sm_binding* find_var(const sm_session* s, const char* nm, unsigned len) {
+  int i;
+  for (i = 0; i < (int)s->n_vars; i++) {
+    if (span_same(nm, len, s->vars[i].name)) {
+      return &s->vars[i];
+    }
+  }
+  return NULL;
+}
+
+/* Resultado da expansao de bindings numa linha. */
+typedef enum { EXP_OK = 0, EXP_UNSET_LAST, EXP_OVERFLOW } exp_rc;
+
+/* Expande referencias a bindings em src para s->subs. Cada referencia vira
+ * "(fonte)" — parentizado, seguro quanto a precedencia. Identificadores sao
+ * tokeniza-maximais ("xy" nao expande "x"; o 'e' de "1e3" nao eh token porque
+ * vem apos digito). '_' sem sucesso anterior => EXP_UNSET_LAST. */
+static exp_rc expand_bindings(sm_session* s, const char* src, unsigned* err_col) {
+  size_t cap = sizeof(s->subs);
+  size_t n = 0;
+  unsigned len = (unsigned)sm_strlen(src);
+  unsigned i = 0;
+  *err_col = 0;
+  while (i < len) {
+    char c = src[i];
+    bool tok_start = ident_start(c) && (i == 0u || !ident_cont((unsigned char)src[i - 1u]));
+    if (tok_start) {
+      unsigned j = i;
+      const char* rep = NULL;
+      char repbuf[SYM_UI_MAX_TEXT + 3u]; /* '(' + fonte + ')' + NUL */
+      sm_buf rb;
+      while (j < len && ident_cont((unsigned char)src[j])) {
+        j++;
+      }
+      if (j - i == 1u && src[i] == '_') {
+        if (!s->have_last) {
+          *err_col = i;
+          return EXP_UNSET_LAST;
+        }
+        rep = s->last;
+      } else {
+        const sm_binding* bv = find_var(s, src + i, j - i);
+        rep = (bv != NULL) ? bv->expr : NULL;
+      }
+      if (rep != NULL) {
+        size_t rl = sm_strlen(rep);
+        if (n + rl + 2u + 1u > cap) {
+          *err_col = i;
+          return EXP_OVERFLOW;
+        }
+        sm_buf_init(&rb, repbuf, sizeof(repbuf));
+        sm_buf_ch(&rb, '(');
+        sm_buf_puts(&rb, rep);
+        sm_buf_ch(&rb, ')');
+        repbuf[rb.len] = '\0';
+        {
+          size_t k;
+          for (k = 0; k < rb.len; k++) {
+            s->subs[n++] = repbuf[k];
+          }
+        }
+        i = j;
+        continue;
+      }
+      {
+        size_t k;
+        for (k = i; k < j; k++) {
+          if (n + 1u >= cap) {
+            *err_col = i;
+            return EXP_OVERFLOW;
+          }
+          s->subs[n++] = src[k];
+        }
+      }
+      i = j;
+      continue;
+    }
+    if (n + 1u >= cap) {
+      *err_col = i;
+      return EXP_OVERFLOW;
+    }
+    s->subs[n++] = c;
+    i++;
+  }
+  s->subs[n] = '\0';
+  return EXP_OK;
+}
+
+/* Ha alguma referencia visivel a bindings? Evita copiar linhas quando a sessao
+ * nao tem nada vinculado (comportamento identico ao pre-missao). */
+static bool has_binding_ref(const sm_session* s, const char* line) {
+  unsigned len = (unsigned)sm_strlen(line);
+  unsigned i = 0;
+  if (s->n_vars == 0u) {
+    /* so resta verificar '_' */
+  } else {
+    return true; /* conservador: sempre expande quando ha bindings */
+  }
+  while (i < len) {
+    if (line[i] == '_' &&
+        (i == 0u || !ident_cont((unsigned char)line[i - 1u]))) {
+      return true;
+    }
+    i++;
+  }
+  return false;
+}
+
+/* Grava/atualiza o slot '_' com a fonte avaliada agora. Texto maior que o
+ * storage mantem o valor anterior e diz isso NOMEADAMENTE (nunca truncamento). */
+static void set_last_result(sm_session* s, const char* eff) {
+  size_t l = sm_strlen(eff);
+  if (l + 1u > sizeof(s->last)) {
+    char msg[96];
+    sm_buf b;
+    sm_buf_init(&b, msg, sizeof(msg));
+    sm_buf_puts(&b,
+                 "'_' kept its previous value (new expression exceeds limit)");
+    msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+    emit_err(s, SYM_ERR_SIZE, 0, msg);
+    return;
+  }
+  sm_cpy(s->last, sizeof(s->last), eff);
+  s->have_last = true;
+}
+
+/* Tenta ler uma atribuicao "nome = expr" ('unico' '='; '==' segue sendo
+ * equivalencia). Retorna true quando a linha foi CONSUMIDA como atribuicao
+ * (sucesso ou erro ja impresso); o status vai em *out. O lado esquerdo e o
+ * texto FONTE literal; colisao com catalogo/comandos e recusa nomeada. */
+static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* out) {
+  unsigned name_end = 1;
+  unsigned ws_end;
+  unsigned rs, re;
+  const char* rhs;
+  sm_binding* slot;
+  sm_result res;
+  sm_status st;
+  *out = SYM_OP_OK;
+  while (name_end < len && ident_cont((unsigned char)p[name_end])) {
+    name_end++;
+  }
+  ws_end = name_end;
+  while (ws_end < len && (p[ws_end] == ' ' || p[ws_end] == '\t')) {
+    ws_end++;
+  }
+  if (ws_end >= len || p[ws_end] != '=' ||
+      (ws_end + 1u < len && p[ws_end + 1u] == '=')) {
+    return false; /* nao eh atribuicao */
+  }
+  /* --- padrao confirmado: IDENT [espacos] '=' [expressao] --- */
+  if (name_end == 1u && p[0] == '_') {
+    emit_err(s, SYM_ERR_SYNTAX, 0,
+             "'_' is reserved for the last-result slot (assigned automatically)");
+    *out = SYM_OP_ABORTED;
+    return true;
+  }
+  if (name_end + 1u > SYM_UI_MAX_NAME) {
+    emit_err(s, SYM_ERR_SIZE, 0, "binding name too long (limit exceeded)");
+    *out = SYM_OP_ABORTED;
+    return true;
+  }
+  if (reserved_name(p, name_end)) {
+    char msg[80];
+    sm_buf b;
+    sm_buf_init(&b, msg, sizeof(msg));
+    sm_buf_puts(&b, "reserved name '");
+    {
+      unsigned k;
+      for (k = 0; k < name_end; k++) {
+        sm_buf_ch(&b, p[k]);
+      }
+    }
+    sm_buf_puts(&b, "': cannot bind over catalog names or commands");
+    msg[b.len < sizeof(msg) ? b.len : sizeof(msg) - 1u] = '\0';
+    emit_err(s, SYM_ERR_SYNTAX, 0, msg);
+    *out = SYM_OP_ABORTED;
+    return true;
+  }
+  /* lado direito: aparar espacos das bordas */
+  rs = ws_end + 1u;
+  re = len;
+  rhs = p;
+  while (rs < re && (rhs[rs] == ' ' || rhs[rs] == '\t')) {
+    rs++;
+  }
+  while (re > rs && (rhs[re - 1u] == ' ' || rhs[re - 1u] == '\t')) {
+    re--;
+  }
+  if (re == rs) {
+    emit_err(s, SYM_ERR_SYNTAX, rs, "assignment requires a right-hand side");
+    *out = SYM_OP_ABORTED;
+    return true;
+  }
+  if (re - rs + 1u > SYM_UI_MAX_TEXT) {
+    emit_err(s, SYM_ERR_SIZE, rs,
+             "binding expression too long (stored-text limit exceeded)");
+    *out = SYM_OP_ABORTED;
+    return true;
+  }
+  /* valida e avalia a RHS COM bindings ja expandidos (escopo dinamico) */
+  {
+    char raw[SYM_UI_MAX_TEXT + 1u];
+    unsigned ecol;
+    exp_rc rc;
+    const char* argv1[1];
+    sm_cpy(raw, sizeof(raw), p + rs);
+    raw[re - rs] = '\0';
+    rc = expand_bindings(s, raw, &ecol);
+    if (rc != EXP_OK) {
+      if (rc == EXP_UNSET_LAST) {
+        emit_err(s, SYM_ERR_UNKNOWN_NAME, ecol,
+                 "'_' has no value yet (nothing evaluated in this session)");
+      } else {
+        emit_err(s, SYM_ERR_SIZE, ecol,
+                 "expression too long after variable expansion");
+      }
+      *out = SYM_OP_ABORTED;
+      return true;
+    }
+    if (!validate_expr(s, s->subs)) {
+      *out = SYM_OP_ABORTED;
+      return true;
+    }
+    argv1[0] = s->subs;
+    st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, argv1, 1, &res);
+    emit_result(s, st, &res);
+    s->cmd_count++;
+    *out = st;
+    if (st != SYM_OP_OK) {
+      return true; /* motor recusou/ai ausente: nada eh vinculado */
+    }
+  }
+  /* vincula: substitui binding homonimo ou acrescenta */
+  slot = NULL;
+  {
+    int i;
+    for (i = 0; i < (int)s->n_vars; i++) {
+      if (span_same(p, name_end, s->vars[i].name)) {
+        slot = &s->vars[i];
+        break;
+      }
+    }
+    if (slot == NULL) {
+      if (s->n_vars >= SYM_UI_MAX_VARS) {
+        emit_err(s, SYM_ERR_SIZE, 0,
+                 "too many session bindings (limit exceeded; use clear)");
+        *out = SYM_OP_ABORTED;
+        return true;
+      }
+      slot = &s->vars[s->n_vars++];
+    }
+  }
+  {
+    unsigned k;
+    for (k = 0; k < name_end; k++) {
+      slot->name[k] = p[k];
+    }
+    slot->name[name_end] = '\0';
+  }
+  sm_cpy(slot->expr, sizeof(slot->expr), p + rs);
+  slot->expr[re - rs] = '\0';
   return true;
 }
 
@@ -402,6 +726,10 @@ static sm_status run_bare(sm_session* s, const char* line) {
   st = s->engine->invoke(s->engine->user, SYM_OP_EVAL, &line, 1, &res);
   emit_result(s, st, &res);
   s->cmd_count++;
+  if (st == SYM_OP_OK) {
+    /* CLI-complete 3: avaliacao simples de sucesso preenche o slot '_' */
+    set_last_result(s, line);
+  }
   return st;
 }
 
@@ -466,8 +794,9 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "comandos: eval diff intg lim series simplify expand factor "
                "together apart cancel texp treduce numv eq solve\n"
                "sessao: help version format linear|2d width N height N clear "
-               "quit exit\n"
-               "atalhos: expressao = eval(...); lhs == rhs = eq(lhs,rhs)\n"
+               "quit exit vars\n"
+               "atalhos: expressao = eval(...); lhs == rhs = eq(lhs,rhs); "
+               "nome = expr vincula; '_' = ultimo resultado\n"
                "nao suportado: atribuicao := , funcao abstrata, matrizes\n");
     return true;
   }
@@ -480,12 +809,54 @@ static bool run_session_cmd(sm_session* s, const char* line) {
     s->io.puts(s->io.user, "sm-ui 0.1 (C99 core; engine via interface)\n");
     return true;
   }
+  if (cmd_prefix(line, "vars", &hit)) {
+    tcol = (unsigned)(hit.tail - line);
+    if (*hit.tail != '\0') {
+      emit_err(s, SYM_ERR_SYNTAX, tcol, "unexpected trailing text");
+      return true;
+    }
+    if (s->n_vars == 0u && !s->have_last) {
+      s->io.puts(s->io.user,
+                 "sem bindings de sessao (use 'nome = expressao')\n");
+      return true;
+    }
+    s->io.puts(s->io.user, "bindings de sessao:\n");
+    {
+      int i;
+      for (i = 0; i < (int)s->n_vars; i++) {
+        char lno[SYM_UI_MAX_NAME + SYM_UI_MAX_TEXT + 8u];
+        sm_buf b;
+        sm_buf_init(&b, lno, sizeof(lno));
+        sm_buf_puts(&b, "  ");
+        sm_buf_puts(&b, s->vars[i].name);
+        sm_buf_puts(&b, " = ");
+        sm_buf_puts(&b, s->vars[i].expr);
+        sm_buf_ch(&b, '\n');
+        lno[b.len < sizeof(lno) ? b.len : sizeof(lno) - 1u] = '\0';
+        s->io.puts(s->io.user, lno);
+      }
+    }
+    if (s->have_last) {
+      char lno[SYM_UI_MAX_TEXT + 8u];
+      sm_buf b;
+      sm_buf_init(&b, lno, sizeof(lno));
+      sm_buf_puts(&b, "  _ = ");
+      sm_buf_puts(&b, s->last);
+      sm_buf_ch(&b, '\n');
+      lno[b.len < sizeof(lno) ? b.len : sizeof(lno) - 1u] = '\0';
+      s->io.puts(s->io.user, lno);
+    }
+    return true;
+  }
   if (cmd_prefix(line, "clear", &hit)) {
     tcol = (unsigned)(hit.tail - line);
     if (*hit.tail != '\0') {
       emit_err(s, SYM_ERR_SYNTAX, tcol, "unexpected trailing text");
       return true;
     }
+    /* CLI-complete 2: clear tambem limpa os bindings de sessao e o slot '_' */
+    s->n_vars = 0;
+    s->have_last = false;
     s->io.puts(s->io.user, "\f");
     return true;
   }
@@ -602,6 +973,33 @@ sm_status sm_session_run_line(sm_session* s, const char* line) {
     s->cmd_count++;
     return SYM_OP_OK;
   }
+  /* CLI-complete 2: atribuicao "nome = expr" consome a linha ANTES de qualquer
+   * expansao de bindings (o nome esquerdo eh literal; '==' segue equivalencia). */
+  if (ident_start(p[0])) {
+    sm_status st2;
+    if (try_assign(s, p, len, &st2)) {
+      return st2;
+    }
+  }
+  /* CLI-complete 2+3: expande referencias a bindings/'_' antes do dispatch.
+   * A expansao acontece SOBRE a linha inteira, cobrindo tambem argumentos de
+   * comandos (ex.: diff(_,x)). O texto pos-expansao passa a ser a linha viva. */
+  if (has_binding_ref(s, p)) {
+    unsigned ecol;
+    exp_rc rc = expand_bindings(s, p, &ecol);
+    if (rc == EXP_UNSET_LAST) {
+      emit_err(s, SYM_ERR_UNKNOWN_NAME, ecol,
+               "'_' has no value yet (nothing evaluated in this session)");
+      return SYM_OP_ABORTED;
+    }
+    if (rc != EXP_OK) {
+      emit_err(s, SYM_ERR_SIZE, ecol,
+               "expression too long after variable expansion");
+      return SYM_OP_ABORTED;
+    }
+    p = s->subs;
+    len = (unsigned)sm_strlen(p);
+  }
   if (!ident_start(p[0])) {
     return run_bare(s, p);
   }
@@ -685,6 +1083,9 @@ void sm_session_init(sm_session* s, const sm_engine* engine, sm_io io) {
   s->acc_open_ch = '\0';
   s->acc_open_col = 0;
   s->acc_line_no = 0;
+  s->n_vars = 0;
+  s->have_last = false;
+  s->last[0] = '\0';
 }
 
 /* ---- REPL: alimenta o editor de linha com bytes arbitrarios ---- */
