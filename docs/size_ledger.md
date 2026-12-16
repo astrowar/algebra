@@ -1115,3 +1115,70 @@ Migration required by the adopted changes:
 5. Crossing any larger threshold still requires the pending INT-SZ-5 / R3 capability-tiering decision
    (integration families, PV path, trig solve families, trig identity engine): the algorithmic mass
    measured in 12.2 is reachable because it is exercised.
+
+## 13. PROFILE POLICY: decimal digit publication (owner decision, no production code change)
+
+**Owner decision (recorded here because it is a profile-policy decision, not a size experiment):**
+publishing decimal digits of an approximate value through the C library is the responsibility of the
+FRONTEND (application output layer), not of `libsymmath`. The embedded profile removes the libc float
+conversion facility on purpose (`CMakeLists.txt`, `-DSYMMATH_NO_LIBC_FLOAT` in the embedded-profile
+compile options; comment at that line documents the ~10 KB of `__gdtoa` / `__pformat_emit_*` it drops),
+so the embedded profile does NOT promise true decimal digits for magnitudes beyond the range covered by
+pure integer arithmetic. What remains in the library is the diagnostic minimum: exact digits inside the
+integer-arithmetic reach, the approximation marker `~`, and honest absence everywhere else.
+
+### 13.1 Measured behaviour of both channels (independent probe)
+
+Probe: a standalone program compiled against `include/` + `src/` and linked with the embedded-profile
+`libsymmath.a` from `build-rom-final-embed3` (MinSizeRel, `-Oz`, exception-free). Source of the probe and
+its full output are kept under `tmp/profile_probe/` (`probe.cpp`, `embed_actual.txt`).
+
+| Channel | Value | Embedded profile (measured) | Host profile |
+|---|---|---|---|
+| `format(approximate(Numeric{x}))` | 3.141592653589793 | `~3.141593` | `~3.141593` |
+| `format(approximate(Numeric{x}))` | 1e12 / 1.8e13 | `~1000000000000.000000` / `~18000000000000.000000` | identical |
+| `format(approximate(Numeric{x}))` | 1.9e13, 1e17, 1e18, 9.99e17, −1e15, 1e19 | `<numeric-fora-de-range>` | true digits |
+| `Numeric::to_string(6)` | 1e15, −2.5e13, 18446744074000.0 | empty string | true digits |
+| `Numeric::to_string(6)` | 18446744073709.0 (exact ceiling) | `18446744073709.000704` | identical |
+| `Numeric::to_string(18)` | 18.0 / 19.0 | `18.000000000000000000` / empty string | both true digits |
+| `format(approximate(Numeric{x}))` | NaN / ±Inf / −0.0 | `~nan` / `~inf` / `~-inf` / `~0.000000` | identical |
+
+Reading of the table: the split is not arbitrary. A magnitude is published with true digits exactly when
+the hand-written integer path covers it (`|x|·10^d + 0.5 < 2^64`, i.e. ≈1.8446744073709e13 for d=6,
+|x| < 19 for d=18); outside that reach the embedded profile answers with the honest absence channel that
+was already implemented before this decision — named label `<numeric-fora-de-range>` on the dump face
+(`src/core/format.cpp`) and the empty string on `Numeric::to_string()` (`src/internal/text.cpp`,
+`Buffer::fixed` emitting `?`).
+
+### 13.2 Contract pins re-anchored per profile
+
+The three ctest cases that pinned true decimal digits were failing in the embedded profile (12/13 before,
+13/13 after). The pins are now profile-aware, and the host expectations are unchanged text:
+
+- `tests/output_serialization_c36_test.cpp` — `c36_numeric_magnitudes_pos_guard` keeps N02/N04/N05 as
+  byte-exact digit pins valid in BOTH profiles, splits N06/N08–N12 into the embedded expectation
+  `<numeric-fora-de-range>` versus the host digit pins, and asserts explicitly in the embedded branch
+  that no false value of the `~0.000000` class is published. `c36_u64_ceiling_e2e` keeps BND1 shared and
+  splits BND2 (empty string) and E2E1 (named absence label) with an explicit tripwire.
+- `tests/core_format_test.cpp` — `shc186_guard_d6` keeps the exact-ceiling pin shared and pins
+  `format(approximate(Numeric{1e15})) == "<numeric-fora-de-range"`, `to_string(6).empty()` plus an
+  explicit "collapse-to-zero stays dead" assertion; same treatment for the d=18 boundary and for
+  `shc186_canal_honesto_janela_arredondamento` (1e30 and the 2^64 window).
+
+The inviolable criterion of SHC-186 is asserted in BOTH profiles: no channel may publish a value of the
+false-zero class. The original defect stays dead in the embedded profile because the channel refuses to
+print, never because it prints zeros.
+
+### 13.3 Verification
+
+| Check | Command | Result |
+|---|---|---|
+| Embedded suite | `cmake --build build-rom-final-embed3 -j20 && ctest -j20` | 13/13 passed |
+| Host suite | `cmake --build build-rom-final-host -j20 && ctest -j20` | 13/13 passed |
+| Flash impact | `sha256sum -c` of every `.stripped` executable and `libsymmath.a` in `build-rom-final-embed3`, before vs after | all OK except `symmath_contract_core.stripped.exe` |
+
+The single changed binary is the test executable itself, which is the object of the edit. Every artifact
+that would occupy flash — the static archive and all nine production executables plus four demos — is
+byte-identical before and after (`embedded_min.stripped.exe`, `symmath_api_tour.stripped.exe`,
+`physics_throw.stripped.exe`, `quartic_oscillator.stripped.exe`, `wolfram_recipes.stripped.exe`,
+`demo_*`, `libsymmath.a`). This phase added zero bytes of flash.

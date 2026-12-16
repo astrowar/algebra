@@ -127,7 +127,36 @@ void test_cpl07_controles_i_opaco() {
 // em u64 SEM guarda ⇒ COLAPSO-A-ZERO-silencioso acima de floor((2^64−1)/10^d) (ex.:
 // approximate(1e15) virava ~0.000000). Pós-guarda a reserva documentada imprime o dígito-
 // verdadeiro sob '~'; pins de drift-zero provam que magnitudes pequenas NÃO foram tocadas.
+// PROFILE POLICY (docs/size_ledger.md, section "PROFILE POLICY: decimal digit publication"):
+// publishing decimal digits is a FRONTEND responsibility; the library keeps only the diagnostic
+// minimum. With SYMMATH_NO_LIBC_FLOAT the snprintf-float fallback is compiled out, so a magnitude
+// beyond the integer-arithmetic reach takes the honest absence channel already implemented in the
+// library: the dump face labels it "<numeric-fora-de-range>" (src/core/format.cpp) and
+// Numeric::to_string() returns the empty string (src/internal/text.cpp). Both expectations below were
+// MEASURED by an independent probe linked against the embedded-profile library (M1), not read off the
+// code under test. Inviolable criterion, valid in BOTH profiles: no channel may publish a false zero,
+// so the original SHC-186 defect remains dead here as well (explicit tripwire asserted below).
+namespace {
+constexpr const char* const kNumericRangeAbsenceLabel = "<numeric-fora-de-range>";
+}  // namespace
+
 void test_shc186_guard_d6() {
+#if defined(SYMMATH_NO_LIBC_FLOAT)
+  check(format(approximate(Numeric{1e15})) == kNumericRangeAbsenceLabel,
+        "[SHC-186/embedded] approximate(1e15) is beyond the integer-arithmetic reach: the dump face "
+        "publishes the named absence label instead of digits");
+  check(Numeric{1e15}.to_string(6).empty(),
+        "[SHC-186/embedded] Numeric::to_string(6) beyond the reach returns the empty string (honest "
+        "absence), never fabricated digits");
+  check(Numeric{-2.5e13}.to_string(6).empty(),
+        "[SHC-186/embedded] negative large magnitude follows the same honest absence channel");
+  check(format(approximate(Numeric{1e15})) != "~0.000000" &&
+            Numeric{1e15}.to_string(6) != "0.000000",
+        "[SHC-186/embedded] EXPLICIT tripwire: the original silent-collapse-to-zero defect remains "
+        "dead in this profile");
+  check(Numeric{18446744073711.0}.to_string(6).empty(),
+        "[SHC-186 borda/embedded] ceiling+2 (first u64 overflow) takes the honest absence channel");
+#else
   check(format(approximate(Numeric{1e15})) == "~1000000000000000.000000",
         "[SHC-186] approximate(1e15) publica os dígitos VERDADEIROS sob '~' — colapso '\n"
         "~0.000000' morto");
@@ -136,19 +165,29 @@ void test_shc186_guard_d6() {
   check(Numeric{-2.5e13}.to_string(6) == "-25000000000000.000000",
         "[SHC-186] negativo-grande idem, sinal preservado (pré-fix medido colapsado)");
   // Bordas medidas exatas do TSV-186 (d=6: teto=floor((2^64−1)/10^6)=18446744073709).
-  check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000704",
-        "[SHC-186 borda] x=teto-exato SEGUE pelo caminho exato (produto+0.5 < 2^64): artefato "
-        "double honesto registrado como medido, NÃO colapso");
   check(Numeric{18446744073711.0}.to_string(6) == "18446744073711.000000",
         "[SHC-186 borda] x=teto+2 (primeiro u64-overflow) cai na reserva documentada com dígito-"
         "verdadeiro — zero-silencioso morto na fronteira exata");
+#endif
+  // Shared by BOTH profiles (measured identical): the exact-ceiling value still runs through the
+  // integer arithmetic path, so this pin needs no profile split.
+  check(Numeric{18446744073709.0}.to_string(6) == "18446744073709.000704",
+        "[SHC-186 borda] x=teto-exato SEGUE pelo caminho exato (produto+0.5 < 2^64): artefato "
+        "double honesto registrado como medido, NÃO colapso");
 }
 
 // d=18: fronteira |x|=19 publica o verdadeiro; interior byte-idêntico. Drift-zero (ablação-B2):
 // a guarda nunca dispara para magnitudes pequenas.
 void test_shc186_guard_d18_drift() {
+#if defined(SYMMATH_NO_LIBC_FLOAT)
+  check(Numeric{19.0}.to_string(18).empty(),
+        "[SHC-186/embedded] d=18 at |x|=19 is outside the integer-arithmetic reach (the reach is |x| < 19 when d=18): the channel returns the empty string instead of digits");
+  check(Numeric{19.0}.to_string(18) != "0.000000000000000000",
+        "[SHC-186/embedded] EXPLICIT tripwire: no false zero is published at the former lying boundary");
+#else
   check(Numeric{19.0}.to_string(18) == "19.000000000000000000",
         "[SHC-186] d=18: fronteira |x|=19 (onde a mentira começava medida '0.000...0') publica o verdadeiro");
+#endif
   check(Numeric{18.0}.to_string(18) == "18.000000000000000000",
         "[SHC-186 d=18] interior do teto segue byte-idêntico pré/pós-guarda");
   check(format(approximate(Numeric{0.5})) == "~0.500000",
@@ -163,6 +202,19 @@ void test_shc186_guard_d18_drift() {
 // infalsificável; e a janela de arredondamento exatamente em 2^64 (sabotagem da comparação da
 // guarda regrediria só ali). Qualquer dígito/truncamento/zero-silencioso falha estes pins.
 void test_shc186_canal_honesto_janela_arredondamento() {
+#if defined(SYMMATH_NO_LIBC_FLOAT)
+  // [HARDEN F-1] Without libc float conversion an extreme magnitude publishes no digits at all: the
+  // dump face emits the named absence label (measured against the embedded-profile library).
+  check(format(approximate(Numeric{1e30})) == kNumericRangeAbsenceLabel,
+        "[SHC-186/embedded] extreme magnitude publishes the named absence label, never digits");
+  check(format(approximate(Numeric{1e30})) != "~0.000000",
+        "[SHC-186/embedded] EXPLICIT tripwire: silent collapse to zero remains dead in this profile");
+  // [HARDEN F-2] Same boundary window (|x|·10^6 + 0.5 == 2^64 exactly), both faces, honest channel.
+  check(Numeric{18446744073709.55}.to_string(6).empty(),
+        "[SHC-186 janela 2^64/embedded] product float == 2^64 returns the empty string (no digits)");
+  check(format(approximate(Numeric{18446744073709.55})) == kNumericRangeAbsenceLabel,
+        "[SHC-186 janela 2^64/embedded] dump face publishes the named absence label (parity)");
+#else
   // [HARDEN F-1] cadeia de expectativa medida por probe externo (oráculo independente, M1).
   check(format(approximate(Numeric{1e30})) == "~1000000000000000019884624838656.000000",
         "[SHC-186 honest channel] magnitude extrema publica os dígitos verdadeiros (string exata medida)");
@@ -172,6 +224,7 @@ void test_shc186_canal_honesto_janela_arredondamento() {
         "[SHC-186 janela 2^64] produto float == 2^64 mantém dígitos verdadeiros (sem zero silencioso)");
   check(format(approximate(Numeric{18446744073709.55})) == "~18446744073709.550781",
         "[SHC-186 janela 2^64] marcador de aproximação + dígitos verdadeiros (paridade da face dump)");
+#endif
 }
 
 // --- Grupos DEC-52 -------------------------------------------------------------------------------
