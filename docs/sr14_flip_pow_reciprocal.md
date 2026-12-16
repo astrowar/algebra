@@ -1,69 +1,77 @@
-# FRAG — [SR-14/INT-11] roteamento-genérico Pow(base,−k) em split_reciprocal · flip-autorizado-do-dono
+# Fragment — [SR-14/INT-11] Generic Pow(base, −k) routing in split_reciprocal · owner-authorized flip
 
-Commit-lote: ver PACKAGE do dispatcher · Registro-vinculante: `docs/decisoes_dono_2026-12-16.md` §Bônus-SR-14
-(:75) + cartão INT-11 (`docs/TODO.md`:233 🔓LIBERADO-condicionalmente) · Card-contexto G&R 2.173-family.
+Batch commit: see the dispatcher PACKAGE. Binding record: `docs/decisoes_dono_2026-12-16.md` §Bonus-SR-14
+(:75) plus card INT-11 (`docs/TODO.md`:233, conditionally released). Card context: G&R 2.173 family.
 
-## Justificativa-MATEMÁTICA (condição-expressa-do-dono; NÃO é métrica-alvo)
-Pow(b,−k) = 1/b^k para b≠0 — identidade-de-expoentes-em-Q ⇒ numa fatoração Mul, um fator Pow(b,−k) com
-k INTEIRO ≥2 é estrutura-recíproca legítima cujo denominador é b^k. Sem b≠0 a identidade falha (0^(-k)
-indefinido) ⇒ HIPÓTESE base≠0 EXPLÍCITA-obrigatória pelo canal-existing-Assumptions(nonzero) DEC-S2-style
-(precedente-de-casa: gate-int-PAR(c) `nonzero(a)`/row_atan_symbolic — NENHUM-canal-novo-inventado).
-Somado: toda publicação-Closed já-passa-pelo-oráculo-de-derivação-da-casa (`confirms_antiderivative`,
-integrate.cpp:5-8) e os valores-pinados-foram-conferidos-vs-sympy-INDEPENDENTE neste lote.
+## Mathematical justification (owner-stated condition; this is not a metric target)
+Pow(b, −k) = 1/b^k for b ≠ 0 — the exponent identity over Q implies that, inside a Mul factorization, a
+factor Pow(b, −k) with integer k ≥ 2 is a legitimate reciprocal structure whose denominator is b^k. Without
+b ≠ 0 the identity fails (0^(−k) is undefined), hence an EXPLICIT base ≠ 0 hypothesis is mandatory through
+the existing Assumptions(nonzero) channel, DEC-S2 style (house precedent: the int-PAR(c) gate with
+`nonzero(a)` and row_atan_symbolic; no new channel was invented). In addition, every Closed publication
+already passes through the house derivation oracle (`confirms_antiderivative`, integrate.cpp:5-8), and the
+pinned values were cross-checked against sympy INDEPENDENTLY during this batch.
 
-## Implementação (só-aditivo-na-fronteira; zero-assinatura-pública-tocada)
-- `src/calculus/integrate.cpp`: helper novo `generic_reciprocal_denominator` (identidade+cabeçalho-de-
-  justificativa no-código) + `split_reciprocal(e, const Assumptions* hypotheses=nullptr)`; plumbing-de-
-  hipóteses em `row_log_ratio`/`row_rational` (chamadores internos; assinatura-pública-intacta).
-  Representação-escolhida-do-denominador: produto-repetido-de-b (forma-canonical-inv) p/ k≤32; pow-form
-  acima-do-teto-defensivo/com-expoente-bilionário (fits_long_long-guard). Corpo ≤30 linhas (portão).
-- **k=1 byte-idêntico** (contrato-legado D01/D04/2.173 intocado); fracionários-negative-FORA-do-escopo
-  (generalização-posterior-meànsao; §gaps). Dois-polos: contagem-unificada-recusa-preservada.
+## Implementation (additive at the boundary only; zero public signatures touched)
+- `src/calculus/integrate.cpp`: new helper `generic_reciprocal_denominator` (identity plus justification
+  header in code) and `split_reciprocal(e, const Assumptions* hypotheses=nullptr)`; hypothesis plumbing in
+  `row_log_ratio`/`row_rational` (internal callers; the public signature stays intact). Chosen denominator
+  representation: repeated product of b (the canonical inv form) for k ≤ 32; pow form above the defensive
+  ceiling or for billion-digit exponents (fits_long_long guard). Body ≤ 30 lines (gate).
+- **k = 1 byte-identical** (legacy contract D01/D04/2.173 untouched); negative fractional exponents are OUT
+  of scope (a later generalization is its own mission; see gaps). Two poles: the unified refusal counting is
+  preserved.
 
-## RULAGEM-DIRECTIVE-2 — PRIMEIRO-USO-NO-REPO (registrado-aqui-conforme-ordenado)
-Cada pin-do-TU-novo `tests/sr14_pow_reciprocal_flip_test.cpp` rotulado **[CONTRACT]** (promessa-ao-usuário:
-paridade-de-formas-2.173-class-em-forma-POW+gate-da-hipótese+log-form-afim) ou **[CHARACTERIZATION]**
-(retrato-do-state-atual-medido-pré/pós-flip: legados-k=1/vizinhos-anti-SOLV-003-base-negativa-radical-
-fracionária+ausências-honestas-permanentes — derrubáveis-por-correção-de-sonoridade-com-justificativa).
-Convenção-nova-registrada-no-header-do-arquivo-para-sucessores.
+## Directive-2 labelling — FIRST USE in the repo (registered here as ordered)
+Every pin in the new TU `tests/sr14_pow_reciprocal_flip_test.cpp` is labelled **[CONTRACT]** (promise to the
+user: shape parity of the 2.173 class in POW form, the hypothesis gate, and the affine log form) or
+**[CHARACTERIZATION]** (portrait of the measured state before/after the flip: legacy k=1 pins, anti-SOLV-003
+neighbors with negative/radical/fractional bases, and permanent honest absences — droppable by a soundness
+correction accompanied by justification). The new convention is registered in the file header for successors.
 
-## Evidência (§7 ativa; transições-measured RED→green + drift-zero-isolado)
-Probes probe..probe6-vs-lib-PRISTINA e patch-ISOLADO (`git archive | tar -x -C tmp/exec-sr14/{...}`;
-build-base-vs-pm-build; comparação-controlada-após-attrituição-de-um-falso-delta-de-conds-ao-WIP-alheio
--de-integ_detail-na-live-tree — lição-da-casa-atualizada: comparar SEMPRE patch-isolado-vs-pristine):
-- **GANHOS-novos**(st7-absent→Closed sob nonzero explícita; primitivas sympy-✓): ∫dx/(x²+1)²-forma-POW
-  (=porta-inv-controle-byte-idêntica) e ∫(x²+3)/(x²+1)²=2·[2.173-class]+arctan(x); log-form ∫(x+a)/(a+x)²
-  =½·log((a+x)²). Re-routing-equivalente-medido: ∫(2x+1)^(−3)-sob-hipótese publica −1/(16(x+½)²) ≡ legado
-  −1/(4(2x+1)²) (equivalência-exata-sympy✓).
-- **DRIFT-ZERO-total** nos legsados-sem-hipótese: corpus p3/p6 byte-idêntico-base (incl. vizinhos
-  anti-SOLV-003: (−x)^(−2/−3), (√x)^(−3/−4), (x+1)^(−3/2) — todos-resolvidos-pelas-rotas-legadas-intactas).
-- Gate-da-hipótese-non-vacuoso: mesma-input-SEM-nonzero permanece ausência (pin-characterization).
+## Evidence (§7 active; measured RED-to-green transitions plus isolated drift-zero proof)
+Probes probe..probe6 against the PRISTINE library and the ISOLATED patch (`git archive | tar -x -C
+tmp/exec-sr14/{...}`; build-base vs pm-build; controlled comparison after attributing one false conditions
+delta to foreign WIP in integ_detail.cpp on the live tree — updated house lesson: always compare the isolated
+patch against pristine):
+- **New gains** (status 7 absent → Closed under an explicit nonzero hypothesis; primitives verified by sympy):
+  ∫dx/(x²+1)² in POW form (byte-identical to the inv-control port) and ∫(x²+3)/(x²+1)² = 2·[2.173 class] +
+  arctan(x); log form ∫(x+a)/(a+x)² = ½·log((a+x)²). Measured equivalent re-routing: ∫(2x+1)^(−3) under the
+  hypothesis publishes −1/(16(x+½)²) ≡ the legacy −1/(4(2x+1)²) (exact equivalence confirmed by sympy).
+- **Total drift-zero** on the legacy paths without hypotheses: corpora p3/p6 byte-identical to baseline
+  (including the anti-SOLV-003 neighbors: (−x)^(−2/−3), (√x)^(−3/−4), (x+1)^(−3/2) — all resolved by the
+  intact legacy routes).
+- The hypothesis gate is non-vacuous: the same input WITHOUT nonzero remains an absence (characterization pin).
 
-## Dedup/localização-read-only-primeiro (como-ordenado)
-Instância-2.173-1-JÁ-assertada-em `tests/calculus_integral_series_test.cpp:2546-2566` (∫dx/(x²+4x+5)² via
-família-INT-03, oráculo-de-derivação+forma-canônica-pinada) — NÃO-duplicada: meu lote cobre a FORMA-POW
-genérica (outro-caminho-de-código). D01/D04 = pins-de-recusa-em `tests/equivalence_100_test.cpp:232-233`
-(intactos: ctest-completo-verde). Colisão-live-de-nomes ("sr14") varrida-pré-escrita: única. Coordenação:
-Zona-src/calculus/integrate.cpp-clean-pré-edição (WIP-alheio-era integ_detail.cpp+agents.txt — intocados/
-nunca-stagiados; internal/text+core_format-do-fix-SHC-186-já-landaram-pré-lote).
+## Deduplication / read-only localization first (as ordered)
+Instance 2.173-1 is ALREADY asserted in `tests/calculus_integral_series_test.cpp:2546-2566` (∫dx/(x²+4x+5)²
+via the INT-03 family, derivation oracle plus pinned canonical form) — NOT duplicated: this batch covers the
+generic POW FORM (a different code path). D01/D04 are refusal pins in `tests/equivalence_100_test.cpp:232-233`
+(intact: full ctest green). Live name-collision scan ("sr14") performed pre-write: unique. Coordination:
+the src/calculus/integrate.cpp zone was clean before editing (foreign WIP was integ_detail.cpp plus
+agents.txt — untouched and never staged; internal/text and core_format from fix SHC-186 had already landed
+before this batch).
 
-## Omissões-registradas (não-omissão-silenciosa)
-- Expoentes-fracionários-negative (k∉ℤ): fora-do-flip (identidade-valeria-mas-consumidores-parciais
-  assumem-inteiros; generalização-é-missão-própria → §gap-2).
-- Bases-NÃO-afinas-com-full-parciais-atom-less ((x³+1)², (a−x)/(a+x)², x/(a+x)²): permanecem ausência-honesta
-  (mecânica-de-parciais-sobre-Q(atoms)-livres é-generalização-distinta; pin-characterization-drift-visível).
-- k>32: pow-form-preserva-identidade-sem-produto-expandido (teto-defensivo-de-bloat).
+## Registered omissions (no silent omission)
+- Negative fractional exponents (k ∉ ℤ): outside the flip (the identity would still hold, but the partial
+  fraction consumers assume integers; the generalization is its own mission — gap 2 below).
+- Non-affine bases requiring full atom-less partial fractions ((x³+1)², (a−x)/(a+x)², x/(a+x)²): they remain
+  honest absences (partial fractions over Q(free atoms) is a distinct generalization; drift-visible
+  characterization pin).
+- k > 32: the pow form preserves the identity without an expanded product (defensive anti-bloat ceiling).
 
-## Portões medidos
-build-dir-PRÓPRIIO-declarado `tmp/exec-sr14/build-tests` (+`head/build`,`head/build-exc`; lib-isolada
-pristina-com-patch `pm-build`) · **ctest-COMPLETO-extração-pristina-com-patch-isolado 31/31 verde** ·
-math_calculus-verde-nos-DOIS-perfis · function_length RC=0 (split_reciprocal-refatorado-para-30-exatas;
-violacões-baseline-intactas) · **module_budget-ΔRegistrado(diretiva-6): artefato=libsymmath.a alvo=symmath
-toolchain=MinGW-UCRT/g++16.2 flags=Release+DEV_OPT=ON Δ=+1,928 B (3,865,796→3,867,724; +0.05%); linha-LTO=N/A
-(builds-do-gate-sem-SYMMATH_LTO)** · staging-explícito só-desse-lote.
+## Measured gates
+Own declared build directory `tmp/exec-sr14/build-tests` (plus `head/build`, `head/build-exc`; isolated
+pristine library with the patch in `pm-build`) · **full ctest on the pristine extraction with the isolated
+patch: 31/31 green** · math_calculus green in BOTH profiles · function_length RC=0 (split_reciprocal
+refactored to exactly 30 lines; baseline violations intact) · **module budget delta recorded (directive 6):
+artifact = libsymmath.a, target = symmath, toolchain = MinGW-UCRT/g++16.2, flags = Release+DEV_OPT=ON,
+Δ = +1,928 B (3,865,796 → 3,867,724; +0.05%); LTO row N/A (gate builds without SYMMATH_LTO)** · explicit
+staging of this batch's paths only.
 
-## Gaps→feature (missão-posterior-quando-arbitrada; pins-drift-visíveis-devolvem-gatilho)
-1. Fracionários-negative-k no-split (consumidores-parciais-primeiro).
-2. Parciais-plenos-sobre-Q(átomos-livres)[x] p/ bases-cúbicas/paramétricas não-afins (fecha os 3.characterization).
-3. Eco-de-hipóteses-em-result.conditions para-o-route-novo (precedente-limitação-int-PAR(c)-registrada-lá;
-   decisão-de-owner-se-propaga-ou-não).
+## Gaps to feature (later missions once arbitrated; drift-visible pins return the trigger)
+1. Negative fractional k in the split (partial-fraction consumers first).
+2. Full partial fractions over Q(free atoms)[x] for cubic/parametric non-affine bases (closes the three
+   characterization cases).
+3. Hypothesis echo into result.conditions for the new route (precedent limitation of int-PAR(c) is recorded
+   there; owner decision whether to propagate or not).
