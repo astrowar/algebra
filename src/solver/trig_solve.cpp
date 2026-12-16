@@ -251,12 +251,19 @@ std::optional<AffineArgument> read_affine_folded(const Expression& argument,
 // distância ≢ π/2 (mod π) — a exclusão vem de graça, sem condition nonzero(cos) extra.
 std::vector<Expression> base_angles(FnKind kind, const Expression& value,
                                     const Expression& shift) {
+  // [SHC-051] Borda |c|=1 em Q exato: os dois ângulos-base caem na MESMA classe resíduo mod
+  // período (sin ±1: π−arcsin(±1)≡arcsin(±1); cos ±1: −θ≡θ só em θ∈{0,π}) ⇒ o par seria
+  // redundância somatória. Dispara SÓ em Rational ±1 literal; simbólico permanece em par.
+  const auto ratio = value.try_rational();
+  const bool unit_boundary = ratio && (*ratio == Rational{1} || *ratio == Rational{-1});
   if (kind == FnKind::Sin) {
     const Expression arc = arcsin(value);
+    if (unit_boundary) return {arc + shift};
     return {arc + shift, pi() - arc + shift};
   }
   if (kind == FnKind::Cos) {
     const Expression arc = arccos(value);
+    if (unit_boundary) return {arc + shift};
     return {arc + shift, -arc + shift};
   }
   return {arctan(value) + shift};

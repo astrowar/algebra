@@ -764,6 +764,53 @@ void golden_fam_c_cos_half_complete() {
     }
 }
 
+// --- [SHC-051] BORDA |c|=1: UM polo-duplo é redundância — par vira gerador único -----------------
+// Derivação INDEPENDENTE (à mão): sin(x)=±1 ⇒ arcsin(±1)=±π/2 e o companheiro π−arcsin(±1)
+// vale ∓... π−π/2=π/2 (idêntico) e π+π/2=3π/2≡−π/2 (mod 2π) ⇒ MESMA classe resíduo: o par
+// inteiro enumera o MESMO conjunto. cos(x)=±1 ⇒ arccos(±1)∈{0,π} e −θ≡θ (mod 2π) só em
+// θ∈{0,π} ⇒ idem. Porteiro dispara SÓ em Rational ±1 exato (domínio provado); c simbólico
+// permanece em PAR (|c|=1 indecidível — honestidade DEC-S1=A intacta). Somatório era sound;
+// isto remove apenas a REDUNDÂNCIA publicada na borda.
+void golden_shc051_borda_unit_sem_duplicata() {
+  group("shc051_borda_unit");
+  const Expression shift = number(2) * pi() * k_parameter();
+  const SolutionSet sin_um = solve_sin_real(number(1));
+  check(sin_um.status == SolveStatus::Complete && sin_um.size() == 1,
+        "[SHC-051] sin(x)=1: GERADOR ÚNICO na borda (era par com π−arcsin(1)≡arcsin(1))");
+  check(!family_generators(sin_um).empty() &&
+            family_generators(sin_um)[0] == arcsin(number(1)) + shift,
+        "[SHC-051] gerador sobrevivente = PRINCIPAL determinístico C1 (arcsin(c)+2πk)");
+  const SolutionSet sin_menos_um = solve_sin_real(number(-1));
+  check(sin_menos_um.size() == 1 && sin_menos_um.status == SolveStatus::Complete,
+        "[SHC-051] sin(x)=-1: gerador único (π−arcsin(-1)=3π/2 ≡ -π/2 mod 2π)");
+  const SolutionSet cos_um = solve_cos_real(number(1));
+  check(cos_um.size() == 1 && !cos_um.proven_empty(),
+        "[SHC-051] cos(x)=1: arccos(1)=0 e -0 são O MESMO ângulo — par era puro duplicado");
+  const SolutionSet cos_menos_um = solve_cos_real(number(-1));
+  check(cos_menos_um.size() == 1 &&
+            family_generators(cos_menos_um)[0] == arccos(number(-1)) + shift,
+        "[SHC-051] cos(x)=-1: -π≡π (mod 2π) ⇒ principal π+2πk cobre tudo sozinho");
+}
+
+// Controles do lote SHC-051: o dedup da borda NÃO pode vazar para dentro nem matar o legítimo.
+void golden_shc051_vizinhos_e_negativos() {
+  group("shc051_vizinhos");
+  check(solve_sin_real(rational(1, 2)).size() == 2 && solve_cos_real(rational(1, 2)).size() == 2,
+        "[SHC-051 vizinho] |c|=1/2 INTERNO mantém o PAR (resíduos distintos — pin fam_b/fam_c)");
+  const SolutionSet tan_um = solve({cond_equal(tan(X()), number(1))}, {X()}, Assumptions{},
+                                   options(SolveDomain::Real, ClosedFormPolicy::RootObjects));
+  check(tan_um.size() == 1 && family_generators(tan_um)[0] == arctan(number(1)) + pi() * k_parameter(),
+        "[SHC-051 vizinho] tan segue gerador ÚNICO arctan+πk (período π intocado)");
+  const SolutionSet afim = solve_affine_real(cond_equal(sin(number(2) * X()), number(1)));
+  check(afim.size() == 1,
+        "[SHC-051 vizinho] dobra AFIM herda o dedup da borda (base_angles é o dono único)");
+  const SolutionSet simbolico = solve_sin_real(symbol("c"));
+  check(simbolico.status == SolveStatus::BranchLimited && simbolico.size() == 2,
+        "[SHC-051 negativo] c simbólico PERMANECE em par (|c|=1 indecidível: DEC-S1=A intacto)");
+  check(solve_sin_real(number(2)).proven_empty(),
+        "[SHC-051 negativo] |c|>1 segue Complete+vazio provado (porteiro intocado)");
+}
+
 void golden_fam_c_cos_zero_and_proven_empty() {
   group("famc_cos_zero_empty");   // F2 sub-lote C, prep F2 §3 linha 5: cos(x)=0 período π
   const SolutionSet solved = solve_cos_real(number(0));
@@ -1139,8 +1186,13 @@ void golden_fam_c_affine_families() {
   // usamos c=1: cos(2x−π/3)=1 ⇒ Complete, resíduo ± kTol.
   const SolutionSet cosine =
       solve_affine_real(cond_equal(cos(number(2) * X() - pi() / number(3)), number(1)));
-  check(cosine.status == SolveStatus::Complete && cosine.size() == 2,
-        "[F2 sub-lote C] cos(2x−π/3)=1 Real: Complete com ramo principal arccos(1)=0");
+  // [SHC-051 REPIN-R2] size()==2→==1 ARBITRADO LOCAL (§7, veto-do-dono): borda |c|=1 afim-cos
+  // publica GERADOR ÚNICO — redundância-classificada-no-card ("somatório sound, redundante"),
+  // precedente DEC-53. Razão matemática (derivação independente do RED): arccos(1)=0 e −θ≡θ
+  // (mod 2π) VALE SÓ em θ∈{0,π} — na borda o companheiro cai na MESMA classe resíduo; no IR
+  // interno |c|<1 os resíduos diferem e o par permanece (pin fam_c verde).
+  check(cosine.status == SolveStatus::Complete && cosine.size() == 1,
+        "[F2 sub-lote C + SHC-051] cos(2x−π/3)=1 Real: gerador ÚNICO arccos(1)=0+shift na borda");
   bool residual_ok = true;
   for (const Expression& gen : family_generators(cosine))
     for (long long n : {-2LL, 0LL, 1LL}) {
@@ -1194,6 +1246,8 @@ void golden_fam_c_sin_zero_unfolded() {
 void register_fam_c_scenarios() {
   run(golden_fam_b_evolution_pins);
   run(golden_fam_c_cos_half_complete);
+  run(golden_shc051_borda_unit_sem_duplicata);   // [SHC-051] borda |c|=1 sem par duplicado
+  run(golden_shc051_vizinhos_e_negativos);       // [SHC-051] controles de não-vazamento
   run(golden_fam_c_cos_zero_and_proven_empty);
   run(golden_fam_c_tan_one_complete);
   run(golden_fam_c_tan_affine_core);
