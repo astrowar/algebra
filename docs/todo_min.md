@@ -4,7 +4,9 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Em voo agora (protocolo de integração ativo — zonas em tmp/orch-integration/zone_map.md)
 
-- SHC-056 — `characteristic_polynomial` devolve expressão vazia silenciosa em matrizes polynomializáveis até 3×3; frente ATIVA (executor `feat-shc056`, branch `feat/shc056-charpoly`), wiring `det(tI−A)` ~15–25 LOC. Pinos DEC-51 relates: `cross_domain_test.cpp:647-648` + `linalg_test.cpp:258`. Aguardando PACKAGE → gate mesclado → commit.
+- SHC-046 follow-up (`rational_power` word-size guard + exponentiação binária) — frente ATIVA retomar-e-redirecionada (executor `feat-shc056`, branch `feat/rational-power-fast`); zona src/numeric/num_detail.*; PACKAGE anterior dele (SHC-056) ACEITO como lote-vazio-legítimo.
+- Assimetria harmonics × menos-unário — frente ATIVA (executor `feat-harm-fold`, branch `feat/harm-fold-unario`); wire `read_affine_folded` no call-site do fold harmônico (~1 LOC); hoje `sin(-(2x))+cos(-(2x))=0` recusa apesar de ambos os lados funcionarem isoladamente. RISCO NOTADO pelo orquestrador: portões compartilhados `api_docs_inventory`/`api_surface_signatures` falhando no build-dir dela — resolver/reportar antes do PACKAGE.
+- SHC-056 charpoly — CONSUMIDO/STALE: PACKAGE do executor constata que já foi landado em `61fc17e` sob DEC-51 (repin do pin :647 no mesmo commit); zero diff, portões verificados 2/2 verde. Nada a integrar.
 - Assimetria harmonics × menos-unário — frente ATIVA (executor `feat-harm-fold`, branch `feat/harm-fold-unario`); wire `read_affine_folded` no call-site do fold harmônico (~1 LOC); hoje `sin(-(2x))+cos(-(2x))=0` recusa apesar de ambos os lados funcionarem isoladamente. Verificação prévia exigida: GAP-AL já consumado (abaixo) — não re-implementar.
 - Auditoria soundness ciclo 15 (READ-ONLY) — front `audit-shc-c15`, relatórios em `tmp/briefs/reports/shc_cycle_015_*`; começa pela área de maior churn, STOP imediato em S1 core-path.
 - QA spec-tests antecipadas — frente `qa-spec` (slot QA 1/2), specs dos dois cards ativos em `tmp/qa-spec/specs/`; não-linkadas no produto até integração.
@@ -25,7 +27,7 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Despachável sem decisão nova (backlog puro, zona livre)
 
-- SHC-046 follow-up — completude de par recíproco já corrigida; resta apenas o guard de word-size da base e exponentiação binária em `rational_power` (lentidão pré-existente). Zona `src/engine/**` LIVRE — próximo candidato de despacho quando um slot abrir.
+- ~~SHC-046 follow-up~~ — EM VOO desde 2026-12-16 (ver seção acima): guard de word-size da base e exponentiação binária em `exact_rational_power` (src/numeric/num_detail.cpp:70).
 - SHC-091..SHC-095 (auditoria ciclo 14) — backlogs numerados com gatilhos: canal-de-domínio-ramo-gated (DEC-66) · reach-map descritores (Legendre/Hermite) · forcantes-com-raízes-complexos-na-variação · Bernoulli/Riccati-com-verificação-DEC-39 · integral-de-cot-na-separável. Backlogs-sem-DEC: CAND-D/I/J.
 - SHC-096 normalizações-de-exp-residuais — gatilho DE ABERTURA: consumidor-fraseado-medido OU promoção-por-exemplo-errado-medido; nenhuma frente de código enquanto o gatilho permanece íncode.
 
