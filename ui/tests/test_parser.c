@@ -186,6 +186,87 @@ static void check_capacity_counts(const char* open_tok, const char* close_tok,
   }
 }
 
+/* --- [PREP-mesa SHC-173/174] Pins esperado-falhar-ate-arbitragem (camada UI) --------------------
+ * Fontes: tmp/briefs/reports/shc_cycle_031_input_layer_map.md §Técnicas-1/2. TODOS os formatos
+ * abaixo foram REPRODUZIDOS por mim antes da escrita (§7: probe-puro-C + driver-real do adapter
+ * com SMU_BUILD_ADAPTER=ON em build não-invasivo tmp/exec-prep; saídas em tmp/exec-prep/).
+ * Convenção-casa (precedente kClusterDefinedLandado/ba34044): flag constexpr-like por cartão;
+ * enquanto a arbitragem DEC-49-Q1/Q2/Q3 pendente, o suite fica VERDE — o que é Medido-Hoje é
+ * pinado-duro (drift-visível) e o desejado-pós-arbitragem imprime PENDENTE sem fingir cobertura.
+ * Flip = trocar a macro 0→1 no commit-da-arbitragem (o bloco LANDADO vira assert-duro).
+ */
+#define SMU_PREP_SHC173_LANDADO 0   /* 1 quando a arbitragem DEC-49-Q2 landear */
+#define SMU_PREP_SHC174_LANDADO 0   /* 1 quando Q1/Q3 (faixa+bignum+diagnóstico-posicional) landear */
+
+static int ht_pendentes_registrados = 0;   /* limitações registradas ≠ cobertura fingida */
+
+/* Formas MEDIDAS-HOJE (§7 reproduzido com probe-puro-C + driver-real do adapter em build
+ * não-invasivo tmp/exec-prep): "sin x"→"sin*x", "abs -3"→"abs-3", "log 10"→"log*10" (produto-
+ * símbolo SILENCIOSO via implicit-mul; cadeia-end-to-end medida: diff("sin x","x")→"sin"); zero
+ * testes pinneavam bare-catalog-name pré-isso (varredura c31 confirmada por grep). SHC-174: parser
+ * aceita QUALQUER digit-string com echo byte-idêntico ("2147483648"/99-dígitos OK-no-parser); a
+ * RECUSA-anônima vive ABAIXO desta camada, na conversão do adapter ("recusado: entrada invalida
+ * para esta operacao" SEM motivo nem coluna — op_eval descarta err_cat; fronteira ±2^31 da
+ * plataforma vs bignum-nativo-da-lib = reach-gap DEC-49-Q1/Q3). Limitação registrada honestamente:
+ * o estágio-de-conversão é inobservável nestes binários puros-C (adapter opcional fora do linkage).
+ */
+static sm_u16 prep_parse_and_render(const char* src, char* buf, size_t cap,
+                                    sm_parse_ctx* ctx) {
+  memset(ctx, 0, sizeof(*ctx));
+  sm_u16 root = sm_parse(ctx, src);
+  if (root != (sm_u16)-1) sm_render_linear(ctx, root, buf, cap);
+  return root;
+}
+
+static void prep_shc173_bare_catalog_names(void) {
+  static const char* casos[] = {"sin x", "abs -3", "log 10"};
+  static const char* silenciosas_hoje[] = {"sin*x", "abs-3", "log*10"};
+  size_t i;
+  for (i = 0; i < sizeof(casos) / sizeof(casos[0]); i++) {
+    sm_parse_ctx ctx;
+    char buf[128];
+    sm_u16 root = prep_parse_and_render(casos[i], buf, sizeof(buf), &ctx);
+#if SMU_PREP_SHC173_LANDADO
+    /* Propriedade COMUM aos vencedores: recusa-nomeada OU forma ≠ produto-silencioso. */
+    if (root == (sm_u16)-1) continue;
+    HT_CHECK(strstr(buf, "(") != NULL);   /* LANDADO: forma publicada ≠ produto-silencioso */
+#else
+    if (root == (sm_u16)-1) {
+      printf("  PENDENTE-SHC-173 (%s): recusado no parse — drift p/ vencedor-recusa?\n", casos[i]);
+      ht_pendentes_registrados++;
+      continue;
+    }
+    /* MEDIDO-HOJE (§7): produto-símbolo silencioso — drift-fica-visível-aqui quando Q2 landear. */
+    HT_CHECK(strcmp(buf, silenciosas_hoje[i]) == 0);
+    printf("  PENDENTE-SHC-173 [%s→'%s']: HOJE=silencioso; flip=recusa-diagnosticada OU"
+           " extensão-de-gramática conforme arbitragem DEC-49-Q2 (limitação registrada)\n",
+           casos[i], buf);
+    ht_pendentes_registrados++;
+#endif
+  }
+}
+
+static void prep_shc174_inteiros_grandes_no_texto(void) {
+  static const char* gigantes[] = {"2147483648", "99999999999999999999"};
+  size_t i;
+  for (i = 0; i < sizeof(gigantes) / sizeof(gigantes[0]); i++) {
+    sm_parse_ctx ctx;
+    char buf[128];
+    sm_u16 root = prep_parse_and_render(gigantes[i], buf, sizeof(buf), &ctx);
+#if SMU_PREP_SHC174_LANDADO
+    HT_CHECK(root != (sm_u16)-1 && strcmp(buf, gigantes[i]) == 0);   /* LANDADO: Q1/Q3 aterrissam */
+#else
+    HT_CHECK(root != (sm_u16)-1);   /* MEDIDO-HOJE: parser aceita além de LONG_MAX */
+    /* MEDIDO-HOJE (§7): echo byte-idêntico; a recusa-anônima vive na conversão (limitação). */
+    HT_CHECK(strcmp(buf, gigantes[i]) == 0);
+    printf("  PENDENTE-SHC-174 [%s]: recusa-sem-motivo/coluna hoje na conversão (driver-real"
+           " medido); flip=bigdecimal-exato OU canal-de-motivo-posicional (DEC-49-Q1/Q3 —"
+           " verificação-aterrissa-na-etapa-de-conversão)\n", gigantes[i]);
+    ht_pendentes_registrados++;
+#endif
+  }
+}
+
 static void test_capacity_diagnosis(void) {
   check_capacity_counts("sin(", ")", "arguments");   /* laço-de-args do TK_NAME */
   check_capacity_counts("[", "]", "items");          /* laço-análogo da lista TK_LB */
@@ -199,7 +280,12 @@ int main(void) {
   HT_RUN(test_delims);
   HT_RUN(test_eq_and_lists);
   HT_RUN(test_limits);
+  HT_RUN(prep_shc173_bare_catalog_names);
+  HT_RUN(prep_shc174_inteiros_grandes_no_texto);
   HT_RUN(test_capacity_diagnosis);
   HT_RUN(test_roundtrip_idempotent);
+  if (ht_pendentes_registrados > 0)
+    printf("pendentes-registrados: %d (limitações-arbitragem ≠ cobertura; ver PREP-mesa)\n",
+           ht_pendentes_registrados);
   return HT_SUMMARY();
 }

@@ -488,6 +488,37 @@ void abstract_function_identity_goldens() {
 
 }  // namespace
 
+// --- [PREP-mesa SHC-171] Paridade-divergente dos comparadores canônicos p/ payload ±0.0 --------
+// Medido pelo auditor c30 (tmp/briefs/reports/shc_cycle_030_core_foundation_map.md §Técnica-1) e
+// REPRODUZIDO por mim antes deste pin (§7, tmp/exec-prep/repro_all.cpp lib-pristina):
+// expr_equal(approx(+0.0), approx(−0.0))=FALS (bits distintos, expression.cpp:434) MAS
+// structural_order=0 (compare_double declara "+0.0 e −0.0 continuam iguais", equivalence.cpp).
+// O header equivalence.hpp:52-54 PROMETE o acoplamento "'mesma árvore?' responde junto com
+// structural_order==0" — para este par o acoplamento FALHA: consumidores-keyed-por-order fundem
+// ±0 (uso-declarado: candidate_forms/dedup); keyed-por-== mantém ambos. Insumo-SHC-100-canon-(c).
+// Protocolo-de-flip: vencedor-A (alinhar compare_double-a-bits OU normalizar ±0) ⇒ flag=true e a
+// propriedade-consistente abaixo vira assert-duro; vencedor-B (declarar-exceção-no-header) ⇒ flag
+// true + SUBSTITUIR a condição pela divergência-DECLARADA e mover a nota-contratual para
+// equivalence.hpp (flag-sozinha não basta — registrado honestamente aqui).
+constexpr bool kShc171ParidadeLandada = false;
+
+void shc171_prep_paridade_payload_numericico() {
+  group("shc171prep_paridade_payload");
+  const Expression pz = approximate(Numeric{0.0});
+  const Expression nz = approximate(Numeric{-0.0});
+  const bool equal_now = expr_equal(pz, nz);
+  const bool ordered_together = structural_order(pz, nz) == 0;
+  if (!kShc171ParidadeLandada) {
+    check(!equal_now && ordered_together,
+          "SHC-171 registro-MEDIDO-HOJE (§7 reproduzido): paridade-DIVERGENTE eq=F ∧ order=0"
+          " p/ par ±0.0 — drift-AQUI-visible quando a arbitragem SHC-171/100-c landear");
+  } else {
+    check(equal_now == ordered_together,
+          "SHC-171 LANDADO: comparadores canônicos CONSISTENTES no par ±0.0"
+          " (eq ⇔ order=0 sob a política arbitrada)");
+  }
+}
+
 static int symmath_suite_equivalence_100() {
   scenario("abstract_identidade_de_funcoes_abstratas", abstract_function_identity_goldens);
   scenario("1_9_propriedades_dos_reais_p", real_properties);
@@ -513,6 +544,7 @@ static int symmath_suite_equivalence_100() {
   scenario("cap_8_racional_92_quadrado_perfeito_r", rational_perfect_square_denominator_92);
   scenario("controles_racionais_sem_premissa_r", rational_controls_without_premise);
   documented_absences();
+  scenario("shc171prep_paridade_payload", shc171_prep_paridade_payload_numericico);   // [PREP-mesa]
   return report("OK: 100-expressoes conv100a ([P]+[Q]+negativos)+conv100b ([R] 83-92) verde");
 }
 

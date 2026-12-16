@@ -1865,6 +1865,31 @@ void shc141prep_cluster_definedade_pendentes() {
 }
 
 
+// [SHC-163-prep] SÍTIO-NOVO medido pelo auditor c28 (tmp/briefs/reports/shc_cycle_028_oracle_map.md
+// §Técnica-1): o LITERAL pow(0,0) — não só a família (x−x)^0 da função-irmã acima. Reproduzido
+// por mim antes deste pin (§7, tmp/exec-prep/repro_all.cpp lib-pristina): integrate(pow(0,0),x)
+// →Closed x+C; definida[0,1]→Closed 1; e o oráculo público RECUSA (equivalent(z00,1)=F ∧
+// equivalent(z00,0)=F ∧ expr_equal(z00,1)=F). Mecanismo: fold_pow lava 0⁰→1 ANTES da prova e a
+// perna-1 compara lados já-foldados; o guard carries_div_zero_atom cobre só expoentes NEGATIVOS
+// (assimetria-de-família na MESMA linha ∫c dx). O-QUE-FLIPNA-arbitragem = guarda-de-base-zero-em
+// fold_power OU reordenação-das-pernas pós-oráculo-estrito + simetria-desfoldada (cluster DEC-13/
+// SHC-138v2/144) — AMBOS os vencedores param de publicar Closed ⇒ a condição vale sob qualquer um.
+// Reusa pending_cluster_check/kClusterDefinedLandado (mesma arbitragem, mesmo flag — sem segunda
+// verdade); a função-irmã permanece byte-idêntica aos pins existentes.
+void shc163prep_zero_elevado_a_zero_literal() {
+  group("shc163prep_zero_elevado_a_zero");
+  const Expression z00_lit = make_pow(number(0), number(0));
+  const IntegrationResult g1_lit = integrate(z00_lit, X());
+  pending_cluster_check(g1_lit.status != IntegrationStatus::Closed || g1_lit.value.is_null(),
+      "[SHC-163-prep] integrate(pow(0,0)) literal: HOJE publica Closed x+C"
+      " (medido-HOJE reproduzido); flip = política-0⁰-respeitada cross-camadas (DEC-13)");
+  const IntegrationResult i4_lit =
+      integrate_definite(z00_lit, IteratedRange{X(), number(0), number(1)});
+  pending_cluster_check(i4_lit.status != IntegrationStatus::Closed || i4_lit.value.is_null(),
+      "[SHC-163-prep] definite pow(0,0)[0,1]: HOJE publica Closed 1 (mesmo-mecanismo;"
+      " o-oráculo-público-recusa-ambo-lados-medido)");
+}
+
 void shc141prep_cluster_series_limits_e_controles_duros() {
   group("shc141prep_series_limits");
   const Expression x = X();
@@ -1963,6 +1988,7 @@ void register_unit_scenarios() {
   scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas); scenario("shc137_recusa_degeneradas", test_shc137_recusa_degeneradas_definidas);   // [SHC-137] irmãs-c23 viraram recusa-tipada
   scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante); scenario("shc138v2_f1_subfamilia", test_shc138v2_f1_subfamilia_fold);   // [SHC-138/v2] átomos div-zero pré+pós-fold
   scenario("shc141prep_cluster", shc141prep_cluster_definedade_pendentes); scenario("shc141prep_cluster_sl", shc141prep_cluster_series_limits_e_controles_duros);   // [SHC-141-prep] cluster-definedade família 141..144
+  scenario("shc163prep_zero_elevado_a_zero", shc163prep_zero_elevado_a_zero_literal);   // [PREP-mesa] SHC-163: 0⁰-literal (c28)
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);
