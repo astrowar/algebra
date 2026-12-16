@@ -113,7 +113,8 @@ class Expression {
   SYMMATH_API Expression(Expression&&);
   SYMMATH_API Expression& operator=(const Expression&);
   SYMMATH_API Expression& operator=(Expression&&);
-  SYMMATH_API explicit Expression(NodePtr node) : node_(std::move(node)) {}
+  // [ROM-01 C] Constructor de NodePtr fora de linha (corpo em expression.cpp).
+  SYMMATH_API explicit Expression(NodePtr node);
 
   SYMMATH_API bool is_null() const { return node_ == nullptr; }
   SYMMATH_API explicit operator bool() const { return node_ != nullptr; }

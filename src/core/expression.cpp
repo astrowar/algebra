@@ -218,6 +218,8 @@ bool Expression::operator==(const Expression& other) const {
 
 // [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho.
 Expression::~Expression() = default;
+// [ROM-01 C] Construtor NodePtr fora de linha.
+Expression::Expression(NodePtr node) : node_(std::move(node)) {}
 Expression::Expression(const Expression&) = default;
 Expression::Expression(Expression&&) = default;
 Expression& Expression::operator=(const Expression&) = default;

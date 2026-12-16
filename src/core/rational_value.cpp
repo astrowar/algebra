@@ -15,6 +15,28 @@ Rational::Rational(Rational&&) = default;
 Rational& Rational::operator=(const Rational&) = default;
 Rational& Rational::operator=(Rational&&) = default;
 
+// [ROM-01 C] Corpo explicito equivalente ao NSDMI anterior: numerador zero (Integer padrao),
+// denominador 1 — o mesmo "zero = 0/1" documentado.
+Rational::Rational() : denominator_{1} {}
+
+bool Rational::is_zero() const { return numerator_.is_zero(); }
+bool Rational::is_one() const {
+  return numerator_ == Integer{1} && denominator_ == Integer{1};
+}
+bool Rational::is_negative() const { return numerator_.is_negative(); }
+bool Rational::is_integer() const { return denominator_ == Integer{1}; }
+int Rational::sign() const { return numerator_.sign(); }
+
+bool operator==(const Rational& a, const Rational& b) {
+  return a.numerator_ == b.numerator_ && a.denominator_ == b.denominator_;
+}
+bool operator!=(const Rational& a, const Rational& b) { return !(a == b); }
+// Comparacao cruzada exata: a/b < c/d <=> a*d < c*b com b,d > 0. Sem truncamento e sem
+// estimativa — os operandos sao inteiros arbitrarios.
+bool operator<(const Rational& a, const Rational& b) {
+  return (a.numerator_ * b.denominator_) < (b.numerator_ * a.denominator_);
+}
+
 Rational::Rational(const Integer& numerator) : numerator_(numerator), denominator_{1} {}
 
 Rational::Rational(const Integer& numerator, const Integer& denominator) {

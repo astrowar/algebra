@@ -11,7 +11,9 @@ namespace symmath {
 
 class Rational {
  public:
-  SYMMATH_API Rational() = default;                                   // zero = 0/1
+  // [ROM-01 C] Construtor padrao e predicados/comparacoes fora de linha (corpos em
+  // rational_value.cpp). O conjunto declarado preserva exatamente os valores retornados.
+  SYMMATH_API Rational();                                    // zero = 0/1
   // [ROM-01] Membros especiais fora de linha (definidos com = default em rational_value.cpp).
   SYMMATH_API ~Rational();
   SYMMATH_API Rational(const Rational&);
@@ -33,27 +35,22 @@ class Rational {
   SYMMATH_API const Integer& numerator() const { return numerator_; }
   SYMMATH_API const Integer& denominator() const { return denominator_; }
 
-  SYMMATH_API bool is_zero() const { return numerator_.is_zero(); }
-  SYMMATH_API bool is_one() const { return numerator_ == Integer{1} && denominator_ == Integer{1}; }
-  SYMMATH_API bool is_negative() const { return numerator_.is_negative(); }
-  SYMMATH_API bool is_integer() const { return denominator_ == Integer{1}; }
-  SYMMATH_API int sign() const { return numerator_.sign(); }
+  SYMMATH_API bool is_zero() const;
+  SYMMATH_API bool is_one() const;
+  SYMMATH_API bool is_negative() const;
+  SYMMATH_API bool is_integer() const;
+  SYMMATH_API int sign() const;
 
-  SYMMATH_API friend bool operator==(const Rational& a, const Rational& b) {
-    return a.numerator_ == b.numerator_ && a.denominator_ == b.denominator_;
-  }
-  SYMMATH_API friend bool operator!=(const Rational& a, const Rational& b) { return !(a == b); }
+  SYMMATH_API friend bool operator==(const Rational& a, const Rational& b);
+  SYMMATH_API friend bool operator!=(const Rational& a, const Rational& b);
   // Conjunto completo, simétrico ao de Integer: ter só `<` obrigava o chamador a escrever
   // !(b < a), que é onde nascem os erros de sinal trocado.
   SYMMATH_API friend bool operator<=(const Rational& a, const Rational& b) { return !(b < a); }
   SYMMATH_API friend bool operator>(const Rational& a, const Rational& b) { return b < a; }
   SYMMATH_API friend bool operator>=(const Rational& a, const Rational& b) { return !(a < b); }
 
-  SYMMATH_API friend bool operator<(const Rational& a, const Rational& b) {
-    // Comparação cruzada exata: a/b < c/d ⇔ a*d < c*b com b,d > 0. Sem truncamento e sem
-    // estimativa — os operandos são inteiros arbitrários.
-    return (a.numerator_ * b.denominator_) < (b.numerator_ * a.denominator_);
-  }
+  // [ROM-01 C] Ordenacao por produto cruzado exato fora de linha (corpo em rational_value.cpp).
+  SYMMATH_API friend bool operator<(const Rational& a, const Rational& b);
 
  private:
   Integer numerator_;
