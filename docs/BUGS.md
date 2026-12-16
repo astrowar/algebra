@@ -6,6 +6,32 @@
 > **`docs/BLOCKING.md`** (seção A); itens-corrigidos-hoje no registro §3. Gaps-de-capacidade-recusa-honesta
 > NÃO-são-bugs(regra-da-casa: recusa≠defecto; vivem em TODO_old/relatórios-de-auditoria como lacunas).
 
+## §0. TRIAGEM-DO-DONO (diretiva-8, 2026-12-16) — disposição por item
+
+Classes: **RL→NS** = limitação-real→comportamento-DEVE-ser-recusa-nomeada(NãoSuportado/resource-limit/domínio-com-motivo); sem-expansão-de-capacidade-para-mascarar-insoundness · **DEF→FIX** = defeito-dentro-de-domínio-já-suportado→correção-mínima-de-honestidade(alinhar-publicação-com-prova) · **INV** = investigar-quando-a-zona-for-tocada. Texto-integral-da-diretiva: `docs/decisoes_dono_2026-12-16.md` §Diretiva-8.
+
+| Item | Classe | Disposição-registrada |
+|---|---|---|
+| B-01 (SHC-179) | RL→NS | Bracketing-sob-descontinuidade=limitação-real-do-método→converter-publicação-Rigorous-em-recusa-nomeada(detecção-de-divergência-resíduo-relativo=mecanismos-de-recusa;opções-c34-válidas-como-escolha-de-mecanismo) |
+| B-02 (SHC-180/O1) | RL→NS | Massa-fora-amostra/panels-subnormais=limitação-real-da-quadratura-amostrada→ausência/warning-em-vez-de-Converged+trustworthy=1;guard-generalizado=mecanismo-de-recusa |
+| B-03 (cluster 104/144/163/113/142/143) | RL→NS | Indeterminados/fora-domínio=log-limitações-matemáticas-reais→HARMONIZAR-para-recusa:nos-sítios(kMulZero-Extended-recusa/fold_pow-guard-pow(0,0)-seguindo-pin-da-casa/simplify-guard-0·x⁻¹/series-integral-gateiam-ANTES-do-fold-cancel/XDO-03-cobre-base−1);central-vs-local(D4)narra-a-wiring |
+| B-04 (null-subst 159/153) | DEF→FIX | Paridade/abort-defect→harmonização-recusa-nomeada(JÁ-enfileirada-TODO-§3-BUG-null-subst;irmã-replace_part-precedente) |
+| B-05 (família-node_invariants 044/105/154/GAP-AW/131) | DEF→FIX | Validação-de-input-malformado→recusar-malformado(nomeado);choice-central-vs-local-segue-mesa-D4-mas-o-mínimo=recusa-em-arquitetura-qualquer |
+| B-06 (SHC-169) | DEF→FIX (lean NS) | Descarte-silencioso-nunca-aceitável;lean=recusa-tipada(op-B-do-pin)até-publicar-completa-projetada |
+| B-07 (SHC-178-i/ii) | DEF→FIX | (i)-veredicto-falso-sem-sinal→classificação-verdadeira(post-assemble);(ii)-montagem≥1e12=limitação-numérica-real→ResourceLimit-tipado(op-B-fit-diretiva) |
+| B-08 (SHC-173 bare-catalog) | RL→NS (lean) | Notação-sem-parênteses=escolha-de-capacidade;lean=recusa-tipada+diagnóstico(op-B);devocional-aceita-só-com-gatilho-de-demanda |
+| B-09 (SHC-174 teto-texto) | RL→NS | Teto-32bits-PERMANECE(limitação-real)+diagnóstico-honesto-motivo+coluna(op-B);parser-bignum-trigger-deferred |
+| B-10 (SHC-187 escape) | DEF→FIX | Saída-deve-roundtrip OU recusar:escape-ou-recusa-em-emissão-para-nomes-non-grammar-safe(silencioso-cru-insuficiente-frente-à-diretiva;D17-choice-entre-mecanismos) |
+| B-11 (SHC-171 ±0) | DEF→FIX | Consistência-interna(acoplamento-declarado-header×código)—fatia-canon;non-expansão |
+| B-12 (SHC-168 ponte) | DEF→FIX (lean NS) | Doc-sozinha-insuficiente;normalizar-fixpoint-acotado(Gate-1-medido-zero-pins)OU-recusar-aplicações-encadeadas-com-parâmetro-stale |
+| B-13 (SHC-158 guard-collapse) | RL→NS | Publicação-de-hipótese-falsa-sem-sinal→recusa/aussência-para-TODOS-os-predicados-no-colapso(pin-flip-ready-kShc158ColapsoLandado;diretiva-confirma-postura-recusa) |
+| B-14 (SHC-110 ODE) | DEF→FIX (lean NS) | Preferir-recusa/downgrade-unverified-À-publicação-sob-residual-self-consistent-questionável |
+| B-15 (parser.c:439 string) | DEF→FIX | Mensagem-runtime-stale→atualizar-para-verdade-medida(24-nomes/catálogo-atual;varredura-de-testes-de-mensagem-primeiro) |
+| B-16 (ABSTRATAS-S2b) | INV | Dívida-registrada-sem-repro-completo→investigar-quando-zona-abstrata-for-tocada |
+| RES-PERF (SER-HANG i-iii) | RL (declarado) | Manter-como-limites-de-custo-documentados;otimização-com-gatilho-de-consumidor |
+| wd-warning (16>clamp-15) | DEF→FIX menor | Decidir-lado-da-intenção-original(default-ou-clamp) e alinhar |
+| O5 (refutado) | — | Sem-ação(precedente-de-autocrítica-por-medição-independenteda-executor) |
+
 ## 1. ABERTOS — soundness/publicação-falsa (ordem por severidade medida)
 
 ### B-01 · SHC-179 — bracket-apertado-near-polo-uni-lateral vaza `Converged/Rigorous/trustworthy=1` em equação SEM raiz (S1-NOVA)

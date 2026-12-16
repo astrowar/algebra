@@ -100,3 +100,26 @@ Estas sete revisões emendam regras/briefs futuros (additive;不改历史 — re
 ## Plano de despacho (orquestrador, respeitando max-1-tarefa/agente e frentes correntes)
 
 Frentes em andamento neste momento (NÃO cancelar — entregas já em curso): conversão-[cases-c35] (feat-pythag-oracle) e fix-SHC-186 (feat-shc056). Assim que liberarem, a fila do dono entra nesta ordem: **(1)** SR-14 flip condicional (INT-11 liberado) → **(2)** move puro exact_sqrt → **(3)** medição-LTO-ON-da-Onda-S (S1+S2; medir primeiro, commitar condicionalmente) → **(4)** doc+pin do D7 em factor() → **(5)** job-CI-LTO (infra menor; sem infra CI no repo — criar gate script-workflow mínimo e documentar). Sampler/arena/Fase-2/F3-F5 permanecem gated (hardware/portão) e anotados como tal. Cada PACKAGE passa pelo protocolo normal: gate mesclado em extração pristina → QA conforme risco → permanência. Diretivas 1–7 vigoram para todos os briefs futuros (aditivo-vs-correção-insound; rótulos contract/characterization; ausência>palpite-na-fronteira; métrica-cobertura-com-status-provado; orçamento-de-pila-por-API; protocolo-de-medida-de-tamanho-com-LTO-row; heap-pico+bloco-livre).
+
+---
+
+## Diretiva-8-do-dono (2026-12-16, segunda rodada) — Triagem-de-bugs: limitações-reais permanecem "Não Suportado"
+
+Contexto (citação literal do dono após ler o registro BUGS.md B-01..B-16): *"tem muitos bugs .. talvez muitos deles sejam coisas causadas por uma tentativa de dar um passo maior que a perna, vamos ver quais são limitacoes reais e deixar como Nao usportado."*
+
+Regra vinculante derivada — cada defeito-aberto é triado em três classes:
+1. **RL→NS (REAL-limitação → Não Suportado):** o caso excede a capacidade SOUND atual → o comportamento DEVE ser recusa-nomeada (NotSupported / resource-limit / domain-error com motivo); NÃO-expandir-capacidade-para-mascarar-insoundness; publicação-somente-do-que-foi-provado.
+2. **DEF→FIX (defeito dentro-de-domínio-já-suportado):** comportamento contraria o PRÓPRIO contrato declarado → correção-mínima-de-honestidade (alinhar-publicação-com-prova), sem semântica-nova.
+3. **INV (dívida/investigação):** sem-repro-completo → investigar-quando-a-zona-for-tocada.
+
+Consequências registradas para arbitragens pendentes (DIREÇÃO do dono; execução segue os portões normais):
+- **Cluster-definedade (mesa D1 / BUGS B-03):** indeterminados (0·∞, 0⁰, log(-1)-portante, 0·x⁻¹) são limitações MATEMÁTICAS REAIS → harmonizar-para-RECUSA nos sítios (kMulZero recusa Extended; fold_pow guarda pow(0,0) Following o pin da casa "0⁰-recusado-em-toda-parte"; simplify guarda 0·x⁻¹; series/integral gateiam ANTES-do-fold-cancel; XDO-03 cobre base−1). A questão central-vs-local (mesa D4/node_invariants) Narrowa-se a WIRING dos canais-de-recusa, NÃO a permissão-de-publicar.
+- **B-06 solve_values multi-incógnita:** lean = recusa-tipada (op-B) até publicar-completa-ser-projetada; descarte-silencioso NUNCA aceitável.
+- **B-08 bare-catalog-name (DEC-49-Q2):** lean = recusa-tipada+diagnóstico (op-B); notação-devocional = capacidade-futura-com-gatilho-de-demanda.
+- **B-09 teto-texto-32bits (DEC-49-Q1/Q3):** teto PERMANECE como limitação-real + diagnóstico-honesto (motivo+coluna, op-B); parser-bignum = trigger-deferred.
+- **B-14 ODE auto-classificadas:** preferir recusa/downgrade-unverified À publicação sob residual-self-consistent-questionável.
+- **B-01/B-02 (179/180/O1):** bracketing-sob-descontinuidade e massa-fora-amostra são limitações REAIS dos métodos numéricos → converter-publicação-em-recusa/warning-ausência (as opções-com-custo-do-c34 permanecem válidas como ESCOLHA-de-mecanismo-de-recusa, não como permissão-de-publicar).
+- **B-12 ponte-gr-X03:** documentação-sozinha INSUFICIENTE frente à diretiva; normalizar-para-fixpoint-acotado (Gate-1-medido-zero-pins) OU recusar-aplicações-encadeadas-que-deixam-parâmetro-stale.
+- Itens já PERMANENTES/CORRIGIDOS hoje permanecem inalterados (as correções-alinharam-publicação-com-prova — exatamente-o-espírito-desta-diretiva).
+
+Execução: disposições gravadas em `docs/BUGS.md` §0; itens RL→NS entram na fila-executor como lotes-de-minimal-refusal-harmonization (protocolo gate+QA padrão); arbitragens formalmente-resolvidas-por-esta-diretiva onde indicado acima.
