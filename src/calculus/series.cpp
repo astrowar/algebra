@@ -24,6 +24,7 @@
 #include "symmath/algebra/polynomial.hpp"   // [SER-COEFF] coefficient() é o caminho único de leitura
 #include "symmath/algebra/expand.hpp"       // [SER-HANG] expand: base canônica antes da fusão
 #include "symmath/core/trap.hpp"
+#include <functional>
 
 #include <optional>
 #include <vector>
@@ -276,6 +277,38 @@ bool push_series_term(std::vector<Expression>& terms, const Expression& value,
   return true;
 }
 
+// [CLUSTER-harm / B-03 / SHC-142] Pre-folding gate for the series channel. Measured fact (cycle 24):
+// the exact fold cancels identical indeterminate atoms log(-1) - log(-1) BEFORE any coefficient gate can
+// see them, so the series published a real-looking expansion while limit() refuses the same expression
+// and the single-term sister already refuses. House convention: a logarithm of a negative rational is
+// outside the real domain; two occurrences of such an atom within one derived tree are exactly the
+// configuration the fold launders. Local named refusal through the existing channel of this function
+// (std::nullopt = honest absence); no capacity added, nothing published where it should not be.
+bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
+                                   const Expression& x0) {
+  if (e.is_null()) return false;
+  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && e.args().size() == 1) {
+    const auto arg_at_point = calc_detail::eval_at(e.args()[0], x, x0).try_rational();
+    if (arg_at_point && arg_at_point->is_negative()) return true;   // átomo inválido: conta-as-ocorrências
+  }
+  int occurrences = 0;
+  // Deliberately conservative design, registered here: TWO occurrences of ANY log-of-negative-rational
+  // in the same derived tree are sufficient to refuse. Identical pairs are the measured fold-laundry
+  // configuration; distinct invalid pairs are jointly undefined over the reals as well (owner directive
+  // DIR-8: refusal beats publication). No argument-identity map is needed: the total count suffices and
+  // invents no semantics.
+  std::function<void(const Expression&)> count_logs = [&](const Expression& node) {
+    if (node.is_null()) return;
+    if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && node.args().size() == 1) {
+      const auto arg_at_point = calc_detail::eval_at(node.args()[0], x, x0).try_rational();
+      if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
+    }
+    for (const Expression& child : node.args()) count_logs(child);
+  };
+  count_logs(e);
+  return occurrences >= 2;
+}
+
 std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
                                                         const Expression& x0, long long order) {
   const Expression shifted = shift_term(x, x0);
@@ -283,6 +316,10 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
   Expression derived = f;
   Rational factorial(1);
   for (long long k = 0; k < order; ++k) {
+    // [CLUSTER-harm / B-03] Pre-folding gate: identical log(-1) - log(-1) pairs die inside the fold
+    // before any gate sees them; refusing here keeps limit() and the single-term sisters consistent
+    // (owner directive DIR-8).
+    if (carries_duplicate_invalid_log(derived, x, x0)) return std::nullopt;
     const Expression value = calc_detail::eval_at(derived, x, x0);
     if (!series_coefficient_ok(value)) return std::nullopt;   // não-exato/indeterminado: ausência
     if (!push_series_term(terms, value, shifted, k, factorial)) return std::nullopt;

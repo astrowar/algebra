@@ -545,6 +545,31 @@ void shc152_big_tree_modifying_convergent_rule() {
                      " (guard não é relativo-a-crescimento; refinar = policy-do-dono)");
 }
 
+// [CLUSTER-harm / owner directive DIR-2 characterization] kMulZero against Extended values.
+// Measured red state before the fix (probe tmp/probe_cluster_harm.*, isolated library
+// tmp/exec-clusterharm/pre): transform published 0 for 0 * (+inf / -inf / complex-infinity /
+// Indeterminate), which contradicts the engine's own equivalence oracle (equivalent returns FALSE)
+// and the universal NaN convention measured in Sympy. After the fix: the identity is preserved through
+// the existing not_applicable channel. Drift zero measured with the same probe: 0*x, 0*7 and 0*sin(x)
+// still simplify to 0; 0*(1/x) remains refused under DEC-13(a).
+void cluster_harm_kmulzero_extended() {
+  group("cluster_harm_kmulzero");
+  const RuleSet basic = transformation_rules({algebraic_rules()});
+  for (const Expression& factor : {positive_infinity(), negative_infinity(), complex_infinity(),
+                                   indeterminate()}) {
+    const TransformResult r = transform(make_mul({number(0), factor}), basic);
+    check(!expr_equal(r.expression, number(0)),
+          "CLUSTER-harm/DIR-2: zero times an Extended value does not collapse to zero; the identity "
+          "is preserved (local named refusal, extension of DEC-13(a) in the 'zero power is refused "
+          "everywhere' family)");
+  }
+  check(expr_equal(transform(make_mul({number(0), X()}), basic).expression, number(0)) &&
+            expr_equal(transform(make_mul({number(0), number(7)}), basic).expression, number(0)),
+        "CLUSTER-harm drift zero: zero times a symbol and zero times a rational still close to 0 "
+        "(no capacity lost)");
+}
+
+
 static int symmath_suite_engine_rewriting() {
   std::cout << "SymMath " << symmath_version() << " — modulo engine-rewriting\n";
   scenario("replace_all_cobrencia", test_replace_all_cobrencia);
@@ -564,6 +589,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("determinismo", test_determinismo);
   scenario("cor01_origem_sensible", test_cor01_origem_sensible);
   scenario("cor01_namespace_e_ausencias", test_cor01_namespace_e_ausencias);
+  cluster_harm_kmulzero_extended();   // [CLUSTER-harm] kMulZero vs Extended values contract
   return report("engine-rewriting valida");
 }
 

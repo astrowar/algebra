@@ -119,9 +119,15 @@ Rule mul_zero_rule() {
     const std::vector<Expression> factors = e.args();
     for (std::size_t i = 0; i < factors.size(); ++i) {
       if (!is_zero(factors[i])) continue;
-      // [DEC-13(a)] potencial polo nos DEMAIS fatores ⇒ recusa; 0·x→0 permanece intacto.
+      // [CLUSTER-harm / B-03, extension of DEC-13(a)] Refuse when any OTHER factor is either a proven
+      // pole (negative literal exponent) or a typed indeterminate (Extended kind: positive/negative/
+      // complex infinity, or Indeterminate). Facts measured before this fix: transform published 0 for
+      // 0 * (+inf / -inf / complex-infinity / Indeterminate); the house itself contradicts that result
+      // (equivalent(mul(0,+inf),0) is FALSE) and the universal convention is NaN (Sympy, measured).
+      // Channel used: the existing not_applicable identity-preserving outcome; capacity unchanged:
+      // 0 * x still simplifies to 0 and 0 * rational still publishes 0.
       for (std::size_t j = 0; j < factors.size(); ++j)
-        if (j != i && contains_negative_power(factors[j]))
+        if (j != i && (contains_negative_power(factors[j]) || is_extended(factors[j])))
           return RuleResult::not_applicable();
       return RuleResult::produced(number(0));
     }

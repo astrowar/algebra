@@ -142,6 +142,32 @@ bool carries_div_zero_atom(const Expression& e) {
   return false;
 }
 
+// [CLUSTER-harm / B-03 / SHC-144] Symmetric counterpart of the guard above for zero-to-the-zero power:
+// fold_pow rewrites pow(0,0) into 1, and the constant row published Closed x+C (definite integral over
+// [0,1]: Closed 1), laundering a convention that the oracle itself refuses (house decision DEC-13: 0^0
+// is refused everywhere; measured corroboration: equivalent(pow(0,0), 1) is FALSE). Detection covers both
+// forms: a literally zero base before folding AND a base whose exact fold collapses to zero ((x - x)^0 is
+// the measured case; after folding the atom is gone, so inspecting the pre-fold base is essential).
+// Existing refusal channel at this site: std::nullopt from the row, exactly like the pow(0,-k) sibling.
+bool collapses_to_zero_base(const Expression& base) {
+  const auto direct = base.try_rational();
+  if (direct && direct->is_zero()) return true;
+  const auto folded = calc_detail::fold_exact(base);
+  const auto after = folded.try_rational();
+  return after && after->is_zero();
+}
+
+bool carries_pow_zero_zero(const Expression& e) {
+  if (e.is_null()) return false;
+  if (e.type() == NodeType::Pow && e.args().size() == 2) {
+    const auto exponent = e.args()[1].try_rational();
+    if (exponent && exponent->is_zero() && collapses_to_zero_base(e.args()[0])) return true;
+  }
+  for (const Expression& child : e.args())
+    if (carries_pow_zero_zero(child)) return true;
+  return false;
+}
+
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
   // [SHC-138v2 / qa-s138 F1] Checagem PÓS-fold: formas free-of-x sem colapso-sintático do zero
@@ -149,8 +175,9 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
   // pow(0,−1) depois-da-checagem-pré-existente — medido: fold_exact dos três denominadores = 0.
   // Completamento da claim-de-cobertura-da-mesma-família (NÃO extensão-de-escopo; política-completa
   //-de-polos permanece SHC-135 gatilho-incondito, NÃO aberto aqui).
-  if (carries_div_zero_atom(e) || carries_div_zero_atom(calc_detail::fold_exact(e)))
-    return std::nullopt;   // [SHC-138] recusa tipada (pré e pós fold)
+  if (carries_div_zero_atom(e) || carries_div_zero_atom(calc_detail::fold_exact(e)) ||
+      carries_pow_zero_zero(e) || carries_pow_zero_zero(calc_detail::fold_exact(e)))
+    return std::nullopt;   // [SHC-138 + CLUSTER-harm] typed refusal, checked before and after folding
   return calc_detail::fold_exact(make_mul({e, x}));
 }
 

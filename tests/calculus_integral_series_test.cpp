@@ -1983,6 +1983,53 @@ void register_scenario_groups() {
 }
 
 // Cenários das unidades de integração simbólica (mantém register_scenario_groups ≤ 30 linhas).
+// --- [CLUSTER-harm / owner directive DIR-2 characterization] B-03 fixes now landed: the pow(0,0) guard
+// on the constant integration row and the pre-folding log(-1) - log(-1) gate in the series channel.
+// Measured red state before the fixes (probe tmp/probe_cluster_harm.* plus isolated baseline
+// tmp/exec-clusterharm/pre): integrate((x-x)^0) = Closed x+C; definite integral over [0,1] = Closed 1;
+// series of the log pair at 0 = x - x^2/2 + O(x^3). The before/after diff of the same probe changed
+// exactly these lines; thirteen legitimate outputs stayed byte-identical, including the pre-existing
+// null for the positive-domain log pair at x=1 and the unknown limit status. No marker flag: these are
+// landed fixes under owner directive DIR-8 (refusal beats publication), asserted hard from now on.
+void cluster_harm_pow_zero_zero_integrate() {
+  group("cluster_harm_pow00");
+  const IntegrationResult indef = integrate(make_pow(make_add({X(), make_mul({number(-1), X()})}), number(0)), X());
+  check(!indef.resolved() || indef.value.is_null(),
+        "CLUSTER-harm/DIR-2: the integral of (x-x)^0 no longer publishes Closed x+C; fold_pow no longer "
+        "launders zero-to-the-zero (DEC-13 house decision); the guard mirrors the pow(0,-k) sibling "
+        "of SHC-138v2 and closes the B-03 asymmetry");
+  const IntegrationResult def = integrate_definite(make_pow(make_add({X(), make_mul({number(-1), X()})}), number(0)),
+                                                   IteratedRange{X(), number(0), number(1)});
+  check(!def.resolved() || def.value.is_null(),
+        "CLUSTER-harm/DIR-2: the definite integral of (x-x)^0 over [0,1] no longer publishes Closed 1; "
+        "same typed refusal on the same row");
+  const IntegrationResult literal = integrate(make_pow(number(0), number(0)), X());
+  check(!literal.resolved() || literal.value.is_null(),
+        "CLUSTER-harm adversarial drift check: the literal pow(0,0) integrand is also refused "
+        "(boundary face recorded here deliberately)");
+  // NEGATIVO-drift-zero: integrais legítimas seguem fechando byte-idênticas (medidas na sonda N4/N8).
+  const IntegrationResult legit = integrate(number(3), X());
+  check(legit.status == IntegrationStatus::Closed && format(legit.value) == "add(mul(3,x),C)",
+        "CLUSTER-harm drift zero: the integral of the constant 3 still closes as 3x+C (capacity intact)");
+}
+
+void cluster_harm_log_pair_gate_pre_fold() {
+  group("cluster_harm_logpair");
+  const Expression par = log(make_add({make_pow(X(), number(2)), number(-1)})) - log(make_add({X(), number(-1)}));
+  const SeriesData pub = series(par, X(), 3, number(0));
+  check(pub.expression.is_null(),
+        "CLUSTER-harm/DIR-2: the series of the cancelled pair log(-1) - log(-1) is now refused by the "
+        "pre-folding gate, consistent with the unknown limit status and the already-refusing single term");
+  const LimitResult lim = limit(par, limit_point(X(), number(0)));
+  check(lim.status != LimitStatus::Exists,
+        "CLUSTER-harm drift zero: limit() keeps refusing the same pair (contrast B7 never published)");
+  const SeriesData legit = series(log(make_add({number(1), X()})), X(), 3, number(0));
+  check(!legit.expression.is_null() && format(legit.expression).find("x") != std::string::npos,
+        "CLUSTER-harm drift zero: the legitimate log series of log(1+x) at 0 still publishes "
+        "(the gate only triggers on invalid-domain atoms)");
+}
+
+
 // --- [PREP-mesa3] pins-da-arbitragem-pendente SHC-178-i/ii + O5 (família status>proof) ----------------
 // Padrão-canônico (ba34044/kClusterDefinedLandado-style): baseline-DURO-medido-pré-pin por probe próprio
 // (tmp/probe_prepm3.*, tmp/probe_o5b.* em build-prepm3 DECLARADO — §7 nunca-presuma-formato-do-relatório;
@@ -2071,6 +2118,8 @@ void register_unit_scenarios() {
   scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante); scenario("shc138v2_f1_subfamilia", test_shc138v2_f1_subfamilia_fold);   // [SHC-138/v2] átomos div-zero pré+pós-fold
   scenario("shc141prep_cluster", shc141prep_cluster_definedade_pendentes); scenario("shc141prep_cluster_sl", shc141prep_cluster_series_limits_e_controles_duros);   // [SHC-141-prep] cluster-definedade família 141..144
   scenario("shc163prep_zero_elevado_a_zero", shc163prep_zero_elevado_a_zero_literal);   // [PREP-mesa] SHC-163: 0⁰-literal (c28)
+  cluster_harm_pow_zero_zero_integrate();   // [CLUSTER-harm] B-03 pow(0,0) guard landed
+  cluster_harm_log_pair_gate_pre_fold();     // [CLUSTER-harm] B-03 pre-folding log-pair gate landed
   scenario("prep_mesa3_shc178i", prep_mesa3_shc178_i_classificacao_divergida_falsa); scenario("prep_mesa3_shc178ii", prep_mesa3_shc178_ii_payload_zeroed_com_status_convergido); scenario("prep_mesa3_o5_stale", prep_mesa3_o5_cota_verificada_na_borda_stale);   // [PREP-mesa3] pins 178-i/ii + O5-stale-verifier
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
