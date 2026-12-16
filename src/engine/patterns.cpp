@@ -375,36 +375,43 @@ Expression replace_all(const Expression& expression, const std::initializer_list
 namespace {
 
 // Núcleo compartilhado pelas DUAS faces de replace_part (índice cru legado e Index tipado): troca
-// o nó igual a target pela substituição; a coordenada já foi validada antes da chamada.
-Expression replace_target(const Expression& expression, const Node* target,
-                          const Expression& replacement) {
+// SOMENTE a posição endereçada — substituição ÚNICA do contrato (patterns.hpp), MESMO quando o
+// nó-objeto é compartilhado entre ramos (SHC-150). Endereçamento-por-posição-no-percorrido: o
+// contador de visitas pré-order casa termo-a-termo com linear_index (mesma ordem; cada posição
+// alcançante de um NodePtr compartilhado é uma entrada própria), então as demais posições que
+// alcancem o mesmo ponteiro permanecem intactas.
+Expression replace_at_position(const Expression& expression, long long ord,
+                               const Expression& replacement) {
+  long long seen = -1;
   return rewrite_levels(expression, LevelSpec{-1, true},
-                        [&](const Expression& node, long long) -> std::optional<Expression> {
-                          if (node.node().get() == target) return replacement;
+                        [&](const Expression&, long long) -> std::optional<Expression> {
+                          if (++seen == ord) return replacement;
                           return std::nullopt;
                         });
 }
 
 // Resolução D-index sobre a ordem pré-order (a MESMA endereçamento da face legada, base 1):
-// Position n → enésima parte; FromEnd n → contada do fim. All/Span são seleção múltipla e
-// replace_part é substituição única: recusa nomeada em vez de interpretação calada.
-const Node* indexed_node(const std::vector<const Node*>& order, const Index& index) {
+// Position n → enésima parte; FromEnd n → contada do fim; devolve a ORDINAL da parte selecionada.
+// All/Span são seleção múltipla e replace_part é substituição única: recusa nomeada em vez de
+// interpretação calada. Guarda local <1||>size cobre também o POD direto fora-da-faixa (recusa
+// nomeada; nunca leitura-fora-de-faixa nem no-op silencioso).
+long long indexed_ord(const std::vector<const Node*>& order, const Index& index) {
   const auto size = static_cast<long long>(order.size());
   switch (index.kind) {
     case IndexKind::Position:
-      if (index.start > size)
+      if (index.start < 1 || index.start > size)
         reject("replace_part[Index]: posicao fora do alcance da arvore");
-      return order[static_cast<std::size_t>(index.start - 1)];
+      return index.start - 1;
     case IndexKind::FromEnd:
-      if (index.start > size)
+      if (index.start < 1 || index.start > size)
         reject("replace_part[Index]: posicao a partir do fim fora do alcance");
-      return order[static_cast<std::size_t>(size - index.start)];
+      return size - index.start;
     case IndexKind::All:
       reject("replace_part[Index]: All seleciona multiplas partes — use Position/FromEnd");
     case IndexKind::Span:
       reject("replace_part[Index]: Span seleciona multiplas partes — use Position/FromEnd");
   }
-  return nullptr;   // inalcançável: reject é [[noreturn]] nos dois perfis contratuais
+  return -1;   // inalcançável: reject é [[noreturn]] nos dois perfis contratuais
 }
 
 }  // namespace
@@ -415,14 +422,14 @@ Expression replace_part(const Expression& expression, long long index,
   if (index < 0 || static_cast<std::size_t>(index) >= order.size())
     reject("replace_part: índice fora do alcance da árvore");
   if (replacement.is_null()) reject("replace_part: substituto nulo");
-  return replace_target(expression, order[static_cast<std::size_t>(index)], replacement);
+  return replace_at_position(expression, index, replacement);
 }
 
 Expression replace_part(const Expression& expression, const Index& index,
                         const Expression& replacement) {
-  const Node* target = indexed_node(linear_index(expression), index);   // coordenada primeiro
+  const long long ord = indexed_ord(linear_index(expression), index);   // coordenada primeiro
   if (replacement.is_null()) reject("replace_part: substituto nulo");
-  return replace_target(expression, target, replacement);
+  return replace_at_position(expression, ord, replacement);
 }
 
 Expression replace_at_levels(const Expression& expression,

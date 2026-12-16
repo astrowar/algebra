@@ -361,6 +361,78 @@ void test_cor01_namespace_e_ausencias() {
   check_cor01_absence_regression();
 }
 
+// --- [SHC-150] replace_part é substituição ÚNICA sob NodePtr COMPARTILHADO ---------------------
+// Medição-do-auditor (ciclo 26, base 466b81c): list(x,x) com UM único nó Symbol reusado nos dois
+// ramos → replace_part(list(x,x), position(3), 9) media list(9,9) (ambos os ramos trocados),
+// violando o contrato "replace_part é substituição ÚNICA" de patterns.hpp. Esperados construídos
+// À MÃO e confrontados estruturalmente (o próprio engine NÃO é oráculo); controle-independente do
+// auditor (nós distintos) confirma que a anomalia é específica-do-compartilhamento.
+void test_shc150_substituicao_unica() {
+  group("replace_part_unica_node_compartilhado");
+
+  // Central (medição-exata do auditor): nó folha compartilhado entre dois ramos.
+  const Expression sx = X();                     // um ÚNICO nó Symbol; duas posições o alcançam
+  const Expression shared_leaf = list({sx, sx});
+  check(expr_equal(replace_part(shared_leaf, position(3), N(9)), list({X(), N(9)})),
+        "SHC-150: position(3) troca SOMENTE o segundo ramo — o primeiro permanece x");
+  check(expr_equal(replace_part(shared_leaf, position(2), N(9)), list({N(9), X()})),
+        "SHC-150: position(2) troca SOMENTE o primeiro ramo");
+  check(expr_equal(replace_part(shared_leaf, 2, N(9)), list({X(), N(9)})),
+        "SHC-150: face legada índice 2 ≡ position(3) — única também na face crua");
+  // Controle-independente do auditor: nós DISTINTOS construídos à mão — já correto (regressão).
+  const Expression fresh_nodes = list({X(), X()});
+  check(expr_equal(replace_part(fresh_nodes, position(3), N(9)), list({X(), N(9)})),
+        "SHC-150 controle: símbolos separados (nós distintos) trocam só a posição endereçada");
+
+  // Vizinho — sub-árvore compartilhada em nível-médio + REUSO TRIPL (mesma part em três ramos;
+  // pré-order [L, add, x, y | add, x, y | add, x, y]: raiz da ocorrência 2 = position(5)).
+  const Expression mid = add({X(), Y()});
+  const Expression triple = list({mid, mid, mid});
+  check(expr_equal(replace_part(triple, position(5), N(9)), list({mid, N(9), mid})),
+        "SHC-150: reuso tripl — position(5) troca SÓ a ocorrência intermediária");
+
+  // Vizinho — FROM_END alcançando a segunda ocorrência da part compartilhada.
+  // add(mid,mid): [Add, add, x, y, add, x, y] (7 nós); from_end(3) → raiz da parte B.
+  const Expression dbl = add({mid, mid});
+  check(expr_equal(replace_part(dbl, from_end(3), N(9)), add({mid, N(9)})),
+        "SHC-150: from_end(3) troca só a segunda ocorrência — a primeira permanece intacta");
+
+  // Vizinho — o MESMO nó sob WRAPPERS distintos em cada ramo (pré-order
+  // [L, p, add, x, y, q, add, x, y]: raiz da cópia sob q = position(7)).
+  const Expression wrapped = list({cf({mid}, "p"), cf({mid}, "q")});
+  check(expr_equal(replace_part(wrapped, position(7), N(9)),
+                   list({cf({mid}, "p"), cf({N(9)}, "q")})),
+        "SHC-150: wrappers distintos — só a cópia sob o wrapper escolhido troca");
+
+  // Vizinho — Expression-compartilhada via VARIÁVEL RENOMEADA (duas aliases para o mesmo nó,
+  // gatilho idiomático: reuso de uma Expression local em dois lugares da construção).
+  const Expression termo = add({X(), N(1)});
+  const Expression primera_alias = termo;
+  const Expression segunda_alias = termo;
+  const Expression aliased = list({primera_alias, segunda_alias});
+  // pré-order [L, add, x, 1 | add, x, 1]: raiz da 2ª cópia = position(5).
+  check(expr_equal(replace_part(aliased, position(5), N(9)),
+                   list({add({X(), N(1)}), N(9)})),
+        "SHC-150: aliases renomeadas do mesmo nó — só a posição endereçada troca");
+
+  // NEGATIVO — árvore SEM compartilhamento: comportamento dourado inalterado, saída
+  // byte-idêntico ao esperado construído à mão (drift-zero na formatação).
+  const Expression fresh_tree = pow(add({X(), Y()}), 2);
+  check_dump(replace_part(fresh_tree, 2, N(5)), format(pow(add({N(5), Y()}), 2)),
+             "SHC-150 negativo: sem compartilhamento, troca posicional byte-idêntica ao esperado");
+
+  // Invariante — substituições SUCESSIVAS em posições distintas compõem deterministicamente.
+  Expression twice = replace_part(shared_leaf, position(2), N(9));
+  twice = replace_part(twice, position(3), N(7));
+  check(expr_equal(twice, list({N(9), N(7)})),
+        "SHC-150: duas trocas em posições distintas compõem como esperado");
+
+  // Determinismo C1: mesma entrada consumida duas vezes → saídas idênticas byte-a-byte.
+  check(format(replace_part(shared_leaf, position(3), N(9))) ==
+            format(replace_part(shared_leaf, position(3), N(9))),
+        "SHC-150: determinismo — execução repetida produz saída idêntica");
+}
+
 }  // namespace
 
 static int symmath_suite_engine_rewriting() {
@@ -369,6 +441,7 @@ static int symmath_suite_engine_rewriting() {
   scenario("replace_all_ponto_fixo", test_replace_all_ponto_fixo);
   scenario("replace_part_dourado", test_replace_part_dourado);
   scenario("bug07_replace_part_index_tipado", test_bug07_replace_part_index_tipado);
+  scenario("shc150_substituicao_unica", test_shc150_substituicao_unica);
   scenario("niveis_dourados", test_niveis_dourados);
   scenario("ancestral_block_contrato", test_ancestral_block_contrato);
   scenario("regras_imediatas_e_diferidas", test_regras_imediatas_e_diferidas);
