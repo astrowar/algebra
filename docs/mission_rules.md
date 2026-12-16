@@ -315,3 +315,14 @@ Owner statement: compilation and test execution consume too much time — the pr
 6. **Build discipline unchanged and reinforced:** incremental builds in persistent trees; never clean-build; never delete an in-use build directory; measured-purpose deletion only.
 
 Recorded hashes of reference durations at adoption time: full ctest Debug ≈ 450–500 s; executor iteration loop previously paid that cost per member — the directive removes it from the inner loop.
+
+---
+
+## Immediate Sub-Step Commit Policy (owner-approved, binding, 2026-12-16)
+
+Owner directive: "adote essa politica mais agressiva" — adopting the aggressive variant of the delivery protocol:
+
+1. **Commit per sub-step:** an executor commits work in progress IMMEDIATELY upon completing each sub-step or member, even before any gate runs and before the batch PACKAGE. Working diffs must never age uncommitted while evidence collection continues.
+2. **Commit hygiene unchanged:** explicit staging of own paths only; re-check `git status` per file before staging (concurrent executors); formal English commit messages naming the task/card/member; atomic-revert notes in the message when applicable.
+3. **Gates remain separate:** a sub-step commit is DELIVERED-EVIDENCE, not PERMANENCE. Tier-1 targeted verification at package time still decides permanence; regression clause applies if a later gate indicts an early-committed sub-step (fix-forward + incident register).
+4. **Intent:** the live tree stays close to committed truth at all times; `git status` noise is minimized; nothing is lost to session drops; review granularity improves. Published history is still never rewritten (no force-push, no amend of pushed commits — new corrective commits instead).
