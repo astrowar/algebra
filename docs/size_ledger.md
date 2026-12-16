@@ -629,3 +629,109 @@ Owner directive honored: any CPU/RAM cost of the extra size pass is acceptable.
    lands under 500 KiB; removing none keeps 506.5 KiB.
 3. The stretched ~450 KiB meta is unreachable without tiering (would require cutting ≈56 KiB of
    reachable capability); no zero-capability-loss path exists on this toolchain per §8.3 + §9.3.
+
+## 10. ROM PHASE 1 (brief SYMMATH_ROM_IMPLEMENTATION.md, sections 1+2; base revision 17ae9e0)
+
+### 10.1 Measurement setup and baseline reproduction
+
+Toolchain: GCC 16.2.0 (MinGW-W64 x86_64-ucrt-posix-seh, Brecht Sanders r3), CMake 4.3.3,
+GNU binutils (`size` 2.47, `nm`, `strip`), generator "MinGW Makefiles". All numbers in this
+section are HOST PROXIES on a Windows PE target: they are never an ESP32 firmware forecast.
+Primary metric = stripped executable size (`strip --strip-all`, `stat -c %s`); GNU `size`
+column output recorded alongside where useful.
+
+```
+cmake -G "MinGW Makefiles" -S . -B build-rom-host  -DCMAKE_BUILD_TYPE=Release
+cmake -G "MinGW Makefiles" -S . -B build-rom-embed -DCMAKE_BUILD_TYPE=MinSizeRel \
+      -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON
+cmake --build <dir> --parallel 6 ; ctest --test-dir <dir>
+```
+
+Probe: `tmp/rom/rom_probe.cpp` (verbatim from the brief section 5; built by
+`tmp/rom/build_probe.sh <embed|host> <tag> [-DROM_PROBE_ONE]`; kept OUT of version control).
+Baseline at 17ae9e0 (before any edit):
+
+| Binary | Profile | Stripped B | Exit |
+|---|---|---:|---|
+| rom_probe | embed (MinSizeRel+EMBEDDED_FLAGS+PROFILE) | 539,662 | 0 |
+| rom_probe | host proxy (Release lib, -O2 app flags) | 1,732,622 | 0 |
+| app_cs (tmp/size-cs/app_cs.cpp) | embed recipe | 518,670 | 0 (= §9.4 final state, exact match) |
+
+Baseline failures reproduced BEFORE editing, exactly as documented in §4: host ctest 13/13;
+embed ctest 12/13 with the single pre-existing `contract_core` failure — NO_LIBC_FLOAT float
+digit cases (SHC-186 family), 16 FALHOU lines, identical set across every Phase-1 state.
+Probe improper-integral case returns `unevaluated` (refusal), matching the brief's expectation;
+a refusal is not counted as a successful evaluation.
+
+Owner policy note: during this phase the owner updated the mission policy — primary objective
+is Flash reduction; adoption requires probe exit 0 plus compilable public API; divergences are
+recorded as known divergences rather than blocking adoption. No known divergence was needed:
+every adopted change kept app_cs and all nine demo binaries byte-identical on stdout, so no
+golden re-pinning was required anywhere in Phase 1.
+
+### 10.2 Experiment log (one isolated commit per experiment; savings = before − after, signed)
+
+| Revision | Change | Target / consumer | Before B | After B | Saved B | Peak RAM | Time | Tests | Decision |
+|---|---|---|---:|---:|---:|---:|---:|---|---|
+| 213da6e | ROM-01 B: out-of-line copy/move/assign/dtor for Expression/Integer/Rational (= default, full set declared) | probe embed / app_cs embed / probe host | 539,662 / 518,670 / 1,732,622 | 510,478 / 489,998 / 1,362,446 | +29,184 / +28,672 / +370,176 | n/a (not measured; RAM untouched by design) | unchanged within noise | host 13/13; embed 12/13 (known); probe exit 0; stdout byte-identical | KEEP |
+| 2efae07 | ROM-01 C: NodePtr ctor, Rational default ctor, predicate family, equality + cross-product order out-of-line | probe embed / app_cs embed / probe host | 510,478 / 489,998 / 1,362,446 | 509,966 / 488,974 / 1,352,206 | +512 / +1,024 / +10,240 | n/a | unchanged within noise | same green set as above | KEEP |
+| ffcd8b9 | ROM-02: extern template for vector<Expression>/NodePtr/Integer/Rational (+ one explicit instantiation each; uint32_t specialization OMITTED per brief portability rule) | probe embed / app_cs embed / probe host | 509,966 / 488,974 / 1,352,206 | 503,310 / 482,318 / 1,420,814 | +6,656 / +6,656 / **−68,608** | n/a | unchanged within noise | same green set as above | KEEP (embedded target only; see 10.3 tradeoff note) |
+| adba37d | ROM-03: private shared n-ary AST builder kernel (Add/Mul/Pow/Complex/Fn through build_nary; synchronous operand consumption; null rejection/ordering/zero-arg preserved) | probe embed / app_cs embed / probe host | 503,310 / 482,318 / 1,420,814 | 502,798 / 481,806 / 1,417,742 | +512 / +512 / +3,072 | n/a | unchanged within noise | same green set as above | KEEP |
+| — | ROM-04: table-driven Mul/Pow integration dispatch | integrate.cpp (integrate_node) | — | — | expected ≤ ~212 (historical Linux text+data) | — | — | not implemented | REJECT (see 10.4) |
+| 2e7a991 | ROM-05: stable insertion sort (private symmath::internal::small_sort) at ALL 14 std::sort/stable_sort sites; original comparators kept; stability preserved | probe embed / app_cs embed / probe host | 502,798 / 481,806 / 1,417,742 | 489,998 / 469,518 / 1,373,198 | +12,800 / +12,288 / +44,544 | n/a | suite runtime unchanged within noise (quadratic worst case accepted per owner policy) | host 13/13; embed 12/13 (known); probe exit 0; app_cs + 9 demos byte-identical | KEEP |
+| 8768776 | ROM-06: additive scalar entry point solve_one(equations, unknown, assumptions, options); shared equation/domain validation in the same refusal order as solve(); direct route to solve_single_unknown | probe embed WITH -DROM_PROBE_ONE vs without / app_cs embed | 489,998 (call site solve) | 477,198 (call site solve_one); non-macro probe 490,510; app_cs 469,518 | +12,800 at the scalar call site; −512 cost on non-using consumers; 0 on app_cs | n/a | unchanged within noise | ternary correctness binary TERNARY PASS (14 categories incl. invalid unknown/equation, empty equations, identity, integer-domain refusal, multi-equation, quadratic pair, trig family, exp/log — both paths identical on status/failure/conditions/order/completeness); host 13/13; embed 12/13 (known) | KEEP |
+
+Final cumulative measurement — FRESH link of the retained changes (clean configure+build,
+commit 8768776, build-rom-final-embed / build-rom-final-host):
+
+| Binary | Baseline B @17ae9e0 | Final B | Delta B | Delta % |
+|---|---:|---:|---:|---:|
+| rom_probe (embed profile, solve path) | 539,662 | 490,510 | −49,152 | −9.1% |
+| rom_probe (embed profile, ROM_PROBE_ONE / solve_one path) | 539,662 | 477,198 | −62,464 | −11.6% |
+| app_cs (embed recipe) | 518,670 | 469,518 | −49,152 | −9.5% |
+| rom_probe (host Release proxy) | 1,732,622 | 1,374,222 | −358,400 | −20.7% |
+
+Fresh-link values reproduce the incremental measurements exactly (probe 490,510; solve_one
+probe 477,198; app_cs 469,518). Test status at final HEAD, fresh trees: host ctest 13/13;
+embed ctest 12/13 with ONLY the pre-existing contract_core NO_LIBC_FLOAT failure (same 16
+FALHOU lines, none new). Probe exits 0 on both call-site variants.
+
+### 10.3 Known tradeoffs and divergences (recorded, not hidden)
+
+1. ROM-02 regresses the HOST-Release proxy by +68,608 B: explicit instantiations materialize
+   complete vector bodies that gc-sections would otherwise prune away in profiles lacking
+   function/data sections. The canonical ROM/embedded recipe uses gc-sections and gains −6,656 B
+   there; the change is KEPT because the embedded target is the assignment's object, and the
+   host figure is labelled a proxy. Any consumer building WITHOUT EMBEDDED_FLAGS pays the +68 KB.
+2. ROM-06 adds +512 B to consumers that never call solve_one (additive entry point retained past
+   gc-sections due to section alignment of adjacent code). Zero effect on app_cs.
+3. ROM-05 accepts quadratic worst-case sorting time at 14 sites in exchange for −12.3…−12.8 KiB.
+   Measured suite/probe/demo runtimes unchanged within noise on this toolchain; comparators at
+   previously-unstable sites keep structural tie-breaks, so observable ordering is preserved
+   (byte-identical outputs confirm it on the tested corpora). Large-input pathological slowness
+   remains a documented risk class, not a measured one here.
+4. No goldens were edited; no compiler flags were changed to claim source gains; public API only
+   gained declarations (special-member declarations + solve_one); no global mutable registry added;
+   named refusals and honest-absence channels untouched. DEC decisions untouched (append-only).
+
+### 10.4 Refusals with data
+
+| Candidate | Evidence | Verdict |
+|---|---|---|
+| ROM-04 table-driven Mul/Pow dispatch | integrate_node measured at 3,424 B (.text symbol, nm -S on the embed object at this tree). Historical full conversion saved 212 B text+data (Linux, row F). Expected gain here is below the ≥0.5 KiB cluster threshold that §9.3 item 5 already used as refusal precedent on this same toolchain; rules carry individual signatures, assumptions, trail and depth semantics, so conversion cost lands on readability first. | REFUSED with data (authorized skip per brief section 2, ROM-04 option clause + owner speed policy) |
+| ROM-01 extra inline-to-out-of-line moves beyond B+C (e.g., Integer friend comparison operators forwarding to the already out-of-line compare()) | Not attempted as separate commits: the remaining inline faces are one-line forwarders to functions already out-of-line; historical C-class gains were tens-of-bytes scale and the owner policy prioritizes delivery speed. Recorded to stop re-testing. | NOT APPLICABLE (below cluster threshold by construction) |
+
+### 10.5 Recommendation for Phase 2 (ROM-07..11)
+
+Proceed, ranked by the evidence now in hand:
+1. ROM-07 (args() reads without rebuilding vectors) first: 603 textual `.args()` occurrences and
+   the vector-instantiation work above show container machinery dominates linkage; measure per
+   module (integration/trig/limits/solver) with the map, not just totals.
+2. ROM-09 next (flat polynomial storage): poly_canon/integ_detail/solve_detail duplication census
+   (§9.3 item 5) found near-duplicates concentrated exactly there; FlatPolynomial targets the same
+   hot objects that −Oz already compressed, so expect sub-cluster gains — validate per TU.
+3. ROM-08 std::function removal: moderate hope; normalize_container first, isolate per caller.
+4. ROM-10/ROM-11 last: highest risk of duplicating STL machinery that the extern-template work
+   above now centralizes; require a measured per-consumer win before adoption.
+Keep the current two-profile recipe and the rom_probe + ternary harness as the acceptance gate
+for every Phase-2 commit (fresh-link cumulative line per adopted experiment).
