@@ -1772,15 +1772,22 @@ void test_shc138_recusa_atomo_div_zero_constante() {
   const std::vector<Expression> invalidas{
       number(1) / colapso,                                          // central auditado → pow(0,-1)
       make_pow(number(0), rational(-2, 1)),                         // pow(0,-2) direto
-      make_mul({number(1), number(1) / colapso})};   // wrapper ×1 análogo
+      make_mul({number(1), number(1) / colapso})};                  // wrapper ×1 análogo
   for (const Expression& invalida : invalidas) {
     const IntegrationResult r = integrate(invalida, x);
     check(r.status != IntegrationStatus::Closed || r.value.is_null(),
-        "[SHC-138] integrando-colapsado-em-div-zero NÃO publica Closed com átomo inválido "
-        "(recusa tipada substitui; não-há-verdade-fechável — recusa é o correto)");
+        "[SHC-138v2/F1] integrando-colapsado-em-div-zero NÃO publica Closed com átomo inválido "
+        "(checagem PRÉ e PÓS fold; recusa tipada substitui — não-há-verdade-fechável)");
   }
-  // NEGATIVOS nomeados: a irmã x/(x-x) SEGUE recusando idêntica (assimetria pré-existente preservada
-  // enquanto o guard não-alcança-a-rota-dela — registrado, não-flipada); constantes legítimas seguem.
+  // Vizinhos GENUÍNOS free-of-x: cos(0)=1 e exp(0)=1 são constantes reais — DEVEM continuar fechando
+  // (o guard pós-fold não pode matar fold-legítimo). NEGATIVOS nomeados: a irmã x/(x-x) permanece
+  // recusando idêntica; flips B11/B12 do veredito (0*(1/(x-x)) e (x-x)*1/(x-x) viraram recusa no
+  // lote-v1 por carregarem o átomo — comportamento-consistente-da-família documentado-aqui, além
+  // das formas literalmente pinadas; regressões sob re-veredito têm-nesta-nota-a-base-de-revisão).
+  check(integrate(number(1) / cos(number(0)), x).status == IntegrationStatus::Closed &&
+            integrate(make_mul({number(1), make_fn(FnKind::Exp, {number(0)})}), x).status ==
+                IntegrationStatus::Closed,
+        "[SHC-138v2 vizinho-genuíno] 1/cos(0) e 1/exp(0) SEGUEM fechando (fold-legítimo intocado)");
   const IntegrationResult irma = integrate(x / colapso, x);
   check(irma.status != IntegrationStatus::Closed || irma.value.is_null(),
         "[SHC-138 negativo] x/(x-x) permanece recusada (irmã medida pelo auditor, intacta)");
@@ -1789,6 +1796,31 @@ void test_shc138_recusa_atomo_div_zero_constante() {
       make_add({make_mul({rational(3, 2), make_pow(x, number(2))}), symbol("C")});
   check(legitima.status == IntegrationStatus::Closed && legitima.value == esperada,
         "[SHC-138 drift-zero] ∫3x fecha ESTRUTURALMENTE-idêntico pós-guard (família-legítima intocada)");
+}
+
+
+// --- [SHC-138v2/F1] sub-família free-of-x-colapsada-SÓ-no-fold (qa-s138 RETURNED-completa) ------
+// Denominadores que NÃO colapsam na construção chegam CRUAS à linha (measured pelo QA: π−π, sin(0),
+// log(1) todos publicavam Closed pow(0,-1)·x pós-lote-v1); checagem PRÉ+E-PÓS-fold fecha a família.
+// RED medido em lib-isolada (git archive HEAD + revert-temporário DEC-64 sha256-verificado).
+void test_shc138v2_f1_subfamilia_fold() {
+  const Expression x = X();
+  const std::vector<Expression> f1{
+      number(1) / (pi() - pi()),                        // [A13] fold-materialized (parênteses!)
+      number(1) / sin(number(0)),                       // [A14] Fn-notable → 0
+      number(1) / log(number(1)),                       // [A17] Fn-notable → 0
+      number(1) / make_fn(FnKind::Tan, {number(0)})};   // [vizinho] tan(0)=0 idem
+  for (const Expression& invalida : f1) {
+    const IntegrationResult r = integrate(invalida, x);
+    check(r.status != IntegrationStatus::Closed || r.value.is_null(),
+        "[SHC-138v2/F1] colapso-em-div-zero NO-FOLD NÃO publica Closed com átomo inválido");
+  }
+  // Vizinhos GENUÍNOS: cos(0)=1 e exp(0)=1 fecham (fold-legítimo intocado); flips B11/B12 do
+  // veredito documentados-na-nota-acima-do-lote-v1 (recusa-consistente-da-família-carrega-átomo).
+  check(integrate(number(1) / cos(number(0)), x).status == IntegrationStatus::Closed &&
+            integrate(make_mul({number(1), make_fn(FnKind::Exp, {number(0)})}), x).status ==
+                IntegrationStatus::Closed,
+        "[SHC-138v2 vizinho-genuíno] 1/cos(0) e 1/exp(0) SEGUEM fechando (fold-legítimo intocado)");
 }
 
 
@@ -1863,7 +1895,7 @@ void register_unit_scenarios() {
   scenario("unidade5_recorrencias_pares", test_unidade5_recorrencias_pares);
   scenario("unidade5_recorrencias_impares", test_unidade5_recorrencias_impares);
   scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas); scenario("shc137_recusa_degeneradas", test_shc137_recusa_degeneradas_definidas);   // [SHC-137] irmãs-c23 viraram recusa-tipada
-  scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante);   // [SHC-138] átomos div-zero na linha ∫c dx
+  scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante); scenario("shc138v2_f1_subfamilia", test_shc138v2_f1_subfamilia_fold);   // [SHC-138/v2] átomos div-zero pré+pós-fold
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);

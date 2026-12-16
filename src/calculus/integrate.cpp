@@ -144,7 +144,13 @@ bool carries_div_zero_atom(const Expression& e) {
 
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
-  if (carries_div_zero_atom(e)) return std::nullopt;   // [SHC-138] recusa tipada
+  // [SHC-138v2 / qa-s138 F1] Checagem PÓS-fold: formas free-of-x sem colapso-sintático do zero
+  // chegam CRUAS à linha (1/(π−π), 1/sin(0), 1/log(1)) e o fold-exato DA PUBLICANÇA MATERIALIZA
+  // pow(0,−1) depois-da-checagem-pré-existente — medido: fold_exact dos três denominadores = 0.
+  // Completamento da claim-de-cobertura-da-mesma-família (NÃO extensão-de-escopo; política-completa
+  //-de-polos permanece SHC-135 gatilho-incondito, NÃO aberto aqui).
+  if (carries_div_zero_atom(e) || carries_div_zero_atom(calc_detail::fold_exact(e)))
+    return std::nullopt;   // [SHC-138] recusa tipada (pré e pós fold)
   return calc_detail::fold_exact(make_mul({e, x}));
 }
 
