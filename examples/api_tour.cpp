@@ -913,7 +913,7 @@ void sec_estados_catalogo() {
 //   operacoes      => declaradas=95 integrate_stub=0 (catalogo legado — o motor JA integra; ver relatorio)
 //   catalogo         => <enumeracao completa de declared_operations() com '*' nos esqueletos restantes;
 //                        colar do binário, não editar à mao>
-//   metadados       => versao=0.3.0 stub_build=nao (strings LEGADAS do esqueleto — motor atual roda de verdade)
+//   metadados       => versao=0.4.0 stub_build=nao (alinhado à tag v0.4.0 — motor roda de verdade)
 //   indices          => span all==all?=sim fn_catalog=24
 
 }  // namespace

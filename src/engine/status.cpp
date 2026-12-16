@@ -7,7 +7,10 @@ namespace symmath {
 // funcoes abstratas, familias trig) encerra o estagio esqueleto. Dupla origem da mudanca:
 // todo-audit/META-LEGACY (probe executável por operacao) + lote fix-demo-apis (achado
 // independente em operation_is_stub). Historico preservado em docs/archive/.
-const char* symmath_version() { return "0.3.0"; }
+// Bump 0.3.0 -> 0.4.0: alinhado à tag v0.4.0 (milestone da sessão 2026-12-16: unificação
+// de API classes A+B, faces ODE novas, integrais definidas com semântica WL de três canais,
+// slimming de tamanho -16.6% e REPL nível-Python em ui/). Ver docs/size_ledger.md §§8-13.
+const char* symmath_version() { return "0.4.0"; }
 
 // [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os
 // lotes reais; o estado TRUE por operacao vive em declared_operations()/operation_is_stub().
