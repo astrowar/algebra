@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "internal/poly_canon.hpp"
@@ -23,6 +24,7 @@
 #include "solver/cardano_detail.hpp"   // SLD-01: deflacao Ruffini + Cardano/Ferrari (REUSO)
 #include "solver/solve_detail.hpp"
 #include "symmath/core/trap.hpp"
+#include "symmath/core/symbol.hpp"      // [SHC-097] symbol_of: leitura do nome-do-texto do binder
 #include "symmath/linalg/solve.hpp"    // DEC-51: determinant() e o DONO UNICO da aritmetica de cofator
 
 namespace symmath {
@@ -814,10 +816,41 @@ std::optional<Expression> symbolic_charpoly(const Matrix& matrix, const Expressi
   return std::nullopt;
 }
 
+// [SHC-097] Guarda de colisao de binder (consumida por characteristic_polynomial abaixo): varre
+// TODOS os tokens Symbol da matriz — a mesma traversal conservadora do gate Q(atomos-livres)
+// DEC-51 — e responde true se algum carrega o nome-da-texto da variavel (comparacao por texto,
+// nao por Identifier completo: conservador contra variantes de Origin, ausencia sobre suposicao).
+bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
+  const std::string_view target = symbol_of(variable).text();
+  std::vector<Expression> pending;
+  for (long long row = 1; row <= matrix.rows(); ++row)
+    for (long long column = 1; column <= matrix.cols(); ++column)
+      pending.push_back(matrix.at(row, column));
+  while (!pending.empty()) {
+    const Expression head = pending.back();
+    pending.pop_back();
+    if (head.type() == NodeType::Symbol) {
+      if (symbol_of(head).text() == target) return true;
+      continue;
+    }
+    const auto nested = head.args();
+    pending.insert(pending.end(), nested.begin(), nested.end());
+  }
+  return false;
+}
+
 Expression characteristic_polynomial(const Matrix& matrix, const Expression& variable) {
   if (matrix.rows() != matrix.cols()) reject("characteristic_polynomial: exige matriz quadrada");
   if (variable.is_null() || variable.type() != NodeType::Symbol)
     reject("characteristic_polynomial: a variavel precisa ser um Symbol");
+  // [SHC-097] Colisao de binder: charpoly(A;t) pressupoem entradas CONSTANTES relativas a t.
+  // Um token Symbol com o MESMO nome de t colapsa var-var -> 0 dentro de det(tI-A) e publicava
+  // literalmente 0 (S1 false-silent medido PRE-fix; o proprio sympy tambem publica 0 para
+  // det(xI-A) colidente — a entrada e mal-posta, nao um gap de capacidade). Sem tecnica limpa
+  // de alfa-renome para a variavel do chamador (renomear mudaria o objeto devolvido), a colisao
+  // vira RECUSA NOMEADA: ausencia sobre suposicao (DEC-04/DEC-10).
+  if (shc097_binder_collides(matrix, variable))
+    reject("characteristic_polynomial: variavel colide com simbolo da matriz");
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
     // [SHC-056/DEC-51] rota Q(atomos-livres): det(tI-A) via machinery canonico; fora do dominio

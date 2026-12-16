@@ -259,6 +259,70 @@ void test_polynomial_caracteristico() {
         "entrada nao racional: ausencia honesta do polinomio");
 }
 
+// [SHC-097] Colisao de binder em characteristic_polynomial(A; var): quando um token Symbol da
+// matriz carrega o MESMO nome da variavel, det(varI-A) colapsa var-var -> 0 e a funcao publicava
+// literalmente 0 (afirmacao-falsa-silenciosa S1 medido PRE-fix: tmp/exec-shc097/probe_red_pre.txt;
+// espelho QA tmp/qa-spec/evidence/probe_current.txt). Esperados daqui: RECUSA-NOMEADA (o proprio
+// sympy tambem publica 0 para det(xI-A) colidente — a entrada e genuinamente mal-posta porque
+// exige entradas constantes RELATIVAS a variavel; DEC-04/DEC-10 vetam interpretacao silenciosa).
+void test_shc097_recusas_nomeadas() {
+  // CASO CENTRAL do card: [[x,1],[0,y]] com variavel x. PRE-fix publicava Rational zero.
+  EXPECT_REJECT(characteristic_polynomial(
+                    Matrix::from_rows({{X(), number(1)}, {number(0), symbol("y")}}), X()),
+                "[SHC-097 central] binder-colisao charpoly([[x,1],[0,y]],x): recusa-nomeada, "
+                "JAMAIS publicar 0 (era S1 false-silent)");
+  // VIZINHO colisao simetrica: a variavel colide com o OUTRO simbolo da diagonal.
+  EXPECT_REJECT(characteristic_polynomial(
+                    Matrix::from_rows({{X(), number(1)}, {number(0), symbol("y")}}), symbol("y")),
+                "[SHC-097 vizinho] colisao simetrica (variavel y vs simbolo y): recusa-nomeada");
+  // VIZINHO colisao PARCIAL em 3x3: o conflito esta no elemento off-diagonal (a,x na linha 1).
+  EXPECT_REJECT(characteristic_polynomial(
+                    Matrix::from_rows({{symbol("a"), X(), number(0)},
+                                       {number(0), symbol("b"), number(1)},
+                                       {number(1), number(0), symbol("c")}}), X()),
+                "[SHC-097 vizinho] colisao parcial 3x3 (off-diagonal x == var): recusa-nomeada");
+  // VIZINHO conservador: binder dentro de atomo OPAco sin(x) tambem colide (percorre tokens
+  // aninhados — ausencia sobre suposicao, mesma traversal do gate Q(atomos-livres) DEC-51).
+  EXPECT_REJECT(characteristic_polynomial(
+                    Matrix::from_rows({{sin(X()), number(1)}, {number(0), symbol("b")}}), X()),
+                "[SHC-097 vizinho] binder aninhado em atomo opaco sin(x): recusa-nomeada");
+  // NEGATIVOS ja pinados seguem recusando (guarda nova nao pode engolir as recusas existentes).
+  EXPECT_REJECT(characteristic_polynomial(Matrix::from_rows({{symbol("a"), symbol("b")}}), X()),
+                "[SHC-097 negativo] matriz nao-quadrada segue reject");
+  EXPECT_REJECT(characteristic_polynomial(
+                    Matrix::from_rows({{symbol("a"), number(1)}, {number(0), symbol("b")}}),
+                    number(2)),
+                "[SHC-097 negativo] variavel nao-Symbol segue reject");
+}
+
+void test_shc097_vizinhos_verdes_e_invariante() {
+  // VIZINHO SEM colisao continua funcionando (goldens atuais intactos): var t livre sobre {a,b}
+  // com esperado INDEPENDENTE (sympy: a*b - a*t - b*t + t**2, trace/det classico).
+  const Expression a = symbol("a");
+  const Expression b = symbol("b");
+  const Expression t = symbol("t");
+  const Expression poly = characteristic_polynomial(
+      Matrix::from_rows({{a, number(1)}, {number(0), b}}), t);
+  const Expression target =
+      make_add({make_pow(t, number(2)), make_mul({number(-1), t, make_add({a, b})}),
+                make_mul({a, b})});
+  check(!poly.is_null() && equivalent(expand(poly), expand(target)),
+        "[SHC-097 vizinho] sem colisao (a,b;t): charpoly = t^2-(a+b)t+ab EXATO (golden vivo)");
+  // negctl interno (discriminacao): alvo CORROMPIDO (+t(a+b) no lugar de -t(a+b)) DIVERGE.
+  check(!equivalent(expand(poly),
+                    expand(make_add({make_pow(t, number(2)),
+                                     make_mul({t, make_add({a, b})}), make_mul({a, b})}))),
+        "[SHC-097 negctl] controle corrompido DIVERGE — verificador discrimina");
+  // INVARIANTE raizes(charpoly)==autovalores nos casos validos (DEC-51): substituir cada
+  // autovalor de eigensystem([[a,1],[0,b]]) em charpoly ZERA exato (esperado via sympy abaixo).
+  const EigenResult eigen = eigensystem(Matrix::from_rows({{a, number(1)}, {number(0), b}}));
+  check(eigen.failure == FailureKind::None && eigen.pairs.size() == 2,
+        "[SHC-097 invariante] eigensystem triangular simbolico publica 2 pares");
+  for (const auto& pair : eigen.pairs)
+    check(equivalent(simplify(substitute(poly, t, pair.value)), number(0)),
+          "[SHC-097 invariante] raiz(charpoly) substituida ZERA (raizes==autovalores)");
+}
+
 void test_autovalores_irracionais() {
   const EigenResult eigen = eigensystem(sample_2x2());
   check(eigen.pairs.size() == 2 && eigen.failure == FailureKind::None,
@@ -2026,6 +2090,8 @@ static int symmath_suite_linalg() {
   scenario("row_reduce_e_lu", test_row_reduce_e_lu);
   scenario("zero_test_e_arrays", test_zero_test_e_arrays);
   scenario("polinomio_caracteristico", test_polynomial_caracteristico);
+  scenario("shc097_recusas_nomeadas", test_shc097_recusas_nomeadas);
+  scenario("shc097_vizinhos_verdes_e_invariante", test_shc097_vizinhos_verdes_e_invariante);
   scenario("autovalores_irracionais", test_autovalores_irracionais);
   scenario("autovalores_racionais_e_gap", test_autovalores_racionais_e_gap);
   register_solver_gr_scenarios();
