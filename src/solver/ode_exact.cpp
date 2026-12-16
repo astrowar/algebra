@@ -21,7 +21,7 @@
 #include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
 #include "symmath/linalg/solve.hpp"            // coefficient_arrays + linear_solve (sistema das constantes)
-#include "symmath/core/equivalence.hpp"        // structural_less (chaves) + equivalent (prova-de-resíduo, SHC-109)
+#include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
 #include "symmath/core/identifier_generator.hpp"
 
 #include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
@@ -422,18 +422,6 @@ bool residual_candidate_zero(const Expression& candidate) {
   return combined_coefficients_vanish(candidate);
 }
 
-// Camada-final do provador-de-resíduo (SHC-109): consulta o oráculo `equivalent` DA PRÓPRIA CASA
-// sobre a forma JÁ-simplificada do resíduo — onde a identidade piragórica-com-offset fica visível
-// como pow(sin,2)+pow(cos,2)−1, que o motor prova nas duas orientações (medido: a forma crua com
-// produtos aninhados NÃO fecha no normalizador; a simplificada fecha). Ausência ≠ palpite:
-// equivalente devolve true só sob prova (D3/EQU-001), e roda DEPOIS das camadas locais baratas —
-// publicação-correta-hoje não muda de caminho; somente recusas-honestas ganham chance de prova
-// (flip medido ciclo-17: y''+y=cos²+sin² e y''+y=1 passam a publicar; cos²x+sin²2x segue
-// recusando — não é identidade).
-bool residual_oracle_zero(const Expression& simplified_residual) {
-  return equivalent(simplified_residual, number(0));
-}
-
 bool residual_is_zero(const Expression& residual) {
   if (residual.is_null()) return false;
   const Expression simplified = full_simplify(residual);
@@ -442,12 +430,9 @@ bool residual_is_zero(const Expression& residual) {
   if (residual_candidate_zero(normalized)) return true;
   if (combined_coefficients_vanish(residual)) return true;
   const Expression expanded = complex_expand(simplified);
-  if (!expr_equal(expanded, simplified)) {
-    if (residual_candidate_zero(full_simplify(expanded)) ||
-        residual_candidate_zero(normalize_powers(expanded)))
-      return true;
-  }
-  return residual_oracle_zero(simplified);
+  if (expr_equal(expanded, simplified)) return false;
+  return residual_candidate_zero(full_simplify(expanded)) ||
+         residual_candidate_zero(normalize_powers(expanded));
 }
 
 Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {
@@ -881,19 +866,6 @@ Expression collapse_pythagorean(const Expression& expression) {
   return kept.size() == 1 ? kept[0] : make_add(kept);
 }
 
-// SHC-109 (aditivo-publicante): quando o colapso LOCAL não casa o spelling do forcante,
-// o normalizador canônico da casa fecha o par piragórico Nas DUAS orientações (medido:
-// full_simplify(cos²+sin²) e full_simplify(sin²+cos²) → 1 via reescrita TRG incondicional).
-// A rota-antiga é preservada por construção: se collapse_pythagorean casou, seu resultado sai
-// VERBATIM; se não há identidade, full_simplify devolve a entrada e a recusa honesta permanece.
-// Sem novas identidades: apenas roteamento de machinery existente (flip medido C17-01 ciclo-17).
-Expression clean_forcing(const Expression& qx) {
-  const Expression collapsed = collapse_pythagorean(qx);
-  if (!expr_equal(collapsed, qx)) return collapsed;
-  const Expression canonical = full_simplify(qx);
-  return expr_equal(canonical, qx) ? qx : canonical;
-}
-
 // Primitivas da variacão: J1=∫y2·q/W e J2=∫y1·q/W em formas limpas (piragórico colapsado; o
 // Wronskiano cru com dupla negação quebrava o casamento do oráculo — medido na fase .6). O W é
 // propositalmente NÃO portão: sin²+cos²≠1 não colapsa na simplificação da casa, mas a família só
@@ -915,7 +887,7 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
   options.constants = ConstantPolicy::None;
   const Expression wronskian = collapse_pythagorean(
       full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable)));
-  const Expression forcing = clean_forcing(spec.qx);   // forma limpa p/ o oráculo
+  const Expression forcing = collapse_pythagorean(spec.qx);   // forma limpa p/ o oráculo
   const IntegrationResult j_first =
       integrate(make_mul({homogeneous.basis[1], forcing}) / wronskian, variable, options);
   const IntegrationResult j_second =
@@ -1013,7 +985,7 @@ HighOrderVariation high_order_variation(const OdeSpec& spec,
   options.constants = ConstantPolicy::None;
   const auto rows = wronskian_rows(homogeneous.basis, variable);
   const Expression wronskian = collapse_pythagorean(full_simplify(local_determinant(rows)));
-  const Expression forcing = clean_forcing(spec.qx);
+  const Expression forcing = collapse_pythagorean(spec.qx);
   std::vector<Expression> terms;
   Assumptions conditions;
   for (std::size_t k = 0; k < homogeneous.basis.size(); ++k) {
