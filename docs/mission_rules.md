@@ -332,3 +332,15 @@ Owner directive: "adote essa politica mais agressiva" — adopting the aggressiv
 ## CTest Obligation (owner directive, binding, 2026-12-16)
 
 **Use of CTest is obligatory.** Every test target — current and future, including per-module targets created by the INFRA-TEST-SPEED task — registers through `add_test` so that selection always works via `ctest -R <family>` (or explicit test names). Bespoke runner scripts or direct-binary invocation are NOT sanctioned gate or CI mechanisms; running a test binary directly is allowed only inside ad-hoc probe/evidence tooling (auditors' probes, QA harnesses measuring specific behaviors), never as the project's testing interface. Rationale recorded with the directive: module-scoped execution must remain fast WITHOUT fragmenting the single authoritative test interface.
+
+---
+
+## Owner Operational Directives — Round 3 (binding, recorded 2026-12-16)
+
+Owner statement (verbatim intent): "reduza o numero de tasks paralelas para apenas 1 por vez, todo commit de Docs tem que ser acompanhado por um commit de codigo. e fazer o ciclo de QA somente quando tiver pelo menos 300 linhas de codigo alteradas do src/include, nao contabilize os testes."
+
+1. **SERIALIZATION — ONE TASK AT A TIME.** Only one active task may run at any moment. New dispatches queue behind the single active slot; parallel fan-out of executors/QA/auditors is suspended. In-flight agents at adoption time were instructed to reach safe stop points (executors: finish the current sub-step and COMMIT it per the immediate-commit policy, then WAIT; QA/auditors: persist partial mirrors/notes, then WAIT). Resumption order is orchestrated sequentially.
+2. **DOCS-COMMIT PAIRING.** Every documentation commit must be accompanied by a code commit (adjacent within the same routing cycle, or co-staged when the zones allow). Standalone docs-only commits are discontinued; register edits accumulate and flush paired with the next code landing, with the pairing stated in the commit message. Provenance exception during the transition window is logged, not silent.
+3. **QA THRESHOLD — 300 LINES OF SRC/INCLUDE CODE.** A full QA cycle (adversarial pass included) is triggered only when the accumulated NON-TEST production code changed under src/ and include/ reaches at least 300 lines since the last QA cycle. Test-file line counts do NOT count toward the threshold. Below the threshold: Tier-1 mechanical verification only (targeted families + function-length + API checks + scope hygiene). This threshold governs QA triggering; the earlier risk-based routing (§4.6 overflow) remains valid WITHIN the threshold for deciding mechanical-route details, but cannot itself trigger a full QA cycle below 300 lines. Critical-safety exceptions (memory safety in C adapters, published-value soundness) still permit orchestrator-flagged early review when justified in writing — the owner may overrule any exception.
+
+Operational accounting starting this turn: cumulative non-test src/include delta tracked in the throughput log per landing ("QA-THRESHOLD ledger"); current ledger resets at each completed QA cycle.
