@@ -437,6 +437,62 @@ void test_square_free_content_e_recusas_road010() {
         "constante: ausencia honesta (nada a decompor)");
 }
 
+// [SHC-125] Família 'conteúdo-expandido==1 ∧ líder≠±1': auditoria ciclo-20 mediu decomposições
+// falhas sob failure=None cuja RECOMPOSIÇÃO não fecha (produto = f/c com c≠1). Esperado
+// INDEPENDENTE por família: multiplicidades conforme o mapa sympy sqf_list (classes já batiam
+// com sympy na medição do auditor) e fechamento de recomposição content·∏C^m == f EXATO via o
+// próprio expand() da casa; o campo content é additionally forçado NÃO-NULO (o escalar faltante
+// ≠ 1 não pode morar em conteúdo NULL — era exatamente o defeito medido).
+void check_sqfree_recomposicao(const Expression& alvo, const std::vector<long long>& mults_esperadas,
+                               const Expression& content_esperado, const std::string& rotulo) {
+  const SquareFreeResult r = square_free_decomposition(alvo, X());
+  bool mults_ok = r.parts.size() == mults_esperadas.size();
+  for (std::size_t i = 0; mults_ok && i < r.parts.size(); ++i)
+    mults_ok = r.parts[i].multiplicity == mults_esperadas[i];
+  check(r.failure == FailureKind::None && mults_ok,
+        rotulo + ": failure=None + classes/agrupamento == mapa sympy-sqf_list-regrupado");
+  check(expr_equal(r.content, content_esperado),
+        rotulo + ": content == escalar à mao (=∏ líder^mult; era NULL/f/4 ou f/9 no defecto)");
+  Expression prod = number(1);
+  for (const auto& parte : r.parts)
+    prod = mul({prod, pow(parte.factor, number(parte.multiplicity))});
+  if (!r.content.is_null()) prod = mul({prod, r.content});
+  check(expr_equal(expand(sub(prod, alvo)), number(0)),
+        rotulo + ": recomposição content·∏partes^mult == f EXATO (expand independente)");
+}
+
+void test_square_free_lider_nao_unitario_shc125() {
+  const auto ao_quadrado = [](long long a, long long b) {
+    return pow(sub(mul({number(a), X()}), number(b)), number(2));
+  };
+  check_sqfree_recomposicao(expand(ao_quadrado(2, 1)), {2}, number(4), "SHC-125 Q1 (2x-1)²");
+  check_sqfree_recomposicao(expand(ao_quadrado(3, 1)), {2}, number(9), "SHC-125 Q2 (3x-1)²");
+  check_sqfree_recomposicao(expand(ao_quadrado(2, -3)), {2}, number(4), "SHC-125 Q3 (2x+3)²");
+  check_sqfree_recomposicao(
+      expand(pow(sub(mul({rational(3, 2), X()}), number(1)), number(2))), {2}, rational(9, 4),
+      "SHC-125 Q8 (3/2x-1)²");
+  check_sqfree_recomposicao(
+      expand(pow(sub(mul({number(2), X()}), number(1)), number(5))), {5}, number(32),
+      "SHC-125 Q10 (2x-1)^5");
+  check_sqfree_recomposicao(
+      expand(mul({pow(sub(mul({number(2), X()}), number(1)), number(3)),
+                  pow(add({mul({number(3), X()}), number(2)}), number(2))})),
+      {2, 3}, number(72), "SHC-125 Q6 (2x-1)³(3x+2)²");
+  // Casa AGREPA por multiplicidade-exata: Q7 tem UMA classe de grau 2, mult 2
+  // ((x+1/2)(x+2/3))^2; escalar-forçado = 4·9 = 36 (sympy sqf_list dá os dois fatorzes lineares, reagrupado).
+  check_sqfree_recomposicao(
+      expand(mul({pow(add({mul({number(2), X()}), number(1)}), number(2)),
+                  pow(add({mul({number(3), X()}), number(2)}), number(2))})),
+      {2}, number(36), "SHC-125 Q7 (2x+1)²(3x+2)²");
+  // CONTROLE drift-zero: subtype já-fechante (linear) publica idêntico pré/pós-fix.
+  const SquareFreeResult linear = square_free_decomposition(sub(mul({number(2), X()}), number(1)), X());
+  check(linear.failure == FailureKind::None && linear.parts.size() == 1 &&
+            linear.parts[0].multiplicity == 1 && linear.content.is_null() &&
+            expr_equal(expand(sub(linear.parts[0].factor, sub(mul({number(2), X()}), number(1)))),
+                       number(0)),
+        "SHC-125 controle: (2x-1) linear segue [(1, 2x-1)] content NULL (subtype-fechante estável)");
+}
+
 static int symmath_suite_algebra_expand_factor() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
   scenario("expand_csv_a01_a02", test_expand_csv_a01_a02);
@@ -456,6 +512,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("discriminant_road009", test_polynomial_discriminant_road009);
   scenario("square_free_road010", test_square_free_decomposition_road010);
   scenario("square_free_content_recusas_road010", test_square_free_content_e_recusas_road010);
+  scenario("square_free_lider_shc125", test_square_free_lider_nao_unitario_shc125);
   return report("algebra-expand-factor valida");
 }
 

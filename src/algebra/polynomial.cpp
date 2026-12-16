@@ -840,6 +840,20 @@ squarefree_classes(const std::vector<Rational>& primitive) {
   return classes;
 }
 
+// Produto de vetores racionais ascendentes (multiplicação em Q[v]): convolução sobre a aritmética
+// canônica Integer/Rational (mesma verdade do slice). Cauda zero aparada; operands não-nulos é
+// pré-condição do chamador (cada classe publicada tem grau >= 1).
+std::vector<Rational> rat_vec_mul(const std::vector<Rational>& lhs,
+                                  const std::vector<Rational>& rhs) {
+  if (lhs.empty() || rhs.empty()) return {Rational{}};
+  std::vector<Rational> out(lhs.size() + rhs.size() - 1, Rational{});
+  for (std::size_t i = 0; i < lhs.size(); ++i)
+    for (std::size_t j = 0; j < rhs.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(lhs[i], rhs[j]));
+  while (out.size() > 1 && out.back().is_zero()) out.pop_back();
+  return out;
+}
+
 }  // namespace
 
 SquareFreeResult square_free_decomposition(const Expression& poly, const Expression& variable) {
@@ -851,13 +865,21 @@ SquareFreeResult square_free_decomposition(const Expression& poly, const Express
   if (!primitive || rat_deg(slice->coeffs) < 1) return result;   // constante/nulo: nada a decompor
   const auto classes = squarefree_classes(primitive->second);
   if (!classes) return result;
-  const auto& content = primitive->first;
-  if (!content.is_one()) result.content = canon_rat_expr(content);
   for (const auto& [multiplicity, coeffs] : *classes) {
     const auto factor = render_rational_poly(coeffs, *key, slice->atoms);
     if (!factor) return SquareFreeResult{};            // renderização falhou: ausência muda
     result.parts.push_back(SquareFreePart{multiplicity, *factor});
   }
+  // [SHC-125] Escalar-TOTAL da decomposição: quociente EXATO f/(∏ C_j^m_j) — dobra no content as
+  // constantes que a deflação descartava (classe-de-grau-0/cauda-constante), cobrindo a família
+  // 'conteúdo-expandido==1 ∧ líder≠±1'. Divisão que não fecha em constante ⇒ recomposição não
+  // fecha ⇒ AUSENÇA fail-closed: nunca publica decomposição sob failure=None sem fechamento.
+  std::vector<Rational> produto{Rational{1}};
+  for (const auto& [multiplicity, coeffs] : *classes)
+    for (long long m = 0; m < multiplicity; ++m) produto = rat_vec_mul(produto, coeffs);
+  const auto escalar = rat_exact_quotient(slice->coeffs, produto);
+  if (!escalar || escalar->empty() || rat_deg(*escalar) != 0) return SquareFreeResult{};
+  if (!escalar->front().is_one()) result.content = canon_rat_expr(escalar->front());
   result.failure = FailureKind::None;
   return result;
 }
