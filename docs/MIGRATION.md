@@ -142,3 +142,31 @@ nova declara seu próprio enum append-only. **Nenhum alias redundante criado.**
 - Paridade das faces existentes medida contra a lib baseline (`parity_base.txt` ≡ `parity_new.txt`):
   `polynomial_gcd`, `trig_factor`, `expand`, `expand_all` byte-idênticos nos casos exercitados.
 - Estado final: `ctest_final.log` — **13/13 Passed**, suite contract_core com 12 suítes (2 novas).
+
+## [DEC-FUT-03] select_subexpressions por PADRÃO ESTRUTURAL (missão `build-patternsel`)
+
+Card concreto do apêndice de `docs/consulta_wolfram_decisoes.md` DEC-FUT-03: a lacuna restante vs WL
+(seleção por padrão estrutural em vez de lambda-predicado em C++) foi fechada como ADIÇÃO PURA.
+Baseline 13/13 antes de qualquer edição; RED-first pinado (`tmp/bsel_red.log`: compila falha com as
+faces ausentes); rebuild + `ctest --timeout 90` verde após cada etapa. Nenhum commit feito.
+
+| Entrega | Onde | O que mudou |
+|---|---|---|
+| Face seletora por Pattern | `include/symmath/engine/composition.hpp` + `src/engine/composition.cpp` | `select_subexpressions(expr, const Pattern&)` e `try_select_subexpressions(expr, pattern, matches, report)`. Semântica idêntica à irmã de predicado (pre-order canônico — nó corrente ANTES dos filhos, ordem dos args; cópia imutável; raiz INCLUÍDA quando casa). O filtro é o matcher REAL de `patterns.hpp` via `match()` — nenhum matcher paralelo foi escrito (núcleo compartilhado `collect_pattern_matches`, ~15 LOC + blocos normativos). |
+
+**Motivos normatizados: ZERO literais novos.** Decisão registrada (o card pedia escolher entre motivo
+novo `select_null_pattern` ou reuso):
+- entrada NULA → reusa o literal canônico `select_null_expression` (InvalidArgument), canal
+  FrontierReport idêntico ao da irmã;
+- "padrão nulo" NÃO EXISTE como estado: `Pattern` é tipo-valor sem representações inválidas
+  (o default construído é `_`, que casa todo nó; `Alternative` vazio casa nada — ambos contratos
+  legítimos pinados). Criar um literal que nunca seria emitido violaria a regra 6 (fidelidade) e a
+  DEC-35 (sem aliases redundantes) — ausência documentada no bloco normativo do header, não linha
+  aspiracional na matriz. A linha existente de `failure_matrix.hpp` ganhou apenas comentário.
+
+**Pegadinha WL pinada (comportamento MEDIDO, não expectativa textual):** `Sin[x]^2` tem cabeça Power.
+Em SymMath, `sin(x)^2 == pow(sin(x), 2)` (nó `Pow`, raiz `fn_kind() == None`): um padrão de função
+NEGA a raiz (paridade com `Cases[Sin[z]^2, Sin[_]]` não pegar a raiz), mas o traversal pré-ordem
+ALCANÇA o nó filho `sin(x)` — resultado `{sin(x)}`. Pins em `tests/core_failure_channels_test.cpp`
+(três cenários: recusa/classe-L, pré-ordem+paridade engine↔seletor, pegadinha power-head) + paridade
+runtime↔norma em `core_failure_matrix_test.cpp`.

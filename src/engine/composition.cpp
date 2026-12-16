@@ -16,6 +16,7 @@
 #include "symmath/core/trap.hpp"
 #include "symmath/engine/composition.hpp"
 #include "symmath/engine/limits.hpp"
+#include "symmath/engine/patterns.hpp"  // [DEC-FUT-03] match(): matcher REAL reaproveitado, nao reescrito
 
 #include <optional>
 #include <vector>
@@ -34,6 +35,15 @@ void collect_matching(const Expression& expression, const ExpressionPredicate& p
   if (expression.is_null()) return;
   if (predicate(expression)) out.push_back(expression);
   for (const Expression& child : expression.args()) collect_matching(child, predicate, out);
+}
+
+// [DEC-FUT-03] Mesma coleta pre-order da irma acima com o casamento do motor de padroes no lugar
+// do predicado tipado: ordem canonica documentada no header (no corrente antes dos filhos).
+void collect_pattern_matches(const Expression& expression, const Pattern& pattern,
+                             std::vector<Expression>& out) {
+  if (expression.is_null()) return;
+  if (match(expression, pattern)) out.push_back(expression);
+  for (const Expression& child : expression.args()) collect_pattern_matches(child, pattern, out);
 }
 
 bool all_lists(const std::initializer_list<Expression>& operands) {
@@ -393,6 +403,27 @@ bool try_select_subexpressions(const Expression& expression, ExpressionPredicate
     return false;
   }
   collect_matching(expression, predicate, matches);
+  report = FrontierReport{expression, FailureKind::None, nullptr};  // vazio legitimo = classe-L
+  return true;
+}
+
+// [DEC-FUT-03] Face por PADRAO ESTRUTURAL: reusa o traversal pre-order acima + match() real de
+// patterns.hpp; `Pattern` é tipo-valor sem estado nulo => nenhum motivo novo nasceu aqui (ver
+// bloco normativo em composition.hpp e docs/MIGRATION.md). Gate/relatorio idênticos à irma.
+std::vector<Expression> select_subexpressions(const Expression& expression, const Pattern& pattern) {
+  std::vector<Expression> matches;
+  collect_pattern_matches(expression, pattern, matches);
+  return matches;
+}
+
+bool try_select_subexpressions(const Expression& expression, const Pattern& pattern,
+                               std::vector<Expression>& matches, FrontierReport& report) {
+  matches.clear();
+  if (expression.is_null()) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, "select_null_expression"};
+    return false;
+  }
+  collect_pattern_matches(expression, pattern, matches);
   report = FrontierReport{expression, FailureKind::None, nullptr};  // vazio legitimo = classe-L
   return true;
 }

@@ -118,3 +118,63 @@ Padroes do WL relevantos as 8 propostas de renome:
 | Renomes | Um canal de status nomeado so | Unificar em *_report |
 
 *Gerado em 2026-12-16 por consulta ao kernel local; todas as saidas citadas foram executadas.*
+---
+
+# APENDICE — CARD FUTUROS: evidencias WL e DECISOES DO DONO (2026-12-16)
+
+Sondagens executadas (`C:/Users/astro/cards_wl.wls`, kernel 12.3). Decisoes registradas
+por delegacao explicita do dono nesta data; formato DEC-* alinhado a convencao da casa.
+
+## DEC-FUT-01 — Polo de grau >= 3 em integrais definidas
+**Evidencia WL (medida):** o Wolfram Language trata TODOS os polos algébricos reais
+uniformemente, sem caso especial por grau:
+- `Integrate[1/(x^2-x-1),{x,-3,3}]` (raizes golden) -> `Integrate::idiv` "does not converge"
+- `Integrate[1/(x^4-x^3-1),{x,-2,2}]` (quartico irredutivel) -> idiv tambem
+- `PrincipalValue -> True` devolve forma EXATA com radiciais: `(29-12 Sqrt[5])/11 Log[...]`
+
+**Decisao:** manter o gate fail-closed atual (recusa nomeada para indecidiveis) como
+contrato estavel. O card Sturm/bisseção NAO e feature nova: é o que DESTRAVA o canal PV
+que ja existe mas fica inacessivel atrás do gate cego a irracionais. Sequencia registrada:
+(1) isolamento de raizes reais do denominador via Sturm/bisseção sobre DensePoly;
+(2) veredicto Divergent quando ha polo real interno (igualdade de tratamento com racionais);
+(3) PV opt-in publicando valor exato quando convergente em PV (precedente WL acima).
+Gatilho de execucao: proxima sobra de orcamento-TAMANHO ou primeiro consumidor real.
+Custo estimado herdado da auditoria SHC-248 shape-A: ~80-150 LOC.
+
+## DEC-FUT-02 — Corps dos metodos BDF / Rosenbrock
+**Evidencia WL (medida):** `Method -> "BDF"` aceito direto em problema stiff (lambda=-1000);
+opcao invalida gera mensagem que ENUMERA as validas
+(`NDSolve::moptx: ImplicitOrder is not one of {MaxDifferenceOrder, VariableStepCoefficients}`).
+
+**Decisao:** adiar corps (slots continuam recusando nomeadamente - NUM-03 preservada).
+Quando implementados, obrigar: (a) opcoes proprias por metodo; (b) erro nomeado que enumera
+o acepto (padrao moptx, ja imitado pelo bdmtd); (c) stiffness switching automatico apenas
+depois de criterio empírico publicado (alinha com OAD-017). Sem mudanca de API agora.
+
+## DEC-FUT-03 — select_subexpressions (face carimbo)
+**Evidencia WL (medida):** nao existe verbo dedicado - extracao eh COMPOSICAO de primitivas:
+`Extract[e, Position[e, Log[_]]]` e `Select[List @@ e, MatchQ[#, _Sin|_Log] &]`.
+Pegadinha registrada: `Cases[e, Sin[_]]` devolve {} porque `Sin[z]^2` tem cabeca Power.
+
+**Decisao (CORRIGIDA apos verificacao no codigo):** a face NAO e carimbo — `select_subexpressions`
+esta IMPLEMENTADA em src/engine/composition.cpp:381 (coleta por ExpressionPredicate tipado,
+via collect_matching) com canal try_select_subexpressions e recusa nomeada
+"select_null_expression"; vazio legitimo = classe-L documentada. O enumerador publico
+(Operation::SelectSubexpressions em status.cpp) casa com a funcao real.
+Lacuna REAL restante vs WL: selecao por PADRAO estrutural (em vez de lambda-predicado em C++).
+Card concreto: overload `select_subexpressions(expr, pattern)` apoiado no engine de patterns
+ja landado (patterns.hpp Fase 2+: match/match_with_bindings/match_q reais) — ~50-80 LOC
+reusando matcher + traversal existente. A pegadinha WL registrada (Sin[z]^2 tem cabeca Power)
+deve inspirar pin de paridade nos testes do card.
+
+## DEC-FUT-04 — fila "normatizar" do MIGRATION.md
+**Estado:** ~centenas de sitios usam reject()/reject_overflow() com prosa livre;
+composition.cpp:229 publica frase; fixed_point_structural_cycle sai com FailureKind::None.
+
+**Decisao:** SEM migracao em massa agora (custo-TAMANHO + risco de churn em goldens).
+Politica normativa: a matriz kFailureMatrix cobre somente motivos publicados por canais
+TIPADOS (*_report/FailureKind); prosa livre permanece fora da norma ate ser tocada por
+outro card (normatizar-on-touch). Os dois casos especiais ficam pinados como
+conhecidos-registrados, sem acao.
+
+*Apendice gerado em 2026-12-16; todas as saidas citadas foram executadas no kernel local.*

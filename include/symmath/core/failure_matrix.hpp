@@ -183,6 +183,9 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "fold_left_report"},
 
     // --- engine: faces try_* (validacao-sem-trap; FrontierReport opcional) ------------------
+    // [DEC-FUT-03] "select_null_expression" atende AS DUAS faces de select (predicado tipado E
+    // padrao estrutural): `Pattern` é tipo-valor sem estado nulo, logo NAO nasceu um motivo
+    // "pattern nulo" — reuso deliberado do literal canonico, nao alias redundante (ver MIGRATION.md).
     {FailureFamily::Engine, FailureKind::InvalidArgument, "select_null_expression",
      "try_select_subexpressions"},
     {FailureFamily::Engine, FailureKind::InvalidArgument, "map_thread_operand_not_a_list",

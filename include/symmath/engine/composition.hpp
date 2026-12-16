@@ -22,6 +22,7 @@
 
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"  // FailureKind/FrontierReport — canal BUG-11
+#include "symmath/engine/patterns.hpp"  // Pattern/MatchResult — casamento REAL da face DEC-FUT-03
 #include "symmath/engine/traversal.hpp"  // LevelSpec
 
 namespace symmath {
@@ -139,6 +140,28 @@ SYMMATH_API bool try_map_thread(ExprMultiFunction function,
 // correspondencias ZERO permanecem sucesso legitimo (classe-L: procurei e nada achei != erro).
 SYMMATH_API bool try_select_subexpressions(const Expression& expression,
                                            ExpressionPredicate predicate,
+                                           std::vector<Expression>& matches, FrontierReport& report);
+
+// [DEC-FUT-03] Selecao por PADRAO ESTRUTURAL: mesma semantica da irma de predicado acima
+// (pre-order canônico — o no corrente ANTES dos filhos, na ordem dos args; copia imutavel;
+// zero correspondencias = vetor vazio), mas o filtro e um `Pattern` casado pelo motor REAL de
+// match() de patterns.hpp — nenhum matcher paralelo foi escrito aqui.
+// Ausencia nomeada: `Pattern` e tipo-VALOR SEM estado nulo (o default eh `_`, casa qualquer no),
+// logo NAO existe motivo "pattern nulo" na norma; a unica recusa desta sobrecarga continua sendo
+// a ENTRADA NULA, reusando o literal canonico ja normatizado "select_null_expression"
+// (DEC-35: sem alias redundante; decisao registrada em docs/MIGRATION.md).
+// Pegadinha WL pinada (docs/consulta_wolfram_decisoes.md DEC-FUT-03): sin(x)^2 tem cabeca Power —
+// a raiz NAO case com padrao de funcao; a subexpressao interna sin(x) segue alcancada pelo traversal.
+// Ex.: select_subexpressions(pow(sin(x),2), satisfying(eh_sen)) devolve {sin(x)}, nao {} nem a raiz.
+SYMMATH_API std::vector<Expression> select_subexpressions(const Expression& expression,
+                                               const Pattern& pattern);
+
+// Variante com canal NOMEADO (norma A1/MIGRATION.md): entrada nula -> InvalidArgument
+// "select_null_expression" (literal REUSOTADO, ver bloco acima) com matches limpo; zeros
+// casos seguem sucesso classe-L (report.failure None, reason nullptr) — paridade integral com a
+// irma de predicado (mesmo contrato, segundo filtro).
+SYMMATH_API bool try_select_subexpressions(const Expression& expression,
+                                           const Pattern& pattern,
                                            std::vector<Expression>& matches, FrontierReport& report);
 
 // [BUG-11b (=F13)] Canal de falha NOMEADO para as rotas de composicao SEM iteracao deterministica

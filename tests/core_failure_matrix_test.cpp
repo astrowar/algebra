@@ -19,6 +19,7 @@
 #include "harness.hpp"
 
 #include "symmath/core/failure_matrix.hpp"
+#include "symmath/engine/patterns.hpp"  // [DEC-FUT-03] paridade da face seletora por padrao
 
 #include <algorithm>
 #include <string>
@@ -144,6 +145,16 @@ void test_paridade_runtime_engine() {
   check(!ok && selected.failed(), "select com entrada nula marca recusa no canal adjunto (M3/A5)");
   check(failure_matrix_lookup(selected.reason) != nullptr,
         "motivo de try_select_subexpressions esta normatizado");
+  // [DEC-FUT-03] a sobrecarga POR PADRAO tem o MESMO gate e o MESMO literal canonico:
+  // `Pattern` é tipo-valor sem estado nulo, logo nenhum motivo novo nasceu nesta missão
+  // (DEC-35: sem alias redundante; ausência documentada em docs/MIGRATION.md).
+  FrontierReport pattern_selected;
+  const bool ok_pattern = try_select_subexpressions(
+      Expression(), of_type(NodeType::Fn), matches, pattern_selected);
+  check(!ok_pattern && pattern_selected.failed(),
+        "select por padrao com entrada nula tambem marca recusa (mesmo contrato A1)");
+  check(std::string(pattern_selected.reason) == "select_null_expression",
+        "[DEC-FUT-03] face de padrao reusota o literal canonico existente (nenhum motivo orphan novo)");
 }
 
 void test_paridade_runtime_linalg_numeric() {
