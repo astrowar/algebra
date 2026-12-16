@@ -1759,6 +1759,39 @@ void test_shc137_recusa_degeneradas_definidas() {
         "[SHC-137 vizinho] T≠0 (x²+4x+5) segue fechando — o guard não mata a família legítima R12");
 }
 
+// --- [SHC-138] RECUSA-tipada de átomos div-zero na linha ∫c dx -------------------------------
+// Auditoria ciclo-23 mediu: integrate(1/(x-x)) publicava Closed add(mul(pow(0,-1),x),C) — o status
+// Closed ("convergência verificada") sobre integrando-identicamente-indefinido EXCEDE o provado, e
+// o oráculo confirmava por igualdade-estrutural-do-MESMO-átomo-inválido (prova cega para domínio).
+// NÃO há verdade-fechável aqui: recusa É o esperado-correto (ausência-sobre-suposição DEC-04).
+// Guard R1 wira o princípio-já-canônico-da-casa (BUG-22: pow(0,-1) jamais publica valor na simplify)
+// à rota row_constant — cobre a FAMÍLIA cross-portas, mesmo-princípio-do-SHC-137 (soundness>vacância).
+void test_shc138_recusa_atomo_div_zero_constante() {
+  const Expression x = X();
+  const Expression colapso = make_add({x, -x});                     // fold: x−x → 0 antes das linhas
+  const std::vector<Expression> invalidas{
+      number(1) / colapso,                                          // central auditado → pow(0,-1)
+      make_pow(number(0), rational(-2, 1)),                         // pow(0,-2) direto
+      make_mul({number(1), number(1) / colapso})};   // wrapper ×1 análogo
+  for (const Expression& invalida : invalidas) {
+    const IntegrationResult r = integrate(invalida, x);
+    check(r.status != IntegrationStatus::Closed || r.value.is_null(),
+        "[SHC-138] integrando-colapsado-em-div-zero NÃO publica Closed com átomo inválido "
+        "(recusa tipada substitui; não-há-verdade-fechável — recusa é o correto)");
+  }
+  // NEGATIVOS nomeados: a irmã x/(x-x) SEGUE recusando idêntica (assimetria pré-existente preservada
+  // enquanto o guard não-alcança-a-rota-dela — registrado, não-flipada); constantes legítimas seguem.
+  const IntegrationResult irma = integrate(x / colapso, x);
+  check(irma.status != IntegrationStatus::Closed || irma.value.is_null(),
+        "[SHC-138 negativo] x/(x-x) permanece recusada (irmã medida pelo auditor, intacta)");
+  const IntegrationResult legitima = integrate(make_mul({number(3), X()}), x);
+  const Expression esperada =
+      make_add({make_mul({rational(3, 2), make_pow(x, number(2))}), symbol("C")});
+  check(legitima.status == IntegrationStatus::Closed && legitima.value == esperada,
+        "[SHC-138 drift-zero] ∫3x fecha ESTRUTURALMENTE-idêntico pós-guard (família-legítima intocada)");
+}
+
+
 static int symmath_suite_calculus_integral_series() {
   std::cout << "SymMath " << symmath_version() << " — modulo calculus-integral-series\n";
   register_scenario_groups();
@@ -1830,6 +1863,7 @@ void register_unit_scenarios() {
   scenario("unidade5_recorrencias_pares", test_unidade5_recorrencias_pares);
   scenario("unidade5_recorrencias_impares", test_unidade5_recorrencias_impares);
   scenario("unidade6_sqrt_quadraticas", test_unidade6_sqrt_quadraticas); scenario("shc137_recusa_degeneradas", test_shc137_recusa_degeneradas_definidas);   // [SHC-137] irmãs-c23 viraram recusa-tipada
+  scenario("shc138_recusa_div_zero", test_shc138_recusa_atomo_div_zero_constante);   // [SHC-138] átomos div-zero na linha ∫c dx
   scenario("unidade6_ausencias", test_unidade6_ausencias);
   scenario("unidade7_definicao_produto_soma", test_unidade7_definicao_produto_soma);
   scenario("unidade7_produto_quadrados_resolvido", test_unidade7_produto_quadrados_resolvido);

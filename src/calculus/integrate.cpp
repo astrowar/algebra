@@ -124,8 +124,27 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
                                               const calc_integ::IntegrationTrail& trail, const IntegrateOptions& options);
 
+// [SHC-138 S2-adjacente] Guard fail-closed: a linha ∫c dx NÃO publica quando o integrando
+// colapsado-em-div-zero carrega átomo pow(0,−k), k∈ℤ⁺ — não-há-verdade-fechável (status Closed
+// sobre integrando-indefinido EXCEDE o provado; o oráculo-confirmava por igualdade-estrutural-do-MESMO
+// átomo, cego para domínio). Precedente-da-casa: BUG-22 establishou pow(0,−1) como-jamais-publicado
+// na simplify; aqui wire-análogo cobre a FAMÍLIA cross-portas (mesmo-princípio-do-SHC-137).
+// A política-de-polos-completa é do SHC-135 (gatilho-incondito — NÃO aberto aqui).
+bool carries_div_zero_atom(const Expression& e) {
+  if (e.is_null()) return false;
+  if (e.type() == NodeType::Pow && e.args().size() == 2) {
+    const auto base = e.args()[0].try_rational();
+    const auto exponent = e.args()[1].try_rational();
+    if (base && base->is_zero() && exponent && exponent->is_negative()) return true;
+  }
+  for (const Expression& child : e.args())
+    if (carries_div_zero_atom(child)) return true;
+  return false;
+}
+
 // ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
+  if (carries_div_zero_atom(e)) return std::nullopt;   // [SHC-138] recusa tipada
   return calc_detail::fold_exact(make_mul({e, x}));
 }
 
