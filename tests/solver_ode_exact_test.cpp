@@ -673,6 +673,177 @@ void edo009_5_controles_negativos() {
         " gate de ordem morreu (pré-fatia: NotSupported); recusa NÃO é resposta p/ q=0");
 }
 
+// ==== SHC-109v2 — wiring-do-oráculo-de-equivalência no provador-de-resíduo ====
+// Lote-v2 após veredito QA RETURNED em b3aa099 (tmp/qa-s109/REPORT.md): mesmas duas causas de
+// wiring, com as correções-de-causa autorizadas: (a) boundary-de-recurso de full_simplify devolve
+// NULL ⇒ guard-null restaura a semantics-pré-fix (FINDING-1 S1: abort via make_mul→trap); (b)
+// reescrita-full_simplify só entra como forçante da variação sob PROVA equivalent(cleaned≡original)
+// do oráculo existente — sem prova, recusa-nomeada ResourceLimit (FINDING-2: regressão-de-
+// publicacao cos²−sin²; medido: equivalent(cos(2x),cos²−sin²)=TRUE nas 2 direções). Aditivo-
+// publicante nos flips centrais (C17-01..03); publicação-correta-hoje não muda de caminho.
+namespace {
+
+Expression cos_sq(const Expression& angle) { return pow(cos(angle), number(2)); }
+Expression sin_sq(const Expression& angle) { return pow(sin(angle), number(2)); }
+
+OdeSpec unit_freq_second_order(Expression forcing) {
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = {number(1), number(0), number(1)};   // r²+1 ⇒ base {cos x, sin x}
+  spec.qx = std::move(forcing);
+  return spec;
+}
+
+// Conferência INDEPENDENTE (host stdlib, numeric-evidence): espota as constantes p/ 0 e confere
+// y''+y−q num ponto contra o RHS direto. Ponto é RACIONAL EXATO (number(double) truncaria via
+// long long — armadilha medida na v1).
+bool zero_member_residual_at(const SymbolicOdeResult& res, const Expression& point,
+                             double point_value, double (*rhs)(double)) {
+  if (res.constants.size() != 2 || res.family.is_null()) return false;
+  const std::vector<Replacement> zero_c{
+      {symbol(res.constants[0]), number(0)}, {symbol(res.constants[1]), number(0)}};
+  const Expression member = substitute(res.family, zero_c);
+  const double second = evaluate_numeric(
+                            substitute(differentiate(member, X(), 2), X(), point))
+                            .numeric_payload();
+  const double value = evaluate_numeric(substitute(member, X(), point)).numeric_payload();
+  return std::abs(second + value - rhs(point_value)) < 1e-9;
+}
+
+double pythag_rhs(double t) {   // cos²t+sin²t à mão via stdlib (vale 1 por identidade)
+  return std::cos(t) * std::cos(t) + std::sin(t) * std::sin(t);
+}
+
+double squared_sin_rhs(double t) { return std::sin(t) * std::sin(t); }
+
+double cosminus_sin_rhs(double t) {   // A16: cos²t−sin²t = cos(2t) (referência SymPy verificada)
+  return std::cos(t) * std::cos(t) - std::sin(t) * std::sin(t);
+}
+
+}  // namespace
+
+void edo006_6_pitagorico_duas_orientacoes() {
+  group("edo006_6_pitagorico_duas_orientacoes");
+  // FLIP medido C17-01↔C17-02: a MESMA EDO publicava só no spelling sin-primeiro. Referência
+  // independente (SymPy dsolve): y = C₁cos x + C₂sin x + 1 (QA confirmou a família legítima).
+  const SymbolicOdeResult cos_first =
+      symmath::ode_solve_exact(unit_freq_second_order(make_add({cos_sq(X()), sin_sq(X())})));
+  check(cos_first.residual_verified && !cos_first.family.is_null(),
+        "SHC-109 FLIP: y''+y=cos²x+sin²x PUBLICA com prova de resíduo"
+        " (pré-wiring medido: ResourceLimit, C17-01)");
+  check(cos_first.constants.size() == 2,
+        "característica intacta na publicação: r²+1 ⇒ exatamente 2 constantes frescas");
+  check(zero_member_residual_at(cos_first, rational(3, 5), 0.6, pythag_rhs),
+        "membro C=0 satisfaz y''+y=cos²+sin² em x=3/5 contra stdlib (numeric-evidence)");
+  const SymbolicOdeResult sin_first =
+      symmath::ode_solve_exact(unit_freq_second_order(make_add({sin_sq(X()), cos_sq(X())})));
+  check(sin_first.residual_verified && !sin_first.family.is_null() &&
+            sin_first.constants.size() == 2,
+        "espelho sin²+cos² SEGUE publicando (comportamento-correto-hoje preservado)");
+  check(zero_member_residual_at(sin_first, rational(3, 5), 0.6, pythag_rhs),
+        "espelho: membro C=0 satisfaz a EDO no mesmo ponto (numeric-evidence)");
+  // Simetria medida: as duas ortografias publicam a MESMA família (spelling não decide mais).
+  check(symmath::format(cos_first.family) == symmath::format(sin_first.family),
+        "as duas orientações publicam famílias IDÊNTICAS (spelling não decide mais o desfecho)");
+}
+
+void edo006_6_pitagorico_rhs_reduzido() {
+  group("edo006_6_pitagorico_rhs_reduzido");
+  // FLIP medido C17-03: o RHS JÁ-reduzido recusava (resíduo exige cos²+sin²−1≡0 que
+  // full_simplify não fecha; equivalente DA CASA fecha — medido nas 2 orientações).
+  const SymbolicOdeResult res = symmath::ode_solve_exact(unit_freq_second_order(number(1)));
+  check(res.residual_verified && !res.family.is_null(),
+        "SHC-109 FLIP: y''+y=1 PUBLICA com prova de resíduo"
+        " (pré-wiring medido: ResourceLimit, C17-03)");
+  check(res.constants.size() == 2, "característica intacta: 2 constantes frescas");
+  auto unit_rhs = [](double) { return 1.0; };
+  check(zero_member_residual_at(res, rational(2, 5), 0.4, unit_rhs),
+        "membro C=0 satisfaz y''+y=1 em x=2/5 contra constante escrita à mão (numeric-evidence)");
+}
+
+// PIN da regressão FINDING-2 (QA-s109): y''+y=cos²x−sin²x PUBLICAVA pré-b3aa099 com família
+// conferida por SymPy externo e RECUSAVA pós-v1 (full_simplify reescrevia o forçante p/ cos(2x)
+// SEM prova de preservação-de-spelling). No lote-v2 a reescrita só entra sob prova
+// equivalent(cos(2x)≡cos²−sin²) — medido TRUE — e a publicação volta.
+void edo006_6_pitagorico_cos_menos_sen() {
+  group("edo006_6_pitagorico_cos_menos_sen");
+  const SymbolicOdeResult res = symmath::ode_solve_exact(
+      unit_freq_second_order(make_add({cos_sq(X()), make_mul({number(-1), sin_sq(X())})})));
+  check(res.residual_verified && !res.family.is_null() && res.constants.size() == 2,
+        "PIN A16 (QA FINDING-2): y''+y=cos²x−sin²x VOLTA a PUBLICAR com prova de resíduo"
+        " (regressão-de-publicação corrigida pela gate-de-equivalência)");
+  check(zero_member_residual_at(res, rational(3, 5), 0.6, cosminus_sin_rhs),
+        "membro C=0 satisfaz y''+y=cos²−sin² em x=3/5 contra stdlib (numeric-evidence)");
+}
+
+// NEGATIVO tipado do input-exato-de-98-nós do QA (logs/null_h1.txt): full_simplify devolve NULL
+// (fronteira-de-recurso) e o lote-v2 devolve AUSÊNCIA TIPADA — nunca abort (FINDING-1 S1:
+// pré-v2 este input matava o processo via make_mul→push_operand→trap em NO_EXCEPTIONS).
+void edo006_6_pitagorico_boundary_de_recurso() {
+  group("edo006_6_pitagorico_boundary_de_recurso");
+  const Expression e = exp(X());
+  const Expression c2 = cos(make_mul({number(2), X()}));
+  const Expression termo_a = make_mul({make_add({number(2), e}), make_add({e, number(1)})});
+  const Expression termo_b = make_add({make_mul({make_add({X(), c2}), make_add({c2, number(1)})}),
+                                       number(1)});
+  OdeSpec spec = unit_freq_second_order(pow(make_mul({termo_a, termo_b}), number(2)));
+  const SymbolicOdeResult res = symmath::ode_solve_exact(spec);
+  check(typed_absence(res) && !res.residual_verified,
+        "PIN F1 (QA FINDING-1): forçante-de-98-nós que esgota o normalizador ⇒ ausência tipada,"
+        " jamais abort do processo (rc=127 pré-v2) nem valor fabricado");
+}
+
+void edo006_6_pitagorico_controles_negativos() {
+  group("edo006_6_pitagorico_controles_negativos");
+  // NEGATIVO C17-05: ângulos distintos não formam identidade — o oráculo NÃO inventa equivalência.
+  const SymbolicOdeResult non_identity = symmath::ode_solve_exact(
+      unit_freq_second_order(make_add({cos_sq(X()), sin_sq(make_mul({number(2), X()}))})));
+  check(typed_absence(non_identity),
+        "cos²x+sin²2x NÃO é identidade ⇒ ausência tipada (controle soundness pós-wiring)");
+  // NEGATIVO lateral: forçante não-elementar segue recusando na camada de primitivas.
+  const SymbolicOdeResult non_elementary =
+      symmath::ode_solve_exact(unit_freq_second_order(exp(pow(X(), 2))));
+  check(typed_absence(non_elementary),
+        "forçante e^{x²} segue RECUSANDO tipadamente (rota de primitivas intocada)");
+  // ALCANCE declarado (medido): wrapper-Mul (C17-04) e coeficientes mistos seguem recusando —
+  // recusa honesta, nomeada.
+  const SymbolicOdeResult scalar_wrapped = symmath::ode_solve_exact(
+      unit_freq_second_order(make_mul({number(2), make_add({cos_sq(X()), sin_sq(X())})})));
+  check(typed_absence(scalar_wrapped),
+        "2·(cos²+sin²): wrapper-Mul fora do padrão ⇒ ausência tipada (alcance declarado C17-04)");
+  const SymbolicOdeResult mixed_coeffs = symmath::ode_solve_exact(
+      unit_freq_second_order(make_add({make_mul({number(2), cos_sq(X())}),
+                                       make_mul({number(3), sin_sq(X())})})));
+  check(typed_absence(mixed_coeffs),
+        "2cos²+3sin² não é identidade piragórica pura ⇒ ausência tipada (alcance declarado)");
+}
+
+// Vizinho DENTRO do alcance piragórico: y''+y=sin²x publica; referência externa congelada
+// (tmp/exec-shc-109/verify_sin2.py): yp ≡ −sen²x/3+2/3, resíduo simbólico EXATO 0.
+void edo006_6_pitagorico_vizinho_sin_quadrado() {
+  group("edo006_6_pitagorico_vizinho_sin_quadrado");
+  const SymbolicOdeResult res =
+      symmath::ode_solve_exact(unit_freq_second_order(sin_sq(X())));
+  check(res.residual_verified && !res.family.is_null() && res.constants.size() == 2,
+        "vizinho piragórico: y''+y=sin²x PUBLICA com prova de resíduo"
+        " (pré-wiring medido: ResourceLimit)");
+  check(zero_member_residual_at(res, rational(2, 5), 0.4, squared_sin_rhs),
+        "membro C=0 satisfaz y''+y=sin²x em x=2/5 contra stdlib (numeric-evidence)");
+}
+
+// Segundo registro no MESMO TU (portão function_length: cada função de suíte ≤30 linhas) — a
+// lista original de edo006/edo009 permanece byte-idêntica aos pins existentes.
+static int symmath_suite_solver_ode_pitagorico() {
+  edo006_6_pitagorico_duas_orientacoes();
+  edo006_6_pitagorico_rhs_reduzido();
+  edo006_6_pitagorico_cos_menos_sen();
+  edo006_6_pitagorico_boundary_de_recurso();
+  edo006_6_pitagorico_controles_negativos();
+  edo006_6_pitagorico_vizinho_sin_quadrado();
+  return report("edo006 pitagorico-oraculo-v2");
+}
+
 }  // namespace
 
 static int symmath_suite_solver_ode_exact() {
@@ -706,3 +877,4 @@ static int symmath_suite_solver_ode_exact() {
 }
 
 SYM_MATH_REGISTER("solver_ode_exact", "solver", symmath_suite_solver_ode_exact)
+SYM_MATH_REGISTER("solver_ode_pitagorico", "solver", symmath_suite_solver_ode_pitagorico)

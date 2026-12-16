@@ -21,7 +21,7 @@
 #include "symmath/calculus/differentiate.hpp"  // differentiate(e, x, ordem)
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
 #include "symmath/linalg/solve.hpp"            // coefficient_arrays + linear_solve (sistema das constantes)
-#include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
+#include "symmath/core/equivalence.hpp"        // structural_less (chaves) + equivalent (prova-de-resíduo, SHC-109)
 #include "symmath/core/identifier_generator.hpp"
 
 #include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
@@ -422,6 +422,17 @@ bool residual_candidate_zero(const Expression& candidate) {
   return combined_coefficients_vanish(candidate);
 }
 
+// Camada-final do provador-de-resíduo (SHC-109): consulta o oráculo `equivalent` DA PRÓPRIA CASA
+// sobre a forma JÁ-simplificada do resíduo — onde a identidade piragórica-com-offset fica visível
+// como pow(sin,2)+pow(cos,2)−1, que o motor prova nas duas orientações (medido: a forma crua com
+// produtos aninhados NÃO fecha no normalizador; a simplificada fecha; equivalent(null,·)=false é
+// seguro — auditado pelo QA-s109). Ausência ≠ palpite: equivalente devolve true só sob prova
+// (D3/EQU-001), e roda DEPOIS das camadas locais baratas — publicação-correta-hoje não muda de
+// caminho; somente recusas-honestas ganham chance de prova.
+bool residual_oracle_zero(const Expression& simplified_residual) {
+  return equivalent(simplified_residual, number(0));
+}
+
 bool residual_is_zero(const Expression& residual) {
   if (residual.is_null()) return false;
   const Expression simplified = full_simplify(residual);
@@ -430,9 +441,12 @@ bool residual_is_zero(const Expression& residual) {
   if (residual_candidate_zero(normalized)) return true;
   if (combined_coefficients_vanish(residual)) return true;
   const Expression expanded = complex_expand(simplified);
-  if (expr_equal(expanded, simplified)) return false;
-  return residual_candidate_zero(full_simplify(expanded)) ||
-         residual_candidate_zero(normalize_powers(expanded));
+  if (!expr_equal(expanded, simplified)) {
+    if (residual_candidate_zero(full_simplify(expanded)) ||
+        residual_candidate_zero(normalize_powers(expanded)))
+      return true;
+  }
+  return residual_oracle_zero(simplified);
 }
 
 Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {
@@ -866,6 +880,45 @@ Expression collapse_pythagorean(const Expression& expression) {
   return kept.size() == 1 ? kept[0] : make_add(kept);
 }
 
+// SHC-109v2 (aditivo-publicante; lote-v2 após QA RETURNED em b3aa099): forcante-limpo para o
+// oráculo de integração, como CADEIA DE CANDIDATOS em ordem de preferência:
+//   1. colapso local casou ⇒ único candidato, resultado VERBATIM (rota-antiga byte-idêntica);
+//   2. caso contrário full_simplify: NULL (fronteira-de-recurso do normalizador) ou mesma árvore
+//      ⇒ candidato = qx cru (correção-de-causa FINDING-1: null vazava p/ make_mul→push_operand→
+//      trap = abort em NO_EXCEPTIONS);
+//   3. reescrita que MUDA a spelling só entra como 1º candidato sob prova equivalent(cleaned ≡
+//      original) do oráculo existente (correção-de-causa FINDING-2); sem prova ⇒ ok=false =
+//      recusa-nomeada ResourceLimit na camada chamada. MEDIDO: com a prova fechando,
+//      ∫sen·cos(2x) ainda fica UNAVALUATED no oráculo de integração — daí o qx cru segue na
+//      cadeia como ÚLTIMO candidato: restaura EXATAMENTE a capacidade-pré-b3aa099 da classe
+//      FINDING-2 (cos²−sin² resolvia pela forma-crua) sem perder os flips (canonical-first).
+//      Qualquer candidato só publica se o gate-final de resíduo provar contra o spelling ORIGINAL.
+struct CleanForcing {
+  bool ok = false;
+  std::vector<Expression> candidates;
+};
+
+CleanForcing clean_forcing(const Expression& qx) {
+  CleanForcing out;
+  const Expression collapsed = collapse_pythagorean(qx);
+  if (!expr_equal(collapsed, qx)) {
+    out.ok = true;
+    out.candidates.push_back(collapsed);
+    return out;
+  }
+  const Expression canonical = full_simplify(qx);
+  if (canonical.is_null() || expr_equal(canonical, qx)) {
+    out.ok = true;
+    out.candidates.push_back(qx);
+    return out;
+  }
+  if (!equivalent(canonical, qx)) return out;   // reescrita sem prova ⇒ ausência tipada adiante
+  out.ok = true;
+  out.candidates.push_back(canonical);
+  out.candidates.push_back(qx);                 // fallback-capacidade: rota-pré-v1 preservada
+  return out;
+}
+
 // Primitivas da variacão: J1=∫y2·q/W e J2=∫y1·q/W em formas limpas (piragórico colapsado; o
 // Wronskiano cru com dupla negação quebrava o casamento do oráculo — medido na fase .6). O W é
 // propositalmente NÃO portão: sin²+cos²≠1 não colapsa na simplificação da casa, mas a família só
@@ -883,24 +936,32 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
                                          const HomogeneousBasis& homogeneous,
                                          const Expression& variable) {
   VariationPrimitives primitives;
+  const CleanForcing forcing = clean_forcing(spec.qx);
+  if (!forcing.ok) {
+    primitives.failure = FailureKind::ResourceLimit;   // reescrita sem prova ⇒ ausência tipada
+    return primitives;
+  }
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   const Expression wronskian = collapse_pythagorean(
       full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable)));
-  const Expression forcing = collapse_pythagorean(spec.qx);   // forma limpa p/ o oráculo
-  const IntegrationResult j_first =
-      integrate(make_mul({homogeneous.basis[1], forcing}) / wronskian, variable, options);
-  const IntegrationResult j_second =
-      integrate(make_mul({homogeneous.basis[0], forcing}) / wronskian, variable, options);
-  primitives.ok = integrable_step(j_first) && integrable_step(j_second);
-  if (!primitives.ok) {
+  for (const Expression& form : forcing.candidates) {
+    const IntegrationResult j_first =
+        integrate(make_mul({homogeneous.basis[1], form}) / wronskian, variable, options);
+    const IntegrationResult j_second =
+        integrate(make_mul({homogeneous.basis[0], form}) / wronskian, variable, options);
+    if (integrable_step(j_first) && integrable_step(j_second)) {
+      primitives.j_first = j_first.value;
+      primitives.j_second = j_second.value;
+      primitives.conditions = conjunction(j_first.conditions, j_second.conditions);
+      primitives.ok = true;
+      return primitives;
+    }
     primitives.failure = j_first.resolved() ? j_second.failure : j_first.failure;
-    if (primitives.failure == FailureKind::None) primitives.failure = FailureKind::NotSupported;
-    return primitives;
   }
-  primitives.j_first = j_first.value;
-  primitives.j_second = j_second.value;
-  primitives.conditions = conjunction(j_first.conditions, j_second.conditions);
+  if (!primitives.ok) {
+    if (primitives.failure == FailureKind::None) primitives.failure = FailureKind::NotSupported;
+  }
   return primitives;
 }
 
@@ -985,23 +1046,39 @@ HighOrderVariation high_order_variation(const OdeSpec& spec,
   options.constants = ConstantPolicy::None;
   const auto rows = wronskian_rows(homogeneous.basis, variable);
   const Expression wronskian = collapse_pythagorean(full_simplify(local_determinant(rows)));
-  const Expression forcing = collapse_pythagorean(spec.qx);
+  const CleanForcing forcing = clean_forcing(spec.qx);
+  if (!forcing.ok) {
+    built.failure = FailureKind::ResourceLimit;   // reescrita sem prova ⇒ ausência tipada
+    return built;
+  }
   std::vector<Expression> terms;
   Assumptions conditions;
-  for (std::size_t k = 0; k < homogeneous.basis.size(); ++k) {
-    const IntegrationResult piece =
-        integrate(variation_cofactor_term(rows, k, wronskian, forcing), variable, options);
-    if (!integrable_step(piece)) {
-      built.failure = piece.failure != FailureKind::None ? piece.failure
-                                                         : FailureKind::NotSupported;
-      return built;
+  FailureKind last_failure = FailureKind::None;
+  for (const Expression& form : forcing.candidates) {
+    std::vector<Expression> candidate_terms;
+    Assumptions candidate_conditions;
+    bool closed = true;
+    for (std::size_t k = 0; k < homogeneous.basis.size(); ++k) {
+      const IntegrationResult piece =
+          integrate(variation_cofactor_term(rows, k, wronskian, form), variable, options);
+      if (!integrable_step(piece)) {
+        closed = false;
+        last_failure = piece.failure != FailureKind::None ? piece.failure
+                                                          : FailureKind::NotSupported;
+        break;
+      }
+      candidate_terms.push_back(make_mul({homogeneous.basis[k], piece.value}));
+      candidate_conditions = conjunction(candidate_conditions, piece.conditions);
     }
-    terms.push_back(make_mul({homogeneous.basis[k], piece.value}));
-    conditions = conjunction(conditions, piece.conditions);
+    if (!closed) continue;   // próxima forma da cadeia (fallback-capacidade, ver clean_forcing)
+    terms = std::move(candidate_terms);
+    conditions = candidate_conditions;
+    built.particular = make_add(terms);
+    built.conditions = conditions;
+    built.ok = true;
+    return built;
   }
-  built.particular = make_add(terms);
-  built.conditions = conditions;
-  built.ok = true;
+  built.failure = last_failure != FailureKind::None ? last_failure : FailureKind::ResourceLimit;
   return built;
 }
 
