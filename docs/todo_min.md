@@ -29,7 +29,7 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Despachável sem decisão nova (backlog puro, zona livre)
 
-- SHC-098 — **LANDADO** (`77239a8`): row_pow_parametric no dispatch Pow (+15/−0), RED 14-falhas, esperados sympy-exatos, gate mesclado verde 31/31, Δ+144B module_budget. Risco MEDIUM ⇒ QA-adversarial em curso (qa-s098); permanência condicional ao veredito.
+- SHC-098 — **LANDADO** (`77239a8`): row_pow_parametric no dispatch Pow (+15/−0), RED 14-falhas, esperados sympy-exatos, gate mesclado verde 31/31, Δ+144B module_budget. QA VEREDITO **APPROVED** (zero S1/S2/S3; 15×54 pontos exatos independentes) ⇒ LOTE PERMANENTE. Follow-up registrado: S4-N1 coerência nonzero(slope).
 
 - ~~SHC-046 follow-up~~ — EM VOO desde 2026-12-16 (ver seção acima): guard de word-size da base e exponentiação binária em `exact_rational_power` (src/numeric/num_detail.cpp:70).
 - SHC-091..SHC-095 (auditoria ciclo 14) — backlogs numerados com gatilhos: canal-de-domínio-ramo-gated (DEC-66) · reach-map descritores (Legendre/Hermite) · forcantes-com-raízes-complexos-na-variação · Bernoulli/Riccati-com-verificação-DEC-39 · integral-de-cot-na-separável. Backlogs-sem-DEC: CAND-D/I/J.
