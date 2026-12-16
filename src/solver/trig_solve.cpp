@@ -273,15 +273,6 @@ std::vector<Expression> base_angles(FnKind kind, const Expression& value,
   return {arctan(value) + shift};
 }
 
-std::vector<std::vector<Replacement>> replacements_for(const Expression& unknown, FnKind kind,
-                                                       const Expression& value,
-                                                       const Expression& shift) {
-  std::vector<std::vector<Replacement>> generators;
-  for (const Expression& angle : base_angles(kind, value, shift))
-    generators.push_back({Replacement{unknown, angle}});
-  return generators;
-}
-
 constexpr const char* k_complete_note =
     "F2-B/C: c racional concreto dentro do range da familia => Complete com geradores "
     "publicados + integer(k)";
@@ -297,65 +288,62 @@ const char* family_stage(FnKind kind) {
   }
 }
 
-// Dobra MONO-TERMO (sub-lotes B/C): argumento = incógnita NUA; período 2π em sin/cos e π em
-// tan (período pinado — pegadinha da tabela prep §3 linha 6).
-std::optional<SolutionSet> trig_mono_folder(const Expression& difference,
-                                            const Expression& unknown, FnKind kind) {
+// [R2-TRG-4] Núcleo ÚNICO parametrizado compartilhado pelas dobras MONO-TERMO (sub-lotes B/C,
+// argumento NUA) e ARGUMENTO AFIM (sub-lote C, prep §3 linha 7): as duas dobras seguiam o mesmo
+// esqueleto (split -> leitura afim opcional -> rhs literal -> refutacao |c|>1 -> parametro fresco
+// -> geradores por angulo-base -> gated_family), diferindo apenas em (flag afim, estagio de trace,
+// escala 1/a e offset b). A indirection extra em runtime e aceita pelo objetivo de TAMANHO; a
+// ORDEM de decisoes, os estagios de trace e as formas publicadas sao byte-idênticas às duas
+// funções anteriores (pins trig*/solve* inalterados).
+//
+// Mono (flag falsa): período 2π em sin/cos e π em tan (período pinado — pegadinha da tabela prep
+// §3 linha 6). Afim (flag verdadeira): sin/cos/tan(a·x+b)=c com a∈Q\{0} e b concreto; escala de
+// período publicada pelo denominador em Q exato: x=(ângulo−b)/a, com 1/a via canon_rat_div/
+// canon_rat_expr (ex.: sin(2x−π/3)=0 ⇒ rede π/6+πk/2). GAP-AB/SHC-054: tan entra por esta MESMA
+// machinery; só o período muda (π, não 2π) e a refutação |c|>1 é podada — espelho do gate do mono
+// (tan sobrejetiva em ℝ, sem caso vazio por range).
+std::optional<SolutionSet> trig_family_folder(const Expression& difference,
+                                              const Expression& unknown, FnKind kind,
+                                              bool affine_argument, const char* stage) {
   std::vector<Expression> rest;
   Expression argument;
-  if (!split_trig_difference(difference, kind, unknown, false, rest, argument))
+  if (!split_trig_difference(difference, kind, unknown, affine_argument, rest, argument))
     return std::nullopt;
+  std::optional<AffineArgument> affine;
+  std::optional<Rational> inverse;
+  if (affine_argument) {
+    affine = read_affine(argument, unknown);   // a/b símbolo => sub-lote D
+    if (!affine) affine = read_affine_folded(argument, unknown);   // [G1]: retry c/ sinal dobrado via expand_all
+    if (!affine) return std::nullopt;
+    inverse = canon_rat_div(Rational{1}, affine->coefficient);   // a≠0 estrutural
+    if (!inverse) return std::nullopt;
+  }
   const auto literal = literal_rhs(rest);
   if (kind != FnKind::Tan)   // tan é sobrejetiva em ℝ: não há caso |c|>1
-    if (const auto empty = proved_out_of_range(literal, difference, family_stage(kind)))
+    if (const auto empty = proved_out_of_range(literal, difference, stage))
       return empty;
   const Expression value = literal ? *literal : symbolic_rhs(rest);
-  // BUG-13: parâmetro FRESCO — sem captura da incógnita nem de símbolos dos dados publicados.
-  const auto param = family_parameter(unknown, published_data(rest, value, Expression()));
+  // BUG-13: parâmetro FRESCO — sem captura da incógnita nem de símbolos dos dados publicados;
+  // offset concreta entra no cheque de colisão na dobra afim.
+  const auto param = family_parameter(
+      unknown, published_data(rest, value, affine ? affine->offset : Expression()));
   if (!param) return std::nullopt;   // ambos capturados: ausência honesta, jamais fabricar
-  const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
-  return gated_family(difference, value, *param,
-                      replacements_for(unknown, kind, value, shift), family_stage(kind),
-                      k_complete_note, k_branch_note);
-}
-
-// Dobra ARGUMENTO AFIM (sub-lote C, prep §3 linha 7): sin/cos/tan(a·x+b)=c com a∈Q\{0} e b
-// concreto. Escala de período publicada pelo denominador em Q exato: x=(ângulo−b)/a, com
-// 1/a via canon_rat_div/canon_rat_expr (ex.: sin(2x−π/3)=0 ⇒ rede π/6+πk/2). GAP-AB/SHC-054:
-// tan entra por esta MESMA machinery; só o período muda (π, não 2π) e a refutação |c|>1 é
-// podada — espelho exato do gate do mono (tan sobrejetiva em ℝ, sem caso vazio por range).
-std::optional<SolutionSet> trig_affine_folder(const Expression& difference,
-                                              const Expression& unknown, FnKind kind) {
-  std::vector<Expression> rest;
-  Expression argument;
-  if (!split_trig_difference(difference, kind, unknown, true, rest, argument))
-    return std::nullopt;
-  auto affine = read_affine(argument, unknown);   // a/b símbolo ⇒ sub-lote D
-  if (!affine) affine = read_affine_folded(argument, unknown);   // [G1]: retry c/ sinal dobrado via expand_all
-  if (!affine) return std::nullopt;
-  const auto inverse = canon_rat_div(Rational{1}, affine->coefficient);   // a≠0 estrutural
-  if (!inverse) return std::nullopt;
-  const auto literal = literal_rhs(rest);
-  if (kind != FnKind::Tan)   // tan sobrejetivo em ℝ: sem refutação por range (gate do mono)
-    if (const auto empty = proved_out_of_range(literal, difference, "solve/affine_family"))
-      return empty;
-  const Expression value = literal ? *literal : symbolic_rhs(rest);
-  // BUG-13: mesma guarda de frescor do mono — offset concreta entra no cheque de colisão.
-  const auto param = family_parameter(unknown, published_data(rest, value, affine->offset));
-  if (!param) return std::nullopt;   // ambos capturados: ausência honesta
-  const Expression scale = canon_rat_expr(*inverse);
   // Período é da FAMÍLIA, não da dobra: π para tan (período pinado prep §3 linha 6),
-  // 2π para sin/cos — mesma escolha declarada no mono (trig_mono_folder).
-  const Expression angle_shift =
-      kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
+  // 2π para sin/cos — mesma escolha declarada nas duas dobras fundidas aqui.
+  const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
+  const Expression scale = affine ? canon_rat_expr(*inverse) : Expression();
   std::vector<std::vector<Replacement>> generators;
-  for (const Expression& angle : base_angles(kind, value, angle_shift)) {
+  for (const Expression& angle : base_angles(kind, value, shift)) {
+    if (!affine) {
+      generators.push_back({Replacement{unknown, angle}});
+      continue;
+    }
     // b ausente (offset nulo) NÃO entra na construção — push_operand rejeita operando nulo
     // (regra da casa); sem b o ramo é apenas a escala do ângulo-base.
     const Expression shifted = affine->offset.is_null() ? angle : angle - affine->offset;
     generators.push_back({Replacement{unknown, shifted * scale}});
   }
-  return gated_family(difference, value, *param, std::move(generators), "solve/affine_family",
+  return gated_family(difference, value, *param, std::move(generators), stage,
                       k_complete_note, k_branch_note);
 }
 
@@ -668,12 +656,12 @@ std::optional<SolutionSet> trig_family_solution(const Expression& difference,
   // específico — depois o argumento afim (que também casa a=1,b=0, mas sempre perde p/ o mono)
   // e por último as famílias de ZEROS simólico-lineares (sub-lote D: só atingidas quando o
   // afim concreto recusa, pois a/b simbólicos exigem nonzero publicado).
-  if (const auto solved = trig_mono_folder(difference, unknown, FnKind::Sin)) return solved;
-  if (const auto solved = trig_mono_folder(difference, unknown, FnKind::Cos)) return solved;
-  if (const auto solved = trig_mono_folder(difference, unknown, FnKind::Tan)) return solved;
-  if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Sin)) return solved;
-  if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Cos)) return solved;
-  if (const auto solved = trig_affine_folder(difference, unknown, FnKind::Tan)) return solved;   // GAP-AB/SHC-054
+  if (const auto solved = trig_family_folder(difference, unknown, FnKind::Sin, false, family_stage(FnKind::Sin))) return solved;
+  if (const auto solved = trig_family_folder(difference, unknown, FnKind::Cos, false, family_stage(FnKind::Cos))) return solved;
+  if (const auto solved = trig_family_folder(difference, unknown, FnKind::Tan, false, family_stage(FnKind::Tan))) return solved;
+  if (const auto solved = trig_family_folder(difference, unknown, FnKind::Sin, true, "solve/affine_family")) return solved;
+  if (const auto solved = trig_family_folder(difference, unknown, FnKind::Cos, true, "solve/affine_family")) return solved;
+  if (const auto solved = trig_family_folder(difference, unknown, FnKind::Tan, true, "solve/affine_family")) return solved;   // GAP-AB/SHC-054
   // Fold harmônico de ZEROS (DEC-47 GAP-AA-α): formas DISJUNTAS das dobras acima e das de zeros
   // abaixo — split_trig_difference exige UM único nó Fn por diferença, enquanto o par harmônico
   // exige DOIS kinds (sin E cos) sobre um argumento comum; a ordem é irrelevante matematicamente,

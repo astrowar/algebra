@@ -510,3 +510,122 @@ Capabilities gated or removed by any adopted intervention in this section: **non
    trig machinery (≈58 KiB). Getting under 500 KiB requires the INT-SZ-5 / R3 capability-tiering
    decision (which integration families may become named refusals in the embedded profile) — an owner
    decision, with the post-gc-sections weights now measured in §8.2/§8.3 rather than pre-link proxies.
+
+## 9. ROUND 2 (owner directive: shrink the calculus+solve subset below §8.4; trig parameterization prioritized; code size is the primary objective — runtime/RAM trade-offs accepted)
+
+Round-1 refusals were NOT retried (unity build, trace strings, catalogs, EH stubs, format machinery,
+alignment knobs, `-fno-ipa-cp-clone/-fno-tree-pre/-fno-gcse`, unified rational helpers). Every number
+below was produced on this host with the pinned toolchain (MinGW GCC 16.2 UCRT; measurement-only
+probes also used LLVM 23.1.7 where noted). Baseline for all deltas: end of §8 (stripped
+**525,326 B = 513.0 KiB**), reproduced exactly before Round 2 (`tmp/size-cs/app_cs_r2base.exe`).
+
+### 9.1 Reproducible verification ritual (per adopted intervention)
+
+- `cmake --build build-size-cs` + `bash tmp/size-cs/build_app.sh <exe>` (same flags as §8.1).
+- All thirteen binaries (cs app + the twelve examples of §8.3) captured via
+  `bash tmp/size-cs/r2_capture.sh <outdir>` and compared byte-for-byte with `cmp` against
+  `tmp/size-cs/r2refs_base/` (round-2 baseline captures; exit codes included).
+- `ctest --timeout 180` in BOTH profiles after each adoption: host `build-size-host` 13/13 PASSED;
+  embedded `build-size-cs` 12/13 with the documented PRE-EXISTING `contract_core` failure (§4),
+  FALHOU-line count 16 unchanged.
+
+### 9.2 Trig-machinery mapping BEFORE refactoring (owner priority)
+
+Finding that reframes the lever: the faces named in the tasking (`trig_expand`, `trig_reduce`,
+`trig_to_exp`, `exp_to_trig`, `function_expand`) live in `src/algebra/trigonometric.cpp`, whose object
+is **absent from the cs link map — it contributes 0 bytes to this subset**. The linked trig machinery
+is three TUs only (linker-map weights, post-gc-sections):
+
+| Linked TU | Weight | Family grouping of its code (nm symbol-sum shares; nm totals run ~2x the linked total because they include comdat/duplicate listings — shares are the meaningful quantity) |
+|---|---:|---|
+| internal/trig_identities | 31.92 KiB | rational-normalization engine ~32%, rewrite driver/misc ~29%, hyperbolic-exp definitions ~16%, squared-collapse ~9%, special-value/reciprocal sugar ~6%, inverse-composition rules ~5%, pythagorean rules ~3% |
+| solver/trig_solve | 16.58 KiB | fold machinery (mono/affine/zeros/harmonic folders + readers) ~71%, misc ~26%, rational reads ~2% |
+| calculus/integ_trigpow | 9.11 KiB | normalization driver ~68%, hyperbolic definitional pass ~18%, pythagorean rules ~14% |
+
+The reciprocal kinds sec/csc/sech/csch have NO code blocks: matching by kind cannot distinguish them
+(accepted gap per core/expression.hpp); there is no repeated data table to fold — the tables already
+exist (fn_catalog `[CAT-C]`, notable_angles `[GAP-AX/SHC-088]`, `combos[]` in match_squared_pair).
+The genuine near-duplicate clusters found and fixed are listed in INT-R2-TRG below. Expected larger
+gains ("four signals x families" clones) DO NOT EXIST in this code base: it was already written
+table/single-owner-first. This is recorded so the lever is not re-opened without new evidence.
+
+### 9.3 Intervention log (each isolated; stop rule <5 KiB applies to continuation effort, adopted items keep their measured delta)
+
+#### INT-R2-TRG — parameterized single cores for the trig rule families (IMPLEMENTED, ADOPTED)
+
+Four surgical refactorizations, anonymous-namespace internals only; public API untouched; constructed
+expression nodes and dispatch order unchanged by construction:
+
+| ID | Cluster | Change | Per-TU object delta (.text+.rdata+.data) |
+|---|---|---|---:|
+| R2-TRG-1 | circular + hyperbolic + tanh-squared pythagorean triple block | `pythagorean_rule`: coefficient/sign table `k_pythagorean_table` {source, partner, exponent, sign} replaces three near-identical branches | trig_identities −224 B |
+| R2-TRG-2 | arcsin/arccos/arctan composition triple arm | `inverse_composition_rule`: table `k_inverse_composition_table` {outer, inner, interval flag} replaces the three switch arms | (same TU) |
+| R2-TRG-3 | sin(arcsin x)/cos(arccos x) duplicate arms | `conditional_rule`: merged fall-through arm keyed by matched inverse kind | (same TU) |
+| R2-TRG-4 | mono-folder vs affine-folder twin skeleton (split→rhs→range-refutation→fresh param→generators→gated_family) | one `trig_family_folder(..., bool affine_argument, const char* stage)` core; extra runtime indirection explicitly accepted per owner size directive; trace stages and publication order byte-identical | trig_solve −352 B |
+
+App-level delta (embedded, stripped): 525,326 → **524,814 B (−512 B)**. Verified in ISOLATION
+(intervention applied without INT-R2-OZ): all thirteen stdout/exit streams byte-identical,
+ctest host 13/13, embedded 12/13 with unchanged pre-existing failure list. Capability removed: none;
+matrix sync: nothing to change (no FailureKind, no normative text touched; DEC-35 append-only respected).
+
+#### INT-R2-OZ — `-Oz` appended to the embedded-profile compile options (IMPLEMENTED, ADOPTED)
+
+Deviation from the tasking's per-TU `__attribute__((optimize))` suggestion, justified by measurement:
+the five top contributors under `-Oz` shrink individually (integ_detail −784, integrate −928,
+trig_identities −576, poly_canon −464, solve −320 object bytes) but a profile-wide level switch needs
+no source gating macro, covers every TU, and avoids GCC pragma/optimize attribute interaction
+pitfalls; it subsumes the per-TU variant. One line added to the `SYMMATH_EMBEDDED_PROFILE` block
+(`-Oz` after MinSizeRel's `-Os`; target options are appended after configuration flags, so the later
+flag wins). Same code-generation-decision class as INT-CS-1.
+
+App-level delta: 524,814 → **518,670 B (−6,144 B)**; .text 497,648 → 490,816 B (with TRG).
+Verified in isolation and combined: all thirteen stdout/exit streams byte-identical vs baseline;
+ctest host 13/13; embedded 12/13 (pre-existing contract_core only, 16 FALHOU lines unchanged).
+Owner directive honored: any CPU/RAM cost of the extra size pass is acceptable.
+
+#### Candidates evaluated and REFUSED with measurement (Round 2)
+
+| # | Candidate | Measured evidence | Verdict |
+|---|---|---|---|
+| 1 | LLVM lld as linker with identical-code folding (tasking item A1) | LLVM 23.1.7 present (`clang/lld/lld-link`); GCC driver accepts an `ld.lld.exe` shim and links cleanly (`lld-link -lldmingw`). BUT: `--icf=all` (mapped to `-opt:icf`) folds NOTHING on this object set (no COMDAT function sections in COFF output), and `--gc-sections` has no effect under lld on COFF — stripped size REGRESSES 525,326 → 658,432 B (+130 KiB) because gc-sections pruning is lost. GNU ld remains strictly better for this toolchain. | REFUSED with data |
+| 2 | clang++ alternative compiler at `-Oz` (same MinGW runtime, `--target=x86_64-w64-windows-gnu`) | Object section-byte sums vs GCC 16.2 `-Oz` on the four hottest TUs: trig_identities +1,025; integ_detail +2,825; integrate +2,239; solve +3,304 → **+9,393 B worse overall**. Also drops `-fno-enforce-eh-specs` support (clang does not implement it). | REFUSED with data (GCC keeps the chair) |
+| 3 | `-fno-jump-tables` in hot TUs (tasking item A6) | Section-byte deltas: trig_identities 0, solve 0, integ_detail 0, integrate −16 B. No large switch jump tables survive in these TUs at `-Os`. | REFUSED (below any threshold; recorded to stop re-testing) |
+| 4 | Extra codegen knobs: `-fno-reorder-functions`, `-fno-crossjumping`, `-fno-tree-vectorize`, `-fno-reorder-blocks-and-partition`, `--param=max-unrolled-insns=2`, `-fsched-pressure` | Deltas across the three hottest TUs: 0 or POSITIVE (+832…+1,472 B for `-fno-crossjumping`; everything else 0). | REFUSED (no gain) |
+| 5 | Cross-module structural duplication census (owner expansion): verbatim function-body hashing across the ten hot TUs, plus targeted searches for partial-fractions/cover-up/LIATE/definite-folding duplicates (integ_detail vs integrate vs solver) and dense-poly normalization duplicates | Zero verbatim duplicated function bodies. Architecture is already single-owner: cover_up/plan assembly lives only in `calc_integ` (integ_detail); LIATE only in integrate; rational-root machinery is ALREADY SHARED (`solver_detail::divisor_candidates/poly_value/deflate_by_root` consumed by integ_detail); `DensePoly` arithmetic helpers exist per-TU but over different types/domains (CanonPoly vs DensePoly vs ExprPoly) — merging changes matching semantics (EQ-23/CONS-01 precedent). Near-duplicates beyond the trig rules: none above noise. | REFUSED (nothing left to deduplicate at ≥0.5 KiB cluster size) |
+| 6 | gc-sections survivors audit (tasking item A5) | Surviving non-code content: `.rdata` 12,632 B (≈9.5 KiB printable strings — refusal/trap messages, the typed absence channel, per §8.3 census), `.data` 2,592 B, `.idata` 5,852 B (imports), one local-static guard set (<200 B). Nothing survives without a public-behavior justification. | REFUSED (ceiling <0.5 KiB actionable) |
+| 7 | String-table vs code dispatch census (owner item 5) | Family/kind dispatch is already table-driven through `internal/fn_catalog` ([CAT-C]); remaining switches emit code, not `.rdata` tables (these TUs' `.rdata` contribution ≈0 per §8.3). | NOT APPLICABLE (already done in-tree) |
+
+### 9.4 Final state of the cs application (end of Round 2)
+
+| Measure | §8 end (baseline R2) | + INT-R2-TRG | + INT-R2-OZ (final) | Round-2 delta |
+|---|---:|---:|---:|---:|
+| raw | 1,115,811 B | 1,113,988 B | 1,107,844 B | −7,967 B |
+| **stripped (flash)** | **525,326 B (513.0 KiB)** | 524,814 B | **518,670 B (506.5 KiB)** | **−6,656 B (−6.5 KiB)** |
+| .text | 497,648 B | — | 490,816 B | −6,832 B |
+
+### 9.5 Test status after Round 2
+
+- Host (`build-size-host`, Release default): ctest — **13/13 PASSED**.
+- Embedded (`build-size-cs`, MinSizeRel + EMBEDDED_FLAGS + EMBEDDED_PROFILE, now with `-Oz`):
+  ctest — **12/13 PASSED**; sole failure is the documented PRE-EXISTING `contract_core` (§4),
+  FALHOU list unchanged (16 lines) and identical across every Round-2 build state (baseline, TRG-only,
+  TRG+OZ).
+- Behavioral pins: trig*/solve* test groups green in both profiles after INT-R2-TRG (suite includes
+  the shape pins referenced by R2-TRG comments); golden/reference data untouched (house rule 3).
+
+### 9.6 Recommendation (end of Round 2)
+
+1. Canonical recipe now measures **506.5 KiB** for the full calculus+solve surface:
+   `-DCMAKE_BUILD_TYPE=MinSizeRel -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON`
+   (which now carries `-Os ... -fno-inline-functions-called-once -Oz`), ship the `strip --strip-all`
+   artifact, keep iostream/float-printf out of the application.
+2. The 500 KiB ceiling (512,000 B) is now **6,670 B (1.3%) away**. Within executor scope
+   (no capability loss, same toolchain, no behavior change) the levers are exhausted: Round 2 spent
+   the last measurable codegen knob (-Oz), the last real duplication clusters (trig cores), and
+   documented seven further candidates as refused-with-data. Crossing the ceiling requires the
+   INT-SZ-5 / R3 CAPABILITY-TIERING owner decision; quantified candidates measured in §8.3 remain
+   valid: PV path ≈15 KiB inside integ_detail, trig solve families 16.58 KiB, trig identity engine
+   31.92 KiB, integral families inside the ~163 KiB integration engine. Removing ANY ONE of them
+   lands under 500 KiB; removing none keeps 506.5 KiB.
+3. The stretched ~450 KiB meta is unreachable without tiering (would require cutting ≈56 KiB of
+   reachable capability); no zero-capability-loss path exists on this toolchain per §8.3 + §9.3.

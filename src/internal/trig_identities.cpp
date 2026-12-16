@@ -165,6 +165,25 @@ std::optional<Expression> hyperbolic_exp_rule(const Expression& node) {
 // derivada da identidade hiperbólica já presente (cosh²−sinh²=1) dividida por cosh²; vale em
 // todo R (cosh nunca anula). O recíproco vive como Pow — matching por kind NÃO distingue
 // sec/csc/sech/csch (gap aceito por decisão do usuário; ver core/expression.hpp).
+// [R2-TRG-1] Single parameterized core: the three rules differ only in (source kind, partner
+// kind, exponent, sign of the partner term). A coefficient/sign table replaces the three
+// near-identical blocks without changing any constructed node: exponent −2 keeps the explicit
+// multiplication by −1 through negated(), and Cosh keeps add() without a +1 factor —
+// byte-identical output shapes (pins unchanged).
+namespace {
+struct PythagoreanRow {
+  FnKind source;
+  FnKind partner;
+  long long exponent;
+  int sign;   // <0: partner term enters negated; >0: enters directly
+};
+constexpr PythagoreanRow k_pythagorean_table[] = {
+    {FnKind::Cos, FnKind::Sin, 2, -1},     // cos^2 t -> 1 - sin^2 t
+    {FnKind::Cosh, FnKind::Sinh, 2, +1},   // cosh^2 t -> 1 + sinh^2 t
+    {FnKind::Tanh, FnKind::Cosh, -2, -1},  // tanh^2 t -> 1 - cosh(t)^(-2)
+};
+}  // namespace
+
 std::optional<Expression> pythagorean_rule(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   const auto args = node.args();
@@ -172,13 +191,12 @@ std::optional<Expression> pythagorean_rule(const Expression& node) {
     return std::nullopt;
   if (!is_number(args[1], 2)) return std::nullopt;
   const Expression angle = args[0].args()[0];
-  const FnKind kind = args[0].fn_kind();
-  if (kind == FnKind::Cos)
-    return add({number(1), negated(pow(make_fn(FnKind::Sin, {angle}), number(2)))});
-  if (kind == FnKind::Cosh)
-    return add({number(1), pow(make_fn(FnKind::Sinh, {angle}), number(2))});
-  if (kind == FnKind::Tanh)
-    return add({number(1), negated(pow(make_fn(FnKind::Cosh, {angle}), number(-2)))});
+  const auto kind = args[0].fn_kind();
+  for (const PythagoreanRow& row : k_pythagorean_table) {
+    if (row.source != kind) continue;
+    const Expression partner = pow(make_fn(row.partner, {angle}), number(row.exponent));
+    return add({number(1), row.sign < 0 ? negated(partner) : partner});
+  }
   return std::nullopt;
 }
 
@@ -260,6 +278,22 @@ std::optional<Expression> log_decomposition(const Expression& argument,
 // matching estrutural contra os MESMES terminais canônicos que o usuário constrói com pi().
 Expression pi_half() { return mul({rational(1, 2), pi()}); }
 
+// [R2-TRG-2] Single parameterized core: the three inverse compositions differ only in the
+// matching inner kind and in which open interval delimits the principal branch. The table
+// replaces the three near-identical switch arms; matching order and bounds are unchanged.
+namespace {
+struct InverseCompositionRow {
+  FnKind outer;
+  FnKind inner;
+  bool half_pi_interval;   // true: (-pi/2, pi/2); false: (0, pi)
+};
+constexpr InverseCompositionRow k_inverse_composition_table[] = {
+    {FnKind::ArcSin, FnKind::Sin, true},    // arcsin(sin x)=x under -pi/2<x<pi/2 (TRG-02)
+    {FnKind::ArcCos, FnKind::Cos, false},   // arccos(cos x)=x under 0<x<pi [repin SHC-086/DEC-58]
+    {FnKind::ArcTan, FnKind::Tan, true},    // arctan(tan x)=x under -pi/2<x<pi/2 (poles excluded)
+};
+}  // namespace
+
 std::optional<Expression> inverse_composition_rule(const Expression& node,
                                                    const Assumptions& assumptions) {
   const auto args = node.args();
@@ -267,24 +301,13 @@ std::optional<Expression> inverse_composition_rule(const Expression& node,
     return std::nullopt;
   const Expression angle = args[0].args()[0];
   const Expression half_pi = pi_half();
-  switch (node.fn_kind()) {
-    case FnKind::ArcSin:
-      if (args[0].fn_kind() == FnKind::Sin &&
-          bounded_by(angle, negated(half_pi), half_pi, assumptions))
-        return angle;                       // arcsin(sin x)=x sob −π/2<x<π/2 (TRG-02)
-      break;
-    case FnKind::ArcCos:
-      if (args[0].fn_kind() == FnKind::Cos &&
-          bounded_by(angle, number(0), pi(), assumptions))
-        return angle;                       // arccos(cos x)=x sob 0<x<π [repin SHC-086/DEC-58]
-      break;
-    case FnKind::ArcTan:
-      if (args[0].fn_kind() == FnKind::Tan &&
-          bounded_by(angle, negated(half_pi), half_pi, assumptions))
-        return angle;                       // arctan(tan x)=x sob −π/2<x<π/2 (polos excluídos)
-      break;
-    default:
-      break;
+  for (const InverseCompositionRow& row : k_inverse_composition_table) {
+    if (row.outer != node.fn_kind()) continue;
+    if (args[0].fn_kind() == row.inner &&
+        bounded_by(angle, row.half_pi_interval ? negated(half_pi) : number(0),
+                   row.half_pi_interval ? half_pi : pi(), assumptions))
+      return angle;
+    break;
   }
   return std::nullopt;
 }
@@ -306,15 +329,15 @@ std::optional<Expression> conditional_rule(const Expression& node, const Assumpt
         return args[0].args()[0];                          // exp(log x) = x, x > 0
       return std::nullopt;
     case FnKind::Sin:
-      if (args.size() == 1 && args[0].fn_kind() == FnKind::ArcSin && args[0].args().size() == 1 &&
+    case FnKind::Cos: {
+      // [R2-TRG-3] Merged duplicate arms: sin(arcsin x)=x and cos(arccos x)=x share the exact
+      // same shape, differing only in the matched inverse kind; the bound predicate is identical.
+      const FnKind inner = node.fn_kind() == FnKind::Sin ? FnKind::ArcSin : FnKind::ArcCos;
+      if (args.size() == 1 && args[0].fn_kind() == inner && args[0].args().size() == 1 &&
           bound_between(args[0].args()[0], assumptions))
-        return args[0].args()[0];                          // sin(arcsin x) = x
+        return args[0].args()[0];
       return std::nullopt;
-    case FnKind::Cos:
-      if (args.size() == 1 && args[0].fn_kind() == FnKind::ArcCos && args[0].args().size() == 1 &&
-          bound_between(args[0].args()[0], assumptions))
-        return args[0].args()[0];                          // cos(arccos x) = x
-      return std::nullopt;
+    }
     default:
       return inverse_composition_rule(node, assumptions);   // DEC-04=B: ramos principais
   }

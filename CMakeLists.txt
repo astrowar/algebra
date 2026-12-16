@@ -451,6 +451,13 @@ if(SYMMATH_EMBEDDED_PROFILE AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # embedded stripped 541710 -> 525326 bytes (-16.0 KiB), byte-identical program output.
     # Purely a code-generation decision: no declaration, no behaviour, no capability changes.
     -fno-inline-functions-called-once
+    # [SIZE-MISSION / INT-R2-OZ] -Oz after MinSizeRel's -Os: the size-preferring optimization level
+    # shrinks code generation further than -Os (measured on the calculus+solve consumer:
+    # embedded stripped 524814 -> 518670 bytes, -6.0 KiB, byte-identical program output; see
+    # docs/size_ledger.md section ROUND 2). Later flag wins over -Os because target compile
+    # options are appended after configuration flags. Owner directive R2: code-size reduction is
+    # the primary objective; any runtime cost of the extra size pass is acceptable.
+    -Oz
     $<$<BOOL:${SYMMATH_NO_EXCEPTIONS}>:-fno-enforce-eh-specs>)
   # Shim EH de link sob NO_EXCEPTIONS: força a resolução de __cxa_demangle ANTES do archive da
   # libstdc++, para que src/internal/embedded_eh_shim.cpp (definição forte) vença cp-demangle.o.
