@@ -583,6 +583,9 @@ páginas da Wolfram em Apêndice A.
 
 ---
 
+
+---
+
 ## Apêndice D — Inventário completo de símbolos públicos
 
 Gerado por `tools/regen_api_inventory.sh` via `tools/api_decls.awk`; não é prosa.
@@ -1131,6 +1134,7 @@ CompositionOutcome::CompositionOutcome
 CompositionOutcome::failed
 Expression
 apply_term
+apply_term_with_status
 bool
 compose
 compose_functions
@@ -1501,7 +1505,7 @@ solve_values
 solve_values_with_status
 ```
 
-_Total de símbolos públicos listados: 662._
+_Total de símbolos públicos listados: 663._
 
 ---
 
@@ -2503,6 +2507,8 @@ SYMMATH_API CompositionOutcome compose_with_status(const Expression& expression,
   const std::initializer_list<ExprFunction>& steps)
 SYMMATH_API CompositionOutcome nest_list_with_status(const Expression& expression, long long times,
   ExprFunction function, std::vector<Expression>& history)
+SYMMATH_API CompositionOutcome apply_term_with_status(const Expression& function_term,
+  const Expression& argument)
 SYMMATH_API CompositionOutcome fold_left_with_status(const Expression& initial,
   const std::vector<Expression>& elements, ExprBinary operation)
 ```
