@@ -1297,3 +1297,22 @@ by accident.
 Known unrelated observation: configuring the project emits a pre-existing CMake syntax warning at
 `CMakeLists.txt:274` (`$CHECK_JOBS` instead of `${CHECK_JOBS}`); it is untouched here because it belongs to
 no file edited by this mission.
+
+#### Attribution of the zero embedded delta (per-function disassembly census)
+
+Comparing the pre/post embedded images function by function (`objdump -d`, instruction text normalized for
+addresses and displacements):
+
+| Image | Functions linked | Functions whose code differs | Added / removed functions |
+|---|---:|---|---|
+| `embedded_min` | 281 → 281 | `symmath::text::format_fixed(double, unsigned, std::string&)` only | none / none |
+| `physics_throw` | 1211 → 1211 | same single function | none / none |
+| `quartic_oscillator` | 1283 → 1283 | same single function | none / none |
+| `wolfram_recipes` | 830 → 830 | same single function | none / none |
+| `symmath_api_tour` | 2678 → 2678 | same single function | none / none |
+| `demo_ode_adaptive` | 506 → 506 | none | none / none |
+
+Interpretation: the removal is confined to the one function that owned the fallback; every other byte of
+every embedded image is unchanged, and section padding absorbs the small control-flow simplification, which
+is why the total stripped size stays exactly equal. This is the mechanism-level explanation of the 0 B flash
+delta reported above — the change is real code deletion inside one function, not a no-op edit.
