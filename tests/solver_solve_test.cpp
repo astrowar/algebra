@@ -2210,12 +2210,49 @@ void sld03_casus_irredutiveis_coerentes() {
 }
 
 // Registros SLD-03 agrupados para manter main() dentro do teto de linhas.
+// ==== SHC-146 — teorema-das-raízes-rationais COMPLETO (p|a₀ ∧ q|aₙ) no provador-de-certificação ====
+// Defeito-medido (auditoria ciclo-25, tmp/briefs/reports/shc_cycle_025_cardano_radicals_map.md):
+// probe_rational_root enumerava só DIVISORES INTEIROS do constante-escalado; raizes p/q com
+// q∤1 escapavam ⇒ certify_polynomial_structure(2x³−x²+2x−1)=(2x−1)(x²+1) publicava IRREDUCÍVEL
+// "PROVADO" — status>provado classe-S1-latente (reproduzido por este executor pré-fix:
+// tmp/exec-shc-146/repro.cpp => Irreducible). RED capturado ANTES do fix. Esperados independentes
+// SymPy congelados: fatorações acima + 2x³+2x+1 sem raiz nos candidatos ±1,±½ (valores −3,−¼,5,9/4;
+// fator-se-primo ⇒ IRREDUTÍVEL REAL mantém-se pós-fix = completeza-sem-expansão-de-reach).
+void shc146_teorema_raizes_completo() {
+  group("shc146_teorema_raizes_completo");
+  using solver_detail::PolyStructure;
+  using solver_detail::certify_polynomial_structure;
+  // CENTRAL (RED pré-fix): 2x³−x²+2x−1 raiz ½ — pré-fix certificava Irreducible FALSO.
+  check(certify_polynomial_structure({Rational{-1}, Rational{2}, Rational{-1}, Rational{2}}, 64) ==
+            PolyStructure::HasRationalRoot,
+        "SHC-146: 2x³−x²+2x−1=(2x−1)(x²+1) certificado HasRationalRoot"
+        " (pré-fix medido: Irreducible FALSO, S1-latente)");
+  // Raiz fracionária ÚNICA + NEGATIVO-de-completeza (2x³+2x+1 sem raiz nos candidatos ±1,±½:
+  // valores medidos −3,−¼,5,9/4 ⇒ irredutível REAL mantém-se — completeza ≠ falso-positivo).
+  check(certify_polynomial_structure(
+            {Rational{-2}, Rational{4}, Rational{-1}, Rational{2}}, 64) ==
+            PolyStructure::HasRationalRoot, "SHC-146: (2x−1)(x²+2) raiz única ½ detectada");
+  check(certify_polynomial_structure(
+            {Rational{1}, Rational{2}, Rational{0}, Rational{2}}, 64) ==
+            PolyStructure::Irreducible, "SHC-146 NEGATIVO: 2x³+2x+1 segue Irreducible CORRETO");
+  // Vizinho coeficiente-fracionário: ½(x³+x−1), raizes irracionais ⇒ permanece Irreducible.
+  check(certify_polynomial_structure(
+            {Rational{-1, 2}, Rational{1}, Rational{0}, Rational{1, 2}}, 64) ==
+            PolyStructure::Irreducible, "SHC-146 vizinho: ½(x³+x−1) segue Irreducible");
+  // Conferência INDEPENDENTE: substituição-exata x=½ dá zero ESTRUTURAL (à mão/SymPy).
+  const Expression at_half = symmath::full_simplify(symmath::substitute(
+      pow(X(), 3) * number(2) - pow(X(), 2) + X() * number(2) - number(1), X(), rational(1, 2)));
+  check(symmath::expr_equal(at_half, number(0)),
+        "SHC-146 conferência independente: 2·(½)³−(½)²+2·(½)−1 = 0 estrutural (raiz ½ real)");
+}
+
 void register_sld03_scenarios() {
   run(sld03_normalizacao_monica_dedup);
   run(sld03_parts_e_residuos);
   run(sld03_certificados_irredutibilidade);
   run(sld03_redutivel_nunca_rootof);
   run(sld03_casus_irredutiveis_coerentes);
+  run(shc146_teorema_raizes_completo);
 }
 
 // ===== [F1 sub-lote, missao_solver_engine] Família POLY: racionais simples + grau-1 =====

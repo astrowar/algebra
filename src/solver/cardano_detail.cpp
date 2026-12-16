@@ -145,6 +145,22 @@ Integer scaled_constant_local(const DensePoly& coeffs) {
   return coeffs[0].numerator() * (scale / coeffs[0].denominator());
 }
 
+// SHC-146: espelho do acima para o LÍDER — o teorema-das-raízes-rationais completo exige
+// q|aₙ além de p|a₀; raizes p/q com q∤1 escapavam da sondagem antiga (medido: certify publicava
+// Irreducible FALSO em (2x−1)(x²+1), S1-latente do ciclo-25). Zeros-de-cauda são pulados
+// (defensivo); polinômio-inteiro-sem-lider-não-nulo dá 0 ⇒ divisor_candidates devolve lista-vazia
+// e a sonda continua sem candidatos — mesma disciplina de ausência do caminho antigo.
+Integer scaled_leading_local(const DensePoly& coeffs) {
+  std::size_t leader = coeffs.size();
+  while (leader > 0 && coeffs[leader - 1].is_zero()) --leader;
+  if (leader == 0) return Integer{0};
+  std::vector<Integer> denominators;
+  for (const Rational& coeff : coeffs) denominators.push_back(coeff.denominator());
+  const Integer scale = detail::integer_lcm(denominators);
+  const Rational& lead = coeffs[leader - 1];
+  return lead.numerator() * (scale / lead.denominator());
+}
+
 }  // namespace
 
 RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational>& tried,
@@ -155,17 +171,30 @@ RationalProbe probe_rational_root(const DensePoly& poly, const std::set<Rational
     probe.root = zero;
     return probe;
   }
-  const auto candidates = divisor_candidates(scaled_constant_local(poly), trial_limit);
-  if (!candidates) {
+  // TEOREMA-COMPLETO (SHC-146): candidatas ±p/q com p|a₀-escalado E q|aₙ-escalado (limpar
+  // denominadores uma única vez via o MESMO scale do constante-local ⇒ coerência-aritmética).
+  // Ordens determinísticas (divisor_candidates ordena crescente); teto honesto preservado:
+  // QUALQUER lado capped ⇒ Capped, jamais lista silenciosamente curta.
+  const auto numerators = divisor_candidates(scaled_constant_local(poly), trial_limit);
+  const auto denominators = divisor_candidates(scaled_leading_local(poly), trial_limit);
+  if (!numerators || !denominators) {
     probe.capped = true;   // teto honesto: ausencia de prova, nunca lista silenciosamente curta
     return probe;
   }
-  for (const Rational& divisor : *candidates)
-    for (const Rational& signed_divisor : {divisor, canon_rat_neg(divisor)})
-      if (!tried.count(signed_divisor) && poly_value(poly, signed_divisor).is_zero()) {
-        probe.root = signed_divisor;
+  for (const Rational& numerator : *numerators)
+    for (const Rational& denominator : *denominators) {
+      const auto divided = canon_rat_div(numerator, denominator);
+      if (!divided) {           // impossível (q≠0): fail-closed honesto, jamais palpite
+        probe.capped = true;
         return probe;
       }
+      for (const Rational& signed_candidate : {*divided, canon_rat_neg(*divided)})
+        if (!tried.count(signed_candidate) &&
+            poly_value(poly, signed_candidate).is_zero()) {
+          probe.root = signed_candidate;
+          return probe;
+        }
+    }
   return probe;
 }
 
