@@ -754,9 +754,14 @@ survive independently (`std::map<std::string,Rational>`, `std::map<std::vector<M
      Every call site that holds a pointer or reference into a canonical polynomial was reviewed
      (`select_leader`, `split_content_and_primitive`, `lead_mono_local`, `division_step`) and none
      mutates its container afterwards; the contract is documented in the header.
-  2. No dedicated unit-test target was added for the flat container in this branch (its behaviour is
-     covered indirectly by the canonical-polynomial goldens and by the full suite). Adding one needs
-     a runner registration, which belongs to the shared task list zone.
+  2. No dedicated unit-test TARGET was added to the build manifests in this branch (behaviour is
+     covered indirectly by the canonical-polynomial goldens and by the full suite; runner
+     registration belongs to the shared task-list zone). As an independent check, `bash
+     tmp/rom/contract_checks.sh` compiles a host-only program that exercises the flat container
+     contract (lexical order, refused duplicate keys, absent-key absence instead of a nearest-key
+     guess, erase, copy equality, reverse iteration) and the AST read helpers (leaf arity zero,
+     out-of-range read yields absence, escaped operand keeps its structure alive); it currently
+     reports ALL CONTRACT CHECKS PASSED against `build-rom-host/libsymmath.a`.
   3. Runtime and RAM effects were not profiled; the brief allows higher CPU and RAM, and the flat
      container trades lookup complexity for locality.
 
