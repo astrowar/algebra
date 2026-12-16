@@ -250,3 +250,5 @@ const char* condition_policy_name(ConditionPolicy policy) {
 }
 
 }  // namespace symmath
+
+template class std::vector<symmath::Assumption>;

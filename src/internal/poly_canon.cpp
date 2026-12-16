@@ -908,3 +908,9 @@ bool canon_rat_functions_equal(const Expression& left, const Expression& right,
 }
 
 }  // namespace symmath
+
+// [ROM-PAS-8] Explicit instantiation matching the `extern template` declared in
+// internal/poly_canon.hpp: one definition of the most duplicated internal container shape instead
+// of a copy per translation unit.
+template class std::vector<std::pair<std::string, int>>;
+template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;

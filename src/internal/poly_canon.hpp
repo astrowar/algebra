@@ -163,3 +163,12 @@ canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
                           CanonBudget& budget);
 
 }  // namespace symmath
+
+// [ROM-PAS-8] ROM-02 discipline extended to the most duplicated internal container shapes found by
+// this round's linked-image census: the monomial key list (MonoKey) and the ordered term list built
+// from a CanonPoly. Each shape gets exactly one explicit instantiation definition, in
+// src/internal/poly_canon.cpp; every translation unit that includes this header stops emitting its
+// own copy of those member bodies, which GNU ld does not fold on COFF output. Measured effect on the
+// embedded profile is recorded in docs/size_ledger.md section 12.
+extern template class std::vector<std::pair<std::string, int>>;
+extern template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;

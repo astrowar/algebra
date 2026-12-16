@@ -144,3 +144,11 @@ SYMMATH_API Matrix matrix_negate(const Matrix& matrix);
 SYMMATH_API Matrix commutator(const Matrix& left, const Matrix& right);
 
 }  // namespace symmath
+
+// [ROM-PAS-8] ROM-02 discipline extended to the two nested row containers of this face. One explicit
+// instantiation definition lives in src/linalg/matrix.cpp; every translation unit that includes this
+// header stops emitting its own copy of those member bodies. A header-only consumer must supply them
+// itself, exactly as it already must for vector<Expression>.
+extern template class std::vector<symmath::Vector>;
+extern template class std::vector<std::vector<symmath::Rational>>;
+

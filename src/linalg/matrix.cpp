@@ -412,3 +412,7 @@ Matrix commutator(const Matrix& left, const Matrix& right) {
 }
 
 }  // namespace symmath
+
+template class std::vector<symmath::Vector>;
+template class std::vector<std::vector<symmath::Rational>>;
+
