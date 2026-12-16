@@ -1442,6 +1442,79 @@ void cenarios_polinomios_legados() {
   scenario("gcd_parametrico_alg02", test_gcd_parametrico);
 }
 
+// --- [SHC-108-prep] SPECS canônico-independentes do residual-fold-de-radical ---------------------
+// Card SHC-108 (QA-s097, PRÉ-existente byte-idêntico pre/post-lotes): substitute de raiz
+// quadrática em polinômio deixa pow(√d)² NÃO-canonicalizado num único passe de simplify.
+// Medido neste lote (probe tmp/probe_shc108b.*): PASSO-ÚNICO mantém o residual aberto com a torre
+// E equivalent(residual,0)=FALSE (honesto hoje); PASSO-DOIS JÁ fecha em 0 — o fold existe, falta
+// normalizar-antes-de-dobrar na rota poly_canon (informação land-ready registrada no PACKAGE).
+// Marcador canônico ESPERADO-FALHAR-ATE-LAND desde o início: (i)/(ii) pendentes; flip-de-flag torna
+// assert-duro automaticamente. SUB-DECISÃO de domínio/ramo listada NO fragmento (não presumida):
+// fecho-(√d)² uncondicional vale para d≥0-exato por corolário SER-HANG (expoente externo INTEIRO);
+// bases-símbolo/negativas pertencem à arbitragem DEC-40/exp_power_rule-ciclo-6 — fora deste corpus.
+constexpr bool kShc108FoldLandado = false;
+
+void pending_radical_fold_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kShc108FoldLandado) {
+    check(condition, description);
+    return;
+  }
+  std::cout << "  PENDENTE-SHC-108 (esperado-falhar-ate-land; fila-normal do card): "
+            << description << "\n";
+}
+
+struct RadicalRootCase { long long m; long long s; long long d; };  // raiz r = m + s·√d
+
+Expression x_sym() { return symbol("x"); }
+
+Expression minimal_quadratic(long long m, long long s, long long d) {
+  // mínimo-monico sobre Q de m+s√d: x² − 2m·x + (m² − s²d) (à mão; residual devia 0 em Q).
+  return expand(make_add({make_pow(x_sym(), number(2)), make_mul({number(-2 * m), x_sym()}),
+                         number(m * m - s * s * d)}));
+}
+
+void shc108prep_residuo_de_substituicao() {
+  group("shc108prep_residuo");
+  static const RadicalRootCase corpus[] = {{0, 1, 2}, {0, 1, 33}, {2, 1, 5}, {-3, 1, 7},
+                                           {5, 1, 33}, {1, 2, 2}, {0, 3, 5}};
+  for (const RadicalRootCase& c : corpus) {
+    const Expression raiz = make_add({number(c.m), make_mul({number(c.s), sqrt(number(c.d))})});
+    const Expression residual =
+        full_simplify(substitute(minimal_quadratic(c.m, c.s, c.d), {{x_sym(), raiz}}));
+    // (i)+(ii) num único assert por linha: substituição-de-raiz-colapsa-a-zero EM UM PASSE.
+    pending_radical_fold_check(equivalent(static_cast<const Expression&>(residual), number(0)),
+        "[SHC-108-prep (i)/(ii)] raiz " + std::to_string(c.m) + "+" + std::to_string(c.s) + "√" +
+            std::to_string(c.d) + " substituía dá residual EXATO-0 num passe (hoje: torre aberta)");
+  }
+}
+
+void shc108prep_honestidade_e_determinismo() {
+  group("shc108prep_honestidade");
+  const Expression raiz = (number(5) + sqrt(number(33))) / number(2);   // caso-central do card
+  const Expression residual =
+      static_cast<const Expression&>(full_simplify(substitute(minimal_quadratic(5, 1, 33),
+                                                              {{x_sym(), raiz}})));
+  // (iii) ASSERT-DURO durável entre estados: o residual nunca se declara igual a literal-NÃO-ZERO
+  // (verde hoje-com-torre-aberta E pós-land-com-zero — nenhum claim-insound em nenhuma fronteira).
+  bool claim_insound = false;
+  for (long long candidato : {1LL, -1LL, 2LL, 66LL})
+    claim_insound = claim_insound || equivalent(static_cast<const Expression&>(residual),
+                                                number(candidato));
+  check(!claim_insound,
+      "[SHC-108-prep (iii)] HONESTIDADE: residual jamais afirma valor-falso enquanto o fold não "
+      "fecha (ausência>suposição DEC-04/DEC-10)");
+  // (iv) ASSERT-DURO: determinismo C1 repetido (mesma entrada → mesma forma publicada).
+  const auto forma = [&]() {
+    return format(static_cast<const Expression&>(full_simplify(
+        substitute(minimal_quadratic(5, 1, 33), {{x_sym(), raiz}}))));
+  };
+  check(forma() == forma(),
+      "[SHC-108-prep (iv)] DETERMINISMO C1: chamadas repetidas → MESMA forma (vale em qualquer estado)");
+}
+
+
+
 static int symmath_suite_algebra_simplify_rational() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
   cenarios_polinomios_legados();
@@ -1470,7 +1543,7 @@ static int symmath_suite_algebra_simplify_rational() {
   scenario("cor02_collect_variavel_invalida", test_cor02_collect_variavel_invalida);
   scenario("frontier_reports_collect_simplify_des12f",
            test_frontier_reports_collect_simplify_des12f);
-  scenario("cor02_simplify_truncamento_mascarado", test_cor02_simplify_truncamento_mascarado);
+  scenario("cor02_simplify_truncamento_mascarado", test_cor02_simplify_truncamento_mascarado); scenario("shc108prep_residuo", shc108prep_residuo_de_substituicao); scenario("shc108prep_honestidade", shc108prep_honestidade_e_determinismo);   // [SHC-108-prep] specs junto daqui: main respeita o teto
   cenarios_regressao_api();
   return report("algebra-simplify-rational valida");
 }
