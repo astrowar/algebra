@@ -16,6 +16,7 @@
  * [delimitador] honesto via sm_session_eof. sm_session_run_line continua ESTRITO
  * (contrato de linha unica preservado para testes/scripts). */
 #include "sym/session.h"
+#include "sym/render.h"
 #include "sym/util.h"
 
 /* Revision de compilacao (preenchida pelo build do adaptador via git; sem git
@@ -212,9 +213,95 @@ static void emit_parser_err(sm_session* s) {
   emit_err(s, s->pctx.err.cat, col, s->pctx.err.msg);
 }
 
+/* [PRETTY] Reescreve EXPRESSOES de um resultado na forma legivel antes da apresentacao.
+ *
+ * Escopo deliberado: apenas os campos que sao expressoes (text e conditions). Os rotulos de
+ * estado ([exato], <closed>, 'condicoes:', ausencia/recusa) saem de sm_render_result e nao
+ * passam por aqui — presentation nunca altera o veredicto do motor. Cada linha e tratada
+ * separadamente porque ambas as Campos podem carregar multiplas entradas ('\n'-separadas).
+ *
+ * Nenhuma perda de informacao: quando o leitor nao reconhece a construcao, sm_render_pretty
+ * devolve o texto ORIGINAL verbatim; se o resultado nao couber no destino, tambem cai na
+ * canonica. So se encurta/legibiliza quando ha como fazer isso com fidelidade. */
+static void pretty_line(const char* src, char* dst, size_t cap) {
+  size_t n = sm_render_pretty(src, dst, cap);
+  if (cap == 0 || n + 1u > cap) {
+    size_t i = 0;
+    while (i + 1u < cap && src[i] != '\0') {
+      dst[i] = src[i];
+      i++;
+    }
+    dst[i] = '\0'; /* canonica truncada por espaco, sem inventar nada */
+  }
+}
+
+/* Reescreve um bloco de linhas ( cada linha eh uma expressao ). Destino recebe o mesmo numero
+ * de linhas; espaco insuficiente cai na canonica verbatim. */
+static void pretty_block(const char* src, char* dst, size_t cap) {
+  const char* p = src;
+  size_t w = 0;
+  if (cap == 0) {
+    return;
+  }
+  dst[0] = '\0';
+  while (*p != '\0') {
+    char line[SYM_UI_MAX_LINE + 64u];
+    size_t plen = 0;
+    while (p[plen] != '\0' && p[plen] != '\n') {
+      plen++;
+    }
+    {
+      size_t cpl = (plen < sizeof(line) - 1u) ? plen : (sizeof(line) - 1u);
+      unsigned j;
+      for (j = 0; j < cpl; j++) {
+        line[j] = p[j];
+      }
+      line[cpl] = '\0';
+      pretty_line(line, line, sizeof(line));
+      for (j = 0; line[j] != '\0'; j++) {
+        if (w + 2u >= cap) {
+          break; /* nao cabe: para e devolve o que ja foi escrito fielmente */
+        }
+        dst[w++] = line[j];
+      }
+    }
+    p += plen;
+    if (*p == '\n') {
+      if (w + 2u >= cap) {
+        break;
+      }
+      dst[w++] = '\n';
+      p++;
+    } else {
+      break;
+    }
+  }
+  dst[w] = '\0';
+}
+
+static void apply_pretty(sm_session* s, const sm_result* in, sm_result* out) {
+  *out = *in;
+  if (!s->ropts.pretty) {
+    return;
+  }
+  if (in->text[0] != '\0') {
+    char tmp[SYM_UI_MAX_TEXT];
+    pretty_block(in->text, tmp, sizeof(tmp));
+    sm_cpy(out->text, sizeof(out->text), tmp);
+  }
+  if (in->conditions[0] != '\0') {
+    char tmp[SYM_UI_MAX_TEXT];
+    pretty_block(in->conditions, tmp, sizeof(tmp));
+    sm_cpy(out->conditions, sizeof(out->conditions), tmp);
+  }
+}
+
+
 static void emit_result(sm_session* s, sm_status st, const sm_result* res) {
   char out[4 * SYM_UI_MAX_TEXT + 64];
-  size_t n = sm_render_result(out, sizeof(out), st, res);
+  sm_result shown;
+  apply_pretty(s, res, &shown);
+  size_t n = sm_render_result(out, sizeof(out), st, &shown);
   if (n + 1u <= sizeof(out)) {
     s->io.puts(s->io.user, out);
   } else {
@@ -912,7 +999,7 @@ static bool run_session_cmd(sm_session* s, const char* line) {
                "funcoes: sin cos tan exp log gamma abs arcsin arccos arctan "
                "sinh cosh tanh erf floor sign\n"
                "constantes: pi e i (simbolos; o motor decide valores)\n"
-               "sessao: help version format linear|2d width N height N clear "
+               "sessao: help version format linear|2d|pretty|canonical width N height N clear "
                "quit exit vars hist banner\n");
     s->io.puts(s->io.user,
                "formas com dois-pontos: :help :vars :hist :clear :quit ... "
@@ -1042,8 +1129,15 @@ static bool run_session_cmd(sm_session* s, const char* line) {
       s->ropts.mode = SYM_FMT_LINEAR;
     } else if (sm_streq(hit.tail, "2d")) {
       s->ropts.mode = SYM_FMT_2D;
+    } else if (sm_streq(hit.tail, "pretty")) {
+      /* [PRETTY] publicacao em infix legivel: mul(2,x) -> 2*x, div(1,add(x,1)) -> 1/(x+1). */
+      s->ropts.pretty = true;
+    } else if (sm_streq(hit.tail, "canonical")) {
+      /* Volta a sintaxe de chamada do motor (formato de referencia dos pins). */
+      s->ropts.pretty = false;
     } else {
-      emit_err(s, SYM_ERR_SYNTAX, tcol, "format expects 'linear' or '2d'");
+      emit_err(s, SYM_ERR_SYNTAX, tcol,
+               "format expects 'linear', '2d', 'pretty' or 'canonical'");
     }
     return true;
   }
@@ -1430,6 +1524,32 @@ static void handle_input_line(sm_session* s, const char* line) {
   s->acc[0] = '\0';
 }
 
+/* [CONT-ABORT] Ctrl+C durante a continuacao descarta o acumulador.
+ *
+ * Sem isto a sessao nao tem saida: com '(' ou '[' aberto, handle_input_line passa
+ * TODAS as linhas seguintes pelo ramo de acumulacao, que nunca chama run_line - logo
+ * 'x=1', ':vars' e ate 'quit' viram texto mudo impresso apenas "... ". O unico termino
+ * existente era o EOF (erro [delimitador]), o que no teclado se le como "digito e nada
+ * acontece". Medido em HEAD 1d27f98: as entradas "(" / "x=1" / ":vars" / "quit", uma por
+ * linha, produzem tres prompts de continuacao e zero avaliacoes; Ctrl+C e linha vazia
+ * nao mudavam nada (o editor de linha limpa a propria linha e a sessao nem ve o byte).
+ *
+ * Ctrl+C eh a convencao universal de abortar entrada em andamento e ja tem semantics
+ * propria na camada de linha (limpa a linha sem encerrar a sessao); aqui ele ganha o
+ * sentido complementar: aborta tambem a acumulacao. Fora de continuacao o byte segue
+ * para o editor inalterado - nada do comportamento existente muda. */
+static void cancel_continuation(sm_session* s) {
+  s->in_cont = false;
+  s->acc_len = 0;
+  s->acc[0] = '\0';
+  s->acc_open_ch = '\0';
+  s->acc_open_col = 0u;
+  s->acc_line_no = 0u;
+  /* Sinal visivel: o abort nunca e silencioso, e a ausencia de resultado nao pode
+   * parecer um sucesso mudo. Vai por io.puts - o nucleo continua sem stdio. */
+  s->io.puts(s->io.user, "\ncancelado: acumulacao descartada\n");
+}
+
 void sm_session_repl(sm_session* s, const unsigned char* input, size_t input_len) {
   repl_echo re;
   size_t i;
@@ -1441,6 +1561,12 @@ void sm_session_repl(sm_session* s, const unsigned char* input, size_t input_len
   echo.putc = repl_putc;
   sm_edit_reset(&s->edit);
   for (i = 0; i < input_len; i++) {
+    if (input[i] == (unsigned char)SYM_KEY_CTRL_C && s->in_cont) {
+      cancel_continuation(s);
+      /* A linha em ediçao morre junto: ela pertencia acumulacao abortada. */
+      sm_edit_reset(&s->edit);
+      continue;
+    }
     if (sm_edit_feed(&s->edit, &echo, input[i], line, sizeof(line))) {
       handle_input_line(s, line);
       if (s->quit_requested) {

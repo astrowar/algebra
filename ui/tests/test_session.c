@@ -208,7 +208,11 @@ static void test_multiline_continuation(void) {
   {
     size_t i;
     size_t n = 0;
-    static unsigned char big[2200];
+    /* [ASAN-FIX] Tamanho derivado do que o laco escreve: 1 byte do '(' inicial + 3 x limite de
+     * acumulacao + NUL. O valor literal 2200 era MENOR que 1 + 3*SYM_UI_CONT_MAX_LEN (3073) e o
+     * estouro passava silencioso em todo compilador ate o AddressSanitizer reportar
+     * global-buffer-overflow WRITE of size 1 logo apos 'big'. Bug do teste, nao do produto. */
+    static unsigned char big[2u + 3u * SYM_UI_CONT_MAX_LEN];
     s = make_session(&eng);
     big[n++] = '(';
     for (i = 0; i < 3u * SYM_UI_CONT_MAX_LEN; i++) {
@@ -410,6 +414,94 @@ static void test_c_style_source(void) {
   }
 }
 
+/* [CONT-ABORT] Ctrl+C aborta a continuacao: sem isso a sessao nao tem saida e as
+ * linhas seguintes viram texto mudo (bug reportado pelo dono sobre 1d27f98: digito x=1,
+ * aperto enter, nada acontece - depois de um '(' solto). Pins: o abort imprime aviso,
+ * limpa o estado e devolve a sessao ao uso normal; fora de continuacao o byte 0x03
+ * mantem a semantics anterior (limpa a linha, nao encerra a sessao). */
+#define SM_T_ETX 3u
+#define SM_T_CR 0x0Du
+#define SM_T_LF 0x0Au
+
+static void sm_t_push(unsigned char* seq, size_t* n, const char* text) {
+  while (*text != '\0') {
+    seq[(*n)++] = (unsigned char)*text++;
+  }
+}
+
+static void test_ctrl_c_cancels_continuation(void) {
+  sm_engine eng;
+  sm_session s;
+  unsigned char seq[64];
+  size_t n;
+  test_engine_init(&eng);
+
+  /* caso 1: abre '(' -> ETX descarta -> a linha seguinte AVALIA (antes era engolida) */
+  {
+    n = 0;
+    sm_t_push(seq, &n, "(");
+    seq[n++] = SM_T_CR;
+    seq[n++] = (unsigned char)SM_T_ETX;
+    sm_t_push(seq, &n, "x=1");
+    seq[n++] = SM_T_CR;
+    sm_t_push(seq, &n, "quit");
+    seq[n++] = SM_T_CR;
+    s = make_session(&eng);
+    sm_session_repl(&s, seq, n);
+    HT_CHECK(has(&g_cap, "cancelado: acumulacao descartada")); /* abort visivel */
+    HT_CHECK(!s.in_cont && s.acc_len == 0);                    /* estado limpo */
+    HT_CHECK(s.n_vars == 1u);                                 /* x=1 avaliou de verdade */
+  }
+  /* caso 2: apos o abort, comando de sessao volta a funcionar (tambem era engolido) */
+  {
+    n = 0;
+    sm_t_push(seq, &n, "[");
+    seq[n++] = SM_T_CR;
+    seq[n++] = (unsigned char)SM_T_ETX;
+    sm_t_push(seq, &n, ":vars");
+    seq[n++] = SM_T_CR;
+    s = make_session(&eng);
+    sm_session_repl(&s, seq, n);
+    HT_CHECK(has(&g_cap, "bindings de sessao")); /* :vars executou, nao virou texto */
+  }
+  /* caso 3: EOF logo apos o abort NAO produz erro [delimitador] (nada ficou aberto) */
+  {
+    n = 0;
+    sm_t_push(seq, &n, "(");
+    seq[n++] = SM_T_CR;
+    seq[n++] = (unsigned char)SM_T_ETX;
+    s = make_session(&eng);
+    sm_session_repl(&s, seq, n);
+    sm_session_eof(&s);
+    HT_CHECK(!has(&g_cap, "erro[delimitador]"));
+  }
+  /* caso 4: NAO-REGRESSAO - a continuacao multilinha normal continua funcionando */
+  {
+    n = 0;
+    sm_t_push(seq, &n, "(1+2");
+    seq[n++] = SM_T_CR;
+    seq[n++] = SM_T_LF;
+    sm_t_push(seq, &n, "*3)");
+    seq[n++] = SM_T_CR;
+    s = make_session(&eng);
+    sm_session_repl(&s, seq, n);
+    HT_CHECK(has(&g_cap, SYM_UI_CONT_PROMPT));
+    HT_CHECK(has(&g_cap, "[exato] (1+2 *3)"));
+  }
+  /* caso 5: ETX fora de continuacao mantem a semantics do editor de linha */
+  {
+    n = 0;
+    sm_t_push(seq, &n, "1+");
+    seq[n++] = (unsigned char)SM_T_ETX;
+    sm_t_push(seq, &n, "2");
+    seq[n++] = SM_T_CR;
+    s = make_session(&eng);
+    sm_session_repl(&s, seq, n);
+    HT_CHECK(has(&g_cap, "[exato] 2"));   /* linha reiniciada, nao somada */
+    HT_CHECK(!has(&g_cap, "cancelado"));  /* abort so na continuacao */
+    HT_CHECK(!s.quit_requested);          /* sessao continua viva */
+  }
+}
 int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
@@ -424,5 +516,6 @@ int main(void) {
   HT_RUN(test_c_style_source);
   HT_RUN(test_session_commands);
   HT_RUN(test_repl);
+  HT_RUN(test_ctrl_c_cancels_continuation);
   return HT_SUMMARY();
 }
