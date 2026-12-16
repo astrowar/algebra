@@ -185,7 +185,9 @@ int main() {
   {
     sm_result out{};
     HT_CHECK(invoke_list(SYM_OP_APART, {"(x^2+1)/(x^2-1)"}, &out) == SYM_OP_OK);
-    HT_CHECK(std::strlen(out.text) > 0);   /* one-argument form untouched */
+    /* [qa-uifollow weak-pin hardening] Upgraded from a non-empty-text assertion to the measured
+     * byte string: the one-argument form must stay IDENTICAL to the wired explicit-variable shape. */
+    HT_CHECK_STR(out.text, "add(1,add(pow(add(-1,x),-1),mul(-1,pow(add(1,x),-1))))");
   }
   {
     sm_result out{};
@@ -201,6 +203,12 @@ int main() {
   for (int op = SYM_OP_EVAL; op < SYM_OP_COUNT; ++op) {
     sm_result out{};
     std::memset(&out, 0, sizeof(out));
+    /* Pre-announced so that IF the entry guard regresses, the run ends with an ATTRIBUTED last line
+     * naming the operation id under test instead of an anonymous crash tail. Full subprocess
+     * isolation per door was evaluated and skipped as not cheaply available on this toolchain
+     * (see fragment): the announcement is the harness-level improvement that fits the budget. */
+    printf("UIF-F2-sweep checking op=%d\n", op);
+    fflush(stdout);
     HT_CHECK(g_engine.invoke(g_engine.user, (sm_op)op, nullptr, 0, &out) == SYM_OP_INVALID_ARG);
   }
 
