@@ -1,34 +1,44 @@
 # TODO mínimo — só os próximos passos
 
-Resumo operacional de `docs/TODO.md` (613 linhas, difícil de navegar). Uma linha por item. Gerado em 2026-12-15 e atualizado após os lotes DEC-49..DEC-57; o detalhe completo, file:line e esperados medidos permanecem no arquivo original — este documento não substitui a fonte única.
+Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma linha por item. Gerado em 2026-12-15; ATUALIZADO em 2026-12-16 pelo orquestrador após sinc com a mainline `04aebfe` e despacho do pipeline orchestrator→executores→QA→commit. O detalhe completo, file:line e esperados medidos permanecem no arquivo original — este documento não substitui a fonte única.
 
-## Em voo agora (não requer decisão)
+## Em voo agora (protocolo de integração ativo — zonas em tmp/orch-integration/zone_map.md)
 
-- Revert-forward do parser público DEC-49α — remoção já executada na working tree, falta commit (diretiva do dono: lib é backend C++, texto-I/O vive em `ui/`).
-- SHC-056 — `characteristic_polynomial` devolve expressão vazia silenciosa em matrizes polynomializáveis até 3×3, onde `determinant` já funciona; wiring `det(tI−A)` ~15–25 LOC.
-- Assimetria harmonics × menos-unário — wire `read_affine_folded` no call-site do fold harmônico (~1 LOC); hoje `sin(-(2x))+cos(-(2x))=0` recusa apesar de ambos os lados funcionarem isoladamente.
+- SHC-056 — `characteristic_polynomial` devolve expressão vazia silenciosa em matrizes polynomializáveis até 3×3; frente ATIVA (executor `feat-shc056`, branch `feat/shc056-charpoly`), wiring `det(tI−A)` ~15–25 LOC. Pinos DEC-51 relates: `cross_domain_test.cpp:647-648` + `linalg_test.cpp:258`. Aguardando PACKAGE → gate mesclado → commit.
+- Assimetria harmonics × menos-unário — frente ATIVA (executor `feat-harm-fold`, branch `feat/harm-fold-unario`); wire `read_affine_folded` no call-site do fold harmônico (~1 LOC); hoje `sin(-(2x))+cos(-(2x))=0` recusa apesar de ambos os lados funcionarem isoladamente. Verificação prévia exigida: GAP-AL já consumado (abaixo) — não re-implementar.
+- Auditoria soundness ciclo 15 (READ-ONLY) — front `audit-shc-c15`, relatórios em `tmp/briefs/reports/shc_cycle_015_*`; começa pela área de maior churn, STOP imediato em S1 core-path.
+- QA spec-tests antecipadas — frente `qa-spec` (slot QA 1/2), specs dos dois cards ativos em `tmp/qa-spec/specs/`; não-linkadas no produto até integração.
+
+## Recém-landado na mainline (confira antes de qualquer frente nova nesta zona)
+
+- GAP-AL — **LANDADO** (`90e364f`): canonicalização pré-Laurent fecha formas aninhadas + corrige drop-latente de coeficiente; excedeu o card: T2/L1 (adição `1/x+2/x`) fechado com execução confirmada sob esse hash (registrado em SHC-095).
+- Parser público revertido — revert-forward executado e COMMITADO (`cae86f0` DEC-50) + portões fechados no estado publicado (`1b0ecf8` PAR-ATÔMICO parser). Texto-I/O vive em `ui/src/parser.c`; políticas Q0–Q7 seguem válidas como design lá.
+- SHC-054/GAP-AB UAF `match_squared` — correção DEC-54 **LANDADA** (`e7e696e`): hoisting de `factors` + pino-discriminante declarado.
+- SHC-078 FTC-de-polo — fatia-i **LANDADA** (`ef8d145` DEC-55): FTC deixa de publicar Closed atravessando polo de primitiva Fn-transcendental; guard fail-closed segue o resto das fatias conforme DEC-55.
+- SHC-088/GAP-AX dono único de tabela-notável — **LANDADA** (`04aebfe` DEC-65 Q3): `src/internal/notable_angles.{hpp,cpp}`; condición-(2) da QA pendente-de-ratificação-arbitral (mecânica cumprida, texto do literal Q3 merece registro). Estimativa-corrigida F1: +3 KiB link-level, não ±144 B.
+- SHC-087 busy-loop `exp_arg_add` — **LANDADO** (`e0b7575` DEC-58-B, ~1 LOC); residuais citados pela QA viraram card-consolidado SHC-096 (DEC-67) com gatilho íncode.
+- ArcCos `[0,pi]` — guarda `hi:=pi` **LANDADA** (`00f8b9f` DEC-58).
+- GAP-AJ quarticas fatoráveis sobre Q — **LANDADO** (`e85c8e1`).
+- SHC-073/GAP-AM aridade-excedente + convenções add/mul vazias — **LANDADOS** (`531467e`).
+- GAP-AF charpoly simbólico — **LANDADO** (`61fc17e`) sob gate-Q; irracionais numéricos seguem recusados por exact-core.
+- Half-slope no fold harmônico — **LANDADO** (`33f2c79` DEC-53).
 
 ## Despachável sem decisão nova (backlog puro, zona livre)
 
-- GAP-AJ — **LANDADO** (`e85c8e1`): quarticas fatoráveis sobre Q resolvem via testemunho-Gauss + Bhaskara com guarda de expansão; x⁶−1 passa a Complete (colateral ratificado).
-- SHC-078 — S1 FTC: `integrate_definite(tan(x),[0,2])` publicava Closed atravessando o polo em π/2; guard fail-closed em voo sob DEC-55.
-- SHC-073/GAP-AM — landados (`531467e`): aridade-excedente recusa-nomeada em dump e convenção add({})≡0/mul({})≡1 declarada.
-- GAP-AF charpoly simbólico — landado (`61fc17e`) sob gate-Q; irracionais numéricos seguem recusados por exact-core.
-- half-slope no fold harmônico — landado (`33f2c79`): pin desatualizado corrigido sob DEC-53.
-- SHC-054/GAP-AE UAF `match_squared` — correção DEC-54 em voo (elevar `factors` ao escopo da função).
-- SHC-085/GAP-Z′ — species payload zero-aridade imprimem string vazia/lossy (pré-existente); card-com-gatilho, sem ação.
-- GAP-AL — canonicalização pré-Laurent no EDO-008: a MESMA equação Bessel publica como `pow(x,-2)` e recusa como `mul(1,pow(pow(x,2),-1))`; veredito decide pela forma sintática; ~10–20 LOC.
-- SHC-046 follow-up — completude de par recíproco já corrigida; resta apenas o guard de word-size da base e exponentiação binária em `rational_power` (lentidão pré-existente).
-- GAP-S já consumado — round-trip de ângulos escalados publicado em `5945d9a`; nada pendente nesta frente.
+- SHC-046 follow-up — completude de par recíproco já corrigida; resta apenas o guard de word-size da base e exponentiação binária em `rational_power` (lentidão pré-existente). Zona `src/engine/**` LIVRE — próximo candidato de despacho quando um slot abrir.
+- SHC-091..SHC-095 (auditoria ciclo 14) — backlogs numerados com gatilhos: canal-de-domínio-ramo-gated (DEC-66) · reach-map descritores (Legendre/Hermite) · forcantes-com-raízes-complexos-na-variação · Bernoulli/Riccati-com-verificação-DEC-39 · integral-de-cot-na-separável. Backlogs-sem-DEC: CAND-D/I/J.
+- SHC-096 normalizações-de-exp-residuais — gatilho DE ABERTURA: consumidor-fraseado-medido OU promoção-por-exemplo-errado-medido; nenhuma frente de código enquanto o gatilho permanece íncode.
 
 ## Aguardando decisão arbitral antes de implementação
 
 - GAP-AE (`sin(i·x)=i·sinh(x)`) — ausência declarada no código; publicar exige política de ramo/domínio na fronteira complexa onde o ciclo 6 achou S1.
+- BUG-SHC-037/DEC-40 — `(e^t)^r` para expoente racional sem hypothesis; três formas candidatas roteadas ao árbitro (fronteira medida é π ⇒ condição pode ser RESTRIÇÃO MODULAR).
 - GAP-AI — Ferrari sobre extensão algébrica (resolvente fora de ℚ ou negativa): toda quartica genérica recusa; custo médio-alto + design doc.
 - GAP-AK — interseção de polinômios sem resultante/mgcd: `x²−2` e `x³−2x` compartilham raiz 0 mas publicam NotSupported total; custo alto.
 - GAP-AD — disjunção para zeros-de-produto (`a·sin x=0`, `sin²x=0`): superfície pública nova ⇒ HIGH por §4.3.
-- MAT-02 — BACKLOG-HOLD com gatilho declarado; a referência órfã aponta limitação real em `linear_programming.cpp:49-51`.
-- Parser redirect — capacidades text-I/O pertencem a `ui/src/parser.c` (663 linhas); políticas Q0–Q7 da DEC-49 seguem válidas como design lá, decimal-exato-vs-float vira decisão-de-consumidor-de-UI.
+- MAT-02 — BACKLOG-HOLD com gatilho declarado; limitação real em `linear_programming.cpp:49-51`.
+- SHC-GAP-F motor de somatório geral — PENDENTE DE ARBITRAGEM (maior impacto usability do ciclo 2; zona `src/calculus/series.cpp` livre).
+- Parser redirect capabilities UI — capacidades text-I/O pertencem a `ui/src/parser.c`; decisões de consumidor-de-UI (decimal-exato-vs-float) em aberto.
 
 ## Pendências técnicas nomeadas (não bloqueiam frentes)
 
@@ -37,6 +47,7 @@ Resumo operacional de `docs/TODO.md` (613 linhas, difícil de navegar). Uma linh
 - GAP-R — refinação modular k·r∈ℤ em potências exponenciais: condição sharp real, exige predicado novo de faixa-de-Im (HIGH desproporcional ao fix).
 - BUG-MATCH-SQUARED-LIFETIME residual — read-after-free a jusante sob reuso agressivo do alocador; material preservado no espelho da frente.
 - G1 follow-up — menos-unário não dobrado continua recusando em outras portas além do solver (fronteira de canon-core; mudar forma canônica global seria drift de goldens).
+- Ratificação condición-(2) SHC-088 — literal Q3 vs implementação (zeros em fn_catalog por critério Q3(i)); mecânica verde-byte-idêntica, texto depende do árbitro.
 
 ## Fila antiga de decisões (DEC-F) — retomar quando houver capacidade
 
@@ -47,4 +58,4 @@ Resumo operacional de `docs/TODO.md` (613 linhas, difícil de navegar). Uma linh
 
 ## Linha de corte — o que NÃO é próximo passo
 
-Linha BS3(2) está descartada definitivamente por impossibilidade analítica provada (nó-set {0,1/2,3/4} não admite estimador universal; busca exaustiva em ℝ⁴ fecha a família). GAP-X permanece HOLD observational (a capacidade existe por caminhos públicos; fechar pagaria combo HIGH desnecessário). Sistemas acoplados e upgrade de status Generic→Complete estão em backlog-HOLD com gatilhos declarados, colidindo com pins vivos SOLV-002.
+Linha BS3(2) está descartada definitivamente por impossibilidade analítica provada (nó-set {0,1/2,3/4} não admite estimador universal; busca exaustiva em ℝ⁴ fecha a família). GAP-X permanece HOLD observational (a capacidade existe por caminhos públicos; fechar pagaria combo HIGH desnecessário). Sistemas acoplados e upgrade de status Generic→Complete estão em backlog-HOLD com gatilhos declarados, colidindo com pins vivos SOLV-002. SHC-089 (GAP-AU múltiplos-ângulos) em HOLD até consumidor-fraseado-medido (DEC-65 Q5).
