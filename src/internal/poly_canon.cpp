@@ -13,6 +13,7 @@
 #include <iterator>
 
 #include "symmath/core/identifier.hpp"
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -592,7 +593,7 @@ std::optional<Expression> canon_render(const CanonPoly& poly, const CanonAtoms& 
   if (canon_is_zero(poly)) return number(0);
   std::vector<std::pair<MonoKey, Rational>> ordered(poly.begin(), poly.end());
   if (order == CanonRenderOrder::DegreeDesc)
-    std::stable_sort(ordered.begin(), ordered.end(),
+    internal::small_sort(ordered.begin(), ordered.end(),
                      [](const auto& left, const auto& right) {
                        const long long by_degree =
                            total_degree_of(left.first) - total_degree_of(right.first);

@@ -27,6 +27,7 @@
 #include "symmath/core/trap.hpp"
 #include "symmath/core/symbol.hpp"      // [SHC-097] symbol_of: leitura do nome-do-texto do binder
 #include "symmath/linalg/solve.hpp"    // DEC-51: determinant() e o DONO UNICO da aritmetica de cofator
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -673,7 +674,7 @@ std::optional<std::vector<Expression>> closed_residual_roots(const DensePoly& re
 // ordem crescente deterministica; nucleos vazios (contradição) => fail-closed.
 std::optional<std::vector<CertifiedRoot>> rational_entries(const RatGrid& grid,
                                                            std::vector<Rational> found) {
-  std::sort(found.begin(), found.end());
+  internal::small_sort(found.begin(), found.end());
   std::vector<CertifiedRoot> entries;
   std::vector<Rational> emitted;
   for (const Rational& lambda : found) {

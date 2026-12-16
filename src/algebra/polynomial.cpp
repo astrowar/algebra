@@ -17,6 +17,7 @@
 
 #include "algebra/simplify_detail.hpp"
 #include "internal/rat_detail.hpp"   // [ROAD-008] Bareiss racional da matriz de Sylvester (dono único)
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -109,7 +110,7 @@ std::vector<std::string> sorted_variables(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& [mono, coeff] : poly)
     for (const auto& [key, exp] : mono) keys.push_back(key);
-  std::sort(keys.begin(), keys.end());
+  internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
@@ -589,7 +590,7 @@ bool parametric_domain(const CanonPoly& lhs, const CanonPoly& rhs) {
   std::vector<std::string> keys = sorted_variables(lhs);
   const std::vector<std::string> more = sorted_variables(rhs);
   keys.insert(keys.end(), more.begin(), more.end());
-  std::sort(keys.begin(), keys.end());
+  internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys.size() >= 2;
 }

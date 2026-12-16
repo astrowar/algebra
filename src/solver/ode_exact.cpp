@@ -27,6 +27,7 @@
 #include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
 
 #include <map>
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -240,7 +241,7 @@ bool expand_monomials(const Expression& expression, std::vector<Monomial>& out,
           product.coefficient = rational_product(left.coefficient, right.coefficient);
           product.plain = left.plain;
           for (const Expression& atom : right.plain) product.plain.push_back(atom);
-          std::sort(product.plain.begin(), product.plain.end(), AtomOrder{});
+          internal::small_sort(product.plain.begin(), product.plain.end(), AtomOrder{});
           product.exps = left.exps;
           merge_exponent_maps(product.exps, right.exps);
           product.radicals = left.radicals;

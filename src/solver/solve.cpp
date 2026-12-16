@@ -36,6 +36,7 @@
 #include "solver/solve_detail.hpp"
 #include "solver/trig_solve.hpp"   // F2 sub-lotes B+C: famílias trig n∈ℤ (unidade privada)
 #include "symmath/linalg/solve.hpp"
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -153,7 +154,7 @@ std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
     if (!value) symbolic.push_back(extra);
     else if (!known) all_rationals.push_back(*value);
   }
-  std::sort(all_rationals.begin(), all_rationals.end());
+  internal::small_sort(all_rationals.begin(), all_rationals.end());
   all_rationals.erase(std::unique(all_rationals.begin(), all_rationals.end()), all_rationals.end());
   std::vector<Expression> roots;
   for (const Rational& value : all_rationals) roots.push_back(canon_rat_expr(value));
@@ -1226,7 +1227,7 @@ SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const 
       if (!value) return failed_set(FailureKind::NotSupported);
       values.push_back(*value);
     }
-    std::sort(values.begin(), values.end());
+    internal::small_sort(values.begin(), values.end());
     values.erase(std::unique(values.begin(), values.end()), values.end());
     per_equation.push_back(std::move(values));
   }

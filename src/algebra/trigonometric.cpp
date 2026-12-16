@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "algebra/expand_factor_detail.hpp"
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -428,7 +429,7 @@ MonoKey monomial_content(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& entry : poly)
     for (const auto& pair : entry.first) keys.push_back(pair.first);
-  std::sort(keys.begin(), keys.end());
+  internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   MonoKey gcd;
   for (const std::string& key : keys) {

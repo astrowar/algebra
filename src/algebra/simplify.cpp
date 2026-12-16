@@ -16,6 +16,7 @@
 #include "algebra/simplify_detail.hpp"
 #include "internal/trig_identities.hpp"
 #include "internal/trace.hpp"
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -353,7 +354,7 @@ std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
   std::vector<Expression> filtered;
   for (const Expression& form : forms)
     if (cost_sortable(options.cost, form)) filtered.push_back(form);
-  std::stable_sort(filtered.begin(), filtered.end(), [&](const Expression& left,
+  internal::small_sort(filtered.begin(), filtered.end(), [&](const Expression& left,
                                                          const Expression& right) {
     const long long cl = evaluate_cost(options.cost, left);
     const long long cr = evaluate_cost(options.cost, right);

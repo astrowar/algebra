@@ -14,6 +14,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"   // integer_lcm + try_rational_entry (mesma biblioteca)
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 namespace solver_detail {
@@ -301,7 +302,7 @@ std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form) {
   if (!simple_t || !double_t) return {};
   std::vector<Rational> values;
   for (const Rational& t : {*simple_t, *double_t}) values.push_back(rs(t, form.shift));
-  std::sort(values.begin(), values.end());
+  internal::small_sort(values.begin(), values.end());
   values.erase(std::unique(values.begin(), values.end()), values.end());
   std::vector<Expression> roots;
   for (const Rational& value : values) roots.push_back(canon_rat_expr(value));

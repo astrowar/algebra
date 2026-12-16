@@ -5,6 +5,7 @@
 
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 namespace solver_detail {
@@ -25,7 +26,7 @@ std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, st
       if (cofactor != factor) divisors.push_back(Rational(cofactor));
     }
   }
-  std::sort(divisors.begin(), divisors.end());
+  internal::small_sort(divisors.begin(), divisors.end());
   return divisors;
 }
 

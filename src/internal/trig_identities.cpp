@@ -14,6 +14,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -585,7 +586,7 @@ void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, Canon
     if (literal) term.coefficient = canon_rat_mul(term.coefficient, *literal);
     else term.factors.push_back(factor);
   }
-  std::sort(term.factors.begin(), term.factors.end(),
+  internal::small_sort(term.factors.begin(), term.factors.end(),
             [](const Expression& left, const Expression& right) {
               return structural_less(left, right);
             });

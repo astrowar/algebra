@@ -10,6 +10,7 @@
 
 #include "algebra/expand_factor_detail.hpp"
 #include "algebra/simplify_detail.hpp"
+#include "internal/small_sort.hpp"
 
 namespace symmath {
 
@@ -81,7 +82,7 @@ std::vector<std::string> canon_keys(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& [mono, coeff] : poly)
     for (const auto& [key, exp] : mono) keys.push_back(key);
-  std::sort(keys.begin(), keys.end());
+  internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }

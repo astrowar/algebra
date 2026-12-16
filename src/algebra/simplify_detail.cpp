@@ -2,6 +2,7 @@
 // nenhuma segunda verdade canônica vive aqui (requisito do revisor da fase 3).
 #include "algebra/simplify_detail.hpp"
 
+#include "internal/small_sort.hpp"  // [ROM-05]
 #include <algorithm>
 
 namespace symmath {
@@ -163,7 +164,7 @@ std::vector<std::string> atom_keys_of(const CanonPoly& poly) {
   std::vector<std::string> keys;
   for (const auto& [mono, coeff] : poly)
     for (const auto& [key, exp] : mono) keys.push_back(key);
-  std::sort(keys.begin(), keys.end());
+  internal::small_sort(keys.begin(), keys.end());
   keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
   return keys;
 }
