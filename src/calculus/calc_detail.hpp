@@ -46,9 +46,13 @@ std::optional<Rational> rational_exponent_of(const Expression& factor);
 // integrate, base-de-potências no trigpow): reconstrói SOMENTE Add/Mul/Pow, processa os filhos
 // antes e tenta `self_rule` sobre o PRÓPRIO nó já reconstruído (filhos canônicos). O retorno da
 // regra substitui o nó sem novo sweep aqui — quem chama decide se renormaliza o resultado.
-Expression normalize_container(
-    const Expression& root,
-    const std::function<std::optional<Expression>(const Expression&)>& self_rule);
+// [ROM-08b] The rule is a plain function pointer with no context: both current callers pass
+// capture-less functions, so no std::function type-erasure state is instantiated on this path.
+// A capturing caller must keep its state alive for the whole call; if one ever appears, that site
+// keeps its own wrapper rather than re-introducing allocation here.
+using ContainerSelfRule = std::optional<Expression> (*)(const Expression&);
+
+Expression normalize_container(const Expression& root, ContainerSelfRule self_rule);
 
 // [ROM-08] Shared pre-order log scan for the duplicate-literal-invalid-log refusal family.
 // Counts logarithm nodes whose argument folds to a negative rational (outside the real domain).

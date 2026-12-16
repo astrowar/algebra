@@ -464,9 +464,7 @@ Expression subst_var(const Expression& expr, const Expression& var, const Expres
   return subst_node(expr, var, replacement);
 }
 
-Expression normalize_container(
-    const Expression& root,
-    const std::function<std::optional<Expression>(const Expression&)>& self_rule) {
+Expression normalize_container(const Expression& root, ContainerSelfRule self_rule) {
   if (root.is_null()) return root;
   const auto type = root.type();
   if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow) return root;
