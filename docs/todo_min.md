@@ -14,6 +14,8 @@ Resumo operacional de `docs/TODO.md` (~634 linhas, difícil de navegar). Uma lin
 
 ## Recém-landado na mainline (confira antes de qualquer frente nova nesta zona)
 
+- SHC-052 reconciliação-de-comentário — **LANDADO** (`5bfa9b2`): constant_leaf_allowed declara alcance real medido (base concreta obrigatória; expoente símbolo permitido), probe-medir-antes-documentar cumprido, diff 100% comentário, gate mesclado verde (lib+family solver). Risco LOW.
+
 - Assimetria harmonics × menos-unário — **LANDADA** (`33f2c79`: retry read_affine_folded no fold, wiring vivo trig_solve.cpp:467 [HARM-UN]; confirmado pelo fragmento tmp/orch-integration/frag-harmfold.md + verificação do orquestrador; probe da QA corrobora sin(-(2x))+cos(-(2x))=0 resolvendo).
 - GAP-AL — **LANDADO** (`90e364f`): canonicalização pré-Laurent fecha formas aninhadas + corrige drop-latente de coeficiente; excedeu o card: T2/L1 (adição `1/x+2/x`) fechado com execução confirmada sob esse hash (registrado em SHC-095).
 - Parser público revertido — revert-forward executado e COMMITADO (`cae86f0` DEC-50) + portões fechados no estado publicado (`1b0ecf8` PAR-ATÔMICO parser). Texto-I/O vive em `ui/src/parser.c`; políticas Q0–Q7 seguem válidas como design lá.
