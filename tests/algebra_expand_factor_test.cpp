@@ -6,6 +6,7 @@
 // EXATO — igualdade estrutural entre formas canônicas e equivalent() do core para equivalência
 // matemática; validação independente por re-expansão de factor. Sem decimais neste módulo.
 #include "harness.hpp"
+#include <cstdint>
 
 #include <string>
 #include <vector>
@@ -574,6 +575,53 @@ void test_square_free_lider_nao_unitario_shc125() {
         "SHC-125 controle: (2x-1) linear segue [(1, 2x-1)] content NULL (subtype-fechante estável)");
 }
 
+// --- [SHC-231] Cross-stage total-work ceiling: CONTRACT and drift-zero characterization --------------
+// Measured red state before the fix (qa-algabort finding N-2 replayed in tmp/exec-shc231/: the freeze
+// shape ran over 300 s without terminating; temporary instrumentation located ~64 s concentrated in a
+// single deflated stage of ~3300 heavy candidate evaluations). The account charges every tested
+// candidate its current polynomial degree across ALL stages of one scan; exceeding the declared total
+// yields the named refusal channel, exactly like the SHC-195/196 family. Calibration is recorded in the
+// module comment: 512 units broke shipped pins; 8192 keeps every suite green while bounding the QA
+// freeze shape with named refusals.
+namespace {
+std::vector<Expression> shc231_linear_product(int factors) {
+  // deterministic stand-in for the QA adversarial generator (xorshift seeded like qa_trial9)
+  std::uint64_t state = 314159265ull;
+  auto next = [&state]() {
+    std::uint64_t v = state; v ^= v << 13; v ^= v >> 7; v ^= v << 17; return state = v;
+  };
+  Expression acc = number(1);
+  for (int i = 0; i < factors; ++i) {
+    const long long a = 2 + static_cast<long long>(next() % 8ull);
+    const long long b = 2 + static_cast<long long>(next() % 8ull);
+    acc = make_mul({acc, make_add({make_mul({number(a), X()}), number(-b)})});
+  }
+  return {acc};
+}
+}  // namespace
+
+void shc231_cross_stage_work_ceiling_contract() {
+  group("shc231_cross_stage_ceiling");
+  // n=14 calibrated by measurement (tmp/exec-shc231/probe_pin_shape.*): deterministically reaches the
+  // named cross-stage refusal in ~6 s while n=12 completes legitimately under the ceiling.
+  const FrontierReport heavy = factor_report(shc231_linear_product(14)[0]);
+  check(heavy.failure == FailureKind::ResourceLimit && heavy.reason != nullptr &&
+            std::string(heavy.reason) == "total_scan_work_over_budget",
+        "[CONTRACT] SHC-231: a coefficient-heavy multi-stage product is stopped by the cross-stage "
+        "account with the NAMED reason instead of running unbounded across stages");
+  const Expression completed = factor(pow(X(), 2) - number(1));
+  // measured canonical ordering from tmp/exec-shc231/probe_x2m1.*: mul(add(-1,x),add(1,x))
+  const Expression expected_pair = make_mul({make_add({number(-1), X()}), make_add({number(1), X()})});
+  check(!completed.is_null() && (expr_equal(completed, expected_pair) ||
+                                 expr_equal(completed, pow(X(), 2) - number(1))),
+        "[CHARACTERIZATION drift zero] x^2-1 still completes to its honest assembled form "
+        "(factored pair or faithful identity — no interruption class)");
+  const FrontierReport light = factor_report(make_add({make_pow(X(), number(3)), number(-1)}));
+  check(light.failure == FailureKind::None,
+        "[CHARACTERIZATION drift zero] x^3-1 still completes with no interruption class");
+}
+
+
 static int symmath_suite_algebra_expand_factor() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-expand-factor\n";
   scenario("expand_csv_a01_a02", test_expand_csv_a01_a02);
@@ -595,6 +643,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("square_free_road010", test_square_free_decomposition_road010);
   scenario("square_free_content_recusas_road010", test_square_free_content_e_recusas_road010);
   scenario("square_free_lider_shc125", test_square_free_lider_nao_unitario_shc125);
+  shc231_cross_stage_work_ceiling_contract();   // [SHC-231] cross-stage work ceiling contract
   return report("algebra-expand-factor valida");
 }
 

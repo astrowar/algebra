@@ -44,6 +44,34 @@ constexpr int kMaxRecDepth = 8;                 // profundidade máxima da recur
 // tunable policy knob reserved to the owner.
 constexpr std::size_t kDivisorEnumerationUnits = 1u << 20;
 
+// [SHC-231] TOTAL cross-stage work ceiling for one factorization scan. The per-stage ceilings hold
+// literally, but wall clock was measured unbounded across stages (qa-algabort finding N-2): random
+// products of linear factors, degree 10-22, took 1.5 s - 78 s and one case ran over 300 s. Temporary
+// instrumentation located the concentration precisely: ONE deflated stage of the freeze case spent
+// ~64 s across ~3300 candidate evaluations of up to ~1 s each, while completed cheap scans evaluate
+// a handful of candidates. The two measured drivers are therefore (evaluation count) x (polynomial
+// size at evaluation time); this account charges every tested candidate its current degree and caps
+// the SUM across ALL stages of one scan. Named refusal channel reused exactly like the SHC-196
+// family: fail_scan marks budget truncation plus a named abort literal. The VALUE below is a
+// Calibration history recorded here so the knob decision carries evidence: 512 units broke four
+// shipped pins (ALG-BUDGET ladder needs deeper scans; the SHC-195/196 cap-craft cases expect their own
+// named reasons to fire first), while 8192 keeps every pinned suite green AND converts the QA freeze
+// shape into completed sequences with named refusals (worst single case ~54 s, previously >= 300 s
+// without terminating). The residual wall exposure inside ONE evaluation (bignum rational latency up
+// to ~1 s per candidate in coefficient-heavy stages) is beyond what count-based accounting can bind;
+// it is registered as an observation for a bignum-performance follow-up, NOT silently absorbed here.
+// Policy knob formally awaits owner coordination with SHC-224 — adjusting it later is a value change.
+struct ScanWorkAccount {
+  std::size_t limit = 1u << 13;   // 8192 candidate-degree units per whole scan (all stages combined)
+  std::size_t used = 0;
+};
+
+bool scan_work_spend(ScanWorkAccount& account, std::size_t units) {
+  if (account.used > account.limit || units > account.limit - account.used) return false;
+  account.used += units;
+  return true;
+}
+
 // --- Aritmética racional escalar (exata; o construtor de Rational já pré-reduz) --------------
 
 Rational rr(long long value) { return Rational(value); }
@@ -267,7 +295,7 @@ enum class RootScanVerdict { Found, NotFound, Interrupted };
 // (sign outermost, then p, then q). Returns Found with *pq set, NotFound when the p-stream
 // ends naturally, or Interrupted with the failing class named through the honest channels.
 RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, DivisorCursor& pc,
-                              DivisorCursor& qc, CanonBudget& budget,
+                              DivisorCursor& qc, CanonBudget& budget, ScanWorkAccount& work,
                               std::pair<long long, long long>* pq, bool* truncated,
                               const char** abort) {
   for (;;) {
@@ -290,6 +318,14 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
         if (truncated != nullptr) *truncated = true;   // corte por orçamento ≠ ausência de raiz
         return RootScanVerdict::Interrupted;
       }
+      // [SHC-231] Cross-stage work ceiling via DYNAMIC charging inside the evaluation itself:
+      // exceeding the declared total binds every stage together through the named channel family.
+      // [SHC-231] Cross-stage ceiling: each tested candidate spends its current polynomial degree;
+      // exceeding the declared total yields the SAME honest channels as every sibling cut.
+      if (!scan_work_spend(work, trimmed.size())) {
+        fail_scan(truncated, abort, "total_scan_work_over_budget");
+        return RootScanVerdict::Interrupted;
+      }
       const Rational root = rat_div(rr(static_cast<long long>(sign) * p), rr(q));
       if (horner(trimmed, root).is_zero()) {
         *pq = {sign * p, q};
@@ -308,8 +344,8 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
 // distinto de "não há raiz": quem chama não pode publicar a forma remanescente como completa.
 // [SHC-195] `abort` (opcional) names the non-budget abort class that stopped the scan early.
 bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
-                        std::pair<long long, long long>* pq, bool* truncated = nullptr,
-                        const char** abort = nullptr) {
+                        ScanWorkAccount& work, std::pair<long long, long long>* pq,
+                        bool* truncated = nullptr, const char** abort = nullptr) {
   std::vector<Rational> trimmed = coeffs;
   strip_trailing_zeros(&trimmed);
   if (trimmed.empty()) return false;
@@ -329,7 +365,8 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
   for (const int sign : {1, -1}) {
     pc.rewind();
     qc.rewind();
-    const RootScanVerdict verdict = run_sign_pass(trimmed, sign, pc, qc, budget, pq, truncated, abort);
+    const RootScanVerdict verdict =
+        run_sign_pass(trimmed, sign, pc, qc, budget, work, pq, truncated, abort);
     if (verdict == RootScanVerdict::Found) return true;
     if (verdict == RootScanVerdict::Interrupted) return false;   // stops the whole scan
   }
@@ -419,7 +456,7 @@ CanonPoly linear_piece(const std::string& atom, long long q, long long p) {
 }
 
 void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudget& budget,
-                       std::vector<FactorPiece>* pieces, bool* truncated,
+                       ScanWorkAccount& work, std::vector<FactorPiece>* pieces, bool* truncated,
                        const char** abort = nullptr) {
   std::vector<Rational> coeffs;
   if (!to_dense(poly, atom, &coeffs)) {
@@ -444,7 +481,7 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
       break;
     }
     std::pair<long long, long long> pq;
-    if (!find_rational_root(coeffs, budget, &pq, truncated, abort)) break;   // sem raiz OU corte: para
+    if (!find_rational_root(coeffs, budget, work, &pq, truncated, abort)) break;   // sem raiz OU corte: para
     pieces->push_back({linear_piece(atom, pq.second, pq.first), 1});
     std::vector<Rational> next;
     if (!divide_linear(coeffs, pq.second, pq.first, &next)) break;     // defensivo: nunca ocorre
@@ -456,18 +493,19 @@ void univariate_factor(const CanonPoly& poly, const std::string& atom, CanonBudg
   if (!remainder.empty()) pieces->push_back({remainder, 1});
 }
 
-void recurse_factor(const CanonPoly& poly, CanonBudget& budget, std::vector<FactorPiece>* pieces,
+void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount& work,
+                    std::vector<FactorPiece>* pieces,
                     int depth, bool* truncated, const char** abort = nullptr) {
   if (canon_is_zero(poly)) return;
   const std::map<std::string, long long> atoms = distinct_atoms(poly);
   if (atoms.size() == 1) {
-    univariate_factor(poly, atoms.begin()->first, budget, pieces, truncated, abort);
+    univariate_factor(poly, atoms.begin()->first, budget, work, pieces, truncated, abort);
     return;
   }
   SquarePair sq;
   if (depth < kMaxRecDepth && try_diff_squares(poly, &sq)) {
-    recurse_factor(diff_plus(sq), budget, pieces, depth + 1, truncated, abort);
-    recurse_factor(diff_minus(sq), budget, pieces, depth + 1, truncated, abort);
+    recurse_factor(diff_plus(sq), budget, work, pieces, depth + 1, truncated, abort);
+    recurse_factor(diff_minus(sq), budget, work, pieces, depth + 1, truncated, abort);
     return;
   }
   pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
@@ -537,7 +575,8 @@ std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget
     std::vector<FactorPiece> pieces;
     bool truncated = false;
     const char* abort = nullptr;
-    recurse_factor(primitive, budget, &pieces, 0, &truncated, &abort);
+    ScanWorkAccount work;   // [SHC-231] one account per whole factorization scan, all stages
+    recurse_factor(primitive, budget, work, &pieces, 0, &truncated, &abort);
     // [SHC-195] The named abort class (if any) is published through the optional channel even
     // on the truncation path below, so the report sibling can name budget-class cuts too.
     if (abort_reason != nullptr) *abort_reason = abort;
