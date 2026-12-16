@@ -6,6 +6,7 @@
 #include "integ_radical.hpp"
 #include "integ_trigpow.hpp"
 #include "internal/node_build.hpp"
+#include "internal/notable_angles.hpp"
 #include "internal/poly_canon.hpp"
 #include "numeric/num_detail.hpp"
 
@@ -336,12 +337,12 @@ std::optional<Expression> notable_fn_value(FnKind kind, const Expression& arg) {
   return canon_rat_expr(*value);
 }
 
-// --- [SER-NOTABLE] tabela de valores exatos fora-de-zero no lado CALCULUS ----------------------
-// Espelho da tabela TRG-03 para a dobra de coeficientes (eval_at/series/limites): ângulo = c·π
-// lido estruturalmente como Mul{c∈ℚ, átomo pi()}; resíduo mod período cai nos MARCAS de quartos
-// — MESMA semântica do dono internal/trig_identities.cpp (pipeline de identidades), que aqui só é
-// espelhada porque src/internal não é território deste lote. Polos (tan ≡ ½ mod 1) e k fora dos
-// marcas são AUSÊNCIA honesta — nunca infinito fabricado, nunca valor aproximado.
+// --- [SER-NOTABLE] valores exatos fora-de-zero no lado CALCULUS -----------------------------
+// [GAP-AX/SHC-088] Camada DELEGANTE da tabela TRG-03: os DADOS (marcas de quartos e valores
+// inteiros) vivem dona-única em internal/notable_angles.cpp; aqui fica apenas o LEITOR do ângulo
+// (ângulo = c·π lido estruturalmente como Mul{c∈ℚ, átomo pi()}; resíduo mod período com guarda
+// própria de recursos). Antes havia um espelho literal das marcas neste arquivo — fundido no dono.
+// Polos (tan ≡ ½ mod 1) e k fora dos marcas são AUSÊNCIA honesta — nunca infinito fabricado.
 std::optional<Rational> pi_angle(const Expression& arg) {
   Rational factor(1);
   bool saw_pi = false;
@@ -368,33 +369,12 @@ std::optional<Rational> angle_residue(const Rational& angle, long long period) {
   return Rational(Integer(rem), denominator);
 }
 
-std::optional<Expression> special_at(const Rational& residue, const Rational* marks,
-                                     const int* table, int count) {
-  for (int slot = 0; slot < count; ++slot)
-    if (residue == marks[slot]) return number(table[slot]);
-  return std::nullopt;
-}
-
 std::optional<Expression> trig_pi_value(FnKind kind, const Expression& arg) {
   const auto angle = pi_angle(arg);
   if (!angle) return std::nullopt;
   const auto residue = angle_residue(*angle, kind == FnKind::Tan ? 1 : 2);
   if (!residue) return std::nullopt;                          // expoente gigante: ausência honrada
-  static const Rational quarter_marks[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)};
-  if (kind == FnKind::Sin) {
-    static const int table[] = {0, 1, 0, -1};                 // u ≡ 0,½,1,³⁄₂ (mod 2)
-    return special_at(*residue, quarter_marks, table, 4);
-  }
-  if (kind == FnKind::Cos) {
-    static const int table[] = {1, 0, -1, 0};
-    return special_at(*residue, quarter_marks, table, 4);
-  }
-  if (kind == FnKind::Tan) {
-    static const Rational tan_marks[] = {Rational(0), Rational(1, 4), Rational(3, 4)};
-    static const int table[] = {0, 1, -1};                    // u ≡ 0,¼,¾ (mod 1); polo = ausência
-    return special_at(*residue, tan_marks, table, 3);
-  }
-  return std::nullopt;
+  return internal::pi_special_at(kind, *residue);             // marcas/valores: dona única
 }
 
 // (num/den)·π na forma canônica da casa: racional canônico × átomo pi(); zero vira numeral.
@@ -405,36 +385,14 @@ Expression pi_scaled(long long num, long long den) {
   return make_mul({coeff, pi()});
 }
 
-// Linha das inversas no RAMO PRINCIPAL em pontos algébricos padrão (magnitude positiva).
-// Devolve o múltiplo racional de π do valor (0 ⇒ numeral zero, ex.: arccos(1)=0).
-std::optional<std::pair<long long, long long>> arc_row(FnKind kind, const Expression& mag) {
-  const Expression root2 = sqrt(number(2));
-  const Expression half_root2 = make_mul({rational(1, 2), root2});
-  if (kind == FnKind::ArcSin) {
-    if (mag == number(1)) return std::pair{1, 2};             // arcsin(1)=π/2
-    if (mag == rational(1, 2)) return std::pair{1, 6};        // arcsin(1/2)=π/6
-    if (mag == half_root2) return std::pair{1, 4};            // arcsin(√2/2)=π/4
-  } else if (kind == FnKind::ArcCos) {
-    if (mag == number(0)) return std::pair{1, 2};             // arccos(0)=π/2 (era "fora: não-racional")
-    if (mag == number(1)) return std::pair{0, 1};             // arccos(1)=0
-    if (mag == rational(1, 2)) return std::pair{1, 3};        // arccos(1/2)=π/3
-    if (mag == half_root2) return std::pair{1, 4};            // arccos(√2/2)=π/4
-  } else if (kind == FnKind::ArcTan) {
-    const Expression root3 = sqrt(number(3));
-    if (mag == root3) return std::pair{1, 3};                 // arctan(√3)=π/3
-    if (mag == make_mul({rational(1, 3), root3})) return std::pair{1, 6};   // arctan(√3/3)=π/6
-  }
-  return std::nullopt;
-}
-
-// Inversas fora-de-zero: negativos por FLIP DE SINAL nas funções ÍMPARES (arcsin/arctan); arccos
-// NÃO é ímpar — tem linhas explícitas (arccos(−x) = π − arccos(x) exigiria dois ramos). Formas
-// negativas sobre radicais seguem AUSENTES até consumidor real pedir (prioridade nº1 = tamanho).
+// Linhas das inversas no RAMO PRINCIPAL: os DADOS (pares magnitude→múltiplo-de-π, incluindo as
+// linhas cruas de arccos negativo) vivem dona-única em internal/notable_angles.cpp
+// ([GAP-AX/SHC-088]); aqui fica só a política de ramo — negativos por FLIP DE SINAL nas funções
+// ÍMPARES (arcsin/arctan); arccos NÃO é ímpar — suas linhas negativas são explícitas na tabela.
+// Formas negativas sobre radicais seguem AUSENTES até consumidor real pedir (prioridade nº1 = tamanho).
 std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg) {
-  if (kind == FnKind::ArcCos) {
-    if (arg == number(-1)) return pi_scaled(1, 1);            // arccos(-1)=π
-    if (arg == rational(-1, 2)) return pi_scaled(2, 3);       // arccos(-1/2)=2π/3
-  }
+  if (const auto raw = internal::inverse_raw_row(kind, arg))
+    return pi_scaled(raw->first, raw->second);                // arccos(-1)=π, arccos(-1/2)=2π/3
   bool flip = false;
   Expression magnitude = arg;
   if (kind != FnKind::ArcCos && arg.type() == NodeType::Rational) {
@@ -444,7 +402,7 @@ std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg)
       magnitude = canon_rat_expr(Rational(value.numerator().abs(), value.denominator()));
     }
   }
-  const auto row = arc_row(kind, magnitude);
+  const auto row = internal::inverse_mag_row(kind, magnitude);
   if (!row) return std::nullopt;
   return pi_scaled(flip ? -row->first : row->first, row->second);
 }
@@ -454,7 +412,8 @@ std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg)
 // fecha ∫₀¹dx/(x²+1)=π/4) e e¹=e (colapso de constantes em centro≠0, [TRG-03d]). A TABELA de
 // pontos notáveis RACIONAIS continua sendo dona única em num_detail::fn_notable_value; os demais
 // valores notáveis fora-de-zero ([SER-NOTABLE]: sin/cos/tan em c·π e inversas em pontos padrão)
-// vivem nas tabelas acima — quem foge delas segue AUSENTE (polos, sextos, cos(1)…).
+// têm dona-única em internal/notable_angles.cpp ([GAP-AX/SHC-088]) — quem foge delas segue
+// AUSENTE (polos, sextos, cos(1)…).
 std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Expression>& children) {
   if (children.size() != 1) return std::nullopt;
   if (kind == FnKind::Log && children.front().type() == NodeType::Constant &&

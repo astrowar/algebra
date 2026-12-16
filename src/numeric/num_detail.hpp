@@ -4,8 +4,10 @@
 // Concentra a mecânica que value/roots/integrate/sum/ode/optimize compartilham, sem segunda verdade:
 //   * aritmética exata de racionais → internal/poly_canon (canon_rat_*);
 //   * PONTOS NOTÁVEIS ÚNICOS → fn_notable_value() abaixo, consumida TAMBÉM por calculus
-//     (calc_detail::notable_fn_value e limit_detail::fn_exact_value delegam para cá): existe uma
-//     única tabela de valores exatos em pontos notáveis no projeto inteiro;
+//     (calc_detail::notable_fn_value e limit_detail::fn_exact_value delegam para cá): pontos em
+//     ZERO têm dona-única em internal/fn_catalog.cpp; valores fora-de-zero em ângulos notáveis
+//     (TRG-03 + inversas) têm dona-única em internal/notable_angles.cpp ([GAP-AX/SHC-088]);
+//     ambos os lados são camadas delegantes — nenhuma tabela é duplicada;
 //   * avaliação EXATA em ponto racional (trajetória determinística: racionais, potências inteiras,
 //     pontos notáveis) e amostragem double separada (método numérico vê AMOSTRAS, nunca provas).
 //

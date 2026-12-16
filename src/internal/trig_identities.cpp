@@ -3,6 +3,7 @@
 // (4) candidata menor para simplify. Toda aritmética usa Rational exato via poly_canon.
 #include "internal/trig_identities.hpp"
 #include "internal/fn_catalog.hpp"
+#include "internal/notable_angles.hpp"
 
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
@@ -113,18 +114,12 @@ std::optional<Rational> periodic_residue(const Rational& value, int period) {
   return Rational(rem, denominator);
 }
 
-// Dispara somente nos MARCAS racionais da tabela; qualquer outro resíduo é AUSÊNCIA honesta.
-std::optional<Expression> special_at(const Rational& residue, const Rational* marks,
-                                     const int* table, int count) {
-  for (int slot = 0; slot < count; ++slot)
-    if (residue == marks[slot]) return number(table[slot]);
-  return std::nullopt;
-}
-
 // Tabela fecha em múltiplos racionais de π com valor RACIONAL (sem double no caminho simbólico,
-// sem promotion Estimated→Rigorous). Períodos em unidades de π: sen/cos 2, tan 1; marcas nos
-// quartos. Polos (tan ≡ 1/2 mod 1) e k fora das marcas = ausência (nunca palpite, nunca infinito
-// fabricado). Zero superfície pública: helpers privados desta unidade.
+// sem promotion Estimated→Rigorous). Períodos em unidades de π: sen/cos 2, tan 1.
+// [GAP-AX/SHC-088] Camada DELEGANTE: as MARCAS e os valores inteiros têm dona-única em
+// internal/notable_angles.cpp (compartilhada com calculus/calc_detail.cpp); aqui permanece o
+// leitor do ângulo + resíduo. Polos (tan ≡ ½ mod 1) e k fora das marcas = ausência
+// (nunca palpite, nunca infinito fabricado). Zero superfície pública.
 std::optional<Expression> pi_special_value_rule(const Expression& node) {
   const auto args = node.args();
   if (args.size() != 1) return std::nullopt;
@@ -133,22 +128,7 @@ std::optional<Expression> pi_special_value_rule(const Expression& node) {
   const FnKind kind = node.fn_kind();
   const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
   if (!residue) return std::nullopt;                         // fora do domínio Q: ausência
-  if (kind == FnKind::Sin) {
-    static const Rational marks[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)};
-    static const int table[] = {0, 1, 0, -1};                // u ≡ 0,½,1,³⁄₂ (mod 2)
-    return special_at(*residue, marks, table, 4);
-  }
-  if (kind == FnKind::Cos) {
-    static const Rational marks[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)};
-    static const int table[] = {1, 0, -1, 0};
-    return special_at(*residue, marks, table, 4);
-  }
-  if (kind == FnKind::Tan) {
-    static const Rational marks[] = {Rational(0), Rational(1, 4), Rational(3, 4)};
-    static const int table[] = {0, 1, -1};                   // u ≡ 0,¼,¾ (mod 1); polo = ausência
-    return special_at(*residue, marks, table, 3);
-  }
-  return std::nullopt;
+  return internal::pi_special_at(kind, *residue);            // [GAP-AX/SHC-088] marcas/valores: dona única
 }
 
 // tan(arctan x) = x vale em todo R (arctan tem imagem em (−π/2, π/2)); a composição inversa

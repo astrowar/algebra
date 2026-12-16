@@ -92,6 +92,7 @@ add_library(symmath
   src/core/equivalence.cpp
   src/internal/poly_canon.cpp
   src/internal/fn_catalog.cpp
+  src/internal/notable_angles.cpp
   src/internal/trig_identities.cpp
   src/core/node_invariants.cpp
   src/algebra/expand.cpp
