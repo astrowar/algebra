@@ -1515,6 +1515,66 @@ void shc108prep_honestidade_e_determinismo() {
 
 
 
+// --- [SHC-108-prep/SHC-111] specs canônico-independentes da fatia NORMALIZAR-ANTES-DE-DOBRAR ----
+// Medições-do-auditor-ciclo-18 REPRODUZIDAS localmente pré-spec (probe tmp/probe_shc111.*, HEAD
+// atual): (C18-02) residual-charpoly de UMA passada mantém pow(pow(33,1/2),2) aberto e
+// equivalent(res¹,0)=FALSE; (C18-03/probe4-D5) full_simplify NÃO-IDEMPOTENTE (¹=residual, ²=0);
+// paridade-quebrada: publicador colapsa "(√33)²"→33 enquanto equivalent((√33)²,33)=FALSE
+// (oráculo-equivalent só-porta-poly, equivalence.cpp:34-41, sistematicamente MAIS-FRACO que o
+// publicador simplify-rat — relação-D8-do-c18). MESMA flag-de-land do lote-SHC-108-prep acima:
+// a fatia-futura (wiring-normalizar-pré-dobra + idempotência-oráculo) satisfaz ambas as
+// propriedades sem reedição deste TU sob QUALQUER implementação-arbitrada.
+void shc111prep_idempotencia_e_paridade() {
+  group("shc111prep_idempotencia");
+  const Expression raiz_mais = (number(5) + sqrt(number(33))) / number(2);
+  const Expression polinomio = expand(make_add({make_pow(x_sym(), number(2)),
+                                               make_mul({number(-5), x_sym()}), number(-2)}));
+  const Expression resid1 = static_cast<const Expression&>(
+      full_simplify(substitute(polinomio, {{x_sym(), raiz_mais}})));
+  const Expression resid2 = static_cast<const Expression&>(full_simplify(resid1));
+  // (i) IDEMPOTÊNCIA: simplificar-duas-veses ≡ simplificar-uma (estrutura OU equivalent).
+  pending_radical_fold_check(expr_equal(resid1, resid2) ||
+                                 equivalent(static_cast<const Expression&>(resid1), resid2),
+      "[SHC-108-prep/SHC-111 (i)] IDEMPOTÊNCIA-de-full_simplify no residual-medido (hoje ¹≠² medido)");
+  // residual-fechando-a-zero-numa-passada (família C18-02; gemela do corpus-shc108 anterior).
+  pending_radical_fold_check(equivalent(resid1, number(0)),
+      "[SHC-108-prep/SHC-111 (C18-02)] residual-charpoly fecha EXATO-0 numa única passada");
+  // (ii) PARIDADE-oráculo-vs-publicador: o que o publicador COLAPSA deve ser PROVÁVEL pelo oráculo.
+  for (long long d : {2LL, 33LL}) {
+    const Expression torre = make_pow(sqrt(number(d)), number(2));
+    const Expression publicada = static_cast<const Expression&>(full_simplify(torre));
+    pending_radical_fold_check(equivalent(static_cast<const Expression&>(torre), publicada),
+        "[SHC-108-prep/SHC-111 (ii)] PARIDADE: publish((√" + std::to_string(d) +
+            ")²)=" + format(publicada) + " e equivalent prova a MESMA igualdade (D8-paridade)");
+  }
+}
+
+void shc111prep_honestidade_determinismo() {
+  group("shc111prep_honestidade_c111");
+  const Expression raiz_menos = (number(5) - sqrt(number(33))) / number(2);
+  const Expression polinomio = expand(make_add({make_pow(x_sym(), number(2)),
+                                               make_mul({number(-5), x_sym()}), number(-2)}));
+  const Expression resid = static_cast<const Expression&>(
+      full_simplify(substitute(polinomio, {{x_sym(), raiz_menos}})));
+  // (iii) ASSERT-DURO durável entre estados: o oráculo nunca afirma valor-FALSO no residual
+  // (verde hoje-com-torre-aberta E pós-land-com-zero — ambos os estados mantêm ≠ aos errados).
+  bool claim_insound = false;
+  for (long long candidato : {1LL, -1LL, 33LL, 66LL})
+    claim_insound = claim_insound || equivalent(static_cast<const Expression&>(resid),
+                                                number(candidato));
+  check(!claim_insound,
+      "[SHC-108-prep/SHC-111 (iii)] HONESTIDADE: residual jamais afirma valor-falso enquanto o "
+      "fold-pré-dobra não existe (ausência>suposição DEC-04/DEC-10)");
+  // (iv) ASSERT-DURO: determinismo C1 repetido (mesma cadeia → mesma forma publicada).
+  const auto cadeia = [&]() {
+    return format(static_cast<const Expression&>(full_simplify(
+        substitute(polinomio, {{x_sym(), raiz_menos}}))));
+  };
+  check(cadeia() == cadeia(),
+      "[SHC-108-prep/SHC-111 (iv)] DETERMINISMO C1: cadeia repetida → MESMA forma (vale sempre)");
+}
+
+
 static int symmath_suite_algebra_simplify_rational() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-simplify-rational\n";
   cenarios_polinomios_legados();
@@ -1543,7 +1603,7 @@ static int symmath_suite_algebra_simplify_rational() {
   scenario("cor02_collect_variavel_invalida", test_cor02_collect_variavel_invalida);
   scenario("frontier_reports_collect_simplify_des12f",
            test_frontier_reports_collect_simplify_des12f);
-  scenario("cor02_simplify_truncamento_mascarado", test_cor02_simplify_truncamento_mascarado); scenario("shc108prep_residuo", shc108prep_residuo_de_substituicao); scenario("shc108prep_honestidade", shc108prep_honestidade_e_determinismo);   // [SHC-108-prep] specs junto daqui: main respeita o teto
+  scenario("cor02_simplify_truncamento_mascarado", test_cor02_simplify_truncamento_mascarado); scenario("shc108prep_residuo", shc108prep_residuo_de_substituicao); scenario("shc108prep_honestidade", shc108prep_honestidade_e_determinismo); scenario("shc111prep_idempotencia", shc111prep_idempotencia_e_paridade); scenario("shc111prep_honestidade", shc111prep_honestidade_determinismo);   // [SHC-108-prep/SHC-111] specs junto daqui: main respeita o teto
   cenarios_regressao_api();
   return report("algebra-simplify-rational valida");
 }
