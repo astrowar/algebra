@@ -758,6 +758,84 @@ void test_trg_recomposicao_pitagorica() {
 
 }  // namespace
 
+// --- [SHC-093A-prep] SPECS canônico-independentes do COLAPSO-de-aritmética-complexa ------------
+// Serve BOTH vencedores da arbitragem pendente (fatia-i opção-A do SHC-093 E R2/S2 do design
+// SHC-103). RED próprio medido pré-spec (probe tmp/probe_shc093a.*): HOJE os Complex nodes são
+// OPACOS À EXPANSÃO GERAL MESMO COM PARTES RACIONAIS — (1+i)+(1−i) NÃO fecha e
+// equivalent((1+i)(1−i),2)=FALSE; com radicais idem. Esperados INDEPENDENTES por caso: fórmula
+// à mão validada em python/Fraction — z=a+b√d·i ⇒ z+c̄z=2a EXATO e z·c̄z=a²+d·b² EXATO (zero
+// estimativa flutuante). Marcador canônico ESPERADO-FALHAR-ATE-LAND desde o início (padrão
+// instituído no fix-forward de ba34044/SHC-104): hoje imprime PENDENTE e nunca falha; no MESMO
+// commit do colapso arbitrado a flag flipa e vira assert-duro automaticamente. SOME-asymptotics
+// NÃO specado aqui (política-de-domínio pode preceder o colapso — fronteira S1 exp_power_rule do
+// ciclo-6): limitação-known registrada no PACKAGE; casos assintóticos fora deste lote.
+constexpr bool kComplexCollapseLandado = false;
+
+void pending_collapse_check(bool condition, const std::string& description) {
+  ++checks();
+  if (condition || kComplexCollapseLandado) {
+    check(condition, description);
+    return;
+  }
+  std::cout << "  PENDENTE-SHC-093A (esperado-falhar-ate-land; arbitragem owner-question): "
+            << description << "\n";
+}
+
+struct ComplexCase { long long real; long long coef; long long rad; };   // z = re + coef·√rad·i
+
+void shc093a_prep_fecho_aditivo_e_norma() {
+  group("shc093a_prep_colapso");
+  static const ComplexCase corpus[] = {
+      {1, 1, 2}, {1, 1, 3}, {2, 1, 5}, {-3, 1, 7}, {0, 1, 2}, {1, 2, 2}, {3, -1, 3}, {2, 3, 5},
+      {-1, 1, 6}, {5, 1, 2}, {1, 1, 29}, {2, 1, 31}, {-2, 1, 37}, {4, 1, 41}, {1, 1, 43}, {3, 1, 47}};
+  for (const ComplexCase& c : corpus) {
+    const Expression z = complex_number(number(c.real), make_mul({number(c.coef), sqrt(number(c.rad))}));
+    const Expression conj_z = complex_conjugate(z);
+    // (i) FECHO-aditivo: z+c̄z = 2a EXATO (esperado independente por linha).
+    pending_collapse_check(equivalent(full_simplify(make_add({z, conj_z})), number(2 * c.real)),
+        "[SHC-093A-prep (i)] fecho-aditivo z+c̄z = " + std::to_string(2 * c.real) + " para re=" +
+            std::to_string(c.real) + ", rad=" + std::to_string(c.rad));
+    // (ii) NORMA-consistente: z·c̄z = a²+d·b² EXATO quando im é radical-puro-de-inteiro.
+    pending_collapse_check(equivalent(full_simplify(make_mul({z, conj_z})),
+                                   number(c.real * c.real + c.rad * c.coef * c.coef)),
+        "[SHC-093A-prep (ii)] norma z·c̄z = " +
+            std::to_string(c.real * c.real + c.rad * c.coef * c.coef) + " (caso-central do dono)");
+  }
+}
+
+void shc093a_prep_honestidade_enquanto_opaco() {
+  group("shc093a_prep_honestidade");
+  const Expression z = complex_number(number(1), sqrt(number(2)));
+  const Expression sum = full_simplify(make_add({z, complex_conjugate(z)}));
+  const Expression prod = make_mul({z, complex_conjugate(z)});
+  // Enquanto opaco (ESTADO-intermediário sob QUALQUER rota): nenhum claim-FALSO — valores
+  // ERRADOS candidatos seguem NÃO-iguais hoje E depois do land (durável entre vencedores).
+  check(!equivalent(sum, number(3)) && !equivalent(prod, number(4)),
+        "[SHC-093A-prep (iii)] HONESTIDADE: nenhuma publicação afirma valor-FALSO enquanto não "
+        "colapsa (claim-correto ≠ claim-errado em qualquer estado)");
+  // O truncamento-de-orçamento NÃO é re-pinado aqui (anti-duplicação): COR-02 já o pina no
+  // cenário-irmão cor02_complex_expand_truncamento acima nesta mesma suíte — cite-o, não o reafirme.
+  check(!equivalent(full_simplify(prod), make_mul({z, z})),
+        "[SHC-093A-prep (iii)] produto-conjugado nunca se confunde com z·z (claim-FALSO durável)");
+}
+
+void shc093a_prep_determinismo() {
+  group("shc093a_prep_determinismo");
+  const Expression z = complex_number(number(2), sqrt(number(3)));
+  const auto formas = [](const Expression& w) {
+    return format(full_simplify(make_add({w, complex_conjugate(w)}))) + "|" +
+           format(expand(make_mul({w, complex_conjugate(w)})));
+  };
+  const std::string primeira = formas(z);
+  bool igual = true;
+  for (int repeticao = 0; repeticao < 3; ++repeticao)
+    igual = igual && formas(z) == primeira;
+  check(igual,
+      "[SHC-093A-prep (iv)] DETERMINISMO C1: chamadas repetidas → MESMAS formas (assert-duro; "
+      "vale hoje e sob qualquer vencedor do colapso)");
+}
+
+
 static int symmath_suite_algebra_trig_structural() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes_trig", test_transformacoes_trig);
@@ -782,7 +860,7 @@ static int symmath_suite_algebra_trig_structural() {
   scenario("trg04_factor_adversarial", test_trg04_factor_adversarial);
   scenario("trg04_function_expand_real", test_trg04_function_expand_real);
   scenario("trg04_function_expand_adversarial", test_trg04_function_expand_adversarial);
-  scenario("cor02_complex_expand_truncamento", test_cor02_complex_expand_truncamento);
+  scenario("cor02_complex_expand_truncamento", test_cor02_complex_expand_truncamento); scenario("shc093a_prep_colapso", shc093a_prep_fecho_aditivo_e_norma); scenario("shc093a_prep_honestidade", shc093a_prep_honestidade_enquanto_opaco); scenario("shc093a_prep_determinismo", shc093a_prep_determinismo);   // [SHC-093A-prep] specs junto daqui: main respeita o teto
   scenario("trg_recomposicao_pitagorica", test_trg_recomposicao_pitagorica);
   return report("algebra-trig-structural valida");
 }
